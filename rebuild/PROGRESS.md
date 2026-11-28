@@ -11,7 +11,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 ## Where it stands
 
-- **Live build:** 1.0.0-rebuild.123 (Deck Builder 0.9.80, build 225)
+- **Live build:** 1.0.0-rebuild.124 (Deck Builder 0.9.81, build 226)
 - **Top 1,000:** 1,000 run by themselves (all done).
 - **Whole catalog:** 22,630 of 32,300 (about 70%; Scryfall oracle file of 12 Nov 2026; build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
@@ -55,6 +55,10 @@ The complete roadmap of every open change across the app is `ROADMAP.md`.
 
 - The separate /test preview uses articulated WebGL meshes for six monsters and three heroes on the Commander Companion battlefield. Climb contacts, carried panels, projectile impacts, and multi-hit fights use continuous motion. A software renderer draws the same moving meshes on browsers without WebGL.
 - Validated 18 pairings, planted grips, panel attachment through release, full destruction, and start, pause, resume and wake. Production idle integration is still pending.
+
+### Build 124 — 28 Nov 2026 (app 1.0.0-rebuild.124; Deck Builder 0.9.81, build 226): Deck Builder optimised
+- **Optimisation** (owner, 28 Nov: "yes"; no result-changing speed-ups, owner: "keep as is"): equivalence harness (deck/tools/opt-equiv.js, 21 tasks) identical to Build 123 after every change. Packages: A practice games (simulate0/practiceGames merged, cached paired keys); B lazy qShow (snapshot at evaluation time), chain weights per card, chains read once per deck; C roleNeeds cache per UP.rdef, folded always-on flags; D baseScore memo, dead branches and 4 unused functions removed; E 27 unread UP keys removed. Result: harness CPU 556 s -> 364 s (-35%), ~370 source lines fewer; plan and result in deck/tools/OPT_PLAN.md.
+- **Tests:** every number identical to Build 123 (bench test 0.191/0.191/0.156, holdout 0.198/0.254/0.219; semantics 61/2, claims 126, accept 39 x2, scheck bad 0 (20.7 s, was 45.8 s), cisweep 0, edge 0, tourney 59/58%, genstrong 0.422/0.76); UI 155/156 (UI-TAB-01 flaky, passes alone). Deck Builder check run 2131 s -> 1269 s. Only Deck Builder files changed.
 
 ### Build 123 — 28 Nov 2026 (app 1.0.0-rebuild.123; Deck Builder 0.9.80, build 225): same-shuffle practice games, one deck score, device-check fixes
 - **Same-shuffle practice games** (UP.paired, owner approved 28 Nov): a swapped deck replays the same keyed shuffles, so "+x power" reflects the card (chip vs re-measure rms 0.14 -> 0.08). Every kept non-land pick is re-checked on its own games and dropped if it doesn't raise the score (owner: "Keep, speed up later"); batched on helper cores, skips picks >= UP.confMax 0.5. scheck bad 2 -> 0. Practice games screen uses the same shuffles.
