@@ -1518,7 +1518,9 @@ function* scoreCheckG(d, R, o) {
   // Borderline swaps are confirmed (UP.conf, Build 141): a swap that raises the score by less than UP.conf on the stored practice
   // games is measured again on fresh ones, and left out unless it still raises the score; the floor is meant to be a margin the
   // practice games cannot undo, and near it they sometimes can.
-  if (UP.conf) {
+  // With UP.paired every kept swap is confirmed this way (the swap's own paired practice games are low-noise): the stored games
+  // reuse the base's games and cannot see the swap's own effect on them, and no shown swap may lower the score.
+  if (UP.conf || UP.paired) {
     let b1 = null;
     const fresh = new Map(),
       fr = p => {
@@ -1541,11 +1543,11 @@ function* scoreCheckG(d, R, o) {
       if (L.spare) return;
       for (const t in L.opts) {
         const p = L.opts[t];
-        if (!p || p.held || p.dScore == null || p.dScore >= UP.conf) continue;
+        if (!p || p.held || p.dScore == null || p.dScore >= (UP.paired ? Infinity : UP.conf)) continue;
         const c = find(p.cut),
           a = find(p.add);
         if ((c && tags(c).land) || (a && tags(a).land)) continue;
-        if (fr(p) < UP.confT) {
+        if (UP.paired ? fr(p) <= 0 : fr(p) < UP.confT) {
           (R.confDrop = R.confDrop || []).push([L.cut, p.add, t, p.dScore, +fr(p).toFixed(2)]);
           delete L.opts[t];
         }

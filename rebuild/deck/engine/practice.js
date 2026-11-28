@@ -529,8 +529,22 @@ function practiceGames(d, games, seed) {
   const colsOf = s => (s.cols.length ? s.cols.filter(k => k === 'C' || ident.includes(k)) : ['C']);
   for (let g = 0; g < R.games; g++) {
     let lib = lib0.slice(),
-      hand = [];
+      hand = [],
+      pass = 0;
     const shuffle = () => {
+      if (UP.paired) {
+        // the same keyed shuffle as simulate0 (this is its step-by-step copy: both must deal the same games)
+        pass++;
+        const cnt = {};
+        lib = lib
+          .map(c => {
+            const i = (cnt[c.n] = (cnt[c.n] || 0) + 1);
+            return [pkey(seed, g, pass, c.n, i), c];
+          })
+          .sort((a, b) => a[0] - b[0])
+          .map(x => x[1]);
+        return;
+      }
       for (let i = lib.length - 1; i > 0; i--) {
         const j = Math.floor(rnd() * (i + 1));
         [lib[i], lib[j]] = [lib[j], lib[i]];
