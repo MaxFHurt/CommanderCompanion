@@ -53,13 +53,24 @@ const CHAINS = [
   {id: 'drawpunish', label: 'Opponents draw into draw punishers', E: /^gdra/, P: /^wdrt/, en: 'makes players draw', pay: 'punishes opponents for drawing'}
 ];
 // how much a card weighs on a side: 1 when it does it again and again, 0.5 once
-function chainSide(c, re) {
-  let w = 0;
-  for (const f of planFacts(c)) if (re.test(f.code)) w = Math.max(w, f.code[5] === '1' ? 1 : 0.5);
+// (a card's weights are a pure function of the card and the chain's regex: kept per card, so the per-swap chain reads do not re-test them)
+const SIDEW = new WeakMap();
+function sideW(c, re, own) {
+  let m = SIDEW.get(c);
+  if (!m) SIDEW.set(c, (m = new Map()));
+  const k = own ? re.own || (re.own = {re}) : re;
+  let w = m.get(k);
+  if (w !== undefined) return w;
+  w = 0;
+  for (const f of planFacts(c)) if ((!own || f.src !== 'y') && re.test(f.code)) w = Math.max(w, f.code[5] === '1' ? 1 : 0.5);
+  m.set(k, w);
   return w;
 }
+function chainSide(c, re) {
+  return sideW(c, re, false);
+}
 // the card does it from its own text (not only from its type line)
-const chainOwn = (c, re) => planFacts(c).some(f => f.src !== 'y' && re.test(f.code));
+const chainOwn = (c, re) => sideW(c, re, true) > 0;
 const PLANC = new Map();
 // The deck's chains: [{id, label, E, P, en: [names], pay: [names], thin, strength}], strongest first. A chain counts when it
 // has 3+ enabler weight and 3+ payoff weight, or the commander on one side and 2+ on the other; the commander counts x3.
@@ -149,7 +160,7 @@ function chainBonus(d, c) {
   let v = T.m.get(c.n);
   if (v !== undefined) return v;
   v = 0;
-  for (const re of T.sides) for (const f of planFacts(c)) if (f.src !== 'y' && re.test(f.code)) v = Math.max(v, f.code[5] === '1' ? 1 : 0.5);
+  for (const re of T.sides) v = Math.max(v, sideW(c, re, true));
   T.m.set(c.n, v);
   return v;
 }
@@ -167,11 +178,7 @@ function chainSyn(d, c) {
   let v = m.get(c.n);
   if (v !== undefined) return v;
   v = 0;
-  const own = re => {
-    let w = 0;
-    for (const f of planFacts(c)) if (f.src !== 'y' && re.test(f.code)) w = Math.max(w, f.code[5] === '1' ? 1 : 0.5);
-    return w;
-  };
+  const own = re => sideW(c, re, true);
   for (const x of P.chains) v = Math.max(v, own(x.ch.E) * Math.min(1, x.P / CH_CONN), own(x.ch.P) * Math.min(1, x.E / CH_CONN));
   m.set(c.n, v);
   return v;
