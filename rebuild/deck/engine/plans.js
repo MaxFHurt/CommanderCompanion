@@ -53,13 +53,40 @@ const CHAINS = [
   {id: 'drawpunish', label: 'Opponents draw into draw punishers', E: /^gdra/, P: /^wdrt/, en: 'makes players draw', pay: 'punishes opponents for drawing'}
 ];
 // how much a card weighs on a side: 1 when it does it again and again, 0.5 once
-function chainSide(c, re) {
-  let w = 0;
-  for (const f of planFacts(c)) if (re.test(f.code)) w = Math.max(w, f.code[5] === '1' ? 1 : 0.5);
+// (a card's weights are a pure function of the card and the chain's regex: kept per card, so the per-swap chain reads do not re-test them)
+const SIDEW = new WeakMap();
+function sideW(c, re, own) {
+  let m = SIDEW.get(c);
+  if (!m) SIDEW.set(c, (m = new Map()));
+  const k = own ? re.own || (re.own = {re}) : re;
+  let w = m.get(k);
+  if (w !== undefined) return w;
+  w = 0;
+  for (const f of planFacts(c)) if ((!own || f.src !== 'y') && re.test(f.code)) w = Math.max(w, f.code[5] === '1' ? 1 : 0.5);
+  m.set(k, w);
   return w;
 }
+function chainSide(c, re) {
+  return sideW(c, re, false);
+}
 // the card does it from its own text (not only from its type line)
-const chainOwn = (c, re) => planFacts(c).some(f => f.src !== 'y' && re.test(f.code));
+const chainOwn = (c, re) => sideW(c, re, true) > 0;
+// every chain's (enabler weight, payoff weight, own-text enabler) of one card, read once per card
+const ROWW = new WeakMap();
+function rowW(c) {
+  let r = ROWW.get(c);
+  if (!r) {
+    r = {we: [], wp: [], own: []};
+    for (const ch of CHAINS) {
+      const we = sideW(c, ch.E, false);
+      r.we.push(we);
+      r.wp.push(sideW(c, ch.P, false));
+      r.own.push(we ? sideW(c, ch.E, true) > 0 : false);
+    }
+    ROWW.set(c, r);
+  }
+  return r;
+}
 const PLANC = new Map();
 // The deck's chains: [{id, label, E, P, en: [names], pay: [names], thin, strength}], strongest first. A chain counts when it
 // has 3+ enabler weight and 3+ payoff weight, or the commander on one side and 2+ on the other; the commander counts x3.
@@ -81,13 +108,15 @@ function planOf(d) {
     else if (c) rows.push({c, q: e.q || 1, cmd: false, land: true});
   }
   const chains = [];
-  for (const ch of CHAINS) {
+  for (const r of rows) r.w = rowW(r.c);
+  for (let ci = 0; ci < CHAINS.length; ci++) {
+    const ch = CHAINS[ci];
     let E = 0, P = 0, cmdSide = '';
     const en = [], pay = [];
     for (const r of rows) {
       if (r.land && ch.id !== 'landfall') continue;   // lands count for landfall only (an enters-tapped land is not an enters trigger)
-      const we = chainSide(r.c, ch.E), wp = chainSide(r.c, ch.P), m = r.cmd ? 3 : r.q;
-      const own = we && chainOwn(r.c, ch.E);   // a commander counts as the plan's engine only from its own text, not its type line
+      const we = r.w.we[ci], wp = r.w.wp[ci], m = r.cmd ? 3 : r.q;
+      const own = we && r.w.own[ci];   // a commander counts as the plan's engine only from its own text, not its type line
       if (we) (E += we * m, en.push({n: r.c.n, w: we + (r.cmd && own ? 2 : 0) + (own ? 1 : 0)}), r.cmd && own && (cmdSide += 'E'));
       if (wp) (P += wp * m, pay.push({n: r.c.n, w: wp + (r.cmd ? 2 : 0)}), r.cmd && (cmdSide += 'P'));
     }
@@ -149,7 +178,7 @@ function chainBonus(d, c) {
   let v = T.m.get(c.n);
   if (v !== undefined) return v;
   v = 0;
-  for (const re of T.sides) for (const f of planFacts(c)) if (f.src !== 'y' && re.test(f.code)) v = Math.max(v, f.code[5] === '1' ? 1 : 0.5);
+  for (const re of T.sides) v = Math.max(v, sideW(c, re, true));
   T.m.set(c.n, v);
   return v;
 }
@@ -159,19 +188,15 @@ function chainBonus(d, c) {
 // (CH_CONN weight = fully connected). A payoff without enablers, or an enabler without payoffs, gets little: the deck has the
 // keyword, not the plan. evaluateDeck takes UP.chainSyn of each spell's synergy from this when it is higher.
 const CH_CONN = 6, CH_SYN = new WeakMap();
-function chainSyn(d, c) {
+function chainSyn(d, c, P0) {
   if (!d || !c || !(d.cards || []).length) return 0;
-  const P = planOf(d);
+  const P = P0 || planOf(d);
   let m = CH_SYN.get(P);
   if (!m) CH_SYN.set(P, (m = new Map()));
   let v = m.get(c.n);
   if (v !== undefined) return v;
   v = 0;
-  const own = re => {
-    let w = 0;
-    for (const f of planFacts(c)) if (f.src !== 'y' && re.test(f.code)) w = Math.max(w, f.code[5] === '1' ? 1 : 0.5);
-    return w;
-  };
+  const own = re => sideW(c, re, true);
   for (const x of P.chains) v = Math.max(v, own(x.ch.E) * Math.min(1, x.P / CH_CONN), own(x.ch.P) * Math.min(1, x.E / CH_CONN));
   m.set(c.n, v);
   return v;

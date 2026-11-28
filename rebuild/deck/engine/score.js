@@ -311,7 +311,8 @@ function evaluateDeck(d, opt) {
   // more (plans.js chainSyn: the card does a chain and the chain's other side is there), so a deck that does the thing scores
   // above one that only has the keywords; 0 = the score before
   const synOf1 = c => Math.max(synOf0(c), strSyn(c)),
-    synOf = UP.chainSyn && typeof chainSyn === 'function' ? c => { const b = synOf1(c); return b + UP.chainSyn * Math.max(0, chainSyn(d, c) - b); } : synOf1;
+    PLd = {P: null},   // the deck's chains read once for all its spells (chainSyn would compare the deck card by card for each spell)
+    synOf = UP.chainSyn && typeof chainSyn === 'function' ? c => { const b = synOf1(c); return b + UP.chainSyn * Math.max(0, chainSyn(d, c, PLd.P || (PLd.P = planOf(d))) - b); } : synOf1;
   const synOf0 = c => {
     const x = hasE ? incOf(c) : null,
       l = x ? Math.max(0, Math.min(1, 3 * x.syn + 0.25 * x.inc)) : 0;
@@ -568,8 +569,11 @@ function evaluateDeck(d, opt) {
   // Shown, not scored (owner, 8 Nov, after the benchmark: ranking upgrades this way lowered agreement with expert lists from
   // 0.280/0.317/0.334 to 0.221/0.203/0.287): the Card quality the player sees is this; the deck score and the swap gains keep
   // the card-value measure below. UP.qEff 1 would score it too.
-  let qShow = null;
-  if (!opt.noQEff && opt.apex && opt.apex.cards && opt.apex.key === apexKey(d)) {
+  // Display only (UP.qEff 0): worked out on first read (the result's enumerable `qShow` getter), so swap scoring, the generator and the
+  // pool search never score the two reference decks. The deck is snapshotted; UP.qEff 1 scores it, so then it is eager.
+  const qShowOn = !opt.noQEff && opt.apex && opt.apex.cards && opt.apex.key === apexKey(d);
+  const qCalc = (d, other) => {
+    let qShow = null;
     const AR = opt.apex, lands = d.cards.filter(e => { const c = find(e.n); return c && tags(c).land; }), sig = lands.map(e => e.n + e.q).join('|') + '#' + !!S;
     if (!AR.eff || AR.eff.sig !== sig) {
       const as = (list) => evaluateDeck(Object.assign({}, d, {cards: list}), {apex: null, noQEff: true, partial: !S, games: opt.games, seed: opt.seed}).other;
@@ -590,7 +594,15 @@ function evaluateDeck(d, opt) {
         why.quality = qShow.why;
       }
     }
+    return qShow;
+  };
+  let qShow = null, qLazy = false;
+  if (qShowOn) {
+    if (UP.qEff) qShow = qCalc(d, other);
+    else qLazy = true;
   }
+  const dSnap = qLazy ? Object.assign({}, d, {cards: d.cards.map(e => Object.assign({}, e))}) : null,
+    otherSnap = other;
   let wsum = 0,
     exact = 0;
   const contrib = {};
@@ -664,7 +676,10 @@ function evaluateDeck(d, opt) {
   return {
     total: Math.round(total),
     str: !!SRx, // measured with card strength (the score players see); swaps are measured on the plain scale (plainBase)
-    qShow,
+    get qShow() {
+      if (qLazy) { qLazy = false; qShow = qCalc(dSnap, otherSnap); }
+      return qShow;
+    },
     other: +other.toFixed(3),
     exact: +exact.toFixed(3),
     cmp: +cmp.toFixed(3),
