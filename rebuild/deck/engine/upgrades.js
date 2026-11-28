@@ -150,7 +150,78 @@ function whyOrder(c, b, pre) {
   return eng.concat(lead, strong, pre, pop, weak).filter((w, i, L) => L.indexOf(w) === i);
 }
 const KEYMAP = () => KEYMAP.m || (KEYMAP.m = new Map(LIB.map(x => [x._k, x])));
+// baseScore is memoised per card for everything that does not depend on the deck's card list: the score and the reasons are the
+// same function of (card, the deck's settings, the commander's context, the engine settings and the data loaded: play data, themes,
+// combos, sets). The one reason that reads the deck's cards (the chain / "Works with n cards" text) is added per call at the
+// position the core marks (BS_CARDS), so every result is exactly what the unmemoised function gave. A change in any setting or
+// loaded data clears the memo (bsStamp); a context the key cannot describe (not the loaded play data) is not memoised.
+const BS_CARDS = {};
+const BSM = {stamp: null, snap: null, m: new Map(), cx: new WeakMap()};
+function bsStamp() {
+  const E = typeof EDH !== 'undefined' ? EDH : null;
+  return (
+    [W_INC, W_SYN, POP_K, AIM_K, STAPLE_K, EDH_MISS, FILT_W, FILT_MUST, LIB.length, SETCARDS.size, COMBOS.list.length, E && E.key, E && E.state, E && E.map && E.map.size, E && E.tmap ? Object.keys(E.tmap).length : -1, E && E.tags ? E.tags.length : -1, E && E.fall ? E.fall.length : -1].join('|')
+  );
+}
+const bsIds = new WeakMap();
+let bsNext = 1;
+const bsId = o => {
+  if (!o) return 0;
+  let i = bsIds.get(o);
+  if (!i) bsIds.set(o, (i = bsNext++));
+  return i;
+};
 function baseScore(c, d, ctx) {
+  const E = typeof EDH !== 'undefined' ? EDH : null;
+  if (typeof upSame !== 'function' || (ctx.edh && ctx.edh !== E) || (ctx.fall && ctx.fall !== E.fall)) return baseScoreRaw(c, d, ctx, null);
+  const st = bsStamp();
+  if (BSM.stamp !== st || BSM.lib !== LIB || BSM.edh !== E || BSM.emap !== (E && E.map) || BSM.comb !== COMBOS || BSM.core !== CORE || BSM.tourney !== TOURNEY_OF || !upSame(BSM.snap)) {
+    BSM.stamp = st;
+    BSM.lib = LIB;
+    BSM.edh = E;
+    BSM.emap = E && E.map;
+    BSM.comb = COMBOS;
+    BSM.core = CORE;
+    BSM.tourney = TOURNEY_OF;
+    BSM.snap = upSnap();
+    BSM.m.clear();
+  }
+  let cs = BSM.cx.get(ctx);
+  if (cs === undefined) {
+    // (a context is never changed after ctxOf made it: derived ones are copies)
+    cs = [ctx.cmd && ctx.cmd._k, ctx.par && ctx.par._k, ctx.cmdThemes.join(','), ctx.cmdTribe, ctx.tribe, ctx.focus.join(''), !!ctx.edh, !!ctx.fall, !!ctx.engine, (ctx.xPlans || []).join(',')].join('\u0002');
+    BSM.cx.set(ctx, cs);
+  }
+  const k =
+    c._k +
+    '\u0001' +
+    [d.format, d.tier, (d.aims || []).join(','), (d.types || []).join(','), (d.keys || []).join(','), (d.sets || []).join(','), d.setsMust, d.keysMust, d.typesMust, d.themeFirst, d.prevCmd, d.commander, d.partner, d.tribe, (d.colors || []).join('')].join('\u0002') +
+    '\u0001' +
+    cs;
+  let r = BSM.m.get(k);
+  if (!r || r.c !== c) {
+    if (BSM.m.size > 120000) BSM.m.clear();
+    r = baseScoreRaw(c, d, ctx, BS_CARDS);
+    r.c = c;
+    BSM.m.set(k, r);
+  }
+  const why = r.why.slice(),
+    i = why.indexOf(BS_CARDS);
+  let t = null;
+  if (d.cards && d.cards.length) {
+    // roadmap 6b: the deck's game-plan chain the card joins, when there is one (text only, like the count it replaces)
+    const cw = typeof chainWhy === 'function' ? chainWhy(d, c) : null;
+    if (cw) t = cw;
+    else {
+      const n = ixDeckMatches(d, c);
+      if (n >= 3) t = 'Works with ' + n + ' cards in the deck';
+    }
+  }
+  if (t != null) why[i] = t;
+  else why.splice(i, 1);
+  return {s: r.s, hit: r.hit, why, a: r.a, eng: r.eng.slice()};
+}
+function baseScoreRaw(c, d, ctx, CARDS) {
   let s = 0,
     hit = false,
     a0 = 0;
@@ -210,7 +281,8 @@ function baseScore(c, d, ctx) {
   // 0.9.49 (roadmap 5.2): the card feeds or is fed by cards already in the deck (the card window's "Works with": creatures dying,
   // entering, life gain, card draw … — library.js IX). Said as a reason only: adding it to the value (0.1 to 1 per card, capped at
   // 2 or 6) never raised agreement with the expert lists and at 0.3+ lowered it (8 Nov: tuneall 0.280 → 0.277 / 0.265).
-  if (d.cards && d.cards.length) {
+  if (CARDS) why.push(CARDS); // the memoised core: the deck-dependent reason goes here (baseScore)
+  else if (d.cards && d.cards.length) {
     // roadmap 6b: the deck's game-plan chain the card joins, when there is one (text only, like the count it replaces)
     const cw = typeof chainWhy === 'function' ? chainWhy(d, c) : null;
     if (cw) why.push(cw);
