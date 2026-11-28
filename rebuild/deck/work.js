@@ -236,6 +236,7 @@ if (ROLE === 'build') {
           d: b.d,
           base: b.base ? {sim: b.base.sim, exact: b.base.exact, cmp: b.base.cmp} : null,
           games: b.games,
+          ex: b.ex,
           keys
         }
       },

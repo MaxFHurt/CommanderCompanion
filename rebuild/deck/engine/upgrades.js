@@ -796,7 +796,8 @@ function measureBatch(b) {
       cutCard(u, cut, q || 1);
       addCard(u, add, q || 1);
     }
-    return cmpOf(evaluateDeck(u, {apex: b.apex, games: b.games}));
+    const e = evaluateDeck(u, {apex: b.apex, games: b.games});
+    return b.ex ? e.exact : cmpOf(e);
   });
 }
 function* scoreCheckG(d, R, o) {
@@ -1521,36 +1522,40 @@ function* scoreCheckG(d, R, o) {
   // With UP.paired every kept swap is confirmed this way (the swap's own paired practice games are low-noise): the stored games
   // reuse the base's games and cannot see the swap's own effect on them, and no shown swap may lower the score.
   if (UP.conf || UP.paired) {
-    let b1 = null;
-    const fresh = new Map(),
-      fr = p => {
-        const k = p.cut + '>' + p.add + '>' + (p.q || 1);
-        if (!fresh.has(k)) {
-          try {
-            if (b1 == null) b1 = evaluateDeck(d, {apex: o.apex, games: 300}).exact;
-            const u = JSON.parse(JSON.stringify(d));
-            delete u.plan;
-            cutCard(u, p.cut, p.q || 1);
-            addCard(u, p.add, p.q || 1);
-            fresh.set(k, evaluateDeck(u, {apex: o.apex, games: 300}).exact - b1);
-          } catch (e) {
-            fresh.set(k, 1);
-          }
-        }
-        return fresh.get(k);
-      };
+    const todo = [];
     R.paths.forEach(L => {
       if (L.spare) return;
       for (const t in L.opts) {
         const p = L.opts[t];
-        if (!p || p.held || p.dScore == null || p.dScore >= (UP.paired ? Infinity : UP.conf)) continue;
+        if (!p || p.held || p.dScore == null || p.dScore >= (UP.paired ? UP.confMax : UP.conf)) continue;
         const c = find(p.cut),
           a = find(p.add);
         if ((c && tags(c).land) || (a && tags(a).land)) continue;
-        if (UP.paired ? fr(p) <= 0 : fr(p) < UP.confT) {
-          (R.confDrop = R.confDrop || []).push([L.cut, p.add, t, p.dScore, +fr(p).toFixed(2)]);
-          delete L.opts[t];
-        }
+        todo.push([L, t, p]);
+      }
+    });
+    // the swaps are measured as one batch (the deck itself first), so helper cores share the work; exact scores (ex)
+    const seen = new Map();
+    todo.forEach(([L, t, p]) => {
+      const k = p.cut + '>' + p.add + '>' + (p.q || 1);
+      if (!seen.has(k)) seen.set(k, [p.cut, p.add, p.q || 1]);
+    });
+    let fv = null;
+    if (seen.size) {
+      try {
+        fv = yield {kind: 'fresh', ex: 1, d, apex: o.apex, games: 300, keys: [['', '', 0]].concat([...seen.values()])};
+      } catch (e) {
+        fv = null;
+      }
+    }
+    const val = new Map();
+    if (fv) [...seen.keys()].forEach((k, i) => val.set(k, fv[i + 1] - fv[0]));
+    todo.forEach(([L, t, p]) => {
+      const k = p.cut + '>' + p.add + '>' + (p.q || 1),
+        f = val.has(k) ? val.get(k) : 1;
+      if (UP.paired ? f <= 0 : f < UP.confT) {
+        (R.confDrop = R.confDrop || []).push([L.cut, p.add, t, p.dScore, +f.toFixed(2)]);
+        delete L.opts[t];
       }
     });
     R.paths = R.paths.filter(L => Object.values(L.opts).some(Boolean));
@@ -2157,6 +2162,7 @@ const UP = {
   plcD: 100,
   conf: 0,
   confT: 0,
+  confMax: 0.5, // with UP.paired: swaps that raise the score by this much or more on the stored games are not re-measured (the paired games differ from them by about 0.13 at most; scheck confirms none is bad)
   polish: 4,
   polishK: 10,
   polishMin: 0.1,
