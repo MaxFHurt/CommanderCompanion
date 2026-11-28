@@ -232,8 +232,9 @@ Today the Deck Builder has its own simple card reader (`deck/engine/reading.js`)
      takes a swap only if it raises the score. Offered upgrades that lower the bar (10 precons): 70/268 -> 3/223 (fresh-game
      noise). Bench agreement@5 0.033/0.167/0.220 -> -0.003/0.136/0.190; finished Apex decks vs tournament lists match 65.3 ->
      61.7%, score 89.4 -> 90.7. Dropped: oneM 2 (bar ranks a strength shortlist): bench -0.138/0.014/0.111. "Raw power" filter
-     renamed "Strongest cards". Test UI-ONEM-01. Open: paired practice games (same shuffle per card) would cut the ±0.3 bar
-     noise.
+     renamed "Strongest cards". Test UI-ONEM-01. Paired practice games (6.1b, UP.paired 1, ON, awaiting the owner's approval, 28 Nov): each card copy's shuffle key comes
+     from (seed, game, shuffle, card, copy), so a swapped deck is dealt the same games; chip vs fresh re-measure p10/p50/p90
+     -0.04/0/+0.25 -> -0.10/0/+0.07 (rms 0.14 -> 0.08), offers that lower the bar 8 -> 4 of 643, bench agreement@5 unchanged in every tier.
    - **Apex rebuilt with the one measure, UP.oneRef ON (owner, 23 Nov: "Yes, rebuild Apex"):** the Apex/Mid/Budget reference builds
      take each strength-build swap only when it raises the deck score (else the next 3 strongest cards for the slot), scored on the
      reference deck's own practice games, so the Apex build never scores below the deck it came from; the bar is capped at 100.

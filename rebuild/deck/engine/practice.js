@@ -224,6 +224,13 @@ function simulate(d, games, seed) {
   if (SIMC.m.size > 400) SIMC.m.delete(SIMC.m.keys().next().value);
   return r;
 }
+function pkey(seed, g, pass, n, i) {
+  let h = (seed * 2654435761 + g * 40503 + pass * 9973) >>> 0;
+  for (let k = 0; k < n.length; k++) h = Math.imul(h ^ n.charCodeAt(k), 16777619) >>> 0;
+  h = Math.imul(h ^ (i * 374761393), 2246822519) >>> 0;
+  h ^= h >>> 15; h = Math.imul(h, 2654435761) >>> 0; h ^= h >>> 13;
+  return (h >>> 0) / 4294967296;
+}
 function simulate0(d, games, seed) {
   const ctx = ctxOf(d),
     ident = ctx.ident.length ? ctx.ident : ['C'],
@@ -253,7 +260,23 @@ function simulate0(d, games, seed) {
   for (let g = 0; g < R.games; g++) {
     let lib = lib0.slice(),
       hand = [];
+    let pass = 0;
     const shuffle = () => {
+      if (UP.paired) {
+        // paired games: each card copy gets its own random key from (seed, game, shuffle, card, copy), so a deck with one card
+        // swapped is dealt the same games as the deck it is compared with (the other cards keep their relative order and a
+        // mulligan in one deck does not shift the other's draws)
+        pass++;
+        const cnt = {};
+        lib = lib
+          .map(c => {
+            const i = (cnt[c.n] = (cnt[c.n] || 0) + 1);
+            return [pkey(seed, g, pass, c.n, i), c];
+          })
+          .sort((a, b) => a[0] - b[0])
+          .map(x => x[1]);
+        return;
+      }
       for (let i = lib.length - 1; i > 0; i--) {
         const j = Math.floor(rnd() * (i + 1));
         [lib[i], lib[j]] = [lib[j], lib[i]];
