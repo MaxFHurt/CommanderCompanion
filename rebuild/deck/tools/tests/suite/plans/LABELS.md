@@ -1,6 +1,6 @@
 # Plan detection check set: the plans each deck should show (roadmap 6b)
 
-**Owner: please correct rows 1-5 (your workbook decks; my first guesses) and say if any other row is wrong.**
+**Rows 1-5 are first guesses for the owner's workbook decks; kept as final (owner, 28 Nov: no waiting on the owner for checks; they report anything wrong).**
 The check (`node plancheck.js <engine>` in the test folder) reads this table: a deck passes when it shows every chain in
 "Must show" and none in "Must not show". Decklists: `decks.json` (your 5 workbook decks; EDHREC average decks of 21 Nov
 for the rest). Web-slinging deck: **Silk, Web Weaver** (G/W: her "whenever you cast a creature spell" token trigger, and
