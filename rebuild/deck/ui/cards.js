@@ -1040,7 +1040,8 @@ async function openAnalysis() {
   if (d.format === 'commander' && c) {
     let e = null;
     try {
-      e = evaluateDeck(d, {games: 300, apex: apexFor(d), partial: A.size < 90});
+      // Complete decks use the one shared evaluation (evalFor), so the score matches the power bar and Build stats (owner, 23 Nov)
+      e = A.size < 90 ? evaluateDeck(d, {games: 300, apex: apexFor(d), partial: true, str: typeof strengthOn === 'function' && strengthOn(d)}) : evalFor(d);
     } catch (err) {}
     if (e) {
       const L = {synergy: 'Synergy', balance: 'Balance', quality: 'Card quality', routes: 'Win routes', mana: 'Mana and curve'};

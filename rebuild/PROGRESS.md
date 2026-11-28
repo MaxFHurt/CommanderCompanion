@@ -553,3 +553,4 @@ The complete roadmap of every open change across the app is `ROADMAP.md`.
   untap" no longer offers "Neither" after the yes/no.
 - Gift, Hideaway, Imprint, casting copies, abilities granted until end of turn, Entwine, Escalate, Spree, Replicate, Casualty,
   Bargain, Offspring, Squad, and top cards (The Ozolith, Etali, Braids, Sevinne's Reclamation …). Top 1,000: 924 → 944.
+- UI fixes (device check, 28 Nov): the Generate panel's built-in start state (Apex, Best overall on) overrode the saved/first-time defaults, so it showed Best+Apex after every page load; start state now carries none of them (ui/base.js). Analyze this build scored the deck without the shared evaluation (no saved practice games/strength/reference pin), so it could differ from the power bar and Build stats; complete decks now use evalFor. Tests UI-GEN-INIT-01, UI-AN-SCORE-01; DEVICE_CHECKS item 6 reworded (the setup pop-up's Theme first switch appears once a commander is chosen).
