@@ -137,7 +137,7 @@ function practiceHtml(d) {
     '</div>';
   h +=
     '<table class="pg"><thead><tr><th>Turn</th><th>Draw</th><th>Land</th><th>Cast</th><th>Mana</th>' +
-    (UP.v2sim ? '<th>Attack</th>' : '') +
+    '<th>Attack</th>' +
     '</tr></thead><tbody>' +
     G.turns
       .slice(0, 8)
@@ -158,7 +158,7 @@ function practiceHtml(d) {
           ' of ' +
           T.mana +
           '</td>' +
-          (UP.v2sim ? '<td>' + (T.attack || 0) + ' <small>(' + (T.dmg || 0) + ' total)</small></td>' : '') +
+          '<td>' + (T.attack || 0) + ' <small>(' + (T.dmg || 0) + ' total)</small></td>' +
           '</tr>'
       )
       .join('') +

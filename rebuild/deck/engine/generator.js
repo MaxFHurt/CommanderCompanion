@@ -724,7 +724,6 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
             p &&
             p.dScore != null &&
             p.dScore >= Math.max(scoreFloor(), UP.polishMin) &&
-            polishOk(tmp, p) &&
             !seedSet.has(norm(p.cut)) &&
             !(ownOnly && ownOnly.has(norm(p.cut)))
         )
@@ -842,7 +841,6 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
         S0.b = alt(c, 3);
       }
     } else S0.b = alt(c, 3);
-    if (UP.looseAll) (delete S0.m, delete S0.b); // tests only: every slot takes the loose pass, to check what it picks
     // no card under the price does the same job: the closest card that still serves the slot (loose), marked so
     if (c.p >= 12 && !S0.m && !S0.b) {
       S0.m = alt(c, 12, true);
@@ -890,39 +888,10 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
 // Polish a finished deck at its own price level (Build 141): the upgrade engine is run on it and every swap it finds for that
 // level that raises the deck score is made, strongest first, round after round until none is left (UP.polish rounds). Locked
 // cards stay. Used after a Mid or Budget build is filled (the Apex build is polished inside buildPlan).
-// Polishing keeps the players' cards (UP.polP, Build 145): a card at least UP.polP of this commander's players run is swapped out
-// only for a clear gain (UP.polG or more), unless the card coming in is run about as much.
-function polishOk(d, p) {
-  if (!UP.polP) return true;
-  const E = ctxOf(d).edh;
-  if (!E || !E.map || E.map.size < 100) return true;
-  const inc = n => {
-    const c = find(n),
-      x = c && edhOf(E.map, c);
-    return x ? x.inc : 0;
-  };
-  const ic = inc(p.cut);
-  return ic < UP.polP || p.dScore >= UP.polG || inc(p.add) >= ic - 0.1;
-}
 function polishDeck(d, rounds) {
   return runSync(polishDeckG(d, rounds));
 }
-// slots (UP.polishSlot, owner 25 Oct: Mid and Budget are cheaper versions of the Apex build): each card's Apex slot card. A swap
-// may only replace a stand-in (a slot whose Apex card is over the price keeps its Apex card otherwise) with another card that
-// serves the same Apex slot (does its job, shares a job, or fits a plan it is there for), so every card stays traceable.
-function slotServes(d, a, add, t) {
-  const A = a && find(a),
-    X = add && find(add);
-  if (!A || !X) return false;
-  if (underCap(A.p, t)) return false; // the slot holds its Apex card: it stays
-  const ctx = ctxOf(d);
-  if (sameJobAs(A, d, ctx)(X)) return true;
-  const ra = tags(A).roles,
-    rx = tags(X).roles;
-  if ([...ra].some(r => rx.has(r))) return true;
-  return (d.aims || []).some(k => matchAim(A, k, ctx.tribe) >= 0.7 && matchAim(X, k, ctx.tribe) >= 0.7);
-}
-function* polishDeckG(d, rounds, slots) {
+function* polishDeckG(d, rounds) {
   if (!UP.polish || d.format !== 'commander' || !find(d.commander)) return 0;
   const t = d.tier || 'apex',
     ar = apexRef(d);
@@ -944,15 +913,12 @@ function* polishDeckG(d, rounds, slots) {
             p &&
             p.dScore != null &&
             p.dScore >= Math.max(scoreFloor(), UP.polishMin) &&
-            polishOk(d, p) &&
-            !keep.has(norm(p.cut)) &&
-            (!slots || slotServes(d, slots.get(norm(p.cut)), p.add, t))
+            !keep.has(norm(p.cut))
         )
         .sort((a, b) => b.dScore - a.dScore);
     const cutU = new Set(),
       addU = new Set();
     let k = 0;
-    const before = UP.polishSlot ? JSON.stringify(d.cards) : null; // a round that does not raise the score is undone
     for (const p of P) {
       if (
         k >= UP.polishK ||
@@ -965,20 +931,9 @@ function* polishDeckG(d, rounds, slots) {
         continue;
       cutCard(d, p.cut, p.q || 1);
       addCard(d, p.add, p.q || 1);
-      if (slots) slots.set(norm(p.add), slots.get(norm(p.cut)));
       cutU.add(norm(p.cut));
       addU.add(norm(p.add));
       k++;
-    }
-    if (k && before) {
-      let after = null;
-      try {
-        after = evaluateDeck(d, {apex: ar, games: 300}).exact;
-      } catch (err) {}
-      if (after == null || after < e.exact + SCORE_MIN) {
-        d.cards = JSON.parse(before);
-        break;
-      }
     }
     n += k;
     if (!k) break;
@@ -1265,9 +1220,6 @@ function planAll(d, v) {
       }
       const n = x.own || x.seed || x.basic ? x.a : planPick(x, v);
       if (!x.own && !x.seed && over(n)) return;
-      // (UP.midOpen, Build 145) at Mid (and Budget with UP.budOpen), a spell slot whose Apex card is over the price is left open for the
-      // best card at that price overall, instead of the cheaper card that does the same job
-      if (!x.own && !x.seed && !x.land && n !== x.a && ((v === 'mid' && UP.midOpen) || (v === 'budget' && UP.budOpen))) return;
       room -= x.q;
       if (planInstall(d, x, n === x.b ? 'b' : n === x.m ? 'm' : 'a')) k += x.q;
     });
@@ -1312,29 +1264,10 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
     const n = nd.plan.reduce((s, x) => s + x.q, 0);
     let k = 0;
     if (fill) {
-      const slots = new Map();
-      if (UP.polishSlot)
-        nd.plan.forEach(x => [x.a, x.m, x.b].filter(Boolean).forEach(n => slots.has(norm(n)) || slots.set(norm(n), x.a)));
-      const nb = fill === 'mid' && UP.polishSlot ? JSON.parse(JSON.stringify(nd)) : null,
-        nbSlots = nb ? new Map(slots) : null;
       k = planAll(nd, fill);
       delete nd.plan;
       nd.tier = fill;
-      if (fill !== 'apex' && UP.tierPolish) yield* polishDeckG(nd, 0, UP.polishSlot ? slots : null);
-      // Mid is never weaker than Budget (owner, 25 Oct): the Budget build is made from the same Apex build, and when it scores
-      // higher it is the Mid deck too (every card is under $12)
-      if (fill === 'mid' && UP.polishSlot && nb) {
-        planAll(nb, 'budget');
-        delete nb.plan;
-        nb.tier = 'budget';
-        if (UP.tierPolish) yield* polishDeckG(nb, 0, nbSlots);
-        try {
-          const ar = apexRef(nd),
-            vm = evaluateDeck(nd, {apex: ar, games: 300}).exact,
-            vb = evaluateDeck(Object.assign({}, nb, {tier: 'mid'}), {apex: ar, games: 300}).exact;
-          if (vb > vm) nd.cards = nb.cards;
-        } catch (err) {}
-      }
+      if (fill !== 'apex' && UP.tierPolish) yield* polishDeckG(nd, 0);
       if (fill === 'budget' && nd.budget && nd.budget.total > 0) fitBudget(nd, nd.budget.total, ownAll || new Set());
     }
     return {n, k};

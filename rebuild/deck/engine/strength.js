@@ -211,10 +211,10 @@ function strValue(c, d, casual, raw, sc) {
     // rate here says is not buried by it (owner: "cards that fit the deck better should be the clear winner unless the other card is
     // meaningfully more powerful"): its value is at least sPow x its strength; UP.sSpd, mana speed (strSpeed); UP.sInt, the cost of
     // an answer (strTempo). 0 = the values before.
-    // sc: the score's reading of the deck (strMean, strTopSpell, the score's synergy); the picks (strength builds, the finish,
-    // upgrade rows) read them too only with UP.sPick (sweep 22 Nov: sPow in the picks dropped the upgrade benchmark 0.167 -> 0.076)
+    // sc: the score's reading of the deck (strMean, strTopSpell, the score's synergy) only; the picks (strength builds, the finish,
+    // upgrade rows) do not read them (sweep 22 Nov: sPow in the picks dropped the upgrade benchmark 0.167 -> 0.076)
     let b3 = b2;
-    if (!casual && (sc || UP.sPick) && (UP.sPow || UP.sSpd || UP.sInt)) {
+    if (!casual && sc && (UP.sPow || UP.sSpd || UP.sInt)) {
       if (UP.sPow) b3 = Math.max(b3, UP.sPow * S0);
       if (UP.sSpd) b3 += UP.sSpd * strSpeed(c);
       if (UP.sInt) b3 += UP.sInt * strTempo(c);
@@ -262,7 +262,7 @@ function strBuild(d, cap, casual, pool, core) {
     // the minimum, and the deck's finishers and protection are how it wins (owner, 12 Nov: fix the mana first)
     need = Object.fromEntries(STR_ROLES.map(r => [r, UP.strKeepJobs ? A0.roles[r] : Math.min(A0.T[r], A0.roles[r])])),
     winJob = c => isFinisher(c) || tags(c).roles.has('protect'),
-    // UP.strPips: a spell comes in only if the deck's lands are enough sources for its coloured pips at its mana value (Karsten's
+    // a spell comes in only if the deck's lands are enough sources for its coloured pips at its mana value (Karsten's
     // table, as the generator's mana base uses it, 2 short allowed), unless it asks no more than the card it replaces
     src = (() => {
       const o = {};
@@ -272,7 +272,7 @@ function strBuild(d, cap, casual, pool, core) {
       return o;
     })(),
     pipsOk = (cut, add) => {
-      if (!UP.strPips || tags(add).land) return true;
+      if (tags(add).land) return true;
       const p = pipNeed(add),
         pc = pipNeed(cut),
         mv = Math.max(1, Math.min(7, Math.round(add.cmc || 1)));
@@ -296,7 +296,7 @@ function strBuild(d, cap, casual, pool, core) {
         if (g <= 1e-4) break;
         // a land only replaces a land whose deck colours it also makes (the Fix menus' rule, Build 137): strong decks of other
         // colours run Polluted Delta and Reliquary Tower, but in a mono-red deck they would take the place of its Mountains
-        if (isL(add) && (UP.strLands === 0 || !landCovers(cut, add, ident))) continue;
+        if (isL(add)) continue;
         if (STR_ROLES.some(r => tags(cut).roles.has(r) && !tags(add).roles.has(r) && rc[r] - 1 < need[r])) continue;
         if (UP.strKeepJobs && winJob(cut) && !winJob(add)) continue;
         if (!pipsOk(cut, add)) continue;
@@ -754,18 +754,6 @@ function barRecheck(d, R, G) {
         .map(a => ({a, g: G(o.cut || L.cut, a.n, 1)}))
         .filter(x => x.g != null && x.g >= SCORE_MIN);
       if (UP.oneM === 2 || UP.oneBest === 1 || (UP.oneBest === 3 && t === 'apex')) m.sort((x, y) => y.g - x.g);
-      // UP.agM: Apex's near-tie rule, as in strengthPaths
-      if (UP.agM && UP.oneBest === 3 && t === 'apex' && m.length > 1) {
-        const E = strCtx(d).E,
-          pop = n => {
-            const x = E && E.map && edhOf(E.map, find(n));
-            return x ? x.inc : 0;
-          },
-          SG = UP.agBy ? strGainFn(d, strengthRef(d)) : null,
-          fit = x => (SG ? SG(o.cut || L.cut, x.a.n) : pop(x.a.n)),
-          lo = m[0].g - UP.agM;
-        m.unshift(m.filter(x => x.g >= lo - 1e-9).sort((x, y) => fit(y) - fit(x) || y.g - x.g)[0]);
-      }
       if (m[0]) {
         L.opts[t] = Object.assign({}, o, {add: m[0].a.n, dScore: m[0].g, gain: m[0].g, held: false, why: strWhy(m[0].a.n), q: 1});
         L.alts[t] = L.alts[t].filter(a => a.n !== m[0].a.n);
@@ -824,7 +812,7 @@ function strengthPaths(d, R) {
   // deck needs
   const fits = (cutC, c) => {
     if (!cutC || !c || !!tags(cutC).land !== !!tags(c).land) return false;
-    if (tags(c).land && (UP.strLands === 0 || !landCovers(cutC, c, ctxOf(d).ident))) return false;
+    if (tags(c).land) return false;
     return !STR_ROLES.some(r => tags(cutC).roles.has(r) && !tags(c).roles.has(r) && A0.roles[r] - 1 < Math.min(A0.T[r], A0.roles[r]));
   };
   const pick = (cut, add, t, held) => {
@@ -1028,22 +1016,9 @@ function strengthPaths(d, R) {
       bestT = t => BEST && (UP.oneBest !== 3 || (t === 'apex' && dt === 'apex')),
       tierS = ['apex', 'mid', 'budget'];
     // UP.agPop: the slot's cards this commander's players run most (that fit and raise power on the strength scale) join each
-    // tier's shortlist, so a popular card that also raises the bar can win; UP.agM: among the cards within this many power points
-    // of the biggest bar gain (not "meaningfully more powerful"), the one this commander's players run most is chosen
+    // tier's shortlist, so a popular card that also raises the bar can win
     const popOf = n => inc(find(n)),
-      popC = (C, t) => (UP.agPop ? C.filter(x => priceOk(x.c, t) && popOf(x.c.n) > 0).sort((a, b) => popOf(b.c.n) - popOf(a.c.n) || b.g - a.g).slice(0, UP.agPop).map(x => x.c.n) : []),
-      // UP.agRes: a near tie never takes a card another row picks before this pass (its strength pick), so a later row keeps it
-      own0 = new Map(),
-      near = (m, L) => {
-        // m sorted by bar gain, biggest first; the near-tie winner (or the biggest gain)
-        if (!UP.agM || !m.length) return m[0];
-        const lo = m[0].g - UP.agM;
-        return m.filter(x => x === m[0] || (x.g >= lo - 1e-9 && !(UP.agRes && own0.has(x.n) && own0.get(x.n) !== L))).sort((a, b) => fitOf(b) - fitOf(a) || b.g - a.g)[0];
-      },
-      // how well a card fits: this commander's play rate (UP.agBy 0) or its gain on the strength scale, the card value the
-      // builds use (1: 70% play rate, 30% strength)
-      fitOf = x => (UP.agBy ? x.s : popOf(x.n));
-    rows.forEach(L => Object.values(L.opts).forEach(p => own0.has(p.add) || own0.set(p.add, L)));
+      popC = (C, t) => (UP.agPop ? C.filter(x => priceOk(x.c, t) && popOf(x.c.n) > 0).sort((a, b) => popOf(b.c.n) - popOf(a.c.n) || b.g - a.g).slice(0, UP.agPop).map(x => x.c.n) : []);
     if (BEST)
       rows.forEach(L => {
         const C = L._C || [];
@@ -1066,15 +1041,9 @@ function strengthPaths(d, R) {
         if (UP.oneM === 2) names = names.concat(C.filter(x => priceOk(x.c, t)).slice(0, UP.oneK || 6).map(x => x.c.n));
         if (bestT(t)) names = [].concat(...tierS.slice(tierS.indexOf(t)).map(x => L._S[x]));
         names = [...new Set(names)].filter(n => free(L, n) && find(n) && priceOk(find(n), t));
-        if (UP.agMB && !bestT(t) && UP.oneM === 1 && LIFT) names = [...new Set(names.concat(popC(L._C || [], t)))].filter(n => free(L, n) && find(n) && priceOk(find(n), t));
         const m = names.map(n => ({n, g: bg(L.cut, n), s: gain(L.cut, n)})).filter(x => x.g != null && x.g >= (UP.oneMin != null ? UP.oneMin : SCORE_MIN));
         if (UP.oneM === 2 || bestT(t)) m.sort((a, b) => b.g - a.g);
-        // UP.agMB (Mid / Budget): the tier's own pick unless a card of its shortlist within UP.agM of it is played more
-        let b = bestT(t) ? near(m, L) : m[0];
-        if (UP.agMB && !bestT(t) && b && b.n === p.add) {
-          const w = m.filter(x => x.g >= b.g - UP.agM - 1e-9 && fitOf(x) > fitOf(b)).sort((x, y) => fitOf(y) - fitOf(x) || y.g - x.g)[0];
-          if (w) b = w;
-        }
+        const b = m[0];
         if (!b) {
           delete L.opts[t];
           return;
@@ -1103,7 +1072,7 @@ function strengthPaths(d, R) {
             .map(n => ({n, g: bg(L.cut, n), s: gain(L.cut, n)}))
             .filter(x => x.g != null && x.g >= (UP.oneMin != null ? UP.oneMin : SCORE_MIN))
             .sort((a, b) => b.g - a.g),
-          b = near(m, L);
+          b = m[0];
         if (!b) return;
         if (L.opts.apex && L.opts.apex.add !== b.n && ![L.opts.mid, L.opts.budget].some(x => x && x.add === L.opts.apex.add)) taken.delete(L.opts.apex.add);
         L.opts.apex = Object.assign(pick(L.cut, b.n, 'apex'), {dScore: b.g, gain: b.g, sGain: b.s, bar: true});
