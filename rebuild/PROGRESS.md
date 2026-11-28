@@ -11,7 +11,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 ## Where it stands
 
-- **Live build:** 1.0.0-rebuild.122 (Deck Builder 0.9.79, build 224)
+- **Live build:** 1.0.0-rebuild.123 (Deck Builder 0.9.80, build 225)
 - **Top 1,000:** 1,000 run by themselves (all done).
 - **Whole catalog:** 22,630 of 32,300 (about 70%; Scryfall oracle file of 12 Nov 2026; build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
@@ -55,6 +55,12 @@ The complete roadmap of every open change across the app is `ROADMAP.md`.
 
 - The separate /test preview uses articulated WebGL meshes for six monsters and three heroes on the Commander Companion battlefield. Climb contacts, carried panels, projectile impacts, and multi-hit fights use continuous motion. A software renderer draws the same moving meshes on browsers without WebGL.
 - Validated 18 pairings, planted grips, panel attachment through release, full destruction, and start, pause, resume and wake. Production idle integration is still pending.
+
+### Build 123 — 28 Nov 2026 (app 1.0.0-rebuild.123; Deck Builder 0.9.80, build 225): same-shuffle practice games, one deck score, device-check fixes
+- **Same-shuffle practice games** (UP.paired, owner approved 28 Nov): a swapped deck replays the same keyed shuffles, so "+x power" reflects the card (chip vs re-measure rms 0.14 -> 0.08). Every kept non-land pick is re-checked on its own games and dropped if it doesn't raise the score (owner: "Keep, speed up later"); batched on helper cores, skips picks >= UP.confMax 0.5. scheck bad 2 -> 0. Practice games screen uses the same shuffles.
+- **One deck score:** Analyze this build uses the shared evaluation (was 69 vs 80 in Build stats). Generate choices (price level, mode) are remembered after a reload; first time on a device: Theme first.
+- **Device-check fixes** (emulated pass, owner 28 Nov: no waiting on the owner for QA): plate titles fit on iPhone 15 landscape; Setup check / Player setup incomplete use the skinned prompt; card window titles stay in the plate; table-rules Mulligan text in full; tapping the power bar opens its details pop-up.
+- **Tests:** bench agreement@5 unchanged (test 0.191/0.191/0.156, holdout 0.198/0.254/0.219); semantics 61/2, claims 126, accept 39 x2, scheck bad 0, cisweep 0, edge 0, tourney 59/58%, genstrong 0.422/0.76; UI 155/156 (UI-TAB-01 flaky, passes alone 2/2); every browser suite passed, align_check 0 misaligned.
 
 ### Build 122 — 28 Nov 2026 (app 1.0.0-rebuild.122; Deck Builder 0.9.79, build 224): agreement fix, card roles fix
 - **Agreement** (owner, 28 Nov: "Can we make this better and agree more while following the rules?"): UP.agPop 3, each commander's 3 most-played cards join every slot's bar shortlist; no one-measure rule bent. Near-tie and Mid/Budget popularity rules tried and dropped (worse on test).

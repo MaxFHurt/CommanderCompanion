@@ -3,7 +3,7 @@
 Read `CLAUDE.md` (working rules) first, then this file. Find code through `rebuild/INDEX.md`. Answers to the owner: short.
 
 ## Where things stand
-- **Live:** Build 122 (app 1.0.0-rebuild.122, Deck Builder 0.9.79 / build 224) on `main`: agreement fix and card roles fix (released 28 Nov).
+- **Live:** Build 123 (app 1.0.0-rebuild.123, Deck Builder 0.9.80 / build 225) on `main` (released 28 Nov).
 - **Release branch** `claude/vibrant-faraday-9fv5in` = live. Build 122 contains the agreement fix `UP.agPop 3` and the
   card roles fix `UP.roles2` (417 cards; symmetric draw engines like Howling Mine keep draw, one-shot wheels don't;
   Teferi's Puzzle Box and Righteous Authority left off draw by judgement).
