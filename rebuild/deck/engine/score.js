@@ -311,7 +311,8 @@ function evaluateDeck(d, opt) {
   // more (plans.js chainSyn: the card does a chain and the chain's other side is there), so a deck that does the thing scores
   // above one that only has the keywords; 0 = the score before
   const synOf1 = c => Math.max(synOf0(c), strSyn(c)),
-    synOf = UP.chainSyn && typeof chainSyn === 'function' ? c => { const b = synOf1(c); return b + UP.chainSyn * Math.max(0, chainSyn(d, c) - b); } : synOf1;
+    PLd = {P: null},   // the deck's chains read once for all its spells (chainSyn would compare the deck card by card for each spell)
+    synOf = UP.chainSyn && typeof chainSyn === 'function' ? c => { const b = synOf1(c); return b + UP.chainSyn * Math.max(0, chainSyn(d, c, PLd.P || (PLd.P = planOf(d))) - b); } : synOf1;
   const synOf0 = c => {
     const x = hasE ? incOf(c) : null,
       l = x ? Math.max(0, Math.min(1, 3 * x.syn + 0.25 * x.inc)) : 0;

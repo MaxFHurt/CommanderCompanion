@@ -71,6 +71,22 @@ function chainSide(c, re) {
 }
 // the card does it from its own text (not only from its type line)
 const chainOwn = (c, re) => sideW(c, re, true) > 0;
+// every chain's (enabler weight, payoff weight, own-text enabler) of one card, read once per card
+const ROWW = new WeakMap();
+function rowW(c) {
+  let r = ROWW.get(c);
+  if (!r) {
+    r = {we: [], wp: [], own: []};
+    for (const ch of CHAINS) {
+      const we = sideW(c, ch.E, false);
+      r.we.push(we);
+      r.wp.push(sideW(c, ch.P, false));
+      r.own.push(we ? sideW(c, ch.E, true) > 0 : false);
+    }
+    ROWW.set(c, r);
+  }
+  return r;
+}
 const PLANC = new Map();
 // The deck's chains: [{id, label, E, P, en: [names], pay: [names], thin, strength}], strongest first. A chain counts when it
 // has 3+ enabler weight and 3+ payoff weight, or the commander on one side and 2+ on the other; the commander counts x3.
@@ -92,13 +108,15 @@ function planOf(d) {
     else if (c) rows.push({c, q: e.q || 1, cmd: false, land: true});
   }
   const chains = [];
-  for (const ch of CHAINS) {
+  for (const r of rows) r.w = rowW(r.c);
+  for (let ci = 0; ci < CHAINS.length; ci++) {
+    const ch = CHAINS[ci];
     let E = 0, P = 0, cmdSide = '';
     const en = [], pay = [];
     for (const r of rows) {
       if (r.land && ch.id !== 'landfall') continue;   // lands count for landfall only (an enters-tapped land is not an enters trigger)
-      const we = chainSide(r.c, ch.E), wp = chainSide(r.c, ch.P), m = r.cmd ? 3 : r.q;
-      const own = we && chainOwn(r.c, ch.E);   // a commander counts as the plan's engine only from its own text, not its type line
+      const we = r.w.we[ci], wp = r.w.wp[ci], m = r.cmd ? 3 : r.q;
+      const own = we && r.w.own[ci];   // a commander counts as the plan's engine only from its own text, not its type line
       if (we) (E += we * m, en.push({n: r.c.n, w: we + (r.cmd && own ? 2 : 0) + (own ? 1 : 0)}), r.cmd && own && (cmdSide += 'E'));
       if (wp) (P += wp * m, pay.push({n: r.c.n, w: wp + (r.cmd ? 2 : 0)}), r.cmd && (cmdSide += 'P'));
     }
@@ -170,9 +188,9 @@ function chainBonus(d, c) {
 // (CH_CONN weight = fully connected). A payoff without enablers, or an enabler without payoffs, gets little: the deck has the
 // keyword, not the plan. evaluateDeck takes UP.chainSyn of each spell's synergy from this when it is higher.
 const CH_CONN = 6, CH_SYN = new WeakMap();
-function chainSyn(d, c) {
+function chainSyn(d, c, P0) {
   if (!d || !c || !(d.cards || []).length) return 0;
-  const P = planOf(d);
+  const P = P0 || planOf(d);
   let m = CH_SYN.get(P);
   if (!m) CH_SYN.set(P, (m = new Map()));
   let v = m.get(c.n);
