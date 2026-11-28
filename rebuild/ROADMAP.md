@@ -218,7 +218,7 @@ Today the Deck Builder has its own simple card reader (`deck/engine/reading.js`)
      +2.6), Chrome Mox +0.44 -> +1.19, Demonic Tutor +0.34 -> +0.96 (power -0.6 -> +1.9), Ancient Tomb 0.01 -> 0.07; Apex ref 88.7 ->
      91.6, precons 82.7 -> 82.6, Apex > precon 10/10; bench, tourney, genstrong, we-play-they-don't unchanged (the generator does not
      read them). Dropped: sPow in the picks (bench tuneall 0.167 -> 0.076, test 0.220 -> 0.007); qSpd/qInt in the plain score (tourney
-     60 -> 59%, we-play 193 -> 196). Still open: the generator's picks (judgement step), lands (fetches/duals, Ancient Tomb in practice
+     60 -> 59%, we-play 193 -> 196). Closed by the owner, 28 Nov ("Leave the gap": tie-break nudges to fast mana, mana lands and free interaction left tournament match at 60%; closing it would mean weighing raw power over fit for Apex; branch wt/genpick2 kept, not merged). Was open: the generator's picks (judgement step), lands (fetches/duals, Ancient Tomb in practice
      games), the weak-card spread.
 1b. **One measure for upgrades and power** (owner, 22-23 Nov: "Fix it until Regenerate"; "If a card tells me it's an upgrade, it
    should be an upgrade to everything"; "any time I see the word power it should be referring to the deck's overall power on a
