@@ -17,7 +17,7 @@
 10. ☐ Scroll fast to the bottom of a long deck and back to the top → expect the page stays responsive and the pictures are still there.
 
 ## Power bar and Build stats
-11. ☐ On Upgrades, tap the power bar → expect its pop-up to give the deck score and the Apex build's score, and that deck score to match Build stats.
+11. ☐ On Upgrades, tap the power bar → expect its pop-up to give the deck’s power (the bar value), the deck score and the Apex build's score, and that deck score to match Build stats.
 12. ☐ Swap one card, then check the power bar and Build stats again → expect both to move the same way (both up or both down), by a similar small amount.
 13. ☐ Open and close the card window, or change the sort, and look at the pictures → expect pictures stay on screen and do not go blank or reload.
 

@@ -14,7 +14,7 @@ import { prepareSeat, seatProblems } from './seat-setup.js';
 export async function prepareSeats(seats, { mode, rules }) {
   const problems = seats.flatMap((s, i) => seatProblems(s, i));
   if (problems.length) {
-    openModal({ title: 'Player setup incomplete', size: 'small', body: html`<p class="modal__message">Every player needs a name, a deck and a commander.</p><p class="muted">${problems.map(p => html`${p}<br>`)}</p>`, actions: [{ label: 'OK', kind: 'confirm' }] });
+    openModal({ title: 'Player setup incomplete', route: { size: 'm', panel: 'Check', back: false }, body: html`<p class="modal__message">Every player needs a name, a deck and a commander.</p><p class="muted">${problems.map(p => html`${p}<br>`)}</p>`, actions: [{ label: 'OK', kind: 'confirm' }] });
     return null;
   }
   const progress = openModal({ title: 'Loading decks', size: 'small', dismissible: false, body: html`<p class="modal__message" data-progress>Loading card data…</p>` });
@@ -33,7 +33,7 @@ export async function prepareSeats(seats, { mode, rules }) {
   }
   progress.close();
   if (issues.length) {
-    openModal({ title: 'Deck check', body: html`<p class="modal__message">These decks cannot be used in Guided Play yet:</p><div class="option-list">${issues.slice(0, 12).map(t => html`<div class="option"><span><small>${t}</small></span></div>`)}</div><p class="muted">Fix the deck in the Deck Builder, or use Free Play, which allows any deck.</p>`, actions: [{ label: 'OK', kind: 'confirm' }] });
+    openModal({ title: 'Deck check', route: { size: 'm', panel: 'Decks', panelCls: 'route-panel--list', back: false }, body: html`<p class="modal__message">These decks cannot be used in Guided Play yet:</p><div class="option-list">${issues.slice(0, 12).map(t => html`<div class="option"><span><small>${t}</small></span></div>`)}</div><p class="muted">Fix the deck in the Deck Builder, or use Free Play, which allows any deck.</p>`, actions: [{ label: 'OK', kind: 'confirm' }] });
     return null;
   }
   return prepared;
@@ -43,7 +43,7 @@ export async function prepareSeats(seats, { mode, rules }) {
 export function confirmSeats(prepared) {
   return new Promise(resolve => {
     openModal({
-      title: 'Setup check', onClose: () => resolve(false),
+      title: 'Setup check', route: { size: 'm', panel: 'Players', panelCls: 'route-panel--list' }, onClose: () => resolve(false),
       body: html`<p class="modal__message">Everything is ready. Check the players and decks, then continue.</p>
         <div class="option-list">${prepared.map(r => html`<div class="option is-on"><span><strong>✓ ${r.seat.name}</strong><small>${r.seat.commanderNames.join(' + ')} • ${r.seat.deckName} • ${r.seat.total} cards</small>${r.warnings.map(w => html`<small class="warn">Note: ${w}</small>`)}</span></div>`)}</div>`,
       actions: [{ label: 'Back', kind: 'cancel', onClick: ({ close }) => { close(); resolve(false); } }, { label: 'Continue', kind: 'confirm', onClick: ({ close }) => { close(); resolve(true); } }]

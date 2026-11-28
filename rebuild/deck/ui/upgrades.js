@@ -2572,10 +2572,10 @@ function tmeterHtml(qp, mk, lvl, sc, power) {
   const mark = (k, v, t) => '<u class="tk ' + k + '" style="left:' + x(v).toFixed(1) + '%" title="' + t + '"></u>',
     lab = (k, name, v) => '<span class="tml ' + k + '"><i></i>' + name + ' <b>' + v + '</b></span>';
   return (
-    '<div class="tmeter" role="img" aria-label="' +
+    '<div class="tmeter" ' + (power ? 'data-act="deck-pop" role="button" tabindex="0" style="cursor:pointer" ' : 'role="img" ') + 'aria-label="' +
     (power ? 'Deck power ' + qp + ' (deck score as a share of the Apex build); ' : 'Card quality ' + qp + '% of the Apex build; ') +
     lvlName(lvl) +
-    ' level"><i><b style="width:' +
+    ' level' + (power ? ' (tap for the deck score and the Apex build’s score)' : '') + '"><i><b style="width:' +
     x(qp).toFixed(1) +
     '%"></b>' +
     (mk
