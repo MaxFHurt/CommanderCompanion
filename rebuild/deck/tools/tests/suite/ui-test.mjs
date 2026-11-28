@@ -1761,6 +1761,23 @@ const fr = await page.evaluate(async () => { const out = {}, sv = UP.fixRef; UP.
 T('UI-FIXREF-01', 'Owner, 22 Nov ("Fix it until Regenerate"): the Apex build the power bar measures against stays the same through a row Swap, a pop-up Swap in and a Fix swap; a card changed by hand or Regenerate works it out again from the deck as it is',
   fr.pinned && fr.steps.length >= 3 && fr.steps.every(x => x.same && x.apex && x.pin && x.bar) && fr.hand && fr.hand.repinned && fr.hand.newRef && fr.kept2 && fr.regen && fr.regen.repinned && fr.regen.newRef, JSON.stringify(fr).slice(0, 600));
 } catch (e) { QUIET = false; T('UI-FIXREF-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-POWPOP-01')) { try { if (SHARD) await RESET();
+// Device check 11: tapping the power bar on Upgrades opens a pop-up with the bar's power, the deck score and the Apex build's score
+const pp = await page.evaluate(async () => { const out = {};
+  await loadPreconLive('turtle-power', 'Turtle Power'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch(); await loadEdh(d.commander);
+  d.tier = 'apex'; S.manaOK = true;
+  for (let i = 0; i < 100 && !apexFor(d); i++) await new Promise(r => setTimeout(r, 100));
+  S.view = 'decks'; S.open = true; S.tab = 'up'; S.upView = 'list'; recsFor.k = null; render(); await recsReady(d); render();
+  const bar = document.querySelector('.tmeter'); out.bar = !!bar; out.act = bar && bar.dataset.act;
+  if (bar) bar.click();
+  await new Promise(r => setTimeout(r, 400));
+  const txt = (document.querySelector('#modal') || {}).textContent || ''; out.vis = !$('#modal').hidden;
+  const e = evalFor(d); out.total = e.total; out.txt = txt.slice(0, 200);
+  out.ok = new RegExp('Power\\s*\\d+').test(txt) && txt.includes('deck score ' + e.total + ' of ');
+  $('#modal').hidden = true; S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render();
+  return out; });
+T('UI-POWPOP-01', 'Tapping the power bar on Upgrades opens a pop-up with the deck power, the deck score and the Apex build’s score (the same deck score as Build stats)', pp.bar && pp.vis && pp.ok, JSON.stringify(pp).slice(0, 500));
+} catch (e) { QUIET = false; T('UI-POWPOP-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-ONEM-01')) { try { if (SHARD) await RESET();
 // Owner, 22 Nov ("If a card tells me it's an upgrade, it should be an upgrade to everything"; UP.oneM): every swap the app calls
 // an upgrade raises the power bar by the amount its chip shows: each pick on every row and tier, after a swap (the kept list is
