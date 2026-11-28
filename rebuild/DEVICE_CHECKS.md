@@ -8,7 +8,7 @@
 ## Generate panel (Deck Builder)
 4. ☐ Open Generate on a deck, pick a price level other than Mid, close Generate and open it again → expect the same price level is still picked.
 5. ☐ Pick a different mode, leave the deck and come back to Generate → expect the mode you chose last is still picked.
-6. ☐ Create a new empty deck and let the setup pop-up appear → expect Theme first is switched on.
+6. ☐ Create a new empty deck, let the setup pop-up appear and choose a commander in it → Theme first appears switched on (it needs a commander). Then Generate from a commander (first time on a device) → Theme first on, Best overall off, price = the open deck's level (else Mid).
 7. ☐ Generate a deck from a theme at a price level other than Apex → expect the new deck keeps that price level and the theme (not Apex).
 8. ☐ Generate a second deck straight after the first → expect the same theme and price level carry through.
 

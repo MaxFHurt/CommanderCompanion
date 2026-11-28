@@ -14,7 +14,7 @@ const S = {
   swaps: 10,
   sync: 'local',
   search: {q: '', color: '', type: '', fmt: '', max: '', theme: ''},
-  gen: {cmd: '', tier: 'apex', partner: '', sets: [], setsMust: false, best: true, theme: false, mech: [], warn: ''},
+  gen: {cmd: '', partner: '', sets: [], setsMust: false, mech: [], warn: ''},
   confirmDel: null,
   busy: ''
 };

@@ -293,6 +293,26 @@ const gt = await page.evaluate(async () => { const o = {}; try { localStorage.re
   try { localStorage.removeItem('cc.gen.last'); } catch (e) {} return o; });
 T('UI-GEN-THEME-01', 'Generate panel: first time Theme first is on and Best overall off; the price level and switches chosen are kept when it is opened again; a Budget Theme-first deck is Budget, under $3 a card and mostly on theme', gt.first && gt.first.theme && !gt.first.best && gt.set && gt.set.tier === 'budget' && gt.kept && gt.kept.tier === 'budget' && gt.kept.tierOn && gt.kept.themeOn && !gt.kept.best && gt.deck && gt.deck.tier === 'budget' && gt.deck.themeFirst && !gt.deck.over3 && gt.deck.share > 0.3, JSON.stringify(gt));
 } catch (e) { QUIET = false; T('UI-GEN-THEME-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-GEN-INIT-01')) { try { if (SHARD) await RESET();
+// Device check 6 (23 Nov): after a fresh page load the Generate panel must show the defaults (Theme first on, Best off, Mid) and, after a reload, what the player last chose.
+const reloadApp = async () => { await page.reload({waitUntil:'load'}); await until(page, () => window.BUILD && typeof useFull === 'function' && typeof S === 'object' && S.profile && S.profile.decks && document.body.children.length > 0, 1500); await RESET(); };
+await page.evaluate(() => { try { localStorage.removeItem('cc.gen.last'); } catch (e) {} });
+await reloadApp();
+const gi = await page.evaluate(() => { const o = {deckTier: (cur() && TIERS[cur().tier] ? cur().tier : 'mid')}; S.draft = null; S.gen.cmd = 'Captain America, Team Leader'; openGenerate();
+  const M = $('#modal'); o.first = {theme:S.gen.theme, best:S.gen.best, tier:S.gen.tier, themeOn:!!M.querySelector('[data-act="gen-theme"].on'), bestOn:!!M.querySelector('[data-act="gen-best"].on'), tierOn:!!M.querySelector('[data-act="gen-tier"][data-v="' + S.gen.tier + '"].pri')}; o.pick = o.deckTier === 'apex' ? 'mid' : 'apex';
+  M.querySelector('[data-act="gen-tier"][data-v="' + o.pick + '"]').click(); M.hidden = true; return o; });
+await reloadApp();
+Object.assign(gi, await page.evaluate(pick => { S.draft = null; S.gen.cmd = 'Captain America, Team Leader'; openGenerate(); const o = {after: {tier:S.gen.tier, theme:S.gen.theme, best:S.gen.best, pickOn:!!$('#modal').querySelector('[data-act="gen-tier"][data-v="' + pick + '"].pri')}}; $('#modal').hidden = true; try { localStorage.removeItem('cc.gen.last'); } catch (e) {} return o; }, gi.pick));
+T('UI-GEN-INIT-01', 'Generate panel after a fresh page load: Theme first on, Best overall off, the open deck\'s price level (else Mid); the last price level is kept after another reload', gi.first.theme && !gi.first.best && gi.first.tier === gi.deckTier && gi.first.themeOn && !gi.first.bestOn && gi.first.tierOn && gi.after.tier === gi.pick && gi.after.theme && !gi.after.best && gi.after.pickOn, JSON.stringify(gi));
+} catch (e) { QUIET = false; T('UI-GEN-INIT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-AN-SCORE-01')) { try { if (SHARD) await RESET();
+// 23 Nov: one deck score on every page: Analyze this build shows the same number as Build stats and the power bar for the same complete deck.
+const as = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.draft = null; S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; render();
+  const size = analyze(d).size; for (let i = 0; i < 100 && !evalFor(d); i++) await new Promise(r => setTimeout(r, 200)); const e = evalFor(d); if (!e) return {size, noEval:true};
+  openAnalysis(); for (let i = 0; i < 60 && /Reading your deck/.test(document.querySelector('#modal').textContent); i++) await new Promise(r => setTimeout(r, 200));
+  const m = /Deck score as it stands · (\d+) of 100/.exec($('#modal').textContent); $('#modal').hidden = true; return {size, shared:evalFor(d).total, analyze:m ? +m[1] : null}; });
+T('UI-AN-SCORE-01', 'Analyze this build: a complete deck shows the same deck score as the shared evaluation behind Build stats and the power bar', as.size >= 90 && as.analyze != null && as.analyze === as.shared, JSON.stringify(as));
+} catch (e) { QUIET = false; T('UI-AN-SCORE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-UPX-01')) { try { if (SHARD) await RESET();
 // 16. Card search marks cards that are suggested upgrades for one of the player's decks; the card shows which deck and what it replaces.
 const u1 = await page.evaluate(async () => { S.draft = null; S.view = 'search'; render(); for (let i = 0; i < 100 && (UPX.busy || !UPX.map.size); i++) await new Promise(r => setTimeout(r, 200));
