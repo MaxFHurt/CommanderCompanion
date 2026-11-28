@@ -572,18 +572,24 @@ function evaluateDeck(d, opt) {
   // Display only (UP.qEff 0): worked out on first read (the result's enumerable `qShow` getter), so swap scoring, the generator and the
   // pool search never score the two reference decks. The deck is snapshotted; UP.qEff 1 scores it, so then it is eager.
   const qShowOn = !opt.noQEff && opt.apex && opt.apex.cards && opt.apex.key === apexKey(d);
-  const qCalc = (d, other) => {
-    let qShow = null;
+  const qEffOf = d => {
     const AR = opt.apex, lands = d.cards.filter(e => { const c = find(e.n); return c && tags(c).land; }), sig = lands.map(e => e.n + e.q).join('|') + '#' + !!S;
     if (!AR.eff || AR.eff.sig !== sig) {
-      const as = (list) => evaluateDeck(Object.assign({}, d, {cards: list}), {apex: null, noQEff: true, partial: !S, games: opt.games, seed: opt.seed}).other;
       // the Apex build is a whole deck (its lands included); random playable cards: this deck's lands and as many spells from the
       // random sample as the deck has, so both are compared at the deck's own size
       const apexList = (AR.cards.apex || []).some(e => { const c = find(e.n); return c && tags(c).land; }) ? AR.cards.apex : lands.concat(AR.cards.apex || []),
-        nSpells = d.cards.reduce((n, e) => { const c = find(e.n); return n + (c && !tags(c).land ? e.q : 0); }, 0);
-      AR.eff = {sig, apex: as(apexList), floor: as(lands.concat((AR.cards.floor || []).slice(0, nSpells)))};
+        nSpells = d.cards.reduce((n, e) => { const c = find(e.n); return n + (c && !tags(c).land ? e.q : 0); }, 0),
+        floorList = lands.concat((AR.cards.floor || []).slice(0, nSpells)), g = opt.games, sd = opt.seed, partial = !S,
+        dSnap = Object.assign({}, d, {cards: d.cards.map(e => Object.assign({}, e))});
+      const as = list => evaluateDeck(Object.assign({}, dSnap, {cards: list}), {apex: null, noQEff: true, partial, games: g, seed: sd}).other;
+      let apexV, floorV;
+      AR.eff = {sig, get apex() { if (apexV === undefined) apexV = as(apexList); return apexV; }, get floor() { if (floorV === undefined) floorV = as(floorList); return floorV; }};
     }
-    const lo = AR.eff.floor, hi = AR.eff.apex;
+    return AR.eff;
+  };
+  const qCalc = (eff, other) => {
+    let qShow = null;
+    const lo = eff.floor, hi = eff.apex;
     if (hi > lo) {
       const ex = Math.max(0, Math.min(100, (100 * (other - lo)) / (hi - lo)));
       qShow = {pct: Math.round(ex), why: Math.round(ex) + '% of the way from random playable cards to the Apex build, by what the cards do (synergy, balance, ways to win, mana and curve), not how popular they are'};
@@ -596,13 +602,13 @@ function evaluateDeck(d, opt) {
     }
     return qShow;
   };
-  let qShow = null, qLazy = false;
+  let qShow = null, qLazy = false, qEff = null;
   if (qShowOn) {
-    if (UP.qEff) qShow = qCalc(d, other);
+    qEff = qEffOf(d);
+    if (UP.qEff) qShow = qCalc(qEff, other);
     else qLazy = true;
   }
-  const dSnap = qLazy ? Object.assign({}, d, {cards: d.cards.map(e => Object.assign({}, e))}) : null,
-    otherSnap = other;
+  const otherSnap = other;
   let wsum = 0,
     exact = 0;
   const contrib = {};
@@ -677,7 +683,7 @@ function evaluateDeck(d, opt) {
     total: Math.round(total),
     str: !!SRx, // measured with card strength (the score players see); swaps are measured on the plain scale (plainBase)
     get qShow() {
-      if (qLazy) { qLazy = false; qShow = qCalc(dSnap, otherSnap); }
+      if (qLazy) { qLazy = false; qShow = qCalc(qEff, otherSnap); }
       return qShow;
     },
     other: +other.toFixed(3),
