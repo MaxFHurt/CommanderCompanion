@@ -156,36 +156,34 @@ const KEYMAP = () => KEYMAP.m || (KEYMAP.m = new Map(LIB.map(x => [x._k, x])));
 // position the core marks (BS_CARDS), so every result is exactly what the unmemoised function gave. A change in any setting or
 // loaded data clears the memo (bsStamp); a context the key cannot describe (not the loaded play data) is not memoised.
 const BS_CARDS = {};
-const BSM = {stamp: null, snap: null, m: new Map(), cx: new WeakMap()};
-function bsStamp() {
-  const E = typeof EDH !== 'undefined' ? EDH : null;
-  return (
-    [W_INC, W_SYN, POP_K, AIM_K, STAPLE_K, EDH_MISS, FILT_W, FILT_MUST, LIB.length, SETCARDS.size, COMBOS.list.length, E && E.key, E && E.state, E && E.map && E.map.size, E && E.tmap ? Object.keys(E.tmap).length : -1, E && E.tags ? E.tags.length : -1, E && E.fall ? E.fall.length : -1].join('|')
-  );
+const BSM = {m: new Map(), cx: new WeakMap(), v: null, snap: null};
+// the settings and loaded data a result depends on, as a list of values (compared one by one: no string is built per call)
+function bsVals(E) {
+  return [0, 0, 0, AIM_K, STAPLE_K, EDH_MISS, FILT_W, FILT_MUST, LIB, LIB.length, SETCARDS.size, COMBOS, COMBOS.list.length, CORE, TOURNEY_OF, E, E && E.key, E && E.state, E && E.map, E && E.map && E.map.size, bsCount(E && E.tmap), E && E.tags, E && E.tags ? E.tags.length : -1, E && E.fall ? E.fall.length : -1];
 }
-const bsIds = new WeakMap();
-let bsNext = 1;
-const bsId = o => {
-  if (!o) return 0;
-  let i = bsIds.get(o);
-  if (!i) bsIds.set(o, (i = bsNext++));
-  return i;
-};
+function bsCount(o) {
+  let n = -1;
+  if (o) for (const k in o) n = n < 0 ? 1 : n + 1;
+  return n;
+}
+function bsValid(E) {
+  const v = BSM.v;
+  if (
+    v &&
+    v[3] === AIM_K && v[4] === STAPLE_K && v[5] === EDH_MISS && v[6] === FILT_W && v[7] === FILT_MUST &&
+    v[8] === LIB && v[9] === LIB.length && v[10] === SETCARDS.size && v[11] === COMBOS && v[12] === COMBOS.list.length && v[13] === CORE && v[14] === TOURNEY_OF && v[15] === E &&
+    (!E || (v[16] === E.key && v[17] === E.state && v[18] === E.map && v[19] === (E.map && E.map.size) && v[20] === bsCount(E.tmap) && v[21] === E.tags && v[22] === (E.tags ? E.tags.length : -1) && v[23] === (E.fall ? E.fall.length : -1))) &&
+    upSame(BSM.snap)
+  )
+    return;
+  BSM.v = bsVals(E);
+  BSM.snap = upSnap();
+  BSM.m.clear();
+}
 function baseScore(c, d, ctx) {
   const E = typeof EDH !== 'undefined' ? EDH : null;
   if (typeof upSame !== 'function' || (ctx.edh && ctx.edh !== E) || (ctx.fall && ctx.fall !== E.fall)) return baseScoreRaw(c, d, ctx, null);
-  const st = bsStamp();
-  if (BSM.stamp !== st || BSM.lib !== LIB || BSM.edh !== E || BSM.emap !== (E && E.map) || BSM.comb !== COMBOS || BSM.core !== CORE || BSM.tourney !== TOURNEY_OF || !upSame(BSM.snap)) {
-    BSM.stamp = st;
-    BSM.lib = LIB;
-    BSM.edh = E;
-    BSM.emap = E && E.map;
-    BSM.comb = COMBOS;
-    BSM.core = CORE;
-    BSM.tourney = TOURNEY_OF;
-    BSM.snap = upSnap();
-    BSM.m.clear();
-  }
+  bsValid(E);
   let cs = BSM.cx.get(ctx);
   if (cs === undefined) {
     // (a context is never changed after ctxOf made it: derived ones are copies)
@@ -195,9 +193,11 @@ function baseScore(c, d, ctx) {
   const k =
     c._k +
     '\u0001' +
-    [d.format, d.tier, (d.aims || []).join(','), (d.types || []).join(','), (d.keys || []).join(','), (d.sets || []).join(','), d.setsMust, d.keysMust, d.typesMust, d.themeFirst, d.prevCmd, d.commander, d.partner, d.tribe, (d.colors || []).join('')].join('\u0002') +
+    [d.format, !d.tier || d.tier === 'apex', (d.aims || []).join(','), (d.types || []).join(','), (d.keys || []).join(','), (d.sets || []).join(','), d.setsMust, d.keysMust, d.typesMust, d.themeFirst, d.prevCmd, d.commander, d.partner, d.tribe, (d.colors || []).join('')].join('\u0002') +
     '\u0001' +
-    cs;
+    cs +
+    '\u0001' +
+    W_INC + ',' + W_SYN + ',' + POP_K; // (upgradePaths' fit turns the play-rate weights off around a call)
   let r = BSM.m.get(k);
   if (!r || r.c !== c) {
     if (BSM.m.size > 120000) BSM.m.clear();

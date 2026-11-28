@@ -262,7 +262,7 @@ function strBuild(d, cap, casual, pool, core) {
     // the minimum, and the deck's finishers and protection are how it wins (owner, 12 Nov: fix the mana first)
     need = Object.fromEntries(STR_ROLES.map(r => [r, UP.strKeepJobs ? A0.roles[r] : Math.min(A0.T[r], A0.roles[r])])),
     winJob = c => isFinisher(c) || tags(c).roles.has('protect'),
-    // UP.strPips: a spell comes in only if the deck's lands are enough sources for its coloured pips at its mana value (Karsten's
+    // a spell comes in only if the deck's lands are enough sources for its coloured pips at its mana value (Karsten's
     // table, as the generator's mana base uses it, 2 short allowed), unless it asks no more than the card it replaces
     src = (() => {
       const o = {};
@@ -272,7 +272,7 @@ function strBuild(d, cap, casual, pool, core) {
       return o;
     })(),
     pipsOk = (cut, add) => {
-      if (!UP.strPips || tags(add).land) return true;
+      if (tags(add).land) return true;
       const p = pipNeed(add),
         pc = pipNeed(cut),
         mv = Math.max(1, Math.min(7, Math.round(add.cmc || 1)));

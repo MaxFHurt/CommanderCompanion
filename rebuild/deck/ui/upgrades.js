@@ -2669,7 +2669,7 @@ function statsHtml(d, A, R, mode) {
     T0 = refOrder(T0r),
     // UP.oneRef (owner, 23 Nov): the Apex build is made with the same measure, so 100 is the ceiling; a deck past it after swaps
     // (a different practice-game draw, a card from outside the list) reads 100, Apex level
-    pw = e && T0 && T0.apex > 0 ? (UP.oneRef && UP.oneM ? Math.min(100, (100 * e.exact) / T0.apex) : (100 * e.exact) / T0.apex) : null,
+    pw = e && T0 && T0.apex > 0 ? (UP.oneM ? Math.min(100, (100 * e.exact) / T0.apex) : (100 * e.exact) / T0.apex) : null,
     // deck power is the deck score as a share of this deck's Apex build's score (owner, 30 Oct: "comparing the deck's power to
     // the apex deck's power"; "appear to make progress, not be a belittling or demeaning stat", and no false information).
     // The Budget and Mid builds are marked the same way. (Before: Budget 70, Mid 85, Apex 100 with a steep curve below Budget.)
@@ -3219,8 +3219,8 @@ function fixList(d, key) {
           .filter(p => !hasCard(d, p.add))
           .map(p => Object.assign(p, {sGain: G0(p.cut, p.add, p.q || 1), dScore: GB(p.cut, p.add, p.q || 1), str: true}))
           .filter(p => p.dScore != null && p.dScore >= SCORE_MIN);
-        // UP.planFix: plan picks lead when they do at least half as much as the best swap (mana.js fixPlanSort)
-        return (UP.planFix ? fixPlanSort(L) : L.sort((a, b) => (UP.oneM === 1 ? b.sGain - a.sGain : b.dScore - a.dScore))).slice(0, 5);
+        // plan picks lead when they do at least half as much as the best swap (mana.js fixPlanSort)
+        return fixPlanSort(L).slice(0, 5);
       } catch (err) {
         return [];
       }
