@@ -272,9 +272,8 @@ function tags(c) {
   if (!land) {
     if (ROLE_RE.ramp.test(ro)) roles.add('ramp');
     // A permanent that makes the spells you cast cheaper (Ruby Medallion, Dragonspeaker Shaman) gives that mana every turn: it is
-    // ramp for those spells (UP.costR, Build 143). One-time reductions and taxes on opponents are not.
+    // ramp for those spells (Build 143; always on). One-time reductions and taxes on opponents are not.
     if (
-      UP.costR &&
       !roles.has('ramp') &&
       !/^(Instant|Sorcery)/.test(t) &&
       /\bspells? you cast\b[^.]{0,40}\bcosts? \{\d+\} less\b/i.test(ro.replace(/this spell costs[^.]*\./gi, ''))
@@ -283,7 +282,7 @@ function tags(c) {
     // Card draw is drawing more cards than you discard, for you: looting and conniving (draw one, discard one) only filter,
     // and a draw any player may get (Selvala) is not yours. The monarch and the initiative draw every turn.
     {
-      const fx = UP.fx ? effectsOf(c).effects : null,
+      const fx = effectsOf(c).effects,
         real =
           fx &&
           fx.some(
@@ -297,12 +296,12 @@ function tags(c) {
       // 0.9.48: a trigger on drawing ("Whenever you draw a card, you gain 2 life" — Sheoldred, Chasm Skulker, Underworld Dreams)
       // is not card draw; only what the ability itself does counts.
       const rd = ro.replace(/\([^()]*discard this card: draw a card\.?\)/gi, '').replace(/\b(?:whenever|when|if) (?:you|an opponent|a player|each player|another player|that player|target player|an? (?:opponent|player))(?: would)? draws? (?:a|an|one or more|your first|their first|their second|a second)? ?cards?(?: [^,.]*)?,/gi, ','),
-        rd2 = UP.nmh ? rd.replace(/you have no maximum hand size\.?/gi, '') : rd;
+        rd2 = rd.replace(/you have no maximum hand size\.?/gi, '');
       if (
         (real && (rd === ro || THEMES.draw.re.test(rd2) || /you become the monarch|take the initiative/i.test(rd2))) ||
         (((THEMES.draw.re.test(rd2) && !/each player draws|target opponent draws/i.test(ro)) ||
           /you become the monarch|take the initiative|target player draws (cards|\w+ cards)/i.test(rd2)) &&
-          !(UP.fx && only))
+          !only)
       )
         roles.add('draw');
     }
@@ -483,7 +482,7 @@ function deckTribe(d, cmd, named) {
 }
 // Every plan this commander's players build (its EDHREC themes, as the app's plans, or as the theme pages when they are loaded)
 function xPlansOf(cmd) {
-  if (!UP.xPlan || !cmd || EDH.key !== cmd.n || !(EDH.tags || []).length) return [];
+  if (!cmd || EDH.key !== cmd.n || !(EDH.tags || []).length) return [];
   const rev = {};
   for (const k in TAG_OF) rev[TAG_OF[k]] = k;
   Object.assign(rev, TAG_ALIAS);
@@ -802,7 +801,7 @@ function routeNeeds(E) {
 function targetsOf(d, ctx) {
   const a = d.aims || [];
   if (d.format === 'commander') {
-    const N = UP.roleT && ctx && ctx.edh ? roleNeeds(ctx.edh) : null,
+    const N = ctx && ctx.edh ? roleNeeds(ctx.edh) : null,
       base = {
         size: 100,
         lands: a[0] === 'lands' ? 39 : a[0] === 'aggro' ? 35 : 37,
@@ -923,7 +922,11 @@ function analyze(d) {
       A.curve[Math.min(6, Math.floor(c.cmc))] += e.q;
       for (const r in A.roles) if (tg.roles.has(r)) A.roles[r] += e.q;
       if (tg.roles.has('ramp') && (c.cmc || 0) <= 2) A.cheapRamp += e.q;
-      if (THEMES.lands.re.test(c.o || '')) A.landfall += e.q;
+      if (c._lfao !== c.o) {
+        c._lfa = THEMES.lands.re.test(c.o || '');
+        c._lfao = c.o;
+      }
+      if (c._lfa) A.landfall += e.q;
       (d.aims || []).forEach((a, i) => {
         if (matchAim(c, a, ctx.tribe)) A.aim[i] += e.q;
       });
