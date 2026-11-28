@@ -760,7 +760,9 @@ function preDeflate(E) {
 // for the cards the page leaves out (checked against ~4,000 real decks: within about one card), and its average land count.
 function roleNeeds(E) {
   if (!E || !E.map || E.map.size < 60) return null;
-  if (E._needs && E._needs.m === E.map && E._needs.r === UP.rdef && E._needs.p === E.pre) return E._needs.v;
+  // One slot per rdef value (analyze runs with it off, the deck score flips it on): the two no longer evict each other.
+  const rk = String(UP.rdef), N = E._needs;
+  if (N && N.m === E.map && N.p === E.pre && N.by[rk]) return N.by[rk];
   const D = UP.rdef ? preDeflate(E) : null,
     t = {ramp: 0, draw: 0, removal: 0, wipe: 0};
   E.map.forEach((x, k) => {
@@ -775,7 +777,8 @@ function roleNeeds(E) {
     lim = {ramp: [5, 22], draw: [6, 22], removal: [4, 12], wipe: [1, 5]},
     v = {};
   for (const r in t) v[r] = Math.max(lim[r][0], Math.min(lim[r][1], Math.round(t[r] * F[r])));
-  E._needs = {m: E.map, v, r: UP.rdef, p: E.pre};
+  if (N && N.m === E.map && N.p === E.pre) N.by[rk] = v;
+  else E._needs = {m: E.map, p: E.pre, by: {[rk]: v}};
   return v;
 }
 // How many finishers (cards that close a game: mass pumps, extra combats, drains, big evasive threats, "win the game") and how
