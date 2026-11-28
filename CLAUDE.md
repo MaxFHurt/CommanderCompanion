@@ -40,6 +40,7 @@
   something a phone or iPad shows adds its checks to `rebuild/DEVICE_CHECKS.md`; don't send it to the owner until the
   roadmap is done. Exception (owner, 16 Nov): once only long-tail card fixes remain, run the device checklist and the other
   final checks on everything except the card interactions being worked on and what they can affect.
+- **No waiting on the owner for QA** (owner, 28 Nov: "do not wait on me for qa verification anymore. i will tell you when something is wrong"): don't list or hold work for owner checks; run our own (emulated) checks as part of testing; `rebuild/DEVICE_CHECKS.md` stays as the record of them.
 - **Card corrections wait for the owner** (owner, 22 Nov): when only card corrections are left (card data, rules long tail, batch 6), consult the owner before starting them.
 - **This session also runs the other chats' tasks** (owner, 13 Nov), including the rules long tail and `team/apex2`.
 
