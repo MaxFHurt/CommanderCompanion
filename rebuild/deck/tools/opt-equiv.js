@@ -50,9 +50,9 @@ function findSuite() {
 }
 
 // ---- canonical form: sorted keys, Map/Set as arrays, functions and timings dropped, NaN/undefined as null ----
-// timings, and the lazy caches the engine hangs on shared card objects (_fin, _ft, _ix, _mt ...: they depend on what ran earlier in the process)
+// timings, and the lazy caches the engine hangs on shared card objects (_fin, _ft, _ix, _mt ...: they depend on what ran earlier in the process) and apexRef.eff (the qShow cache, filled lazily since package B)
 const DROP = /^(ms|.*Ms|t0|at|checkMs|poolMs|barMs|_(?!dbg).*)$/;
-function canon(v, depth, seen) {
+function canon(v, depth, seen, pk) {
   if (v === undefined || typeof v === 'function') return undefined;
   if (v === null || typeof v === 'string' || typeof v === 'boolean') return v;
   if (typeof v === 'number') return Number.isFinite(v) ? v : String(v);
@@ -62,7 +62,7 @@ function canon(v, depth, seen) {
   if (v instanceof Map) out = [...v.entries()].map(([k, x]) => [canon(k, depth + 1, seen), canon(x, depth + 1, seen)]);
   else if (v instanceof Set) out = [...v].map(x => canon(x, depth + 1, seen));
   else if (Array.isArray(v)) out = v.map(x => { const c = canon(x, (depth || 0) + 1, seen); return c === undefined ? null : c; });
-  else { out = {}; Object.keys(v).sort().forEach(k => { if (DROP.test(k)) return; const c = canon(v[k], (depth || 0) + 1, seen); if (c !== undefined) out[k] = c; }); }
+  else { out = {}; Object.keys(v).sort().forEach(k => { if (DROP.test(k) || (pk === 'apexRef' && k === 'eff')) return; const c = canon(v[k], (depth || 0) + 1, seen, k); if (c !== undefined) out[k] = c; }); }
   seen.delete(v); return out;
 }
 const hash = o => crypto.createHash('sha1').update(JSON.stringify(o)).digest('hex').slice(0, 12);
@@ -174,7 +174,7 @@ function cmpMain() {
   const A = JSON.parse(fs.readFileSync(argv[1], 'utf8')), B = JSON.parse(fs.readFileSync(argv[2], 'utf8')), tol = +(flag('tol') || 0);
   let total = 0; const out = [];
   const diff = (a, b, p, acc) => {
-    if (a === b) return;
+    if (a === b || /\.apexRef\.eff$/.test(p)) return;   // apexRef.eff: lazy qShow cache, not a result (old baselines hold it)
     if (typeof a === 'number' && typeof b === 'number') { const m = Math.max(1, Math.abs(a), Math.abs(b)); if (tol > 0 && Math.abs(a - b) <= tol * m) return; acc.push(p + ': ' + a + ' -> ' + b); return; }
     if (a && b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b)) {
       const ks = new Set([...Object.keys(a), ...Object.keys(b)]);

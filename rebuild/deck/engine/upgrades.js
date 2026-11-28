@@ -108,13 +108,12 @@ const TOURNEY_WHY = {
   free: 'Tournament staple: free or one-mana interaction',
   land: 'Tournament staple: one of the best lands'
 };
-// (UP.tsMid, Build 145) a Mid build counts the tournament staples under its price too: the strongest decks' cheap cards
 function tourneyOf(c, d) {
   return UP.ts &&
     c &&
     d &&
     d.format === 'commander' &&
-    (d.tier === 'apex' || !d.tier || (UP.tsMid && d.tier === 'mid' && c.p != null && underCap(c.p, 'mid')))
+    (d.tier === 'apex' || !d.tier)
     ? TOURNEY_OF.get(c._n) || ''
     : '';
 }
@@ -220,26 +219,6 @@ function baseScore(c, d, ctx) {
       if (n >= 3) why.push('Works with ' + n + ' cards in the deck');
     }
   }
-  // engine v2 (UP.syn): the card makes what the commander uses, or uses what it makes (engine/functions.js)
-  if (UP.syn && ctx.cmd && d.format === 'commander') {
-    const y = fnSynergy(c, ctx.cmd);
-    if (y.n) {
-      s += UP.syn * Math.min(2, y.n);
-      hit = true;
-      why.push('Works with ' + ctx.cmd.n.split(',')[0] + ' (' + y.words.join(', ') + ')');
-      eng.push('Works with ' + ctx.cmd.n.split(',')[0] + ' (' + y.words.join(', ') + ')');
-    }
-  }
-  // engine v2 (UP.optW): what the commander's stronger decks (EDHREC's bracket 4 page) run more often than its decks overall,
-  // trusted in proportion to how many strong decks there are (UP.optN) and not at all below UP.optMin of them
-  if (UP.optW && ctx.edh && ctx.edh.opt && ctx.edh.optDecks >= UP.optMin) {
-    const xo = edhOf(ctx.edh.opt, c);
-    if (xo) {
-      const x = edhOf(ctx.edh.map, c),
-        lift = xo.inc - (x ? x.inc : 0);
-      if (lift > 0) s += (UP.optW * lift * ctx.edh.optDecks) / (ctx.edh.optDecks + UP.optN);
-    }
-  }
   // with no play data of its own, the commander's tribe and theme pages (UP.fbW of the weight its own data would have)
   if (ctx.fall) {
     let best = null;
@@ -303,7 +282,7 @@ function baseScore(c, d, ctx) {
   // cards that warp games most), tutors and fast mana. Only for the Apex build (d.tier apex), so Budget and Mid are unchanged.
   if (
     (UP.pw || UP.pt || UP.pf) &&
-    (d.tier === 'apex' || !d.tier || (UP.pwMid && d.tier === 'mid')) &&
+    (d.tier === 'apex' || !d.tier) &&
     d.format === 'commander' &&
     !(ft && ft !== ctx.tribe)
   ) {
@@ -1142,31 +1121,17 @@ function* scoreCheckG(d, R, o) {
           e = b && ctx0.edh && edhOf(ctx0.edh.map, b.c);
         L.top = b ? {n: b.c.n, p: b.c.p, dScore: b.w, inc: e ? +e.inc.toFixed(3) : 0} : null;
       } // the highest score measured for this slot
-      const take = (list, t) => {
-        if (!list.length) return null;
-        const top = list[0],
-          th = list.find(x => x.th && x.w >= top.w - Math.abs(top.w) * RANK_THEME);
-        return th || top;
-      };
       // a held pick (the player has seen it and it holds its place until swapped, ruled out or regenerated) keeps its tier
       const out = {},
         left = C.slice();
       ['apex', 'mid', 'budget'].forEach(t => {
         const p = O[t];
-        if (!p || (UP.rankPick && !p.held)) return;
+        if (!p) return;
         const i = left.findIndex(y => y.c._n === norm(p.add));
         out[t] = Object.assign({}, p, {dScore: i >= 0 ? left[i].w : p.dScore});
         if (i >= 0) left.splice(i, 1);
       });
-      for (const t of ['apex', 'mid', 'budget']) {
-        if (out[t] || !UP.rankPick) continue;
-        const x = take(t === 'apex' ? left : left.filter(y => underCap(y.c.p, t)), t);
-        if (!x) continue;
-        left.splice(left.indexOf(x), 1);
-        const old = ['apex', 'mid', 'budget'].map(k => O[k]).find(p => p && norm(p.add) === x.c._n);
-        out[t] = old ? Object.assign({}, old, {dScore: x.w, t}) : Object.assign(swapTo(ref, x.c.n, x.w, x.th), {t});
-      }
-      if (!UP.rankPick) for (let k = left.length - 1; k >= 0; k--) if (mine.has(left[k].c._n)) left.splice(k, 1); // the slot's own picks are not their own alternatives
+      for (let k = left.length - 1; k >= 0; k--) if (mine.has(left[k].c._n)) left.splice(k, 1); // the slot's own picks are not their own alternatives
       // Alternatives, by price tier: cards that raise the deck score by at least half as much as that tier's pick. With
       // popular picks leading, one may raise the score more than the pick; when few of this commander's players run it,
       // it is marked an unpopular pick, with the numbers behind it.
@@ -1175,7 +1140,7 @@ function* scoreCheckG(d, R, o) {
         const t =
             x.c.p != null && underCap(x.c.p, 'budget') ? 'budget' : x.c.p != null && underCap(x.c.p, 'mid') ? 'mid' : 'apex',
           tp = out[t] || out.mid || out.apex;
-        if (!tp || alts[t].length >= 3 || (UP.rankPick && x.w > tp.dScore) || x.w < Math.max(scoreFloor(), 0.5 * tp.dScore))
+        if (!tp || alts[t].length >= 3 || x.w < Math.max(scoreFloor(), 0.5 * tp.dScore))
           return;
         const e = ctx0.edh && edhOf(ctx0.edh.map, x.c),
           inc = e ? e.inc : 0;
@@ -1192,17 +1157,6 @@ function* scoreCheckG(d, R, o) {
           unpop: unpopOf(x.w, inc, tp)
         });
       });
-      if (UP.rankPick)
-        ['apex', 'mid', 'budget'].forEach(t => {
-          if (out[t]) O[t] = out[t];
-          else if (O[t] && O[t].pc && !['apex', 'mid', 'budget'].some(k => out[k] && norm(out[k].add) === norm(O[t].add))) {
-            /* a Players' choice pick holds when no card raises the score */
-          } else if (O[t]) {
-            delete O[t];
-            (L.none = L.none || {})[t] =
-              'No card under $' + TIERS[t].cap + ' that does this job raises the deck score enough after the cards above it';
-          }
-        });
       // Players decide what competes, the deck score picks the winner (UP.cand): the candidates are cards this commander's players
       // run in at least UP.cand of decks, proven staples and tournament staples. In each column the highest-scoring candidate at
       // that price is the pick (each card once on the row); the popular pick it replaces stays first among the alternatives, marked
@@ -1319,51 +1273,6 @@ function* scoreCheckG(d, R, o) {
               (!onRow.has(norm(x.n)) && (!tp || x.dScore >= Math.max(scoreFloor(), 0.5 * tp.dScore) || x.dScore > tp.dScore))
           );
         });
-      }
-      // Apex is the strongest pick on the row: a cheaper pick (or, with UP.apexMax 2, the row's highest-scoring card) that raises the
-      // deck score more becomes the Apex pick, and is not repeated in its cheaper column.
-      if (UP.apexMax) {
-        let best = O.apex,
-          bw = O.apex && O.apex.dScore != null ? O.apex.dScore : -1e9;
-        ['mid', 'budget'].forEach(t => {
-          const p = O[t];
-          if (p && p.dScore != null && p.dScore > bw + SCORE_MIN) {
-            best = p;
-            bw = p.dScore;
-          }
-        });
-        if (UP.apexMax > 1 && L.top && L.top.dScore > bw + SCORE_MIN && !(O.apex && norm(O.apex.add) === norm(L.top.n))) {
-          const tc = find(L.top.n);
-          if (tc) {
-            best = Object.assign(swapTo(ref, tc.n, L.top.dScore, themeOf(tc, T)), {t: 'apex'});
-            bw = L.top.dScore;
-          }
-        }
-        if (best && best !== O.apex) {
-          const nb = Object.assign({}, best, {t: 'apex', held: false});
-          O.apex = nb;
-          used.add(norm(nb.add));
-          ['mid', 'budget'].forEach(t => {
-            if (O[t] && norm(O[t].add) === norm(nb.add)) {
-              delete O[t];
-              (L.none = L.none || {})[t] = 'The Apex card already costs under $' + TIERS[t].cap;
-            }
-          });
-          // alternatives are measured against their tier's pick again (it may now be the stronger Apex card)
-          ['apex', 'mid', 'budget'].forEach(t => {
-            const tp = O[t] || O.mid || O.apex;
-            alts[t] = alts[t]
-              .filter(x => norm(x.n) !== norm(nb.add) && tp && x.dScore >= Math.max(scoreFloor(), 0.5 * tp.dScore))
-              .map(x =>
-                Object.assign(x, {
-                  vs: tp.add,
-                  vsScore: tp.dScore,
-                  vsInc: +incN(tp.add).toFixed(3),
-                  unpop: unpopOf(x.dScore, x.inc, tp)
-                })
-              );
-          });
-        }
       }
       // Players' choice (UP.plc): a card at least UP.plc of this commander's players run (and clearly more than run the card going out)
       // that the deck score sees as about even here (no worse than UP.plcS) is listed among the alternatives, labelled with its play
@@ -1516,18 +1425,16 @@ function* scoreCheckG(d, R, o) {
   extra.forEach(x => delete x.after);
   R.paths = R.paths.filter(L => ['apex', 'mid', 'budget', 'free'].some(t => L.opts[t])).concat(extra);
   // the engine's order (strongest upgrade first, checked against real players) is kept
-  // Borderline swaps are confirmed (UP.conf, Build 141): a swap that raises the score by less than UP.conf on the stored practice
-  // games is measured again on fresh ones, and left out unless it still raises the score; the floor is meant to be a margin the
-  // practice games cannot undo, and near it they sometimes can.
-  // With UP.paired every kept swap is confirmed this way (the swap's own paired practice games are low-noise): the stored games
-  // reuse the base's games and cannot see the swap's own effect on them, and no shown swap may lower the score.
-  if (UP.conf || UP.paired) {
+  // Kept swaps are confirmed (Build 141, paired since 28 Nov): a swap that raises the score by less than UP.confMax on the stored
+  // practice games is measured again on its own paired practice games (low-noise), and left out unless it still raises the score:
+  // the stored games reuse the base's games and cannot see the swap's own effect on them, and no shown swap may lower the score.
+  {
     const todo = [];
     R.paths.forEach(L => {
       if (L.spare) return;
       for (const t in L.opts) {
         const p = L.opts[t];
-        if (!p || p.held || p.dScore == null || p.dScore >= (UP.paired ? UP.confMax : UP.conf)) continue;
+        if (!p || p.held || p.dScore == null || p.dScore >= UP.confMax) continue;
         const c = find(p.cut),
           a = find(p.add);
         if ((c && tags(c).land) || (a && tags(a).land)) continue;
@@ -1553,7 +1460,7 @@ function* scoreCheckG(d, R, o) {
     todo.forEach(([L, t, p]) => {
       const k = p.cut + '>' + p.add + '>' + (p.q || 1),
         f = val.has(k) ? val.get(k) : 1;
-      if (UP.paired ? f <= 0 : f < UP.confT) {
+      if (f <= 0) {
         (R.confDrop = R.confDrop || []).push([L.cut, p.add, t, p.dScore, +f.toFixed(2)]);
         delete L.opts[t];
       }
@@ -2437,8 +2344,7 @@ function upgradePaths(d, opt) {
     }, 0) / (TW || 1);
   // Game Changers (Wizards' list of the cards that most change games) are what lifts a deck into the top brackets; at Apex
   // they are pushed up the list. Budget and Mid lists are unchanged.
-  const gcV0 = (d.tier === 'apex' || !d.tier) && d.format === 'commander',
-    gcV = gcV0 ? UP.gv || 0 : 0;
+  const gcV0 = (d.tier === 'apex' || !d.tier) && d.format === 'commander';
   const val = c => {
     const e = E(c),
       pa = PA(c),
@@ -2457,7 +2363,7 @@ function upgradePaths(d, opt) {
       K.ws * (e ? e.syn : 0) +
       wf * fit(c) +
       aimV(c) +
-      (c.gc ? gcV : 0) -
+      -
       (ci != null
         ? K.pc * (1 - ci / Math.max(1, (tags(c).land ? preLCut : preCut).size))
         : preOther && preAll.has(c._k)
@@ -2960,9 +2866,7 @@ function upgradePaths(d, opt) {
   if (gcV0 && UP.gcN) {
     const usedA = new Set([...apexPick.values()].map(x => x.a.c._k));
     let n = 0;
-    const room = UP.gc3
-      ? Math.min(UP.gcN, Math.max(0, 3 - (ctxOf(d).gcIn || 0) - [...apexPick.values()].filter(x => x.a.c.gc).length))
-      : UP.gcN;
+    const room = UP.gcN;
     const G = C.filter(x => x.c.gc && !taken.has(x.c._k) && !usedA.has(x.c._k) && ev(x)).sort((a, b) => b.v - a.v);
     for (const a of G) {
       if (n >= room) break;

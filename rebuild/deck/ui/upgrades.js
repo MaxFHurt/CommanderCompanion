@@ -941,20 +941,6 @@ function sortLab(k) {
 // Upgrade sheets (the default view): one upgrade at a time as four cards side by side, your card, Budget, Mid and Apex, each with
 // its picture, its effect on the deck score and its price. Tapping a card shows its details and actions below (the same row the
 // list view shows, narrowed to that card); the arrows move between upgrades. List shows every upgrade as before.
-function viewBar() {
-  const v = S.upView || 'sheet',
-    b = (k, t) =>
-      '<button class="btn sm' +
-      (v === k ? ' pri' : '') +
-      '" data-act="upview" data-v="' +
-      k +
-      '" aria-pressed="' +
-      (v === k) +
-      '">' +
-      t +
-      '</button>';
-  return '<div class="row"><span class="lab" style="margin:0">View</span>' + b('sheet', 'Sheets') + b('list', 'List') + '</div>';
-}
 function sheetSel(d, R, L, i) {
   const RC = rowCols(d, R, L, i),
     ok = t => t === 'cut' || !!(RC[t] && RC[t].p);
@@ -1067,46 +1053,6 @@ function filterBar(PT, shown, PK) {
       : '') +
     '</div>' +
     (upT() && !shown ? '<p class="note" style="margin:0">No ' + esc(upT().toLowerCase()) + ' suggestions right now.</p>' : '')
-  );
-}
-function sortBar() {
-  const so = S.upSort || 'impact',
-    b = v =>
-      '<button class="btn sm' +
-      (so === v ? ' pri' : '') +
-      '" data-act="upsort" data-v="' +
-      v +
-      '" aria-pressed="' +
-      (so === v) +
-      '">' +
-      sortLab(v) +
-      '</button>';
-  return (
-    '<div class="row typebar" role="group" aria-label="Sort upgrades"><span class="lab" style="margin:0">Sort</span>' +
-    Object.keys(SORT_LAB).map(b).join('') +
-    '</div>'
-  );
-}
-function kindBar(sets) {
-  const cnt = {};
-  sets.forEach(s => s.forEach(t => (cnt[t] = (cnt[t] || 0) + 1)));
-  const ks = Object.keys(KIND_LAB).filter(k => cnt[k]);
-  if (ks.length < 2 && !upK()) return '';
-  const b = (v, l) =>
-    '<button class="btn sm' +
-    (upK() === v ? ' pri' : '') +
-    '" data-act="upkind" data-v="' +
-    v +
-    '" aria-pressed="' +
-    (upK() === v) +
-    '">' +
-    l +
-    '</button>';
-  return (
-    '<div class="row typebar" role="group" aria-label="Filter by kind of upgrade"><span class="lab" style="margin:0">Kind</span>' +
-    b('', 'All') +
-    ks.map(k => b(k, KIND_LAB[k] + ' · ' + cnt[k])).join('') +
-    '</div>'
   );
 }
 function slotTypes(names) {
@@ -2589,38 +2535,6 @@ function tmeterHtml(qp, mk, lvl, sc, power) {
     lab('ta', 'Apex', sc ? sc.apex : '100%') +
     '</div></div>'
   );
-}
-function tmLabels(mk) {
-  const L = (
-      mk
-        ? [
-            {p: mk.budget, t: 'Budget ' + mk.budget},
-            {p: mk.mid, t: mk.mid >= 99 ? 'Mid' : 'Mid ' + mk.mid}
-          ]
-        : []
-    ).concat({p: 100, t: 'Apex'}),
-    out = [];
-  L.forEach(x => {
-    const y = out[out.length - 1];
-    if (y && x.p - y.p < 22) {
-      y.t += ' · ' + x.t;
-      y.p = x.p;
-    } else out.push(Object.assign({}, x));
-  });
-  return out
-    .map(
-      x =>
-        '<span style="' +
-        (x.p >= 80
-          ? 'right:' + (100 - x.p) + '%;transform:none'
-          : x.p <= 15
-            ? 'left:' + x.p + '%;transform:none'
-            : 'left:' + x.p + '%') +
-        '">' +
-        esc(x.t) +
-        '</span>'
-    )
-    .join('');
 }
 function statsHtml(d, A, R, mode) {
   // mode "compact" (Upgrades tab): deck score and Apex progress only
