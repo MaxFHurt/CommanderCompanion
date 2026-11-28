@@ -177,14 +177,6 @@ function payableN(need, generic, srcs, order) {
   }
   return g > 0 ? null : used;
 }
-// Can these pips be paid from these sources (each source: list of colours it can make)? Generic is paid from the rest.
-function payable(pips, generic, srcs) {
-  const need = [];
-  Object.entries(pips).forEach(([k, n]) => {
-    for (let i = 0; i < n; i++) need.push(k.split('/'));
-  });
-  return payableN(need, generic, srcs, srcOrder(srcs));
-}
 // Lands in practice games (Build 137, UP.lfix): a fetch land makes only the colours of the lands it can find in this deck (Wooded
 // Foothills: Mountains and Forests, so red and green, or a dual with those types), and a "choose a colour" land makes its fixed
 // colour plus the one colour chosen as it enters (the colour the hand needs most).

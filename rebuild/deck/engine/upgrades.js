@@ -2092,9 +2092,6 @@ const UP = {
   v2r: ['removal', 'wipe+', 'draw+'], // removal from the reading, wipes and card draw added from it: no benchmark number below 0.9.3 (ROADMAP)
   syn: 0, // engine v2: weight of synergy with the commander (fnSynergy)
   qEff: 0, // 0.9.52 (owner, 8 Nov): card quality from the deck's rating against the Apex build's (evaluateDeck), not popularity
-  optW: 0, // engine v2: weight of what the commander's bracket 4 decks run more than its decks overall (EDHREC optimized page)
-  optN: 100,
-  optMin: 30,
   newTh: [
     'flying',
     'defenders',
@@ -2122,32 +2119,21 @@ const UP = {
   ], // engine v2: plans added 20 Oct (all offered; defenders is never picked on its own); big and keyword counters 9 Nov (owner: all plans)
   xPlan: 0.25, // engine v2: weight of fitting another plan this commander's players build (xPlansOf); owner took the trade-off 21 Oct
   v2sim: 1, // on from 0.9.11 (benchmark identical; owner: "Do all 5"). engine v2: practice games read mana and creatures from the rules reading, with combat (simReading)
-  polP: 0,
-  polG: 0.3,
-  midOpen: 0,
-  budOpen: 0,
-  tsMid: 0,
-  pwMid: 0,
   fbW: 4,
   cbec: 1,
   ctok: 1,
   ttok: 1,
   altar: 1,
   rld: 2,
-  costR: 1,
   plc: 0.25,
   plcS: -0.1,
   plcG: 0.1,
   plcD: 100,
-  conf: 0,
-  confT: 0,
   confMax: 0.5, // with UP.paired: swaps that raise the score by this much or more on the stored games are not re-measured (the paired games differ from them by about 0.13 at most; scheck confirms none is bad)
   polish: 4,
   polishK: 10,
   polishMin: 0.1,
   gcT: 1,
-  gc3: 0,
-  nmh: 1,
   thA: 1,
   thP: 0.3,
   thT: 0.3,
@@ -2162,7 +2148,6 @@ const UP = {
   cand: 0.1,
   candL: 6,
   candMin: 0.3,
-  apexMax: 0,
   planMax: 1,
   msrc: 1,
   ts: 6,
@@ -2173,7 +2158,6 @@ const UP = {
   spare: 1,
   spareN: 5,
   rank: 1,
-  rankPick: 0,
   kw: 1,
   unc: 0.25,
   uncK: '',
@@ -2208,7 +2192,6 @@ const UP = {
   strKeepCombos: 1, // the strength finish keeps the pieces of the deck's winning combos (a combo is a finisher in two or three cards)
   strKeepJobs: 1, // strength builds never lower the deck's ramp, draw, removal and wipe counts, nor trade away a finisher or protection
   strManaGuard: 1, // the strength finish adds lands back while its practice-game mana is below the deck as generated
-  strPips: 1, // strength picks need enough sources for their coloured pips (Karsten), as the generator's mana base does
   fixRef: 1, // owner, 22 Nov (approved: "Fix it until Regenerate"): the builds the power bar measures against are worked out once per upgrade list (d.refPin) and kept while swaps are made (strength.js strBasis/strengthRef; ui/library.js refPinFor); 0 = rebuilt after every swap
   oneM: 1, // ON, approved by the owner, 23 Nov ("On everywhere"; option B i, 23 Nov sweep: upgrades that lower the bar 70/268 -> 3/223; bench 0.033/0.167/0.220 -> -0.003/0.136/0.190; finished Apex decks' tourney match 65.3 -> 61.7%). One measure for every upgrade (owner, 22 Nov, option B): 1 = every pick checked on the power bar (strength chooses, the bar vetoes; chip = bar change), 2 = the bar ranks a strength shortlist; picks, chips, Fix, the card window and the generator's finish (strength.js barGainFn, strengthPaths, strFinish); 0 = card strength alone
   oneRef: 1, // ON, owner 23 Nov ("Yes, rebuild Apex"; sweep 23 Nov: bench and finished decks unchanged, generated decks 97-100, Apex ref +0.3..+3.2): the reference builds the bar measures against are made with the one measure (strength.js strChecked), so 100 is the ceiling; 0 = the strength builds
@@ -2216,11 +2199,7 @@ const UP = {
   oneBest: 3, // ON, approved by the owner, 23 Nov ((b) for Apex only): Apex picks the card of every tier's strength shortlist (pick, alternatives, next oneK strongest) at its price that raises the bar most (an Apex deck: in the pick pass; a Mid/Budget deck: after those tiers, from no other row); Mid and Budget keep the card they show (bar-checked) and are only lifted by a card at a cheaper price on the row that raises the bar more (bench A/M/B test 0.171/0.185/0.152, tuneall 0.117/0.147/0.127), so Apex >= Mid >= Budget in bar gain on every row (strength.js strengthPaths, barRecheck). 1 = biggest gain on every tier (bench test 0.171, but Mid 0.207 -> 0.158, Budget 0.161 -> 0.065); 2 = lift only on every tier; 0 = the strength build's card, bar-checked
   paired: 1, // approved by the owner, 28 Nov. 6.1b paired practice games (common random numbers): a swapped deck is dealt the same shuffles as the deck it is compared with (practice.js simulate0/pkey); 0 = today. Awaiting the owner's approval when on
   oneK: 1, // oneM 2 / oneBest: the strongest cards per slot measured on the bar besides the pick and its alternatives
-  agM: 0, // agreement (owner, 23 Nov: "agree more while following the rules"): near-tie margin in power points; Apex takes, of the cards within this of the row's biggest bar gain, the one this commander's players run most (strength.js strengthPaths near, barRecheck); Apex >= Mid >= Budget still holds; 0 = Build 121
-  agMB: 0, // agreement: 1 = Mid and Budget also take a card of their own shortlist (pick, alternatives, agPop cards) within agM of their pick's bar gain when it is played more; 0 = Build 121
   agPop: 3, // ON, approved by the owner, 28 Nov (agreement sweep 28 Nov: bench A/M/B test 0.171/0.185/0.152 -> 0.181/0.185/0.152, tuneall 0.117/0.147/0.127 -> 0.123/0.148/0.126; cheaper tier beating a dearer one 0, Apex still the biggest bar gain; 6 and 10 agreed less). Agreement: this many of the slot's most played cards for this commander (that raise power on the strength scale) join each tier's bar shortlist (strength.js popC); 0 = Build 121
-  agBy: 0, // agreement: what "fits the deck better" reads for agM / agMB: 0 = this commander's play rate (EDHREC), 1 = the card's gain on the strength scale (the builds' card value: play rate and strength)
-  agRes: 0, // agreement: 1 = a near tie (agM) never takes a card another row picks before the bar pass, so that row keeps it (a card moved up a row left the later row a much weaker card); 0 = off
   strPopW: 0.7, // owner, 22 Nov (was 0.5 on 21 Nov): card values 30% strength, 70% this commander's play rate (strength.js strValue)
   sPow: 0.7, // roadmap 6.1 (ON, approved by the owner, 22 Nov; sweep 22 Nov: tutors and fast mana now raise both the score and the power, bench unchanged in the score's reading only): Apex card values are at least this x the card's strength (strength.js strValue), so a much stronger card is not buried by a low play rate; 0 = the values before
   sSpd: 0.2, // roadmap 6.1 (ON, approved by the owner, 22 Nov): mana speed (strength.js strSpeed: mana over the first four turns from text and the practice-game reading) added to Apex card values at this weight; 0 = the values before
@@ -2228,11 +2207,8 @@ const UP = {
   sPick: 0, // roadmap 6.1 (off: sweep 22 Nov sPow 0.7 in the picks dropped the upgrade benchmark tuneall 0.167 -> 0.076, test 0.220 -> 0.007): 1 = sPow / sSpd / sInt also change the picks (strength builds, the finish, upgrade rows); 0 = the score's reading only
   qSpd: 0, // roadmap 6.1 (off: sweep 22 Nov with qInt 0.15 at 0.25: bench same, tourney match 60 -> 59%, core 58 -> 57%, we-play-they-don't 193 -> 196; the generator reads it, the shown score does not): mana speed (strSpeed) in the plain score's card quality (score.js qualVal, the scale swaps are measured on) at QPOW x this; 0 = the score before
   qInt: 0, // roadmap 6.1: the cost of an answer (strTempo) in qualVal at QPOW x this; 0 = the score before
-  strLands: 0, // strength builds swap spells only (12 Nov): land strength ignores how a mana base works together (mono-red Mountains gave way to off-colour fetches; five-colour fetches to shocks, stuck on colour 9% -> 27%), and leaving lands to the mana base kept tournament match (Apex 66.8% -> 66.7%) with better mana
   sjx: 1,
   tierPolish: 1, // generated Mid / Budget decks: the polish rounds after they are made from the Apex build (UP.polish rounds)
-  polishSlot: 0, // generated Mid / Budget decks: polish only swaps a stand-in for another card serving the same Apex slot
-  looseAll: 0, // tests only (generator buildPlan): every cheaper stand-in from the loose pass
   weakD: 0.2,
   weakA: 1,
   trim: 1,
@@ -2247,7 +2223,6 @@ const UP = {
   rankB: 4,
   rankP: 30,
   rankMin: 0.15,
-  gv: 0,
   gcN: 6,
   gcB: 10,
   gcK: 3,
@@ -2264,13 +2239,11 @@ const UP = {
   jn: 10,
   jk: 8,
   weak: 1,
-  fx: 1,
   rdef: 0,
   mb: 1,
   fin: 2,
   cb: 0.5,
   ck: 3,
-  roleT: 1,
   over: 2,
   lt: 0.5,
   wa: 0,

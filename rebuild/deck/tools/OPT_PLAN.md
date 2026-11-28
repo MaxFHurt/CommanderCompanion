@@ -128,3 +128,20 @@ harness itself uses 3 cores: run one harness at a time per machine, or `--jobs 1
 
 Open points for the owner (they would change results, so not in these packages): pruning the Highest-score search candidates,
 raising `UP.confMax` to skip more re-checks, dropping the Apex reference's cold design from first open.
+
+## Result (28 Nov, packages A-E)
+
+- **A** practice.js: simulate0/practiceGames merged into one game core, JSON.stringify(UP) out of simulate, non-paired shuffle dropped.
+- **B** score/plans/functions/core: lazy `qShow` getter, chain weights, qualVal/spellMean memo, dead qEff/qSpd/qInt/syn/synMode.
+- **C** library/reading/mana/rules: roleNeeds cache per `UP.rdef`, landfall test cached per card, nmh/costR/fx/roleT/xPlan folded.
+- **D** upgrades/generator/strength/UI: baseScore memo (per card, keyed on play-rate weights and apex flag), dead branches
+  (conf/confT, apexMax, rankPick, polishSlot, ag*, polP, mid/budOpen, ...) and unused UI functions removed.
+- **E** clean-up: 27 `UP` keys with no reader and no tool setting them removed (optW optN optMin polP polG midOpen budOpen tsMid pwMid
+  costR conf confT gc3 nmh apexMax rankPick strPips agM agMB agBy agRes strLands polishSlot looseAll gv fx roleT); unused `payable`
+  in practice.js removed. Kept although unread by name: keys read through the `K = UP` alias (jmu, jn, jk, cb, ck, lt, wa, wo ...) and
+  wi, m, mThin (accept.js) and wf (bench.js example). reading.js, mana.js, rules.js: nothing clearly unreachable.
+- Lines: 350 added, 721 removed over all files (source only: see `git diff --stat 1e58186 -- . ':!*.min.js'`).
+- Harness (21 tasks, 3 jobs): total CPU 556 s (Build 123) -> 364 s (-34.6%); wall 201 s -> 131 s. All 21 tasks IDENTICAL to base.json.
+- Caveat found: `wb:wakanda-forever` differs when it runs in the same worker after `deck:wakanda-forever` (state carried between decks of
+  one commander: apexRef/eff cache). Already so on Build 123 (92 diffs vs a fresh run); with the lazy qShow the carried values differ
+  slightly (qShow.pct 85 -> 84, apexR.eff.floor). Fresh runs are identical. Not changed (would alter results); worth a look.
