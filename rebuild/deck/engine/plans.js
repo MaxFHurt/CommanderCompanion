@@ -32,7 +32,16 @@ function planFacts(c) {
   // a creature enters when it is cast (Purphoros, Captain America's Heroes); a noncreature permanent is a noncreature spell
   else if (/\bCreature\b/.test(t)) out.push({code: 'genmco', src: 'y'});
   else if (/\b(?:Artifact|Enchantment|Planeswalker|Battle)\b/.test(t) && !/\bLand\b/.test(t)) out.push({code: 'gcamno', src: 'y'});
+  // V4 Phase 03: a legendary spell, on any face (no chain pattern reads gcamg: only the V4 settings do)
+  if (String(c.t || t).split(' // ').some(x => /\bLegendary\b/.test(x) && !/\bLand\b/.test(x))) out.push({code: 'gcamgo', src: 'y'});
   return (c._pf = out);
+}
+// V4 Phase 03: what a card's granted or alternative costs are (PLAN_COST from tools/plan-facts.mjs): [{kw, cost, cls, col, hist}]
+// e.g. Peter Parker // Amazing Spider-Man: [{kw: 'web-slinging', cost: 'GWU', cls: 'g', col: true, hist: false}]
+function planCost(c) {
+  if (!c || typeof PLAN_COST === 'undefined') return [];
+  const raw = PLAN_COST[c.n] || PLAN_COST[String(c.n).split(' // ')[0]] || '';
+  return raw ? raw.split(';').map(x => { const [, kw, cost, f] = x.split(':'), p = f.split('+'); return {kw, cost: cost === '-' ? '' : cost, cls: p[0] === 'any' ? '-' : p[0], col: p.includes('col'), hist: p.includes('hist')}; }) : [];
 }
 // The chains. E: what feeds it (gives), P: what it pays off (wants). `en`/`pay`: how a card on that side is described.
 const CHAINS = [
