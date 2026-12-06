@@ -488,6 +488,9 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'cc-profile':
       ccOpen('profile');
       return;
+    case 'test-deck':
+      ccTestDeck(S.profile.decks.find(x => x.id === v) || d);
+      return;
     case 'go-back':
       if (SPOT_N > 0) {
         history.back();

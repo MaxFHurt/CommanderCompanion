@@ -227,3 +227,9 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - Build a Deck, My Decks, Collection, Card Search and Buy List each open the Deck Builder on that page (Builder, Decks, Library, Search, Buy); its Home button comes back to this screen.
 - Play Game opens the mode choice; Continue Game resumes a saved game; Profile, Settings and Help work as before.
 - Emulated 6 Dec (Chromium): 844x390, 667x375, 1180x820, 1133x744, 1366x1024 all buttons on screen, none overlapping; devices_ui.py identical to baseline (104/133 both).
+
+## Test Deck (V4, Phase 12)
+- Open a saved deck in the Deck Builder: the top row shows Test Deck (highlighted) after All decks; on a sideways phone the row scrolls sideways as before (Delete deck at its end).
+- Test Deck opens the game's Player Setup, Guided Play: seat 1 is you with "✓ <deck name>" and its commander filled in; seat 2 says "Needs a deck" (pick with Saved decks / Precon catalog / Paste list). Back leaves setup as usual.
+- An unsaved (generated) deck shows no Test Deck until Save deck. Play Game on the home screen still opens the mode choice as before.
+- Emulated 6 Dec (Chromium): 393x852, 852x393, 1180x820: no sideways overflow, button inside the screen, setup fits, no page errors (v4reg ui.mjs S22-g..q, S23/S24 -db-test, -testsetup).

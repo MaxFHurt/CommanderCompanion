@@ -63,9 +63,9 @@ scenarios are PENDING.
 | 19 | Commander legality | S19-a every generated deck passes validateDeck · 5 bad decks caught (off-colour, duplicate, not legal, 99 cards, non-legendary commander) | run.js | FAIL (defect A), PASS ×5 |
 | 20 | User data preserved | browser: seeded profile (decks, collection, buy list) survives load and reload in both apps | ui.mjs | PASS (cc.deckProfile byte-identical) |
 | 21 | Gameplay unchanged | S21-a no frozen file changed (freeze-check.sh or the same inline) · game Node suites at baseline counts | gameplay.sh | PASS ×7 |
-| 22 | Gameplay navigation | browser: home → game setup, home → Deck Builder still work, Deck Builder home pill returns | ui.mjs | PASS |
-| 23 | iPhone layout | browser 393×852: no sideways overflow, key buttons in view, no page errors (portrait shows the rotate screen; landscape 852×393 too) | ui.mjs | PASS |
-| 24 | iPad layout | browser 1180×820 landscape: the same | ui.mjs | PASS |
+| 22 | Gameplay navigation | browser: home → game setup, home → Deck Builder (My Decks) still work, Deck Builder home pill returns · Test Deck (S22-g..q, Phase 12): a saved deck's Test Deck opens Guided Play Player Setup with that deck and commander in seat 1, seat 2 open, hand-off used once, the full saved list reaches the game; unsaved drafts and non-Commander decks refused | ui.mjs | PASS ×17 (6 Dec, Phase 12 branch) |
+| 23 | iPhone layout | browser 393×852: no sideways overflow, key buttons in view, no page errors (portrait shows the rotate screen; landscape 852×393 too); Test Deck button and the setup it opens | ui.mjs | PASS |
+| 24 | iPad layout | browser 1180×820 landscape: the same, Test Deck included | ui.mjs | PASS |
 
 ## Benchmark commanders
 
