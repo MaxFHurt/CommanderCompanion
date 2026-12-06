@@ -1259,9 +1259,24 @@ function genDeck(nd, seeds, ownOnly, ownAll, fill) {
   return runSync(genDeckG(nd, seeds, ownOnly, ownAll, fill));
 }
 function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
-  const own0 = upgradePaths.own;
+  const own0 = upgradePaths.own,
+    arch = nd.contract && nd.contract.v === 2 && typeof archEnforce === 'function',
+    archOwn0 = arch ? ARCH_OWN : null;
   upgradePaths.own = ownAll || new Set();
+  if (arch) ARCH_OWN = ownAll || new Set(); // V4 Architect: owned only reads the library this build was given
   try {
+    // a required rule on some card types keeps the deck's usual count of them (owner, 6 Dec): learn it from a build without
+    let want = null;
+    const gov = arch && !nd.archRef ? archGoverned(nd.contract) : [];
+    if (gov.length) {
+      const ref = JSON.parse(JSON.stringify(nd));
+      ref.archRef = true;
+      ref.contract.sources = ref.contract.sources.filter(r => !(r.level === 4 && r.types.length < ARCH_TYPES.length - 1));
+      ref.contract.budget = Object.assign({}, ref.contract.budget, {limit: 'unlimited'});
+      yield* genDeckG(ref, seeds, ownOnly, ownAll, fill);
+      ARCH_OWN = ownAll || new Set();
+      want = archTypeCounts(ref, gov);
+    }
     nd.plan = yield* buildPlanG(nd, seeds || [], ownOnly, ownAll || new Set());
     const n = nd.plan.reduce((s, x) => s + x.q, 0);
     let k = 0;
@@ -1270,11 +1285,17 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
       delete nd.plan;
       nd.tier = fill;
       if (fill !== 'apex' && UP.tierPolish) yield* polishDeckG(nd, 0);
-      if (fill === 'budget' && nd.budget && nd.budget.total > 0) fitBudget(nd, nd.budget.total, ownAll || new Set());
+      if (!arch && fill === 'budget' && nd.budget && nd.budget.total > 0) fitBudget(nd, nd.budget.total, ownAll || new Set());
+    }
+    if (arch) {
+      nd.archLast = archEnforce(nd); // hard rules checked on the finished deck; what was cut and any shortfall
+      if (want) nd.archLast.floor = archTypeFloor(nd, want);
+      nd.archLast.budget = archBudget(nd, ownAll || new Set()); // the contract's budget, at every price level
     }
     return {n, k};
   } finally {
     upgradePaths.own = own0;
+    if (arch) ARCH_OWN = archOwn0;
   }
 }
 // A generated Budget deck with a total budget (owner, 20 Oct) fits it. Owned cards and basic lands cost nothing, and so does the
@@ -1296,7 +1317,7 @@ function deckCost(d, own) {
 // dollar saved. With no cheaper stand-in left, the priciest card gives way to a basic land (ten at most, so the deck is not
 // gutted to reach an impossible total). The player's own seeds stay.
 const BASIC_OF = {W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest'};
-function fitBudget(d, total, own) {
+function fitBudget(d, total, own, steps) {
   own = own || new Set();
   const ctx = ctxOf(d),
     vm = new Map(),
@@ -1313,7 +1334,7 @@ function fitBudget(d, total, own) {
   // the commander alone over the budget: nothing in the 99 can fix that, so the deck is left as built
   const cmdOnly = deckCost({cards: [], commander: d.commander, partner: d.partner, budget: d.budget}, own);
   let left = deckCost(d, own),
-    guard = 150,
+    guard = steps || 150,
     lands = 10;
   // each card's cheaper stand-ins, found once: [card, its price, its strength]
   const subs = new Map(),

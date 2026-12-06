@@ -195,6 +195,8 @@ function baseScore(c, d, ctx) {
     '\u0001' +
     [d.format, !d.tier || d.tier === 'apex', (d.aims || []).join(','), (d.types || []).join(','), (d.keys || []).join(','), (d.sets || []).join(','), d.setsMust, d.keysMust, d.typesMust, d.themeFirst, d.prevCmd, d.commander, d.partner, d.tribe, (d.colors || []).join('')].join('\u0002') +
     '\u0001' +
+    (d.contract ? archSig(d) : '') +
+    '\u0001' +
     cs +
     '\u0001' +
     W_INC + ',' + W_SYN + ',' + POP_K; // (upgradePaths' fit turns the play-rate weights off around a call)
@@ -316,7 +318,7 @@ function baseScoreRaw(c, d, ctx, CARDS) {
     // When there is plenty of data for this commander, a card none of its players run needs a better reason to be here.
     else if (ctx.edh.map.size >= 100 && !(c.r && c.r < 400) && !CORE.has(c._n)) s -= EDH_MISS;
   }
-  if ((d.types && d.types.length) || (d.keys && d.keys.length) || (d.sets && d.sets.length && !d.setsMust) || d.themeFirst) {
+  if ((d.types && d.types.length) || (d.keys && d.keys.length) || (d.sets && d.sets.length && !d.setsMust) || d.themeFirst || (d.contract && d.contract.v === 2)) {
     const fb = filtBonus(c, d);
     if (fb.s) {
       s += fb.s;
@@ -428,7 +430,8 @@ function recommend(d, swaps, fillOnly) {
     c.ci.every(x => ctx.ident.includes(x)) &&
     (ctx.cap === Infinity || underCap(c.p, d.tier || 'budget')) &&
     (!recommend.own || recommend.own.has(c._n)) &&
-    !dismissed.has(c._k);
+    !dismissed.has(c._k) &&
+    (!recommend.ok || recommend.ok(c)); // V4 refill (engine/review.js): budget left and its own rules
 
   // lands first
   let landNeed = Math.min(nAdd, Math.max(0, T.lands - A.lands));
@@ -2079,6 +2082,7 @@ function tierCols(O, skip) {
 // Tuning carried over from Build 72/73 unchanged (wi: play rate, ws: synergy, wf: fit with the build, wd/wk: jobs lost/gained,
 // T: job count treated as enough, m: smallest gain worth offering, fn: same-theme/type bonus). Thin = little play data.
 const UP = {
+  arch: 0, // V4 Deck Architect screen (Phase 04): the Build a Deck settings and contract; off until the screen is complete
   str: 1, // card strength and deck power by it (engine/strength.js; roadmap 6.1, owner 8 Nov)
   edhLands: 1, // the land target is the commander's EDHREC average when its page is loaded (owner, 9 Nov)
   strAim: 0, // the commander's own (automatic) themes toward fit: 0 (any weight lowered agreement with players)

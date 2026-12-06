@@ -24,6 +24,7 @@ module.exports = function lib(dir){
       if (o.aims) d.aims = o.aims.slice(); else { const E = EDH, t = (E.tags || []).filter(x => E.tmap && E.tmap[x.slug]).slice(0, 3); if (t.length) d.aims = t.map(x => 'edh:' + x.slug); }
       ['sets','setsMust','types','typesMust','keys','keysMust','dismissed'].forEach(k => { if (o[k] != null) d[k] = JSON.parse(JSON.stringify(o[k])); });
       if (o.budget) d.budget = {total: o.budget};
+      if (o.contract) d.contract = JSON.parse(JSON.stringify(o.contract)); // V4 Deck Architect contract (Phase 04)
       const own = new Set((o.own || []).map(n => { const c = find(n); return c ? c._n : norm(n); })), ownK = new Set((o.own || []).map(norm));
       const tier = o.tier || 'apex';
       genDeck(d, o.seeds || [], o.ownOnly ? own : null, ownK, tier);
@@ -52,11 +53,13 @@ module.exports = function lib(dir){
     return {full: r.full.map(x => ({names: x.names, keys: x.keys, ci: x.ci, win: x.win, what: x.what})), near: r.near.length}; })()`, {__d: d}); }
   function cmdFacts(name){ return J('planFacts(find(__n)).map(f => f.code)', {__n: name}); }
   function card(name){ return J('(() => { const c = find(__n); return c ? {n: c.n, ci: c.ci, cmd: !!c.cmd, t: c.t, sc: c.sc, p: c.p} : null; })()', {__n: name}); }
+  // V4 Refill to 100 (engine/review.js refillPlan): the review screen's action; out = cards the player took out (rejected)
+  function refill(d, out){ return J('(() => { const d = __d; (__o || []).forEach(n => reviewOut(d, n)); const r = refillPlan(d); return {d, k: r.adds.reduce((s, a) => s + a.q, 0), r}; })()', {__d: JSON.parse(JSON.stringify(d)), __o: out || []}); }
   function recommendFill(d){ return J('(() => { const d = __d; const k = fillDeck(d); return {d, k}; })()', {__d: d}); }
   function upgrades(d){ return J(`(() => { const d = __d, before = JSON.stringify(d.cards); let n = 0, err = '';
     try { const r = upgradePaths(d, {}); n = r && r.paths ? r.paths.length : 0; recommend(d, 3); } catch (e) { err = String(e && e.message || e); }
     return {n, err, same: before === JSON.stringify(d.cards)}; })()`, {__d: d}); }
-  return {H, X, run, J, gen, facts, cost, validate, count, combos, cmdFacts, card, recommendFill, upgrades};
+  return {H, X, run, J, gen, facts, cost, validate, count, combos, cmdFacts, card, recommendFill, refill, upgrades};
 };
 // The shared result format. status: PASS (meets the spec), FAIL (an existing behaviour broke: a regression), GAP (the
 // feature exists or partly exists but misses the V4 spec: expected to fail until its phase lands), PENDING (the feature

@@ -1,0 +1,539 @@
+// ===== V4 Deck Architect (Phase 04, owner approved the design 6 Dec 2026) =====
+// The Build a Deck settings, written into the deck's build contract (engine/contract.js). Common settings stay in view;
+// the rest sit under Advanced. Behind UP.arch until the screen is complete; with it off the Generate window is as before.
+// Reuses the Generate window's commander search, partner, player, mechanics (as strategy cards), price levels and sets.
+const ARCH_USD = {min: 25, max: 2000};
+// the budget slider: 0-1000 on a log scale, rounded to $5 under $100, $25 to $500, $100 above (owner approved design)
+function archToUsd(pos) {
+  const v = ARCH_USD.min * Math.pow(ARCH_USD.max / ARCH_USD.min, Math.max(0, Math.min(1000, +pos || 0)) / 1000),
+    st = v < 100 ? 5 : v < 500 ? 25 : 100;
+  return Math.round(v / st) * st;
+}
+function archToPos(usd) {
+  const u = Math.max(ARCH_USD.min, Math.min(ARCH_USD.max, +usd || ARCH_USD.min));
+  return Math.round((1000 * Math.log(u / ARCH_USD.min)) / Math.log(ARCH_USD.max / ARCH_USD.min));
+}
+// The contract being edited (kept with the other Generate settings in S.gen).
+function archK() {
+  const g = S.gen;
+  if (!g.k || g.k.v !== 2) g.k = archNew('balanced');
+  return g.k;
+}
+// Bring what the rest of the window holds (commander, partner, mechanics, sets, owned commander) into the contract.
+function archSync() {
+  const g = S.gen,
+    k = archK(),
+    c = find(g.cmd),
+    p = find(g.partner);
+  k.commander = c ? c.n : '';
+  k.partner = c && p && canPair(c, p) ? p.n : '';
+  k.format = 'commander';
+  k.strategy = {id: (g.mech || [])[0] || '', aims: (g.mech || []).slice(), chosen: !!(g.mech || []).length, secondary: (g.mech || []).slice(1)};
+  k.budget.commanderOwned = !!g.cmdOwned;
+  k.budget.level = g.tier || 'apex';
+  k.budget.perCard = TIERS[k.budget.level] && isFinite(TIERS[k.budget.level].cap) ? TIERS[k.budget.level].cap : null;
+  // the window's set filter is one rule for every card type until per-type rows are edited (chunk 5)
+  const rows = (k.sources || []).filter(r => !r.fromSets);
+  if ((g.sets || []).length) rows.unshift({types: ARCH_TYPES.filter(t => t !== 'basic'), sets: g.sets.slice(), universes: [], by: 'set', level: g.setsMust ? 4 : 2, fromSets: true});
+  k.sources = rows;
+  return k;
+}
+function archLib() {
+  const o = {};
+  try {
+    const L = lib();
+    for (const n in L) o[n] = L[n];
+  } catch (e) {}
+  return o;
+}
+// Conflicts still open (the player's chosen ways out are remembered in k.ack).
+function archConflicts() {
+  const k = archSync();
+  if (!k.commander) return [];
+  return contractCheck(k, {owned: archLib()}).conflicts.filter(x => !(k.ack || []).includes(x.id));
+}
+// A row of five-step buttons (the 0-4 scale) or any short list of choices.
+function archSeg(act, cur, opts, aria) {
+  return (
+    '<div class="row" role="group" aria-label="' +
+    esc(aria) +
+    '">' +
+    opts
+      .map(
+        ([v, lab]) =>
+          '<button class="btn sm' +
+          (String(cur) === String(v) ? ' pri' : '') +
+          '" data-act="' +
+          act +
+          '" data-v="' +
+          esc(String(v)) +
+          '" aria-pressed="' +
+          (String(cur) === String(v)) +
+          '">' +
+          esc(lab) +
+          '</button>'
+      )
+      .join('') +
+    '</div>'
+  );
+}
+const ARCH_COLL = ['Ignore what I own', 'Owned a little first', 'Owned first, then the rest', 'Owned strongly first', 'Owned cards only'];
+function archHtml(c, st) {
+  const g = S.gen,
+    k = archSync(),
+    b = k.budget,
+    M = genMechs(c, st),
+    n = libCount();
+  // Phase 03 strategy options (strength 3 or more), when the strategy engine is in this build
+  if (typeof strategyOptions === 'function')
+    try {
+      (strategyOptions(c) || [])
+        .filter(o => o.strength >= 3 && !M.some(x => x[0] === o.key))
+        .forEach(o => M.unshift([o.key, o.label]));
+    } catch (e) {}
+  let h = '<div class="grp" id="arch"><span class="lab">Start from</span>';
+  h += archSeg('arch-preset', k.preset, Object.keys(ARCH_PRESETS).map(id => [id, ARCH_PRESETS[id].label]).concat([['custom', 'Custom']]), 'Presets');
+  h += archMineHtml(k);
+  // strategy
+  h += '<span class="lab">Strategy</span><div class="row" role="group" aria-label="Strategy">';
+  h +=
+    '<button class="btn sm' +
+    (!g.mech.length ? ' pri' : '') +
+    '" data-act="arch-strat" data-v="" aria-pressed="' +
+    !g.mech.length +
+    '">Let the engine choose</button>';
+  h += M.map(([a, lab]) => {
+    const i = g.mech.indexOf(a);
+    return (
+      '<button class="btn sm' +
+      (i >= 0 ? ' pri' : '') +
+      '" data-act="arch-strat" data-v="' +
+      esc(a) +
+      '" aria-pressed="' +
+      (i >= 0) +
+      '">' +
+      (i === 0 ? 'Primary · ' : i > 0 ? 'Secondary · ' : '') +
+      esc(lab) +
+      '</button>'
+    );
+  }).join('');
+  h +=
+    '</div><p class="note" style="margin:0">' +
+    (g.mech.length ? 'The first one you pick leads; up to two more support it.' : 'The engine picks the strongest plan for this commander.') +
+    '</p>';
+  // budget
+  const unl = b.limit !== 'total';
+  h +=
+    '<span class="lab">Budget</span><div class="row"><button class="chk' +
+    (unl ? ' on' : '') +
+    '" data-act="arch-unl" role="checkbox" aria-checked="' +
+    unl +
+    '"><i></i>Unlimited</button></div>';
+  if (!unl)
+    h +=
+      '<div class="row"><input type="range" id="arch-usd-r" min="0" max="1000" step="1" aria-label="Budget" style="flex:1;accent-color:var(--pal-primary)" value="' +
+      archToPos(b.total) +
+      '"><span>$</span><input type="number" id="arch-usd" min="1" step="1" inputmode="decimal" aria-label="Budget in dollars" style="max-width:6.5em" value="' +
+      (+b.total || '') +
+      '"></div>' +
+      archSeg('arch-adh', b.adherence, [['strict', 'Strict: never over'], ['flexible', 'Flexible: up to ' + Math.round((b.tolerance == null ? 0.1 : b.tolerance) * 100) + '% over']], 'Budget adherence') +
+      archSeg('arch-meas', b.measure, [['outOfPocket', 'Out of pocket'], ['value', 'Deck value']], 'What the budget counts') +
+      '<div class="row"><button class="chk' +
+      (g.cmdOwned ? ' on' : '') +
+      '" data-act="gen-cmdown" role="checkbox" aria-checked="' +
+      !!g.cmdOwned +
+      '"><i></i>I already own ' +
+      esc(c.n.split(',')[0]) +
+      '</button></div><p class="note" style="margin:0">' +
+      (b.measure === 'value'
+        ? 'Every card counts at its price, owned or not.'
+        : 'Only what you still need to buy counts: cards you own and basic lands are free' + (g.cmdOwned ? ', and so is your commander.' : '; your commander counts unless you own it.')) +
+      ' Prices are daily market estimates.</p>';
+  // collection
+  h += '<span class="lab">Cards you own</span>';
+  h += archSeg('arch-coll', k.collection.level, [0, 1, 2, 3, 4].map(i => [i, i + ' · ' + ARCH_COLL[i]]), 'Cards you own');
+  h +=
+    '<p class="note" style="margin:0">' +
+    (n ? 'Your library has ' + n.toLocaleString() + ' cards.' : 'Your library is empty. Add the cards you own on a deck’s Library tab.') +
+    (k.collection.level === 4 ? ' Owned only never adds a card you don’t own; if your cards run short, you choose what fills the gap.' : '') +
+    '</p>';
+  // advanced: everything else the contract holds (progressive disclosure, owner V4 s4)
+  h +=
+    '<details class="grp" id="arch-adv"' +
+    (S.archAdv ? ' open' : '') +
+    '><summary class="lab" data-act="arch-adv">Advanced' +
+    (archChanged(k) ? ' · ' + archChanged(k) + ' changed' : '') +
+    '</summary>' +
+    archAdvHtml(c, k) +
+    '</details>';
+  // summary: hard rules and conflicts
+  const hard = [];
+  hard.push('Commander colours and legality');
+  if (!unl && b.adherence === 'strict') hard.push('Never over $' + b.total + (b.measure === 'value' ? ' (deck value)' : ' out of pocket'));
+  if (k.collection.level === 4) hard.push('Cards you own only');
+  (k.sources || []).filter(r => r.level === 4).forEach(r => hard.push('Only ' + (r.sets.concat(r.universes.map(u => (u === '@commander' ? 'the commander’s universe' : (ARCH_UNIVERSES[u] || {label: u}).label))).join(', ') || 'chosen sets') + (r.types.length >= 8 ? '' : ' for ' + r.types.join(', '))));
+  if (k.combos.mode === 'off') hard.push('No infinite combos');
+  const C = archConflicts();
+  h +=
+    '<div class="tip" id="arch-sum" style="display:block"><b><small>Hard rules</small></b>' +
+    hard.map(x => '<div style="margin-top:4px">🔒 ' + esc(x) + '</div>').join('') +
+    C.map(
+      x =>
+        '<div role="alert" style="margin-top:8px"><b>' +
+        esc(x.text) +
+        '</b><div class="row">' +
+        x.choices.map(ch => '<button class="btn sm" data-act="arch-fix" data-v="' + esc(x.id + '|' + ch.id) + '">' + esc(ch.label) + '</button>').join('') +
+        '</div></div>'
+    ).join('') +
+    '</div></div>';
+  return h;
+}
+// Resolve a conflict the way the player chose (owner, V4 s11: the player chooses how conflicts are resolved).
+function archFix(id, how) {
+  const g = S.gen,
+    k = archK(),
+    ack = () => (k.ack = (k.ack || []).concat(id));
+  const req = id.split(':').slice(1).join(':');
+  if (how === 'drop-req') k.required = (k.required || []).filter(n => n !== req);
+  else if (how === 'drop-exc') k.excluded = (k.excluded || []).filter(n => n !== req);
+  else if (how === 'budget-up') {
+    const c = find(k.commander),
+      p = find(k.partner),
+      need = ((c && c.p) || 0) + ((p && p.p) || 0) + (/^req-cost/.test(id) ? (find(req) || {}).p || 0 : 0);
+    k.budget.total = Math.max(k.budget.total, Math.ceil((need + 50) / 25) * 25);
+  } else if (how === 'cmd-own') g.cmdOwned = true;
+  else if (how === 'flex') k.budget.adherence = 'flexible';
+  else if (how === 'relax') {
+    if (/^src:/.test(id)) {
+      const r = (k.sources || [])[+req];
+      if (r) r.level = 3;
+      if (r && r.fromSets) g.setsMust = false;
+    } else (k.sources || []).forEach(r => r.level === 4 && (r.level = 3));
+  } else if (how === 'edit') S.archAdv = true;
+  else if (how === 'fewer') ack();
+  else if (how === 'basics' || how === 'allow' || how === 'short') {
+    k.collection.short = how;
+    ack();
+  } else if (how === 'bracket-up') k.bracket = 3;
+  else if (how === 'combos-allowed') k.combos = {mode: 'allowed', level: 0};
+  k.preset = 'custom';
+}
+function archAct(act, v, n) {
+  const g = S.gen,
+    k = archK();
+  if (act === 'arch-preset') {
+    if (String(v).startsWith('u:')) {
+      const P = archMine().find(x => 'u:' + x.id === v);
+      if (P) g.k = archFromPreset(P);
+    } else if (v !== 'custom') {
+      g.k = archNew(v);
+      g.k.preset = v;
+    }
+  } else if (act === 'arch-psave' || act === 'arch-pdup' || act === 'arch-pren' || act === 'arch-pdel') {
+    if (archMineAct(act, k) === false) return;
+  } else if (act === 'arch-strat') {
+    if (!v) g.mech = [];
+    else {
+      const i = g.mech.indexOf(v);
+      if (i >= 0) g.mech.splice(i, 1);
+      else if (g.mech.length < 3) g.mech.push(v);
+      else toast('Up to three: tap one you picked to remove it first.');
+    }
+    g.best = !g.mech.length;
+  } else if (act === 'arch-unl') {
+    if (k.budget.limit === 'total') k.budget.limit = 'unlimited';
+    else {
+      k.budget.limit = 'total';
+      if (!(k.budget.total > 0)) k.budget.total = 100;
+    }
+    k.preset = 'custom';
+  } else if (act === 'arch-adh') (k.budget.adherence = v), (k.preset = 'custom');
+  else if (act === 'arch-meas') (k.budget.measure = v), (k.preset = 'custom');
+  else if (act === 'arch-coll') (k.collection.level = +v), (k.preset = 'custom');
+  else if (act === 'arch-fix') {
+    const [id, how] = String(v).split('|');
+    archFix(id, how);
+  } else if (act === 'arch-adv') {
+    S.archAdv = !S.archAdv;
+    return;
+  } else if (archAdvAct(act, v, n, k) === false) return;
+  openGenerate();
+}
+// the budget slider and the dollar box move together; the window is redrawn when the player lets go
+document.addEventListener('input', ev => {
+  const t = ev.target;
+  if (!t || !UP.arch) return;
+  if (t.id === 'arch-req-q' || t.id === 'arch-exc-q') {
+    const c = find(S.gen.cmd);
+    dropdown(t, $('#' + t.id.slice(0, 8) + '-res'), {fmt: 'commander', within: c ? c.ci : null}, t.id === 'arch-req-q' ? 'arch-req-add' : 'arch-exc-add');
+    return;
+  }
+  if (t.id === 'arch-usd-r') {
+    const u = archToUsd(t.value),
+      box = $('#arch-usd');
+    if (box) box.value = u;
+  }
+});
+document.addEventListener('change', ev => {
+  const t = ev.target;
+  if (!t || !UP.arch || !S.gen || !S.gen.k) return;
+  if (/^arch-row-(sets|uni)-\d+$/.test(t.id)) {
+    const [, , kind, i] = t.id.split('-'),
+      r = (S.gen.k.sources || [])[+i];
+    if (!r) return;
+    if (kind === 'sets')
+      r.sets = String(t.value || '')
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter(Boolean);
+    else r.universes = t.value ? [t.value] : [];
+    S.gen.k.preset = 'custom';
+    openGenerate();
+    return;
+  }
+  if (t.id === 'arch-usd-r' || t.id === 'arch-usd') {
+    const u = t.id === 'arch-usd-r' ? archToUsd(t.value) : Math.max(1, Math.round(+t.value || 0));
+    S.gen.k.budget.total = u;
+    S.gen.k.budget.limit = 'total';
+    S.gen.k.preset = 'custom';
+    openGenerate();
+  }
+});
+
+// ---------- Advanced (chunk 5) ----------
+const ARCH_TYPE_LAB = {creature: 'Creatures', planeswalker: 'Planeswalkers', artifact: 'Artifacts', enchantment: 'Enchantments', instant: 'Instants', sorcery: 'Sorceries', battle: 'Battles', land: 'Nonbasic lands', basic: 'Basic lands'};
+const ARCH_PRIO_LAB = {
+  quality: 'Card quality',
+  cmdSynergy: 'Commander synergy',
+  deckSynergy: 'Synergy inside the deck',
+  manaEfficiency: 'Mana efficiency',
+  manaBase: 'Mana base quality',
+  consistency: 'Consistency',
+  speed: 'Speed',
+  cardAdvantage: 'Card advantage',
+  interaction: 'Interaction',
+  protection: 'Protection',
+  recovery: 'Recovery',
+  competitive: 'Competitive strength'
+};
+const ARCH_LV = [0, 1, 2, 3, 4].map(i => [i, i + ' · ' + ARCH_LEVELS[i]]);
+// how many Advanced settings differ from a fresh Balanced contract (shown on the folded heading)
+function archChanged(k) {
+  const z = archNew('balanced');
+  let n = 0;
+  ARCH_PRIOS.forEach(p => (n += k.priorities[p] !== z.priorities[p] ? 1 : 0));
+  n += (k.sources || []).length + (k.required || []).length + (k.excluded || []).length;
+  n += k.combos.mode !== 'allowed' ? 1 : 0;
+  n += k.bracket ? 1 : 0;
+  n += k.emphasis && Object.values(k.emphasis).some(v => v) ? 1 : 0;
+  n += k.printing !== 'keep' ? 1 : 0;
+  n += k.clash !== 'ask' ? 1 : 0;
+  return n;
+}
+function archAdvHtml(c, k) {
+  const g = S.gen,
+    ident = 'WUBRG'.split('').filter(x => c.ci.includes(x) || (find(g.partner) && find(g.partner).ci.includes(x))),
+    later = '<p class="note" style="margin:0">Saved with the deck now; the builder starts weighing it in the next update.</p>';
+  let h = '';
+  // theme rows: sets and universes by card type
+  h += '<span class="lab">Sets and universes by card type</span>';
+  (k.sources || []).forEach((r, i) => {
+    if (r.fromSets) return; // the Card sets box below is this row
+    h +=
+      '<div class="tip" style="display:block;margin:6px 0"><div class="row" role="group" aria-label="Card types">' +
+      ARCH_TYPES.map(
+        t =>
+          '<button class="btn sm' +
+          (r.types.includes(t) ? ' pri' : '') +
+          '" data-act="arch-row-type" data-v="' +
+          i +
+          '|' +
+          t +
+          '" aria-pressed="' +
+          r.types.includes(t) +
+          '">' +
+          ARCH_TYPE_LAB[t] +
+          '</button>'
+      ).join('') +
+      '</div><div class="row"><label class="note" for="arch-row-uni-' +
+      i +
+      '">Universe</label><select id="arch-row-uni-' +
+      i +
+      '"><option value="">None</option><option value="@commander"' +
+      (r.universes[0] === '@commander' ? ' selected' : '') +
+      '>The commander’s own</option>' +
+      Object.keys(ARCH_UNIVERSES).map(u => '<option value="' + u + '"' + (r.universes[0] === u ? ' selected' : '') + '>' + esc(ARCH_UNIVERSES[u].label) + '</option>').join('') +
+      '</select><label class="note" for="arch-row-sets-' +
+      i +
+      '">Set codes</label><input id="arch-row-sets-' +
+      i +
+      '" style="max-width:9em" placeholder="e.g. spm, spe" value="' +
+      esc(r.sets.join(', ')) +
+      '"></div>' +
+      archSeg('arch-row-lv', i + '|' + r.level, ARCH_LV.map(([v, l]) => [i + '|' + v, l]), 'How strict') +
+      '<div class="row"><button class="btn sm" data-act="arch-row-rm" data-v="' +
+      i +
+      '">Remove this rule</button></div><p class="note" style="margin:0">Universes match by their sets until we add character data.</p></div>';
+  });
+  h += '<div class="row"><button class="btn sm" data-act="arch-row-add">Add a rule</button></div>';
+  h += '<span class="lab">Card sets for the whole deck</span>' + setFilterHtml(g.sets || [], g.setsMust, 'gset');
+  // colours
+  if (ident.length > 1) {
+    h += '<span class="lab">Colour emphasis</span>';
+    ident.forEach(x => {
+      h += '<div class="row"><i class="pip p' + x + '">' + x + '</i></div>' + archSeg('arch-col', x + ((k.emphasis || {})[x] || 0), ARCH_LV.map(([v, l]) => [x + v, l]), 'Emphasis on ' + x);
+    });
+    h += '<p class="note" style="margin:0">Only your commander’s colours. Equal levels mean no emphasis.</p>' + later;
+  }
+  // priorities
+  h += '<span class="lab">Priorities</span><div class="row"><button class="btn sm' + (k.maximize ? ' pri' : '') + '" data-act="arch-max" aria-pressed="' + !!k.maximize + '">Maximize All</button></div>';
+  h += '<p class="note" style="margin:0">Maximize All raises every priority to 4 and never changes your budget, owned-only or set rules.</p>';
+  ARCH_PRIOS.forEach(p => {
+    h += '<div class="row"><span class="note">' + ARCH_PRIO_LAB[p] + '</span></div>' + archSeg('arch-prio', p + ':' + k.priorities[p], ARCH_LV.map(([v, l]) => [p + ':' + v, l]), ARCH_PRIO_LAB[p]);
+  });
+  h += later;
+  // combos, bracket, price level, printing, clashes
+  h += '<span class="lab">Infinite combos</span>' + archSeg('arch-combo', k.combos.mode, [['off', 'Off: none'], ['allowed', 'Allowed'], ['wanted', 'Wanted']], 'Infinite combos');
+  h += '<span class="lab">Bracket</span>' + archSeg('arch-br', k.bracket || 0, [[0, 'Any']].concat(Object.keys(BRACKETS).map(b => [b, b + ' · ' + BRACKETS[b].label])), 'Bracket');
+  h += '<span class="lab">Most per card</span>' + archSeg('gen-tier', g.tier, TIER_KEYS.slice().reverse().map(t => [t, t === 'apex' ? 'No cap' : 'Under $' + TIERS[t].cap]), 'Most per card');
+  h += '<span class="lab">Printings</span>' + archSeg('arch-print', k.printing, [['keep', 'Keep the usual'], ['cheapest', 'Cheapest'], ['theme', 'On theme']], 'Printings') + later;
+  h += '<span class="lab">When rules clash</span>' + archSeg('arch-clash', k.clash, [['ask', 'Ask me'], ['order', 'Hard rules, then budget, then theme']], 'When rules clash');
+  // required and excluded cards
+  const list = (key, act) =>
+    (k[key] || []).length
+      ? '<div class="row">' + k[key].map(n => '<button class="chip" data-act="' + act + '" data-v="' + esc(n) + '" aria-label="Remove ' + esc(n) + '">' + esc(n) + ' ×</button>').join('') + '</div>'
+      : '';
+  h +=
+    '<span class="lab">Cards it must include</span><div class="dd"><input type="search" id="arch-req-q" placeholder="Search cards" autocomplete="off"><div class="ddl" id="arch-req-res" hidden></div></div>' +
+    list('required', 'arch-req-rm');
+  h +=
+    '<span class="lab">Cards to leave out</span><div class="dd"><input type="search" id="arch-exc-q" placeholder="Search cards" autocomplete="off"><div class="ddl" id="arch-exc-res" hidden></div></div>' +
+    list('excluded', 'arch-exc-rm');
+  return h;
+}
+// Advanced actions; returns false when nothing needs redrawing.
+function archAdvAct(act, v, n, k) {
+  const sv = String(v == null ? '' : v),
+    custom = () => (k.preset = 'custom');
+  if (act === 'arch-row-add') {
+    k.sources = (k.sources || []).concat({types: ['creature'], sets: [], universes: ['@commander'], by: 'set', level: 4});
+    custom();
+  } else if (act === 'arch-row-rm') {
+    k.sources.splice(+sv, 1);
+    custom();
+  } else if (act === 'arch-row-type') {
+    const [i, t] = sv.split('|'),
+      r = k.sources[+i];
+    if (r) r.types = r.types.includes(t) ? r.types.filter(x => x !== t) : r.types.concat(t);
+    custom();
+  } else if (act === 'arch-row-lv') {
+    const [i, l] = sv.split('|');
+    if (k.sources[+i]) k.sources[+i].level = +l;
+    custom();
+  } else if (act === 'arch-col') {
+    k.emphasis = Object.assign({}, k.emphasis || {});
+    k.emphasis[sv[0]] = +sv.slice(1);
+    custom();
+  } else if (act === 'arch-prio') {
+    const [p, l] = sv.split(':');
+    k.priorities[p] = +l;
+    k.maximize = ARCH_PRIOS.every(x => k.priorities[x] === 4);
+    custom();
+  } else if (act === 'arch-max') {
+    if (k.maximize) {
+      ARCH_PRIOS.forEach(p => (k.priorities[p] = 2));
+      k.maximize = false;
+    } else archMaximize(k);
+    custom();
+  } else if (act === 'arch-combo') {
+    k.combos = {mode: sv, level: sv === 'wanted' ? 4 : 0};
+    custom();
+  } else if (act === 'arch-br') {
+    k.bracket = +sv || null;
+    custom();
+  } else if (act === 'arch-print') k.printing = sv;
+  else if (act === 'arch-clash') k.clash = sv;
+  else if (act === 'arch-req-add' || act === 'arch-exc-add') {
+    const key = act === 'arch-req-add' ? 'required' : 'excluded',
+      c = find(n || sv);
+    if (c && !(k[key] || []).includes(c.n)) k[key] = (k[key] || []).concat(c.n);
+    custom();
+  } else if (act === 'arch-req-rm') k.required = (k.required || []).filter(x => x !== sv);
+  else if (act === 'arch-exc-rm') k.excluded = (k.excluded || []).filter(x => x !== sv);
+  else return false;
+  S.archAdv = true;
+  return true;
+}
+
+// ---------- The player's own presets (chunk 6; owner V4 s15: save, duplicate and reuse configurations) ----------
+// Kept in the profile (profile.presets, profile version 2), so they travel with backups and other devices. A preset holds the
+// contract's settings, never the commander or the cards it must include or leave out (those belong to one deck).
+const ARCH_KEEP_OUT = ['commander', 'partner', 'required', 'excluded', 'strategy', 'ack', 'format', 'player'];
+function archMine() {
+  const P = S.profile;
+  if (!Array.isArray(P.presets)) P.presets = [];
+  return P.presets;
+}
+function archFromPreset(P) {
+  const k = archNew('balanced');
+  Object.keys(P.k || {}).forEach(f => {
+    if (!ARCH_KEEP_OUT.includes(f)) k[f] = JSON.parse(JSON.stringify(P.k[f]));
+  });
+  k.v = 2;
+  k.preset = 'u:' + P.id;
+  return k;
+}
+function archMineHtml(k) {
+  const L = archMine(),
+    sel = String(k.preset).startsWith('u:') ? L.find(x => 'u:' + x.id === k.preset) : null;
+  let h = '';
+  if (L.length) h += '<span class="lab">Your presets</span>' + archSeg('arch-preset', k.preset, L.map(x => ['u:' + x.id, x.name]), 'Your presets');
+  h +=
+    '<div class="row"><input id="arch-pname" maxlength="40" style="max-width:14em" aria-label="Preset name" placeholder="' +
+    (sel ? esc(sel.name) : 'Name these settings') +
+    '"><button class="btn sm" data-act="arch-psave">Save as preset</button>' +
+    (sel
+      ? '<button class="btn sm" data-act="arch-pren">Rename</button><button class="btn sm" data-act="arch-pdup">Duplicate</button><button class="btn sm" data-act="arch-pdel">Delete</button>'
+      : '') +
+    '</div>';
+  return h;
+}
+function archMineAct(act, k) {
+  const L = archMine(),
+    inp = $('#arch-pname'),
+    name = ((inp && inp.value) || '').trim(),
+    sel = L.find(x => 'u:' + x.id === k.preset),
+    keep = () => {
+      const o = {};
+      Object.keys(k).forEach(f => ARCH_KEEP_OUT.includes(f) || f === 'preset' || (o[f] = JSON.parse(JSON.stringify(k[f]))));
+      return o;
+    },
+    id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  if (act === 'arch-psave') {
+    const nm = name || (sel ? sel.name : 'My settings ' + (L.length + 1));
+    const same = L.find(x => x.name === nm);
+    if (same) (same.k = keep()), (same.at = Date.now()), (k.preset = 'u:' + same.id);
+    else {
+      const P = {id: id(), name: nm, k: keep(), at: Date.now()};
+      L.push(P);
+      k.preset = 'u:' + P.id;
+    }
+    toast('Saved “' + nm + '”. It is in Your presets on every deck you build.');
+  } else if (!sel) return false;
+  else if (act === 'arch-pren') {
+    if (!name) {
+      toast('Type the new name first.');
+      return false;
+    }
+    sel.name = name;
+  } else if (act === 'arch-pdup') {
+    const P = {id: id(), name: sel.name + ' (copy)', k: JSON.parse(JSON.stringify(sel.k)), at: Date.now()};
+    L.push(P);
+    k.preset = 'u:' + P.id;
+  } else if (act === 'arch-pdel') {
+    S.profile.presets = L.filter(x => x !== sel);
+    k.preset = 'custom';
+  }
+  touch();
+  return true;
+}

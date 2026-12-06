@@ -1970,12 +1970,22 @@ async function startPlan0(cmdName, seeds, extraAims, partner, opts) {
   const c = find(cmdName),
     nd = planDeck(cmdName, extraAims, partner, opts);
   if (!nd) return null;
+  // V4 Deck Architect: the contract travels with the deck; owned cards come first from level 2, only from level 4
+  let ownFirst = S.gen.own;
+  if (opts.contract) {
+    nd.contract = JSON.parse(JSON.stringify(opts.contract));
+    delete nd.contract.ack;
+    const co = nd.contract.collection;
+    if (co.level === 4 && co.short === 'allow') co.level = 3; // the player allowed the suggested unowned cards
+    ownFirst = co.level >= 2 && libCount() > 0;
+    if (nd.contract.budget.limit === 'total') delete nd.budget; // the contract's budget, applied at every price level
+  }
   if (!nd.aims.length)
     try {
       const ea = await edhAimsFor(c);
       if (ea.length) nd.aims = ea;
     } catch (e) {}
-  const G = await genRun(nd, seeds || [], S.gen.own ? ownSet() : null, ownSet(), opts.fill);
+  const G = await genRun(nd, seeds || [], ownFirst ? ownSet() : null, ownSet(), opts.fill);
   openDraft(nd);
   S.tab = 'up';
   S.planShow = 0;
@@ -2008,7 +2018,8 @@ async function startPlan0(cmdName, seeds, extraAims, partner, opts) {
           (preconLike ? ' No price level was chosen, so it is built like a precon (Budget: every card under $3).' : '') +
           (!nd.aims.length ? ' This commander has no strategy of its own, so the deck is built on card strength and jobs.' : '') +
           (opts.fill === 'apex' ? '' : ' The Upgrades tab shows the steps up.') +
-          (nd.budget && nd.budget.total && nd.budget.cost != null
+          (nd.archLast ? archNote(nd) : '') +
+          (!nd.archLast && nd.budget && nd.budget.total && nd.budget.cost != null
             ? nd.budget.cost <= nd.budget.total
               ? ' It costs $' + nd.budget.cost.toFixed(2) + ' of your $' + (+nd.budget.total).toFixed(2) + ' budget.'
               : ' It could not get under your $' +

@@ -1,5 +1,5 @@
 {
- "_": "The app’s scripts in load order (0.9.3 flattening). index.html loads data, lists, engine and ui; work.js loads data, lists and engine; the tests read this list.",
+ "_": "The app\u2019s scripts in load order (0.9.3 flattening). index.html loads data, lists, engine and ui; work.js loads data, lists and engine; the tests read this list.",
  "data": [
   "data.js",
   "lists.js",
@@ -19,7 +19,8 @@
   "engine/generator.js",
   "engine/strength.js",
   "engine/universes.js",
-  "engine/contract.js"
+  "engine/contract.js",
+  "engine/review.js"
  ],
  "ui": [
   "ui/base.js",
@@ -29,7 +30,9 @@
   "ui/views.js",
   "ui/upgrades.js",
   "ui/deck.js",
+  "ui/architect.js",
   "ui/cards.js",
+  "ui/review.js",
   "ui/events.js",
   "ui/boot.js"
  ]

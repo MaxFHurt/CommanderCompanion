@@ -227,3 +227,16 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - Build a Deck, My Decks, Collection, Card Search and Buy List each open the Deck Builder on that page (Builder, Decks, Library, Search, Buy); its Home button comes back to this screen.
 - Play Game opens the mode choice; Continue Game resumes a saved game; Profile, Settings and Help work as before.
 - Emulated 6 Dec (Chromium): 844x390, 667x375, 1180x820, 1133x744, 1366x1024 all buttons on screen, none overlapping; devices_ui.py identical to baseline (104/133 both).
+
+## Test Deck (V4, Phase 12)
+- Open a saved deck in the Deck Builder: the top row shows Test Deck (highlighted) after All decks; on a sideways phone the row scrolls sideways as before (Delete deck at its end).
+- Test Deck opens the game's Player Setup, Guided Play: seat 1 is you with "✓ <deck name>" and its commander filled in; seat 2 says "Needs a deck" (pick with Saved decks / Precon catalog / Paste list). Back leaves setup as usual.
+- An unsaved (generated) deck shows no Test Deck until Save deck. Play Game on the home screen still opens the mode choice as before.
+- Emulated 6 Dec (Chromium): 393x852, 852x393, 1180x820: no sideways overflow, button inside the screen, setup fits, no page errors (v4reg ui.mjs S22-g..q, S23/S24 -db-test, -testsetup).
+## Deck Architect: Build a Deck settings (V4 Phase 04, behind UP.arch until the screen is complete)
+- Generate window with the Architect on: Start from presets, Strategy (Let the engine choose + options; Primary / Secondary), Budget (Unlimited, slider + $ box move together, Strict / Flexible, Out of pocket / Deck value, I own my commander), Cards you own 0-4, Advanced (Most per card, Card sets), Hard rules box with any clashes and their buttons.
+- iPhone (portrait): one column, nothing cut off at the sides, five-step buttons and the slider easy to tap (36 px). Emulated: UI-V4-ARCH-02 pass.
+- iPad landscape: settings on the left, Hard rules box on the right and stays in view while scrolling. Emulated: UI-V4-ARCH-02 pass.
+- Strict $100 + owned only with a small library: the clash shows; Build is refused until a way out is chosen; the built deck has no unowned card and costs at most $100. Emulated: UI-V4-ARCH-01 pass.
+- Advanced (folded; heading counts changed settings): rules by card type (type buttons, universe, set codes, 0-4, remove; Add a rule), card sets for the whole deck, colour emphasis per commander colour, 12 priorities with Maximize All, infinite combos Off / Allowed / Wanted, bracket, most per card, printings, when rules clash, cards it must include / leave out. iPhone with a rule open: fits the width (UI-V4-ARCH-02); every control reaches the built deck (UI-V4-ARCH-03).
+- Your presets: type a name, Save as preset; it appears under Your presets; tapping it brings the settings back; Rename, Duplicate, Delete work; still there after reopening the app (profile version 2). Emulated: UI-V4-ARCH-04 pass.

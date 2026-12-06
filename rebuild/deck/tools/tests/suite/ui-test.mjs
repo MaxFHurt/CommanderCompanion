@@ -2226,7 +2226,7 @@ const v4 = await page.evaluate(async () => { const o = {};
   handleAct('draft-save', b.id); o.savedB = S.profile.decks.some(x => x.id === b.id) && !draftsOf().some(x => x.id === b.id) && S.draft === a;
   S.profile.decks = S.profile.decks.filter(x => x.id !== b.id); S.profile.drafts = draftsOf().filter(x => x.id !== a.id && x.id !== b.id); S.draft = null; touch(); S.view = 'home'; render();
   return o; });
-T('UI-V4-DRAFT-01', 'V4: a new deck stays unsaved after a swap; a second new deck parks the first (kept, listed, saved with the profile outside its decks); a parked deck reopens with its swap and can be saved on its own', v4.a && v4.row && v4.swapped && v4.stillDraft && v4.decksSame && v4.parked && v4.reopened && v4.listed && v4.v === 1 && v4.savedParked && v4.notInDecks && v4.savedB, JSON.stringify(v4));
+T('UI-V4-DRAFT-01', 'V4: a new deck stays unsaved after a swap; a second new deck parks the first (kept, listed, saved with the profile outside its decks); a parked deck reopens with its swap and can be saved on its own', v4.a && v4.row && v4.swapped && v4.stillDraft && v4.decksSame && v4.parked && v4.reopened && v4.listed && v4.v === 2 && v4.savedParked && v4.notInDecks && v4.savedB, JSON.stringify(v4));
 } catch (e) { QUIET = false; T('UI-V4-DRAFT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-CART-01')) { try { if (SHARD) await RESET();
 // V4 Buy List (owner, 6 Dec): the per-slot options are labelled Compare Options; Export Confirmed Purchases gives Mass Entry lines
@@ -2250,6 +2250,94 @@ const cv = await page.evaluate(async () => { const out = {}, D = S.profile.decks
   const L = lib(); Object.keys(L).forEach(k => delete L[k]); Object.assign(L, JSON.parse(L0)); S.libV++; S.buySel = sel0; S.view = 'decks'; render(); return out; });
 T('UI-V4-CART-01', 'V4 Buy List: Compare Options label; Export Confirmed Purchases copies and saves Mass Entry lines with exactly one Sol Ring (two decks, one owned) and the chosen swap with its printing, never the unchosen option, which stays in Compare Options', cv.compareLabel && cv.cartBtn && cv.acc && cv.file && cv.compareText, JSON.stringify(cv));
 } catch (e) { QUIET = false; T('UI-V4-CART-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-ARCH-01')) { try { if (SHARD) await RESET();
+// V4 Deck Architect (Phase 04, owner approved 6 Dec 2026): the Build a Deck settings write the deck's contract. Strict $100,
+// owned cards only with a small library: the clash is shown with its ways out, the player picks basic lands, and the built deck
+// keeps every hard rule (nothing unowned, never over $100). Behind UP.arch until the screen is complete.
+const ar = await page.evaluate(async () => { const o = {}, up0 = UP.arch, lib0 = JSON.stringify(S.profile.library || {}); UP.arch = 1;
+  try {
+    S.profile.library = {}; S.profile.decks.flatMap(d => d.cards).slice(0, 40).forEach(e => libAdd(e.n, 1));
+    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s);
+    o.screen = [!!q('#arch'), M().querySelectorAll('[data-act="arch-preset"]').length, /Let the engine choose/.test(M().textContent), !q('#arch-usd')];
+    q('[data-act="arch-unl"]').click(); const box = q('#arch-usd'); o.budgetBox = !!box && !!q('#arch-usd-r');
+    box.value = '100'; box.dispatchEvent(new Event('change', {bubbles:true})); o.total = S.gen.k.budget.total;
+    q('[data-act="arch-adh"][data-v="strict"]').click(); q('[data-act="arch-coll"][data-v="4"]').click();
+    o.hard = /Never over \$100/.test(q('#arch-sum').innerText) && /Cards you own only/.test(q('#arch-sum').innerText);
+    const fix = q('[data-act="arch-fix"][data-v="owned|basics"]'); o.clash = !!fix; o.own = libCount();
+    if (fix) { q('[data-act="gen-go"]').click(); o.blocked = !S.draft; fix.click(); }
+    o.clear = !q('[data-act="arch-fix"]');
+    const pw = q('.panel'); o.fits = pw ? pw.scrollWidth <= pw.clientWidth + 1 : null;
+    q('[data-act="gen-go"]').click(); await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 600 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200));
+    const d = S.draft; if (!d) return o;
+    const own = ownSet(); o.v = d.contract && d.contract.v; o.cards = d.cards.reduce((a, e) => a + e.q, 0);
+    o.unowned = d.cards.filter(e => !isBasic(e.n) && !own.has(norm(e.n))).map(e => e.n).slice(0, 5); o.cost = deckCost(d, own); o.saved = S.profile.decks.includes(d);
+  } finally { UP.arch = up0; S.profile.library = JSON.parse(lib0); S.libV = (S.libV || 0) + 1; S.gen = {}; S.draft = null; S.view = 'home'; render(); }
+  return o; });
+T('UI-V4-ARCH-01', 'V4 Deck Architect: presets, strategy, budget slider and box, strict $100 and owned only write the contract; the clash is shown with its ways out and blocks building until chosen; the deck keeps every hard rule and stays unsaved', ar.screen.join() === 'true,9,true,true' && ar.budgetBox && ar.total === 100 && ar.hard && ar.clash && ar.blocked && ar.clear && ar.fits !== false && ar.v === 2 && ar.cards === 99 && !ar.unowned.length && ar.cost <= 100 && !ar.saved, JSON.stringify(ar));
+} catch (e) { QUIET = false; T('UI-V4-ARCH-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-ARCH-02')) { try { if (SHARD) await RESET();
+// V4 Deck Architect on a phone (390 x 844) and an iPad in landscape (1180 x 820): the screen fits the width with nothing cut
+// off, the budget slider and the five-step buttons are at least 32 px tall to tap. SHOTS=<dir> saves a picture of each.
+const sizes = [['iphone', 390, 844], ['ipad', 1180, 820]], lay = {};
+for (const [nm, w, h] of sizes){ await page.setViewportSize({width:w, height:h});
+  lay[nm] = await page.evaluate(async () => { const up0 = UP.arch; UP.arch = 1; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate(); await new Promise(r => setTimeout(r, 200));
+    const M = document.querySelector('#modal'); M.querySelector('[data-act="arch-unl"]').click(); M.querySelector('[data-act="arch-adv"]').click(); M.querySelector('[data-act="arch-row-add"]').click(); await new Promise(r => setTimeout(r, 100));
+    const P = M.querySelector('.panel'), wide = [...P.querySelectorAll('#arch *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map(e => e.tagName + '.' + e.className).slice(0, 4);
+    const small = [...P.querySelectorAll('#arch [data-act="arch-coll"], #arch [data-act="arch-adh"], #arch-usd-r')].filter(e => e.getBoundingClientRect().height < 32).length;
+    UP.arch = up0; return {fits:P.scrollWidth <= P.clientWidth + 1, wide, small}; });
+  if (process.env.SHOTS){ await page.evaluate(() => { const a = document.querySelector('#arch-adv'); if (a) a.scrollIntoView({block:'start'}); }); await page.waitForTimeout(700); await page.screenshot({path:path.resolve(process.env.SHOTS, 'arch-' + nm + '.png'), fullPage:false}); }
+  await page.evaluate(() => { document.querySelector('#modal').hidden = true; S.gen = {}; }); }
+await page.setViewportSize({width:1300, height:900});
+T('UI-V4-ARCH-02', 'V4 Deck Architect fits an iPhone and an iPad in landscape: nothing wider than the screen, tap targets at least 32 px', ['iphone', 'ipad'].every(k => lay[k].fits && !lay[k].wide.length && !lay[k].small), JSON.stringify(lay));
+} catch (e) { QUIET = false; T('UI-V4-ARCH-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-ARCH-03')) { try { if (SHARD) await RESET();
+// V4 Deck Architect, Advanced: a rule for creatures only (Marvel universe, required), priorities and Maximize All, combos Off,
+// a bracket, a left-out card. Every control writes the contract; the built deck keeps the creature rule and leaves the card out.
+const a3 = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1;
+  try {
+    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), click = s => { const e = q(s); if (e) e.click(); return !!e; };
+    click('[data-act="arch-adv"]'); o.adv = click('[data-act="arch-row-add"]');
+    const sel = q('#arch-row-uni-0'); if (sel) { sel.value = 'marvel'; sel.dispatchEvent(new Event('change', {bubbles:true})); }
+    o.row = JSON.stringify(S.gen.k.sources);
+    click('[data-act="arch-prio"][data-v="interaction:3"]'); o.prio = S.gen.k.priorities.interaction;
+    click('[data-act="arch-max"]'); o.max = S.gen.k.maximize && Object.values(S.gen.k.priorities).every(x => x === 4);
+    click('[data-act="arch-combo"][data-v="off"]'); click('[data-act="arch-br"][data-v="3"]');
+    handleAct('arch-exc-add', '', 'Arcane Signet'); o.exc = S.gen.k.excluded.join();
+    o.sum = /Only Marvel for creature/.test(q('#arch-sum').textContent) && /No infinite combos/.test(q('#arch-sum').textContent);
+    o.open = !!q('#arch-adv[open]'); o.changed = /changed/.test(q('#arch-adv summary').textContent);
+    click('[data-act="gen-go"]'); await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 600 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200));
+    const d = S.draft; if (!d) return o; const k = d.contract, M2 = new Set(['msh', 'msc', 'spm', 'spe']);
+    o.kept = k && k.combos.mode === 'off' && k.bracket === 3 && k.maximize && k.excluded.includes('Arcane Signet') && k.sources.length === 1;
+    const cre = d.cards.map(e => find(e.n)).filter(c => c && /Creature/.test(frontType(c)));
+    o.cre = cre.length; o.offU = cre.filter(c => !M2.has(c.sc) && !(SETCARDS.size && [...M2].some(x => SETCARDS.has(x) && SETCARDS.get(x).has(c._n)))).map(c => c.n).slice(0, 4);
+    o.signet = d.cards.some(e => e.n === 'Arcane Signet'); o.size = d.cards.reduce((a, e) => a + e.q, 0);
+  } finally { UP.arch = up0; S.gen = {}; S.draft = null; S.view = 'home'; render(); }
+  return o; });
+T('UI-V4-ARCH-03', 'V4 Deck Architect Advanced: a required Marvel rule for creatures, priorities, Maximize All, combos Off, bracket and a left-out card all reach the contract; the built deck keeps them', a3.adv && /marvel/.test(a3.row) && a3.prio === 3 && a3.max && a3.exc === 'Arcane Signet' && a3.sum && a3.open && a3.changed && a3.kept && a3.cre > 0 && !a3.offU.length && !a3.signet && a3.size === 99, JSON.stringify(a3));
+} catch (e) { QUIET = false; T('UI-V4-ARCH-03', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-ARCH-04')) { try { if (SHARD) await RESET();
+// V4 Deck Architect presets of the player's own: save the settings under a name, start from them again, rename, duplicate,
+// delete; they are kept in the saved profile (presets, profile version 2) and hold no commander or card lists.
+const a4 = await page.evaluate(async () => { const o = {}, up0 = UP.arch, keep = JSON.stringify(S.profile.presets || []); UP.arch = 1;
+  try {
+    S.profile.presets = []; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), click = s => { const e = q(s); if (e) e.click(); return !!e; };
+    click('[data-act="arch-unl"]'); const box = q('#arch-usd'); box.value = '250'; box.dispatchEvent(new Event('change', {bubbles:true})); click('[data-act="arch-coll"][data-v="3"]');
+    handleAct('arch-exc-add', '', 'Sol Ring');
+    q('#arch-pname').value = 'Spidey $250'; click('[data-act="arch-psave"]');
+    const P = S.profile.presets; o.saved = P.length === 1 && P[0].name === 'Spidey $250' && P[0].k.budget.total === 250 && !P[0].k.commander && !P[0].k.excluded;
+    click('[data-act="arch-preset"][data-v="balanced"]'); o.reset = S.gen.k.budget.limit === 'unlimited';
+    o.listed = click('[data-act="arch-preset"][data-v="u:' + P[0].id + '"]'); o.back = S.gen.k.budget.total === 250 && S.gen.k.collection.level === 3 && S.gen.k.preset === 'u:' + P[0].id;
+    click('[data-act="arch-pdup"]'); o.dup = S.profile.presets.length === 2 && /\(copy\)/.test(S.profile.presets[1].name);
+    q('#arch-pname').value = 'Copy renamed'; click('[data-act="arch-pren"]'); o.ren = S.profile.presets[1].name === 'Copy renamed';
+    click('[data-act="arch-pdel"]'); o.del = S.profile.presets.length === 1 && S.gen.k.preset === 'custom';
+    PROF.dirty = true; await persist(); const L = JSON.parse(localStorage.getItem('cc.deckProfile')); o.stored = L.v >= 2 && (L.presets || []).length === 1 && L.presets[0].name === 'Spidey $250';
+  } finally { UP.arch = up0; S.profile.presets = JSON.parse(keep); touch(); S.gen = {}; S.view = 'home'; render(); }
+  return o; });
+T('UI-V4-ARCH-04', 'V4 Deck Architect: your own presets are saved by name (no commander or card lists), start a build again, rename, duplicate and delete, and are kept in the saved profile', a4.saved && a4.reset && a4.listed && a4.back && a4.dup && a4.ren && a4.del && a4.stored, JSON.stringify(a4));
+} catch (e) { QUIET = false; T('UI-V4-ARCH-04', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 QUIET = false; T('UI-ERR', 'No page errors during the run', !errs.length, errs.join(' | '));
 await page.screenshot({path:OUT + '/' + label + '-desktop.png', fullPage:false});
 fs.writeFileSync(OUT + '/' + label + '.json', JSON.stringify({build, at:new Date().toISOString(), results}, null, 1));

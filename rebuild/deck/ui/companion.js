@@ -70,3 +70,56 @@ function ccRecordHtml() {
     '</button></div><p class="note" style="margin:0">Your name, avatar, games and achievements are kept in your Commander Companion player profile. Its Save Profile backup also saves everything here.</p></div>'
   );
 }
+// ---------- Test Deck (V4 Phase 12) ----------
+// Opens the game's Player Setup (Guided Play, this device) with a saved deck already in seat 1, through the same
+// cc.return route the game uses to come back from here (src/main.js takeReturn -> go('player-setup', params)).
+// No game file changes: params.seats is the game's own seat shape (src/app/seat-setup.js emptySeat), and the deck is
+// in the game's deck shape, the same as src/data/deck-builder.js toGameDeck makes when the game lists these decks.
+function ccGameDeck(d) {
+  const cmd = [d.commander, d.partner].filter(Boolean),
+    id = String(d.id),
+    lines = cmd
+      .map(n => '1 ' + n)
+      .concat((d.cards || []).filter(e => e && e.n && e.q > 0 && !cmd.includes(e.n)).map(e => e.q + ' ' + e.n));
+  return {
+    id: id.startsWith('cc-') ? id.slice(3) : id,
+    name: d.name || 'Untitled deck',
+    commander1: d.commander || '',
+    commander2: d.partner || '',
+    companion: d.companion || '',
+    deckList: lines.filter(l => !d.companion || l.slice(l.indexOf(' ') + 1) !== d.companion).join('\n')
+  };
+}
+// Why a deck can't be tested yet; '' when it can. Unsaved drafts are not confirmed decks (V4: Confirm & Save first).
+function ccTestBlock(d) {
+  if (!d) return 'Open a deck first.';
+  if (d === S.draft || !S.profile.decks.some(x => x.id === d.id)) return 'Save the deck first, then test it.';
+  if (d.format && d.format !== 'commander') return 'Test Deck plays Commander games: this deck is not a Commander deck.';
+  if (!d.commander) return 'Choose a commander first, then test the deck.';
+  return '';
+}
+// The seats Player Setup opens with: you with this deck, and a second player (your usual tablemate's name, no deck
+// yet: Player Setup asks for one, and its own buttons pick a saved deck, a precon or a pasted list).
+function ccTestSeats(d) {
+  const a = ccProfile().account || {},
+    g = ccGameDeck(d),
+    names = [].concat(a.preferredPlayerNames || [], a.displayName || [])
+      .map(x => String(x || '').trim())
+      .filter((x, i, l) => x && l.indexOf(x) === i),
+    me = ccName() || names[0] || (S.profile && S.profile.name) || '',
+    other = names.find(x => x.toLowerCase() !== me.toLowerCase()) || '',
+    seat = name => ({name: name, deckId: '', deckName: '', deckList: '', commander1: '', commander2: '', sourceType: 'custom', matId: 'default', advice: true});
+  const s0 = Object.assign(seat(me), {deckId: g.id, deckName: g.name, deckList: g.deckList, commander1: g.commander1, commander2: g.commander2, companion: g.companion, sourceType: 'saved-deck'});
+  return [s0, seat(other)];
+}
+function ccTestDeck(d) {
+  const why = ccTestBlock(d);
+  if (why) return toast(why), false;
+  try {
+    sessionStorage.setItem(CC.returnKey, JSON.stringify({screen: 'player-setup', params: {mode: 'fully-tracked', play: 'local', seats: ccTestSeats(d)}}));
+  } catch (e) {
+    return toast('Could not open the game here (storage is blocked).'), false;
+  }
+  ccOpen();
+  return true;
+}
