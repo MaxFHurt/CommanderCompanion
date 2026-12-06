@@ -42,3 +42,13 @@ refitted on the 2,600 decks. No play data: unchanged.
 | Sol Ring / Arcane Signet in every regenerated deck that can use them | yes | yes | yes |
 
 Setting off: the 16 generated decks and 32 scores are identical to before.
+
+Also off against qCmd 0.4: v4reg engine suite 36 passed, 0 failed, 7 gaps both ways; upgrade-pick benchmark (bench.js tune,
+TIER=apex) identical line for line (the picks come from the strength builds, which do not read the plain quality part).
+
+## Reading
+
+qCmd repairs the plain score's reading for commanders whose own cards are played nowhere else, without lowering any deck of
+widely played cards. It does not change the score players see, and regenerated decks come out with the same shown score and
+the same players' agreement, so there is no measured gain for players from switching it on. Owner decision pending (6 Dec).
+The clearer fix for test tools that quote the plain score (`v4/strategy.js`) is to print the shown score beside it.
