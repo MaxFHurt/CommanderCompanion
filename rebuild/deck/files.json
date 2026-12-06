@@ -28,6 +28,7 @@
   "ui/views.js",
   "ui/upgrades.js",
   "ui/deck.js",
+  "ui/architect.js",
   "ui/cards.js",
   "ui/events.js",
   "ui/boot.js"

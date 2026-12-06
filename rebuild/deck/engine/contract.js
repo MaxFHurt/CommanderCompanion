@@ -7,12 +7,16 @@
 // Profile versions: `profile.v` says which migrations a saved profile has had. migrateProfile runs the missing steps in
 // order, each one only ADDING fields, so an older app reading a newer profile still finds everything it knows. The game
 // side (src/data/deck-builder.js) reads only profile.decks, which no step removes or reshapes.
-const PROFILE_V = 1;
+const PROFILE_V = 2;
 const PROFILE_STEPS = [
   // 0 -> 1 (V4 Phase 02): unsaved generated decks kept side by side (`drafts`), outside `decks` so the game side never lists
   // them in player setup. Nothing else changes.
   p => {
     if (!Array.isArray(p.drafts)) p.drafts = [];
+  },
+  // 1 -> 2 (V4 Phase 04): the player's own Deck Architect presets ({id, name, k: contract settings, at}). Nothing else changes.
+  p => {
+    if (!Array.isArray(p.presets)) p.presets = [];
   }
 ];
 // Bring a saved profile up to PROFILE_V in place; returns the number of steps run. A profile from a newer app is left as it is.
@@ -21,6 +25,7 @@ function migrateProfile(p) {
   const from = Number.isInteger(p.v) && p.v > 0 ? p.v : 0;
   if (from >= PROFILE_V) {
     if (!Array.isArray(p.drafts)) p.drafts = []; // a newer profile written without drafts: still give the field its shape
+    if (!Array.isArray(p.presets)) p.presets = [];
     return 0;
   }
   for (let i = from; i < PROFILE_V; i++) PROFILE_STEPS[i](p);
@@ -62,7 +67,9 @@ function contractOf(d) {
     excluded: (d.dismissed || []).slice(),
     player: d.player || ''
   };
+  archFrom(k, d);
   const o = d.contract && typeof d.contract === 'object' ? d.contract : null;
+  if (o && o.v === 2) k.v = 2;
   if (o)
     for (const key of Object.keys(o)) {
       if (key === 'v') continue;
@@ -70,6 +77,437 @@ function contractOf(d) {
       k[key] = x && typeof x === 'object' && !Array.isArray(x) && k[key] && typeof k[key] === 'object' && !Array.isArray(k[key]) ? Object.assign({}, k[key], x) : x;
     }
   return k;
+}
+
+// ---------- V4 Phase 04: Deck Architect contract fields (owner approved the design, 6 Dec 2026) ----------
+// The Architect writes these parts into d.contract; for a deck without them they are read from the old fields so every
+// existing deck reads (and builds) exactly as before. Level scale for restrictions and priorities alike:
+// 0 no preference, 1 flexible, 2 preferred, 3 strongly preferred, 4 required (a restriction) / maximum (a priority).
+// Level 4 on sets, universes and collection is a hard rule; 1-3 are weights. Priorities at 2 are today's weights.
+const ARCH_LEVELS = ['No preference', 'Flexible', 'Preferred', 'Strongly preferred', 'Required'];
+const ARCH_TYPES = ['creature', 'planeswalker', 'artifact', 'enchantment', 'instant', 'sorcery', 'battle', 'land', 'basic'];
+const ARCH_PRIOS = [
+  'quality',
+  'cmdSynergy',
+  'deckSynergy',
+  'manaEfficiency',
+  'manaBase',
+  'consistency',
+  'speed',
+  'cardAdvantage',
+  'interaction',
+  'protection',
+  'recovery',
+  'competitive'
+];
+// Universes by set (owner decision 8: our own universe data). Character, treatment and flavor-name matches come from
+// deck/data/universes.json once Phase 08 writes it; until then a universe is its sets only.
+const ARCH_UNIVERSES = {
+  marvel: {label: 'Marvel', sets: ['msh', 'msc', 'spm', 'spe']},
+  tmnt: {label: 'Teenage Mutant Ninja Turtles', sets: ['tmt', 'tmc']},
+  lotr: {label: 'The Lord of the Rings', sets: ['ltr', 'ltc']},
+  ff: {label: 'Final Fantasy', sets: ['fin', 'fic', 'fca']},
+  who: {label: 'Doctor Who', sets: ['who']},
+  fallout: {label: 'Fallout', sets: ['pip']},
+  wh40k: {label: 'Warhammer 40,000', sets: ['40k']},
+  ac: {label: "Assassin's Creed", sets: ['acr']},
+  tf: {label: 'Transformers', sets: ['bot']}
+};
+const ARCH_PRESETS = {
+  balanced: {label: 'Balanced'},
+  budget: {label: 'Budget optimized', budget: {limit: 'total', total: 100, adherence: 'strict', measure: 'outOfPocket'}, priorities: {quality: 3, manaEfficiency: 3}},
+  commander: {label: 'Commander focused', priorities: {cmdSynergy: 4, deckSynergy: 3}},
+  thematic: {label: 'Thematic', theme: 3, priorities: {cmdSynergy: 3}},
+  collection: {label: 'Collection focused', collection: {level: 4}},
+  combo: {label: 'Combo focused', combos: {mode: 'wanted', level: 4}, priorities: {consistency: 4, competitive: 3}, build: 'apex'},
+  competitive: {label: 'Competitive', priorities: {quality: 4, speed: 3, interaction: 3, competitive: 4}, bracket: 4, build: 'apex'},
+  apex: {label: 'Apex', maximize: true, build: 'apex'}
+};
+const archLevel = v => (Number.isInteger(+v) && +v >= 0 && +v <= 4 ? +v : 2);
+// The Architect parts read from a deck's old fields (no d.contract): what today's build already does.
+function archFrom(k, d) {
+  const b = k.budget;
+  b.limit = b.total != null ? 'total' : 'unlimited';
+  b.measure = 'outOfPocket'; // deckCost: owned cards, basics and an owned commander are free (today's rule)
+  b.adherence = b.strict ? 'strict' : 'flexible';
+  b.tolerance = null; // old decks: a total is a target fitBudget tries to meet, with no stated tolerance
+  k.collection = {level: 0}; // the old "cards I own" switch is not stored on decks
+  k.emphasis = null; // null: today's focus colours (k.colors) decide
+  k.sources = (d.sets || []).length ? [{types: ARCH_TYPES.filter(t => t !== 'basic'), sets: d.sets.slice(), universes: [], by: 'set', level: d.setsMust ? 4 : 2}] : [];
+  k.combos = {mode: 'allowed', level: 0};
+  k.bracket = null; // the bracket is read from the deck as built
+  k.priorities = {};
+  ARCH_PRIOS.forEach(p => (k.priorities[p] = 2));
+  k.printing = 'keep';
+  k.clash = 'ask';
+  k.preset = '';
+  k.maximize = false;
+  return k;
+}
+// A fresh Architect contract: the defaults the screen opens with, then a preset on top (the player's changes go on top of that).
+function archNew(presetId) {
+  const k = archFrom({budget: {strict: false, total: null}}, {});
+  k.v = 2;
+  k.budget.tolerance = 0.1;
+  k.collection.level = 2; // owned cards first, then the rest: the old switch on by default when there is a library
+  const P = ARCH_PRESETS[presetId] || ARCH_PRESETS.balanced;
+  if (P.budget) Object.assign(k.budget, P.budget);
+  if (P.collection) Object.assign(k.collection, P.collection);
+  if (P.combos) Object.assign(k.combos, P.combos);
+  if (P.priorities) Object.assign(k.priorities, P.priorities);
+  if (P.bracket) k.bracket = P.bracket;
+  if (P.theme) k.sources = [{types: ARCH_TYPES.filter(t => t !== 'basic'), sets: [], universes: ['@commander'], by: 'set', level: P.theme}];
+  if (P.maximize) archMaximize(k);
+  k.preset = ARCH_PRESETS[presetId] ? presetId : 'balanced';
+  return k;
+}
+// Maximize All (owner decision 5): every priority to 4 and Apex's deeper search; hard rules, budget, combos, collection and
+// theme rows stay exactly as set.
+function archMaximize(k) {
+  ARCH_PRIOS.forEach(p => (k.priorities[p] = 4));
+  k.maximize = true;
+  return k;
+}
+// The card types a card counts as, for source rules (front face, as mustOk reads types today; owner decision 2).
+function archTypesOf(c) {
+  const t = frontType(c);
+  if (/\bBasic\b/.test(t) && /\bLand\b/.test(t)) return ['basic'];
+  return ARCH_TYPES.filter(x => x !== 'basic' && new RegExp('\\b' + x + '\\b', 'i').test(t));
+}
+// The sets a source row's universes stand for ('@commander': the commander's own universe family).
+function archUniverseSets(row, k) {
+  const out = new Set(row.sets || []);
+  (row.universes || []).forEach(u => {
+    if (u === '@commander') {
+      const g = typeof universeOf === 'function' ? universeOf(find(k.commander)) : null;
+      if (g) g.forEach(x => out.add(x));
+    } else if (ARCH_UNIVERSES[u]) ARCH_UNIVERSES[u].sets.forEach(x => out.add(x));
+  });
+  return out;
+}
+// Does a card meet one source row? A printing in any of its sets counts, as inSets does.
+function archRowOk(c, row, k) {
+  const S = archUniverseSets(row, k);
+  if (!S.size) return true;
+  for (const code of S) if (c.sc === code || (typeof SETCARDS !== 'undefined' && SETCARDS.has(code) && SETCARDS.get(code).has(c._n))) return true;
+  return false;
+}
+// Hard source rows a card falls under, and whether it passes all of them (owner decision 2: every type it has).
+function archHardOk(c, k) {
+  const ty = archTypesOf(c);
+  if (ty[0] === 'basic') return true; // a basic land rule only picks printings (Phase 08), never which cards
+  for (const row of k.sources || [])
+    if (row.level === 4 && row.types.some(t => ty.includes(t)) && !archRowOk(c, row, k)) return false;
+  return true;
+}
+// Conflicts in a contract, found before building (owner, V4 s11: explain, and let the player choose the way out).
+// opts.owned: the player's library ({name: count}). Returns {conflicts: [{id, text, choices: [{id, label}]}]}.
+const ARCH_MIN = {creature: 15, all: 60, owned: 62};
+function contractCheck(k, opts) {
+  const o = opts || {},
+    out = [],
+    add = (id, text, choices) => out.push({id, text, choices: choices.map(([cid, label]) => ({id: cid, label}))});
+  if (!k) return {conflicts: out};
+  const cmd = find(k.commander),
+    par = k.partner ? find(k.partner) : null,
+    ident = cmd ? 'WUBRG'.split('').filter(x => cmd.ci.includes(x) || (par && par.ci.includes(x))) : [],
+    fmt = k.format || 'commander',
+    inId = c => c.ci.every(x => ident.includes(x)),
+    exc = new Set((k.excluded || []).map(norm)),
+    pool = cmd ? LIB.filter(c => !isBasic(c.n) && legalIn(c, fmt) && inId(c) && !exc.has(c._n) && c._n !== cmd._n && (!par || c._n !== par._n)) : [];
+  // required cards against the other hard rules
+  (k.required || []).forEach(n => {
+    const c = find(n);
+    if (!c) return;
+    if (exc.has(c._n)) add('req-exc:' + c.n, c.n + ' is both required and excluded.', [['drop-req', 'Stop requiring it'], ['drop-exc', 'Stop excluding it']]);
+    else if (cmd && !inId(c)) add('req-id:' + c.n, c.n + ' is outside ' + cmd.n.split(',')[0] + '’s colours, so no legal deck can include it.', [['drop-req', 'Stop requiring it']]);
+    else if (!archHardOk(c, k)) add('req-src:' + c.n, c.n + ' breaks one of your required set or universe rules.', [['drop-req', 'Stop requiring it'], ['relax', 'Lower that rule to Strongly preferred']]);
+    else if (k.budget.adherence === 'strict' && k.budget.limit === 'total' && !(o.owned && o.owned[c.n]) && (c.p || 0) > k.budget.total)
+      add('req-cost:' + c.n, c.n + ' alone costs more than your strict budget.', [['drop-req', 'Stop requiring it'], ['budget-up', 'Raise the budget'], ['flex', 'Make the budget flexible']]);
+  });
+  // hard source rows with too few cards to build from
+  (k.sources || []).forEach((row, i) => {
+    if (row.level !== 4 || !cmd) return;
+    const all = row.types.length >= ARCH_TYPES.length - 1,
+      fit = pool.filter(c => {
+        const ty = archTypesOf(c);
+        return row.types.some(t => ty.includes(t)) && archRowOk(c, row, k);
+      }).length;
+    const crOnly = !all && row.types.includes('creature'),
+      need = all ? ARCH_MIN.all : crOnly ? ARCH_MIN.creature : 0;
+    if (fit < need)
+      add(
+        'src:' + i,
+        'Only ' + fit + ' ' + (all ? 'cards' : crOnly ? 'creatures' : 'cards of those types') + ' in your colours pass this required rule; a deck usually wants ' + need + ' or more.',
+        [['fewer', 'Build with fewer and fill with other card types'], ['relax', 'Lower the rule to Strongly preferred'], ['edit', 'Change the rule']]
+      );
+  });
+  // strict budget the commander alone breaks
+  if (cmd && k.budget.limit === 'total' && k.budget.adherence === 'strict' && !k.budget.commanderOwned) {
+    const cc = (cmd.p || 0) + ((par && par.p) || 0);
+    if (cc > k.budget.total) add('budget-cmd', 'Your commander alone costs $' + cc.toFixed(2) + ', more than the strict budget of $' + k.budget.total + '.', [['budget-up', 'Raise the budget'], ['cmd-own', 'I own my commander'], ['flex', 'Make the budget flexible']]);
+  }
+  // owned only with too small a library
+  if (k.collection && k.collection.level === 4 && cmd) {
+    const own = o.owned || {},
+      have = pool.filter(c => own[c.n] > 0 || own[c._n] > 0).length;
+    if (have < ARCH_MIN.owned)
+      add('owned', 'You own ' + have + ' cards that fit this commander; an owned-only deck needs about ' + ARCH_MIN.owned + ' plus basic lands.', [['basics', 'Fill the gap with basic lands'], ['allow', 'Allow the unowned cards it suggests'], ['short', 'Keep the deck short as a draft']]);
+  }
+  if (k.combos && k.combos.mode === 'wanted' && k.bracket && k.bracket <= 2)
+    add('combo-bracket', 'Bracket ' + k.bracket + ' decks don’t play infinite combos, but combos are set to Wanted.', [['bracket-up', 'Raise the bracket to 3'], ['combos-allowed', 'Set combos to Allowed']]);
+  return {conflicts: out};
+}
+
+// ---------- V4 Phase 04 chunk 2: the hard rules while building ----------
+// mustOk (library.js) asks archOk of every card for a deck whose contract the Architect wrote (d.contract.v 2), so every
+// pool (generation, fill, mana base, budget swaps, strength finish, upgrades, Fix) keeps the hard rules: required set and
+// universe rows, owned only, excluded cards, combos Off. Decks without such a contract never reach it: nothing changes.
+// ARCH_OWN: the player's owned cards (normalised names), set by whoever runs the build (genDeckG here, the page from the
+// library). Owned only with no library known admits no card but basics: a missing library fails loudly, never silently.
+let ARCH_OWN = null;
+function archOk(c, d) {
+  const k = d.contract;
+  if (!c || isBasic(c.n)) return true;
+  if ((k.excluded || []).length && k.excluded.some(n => norm(n) === c._n)) return false;
+  if ((k.sources || []).some(r => r.level === 4) && !archHardOk(c, {sources: k.sources, commander: k.commander || d.commander})) return false;
+  if (k.collection && k.collection.level === 4) {
+    const own = ARCH_OWN || (typeof ownSet === 'function' ? ownSet() : null); // the page reads the library itself
+    if (!(own && own.has(c._n))) return false;
+  }
+  if (k.combos && k.combos.mode === 'off' && archCompletes(c, d)) return false;
+  return true;
+}
+// Would this card complete an infinite or winning combo (Commander Spellbook, COMBOS) with what the deck already holds?
+function archCompletes(c, d) {
+  const L = typeof COMBOS !== 'undefined' && COMBOS.by ? COMBOS.by.get(c._k) : null;
+  if (!L || !L.length) return false;
+  const have = new Set((d.cards || []).map(e => keyOf(e.n)).concat([d.commander, d.partner].filter(Boolean).map(keyOf)));
+  return L.some(x => x.keys.every(q => q === c._k || have.has(q)));
+}
+// The push a card gets from the theme rows it passes (one row's worth, the strongest: no card wins on theme alone). Level 2 is
+// today's "Preferred set" bonus (FILT_W). A required row (4) also pushes a little, like Flexible, so the type it governs keeps
+// its share of the deck instead of giving way to cards the rule does not touch. Measured on Peter Parker (Apex, Marvel
+// creatures required; 6 Dec): no push 1 creature, 0.5 29, 1 41, 1.5 49; no rule at all 13; today's whole-deck Only rule 34.
+// Owner's pick, 6 Dec 20:42: the light push (0.5).
+const ARCH_ROWW = [0, 0.5, 1, 1.5, 0.5];
+function archBonus(c, d) {
+  const k = d.contract;
+  if (!k || k.v !== 2 || !(k.sources || []).length || isBasic(c.n)) return 0;
+  const ty = archTypesOf(c),
+    kk = {sources: k.sources, commander: k.commander || d.commander};
+  let w = 0;
+  for (const row of k.sources)
+    if (row.level > 0 && ARCH_ROWW[row.level] > w && row.types.some(t => ty.includes(t)) && archUniverseSets(row, kk).size && archRowOk(c, row, kk)) w = ARCH_ROWW[row.level];
+  return w * FILT_W;
+}
+// What of the contract the memoised card score depends on (upgrades.js baseScore key).
+const ARCH_SIG = new WeakMap();
+function archSig(d) {
+  const k = d.contract;
+  if (!k || k.v !== 2) return '';
+  let s = ARCH_SIG.get(k);
+  if (s === undefined) ARCH_SIG.set(k, (s = JSON.stringify([k.sources || [], k.commander || ''])));
+  return s;
+}
+// After a build: cards that break a hard rule (put in by a path that skips mustOk, such as the player's seeds or the plan's
+// picks) and pieces of complete combos when combos are Off go, and the deck is refilled. Required cards stay. Returns
+// {cut: [names], short: cards still missing to reach the deck size}.
+function archEnforce(d) {
+  const k = d.contract,
+    out = {cut: [], short: 0};
+  if (!k || k.v !== 2) return out;
+  const req = new Set((k.required || []).map(norm)),
+    keep = e => req.has(norm(e.n)) || e.l;
+  for (let round = 0; round < 6; round++) {
+    let cut = 0;
+    d.cards.slice().forEach(e => {
+      const c = find(e.n);
+      if (!c || keep(e) || isBasic(c.n)) return;
+      const tmp = {contract: Object.assign({}, k, {combos: {mode: 'allowed'}}), commander: d.commander, partner: d.partner, cards: d.cards};
+      if (!archOk(c, tmp)) {
+        cutCard(d, e.n, e.q || 1);
+        out.cut.push(e.n);
+        cut++;
+      }
+    });
+    if (k.combos && k.combos.mode === 'off' && typeof combosOf === 'function') {
+      combosOf(d, []).full.forEach(x => {
+        // the cheapest piece to lose: not the commander, not required or locked; the lowest base value
+        const ctx = ctxOf(d),
+          all = x.names.map(n => d.cards.find(e => keyOf(e.n) === keyOf(n))).filter(e => e && !keep(e)),
+          safe = all.filter(e => !CORE.has(norm(e.n)) && !tags(find(e.n)).roles.has('ramp')),
+          pieces = safe.length ? safe : all; // owner 6 Dec: critical staples and core ramp go last
+        if (!pieces.length) return;
+        pieces.sort((a, b) => baseScore(find(a.n), d, ctx).s - baseScore(find(b.n), d, ctx).s);
+        cutCard(d, pieces[0].n, pieces[0].q || 1);
+        out.cut.push(pieces[0].n);
+        d.dismissed = (d.dismissed || []).concat(pieces[0].n); // not offered again for this deck
+        cut++;
+      });
+    }
+    if (!cut) break;
+    fillDeck(d);
+  }
+  const size = d.format === 'commander' ? 99 - (d.partner ? 1 : 0) : 60,
+    have = () => d.cards.reduce((s, e) => s + (e.q || 1), 0);
+  // owned only, short of cards: basic lands fill the gap when the player chose that (owner approved design: they choose)
+  if (k.collection && k.collection.short === 'basics' && have() < size) {
+    const id = ctxOf(d).ident,
+      B = id.length ? id.map(x => BASIC_OF[x]) : ['Wastes'];
+    for (let i = 0; have() < size; i++) addCard(d, B[i % B.length], 1);
+    out.basics = true;
+  }
+  out.short = Math.max(0, size - have());
+  return out;
+}
+// One line for the player about what the contract did to the finished build.
+function archNote(d) {
+  const A = d.archLast || {},
+    B = A.budget,
+    t = [];
+  if (A.cut && A.cut.length) t.push(A.cut.length + ' card' + (A.cut.length > 1 ? 's' : '') + ' broke a hard rule and ' + (A.cut.length > 1 ? 'were' : 'was') + ' replaced.');
+  if (A.short) t.push(A.short + ' slot' + (A.short > 1 ? 's' : '') + ' could not be filled within your rules; the deck is short and stays a draft until you fill ' + (A.short > 1 ? 'them' : 'it') + '.');
+  else if (A.basics) t.push('Basic lands filled the gap your cards left.');
+  if (B)
+    t.push(
+      B.over > 0
+        ? 'It could not get under your ' + (B.strict ? 'strict ' : '') + '$' + B.total + ' budget: the cheapest build found costs $' + B.cost.toFixed(2) + '.'
+        : 'It costs $' + B.cost.toFixed(2) + (B.measure === 'value' ? ' in deck value' : ' out of pocket') + ' of your $' + B.total + ' budget.'
+    );
+  return t.length ? ' ' + t.join(' ') : '';
+}
+
+// ---------- Required type rules keep the deck's usual count of that type (owner, 6 Dec 21:30) ----------
+// A required rule on some card types (every creature from Spider-Man sets) changes which cards of that type, not how many: the
+// deck is built once without such rules to learn its usual count per governed type, then, after the real build, the weakest
+// cards outside those types give way to the strongest cards of the type that pass the rule, until the usual count is back or
+// no such card is left. Critical staples, ramp, lands, required and locked cards are never cut.
+function archGoverned(k) {
+  const T = new Set();
+  (k && k.sources ? k.sources : []).forEach(r => r.level === 4 && r.types.length < ARCH_TYPES.length - 1 && r.types.forEach(t => t !== 'basic' && T.add(t)));
+  return [...T];
+}
+function archTypeCounts(d, types) {
+  const o = {};
+  types.forEach(t => (o[t] = 0));
+  d.cards.forEach(e => {
+    const c = find(e.n);
+    if (c) archTypesOf(c).forEach(t => t in o && (o[t] += e.q || 1));
+  });
+  return o;
+}
+function archTypeFloor(d, want) {
+  const k = d.contract,
+    types = Object.keys(want || {}),
+    out = {want, swaps: 0};
+  if (!types.length) return null;
+  const ctx = ctxOf(d),
+    vm = new Map(),
+    val = c => {
+      if (!vm.has(c._k)) vm.set(c._k, baseScore(c, d, ctx).s);
+      return vm.get(c._k);
+    },
+    req = new Set((k.required || []).map(norm)),
+    dis = new Set((d.dismissed || []).map(norm));
+  for (const t of types) {
+    let have = archTypeCounts(d, [t])[t];
+    if (have >= want[t]) continue;
+    const used = new Set(d.cards.map(e => norm(e.n)).concat([norm(d.commander), norm(d.partner || '')])),
+      adds = LIB.filter(
+        c => !isBasic(c.n) && !used.has(c._n) && !dis.has(c._n) && legalIn(c, d.format) && c.ci.every(x => ctx.ident.includes(x)) && archTypesOf(c).includes(t) && mustOk(c, d)
+      ).sort((a, b) => val(b) - val(a));
+    const cuts = d.cards
+      .map(e => ({e, c: find(e.n)}))
+      .filter(({e, c}) => c && !e.l && !req.has(c._n) && !isBasic(c.n) && !tags(c).land && !CORE.has(c._n) && !tags(c).roles.has('ramp') && !types.some(x => archTypesOf(c).includes(x)))
+      .sort((a, b) => val(a.c) - val(b.c));
+    while (have < want[t] && adds.length && cuts.length) {
+      const x = cuts.shift(),
+        y = adds.shift();
+      cutCard(d, x.e.n, 1);
+      addCard(d, y.n, 1);
+      have++;
+      out.swaps++;
+    }
+  }
+  out.got = archTypeCounts(d, types);
+  return out;
+}
+
+// ---------- V4 Phase 04 chunk 3: the budget at every price level ----------
+// A contract with a total: the deck is fitted to it (fitBudget: the card whose cheaper stand-in loses the least strength per
+// dollar saved goes first), then money left under the total is spent (archSpend: the upgrade with the most strength per dollar
+// first). Out of pocket (default) counts what the player still has to buy: owned cards, basics and an owned commander are
+// free. Deck value counts every card, owned or not, the commander included. Strict never ends over the total: if it can't be
+// met the result says by how much (the page asks; never silently over). Flexible may end up to its tolerance over.
+function archBudget(d, own) {
+  const b = d.contract && d.contract.budget;
+  if (!b || b.limit !== 'total' || !(+b.total > 0)) return null;
+  const value = b.measure === 'value',
+    ownU = value ? new Set() : own || new Set(),
+    total = +b.total,
+    tol = b.adherence === 'strict' ? 0 : b.tolerance == null ? 0.1 : +b.tolerance,
+    cap = Math.round(total * (1 + tol) * 100) / 100;
+  d.budget = Object.assign({}, d.budget, {total, cmdOwned: value ? false : !!b.commanderOwned});
+  // a commander that alone costs more than the total: get as close as the deck can (its own price), and say by how much it is over
+  const cmdCost = deckCost({cards: [], commander: d.commander, partner: d.partner, budget: d.budget}, ownU);
+  let cost = fitBudget(d, cmdCost >= total ? cmdCost + 0.01 : total, ownU, 400);
+  if (cost < total) cost = archSpend(d, total, ownU);
+  d.budget.cmdOwned = !!b.commanderOwned;
+  d.budget.cost = cost;
+  return {cost, total, cap, over: Math.max(0, Math.round((cost - cap) * 100) / 100), strict: b.adherence === 'strict', measure: value ? 'value' : 'outOfPocket'};
+}
+// Spend what is left under the total: one card at a time gives way to a stronger card that does the same job, the upgrade
+// with the most strength gained per extra dollar first, never past the total or the price level's per-card cap. Required,
+// locked and owned-only rules hold (the pool is mustOk's). Returns the new cost.
+function archSpend(d, total, own) {
+  const ctx = ctxOf(d),
+    vm = new Map(),
+    val = x => {
+      if (!vm.has(x._k)) vm.set(x._k, baseScore(x, d, ctx).s);
+      return vm.get(x._k);
+    },
+    cost = x => (own.has(x._n) ? 0 : x.p || 0),
+    tier = TIERS[d.tier] ? d.tier : 'apex',
+    req = new Set(((d.contract && d.contract.required) || []).map(norm)),
+    used = new Set(d.cards.map(e => norm(e.n)).concat([norm(d.commander), norm(d.partner || '')])),
+    dis = new Set((d.dismissed || []).map(norm)),
+    pool = LIB.filter(
+      x => !isBasic(x.n) && x.p != null && legalIn(x, d.format) && x.ci.every(k => ctx.ident.includes(k)) && mustOk(x, d) && !dis.has(x._n) && underCap(x.p, tier)
+    ),
+    ups = new Map(),
+    upsOf = c => {
+      if (!ups.has(c._k)) {
+        const same = sameJobAs(c, d, ctx),
+          vc = val(c);
+        ups.set(c._k, pool.filter(y => y._n !== c._n && val(y) > vc && same(y)));
+      }
+      return ups.get(c._k);
+    };
+  let left = total - deckCost(d, own),
+    guard = 80;
+  while (left > 0.5 && guard-- > 0) {
+    let best = null;
+    for (const e of d.cards) {
+      const x = find(e.n);
+      if (!x || e.l || isBasic(e.n) || req.has(x._n) || tags(x).land || CORE.has(x._n) || tags(x).roles.has('ramp')) continue; // owner 6 Dec: never lose Sol Ring and core ramp
+      const px = cost(x),
+        vx = val(x);
+      for (const y of upsOf(x)) {
+        if (used.has(y._n)) continue;
+        const extra = cost(y) - px;
+        if (extra > left) continue;
+        const g = (val(y) - vx) / Math.max(0.5, extra);
+        if (!best || g > best.g) best = {e, y, g};
+      }
+    }
+    if (!best) break;
+    cutCard(d, best.e.n, 1);
+    addCard(d, best.y.n, 1);
+    used.add(best.y._n);
+    left = total - deckCost(d, own);
+  }
+  return deckCost(d, own);
 }
 
 // ---------- V4 Buy List: the cart (owner, 6 Dec: "Export Confirmed Purchases" for TCGplayer Mass Entry) ----------

@@ -481,6 +481,7 @@ function handleAct(act, v, n, pArg, cutArg) {
     d = cur();
   let changed = true;
   if (manaCheck(d, act, v, n)) return;
+  if (UP.arch && String(act).startsWith('arch-')) return archAct(act, v, n); // V4 Deck Architect (ui/architect.js)
   switch (act) {
     case 'cc-home':
       ccOpen();
@@ -1938,6 +1939,10 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'gen-go': {
       const c = find(S.gen.cmd);
       if (!c) return;
+      if (UP.arch && archConflicts().length) {
+        toast('Choose how to settle the clashes listed under Hard rules first.');
+        return;
+      }
       genBuilding(c); // the window stays up while the deck is built (owner, 24 Oct: it went back to the landing page)
       const g = S.gen,
         p = find(g.partner),
@@ -1971,6 +1976,7 @@ function handleAct(act, v, n, pArg, cutArg) {
                 player: g.player || '',
                 budget: genBudget(!!g.cmdOwned)
               },
+              UP.arch ? {contract: archSync()} : {},
               sets.length ? {sets, setsMust: must} : {},
               aims.length ? {aims} : {}
             )
