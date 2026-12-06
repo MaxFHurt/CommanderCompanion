@@ -266,7 +266,10 @@ function archOk(c, d) {
   if (!c || isBasic(c.n)) return true;
   if ((k.excluded || []).length && k.excluded.some(n => norm(n) === c._n)) return false;
   if ((k.sources || []).some(r => r.level === 4) && !archHardOk(c, {sources: k.sources, commander: k.commander || d.commander})) return false;
-  if (k.collection && k.collection.level === 4 && !(ARCH_OWN && ARCH_OWN.has(c._n))) return false;
+  if (k.collection && k.collection.level === 4) {
+    const own = ARCH_OWN || (typeof ownSet === 'function' ? ownSet() : null); // the page reads the library itself
+    if (!(own && own.has(c._n))) return false;
+  }
   if (k.combos && k.combos.mode === 'off' && archCompletes(c, d)) return false;
   return true;
 }
@@ -327,7 +330,9 @@ function archEnforce(d) {
       combosOf(d, []).full.forEach(x => {
         // the cheapest piece to lose: not the commander, not required or locked; the lowest base value
         const ctx = ctxOf(d),
-          pieces = x.names.map(n => d.cards.find(e => keyOf(e.n) === keyOf(n))).filter(e => e && !keep(e));
+          all = x.names.map(n => d.cards.find(e => keyOf(e.n) === keyOf(n))).filter(e => e && !keep(e)),
+          safe = all.filter(e => !CORE.has(norm(e.n)) && !tags(find(e.n)).roles.has('ramp')),
+          pieces = safe.length ? safe : all; // owner 6 Dec: critical staples and core ramp go last
         if (!pieces.length) return;
         pieces.sort((a, b) => baseScore(find(a.n), d, ctx).s - baseScore(find(b.n), d, ctx).s);
         cutCard(d, pieces[0].n, pieces[0].q || 1);
@@ -339,9 +344,33 @@ function archEnforce(d) {
     if (!cut) break;
     fillDeck(d);
   }
-  const size = d.format === 'commander' ? 99 - (d.partner ? 1 : 0) : 60;
-  out.short = Math.max(0, size - d.cards.reduce((s, e) => s + (e.q || 1), 0));
+  const size = d.format === 'commander' ? 99 - (d.partner ? 1 : 0) : 60,
+    have = () => d.cards.reduce((s, e) => s + (e.q || 1), 0);
+  // owned only, short of cards: basic lands fill the gap when the player chose that (owner approved design: they choose)
+  if (k.collection && k.collection.short === 'basics' && have() < size) {
+    const id = ctxOf(d).ident,
+      B = id.length ? id.map(x => BASIC_OF[x]) : ['Wastes'];
+    for (let i = 0; have() < size; i++) addCard(d, B[i % B.length], 1);
+    out.basics = true;
+  }
+  out.short = Math.max(0, size - have());
   return out;
+}
+// One line for the player about what the contract did to the finished build.
+function archNote(d) {
+  const A = d.archLast || {},
+    B = A.budget,
+    t = [];
+  if (A.cut && A.cut.length) t.push(A.cut.length + ' card' + (A.cut.length > 1 ? 's' : '') + ' broke a hard rule and ' + (A.cut.length > 1 ? 'were' : 'was') + ' replaced.');
+  if (A.short) t.push(A.short + ' slot' + (A.short > 1 ? 's' : '') + ' could not be filled within your rules; the deck is short and stays a draft until you fill ' + (A.short > 1 ? 'them' : 'it') + '.');
+  else if (A.basics) t.push('Basic lands filled the gap your cards left.');
+  if (B)
+    t.push(
+      B.over > 0
+        ? 'It could not get under your ' + (B.strict ? 'strict ' : '') + '$' + B.total + ' budget: the cheapest build found costs $' + B.cost.toFixed(2) + '.'
+        : 'It costs $' + B.cost.toFixed(2) + (B.measure === 'value' ? ' in deck value' : ' out of pocket') + ' of your $' + B.total + ' budget.'
+    );
+  return t.length ? ' ' + t.join(' ') : '';
 }
 
 // ---------- V4 Phase 04 chunk 3: the budget at every price level ----------
@@ -398,7 +427,7 @@ function archSpend(d, total, own) {
     let best = null;
     for (const e of d.cards) {
       const x = find(e.n);
-      if (!x || e.l || isBasic(e.n) || req.has(x._n) || tags(x).land) continue;
+      if (!x || e.l || isBasic(e.n) || req.has(x._n) || tags(x).land || CORE.has(x._n) || tags(x).roles.has('ramp')) continue; // owner 6 Dec: never lose Sol Ring and core ramp
       const px = cost(x),
         vx = val(x);
       for (const y of upsOf(x)) {

@@ -2250,6 +2250,47 @@ const cv = await page.evaluate(async () => { const out = {}, D = S.profile.decks
   const L = lib(); Object.keys(L).forEach(k => delete L[k]); Object.assign(L, JSON.parse(L0)); S.libV++; S.buySel = sel0; S.view = 'decks'; render(); return out; });
 T('UI-V4-CART-01', 'V4 Buy List: Compare Options label; Export Confirmed Purchases copies and saves Mass Entry lines with exactly one Sol Ring (two decks, one owned) and the chosen swap with its printing, never the unchosen option, which stays in Compare Options', cv.compareLabel && cv.cartBtn && cv.acc && cv.file && cv.compareText, JSON.stringify(cv));
 } catch (e) { QUIET = false; T('UI-V4-CART-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-ARCH-01')) { try { if (SHARD) await RESET();
+// V4 Deck Architect (Phase 04, owner approved 6 Dec 2026): the Build a Deck settings write the deck's contract. Strict $100,
+// owned cards only with a small library: the clash is shown with its ways out, the player picks basic lands, and the built deck
+// keeps every hard rule (nothing unowned, never over $100). Behind UP.arch until the screen is complete.
+const ar = await page.evaluate(async () => { const o = {}, up0 = UP.arch, lib0 = JSON.stringify(S.profile.library || {}); UP.arch = 1;
+  try {
+    S.profile.library = {}; S.profile.decks.flatMap(d => d.cards).slice(0, 40).forEach(e => libAdd(e.n, 1));
+    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s);
+    o.screen = [!!q('#arch'), M().querySelectorAll('[data-act="arch-preset"]').length, /Let the engine choose/.test(M().textContent), !q('#arch-usd')];
+    q('[data-act="arch-unl"]').click(); const box = q('#arch-usd'); o.budgetBox = !!box && !!q('#arch-usd-r');
+    box.value = '100'; box.dispatchEvent(new Event('change', {bubbles:true})); o.total = S.gen.k.budget.total;
+    q('[data-act="arch-adh"][data-v="strict"]').click(); q('[data-act="arch-coll"][data-v="4"]').click();
+    o.hard = /Never over \$100/.test(q('#arch-sum').innerText) && /Cards you own only/.test(q('#arch-sum').innerText);
+    const fix = q('[data-act="arch-fix"][data-v="owned|basics"]'); o.clash = !!fix; o.own = libCount();
+    if (fix) { q('[data-act="gen-go"]').click(); o.blocked = !S.draft; fix.click(); }
+    o.clear = !q('[data-act="arch-fix"]');
+    const pw = q('.panel'); o.fits = pw ? pw.scrollWidth <= pw.clientWidth + 1 : null;
+    q('[data-act="gen-go"]').click(); await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 600 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200));
+    const d = S.draft; if (!d) return o;
+    const own = ownSet(); o.v = d.contract && d.contract.v; o.cards = d.cards.reduce((a, e) => a + e.q, 0);
+    o.unowned = d.cards.filter(e => !isBasic(e.n) && !own.has(norm(e.n))).map(e => e.n).slice(0, 5); o.cost = deckCost(d, own); o.saved = S.profile.decks.includes(d);
+  } finally { UP.arch = up0; S.profile.library = JSON.parse(lib0); S.libV = (S.libV || 0) + 1; S.gen = {}; S.draft = null; S.view = 'home'; render(); }
+  return o; });
+T('UI-V4-ARCH-01', 'V4 Deck Architect: presets, strategy, budget slider and box, strict $100 and owned only write the contract; the clash is shown with its ways out and blocks building until chosen; the deck keeps every hard rule and stays unsaved', ar.screen.join() === 'true,9,true,true' && ar.budgetBox && ar.total === 100 && ar.hard && ar.clash && ar.blocked && ar.clear && ar.fits !== false && ar.v === 2 && ar.cards === 99 && !ar.unowned.length && ar.cost <= 100 && !ar.saved, JSON.stringify(ar));
+} catch (e) { QUIET = false; T('UI-V4-ARCH-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-ARCH-02')) { try { if (SHARD) await RESET();
+// V4 Deck Architect on a phone (390 x 844) and an iPad in landscape (1180 x 820): the screen fits the width with nothing cut
+// off, the budget slider and the five-step buttons are at least 32 px tall to tap. SHOTS=<dir> saves a picture of each.
+const sizes = [['iphone', 390, 844], ['ipad', 1180, 820]], lay = {};
+for (const [nm, w, h] of sizes){ await page.setViewportSize({width:w, height:h});
+  lay[nm] = await page.evaluate(async () => { const up0 = UP.arch; UP.arch = 1; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate(); await new Promise(r => setTimeout(r, 200));
+    const M = document.querySelector('#modal'); M.querySelector('[data-act="arch-unl"]').click(); await new Promise(r => setTimeout(r, 100));
+    const P = M.querySelector('.panel'), wide = [...P.querySelectorAll('#arch *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map(e => e.tagName + '.' + e.className).slice(0, 4);
+    const small = [...P.querySelectorAll('#arch [data-act="arch-coll"], #arch [data-act="arch-adh"], #arch-usd-r')].filter(e => e.getBoundingClientRect().height < 32).length;
+    UP.arch = up0; return {fits:P.scrollWidth <= P.clientWidth + 1, wide, small}; });
+  if (process.env.SHOTS){ await page.evaluate(() => { const a = document.querySelector('#arch'); if (a) a.scrollIntoView({block:'start'}); }); await page.waitForTimeout(700); await page.screenshot({path:path.resolve(process.env.SHOTS, 'arch-' + nm + '.png'), fullPage:false}); }
+  await page.evaluate(() => { document.querySelector('#modal').hidden = true; S.gen = {}; }); }
+await page.setViewportSize({width:1300, height:900});
+T('UI-V4-ARCH-02', 'V4 Deck Architect fits an iPhone and an iPad in landscape: nothing wider than the screen, tap targets at least 32 px', ['iphone', 'ipad'].every(k => lay[k].fits && !lay[k].wide.length && !lay[k].small), JSON.stringify(lay));
+} catch (e) { QUIET = false; T('UI-V4-ARCH-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 QUIET = false; T('UI-ERR', 'No page errors during the run', !errs.length, errs.join(' | '));
 await page.screenshot({path:OUT + '/' + label + '-desktop.png', fullPage:false});
 fs.writeFileSync(OUT + '/' + label + '.json', JSON.stringify({build, at:new Date().toISOString(), results}, null, 1));

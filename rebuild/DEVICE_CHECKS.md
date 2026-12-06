@@ -221,3 +221,9 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - Deck's Buy tab: the top row reads "Compare Options: choices for each slot, not a cart" with Copy / Save .txt; under it "Confirmed Purchases: N cards to buy" with Export Confirmed Purchases; rows fit a phone width without overlap.
 - Buy list page: "Copy Compare Options" and the Confirmed Purchases row; ticking decks changes the count; cards to pick by hand are listed under it.
 - Export Confirmed Purchases copies the text and saves a .txt; pasting into TCGplayer Mass Entry adds the cards (printings with [SET] number land on that version).
+
+## Deck Architect: Build a Deck settings (V4 Phase 04, behind UP.arch until the screen is complete)
+- Generate window with the Architect on: Start from presets, Strategy (Let the engine choose + options; Primary / Secondary), Budget (Unlimited, slider + $ box move together, Strict / Flexible, Out of pocket / Deck value, I own my commander), Cards you own 0-4, Advanced (Most per card, Card sets), Hard rules box with any clashes and their buttons.
+- iPhone (portrait): one column, nothing cut off at the sides, five-step buttons and the slider easy to tap (36 px). Emulated: UI-V4-ARCH-02 pass.
+- iPad landscape: settings on the left, Hard rules box on the right and stays in view while scrolling. Emulated: UI-V4-ARCH-02 pass.
+- Strict $100 + owned only with a small library: the clash shows; Build is refused until a way out is chosen; the built deck has no unowned card and costs at most $100. Emulated: UI-V4-ARCH-01 pass.
