@@ -38,7 +38,7 @@ Redundant, Investigate. Update a row when a phase changes it, with the build.
 | Card search | Search screen | Reusable | |
 | Brackets and legality | BRACKETS, validateDeck, cisweep | Reusable | |
 | Test Deck into gameplay | none (cc.return + player-setup params.seats can carry it) | Missing | 12 |
-| Plan facts for double-faced commanders | front face only | Investigate | 03 |
+| Plan facts for double-faced commanders | every face is read; static grants such as "has web-slinging" are not recognised | Extend (needs owner OK: changes scores) | 03 |
 
 Game app (`src/`, frozen): Table Tracker, Guided Play, Free Play, local/hosted/online multiplayer, host tools, Ask the Judge,
 Card ID, Profile, rewards. Reusable; only entry points change this cycle.

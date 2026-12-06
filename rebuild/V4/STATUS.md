@@ -32,4 +32,4 @@ Pending: the full Deck Builder live run and the game suites on the owner's compu
 5 installed-app start page · 6 strategy checks vs imitation metrics · 7 thresholds and benchmark commanders · 8 curated universe data · 9 retailer pricing · 10 natural-language intent · 11 rewrite CLAUDE.md for V4 · 12 open owner inputs.
 
 ## Next proposed workload
-Finish this batch's full runs and release it; then Phase 03 first batch: read every commander face into plan facts, add cost facts (returns own permanent, sacrifices, discards) and a resource ledger per chain, behind an `UP` switch, measured on the benchmark commanders before any score change goes to the owner.
+Finish this batch's full runs and release it; then Phase 03 first batch: recognise granted abilities such as "has web-slinging" in plan facts (every face is already read; the audit was wrong on this), add cost facts (returns own permanent, sacrifices, discards) and a resource ledger per chain, behind an `UP` switch, measured on the benchmark commanders before any score change goes to the owner.

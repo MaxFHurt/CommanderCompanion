@@ -27,7 +27,7 @@ const T = (id, what, ok, info) => { res.push(ok); console.log((ok ? 'PASS ' : ST
 const a = gen(null), b = gen(['plan:recast']);
 const spells = r => r.rows.filter(x => !x.land);
 // 1. the commander's real mechanic is read: some fact of the commander says legendary spells gain web-slinging (or a re-cast
-//    give from its own text); today the facts come from the front face only
+//    give from its own text); every face is read, but the static grant "has web-slinging" is not recognised yet
 const webFact = a.facts.some(f => /^gth/.test(f));
 T('SPM-01', 'commander read as granting web-slinging (a return-to-hand give in its facts)', webFact, 'facts ' + a.facts.join(' '));
 // 2. legendary spells: the cards web-slinging works on
