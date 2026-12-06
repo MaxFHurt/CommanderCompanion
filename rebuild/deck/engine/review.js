@@ -311,7 +311,8 @@ function reviewSummary(d, own) {
     owned,
     missing,
     rules,
-    printings: 'Printings are checked once printing data arrives (Phase 08).',
+    printings: typeof printSummary === 'function' ? (printSummary(d) || {}).text || '' : 'Printings are checked once printing data arrives (Phase 08).',
+    printInfo: typeof printSummary === 'function' ? printSummary(d) : null, // Phase 08: {text, onTheme, off, overBudget, noTheme, extra}
     budget: B.total == null ? {set: false, text: 'No budget set'} : {set: true, ok: B.spent <= B.limit + 0.005, text: '$' + B.spent.toFixed(2) + ' of $' + B.total.toFixed(2) + (B.strict ? ' (strict)' : ' (flexible)')},
     conflicts,
     wins,

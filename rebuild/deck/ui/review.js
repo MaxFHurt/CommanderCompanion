@@ -17,6 +17,8 @@
     '.rvsum ul{margin:0;padding-left:18px}';
   document.head.appendChild(s);
 })();
+// A saved deck the player kept as unfinished at Confirm & Save (short, not legal or with conflicts) and hasn't confirmed since.
+const rvUnfinished = d => !!(d && d.review && d.review.state === 'unfinished');
 const RV_FILTERS = [
   ['all', 'All'],
   ['todo', 'To review'],
@@ -75,6 +77,7 @@ function reviewPanel(d, A) {
       (st === 'locked' ? '<span class="chip gold">Locked</span>' : '') +
       (basic ? '' : owned ? '<span class="chip good">Owned</span>' : '<span class="chip">' + money(c) + '</span>') +
       (lacks(d, e.n) ? '<span class="chip warn">Buy List</span>' : '') +
+      (typeof printChipsHtml === 'function' ? printChipsHtml(d, e) : '') + // Phase 08 printing chips (engine/universes.js, ui/printing.js)
       (why ? '<span class="why">' + esc(why) + '</span>' : '') +
       '</div>' +
       (basic
@@ -238,6 +241,14 @@ function openConfirm(d) {
 }
 // rv-* and confirm-* actions. Returns true when handled (handleAct then stops).
 function reviewAct(act, v, n, d) {
+  if (act === 'rv-finish' && v) {
+    // a deck saved as unfinished: back to its Review tab (Refill to 100, Confirm)
+    handleAct('open-deck', v);
+    S.tab = 'review';
+    S.rvF = 'all';
+    render();
+    return true;
+  }
   if (act === 'confirm-open' && v) {
     // from the Decks page: open that unsaved deck first, then the sheet
     handleAct('draft-open', v);
@@ -342,9 +353,10 @@ function reviewAct(act, v, n, d) {
       R.state = v === 'ok' ? 'confirmed' : 'unfinished';
       R.confirmedAt = Date.now();
       if (v === 'ok') d.cards.forEach(e => e.rv === 'new' && (e.rv = 'ok'));
+      if (typeof prtFreeze === 'function') prtFreeze(d); // Phase 08: on-theme printings picked for the budget become the deck's own
       $('#modal').hidden = true;
       if (d === S.draft) handleAct('draft-save');
-      else done();
+      else done(v === 'ok' ? 'Confirmed ' + d.name + '.' : '');
       return true;
     }
   }

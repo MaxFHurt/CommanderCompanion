@@ -177,7 +177,8 @@ function viewDecks() {
       narrow = isNarrow();
     let tab = S.tab || (isDraft && od.cards.length ? 'review' : narrow && !isAimed(od) ? 'build' : 'list');
     if (!narrow && tab === 'build') tab = 'list';
-    if (tab === 'review' && !isDraft) tab = 'list'; // V4 Deck Review: unsaved (proposed) decks only
+    const canReview = isDraft || rvUnfinished(od); // V4 Deck Review: unsaved (proposed) decks and decks saved as unfinished
+    if (tab === 'review' && !canReview) tab = 'list';
     const hasPlan = od.plan && od.plan.length,
       R = isAimed(od) && !hasPlan ? recsFor(od) : null,
       // no number while the page still says "Thinking…" (score check or whole-card search running): it lists no card yet
@@ -204,6 +205,7 @@ function viewDecks() {
           '<button class="btn danger" data-act="draft-discard">Discard</button>' +
           (typeof archOverHtml === 'function' ? archOverHtml(od) : '')
         : '<span class="note" style="flex:1">Saved · changes save as you go</span>' +
+          (rvUnfinished(od) ? '<span class="chip warn">Unfinished</span><button class="btn pri" data-act="confirm-open">Confirm…</button>' : '') +
           undoBtn() +
           '<button class="btn pri" data-act="test-deck" data-v="' +
           od.id +
@@ -220,7 +222,7 @@ function viewDecks() {
       (narrow ? '' : build) +
       '<section class="panel pane"><div class="tabs" role="tablist">' +
       (narrow ? tb('build', 'Build') : '') +
-      (isDraft ? tb('review', 'Review' + (reviewCounts(od).todo + reviewCounts(od).new ? ' <em>' + (reviewCounts(od).todo + reviewCounts(od).new) + '</em>' : '')) : '') +
+      (canReview ? tb('review', 'Review' + (reviewCounts(od).todo + reviewCounts(od).new ? ' <em>' + (reviewCounts(od).todo + reviewCounts(od).new) + '</em>' : '')) : '') +
       tb('list', 'Decklist <em>' + A.size + '</em>') +
       tb('stats', 'Build stats') +
       tb(
@@ -332,7 +334,10 @@ function viewDecks() {
         '</span>' +
         (d.plan && d.plan.length ? '<span class="chip warn">Build in progress</span>' : '') +
         (d.example ? '<span class="chip">Example</span>' : '') +
-        '</div></div></button><button class="btn sm danger" data-act="del-deck" data-v="' +
+        (rvUnfinished(d) ? '<span class="chip warn" title="Saved before it was a complete legal deck">Unfinished</span>' : '') +
+        '</div></div></button>' +
+        (rvUnfinished(d) ? '<button class="btn sm pri" data-act="rv-finish" data-v="' + d.id + '">Finish review</button>' : '') +
+        '<button class="btn sm danger" data-act="del-deck" data-v="' +
         d.id +
         '">' +
         (S.confirmDel === d.id ? 'Confirm delete' : 'Delete') +
