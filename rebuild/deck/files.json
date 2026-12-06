@@ -33,6 +33,7 @@
   "ui/architect.js",
   "ui/cards.js",
   "ui/printing.js",
+  "ui/pricewatch.js",
   "ui/review.js",
   "ui/events.js",
   "ui/boot.js"

@@ -101,6 +101,38 @@ ok(by.before.length === 2 && /^Cheapest \$[\d.]+\*$/.test(by.before[0]) && /^On 
 ok(by.w.choice === 'theme' && by.w.psc && by.w.pcn && by.cart0 === '1 Lightning Greaves' && by.cart1 === '1 Lightning Greaves [' + by.w.psc.toUpperCase() + '] ' + by.w.pcn && /on-theme printings add \$/.test(by.head),
   'PUI-14', 'choosing the theme version pins it in the cart ([SET] number) and the heading shows the extra cost', JSON.stringify(by).slice(0, 600));
 ok(by.cart2 === '1 Lightning Greaves' && /\*$/.test(by.back[0]), 'PUI-15', 'back to cheapest: the cart line is the name alone again', JSON.stringify(by.back) + ' ' + by.cart2);
+// Buy List price-jump flags (ui/pricewatch.js): the price when added is kept; a rise of 20% and $2 is flagged with what to do
+const pw = await page.evaluate(async () => {
+  const d = S.draft, box = document.createElement('div'); document.body.appendChild(box);
+  const draw = () => { box.innerHTML = buyPanel(d); const rows = {}; box.querySelectorAll('.grp .row').forEach(r => { const n = (r.querySelector('[data-act="want-rm"]') || {}).getAttribute?.('aria-label'); if (n) rows[n.replace(/^Remove | from the buy list$/g, '')] = [...r.querySelectorAll('.chip.pw, [data-act="no-have"], [data-act="pw-cheap"]')].map(b => b.textContent); }); return {rows, head: (box.querySelector('.grp .lab') || {}).textContent || ''}; };
+  const AS = find('Arcane Signet'), CT = find('Command Tower'), p0 = {as: AS.p, ct: CT.p};
+  d.want = [{n: 'Lightning Greaves', q: 1, at: 1}];
+  addWant(d, 'Arcane Signet');
+  const added = Object.assign({}, d.want[1]);
+  d.want.push({n: 'Command Tower', q: 1, at: 1});               // on the list from before: no price yet
+  const first = draw(), ct0 = Object.assign({}, d.want[2]);
+  AS.p = added.wp + Math.max(2, added.wp * 0.2) + 0.5;           // a rise past both thresholds
+  d.want[2].wp = 10; CT.p = 6;                                    // a $4 (40%) drop
+  const moved = draw();
+  // a pinned theme printing that rose: offer the cheapest printing; choosing it starts tracking again
+  box.innerHTML = buyPanel(d); box.querySelector('[data-act="prt-buy"][data-v="0|theme"]').click(); await new Promise(r => setTimeout(r, 200));
+  draw(); const lg = d.want[0], k = lg.psc + '/' + lg.pcn, was = lg.wp, px = PRT.px.get(k);
+  PRT.px.set(k, Object.assign({}, px, {usd: px.usd + 500}));
+  const pinned = draw();
+  box.querySelector('[data-act="pw-cheap"]').click(); await new Promise(r => setTimeout(r, 200));
+  const after = draw(), lg2 = Object.assign({}, d.want[0]);
+  // the Buy list page (cards for no deck)
+  S.profile.want = [{n: 'Arcane Signet', q: 1, at: 1, wp: 0.5, wd: '2026-12-01', wk: ''}];
+  box.innerHTML = viewBuy(); const page = {chips: [...box.querySelectorAll('.chip.pw')].map(b => b.textContent), head: box.textContent.match(/(up|down) \$[\d.]+ since added/)?.[0] || ''};
+  PRT.px.set(k, px); AS.p = p0.as; CT.p = p0.ct; S.profile.want = []; d.want = []; box.remove();
+  return {added, ct0, first, moved, was, pinned, after, lg2, page}; });
+ok(pw.added.wp != null && /^\d{4}-\d\d-\d\d$/.test(pw.added.wd) && pw.added.wk === '' && pw.ct0.wp != null && !Object.values(pw.first.rows).flat().length, 'PUI-16', 'the price is kept when a card goes on the list; older entries start tracking now; no flags yet', JSON.stringify([pw.added, pw.ct0, pw.first]));
+ok(/^Up \$\d+\.\d\d \(\+\d+%\) since added$/.test((pw.moved.rows['Arcane Signet'] || [])[0]) && pw.moved.rows['Arcane Signet'][1] === 'Same job' && /^Cheaper now −\$4\.00$/.test((pw.moved.rows['Command Tower'] || [])[0]) && (pw.moved.rows['Command Tower'] || []).length === 1,
+  'PUI-17', 'a rise is flagged "Up $x (+y%) since added" with the same-job list; a drop says "Cheaper now −$x"', JSON.stringify(pw.moved.rows));
+ok(/up|down \$\d+\.\d\d since added/.test(pw.moved.head), 'PUI-18', 'the list heading shows the whole list\'s change since added', pw.moved.head);
+ok(/^Up \$5\.00/.test((pw.pinned.rows['Lightning Greaves'] || [])[0]) && /^Cheapest \$/.test((pw.pinned.rows['Lightning Greaves'] || []).find(t => /^Cheapest/.test(t)) || '') && pw.lg2.choice === 'cheapest' && !pw.lg2.psc && pw.lg2.wk === '' && !(pw.after.rows['Lightning Greaves'] || []).length,
+  'PUI-19', 'a pinned printing that rose offers the cheapest printing; taking it tracks from that price, flag gone', JSON.stringify([pw.pinned.rows, pw.lg2, pw.after.rows]));
+ok(pw.page.chips.length === 1 && /^Up \$/.test(pw.page.chips[0]) && /^up \$/.test(pw.page.head), 'PUI-20', 'the Buy list page shows the flag and the list\'s change too', JSON.stringify(pw.page));
 await ctx.close();
 
 // strict budget + "On theme" preference: theme versions within the slack are shown; the over-budget one is not

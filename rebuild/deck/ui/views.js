@@ -1475,7 +1475,9 @@ function addWant(d, name, pr) {
     if (pr && pr.pid) Object.assign(old, pr);
     return false;
   }
-  wantOf(d).push(Object.assign({n, q: 1, at: Date.now()}, pr || {}));
+  const w = Object.assign({n, q: 1, at: Date.now()}, pr || {});
+  if (typeof pwStamp === 'function') pwStamp(w); // the price on the day it went on the list (ui/pricewatch.js)
+  wantOf(d).push(w);
   return true;
 }
 function buyData(d) {
@@ -1638,6 +1640,7 @@ function buyHtml(d) {
       (B.want.length === 1 ? '' : 's') +
       (B.want.some(x => x.p != null) ? ' · ' + est + '$' + B.want.reduce((a, x) => a + (x.p || 0) * x.q, 0).toFixed(2) : '') +
       (typeof prtBuyNote === 'function' ? prtBuyNote(d) : '') + // V4 printing choice (ui/printing.js)
+      (typeof pwListNote === 'function' ? pwListNote(d.want) : '') + // price change since added (ui/pricewatch.js)
       '</span>' +
       B.want
         .map(
@@ -1649,6 +1652,7 @@ function buyHtml(d) {
               ? '<span class="chip warn" title="Added to the buy list from a recommendation">From a suggestion</span>'
               : '') +
             (x.inDeck ? '<span class="chip good">In the deck</span>' : '') +
+            (typeof pwChip === 'function' ? pwChip(d.want[i]) + pwOffer(d, i) : '') +
             (typeof prtBuyHtml === 'function' ? prtBuyHtml(d, i) : '') +
             '<button class="ico" data-act="want-rm" data-v="' +
             i +

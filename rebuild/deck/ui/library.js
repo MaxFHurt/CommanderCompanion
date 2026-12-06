@@ -468,6 +468,7 @@ function viewBuy() {
       '×</span><span class="nm">' +
       esc(c ? c.n : x.n) +
       (x.ps ? ' <span class="pnm" title="The printing you chose">' + esc(x.ps) + '</span>' : '') +
+      (typeof pwChip === 'function' ? ' ' + pwChip(x) : '') + // price change since added (ui/pricewatch.js)
       '</span><span class="cost">' +
       (c ? pips(c.m) : '') +
       '</span><span class="lk"></span><span class="pr">' +
@@ -508,6 +509,7 @@ function viewBuy() {
             est +
             '$' +
             price(g.list).toFixed(2) +
+            (typeof pwListNote === 'function' ? pwListNote(g.list) : '') +
             '</span>' +
             (g.deck ? '<button class="btn sm" data-act="open-deck" data-v="' + esc(g.id) + '">Open deck</button>' : '') +
             '</div>' +
