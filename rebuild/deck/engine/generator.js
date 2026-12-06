@@ -972,6 +972,8 @@ function* polishDeckG(d, rounds) {
         addU.has(norm(p.add)) ||
         !entryOf(d, p.cut) ||
         d.cards.some(x => keyOf(x.n) === keyOf(p.add)) ||
+        keyOf(p.add) === keyOf(d.commander) ||
+        (d.partner && keyOf(p.add) === keyOf(d.partner)) ||
         !chainCutOk(d, p.cut, p.add) ||
         (find(p.cut) && CORE.has(find(p.cut)._n))   // owner, 6 Dec: critical staples are never cut
       )
