@@ -101,8 +101,10 @@ T('CON-05', 'no deck: null', run('contractOf(null)') === null);
   Object.assign(X.__k2.budget, {limit: 'total', total: 0.01, adherence: 'strict'});
   const c2 = run('contractCheck(__k2).conflicts');
   X.__k2.budget.adherence = 'flexible';
+  X.__k2.budget.total = run('find(' + JSON.stringify(cmdM) + ').p') / 1.05; // within the 10% leeway
   const c2f = run('contractCheck(__k2).conflicts');
-  T('ARC-10', 'a strict budget below the commander\'s price is a conflict (and not when flexible)', c2.some(x => x.id === 'budget-cmd') && c2f.every(x => x.id !== 'budget-cmd'), JSON.stringify(c2));
+  const bc = c2.find(x => x.id.startsWith('budget-cmd'));
+  T('ARC-10', 'a budget below the commander\'s price is a conflict with the realistic minimum and the cheapest-deck and cheaper-commander choices (not within a flexible budget\'s leeway)', bc && /at least about \$\d+/.test(bc.text) && ['cheapest', 'cmd-cheaper', 'budget-up'].every(id => bc.choices.some(x => x.id === id)) && c2f.every(x => !x.id.startsWith('budget-cmd')), JSON.stringify(c2));
   X.__k3 = Object.assign(run('archNew("collection")'), {commander: cmdM});
   X.__own = {'Sol Ring': 1, 'Arcane Signet': 1};
   const c3 = run('contractCheck(__k3, {owned: __own}).conflicts');

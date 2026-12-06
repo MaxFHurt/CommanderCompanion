@@ -79,6 +79,9 @@ function archSeg(act, cur, opts, aria) {
 }
 const ARCH_COLL = ['Ignore what I own', 'Owned a little first', 'Owned first, then the rest', 'Owned strongly first', 'Owned cards only'];
 function archHtml(c, st) {
+  // universe rules and the universe list read the Phase 08 data: load it once, then redraw if the window is still open
+  if (typeof loadUniverses === 'function' && !UNI_IX && !archHtml.wait)
+    archHtml.wait = Promise.resolve(loadUniverses()).then(ix => ix && document.getElementById('arch') && openGenerate());
   const g = S.gen,
     k = archSync(),
     b = k.budget,
@@ -171,7 +174,7 @@ function archHtml(c, st) {
   hard.push('Commander colours and legality');
   if (!unl && b.adherence === 'strict') hard.push('Never over $' + b.total + (b.measure === 'value' ? ' (deck value)' : ' out of pocket'));
   if (k.collection.level === 4) hard.push('Cards you own only');
-  (k.sources || []).filter(r => r.level === 4).forEach(r => hard.push('Only ' + (r.sets.concat(r.universes.map(u => (u === '@commander' ? 'the commander’s universe' : (ARCH_UNIVERSES[u] || {label: u}).label))).join(', ') || 'chosen sets') + (r.types.length >= 8 ? '' : ' for ' + r.types.join(', '))));
+  (k.sources || []).filter(r => r.level === 4).forEach(r => hard.push('Only ' + (r.sets.concat(r.universes.map(u => (u === '@commander' ? 'the commander’s universe' : archUniLabel(u)))).join(', ') || 'chosen sets') + (r.types.length >= 8 ? '' : ' for ' + r.types.join(', '))));
   if (k.combos.mode === 'off') hard.push('No infinite combos');
   const C = archConflicts();
   h +=
@@ -185,8 +188,69 @@ function archHtml(c, st) {
         x.choices.map(ch => '<button class="btn sm" data-act="arch-fix" data-v="' + esc(x.id + '|' + ch.id) + '">' + esc(ch.label) + '</button>').join('') +
         '</div></div>'
     ).join('') +
+    archCheaperHtml(k) +
     '</div></div>';
   return h;
+}
+// The guide to commanders the budget can afford (owner, 6 Dec 22:34), after "Show cheaper commanders with a similar plan".
+function archCheaperHtml(k) {
+  const g = S.gen.cheaper;
+  if (!g || g.for !== k.commander) return '';
+  const max = Math.max(1, (+k.budget.total || 0) * 0.25);
+  return (
+    '<div id="arch-cheaper" style="margin-top:8px"><b><small>Commanders in these colours (or one fewer) under $' +
+    max.toFixed(2) +
+    ' with a similar plan</small></b>' +
+    (g.list.length
+      ? '<div class="row">' +
+        g.list.map(x => '<button class="btn sm" data-act="gen-pick" data-n="' + esc(x.n) + '">' + esc(x.n.split(' // ')[0]) + ' · $' + x.p.toFixed(2) + '</button>').join('') +
+        '</div>'
+      : '<div class="note">None in these colours shares its plan at that price. Raise the budget, or build the cheapest deck that follows the plan.</div>') +
+    '</div>'
+  );
+}
+// A built draft over its budget (owner, 6 Dec 22:34): never handed back quietly. Says it is the cheapest deck found that follows
+// the plan and by how much it is over, and offers to raise the budget to what it costs or to look at cheaper commanders.
+function archOverHtml(d) {
+  const B = d && d.archLast && d.archLast.budget;
+  if (!B || !(B.over > 0) || !d.contract) return '';
+  const c = find(d.commander),
+    cc = d.contract.budget.commanderOwned ? 0 : ((c && c.p) || 0) + ((find(d.partner) || {}).p || 0);
+  return (
+    '<div class="tip" id="arch-over" role="alert" style="display:block;flex-basis:100%"><b>Over your budget.</b> This is the cheapest deck found that follows ' +
+    esc((c ? c.n : d.commander).split(',')[0]) +
+    '’s plan: $' +
+    B.cost.toFixed(2) +
+    ', $' +
+    B.over.toFixed(2) +
+    ' over your ' +
+    (B.strict ? 'strict ' : '') +
+    '$' +
+    B.total +
+    ' budget' +
+    (cc > B.cap ? ' (the commander alone costs $' + cc.toFixed(2) + ')' : '') +
+    '.<div class="row"><button class="btn sm" data-act="arch-over-raise">Raise my budget to $' +
+    Math.ceil(B.cost) +
+    ' and keep it</button><button class="btn sm" data-act="arch-over-cheaper">Show cheaper commanders with a similar plan</button></div></div>'
+  );
+}
+function archOverAct(act) {
+  const d = S.draft;
+  if (!d || !d.contract || !d.archLast || !d.archLast.budget) return;
+  const B = d.archLast.budget;
+  if (act === 'arch-over-raise') {
+    d.contract.budget.total = Math.ceil(B.cost);
+    d.archLast.budget = Object.assign({}, B, {total: d.contract.budget.total, cap: d.contract.budget.total, over: 0});
+    if (d.budget) d.budget.total = d.contract.budget.total;
+    toast('Budget raised to $' + d.contract.budget.total + '. Save the deck to keep it.');
+    render();
+    return;
+  }
+  const k = JSON.parse(JSON.stringify(d.contract));
+  delete k.ack;
+  S.gen = Object.assign(genDefaults(), S.gen || {}, {cmd: d.commander, partner: d.partner || '', k});
+  S.gen.cheaper = {for: d.commander, list: archCheaper(k, 5)};
+  openGenerate();
 }
 // Resolve a conflict the way the player chose (owner, V4 s11: the player chooses how conflicts are resolved).
 function archFix(id, how) {
@@ -196,6 +260,11 @@ function archFix(id, how) {
   const req = id.split(':').slice(1).join(':');
   if (how === 'drop-req') k.required = (k.required || []).filter(n => n !== req);
   else if (how === 'drop-exc') k.excluded = (k.excluded || []).filter(n => n !== req);
+  else if (how === 'cheapest') {
+    k.budget.cheapest = true; // the player chose the cheapest deck that follows the plan, knowing it lands over
+    ack();
+  } else if (how === 'cmd-cheaper') g.cheaper = {for: k.commander, list: archCheaper(k, 5)};
+  else if (how === 'budget-up' && /^budget-cmd/.test(id)) k.budget.total = Math.max(k.budget.total, archMinUp(k));
   else if (how === 'budget-up') {
     const c = find(k.commander),
       p = find(k.partner),
@@ -219,6 +288,7 @@ function archFix(id, how) {
   k.preset = 'custom';
 }
 function archAct(act, v, n) {
+  if (act === 'arch-over-raise' || act === 'arch-over-cheaper') return archOverAct(act);
   const g = S.gen,
     k = archK();
   if (act === 'arch-preset') {
@@ -362,7 +432,7 @@ function archAdvHtml(c, k) {
       '"><option value="">None</option><option value="@commander"' +
       (r.universes[0] === '@commander' ? ' selected' : '') +
       '>The commander’s own</option>' +
-      Object.keys(ARCH_UNIVERSES).map(u => '<option value="' + u + '"' + (r.universes[0] === u ? ' selected' : '') + '>' + esc(ARCH_UNIVERSES[u].label) + '</option>').join('') +
+      archUniList().map(u => '<option value="' + u.id + '"' + (archUniId(r.universes[0] || '') === u.id ? ' selected' : '') + '>' + esc(u.label) + '</option>').join('') +
       '</select><label class="note" for="arch-row-sets-' +
       i +
       '">Set codes</label><input id="arch-row-sets-' +

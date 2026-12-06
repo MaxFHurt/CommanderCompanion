@@ -516,6 +516,8 @@ if (ROLE === 'build') {
           return;
         }
         measureBatch.par = HELP.filter(h => !h.dead).length + 1;
+        // Deck Architect universe rules read the Phase 08 universe data: load it once before the first such build
+        if (nd.contract && nd.contract.v === 2 && typeof loadUniverses === 'function' && !UNI_IX) await loadUniverses();
         let r;
         try {
           r = await drive(

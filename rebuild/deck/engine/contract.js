@@ -174,9 +174,46 @@ function archTypesOf(c) {
   if (/\bBasic\b/.test(t) && /\bLand\b/.test(t)) return ['basic'];
   return ARCH_TYPES.filter(x => x !== 'basic' && new RegExp('\\b' + x + '\\b', 'i').test(t));
 }
-// The sets a source row's universes stand for ('@commander': the commander's own universe family).
+// Universe data (Phase 08, data/universes.json via loadUniverses): when it has loaded, a universe rule is met by the card
+// itself (where it was first printed, sub-universes included: Spider-Man counts as Marvel), and '@commander' is the
+// commander's default theme (owner, 6 Dec: the narrowest universe with sets of its own, Spider-Man for Peter Parker).
+// Until it loads, the set lists below stand in (a printing in any of the universe's sets counts).
+const ARCH_UNI_DATA = {lotr: 'middle-earth', ff: 'final-fantasy', who: 'doctor-who', wh40k: 'warhammer-40k', ac: 'assassins-creed', tf: 'transformers'};
+const archUx = () => (typeof UNI_IX !== 'undefined' && UNI_IX) || null;
+const archUniId = u => ARCH_UNI_DATA[u] || u;
+// Universes to pick from: the data's (those with cards), else the built-in list. [{id, label}]
+function archUniList() {
+  const ix = archUx();
+  if (!ix) return Object.keys(ARCH_UNIVERSES).map(id => ({id, label: ARCH_UNIVERSES[id].label}));
+  const n = new Map();
+  ix.byCard.forEach(us => us.forEach(u => n.set(u, (n.get(u) || 0) + 1)));
+  return Object.keys(ix.names)
+    .filter(id => n.get(id))
+    .map(id => ({id, label: ix.names[id] + (ix.parent(id) ? ' (' + ix.names[ix.parent(id)] + ')' : '')}))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+function archUniLabel(u) {
+  const ix = archUx(), id = archUniId(u);
+  return (ix && ix.names[id]) || (ARCH_UNIVERSES[u] || {label: u}).label;
+}
+// The data universe ids a row asks for (null until the data has loaded).
+function archRowUnis(row, k) {
+  const ix = archUx();
+  if (!ix || !(row.universes || []).length) return null;
+  const out = new Set();
+  row.universes.forEach(u => {
+    if (u === '@commander') {
+      const c = find(k.commander), t = c && c.oid ? themeDefault(ix, c.oid) : null;
+      if (t) t.universes.forEach(x => out.add(x));
+    } else out.add(archUniId(u));
+  });
+  return out;
+}
+// The sets a source row's universes stand for ('@commander': the commander's own universe family). With universe data
+// loaded, only the row's own set codes (universes are then matched by card, archRowOk).
 function archUniverseSets(row, k) {
   const out = new Set(row.sets || []);
+  if (archUx()) return out;
   (row.universes || []).forEach(u => {
     if (u === '@commander') {
       const g = typeof universeOf === 'function' ? universeOf(find(k.commander)) : null;
@@ -185,11 +222,15 @@ function archUniverseSets(row, k) {
   });
   return out;
 }
-// Does a card meet one source row? A printing in any of its sets counts, as inSets does.
+// Does a card meet one source row? A printing in any of its sets counts, as inSets does; a universe by the card itself.
 function archRowOk(c, row, k) {
-  const S = archUniverseSets(row, k);
-  if (!S.size) return true;
+  const S = archUniverseSets(row, k), U = archRowUnis(row, k);
+  if (!S.size && !U) return true;
   for (const code of S) if (c.sc === code || (typeof SETCARDS !== 'undefined' && SETCARDS.has(code) && SETCARDS.get(code).has(c._n))) return true;
+  if (U && c.oid) {
+    const mine = archUx().byCard.get(c.oid);
+    if (mine) for (const u of U) if (mine.has(u)) return true;
+  }
   return false;
 }
 // Hard source rows a card falls under, and whether it passes all of them (owner decision 2: every type it has).
@@ -243,9 +284,18 @@ function contractCheck(k, opts) {
       );
   });
   // strict budget the commander alone breaks
-  if (cmd && k.budget.limit === 'total' && k.budget.adherence === 'strict' && !k.budget.commanderOwned) {
-    const cc = (cmd.p || 0) + ((par && par.p) || 0);
-    if (cc > k.budget.total) add('budget-cmd', 'Your commander alone costs $' + cc.toFixed(2) + ', more than the strict budget of $' + k.budget.total + '.', [['budget-up', 'Raise the budget'], ['cmd-own', 'I own my commander'], ['flex', 'Make the budget flexible']]);
+  // (owner, 6 Dec 22:34: "minimum deck cost should be realistic. If a player can't afford the deck guide them to one they can
+  // or offer them the choice to generate the cheapest possible deck according to the gameplan")
+  if (cmd && k.budget.limit === 'total' && +k.budget.total > 0 && !k.budget.commanderOwned) {
+    const cc = (cmd.p || 0) + ((par && par.p) || 0),
+      tol = k.budget.adherence === 'strict' ? 0 : k.budget.tolerance == null ? 0.1 : +k.budget.tolerance,
+      cap = k.budget.total * (1 + tol);
+    if (cc > cap)
+      add(
+        'budget-cmd:' + cmd.n,
+        'Your commander alone costs $' + cc.toFixed(2) + ', more than your ' + (tol ? '' : 'strict ') + '$' + k.budget.total + ' budget. A deck for it costs at least about $' + archMinCost(k).toFixed(0) + '.',
+        [['cheapest', 'Build the cheapest deck that follows the plan'], ['cmd-cheaper', 'Show cheaper commanders with a similar plan'], ['budget-up', 'Raise the budget to $' + archMinUp(k)], ['cmd-own', 'I own my commander']]
+      );
   }
   // owned only with too small a library
   if (k.collection && k.collection.level === 4 && cmd) {
@@ -298,7 +348,7 @@ function archBonus(c, d) {
     kk = {sources: k.sources, commander: k.commander || d.commander};
   let w = 0;
   for (const row of k.sources)
-    if (row.level > 0 && ARCH_ROWW[row.level] > w && row.types.some(t => ty.includes(t)) && archUniverseSets(row, kk).size && archRowOk(c, row, kk)) w = ARCH_ROWW[row.level];
+    if (row.level > 0 && ARCH_ROWW[row.level] > w && row.types.some(t => ty.includes(t)) && (archUniverseSets(row, kk).size || archRowUnis(row, kk)) && archRowOk(c, row, kk)) w = ARCH_ROWW[row.level];
   return w * FILT_W;
 }
 // What of the contract the memoised card score depends on (upgrades.js baseScore key).
@@ -308,7 +358,7 @@ function archSig(d) {
   if (!k || k.v !== 2) return '';
   let s = ARCH_SIG.get(k);
   if (s === undefined) ARCH_SIG.set(k, (s = JSON.stringify([k.sources || [], k.commander || ''])));
-  return s;
+  return s + (archUx() ? '#u' : '');
 }
 // After a build: cards that break a hard rule (put in by a path that skips mustOk, such as the player's seeds or the plan's
 // picks) and pieces of complete combos when combos are Off go, and the deck is refilled. Required cards stay. Returns
@@ -372,7 +422,7 @@ function archNote(d) {
   if (B)
     t.push(
       B.over > 0
-        ? 'It could not get under your ' + (B.strict ? 'strict ' : '') + '$' + B.total + ' budget: the cheapest build found costs $' + B.cost.toFixed(2) + '.'
+        ? 'Over budget: the cheapest deck found that follows the plan costs $' + B.cost.toFixed(2) + ', $' + B.over.toFixed(2) + ' over your ' + (B.strict ? 'strict ' : '') + '$' + B.total + ' budget.'
         : 'It costs $' + B.cost.toFixed(2) + (B.measure === 'value' ? ' in deck value' : ' out of pocket') + ' of your $' + B.total + ' budget.'
     );
   return t.length ? ' ' + t.join(' ') : '';
@@ -434,6 +484,45 @@ function archTypeFloor(d, want) {
   return out;
 }
 
+// ---------- Realistic budgets (owner, 6 Dec 22:34) ----------
+// A rough floor for a deck that still follows its plan: the commander plus what the cheapest builds spend on the other 99
+// cards. ARCH_FLOOR is measured (tools/tests/suite/v4/budget.js BUD-01, 6 Dec: the cheapest strict builds of five commanders
+// spend $4-7 on the other cards); the exact figure comes from the build itself (archBudget), shown after it.
+const ARCH_FLOOR = 5;
+function archMinCost(k) {
+  const c = find(k.commander),
+    p = k.partner ? find(k.partner) : null,
+    cc = k.budget && k.budget.commanderOwned ? 0 : ((c && c.p) || 0) + ((p && p.p) || 0);
+  return cc + ARCH_FLOOR;
+}
+// The budget to suggest when raising it: the floor, rounded up to the slider's steps.
+function archMinUp(k) {
+  const v = archMinCost(k),
+    st = v < 100 ? 5 : v < 500 ? 25 : 100;
+  return Math.ceil(v / st) * st;
+}
+// Cheaper commanders with a similar plan (the guide): same colours (or all but one), at most a quarter of the budget, sharing a strategy the
+// app detects for both (any, when the commander has none), most played first. [{n, p, shared: [theme keys]}]
+function archCheaper(k, n) {
+  const cmd = find(k.commander);
+  if (!cmd) return [];
+  const total = +(k.budget && k.budget.total) || 0,
+    maxP = Math.max(1, total * 0.25),
+    th = new Set(detectStrategy(cmd).themes || []),
+    nC = cmd.ci.length,
+    out = [];
+  for (const c of LIB) {
+    // the same colours, or all but one of them (a four-colour commander has few cheap peers)
+    if (c._n === cmd._n || !canLead(c) || (c.p || 0) > maxP || !c.ci.every(x => cmd.ci.includes(x)) || c.ci.length < Math.max(1, nC - 1)) continue;
+    let shared = [];
+    if (th.size) {
+      shared = (detectStrategy(c).themes || []).filter(t => th.has(t));
+      if (!shared.length) continue;
+    }
+    out.push({n: c.n, p: c.p || 0, r: c.r || 1e9, shared, same: c.ci.length === nC});
+  }
+  return out.sort((a, b) => b.same - a.same || b.shared.length - a.shared.length || a.r - b.r).slice(0, n || 5);
+}
 // ---------- V4 Phase 04 chunk 3: the budget at every price level ----------
 // A contract with a total: the deck is fitted to it (fitBudget: the card whose cheaper stand-in loses the least strength per
 // dollar saved goes first), then money left under the total is spent (archSpend: the upgrade with the most strength per dollar
@@ -510,6 +599,129 @@ function archSpend(d, total, own) {
   return deckCost(d, own);
 }
 
+// ---------- Build another like this: a saved deck's recipe (owner, 6 Dec 22:31) ----------
+// "the player should be taken to the recipe already loaded in the deck generator and let the player choose whatever they want
+// to remove or change. If the deck is modified or assembled by hand it should give them the settings that would best produce
+// the closest deck." Three cases:
+//   exact:    built by the Deck Architect and unchanged: its own contract.
+//   edited:   built by the Architect, then changed: its contract, with the cards added by hand required and the cards taken
+//             out by hand left out (so the new build comes closest to the deck as it is now).
+//   inferred: built by hand, imported, or built before the Architect: settings read from the cards (archInfer).
+// d.recipe = {cards: [names]} is stored when the Architect builds the deck (ui/upgrades.js startPlan0).
+const archCardNames = d => (d.cards || []).filter(e => e && !isBasic(e.n)).map(e => e.n);
+function archRecipe(d, opts) {
+  const o = opts || {};
+  if (!d || !d.commander) return null;
+  const has = d.contract && d.contract.v === 2,
+    notes = [];
+  let k, kind;
+  if (has) {
+    k = JSON.parse(JSON.stringify(contractOf(d)));
+    const was = new Set(((d.recipe && d.recipe.cards) || []).map(norm)),
+      now = archCardNames(d),
+      nowS = new Set(now.map(norm));
+    const added = d.recipe ? now.filter(n => !was.has(norm(n))) : [],
+      gone = d.recipe ? d.recipe.cards.filter(n => !isBasic(n) && !nowS.has(norm(n))) : [];
+    kind = d.recipe && (added.length || gone.length) ? 'edited' : 'exact';
+    if (added.length) {
+      k.required = [...new Set((k.required || []).concat(added))];
+      notes.push(added.length + ' card' + (added.length > 1 ? 's' : '') + ' you added by hand ' + (added.length > 1 ? 'are' : 'is') + ' required.');
+    }
+    if (gone.length) {
+      k.excluded = [...new Set((k.excluded || []).concat(gone))];
+      notes.push(gone.length + ' card' + (gone.length > 1 ? 's' : '') + ' you took out ' + (gone.length > 1 ? 'are' : 'is') + ' left out.');
+    }
+  } else {
+    k = archInfer(d, o);
+    kind = 'inferred';
+    notes.push(...(k.why || []));
+    delete k.why;
+  }
+  delete k.ack;
+  k.v = 2;
+  k.preset = '';
+  return {k, kind, notes, from: d.name || d.commander};
+}
+// Settings that would best rebuild a deck that has none: read from its cards. own: Set of owned card names (lower case).
+const ARCH_INFER = {universe: [[1, 4], [0.8, 3], [0.5, 2]], minCards: 8, owned: [[1, 4], [0.8, 3]]};
+function archInfer(d, opts) {
+  const o = opts || {},
+    k = archNew('balanced'),
+    why = [];
+  const old = contractOf(Object.assign({}, d, {contract: null}));
+  k.commander = d.commander;
+  k.partner = d.partner || '';
+  k.format = d.format || 'commander';
+  k.strategy = {id: (d.aims || [])[0] || '', aims: (d.aims || []).slice(), chosen: !!(d.aims || []).length, secondary: (d.aims || []).slice(1)};
+  if ((d.aims || []).length) why.push('Strategy from the deck: ' + d.aims.length + ' aim' + (d.aims.length > 1 ? 's' : '') + '.');
+  const cards = archCardNames(d)
+      .map(find)
+      .filter(Boolean),
+    spells = cards.filter(c => !tags(c).land);
+  // price level: the lowest whose per-card cap holds every card; budget: what the whole deck is worth, rounded up
+  const top = cards.reduce((m, c) => Math.max(m, c.p || 0), 0);
+  k.budget.level = top <= TIERS.budget.cap ? 'budget' : top <= TIERS.mid.cap ? 'mid' : 'apex';
+  const val = deckCost(Object.assign({}, d, {budget: {cmdOwned: false}}), new Set()),
+    st = val < 100 ? 5 : val < 500 ? 25 : 100;
+  if (val > 0) {
+    Object.assign(k.budget, {limit: 'total', total: Math.ceil(val / st) * st, measure: 'value', adherence: 'flexible', tolerance: 0.1, unlimited: false});
+    why.push('Budget: the deck is worth $' + val.toFixed(2) + ', so $' + k.budget.total + ' (whole deck, 10% leeway).');
+  }
+  // set rules the deck was given, then universes most of its cards come from (creatures on their own, then every spell)
+  k.sources = old.sources.slice();
+  const uniOf = c => {
+    const ix = archUx();
+    if (ix) return [...(ix.byCard.get(c.oid) || [])];
+    return Object.keys(ARCH_UNIVERSES).filter(u => ARCH_UNIVERSES[u].sets.includes(c.sc));
+  };
+  const best = list => {
+    const n = new Map();
+    list.forEach(c => uniOf(c).forEach(u => n.set(u, (n.get(u) || 0) + 1)));
+    let top = null;
+    // the narrowest universe that keeps the share (Spider-Man before Marvel when both hold every card)
+    n.forEach((v, u) => {
+      if (!top || v > top.v || (v === top.v && archUx() && archUx().parent(u) === top.u)) top = {u, v};
+    });
+    return top && list.length ? {u: top.u, share: top.v / list.length} : null;
+  };
+  const lvl = sh => (ARCH_INFER.universe.find(([m]) => sh >= m - 1e-9) || [0, 0])[1];
+  const all = best(spells),
+    cre = best(spells.filter(c => archTypesOf(c).includes('creature')));
+  const nCre = spells.filter(c => archTypesOf(c).includes('creature')).length;
+  if (all && spells.length >= ARCH_INFER.minCards && lvl(all.share)) {
+    k.sources.push({types: ARCH_TYPES.filter(t => t !== 'basic' && t !== 'land'), sets: [], universes: [all.u], by: 'set', level: lvl(all.share)});
+    why.push(Math.round(all.share * 100) + '% of the spells are from ' + archUniLabel(all.u) + '.');
+  }
+  if (cre && nCre >= ARCH_INFER.minCards && lvl(cre.share) > (all && all.u === cre.u ? lvl(all.share) : 0)) {
+    k.sources.push({types: ['creature'], sets: [], universes: [cre.u], by: 'set', level: lvl(cre.share)});
+    why.push(Math.round(cre.share * 100) + '% of the creatures are from ' + archUniLabel(cre.u) + '.');
+  }
+  // the collection: how much of the deck is owned
+  if (o.own && o.own.size && cards.length) {
+    const sh = cards.filter(c => o.own.has(c._n)).length / cards.length,
+      l = (ARCH_INFER.owned.find(([m]) => sh >= m - 1e-9) || [0, 2])[1];
+    k.collection.level = l;
+    why.push(Math.round(sh * 100) + '% of the cards are ones you own.');
+  } else k.collection.level = 0;
+  // combos: wanted when the deck already holds one
+  const cb = typeof combosOf === 'function' ? combosOf(d).full.length : 0;
+  if (cb) {
+    k.combos = {mode: 'wanted', level: 3};
+    why.push('It has ' + cb + ' complete combo' + (cb > 1 ? 's' : '') + ', so combos are wanted.');
+  }
+  k.required = old.required.slice();
+  k.excluded = old.excluded.slice();
+  if (k.required.length) why.push(k.required.length + ' locked card' + (k.required.length > 1 ? 's are' : ' is') + ' required.');
+  k.why = why;
+  return k;
+}
+// How close two decks are: shared nonbasic cards out of the original's. {shared, of, pct}
+function archCloseness(a, b) {
+  const A = archCardNames(a),
+    B = new Set(archCardNames(b).map(norm)),
+    shared = A.filter(n => B.has(norm(n))).length;
+  return {shared, of: A.length, pct: A.length ? Math.round((100 * shared) / A.length) : 100};
+}
 // ---------- V4 Buy List: the cart (owner, 6 Dec: "Export Confirmed Purchases" for TCGplayer Mass Entry) ----------
 // Only cards the player confirmed (each deck's `want` list, which the player fills; the upgrade options per slot are the
 // separate Compare Options list and never reach the cart). Across the decks kept built at the same time, copies needed are
