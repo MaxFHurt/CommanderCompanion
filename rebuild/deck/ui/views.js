@@ -1653,6 +1653,7 @@ function buyHtml(d) {
               : '') +
             (x.inDeck ? '<span class="chip good">In the deck</span>' : '') +
             (typeof pwChip === 'function' ? pwChip(d.want[i]) + pwOffer(d, i) : '') +
+            (typeof colBuyChips === 'function' ? colBuyChips(d.want[i], d.id) + colGotBtn(d.id, i, d.want[i]) : '') + // owned / other lists / Got it (ui/collection.js)
             (typeof prtBuyHtml === 'function' ? prtBuyHtml(d, i) : '') +
             '<button class="ico" data-act="want-rm" data-v="' +
             i +

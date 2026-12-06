@@ -293,6 +293,7 @@ function libRows(q) {
           '">' +
           esc(n) +
           (inDeck.has(norm(n)) ? ' <span class="chip">In this deck</span>' : '') +
+          (typeof colRowChips === 'function' ? colRowChips(n) : '') + // copies across decks (ui/collection.js)
           (c ? '' : ' <span class="chip warn">Not in card data</span>') +
           '</button><span class="pr">' +
           money(c) +
@@ -469,6 +470,7 @@ function viewBuy() {
       esc(c ? c.n : x.n) +
       (x.ps ? ' <span class="pnm" title="The printing you chose">' + esc(x.ps) + '</span>' : '') +
       (typeof pwChip === 'function' ? ' ' + pwChip(x) : '') + // price change since added (ui/pricewatch.js)
+      (typeof colBuyChips === 'function' ? ' ' + colBuyChips(x, row.gid) : '') + // owned / on another list (ui/collection.js)
       '</span><span class="cost">' +
       (c ? pips(c.m) : '') +
       '</span><span class="lk"></span><span class="pr">' +
@@ -514,7 +516,14 @@ function viewBuy() {
             (g.deck ? '<button class="btn sm" data-act="open-deck" data-v="' + esc(g.id) + '">Open deck</button>' : '') +
             '</div>' +
             '<details open><summary class="note">Cards</summary>' +
-            g.list.map(row).join('') +
+            g.list
+              .map((x, i) => {
+                row.gid = g.id;
+                return typeof colGotBtn === 'function'
+                  ? '<div class="row" style="flex-wrap:wrap;gap:6px"><div style="flex:1 1 200px;min-width:0">' + row(x) + '</div>' + colGotBtn(g.id, i, x) + '</div>'
+                  : row(x);
+              })
+              .join('') +
             '</details></div>'
         ).join('')) +
     '</section>'
@@ -589,6 +598,7 @@ function libPanel(d) {
     (S.libBusy ? 'Adding ' + esc(S.libBusy) + '…' : 'Add set') +
     '</button></div><p class="note" style="margin:0">Adds one copy of every card in the set.</p></div>' +
     libStatsHtml() +
+    (typeof colSharedHtml === 'function' ? colSharedHtml() : '') + // owned cards your decks share (ui/collection.js)
     '<div class="grp"><div class="row"><span class="lab" style="flex:1">Cards you own · ' +
     n.toLocaleString() +
     (tot !== n ? ' (' + tot.toLocaleString() + ' copies)' : '') +

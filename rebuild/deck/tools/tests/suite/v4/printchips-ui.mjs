@@ -133,6 +133,26 @@ ok(/up|down \$\d+\.\d\d since added/.test(pw.moved.head), 'PUI-18', 'the list he
 ok(/^Up \$5\.00/.test((pw.pinned.rows['Lightning Greaves'] || [])[0]) && /^Cheapest \$/.test((pw.pinned.rows['Lightning Greaves'] || []).find(t => /^Cheapest/.test(t)) || '') && pw.lg2.choice === 'cheapest' && !pw.lg2.psc && pw.lg2.wk === '' && !(pw.after.rows['Lightning Greaves'] || []).length,
   'PUI-19', 'a pinned printing that rose offers the cheapest printing; taking it tracks from that price, flag gone', JSON.stringify([pw.pinned.rows, pw.lg2, pw.after.rows]));
 ok(pw.page.chips.length === 1 && /^Up \$/.test(pw.page.chips[0]) && /^up \$/.test(pw.page.head), 'PUI-20', 'the Buy list page shows the flag and the list\'s change too', JSON.stringify(pw.page));
+// Phase 09 Collection side (ui/collection.js): copies across decks, already owned / on another list, Got it
+const co = await page.evaluate(async () => {
+  const P = S.profile, keep = {decks: P.decks, library: P.library, want: P.want}, box = document.createElement('div'); document.body.appendChild(box);
+  const A = {id: 'ca', name: 'Deck A', format: 'commander', commander: 'Peter Parker // Amazing Spider-Man', cards: [{n: 'Sol Ring', q: 1}, {n: 'Arcane Signet', q: 1}], want: [{n: 'Lightning Greaves', q: 1, at: 1}], updatedAt: 1};
+  const B = {id: 'cb', name: 'Deck B', format: 'commander', commander: 'Peter Parker // Amazing Spider-Man', cards: [{n: 'Sol Ring', q: 1}], want: [{n: 'Lightning Greaves', q: 1, at: 1}, {n: 'Arcane Signet', q: 1, at: 1}], updatedAt: 1};
+  P.decks = [A, B]; P.library = {'Sol Ring': 1, 'Arcane Signet': 3, 'Lightning Greaves': 0}; delete P.library['Lightning Greaves']; P.want = []; S.libV = (S.libV || 0) + 1; S.buySel = null;
+  box.innerHTML = libPanel(A);
+  const solRow = [...box.querySelectorAll('#librows .libr')].find(r => /Sol Ring/.test(r.textContent)), sig = [...box.querySelectorAll('#librows .libr')].find(r => /Arcane Signet/.test(r.textContent));
+  const lb = {sol: solRow ? [...solRow.querySelectorAll('.chip')].map(c => c.textContent) : [], sig: sig ? [...sig.querySelectorAll('.chip')].map(c => c.textContent) : [], shared: (box.querySelector('#colshared summary') || {}).textContent || '', sharedRows: [...box.querySelectorAll('#colshared .libr')].map(r => r.textContent)};
+  box.innerHTML = viewBuy();
+  const chips = [...box.querySelectorAll('.colown, .colalso')].map(c => c.textContent);
+  const got = box.querySelectorAll('[data-act="col-got"]').length;
+  box.querySelector('[data-act="col-got"][data-v="cb|1"]').click(); await new Promise(r => setTimeout(r, 200));
+  const after = {sig: lib()['Arcane Signet'], bWant: B.want.map(x => x.n), aWant: A.want.map(x => x.n)};
+  P.decks = keep.decks; P.library = keep.library; P.want = keep.want; S.libV++; S.buySel = null; box.remove();
+  return {lib: lb, chips, got, after}; });
+ok(co.lib.sol.includes('Short 1 for 2 decks') && co.lib.sig.includes('In 1 deck') && /Shared between decks · 1 card short 1 copy/.test(co.lib.shared) && co.lib.sharedRows.length === 1 && /own 1 \/ need 2/.test(co.lib.sharedRows[0]),
+  'PUI-22', 'Collection: a card two decks use but you own once says "Short 1 for 2 decks" and is listed under "Shared between decks"', JSON.stringify(co.lib));
+ok(co.chips.includes('You own 3: enough') && co.chips.filter(t => /^Also on Deck [AB]$/.test(t)).length === 2, 'PUI-23', 'Buy List: "You own 3: enough" on a card you already have; "Also on Deck A/B" where two lists want the same card', JSON.stringify(co.chips));
+ok(co.got === 3 && co.after.sig === 4 && co.after.bWant.join() === 'Lightning Greaves' && co.after.aWant.join() === 'Lightning Greaves', 'PUI-24', '"Got it" adds the copy to the Collection and takes the card off that list only', JSON.stringify(co));
 await ctx.close();
 
 // strict budget + "On theme" preference: theme versions within the slack are shown; the over-budget one is not
