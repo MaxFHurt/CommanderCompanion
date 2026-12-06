@@ -60,7 +60,7 @@ scenarios are PENDING.
 | 8 | Owned cards only | S08-a every nonbasic owned · S08-b legal · S08-c cost to complete | run.js | GAP (today's option fills gaps with unowned cards by design), PASS, $3.78 |
 | 9 | Infinite combos prohibited | S09-a setting keeps complete combos out · S09-b split combos found | run.js | PENDING (11 combos in 9 Apex decks) |
 | 10 | Combos permitted and verified | S10-a counted combos inside identity · S10-b setting with pieces and steps | run.js | PASS, PENDING |
-| 11 | Ten rejected, refill to 100 | S11-a back to 100 · b legal · c ramp/draw/removal/wipes restored · d lands ±1 · e build contract and review | run.js (engine fillDeck) | PASS ×4, PENDING |
+| 11 | Ten rejected, refill to 100 | S11-a back to 100 · b legal · c ramp/draw/removal/wipes restored · d lands ±1 · e build contract and review | run.js (engine refillPlan since Phase 07; fillDeck before) | PASS ×4, PENDING; Phase 07: PASS ×5 (more in suite/v4/review.js, review-ui.mjs) |
 | 12 | Accepted cards kept | S12-a every accepted card still there | run.js | PASS |
 | 13 | Rejected cards excluded | S13-a refill never brings one back · S13-b new generation leaves them out | run.js | PASS, FAIL (defect B) |
 | 14 | Theme printing over budget | S14-a off-theme printing chosen, chip shown | run.js | PENDING (needs printings + prices, Phase 08) |
