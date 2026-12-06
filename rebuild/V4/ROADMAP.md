@@ -15,7 +15,7 @@ Planned, Deferred (needs separate owner authorization).
 | 08 Printing intelligence | Planned | Printing table, theme printing choice, chips, value per dollar | Every chip backed by real printing data |
 | 09 Collection and Buy List | Next (Buy List exports pulled forward, 6 Dec) | Collection by printing, completion cost, pending vs confirmed purchases; Compare Options vs Export Confirmed Purchases (see "Buy List" below) | No duplicate buys; owner's acceptance test passes |
 | 10 Deck optimization | Planned | Upgrades on the contract; proposals as draft revisions with compare | Confirmed deck never overwritten without Confirm |
-| 11 App simplification | Planned | Deck-first top bar, Drafts, shared card row and chips, root forwarder | Every old feature reachable |
+| 11 App simplification | Built (6 Dec, branch claude/project-thread-ftrhqu) | Top bar names match the app home; Deck Builder home retired (My Decks); deck More menu; Profile & Backups; Buy List screen ↔ deck tab links. Drafts in Phase 06, chips in Phase 08, root forwarder already existed | Every old feature reachable (UI-V4-NAV-01) |
 | 12 Gameplay navigation | Test Deck built (branch claude/project-thread-mkd0o1, not live) | Test Deck via `cc.return` + player-setup `params.seats`; Play; Continue game | Game suites identical to baseline |
 | 13 Deck Builder validation | Planned | 24 V4 scenarios, benchmarks vs baseline, migrations, iPhone/iPad; **last step: every version players see says 1.0** (see "Version 1.0" below) | Audit section 13 criteria |
 | 14 Gameplay overhaul | Deferred | Owner to scope (paused card work resumes here) | Owner authorization |

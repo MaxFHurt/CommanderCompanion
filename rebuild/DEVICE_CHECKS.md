@@ -240,3 +240,10 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - Strict $100 + owned only with a small library: the clash shows; Build is refused until a way out is chosen; the built deck has no unowned card and costs at most $100. Emulated: UI-V4-ARCH-01 pass.
 - Advanced (folded; heading counts changed settings): rules by card type (type buttons, universe, set codes, 0-4, remove; Add a rule), card sets for the whole deck, colour emphasis per commander colour, 12 priorities with Maximize All, infinite combos Off / Allowed / Wanted, bracket, most per card, printings, when rules clash, cards it must include / leave out. iPhone with a rule open: fits the width (UI-V4-ARCH-02); every control reaches the built deck (UI-V4-ARCH-03).
 - Your presets: type a name, Save as preset; it appears under Your presets; tapping it brings the settings back; Rename, Duplicate, Delete work; still there after reopening the app (profile version 2). Emulated: UI-V4-ARCH-04 pass.
+## Simpler Deck Builder screens (V4 Phase 11)
+- Top bar reads Home, Build a Deck, My Decks, Collection, Card Search, Buy List, Profile on iPad landscape; on phones Build, Decks, Collection (two cells, second row), Search, Buy, Profile, none cut off from 375 px up (320 px is tight, as before).
+- The Deck Builder opens on My Decks (its old home page is gone). On phones the Continue card is at the top of My Decks; "How the Deck Builder works" folds open at the bottom. Back with nothing behind it goes to the app home.
+- A saved deck's bar: All decks, Undo, Test Deck, More…; More opens Deck actions (Duplicate, Share link, Compare, History, Delete deck); Delete still asks first.
+- Profile & Backups: player profile link and game record first, then name, tablemates, backup file; the header button says Deck Builder settings.
+- Buy List screen: each deck's "Open in deck" opens that deck's Buy List tab; the tab's "All decks" goes back.
+- Emulated 6 Dec (Chromium): 320, 375, 390, 430, 768, 820, 1024, 1180, 1366 widths, no page errors (UI-V4-NAV-01, UI-B116-01, UI-B117-01, UI-PROF-01, UI-B133-01).

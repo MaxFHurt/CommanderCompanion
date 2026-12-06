@@ -734,7 +734,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       S.view = 'decks';
       S.open = true;
       S.pathShow = 0;
-      S.tab = null;
+      S.tab = n === 'buy' ? 'buy' : null; // data-n="buy": straight to the deck's Buy List tab (V4 Phase 11, from the Buy List screen)
       S.deckQ = '';
       changed = false;
       break;

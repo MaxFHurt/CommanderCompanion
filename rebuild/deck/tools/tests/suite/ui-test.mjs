@@ -2228,6 +2228,26 @@ const v4 = await page.evaluate(async () => { const o = {};
   return o; });
 T('UI-V4-DRAFT-01', 'V4: a new deck stays unsaved after a swap; a second new deck parks the first (kept, listed, saved with the profile outside its decks); a parked deck reopens with its swap and can be saved on its own', v4.a && v4.row && v4.swapped && v4.stillDraft && v4.decksSame && v4.parked && v4.reopened && v4.listed && v4.v === 2 && v4.savedParked && v4.notInDecks && v4.savedB, JSON.stringify(v4));
 } catch (e) { QUIET = false; T('UI-V4-DRAFT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-NAV-01')) { try { if (SHARD) await RESET();
+// V4 Phase 11 (owner, 6 Dec 2026): the Deck Builder's screens follow the app home. Top bar names match it; the Deck Builder's own
+// home page is gone (an old 'home' spot opens My Decks); a saved deck's bar keeps Test Deck with the rest in a More menu; one
+// Profile & Backups page with Deck Builder settings; the Buy List screen opens a deck's own Buy List tab and back.
+const nav11 = await page.evaluate(() => { const out = {}; $('#modal').hidden = true; S.view = 'home'; S.open = false; render();
+  out.homeIsDecks = S.view === 'decks' && /My Decks/i.test(document.querySelector('.brand b').textContent) && !document.querySelector('.hero');
+  out.labels = ['deck', 'decks', 'library', 'search', 'buy'].map(v => document.querySelector('#nav-l [data-v="' + v + '"]').getAttribute('aria-label')).join('|') === 'Build a deck|My decks|Collection|Card search|Buy list';
+  out.how = !!document.querySelector('details.how .steps');
+  const d = S.profile.decks.find(x => !x.example) || S.profile.decks[0]; S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; render();
+  const bar = document.querySelector('.row.bar'); out.bar = !!bar.querySelector('[data-act="test-deck"]') && !!bar.querySelector('[data-act="deck-more"]') && !bar.querySelector('[data-act="dup-deck"], [data-act="del-deck"], [data-act="hist-open"]');
+  out.collTab = /Collection/.test(document.querySelector('.tabs').textContent) && !/Library/.test(document.querySelector('.tabs').textContent);
+  bar.querySelector('[data-act="deck-more"]').click(); const pop = $('#deck-more');
+  out.more = !!pop && !$('#modal').hidden && ['dup-deck', 'share-open', 'cmp-open', 'hist-open', 'del-deck'].every(a => pop.querySelector('[data-act="' + a + '"][data-v="' + d.id + '"]'));
+  pop.querySelector('[data-act="close"]').click(); out.closed = $('#modal').hidden;
+  S.view = 'profile'; S.open = false; render(); const m = $('#main').textContent;
+  out.profile = /Profile & Backups/.test(m) && /Backup file/.test(m) && /Deck Builder settings/.test(m) && !!document.querySelector('[data-act="cc-profile"]');
+  handleAct('open-deck', d.id, 'buy'); render(); out.toBuyTab = S.view === 'decks' && S.open && S.tab === 'buy' && !!document.querySelector('.pane [data-act="nav"][data-v="buy"]');
+  S.tab = 'list'; S.view = 'decks'; S.open = false; render(); return out; });
+T('UI-V4-NAV-01', 'V4 Phase 11: top bar names match the app home; the old Deck Builder home opens My Decks (with How it works); deck bar keeps Test Deck, the rest in More; Profile & Backups with Deck Builder settings; Buy List opens a deck’s Buy List tab', Object.values(nav11).every(Boolean), JSON.stringify(nav11));
+} catch (e) { QUIET = false; T('UI-V4-NAV-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-CART-01')) { try { if (SHARD) await RESET();
 // V4 Buy List (owner, 6 Dec): the per-slot options are labelled Compare Options; Export Confirmed Purchases gives Mass Entry lines
 // for the confirmed cards only, owned copies subtracted once across the chosen decks (owner's acceptance test, Sol Ring)

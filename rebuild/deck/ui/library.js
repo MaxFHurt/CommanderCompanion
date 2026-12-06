@@ -477,7 +477,7 @@ function viewBuy() {
   };
   const n = G.filter(g => sel.has(g.id)).reduce((a, g) => a + g.list.reduce((b, x) => b + (x.q || 1), 0), 0);
   return (
-    '<section class="panel"><div class="ph"><h2>Buy list</h2><small>' +
+    '<section class="panel"><div class="ph"><h2>Buy List</h2><small>' +
     G.length +
     ' list' +
     (G.length === 1 ? '' : 's') +
@@ -509,7 +509,7 @@ function viewBuy() {
             '$' +
             price(g.list).toFixed(2) +
             '</span>' +
-            (g.deck ? '<button class="btn sm" data-act="open-deck" data-v="' + esc(g.id) + '">Open deck</button>' : '') +
+            (g.deck ? '<button class="btn sm" data-act="open-deck" data-n="buy" data-v="' + esc(g.id) + '" title="This deck’s Buy List: the options for each slot">Open in deck</button>' : '') +
             '</div>' +
             '<details open><summary class="note">Cards</summary>' +
             g.list.map(row).join('') +

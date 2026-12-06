@@ -1723,7 +1723,7 @@ function buyPanel(d) {
   if (!isAimed(d) && !(d.want || []).length)
     return '<div class="scroll"><div class="gate"><b>Set up the build first</b>The buy list comes from the deck’s upgrade paths, which need the build to be set. You can also add any card from Card search.</div></div>';
   return (
-    '<div class="row"><span class="lab" style="flex:1">Compare Options: choices for each slot, not a cart</span><button class="btn sm" data-act="buy-copy">Copy</button><button class="btn sm" data-act="buy-save">Save .txt</button></div>' +
+    '<div class="row"><span class="lab" style="flex:1">Compare Options: choices for each slot, not a cart</span><button class="btn sm" data-act="buy-copy">Copy</button><button class="btn sm" data-act="buy-save">Save .txt</button><button class="btn sm" data-act="nav" data-v="buy" title="Every deck’s Buy List together, with one cart for the decks you keep built">All decks</button></div>' +
     cartRow([d], 'deck') +
     '<div class="scroll" id="buyscroll" data-keep>' +
     buyHtml(d) +
