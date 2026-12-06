@@ -49,18 +49,18 @@ function navHtml() {
     '</span></button>';
   $('#nav-l').innerHTML =
     '<button data-act="cc-home" class="cc-home" aria-label="Commander Companion home"><img src="../assets/img/ui/home.png" alt="Home"></button>' +
-    b('decks', 'Decks') +
-    b('deck', 'Builder') +
-    b('search', '<span class="xs-hide">Card&nbsp;</span>Search', 'Card search') +
-    b('buy', 'Buy<span class="xs-hide">&nbsp;list</span>', 'Buy list') +
-    b('library', 'Library');
+    b('deck', 'Build<span class="xs-hide md-hide">&nbsp;a&nbsp;Deck</span>', 'Build a deck') +
+    b('decks', '<span class="xs-hide md-hide">My&nbsp;</span>Decks', 'My decks') +
+    b('library', '<span class="nl-long">Collection</span>', 'Collection') +
+    b('search', '<span class="xs-hide md-hide">Card&nbsp;</span>Search', 'Card search') +
+    b('buy', 'Buy&nbsp;List', 'Buy list');
   $('#nav-r').innerHTML = b('profile', 'Profile');
   // The header plate (visual rebuild) carries the screen's live title; a long deck name is cut short there and is shown in
   // full as the tooltip and in the deck's name box.
   const d = S.view === 'decks' && S.open && cur(),
     title = d
       ? d.name || 'Deck'
-      : {decks: 'Decks', deck: 'Builder', search: 'Card Search', buy: 'Buy List', library: 'Library', profile: 'Profile'}[S.view] ||
+      : {decks: 'My Decks', deck: 'Build a Deck', search: 'Card Search', buy: 'Buy List', library: 'Collection', profile: 'Profile'}[S.view] ||
         'Deck Builder',
     tb = $('.brand b');
   if (tb && tb.textContent !== title) tb.textContent = title;
@@ -142,13 +142,13 @@ function viewHome() {
     tile(
       'deck',
       'deck',
-      'Builder',
+      'Build a Deck',
       'Start a new deck. Generate one from a commander, load a real precon, import a list you already have, or begin empty.'
     ) +
     tile(
       'decks',
       'decks',
-      'Decks',
+      'My Decks',
       'Open a saved deck to edit it, tune its build, and follow its Budget, Mid and Apex upgrade paths.',
       n ? n + ' saved deck' + (n === 1 ? '' : 's') : ''
     ) +
@@ -157,9 +157,9 @@ function viewHome() {
     continueHtml() +
     '<div class="row" style="justify-content:center"><button class="btn" data-act="nav" data-v="buy" style="display:inline-flex;gap:8px;align-items:center"><span class="hicon sm">' +
     SVG.buy +
-    '</span>Buy list</button><button class="btn" data-act="nav" data-v="library" style="display:inline-flex;gap:8px;align-items:center"><span class="hicon sm">' +
+    '</span>Buy List</button><button class="btn" data-act="nav" data-v="library" style="display:inline-flex;gap:8px;align-items:center"><span class="hicon sm">' +
     SVG.library +
-    '</span>Library</button><button class="btn" data-act="nav" data-v="profile" style="display:inline-flex;gap:8px;align-items:center"><span class="hicon sm">' +
+    '</span>Collection</button><button class="btn" data-act="nav" data-v="profile" style="display:inline-flex;gap:8px;align-items:center"><span class="hicon sm">' +
     SVG.profile +
     '</span>Profile and backups</button></div>' +
     '<ol class="steps"><li><b>Get a deck in.</b> Generate one, load a precon, or paste your own list.</li><li><b>Set the build.</b> Rank the mechanics that matter and pick your colors. For Commander, the deck follows what your commander does.</li><li><b>Follow the upgrade paths.</b> Every card shows its strongest upgrade (Apex) and cheaper cards that do the same job (Mid under $12, Budget under $3), and how far along it already is.</li></ol>'
@@ -235,8 +235,8 @@ function viewDecks() {
               '</em>'
             : '')
       ) +
-      tb('buy', 'Buy list') +
-      tb('lib', 'Library' + (libCount() ? ' <em>' + libCount().toLocaleString() + '</em>' : '')) +
+      tb('buy', 'Buy List') +
+      tb('lib', 'Collection' + (libCount() ? ' <em>' + libCount().toLocaleString() + '</em>' : '')) +
       '</div>' +
       (tab === 'review'
         ? reviewPanel(od, A)
@@ -386,7 +386,7 @@ function viewDecks() {
         tiles +
         newTile() +
         '</div>'
-      : '<p class="note">No decks yet. Create one on the Builder page.</p><div class="tiles">' + newTile() + '</div>') +
+      : '<p class="note">No decks yet. Tap Build a Deck to make one.</p><div class="tiles">' + newTile() + '</div>') +
     '</section>' +
     myWantHtml()
   );
@@ -1209,14 +1209,14 @@ function libBox(c) {
   if (!c || isBasic(c.n)) return '';
   const q = (Object.entries(lib()).find(([k]) => norm(k) === c._n) || [])[1] || 0;
   return (
-    '<div class="grp" id="libbox"><span class="lab">Your library</span><div class="row">' +
+    '<div class="grp" id="libbox"><span class="lab">Your collection</span><div class="row">' +
     (q
-      ? '<span class="chip good">In your library · ' +
+      ? '<span class="chip good">In your collection · ' +
         q +
         '</span><button class="btn sm" data-act="lib-add-card" data-n="' +
         esc(c.n) +
         '">Add another</button>'
-      : '<button class="btn sm" data-act="lib-add-card" data-n="' + esc(c.n) + '">Add to library</button>') +
+      : '<button class="btn sm" data-act="lib-add-card" data-n="' + esc(c.n) + '">Add to collection</button>') +
     '</div></div>'
   );
 }
@@ -1773,7 +1773,7 @@ function openRegen() {
     '</small><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
     '<p class="note" style="margin:0">This fetches the latest data and builds the list again from scratch' +
     (n ? ', and releases the ' + n + ' alternative' + (n === 1 ? '' : 's') + ' you chose' : '') +
-    '. Cards in your deck, your library, cards you ruled out and your swap history stay as they are. You can undo it.</p>' +
+    '. Cards in your deck, your collection, cards you ruled out and your swap history stay as they are. You can undo it.</p>' +
     '<div class="row"><button class="btn pri" data-act="regen-go">Regenerate</button><button class="btn" data-act="close">Cancel</button></div></div>';
   $('#modal').hidden = false;
 }

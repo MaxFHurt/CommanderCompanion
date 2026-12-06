@@ -183,13 +183,13 @@ const CONFIRM = {
     'Refresh'
   ],
   'lib-clear': () => [
-    'Empty your library?',
-    'Every card you marked as owned is removed from your library, for all your decks.',
-    'Empty library'
+    'Empty your collection?',
+    'Every card you marked as owned is removed from your collection, for all your decks.',
+    'Empty collection'
   ],
   'lib-not-own': (v, n) => [
     'Add ' + n + ' to the buy list?',
-    'It comes out of your library (it will no longer count as a card you own, in any deck) and goes on this deck’s buy list.',
+    'It comes out of your collection (it will no longer count as a card you own, in any deck) and goes on this deck’s buy list.',
     'Add to buy list'
   ],
   'clear-cmd': () => [
@@ -1151,7 +1151,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       const q0 = $('#lib-q');
       if (q0) q0.value = '';
       libAdd(n, 1);
-      toast('Added ' + n + ' to your library.');
+      toast('Added ' + n + ' to your collection.');
       break;
     }
     case 'lib-not-own': {
@@ -1174,7 +1174,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       const c = find(n);
       if (!c) return;
       libAdd(c.n, 1);
-      toast('Added ' + c.n + ' to your library.');
+      toast('Added ' + c.n + ' to your collection.');
       const b = $('#libbox');
       if (b) b.outerHTML = libBox(c);
       touch();
@@ -1188,7 +1188,7 @@ function handleAct(act, v, n, pArg, cutArg) {
         S.profile.library = {};
         S.libV = (S.libV || 0) + 1;
         S.confirmLib = false;
-        toast('Library emptied.');
+        toast('Collection emptied.');
       } else {
         S.confirmLib = true;
         changed = false;
@@ -1214,7 +1214,7 @@ function handleAct(act, v, n, pArg, cutArg) {
         );
       }
       if (!nm) return;
-      toast('Added ' + k + ' cards from ' + nm + ' to your library.');
+      toast('Added ' + k + ' cards from ' + nm + ' to your collection.');
       break;
     }
     case 'lib-paste':
@@ -1225,7 +1225,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       const r = parseDeckText(txt),
         k = libAddList(r.cards, r.commander) + (r.partner ? libAdd(r.partner, 1) : 0);
       $('#modal').hidden = true;
-      toast('Added ' + k + ' cards to your library.');
+      toast('Added ' + k + ' cards to your collection.');
       break;
     }
     case 'lib-set-pick': {

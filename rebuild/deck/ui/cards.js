@@ -416,7 +416,7 @@ function openNoHave(n) {
       cap +
       ', each measured in your deck in its place, best first. Cards you own count at any price.</p>' +
       (mine.length
-        ? '<div class="grp"><span class="lab">In your library</span><div class="alts">' + mine.map(row).join('') + '</div></div>'
+        ? '<div class="grp"><span class="lab">In your collection</span><div class="alts">' + mine.map(row).join('') + '</div></div>'
         : '') +
       (rest.length
         ? '<div class="grp"><span class="lab">Best replacements</span><div class="alts">' +
@@ -1239,7 +1239,7 @@ function wantBox(c) {
     (inDeck
       ? ' ' + esc(d.name) + ' already has this card.'
       : ownSet().has(c._n)
-        ? ' You already own this card (it’s in your library).'
+        ? ' You already own this card (it’s in your collection).'
         : '') +
     '</p></div>'
   );

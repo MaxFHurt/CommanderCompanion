@@ -534,7 +534,7 @@ function openDycb() {
   $('#modal').innerHTML =
     '<div class="panel" role="dialog" aria-label="Decks you can build"><div class="ph"><h2>Decks you can build</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
     (!libCount()
-      ? '<p class="note" style="margin:0">Your library is empty. Add the cards you own on any deck’s Library tab, then come back.</p>'
+      ? '<p class="note" style="margin:0">Your collection is empty. Add the cards you own on any deck’s Collection tab, then come back.</p>'
       : !D.rows.length
         ? '<p class="note" style="margin:0">' +
           (DBINFO.complete ? 'No commander fits enough of your cards yet.' : 'Card data is still downloading.') +
@@ -2051,8 +2051,8 @@ function ownToggle(kind) {
     !!(S.gen.own && n) +
     '"><i></i>Generate a deck with cards I already own</button>' +
     (n
-      ? '<span class="note">Uses your library of ' + n.toLocaleString() + ' cards first, then fills the gaps.</span>'
-      : '<span class="note">Your library is empty. Add the cards you own on a deck’s Library tab.</span>') +
+      ? '<span class="note">Uses your collection of ' + n.toLocaleString() + ' cards first, then fills the gaps.</span>'
+      : '<span class="note">Your collection is empty. Add the cards you own on a deck’s Collection tab.</span>') +
     '</div>'
   );
 }
