@@ -494,6 +494,23 @@ function recommend(d, swaps, fillOnly) {
       p.ub = p.b.s + mb;
     });
     const order = pool.slice().sort((x, y) => y.ub - x.ub || x.i - y.i);
+    // V4 Phase 03 chunk 4 (UP.marg; design https://claude.ai/artifact/Wu86NsFdqKake9Ap1vRBR6 section 6): an aim's credit falls
+    // as the deck fills it. A card's aim credit (in baseScore) is scaled by exp(-have/tau), tau set so that the credit is
+    // 15% at the aim's target count (UP.margT; a legendary-spells plan UP.margTL): the first cards of a plan count in full, the
+    // twentieth little, and cards that do something else come in. Only ever lowers a card's value, so p.ub stays a bound.
+    const MG = UP.marg && d.format === 'commander' ? (() => {
+      const aims = (d.aims || []).slice(), thinE = !ctx.edh || !ctx.edh.map || ctx.edh.map.size < 60, kA = thinE ? UP.thA : 1;
+      const cs = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land),
+        tgt = a => (a === 'plan:legendary' ? UP.margTL : UP.margT),
+        have = aims.map(a => cs.filter(c => matchAim(c, a, ctx.tribe) >= 0.7).length),
+        tau = aims.map(a => tgt(a) / 1.897),
+        M = new Map(),
+        mOf = c => { let v = M.get(c._k); if (!v) M.set(c._k, (v = aims.map(a => matchAim(c, a, ctx.tribe)))); return v; };
+      return {
+        cut: c => { const m = mOf(c); let x = 0; for (let i = 0; i < aims.length; i++) if (m[i]) x += kA * AIM_K * (AIM_W[i] || 1) * m[i] * UP.marg * (1 - Math.exp(-have[i] / tau[i])); return x; },
+        add: c => { const m = mOf(c); for (let i = 0; i < aims.length; i++) if (m[i] >= 0.7) have[i]++; }
+      };
+    })() : null;
     const bonus = c => {
       let b = 0,
         w = null,
@@ -516,6 +533,7 @@ function recommend(d, swaps, fillOnly) {
           w = w || 'prot';
         }
       }
+      if (MG) b -= MG.cut(c);
       return [b, w];
     }; // past the target, another card of the same role is worth less
     let guard = 0;
@@ -549,6 +567,7 @@ function recommend(d, swaps, fillOnly) {
         );
       if (!why.length) why.push('Solid staple');
       adds.push({n: best.c.n, q, kind: 'spell', why, s: bs, a: best.b.a});
+      if (MG) MG.add(best.c);
       nAdd -= q;
       tags(best.c).roles.forEach(r => {
         if (r in def) def[r] -= q;
@@ -2187,6 +2206,9 @@ const UP = {
   ledTok: 1.2,
   ledLife: 0.4,
   ledTempo: 0.75,
+  marg: 0, // V4 Phase 03 chunk 4 (owner approved 6 Dec): share of an aim's credit that saturates as the deck fills the aim (upgrades.js recommend); 0 = picks as before
+  margT: 15, // aim target count: the credit is 15% at this many cards
+  margTL: 22, // a legendary-spells plan's target count
   ledLegW: 0.7, // (0.7: best of 1, 0.7, 0.5, 0.35 for Peter Parker without EDHREC data, 6 Dec: every plan check passes, players agreement +19%) how much a legendary spell fits a legendary-spells plan (plans.js planAim, UP.ledger)
   chainGen: 2, // roadmap 6b batch E (approved by the owner, 22 Nov; sweep 22 Nov 2/4 gave the same decks): the generator keeps detected chains whole when cutting (plans.js chainCutOk) and fills a thin side with up to this many cards (generator.js buildPlanG); 0 = generated decks before
   synCap: 0.9, // synergy cap (owner approved fixing it, 22 Nov; A+B approved by the owner, 22 Nov; sweep 22 Nov: with synPlan 0.3 tourney 58/57 -> 60/58%, genstrong 0.405/0.71 -> 0.423/0.76, bench identical), approach A: synergy saturates at this raw value instead of EV_SUFF.synergy 0.72 (score.js evaluateDeck); 0 = the score before
