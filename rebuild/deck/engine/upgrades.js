@@ -2200,10 +2200,10 @@ const UP = {
   planList: 1, // roadmap 6b batch C (owner approved 22 Nov): strong game-plan chains offered as plans ('plan:<id>' aims) for commanders with little or no play data (buildThemes, plans.js planList); 0 = the suggestions before
   chain: 0.03, // roadmap 6b batch D (owner approved 22 Nov; sweep 22 Nov: 0.03 best of 0.03/0.06/0.1): a spell that fills the thin side of a game-plan chain adds this to its card value (strength.js strValue, plans.js chainBonus); 0 = the picks before
   chainSyn: 0.5, // roadmap 6b batch E (approved by the owner, 22 Nov; sweep 22 Nov 0.3/0.5/1, bench identical, 3 of 10 precons +0.4 to +1.1): share of a spell's deck-score synergy taken from the deck's game-plan chains when higher (score.js evaluateDeck, plans.js chainSyn); 0 = the score before
-  ledger: 0, // V4 Phase 03 chunk 3 (owner approved 6 Dec; design https://claude.ai/artifact/Wu86NsFdqKake9Ap1vRBR6 section 5): returning your own permanents is a cost, weighed by a ledger (plans.js ledgerOf); a commander's granted alternative cost (web-slinging) supplies its own fuel; 0 = chains as before
-  stratOpt: 0, // V4 Phase 03 chunk 5 (owner approved 6 Dec): a new deck's aims lead with the commander's strongest strategy options read from its own text on every face (plans.js strategyOptions; needs UP.ledger); 0 = aims as before
-  stratPayN: 0, // V4 Phase 03: stratPay used when the commander has no play data (3 lets a payoff commander's engine lead its aims); 0 = stratPay
-  rampFloor: 0, // V4 Phase 03: a generated Commander deck keeps at least its ramp target (generator ramp floor); 0 = as before
+  ledger: 1, // ON (owner 6 Dec 21:50: "Switch it on in the next build") // V4 Phase 03 chunk 3 (owner approved 6 Dec; design https://claude.ai/artifact/Wu86NsFdqKake9Ap1vRBR6 section 5): returning your own permanents is a cost, weighed by a ledger (plans.js ledgerOf); a commander's granted alternative cost (web-slinging) supplies its own fuel; 0 = chains as before
+  stratOpt: 1, // ON (owner 6 Dec 21:50: "Switch it on in the next build") // V4 Phase 03 chunk 5 (owner approved 6 Dec): a new deck's aims lead with the commander's strongest strategy options read from its own text on every face (plans.js strategyOptions; needs UP.ledger); 0 = aims as before
+  stratPayN: 3, // ON (owner 6 Dec 21:50: "Switch it on in the next build") // V4 Phase 03: stratPay used when the commander has no play data (3 lets a payoff commander's engine lead its aims); 0 = stratPay
+  rampFloor: 1, // ON (owner 6 Dec 21:50: "Switch it on in the next build") // V4 Phase 03: a generated Commander deck keeps at least its ramp target (generator ramp floor); 0 = as before
   rnDef: 0, // V4 Phase 03: with stratOpt on and no play data, keep room for finishers and protection (rnFin/rnProt); 0 = as before
   rnFin: 4,
   rnProt: 8,
