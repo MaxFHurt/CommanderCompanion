@@ -343,6 +343,7 @@ function reviewAct(act, v, n, d) {
       R.state = v === 'ok' ? 'confirmed' : 'unfinished';
       R.confirmedAt = Date.now();
       if (v === 'ok') d.cards.forEach(e => e.rv === 'new' && (e.rv = 'ok'));
+      if (typeof prtFreeze === 'function') prtFreeze(d); // Phase 08: on-theme printings picked for the budget become the deck's own
       $('#modal').hidden = true;
       if (d === S.draft) handleAct('draft-save');
       else done();
