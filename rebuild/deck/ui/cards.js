@@ -1,15 +1,17 @@
 function viewProfile() {
   const P = S.profile;
   return (
-    '<section class="panel"><div class="ph"><h2>Profile</h2><small>' +
+    // V4 Phase 11 (owner, 6 Dec): one Profile & Backups page; the player profile itself (name, avatar, achievements) is the
+    // game's, opened from here; this device's Deck Builder settings are named so they aren't mixed up with the game's Settings
+    '<section class="panel"><div class="ph"><h2>Profile &amp; Backups</h2><small>' +
     'Saved in this browser' +
-    '</small><button class="btn sm" data-act="settings" style="margin-left:auto">Settings</button></div>' +
+    '</small><button class="btn sm" data-act="settings" style="margin-left:auto">Deck Builder settings</button></div>' +
+    ccRecordHtml() +
     '<div class="grp" style="max-width:420px"><label class="lab" for="p-name">Player name</label><input type="text" id="p-name" value="' +
     esc(P.name) +
     '" maxlength="40"' +
     (ccName() ? ' readonly title="Your name is set in your player profile"' : '') +
     '></div>' +
-    ccRecordHtml() +
     playersHtml() +
     '</section>' +
     backupPanel()
@@ -20,7 +22,7 @@ function viewProfile() {
 // page too: the Decks page lists, opens and deletes decks.
 function settingsHtml() {
   return (
-    '<div class="panel" role="dialog" aria-label="Settings" id="settings-pop"><div class="ph"><h2>Settings</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
+    '<div class="panel" role="dialog" aria-label="Deck Builder settings" id="settings-pop"><div class="ph"><h2>Deck Builder settings</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
     // owner, 24 Oct ("is it possible to recover where we were?"): the engine from before the engine change (0.9.3) stays
     // selectable on this device; every version is also kept in the project history
     '<section class="grp"><div class="ph"><h3>Upgrade engine</h3><small>This device</small></div><p class="note" style="margin:0;max-width:75ch">Which engine picks your upgrades and builds generated decks. <b>Current</b> reads every card’s rules and knows more deck plans. <b>Classic</b> picks the way the app did before the engine change (0.9.3). Your decks are not changed; the upgrade lists are worked out again.</p><div class="row">' +

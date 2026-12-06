@@ -53,14 +53,14 @@ function navHtml() {
     b('decks', '<span class="xs-hide md-hide">My&nbsp;</span>Decks', 'My decks') +
     b('library', '<span class="nl-long">Collection</span>', 'Collection') +
     b('search', '<span class="xs-hide md-hide">Card&nbsp;</span>Search', 'Card search') +
-    b('buy', 'Buy&nbsp;List', 'Buy list');
+    b('buy', 'Buy<span class="xs-hide">&nbsp;List</span>', 'Buy list');
   $('#nav-r').innerHTML = b('profile', 'Profile');
   // The header plate (visual rebuild) carries the screen's live title; a long deck name is cut short there and is shown in
   // full as the tooltip and in the deck's name box.
   const d = S.view === 'decks' && S.open && cur(),
     title = d
       ? d.name || 'Deck'
-      : {decks: 'My Decks', deck: 'Build a Deck', search: 'Card Search', buy: 'Buy List', library: 'Collection', profile: 'Profile'}[S.view] ||
+      : {decks: 'My Decks', deck: 'Build a Deck', search: 'Card Search', buy: 'Buy List', library: 'Collection', profile: 'Profile & Backups'}[S.view] ||
         'Deck Builder',
     tb = $('.brand b');
   if (tb && tb.textContent !== title) tb.textContent = title;
@@ -673,7 +673,7 @@ function aimPanel(d, ctx) {
         (d.commander
           ? '<p class="note" style="margin:0"><span class="unk">' +
             esc(d.commander) +
-            '</span> is not in the card library. Load the full card database in Profile, or pick another.</p>'
+            '</span> is not in the card library. Load the full card database in Profile &amp; Backups → Deck Builder settings, or pick another.</p>'
           : '') +
         '<div class="dd"><input type="search" id="cmd-q" placeholder="Search commanders" autocomplete="off"><div class="ddl" id="cmd-res" hidden></div></div>' +
         (leg.length

@@ -54,7 +54,7 @@ function ccRecordHtml() {
     games = Number(p.games || 0),
     wins = Number(p.wins || 0);
   return (
-    '<div class="grp"><span class="lab">Game record</span><div class="row">' +
+    '<div class="grp"><span class="lab">Player profile and game record</span><div class="row">' +
     '<span class="chip">' +
     games +
     ' game' +
