@@ -564,7 +564,8 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
         bs = -1e9;
       for (const c of LIB) {
         if (tags(c).land && t.x.id !== 'landfall') continue;
-        if (isBasic(c.n) || used.has(c._n) || no.has(c._n) || !planFacts(c).some(f => f.src !== 'y' && t.re.test(f.code))) continue;
+        if (isBasic(c.n) || used.has(c._n) || no.has(c._n)) continue;
+        if (t.fit ? !t.fit(c) || !planFacts(c).some(f => t.re.test(f.code)) : !planFacts(c).some(f => f.src !== 'y' && t.re.test(f.code))) continue;   // V4 ledger: t.fit (the legendary side is a type fact)
         if (!legalIn(c, d.format) || !c.ci.every(k => ctxC.ident.includes(k)) || !mustOk(c, d)) continue;
         if (ownOnly && ownOnly.size && !ownOnly.has(c._n)) continue;
         if (tmp.tier && tmp.tier !== 'apex' && !(c.p != null && underCap(c.p, tmp.tier))) continue;
