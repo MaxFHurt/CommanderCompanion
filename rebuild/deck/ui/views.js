@@ -84,7 +84,7 @@ function navHtml() {
   u.title = last ? 'Undo: ' + (last.label || 'last change') : '';
 }
 // Phones only (shown by the phone layout rules in index.html; hidden on iPad and desktop): one Continue card for the deck
-// you last opened, under the home tiles and above Profile.
+// you last opened, at the top of My Decks.
 function recentIds() {
   const L = lsGet('dc.recent');
   return Array.isArray(L) ? L : [];
@@ -122,47 +122,10 @@ function continueHtml() {
     '</section>'
   );
 }
-function viewHome() {
-  const n = S.profile.decks.filter(d => !d.example).length;
-  const tile = (v, icon, title, text, extra) =>
-    '<button class="tile big" data-act="nav" data-v="' +
-    v +
-    '"><div class="tb"><span class="hicon">' +
-    SVG[icon] +
-    '</span><h3>' +
-    title +
-    '</h3><p>' +
-    text +
-    '</p>' +
-    (extra ? '<span class="chip gold">' + extra + '</span>' : '') +
-    '</div></button>';
+// How the Deck Builder works (the three steps from the retired Deck Builder home page, V4 Phase 11): folded under My Decks.
+function howHtml() {
   return (
-    '<section class="hero"><h1>Bring a deck. See every way to make it better.</h1><p class="narrow">A Magic: The Gathering deck builder for Commander and Standard that shows each card’s upgrade path at three budgets.</p><p class="wide">The Deck Builder is Commander Companion’s deck builder for Magic: The Gathering, made for Commander and Standard. Start a deck or bring your own, tell it what the deck is about, and it lays out each card’s upgrade path at three budgets, without turning your deck into something else.</p></section>' +
-    '<div class="tiles home3">' +
-    tile(
-      'deck',
-      'deck',
-      'Build a Deck',
-      'Start a new deck. Generate one from a commander, load a real precon, import a list you already have, or begin empty.'
-    ) +
-    tile(
-      'decks',
-      'decks',
-      'My Decks',
-      'Open a saved deck to edit it, tune its build, and follow its Budget, Mid and Apex upgrade paths.',
-      n ? n + ' saved deck' + (n === 1 ? '' : 's') : ''
-    ) +
-    tile('search', 'search', 'Card search', 'Look up any card with its full details, price and every printing.') +
-    '</div>' +
-    continueHtml() +
-    '<div class="row" style="justify-content:center"><button class="btn" data-act="nav" data-v="buy" style="display:inline-flex;gap:8px;align-items:center"><span class="hicon sm">' +
-    SVG.buy +
-    '</span>Buy List</button><button class="btn" data-act="nav" data-v="library" style="display:inline-flex;gap:8px;align-items:center"><span class="hicon sm">' +
-    SVG.library +
-    '</span>Collection</button><button class="btn" data-act="nav" data-v="profile" style="display:inline-flex;gap:8px;align-items:center"><span class="hicon sm">' +
-    SVG.profile +
-    '</span>Profile and backups</button></div>' +
-    '<ol class="steps"><li><b>Get a deck in.</b> Generate one, load a precon, or paste your own list.</li><li><b>Set the build.</b> Rank the mechanics that matter and pick your colors. For Commander, the deck follows what your commander does.</li><li><b>Follow the upgrade paths.</b> Every card shows its strongest upgrade (Apex) and cheaper cards that do the same job (Mid under $12, Budget under $3), and how far along it already is.</li></ol>'
+    '<details class="panel how"><summary><b>How the Deck Builder works</b></summary><ol class="steps"><li><b>Get a deck in.</b> Generate one, load a precon, or paste your own list.</li><li><b>Set the build.</b> Rank the mechanics that matter and pick your colors. For Commander, the deck follows what your commander does.</li><li><b>Follow the upgrade paths.</b> Every card shows its strongest upgrade (Apex) and cheaper cards that do the same job (Mid under $12, Budget under $3), and how far along it already is.</li></ol></details>'
   );
 }
 // The last tile of the Decks grid: a new deck, through the Builder (generate, precon, import or empty).
@@ -340,6 +303,8 @@ function viewDecks() {
     })
     .join('');
   return (
+    // phones: one Continue card for the deck you last opened (moved here from the retired Deck Builder home page)
+    continueHtml() +
     '<section class="panel"><div class="ph"><h2>' +
     esc(P.name) +
     '’s decks</h2><small>' +
@@ -388,7 +353,8 @@ function viewDecks() {
         '</div>'
       : '<p class="note">No decks yet. Tap Build a Deck to make one.</p><div class="tiles">' + newTile() + '</div>') +
     '</section>' +
-    myWantHtml()
+    myWantHtml() +
+    howHtml()
   );
 }
 // Plain-English descriptions of every mechanic, shown in the mechanic picker and when you tap a mechanic already in the build.

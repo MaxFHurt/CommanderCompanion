@@ -26,7 +26,7 @@ if (!S.profile.decks.length) {
   exampleDeck();
   S.profile.example = true;
 } else S.deckId = S.profile.decks[0].id;
-S.view = 'home';
+S.view = 'decks'; // V4 Phase 11 (owner, 6 Dec): the app's home screen replaced the Deck Builder's own home
 S.open = false;
 restoreSpot();
 {

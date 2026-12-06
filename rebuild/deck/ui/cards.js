@@ -207,6 +207,7 @@ function render() {
   S.profile.decks.forEach(d => {
     if (!VLAST.has(d.id)) VLAST.set(d.id, cardsSig(d));
   });
+  if (S.view === 'home') S.view = 'decks'; // V4 Phase 11: the Deck Builder's own home page is retired; the app home replaces it
   navHtml();
   const m = $('#main');
   document.querySelector('.top').classList.toggle('home', S.view === 'home');
@@ -223,9 +224,7 @@ function render() {
     (oldImgs.get(k) || oldImgs.set(k, []).get(k)).push(im);
   });
   m.innerHTML = (
-    S.view === 'home'
-      ? viewHome()
-      : S.view === 'decks'
+    S.view === 'decks'
         ? viewDecks()
         : S.view === 'search'
           ? viewSearch()

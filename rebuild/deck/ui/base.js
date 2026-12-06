@@ -8,7 +8,7 @@ buildIndex(STARTER);
 let DBINFO = {source: 'starter', count: STARTER.length, when: null};
 const S = {
   profile: {name: 'Planeswalker', decks: [], drafts: [], presets: [], v: PROFILE_V, updatedAt: 0, example: true},
-  view: 'home',
+  view: 'decks',
   open: false,
   deckId: null,
   swaps: 10,

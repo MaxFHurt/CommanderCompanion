@@ -498,9 +498,8 @@ function handleAct(act, v, n, pArg, cutArg) {
         history.back();
         return;
       }
-      S.view = 'home';
-      S.open = false;
-      break;
+      ccOpen(); // nothing to go back to: the app's home screen
+      return;
     case 'nav':
       S.view = v;
       S.open = false;
