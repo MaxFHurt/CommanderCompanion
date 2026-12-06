@@ -350,13 +350,25 @@ function viewDecks() {
         owners.map(n => '<option value="' + esc(n) + '"' + (fp === n ? ' selected' : '') + '>' + esc(n) + '</option>').join('') +
         '</select></div>'
       : '') +
-    (S.draft
-      ? '<div class="gate"><b>Unsaved deck: ' +
-        esc(S.draft.name) +
-        '</b>' +
-        (S.draft.plan && S.draft.plan.length ? '<span class="chip warn">Build in progress</span> ' : '') +
-        'You started this deck but haven’t saved it to your profile.<div class="row" style="margin-top:10px"><button class="btn" data-act="draft-open">Keep editing</button><button class="btn pri" data-act="draft-save">Save deck</button><button class="btn danger" data-act="draft-discard">Discard</button></div></div>'
-      : '') +
+    // every unsaved deck (V4: generated decks are proposals until saved): the open one first, then the parked ones
+    [S.draft]
+      .concat(draftsOf())
+      .filter(x => x && Array.isArray(x.cards))
+      .map(
+        x =>
+          '<div class="gate"><b>Unsaved deck: ' +
+          esc(x.name) +
+          '</b>' +
+          (x.plan && x.plan.length ? '<span class="chip warn">Build in progress</span> ' : '') +
+          'You started this deck but haven’t saved it to your profile.<div class="row" style="margin-top:10px"><button class="btn" data-act="draft-open" data-v="' +
+          esc(x.id) +
+          '">Keep editing</button><button class="btn pri" data-act="draft-save" data-v="' +
+          esc(x.id) +
+          '">Save deck</button><button class="btn danger" data-act="draft-discard" data-v="' +
+          esc(x.id) +
+          '">Discard</button></div></div>'
+      )
+      .join('') +
     (P.decks.some(d => !d.example) && Date.now() - lastBackup() > 7 * 864e5
       ? '<p class="note" style="margin:0">' +
         (lastBackup() ? 'Your last backup file is over a week old.' : 'These decks are only stored in this browser.') +
