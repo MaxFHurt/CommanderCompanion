@@ -2,6 +2,9 @@
 name: release
 description: Ship a tested build live (version bumps, stamp, notes, push main). Use only after the batch's suites (rebuild/tools/suites.sh) passed (owner, 14 Nov: push every build live once proven bug free, no separate yes).
 ---
+Cadence (owner, 6 Dec 23:44: "from now on, one release a day maximum. not counting today. one test run a day."): from 7 Dec at
+most ONE release a day and ONE full release test run a day; collect everything finished (gates passed) into that day's build.
+Branch gates (v4reg/gate.sh) run on each branch before it merges (owner, 6 Dec: "Yes to both"); the build stops on a name clash.
 0. Tests (owner, 13 Nov: batch builds of ~3-5 small items or one large one; test what the batch can break):
    `sh rebuild/tools/suites.sh origin/main plan` shows the suites the changed files need; `... run` runs them in the background.
    A batch touching `deck/engine/` or `src/engine/`/`src/game/` gets the full runs; to finish faster, split them over extra
