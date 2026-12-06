@@ -59,5 +59,53 @@ X.__e = Object.assign({}, decks[3], {contract: {budget: {total: 100, strict: tru
 const k3 = run('contractOf(__e)');
 T('CON-04', 'a deck\'s own contract overrides the old fields, part by part', k3.budget.total === 100 && k3.budget.strict === true && k3.budget.level === 'budget' && k3.combos === 'forbid' && JSON.stringify(k3.strategy.aims) === JSON.stringify(decks[3].aims), JSON.stringify(k3));
 T('CON-05', 'no deck: null', run('contractOf(null)') === null);
+// ---------- V4 Phase 04: Deck Architect fields (contract.js archFrom / archNew / contractCheck) ----------
+{
+  // ARC-01: old decks get the Architect parts read from their old fields, and the old parts are unchanged
+  let ok = true, why = '';
+  decks.forEach(d => {
+    X.__d = d;
+    const k = run('contractOf(__d)');
+    const P = Object.values(k.priorities);
+    if (P.length !== 12 || P.some(v => v !== 2)) { ok = false; why += d.name + ' priorities; '; }
+    if (k.collection.level !== 0 || k.combos.mode !== 'allowed' || k.emphasis !== null || k.bracket !== null || k.v !== 1) { ok = false; why += d.name + ' defaults; '; }
+    if (k.budget.limit !== (k.budget.total != null ? 'total' : 'unlimited') || k.budget.measure !== 'outOfPocket' || k.budget.adherence !== 'flexible' || k.budget.tolerance !== null) { ok = false; why += d.name + ' budget ' + JSON.stringify(k.budget) + '; '; }
+    const rows = (d.sets || []).length ? 1 : 0;
+    if (k.sources.length !== rows || (rows && (k.sources[0].level !== (d.setsMust ? 4 : 2) || k.sources[0].types.includes('basic')))) { ok = false; why += d.name + ' sources; '; }
+  });
+  T('ARC-01', 'old decks: Architect parts read from the old fields (priorities 2, combos allowed, sets Only = level 4 row without basics)', ok, why);
+  const n = run('archNew("balanced")'), b = run('archNew("budget")'), c = run('archNew("collection")'), a = run('archNew("apex")');
+  T('ARC-02', 'a fresh contract: v2, unlimited, flexible 10%, collection 2, all priorities 2', n.v === 2 && n.budget.limit === 'unlimited' && n.budget.tolerance === 0.1 && n.collection.level === 2 && Object.values(n.priorities).every(v => v === 2) && n.preset === 'balanced', JSON.stringify(n));
+  T('ARC-03', 'presets: Budget optimized is $100 strict out of pocket; Collection focused is owned only', b.budget.total === 100 && b.budget.adherence === 'strict' && b.budget.limit === 'total' && b.priorities.quality === 3 && c.collection.level === 4, JSON.stringify([b.budget, c.collection]));
+  T('ARC-04', 'Maximize All: every priority 4, hard rules and budget untouched', a.maximize && Object.values(a.priorities).every(v => v === 4) && a.budget.limit === 'unlimited' && a.collection.level === 2 && a.combos.mode === 'allowed', JSON.stringify(a));
+  X.__e = Object.assign({}, decks[0], {contract: Object.assign(run('archNew("budget")'), {commander: decks[0].commander})});
+  const ke = run('contractOf(__e)');
+  T('ARC-05', 'a deck carrying an Architect contract reads as v2 with its budget', ke.v === 2 && ke.budget.adherence === 'strict' && ke.budget.total === 100 && ke.budget.level === decks[0].tier, JSON.stringify(ke.budget));
+  const ty = nm => run('archTypesOf(find(' + JSON.stringify(nm) + '))');
+  T('ARC-06', 'card types: artifact creature is both; basic land is basic; nonbasic land is land', JSON.stringify(ty('Solemn Simulacrum')) === '["creature","artifact"]' && JSON.stringify(ty('Forest')) === '["basic"]' && JSON.stringify(ty('Command Tower')) === '["land"]', JSON.stringify([ty('Solemn Simulacrum'), ty('Forest'), ty('Command Tower')]));
+  const cmdM = decks[0].commander;
+  X.__k = Object.assign(run('archNew("balanced")'), {commander: cmdM, sources: [{types: ['creature'], sets: [], universes: ['marvel'], by: 'set', level: 4}]});
+  const marvelCr = run('LIB.find(c => ["msh","spm"].includes(c.sc) && /Creature/.test(frontType(c)) && !/Basic/.test(c.t)) || null');
+  const hard = nm => run('archHardOk(find(' + JSON.stringify(nm) + '), __k)');
+  T('ARC-07', 'a required Marvel-creatures rule: ' + (marvelCr ? marvelCr.n : '(no Marvel creature in data)') + ' passes, Llanowar Elves fails, Sol Ring and Forest pass', !!marvelCr && hard(marvelCr.n) && !hard('Llanowar Elves') && hard('Sol Ring') && hard('Forest'));
+  X.__k0 = Object.assign(run('archNew("balanced")'), {commander: cmdM});
+  T('ARC-08', 'a clean contract has no conflicts', run('contractCheck(__k0).conflicts.length') === 0, JSON.stringify(run('contractCheck(__k0)')));
+  X.__k1 = Object.assign(run('archNew("balanced")'), {commander: cmdM, required: ['Sol Ring'], excluded: ['Sol Ring']});
+  const c1 = run('contractCheck(__k1).conflicts');
+  T('ARC-09', 'required and excluded at once: one conflict with two ways out', c1.length === 1 && c1[0].id.startsWith('req-exc') && c1[0].choices.length === 2, JSON.stringify(c1));
+  X.__k2 = Object.assign(run('archNew("balanced")'), {commander: cmdM});
+  Object.assign(X.__k2.budget, {limit: 'total', total: 0.01, adherence: 'strict'});
+  const c2 = run('contractCheck(__k2).conflicts');
+  X.__k2.budget.adherence = 'flexible';
+  const c2f = run('contractCheck(__k2).conflicts');
+  T('ARC-10', 'a strict budget below the commander\'s price is a conflict (and not when flexible)', c2.some(x => x.id === 'budget-cmd') && c2f.every(x => x.id !== 'budget-cmd'), JSON.stringify(c2));
+  X.__k3 = Object.assign(run('archNew("collection")'), {commander: cmdM});
+  X.__own = {'Sol Ring': 1, 'Arcane Signet': 1};
+  const c3 = run('contractCheck(__k3, {owned: __own}).conflicts');
+  T('ARC-11', 'owned only with a 2-card library: conflict offering basics, named unowned cards, or a short draft', c3.length === 1 && c3[0].id === 'owned' && c3[0].choices.map(x => x.id).join() === 'basics,allow,short', JSON.stringify(c3));
+  X.__k4 = Object.assign(run('archNew("balanced")'), {commander: cmdM, sources: [{types: ['creature'], sets: ['bot'], universes: [], by: 'set', level: 4}], combos: {mode: 'wanted', level: 4}, bracket: 2});
+  const c4 = run('contractCheck(__k4).conflicts').map(x => x.id);
+  T('ARC-12', 'too few creatures for a required rule, and combos wanted at bracket 2: both reported', c4.includes('src:0') && c4.includes('combo-bracket'), JSON.stringify(c4));
+}
 console.log(res.filter(Boolean).length + ' passed, ' + res.filter(x => !x).length + ' failed');
 process.exitCode = res.every(Boolean) ? 0 : 1;
