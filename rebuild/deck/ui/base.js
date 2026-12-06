@@ -182,13 +182,16 @@ const PAL = {
 const PRINT = {key: '', map: new Map()};
 const imgUrl = (kind, id, back) => IMG + kind + (back ? '/back/' : '/front/') + id[0] + '/' + id[1] + '/' + id + '.jpg';
 function pidOf(c, e) {
-  return (e && e.pid) || (PRINT.map.get(c._n) || {}).id || c.id;
+  const tp = !(e && e.pid) && typeof prtShown === 'function' ? prtShown(c, e) : null; // V4 Phase 08: an on-theme pick (ui/printing.js)
+  return (e && e.pid) || (tp && tp.id) || (PRINT.map.get(c._n) || {}).id || c.id;
 }
 // The printing a card is shown in (the same choice as pidOf): the deck entry's own, the deck's themed set's, or the card's own.
 // Themed printings keep the name printed on them (dc.theme3), so a reskin is never shown under the original name alone.
 function shownPrint(c, e) {
   if (!c) return null;
   if (e && e.pid) return {id: e.pid, set: e.ps || '', rar: e.pr || '', fn: e.pn || (e.pid === c.id ? c.fn || '' : '')};
+  const tp = typeof prtShown === 'function' ? prtShown(c, e) : null;
+  if (tp) return tp;
   const pm = PRINT.map.get(c._n);
   if (pm) return pm;
   return {id: c.id, set: c.set || '', rar: c.rar || '', fn: c.fn || ''};
@@ -337,6 +340,7 @@ function printsHtml() {
   if (!P || !P.list.length) return '<p class="note" style="margin:0">No other printings found.</p>';
   const ch = cheapest();
   return (
+    (typeof prtListHead === 'function' ? prtListHead(P) : '') + // V4 Phase 08: the theme version (ui/printing.js)
     (ch
       ? '<div class="row"><button class="btn sm' +
         (S.pick && S.pick.id === ch.id ? '' : ' pri') +
@@ -364,6 +368,7 @@ function printsHtml() {
           esc(x.yr) +
           (x.rar ? ' · ' + esc(x.rar[0].toUpperCase() + x.rar.slice(1)) : '') +
           (x.p != null ? ' · $' + x.p.toFixed(2) : '') +
+          (typeof prtListTag === 'function' ? prtListTag(x) : '') +
           '</small></button>'
       )
       .join('') +

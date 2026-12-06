@@ -18,6 +18,7 @@
   "engine/mana.js",
   "engine/generator.js",
   "engine/strength.js",
+  "engine/universes.js",
   "engine/contract.js",
   "engine/review.js"
  ],
@@ -31,6 +32,8 @@
   "ui/deck.js",
   "ui/architect.js",
   "ui/cards.js",
+  "ui/printing.js",
+  "ui/pricewatch.js",
   "ui/review.js",
   "ui/events.js",
   "ui/boot.js"
