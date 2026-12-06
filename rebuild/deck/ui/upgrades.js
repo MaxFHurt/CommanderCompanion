@@ -780,7 +780,9 @@ function saveText(name, text) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
-function deckColors(d) {
+// every colour in the deck, its commander and lands included (for Find a commander). Was named deckColors, which clashed
+// with engine/reading.js deckColors (spells only) in the shared page: renamed, behaviour unchanged (V4 name-clash check)
+function deckCardColors(d) {
   const s = new Set();
   const c0 = find(d.commander);
   if (c0) c0.ci.forEach(x => s.add(x));
@@ -794,7 +796,7 @@ function openFindCmd() {
   const d = cur();
   if (!d) return;
   S.modalCard = null;
-  if (!S.fc || S.fc.id !== d.id) S.fc = {id: d.id, colors: deckColors(d)};
+  if (!S.fc || S.fc.id !== d.id) S.fc = {id: d.id, colors: deckCardColors(d)};
   const cols = S.fc.colors,
     res = findCommanders(d, cols, 12),
     now = find(d.commander);

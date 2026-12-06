@@ -18,6 +18,26 @@ gameplay screens past Player Setup (frozen) and the Deck Builder card window / d
 `DECKS` caches generated decks; delete it after any engine change. `STRICT=1` turns GAP into a failure (for the phase
 that closes the gap). Run the Node checks one after another (the suite README: parallel runs crash).
 
+## Branch gate (one command per branch)
+
+    sh rebuild/deck/tools/tests/suite/v4reg/gate.sh origin/main main          # the reference run, after each live build
+    sh rebuild/deck/tools/tests/suite/v4reg/gate.sh origin/<branch> <label>   # before a branch merges into a release
+
+Runs this copy of the suite against the branch (a detached worktree): the name-clash check (`tools/nameclash.js`), the
+engine scenarios, gameplay.sh and ui.mjs, then prints `GATE PASS|FAIL|PARTIAL <label> <sha>` and the lines whose status
+differs from the last `main` run. Logs and summary.json go to `$WORK/gate/<label>/` (WORK default /home/user/dc-test).
+A GAP or PENDING never fails the gate. `SKIP="ui"` leaves a part out (verdict PARTIAL). Run gates one at a time: the
+engine part and the browser part are the heavy ones. The thread that runs it records the verdict on the Project status
+page (streams/regression).
+
+## Features found by name
+
+run.js checks whether a later phase's code is present and then runs the real check instead of PENDING / GAP, so one suite
+serves main and the feature branches: the Deck Architect contract (`archNew`, Phase 04) turns on S04-c/d and S05-c
+(creatures from the Spider-Man sets, support from anywhere), S08-d/e (strict owned only), S09-a (combos Off) and S13-c
+(excluded cards, staples included); the Buy List cart (`cartOf`, Build 126) turns on S15-b/c; the Phase 03 settings turn on
+S25-b.
+
 ## Result words
 
 | Word | Meaning |
@@ -66,6 +86,7 @@ scenarios are PENDING.
 | 22 | Gameplay navigation | browser: home → game setup, home → Deck Builder (My Decks) still work, Deck Builder home pill returns · Test Deck (S22-g..q, Phase 12): a saved deck's Test Deck opens Guided Play Player Setup with that deck and commander in seat 1, seat 2 open, hand-off used once, the full saved list reaches the game; unsaved drafts and non-Commander decks refused | ui.mjs | PASS ×17 (6 Dec, Phase 12 branch) |
 | 23 | iPhone layout | browser 393×852: no sideways overflow, key buttons in view, no page errors (portrait shows the rotate screen; landscape 852×393 too); Test Deck button and the setup it opens | ui.mjs | PASS |
 | 24 | iPad layout | browser 1180×820 landscape: the same, Test Deck included | ui.mjs | PASS |
+| 25 | Critical staples never lost (owner, 6 Dec) | S25-a Sol Ring, Arcane Signet (coloured decks), Command Tower (2+ colours) in every deck the run builds or refills, unless the deck's own rules rule them out (legality, colours, set / universe / owned-only rule, player exclusion) · S25-b the same with the Phase 03 strategy settings on (UP.ledger, stratOpt, stratPayN) · S25-c staples in the bottom quarter of the card-strength ranking (INFO: a weakest-first cut would take them) | run.js | see the latest run |
 
 ## Benchmark commanders
 

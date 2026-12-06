@@ -7,15 +7,18 @@ import { createRequire } from 'module'; const require = createRequire(import.met
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), cp = require('child_process');
 const PWP = [process.env.PW, '/opt/node-tools/node_modules/playwright', '/opt/node22/lib/node_modules/playwright'].find(p => p && fs.existsSync(p));
 const { chromium } = require(PWP);
-const here = path.dirname(new URL(import.meta.url).pathname), ROOT = path.resolve(here, '../../../../..');   // rebuild/
+const here = path.dirname(new URL(import.meta.url).pathname), ROOT = process.env.ROOT ? path.resolve(process.env.ROOT) : path.resolve(here, '../../../../..');   // rebuild/ (ROOT: another copy, for the branch gate)
 const DC = process.env.DCTEST || '/home/user/dc-test/proto', SNAP = DC + '/snapshot', D2 = DC + '/data2', PORT = process.env.PORT || '8790';
 const BASE = 'http://127.0.0.1:' + PORT + '/', FX = JSON.parse(fs.readFileSync(here + '/fixtures/profile-v0.json', 'utf8')).localStorage;
 const results = []; const R = (status, id, what, info) => { results.push({status, id, what, info: info || ''}); console.log(status.padEnd(6), id.padEnd(7), what, info ? '— ' + info : ''); };
 const ok = (c, id, what, info) => R(c ? 'PASS' : 'FAIL', id, what, info), gap = (c, id, what, info) => R(c ? 'PASS' : 'GAP', id, what, info);
+// the home screen's Deck Builder button: data-act="decks" up to Build 126, "my-decks" (My Decks) from Build 127
+const DBK = '[data-act="my-decks"], [data-act="decks"]';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ---- server
 let srv = null; const up = async () => { try { return (await fetch(BASE + 'index.html')).ok; } catch { return false; } };
+process.on('exit', () => { if (srv) srv.kill(); });   // also when a check crashes: a stale server would serve a deleted gate tree
 if (!(await up())){ srv = cp.spawn('python3', ['-m', 'http.server', PORT, '--bind', '127.0.0.1'], {cwd: ROOT, stdio: 'ignore'}); for (let i = 0; i < 30 && !(await up()); i++) await sleep(200); }
 
 // ---- card data + network routing (as ui-quick.mjs)
