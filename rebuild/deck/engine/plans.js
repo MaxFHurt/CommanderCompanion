@@ -38,7 +38,7 @@ function planFacts(c) {
 }
 // V4 Phase 03: what a card's granted or alternative costs are (PLAN_COST from tools/plan-facts.mjs): [{kw, cost, cls, col, hist}]
 // e.g. Peter Parker // Amazing Spider-Man: [{kw: 'web-slinging', cost: 'GWU', cls: 'g', col: true, hist: false}]
-function planCost(c) {
+function planAltCost(c) {
   if (!c || typeof PLAN_COST === 'undefined') return [];
   const raw = PLAN_COST[c.n] || PLAN_COST[String(c.n).split(' // ')[0]] || '';
   return raw ? raw.split(';').map(x => { const [, kw, cost, f] = x.split(':'), p = f.split('+'); return {kw, cost: cost === '-' ? '' : cost, cls: p[0] === 'any' ? '-' : p[0], col: p.includes('col'), hist: p.includes('hist')}; }) : [];
@@ -199,7 +199,7 @@ const isCre = c => /\bCreature\b/.test(frontType(c));
 const recastNet = c => enterVal(c) - (c.cmc || 0) - (isCre(c) ? UP.ledTempo : 0);
 // The deck's ledger: its best re-cast and blink targets, and the commander's granted cost. {tRe, tBl, grantFuel, takes(c)}
 function ledgerOf(rows) {
-  const cmd = rows.filter(r => r.cmd).map(r => r.c), grants = [].concat(...cmd.map(planCost));
+  const cmd = rows.filter(r => r.cmd).map(r => r.c), grants = [].concat(...cmd.map(planAltCost));
   const g = grants.find(x => x.cls === 'g'), fuel = grants.some(x => x.kw === 'web-slinging' || x.kw === 'ninjutsu');
   const tg = rows.filter(r => !r.cmd && !r.land && planFacts(r.c).some(x => x.src !== 'y' && /^wens|^wcam[c-]/.test(x.code)));
   const top = (L, f) => { const v = L.map(r => f(r.c)).sort((a, b) => b - a).slice(0, LED_KEEP); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
@@ -389,7 +389,7 @@ function planDesc(key) {
 // (setCommander), so a commander with a plain enter trigger keeps the themes read as before. Needs the ledger (UP.ledger).
 function strategyOptions(c) {
   if (!c || !UP.ledger) return [];
-  const f = planFacts(c).filter(x => x.src !== 'y'), out = [], g = planCost(c);
+  const f = planFacts(c).filter(x => x.src !== 'y'), out = [], g = planAltCost(c);
   for (const ch of chainsOn()) {
     const e = f.filter(x => ch.E.test(x.code)), p = f.filter(x => ch.P.test(x.code));
     let st = 0;
