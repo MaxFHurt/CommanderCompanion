@@ -18,7 +18,7 @@ function pfMap() {
 }
 function planFacts(c) {
   if (!c) return [];
-  if (c._pf) return c._pf;
+  if (c._pf && c._pfR === UP.planRead) return c._pf;
   const M = pfMap(),
     raw = M.get(c.n) || M.get(String(c.n).split(' // ')[0]) || '',
     i = raw.indexOf(':'),
@@ -34,7 +34,22 @@ function planFacts(c) {
   else if (/\b(?:Artifact|Enchantment|Planeswalker|Battle)\b/.test(t) && !/\bLand\b/.test(t)) out.push({code: 'gcamno', src: 'y'});
   // V4 Phase 03: a legendary spell, on any face (no chain pattern reads gcamg: only the V4 settings do)
   if (String(c.t || t).split(' // ').some(x => /\bLegendary\b/.test(x) && !/\bLand\b/.test(x))) out.push({code: 'gcamgo', src: 'y'});
-  return (c._pf = out);
+  c._pfR = UP.planRead;
+  return (c._pf = UP.planRead ? planReadFix(c, out, t) : out);
+}
+// UP.planRead (idea planread, owner approved 6 Dec): text matches that are drawbacks stop counting as plan cards.
+// A card that sacrifices itself only as a drawback (Glimmervoid "if you control no artifacts, sacrifice this land", Gemstone
+// Mine, depletion lands, "sacrifice it unless you pay") is not a sacrifice outlet; an instant or sorcery that gains life once
+// (Samite Ministration) is not a life-gain engine. (Self-returning creatures and one-shot discard: chain sides in PR_X below.)
+const PR_SELF = /(?:\bif\b[^.]*|\bunless\b[^.]*|when you play another land[^.]*|at the beginning of[^.]*)\bsacrifice (?:it|this (?:land|artifact|creature|enchantment|permanent))\b|\bsacrifice (?:it|this (?:land|artifact|creature|enchantment|permanent)) unless\b|cumulative upkeep/i;
+const PR_OUTLET = /\bsacrifices? (?:a|an|another|one|two|three|x|any number of|up to \w+|target|that|those)\b/i;
+function planReadFix(c, out, t) {
+  const o = String(c.o || '');
+  let drop = null;
+  if (out.some(f => /^gsc/.test(f.code)) && PR_SELF.test(o) && !PR_OUTLET.test(o)) drop = /^gsc/;
+  if (/\b(?:Instant|Sorcery)\b/.test(t) && !/\bLand\b/.test(String(c.t || '')) && out.some(f => /^glg/.test(f.code)))
+    drop = drop ? new RegExp(drop.source + '|^glg') : /^glg/;
+  return drop ? out.filter(f => !drop.test(f.code)) : out;
 }
 // V4 Phase 03: what a card's granted or alternative costs are (PLAN_COST from tools/plan-facts.mjs): [{kw, cost, cls, col, hist}]
 // e.g. Peter Parker // Amazing Spider-Man: [{kw: 'web-slinging', cost: 'GWU', cls: 'g', col: true, hist: false}]
@@ -69,7 +84,19 @@ const CHAINS_V4 = [
 ];
 // landfall with the ledger: extra land drops (Exploration, Azusa: plan fact glxm) feed landfall as well as lands put onto the battlefield
 const CHAINS_V4X = {landfall: Object.assign({}, CHAINS.find(x => x.id === 'landfall'), {E: /^glfm|^glxm/})};
-const chainsOn = () => (UP.ledger ? CHAINS.map(x => CHAINS_V4X[x.id] || x).concat(CHAINS_V4) : CHAINS);
+// UP.planRead: a creature that only returns itself to hand (Glitterfang, Viashino Sandsprinter: plan fact gths) does not fill
+// your hand for discard or hand-size payoffs; a one-shot discard (Faithless Looting, Cathartic Reunion: gdcm-o) counts on the
+// discard payoff side at half weight, as one-shot cards do everywhere
+const PR_X = {
+  discard: Object.assign({}, CHAINS.find(x => x.id === 'discard'), {E: /^gdrm-1|^gthm|^ghs/, P: /^gdcm|^wdc[sm]/}),
+  handsize: Object.assign({}, CHAINS.find(x => x.id === 'handsize'), {E: /^gdrm-1|^gthm|^ghsm/})
+};
+const CHON = {};
+const chainsOn = () => {
+  if (!UP.ledger) return CHAINS;
+  const k = UP.planRead ? 1 : 0;
+  return CHON[k] || (CHON[k] = CHAINS.map(x => (k && PR_X[x.id]) || CHAINS_V4X[x.id] || x).concat(CHAINS_V4));
+};
 const chainAny = () => chainsOn().concat(UP.ledger ? [] : CHAINS_V4);   // every chain id resolves (labels, why texts)
 // how much a card weighs on a side: 1 when it does it again and again, 0.5 once
 // (a card's weights are a pure function of the card and the chain's regex: kept per card, so the per-swap chain reads do not re-test them)
@@ -95,8 +122,8 @@ const ROWW = new WeakMap();
 function rowW(c) {
   const CH = chainsOn();
   let r = ROWW.get(c);
-  if (!r || r.we.length !== CH.length) {
-    r = {we: [], wp: [], own: []};
+  if (!r || r.ch !== CH) {
+    r = {we: [], wp: [], own: [], ch: CH};
     for (const ch of CH) {
       const we = sideW(c, ch.E, false);
       r.we.push(we);
