@@ -1645,7 +1645,7 @@ function buyHtml(d) {
       B.want
         .map(
           (x, i) =>
-            '<div class="row" style="flex-wrap:nowrap;gap:6px"><div style="flex:1;min-width:0">' +
+            '<div class="row" style="flex-wrap:wrap;gap:6px"><div style="flex:1 1 200px;min-width:0">' +
             row(x) +
             '</div>' +
             (x.lack

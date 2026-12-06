@@ -142,6 +142,11 @@ const pk = await p2.evaluate(id => { const P = PRT.picks.get(id), e = S.draft.ca
 ok(pk.sol === 'cheapest' && /^Theme version/.test(pk.solChip[0]) && pk.pid, 'PUI-09', 'under the "On theme" preference the $15 Spider-Man Sol Ring is still not picked; the chip explains', JSON.stringify(pk));
 ok(/^Theme: Spider-Man\./.test(pk.sum) && /daily market estimates/.test(pk.sum), 'PUI-10', 'Confirm & Save read-out names the theme and labels prices', pk.sum);
 ok(pk.w <= 392, 'PUI-11', 'iPhone width: chips do not widen the page', pk.w);
+const pw2 = await p2.evaluate(async () => { const d = S.draft, AS = find('Arcane Signet'), p0 = AS.p; d.want = [{n: 'Lightning Greaves', q: 1, at: 1}, {n: 'Arcane Signet', q: 1, at: 1, wp: 0.25, wd: '2026-12-01', wk: ''}];
+  AS.p = 4; await prtEnsure(d); const box = document.createElement('div'); box.className = 'panel'; document.body.appendChild(box); box.innerHTML = buyPanel(d);
+  const r = {w: document.documentElement.scrollWidth, over: [...box.querySelectorAll('.grp .row')].filter(x => x.scrollWidth > x.clientWidth + 1).length, chip: (box.querySelector('.chip.pw') || {}).textContent};
+  box.remove(); AS.p = p0; d.want = []; return r; });
+ok(pw2.w <= 392 && !pw2.over && /^Up/.test(pw2.chip || ''), 'PUI-21', 'iPhone width: a Buy List row with a price flag and its buttons fits', JSON.stringify(pw2));
 await c2.close();
 ok(!errs.length, 'PUI-12', 'no page errors', errs.join(' | '));
 await browser.close(); if (srv) srv.kill();
