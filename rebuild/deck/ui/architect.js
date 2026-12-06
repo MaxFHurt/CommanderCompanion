@@ -93,6 +93,7 @@ function archHtml(c, st) {
     } catch (e) {}
   let h = '<div class="grp" id="arch"><span class="lab">Start from</span>';
   h += archSeg('arch-preset', k.preset, Object.keys(ARCH_PRESETS).map(id => [id, ARCH_PRESETS[id].label]).concat([['custom', 'Custom']]), 'Presets');
+  h += archMineHtml(k);
   // strategy
   h += '<span class="lab">Strategy</span><div class="row" role="group" aria-label="Strategy">';
   h +=
@@ -221,10 +222,15 @@ function archAct(act, v, n) {
   const g = S.gen,
     k = archK();
   if (act === 'arch-preset') {
-    if (v !== 'custom') {
+    if (String(v).startsWith('u:')) {
+      const P = archMine().find(x => 'u:' + x.id === v);
+      if (P) g.k = archFromPreset(P);
+    } else if (v !== 'custom') {
       g.k = archNew(v);
       g.k.preset = v;
     }
+  } else if (act === 'arch-psave' || act === 'arch-pdup' || act === 'arch-pren' || act === 'arch-pdel') {
+    if (archMineAct(act, k) === false) return;
   } else if (act === 'arch-strat') {
     if (!v) g.mech = [];
     else {
@@ -456,5 +462,78 @@ function archAdvAct(act, v, n, k) {
   else if (act === 'arch-exc-rm') k.excluded = (k.excluded || []).filter(x => x !== sv);
   else return false;
   S.archAdv = true;
+  return true;
+}
+
+// ---------- The player's own presets (chunk 6; owner V4 s15: save, duplicate and reuse configurations) ----------
+// Kept in the profile (profile.presets, profile version 2), so they travel with backups and other devices. A preset holds the
+// contract's settings, never the commander or the cards it must include or leave out (those belong to one deck).
+const ARCH_KEEP_OUT = ['commander', 'partner', 'required', 'excluded', 'strategy', 'ack', 'format', 'player'];
+function archMine() {
+  const P = S.profile;
+  if (!Array.isArray(P.presets)) P.presets = [];
+  return P.presets;
+}
+function archFromPreset(P) {
+  const k = archNew('balanced');
+  Object.keys(P.k || {}).forEach(f => {
+    if (!ARCH_KEEP_OUT.includes(f)) k[f] = JSON.parse(JSON.stringify(P.k[f]));
+  });
+  k.v = 2;
+  k.preset = 'u:' + P.id;
+  return k;
+}
+function archMineHtml(k) {
+  const L = archMine(),
+    sel = String(k.preset).startsWith('u:') ? L.find(x => 'u:' + x.id === k.preset) : null;
+  let h = '';
+  if (L.length) h += '<span class="lab">Your presets</span>' + archSeg('arch-preset', k.preset, L.map(x => ['u:' + x.id, x.name]), 'Your presets');
+  h +=
+    '<div class="row"><input id="arch-pname" maxlength="40" style="max-width:14em" aria-label="Preset name" placeholder="' +
+    (sel ? esc(sel.name) : 'Name these settings') +
+    '"><button class="btn sm" data-act="arch-psave">Save as preset</button>' +
+    (sel
+      ? '<button class="btn sm" data-act="arch-pren">Rename</button><button class="btn sm" data-act="arch-pdup">Duplicate</button><button class="btn sm" data-act="arch-pdel">Delete</button>'
+      : '') +
+    '</div>';
+  return h;
+}
+function archMineAct(act, k) {
+  const L = archMine(),
+    inp = $('#arch-pname'),
+    name = ((inp && inp.value) || '').trim(),
+    sel = L.find(x => 'u:' + x.id === k.preset),
+    keep = () => {
+      const o = {};
+      Object.keys(k).forEach(f => ARCH_KEEP_OUT.includes(f) || f === 'preset' || (o[f] = JSON.parse(JSON.stringify(k[f]))));
+      return o;
+    },
+    id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  if (act === 'arch-psave') {
+    const nm = name || (sel ? sel.name : 'My settings ' + (L.length + 1));
+    const same = L.find(x => x.name === nm);
+    if (same) (same.k = keep()), (same.at = Date.now()), (k.preset = 'u:' + same.id);
+    else {
+      const P = {id: id(), name: nm, k: keep(), at: Date.now()};
+      L.push(P);
+      k.preset = 'u:' + P.id;
+    }
+    toast('Saved “' + nm + '”. It is in Your presets on every deck you build.');
+  } else if (!sel) return false;
+  else if (act === 'arch-pren') {
+    if (!name) {
+      toast('Type the new name first.');
+      return false;
+    }
+    sel.name = name;
+  } else if (act === 'arch-pdup') {
+    const P = {id: id(), name: sel.name + ' (copy)', k: JSON.parse(JSON.stringify(sel.k)), at: Date.now()};
+    L.push(P);
+    k.preset = 'u:' + P.id;
+  } else if (act === 'arch-pdel') {
+    S.profile.presets = L.filter(x => x !== sel);
+    k.preset = 'custom';
+  }
+  touch();
   return true;
 }

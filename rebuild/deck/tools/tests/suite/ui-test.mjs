@@ -2226,7 +2226,7 @@ const v4 = await page.evaluate(async () => { const o = {};
   handleAct('draft-save', b.id); o.savedB = S.profile.decks.some(x => x.id === b.id) && !draftsOf().some(x => x.id === b.id) && S.draft === a;
   S.profile.decks = S.profile.decks.filter(x => x.id !== b.id); S.profile.drafts = draftsOf().filter(x => x.id !== a.id && x.id !== b.id); S.draft = null; touch(); S.view = 'home'; render();
   return o; });
-T('UI-V4-DRAFT-01', 'V4: a new deck stays unsaved after a swap; a second new deck parks the first (kept, listed, saved with the profile outside its decks); a parked deck reopens with its swap and can be saved on its own', v4.a && v4.row && v4.swapped && v4.stillDraft && v4.decksSame && v4.parked && v4.reopened && v4.listed && v4.v === 1 && v4.savedParked && v4.notInDecks && v4.savedB, JSON.stringify(v4));
+T('UI-V4-DRAFT-01', 'V4: a new deck stays unsaved after a swap; a second new deck parks the first (kept, listed, saved with the profile outside its decks); a parked deck reopens with its swap and can be saved on its own', v4.a && v4.row && v4.swapped && v4.stillDraft && v4.decksSame && v4.parked && v4.reopened && v4.listed && v4.v === 2 && v4.savedParked && v4.notInDecks && v4.savedB, JSON.stringify(v4));
 } catch (e) { QUIET = false; T('UI-V4-DRAFT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-CART-01')) { try { if (SHARD) await RESET();
 // V4 Buy List (owner, 6 Dec): the per-slot options are labelled Compare Options; Export Confirmed Purchases gives Mass Entry lines
@@ -2317,6 +2317,27 @@ const a3 = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
   return o; });
 T('UI-V4-ARCH-03', 'V4 Deck Architect Advanced: a required Marvel rule for creatures, priorities, Maximize All, combos Off, bracket and a left-out card all reach the contract; the built deck keeps them', a3.adv && /marvel/.test(a3.row) && a3.prio === 3 && a3.max && a3.exc === 'Arcane Signet' && a3.sum && a3.open && a3.changed && a3.kept && a3.cre > 0 && !a3.offU.length && !a3.signet && a3.size === 99, JSON.stringify(a3));
 } catch (e) { QUIET = false; T('UI-V4-ARCH-03', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-ARCH-04')) { try { if (SHARD) await RESET();
+// V4 Deck Architect presets of the player's own: save the settings under a name, start from them again, rename, duplicate,
+// delete; they are kept in the saved profile (presets, profile version 2) and hold no commander or card lists.
+const a4 = await page.evaluate(async () => { const o = {}, up0 = UP.arch, keep = JSON.stringify(S.profile.presets || []); UP.arch = 1;
+  try {
+    S.profile.presets = []; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), click = s => { const e = q(s); if (e) e.click(); return !!e; };
+    click('[data-act="arch-unl"]'); const box = q('#arch-usd'); box.value = '250'; box.dispatchEvent(new Event('change', {bubbles:true})); click('[data-act="arch-coll"][data-v="3"]');
+    handleAct('arch-exc-add', '', 'Sol Ring');
+    q('#arch-pname').value = 'Spidey $250'; click('[data-act="arch-psave"]');
+    const P = S.profile.presets; o.saved = P.length === 1 && P[0].name === 'Spidey $250' && P[0].k.budget.total === 250 && !P[0].k.commander && !P[0].k.excluded;
+    click('[data-act="arch-preset"][data-v="balanced"]'); o.reset = S.gen.k.budget.limit === 'unlimited';
+    o.listed = click('[data-act="arch-preset"][data-v="u:' + P[0].id + '"]'); o.back = S.gen.k.budget.total === 250 && S.gen.k.collection.level === 3 && S.gen.k.preset === 'u:' + P[0].id;
+    click('[data-act="arch-pdup"]'); o.dup = S.profile.presets.length === 2 && /\(copy\)/.test(S.profile.presets[1].name);
+    q('#arch-pname').value = 'Copy renamed'; click('[data-act="arch-pren"]'); o.ren = S.profile.presets[1].name === 'Copy renamed';
+    click('[data-act="arch-pdel"]'); o.del = S.profile.presets.length === 1 && S.gen.k.preset === 'custom';
+    PROF.dirty = true; await persist(); const L = JSON.parse(localStorage.getItem('cc.deckProfile')); o.stored = L.v >= 2 && (L.presets || []).length === 1 && L.presets[0].name === 'Spidey $250';
+  } finally { UP.arch = up0; S.profile.presets = JSON.parse(keep); touch(); S.gen = {}; S.view = 'home'; render(); }
+  return o; });
+T('UI-V4-ARCH-04', 'V4 Deck Architect: your own presets are saved by name (no commander or card lists), start a build again, rename, duplicate and delete, and are kept in the saved profile', a4.saved && a4.reset && a4.listed && a4.back && a4.dup && a4.ren && a4.del && a4.stored, JSON.stringify(a4));
+} catch (e) { QUIET = false; T('UI-V4-ARCH-04', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 QUIET = false; T('UI-ERR', 'No page errors during the run', !errs.length, errs.join(' | '));
 await page.screenshot({path:OUT + '/' + label + '-desktop.png', fullPage:false});
 fs.writeFileSync(OUT + '/' + label + '.json', JSON.stringify({build, at:new Date().toISOString(), results}, null, 1));

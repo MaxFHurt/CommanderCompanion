@@ -7,12 +7,16 @@
 // Profile versions: `profile.v` says which migrations a saved profile has had. migrateProfile runs the missing steps in
 // order, each one only ADDING fields, so an older app reading a newer profile still finds everything it knows. The game
 // side (src/data/deck-builder.js) reads only profile.decks, which no step removes or reshapes.
-const PROFILE_V = 1;
+const PROFILE_V = 2;
 const PROFILE_STEPS = [
   // 0 -> 1 (V4 Phase 02): unsaved generated decks kept side by side (`drafts`), outside `decks` so the game side never lists
   // them in player setup. Nothing else changes.
   p => {
     if (!Array.isArray(p.drafts)) p.drafts = [];
+  },
+  // 1 -> 2 (V4 Phase 04): the player's own Deck Architect presets ({id, name, k: contract settings, at}). Nothing else changes.
+  p => {
+    if (!Array.isArray(p.presets)) p.presets = [];
   }
 ];
 // Bring a saved profile up to PROFILE_V in place; returns the number of steps run. A profile from a newer app is left as it is.
@@ -21,6 +25,7 @@ function migrateProfile(p) {
   const from = Number.isInteger(p.v) && p.v > 0 ? p.v : 0;
   if (from >= PROFILE_V) {
     if (!Array.isArray(p.drafts)) p.drafts = []; // a newer profile written without drafts: still give the field its shape
+    if (!Array.isArray(p.presets)) p.presets = [];
     return 0;
   }
   for (let i = from; i < PROFILE_V; i++) PROFILE_STEPS[i](p);
@@ -388,7 +393,9 @@ function archBudget(d, own) {
     tol = b.adherence === 'strict' ? 0 : b.tolerance == null ? 0.1 : +b.tolerance,
     cap = Math.round(total * (1 + tol) * 100) / 100;
   d.budget = Object.assign({}, d.budget, {total, cmdOwned: value ? false : !!b.commanderOwned});
-  let cost = fitBudget(d, total, ownU, 400);
+  // a commander that alone costs more than the total: get as close as the deck can (its own price), and say by how much it is over
+  const cmdCost = deckCost({cards: [], commander: d.commander, partner: d.partner, budget: d.budget}, ownU);
+  let cost = fitBudget(d, cmdCost >= total ? cmdCost + 0.01 : total, ownU, 400);
   if (cost < total) cost = archSpend(d, total, ownU);
   d.budget.cmdOwned = !!b.commanderOwned;
   d.budget.cost = cost;
