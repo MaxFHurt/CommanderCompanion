@@ -65,7 +65,7 @@ function gen(name, tier) {
       return {n: e.n, q: e.q || 1, land: !!tg.land, leg: /Legendary/.test(ft), col: /\\{[^}]*[WUBRG][^}]*\\}/.test(String(c.m || '').split(' // ')[0]), cre: /Creature/.test(ft), pw: /Planeswalker/.test(ft), mv: c.cmc,
         etb: R.etb.test(o), ownB: R.ownBounce.test(ok), sac: R.sacOutlet.test(o), fod: R.fodder.test(o), lifeP: R.lifePay.test(o), xland: R.extraLand.test(o), lf: R.landfall.test(o),
         dpay: R.discardPay.test(o), loot: R.loot.test(o), donly: R.discardOnly.test(o), ctr: R.counterSrc.test(o), prol: R.proliferate.test(o), draw: tg.roles.has('draw') || R.draw.test(o)}; });
-    let ev = null; try { const e = evaluateDeck(d); ev = {total: e.total, exact: e.exact, parts: e.parts}; } catch (err) { ev = {err: String(err)}; }
+    let ev = null; try { const e = evaluateDeck(d); ev = {total: e.total, exact: e.exact, parts: e.parts, why: e.why}; } catch (err) { ev = {err: String(err)}; }
     const P = planOf(d), ch = P.chains.slice(0, 3).map(x => x.id + (x.thin ? '(thin ' + x.thin + ')' : '') + ' E' + x.E.toFixed(1) + '/P' + x.P.toFixed(1));
     let wc = null; try { if (typeof winCheck === 'function') { const w = winCheck(d); wc = {ok: w.ok, n: w.routes.length, kinds: w.routes.map(r => r.kind), text: w.text}; } } catch (err) { wc = {err: String(err)}; }
     return JSON.stringify({wc, aims: d.aims, ms, n: d.cards.reduce((a, e) => a + (e.q || 1), 0), rows, ev, chains: ch, facts: planFacts(find(__n)).map(f => f.code)}); })()`));
