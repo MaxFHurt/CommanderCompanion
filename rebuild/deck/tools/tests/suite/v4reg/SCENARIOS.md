@@ -13,8 +13,7 @@ Phase 02's own tests live in `suite/v4/` (contract.js, spiderman.js, UI-V4-DRAFT
     (cd <repo>/rebuild/deck/tools/tests/suite/v4reg && node ui.mjs)   # browser: 16, 20, 22-24, ~100 s; PW, DCTEST, PORT (8790), OUT, STRICT optional
 
 ui.mjs serves rebuild/ itself and routes card data from $DCTEST (default /home/user/dc-test/proto). Not covered there:
-gameplay screens past Player Setup (frozen) and the Deck Builder card window / deck editor at phone and iPad sizes. One
-run in four crashed at start-up while another server held the port; rerun if it stops before the first line.
+gameplay screens past Player Setup (frozen) and the Deck Builder card window / deck editor at phone and iPad sizes.
 
 `DECKS` caches generated decks; delete it after any engine change. `STRICT=1` turns GAP into a failure (for the phase
 that closes the gap). Run the Node checks one after another (the suite README: parallel runs crash).

@@ -1,23 +1,46 @@
 PASS   S16-0   Fixture profile with 3 saved decks is loaded in the Deck Builder — saved decks: 3
-PASS   S16-a0  Generate builds a draft deck to review — {"draft":true,"cards":94,"mem":3,"id":"dmxc7eb7dn1tk"}
+PASS   S16-a0  Generate builds a draft deck to review — {"draft":true,"cards":94,"mem":3,"id":"dmxc7lcbln8q3"}
 PASS   S16-a   Generating a deck does not change the saved deck list — saved decks 3, in memory 3
 GAP    S16-b   Swapping a card on an unsaved deck does not save it — {"changed":true,"stillDraft":false,"mem":4}, saved decks 4 (events.js "a swap on a draft makes it one of your decks")
-PASS   S16-c0  Loading a precon for review does not change the saved deck list — draft true, saved decks 4 -> 4 dmxc7eb7dn1tk.refPin,dmxc7eb7dn1tk.base
-node:internal/modules/run_main:123
-    triggerUncaughtException(
-    ^
-
-elementHandle.click: Element is not attached to the DOM
-Call log:
-[2m  - attempting click action[22m
-[2m    - waiting for element to be visible, enabled and stable[22m
-
-    at /home/user/commandercompanion/rebuild/deck/tools/tests/suite/v4reg/ui.mjs:73:75 {
-  log: [
-    '  - attempting click action',
-    '    - waiting for element to be visible, enabled and stable'
-  ],
-  name: 'Error'
-}
-
-Node.js v22.23.5
+PASS   S16-c0  Loading a precon for review does not change the saved deck list — draft true, saved decks 4 -> 4 dmxc7lcbln8q3.refPin,dmxc7lcbln8q3.base
+PASS   S16-c   Pressing Save deck adds the deck to the saved list — saved decks 4 -> 5
+PASS   S16-d   Starting a new deck does not change the saved deck list until Save — {"draft":true,"mem":5,"setup":true}, saved decks 5 -> 5
+PASS   S20-main-a index.html: every saved deck, card, collection and buy-list entry survives load, reload and a second visit — identical bytes after load: true, after reload: true
+PASS   S20-main-b index.html: game-side profile (player name and saved player names) survives — {"version":6,"token":{"id":"f258d35f-23c7-4700-9fea-3fff519f99a7","schema":6,"cr
+PASS   S20-deck-a deck/index.html: every saved deck, card, collection and buy-list entry survives load, reload and a second visit — identical bytes after load: true, after reload: true
+PASS   S20-deck-b deck/index.html: game-side profile (player name and saved player names) survives — {"version":6,"games":0,"wins":0,"account":{"displayName":"Fixture Pilot","taglin
+PASS   S20-deck-c Deck Builder screen lists the saved decks by name — DECKS BUILDER CARD SEARCH BUY LIST LIBRARY DECKS PROFILE CONNECTION TO SCRYFALL DROPPED. RETRYING… 0 CARDS SO FAR ← BACK
+PASS   S22-a   Home screen shows Start Game and Deck Builder — COMMANDER COMPANION START GAME CONTINUE GAME Profile Deck Builder Settings Help 
+PASS   S22-b   Start Game opens the game-mode screen with its modes — fully-tracked,freeplay,table-tracker
+PASS   S22-c   Guided Play offers One device — local,host-player,host-device,join,online
+PASS   S22-d   One device opens Player Setup (players, deck choice, Add player) — Player Setup — Guided Play Players Fixture Pilot Needs a deck Guest Tw
+PASS   S22-e   Deck Builder button opens the Deck Builder with its navigation — {"url":"/deck/","S":"object","nav":13,"brand":true}
+PASS   S21-nav The Deck Builder has a way back to the Commander Companion home screen — url http://127.0.0.1:8790/
+PASS   S22-f   No page errors on these routes 
+PASS   S23p-home iPhone portrait 393x852: home shows the rotate-to-landscape screen (landscape-only app), no sideways overflow — {"sw":393,"iw":393,"over":false,"bad":[],"gate":true}
+PASS   S23p-db-home iPhone portrait 393x852: Deck Builder home screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 393 vs 393
+PASS   S23p-db-decks iPhone portrait 393x852: Deck Builder decks screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 393 vs 393
+PASS   S23p-db-deck iPhone portrait 393x852: Deck Builder deck screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 393 vs 393
+PASS   S23p-db-buy iPhone portrait 393x852: Deck Builder buy screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 393 vs 393
+PASS   S23p-db-library iPhone portrait 393x852: Deck Builder library screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 393 vs 393
+PASS   S23p-db-profile iPhone portrait 393x852: Deck Builder profile screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 393 vs 393
+PASS   S23p-err iPhone portrait 393x852: no page errors 
+PASS   S23l-home iPhone landscape 852x393: home screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 852 vs 852
+PASS   S23l-setup iPhone landscape 852x393: game setup (Player Setup) has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 852 vs 852
+PASS   S23l-db-home iPhone landscape 852x393: Deck Builder home screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 852 vs 852
+PASS   S23l-db-decks iPhone landscape 852x393: Deck Builder decks screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 852 vs 852
+PASS   S23l-db-deck iPhone landscape 852x393: Deck Builder deck screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 852 vs 852
+PASS   S23l-db-buy iPhone landscape 852x393: Deck Builder buy screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 852 vs 852
+PASS   S23l-db-library iPhone landscape 852x393: Deck Builder library screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 852 vs 852
+PASS   S23l-db-profile iPhone landscape 852x393: Deck Builder profile screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 852 vs 852
+PASS   S23l-err iPhone landscape 852x393: no page errors 
+PASS   S24i-home iPad landscape 1180x820: home screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 1180 vs 1180
+PASS   S24i-setup iPad landscape 1180x820: game setup (Player Setup) has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 1180 vs 1180
+PASS   S24i-db-home iPad landscape 1180x820: Deck Builder home screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 1180 vs 1180
+PASS   S24i-db-decks iPad landscape 1180x820: Deck Builder decks screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 1180 vs 1180
+PASS   S24i-db-deck iPad landscape 1180x820: Deck Builder deck screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 1180 vs 1180
+PASS   S24i-db-buy iPad landscape 1180x820: Deck Builder buy screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 1180 vs 1180
+PASS   S24i-db-library iPad landscape 1180x820: Deck Builder library screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 1180 vs 1180
+PASS   S24i-db-profile iPad landscape 1180x820: Deck Builder profile screen has no sideways overflow and its key buttons are visible inside the screen — scrollWidth 1180 vs 1180
+PASS   S24i-err iPad landscape 1180x820: no page errors 
+44 passed, 0 failed, 1 gaps

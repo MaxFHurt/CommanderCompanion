@@ -70,7 +70,10 @@ if (haveData){
   await page.evaluate(async () => { S.draft = null; await loadPreconLive('wakanda-forever', 'Wakanda Forever'); S.view = 'decks'; S.open = true; S.tab = 'list'; render(); await new Promise(r => setTimeout(r, 1500)); });
   const pc = await savedDecks(page), isDraft = await page.evaluate(() => !!S.draft);
   gap(isDraft && sigF(pc) === sigF(base), 'S16-c0', 'Loading a precon for review does not change the saved deck list', 'draft ' + isDraft + ', saved decks ' + base.decks.length + ' -> ' + pc.decks.length + ' ' + diff(base, pc));
-  const btn = await page.$('[data-act="draft-save"]'); if (btn) await btn.click(); else await page.evaluate(() => handleAct('draft-save')); await sleep(1500);
+  // the page re-renders while the deck is worked out, so a found button can go stale: click through a locator, retrying
+  { const L = page.locator('[data-act="draft-save"]').first(); let done = false;
+    for (let i = 0; i < 3 && !done; i++) { try { if (await L.count()) { await L.click({timeout: 5000}); done = true; } else break; } catch (e) { await sleep(500); } }
+    if (!done) await page.evaluate(() => handleAct('draft-save')); } await sleep(1500);
   const p3 = await savedDecks(page);
   ok(p3.decks.length === base.decks.length + 1, 'S16-c', 'Pressing Save deck adds the deck to the saved list', 'saved decks ' + base.decks.length + ' -> ' + p3.decks.length);
   // d) start a new deck: nothing is saved until Save
