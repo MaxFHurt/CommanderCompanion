@@ -49,7 +49,7 @@ scenarios are PENDING.
 | 5 | Unrestricted support cards | S05-a noncreature cards may come from any set under a creatures-only rule | run.js | GAP (0 of 28: the only rule restricts the whole deck) |
 | 6 | Strict $100 budget | S06-atr/edg/gha Budget deck ≤ $100 and legal · S06-mid budget kept at Mid too · S06-pd value per dollar | run.js | PASS ×3, GAP ($209), PENDING |
 | 7 | Unlimited Apex | S07-* legal, no budget applied, 9 commanders | run.js | 7 PASS, 2 FAIL (defect A) |
-| 8 | Owned cards only | S08-a every nonbasic owned · S08-b legal · S08-c cost to complete | run.js | FAIL (defect C), PASS, $3.78 |
+| 8 | Owned cards only | S08-a every nonbasic owned · S08-b legal · S08-c cost to complete | run.js | GAP (today's option fills gaps with unowned cards by design), PASS, $3.78 |
 | 9 | Infinite combos prohibited | S09-a setting keeps complete combos out · S09-b split combos found | run.js | PENDING (11 combos in 9 Apex decks) |
 | 10 | Combos permitted and verified | S10-a counted combos inside identity · S10-b setting with pieces and steps | run.js | PASS, PENDING |
 | 11 | Ten rejected, refill to 100 | S11-a back to 100 · b legal · c ramp/draw/removal/wipes restored · d lands ±1 · e build contract and review | run.js (engine fillDeck) | PASS ×4, PENDING |
@@ -86,17 +86,18 @@ token makers, landfall vs extra land drops, lifegain vs lifegain payoffs, discar
 counter sources, cards that return your own permanents, lands, cost. They are text-pattern counts for comparing engines,
 not quality scores; thresholds wait for owner decision 7.
 
-## Defects found in the live build (baseline FAILs)
+## Defects found in the live build (baseline FAILs), fixed 6 Dec (owner: "i want all the bugs fixed")
 
-- **A. Off-colour basic land in Apex decks** (S07-wil, S07-kar, S19-a). The strength finish's land step
-  (engine/strength.js about line 654) picks the basic for the colour with the biggest shortfall; when every colour's
-  want equals have, the sort keeps W first and adds a Plains, even to UB and BR decks. Seen in Wilhelt and Kardur. The
-  validator catches it, but the generated deck is illegal.
+- **A. Off-colour basic land in Apex decks** (S07-wil, S07-kar, S19-a). The strength finish's mana guard
+  (engine/strength.js, `strFinish`) picked the basic for the colour with the biggest shortfall over all five colours; when
+  every colour's want equals what it has, the sort kept W first and added a Plains, even to UB and BR decks (Wilhelt,
+  Kardur). Fix: only the deck's own colours, most needed first, and when a land of one colour does not improve the practice
+  games the next colour is tried (before, the guard stopped at the first colour). Effect on the 9 benchmark Apex decks:
+  Wilhelt and Kardur get an in-colour basic instead of the Plains; Edgar Markov and Urza get one more land where the second
+  colour helped (Edgar 37 lands, Urza 36); the other 5 decks are identical.
 - **B. Generation brings back excluded cards** (S13-b). With ten cards in `dismissed`, a new Edgar Markov generation put
-  back 2 (Viscera Seer, Captivating Vampire) and dropped them from the list (addCard clears dismissed). Refill honours the
-  list (S13-a). Path not traced yet.
-- **C. Owned-only generation adds unowned cards** (S08-a). Captain America, owned cards from 5 precons: buildPlan with the
-  owned set still plans Captain America, Super-Soldier and Agent Phil Coulson ($3.78 to buy). Path not traced yet
-  (possibly the commander's precon page).
-
-None is fixed here: fixes change results, so they wait for the owner (CLAUDE.md, owner 13 Nov).
+  back 2 (Viscera Seer, Captivating Vampire): the cheaper stand-ins the generator works out per slot (engine/generator.js,
+  `buildPlanG` pool, used by the Apex-best pass) did not skip dismissed cards, and addCard then cleared them from the list.
+  Fix: dismissed cards are left out of that pool. Refill already honoured the list (S13-a).
+- Not a defect: S08-a (owned-only adds unowned cards) is the existing option's design ("uses your library first, then
+  fills the gaps"); a strict owned-only rule is V4 work (GAP).

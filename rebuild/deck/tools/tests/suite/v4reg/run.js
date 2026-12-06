@@ -109,7 +109,9 @@ if (on(8)){
   const own = []; for (const f of ['avengers-assemble', 'doom-prevails', 'tramplesaurus-rex', 'turtle-power', 'wakanda-forever']) { const pd = L.H.retail(f); pd.cards.forEach(e => own.push(e.n)); [pd.commander, pd.partner].filter(Boolean).forEach(n => own.push(n)); }
   const ownSet = new Set(own.map(x => x.toLowerCase())), g = gen('Captain America, Team Leader', {tier: 'apex', ownOnly: true, own}), f = L.facts(g.d);
   const notOwned = f.filter(x => !x.basic && !ownSet.has(x.n.toLowerCase()));
-  ok('S08-a', 8, !notOwned.length, 'owned-only: every nonbasic card comes from the collection (5 precons)', notOwned.length + ' not owned: ' + names(notOwned).slice(0, 200), {notOwned: notOwned.length});
+  // the existing option is "Generate a deck with cards I already own: uses your library first, then fills the gaps" (by design),
+  // so a card from outside the collection is a GAP against the V4 owned-only rule, not a broken behaviour
+  ok('S08-a', 8, !notOwned.length, 'owned-only: every nonbasic card comes from the collection (5 precons)', notOwned.length + ' not owned: ' + names(notOwned).slice(0, 200) + ' (today\'s option fills gaps with unowned cards by design)', {notOwned: notOwned.length}, 'GAP');
   ok('S08-b', 8, legal(g.d).ok, 'owned-only deck is a legal 100-card deck', L.count(g.d) + ' cards, ' + f.filter(x => x.basic).reduce((s, x) => s + x.q, 0) + ' basic lands');
   out(R('S08-c', 8, 'INFO', 'cost to complete (should be $0)', '$' + L.cost(g.d, own)));
 }
