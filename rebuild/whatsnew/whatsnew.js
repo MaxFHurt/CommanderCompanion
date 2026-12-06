@@ -1,0 +1,64 @@
+// "What's new" sheet (V4, owner 6 Dec 2026): the first home-screen open after an update lists the newest release's notes
+// (whatsnew/notes.json, written each release). One tap dismisses it until the next entry ships; Help reopens it.
+// Lives outside src/ (gameplay freeze): it only uses the shared modal, read-only.
+import { html } from '../src/ui/dom.js';
+import { openModal, modalOpen } from '../src/ui/modal.js';
+import { WELCOME_KEY } from '../src/app/account.js';
+
+const SEEN_KEY = 'cc.whatsnew.seen';
+const NEW_PLAYER_MS = 60 * 60 * 1000;   // welcome finished this recently: a first launch, not an update
+const NOTES_URL = new URL('./notes.json', import.meta.url);
+
+let notesP = null;
+/** The notes, newest first ([] when the file can't be read). */
+export function loadNotes() {
+  if (!notesP) notesP = fetch(NOTES_URL, { cache: 'no-cache' })
+    .then(r => (r.ok ? r.json() : null))
+    .then(j => (Array.isArray(j?.notes) ? j.notes.filter(n => n && n.id && Array.isArray(n.items) && n.items.length) : []))
+    .catch(() => []);
+  return notesP;
+}
+
+const get = key => { try { return localStorage.getItem(key); } catch { return null; } };
+const set = (key, value) => { try { localStorage.setItem(key, value); } catch { /* optional */ } };
+
+function freshPlayer(now = Date.now()) {
+  const done = Date.parse(get(WELCOME_KEY) || '');
+  return Number.isFinite(done) && now - done < NEW_PLAYER_MS;
+}
+
+const fmtDate = iso => {
+  const d = new Date(`${iso}T12:00:00`);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+};
+// "Version 1.0.1" once releases carry versions (after 1.0), else the release date.
+const noteName = note => (note.version ? `Version ${note.version}` : fmtDate(note.date) ? `Updated ${fmtDate(note.date)}` : 'Earlier');
+const noteHtml = (note, head) => html`
+  <section class="whatsnew__note">
+    ${head ? html`<h3 class="whatsnew__date">${noteName(note)}</h3>` : ''}
+    <ul class="whatsnew__list">${note.items.slice(0, 4).map(item => html`<li>${item}</li>`)}</ul>
+  </section>`;
+
+/** Open the sheet. `all` (from Help) lists the last few releases; otherwise only the newest. */
+export function openWhatsNew(notes, { all = false } = {}) {
+  const shown = all ? notes.slice(0, 5) : notes.slice(0, 1);
+  if (!shown.length) return null;
+  set(SEEN_KEY, notes[0].id);
+  return openModal({
+    title: "What's new",
+    route: { size: all ? 'x' : 'm', panel: all ? 'Recent updates' : noteName(shown[0]),
+      panelCls: 'route-panel--list', back: false, cls: 'modal--whatsnew' },
+    body: html`<div class="whatsnew">${shown.map(n => noteHtml(n, all))}</div>`,
+    actions: [{ label: 'Got it', kind: 'confirm' }]
+  });
+}
+
+/** On the home screen: show the newest notes once, if they haven't been seen. Resolves true when the sheet opened. */
+export async function maybeShowWhatsNew() {
+  const notes = await loadNotes();
+  if (!notes.length || modalOpen()) return false;   // another dialog (rewards, sign-in) first: next visit
+  const seen = get(SEEN_KEY);
+  if (seen === notes[0].id) return false;
+  if (!seen && freshPlayer()) { set(SEEN_KEY, notes[0].id); return false; }   // first launch: the welcome is enough
+  return !!openWhatsNew(notes);
+}

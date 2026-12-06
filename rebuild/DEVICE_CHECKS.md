@@ -246,3 +246,7 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - Tap a chip: the card window opens with "Use theme version · $x (+$y)" at the top of the printings, theme printings tagged, "Use all of Marvel" / "Only Spider-Man", and "Prices are daily market estimates (TCGplayer via Scryfall)." Tap Use theme version: the row says "On theme".
 - Buy List, "Added by you": each row offers "Cheapest $x" / "On theme $y (+$z)"; the heading shows what on-theme printings add; Export puts "[SET] number" only on theme picks.
 - Emulated 6 Dec (Chromium): 1300x900 and iPhone 393 wide, page width at most 392 with chips (printchips-ui.mjs PUI-01..15, merged with the Review branch).
+## What's new sheet (V4, home screen)
+- First home-screen open after an update: a "What's new" sheet slides up with the newest notes (whatsnew/notes.json), 2-4 lines, one "Got it" button; it fits the screen with no scrolling. Reopening the app does not show it again until a newer note ships. Emulated: iPhone 13, iPhone SE and iPad Pro 11 landscape, deck/tools/tests/suite/v4/whatsnew-ui.js pass.
+- Help (Ask the Judge) has a "What's new" button next to Close that reopens the recent notes. Emulated: same test, pass.
+- A brand-new player (welcome just finished) does not get the sheet. Emulated: same test, pass.
