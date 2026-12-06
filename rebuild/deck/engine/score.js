@@ -81,6 +81,32 @@ function apexKey(d) {
 // How much raw card power (how widely played across all of Commander) adds to a card's quality value. 40 orders real decks
 // by declared power bracket and by price (checked on ~280 bracket-labelled decks); without it typical-for-the-commander wins.
 let QPOW = 40;
+// UP.qCmd (ideas/scorebias, 6 Dec; off): "proven" by this commander's players too. The plain score's card quality counts how
+// widely a spell is played across all of Commander, so a commander whose best cards are played nowhere else (Anje's madness
+// cards) scored its own players' decks as poor. With qCmd, and the commander's play data loaded, a spell counts the best of:
+// its play across all of Commander (as before), its strength in strong decks (strength.js cardStrength), and UP.qCmd x how
+// many of this commander's players run it (precon copies taken out; full at UP.qCmdK of them). Nothing is taken away from a
+// widely played card, and the critical staples (CORE) keep full credit. Without play data the score is unchanged: on 49
+// commanders nothing read from the cards told their play rates better than overall popularity (15 of the top 60 either way).
+// Anchors (QC_ANCHOR: the typical real deck -> 60, the top tenth -> 85) refitted on 2,600 real decks of 26 commanders.
+const QC_ANCHOR = {0.4: [0.416, 0.484], 0.5: [0.455, 0.517]};
+function qcOn(E) {
+  return !!(UP.qCmd && E && E.map && E.map.size >= 40);
+}
+function qcVal(c, d, E) {
+  if (CORE.has(c._n)) return 1;
+  const q = c.r ? Math.max(0, 1 - Math.log(c.r + 1) / Math.log(40000)) : 0.35,
+    x = edhOf(E.map, c),
+    inc = x ? Math.max(0, Math.min(1, preDeflate(E).inc(c, x.inc))) : 0,
+    s = typeof strengthOn === 'function' && strengthOn(d) ? cardStrength(c, d, false) : 0;
+  return Math.max(q, s, UP.qCmd * Math.min(1, inc / (UP.qCmdK || 0.3)));
+}
+function qcAnchor() {
+  const a = QC_ANCHOR[0.4],
+    b = QC_ANCHOR[0.5],
+    t = (UP.qCmd - 0.4) / 0.1;
+  return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+}
 function qualVal(c, d, ctx) {
   let v = baseScore(c, d, ctx).s;
   const E = ctx.edh,
@@ -89,7 +115,7 @@ function qualVal(c, d, ctx) {
     const D = preDeflate(E);
     v += W_INC * (D.inc(c, x.inc) - x.inc);
   }
-  if (QPOW) v += QPOW * (CORE.has(c._n) ? 1 : c.r ? Math.max(0, 1 - Math.log(c.r + 1) / Math.log(40000)) : 0.35);
+  if (QPOW) v += QPOW * (qcOn(E) ? qcVal(c, d, E) : CORE.has(c._n) ? 1 : c.r ? Math.max(0, 1 - Math.log(c.r + 1) / Math.log(40000)) : 0.35);
   // roadmap 6.1: mana speed and the cost of an answer (strength.js strSpeed, strTempo) on the swap scale too, at QPOW x the
   // weight (the card-power term's own range); 0 = the score before
   if (UP.qSpd || UP.qInt) v += QPOW * ((UP.qSpd || 0) * strSpeed(c) + (UP.qInt || 0) * strTempo(c));
@@ -418,13 +444,17 @@ function evaluateDeck(d, opt) {
     T.lands +
     (dead.length ? '; ' + dead.length + ' card' + (dead.length > 1 ? 's' : '') + ' the deck barely supports' : '');
   // Card quality: how widely each spell is played across all of Commander (EDHREC rank), staples counting fully.
-  const q = c => (CORE.has(c._n) ? 1 : c.r ? Math.max(0, 1 - Math.log(c.r + 1) / Math.log(40000)) : 0.35);
+  const qcE = qcOn(E),
+    q = c => (qcE ? qcVal(c, d, E) : CORE.has(c._n) ? 1 : c.r ? Math.max(0, 1 - Math.log(c.r + 1) / Math.log(40000)) : 0.35),
+    ANC = k => (k === 'routes' && UP.rs ? UP.ra : k === 'quality' && qcE ? qcAnchor() : EV_ANCHOR[k]);
   let qual = spells.reduce((a, c) => a + q(c), 0) / n,
     qPct = null,
     qExact = null,
     qTier = null,
     qOver = 0;
-  why.quality = spells.filter(c => c.r && c.r < 400).length + ' proven staples (top 400 cards in Commander)';
+  why.quality = qcE
+    ? spells.filter(c => q(c) >= 0.4).length + ' proven cards (staples across Commander, strong-deck cards, or cards many of this commander’s players run)'
+    : spells.filter(c => c.r && c.r < 400).length + ' proven staples (top 400 cards in Commander)';
   // With the Apex reference: card quality is how far the spells are from random playable cards (0%) to the Apex build (100%).
   const AR = opt.apex && opt.apex.key === apexKey(d) ? opt.apex : null;
   if (AR) {
@@ -553,7 +583,7 @@ function evaluateDeck(d, opt) {
     if (!UP.unc || (UP.uncK && UP.uncK !== k)) return 0;
     if (k === 'quality') return qOver;
     if (SU[k]) return Math.max(0, raw[k] / SU[k] - 1) * 100 * (k === 'synergy' ? 1 - synW : 1);
-    const a = k === 'routes' && UP.rs ? UP.ra : EV_ANCHOR[k],
+    const a = ANC(k),
       top = a[1] > a[0] ? 60 + (25 * (raw[k] - a[0])) / (a[1] - a[0]) : 0;
     return Math.max(0, top - 100);
   };
@@ -562,7 +592,7 @@ function evaluateDeck(d, opt) {
   // win routes, mana and curve) placed between the same rating for random playable cards (0%) and for the Apex build (100%), both
   // worked out once per Apex reference. Not how widely a card is played.
   const peOf = k =>
-    k === 'synergy' && SU[k] ? synPe() : SU[k] ? 100 * Math.min(1, raw[k] / SU[k]) : evScale(raw[k], k === 'routes' && UP.rs ? UP.ra : EV_ANCHOR[k]);
+    k === 'synergy' && SU[k] ? synPe() : SU[k] ? 100 * Math.min(1, raw[k] / SU[k]) : evScale(raw[k], ANC(k));
   let other = 0, ow = 0;
   for (const k in EVW) if (k !== 'quality' && !(k === 'mana' && !S)) { other += peOf(k) * EVW[k]; ow += EVW[k]; }
   other = ow ? other / ow : 0;
@@ -624,7 +654,7 @@ function evaluateDeck(d, opt) {
           ? synPe()
           : SU[k]
           ? 100 * Math.min(1, raw[k] / SU[k])
-          : evScale(raw[k], k === 'routes' && UP.rs ? UP.ra : EV_ANCHOR[k]);
+          : evScale(raw[k], ANC(k));
     cmp += ((pe + UP.unc * pastMax(k)) * EVW[k]) / 100; // stage 2: the smoother ways-to-win, shifted so a typical deck keeps its score
     parts[k] = k === 'quality' && qPct != null ? qPct : Math.round(pe);
     total += (parts[k] * EVW[k]) / 100;

@@ -2240,6 +2240,8 @@ const UP = {
   sSpd: 0.2, // roadmap 6.1 (ON, approved by the owner, 22 Nov): mana speed (strength.js strSpeed: mana over the first four turns from text and the practice-game reading) added to Apex card values at this weight; 0 = the values before
   sInt: 0.1, // roadmap 6.1 (ON, approved by the owner, 22 Nov): the cost of an answer (strength.js strTempo: free 1 .. three mana -0.5, a counter they can pay through lower) added to Apex card values at this weight; 0 = the values before
   sPick: 0, // roadmap 6.1 (off: sweep 22 Nov sPow 0.7 in the picks dropped the upgrade benchmark tuneall 0.167 -> 0.076, test 0.220 -> 0.007): 1 = sPow / sSpd / sInt also change the picks (strength builds, the finish, upgrade rows); 0 = the score's reading only
+  qCmd: 0, // ideas/scorebias (6 Dec; OFF until the owner has seen the numbers): 0.4 or 0.5 = with play data, the plain score's card quality also counts a spell this commander's players run (score.js qcVal: the best of overall play, strength, and qCmd x its play rate here); 0 = the score before
+  qCmdK: 0.3, // with qCmd: the share of this commander's players at which a card counts in full
   qSpd: 0, // roadmap 6.1 (off: sweep 22 Nov with qInt 0.15 at 0.25: bench same, tourney match 60 -> 59%, core 58 -> 57%, we-play-they-don't 193 -> 196; the generator reads it, the shown score does not): mana speed (strSpeed) in the plain score's card quality (score.js qualVal, the scale swaps are measured on) at QPOW x this; 0 = the score before
   qInt: 0, // roadmap 6.1: the cost of an answer (strTempo) in qualVal at QPOW x this; 0 = the score before
   sjx: 1,
