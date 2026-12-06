@@ -32,7 +32,16 @@ function planFacts(c) {
   // a creature enters when it is cast (Purphoros, Captain America's Heroes); a noncreature permanent is a noncreature spell
   else if (/\bCreature\b/.test(t)) out.push({code: 'genmco', src: 'y'});
   else if (/\b(?:Artifact|Enchantment|Planeswalker|Battle)\b/.test(t) && !/\bLand\b/.test(t)) out.push({code: 'gcamno', src: 'y'});
+  // V4 Phase 03: a legendary spell, on any face (no chain pattern reads gcamg: only the V4 settings do)
+  if (String(c.t || t).split(' // ').some(x => /\bLegendary\b/.test(x) && !/\bLand\b/.test(x))) out.push({code: 'gcamgo', src: 'y'});
   return (c._pf = out);
+}
+// V4 Phase 03: what a card's granted or alternative costs are (PLAN_COST from tools/plan-facts.mjs): [{kw, cost, cls, col, hist}]
+// e.g. Peter Parker // Amazing Spider-Man: [{kw: 'web-slinging', cost: 'GWU', cls: 'g', col: true, hist: false}]
+function planCost(c) {
+  if (!c || typeof PLAN_COST === 'undefined') return [];
+  const raw = PLAN_COST[c.n] || PLAN_COST[String(c.n).split(' // ')[0]] || '';
+  return raw ? raw.split(';').map(x => { const [, kw, cost, f] = x.split(':'), p = f.split('+'); return {kw, cost: cost === '-' ? '' : cost, cls: p[0] === 'any' ? '-' : p[0], col: p.includes('col'), hist: p.includes('hist')}; }) : [];
 }
 // The chains. E: what feeds it (gives), P: what it pays off (wants). `en`/`pay`: how a card on that side is described.
 const CHAINS = [
@@ -52,6 +61,16 @@ const CHAINS = [
   {id: 'graveyard', label: 'Filling the graveyard for recursion', E: /^ggym|^gdcm|^gscm/, P: /^wgy/, en: 'puts cards in your graveyard', pay: 'uses cards from your graveyard'},
   {id: 'drawpunish', label: 'Opponents draw into draw punishers', E: /^gdra/, P: /^wdrt/, en: 'makes players draw', pay: 'punishes opponents for drawing'}
 ];
+// V4 Phase 03 (UP.ledger): chains read only with the ledger on, so with it off planOf reads exactly the chains above.
+// legendary: legendary spells (any face) feed a commander that gives them an alternative cost (web-slinging, …).
+const CHAINS_V4 = [
+  {id: 'legendary', label: 'Legendary spells for the commander', E: /^gcamg/, P: /^gakmg|^wcamg/,
+    en: 'is a legendary spell', pay: 'gives legendary spells a cheaper cost or rewards casting them'}
+];
+// landfall with the ledger: extra land drops (Exploration, Azusa: plan fact glxm) feed landfall as well as lands put onto the battlefield
+const CHAINS_V4X = {landfall: Object.assign({}, CHAINS.find(x => x.id === 'landfall'), {E: /^glfm|^glxm/})};
+const chainsOn = () => (UP.ledger ? CHAINS.map(x => CHAINS_V4X[x.id] || x).concat(CHAINS_V4) : CHAINS);
+const chainAny = () => chainsOn().concat(UP.ledger ? [] : CHAINS_V4);   // every chain id resolves (labels, why texts)
 // how much a card weighs on a side: 1 when it does it again and again, 0.5 once
 // (a card's weights are a pure function of the card and the chain's regex: kept per card, so the per-swap chain reads do not re-test them)
 const SIDEW = new WeakMap();
@@ -74,10 +93,11 @@ const chainOwn = (c, re) => sideW(c, re, true) > 0;
 // every chain's (enabler weight, payoff weight, own-text enabler) of one card, read once per card
 const ROWW = new WeakMap();
 function rowW(c) {
+  const CH = chainsOn();
   let r = ROWW.get(c);
-  if (!r) {
+  if (!r || r.we.length !== CH.length) {
     r = {we: [], wp: [], own: []};
-    for (const ch of CHAINS) {
+    for (const ch of CH) {
       const we = sideW(c, ch.E, false);
       r.we.push(we);
       r.wp.push(sideW(c, ch.P, false));
@@ -95,7 +115,7 @@ function planOf(d) {
   // the deck's list is compared card by card with the one the chains were read from (no string joins: this runs for every
   // upgrade candidate)
   const cards = d.cards || [], k0 = d.id || d.commander || '', hit = PLANC.get(k0);
-  if (hit && hit.cmd === d.commander && hit.partner === (d.partner || '') && hit.cards.length === cards.length && cards.every((e, i) => e.n === hit.cards[i] && (e.q || 1) === hit.qs[i]))
+  if (hit && hit.led === UP.ledger && hit.cmd === d.commander && hit.partner === (d.partner || '') && hit.cards.length === cards.length && cards.every((e, i) => e.n === hit.cards[i] && (e.q || 1) === hit.qs[i]))
     return hit.v;
   const rows = [];
   for (const n of [d.commander, d.partner].filter(Boolean)) {
@@ -107,16 +127,26 @@ function planOf(d) {
     if (c && !tags(c).land) rows.push({c, q: e.q || 1, cmd: false});
     else if (c) rows.push({c, q: e.q || 1, cmd: false, land: true});
   }
-  const chains = [];
+  const chains = [], CH = chainsOn(), LG = UP.ledger ? ledgerOf(rows) : null;
   for (const r of rows) r.w = rowW(r.c);
-  for (let ci = 0; ci < CHAINS.length; ci++) {
-    const ch = CHAINS[ci];
+  for (let ci = 0; ci < CH.length; ci++) {
+    const ch = CH[ci];
     let E = 0, P = 0, cmdSide = '';
     const en = [], pay = [];
     for (const r of rows) {
       if (r.land && ch.id !== 'landfall') continue;   // lands count for landfall only (an enters-tapped land is not an enters trigger)
-      const we = r.w.we[ci], wp = r.w.wp[ci], m = r.cmd ? 3 : r.q;
-      const own = we && r.w.own[ci];   // a commander counts as the plan's engine only from its own text, not its type line
+      let we = r.w.we[ci], wp = r.w.wp[ci];
+      const m = r.cmd ? 3 : r.q;
+      if (LG) {
+        // the ledger (UP.ledger): a return-to-hand or blink enabler counts by what it nets in this deck; the commander's granted
+        // web-slinging or ninjutsu supplies the returns itself (again and again); a legendary spell counts for the grant only
+        // when the grant takes it (colourless legends cannot web-sling)
+        if ((ch.id === 'recast' || ch.id === 'blink') && we && !r.cmd) we *= ledW(LG, r.c, ch.id);
+        if (ch.id === 'recast' && r.cmd && LG.grantFuel) we = Math.max(we, 1);
+        if (ch.id === 'legendary' && we && !LG.takes(r.c)) we = 0;
+        if (ch.id === 'legendary' && r.cmd) we = 0;   // the commander is cast from the command zone: not one of the subjects
+      }
+      const own = we && (r.w.own[ci] || (LG && r.cmd && ch.id === 'recast' && LG.grantFuel));   // a commander counts as the plan's engine only from its own text, not its type line
       if (we) (E += we * m, en.push({n: r.c.n, w: we + (r.cmd && own ? 2 : 0) + (own ? 1 : 0)}), r.cmd && own && (cmdSide += 'E'));
       if (wp) (P += wp * m, pay.push({n: r.c.n, w: wp + (r.cmd ? 2 : 0)}), r.cmd && (cmdSide += 'P'));
     }
@@ -126,8 +156,9 @@ function planOf(d) {
     pay.splice(0, pay.length, ...order(pay));
     const ok = (E >= 3 && P >= 3) || (cmdSide.includes('E') && P >= 2) || (cmdSide.includes('P') && E >= 2);
     if (!ok) continue;
-    const thin = E < P / 2 ? 'enablers' : P < E / 3 ? 'payoffs' : '';
-    chains.push({id: ch.id, label: ch.label, E, P, en, pay, thin, strength: Math.min(E, P), cmd: cmdSide, ch});
+    // V4: a granted-cost chain is the commander's own engine (its payoff side is the commander): only its subjects can run thin
+    const thin = ch.id === 'legendary' ? (E < 9 ? 'enablers' : '') : E < P / 2 ? 'enablers' : P < E / 3 ? 'payoffs' : '';
+    chains.push({id: ch.id, label: ch.label, E, P, en, pay, thin, strength: Math.min(E, P), cmd: cmdSide, ch, lg: LG});
   }
   chains.sort((a, b) => b.strength - a.strength);
   // where the readings came from (nonland cards)
@@ -140,10 +171,60 @@ function planOf(d) {
       else if (f.some(x => x.src === 'r' || x.src === 'x')) cover.r++;
       else cover.e++;
     }
-  const v = {chains, cover};
-  PLANC.set(k0, {cmd: d.commander, partner: d.partner || '', cards: cards.map(e => e.n), qs: cards.map(e => e.q || 1), v});
+  const v = {chains, cover, lg: LG};
+  PLANC.set(k0, {led: UP.ledger, cmd: d.commander, partner: d.partner || '', cards: cards.map(e => e.n), qs: cards.map(e => e.q || 1), v});
   if (PLANC.size > 50) PLANC.delete(PLANC.keys().next().value);
   return v;
+}
+// ===== Resource ledger (V4 Phase 03 chunk 3, UP.ledger; design https://claude.ai/artifact/Wu86NsFdqKake9Ap1vRBR6 section 5) =====
+// Everything in mana: a card in hand UP.ledCard, a token UP.ledTok, 1 life UP.ledLife, a turn a recast creature cannot attack or
+// block UP.ledTempo. A card returned to hand must be cast again (its mana value, plus tempo for a creature) and gets back its
+// enter or cast value; a blinked card gets its enter value back at once. A one-shot bounce spell also spends itself.
+const LED_KEEP = 6;   // the deck's best targets a return or blink is aimed at
+// what a card's enter or cast value is worth, from its own gives facts and roles
+function enterVal(c) {
+  const f = planFacts(c), has = re => f.some(x => x.src !== 'y' && re.test(x.code)), r = tags(c).roles;
+  let v = 0;
+  if (has(/^gdrm/)) v += UP.ledCard;
+  if (has(/^gtkm/)) v += UP.ledTok;
+  if (has(/^glgm/)) v += 2 * UP.ledLife;
+  if (has(/^gctm/)) v += 1;
+  if (r.has('removal') || r.has('counter')) v += UP.ledCard;
+  if (r.has('ramp')) v += 1;
+  if (!v && has(/^wens|^wcam[c-]/)) v = 0.5;   // an enter or cast trigger the reading does not price
+  return v;
+}
+const isCre = c => /\bCreature\b/.test(frontType(c));
+// one return of card c: what replaying it gets back minus what it costs again
+const recastNet = c => enterVal(c) - (c.cmc || 0) - (isCre(c) ? UP.ledTempo : 0);
+// The deck's ledger: its best re-cast and blink targets, and the commander's granted cost. {tRe, tBl, grantFuel, takes(c)}
+function ledgerOf(rows) {
+  const cmd = rows.filter(r => r.cmd).map(r => r.c), grants = [].concat(...cmd.map(planCost));
+  const g = grants.find(x => x.cls === 'g'), fuel = grants.some(x => x.kw === 'web-slinging' || x.kw === 'ninjutsu');
+  const tg = rows.filter(r => !r.cmd && !r.land && planFacts(r.c).some(x => x.src !== 'y' && /^wens|^wcam[c-]/.test(x.code)));
+  const top = (L, f) => { const v = L.map(r => f(r.c)).sort((a, b) => b - a).slice(0, LED_KEEP); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
+  const coloured = c => /\{[^}]*[WUBRG][^}]*\}/.test(String(c.m || '').split(' // ')[0]);
+  return {
+    tRe: top(tg, recastNet), tBl: top(tg, enterVal), grantFuel: fuel, grant: g || null,
+    takes: c => planFacts(c).some(x => x.code === 'gcamgo') && (!g || !g.col || coloured(c))
+  };
+}
+// How much an enabler of the re-cast or blink chain counts in this deck, 0-1: its net per use, with a one-shot spell paying for
+// itself (a card and its mana) and a repeatable engine paying nothing per use
+function ledW(LG, c, id) {
+  const f = planFacts(c).filter(x => x.src !== 'y' && (id === 'blink' ? /^gfl/ : /^gth[sm]/).test(x.code));
+  if (!f.length) return 1;
+  const again = f.some(x => x.code[5] === '1'), spell = /\b(?:Instant|Sorcery)\b/.test(frontType(c));
+  const cost = again ? 0 : spell ? UP.ledCard + (c.cmc || 0) : 0.5;
+  return Math.max(0, Math.min(1, (id === 'blink' ? LG.tBl : LG.tRe) - cost));
+}
+// a card's own-text weight on a chain side, with the ledger when on (what the upgrade value, score synergy and cuts read)
+function ledSide(LG, x, c, side) {
+  const w = sideW(c, side === 'E' ? x.ch.E : x.ch.P, true);
+  if (LG && side === 'E' && x.id === 'legendary') return LG.takes(c) ? 1 : 0;   // a type fact: the grant's subjects count in full
+  if (!LG || !w) return w;
+  if (side === 'E' && (x.id === 'recast' || x.id === 'blink')) return w * ledW(LG, c, x.id);
+  return w;
 }
 // Which of the deck's chains card c joins, and the deck cards it works with there:
 // [{id, label, side: 'E'|'P', n, with: [names], thin}] (a card already in the deck leaves itself out)
@@ -173,12 +254,13 @@ function chainBonus(d, c) {
   if (!d || !c || !(d.cards || []).length) return 0;
   const P = planOf(d);
   let T = CH_THIN.get(P);
-  if (!T) CH_THIN.set(P, (T = {sides: P.chains.filter(x => x.thin).map(x => (x.thin === 'enablers' ? x.ch.E : x.ch.P)), m: new Map()}));
+  if (!T) CH_THIN.set(P, (T = {sides: P.chains.filter(x => x.thin).map(x => (x.thin === 'enablers' ? x.ch.E : x.ch.P)), xs: P.chains.filter(x => x.thin), m: new Map()}));
   if (!T.sides.length) return 0;
   let v = T.m.get(c.n);
   if (v !== undefined) return v;
   v = 0;
-  for (const re of T.sides) v = Math.max(v, sideW(c, re, true));
+  if (P.lg) for (const x of T.xs) v = Math.max(v, ledSide(P.lg, x, c, x.thin === 'enablers' ? 'E' : 'P'));   // V4 ledger
+  else for (const re of T.sides) v = Math.max(v, sideW(c, re, true));
   T.m.set(c.n, v);
   return v;
 }
@@ -197,7 +279,8 @@ function chainSyn(d, c, P0) {
   if (v !== undefined) return v;
   v = 0;
   const own = re => sideW(c, re, true);
-  for (const x of P.chains) v = Math.max(v, own(x.ch.E) * Math.min(1, x.P / CH_CONN), own(x.ch.P) * Math.min(1, x.E / CH_CONN));
+  if (P.lg) for (const x of P.chains) v = Math.max(v, ledSide(P.lg, x, c, 'E') * Math.min(1, x.P / CH_CONN), ledSide(P.lg, x, c, 'P') * Math.min(1, x.E / CH_CONN));   // V4 ledger
+  else for (const x of P.chains) v = Math.max(v, own(x.ch.E) * Math.min(1, x.P / CH_CONN), own(x.ch.P) * Math.min(1, x.E / CH_CONN));
   m.set(c.n, v);
   return v;
 }
@@ -230,11 +313,13 @@ function chainCutOk(d, cut, add) {
   const C = find(cut), A = add ? find(add) : null;
   if (!C) return true;
   const P = planOf(d),
-    side = (c, re, id) => (!c || (tags(c).land && id !== 'landfall') ? 0 : chainSide(c, re));
+    side = (c, re, id) => (!c || (tags(c).land && id !== 'landfall') ? 0 : chainSide(c, re)),
+    // V4 ledger: the weights planOf counted (ledger-weighted enablers, the grant's subjects only)
+    sideL = (c, x, k) => (!c || (tags(c).land && x.id !== 'landfall') ? 0 : k === 'E' && (x.id === 'recast' || x.id === 'blink') ? chainSide(c, x.ch.E) * ledW(P.lg, c, x.id) : k === 'E' && x.id === 'legendary' ? (P.lg.takes(c) ? chainSide(c, x.ch.E) : 0) : chainSide(c, k === 'E' ? x.ch.E : x.ch.P));
   for (const x of P.chains) {
     if (!chainKept(x)) continue;
-    const dE = side(C, x.ch.E, x.id) - side(A, x.ch.E, x.id),
-      dP = side(C, x.ch.P, x.id) - side(A, x.ch.P, x.id);
+    const dE = P.lg ? sideL(C, x, 'E') - sideL(A, x, 'E') : side(C, x.ch.E, x.id) - side(A, x.ch.E, x.id),
+      dP = P.lg ? sideL(C, x, 'P') - sideL(A, x, 'P') : side(C, x.ch.P, x.id) - side(A, x.ch.P, x.id);
     if (dE <= 0 && dP <= 0) continue;
     const E = x.E - dE, Pw = x.P - dP,
       ok = (E >= 3 && Pw >= 3) || (x.cmd.includes('E') && Pw >= 2) || (x.cmd.includes('P') && E >= 2),
@@ -246,14 +331,21 @@ function chainCutOk(d, cut, add) {
 // The kept chains' thin sides, weakest first: [{x, re}] (what buildPlan fills, UP.chainGen cards at most)
 function chainThin(d) {
   if (!d || !(d.cards || []).length) return [];
-  return planOf(d).chains.filter(x => x.thin && chainKept(x)).sort((a, b) => a.strength - b.strength).map(x => ({x, re: x.thin === 'enablers' ? x.ch.E : x.ch.P}));
+  const P = planOf(d), LG = P.lg;
+  return P.chains.filter(x => x.thin && chainKept(x)).sort((a, b) => a.strength - b.strength).map(x => {
+    const t = {x, re: x.thin === 'enablers' ? x.ch.E : x.ch.P};
+    // V4 ledger: only cards worth it fill the side (a return or blink that nets something, a legendary spell the grant takes,
+    // a re-cast target that is cheap to replay)
+    if (LG) t.fit = x.thin === 'enablers' ? c => ledSide(LG, x, c, 'E') >= 0.5 : x.id === 'recast' ? c => recastNet(c) >= -1 : null;
+    return t;
+  });
 }
 // The reason an upgrade shows (text only): "Re-cast for enters and cast triggers: returns creatures to hand for 6 cards in
 // the deck". Null when the card joins no chain with 3+ cards on the other side.
 function chainWhy(d, c) {
   const f = chainFit(d, c).find(x => x.n >= 3);
   if (!f) return null;
-  const ch = CHAINS.find(x => x.id === f.id);
+  const ch = chainAny().find(x => x.id === f.id);
   return f.label + ': ' + (f.side === 'E' ? ch.en : ch.pay) + ', works with ' + f.n + ' cards in the deck';
 }
 // ===== Plans list (roadmap 6b batch C, UP.planList; design 6b-design.md section 2) =====
@@ -270,14 +362,82 @@ function planList(d) {
 // How well card c fits the plan: 1 when its own text does it again and again, 0.7 once, 0.5 from its type line only (an
 // instant for a spells plan: in the plan, not a reason on its own), as the keyword themes weigh their text and type.
 function planAim(c, key) {
-  const ch = CHAINS.find(x => 'plan:' + x.id === key);
+  const ch = chainAny().find(x => 'plan:' + x.id === key);
   if (!ch || !c) return 0;
+  // V4 ledger (UP.ledger): a legendary-spells plan wants coloured legendary spells (its subjects; the type is the reason); a re-cast
+  // or blink plan wants targets worth replaying, and a bounce or blink card only when it repeats (a one-shot spell pays a card)
+  if (UP.ledger && ch.id === 'legendary') return planFacts(c).some(f => f.code === 'gcamgo') ? (/\{[^}]*[WUBRG][^}]*\}/.test(String(c.m || '').split(' // ')[0]) ? UP.ledLegW : 0.3 * UP.ledLegW) : 0;
+  if (UP.ledger && (ch.id === 'recast' || ch.id === 'blink')) {
+    const f = planFacts(c).filter(x => x.src !== 'y'), en = f.filter(x => ch.E.test(x.code)), pay = f.some(x => ch.P.test(x.code));
+    const ve = en.some(x => x.code[5] === '1') ? 0.7 : 0,
+      vp = pay ? (ch.id === 'blink' ? Math.min(1, 0.4 + enterVal(c) / UP.ledCard) : recastNet(c) >= -1 ? 1 : recastNet(c) >= -2.5 ? 0.5 : 0.2) : 0;
+    return Math.max(ve, vp);
+  }
   let v = 0;
   for (const f of planFacts(c)) if (ch.E.test(f.code) || ch.P.test(f.code)) v = Math.max(v, f.src === 'y' ? 0.5 : f.code[5] === '1' ? 1 : 0.7);
   return v;
 }
-const planLabel = key => (CHAINS.find(x => 'plan:' + x.id === key) || {label: key.slice(5)}).label;
+const planLabel = key => (chainAny().find(x => 'plan:' + x.id === key) || {label: key.slice(5)}).label;
 function planDesc(key) {
-  const ch = CHAINS.find(x => 'plan:' + x.id === key);
+  const ch = chainAny().find(x => 'plan:' + x.id === key);
   return ch ? 'A game plan read from your deck’s cards: cards that ' + ch.en + ' set off cards that ' + ch.pay + '. Suggestions lean toward cards on either side.' : '';
+}
+// ===== Strategy options (V4 Phase 03 chunk 5, UP.stratOpt; design https://claude.ai/artifact/Wu86NsFdqKake9Ap1vRBR6 section 8) =====
+// What a commander's own text, on every face, sets up: [{key: 'plan:<id>', label, strength, why}], strongest first. A granted
+// cost (web-slinging, convoke …) is an engine on its own (strength 4); a chain the commander sits on from its own text counts 2
+// when it repeats and 1 once, plus 1 when it sits on both sides. Only options of strength 3 or more lead a new deck's aims
+// (setCommander), so a commander with a plain enter trigger keeps the themes read as before. Needs the ledger (UP.ledger).
+function strategyOptions(c) {
+  if (!c || !UP.ledger) return [];
+  const f = planFacts(c).filter(x => x.src !== 'y'), out = [], g = planCost(c);
+  for (const ch of chainsOn()) {
+    const e = f.filter(x => ch.E.test(x.code)), p = f.filter(x => ch.P.test(x.code));
+    let st = 0;
+    if (e.length) st += e.some(x => x.code[5] === '1') ? 2 : 1;
+    if (p.length) st += p.some(x => x.code[5] === '1') ? 2 : 1;
+    if (e.length && p.length) st += 1;
+    // a commander that pays off its own deck's cards again and again (landfall, enters, deaths of yours) is the plan's engine
+    // (UP.stratPayN: without this commander's play data its own engine is the best guide, so it may lead; with data the themes lead)
+    if (p.some(x => x.code[0] === 'w' && x.code[3] === 'm' && x.code[5] === '1')) st = Math.max(st, UP.stratPayN && !(EDH.key === c.n && EDH.map && EDH.map.size >= 60) ? UP.stratPayN : UP.stratPay);
+    if (ch.id === 'legendary' && g.some(x => x.cls === 'g')) st = 4;
+    if (ch.id === 'legendary' && p.some(x => /^wcamg/.test(x.code))) st = Math.max(st, 4);   // pays off legendary spells (Jodah)
+    // web-slinging or ninjutsu granted: the commander supplies the returns, so the re-cast plan is its targets
+    if (ch.id === 'recast' && g.some(x => x.kw === 'web-slinging' || x.kw === 'ninjutsu')) st = Math.max(st, 3);
+    if (st) out.push({key: 'plan:' + ch.id, label: ch.label, strength: st, why: (p.length ? 'it ' + ch.pay : 'it ' + ch.en)});
+  }
+  return out.sort((a, b) => b.strength - a.strength);
+}
+// ===== Win check (V4 Phase 03 chunk 6, UP.winChk read-out; design https://claude.ai/artifact/Wu86NsFdqKake9Ap1vRBR6 section 7) =====
+// The deck's distinct ways to end a game, each counted only when its supports are in the deck: {ok, routes: [{kind, label,
+// cards, support, missing}], text}. ok: two routes or more, or one route and two tutors. A read-out only: the score is unchanged.
+const DRAIN_RE = /each opponent loses (?:\d+|x|that much) life|deals? (?:\d+|x|that much) damage to each opponent|target (?:player|opponent) loses (?:\d+|x) life/i;
+function winCheck(d) {
+  if (!d) return {ok: false, routes: [], text: ''};
+  const cmd = [d.commander, d.partner].filter(Boolean).map(find).filter(Boolean),
+    rows = (d.cards || []).map(e => find(e.n)).filter(c => c && !tags(c).land),
+    all = cmd.concat(rows), routes = [], P = planOf(d);
+  const ident = cmd.length ? [...new Set([].concat(...cmd.map(c => c.ci)))] : [];
+  // 1. a complete winning combo
+  const cb = typeof COMBOS !== 'undefined' && COMBOS.list && COMBOS.list.length ? combosOf(d, ident) : {full: []};
+  const wins = cb.full.filter(x => x.win);
+  if (wins.length) routes.push({kind: 'combo', label: 'Combo: ' + wins[0].names.join(' + '), cards: wins[0].names, support: wins.length, missing: ''});
+  // 2. finishers by text (mass pump, extra combats, win the game …): one is a route, as the score counts them
+  const fin = all.filter(finByText);
+  if (fin.length) routes.push({kind: 'finisher', label: 'Finishers: ' + fin.slice(0, 3).map(c => c.n).join(', '), cards: fin.map(c => c.n), support: fin.length, missing: ''});
+  // 3. drain fed by a working chain: 3+ drain cards and a detected chain that is not thin on its feeding side
+  const drain = all.filter(c => DRAIN_RE.test(c.o || '') && !finByText(c)), fed = P.chains.find(x => x.thin !== 'enablers' && x.strength >= 3);
+  if (drain.length >= 3) routes.push({kind: 'drain', label: 'Drain with ' + drain.slice(0, 2).map(c => c.n).join(' and ') + (fed ? ', fed by ' + fed.label.toLowerCase() : ''), cards: drain.map(c => c.n), support: drain.length, missing: fed ? '' : 'a chain that keeps the drain cards triggering'});
+  // 4. commander damage: a commander with power 5+ and evasion, and 6+ equipment, auras or pump spells for it
+  const vol = rows.filter(c => /\bEquipment\b|\bAura\b/.test(frontType(c)) || /target creature (?:gets|gains) \+\d/i.test(c.o || '')).length;
+  for (const c of cmd) if ((parseInt(String(c.pt || '').split('/')[0], 10) || 0) >= 5 && /flying|trample|can't be blocked|menace|shadow/i.test(c.o || '') && vol >= 6)
+    routes.push({kind: 'commander', label: 'Commander damage with ' + c.n, cards: [c.n], support: vol, missing: ''});
+  // 5. big threats: bodies of power 6+ with evasion or 8+ count half each; two make a route
+  const big = rows.filter(c => isFinisher(c) && !finByText(c));
+  if (big.length >= 4) routes.push({kind: 'threats', label: 'Big threats: ' + big.slice(0, 3).map(c => c.n).join(', '), cards: big.map(c => c.n), support: big.length / 2, missing: ''});
+  const tut = rows.filter(c => tags(c).roles.has('tutor')).length,
+    ok = routes.length >= 2 || (routes.length === 1 && tut >= 2);
+  const text = routes.length
+    ? (ok ? 'How this deck wins: ' : 'Only one way to win: ') + routes.map((r, i) => (routes.length > 1 ? i + 1 + '. ' : '') + r.label + (r.missing ? ' (missing ' + r.missing + ')' : '')).join(' ') + (ok ? '' : routes.length === 1 && tut < 2 ? '. Add a second way to win, or tutors to find this one.' : '')
+    : 'No clear way to win yet: add finishers, a combo, or payoffs that drain or overrun.';
+  return {ok, routes, tutors: tut, text};
 }

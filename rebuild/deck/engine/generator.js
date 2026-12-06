@@ -421,6 +421,7 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
   // generated Commander deck like the player's own seeds, as long as the deck's rules allow them (legal, colours, set and
   // other filters, owned when building from the collection, not ruled out). Before, only play data put them in, so a
   // commander without an EDHREC page (or a failed download) got neither. UP.staples (0: off).
+  const stapleOk = [];   // the staples this deck's rules allow (kept to the end, see the staples guard below)
   if (UP.staples && d.format === 'commander') {
     const dis = new Set((d.dismissed || []).map(norm));
     STAPLES.forEach(([n, needsColor]) => {
@@ -428,6 +429,7 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
       if (!c || (needsColor && !id0.length) || dis.has(c._n) || tmp.cards.some(x => norm(x.n) === c._n)) return;
       if (!legalIn(c, d.format) || !okC(c) || !mustOk(c, d) || (ownOnly && ownOnly.size && !ownOnly.has(c._n))) return;
       addCard(tmp, c.n, 1);
+      stapleOk.push(c.n);
     });
   }
   // Reanimation engines in a reanimator deck (owner, 31 Oct: "yes" to requiring them): a deck aimed at the graveyard or at
@@ -564,7 +566,8 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
         bs = -1e9;
       for (const c of LIB) {
         if (tags(c).land && t.x.id !== 'landfall') continue;
-        if (isBasic(c.n) || used.has(c._n) || no.has(c._n) || !planFacts(c).some(f => f.src !== 'y' && t.re.test(f.code))) continue;
+        if (isBasic(c.n) || used.has(c._n) || no.has(c._n)) continue;
+        if (t.fit ? !t.fit(c) || !planFacts(c).some(f => t.re.test(f.code)) : !planFacts(c).some(f => f.src !== 'y' && t.re.test(f.code))) continue;   // V4 ledger: t.fit (the legendary side is a type fact)
         if (!legalIn(c, d.format) || !c.ci.every(k => ctxC.ident.includes(k)) || !mustOk(c, d)) continue;
         if (ownOnly && ownOnly.size && !ownOnly.has(c._n)) continue;
         if (tmp.tier && tmp.tier !== 'apex' && !(c.p != null && underCap(c.p, tmp.tier))) continue;
@@ -790,6 +793,7 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
         bs = -1e9;
       for (const p of pool) {
         if (p.used || !(p.c.p < cap) || !(x.p == null || p.c.p < x.p) || p.land !== tx.land) continue;
+        if (UP.rampFloor && !p.land && tx.roles.has('ramp') && !tags(p.c).roles.has('ramp')) continue;   // a ramp card's stand-in makes mana too
         if (loose) {
           if (p.land) continue;
           const roles = tags(p.c).roles;
@@ -812,6 +816,40 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
       if (best) best.used = true;
       return best ? best.c.n : null;
     };
+  // Staples guard (owner, 6 Dec: "we shouldnt be losing critical cards like sol ring ever"): no later pass (role targets, aims,
+  // ledger, chain cuts, swaps) may leave out a staple the deck's rules allow. One that went missing comes back in place of the
+  // weakest spell that is not a staple and not ramp. Changes nothing where every staple is still in.
+  stapleOk.forEach(n => {
+    if (tmp.cards.some(x => norm(x.n) === norm(n))) return;
+    const ws = tmp.cards.map(e => find(e.n)).filter(c => c && !tags(c).land && !stapleOk.includes(c.n) && !tags(c).roles.has('ramp') && !seedSet.has(c._n))
+      .map(c => ({c, v: (() => { try { return strValue(c, tmp, false); } catch (e) { return 0; } })()})).sort((a, b) => a.v - b.v);
+    if (ws.length) cutCard(tmp, ws[0].c.n, 1);
+    addCard(tmp, n, 1);
+  });
+  // Ramp floor (V4 Phase 03, UP.rampFloor; owner, 6 Dec: critical cards and core ramp are never traded away): a Commander deck
+  // keeps at least its ramp target. Below it, the weakest spell that is not ramp, a staple or a seed gives way to the best ramp
+  // card the deck's rules allow. 0 = as before.
+  if (UP.rampFloor && d.format === 'commander')
+    for (let i = 0; i < 12; i++) {
+      const A = analyze(tmp);
+      if (A.roles.ramp >= A.T.ramp) break;
+      const ctxR = ctxOf(tmp),
+        used = new Set(tmp.cards.map(e => norm(e.n)).concat([norm(tmp.commander || '')], tmp.partner ? [norm(tmp.partner)] : [])),
+        dis = new Set((tmp.dismissed || []).map(norm));
+      let best = null,
+        bs = -1e9;
+      for (const c of LIB) {
+        if (tags(c).land || !tags(c).roles.has('ramp') || used.has(c._n) || dis.has(c._n) || !legalIn(c, tmp.format) ||
+          !c.ci.every(k => ctxR.ident.includes(k)) || !mustOk(c, tmp) || (ownOnly && ownOnly.size && !ownOnly.has(c._n))) continue;
+        const v = baseScore(c, tmp, ctxR).s;
+        if (v > bs) { bs = v; best = c; }
+      }
+      const ws = tmp.cards.map(e => find(e.n)).filter(c => c && !tags(c).land && !tags(c).roles.has('ramp') && !stapleOk.includes(c.n) &&
+        !seedSet.has(c._n) && chainCutOk(tmp, c.n)).map(c => ({c, s: baseScore(c, tmp, ctxR).s})).sort((a, b) => a.s - b.s);
+      if (!best || !ws.length) break;
+      cutCard(tmp, ws[0].c.n, 1);
+      addCard(tmp, best.n, 1);
+    }
   const basic = (splitBasics(1, ctx)[0] || {}).n || null,
     own = ownAll || new Set();
   const out = tmp.cards.map((en, i) => {
@@ -867,6 +905,11 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
         for (const k of ['m', 'b']) {
           const alt = S0[k];
           if (!alt || !chainCutOk(tmp, S0.a, alt)) continue;
+          // UP.rampFloor: a stand-in that makes no mana may not take a ramp card's slot when ramp is at its target
+          if (UP.rampFloor && find(S0.a) && tags(find(S0.a)).roles.has('ramp') && !(find(alt) && tags(find(alt)).roles.has('ramp'))) {
+            const A = analyze(tmp);
+            if (A.roles.ramp <= A.T.ramp) continue;
+          }
           const u = JSON.parse(JSON.stringify(tmp));
           cutCard(u, S0.a, 1);
           addCard(u, alt, 1);
@@ -928,9 +971,15 @@ function* polishDeckG(d, rounds) {
         addU.has(norm(p.add)) ||
         !entryOf(d, p.cut) ||
         d.cards.some(x => keyOf(x.n) === keyOf(p.add)) ||
-        !chainCutOk(d, p.cut, p.add)
+        !chainCutOk(d, p.cut, p.add) ||
+        (find(p.cut) && CORE.has(find(p.cut)._n))   // owner, 6 Dec: critical staples are never cut
       )
         continue;
+      // UP.rampFloor: a swap may not take ramp below its target
+      if (UP.rampFloor && find(p.cut) && tags(find(p.cut)).roles.has('ramp') && !(find(p.add) && tags(find(p.add)).roles.has('ramp'))) {
+        const A = analyze(d);
+        if (A.roles.ramp <= A.T.ramp) continue;
+      }
       cutCard(d, p.cut, p.q || 1);
       addCard(d, p.add, p.q || 1);
       cutU.add(norm(p.cut));
@@ -1411,6 +1460,14 @@ function setCommander(d, name) {
     const st = detectStrategy(c, d);
     d.tribe = st.tribe || d.tribe || '';
     if (!d.aims.length) d.aims = st.themes.slice(0, 3);
+    // V4 (UP.stratOpt): the commander's own engine leads (up to two options of strength 3+), then the themes read as before
+    if (UP.stratOpt && typeof strategyOptions === 'function' && !d.aimLocked) {
+      const so = strategyOptions(c).filter(x => x.strength >= 3).slice(0, 2).map(x => x.key);
+      if (so.length) {
+        const twin = new Set(so.map(k => PLAN_TWIN[k.slice(5)]).filter(Boolean));
+        d.aims = so.concat(d.aims.filter(k => !so.includes(k) && !twin.has(k))).slice(0, 3);
+      }
+    }
     d.colors = c.ci.slice();
   }
 }
