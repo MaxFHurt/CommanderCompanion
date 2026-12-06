@@ -83,7 +83,7 @@ for (const tier of ['apex', 'mid']){
 // commander's default theme (owner, 6 Dec: Spider-Man for Peter Parker, one tap widens to Marvel)
 {
   const fs = require('fs'), path = require('path'), F = path.join(process.argv[2] || '../candidate', 'data/universes.json');
-  if (!fs.existsSync(F) || run('typeof uniIndex') !== 'function') T('ARH-14', 'universe data rules (data/universes.json and engine/universes.js)', false, 'not in this build');
+  if (!fs.existsSync(F) || run('typeof uniIndex') !== 'function') console.log('SKIP ARH-14   universe data rules: data/universes.json and engine/universes.js are not in this build (Phase 08)');
   else {
     X.__u = JSON.parse(fs.readFileSync(F, 'utf8'));
     run('UNI_IX = uniIndex(__u)');

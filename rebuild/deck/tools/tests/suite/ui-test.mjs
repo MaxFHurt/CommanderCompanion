@@ -2338,6 +2338,30 @@ const a4 = await page.evaluate(async () => { const o = {}, up0 = UP.arch, keep =
   return o; });
 T('UI-V4-ARCH-04', 'V4 Deck Architect: your own presets are saved by name (no commander or card lists), start a build again, rename, duplicate and delete, and are kept in the saved profile', a4.saved && a4.reset && a4.listed && a4.back && a4.dup && a4.ren && a4.del && a4.stored, JSON.stringify(a4));
 } catch (e) { QUIET = false; T('UI-V4-ARCH-04', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-BUD-01')) { try { if (SHARD) await RESET();
+// Realistic budgets (owner, 6 Dec 22:34): a strict $15 for Atraxa (herself $25) is named before building with the realistic
+// minimum and three ways out; "cheaper commanders" lists some; "cheapest" builds the cheapest deck that follows the plan,
+// and the draft says it is over budget (never quietly), with "Raise my budget to $X and keep it".
+const b1 = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1;
+  try {
+    S.draft = null; S.gen = {cmd:"Atraxa, Praetors' Voice", tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    Object.assign(archK().budget, {limit: 'total', total: 15, adherence: 'strict'}); openGenerate();
+    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), click = s => { const e = q(s); if (e) e.click(); return !!e; };
+    o.warn = /at least about \$\d+/.test(q('#arch-sum').textContent);
+    o.choices = [...q('#arch-sum').querySelectorAll('[data-act="arch-fix"]')].map(b => b.dataset.v.split('|')[1]).filter(x => /cheapest|cmd-cheaper|budget-up/.test(x)).length;
+    click('[data-act="arch-fix"][data-v$="|cmd-cheaper"]'); o.cheaper = M().querySelectorAll('#arch-cheaper [data-act="gen-pick"]').length;
+    click('[data-act="arch-fix"][data-v$="|cheapest"]'); o.cleared = !/at least about/.test(q('#arch-sum').textContent);
+    click('[data-act="gen-go"]'); await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 600 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200));
+    const d = S.draft; if (!d) return o; render(); await new Promise(r => setTimeout(r, 100));
+    const B = d.archLast && d.archLast.budget; o.cost = B && B.cost; o.over = B && B.over;
+    o.banner = !!document.querySelector('#arch-over') && /cheapest deck found/.test(document.querySelector('#arch-over').textContent);
+    o.staples = ['Sol Ring', 'Arcane Signet', 'Command Tower'].every(n => d.cards.some(e => e.n === n));
+    const r = document.querySelector('[data-act="arch-over-raise"]'); if (r) r.click(); await new Promise(r => setTimeout(r, 100));
+    o.raised = d.contract.budget.total === Math.ceil(B.cost) && !document.querySelector('#arch-over');
+  } finally { UP.arch = up0; S.gen = {}; S.draft = null; S.view = 'home'; render(); }
+  return o; });
+T('UI-V4-BUD-01', 'Realistic budgets: an impossible strict budget is named before building with ways out, cheaper commanders are listed, the cheapest deck is built and the draft says it is over budget; raising the budget keeps it', b1.warn && b1.choices === 3 && b1.cheaper > 0 && b1.cleared && b1.cost < 100 && b1.over > 0 && b1.banner && b1.staples && b1.raised, JSON.stringify(b1));
+} catch (e) { QUIET = false; T('UI-V4-BUD-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 QUIET = false; T('UI-ERR', 'No page errors during the run', !errs.length, errs.join(' | '));
 await page.screenshot({path:OUT + '/' + label + '-desktop.png', fullPage:false});
 fs.writeFileSync(OUT + '/' + label + '.json', JSON.stringify({build, at:new Date().toISOString(), results}, null, 1));

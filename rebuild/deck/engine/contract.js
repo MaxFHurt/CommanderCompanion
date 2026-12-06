@@ -284,9 +284,18 @@ function contractCheck(k, opts) {
       );
   });
   // strict budget the commander alone breaks
-  if (cmd && k.budget.limit === 'total' && k.budget.adherence === 'strict' && !k.budget.commanderOwned) {
-    const cc = (cmd.p || 0) + ((par && par.p) || 0);
-    if (cc > k.budget.total) add('budget-cmd', 'Your commander alone costs $' + cc.toFixed(2) + ', more than the strict budget of $' + k.budget.total + '.', [['budget-up', 'Raise the budget'], ['cmd-own', 'I own my commander'], ['flex', 'Make the budget flexible']]);
+  // (owner, 6 Dec 22:34: "minimum deck cost should be realistic. If a player can't afford the deck guide them to one they can
+  // or offer them the choice to generate the cheapest possible deck according to the gameplan")
+  if (cmd && k.budget.limit === 'total' && +k.budget.total > 0 && !k.budget.commanderOwned) {
+    const cc = (cmd.p || 0) + ((par && par.p) || 0),
+      tol = k.budget.adherence === 'strict' ? 0 : k.budget.tolerance == null ? 0.1 : +k.budget.tolerance,
+      cap = k.budget.total * (1 + tol);
+    if (cc > cap)
+      add(
+        'budget-cmd:' + cmd.n,
+        'Your commander alone costs $' + cc.toFixed(2) + ', more than your ' + (tol ? '' : 'strict ') + '$' + k.budget.total + ' budget. A deck for it costs at least about $' + archMinCost(k).toFixed(0) + '.',
+        [['cheapest', 'Build the cheapest deck that follows the plan'], ['cmd-cheaper', 'Show cheaper commanders with a similar plan'], ['budget-up', 'Raise the budget to $' + archMinUp(k)], ['cmd-own', 'I own my commander']]
+      );
   }
   // owned only with too small a library
   if (k.collection && k.collection.level === 4 && cmd) {
@@ -413,7 +422,7 @@ function archNote(d) {
   if (B)
     t.push(
       B.over > 0
-        ? 'It could not get under your ' + (B.strict ? 'strict ' : '') + '$' + B.total + ' budget: the cheapest build found costs $' + B.cost.toFixed(2) + '.'
+        ? 'Over budget: the cheapest deck found that follows the plan costs $' + B.cost.toFixed(2) + ', $' + B.over.toFixed(2) + ' over your ' + (B.strict ? 'strict ' : '') + '$' + B.total + ' budget.'
         : 'It costs $' + B.cost.toFixed(2) + (B.measure === 'value' ? ' in deck value' : ' out of pocket') + ' of your $' + B.total + ' budget.'
     );
   return t.length ? ' ' + t.join(' ') : '';
@@ -475,6 +484,45 @@ function archTypeFloor(d, want) {
   return out;
 }
 
+// ---------- Realistic budgets (owner, 6 Dec 22:34) ----------
+// A rough floor for a deck that still follows its plan: the commander plus what the cheapest builds spend on the other 99
+// cards. ARCH_FLOOR is measured (tools/tests/suite/v4/budget.js BUD-01, 6 Dec: the cheapest strict builds of five commanders
+// spend $4-7 on the other cards); the exact figure comes from the build itself (archBudget), shown after it.
+const ARCH_FLOOR = 5;
+function archMinCost(k) {
+  const c = find(k.commander),
+    p = k.partner ? find(k.partner) : null,
+    cc = k.budget && k.budget.commanderOwned ? 0 : ((c && c.p) || 0) + ((p && p.p) || 0);
+  return cc + ARCH_FLOOR;
+}
+// The budget to suggest when raising it: the floor, rounded up to the slider's steps.
+function archMinUp(k) {
+  const v = archMinCost(k),
+    st = v < 100 ? 5 : v < 500 ? 25 : 100;
+  return Math.ceil(v / st) * st;
+}
+// Cheaper commanders with a similar plan (the guide): same colours (or all but one), at most a quarter of the budget, sharing a strategy the
+// app detects for both (any, when the commander has none), most played first. [{n, p, shared: [theme keys]}]
+function archCheaper(k, n) {
+  const cmd = find(k.commander);
+  if (!cmd) return [];
+  const total = +(k.budget && k.budget.total) || 0,
+    maxP = Math.max(1, total * 0.25),
+    th = new Set(detectStrategy(cmd).themes || []),
+    nC = cmd.ci.length,
+    out = [];
+  for (const c of LIB) {
+    // the same colours, or all but one of them (a four-colour commander has few cheap peers)
+    if (c._n === cmd._n || !canLead(c) || (c.p || 0) > maxP || !c.ci.every(x => cmd.ci.includes(x)) || c.ci.length < Math.max(1, nC - 1)) continue;
+    let shared = [];
+    if (th.size) {
+      shared = (detectStrategy(c).themes || []).filter(t => th.has(t));
+      if (!shared.length) continue;
+    }
+    out.push({n: c.n, p: c.p || 0, r: c.r || 1e9, shared, same: c.ci.length === nC});
+  }
+  return out.sort((a, b) => b.same - a.same || b.shared.length - a.shared.length || a.r - b.r).slice(0, n || 5);
+}
 // ---------- V4 Phase 04 chunk 3: the budget at every price level ----------
 // A contract with a total: the deck is fitted to it (fitBudget: the card whose cheaper stand-in loses the least strength per
 // dollar saved goes first), then money left under the total is spent (archSpend: the upgrade with the most strength per dollar

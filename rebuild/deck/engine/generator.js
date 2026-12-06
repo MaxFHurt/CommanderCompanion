@@ -1353,9 +1353,12 @@ function fitBudget(d, total, own, steps) {
       }
       return subs.get(c._k);
     };
+  // Deck Architect builds never give up Sol Ring, Arcane Signet or Command Tower to the budget (owner's rule, 6 Dec: "we
+  // shouldnt be losing critical cards like sol ring ever"); the old Budget path is unchanged here
+  const keepCore = !!(d.contract && d.contract.v === 2);
   while (left > total && cmdOnly < total && guard-- > 0) {
     const paid = d.cards
-      .filter(e => !e.l && !isBasic(e.n) && !own.has(norm(e.n)))
+      .filter(e => !e.l && !isBasic(e.n) && !own.has(norm(e.n)) && !(keepCore && CORE.has(norm(e.n))))
       .map(e => ({e, c: find(e.n)}))
       .filter(x => x.c && x.c.p > 0)
       .sort((a, b) => b.c.p - a.c.p)
