@@ -240,3 +240,9 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - Strict $100 + owned only with a small library: the clash shows; Build is refused until a way out is chosen; the built deck has no unowned card and costs at most $100. Emulated: UI-V4-ARCH-01 pass.
 - Advanced (folded; heading counts changed settings): rules by card type (type buttons, universe, set codes, 0-4, remove; Add a rule), card sets for the whole deck, colour emphasis per commander colour, 12 priorities with Maximize All, infinite combos Off / Allowed / Wanted, bracket, most per card, printings, when rules clash, cards it must include / leave out. iPhone with a rule open: fits the width (UI-V4-ARCH-02); every control reaches the built deck (UI-V4-ARCH-03).
 - Your presets: type a name, Save as preset; it appears under Your presets; tapping it brings the settings back; Rename, Duplicate, Delete work; still there after reopening the app (profile version 2). Emulated: UI-V4-ARCH-04 pass.
+
+## Printing chips (V4 Phase 08)
+- Review tab of a Spider-Man deck: rows show small chips ("On theme", "Theme version +$x", "Cheaper printing −$x"); basics and cards with no theme printing show none. Chips wrap under the name and never widen the page.
+- Tap a chip: the card window opens with "Use theme version · $x (+$y)" at the top of the printings, theme printings tagged, "Use all of Marvel" / "Only Spider-Man", and "Prices are daily market estimates (TCGplayer via Scryfall)." Tap Use theme version: the row says "On theme".
+- Buy List, "Added by you": each row offers "Cheapest $x" / "On theme $y (+$z)"; the heading shows what on-theme printings add; Export puts "[SET] number" only on theme picks.
+- Emulated 6 Dec (Chromium): 1300x900 and iPhone 393 wide, page width at most 392 with chips (printchips-ui.mjs PUI-01..15, merged with the Review branch).
