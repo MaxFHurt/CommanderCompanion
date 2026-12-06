@@ -67,7 +67,18 @@ function gen(name, tier) {
         dpay: R.discardPay.test(o), loot: R.loot.test(o), donly: R.discardOnly.test(o), ctr: R.counterSrc.test(o), prol: R.proliferate.test(o), draw: tg.roles.has('draw') || R.draw.test(o)}; });
     let ev = null; try { const e = evaluateDeck(d); ev = {total: e.total, exact: e.exact, parts: e.parts}; } catch (err) { ev = {err: String(err)}; }
     const P = planOf(d), ch = P.chains.slice(0, 3).map(x => x.id + (x.thin ? '(thin ' + x.thin + ')' : '') + ' E' + x.E.toFixed(1) + '/P' + x.P.toFixed(1));
-    return JSON.stringify({aims: d.aims, ms, n: d.cards.reduce((a, e) => a + (e.q || 1), 0), rows, ev, chains: ch, facts: planFacts(find(__n)).map(f => f.code)}); })()`));
+    let wc = null; try { if (typeof winCheck === 'function') { const w = winCheck(d); wc = {ok: w.ok, n: w.routes.length, kinds: w.routes.map(r => r.kind), text: w.text}; } } catch (err) { wc = {err: String(err)}; }
+    return JSON.stringify({wc, aims: d.aims, ms, n: d.cards.reduce((a, e) => a + (e.q || 1), 0), rows, ev, chains: ch, facts: planFacts(find(__n)).map(f => f.code)}); })()`));
+}
+// players' agreement: how much of the deck's nonland cards the commander's players run (its EDHREC page), an outside check that
+// does not come from the engine's own score; measured also when the deck was built without the page (NOEDH)
+const fs = require('fs');
+function players(name) {
+  const f = [path.resolve(__dirname, '../../snapshot/edhrec/' + H.slug(name) + '.json'), path.resolve(__dirname, '../../data2/edhrec/' + H.slug(name) + '.json')].find(fs.existsSync);
+  if (!f) return null;
+  const j = JSON.parse(fs.readFileSync(f)), m = new Map();
+  ((j.container && j.container.json_dict && j.container.json_dict.cardlists) || []).forEach(L => (L.cardviews || []).forEach(v => { if (v.name && v.potential_decks) m.set(v.name, Math.max(m.get(v.name) || 0, v.num_decks / v.potential_decks)); }));
+  return m;
 }
 let fails = 0, total = 0;
 for (const b of B) {
@@ -75,11 +86,14 @@ for (const b of B) {
   if (process.env.NOEDH) run(`EDH={key:'',map:null,decks:0,state:'fail'}`); else H.edh(b.n);
   for (const tier of TIERS) {
     const g = gen(b.n, tier), spells = g.rows.filter(x => !x.land);
+    const pm = players(b.n), agr = pm ? (() => { const v = spells.map(x => pm.get(x.n) || pm.get(String(x.n).split(' // ')[0]) || 0); return {mean: +(v.reduce((a, x) => a + x, 0) / Math.max(1, v.length)).toFixed(3), n20: v.filter(x => x >= 0.2).length}; })() : null;
     const res = b.checks.map(([what, f, op, v]) => { const got = f(spells, g.rows); const ok = op === 'info' ? null : op === '>=' ? got >= v : got <= v; return {what, got: +(+got).toFixed(1), op, v, ok}; });
+    if (g.wc && !g.wc.err) res.push({what: 'win check (2+ routes, or 1 and 2 tutors): ' + g.wc.kinds.join(', '), got: g.wc.n, op: '>=', v: 2, ok: g.wc.ok});
     for (const r of res) if (r.ok !== null) { total++; if (!r.ok) fails++; }
-    if (JSONOUT) { console.log(JSON.stringify({cmd: b.n, tier, noedh: !!process.env.NOEDH, aims: g.aims, ms: g.ms, cards: g.n, score: g.ev, chains: g.chains, facts: g.facts, checks: res})); continue; }
-    console.log(`\n${b.n} [${b.k}] ${tier}${process.env.NOEDH ? ' no-EDHREC' : ''}: ${g.n} cards, ${(g.ms / 1000).toFixed(0)} s, aims ${g.aims.join(',') || '-'}, score ${g.ev && g.ev.total} (${g.ev && g.ev.exact})`);
+    if (JSONOUT) { console.log(JSON.stringify({cmd: b.n, tier, win: g.wc, noedh: !!process.env.NOEDH, aims: g.aims, ms: g.ms, cards: g.n, score: g.ev, players: agr, chains: g.chains, facts: g.facts, checks: res})); continue; }
+    console.log(`\n${b.n} [${b.k}] ${tier}${process.env.NOEDH ? ' no-EDHREC' : ''}: ${g.n} cards, ${(g.ms / 1000).toFixed(0)} s, aims ${g.aims.join(',') || '-'}, score ${g.ev && g.ev.total} (${g.ev && g.ev.exact})` + (agr ? `, players' agreement ${agr.mean} (${agr.n20} cards in 20%+ of decks)` : ''));
     console.log('  chains: ' + (g.chains.join('; ') || 'none') + ' | commander facts: ' + g.facts.join(' '));
+    if (g.wc && g.wc.text) console.log('  ' + g.wc.text);
     for (const r of res) console.log('  ' + (r.ok === null ? 'INFO' : r.ok ? 'PASS' : STRICT ? 'FAIL' : 'GAP ') + ' ' + r.what + ': ' + r.got + (r.op === 'info' ? '' : ' (want ' + r.op + ' ' + r.v + ')'));
   }
 }

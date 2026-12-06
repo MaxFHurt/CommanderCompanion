@@ -1389,6 +1389,14 @@ function setCommander(d, name) {
     const st = detectStrategy(c, d);
     d.tribe = st.tribe || d.tribe || '';
     if (!d.aims.length) d.aims = st.themes.slice(0, 3);
+    // V4 (UP.stratOpt): the commander's own engine leads (up to two options of strength 3+), then the themes read as before
+    if (UP.stratOpt && typeof strategyOptions === 'function' && !d.aimLocked) {
+      const so = strategyOptions(c).filter(x => x.strength >= 3).slice(0, 2).map(x => x.key);
+      if (so.length) {
+        const twin = new Set(so.map(k => PLAN_TWIN[k.slice(5)]).filter(Boolean));
+        d.aims = so.concat(d.aims.filter(k => !so.includes(k) && !twin.has(k))).slice(0, 3);
+      }
+    }
     d.colors = c.ci.slice();
   }
 }

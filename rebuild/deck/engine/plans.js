@@ -361,6 +361,15 @@ function planList(d) {
 function planAim(c, key) {
   const ch = CHAINS.concat(CHAINS_V4).find(x => 'plan:' + x.id === key);
   if (!ch || !c) return 0;
+  // V4 ledger (UP.ledger): a legendary-spells plan wants coloured legendary spells (its subjects; the type is the reason); a re-cast
+  // or blink plan wants targets worth replaying, and a bounce or blink card only when it repeats (a one-shot spell pays a card)
+  if (UP.ledger && ch.id === 'legendary') return planFacts(c).some(f => f.code === 'gcamgo') ? (/\{[^}]*[WUBRG][^}]*\}/.test(String(c.m || '').split(' // ')[0]) ? UP.ledLegW : 0.3 * UP.ledLegW) : 0;
+  if (UP.ledger && (ch.id === 'recast' || ch.id === 'blink')) {
+    const f = planFacts(c).filter(x => x.src !== 'y'), en = f.filter(x => ch.E.test(x.code)), pay = f.some(x => ch.P.test(x.code));
+    const ve = en.some(x => x.code[5] === '1') ? 0.7 : 0,
+      vp = pay ? (ch.id === 'blink' ? Math.min(1, 0.4 + enterVal(c) / UP.ledCard) : recastNet(c) >= -1 ? 1 : recastNet(c) >= -2.5 ? 0.5 : 0.2) : 0;
+    return Math.max(ve, vp);
+  }
   let v = 0;
   for (const f of planFacts(c)) if (ch.E.test(f.code) || ch.P.test(f.code)) v = Math.max(v, f.src === 'y' ? 0.5 : f.code[5] === '1' ? 1 : 0.7);
   return v;
@@ -369,4 +378,59 @@ const planLabel = key => (CHAINS.concat(CHAINS_V4).find(x => 'plan:' + x.id === 
 function planDesc(key) {
   const ch = CHAINS.concat(CHAINS_V4).find(x => 'plan:' + x.id === key);
   return ch ? 'A game plan read from your deck’s cards: cards that ' + ch.en + ' set off cards that ' + ch.pay + '. Suggestions lean toward cards on either side.' : '';
+}
+// ===== Strategy options (V4 Phase 03 chunk 5, UP.stratOpt; design https://claude.ai/artifact/Wu86NsFdqKake9Ap1vRBR6 section 8) =====
+// What a commander's own text, on every face, sets up: [{key: 'plan:<id>', label, strength, why}], strongest first. A granted
+// cost (web-slinging, convoke …) is an engine on its own (strength 4); a chain the commander sits on from its own text counts 2
+// when it repeats and 1 once, plus 1 when it sits on both sides. Only options of strength 3 or more lead a new deck's aims
+// (setCommander), so a commander with a plain enter trigger keeps the themes read as before. Needs the ledger (UP.ledger).
+function strategyOptions(c) {
+  if (!c || !UP.ledger) return [];
+  const f = planFacts(c).filter(x => x.src !== 'y'), out = [], g = planCost(c);
+  for (const ch of chainsOn()) {
+    const e = f.filter(x => ch.E.test(x.code)), p = f.filter(x => ch.P.test(x.code));
+    let st = 0;
+    if (e.length) st += e.some(x => x.code[5] === '1') ? 2 : 1;
+    if (p.length) st += p.some(x => x.code[5] === '1') ? 2 : 1;
+    if (e.length && p.length) st += 1;
+    if (ch.id === 'legendary' && g.some(x => x.cls === 'g')) st = 4;
+    // web-slinging or ninjutsu granted: the commander supplies the returns, so the re-cast plan is its targets
+    if (ch.id === 'recast' && g.some(x => x.kw === 'web-slinging' || x.kw === 'ninjutsu')) st = Math.max(st, 3);
+    if (st) out.push({key: 'plan:' + ch.id, label: ch.label, strength: st, why: (p.length ? 'it ' + ch.pay : 'it ' + ch.en)});
+  }
+  return out.sort((a, b) => b.strength - a.strength);
+}
+// ===== Win check (V4 Phase 03 chunk 6, UP.winChk read-out; design https://claude.ai/artifact/Wu86NsFdqKake9Ap1vRBR6 section 7) =====
+// The deck's distinct ways to end a game, each counted only when its supports are in the deck: {ok, routes: [{kind, label,
+// cards, support, missing}], text}. ok: two routes or more, or one route and two tutors. A read-out only: the score is unchanged.
+const DRAIN_RE = /each opponent loses (?:\d+|x|that much) life|deals? (?:\d+|x|that much) damage to each opponent|target (?:player|opponent) loses (?:\d+|x) life/i;
+function winCheck(d) {
+  if (!d) return {ok: false, routes: [], text: ''};
+  const cmd = [d.commander, d.partner].filter(Boolean).map(find).filter(Boolean),
+    rows = (d.cards || []).map(e => find(e.n)).filter(c => c && !tags(c).land),
+    all = cmd.concat(rows), routes = [], P = planOf(d);
+  const ident = cmd.length ? [...new Set([].concat(...cmd.map(c => c.ci)))] : [];
+  // 1. a complete winning combo
+  const cb = typeof COMBOS !== 'undefined' && COMBOS.list && COMBOS.list.length ? combosOf(d, ident) : {full: []};
+  const wins = cb.full.filter(x => x.win);
+  if (wins.length) routes.push({kind: 'combo', label: 'Combo: ' + wins[0].names.join(' + '), cards: wins[0].names, support: wins.length, missing: ''});
+  // 2. finishers by text (mass pump, extra combats, win the game …): one is a route, as the score counts them
+  const fin = all.filter(finByText);
+  if (fin.length) routes.push({kind: 'finisher', label: 'Finishers: ' + fin.slice(0, 3).map(c => c.n).join(', '), cards: fin.map(c => c.n), support: fin.length, missing: ''});
+  // 3. drain fed by a working chain: 3+ drain cards and a detected chain that is not thin on its feeding side
+  const drain = all.filter(c => DRAIN_RE.test(c.o || '') && !finByText(c)), fed = P.chains.find(x => x.thin !== 'enablers' && x.strength >= 3);
+  if (drain.length >= 3) routes.push({kind: 'drain', label: 'Drain with ' + drain.slice(0, 2).map(c => c.n).join(' and ') + (fed ? ', fed by ' + fed.label.toLowerCase() : ''), cards: drain.map(c => c.n), support: drain.length, missing: fed ? '' : 'a chain that keeps the drain cards triggering'});
+  // 4. commander damage: a commander with power 5+ and evasion, and 6+ equipment, auras or pump spells for it
+  const vol = rows.filter(c => /\bEquipment\b|\bAura\b/.test(frontType(c)) || /target creature (?:gets|gains) \+\d/i.test(c.o || '')).length;
+  for (const c of cmd) if ((parseInt(String(c.pt || '').split('/')[0], 10) || 0) >= 5 && /flying|trample|can't be blocked|menace|shadow/i.test(c.o || '') && vol >= 6)
+    routes.push({kind: 'commander', label: 'Commander damage with ' + c.n, cards: [c.n], support: vol, missing: ''});
+  // 5. big threats: bodies of power 6+ with evasion or 8+ count half each; two make a route
+  const big = rows.filter(c => isFinisher(c) && !finByText(c));
+  if (big.length >= 4) routes.push({kind: 'threats', label: 'Big threats: ' + big.slice(0, 3).map(c => c.n).join(', '), cards: big.map(c => c.n), support: big.length / 2, missing: ''});
+  const tut = rows.filter(c => tags(c).roles.has('tutor')).length,
+    ok = routes.length >= 2 || (routes.length === 1 && tut >= 2);
+  const text = routes.length
+    ? (ok ? 'How this deck wins: ' : 'Only one way to win: ') + routes.map((r, i) => (routes.length > 1 ? i + 1 + '. ' : '') + r.label + (r.missing ? ' (missing ' + r.missing + ')' : '')).join(' ') + (ok ? '' : routes.length === 1 && tut < 2 ? '. Add a second way to win, or tutors to find this one.' : '')
+    : 'No clear way to win yet: add finishers, a combo, or payoffs that drain or overrun.';
+  return {ok, routes, tutors: tut, text};
 }
