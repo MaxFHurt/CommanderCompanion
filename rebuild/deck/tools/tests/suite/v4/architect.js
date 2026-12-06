@@ -52,5 +52,24 @@ for (const [n, tier] of [["Atraxa, Praetors' Voice", 'apex'], ['Ghalta, Primal H
   const hit = g.d.cards.filter(e => ['Sol Ring', 'Arcane Signet', 'Command Tower'].includes(e.n));
   T('ARH-08', 'excluded cards stay out', !hit.length && L.count(g.d) === 100, hit.map(e => e.n).join(', ') + ' ' + L.count(g.d) + ' cards');
 }
+// ARH-09..12: the budget at every price level (chunk 3; S06)
+const KB = (total, adherence, measure) => { const k = K('balanced'); Object.assign(k.budget, {limit: 'total', total, adherence, measure: measure || 'outOfPocket'}); return k; };
+for (const tier of ['apex', 'mid']){
+  const g = L.gen("Atraxa, Praetors' Voice", {tier, contract: KB(100, 'strict')}), B = g.d.archLast.budget, c = L.cost(g.d);
+  T('ARH-09', 'strict $100 at ' + tier + ': never over, legal size', B && B.cost <= 100 && c <= 100 && L.count(g.d) === 100, JSON.stringify(B) + ' lib cost $' + c);
+}
+{
+  const g = L.gen('Edgar Markov', {tier: 'apex', contract: KB(300, 'flexible')}), B = g.d.archLast.budget;
+  T('ARH-10', 'flexible $300 at Apex: within the 10% tolerance', B && B.cost <= 330 && B.cap === 330 && L.count(g.d) === 100, JSON.stringify(B));
+  const m = L.gen('Ghalta, Primal Hunger', {tier: 'apex', contract: KB(400, 'strict')}), B2 = m.d.archLast.budget;
+  T('ARH-11', 'the budget is used, not undershot: Ghalta, Apex, strict $400 ends between $360 and $400', B2 && B2.cost >= 360 && B2.cost <= 400, JSON.stringify(B2));
+}
+{
+  const own = []; const pd = L.H.retail('tramplesaurus-rex'); pd.cards.forEach(e => own.push(e.n));
+  const a = L.gen('Ghalta, Primal Hunger', {tier: 'mid', own, contract: KB(150, 'strict', 'outOfPocket')}), b = L.gen('Ghalta, Primal Hunger', {tier: 'mid', own, contract: KB(150, 'strict', 'value')});
+  const va = a.d.archLast.budget, vb = b.d.archLast.budget;
+  X.__d = b.d; const valB = run('deckCost(Object.assign({}, __d, {budget: {cmdOwned: false}}), new Set())');
+  T('ARH-12', 'deck value counts owned cards too: the value build stays under $150 at full price', vb && valB <= 150.01 && vb.measure === 'value' && va.measure === 'outOfPocket', 'out of pocket ' + JSON.stringify(va) + ' / value ' + JSON.stringify(vb) + ' full price $' + valB);
+}
 console.log(res.filter(Boolean).length + ' passed, ' + res.filter(x => !x).length + ' failed');
 process.exitCode = res.every(Boolean) ? 0 : 1;

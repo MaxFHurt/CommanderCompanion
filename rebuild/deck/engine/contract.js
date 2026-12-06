@@ -281,7 +281,7 @@ function archCompletes(c, d) {
 // today's "Preferred set" bonus (FILT_W). A required row (4) also pushes a little, like Flexible, so the type it governs keeps
 // its share of the deck instead of giving way to cards the rule does not touch. Measured on Peter Parker (Apex, Marvel
 // creatures required; 6 Dec): no push 1 creature, 0.5 29, 1 41, 1.5 49; no rule at all 13; today's whole-deck Only rule 34.
-// The level-4 push awaits the owner's pick (0.5 recommended).
+// Owner's pick, 6 Dec 20:42: the light push (0.5).
 const ARCH_ROWW = [0, 0.5, 1, 1.5, 0.5];
 function archBonus(c, d) {
   const k = d.contract;
@@ -342,6 +342,80 @@ function archEnforce(d) {
   const size = d.format === 'commander' ? 99 - (d.partner ? 1 : 0) : 60;
   out.short = Math.max(0, size - d.cards.reduce((s, e) => s + (e.q || 1), 0));
   return out;
+}
+
+// ---------- V4 Phase 04 chunk 3: the budget at every price level ----------
+// A contract with a total: the deck is fitted to it (fitBudget: the card whose cheaper stand-in loses the least strength per
+// dollar saved goes first), then money left under the total is spent (archSpend: the upgrade with the most strength per dollar
+// first). Out of pocket (default) counts what the player still has to buy: owned cards, basics and an owned commander are
+// free. Deck value counts every card, owned or not, the commander included. Strict never ends over the total: if it can't be
+// met the result says by how much (the page asks; never silently over). Flexible may end up to its tolerance over.
+function archBudget(d, own) {
+  const b = d.contract && d.contract.budget;
+  if (!b || b.limit !== 'total' || !(+b.total > 0)) return null;
+  const value = b.measure === 'value',
+    ownU = value ? new Set() : own || new Set(),
+    total = +b.total,
+    tol = b.adherence === 'strict' ? 0 : b.tolerance == null ? 0.1 : +b.tolerance,
+    cap = Math.round(total * (1 + tol) * 100) / 100;
+  d.budget = Object.assign({}, d.budget, {total, cmdOwned: value ? false : !!b.commanderOwned});
+  let cost = fitBudget(d, total, ownU, 400);
+  if (cost < total) cost = archSpend(d, total, ownU);
+  d.budget.cmdOwned = !!b.commanderOwned;
+  d.budget.cost = cost;
+  return {cost, total, cap, over: Math.max(0, Math.round((cost - cap) * 100) / 100), strict: b.adherence === 'strict', measure: value ? 'value' : 'outOfPocket'};
+}
+// Spend what is left under the total: one card at a time gives way to a stronger card that does the same job, the upgrade
+// with the most strength gained per extra dollar first, never past the total or the price level's per-card cap. Required,
+// locked and owned-only rules hold (the pool is mustOk's). Returns the new cost.
+function archSpend(d, total, own) {
+  const ctx = ctxOf(d),
+    vm = new Map(),
+    val = x => {
+      if (!vm.has(x._k)) vm.set(x._k, baseScore(x, d, ctx).s);
+      return vm.get(x._k);
+    },
+    cost = x => (own.has(x._n) ? 0 : x.p || 0),
+    tier = TIERS[d.tier] ? d.tier : 'apex',
+    req = new Set(((d.contract && d.contract.required) || []).map(norm)),
+    used = new Set(d.cards.map(e => norm(e.n)).concat([norm(d.commander), norm(d.partner || '')])),
+    dis = new Set((d.dismissed || []).map(norm)),
+    pool = LIB.filter(
+      x => !isBasic(x.n) && x.p != null && legalIn(x, d.format) && x.ci.every(k => ctx.ident.includes(k)) && mustOk(x, d) && !dis.has(x._n) && underCap(x.p, tier)
+    ),
+    ups = new Map(),
+    upsOf = c => {
+      if (!ups.has(c._k)) {
+        const same = sameJobAs(c, d, ctx),
+          vc = val(c);
+        ups.set(c._k, pool.filter(y => y._n !== c._n && val(y) > vc && same(y)));
+      }
+      return ups.get(c._k);
+    };
+  let left = total - deckCost(d, own),
+    guard = 80;
+  while (left > 0.5 && guard-- > 0) {
+    let best = null;
+    for (const e of d.cards) {
+      const x = find(e.n);
+      if (!x || e.l || isBasic(e.n) || req.has(x._n) || tags(x).land) continue;
+      const px = cost(x),
+        vx = val(x);
+      for (const y of upsOf(x)) {
+        if (used.has(y._n)) continue;
+        const extra = cost(y) - px;
+        if (extra > left) continue;
+        const g = (val(y) - vx) / Math.max(0.5, extra);
+        if (!best || g > best.g) best = {e, y, g};
+      }
+    }
+    if (!best) break;
+    cutCard(d, best.e.n, 1);
+    addCard(d, best.y.n, 1);
+    used.add(best.y._n);
+    left = total - deckCost(d, own);
+  }
+  return deckCost(d, own);
 }
 
 // ---------- V4 Buy List: the cart (owner, 6 Dec: "Export Confirmed Purchases" for TCGplayer Mass Entry) ----------

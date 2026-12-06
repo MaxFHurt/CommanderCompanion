@@ -1273,9 +1273,12 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
       delete nd.plan;
       nd.tier = fill;
       if (fill !== 'apex' && UP.tierPolish) yield* polishDeckG(nd, 0);
-      if (fill === 'budget' && nd.budget && nd.budget.total > 0) fitBudget(nd, nd.budget.total, ownAll || new Set());
+      if (!arch && fill === 'budget' && nd.budget && nd.budget.total > 0) fitBudget(nd, nd.budget.total, ownAll || new Set());
     }
-    if (arch) nd.archLast = archEnforce(nd); // hard rules checked on the finished deck; what was cut and any shortfall
+    if (arch) {
+      nd.archLast = archEnforce(nd); // hard rules checked on the finished deck; what was cut and any shortfall
+      nd.archLast.budget = archBudget(nd, ownAll || new Set()); // the contract's budget, at every price level
+    }
     return {n, k};
   } finally {
     upgradePaths.own = own0;
@@ -1301,7 +1304,7 @@ function deckCost(d, own) {
 // dollar saved. With no cheaper stand-in left, the priciest card gives way to a basic land (ten at most, so the deck is not
 // gutted to reach an impossible total). The player's own seeds stay.
 const BASIC_OF = {W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest'};
-function fitBudget(d, total, own) {
+function fitBudget(d, total, own, steps) {
   own = own || new Set();
   const ctx = ctxOf(d),
     vm = new Map(),
@@ -1318,7 +1321,7 @@ function fitBudget(d, total, own) {
   // the commander alone over the budget: nothing in the 99 can fix that, so the deck is left as built
   const cmdOnly = deckCost({cards: [], commander: d.commander, partner: d.partner, budget: d.budget}, own);
   let left = deckCost(d, own),
-    guard = 150,
+    guard = steps || 150,
     lands = 10;
   // each card's cheaper stand-ins, found once: [card, its price, its strength]
   const subs = new Map(),
