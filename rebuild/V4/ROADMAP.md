@@ -17,7 +17,7 @@ Planned, Deferred (needs separate owner authorization).
 | 10 Deck optimization | Planned | Upgrades on the contract; proposals as draft revisions with compare | Confirmed deck never overwritten without Confirm |
 | 11 App simplification | Planned | Deck-first top bar, Drafts, shared card row and chips, root forwarder | Every old feature reachable |
 | 12 Gameplay navigation | Test Deck built (branch claude/project-thread-mkd0o1, not live) | Test Deck via `cc.return` + player-setup `params.seats`; Play; Continue game | Game suites identical to baseline |
-| 13 Deck Builder validation | Planned | 24 V4 scenarios, benchmarks vs baseline, migrations, iPhone/iPad | Audit section 13 criteria |
+| 13 Deck Builder validation | Planned | 24 V4 scenarios, benchmarks vs baseline, migrations, iPhone/iPad; **last step: every version players see says 1.0** (see "Version 1.0" below) | Audit section 13 criteria |
 | 14 Gameplay overhaul | Deferred | Owner to scope (paused card work resumes here) | Owner authorization |
 | 15 Interface stabilization | Deferred | | Owner authorization |
 | 16 Tutorial framework | Deferred | | Owner authorization |
@@ -51,3 +51,12 @@ Chunks (each small, released in a batch with its tests):
 2. Label the existing export Compare Options; confirmed-purchase state on Buy List rows (chosen swap per slot, unchosen stay in Compare).
 3. Export Confirmed Purchases (Mass Entry lines), per deck and across the decks marked "keep assembled", owned copies subtracted once.
 4. Printing on cart lines: `[SET] CN` when the entry has an exact printing and the set code is safe; otherwise a "pick printing" flag in the export header and on the row. Finishes in Phase 08 printing data.
+
+## Version 1.0 (owner, 6 Dec 2026: "When the current work is done every version of the app should say 1.0")
+
+Final step of Phase 13, one release stamp at the end of this cycle. Places a version is shown today:
+1. Game home screen footer: `src/ui/screens/landing.js` "Commander Companion • ${VERSION}" (VERSION = `1.0.0-rebuild.N`, src/version.js).
+2. Game Settings: `src/ui/settings-modal.js` "Commander Companion ${VERSION} • ${BUILD_DATE}".
+3. Deck Builder settings/about: `deck/ui/boot.js` shows `window.VERSION (build N)`, e.g. "0.9.84 (build 229)" (deck/index.html, deck/version.json).
+4. Not shown on screen but carries the version: bug-report text (settings-modal reportText), `build.json` (the update check compares it with VERSION to reload stale copies), `deck/version.json`, the service-worker cache name.
+Internal build numbers stay for update checks and cache-busting; what players read becomes "1.0". Open: exact wording (see DECISIONS.md).
