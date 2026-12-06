@@ -66,10 +66,10 @@ const {ctx, page} = await open({width: 1300, height: 900});
 const a = await mkDeck(page);
 ok(a.ix, 'PUI-01', 'the universe data loads in the page', JSON.stringify(a));
 const sol = (a.chips['Sol Ring'] || []).join();
-const spSol = F.prints['Sol Ring'].filter(r => r.set === 'sld' && (r.cn === '1988' || r.cn === '1993')).map(r => r.usd), chSol = Math.min(...F.prints['Sol Ring'].filter(r => r.usd != null).map(r => r.usd));
+const spSol = F.prints['Sol Ring'].filter(r => r.set === 'sld' && (r.cn === '1988' || r.cn === '1993')).map(r => r.usd), chSol = Math.round((await page.evaluate(() => find('Sol Ring').p)) * 100);   // the app's cheapest-printing estimate (its card data)
 ok(sol === 'Theme version +$' + ((Math.min(...spSol) - chSol) / 100).toFixed(2), 'PUI-02', 'Sol Ring row: "Theme version +$x" from real prices (scenario 14)', JSON.stringify(a.chips));
-const spideyRow = Object.keys(a.chips).find(n => /^Spider-Man|Mary Jane|Aunt May/.test(n));
-ok(spideyRow && a.chips[spideyRow].join() === 'On theme', 'PUI-03', 'a Spider-Man card\'s own printing: "On theme"', JSON.stringify(a.chips));
+const sp = ['Spider-Man, Brooklyn Visionary', 'Mary Jane Watson', 'Aunt May'].filter(n => a.has.includes(n));
+ok(sp.length === 3 && sp.every(n => (a.chips[n] || []).join() === 'On theme'), 'PUI-03', 'Spider-Man cards in their cheapest printing: "On theme" (Aunt May\'s is from Marvel Super Heroes Commander)', JSON.stringify(a.chips));
 ok(!a.chips['Llanowar Elves'] && !a.chips['Forest'], 'PUI-04', 'no chip where nothing is to be said (no theme printing; basics)', JSON.stringify(a.chips));
 ok(posts > 0 && posts <= 2, 'PUI-05', 'prices come in one or two batched requests, not one per card', posts);
 // tap the chip: the card window opens with the theme version

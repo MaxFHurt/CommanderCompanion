@@ -200,9 +200,11 @@ for (const id of ids) {
   const hit = name => charKey(name).some(k => keys.has(k) || (re && re.test(k)));
   const par = parentOf(id);
   for (const [oid, us] of cardU) {
-    if (us.has(id) || !us.has(par) || !hit(nameOf.get(oid))) continue;
+    if (!us.has(par) || !(us.has(id) || hit(nameOf.get(oid)))) continue;
     us.add(id);
-    byOid.get(oid).filter(p => !p.fl && uni.has(p.k) && uni.get(p.k).has(par)).forEach(p => add(p, id, 'character'));
+    // every printing of the card that shows it as itself in a parent product shows the sub-universe too (Aunt May in
+    // Marvel Super Heroes Commander is still Aunt May)
+    byOid.get(oid).filter(p => !p.fl && uni.has(p.k) && uni.get(p.k).has(par) && !uni.get(p.k).has(id)).forEach(p => add(p, id, 'character'));
   }
   for (const p of P) if (p.fl && uni.has(p.k) && uni.get(p.k).has(par) && hit(p.fl)) add(p, id, 'character');
   chars[id] = [...keys].sort();
