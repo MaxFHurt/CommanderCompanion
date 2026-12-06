@@ -25,9 +25,9 @@ Redundant, Investigate. Update a row when a phase changes it, with the build.
 | Guided vs Apex | price levels + strFinish | Partial | 05 |
 | Combo allow / forbid | combos read for win routes only | Missing | 04-05 |
 | Proposal before saving | draft slot S.draft; auto-saves removed in Phase 02 | Improve | 02, 06 |
-| Per-card review actions | lock, no-have, lack, rm, dismiss, print, swap | Improve | 06 |
-| Refill to 100 | fill → fillDeck | Partial | 07 |
-| Final confirmation | draft Save / Discard | Missing | 06 |
+| Per-card review actions | Review tab (ui/review.js): Accept, Lock, Replace, I don't own (4 ways), I own, Remove; filters, bulk; state e.rv / e.l | Built (Phase 06) | 06 |
+| Refill to 100 | engine/review.js refillPlan (keeps cards, restores lost jobs, budget left, contract, staples, never rejected; conflicts with choices) | Built (Phase 07) | 07 |
+| Final confirmation | Confirm & Save sheet (reviewSummary): section 22 items; short/illegal decks save only as unfinished | Built (Phase 06) | 06 |
 | Undo, history | undoLast, openHistory, ver-restore | Reusable | |
 | Printing choice | printings list, print-cheap, PRINT.map, entry pid | Improve | 08 |
 | Status chips | set/rarity tag, On the Buy List, You own this, GC | Partial | 08 |
@@ -37,7 +37,7 @@ Redundant, Investigate. Update a row when a phase changes it, with the build.
 | Existing-deck optimization | Upgrades tab, Fix menus, power bar, Compare, Regenerate | Reusable | 10 |
 | Card search | Search screen | Reusable | |
 | Brackets and legality | BRACKETS, validateDeck, cisweep | Reusable | |
-| Test Deck into gameplay | none (cc.return + player-setup params.seats can carry it) | Missing | 12 |
+| Test Deck into gameplay | deck/ui/companion.js ccTestDeck: saved deck's bar → Guided Play Player Setup, deck in seat 1 (cc.return + params.seats, no game edits) | Built (Phase 12) | 12 |
 | Plan facts for double-faced commanders | every face is read; static grants such as "has web-slinging" are not recognised | Extend (needs owner OK: changes scores) | 03 |
 
 Game app (`src/`, frozen): Table Tracker, Guided Play, Free Play, local/hosted/online multiplayer, host tools, Ask the Judge,

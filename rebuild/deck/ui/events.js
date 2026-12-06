@@ -482,12 +482,16 @@ function handleAct(act, v, n, pArg, cutArg) {
   let changed = true;
   if (manaCheck(d, act, v, n)) return;
   if (UP.arch && String(act).startsWith('arch-')) return archAct(act, v, n); // V4 Deck Architect (ui/architect.js)
+  if (/^(rv-|confirm-)/.test(act) && typeof reviewAct === 'function' && reviewAct(act, v, n, d)) return; // V4 Deck Review (ui/review.js)
   switch (act) {
     case 'cc-home':
       ccOpen();
       return;
     case 'cc-profile':
       ccOpen('profile');
+      return;
+    case 'test-deck':
+      ccTestDeck(S.profile.decks.find(x => x.id === v) || d);
       return;
     case 'go-back':
       if (SPOT_N > 0) {
@@ -2717,7 +2721,7 @@ function restoreSpot() {
     S.view = 'decks';
     S.open = true;
     S.tab = u.tab || null;
-  } else if (['home', 'decks', 'search', 'profile', 'buy', 'library'].includes(u.view)) {
+  } else if (['home', 'decks', 'deck', 'search', 'profile', 'buy', 'library'].includes(u.view)) {
     S.view = u.view;
     S.open = false;
   }

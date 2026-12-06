@@ -123,7 +123,8 @@ if (on(11) || on(12) || on(13)){
   const nl = nonland(f0), rej = nl.filter((x, i) => i % 5 === 2).slice(0, 10).map(x => x.n), rs = new Set(rej);
   const d = JSON.parse(JSON.stringify(g.d)); d.cards = d.cards.filter(e => !rs.has(e.n)); d.dismissed = (d.dismissed || []).concat(rej);
   const kept = JSON.stringify(d.cards.map(e => [e.n, e.q]).sort());
-  const r = L.recommendFill(d), d2 = r.d, f2 = L.facts(d2), after = new Map(d2.cards.map(e => [e.n, e.q]));
+  // V4 Phase 07: Refill to 100 (refillPlan) on the review screen's path: the ten taken out with reviewOut, then refilled
+  const r = typeof L.refill === 'function' && L.run('typeof refillPlan') === 'function' ? L.refill(g.d, rej) : L.recommendFill(d), d2 = r.d, f2 = L.facts(d2), after = new Map(d2.cards.map(e => [e.n, e.q]));
   if (on(11)){
     ok('S11-a', 11, L.count(d2) === 100, 'refill brings a 90-card deck back to 100', L.count(d2) + ' cards after adding ' + r.k);
     ok('S11-b', 11, legal(d2).ok, 'the refilled deck is legal', JSON.stringify(legal(d2).v).slice(0, 120));
@@ -131,7 +132,8 @@ if (on(11) || on(12) || on(13)){
     const r0 = roles(f0), r2 = roles(f2), lost = ['ramp', 'draw', 'removal', 'wipe'].filter(k => (r2[k] || 0) < (r0[k] || 0));
     ok('S11-c', 11, !lost.length, 'the jobs the rejected cards did are restored (ramp, draw, removal, wipes)', lost.length ? 'still short: ' + lost.map(k => k + ' ' + (r2[k] || 0) + '/' + r0[k]).join(', ') : 'all restored', {before: r0, after: r2}, 'GAP');
     ok('S11-d', 11, Math.abs(f2.filter(x => x.land).reduce((s, x) => s + x.q, 0) - f0.filter(x => x.land).reduce((s, x) => s + x.q, 0)) <= 1, 'land count stays within 1 of the original', '');
-    out(R('S11-e', 11, 'PENDING', 'refill respects the build contract (budget left, sets, strategy packages) and returns to review', 'build contract (Phase 02) and review state (Phase 06) not in place'));
+    if (!r.r) out(R('S11-e', 11, 'PENDING', 'refill respects the build contract (budget left, sets, strategy packages) and returns to review', 'build contract (Phase 02) and review state (Phase 06) not in place'));
+    else ok('S11-e', 11, r.r.adds.filter(a => !/^(plains|island|swamp|mountain|forest|wastes)$/i.test(a.n)).every(a => (d2.cards.find(e => e.n === a.n) || {}).rv === 'new'), 'refill respects the build contract and returns to review (new cards marked for review; budget and set rules: suite/v4/review.js)', r.r.adds.length + ' adds, ' + r.r.adds.filter(a => a.step === 'restore').length + ' restoring lost jobs');
   }
   if (on(12)) ok('S12-a', 12, d.cards.every(e => after.get(e.n) >= e.q), 'every accepted card is still in the deck after refill', 'kept ' + d.cards.filter(e => after.get(e.n) >= e.q).length + ' of ' + d.cards.length);
   if (on(13)){
