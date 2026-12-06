@@ -221,3 +221,9 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - Deck's Buy tab: the top row reads "Compare Options: choices for each slot, not a cart" with Copy / Save .txt; under it "Confirmed Purchases: N cards to buy" with Export Confirmed Purchases; rows fit a phone width without overlap.
 - Buy list page: "Copy Compare Options" and the Confirmed Purchases row; ticking decks changes the count; cards to pick by hand are listed under it.
 - Export Confirmed Purchases copies the text and saves a .txt; pasting into TCGplayer Mass Entry adds the cards (printings with [SET] number land on that version).
+
+## Deck-first home screen (V4, Phase 11/12)
+- Home (iPhone and iPad landscape): plate, two jewels Build a Deck and My Decks with the crest between them, a row Collection / Card Search / Buy List, the separator, then a smaller row Play Game, Continue Game, Profile, Settings, Help. Everything fits with no scrolling; Continue Game is greyed out with no saved game.
+- Build a Deck, My Decks, Collection, Card Search and Buy List each open the Deck Builder on that page (Builder, Decks, Library, Search, Buy); its Home button comes back to this screen.
+- Play Game opens the mode choice; Continue Game resumes a saved game; Profile, Settings and Help work as before.
+- Emulated 6 Dec (Chromium): 844x390, 667x375, 1180x820, 1133x744, 1366x1024 all buttons on screen, none overlapping; devices_ui.py identical to baseline (104/133 both).
