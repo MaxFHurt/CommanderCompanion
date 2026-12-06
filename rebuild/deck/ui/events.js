@@ -132,9 +132,9 @@ const CONFIRM = {
       'Delete deck'
     ];
   },
-  'draft-discard': () => [
+  'draft-discard': v => [
     'Discard this unsaved deck?',
-    '“' + ((S.draft || {}).name || 'This deck') + '” was never saved and will be gone.',
+    '“' + (((v && [S.draft].concat(draftsOf()).find(x => x && x.id === v)) || S.draft || {}).name || 'This deck') + '” was never saved and will be gone.',
     'Discard'
   ],
   'want-rm': () => [
@@ -741,14 +741,26 @@ function handleAct(act, v, n, pArg, cutArg) {
       changed = false;
       break;
     case 'draft-open':
+      if (v && (!S.draft || S.draft.id !== v)) changed = !!takeDraft(v); // a parked unsaved deck (V4 drafts)
       if (S.draft) {
         S.deckId = S.draft.id;
         S.open = true;
         S.tab = null;
       }
+      if (changed) break;
       changed = false;
       break;
     case 'draft-save':
+      if (v && (!S.draft || S.draft.id !== v)) {
+        // a parked unsaved deck: saved as it is; the open one stays open
+        const dr = draftsOf().find(x => x && x.id === v);
+        if (dr) {
+          S.profile.drafts = draftsOf().filter(x => x !== dr);
+          S.profile.decks.unshift(dr);
+          toast('Saved ' + dr.name + ' to your decks.');
+        } else changed = false;
+        break;
+      }
       if (S.draft) {
         const nd = S.draft;
         S.profile.decks.unshift(nd);
@@ -758,6 +770,18 @@ function handleAct(act, v, n, pArg, cutArg) {
       }
       break;
     case 'draft-discard':
+      if (v && (!S.draft || S.draft.id !== v)) {
+        // a parked unsaved deck: the open one stays open
+        const dr = draftsOf().find(x => x && x.id === v);
+        if (dr) {
+          S.profile.drafts = draftsOf().filter(x => x !== dr);
+          PROF.dirty = true;
+          persist();
+          toast('Discarded ' + dr.name + '.');
+        }
+        changed = false;
+        break;
+      }
       if (S.draft) {
         const nm = S.draft.name;
         S.draft = null;
@@ -1289,7 +1313,13 @@ function handleAct(act, v, n, pArg, cutArg) {
       R.p.decks.forEach(x => {
         if (ids.has(x.id)) x.id = uid();
       });
-      S.profile = Object.assign({name: 'Planeswalker'}, R.p, {decks: keep.concat(R.p.decks)});
+      const dkeep = act === 'restore-merge' ? draftsOf() : [],
+        dids = new Set(dkeep.map(x => x.id).concat(keep.map(x => x.id), R.p.decks.map(x => x.id)));
+      migrateProfile(R.p);
+      S.profile = Object.assign({name: 'Planeswalker'}, R.p, {
+        decks: keep.concat(R.p.decks),
+        drafts: dkeep.concat((R.p.drafts || []).filter(x => x && Array.isArray(x.cards) && !dids.has(x.id)))
+      });
       S.deckId = (S.profile.decks[0] || {}).id || null;
       S.pendingRestore = null;
       toast('Restored ' + R.p.decks.length + ' decks from your backup.');
@@ -1732,12 +1762,8 @@ function handleAct(act, v, n, pArg, cutArg) {
       openGenerate();
       return;
     case 'build-gen': {
-      if (S.draft) {
-        const dr = S.draft;
-        S.profile.decks.unshift(dr);
-        S.draft = null;
-        toast('Saved ' + dr.name + ' to your decks first.');
-      }
+      // V4: the deck being worked on is never saved on the player's behalf; an unsaved one is kept with the other unsaved
+      // decks (openDraft parks it) while the new build opens
       thinkThen('Thinking… building the strongest deck', async () => {
         if (await regenBuild(d)) {
           touch();
@@ -2425,13 +2451,8 @@ function handleAct(act, v, n, pArg, cutArg) {
     default:
       return;
   }
-  // a deck the player upgrades is kept: a swap on a draft (a generated or loaded deck not saved yet) makes it one of your decks
-  if (changed && S.draft && S.draft === cur() && /^(swap|swap-cap|swap-all|swap-top|swap-a3|fix-swap|undo-card)$/.test(act)) {
-    const dr = S.draft;
-    S.profile.decks.unshift(dr);
-    S.draft = null;
-    S.deckId = dr.id;
-  }
+  // V4 (owner, 6 Dec 2026): a generated deck is a proposal until the player presses Save deck. Swaps on it are kept with the
+  // unsaved deck (cc.deckDraft); they no longer make it one of your decks on their own (before V4 a swap saved it).
   if (changed) touch();
   render();
   if (S.uaOpen && !$('#modal').hidden && /^dset/.test(act)) openUpgradeAsk();

@@ -7,7 +7,7 @@ const STARTER = parseStarter(STARTER_RAW);
 buildIndex(STARTER);
 let DBINFO = {source: 'starter', count: STARTER.length, when: null};
 const S = {
-  profile: {name: 'Planeswalker', decks: [], updatedAt: 0, example: true},
+  profile: {name: 'Planeswalker', decks: [], drafts: [], v: 1, updatedAt: 0, example: true},
   view: 'home',
   open: false,
   deckId: null,

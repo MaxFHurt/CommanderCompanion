@@ -11,7 +11,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 ## Where it stands
 
-- **Live build:** 1.0.0-rebuild.124 (Deck Builder 0.9.81, build 226)
+- **Live build:** 1.0.0-rebuild.125 (Deck Builder 0.9.82, build 227)
 - **Top 1,000:** 1,000 run by themselves (all done).
 - **Whole catalog:** 22,630 of 32,300 (about 70%; Scryfall oracle file of 12 Nov 2026; build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
@@ -40,6 +40,12 @@ The complete roadmap of every open change across the app is `ROADMAP.md`.
 - Still by hand: Banding, Haunt, Assist, Forecast, Clockspinning, Herald of Leshrac's upkeep, and most of the long tail.
 
 ## Log
+
+### Build 125 — 6 Dec 2026 (app 1.0.0-rebuild.125; Deck Builder 0.9.82, build 227): V4 Phase 02, first batch
+- **V4** (owner, 6 Dec: V4 Master Development Directive; "Yes yes yes" to the audit and Phase 02 workload): Deck Builder first, gameplay frozen. `rebuild/V4/` holds the master docs (STATUS, ROADMAP, DECISIONS, FEATURES) and `freeze-check.sh` (fails if any gameplay file differs from branch `v4-baseline`, except release stamps).
+- **Profile versions:** `deck/engine/contract.js` migrateProfile (v1 adds `profile.drafts`), run on load, on adopting another save and on restore; decks untouched. **Build contract reader** `contractOf(d)` (read only, nothing uses it yet).
+- **Generated decks are proposals:** no auto-save on swap or Regenerate; opening another new deck parks the unsaved one (up to 12); the Decks page lists every unsaved deck with Keep editing / Save deck / Discard.
+- **Tests** (owner's PC, 6 Dec, branch vs v4-baseline): freeze-check ok; game 282, mechanics 102, catalog 731, smoke 6, tracker 20, practice 20, b113 169, rewards 56, soak 40 x3 0 problems; game_ui 42, flows_ui 34, tracker_test 41, net_ui 30, offline_ui 5, pair_ui 5; Deck Builder engine lines identical to baseline (bench, semantics 61/2, claims 126, accept 39 x2, scheck bad 0, cisweep 0, edge 0, genstrong 0.422, tourney 59%); UI 155/157 (UI-B123-01 flaky, passes alone; UI-B133-01 iPad fit 735 vs 717 px fails on Windows on the baseline too); v4/contract 14/0; v4/spiderman 1 pass + 3 known gaps; UI-V4-DRAFT-01 and UI-FIX-01 pass.
 
 ### Monster Siege test page — 15 Nov 2026
 

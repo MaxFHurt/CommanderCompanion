@@ -211,3 +211,8 @@ S7. ☐ Let Monster Siege finish. Both characters and the speech bubble remain o
 T1. ☐ iPhone, in a game: tap a card with a long name in your hand (e.g. "Ulamog, the Ceaseless Hunger of the Infinite Void"). The dialog title shrinks, then wraps to two lines inside its plate; it is never cut with "…". Short names keep their normal size.
 
 V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Stack and Undo wear the owner's log command keys (left and right, same width as Board and Table below, same palette colours); text stays centred on them. Press and hold each: the pressed look shows. With nothing to undo, Undo shows the dimmed key. The first time a palette is chosen offline-then-online its key art may load a moment later. iPad and desktop unchanged.
+
+## Unsaved decks (build 125, V4)
+- Generate a deck, then start another new deck: the Decks page lists both unsaved decks, each with Keep editing / Save deck / Discard; buttons fit on a phone and on an iPad, no overlap with the saved decks list.
+- Swap a card in a generated deck and leave: the deck stays unsaved (not in My decks) until Save deck.
+- Discard asks first and names the right deck.

@@ -342,8 +342,8 @@ const fx = await page.evaluate(async () => { const d = S.profile.decks.find(x =>
   d.sets = []; d.colors = [d.colors[0]]; d.custom = true; const dr = newDeck({name:'Unsaved test draft', format:'commander'}); S.deckId = d.id;
   const nd = await regenBuild(d); const keptDraft = S.profile.decks.some(x => x.id === dr.id) || S.draft === dr;
   return {loopRenders, failed:SETFAIL.has('err'), colours:nd && JSON.stringify(nd.colors) === JSON.stringify(d.colors), draftKept:keptDraft}; });
-const fx2 = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Doom/i.test(x.name)); S.deckId = d.id; const dr = newDeck({name:'Unsaved test draft 2', format:'commander'}); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'build'; render(); const b = document.querySelector('[data-act="build-gen"]'); if (b) b.click(); { const cf = document.querySelector('#confirm'); if (cf && !cf.hidden) cf.querySelector('[data-act="conf-yes"]').click(); } await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 300 && thinkThen.busy; i++) await new Promise(r => setTimeout(r, 100)); return {saved:S.profile.decks.some(x => x.id === dr.id)}; });
-T('UI-FIX-01', 'An unreadable card set is tried once, not in a loop; Generate in Customize keeps the deck’s colours; an unsaved draft is saved, not lost, when Generate opens a new deck', fx.loopRenders < 12 && fx.failed && fx.colours && fx2.saved, JSON.stringify({fx, fx2}));
+const fx2 = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Doom/i.test(x.name)); S.deckId = d.id; const dr = newDeck({name:'Unsaved test draft 2', format:'commander'}); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'build'; render(); const b = document.querySelector('[data-act="build-gen"]'); if (b) b.click(); { const cf = document.querySelector('#confirm'); if (cf && !cf.hidden) cf.querySelector('[data-act="conf-yes"]').click(); } await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 300 && thinkThen.busy; i++) await new Promise(r => setTimeout(r, 100)); return {saved:S.profile.decks.some(x => x.id === dr.id), parked:draftsOf().some(x => x.id === dr.id)}; });
+T('UI-FIX-01', 'An unreadable card set is tried once, not in a loop; Generate in Customize keeps the deck’s colours; an unsaved draft is kept with the unsaved decks, not lost and not saved for the player (V4, owner 6 Dec), when Generate opens a new deck', fx.loopRenders < 12 && fx.failed && fx.colours && !fx2.saved && fx2.parked, JSON.stringify({fx, fx2}));
 } catch (e) { QUIET = false; T('UI-FIX-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-BUY-01')) { try { if (SHARD) await RESET();
 // 19. Card search → add a card to a chosen deck's buy list; the deck it upgrades is chosen first; decks it can't go in are disabled.
@@ -2206,6 +2206,28 @@ const lf = await page.evaluate(async () => { const out = {}, w = S.profile.decks
   $('#modal').hidden = true; S.profile.decks = S.profile.decks.filter(x => !/^lf-/.test(x.id)); S.deckId = w.id; render(); return out; });
 T('UI-LANDFIX-01', 'Short deck: the Lands helper and Fix window give several complete ways (basics split by colour, ramp from the commander\'s set, a mix) each with the exact cards to pull; Make this change keeps 100 cards; Ramp fix names the commander\'s set first', lf.shown && lf.n >= 2 && lf.basicsOk && lf.cutsOk && lf.rampOk && lf.manyWays && lf.fixLands && lf.applied && lf.setFirst && lf.fixRamp, JSON.stringify(lf));
 } catch (e) { QUIET = false; T('UI-LANDFIX-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-DRAFT-01')) { try { if (SHARD) await RESET();
+// V4 (owner, 6 Dec 2026): a generated or loaded deck is a proposal until the player presses Save deck. A swap on it keeps it
+// unsaved; opening another new deck parks it with the profile's other unsaved decks (profile.drafts, which the game side's
+// player setup never lists); a parked deck opens again with its changes and can be saved or discarded on its own.
+const v4 = await page.evaluate(async () => { const o = {};
+  const ids0 = S.profile.decks.map(x => x.id).join(',');
+  await loadPreconLive('turtle-power', 'Turtle Power'); const a = S.draft; o.a = !!a; if (!a) return o;
+  S.deckId = a.id; await loadEdh(a.commander); S.view = 'decks'; S.open = true; S.tab = 'up'; recsFor.k = null; render(); await recsReady(a); render();
+  const R = recsFor(a), i = R.paths.findIndex(L => L.opts.apex && !hasCard(a, L.opts.apex.add)); o.row = i >= 0;
+  let add = null; if (i >= 0) { add = R.paths[i].opts.apex.add; handleAct('swap', i + '|apex'); o.swapped = hasCard(a, add); }
+  o.stillDraft = S.draft === a && !S.profile.decks.includes(a); o.decksSame = S.profile.decks.map(x => x.id).join(',') === ids0;
+  await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const b = S.draft;
+  o.parked = !!b && b !== a && draftsOf().some(x => x.id === a.id);
+  handleAct('draft-open', a.id); o.reopened = S.draft === a && cur() === a && draftsOf().some(x => x.id === b.id) && (!o.swapped || hasCard(a, add));
+  render(); o.listed = (() => { S.open = false; render(); const t = document.body.textContent; S.open = true; render(); return t.includes('Unsaved deck: ' + a.name) && t.includes('Unsaved deck: ' + b.name); })();
+  PROF.dirty = true; await persist(); const P = JSON.parse(localStorage.getItem('cc.deckProfile'));
+  o.v = P.v; o.savedParked = (P.drafts || []).some(x => x.id === b.id); o.notInDecks = !P.decks.some(x => x.id === a.id || x.id === b.id);
+  handleAct('draft-save', b.id); o.savedB = S.profile.decks.some(x => x.id === b.id) && !draftsOf().some(x => x.id === b.id) && S.draft === a;
+  S.profile.decks = S.profile.decks.filter(x => x.id !== b.id); S.profile.drafts = draftsOf().filter(x => x.id !== a.id && x.id !== b.id); S.draft = null; touch(); S.view = 'home'; render();
+  return o; });
+T('UI-V4-DRAFT-01', 'V4: a new deck stays unsaved after a swap; a second new deck parks the first (kept, listed, saved with the profile outside its decks); a parked deck reopens with its swap and can be saved on its own', v4.a && v4.row && v4.swapped && v4.stillDraft && v4.decksSame && v4.parked && v4.reopened && v4.listed && v4.v === 1 && v4.savedParked && v4.notInDecks && v4.savedB, JSON.stringify(v4));
+} catch (e) { QUIET = false; T('UI-V4-DRAFT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 QUIET = false; T('UI-ERR', 'No page errors during the run', !errs.length, errs.join(' | '));
 await page.screenshot({path:OUT + '/' + label + '-desktop.png', fullPage:false});
 fs.writeFileSync(OUT + '/' + label + '.json', JSON.stringify({build, at:new Date().toISOString(), results}, null, 1));
