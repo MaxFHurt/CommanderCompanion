@@ -1,0 +1,8 @@
+PASS    S21-a    no frozen gameplay file changed since origin/v4-baseline — ok (inline check)
+PASS    S21-smoke game suite smoke: 6/6 passed
+PASS    S21-game game suite game: 282/282 passed
+PASS    S21-mechanics game suite mechanics: 102/102 passed
+PASS    S21-rewards game suite rewards: PASS  a later unlock does appear
+PASS    S21-practice game suite practice: 20/20 passed
+PASS    S21-catalog game suite catalog: 731/731 passed
+7 passed, 0 failed

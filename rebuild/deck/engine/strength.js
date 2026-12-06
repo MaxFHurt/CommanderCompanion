@@ -650,16 +650,24 @@ function strFinish(d, tier, keep) {
           .sort((a, b) => vv(a) - vv(b))[0];
       if (!cut) break;
       const mp = manaPlan(d),
-        col = Object.keys(mp.want || {}).sort((a, b) => (mp.want[b] || 0) - (mp.have[b] || 0) - ((mp.want[a] || 0) - (mp.have[a] || 0)))[0],
-        land = BASIC_OF[col] || BASIC_OF[(ctxOf(d).ident || [])[0]] || 'Wastes',
+        idn = ctxOf(d).ident || [],
+        // the deck's own colours, the most needed first; when one land does not help, the next colour is tried. Before, the sort
+        // ran over all five colours, so when every colour's want equals what it has it kept W first and put a Plains in decks
+        // without white (V4 regression S19: Wilhelt, Kardur)
+        cols = Object.keys(mp.want || {})
+          .filter(k => idn.includes(k))
+          .sort((a, b) => (mp.want[b] || 0) - (mp.have[b] || 0) - ((mp.want[a] || 0) - (mp.have[a] || 0))),
+        lands = cols.length ? cols.map(k => BASIC_OF[k]) : [BASIC_OF[idn[0]] || 'Wastes'],
         snap = JSON.stringify(d.cards);
-      cutCard(d, cut.n, 1);
-      addCard(d, land, 1);
-      const m2 = manaOf();
-      if (m2 <= m) {
+      let m2 = m;
+      for (const land of lands) {
+        cutCard(d, cut.n, 1);
+        addCard(d, land, 1);
+        m2 = manaOf();
+        if (m2 > m) break;
         d.cards = JSON.parse(snap);
-        break;
       }
+      if (m2 <= m) break;
       m = m2;
       n++;
     }
