@@ -481,6 +481,7 @@ function handleAct(act, v, n, pArg, cutArg) {
     d = cur();
   let changed = true;
   if (manaCheck(d, act, v, n)) return;
+  if (/^(rv-|confirm-)/.test(act) && typeof reviewAct === 'function' && reviewAct(act, v, n, d)) return; // V4 Deck Review (ui/review.js)
   switch (act) {
     case 'cc-home':
       ccOpen();

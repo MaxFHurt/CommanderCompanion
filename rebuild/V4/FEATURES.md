@@ -25,9 +25,9 @@ Redundant, Investigate. Update a row when a phase changes it, with the build.
 | Guided vs Apex | price levels + strFinish | Partial | 05 |
 | Combo allow / forbid | combos read for win routes only | Missing | 04-05 |
 | Proposal before saving | draft slot S.draft; auto-saves removed in Phase 02 | Improve | 02, 06 |
-| Per-card review actions | lock, no-have, lack, rm, dismiss, print, swap | Improve | 06 |
-| Refill to 100 | fill → fillDeck | Partial | 07 |
-| Final confirmation | draft Save / Discard | Missing | 06 |
+| Per-card review actions | Review tab (ui/review.js): Accept, Lock, Replace, I don't own (4 ways), I own, Remove; filters, bulk; state e.rv / e.l | Built (Phase 06) | 06 |
+| Refill to 100 | engine/review.js refillPlan (keeps cards, restores lost jobs, budget left, contract, staples, never rejected; conflicts with choices) | Built (Phase 07) | 07 |
+| Final confirmation | Confirm & Save sheet (reviewSummary): section 22 items; short/illegal decks save only as unfinished | Built (Phase 06) | 06 |
 | Undo, history | undoLast, openHistory, ver-restore | Reusable | |
 | Printing choice | printings list, print-cheap, PRINT.map, entry pid | Improve | 08 |
 | Status chips | set/rarity tag, On the Buy List, You own this, GC | Partial | 08 |

@@ -10,8 +10,8 @@ Planned, Deferred (needs separate owner authorization).
 | 03 Strategic intelligence | Next | All commander faces in plan facts; cost facts and resource ledger per chain; marginal card value with role saturation; win-condition check; strategy options | Benchmark plan checks; Spider-Man reads as legendary web-slinging |
 | 04 Deck Architect | Planned | One setup screen writing the contract: strategy, budget, colors, sets/universes by type, 0-4 sliders, combos, presets, required/excluded | Every control writes the contract; conflicts explained |
 | 05 Guided and Apex | Planned | Generator on the contract and the Phase 03 model; Apex tries several strategies; Maximize All | Hard rules never broken |
-| 06 Deck Review | Planned | Per-card states and actions, filters, bulk actions, summary, Confirm & Save | Nothing saved before Confirm |
-| 07 Refill to 100 | Planned | Replace, batch replace, Refill to 100 on the contract | Accepted and locked cards never change |
+| 06 Deck Review | Built, on branch claude/project-thread-6o0ab3 (not live) | Per-card states and actions, filters, bulk actions, summary, Confirm & Save | Nothing saved before Confirm |
+| 07 Refill to 100 | Built, on branch claude/project-thread-6o0ab3 (not live) | Replace, batch replace, Refill to 100 on the contract | Accepted and locked cards never change |
 | 08 Printing intelligence | Planned | Printing table, theme printing choice, chips, value per dollar | Every chip backed by real printing data |
 | 09 Collection and Buy List | Next (Buy List exports pulled forward, 6 Dec) | Collection by printing, completion cost, pending vs confirmed purchases; Compare Options vs Export Confirmed Purchases (see "Buy List" below) | No duplicate buys; owner's acceptance test passes |
 | 10 Deck optimization | Planned | Upgrades on the contract; proposals as draft revisions with compare | Confirmed deck never overwritten without Confirm |

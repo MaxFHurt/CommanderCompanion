@@ -175,8 +175,9 @@ function viewDecks() {
     const A = analyze(od),
       isDraft = od === S.draft,
       narrow = isNarrow();
-    let tab = S.tab || (narrow && !isAimed(od) ? 'build' : 'list');
+    let tab = S.tab || (isDraft && od.cards.length ? 'review' : narrow && !isAimed(od) ? 'build' : 'list');
     if (!narrow && tab === 'build') tab = 'list';
+    if (tab === 'review' && !isDraft) tab = 'list'; // V4 Deck Review: unsaved (proposed) decks only
     const hasPlan = od.plan && od.plan.length,
       R = isAimed(od) && !hasPlan ? recsFor(od) : null,
       // no number while the page still says "Thinking…" (score check or whole-card search running): it lists no card yet
@@ -198,7 +199,7 @@ function viewDecks() {
     return (
       '<div class="row bar"><button class="btn" data-act="deck-back">← All decks</button>' +
       (isDraft
-        ? '<span class="chip warn">Not saved yet</span><button class="btn pri" data-act="draft-save" style="margin-left:auto">Save deck</button>' +
+        ? '<span class="chip warn">Not saved yet</span><button class="btn pri" data-act="confirm-open" style="margin-left:auto">Confirm &amp; Save…</button>' +
           undoBtn() +
           '<button class="btn danger" data-act="draft-discard">Discard</button>'
         : '<span class="note" style="flex:1">Saved · changes to this deck save as you make them</span>' +
@@ -215,6 +216,7 @@ function viewDecks() {
       (narrow ? '' : build) +
       '<section class="panel pane"><div class="tabs" role="tablist">' +
       (narrow ? tb('build', 'Build') : '') +
+      (isDraft ? tb('review', 'Review' + (reviewCounts(od).todo + reviewCounts(od).new ? ' <em>' + (reviewCounts(od).todo + reviewCounts(od).new) + '</em>' : '')) : '') +
       tb('list', 'Decklist <em>' + A.size + '</em>') +
       tb('stats', 'Build stats') +
       tb(
@@ -233,7 +235,9 @@ function viewDecks() {
       tb('buy', 'Buy list') +
       tb('lib', 'Library' + (libCount() ? ' <em>' + libCount().toLocaleString() + '</em>' : '')) +
       '</div>' +
-      (tab === 'build'
+      (tab === 'review'
+        ? reviewPanel(od, A)
+        : tab === 'build'
         ? build.replace('<section class="panel aimp">', '<div class="inpane">').replace(/<\/section>$/, '</div>')
         : tab === 'up'
           ? upPanel(od, A)
@@ -362,9 +366,9 @@ function viewDecks() {
           (x.plan && x.plan.length ? '<span class="chip warn">Build in progress</span> ' : '') +
           'You started this deck but haven’t saved it to your profile.<div class="row" style="margin-top:10px"><button class="btn" data-act="draft-open" data-v="' +
           esc(x.id) +
-          '">Keep editing</button><button class="btn pri" data-act="draft-save" data-v="' +
+          '">Review</button><button class="btn pri" data-act="confirm-open" data-v="' +
           esc(x.id) +
-          '">Save deck</button><button class="btn danger" data-act="draft-discard" data-v="' +
+          '">Confirm &amp; Save…</button><button class="btn danger" data-act="draft-discard" data-v="' +
           esc(x.id) +
           '">Discard</button></div></div>'
       )

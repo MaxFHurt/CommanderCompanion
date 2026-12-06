@@ -30,6 +30,7 @@
   "ui/upgrades.js",
   "ui/deck.js",
   "ui/cards.js",
+  "ui/review.js",
   "ui/events.js",
   "ui/boot.js"
  ]
