@@ -47,7 +47,9 @@ const legal = d => { const v = L.validate(d); return {v, ok: !v.length && L.coun
 if (on(1) || on(2) || on(3)){
   const a = gen(PETER, {}), fa = L.facts(a.d), b = gen(PETER, {aims: ['plan:recast']}), fb = L.facts(b.d), cf = L.cmdFacts(PETER);
   if (on(1)){
-    ok('S01-a', 1, cf.some(f => /^gth/.test(f)), 'commander read as granting web-slinging to legendary spells (both faces read)', 'facts: ' + cf.join(' '), {facts: cf}, 'GAP');
+    // Phase 03 grant fact: g gives, ak alt-cost keyword, m to your own, g legendary spells (gakmg); planAltCost names the keyword
+    const alt = L.run('typeof planAltCost') === 'function' ? L.J('(planAltCost(find(__n)) || []).map(x => x.kw || "")', {__n: PETER}) : [];
+    ok('S01-a', 1, cf.some(f => /^gakmg|^gth/.test(f)) && (L.run('typeof planAltCost') !== 'function' || alt.includes('web-slinging')), 'commander read as granting web-slinging to legendary spells (both faces read)', 'facts: ' + cf.join(' ') + (alt.length ? '; alt costs: ' + alt.join(',') : ''), {facts: cf}, 'GAP');
     const leg = nonland(fa).filter(x => x.leg).length;
     ok('S01-b', 1, leg >= 15, 'at least 15 legendary nonland cards (what web-slinging works on), own aims', leg + ' of ' + nonland(fa).length + ' nonland; aims ' + a.d.aims.join(','), {leg}, 'GAP');
     ok('S01-c', 1, legal(a.d).ok, 'the deck is a legal 100-card Commander deck', JSON.stringify(legal(a.d).v).slice(0, 120));
