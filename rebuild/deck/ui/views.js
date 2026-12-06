@@ -1457,7 +1457,7 @@ function wantFit(d, c) {
 // The printing chosen in the card window (set and price), kept with a buy-list entry; exports still use the card's own name.
 function pickPrint(c) {
   return c && S.modalCard === c.n && S.pick && S.pick.set && S.pick.id
-    ? {pid: S.pick.id, ps: S.pick.set, pp: S.pick.p != null ? S.pick.p : undefined}
+    ? Object.assign({pid: S.pick.id, ps: S.pick.set, pp: S.pick.p != null ? S.pick.p : undefined}, S.pick.sc ? {psc: S.pick.sc, pcn: S.pick.cn || ''} : {})
     : {};
 }
 function addWant(d, name, pr) {
@@ -1550,8 +1550,8 @@ function buySnap(d, R) {
 function buyText(d) {
   const B = buyData(d),
     L = [
-      '// ' + d.name + ' · buy list',
-      '// Grouped by the card each one replaces. Options run weakest to strongest; buy one per group.'
+      '// ' + d.name + ' · Compare Options (not a cart list)',
+      '// Grouped by the card each one replaces. Options run weakest to strongest; choose one per group. For a cart, use Export Confirmed Purchases.'
     ];
   if (!B.count) L.push('// nothing to buy right now');
   if (B.want.length) {
@@ -1693,11 +1693,40 @@ function priceChip(A) {
         '</span>'
     : '';
 }
+// Export Confirmed Purchases (owner, 6 Dec): the cart for TCGplayer Mass Entry, from cartOf (engine/contract.js). `decks` are the
+// decks kept built at the same time; owned copies are subtracted once across them. Cards whose printing it cannot pin are listed.
+function cartFor(decks, other) {
+  return cartOf(decks, lib(), {other: other || []});
+}
+function cartRow(decks, where, other) {
+  const C = cartFor(decks, other),
+    n = C.lines.reduce((a, L) => a + L.q, 0);
+  return (
+    '<div class="row"><span class="lab" style="flex:1">Confirmed Purchases: ' +
+    n +
+    ' card' +
+    (n === 1 ? '' : 's') +
+    ' to buy (your buy list, minus cards you own)</span><button class="btn pri sm" data-act="cart-export" data-v="' +
+    where +
+    '"' +
+    (n ? '' : ' disabled') +
+    '>Export Confirmed Purchases</button></div>' +
+    (C.flagged.length
+      ? '<p class="note">Pick these versions by hand on TCGplayer: ' +
+        C.flagged.map(L => '<b>' + esc(L.n) + '</b> (' + esc(L.flag) + ')').join(', ') +
+        '</p>'
+      : '')
+  );
+}
+function cartText(C) {
+  return C.text ? C.text + '\n' : '';
+}
 function buyPanel(d) {
   if (!isAimed(d) && !(d.want || []).length)
     return '<div class="scroll"><div class="gate"><b>Set up the build first</b>The buy list comes from the deck’s upgrade paths, which need the build to be set. You can also add any card from Card search.</div></div>';
   return (
-    '<div class="row"><span class="lab" style="flex:1">What to buy, by the card it replaces</span><button class="btn pri sm" data-act="buy-copy">Copy as text</button><button class="btn sm" data-act="buy-save">Save text file</button></div>' +
+    '<div class="row"><span class="lab" style="flex:1">Compare Options: choices for each slot, not a cart</span><button class="btn sm" data-act="buy-copy">Copy</button><button class="btn sm" data-act="buy-save">Save .txt</button></div>' +
+    cartRow([d], 'deck') +
     '<div class="scroll" id="buyscroll" data-keep>' +
     buyHtml(d) +
     '</div>'

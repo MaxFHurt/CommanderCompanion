@@ -13,7 +13,7 @@ Planned, Deferred (needs separate owner authorization).
 | 06 Deck Review | Planned | Per-card states and actions, filters, bulk actions, summary, Confirm & Save | Nothing saved before Confirm |
 | 07 Refill to 100 | Planned | Replace, batch replace, Refill to 100 on the contract | Accepted and locked cards never change |
 | 08 Printing intelligence | Planned | Printing table, theme printing choice, chips, value per dollar | Every chip backed by real printing data |
-| 09 Collection and Buy List | Planned | Collection by printing, completion cost, pending vs confirmed purchases | No duplicate buys |
+| 09 Collection and Buy List | Next (Buy List exports pulled forward, 6 Dec) | Collection by printing, completion cost, pending vs confirmed purchases; Compare Options vs Export Confirmed Purchases (see "Buy List" below) | No duplicate buys; owner's acceptance test passes |
 | 10 Deck optimization | Planned | Upgrades on the contract; proposals as draft revisions with compare | Confirmed deck never overwritten without Confirm |
 | 11 App simplification | Planned | Deck-first top bar, Drafts, shared card row and chips, root forwarder | Every old feature reachable |
 | 12 Gameplay navigation | Planned | Test Deck via `cc.return` + player-setup `params.seats`; Play; Continue game | Game suites identical to baseline |
@@ -23,3 +23,31 @@ Planned, Deferred (needs separate owner authorization).
 | 16 Tutorial framework | Deferred | | Owner authorization |
 | 17 Feature tutorials | Deferred | | Owner authorization |
 | 18 Release validation | Deferred | | Owner authorization |
+
+## Buy List (owner, 6 Dec 2026, Phase 09)
+
+Owner's requirement, in his words: keep the existing grouped export for comparing cards, but label it **Compare Options** so
+nobody mistakes it for a cart list. Add a separate **Export Confirmed Purchases** option for TCGplayer Mass Entry. Export only
+cards the player confirmed they want to buy. Never include unchosen swaps. For decks the player wants to keep assembled at the
+same time, total the copies needed and subtract owned copies once across those decks. Preserve the selected printing wherever
+the importer supports it. If it can't guarantee the exact printing, flag that card for manual selection instead of silently
+substituting another version.
+
+**Acceptance test (owner's):** two decks each need one Sol Ring, and the player owns one copy. Another slot has two swap
+options, and the player confirms only one. The cart export contains exactly one Sol Ring and one copy of the chosen swap, with
+the selected printing preserved or flagged. The unchosen swap stays in Compare Options and never appears in the cart export.
+
+Constraints: audit `rebuild/deck/ui/views.js` first (`buyData`, `buySnap`, `buyText`, `buyHtml`, `addWant`; cross-deck list
+`viewBuy` in `ui/library.js`) and reuse the existing Buy List and printing data; regression tests; gameplay untouched.
+
+TCGplayer Mass Entry (checked 6 Dec, help.tcgplayer.com "Getting Started With Mass Entry"): one item per line,
+`<qty> <name> [<SET>] <number>`, e.g. `1 Lightning Bolt [SLD] 84`. Set code plus number pins a printing; set code alone
+accepts any art in that set; name alone accepts any printing. No line limit stated. Not expressible: finish (foil/etched) and
+condition, and TCGplayer set codes can differ from Scryfall's for some sets (promos, The List, Secret Lair variants), so those
+lines are flagged for manual selection rather than trusted.
+
+Chunks (each small, released in a batch with its tests):
+1. Audit + regression test harness: the owner's acceptance test and cart rules as known gaps (`suite/v4/buylist.js`).
+2. Label the existing export Compare Options; confirmed-purchase state on Buy List rows (chosen swap per slot, unchosen stay in Compare).
+3. Export Confirmed Purchases (Mass Entry lines), per deck and across the decks marked "keep assembled", owned copies subtracted once.
+4. Printing on cart lines: `[SET] CN` when the entry has an exact printing and the set code is safe; otherwise a "pick printing" flag in the export header and on the row. Finishes in Phase 08 printing data.

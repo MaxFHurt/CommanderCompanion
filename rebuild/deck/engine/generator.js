@@ -758,6 +758,8 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
     used = new Set(tmp.cards.map(x => norm(x.n)));
   used.add(norm(d.commander));
   if (d.partner) used.add(norm(d.partner));
+  // cards the player ruled out never come back as a cheaper stand-in (V4 regression S13: Edgar Markov got 2 of 10 back)
+  (d.dismissed || []).forEach(n => used.add(norm(n)));
   const pool = LIB.filter(
     c =>
       c.p != null &&

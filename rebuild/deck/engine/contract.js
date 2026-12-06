@@ -71,3 +71,69 @@ function contractOf(d) {
     }
   return k;
 }
+
+// ---------- V4 Buy List: the cart (owner, 6 Dec: "Export Confirmed Purchases" for TCGplayer Mass Entry) ----------
+// Only cards the player confirmed (each deck's `want` list, which the player fills; the upgrade options per slot are the
+// separate Compare Options list and never reach the cart). Across the decks kept built at the same time, copies needed are
+// added up and the owned copies subtracted once. Cards marked bought are left out. TCGplayer Mass Entry reads one card per
+// line, "1 Lightning Bolt [SLD] 84": set code plus collector number pins the printing. A chosen printing the export cannot
+// pin for certain is kept as far as known and flagged for the player to pick by hand, never swapped for another version.
+const CART_RISKY_SET = /^(?:p[a-z0-9]{3}|plst|plist|sld[a-z0-9]+|mb[0-9]|ulst|wc[0-9]{2}|ced|cei|30a)$/;
+function cartOf(decks, owned, opts) {
+  const o = opts || {},
+    have = new Map(),
+    need = new Map();
+  Object.keys(owned || {}).forEach(n => {
+    const k = keyOf(n);
+    have.set(k, (have.get(k) || 0) + (+owned[n] || 0));
+  });
+  const bought = new Set();
+  (decks || []).forEach(d => (d.bought || []).forEach(n => bought.add(keyOf(n))));
+  (o.other || []).concat(...(decks || []).map(d => d.want || [])).forEach(x => {
+    if (x && x.n && !isBasic(x.n) && !bought.has(keyOf(x.n))) need.has(keyOf(x.n)) || need.set(keyOf(x.n), {n: (find(x.n) || {n: x.n}).n, q: 0, pr: []});
+  });
+  // copies needed: per deck, the larger of the copies it runs and the copies the player asked for; cards for no deck add theirs
+  (decks || []).forEach(d => {
+    const per = new Map();
+    (d.cards || []).forEach(e => {
+      const k = keyOf(e.n);
+      if (need.has(k)) per.set(k, Math.max(per.get(k) || 0, 0) + (e.q || 1));
+    });
+    (d.want || []).forEach(x => {
+      const k = keyOf(x.n);
+      if (need.has(k)) per.set(k, Math.max(per.get(k) || 0, x.q || 1));
+    });
+    per.forEach((q, k) => (need.get(k).q += q));
+    (d.want || []).concat((d.cards || []).filter(e => e.psc)).forEach(x => need.has(keyOf(x.n)) && need.get(keyOf(x.n)).pr.push(x));
+  });
+  (o.other || []).forEach(x => {
+    const k = keyOf(x.n);
+    if (need.has(k)) {
+      need.get(k).q += x.q || 1;
+      need.get(k).pr.push(x);
+    }
+  });
+  const lines = [];
+  need.forEach((v, k) => {
+    const q = v.q - (have.get(k) || 0);
+    if (q <= 0) return;
+    // the printing: a chosen one on a buy-list entry first, then one recorded on a deck entry
+    const P = v.pr.filter(x => x.psc || x.pid || x.ps),
+      sel = P.find(x => x.pid || x.ps) || P[0],
+      L = {n: v.n, q, set: '', cn: '', flag: ''};
+    if (sel) {
+      L.set = String(sel.psc || '').toUpperCase();
+      L.cn = String(sel.pcn || '');
+      const codes = new Set(P.filter(x => x.psc).map(x => x.psc.toLowerCase() + ' ' + (x.pcn || '')));
+      if (!L.set) L.flag = 'printing chosen (' + (sel.ps || 'a printing') + ') but its set code is not known';
+      else if (!L.cn) L.flag = 'set known, card number not known';
+      else if (CART_RISKY_SET.test(L.set.toLowerCase()) || !/^[0-9]+[a-z]?$/i.test(L.cn)) L.flag = 'promo or special set: check the version on TCGplayer';
+      else if (codes.size > 1) L.flag = 'your decks chose different printings';
+      if (sel.f && sel.f !== 'nonfoil') L.flag = (L.flag ? L.flag + '; ' : '') + sel.f + ': Mass Entry cannot ask for a finish';
+    }
+    lines.push(L);
+  });
+  lines.sort((a, b) => a.n.localeCompare(b.n));
+  const text = lines.map(L => L.q + ' ' + L.n + (L.set ? ' [' + L.set + ']' + (L.cn ? ' ' + L.cn : '') : '')).join('\n');
+  return {lines, text, flagged: lines.filter(L => L.flag)};
+}

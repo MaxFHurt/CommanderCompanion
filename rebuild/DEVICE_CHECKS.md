@@ -216,3 +216,8 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - Generate a deck, then start another new deck: the Decks page lists both unsaved decks, each with Keep editing / Save deck / Discard; buttons fit on a phone and on an iPad, no overlap with the saved decks list.
 - Swap a card in a generated deck and leave: the deck stays unsaved (not in My decks) until Save deck.
 - Discard asks first and names the right deck.
+
+## Buy List: Compare Options and Export Confirmed Purchases (V4)
+- Deck's Buy tab: the top row reads "Compare Options: choices for each slot, not a cart" with Copy / Save .txt; under it "Confirmed Purchases: N cards to buy" with Export Confirmed Purchases; rows fit a phone width without overlap.
+- Buy list page: "Copy Compare Options" and the Confirmed Purchases row; ticking decks changes the count; cards to pick by hand are listed under it.
+- Export Confirmed Purchases copies the text and saves a .txt; pasting into TCGplayer Mass Entry adds the cards (printings with [SET] number land on that version).
