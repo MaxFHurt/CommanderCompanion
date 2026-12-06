@@ -18,6 +18,18 @@ gameplay screens past Player Setup (frozen) and the Deck Builder card window / d
 `DECKS` caches generated decks; delete it after any engine change. `STRICT=1` turns GAP into a failure (for the phase
 that closes the gap). Run the Node checks one after another (the suite README: parallel runs crash).
 
+## Branch gate (one command per branch)
+
+    sh rebuild/deck/tools/tests/suite/v4reg/gate.sh origin/main main          # the reference run, after each live build
+    sh rebuild/deck/tools/tests/suite/v4reg/gate.sh origin/<branch> <label>   # before a branch merges into a release
+
+Runs this copy of the suite against the branch (a detached worktree): the name-clash check (`tools/nameclash.js`), the
+engine scenarios, gameplay.sh and ui.mjs, then prints `GATE PASS|FAIL|PARTIAL <label> <sha>` and the lines whose status
+differs from the last `main` run. Logs and summary.json go to `$WORK/gate/<label>/` (WORK default /home/user/dc-test).
+A GAP or PENDING never fails the gate. `SKIP="ui"` leaves a part out (verdict PARTIAL). Run gates one at a time: the
+engine part and the browser part are the heavy ones. The thread that runs it records the verdict on the Project status
+page (streams/regression).
+
 ## Features found by name
 
 run.js checks whether a later phase's code is present and then runs the real check instead of PENDING / GAP, so one suite

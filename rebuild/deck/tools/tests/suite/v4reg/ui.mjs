@@ -12,10 +12,13 @@ const DC = process.env.DCTEST || '/home/user/dc-test/proto', SNAP = DC + '/snaps
 const BASE = 'http://127.0.0.1:' + PORT + '/', FX = JSON.parse(fs.readFileSync(here + '/fixtures/profile-v0.json', 'utf8')).localStorage;
 const results = []; const R = (status, id, what, info) => { results.push({status, id, what, info: info || ''}); console.log(status.padEnd(6), id.padEnd(7), what, info ? '— ' + info : ''); };
 const ok = (c, id, what, info) => R(c ? 'PASS' : 'FAIL', id, what, info), gap = (c, id, what, info) => R(c ? 'PASS' : 'GAP', id, what, info);
+// the home screen's Deck Builder button: data-act="decks" up to Build 126, "my-decks" (My Decks) from Build 127
+const DBK = '[data-act="my-decks"], [data-act="decks"]';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ---- server
 let srv = null; const up = async () => { try { return (await fetch(BASE + 'index.html')).ok; } catch { return false; } };
+process.on('exit', () => { if (srv) srv.kill(); });   // also when a check crashes: a stale server would serve a deleted gate tree
 if (!(await up())){ srv = cp.spawn('python3', ['-m', 'http.server', PORT, '--bind', '127.0.0.1'], {cwd: ROOT, stdio: 'ignore'}); for (let i = 0; i < 30 && !(await up()); i++) await sleep(200); }
 
 // ---- card data + network routing (as ui-quick.mjs)
@@ -105,15 +108,15 @@ for (const [tag, url] of [['main', 'index.html'], ['deck', 'deck/index.html']]){
 { const {ctx, page} = await mk({viewport: {width: 1180, height: 820}, hasTouch: true}, Object.assign({}, FX)); const e0 = errs.length;
   const txt = () => page.evaluate(() => document.body.innerText), step = async (sel) => { try { await page.click(sel, {timeout: 5000}); await sleep(700); return true; } catch { return false; } };
   await page.goto(BASE + 'index.html'); await sleep(2000);
-  ok(await page.isVisible('[data-act="start"]') && await page.isVisible('[data-act="decks"]'), 'S22-a', 'Home screen shows Start Game and Deck Builder', (await txt()).replace(/\s+/g, ' ').slice(0, 80));
+  ok(await page.isVisible('[data-act="start"]') && await page.isVisible(DBK), 'S22-a', 'Home screen shows Play Game (Start Game before Build 127) and the Deck Builder (My Decks)', (await txt()).replace(/\s+/g, ' ').slice(0, 80));
   const s1 = await step('[data-act="start"]'), modes = await page.$$eval('[data-mode]', e => e.map(x => x.dataset.mode));
   ok(s1 && modes.length >= 3, 'S22-b', 'Start Game opens the game-mode screen with its modes', modes.join(','));
   const s2 = await step('#mode-fully-tracked'), plays = await page.$$eval('[data-play]', e => e.map(x => x.dataset.play));
   ok(s2 && plays.includes('local'), 'S22-c', 'Guided Play offers One device', plays.join(','));
   const s3 = await step('[data-play="local"]'), t3 = await txt();
   ok(s3 && /Player Setup/i.test(t3) && /Add player/i.test(t3) && await page.isVisible('text=Saved decks'), 'S22-d', 'One device opens Player Setup (players, deck choice, Add player)', t3.replace(/\s+/g, ' ').slice(0, 70));
-  await page.goto(BASE + 'index.html'); await sleep(1500); await page.click('[data-act="decks"]'); await sleep(2500);
-  const t5 = await page.evaluate(() => ({url: location.pathname, S: typeof S, nav: document.querySelectorAll('[data-act="nav"]').length, brand: /DECK BUILDER/i.test(document.body.innerText)}));
+  await page.goto(BASE + 'index.html'); await sleep(1500); await page.click(DBK); await sleep(2500);
+  const t5 = await page.evaluate(() => ({url: location.pathname, S: typeof S, nav: document.querySelectorAll('[data-act="nav"]').length, brand: /DECK BUILDER|MY DECKS|\bDECKS\b/i.test(document.body.innerText)}));
   ok(t5.url === '/deck/' && t5.S === 'object' && t5.nav > 0 && t5.brand, 'S22-e', 'Deck Builder button opens the Deck Builder with its navigation', JSON.stringify(t5));
   const home = await page.$('.cc-home'); let back = false; if (home){ await home.click(); await sleep(1800); back = !(await page.evaluate(() => location.pathname)).startsWith('/deck/'); }
   ok(back, 'S21-nav', 'The Deck Builder has a way back to the Commander Companion home screen', home ? 'url ' + page.url() : 'no .cc-home button');
@@ -136,7 +139,7 @@ for (const [sid, label, o, portrait] of DEV){
   // main app: home and game setup (landscape only app: in portrait the "rotate your device" screen must cover it and still not overflow)
   await page.goto(BASE + 'index.html'); await sleep(2000);
   if (portrait){ const g = await G([]); ok(!g.over && g.gate, tag + '-home', `${label}: home shows the rotate-to-landscape screen (landscape-only app), no sideways overflow`, JSON.stringify(g)); }
-  else { rep(tag + '-home', 'home screen', await G(['[data-act="start"]', '[data-act="decks"]', '[data-act="profile"]', '[data-act="settings"]']));
+  else { rep(tag + '-home', 'home screen', await G(['[data-act="start"]', DBK, '[data-act="profile"]', '[data-act="settings"]']));
     await page.click('[data-act="start"]'); await sleep(600); await page.click('#mode-fully-tracked'); await sleep(600); await page.click('[data-play="local"]'); await sleep(1000);
     rep(tag + '-setup', 'game setup (Player Setup)', await G(['button'])); }
   // Deck Builder: main screens (needs no card data)
