@@ -97,6 +97,17 @@ function colSharedHtml() {
     '</details></div>'
   );
 }
+// Review row: a card you own whose copies your other decks use too ("Copy also in Deck B"). Only when the copies run out.
+function colReviewChip(d, e) {
+  if (!d || !e || typeof S === 'undefined' || isBasic(e.n)) return '';
+  const own = colOwn(e.n);
+  if (!own) return '';
+  const m = colNeeds().get(keyOf(e.n)),
+    others = m ? m.decks.filter(x => x.id !== d.id) : [];
+  const used = others.reduce((a, x) => a + x.q, 0);
+  if (!others.length || used + (e.q || 1) <= own) return '';
+  return '<span class="chip warn colrv" title="You own ' + own + '; ' + esc(colDeckNames({decks: others})) + ' use' + (others.length === 1 ? 's' : '') + ' ' + used + '">Copy also in ' + (others.length === 1 ? esc(others[0].name) : others.length + ' decks') + '</span>';
+}
 // Buy List row (any list): already owned, or already on another list. x = the list entry; listId = the list it is on.
 function colBuyChips(x, listId) {
   if (!x || !x.n || typeof S === 'undefined') return '';

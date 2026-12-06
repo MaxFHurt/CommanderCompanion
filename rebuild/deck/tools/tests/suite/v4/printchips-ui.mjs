@@ -153,6 +153,19 @@ ok(co.lib.sol.includes('Short 1 for 2 decks') && co.lib.sig.includes('In 1 deck'
   'PUI-22', 'Collection: a card two decks use but you own once says "Short 1 for 2 decks" and is listed under "Shared between decks"', JSON.stringify(co.lib));
 ok(co.chips.includes('You own 3: enough') && co.chips.filter(t => /^Also on Deck [AB]$/.test(t)).length === 2, 'PUI-23', 'Buy List: "You own 3: enough" on a card you already have; "Also on Deck A/B" where two lists want the same card', JSON.stringify(co.chips));
 ok(co.got === 3 && co.after.sig === 4 && co.after.bWant.join() === 'Lightning Greaves' && co.after.aWant.join() === 'Lightning Greaves', 'PUI-24', '"Got it" adds the copy to the Collection and takes the card off that list only', JSON.stringify(co));
+const cr = await page.evaluate(async () => {
+  const P = S.profile, keep = {decks: P.decks, library: P.library, libPrint: P.libPrint}, d = S.draft;
+  P.decks = [{id: 'cb', name: 'Deck B', format: 'commander', commander: 'Peter Parker // Amazing Spider-Man', cards: [{n: 'Sol Ring', q: 1}], updatedAt: 2}];
+  P.library = {'Sol Ring': 1, 'Arcane Signet': 2}; P.libPrint = {'Sol Ring': {psc: 'sld', pcn: '1988'}}; S.libV++;
+  $('#modal').hidden = true; render(); await new Promise(r => setTimeout(r, 300)); render();
+  const row = n => [...document.querySelectorAll('#rvrows .colrv')].filter(c => c.closest('[data-n], .row, li, div') && c.parentElement.innerHTML.includes(n)).map(c => c.textContent);
+  const chips = [...document.querySelectorAll('#rvrows .colrv')].map(c => c.textContent);
+  openCard('Sol Ring'); for (let i = 0; i < 30 && !document.querySelector('#prints small.own'); i++) await new Promise(r => setTimeout(r, 150));
+  const own = [...document.querySelectorAll('#prints small.own')].length;
+  $('#modal').hidden = true; P.decks = keep.decks; P.library = keep.library; P.libPrint = keep.libPrint; S.libV++; render();
+  return {chips, own}; });
+ok(cr.chips.length === 1 && cr.chips[0] === 'Copy also in Deck B', 'PUI-25', 'Review: a card you own once that another deck uses says "Copy also in Deck B" (Arcane Signet, owned twice, does not)', JSON.stringify(cr));
+ok(cr.own === 1, 'PUI-26', 'card window: the printing you own is tagged "You own this printing"', JSON.stringify(cr));
 await ctx.close();
 
 // strict budget + "On theme" preference: theme versions within the slack are shown; the over-budget one is not
