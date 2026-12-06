@@ -71,5 +71,13 @@ for (const tier of ['apex', 'mid']){
   X.__d = b.d; const valB = run('deckCost(Object.assign({}, __d, {budget: {cmdOwned: false}}), new Set())');
   T('ARH-12', 'deck value counts owned cards too: the value build stays under $150 at full price', vb && valB <= 150.01 && vb.measure === 'value' && va.measure === 'outOfPocket', 'out of pocket ' + JSON.stringify(va) + ' / value ' + JSON.stringify(vb) + ' full price $' + valB);
 }
+// ARH-13: a required type rule keeps the deck's usual count of that type (owner, 6 Dec 21:30): Spider-Man sets only
+{
+  const PETER = 'Peter Parker // Amazing Spider-Man', S = new Set(['spm', 'spe']), CORE = ['Sol Ring', 'Arcane Signet', 'Command Tower'];
+  const t0 = Date.now(), g = L.gen(PETER, {tier: 'apex', contract: K('balanced', {sources: [{types: ['creature'], sets: ['spm', 'spe'], universes: [], by: 'set', level: 4}]})}), secs = Math.round((Date.now() - t0) / 1000);
+  const cre = g.d.cards.filter(e => /Creature/.test(ft(e.n))), off = cre.filter(e => !S.has(sc(e.n))), F = (g.d.archLast || {}).floor || {};
+  const want = (F.want || {}).creature, lost = CORE.filter(n => !g.d.cards.some(e => e.n === n));
+  T('ARH-13', 'Spider-Man sets only: creatures reach the unrestricted count, all from spm/spe, staples kept', want > 0 && cre.length >= want - 1 && !off.length && !lost.length && L.count(g.d) === 100, cre.length + ' creatures, usual ' + want + ', ' + (F.swaps || 0) + ' swaps, outside: ' + off.map(e => e.n).join(', ') + '; lost ' + lost.join(', ') + '; ' + L.count(g.d) + ' cards, ' + secs + 's');
+}
 console.log(res.filter(Boolean).length + ' passed, ' + res.filter(x => !x).length + ' failed');
 process.exitCode = res.every(Boolean) ? 0 : 1;

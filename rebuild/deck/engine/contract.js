@@ -378,6 +378,62 @@ function archNote(d) {
   return t.length ? ' ' + t.join(' ') : '';
 }
 
+// ---------- Required type rules keep the deck's usual count of that type (owner, 6 Dec 21:30) ----------
+// A required rule on some card types (every creature from Spider-Man sets) changes which cards of that type, not how many: the
+// deck is built once without such rules to learn its usual count per governed type, then, after the real build, the weakest
+// cards outside those types give way to the strongest cards of the type that pass the rule, until the usual count is back or
+// no such card is left. Critical staples, ramp, lands, required and locked cards are never cut.
+function archGoverned(k) {
+  const T = new Set();
+  (k && k.sources ? k.sources : []).forEach(r => r.level === 4 && r.types.length < ARCH_TYPES.length - 1 && r.types.forEach(t => t !== 'basic' && T.add(t)));
+  return [...T];
+}
+function archTypeCounts(d, types) {
+  const o = {};
+  types.forEach(t => (o[t] = 0));
+  d.cards.forEach(e => {
+    const c = find(e.n);
+    if (c) archTypesOf(c).forEach(t => t in o && (o[t] += e.q || 1));
+  });
+  return o;
+}
+function archTypeFloor(d, want) {
+  const k = d.contract,
+    types = Object.keys(want || {}),
+    out = {want, swaps: 0};
+  if (!types.length) return null;
+  const ctx = ctxOf(d),
+    vm = new Map(),
+    val = c => {
+      if (!vm.has(c._k)) vm.set(c._k, baseScore(c, d, ctx).s);
+      return vm.get(c._k);
+    },
+    req = new Set((k.required || []).map(norm)),
+    dis = new Set((d.dismissed || []).map(norm));
+  for (const t of types) {
+    let have = archTypeCounts(d, [t])[t];
+    if (have >= want[t]) continue;
+    const used = new Set(d.cards.map(e => norm(e.n)).concat([norm(d.commander), norm(d.partner || '')])),
+      adds = LIB.filter(
+        c => !isBasic(c.n) && !used.has(c._n) && !dis.has(c._n) && legalIn(c, d.format) && c.ci.every(x => ctx.ident.includes(x)) && archTypesOf(c).includes(t) && mustOk(c, d)
+      ).sort((a, b) => val(b) - val(a));
+    const cuts = d.cards
+      .map(e => ({e, c: find(e.n)}))
+      .filter(({e, c}) => c && !e.l && !req.has(c._n) && !isBasic(c.n) && !tags(c).land && !CORE.has(c._n) && !tags(c).roles.has('ramp') && !types.some(x => archTypesOf(c).includes(x)))
+      .sort((a, b) => val(a.c) - val(b.c));
+    while (have < want[t] && adds.length && cuts.length) {
+      const x = cuts.shift(),
+        y = adds.shift();
+      cutCard(d, x.e.n, 1);
+      addCard(d, y.n, 1);
+      have++;
+      out.swaps++;
+    }
+  }
+  out.got = archTypeCounts(d, types);
+  return out;
+}
+
 // ---------- V4 Phase 04 chunk 3: the budget at every price level ----------
 // A contract with a total: the deck is fitted to it (fitBudget: the card whose cheaper stand-in loses the least strength per
 // dollar saved goes first), then money left under the total is spent (archSpend: the upgrade with the most strength per dollar

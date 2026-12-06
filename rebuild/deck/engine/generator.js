@@ -1265,6 +1265,18 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
   upgradePaths.own = ownAll || new Set();
   if (arch) ARCH_OWN = ownAll || new Set(); // V4 Architect: owned only reads the library this build was given
   try {
+    // a required rule on some card types keeps the deck's usual count of them (owner, 6 Dec): learn it from a build without
+    let want = null;
+    const gov = arch && !nd.archRef ? archGoverned(nd.contract) : [];
+    if (gov.length) {
+      const ref = JSON.parse(JSON.stringify(nd));
+      ref.archRef = true;
+      ref.contract.sources = ref.contract.sources.filter(r => !(r.level === 4 && r.types.length < ARCH_TYPES.length - 1));
+      ref.contract.budget = Object.assign({}, ref.contract.budget, {limit: 'unlimited'});
+      yield* genDeckG(ref, seeds, ownOnly, ownAll, fill);
+      ARCH_OWN = ownAll || new Set();
+      want = archTypeCounts(ref, gov);
+    }
     nd.plan = yield* buildPlanG(nd, seeds || [], ownOnly, ownAll || new Set());
     const n = nd.plan.reduce((s, x) => s + x.q, 0);
     let k = 0;
@@ -1277,6 +1289,7 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
     }
     if (arch) {
       nd.archLast = archEnforce(nd); // hard rules checked on the finished deck; what was cut and any shortfall
+      if (want) nd.archLast.floor = archTypeFloor(nd, want);
       nd.archLast.budget = archBudget(nd, ownAll || new Set()); // the contract's budget, at every price level
     }
     return {n, k};
