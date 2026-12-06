@@ -64,8 +64,8 @@ const CHAINS = [
 // V4 Phase 03 (UP.ledger): chains read only with the ledger on, so with it off planOf reads exactly the chains above.
 // legendary: legendary spells (any face) feed a commander that gives them an alternative cost (web-slinging, …).
 const CHAINS_V4 = [
-  {id: 'legendary', label: 'Legendary spells for the commander’s cheaper cost', E: /^gcamg/, P: /^gakmg/,
-    en: 'is a legendary spell', pay: 'gives legendary spells a cheaper cost'}
+  {id: 'legendary', label: 'Legendary spells for the commander', E: /^gcamg/, P: /^gakmg|^wcamg/,
+    en: 'is a legendary spell', pay: 'gives legendary spells a cheaper cost or rewards casting them'}
 ];
 const chainsOn = () => (UP.ledger ? CHAINS.concat(CHAINS_V4) : CHAINS);
 // how much a card weighs on a side: 1 when it does it again and again, 0.5 once
@@ -203,7 +203,7 @@ function ledgerOf(rows) {
   const coloured = c => /\{[^}]*[WUBRG][^}]*\}/.test(String(c.m || '').split(' // ')[0]);
   return {
     tRe: top(tg, recastNet), tBl: top(tg, enterVal), grantFuel: fuel, grant: g || null,
-    takes: c => !!g && planFacts(c).some(x => x.code === 'gcamgo') && (!g.col || coloured(c))
+    takes: c => planFacts(c).some(x => x.code === 'gcamgo') && (!g || !g.col || coloured(c))
   };
 }
 // How much an enabler of the re-cast or blink chain counts in this deck, 0-1: its net per use, with a one-shot spell paying for
@@ -393,7 +393,10 @@ function strategyOptions(c) {
     if (e.length) st += e.some(x => x.code[5] === '1') ? 2 : 1;
     if (p.length) st += p.some(x => x.code[5] === '1') ? 2 : 1;
     if (e.length && p.length) st += 1;
+    // a commander that pays off its own deck's cards again and again (landfall, enters, deaths of yours) is the plan's engine
+    if (p.some(x => x.code[3] === 'm' && x.code[5] === '1')) st = Math.max(st, UP.stratPay);
     if (ch.id === 'legendary' && g.some(x => x.cls === 'g')) st = 4;
+    if (ch.id === 'legendary' && p.some(x => /^wcamg/.test(x.code))) st = Math.max(st, 4);   // pays off legendary spells (Jodah)
     // web-slinging or ninjutsu granted: the commander supplies the returns, so the re-cast plan is its targets
     if (ch.id === 'recast' && g.some(x => x.kw === 'web-slinging' || x.kw === 'ninjutsu')) st = Math.max(st, 3);
     if (st) out.push({key: 'plan:' + ch.id, label: ch.label, strength: st, why: (p.length ? 'it ' + ch.pay : 'it ' + ch.en)});

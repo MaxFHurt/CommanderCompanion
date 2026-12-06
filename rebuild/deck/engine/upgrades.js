@@ -2202,6 +2202,7 @@ const UP = {
   chainSyn: 0.5, // roadmap 6b batch E (approved by the owner, 22 Nov; sweep 22 Nov 0.3/0.5/1, bench identical, 3 of 10 precons +0.4 to +1.1): share of a spell's deck-score synergy taken from the deck's game-plan chains when higher (score.js evaluateDeck, plans.js chainSyn); 0 = the score before
   ledger: 0, // V4 Phase 03 chunk 3 (owner approved 6 Dec; design https://claude.ai/artifact/Wu86NsFdqKake9Ap1vRBR6 section 5): returning your own permanents is a cost, weighed by a ledger (plans.js ledgerOf); a commander's granted alternative cost (web-slinging) supplies its own fuel; 0 = chains as before
   stratOpt: 0, // V4 Phase 03 chunk 5 (owner approved 6 Dec): a new deck's aims lead with the commander's strongest strategy options read from its own text on every face (plans.js strategyOptions; needs UP.ledger); 0 = aims as before
+  stratPay: 2, // strength of a commander that repeatedly pays off its own deck's cards (3 would lead the aims: measured 6 Dec, Tatyova and Kozilek lost players' agreement with play data; 2 = only engines and grants lead)
   ledCard: 3, // ledger rates in mana: a card in hand, a token, 1 life, a turn a recast creature cannot attack or block (owner approved as starting points, 6 Dec)
   ledTok: 1.2,
   ledLife: 0.4,
