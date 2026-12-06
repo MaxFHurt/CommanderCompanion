@@ -50,5 +50,5 @@ TIER=apex) identical line for line (the picks come from the strength builds, whi
 
 qCmd repairs the plain score's reading for commanders whose own cards are played nowhere else, without lowering any deck of
 widely played cards. It does not change the score players see, and regenerated decks come out with the same shown score and
-the same players' agreement, so there is no measured gain for players from switching it on. Owner decision pending (6 Dec).
+the same players' agreement, so there is no measured gain for players from switching it on. Owner, 6 Dec: keep it off.
 The clearer fix for test tools that quote the plain score (`v4/strategy.js`) is to print the shown score beside it.
