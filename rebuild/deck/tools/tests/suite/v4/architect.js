@@ -79,5 +79,21 @@ for (const tier of ['apex', 'mid']){
   const want = (F.want || {}).creature, lost = CORE.filter(n => !g.d.cards.some(e => e.n === n));
   T('ARH-13', 'Spider-Man sets only: creatures reach the unrestricted count, all from spm/spe, staples kept', want > 0 && cre.length >= want - 1 && !off.length && !lost.length && L.count(g.d) === 100, cre.length + ' creatures, usual ' + want + ', ' + (F.swaps || 0) + ' swaps, outside: ' + off.map(e => e.n).join(', ') + '; lost ' + lost.join(', ') + '; ' + L.count(g.d) + ' cards, ' + secs + 's');
 }
+// ARH-14: with the Phase 08 universe data loaded, a universe rule is met by the card itself, and '@commander' is the
+// commander's default theme (owner, 6 Dec: Spider-Man for Peter Parker, one tap widens to Marvel)
+{
+  const fs = require('fs'), path = require('path'), F = path.join(process.argv[2] || '../candidate', 'data/universes.json');
+  if (!fs.existsSync(F) || run('typeof uniIndex') !== 'function') T('ARH-14', 'universe data rules (data/universes.json and engine/universes.js)', false, 'not in this build');
+  else {
+    X.__u = JSON.parse(fs.readFileSync(F, 'utf8'));
+    run('UNI_IX = uniIndex(__u)');
+    const PETER = 'Peter Parker // Amazing Spider-Man';
+    const g = L.gen(PETER, {tier: 'apex', contract: K('balanced', {sources: [{types: ['creature'], sets: [], universes: ['@commander'], by: 'set', level: 4}]})});
+    X.__n = g.d.cards.filter(e => /Creature/.test(ft(e.n))).map(e => e.n);
+    const off = run('__n.filter(n => { const c = find(n), u = c && c.oid && UNI_IX.byCard.get(c.oid); return !(u && u.has("spider-man")); })');
+    T('ARH-14', 'universe data: Peter with "the commander\'s own" universe gets only Spider-Man creatures, the usual count', X.__n.length >= 12 && !off.length && L.count(g.d) === 100, X.__n.length + ' creatures; outside Spider-Man: ' + off.join(', '));
+    run('UNI_IX = null');
+  }
+}
 console.log(res.filter(Boolean).length + ' passed, ' + res.filter(x => !x).length + ' failed');
 process.exitCode = res.every(Boolean) ? 0 : 1;

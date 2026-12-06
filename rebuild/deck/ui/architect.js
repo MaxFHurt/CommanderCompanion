@@ -79,6 +79,9 @@ function archSeg(act, cur, opts, aria) {
 }
 const ARCH_COLL = ['Ignore what I own', 'Owned a little first', 'Owned first, then the rest', 'Owned strongly first', 'Owned cards only'];
 function archHtml(c, st) {
+  // universe rules and the universe list read the Phase 08 data: load it once, then redraw if the window is still open
+  if (typeof loadUniverses === 'function' && !UNI_IX && !archHtml.wait)
+    archHtml.wait = Promise.resolve(loadUniverses()).then(ix => ix && document.getElementById('arch') && openGenerate());
   const g = S.gen,
     k = archSync(),
     b = k.budget,
@@ -171,7 +174,7 @@ function archHtml(c, st) {
   hard.push('Commander colours and legality');
   if (!unl && b.adherence === 'strict') hard.push('Never over $' + b.total + (b.measure === 'value' ? ' (deck value)' : ' out of pocket'));
   if (k.collection.level === 4) hard.push('Cards you own only');
-  (k.sources || []).filter(r => r.level === 4).forEach(r => hard.push('Only ' + (r.sets.concat(r.universes.map(u => (u === '@commander' ? 'the commander’s universe' : (ARCH_UNIVERSES[u] || {label: u}).label))).join(', ') || 'chosen sets') + (r.types.length >= 8 ? '' : ' for ' + r.types.join(', '))));
+  (k.sources || []).filter(r => r.level === 4).forEach(r => hard.push('Only ' + (r.sets.concat(r.universes.map(u => (u === '@commander' ? 'the commander’s universe' : archUniLabel(u)))).join(', ') || 'chosen sets') + (r.types.length >= 8 ? '' : ' for ' + r.types.join(', '))));
   if (k.combos.mode === 'off') hard.push('No infinite combos');
   const C = archConflicts();
   h +=
@@ -362,7 +365,7 @@ function archAdvHtml(c, k) {
       '"><option value="">None</option><option value="@commander"' +
       (r.universes[0] === '@commander' ? ' selected' : '') +
       '>The commander’s own</option>' +
-      Object.keys(ARCH_UNIVERSES).map(u => '<option value="' + u + '"' + (r.universes[0] === u ? ' selected' : '') + '>' + esc(ARCH_UNIVERSES[u].label) + '</option>').join('') +
+      archUniList().map(u => '<option value="' + u.id + '"' + (archUniId(r.universes[0] || '') === u.id ? ' selected' : '') + '>' + esc(u.label) + '</option>').join('') +
       '</select><label class="note" for="arch-row-sets-' +
       i +
       '">Set codes</label><input id="arch-row-sets-' +

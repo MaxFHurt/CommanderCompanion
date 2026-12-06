@@ -174,9 +174,46 @@ function archTypesOf(c) {
   if (/\bBasic\b/.test(t) && /\bLand\b/.test(t)) return ['basic'];
   return ARCH_TYPES.filter(x => x !== 'basic' && new RegExp('\\b' + x + '\\b', 'i').test(t));
 }
-// The sets a source row's universes stand for ('@commander': the commander's own universe family).
+// Universe data (Phase 08, data/universes.json via loadUniverses): when it has loaded, a universe rule is met by the card
+// itself (where it was first printed, sub-universes included: Spider-Man counts as Marvel), and '@commander' is the
+// commander's default theme (owner, 6 Dec: the narrowest universe with sets of its own, Spider-Man for Peter Parker).
+// Until it loads, the set lists below stand in (a printing in any of the universe's sets counts).
+const ARCH_UNI_DATA = {lotr: 'middle-earth', ff: 'final-fantasy', who: 'doctor-who', wh40k: 'warhammer-40k', ac: 'assassins-creed', tf: 'transformers'};
+const archUx = () => (typeof UNI_IX !== 'undefined' && UNI_IX) || null;
+const archUniId = u => ARCH_UNI_DATA[u] || u;
+// Universes to pick from: the data's (those with cards), else the built-in list. [{id, label}]
+function archUniList() {
+  const ix = archUx();
+  if (!ix) return Object.keys(ARCH_UNIVERSES).map(id => ({id, label: ARCH_UNIVERSES[id].label}));
+  const n = new Map();
+  ix.byCard.forEach(us => us.forEach(u => n.set(u, (n.get(u) || 0) + 1)));
+  return Object.keys(ix.names)
+    .filter(id => n.get(id))
+    .map(id => ({id, label: ix.names[id] + (ix.parent(id) ? ' (' + ix.names[ix.parent(id)] + ')' : '')}))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+function archUniLabel(u) {
+  const ix = archUx(), id = archUniId(u);
+  return (ix && ix.names[id]) || (ARCH_UNIVERSES[u] || {label: u}).label;
+}
+// The data universe ids a row asks for (null until the data has loaded).
+function archRowUnis(row, k) {
+  const ix = archUx();
+  if (!ix || !(row.universes || []).length) return null;
+  const out = new Set();
+  row.universes.forEach(u => {
+    if (u === '@commander') {
+      const c = find(k.commander), t = c && c.oid ? themeDefault(ix, c.oid) : null;
+      if (t) t.universes.forEach(x => out.add(x));
+    } else out.add(archUniId(u));
+  });
+  return out;
+}
+// The sets a source row's universes stand for ('@commander': the commander's own universe family). With universe data
+// loaded, only the row's own set codes (universes are then matched by card, archRowOk).
 function archUniverseSets(row, k) {
   const out = new Set(row.sets || []);
+  if (archUx()) return out;
   (row.universes || []).forEach(u => {
     if (u === '@commander') {
       const g = typeof universeOf === 'function' ? universeOf(find(k.commander)) : null;
@@ -185,11 +222,15 @@ function archUniverseSets(row, k) {
   });
   return out;
 }
-// Does a card meet one source row? A printing in any of its sets counts, as inSets does.
+// Does a card meet one source row? A printing in any of its sets counts, as inSets does; a universe by the card itself.
 function archRowOk(c, row, k) {
-  const S = archUniverseSets(row, k);
-  if (!S.size) return true;
+  const S = archUniverseSets(row, k), U = archRowUnis(row, k);
+  if (!S.size && !U) return true;
   for (const code of S) if (c.sc === code || (typeof SETCARDS !== 'undefined' && SETCARDS.has(code) && SETCARDS.get(code).has(c._n))) return true;
+  if (U && c.oid) {
+    const mine = archUx().byCard.get(c.oid);
+    if (mine) for (const u of U) if (mine.has(u)) return true;
+  }
   return false;
 }
 // Hard source rows a card falls under, and whether it passes all of them (owner decision 2: every type it has).
@@ -298,7 +339,7 @@ function archBonus(c, d) {
     kk = {sources: k.sources, commander: k.commander || d.commander};
   let w = 0;
   for (const row of k.sources)
-    if (row.level > 0 && ARCH_ROWW[row.level] > w && row.types.some(t => ty.includes(t)) && archUniverseSets(row, kk).size && archRowOk(c, row, kk)) w = ARCH_ROWW[row.level];
+    if (row.level > 0 && ARCH_ROWW[row.level] > w && row.types.some(t => ty.includes(t)) && (archUniverseSets(row, kk).size || archRowUnis(row, kk)) && archRowOk(c, row, kk)) w = ARCH_ROWW[row.level];
   return w * FILT_W;
 }
 // What of the contract the memoised card score depends on (upgrades.js baseScore key).
@@ -308,7 +349,7 @@ function archSig(d) {
   if (!k || k.v !== 2) return '';
   let s = ARCH_SIG.get(k);
   if (s === undefined) ARCH_SIG.set(k, (s = JSON.stringify([k.sources || [], k.commander || ''])));
-  return s;
+  return s + (archUx() ? '#u' : '');
 }
 // After a build: cards that break a hard rule (put in by a path that skips mustOk, such as the player's seeds or the plan's
 // picks) and pieces of complete combos when combos are Off go, and the deck is refilled. Required cards stay. Returns
