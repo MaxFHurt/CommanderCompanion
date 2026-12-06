@@ -11,7 +11,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 ## Where it stands
 
-- **Live build:** 1.0.0-rebuild.127 (Deck Builder 0.9.84, build 229)
+- **Live build:** 1.0.0-rebuild.128 (Deck Builder 0.9.85, build 230)
 - **Top 1,000:** 1,000 run by themselves (all done).
 - **Whole catalog:** 22,630 of 32,300 (about 70%; Scryfall oracle file of 12 Nov 2026; build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
@@ -40,6 +40,14 @@ The complete roadmap of every open change across the app is `ROADMAP.md`.
 - Still by hand: Banding, Haunt, Assist, Forecast, Clockspinning, Herald of Leshrac's upkeep, and most of the long tail.
 
 ## Log
+
+### Build 128 — 6 Dec 2026 (app 1.0.0-rebuild.128; Deck Builder 0.9.85, build 230): V4 batch (owner, 22:59: "push a build with everything that is done if it is safe to do so")
+- **Test Deck** (Phase 12): button on a saved deck's bar starts a practice game through cc.return / player-setup (no game edits).
+- **Universe data** (Phase 08 data): deck/data/universes.json, engine/universes.js; default theme = narrowest universe with its own set (owner).
+- **Deck Architect** (Phase 04, up to da58e8c): contract v2, hard rules, budgets at every level, realistic budgets, usual creature count under type rules, universe rules, recipe engine; screen behind UP.arch (off), profile v2 (presets).
+- **Deck Review, Confirm & Save, Refill to 100** (Phases 06-07) with the Unfinished tile; **printing chips**, Buy List exact printings and price-jump flags (Phase 08/09); **What's new** sheet on the home screen (whatsnew/; not shown to test set-ups or on first launch).
+- Deck bar: shorter saved note so the iPad Build panel fits with the Test Deck button.
+- **Tests** (cloud): freeze-check ok; Deck Builder engine lines identical to Build 127 (bench, semantics 61/2, claims 126, accept 39 x2, scheck bad 0, cisweep 0, edge 0, genstrong, tourney); UI 155/158 in the parallel run, the 3 failures (UI-B146-02, UI-PLAN-03, UI-ASYNC-01) pass alone, as does UI-B133-01; v4 contract 28, buylist 15, review 26, architect 16, recipe 6, budget 2, universes 29, printchips 17, pricewatch 11, spiderman 1 + 3 known gaps, whatsnew-ui pass; v4reg 36 pass / 0 fail; game node suites + soak 40 x3 0 problems; browser suites match Build 127 (game_ui 40/42, flows_ui 32/34 = proxy console errors only; align 0 misaligned, net 30, online 41, accounts 56, offline 5, challenge 13, tracker 41, tracker_net 44, mats 32, pair 5).
 
 ### Build 127 — 6 Dec 2026 (app 1.0.0-rebuild.127; Deck Builder 0.9.84, build 229): deck-first home screen
 - **Home screen** (owner, 6 Dec: "the landing page should reuse all of our assets BUT it should be restructure to feature deck building as the primary function"; layout "looks good"): Build a Deck and My Decks jewels first, then Collection / Card Search / Buy List, then Play Game, Continue Game, Profile, Settings, Help. `src/ui/screens/landing.js` + new `styles/home.css` (the only freeze-check exceptions); Deck Builder deep link 'deck'; home.css added to precache.
