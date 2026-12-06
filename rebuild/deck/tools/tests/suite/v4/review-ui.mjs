@@ -86,6 +86,21 @@ const inc = await page.evaluate(async () => { await startPlan('Edgar Markov', []
   d.cards.slice(0, 5).filter(e => !e.l).forEach(e => reviewOut(d, e.n)); render(); handleAct('confirm-open'); await new Promise(r => setTimeout(r, 300));
   return {ok: !!document.querySelector('#confirm-pop [data-act="rv-confirm"][data-v="ok"]'), unf: !!document.querySelector('#confirm-pop [data-act="rv-confirm"][data-v="unfinished"]'), notLegal: /not legal/i.test($('#confirm-pop').innerText)}; });
 ok(!inc.ok && inc.unf && inc.notLegal, 'RVU-13', 'a short deck can only be saved as unfinished, and the sheet says it is not legal', JSON.stringify(inc));
+// saved as unfinished: the tile says so and Finish review leads back to Review, Refill and Confirm
+const un = await page.evaluate(async () => { const id = S.draft.id; document.querySelector('#confirm-pop [data-act="rv-confirm"][data-v="unfinished"]').click(); await new Promise(r => setTimeout(r, 1200));
+  S.open = false; S.view = 'decks'; render(); await new Promise(r => setTimeout(r, 200));
+  const fin = document.querySelector('[data-act="rv-finish"][data-v="' + id + '"]'), chip = !!fin && /Unfinished/i.test(fin.closest('.tilewrap').innerText);
+  const others = document.querySelectorAll('[data-act="rv-finish"]').length;
+  if (fin) fin.click(); await new Promise(r => setTimeout(r, 300));
+  const onReview = !!document.querySelector('[data-act="tab"][data-v="review"].on'), barConfirm = !!document.querySelector('.bar [data-act="confirm-open"]');
+  document.querySelector('[data-act="rv-refill"]').click(); await new Promise(r => setTimeout(r, 1500)); $('#modal').hidden = true;
+  const d = S.profile.decks.find(x => x.id === id), n = d.cards.reduce((s, e) => s + e.q, 0);
+  handleAct('confirm-open'); await new Promise(r => setTimeout(r, 300)); const okb = document.querySelector('#confirm-pop [data-act="rv-confirm"][data-v="ok"]'); if (okb) okb.click(); await new Promise(r => setTimeout(r, 600));
+  S.open = false; S.view = 'decks'; render(); await new Promise(r => setTimeout(r, 200));
+  return {saved: !!d, chip, others, onReview, barConfirm, n, state: d.review.state, tileAfter: !!document.querySelector('[data-act="rv-finish"][data-v="' + id + '"]')}; });
+ok(un.saved && un.chip && un.others === 1 && un.onReview && un.barConfirm, 'RVU-18', 'a deck saved as unfinished shows an Unfinished chip and Finish review on its tile, which opens its Review tab', JSON.stringify(un));
+ok(un.n === 99 && un.state === 'confirmed' && !un.tileAfter, 'RVU-19', 'Refill then Confirm on it marks it confirmed and the tile chip goes', JSON.stringify(un));
+await page.evaluate(async () => { await startPlan('Edgar Markov', [], null, null, {fill: 'apex', mechChosen: true, aims: []}); await new Promise(r => setTimeout(r, 1500)); const d = S.draft; S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'review'; render(); });
 // the "I don't own this" choices
 const nh = await page.evaluate(async () => { $('#modal').hidden = true; S.rvF = 'buy'; render(); const b = document.querySelector('#rvrows [data-act="rv-nohave"]'); if (!b) return {none: 1}; b.click(); await new Promise(r => setTimeout(r, 200));
   return {n: [...document.querySelectorAll('#modal [data-act="rv-nh"], #modal [data-act="no-have"]')].map(x => x.innerText)}; });
