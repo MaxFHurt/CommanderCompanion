@@ -398,7 +398,7 @@ function strategyOptions(c) {
     if (e.length && p.length) st += 1;
     // a commander that pays off its own deck's cards again and again (landfall, enters, deaths of yours) is the plan's engine
     // (UP.stratPayN: without this commander's play data its own engine is the best guide, so it may lead; with data the themes lead)
-    if (p.some(x => x.code[3] === 'm' && x.code[5] === '1')) st = Math.max(st, UP.stratPayN && !(EDH.key === c.n && EDH.map && EDH.map.size >= 60) ? UP.stratPayN : UP.stratPay);
+    if (p.some(x => x.code[0] === 'w' && x.code[3] === 'm' && x.code[5] === '1')) st = Math.max(st, UP.stratPayN && !(EDH.key === c.n && EDH.map && EDH.map.size >= 60) ? UP.stratPayN : UP.stratPay);
     if (ch.id === 'legendary' && g.some(x => x.cls === 'g')) st = 4;
     if (ch.id === 'legendary' && p.some(x => /^wcamg/.test(x.code))) st = Math.max(st, 4);   // pays off legendary spells (Jodah)
     // web-slinging or ninjutsu granted: the commander supplies the returns, so the re-cast plan is its targets
