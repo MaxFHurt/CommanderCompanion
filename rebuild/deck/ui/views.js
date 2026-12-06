@@ -122,6 +122,34 @@ function continueHtml() {
     '</section>'
   );
 }
+// More… on a saved deck's bar (V4 Phase 11): Duplicate, Share link, Compare, History and Delete deck, in a small pop-up.
+function deckMoreHtml(id) {
+  const row = (act, label, note, cls) =>
+    '<button class="btn' +
+    (cls ? ' ' + cls : '') +
+    '" data-act="' +
+    act +
+    '" data-v="' +
+    esc(id) +
+    '"><b>' +
+    label +
+    '</b><small>' +
+    note +
+    '</small></button>';
+  return (
+    '<div class="panel" role="dialog" aria-label="Deck actions" id="deck-more"><div class="ph"><h2>Deck actions</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><div class="morelist">' +
+    row('dup-deck', 'Duplicate', 'A copy of this deck to try changes on') +
+    row('share-open', 'Share link', 'A link that opens this list on any device') +
+    row('cmp-open', 'Compare', 'Side by side with another deck or an earlier version') +
+    row('hist-open', 'History', 'Every saved version; restore any of them') +
+    row('del-deck', 'Delete deck', 'Asks you first', 'danger') +
+    '</div></div>'
+  );
+}
+function openDeckMore(id) {
+  $('#modal').innerHTML = deckMoreHtml(id);
+  $('#modal').hidden = false;
+}
 // How the Deck Builder works (the three steps from the retired Deck Builder home page, V4 Phase 11): folded under My Decks.
 function howHtml() {
   return (
@@ -170,13 +198,10 @@ function viewDecks() {
           '<button class="btn pri" data-act="test-deck" data-v="' +
           od.id +
           '" title="Play a game with this deck">Test Deck</button>' +
-          '<button class="btn" data-act="dup-deck" data-v="' +
+          // V4 Phase 11 (owner, 6 Dec): the less used deck actions sit in one More menu (openDeckMore)
+          '<button class="btn" data-act="deck-more" data-v="' +
           od.id +
-          '">Duplicate</button><button class="btn" data-act="share-open">Share link</button><button class="btn" data-act="cmp-open">Compare</button><button class="btn" data-act="hist-open">History</button><button class="btn danger" data-act="del-deck" data-v="' +
-          od.id +
-          '">' +
-          (S.confirmDel === od.id ? 'Confirm delete' : 'Delete deck') +
-          '</button>') +
+          '" aria-haspopup="dialog">More…</button>') +
       '</div>' +
       '<div class="work">' +
       (narrow ? '' : build) +

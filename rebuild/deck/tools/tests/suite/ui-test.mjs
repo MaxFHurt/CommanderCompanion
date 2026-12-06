@@ -599,13 +599,13 @@ if (RUN('UI-B81-02')) { try { if (SHARD) await RESET();
 // 33. Build 81: Duplicate deck; main-screen Undo puts back the last change (a swap, a deletion); pop-up frame stays still while its
 // content scrolls; Generate then Regenerate repeats the same picks; a tier with no pick of its own shows the best cheaper card.
 const b81b = await page.evaluate(async () => { const out = {}; const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; render();
-  const n0 = S.profile.decks.length; document.querySelector('[data-act="dup-deck"]').click(); const cp = cur(); out.dup = S.profile.decks.length === n0 + 1 && cp.id !== d.id && /\(copy\)$/.test(cp.name) && JSON.stringify(cp.cards) === JSON.stringify(d.cards);
+  const n0 = S.profile.decks.length; document.querySelector('[data-act="deck-more"]').click(); document.querySelector('#deck-more [data-act="dup-deck"]').click(); const cp = cur(); out.dup = S.profile.decks.length === n0 + 1 && cp.id !== d.id && /\(copy\)$/.test(cp.name) && JSON.stringify(cp.cards) === JSON.stringify(d.cards);
   // undo: delete the copy (two clicks), then Undo brings it back; a card removed then Undo restores it
   // every removing button asks first: Cancel changes nothing, the confirm button does it
-  document.querySelector('[data-act="del-deck"]').click(); const cf = document.querySelector('#confirm'); out.asks = !!cf && !cf.hidden && /Delete/.test(cf.textContent) && S.profile.decks.some(x => x.id === cp.id);
+  document.querySelector('[data-act="deck-more"]').click(); document.querySelector('#deck-more [data-act="del-deck"]').click(); const cf = document.querySelector('#confirm'); out.asks = !!cf && !cf.hidden && /Delete/.test(cf.textContent) && S.profile.decks.some(x => x.id === cp.id);
   cf.querySelector('[data-act="conf-no"]').click(); out.cancelKeeps = cf.hidden && S.profile.decks.some(x => x.id === cp.id);
   S.tab = 'up'; render(); const db = document.querySelector('[data-act="dismiss"]'); if (db){ const dn = db.dataset.n; db.click(); out.dismissAsks = !document.querySelector('#confirm').hidden && !(cur().dismissed || []).includes(dn); document.querySelector('#confirm [data-act="conf-no"]').click(); }
-  S.tab = 'list'; render(); document.querySelector('[data-act="del-deck"]').click(); document.querySelector('#confirm [data-act="conf-yes"]').click(); out.deleted = !S.profile.decks.some(x => x.id === cp.id);
+  S.tab = 'list'; render(); document.querySelector('[data-act="deck-more"]').click(); document.querySelector('#deck-more [data-act="del-deck"]').click(); document.querySelector('#confirm [data-act="conf-yes"]').click(); out.deleted = !S.profile.decks.some(x => x.id === cp.id);
   document.querySelector('#undo-fab').click(); { const cf = document.querySelector('#confirm'); out.undoAsks = !!cf && !cf.hidden; if (out.undoAsks) cf.querySelector('[data-act="conf-yes"]').click(); } out.undoDelete = S.profile.decks.some(x => x.id === cp.id);
   S.deckId = cp.id; S.open = true; S.tab = 'list'; render(); const before = JSON.stringify(cur().cards), nm = cur().cards.find(e => !isBasic(e.n)).n; handleAct('rm', '', nm); touch();
   out.removed = !cur().cards.some(e => e.n === nm); document.querySelector('#undo-fab').click(); { const cf = document.querySelector('#confirm'); if (cf && !cf.hidden) cf.querySelector('[data-act="conf-yes"]').click(); } out.undoRemove = JSON.stringify(cur().cards) === before;
@@ -666,7 +666,7 @@ T('UI-B85-01', 'Considering: a card is kept with the deck without being in it (s
 if (RUN('UI-B86-01')) { try { if (SHARD) await RESET();
 // 37. Build 86: Compare two decks: the cards only in each deck and the number shared match the decks; switching the other deck works.
 const b86 = await page.evaluate(async () => { const out = {}; const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)), o = S.profile.decks.find(x => /Doom/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; render();
-  document.querySelector('[data-act="cmp-open"]').click(); const sel = document.querySelector('#cmp-with'); sel.value = o.id; sel.dispatchEvent(new Event('change', {bubbles:true})); await new Promise(r => setTimeout(r, 100));
+  document.querySelector('[data-act="deck-more"]').click(); document.querySelector('#deck-more [data-act="cmp-open"]').click(); const sel = document.querySelector('#cmp-with'); sel.value = o.id; sel.dispatchEvent(new Event('change', {bubbles:true})); await new Promise(r => setTimeout(r, 100));
   const m = document.querySelector('#modal'), K = x => new Set(x.cards.map(e => keyOf(e.n))), A = K(d), B = K(o), both = [...A].filter(k => B.has(k)).length;
   const cols = [...m.querySelectorAll('.row > div')].map(c => c.querySelectorAll('.dl').length);
   out.both = new RegExp('^' + both + ' card').test(m.querySelector('.note').textContent); out.cols = cols; out.expect = [A.size - both, B.size - both]; out.ok = cols[0] === A.size - both && cols[1] === B.size - both; $('#modal').hidden = true; return out; });
@@ -678,7 +678,7 @@ if (RUN('UI-B87-01')) { try { if (SHARD) await RESET();
 const b87 = await page.evaluate(async () => { const out = {}; const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; render();
   touch(); const before = JSON.stringify(d.cards.map(e => [e.n, e.q])), n0 = (d.versions || []).length, nm = d.cards.find(e => !isBasic(e.n)).n;
   handleAct('rm', '', nm); out.recorded = (d.versions || []).length === n0 + 1;
-  document.querySelector('[data-act="hist-open"]').click(); const m = document.querySelector('#modal'); out.listed = m.textContent.includes(nm) && /Had, now gone/.test(m.textContent);
+  document.querySelector('[data-act="deck-more"]').click(); document.querySelector('#deck-more [data-act="hist-open"]').click(); const m = document.querySelector('#modal'); out.listed = m.textContent.includes(nm) && /Had, now gone/.test(m.textContent);
   m.querySelector('[data-act="ver-restore"]').click(); document.querySelector('#confirm [data-act="conf-yes"]').click();
   out.restored = JSON.stringify(d.cards.map(e => [e.n, e.q])) === before; out.keptCurrent = (d.versions || []).length === n0 + 2; d.dismissed = (d.dismissed || []).filter(x => x !== nm); touch(); return out; });
 T('UI-B87-01', 'Deck history: a card change keeps the earlier version; History shows what changed; Restore (after confirming) brings the cards back and keeps the replaced cards as a version', b87.recorded && b87.listed && b87.restored && b87.keptCurrent, JSON.stringify(b87));
@@ -935,7 +935,7 @@ if (RUN('UI-B108-01')) { try { if (SHARD) await RESET();
 // 58. Build 108: Share link. The deck is packed into the link; opening it shows the deck with Save to my decks, and the saved
 // copy has every card, the commander and the build settings. A damaged link says so and changes nothing.
 const b108 = await page.evaluate(async () => { const out = {}, w = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = w.id; S.view = 'decks'; S.open = true; S.tab = 'list'; render();
-  document.querySelector('[data-act="share-open"]').click(); for (let i = 0; i < 40 && !document.querySelector('#share-url'); i++) await new Promise(r => setTimeout(r, 50));
+  document.querySelector('[data-act="deck-more"]').click(); document.querySelector('#deck-more [data-act="share-open"]').click(); for (let i = 0; i < 40 && !document.querySelector('#share-url'); i++) await new Promise(r => setTimeout(r, 50));
   const url = document.querySelector('#share-url').value; out.len = url.length; out.short = url.length < 4000; out.packed = /#share=z/.test(url); $('#modal').hidden = true;
   const n0 = S.profile.decks.length; location.hash = url.slice(url.indexOf('#')); for (let i = 0; i < 40 && !/Shared deck/.test(document.querySelector('#modal').textContent || ''); i++) await new Promise(r => setTimeout(r, 50));
   out.shown = !$('#modal').hidden && /Shared deck: Wakanda/.test($('#modal').textContent); out.hashCleared = !location.hash;
