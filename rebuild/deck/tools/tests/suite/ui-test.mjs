@@ -2394,6 +2394,37 @@ const b1 = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
   return o; });
 T('UI-V4-BUD-01', 'Realistic budgets: an impossible strict budget is named before building with ways out, cheaper commanders are listed, the cheapest deck is built and the draft says it is over budget; raising the budget keeps it', b1.warn && b1.choices === 3 && b1.cheaper > 0 && b1.cleared && b1.cost < 100 && b1.over > 0 && b1.banner && b1.staples && b1.raised, JSON.stringify(b1));
 } catch (e) { QUIET = false; T('UI-V4-BUD-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-ARCH-06')) { try { if (SHARD) await RESET();
+// ideas/archcount (owner approved 6 Dec 22:33): each Deck Architect rule shows a live count of the cards in the commander's
+// colours that meet it, matching an independent count, redrawn on every change; a rule too narrow for its types says so at once
+// (Required: with the clash in Hard rules; lower levels: too few to require); the whole-deck set box and owned cards count too.
+const a6 = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1;
+  try {
+    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), click = s => { const e = q(s); if (e) e.click(); return !!e; };
+    const fit = i => { const e = q('[data-arch-fit="' + i + '"]'); return e ? {n: +e.dataset.fit, t: e.textContent, warn: !!e.querySelector('.chip.warn')} : null; };
+    const cmd = find('Captain America, Team Leader'), id = cmd.ci;
+    const indep = (types, sets) => LIB.filter(c => !isBasic(c.n) && legalIn(c, 'commander') && c.ci.every(x => id.includes(x)) && c._n !== cmd._n && types.some(t => archTypesOf(c).includes(t)) && [...sets].some(x => c.sc === x || (SETCARDS.has(x) && SETCARDS.get(x).has(c._n)))).length;
+    click('[data-act="arch-adv"]'); click('[data-act="arch-row-add"]');
+    o.first = fit(0);
+    const sel = q('#arch-row-uni-0'); sel.value = ''; sel.dispatchEvent(new Event('change', {bubbles:true}));
+    o.open = fit(0);
+    const box = q('#arch-row-sets-0'), t0 = performance.now(); box.value = 'msh, msc, spm, spe'; box.dispatchEvent(new Event('change', {bubbles:true})); o.ms = Math.round(performance.now() - t0);
+    o.wide = fit(0); o.wideIndep = indep(['creature'], ['msh', 'msc', 'spm', 'spe']);
+    const box2 = q('#arch-row-sets-0'); box2.value = 'spe'; box2.dispatchEvent(new Event('change', {bubbles:true}));
+    o.narrow = fit(0); o.narrowIndep = indep(['creature'], ['spe']);
+    o.clash = /Only \d+ creatures/.test(q('#arch-sum').textContent);
+    click('[data-act="arch-row-lv"][data-v="0|2"]'); o.lower = fit(0);
+    // the whole-deck sets box (one rule for every type) counts as well
+    S.gen.sets = ['spm']; openGenerate(); o.deckSets = [...M().querySelectorAll('[data-arch-fit]')].map(e => +e.dataset.fit);
+    o.deckIndep = indep(ARCH_TYPES.filter(t => t !== 'basic'), ['spm']);
+    o.own = /of them fit Captain America/.test(q('#arch').textContent) || !libCount();
+  } finally { UP.arch = up0; S.gen = {}; document.querySelector('#modal').hidden = true; S.view = 'home'; render(); }
+  return o; });
+T('UI-V4-ARCH-06', 'Deck Architect rules show a live count of the cards that fit (matches an independent count), a Too narrow warning at once when a rule cannot fill its types, and a count for the whole-deck sets and owned cards',
+  a6.first && a6.first.n > 0 && a6.open && /No set or universe/.test(a6.open.t) && a6.wide && a6.wide.n === a6.wideIndep && !a6.wide.warn && a6.narrow && a6.narrow.n === a6.narrowIndep && a6.narrow.n < 15 && a6.narrow.warn && a6.clash &&
+  a6.lower && a6.lower.warn && /too few to make it Required/.test(a6.lower.t) && a6.deckSets.includes(a6.deckIndep) && a6.own && a6.ms < 1500, JSON.stringify(a6));
+} catch (e) { QUIET = false; T('UI-V4-ARCH-06', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 QUIET = false; T('UI-ERR', 'No page errors during the run', !errs.length, errs.join(' | '));
 await page.screenshot({path:OUT + '/' + label + '-desktop.png', fullPage:false});
 fs.writeFileSync(OUT + '/' + label + '.json', JSON.stringify({build, at:new Date().toISOString(), results}, null, 1));

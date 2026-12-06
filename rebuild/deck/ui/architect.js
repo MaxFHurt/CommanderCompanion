@@ -157,7 +157,7 @@ function archHtml(c, st) {
   h += archSeg('arch-coll', k.collection.level, [0, 1, 2, 3, 4].map(i => [i, i + ' · ' + ARCH_COLL[i]]), 'Cards you own');
   h +=
     '<p class="note" style="margin:0">' +
-    (n ? 'Your library has ' + n.toLocaleString() + ' cards.' : 'Your library is empty. Add the cards you own on a deck’s Library tab.') +
+    (n ? 'Your library has ' + n.toLocaleString() + ' cards' + archOwnFitText(k) + '.' : 'Your library is empty. Add the cards you own on a deck’s Library tab.') +
     (k.collection.level === 4 ? ' Owned only never adds a card you don’t own; if your cards run short, you choose what fills the gap.' : '') +
     '</p>';
   // advanced: everything else the contract holds (progressive disclosure, owner V4 s4)
@@ -447,6 +447,35 @@ function archChanged(k) {
   n += k.clash !== 'ask' ? 1 : 0;
   return n;
 }
+// Live count for one rule (ideas/archcount, owner approved 6 Dec 22:33): how many cards in the commander's colours meet it,
+// redrawn with every change, and a warning as soon as it is too narrow for its card types (Required: the deck can't be
+// built from it as asked; lower levels: too few to make it Required). Nothing until the card data has loaded.
+function archFitHtml(k, r, i) {
+  if (!k.commander || !LIB.length) return '';
+  const F = archRowFit(k, r),
+    open = !(r.sets || []).length && !(r.universes || []).length,
+    short = F.need && F.fit < F.need,
+    who = esc(k.commander.split(',')[0].split(' // ')[0]);
+  let t = F.fit.toLocaleString() + ' ' + (F.fit === 1 ? F.noun.replace(/s(?= of|$)/, '') : F.noun) + ' in ' + who + '’s colours fit this rule';
+  if (open) t = 'No set or universe chosen yet: all ' + t.replace(' fit this rule', '') + ' count';
+  else if (short && r.level === 4) t = 'Only ' + t + '. A deck usually wants ' + F.need + ' or more: lower it, widen it, or build with fewer';
+  else if (short) t = 'Only ' + t + ': too few to make it Required (' + F.need + ' or more)';
+  return (
+    '<p class="note" style="margin:4px 0 0" data-arch-fit="' +
+    i +
+    '" data-fit="' +
+    F.fit +
+    '" role="status">' +
+    (short ? '<span class="chip warn">Too narrow</span> ' : '') +
+    t +
+    '.</p>'
+  );
+}
+function archOwnFitText(k) {
+  if (!k.commander || !LIB.length) return '';
+  const f = archOwnedFit(k, archLib());
+  return ': ' + f.toLocaleString() + ' of them fit ' + esc(k.commander.split(',')[0].split(' // ')[0]) + (k.collection.level === 4 && f < ARCH_MIN.owned ? ' (an owned-only deck needs about ' + ARCH_MIN.owned + ')' : '');
+}
 function archAdvHtml(c, k) {
   const g = S.gen,
     ident = 'WUBRG'.split('').filter(x => c.ci.includes(x) || (find(g.partner) && find(g.partner).ci.includes(x))),
@@ -488,12 +517,14 @@ function archAdvHtml(c, k) {
       esc(r.sets.join(', ')) +
       '"></div>' +
       archSeg('arch-row-lv', i + '|' + r.level, ARCH_LV.map(([v, l]) => [i + '|' + v, l]), 'How strict') +
+      archFitHtml(k, r, i) +
       '<div class="row"><button class="btn sm" data-act="arch-row-rm" data-v="' +
       i +
       '">Remove this rule</button></div><p class="note" style="margin:0">Universes match by their sets until we add character data.</p></div>';
   });
   h += '<div class="row"><button class="btn sm" data-act="arch-row-add">Add a rule</button></div>';
   h += '<span class="lab">Card sets for the whole deck</span>' + setFilterHtml(g.sets || [], g.setsMust, 'gset');
+  (k.sources || []).forEach((r, i) => r.fromSets && (h += archFitHtml(k, r, i)));
   // colours
   if (ident.length > 1) {
     h += '<span class="lab">Colour emphasis</span>';
