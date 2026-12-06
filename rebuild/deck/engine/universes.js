@@ -19,7 +19,8 @@ function uniIndex(data) {
     (u.printings || []).forEach(k => put(byPrint, k, id));
     Object.keys(u.cards || {}).forEach(o => put(byCard, o, id));
   });
-  return {v: data && data.v, bySet, byPrint, byCard, names, parent: id => (data.universes[id] || {}).parent || null, flavor: id => (data.universes[id] || {}).flavor || {}};
+  const ownSets = id => ((data.universes[id] || {}).sets || []).length > 0;
+  return {v: data && data.v, ownSets, bySet, byPrint, byCard, names, parent: id => (data.universes[id] || {}).parent || null, flavor: id => (data.universes[id] || {}).flavor || {}};
 }
 const uniKey = (set, cn) => String(set || '').toLowerCase() + '/' + String(cn || '');
 // Universes a printing shows (by its set, or as a single printing in a mixed product such as a Secret Lair).
@@ -31,6 +32,17 @@ function printUniverses(ix, set, cn) {
 // Universes a card belongs to as a card (gameplay identity: first printed there), whatever printing is in hand.
 function cardUniverses(ix, oid) {
   return [...(ix.byCard.get(oid) || [])];
+}
+// A deck's default theme from its commander (owner, 6 Dec): the narrowest universe the commander belongs to that has a set of
+// its own (Spider-Man: Marvel's Spider-Man), else the broadest it belongs to (Captain America: Marvel). widen = the parent,
+// offered as one tap. A commander from no universe: null.
+function themeDefault(ix, oid) {
+  const us = cardUniverses(ix, oid);
+  if (!us.length) return null;
+  const depth = id => (ix.parent(id) ? 1 + depth(ix.parent(id)) : 0);
+  const byDeep = us.slice().sort((a, b) => depth(b) - depth(a) || a.localeCompare(b));
+  const pick = byDeep.find(id => ix.ownSets(id)) || byDeep[byDeep.length - 1];
+  return {universes: [pick], widen: ix.parent(pick) || null};
 }
 // Is this printing on theme for a deck theme {sets: [codes], universes: [ids]}? Says which definition matched, so a chip
 // can name it; {set: false, universe: null} when neither did.
@@ -82,4 +94,4 @@ function themePick(ix, prints, theme, room, slack) {
   if (over) out.chip = {kind: 'theme-over-budget', diff, text: 'Theme version +$' + (diff / 100).toFixed(2)};
   return out;
 }
-if (typeof module !== 'undefined') module.exports = {uniIndex, uniKey, printUniverses, cardUniverses, onTheme, uniTypesOf, typeRuleCheck, themePick, THEME_SLACK};
+if (typeof module !== 'undefined') module.exports = {uniIndex, uniKey, printUniverses, cardUniverses, onTheme, themeDefault, uniTypesOf, typeRuleCheck, themePick, THEME_SLACK};

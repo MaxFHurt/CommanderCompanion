@@ -13,7 +13,7 @@ Built 6 Dec 2026 from Scryfall's daily bulk data of that morning. Companion to `
   with its reason).
 - `deck/engine/universes.js`: lookups (`uniIndex`, `printUniverses`, `cardUniverses`, `onTheme`, `typeRuleCheck`, `themePick`).
   Not in `files.json` yet.
-- `deck/tools/tests/suite/v4/universes.js` + `fixtures/universe-cards.json`: 25 checks, offline, including directive
+- `deck/tools/tests/suite/v4/universes.js` + `fixtures/universe-cards.json`: 29 checks, offline, including directive
   scenarios 4, 5 and 14. `node tools/tests/suite/v4/universes.js`.
 
 ## Format
@@ -63,8 +63,9 @@ Secret Lair crossover tagged Universes Beyond (Walking Dead, Street Fighter, For
 
 ## Open, for the owner (they change results)
 
-1. DECIDED (owner, 6 Dec): a deck's theme is the commander's narrowest universe (Spider-Man) by default, with a one-tap
-   widening to the parent (Marvel). For reference, Sol Ring: cheapest $1.22 (fdc 286); Spider-Man version $15.74
+1. DECIDED (owner, 6 Dec): the default theme is the narrowest universe the commander belongs to that has a set of its own
+   (Spider-Man has Marvel's Spider-Man, so a Spider-Man commander gets Spider-Man, one tap widens to Marvel); otherwise the
+   broadest (Captain America gets all of Marvel). General rule, `themeDefault` in engine/universes.js, tests THM-01..04. For reference, Sol Ring: cheapest $1.22 (fdc 286); Spider-Man version $15.74
    (sld 1993), chip "Theme version +$14.52"; Marvel version $1.36 (msc 214), no chip.
 2. Does a creature shown as a Spider-Man character under a flavor name satisfy "every creature from Spider-Man"? Built: no.
 3. `byDay` printings: count as on theme (current), or only when nothing better exists?

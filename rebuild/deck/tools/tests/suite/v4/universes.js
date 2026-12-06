@@ -60,6 +60,13 @@ T('S4-08', 'types read right: basic and nonbasic lands, Artifact Creature, a dou
   U.uniTypesOf('Basic Land — Forest').join() === 'Basic Land' && U.uniTypesOf('Land').join() === 'Nonbasic Land' && U.uniTypesOf('Artifact Creature — Golem').join() === 'Creature,Artifact' &&
   U.uniTypesOf('Legendary Creature — Human // Legendary Planeswalker — X').join() === 'Creature');
 
+// --- default theme from the commander (owner, 6 Dec): narrowest universe with a set of its own, one tap to widen
+const td = n => JSON.stringify(U.themeDefault(ix, card(n).oid));
+T('THM-01', 'Peter Parker defaults to Spider-Man (it has its own set), widening to Marvel', td('Peter Parker // Amazing Spider-Man') === '{"universes":["spider-man"],"widen":"marvel"}', td('Peter Parker // Amazing Spider-Man'));
+T('THM-02', 'Vulture (Spider-Man character first printed in a Marvel product) also defaults to Spider-Man', td('Vulture, Feathered Fiend') === '{"universes":["spider-man"],"widen":"marvel"}', td('Vulture, Feathered Fiend'));
+T('THM-03', 'Captain America defaults to all of Marvel, nothing wider', td('Captain America, Super-Soldier') === '{"universes":["marvel"],"widen":null}', td('Captain America, Super-Soldier'));
+T('THM-04', 'a generic commander has no universe default', U.themeDefault(ix, card('Zurgo Helmsmasher').oid) === null);
+
 // --- scenario 14: a thematic printing exceeds the budget (Sol Ring in a Spider-Man deck)
 const SR = F.prints['Sol Ring'];
 const real = p => SR.some(q => q.set === p.set && q.cn === p.cn && q.usd === p.usd);
