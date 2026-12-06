@@ -156,22 +156,21 @@ function archHtml(c, st) {
     (n ? 'Your library has ' + n.toLocaleString() + ' cards.' : 'Your library is empty. Add the cards you own on a deck’s Library tab.') +
     (k.collection.level === 4 ? ' Owned only never adds a card you don’t own; if your cards run short, you choose what fills the gap.' : '') +
     '</p>';
-  // advanced (chunk 4: price level, theme first, best overall, sets; chunk 5 adds the rest)
+  // advanced: everything else the contract holds (progressive disclosure, owner V4 s4)
   h +=
     '<details class="grp" id="arch-adv"' +
     (S.archAdv ? ' open' : '') +
-    '><summary class="lab" data-act="arch-adv">Advanced</summary>' +
-    '<span class="lab">Most per card</span>' +
-    archSeg('gen-tier', g.tier, TIER_KEYS.slice().reverse().map(t => [t, t === 'apex' ? 'No cap' : TIERS[t].label + ' · under $' + TIERS[t].cap]), 'Most per card') +
-    '<span class="lab">Card sets</span>' +
-    setFilterHtml(g.sets || [], g.setsMust, 'gset') +
+    '><summary class="lab" data-act="arch-adv">Advanced' +
+    (archChanged(k) ? ' · ' + archChanged(k) + ' changed' : '') +
+    '</summary>' +
+    archAdvHtml(c, k) +
     '</details>';
   // summary: hard rules and conflicts
   const hard = [];
   hard.push('Commander colours and legality');
   if (!unl && b.adherence === 'strict') hard.push('Never over $' + b.total + (b.measure === 'value' ? ' (deck value)' : ' out of pocket'));
   if (k.collection.level === 4) hard.push('Cards you own only');
-  (k.sources || []).filter(r => r.level === 4).forEach(r => hard.push('Only ' + (r.sets.concat(r.universes.map(u => (ARCH_UNIVERSES[u] || {label: u}).label)).join(', ') || 'chosen sets') + (r.types.length >= 8 ? '' : ' for ' + r.types.join(', '))));
+  (k.sources || []).filter(r => r.level === 4).forEach(r => hard.push('Only ' + (r.sets.concat(r.universes.map(u => (u === '@commander' ? 'the commander’s universe' : (ARCH_UNIVERSES[u] || {label: u}).label))).join(', ') || 'chosen sets') + (r.types.length >= 8 ? '' : ' for ' + r.types.join(', '))));
   if (k.combos.mode === 'off') hard.push('No infinite combos');
   const C = archConflicts();
   h +=
@@ -218,7 +217,7 @@ function archFix(id, how) {
   else if (how === 'combos-allowed') k.combos = {mode: 'allowed', level: 0};
   k.preset = 'custom';
 }
-function archAct(act, v) {
+function archAct(act, v, n) {
   const g = S.gen,
     k = archK();
   if (act === 'arch-preset') {
@@ -251,13 +250,18 @@ function archAct(act, v) {
   } else if (act === 'arch-adv') {
     S.archAdv = !S.archAdv;
     return;
-  }
+  } else if (archAdvAct(act, v, n, k) === false) return;
   openGenerate();
 }
 // the budget slider and the dollar box move together; the window is redrawn when the player lets go
 document.addEventListener('input', ev => {
   const t = ev.target;
   if (!t || !UP.arch) return;
+  if (t.id === 'arch-req-q' || t.id === 'arch-exc-q') {
+    const c = find(S.gen.cmd);
+    dropdown(t, $('#' + t.id.slice(0, 8) + '-res'), {fmt: 'commander', within: c ? c.ci : null}, t.id === 'arch-req-q' ? 'arch-req-add' : 'arch-exc-add');
+    return;
+  }
   if (t.id === 'arch-usd-r') {
     const u = archToUsd(t.value),
       box = $('#arch-usd');
@@ -267,6 +271,20 @@ document.addEventListener('input', ev => {
 document.addEventListener('change', ev => {
   const t = ev.target;
   if (!t || !UP.arch || !S.gen || !S.gen.k) return;
+  if (/^arch-row-(sets|uni)-\d+$/.test(t.id)) {
+    const [, , kind, i] = t.id.split('-'),
+      r = (S.gen.k.sources || [])[+i];
+    if (!r) return;
+    if (kind === 'sets')
+      r.sets = String(t.value || '')
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter(Boolean);
+    else r.universes = t.value ? [t.value] : [];
+    S.gen.k.preset = 'custom';
+    openGenerate();
+    return;
+  }
   if (t.id === 'arch-usd-r' || t.id === 'arch-usd') {
     const u = t.id === 'arch-usd-r' ? archToUsd(t.value) : Math.max(1, Math.round(+t.value || 0));
     S.gen.k.budget.total = u;
@@ -275,3 +293,168 @@ document.addEventListener('change', ev => {
     openGenerate();
   }
 });
+
+// ---------- Advanced (chunk 5) ----------
+const ARCH_TYPE_LAB = {creature: 'Creatures', planeswalker: 'Planeswalkers', artifact: 'Artifacts', enchantment: 'Enchantments', instant: 'Instants', sorcery: 'Sorceries', battle: 'Battles', land: 'Nonbasic lands', basic: 'Basic lands'};
+const ARCH_PRIO_LAB = {
+  quality: 'Card quality',
+  cmdSynergy: 'Commander synergy',
+  deckSynergy: 'Synergy inside the deck',
+  manaEfficiency: 'Mana efficiency',
+  manaBase: 'Mana base quality',
+  consistency: 'Consistency',
+  speed: 'Speed',
+  cardAdvantage: 'Card advantage',
+  interaction: 'Interaction',
+  protection: 'Protection',
+  recovery: 'Recovery',
+  competitive: 'Competitive strength'
+};
+const ARCH_LV = [0, 1, 2, 3, 4].map(i => [i, i + ' · ' + ARCH_LEVELS[i]]);
+// how many Advanced settings differ from a fresh Balanced contract (shown on the folded heading)
+function archChanged(k) {
+  const z = archNew('balanced');
+  let n = 0;
+  ARCH_PRIOS.forEach(p => (n += k.priorities[p] !== z.priorities[p] ? 1 : 0));
+  n += (k.sources || []).length + (k.required || []).length + (k.excluded || []).length;
+  n += k.combos.mode !== 'allowed' ? 1 : 0;
+  n += k.bracket ? 1 : 0;
+  n += k.emphasis && Object.values(k.emphasis).some(v => v) ? 1 : 0;
+  n += k.printing !== 'keep' ? 1 : 0;
+  n += k.clash !== 'ask' ? 1 : 0;
+  return n;
+}
+function archAdvHtml(c, k) {
+  const g = S.gen,
+    ident = 'WUBRG'.split('').filter(x => c.ci.includes(x) || (find(g.partner) && find(g.partner).ci.includes(x))),
+    later = '<p class="note" style="margin:0">Saved with the deck now; the builder starts weighing it in the next update.</p>';
+  let h = '';
+  // theme rows: sets and universes by card type
+  h += '<span class="lab">Sets and universes by card type</span>';
+  (k.sources || []).forEach((r, i) => {
+    if (r.fromSets) return; // the Card sets box below is this row
+    h +=
+      '<div class="tip" style="display:block;margin:6px 0"><div class="row" role="group" aria-label="Card types">' +
+      ARCH_TYPES.map(
+        t =>
+          '<button class="btn sm' +
+          (r.types.includes(t) ? ' pri' : '') +
+          '" data-act="arch-row-type" data-v="' +
+          i +
+          '|' +
+          t +
+          '" aria-pressed="' +
+          r.types.includes(t) +
+          '">' +
+          ARCH_TYPE_LAB[t] +
+          '</button>'
+      ).join('') +
+      '</div><div class="row"><label class="note" for="arch-row-uni-' +
+      i +
+      '">Universe</label><select id="arch-row-uni-' +
+      i +
+      '"><option value="">None</option><option value="@commander"' +
+      (r.universes[0] === '@commander' ? ' selected' : '') +
+      '>The commander’s own</option>' +
+      Object.keys(ARCH_UNIVERSES).map(u => '<option value="' + u + '"' + (r.universes[0] === u ? ' selected' : '') + '>' + esc(ARCH_UNIVERSES[u].label) + '</option>').join('') +
+      '</select><label class="note" for="arch-row-sets-' +
+      i +
+      '">Set codes</label><input id="arch-row-sets-' +
+      i +
+      '" style="max-width:9em" placeholder="e.g. spm, spe" value="' +
+      esc(r.sets.join(', ')) +
+      '"></div>' +
+      archSeg('arch-row-lv', i + '|' + r.level, ARCH_LV.map(([v, l]) => [i + '|' + v, l]), 'How strict') +
+      '<div class="row"><button class="btn sm" data-act="arch-row-rm" data-v="' +
+      i +
+      '">Remove this rule</button></div><p class="note" style="margin:0">Universes match by their sets until we add character data.</p></div>';
+  });
+  h += '<div class="row"><button class="btn sm" data-act="arch-row-add">Add a rule</button></div>';
+  h += '<span class="lab">Card sets for the whole deck</span>' + setFilterHtml(g.sets || [], g.setsMust, 'gset');
+  // colours
+  if (ident.length > 1) {
+    h += '<span class="lab">Colour emphasis</span>';
+    ident.forEach(x => {
+      h += '<div class="row"><i class="pip p' + x + '">' + x + '</i></div>' + archSeg('arch-col', x + ((k.emphasis || {})[x] || 0), ARCH_LV.map(([v, l]) => [x + v, l]), 'Emphasis on ' + x);
+    });
+    h += '<p class="note" style="margin:0">Only your commander’s colours. Equal levels mean no emphasis.</p>' + later;
+  }
+  // priorities
+  h += '<span class="lab">Priorities</span><div class="row"><button class="btn sm' + (k.maximize ? ' pri' : '') + '" data-act="arch-max" aria-pressed="' + !!k.maximize + '">Maximize All</button></div>';
+  h += '<p class="note" style="margin:0">Maximize All raises every priority to 4 and never changes your budget, owned-only or set rules.</p>';
+  ARCH_PRIOS.forEach(p => {
+    h += '<div class="row"><span class="note">' + ARCH_PRIO_LAB[p] + '</span></div>' + archSeg('arch-prio', p + ':' + k.priorities[p], ARCH_LV.map(([v, l]) => [p + ':' + v, l]), ARCH_PRIO_LAB[p]);
+  });
+  h += later;
+  // combos, bracket, price level, printing, clashes
+  h += '<span class="lab">Infinite combos</span>' + archSeg('arch-combo', k.combos.mode, [['off', 'Off: none'], ['allowed', 'Allowed'], ['wanted', 'Wanted']], 'Infinite combos');
+  h += '<span class="lab">Bracket</span>' + archSeg('arch-br', k.bracket || 0, [[0, 'Any']].concat(Object.keys(BRACKETS).map(b => [b, b + ' · ' + BRACKETS[b].label])), 'Bracket');
+  h += '<span class="lab">Most per card</span>' + archSeg('gen-tier', g.tier, TIER_KEYS.slice().reverse().map(t => [t, t === 'apex' ? 'No cap' : 'Under $' + TIERS[t].cap]), 'Most per card');
+  h += '<span class="lab">Printings</span>' + archSeg('arch-print', k.printing, [['keep', 'Keep the usual'], ['cheapest', 'Cheapest'], ['theme', 'On theme']], 'Printings') + later;
+  h += '<span class="lab">When rules clash</span>' + archSeg('arch-clash', k.clash, [['ask', 'Ask me'], ['order', 'Hard rules, then budget, then theme']], 'When rules clash');
+  // required and excluded cards
+  const list = (key, act) =>
+    (k[key] || []).length
+      ? '<div class="row">' + k[key].map(n => '<button class="chip" data-act="' + act + '" data-v="' + esc(n) + '" aria-label="Remove ' + esc(n) + '">' + esc(n) + ' ×</button>').join('') + '</div>'
+      : '';
+  h +=
+    '<span class="lab">Cards it must include</span><div class="dd"><input type="search" id="arch-req-q" placeholder="Search cards" autocomplete="off"><div class="ddl" id="arch-req-res" hidden></div></div>' +
+    list('required', 'arch-req-rm');
+  h +=
+    '<span class="lab">Cards to leave out</span><div class="dd"><input type="search" id="arch-exc-q" placeholder="Search cards" autocomplete="off"><div class="ddl" id="arch-exc-res" hidden></div></div>' +
+    list('excluded', 'arch-exc-rm');
+  return h;
+}
+// Advanced actions; returns false when nothing needs redrawing.
+function archAdvAct(act, v, n, k) {
+  const sv = String(v == null ? '' : v),
+    custom = () => (k.preset = 'custom');
+  if (act === 'arch-row-add') {
+    k.sources = (k.sources || []).concat({types: ['creature'], sets: [], universes: ['@commander'], by: 'set', level: 4});
+    custom();
+  } else if (act === 'arch-row-rm') {
+    k.sources.splice(+sv, 1);
+    custom();
+  } else if (act === 'arch-row-type') {
+    const [i, t] = sv.split('|'),
+      r = k.sources[+i];
+    if (r) r.types = r.types.includes(t) ? r.types.filter(x => x !== t) : r.types.concat(t);
+    custom();
+  } else if (act === 'arch-row-lv') {
+    const [i, l] = sv.split('|');
+    if (k.sources[+i]) k.sources[+i].level = +l;
+    custom();
+  } else if (act === 'arch-col') {
+    k.emphasis = Object.assign({}, k.emphasis || {});
+    k.emphasis[sv[0]] = +sv.slice(1);
+    custom();
+  } else if (act === 'arch-prio') {
+    const [p, l] = sv.split(':');
+    k.priorities[p] = +l;
+    k.maximize = ARCH_PRIOS.every(x => k.priorities[x] === 4);
+    custom();
+  } else if (act === 'arch-max') {
+    if (k.maximize) {
+      ARCH_PRIOS.forEach(p => (k.priorities[p] = 2));
+      k.maximize = false;
+    } else archMaximize(k);
+    custom();
+  } else if (act === 'arch-combo') {
+    k.combos = {mode: sv, level: sv === 'wanted' ? 4 : 0};
+    custom();
+  } else if (act === 'arch-br') {
+    k.bracket = +sv || null;
+    custom();
+  } else if (act === 'arch-print') k.printing = sv;
+  else if (act === 'arch-clash') k.clash = sv;
+  else if (act === 'arch-req-add' || act === 'arch-exc-add') {
+    const key = act === 'arch-req-add' ? 'required' : 'excluded',
+      c = find(n || sv);
+    if (c && !(k[key] || []).includes(c.n)) k[key] = (k[key] || []).concat(c.n);
+    custom();
+  } else if (act === 'arch-req-rm') k.required = (k.required || []).filter(x => x !== sv);
+  else if (act === 'arch-exc-rm') k.excluded = (k.excluded || []).filter(x => x !== sv);
+  else return false;
+  S.archAdv = true;
+  return true;
+}

@@ -2282,15 +2282,41 @@ if (RUN('UI-V4-ARCH-02')) { try { if (SHARD) await RESET();
 const sizes = [['iphone', 390, 844], ['ipad', 1180, 820]], lay = {};
 for (const [nm, w, h] of sizes){ await page.setViewportSize({width:w, height:h});
   lay[nm] = await page.evaluate(async () => { const up0 = UP.arch; UP.arch = 1; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate(); await new Promise(r => setTimeout(r, 200));
-    const M = document.querySelector('#modal'); M.querySelector('[data-act="arch-unl"]').click(); await new Promise(r => setTimeout(r, 100));
+    const M = document.querySelector('#modal'); M.querySelector('[data-act="arch-unl"]').click(); M.querySelector('[data-act="arch-adv"]').click(); M.querySelector('[data-act="arch-row-add"]').click(); await new Promise(r => setTimeout(r, 100));
     const P = M.querySelector('.panel'), wide = [...P.querySelectorAll('#arch *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map(e => e.tagName + '.' + e.className).slice(0, 4);
     const small = [...P.querySelectorAll('#arch [data-act="arch-coll"], #arch [data-act="arch-adh"], #arch-usd-r')].filter(e => e.getBoundingClientRect().height < 32).length;
     UP.arch = up0; return {fits:P.scrollWidth <= P.clientWidth + 1, wide, small}; });
-  if (process.env.SHOTS){ await page.evaluate(() => { const a = document.querySelector('#arch'); if (a) a.scrollIntoView({block:'start'}); }); await page.waitForTimeout(700); await page.screenshot({path:path.resolve(process.env.SHOTS, 'arch-' + nm + '.png'), fullPage:false}); }
+  if (process.env.SHOTS){ await page.evaluate(() => { const a = document.querySelector('#arch-adv'); if (a) a.scrollIntoView({block:'start'}); }); await page.waitForTimeout(700); await page.screenshot({path:path.resolve(process.env.SHOTS, 'arch-' + nm + '.png'), fullPage:false}); }
   await page.evaluate(() => { document.querySelector('#modal').hidden = true; S.gen = {}; }); }
 await page.setViewportSize({width:1300, height:900});
 T('UI-V4-ARCH-02', 'V4 Deck Architect fits an iPhone and an iPad in landscape: nothing wider than the screen, tap targets at least 32 px', ['iphone', 'ipad'].every(k => lay[k].fits && !lay[k].wide.length && !lay[k].small), JSON.stringify(lay));
 } catch (e) { QUIET = false; T('UI-V4-ARCH-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-ARCH-03')) { try { if (SHARD) await RESET();
+// V4 Deck Architect, Advanced: a rule for creatures only (Marvel universe, required), priorities and Maximize All, combos Off,
+// a bracket, a left-out card. Every control writes the contract; the built deck keeps the creature rule and leaves the card out.
+const a3 = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1;
+  try {
+    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), click = s => { const e = q(s); if (e) e.click(); return !!e; };
+    click('[data-act="arch-adv"]'); o.adv = click('[data-act="arch-row-add"]');
+    const sel = q('#arch-row-uni-0'); if (sel) { sel.value = 'marvel'; sel.dispatchEvent(new Event('change', {bubbles:true})); }
+    o.row = JSON.stringify(S.gen.k.sources);
+    click('[data-act="arch-prio"][data-v="interaction:3"]'); o.prio = S.gen.k.priorities.interaction;
+    click('[data-act="arch-max"]'); o.max = S.gen.k.maximize && Object.values(S.gen.k.priorities).every(x => x === 4);
+    click('[data-act="arch-combo"][data-v="off"]'); click('[data-act="arch-br"][data-v="3"]');
+    handleAct('arch-exc-add', '', 'Arcane Signet'); o.exc = S.gen.k.excluded.join();
+    o.sum = /Only Marvel for creature/.test(q('#arch-sum').textContent) && /No infinite combos/.test(q('#arch-sum').textContent);
+    o.open = !!q('#arch-adv[open]'); o.changed = /changed/.test(q('#arch-adv summary').textContent);
+    click('[data-act="gen-go"]'); await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 600 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200));
+    const d = S.draft; if (!d) return o; const k = d.contract, M2 = new Set(['msh', 'msc', 'spm', 'spe']);
+    o.kept = k && k.combos.mode === 'off' && k.bracket === 3 && k.maximize && k.excluded.includes('Arcane Signet') && k.sources.length === 1;
+    const cre = d.cards.map(e => find(e.n)).filter(c => c && /Creature/.test(frontType(c)));
+    o.cre = cre.length; o.offU = cre.filter(c => !M2.has(c.sc) && !(SETCARDS.size && [...M2].some(x => SETCARDS.has(x) && SETCARDS.get(x).has(c._n)))).map(c => c.n).slice(0, 4);
+    o.signet = d.cards.some(e => e.n === 'Arcane Signet'); o.size = d.cards.reduce((a, e) => a + e.q, 0);
+  } finally { UP.arch = up0; S.gen = {}; S.draft = null; S.view = 'home'; render(); }
+  return o; });
+T('UI-V4-ARCH-03', 'V4 Deck Architect Advanced: a required Marvel rule for creatures, priorities, Maximize All, combos Off, bracket and a left-out card all reach the contract; the built deck keeps them', a3.adv && /marvel/.test(a3.row) && a3.prio === 3 && a3.max && a3.exc === 'Arcane Signet' && a3.sum && a3.open && a3.changed && a3.kept && a3.cre > 0 && !a3.offU.length && !a3.signet && a3.size === 99, JSON.stringify(a3));
+} catch (e) { QUIET = false; T('UI-V4-ARCH-03', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 QUIET = false; T('UI-ERR', 'No page errors during the run', !errs.length, errs.join(' | '));
 await page.screenshot({path:OUT + '/' + label + '-desktop.png', fullPage:false});
 fs.writeFileSync(OUT + '/' + label + '.json', JSON.stringify({build, at:new Date().toISOString(), results}, null, 1));

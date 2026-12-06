@@ -481,7 +481,7 @@ function handleAct(act, v, n, pArg, cutArg) {
     d = cur();
   let changed = true;
   if (manaCheck(d, act, v, n)) return;
-  if (UP.arch && String(act).startsWith('arch-')) return archAct(act, v); // V4 Deck Architect (ui/architect.js)
+  if (UP.arch && String(act).startsWith('arch-')) return archAct(act, v, n); // V4 Deck Architect (ui/architect.js)
   switch (act) {
     case 'cc-home':
       ccOpen();
