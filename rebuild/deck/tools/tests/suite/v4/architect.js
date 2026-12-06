@@ -95,5 +95,11 @@ for (const tier of ['apex', 'mid']){
     run('UNI_IX = null');
   }
 }
+// ARH-15: required cards go into the build (not only kept from cuts), even ones the build would not pick
+{
+  const REQ = ['Darksteel Ingot', 'Mind Stone'];
+  const g = L.gen('Ghalta, Primal Hunger', {tier: 'apex', contract: K('balanced', {required: REQ})});
+  T('ARH-15', 'required cards are in the built deck', REQ.every(n => g.d.cards.some(e => e.n === n)) && L.count(g.d) === 100, REQ.map(n => n + ':' + g.d.cards.some(e => e.n === n)).join(', ') + '; ' + L.count(g.d) + ' cards');
+}
 console.log(res.filter(Boolean).length + ' passed, ' + res.filter(x => !x).length + ' failed');
 process.exitCode = res.every(Boolean) ? 0 : 1;

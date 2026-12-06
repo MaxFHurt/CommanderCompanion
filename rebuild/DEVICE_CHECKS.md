@@ -240,3 +240,8 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - Strict $100 + owned only with a small library: the clash shows; Build is refused until a way out is chosen; the built deck has no unowned card and costs at most $100. Emulated: UI-V4-ARCH-01 pass.
 - Advanced (folded; heading counts changed settings): rules by card type (type buttons, universe, set codes, 0-4, remove; Add a rule), card sets for the whole deck, colour emphasis per commander colour, 12 priorities with Maximize All, infinite combos Off / Allowed / Wanted, bracket, most per card, printings, when rules clash, cards it must include / leave out. iPhone with a rule open: fits the width (UI-V4-ARCH-02); every control reaches the built deck (UI-V4-ARCH-03).
 - Your presets: type a name, Save as preset; it appears under Your presets; tapping it brings the settings back; Rename, Duplicate, Delete work; still there after reopening the app (profile version 2). Emulated: UI-V4-ARCH-04 pass.
+
+### Deck Architect: realistic budgets and Build another like this (6 Dec 2026, branch claude/project-thread-hn31gh)
+- Generate window, Atraxa, strict $15: the hard-rules box names the commander's price and "at least about $30", with Build the cheapest deck / Show cheaper commanders / Raise the budget / I own my commander; the cheaper list's buttons fit on an iPhone.
+- An over-budget draft shows the "Over your budget" banner under the top bar, full width, with Raise my budget and Cheaper commanders (checked by UI-V4-BUD-01).
+- A saved deck's top bar has "Build another like this"; the Generate window opens with the "Recipe from …" box above Start from, and Advanced open (UI-V4-REC-01).

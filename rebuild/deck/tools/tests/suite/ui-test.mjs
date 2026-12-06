@@ -2338,6 +2338,38 @@ const a4 = await page.evaluate(async () => { const o = {}, up0 = UP.arch, keep =
   return o; });
 T('UI-V4-ARCH-04', 'V4 Deck Architect: your own presets are saved by name (no commander or card lists), start a build again, rename, duplicate and delete, and are kept in the saved profile', a4.saved && a4.reset && a4.listed && a4.back && a4.dup && a4.ren && a4.del && a4.stored, JSON.stringify(a4));
 } catch (e) { QUIET = false; T('UI-V4-ARCH-04', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-REC-01')) { try { if (SHARD) await RESET();
+// Build another like this (owner, 6 Dec 22:31): a saved Architect deck opens the Generate window with its recipe loaded (its own
+// settings); the player's hand edits become required / left-out cards; the new deck says how close it came. A deck with no
+// settings gets settings read from its cards.
+const r1 = await page.evaluate(async () => { const o = {}, up0 = UP.arch, keep = S.profile.decks.slice(); UP.arch = 1;
+  const wait = async () => { await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 600 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200)); };
+  try {
+    S.draft = null; S.gen = {cmd:'Peter Parker // Amazing Spider-Man', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    archK().sources = [{types: ['creature'], sets: [], universes: ['marvel'], by: 'set', level: 4}];
+    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), click = s => { const e = q(s); if (e) e.click(); return !!e; };
+    click('[data-act="gen-go"]'); await wait();
+    const d = S.draft; if (!d) return o; o.stored = !!(d.recipe && d.recipe.cards.length > 50);
+    d.name = 'Peter test'; handleAct('draft-save', ''); const saved = S.profile.decks.find(x => x.name === 'Peter test'); o.saved = !!saved;
+    // a hand edit: one card out, one in
+    const out = saved.cards.find(e => !isBasic(e.n) && !['Sol Ring', 'Arcane Signet', 'Command Tower'].includes(e.n)).n;
+    saved.cards = saved.cards.filter(e => e.n !== out).concat([{n: 'Lightning Greaves', q: 1}]);
+    S.deckId = saved.id; render(); await new Promise(r => setTimeout(r, 100));
+    const btn = document.querySelector('[data-act="arch-again"]'); o.button = !!btn; o.view = S.view; if (!btn) return o; btn.click(); await new Promise(r => setTimeout(r, 200));
+    o.banner = !!q('#arch-recipe') && /adjusted for the changes/.test(q('#arch-recipe').textContent);
+    o.req = S.gen.k.required.includes('Lightning Greaves'); o.exc = S.gen.k.excluded.includes(out);
+    o.rule = /marvel/.test(JSON.stringify(S.gen.k.sources));
+    S.draft = null; click('[data-act="gen-go"]'); await wait();
+    o.toast = /It shares \d+ of \d+ cards \(\d+%\) with Peter test/.test(document.querySelector('#toast').textContent);
+    o.greaves = S.draft && S.draft.cards.some(e => e.n === 'Lightning Greaves'); o.left = S.draft && !S.draft.cards.some(e => e.n === out);
+    // a hand-built deck: settings read from its cards
+    S.draft = null; const hb = {id: 'hb-test', name: 'Hand built', format: 'commander', commander: 'Ghalta, Primal Hunger', cards: [{n: 'Forest', q: 98}], aims: []};
+    S.profile.decks.unshift(hb); archAgain('hb-test'); o.inferred = !!q('#arch-recipe') && /read from its cards/.test(q('#arch-recipe').textContent);
+    o.fresh = click('[data-act="arch-recipe-off"]') && !q('#arch-recipe');
+  } finally { UP.arch = up0; S.profile.decks = keep; S.gen = {}; S.draft = null; S.view = 'home'; render(); }
+  return o; });
+T('UI-V4-REC-01', 'Build another like this: the saved deck opens the Architect with its recipe; hand edits become required / left-out cards; the new deck keeps them and says how close it came; a hand-built deck gets settings read from its cards', r1.stored && r1.saved && r1.button && r1.banner && r1.req && r1.exc && r1.rule && r1.toast && r1.greaves && r1.left && r1.inferred && r1.fresh, JSON.stringify(r1));
+} catch (e) { QUIET = false; T('UI-V4-REC-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-BUD-01')) { try { if (SHARD) await RESET();
 // Realistic budgets (owner, 6 Dec 22:34): a strict $15 for Atraxa (herself $25) is named before building with the realistic
 // minimum and three ways out; "cheaper commanders" lists some; "cheapest" builds the cheapest deck that follows the plan,

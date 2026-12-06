@@ -1457,6 +1457,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       loadPreconLive(v, n);
       return;
     case 'gen-open':
+      if (S.gen && S.gen.recipe) S.gen = {}; // a recipe from "Build another like this" is for that build only
       openGenerate();
       return;
     case 'partner-open':
@@ -1977,7 +1978,7 @@ function handleAct(act, v, n, pArg, cutArg) {
                 player: g.player || '',
                 budget: genBudget(!!g.cmdOwned)
               },
-              UP.arch ? {contract: archSync()} : {},
+              UP.arch ? {contract: archSync(), recipeFrom: g.recipe ? g.recipe.id : ''} : {},
               sets.length ? {sets, setsMust: must} : {},
               aims.length ? {aims} : {}
             )

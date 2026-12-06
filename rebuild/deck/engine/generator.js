@@ -1267,6 +1267,11 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
   try {
     // a required rule on some card types keeps the deck's usual count of them (owner, 6 Dec): learn it from a build without
     let want = null;
+    // the Architect's required cards go in like the player's own seeds (legal and in the deck's colours; buildPlanG checks)
+    if (arch && (nd.contract.required || []).length) {
+      const have = new Set((seeds || []).map(c => c._n));
+      seeds = (seeds || []).concat(nd.contract.required.map(n => find(n)).filter(c => c && !have.has(c._n) && legalIn(c, nd.format || 'commander')));
+    }
     const gov = arch && !nd.archRef ? archGoverned(nd.contract) : [];
     if (gov.length) {
       const ref = JSON.parse(JSON.stringify(nd));
@@ -1355,10 +1360,11 @@ function fitBudget(d, total, own, steps) {
     };
   // Deck Architect builds never give up Sol Ring, Arcane Signet or Command Tower to the budget (owner's rule, 6 Dec: "we
   // shouldnt be losing critical cards like sol ring ever"); the old Budget path is unchanged here
-  const keepCore = !!(d.contract && d.contract.v === 2);
+  const keepCore = !!(d.contract && d.contract.v === 2),
+    keepReq = new Set(((keepCore && d.contract.required) || []).map(norm));
   while (left > total && cmdOnly < total && guard-- > 0) {
     const paid = d.cards
-      .filter(e => !e.l && !isBasic(e.n) && !own.has(norm(e.n)) && !(keepCore && CORE.has(norm(e.n))))
+      .filter(e => !e.l && !isBasic(e.n) && !own.has(norm(e.n)) && !(keepCore && (CORE.has(norm(e.n)) || keepReq.has(norm(e.n)))))
       .map(e => ({e, c: find(e.n)}))
       .filter(x => x.c && x.c.p > 0)
       .sort((a, b) => b.c.p - a.c.p)
