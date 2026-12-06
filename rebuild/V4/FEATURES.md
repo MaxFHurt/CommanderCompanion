@@ -32,7 +32,7 @@ Redundant, Investigate. Update a row when a phase changes it, with the build.
 | Printing choice | printings list, print-cheap, PRINT.map, entry pid | Improve | 08 |
 | Status chips | set/rarity tag, On the Buy List, You own this, GC | Partial | 08 |
 | Collection | ui/library.js (by name) | Improve | 09 |
-| Buy List | buyData, viewBuy | Improve | 09 |
+| Buy List | buyData, viewBuy; one grouped text export (options per slot, not a cart) | Improve: Compare Options + Export Confirmed Purchases (Mass Entry) | 09 |
 | Pricing | one daily market price per card | Improve | 08 |
 | Existing-deck optimization | Upgrades tab, Fix menus, power bar, Compare, Regenerate | Reusable | 10 |
 | Card search | Search screen | Reusable | |
