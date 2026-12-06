@@ -59,4 +59,4 @@ Final step of Phase 13, one release stamp at the end of this cycle. Places a ver
 2. Game Settings: `src/ui/settings-modal.js` "Commander Companion ${VERSION} • ${BUILD_DATE}".
 3. Deck Builder settings/about: `deck/ui/boot.js` shows `window.VERSION (build N)`, e.g. "0.9.84 (build 229)" (deck/index.html, deck/version.json).
 4. Not shown on screen but carries the version: bug-report text (settings-modal reportText), `build.json` (the update check compares it with VERSION to reload stale copies), `deck/version.json`, the service-worker cache name.
-Internal build numbers stay for update checks and cache-busting; what players read becomes "1.0". Open: exact wording (see DECISIONS.md).
+Internal build numbers stay for update checks and cache-busting; what players read becomes "1.0". Owner chose (6 Dec): exactly "1.0" everywhere (one-line edit in the frozen settings-modal.js at that release). After 1.0 every update is a version update: propose 1.0.1 = fixes, 1.1 = features, and switch the Project status page to show the version.
