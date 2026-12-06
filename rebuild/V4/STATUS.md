@@ -4,12 +4,12 @@ Updated 6 Dec 2026. Distinguishes implemented, tested and owner-approved work.
 
 | Item | State |
 | --- | --- |
-| Live version | Build 124 (app 1.0.0-rebuild.124, Deck Builder 0.9.81 / build 226), 28 Nov |
+| Live version | Build 125 (app 1.0.0-rebuild.125, Deck Builder 0.9.82 / build 227), 6 Dec: Phase 02 batch 1 |
 | Baseline checkpoint | branch `v4-baseline` = commit 13f94ac (tag pushes are refused by the session's git proxy, so a branch holds it) |
 | Current phase | 02 Shared architecture, first batch (owner-approved 6 Dec) |
 | Working branch | `claude/v4-phase02` (not live) |
 
-## Completed (implemented and tested, not yet live)
+## Completed (live in Build 125)
 - Gameplay freeze check `rebuild/V4/freeze-check.sh`: passes on the branch; verified it fails on a gameplay edit and allows the stamp lines.
 - Master docs: this file, ROADMAP.md, DECISIONS.md, FEATURES.md.
 - Profile versions: `deck/engine/contract.js` migrateProfile (v0 -> v1 adds `profile.drafts`); run on load, on adopting another window's or the device copy's save, and on backup restore. Test `tools/tests/suite/v4/contract.js`: 14/14.

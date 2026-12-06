@@ -401,6 +401,7 @@ size and duplication, with no change in behaviour. Measure first (load time on a
 suite time), change only what the numbers point to, and prove each step with the full suites and the benchmarks unchanged.
 
 ## Done (recent, newest first)
+- Build 125: V4 Phase 02 batch 1 (profile versions, drafts until Save, contract reader, freeze check); see rebuild/V4/STATUS.md.
 - Build 115: visual rebuild live (all screens, V3 Deck Builder skin, gameplay layout), achievements with random rewards, 33 mats / 33 dice; 7c done.
 
 - Build 102 (Deck Builder 0.9.67, build 212): the Upgrades tab counts the cards the page lists to replace.
