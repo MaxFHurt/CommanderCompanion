@@ -430,7 +430,8 @@ function recommend(d, swaps, fillOnly) {
     c.ci.every(x => ctx.ident.includes(x)) &&
     (ctx.cap === Infinity || underCap(c.p, d.tier || 'budget')) &&
     (!recommend.own || recommend.own.has(c._n)) &&
-    !dismissed.has(c._k);
+    !dismissed.has(c._k) &&
+    (!recommend.ok || recommend.ok(c)); // V4 refill (engine/review.js): budget left and its own rules
 
   // lands first
   let landNeed = Math.min(nAdd, Math.max(0, T.lands - A.lands));
