@@ -2,6 +2,7 @@
 
 | Date | Decision | Owner's words / source |
 | --- | --- | --- |
+| 2026-12-06 | Deck-first home screen approved ("looks good" on the mockup): Build a Deck / My Decks jewels, Collection / Card Search / Buy List, then Play Game, Continue Game, Profile, Settings, Help. `src/ui/screens/landing.js` and the new `styles/home.css` may change (freeze-check exception); no gameplay file. | owner, thread "Restructure landing page around deck building" |
 | 2026-12-06 | Buy List: existing grouped export renamed Compare Options; new Export Confirmed Purchases for TCGplayer Mass Entry (confirmed cards only, never unchosen swaps; copies across "keep assembled" decks minus owned copies once; exact printing kept or flagged for manual selection, never substituted). Acceptance test in ROADMAP.md "Buy List". | Owner's message, 6 Dec 19:25 ("Keep the existing grouped export for comparing cards, but label it **Compare Options** …") |
 | 2026-12-06 | (8) "On theme" has two definitions, both supported: by set (the printing's set is in the deck's set family) and by universe (curated `deck/data/universes.json`: universe to sets, characters, treatments). We write our own universe data. | "\"on theme\" should be definened two ways by sets and by universes. if we need to create our own definition for that we should." |
 | 2026-12-06 | (9) No retailer pricing. Prices stay the market estimate, updated once a day, and the UI says so. | "prices should update once daily and just say so. as it is now" |

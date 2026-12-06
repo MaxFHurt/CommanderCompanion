@@ -1,0 +1,24 @@
+/* Home screen (V4: deck building first). Reuses the landing art: plate, Start/Continue jewels, tool frames, utility keys. */
+.home__stack { --W: 900; --H: 500; --jewel-h: 150; --tool-h: 62; --crest-h: 70; gap: calc(14 * var(--u)); }
+.home__hero { display: flex; align-items: center; justify-content: center; gap: calc(44 * var(--u)); }
+.home .jewel-key { width: calc(250 * var(--u)); font-size: max(1.05rem, calc(17 * var(--u))); }
+.home .jewel-key--continue { background-image: var(--sk-continue-normal); }
+.home .jewel-key--continue:active { background-image: var(--sk-continue-pressed); }
+.home__crest { height: calc(var(--crest-h) * var(--u)); }
+.home__tools .btn { width: calc(232 * var(--u)); }
+.home__util { display: flex; align-items: center; justify-content: center; gap: calc(10 * var(--u)); }
+.home__gap { width: calc(26 * var(--u)); }
+.home__key {
+  flex: none; width: calc(128 * var(--u)); min-width: 7.6rem; height: max(3.6rem, calc(var(--tool-h) * var(--u)));
+  background: var(--sk-utility-normal) center / 100% 100% no-repeat; border: 0; padding: 0 0.6rem;
+  color: var(--skin-text, #fff); text-shadow: 0 1px 2px #000;
+  font: 700 max(0.8rem, calc(13 * var(--u))) / 1 var(--font-ui); letter-spacing: 0.02em;
+}
+.home__key:active:not(:disabled) { background-image: var(--sk-utility-pressed); }
+.home__key:disabled { background-image: var(--sk-utility-disabled); color: #9d97ad; }
+.home__key--play { width: calc(150 * var(--u)); }
+/* iPad tier, as in skin.css section 12 */
+@media (min-width: 1000px) and (min-height: 700px) {
+  .home__stack { --H: 640; --W: 940; --jewel-h: 200; --crest-h: 96; gap: calc(20 * var(--u)); }
+  .home .jewel-key { width: calc(300 * var(--u)); }
+}
