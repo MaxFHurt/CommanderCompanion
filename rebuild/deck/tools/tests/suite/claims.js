@@ -42,6 +42,8 @@ for (const [slug] of list){
       else if ((m = /^Its (.+) role is kept$/.exec(s))) check('role kept', run('jobsOf')(p.cut).some(j => run('JOB_LABEL')[j] === m[1]) && run('jobsOf')(p.add).some(j => run('JOB_LABEL')[j] === m[1]), s, p);
       else if ((m = /^Gives up (.+); the deck keeps (\d+)$/.exec(s))) { const j = Object.keys(run('JOB_LABEL')).find(j => run('JOB_LABEL')[j] === m[1]); check('gives up', !!j && run('jobsOf')(p.cut).includes(j) && !run('jobsOf')(p.add).includes(j) && Math.max(0, (cnt[j] || 0) - 1) === +m[2], s, p); }
       else if ((m = /^Adds (.+)$/.exec(s))) { const j = Object.keys(run('JOB_LABEL')).find(j => run('JOB_LABEL')[j] === m[1]); check('adds job', !!j && run('jobsOf')(p.add).includes(j), s, p); }
+      // V4 Phase 03: a game plan chosen as a mechanic (plan:<id>), re-read through the engine's own plan fit (plans.js planAim)
+      else if (run('typeof chainAny') === 'function' && run('chainAny()').some(x => x.label === s)) { X.__c = c; X.__s = s; check('game-plan mechanic', run('planAim(__c, "plan:" + chainAny().find(x => x.label === __s).id)') >= 0.5, s, p); }
       else if (Object.values(run('THEMES')).some(T => T.label === s) || / synergy$/.test(s) || s === 'Commander strategy' || s === 'Does little for the deck’s plan' || s === 'Weakest fit for the build' || /^Outside your colors|^Not legal/.test(s)) check('engine judgement (not externally checkable)', true, s, p);
       else if ((m = /^Completes a combo with (.+): (.+) \(Commander Spellbook, ([\d,]+) decks\)$/.exec(s))){ const others = m[1].split(' and '), have = new Set(d.cards.map(e => e.n).concat([d.commander, d.partner].filter(Boolean)));
         // card names can contain " and " (Gatta and Luzzu): rebuild the split from the deck's own names

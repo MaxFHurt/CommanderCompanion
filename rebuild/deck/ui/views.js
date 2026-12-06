@@ -563,7 +563,9 @@ function bsec(key, lab, sum, def) {
     (op ? ' open' : '') +
     '><summary><span class="lab" style="margin:0">' +
     lab +
-    '</span><span class="bsum">' +
+    '</span><span class="bsum" title="' +
+    String(sum).replace(/<[^>]*>/g, '').replace(/"/g, '&quot;') +
+    '">' +
     sum +
     '</span></summary>'
   );

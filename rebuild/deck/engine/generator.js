@@ -1445,6 +1445,19 @@ function fillDeck(d) {
   r.adds.forEach(a => addCard(d, a.n, a.q));
   return r.adds.reduce((s, a) => s + a.q, 0);
 }
+// V4 (UP.stratOpt): a new deck's mechanics, with the commander's own engine leading (up to two options of strength 3+, read
+// from its text on every face), then the themes given (read from its text, or its players' EDHREC themes once they load)
+function leadAims(c, themes) {
+  let a = (themes || []).slice(0, 3);
+  if (c && UP.stratOpt && typeof strategyOptions === 'function') {
+    const so = strategyOptions(c).filter(x => x.strength >= 3).slice(0, 2).map(x => x.key);
+    if (so.length) {
+      const twin = new Set(so.flatMap(k => [PLAN_TWIN[k.slice(5)], 'edh:' + k.slice(5), PLAN_TWIN[k.slice(5)] && 'edh:' + PLAN_TWIN[k.slice(5)]]).filter(Boolean));   // the same idea as a theme or an EDHREC theme
+      a = so.concat(a.filter(k => !so.includes(k) && !twin.has(k))).slice(0, 3);
+    }
+  }
+  return a;
+}
 function setCommander(d, name) {
   const c = find(name),
     old = d.commander,
@@ -1460,14 +1473,10 @@ function setCommander(d, name) {
   if (c && !d.aimLocked) {
     const st = detectStrategy(c, d);
     d.tribe = st.tribe || d.tribe || '';
-    if (!d.aims.length) d.aims = st.themes.slice(0, 3);
-    // V4 (UP.stratOpt): the commander's own engine leads (up to two options of strength 3+), then the themes read as before
-    if (UP.stratOpt && typeof strategyOptions === 'function' && !d.aimLocked) {
-      const so = strategyOptions(c).filter(x => x.strength >= 3).slice(0, 2).map(x => x.key);
-      if (so.length) {
-        const twin = new Set(so.map(k => PLAN_TWIN[k.slice(5)]).filter(Boolean));
-        d.aims = so.concat(d.aims.filter(k => !so.includes(k) && !twin.has(k))).slice(0, 3);
-      }
+    // mechanics already set (by the player or a copied build) stay; filled here they are automatic (EDHREC themes replace them)
+    if (!d.aims.length) {
+      d.aims = leadAims(c, st.themes.slice(0, 3));
+      if (UP.stratOpt && d.aimAuto !== false) d.aimAuto = true;
     }
     d.colors = c.ci.slice();
   }
