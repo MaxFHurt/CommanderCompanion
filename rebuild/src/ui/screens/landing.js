@@ -29,6 +29,12 @@ function openBuilderAt(view) {
   try { sessionStorage.setItem('dc.ui', JSON.stringify({ view })); } catch { /* opens on its home page */ }
   openDeckBuilder({ screen: 'landing' });
 }
+// "Show me" on a What's new line: the same places as the home screen's own buttons.
+const SHOW_ME = { build: 'deck', 'my-decks': 'decks', collection: 'library', search: 'search', buy: 'buy' };
+function showMe(place) {
+  if (place === 'play') return go('mode-select');
+  if (SHOW_ME[place]) openBuilderAt(SHOW_ME[place]);
+}
 // Help is the rules reference (judge-modal.js, frozen); its button row gets a "What's new" button that reopens the notes.
 function openHelp() {
   openJudge();
@@ -36,7 +42,7 @@ function openHelp() {
   if (!foot || foot.querySelector('[data-whatsnew]')) return;
   const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: "What's new" });
   button.dataset.whatsnew = '';
-  button.addEventListener('click', () => loadNotes().then(notes => notes.length ? openWhatsNew(notes, { all: true }) : toast('No update notes yet.')));
+  button.addEventListener('click', () => loadNotes().then(notes => notes.length ? openWhatsNew(notes, { all: true, onOpen: showMe }) : toast('No update notes yet.')));
   foot.prepend(button);
 }
 // The home screen's own styles (V4: index.html and the shared styles stay frozen). Requested as soon as this module loads;
@@ -80,11 +86,14 @@ export const landingScreen = {
           </nav>
         </div>
         <div class="landing__foot">Commander Companion • ${VERSION}</div>
+        <button type="button" class="home__news" data-act="whatsnew" hidden>What's new</button>
       </main>`);
 
     const rewards = showNewRewards().catch(() => {});
     // After an update: the newest "What's new" notes, once, when the screen shows (a reward pop-up goes first).
-    Promise.all([loadHomeStyles(), rewards]).then(() => { if (root.isConnected) maybeShowWhatsNew().catch(() => {}); });
+    Promise.all([loadHomeStyles(), rewards]).then(() => { if (root.isConnected) maybeShowWhatsNew({ onOpen: showMe }).catch(() => {}); });
+    // The latest update's notes stay one tap away (owner, 6 Dec), so players can look again at how to use a new feature.
+    loadNotes().then(notes => { const b = root.querySelector('[data-act="whatsnew"]'); if (b && notes.length) b.hidden = false; });
     loadHomeStyles().then(() => root.querySelector('.home')?.style.removeProperty('visibility'));
     let resume = null;
     const findResume = () => latestSave().then(save => {
@@ -116,6 +125,7 @@ export const landingScreen = {
         case 'buy': return openBuilderAt('buy');
         case 'settings': return openSettings();
         case 'help': return openHelp();
+        case 'whatsnew': return loadNotes().then(notes => notes.length && openWhatsNew(notes, { onOpen: showMe }));
       }
     });
   }
