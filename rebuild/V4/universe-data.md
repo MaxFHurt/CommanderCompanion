@@ -63,9 +63,9 @@ Secret Lair crossover tagged Universes Beyond (Walking Dead, Street Fighter, For
 
 ## Open, for the owner (they change results)
 
-1. A Spider-Man deck's theme: Spider-Man only, or all of Marvel? Sol Ring: cheapest $1.22 (fdc 286); Spider-Man version $15.74
-   (sld 1993), chip "Theme version +$14.52"; Marvel version $1.36 (msc 214), no chip. Proposed: the commander's narrowest
-   universe by default, Marvel as a one-tap widening.
+1. DECIDED (owner, 6 Dec): a deck's theme is the commander's narrowest universe (Spider-Man) by default, with a one-tap
+   widening to the parent (Marvel). For reference, Sol Ring: cheapest $1.22 (fdc 286); Spider-Man version $15.74
+   (sld 1993), chip "Theme version +$14.52"; Marvel version $1.36 (msc 214), no chip.
 2. Does a creature shown as a Spider-Man character under a flavor name satisfy "every creature from Spider-Man"? Built: no.
 3. `byDay` printings: count as on theme (current), or only when nothing better exists?
 
