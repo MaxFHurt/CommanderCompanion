@@ -3,6 +3,8 @@
 # Fails when any frozen path differs from the baseline (branch v4-baseline = Build 124, commit 13f94ac).
 # The only allowed edits in frozen files are the release stamps the owner approved on 6 Dec:
 #   src/version.js (VERSION, BUILD_DATE), sw.js (the CACHE name), build.json and precache.json (written by tools/stamp.mjs).
+# Also allowed (owner, 6 Dec 2026, deck-first home screen approved): the home screen src/ui/screens/landing.js and its own
+# stylesheet styles/home.css. Navigation and entry points only; no gameplay file.
 # Usage (from anywhere in the repository): sh rebuild/V4/freeze-check.sh [base]   (default base: origin/v4-baseline)
 set -e
 cd "$(git rev-parse --show-toplevel)"
@@ -17,6 +19,7 @@ bad=0
 for f in $(git diff --name-only "$BASE" -- $FROZEN; git ls-files --others --exclude-standard -- $FROZEN); do
   case "$f" in
     rebuild/build.json|rebuild/precache.json) continue ;;   # stamp output
+    rebuild/src/ui/screens/landing.js|rebuild/styles/home.css) continue ;;   # home screen (owner, 6 Dec)
     rebuild/src/version.js|rebuild/sw.js)
       # every changed line must be a stamp line
       other=$(git diff -U0 "$BASE" -- "$f" | grep '^[-+]' | grep -v '^[-+][-+]' \

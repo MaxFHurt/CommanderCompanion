@@ -2711,7 +2711,7 @@ function restoreSpot() {
     S.view = 'decks';
     S.open = true;
     S.tab = u.tab || null;
-  } else if (['home', 'decks', 'search', 'profile', 'buy', 'library'].includes(u.view)) {
+  } else if (['home', 'decks', 'deck', 'search', 'profile', 'buy', 'library'].includes(u.view)) {
     S.view = u.view;
     S.open = false;
   }
