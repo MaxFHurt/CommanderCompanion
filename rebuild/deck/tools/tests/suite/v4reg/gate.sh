@@ -54,14 +54,14 @@ skip ui || { ( cd "$HERE" && ROOT="$TREE/rebuild" DCTEST="$WORK/proto" PORT=$POR
   if [ -z "$L" ]; then part ui ERROR "did not finish: $(tail -2 "$G/ui.log" | tr '\n' ' ' | cut -c1-200)"
   elif echo "$L" | grep -q ' 0 failed'; then part ui PASS "$L"; else part ui FAIL "$L: $(grep '^FAIL' "$G/ui.log" | awk '{print $2}' | tr '\n' ' ')"; fi; }
 
-# what changed against the last "main" run (engine + browser lines)
+# what changed against the last "main" run (engine + browser lines; a new check that passes is not listed)
 CHG=""; M="$WORK/gate/main"
 if [ "$LABEL" != main ] && [ -f "$M/engine.json" ] && [ -f "$G/engine.json" ]; then
   CHG=$(node -e '
     const fs = require("fs"), rd = f => { try { return JSON.parse(fs.readFileSync(f, "utf8")).results || []; } catch { return []; } };
     const map = a => Object.fromEntries(a.map(r => [r.id, r.status]));
     const [m, b] = [process.argv[1], process.argv[2]].map(d => ({...map(rd(d + "/engine.json")), ...map(rd(d + "/ui.json"))}));
-    const out = []; for (const id of new Set([...Object.keys(m), ...Object.keys(b)])) if (m[id] !== b[id]) out.push(id + " " + (m[id] || "-") + ">" + (b[id] || "-"));
+    const out = []; for (const id of new Set([...Object.keys(m), ...Object.keys(b)])) if (m[id] !== b[id] && !(!m[id] && /PASS|INFO/.test(b[id]))) out.push(id + " " + (m[id] || "-") + ">" + (b[id] || "-"));
     console.log(out.sort().join(", "));' "$M" "$G")
 fi
 S=$(( $(date +%s) - T0 ))
