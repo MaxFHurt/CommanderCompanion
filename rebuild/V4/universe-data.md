@@ -11,7 +11,7 @@ Built 6 Dec 2026 from Scryfall's daily bulk data of that morning. Companion to `
   the test fixture.
 - `deck/tools/universes/curation.json`: the hand-written part (universe list, sets, drop names, hand-checked printings, each
   with its reason).
-- `deck/engine/universes.js`: lookups (`uniIndex`, `printUniverses`, `cardUniverses`, `onTheme`, `typeRuleCheck`, `themePick`).
+- `deck/engine/universes.js`: lookups (`uniIndex`, `printUniverses`, `cardUniverses`, `uniOnTheme`, `typeRuleCheck`, `themePick`).
   Not in `files.json` yet.
 - `deck/tools/tests/suite/v4/universes.js` + `fixtures/universe-cards.json`: 29 checks, offline, including directive
   scenarios 4, 5 and 14. `node tools/tests/suite/v4/universes.js`.

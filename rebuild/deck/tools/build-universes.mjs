@@ -253,6 +253,16 @@ for (const id of ids) {
 out.unattributed = P.filter(p => p.ub && !uni.has(p.k)).map(p => p.k).sort(cnSort);
 fs.mkdirSync(path.dirname(OUT), {recursive: true});
 fs.writeFileSync(OUT, JSON.stringify(out));
+// Per card: its printings that show some universe (oracle id -> "set/cn set/cn ..."), so the app can fetch prices for exactly
+// those printings of the cards in a deck (Scryfall /cards/collection) instead of every printing of every card.
+{
+  const tp = {};
+  for (const p of P) if (uni.has(p.k) && isCard(p)) (tp[p.oid] = tp[p.oid] || []).push(p.k);
+  Object.values(tp).forEach(a => a.sort(cnSort));
+  const TP = path.join(path.dirname(OUT), 'theme-prints.json');
+  fs.writeFileSync(TP, JSON.stringify({v: CUR.v, built: out.built, cards: Object.fromEntries(Object.entries(tp).map(([o, a]) => [o, a.join(' ')]))}));
+  console.log('theme-prints: ' + Object.keys(tp).length + ' cards, ' + fs.statSync(TP).size + ' bytes, gz ' + zlib.gzipSync(fs.readFileSync(TP)).length);
+}
 const gz = zlib.gzipSync(fs.readFileSync(OUT)).length;
 const rules = {};
 why.forEach(r => (rules[r] = (rules[r] || 0) + 1));
