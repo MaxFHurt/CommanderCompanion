@@ -75,6 +75,7 @@ function reviewPanel(d, A) {
       (st === 'locked' ? '<span class="chip gold">Locked</span>' : '') +
       (basic ? '' : owned ? '<span class="chip good">Owned</span>' : '<span class="chip">' + money(c) + '</span>') +
       (lacks(d, e.n) ? '<span class="chip warn">Buy List</span>' : '') +
+      (typeof printChipsHtml === 'function' ? printChipsHtml(d, e) : '') + // Phase 08 printing chips (engine/universes.js, ui/printing.js)
       (why ? '<span class="why">' + esc(why) + '</span>' : '') +
       '</div>' +
       (basic
@@ -342,6 +343,7 @@ function reviewAct(act, v, n, d) {
       R.state = v === 'ok' ? 'confirmed' : 'unfinished';
       R.confirmedAt = Date.now();
       if (v === 'ok') d.cards.forEach(e => e.rv === 'new' && (e.rv = 'ok'));
+      if (typeof prtFreeze === 'function') prtFreeze(d); // Phase 08: on-theme printings picked for the budget become the deck's own
       $('#modal').hidden = true;
       if (d === S.draft) handleAct('draft-save');
       else done();
