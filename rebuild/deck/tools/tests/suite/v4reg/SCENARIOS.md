@@ -10,7 +10,11 @@ Phase 02's own tests live in `suite/v4/` (contract.js, spiderman.js, UI-V4-DRAFT
     cd /home/user/dc-test/proto/tests
     DECKS=../out/v4reg-decks.json OUT=../out/v4reg-<label>.json node v4reg/run.js ../candidate [ids|all|bench]   # engine, ~3 min cold
     sh <repo>/rebuild/deck/tools/tests/suite/v4reg/gameplay.sh                                                    # scenario 21, ~45 s
-    PW=... node v4reg/ui.mjs                                                                                          # browser: 16, 20, 22-24
+    (cd <repo>/rebuild/deck/tools/tests/suite/v4reg && node ui.mjs)   # browser: 16, 20, 22-24, ~100 s; PW, DCTEST, PORT (8790), OUT, STRICT optional
+
+ui.mjs serves rebuild/ itself and routes card data from $DCTEST (default /home/user/dc-test/proto). Not covered there:
+gameplay screens past Player Setup (frozen) and the Deck Builder card window / deck editor at phone and iPad sizes. One
+run in four crashed at start-up while another server held the port; rerun if it stops before the first line.
 
 `DECKS` caches generated decks; delete it after any engine change. `STRICT=1` turns GAP into a failure (for the phase
 that closes the gap). Run the Node checks one after another (the suite README: parallel runs crash).
@@ -54,15 +58,15 @@ scenarios are PENDING.
 | 13 | Rejected cards excluded | S13-a refill never brings one back · S13-b new generation leaves them out | run.js | PASS, FAIL (defect B) |
 | 14 | Theme printing over budget | S14-a off-theme printing chosen, chip shown | run.js | PENDING (needs printings + prices, Phase 08) |
 | 15 | Cheapest vs theme Buy List | S15-a choice per card, extra cost shown | run.js | PENDING (Phase 08-09) |
-| 16 | No auto-save before confirm | browser: generate, swap, regenerate; saved list unchanged until Save | ui.mjs | see ui.mjs output (Phase 02 also has UI-V4-DRAFT-01) |
+| 16 | No auto-save before confirm | browser: generate, swap, regenerate; saved list unchanged until Save | ui.mjs | PASS ×4; S16-b GAP: a Swap on an unsaved deck saves it (ui/events.js about line 2428; Phase 02 changes this) |
 | 17 | Optimise without overwrite | S17-a working out upgrades leaves the deck untouched · S17-b proposal, compare, keep old version | run.js | PASS, PENDING |
 | 18 | Conflicting requirements | S18-a impossible $15 budget kept or reported · S18-b set rule never broken · S18-c player told instead of basics | run.js | GAP ($89.83, no report), PASS, PASS (35 basics) |
 | 19 | Commander legality | S19-a every generated deck passes validateDeck · 5 bad decks caught (off-colour, duplicate, not legal, 99 cards, non-legendary commander) | run.js | FAIL (defect A), PASS ×5 |
-| 20 | User data preserved | browser: seeded profile (decks, collection, buy list) survives load and reload in both apps | ui.mjs | see ui.mjs output |
+| 20 | User data preserved | browser: seeded profile (decks, collection, buy list) survives load and reload in both apps | ui.mjs | PASS (cc.deckProfile byte-identical) |
 | 21 | Gameplay unchanged | S21-a no frozen file changed (freeze-check.sh or the same inline) · game Node suites at baseline counts | gameplay.sh | PASS ×7 |
-| 22 | Gameplay navigation | browser: home → game setup, home → Deck Builder still work | ui.mjs | see ui.mjs output |
-| 23 | iPhone layout | browser 393×852: no sideways overflow, key buttons in view, no page errors | ui.mjs | see ui.mjs output |
-| 24 | iPad layout | browser 1180×820 landscape: the same | ui.mjs | see ui.mjs output |
+| 22 | Gameplay navigation | browser: home → game setup, home → Deck Builder still work, Deck Builder home pill returns | ui.mjs | PASS |
+| 23 | iPhone layout | browser 393×852: no sideways overflow, key buttons in view, no page errors (portrait shows the rotate screen; landscape 852×393 too) | ui.mjs | PASS |
+| 24 | iPad layout | browser 1180×820 landscape: the same | ui.mjs | PASS |
 
 ## Benchmark commanders
 

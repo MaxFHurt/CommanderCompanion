@@ -1,0 +1,23 @@
+PASS   S16-0   Fixture profile with 3 saved decks is loaded in the Deck Builder — saved decks: 3
+PASS   S16-a0  Generate builds a draft deck to review — {"draft":true,"cards":94,"mem":3,"id":"dmxc7eb7dn1tk"}
+PASS   S16-a   Generating a deck does not change the saved deck list — saved decks 3, in memory 3
+GAP    S16-b   Swapping a card on an unsaved deck does not save it — {"changed":true,"stillDraft":false,"mem":4}, saved decks 4 (events.js "a swap on a draft makes it one of your decks")
+PASS   S16-c0  Loading a precon for review does not change the saved deck list — draft true, saved decks 4 -> 4 dmxc7eb7dn1tk.refPin,dmxc7eb7dn1tk.base
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+elementHandle.click: Element is not attached to the DOM
+Call log:
+[2m  - attempting click action[22m
+[2m    - waiting for element to be visible, enabled and stable[22m
+
+    at /home/user/commandercompanion/rebuild/deck/tools/tests/suite/v4reg/ui.mjs:73:75 {
+  log: [
+    '  - attempting click action',
+    '    - waiting for element to be visible, enabled and stable'
+  ],
+  name: 'Error'
+}
+
+Node.js v22.23.5
