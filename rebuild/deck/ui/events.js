@@ -483,6 +483,7 @@ function handleAct(act, v, n, pArg, cutArg) {
   if (manaCheck(d, act, v, n)) return;
   if (UP.arch && String(act).startsWith('arch-')) return archAct(act, v, n); // V4 Deck Architect (ui/architect.js)
   if (/^(rv-|confirm-)/.test(act) && typeof reviewAct === 'function' && reviewAct(act, v, n, d)) return; // V4 Deck Review (ui/review.js)
+  if (/^im-/.test(act) && typeof improveAct === 'function' && improveAct(act, v, n, d)) return; // V4 Improve a saved deck (ui/improve.js)
   switch (act) {
     case 'cc-home':
       ccOpen();

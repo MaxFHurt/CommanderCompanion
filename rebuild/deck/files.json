@@ -19,7 +19,8 @@
   "engine/generator.js",
   "engine/strength.js",
   "engine/contract.js",
-  "engine/review.js"
+  "engine/review.js",
+  "engine/improve.js"
  ],
  "ui": [
   "ui/base.js",
@@ -32,6 +33,7 @@
   "ui/architect.js",
   "ui/cards.js",
   "ui/review.js",
+  "ui/improve.js",
   "ui/events.js",
   "ui/boot.js"
  ]
