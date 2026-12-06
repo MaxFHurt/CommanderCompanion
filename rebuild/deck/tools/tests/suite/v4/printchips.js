@@ -1,5 +1,5 @@
 // V4 Phase 08 checks: which printing a deck entry uses and its chips (engine/universes.js deckThemeOf, uniThemeKeys, printPick,
-// printSummary), on real data (data/universes.json, data/theme-prints.json, fixtures/universe-cards.json). Offline.
+// printSummaryOf), on real data (data/universes.json, data/theme-prints.json, fixtures/universe-cards.json). Offline.
 // Usage: node v4/printchips.js        Prints one line per check and "N passed, M failed"; exits 1 on any failure.
 const path = require('path');
 const ROOT = path.resolve(__dirname, '../../../..');
@@ -45,13 +45,13 @@ T('P08-13', 'no Spider-Man Llanowar Elves: cheapest, a quiet "No known theme pri
 const g = U.printPick({cheapest: ch, theme: [{key: 'sld/1988', usd: null}], prefer: 'theme'});
 T('P08-14', 'a theme printing with no price today is never picked; it is named, not priced', g.why === 'cheapest' && g.chips[0].kind === 'off-theme' && /no price/.test(g.chips[0].note), JSON.stringify(g));
 const h = U.printPick({cheapest: null, theme: [], prefer: 'cheapest'});
-T('P08-15', 'nothing priced at all: no pick, no chips, no crash', !h.use && !h.chips.length);
+T('P08-15', 'nothing priced at all: no pick, only the quiet no-theme note, no crash', !h.use && h.chips.every(x => x.quiet));
 
 // Confirm & Save read-out
-const S = U.printSummary({'Sol Ring': a, 'Arcane Signet': b, 'Llanowar Elves': f});
+const S = U.printSummaryOf({'Sol Ring': a, 'Arcane Signet': b, 'Llanowar Elves': f});
 T('P08-16', 'summary counts on theme, off theme (over budget) and no theme printing, labelled as estimates',
   S.uniOnTheme === 1 && S.off === 1 && S.overBudget === 1 && S.noTheme === 1 && /daily market estimates/.test(S.text) && /\+\$/.test(S.text), JSON.stringify(S));
-T('P08-17', 'an empty deck says so', U.printSummary({}).text === 'No printing notes.');
+T('P08-17', 'an empty deck says so', U.printSummaryOf({}).text === 'No printing notes.');
 
 const n = res.filter(Boolean).length;
 console.log(n + ' passed, ' + (res.length - n) + ' failed');

@@ -147,13 +147,13 @@ function printPick(o) {
     const over = (ch && diff > lim(ch.usd)) || (o.room != null && diff > o.room);
     chips.push(over ? {kind: 'theme-over', text: 'Theme version +$' + (diff / 100).toFixed(2), diff} : {kind: 'off-theme', text: 'Off-theme printing', diff});
   } else if (known && !th) chips.push({kind: 'off-theme', text: 'Off-theme printing', note: 'the theme version has no price today'});
-  else if (!known && o.prefer === 'theme') chips.push({kind: 'no-theme', text: 'No known theme printing', quiet: true});
+  else if (!known && o.prefer && o.prefer !== 'none') chips.push({kind: 'no-theme', text: 'No known theme printing', quiet: true});
   if (why === 'exact' && ch && Number.isInteger(use.usd) && use.key !== ch.key && use.usd - ch.usd > lim(ch.usd))
     chips.push({kind: 'cheaper', text: 'Cheaper printing −$' + ((use.usd - ch.usd) / 100).toFixed(2), diff: use.usd - ch.usd});
   return {use, why, theme: th, cheapest: ch, chips};
 }
 // Deck-level read-out for Confirm & Save: picks are printPick results by card name.
-function printSummary(picks) {
+function printSummaryOf(picks) {
   const v = Object.values(picks || {}),
     n = k => v.filter(p => p.chips.some(c => c.kind === k)).length,
     extra = v.reduce((a, p) => a + (p.why !== 'cheapest' && p.use && p.cheapest && Number.isInteger(p.use.usd) ? Math.max(0, p.use.usd - p.cheapest.usd) : 0), 0),
@@ -185,4 +185,4 @@ function loadUniverses() {
     .catch(() => (UNI_LOAD = null));
   return UNI_LOAD;
 }
-if (typeof module !== 'undefined') module.exports = {uniIndex, uniKey, printUniverses, cardUniverses, uniOnTheme, themeDefault, uniTypesOf, typeRuleCheck, themePick, THEME_SLACK, deckThemeOf, uniThemeKeys, printPick, printSummary};
+if (typeof module !== 'undefined') module.exports = {uniIndex, uniKey, printUniverses, cardUniverses, uniOnTheme, themeDefault, uniTypesOf, typeRuleCheck, themePick, THEME_SLACK, deckThemeOf, uniThemeKeys, printPick, printSummaryOf};

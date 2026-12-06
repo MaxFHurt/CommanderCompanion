@@ -32,6 +32,7 @@
   "ui/deck.js",
   "ui/architect.js",
   "ui/cards.js",
+  "ui/printing.js",
   "ui/review.js",
   "ui/events.js",
   "ui/boot.js"

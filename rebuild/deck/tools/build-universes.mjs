@@ -74,7 +74,7 @@ const P = []; // {k, id, oid, name, set, st, cn, at, fl, ub, tl, lay}
     if (c.digital || !(c.games || []).includes('paper')) return;
     const tl = c.type_line || (c.card_faces || []).map(f => f.type_line || '').join(' // ');
     P.push({k: c.set + '/' + c.collector_number, id: c.id, oid: c.oracle_id || (c.card_faces && c.card_faces[0].oracle_id), name: c.name, set: c.set, st: c.set_type,
-      cn: c.collector_number, at: c.released_at, re: !!c.reprint, ill: c.illustration_id || (c.card_faces && c.card_faces[0].illustration_id) || '', fl: c.flavor_name || (c.card_faces || []).map(f => f.flavor_name).filter(Boolean).join(' // ') || '', ub: UB.has(c.id), tl, lay: c.layout,
+      cn: c.collector_number, at: c.released_at, sn: c.set_name, rar: c.rarity, re: !!c.reprint, ill: c.illustration_id || (c.card_faces && c.card_faces[0].illustration_id) || '', fl: c.flavor_name || (c.card_faces || []).map(f => f.flavor_name).filter(Boolean).join(' // ') || '', ub: UB.has(c.id), tl, lay: c.layout,
       ci: (c.color_identity || []).join(''), cmd: (c.legalities || {}).commander === 'legal', usd: c.prices && c.prices.usd != null ? Math.round(parseFloat(c.prices.usd) * 100) : null, promo: !!c.promo});
   };
   if (/\.gz$/.test(bulkFile)) {
@@ -282,9 +282,12 @@ if (FIX) {
     return {oid, name: p.name, tl: p.tl, ci: p.ci, cmd: ps.some(x => x.cmd)};
   }).sort((a, b) => a.name.localeCompare(b.name));
   const prints = {};
-  ['Sol Ring', 'Command Tower', 'Llanowar Elves', 'Lightning Greaves'].forEach(n => (prints[n] = P.filter(p => p.name === n && isCard(p)).map(p => ({set: p.set, cn: p.cn, usd: p.usd, promo: p.promo})).sort((a, b) => cnSort(uniKeyOf(a), uniKeyOf(b)))));
+  const row = p => ({set: p.set, cn: p.cn, usd: p.usd, promo: p.promo, id: p.id, sn: p.sn, at: p.at, rar: p.rar, fl: p.fl || undefined});
+  ['Sol Ring', 'Command Tower', 'Llanowar Elves', 'Lightning Greaves', 'Arcane Signet'].forEach(n => (prints[n] = P.filter(p => p.name === n && isCard(p)).map(row).sort((a, b) => cnSort(uniKeyOf(a), uniKeyOf(b)))));
+  // every Spider-Man printing (for the browser check's stand-in of Scryfall's /cards/collection)
+  const spidey = P.filter(p => uni.has(p.k) && uni.get(p.k).has('spider-man') && isCard(p)).map(p => Object.assign(row(p), {name: p.name}));
   fs.mkdirSync(FIX, {recursive: true});
-  fs.writeFileSync(path.join(FIX, 'universe-cards.json'), JSON.stringify({source: 'Scryfall default_cards ' + meta.updated_at + ' (usd = market estimate, cents)', cards, prints}));
+  fs.writeFileSync(path.join(FIX, 'universe-cards.json'), JSON.stringify({source: 'Scryfall default_cards ' + meta.updated_at + ' (usd = market estimate, cents)', cards, prints, spidey}));
   console.log('fixture: ' + cards.length + ' cards, ' + Object.values(prints).reduce((a, x) => a + x.length, 0) + ' printings');
 }
 if (process.argv.includes('--report')) {
