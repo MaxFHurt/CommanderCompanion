@@ -939,7 +939,7 @@ async function openAnalysis() {
     '</p>';
   // 1. commander
   if (d.format === 'commander' && !c) {
-    const cols = deckColors(d),
+    const cols = deckCardColors(d),
       sug = cols.length ? findCommanders(d, cols, 5) : [];
     h +=
       '<div class="grp"><span class="lab">Commander</span><p class="note" style="margin:0">No commander yet.' +
