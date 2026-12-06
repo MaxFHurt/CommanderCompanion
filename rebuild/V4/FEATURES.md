@@ -37,7 +37,7 @@ Redundant, Investigate. Update a row when a phase changes it, with the build.
 | Existing-deck optimization | Upgrades tab, Fix menus, power bar, Compare, Regenerate | Reusable | 10 |
 | Card search | Search screen | Reusable | |
 | Brackets and legality | BRACKETS, validateDeck, cisweep | Reusable | |
-| Test Deck into gameplay | none (cc.return + player-setup params.seats can carry it) | Missing | 12 |
+| Test Deck into gameplay | deck/ui/companion.js ccTestDeck: saved deck's bar → Guided Play Player Setup, deck in seat 1 (cc.return + params.seats, no game edits) | Built (Phase 12) | 12 |
 | Plan facts for double-faced commanders | every face is read; static grants such as "has web-slinging" are not recognised | Extend (needs owner OK: changes scores) | 03 |
 
 Game app (`src/`, frozen): Table Tracker, Guided Play, Free Play, local/hosted/online multiplayer, host tools, Ask the Judge,
