@@ -551,6 +551,129 @@ function archSpend(d, total, own) {
   return deckCost(d, own);
 }
 
+// ---------- Build another like this: a saved deck's recipe (owner, 6 Dec 22:31) ----------
+// "the player should be taken to the recipe already loaded in the deck generator and let the player choose whatever they want
+// to remove or change. If the deck is modified or assembled by hand it should give them the settings that would best produce
+// the closest deck." Three cases:
+//   exact:    built by the Deck Architect and unchanged: its own contract.
+//   edited:   built by the Architect, then changed: its contract, with the cards added by hand required and the cards taken
+//             out by hand left out (so the new build comes closest to the deck as it is now).
+//   inferred: built by hand, imported, or built before the Architect: settings read from the cards (archInfer).
+// d.recipe = {cards: [names]} is stored when the Architect builds the deck (ui/upgrades.js startPlan0).
+const archCardNames = d => (d.cards || []).filter(e => e && !isBasic(e.n)).map(e => e.n);
+function archRecipe(d, opts) {
+  const o = opts || {};
+  if (!d || !d.commander) return null;
+  const has = d.contract && d.contract.v === 2,
+    notes = [];
+  let k, kind;
+  if (has) {
+    k = JSON.parse(JSON.stringify(contractOf(d)));
+    const was = new Set(((d.recipe && d.recipe.cards) || []).map(norm)),
+      now = archCardNames(d),
+      nowS = new Set(now.map(norm));
+    const added = d.recipe ? now.filter(n => !was.has(norm(n))) : [],
+      gone = d.recipe ? d.recipe.cards.filter(n => !isBasic(n) && !nowS.has(norm(n))) : [];
+    kind = d.recipe && (added.length || gone.length) ? 'edited' : 'exact';
+    if (added.length) {
+      k.required = [...new Set((k.required || []).concat(added))];
+      notes.push(added.length + ' card' + (added.length > 1 ? 's' : '') + ' you added by hand ' + (added.length > 1 ? 'are' : 'is') + ' required.');
+    }
+    if (gone.length) {
+      k.excluded = [...new Set((k.excluded || []).concat(gone))];
+      notes.push(gone.length + ' card' + (gone.length > 1 ? 's' : '') + ' you took out ' + (gone.length > 1 ? 'are' : 'is') + ' left out.');
+    }
+  } else {
+    k = archInfer(d, o);
+    kind = 'inferred';
+    notes.push(...(k.why || []));
+    delete k.why;
+  }
+  delete k.ack;
+  k.v = 2;
+  k.preset = '';
+  return {k, kind, notes, from: d.name || d.commander};
+}
+// Settings that would best rebuild a deck that has none: read from its cards. own: Set of owned card names (lower case).
+const ARCH_INFER = {universe: [[1, 4], [0.8, 3], [0.5, 2]], minCards: 8, owned: [[1, 4], [0.8, 3]]};
+function archInfer(d, opts) {
+  const o = opts || {},
+    k = archNew('balanced'),
+    why = [];
+  const old = contractOf(Object.assign({}, d, {contract: null}));
+  k.commander = d.commander;
+  k.partner = d.partner || '';
+  k.format = d.format || 'commander';
+  k.strategy = {id: (d.aims || [])[0] || '', aims: (d.aims || []).slice(), chosen: !!(d.aims || []).length, secondary: (d.aims || []).slice(1)};
+  if ((d.aims || []).length) why.push('Strategy from the deck: ' + d.aims.length + ' aim' + (d.aims.length > 1 ? 's' : '') + '.');
+  const cards = archCardNames(d)
+      .map(find)
+      .filter(Boolean),
+    spells = cards.filter(c => !tags(c).land);
+  // price level: the lowest whose per-card cap holds every card; budget: what the whole deck is worth, rounded up
+  const top = cards.reduce((m, c) => Math.max(m, c.p || 0), 0);
+  k.budget.level = top <= TIERS.budget.cap ? 'budget' : top <= TIERS.mid.cap ? 'mid' : 'apex';
+  const val = deckCost(Object.assign({}, d, {budget: {cmdOwned: false}}), new Set()),
+    st = val < 100 ? 5 : val < 500 ? 25 : 100;
+  if (val > 0) {
+    Object.assign(k.budget, {limit: 'total', total: Math.ceil(val / st) * st, measure: 'value', adherence: 'flexible', tolerance: 0.1, unlimited: false});
+    why.push('Budget: the deck is worth $' + val.toFixed(2) + ', so $' + k.budget.total + ' (whole deck, 10% leeway).');
+  }
+  // set rules the deck was given, then universes most of its cards come from (creatures on their own, then every spell)
+  k.sources = old.sources.slice();
+  const uniOf = c => {
+    const ix = archUx();
+    if (ix) return [...(ix.byCard.get(c.oid) || [])];
+    return Object.keys(ARCH_UNIVERSES).filter(u => ARCH_UNIVERSES[u].sets.includes(c.sc));
+  };
+  const best = list => {
+    const n = new Map();
+    list.forEach(c => uniOf(c).forEach(u => n.set(u, (n.get(u) || 0) + 1)));
+    let top = null;
+    // the narrowest universe that keeps the share (Spider-Man before Marvel when both hold every card)
+    n.forEach((v, u) => {
+      if (!top || v > top.v || (v === top.v && archUx() && archUx().parent(u) === top.u)) top = {u, v};
+    });
+    return top && list.length ? {u: top.u, share: top.v / list.length} : null;
+  };
+  const lvl = sh => (ARCH_INFER.universe.find(([m]) => sh >= m - 1e-9) || [0, 0])[1];
+  const all = best(spells),
+    cre = best(spells.filter(c => archTypesOf(c).includes('creature')));
+  const nCre = spells.filter(c => archTypesOf(c).includes('creature')).length;
+  if (all && spells.length >= ARCH_INFER.minCards && lvl(all.share)) {
+    k.sources.push({types: ARCH_TYPES.filter(t => t !== 'basic' && t !== 'land'), sets: [], universes: [all.u], by: 'set', level: lvl(all.share)});
+    why.push(Math.round(all.share * 100) + '% of the spells are from ' + archUniLabel(all.u) + '.');
+  }
+  if (cre && nCre >= ARCH_INFER.minCards && lvl(cre.share) > (all && all.u === cre.u ? lvl(all.share) : 0)) {
+    k.sources.push({types: ['creature'], sets: [], universes: [cre.u], by: 'set', level: lvl(cre.share)});
+    why.push(Math.round(cre.share * 100) + '% of the creatures are from ' + archUniLabel(cre.u) + '.');
+  }
+  // the collection: how much of the deck is owned
+  if (o.own && o.own.size && cards.length) {
+    const sh = cards.filter(c => o.own.has(c._n)).length / cards.length,
+      l = (ARCH_INFER.owned.find(([m]) => sh >= m - 1e-9) || [0, 2])[1];
+    k.collection.level = l;
+    why.push(Math.round(sh * 100) + '% of the cards are ones you own.');
+  } else k.collection.level = 0;
+  // combos: wanted when the deck already holds one
+  const cb = typeof combosOf === 'function' ? combosOf(d).full.length : 0;
+  if (cb) {
+    k.combos = {mode: 'wanted', level: 3};
+    why.push('It has ' + cb + ' complete combo' + (cb > 1 ? 's' : '') + ', so combos are wanted.');
+  }
+  k.required = old.required.slice();
+  k.excluded = old.excluded.slice();
+  if (k.required.length) why.push(k.required.length + ' locked card' + (k.required.length > 1 ? 's are' : ' is') + ' required.');
+  k.why = why;
+  return k;
+}
+// How close two decks are: shared nonbasic cards out of the original's. {shared, of, pct}
+function archCloseness(a, b) {
+  const A = archCardNames(a),
+    B = new Set(archCardNames(b).map(norm)),
+    shared = A.filter(n => B.has(norm(n))).length;
+  return {shared, of: A.length, pct: A.length ? Math.round((100 * shared) / A.length) : 100};
+}
 // ---------- V4 Buy List: the cart (owner, 6 Dec: "Export Confirmed Purchases" for TCGplayer Mass Entry) ----------
 // Only cards the player confirmed (each deck's `want` list, which the player fills; the upgrade options per slot are the
 // separate Compare Options list and never reach the cart). Across the decks kept built at the same time, copies needed are
