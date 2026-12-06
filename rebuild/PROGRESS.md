@@ -11,7 +11,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 ## Where it stands
 
-- **Live build:** 1.0.0-rebuild.125 (Deck Builder 0.9.82, build 227)
+- **Live build:** 1.0.0-rebuild.126 (Deck Builder 0.9.83, build 228)
 - **Top 1,000:** 1,000 run by themselves (all done).
 - **Whole catalog:** 22,630 of 32,300 (about 70%; Scryfall oracle file of 12 Nov 2026; build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
@@ -40,6 +40,11 @@ The complete roadmap of every open change across the app is `ROADMAP.md`.
 - Still by hand: Banding, Haunt, Assist, Forecast, Clockspinning, Herald of Leshrac's upkeep, and most of the long tail.
 
 ## Log
+
+### Build 126 — 6 Dec 2026 (app 1.0.0-rebuild.126; Deck Builder 0.9.83, build 228): Buy List exports, two generator fixes
+- **Buy List** (owner, 6 Dec: "label it Compare Options … Add a separate Export Confirmed Purchases option for TCGplayer Mass Entry"): `cartOf` (engine/contract.js) exports only confirmed buy-list cards, adds copies across the ticked decks and subtracts owned copies once, writes `N Name [SET] number`, flags printings it cannot pin (promo sets, special numbers, foil, unknown set code). The grouped list is now Compare Options. The card window's chosen printing keeps set code and number.
+- **Generator fixes** (owner, 6 Dec: fix all the bugs found by the regression scenarios; regression thread): strFinish adds basics only in the deck's colours; dismissed cards stay out of the stand-in pool.
+- **Tests** (owner's PC, ca5c5b9): freeze-check ok; v4/buylist 15/0 (owner's acceptance test), v4/contract 14/0, v4reg 34 pass / 0 fail / 9 gaps, v4reg gameplay 7/0; check.sh engine lines identical except genstrong interaction 12.2→12.1, mv 3.35→3.34, cisweep 4802→4804 cards checked (0 outside); UI 157/158 in check.sh and 156/158 in ui-par (UI-B133-01 Windows-only iPad fit, UI-B146-02 flaky under load, passes alone); UI-V4-CART-01 pass.
 
 ### Build 125 — 6 Dec 2026 (app 1.0.0-rebuild.125; Deck Builder 0.9.82, build 227): V4 Phase 02, first batch
 - **V4** (owner, 6 Dec: V4 Master Development Directive; "Yes yes yes" to the audit and Phase 02 workload): Deck Builder first, gameplay frozen. `rebuild/V4/` holds the master docs (STATUS, ROADMAP, DECISIONS, FEATURES) and `freeze-check.sh` (fails if any gameplay file differs from branch `v4-baseline`, except release stamps).

@@ -4,7 +4,7 @@ Updated 6 Dec 2026. Distinguishes implemented, tested and owner-approved work.
 
 | Item | State |
 | --- | --- |
-| Live version | Build 125 (app 1.0.0-rebuild.125, Deck Builder 0.9.82 / build 227), 6 Dec: Phase 02 batch 1 |
+| Live version | Build 126 (app 1.0.0-rebuild.126, Deck Builder 0.9.83 / build 228), 6 Dec: Buy List exports, generator fixes |
 | Baseline checkpoint | branch `v4-baseline` = commit 13f94ac (tag pushes are refused by the session's git proxy, so a branch holds it) |
 | Current phase | 02 Shared architecture, first batch (owner-approved 6 Dec) |
 | Working branch | `claude/v4-phase02` (not live) |
@@ -31,7 +31,7 @@ Pending: the full Deck Builder live run and the game suites on the owner's compu
 ## Decisions requiring the owner (audit section 15, still open)
 5 installed-app start page · 6 strategy checks vs imitation metrics · 7 thresholds and benchmark commanders · 8 curated universe data · 9 retailer pricing · 10 natural-language intent · 11 rewrite CLAUDE.md for V4 · 12 open owner inputs.
 
-## Completed on the branch (not yet live)
+## Completed (live in Build 126)
 - Buy List chunks 1-3 (owner, 6 Dec): `cartOf` in `deck/engine/contract.js` (confirmed cards only, copies across the chosen decks minus owned once, Mass Entry lines, printings kept or flagged); per-deck Buy tab and Buy list page show Compare Options and Export Confirmed Purchases; the card window's chosen printing now keeps its set code and number. Tests: `v4/buylist.js` 15/0 (owner's acceptance test BUY-ACC), UI-V4-CART-01 pass, buy-related UI tests pass, quick 13/0.
 
 ## Next proposed workload
