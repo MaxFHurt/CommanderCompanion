@@ -1,0 +1,32 @@
+#!/bin/sh
+# V4 gameplay freeze check (owner, 6 Dec 2026: gameplay is frozen for the whole Deck Builder cycle).
+# Fails when any frozen path differs from the baseline (branch v4-baseline = Build 124, commit 13f94ac).
+# The only allowed edits in frozen files are the release stamps the owner approved on 6 Dec:
+#   src/version.js (VERSION, BUILD_DATE), sw.js (the CACHE name), build.json and precache.json (written by tools/stamp.mjs).
+# Usage (from anywhere in the repository): sh rebuild/V4/freeze-check.sh [base]   (default base: origin/v4-baseline)
+set -e
+cd "$(git rev-parse --show-toplevel)"
+BASE=${1:-origin/v4-baseline}
+if ! git rev-parse -q --verify "$BASE^{commit}" >/dev/null; then
+  git fetch -q --depth=1 origin v4-baseline:refs/remotes/origin/v4-baseline 2>/dev/null || true
+fi
+git rev-parse -q --verify "$BASE^{commit}" >/dev/null || { echo "freeze-check: base $BASE not found"; exit 2; }
+FROZEN='rebuild/src rebuild/index.html rebuild/styles rebuild/assets rebuild/sw.js rebuild/precache.json rebuild/build.json rebuild/manifest.webmanifest rebuild/tests rebuild/tools rebuild/RULES_AUDIT.md cloud'
+bad=0
+# committed changes and the working tree, against the base
+for f in $(git diff --name-only "$BASE" -- $FROZEN; git ls-files --others --exclude-standard -- $FROZEN); do
+  case "$f" in
+    rebuild/build.json|rebuild/precache.json) continue ;;   # stamp output
+    rebuild/src/version.js|rebuild/sw.js)
+      # every changed line must be a stamp line
+      other=$(git diff -U0 "$BASE" -- "$f" | grep '^[-+]' | grep -v '^[-+][-+]' \
+        | grep -v "^[-+]export const VERSION = '1.0.0-rebuild.[0-9]*';$" \
+        | grep -v "^[-+]export const BUILD_DATE = '[0-9-]*';$" \
+        | grep -v "^[-+]const CACHE = 'commander-companion-v[0-9]*';$" || true)
+      [ -z "$other" ] && continue
+      echo "FROZEN (non-stamp edit): $f"; bad=1 ;;
+    *) echo "FROZEN: $f"; bad=1 ;;
+  esac
+done
+if [ $bad -ne 0 ]; then echo "freeze-check: FAILED (gameplay files changed since $BASE)"; exit 1; fi
+echo "freeze-check: ok (no gameplay file changed since $BASE; release stamps allowed)"

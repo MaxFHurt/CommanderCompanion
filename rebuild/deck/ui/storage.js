@@ -31,6 +31,7 @@ function loadLocal() {
     moved = !!(p && Array.isArray(p.decks));
   }
   if (p && Array.isArray(p.decks)) {
+    migrateProfile(p); // profile versions (engine/contract.js): adds fields only, saved with the next change
     S.profile = p;
     PROF.rev = p.saveRev || 0;
   }
@@ -91,6 +92,7 @@ function durableSave() {
 }
 // Take a profile saved elsewhere (another window, the IndexedDB copy) as this window's own.
 function adoptProfile(p, draft) {
+  migrateProfile(p);
   S.profile = p;
   PROF.rev = p.saveRev || 0;
   PROF.dirty = false;
@@ -1689,7 +1691,36 @@ function newDeck(o, later) {
   if (!later) openDraft(d);
   return d;
 }
+// V4 (owner, 6 Dec 2026): a generated deck is a proposal until the player saves it. Opening another new deck no longer
+// replaces (or, from Regenerate, saves) the one being worked on: that one is parked with the profile's other unsaved decks
+// (profile.drafts, never listed by the game side), from where it can be opened, saved or discarded.
+function draftsOf() {
+  if (!Array.isArray(S.profile.drafts)) S.profile.drafts = [];
+  return S.profile.drafts;
+}
+function parkDraft() {
+  const dr = S.draft;
+  if (!dr) return;
+  S.draft = null;
+  if (!Array.isArray(dr.cards)) return;
+  const L = draftsOf().filter(x => x && x.id !== dr.id);
+  L.unshift(dr);
+  S.profile.drafts = L.slice(0, 12);
+  PROF.dirty = true;
+}
+// The unsaved deck with this id (the open one or a parked one) becomes the open draft.
+function takeDraft(id) {
+  if (S.draft && S.draft.id === id) return S.draft;
+  const dr = draftsOf().find(x => x && x.id === id);
+  if (!dr) return null;
+  S.profile.drafts = draftsOf().filter(x => x !== dr);
+  parkDraft();
+  S.draft = dr;
+  PROF.dirty = true;
+  return dr;
+}
 function openDraft(d) {
+  if (S.draft && S.draft !== d && S.draft.id !== d.id) parkDraft();
   S.draft = d;
   S.deckId = d.id;
   S.view = 'decks';
