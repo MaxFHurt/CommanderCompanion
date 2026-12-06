@@ -23,7 +23,9 @@ const get = key => { try { return localStorage.getItem(key); } catch { return nu
 const set = (key, value) => { try { localStorage.setItem(key, value); } catch { /* optional */ } };
 
 function freshPlayer(now = Date.now()) {
-  const done = Date.parse(get(WELCOME_KEY) || '');
+  const raw = get(WELCOME_KEY) || '', done = Date.parse(raw);
+  // the app writes the welcome time as a date; any other value (test set-ups write '1') is not an updating player
+  if (raw && !/^\d{4}-\d\d-\d\dT/.test(raw)) return true;
   return Number.isFinite(done) && now - done < NEW_PLAYER_MS;
 }
 

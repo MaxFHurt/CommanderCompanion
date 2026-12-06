@@ -6,9 +6,9 @@
       "date": "2026-12-06",
       "items": [
         "Generated decks now open as drafts. Check them on the new Review tab, then tap Confirm & Save to keep them.",
-        "Refill to 100 fills a short deck's empty slots, putting back staples like Sol Ring first.",
+        "Refill to 100 fills a short deck's empty slots.",
         "New Test Deck button on a saved deck starts a practice game with it in one tap.",
-        "Generated decks follow your commander's game plan more closely."
+        "Cards show which printing you're using and whether it's on theme, and the Buy List flags price jumps."
       ]
     }
   ]
