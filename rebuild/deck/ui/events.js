@@ -1643,13 +1643,14 @@ function handleAct(act, v, n, pArg, cutArg) {
       S.buySel = new Set();
       render();
       return;
-    case 'buy-export': {
-      const t = buyAllText();
-      if (!t) {
-        toast('Choose at least one list with cards.');
+    case 'cart-export': {
+      const C = v === 'all' ? cartFor(buyChosenDecks(), buySel().has('other') ? myWant() : []) : d ? cartFor([d]) : null;
+      if (!C || !C.lines.length) {
+        toast('Nothing confirmed to buy: add cards to a buy list first.');
         return;
       }
-      saveText('buy-list.txt', t + '\n');
+      copyText(C.text, 'Copied for TCGplayer Mass Entry' + (C.flagged.length ? ': pick ' + C.flagged.length + ' version' + (C.flagged.length === 1 ? '' : 's') + ' by hand.' : '.'));
+      saveText((v === 'all' || !d ? 'confirmed' : d.name.replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '-').toLowerCase()) + '-purchases.txt', cartText(C));
       return;
     }
     case 'buy-copy-all': {

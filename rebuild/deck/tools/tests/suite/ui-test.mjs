@@ -2228,6 +2228,28 @@ const v4 = await page.evaluate(async () => { const o = {};
   return o; });
 T('UI-V4-DRAFT-01', 'V4: a new deck stays unsaved after a swap; a second new deck parks the first (kept, listed, saved with the profile outside its decks); a parked deck reopens with its swap and can be saved on its own', v4.a && v4.row && v4.swapped && v4.stillDraft && v4.decksSame && v4.parked && v4.reopened && v4.listed && v4.v === 1 && v4.savedParked && v4.notInDecks && v4.savedB, JSON.stringify(v4));
 } catch (e) { QUIET = false; T('UI-V4-DRAFT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-CART-01')) { try { if (SHARD) await RESET();
+// V4 Buy List (owner, 6 Dec): the per-slot options are labelled Compare Options; Export Confirmed Purchases gives Mass Entry lines
+// for the confirmed cards only, owned copies subtracted once across the chosen decks (owner's acceptance test, Sol Ring)
+const cv = await page.evaluate(async () => { const out = {}, D = S.profile.decks.slice(0, 2), keep = D.map(d => JSON.stringify([d.cards, d.want || null, d.buySnap || null])), L0 = JSON.stringify(lib()), sel0 = S.buySel;
+  D.forEach(d => { if (!entryOf(d, 'Sol Ring')) d.cards.push({n: 'Sol Ring', q: 1}); d.want = [{n: 'Sol Ring', q: 1, from: 'lack'}]; });
+  const [x1, x2] = LIB.filter(c => !c.ci.length && !tags(c).land && legalIn(c, 'commander') && !D.some(d => hasCard(d, c.n)) && !lib()[c.n] && c.r && c.r < 3000).slice(0, 2).map(c => c.n);   // the two swap options: in neither deck, not owned
+  D[1].want.push({n: x1, q: 1, pid: 'x', ps: 'Commander Masters', psc: 'cmm', pcn: '378'});
+  D[1].buySnap = {at: '2026-12-06', groups: [{cut: D[1].cards.find(e => !isBasic(e.n) && e.n !== 'Sol Ring' && e.n !== D[1].commander).n, opts: [{n: x1, q: 1, t: 'mid'}, {n: x2, q: 1, t: 'budget'}]}]};
+  lib()['Sol Ring'] = 1; S.libV = (S.libV || 0) + 1;
+  S.buySel = new Set(D.map(d => d.id)); S.view = 'buy'; render();
+  const page = document.querySelector('main') || document.body;
+  out.compareLabel = /Copy Compare Options/.test(page.textContent); out.cartBtn = !!document.querySelector('[data-act="cart-export"][data-v="all"]');
+  let copied = null, saved = null; const ct = window.copyText, st = window.saveText; window.copyText = t => { copied = t; }; window.saveText = (n, t) => { saved = [n, t]; };
+  handleAct('cart-export', 'all'); window.copyText = ct; window.saveText = st;
+  const lines = String(copied || '').split('\n');
+  out.lines = lines; out.acc = lines.length === 2 && lines.some(l => /^1 Sol Ring( \[[A-Z0-9]+\] \S+)?$/.test(l)) && lines.includes('1 ' + x1 + ' [CMM] 378') && !lines.some(l => l.includes(x2));
+  out.file = !!saved && /purchases\.txt$/.test(saved[0]) && saved[1] === copied + '\n';
+  const cmp = buyText(D[1]); out.compareText = /Compare Options/.test(cmp.split('\n')[0]) && cmp.includes(x2);
+  D.forEach((d, i) => { const k = JSON.parse(keep[i]); d.cards = k[0]; if (k[1]) d.want = k[1]; else delete d.want; if (k[2]) d.buySnap = k[2]; else delete d.buySnap; });
+  const L = lib(); Object.keys(L).forEach(k => delete L[k]); Object.assign(L, JSON.parse(L0)); S.libV++; S.buySel = sel0; S.view = 'decks'; render(); return out; });
+T('UI-V4-CART-01', 'V4 Buy List: Compare Options label; Export Confirmed Purchases copies and saves Mass Entry lines with exactly one Sol Ring (two decks, one owned) and the chosen swap with its printing, never the unchosen option, which stays in Compare Options', cv.compareLabel && cv.cartBtn && cv.acc && cv.file && cv.compareText, JSON.stringify(cv));
+} catch (e) { QUIET = false; T('UI-V4-CART-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 QUIET = false; T('UI-ERR', 'No page errors during the run', !errs.length, errs.join(' | '));
 await page.screenshot({path:OUT + '/' + label + '-desktop.png', fullPage:false});
 fs.writeFileSync(OUT + '/' + label + '.json', JSON.stringify({build, at:new Date().toISOString(), results}, null, 1));

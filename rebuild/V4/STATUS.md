@@ -31,5 +31,8 @@ Pending: the full Deck Builder live run and the game suites on the owner's compu
 ## Decisions requiring the owner (audit section 15, still open)
 5 installed-app start page · 6 strategy checks vs imitation metrics · 7 thresholds and benchmark commanders · 8 curated universe data · 9 retailer pricing · 10 natural-language intent · 11 rewrite CLAUDE.md for V4 · 12 open owner inputs.
 
+## Completed on the branch (not yet live)
+- Buy List chunks 1-3 (owner, 6 Dec): `cartOf` in `deck/engine/contract.js` (confirmed cards only, copies across the chosen decks minus owned once, Mass Entry lines, printings kept or flagged); per-deck Buy tab and Buy list page show Compare Options and Export Confirmed Purchases; the card window's chosen printing now keeps its set code and number. Tests: `v4/buylist.js` 15/0 (owner's acceptance test BUY-ACC), UI-V4-CART-01 pass, buy-related UI tests pass, quick 13/0.
+
 ## Next proposed workload
 Build 125 released Phase 02 batch 1. Next here: Buy List chunks 1-2 (ROADMAP.md "Buy List"), then printing batch 1. Phase 03 belongs to the strategy thread: recognise granted abilities such as "has web-slinging" in plan facts (every face is already read; the audit was wrong on this), add cost facts (returns own permanent, sacrifices, discards) and a resource ledger per chain, behind an `UP` switch, measured on the benchmark commanders before any score change goes to the owner.

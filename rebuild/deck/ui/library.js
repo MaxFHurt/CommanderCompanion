@@ -417,6 +417,12 @@ function buyGroups() {
   if (myWant().length) G.push({id: 'other', name: 'Other (not for a deck)', list: myWant()});
   return G;
 }
+function buyChosenDecks() {
+  const sel = buySel();
+  return buyGroups()
+    .filter(g => g.deck && sel.has(g.id))
+    .map(g => g.deck);
+}
 function buySel() {
   if (!S.buySel) S.buySel = new Set(buyGroups().map(g => g.id));
   return S.buySel;
@@ -482,7 +488,8 @@ function viewBuy() {
         n +
         ' card' +
         (n === 1 ? '' : 's') +
-        ' chosen</span><button class="btn sm" data-act="buy-copy-all">Copy</button><button class="btn pri sm" data-act="buy-export">Export .txt</button></div>' +
+        ' chosen (decks kept built at the same time)</span><button class="btn sm" data-act="buy-copy-all" title="Every card on the chosen lists, added up; not checked against your library">Copy Compare Options</button></div>' +
+        cartRow(buyChosenDecks(), 'all', buySel().has('other') ? myWant() : []) +
         G.map(
           g =>
             '<div class="grp"><div class="row"><button class="chk' +
