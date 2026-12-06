@@ -87,6 +87,20 @@ const wd = await page.evaluate(async () => { openCard('Arcane Signet'); for (let
   const back = document.querySelector('#prints [data-act="prt-wide"][data-v="0"]');
   return {had, wide: !!S.draft.themeWide, back: back ? back.textContent : '', sig: (PRT.picks.get(S.draft.id) || {})['Arcane Signet']}; });
 ok(/Use all of Marvel/.test(wd.had) && wd.wide && /Only Spider-Man/.test(wd.back), 'PUI-08', '"Use all of Marvel" widens the deck\'s theme, and "Only Spider-Man" is offered back', JSON.stringify(wd).slice(0, 300));
+// Buy List (scenario 15): cheapest or on-theme version per card; the cart pins the theme version, names the cheapest only
+const by = await page.evaluate(async () => { const d = S.draft; d.themeWide = false; delete d.themeWide; d.want = [{n: 'Lightning Greaves', q: 1, at: 1}];
+  await prtEnsure(d); const box = document.createElement('div'); box.id = 'p08buy'; document.body.appendChild(box);
+  const draw = () => { box.innerHTML = buyPanel(d); return [...box.querySelectorAll('[data-act="prt-buy"]')].map(b => b.textContent + (b.classList.contains('pri') ? '*' : '')); };
+  const before = draw(), cart0 = cartOf([{id: 'x', cards: [], want: d.want}], {}).text;
+  box.querySelector('[data-act="prt-buy"][data-v="0|theme"]').click(); await new Promise(r => setTimeout(r, 200));
+  const after = draw(), w = Object.assign({}, d.want[0]), cart1 = cartOf([{id: 'x', cards: [], want: d.want}], {}), head = box.querySelector('.grp .lab').textContent;
+  box.querySelector('[data-act="prt-buy"][data-v="0|cheapest"]').click(); await new Promise(r => setTimeout(r, 200));
+  const back = draw(), cart2 = cartOf([{id: 'x', cards: [], want: d.want}], {}).text; box.remove();
+  return {before, after, back, w, cart0, cart1: cart1.text, flag: (cart1.lines[0] || {}).flag || '', cart2, head}; });
+ok(by.before.length === 2 && /^Cheapest \$[\d.]+\*$/.test(by.before[0]) && /^On theme \$[\d.]+ \(\+\$[\d.]+\)$/.test(by.before[1]), 'PUI-13', 'Buy List row offers "Cheapest $x" (chosen) and "On theme $y (+$z)"', JSON.stringify(by.before));
+ok(by.w.choice === 'theme' && by.w.psc && by.w.pcn && by.cart0 === '1 Lightning Greaves' && by.cart1 === '1 Lightning Greaves [' + by.w.psc.toUpperCase() + '] ' + by.w.pcn && /on-theme printings add \$/.test(by.head),
+  'PUI-14', 'choosing the theme version pins it in the cart ([SET] number) and the heading shows the extra cost', JSON.stringify(by).slice(0, 600));
+ok(by.cart2 === '1 Lightning Greaves' && /\*$/.test(by.back[0]), 'PUI-15', 'back to cheapest: the cart line is the name alone again', JSON.stringify(by.back) + ' ' + by.cart2);
 await ctx.close();
 
 // strict budget + "On theme" preference: theme versions within the slack are shown; the over-budget one is not

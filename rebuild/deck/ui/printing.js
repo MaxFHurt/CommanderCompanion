@@ -57,7 +57,7 @@ async function prtEnsure(d) {
     const th = prtThemeOf(d);
     const need = new Set();
     if (th && UNI_TP)
-      d.cards.forEach(e => {
+      d.cards.concat(d.want || []).forEach(e => {
         const c = find(e.n);
         if (c && c.oid && !isBasic(c.n)) uniThemeKeys(UNI_IX, UNI_TP[c.oid], th).forEach(k => PRT.px.has(k) || need.add(k));
       });
@@ -79,27 +79,42 @@ async function prtEnsure(d) {
     PRT.busy.delete(d.id);
   }
 }
+// Picks for every card. Under a strict budget the room is shared: the cheapest extra costs go first, and each theme version
+// picked takes its extra cost out of what is left, so all of them together never pass the budget.
 function prtCompute(d, th) {
   const picks = {},
-    room = prtRoom(d),
     prefer = th ? prtPrefer(d) : 'cheapest';
-  d.cards.forEach(e => {
-    const c = find(e.n);
-    if (!c || isBasic(c.n)) return;
-    const keys = th && UNI_TP && c.oid ? uniThemeKeys(UNI_IX, UNI_TP[c.oid], th) : [];
-    const exact = e.psc && e.pcn ? {key: e.psc + '/' + e.pcn, usd: prtCents(e.pp)} : null;
-    picks[e.n] = printPick({
-      exact,
-      cheapest: c.p != null ? {key: (c.sc || '') + '/' + (c.cn || ''), usd: prtCents(c.p)} : null,
-      theme: keys.map(k => ({key: k, usd: (PRT.px.get(k) || {}).usd ?? null})),
-      prefer: th ? prefer : 'none',
-      room
-    });
+  let room = prtRoom(d);
+  const ins = d.cards
+    .map(e => {
+      const c = find(e.n);
+      if (!c || isBasic(c.n)) return null;
+      const keys = th && UNI_TP && c.oid ? uniThemeKeys(UNI_IX, UNI_TP[c.oid], th) : [];
+      return {
+        e,
+        o: {
+          exact: e.psc && e.pcn ? {key: e.psc + '/' + e.pcn, usd: prtCents(e.pp)} : null,
+          cheapest: c.p != null ? {key: (c.sc || '') + '/' + (c.cn || ''), usd: prtCents(c.p)} : null,
+          theme: keys.map(k => ({key: k, usd: (PRT.px.get(k) || {}).usd ?? null})),
+          prefer: th ? prefer : 'none'
+        }
+      };
+    })
+    .filter(Boolean);
+  const extra = x => {
+    const t = x.o.theme.filter(p => Number.isInteger(p.usd)).map(p => p.usd);
+    return t.length && x.o.cheapest ? Math.min(...t) - x.o.cheapest.usd : Infinity;
+  };
+  ins.sort((a, b) => extra(a) - extra(b) || a.e.n.localeCompare(b.e.n));
+  ins.forEach(x => {
+    const p = printPick(Object.assign({room}, x.o));
+    if (room != null && p.why === 'theme' && p.cheapest) room -= Math.max(0, p.use.usd - p.cheapest.usd);
+    picks[x.e.n] = p;
   });
   PRT.picks.set(d.id, picks);
   PRT.sig.set(d.id, prtSig(d));
 }
-const prtSig = d => [d.commander, d.theme && JSON.stringify(d.theme), d.themeWide ? 1 : 0, (d.sets || []).join(), prtPrefer(d), d.cards.map(e => e.n + (e.pcn || '')).join('|'), UNI_IX ? 1 : 0, PRT.day].join('#');
+const prtSig = d => [(d.want || []).map(w => w.n).join('|'), d.commander, d.theme && JSON.stringify(d.theme), d.themeWide ? 1 : 0, (d.sets || []).join(), prtPrefer(d), d.cards.map(e => e.n + (e.pcn || '')).join('|'), UNI_IX ? 1 : 0, PRT.day].join('#');
 // The picks for a deck, kept fresh: a changed deck is recomputed from the prices already held, and missing prices are fetched.
 function prtPicks(d) {
   if (!d || d.format !== 'commander') return null;
@@ -177,6 +192,21 @@ function prtListHead(P) {
 // prt-* actions (ui/events.js handleAct passes them here first)
 function prtAct(act, v) {
   const d = cur();
+  if (act === 'prt-buy' && d) {
+    const [i, mode] = String(v).split('|'),
+      w = (d.want || [])[+i],
+      o = w && prtBuyOpts(d, w);
+    if (!o) return true;
+    ['pid', 'ps', 'pr', 'pp', 'pn', 'psc', 'pcn'].forEach(k => delete w[k]);
+    if (mode === 'theme' && o.theme) {
+      const x = PRT.px.get(o.theme.key);
+      Object.assign(w, {pid: x.id, ps: x.set, pp: x.usd / 100, psc: x.sc, pcn: x.cn});
+      w.choice = 'theme';
+    } else w.choice = 'cheapest';
+    if (typeof touch === 'function') touch();
+    render();
+    return true;
+  }
   if (act === 'prt-wide' && d) {
     if (v === '1') d.themeWide = true;
     else delete d.themeWide;
@@ -199,4 +229,65 @@ function prtShown(c, e) {
   if (!p || p.why !== 'theme' || !p.use) return null;
   const x = PRT.px.get(p.use.key);
   return x && x.id ? {id: x.id, set: x.set, rar: x.rar, fn: x.fn, sc: x.sc, cn: x.cn} : null;
+}
+// Confirm & Save (ui/review.js calls this before saving): the on-theme printings picked for the budget become the deck's own
+// printings, so the saved deck shows the same art tomorrow whatever prices do, and the Buy List pins them (set + number).
+// Cards whose printing the player chose stay as chosen; cheapest picks store nothing (any printing will do). Returns the count.
+function prtFreeze(d) {
+  const P = d && PRT.picks.get(d.id);
+  let n = 0;
+  if (!P) return 0;
+  d.cards.forEach(e => {
+    const p = P[e.n];
+    if (!p || p.why !== 'theme' || e.pid || !p.use) return;
+    const x = PRT.px.get(p.use.key);
+    if (!x || !x.id) return;
+    setPrint(e, {id: x.id, set: x.set, rar: x.rar, fn: x.fn, sc: x.sc, cn: x.cn, p: x.usd != null ? x.usd / 100 : null});
+    e.choice = 'theme';
+    n++;
+  });
+  return n;
+}
+// Buy List (Phase 09 chunk 4, directive 26 and scenario 15): for a card on the buy list of a themed deck, choose the cheapest
+// printing (any printing will do: the cart line is the name alone) or the on-theme version (the cart pins it by set and
+// number). ui/views.js buyHtml calls prtBuyHtml for each "Added by you" row and prtBuyNote for the group's heading.
+function prtBuyOpts(d, w) {
+  const th = prtThemeOf(d),
+    c = find(w.n);
+  if (!th || !c || !c.oid || !UNI_TP || isBasic(c.n)) return null;
+  const t = uniThemeKeys(UNI_IX, UNI_TP[c.oid], th)
+    .map(k => ({key: k, usd: (PRT.px.get(k) || {}).usd ?? null}))
+    .filter(p => Number.isInteger(p.usd))
+    .sort((a, b) => a.usd - b.usd || a.key.localeCompare(b.key))[0];
+  const ch = c.p != null ? prtCents(c.p) : null;
+  if (!t) return null;
+  const mine = w.psc && w.pcn ? w.psc + '/' + w.pcn : '',
+    onMine = mine && uniThemeKeys(UNI_IX, [mine], th).length > 0;
+  return {theme: t, cheapest: ch, mode: !mine ? 'cheapest' : onMine ? 'theme' : 'exact', diff: ch != null ? t.usd - ch : null};
+}
+function prtBuyHtml(d, i) {
+  if (typeof prtPicks === 'function') prtPicks(d);
+  const w = (d.want || [])[i],
+    o = w && prtBuyOpts(d, w);
+  if (!o || o.mode === 'exact') return '';
+  const b = (mode, label) => '<button class="btn sm' + (o.mode === mode ? ' pri' : '') + '" data-act="prt-buy" data-v="' + i + '|' + mode + '" aria-pressed="' + (o.mode === mode) + '">' + label + '</button>';
+  return (
+    '<span class="row" style="gap:4px;flex-wrap:nowrap" title="Which printing to buy. Prices are daily market estimates.">' +
+    b('cheapest', 'Cheapest' + (o.cheapest != null ? ' $' + (o.cheapest / 100).toFixed(2) : '')) +
+    b('theme', 'On theme $' + (o.theme.usd / 100).toFixed(2) + (o.diff > 0 ? ' (+$' + (o.diff / 100).toFixed(2) + ')' : '')) +
+    '</span>'
+  );
+}
+// "On-theme printings add $x" for the buy list heading (only the rows set to the theme version).
+function prtBuyNote(d) {
+  let add = 0,
+    n = 0;
+  (d.want || []).forEach(w => {
+    const o = prtBuyOpts(d, w);
+    if (o && o.mode === 'theme' && o.diff > 0) {
+      add += o.diff * (w.q || 1);
+      n++;
+    }
+  });
+  return n ? ' · on-theme printings add $' + (add / 100).toFixed(2) : '';
 }

@@ -1637,6 +1637,7 @@ function buyHtml(d) {
       ' card' +
       (B.want.length === 1 ? '' : 's') +
       (B.want.some(x => x.p != null) ? ' · ' + est + '$' + B.want.reduce((a, x) => a + (x.p || 0) * x.q, 0).toFixed(2) : '') +
+      (typeof prtBuyNote === 'function' ? prtBuyNote(d) : '') + // V4 printing choice (ui/printing.js)
       '</span>' +
       B.want
         .map(
@@ -1648,6 +1649,7 @@ function buyHtml(d) {
               ? '<span class="chip warn" title="Added to the buy list from a recommendation">From a suggestion</span>'
               : '') +
             (x.inDeck ? '<span class="chip good">In the deck</span>' : '') +
+            (typeof prtBuyHtml === 'function' ? prtBuyHtml(d, i) : '') +
             '<button class="ico" data-act="want-rm" data-v="' +
             i +
             '" aria-label="Remove ' +
