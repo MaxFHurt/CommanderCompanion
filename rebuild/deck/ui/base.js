@@ -686,9 +686,9 @@ function themeDefaults(d) {
   const auto =
     d.aimAuto === true ||
     !d.aims.length ||
-    JSON.stringify(d.aims) === JSON.stringify(detectStrategy(find(d.commander), d).themes.slice(0, 3));
+    JSON.stringify(d.aims) === JSON.stringify(leadAims(find(d.commander), detectStrategy(find(d.commander), d).themes.slice(0, 3)));
   if (!auto) return false;
-  const next = EDH.tags.slice(0, 3).map(t => 'edh:' + t.slug);
+  const next = leadAims(find(d.commander), EDH.tags.slice(0, 3).map(t => 'edh:' + t.slug));
   if (JSON.stringify(next) === JSON.stringify(d.aims)) return false;
   d.aims = next;
   d.aimAuto = true;

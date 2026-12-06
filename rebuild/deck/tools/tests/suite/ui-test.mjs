@@ -193,7 +193,8 @@ T('UI-CAP-01', 'Budget box offers “best deck with every new card under $3”; 
 } catch (e) { QUIET = false; T('UI-CAP-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-AIM-01')) { try { if (SHARD) await RESET();
 await page.evaluate(async () => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; await loadEdh(d.commander); render(); }); await until(page, () => S.tab === 'up' && !!document.querySelector('.paths .path'), 700);
-// 10. Mechanics: a deck takes its commander's own themes (what players build it around); reordering them steers the picks.
+// 10. Mechanics: a deck takes its commander's own themes (what players build it around), led by the commander's own engine when
+// it has a strong one (V4 UP.stratOpt: plan:<id>); reordering them steers the picks.
 await page.evaluate(async () => { await loadPreconLive('doom-prevails', 'Doom Prevails'); const d0 = S.draft; S.profile.decks.unshift(d0); S.draft = null; S.deckId = d0.id; touch(); const d = cur(); S.view = 'decks'; S.open = true; S.tab = 'up'; await loadEdh(d.commander); render(); ensureEdh(); }); await until(page, () => S.tab === 'up' && !!document.querySelector('.paths .path'), 1500);
 const aimA = await page.evaluate(() => { const d = cur(); return {aims:d.aims.slice(), auto:d.aimAuto, labels:d.aims.map(a => aimLabel(a)), loaded:Object.keys(EDH.tmap), picks:recsFor(d).paths.map(L => L.opts.apex && L.opts.apex.add)}; });
 await page.evaluate(() => { S.tab = 'build'; render(); }); await until(page, () => !!document.querySelector('[data-act="build-custom"]'), 300);
@@ -202,7 +203,7 @@ const shown = await page.evaluate(() => { const t = document.body.innerText; ret
 await page.evaluate(() => { const b = document.querySelector('[data-act="aim-down"][data-v="0"]'); if (b) b.click(); }); await until(page, a => cur().aims[0] !== a, 1500, aimA.aims[0]);
 const aimB = await page.evaluate(() => { const d = cur(); return {aims:d.aims.slice(), auto:d.aimAuto, picks:recsFor(d).paths.map(L => L.opts.apex && L.opts.apex.add)}; });
 const diff = aimB.picks.filter(x => !aimA.picks.includes(x)).length + aimA.picks.filter(x => !aimB.picks.includes(x)).length;
-T('UI-AIM-01', 'Mechanics are the commander’s own themes (shown, with its other themes offered first); reordering them is kept and changes the picks', aimA.aims.length && aimA.aims.every(a => a.startsWith('edh:')) && aimA.auto === true && shown && aimB.auto === false && aimB.aims[0] === aimA.aims[1] && diff > 0,
+T('UI-AIM-01', 'Mechanics are the commander’s own themes (shown, with its other themes offered first); reordering them is kept and changes the picks', aimA.aims.length && aimA.aims.every(a => a.startsWith('edh:') || a.startsWith('plan:')) && aimA.aims.some(a => a.startsWith('edh:')) && aimA.auto === true && shown && aimB.auto === false && aimB.aims[0] === aimA.aims[1] && diff > 0,
   JSON.stringify({before:aimA.labels, loaded:aimA.loaded, shown, after:aimB.aims, changedPicks:diff}));
 } catch (e) { QUIET = false; T('UI-AIM-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-MIX-01')) { try { if (SHARD) await RESET();

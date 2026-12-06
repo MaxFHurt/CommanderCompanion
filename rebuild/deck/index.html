@@ -184,7 +184,7 @@ button.pip.on{opacity:1;border-color:#fff;box-shadow:0 0 14px rgba(185,147,255,.
 .card.real{position:relative} .card.real .flip{position:absolute;right:8px;top:8px;z-index:2}
 .aimp{display:flex;flex-direction:column} .aimp .bfoot{flex:none;display:flex;justify-content:flex-end;padding-top:10px;border-top:1px solid #2a1d55;margin-top:8px} .aimp .bfoot .btn{width:auto} .aimp .bfoot{flex-wrap:wrap;gap:6px} .aimp .bfoot .capbox.cb0{flex:1 1 40%} .aimp .bfoot .capbox{flex:1 1 100%;margin:0!important;padding:0!important;border:0!important;font-size:12px} .aimp .bfoot .capbox>.btn{width:100%}
 .bsec summary{cursor:pointer;list-style:none;display:flex;flex-direction:column;gap:3px} .bsec summary::-webkit-details-marker{display:none} .bsec summary .lab::before{content:'▸ ';color:var(--glow)} .bsec[open] summary .lab::before{content:'▾ '} .bsec[open] summary{margin-bottom:8px}
-.bsum{font-size:13px;color:var(--ink);line-height:1.35;overflow-wrap:anywhere} .bsec[open] .bsum{color:var(--mute)}
+.bsum{font-size:13px;color:var(--ink);line-height:1.35;overflow-wrap:anywhere} .bsec[open] .bsum{color:var(--mute)} .bsec:not([open]) .bsum{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .dmeta summary{cursor:pointer;list-style:none} .dmeta[open] summary{margin-bottom:8px}
 .fbar{gap:10px;flex-wrap:nowrap} .fsel{display:flex;flex-direction:column;gap:3px;flex:1 1 0;min-width:0} .fsel .lab{margin:0} .fsel select{width:100%;min-width:0}
 @media (max-width:600px){ .fbar{flex-wrap:wrap} .fsel{flex:1 1 45%} }

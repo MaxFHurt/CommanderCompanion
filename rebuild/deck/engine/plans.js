@@ -185,7 +185,7 @@ const LED_KEEP = 6;   // the deck's best targets a return or blink is aimed at
 function enterVal(c) {
   const f = planFacts(c), has = re => f.some(x => x.src !== 'y' && re.test(x.code)), r = tags(c).roles;
   let v = 0;
-  if (has(/^gdrm/)) v += UP.ledCard;
+  if (has(/^gdrm/) || r.has('draw')) v += UP.ledCard;   // the role catches enter triggers the facts leave unread (Mulldrifter)
   if (has(/^gtkm/)) v += UP.ledTok;
   if (has(/^glgm/)) v += 2 * UP.ledLife;
   if (has(/^gctm/)) v += 1;
@@ -369,7 +369,8 @@ function planAim(c, key) {
   if (UP.ledger && ch.id === 'legendary') return planFacts(c).some(f => f.code === 'gcamgo') ? (/\{[^}]*[WUBRG][^}]*\}/.test(String(c.m || '').split(' // ')[0]) ? UP.ledLegW : 0.3 * UP.ledLegW) : 0;
   if (UP.ledger && (ch.id === 'recast' || ch.id === 'blink')) {
     const f = planFacts(c).filter(x => x.src !== 'y'), en = f.filter(x => ch.E.test(x.code)), pay = f.some(x => ch.P.test(x.code));
-    const ve = en.some(x => x.code[5] === '1') ? 0.7 : 0,
+    // a blink returns at once (no mana to cast it again), so even a one-shot blink spell fits a blink plan; a one-shot bounce does not
+    const ve = en.some(x => x.code[5] === '1') || (ch.id === 'blink' && en.length) ? 0.7 : 0,
       vp = pay ? (ch.id === 'blink' ? Math.min(1, 0.4 + enterVal(c) / UP.ledCard) : recastNet(c) >= -1 ? 1 : recastNet(c) >= -2.5 ? 0.5 : 0.2) : 0;
     return Math.max(ve, vp);
   }
