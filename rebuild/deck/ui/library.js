@@ -21,6 +21,7 @@ function libAdd(name, q) {
   if (!L[k]) {
     delete L[k];
     delete libPrints()[k];
+    if (typeof ownForget === 'function') ownForget(k); // recorded printings (ui/collection.js)
   }
   S.libV = (S.libV || 0) + 1;
   return 1;
@@ -207,9 +208,13 @@ async function libAddSet(text) {
   if (S.libBusy) return;
   S.libBusy = s.name;
   render();
-  const names = new Set();
+  const names = new Set(),
+    at = new Map();
   try {
-    await scry('e:' + s.code, '', 12, o => names.add(o.name));
+    await scry('e:' + s.code, '', 12, o => {
+      names.add(o.name);
+      if (!at.has(o.name) && o.collector_number) at.set(o.name, o.collector_number);
+    });
   } catch (err) {
     S.libBusy = '';
     render();
@@ -219,7 +224,10 @@ async function libAddSet(text) {
   let k = 0;
   names.forEach(n => {
     const c = find(n);
-    if (!lib()[c ? c.n : n]) k += libAdd(n, 1);
+    if (!lib()[c ? c.n : n] && libAdd(n, 1)) {
+      k++;
+      if (typeof ownNote === 'function' && at.has(n)) ownNote(n, s.code, at.get(n), 1); // the set's printing (ui/collection.js)
+    }
   });
   S.libBusy = '';
   touch();
@@ -244,6 +252,7 @@ function libAddList(cards, cmd) {
   cards.forEach(x => {
     k += libAdd(x.n, x.q || 1);
     if (x.psc && x.pcn) libNotePrint(x.n, x.psc, x.pcn);
+    if (x.psc && x.pcn && typeof ownNote === 'function') ownNote(x.n, x.psc, x.pcn, x.q || 1); // "(SET) 123" line: those copies' printing
   });
   return k;
 }
@@ -293,7 +302,7 @@ function libRows(q) {
           '">' +
           esc(n) +
           (inDeck.has(norm(n)) ? ' <span class="chip">In this deck</span>' : '') +
-          (typeof colRowChips === 'function' ? colRowChips(n) : '') + // copies across decks (ui/collection.js)
+          (typeof colRowChips === 'function' ? colRowChips(n) + colPrintNote(n) : '') + // copies across decks, printings (ui/collection.js)
           (c ? '' : ' <span class="chip warn">Not in card data</span>') +
           '</button><span class="pr">' +
           money(c) +

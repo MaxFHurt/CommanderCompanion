@@ -1189,6 +1189,7 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'lib-clear':
       if (S.confirmLib) {
         S.profile.library = {};
+        S.profile.owned = {};
         S.libV = (S.libV || 0) + 1;
         S.confirmLib = false;
         toast('Library emptied.');

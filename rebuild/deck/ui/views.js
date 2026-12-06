@@ -1217,7 +1217,9 @@ function libBox(c) {
         esc(c.n) +
         '">Add another</button>'
       : '<button class="btn sm" data-act="lib-add-card" data-n="' + esc(c.n) + '">Add to library</button>') +
-    '</div></div>'
+    '</div>' +
+    (typeof colLibBoxPrints === 'function' ? colLibBoxPrints(c) : '') + // printings you own (ui/collection.js)
+    '</div>'
   );
 }
 function considerBox(c) {

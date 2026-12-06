@@ -129,6 +129,10 @@ function colBuyChips(x, listId) {
 }
 // "Got it": the copies go into the Collection and the card leaves this list (other lists keep theirs).
 function colAct(act, v, n) {
+  if (act === 'col-mine') {
+    colMine(n);
+    return true;
+  }
   if (act !== 'col-got') return false;
   const [lid, i] = String(v).split('|'),
     g = (typeof buyGroups === 'function' ? buyGroups() : []).find(x => x.id === lid) || (cur() && lid === cur().id ? {list: cur().want || [], deck: cur()} : null),
@@ -143,4 +147,104 @@ function colAct(act, v, n) {
 }
 function colGotBtn(listId, i, x) {
   return '<button class="btn sm" data-act="col-got" data-v="' + esc(listId) + '|' + i + '" title="You bought it: add ' + (x.q || 1) + ' to your Collection and take it off this list">Got it</button>';
+}
+
+// ---------- Collection by printing (Phase 09) ----------
+// profile.owned = {library name: [{p: "set/cn", q}]}: which printing some of the owned copies are. The library's count stays
+// the one total (every existing reader keeps working); copies with no row are "printing not recorded". Rows are only written
+// by the player's own word: an import line "1 Sol Ring (SLD) 1988", a whole set added, or "This printing is one of mine" in
+// the card window. A row never adds copies the total doesn't have: rows are trimmed to the total when read. Nothing guesses
+// a printing. Older apps ignore the field; the profile version does not change.
+function ownTidy(total, rows) {
+  const m = new Map();
+  (rows || []).forEach(r => {
+    if (r && r.p && r.q > 0) m.set(r.p, (m.get(r.p) || 0) + Math.floor(r.q));
+  });
+  let left = Math.max(0, Math.floor(total) || 0);
+  const out = [];
+  for (const [p, q] of m) {
+    const k = Math.min(q, left);
+    if (k > 0) {
+      out.push({p, q: k});
+      left -= k;
+    }
+  }
+  return {rows: out, unknown: left};
+}
+// Record up to q of the unrecorded copies as printing p. Returns {rows, took}.
+function ownMark(total, rows, p, q) {
+  const t = ownTidy(total, rows),
+    took = Math.min(Math.max(0, q | 0), t.unknown),
+    r = t.rows.slice();
+  if (took) {
+    const i = r.findIndex(x => x.p === p);
+    if (i >= 0) r[i] = {p, q: r[i].q + took};
+    else r.push({p, q: took});
+  }
+  return {rows: r, took};
+}
+if (typeof module !== 'undefined' && module.exports) Object.assign(module.exports, {ownTidy, ownMark});
+
+function ownedMap() {
+  const P = S.profile;
+  if (!P.owned || typeof P.owned !== 'object') P.owned = {};
+  return P.owned;
+}
+const colLibKey = n => Object.keys(lib()).find(x => norm(x) === norm(n));
+function ownOf(n) {
+  const k = colLibKey(n);
+  return k ? ownTidy(lib()[k], ownedMap()[k]) : {rows: [], unknown: 0};
+}
+// Record q owned copies of a card as one printing (only copies already counted; returns how many were recorded).
+function ownNote(n, psc, pcn, q) {
+  if (!n || !psc || !pcn) return 0;
+  const k = colLibKey((find(n) || {n}).n);
+  if (!k) return 0;
+  const m = ownMark(lib()[k], ownedMap()[k], String(psc).toLowerCase() + '/' + String(pcn), q || 1);
+  if (m.took) ownedMap()[k] = m.rows;
+  return m.took;
+}
+// A card left the library: its rows go too.
+function ownForget(k) {
+  if (S.profile.owned) delete S.profile.owned[k];
+}
+const colPrintName = p => p.slice(0, p.indexOf('/')).toUpperCase() + ' ' + p.slice(p.indexOf('/') + 1);
+// Collection row: "SLD 1988 ×2 · 1 not recorded" when any printing is recorded.
+function colPrintNote(n) {
+  const o = ownOf(n);
+  if (!o.rows.length) return '';
+  return ' <span class="note colprint">' + o.rows.map(r => esc(colPrintName(r.p)) + (r.q > 1 ? ' ×' + r.q : '')).join(', ') + (o.unknown ? ' · ' + o.unknown + ' not recorded' : '') + '</span>';
+}
+// Card window, under "Your library": the recorded printings and a way to say the printing shown is one of yours.
+function colLibBoxPrints(c) {
+  const o = ownOf(c.n),
+    tot = o.unknown + o.rows.reduce((a, r) => a + r.q, 0);
+  return (
+    '<p class="note" style="margin:4px 0 0">' +
+    (o.rows.length ? 'Printings: ' + o.rows.map(r => esc(colPrintName(r.p)) + (r.q > 1 ? ' ×' + r.q : '')).join(', ') + (o.unknown ? '; ' + o.unknown + ' not recorded' : '') + '. ' : tot ? 'Printing not recorded. ' : '') +
+    '</p><div class="row"><button class="btn sm" data-act="col-mine" data-n="' + esc(c.n) + '" title="Pick a printing above, then tap: one of your copies is recorded as that printing (or one is added)">The printing shown is one of mine</button></div>'
+  );
+}
+// "In your library" count of one printing (card window list).
+function ownPrintQ(n, sc, cn) {
+  const p = String(sc || '').toLowerCase() + '/' + String(cn || ''),
+    r = ownOf(n).rows.find(x => x.p === p);
+  return r ? r.q : 0;
+}
+function colMine(n) {
+  const c = find(n),
+    pk = S.pick && S.pick.sc && S.pick.cn ? S.pick : null;
+  if (!c) return;
+  if (!pk) {
+    toast('Pick a printing in the list above first.');
+    return;
+  }
+  if (!ownOf(c.n).unknown) libAdd(c.n, 1);
+  const took = ownNote(c.n, pk.sc, pk.cn, 1);
+  toast(took ? 'Recorded: one ' + c.n + ' is ' + colPrintName(String(pk.sc).toLowerCase() + '/' + pk.cn) + '.' : 'Could not record that printing.');
+  touch();
+  const b = $('#libbox');
+  if (b) b.outerHTML = libBox(c);
+  if ($('#prints') && S.prints) $('#prints').innerHTML = printsHtml();
+  render();
 }

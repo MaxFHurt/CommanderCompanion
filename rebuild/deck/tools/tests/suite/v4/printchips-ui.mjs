@@ -166,6 +166,27 @@ const cr = await page.evaluate(async () => {
   return {chips, own}; });
 ok(cr.chips.length === 1 && cr.chips[0] === 'Copy also in Deck B', 'PUI-25', 'Review: a card you own once that another deck uses says "Copy also in Deck B" (Arcane Signet, owned twice, does not)', JSON.stringify(cr));
 ok(cr.own === 1, 'PUI-26', 'card window: the printing you own is tagged "You own this printing"', JSON.stringify(cr));
+// Collection by printing: "(SET) 123" import lines record those copies' printing; the card window records the shown one
+const cp2 = await page.evaluate(async () => {
+  const P = S.profile, keep = {library: P.library, owned: P.owned, libPrint: P.libPrint};
+  P.library = {}; P.owned = {}; P.libPrint = {}; S.libV++;
+  libAddList([{n: 'Sol Ring', q: 2, psc: 'sld', pcn: '1988'}, {n: 'Arcane Signet', q: 1}]);
+  const box = document.createElement('div'); document.body.appendChild(box); box.innerHTML = libPanel(S.draft);
+  const notes = [...box.querySelectorAll('#librows .libr')].map(r => r.textContent); box.remove();
+  openCard('Sol Ring'); for (let i = 0; i < 30 && !document.querySelector('#prints small.own'); i++) await new Promise(r => setTimeout(r, 150));
+  const libbox = ($('#libbox') || {}).textContent || '', tag = [...document.querySelectorAll('#prints small.own')].map(x => x.textContent);
+  const i93 = S.prints.list.findIndex(x => x.sc === 'sld' && x.cn === '1993');
+  document.querySelector('#prints [data-act="print"][data-v="' + i93 + '"]').click(); await new Promise(r => setTimeout(r, 300));
+  document.querySelector('#libbox [data-act="col-mine"]').click(); await new Promise(r => setTimeout(r, 300));
+  const after = {q: lib()['Sol Ring'], rows: JSON.stringify(ownOf('Sol Ring')), box: ($('#libbox') || {}).textContent || ''};
+  libAdd('Sol Ring', -1); const fewer = JSON.stringify(ownOf('Sol Ring'));
+  libAdd('Sol Ring', -2); const gone = !('Sol Ring' in (P.owned || {}));
+  $('#modal').hidden = true; P.library = keep.library; P.owned = keep.owned; P.libPrint = keep.libPrint; S.libV++; render();
+  return {notes, libbox, tag, after, fewer, gone}; });
+ok(cp2.notes.some(t => /Sol Ring/.test(t) && /SLD 1988 ×2/.test(t)) && cp2.notes.some(t => /Arcane Signet/.test(t) && !/not recorded|SLD/.test(t)), 'PUI-27', 'an import line "2 Sol Ring (SLD) 1988" records both copies as that printing; a plain line records none', JSON.stringify(cp2.notes));
+ok(/Printings: SLD 1988 ×2/.test(cp2.libbox) && cp2.tag.includes('You own 2 of this printing'), 'PUI-28', 'card window: "Printings: SLD 1988 ×2" and that printing tagged "You own 2 of this printing"', JSON.stringify([cp2.libbox, cp2.tag]));
+ok(cp2.after.q === 3 && cp2.after.rows === JSON.stringify({rows: [{p: 'sld/1988', q: 2}, {p: 'sld/1993', q: 1}], unknown: 0}) && /SLD 1993/.test(cp2.after.box), 'PUI-29', '"The printing shown is one of mine" with every copy recorded adds a copy of that printing', JSON.stringify(cp2.after));
+ok(cp2.fewer === JSON.stringify({rows: [{p: 'sld/1988', q: 2}], unknown: 0}) && cp2.gone, 'PUI-30', 'owning fewer trims the recorded printings to the count; none left, no rows left', JSON.stringify([cp2.fewer, cp2.gone]));
 await ctx.close();
 
 // strict budget + "On theme" preference: theme versions within the slack are shown; the over-budget one is not

@@ -163,7 +163,12 @@ function prtListTag(x) {
   const d = cur(),
     th = prtThemeOf(d),
     lp = x.sc && S.modalCard && typeof libPrintOf === 'function' ? libPrintOf(S.modalCard) : null,
-    own = lp && lp.psc === String(x.sc).toLowerCase() && String(lp.pcn) === String(x.cn) ? '<small class="th own">You own this printing</small>' : '';
+    nq = x.sc && S.modalCard && typeof ownPrintQ === 'function' ? ownPrintQ(S.modalCard, x.sc, x.cn) : 0,
+    own = nq
+      ? '<small class="th own">You own ' + (nq > 1 ? nq + ' of ' : '') + 'this printing</small>'
+      : lp && lp.psc === String(x.sc).toLowerCase() && String(lp.pcn) === String(x.cn)
+        ? '<small class="th own">You own this printing</small>'
+        : '';
   if (!th || !x.sc) return own;
   const m = uniOnTheme(UNI_IX, {set: x.sc, cn: x.cn}, th);
   return (m.universe || m.set ? '<small class="th">On theme</small>' : '') + own;
