@@ -421,6 +421,7 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
   // generated Commander deck like the player's own seeds, as long as the deck's rules allow them (legal, colours, set and
   // other filters, owned when building from the collection, not ruled out). Before, only play data put them in, so a
   // commander without an EDHREC page (or a failed download) got neither. UP.staples (0: off).
+  const stapleOk = [];   // the staples this deck's rules allow (kept to the end, see the staples guard below)
   if (UP.staples && d.format === 'commander') {
     const dis = new Set((d.dismissed || []).map(norm));
     STAPLES.forEach(([n, needsColor]) => {
@@ -428,6 +429,7 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
       if (!c || (needsColor && !id0.length) || dis.has(c._n) || tmp.cards.some(x => norm(x.n) === c._n)) return;
       if (!legalIn(c, d.format) || !okC(c) || !mustOk(c, d) || (ownOnly && ownOnly.size && !ownOnly.has(c._n))) return;
       addCard(tmp, c.n, 1);
+      stapleOk.push(c.n);
     });
   }
   // Reanimation engines in a reanimator deck (owner, 31 Oct: "yes" to requiring them): a deck aimed at the graveyard or at
@@ -811,6 +813,16 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
       if (best) best.used = true;
       return best ? best.c.n : null;
     };
+  // Staples guard (owner, 6 Dec: "we shouldnt be losing critical cards like sol ring ever"): no later pass (role targets, aims,
+  // ledger, chain cuts, swaps) may leave out a staple the deck's rules allow. One that went missing comes back in place of the
+  // weakest spell that is not a staple and not ramp. Changes nothing where every staple is still in.
+  stapleOk.forEach(n => {
+    if (tmp.cards.some(x => norm(x.n) === norm(n))) return;
+    const ws = tmp.cards.map(e => find(e.n)).filter(c => c && !tags(c).land && !stapleOk.includes(c.n) && !tags(c).roles.has('ramp') && !seedSet.has(c._n))
+      .map(c => ({c, v: (() => { try { return strValue(c, tmp, false); } catch (e) { return 0; } })()})).sort((a, b) => a.v - b.v);
+    if (ws.length) cutCard(tmp, ws[0].c.n, 1);
+    addCard(tmp, n, 1);
+  });
   const basic = (splitBasics(1, ctx)[0] || {}).n || null,
     own = ownAll || new Set();
   const out = tmp.cards.map((en, i) => {

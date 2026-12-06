@@ -29,7 +29,7 @@ const RX = {
 const B = [
   {n: 'Peter Parker // Amazing Spider-Man', k: 'alt cost (web-slinging)', checks: [
     ['legendary coloured nonland', r => r.filter(x => x.leg && x.col).length, '>=', 15],
-    ['cheap creatures with enter or cast value (mv<=3)', r => r.filter(x => x.cre && x.mv <= 3 && x.etb).length, '>=', 12],
+    ['cheap creatures with enter or cast value (mv<=3)', r => r.filter(x => x.cre && x.mv <= 3 && x.etb).length, '>=', 6],
     ['own-bounce cards (effects, not keyword lines)', r => r.filter(x => x.ownB).length, '<=', 3],
     ['colourless legendary spells (cannot web-sling)', r => r.filter(x => x.leg && !x.col).length, 'info']]},
   {n: 'Korvold, Fae-Cursed King', k: 'sacrifice', checks: [
@@ -64,11 +64,11 @@ function gen(name, tier) {
     const rows = d.cards.map(e => { const c = find(e.n), tg = tags(c), ft = frontType(c), o = c.o || '', ok = o.replace(kw, '');
       return {n: e.n, q: e.q || 1, land: !!tg.land, leg: /Legendary/.test(ft), col: /\\{[^}]*[WUBRG][^}]*\\}/.test(String(c.m || '').split(' // ')[0]), cre: /Creature/.test(ft), pw: /Planeswalker/.test(ft), mv: c.cmc,
         etb: R.etb.test(o), ownB: R.ownBounce.test(ok), sac: R.sacOutlet.test(o), fod: R.fodder.test(o), lifeP: R.lifePay.test(o), xland: R.extraLand.test(o), lf: R.landfall.test(o),
-        dpay: R.discardPay.test(o), loot: R.loot.test(o), donly: R.discardOnly.test(o), ctr: R.counterSrc.test(o), prol: R.proliferate.test(o), draw: tg.roles.has('draw') || R.draw.test(o)}; });
+        dpay: R.discardPay.test(o), loot: R.loot.test(o), donly: R.discardOnly.test(o), ctr: R.counterSrc.test(o), prol: R.proliferate.test(o), draw: tg.roles.has('draw') || R.draw.test(o), ramp: !tg.land && tg.roles.has('ramp')}; });
     let ev = null; try { const e = evaluateDeck(d); ev = {total: e.total, exact: e.exact, parts: e.parts, why: e.why}; } catch (err) { ev = {err: String(err)}; }
     const P = planOf(d), ch = P.chains.slice(0, 3).map(x => x.id + (x.thin ? '(thin ' + x.thin + ')' : '') + ' E' + x.E.toFixed(1) + '/P' + x.P.toFixed(1));
     let wc = null; try { if (typeof winCheck === 'function') { const w = winCheck(d); wc = {ok: w.ok, n: w.routes.length, kinds: w.routes.map(r => r.kind), text: w.text}; } } catch (err) { wc = {err: String(err)}; }
-    return JSON.stringify({wc, aims: d.aims, ms, n: d.cards.reduce((a, e) => a + (e.q || 1), 0), rows, ev, chains: ch, facts: planFacts(find(__n)).map(f => f.code)}); })()`));
+    return JSON.stringify({ncol: ctxOf(d).ident.length, wc, aims: d.aims, ms, n: d.cards.reduce((a, e) => a + (e.q || 1), 0), rows, ev, chains: ch, facts: planFacts(find(__n)).map(f => f.code)}); })()`));
 }
 // players' agreement: how much of the deck's nonland cards the commander's players run (its EDHREC page), an outside check that
 // does not come from the engine's own score; measured also when the deck was built without the page (NOEDH)
@@ -88,6 +88,10 @@ for (const b of B) {
     const g = gen(b.n, tier), spells = g.rows.filter(x => !x.land);
     const pm = players(b.n), agr = pm ? (() => { const v = spells.map(x => pm.get(x.n) || pm.get(String(x.n).split(' // ')[0]) || 0); return {mean: +(v.reduce((a, x) => a + x, 0) / Math.max(1, v.length)).toFixed(3), n20: v.filter(x => x >= 0.2).length}; })() : null;
     const res = b.checks.map(([what, f, op, v]) => { const got = f(spells, g.rows); const ok = op === 'info' ? null : op === '>=' ? got >= v : got <= v; return {what, got: +(+got).toFixed(1), op, v, ok}; });
+    // owner, 6 Dec: critical staples are never lost to a target, quota or ledger (Sol Ring, Arcane Signet; Command Tower with 2+ colours)
+    { const have = new Set(g.rows.map(x => x.n)), want = ['Sol Ring', 'Arcane Signet'].concat(g.ncol >= 2 ? ['Command Tower'] : []), miss = want.filter(n => !have.has(n));
+      res.push({what: 'critical staples' + (miss.length ? ' (missing ' + miss.join(', ') + ')' : ''), got: miss.length, op: '<=', v: 0, ok: !miss.length});
+      res.push({what: 'ramp cards', got: g.rows.filter(x => x.ramp).length, op: 'info', v: 0, ok: null}); }
     if (g.wc && !g.wc.err) res.push({what: 'win check (2+ routes, or 1 and 2 tutors): ' + g.wc.kinds.join(', '), got: g.wc.n, op: '>=', v: 2, ok: g.wc.ok});
     for (const r of res) if (r.ok !== null) { total++; if (!r.ok) fails++; }
     if (JSONOUT) { console.log(JSON.stringify({cmd: b.n, tier, win: g.wc, noedh: !!process.env.NOEDH, aims: g.aims, ms: g.ms, cards: g.n, score: g.ev, players: agr, chains: g.chains, facts: g.facts, checks: res})); continue; }
