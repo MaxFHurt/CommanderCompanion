@@ -67,7 +67,10 @@ const CHAINS_V4 = [
   {id: 'legendary', label: 'Legendary spells for the commander', E: /^gcamg/, P: /^gakmg|^wcamg/,
     en: 'is a legendary spell', pay: 'gives legendary spells a cheaper cost or rewards casting them'}
 ];
-const chainsOn = () => (UP.ledger ? CHAINS.concat(CHAINS_V4) : CHAINS);
+// landfall with the ledger: extra land drops (Exploration, Azusa: plan fact glxm) feed landfall as well as lands put onto the battlefield
+const CHAINS_V4X = {landfall: Object.assign({}, CHAINS.find(x => x.id === 'landfall'), {E: /^glfm|^glxm/})};
+const chainsOn = () => (UP.ledger ? CHAINS.map(x => CHAINS_V4X[x.id] || x).concat(CHAINS_V4) : CHAINS);
+const chainAny = () => chainsOn().concat(UP.ledger ? [] : CHAINS_V4);   // every chain id resolves (labels, why texts)
 // how much a card weighs on a side: 1 when it does it again and again, 0.5 once
 // (a card's weights are a pure function of the card and the chain's regex: kept per card, so the per-swap chain reads do not re-test them)
 const SIDEW = new WeakMap();
@@ -342,7 +345,7 @@ function chainThin(d) {
 function chainWhy(d, c) {
   const f = chainFit(d, c).find(x => x.n >= 3);
   if (!f) return null;
-  const ch = CHAINS.concat(CHAINS_V4).find(x => x.id === f.id);
+  const ch = chainAny().find(x => x.id === f.id);
   return f.label + ': ' + (f.side === 'E' ? ch.en : ch.pay) + ', works with ' + f.n + ' cards in the deck';
 }
 // ===== Plans list (roadmap 6b batch C, UP.planList; design 6b-design.md section 2) =====
@@ -359,7 +362,7 @@ function planList(d) {
 // How well card c fits the plan: 1 when its own text does it again and again, 0.7 once, 0.5 from its type line only (an
 // instant for a spells plan: in the plan, not a reason on its own), as the keyword themes weigh their text and type.
 function planAim(c, key) {
-  const ch = CHAINS.concat(CHAINS_V4).find(x => 'plan:' + x.id === key);
+  const ch = chainAny().find(x => 'plan:' + x.id === key);
   if (!ch || !c) return 0;
   // V4 ledger (UP.ledger): a legendary-spells plan wants coloured legendary spells (its subjects; the type is the reason); a re-cast
   // or blink plan wants targets worth replaying, and a bounce or blink card only when it repeats (a one-shot spell pays a card)
@@ -374,9 +377,9 @@ function planAim(c, key) {
   for (const f of planFacts(c)) if (ch.E.test(f.code) || ch.P.test(f.code)) v = Math.max(v, f.src === 'y' ? 0.5 : f.code[5] === '1' ? 1 : 0.7);
   return v;
 }
-const planLabel = key => (CHAINS.concat(CHAINS_V4).find(x => 'plan:' + x.id === key) || {label: key.slice(5)}).label;
+const planLabel = key => (chainAny().find(x => 'plan:' + x.id === key) || {label: key.slice(5)}).label;
 function planDesc(key) {
-  const ch = CHAINS.concat(CHAINS_V4).find(x => 'plan:' + x.id === key);
+  const ch = chainAny().find(x => 'plan:' + x.id === key);
   return ch ? 'A game plan read from your deck’s cards: cards that ' + ch.en + ' set off cards that ' + ch.pay + '. Suggestions lean toward cards on either side.' : '';
 }
 // ===== Strategy options (V4 Phase 03 chunk 5, UP.stratOpt; design https://claude.ai/artifact/Wu86NsFdqKake9Ap1vRBR6 section 8) =====
@@ -394,7 +397,8 @@ function strategyOptions(c) {
     if (p.length) st += p.some(x => x.code[5] === '1') ? 2 : 1;
     if (e.length && p.length) st += 1;
     // a commander that pays off its own deck's cards again and again (landfall, enters, deaths of yours) is the plan's engine
-    if (p.some(x => x.code[3] === 'm' && x.code[5] === '1')) st = Math.max(st, UP.stratPay);
+    // (UP.stratPayN: without this commander's play data its own engine is the best guide, so it may lead; with data the themes lead)
+    if (p.some(x => x.code[3] === 'm' && x.code[5] === '1')) st = Math.max(st, UP.stratPayN && !(EDH.key === c.n && EDH.map && EDH.map.size >= 60) ? UP.stratPayN : UP.stratPay);
     if (ch.id === 'legendary' && g.some(x => x.cls === 'g')) st = 4;
     if (ch.id === 'legendary' && p.some(x => /^wcamg/.test(x.code))) st = Math.max(st, 4);   // pays off legendary spells (Jodah)
     // web-slinging or ninjutsu granted: the commander supplies the returns, so the re-cast plan is its targets

@@ -1266,7 +1266,7 @@ function worksWith(d, c, max) {
   // older text pairs (IX) for what the chains do not cover
   const by = new Map();
   for (const f of typeof chainFit === 'function' ? chainFit(d, c) : []) {
-    const ch = CHAINS.concat(CHAINS_V4).find(x => x.id === f.id),
+    const ch = chainAny().find(x => x.id === f.id),
       // what the other card does in that chain
       label = (f.side === 'E' ? ch.pay : ch.en) + ' (' + f.label.toLowerCase() + ')';
     for (const n of f.with) {

@@ -261,6 +261,8 @@ function cardFacts(c) {
       const line = line0.split(name).join('this permanent');
       // V4: a trigger on casting legendary (or historic) spells (Jodah): kept apart from the any-spell cast fact the chains read
       if (/\bwhenever you cast (?:your first |a |an )?(?:legendary|historic)\b[^,]*\bspell/i.test(line)) txt.add('wcamg1');
+      // V4: extra land drops and lands put from hand (Exploration, Azusa, Oracle of Mul Daya, Growth Spiral, Burgeoning): fuel for landfall
+      if (/\bplay (?:an|two|three) additional lands?\b|\byou may play lands from the top of your library\b|\bput (?:a|up to \w+) land cards? from your hand onto the battlefield\b/i.test(line)) txt.add('glxm-' + (spell ? 'o' : '1'));
       if (/^(?:When|Whenever|At)\b|[—-]\s*(?:When|Whenever|At)\b/.test(line)) continue;   // triggers above
       for (const [re, facts] of KW) if (re.test(line)) facts.forEach(x => kw.add(x));
       for (const [re, x] of DOUBLERS) if (re.test(line)) txt.add(x);
@@ -292,7 +294,7 @@ function cardFacts(c) {
 }
 
 // only facts a chain reads (engine/plans.js CHAINS, loaded with the Deck Builder's files above)
-const CHAINS = vm.runInContext('CHAINS', DB), V4 = /^c|^gak|^gpr|^wcamg/, KEEP = c => V4.test(c) || CHAINS.some(ch => ch.E.test(c) || ch.P.test(c));
+const CHAINS = vm.runInContext('CHAINS', DB), V4 = /^c|^gak|^gpr|^wcamg|^glx/, KEEP = c => V4.test(c) || CHAINS.some(ch => ch.E.test(c) || ch.P.test(c));
 function runSlice(list) {
   const table = {}, bySrc = { e: 0, r: 0, k: 0, x: 0 }, slow = [];
   for (const c of list) {
