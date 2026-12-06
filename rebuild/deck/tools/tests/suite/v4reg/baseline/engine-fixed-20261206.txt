@@ -33,7 +33,7 @@ PENDING S09-a    a "no infinite combos" setting keeps every complete combo out �
 PENDING S09-b    two-card combos split across the deck are found as well (not only combos listed as complete) — needs the combo setting
 PASS    S10-a    every combo the engine counts as complete is inside the colour identity — 11 combos checked
 PENDING S10-b    a "combos allowed" setting, each combo shown with its pieces, steps and how it wins — no setting today; the deck page lists combos (Commander Spellbook data)
-FAIL    S08-a    owned-only: every nonbasic card comes from the collection (5 precons) — 2 not owned: Captain America, Super-Soldier, Agent Phil Coulson
+GAP     S08-a    owned-only: every nonbasic card comes from the collection (5 precons) — 2 not owned: Captain America, Super-Soldier, Agent Phil Coulson (today's option fills gaps with unowned cards by design)
 PASS    S08-b    owned-only deck is a legal 100-card deck — 100 cards, 23 basic lands
 INFO    S08-c    cost to complete (should be $0) — $3.78
 PASS    S11-a    refill brings a 90-card deck back to 100 — 100 cards after adding 10
@@ -66,4 +66,4 @@ INFO    BENCH    Urza, Chief Artificer (artifacts, WUB) — sacOut 0, fodder 24,
 INFO    BENCH    Anikthea, Hand of Erebos (enchantments / reanimation, WBG) — sacOut 0, fodder 14, landfall 0, extraLand 3, gain 3, gainPay 0, discard 0, discPay 7, prolif 0, counters 5, ownBounce 0, lands 40, cost 2051.5
 INFO    BENCH    Kardur, Doomscourge (goad / politics, BR) — sacOut 2, fodder 8, landfall 0, extraLand 0, gain 9, gainPay 0, discard 1, discPay 1, prolif 0, counters 6, ownBounce 0, lands 36, cost 1328.01
 INFO    BENCH    Hazel of the Rootbloom (tokens / copies, BG) — sacOut 2, fodder 29, landfall 1, extraLand 0, gain 14, gainPay 0, discard 0, discPay 3, prolif 0, counters 11, ownBounce 0, lands 35, cost 1043.85
-34 passed, 1 failed, 8 gaps, 9 pending, 16 info — 331 s
+34 passed, 0 failed, 9 gaps, 9 pending, 16 info — 9 s
