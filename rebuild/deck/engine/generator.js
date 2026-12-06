@@ -1259,8 +1259,11 @@ function genDeck(nd, seeds, ownOnly, ownAll, fill) {
   return runSync(genDeckG(nd, seeds, ownOnly, ownAll, fill));
 }
 function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
-  const own0 = upgradePaths.own;
+  const own0 = upgradePaths.own,
+    arch = nd.contract && nd.contract.v === 2 && typeof archEnforce === 'function',
+    archOwn0 = arch ? ARCH_OWN : null;
   upgradePaths.own = ownAll || new Set();
+  if (arch) ARCH_OWN = ownAll || new Set(); // V4 Architect: owned only reads the library this build was given
   try {
     nd.plan = yield* buildPlanG(nd, seeds || [], ownOnly, ownAll || new Set());
     const n = nd.plan.reduce((s, x) => s + x.q, 0);
@@ -1272,9 +1275,11 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
       if (fill !== 'apex' && UP.tierPolish) yield* polishDeckG(nd, 0);
       if (fill === 'budget' && nd.budget && nd.budget.total > 0) fitBudget(nd, nd.budget.total, ownAll || new Set());
     }
+    if (arch) nd.archLast = archEnforce(nd); // hard rules checked on the finished deck; what was cut and any shortfall
     return {n, k};
   } finally {
     upgradePaths.own = own0;
+    if (arch) ARCH_OWN = archOwn0;
   }
 }
 // A generated Budget deck with a total budget (owner, 20 Oct) fits it. Owned cards and basic lands cost nothing, and so does the

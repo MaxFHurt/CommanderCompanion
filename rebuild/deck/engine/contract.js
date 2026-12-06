@@ -254,6 +254,96 @@ function contractCheck(k, opts) {
   return {conflicts: out};
 }
 
+// ---------- V4 Phase 04 chunk 2: the hard rules while building ----------
+// mustOk (library.js) asks archOk of every card for a deck whose contract the Architect wrote (d.contract.v 2), so every
+// pool (generation, fill, mana base, budget swaps, strength finish, upgrades, Fix) keeps the hard rules: required set and
+// universe rows, owned only, excluded cards, combos Off. Decks without such a contract never reach it: nothing changes.
+// ARCH_OWN: the player's owned cards (normalised names), set by whoever runs the build (genDeckG here, the page from the
+// library). Owned only with no library known admits no card but basics: a missing library fails loudly, never silently.
+let ARCH_OWN = null;
+function archOk(c, d) {
+  const k = d.contract;
+  if (!c || isBasic(c.n)) return true;
+  if ((k.excluded || []).length && k.excluded.some(n => norm(n) === c._n)) return false;
+  if ((k.sources || []).some(r => r.level === 4) && !archHardOk(c, {sources: k.sources, commander: k.commander || d.commander})) return false;
+  if (k.collection && k.collection.level === 4 && !(ARCH_OWN && ARCH_OWN.has(c._n))) return false;
+  if (k.combos && k.combos.mode === 'off' && archCompletes(c, d)) return false;
+  return true;
+}
+// Would this card complete an infinite or winning combo (Commander Spellbook, COMBOS) with what the deck already holds?
+function archCompletes(c, d) {
+  const L = typeof COMBOS !== 'undefined' && COMBOS.by ? COMBOS.by.get(c._k) : null;
+  if (!L || !L.length) return false;
+  const have = new Set((d.cards || []).map(e => keyOf(e.n)).concat([d.commander, d.partner].filter(Boolean).map(keyOf)));
+  return L.some(x => x.keys.every(q => q === c._k || have.has(q)));
+}
+// The push a card gets from the theme rows it passes (one row's worth, the strongest: no card wins on theme alone). Level 2 is
+// today's "Preferred set" bonus (FILT_W). A required row (4) also pushes a little, like Flexible, so the type it governs keeps
+// its share of the deck instead of giving way to cards the rule does not touch. Measured on Peter Parker (Apex, Marvel
+// creatures required; 6 Dec): no push 1 creature, 0.5 29, 1 41, 1.5 49; no rule at all 13; today's whole-deck Only rule 34.
+// The level-4 push awaits the owner's pick (0.5 recommended).
+const ARCH_ROWW = [0, 0.5, 1, 1.5, 0.5];
+function archBonus(c, d) {
+  const k = d.contract;
+  if (!k || k.v !== 2 || !(k.sources || []).length || isBasic(c.n)) return 0;
+  const ty = archTypesOf(c),
+    kk = {sources: k.sources, commander: k.commander || d.commander};
+  let w = 0;
+  for (const row of k.sources)
+    if (row.level > 0 && ARCH_ROWW[row.level] > w && row.types.some(t => ty.includes(t)) && archUniverseSets(row, kk).size && archRowOk(c, row, kk)) w = ARCH_ROWW[row.level];
+  return w * FILT_W;
+}
+// What of the contract the memoised card score depends on (upgrades.js baseScore key).
+const ARCH_SIG = new WeakMap();
+function archSig(d) {
+  const k = d.contract;
+  if (!k || k.v !== 2) return '';
+  let s = ARCH_SIG.get(k);
+  if (s === undefined) ARCH_SIG.set(k, (s = JSON.stringify([k.sources || [], k.commander || ''])));
+  return s;
+}
+// After a build: cards that break a hard rule (put in by a path that skips mustOk, such as the player's seeds or the plan's
+// picks) and pieces of complete combos when combos are Off go, and the deck is refilled. Required cards stay. Returns
+// {cut: [names], short: cards still missing to reach the deck size}.
+function archEnforce(d) {
+  const k = d.contract,
+    out = {cut: [], short: 0};
+  if (!k || k.v !== 2) return out;
+  const req = new Set((k.required || []).map(norm)),
+    keep = e => req.has(norm(e.n)) || e.l;
+  for (let round = 0; round < 6; round++) {
+    let cut = 0;
+    d.cards.slice().forEach(e => {
+      const c = find(e.n);
+      if (!c || keep(e) || isBasic(c.n)) return;
+      const tmp = {contract: Object.assign({}, k, {combos: {mode: 'allowed'}}), commander: d.commander, partner: d.partner, cards: d.cards};
+      if (!archOk(c, tmp)) {
+        cutCard(d, e.n, e.q || 1);
+        out.cut.push(e.n);
+        cut++;
+      }
+    });
+    if (k.combos && k.combos.mode === 'off' && typeof combosOf === 'function') {
+      combosOf(d, []).full.forEach(x => {
+        // the cheapest piece to lose: not the commander, not required or locked; the lowest base value
+        const ctx = ctxOf(d),
+          pieces = x.names.map(n => d.cards.find(e => keyOf(e.n) === keyOf(n))).filter(e => e && !keep(e));
+        if (!pieces.length) return;
+        pieces.sort((a, b) => baseScore(find(a.n), d, ctx).s - baseScore(find(b.n), d, ctx).s);
+        cutCard(d, pieces[0].n, pieces[0].q || 1);
+        out.cut.push(pieces[0].n);
+        d.dismissed = (d.dismissed || []).concat(pieces[0].n); // not offered again for this deck
+        cut++;
+      });
+    }
+    if (!cut) break;
+    fillDeck(d);
+  }
+  const size = d.format === 'commander' ? 99 - (d.partner ? 1 : 0) : 60;
+  out.short = Math.max(0, size - d.cards.reduce((s, e) => s + (e.q || 1), 0));
+  return out;
+}
+
 // ---------- V4 Buy List: the cart (owner, 6 Dec: "Export Confirmed Purchases" for TCGplayer Mass Entry) ----------
 // Only cards the player confirmed (each deck's `want` list, which the player fills; the upgrade options per slot are the
 // separate Compare Options list and never reach the cart). Across the decks kept built at the same time, copies needed are

@@ -24,6 +24,7 @@ module.exports = function lib(dir){
       if (o.aims) d.aims = o.aims.slice(); else { const E = EDH, t = (E.tags || []).filter(x => E.tmap && E.tmap[x.slug]).slice(0, 3); if (t.length) d.aims = t.map(x => 'edh:' + x.slug); }
       ['sets','setsMust','types','typesMust','keys','keysMust','dismissed'].forEach(k => { if (o[k] != null) d[k] = JSON.parse(JSON.stringify(o[k])); });
       if (o.budget) d.budget = {total: o.budget};
+      if (o.contract) d.contract = JSON.parse(JSON.stringify(o.contract)); // V4 Deck Architect contract (Phase 04)
       const own = new Set((o.own || []).map(n => { const c = find(n); return c ? c._n : norm(n); })), ownK = new Set((o.own || []).map(norm));
       const tier = o.tier || 'apex';
       genDeck(d, o.seeds || [], o.ownOnly ? own : null, ownK, tier);

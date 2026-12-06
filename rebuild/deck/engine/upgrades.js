@@ -195,6 +195,8 @@ function baseScore(c, d, ctx) {
     '\u0001' +
     [d.format, !d.tier || d.tier === 'apex', (d.aims || []).join(','), (d.types || []).join(','), (d.keys || []).join(','), (d.sets || []).join(','), d.setsMust, d.keysMust, d.typesMust, d.themeFirst, d.prevCmd, d.commander, d.partner, d.tribe, (d.colors || []).join('')].join('\u0002') +
     '\u0001' +
+    (d.contract ? archSig(d) : '') +
+    '\u0001' +
     cs +
     '\u0001' +
     W_INC + ',' + W_SYN + ',' + POP_K; // (upgradePaths' fit turns the play-rate weights off around a call)
@@ -316,7 +318,7 @@ function baseScoreRaw(c, d, ctx, CARDS) {
     // When there is plenty of data for this commander, a card none of its players run needs a better reason to be here.
     else if (ctx.edh.map.size >= 100 && !(c.r && c.r < 400) && !CORE.has(c._n)) s -= EDH_MISS;
   }
-  if ((d.types && d.types.length) || (d.keys && d.keys.length) || (d.sets && d.sets.length && !d.setsMust) || d.themeFirst) {
+  if ((d.types && d.types.length) || (d.keys && d.keys.length) || (d.sets && d.sets.length && !d.setsMust) || d.themeFirst || (d.contract && d.contract.v === 2)) {
     const fb = filtBonus(c, d);
     if (fb.s) {
       s += fb.s;
