@@ -753,6 +753,41 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
       if (!k) break;
     }
   }
+  // (the guards run before the stand-in pool below is built, so a card they add is never also picked as a stand-in)
+  // Staples guard (owner, 6 Dec: "we shouldnt be losing critical cards like sol ring ever"): no later pass (role targets, aims,
+  // ledger, chain cuts, swaps) may leave out a staple the deck's rules allow. One that went missing comes back in place of the
+  // weakest spell that is not a staple and not ramp. Changes nothing where every staple is still in.
+  stapleOk.forEach(n => {
+    if (tmp.cards.some(x => norm(x.n) === norm(n))) return;
+    const ws = tmp.cards.map(e => find(e.n)).filter(c => c && !tags(c).land && !stapleOk.includes(c.n) && !tags(c).roles.has('ramp') && !seedSet.has(c._n))
+      .map(c => ({c, v: (() => { try { return strValue(c, tmp, false); } catch (e) { return 0; } })()})).sort((a, b) => a.v - b.v);
+    if (ws.length) cutCard(tmp, ws[0].c.n, 1);
+    addCard(tmp, n, 1);
+  });
+  // Ramp floor (V4 Phase 03, UP.rampFloor; owner, 6 Dec: critical cards and core ramp are never traded away): a Commander deck
+  // keeps at least its ramp target. Below it, the weakest spell that is not ramp, a staple or a seed gives way to the best ramp
+  // card the deck's rules allow. 0 = as before.
+  if (UP.rampFloor && d.format === 'commander')
+    for (let i = 0; i < 12; i++) {
+      const A = analyze(tmp);
+      if (A.roles.ramp >= A.T.ramp) break;
+      const ctxR = ctxOf(tmp),
+        used = new Set(tmp.cards.map(e => norm(e.n)).concat([norm(tmp.commander || '')], tmp.partner ? [norm(tmp.partner)] : [])),
+        dis = new Set((tmp.dismissed || []).map(norm));
+      let best = null,
+        bs = -1e9;
+      for (const c of LIB) {
+        if (tags(c).land || !tags(c).roles.has('ramp') || used.has(c._n) || dis.has(c._n) || !legalIn(c, tmp.format) ||
+          !c.ci.every(k => ctxR.ident.includes(k)) || !mustOk(c, tmp) || (ownOnly && ownOnly.size && !ownOnly.has(c._n))) continue;
+        const v = baseScore(c, tmp, ctxR).s;
+        if (v > bs) { bs = v; best = c; }
+      }
+      const ws = tmp.cards.map(e => find(e.n)).filter(c => c && !tags(c).land && !tags(c).roles.has('ramp') && !stapleOk.includes(c.n) &&
+        !seedSet.has(c._n) && chainCutOk(tmp, c.n)).map(c => ({c, s: baseScore(c, tmp, ctxR).s})).sort((a, b) => a.s - b.s);
+      if (!best || !ws.length) break;
+      cutCard(tmp, ws[0].c.n, 1);
+      addCard(tmp, best.n, 1);
+    }
   const ctx = ctxOf(tmp),
     TH = themeCtx(tmp),
     used = new Set(tmp.cards.map(x => norm(x.n)));
@@ -816,40 +851,6 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
       if (best) best.used = true;
       return best ? best.c.n : null;
     };
-  // Staples guard (owner, 6 Dec: "we shouldnt be losing critical cards like sol ring ever"): no later pass (role targets, aims,
-  // ledger, chain cuts, swaps) may leave out a staple the deck's rules allow. One that went missing comes back in place of the
-  // weakest spell that is not a staple and not ramp. Changes nothing where every staple is still in.
-  stapleOk.forEach(n => {
-    if (tmp.cards.some(x => norm(x.n) === norm(n))) return;
-    const ws = tmp.cards.map(e => find(e.n)).filter(c => c && !tags(c).land && !stapleOk.includes(c.n) && !tags(c).roles.has('ramp') && !seedSet.has(c._n))
-      .map(c => ({c, v: (() => { try { return strValue(c, tmp, false); } catch (e) { return 0; } })()})).sort((a, b) => a.v - b.v);
-    if (ws.length) cutCard(tmp, ws[0].c.n, 1);
-    addCard(tmp, n, 1);
-  });
-  // Ramp floor (V4 Phase 03, UP.rampFloor; owner, 6 Dec: critical cards and core ramp are never traded away): a Commander deck
-  // keeps at least its ramp target. Below it, the weakest spell that is not ramp, a staple or a seed gives way to the best ramp
-  // card the deck's rules allow. 0 = as before.
-  if (UP.rampFloor && d.format === 'commander')
-    for (let i = 0; i < 12; i++) {
-      const A = analyze(tmp);
-      if (A.roles.ramp >= A.T.ramp) break;
-      const ctxR = ctxOf(tmp),
-        used = new Set(tmp.cards.map(e => norm(e.n)).concat([norm(tmp.commander || '')], tmp.partner ? [norm(tmp.partner)] : [])),
-        dis = new Set((tmp.dismissed || []).map(norm));
-      let best = null,
-        bs = -1e9;
-      for (const c of LIB) {
-        if (tags(c).land || !tags(c).roles.has('ramp') || used.has(c._n) || dis.has(c._n) || !legalIn(c, tmp.format) ||
-          !c.ci.every(k => ctxR.ident.includes(k)) || !mustOk(c, tmp) || (ownOnly && ownOnly.size && !ownOnly.has(c._n))) continue;
-        const v = baseScore(c, tmp, ctxR).s;
-        if (v > bs) { bs = v; best = c; }
-      }
-      const ws = tmp.cards.map(e => find(e.n)).filter(c => c && !tags(c).land && !tags(c).roles.has('ramp') && !stapleOk.includes(c.n) &&
-        !seedSet.has(c._n) && chainCutOk(tmp, c.n)).map(c => ({c, s: baseScore(c, tmp, ctxR).s})).sort((a, b) => a.s - b.s);
-      if (!best || !ws.length) break;
-      cutCard(tmp, ws[0].c.n, 1);
-      addCard(tmp, best.n, 1);
-    }
   const basic = (splitBasics(1, ctx)[0] || {}).n || null,
     own = ownAll || new Set();
   const out = tmp.cards.map((en, i) => {
