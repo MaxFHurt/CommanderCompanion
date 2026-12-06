@@ -18,6 +18,14 @@ gameplay screens past Player Setup (frozen) and the Deck Builder card window / d
 `DECKS` caches generated decks; delete it after any engine change. `STRICT=1` turns GAP into a failure (for the phase
 that closes the gap). Run the Node checks one after another (the suite README: parallel runs crash).
 
+## Features found by name
+
+run.js checks whether a later phase's code is present and then runs the real check instead of PENDING / GAP, so one suite
+serves main and the feature branches: the Deck Architect contract (`archNew`, Phase 04) turns on S04-c/d and S05-c
+(creatures from the Spider-Man sets, support from anywhere), S08-d/e (strict owned only), S09-a (combos Off) and S13-c
+(excluded cards, staples included); the Buy List cart (`cartOf`, Build 126) turns on S15-b/c; the Phase 03 settings turn on
+S25-b.
+
 ## Result words
 
 | Word | Meaning |
@@ -66,6 +74,7 @@ scenarios are PENDING.
 | 22 | Gameplay navigation | browser: home → game setup, home → Deck Builder still work, Deck Builder home pill returns | ui.mjs | PASS |
 | 23 | iPhone layout | browser 393×852: no sideways overflow, key buttons in view, no page errors (portrait shows the rotate screen; landscape 852×393 too) | ui.mjs | PASS |
 | 24 | iPad layout | browser 1180×820 landscape: the same | ui.mjs | PASS |
+| 25 | Critical staples never lost (owner, 6 Dec) | S25-a Sol Ring, Arcane Signet (coloured decks), Command Tower (2+ colours) in every deck the run builds or refills, unless the deck's own rules rule them out (legality, colours, set / universe / owned-only rule, player exclusion) · S25-b the same with the Phase 03 strategy settings on (UP.ledger, stratOpt, stratPayN) · S25-c staples in the bottom quarter of the card-strength ranking (INFO: a weakest-first cut would take them) | run.js | see the latest run |
 
 ## Benchmark commanders
 
