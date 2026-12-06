@@ -74,11 +74,11 @@ Buy List entry today `{n,q,at,pid,ps,pp}` gains `oid`, `choice`, `pick`, `want: 
 
 Today: a printing is on theme if its set code is in the same `UNIVERSES` family as the deck's theme (`universeOf`), which is also how `PRINT.map` picks commander-set printings. This stays the first-order rule and is data-only (the set list is the only input).
 
-Later (owner decision 8 pending, curated data): a file `rebuild/deck/data/universes.json` mapping universe to `{sets: [...], characters: {"<oracle_id>": ["<character>"]}, treatments: [...]}` so a printing can be on theme by character (Spider-Man art on a card that is not in a Spider-Man set) or by flavor name (`alt.json` already holds flavor-name to card). Until it exists the character level is simply absent and chips never claim it.
+Second definition, by universe (owner decision 8, 6 Dec: both definitions, we write our own data): a file `rebuild/deck/data/universes.json` mapping universe to `{sets: [...], characters: {"<oracle_id>": ["<character>"]}, treatments: [...]}` so a printing can be on theme by character (Spider-Man art on a card that is not in a Spider-Man set) or by flavor name (`alt.json` already holds flavor-name to card). Chips name which definition matched (set or universe). Until a universe has data, chips never claim a universe match for it.
 
 Chip computation, per deck entry, from the shard rows of its card, once per render batch:
 1. `cheapest` = min usd over printings that are legal in paper and in stock-priced (`usd` not null); ties broken by non-promo.
-2. `theme` = min usd over printings whose set is in the deck's family (or character match when data exists).
+2. `theme` = min usd over printings whose set is in the deck's family or in the deck's universe (sets, characters, treatments) when data exists.
 3. Chip "Theme version over budget" when `theme` exists and `theme_price > cheapest_price + slack` where slack is the larger of 0.50 USD and 25 percent, or when `theme_price` pushes the deck total over the budget cap; chip text shows the price difference, e.g. "Theme version +$3.10". No theme printing exists: no chip (never a negative claim).
 4. Chip "Cheapest printing off theme" is shown only on explicit `theme` choice entries that fall back.
 Thresholds are config (one object), so they can be tuned without code changes. All of this is display only; it never changes which card is picked (no scoring effect, so the "ask first on results" rule is not triggered).
@@ -87,7 +87,7 @@ Thresholds are config (one object), so they can be tuned without code changes. A
 
 Per printing: `usd`, `usd_foil`, `usd_etched` as integers in cents from Scryfall, which relays TCGplayer market data. Labels in the UI and exports:
 - "Market estimate (TCGplayer via Scryfall, 5 Dec)" everywhere a price is shown; never "price" alone, never "costs".
-- A listed price from a retailer is a different field (`listed`, with `retailer`, `at`) and exists only if owner decision 9 allows retailer pricing; until then it is absent and the UI says nothing about listings.
+- No retailer pricing (owner decision 9, 6 Dec). Prices update once a day from the card-data job, and the UI says so, e.g. "Market estimate, updated daily (last: 5 Dec)".
 - Foil vs nonfoil: the number shown follows the entry's finish `f` (default nonfoil); a printing with only a foil price is labelled "foil only".
 - Staleness: the data job stamp `at` is shown; older than 3 days shows "prices may be out of date". A missing price shows "no price", never 0.
 - The cheapest/theme comparison uses the same field for both sides, so a chip never compares a market estimate with a listing.
@@ -121,4 +121,4 @@ UI tests (existing `deck-test` skill, emulated): printing picker shows both opti
 
 **Batch 3: Buy List, chips, honesty (Phase 09).** Files: `ui/views.js` (`addWant`, `buyData`, exports), `ui/storage.js` (price labels, staleness), `ui/events.js`, chip rendering in deck review and replacement, `DEVICE_CHECKS.md`. Risks: Buy List double counting against unknown-printing copies (never auto-add when the card is owned); price comparison mixing finishes; export text for stores must keep plain "N Name" lines (existing format) with the printing as an optional "(SET) CN" suffix.
 
-Open owner decisions: curated universe/character data (8), retailer pricing (9), whether uuids ship in the shards (size trade-off in section 2), and the chip thresholds (0.50 USD / 25 percent proposed).
+Owner decided 6 Dec: on theme by set and by universe with our own data (8); daily market estimates only (9). Still open, ours to choose and report: whether uuids ship in the shards (size trade-off in section 2), and the chip thresholds (0.50 USD / 25 percent proposed).
