@@ -2203,6 +2203,7 @@ const UP = {
   ledger: 0, // V4 Phase 03 chunk 3 (owner approved 6 Dec; design https://claude.ai/artifact/Wu86NsFdqKake9Ap1vRBR6 section 5): returning your own permanents is a cost, weighed by a ledger (plans.js ledgerOf); a commander's granted alternative cost (web-slinging) supplies its own fuel; 0 = chains as before
   stratOpt: 0, // V4 Phase 03 chunk 5 (owner approved 6 Dec): a new deck's aims lead with the commander's strongest strategy options read from its own text on every face (plans.js strategyOptions; needs UP.ledger); 0 = aims as before
   stratPayN: 0, // V4 Phase 03: stratPay used when the commander has no play data (3 lets a payoff commander's engine lead its aims); 0 = stratPay
+  rampFloor: 0, // V4 Phase 03: a generated Commander deck keeps at least its ramp target (generator ramp floor); 0 = as before
   rnDef: 0, // V4 Phase 03: with stratOpt on and no play data, keep room for finishers and protection (rnFin/rnProt); 0 = as before
   rnFin: 4,
   rnProt: 8,
