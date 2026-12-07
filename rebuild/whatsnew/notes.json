@@ -2,13 +2,48 @@
   "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
   "notes": [
     {
+      "id": "1.0.0-rebuild.129",
+      "version": "1.0",
+      "date": "2026-12-07",
+      "items": [
+        {
+          "text": "Welcome to Commander Companion 1.0. Build a Deck now plans around what your commander actually does, and every generated deck starts healthy.",
+          "open": "build"
+        },
+        {
+          "text": "Each deck has a Versions tab with Budget, Mid and Apex builds, and cheaper picks for pricey cards.",
+          "open": "my-decks"
+        },
+        {
+          "text": "Improve a deck you already have, or tap Test Deck to play it against the practice bot.",
+          "open": "my-decks"
+        },
+        {
+          "text": "Your Collection and the Buy List work together: owned cards come first, and you can compare options before you buy.",
+          "open": "collection"
+        }
+      ]
+    },
+    {
       "id": "1.0.0-rebuild.128",
       "date": "2026-12-06",
       "items": [
-        {"text": "Generated decks now open as drafts. Check them on the new Review tab, then tap Confirm & Save to keep them.", "open": "my-decks"},
-        {"text": "Refill to 100 fills a short deck's empty slots.", "open": "my-decks"},
-        {"text": "New Test Deck button on a saved deck starts a practice game with it in one tap.", "open": "my-decks"},
-        {"text": "Cards show which printing you're using and whether it's on theme, and the Buy List flags price jumps.", "open": "buy"}
+        {
+          "text": "Generated decks now open as drafts. Check them on the new Review tab, then tap Confirm & Save to keep them.",
+          "open": "my-decks"
+        },
+        {
+          "text": "Refill to 100 fills a short deck's empty slots.",
+          "open": "my-decks"
+        },
+        {
+          "text": "New Test Deck button on a saved deck starts a practice game with it in one tap.",
+          "open": "my-decks"
+        },
+        {
+          "text": "Cards show which printing you're using and whether it's on theme, and the Buy List flags price jumps.",
+          "open": "buy"
+        }
       ]
     }
   ]

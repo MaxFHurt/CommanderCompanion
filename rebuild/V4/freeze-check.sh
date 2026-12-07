@@ -7,6 +7,7 @@
 # stylesheet styles/home.css. Navigation and entry points only; no gameplay file.
 # Owner, 7 Dec 2026 03:04: "unfreeze gameplay changes but do not finish the card long tail yet". Allowed here: exactly the
 # files of the approved testbot change (Test Deck against the practice bot). Other gameplay files still show up for review.
+# Owner, 6 Dec 2026: at 1.0 every screen shows exactly "1.0": src/version.js SHOWN_VERSION and the game Settings About line.
 # Usage (from anywhere in the repository): sh rebuild/V4/freeze-check.sh [base]   (default base: origin/v4-baseline)
 set -e
 cd "$(git rev-parse --show-toplevel)"
@@ -28,9 +29,19 @@ for f in $(git diff --name-only "$BASE" -- $FROZEN; git ls-files --others --excl
       other=$(git diff -U0 "$BASE" -- "$f" | grep '^[-+]' | grep -v '^[-+][-+]' \
         | grep -v "^[-+]export const VERSION = '1.0.0-rebuild.[0-9]*';$" \
         | grep -v "^[-+]export const BUILD_DATE = '[0-9-]*';$" \
-        | grep -v "^[-+]const CACHE = 'commander-companion-v[0-9]*';$" || true)
+        | grep -v "^[-+]const CACHE = 'commander-companion-v[0-9]*';$" \
+        | grep -v "^[-+]export const SHOWN_VERSION = '[0-9.]*';$" \
+        | grep -v "^+// What every screen shows (owner, 6-7 Dec: exactly \"1.0\"; build numbers stay internal, never on screen). Version updates$" \
+        | grep -v "^+// after 1.0 change only this (1.0.1 fixes, 1.1 features).$" || true)
       [ -z "$other" ] && continue
       echo "FROZEN (non-stamp edit): $f"; bad=1 ;;
+    rebuild/src/ui/settings-modal.js)
+      # 1.0 display (owner, 6 Dec: every screen shows exactly "1.0"): only the About line and its import may change
+      other=$(git diff -U0 "$BASE" -- "$f" | grep '^[-+]' | grep -v '^[-+][-+]' \
+        | grep -v "^[-+]import { VERSION, \(BUILD_DATE\|SHOWN_VERSION\) } from '../version.js';$" \
+        | grep -v '^[-+]        <p class="route-note">Commander Companion \${\(SHOWN_\)\?VERSION}\( • \${BUILD_DATE}\)\?</p>`, .route-panel--form.)$' || true)
+      [ -z "$other" ] && continue
+      echo "FROZEN (non-display edit): $f"; bad=1 ;;
     *) echo "FROZEN: $f"; bad=1 ;;
   esac
 done

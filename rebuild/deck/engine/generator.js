@@ -1105,7 +1105,8 @@ function* polishDeckG(d, rounds, o) {
   // o.health (UP.polishHF): a swap may not make a health check fail that passed (the practice-game Mana check aside)
   const hKeys = () => new Set(deckHealth(d, analyze(d), evaluateDeck(d, {partial: true})).filter(x => (x.s === 'warn' || x.s === 'bad') && HF_KIND[x.k]).map(x => x.k + ':' + x.s));
   if (!UP.polish || d.format !== 'commander' || !find(d.commander)) return 0;
-  let h0 = o && o.health ? hKeys() : null;
+  let h0 = o && o.health ? hKeys() : null,
+    c0 = o && o.cap ? deckCost(d, o.own) : 0;
   const t = d.tier || 'apex',
     ar = apexRef(d);
   let n = 0;
@@ -1152,6 +1153,16 @@ function* polishDeckG(d, rounds, o) {
       }
       cutCard(d, p.cut, p.q || 1);
       addCard(d, p.add, p.q || 1);
+      // o.cap (UP.polishHF): nor take the deck past its total budget ({cap, own}; a deck already over may not get dearer)
+      if (o && o.cap) {
+        const c1 = deckCost(d, o.own);
+        if (c1 > Math.max(o.cap.cap, c0) + 0.005) {
+          cutCard(d, p.add, p.q || 1);
+          addCard(d, p.cut, p.q || 1);
+          continue;
+        }
+        c0 = c1;
+      }
       if (h0) {
         const h1 = hKeys();
         if ([...h1].some(k => !h0.has(k))) {
@@ -1548,7 +1559,15 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
       if (hf.length || hg.length || (hg.left || []).length) nd.healthFin = {swaps: hf.length + hg.length, left: hg.left || []};
       if (arch && hf.length + hg.length) nd.archLast.budget = archBudget(nd, ownAll || new Set()); // the report matches the deck as finished
       // UP.polishHF: the health finish's swaps are made for health, not score; a Mid or Budget deck is polished again around them
-      if (UP.polishHF && fill !== 'apex' && UP.tierPolish && hf.length + hg.length) yield* polishDeckG(nd, 0, {health: true});
+      if (UP.polishHF && fill !== 'apex' && UP.tierPolish && hf.length + hg.length) {
+        // the deck's total budget holds through it: the Architect contract's (strict or with its tolerance) or the deck's own
+        const cb = arch && nd.contract && nd.contract.budget,
+          cap = cb && cb.limit === 'total' && +cb.total > 0
+            ? {cap: +cb.total * (1 + (cb.adherence === 'strict' ? 0 : cb.tolerance == null ? 0.1 : +cb.tolerance)), own: cb.measure === 'value' ? new Set() : ownAll || new Set()}
+            : !arch && nd.budget && nd.budget.total > 0 ? {cap: nd.budget.total, own: ownAll || new Set()} : null;
+        yield* polishDeckG(nd, 0, {health: true, cap: cap && {cap: cap.cap}, own: cap && cap.own});
+        if (arch) nd.archLast.budget = archBudget(nd, ownAll || new Set()); // the report matches the deck as finished
+      }
     }
     return {n, k};
   } finally {
