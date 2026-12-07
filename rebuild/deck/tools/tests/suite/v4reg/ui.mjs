@@ -77,8 +77,10 @@ if (haveData){
   // the page re-renders while the deck is worked out, so a found button can go stale: click through a locator, retrying
   { const L = page.locator('[data-act="draft-save"]').first(); let done = false;
     for (let i = 0; i < 3 && !done; i++) { try { if (await L.count()) { await L.click({timeout: 5000}); done = true; } else break; } catch (e) { await sleep(500); } }
-    if (!done) await page.evaluate(() => handleAct('draft-save')); } await sleep(1500);
-  const p3 = await savedDecks(page);
+    if (!done) await page.evaluate(() => handleAct('draft-save')); }
+  // the save is written a moment later (touch: 700 ms) and a busy machine can hold it up: wait up to 8 s for it
+  let p3 = await savedDecks(page);
+  for (let i = 0; i < 16 && p3.decks.length !== base.decks.length + 1; i++) { await sleep(500); p3 = await savedDecks(page); }
   ok(p3.decks.length === base.decks.length + 1, 'S16-c', 'Pressing Save deck adds the deck to the saved list', 'saved decks ' + base.decks.length + ' -> ' + p3.decks.length);
   // d) start a new deck: nothing is saved until Save
   const s3 = sig(p3), nd = await page.evaluate(async () => { handleAct('new-deck', 'commander'); await new Promise(r => setTimeout(r, 1500)); return {draft: !!S.draft, mem: S.profile.decks.length, setup: !!S.setup}; });
