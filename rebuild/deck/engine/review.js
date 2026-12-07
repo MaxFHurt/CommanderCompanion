@@ -146,32 +146,53 @@ function refillPlan(d, opts) {
   const outs = R.out.slice().sort((a, b) => b.roles.length - a.roles.length);
   if (outs.length && used() < size) {
     const pool = LIB.filter(c => !isBasic(c.n) && okCard(c)).map(c => ({c, j: reviewJobs(c, tmp), s: baseScore(c, tmp, ctx).s}));
+    // Jobs still owed (7 Dec, regression check S11-c): a card that did two jobs (ramp and card draw) is replaced by one card
+    // that may do only one of them. The job left over is owed: a later replacement that also does it scores higher, and a
+    // card taken out that did no job gives its slot to an owed job first (a card doing it that also serves the same aims
+    // when there is one), so the deck never comes back short of a job it had.
+    const owed = new Map(),
+      owedN = r => owed.get(r) || 0;
+    outs.forEach(x => x.roles.forEach(r => owed.set(r, owedN(r) + 1)));
+    const later = new Map(); // jobs of the cards still to be replaced: their own replacement restores those
+    outs.forEach(x => x.roles.forEach(r => later.set(r, (later.get(r) || 0) + 1)));
     for (const x of outs) {
       if (used() >= size) break;
+      x.roles.forEach(r => later.set(r, later.get(r) - 1));
+      // owed beyond what the cards still to come will restore themselves
+      const extra = r => owedN(r) - (later.get(r) || 0) - (x.roles.includes(r) ? 1 : 0),
+        debt = x.land ? [] : [...owed.keys()].filter(r => extra(r) > 0);
       let best = null,
-        bs = -1e9;
+        bs = -1e9,
+        bd = false;
       for (const p of pool) {
         if (p.used || p.j.land !== x.land || inDeck(p.c) || cost(p.c) > left) continue;
         // a card that did a job (ramp, draw, removal …) gives way only to one doing the same job; otherwise to one serving
-        // the same aims
+        // the same aims, or to one doing a job still owed
         const rs = x.roles.filter(r => p.j.roles.includes(r)).length,
-          as = x.aims.filter(a => p.j.aims.includes(a)).length;
-        if (x.roles.length ? !rs : x.aims.length && !as) continue;
-        const s = p.s + 4 * rs + 2 * as - (x.land ? 0 : 0.6 * Math.abs((p.c.cmc || 0) - x.mv));
-        if (s > bs) {
+          as = x.aims.filter(a => p.j.aims.includes(a)).length,
+          ds = debt.filter(r => p.j.roles.includes(r)).length;
+        if (x.roles.length ? !rs : !ds && x.aims.length && !as) continue;
+        const pd = !x.roles.length && ds > 0; // a slot with no job of its own pays a debt first
+        const s = p.s + 4 * rs + 4 * ds + 2 * as - (x.land ? 0 : 0.6 * Math.abs((p.c.cmc || 0) - x.mv));
+        if (pd !== bd ? pd : s > bs) {
           bs = s;
           best = p;
+          bd = pd;
         }
       }
       if (!best) continue;
       best.used = true;
       const job = x.roles.find(r => best.j.roles.includes(r)),
-        aim = x.aims.find(a => best.j.aims.includes(a));
+        aim = x.aims.find(a => best.j.aims.includes(a)),
+        dj = job ? null : debt.find(r => best.j.roles.includes(r));
+      best.j.roles.forEach(r => { if (owedN(r) > 0) owed.set(r, owedN(r) - 1); });
       take(
         best.c,
         x.land
           ? 'Replaces ' + x.n + ' in your mana base'
-          : 'Restores ' + (job ? REVIEW_JOB_LABEL[job] : aim ? aimLabel(aim, tmp.tribe).toLowerCase() : 'the slot') + ' lost with ' + x.n,
+          : dj
+            ? 'Restores ' + REVIEW_JOB_LABEL[dj] + ' the deck lost (takes the slot of ' + x.n + ')'
+            : 'Restores ' + (job ? REVIEW_JOB_LABEL[job] : aim ? aimLabel(aim, tmp.tribe).toLowerCase() : 'the slot') + ' lost with ' + x.n,
         'restore'
       );
     }

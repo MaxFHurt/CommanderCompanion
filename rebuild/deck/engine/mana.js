@@ -297,8 +297,9 @@ function fixSwaps(d, kind, o) {
     return out.filter(x => x.dScore == null || x.dScore >= -0.05).sort((a, b) => (b.dScore || 0) - (a.dScore || 0));
   }
   if (kind === 'curve') {
-    const hi = spells
-      .filter(x => (x.c.cmc || 0) >= 5 && ![...x.roles].some(r => JOBS.includes(r) && short(r)))   // a card with no job can go (it was always kept: short('x'))
+    const nFin = spells.filter(x => isFinisher(x.c)).length,
+      hi = spells
+      .filter(x => (x.c.cmc || 0) >= 5 && ![...x.roles].some(r => JOBS.includes(r) && short(r)) && (nFin > 5 || !isFinisher(x.c)))   // a way to win stays while the deck has few (Anje: the curve fix took Archon of Cruelty)   // a card with no job can go (it was always kept: short('x'))
       .sort((a, b) => a.v - (a.c.cmc || 0) - (b.v - (b.c.cmc || 0)));
     const out = [];
     const used = new Set();
@@ -306,7 +307,7 @@ function fixSwaps(d, kind, o) {
       if (out.length >= n) break;
       const j = [...h.roles].find(r => JOBS.includes(r));
       const a = LIB.filter(
-        c => addOk(c) && !used.has(c._k) && !tags(c).land && (c.cmc || 0) <= 2 && (!j || tags(c).roles.has(j)) && evid(c)
+        c => addOk(c) && !used.has(c._k) && !tags(c).land && (c.cmc || 0) <= 2 && (!j || tags(c).roles.has(j)) && (j === 'ramp' || !tags(c).roles.has('ramp') || A.roles.ramp < T.ramp) && evid(c)   // past its ramp target a deck gets no more ramp for a curve swap (more ramp lowers its land target)
       )
         .map(c => ({c, v: val(c)}))
         .sort((x, y) => y.v - x.v)[0];
@@ -986,6 +987,75 @@ const HF_KIND = {Lands: 'landsUp', Ramp: 'ramp', Draw: 'draw', Removal: 'removal
 function healthFails(d, e) {
   return deckHealth(d, analyze(d), e).filter(x => (x.s === 'warn' || x.s === 'bad') && HF_KIND[x.k]);
 }
+// Mana base for 4-5 colour decks (idea manabase45, owner approved 7 Dec): one land at a time ran out of trades, and the
+// generator's cheap stand-ins left fetch lands with nothing to fetch (Jodah at Mid: four basic-land fetchers and one basic).
+// Each land is valued by the deck's colours it really makes (a basic fetcher: the colours of the basics in the deck), weighted
+// by how many of the deck's coloured pips need them, plus speed; the weakest lands give way to the best lands the deck's price
+// level allows, then practice games decide: the new mana base stays only if the deck is stuck on a colour less often.
+function manaBaseFix(d, o) {
+  o = o || {};
+  const ctx = ctxOf(d),
+    id = ctx.ident;
+  if (id.length < 4 || d.format !== 'commander') return [];
+  const own = o.own || new Set(),
+    keep = o.keep || new Set(),
+    pip = {};
+  d.cards.forEach(e => {
+    const c = find(e.n);
+    if (c && !tags(c).land) Object.entries(simCard(c, id).pips).forEach(([k, q]) => k.split('/').forEach(z => id.includes(z) && (pip[z] = (pip[z] || 0) + q * (e.q || 1))));
+  });
+  const tot = Object.values(pip).reduce((a, b) => a + b, 0) || 1,
+    basicCols = () => new Set(d.cards.filter(e => isBasic(e.n)).flatMap(e => [...landColors(find(e.n))])),
+    nBasic = () => d.cards.filter(e => isBasic(e.n)).reduce((a, e) => a + (e.q || 1), 0);
+  const val = c => {
+    const s = simCard(c, id);
+    let cols = [...landColors(c)].filter(z => id.includes(z));
+    if (s.fetch && s.fetchBasic) cols = nBasic() >= 6 ? cols.filter(z => basicCols().has(z)) : [];
+    const w = cols.reduce((a, z) => a + (pip[z] || 0) / tot, 0);
+    return w * 2 + Math.min(cols.length, 3) * 0.25 + (s.tapped ? 0 : s.cond ? 0.3 : 0.6);
+  };
+  const priceOk = c => own.has(c._n) || !d.tier || d.tier === 'apex' || c.p == null || underCap(c.p, d.tier);
+  const inDeck = new Set(d.cards.map(e => keyOf(e.n))),
+    dis = new Set((d.dismissed || []).map(keyOf));
+  const pool = LIB.filter(
+    c => tags(c).land && !isBasic(c.n) && !inDeck.has(c._k) && !dis.has(c._k) && legalIn(c, d.format) && c.ci.every(z => id.includes(z)) && mustOk(c, d) && priceOk(c) && [...landColors(c)].filter(z => id.includes(z)).length >= 2 && !simCard(c, id).fetch
+  )
+    .map(c => ({c, v: val(c)}))
+    .sort((a, b) => b.v - a.v)
+    .slice(0, 40);
+  const mine = d.cards
+    .filter(e => !e.l && !isBasic(e.n) && !keep.has(norm(e.n)) && !CORE.has(norm(e.n)))
+    .map(e => ({e, c: find(e.n)}))
+    .filter(x => x.c && tags(x.c).land && [...landColors(x.c)].some(z => id.includes(z)))
+    .map(x => Object.assign(x, {v: val(x.c)}))
+    .sort((a, b) => a.v - b.v);
+  const before = simulate(d, 400, 11).colourStuck,
+    saved = JSON.stringify(d.cards),
+    out = [];
+  // a total budget (the contract's, or a generated Budget deck's) is kept: a land that would pass it is skipped
+  let B = null;
+  try {
+    B = typeof reviewBudget === 'function' ? reviewBudget(d, own) : null;
+  } catch (e) {}
+  const price = c => (!c || isBasic(c.n) || own.has(c._n) ? 0 : c.p || 0);
+  let i = 0;
+  for (const x of mine) {
+    while (pool[i] && B && B.total != null && price(pool[i].c) > price(x.c) && deckCost(d, own) - price(x.c) + price(pool[i].c) > B.limit + 0.005) i++;
+    const b = pool[i];
+    if (!b || out.length >= (o.max || 8) || b.v < x.v + 0.35) break;
+    cutCard(d, x.e.n, 1);
+    addCard(d, b.c.n, 1);
+    out.push({cut: x.e.n, add: b.c.n, k: 'Mana'});
+    i++;
+  }
+  if (!out.length) return [];
+  const after = simulate(d, 400, 11).colourStuck;
+  if (after >= before - 0.01) {
+    d.cards = JSON.parse(saved);
+    return [];
+  }
+  return out;
+}
 function healthFinish(d, o) {
   o = o || {};
   if (!UP.hFin || d.format !== 'commander' || !find(d.commander)) return [];
@@ -1013,14 +1083,24 @@ function healthFinish(d, o) {
       let kind = HF_KIND[h.k];
       if (kind === 'landsUp' && A.lands > A.T.lands) kind = 'landsDown';
       if (kind === 'mana' && ctxOf(d).ident.length < 2) continue;
+      // 4-5 colours: the whole mana base at once (idea manabase45), once per finish
+      if (kind === 'mana' && !tried.has('mb45') && ctxOf(d).ident.length >= 4) {
+        tried.add('mb45');
+        const mb = manaBaseFix(d, {own, keep});
+        if (mb.length) {
+          out.push(...mb);
+          did = true;
+          break;
+        }
+      }
       let L = [];
       try {
-        L = fixSwaps(d, kind, {n: 6});
+        L = fixSwaps(d, kind, {n: 10});
         // stuck on a colour with no land left to trade: one more land that makes the deck's colours, for a spell it can spare
         if (kind === 'mana' && !L.some(x => !tried.has(x.cut + '>' + x.add)) && A.lands <= A.T.lands + 2) L = fixSwaps(d, 'landsUp', {n: 6});
       } catch (err) {}
       const spent = B && B.total != null ? deckCost(d, own) : 0;
-      const p = L.find(
+      const C = L.filter(
         x =>
           entryOf(d, x.cut) &&
           (isBasic(x.add) || !entryOf(d, x.add)) &&
@@ -1030,17 +1110,22 @@ function healthFinish(d, o) {
           !tried.has(x.cut + '>' + x.add) &&
           (!B || B.total == null || spent - price(x.cut) + price(x.add) <= B.limit + 0.005 || price(x.add) <= price(x.cut))
       );
-      if (!p) continue;
-      tried.add(p.cut + '>' + p.add);
+      // the first swap (best first) that doesn't make more checks fail; one that does is taken back and the next one tried
+      // (with practice games, measured again on the deck as swapped), at most four tries a check
       const before = healthFails(d, e).length;
-      cutCard(d, p.cut, 1);
-      addCard(d, p.add, 1);
-      // a swap that makes another check fail is taken back (the role and land checks; practice-game checks are measured next turn)
-      if (healthFails(d, e).length > before) {
-        cutCard(d, p.add, 1);
-        addCard(d, p.cut, 1);
-        continue;
+      let p = null;
+      for (const x of C.slice(0, 4)) {
+        tried.add(x.cut + '>' + x.add);
+        cutCard(d, x.cut, 1);
+        addCard(d, x.add, 1);
+        if (healthFails(d, o.eval ? evaluateDeck(d) : e).length <= before) {
+          p = x;
+          break;
+        }
+        cutCard(d, x.add, 1);
+        addCard(d, x.cut, 1);
       }
+      if (!p) continue;
       out.push({cut: p.cut, add: p.add, k: h.k});
       did = true;
       break;

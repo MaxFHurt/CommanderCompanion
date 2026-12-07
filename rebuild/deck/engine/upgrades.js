@@ -2239,12 +2239,13 @@ const UP = {
   ledWant: 1, // ON (owner approved idea ledgerwant 6 Dec): returning the cards you discarded (Shadow of the Grave) is a discard payoff (plans.js planFacts); 0 = as before
   karoo: 1, // ON (owner 6 Dec 23:58, idea ledgerwant): practice games play bounce lands (two mana, return a land; practice.js simCard); 0 = as before
   planRead: 1, // ON (owner approved idea planread 6 Dec): drawback text stops counting as plan cards (plans.js planReadFix, PR_X); 0 = as before
+  hFin: 1, // health finish (owner, 7 Dec: "we should never generate any deck with a health problem"): a built deck is repaired until its health checks pass (mana.js healthFinish); 0 = as before
   strat2: 1, // ON (owner 7 Dec 05:59 UTC: "Switch it on for 1.0") // idea strategy2 (owner approved 6 Dec): without play data, a closer reading of the commander's own text (engine/strat2.js): options and themes its trigger does not set up stop leading, and the class of card it names fits the deck; 0 = as before
-  strat3: 0, // idea noaims (owner approved 7 Dec; OFF until the owner decides on the measured results): a third pass for commanders still unread without play data (engine/strat2.js s3Read, s3Fallback); needs UP.strat2; 0 = as before
-  s2Syn: 0, // idea scoresubject (owner approved 7 Dec; OFF until the owner decides on the measured results): without play data, the deck score's synergy counts a card in the class the commander names as a first-aim fit, at least this share of a full match (0.75 measured); needs UP.strat2; 0 = as before
+  strat3: 1, // ON (owner 7 Dec 10:15 UTC: "Both on for 1.0") // idea noaims (owner approved 7 Dec): a third pass for commanders still unread without play data (engine/strat2.js s3Read, s3Fallback); needs UP.strat2; 0 = as before
+  s2Syn: 0.75, // ON (owner 7 Dec 10:15 UTC: "Both on for 1.0") // idea scoresubject (owner approved 7 Dec): without play data, the deck score's synergy counts a card in the class the commander names as a first-aim fit, at least this share of a full match (0.75 measured); needs UP.strat2; 0 = as before
+  rcMin: 6, // a deck aimed at the re-cast plan ('plan:recast' in its aims) keeps at least this many cheap re-cast targets: creatures of mana value 3 or less with an enters or cast trigger that is worth replaying (generator.js buildPlanG, after the ramp floor; v4reg S02-b); 0 = as before
   s2Fin: 6, // UP.strat2: finishers kept in a no-play-data deck whose commander the second pass reads differently (recommend RN); 0 = none kept
   s2W: 1, // UP.strat2: weight of a card in the class the commander names, as a share of a first-aim match
-  hFin: 1, // health finish (owner, 7 Dec: "we should never generate any deck with a health problem"): a built deck is repaired until its health checks pass (mana.js healthFinish); 0 = as before
   sGuard: 0.85, // idea stapleguard2 (owner approved 6 Dec): in an Apex build, cards of strength 0.85+ (tutors, free counterspells, fast mana, original duals) are protected; a card takes such a slot only if this commander's players run it (sgInc) or it is strong itself (sgStr) (generator.js stapleGuard); 0 = as before
   sgInc: 0.2,
   sgStr: 0.4,
@@ -2259,7 +2260,7 @@ const UP = {
   gBracket: 1, // V4 Phase 05 step 3 (engine/apex.js gbOk): the Architect's bracket is a hard rule (owner 7 Dec); 0 = the build ignores it, as before
   apexSearch: 4, // V4 Phase 05 steps 4-6 (engine/apex.js): an Apex build tries up to this many strategies and keeps the strongest (4 in the design); 0 = one build, as before
   apexJudge: 400, // (owner, 7 Dec: "Quick test games") idea practicejudge (engine/judge.js): the Apex search's two finalists are compared over this many quick solo games each instead of 12 full practice games; 0 = full practice games, as the owner chose on 7 Dec
-  gPrio: 0, // V4 Phase 05 step 1 (engine/apex.js): the Deck Architect's priority sliders move the build; 0 = stored but not read, as before
+  gPrio: 1, // V4 Phase 05 step 1 (engine/apex.js): the Deck Architect's priority sliders move the build; 0 = stored but not read, as before
   stratPay: 2, // strength of a commander that repeatedly pays off its own deck's cards (3 would lead the aims: measured 6 Dec, Tatyova and Kozilek lost players' agreement with play data; 2 = only engines and grants lead)
   ledCard: 3, // ledger rates in mana: a card in hand, a token, 1 life, a turn a recast creature cannot attack or block (owner approved as starting points, 6 Dec)
   ledTok: 1.2,

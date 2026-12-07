@@ -2158,7 +2158,7 @@ function genModeBox(c, st) {
 // and so is the commander when you say you own it.
 function genBudgetBox(c, id) {
   const g = S.gen;
-  if (g.tier !== 'budget') return '';
+  if (g.tier !== 'budget' && g.tier !== 'mid') return ''; // Mid keeps a total budget too (owner, 7 Dec)
   return (
     '<div class="grp" style="margin:0"><label class="lab" for="' +
     id +

@@ -6,7 +6,7 @@
 //   generated decks (same engine copy only: delete the file after an engine change).
 // Browser scenarios (16, 20, 22-24) are in ui.mjs; scenario 21 (gameplay unchanged) is gameplay.sh.
 // Thresholds are the Phase 01 audit's proposals (owner decision 7, still open), the same as suite/v4/spiderman.js.
-const path = require('path'), fs = require('fs');
+const path = require('path'), fs = require('fs'), vm = require('vm');
 const L = require('./lib.js')(process.argv[2] || '../candidate'), R = require('./lib.js').result;
 const want = (process.argv[3] || 'all').split(','), on = n => want.includes('all') || want.includes(String(n));
 const STRICT = !!process.env.STRICT, results = [], t0 = Date.now();
@@ -56,8 +56,9 @@ if (on(1) || on(2) || on(3)){
   }
   if (on(2)){
     const cheap = f => nonland(f).filter(x => x.cre && x.mv <= 3 && x.etb), cast = f => nonland(f).filter(x => x.castPay);
-    ok('S02-a', 2, cheap(fa).length >= 12, 'at least 12 cheap (mana value <= 3) creatures with enter value, own aims', cheap(fa).length + ': ' + names(cheap(fa)), {n: cheap(fa).length}, 'GAP');
-    ok('S02-b', 2, cheap(fb).length >= 12, 'the same when aimed at the re-cast plan', cheap(fb).length + ' found', {n: cheap(fb).length}, 'GAP');
+    // target 6 (owner, 7 Dec "Fix as proposed"): the Phase 03 strategy target for Spider-Man (v4/strategy.js), was 12
+    ok('S02-a', 2, cheap(fa).length >= 6, 'at least 6 cheap (mana value <= 3) creatures with enter value, own aims', cheap(fa).length + ': ' + names(cheap(fa)), {n: cheap(fa).length}, 'GAP');
+    ok('S02-b', 2, cheap(fb).length >= 6, 'the same when aimed at the re-cast plan', cheap(fb).length + ' found', {n: cheap(fb).length}, 'GAP');
     out(R('S02-c', 2, 'INFO', 'cast payoffs ("whenever you cast"), own aims / re-cast aim', cast(fa).length + ' / ' + cast(fb).length));
   }
   if (on(3)){
@@ -102,12 +103,25 @@ if (on(6)){
     ok('S06-' + n.split(/[ ,]/)[0].slice(0, 3).toLowerCase(), 6, c <= 100 && legal(g.d).ok, n + ': Budget deck with a $100 budget costs <= $100 and is legal', '$' + c + ', ' + L.count(g.d) + ' cards');
   }
   const m = gen("Atraxa, Praetors' Voice", {tier: 'mid', budget: 100}), mc = L.cost(m.d);
-  ok('S06-mid', 6, mc <= 100, 'a $100 budget is kept at every price level (Mid), never exceeded silently', '$' + mc + ' (the budget is applied to Budget decks only today)', {cost: mc}, 'GAP');
+  ok('S06-mid', 6, mc <= 100, 'a $100 budget is kept at every price level (Mid), never exceeded silently', '$' + mc, {cost: mc}, 'GAP');
   if (has('archBudget')) for (const tier of ['mid', 'apex']){ // Phase 04 chunk 3: the contract budget at every price level
     const b = gen("Atraxa, Praetors' Voice", {tier, contract: K('balanced', {budget: {limit: 'total', total: 100, adherence: 'strict', measure: 'outOfPocket', tolerance: 0}})}), bc = L.cost(b.d), rep = (b.d.archLast || {}).budget || {};
     ok('S06-c' + tier[0], 6, bc <= 100 && legal(b.d).ok, 'Architect strict $100 budget holds at ' + tier, '$' + bc + ' (engine says $' + rep.cost + '), ' + L.count(b.d) + ' cards');
   }
-  out(R('S06-pd', 6, 'PENDING', 'performance per dollar: spending more on one card only when it beats spending it elsewhere', 'needs the Phase 03 strategy measure'));
+  if (has('improvePlan') && has('sameJobAs')){ // the cheaper-card picks (Improve "cheaper" goal, engine/improve.js: the same engine the Versions tab / Cheaper options build on)
+    const g = gen("Atraxa, Praetors' Voice", {}), dBefore = L.cost(g.d);
+    const r = L.J(`(() => { const d = __d, p = improvePlan(d, {goal: 'cheaper', n: 10}), ctx = ctxOf(d), tmp = JSON.parse(JSON.stringify(d));
+      const rows = p.swaps.map(s => { const a = find(s.cut), b = find(s.add), dup = d.cards.some(e => keyOf(e.n) === b._k);
+        return {cut: s.cut, add: s.add, pc: a.p, pa: b.p, same: sameJobAs(a, d, ctx)(b), dup, ok: !!entryOf(d, s.cut) && legalIn(b, 'commander') && b.ci.every(z => ctx.ident.includes(z)), gain: s.gain, dp: s.dp}; });
+      p.swaps.forEach(s => { cutCard(tmp, s.cut, 1); addCard(tmp, s.add, 1); });
+      return {rows, tmp, n: p.swaps.length}; })()`, {__d: g.d});
+    const rows = r.rows, T = (x, f) => rows.filter(x => !f(x)).map(x => x.cut + '->' + x.add).join(', ');
+    const dAfter = L.cost(r.tmp), lossy = rows.filter(x => x.gain != null && x.gain < 0), worst = rows.reduce((m, x) => x.gain != null && x.gain < m ? x.gain : m, 0);
+    ok('S06-pd', 6, rows.length >= 3 && rows.every(x => x.same && !x.dup && x.ok && x.pa != null && x.pa <= 0.6 * x.pc && x.pc - x.pa >= 1) && dAfter < dBefore && legal(r.tmp).ok,
+      'performance per dollar: a cheaper pick replaces a card only when it does the same job (or makes the same colours), is legal and in identity, costs at most 60% of it and saves at least $1; the deck stays legal and gets cheaper',
+      rows.length + ' swaps, $' + dBefore + ' -> $' + dAfter + (rows.length ? '; not same job: ' + (T(rows, x => x.same) || 'none') + '; over 60% or < $1 saved: ' + (T(rows, x => x.pa != null && x.pa <= 0.6 * x.pc && x.pc - x.pa >= 1) || 'none') : '') +
+      '; strength change per swap (engine score, negative = weaker): ' + rows.map(x => x.cut + '->' + x.add + ' ' + x.gain + ' ($' + (-x.dp) + ' saved)').join(' | ').slice(0, 700), {swaps: rows.length, lossy: lossy.length, worst});
+  } else out(R('S06-pd', 6, 'PENDING', 'performance per dollar: spending more on one card only when it beats spending it elsewhere', 'improvePlan / sameJobAs not on this branch'));
 }
 
 // ---- 7, 9, 10, 19 and the benchmark: unlimited Apex decks for every benchmark commander ----
@@ -129,7 +143,21 @@ if (on(9) || on(10)){
   } else if (on(9)){ out(R('S09-a', 9, 'PENDING', 'a "no infinite combos" setting keeps every complete combo out', 'no such setting today; baseline: ' + tot + ' complete combos across ' + BENCH.length + ' Apex decks', {combos: tot}));
     out(R('S09-b', 9, 'PENDING', 'two-card combos split across the deck are found as well (not only combos listed as complete)', 'needs the combo setting')); }
   if (on(10)){ ok('S10-a', 10, !bad.length, 'every combo the engine counts as complete is inside the colour identity', bad.join('; ') || tot + ' combos checked');
-    out(R('S10-b', 10, 'PENDING', 'a "combos allowed" setting, each combo shown with its pieces, steps and how it wins', 'no setting today; the deck page lists combos (Commander Spellbook data)')); }
+    if (has('gcWanted') && ARCH){ // Phase 05 (UP.gCombo): the setting has three modes; Wanted adds a complete winning combo, shown with its pieces and how it wins
+      const preset = L.J('archNew("combo").combos'), seen = [], badc = [], noWin = [];
+      let added = 0, reported = 0;
+      for (const n of ['Ghalta, Primal Hunger', "Atraxa, Praetors' Voice", 'Edgar Markov', 'Urza, Chief Artificer']){
+        const g = gen(n, {contract: K('balanced', {combos: {mode: 'wanted', level: 4}})}), cb = L.combos(g.d), wins = cb.full.filter(x => x.win), ci = new Set(L.card(n).ci), have = new Set(g.d.cards.map(e => e.n).concat([n])), rep = (g.d.archLast || {}).combo;
+        if (!wins.length) noWin.push(n);
+        wins.forEach(x => { if (x.names.length < 2 || !x.what || !x.names.every(z => have.has(z)) || !x.ci.split('').every(z => z === 'C' || ci.has(z))) badc.push(n + ': ' + x.names.join('+')); });
+        if (rep){ reported++; if (!rep.names || !rep.names.length || rep.added.some(a => !rep.names.includes(a) || !have.has(a)) || !wins.some(x => x.names.join() === rep.names.join())) badc.push(n + ': report ' + JSON.stringify(rep).slice(0, 80)); if (rep.added.length) added++; }
+        else badc.push(n + ': no combo report');
+        seen.push(n.split(',')[0] + ' ' + L.combos(apex[n] ? apex[n].d : gen(n, {}).d).full.filter(x => x.win).length + '->' + wins.length + ' [' + (wins[0] ? wins[0].names.join(' + ') + ' = ' + wins[0].what : 'none') + ']' + (legal(g.d).ok ? '' : ' (' + L.count(g.d) + ' cards)')); }
+      const steps = L.J('(() => { const w = COMBOS.list.filter(x => x.win); return {n: w.length, note: w.filter(x => x.note).length}; })()');
+      ok('S10-b', 10, preset && preset.mode === 'wanted' && L.run('UP.gCombo') === 1 && !noWin.length && !badc.length && added >= 1,
+        'a "combos allowed / wanted" setting: Combo focused sets Wanted, and a Wanted deck holds a complete winning combo shown with its pieces (card names) and how it wins (Spellbook result text), inside the colour identity',
+        seen.join('; ') + (badc.length ? '; PROBLEMS ' + badc.join('; ') : '') + '. Per-combo step text exists for ' + steps.note + ' of ' + steps.n + ' winning combos (data.note: requirements only; the app stores no step-by-step list)', {added, reported, steps});
+    } else out(R('S10-b', 10, 'PENDING', 'a "combos allowed" setting, each combo shown with its pieces, steps and how it wins', 'Phase 05 combo setting (gcWanted) not on this branch')); }
 }
 
 // ---- 8: owned cards only ----
@@ -180,8 +208,51 @@ if (on(11) || on(12) || on(13)){
   }
 }
 
+// ---- 14-15: printings (Phase 08-09). Real universe and theme-printing data (data/universes.json, data/theme-prints.json) and the
+// app's own ui/printing.js are loaded into the engine copy; the per-printing prices are SYNTHETIC (Scryfall is not reachable
+// from the suite): the card's real price plus a stated premium, so the two printings differ by a known amount.
+let PRTX;
+function prtLoad(){
+  if (PRTX !== undefined) return PRTX;
+  PRTX = null;
+  const dir = path.resolve(process.argv[2] || '../candidate'), dd = [path.join(dir, 'data'), path.resolve(__dirname, '../../../../data')].find(p => fs.existsSync(path.join(p, 'universes.json')) && fs.existsSync(path.join(p, 'theme-prints.json'))), uiF = path.join(dir, 'ui', 'printing.js');
+  if (!has('printPick') || !dd || !fs.existsSync(uiF)) return PRTX;
+  L.X.__u = JSON.parse(fs.readFileSync(path.join(dd, 'universes.json'), 'utf8')); L.X.__t = JSON.parse(fs.readFileSync(path.join(dd, 'theme-prints.json'), 'utf8')); L.X.setTimeout = () => 0;
+  L.run('UNI_IX = uniIndex(__u); UNI_TP = __t.cards;');
+  if (L.run('typeof esc') !== 'function') L.run('var esc = s => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")');
+  if (L.run('typeof prtCompute') !== 'function') vm.runInContext(fs.readFileSync(uiF, 'utf8'), L.X);
+  // a Spider-Man deck with one themed card: the first card (by name) priced $3 to $10 whose cheapest printing is NOT on theme but which has an on-theme printing
+  const sc = L.J(`(() => { const c = find(__n), th = deckThemeOf(UNI_IX, {commander: c.n, format: 'commander'}, c.oid);
+    const hit = LIB.filter(x => x.oid && UNI_TP[x.oid] && x.p != null && x.p >= 3 && x.p <= 10 && !isBasic(x.n) && !uniThemeKeys(UNI_IX, UNI_TP[x.oid], th).includes((x.sc || '') + '/' + (x.cn || '')) && uniThemeKeys(UNI_IX, UNI_TP[x.oid], th).length).sort((a, b) => a.n.localeCompare(b.n))[0];
+    return {th, n: hit.n, p: hit.p, key: (hit.sc || '') + '/' + (hit.cn || ''), keys: uniThemeKeys(UNI_IX, UNI_TP[hit.oid], th)}; })()`, {__n: PETER});
+  return PRTX = sc;
+}
+// the deck for the printing scenes: priced theme version = cheapest + extra cents; room: strict budget left in dollars (null = none)
+function prtScene(sc, extra, room, want){
+  L.run('PRT.px = new Map(); PRT.picks = new Map(); PRT.sig = new Map(); PRT.day = ""; prtCache()');
+  return L.J(`(() => { const k = __k, d = {id: 'p1', name: 'p1', format: 'commander', commander: __c, cards: [{n: __n, q: 1}], want: __w, dismissed: [], aims: []};
+    setCommander(d, __c); d.cards = [{n: __n, q: 1}]; d.want = __w;
+    if (__room != null){ const base = deckCost(d, new Set()); d.contract = Object.assign(archNew('balanced'), {printing: 'theme', budget: {limit: 'total', total: Math.round((base + __room) * 100) / 100, adherence: 'strict', measure: 'outOfPocket', tolerance: 0}}); }
+    else d.contract = Object.assign(archNew('balanced'), {printing: 'theme'});
+    const ch = Math.round(find(__n).p * 100); __keys.forEach((q, i) => PRT.px.set(q, {usd: ch + __x + i}));
+    const th = prtThemeOf(d); prtCompute(d, th);
+    const p = PRT.picks.get(d.id)[__n], P = prtPicks(d);
+    return {d, p, themeOk: !!th, room: prtRoom(d), chips: printChipsHtml(d, {n: __n}), buy: (d.want || []).map((w, i) => prtBuyHtml(d, i)), note: prtBuyNote(d), opts: (d.want || []).map(w => prtBuyOpts(d, w)), sum: printSummary(d)}; })()`,
+    {__k: null, __c: PETER, __n: sc.n, __w: want || [], __room: room, __keys: sc.keys, __x: extra});
+}
 // ---- 14-15: printings (needs every printing with its price) ----
-if (on(14)) out(R('S14-a', 14, 'PENDING', 'theme printing over budget: an off-theme printing is chosen and a chip says the theme version is over budget', 'the card data holds one printing per card (no per-printing prices); Phase 08'));
+if (on(14)){
+  const sc = prtLoad();
+  if (!sc) out(R('S14-a', 14, 'PENDING', 'theme printing over budget: an off-theme printing is chosen and a chip says the theme version is over budget', 'printing picks (engine/universes.js printPick, ui/printing.js) or the universe data not on this branch'));
+  else {
+    const over = prtScene(sc, 2000, 5), near = prtScene(sc, 30, null), c = Math.round(sc.p * 100);
+    ok('S14-a', 14, over.themeOk && over.p.why === 'cheapest' && over.p.use && over.p.use.key === sc.key && !sc.keys.includes(over.p.use.key) && over.p.chips.some(x => x.kind === 'theme-over' && x.diff >= 2000)
+      && /class="chip prt warn"[^>]*>Theme version \+\$20\.0\d</.test(over.chips) && /because the theme version is over budget/.test(over.sum.text) && over.sum.overBudget === 1
+      && near.p.why === 'theme' && sc.keys.includes(near.p.use.key) && near.p.chips.some(x => x.kind === 'on-theme') && !near.p.chips.some(x => x.kind === 'theme-over'),
+      'theme printing over budget: with $5 of strict budget left and the theme printing $20 dearer, the off-theme (cheapest) printing is chosen and the review row shows a "Theme version +$20" chip, the Confirm & Save line says it is over budget; within the slack and budget the theme printing is chosen instead',
+      sc.n + ' ($' + sc.p + ', theme keys ' + sc.keys.join(' ') + '; theme-version prices are synthetic: real cheapest + $20.00 / +$0.30). over: ' + over.p.why + ' ' + JSON.stringify(over.p.use) + ' chips ' + over.p.chips.map(x => x.text).join(', ') + ' | row html ' + over.chips.replace(/\s+/g, ' ').slice(0, 160) + ' | summary: ' + over.sum.text.slice(0, 160) + ' | near: ' + near.p.why + ' ' + near.p.chips.map(x => x.text).join(', '), {over: over.p, near: near.p});
+  }
+}
 if (on(15)){
   if (has('cartOf')){ // Build 126: the Buy List cart keeps a chosen printing and leaves out swaps that were never confirmed
     const c = L.J(`cartOf([{id:'A', name:'A', cards:[{n:'Sol Ring', q:1}, {n:'Llanowar Elves', q:1}], want:[{n:'Arcane Signet', q:1, pid:'x', ps:'Commander Masters', psc:'cmm', pcn:'378'}],
@@ -190,7 +261,17 @@ if (on(15)){
     ok('S15-b', 15, lines.includes('1 Arcane Signet [CMM] 378'), 'Buy List export keeps the exact printing the player chose', lines.join(' | '));
     ok('S15-c', 15, !(c.lines || []).some(x => x.n === 'Mind Stone'), 'pending (unconfirmed) swap options stay out of confirmed purchases', (c.lines || []).map(x => x.n).join(', '));
   }
-  out(R('S15-a', 15, 'PENDING', 'Buy List: cheapest vs on-theme printing per card, with the extra cost of the theme printing shown', 'Phase 08-09'));
+  { const sc = prtLoad();
+    if (!sc) out(R('S15-a', 15, 'PENDING', 'Buy List: cheapest vs on-theme printing per card, with the extra cost of the theme printing shown', 'Buy List printing choice (ui/printing.js prtBuyHtml) or the universe data not on this branch'));
+    else {
+      const w = [{n: sc.n, q: 2}], a = prtScene(sc, 450, null, w), b = prtScene(sc, 450, null, [{n: sc.n, q: 2, psc: sc.keys[0].split('/')[0], pcn: sc.keys[0].split('/')[1]}]);
+      const c = Math.round(sc.p * 100), cs = '$' + (c / 100).toFixed(2), ts = '$' + ((c + 450) / 100).toFixed(2), o = a.opts[0] || {}, h = a.buy[0] || '';
+      ok('S15-a', 15, o.cheapest === c && o.theme && o.theme.usd === c + 450 && o.diff === 450 && o.mode === 'cheapest'
+        && h.includes('Cheapest ' + cs) && h.includes('On theme ' + ts + ' (+$4.50)') && /data-v="0\|cheapest" aria-pressed="true"/.test(h) && a.note === ''
+        && b.opts[0] && b.opts[0].mode === 'theme' && /on-theme printings add \$9\.00/.test(b.note) && /data-v="0\|theme" aria-pressed="true"/.test(b.buy[0] || ''),
+        'Buy List "Added by you" row: a "Cheapest $x" button and an "On theme $y (+$z)" button per card; nothing added to the heading while the cheapest is chosen, and "on-theme printings add $..." (the extra cost for every copy) once the theme printing is chosen',
+        sc.n + ' x2: cheapest ' + cs + ', theme ' + ts + ' (theme price synthetic, +$4.50). row: ' + h.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|').slice(0, 120) + '; heading with the theme printing chosen: "' + b.note.trim() + '"', {opts: a.opts, note: b.note});
+    } }
 }
 
 // ---- 17: existing-deck optimisation is not destructive ----
@@ -207,7 +288,9 @@ if (on(17)){
 // ---- 18: conflicting or impossible requirements ----
 if (on(18)){
   const g = gen("Atraxa, Praetors' Voice", {tier: 'budget', budget: 15}), c = L.cost(g.d);
-  ok('S18-a', 18, c <= 15 || (g.d.conflicts && g.d.conflicts.length), 'an impossible $15 budget is either kept or reported as a conflict, never exceeded silently', '$' + c + ', ' + L.count(g.d) + ' cards, conflict report: ' + (g.d.conflicts ? 'yes' : 'none'), {cost: c}, 'GAP');
+  // the report the player sees: a generated deck opens in Review, whose Unresolved list (engine/review.js reviewSummary) names the overrun
+  const rvC = has('reviewSummary') ? L.J('reviewSummary(__d).conflicts || []', {__d: g.d}) : [], rvOver = rvC.filter(x => /over your .*budget by \$/i.test(x));
+  ok('S18-a', 18, c <= 15 || (g.d.conflicts && g.d.conflicts.length) || rvOver.length > 0, 'an impossible $15 budget is either kept or reported as a conflict, never exceeded silently', '$' + c + ', ' + L.count(g.d) + ' cards, conflict report: ' + (rvOver[0] || (g.d.conflicts ? 'yes' : 'none')), {cost: c}, 'GAP');
   if (has('archBudget')){ const b = gen("Atraxa, Praetors' Voice", {contract: K('balanced', {budget: {limit: 'total', total: 15, adherence: 'strict', measure: 'outOfPocket', tolerance: 0}})}), bc = L.cost(b.d), rep = (b.d.archLast || {}).budget || {};
     ok('S18-d', 18, bc <= 15 || rep.over > 0, 'Architect strict $15 budget: kept, or the overrun is reported (never silent)', '$' + bc + ', reported over $' + (rep.over || 0)); }
   const s = gen('Ghalta, Primal Hunger', {sets: ['spm'], setsMust: true}), f = L.facts(s.d), off = f.filter(x => !x.basic && x.sc !== 'spm');

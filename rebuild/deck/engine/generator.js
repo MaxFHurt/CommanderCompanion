@@ -909,6 +909,32 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
       cutCard(tmp, ws[0].c.n, 1);
       addCard(tmp, best.n, 1);
     }
+  // Re-cast targets floor (UP.rcMin, 7 Dec; v4reg S02-b): a deck aimed at the re-cast plan lives on cheap creatures worth replaying
+  // (mana value 3 or less, an enters or cast trigger of its own, net of its cost at least -1: plans.js recastNet). Below the
+  // floor, the weakest spell that is not ramp, a staple, a seed or such a target gives way to the best one the rules allow.
+  if (UP.rcMin && UP.ledger && d.format === 'commander' && (tmp.aims || []).includes('plan:recast') && typeof recastNet === 'function') {
+    const isT = c => /\bCreature\b/.test(frontType(c)) && (c.cmc || 0) <= 3 && planFacts(c).some(x => x.src !== 'y' && /^wens|^wcam[c-]/.test(x.code)) && recastNet(c) >= -1;
+    for (let i = 0; i < UP.rcMin; i++) {
+      const cs = tmp.cards.map(e => find(e.n)).filter(Boolean);
+      if (cs.filter(isT).length >= UP.rcMin) break;
+      const ctxR = ctxOf(tmp),
+        used = new Set(tmp.cards.map(e => norm(e.n)).concat([norm(tmp.commander || '')], tmp.partner ? [norm(tmp.partner)] : [])),
+        dis = new Set((tmp.dismissed || []).map(norm));
+      let best = null,
+        bs = -1e9;
+      for (const c of LIB) {
+        if (tags(c).land || !isT(c) || used.has(c._n) || dis.has(c._n) || !legalIn(c, tmp.format) ||
+          !c.ci.every(k => ctxR.ident.includes(k)) || !mustOk(c, tmp) || (ownOnly && ownOnly.size && !ownOnly.has(c._n))) continue;
+        const v = baseScore(c, tmp, ctxR).s;
+        if (v > bs) { bs = v; best = c; }
+      }
+      const ws = cs.filter(c => !tags(c).land && !tags(c).roles.has('ramp') && !isT(c) && !stapleOk.includes(c.n) &&
+        !seedSet.has(c._n) && !(sgHere && sgStr(c) >= UP.sGuard) && chainCutOk(tmp, c.n)).map(c => ({c, s: baseScore(c, tmp, ctxR).s})).sort((a, b) => a.s - b.s);
+      if (!best || !ws.length) break;
+      cutCard(tmp, ws[0].c.n, 1);
+      addCard(tmp, best.n, 1);
+    }
+  }
   const ctx = ctxOf(tmp),
     TH = themeCtx(tmp),
     used = new Set(tmp.cards.map(x => norm(x.n)));
@@ -1473,7 +1499,8 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
       delete nd.plan;
       nd.tier = fill;
       if (fill !== 'apex' && UP.tierPolish) yield* polishDeckG(nd, 0);
-      if (!arch && fill === 'budget' && nd.budget && nd.budget.total > 0) fitBudget(nd, nd.budget.total, ownAll || new Set());
+      // a total budget is kept at every price level, not only Budget (owner, 7 Dec: v4reg S06-mid "Fix as proposed")
+      if (!arch && nd.budget && nd.budget.total > 0) fitBudget(nd, nd.budget.total, ownAll || new Set());
     }
     // V4 Phase 05 (UP.gCombo): Combos Wanted takes a complete winning combo before the hard rules are checked on the result
     const combo = arch && fill && typeof gcWanted === 'function' ? gcWanted(nd) : null;
@@ -1492,6 +1519,7 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
         // then the checks practice games measure (being stuck on a colour, ways to win), a few swaps
         hg = healthFinish(nd, Object.assign({eval: true, max: 10}, ho));
       if (hf.length || hg.length || (hg.left || []).length) nd.healthFin = {swaps: hf.length + hg.length, left: hg.left || []};
+      if (arch && hf.length + hg.length) nd.archLast.budget = archBudget(nd, ownAll || new Set()); // the report matches the deck as finished
     }
     return {n, k};
   } finally {
