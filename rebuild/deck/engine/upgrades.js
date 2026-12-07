@@ -499,11 +499,11 @@ function recommend(d, swaps, fillOnly) {
       p.prot = p.roles.has('protect') || p.roles.has('counter');
       let mb = 0;
       p.roles.forEach(r => {
-        if (r in def) mb += 4;
+        if (r in def) mb += 4 + Math.max(0, gpJob(d, r, 1));
       });
       if (RN) {
-        if (p.fin) mb += 2 * UP.fin;
-        if (p.prot) mb += UP.fin * 0.75;
+        if (p.fin) mb += 2 * UP.fin + gpPull(d, 'competitive');
+        if (p.prot) mb += UP.fin * 0.75 + gpPull(d, 'protection');
       }
       p.ub = p.b.s + mb;
     });
@@ -534,16 +534,17 @@ function recommend(d, swaps, fillOnly) {
           b += 2 + Math.min(2, def[r] / 3);
           w = w || r;
         } else if (r in def && def[r] < 0) over = Math.max(over, -def[r]);
+        b += gpJob(d, r, def[r]); // V4 Phase 05 (UP.gPrio): a slider off the middle pulls its job harder
       });
       if (over && !b) b -= UP.over * Math.min(4, over);
       if (RN) {
         if (rdef.fin > 0 && isFinisher(c)) {
-          b += UP.fin * (1 + Math.min(1, rdef.fin / 3));
+          b += UP.fin * (1 + Math.min(1, rdef.fin / 3)) + gpPull(d, 'competitive');
           w = w || 'fin';
         }
         const r = tags(c).roles;
         if (rdef.prot > 0 && (r.has('protect') || r.has('counter'))) {
-          b += UP.fin * 0.75;
+          b += UP.fin * 0.75 + gpPull(d, 'protection');
           w = w || 'prot';
         }
       }

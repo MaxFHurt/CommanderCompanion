@@ -59,6 +59,11 @@ function geCard(c, d) {
   if (!col.length) return 0;
   return col.reduce((a, x) => a + GE_W[+s['WUBRG'.indexOf(x) + 2]], 0) / col.length;
 }
+// A land that always enters tapped
+function gpTapped(c) {
+  const o = c.o || '';
+  return /enters (?:the battlefield )?tapped\.|onto the battlefield tapped/i.test(o) && !/enters (?:the battlefield )?tapped unless/i.test(o);
+}
 // The terms a slider adds to a card's score that no existing weight carries (0 for every slider at 2).
 function gpCard(c, d, ctx) {
   const em = geCard(c, d);
@@ -70,7 +75,7 @@ function gpCard(c, d, ctx) {
   if (tg.land) {
     const b = g('manaBase');
     if (b && !isBasic(c.n)) {
-      if (/enters (?:the battlefield )?tapped\.|onto the battlefield tapped/i.test(o) && !/enters (?:the battlefield )?tapped unless/i.test(o)) s -= b * GP_K.base;
+      if (gpTapped(c)) s -= b * GP_K.base;
       else if ((o.match(/\{[WUBRG]\}/g) || []).filter((x, i, a) => a.indexOf(x) === i).length >= 2 || /mana of any (?:one )?color/i.test(o)) s += b * GP_K.base * 0.5;
     }
     return s;
@@ -89,6 +94,21 @@ function gpCard(c, d, ctx) {
     if (f && f.v) s += g('cmdSynergy') * GP_K.eng * f.v;
   }
   return s;
+}
+// The fill's pull toward a job's count (upgrades.js recommend, bonus): a few points, which a commander's play rates outweigh, so
+// with play data a raised count was never reached (7 Dec: removal stayed 9 of 12). A slider above 2 pulls its job's missing
+// cards in harder; below 2 it pushes cards past the count out harder. 0 at level 2.
+const GP_JOB = {draw: 'cardAdvantage', removal: 'interaction', wipe: 'interaction', ramp: 'speed'},
+  GP_PULL = 12; // points per slider step
+function gpJob(d, r, def) {
+  if (!gpOn(d) || !GP_JOB[r] || !def) return 0;
+  const l = gpLevel(d, GP_JOB[r]) - 2;
+  if (r === 'ramp' && l < 0) return 0; // mana is needed at any speed
+  return l > 0 && def > 0 ? GP_PULL * l : l < 0 && def < 0 ? GP_PULL * l : 0;
+}
+// The same pull for the ways to win and protection the fill keeps room for (competitive, protection sliders above 2)
+function gpPull(d, p) {
+  return gpOn(d) ? GP_PULL * Math.max(0, gpLevel(d, p) - 2) : 0;
 }
 // Role counts under the sliders (library.js targetsOf, Commander): draw by card advantage, removal and wipes by interaction,
 // ramp by speed (half as far: mana is needed at any speed). Kept inside the limits the play-rate targets use.
@@ -180,14 +200,14 @@ function gpSwapOk(d, cut, add) {
   if (!gpOn(d) || !gpSig(d).replace(/#e.*/, '')) return true;
   const a = find(cut),
     b = find(add);
-  if (!a || !b || tags(a).land || tags(b).land) return true;
+  if (!a || !b) return true;
+  if (tags(a).land || tags(b).land) return !(gpLevel(d, 'manaBase') > 2 && tags(b).land && gpTapped(b) && !(tags(a).land && gpTapped(a)));
   const A = analyze(d),
     ra = tags(a).roles,
     rb = tags(b).roles,
-    lv = p => gpLevel(d, p),
-    JOB = {draw: 'cardAdvantage', removal: 'interaction', wipe: 'interaction', ramp: 'speed'};
-  for (const r in JOB) {
-    const l = lv(JOB[r]);
+    lv = p => gpLevel(d, p);
+  for (const r in GP_JOB) {
+    const l = lv(GP_JOB[r]);
     if (l > 2 && ra.has(r) && !rb.has(r) && A.roles[r] - 1 < A.T[r]) return false;
     if (l < 2 && rb.has(r) && !ra.has(r) && A.roles[r] + 1 > A.T[r]) return false;
   }
@@ -195,6 +215,8 @@ function gpSwapOk(d, cut, add) {
   if (lv('protection') > 2 && prot(ra) && !prot(rb)) return false;
   if (lv('consistency') > 2 && ra.has('tutor') && !rb.has('tutor')) return false;
   if (lv('recovery') > 2 && GP_REC_RE.test(a.o || '') && !GP_REC_RE.test(b.o || '')) return false;
+  if (lv('competitive') > 2 && isFinisher(a) && !isFinisher(b)) return false;
+  if (lv('competitive') < 2 && isFinisher(b) && !isFinisher(a)) return false;
   if ((lv('speed') > 2 || lv('manaEfficiency') > 2) && (b.cmc || 0) > (a.cmc || 0)) return false;
   return true;
 }
@@ -372,6 +394,8 @@ function apexValid(d, own) {
   [...CORE].forEach(n => {
     const c = find(n);
     if (!c || d.cards.some(e => norm(e.n) === n) || !c.ci.every(z => ctx.ident.includes(z))) return;
+    // as the generator's own rule: Command Tower belongs in two or more colours, a staple marked coloured in any coloured deck
+    if (n === 'command tower' ? ctx.ident.length < 2 : !ctx.ident.length && STAPLES.some(([sn, col]) => col && norm(sn) === n)) return;
     if (!mustOk(c, d) || (ctx.cap !== Infinity && !underCap(c.p, d.tier || 'budget')) || (d.dismissed || []).some(x => norm(x) === n)) return;
     why.push('staple: ' + c.n);
   });
@@ -401,7 +425,22 @@ function apexShortlist(rows) {
     mine = ok.find(r => r.cand.kind === 'yours');
   if (!ok.length) return {a: null, b: null, rows: ok};
   if (mine) return {a: mine, b: ok.find(r => r !== mine) || null, rows: ok};
+  // Today's deck (the leading strategy) is the holder: it gives way only to a clear result in the games, never to a small
+  // edge in the reading alone (7 Dec: the games gave no clear answer for 5 of 8 commanders, and the first-ranked deck then
+  // won by default on margins under one point). A challenger must read at least as strong to get its games.
+  const lead = ok.find(r => r.cand.kind === 'lead');
+  if (lead) return {a: lead, b: ok.find(r => r !== lead && r.rank >= lead.rank) || null, rows: ok};
   return {a: ok[0], b: ok[1] || null, rows: ok};
+}
+// Who wins the shortlist. A clear result in the games decides. Without one the holder (a) stays, unless the challenger reads
+// stronger by APEX_EDGE points or more and suits the commander at least as well (7 Dec, with play data: Tatyova's "Lands
+// Matter" deck read 51.5 against 47.6 for today's deck, and twelve games could not tell them apart). A strategy the player
+// chose is never replaced: the other deck is offered instead (ui/apex.js). Returns 'a' | 'b'.
+const APEX_EDGE = 2;
+function apexDecide(S2, verdict) {
+  if (!S2.b || S2.a.cand.kind === 'yours' || verdict === 'a') return 'a';
+  if (verdict === 'b') return 'b';
+  return S2.b.rank - S2.a.rank >= APEX_EDGE && (S2.b.cand.fit || 0) >= (S2.a.cand.fit || 0) ? 'b' : 'a';
 }
 // The games stage. Two shortlisted decks sit at one table (the page fills the other seats with built-in precons), seats
 // rotating. A bot game often ends at the turn limit with nobody the winner, so each game is read as a pairing: which of the

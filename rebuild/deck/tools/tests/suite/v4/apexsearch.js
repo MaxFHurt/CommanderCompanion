@@ -59,6 +59,9 @@ const names = d => new Set(d.cards.map(e => e.n));
       games = Object.assign({n: GAMES, s: Math.round((Date.now() - t1) / 1000)}, tally, {pairA: pair.A, pairB: pair.B, tie: pair.tie, verdict});
       console.log('  games A vs B (+2 precons): ' + JSON.stringify(games));
     }
+    if (R.a != null) { const pick = r => r && {rank: r.rank, cand: r.cand}; X.__s2 = {a: pick(R.rows.find(r => r.cand.id === R.a)), b: pick(R.rows.find(r => r.cand.id === R.b))}; X.__v = games ? games.verdict : '';
+      const w = run('apexDecide(__s2, __v)'), k = X.__s2[w]; R.kept = k.cand.id;
+      console.log('  kept: ' + k.cand.id + ' ' + k.cand.label + (k.cand.id === 0 ? '  (today\'s deck)' : '  (replaces today\'s deck)')); }
     if (OUT) fs.appendFileSync(OUT, JSON.stringify({cmd: n, noedh: NOEDH, want: R.want, a: R.a, b: R.b, games, rows: R.rows.map(r => ({cand: r.cand, fin: r.fin, seen: r.seen, neutral: r.neutral, valid: r.valid, ms: r.ms, cards: r.d.cards.map(e => [e.n, e.q])}))}) + '\n');
   }
 })().catch(e => { console.error(e); process.exit(1); });

@@ -130,7 +130,7 @@ async function apexRun(nd, seeds, ownOnly, ownAll, fill) {
     }
   }
   const mine = S2.a.cand.kind === 'yours',
-    win = !mine && verdict === 'b' ? S2.b : S2.a,
+    win = apexDecide(S2, verdict) === 'b' ? S2.b : S2.a,
     other = win === S2.a ? S2.b : S2.a,
     stronger = mine && other && verdict === 'b'; // the player's strategy stays; the other one is offered
   for (const k in win.d) if (!APEX_KEEP.has(k)) nd[k] = win.d[k];
