@@ -405,6 +405,95 @@ const STAPLES = [
   ['Sol Ring', false],
   ['Arcane Signet', true]
 ];
+// Strong staples guard (idea stapleguard2, owner approved 6 Dec; extends the 6 Dec rule that critical staples are never lost):
+// in an Apex build at any price, the top-strength cards (card strength UP.sGuard or more across the strong decks of every
+// commander: tutors, free counterspells, fast mana, original dual lands) are protected. A card may take such a card's slot only
+// if this commander's players run it (play rate UP.sgInc or more) or it is strong itself (strength UP.sgStr or more).
+// Off (no check) for Budget and Mid, a total budget, other formats, or without the strength data. UP.sGuard 0 = as before.
+function sgStr(c) {
+  const v = c && typeof STRENGTH !== 'undefined' && STRENGTH.cards ? STRENGTH.cards.get(c._n) : null;
+  return v ? v[0] / 100 : 0;
+}
+function sgOn(d) {
+  return !!(
+    UP.sGuard &&
+    d &&
+    d.format === 'commander' &&
+    (d.tier || 'apex') === 'apex' &&
+    !(d.budget && typeof d.budget === 'object' && +d.budget.total > 0) &&
+    typeof STRENGTH !== 'undefined' &&
+    STRENGTH.cards &&
+    find(d.commander)
+  );
+}
+// The protected staples a deck lacks that its rules allow (legal, colours, set and other filters, not ruled out; own: only
+// these cards, when building from the collection), strongest first. [] where the guard is off. Also for the Apex search
+// (Phase 05), to drop or repair a candidate deck.
+function stapleMissing(d, own) {
+  if (!sgOn(d)) return [];
+  const ctx = ctxOf(d),
+    have = new Set(d.cards.map(e => norm(e.n)).concat([norm(d.commander)], d.partner ? [norm(d.partner)] : [])),
+    dis = new Set((d.dismissed || []).map(norm));
+  return LIB.filter(
+    c =>
+      !isBasic(c.n) &&
+      sgStr(c) >= UP.sGuard &&
+      !have.has(c._n) &&
+      !dis.has(c._n) &&
+      legalIn(c, d.format) &&
+      c.ci.every(k => ctx.ident.includes(k)) &&
+      mustOk(c, d) &&
+      !(own && own.size && !own.has(c._n))
+  ).sort((a, b) => sgStr(b) - sgStr(a));
+}
+// May card c give up its slot to a protected staple? Not when this commander's players run it, it is strong itself, or it is
+// protected too.
+function sgWeak(c, d) {
+  const s = sgStr(c);
+  if (s >= UP.sgStr || s >= UP.sGuard) return false;
+  let inc = 0;
+  try {
+    inc = strInc(c, d);
+  } catch (e) {}
+  return inc < UP.sgInc;
+}
+// Puts the missing protected staples back, each in place of the weakest card of its kind (spell for a spell, nonbasic land
+// for a land) that may give up its slot (sgWeak) and is not a seed, an owned card, a locked card or another staple, whose cut
+// takes no job below its target (unless the staple does that job) and breaks no kept game-plan chain. keep: names never cut.
+// Returns the swaps made.
+function stapleGuard(d, own, keep) {
+  const out = [];
+  if (!sgOn(d)) return out;
+  for (const s of stapleMissing(d, own)) {
+    if (UP.sgMax && out.length >= UP.sgMax) break;
+    if (d.cards.some(e => norm(e.n) === s._n)) continue;
+    const land = !!tags(s).land,
+      sr = tags(s).roles,
+      A = analyze(d),
+      cx = ctxOf(d);
+    const ws = d.cards
+      .map(e => ({e, c: find(e.n)}))
+      .filter(
+        ({e, c}) =>
+          c &&
+          !e.l &&
+          !!tags(c).land === land &&
+          !isBasic(c.n) &&
+          !CORE.has(c._n) &&
+          !(keep && keep.has(c._n)) &&
+          sgWeak(c, d) &&
+          ![...tags(c).roles].some(r => !sr.has(r) && A.roles[r] != null && A.T[r] != null && A.roles[r] <= A.T[r]) &&
+          chainCutOk(d, c.n, s.n)
+      )
+      .map(x => ({n: x.e.n, v: baseScore(x.c, d, cx).s}))
+      .sort((a, b) => a.v - b.v);
+    if (!ws.length) continue;
+    cutCard(d, ws[0].n, 1);
+    addCard(d, s.n, 1);
+    out.push({cut: ws[0].n, add: s.n});
+  }
+  return out;
+}
 function* buildPlanG(d, seeds, ownOnly, ownAll) {
   const tmp = JSON.parse(JSON.stringify(d));
   tmp.tier = d.planTier || 'apex'; // the setup pop-up plans at the deck's own price level; everything else at Apex
@@ -764,6 +853,15 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
     if (ws.length) cutCard(tmp, ws[0].c.n, 1);
     addCard(tmp, n, 1);
   });
+  // Strong staples guard (idea stapleguard2): a protected staple a plan card pushed out comes back (stapleGuard above). The
+  // player's seeds, owned cards and the core staples stay.
+  // only when the deck asked for is an Apex deck (genDeck's fill, else the setup pop-up's level; the Apex reference build always):
+  // Budget and Mid decks take stand-ins from this plan and stay as they were
+  const sgHere = !!UP.sGuard && d.format === 'commander' && (buildPlan.inRef || (d._fill || d.planTier || 'apex') === 'apex') && sgOn(tmp);
+  if (sgHere) {
+    const keep = new Set([...seedSet].concat(stapleOk.map(norm), ownOnly ? [...ownOnly] : []));
+    stapleGuard(tmp, ownOnly && ownOnly.size ? ownOnly : null, keep);
+  }
   // Ramp floor (V4 Phase 03, UP.rampFloor; owner, 6 Dec: critical cards and core ramp are never traded away): a Commander deck
   // keeps at least its ramp target. Below it, the weakest spell that is not ramp, a staple or a seed gives way to the best ramp
   // card the deck's rules allow. 0 = as before.
@@ -783,7 +881,7 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
         if (v > bs) { bs = v; best = c; }
       }
       const ws = tmp.cards.map(e => find(e.n)).filter(c => c && !tags(c).land && !tags(c).roles.has('ramp') && !stapleOk.includes(c.n) &&
-        !seedSet.has(c._n) && chainCutOk(tmp, c.n)).map(c => ({c, s: baseScore(c, tmp, ctxR).s})).sort((a, b) => a.s - b.s);
+        !seedSet.has(c._n) && !(sgHere && sgStr(c) >= UP.sGuard) && chainCutOk(tmp, c.n)).map(c => ({c, s: baseScore(c, tmp, ctxR).s})).sort((a, b) => a.s - b.s);
       if (!best || !ws.length) break;
       cutCard(tmp, ws[0].c.n, 1);
       addCard(tmp, best.n, 1);
@@ -906,6 +1004,8 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
         for (const k of ['m', 'b']) {
           const alt = S0[k];
           if (!alt || !chainCutOk(tmp, S0.a, alt)) continue;
+          // stapleguard2: a protected staple keeps its slot unless the stand-in may take it (players run it or it is strong)
+          if (sgHere && sgStr(find(S0.a)) >= UP.sGuard && sgWeak(find(alt), tmp)) continue;
           // UP.rampFloor: a stand-in that makes no mana may not take a ramp card's slot when ramp is at its target
           if (UP.rampFloor && find(S0.a) && tags(find(S0.a)).roles.has('ramp') && !(find(alt) && tags(find(alt)).roles.has('ramp'))) {
             const A = analyze(tmp);
@@ -1334,7 +1434,12 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
       ARCH_OWN = ownAll || new Set();
       want = archTypeCounts(ref, gov);
     }
-    nd.plan = yield* buildPlanG(nd, seeds || [], ownOnly, ownAll || new Set());
+    if (fill) nd._fill = fill;   // the level asked for (stapleguard2 guards Apex decks only)
+    try {
+      nd.plan = yield* buildPlanG(nd, seeds || [], ownOnly, ownAll || new Set());
+    } finally {
+      delete nd._fill;
+    }
     const n = nd.plan.reduce((s, x) => s + x.q, 0);
     let k = 0;
     if (fill) {
