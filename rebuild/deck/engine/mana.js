@@ -306,7 +306,7 @@ function fixSwaps(d, kind, o) {
       if (out.length >= n) break;
       const j = [...h.roles].find(r => JOBS.includes(r));
       const a = LIB.filter(
-        c => addOk(c) && !used.has(c._k) && !tags(c).land && (c.cmc || 0) <= 2 && (!j || tags(c).roles.has(j)) && evid(c)
+        c => addOk(c) && !used.has(c._k) && !tags(c).land && (c.cmc || 0) <= 2 && (!j || tags(c).roles.has(j)) && (j === 'ramp' || !tags(c).roles.has('ramp') || A.roles.ramp < T.ramp) && evid(c)   // past its ramp target a deck gets no more ramp for a curve swap (more ramp lowers its land target)
       )
         .map(c => ({c, v: val(c)}))
         .sort((x, y) => y.v - x.v)[0];
@@ -986,6 +986,68 @@ const HF_KIND = {Lands: 'landsUp', Ramp: 'ramp', Draw: 'draw', Removal: 'removal
 function healthFails(d, e) {
   return deckHealth(d, analyze(d), e).filter(x => (x.s === 'warn' || x.s === 'bad') && HF_KIND[x.k]);
 }
+// Mana base for 4-5 colour decks (idea manabase45, owner approved 7 Dec): one land at a time ran out of trades, and the
+// generator's cheap stand-ins left fetch lands with nothing to fetch (Jodah at Mid: four basic-land fetchers and one basic).
+// Each land is valued by the deck's colours it really makes (a basic fetcher: the colours of the basics in the deck), weighted
+// by how many of the deck's coloured pips need them, plus speed; the weakest lands give way to the best lands the deck's price
+// level allows, then practice games decide: the new mana base stays only if the deck is stuck on a colour less often.
+function manaBaseFix(d, o) {
+  o = o || {};
+  const ctx = ctxOf(d),
+    id = ctx.ident;
+  if (id.length < 4 || d.format !== 'commander') return [];
+  const own = o.own || new Set(),
+    keep = o.keep || new Set(),
+    pip = {};
+  d.cards.forEach(e => {
+    const c = find(e.n);
+    if (c && !tags(c).land) Object.entries(simCard(c, id).pips).forEach(([k, q]) => k.split('/').forEach(z => id.includes(z) && (pip[z] = (pip[z] || 0) + q * (e.q || 1))));
+  });
+  const tot = Object.values(pip).reduce((a, b) => a + b, 0) || 1,
+    basicCols = () => new Set(d.cards.filter(e => isBasic(e.n)).flatMap(e => [...landColors(find(e.n))])),
+    nBasic = () => d.cards.filter(e => isBasic(e.n)).reduce((a, e) => a + (e.q || 1), 0);
+  const val = c => {
+    const s = simCard(c, id);
+    let cols = [...landColors(c)].filter(z => id.includes(z));
+    if (s.fetch && s.fetchBasic) cols = nBasic() >= 6 ? cols.filter(z => basicCols().has(z)) : [];
+    const w = cols.reduce((a, z) => a + (pip[z] || 0) / tot, 0);
+    return w * 2 + Math.min(cols.length, 3) * 0.25 + (s.tapped ? 0 : s.cond ? 0.3 : 0.6);
+  };
+  const priceOk = c => own.has(c._n) || !d.tier || d.tier === 'apex' || c.p == null || underCap(c.p, d.tier);
+  const inDeck = new Set(d.cards.map(e => keyOf(e.n))),
+    dis = new Set((d.dismissed || []).map(keyOf));
+  const pool = LIB.filter(
+    c => tags(c).land && !isBasic(c.n) && !inDeck.has(c._k) && !dis.has(c._k) && legalIn(c, d.format) && c.ci.every(z => id.includes(z)) && mustOk(c, d) && priceOk(c) && [...landColors(c)].filter(z => id.includes(z)).length >= 2 && !simCard(c, id).fetch
+  )
+    .map(c => ({c, v: val(c)}))
+    .sort((a, b) => b.v - a.v)
+    .slice(0, 40);
+  const mine = d.cards
+    .filter(e => !e.l && !isBasic(e.n) && !keep.has(norm(e.n)) && !CORE.has(norm(e.n)))
+    .map(e => ({e, c: find(e.n)}))
+    .filter(x => x.c && tags(x.c).land && [...landColors(x.c)].some(z => id.includes(z)))
+    .map(x => Object.assign(x, {v: val(x.c)}))
+    .sort((a, b) => a.v - b.v);
+  const before = simulate(d, 400, 11).colourStuck,
+    saved = JSON.stringify(d.cards),
+    out = [];
+  let i = 0;
+  for (const x of mine) {
+    const b = pool[i];
+    if (!b || out.length >= (o.max || 8) || b.v < x.v + 0.35) break;
+    cutCard(d, x.e.n, 1);
+    addCard(d, b.c.n, 1);
+    out.push({cut: x.e.n, add: b.c.n, k: 'Mana'});
+    i++;
+  }
+  if (!out.length) return [];
+  const after = simulate(d, 400, 11).colourStuck;
+  if (after >= before - 0.01) {
+    d.cards = JSON.parse(saved);
+    return [];
+  }
+  return out;
+}
 function healthFinish(d, o) {
   o = o || {};
   if (!UP.hFin || d.format !== 'commander' || !find(d.commander)) return [];
@@ -1013,6 +1075,16 @@ function healthFinish(d, o) {
       let kind = HF_KIND[h.k];
       if (kind === 'landsUp' && A.lands > A.T.lands) kind = 'landsDown';
       if (kind === 'mana' && ctxOf(d).ident.length < 2) continue;
+      // 4-5 colours: the whole mana base at once (idea manabase45), once per finish
+      if (kind === 'mana' && !tried.has('mb45') && ctxOf(d).ident.length >= 4) {
+        tried.add('mb45');
+        const mb = manaBaseFix(d, {own, keep});
+        if (mb.length) {
+          out.push(...mb);
+          did = true;
+          break;
+        }
+      }
       let L = [];
       try {
         L = fixSwaps(d, kind, {n: 6});
