@@ -1346,9 +1346,11 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
     }
     // V4 Phase 05 (UP.gCombo): Combos Wanted takes a complete winning combo before the hard rules are checked on the result
     const combo = arch && fill && typeof gcWanted === 'function' ? gcWanted(nd) : null;
+    const overB = arch && fill && typeof gbEnforce === 'function' ? gbEnforce(nd) : []; // V4 Phase 05 (UP.gBracket)
     if (arch) {
       nd.archLast = archEnforce(nd); // hard rules checked on the finished deck; what was cut and any shortfall
       if (combo) nd.archLast.combo = combo;
+      if (overB.length) nd.archLast.bracket = overB;
       if (want) nd.archLast.floor = archTypeFloor(nd, want);
       nd.archLast.budget = archBudget(nd, ownAll || new Set()); // the contract's budget, at every price level
     }

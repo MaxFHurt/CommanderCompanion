@@ -45,7 +45,7 @@ function gpSig(d) {
 // Step 2a (UP.gEmph, off): colour emphasis. The Architect stores a level 0-4 per colour (0 = none); a spell gains by the mean
 // level of its colours, so the deck leans toward the emphasised colours and its lands follow the spells (manaPlan reads the
 // pips). Colourless cards and lands are not moved.
-const GE_W = [0, 0.75, 1.5, 2.5, 4];
+const GE_W = [0, 0.3, 0.6, 1, 1.5]; // (4 points at level 4 turned 9 blue spells into 40 of 63 in Atraxa, 7 Dec: far too strong)
 function geSig(d) {
   const e = UP.gEmph && d && d.contract && d.contract.v === 2 && d.contract.emphasis;
   if (!e) return '';
@@ -137,7 +137,7 @@ function gcWanted(d) {
     const miss = x.keys.filter(q => !have.has(q));
     if (!miss.length || miss.length > GC_MAX) continue;
     if (best && (miss.length > best.miss.length || (miss.length === best.miss.length && (x.decks || 0) <= (best.x.decks || 0)))) continue;
-    const cs = miss.map(q => IDX.get(q));
+    const cs = miss.map(q => find(x.names[x.keys.indexOf(q)]));
     if (!cs.every(okPiece)) continue;
     best = {x, miss, cs};
   }
@@ -164,4 +164,98 @@ function gcWanted(d) {
   cut.forEach(n => cutCard(d, n, 1));
   best.cs.forEach(c => addCard(d, c.n, 1));
   return {names: best.x.names.slice(), added: best.cs.map(c => c.n), cut};
+}
+// Step 1b (UP.gPrio): the strength finish keeps what the sliders asked for. strFinish (strength.js) swaps a generated deck
+// toward its strength build, which knows nothing of the sliders: measured on Korvold with play data (7 Dec), draw went
+// 8 / 7 / 10 and removal 9 / 9 / 9 across levels 0 / 2 / 4, where the build itself had made 7 / 10 / 15 and 5 / 8 / 13.
+// A swap is refused when it moves a job against its slider: a counted job (draw, removal, wipes, ramp) across its count, or a
+// raised slider's cards (protection, tutors, recursion, cheap plays) out for cards without them.
+function gpSwapOk(d, cut, add) {
+  if (!gpOn(d) || !gpSig(d).replace(/#e.*/, '')) return true;
+  const a = find(cut),
+    b = find(add);
+  if (!a || !b || tags(a).land || tags(b).land) return true;
+  const A = analyze(d),
+    ra = tags(a).roles,
+    rb = tags(b).roles,
+    lv = p => gpLevel(d, p),
+    JOB = {draw: 'cardAdvantage', removal: 'interaction', wipe: 'interaction', ramp: 'speed'};
+  for (const r in JOB) {
+    const l = lv(JOB[r]);
+    if (l > 2 && ra.has(r) && !rb.has(r) && A.roles[r] - 1 < A.T[r]) return false;
+    if (l < 2 && rb.has(r) && !ra.has(r) && A.roles[r] + 1 > A.T[r]) return false;
+  }
+  const prot = r => r.has('protect') || r.has('counter');
+  if (lv('protection') > 2 && prot(ra) && !prot(rb)) return false;
+  if (lv('consistency') > 2 && ra.has('tutor') && !rb.has('tutor')) return false;
+  if (lv('recovery') > 2 && GP_REC_RE.test(a.o || '') && !GP_REC_RE.test(b.o || '')) return false;
+  if ((lv('speed') > 2 || lv('manaEfficiency') > 2) && (b.cmc || 0) > (a.cmc || 0)) return false;
+  return true;
+}
+
+// Step 3 (UP.gBracket, off): the Architect's bracket is a hard rule (owner, 7 Dec: "Hard rule"). A deck set to bracket 1-3
+// takes no more Game Changers and extra-turn cards than the bracket allows (core.js BRACKETS), no mass land denial, and at
+// brackets 1-2 no card that completes a two-card winning combo. Brackets 4-5 limit nothing. The commanders count.
+function gbLimit(d) {
+  const k = d && d.contract,
+    b = UP.gBracket && k && k.v === 2 && d.format !== 'standard' ? +k.bracket : 0;
+  return b >= 1 && b <= 3 && BRACKETS[b] ? Object.assign({b}, BRACKETS[b]) : null;
+}
+function gbTwoCard(c, d) {
+  const L = typeof COMBOS !== 'undefined' && COMBOS.by ? COMBOS.by.get(c._k) : null;
+  if (!L || !L.length) return false;
+  const have = new Set((d.cards || []).map(e => keyOf(e.n)).concat([d.commander, d.partner].filter(Boolean).map(keyOf)));
+  return L.some(x => x.win && x.keys.length <= 2 && x.keys.every(q => q === c._k || have.has(q)));
+}
+// May this card join the deck under its bracket? (contract.js archOk; the card itself is not counted if already in)
+function gbOk(c, d) {
+  const B = gbLimit(d);
+  if (!B || !c || isBasic(c.n)) return true;
+  const turn = BTAGS.turns.has(c._n);
+  if (!B.mld && BTAGS.mld.has(c._n)) return false;
+  if (c.gc || turn) {
+    let gc = 0,
+      tn = 0;
+    (d.cards || [])
+      .map(e => find(e.n))
+      .concat([d.commander, d.partner].filter(Boolean).map(find))
+      .forEach(x => {
+        if (!x || x._k === c._k) return;
+        if (x.gc) gc++;
+        if (BTAGS.turns.has(x._n)) tn++;
+      });
+    if (c.gc && gc + 1 > B.gc) return false;
+    if (turn && tn + 1 > B.turns) return false;
+  }
+  if (B.b <= 2 && gbTwoCard(c, d)) return false;
+  return true;
+}
+// A finished deck brought under its bracket: while it is over, the weakest card over the limit goes (never locked, required
+// or a critical staple) and the deck is refilled under the same rule. Returns the names cut.
+function gbEnforce(d) {
+  const B = gbLimit(d),
+    out = [];
+  if (!B) return out;
+  const k = d.contract,
+    req = new Set((k.required || []).map(norm)),
+    ctx = ctxOf(d);
+  for (let i = 0; i < 40; i++) {
+    const bad = d.cards
+      .map(e => ({e, c: find(e.n)}))
+      .filter(r => r.c && !isBasic(r.c.n) && !r.e.l && !req.has(r.c._n) && !CORE.has(r.c._n) && !gbOk(r.c, d))
+      .sort((x, y) => baseScore(x.c, d, ctx).s - baseScore(y.c, d, ctx).s)[0];
+    if (!bad) break;
+    cutCard(d, bad.e.n, bad.e.q || 1);
+    out.push(bad.e.n);
+  }
+  if (out.length) fillDeck(d);
+  return out;
+}
+// What of an Architect contract a build depends on beyond the old deck fields: the reference-build cache key (score.js apexKey).
+// Found 7 Dec: a bracket 4 deck built after a bracket 3 deck of the same commander took the bracket 3 reference build, since
+// the key knew nothing of the contract. '' for a deck without an Architect contract, so old decks key exactly as before.
+function apexSigK(d) {
+  const k = d && d.contract;
+  if (!k || k.v !== 2) return '';
+  return JSON.stringify([k.sources || [], (k.collection || {}).level || 0, (k.combos || {}).mode || '', (k.excluded || []).length ? k.excluded : 0, (k.required || []).length ? k.required : 0, gbLimit(d) ? k.bracket : 0, gpSig(d)]);
 }
