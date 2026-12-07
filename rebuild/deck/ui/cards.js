@@ -25,10 +25,10 @@ function settingsHtml() {
     '<div class="panel" role="dialog" aria-label="Deck Builder settings" id="settings-pop"><div class="ph"><h2>Deck Builder settings</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
     // owner, 24 Oct ("is it possible to recover where we were?"): the engine from before the engine change (0.9.3) stays
     // selectable on this device; every version is also kept in the project history
-    '<section class="grp"><div class="ph"><h3>Upgrade engine</h3><small>This device</small></div><p class="note" style="margin:0;max-width:75ch">Which engine picks your upgrades and builds generated decks. <b>Current</b> reads every card’s rules and knows more deck plans. <b>Classic</b> picks the way the app did before the engine change (0.9.3). Your decks are not changed; the upgrade lists are worked out again.</p><div class="row">' +
+    '<section class="grp"><div class="ph"><h3>Upgrade engine</h3><small>This device</small></div><p class="note" style="margin:0;max-width:75ch">Which engine picks your upgrades and builds generated decks. <b>Current</b> reads every card’s rules and knows more deck plans. <b>Classic</b> picks the way the app did before the engine change. Your decks are not changed; the upgrade lists are worked out again.</p><div class="row">' +
     [
       ['new', 'Current'],
-      ['old', 'Classic (0.9.3)']
+      ['old', 'Classic']
     ]
       .map(
         ([k, label]) =>

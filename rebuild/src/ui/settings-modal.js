@@ -4,7 +4,7 @@ import { html, on } from './dom.js';
 import { openModal } from './modal.js';
 import { routePanel, routePanels } from './route-kit.js';
 import { loadSettings, saveSettings } from '../data/store.js';
-import { VERSION, BUILD_DATE } from '../version.js';
+import { VERSION, SHOWN_VERSION } from '../version.js';
 import { devReport, reportText } from '../net/corrections.js';
 import { toast } from './toast.js';
 import { backupSectionHtml, bindBackupSection } from './backup-section.js';
@@ -48,7 +48,7 @@ export function openSettings() {
             <span><strong>Dev report</strong><small>PIN protected. Every correction from every game, ready to copy.</small></span>
           </button>
         </div>
-        <p class="route-note">Commander Companion ${VERSION} • ${BUILD_DATE}</p>`, 'route-panel--form')
+        <p class="route-note">Commander Companion ${SHOWN_VERSION}</p>`, 'route-panel--form')
     ]),
     onMount(el, { close }) {
       on(el, 'click', '[data-guidance]', (event, button) => {

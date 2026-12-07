@@ -1,7 +1,7 @@
 import { html, setHtml, on } from '../dom.js';
 import { go } from '../../app/router.js';
 import { openDeckBuilder } from '../../data/deck-builder.js';
-import { VERSION } from '../../version.js';
+import { SHOWN_VERSION } from '../../version.js';
 import { loadRecord } from '../../data/store.js';
 import { TRACKER_SAVE_KEY } from '../../game/tracker.js';
 import { GAME_SAVE_KEY } from '../../game/save-keys.js';
@@ -85,7 +85,7 @@ export const landingScreen = {
             <button type="button" class="home__key" data-act="help">Help</button>
           </nav>
         </div>
-        <div class="landing__foot">Commander Companion • ${VERSION}</div>
+        <div class="landing__foot">Commander Companion • ${SHOWN_VERSION}</div>
         <button type="button" class="home__news" data-act="whatsnew" hidden>What's new</button>
       </main>`);
 
