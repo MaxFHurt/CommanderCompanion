@@ -383,21 +383,21 @@ function chainWhy(d, c) {
 // A commander that does one job of its plan itself (Anje loots: she discards and draws; Oloro gains life every upkeep) needs
 // few other cards doing that same job: without play data its decks ended with 24-28 looting and draw cards (Anje) or nearly
 // three times the life gain (Oloro) while finishers and payoffs fell. For each plan aim, the job families the commander does
-// from its own text (gives facts: gdcm discards, gdrm draws, glgm gains life …); a card is capped when every fact it has on that
-// plan is one of those families (cards that reward the job, w… facts, never are).
-function planSideCaps(d) {
-  const cmd = d && find(d.commander);
-  if (!cmd) return [];
-  const out = [];
-  for (const key of (d.aims || []).filter(isPlanAim)) {
-    const ch = chainsOn().find(x => 'plan:' + x.id === key);
-    if (!ch) continue;
-    const fam = new Set(planFacts(cmd).filter(f => f.src !== 'y' && f.code[0] === 'g' && (ch.E.test(f.code) || ch.P.test(f.code))).map(f => f.code.slice(0, 4)));
-    if (fam.size) out.push({key, ch, fam});
-  }
-  return out;
+// from its own text (gives facts: gdcm discards, gdrm draws, glgm gains life …); a card only doing those jobs on that plan
+// (every fact it has there is one of those families; cards that reward the job, w… facts, never are) fits the plan aim at
+// UP.planSide of its match (baseScoreRaw), so the slots go to the plan's other side, its payoffs and finishers.
+const PSF = new Map();
+function planSideFam(cmd, key) {
+  const k = (cmd && cmd._k) + '|' + key + '|' + (UP.planRead ? 1 : 0) + (UP.ledWant ? 2 : 0);
+  if (PSF.has(k)) return PSF.get(k);
+  const ch = cmd && chainsOn().find(x => 'plan:' + x.id === key);
+  const fam = ch ? new Set(planFacts(cmd).filter(f => f.src !== 'y' && f.code[0] === 'g' && (ch.E.test(f.code) || ch.P.test(f.code))).map(f => f.code.slice(0, 4))) : new Set();
+  const x = fam.size ? {key, ch, fam} : null;
+  PSF.set(k, x);
+  return x;
 }
 function planSideCapped(c, x) {
+  if (!x) return false;
   const f = planFacts(c).filter(y => y.src !== 'y' && (x.ch.E.test(y.code) || x.ch.P.test(y.code)));
   return f.length > 0 && f.every(y => x.fam.has(y.code.slice(0, 4)));
 }

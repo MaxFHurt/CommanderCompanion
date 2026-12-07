@@ -235,7 +235,9 @@ function baseScoreRaw(c, d, ctx, CARDS) {
     kT = thinE ? UP.thT : 1,
     kS = thinE ? UP.thS : 1;
   (d.aims || []).forEach((a, i) => {
-    const m = matchAim(c, a, ctx.tribe);
+    let m = matchAim(c, a, ctx.tribe);
+    // UP.planSide (idea planside): without play data, a card doing only the plan job the commander does itself counts less
+    if (m && UP.planSide && thinE && isPlanAim(a) && ctx.cmd && typeof planSideFam === 'function' && planSideCapped(c, planSideFam(ctx.cmd, a))) m *= UP.planSide;
     if (m) {
       s += kA * AIM_K * (AIM_W[i] || 1) * m;
       if (m >= 0.7) {
@@ -414,7 +416,10 @@ function recommend(d, swaps, fillOnly) {
     def = {};
   for (const r in A.roles) def[r] = T[r] - A.roles[r];
   // Filling or generating a Commander deck: it also needs ways to win and to protect them (see routeNeeds).
-  const RN = fillOnly && UP.fin && d.format === 'commander' ? (ctx.edh ? routeNeeds(ctx.edh) : null) || (UP.rnDef && UP.stratOpt ? {fin: UP.rnFin, prot: UP.rnProt} : null) : null,
+  // UP.planSide (idea planside): a commander doing one job of its plan itself, without play data, keeps room for finishers and
+  // protection too (UP.psFin, UP.rnProt), so the slots the same-job cards leave go to ways to win
+  const psN = UP.planSide && UP.psFin && !ctx.edh && ctx.cmd && typeof planSideFam === 'function' && (d.aims || []).some(a => isPlanAim(a) && planSideFam(ctx.cmd, a)),
+    RN = fillOnly && UP.fin && d.format === 'commander' ? (ctx.edh ? routeNeeds(ctx.edh) : null) || (UP.rnDef && UP.stratOpt ? {fin: UP.rnFin, prot: UP.rnProt} : psN ? {fin: UP.psFin, prot: UP.rnProt} : null) : null,
     rdef = {fin: 0, prot: 0};
   if (RN) {
     const cs = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land);
@@ -2205,13 +2210,14 @@ const UP = {
   ledger: 1, // ON (owner 6 Dec 21:50: "Switch it on in the next build") // V4 Phase 03 chunk 3 (owner approved 6 Dec; design https://claude.ai/artifact/Wu86NsFdqKake9Ap1vRBR6 section 5): returning your own permanents is a cost, weighed by a ledger (plans.js ledgerOf); a commander's granted alternative cost (web-slinging) supplies its own fuel; 0 = chains as before
   stratOpt: 1, // ON (owner 6 Dec 21:50: "Switch it on in the next build") // V4 Phase 03 chunk 5 (owner approved 6 Dec): a new deck's aims lead with the commander's strongest strategy options read from its own text on every face (plans.js strategyOptions; needs UP.ledger); 0 = aims as before
   stratPayN: 3, // ON (owner 6 Dec 21:50: "Switch it on in the next build") // V4 Phase 03: stratPay used when the commander has no play data (3 lets a payoff commander's engine lead its aims); 0 = stratPay
-  planSide: 8, // ON (owner approved idea planside 6 Dec): without play data, at most 8 cards doing only the plan job the commander does itself (generator.js, plans.js planSideCaps); 0 = as before
+  planSide: 0.5, // ON (owner approved idea planside 6 Dec): without play data, a card doing only the plan job the commander does itself fits that plan aim at half its match (upgrades.js baseScoreRaw, plans.js planSideFam); 0 = as before
   ledWant: 1, // ON (owner approved idea ledgerwant 6 Dec): returning the cards you discarded (Shadow of the Grave) is a discard payoff (plans.js planFacts); 0 = as before
   karoo: 1, // ON (owner 6 Dec 23:58, idea ledgerwant): practice games play bounce lands (two mana, return a land; practice.js simCard); 0 = as before
   planRead: 1, // ON (owner approved idea planread 6 Dec): drawback text stops counting as plan cards (plans.js planReadFix, PR_X); 0 = as before
   rampFloor: 1, // ON (owner 6 Dec 21:50: "Switch it on in the next build") // V4 Phase 03: a generated Commander deck keeps at least its ramp target (generator ramp floor); 0 = as before
   rnDef: 0, // V4 Phase 03: with stratOpt on and no play data, keep room for finishers and protection (rnFin/rnProt); 0 = as before
   rnFin: 4,
+  psFin: 8, // UP.planSide: finishers kept in a no-play-data deck whose commander does one job of its plan itself (recommend RN)
   rnProt: 8,
   stratPay: 2, // strength of a commander that repeatedly pays off its own deck's cards (3 would lead the aims: measured 6 Dec, Tatyova and Kozilek lost players' agreement with play data; 2 = only engines and grants lead)
   ledCard: 3, // ledger rates in mana: a card in hand, a token, 1 life, a turn a recast creature cannot attack or block (owner approved as starting points, 6 Dec)
