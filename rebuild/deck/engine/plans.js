@@ -391,7 +391,9 @@ function planSideFam(cmd, key) {
   const k = (cmd && cmd._k) + '|' + key + '|' + (UP.planRead ? 1 : 0) + (UP.ledWant ? 2 : 0);
   if (PSF.has(k)) return PSF.get(k);
   const ch = cmd && chainsOn().find(x => 'plan:' + x.id === key);
-  const fam = ch ? new Set(planFacts(cmd).filter(f => f.src !== 'y' && f.code[0] === 'g' && (ch.E.test(f.code) || ch.P.test(f.code))).map(f => f.code.slice(0, 4))) : new Set();
+  // (sacrifice is left out: a commander that sacrifices on attack, Korvold, still wants every outlet and fodder card it can get,
+  // measured 6-7 Dec: capping them cost Korvold 15 points of routes)
+  const fam = ch ? new Set(planFacts(cmd).filter(f => f.src !== 'y' && f.code[0] === 'g' && !/^gsc/.test(f.code) && (ch.E.test(f.code) || ch.P.test(f.code))).map(f => f.code.slice(0, 4))) : new Set();
   const x = fam.size ? {key, ch, fam} : null;
   PSF.set(k, x);
   return x;
