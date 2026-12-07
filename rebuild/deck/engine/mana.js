@@ -298,7 +298,7 @@ function fixSwaps(d, kind, o) {
   }
   if (kind === 'curve') {
     const hi = spells
-      .filter(x => (x.c.cmc || 0) >= 5 && ![...x.roles].some(r => JOBS.includes(r) && short(r)))   // a card with no job can go (it was always kept: short('x'))
+      .filter(x => (x.c.cmc || 0) >= 5 && ![...x.roles].some(r => JOBS.includes(r) && short(r)) && !isFinisher(x.c))   // a way to win stays (Anje: the curve fix took Archon of Cruelty)   // a card with no job can go (it was always kept: short('x'))
       .sort((a, b) => a.v - (a.c.cmc || 0) - (b.v - (b.c.cmc || 0)));
     const out = [];
     const used = new Set();
@@ -1094,12 +1094,12 @@ function healthFinish(d, o) {
       }
       let L = [];
       try {
-        L = fixSwaps(d, kind, {n: 6});
+        L = fixSwaps(d, kind, {n: 10});
         // stuck on a colour with no land left to trade: one more land that makes the deck's colours, for a spell it can spare
         if (kind === 'mana' && !L.some(x => !tried.has(x.cut + '>' + x.add)) && A.lands <= A.T.lands + 2) L = fixSwaps(d, 'landsUp', {n: 6});
       } catch (err) {}
       const spent = B && B.total != null ? deckCost(d, own) : 0;
-      const p = L.find(
+      const C = L.filter(
         x =>
           entryOf(d, x.cut) &&
           (isBasic(x.add) || !entryOf(d, x.add)) &&
@@ -1109,17 +1109,22 @@ function healthFinish(d, o) {
           !tried.has(x.cut + '>' + x.add) &&
           (!B || B.total == null || spent - price(x.cut) + price(x.add) <= B.limit + 0.005 || price(x.add) <= price(x.cut))
       );
-      if (!p) continue;
-      tried.add(p.cut + '>' + p.add);
+      // the first swap (best first) that doesn't make more checks fail; one that does is taken back and the next one tried
+      // (with practice games, measured again on the deck as swapped), at most four tries a check
       const before = healthFails(d, e).length;
-      cutCard(d, p.cut, 1);
-      addCard(d, p.add, 1);
-      // a swap that makes another check fail is taken back (the role and land checks; practice-game checks are measured next turn)
-      if (healthFails(d, e).length > before) {
-        cutCard(d, p.add, 1);
-        addCard(d, p.cut, 1);
-        continue;
+      let p = null;
+      for (const x of C.slice(0, 4)) {
+        tried.add(x.cut + '>' + x.add);
+        cutCard(d, x.cut, 1);
+        addCard(d, x.add, 1);
+        if (healthFails(d, o.eval ? evaluateDeck(d) : e).length <= before) {
+          p = x;
+          break;
+        }
+        cutCard(d, x.add, 1);
+        addCard(d, x.cut, 1);
       }
+      if (!p) continue;
       out.push({cut: p.cut, add: p.add, k: h.k});
       did = true;
       break;
