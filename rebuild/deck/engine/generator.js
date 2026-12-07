@@ -461,7 +461,7 @@ function stapleMissing(d, own) {
 }
 // May card c give up its slot to a protected staple? Not when this commander's players run it, it is strong itself, or it is
 // protected too.
-function sgWeak(c, d, incMax) {
+function sgWeak(c, d, incMax, st) {
   const s = sgStr(c);
   if (s >= UP.sgStr || s >= UP.sGuard) return false;
   if (UP.lfRep && isBounceLand(c) && landfallDeck(d)) return false; // a landfall deck's bounce land (UP.lfRep) keeps its slot
@@ -469,7 +469,22 @@ function sgWeak(c, d, incMax) {
   try {
     inc = strInc(c, d);
   } catch (e) {}
-  return inc < (incMax || UP.sgInc);
+  if (inc < (incMax || UP.sgInc)) return true;
+  // UP.sgW (idea staplecuts, owner approved 7 Dec): past the fixed play-rate bar, the staple st is weighed against the card:
+  // it may take the slot when UP.sgW x (staple's strength - card's strength) is more than (card's play rate - staple's play
+  // rate) with this commander, unless the card completes a short combo in the deck. 0 = the fixed bar alone (as before).
+  if (!UP.sgW || !st) return false;
+  let si = 0;
+  try {
+    si = strInc(st, d);
+  } catch (e) {}
+  return UP.sgW * (sgStr(st) - s) > inc - si && !sgCombo(c, d);
+}
+// Does card c complete a combo of four cards or fewer whose other pieces are all in deck d (or its commanders)?
+function sgCombo(c, d) {
+  if (typeof COMBOS === 'undefined' || !COMBOS.list || !COMBOS.list.length) return false;
+  const have = new Set(d.cards.map(e => keyOf(e.n)).concat([keyOf(d.commander || '')], d.partner ? [keyOf(d.partner)] : []));
+  return (COMBOS.by.get(c._k) || []).some(x => x.keys.length <= 4 && x.keys.every(k => k === c._k || have.has(k)));
 }
 // Puts the missing protected staples back, each in place of the weakest card of its kind (spell for a spell, nonbasic land
 // for a land) that may give up its slot (sgWeak) and is not a seed, an owned card, a locked card or another staple, whose cut
@@ -500,7 +515,7 @@ function stapleGuard(d, own, keep) {
           !isBasic(c.n) &&
           !CORE.has(c._n) &&
           !(keep && keep.has(c._n)) &&
-          sgWeak(c, d, incMax) &&
+          sgWeak(c, d, incMax, s) &&
           ![...tags(c).roles].some(r => !sr.has(r) && A.roles[r] != null && A.T[r] != null && A.roles[r] <= A.T[r]) &&
           chainCutOk(d, c.n, s.n)
       )

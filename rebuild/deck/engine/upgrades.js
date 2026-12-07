@@ -2276,6 +2276,7 @@ const UP = {
   sPick: 0, // roadmap 6.1 (off: sweep 22 Nov sPow 0.7 in the picks dropped the upgrade benchmark tuneall 0.167 -> 0.076, test 0.220 -> 0.007): 1 = sPow / sSpd / sInt also change the picks (strength builds, the finish, upgrade rows); 0 = the score's reading only
   lfRep: 1, // ON (owner 7 Dec: "On, and keep Lotus Petal too") idea landfallreplay: in a landfall deck a bounce land counts as untapped, may pass the nonbasic room and gets this for the replayed land's extra landfall trigger (generator.js manaBase); 0 = as before
   sgInc2: 0.25, // ON (owner 7 Dec: "On, and keep Lotus Petal too") with lfRep: in a landfall deck the staples guard may make one cut per bounce land among cards under this play rate once none under sgInc may go (idea landfallreplay); 0 = as before
+  sgW: 0, // idea staplecuts (owner approved 7 Dec; OFF until measured): the staples guard weighs a staple against the card it would replace (strength gap x sgW against play-rate gap; generator.js sgWeak); 0 = fixed play-rate bar only
   lfRepN: 6, // with lfRep: landfall cards in the deck that make it a landfall deck when the commander has no landfall
   qCmd: 0, // ideas/scorebias (OFF: owner, 6 Dec, "Keep it off" after seeing the numbers, V4/scorebias.md): 0.4 or 0.5 = with play data, the plain score's card quality also counts a spell this commander's players run (score.js qcVal: the best of overall play, strength, and qCmd x its play rate here); 0 = the score before
   qCmdK: 0.3, // with qCmd: the share of this commander's players at which a card counts in full
