@@ -2209,6 +2209,10 @@ const UP = {
   ledWant: 1, // ON (owner approved idea ledgerwant 6 Dec): returning the cards you discarded (Shadow of the Grave) is a discard payoff (plans.js planFacts); 0 = as before
   karoo: 1, // ON (owner 6 Dec 23:58, idea ledgerwant): practice games play bounce lands (two mana, return a land; practice.js simCard); 0 = as before
   planRead: 1, // ON (owner approved idea planread 6 Dec): drawback text stops counting as plan cards (plans.js planReadFix, PR_X); 0 = as before
+  sGuard: 0.85, // idea stapleguard2 (owner approved 6 Dec): in an Apex build, cards of strength 0.85+ (tutors, free counterspells, fast mana, original duals) are protected; a card takes such a slot only if this commander's players run it (sgInc) or it is strong itself (sgStr) (generator.js stapleGuard); 0 = as before
+  sgInc: 0.2,
+  sgStr: 0.4,
+  sgMax: 15, // at most this many staples put back per deck, strongest first (15 measured 7 Dec: shown +3.8 on the 8 no-data Apex decks; 8: +3.1; no limit: +4.1); 0 = no limit
   rampFloor: 1, // ON (owner 6 Dec 21:50: "Switch it on in the next build") // V4 Phase 03: a generated Commander deck keeps at least its ramp target (generator ramp floor); 0 = as before
   rnDef: 0, // V4 Phase 03: with stratOpt on and no play data, keep room for finishers and protection (rnFin/rnProt); 0 = as before
   rnFin: 4,
