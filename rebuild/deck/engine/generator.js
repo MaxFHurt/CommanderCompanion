@@ -1443,6 +1443,9 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
     const n = nd.plan.reduce((s, x) => s + x.q, 0);
     let k = 0;
     if (fill) {
+      // the plan's three price levels stay with the deck (owner, 7 Dec: the cheaper versions must still show): each slot's
+      // Apex card with its Mid and Budget stand-ins, read by ui/cheaper.js (Cheaper versions, a card's cheaper pick)
+      nd.tierAlts = nd.plan.filter(x => !x.basic && x.a && ((x.m && x.m !== x.a) || (x.b && x.b !== x.a))).map(x => [x.a, x.m || '', x.b || '']);
       k = planAll(nd, fill);
       delete nd.plan;
       nd.tier = fill;

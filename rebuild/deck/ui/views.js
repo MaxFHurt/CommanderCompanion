@@ -215,6 +215,7 @@ function viewDecks() {
       (narrow ? tb('build', 'Build') : '') +
       (canReview ? tb('review', 'Review' + (reviewCounts(od).todo + reviewCounts(od).new ? ' <em>' + (reviewCounts(od).todo + reviewCounts(od).new) + '</em>' : '')) : '') +
       tb('list', 'Decklist <em>' + A.size + '</em>') +
+      (typeof versionsPanel === 'function' && verOk(od) ? tb('ver', 'Versions') : '') +
       tb('stats', 'Build stats') +
       tb(
         'up',
@@ -236,6 +237,8 @@ function viewDecks() {
         ? reviewPanel(od, A)
         : tab === 'build'
         ? build.replace('<section class="panel aimp">', '<div class="inpane">').replace(/<\/section>$/, '</div>')
+        : tab === 'ver' && typeof versionsPanel === 'function'
+          ? '<div class="inpane vpane">' + versionsPanel(od) + '</div>'
         : tab === 'up'
           ? upPanel(od, A)
           : tab === 'stats'

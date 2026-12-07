@@ -863,11 +863,14 @@ const hp = await page.evaluate(async () => { const keep = S.syncRecs; S.syncRecs
   out.ok = out.each.every(x => x.best || x.none);
   out.noLosers = [...POPFIX.G.values()].every(g => g.L.every(p => p.dScore == null || p.dScore >= 0));
   const sw = document.querySelector('#modal .hopt.best [data-act="pfix-swap"]');
-  if (sw) { const [k, i] = sw.dataset.v.split('|'), p = POPFIX.G.get(k).L[+i]; out.p = p.cut + ' -> ' + p.add; sw.click(); await new Promise(r => setTimeout(r, 300));
+  // owner, 7 Dec: the cheapest fix leads each section, dearer ones follow only as stronger upgrades
+  const pOf = v => { const [k, i] = v.split('|'), g = POPFIX.G.get(k); return i === 'now' ? g.now : g.L[+i]; }, own = ownSet(), cost = p => own.has(norm(p.add)) ? 0 : ((find(p.add) || {}).p ?? 1e6);
+  out.cheapFirst = B().every(b => { const P = [...b.querySelectorAll('[data-act="pfix-swap"]')].map(x => pOf(x.dataset.v)); return P.every((p, j) => !j || (cost(p) > cost(P[0]) && (p.dScore ?? 0) >= (P[0].dScore ?? 0))); });
+  if (sw) { const [k] = sw.dataset.v.split('|'), p = pOf(sw.dataset.v); out.p = p.cut + ' -> ' + p.add; sw.click(); await new Promise(r => setTimeout(r, 300));
     out.swapped = !entryOf(d, p.cut) && !!entryOf(d, p.add); out.back = !$('#modal').hidden && !!document.querySelector('#modal .deckpop');
     doSwap(d, {cut: p.add, add: p.cut, q: 1}, 0); touch(); }
   $('#modal').hidden = true; S.syncRecs = keep; render(); return out; });
-T('UI-HPOP-01', 'Health pop-up: one section per problem with its fixes in place (best fix, options, for now), Swap works there', hp.secs > 0 && hp.done && hp.ok && hp.noLosers && (hp.p ? hp.swapped && hp.back : true), JSON.stringify(hp).slice(0, 900));
+T('UI-HPOP-01', 'Health pop-up: one section per problem with its fixes in place (cheapest fix first, stronger dearer fixes after), Swap works there', hp.secs > 0 && hp.done && hp.ok && hp.noLosers && hp.cheapFirst && (hp.p ? hp.swapped && hp.back : true), JSON.stringify(hp).slice(0, 900));
 } catch (e) { QUIET = false; T('UI-HPOP-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B103-01')) { try { if (SHARD) await RESET();
 // 54. Build 103: the Upgrades list takes spare lands only when the deck runs more than its target, one row per extra land

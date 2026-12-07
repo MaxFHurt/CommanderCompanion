@@ -3195,34 +3195,69 @@ function popFixFill(d) {
   };
   setTimeout(step, 30);
 }
-// One section's fixes: the best swap, up to two other options, and the "for now" card, each with its own Swap button.
+// Cheapest fix first (owner, 7 Dec: "fixing deck health issues should be offered at the lowest cost fix possible with more
+// expensive options offered as meaningful upgrade suggestions"): of the fixes found (cands [{p, i}]), the one that costs least to
+// get (a card you own costs nothing) leads; a dearer fix is kept only when it does more than every cheaper one shown, as an upgrade.
+function fixCost(p, own) {
+  const a = find(p.add);
+  return own.has(norm(p.add)) ? 0 : a && a.p != null ? a.p : 1e6;
+}
+// The deck's budget (owner, 7 Dec: "health fixes should respect the deck's budget"): the per-card price level is already kept by
+// fixSwaps (d.tier); a total budget (contract or generated Budget deck) is checked here: x.over = dollars past it after the swap.
+function fixOrder(cands, own, d) {
+  const C = cands.filter(x => x.p && (x.p.dScore == null || x.p.dScore >= 0)).map(x => Object.assign({c: fixCost(x.p, own)}, x));
+  if (!C.length) return [];
+  let B = null;
+  try {
+    B = d && typeof reviewBudget === 'function' ? reviewBudget(d, own) : null;
+  } catch (e) {}
+  C.forEach(x => {
+    const cut = find(x.p.cut),
+      after = B && B.total != null ? B.spent + x.c - (cut && !own.has(cut._n) && cut.p != null ? cut.p : 0) : null;
+    x.over = after != null && after > B.limit + 0.005 && x.c > 0 ? Math.round((after - B.limit) * 100) / 100 : 0;
+  });
+  const sc = x => (x.p.dScore == null ? -1e9 : x.p.dScore);
+  // the recommended fix: the cheapest that keeps the deck in its budget (the cheapest of all when none does)
+  C.sort((a, b) => !!a.over - !!b.over || a.c - b.c || sc(b) - sc(a));
+  const out = [Object.assign(C[0], {role: 'cheap'})];
+  let top = sc(C[0]);
+  C.slice(1)
+    .filter(x => x.c > out[0].c)
+    .sort((a, b) => a.c - b.c)
+    .forEach(x => {
+      if (sc(x) > top + 0.005) {
+        out.push(Object.assign(x, {role: 'up'}));
+        top = sc(x);
+      }
+    });
+  return out;
+}
+const fixOverTag = x => (x.over ? ' <span class="chip warn">$' + x.over.toFixed(2) + ' over your budget</span>' : '');
+// One section's fixes: the cheapest fix first, then the dearer fixes that do more (upgrades), each with its own Swap button.
 function popFixRows(d, k, g) {
   const L = g.L.slice(0, 3),
     own = ownSet();
   if (!L.length) return '<p class="note" style="margin:0">No swap raises the deck score for this right now.</p>';
-  const one = (p, i, lab) => {
+  const one = (p, i, lab, first, x) => {
     const a = find(p.add);
     return (
-      '<div class="hopt' + (i === 0 ? ' best' : '') + '"><span class="hl">' + lab + '</span>' +
+      '<div class="hopt' + (first ? ' best' : '') + '"><span class="hl">' + lab + '</span>' +
       '<span class="hsx"><button class="lnk" data-act="card" data-n="' + esc(p.cut) + '">' + esc(p.cut) + '</button> → ' +
       '<button class="lnk" data-act="card" data-n="' + esc(p.add) + '"><b>' + esc(p.add) + '</b></button>' +
-      ' <em>' + money(a) + '</em>' + (own.has(norm(p.add)) ? ' <span class="chip good">You own this</span>' : '') +
+      ' <em>' + money(a) + '</em>' + (own.has(norm(p.add)) ? ' <span class="chip good">You own this</span>' : '') + fixOverTag(x || {}) +
       (p.dScore != null ? ' ' + fixChip(p) : '') + '</span>' +
-      '<button class="btn ' + (i === 0 ? 'pri ' : '') + 'sm" data-act="pfix-swap" data-v="' + esc(k) + '|' + i + '">Swap</button></div>'
+      '<button class="btn ' + (first ? 'pri ' : '') + 'sm" data-act="pfix-swap" data-v="' + esc(k) + '|' + i + '">Swap</button></div>'
     );
   };
-  const n = g.now;
+  const O = fixOrder(L.map((p, i) => ({p, i})).concat(g.now ? [{p: g.now, i: 'now'}] : []), own, d);
+  if (!O.length) return '<p class="note" style="margin:0">No swap raises the deck score for this right now.</p>';
   return (
-    L.map((p, i) => one(p, i, i === 0 ? 'Best fix' : 'Option ' + (i + 1))).join('') +
-    (n
-      ? one(n, 'now', n.now === 'own' ? 'For now' : 'For now · cheap') +
-        '<small class="why">' +
-        (n.dScore != null && L[0].dScore != null && n.dScore >= L[0].dScore
-          ? 'Does about as much as ' + esc(L[0].add) + (n.now === 'own' ? ', and you already own it.' : ' for less.')
-          : 'Not as good as ' + esc(L[0].add) + ', but better than ' + esc(n.cut) + ' until you get it.') +
-        '</small>'
-      : '') +
-    ''
+    O.map((x, j) =>
+      one(x.p, x.i, j === 0 ? (x.c === 0 ? 'Recommended · you own it' : 'Recommended · cheapest') : 'Stronger · costs more', j === 0, x)
+    ).join('') +
+    '<small class="why">' +
+    (O.length > 1 ? 'Recommended: the lowest-cost fix' + (O.some(x => x.over) ? ' that fits your budget' : '') + '. Your other options do more for more money; pick any.' : 'The lowest-cost fix found.') +
+    '</small>'
   );
 }
 // The swaps that fix one alert, best for the deck score first. Worked out when the menu opens.
@@ -3547,7 +3582,7 @@ function fixDraw(d, keys, G) {
     '<div class="panel" role="dialog" aria-label="Fix deck health"><div class="ph"><h2>' +
     (keys.length > 1 ? 'Fix all alerts' : 'Fix: ' + esc(keys[0])) +
     '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><div class="mscroll">' +
-    '<p class="note" style="margin:0">The best swaps for each alert. Each cuts a card the deck can spare; no card appears twice, and every swap can be undone.</p>';
+    '<p class="note" style="margin:0">The lowest-cost swaps for each alert come first. Each cuts a card the deck can spare; no card appears twice, and every swap can be undone.</p>';
   if (!G.length) h += '<p class="note">Nothing to fix: every alert here is ignored.</p>';
   // Owner (30 Oct: "extremely repetitive"): one card is offered once in the whole window (the first alert it fixes keeps it),
   // only swaps that don't lower the deck score, and two or three per alert.
@@ -3556,8 +3591,12 @@ function fixDraw(d, keys, G) {
   G.forEach(g => {
     const n = need(g.k),
       cap = Math.min(3, Math.max(2, n)),
+      own0 = ownSet(),
+      // the lowest-cost fixes first (owner, 7 Dec), from the strongest few found; dearer ones follow as upgrades
       shown = g.L.map((p, i) => ({p, i}))
         .filter(x => (x.p.dScore == null || x.p.dScore >= 0) && !usedCut.has(norm(x.p.cut)) && !usedAdd.has(norm(x.p.add)))
+        .slice(0, cap + 2)
+        .sort((a, b) => fixCost(a.p, own0) - fixCost(b.p, own0))
         .slice(0, cap);
     shown.forEach(x => {
       usedCut.add(norm(x.p.cut));
@@ -3705,23 +3744,33 @@ function upFixHtml(d) {
   const usedCut = new Set(),
     usedAdd = new Set(),
     rows = [];
+  const own0 = ownSet();
   UPFIX.G.forEach(g => {
-    g.L.map((p, i) => ({p, i}))
-      .filter(x => (x.p.dScore == null || x.p.dScore >= 0) && !usedCut.has(norm(x.p.cut)) && !usedAdd.has(norm(x.p.add)) && entryOf(d, x.p.cut) && !entryOf(d, x.p.add))
+    // the cheapest fix first, then a dearer one only if it does more (fixOrder)
+    fixOrder(
+      g.L.slice(0, 4)
+        .map((p, i) => ({p, i}))
+        .filter(x => !usedCut.has(norm(x.p.cut)) && !usedAdd.has(norm(x.p.add)) && entryOf(d, x.p.cut) && !entryOf(d, x.p.add)),
+      own0,
+      d
+    )
       .slice(0, 2)
       .forEach(x => {
         usedCut.add(norm(x.p.cut));
         usedAdd.add(norm(x.p.add));
-        rows.push({g, p: x.p, i: x.i});
+        rows.push({g, p: x.p, i: x.i, role: x.role, over: x.over});
       });
   });
-  const sw = ({g, p, i}) => {
+  const sw = ({g, p, i, role, over}) => {
     const a = find(p.add),
       c = find(p.cut);
     return (
       '<div class="opt fixsw"><span class="chip warn">Fixes ' +
       esc(g.k) +
-      '</span><button class="sw out" data-act="card" data-n="' +
+      (role === 'up' ? ' · stronger, costs more' : ' · recommended') +
+      '</span>' +
+      fixOverTag({over}) +
+      '<button class="sw out" data-act="card" data-n="' +
       esc(p.cut) +
       '">' +
       (c ? '<img alt="" src="' + artFor(c, entryOf(d, p.cut)) + '">' : '<span></span>') +
