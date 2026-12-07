@@ -416,7 +416,7 @@ function recommend(d, swaps, fillOnly) {
     def = {};
   for (const r in A.roles) def[r] = T[r] - A.roles[r];
   // Filling or generating a Commander deck: it also needs ways to win and to protect them (see routeNeeds).
-  const RN = fillOnly && UP.fin && d.format === 'commander' && ctx.edh ? routeNeeds(ctx.edh) : null,
+  const RN = fillOnly && UP.fin && d.format === 'commander' ? (ctx.edh ? routeNeeds(ctx.edh) : null) || (UP.rnDef && UP.stratOpt ? {fin: UP.rnFin, prot: UP.rnProt} : null) : null,
     rdef = {fin: 0, prot: 0};
   if (RN) {
     const cs = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land);
@@ -497,6 +497,23 @@ function recommend(d, swaps, fillOnly) {
       p.ub = p.b.s + mb;
     });
     const order = pool.slice().sort((x, y) => y.ub - x.ub || x.i - y.i);
+    // V4 Phase 03 chunk 4 (UP.marg; design https://claude.ai/artifact/Wu86NsFdqKake9Ap1vRBR6 section 6): an aim's credit falls
+    // as the deck fills it. A card's aim credit (in baseScore) is scaled by exp(-have/tau), tau set so that the credit is
+    // 15% at the aim's target count (UP.margT; a legendary-spells plan UP.margTL): the first cards of a plan count in full, the
+    // twentieth little, and cards that do something else come in. Only ever lowers a card's value, so p.ub stays a bound.
+    const MG = UP.marg && d.format === 'commander' ? (() => {
+      const aims = (d.aims || []).slice(), thinE = !ctx.edh || !ctx.edh.map || ctx.edh.map.size < 60, kA = thinE ? UP.thA : 1;
+      const cs = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land),
+        tgt = a => (a === 'plan:legendary' ? UP.margTL : UP.margT),
+        have = aims.map(a => cs.filter(c => matchAim(c, a, ctx.tribe) >= 0.7).length),
+        tau = aims.map(a => tgt(a) / 1.897),
+        M = new Map(),
+        mOf = c => { let v = M.get(c._k); if (!v) M.set(c._k, (v = aims.map(a => matchAim(c, a, ctx.tribe)))); return v; };
+      return {
+        cut: c => { const m = mOf(c); let x = 0; for (let i = 0; i < aims.length; i++) if (m[i]) x += kA * AIM_K * (AIM_W[i] || 1) * m[i] * UP.marg * (1 - Math.exp(-have[i] / tau[i])); return x; },
+        add: c => { const m = mOf(c); for (let i = 0; i < aims.length; i++) if (m[i] >= 0.7) have[i]++; }
+      };
+    })() : null;
     const bonus = c => {
       let b = 0,
         w = null,
@@ -519,6 +536,7 @@ function recommend(d, swaps, fillOnly) {
           w = w || 'prot';
         }
       }
+      if (MG) b -= MG.cut(c);
       return [b, w];
     }; // past the target, another card of the same role is worth less
     let guard = 0;
@@ -552,6 +570,7 @@ function recommend(d, swaps, fillOnly) {
         );
       if (!why.length) why.push('Solid staple');
       adds.push({n: best.c.n, q, kind: 'spell', why, s: bs, a: best.b.a});
+      if (MG) MG.add(best.c);
       nAdd -= q;
       tags(best.c).roles.forEach(r => {
         if (r in def) def[r] -= q;
@@ -2185,6 +2204,22 @@ const UP = {
   planList: 1, // roadmap 6b batch C (owner approved 22 Nov): strong game-plan chains offered as plans ('plan:<id>' aims) for commanders with little or no play data (buildThemes, plans.js planList); 0 = the suggestions before
   chain: 0.03, // roadmap 6b batch D (owner approved 22 Nov; sweep 22 Nov: 0.03 best of 0.03/0.06/0.1): a spell that fills the thin side of a game-plan chain adds this to its card value (strength.js strValue, plans.js chainBonus); 0 = the picks before
   chainSyn: 0.5, // roadmap 6b batch E (approved by the owner, 22 Nov; sweep 22 Nov 0.3/0.5/1, bench identical, 3 of 10 precons +0.4 to +1.1): share of a spell's deck-score synergy taken from the deck's game-plan chains when higher (score.js evaluateDeck, plans.js chainSyn); 0 = the score before
+  ledger: 1, // ON (owner 6 Dec 21:50: "Switch it on in the next build") // V4 Phase 03 chunk 3 (owner approved 6 Dec; design https://claude.ai/artifact/Wu86NsFdqKake9Ap1vRBR6 section 5): returning your own permanents is a cost, weighed by a ledger (plans.js ledgerOf); a commander's granted alternative cost (web-slinging) supplies its own fuel; 0 = chains as before
+  stratOpt: 1, // ON (owner 6 Dec 21:50: "Switch it on in the next build") // V4 Phase 03 chunk 5 (owner approved 6 Dec): a new deck's aims lead with the commander's strongest strategy options read from its own text on every face (plans.js strategyOptions; needs UP.ledger); 0 = aims as before
+  stratPayN: 3, // ON (owner 6 Dec 21:50: "Switch it on in the next build") // V4 Phase 03: stratPay used when the commander has no play data (3 lets a payoff commander's engine lead its aims); 0 = stratPay
+  rampFloor: 1, // ON (owner 6 Dec 21:50: "Switch it on in the next build") // V4 Phase 03: a generated Commander deck keeps at least its ramp target (generator ramp floor); 0 = as before
+  rnDef: 0, // V4 Phase 03: with stratOpt on and no play data, keep room for finishers and protection (rnFin/rnProt); 0 = as before
+  rnFin: 4,
+  rnProt: 8,
+  stratPay: 2, // strength of a commander that repeatedly pays off its own deck's cards (3 would lead the aims: measured 6 Dec, Tatyova and Kozilek lost players' agreement with play data; 2 = only engines and grants lead)
+  ledCard: 3, // ledger rates in mana: a card in hand, a token, 1 life, a turn a recast creature cannot attack or block (owner approved as starting points, 6 Dec)
+  ledTok: 1.2,
+  ledLife: 0.4,
+  ledTempo: 0.75,
+  marg: 0, // V4 Phase 03 chunk 4 (owner approved 6 Dec): share of an aim's credit that saturates as the deck fills the aim (upgrades.js recommend); 0 = picks as before
+  margT: 15, // aim target count: the credit is 15% at this many cards
+  margTL: 22, // a legendary-spells plan's target count
+  ledLegW: 0.7, // (0.7: best of 1, 0.7, 0.5, 0.35 for Peter Parker without EDHREC data, 6 Dec: every plan check passes, players agreement +19%) how much a legendary spell fits a legendary-spells plan (plans.js planAim, UP.ledger)
   chainGen: 2, // roadmap 6b batch E (approved by the owner, 22 Nov; sweep 22 Nov 2/4 gave the same decks): the generator keeps detected chains whole when cutting (plans.js chainCutOk) and fills a thin side with up to this many cards (generator.js buildPlanG); 0 = generated decks before
   synCap: 0.9, // synergy cap (owner approved fixing it, 22 Nov; A+B approved by the owner, 22 Nov; sweep 22 Nov: with synPlan 0.3 tourney 58/57 -> 60/58%, genstrong 0.405/0.71 -> 0.423/0.76, bench identical), approach A: synergy saturates at this raw value instead of EV_SUFF.synergy 0.72 (score.js evaluateDeck); 0 = the score before
   synPlan: 0.3, // synergy cap (approved by the owner, 22 Nov, with synCap 0.9), approaches B/C: this share of the synergy part is how far the game plan works (plans.js chainFull; score.js evaluateDeck), the rest the saturating measure; 0 = the score before
