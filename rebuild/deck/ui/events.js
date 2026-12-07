@@ -485,6 +485,7 @@ function handleAct(act, v, n, pArg, cutArg) {
   if (/^prt-/.test(act) && typeof prtAct === 'function' && prtAct(act, v)) return; // V4 Phase 08 printings (ui/printing.js)
   if (/^pw-/.test(act) && typeof pwAct === 'function' && pwAct(act, v)) return; // Buy List price flags (ui/pricewatch.js)
   if (/^(rv-|confirm-)/.test(act) && typeof reviewAct === 'function' && reviewAct(act, v, n, d)) return; // V4 Deck Review (ui/review.js)
+  if (/^apex-/.test(act) && typeof apexAct === 'function' && apexAct(act)) return; // V4 Apex search read-out (ui/apex.js)
   if (/^im-/.test(act) && typeof improveAct === 'function' && improveAct(act, v, n, d)) return; // V4 Improve a saved deck (ui/improve.js)
   switch (act) {
     case 'cc-home':

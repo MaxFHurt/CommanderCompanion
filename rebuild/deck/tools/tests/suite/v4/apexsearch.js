@@ -41,18 +41,22 @@ const names = d => new Set(d.cards.map(e => e.n));
       return JSON.stringify({want, rows, a: S.a ? S.a.cand.id : null, b: S.b ? S.b.cand.id : null}); })()`));
     console.log('\n' + n + (NOEDH ? ' (no play data)' : ' (play data)') + '  wanted ' + R.want + '  ' + Math.round((Date.now() - t0) / 1000) + ' s');
     const base = R.rows[0];
-    R.rows.forEach(r => console.log('  ' + String(r.cand.id) + (r.cand.id === R.a ? ' A' : r.cand.id === R.b ? ' B' : '  ') + ' ' + r.cand.kind.padEnd(5) + ' ' + r.cand.label.slice(0, 46).padEnd(46) + ' neutral ' + String(r.neutral.total).padStart(6) +
+    R.rows.forEach(r => console.log('  ' + String(r.cand.id) + (r.cand.id === R.a ? ' A' : r.cand.id === R.b ? ' B' : '  ') + ' ' + r.cand.kind.padEnd(5) + ' ' + r.cand.label.slice(0, 46).padEnd(46) + ' fit ' + r.cand.fit + ' rank ' + String(r.rank).padStart(6) + ' neutral ' + String(r.neutral.total).padStart(6) +
       ' (power ' + r.neutral.power + ', mana ' + r.neutral.mana + ', ways ' + r.neutral.ways.join('/') + ')  shown ' + r.seen + '  cards differ ' + [...names(r.d)].filter(x => !names(base.d).has(x)).length +
       (r.valid.ok ? '' : '  INVALID ' + r.valid.why.join('; ')) + (r.valid.staples && r.valid.staples.length ? '  staples out ' + r.valid.staples.length : '')));
     let games = null;
     if (GAMES && R.a != null && R.b != null) {
       const A = R.rows.find(r => r.cand.id === R.a), Bq = R.rows.find(r => r.cand.id === R.b);
       const pre = Object.values(PRE).filter(p => !p.commanders.includes(n)).slice(0, 2).map(p => ({name: p.name, commanders: p.commanders, cards: p.cards.map(e => ({card: e.c ? PC.scryfallFromCompact(e.c) : PC.basicLand(e.n), quantity: e.q}))}));
-      const seats = [gameDeck('A', [A.d.commander], A.d.cards), gameDeck('B', [Bq.d.commander], Bq.d.cards)].concat(pre), tally = {A: 0, B: 0, other: 0, none: 0}, t1 = Date.now();
+      const seats = [gameDeck('A', [A.d.commander], A.d.cards), gameDeck('B', [Bq.d.commander], Bq.d.cards)].concat(pre), tally = {A: 0, B: 0, other: 0, none: 0}, pair = {A: 0, B: 0, tie: 0}, t1 = Date.now();
       for (let g = 0; g < GAMES; g++) { const sh = g % seats.length, order = seats.slice(sh).concat(seats.slice(0, sh));
         const r = PM.playMatch({decks: order, seed: 1 + g * 7919, maxRounds: 12}), w = r.winner >= 0 ? order[r.winner].name : null;
-        tally[w === 'A' ? 'A' : w === 'B' ? 'B' : w ? 'other' : 'none']++; }
-      games = Object.assign({n: GAMES, s: Math.round((Date.now() - t1) / 1000)}, tally);
+        tally[w === 'A' ? 'A' : w === 'B' ? 'B' : w ? 'other' : 'none']++;
+        // the pairing inside the game (engine apexGamePoint): which of the two did better, whoever won the table
+        X.__r = {winner: r.winner, players: r.players.map(p => ({eliminated: p.eliminated, outTurn: p.outTurn, damage: +(p.stats && p.stats.damage) || 0, life: p.life}))}; X.__ia = order.indexOf(seats[0]); X.__ib = order.indexOf(seats[1]);
+        const pt = run('apexGamePoint(__r, __ia, __ib)'); pair[pt > 0 ? 'A' : pt < 0 ? 'B' : 'tie']++; }
+      X.__pair = pair; const verdict = run('apexGamesVerdict(__pair.A, __pair.B)');
+      games = Object.assign({n: GAMES, s: Math.round((Date.now() - t1) / 1000)}, tally, {pairA: pair.A, pairB: pair.B, tie: pair.tie, verdict});
       console.log('  games A vs B (+2 precons): ' + JSON.stringify(games));
     }
     if (OUT) fs.appendFileSync(OUT, JSON.stringify({cmd: n, noedh: NOEDH, want: R.want, a: R.a, b: R.b, games, rows: R.rows.map(r => ({cand: r.cand, fin: r.fin, seen: r.seen, neutral: r.neutral, valid: r.valid, ms: r.ms, cards: r.d.cards.map(e => [e.n, e.q])}))}) + '\n');

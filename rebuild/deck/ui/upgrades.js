@@ -1987,7 +1987,11 @@ async function startPlan0(cmdName, seeds, extraAims, partner, opts) {
       const ea = await edhAimsFor(c);
       if (ea.length) nd.aims = ea;
     } catch (e) {}
-  const G = await genRun(nd, seeds || [], ownFirst ? ownSet() : null, ownSet(), opts.fill);
+  // V4 Phase 05 (UP.apexSearch): an Apex build tries several strategies and keeps the strongest (ui/apex.js)
+  const G =
+    typeof apexRun === 'function' && apexWanted(nd)
+      ? await apexRun(nd, seeds || [], ownFirst ? ownSet() : null, ownSet(), opts.fill)
+      : await genRun(nd, seeds || [], ownFirst ? ownSet() : null, ownSet(), opts.fill);
   // Build another like this: the cards as built, so a later recipe can tell the player's own changes (contract.js archRecipe),
   // and how close the new deck came to the one it was built from
   let near = '';
@@ -2033,6 +2037,7 @@ async function startPlan0(cmdName, seeds, extraAims, partner, opts) {
           (!nd.aims.length ? ' This commander has no strategy of its own, so the deck is built on card strength and jobs.' : '') +
           (opts.fill === 'apex' ? '' : ' The Upgrades tab shows the steps up.') +
           (nd.archLast ? archNote(nd) : '') +
+          (nd.apex && typeof apexNote === 'function' ? apexNote(nd) : '') +
           near +
           (!nd.archLast && nd.budget && nd.budget.total && nd.budget.cost != null
             ? nd.budget.cost <= nd.budget.total

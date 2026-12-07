@@ -289,16 +289,24 @@ function apexCandidates(d) {
     const key = aims.join('|');
     if ((!aims.length && out.length) || seen.has(key)) return;
     seen.add(key);
-    out.push({id: out.length, aims, kind, label: aims.map(a => aimLabel(a, d.tribe || '')).join(' + ') || 'Good cards'});
+    out.push({id: out.length, aims, kind, fit: fitOf(aims[0]), label: aims.map(a => aimLabel(a, d.tribe || '')).join(' + ') || 'Good cards'});
   };
-  add(base, chosen ? 'yours' : 'lead');
   // strong options first (strength 3+), then the themes this commander's players build (their pages loaded: the page loads
   // the top ones before a search), then its weaker options (strength 2, at most two) and the mechanics read from its text
   const so = c && typeof strategyOptions === 'function' ? strategyOptions(c) : [],
     E = typeof EDH !== 'undefined' && EDH && EDH.key === d.commander ? EDH : null,
     themes = E ? (E.tags || []).filter(x => E.tmap && E.tmap[x.slug]).slice(0, 3).map(x => 'edh:' + x.slug) : [],
     det = c && typeof detectStrategy === 'function' ? detectStrategy(c, {aims: [], format: 'commander'}).themes || [] : [],
+    // how well a leading strategy fits this commander, 0-5: the Phase 03 option's strength; a theme its players build, by its
+    // place on the commander's page (4, 3, 2); a mechanic only read from its text 1.5. The shortlist counts it (APEX_FIT).
+    fitOf = a => {
+      const o = so.find(x => x.key === a),
+        ti = themes.indexOf(a),
+        ei = E && /^edh:/.test(a || '') ? (E.tags || []).findIndex(x => 'edh:' + x.slug === a) : -1;
+      return Math.max(o ? o.strength : 0, ti >= 0 ? 4 - ti : ei >= 0 ? Math.max(1, 4 - ei) : 0, det.includes(a) ? 1.5 : 0);
+    },
     alts = so.filter(x => x.strength >= 3).map(x => x.key).concat(themes, so.filter(x => x.strength === 2).slice(0, 2).map(x => x.key), det).filter((a, i, l) => l.indexOf(a) === i && a !== base[0]);
+  add(base, chosen ? 'yours' : 'lead');
   if (alts[0]) add([alts[0]].concat(base.filter(b => b !== alts[0])), 'other');
   if (alts[1]) add([alts[1]].concat(base.filter(b => b !== alts[1])), 'other');
   if (alts.length >= 2) add([alts[0], alts[1]].concat(base), 'other');
@@ -377,10 +385,38 @@ function apexValid(d, own) {
 }
 // The best two valid candidates on the neutral reading (each row: {cand, d, neutral, valid}); a 'yours' candidate is always
 // one of the two. Returns {a, b, rows} with rows sorted best first; b may be missing.
+// The neutral reading cannot tell whether a strategy suits the commander: on Korvold without play data (7 Dec) a deck led by
+// re-casting read 55.2 against 54.2 for its own sacrifice plan. So the fit of the leading strategy counts APEX_FIT points per
+// step (0-5): another strategy must read clearly stronger to pass the commander's own.
+const APEX_FIT = 0.5;
 function apexShortlist(rows) {
-  const ok = rows.filter(r => r.valid.ok).sort((x, y) => y.neutral.total - x.neutral.total),
+  rows.forEach(r => (r.rank = +(r.neutral.total + APEX_FIT * (r.cand.fit || 0)).toFixed(2)));
+  const ok = rows.filter(r => r.valid.ok).sort((x, y) => y.rank - x.rank || x.cand.id - y.cand.id),
     mine = ok.find(r => r.cand.kind === 'yours');
   if (!ok.length) return {a: null, b: null, rows: ok};
   if (mine) return {a: mine, b: ok.find(r => r !== mine) || null, rows: ok};
   return {a: ok[0], b: ok[1] || null, rows: ok};
+}
+// The games stage. Two shortlisted decks sit at one table (the page fills the other seats with built-in precons), seats
+// rotating. A bot game often ends at the turn limit with nobody the winner, so each game is read as a pairing: which of the
+// two did better. +1 the first, -1 the second, 0 even: the table's winner; else the one still in the game; else, both in, the
+// one that dealt more damage (then more life); both out, the one that lasted longer.
+// r: {winner (seat or -1), players: [{eliminated, outTurn, damage, life}]}; ia, ib: the two decks' seats.
+function apexGamePoint(r, ia, ib) {
+  if (r.winner === ia) return 1;
+  if (r.winner === ib) return -1;
+  const a = r.players[ia],
+    b = r.players[ib];
+  if (!a || !b) return 0;
+  if (!!a.eliminated !== !!b.eliminated) return a.eliminated ? -1 : 1;
+  if (a.eliminated) return Math.sign((a.outTurn || 0) - (b.outTurn || 0));
+  return Math.sign((a.damage || 0) - (b.damage || 0)) || Math.sign((a.life || 0) - (b.life || 0));
+}
+// The games decide only when they are clear: one deck ahead in at least APEX_CLEAR of the decided pairings, and by two or
+// more. Otherwise the shortlist's order stands. 'a' | 'b' | '' (no clear answer).
+const APEX_CLEAR = 0.6;
+function apexGamesVerdict(a, b) {
+  const n = a + b;
+  if (!n || Math.abs(a - b) < 2) return '';
+  return a / n >= APEX_CLEAR ? 'a' : b / n >= APEX_CLEAR ? 'b' : '';
 }
