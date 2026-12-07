@@ -40,6 +40,8 @@ export const playerSetupScreen = {
     const seats = params.seats || (hosting ? [seatFromDefaults(0, defaults)] : [seatFromDefaults(0, defaults), seatFromDefaults(1, defaults)]);
     let active = 0, remote = hosting ? Math.max(1, params.remoteSeats || 1) : 0, busy = false;
     const minLocal = hosting ? 1 : 2;
+    const botOk = !hosting && mode !== 'freeplay';   // the bot plays Guided Play games on this device only
+    if (!botOk) for (const s of seats) delete s.bot;
 
     function draw() {
       const title = mode === 'freeplay' ? 'Free Play' : 'Guided Play';
@@ -51,13 +53,13 @@ export const playerSetupScreen = {
           routePanel('Players', html`
             <nav class="setup__tabs">
               ${seats.map((s, i) => html`<button type="button" class="btn setup__tab ${i === active ? 'is-on' : ''}" data-act="tab" data-seat="${i}" style="--player:${PLAYER_COLORS[i]}" title="${seatName(s, i)}">
-                <b>${seatName(s, i)}</b><small>${s.deckList && s.commander1 ? `✓ ${s.deckName}` : 'Needs a deck'}</small></button>`)}
+                <b>${seatName(s, i)}</b><small>${s.bot && s.name.trim() !== 'Practice bot' ? 'Bot • ' : ''}${s.deckList && s.commander1 ? `✓ ${s.deckName}` : 'Needs a deck'}</small></button>`)}
               ${seats.length + remote < 6 ? html`<button type="button" class="btn btn--cancel setup__tab setup__tab--add" data-act="add">+ Add player${hosting ? ' on this device' : ''}</button>` : ''}
               ${seats.length > minLocal ? html`<button type="button" class="btn btn--cancel setup__tab setup__tab--add" data-act="remove">Remove ${seatName(seats[active], active)}</button>` : ''}
               ${hosting ? html`<div class="setup__remote"><span>${online ? 'Players joining online' : 'Players joining from other devices'}</span><div class="stepper"><button type="button" class="icon-btn" data-act="remote" data-step="-1">−</button><b class="stepper__value">${remote}</b><button type="button" class="icon-btn" data-act="remote" data-step="1">+</button></div></div>` : ''}
             </nav>
             <p class="route-note">${mode === 'freeplay' ? 'Free Play: any deck is allowed and every rule can be overridden.' : 'Guided Play checks each deck against the Commander rules.'}</p>`),
-          routePanel(seatName(seats[active], active), html`<section class="setup__form">${seatFormHtml(seats[active], active)}</section>`, 'route-panel--form setup__panel')
+          routePanel(seatName(seats[active], active), html`<section class="setup__form">${seatFormHtml(seats[active], active, { botOk })}</section>`, 'route-panel--form setup__panel')
         ],
         actions: html`
           <button class="btn" type="button" data-act="back" aria-label="Back">Back</button>
@@ -70,6 +72,7 @@ export const playerSetupScreen = {
       if (busy) return;
       busy = true;
       try {
+        if (seats.every(s => s.bot)) return toast('At least one seat needs a person: tap "Played by" to switch a seat back.', { bad: true, ms: 4500 });
         const prepared = await prepareSeats(seats, { mode, rules: accountSetupDefaults().tableRuleDefaults || {} });
         if (!prepared) return;
         if (!(await confirmSeats(prepared))) return;

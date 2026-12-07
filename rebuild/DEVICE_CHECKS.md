@@ -268,3 +268,8 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - Profile & Backups: player profile link and game record first, then name, tablemates, backup file; the header button says Deck Builder settings.
 - Buy List screen: each deck's "Open in deck" opens that deck's Buy List tab; the tab's "All decks" goes back.
 - Emulated 6 Dec (Chromium): 320, 375, 390, 430, 768, 820, 1024, 1180, 1366 widths, no page errors (UI-V4-NAV-01, UI-B116-01, UI-B117-01, UI-PROF-01, UI-B133-01).
+
+## Test Deck against the practice bot (idea testbot, 7 Dec)
+- [x] iPhone / iPad (emulated, tests/bot_ui.py): Player Setup seat shows "Played by" (Person / Practice bot); tab reads "Practice bot ✓ <precon>"
+- [x] iPhone / iPad (emulated): a game against the bot runs 7 turns with the person's view only, no hand-off cover, no console errors
+- [x] iPad (emulated, v4reg S24i-testsetup): Player Setup opened by Test Deck has no sideways overflow

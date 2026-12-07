@@ -139,7 +139,8 @@ const setupSeat = page => page.evaluate(() => { const t = document.body.innerTex
   ok(s.path === '/' || s.path === '/index.html', 'S22-h', 'Test Deck leaves the Deck Builder for the game', s.path);
   ok(s.setup && s.guided && s.tabs.length === 2, 'S22-i', 'It opens Guided Play Player Setup with two seats', JSON.stringify(s.tabs));
   ok(/✓ Atraxa Counters/.test(s.tabs[0] || '') && s.cmd === "Atraxa, Praetors' Voice", 'S22-j', 'Seat 1 has the tested deck and its commander filled in', (s.tabs[0] || '') + ' / ' + s.cmd);
-  ok(/Needs a deck/.test(s.tabs[1] || ''), 'S22-k', 'Seat 2 waits for the opponent deck (chosen in Player Setup as usual)', s.tabs[1] || '');
+  // idea testbot: seat 2 is the practice bot with the deck's first practice-game opponent (an empty seat for a person when there is none)
+  ok(/^Practice bot\b.*✓ \S/.test(s.tabs[1] || '') || /Needs a deck/.test(s.tabs[1] || ''), 'S22-k', 'Seat 2 is the practice bot with a precon (or waits for an opponent deck)', s.tabs[1] || '');
   ok(s.ret === null, 'S22-l', 'The hand-off is used once (cc.return cleared)', String(s.ret));
   // the deck that reaches the game is the saved list: commander first, every card of the deck, nothing else
   const want = JSON.parse(FX['cc.deckProfile']).decks.find(d => d.id === 'fx1'), wantN = 1 + want.cards.filter(e => e.n !== want.commander).reduce((n, e) => n + e.q, 0);
@@ -155,6 +156,11 @@ const setupSeat = page => page.evaluate(() => { const t = document.body.innerTex
   ok(/Commander/.test(nc), 'S22-o', 'A non-Commander deck is refused with a reason', nc);
   const gd = await page.evaluate(() => { const g = ccGameDeck(S.profile.decks.find(x => x.id === 'fx1')); return {id: g.id, lines: g.deckList.split('\n'), n: g.deckList.split('\n').reduce((n, l) => n + parseInt(l), 0)}; });
   ok(gd.id === 'fx1' && gd.lines[0] === "1 Atraxa, Praetors' Voice" && gd.n === wantN, 'S22-p', 'The game gets the saved list: commander first, then every card', 'cards ' + gd.n + ' of ' + wantN);
+  // idea testbot: with a practice-game opponent, seat 2 is the practice bot with that deck, commander first
+  const bs = await page.evaluate(() => { const keep = window.realOpponents; window.realOpponents = () => [{name: 'Elven Empire', cmds: ['Lathril, Blade of the Elves'], entries: [{n: 'Lathril, Blade of the Elves', q: 1}, {n: 'Forest', q: 98}, {n: 'Sol Ring', q: 1}]}];
+    try { return ccTestSeats(S.profile.decks.find(x => x.id === 'fx1'))[1]; } finally { window.realOpponents = keep; } });
+  ok(bs && bs.bot === true && bs.name === 'Practice bot' && bs.deckName === 'Elven Empire' && bs.commander1 === 'Lathril, Blade of the Elves' && bs.deckList.split('\n')[0] === '1 Lathril, Blade of the Elves' && bs.deckList.split('\n').reduce((n, l) => n + parseInt(l), 0) === 100,
+    'S22-r', 'Seat 2 is the practice bot with the deck\'s practice-game opponent', JSON.stringify(bs && {bot: bs.bot, name: bs.name, deck: bs.deckName, cmd: bs.commander1}));
   ok(errs.length === e0, 'S22-q', 'No page errors on the Test Deck route', errs.slice(e0).join(' | '));
   await ctx.close(); }
 

@@ -202,7 +202,7 @@ function viewDecks() {
           undoBtn() +
           '<button class="btn pri" data-act="test-deck" data-v="' +
           od.id +
-          '" title="Play a game with this deck">Test Deck</button>' +
+          '" title="Play a game with this deck against the practice bot">Test Deck</button>' +
           '<button class="btn" data-act="im-open" title="Find weak spots and propose changes to compare before applying">Improve…</button>' +
           // V4 Phase 11 (owner, 6 Dec): the less used deck actions sit in one More menu (openDeckMore)
           '<button class="btn" data-act="deck-more" data-v="' +
