@@ -20,6 +20,7 @@
   "engine/strength.js",
   "engine/universes.js",
   "engine/contract.js",
+  "engine/apex.js",
   "engine/review.js",
   "engine/improve.js"
  ],
