@@ -5,6 +5,8 @@
 #   src/version.js (VERSION, BUILD_DATE), sw.js (the CACHE name), build.json and precache.json (written by tools/stamp.mjs).
 # Also allowed (owner, 6 Dec 2026, deck-first home screen approved): the home screen src/ui/screens/landing.js and its own
 # stylesheet styles/home.css. Navigation and entry points only; no gameplay file.
+# Owner, 7 Dec 2026 03:04: "unfreeze gameplay changes but do not finish the card long tail yet". Allowed here: exactly the
+# files of the approved testbot change (Test Deck against the practice bot). Other gameplay files still show up for review.
 # Usage (from anywhere in the repository): sh rebuild/V4/freeze-check.sh [base]   (default base: origin/v4-baseline)
 set -e
 cd "$(git rev-parse --show-toplevel)"
@@ -20,6 +22,7 @@ for f in $(git diff --name-only "$BASE" -- $FROZEN; git ls-files --others --excl
   case "$f" in
     rebuild/build.json|rebuild/precache.json) continue ;;   # stamp output
     rebuild/src/ui/screens/landing.js|rebuild/styles/home.css) continue ;;   # home screen (owner, 6 Dec)
+    rebuild/src/app/bot-seat.js|rebuild/src/app/seat-setup.js|rebuild/src/app/session.js|rebuild/src/app/start-game.js|rebuild/src/data/profile.js|rebuild/src/game/setup.js|rebuild/src/game/view.js|rebuild/src/ui/game/card-modals.js|rebuild/src/ui/game/panels.js|rebuild/src/ui/screens/player-setup.js|rebuild/src/ui/seat-form.js|rebuild/tests/bot_ui.py|rebuild/tests/node/practice.mjs|rebuild/tools/suites.sh) continue ;;   # testbot (owner, 7 Dec)
     rebuild/src/version.js|rebuild/sw.js)
       # every changed line must be a stamp line
       other=$(git diff -U0 "$BASE" -- "$f" | grep '^[-+]' | grep -v '^[-+][-+]' \

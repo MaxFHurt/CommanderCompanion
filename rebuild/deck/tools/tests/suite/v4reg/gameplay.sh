@@ -26,11 +26,12 @@ else
   [ $RC = 0 ] && R="ok (inline check)" || R="changed:$R"
 fi
 if [ $RC = 0 ]; then line PASS S21-a "no frozen gameplay file changed since $BASE — $(echo "$R" | tail -1)"; else line FAIL S21-a "frozen gameplay files changed — $(echo "$R" | tr '\n' ' ' | cut -c1-300)"; fi
-# baseline counts (Build 124, 6 Dec 2026, cloud): a different total means the suite itself changed, which the freeze forbids
+# baseline counts (Build 124, 6 Dec 2026, cloud): fewer tests or any failure fails; a suite that grew with every test passing
+# passes (gameplay unfrozen by the owner 7 Dec 03:04; approved changes add tests, e.g. testbot)
 for s in smoke:6 game:282 mechanics:102 rewards:0 practice:20 catalog:731; do
   n=${s%%:*}; want=${s#*:}; L=$(node rebuild/tests/node/$n.mjs 2>&1 | tail -1)
   case "$L" in
-    *passed*) got=$(echo "$L" | grep -o '^[0-9]*/[0-9]*'); if [ "$want" = 0 ] || [ "$got" = "$want/$want" ]; then line PASS "S21-$n" "game suite $n: $L"; else line FAIL "S21-$n" "game suite $n: $L (baseline $want/$want)"; fi ;;
+    *passed*) got=$(echo "$L" | grep -o '^[0-9]*/[0-9]*'); g1=${got%/*}; g2=${got#*/}; if [ "$want" = 0 ] || [ "$got" = "$want/$want" ] || { [ "$g1" = "$g2" ] && [ "$g2" -gt "$want" ]; }; then line PASS "S21-$n" "game suite $n: $L"; else line FAIL "S21-$n" "game suite $n: $L (baseline $want/$want)"; fi ;;
     PASS*) line PASS "S21-$n" "game suite $n: $L" ;;
     *) line FAIL "S21-$n" "game suite $n: $L" ;;
   esac
