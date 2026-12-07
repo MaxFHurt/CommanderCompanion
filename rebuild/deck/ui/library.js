@@ -288,7 +288,7 @@ function libRows(q) {
       '<p class="note" style="margin:0">' +
       (Object.keys(L).length
         ? 'No owned card matches that search.'
-        : 'Your library is empty. Add the cards you own above: single cards, a whole deck, or a whole set.') +
+        : 'Your collection is empty. Add the cards you own above: single cards, a whole deck, or a whole set.') +
       '</p>'
     );
   return (
@@ -489,7 +489,7 @@ function viewBuy() {
   };
   const n = G.filter(g => sel.has(g.id)).reduce((a, g) => a + g.list.reduce((b, x) => b + (x.q || 1), 0), 0);
   return (
-    '<section class="panel"><div class="ph"><h2>Buy list</h2><small>' +
+    '<section class="panel"><div class="ph"><h2>Buy List</h2><small>' +
     G.length +
     ' list' +
     (G.length === 1 ? '' : 's') +
@@ -500,7 +500,7 @@ function viewBuy() {
         n +
         ' card' +
         (n === 1 ? '' : 's') +
-        ' chosen (decks kept built at the same time)</span><button class="btn sm" data-act="buy-copy-all" title="Every card on the chosen lists, added up; not checked against your library">Copy Compare Options</button></div>' +
+        ' chosen (decks kept built at the same time)</span><button class="btn sm" data-act="buy-copy-all" title="Every card on the chosen lists, added up; not checked against your collection">Copy Compare Options</button></div>' +
         cartRow(buyChosenDecks(), 'all', buySel().has('other') ? myWant() : []) +
         G.map(
           g =>
@@ -522,7 +522,7 @@ function viewBuy() {
             price(g.list).toFixed(2) +
             (typeof pwListNote === 'function' ? pwListNote(g.list) : '') +
             '</span>' +
-            (g.deck ? '<button class="btn sm" data-act="open-deck" data-v="' + esc(g.id) + '">Open deck</button>' : '') +
+            (g.deck ? '<button class="btn sm" data-act="open-deck" data-n="buy" data-v="' + esc(g.id) + '" title="This deck’s Buy List: the options for each slot">Open in deck</button>' : '') +
             '</div>' +
             '<details open><summary class="note">Cards</summary>' +
             g.list
@@ -541,9 +541,9 @@ function viewBuy() {
 function viewLibrary() {
   const d = cur() || S.profile.decks[0];
   if (!d)
-    return '<section class="panel"><div class="ph"><h2>Library</h2></div><p class="note" style="margin:0">Make or load a deck first; then add the cards you own here.</p></section>';
+    return '<section class="panel"><div class="ph"><h2>Collection</h2></div><p class="note" style="margin:0">Make or load a deck first; then add the cards you own here.</p></section>';
   return (
-    '<section class="panel"><div class="ph"><h2>Library</h2><small>Every card you own, shared by all your decks</small></div>' +
+    '<section class="panel"><div class="ph"><h2>Collection</h2><small>Every card you own, shared by all your decks</small></div>' +
     libPanel(d) +
     '</section>'
   );
@@ -588,7 +588,7 @@ function libPanel(d) {
           .join('')
       : '';
   return (
-    '<div class="scroll" id="libscroll" data-keep><p class="note" style="margin:0">Your library is every card you own, shared by all your decks. Cards here that would improve a deck show up on its Upgrades tab as free swaps, and never appear on a buy list.</p>' +
+    '<div class="scroll" id="libscroll" data-keep><p class="note" style="margin:0">Your collection is every card you own, shared by all your decks. Cards here that would improve a deck show up on its Upgrades tab as free swaps, and never appear on a buy list.</p>' +
     '<div class="grp"><span class="lab">Add single cards</span><div class="dd"><input type="search" id="lib-q" placeholder="Search for a card you own" autocomplete="off"><div class="ddl" id="lib-res" hidden></div></div></div>' +
     '<div class="grp"><span class="lab">Add a deck</span><div class="row"><select id="lib-deck" style="flex:1 1 180px;min-width:0"><optgroup label="Your decks">' +
     deckOpts +
@@ -615,7 +615,7 @@ function libPanel(d) {
     (n ? '<button class="btn sm" data-act="dycb-open">Decks you can build</button>' : '') +
     (n
       ? '<button class="btn sm danger" data-act="lib-clear">' +
-        (S.confirmLib ? 'Confirm: empty the library' : 'Empty library') +
+        (S.confirmLib ? 'Confirm: empty the collection' : 'Empty collection') +
         '</button>'
       : '') +
     '</div>' +
@@ -630,7 +630,7 @@ function libPanel(d) {
 function openLibPaste() {
   S.modalCard = null;
   $('#modal').innerHTML =
-    '<div class="panel" role="dialog" aria-label="Add a list to your library"><div class="ph"><h2>Add a list to your library</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><p class="note" style="margin:0">Paste a decklist or any list of cards you own, one per line, like “1 Sol Ring”.</p><textarea id="lib-text" placeholder="1 Sol Ring&#10;1 Cultivate&#10;2 Llanowar Elves"></textarea><div class="row"><button class="btn pri" data-act="lib-paste-go">Add to library</button><button class="btn" data-act="close">Cancel</button></div></div>';
+    '<div class="panel" role="dialog" aria-label="Add a list to your collection"><div class="ph"><h2>Add a list to your collection</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><p class="note" style="margin:0">Paste a decklist or any list of cards you own, one per line, like “1 Sol Ring”.</p><textarea id="lib-text" placeholder="1 Sol Ring&#10;1 Cultivate&#10;2 Llanowar Elves"></textarea><div class="row"><button class="btn pri" data-act="lib-paste-go">Add to collection</button><button class="btn" data-act="close">Cancel</button></div></div>';
   $('#modal').hidden = false;
 }
 // "Best deck with every new card under $X" (per card; owned cards are free): its own engine run, cached like recsFor.

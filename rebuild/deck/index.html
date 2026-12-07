@@ -68,6 +68,9 @@ button.brand{background:none;border:0;padding:0;color:inherit;font:inherit}
 .hicon svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .hicon.sm{width:24px;height:24px;border-radius:6px;box-shadow:none} .hicon.sm svg{width:15px;height:15px}
 .steps{margin:0;padding:0 0 0 18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 30px;color:var(--mute);font-size:12.5px;line-height:1.35} .steps b{color:var(--chrome)}
+#deck-more{max-width:420px;margin:auto} .morelist{display:flex;flex-direction:column;gap:6px} .morelist .btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;padding:10px 14px;height:auto} .morelist .btn small{font-size:12px;letter-spacing:0;text-transform:none;color:var(--mute);font-weight:400}
+.how summary{cursor:pointer;color:var(--chrome);list-style-position:inside} .how .steps{margin-top:10px}
+@media (max-width:820px){.how .steps{grid-template-columns:minmax(0,1fr)}}
 .nav{display:flex;gap:8px;flex-wrap:wrap}
 .nav.right{justify-content:flex-end}
 .nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;white-space:nowrap;gap:3px;min-width:74px;padding:7px 10px 6px;font:600 13px var(--label);letter-spacing:.1em;text-transform:uppercase;
@@ -352,6 +355,8 @@ progress{width:100%;accent-color:var(--violet)}
 a{color:var(--glow)}
 
 
+/* top bar labels: the long names shorten on narrower screens (Build a Deck → Build, My Decks → Decks) */
+@media (max-width:1100px){.md-hide{display:none}}
 @media (max-width:820px){
   .top{grid-template-columns:repeat(4,minmax(0,1fr));justify-items:stretch;gap:6px 4px;padding:6px} .motto{display:none}
   .brand{order:-1;grid-column:1/-1;gap:8px} .brand b{font-size:17px} .brand span{font-size:8.5px;margin-top:2px} .brand svg{width:28px;height:28px}
@@ -359,6 +364,8 @@ a{color:var(--glow)}
   .nav button{white-space:normal;min-width:0;padding:5px 0 4px;gap:2px;font-size:clamp(8px,3vw,12px);letter-spacing:0;line-height:1.1;text-align:center;border-radius:6px;overflow:hidden}
   .nav button svg{width:clamp(14px,4.6vw,19px);height:clamp(14px,4.6vw,19px)}
   .xs-hide{display:none}
+  /* the longest label (Collection) takes two cells of the second row; Card Search moves up to fill the first */
+  .top{grid-auto-flow:row dense} .top .nav button[data-v="library"]{grid-column:span 2} .app .top .nav button .nl-long{letter-spacing:0}
   #status{white-space:normal;text-align:center;font-size:11px}
   .app{padding-inline:max(12px,env(safe-area-inset-left,0px)) max(12px,env(safe-area-inset-right,0px));overflow-x:clip} .panel{padding:12px 10px}
 
@@ -459,7 +466,7 @@ a{color:var(--glow)}
       <img src="../assets/img/landing/logo.png" alt="Commander Companion">
       <div><b>DECK BUILDER</b></div>
     </button>
-    <nav class="nav right" id="nav-r" aria-label="Library and profile"></nav>
+    <nav class="nav right" id="nav-r" aria-label="Profile"></nav>
   </header>
   <div id="status" class="chip gold" role="status" style="align-self:center;position:sticky;top:calc(6px + env(safe-area-inset-top,0px));z-index:30;box-shadow:0 4px 14px rgba(0,0,0,.6)" hidden></div>
   <main id="main"></main>

@@ -157,7 +157,7 @@ function archHtml(c, st) {
   h += archSeg('arch-coll', k.collection.level, [0, 1, 2, 3, 4].map(i => [i, i + ' · ' + ARCH_COLL[i]]), 'Cards you own');
   h +=
     '<p class="note" style="margin:0">' +
-    (n ? 'Your library has ' + n.toLocaleString() + ' cards' + archOwnFitText(k) + '.' : 'Your library is empty. Add the cards you own on a deck’s Library tab.') +
+    (n ? 'Your collection has ' + n.toLocaleString() + ' cards' + archOwnFitText(k) + '.' : 'Your collection is empty. Add the cards you own on a deck’s Collection tab.') +
     (k.collection.level === 4 ? ' Owned only never adds a card you don’t own; if your cards run short, you choose what fills the gap.' : '') +
     '</p>';
   // advanced: everything else the contract holds (progressive disclosure, owner V4 s4)

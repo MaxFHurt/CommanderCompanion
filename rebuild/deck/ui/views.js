@@ -49,18 +49,18 @@ function navHtml() {
     '</span></button>';
   $('#nav-l').innerHTML =
     '<button data-act="cc-home" class="cc-home" aria-label="Commander Companion home"><img src="../assets/img/ui/home.png" alt="Home"></button>' +
-    b('decks', 'Decks') +
-    b('deck', 'Builder') +
-    b('search', '<span class="xs-hide">Card&nbsp;</span>Search', 'Card search') +
-    b('buy', 'Buy<span class="xs-hide">&nbsp;list</span>', 'Buy list') +
-    b('library', 'Library');
+    b('deck', 'Build<span class="xs-hide md-hide">&nbsp;a&nbsp;Deck</span>', 'Build a deck') +
+    b('decks', '<span class="xs-hide md-hide">My&nbsp;</span>Decks', 'My decks') +
+    b('library', '<span class="nl-long">Collection</span>', 'Collection') +
+    b('search', '<span class="xs-hide md-hide">Card&nbsp;</span>Search', 'Card search') +
+    b('buy', 'Buy<span class="xs-hide">&nbsp;List</span>', 'Buy list');
   $('#nav-r').innerHTML = b('profile', 'Profile');
   // The header plate (visual rebuild) carries the screen's live title; a long deck name is cut short there and is shown in
   // full as the tooltip and in the deck's name box.
   const d = S.view === 'decks' && S.open && cur(),
     title = d
       ? d.name || 'Deck'
-      : {decks: 'Decks', deck: 'Builder', search: 'Card Search', buy: 'Buy List', library: 'Library', profile: 'Profile'}[S.view] ||
+      : {decks: 'My Decks', deck: 'Build a Deck', search: 'Card Search', buy: 'Buy List', library: 'Collection', profile: 'Profile & Backups'}[S.view] ||
         'Deck Builder',
     tb = $('.brand b');
   if (tb && tb.textContent !== title) tb.textContent = title;
@@ -84,7 +84,7 @@ function navHtml() {
   u.title = last ? 'Undo: ' + (last.label || 'last change') : '';
 }
 // Phones only (shown by the phone layout rules in index.html; hidden on iPad and desktop): one Continue card for the deck
-// you last opened, under the home tiles and above Profile.
+// you last opened, at the top of My Decks.
 function recentIds() {
   const L = lsGet('dc.recent');
   return Array.isArray(L) ? L : [];
@@ -122,47 +122,40 @@ function continueHtml() {
     '</section>'
   );
 }
-function viewHome() {
-  const n = S.profile.decks.filter(d => !d.example).length;
-  const tile = (v, icon, title, text, extra) =>
-    '<button class="tile big" data-act="nav" data-v="' +
-    v +
-    '"><div class="tb"><span class="hicon">' +
-    SVG[icon] +
-    '</span><h3>' +
-    title +
-    '</h3><p>' +
-    text +
-    '</p>' +
-    (extra ? '<span class="chip gold">' + extra + '</span>' : '') +
-    '</div></button>';
+// More… on a saved deck's bar (V4 Phase 11): Duplicate, Share link, Compare, History and Delete deck, in a small pop-up.
+function deckMoreHtml(id) {
+  let dk;
+  const row = (act, label, note, cls) =>
+    '<button class="btn' +
+    (cls ? ' ' + cls : '') +
+    '" data-act="' +
+    act +
+    '" data-v="' +
+    esc(id) +
+    '"><b>' +
+    label +
+    '</b><small>' +
+    note +
+    '</small></button>';
   return (
-    '<section class="hero"><h1>Bring a deck. See every way to make it better.</h1><p class="narrow">A Magic: The Gathering deck builder for Commander and Standard that shows each card’s upgrade path at three budgets.</p><p class="wide">The Deck Builder is Commander Companion’s deck builder for Magic: The Gathering, made for Commander and Standard. Start a deck or bring your own, tell it what the deck is about, and it lays out each card’s upgrade path at three budgets, without turning your deck into something else.</p></section>' +
-    '<div class="tiles home3">' +
-    tile(
-      'deck',
-      'deck',
-      'Builder',
-      'Start a new deck. Generate one from a commander, load a real precon, import a list you already have, or begin empty.'
-    ) +
-    tile(
-      'decks',
-      'decks',
-      'Decks',
-      'Open a saved deck to edit it, tune its build, and follow its Budget, Mid and Apex upgrade paths.',
-      n ? n + ' saved deck' + (n === 1 ? '' : 's') : ''
-    ) +
-    tile('search', 'search', 'Card search', 'Look up any card with its full details, price and every printing.') +
-    '</div>' +
-    continueHtml() +
-    '<div class="row" style="justify-content:center"><button class="btn" data-act="nav" data-v="buy" style="display:inline-flex;gap:8px;align-items:center"><span class="hicon sm">' +
-    SVG.buy +
-    '</span>Buy list</button><button class="btn" data-act="nav" data-v="library" style="display:inline-flex;gap:8px;align-items:center"><span class="hicon sm">' +
-    SVG.library +
-    '</span>Library</button><button class="btn" data-act="nav" data-v="profile" style="display:inline-flex;gap:8px;align-items:center"><span class="hicon sm">' +
-    SVG.profile +
-    '</span>Profile and backups</button></div>' +
-    '<ol class="steps"><li><b>Get a deck in.</b> Generate one, load a precon, or paste your own list.</li><li><b>Set the build.</b> Rank the mechanics that matter and pick your colors. For Commander, the deck follows what your commander does.</li><li><b>Follow the upgrade paths.</b> Every card shows its strongest upgrade (Apex) and cheaper cards that do the same job (Mid under $12, Budget under $3), and how far along it already is.</li></ol>'
+    '<div class="panel" role="dialog" aria-label="Deck actions" id="deck-more"><div class="ph"><h2>Deck actions</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><div class="morelist">' +
+    row('dup-deck', 'Duplicate', 'A copy of this deck to try changes on') +
+    (UP.arch && (dk = (S.profile.decks || []).find(x => x.id === id)) && dk.format === 'commander' && dk.commander ? row('arch-again', 'Build another like this', 'A new deck from this one’s recipe, adjusted for your changes') : '') +
+    row('share-open', 'Share link', 'A link that opens this list on any device') +
+    row('cmp-open', 'Compare', 'Side by side with another deck or an earlier version') +
+    row('hist-open', 'History', 'Every saved version; restore any of them') +
+    row('del-deck', 'Delete deck', 'Asks you first', 'danger') +
+    '</div></div>'
+  );
+}
+function openDeckMore(id) {
+  $('#modal').innerHTML = deckMoreHtml(id);
+  $('#modal').hidden = false;
+}
+// How the Deck Builder works (the three steps from the retired Deck Builder home page, V4 Phase 11): folded under My Decks.
+function howHtml() {
+  return (
+    '<details class="panel how"><summary><b>How the Deck Builder works</b></summary><ol class="steps"><li><b>Get a deck in.</b> Generate one, load a precon, or paste your own list.</li><li><b>Set the build.</b> Rank the mechanics that matter and pick your colors. For Commander, the deck follows what your commander does.</li><li><b>Follow the upgrade paths.</b> Every card shows its strongest upgrade (Apex) and cheaper cards that do the same job (Mid under $12, Budget under $3), and how far along it already is.</li></ol></details>'
   );
 }
 // The last tile of the Decks grid: a new deck, through the Builder (generate, precon, import or empty).
@@ -211,15 +204,10 @@ function viewDecks() {
           od.id +
           '" title="Play a game with this deck">Test Deck</button>' +
           '<button class="btn" data-act="im-open" title="Find weak spots and propose changes to compare before applying">Improve…</button>' +
-          '<button class="btn" data-act="dup-deck" data-v="' +
+          // V4 Phase 11 (owner, 6 Dec): the less used deck actions sit in one More menu (openDeckMore)
+          '<button class="btn" data-act="deck-more" data-v="' +
           od.id +
-          '">Duplicate</button>' +
-          (UP.arch && od.format === 'commander' && od.commander ? '<button class="btn" data-act="arch-again" data-v="' + od.id + '">Build another like this</button>' : '') +
-          '<button class="btn" data-act="share-open">Share link</button><button class="btn" data-act="cmp-open">Compare</button><button class="btn" data-act="hist-open">History</button><button class="btn danger" data-act="del-deck" data-v="' +
-          od.id +
-          '">' +
-          (S.confirmDel === od.id ? 'Confirm delete' : 'Delete deck') +
-          '</button>') +
+          '" aria-haspopup="dialog">More…</button>') +
       '</div>' +
       '<div class="work">' +
       (narrow ? '' : build) +
@@ -241,8 +229,8 @@ function viewDecks() {
               '</em>'
             : '')
       ) +
-      tb('buy', 'Buy list') +
-      tb('lib', 'Library' + (libCount() ? ' <em>' + libCount().toLocaleString() + '</em>' : '')) +
+      tb('buy', 'Buy List') +
+      tb('lib', 'Collection' + (libCount() ? ' <em>' + libCount().toLocaleString() + '</em>' : '')) +
       '</div>' +
       (tab === 'review'
         ? reviewPanel(od, A)
@@ -349,6 +337,8 @@ function viewDecks() {
     })
     .join('');
   return (
+    // phones: one Continue card for the deck you last opened (moved here from the retired Deck Builder home page)
+    continueHtml() +
     '<section class="panel"><div class="ph"><h2>' +
     esc(P.name) +
     '’s decks</h2><small>' +
@@ -395,9 +385,10 @@ function viewDecks() {
         tiles +
         newTile() +
         '</div>'
-      : '<p class="note">No decks yet. Create one on the Builder page.</p><div class="tiles">' + newTile() + '</div>') +
+      : '<p class="note">No decks yet. Tap Build a Deck to make one.</p><div class="tiles">' + newTile() + '</div>') +
     '</section>' +
-    myWantHtml()
+    myWantHtml() +
+    howHtml()
   );
 }
 // Plain-English descriptions of every mechanic, shown in the mechanic picker and when you tap a mechanic already in the build.
@@ -693,7 +684,7 @@ function aimPanel(d, ctx) {
         (d.commander
           ? '<p class="note" style="margin:0"><span class="unk">' +
             esc(d.commander) +
-            '</span> is not in the card library. Load the full card database in Profile, or pick another.</p>'
+            '</span> is not in the card library. Load the full card database in Profile &amp; Backups → Deck Builder settings, or pick another.</p>'
           : '') +
         '<div class="dd"><input type="search" id="cmd-q" placeholder="Search commanders" autocomplete="off"><div class="ddl" id="cmd-res" hidden></div></div>' +
         (leg.length
@@ -1220,14 +1211,14 @@ function libBox(c) {
   if (!c || isBasic(c.n)) return '';
   const q = (Object.entries(lib()).find(([k]) => norm(k) === c._n) || [])[1] || 0;
   return (
-    '<div class="grp" id="libbox"><span class="lab">Your library</span><div class="row">' +
+    '<div class="grp" id="libbox"><span class="lab">Your collection</span><div class="row">' +
     (q
-      ? '<span class="chip good">In your library · ' +
+      ? '<span class="chip good">In your collection · ' +
         q +
         '</span><button class="btn sm" data-act="lib-add-card" data-n="' +
         esc(c.n) +
         '">Add another</button>'
-      : '<button class="btn sm" data-act="lib-add-card" data-n="' + esc(c.n) + '">Add to library</button>') +
+      : '<button class="btn sm" data-act="lib-add-card" data-n="' + esc(c.n) + '">Add to collection</button>') +
     '</div>' +
     (typeof colLibBoxPrints === 'function' ? colLibBoxPrints(c) : '') + // printings you own (ui/collection.js)
     '</div>'
@@ -1752,7 +1743,7 @@ function buyPanel(d) {
   if (!isAimed(d) && !(d.want || []).length)
     return '<div class="scroll"><div class="gate"><b>Set up the build first</b>The buy list comes from the deck’s upgrade paths, which need the build to be set. You can also add any card from Card search.</div></div>';
   return (
-    '<div class="row"><span class="lab" style="flex:1">Compare Options: choices for each slot, not a cart</span><button class="btn sm" data-act="buy-copy">Copy</button><button class="btn sm" data-act="buy-save">Save .txt</button></div>' +
+    '<div class="row"><span class="lab" style="flex:1">Compare Options: choices for each slot, not a cart</span><button class="btn sm" data-act="buy-copy">Copy</button><button class="btn sm" data-act="buy-save">Save .txt</button><button class="btn sm" data-act="nav" data-v="buy" title="Every deck’s Buy List together, with one cart for the decks you keep built">All decks</button></div>' +
     cartRow([d], 'deck') +
     '<div class="scroll" id="buyscroll" data-keep>' +
     buyHtml(d) +
@@ -1793,7 +1784,7 @@ function openRegen() {
     '</small><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
     '<p class="note" style="margin:0">This fetches the latest data and builds the list again from scratch' +
     (n ? ', and releases the ' + n + ' alternative' + (n === 1 ? '' : 's') + ' you chose' : '') +
-    '. Cards in your deck, your library, cards you ruled out and your swap history stay as they are. You can undo it.</p>' +
+    '. Cards in your deck, your collection, cards you ruled out and your swap history stay as they are. You can undo it.</p>' +
     '<div class="row"><button class="btn pri" data-act="regen-go">Regenerate</button><button class="btn" data-act="close">Cancel</button></div></div>';
   $('#modal').hidden = false;
 }

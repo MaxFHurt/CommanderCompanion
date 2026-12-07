@@ -261,3 +261,10 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - Emulated 6 Dec (Chromium) 390x844 and 1180x820: UI-V4-ARCH-02 fits, count line wraps inside the panel.
 - Lines with a "Show me" button go to that place (e.g. My Decks); buttons easy to tap. Emulated: same test, pass.
 - Home screen: a "What's new" button bottom right, clear of the version text and the utility keys, always reopens the newest notes. Emulated: same test (iPhone SE tightest), pass.
+## Simpler Deck Builder screens (V4 Phase 11)
+- Top bar reads Home, Build a Deck, My Decks, Collection, Card Search, Buy List, Profile on iPad landscape; on phones Build, Decks, Collection (two cells, second row), Search, Buy, Profile, none cut off from 375 px up (320 px is tight, as before).
+- The Deck Builder opens on My Decks (its old home page is gone). On phones the Continue card is at the top of My Decks; "How the Deck Builder works" folds open at the bottom. Back with nothing behind it goes to the app home.
+- A saved deck's bar: All decks, Undo, Test Deck, More…; More opens Deck actions (Duplicate, Share link, Compare, History, Delete deck); Delete still asks first.
+- Profile & Backups: player profile link and game record first, then name, tablemates, backup file; the header button says Deck Builder settings.
+- Buy List screen: each deck's "Open in deck" opens that deck's Buy List tab; the tab's "All decks" goes back.
+- Emulated 6 Dec (Chromium): 320, 375, 390, 430, 768, 820, 1024, 1180, 1366 widths, no page errors (UI-V4-NAV-01, UI-B116-01, UI-B117-01, UI-PROF-01, UI-B133-01).
