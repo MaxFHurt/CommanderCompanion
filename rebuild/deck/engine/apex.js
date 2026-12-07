@@ -292,12 +292,18 @@ function apexCandidates(d) {
     out.push({id: out.length, aims, kind, label: aims.map(a => aimLabel(a, d.tribe || '')).join(' + ') || 'Good cards'});
   };
   add(base, chosen ? 'yours' : 'lead');
-  const opts = c && typeof strategyOptions === 'function' ? strategyOptions(c).filter(x => x.strength >= 3).map(x => x.key) : [],
+  // strong options first (strength 3+), then the themes this commander's players build (their pages loaded: the page loads
+  // the top ones before a search), then its weaker options (strength 2, at most two) and the mechanics read from its text
+  const so = c && typeof strategyOptions === 'function' ? strategyOptions(c) : [],
     E = typeof EDH !== 'undefined' && EDH && EDH.key === d.commander ? EDH : null,
     themes = E ? (E.tags || []).filter(x => E.tmap && E.tmap[x.slug]).slice(0, 3).map(x => 'edh:' + x.slug) : [],
-    alts = opts.concat(themes).filter((a, i, l) => l.indexOf(a) === i && a !== base[0]);
-  alts.forEach(a => add([a].concat(base.filter(b => b !== a)), 'other'));
+    det = c && typeof detectStrategy === 'function' ? detectStrategy(c, {aims: [], format: 'commander'}).themes || [] : [],
+    alts = so.filter(x => x.strength >= 3).map(x => x.key).concat(themes, so.filter(x => x.strength === 2).slice(0, 2).map(x => x.key), det).filter((a, i, l) => l.indexOf(a) === i && a !== base[0]);
+  if (alts[0]) add([alts[0]].concat(base.filter(b => b !== alts[0])), 'other');
+  if (alts[1]) add([alts[1]].concat(base.filter(b => b !== alts[1])), 'other');
   if (alts.length >= 2) add([alts[0], alts[1]].concat(base), 'other');
+  alts.slice(2).forEach(a => add([a].concat(base.filter(b => b !== a)), 'other'));
+  if (base.length > 1) add([base[0]], 'other'); // the lead alone: a narrower deck
   return out.slice(0, max);
 }
 // One candidate: the same deck settings and contract with that strategy leading, built as a Guided build (no search inside).
