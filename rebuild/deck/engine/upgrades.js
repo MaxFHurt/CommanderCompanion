@@ -1075,6 +1075,8 @@ function* scoreCheckG(d, R, o) {
               mustOk(x, d) &&
               themeOf(x, T) &&
               !entryOf(d, x.n) &&
+              x._k !== keyOf(d.commander) &&   // the commander is never suggested for its own deck (Anje Budget had Anje in its 99)
+              (!d.partner || x._k !== keyOf(d.partner)) &&
               !dis0.has(x._n)
           );
         const cand = TP.filter(x => !used.has(x._n) && priceBand(x.p) === band && (x.p != null || band === 'apex') && same(x))

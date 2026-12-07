@@ -149,6 +149,12 @@ function fromScryfall(o) {
 // if no real card has that name); then an alternate printed name (ALT_NAMES in lists.js, e.g. "Vibranium Dynamo" is Thran
 // Dynamo). A printed name that is also a different real card's name is ambiguous and is never used (listed in ALT_CLASH).
 let ALT_CLASH = [];
+// Not cards a deck can hold, although Scryfall lists them as legal: Unfinity sticker sheets (type "Stickers", kept outside
+// the game) and the back halves of meld pairs (Urza, Planeswalker; Mishra, Lost to Phyrexia: they only exist melded, so they
+// have no mana cost of their own but a mana value). Read from the stored card, so card data saved before this rule is caught too.
+function notDeckCard(c) {
+  return /^Stickers\b/.test(c.t || '') || (c.src === 'full' && !c.m && c.cmc > 0 && !/\bLand\b/.test(c.t || '') && !c.df);
+}
 function buildIndex(cards) {
   LIB = cards;
   IDX = new Map();
@@ -156,6 +162,7 @@ function buildIndex(cards) {
   for (const c of cards) {
     c._n = norm(c.n);
     c._k = c.oid || 'n:' + c._n;
+    if (notDeckCard(c)) c.cmd = c.std = false;
     if (!IDX.has(c._n)) IDX.set(c._n, c);
   }
   for (const c of cards)
@@ -270,7 +277,12 @@ function tags(c) {
       )
         th[k] = 1; // keywords (Build 139)
   if (!land) {
-    if (ROLE_RE.ramp.test(ro)) roles.add('ramp');
+    // a Treasure another player creates (An Offer You Can't Refuse: "Its controller creates two Treasure tokens") is not your
+    // ramp: the token's reminder text ("Add one mana of any color") is left out of the ramp reading
+    const roR = /(its controller|that player|target player|target opponent|each opponent|each other player|that creature's controller|that permanent's controller|that spell's controller) creates?[^.]*\bTreasure token/i.test(ro)
+      ? ro.replace(/\([^)]*Add one mana[^)]*\)/g, '')
+      : ro;
+    if (ROLE_RE.ramp.test(roR)) roles.add('ramp');
     // A permanent that makes the spells you cast cheaper (Ruby Medallion, Dragonspeaker Shaman) gives that mana every turn: it is
     // ramp for those spells (Build 143; always on). One-time reductions and taxes on opponents are not.
     if (
