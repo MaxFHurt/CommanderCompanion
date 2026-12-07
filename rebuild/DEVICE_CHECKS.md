@@ -254,3 +254,22 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - Generate window, Atraxa, strict $15: the hard-rules box names the commander's price and "at least about $30", with Build the cheapest deck / Show cheaper commanders / Raise the budget / I own my commander; the cheaper list's buttons fit on an iPhone.
 - An over-budget draft shows the "Over your budget" banner under the top bar, full width, with Raise my budget and Cheaper commanders (checked by UI-V4-BUD-01).
 - A saved deck's top bar has "Build another like this"; the Generate window opens with the "Recipe from …" box above Start from, and Advanced open (UI-V4-REC-01).
+
+## Deck Architect: live card count per rule (V4, ideas/archcount)
+- Advanced → add a rule: under it "N creatures in <commander>'s colours fit this rule", updated on each change (universe, set codes, card types, level). No set or universe yet: "all N … count".
+- A rule too narrow for its types shows a "Too narrow" chip at once (Required: also the clash in Hard rules; lower levels: "too few to make it Required"). The whole-deck Card sets box and "Cards you own" show their counts too.
+- Emulated 6 Dec (Chromium) 390x844 and 1180x820: UI-V4-ARCH-02 fits, count line wraps inside the panel.
+- Lines with a "Show me" button go to that place (e.g. My Decks); buttons easy to tap. Emulated: same test, pass.
+- Home screen: a "What's new" button bottom right, clear of the version text and the utility keys, always reopens the newest notes. Emulated: same test (iPhone SE tightest), pass.
+## Simpler Deck Builder screens (V4 Phase 11)
+- Top bar reads Home, Build a Deck, My Decks, Collection, Card Search, Buy List, Profile on iPad landscape; on phones Build, Decks, Collection (two cells, second row), Search, Buy, Profile, none cut off from 375 px up (320 px is tight, as before).
+- The Deck Builder opens on My Decks (its old home page is gone). On phones the Continue card is at the top of My Decks; "How the Deck Builder works" folds open at the bottom. Back with nothing behind it goes to the app home.
+- A saved deck's bar: All decks, Undo, Test Deck, More…; More opens Deck actions (Duplicate, Share link, Compare, History, Delete deck); Delete still asks first.
+- Profile & Backups: player profile link and game record first, then name, tablemates, backup file; the header button says Deck Builder settings.
+- Buy List screen: each deck's "Open in deck" opens that deck's Buy List tab; the tab's "All decks" goes back.
+- Emulated 6 Dec (Chromium): 320, 375, 390, 430, 768, 820, 1024, 1180, 1366 widths, no page errors (UI-V4-NAV-01, UI-B116-01, UI-B117-01, UI-PROF-01, UI-B133-01).
+
+## Test Deck against the practice bot (idea testbot, 7 Dec)
+- [x] iPhone / iPad (emulated, tests/bot_ui.py): Player Setup seat shows "Played by" (Person / Practice bot); tab reads "Practice bot ✓ <precon>"
+- [x] iPhone / iPad (emulated): a game against the bot runs 7 turns with the person's view only, no hand-off cover, no console errors
+- [x] iPad (emulated, v4reg S24i-testsetup): Player Setup opened by Test Deck has no sideways overflow

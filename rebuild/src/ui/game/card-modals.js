@@ -220,7 +220,7 @@ export function openPlayerBoard(ctx, playerId, { onFocus = null } = {}) {
     actions: [
       { label: 'Close', kind: 'cancel' },
       ...(onFocus ? [{ label: 'Show on main view', kind: 'plain', onClick: ({ close }) => { close(); onFocus(playerId); } }] : []),
-      ...(local && !p.eliminated ? [{ label: `Act as ${p.name}`, kind: 'plain', onClick: ({ close }) => { close(); ctx.session.actAs(playerId); } }] : [])
+      ...(local && !p.eliminated && !p.bot ? [{ label: `Act as ${p.name}`, kind: 'plain', onClick: ({ close }) => { close(); ctx.session.actAs(playerId); } }] : [])
     ],
     onMount(el, { close }) {
       bindOpen(ctx, el, close);

@@ -2225,6 +2225,7 @@ const UP = {
   ledWant: 1, // ON (owner approved idea ledgerwant 6 Dec): returning the cards you discarded (Shadow of the Grave) is a discard payoff (plans.js planFacts); 0 = as before
   karoo: 1, // ON (owner 6 Dec 23:58, idea ledgerwant): practice games play bounce lands (two mana, return a land; practice.js simCard); 0 = as before
   planRead: 1, // ON (owner approved idea planread 6 Dec): drawback text stops counting as plan cards (plans.js planReadFix, PR_X); 0 = as before
+  hFin: 1, // health finish (owner, 7 Dec: "we should never generate any deck with a health problem"): a built deck is repaired until its health checks pass (mana.js healthFinish); 0 = as before
   sGuard: 0.85, // idea stapleguard2 (owner approved 6 Dec): in an Apex build, cards of strength 0.85+ (tutors, free counterspells, fast mana, original duals) are protected; a card takes such a slot only if this commander's players run it (sgInc) or it is strong itself (sgStr) (generator.js stapleGuard); 0 = as before
   sgInc: 0.2,
   sgStr: 0.4,
@@ -2273,6 +2274,11 @@ const UP = {
   sSpd: 0.2, // roadmap 6.1 (ON, approved by the owner, 22 Nov): mana speed (strength.js strSpeed: mana over the first four turns from text and the practice-game reading) added to Apex card values at this weight; 0 = the values before
   sInt: 0.1, // roadmap 6.1 (ON, approved by the owner, 22 Nov): the cost of an answer (strength.js strTempo: free 1 .. three mana -0.5, a counter they can pay through lower) added to Apex card values at this weight; 0 = the values before
   sPick: 0, // roadmap 6.1 (off: sweep 22 Nov sPow 0.7 in the picks dropped the upgrade benchmark tuneall 0.167 -> 0.076, test 0.220 -> 0.007): 1 = sPow / sSpd / sInt also change the picks (strength builds, the finish, upgrade rows); 0 = the score's reading only
+  lfRep: 1, // ON (owner 7 Dec: "On, and keep Lotus Petal too") idea landfallreplay: in a landfall deck a bounce land counts as untapped, may pass the nonbasic room and gets this for the replayed land's extra landfall trigger (generator.js manaBase); 0 = as before
+  sgInc2: 0.25, // ON (owner 7 Dec: "On, and keep Lotus Petal too") with lfRep: in a landfall deck the staples guard may make one cut per bounce land among cards under this play rate once none under sgInc may go (idea landfallreplay); 0 = as before
+  lfRepN: 6, // with lfRep: landfall cards in the deck that make it a landfall deck when the commander has no landfall
+  qCmd: 0, // ideas/scorebias (OFF: owner, 6 Dec, "Keep it off" after seeing the numbers, V4/scorebias.md): 0.4 or 0.5 = with play data, the plain score's card quality also counts a spell this commander's players run (score.js qcVal: the best of overall play, strength, and qCmd x its play rate here); 0 = the score before
+  qCmdK: 0.3, // with qCmd: the share of this commander's players at which a card counts in full
   qSpd: 0, // roadmap 6.1 (off: sweep 22 Nov with qInt 0.15 at 0.25: bench same, tourney match 60 -> 59%, core 58 -> 57%, we-play-they-don't 193 -> 196; the generator reads it, the shown score does not): mana speed (strSpeed) in the plain score's card quality (score.js qualVal, the scale swaps are measured on) at QPOW x this; 0 = the score before
   qInt: 0, // roadmap 6.1: the cost of an answer (strTempo) in qualVal at QPOW x this; 0 = the score before
   sjx: 1,

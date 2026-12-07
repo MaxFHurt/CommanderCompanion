@@ -600,13 +600,13 @@ if (RUN('UI-B81-02')) { try { if (SHARD) await RESET();
 // 33. Build 81: Duplicate deck; main-screen Undo puts back the last change (a swap, a deletion); pop-up frame stays still while its
 // content scrolls; Generate then Regenerate repeats the same picks; a tier with no pick of its own shows the best cheaper card.
 const b81b = await page.evaluate(async () => { const out = {}; const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; render();
-  const n0 = S.profile.decks.length; document.querySelector('[data-act="dup-deck"]').click(); const cp = cur(); out.dup = S.profile.decks.length === n0 + 1 && cp.id !== d.id && /\(copy\)$/.test(cp.name) && JSON.stringify(cp.cards) === JSON.stringify(d.cards);
+  const n0 = S.profile.decks.length; document.querySelector('[data-act="deck-more"]').click(); document.querySelector('#deck-more [data-act="dup-deck"]').click(); const cp = cur(); out.dup = S.profile.decks.length === n0 + 1 && cp.id !== d.id && /\(copy\)$/.test(cp.name) && JSON.stringify(cp.cards) === JSON.stringify(d.cards);
   // undo: delete the copy (two clicks), then Undo brings it back; a card removed then Undo restores it
   // every removing button asks first: Cancel changes nothing, the confirm button does it
-  document.querySelector('[data-act="del-deck"]').click(); const cf = document.querySelector('#confirm'); out.asks = !!cf && !cf.hidden && /Delete/.test(cf.textContent) && S.profile.decks.some(x => x.id === cp.id);
+  document.querySelector('[data-act="deck-more"]').click(); document.querySelector('#deck-more [data-act="del-deck"]').click(); const cf = document.querySelector('#confirm'); out.asks = !!cf && !cf.hidden && /Delete/.test(cf.textContent) && S.profile.decks.some(x => x.id === cp.id);
   cf.querySelector('[data-act="conf-no"]').click(); out.cancelKeeps = cf.hidden && S.profile.decks.some(x => x.id === cp.id);
   S.tab = 'up'; render(); const db = document.querySelector('[data-act="dismiss"]'); if (db){ const dn = db.dataset.n; db.click(); out.dismissAsks = !document.querySelector('#confirm').hidden && !(cur().dismissed || []).includes(dn); document.querySelector('#confirm [data-act="conf-no"]').click(); }
-  S.tab = 'list'; render(); document.querySelector('[data-act="del-deck"]').click(); document.querySelector('#confirm [data-act="conf-yes"]').click(); out.deleted = !S.profile.decks.some(x => x.id === cp.id);
+  S.tab = 'list'; render(); document.querySelector('[data-act="deck-more"]').click(); document.querySelector('#deck-more [data-act="del-deck"]').click(); document.querySelector('#confirm [data-act="conf-yes"]').click(); out.deleted = !S.profile.decks.some(x => x.id === cp.id);
   document.querySelector('#undo-fab').click(); { const cf = document.querySelector('#confirm'); out.undoAsks = !!cf && !cf.hidden; if (out.undoAsks) cf.querySelector('[data-act="conf-yes"]').click(); } out.undoDelete = S.profile.decks.some(x => x.id === cp.id);
   S.deckId = cp.id; S.open = true; S.tab = 'list'; render(); const before = JSON.stringify(cur().cards), nm = cur().cards.find(e => !isBasic(e.n)).n; handleAct('rm', '', nm); touch();
   out.removed = !cur().cards.some(e => e.n === nm); document.querySelector('#undo-fab').click(); { const cf = document.querySelector('#confirm'); if (cf && !cf.hidden) cf.querySelector('[data-act="conf-yes"]').click(); } out.undoRemove = JSON.stringify(cur().cards) === before;
@@ -667,7 +667,7 @@ T('UI-B85-01', 'Considering: a card is kept with the deck without being in it (s
 if (RUN('UI-B86-01')) { try { if (SHARD) await RESET();
 // 37. Build 86: Compare two decks: the cards only in each deck and the number shared match the decks; switching the other deck works.
 const b86 = await page.evaluate(async () => { const out = {}; const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)), o = S.profile.decks.find(x => /Doom/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; render();
-  document.querySelector('[data-act="cmp-open"]').click(); const sel = document.querySelector('#cmp-with'); sel.value = o.id; sel.dispatchEvent(new Event('change', {bubbles:true})); await new Promise(r => setTimeout(r, 100));
+  document.querySelector('[data-act="deck-more"]').click(); document.querySelector('#deck-more [data-act="cmp-open"]').click(); const sel = document.querySelector('#cmp-with'); sel.value = o.id; sel.dispatchEvent(new Event('change', {bubbles:true})); await new Promise(r => setTimeout(r, 100));
   const m = document.querySelector('#modal'), K = x => new Set(x.cards.map(e => keyOf(e.n))), A = K(d), B = K(o), both = [...A].filter(k => B.has(k)).length;
   const cols = [...m.querySelectorAll('.row > div')].map(c => c.querySelectorAll('.dl').length);
   out.both = new RegExp('^' + both + ' card').test(m.querySelector('.note').textContent); out.cols = cols; out.expect = [A.size - both, B.size - both]; out.ok = cols[0] === A.size - both && cols[1] === B.size - both; $('#modal').hidden = true; return out; });
@@ -679,7 +679,7 @@ if (RUN('UI-B87-01')) { try { if (SHARD) await RESET();
 const b87 = await page.evaluate(async () => { const out = {}; const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; render();
   touch(); const before = JSON.stringify(d.cards.map(e => [e.n, e.q])), n0 = (d.versions || []).length, nm = d.cards.find(e => !isBasic(e.n)).n;
   handleAct('rm', '', nm); out.recorded = (d.versions || []).length === n0 + 1;
-  document.querySelector('[data-act="hist-open"]').click(); const m = document.querySelector('#modal'); out.listed = m.textContent.includes(nm) && /Had, now gone/.test(m.textContent);
+  document.querySelector('[data-act="deck-more"]').click(); document.querySelector('#deck-more [data-act="hist-open"]').click(); const m = document.querySelector('#modal'); out.listed = m.textContent.includes(nm) && /Had, now gone/.test(m.textContent);
   m.querySelector('[data-act="ver-restore"]').click(); document.querySelector('#confirm [data-act="conf-yes"]').click();
   out.restored = JSON.stringify(d.cards.map(e => [e.n, e.q])) === before; out.keptCurrent = (d.versions || []).length === n0 + 2; d.dismissed = (d.dismissed || []).filter(x => x !== nm); touch(); return out; });
 T('UI-B87-01', 'Deck history: a card change keeps the earlier version; History shows what changed; Restore (after confirming) brings the cards back and keeps the replaced cards as a version', b87.recorded && b87.listed && b87.restored && b87.keptCurrent, JSON.stringify(b87));
@@ -718,7 +718,7 @@ if (RUN('UI-B91-01')) { try { if (SHARD) await RESET();
 // 42. Build 91: card details have "Add to library" and "Add to buy list"; adding to the library shows it is owned.
 const b91 = await page.evaluate(async () => { S.view = 'search'; S.open = false; render(); const c = LIB.find(x => !isBasic(x.n) && !Object.keys(lib()).some(k => norm(k) === x._n) && x.r && x.r < 300); openCard(c.n);
   const m = document.querySelector('#modal'), out = {lib:!!m.querySelector('[data-act="lib-add-card"]'), buy:!!m.querySelector('[data-act="want-add"]')};
-  m.querySelector('[data-act="lib-add-card"]').click(); out.owned = Object.keys(lib()).some(k => norm(k) === c._n) && /In your library · 1/.test(m.textContent); libAdd(c.n, -1); $('#modal').hidden = true; S.view = 'decks'; return out; });
+  m.querySelector('[data-act="lib-add-card"]').click(); out.owned = Object.keys(lib()).some(k => norm(k) === c._n) && /In your (library|collection) · 1/.test(m.textContent); libAdd(c.n, -1); $('#modal').hidden = true; S.view = 'decks'; return out; });
 T('UI-B91-01', 'Card details have Add to library and Add to buy list; Add to library marks the card as owned', b91.lib && b91.buy && b91.owned, JSON.stringify(b91));
 } catch (e) { QUIET = false; T('UI-B91-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B92-01')) { try { if (SHARD) await RESET();
@@ -729,7 +729,7 @@ const b92 = await page.evaluate(async () => { const out = {}; S.view = 'profile'
   const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'build'; d.custom = true; render();
   const sel = document.querySelector('#deck-player'); out.sel = !!sel && sel.options.length === 6; sel.value = 'Sam'; sel.dispatchEvent(new Event('change', {bubbles:true})); out.set = d.player === 'Sam';
   S.open = false; render(); out.chip = [...document.querySelectorAll('.tile')].some(t => /Wakanda/.test(t.textContent) && /Sam/.test(t.textContent));
-  const f = document.querySelector('#deck-filter-player'); f.value = 'Sam'; f.dispatchEvent(new Event('change', {bubbles:true})); out.filter = document.querySelectorAll('.tile:not(.newdeck)').length === S.profile.decks.filter(x => x.player === 'Sam').length;
+  const f = document.querySelector('#deck-filter-player'); f.value = 'Sam'; f.dispatchEvent(new Event('change', {bubbles:true})); out.filter = document.querySelectorAll('.tiles .tile:not(.newdeck)').length === S.profile.decks.filter(x => x.player === 'Sam').length;
   f.value = '*'; f.dispatchEvent(new Event('change', {bubbles:true}));
   const g = await startPlan('Captain America, Team Leader', [], null, null, {fill:'apex', player:'Jo'}); out.gen = g.player === 'Jo'; S.draft = null;
   S.view = 'profile'; render(); document.querySelector('[data-act="player-rm"][data-n="Sam"]').click(); out.asks = !document.querySelector('#confirm').hidden; document.querySelector('#confirm [data-act="conf-yes"]').click();
@@ -863,11 +863,14 @@ const hp = await page.evaluate(async () => { const keep = S.syncRecs; S.syncRecs
   out.ok = out.each.every(x => x.best || x.none);
   out.noLosers = [...POPFIX.G.values()].every(g => g.L.every(p => p.dScore == null || p.dScore >= 0));
   const sw = document.querySelector('#modal .hopt.best [data-act="pfix-swap"]');
-  if (sw) { const [k, i] = sw.dataset.v.split('|'), p = POPFIX.G.get(k).L[+i]; out.p = p.cut + ' -> ' + p.add; sw.click(); await new Promise(r => setTimeout(r, 300));
+  // owner, 7 Dec: the cheapest fix leads each section, dearer ones follow only as stronger upgrades
+  const pOf = v => { const [k, i] = v.split('|'), g = POPFIX.G.get(k); return i === 'now' ? g.now : g.L[+i]; }, own = ownSet(), cost = p => own.has(norm(p.add)) ? 0 : ((find(p.add) || {}).p ?? 1e6);
+  out.cheapFirst = B().every(b => { const P = [...b.querySelectorAll('[data-act="pfix-swap"]')].map(x => pOf(x.dataset.v)); return P.every((p, j) => !j || (cost(p) > cost(P[0]) && (p.dScore ?? 0) >= (P[0].dScore ?? 0))); });
+  if (sw) { const [k] = sw.dataset.v.split('|'), p = pOf(sw.dataset.v); out.p = p.cut + ' -> ' + p.add; sw.click(); await new Promise(r => setTimeout(r, 300));
     out.swapped = !entryOf(d, p.cut) && !!entryOf(d, p.add); out.back = !$('#modal').hidden && !!document.querySelector('#modal .deckpop');
     doSwap(d, {cut: p.add, add: p.cut, q: 1}, 0); touch(); }
   $('#modal').hidden = true; S.syncRecs = keep; render(); return out; });
-T('UI-HPOP-01', 'Health pop-up: one section per problem with its fixes in place (best fix, options, for now), Swap works there', hp.secs > 0 && hp.done && hp.ok && hp.noLosers && (hp.p ? hp.swapped && hp.back : true), JSON.stringify(hp).slice(0, 900));
+T('UI-HPOP-01', 'Health pop-up: one section per problem with its fixes in place (cheapest fix first, stronger dearer fixes after), Swap works there', hp.secs > 0 && hp.done && hp.ok && hp.noLosers && hp.cheapFirst && (hp.p ? hp.swapped && hp.back : true), JSON.stringify(hp).slice(0, 900));
 } catch (e) { QUIET = false; T('UI-HPOP-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B103-01')) { try { if (SHARD) await RESET();
 // 54. Build 103: the Upgrades list takes spare lands only when the deck runs more than its target, one row per extra land
@@ -923,11 +926,11 @@ const b107 = await page.evaluate(async () => { const out = {}, P = S.profile, ke
   out.tags = (w.dtags || []).join(','); out.sameRecs = recsFor(w) === R0;
   const rm = document.querySelector('[data-act="dtag-rm"][data-n="Friday"]'); rm.click(); out.tagAsks = !cf().hidden; no(); out.tagKept = w.dtags.includes('Friday'); document.querySelector('[data-act="dtag-rm"][data-n="Friday"]').click(); yes(); out.tagGone = !w.dtags.includes('Friday');
   delete dm.folder; delete dm.dtags; S.open = false; render(); out.tileChips = [...document.querySelectorAll('.tile')].some(t => /Wakanda/.test(t.textContent) && /Folder: Casual/.test(t.textContent) && /Tokens/.test(t.textContent));
-  const ff = document.querySelector('#deck-filter-folder'); ff.value = 'Casual'; ff.dispatchEvent(new Event('change', {bubbles:true})); out.filterFolder = document.querySelectorAll('.tile:not(.newdeck)').length === P.decks.filter(x => x.folder === 'Casual').length;
+  const ff = document.querySelector('#deck-filter-folder'); ff.value = 'Casual'; ff.dispatchEvent(new Event('change', {bubbles:true})); out.filterFolder = document.querySelectorAll('.tiles .tile:not(.newdeck)').length === P.decks.filter(x => x.folder === 'Casual').length;
   const nf = document.querySelector('#folder-new'); nf.value = 'Fun'; document.querySelector('[data-act="folder-rename"]').click(); out.renamed = w.folder === 'Fun' && S.deckFolder === 'Fun';
   const f2 = document.querySelector('#deck-filter-folder'); f2.value = ''; f2.dispatchEvent(new Event('change', {bubbles:true})); out.noFolder = [...document.querySelectorAll('.tile[data-v]')].some(t => t.dataset.v === dm.id) && ![...document.querySelectorAll('.tile[data-v]')].some(t => t.dataset.v === w.id);
   const f3 = document.querySelector('#deck-filter-folder'); f3.value = '*'; f3.dispatchEvent(new Event('change', {bubbles:true}));
-  const tg = document.querySelector('#deck-filter-tag'); tg.value = 'Tokens'; tg.dispatchEvent(new Event('change', {bubbles:true})); out.filterTag = document.querySelectorAll('.tile:not(.newdeck)').length === 1; const t2 = document.querySelector('#deck-filter-tag'); t2.value = ''; t2.dispatchEvent(new Event('change', {bubbles:true}));
+  const tg = document.querySelector('#deck-filter-tag'); tg.value = 'Tokens'; tg.dispatchEvent(new Event('change', {bubbles:true})); out.filterTag = document.querySelectorAll('.tiles .tile:not(.newdeck)').length === 1; const t2 = document.querySelector('#deck-filter-tag'); t2.value = ''; t2.dispatchEvent(new Event('change', {bubbles:true}));
   const f4 = document.querySelector('#deck-filter-folder'); f4.value = 'Fun'; f4.dispatchEvent(new Event('change', {bubbles:true})); document.querySelector('[data-act="folder-del"]').click(); out.delAsks = !cf().hidden; yes(); out.deleted = !w.folder && w.dtags.includes('Tokens') && P.decks.includes(w);
   delete w.dtags; S.deckFolder = '*'; S.deckTag = ''; S.autoYes = keep; S.open = true; S.tab = 'list'; render(); return out; });
 T('UI-B107-01', 'Deck folders and tags: set on the Build panel (Enter adds a tag), shown on My decks, filter by folder and tag, rename a folder, delete a folder (asks first, decks kept), remove a tag (asks first), old decks show under No folder, upgrades not reworked', b107.folderBox && b107.folderSet && b107.tags === 'Tokens,Friday' && b107.sameRecs && b107.tagAsks && b107.tagKept && b107.tagGone && b107.tileChips && b107.filterFolder && b107.renamed && b107.noFolder && b107.filterTag && b107.delAsks && b107.deleted, JSON.stringify(b107));
@@ -936,7 +939,7 @@ if (RUN('UI-B108-01')) { try { if (SHARD) await RESET();
 // 58. Build 108: Share link. The deck is packed into the link; opening it shows the deck with Save to my decks, and the saved
 // copy has every card, the commander and the build settings. A damaged link says so and changes nothing.
 const b108 = await page.evaluate(async () => { const out = {}, w = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = w.id; S.view = 'decks'; S.open = true; S.tab = 'list'; render();
-  document.querySelector('[data-act="share-open"]').click(); for (let i = 0; i < 40 && !document.querySelector('#share-url'); i++) await new Promise(r => setTimeout(r, 50));
+  document.querySelector('[data-act="deck-more"]').click(); document.querySelector('#deck-more [data-act="share-open"]').click(); for (let i = 0; i < 40 && !document.querySelector('#share-url'); i++) await new Promise(r => setTimeout(r, 50));
   const url = document.querySelector('#share-url').value; out.len = url.length; out.short = url.length < 4000; out.packed = /#share=z/.test(url); $('#modal').hidden = true;
   const n0 = S.profile.decks.length; location.hash = url.slice(url.indexOf('#')); for (let i = 0; i < 40 && !/Shared deck/.test(document.querySelector('#modal').textContent || ''); i++) await new Promise(r => setTimeout(r, 50));
   out.shown = !$('#modal').hidden && /Shared deck: Wakanda/.test($('#modal').textContent); out.hashCleared = !location.hash;
@@ -1042,22 +1045,22 @@ if (RUN('UI-B116-01')) { try { if (SHARD) await RESET();
 // deck shows above the tiles; the header reads the full name; iPad (portrait and landscape) and desktop are unchanged.
 const b116 = {}; { const w = await page.evaluate(() => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); recentAdd(d.id); return d.name; });
   for (const [k, vw, vh] of [['phoneP', 390, 844], ['phoneL', 844, 390], ['ipadP', 820, 1180], ['ipadL', 1180, 820], ['desk', 1300, 900]]){ await page.setViewportSize({width:vw, height:vh}); await until(page, w => window.innerWidth === w && new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))), 150, vw);
-    b116[k] = await page.evaluate(n => { S.view = 'home'; S.open = false; $('#modal').hidden = true; render(); const c = document.querySelector('.continue');
-      return {hero:getComputedStyle(document.querySelector('.hero')).display !== 'none', cont:!!c && getComputedStyle(c).display !== 'none', name:!!c && c.textContent.includes(n), brand:document.querySelector('.brand').innerText.replace(/\s+/g, ' ').trim()}; }, w); }
+    b116[k] = await page.evaluate(n => { S.view = 'decks'; S.open = false; $('#modal').hidden = true; render(); const c = document.querySelector('.continue');
+      return { cont:!!c && getComputedStyle(c).display !== 'none', name:!!c && c.textContent.includes(n), brand:document.querySelector('.brand').innerText.replace(/\s+/g, ' ').trim()}; }, w); }
   await page.setViewportSize({width:1300, height:900}); await page.evaluate(() => { S.view = 'decks'; S.open = true; render(); }); }
-T('UI-B116-01', 'Phone layout: on phones (portrait and landscape) no tagline, a Continue card for the last deck, and the header reads Deck Builder; iPad portrait, iPad landscape and desktop unchanged', ['phoneP', 'phoneL'].every(k => !b116[k].hero && b116[k].cont && b116[k].name) && ['ipadP', 'ipadL', 'desk'].every(k => b116[k].hero && !b116[k].cont) && Object.values(b116).every(x => /DECK BUILDER/i.test(x.brand)), JSON.stringify(b116));
+T('UI-B116-01', 'Phone layout (V4 Phase 11: on My Decks, which replaced the Deck Builder home): on phones (portrait and landscape) a Continue card for the last deck, and the header reads My Decks; iPad portrait, iPad landscape and desktop show no Continue card', ['phoneP', 'phoneL'].every(k => b116[k].cont && b116[k].name) && ['ipadP', 'ipadL', 'desk'].every(k => !b116[k].cont) && Object.values(b116).every(x => /MY DECKS/i.test(x.brand)), JSON.stringify(b116));
 } catch (e) { QUIET = false; T('UI-B116-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B117-01')) { try { if (SHARD) await RESET();
 // 67. Build 117: phones. The Continue card sits under the three home tiles, just above Profile, with no extra deck buttons; on a
 // phone held sideways the deck screen is one column, the page itself scrolls (no fixed-height boxes) and the deck buttons
 // stay on one row. iPad landscape keeps its two panes and fixed working area.
 const b117 = {}; { for (const [k, vw, vh] of [['phoneP', 390, 844], ['phoneL', 844, 390], ['ipadL', 1180, 820]]){ await page.setViewportSize({width:vw, height:vh}); await until(page, w => window.innerWidth === w && new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))), 150, vw);
-    b117[k] = await page.evaluate(() => { S.view = 'home'; S.open = false; $('#modal').hidden = true; render(); const m = document.querySelector('#main'), kids = [...m.querySelectorAll('.tiles.home3, .continue, [data-v="profile"]')].map(e => e.matches('.continue') ? 'continue' : e.matches('.tiles') ? 'tiles' : 'profile');
+    b117[k] = await page.evaluate(() => { S.view = 'decks'; S.open = false; $('#modal').hidden = true; render(); const m = document.querySelector('#main'), kids = [...m.querySelectorAll('.continue, #main > section.panel')].slice(0, 2).map(e => e.matches('.continue') ? 'continue' : 'decks');
       const out = {order:kids.join('>'), extra:document.querySelectorAll('.continue .recent').length};
       const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; render(); fitWork(); const w = document.querySelector('.work'), bar = document.querySelector('.row.bar');
       out.narrow = document.querySelector('.app').classList.contains('narrow'); out.workFixed = !!w.style.height; out.pageScrolls = document.scrollingElement.scrollHeight > innerHeight + 200; out.barOneRow = bar.scrollHeight <= 60; return out; }); }
   await page.setViewportSize({width:1300, height:900}); await page.evaluate(() => { render(); }); }
-T('UI-B117-01', 'Phones: Continue under the home tiles and above Profile, no extra deck buttons; sideways phone deck screen is one column with the page scrolling and one row of deck buttons; iPad landscape unchanged (two panes, fixed working area)', b117.phoneP.order === 'tiles>continue>profile' && b117.phoneL.order === 'tiles>continue>profile' && !b117.phoneP.extra && b117.phoneL.narrow && !b117.phoneL.workFixed && b117.phoneL.pageScrolls && b117.phoneL.barOneRow && !b117.ipadL.narrow && b117.ipadL.workFixed, JSON.stringify(b117));
+T('UI-B117-01', 'Phones: Continue card at the top of My Decks (V4 Phase 11; was under the home tiles), no extra deck buttons; sideways phone deck screen is one column with the page scrolling and one row of deck buttons; iPad landscape unchanged (two panes, fixed working area)', b117.phoneP.order === 'continue>decks' && b117.phoneL.order === 'continue>decks' && !b117.phoneP.extra && b117.phoneL.narrow && !b117.phoneL.workFixed && b117.phoneL.pageScrolls && b117.phoneL.barOneRow && !b117.ipadL.narrow && b117.ipadL.workFixed, JSON.stringify(b117));
 } catch (e) { QUIET = false; T('UI-B117-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B118-01')) { try { if (SHARD) await RESET();
 // 68. Build 118: smarter deck score, stage 1. In an Apex deck a tournament staple (fast mana, free interaction, the best lands) is
@@ -2229,6 +2232,26 @@ const v4 = await page.evaluate(async () => { const o = {};
   return o; });
 T('UI-V4-DRAFT-01', 'V4: a new deck stays unsaved after a swap; a second new deck parks the first (kept, listed, saved with the profile outside its decks); a parked deck reopens with its swap and can be saved on its own', v4.a && v4.row && v4.swapped && v4.stillDraft && v4.decksSame && v4.parked && v4.reopened && v4.listed && v4.v === 2 && v4.savedParked && v4.notInDecks && v4.savedB, JSON.stringify(v4));
 } catch (e) { QUIET = false; T('UI-V4-DRAFT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-NAV-01')) { try { if (SHARD) await RESET();
+// V4 Phase 11 (owner, 6 Dec 2026): the Deck Builder's screens follow the app home. Top bar names match it; the Deck Builder's own
+// home page is gone (an old 'home' spot opens My Decks); a saved deck's bar keeps Test Deck with the rest in a More menu; one
+// Profile & Backups page with Deck Builder settings; the Buy List screen opens a deck's own Buy List tab and back.
+const nav11 = await page.evaluate(() => { const out = {}; $('#modal').hidden = true; S.view = 'home'; S.open = false; render();
+  out.homeIsDecks = S.view === 'decks' && /My Decks/i.test(document.querySelector('.brand b').textContent) && !document.querySelector('.hero');
+  out.labels = ['deck', 'decks', 'library', 'search', 'buy'].map(v => document.querySelector('#nav-l [data-v="' + v + '"]').getAttribute('aria-label')).join('|') === 'Build a deck|My decks|Collection|Card search|Buy list';
+  out.how = !!document.querySelector('details.how .steps');
+  const d = S.profile.decks.find(x => !x.example) || S.profile.decks[0]; S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; render();
+  const bar = document.querySelector('.row.bar'); out.bar = !!bar.querySelector('[data-act="test-deck"]') && !!bar.querySelector('[data-act="deck-more"]') && !bar.querySelector('[data-act="dup-deck"], [data-act="del-deck"], [data-act="hist-open"]');
+  out.collTab = /Collection/.test(document.querySelector('.tabs').textContent) && !/Library/.test(document.querySelector('.tabs').textContent);
+  bar.querySelector('[data-act="deck-more"]').click(); const pop = $('#deck-more');
+  out.more = !!pop && !$('#modal').hidden && ['dup-deck', 'share-open', 'cmp-open', 'hist-open', 'del-deck'].every(a => pop.querySelector('[data-act="' + a + '"][data-v="' + d.id + '"]'));
+  pop.querySelector('[data-act="close"]').click(); out.closed = $('#modal').hidden;
+  S.view = 'profile'; S.open = false; render(); const m = $('#main').textContent;
+  out.profile = /Profile & Backups/.test(m) && /Backup file/.test(m) && /Deck Builder settings/.test(m) && !!document.querySelector('[data-act="cc-profile"]');
+  handleAct('open-deck', d.id, 'buy'); render(); out.toBuyTab = S.view === 'decks' && S.open && S.tab === 'buy' && !!document.querySelector('.pane [data-act="nav"][data-v="buy"]');
+  S.tab = 'list'; S.view = 'decks'; S.open = false; render(); return out; });
+T('UI-V4-NAV-01', 'V4 Phase 11: top bar names match the app home; the old Deck Builder home opens My Decks (with How it works); deck bar keeps Test Deck, the rest in More; Profile & Backups with Deck Builder settings; Buy List opens a deck’s Buy List tab', Object.values(nav11).every(Boolean), JSON.stringify(nav11));
+} catch (e) { QUIET = false; T('UI-V4-NAV-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-CART-01')) { try { if (SHARD) await RESET();
 // V4 Buy List (owner, 6 Dec): the per-slot options are labelled Compare Options; Export Confirmed Purchases gives Mass Entry lines
 // for the confirmed cards only, owned copies subtracted once across the chosen decks (owner's acceptance test, Sol Ring)
@@ -2379,6 +2402,7 @@ const r1 = await page.evaluate(async () => { const o = {}, up0 = UP.arch, keep =
     const out = saved.cards.find(e => !isBasic(e.n) && !['Sol Ring', 'Arcane Signet', 'Command Tower'].includes(e.n)).n;
     saved.cards = saved.cards.filter(e => e.n !== out).concat([{n: 'Lightning Greaves', q: 1}]);
     S.deckId = saved.id; render(); await new Promise(r => setTimeout(r, 100));
+    document.querySelector('[data-act="deck-more"]').click(); // V4 Phase 11: in the deck's More menu
     const btn = document.querySelector('[data-act="arch-again"]'); o.button = !!btn; o.view = S.view; if (!btn) return o; btn.click(); await new Promise(r => setTimeout(r, 200));
     o.banner = !!q('#arch-recipe') && /adjusted for the changes/.test(q('#arch-recipe').textContent);
     o.req = S.gen.k.required.includes('Lightning Greaves'); o.exc = S.gen.k.excluded.includes(out);
@@ -2418,6 +2442,37 @@ const b1 = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
   return o; });
 T('UI-V4-BUD-01', 'Realistic budgets: an impossible strict budget is named before building with ways out, cheaper commanders are listed, the cheapest deck is built and the draft says it is over budget; raising the budget keeps it', b1.warn && b1.choices === 3 && b1.cheaper > 0 && b1.cleared && b1.cost < 100 && b1.over > 0 && b1.banner && b1.staples && b1.raised, JSON.stringify(b1));
 } catch (e) { QUIET = false; T('UI-V4-BUD-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-ARCH-06')) { try { if (SHARD) await RESET();
+// ideas/archcount (owner approved 6 Dec 22:33): each Deck Architect rule shows a live count of the cards in the commander's
+// colours that meet it, matching an independent count, redrawn on every change; a rule too narrow for its types says so at once
+// (Required: with the clash in Hard rules; lower levels: too few to require); the whole-deck set box and owned cards count too.
+const a6 = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1;
+  try {
+    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), click = s => { const e = q(s); if (e) e.click(); return !!e; };
+    const fit = i => { const e = q('[data-arch-fit="' + i + '"]'); return e ? {n: +e.dataset.fit, t: e.textContent, warn: !!e.querySelector('.chip.warn')} : null; };
+    const cmd = find('Captain America, Team Leader'), id = cmd.ci;
+    const indep = (types, sets) => LIB.filter(c => !isBasic(c.n) && legalIn(c, 'commander') && c.ci.every(x => id.includes(x)) && c._n !== cmd._n && types.some(t => archTypesOf(c).includes(t)) && [...sets].some(x => c.sc === x || (SETCARDS.has(x) && SETCARDS.get(x).has(c._n)))).length;
+    click('[data-act="arch-adv"]'); click('[data-act="arch-row-add"]');
+    o.first = fit(0);
+    const sel = q('#arch-row-uni-0'); sel.value = ''; sel.dispatchEvent(new Event('change', {bubbles:true}));
+    o.open = fit(0);
+    const box = q('#arch-row-sets-0'), t0 = performance.now(); box.value = 'msh, msc, spm, spe'; box.dispatchEvent(new Event('change', {bubbles:true})); o.ms = Math.round(performance.now() - t0);
+    o.wide = fit(0); o.wideIndep = indep(['creature'], ['msh', 'msc', 'spm', 'spe']);
+    const box2 = q('#arch-row-sets-0'); box2.value = 'spe'; box2.dispatchEvent(new Event('change', {bubbles:true}));
+    o.narrow = fit(0); o.narrowIndep = indep(['creature'], ['spe']);
+    o.clash = /Only \d+ creatures/.test(q('#arch-sum').textContent);
+    click('[data-act="arch-row-lv"][data-v="0|2"]'); o.lower = fit(0);
+    // the whole-deck sets box (one rule for every type) counts as well
+    S.gen.sets = ['spm']; openGenerate(); o.deckSets = [...M().querySelectorAll('[data-arch-fit]')].map(e => +e.dataset.fit);
+    o.deckIndep = indep(ARCH_TYPES.filter(t => t !== 'basic'), ['spm']);
+    o.own = /of them fit Captain America/.test(q('#arch').textContent) || !libCount();
+  } finally { UP.arch = up0; S.gen = {}; document.querySelector('#modal').hidden = true; S.view = 'home'; render(); }
+  return o; });
+T('UI-V4-ARCH-06', 'Deck Architect rules show a live count of the cards that fit (matches an independent count), a Too narrow warning at once when a rule cannot fill its types, and a count for the whole-deck sets and owned cards',
+  a6.first && a6.first.n > 0 && a6.open && /No set or universe/.test(a6.open.t) && a6.wide && a6.wide.n === a6.wideIndep && !a6.wide.warn && a6.narrow && a6.narrow.n === a6.narrowIndep && a6.narrow.n < 15 && a6.narrow.warn && a6.clash &&
+  a6.lower && a6.lower.warn && /too few to make it Required/.test(a6.lower.t) && a6.deckSets.includes(a6.deckIndep) && a6.own && a6.ms < 1500, JSON.stringify(a6));
+} catch (e) { QUIET = false; T('UI-V4-ARCH-06', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 QUIET = false; T('UI-ERR', 'No page errors during the run', !errs.length, errs.join(' | '));
 await page.screenshot({path:OUT + '/' + label + '-desktop.png', fullPage:false});
 fs.writeFileSync(OUT + '/' + label + '.json', JSON.stringify({build, at:new Date().toISOString(), results}, null, 1));

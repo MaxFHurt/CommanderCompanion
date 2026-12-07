@@ -31,3 +31,19 @@
 .whatsnew__list { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.55rem; }
 .whatsnew__list li { font-size: max(0.95rem, calc(15 * var(--u, 1px))); line-height: 1.35; }
 .whatsnew__list li::marker { color: var(--pal-secondary, #c9a7ff); }
+.whatsnew__list li > span { margin-right: 0.4rem; }
+.whatsnew__show {
+  display: inline-block; margin-top: 0.2rem; padding: 0.3rem 0.85rem; min-height: 1.9rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--pal-secondary, #c9a7ff); background: rgba(140, 80, 220, 0.18); color: #fff;
+  font: 700 0.8rem / 1.5 var(--font-ui, inherit); letter-spacing: 0.03em; white-space: nowrap;
+}
+.whatsnew__show:active { background: rgba(140, 80, 220, 0.4); }
+/* Home: the newest update's notes stay one tap away, bottom right (the version sits bottom left). */
+.home__news {
+  position: absolute; right: max(1.2rem, var(--safe-r, 0px)); bottom: max(0.4rem, var(--safe-b, 0px));
+  padding: 0.4rem 1rem; min-height: 2rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--pal-secondary, #c9a7ff); background: rgba(20, 8, 32, 0.75); color: #fff;
+  font: 700 0.8rem / 1.4 var(--font-ui, inherit); letter-spacing: 0.06em; text-shadow: 0 1px 2px #000;
+}
+.home__news[hidden] { display: none; }
+.home__news:active { background: rgba(140, 80, 220, 0.45); }

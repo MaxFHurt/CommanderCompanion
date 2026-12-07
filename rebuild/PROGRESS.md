@@ -5,6 +5,15 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Test Deck against the practice bot (7 Dec, idea testbot, branch claude/project-thread-q582yu, not live; queued for 1.0)
+
+Test Deck now opens Player Setup with seat 2 played by the practice bot, using the deck's first practice-game opponent (a built-in
+precon by default). Any Guided Play seat on one device can be switched with "Played by: Practice bot". The bot (src/game/bot.js)
+plays its seat on its own (src/app/bot-seat.js), a moment per play; the screen stays with the person (no hand-off cover, bot's
+hand hidden, no "Act as" for it); the bot is left out of the profile's player stats. Cards the engine leaves to be resolved by
+hand are skipped by the bot, as in the practice games (card long tail not started, owner 7 Dec). Tests: tests/node/practice.mjs
+(25/25), tests/bot_ui.py (16/16, phone + iPad, added to suites.sh), v4reg ui.mjs S22-k/S22-r (55 passed).
+
 ## Deck Builder roles both ways (28 Nov, branch wt/roles, not live)
 
 UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and protect -92/+30. Approved by the owner, 28 Nov; symmetric draw engines on permanents (Howling Mine, Temple Bell, Nekusar, Dictate of Kruphix ...) keep draw, one-shot wheels and opponent-only draws stay dropped (draw now -167 in the sweep); see deck/tools/readers-report.md.

@@ -2,7 +2,7 @@
 // the whole list's change counts only cards with both prices. Offline.
 // Usage: node v4/pricewatch.js        Prints one line per check and "N passed, M failed"; exits 1 on any failure.
 const path = require('path');
-const W = require(path.resolve(__dirname, '../../../../ui/pricewatch.js'));
+const W = require(process.argv[2] ? path.resolve(process.argv[2], 'ui/pricewatch.js') : path.resolve(__dirname, '../../../../ui/pricewatch.js'));
 const res = [];
 const T = (id, what, ok, info) => { res.push(ok); console.log((ok ? 'PASS ' : 'FAIL ') + id.padEnd(8) + ' ' + what + (ok ? '' : ' — ' + JSON.stringify(info))); };
 const f = (a, b) => W.pwFlag(a, b);

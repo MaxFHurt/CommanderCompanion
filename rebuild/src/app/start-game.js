@@ -80,9 +80,10 @@ export function buildGame({ mode, deviceMode = 'single-device', rules, firstPlay
   }
   const game = createGame({
     mode, deviceMode, rules, firstPlayer, definitions: defs,
-    players: seats.map(s => ({ name: s.name, manifest: s.manifest, commanderIds: s.commanderIds, companionIds: s.companionIds || [], deckName: s.deckName, deckId: s.deckId, sourceType: s.sourceType, matId: s.matId, advice: s.advice !== false, clientId: s.clientId || null }))
+    players: seats.map(s => ({ name: s.name, manifest: s.manifest, commanderIds: s.commanderIds, companionIds: s.companionIds || [], deckName: s.deckName, deckId: s.deckId, sourceType: s.sourceType, matId: s.matId, advice: s.advice !== false, clientId: s.clientId || null, bot: !!s.bot }))
   });
   for (const s of seats) {
+    if (s.bot) continue;   // the practice bot's precon is not anyone's deck choice
     recordDeckSelection({ playerName: s.name, deckId: s.deckId, deckName: s.deckName, commander1: s.commanderNames?.[0] || '', commander2: s.commanderNames?.[1] || '', source: s.sourceType }).catch(() => {});
   }
   return game;

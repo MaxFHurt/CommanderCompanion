@@ -241,6 +241,39 @@ function archHardOk(c, k) {
     if (row.level === 4 && row.types.some(t => ty.includes(t)) && !archRowOk(c, row, k)) return false;
   return true;
 }
+// The cards a contract can draw from: legal, in the commander's colours, not excluded, not basics or the commanders.
+// Cached by commander, partner, format, exclusions and card count, so the live counts (ideas/archcount) cost one pass.
+const ARCH_POOL = {key: '', list: []};
+function archPool(k) {
+  const cmd = find(k.commander),
+    par = k.partner ? find(k.partner) : null;
+  if (!cmd) return [];
+  const fmt = k.format || 'commander',
+    key = [cmd._n, par ? par._n : '', fmt, (k.excluded || []).join('|'), LIB.length].join('#');
+  if (ARCH_POOL.key === key) return ARCH_POOL.list;
+  const ident = 'WUBRG'.split('').filter(x => cmd.ci.includes(x) || (par && par.ci.includes(x))),
+    exc = new Set((k.excluded || []).map(norm));
+  ARCH_POOL.list = LIB.filter(c => !isBasic(c.n) && legalIn(c, fmt) && c.ci.every(x => ident.includes(x)) && !exc.has(c._n) && c._n !== cmd._n && (!par || c._n !== par._n));
+  ARCH_POOL.key = key;
+  return ARCH_POOL.list;
+}
+// How many cards in the commander's colours meet one source row (sets / universes by card type), and how many a deck
+// usually wants of them when the row is Required (ideas/archcount, owner approved 6 Dec 22:33: a live count per rule).
+// {fit, need, all, crOnly, noun}: all = the row covers every card type; need 0 = no usual minimum for those types.
+function archRowFit(k, row) {
+  const all = row.types.length >= ARCH_TYPES.length - 1,
+    crOnly = !all && row.types.includes('creature'),
+    fit = archPool(k).filter(c => {
+      const ty = archTypesOf(c);
+      return row.types.some(t => ty.includes(t)) && archRowOk(c, row, k);
+    }).length;
+  return {fit, need: all ? ARCH_MIN.all : crOnly ? ARCH_MIN.creature : 0, all, crOnly, noun: all ? 'cards' : crOnly ? 'creatures' : 'cards of those types'};
+}
+// The player's owned cards that fit this commander (owned: {name: count}).
+function archOwnedFit(k, owned) {
+  const own = owned || {};
+  return archPool(k).filter(c => own[c.n] > 0 || own[c._n] > 0).length;
+}
 // Conflicts in a contract, found before building (owner, V4 s11: explain, and let the player choose the way out).
 // opts.owned: the player's library ({name: count}). Returns {conflicts: [{id, text, choices: [{id, label}]}]}.
 const ARCH_MIN = {creature: 15, all: 60, owned: 62};
@@ -252,10 +285,8 @@ function contractCheck(k, opts) {
   const cmd = find(k.commander),
     par = k.partner ? find(k.partner) : null,
     ident = cmd ? 'WUBRG'.split('').filter(x => cmd.ci.includes(x) || (par && par.ci.includes(x))) : [],
-    fmt = k.format || 'commander',
     inId = c => c.ci.every(x => ident.includes(x)),
-    exc = new Set((k.excluded || []).map(norm)),
-    pool = cmd ? LIB.filter(c => !isBasic(c.n) && legalIn(c, fmt) && inId(c) && !exc.has(c._n) && c._n !== cmd._n && (!par || c._n !== par._n)) : [];
+    exc = new Set((k.excluded || []).map(norm));
   // required cards against the other hard rules
   (k.required || []).forEach(n => {
     const c = find(n);
@@ -269,13 +300,7 @@ function contractCheck(k, opts) {
   // hard source rows with too few cards to build from
   (k.sources || []).forEach((row, i) => {
     if (row.level !== 4 || !cmd) return;
-    const all = row.types.length >= ARCH_TYPES.length - 1,
-      fit = pool.filter(c => {
-        const ty = archTypesOf(c);
-        return row.types.some(t => ty.includes(t)) && archRowOk(c, row, k);
-      }).length;
-    const crOnly = !all && row.types.includes('creature'),
-      need = all ? ARCH_MIN.all : crOnly ? ARCH_MIN.creature : 0;
+    const {fit, need, all, crOnly} = archRowFit(k, row);
     if (fit < need)
       add(
         'src:' + i,
@@ -299,8 +324,7 @@ function contractCheck(k, opts) {
   }
   // owned only with too small a library
   if (k.collection && k.collection.level === 4 && cmd) {
-    const own = o.owned || {},
-      have = pool.filter(c => own[c.n] > 0 || own[c._n] > 0).length;
+    const have = archOwnedFit(k, o.owned);
     if (have < ARCH_MIN.owned)
       add('owned', 'You own ' + have + ' cards that fit this commander; an owned-only deck needs about ' + ARCH_MIN.owned + ' plus basic lands.', [['basics', 'Fill the gap with basic lands'], ['allow', 'Allow the unowned cards it suggests'], ['short', 'Keep the deck short as a draft']]);
   }

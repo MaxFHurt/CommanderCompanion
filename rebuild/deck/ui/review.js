@@ -298,7 +298,7 @@ function reviewAct(act, v, n, d) {
       return done('Removed ' + n + '. Refill to 100 replaces what it did.');
     case 'rv-own':
       libAdd(n, 1);
-      return done(n + ' marked as owned (added to your library).');
+      return done(n + ' marked as owned (added to your collection).');
     case 'rv-nohave':
       openRvNoHave(d, n);
       return true;
