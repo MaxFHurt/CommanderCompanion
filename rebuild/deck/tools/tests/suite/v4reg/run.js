@@ -198,7 +198,10 @@ if (on(17)){
   const pd = L.H.retail('avengers-assemble'); L.H.edh(pd.commander);
   const u = L.upgrades(pd);
   ok('S17-a', 17, u.same && !u.err, 'working out upgrades for a saved deck leaves its cards untouched', (u.err ? 'error ' + u.err : u.n + ' upgrade paths worked out, plus suggested swaps'));
-  out(R('S17-b', 17, 'PENDING', 'an optimised deck is a proposal: compared with the current deck, saved only on explicit approval, old version kept', 'Phase 10 (Phase 02 adds profile drafts)'));
+  if (L.run('typeof improvePlan') === 'function'){   // Phase 10 (engine/improve.js); the Apply / History path is checked in suite/v4/improve-ui.mjs
+    const before = JSON.stringify(pd.cards), r = L.J('(() => { const P = improvePlan(__d, {goal: "stronger"}), C = improveCompare(__d, P.swaps); return {n: P.swaps.length, why: P.swaps.every(p => p.why.length && p.cutWhy.length), staples: P.swaps.every(p => !/^(sol ring|arcane signet|command tower)$/i.test(p.cut)), cmp: !!(C.before && C.after && C.after.size === C.before.size)}; })()', {__d: pd});
+    ok('S17-b', 17, JSON.stringify(pd.cards) === before && r.n > 0 && r.why && r.staples && r.cmp, 'an optimised deck is a proposal: compared with the current deck, every swap explained, the deck untouched until Apply', r.n + ' swaps proposed; deck unchanged: ' + (JSON.stringify(pd.cards) === before));
+  } else out(R('S17-b', 17, 'PENDING', 'an optimised deck is a proposal: compared with the current deck, saved only on explicit approval, old version kept', 'Phase 10 (Phase 02 adds profile drafts)'));
 }
 
 // ---- 18: conflicting or impossible requirements ----

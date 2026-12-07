@@ -34,7 +34,7 @@ Redundant, Investigate. Update a row when a phase changes it, with the build.
 | Collection | ui/library.js (by name) | Improve | 09 |
 | Buy List | buyData, viewBuy; one grouped text export (options per slot, not a cart) | Improve: Compare Options + Export Confirmed Purchases (Mass Entry) | 09 |
 | Pricing | one daily market price per card | Improve | 08 |
-| Existing-deck optimization | Upgrades tab, Fix menus, power bar, Compare, Regenerate | Reusable | 10 |
+| Existing-deck optimization | Upgrades tab, Fix menus, power bar, Compare, Regenerate; V4: Improve… sheet (engine/improve.js, ui/improve.js) reusing upgradePaths, fixSwaps, sameJobAs | Built (Phase 10, not live yet) | 10 |
 | Card search | Search screen | Reusable | |
 | Brackets and legality | BRACKETS, validateDeck, cisweep | Reusable | |
 | Test Deck into gameplay | deck/ui/companion.js ccTestDeck: saved deck's bar → Guided Play Player Setup, deck in seat 1 (cc.return + params.seats, no game edits) | Built (Phase 12) | 12 |

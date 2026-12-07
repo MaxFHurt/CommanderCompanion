@@ -13,6 +13,10 @@
 // again, o once) — then the source in a separate list (e game engine, r Deck Builder reader, k keyword, x text).
 // Events: en enters · th returned to hand · fl blinked · ca cast · dy dies · sc sacrificed · tk token made · dc discard ·
 // dr draw · hs hand size · ct +1/+1 counters · lg life gained · lf a land enters · gy to / from the graveyard · at attacks.
+// V4 Phase 03 (design https://claude.ai/artifact/Wu86NsFdqKake9Ap1vRBR6 section 4): kind c (cost: what playing or using the card
+// takes from you), event ak (gives a class of spells an alternative cost; what g = legendary), event pr (proliferate). No chain
+// pattern in engine/plans.js matches them, so with the V4 settings off the chains read exactly what they read before. The
+// numbers a 6-character code cannot hold go in PLAN_COST: {"Peter Parker // Amazing Spider-Man": "ak:web-slinging:GWU:g+col"}.
 import fs from 'node:fs'; import vm from 'node:vm'; import zlib from 'node:zlib'; import crypto from 'node:crypto';
 import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const DECK = fileURLToPath(new URL('..', import.meta.url)), SRC = path.join(DECK, '../src');
@@ -115,7 +119,7 @@ function givesOf(res, rep, out) {
       case 'discard': if (!e.bind && /^you$/.test(e.scope || '')) out.add('gdcm-' + rep); break;
       case 'sacrifice': case 'sacrifice-many': if (/^you$/.test(e.scope || 'you')) { const w = /creature/i.test(e.filter || scope) ? 'c' : 'p'; out.add('gscm' + w + rep); if (w === 'c') out.add('gdymc' + rep); } break;
       case 'life': if (e.scope === 'you' && e.deltaSign > 0) out.add('glgm-' + rep); break;
-      case 'counter': case 'counter-each': case 'double-counter': case 'proliferate': if (!e.counter || e.counter === '+1/+1') out.add('gctm-' + rep); break;
+      case 'counter': case 'counter-each': case 'double-counter': case 'proliferate': if (!e.counter || e.counter === '+1/+1') out.add('gctm-' + rep); if (e.kind === 'proliferate') out.add('gprm-' + rep); break;
       case 'mill': case 'surveil': if (!e.scope || e.scope === 'you') out.add('ggym-' + rep); break;
       case 'return-from-graveyard': case 'graveyard-to-battlefield-many': case 'graveyard-to-hand-many': case 'cast-from-graveyard': case 'return-self-graveyard':
         out.add('wgym-' + rep); if (e.to === 'battlefield' || /battlefield/.test(e.kind)) out.add('genmc' + rep); break;
@@ -132,14 +136,19 @@ function givesOf(res, rep, out) {
 }
 // costs of an activated ability ("Sacrifice a creature:", "Discard a card:")
 function costGives(cost, out) {
-  if (/\bsacrifice (?:a|an|another|two|three|x|one or more) ([^,:]*)/i.test(cost)) { const w = /creature/i.test(RegExp.$1) ? 'c' : 'p'; if (!/\bthis\b|~/.test(RegExp.$1)) { out.add('gscm' + w + '1'); if (w === 'c') out.add('gdymc1'); } }
-  if (/\bdiscard (?:a|an|two|x|one or more|your hand)\b/i.test(cost)) out.add('gdcm-1');
-  if (/\breturn (?:a|an|another) [^:]*you control to (?:its|their) owner'?s hand\b/i.test(cost)) out.add('gthm' + whatOf(cost) + '1');
+  if (/\bsacrifice (?:a|an|another|two|three|x|one or more) ([^,:]*)/i.test(cost)) { const what = RegExp.$1, w = /creature/i.test(what) ? 'c' : 'p', self = /\bthis\b|~/.test(what);
+    // the give facts keep their old reading: the creature test used to clear RegExp.$1, so "an Aura attached to this creature" counted
+    if (w === 'c' || !self) { out.add('gscm' + w + '1'); if (w === 'c') out.add('gdymc1'); }
+    if (!self) out.add('cscm' + (/\bland\b/i.test(what) ? 'l' : w) + '1'); }
+  if (/\bdiscard (?:a|an|two|x|one or more|your hand)\b/i.test(cost)) { out.add('gdcm-1'); out.add('cdcm-1'); }
+  if (/\breturn (?:a|an|another) [^:]*you control to (?:its|their) owner'?s hand\b/i.test(cost)) { out.add('gthm' + whatOf(cost) + '1'); out.add('cthm' + (whatOf(cost) === 'c' ? 'c' : 'p') + '1'); }
+  if (/\bpay (?:\d+|x) life\b/i.test(cost)) out.add('clpm-1');
 }
 // Fixed facts for keywords whose game play is a known chain (owner, 13 Nov: web-slinging, ninjutsu ...)
 const KW = [
-  [/^(?:commander )?ninjutsu\b/i, ['gthmco', 'watmc1']],
-  [/^web-slinging\b/i, ['gthmco', 'watmc1']],
+  [/^(?:commander )?ninjutsu\b/i, ['gthmco', 'watmc1', 'cthmco']],
+  [/^web-slinging\b/i, ['gthmco', 'watmc1', 'cthmco']],
+  [/^(?:delve|escape)\b/i, ['cgym-o']],
   [/^madness\b/i, ['wdcs-1']],
   [/^(?:flashback|escape|unearth|jump-start|retrace|disturb|embalm|eternalize|encore|scavenge|aftermath)\b/i, ['wgys-o']],
   [/^cascade\b/i, ['gcamno']],
@@ -153,6 +162,21 @@ const KW = [
 // replacement doublers the trigger probe cannot see (Teysa Karlov, Panharmonicon, Hardened Scales, Doubling Season)
 const DOUBLERS = [[/\bdying causes a triggered ability\b/i, 'wdymc1'], [/\bentering(?: the battlefield)? causes a triggered ability\b/i, 'wenmc1'],
   [/\btokens? would be created\b/i, 'wtkmt1'], [/\+1\/\+1 counters? would be put\b/i, 'wctm-1'], [/\bwould gain life\b/i, 'wlgm-1']];
+// Granted alternative costs (V4 Phase 03): "[class] spell(s) you cast (that …) ha(s|ve) <keyword> [cost]". The class becomes the
+// fact's what (g legendary, c creature, i instant/sorcery, n noncreature, - any); the keyword, cost and filter go in PLAN_COST.
+// The fuel of web-slinging and ninjutsu (returning your own creature) is a cost fact, cthmc1, never a give.
+const GRANT = /\b(?:each |all )?((?:\w+ )*?)spells? you cast\b([^.]*?)\bha(?:s|ve) (web-slinging|ninjutsu|flash|convoke|affinity for \w+|cascade|improvise|delve|emerge|offspring)\b\s*((?:\{[^}]+\})*)/i;
+function grantOf(line) {
+  const m = GRANT.exec(line);
+  if (!m) return null;
+  const cls = (m[1] + ' ' + m[2]).toLowerCase(), kw = m[3].toLowerCase().replace(/ for \w+$/, ''),
+    what = /\blegendary\b/.test(cls) ? 'g' : /\bnoncreature\b/.test(cls) ? 'n' : /\bcreature\b/.test(cls) ? 'c' : /\binstant|sorcery\b/.test(cls) ? 'i' : '-',
+    filt = [what === '-' ? 'any' : what, /one or more colors|colored|multicolored/.test(cls) ? 'col' : '', /\bhistoric\b/.test(cls) ? 'hist' : ''].filter(Boolean).join('+'),
+    cost = (m[4] || '').replace(/[{}]/g, '');
+  const facts = ['gakm' + what + '1'];
+  if (kw === 'web-slinging' || kw === 'ninjutsu') facts.push('cthmc1');
+  return { facts, cost: 'ak:' + kw + ':' + (cost || '-') + ':' + filt };
+}
 const HAND_PAYOFF = /\b(?:for each card in your hand|number of cards in your hand|cards in your hand|equal to the number of cards in (?:your|that player's) hand|maximum hand size)\b/i;
 
 // ---- the Deck Builder's reader, mapped to the same codes (fallback) ----
@@ -194,7 +218,7 @@ function readerFacts(c) {
         case 'draw': out.add(/opponent|each player|target player/i.test(who) ? 'gdra-' + rep : 'gdrm-' + rep); break;
         case 'discard': if (!who || /^you$/i.test(who)) out.add('gdcm-' + rep); break;
         case 'gain-life': out.add('glgm-' + rep); break;
-        case 'put-counters': case 'proliferate': if (!e.kind || e.kind === '+1/+1') out.add('gctm-' + rep); break;
+        case 'put-counters': case 'proliferate': if (!e.kind || e.kind === '+1/+1') out.add('gctm-' + rep); if (e.do === 'proliferate') out.add('gprm-' + rep); break;
         case 'mill': case 'surveil': if (!who || /^you$/i.test(who)) out.add('ggym-' + rep); break;
         case 'bounce': if (/you control|you own/i.test(what)) { out.add('gthm' + whatOf(what) + rep); if (/land/i.test(what)) out.add('glfm-' + rep); } break;
         case 'extra-land': out.add('glfm-' + rep); break;
@@ -210,6 +234,7 @@ function readerFacts(c) {
 // ---- one card ----
 const ACT = /^([^:"]{1,90}):\s*(.+)$/, IS_KW_LINE = /^[A-Z][a-z' -]+(?: \{[^}]*\}| \d+| [A-Z][a-z]+)*(?: \(.*\))?$/;
 let nEngine = 0, nReader = 0, nNone = 0;
+const COSTS = new Map();   // card name -> PLAN_COST entry (V4 Phase 03)
 function cardFacts(c) {
   const faces = c.card_faces && c.card_faces.length ? c.card_faces.map(f => ({ ...c, ...f, card_faces: undefined })) : [c];
   const eng = new Set(), kw = new Set(), txt = new Set();
@@ -234,9 +259,14 @@ function cardFacts(c) {
     const lines = text.split('\n').map(l => l.replace(/\([^)]*\)/g, '').trim()).filter(Boolean);
     for (const line0 of lines) {
       const line = line0.split(name).join('this permanent');
+      // V4: a trigger on casting legendary (or historic) spells (Jodah): kept apart from the any-spell cast fact the chains read
+      if (/\bwhenever you cast (?:your first |a |an )?(?:legendary|historic)\b[^,]*\bspell/i.test(line)) txt.add('wcamg1');
+      // V4: extra land drops and lands put from hand (Exploration, Azusa, Oracle of Mul Daya, Growth Spiral, Burgeoning): fuel for landfall
+      if (/\bplay (?:an|two|three) additional lands?\b|\byou may play lands from the top of your library\b|\bput (?:a|up to \w+) land cards? from your hand onto the battlefield\b/i.test(line)) txt.add('glxm-' + (spell ? 'o' : '1'));
       if (/^(?:When|Whenever|At)\b|[—-]\s*(?:When|Whenever|At)\b/.test(line)) continue;   // triggers above
       for (const [re, facts] of KW) if (re.test(line)) facts.forEach(x => kw.add(x));
       for (const [re, x] of DOUBLERS) if (re.test(line)) txt.add(x);
+      { const g = grantOf(line); if (g) { g.facts.forEach(x => txt.add(x)); COSTS.set(c.name, (COSTS.get(c.name) ? COSTS.get(c.name) + ';' : '') + g.cost); } }
       if (HAND_PAYOFF.test(line) && !/no maximum hand size/i.test(line)) txt.add('whsm-1');
       const m = ACT.exec(line);
       if (m && /\{|Sacrifice|Discard|Pay|Tap|Exile|Remove|Return/i.test(m[1])) {
@@ -264,7 +294,7 @@ function cardFacts(c) {
 }
 
 // only facts a chain reads (engine/plans.js CHAINS, loaded with the Deck Builder's files above)
-const CHAINS = vm.runInContext('CHAINS', DB), KEEP = c => CHAINS.some(ch => ch.E.test(c) || ch.P.test(c));
+const CHAINS = vm.runInContext('CHAINS', DB), V4 = /^c|^gak|^gpr|^wcamg|^glx/, KEEP = c => V4.test(c) || CHAINS.some(ch => ch.E.test(c) || ch.P.test(c));
 function runSlice(list) {
   const table = {}, bySrc = { e: 0, r: 0, k: 0, x: 0 }, slow = [];
   for (const c of list) {
@@ -276,7 +306,7 @@ function runSlice(list) {
     table[c.name] = codes.join('') + (/^e+$/.test(src) ? '' : ':' + src);
     for (const k of codes) bySrc[f.get(k)]++;
   }
-  return { table, bySrc, slow, n: [nEngine, nReader, nNone] };
+  return { table, bySrc, slow, n: [nEngine, nReader, nNone], costs: Object.fromEntries(COSTS) };
 }
 // split over worker threads (PLAN_JOBS, default: cores - 1, at most 3)
 const { Worker, isMainThread, parentPort, workerData } = await import('node:worker_threads');
@@ -289,7 +319,8 @@ if (!isMainThread) {
     w.once('message', ok); w.once('error', bad);
   })));
   const table = {}, bySrc = { e: 0, r: 0, k: 0, x: 0 }, n = [0, 0, 0], slow = [];
-  for (const p of parts) { Object.assign(table, p.table); for (const k in p.bySrc) bySrc[k] += p.bySrc[k]; p.n.forEach((x, i) => (n[i] += x)); slow.push(...p.slow); }
+  const costs = {};
+  for (const p of parts) { Object.assign(costs, p.costs); Object.assign(table, p.table); for (const k in p.bySrc) bySrc[k] += p.bySrc[k]; p.n.forEach((x, i) => (n[i] += x)); slow.push(...p.slow); }
   // stored by fact list: {"wens-o": "Mulldrifter|Ravenous Chupacabra|…"} (a card name once, a fact list once)
   const groups = {};
   for (const name of Object.keys(table).sort()) (groups[table[name]] = groups[table[name]] || []).push(name);
@@ -297,7 +328,8 @@ if (!isMainThread) {
   for (const [k, v] of Object.entries(groups)) packed[k] = v.join('|');
   const body = JSON.stringify(packed);
   fs.writeFileSync(OUT, `/* plan facts ${fp} · ${Object.keys(table).length} cards · made by tools/plan-facts.mjs (roadmap 6b) from the card data; do not edit */\n` +
-    `const PLAN_FACTS = ${body};\n`);
+    `const PLAN_FACTS = ${body};\n` +
+    `const PLAN_COST = ${JSON.stringify(Object.fromEntries(Object.keys(costs).sort().map(k => [k, costs[k]])))};\n`);
   if (flags.has('--stats') && slow.length) console.log('slow cards:', slow.slice(0, 30).join('; '));
   console.log(`plan-facts.js: ${Object.keys(table).length} of ${cards.length} cards, ${(body.length / 1024).toFixed(0)} KB, ${((Date.now() - t0) / 1000).toFixed(0)} s on ${N} threads; ` +
     `cards read fully by the game engine ${n[0]}, with the Deck Builder reader's help ${n[1]}, nothing to read ${n[2]}; facts by source ${JSON.stringify(bySrc)}`);
