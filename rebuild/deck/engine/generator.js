@@ -1466,6 +1466,9 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
     const n = nd.plan.reduce((s, x) => s + x.q, 0);
     let k = 0;
     if (fill) {
+      // the plan's three price levels stay with the deck (owner, 7 Dec: the cheaper versions must still show): each slot's
+      // Apex card with its Mid and Budget stand-ins, read by ui/cheaper.js (Cheaper versions, a card's cheaper pick)
+      nd.tierAlts = nd.plan.filter(x => !x.basic && x.a && ((x.m && x.m !== x.a) || (x.b && x.b !== x.a))).map(x => [x.a, x.m || '', x.b || '']);
       k = planAll(nd, fill);
       delete nd.plan;
       nd.tier = fill;
@@ -1476,6 +1479,14 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
       nd.archLast = archEnforce(nd); // hard rules checked on the finished deck; what was cut and any shortfall
       if (want) nd.archLast.floor = archTypeFloor(nd, want);
       nd.archLast.budget = archBudget(nd, ownAll || new Set()); // the contract's budget, at every price level
+    }
+    // a generated deck starts healthy (owner, 7 Dec; UP.hFin): Fix swaps until every health check passes
+    if (fill && !nd.archRef && typeof healthFinish === 'function') {
+      const ho = {own: ownAll || new Set(), keep: (seeds || []).map(c => (typeof c === 'string' ? c : c.n))},
+        hf = healthFinish(nd, ho),
+        // then the checks practice games measure (being stuck on a colour, ways to win), a few swaps
+        hg = healthFinish(nd, Object.assign({eval: true, max: 10}, ho));
+      if (hf.length || hg.length || (hg.left || []).length) nd.healthFin = {swaps: hf.length + hg.length, left: hg.left || []};
     }
     return {n, k};
   } finally {

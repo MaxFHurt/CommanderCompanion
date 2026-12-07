@@ -38,6 +38,7 @@
   "ui/collection.js",
   "ui/review.js",
   "ui/improve.js",
+  "ui/cheaper.js",
   "ui/events.js",
   "ui/boot.js"
  ]
