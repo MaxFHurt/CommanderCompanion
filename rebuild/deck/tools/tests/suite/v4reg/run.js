@@ -287,7 +287,9 @@ if (on(17)){
 // ---- 18: conflicting or impossible requirements ----
 if (on(18)){
   const g = gen("Atraxa, Praetors' Voice", {tier: 'budget', budget: 15}), c = L.cost(g.d);
-  ok('S18-a', 18, c <= 15 || (g.d.conflicts && g.d.conflicts.length), 'an impossible $15 budget is either kept or reported as a conflict, never exceeded silently', '$' + c + ', ' + L.count(g.d) + ' cards, conflict report: ' + (g.d.conflicts ? 'yes' : 'none'), {cost: c}, 'GAP');
+  // the report the player sees: a generated deck opens in Review, whose Unresolved list (engine/review.js reviewSummary) names the overrun
+  const rvC = has('reviewSummary') ? L.J('reviewSummary(__d).conflicts || []', {__d: g.d}) : [], rvOver = rvC.filter(x => /over your .*budget by \$/i.test(x));
+  ok('S18-a', 18, c <= 15 || (g.d.conflicts && g.d.conflicts.length) || rvOver.length > 0, 'an impossible $15 budget is either kept or reported as a conflict, never exceeded silently', '$' + c + ', ' + L.count(g.d) + ' cards, conflict report: ' + (rvOver[0] || (g.d.conflicts ? 'yes' : 'none')), {cost: c}, 'GAP');
   if (has('archBudget')){ const b = gen("Atraxa, Praetors' Voice", {contract: K('balanced', {budget: {limit: 'total', total: 15, adherence: 'strict', measure: 'outOfPocket', tolerance: 0}})}), bc = L.cost(b.d), rep = (b.d.archLast || {}).budget || {};
     ok('S18-d', 18, bc <= 15 || rep.over > 0, 'Architect strict $15 budget: kept, or the overrun is reported (never silent)', '$' + bc + ', reported over $' + (rep.over || 0)); }
   const s = gen('Ghalta, Primal Hunger', {sets: ['spm'], setsMust: true}), f = L.facts(s.d), off = f.filter(x => !x.basic && x.sc !== 'spm');

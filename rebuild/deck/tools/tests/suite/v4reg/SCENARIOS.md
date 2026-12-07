@@ -79,7 +79,7 @@ scenarios are PENDING.
 | 15 | Cheapest vs theme Buy List | S15-a choice per card, extra cost shown | run.js | PASS (prtBuyHtml / prtBuyNote, synthetic theme price) |
 | 16 | No auto-save before confirm | browser: generate, swap, regenerate; saved list unchanged until Save | ui.mjs | PASS ×4; S16-b GAP: a Swap on an unsaved deck saves it (ui/events.js about line 2428; Phase 02 changes this) |
 | 17 | Optimise without overwrite | S17-a working out upgrades leaves the deck untouched · S17-b proposal, compare, keep old version | run.js | PASS, PENDING |
-| 18 | Conflicting requirements | S18-a impossible $15 budget kept or reported · S18-b set rule never broken · S18-c player told instead of basics | run.js | GAP ($89.83, no report), PASS, PASS (35 basics) |
+| 18 | Conflicting requirements | S18-a impossible $15 budget kept or reported · S18-b set rule never broken · S18-c player told instead of basics | run.js | PASS (reported in Review: "Over your budget by $77.50"), PASS, PASS (35 basics) |
 | 19 | Commander legality | S19-a every generated deck passes validateDeck · 5 bad decks caught (off-colour, duplicate, not legal, 99 cards, non-legendary commander) | run.js | FAIL (defect A), PASS ×5 |
 | 20 | User data preserved | browser: seeded profile (decks, collection, buy list) survives load and reload in both apps | ui.mjs | PASS (cc.deckProfile byte-identical) |
 | 21 | Gameplay unchanged | S21-a no frozen file changed (freeze-check.sh or the same inline) · game Node suites at baseline counts | gameplay.sh | PASS ×7 |
