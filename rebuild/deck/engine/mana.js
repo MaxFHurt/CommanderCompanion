@@ -297,8 +297,9 @@ function fixSwaps(d, kind, o) {
     return out.filter(x => x.dScore == null || x.dScore >= -0.05).sort((a, b) => (b.dScore || 0) - (a.dScore || 0));
   }
   if (kind === 'curve') {
-    const hi = spells
-      .filter(x => (x.c.cmc || 0) >= 5 && ![...x.roles].some(r => JOBS.includes(r) && short(r)) && !isFinisher(x.c))   // a way to win stays (Anje: the curve fix took Archon of Cruelty)   // a card with no job can go (it was always kept: short('x'))
+    const nFin = spells.filter(x => isFinisher(x.c)).length,
+      hi = spells
+      .filter(x => (x.c.cmc || 0) >= 5 && ![...x.roles].some(r => JOBS.includes(r) && short(r)) && (nFin > 5 || !isFinisher(x.c)))   // a way to win stays while the deck has few (Anje: the curve fix took Archon of Cruelty)   // a card with no job can go (it was always kept: short('x'))
       .sort((a, b) => a.v - (a.c.cmc || 0) - (b.v - (b.c.cmc || 0)));
     const out = [];
     const used = new Set();
