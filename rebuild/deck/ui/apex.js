@@ -153,7 +153,7 @@ async function apexRun(nd, seeds, ownOnly, ownAll, fill) {
     mine,
     stronger: !!stronger,
     tried: rows.map(r => Object.assign(brief(r), {ok: r.valid.ok, why: r.valid.ok ? '' : r.valid.why.join('; '), kept: r === win})),
-    games: games && games.n ? {n: games.n, kept: win === S2.a ? games.a : games.b, other: win === S2.a ? games.b : games.a, tie: games.tie, clear: !!verdict} : null,
+    games: games && games.n ? {n: games.n, kept: win === S2.a ? games.a : games.b, other: win === S2.a ? games.b : games.a, tie: games.tie, clear: !!verdict, judge: !!games.judge} : null,
     alt: other ? {label: other.cand.label, aims: other.d.aims.slice(), cards: other.d.cards.map(e => ({n: e.n, q: e.q})), total: other.neutral.total} : null
   };
   return win.G;
@@ -176,10 +176,10 @@ function apexHtml(d) {
     '</li>';
   const G = A.games,
     g = G
-      ? ' The best two played ' + G.n + ' practice games: the deck kept did better in ' + G.kept + ', the other in ' + G.other + (G.tie ? ', ' + G.tie + ' even' : '') + (G.clear ? '.' : ', too close to call, so the stronger reading decided.')
+      ? ' The best two each played ' + G.n + (G.judge ? ' quick test games on the same shuffles' : ' practice games') + ': the deck kept did better in ' + G.kept + ', the other in ' + G.other + (G.tie ? ', ' + G.tie + ' even' : '') + (G.clear ? '.' : ', too close to call, so today\'s deck stayed unless the other read clearly stronger.')
       : '';
   const why = A.mine
-    ? 'Your strategy was kept, as you chose it.' + (A.stronger && A.alt ? ' <b>' + esc(A.alt.label) + ' judged stronger</b> in the practice games.' : '')
+    ? 'Your strategy was kept, as you chose it.' + (A.stronger && A.alt ? ' <b>' + esc(A.alt.label) + ' judged stronger</b> in the test games.' : '')
     : 'The strongest was kept.';
   return (
     '<div class="tip" id="apex-note" style="display:block;flex-basis:100%"><b>Apex search.</b> ' +
