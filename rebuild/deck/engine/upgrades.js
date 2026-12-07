@@ -2253,8 +2253,8 @@ const UP = {
   chainGen: 2, // roadmap 6b batch E (approved by the owner, 22 Nov; sweep 22 Nov 2/4 gave the same decks): the generator keeps detected chains whole when cutting (plans.js chainCutOk) and fills a thin side with up to this many cards (generator.js buildPlanG); 0 = generated decks before
   synCap: 0.9, // synergy cap (owner approved fixing it, 22 Nov; A+B approved by the owner, 22 Nov; sweep 22 Nov: with synPlan 0.3 tourney 58/57 -> 60/58%, genstrong 0.405/0.71 -> 0.423/0.76, bench identical), approach A: synergy saturates at this raw value instead of EV_SUFF.synergy 0.72 (score.js evaluateDeck); 0 = the score before
   synPlan: 0.3, // synergy cap (approved by the owner, 22 Nov, with synCap 0.9), approaches B/C: this share of the synergy part is how far the game plan works (plans.js chainFull; score.js evaluateDeck), the rest the saturating measure; 0 = the score before
-  synQ: 0, // idea synquality (7 Dec; OFF until the owner decides): share of a plan match's deck-score synergy that depends on how good the card is (score.js evaluateDeck synQOf); 0 = the score before
-  synQP: 0, // synQ: 1 = the game plan's completeness (synPlan share, chainFull) also counts each chain side's cards by how good they are (score.js synFullQ)
+  synQ: 1, // idea synquality (owner chose "on everywhere, after a deck check", 7 Dec; deck check: 28 of 32 benchmark decks change, staples up in 20, down in 4): share of a plan match's deck-score synergy that depends on how good the card is (score.js evaluateDeck synQOf); 0 = the score before
+  synQP: 1, // synQ (on with it, owner 7 Dec): 1 = the game plan's completeness (synPlan share, chainFull) also counts each chain side's cards by how good they are (score.js synFullQ)
   synQF: 0.45, // synQ: the card-quality value (overall play rank; 0.45 is about the top 350 cards) at which a plan card counts fully
   synQI: 0.15, // synQ: the share of this commander's players running the card at which it counts fully
   synQS: 0.5, // synQ: the card's strength against the average spell of the strongest build at which it counts fully
