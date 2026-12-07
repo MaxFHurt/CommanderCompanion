@@ -187,7 +187,7 @@ function baseScore(c, d, ctx) {
   let cs = BSM.cx.get(ctx);
   if (cs === undefined) {
     // (a context is never changed after ctxOf made it: derived ones are copies)
-    cs = [ctx.cmd && ctx.cmd._k, ctx.par && ctx.par._k, ctx.cmdThemes.join(','), ctx.cmdTribe, ctx.tribe, ctx.focus.join(''), !!ctx.edh, !!ctx.fall, !!ctx.engine, (ctx.xPlans || []).join(',')].join('\u0002');
+    cs = [ctx.cmd && ctx.cmd._k, ctx.par && ctx.par._k, ctx.cmdThemes.join(','), ctx.cmdTribe, ctx.tribe, ctx.focus.join(''), !!ctx.edh, !!ctx.fall, !!ctx.engine, (ctx.xPlans || []).join(','), UP.strat2 ? UP.s2W : 0].join('\u0002');
     BSM.cx.set(ctx, cs);
   }
   const k =
@@ -249,6 +249,18 @@ function baseScoreRaw(c, d, ctx, CARDS) {
       }
     }
   });
+  // UP.strat2 (idea strategy2): without play data, a card in the class the commander's text names (cards with madness for Anje,
+  // Auras for Light-Paws) fits like a card on the first aim, UP.s2W of it (engine/strat2.js s2Fit)
+  if (UP.strat2 && thinE && ctx.cmd && typeof s2Fit === 'function') {
+    const f = s2Fit(ctx.cmd, c);
+    if (f) {
+      s += kA * AIM_K * AIM_W[0] * UP.s2W * f.v;
+      if (f.v >= 0.7) {
+        hit = true;
+        why.push('What ' + ctx.cmd.n.split(',')[0] + ' asks for: ' + f.why);
+      }
+    }
+  }
   ctx.cmdThemes.forEach(a => {
     if (!(d.aims || []).includes(a) && matchAim(c, a, ctx.cmdTribe) >= 1) {
       s += 2;
@@ -421,7 +433,9 @@ function recommend(d, swaps, fillOnly) {
   // UP.planSide (idea planside): a commander doing one job of its plan itself, without play data, keeps room for finishers and
   // protection too (UP.psFin, UP.rnProt), so the slots the same-job cards leave go to ways to win
   const psN = UP.planSide && UP.psFin && !ctx.edh && ctx.cmd && typeof planSideFam === 'function' && (d.aims || []).some(a => isPlanAim(a) && planSideFam(ctx.cmd, a)),
-    RN = fillOnly && UP.fin && d.format === 'commander' ? (ctx.edh ? routeNeeds(ctx.edh) : null) || (UP.rnDef && UP.stratOpt ? {fin: UP.rnFin, prot: UP.rnProt} : psN ? {fin: UP.psFin, prot: UP.rnProt} : null) : null,
+    // UP.strat2: a commander the second pass reads differently (a class of card named, themes changed) keeps room for finishers
+    s2N = UP.strat2 && UP.s2Fin && !ctx.edh && ctx.cmd && typeof s2Touched === 'function' && s2Touched(ctx.cmd),
+    RN = fillOnly && UP.fin && d.format === 'commander' ? (ctx.edh ? routeNeeds(ctx.edh) : null) || (UP.rnDef && UP.stratOpt ? {fin: UP.rnFin, prot: UP.rnProt} : psN ? {fin: UP.psFin, prot: UP.rnProt} : s2N ? {fin: UP.s2Fin, prot: UP.rnProt} : null) : null,
     rdef = {fin: 0, prot: 0};
   if (RN) {
     const cs = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land);
@@ -2218,6 +2232,9 @@ const UP = {
   ledWant: 1, // ON (owner approved idea ledgerwant 6 Dec): returning the cards you discarded (Shadow of the Grave) is a discard payoff (plans.js planFacts); 0 = as before
   karoo: 1, // ON (owner 6 Dec 23:58, idea ledgerwant): practice games play bounce lands (two mana, return a land; practice.js simCard); 0 = as before
   planRead: 1, // ON (owner approved idea planread 6 Dec): drawback text stops counting as plan cards (plans.js planReadFix, PR_X); 0 = as before
+  strat2: 0, // idea strategy2 (owner approved 6 Dec; OFF until the owner decides on the measured results): without play data, a closer reading of the commander's own text (engine/strat2.js): options and themes its trigger does not set up stop leading, and the class of card it names fits the deck; 0 = as before
+  s2Fin: 6, // UP.strat2: finishers kept in a no-play-data deck whose commander the second pass reads differently (recommend RN); 0 = none kept
+  s2W: 1, // UP.strat2: weight of a card in the class the commander names, as a share of a first-aim match
   sGuard: 0.85, // idea stapleguard2 (owner approved 6 Dec): in an Apex build, cards of strength 0.85+ (tutors, free counterspells, fast mana, original duals) are protected; a card takes such a slot only if this commander's players run it (sgInc) or it is strong itself (sgStr) (generator.js stapleGuard); 0 = as before
   sgInc: 0.2,
   sgStr: 0.4,

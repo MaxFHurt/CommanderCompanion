@@ -461,6 +461,8 @@ function strategyOptions(c) {
     if (ch.id === 'recast' && g.some(x => x.kw === 'web-slinging' || x.kw === 'ninjutsu')) st = Math.max(st, 3);
     if (st) out.push({key: 'plan:' + ch.id, label: ch.label, strength: st, why: (p.length ? 'it ' + ch.pay : 'it ' + ch.en)});
   }
+  // UP.strat2 (idea strategy2): options the commander's trigger does not really set up stop leading (engine/strat2.js)
+  if (UP.strat2 && typeof s2Options === 'function') return s2Options(c, out);
   return out.sort((a, b) => b.strength - a.strength);
 }
 // ===== Win check (V4 Phase 03 chunk 6, UP.winChk read-out; design https://claude.ai/artifact/Wu86NsFdqKake9Ap1vRBR6 section 7) =====

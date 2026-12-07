@@ -573,6 +573,8 @@ function detectStrategy(cmd, d, thin) {
       (THEMES[k].re ? THEMES[k].re.test(plan) : tg.th[k] === 1) &&
       (k !== 'blink' || /whenever (a|another|one or more)|then return/i.test(o))
   );
+  // UP.strat2 (idea strategy2): without play data, keyword noise is dropped and the trigger's own themes lead (engine/strat2.js)
+  if (UP.strat2 && typeof s2Themes === 'function') return {themes: s2Themes(cmd, (tribe ? ['tribal'] : []).concat(themes)), tribe};
   return {themes: (tribe ? ['tribal'] : []).concat(themes), tribe};
 }
 
