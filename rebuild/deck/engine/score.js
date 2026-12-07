@@ -73,7 +73,8 @@ function apexKey(d) {
     EDH.key,
     EDH.state,
     Object.keys(EDH.tmap || {}).length,
-    LIB.full || LIB.length
+    LIB.full || LIB.length,
+    typeof apexSigK === 'function' ? apexSigK(d) : '' // V4 Phase 05: an Architect contract's rules and sliders (a reference built under other rules is another build)
   ]);
 }
 // A spell's value for card quality: baseScore, with the commander's play rates counted among players who changed the deck

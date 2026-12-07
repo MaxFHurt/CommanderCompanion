@@ -822,7 +822,7 @@ function targetsOf(d, ctx) {
         removal: 8,
         wipe: a.includes('control') ? 4 : 3
       };
-    return N ? Object.assign(base, N) : base;
+    return gpTargets(d, N ? Object.assign(base, N) : base); // V4 Phase 05 (UP.gPrio): the Architect's sliders move the counts
   }
   return {
     size: 60,

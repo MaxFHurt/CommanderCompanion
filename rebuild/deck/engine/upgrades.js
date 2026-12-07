@@ -195,7 +195,7 @@ function baseScore(c, d, ctx) {
     '\u0001' +
     [d.format, !d.tier || d.tier === 'apex', (d.aims || []).join(','), (d.types || []).join(','), (d.keys || []).join(','), (d.sets || []).join(','), d.setsMust, d.keysMust, d.typesMust, d.themeFirst, d.prevCmd, d.commander, d.partner, d.tribe, (d.colors || []).join('')].join('\u0002') +
     '\u0001' +
-    (d.contract ? archSig(d) : '') +
+    (d.contract ? archSig(d) + gpSig(d) : '') +
     '\u0001' +
     cs +
     '\u0001' +
@@ -235,13 +235,18 @@ function baseScoreRaw(c, d, ctx, CARDS) {
     kA = thinE ? UP.thA : 1,
     kP = thinE ? UP.thP : 1,
     kT = thinE ? UP.thT : 1,
-    kS = thinE ? UP.thS : 1;
+    kS = thinE ? UP.thS : 1,
+    // V4 Phase 05 (UP.gPrio): the Architect's priority sliders scale these weights (all 1 at level 2 or with the setting off)
+    gDS = gpF(d, 'deckSynergy'),
+    gCS = gpF(d, 'cmdSynergy'),
+    gQ = gpF(d, 'quality'),
+    gC = gpF(d, 'competitive');
   (d.aims || []).forEach((a, i) => {
     let m = matchAim(c, a, ctx.tribe);
     // UP.planSide (idea planside): without play data, a card doing only the plan job the commander does itself counts less
     if (m && UP.planSide && thinE && isPlanAim(a) && ctx.cmd && typeof planSideFam === 'function' && planSideCapped(c, planSideFam(ctx.cmd, a))) m *= UP.planSide;
     if (m) {
-      s += kA * AIM_K * (AIM_W[i] || 1) * m;
+      s += gDS * kA * AIM_K * (AIM_W[i] || 1) * m;
       if (m >= 0.7) {
         hit = true;
         // reason text only: a theme-page label needs the card itself to do that (ownAim); the score above is unchanged
@@ -251,7 +256,7 @@ function baseScoreRaw(c, d, ctx, CARDS) {
   });
   ctx.cmdThemes.forEach(a => {
     if (!(d.aims || []).includes(a) && matchAim(c, a, ctx.cmdTribe) >= 1) {
-      s += 2;
+      s += 2 * gCS;
       hit = true;
       if (!isEdhAim(a) || ownAim(c, a.slice(4), ctx)) why.push('Commander strategy');
     }
@@ -313,7 +318,7 @@ function baseScoreRaw(c, d, ctx, CARDS) {
   if (ctx.edh) {
     const x = edhOf(ctx.edh.map, c);
     if (x) {
-      s += W_INC * x.inc + W_SYN * Math.max(0, x.syn);
+      s += W_INC * x.inc + gCS * W_SYN * Math.max(0, x.syn);
       hit = true;
       why.unshift('In ' + Math.round(x.inc * 100) + '% of ' + ctx.cmd.n.split(',')[0] + ' decks');
     }
@@ -336,7 +341,7 @@ function baseScoreRaw(c, d, ctx, CARDS) {
     why.unshift('Your previous commander');
   }
   a0 = s;
-  s += POP_K * (c.r ? 3 * (1 - Math.log(c.r + 1) / Math.log(40000)) : c.src === 'starter' ? 1.6 : 0.8); // no rank usually means a new card, not a bad one
+  s += gQ * POP_K * (c.r ? 3 * (1 - Math.log(c.r + 1) / Math.log(40000)) : c.src === 'starter' ? 1.6 : 0.8); // no rank usually means a new card, not a bad one
   c.ci.forEach(x => {
     if (!ctx.focus.includes(x)) s -= 1.5;
   });
@@ -348,8 +353,8 @@ function baseScoreRaw(c, d, ctx, CARDS) {
   }
   // Proven staples: the most-played cards anywhere (Rhystic Study, Teferi's Protection, Swords to Plowshares) earn their
   // slot in any deck, tapering off by about #400. The top ~250 count as a fit even when they touch no aim.
-  if (CORE.has(c._n) || (c.r && c.r < 60)) s += 6 * STAPLE_K * kS;
-  else if (c.r && c.r < 400) s += (kS * STAPLE_K * 6 * Math.log(400 / c.r)) / Math.log(400 / 60);
+  if (CORE.has(c._n) || (c.r && c.r < 60)) s += gQ * 6 * STAPLE_K * kS;
+  else if (c.r && c.r < 400) s += (gQ * kS * STAPLE_K * 6 * Math.log(400 / c.r)) / Math.log(400 / 60);
   if (!hit && (CORE.has(c._n) || (c.r && c.r < 250)) && !(ft && ft !== ctx.tribe)) {
     hit = true;
     why.push('Proven staple');
@@ -364,7 +369,7 @@ function baseScoreRaw(c, d, ctx, CARDS) {
   ) {
     const r = tags(c).roles;
     if (c.gc && UP.pw) {
-      s += kP * UP.pw;
+      s += gC * kP * UP.pw;
       why.push('Game Changer: among the strongest cards in Commander');
     }
     if (r.has('tutor') && UP.pt) s += kP * UP.pt;
@@ -377,11 +382,12 @@ function baseScoreRaw(c, d, ctx, CARDS) {
       const x = ctx.edh && ctx.edh.map && ctx.edh.map.size >= 100 ? edhOf(ctx.edh.map, c) : null,
         f = !UP.tsk || !(ctx.edh && ctx.edh.map && ctx.edh.map.size >= 100) ? 1 : x ? Math.min(1, x.inc / UP.tsk) : 0;
       if (f > 0) {
-        s += kT * UP.ts * f;
+        s += gC * kT * UP.ts * f;
         if (f >= 0.5) why.push(TOURNEY_WHY[tk]);
       }
     }
   }
+  s += gpCard(c, d, ctx);
   return {s, hit, why, a: a0, eng};
 }
 function splitBasics(k, ctx) {
@@ -421,7 +427,7 @@ function recommend(d, swaps, fillOnly) {
   // UP.planSide (idea planside): a commander doing one job of its plan itself, without play data, keeps room for finishers and
   // protection too (UP.psFin, UP.rnProt), so the slots the same-job cards leave go to ways to win
   const psN = UP.planSide && UP.psFin && !ctx.edh && ctx.cmd && typeof planSideFam === 'function' && (d.aims || []).some(a => isPlanAim(a) && planSideFam(ctx.cmd, a)),
-    RN = fillOnly && UP.fin && d.format === 'commander' ? (ctx.edh ? routeNeeds(ctx.edh) : null) || (UP.rnDef && UP.stratOpt ? {fin: UP.rnFin, prot: UP.rnProt} : psN ? {fin: UP.psFin, prot: UP.rnProt} : null) : null,
+    RN = fillOnly && UP.fin && d.format === 'commander' ? gpRoutes(d, (ctx.edh ? routeNeeds(ctx.edh) : null) || (UP.rnDef && UP.stratOpt ? {fin: UP.rnFin, prot: UP.rnProt} : psN ? {fin: UP.psFin, prot: UP.rnProt} : null)) : null,
     rdef = {fin: 0, prot: 0};
   if (RN) {
     const cs = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land);
@@ -493,11 +499,11 @@ function recommend(d, swaps, fillOnly) {
       p.prot = p.roles.has('protect') || p.roles.has('counter');
       let mb = 0;
       p.roles.forEach(r => {
-        if (r in def) mb += 4;
+        if (r in def) mb += 4 + Math.max(0, gpJob(d, r, 1));
       });
       if (RN) {
-        if (p.fin) mb += 2 * UP.fin;
-        if (p.prot) mb += UP.fin * 0.75;
+        if (p.fin) mb += 2 * UP.fin + gpPull(d, 'competitive');
+        if (p.prot) mb += UP.fin * 0.75 + gpPull(d, 'protection');
       }
       p.ub = p.b.s + mb;
     });
@@ -528,16 +534,17 @@ function recommend(d, swaps, fillOnly) {
           b += 2 + Math.min(2, def[r] / 3);
           w = w || r;
         } else if (r in def && def[r] < 0) over = Math.max(over, -def[r]);
+        b += gpJob(d, r, def[r]); // V4 Phase 05 (UP.gPrio): a slider off the middle pulls its job harder
       });
       if (over && !b) b -= UP.over * Math.min(4, over);
       if (RN) {
         if (rdef.fin > 0 && isFinisher(c)) {
-          b += UP.fin * (1 + Math.min(1, rdef.fin / 3));
+          b += UP.fin * (1 + Math.min(1, rdef.fin / 3)) + gpPull(d, 'competitive');
           w = w || 'fin';
         }
         const r = tags(c).roles;
         if (rdef.prot > 0 && (r.has('protect') || r.has('counter'))) {
-          b += UP.fin * 0.75;
+          b += UP.fin * 0.75 + gpPull(d, 'protection');
           w = w || 'prot';
         }
       }
@@ -2228,6 +2235,12 @@ const UP = {
   rnFin: 4,
   psFin: 8, // UP.planSide: finishers kept in a no-play-data deck whose commander does one job of its plan itself (recommend RN)
   rnProt: 8,
+  gEmph: 1, // V4 Phase 05 step 2a (engine/apex.js): the Architect's colour emphasis moves the picks; 0 = stored but not read, as before
+  gCombo: 1, // V4 Phase 05 step 2b (engine/apex.js gcWanted): Combos Wanted adds a complete winning combo; 0 = Wanted builds like Allowed, as before
+  gBracket: 1, // V4 Phase 05 step 3 (engine/apex.js gbOk): the Architect's bracket is a hard rule (owner 7 Dec); 0 = the build ignores it, as before
+  apexSearch: 4, // V4 Phase 05 steps 4-6 (engine/apex.js): an Apex build tries up to this many strategies and keeps the strongest (4 in the design); 0 = one build, as before
+  apexJudge: 400, // (owner, 7 Dec: "Quick test games") idea practicejudge (engine/judge.js): the Apex search's two finalists are compared over this many quick solo games each instead of 12 full practice games; 0 = full practice games, as the owner chose on 7 Dec
+  gPrio: 0, // V4 Phase 05 step 1 (engine/apex.js): the Deck Architect's priority sliders move the build; 0 = stored but not read, as before
   stratPay: 2, // strength of a commander that repeatedly pays off its own deck's cards (3 would lead the aims: measured 6 Dec, Tatyova and Kozilek lost players' agreement with play data; 2 = only engines and grants lead)
   ledCard: 3, // ledger rates in mana: a card in hand, a token, 1 life, a turn a recast creature cannot attack or block (owner approved as starting points, 6 Dec)
   ledTok: 1.2,

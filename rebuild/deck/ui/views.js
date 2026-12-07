@@ -196,7 +196,8 @@ function viewDecks() {
         ? '<span class="chip warn">Not saved yet</span><button class="btn pri" data-act="confirm-open" style="margin-left:auto">Confirm &amp; Save…</button>' +
           undoBtn() +
           '<button class="btn danger" data-act="draft-discard">Discard</button>' +
-          (typeof archOverHtml === 'function' ? archOverHtml(od) : '')
+          (typeof archOverHtml === 'function' ? archOverHtml(od) : '') +
+          (typeof apexHtml === 'function' ? apexHtml(od) : '')
         : '<span class="note" style="flex:1">Saved · changes save as you go</span>' +
           (rvUnfinished(od) ? '<span class="chip warn">Unfinished</span><button class="btn pri" data-act="confirm-open">Confirm…</button>' : '') +
           undoBtn() +

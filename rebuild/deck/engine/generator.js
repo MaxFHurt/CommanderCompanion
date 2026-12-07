@@ -1475,14 +1475,19 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
       if (fill !== 'apex' && UP.tierPolish) yield* polishDeckG(nd, 0);
       if (!arch && fill === 'budget' && nd.budget && nd.budget.total > 0) fitBudget(nd, nd.budget.total, ownAll || new Set());
     }
+    // V4 Phase 05 (UP.gCombo): Combos Wanted takes a complete winning combo before the hard rules are checked on the result
+    const combo = arch && fill && typeof gcWanted === 'function' ? gcWanted(nd) : null;
+    const overB = arch && fill && typeof gbEnforce === 'function' ? gbEnforce(nd) : []; // V4 Phase 05 (UP.gBracket)
     if (arch) {
       nd.archLast = archEnforce(nd); // hard rules checked on the finished deck; what was cut and any shortfall
+      if (combo) nd.archLast.combo = combo;
+      if (overB.length) nd.archLast.bracket = overB;
       if (want) nd.archLast.floor = archTypeFloor(nd, want);
       nd.archLast.budget = archBudget(nd, ownAll || new Set()); // the contract's budget, at every price level
     }
     // a generated deck starts healthy (owner, 7 Dec; UP.hFin): Fix swaps until every health check passes
     if (fill && !nd.archRef && typeof healthFinish === 'function') {
-      const ho = {own: ownAll || new Set(), keep: (seeds || []).map(c => (typeof c === 'string' ? c : c.n))},
+      const ho = {own: ownAll || new Set(), keep: (seeds || []).map(c => (typeof c === 'string' ? c : c.n)).concat(combo ? combo.names : [])}, // + the wanted combo's pieces (V4 Phase 05)
         hf = healthFinish(nd, ho),
         // then the checks practice games measure (being stuck on a colour, ways to win), a few swaps
         hg = healthFinish(nd, Object.assign({eval: true, max: 10}, ho));

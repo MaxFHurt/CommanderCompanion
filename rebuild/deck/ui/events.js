@@ -487,6 +487,7 @@ function handleAct(act, v, n, pArg, cutArg) {
   if (/^pw-/.test(act) && typeof pwAct === 'function' && pwAct(act, v)) return; // Buy List price flags (ui/pricewatch.js)
   if (/^col-/.test(act) && typeof colAct === 'function' && colAct(act, v, n)) return; // Collection copies (ui/collection.js)
   if (/^(rv-|confirm-)/.test(act) && typeof reviewAct === 'function' && reviewAct(act, v, n, d)) return; // V4 Deck Review (ui/review.js)
+  if (/^apex-/.test(act) && typeof apexAct === 'function' && apexAct(act)) return; // V4 Apex search read-out (ui/apex.js)
   if (/^(ver|cheap)-/.test(act) && typeof verAct === 'function' && (verAct(act, v, n, d) || cheapAct(act, v, n, d))) return; // Versions tab, cheaper picks (ui/cheaper.js)
   if (/^im-/.test(act) && typeof improveAct === 'function' && improveAct(act, v, n, d)) return; // V4 Improve a saved deck (ui/improve.js)
   switch (act) {
