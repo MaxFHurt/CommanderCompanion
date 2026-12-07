@@ -18,7 +18,7 @@ function pfMap() {
 }
 function planFacts(c) {
   if (!c) return [];
-  if (c._pf && c._pfR === UP.planRead) return c._pf;
+  if (c._pf && c._pfR === (UP.planRead ? 1 : 0) + (UP.ledWant ? 2 : 0)) return c._pf;
   const M = pfMap(),
     raw = M.get(c.n) || M.get(String(c.n).split(' // ')[0]) || '',
     i = raw.indexOf(':'),
@@ -34,7 +34,11 @@ function planFacts(c) {
   else if (/\b(?:Artifact|Enchantment|Planeswalker|Battle)\b/.test(t) && !/\bLand\b/.test(t)) out.push({code: 'gcamno', src: 'y'});
   // V4 Phase 03: a legendary spell, on any face (no chain pattern reads gcamg: only the V4 settings do)
   if (String(c.t || t).split(' // ').some(x => /\bLegendary\b/.test(x) && !/\bLand\b/.test(x))) out.push({code: 'gcamgo', src: 'y'});
-  c._pfR = UP.planRead;
+  // UP.ledWant (idea ledgerwant, owner approved 6 Dec): getting back the cards you discarded (Shadow of the Grave) is a discard
+  // payoff; no reader gives it a fact
+  if (UP.ledWant && /\bcards?\b[^.]*\byou (?:cycled or )?discarded this turn\b/i.test(String(c.o || '')) && !out.some(f => /^wdc/.test(f.code)))
+    out.push({code: 'wdcm-o', src: 'x'});
+  c._pfR = (UP.planRead ? 1 : 0) + (UP.ledWant ? 2 : 0);
   return (c._pf = UP.planRead ? planReadFix(c, out, t) : out);
 }
 // UP.planRead (idea planread, owner approved 6 Dec): text matches that are drawbacks stop counting as plan cards.
