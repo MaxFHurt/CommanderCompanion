@@ -298,7 +298,7 @@ function fixSwaps(d, kind, o) {
   }
   if (kind === 'curve') {
     const hi = spells
-      .filter(x => (x.c.cmc || 0) >= 5 && !short([...x.roles].find(r => JOBS.includes(r)) || 'x'))
+      .filter(x => (x.c.cmc || 0) >= 5 && ![...x.roles].some(r => JOBS.includes(r) && short(r)))   // a card with no job can go (it was always kept: short('x'))
       .sort((a, b) => a.v - (a.c.cmc || 0) - (b.v - (b.c.cmc || 0)));
     const out = [];
     const used = new Set();
@@ -893,4 +893,159 @@ function rampFixPlans(d, o) {
   mk('general', 'Best general ramp for this deck', rp.general);
   if (rp.mine.length) mk('own', 'Ramp you already own', rp.mine);
   return {need, have: A.roles.ramp, target: A.T.ramp, room, set: rp.set, plans};
+}
+function manaText(m) {
+  const st = Math.round(m.colourStuck * 100),
+    sh = Math.round(m.screwT5 * 100);
+  return (
+    'Nothing castable for lack of a colour in ' + st + '% of practice games' + (m.screwT5 >= 0.08 ? ' · ran out of lands in ' + sh + '%' : '')
+  );
+}
+// Deck health (the Build stats indicators and the Health pop-up): each indicator good, warn, bad or info. e: the deck's evaluation
+// (evaluateDeck) when it has one. Shared with the generator's finish (owner, 7 Dec: "we should never generate any deck with a
+// health problem") and the tests.
+function deckHealth(d, A, e) {
+  A = A || analyze(d);
+  const T = A.T;
+  const H = [],
+    // owner, 8 Nov: "lighten up on the 'needs fixed now' health warnings. If a deck is 1 short on a subject that isn't severely
+    // deficient": red only when 2 or more short and at half the target or less (1 of 3 wipes, 5 of 10 ramp); any other shortfall is
+    // yellow. (It was red below 70% of the target, so 2 of 3 wipes was red.)
+    st = (have, want) => (have >= want ? 'good' : want - have >= 2 && have <= want * 0.5 ? 'bad' : 'warn');
+  const v = validateDeck(d),
+    open = Math.max(0, T.size - A.size);
+  H.push({
+    k: 'Legal',
+    s: v.length ? 'bad' : open ? 'warn' : 'good',
+    t: v.length
+      ? v.length + ' rule problem' + (v.length === 1 ? '' : 's')
+      : open
+        ? open + ' open slot' + (open === 1 ? '' : 's')
+        : A.size + ' cards, legal'
+  });
+  // Lands: too few is a problem, and so are three or more over the target (owner: the extras can go for other cards)
+  if (T.lands) {
+    const over = A.lands - T.lands;
+    H.push({
+      k: 'Lands',
+      s: over >= 6 ? 'bad' : over >= 3 ? 'warn' : A.lands >= T.lands ? 'good' : T.lands - A.lands >= 4 ? 'bad' : 'warn',   // lands: red only 4+ short
+      t: A.lands + ' / ' + T.lands + (over >= 3 ? ' · ' + over + ' more than needed' : '')
+    });
+  }
+  [
+    ['Ramp', A.roles.ramp, T.ramp],
+    ['Draw', A.roles.draw, T.draw],
+    ['Removal', A.roles.removal, T.removal],
+    ['Wipes', A.roles.wipe, T.wipe]
+  ].forEach(([k, h, w]) => {
+    if (w) H.push({k, s: st(h, w), t: h + ' / ' + w});
+  });
+  // a commander that costs 7 or more is built around big spells (Kozilek, Eldrazi): its deck's curve may sit higher (owner, 7 Dec)
+  const cv = ((A.ctx && A.ctx.cmd && A.ctx.cmd.cmc) || 0) >= 7 ? 1.2 : 0;
+  H.push({k: 'Curve', s: A.avg <= 3.3 + cv ? 'good' : A.avg <= 3.7 + cv ? 'warn' : 'bad', t: 'avg ' + A.avg.toFixed(2)});
+  if (e && e.sim) {
+    // owner, 7 Dec ("tune misreads"): running out of lands is luck as much as building; real player decks (104 from the corpus)
+    // ran out by turn 5 in 12.7% of games at the median and 23% at the 90th percentile, so it counts past 20% (bad past 28%);
+    // being stuck on a colour keeps 12% / 22%
+    const m = e.sim,
+      sc = (v, w, b) => (v <= w ? 0 : v <= b ? 1 : 2),
+      lv = Math.max(sc(m.colourStuck, 0.12, 0.22), sc(m.screwT5, 0.2, 0.28));
+    H.push({k: 'Mana', s: ['good', 'warn', 'bad'][lv], t: manaText(m)});
+  }
+  if (e) {
+    const w = e.combos.win.length,
+      f = e.finishers.length;
+    H.push({
+      k: 'Win routes',
+      s: w || f >= 4 ? 'good' : f >= 2 ? 'warn' : 'bad',
+      t: f + ' finisher' + (f === 1 ? '' : 's') + (w ? ' · ' + w + ' combo' + (w === 1 ? '' : 's') : '')
+    });
+    const un = e.needs.filter(x => x.have < x.min);
+    if (e.needs.length)
+      H.push({
+        k: 'Commander',
+        s: un.length ? 'warn' : 'good',
+        t: un.length
+          ? 'short on ' +
+            un
+              .map(x => x.label)
+              .slice(0, 2)
+              .join(', ')
+          : 'its needs are met'
+      });
+  }
+  return H;
+}
+// The health finish (owner, 7 Dec: "we should never generate any deck with a health problem"; "health problems should come
+// from player modification or decks built solely by players"). After the app builds or changes a deck, each failing health
+// check is repaired with a Fix swap (fixSwaps: within the deck's price level, its rules and colours), the strongest that keeps a
+// total budget, until every check passes or no swap helps. Never cuts the staples (CORE), locked cards or the cards in o.keep.
+// o.own (owned: free for the budget), o.keep (names), o.eval (also the checks that need practice games: mana, ways to win;
+// slower), o.max (swaps, default 14), o.cutOnly (Set of normalised names: only these may go, e.g. a refill's new cards). Returns the swaps made [{cut, add, k}], with .left: the checks that still fail.
+const HF_KIND = {Lands: 'landsUp', Ramp: 'ramp', Draw: 'draw', Removal: 'removal', Wipes: 'wipe', Curve: 'curve', Mana: 'mana', 'Win routes': 'wins'};
+function healthFails(d, e) {
+  return deckHealth(d, analyze(d), e).filter(x => (x.s === 'warn' || x.s === 'bad') && HF_KIND[x.k]);
+}
+function healthFinish(d, o) {
+  o = o || {};
+  if (!UP.hFin || d.format !== 'commander' || !find(d.commander)) return [];
+  const own = o.own || new Set(),
+    keep = new Set([...CORE, ...(o.keep || []).map(norm), ...((d.contract && d.contract.required) || []).map(norm)]),
+    out = [],
+    tried = new Set(),
+    max = o.max || 14;
+  let B = null;
+  try {
+    B = typeof reviewBudget === 'function' ? reviewBudget(d, own) : null;
+  } catch (e) {}
+  const price = n => {
+    const c = find(n);
+    return !c || isBasic(c.n) || own.has(c._n) ? 0 : c.p || 0;
+  };
+  for (let it = 0; it < max; it++) {
+    const e = o.eval ? evaluateDeck(d) : null,
+      F = healthFails(d, e).sort((a, b) => (b.s === 'bad') - (a.s === 'bad'));
+    out.left = F.map(x => x.k);
+    if (!F.length) break;
+    const A = analyze(d);
+    let did = false;
+    for (const h of F) {
+      let kind = HF_KIND[h.k];
+      if (kind === 'landsUp' && A.lands > A.T.lands) kind = 'landsDown';
+      if (kind === 'mana' && ctxOf(d).ident.length < 2) continue;
+      let L = [];
+      try {
+        L = fixSwaps(d, kind, {n: 6});
+        // stuck on a colour with no land left to trade: one more land that makes the deck's colours, for a spell it can spare
+        if (kind === 'mana' && !L.some(x => !tried.has(x.cut + '>' + x.add)) && A.lands <= A.T.lands + 2) L = fixSwaps(d, 'landsUp', {n: 6});
+      } catch (err) {}
+      const spent = B && B.total != null ? deckCost(d, own) : 0;
+      const p = L.find(
+        x =>
+          entryOf(d, x.cut) &&
+          (isBasic(x.add) || !entryOf(d, x.add)) &&
+          !keep.has(norm(x.cut)) &&
+          (!o.cutOnly || o.cutOnly.has(norm(x.cut))) &&
+          !(entryOf(d, x.cut) || {}).l &&
+          !tried.has(x.cut + '>' + x.add) &&
+          (!B || B.total == null || spent - price(x.cut) + price(x.add) <= B.limit + 0.005 || price(x.add) <= price(x.cut))
+      );
+      if (!p) continue;
+      tried.add(p.cut + '>' + p.add);
+      const before = healthFails(d, e).length;
+      cutCard(d, p.cut, 1);
+      addCard(d, p.add, 1);
+      // a swap that makes another check fail is taken back (the role and land checks; practice-game checks are measured next turn)
+      if (healthFails(d, e).length > before) {
+        cutCard(d, p.add, 1);
+        addCard(d, p.cut, 1);
+        continue;
+      }
+      out.push({cut: p.cut, add: p.add, k: h.k});
+      did = true;
+      break;
+    }
+    if (!did) break;
+  }
+  return out;
 }

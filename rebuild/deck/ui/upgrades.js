@@ -2582,76 +2582,19 @@ function statsHtml(d, A, R, mode) {
   }
   const prev = (STATL.get(d.id) || {}).prev,
     B = d.base;
-  // health: each indicator is good, warn or bad
-  const H = [],
-    // owner, 8 Nov: "lighten up on the 'needs fixed now' health warnings. If a deck is 1 short on a subject that isn't severely
-    // deficient": red only when 2 or more short and at half the target or less (1 of 3 wipes, 5 of 10 ramp); any other shortfall is
-    // yellow. (It was red below 70% of the target, so 2 of 3 wipes was red.)
-    st = (have, want) => (have >= want ? 'good' : want - have >= 2 && have <= want * 0.5 ? 'bad' : 'warn');
-  const v = validateDeck(d),
-    open = Math.max(0, T.size - A.size);
-  H.push({
-    k: 'Legal',
-    s: v.length ? 'bad' : open ? 'warn' : 'good',
-    t: v.length
-      ? v.length + ' rule problem' + (v.length === 1 ? '' : 's')
-      : open
-        ? open + ' open slot' + (open === 1 ? '' : 's')
-        : A.size + ' cards, legal'
-  });
-  // Lands: too few is a problem, and so are three or more over the target (owner: the extras can go for other cards)
-  if (T.lands) {
-    const over = A.lands - T.lands;
-    H.push({
-      k: 'Lands',
-      s: over >= 6 ? 'bad' : over >= 3 ? 'warn' : A.lands >= T.lands ? 'good' : T.lands - A.lands >= 4 ? 'bad' : 'warn',   // lands: red only 4+ short
-      t: A.lands + ' / ' + T.lands + (over >= 3 ? ' · ' + over + ' more than needed' : '')
-    });
-  }
-  [
-    ['Ramp', A.roles.ramp, T.ramp],
-    ['Draw', A.roles.draw, T.draw],
-    ['Removal', A.roles.removal, T.removal],
-    ['Wipes', A.roles.wipe, T.wipe]
-  ].forEach(([k, h, w]) => {
-    if (w) H.push({k, s: st(h, w), t: h + ' / ' + w});
-  });
+  // health: each indicator is good, warn or bad (engine/mana.js deckHealth); the interaction line is display only
+  const H = deckHealth(d, A, e);
+  {
+    const iw = H.findIndex(x => x.k === 'Curve');
   // counterspells and protection from both card readings (jobsShown, display only; no target, so no colour)
   {
     const J = shownJobs(d);
-    H.push({
+    H.splice(iw < 0 ? H.length : iw, 0, {
       k: 'Interaction',
       s: 'info',
       t: J.counter + ' counterspell' + (J.counter === 1 ? '' : 's') + ' · ' + J.protect + ' protection'
     });
   }
-  H.push({k: 'Curve', s: A.avg <= 3.3 ? 'good' : A.avg <= 3.7 ? 'warn' : 'bad', t: 'avg ' + A.avg.toFixed(2)});
-  if (e && e.sim) {
-    const m = e.sim,
-      bad = Math.max(m.colourStuck, m.screwT5);
-    H.push({k: 'Mana', s: bad <= 0.12 ? 'good' : bad <= 0.22 ? 'warn' : 'bad', t: manaText(m)});
-  }
-  if (e) {
-    const w = e.combos.win.length,
-      f = e.finishers.length;
-    H.push({
-      k: 'Win routes',
-      s: w || f >= 4 ? 'good' : f >= 2 ? 'warn' : 'bad',
-      t: f + ' finisher' + (f === 1 ? '' : 's') + (w ? ' · ' + w + ' combo' + (w === 1 ? '' : 's') : '')
-    });
-    const un = e.needs.filter(x => x.have < x.min);
-    if (e.needs.length)
-      H.push({
-        k: 'Commander',
-        s: un.length ? 'warn' : 'good',
-        t: un.length
-          ? 'short on ' +
-            un
-              .map(x => x.label)
-              .slice(0, 2)
-              .join(', ')
-          : 'its needs are met'
-      });
   }
   const ign = new Set(d.ignoreH || []),
     HA = H.filter(x => !ign.has(x.k)),
@@ -3660,13 +3603,6 @@ function fixDraw(d, keys, G) {
 }
 // What the Mana alert is about, from the practice games, so the swaps make sense.
 // The Mana alert's line: colour trouble always; missing lands only when it happens often enough to matter (8%+ of games).
-function manaText(m) {
-  const st = Math.round(m.colourStuck * 100),
-    sh = Math.round(m.screwT5 * 100);
-  return (
-    'Nothing castable for lack of a colour in ' + st + '% of practice games' + (m.screwT5 >= 0.08 ? ' · ran out of lands in ' + sh + '%' : '')
-  );
-}
 function manaWhy(d) {
   const e = evalFor(d),
     m = e && e.sim;

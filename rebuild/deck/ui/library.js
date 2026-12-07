@@ -685,7 +685,8 @@ const RECS_SKIP = new Set([
   'saveRev',
   'refPin',
   'tierAlts',
-  'tierDecks'
+  'tierDecks',
+  'healthFin'
 ]);
 function recsKey(d) {
   return JSON.stringify([

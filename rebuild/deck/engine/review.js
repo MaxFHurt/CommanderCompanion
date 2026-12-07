@@ -229,6 +229,16 @@ function refillPlan(d, opts) {
       if (!isBasic(a.n)) RD.why[a.n] = a.why;
     });
     RD.at = Date.now();
+    // the cards the app put in leave the deck healthy (owner, 7 Dec): only they may be swapped by the health finish
+    if (typeof healthFinish === 'function' && adds.length) {
+      const only = new Set(adds.map(a => norm(a.n))),
+        hf = healthFinish(d, {own, cutOnly: only, max: 8});
+      hf.forEach(x => {
+        if (!isBasic(x.add)) RD.why[x.add] = 'Keeps the deck healthy: ' + x.k;
+        const e = entryOf(d, x.add);
+        if (e && typeof reviewState === 'function') e.rv = 'new';
+      });
+    }
   }
   return {adds, short, conflicts, budget: Object.assign({}, B, {left: Math.round(left * 100) / 100})};
 }

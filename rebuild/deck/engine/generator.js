@@ -1457,6 +1457,14 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
       if (want) nd.archLast.floor = archTypeFloor(nd, want);
       nd.archLast.budget = archBudget(nd, ownAll || new Set()); // the contract's budget, at every price level
     }
+    // a generated deck starts healthy (owner, 7 Dec; UP.hFin): Fix swaps until every health check passes
+    if (fill && !nd.archRef && typeof healthFinish === 'function') {
+      const ho = {own: ownAll || new Set(), keep: (seeds || []).map(c => (typeof c === 'string' ? c : c.n))},
+        hf = healthFinish(nd, ho),
+        // then the checks practice games measure (being stuck on a colour, ways to win), a few swaps
+        hg = healthFinish(nd, Object.assign({eval: true, max: 10}, ho));
+      if (hf.length || hg.length || (hg.left || []).length) nd.healthFin = {swaps: hf.length + hg.length, left: hg.left || []};
+    }
     return {n, k};
   } finally {
     upgradePaths.own = own0;

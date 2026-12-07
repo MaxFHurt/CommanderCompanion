@@ -1062,6 +1062,13 @@ async function genRun1(nd, seeds, ownOnly, ownAll, fill) {
       if (!playData()) return G;
       const keep = new Set((seeds || []).map(x => keyOf(typeof x === 'string' ? x : x.n)));
       genRun.str = strFinish(nd, fill, keep);
+      // the strength finish swaps cards too: the deck is checked for health again after it (owner, 7 Dec; engine/mana.js)
+      if (typeof healthFinish === 'function') {
+        const ho = {own: ownAll || new Set(), keep: [...keep]},
+          h1 = healthFinish(nd, ho),
+          h2 = healthFinish(nd, Object.assign({eval: true, max: 10}, ho));
+        if (h1.length || h2.length) nd.healthFin = {swaps: ((nd.healthFin || {}).swaps || 0) + h1.length + h2.length, left: h2.left || []};
+      }
     } catch (e) {
       console.warn('Strength finish failed:', e);
     }
