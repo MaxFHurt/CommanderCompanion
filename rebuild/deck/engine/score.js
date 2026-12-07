@@ -299,8 +299,30 @@ function evaluateDeck(d, opt) {
       if (matchAim(c, a, ctx.tribe) >= 0.7) f = Math.max(f, AWv[i]);
     });
     if (!f && ctx.cmdThemes.some(a => matchAim(c, a, ctx.cmdTribe) >= 1)) f = 0.7;
-    return f;
+    return f * synQOf(c);
   };
+  // UP.synQ (idea synquality, 7 Dec; off): a card that fits the plan counts for synergy by how good it is, not for matching alone
+  // (the score review: Jodah without play data gained 14 points while giving up 21 staples; weak filler that matched lifted the
+  // score as much as a strong card). That share of a plan match (fitOf, and the game-plan chains' chainSyn) is scaled by the card's
+  // standing: the best of how widely it is played across Commander (the card-quality measure, full at UP.synQF), how much this
+  // commander's players run it (full at UP.synQI of them) and, with card strength, its strength against the strongest build's average
+  // spell (full at UP.synQS). What players of the commander really run still counts as before (EDHREC synergy, themes, strength).
+  const sqW = UP.synQ || 0,
+    sqM = new Map(),
+    synQOf = c => {
+      if (!sqW) return 1;
+      let q = sqM.get(c);
+      if (q !== undefined) return q;
+      q = (CORE.has(c._n) ? 1 : c.r ? Math.max(0, 1 - Math.log(c.r + 1) / Math.log(40000)) : 0.35) / (UP.synQF || 0.45);
+      if (q < 1 && hasE) {
+        const x = incOf(c);
+        if (x) q = Math.max(q, x.inc / (UP.synQI || 0.15));
+      }
+      if (q < 1 && topS > 0) q = Math.max(q, strSyn(c) / (UP.synQS || 0.5));
+      q = 1 - sqW + sqW * Math.min(1, q);
+      sqM.set(c, q);
+      return q;
+    };
   // Owner, 12 Nov ("make the score match the strongest version of the deck"): with card strength (opt.str, the score players see),
   // a spell also counts by how strong it is for this deck, against the average spell of its strongest build (engine/strength.js),
   // so the staples strong decks run (Sol Ring, tutors) no longer lower the score of a deck that plays them
@@ -312,7 +334,7 @@ function evaluateDeck(d, opt) {
   // above one that only has the keywords; 0 = the score before
   const synOf1 = c => Math.max(synOf0(c), strSyn(c)),
     PLd = {P: null},   // the deck's chains read once for all its spells (chainSyn would compare the deck card by card for each spell)
-    synOf = UP.chainSyn && typeof chainSyn === 'function' ? c => { const b = synOf1(c); return b + UP.chainSyn * Math.max(0, chainSyn(d, c, PLd.P || (PLd.P = planOf(d))) - b); } : synOf1;
+    synOf = UP.chainSyn && typeof chainSyn === 'function' ? c => { const b = synOf1(c); return b + UP.chainSyn * Math.max(0, chainSyn(d, c, PLd.P || (PLd.P = planOf(d))) * synQOf(c) - b); } : synOf1;
   const synOf0 = c => {
     const x = hasE ? incOf(c) : null,
       l = x ? Math.max(0, Math.min(1, 3 * x.syn + 0.25 * x.inc)) : 0;
@@ -329,14 +351,33 @@ function evaluateDeck(d, opt) {
     }
     return Math.max(fitOf(c), l, t);
   };
+  // UP.synQP (with UP.synQ, deck mode): the game plan's completeness counts each side's cards by how good they are too: a chain
+  // side's weight is scaled by its cards' mean standing (synQOf, weighted by what each adds to the side), so a side filled with
+  // weak cards is not "full" at 8
+  function synFullQ() {
+    if (UP.synMode === 1) return chainFull(d, spells);
+    const P = PLd.P || (PLd.P = planOf(d)), F = UP.synFull || 8;
+    let v = 0, x = null;
+    for (const y of P.chains) {
+      let e = 0, eq = 0, p = 0, pq = 0;
+      for (const c of spells) {
+        const we = ledSide(P.lg, y, c, 'E'), wp = ledSide(P.lg, y, c, 'P'), q = synQOf(c);
+        e += we; eq += we * q; p += wp; pq += wp * q;
+      }
+      const f = Math.min(1, (y.E * (e ? eq / e : 1)) / F) * Math.min(1, (y.P * (p ? pq / p : 1)) / F);
+      if (f > v) (v = f), (x = y);
+    }
+    return {v, x};
+  }
   spells.forEach(c => (syn += synOf(c)));
+  if (opt.synDbg) opt.synDbg.rows = spells.map(c => [c.n, +synOf(c).toFixed(3), +synOf0(c).toFixed(3), +strSyn(c).toFixed(3), +synQOf(c).toFixed(3), c.r || 0]); // test tools: each spell's synergy and where it comes from
   syn /= n;
   // Synergy cap (owner approved fixing it, 22 Nov): most decks reach the 0.72 saturation, so "has the keywords" and "the plan
   // really works" both showed 100. UP.synCap: saturate later instead (0 = EV_SUFF.synergy). UP.synPlan: that share of the
   // synergy part is how far the game plan works (plans.js chainFull: chain sides full), the rest the saturating measure
   // above; 0 = the score before.
   const synW = UP.synPlan && typeof chainFull === 'function' ? UP.synPlan : 0,
-    synF = synW ? chainFull(d, spells) : null;
+    synF = synW ? (sqW && UP.synQP && typeof ledSide === 'function' ? synFullQ() : chainFull(d, spells)) : null;
   why.synergy =
     spells.filter(c => synOf(c) >= 0.5).length +
     ' of ' +
