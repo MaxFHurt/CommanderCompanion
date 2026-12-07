@@ -379,6 +379,28 @@ function chainWhy(d, c) {
   const ch = chainAny().find(x => x.id === f.id);
   return f.label + ': ' + (f.side === 'E' ? ch.en : ch.pay) + ', works with ' + f.n + ' cards in the deck';
 }
+// ===== Plan side the commander supplies (UP.planSide; idea planside, owner approved 6 Dec) =====
+// A commander that does one job of its plan itself (Anje loots: she discards and draws; Oloro gains life every upkeep) needs
+// few other cards doing that same job: without play data its decks ended with 24-28 looting and draw cards (Anje) or nearly
+// three times the life gain (Oloro) while finishers and payoffs fell. For each plan aim, the job families the commander does
+// from its own text (gives facts: gdcm discards, gdrm draws, glgm gains life …); a card is capped when every fact it has on that
+// plan is one of those families (cards that reward the job, w… facts, never are).
+function planSideCaps(d) {
+  const cmd = d && find(d.commander);
+  if (!cmd) return [];
+  const out = [];
+  for (const key of (d.aims || []).filter(isPlanAim)) {
+    const ch = chainsOn().find(x => 'plan:' + x.id === key);
+    if (!ch) continue;
+    const fam = new Set(planFacts(cmd).filter(f => f.src !== 'y' && f.code[0] === 'g' && (ch.E.test(f.code) || ch.P.test(f.code))).map(f => f.code.slice(0, 4)));
+    if (fam.size) out.push({key, ch, fam});
+  }
+  return out;
+}
+function planSideCapped(c, x) {
+  const f = planFacts(c).filter(y => y.src !== 'y' && (x.ch.E.test(y.code) || x.ch.P.test(y.code)));
+  return f.length > 0 && f.every(y => x.fam.has(y.code.slice(0, 4)));
+}
 // ===== Plans list (roadmap 6b batch C, UP.planList; design 6b-design.md section 2) =====
 // A strong chain is offered as a plan ('plan:<id>' in d.aims) next to the commander's EDHREC themes. Only strong chains:
 // 4+ weight on its weaker side and no thin side (a few incidental tokens are not a plan), unless the commander itself is on
