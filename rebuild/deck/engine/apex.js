@@ -16,9 +16,9 @@
 //   competitive      Game Changers, finishers                                  (card score, targets)
 // GP_W: how much a weight moves per level; GP_T: how much a count moves; GP_K: the size of the added terms (score points per
 // step of GP_W). All to be set by measurement on the 32-deck benchmark before UP.gPrio is proposed.
-const GP_W = [0.4, 0.7, 1, 1.35, 1.8];
+const GP_W = [0.6, 0.8, 1, 1.2, 1.45]; // softened 7 Dec from [0.4, 0.7, 1, 1.35, 1.8]: at 4, Korvold without play data lost 12 score points
 const GP_T = [0.5, 0.75, 1, 1.25, 1.5];
-const GP_K = {eff: 1.2, base: 3, tutor: 4, speed: 1, fast: 4, prot: 3, rec: 4, eng: 3};
+const GP_K = {eff: 0.8, base: 5.5, tutor: 4, speed: 1, fast: 4, prot: 3, rec: 4, eng: 2};
 const GP_REC_RE = /return (?:target|up to \w+ target|all|each|a|an|two|three|it|that card|them)\b[^.]*\bfrom (?:your|a|any|their) graveyard to (?:the battlefield|your hand)|\bfrom your graveyard to the battlefield/i;
 function gpOn(d) {
   return !!(UP.gPrio && d && d.contract && d.contract.v === 2 && d.contract.priorities);
