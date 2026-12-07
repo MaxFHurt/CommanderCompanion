@@ -259,3 +259,122 @@ function apexSigK(d) {
   if (!k || k.v !== 2) return '';
   return JSON.stringify([k.sources || [], (k.collection || {}).level || 0, (k.combos || {}).mode || '', (k.excluded || []).length ? k.excluded : 0, (k.required || []).length ? k.required : 0, gbLimit(d) ? k.bracket : 0, gpSig(d)]);
 }
+
+// ===== Steps 4-6 (UP.apexSearch, off): the Apex search (owner's choices, 7 Dec) =====
+// An Apex build (Maximize All, or a preset marked build: 'apex') makes several complete decks, each on a different strategy,
+// and keeps the strongest. Judge (decision 1, "Both"): the strategy-neutral reading below shortlists the best two, then
+// practice games between them decide. A strategy the player picked themselves (decision 2) is always the draft: the others
+// are built only to tell the player when one judged clearly stronger, and offer it.
+// The engine part is here: which strategies to try (apexCandidates), one candidate's deck (apexBuild), the neutral reading
+// (apexNeutral) and the shortlist (apexShortlist). The page runs the builds, the strength finish and the games (ui side);
+// the same steps run in Node in tools/tests/suite/v4/apexsearch.js.
+// UP.apexSearch: 0 off; N = the most strategies tried (4 in the design).
+function apexWanted(d) {
+  const k = d && d.contract;
+  if (!UP.apexSearch || !k || k.v !== 2 || d.format !== 'commander' || d.archRef || d.apexCand) return false;
+  return !!(k.maximize || (ARCH_PRESETS[k.preset] && ARCH_PRESETS[k.preset].build === 'apex'));
+}
+// The strategies worth a deck: the deck's own (the player's picks, or the lead the app chose), then each strong option of the
+// commander's (Phase 03 strategyOptions, strength 3+) and each top theme its players build, leading the same deck, then the
+// best two together. [{id, aims, kind: 'yours' | 'lead' | 'other', label}], at most UP.apexSearch.
+function apexCandidates(d) {
+  const c = find(d.commander),
+    base = (d.aims || []).slice(),
+    chosen = !!d.aimLocked,
+    out = [],
+    seen = new Set(),
+    max = Math.max(1, +UP.apexSearch || 4);
+  const add = (aims, kind) => {
+    aims = aims.filter((a, i) => a && aims.indexOf(a) === i).slice(0, 3);
+    const key = aims.join('|');
+    if ((!aims.length && out.length) || seen.has(key)) return;
+    seen.add(key);
+    out.push({id: out.length, aims, kind, label: aims.map(a => aimLabel(a, d.tribe || '')).join(' + ') || 'Good cards'});
+  };
+  add(base, chosen ? 'yours' : 'lead');
+  const opts = c && typeof strategyOptions === 'function' ? strategyOptions(c).filter(x => x.strength >= 3).map(x => x.key) : [],
+    E = typeof EDH !== 'undefined' && EDH && EDH.key === d.commander ? EDH : null,
+    themes = E ? (E.tags || []).filter(x => E.tmap && E.tmap[x.slug]).slice(0, 3).map(x => 'edh:' + x.slug) : [],
+    alts = opts.concat(themes).filter((a, i, l) => l.indexOf(a) === i && a !== base[0]);
+  alts.forEach(a => add([a].concat(base.filter(b => b !== a)), 'other'));
+  if (alts.length >= 2) add([alts[0], alts[1]].concat(base), 'other');
+  return out.slice(0, max);
+}
+// One candidate: the same deck settings and contract with that strategy leading, built as a Guided build (no search inside).
+function apexBuild(nd, cand, seeds, ownOnly, ownAll, fill) {
+  const d = JSON.parse(JSON.stringify(nd));
+  d.aims = cand.aims.slice();
+  d.aimLocked = true; // the candidate's strategy is the brief: nothing re-reads the themes while it builds
+  d.apexCand = cand.id + 1;
+  d.cards = (nd.cards || []).map(e => Object.assign({}, e));
+  genDeck(d, seeds, ownOnly, ownAll, fill);
+  d.aimLocked = !!nd.aimLocked;
+  return d;
+}
+// The reading that does not depend on which strategy a deck chose: how strong its cards are (card strength with this
+// commander's own numbers when loaded, else how widely played), how its mana runs in practice games, and its ways to win
+// (Phase 03 winCheck). 0-100 each; total by APEX_W. The deck score's synergy and balance parts are left out on purpose: they
+// measure a deck against its own strategy.
+const APEX_W = {power: 0.5, mana: 0.3, routes: 0.2};
+const APEX_ROUTES = [0, 55, 85, 100];
+function apexNeutral(d) {
+  const cs = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land),
+    str = typeof strengthOn === 'function' && strengthOn(d);
+  const power = cs.length ? (100 * cs.reduce((a, c) => a + (str ? cardStrength(c, d, false) : c.r ? Math.max(0, 1 - Math.log(c.r + 1) / Math.log(40000)) : 0.3), 0)) / cs.length : 0;
+  let mana = 0,
+    routes = 0,
+    win = null;
+  try {
+    mana = 100 * manaPart(simulate(d, 300, 7), !!str);
+  } catch (e) {}
+  try {
+    win = winCheck(d);
+    routes = APEX_ROUTES[Math.min(3, win.routes.length)];
+    if (win.routes.length === 1 && win.ok) routes = 70; // one route and the tutors to find it
+  } catch (e) {}
+  const total = APEX_W.power * power + APEX_W.mana * mana + APEX_W.routes * routes;
+  return {total: +total.toFixed(2), power: +power.toFixed(1), mana: +mana.toFixed(1), routes, ways: win ? win.routes.map(r => r.kind) : []};
+}
+// A candidate may stand only if it is a whole, rule-following deck: full size, no card against the contract's hard rules,
+// inside a strict budget, the critical staples in (unless the deck's own rules exclude them), required cards in.
+function apexValid(d, own) {
+  const why = [],
+    k = d.contract || {},
+    size = 99 - (d.partner ? 1 : 0),
+    n = d.cards.reduce((s, e) => s + (e.q || 1), 0);
+  if (n !== size) why.push('size ' + n);
+  const bad = d.cards.filter(e => {
+    const c = find(e.n);
+    return c && !isBasic(c.n) && !e.l && !mustOk(c, Object.assign({}, d, {cards: d.cards.filter(x => x !== e)}));
+  });
+  if (bad.length) why.push('rule: ' + bad.slice(0, 3).map(e => e.n).join(', '));
+  const ctx = ctxOf(d);
+  [...CORE].forEach(n => {
+    const c = find(n);
+    if (!c || d.cards.some(e => norm(e.n) === n) || !c.ci.every(z => ctx.ident.includes(z))) return;
+    if (!mustOk(c, d) || (ctx.cap !== Infinity && !underCap(c.p, d.tier || 'budget')) || (d.dismissed || []).some(x => norm(x) === n)) return;
+    why.push('staple: ' + c.n);
+  });
+  (k.required || []).forEach(n => {
+    if (!d.cards.some(e => norm(e.n) === norm(n)) && find(n) && legalIn(find(n), 'commander')) why.push('required: ' + n);
+  });
+  const b = d.archLast && d.archLast.budget;
+  if (b && b.over && k.budget && k.budget.adherence === 'strict') why.push('budget');
+  // the wider staple guard (generator.js stapleGuard, UP.sGuard) has already run inside each build and puts back at most
+  // UP.sgMax; what it still lists is told, not a reason to drop the candidate
+  let staples = [];
+  if (typeof stapleMissing === 'function')
+    try {
+      staples = (stapleMissing(d, own) || []).map(c => c.n);
+    } catch (e) {}
+  return {ok: !why.length, why, staples};
+}
+// The best two valid candidates on the neutral reading (each row: {cand, d, neutral, valid}); a 'yours' candidate is always
+// one of the two. Returns {a, b, rows} with rows sorted best first; b may be missing.
+function apexShortlist(rows) {
+  const ok = rows.filter(r => r.valid.ok).sort((x, y) => y.neutral.total - x.neutral.total),
+    mine = ok.find(r => r.cand.kind === 'yours');
+  if (!ok.length) return {a: null, b: null, rows: ok};
+  if (mine) return {a: mine, b: ok.find(r => r !== mine) || null, rows: ok};
+  return {a: ok[0], b: ok[1] || null, rows: ok};
+}
