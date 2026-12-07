@@ -1062,6 +1062,14 @@ async function genRun1(nd, seeds, ownOnly, ownAll, fill) {
       if (!playData()) return G;
       const keep = new Set((seeds || []).map(x => keyOf(typeof x === 'string' ? x : x.n)));
       genRun.str = strFinish(nd, fill, keep);
+      // the strength finish swaps cards too: the deck is checked for health again after it (owner, 7 Dec; engine/mana.js)
+      if (typeof healthFinish === 'function') {
+        const ho = {own: ownAll || new Set(), keep: [...keep].concat((nd.archLast && nd.archLast.combo && nd.archLast.combo.names) || [])}, // + the wanted combo's pieces
+          // the role, land and curve checks only: this runs on the page, and practice games would hold it up (the build's own
+          // finish on the background core already ran them)
+          h1 = healthFinish(nd, ho);
+        if (h1.length) nd.healthFin = {swaps: ((nd.healthFin || {}).swaps || 0) + h1.length, left: h1.left || []};
+      }
     } catch (e) {
       console.warn('Strength finish failed:', e);
     }

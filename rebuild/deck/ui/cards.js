@@ -1,15 +1,17 @@
 function viewProfile() {
   const P = S.profile;
   return (
-    '<section class="panel"><div class="ph"><h2>Profile</h2><small>' +
+    // V4 Phase 11 (owner, 6 Dec): one Profile & Backups page; the player profile itself (name, avatar, achievements) is the
+    // game's, opened from here; this device's Deck Builder settings are named so they aren't mixed up with the game's Settings
+    '<section class="panel"><div class="ph"><h2>Profile &amp; Backups</h2><small>' +
     'Saved in this browser' +
-    '</small><button class="btn sm" data-act="settings" style="margin-left:auto">Settings</button></div>' +
+    '</small><button class="btn sm" data-act="settings" style="margin-left:auto">Deck Builder settings</button></div>' +
+    ccRecordHtml() +
     '<div class="grp" style="max-width:420px"><label class="lab" for="p-name">Player name</label><input type="text" id="p-name" value="' +
     esc(P.name) +
     '" maxlength="40"' +
     (ccName() ? ' readonly title="Your name is set in your player profile"' : '') +
     '></div>' +
-    ccRecordHtml() +
     playersHtml() +
     '</section>' +
     backupPanel()
@@ -20,7 +22,7 @@ function viewProfile() {
 // page too: the Decks page lists, opens and deletes decks.
 function settingsHtml() {
   return (
-    '<div class="panel" role="dialog" aria-label="Settings" id="settings-pop"><div class="ph"><h2>Settings</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
+    '<div class="panel" role="dialog" aria-label="Deck Builder settings" id="settings-pop"><div class="ph"><h2>Deck Builder settings</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
     // owner, 24 Oct ("is it possible to recover where we were?"): the engine from before the engine change (0.9.3) stays
     // selectable on this device; every version is also kept in the project history
     '<section class="grp"><div class="ph"><h3>Upgrade engine</h3><small>This device</small></div><p class="note" style="margin:0;max-width:75ch">Which engine picks your upgrades and builds generated decks. <b>Current</b> reads every card’s rules and knows more deck plans. <b>Classic</b> picks the way the app did before the engine change (0.9.3). Your decks are not changed; the upgrade lists are worked out again.</p><div class="row">' +
@@ -207,6 +209,7 @@ function render() {
   S.profile.decks.forEach(d => {
     if (!VLAST.has(d.id)) VLAST.set(d.id, cardsSig(d));
   });
+  if (S.view === 'home') S.view = 'decks'; // V4 Phase 11: the Deck Builder's own home page is retired; the app home replaces it
   navHtml();
   const m = $('#main');
   document.querySelector('.top').classList.toggle('home', S.view === 'home');
@@ -223,9 +226,7 @@ function render() {
     (oldImgs.get(k) || oldImgs.set(k, []).get(k)).push(im);
   });
   m.innerHTML = (
-    S.view === 'home'
-      ? viewHome()
-      : S.view === 'decks'
+    S.view === 'decks'
         ? viewDecks()
         : S.view === 'search'
           ? viewSearch()
@@ -287,17 +288,19 @@ function render() {
 // first. Owner, 10 Nov: they are this card's own variations, "other variations of the same mechanic with similar mana costs":
 // ranked by how alike they are (engine likeness: what the card does and hits, its speed and mana value), then by the deck score,
 // so each card gets its own list. It thinks first and shows the list once, complete.
-function noHaveList(d, n) {
+// o.cap: a price limit of its own (ui/cheaper.js); o.light: no measuring in the deck (quick, for a whole-deck version)
+function noHaveList(d, n, o) {
+  o = o || {};
   const c = find(n);
   if (!c) return [];
   const ctx = ctxOf(d),
     same = sameJobAs(c, d, ctx),
     own = ownSet(),
     dis = new Set((d.dismissed || []).map(norm)),
-    e = evalFor(d),
-    ar = apexFor(d),
+    e = o.light ? null : evalFor(d),
+    ar = o.light ? null : apexFor(d),
     q = (entryOf(d, n) || {q: 1}).q;
-  const cap = TIERS[d.tier] && isFinite(TIERS[d.tier].cap) ? TIERS[d.tier].cap : Infinity,
+  const cap = o.cap != null ? o.cap : TIERS[d.tier] && isFinite(TIERS[d.tier].cap) ? TIERS[d.tier].cap : Infinity,
     land = !!tags(c).land;
   const P = LIB.filter(
     x =>
@@ -308,6 +311,8 @@ function noHaveList(d, n) {
       mustOk(x, d) &&
       !dis.has(x._n) &&
       !hasCard(d, x.n) &&
+      !(o.skip && o.skip.has(x._n)) &&
+      (o.min == null || own.has(x._n) || (x.p != null && x.p >= o.min)) &&
       x.n !== d.commander &&
       x.n !== d.partner &&
       (own.has(x._n) || (x.p != null && x.p < cap)) &&
@@ -416,7 +421,7 @@ function openNoHave(n) {
       cap +
       ', each measured in your deck in its place, best first. Cards you own count at any price.</p>' +
       (mine.length
-        ? '<div class="grp"><span class="lab">In your library</span><div class="alts">' + mine.map(row).join('') + '</div></div>'
+        ? '<div class="grp"><span class="lab">In your collection</span><div class="alts">' + mine.map(row).join('') + '</div></div>'
         : '') +
       (rest.length
         ? '<div class="grp"><span class="lab">Best replacements</span><div class="alts">' +
@@ -458,6 +463,7 @@ function ctlHtml(n) {
       ? ''
       : '<button class="btn" data-act="no-have" data-n="' + esc(n) + '">I don’t have this card</button>') +
     '</div>' +
+    (typeof cheapHtml === 'function' ? cheapHtml(d, n) : '') + // cheaper picks for a pricey card (ui/cheaper.js)
     '<p class="note" style="margin:0">' +
     (e.l ? 'Locked cards are never suggested as cuts.' : 'Lock a card to keep it out of the suggested cuts.') +
     '</p>'
@@ -939,7 +945,7 @@ async function openAnalysis() {
     '</p>';
   // 1. commander
   if (d.format === 'commander' && !c) {
-    const cols = deckColors(d),
+    const cols = deckCardColors(d),
       sug = cols.length ? findCommanders(d, cols, 5) : [];
     h +=
       '<div class="grp"><span class="lab">Commander</span><p class="note" style="margin:0">No commander yet.' +
@@ -1239,7 +1245,7 @@ function wantBox(c) {
     (inDeck
       ? ' ' + esc(d.name) + ' already has this card.'
       : ownSet().has(c._n)
-        ? ' You already own this card (it’s in your library).'
+        ? ' You already own this card (it’s in your collection).'
         : '') +
     '</p></div>'
   );

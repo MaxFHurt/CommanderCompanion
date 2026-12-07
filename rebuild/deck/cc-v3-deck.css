@@ -163,3 +163,14 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
     radial-gradient(farthest-side at 50% 0, var(--pal-glow), transparent) 0 0/100% 12px no-repeat scroll,
     radial-gradient(farthest-side at 50% 100%, var(--pal-glow), transparent) 0 100%/100% 12px no-repeat scroll;
 }
+
+/* V4 Deck Architect (Phase 04): five-step buttons and the budget slider big enough to tap on a phone */
+#arch .btn.sm { min-height: 36px; }
+#arch-usd-r { min-height: 32px; }
+/* iPad landscape and wider: settings on the left, the hard rules and clashes on the right, always in view */
+@media (min-width: 1000px) {
+  .modal .panel:has(#arch) { max-width: min(1100px, 94vw); width: min(1100px, 94vw); }
+  #arch { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 34%); column-gap: 18px; align-items: start; }
+  #arch > * { grid-column: 1; }
+  #arch > #arch-sum { grid-column: 2; grid-row: 1 / span 40; position: sticky; top: 0; }
+}

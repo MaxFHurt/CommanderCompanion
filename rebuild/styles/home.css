@@ -1,0 +1,49 @@
+/* Home screen (V4: deck building first). Reuses the landing art: plate, Start/Continue jewels, tool frames, utility keys. */
+.home__stack { --W: 900; --H: 500; --jewel-h: 150; --tool-h: 62; --crest-h: 70; gap: calc(14 * var(--u)); }
+.home__hero { display: flex; align-items: center; justify-content: center; gap: calc(44 * var(--u)); }
+.home .jewel-key { width: calc(250 * var(--u)); font-size: max(1.05rem, calc(17 * var(--u))); }
+.home .jewel-key--continue { background-image: var(--sk-continue-normal); }
+.home .jewel-key--continue:active { background-image: var(--sk-continue-pressed); }
+.home__crest { height: calc(var(--crest-h) * var(--u)); }
+.home__tools .btn { width: calc(232 * var(--u)); }
+.home__util { display: flex; align-items: center; justify-content: center; gap: calc(10 * var(--u)); }
+.home__gap { width: calc(26 * var(--u)); }
+.home__key {
+  flex: none; width: calc(128 * var(--u)); min-width: 7.6rem; height: max(3.6rem, calc(var(--tool-h) * var(--u)));
+  background: var(--sk-utility-normal) center / 100% 100% no-repeat; border: 0; padding: 0 0.6rem;
+  color: var(--skin-text, #fff); text-shadow: 0 1px 2px #000;
+  font: 700 max(0.8rem, calc(13 * var(--u))) / 1 var(--font-ui); letter-spacing: 0.02em;
+}
+.home__key:active:not(:disabled) { background-image: var(--sk-utility-pressed); }
+.home__key:disabled { background-image: var(--sk-utility-disabled); color: #9d97ad; }
+.home__key--play { width: calc(150 * var(--u)); }
+/* iPad tier, as in skin.css section 12 */
+@media (min-width: 1000px) and (min-height: 700px) {
+  .home__stack { --H: 640; --W: 940; --jewel-h: 200; --crest-h: 96; gap: calc(20 * var(--u)); }
+  .home .jewel-key { width: calc(300 * var(--u)); }
+}
+/* "What's new" sheet (whatsnew/whatsnew.js): the route dialog slides up from the bottom once, after an update. */
+@keyframes whatsnew-up { from { transform: translateY(40vh); opacity: 0; } to { transform: none; opacity: 1; } }
+.modal--whatsnew .modal__panel { animation: whatsnew-up 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .modal--whatsnew .modal__panel { animation: none; } }
+.whatsnew { display: grid; gap: 0.9rem; text-align: left; }
+.whatsnew__date { margin: 0 0 0.35rem; font: 700 0.8rem var(--font-head, inherit); letter-spacing: 0.14em; text-transform: uppercase; color: var(--pal-secondary, #c9a7ff); }
+.whatsnew__list { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.55rem; }
+.whatsnew__list li { font-size: max(0.95rem, calc(15 * var(--u, 1px))); line-height: 1.35; }
+.whatsnew__list li::marker { color: var(--pal-secondary, #c9a7ff); }
+.whatsnew__list li > span { margin-right: 0.4rem; }
+.whatsnew__show {
+  display: inline-block; margin-top: 0.2rem; padding: 0.3rem 0.85rem; min-height: 1.9rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--pal-secondary, #c9a7ff); background: rgba(140, 80, 220, 0.18); color: #fff;
+  font: 700 0.8rem / 1.5 var(--font-ui, inherit); letter-spacing: 0.03em; white-space: nowrap;
+}
+.whatsnew__show:active { background: rgba(140, 80, 220, 0.4); }
+/* Home: the newest update's notes stay one tap away, bottom right (the version sits bottom left). */
+.home__news {
+  position: absolute; right: max(1.2rem, var(--safe-r, 0px)); bottom: max(0.4rem, var(--safe-b, 0px));
+  padding: 0.4rem 1rem; min-height: 2rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--pal-secondary, #c9a7ff); background: rgba(20, 8, 32, 0.75); color: #fff;
+  font: 700 0.8rem / 1.4 var(--font-ui, inherit); letter-spacing: 0.06em; text-shadow: 0 1px 2px #000;
+}
+.home__news[hidden] { display: none; }
+.home__news:active { background: rgba(140, 80, 220, 0.45); }

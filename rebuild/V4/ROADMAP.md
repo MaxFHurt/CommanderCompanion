@@ -10,14 +10,14 @@ Planned, Deferred (needs separate owner authorization).
 | 03 Strategic intelligence | Next | All commander faces in plan facts; cost facts and resource ledger per chain; marginal card value with role saturation; win-condition check; strategy options | Benchmark plan checks; Spider-Man reads as legendary web-slinging |
 | 04 Deck Architect | Planned | One setup screen writing the contract: strategy, budget, colors, sets/universes by type, 0-4 sliders, combos, presets, required/excluded | Every control writes the contract; conflicts explained |
 | 05 Guided and Apex | Planned | Generator on the contract and the Phase 03 model; Apex tries several strategies; Maximize All | Hard rules never broken |
-| 06 Deck Review | Planned | Per-card states and actions, filters, bulk actions, summary, Confirm & Save | Nothing saved before Confirm |
-| 07 Refill to 100 | Planned | Replace, batch replace, Refill to 100 on the contract | Accepted and locked cards never change |
+| 06 Deck Review | Built, on branch claude/project-thread-6o0ab3 (not live) | Per-card states and actions, filters, bulk actions, summary, Confirm & Save | Nothing saved before Confirm |
+| 07 Refill to 100 | Built, on branch claude/project-thread-6o0ab3 (not live) | Replace, batch replace, Refill to 100 on the contract | Accepted and locked cards never change |
 | 08 Printing intelligence | Planned | Printing table, theme printing choice, chips, value per dollar | Every chip backed by real printing data |
 | 09 Collection and Buy List | Next (Buy List exports pulled forward, 6 Dec) | Collection by printing, completion cost, pending vs confirmed purchases; Compare Options vs Export Confirmed Purchases (see "Buy List" below) | No duplicate buys; owner's acceptance test passes |
-| 10 Deck optimization | Planned | Upgrades on the contract; proposals as draft revisions with compare | Confirmed deck never overwritten without Confirm |
-| 11 App simplification | Planned | Deck-first top bar, Drafts, shared card row and chips, root forwarder | Every old feature reachable |
-| 12 Gameplay navigation | Planned | Test Deck via `cc.return` + player-setup `params.seats`; Play; Continue game | Game suites identical to baseline |
-| 13 Deck Builder validation | Planned | 24 V4 scenarios, benchmarks vs baseline, migrations, iPhone/iPad | Audit section 13 criteria |
+| 10 Deck optimization | Built (branch claude/project-thread-0xxopt) | Improve… on a saved deck: weak spots; proposals for stronger, a category, cheaper or a new budget, more on theme, staples, Apex (hook for a deeper search); now vs proposed; Apply keeps the old version in History, or Save as a new deck (engine/improve.js, ui/improve.js) | Confirmed deck never overwritten without Apply; tests v4/improve.js 23, v4/improve-ui.mjs 13, v4reg S17-b |
+| 11 App simplification | Built (6 Dec, branch claude/project-thread-ftrhqu) | Top bar names match the app home; Deck Builder home retired (My Decks); deck More menu; Profile & Backups; Buy List screen ↔ deck tab links. Drafts in Phase 06, chips in Phase 08, root forwarder already existed | Every old feature reachable (UI-V4-NAV-01) |
+| 12 Gameplay navigation | Test Deck built (branch claude/project-thread-mkd0o1, not live) | Test Deck via `cc.return` + player-setup `params.seats`; Play; Continue game | Game suites identical to baseline |
+| 13 Deck Builder validation | Planned | 24 V4 scenarios, benchmarks vs baseline, migrations, iPhone/iPad; **last step: every version players see says 1.0** (see "Version 1.0" below) | Audit section 13 criteria |
 | 14 Gameplay overhaul | Deferred | Owner to scope (paused card work resumes here) | Owner authorization |
 | 15 Interface stabilization | Deferred | | Owner authorization |
 | 16 Tutorial framework | Deferred | | Owner authorization |
@@ -51,3 +51,12 @@ Chunks (each small, released in a batch with its tests):
 2. Label the existing export Compare Options; confirmed-purchase state on Buy List rows (chosen swap per slot, unchosen stay in Compare).
 3. Export Confirmed Purchases (Mass Entry lines), per deck and across the decks marked "keep assembled", owned copies subtracted once.
 4. Printing on cart lines: `[SET] CN` when the entry has an exact printing and the set code is safe; otherwise a "pick printing" flag in the export header and on the row. Finishes in Phase 08 printing data.
+
+## Version 1.0 (owner, 6 Dec 2026: "When the current work is done every version of the app should say 1.0")
+
+Final step of Phase 13, one release stamp at the end of this cycle. Places a version is shown today:
+1. Game home screen footer: `src/ui/screens/landing.js` "Commander Companion • ${VERSION}" (VERSION = `1.0.0-rebuild.N`, src/version.js).
+2. Game Settings: `src/ui/settings-modal.js` "Commander Companion ${VERSION} • ${BUILD_DATE}".
+3. Deck Builder settings/about: `deck/ui/boot.js` shows `window.VERSION (build N)`, e.g. "0.9.84 (build 229)" (deck/index.html, deck/version.json).
+4. Not shown on screen but carries the version: bug-report text (settings-modal reportText), `build.json` (the update check compares it with VERSION to reload stale copies), `deck/version.json`, the service-worker cache name.
+Internal build numbers stay for update checks and cache-busting; what players read becomes "1.0". Owner chose (6 Dec): exactly "1.0" everywhere (one-line edit in the frozen settings-modal.js at that release). After 1.0 every update is a version update: propose 1.0.1 = fixes, 1.1 = features, and switch the Project status page to show the version.

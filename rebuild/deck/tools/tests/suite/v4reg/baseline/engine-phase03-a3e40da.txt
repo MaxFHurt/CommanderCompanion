@@ -1,0 +1,75 @@
+GAP     S01-a    commander read as granting web-slinging to legendary spells (both faces read) — facts: cthmc1 gakmg1 genmto gtkmto wens-o genmco gcamgo
+PASS    S01-b    at least 15 legendary nonland cards (what web-slinging works on), own aims — 30 of 64 nonland; aims plan:legendary,plan:recast,tokens
+PASS    S01-c    the deck is a legal 100-card Commander deck — []
+PASS    S02-a    at least 12 cheap (mana value <= 3) creatures with enter value, own aims — 13: T'Challa, the Black Panther, Loran of the Third Path, Spiders-Man, Heroic Horde, Astrid Peth, Spider-Ham, Peter Porker, Mutagen Man, Living Ooze, Geralf, the Fleshwright, Kemba, Kha Enduring, Farmer Cotton, Michelangelo, Weirdness to 11, Vrestin, Menoptra Leader, Eternal Witness, The Goose Mother
+GAP     S02-b    the same when aimed at the re-cast plan — 6 found
+INFO    S02-c    cast payoffs ("whenever you cast"), own aims / re-cast aim — 10 / 5
+PASS    S03-a    at most 3 cards that return your own permanents, own aims — 1: Spiders-Man, Heroic Horde
+PASS    S03-b    at most 3 when aimed at the re-cast plan — 1: Spiders-Man, Heroic Horde
+PASS    S04-a    every creature from the Spider-Man universe (set rule spm, spe) — 45 creatures, 0 outside: 
+PASS    S04-b    still a legal 100-card deck under the rule — 100 cards; []
+PENDING S04-c    a universe rule for creatures only (Deck Architect source rule by card type) — no per-card-type rule today (Phase 04)
+GAP     S05-a    support spells, artifacts and lands may come from any legal set under a creatures-only rule — 0 of 17 noncreature spells from outside the universe (today the only rule restricts the whole deck)
+INFO    S05-b    nonbasic lands from outside the universe — 0 of 4
+PASS    S06-atr  Atraxa, Praetors' Voice: Budget deck with a $100 budget costs <= $100 and is legal — $90.08, 100 cards
+FAIL    S06-edg  Edgar Markov: Budget deck with a $100 budget costs <= $100 and is legal — $94.72, 100 cards
+PASS    S06-gha  Ghalta, Primal Hunger: Budget deck with a $100 budget costs <= $100 and is legal — $54.44, 100 cards
+GAP     S06-mid  a $100 budget is kept at every price level (Mid), never exceeded silently — $212.94 (the budget is applied to Budget decks only today)
+PENDING S06-pd   performance per dollar: spending more on one card only when it beats spending it elsewhere — needs the Phase 03 strategy measure
+PASS    S07-pet  Peter Parker // Amazing Spider-Man: unlimited Apex deck is legal, no budget applied — $996.65, priciest card $153.6, strength finish swaps 0, play data no
+PASS    S07-atr  Atraxa, Praetors' Voice: unlimited Apex deck is legal, no budget applied — $4459.57, priciest card $1105.08, strength finish swaps 9, play data yes
+PASS    S07-wil  Wilhelt, the Rotcleaver: unlimited Apex deck is legal, no budget applied — $1670.66, priciest card $1105.08, strength finish swaps 7, play data yes
+PASS    S07-edg  Edgar Markov: unlimited Apex deck is legal, no budget applied — $1996.58, priciest card $586.77, strength finish swaps 12, play data yes
+PASS    S07-gha  Ghalta, Primal Hunger: unlimited Apex deck is legal, no budget applied — $2314.52, priciest card $1626.23, strength finish swaps 0, play data yes
+PASS    S07-urz  Urza, Chief Artificer: unlimited Apex deck is legal, no budget applied — $3044.38, priciest card $1105.08, strength finish swaps 12, play data yes
+PASS    S07-ani  Anikthea, Hand of Erebos: unlimited Apex deck is legal, no budget applied — $2156.48, priciest card $494.87, strength finish swaps 11, play data yes
+PASS    S07-kar  Kardur, Doomscourge: unlimited Apex deck is legal, no budget applied — $1323.14, priciest card $586.77, strength finish swaps 8, play data yes
+PASS    S07-haz  Hazel of the Rootbloom: unlimited Apex deck is legal, no budget applied — $1043.85, priciest card $494.87, strength finish swaps 1, play data yes
+INFO    S09-wil  Wilhelt, the Rotcleaver: complete combos in the Apex deck — Mikaeus, the Unhallowed + Phyrexian Altar + Plague Belcher | Mikaeus, the Unhallowed + Ashnod's Altar + Plague Belcher | Warren Soultrader + Gravecrawler + Blood Artist | Warren Soultrader + Gravecrawler + Bastion of Remembrance | Warren Soultrader + Gravecrawler + Bontu's Monument | Gravecrawler + 
+INFO    S09-edg  Edgar Markov: complete combos in the Apex deck — Vito, Thorn of the Dusk Rose + Exquisite Blood | Vito, Thorn of the Dusk Rose + Bloodthirsty Conqueror | Sanguine Bond + Bloodthirsty Conqueror | Marauding Blight-Priest + Bloodthirsty Conqueror | Marauding Blight-Priest + Exquisite Blood | Sanguine Bond + Exquisite Blood
+INFO    S09-urz  Urza, Chief Artificer: complete combos in the Apex deck — Gleaming Splendor + Smothering Tithe + Mondrak, Glory Dominus | Urza, Prince of Kroog + Myr Battlesphere + Mechanized Production
+INFO    S09-haz  Hazel of the Rootbloom: complete combos in the Apex deck — Chatterfang, Squirrel General + Pitiless Plunderer
+PENDING S09-a    a "no infinite combos" setting keeps every complete combo out — no such setting today; baseline: 16 complete combos across 9 Apex decks
+PENDING S09-b    two-card combos split across the deck are found as well (not only combos listed as complete) — needs the combo setting
+PASS    S10-a    every combo the engine counts as complete is inside the colour identity — 16 combos checked
+PENDING S10-b    a "combos allowed" setting, each combo shown with its pieces, steps and how it wins — no setting today; the deck page lists combos (Commander Spellbook data)
+GAP     S08-a    owned-only: every nonbasic card comes from the collection (5 precons) — 2 not owned: Captain America, Super-Soldier, Agent Phil Coulson (today's option fills gaps with unowned cards by design)
+PASS    S08-b    owned-only deck is a legal 100-card deck — 100 cards, 23 basic lands
+INFO    S08-c    cost to complete (should be $0) — $3.78
+PENDING S08-d    strict owned-only rule — Deck Architect collection rule (Phase 04)
+PASS    S11-a    refill brings a 90-card deck back to 100 — 100 cards after adding 10
+PASS    S11-b    the refilled deck is legal — []
+PASS    S11-c    the jobs the rejected cards did are restored (ramp, draw, removal, wipes) — all restored
+PASS    S11-d    land count stays within 1 of the original
+PENDING S11-e    refill respects the build contract (budget left, sets, strategy packages) and returns to review — build contract (Phase 02) and review state (Phase 06) not in place
+PASS    S12-a    every accepted card is still in the deck after refill — kept 89 of 89
+PASS    S13-a    refill never brings back a rejected card — none returned
+PASS    S13-b    a new generation with the ten cards excluded leaves them out — none returned
+PENDING S14-a    theme printing over budget: an off-theme printing is chosen and a chip says the theme version is over budget — the card data holds one printing per card (no per-printing prices); Phase 08
+PASS    S15-b    Buy List export keeps the exact printing the player chose — 1 Arcane Signet [CMM] 378
+PASS    S15-c    pending (unconfirmed) swap options stay out of confirmed purchases — Arcane Signet
+PENDING S15-a    Buy List: cheapest vs on-theme printing per card, with the extra cost of the theme printing shown — Phase 08-09
+PASS    S17-a    working out upgrades for a saved deck leaves its cards untouched — 11 upgrade paths worked out, plus suggested swaps
+PENDING S17-b    an optimised deck is a proposal: compared with the current deck, saved only on explicit approval, old version kept — Phase 10 (Phase 02 adds profile drafts)
+GAP     S18-a    an impossible $15 budget is either kept or reported as a conflict, never exceeded silently — $90.08, 100 cards, conflict report: none
+PASS    S18-b    a set rule that cannot fill the deck is never broken silently (Ghalta, Spider-Man set only) — 0 cards outside the set: 
+PASS    S18-c    when the rule cannot fill the deck the player is told (not handed a pile of basic lands) — 35 basic lands, conflict report: none
+PASS    S19-a    every generated benchmark deck passes the independent validator (100 cards, identity, singleton, legality) — 9 decks
+PASS    S19-off- the validator catches: off-colour card — off_color_identity
+PASS    S19-two  the validator catches: two copies of a nonbasic — singleton_conflict
+PASS    S19-card the validator catches: card not legal in Commander — unresolved_identity
+PASS    S19-99   the validator catches: 99 cards — wrong_deck_size
+PASS    S19-non- the validator catches: non-legendary commander — commander_ineligible,off_color_identity,land_type_color_invalid
+PASS    S25-a    critical staples (Sol Ring, Arcane Signet, Command Tower) are in every deck built or refilled unless its rules exclude them — 22 decks checked; ruled out by the deck's own rules: Peter Parker // Amazing Spider-Man: Sol Ring, Peter Parker // Amazing Spider-Man: Arcane Signet, Peter Parker // Amazing Spider-Man: Command Tower, Ghalta, Primal Hunger: Sol Ring, Ghalta, Primal Hunger: Arcane Signet
+PASS    S25-b    with the Phase 03 strategy settings on (ledger, stratOpt, stratPayN), every benchmark deck keeps its critical staples — 9 decks
+INFO    S25-c    staples in the bottom quarter of the card-strength ranking (a weakest-first cut would drop them) — Anikthea: Arcane Signet 16/62
+INFO    BENCH    Peter Parker // Amazing Spider-Man (recast / web-slinging, GWU, no play data) — sacOut 0, fodder 30, landfall 0, extraLand 0, gain 6, gainPay 0, discard 1, discPay 3, prolif 0, counters 14, ownBounce 1, lands 35, cost 996.65
+INFO    BENCH    Atraxa, Praetors' Voice (proliferate / counters, WUBG) — sacOut 0, fodder 4, landfall 1, extraLand 0, gain 4, gainPay 1, discard 0, discPay 2, prolif 19, counters 19, ownBounce 0, lands 37, cost 4459.57
+INFO    BENCH    Wilhelt, the Rotcleaver (sacrifice / zombies, UB) — sacOut 1, fodder 23, landfall 0, extraLand 0, gain 4, gainPay 0, discard 2, discPay 8, prolif 0, counters 10, ownBounce 0, lands 37, cost 1670.66
+INFO    BENCH    Edgar Markov (tribal vampires / tokens, RWB) — sacOut 2, fodder 12, landfall 0, extraLand 0, gain 10, gainPay 3, discard 2, discPay 3, prolif 0, counters 13, ownBounce 0, lands 39, cost 1996.58
+INFO    BENCH    Ghalta, Primal Hunger (big creatures / stompy, mono G) — sacOut 1, fodder 5, landfall 0, extraLand 2, gain 5, gainPay 0, discard 0, discPay 2, prolif 0, counters 10, ownBounce 1, lands 34, cost 2314.52
+INFO    BENCH    Urza, Chief Artificer (artifacts, WUB) — sacOut 0, fodder 24, landfall 0, extraLand 0, gain 1, gainPay 0, discard 1, discPay 2, prolif 0, counters 3, ownBounce 0, lands 36, cost 3044.38
+INFO    BENCH    Anikthea, Hand of Erebos (enchantments / reanimation, WBG) — sacOut 0, fodder 13, landfall 0, extraLand 3, gain 3, gainPay 0, discard 0, discPay 8, prolif 0, counters 7, ownBounce 0, lands 37, cost 2156.48
+INFO    BENCH    Kardur, Doomscourge (goad / politics, BR) — sacOut 2, fodder 8, landfall 0, extraLand 0, gain 9, gainPay 0, discard 1, discPay 1, prolif 0, counters 6, ownBounce 0, lands 37, cost 1323.14
+INFO    BENCH    Hazel of the Rootbloom (tokens / copies, BG) — sacOut 2, fodder 29, landfall 1, extraLand 0, gain 14, gainPay 0, discard 0, discPay 3, prolif 0, counters 11, ownBounce 0, lands 35, cost 1043.85
+40 passed, 1 failed, 6 gaps, 10 pending, 17 info — 517 s

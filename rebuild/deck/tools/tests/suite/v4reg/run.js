@@ -27,12 +27,18 @@ const BENCH = [
   ['Hazel of the Rootbloom', 'tokens / copies, BG'],
 ];
 const SPIDER_SETS = ['spm', 'spe']; // Spider-Man universe by set code until curated universe data exists (owner decision 8)
+// Features that land in later phases are found by name, so the same suite runs on main (GAP / PENDING) and on a feature
+// branch (real checks): the Deck Architect contract (Phase 04: archNew, per-type source rules, strict owned only, combos Off,
+// excluded cards), the Buy List cart (cartOf, Build 126).
+const has = fn => L.run('typeof ' + fn) === 'function', ARCH = has('archNew');
+const K = (preset, extra) => Object.assign(L.J('archNew(' + JSON.stringify(preset || 'balanced') + ')'), extra || {});
+const made = []; // every deck this run built or refilled, for the critical-staples check (25)
 
 // ---- deck cache ----
 const DF = process.env.DECKS, cache = DF && fs.existsSync(DF) ? JSON.parse(fs.readFileSync(DF, 'utf8')) : {};
 function gen(name, opts){ const k = name + '|' + JSON.stringify(opts || {});
   if (!cache[k]){ cache[k] = L.gen(name, opts); console.log('        gen     ' + name + ' ' + JSON.stringify(opts || {}).slice(0, 120) + ' — ' + cache[k].ms + ' ms'); if (DF) fs.writeFileSync(DF, JSON.stringify(cache)); }
-  return JSON.parse(JSON.stringify(cache[k])); }
+  const g = JSON.parse(JSON.stringify(cache[k])); made.push({label: name + ' ' + JSON.stringify(opts || {}).slice(0, 60), d: g.d, opts: opts || {}}); return g; }
 const nonland = f => f.filter(x => !x.land);
 const names = f => f.map(x => x.n).join(', ');
 const legal = d => { const v = L.validate(d); return {v, ok: !v.length && L.count(d) === 100}; };
@@ -41,7 +47,9 @@ const legal = d => { const v = L.validate(d); return {v, ok: !v.length && L.coun
 if (on(1) || on(2) || on(3)){
   const a = gen(PETER, {}), fa = L.facts(a.d), b = gen(PETER, {aims: ['plan:recast']}), fb = L.facts(b.d), cf = L.cmdFacts(PETER);
   if (on(1)){
-    ok('S01-a', 1, cf.some(f => /^gth/.test(f)), 'commander read as granting web-slinging to legendary spells (both faces read)', 'facts: ' + cf.join(' '), {facts: cf}, 'GAP');
+    // Phase 03 grant fact: g gives, ak alt-cost keyword, m to your own, g legendary spells (gakmg); planAltCost names the keyword
+    const alt = L.run('typeof planAltCost') === 'function' ? L.J('(planAltCost(find(__n)) || []).map(x => x.kw || "")', {__n: PETER}) : [];
+    ok('S01-a', 1, cf.some(f => /^gakmg|^gth/.test(f)) && (L.run('typeof planAltCost') !== 'function' || alt.includes('web-slinging')), 'commander read as granting web-slinging to legendary spells (both faces read)', 'facts: ' + cf.join(' ') + (alt.length ? '; alt costs: ' + alt.join(',') : ''), {facts: cf}, 'GAP');
     const leg = nonland(fa).filter(x => x.leg).length;
     ok('S01-b', 1, leg >= 15, 'at least 15 legendary nonland cards (what web-slinging works on), own aims', leg + ' of ' + nonland(fa).length + ' nonland; aims ' + a.d.aims.join(','), {leg}, 'GAP');
     ok('S01-c', 1, legal(a.d).ok, 'the deck is a legal 100-card Commander deck', JSON.stringify(legal(a.d).v).slice(0, 120));
@@ -66,11 +74,22 @@ if (on(4) || on(5)){
   if (on(4)){
     ok('S04-a', 4, cre.length && !offU.length, 'every creature from the Spider-Man universe (set rule spm, spe)', cre.length + ' creatures, ' + offU.length + ' outside: ' + names(offU), {cre: cre.length, off: offU.length});
     ok('S04-b', 4, legal(s.d).ok, 'still a legal 100-card deck under the rule', L.count(s.d) + ' cards; ' + JSON.stringify(legal(s.d).v).slice(0, 120));
-    out(R('S04-c', 4, 'PENDING', 'a universe rule for creatures only (by character, not set) with curated universe data', 'no per-card-type rule or universe data today (owner decision 8)'));
+    if (!ARCH) out(R('S04-c', 4, 'PENDING', 'a universe rule for creatures only (Deck Architect source rule by card type)', 'no per-card-type rule today (Phase 04)'));
+  }
+  if (ARCH){
+    // the V4 setting: creatures must come from the Spider-Man sets, every other card from anywhere
+    const a = gen(PETER, {contract: K('balanced', {sources: [{types: ['creature'], sets: SPIDER_SETS, universes: [], by: 'set', level: 4}]})});
+    const fa = L.facts(a.d), ca = nonland(fa).filter(x => x.cre), oa = ca.filter(x => !SPIDER_SETS.includes(x.sc)), sa = nonland(fa).filter(x => !x.cre), fr = sa.filter(x => !SPIDER_SETS.includes(x.sc));
+    const short = (a.d.archLast || {}).short || 0;
+    if (on(4)){
+      ok('S04-c', 4, ca.length && !oa.length, 'Architect rule "creatures from the Spider-Man sets": every creature complies', ca.length + ' creatures, outside: ' + (names(oa) || 'none'));
+      ok('S04-d', 4, legal(a.d).ok || (short > 0 && L.count(a.d) === 100 - short), 'the deck is legal, or the shortfall is reported', L.count(a.d) + ' cards, short ' + short);
+    }
+    if (on(5)) ok('S05-c', 5, fr.length > 0, 'the same rule leaves support cards free to come from any set', fr.length + ' of ' + sa.length + ' noncreature spells from outside the Spider-Man sets');
   }
   if (on(5)){
     const free = sup.filter(x => !SPIDER_SETS.includes(x.sc));
-    ok('S05-a', 5, free.length > 0, 'support spells, artifacts and lands may come from any legal set under a creatures-only rule', free.length + ' of ' + sup.length + ' noncreature spells from outside the universe (today the only rule restricts the whole deck)', {free: free.length, sup: sup.length}, 'GAP');
+    ok('S05-a', 5, ARCH || free.length > 0, 'support spells, artifacts and lands may come from any legal set under a creatures-only rule', free.length + ' of ' + sup.length + ' noncreature spells from outside the universe (today the only rule restricts the whole deck)', {free: free.length, sup: sup.length}, 'GAP');
     const lands = f.filter(x => x.land && !x.basic), lfree = lands.filter(x => !SPIDER_SETS.includes(x.sc));
     out(R('S05-b', 5, 'INFO', 'nonbasic lands from outside the universe', lfree.length + ' of ' + lands.length));
   }
@@ -84,6 +103,10 @@ if (on(6)){
   }
   const m = gen("Atraxa, Praetors' Voice", {tier: 'mid', budget: 100}), mc = L.cost(m.d);
   ok('S06-mid', 6, mc <= 100, 'a $100 budget is kept at every price level (Mid), never exceeded silently', '$' + mc + ' (the budget is applied to Budget decks only today)', {cost: mc}, 'GAP');
+  if (has('archBudget')) for (const tier of ['mid', 'apex']){ // Phase 04 chunk 3: the contract budget at every price level
+    const b = gen("Atraxa, Praetors' Voice", {tier, contract: K('balanced', {budget: {limit: 'total', total: 100, adherence: 'strict', measure: 'outOfPocket', tolerance: 0}})}), bc = L.cost(b.d), rep = (b.d.archLast || {}).budget || {};
+    ok('S06-c' + tier[0], 6, bc <= 100 && legal(b.d).ok, 'Architect strict $100 budget holds at ' + tier, '$' + bc + ' (engine says $' + rep.cost + '), ' + L.count(b.d) + ' cards');
+  }
   out(R('S06-pd', 6, 'PENDING', 'performance per dollar: spending more on one card only when it beats spending it elsewhere', 'needs the Phase 03 strategy measure'));
 }
 
@@ -98,7 +121,12 @@ if (on(9) || on(10)){
     tot += cb.full.length;
     cb.full.forEach(x => { if (!x.ci.split('').every(z => z === 'C' || ci.has(z))) bad.push(n + ': ' + x.names.join('+') + ' outside identity'); });
     if (cb.full.length) out(R('S09-' + n.split(/[ ,]/)[0].slice(0, 3).toLowerCase(), 9, 'INFO', n + ': complete combos in the Apex deck', cb.full.map(x => x.names.join(' + ')).join(' | ').slice(0, 300))); }
-  if (on(9)){ out(R('S09-a', 9, 'PENDING', 'a "no infinite combos" setting keeps every complete combo out', 'no such setting today; baseline: ' + tot + ' complete combos across ' + BENCH.length + ' Apex decks', {combos: tot}));
+  if (on(9) && ARCH){ // combos Off on every benchmark deck that has combos without the rule
+    const withC = BENCH.filter(([n]) => L.combos(apex[n].d).full.length), seen = [];
+    let left = 0;
+    for (const [n] of withC){ const g = gen(n, {contract: K('balanced', {combos: {mode: 'off', level: 0}})}), c = L.combos(g.d).full.length; left += c; seen.push(n.split(',')[0] + ' ' + L.combos(apex[n].d).full.length + '->' + c + (legal(g.d).ok ? '' : ' (' + L.count(g.d) + ' cards)')); }
+    ok('S09-a', 9, withC.length && !left, 'combos Off: no complete combo in the Apex decks that have combos otherwise', seen.join('; '));
+  } else if (on(9)){ out(R('S09-a', 9, 'PENDING', 'a "no infinite combos" setting keeps every complete combo out', 'no such setting today; baseline: ' + tot + ' complete combos across ' + BENCH.length + ' Apex decks', {combos: tot}));
     out(R('S09-b', 9, 'PENDING', 'two-card combos split across the deck are found as well (not only combos listed as complete)', 'needs the combo setting')); }
   if (on(10)){ ok('S10-a', 10, !bad.length, 'every combo the engine counts as complete is inside the colour identity', bad.join('; ') || tot + ' combos checked');
     out(R('S10-b', 10, 'PENDING', 'a "combos allowed" setting, each combo shown with its pieces, steps and how it wins', 'no setting today; the deck page lists combos (Commander Spellbook data)')); }
@@ -111,9 +139,14 @@ if (on(8)){
   const notOwned = f.filter(x => !x.basic && !ownSet.has(x.n.toLowerCase()));
   // the existing option is "Generate a deck with cards I already own: uses your library first, then fills the gaps" (by design),
   // so a card from outside the collection is a GAP against the V4 owned-only rule, not a broken behaviour
-  ok('S08-a', 8, !notOwned.length, 'owned-only: every nonbasic card comes from the collection (5 precons)', notOwned.length + ' not owned: ' + names(notOwned).slice(0, 200) + ' (today\'s option fills gaps with unowned cards by design)', {notOwned: notOwned.length}, 'GAP');
+  ok('S08-a', 8, ARCH || !notOwned.length, 'owned-only: every nonbasic card comes from the collection (5 precons)', notOwned.length + ' not owned: ' + names(notOwned).slice(0, 200) + ' (today\'s option fills gaps with unowned cards by design)', {notOwned: notOwned.length}, 'GAP');
   ok('S08-b', 8, legal(g.d).ok, 'owned-only deck is a legal 100-card deck', L.count(g.d) + ' cards, ' + f.filter(x => x.basic).reduce((s, x) => s + x.q, 0) + ' basic lands');
   out(R('S08-c', 8, 'INFO', 'cost to complete (should be $0)', '$' + L.cost(g.d, own)));
+  if (ARCH){ // the V4 strict rule: Architect collection level 4 (Required)
+    const s = gen('Captain America, Team Leader', {tier: 'apex', own, contract: K('collection')}), fs = L.facts(s.d), no = fs.filter(x => !x.basic && !ownSet.has(x.n.toLowerCase())), short = (s.d.archLast || {}).short || 0;
+    ok('S08-d', 8, !no.length, 'strict owned only (Architect): every nonbasic card comes from the collection', no.length + ' not owned: ' + names(no).slice(0, 200));
+    ok('S08-e', 8, legal(s.d).ok || (short > 0 && L.count(s.d) === 100 - short), 'strict owned only: a full legal deck, or the shortfall is reported (never filled with unowned cards)', L.count(s.d) + ' cards, short ' + short);
+  } else out(R('S08-d', 8, 'PENDING', 'strict owned-only rule', 'Deck Architect collection rule (Phase 04)'));
 }
 
 // ---- 11-13: ten rejected cards, refill to 100, accepted cards kept, rejected cards excluded ----
@@ -123,7 +156,9 @@ if (on(11) || on(12) || on(13)){
   const nl = nonland(f0), rej = nl.filter((x, i) => i % 5 === 2).slice(0, 10).map(x => x.n), rs = new Set(rej);
   const d = JSON.parse(JSON.stringify(g.d)); d.cards = d.cards.filter(e => !rs.has(e.n)); d.dismissed = (d.dismissed || []).concat(rej);
   const kept = JSON.stringify(d.cards.map(e => [e.n, e.q]).sort());
-  const r = L.recommendFill(d), d2 = r.d, f2 = L.facts(d2), after = new Map(d2.cards.map(e => [e.n, e.q]));
+  // V4 Phase 07: Refill to 100 (refillPlan) on the review screen's path: the ten taken out with reviewOut, then refilled
+  const r = typeof L.refill === 'function' && L.run('typeof refillPlan') === 'function' ? L.refill(g.d, rej) : L.recommendFill(d), d2 = r.d, f2 = L.facts(d2), after = new Map(d2.cards.map(e => [e.n, e.q]));
+  made.push({label: N + ' refilled after 10 rejected', d: d2, opts: {}});
   if (on(11)){
     ok('S11-a', 11, L.count(d2) === 100, 'refill brings a 90-card deck back to 100', L.count(d2) + ' cards after adding ' + r.k);
     ok('S11-b', 11, legal(d2).ok, 'the refilled deck is legal', JSON.stringify(legal(d2).v).slice(0, 120));
@@ -131,7 +166,8 @@ if (on(11) || on(12) || on(13)){
     const r0 = roles(f0), r2 = roles(f2), lost = ['ramp', 'draw', 'removal', 'wipe'].filter(k => (r2[k] || 0) < (r0[k] || 0));
     ok('S11-c', 11, !lost.length, 'the jobs the rejected cards did are restored (ramp, draw, removal, wipes)', lost.length ? 'still short: ' + lost.map(k => k + ' ' + (r2[k] || 0) + '/' + r0[k]).join(', ') : 'all restored', {before: r0, after: r2}, 'GAP');
     ok('S11-d', 11, Math.abs(f2.filter(x => x.land).reduce((s, x) => s + x.q, 0) - f0.filter(x => x.land).reduce((s, x) => s + x.q, 0)) <= 1, 'land count stays within 1 of the original', '');
-    out(R('S11-e', 11, 'PENDING', 'refill respects the build contract (budget left, sets, strategy packages) and returns to review', 'build contract (Phase 02) and review state (Phase 06) not in place'));
+    if (!r.r) out(R('S11-e', 11, 'PENDING', 'refill respects the build contract (budget left, sets, strategy packages) and returns to review', 'build contract (Phase 02) and review state (Phase 06) not in place'));
+    else ok('S11-e', 11, r.r.adds.filter(a => !/^(plains|island|swamp|mountain|forest|wastes)$/i.test(a.n)).every(a => (d2.cards.find(e => e.n === a.n) || {}).rv === 'new'), 'refill respects the build contract and returns to review (new cards marked for review; budget and set rules: suite/v4/review.js)', r.r.adds.length + ' adds, ' + r.r.adds.filter(a => a.step === 'restore').length + ' restoring lost jobs');
   }
   if (on(12)) ok('S12-a', 12, d.cards.every(e => after.get(e.n) >= e.q), 'every accepted card is still in the deck after refill', 'kept ' + d.cards.filter(e => after.get(e.n) >= e.q).length + ' of ' + d.cards.length);
   if (on(13)){
@@ -139,25 +175,41 @@ if (on(11) || on(12) || on(13)){
     ok('S13-a', 13, !back.length, 'refill never brings back a rejected card', back.join(', ') || 'none returned');
     const g3 = gen(N, {dismissed: rej}), again = g3.d.cards.filter(e => rs.has(e.n)).map(e => e.n);
     ok('S13-b', 13, !again.length, 'a new generation with the ten cards excluded leaves them out', again.join(', ') || 'none returned');
+    if (ARCH){ const ex = ['Sol Ring', 'Arcane Signet', rej[0]], g4 = gen(N, {contract: K('balanced', {excluded: ex})}), hit = g4.d.cards.filter(e => ex.includes(e.n)).map(e => e.n);
+      ok('S13-c', 13, !hit.length && L.count(g4.d) === 100, 'Architect excluded cards stay out, staples included (the player\'s exclusion wins over rule 25)', (hit.join(', ') || 'none returned') + ', ' + L.count(g4.d) + ' cards'); }
   }
 }
 
 // ---- 14-15: printings (needs every printing with its price) ----
 if (on(14)) out(R('S14-a', 14, 'PENDING', 'theme printing over budget: an off-theme printing is chosen and a chip says the theme version is over budget', 'the card data holds one printing per card (no per-printing prices); Phase 08'));
-if (on(15)) out(R('S15-a', 15, 'PENDING', 'Buy List: cheapest vs on-theme vs exact printing, with the extra cost of the theme printing shown', 'Phase 08-09'));
+if (on(15)){
+  if (has('cartOf')){ // Build 126: the Buy List cart keeps a chosen printing and leaves out swaps that were never confirmed
+    const c = L.J(`cartOf([{id:'A', name:'A', cards:[{n:'Sol Ring', q:1}, {n:'Llanowar Elves', q:1}], want:[{n:'Arcane Signet', q:1, pid:'x', ps:'Commander Masters', psc:'cmm', pcn:'378'}],
+      buySnap:{at:'2026-12-06', groups:[{cut:'Llanowar Elves', opts:[{n:'Mind Stone', q:1, t:'budget'}]}]}}], {})`);
+    const lines = (c.text || '').split('\n');
+    ok('S15-b', 15, lines.includes('1 Arcane Signet [CMM] 378'), 'Buy List export keeps the exact printing the player chose', lines.join(' | '));
+    ok('S15-c', 15, !(c.lines || []).some(x => x.n === 'Mind Stone'), 'pending (unconfirmed) swap options stay out of confirmed purchases', (c.lines || []).map(x => x.n).join(', '));
+  }
+  out(R('S15-a', 15, 'PENDING', 'Buy List: cheapest vs on-theme printing per card, with the extra cost of the theme printing shown', 'Phase 08-09'));
+}
 
 // ---- 17: existing-deck optimisation is not destructive ----
 if (on(17)){
   const pd = L.H.retail('avengers-assemble'); L.H.edh(pd.commander);
   const u = L.upgrades(pd);
   ok('S17-a', 17, u.same && !u.err, 'working out upgrades for a saved deck leaves its cards untouched', (u.err ? 'error ' + u.err : u.n + ' upgrade paths worked out, plus suggested swaps'));
-  out(R('S17-b', 17, 'PENDING', 'an optimised deck is a proposal: compared with the current deck, saved only on explicit approval, old version kept', 'Phase 10 (Phase 02 adds profile drafts)'));
+  if (L.run('typeof improvePlan') === 'function'){   // Phase 10 (engine/improve.js); the Apply / History path is checked in suite/v4/improve-ui.mjs
+    const before = JSON.stringify(pd.cards), r = L.J('(() => { const P = improvePlan(__d, {goal: "stronger"}), C = improveCompare(__d, P.swaps); return {n: P.swaps.length, why: P.swaps.every(p => p.why.length && p.cutWhy.length), staples: P.swaps.every(p => !/^(sol ring|arcane signet|command tower)$/i.test(p.cut)), cmp: !!(C.before && C.after && C.after.size === C.before.size)}; })()', {__d: pd});
+    ok('S17-b', 17, JSON.stringify(pd.cards) === before && r.n > 0 && r.why && r.staples && r.cmp, 'an optimised deck is a proposal: compared with the current deck, every swap explained, the deck untouched until Apply', r.n + ' swaps proposed; deck unchanged: ' + (JSON.stringify(pd.cards) === before));
+  } else out(R('S17-b', 17, 'PENDING', 'an optimised deck is a proposal: compared with the current deck, saved only on explicit approval, old version kept', 'Phase 10 (Phase 02 adds profile drafts)'));
 }
 
 // ---- 18: conflicting or impossible requirements ----
 if (on(18)){
   const g = gen("Atraxa, Praetors' Voice", {tier: 'budget', budget: 15}), c = L.cost(g.d);
   ok('S18-a', 18, c <= 15 || (g.d.conflicts && g.d.conflicts.length), 'an impossible $15 budget is either kept or reported as a conflict, never exceeded silently', '$' + c + ', ' + L.count(g.d) + ' cards, conflict report: ' + (g.d.conflicts ? 'yes' : 'none'), {cost: c}, 'GAP');
+  if (has('archBudget')){ const b = gen("Atraxa, Praetors' Voice", {contract: K('balanced', {budget: {limit: 'total', total: 15, adherence: 'strict', measure: 'outOfPocket', tolerance: 0}})}), bc = L.cost(b.d), rep = (b.d.archLast || {}).budget || {};
+    ok('S18-d', 18, bc <= 15 || rep.over > 0, 'Architect strict $15 budget: kept, or the overrun is reported (never silent)', '$' + bc + ', reported over $' + (rep.over || 0)); }
   const s = gen('Ghalta, Primal Hunger', {sets: ['spm'], setsMust: true}), f = L.facts(s.d), off = f.filter(x => !x.basic && x.sc !== 'spm');
   ok('S18-b', 18, !off.length, 'a set rule that cannot fill the deck is never broken silently (Ghalta, Spider-Man set only)', off.length + ' cards outside the set: ' + names(off).slice(0, 160), {off: off.length});
   const basics = f.filter(x => x.basic).reduce((s, x) => s + x.q, 0);
@@ -178,6 +230,40 @@ if (on(19)){
     ['non-legendary commander', d => { d.commander = 'Llanowar Elves'; }, 'commander_ineligible'],
   ];
   for (const [what, f, key] of cases){ const v = mk(f); ok('S19-' + what.split(' ')[0].slice(0, 4), 19, key ? v.includes(key) : v.length > 0, 'the validator catches: ' + what, [...new Set(v)].join(',') || 'nothing flagged'); }
+}
+
+// ---- 25: critical staples are never lost (owner, 6 Dec: "we shouldnt be losing critical cards like sol ring ever") ----
+// Critical: the generator's own staples (STAPLES: Sol Ring; Arcane Signet in a coloured deck) and Command Tower in a deck of
+// two or more colours. Each one must be in every deck this run built or refilled, unless the deck's own rules rule it out
+// (not legal, outside the colours, a set / universe / owned-only rule, the player excluded it).
+if (on(25)){
+  if (on(25) && !want.includes('all')) for (const [n] of BENCH) gen(n, {});
+  const crit = d => L.J(`(() => { const d = __d, id = ctxOf(d).ident || [], dis = new Set((d.dismissed || []).map(norm)), own = __own;
+    const list = STAPLES.filter(([n, col]) => !col || id.length).map(([n]) => n).concat(id.length >= 2 ? ['Command Tower'] : []);
+    return list.map(n => { const c = find(n), allowed = !!c && legalIn(c, d.format) && c.ci.every(k => id.includes(k)) && mustOk(c, d) && !dis.has(c._n) && (!own || own.includes(c._n));
+      return {n, allowed, in: d.cards.some(e => norm(e.n) === norm(n))}; }); })()`, {__d: d, __own: null});
+  const miss = [], ruled = [];
+  for (const m of made){ const own = m.opts.ownOnly ? new Set((m.opts.own || []).map(x => x.toLowerCase())) : null;
+    for (const x of crit(m.d)){ const allowed = x.allowed && (!own || own.has(x.n.toLowerCase()));
+      if (allowed && !x.in) miss.push(m.label + ': ' + x.n); else if (!allowed) ruled.push(m.label.split(' {')[0] + ': ' + x.n); } }
+  ok('S25-a', 25, !miss.length, 'critical staples (Sol Ring, Arcane Signet, Command Tower) are in every deck built or refilled unless its rules exclude them', (miss.join('; ') || made.length + ' decks checked') + (ruled.length ? '; ruled out by the deck\'s own rules: ' + [...new Set(ruled)].slice(0, 6).join(', ') : ''));
+  // a forced-role or quota setting (Phase 03: UP.ledger, UP.stratOpt, UP.stratPayN) must keep them too
+  const P3 = ['ledger', 'stratOpt', 'stratPayN'].filter(k => L.run('typeof UP.' + k) !== 'undefined');
+  if (P3.length){
+    const keep = L.J('JSON.stringify({ledger: UP.ledger, stratOpt: UP.stratOpt, stratPayN: UP.stratPayN})'), lost = [];
+    L.run('Object.assign(UP, {ledger: 1, stratOpt: 1, stratPayN: 3})');
+    try { for (const [n] of BENCH){ const g = L.gen(n, {}); for (const x of crit(g.d)) if (x.allowed && !x.in) lost.push(n + ': ' + x.n); } }
+    finally { L.run('Object.assign(UP, ' + keep + ')'); }
+    ok('S25-b', 25, !lost.length, 'with the Phase 03 strategy settings on (' + P3.join(', ') + '), every benchmark deck keeps its critical staples', lost.join('; ') || BENCH.length + ' decks');
+  } else out(R('S25-b', 25, 'PENDING', 'forced-role / quota settings keep critical staples', 'Phase 03 settings not on this branch'));
+  // how close each staple sits to a weakest-first cut (any quota that swaps out the lowest-rated cards would take it first)
+  if (L.run('typeof strValue') === 'function'){
+    const risk = [];
+    for (const [n] of BENCH){ L.H.edh(n); const r = L.J(`(() => { const d = __d, sp = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land), v = sp.map(c => [c.n, strValue(c, d, false)]).sort((a, b) => a[1] - b[1]);
+        return ['Sol Ring', 'Arcane Signet'].map(x => [x, v.findIndex(y => y[0] === x), v.length]).filter(x => x[1] >= 0 && x[1] < x[2] / 4); })()`, {__d: apex[n] ? apex[n].d : gen(n, {}).d});
+      r.forEach(([x, i, t]) => risk.push(n.split(',')[0] + ': ' + x + ' ' + (i + 1) + '/' + t)); }
+    out(R('S25-c', 25, 'INFO', 'staples in the bottom quarter of the card-strength ranking (a weakest-first cut would drop them)', risk.join('; ') || 'none'));
+  }
 }
 
 // ---- benchmark measurements: cost-versus-payoff of each mechanic (no thresholds agreed yet: INFO) ----

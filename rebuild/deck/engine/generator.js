@@ -307,6 +307,17 @@ function monoJunkLand(c, id) {
   if (/deals? \d+ damage to you|pay \d+ life|could produce|opponent creates/i.test(o)) return true;
   return !o.replace(/\{T\}[^.\n]*?:\s*Add [^.\n]*\.?/gi, '').trim();
 }
+// Bounce lands in landfall decks (idea landfallreplay, UP.lfRep): a bounce land (Simic Growth Chamber, the karoo lands: two
+// mana, returns a land you control to your hand) lets a landfall deck play the returned land again, one more landfall trigger.
+// In a landfall deck (the commander has landfall, or UP.lfRepN cards in the deck do) it counts as an untapped land, may take one
+// of the Apex extra nonbasic slots like a tournament land, and gets UP.lfRep for the extra trigger. 0 = as before.
+const isBounceLand = c =>
+  !!c && tags(c).land && /return a land you control to its owner's hand/i.test(c.o || '') && /Add (?:\{[^}]+\}){2}/i.test(c.o || '');
+function landfallDeck(d) {
+  const lf = c => !!c && OWN_RE.landfall.test(c.o || '');
+  if (lf(find(d.commander || '')) || (d.partner && lf(find(d.partner)))) return true;
+  return d.cards.reduce((a, e) => a + (!tags(find(e.n) || {}).land && lf(find(e.n)) ? e.q : 0), 0) >= (UP.lfRepN || 6);
+}
 function manaBase(d, n, keep) {
   const ctx = ctxOf(d),
     id = ctx.ident.length ? ctx.ident : [],
@@ -338,7 +349,8 @@ function manaBase(d, n, keep) {
     return out;
   }
   const gap = k => (req[k] ? Math.max(0, 1 - src[k] / req[k]) : 0),
-    room = Math.min(n, [0, 8, 14, 20, 23, 24][id.length]);
+    room = Math.min(n, [0, 8, 14, 20, 23, 24][id.length]),
+    lfRep = !!UP.lfRep && d.format === 'commander' && landfallDeck(d);
   const pool = LIB.filter(
     c =>
       tags(c).land &&
@@ -351,14 +363,15 @@ function manaBase(d, n, keep) {
       !(d.dismissed || []).some(x => keyOf(x) === c._k)
   ).map(c => {
     const cols = [...landColors(c)].filter(k => id.includes(k)),
-      sp = landSpeed(c);
+      sp = landSpeed(c),
+      rep = lfRep && isBounceLand(c);
     return {
       c,
       cols,
       sp,
-      v: baseScore(c, d, ctx).s,
-      spd: sp === 'untapped' ? 1 : sp === 'cond' ? 0.85 : 0.6,
-      t: !!tourneyOf(c, d)
+      v: baseScore(c, d, ctx).s + (rep ? UP.lfRep : 0),
+      spd: rep || sp === 'untapped' ? 1 : sp === 'cond' ? 0.85 : 0.6,
+      t: rep || !!tourneyOf(c, d)
     };
   });
   // Apex: the best lands (tournament staples) may come in past the usual room for nonbasics, up to UP.tr more
@@ -405,6 +418,105 @@ const STAPLES = [
   ['Sol Ring', false],
   ['Arcane Signet', true]
 ];
+// Strong staples guard (idea stapleguard2, owner approved 6 Dec; extends the 6 Dec rule that critical staples are never lost):
+// in an Apex build at any price, the top-strength cards (card strength UP.sGuard or more across the strong decks of every
+// commander: tutors, free counterspells, fast mana, original dual lands) are protected. A card may take such a card's slot only
+// if this commander's players run it (play rate UP.sgInc or more) or it is strong itself (strength UP.sgStr or more).
+// Off (no check) for Budget and Mid, a total budget, other formats, or without the strength data. UP.sGuard 0 = as before.
+function sgStr(c) {
+  const v = c && typeof STRENGTH !== 'undefined' && STRENGTH.cards ? STRENGTH.cards.get(c._n) : null;
+  return v ? v[0] / 100 : 0;
+}
+function sgOn(d) {
+  return !!(
+    UP.sGuard &&
+    d &&
+    d.format === 'commander' &&
+    (d.tier || 'apex') === 'apex' &&
+    !(d.budget && typeof d.budget === 'object' && +d.budget.total > 0) &&
+    typeof STRENGTH !== 'undefined' &&
+    STRENGTH.cards &&
+    find(d.commander)
+  );
+}
+// The protected staples a deck lacks that its rules allow (legal, colours, set and other filters, not ruled out; own: only
+// these cards, when building from the collection), strongest first. [] where the guard is off. Also for the Apex search
+// (Phase 05), to drop or repair a candidate deck.
+function stapleMissing(d, own) {
+  if (!sgOn(d)) return [];
+  const ctx = ctxOf(d),
+    have = new Set(d.cards.map(e => norm(e.n)).concat([norm(d.commander)], d.partner ? [norm(d.partner)] : [])),
+    dis = new Set((d.dismissed || []).map(norm));
+  return LIB.filter(
+    c =>
+      !isBasic(c.n) &&
+      sgStr(c) >= UP.sGuard &&
+      !have.has(c._n) &&
+      !dis.has(c._n) &&
+      legalIn(c, d.format) &&
+      c.ci.every(k => ctx.ident.includes(k)) &&
+      mustOk(c, d) &&
+      !(own && own.size && !own.has(c._n))
+  ).sort((a, b) => sgStr(b) - sgStr(a));
+}
+// May card c give up its slot to a protected staple? Not when this commander's players run it, it is strong itself, or it is
+// protected too.
+function sgWeak(c, d, incMax) {
+  const s = sgStr(c);
+  if (s >= UP.sgStr || s >= UP.sGuard) return false;
+  if (UP.lfRep && isBounceLand(c) && landfallDeck(d)) return false; // a landfall deck's bounce land (UP.lfRep) keeps its slot
+  let inc = 0;
+  try {
+    inc = strInc(c, d);
+  } catch (e) {}
+  return inc < (incMax || UP.sgInc);
+}
+// Puts the missing protected staples back, each in place of the weakest card of its kind (spell for a spell, nonbasic land
+// for a land) that may give up its slot (sgWeak) and is not a seed, an owned card, a locked card or another staple, whose cut
+// takes no job below its target (unless the staple does that job) and breaks no kept game-plan chain. keep: names never cut.
+// Returns the swaps made.
+function stapleGuard(d, own, keep) {
+  const out = [];
+  if (!sgOn(d)) return out;
+  let extra =
+    UP.lfRep && UP.sgInc2 > UP.sgInc && landfallDeck(d) ? d.cards.reduce((a, e) => a + (isBounceLand(find(e.n)) ? e.q : 0), 0) : 0;
+  for (const s of stapleMissing(d, own)) {
+    if (UP.sgMax && out.length >= UP.sgMax) break;
+    if (d.cards.some(e => norm(e.n) === s._n)) continue;
+    const land = !!tags(s).land,
+      sr = tags(s).roles,
+      A = analyze(d),
+      cx = ctxOf(d);
+    // UP.sgInc2 (idea landfallreplay, owner 7 Dec "keep Lotus Petal too"): a landfall deck's bounce land (UP.lfRep) can cost the
+    // guard one of its cuts, so there the guard may make up to one cut per bounce land among cards under this higher play rate
+    // once no card under sgInc may go; 0 = as before
+    const cand = incMax => d.cards
+      .map(e => ({e, c: find(e.n)}))
+      .filter(
+        ({e, c}) =>
+          c &&
+          !e.l &&
+          !!tags(c).land === land &&
+          !isBasic(c.n) &&
+          !CORE.has(c._n) &&
+          !(keep && keep.has(c._n)) &&
+          sgWeak(c, d, incMax) &&
+          ![...tags(c).roles].some(r => !sr.has(r) && A.roles[r] != null && A.T[r] != null && A.roles[r] <= A.T[r]) &&
+          chainCutOk(d, c.n, s.n)
+      )
+      .map(x => ({n: x.e.n, v: baseScore(x.c, d, cx).s}))
+      .sort((a, b) => a.v - b.v);
+    let ws = cand(0),
+      x2 = false;
+    if (!ws.length && extra > 0) (ws = cand(UP.sgInc2)), (x2 = true);
+    if (!ws.length) continue;
+    if (x2) extra--;
+    cutCard(d, ws[0].n, 1);
+    addCard(d, s.n, 1);
+    out.push({cut: ws[0].n, add: s.n});
+  }
+  return out;
+}
 function* buildPlanG(d, seeds, ownOnly, ownAll) {
   const tmp = JSON.parse(JSON.stringify(d));
   tmp.tier = d.planTier || 'apex'; // the setup pop-up plans at the deck's own price level; everything else at Apex
@@ -764,6 +876,15 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
     if (ws.length) cutCard(tmp, ws[0].c.n, 1);
     addCard(tmp, n, 1);
   });
+  // Strong staples guard (idea stapleguard2): a protected staple a plan card pushed out comes back (stapleGuard above). The
+  // player's seeds, owned cards and the core staples stay.
+  // only when the deck asked for is an Apex deck (genDeck's fill, else the setup pop-up's level; the Apex reference build always):
+  // Budget and Mid decks take stand-ins from this plan and stay as they were
+  const sgHere = !!UP.sGuard && d.format === 'commander' && (buildPlan.inRef || (d._fill || d.planTier || 'apex') === 'apex') && sgOn(tmp);
+  if (sgHere) {
+    const keep = new Set([...seedSet].concat(stapleOk.map(norm), ownOnly ? [...ownOnly] : []));
+    stapleGuard(tmp, ownOnly && ownOnly.size ? ownOnly : null, keep);
+  }
   // Ramp floor (V4 Phase 03, UP.rampFloor; owner, 6 Dec: critical cards and core ramp are never traded away): a Commander deck
   // keeps at least its ramp target. Below it, the weakest spell that is not ramp, a staple or a seed gives way to the best ramp
   // card the deck's rules allow. 0 = as before.
@@ -783,7 +904,7 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
         if (v > bs) { bs = v; best = c; }
       }
       const ws = tmp.cards.map(e => find(e.n)).filter(c => c && !tags(c).land && !tags(c).roles.has('ramp') && !stapleOk.includes(c.n) &&
-        !seedSet.has(c._n) && chainCutOk(tmp, c.n)).map(c => ({c, s: baseScore(c, tmp, ctxR).s})).sort((a, b) => a.s - b.s);
+        !seedSet.has(c._n) && !(sgHere && sgStr(c) >= UP.sGuard) && chainCutOk(tmp, c.n)).map(c => ({c, s: baseScore(c, tmp, ctxR).s})).sort((a, b) => a.s - b.s);
       if (!best || !ws.length) break;
       cutCard(tmp, ws[0].c.n, 1);
       addCard(tmp, best.n, 1);
@@ -906,6 +1027,8 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
         for (const k of ['m', 'b']) {
           const alt = S0[k];
           if (!alt || !chainCutOk(tmp, S0.a, alt)) continue;
+          // stapleguard2: a protected staple keeps its slot unless the stand-in may take it (players run it or it is strong)
+          if (sgHere && sgStr(find(S0.a)) >= UP.sGuard && sgWeak(find(alt), tmp)) continue;
           // UP.rampFloor: a stand-in that makes no mana may not take a ramp card's slot when ramp is at its target
           if (UP.rampFloor && find(S0.a) && tags(find(S0.a)).roles.has('ramp') && !(find(alt) && tags(find(alt)).roles.has('ramp'))) {
             const A = analyze(tmp);
@@ -1311,22 +1434,69 @@ function genDeck(nd, seeds, ownOnly, ownAll, fill) {
   return runSync(genDeckG(nd, seeds, ownOnly, ownAll, fill));
 }
 function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
-  const own0 = upgradePaths.own;
+  const own0 = upgradePaths.own,
+    arch = nd.contract && nd.contract.v === 2 && typeof archEnforce === 'function',
+    archOwn0 = arch ? ARCH_OWN : null;
   upgradePaths.own = ownAll || new Set();
+  if (arch) ARCH_OWN = ownAll || new Set(); // V4 Architect: owned only reads the library this build was given
   try {
-    nd.plan = yield* buildPlanG(nd, seeds || [], ownOnly, ownAll || new Set());
+    // a required rule on some card types keeps the deck's usual count of them (owner, 6 Dec): learn it from a build without
+    let want = null;
+    // the Architect's required cards go in like the player's own seeds (legal and in the deck's colours; buildPlanG checks)
+    if (arch && (nd.contract.required || []).length) {
+      const have = new Set((seeds || []).map(c => c._n));
+      seeds = (seeds || []).concat(nd.contract.required.map(n => find(n)).filter(c => c && !have.has(c._n) && legalIn(c, nd.format || 'commander')));
+    }
+    const gov = arch && !nd.archRef ? archGoverned(nd.contract) : [];
+    if (gov.length) {
+      const ref = JSON.parse(JSON.stringify(nd));
+      ref.archRef = true;
+      ref.contract.sources = ref.contract.sources.filter(r => !(r.level === 4 && r.types.length < ARCH_TYPES.length - 1));
+      ref.contract.budget = Object.assign({}, ref.contract.budget, {limit: 'unlimited'});
+      yield* genDeckG(ref, seeds, ownOnly, ownAll, fill);
+      ARCH_OWN = ownAll || new Set();
+      want = archTypeCounts(ref, gov);
+    }
+    if (fill) nd._fill = fill;   // the level asked for (stapleguard2 guards Apex decks only)
+    try {
+      nd.plan = yield* buildPlanG(nd, seeds || [], ownOnly, ownAll || new Set());
+    } finally {
+      delete nd._fill;
+    }
     const n = nd.plan.reduce((s, x) => s + x.q, 0);
     let k = 0;
     if (fill) {
+      // the plan's three price levels stay with the deck (owner, 7 Dec: the cheaper versions must still show): each slot's
+      // Apex card with its Mid and Budget stand-ins, read by ui/cheaper.js (Cheaper versions, a card's cheaper pick)
+      nd.tierAlts = nd.plan.filter(x => !x.basic && x.a && ((x.m && x.m !== x.a) || (x.b && x.b !== x.a))).map(x => [x.a, x.m || '', x.b || '']);
       k = planAll(nd, fill);
       delete nd.plan;
       nd.tier = fill;
       if (fill !== 'apex' && UP.tierPolish) yield* polishDeckG(nd, 0);
-      if (fill === 'budget' && nd.budget && nd.budget.total > 0) fitBudget(nd, nd.budget.total, ownAll || new Set());
+      if (!arch && fill === 'budget' && nd.budget && nd.budget.total > 0) fitBudget(nd, nd.budget.total, ownAll || new Set());
+    }
+    // V4 Phase 05 (UP.gCombo): Combos Wanted takes a complete winning combo before the hard rules are checked on the result
+    const combo = arch && fill && typeof gcWanted === 'function' ? gcWanted(nd) : null;
+    const overB = arch && fill && typeof gbEnforce === 'function' ? gbEnforce(nd) : []; // V4 Phase 05 (UP.gBracket)
+    if (arch) {
+      nd.archLast = archEnforce(nd); // hard rules checked on the finished deck; what was cut and any shortfall
+      if (combo) nd.archLast.combo = combo;
+      if (overB.length) nd.archLast.bracket = overB;
+      if (want) nd.archLast.floor = archTypeFloor(nd, want);
+      nd.archLast.budget = archBudget(nd, ownAll || new Set()); // the contract's budget, at every price level
+    }
+    // a generated deck starts healthy (owner, 7 Dec; UP.hFin): Fix swaps until every health check passes
+    if (fill && !nd.archRef && typeof healthFinish === 'function') {
+      const ho = {own: ownAll || new Set(), keep: (seeds || []).map(c => (typeof c === 'string' ? c : c.n)).concat(combo ? combo.names : [])}, // + the wanted combo's pieces (V4 Phase 05)
+        hf = healthFinish(nd, ho),
+        // then the checks practice games measure (being stuck on a colour, ways to win), a few swaps
+        hg = healthFinish(nd, Object.assign({eval: true, max: 10}, ho));
+      if (hf.length || hg.length || (hg.left || []).length) nd.healthFin = {swaps: hf.length + hg.length, left: hg.left || []};
     }
     return {n, k};
   } finally {
     upgradePaths.own = own0;
+    if (arch) ARCH_OWN = archOwn0;
   }
 }
 // A generated Budget deck with a total budget (owner, 20 Oct) fits it. Owned cards and basic lands cost nothing, and so does the
@@ -1348,7 +1518,7 @@ function deckCost(d, own) {
 // dollar saved. With no cheaper stand-in left, the priciest card gives way to a basic land (ten at most, so the deck is not
 // gutted to reach an impossible total). The player's own seeds stay.
 const BASIC_OF = {W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest'};
-function fitBudget(d, total, own) {
+function fitBudget(d, total, own, steps) {
   own = own || new Set();
   const ctx = ctxOf(d),
     vm = new Map(),
@@ -1365,7 +1535,7 @@ function fitBudget(d, total, own) {
   // the commander alone over the budget: nothing in the 99 can fix that, so the deck is left as built
   const cmdOnly = deckCost({cards: [], commander: d.commander, partner: d.partner, budget: d.budget}, own);
   let left = deckCost(d, own),
-    guard = 150,
+    guard = steps || 150,
     lands = 10;
   // each card's cheaper stand-ins, found once: [card, its price, its strength]
   const subs = new Map(),
@@ -1384,9 +1554,13 @@ function fitBudget(d, total, own) {
       }
       return subs.get(c._k);
     };
+  // Deck Architect builds never give up Sol Ring, Arcane Signet or Command Tower to the budget (owner's rule, 6 Dec: "we
+  // shouldnt be losing critical cards like sol ring ever"); the old Budget path is unchanged here
+  const keepCore = !!(d.contract && d.contract.v === 2),
+    keepReq = new Set(((keepCore && d.contract.required) || []).map(norm));
   while (left > total && cmdOnly < total && guard-- > 0) {
     const paid = d.cards
-      .filter(e => !e.l && !isBasic(e.n) && !own.has(norm(e.n)))
+      .filter(e => !e.l && !isBasic(e.n) && !own.has(norm(e.n)) && !(keepCore && (CORE.has(norm(e.n)) || keepReq.has(norm(e.n)))))
       .map(e => ({e, c: find(e.n)}))
       .filter(x => x.c && x.c.p > 0)
       .sort((a, b) => b.c.p - a.c.p)

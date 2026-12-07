@@ -822,7 +822,7 @@ function targetsOf(d, ctx) {
         removal: 8,
         wipe: a.includes('control') ? 4 : 3
       };
-    return N ? Object.assign(base, N) : base;
+    return gpTargets(d, N ? Object.assign(base, N) : base); // V4 Phase 05 (UP.gPrio): the Architect's sliders move the counts
   }
   return {
     size: 60,
@@ -1078,6 +1078,7 @@ function mustOk(c, d) {
     const r = tags(c).roles;
     if (!['ramp', 'draw', 'removal', 'wipe'].some(j => r.has(j)) && !d.keys.some(k => hasKey(c, k))) return false;
   }
+  if (d.contract && d.contract.v === 2 && typeof archOk === 'function' && !archOk(c, d)) return false; // V4 Deck Architect hard rules
   return true;
 }
 let FILT_W = 6,
@@ -1106,6 +1107,13 @@ function filtBonus(c, d) {
   // Theme first (a generation choice): cards from the commander's own set family or of its creature types are pushed up
   // like a preferred set, so the deck is built from the theme and the rest of the card pool tops it up.
   if (d.themeFirst && d.format === 'commander' && !isBasic(c.n) && themeOf(c, themeCtxC(d))) s += UP.tf;
+  if (d.contract && d.contract.v === 2 && typeof archBonus === 'function') {
+    const ab = archBonus(c, d); // V4 Deck Architect theme rows (sets and universes by card type)
+    if (ab) {
+      s += ab;
+      why.push('Fits your theme rule');
+    }
+  }
   return {s, why};
 }
 const FAST_MANA = new Set(

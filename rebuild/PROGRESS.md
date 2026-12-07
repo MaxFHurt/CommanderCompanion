@@ -5,13 +5,22 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Test Deck against the practice bot (7 Dec, idea testbot, branch claude/project-thread-q582yu, not live; queued for 1.0)
+
+Test Deck now opens Player Setup with seat 2 played by the practice bot, using the deck's first practice-game opponent (a built-in
+precon by default). Any Guided Play seat on one device can be switched with "Played by: Practice bot". The bot (src/game/bot.js)
+plays its seat on its own (src/app/bot-seat.js), a moment per play; the screen stays with the person (no hand-off cover, bot's
+hand hidden, no "Act as" for it); the bot is left out of the profile's player stats. Cards the engine leaves to be resolved by
+hand are skipped by the bot, as in the practice games (card long tail not started, owner 7 Dec). Tests: tests/node/practice.mjs
+(25/25), tests/bot_ui.py (16/16, phone + iPad, added to suites.sh), v4reg ui.mjs S22-k/S22-r (55 passed).
+
 ## Deck Builder roles both ways (28 Nov, branch wt/roles, not live)
 
 UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and protect -92/+30. Approved by the owner, 28 Nov; symmetric draw engines on permanents (Howling Mine, Temple Bell, Nekusar, Dictate of Kruphix ...) keep draw, one-shot wheels and opponent-only draws stay dropped (draw now -167 in the sweep); see deck/tools/readers-report.md.
 
 ## Where it stands
 
-- **Live build:** 1.0.0-rebuild.126 (Deck Builder 0.9.83, build 228)
+- **Live build:** 1.0.0-rebuild.128 (Deck Builder 0.9.85, build 230)
 - **Top 1,000:** 1,000 run by themselves (all done).
 - **Whole catalog:** 22,630 of 32,300 (about 70%; Scryfall oracle file of 12 Nov 2026; build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
@@ -40,6 +49,18 @@ The complete roadmap of every open change across the app is `ROADMAP.md`.
 - Still by hand: Banding, Haunt, Assist, Forecast, Clockspinning, Herald of Leshrac's upkeep, and most of the long tail.
 
 ## Log
+
+### Build 128 — 6 Dec 2026 (app 1.0.0-rebuild.128; Deck Builder 0.9.85, build 230): V4 batch (owner, 22:59: "push a build with everything that is done if it is safe to do so")
+- **Test Deck** (Phase 12): button on a saved deck's bar starts a practice game through cc.return / player-setup (no game edits).
+- **Universe data** (Phase 08 data): deck/data/universes.json, engine/universes.js; default theme = narrowest universe with its own set (owner).
+- **Deck Architect** (Phase 04, up to da58e8c): contract v2, hard rules, budgets at every level, realistic budgets, usual creature count under type rules, universe rules, recipe engine; screen behind UP.arch (off), profile v2 (presets).
+- **Deck Review, Confirm & Save, Refill to 100** (Phases 06-07) with the Unfinished tile; **printing chips**, Buy List exact printings and price-jump flags (Phase 08/09); **What's new** sheet on the home screen (whatsnew/; not shown to test set-ups or on first launch).
+- Deck bar: shorter saved note so the iPad Build panel fits with the Test Deck button.
+- **Tests** (cloud): freeze-check ok; Deck Builder engine lines identical to Build 127 (bench, semantics 61/2, claims 126, accept 39 x2, scheck bad 0, cisweep 0, edge 0, genstrong, tourney); UI 155/158 in the parallel run, the 3 failures (UI-B146-02, UI-PLAN-03, UI-ASYNC-01) pass alone, as does UI-B133-01; v4 contract 28, buylist 15, review 26, architect 16, recipe 6, budget 2, universes 29, printchips 17, pricewatch 11, spiderman 1 + 3 known gaps, whatsnew-ui pass; v4reg 36 pass / 0 fail; game node suites + soak 40 x3 0 problems; browser suites match Build 127 (game_ui 40/42, flows_ui 32/34 = proxy console errors only; align 0 misaligned, net 30, online 41, accounts 56, offline 5, challenge 13, tracker 41, tracker_net 44, mats 32, pair 5).
+
+### Build 127 — 6 Dec 2026 (app 1.0.0-rebuild.127; Deck Builder 0.9.84, build 229): deck-first home screen
+- **Home screen** (owner, 6 Dec: "the landing page should reuse all of our assets BUT it should be restructure to feature deck building as the primary function"; layout "looks good"): Build a Deck and My Decks jewels first, then Collection / Card Search / Buy List, then Play Game, Continue Game, Profile, Settings, Help. `src/ui/screens/landing.js` + new `styles/home.css` (the only freeze-check exceptions); Deck Builder deep link 'deck'; home.css added to precache.
+- **Tests** (cloud, suites.sh): freeze-check ok; game 282, mechanics 102, smoke 6, rewards, catalog 731, tracker 20, practice 20, rules-server 27, soak 40 x3 0 problems; align_check 0 misaligned; mats 32, net 30, online 41, accounts 56, offline 5, pair 5, challenge 13, tracker_test 41, tracker_net 44; game_ui 40/42 and flows_ui 32/34 (only "no console errors": the cloud proxy blocks an external request; same 40/42 and 32/34 on Build 126); Deck Builder engine lines identical to Build 126; UI 157/158 (UI-PLAN-03 passes alone).
 
 ### Build 126 — 6 Dec 2026 (app 1.0.0-rebuild.126; Deck Builder 0.9.83, build 228): Buy List exports, two generator fixes
 - **Buy List** (owner, 6 Dec: "label it Compare Options … Add a separate Export Confirmed Purchases option for TCGplayer Mass Entry"): `cartOf` (engine/contract.js) exports only confirmed buy-list cards, adds copies across the ticked decks and subtracts owned copies once, writes `N Name [SET] number`, flags printings it cannot pin (promo sets, special numbers, foil, unknown set code). The grouped list is now Compare Options. The card window's chosen printing keeps set code and number.

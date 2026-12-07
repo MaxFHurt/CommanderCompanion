@@ -221,3 +221,55 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - Deck's Buy tab: the top row reads "Compare Options: choices for each slot, not a cart" with Copy / Save .txt; under it "Confirmed Purchases: N cards to buy" with Export Confirmed Purchases; rows fit a phone width without overlap.
 - Buy list page: "Copy Compare Options" and the Confirmed Purchases row; ticking decks changes the count; cards to pick by hand are listed under it.
 - Export Confirmed Purchases copies the text and saves a .txt; pasting into TCGplayer Mass Entry adds the cards (printings with [SET] number land on that version).
+
+## Deck-first home screen (V4, Phase 11/12)
+- Home (iPhone and iPad landscape): plate, two jewels Build a Deck and My Decks with the crest between them, a row Collection / Card Search / Buy List, the separator, then a smaller row Play Game, Continue Game, Profile, Settings, Help. Everything fits with no scrolling; Continue Game is greyed out with no saved game.
+- Build a Deck, My Decks, Collection, Card Search and Buy List each open the Deck Builder on that page (Builder, Decks, Library, Search, Buy); its Home button comes back to this screen.
+- Play Game opens the mode choice; Continue Game resumes a saved game; Profile, Settings and Help work as before.
+- Emulated 6 Dec (Chromium): 844x390, 667x375, 1180x820, 1133x744, 1366x1024 all buttons on screen, none overlapping; devices_ui.py identical to baseline (104/133 both).
+
+## Test Deck (V4, Phase 12)
+- Open a saved deck in the Deck Builder: the top row shows Test Deck (highlighted) after All decks; on a sideways phone the row scrolls sideways as before (Delete deck at its end).
+- Test Deck opens the game's Player Setup, Guided Play: seat 1 is you with "✓ <deck name>" and its commander filled in; seat 2 says "Needs a deck" (pick with Saved decks / Precon catalog / Paste list). Back leaves setup as usual.
+- An unsaved (generated) deck shows no Test Deck until Save deck. Play Game on the home screen still opens the mode choice as before.
+- Emulated 6 Dec (Chromium): 393x852, 852x393, 1180x820: no sideways overflow, button inside the screen, setup fits, no page errors (v4reg ui.mjs S22-g..q, S23/S24 -db-test, -testsetup).
+## Deck Architect: Build a Deck settings (V4 Phase 04, behind UP.arch until the screen is complete)
+- Generate window with the Architect on: Start from presets, Strategy (Let the engine choose + options; Primary / Secondary), Budget (Unlimited, slider + $ box move together, Strict / Flexible, Out of pocket / Deck value, I own my commander), Cards you own 0-4, Advanced (Most per card, Card sets), Hard rules box with any clashes and their buttons.
+- iPhone (portrait): one column, nothing cut off at the sides, five-step buttons and the slider easy to tap (36 px). Emulated: UI-V4-ARCH-02 pass.
+- iPad landscape: settings on the left, Hard rules box on the right and stays in view while scrolling. Emulated: UI-V4-ARCH-02 pass.
+- Strict $100 + owned only with a small library: the clash shows; Build is refused until a way out is chosen; the built deck has no unowned card and costs at most $100. Emulated: UI-V4-ARCH-01 pass.
+- Advanced (folded; heading counts changed settings): rules by card type (type buttons, universe, set codes, 0-4, remove; Add a rule), card sets for the whole deck, colour emphasis per commander colour, 12 priorities with Maximize All, infinite combos Off / Allowed / Wanted, bracket, most per card, printings, when rules clash, cards it must include / leave out. iPhone with a rule open: fits the width (UI-V4-ARCH-02); every control reaches the built deck (UI-V4-ARCH-03).
+- Your presets: type a name, Save as preset; it appears under Your presets; tapping it brings the settings back; Rename, Duplicate, Delete work; still there after reopening the app (profile version 2). Emulated: UI-V4-ARCH-04 pass.
+
+## Printing chips (V4 Phase 08)
+- Review tab of a Spider-Man deck: rows show small chips ("On theme", "Theme version +$x", "Cheaper printing −$x"); basics and cards with no theme printing show none. Chips wrap under the name and never widen the page.
+- Tap a chip: the card window opens with "Use theme version · $x (+$y)" at the top of the printings, theme printings tagged, "Use all of Marvel" / "Only Spider-Man", and "Prices are daily market estimates (TCGplayer via Scryfall)." Tap Use theme version: the row says "On theme".
+- Buy List, "Added by you": each row offers "Cheapest $x" / "On theme $y (+$z)"; the heading shows what on-theme printings add; Export puts "[SET] number" only on theme picks.
+- Emulated 6 Dec (Chromium): 1300x900 and iPhone 393 wide, page width at most 392 with chips (printchips-ui.mjs PUI-01..15, merged with the Review branch).
+## What's new sheet (V4, home screen)
+- First home-screen open after an update: a "What's new" sheet slides up with the newest notes (whatsnew/notes.json), 2-4 lines, one "Got it" button; it fits the screen with no scrolling. Reopening the app does not show it again until a newer note ships. Emulated: iPhone 13, iPhone SE and iPad Pro 11 landscape, deck/tools/tests/suite/v4/whatsnew-ui.js pass.
+- Help (Ask the Judge) has a "What's new" button next to Close that reopens the recent notes. Emulated: same test, pass.
+- A brand-new player (welcome just finished) does not get the sheet. Emulated: same test, pass.
+### Deck Architect: realistic budgets and Build another like this (6 Dec 2026, branch claude/project-thread-hn31gh)
+- Generate window, Atraxa, strict $15: the hard-rules box names the commander's price and "at least about $30", with Build the cheapest deck / Show cheaper commanders / Raise the budget / I own my commander; the cheaper list's buttons fit on an iPhone.
+- An over-budget draft shows the "Over your budget" banner under the top bar, full width, with Raise my budget and Cheaper commanders (checked by UI-V4-BUD-01).
+- A saved deck's top bar has "Build another like this"; the Generate window opens with the "Recipe from …" box above Start from, and Advanced open (UI-V4-REC-01).
+
+## Deck Architect: live card count per rule (V4, ideas/archcount)
+- Advanced → add a rule: under it "N creatures in <commander>'s colours fit this rule", updated on each change (universe, set codes, card types, level). No set or universe yet: "all N … count".
+- A rule too narrow for its types shows a "Too narrow" chip at once (Required: also the clash in Hard rules; lower levels: "too few to make it Required"). The whole-deck Card sets box and "Cards you own" show their counts too.
+- Emulated 6 Dec (Chromium) 390x844 and 1180x820: UI-V4-ARCH-02 fits, count line wraps inside the panel.
+- Lines with a "Show me" button go to that place (e.g. My Decks); buttons easy to tap. Emulated: same test, pass.
+- Home screen: a "What's new" button bottom right, clear of the version text and the utility keys, always reopens the newest notes. Emulated: same test (iPhone SE tightest), pass.
+## Simpler Deck Builder screens (V4 Phase 11)
+- Top bar reads Home, Build a Deck, My Decks, Collection, Card Search, Buy List, Profile on iPad landscape; on phones Build, Decks, Collection (two cells, second row), Search, Buy, Profile, none cut off from 375 px up (320 px is tight, as before).
+- The Deck Builder opens on My Decks (its old home page is gone). On phones the Continue card is at the top of My Decks; "How the Deck Builder works" folds open at the bottom. Back with nothing behind it goes to the app home.
+- A saved deck's bar: All decks, Undo, Test Deck, More…; More opens Deck actions (Duplicate, Share link, Compare, History, Delete deck); Delete still asks first.
+- Profile & Backups: player profile link and game record first, then name, tablemates, backup file; the header button says Deck Builder settings.
+- Buy List screen: each deck's "Open in deck" opens that deck's Buy List tab; the tab's "All decks" goes back.
+- Emulated 6 Dec (Chromium): 320, 375, 390, 430, 768, 820, 1024, 1180, 1366 widths, no page errors (UI-V4-NAV-01, UI-B116-01, UI-B117-01, UI-PROF-01, UI-B133-01).
+
+## Test Deck against the practice bot (idea testbot, 7 Dec)
+- [x] iPhone / iPad (emulated, tests/bot_ui.py): Player Setup seat shows "Played by" (Person / Practice bot); tab reads "Practice bot ✓ <precon>"
+- [x] iPhone / iPad (emulated): a game against the bot runs 7 turns with the person's view only, no hand-off cover, no console errors
+- [x] iPad (emulated, v4reg S24i-testsetup): Player Setup opened by Test Deck has no sideways overflow

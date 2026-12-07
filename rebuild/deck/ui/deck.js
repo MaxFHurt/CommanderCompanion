@@ -694,7 +694,7 @@ function upPanel(d, A, mode) {
         R.count.free +
         ' free swap' +
         (R.count.free === 1 ? '' : 's') +
-        ' from your library</b><ul><li class="pro"><i>+</i>You already own ' +
+        ' from your collection</b><ul><li class="pro"><i>+</i>You already own ' +
         (R.count.free === 1 ? 'a card' : 'cards') +
         ' that would improve this deck, so there is nothing to buy. They are listed first below.</li></ul><div class="row" style="margin-top:8px"><button class="btn sm" data-act="swap-all" data-v="free">Make all free swaps</button></div></div>';
     // Stick to the theme (owner, 24 Oct): a deck setting; on, every pick is a card on theme for the deck that raises its score
@@ -960,7 +960,7 @@ function upPanel(d, A, mode) {
   }
   h += outHtml;
   h +=
-    '<div class="grp"><span class="lab">Start the picks over</span><p class="note" style="margin:0">The list is worked out once and kept until something changes. Regenerate fetches the latest card and play data and weighs every option again, including newly released cards. Your deck, library and swap history are not touched.</p><div class="row"><button class="btn" data-act="regen">Regenerate picks</button>' +
+    '<div class="grp"><span class="lab">Start the picks over</span><p class="note" style="margin:0">The list is worked out once and kept until something changes. Regenerate fetches the latest card and play data and weighs every option again, including newly released cards. Your deck, collection and swap history are not touched.</p><div class="row"><button class="btn" data-act="regen">Regenerate picks</button>' +
     (d.recPrev ? '<button class="btn sm" data-act="regen-undo">Undo last regenerate</button>' : '') +
     '</div></div>';
   return h + '</div>';
@@ -988,7 +988,7 @@ function viewDeck() {
       'dycb-open',
       '',
       'Decks you can build',
-      'The commanders your library fits best: how much of each deck you already own and what the rest would cost. Tap one to generate it from your cards.'
+      'The commanders your collection fits best: how much of each deck you already own and what the rest would cost. Tap one to generate it from your cards.'
     ) +
     opt(
       'seed-open',
@@ -1984,16 +1984,20 @@ function openGenerate() {
     h +=
       '<div class="detail">' +
       cardHtml(c, false) +
-      '<div class="grp"><span class="lab">Strategy it will follow</span><div class="row">' +
-      (st.themes.length
-        ? st.themes
-            .map(k => '<span class="chip gold">' + (k === 'tribal' ? st.tribe + ' tribal' : THEMES[k].label) + '</span>')
-            .join('')
-        : '<span class="note">No built-in strategy detected. The deck opens in the Builder so you can pick the mechanics, then fill it.</span>') +
-      '</div>' +
+      '<div class="grp">' +
+      (UP.arch
+        ? '' // the Deck Architect shows the strategy as choices
+        : '<span class="lab">Strategy it will follow</span><div class="row">' +
+          (st.themes.length
+            ? st.themes
+                .map(k => '<span class="chip gold">' + (k === 'tribal' ? st.tribe + ' tribal' : THEMES[k].label) + '</span>')
+                .join('')
+            : '<span class="note">No built-in strategy detected. The deck opens in the Builder so you can pick the mechanics, then fill it.</span>') +
+          '</div>') +
       genPartnerBox(c) +
-      genModeBox(c, st) +
+      (UP.arch ? archHtml(c, st) : genModeBox(c, st)) +
       playerSel('gen-player', S.gen.player || '') +
+      (UP.arch ? '' :
       '<div class="grp"><span class="lab">Card sets · optional</span>' +
       setFilterHtml(S.gen.sets || [], S.gen.setsMust, 'gset') +
       '<p class="note" style="margin:0">' +
@@ -2003,7 +2007,7 @@ function openGenerate() {
           : 'Cards printed in these sets are preferred.'
         : 'Build from one set or a few: add a set, then choose Preferred or Only these sets.') +
       '</p></div>' +
-      ownToggle('gen') +
+      ownToggle('gen')) +
       '<div class="row">' +
       edhNote(c) +
       '</div>' +

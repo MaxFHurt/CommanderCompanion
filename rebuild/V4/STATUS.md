@@ -4,7 +4,7 @@ Updated 6 Dec 2026. Distinguishes implemented, tested and owner-approved work.
 
 | Item | State |
 | --- | --- |
-| Live version | Build 126 (app 1.0.0-rebuild.126, Deck Builder 0.9.83 / build 228), 6 Dec: Buy List exports, generator fixes |
+| Live version | Build 128 (app 1.0.0-rebuild.128, Deck Builder 0.9.85 / build 230), 6 Dec: Test Deck, Architect (hidden), Review/Refill, printing chips, What's new |
 | Baseline checkpoint | branch `v4-baseline` = commit 13f94ac (tag pushes are refused by the session's git proxy, so a branch holds it) |
 | Current phase | 02 Shared architecture, first batch (owner-approved 6 Dec) |
 | Working branch | `claude/v4-phase02` (not live) |

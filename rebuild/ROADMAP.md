@@ -401,6 +401,8 @@ size and duplication, with no change in behaviour. Measure first (load time on a
 suite time), change only what the numbers point to, and prove each step with the full suites and the benchmarks unchanged.
 
 ## Done (recent, newest first)
+- Build 128: V4 Test Deck, universe data, Deck Architect (hidden), Review/Refill, printing chips, Buy List exact printings and price flags, What's new.
+- Build 127: V4 deck-first home screen.
 - Build 126: V4 Buy List Compare Options + Export Confirmed Purchases; generator fixes (basics in colours, dismissed cards stay out).
 - Build 125: V4 Phase 02 batch 1 (profile versions, drafts until Save, contract reader, freeze check); see rebuild/V4/STATUS.md.
 - Build 115: visual rebuild live (all screens, V3 Deck Builder skin, gameplay layout), achievements with random rewards, 33 mats / 33 dice; 7c done.

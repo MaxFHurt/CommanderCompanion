@@ -1,0 +1,650 @@
+{
+ "_doc": "Hand-written input for build-universes.mjs. Every printing the build assigns is checked against Scryfall data; nothing here may name a printing that does not exist (the build fails if it does). See rebuild/V4/universe-data.md.",
+ "v": 1,
+ "universes": {
+  "marvel": {
+   "name": "Marvel",
+   "sets": [
+    "mar",
+    "lmar",
+    "msh",
+    "msc",
+    "amsh",
+    "tmsh",
+    "tmsc",
+    "smsh",
+    "fmsc",
+    "mdd",
+    "mdc",
+    "tmdd",
+    "slc"
+   ],
+   "subsets": [
+    "Marvel",
+    "Marvel's Black Panther",
+    "Marvel's Captain America",
+    "Marvel's Deadpool",
+    "Marvel's Iron Man",
+    "Marvel's Storm",
+    "Marvel's Wolverine"
+   ]
+  },
+  "spider-man": {
+   "name": "Spider-Man",
+   "parent": "marvel",
+   "sets": [
+    "spm",
+    "spe",
+    "pspm",
+    "tspm",
+    "aspm"
+   ],
+   "subsets": [
+    "Marvel's Spider-Man"
+   ],
+   "characters": {
+    "from": "sets",
+    "match": "Spider",
+    "extra": [
+     "Vulture",
+     "Hammerhead",
+     "Kingpin",
+     "The Kingpin of Crime"
+    ]
+   }
+  },
+  "middle-earth": {
+   "name": "Middle-earth (The Lord of the Rings, The Hobbit)",
+   "sets": [
+    "ltr",
+    "ltc",
+    "pltr",
+    "altr",
+    "tltr",
+    "tltc",
+    "pltc",
+    "altc",
+    "mltr",
+    "fltr",
+    "hob",
+    "hoc",
+    "thob",
+    "ahob",
+    "ahoc"
+   ],
+   "subsets": [
+    "More Adventures in Middle-earth",
+    "The Hobbit"
+   ]
+  },
+  "final-fantasy": {
+   "name": "Final Fantasy",
+   "sets": [
+    "fin",
+    "fic",
+    "fca",
+    "pfin",
+    "tfin",
+    "tfic",
+    "afin",
+    "afic",
+    "wfin",
+    "pss5",
+    "rfin"
+   ],
+   "subsets": [
+    "Final Fantasy"
+   ]
+  },
+  "doctor-who": {
+   "name": "Doctor Who",
+   "sets": [
+    "who",
+    "twho"
+   ],
+   "subsets": [
+    "Doctor Who"
+   ]
+  },
+  "fallout": {
+   "name": "Fallout",
+   "sets": [
+    "pip",
+    "tpip"
+   ],
+   "subsets": [
+    "Fallout"
+   ]
+  },
+  "warhammer": {
+   "name": "Warhammer"
+  },
+  "warhammer-40k": {
+   "name": "Warhammer 40,000",
+   "parent": "warhammer",
+   "sets": [
+    "40k",
+    "t40k"
+   ],
+   "subsets": [
+    "Warhammer 40,000"
+   ]
+  },
+  "age-of-sigmar": {
+   "name": "Warhammer Age of Sigmar",
+   "parent": "warhammer",
+   "subsets": [
+    "Warhammer Age of Sigmar"
+   ]
+  },
+  "blood-bowl": {
+   "name": "Blood Bowl",
+   "parent": "warhammer",
+   "subsets": [
+    "Blood Bowl"
+   ]
+  },
+  "assassins-creed": {
+   "name": "Assassin's Creed",
+   "sets": [
+    "acr",
+    "tacr",
+    "aacr",
+    "macr"
+   ],
+   "subsets": [
+    "Assassin's Creed"
+   ]
+  },
+  "transformers": {
+   "name": "Transformers",
+   "sets": [
+    "bot",
+    "tbot"
+   ],
+   "subsets": [
+    "Transformers"
+   ]
+  },
+  "jurassic-world": {
+   "name": "Jurassic World",
+   "sets": [
+    "rex",
+    "trex"
+   ],
+   "subsets": [
+    "Jurassic World"
+   ]
+  },
+  "avatar": {
+   "name": "Avatar: The Last Airbender",
+   "sets": [
+    "tla",
+    "tle",
+    "jtla",
+    "atla",
+    "ttla",
+    "ptla",
+    "ftla",
+    "ttle",
+    "stla",
+    "atle"
+   ],
+   "subsets": [
+    "Avatar"
+   ]
+  },
+  "tmnt": {
+   "name": "Teenage Mutant Ninja Turtles",
+   "sets": [
+    "tmt",
+    "tmc",
+    "ttmt",
+    "pza",
+    "ttmc",
+    "ftmc",
+    "atmt"
+   ],
+   "subsets": [
+    "Teenage Mutant Ninja Turtles"
+   ]
+  },
+  "star-trek": {
+   "name": "Star Trek",
+   "sets": [
+    "trk",
+    "trc",
+    "ttrk",
+    "sds",
+    "ttrc",
+    "atrk",
+    "atrc"
+   ],
+   "subsets": [
+    "Star Trek"
+   ]
+  },
+  "clue": {
+   "name": "Clue",
+   "sets": [
+    "clu"
+   ]
+  },
+  "dungeons-and-dragons": {
+   "name": "Dungeons & Dragons",
+   "magic": true,
+   "sets": [
+    "afr",
+    "afc",
+    "clb",
+    "pafr",
+    "pclb",
+    "tafr",
+    "tafc",
+    "tclb",
+    "aafr",
+    "aclb",
+    "oafc"
+   ],
+   "subsets": [
+    "Dungeons & Dragons"
+   ]
+  },
+  "league-of-legends": {
+   "name": "League of Legends (Arcane)",
+   "subsets": [
+    "Arcane"
+   ]
+  },
+  "the-walking-dead": {
+   "name": "The Walking Dead",
+   "subsets": [
+    "The Walking Dead"
+   ]
+  },
+  "street-fighter": {
+   "name": "Street Fighter",
+   "subsets": [
+    "Street Fighter"
+   ]
+  },
+  "fortnite": {
+   "name": "Fortnite",
+   "subsets": [
+    "Fortnite"
+   ]
+  },
+  "stranger-things": {
+   "name": "Stranger Things",
+   "subsets": [
+    "Stranger Things"
+   ]
+  },
+  "tomb-raider": {
+   "name": "Tomb Raider",
+   "subsets": [
+    "Tomb Raider"
+   ]
+  },
+  "the-princess-bride": {
+   "name": "The Princess Bride",
+   "subsets": [
+    "The Princess Bride"
+   ]
+  },
+  "evil-dead": {
+   "name": "Evil Dead",
+   "subsets": [
+    "Evil Dead"
+   ]
+  },
+  "creepshow": {
+   "name": "Creepshow",
+   "subsets": [
+    "Creepshow"
+   ]
+  },
+  "chucky": {
+   "name": "Chucky (Child's Play)",
+   "subsets": [
+    "Chucky"
+   ]
+  },
+  "ghostbusters": {
+   "name": "Ghostbusters",
+   "subsets": [
+    "Ghostbusters",
+    "The Real Ghostbusters"
+   ]
+  },
+  "monty-python": {
+   "name": "Monty Python and the Holy Grail",
+   "subsets": [
+    "Monty Python and the Holy Grail"
+   ]
+  },
+  "hatsune-miku": {
+   "name": "Hatsune Miku",
+   "subsets": [
+    "Hatsune Miku"
+   ]
+  },
+  "sonic": {
+   "name": "Sonic the Hedgehog",
+   "subsets": [
+    "Sonic"
+   ]
+  },
+  "spongebob": {
+   "name": "SpongeBob SquarePants",
+   "subsets": [
+    "SpongeBob SquarePants"
+   ]
+  },
+  "the-last-of-us": {
+   "name": "The Last of Us",
+   "subsets": [
+    "The Last of Us Part I",
+    "The Last of Us Part II"
+   ]
+  },
+  "the-office": {
+   "name": "The Office",
+   "subsets": [
+    "The Office"
+   ]
+  },
+  "jaws": {
+   "name": "Jaws",
+   "subsets": [
+    "Jaws"
+   ]
+  },
+  "monster-hunter": {
+   "name": "Monster Hunter"
+  },
+  "god-of-war": {
+   "name": "God of War",
+   "subsets": [
+    "God of War"
+   ]
+  },
+  "horizon": {
+   "name": "Horizon",
+   "subsets": [
+    "Horizon"
+   ]
+  },
+  "uncharted": {
+   "name": "Uncharted",
+   "subsets": [
+    "Uncharted"
+   ]
+  },
+  "ghost-of-tsushima": {
+   "name": "Ghost of Tsushima",
+   "subsets": [
+    "Ghost of Tsushima"
+   ]
+  },
+  "iron-maiden": {
+   "name": "Iron Maiden",
+   "subsets": [
+    "Iron Maiden"
+   ]
+  },
+  "labyrinth": {
+   "name": "Jim Henson's Labyrinth",
+   "subsets": [
+    "Jim Henson's Labyrinth"
+   ]
+  },
+  "masters-of-the-universe": {
+   "name": "Masters of the Universe",
+   "subsets": [
+    "Masters of the Universe"
+   ]
+  },
+  "stardew-valley": {
+   "name": "Stardew Valley",
+   "subsets": [
+    "Stardew Valley"
+   ]
+  },
+  "dwarf-fortress": {
+   "name": "Dwarf Fortress",
+   "subsets": [
+    "Dwarf Fortress"
+   ]
+  },
+  "felix-the-cat": {
+   "name": "Felix the Cat",
+   "subsets": [
+    "Felix the Cat"
+   ]
+  },
+  "furby": {
+   "name": "Furby",
+   "subsets": [
+    "Furby"
+   ]
+  },
+  "garfield": {
+   "name": "Garfield",
+   "subsets": [
+    "Garfield"
+   ]
+  },
+  "kpop-demon-hunters": {
+   "name": "KPop Demon Hunters",
+   "subsets": [
+    "KPop Demon Hunters"
+   ]
+  },
+  "lofi-girl": {
+   "name": "Lofi Girl",
+   "subsets": [
+    "Lofi Girl"
+   ]
+  },
+  "tobys-journey": {
+   "name": "Toby's Journey (Gary Baseman)",
+   "subsets": [
+    "Toby's Journey by Gary Baseman"
+   ]
+  },
+  "dune": {
+   "name": "Dune"
+  }
+ },
+ "printings": {
+  "_doc": "Printings that no set, Secret Lair drop name or same-day drop rule places. Each list was checked by card and flavor names (the reason is in why).",
+  "list": [
+   {
+    "u": "hatsune-miku",
+    "why": "Secret Lair Hatsune Miku drops are numbered 1585-1607; flavor names are Miku and the other Piapro singers (MEIKO, KAITO, Luka, Len and Rin). 805, 807 and 808 share the drops' release days; 807 and 808 carry Miku-drop flavor names.",
+    "p": [
+     "sld/1585",
+     "sld/1586",
+     "sld/1587",
+     "sld/1588",
+     "sld/1589",
+     "sld/1590",
+     "sld/1591",
+     "sld/1592",
+     "sld/1593",
+     "sld/1594",
+     "sld/1595",
+     "sld/1596",
+     "sld/1597",
+     "sld/1598",
+     "sld/1599",
+     "sld/1600",
+     "sld/1601",
+     "sld/1602",
+     "sld/1603",
+     "sld/1604",
+     "sld/1605",
+     "sld/1606",
+     "sld/1607",
+     "sld/1587★",
+     "sld/1594★",
+     "sld/1596★",
+     "sld/1597★",
+     "sld/1602★",
+     "sld/1605★",
+     "sld/805",
+     "sld/807",
+     "sld/808"
+    ]
+   },
+   {
+    "u": "ghostbusters",
+    "why": "Flavor names Ghost Trap, Slimer and Stay Puft.",
+    "p": [
+     "sld/871",
+     "sld/872"
+    ]
+   },
+   {
+    "u": "chucky",
+    "why": "Flavor name Patchwork Chucky.",
+    "p": [
+     "sld/880"
+    ]
+   },
+   {
+    "u": "monster-hunter",
+    "why": "Secret Lair x Monster Hunter, 1 Dec 2025: flavor names are Monster Hunter monsters and hunters (Rathalos, Fatalis, Nergigante...); 7056 is the Palamute bonus card (Japanese flavor name).",
+    "p": [
+     "sld/2236",
+     "sld/2237",
+     "sld/2238",
+     "sld/2239",
+     "sld/2240",
+     "sld/2241",
+     "sld/2242",
+     "sld/2243",
+     "sld/2244",
+     "sld/2245",
+     "sld/2246",
+     "sld/2247",
+     "sld/2248",
+     "sld/2249",
+     "sld/2250",
+     "sld/2251",
+     "sld/2252",
+     "sld/2253",
+     "sld/2254",
+     "sld/7056"
+    ]
+   },
+   {
+    "u": "dune",
+    "why": "Secret Lair x Dune, 30 Nov 2026: Dune characters (Paul Atreides, Chani, Shai-Hulud...) and flavor names (Crysknife, Thumper, Emperor's Hutment); 7212 Ornithopter is its bonus card, same day.",
+    "p": [
+     "sld/2912",
+     "sld/2913",
+     "sld/2914",
+     "sld/2915",
+     "sld/2916",
+     "sld/2917",
+     "sld/2918",
+     "sld/2919",
+     "sld/2920",
+     "sld/2921",
+     "sld/2922",
+     "sld/2923",
+     "sld/2924",
+     "sld/2925",
+     "sld/2926",
+     "sld/2927",
+     "sld/2928",
+     "sld/2929",
+     "sld/2930",
+     "sld/2931",
+     "sld/926",
+     "sld/7212"
+    ]
+   },
+   {
+    "u": "the-last-of-us",
+    "why": "Cordyceps Infected tokens of The Last of Us drops (27 Oct 2025).",
+    "p": [
+     "sld/2201",
+     "sld/2206"
+    ]
+   },
+   {
+    "u": "ghost-of-tsushima",
+    "why": "Flavor name Atsu, Ghost of Yotei (Ghost of Yotei, the Ghost of Tsushima sequel).",
+    "p": [
+     "sld/7055"
+    ]
+   },
+   {
+    "u": "labyrinth",
+    "why": "Flavor name The Labyrinth.",
+    "p": [
+     "sld/924"
+    ]
+   },
+   {
+    "u": "final-fantasy",
+    "why": "Flavor names from Final Fantasy games: Porom's Silence Magic (IV), Primogenesis, Armiger Unleashed (XV), Torgal and Joshua Rosfield (XVI), Diabolos (VIII), Bhujerba (XII).",
+    "p": [
+     "sld/7001",
+     "sld/7002",
+     "sld/7003",
+     "pf25/5",
+     "pf25/11",
+     "sch/40",
+     "sch/41"
+    ]
+   },
+   {
+    "u": "fallout",
+    "why": "Flavor name Mirelurk Hatchling.",
+    "p": [
+     "sld/7095"
+    ]
+   },
+   {
+    "u": "jaws",
+    "why": "Blood token numbered inside the Jaws drop (2175-2192), same day.",
+    "p": [
+     "sld/2180"
+    ]
+   },
+   {
+    "u": "evil-dead",
+    "why": "Zombie token numbered inside the Evil Dead drop (1352-1357), same day.",
+    "p": [
+     "sld/1357"
+    ]
+   },
+   {
+    "u": "middle-earth",
+    "why": "Flavor name Caras Galadhon (Lothlorien).",
+    "p": [
+     "pf23/2"
+    ]
+   },
+   {
+    "u": "tomb-raider",
+    "why": "Flavor name Croft Manor (Lara Croft's home); released the same day as the Jurassic World drop, so the same-day rule would misplace it.",
+    "p": [
+     "sld/792"
+    ]
+   }
+  ],
+  "unknown": [
+   {
+    "why": "Shares a release day with the Jurassic World drop but its flavor name (Shovel of Decapitation) is not Jurassic World; universe not known.",
+    "p": [
+     "sld/736"
+    ]
+   }
+  ]
+ }
+}

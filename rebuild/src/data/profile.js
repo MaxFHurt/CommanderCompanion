@@ -205,6 +205,7 @@ export async function recordGame(game, localPlayerId = null, storage = globalThi
     if (!localPlayerId || !a.playerId || a.playerId === localPlayerId)
       p.awards[a.label] = (p.awards[a.label] || 0) + 1;
   for (const gp of game?.players || []) {
+    if (gp.bot) continue;   // the practice bot is not a player of this profile
     const key = playerKey(gp.displayName), row = p.players[key] || { name: cleanName(gp.displayName), games: 0, wins: 0, decks: {} };
     row.games = (row.games || 0) + 1;
     if (gp.playerId === winnerId)

@@ -13,7 +13,7 @@ const V = self.location.search || '',
   ROLE = /role=help/.test(V) ? 'help' : 'build',
   VS = V.replace(/[?&]role=help/, '').replace(/^&/, '?');
 // the engine: the minified bundle (tools/build.sh), or with dev=1 the readable files (index.html's DEV_FILES, data and engine)
-importScripts(...(/[?&]dev=1(&|$)/.test(V) ? ["data.js", "lists.js", "plan-facts.js", "engine/core.js", "engine/practice.js", "engine/reading.js", "engine/rules.js", "engine/functions.js", "engine/plans.js", "engine/score.js", "engine/library.js", "engine/upgrades.js", "engine/mana.js", "engine/generator.js", "engine/strength.js", "engine/contract.js"] : ['engine.min.js']).map(f => f + VS));
+importScripts(...(/[?&]dev=1(&|$)/.test(V) ? ["data.js", "lists.js", "plan-facts.js", "engine/core.js", "engine/practice.js", "engine/reading.js", "engine/rules.js", "engine/functions.js", "engine/plans.js", "engine/score.js", "engine/library.js", "engine/upgrades.js", "engine/mana.js", "engine/generator.js", "engine/strength.js", "engine/universes.js", "engine/contract.js", "engine/apex.js", "engine/review.js", "engine/improve.js", "engine/judge.js"] : ['engine.min.js']).map(f => f + VS));
 
 // ----- helper -----
 if (ROLE === 'help') {
@@ -516,6 +516,8 @@ if (ROLE === 'build') {
           return;
         }
         measureBatch.par = HELP.filter(h => !h.dead).length + 1;
+        // Deck Architect universe rules read the Phase 08 universe data: load it once before the first such build
+        if (nd.contract && nd.contract.v === 2 && typeof loadUniverses === 'function' && !UNI_IX) await loadUniverses();
         let r;
         try {
           r = await drive(

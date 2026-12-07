@@ -183,13 +183,13 @@ const CONFIRM = {
     'Refresh'
   ],
   'lib-clear': () => [
-    'Empty your library?',
-    'Every card you marked as owned is removed from your library, for all your decks.',
-    'Empty library'
+    'Empty your collection?',
+    'Every card you marked as owned is removed from your collection, for all your decks.',
+    'Empty collection'
   ],
   'lib-not-own': (v, n) => [
     'Add ' + n + ' to the buy list?',
-    'It comes out of your library (it will no longer count as a card you own, in any deck) and goes on this deck’s buy list.',
+    'It comes out of your collection (it will no longer count as a card you own, in any deck) and goes on this deck’s buy list.',
     'Add to buy list'
   ],
   'clear-cmd': () => [
@@ -481,6 +481,15 @@ function handleAct(act, v, n, pArg, cutArg) {
     d = cur();
   let changed = true;
   if (manaCheck(d, act, v, n)) return;
+  if ((act === 'dup-deck' || act === 'del-deck') && $('#deck-more')) $('#modal').hidden = true; // leaving the More menu (V4 Phase 11)
+  if (UP.arch && String(act).startsWith('arch-')) return archAct(act, v, n); // V4 Deck Architect (ui/architect.js)
+  if (/^prt-/.test(act) && typeof prtAct === 'function' && prtAct(act, v)) return; // V4 Phase 08 printings (ui/printing.js)
+  if (/^pw-/.test(act) && typeof pwAct === 'function' && pwAct(act, v)) return; // Buy List price flags (ui/pricewatch.js)
+  if (/^col-/.test(act) && typeof colAct === 'function' && colAct(act, v, n)) return; // Collection copies (ui/collection.js)
+  if (/^(rv-|confirm-)/.test(act) && typeof reviewAct === 'function' && reviewAct(act, v, n, d)) return; // V4 Deck Review (ui/review.js)
+  if (/^apex-/.test(act) && typeof apexAct === 'function' && apexAct(act)) return; // V4 Apex search read-out (ui/apex.js)
+  if (/^(ver|cheap)-/.test(act) && typeof verAct === 'function' && (verAct(act, v, n, d) || cheapAct(act, v, n, d))) return; // Versions tab, cheaper picks (ui/cheaper.js)
+  if (/^im-/.test(act) && typeof improveAct === 'function' && improveAct(act, v, n, d)) return; // V4 Improve a saved deck (ui/improve.js)
   switch (act) {
     case 'cc-home':
       ccOpen();
@@ -488,14 +497,19 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'cc-profile':
       ccOpen('profile');
       return;
+    case 'deck-more':
+      openDeckMore(v || (d && d.id));
+      return;
+    case 'test-deck':
+      ccTestDeck(S.profile.decks.find(x => x.id === v) || d);
+      return;
     case 'go-back':
       if (SPOT_N > 0) {
         history.back();
         return;
       }
-      S.view = 'home';
-      S.open = false;
-      break;
+      ccOpen(); // nothing to go back to: the app's home screen
+      return;
     case 'nav':
       S.view = v;
       S.open = false;
@@ -726,7 +740,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       S.view = 'decks';
       S.open = true;
       S.pathShow = 0;
-      S.tab = null;
+      S.tab = n === 'buy' ? 'buy' : null; // data-n="buy": straight to the deck's Buy List tab (V4 Phase 11, from the Buy List screen)
       S.deckQ = '';
       changed = false;
       break;
@@ -1146,7 +1160,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       const q0 = $('#lib-q');
       if (q0) q0.value = '';
       libAdd(n, 1);
-      toast('Added ' + n + ' to your library.');
+      toast('Added ' + n + ' to your collection.');
       break;
     }
     case 'lib-not-own': {
@@ -1169,7 +1183,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       const c = find(n);
       if (!c) return;
       libAdd(c.n, 1);
-      toast('Added ' + c.n + ' to your library.');
+      toast('Added ' + c.n + ' to your collection.');
       const b = $('#libbox');
       if (b) b.outerHTML = libBox(c);
       touch();
@@ -1181,9 +1195,10 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'lib-clear':
       if (S.confirmLib) {
         S.profile.library = {};
+        S.profile.owned = {};
         S.libV = (S.libV || 0) + 1;
         S.confirmLib = false;
-        toast('Library emptied.');
+        toast('Collection emptied.');
       } else {
         S.confirmLib = true;
         changed = false;
@@ -1209,7 +1224,7 @@ function handleAct(act, v, n, pArg, cutArg) {
         );
       }
       if (!nm) return;
-      toast('Added ' + k + ' cards from ' + nm + ' to your library.');
+      toast('Added ' + k + ' cards from ' + nm + ' to your collection.');
       break;
     }
     case 'lib-paste':
@@ -1220,7 +1235,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       const r = parseDeckText(txt),
         k = libAddList(r.cards, r.commander) + (r.partner ? libAdd(r.partner, 1) : 0);
       $('#modal').hidden = true;
-      toast('Added ' + k + ' cards to your library.');
+      toast('Added ' + k + ' cards to your collection.');
       break;
     }
     case 'lib-set-pick': {
@@ -1452,6 +1467,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       loadPreconLive(v, n);
       return;
     case 'gen-open':
+      if (S.gen && S.gen.recipe) S.gen = {}; // a recipe from "Build another like this" is for that build only
       openGenerate();
       return;
     case 'partner-open':
@@ -1935,6 +1951,10 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'gen-go': {
       const c = find(S.gen.cmd);
       if (!c) return;
+      if (UP.arch && archConflicts().length) {
+        toast('Choose how to settle the clashes listed under Hard rules first.');
+        return;
+      }
       genBuilding(c); // the window stays up while the deck is built (owner, 24 Oct: it went back to the landing page)
       const g = S.gen,
         p = find(g.partner),
@@ -1968,6 +1988,7 @@ function handleAct(act, v, n, pArg, cutArg) {
                 player: g.player || '',
                 budget: genBudget(!!g.cmdOwned)
               },
+              UP.arch ? {contract: archSync(), recipeFrom: g.recipe ? g.recipe.id : ''} : {},
               sets.length ? {sets, setsMust: must} : {},
               aims.length ? {aims} : {}
             )
@@ -2711,7 +2732,7 @@ function restoreSpot() {
     S.view = 'decks';
     S.open = true;
     S.tab = u.tab || null;
-  } else if (['home', 'decks', 'search', 'profile', 'buy', 'library'].includes(u.view)) {
+  } else if (['home', 'decks', 'deck', 'search', 'profile', 'buy', 'library'].includes(u.view)) {
     S.view = u.view;
     S.open = false;
   }
