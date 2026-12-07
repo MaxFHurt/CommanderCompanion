@@ -1473,7 +1473,8 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
       delete nd.plan;
       nd.tier = fill;
       if (fill !== 'apex' && UP.tierPolish) yield* polishDeckG(nd, 0);
-      if (!arch && fill === 'budget' && nd.budget && nd.budget.total > 0) fitBudget(nd, nd.budget.total, ownAll || new Set());
+      // a total budget is kept at every price level, not only Budget (owner, 7 Dec: v4reg S06-mid "Fix as proposed")
+      if (!arch && nd.budget && nd.budget.total > 0) fitBudget(nd, nd.budget.total, ownAll || new Set());
     }
     // V4 Phase 05 (UP.gCombo): Combos Wanted takes a complete winning combo before the hard rules are checked on the result
     const combo = arch && fill && typeof gcWanted === 'function' ? gcWanted(nd) : null;

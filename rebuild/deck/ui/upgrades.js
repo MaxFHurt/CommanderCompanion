@@ -2053,10 +2053,10 @@ async function startPlan0(cmdName, seeds, extraAims, partner, opts) {
   }
   return nd;
 }
-// The total budget for a generated Budget deck, or null (no total, or another price level)
+// The total budget for a generated Budget or Mid deck (owner, 7 Dec: Mid keeps it too), or null (no total, or Apex)
 function genBudget(cmdOwned) {
   const g = S.gen;
-  return g.tier === 'budget' && g.budget > 0 ? {total: +g.budget, cmdOwned: !!cmdOwned} : null;
+  return (g.tier === 'budget' || g.tier === 'mid') && g.budget > 0 ? {total: +g.budget, cmdOwned: !!cmdOwned} : null;
 }
 function ownToggle(kind) {
   const n = libCount();

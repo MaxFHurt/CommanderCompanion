@@ -56,8 +56,9 @@ if (on(1) || on(2) || on(3)){
   }
   if (on(2)){
     const cheap = f => nonland(f).filter(x => x.cre && x.mv <= 3 && x.etb), cast = f => nonland(f).filter(x => x.castPay);
-    ok('S02-a', 2, cheap(fa).length >= 12, 'at least 12 cheap (mana value <= 3) creatures with enter value, own aims', cheap(fa).length + ': ' + names(cheap(fa)), {n: cheap(fa).length}, 'GAP');
-    ok('S02-b', 2, cheap(fb).length >= 12, 'the same when aimed at the re-cast plan', cheap(fb).length + ' found', {n: cheap(fb).length}, 'GAP');
+    // target 6 (owner, 7 Dec "Fix as proposed"): the Phase 03 strategy target for Spider-Man (v4/strategy.js), was 12
+    ok('S02-a', 2, cheap(fa).length >= 6, 'at least 6 cheap (mana value <= 3) creatures with enter value, own aims', cheap(fa).length + ': ' + names(cheap(fa)), {n: cheap(fa).length}, 'GAP');
+    ok('S02-b', 2, cheap(fb).length >= 6, 'the same when aimed at the re-cast plan', cheap(fb).length + ' found', {n: cheap(fb).length}, 'GAP');
     out(R('S02-c', 2, 'INFO', 'cast payoffs ("whenever you cast"), own aims / re-cast aim', cast(fa).length + ' / ' + cast(fb).length));
   }
   if (on(3)){
@@ -102,7 +103,7 @@ if (on(6)){
     ok('S06-' + n.split(/[ ,]/)[0].slice(0, 3).toLowerCase(), 6, c <= 100 && legal(g.d).ok, n + ': Budget deck with a $100 budget costs <= $100 and is legal', '$' + c + ', ' + L.count(g.d) + ' cards');
   }
   const m = gen("Atraxa, Praetors' Voice", {tier: 'mid', budget: 100}), mc = L.cost(m.d);
-  ok('S06-mid', 6, mc <= 100, 'a $100 budget is kept at every price level (Mid), never exceeded silently', '$' + mc + ' (the budget is applied to Budget decks only today)', {cost: mc}, 'GAP');
+  ok('S06-mid', 6, mc <= 100, 'a $100 budget is kept at every price level (Mid), never exceeded silently', '$' + mc, {cost: mc}, 'GAP');
   if (has('archBudget')) for (const tier of ['mid', 'apex']){ // Phase 04 chunk 3: the contract budget at every price level
     const b = gen("Atraxa, Praetors' Voice", {tier, contract: K('balanced', {budget: {limit: 'total', total: 100, adherence: 'strict', measure: 'outOfPocket', tolerance: 0}})}), bc = L.cost(b.d), rep = (b.d.archLast || {}).budget || {};
     ok('S06-c' + tier[0], 6, bc <= 100 && legal(b.d).ok, 'Architect strict $100 budget holds at ' + tier, '$' + bc + ' (engine says $' + rep.cost + '), ' + L.count(b.d) + ' cards');
