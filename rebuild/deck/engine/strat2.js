@@ -51,7 +51,7 @@ const s2ClassTest = (cls, c) => {
 const s2ClassLabel = cls => cls.map(a => a.types.concat(a.sub.length > 3 ? ['outlaw'] : a.sub).join(' ')).join(' or ');
 // What the commander's text reads as: {cast: [{cls, raw}], enter: [{cls, raw}], subs: [{label, fit(c)}], add: [themes], flags}
 function s2Read(c) {
-  if (c._s2) return c._s2;
+  if (c._s2 && c._s2k === (UP.strat3 ? 1 : 0)) return c._s2;
   const o = s2Text(c), R = {cast: [], enter: [], subs: [], add: [], openCast: false, creEnter: false, tokEnter: false};
   const tribe = w => (typeof TRIBES !== 'undefined' && TRIBES.includes(w)) || false;
   let m;
@@ -128,7 +128,9 @@ function s2Read(c) {
   if (/(?<!has )\bpower (?:is )?[4-7] or greater\b|greatest power|total power of creatures/i.test(o)) R.add.push('big');
   if (/whenever you draw (?:a|your \w+|one or more) cards?/i.test(o)) R.add.push('draw');
   if (/spells? you cast but don't own|you may (?:play|cast) (?:that card|those cards|it|them)[^.]*(?:mana of any type|as though it were mana of any)/i.test(o) && /\b(?:that player|opponent)(?:'|’)s library\b/i.test(o)) R.add.push('theft');
+  if (UP.strat3) s3Read(c, o, R);
   R.add = [...new Set(R.add)];
+  c._s2k = UP.strat3 ? 1 : 0;
   return (c._s2 = R);
 }
 // 1. strategy options: [{key, label, strength, why}] from strategyOptions, with the plans the trigger does not set up held below
@@ -164,6 +166,13 @@ function s2Themes(c, themes) {
     if (k === 'tokens') { const cr = o.split(/\.|\n/).filter(x => /\bcreates?\b/i.test(x)); return !(cr.length && cr.every(x => /^\s*When\b[^,]*\benters\b/.test(x)) && !R.tokEnter); }
     return true;
   });
+  if (UP.strat3) {
+    // a single enters trigger of the commander's own is not a blink deck
+    if (!f.some(x => /^gfl|^wenm/.test(x.code)) && !/whenever (?:a|another|one or more)[^.]*\benters\b|then return/i.test(o)) t = t.filter(k => k !== 'blink');
+    // a plan the text spells out (forced combat, theft, tap and untap, mill) leads over the side effects (life, combat, damage)
+    const sp = t.filter(k => /^(?:goad|theft|untap|mill|voting|stax)$/.test(k)), ge = t.filter(k => /^(?:lifegain|aggro|burn)$/.test(k));
+    if (sp.length && ge.length) t = t.filter(k => !ge.includes(k) && !sp.includes(k)).concat(sp, ge).sort((a, b) => (sp.includes(b) ? 1 : 0) - (sp.includes(a) ? 1 : 0) || 0);
+  }
   const add = R.add.filter(ok), lead = add.filter(k => k !== 'evasion' && k !== 'draw'), tail = add.filter(k => k === 'evasion' || k === 'draw');
   const tr = t[0] === 'tribal' ? ['tribal'] : [];
   t = t.filter(k => k !== 'tribal' && !add.includes(k));
@@ -190,4 +199,39 @@ function s2Touched(cmd) {
   const R = s2Read(cmd);
   if (R.t2 === undefined) { R.t2 = false; try { strategyOptions(cmd); detectStrategy(cmd, {cards: []}); } catch (e) {} }
   return R.subs.length > 0 || R.add.length > 0 || !!R.t2;
+}
+// ===== Third pass (idea noaims, owner approved 7 Dec; UP.strat3, off by default) =====
+// The commanders the second pass still could not read. s3Read adds to s2Read: things the text names that other cards also name
+// (the monarch, Treasure, energy), triggers it doubles (Isshin: attack triggers), its own non-creature type (a Vehicle), and
+// the defenders and pillow-fort plans. s3Fallback: a commander still left with no theme at all gets the plainest reading of
+// what it is: colourless (big mana and artifacts), a flier, its own creature type.
+const S3_NAMED = [['monarch', /\bthe monarch\b/i], ['the initiative', /\bthe initiative\b/i], ['energy', /\{E\}|\benergy counters?\b/i], ['Treasure', /\bTreasures?\b/], ['Food', /\bFoods?\b/], ['Clue', /\bClues?\b/], ['Blood', /\bBlood tokens?\b/], ['experience counters', /\bexperience counters?\b/i], ['the Ring', /\bthe Ring tempts you\b|\bRing-bearer\b/i], ['dungeons', /\bventure into the dungeon\b|\bcompleted a dungeon\b/i], ['poison', /\bpoison counters?\b|\btoxic \d|\binfect\b/i]];
+function s3Read(c, o, R) {
+  const full = String(c.o || '');
+  for (const [label, re] of S3_NAMED) if (re.test(o) || (label === 'Treasure' || label === 'Food' || label === 'Clue' ? false : re.test(full))) R.subs.push({label: 'cards about ' + label, fit: k => (re.test(String(k.o || '')) ? 1 : 0)});
+  // triggers the commander doubles
+  if (/attacking causes a triggered ability/i.test(o)) {
+    R.subs.push({label: 'attack triggers', fit: k => (/whenever (?:[^.,]{0,40} )?attacks?\b|whenever you attack\b|\b(?:myriad|battle cry|mobilize|melee|annihilator|exalted)\b/i.test(String(k.o || '')) ? 1 : 0)});
+    R.add.push('aggro');
+  }
+  if (/\bVehicle\b/.test(String(c.t || ''))) R.subs.push({label: 'Vehicles and their crews', fit: k => (/\bVehicles?\b|\bcrews?\b/.test(String(k.o || '').replace(/\([^)]*\)/g, ' ')) && !/\bVehicle\b/.test(String(k.t || '')) ? 1 : /\bVehicle\b/.test(String(k.t || '')) ? 0.8 : 0)});
+  if (THEMES.defenders && THEMES.defenders.re.test(o)) R.add.unshift('defenders');
+  if (/whenever a creature attacks you\b|\bthe monarch\b/i.test(o)) R.pillow = true;
+}
+// themes and tribe for a commander nothing else was read for
+function s3Fallback(c, themes, tribe) {
+  if (!c || !UP.strat3 || !s2Thin(c)) return {themes, tribe};
+  const R = s2Read(c), ok = k => !!THEMES[k] && !(THEMES[k].v2 && !UP.newTh.includes(k));
+  let t = themes.slice();
+  if (R.pillow && ok('pillowfort') && !t.includes('pillowfort')) t.push('pillowfort');
+  const lead = typeof strategyOptions === 'function' && strategyOptions(c).some(x => x.strength >= 3);
+  if (t.filter(k => k !== 'pillowfort' && k !== 'evasion').length || lead || tribe) { if (t.join() !== themes.join()) R.t2 = true; return {themes: t, tribe}; }
+  const add = [];
+  if (!(c.ci || []).length) add.push('bigmana', 'artifacts');
+  if (/(?:^|\n)(?:[A-Za-z][a-z]*(?: [a-z]+)?, )*flying(?:,|\n|$| \()/i.test(String(c.o || ''))) add.push('flying');
+  const types = (String(c.t || '').split(' // ')[0].split('—')[1] || '').trim().split(/\s+/).filter(w => typeof TRIBES !== 'undefined' && TRIBES.includes(w) && w !== 'Human');
+  const tr = t.length ? '' : types[0] || '';   // its own creature type only when nothing at all was read
+  const res = (tr ? ['tribal'] : []).concat(add.filter(ok), t);
+  if (res.length) R.t2 = true;
+  return {themes: res, tribe: tr || tribe};
 }

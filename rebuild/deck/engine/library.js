@@ -574,7 +574,11 @@ function detectStrategy(cmd, d, thin) {
       (k !== 'blink' || /whenever (a|another|one or more)|then return/i.test(o))
   );
   // UP.strat2 (idea strategy2): without play data, keyword noise is dropped and the trigger's own themes lead (engine/strat2.js)
-  if (UP.strat2 && typeof s2Themes === 'function') return {themes: s2Themes(cmd, (tribe ? ['tribal'] : []).concat(themes)), tribe};
+  if (UP.strat2 && typeof s2Themes === 'function') {
+    const t2 = s2Themes(cmd, (tribe ? ['tribal'] : []).concat(themes));
+    // UP.strat3 (idea noaims): a commander still left with no theme gets the plainest reading of what it is
+    return UP.strat3 && typeof s3Fallback === 'function' ? s3Fallback(cmd, t2, tribe) : {themes: t2, tribe};
+  }
   return {themes: (tribe ? ['tribal'] : []).concat(themes), tribe};
 }
 
