@@ -84,8 +84,10 @@ function gpCard(c, d, ctx) {
   // the curve terms pull down only: below level 2 they let go a little (a quarter as far), they never reward expensive cards
   const mv = Math.min(8, c.cmc || 0),
     dn = p => (g(p) < 0 ? g(p) / 4 : g(p));
-  s -= dn('manaEfficiency') * GP_K.eff * Math.max(0, mv - 3);
-  s += dn('speed') * GP_K.speed * (2.5 - Math.min(5, mv)) + (FAST_MANA.has(c._n) ? g('speed') * GP_K.fast : 0);
+  // a card that ends the game is allowed its price: half the pull (7 Dec: Kozilek on the Budget preset lost 9 of 15 finishers)
+  const fk = typeof isFinisher === 'function' && isFinisher(c) ? 0.5 : 1;
+  s -= dn('manaEfficiency') * GP_K.eff * fk * Math.max(0, mv - 3);
+  s += dn('speed') * GP_K.speed * (mv > 2.5 ? fk : 1) * (2.5 - Math.min(5, mv)) + (FAST_MANA.has(c._n) ? g('speed') * GP_K.fast : 0);
   if (tg.roles.has('tutor')) s += g('consistency') * GP_K.tutor;
   if (tg.roles.has('protect')) s += g('protection') * GP_K.prot;
   if (GP_REC_RE.test(o)) s += g('recovery') * GP_K.rec;
@@ -123,13 +125,17 @@ function gpTargets(d, T) {
 }
 // Finishers and protection the fill keeps room for (upgrades.js recommend RN), under the sliders. With a slider above 2 and no
 // play-rate numbers, the fixed starting counts (UP.rnFin, UP.rnProt) are the base.
+const GP_FIN0 = 8,
+  GP_PROT0 = 5;
 function gpRoutes(d, RN) {
   if (!gpOn(d)) return RN;
   const fc = gpT(d, 'competitive'),
     pr = gpT(d, 'protection');
   if (!RN) {
-    if (fc <= 1 && pr <= 1) return RN;
-    RN = {fin: fc > 1 ? UP.rnFin : 0, prot: pr > 1 ? UP.rnProt : 0};
+    // without play-rate numbers a moved slider must not crowd out the ways to win: a floor the untouched build reaches on
+    // its own (7 Dec: Korvold, Commander focused, fell from 12 finishers to 7 and from 5 protection pieces to 3)
+    if (!gpSig(d).replace(/#e.*/, '')) return RN;
+    RN = {fin: GP_FIN0, prot: GP_PROT0};
   }
   return {fin: Math.max(0, Math.min(16, Math.round(RN.fin * fc))), prot: Math.max(0, Math.min(12, Math.round(RN.prot * pr)))};
 }
