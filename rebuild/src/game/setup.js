@@ -31,7 +31,8 @@ export function createGame({ mode = 'fully-tracked', deviceMode = 'single-device
       playerId, displayName: String(p.name || `Player ${i + 1}`).slice(0, 24), deck,
       commanders: (p.commanderIds || []).map((id, n) => ({ id: `${playerId}:commander:${n + 1}`, cardId: id })),
       settings: { handTracking: true, advice: p.advice !== false }, matId: p.matId || null, color: PLAYER_COLORS[i % PLAYER_COLORS.length],
-      ownership: { local: !p.clientId, clientId: p.clientId || null }, profileName: p.profileName || null
+      ownership: { local: !p.clientId, clientId: p.clientId || null }, profileName: p.profileName || null,
+      ...(p.bot ? { bot: true } : {})   // played by the practice bot (src/app/bot-seat.js), local games only
     };
   });
 

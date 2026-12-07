@@ -191,7 +191,7 @@ export function buildView(game, viewer = {}, { canUndo = false, reversible = new
       return cardView(game, c, defs, extra);
     });
     const row = {
-      playerId: p.playerId, name: p.displayName, seat: p.seat, color: p.color, matId: p.matId || null, advice: p.settings?.advice !== false,
+      playerId: p.playerId, name: p.displayName, seat: p.seat, color: p.color, matId: p.matId || null, advice: p.settings?.advice !== false, bot: !!p.bot,
       life: p.life, poison: Number(p.poison || 0), eliminated: !!p.eliminated, eliminationReason: p.eliminationReason || null,
       statuses: [...(p.statuses || [])],
       // Player-level effects with an end (the status light shows these yellow): until: 'turn' | 'next-turn'.

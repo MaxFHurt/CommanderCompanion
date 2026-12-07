@@ -863,11 +863,14 @@ const hp = await page.evaluate(async () => { const keep = S.syncRecs; S.syncRecs
   out.ok = out.each.every(x => x.best || x.none);
   out.noLosers = [...POPFIX.G.values()].every(g => g.L.every(p => p.dScore == null || p.dScore >= 0));
   const sw = document.querySelector('#modal .hopt.best [data-act="pfix-swap"]');
-  if (sw) { const [k, i] = sw.dataset.v.split('|'), p = POPFIX.G.get(k).L[+i]; out.p = p.cut + ' -> ' + p.add; sw.click(); await new Promise(r => setTimeout(r, 300));
+  // owner, 7 Dec: the cheapest fix leads each section, dearer ones follow only as stronger upgrades
+  const pOf = v => { const [k, i] = v.split('|'), g = POPFIX.G.get(k); return i === 'now' ? g.now : g.L[+i]; }, own = ownSet(), cost = p => own.has(norm(p.add)) ? 0 : ((find(p.add) || {}).p ?? 1e6);
+  out.cheapFirst = B().every(b => { const P = [...b.querySelectorAll('[data-act="pfix-swap"]')].map(x => pOf(x.dataset.v)); return P.every((p, j) => !j || (cost(p) > cost(P[0]) && (p.dScore ?? 0) >= (P[0].dScore ?? 0))); });
+  if (sw) { const [k] = sw.dataset.v.split('|'), p = pOf(sw.dataset.v); out.p = p.cut + ' -> ' + p.add; sw.click(); await new Promise(r => setTimeout(r, 300));
     out.swapped = !entryOf(d, p.cut) && !!entryOf(d, p.add); out.back = !$('#modal').hidden && !!document.querySelector('#modal .deckpop');
     doSwap(d, {cut: p.add, add: p.cut, q: 1}, 0); touch(); }
   $('#modal').hidden = true; S.syncRecs = keep; render(); return out; });
-T('UI-HPOP-01', 'Health pop-up: one section per problem with its fixes in place (best fix, options, for now), Swap works there', hp.secs > 0 && hp.done && hp.ok && hp.noLosers && (hp.p ? hp.swapped && hp.back : true), JSON.stringify(hp).slice(0, 900));
+T('UI-HPOP-01', 'Health pop-up: one section per problem with its fixes in place (cheapest fix first, stronger dearer fixes after), Swap works there', hp.secs > 0 && hp.done && hp.ok && hp.noLosers && hp.cheapFirst && (hp.p ? hp.swapped && hp.back : true), JSON.stringify(hp).slice(0, 900));
 } catch (e) { QUIET = false; T('UI-HPOP-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B103-01')) { try { if (SHARD) await RESET();
 // 54. Build 103: the Upgrades list takes spare lands only when the deck runs more than its target, one row per extra land
@@ -2297,6 +2300,29 @@ const ar = await page.evaluate(async () => { const o = {}, up0 = UP.arch, lib0 =
   return o; });
 T('UI-V4-ARCH-01', 'V4 Deck Architect: presets, strategy, budget slider and box, strict $100 and owned only write the contract; the clash is shown with its ways out and blocks building until chosen; the deck keeps every hard rule and stays unsaved', ar.screen.join() === 'true,9,true,true' && ar.budgetBox && ar.total === 100 && ar.hard && ar.clash && ar.blocked && ar.clear && ar.fits !== false && ar.v === 2 && ar.cards === 99 && !ar.unowned.length && ar.cost <= 100 && !ar.saved, JSON.stringify(ar));
 } catch (e) { QUIET = false; T('UI-V4-ARCH-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-APEX-01')) { try { if (SHARD) await RESET();
+// V4 Phase 05 Apex search (UP.apexSearch, ui/apex.js): the Apex preset builds one whole deck per strategy, the best two play
+// practice games, the stronger is kept as a draft that says what was tried; the runner-up is one tap away and back; nothing is
+// saved. With the setting off the same preset is one plain build with no read-out.
+const ax = await page.evaluate(async () => { const o = {}, up0 = UP.arch, s0 = UP.apexSearch, n0 = S.profile.decks.length; UP.arch = 1;
+  const build = async () => { S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    const M = document.querySelector('#modal'); M.querySelector('[data-act="arch-preset"][data-v="apex"]').click(); document.querySelector('#modal [data-act="gen-go"]').click();
+    await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 3000 && !(S.draft && S.draft.cards.length && !document.querySelector('#modal:not([hidden]) #arch')); i++) await new Promise(r => setTimeout(r, 200));
+    await new Promise(r => setTimeout(r, 500)); return S.draft; };
+  try {
+    UP.apexSearch = 0; const d0 = await build(); o.off = !!d0 && !d0.apex && !document.querySelector('#apex-note'); o.offCards = d0 ? d0.cards.reduce((a, e) => a + e.q, 0) : 0;
+    UP.apexSearch = 2; const d = await build(); if (!d) return o;
+    o.max = !!(d.contract && d.contract.maximize); o.cards = d.cards.reduce((a, e) => a + e.q, 0); o.tried = d.apex ? d.apex.tried.length : 0; o.kept = d.apex ? d.apex.tried.filter(t => t.kept).length : 0;
+    o.games = d.apex && d.apex.games ? d.apex.games.n : 0; o.cand = 'apexCand' in d; o.core = ['Sol Ring', 'Arcane Signet', 'Command Tower'].every(n => d.cards.some(e => e.n === n));
+    render(); const note = document.querySelector('#apex-note'); o.note = !!note && /strategies were built as whole decks/.test(note.textContent); o.saved = S.profile.decks.length !== n0 || S.profile.decks.includes(d);
+    const list = () => S.draft.cards.map(e => e.n + 'x' + e.q).sort().join('|'), a = list(), keptA = d.apex.kept, btn = document.querySelector('[data-act="apex-alt"]'); o.alt = !!btn;
+    if (btn) { btn.click(); await new Promise(r => setTimeout(r, 300)); const b = list(); o.switched = b !== a && S.draft.apex.kept !== keptA && S.draft.cards.reduce((x, e) => x + e.q, 0) === o.cards;
+      document.querySelector('[data-act="apex-alt"]').click(); await new Promise(r => setTimeout(r, 300)); o.back = list() === a && S.draft.apex.kept === keptA; }
+    o.saved2 = S.profile.decks.length !== n0;
+  } finally { UP.arch = up0; UP.apexSearch = s0; if (typeof apexStop === 'function') apexStop(); S.gen = {}; S.draft = null; S.view = 'home'; render(); }
+  return o; });
+T('UI-V4-APEX-01', 'V4 Apex search: off = one plain build; on = two strategies built, compared and played, one kept as an unsaved draft with the read-out; the runner-up switches in and back', ax.off && ax.offCards === 99 && ax.max && ax.cards === 99 && ax.tried === 2 && ax.kept === 1 && !ax.cand && ax.core && ax.note && !ax.saved && ax.alt && ax.switched && ax.back && !ax.saved2, JSON.stringify(ax));
+} catch (e) { QUIET = false; T('UI-V4-APEX-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-ARCH-02')) { try { if (SHARD) await RESET();
 // V4 Deck Architect on a phone (390 x 844) and an iPad in landscape (1180 x 820): the screen fits the width with nothing cut
 // off, the budget slider and the five-step buttons are at least 32 px tall to tap. SHOTS=<dir> saves a picture of each.

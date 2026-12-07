@@ -4,6 +4,7 @@
 // Spider-Man without play data read 90 -> 84 plain and 79 -> 81 as shown. One JSON line per deck with every card (price, rank,
 // roles, strength value), both scores and their parts; v4/scorediff.py compares two runs card by card.
 // Usage (from proto/tests):  STRDIR=<folder with strength.json.gz and strength/<slug>.json> node v4/scorereview.js ../candidate out.jsonl
+//   PRESET=<Architect preset id> puts archNew(preset) on each deck (V4 Phase 05); PRIO='{"speed":4}' sets sliders on top
 //   NOEDH=1 (no play data; the commander's strength file is left out too)   UP='{"ledger":0}' (settings)   TIERS=apex,budget   ONLY=<name part>
 // Play-data pages missing from the test data: curl https://json.edhrec.com/pages/commanders/<slug>.json into proto/data2/edhrec/.
 // Each deck with play data takes about 4 minutes (two reference builds); four runs side by side worked on 4 cores.
@@ -20,9 +21,10 @@ for (const n of B) {
   if (only && !n.toLowerCase().includes(only)) continue;
   if (NOEDH) run(`EDH={key:'',map:null,decks:0,state:'fail'}`); else H.edh(n);
   for (const tier of TIERS) {
-    X.__n = n; X.__tier = tier; X.__noedh = NOEDH;
+    X.__n = n; X.__tier = tier; X.__noedh = NOEDH; X.__preset = process.env.PRESET || ''; X.__prio = process.env.PRIO ? JSON.parse(process.env.PRIO) : null;
     const r = JSON.parse(run(`(() => {
       const d = {id:'g', name:'g', format:'commander', commander:'', tier:__tier, aims:[], tribe:'', colors:[], aimLocked:false, cards:[], dismissed:[], auto:'commander'}; setCommander(d, __n);
+      if (__preset) { d.contract = archNew(__preset); if (__prio) Object.assign(d.contract.priorities, __prio); } // V4 Phase 05: an Architect contract on the deck (PRESET, PRIO)
       const t0 = Date.now(); genDeck(d, [], false, new Set(), __tier); const ms = Date.now() - t0;
       const rows = dd => dd.cards.map(e => { const c = find(e.n), tg = tags(c); let sv = null; try { sv = +strValue(c, dd, false, true, true).toFixed(3); } catch (e) {}
         return {n: e.n, q: e.q || 1, land: !!tg.land, t: frontType(c), mv: c.cmc, p: c.p, r: c.r || null, roles: [...tg.roles], sv, fin: !tg.land && isFinisher(c)}; });

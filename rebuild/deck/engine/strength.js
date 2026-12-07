@@ -572,6 +572,7 @@ function strFinish(d, tier, keep) {
     };
     for (const s of L) {
       const e = entryOf(d, s.cut);
+      if (typeof gpSwapOk === 'function' && !gpSwapOk(d, s.cut, s.add)) continue; // V4 Phase 05 (UP.gPrio): the Architect's sliders hold through the finish
       if (!e || e.l || entryOf(d, s.add) || !chainCutOk(d, e.n, s.add)) continue; // UP.chainGen: no kept game-plan chain loses its last cards
       let add = s.add;
       if (OM) {

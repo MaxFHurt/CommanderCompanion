@@ -350,6 +350,7 @@ function archOk(c, d) {
     if (!(own && own.has(c._n))) return false;
   }
   if (k.combos && k.combos.mode === 'off' && archCompletes(c, d)) return false;
+  if (k.bracket && typeof gbOk === 'function' && !gbOk(c, d)) return false; // V4 Phase 05 (UP.gBracket): the bracket is a hard rule
   return true;
 }
 // Would this card complete an infinite or winning combo (Commander Spellbook, COMBOS) with what the deck already holds?

@@ -280,6 +280,26 @@ function improvePlan(d, o) {
     else if (rows.length && swaps.length < Math.min(n, off.length)) notes.push((Math.min(n, off.length) - swaps.length) + ' off-theme card' + (Math.min(n, off.length) - swaps.length === 1 ? ' has' : 's have') + ' no on-theme card that does the same job.');
   }
 
+  // the app's proposals never leave the deck with a health problem it didn't have (owner, 7 Dec): the cards they bring in may
+  // be traded again by the health finish (engine/mana.js), folded into the same swap
+  if (swaps.length && typeof healthFinish === 'function' && UP.hFin) {
+    const was = new Set(healthFails(d).map(x => x.k)),
+      fresh = () => healthFails(tmp).filter(x => !was.has(x.k));
+    if (fresh().length) {
+      const hf = healthFinish(tmp, {own: G.own, cutOnly: new Set(swaps.map(x => norm(x.add))), max: 6});
+      hf.forEach(x => {
+        const sw = swaps.find(y => norm(y.add) === norm(x.cut));
+        if (!sw) return;
+        sw.add = x.add;
+        sw.why = (sw.why || []).concat(['Keeps the deck healthy (' + x.k + ')']);
+        const cc = find(sw.cut),
+          ca = find(x.add);
+        if (cc && ca) sw.dp = Math.round((G.cost(ca) - G.cost(cc)) * 100) / 100;
+      });
+      const still = fresh();
+      if (still.length) notes.push('These changes would leave the deck short on ' + still.map(x => x.k.toLowerCase()).join(', ') + '; leave out the ones that take those cards.');
+    }
+  }
   return {goal, swaps, notes, budget: {before, after: deckCost(tmp, G.own), limit}};
 }
 // The cards the deck can best spare (lowest value, no job it is short of, never a kept card).

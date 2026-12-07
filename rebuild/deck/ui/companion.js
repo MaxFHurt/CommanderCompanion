@@ -98,8 +98,10 @@ function ccTestBlock(d) {
   if (!d.commander) return 'Choose a commander first, then test the deck.';
   return '';
 }
-// The seats Player Setup opens with: you with this deck, and a second player (your usual tablemate's name, no deck
-// yet: Player Setup asks for one, and its own buttons pick a saved deck, a precon or a pasted list).
+// The seats Player Setup opens with: you with this deck, and the practice bot (idea testbot, 7 Dec) with this deck's
+// first practice-game opponent (ui/deck.js realOpponents: a built-in precon by default, or the deck chosen there), so a
+// deck can be tested alone. Player Setup's "Played by" switch hands that seat to a person instead. With no opponent
+// available (card data not loaded), the second seat is an empty seat for a person, as before.
 function ccTestSeats(d) {
   const a = ccProfile().account || {},
     g = ccGameDeck(d),
@@ -110,7 +112,19 @@ function ccTestSeats(d) {
     other = names.find(x => x.toLowerCase() !== me.toLowerCase()) || '',
     seat = name => ({name: name, deckId: '', deckName: '', deckList: '', commander1: '', commander2: '', sourceType: 'custom', matId: 'default', advice: true});
   const s0 = Object.assign(seat(me), {deckId: g.id, deckName: g.name, deckList: g.deckList, commander1: g.commander1, commander2: g.commander2, companion: g.companion, sourceType: 'saved-deck'});
-  return [s0, seat(other)];
+  return [s0, ccBotSeat(d) || seat(other)];
+}
+function ccBotSeat(d) {
+  let o = null;
+  try {
+    o = (typeof realOpponents === 'function' ? realOpponents(d) : [])[0] || null;
+  } catch (e) {
+    o = null;
+  }
+  if (!o || !o.cmds || !o.cmds[0]) return null;
+  const cmds = o.cmds.filter(Boolean),
+    lines = cmds.map(n => '1 ' + n).concat((o.entries || []).filter(e => e && e.n && e.q > 0 && !cmds.includes(e.n)).map(e => e.q + ' ' + e.n));
+  return {name: 'Practice bot', bot: true, deckId: '', deckName: o.name, deckList: lines.join('\n'), commander1: cmds[0], commander2: cmds[1] || '', sourceType: 'precon', matId: 'default', advice: false};
 }
 function ccTestDeck(d) {
   const why = ccTestBlock(d);

@@ -307,6 +307,17 @@ function monoJunkLand(c, id) {
   if (/deals? \d+ damage to you|pay \d+ life|could produce|opponent creates/i.test(o)) return true;
   return !o.replace(/\{T\}[^.\n]*?:\s*Add [^.\n]*\.?/gi, '').trim();
 }
+// Bounce lands in landfall decks (idea landfallreplay, UP.lfRep): a bounce land (Simic Growth Chamber, the karoo lands: two
+// mana, returns a land you control to your hand) lets a landfall deck play the returned land again, one more landfall trigger.
+// In a landfall deck (the commander has landfall, or UP.lfRepN cards in the deck do) it counts as an untapped land, may take one
+// of the Apex extra nonbasic slots like a tournament land, and gets UP.lfRep for the extra trigger. 0 = as before.
+const isBounceLand = c =>
+  !!c && tags(c).land && /return a land you control to its owner's hand/i.test(c.o || '') && /Add (?:\{[^}]+\}){2}/i.test(c.o || '');
+function landfallDeck(d) {
+  const lf = c => !!c && OWN_RE.landfall.test(c.o || '');
+  if (lf(find(d.commander || '')) || (d.partner && lf(find(d.partner)))) return true;
+  return d.cards.reduce((a, e) => a + (!tags(find(e.n) || {}).land && lf(find(e.n)) ? e.q : 0), 0) >= (UP.lfRepN || 6);
+}
 function manaBase(d, n, keep) {
   const ctx = ctxOf(d),
     id = ctx.ident.length ? ctx.ident : [],
@@ -338,7 +349,8 @@ function manaBase(d, n, keep) {
     return out;
   }
   const gap = k => (req[k] ? Math.max(0, 1 - src[k] / req[k]) : 0),
-    room = Math.min(n, [0, 8, 14, 20, 23, 24][id.length]);
+    room = Math.min(n, [0, 8, 14, 20, 23, 24][id.length]),
+    lfRep = !!UP.lfRep && d.format === 'commander' && landfallDeck(d);
   const pool = LIB.filter(
     c =>
       tags(c).land &&
@@ -351,14 +363,15 @@ function manaBase(d, n, keep) {
       !(d.dismissed || []).some(x => keyOf(x) === c._k)
   ).map(c => {
     const cols = [...landColors(c)].filter(k => id.includes(k)),
-      sp = landSpeed(c);
+      sp = landSpeed(c),
+      rep = lfRep && isBounceLand(c);
     return {
       c,
       cols,
       sp,
-      v: baseScore(c, d, ctx).s,
-      spd: sp === 'untapped' ? 1 : sp === 'cond' ? 0.85 : 0.6,
-      t: !!tourneyOf(c, d)
+      v: baseScore(c, d, ctx).s + (rep ? UP.lfRep : 0),
+      spd: rep || sp === 'untapped' ? 1 : sp === 'cond' ? 0.85 : 0.6,
+      t: rep || !!tourneyOf(c, d)
     };
   });
   // Apex: the best lands (tournament staples) may come in past the usual room for nonbasics, up to UP.tr more
@@ -448,14 +461,15 @@ function stapleMissing(d, own) {
 }
 // May card c give up its slot to a protected staple? Not when this commander's players run it, it is strong itself, or it is
 // protected too.
-function sgWeak(c, d) {
+function sgWeak(c, d, incMax) {
   const s = sgStr(c);
   if (s >= UP.sgStr || s >= UP.sGuard) return false;
+  if (UP.lfRep && isBounceLand(c) && landfallDeck(d)) return false; // a landfall deck's bounce land (UP.lfRep) keeps its slot
   let inc = 0;
   try {
     inc = strInc(c, d);
   } catch (e) {}
-  return inc < UP.sgInc;
+  return inc < (incMax || UP.sgInc);
 }
 // Puts the missing protected staples back, each in place of the weakest card of its kind (spell for a spell, nonbasic land
 // for a land) that may give up its slot (sgWeak) and is not a seed, an owned card, a locked card or another staple, whose cut
@@ -464,6 +478,8 @@ function sgWeak(c, d) {
 function stapleGuard(d, own, keep) {
   const out = [];
   if (!sgOn(d)) return out;
+  let extra =
+    UP.lfRep && UP.sgInc2 > UP.sgInc && landfallDeck(d) ? d.cards.reduce((a, e) => a + (isBounceLand(find(e.n)) ? e.q : 0), 0) : 0;
   for (const s of stapleMissing(d, own)) {
     if (UP.sgMax && out.length >= UP.sgMax) break;
     if (d.cards.some(e => norm(e.n) === s._n)) continue;
@@ -471,7 +487,10 @@ function stapleGuard(d, own, keep) {
       sr = tags(s).roles,
       A = analyze(d),
       cx = ctxOf(d);
-    const ws = d.cards
+    // UP.sgInc2 (idea landfallreplay, owner 7 Dec "keep Lotus Petal too"): a landfall deck's bounce land (UP.lfRep) can cost the
+    // guard one of its cuts, so there the guard may make up to one cut per bounce land among cards under this higher play rate
+    // once no card under sgInc may go; 0 = as before
+    const cand = incMax => d.cards
       .map(e => ({e, c: find(e.n)}))
       .filter(
         ({e, c}) =>
@@ -481,13 +500,17 @@ function stapleGuard(d, own, keep) {
           !isBasic(c.n) &&
           !CORE.has(c._n) &&
           !(keep && keep.has(c._n)) &&
-          sgWeak(c, d) &&
+          sgWeak(c, d, incMax) &&
           ![...tags(c).roles].some(r => !sr.has(r) && A.roles[r] != null && A.T[r] != null && A.roles[r] <= A.T[r]) &&
           chainCutOk(d, c.n, s.n)
       )
       .map(x => ({n: x.e.n, v: baseScore(x.c, d, cx).s}))
       .sort((a, b) => a.v - b.v);
+    let ws = cand(0),
+      x2 = false;
+    if (!ws.length && extra > 0) (ws = cand(UP.sgInc2)), (x2 = true);
     if (!ws.length) continue;
+    if (x2) extra--;
     cutCard(d, ws[0].n, 1);
     addCard(d, s.n, 1);
     out.push({cut: ws[0].n, add: s.n});
@@ -1443,16 +1466,32 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
     const n = nd.plan.reduce((s, x) => s + x.q, 0);
     let k = 0;
     if (fill) {
+      // the plan's three price levels stay with the deck (owner, 7 Dec: the cheaper versions must still show): each slot's
+      // Apex card with its Mid and Budget stand-ins, read by ui/cheaper.js (Cheaper versions, a card's cheaper pick)
+      nd.tierAlts = nd.plan.filter(x => !x.basic && x.a && ((x.m && x.m !== x.a) || (x.b && x.b !== x.a))).map(x => [x.a, x.m || '', x.b || '']);
       k = planAll(nd, fill);
       delete nd.plan;
       nd.tier = fill;
       if (fill !== 'apex' && UP.tierPolish) yield* polishDeckG(nd, 0);
       if (!arch && fill === 'budget' && nd.budget && nd.budget.total > 0) fitBudget(nd, nd.budget.total, ownAll || new Set());
     }
+    // V4 Phase 05 (UP.gCombo): Combos Wanted takes a complete winning combo before the hard rules are checked on the result
+    const combo = arch && fill && typeof gcWanted === 'function' ? gcWanted(nd) : null;
+    const overB = arch && fill && typeof gbEnforce === 'function' ? gbEnforce(nd) : []; // V4 Phase 05 (UP.gBracket)
     if (arch) {
       nd.archLast = archEnforce(nd); // hard rules checked on the finished deck; what was cut and any shortfall
+      if (combo) nd.archLast.combo = combo;
+      if (overB.length) nd.archLast.bracket = overB;
       if (want) nd.archLast.floor = archTypeFloor(nd, want);
       nd.archLast.budget = archBudget(nd, ownAll || new Set()); // the contract's budget, at every price level
+    }
+    // a generated deck starts healthy (owner, 7 Dec; UP.hFin): Fix swaps until every health check passes
+    if (fill && !nd.archRef && typeof healthFinish === 'function') {
+      const ho = {own: ownAll || new Set(), keep: (seeds || []).map(c => (typeof c === 'string' ? c : c.n)).concat(combo ? combo.names : [])}, // + the wanted combo's pieces (V4 Phase 05)
+        hf = healthFinish(nd, ho),
+        // then the checks practice games measure (being stuck on a colour, ways to win), a few swaps
+        hg = healthFinish(nd, Object.assign({eval: true, max: 10}, ho));
+      if (hf.length || hg.length || (hg.left || []).length) nd.healthFin = {swaps: hf.length + hg.length, left: hg.left || []};
     }
     return {n, k};
   } finally {

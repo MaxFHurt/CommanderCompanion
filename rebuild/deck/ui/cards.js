@@ -288,17 +288,19 @@ function render() {
 // first. Owner, 10 Nov: they are this card's own variations, "other variations of the same mechanic with similar mana costs":
 // ranked by how alike they are (engine likeness: what the card does and hits, its speed and mana value), then by the deck score,
 // so each card gets its own list. It thinks first and shows the list once, complete.
-function noHaveList(d, n) {
+// o.cap: a price limit of its own (ui/cheaper.js); o.light: no measuring in the deck (quick, for a whole-deck version)
+function noHaveList(d, n, o) {
+  o = o || {};
   const c = find(n);
   if (!c) return [];
   const ctx = ctxOf(d),
     same = sameJobAs(c, d, ctx),
     own = ownSet(),
     dis = new Set((d.dismissed || []).map(norm)),
-    e = evalFor(d),
-    ar = apexFor(d),
+    e = o.light ? null : evalFor(d),
+    ar = o.light ? null : apexFor(d),
     q = (entryOf(d, n) || {q: 1}).q;
-  const cap = TIERS[d.tier] && isFinite(TIERS[d.tier].cap) ? TIERS[d.tier].cap : Infinity,
+  const cap = o.cap != null ? o.cap : TIERS[d.tier] && isFinite(TIERS[d.tier].cap) ? TIERS[d.tier].cap : Infinity,
     land = !!tags(c).land;
   const P = LIB.filter(
     x =>
@@ -309,6 +311,8 @@ function noHaveList(d, n) {
       mustOk(x, d) &&
       !dis.has(x._n) &&
       !hasCard(d, x.n) &&
+      !(o.skip && o.skip.has(x._n)) &&
+      (o.min == null || own.has(x._n) || (x.p != null && x.p >= o.min)) &&
       x.n !== d.commander &&
       x.n !== d.partner &&
       (own.has(x._n) || (x.p != null && x.p < cap)) &&
@@ -459,6 +463,7 @@ function ctlHtml(n) {
       ? ''
       : '<button class="btn" data-act="no-have" data-n="' + esc(n) + '">I don’t have this card</button>') +
     '</div>' +
+    (typeof cheapHtml === 'function' ? cheapHtml(d, n) : '') + // cheaper picks for a pricey card (ui/cheaper.js)
     '<p class="note" style="margin:0">' +
     (e.l ? 'Locked cards are never suggested as cuts.' : 'Lock a card to keep it out of the suggested cuts.') +
     '</p>'

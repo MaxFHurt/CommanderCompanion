@@ -14,6 +14,7 @@ import { sendCorrections } from '../net/corrections.js';
 import { attachOutcomes } from '../net/outcomes.js';
 import { hostRoom, joinRoom, deviceClientId } from '../net/room.js';
 import { go } from './router.js';
+import { attachBots, isBot } from './bot-seat.js';
 
 let current = null;
 
@@ -50,6 +51,10 @@ function baseHostSession(game, { role, seatId = null, net = null }) {
     }
   });
   let actingAs = null; // single device: host may look at / act for a chosen player
+  // Seats played by the practice bot (local games only): the bot moves on its own, and the screen stays with the last
+  // person who acted, so the bot's hand is never shown and no "pass the device" cover comes up for it.
+  const bots = role === 'local' ? attachBots(game, controller) : null;
+  let lastPerson = game.players.find(p => !p.bot)?.playerId || null;
   const session = {
     role, controller, game,
     isHost: true,
@@ -57,7 +62,11 @@ function baseHostSession(game, { role, seatId = null, net = null }) {
     viewerId() {
       if (role === 'host-device') return null;
       if (role === 'host-player') return seatId;
-      return actingAs && game.players.some(p => p.playerId === actingAs && !p.eliminated) ? actingAs : controller.actorId();
+      if (actingAs && game.players.some(p => p.playerId === actingAs && !p.eliminated)) return actingAs;
+      const actor = controller.actorId();
+      if (bots && actor && isBot(game, actor)) return lastPerson || actor;
+      if (actor) lastPerson = actor;
+      return actor;
     },
     actAs(playerId) { actingAs = playerId; for (const fn of listeners) fn(); },
     actingAs: () => actingAs,
@@ -71,7 +80,7 @@ function baseHostSession(game, { role, seatId = null, net = null }) {
     },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     saveNow: () => save.flush(),
-    close() { save.flush(); controller.stop(); net?.close(); listeners.clear(); }
+    close() { bots?.stop(); save.flush(); controller.stop(); net?.close(); listeners.clear(); }
   };
   return session;
 }

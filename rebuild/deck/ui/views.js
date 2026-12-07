@@ -196,13 +196,14 @@ function viewDecks() {
         ? '<span class="chip warn">Not saved yet</span><button class="btn pri" data-act="confirm-open" style="margin-left:auto">Confirm &amp; Save…</button>' +
           undoBtn() +
           '<button class="btn danger" data-act="draft-discard">Discard</button>' +
-          (typeof archOverHtml === 'function' ? archOverHtml(od) : '')
+          (typeof archOverHtml === 'function' ? archOverHtml(od) : '') +
+          (typeof apexHtml === 'function' ? apexHtml(od) : '')
         : '<span class="note" style="flex:1">Saved · changes save as you go</span>' +
           (rvUnfinished(od) ? '<span class="chip warn">Unfinished</span><button class="btn pri" data-act="confirm-open">Confirm…</button>' : '') +
           undoBtn() +
           '<button class="btn pri" data-act="test-deck" data-v="' +
           od.id +
-          '" title="Play a game with this deck">Test Deck</button>' +
+          '" title="Play a game with this deck against the practice bot">Test Deck</button>' +
           '<button class="btn" data-act="im-open" title="Find weak spots and propose changes to compare before applying">Improve…</button>' +
           // V4 Phase 11 (owner, 6 Dec): the less used deck actions sit in one More menu (openDeckMore)
           '<button class="btn" data-act="deck-more" data-v="' +
@@ -215,6 +216,7 @@ function viewDecks() {
       (narrow ? tb('build', 'Build') : '') +
       (canReview ? tb('review', 'Review' + (reviewCounts(od).todo + reviewCounts(od).new ? ' <em>' + (reviewCounts(od).todo + reviewCounts(od).new) + '</em>' : '')) : '') +
       tb('list', 'Decklist <em>' + A.size + '</em>') +
+      (typeof versionsPanel === 'function' && verOk(od) ? tb('ver', 'Versions') : '') +
       tb('stats', 'Build stats') +
       tb(
         'up',
@@ -236,6 +238,8 @@ function viewDecks() {
         ? reviewPanel(od, A)
         : tab === 'build'
         ? build.replace('<section class="panel aimp">', '<div class="inpane">').replace(/<\/section>$/, '</div>')
+        : tab === 'ver' && typeof versionsPanel === 'function'
+          ? '<div class="inpane vpane">' + versionsPanel(od) + '</div>'
         : tab === 'up'
           ? upPanel(od, A)
           : tab === 'stats'

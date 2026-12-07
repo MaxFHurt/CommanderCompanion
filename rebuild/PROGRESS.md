@@ -8,6 +8,14 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 ## Strategy engine second pass (7 Dec, branch claude/project-thread-ej8u4p, not live, setting ON for 1.0)
 
 UP.strat2 (new deck/engine/strat2.js; switched on by the owner, 7 Dec 05:59 UTC): without play data, a closer reading of the commander's own text. Strategy options its trigger does not set up stop leading (re-cast without returns, "spells" for a one-class cast trigger, blink for non-creature enters), keyword themes are dropped (lifelink, haste), and the class of card the text names counts as a fit (madness for Anje, Auras for Light-Paws, X spells, proliferate). Outside check deck/tools/tests/suite/v4/strat2.js (deck built with the EDHREC page withheld, compared with the page): top-40 player cards found 5.00 -> 7.09 on 79 commanders (better 26, worse 3), 7.13 -> 8.16 on 32 held-out commanders (better 8, worse 0). 32 benchmark decks: the 16 with play data unchanged, mean shown score 83.91 -> 83.97, critical staples kept. precache.json still needs deck/engine/strat2.js (release thread).
+## Test Deck against the practice bot (7 Dec, idea testbot, branch claude/project-thread-q582yu, not live; queued for 1.0)
+
+Test Deck now opens Player Setup with seat 2 played by the practice bot, using the deck's first practice-game opponent (a built-in
+precon by default). Any Guided Play seat on one device can be switched with "Played by: Practice bot". The bot (src/game/bot.js)
+plays its seat on its own (src/app/bot-seat.js), a moment per play; the screen stays with the person (no hand-off cover, bot's
+hand hidden, no "Act as" for it); the bot is left out of the profile's player stats. Cards the engine leaves to be resolved by
+hand are skipped by the bot, as in the practice games (card long tail not started, owner 7 Dec). Tests: tests/node/practice.mjs
+(25/25), tests/bot_ui.py (16/16, phone + iPad, added to suites.sh), v4reg ui.mjs S22-k/S22-r (55 passed).
 
 ## Deck Builder roles both ways (28 Nov, branch wt/roles, not live)
 
