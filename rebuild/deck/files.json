@@ -12,6 +12,7 @@
   "engine/rules.js",
   "engine/functions.js",
   "engine/plans.js",
+  "engine/strat2.js",
   "engine/score.js",
   "engine/library.js",
   "engine/upgrades.js",

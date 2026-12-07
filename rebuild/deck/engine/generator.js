@@ -1507,6 +1507,7 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
         // then the checks practice games measure (being stuck on a colour, ways to win), a few swaps
         hg = healthFinish(nd, Object.assign({eval: true, max: 10}, ho));
       if (hf.length || hg.length || (hg.left || []).length) nd.healthFin = {swaps: hf.length + hg.length, left: hg.left || []};
+      if (arch && hf.length + hg.length) nd.archLast.budget = archBudget(nd, ownAll || new Set()); // the report matches the deck as finished
     }
     return {n, k};
   } finally {
