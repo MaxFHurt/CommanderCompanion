@@ -171,6 +171,12 @@ function gcWanted(d) {
 // A swap is refused when it moves a job against its slider: a counted job (draw, removal, wipes, ramp) across its count, or a
 // raised slider's cards (protection, tutors, recursion, cheap plays) out for cards without them.
 function gpSwapOk(d, cut, add) {
+  // the bracket holds too (UP.gBracket): the finish picks its swaps against the starting deck, so each is checked again as it lands
+  if (gbLimit(d)) {
+    const b0 = find(add),
+      ck = keyOf(cut);
+    if (b0 && !gbOk(b0, Object.assign({}, d, {cards: d.cards.filter(e => keyOf(e.n) !== ck)}))) return false;
+  }
   if (!gpOn(d) || !gpSig(d).replace(/#e.*/, '')) return true;
   const a = find(cut),
     b = find(add);
