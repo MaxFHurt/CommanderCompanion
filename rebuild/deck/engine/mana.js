@@ -1031,8 +1031,15 @@ function manaBaseFix(d, o) {
   const before = simulate(d, 400, 11).colourStuck,
     saved = JSON.stringify(d.cards),
     out = [];
+  // a total budget (the contract's, or a generated Budget deck's) is kept: a land that would pass it is skipped
+  let B = null;
+  try {
+    B = typeof reviewBudget === 'function' ? reviewBudget(d, own) : null;
+  } catch (e) {}
+  const price = c => (!c || isBasic(c.n) || own.has(c._n) ? 0 : c.p || 0);
   let i = 0;
   for (const x of mine) {
+    while (pool[i] && B && B.total != null && price(pool[i].c) > price(x.c) && deckCost(d, own) - price(x.c) + price(pool[i].c) > B.limit + 0.005) i++;
     const b = pool[i];
     if (!b || out.length >= (o.max || 8) || b.v < x.v + 0.35) break;
     cutCard(d, x.e.n, 1);
