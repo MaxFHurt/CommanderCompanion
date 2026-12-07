@@ -1065,9 +1065,10 @@ async function genRun1(nd, seeds, ownOnly, ownAll, fill) {
       // the strength finish swaps cards too: the deck is checked for health again after it (owner, 7 Dec; engine/mana.js)
       if (typeof healthFinish === 'function') {
         const ho = {own: ownAll || new Set(), keep: [...keep]},
-          h1 = healthFinish(nd, ho),
-          h2 = healthFinish(nd, Object.assign({eval: true, max: 10}, ho));
-        if (h1.length || h2.length) nd.healthFin = {swaps: ((nd.healthFin || {}).swaps || 0) + h1.length + h2.length, left: h2.left || []};
+          // the role, land and curve checks only: this runs on the page, and practice games would hold it up (the build's own
+          // finish on the background core already ran them)
+          h1 = healthFinish(nd, ho);
+        if (h1.length) nd.healthFin = {swaps: ((nd.healthFin || {}).swaps || 0) + h1.length, left: h1.left || []};
       }
     } catch (e) {
       console.warn('Strength finish failed:', e);
