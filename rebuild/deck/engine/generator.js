@@ -307,6 +307,17 @@ function monoJunkLand(c, id) {
   if (/deals? \d+ damage to you|pay \d+ life|could produce|opponent creates/i.test(o)) return true;
   return !o.replace(/\{T\}[^.\n]*?:\s*Add [^.\n]*\.?/gi, '').trim();
 }
+// Bounce lands in landfall decks (idea landfallreplay, UP.lfRep): a bounce land (Simic Growth Chamber, the karoo lands: two
+// mana, returns a land you control to your hand) lets a landfall deck play the returned land again, one more landfall trigger.
+// In a landfall deck (the commander has landfall, or UP.lfRepN cards in the deck do) it counts as an untapped land, may take one
+// of the Apex extra nonbasic slots like a tournament land, and gets UP.lfRep for the extra trigger. 0 = as before.
+const isBounceLand = c =>
+  !!c && tags(c).land && /return a land you control to its owner's hand/i.test(c.o || '') && /Add (?:\{[^}]+\}){2}/i.test(c.o || '');
+function landfallDeck(d) {
+  const lf = c => !!c && OWN_RE.landfall.test(c.o || '');
+  if (lf(find(d.commander || '')) || (d.partner && lf(find(d.partner)))) return true;
+  return d.cards.reduce((a, e) => a + (!tags(find(e.n) || {}).land && lf(find(e.n)) ? e.q : 0), 0) >= (UP.lfRepN || 6);
+}
 function manaBase(d, n, keep) {
   const ctx = ctxOf(d),
     id = ctx.ident.length ? ctx.ident : [],
@@ -338,7 +349,8 @@ function manaBase(d, n, keep) {
     return out;
   }
   const gap = k => (req[k] ? Math.max(0, 1 - src[k] / req[k]) : 0),
-    room = Math.min(n, [0, 8, 14, 20, 23, 24][id.length]);
+    room = Math.min(n, [0, 8, 14, 20, 23, 24][id.length]),
+    lfRep = !!UP.lfRep && d.format === 'commander' && landfallDeck(d);
   const pool = LIB.filter(
     c =>
       tags(c).land &&
@@ -351,14 +363,15 @@ function manaBase(d, n, keep) {
       !(d.dismissed || []).some(x => keyOf(x) === c._k)
   ).map(c => {
     const cols = [...landColors(c)].filter(k => id.includes(k)),
-      sp = landSpeed(c);
+      sp = landSpeed(c),
+      rep = lfRep && isBounceLand(c);
     return {
       c,
       cols,
       sp,
-      v: baseScore(c, d, ctx).s,
-      spd: sp === 'untapped' ? 1 : sp === 'cond' ? 0.85 : 0.6,
-      t: !!tourneyOf(c, d)
+      v: baseScore(c, d, ctx).s + (rep ? UP.lfRep : 0),
+      spd: rep || sp === 'untapped' ? 1 : sp === 'cond' ? 0.85 : 0.6,
+      t: rep || !!tourneyOf(c, d)
     };
   });
   // Apex: the best lands (tournament staples) may come in past the usual room for nonbasics, up to UP.tr more
@@ -451,6 +464,7 @@ function stapleMissing(d, own) {
 function sgWeak(c, d) {
   const s = sgStr(c);
   if (s >= UP.sgStr || s >= UP.sGuard) return false;
+  if (UP.lfRep && isBounceLand(c) && landfallDeck(d)) return false; // a landfall deck's bounce land (UP.lfRep) keeps its slot
   let inc = 0;
   try {
     inc = strInc(c, d);
