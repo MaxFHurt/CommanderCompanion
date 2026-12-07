@@ -67,16 +67,16 @@ scenarios are PENDING.
 | 3 | No unproductive bounce | S03-a/b ≤3 cards returning your own permanents (own aims / re-cast aim) | run.js | PASS 1, PASS 3 |
 | 4 | Spider-Man universe creatures | S04-a every creature from spm/spe under the set rule · S04-b still legal · S04-c creatures-only universe rule | run.js | PASS, PASS, PENDING |
 | 5 | Unrestricted support cards | S05-a noncreature cards may come from any set under a creatures-only rule | run.js | GAP (0 of 28: the only rule restricts the whole deck) |
-| 6 | Strict $100 budget | S06-atr/edg/gha Budget deck ≤ $100 and legal · S06-mid budget kept at Mid too · S06-pd value per dollar | run.js | PASS ×3, GAP ($209), PENDING |
+| 6 | Strict $100 budget | S06-atr/edg/gha Budget deck ≤ $100 and legal · S06-mid budget kept at Mid too · S06-pd value per dollar | run.js | PASS ×3, GAP ($209), PASS (S06-pd: improvePlan cheaper goal, same job, ≤60% price, ≥$1 saved) |
 | 7 | Unlimited Apex | S07-* legal, no budget applied, 9 commanders | run.js | 7 PASS, 2 FAIL (defect A) |
 | 8 | Owned cards only | S08-a every nonbasic owned · S08-b legal · S08-c cost to complete | run.js | GAP (today's option fills gaps with unowned cards by design), PASS, $3.78 |
 | 9 | Infinite combos prohibited | S09-a setting keeps complete combos out · S09-b split combos found | run.js | PENDING (11 combos in 9 Apex decks) |
-| 10 | Combos permitted and verified | S10-a counted combos inside identity · S10-b setting with pieces and steps | run.js | PASS, PENDING |
+| 10 | Combos permitted and verified | S10-a counted combos inside identity · S10-b setting with pieces and steps | run.js | PASS, PASS (S10-b: Combo focused = Wanted, winning combo with pieces and result text) |
 | 11 | Ten rejected, refill to 100 | S11-a back to 100 · b legal · c ramp/draw/removal/wipes restored · d lands ±1 · e build contract and review | run.js (engine refillPlan since Phase 07; fillDeck before) | PASS ×4, PENDING; Phase 07: PASS ×5 (more in suite/v4/review.js, review-ui.mjs) |
 | 12 | Accepted cards kept | S12-a every accepted card still there | run.js | PASS |
 | 13 | Rejected cards excluded | S13-a refill never brings one back · S13-b new generation leaves them out | run.js | PASS, FAIL (defect B) |
-| 14 | Theme printing over budget | S14-a off-theme printing chosen, chip shown | run.js | PENDING (needs printings + prices, Phase 08) |
-| 15 | Cheapest vs theme Buy List | S15-a choice per card, extra cost shown | run.js | PENDING (Phase 08-09) |
+| 14 | Theme printing over budget | S14-a off-theme printing chosen, chip shown | run.js | PASS (real universe data + ui/printing.js, synthetic printing prices) |
+| 15 | Cheapest vs theme Buy List | S15-a choice per card, extra cost shown | run.js | PASS (prtBuyHtml / prtBuyNote, synthetic theme price) |
 | 16 | No auto-save before confirm | browser: generate, swap, regenerate; saved list unchanged until Save | ui.mjs | PASS ×4; S16-b GAP: a Swap on an unsaved deck saves it (ui/events.js about line 2428; Phase 02 changes this) |
 | 17 | Optimise without overwrite | S17-a working out upgrades leaves the deck untouched · S17-b proposal, compare, keep old version | run.js | PASS, PENDING |
 | 18 | Conflicting requirements | S18-a impossible $15 budget kept or reported · S18-b set rule never broken · S18-c player told instead of basics | run.js | GAP ($89.83, no report), PASS, PASS (35 basics) |

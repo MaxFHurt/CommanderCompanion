@@ -187,7 +187,7 @@ function baseScore(c, d, ctx) {
   let cs = BSM.cx.get(ctx);
   if (cs === undefined) {
     // (a context is never changed after ctxOf made it: derived ones are copies)
-    cs = [ctx.cmd && ctx.cmd._k, ctx.par && ctx.par._k, ctx.cmdThemes.join(','), ctx.cmdTribe, ctx.tribe, ctx.focus.join(''), !!ctx.edh, !!ctx.fall, !!ctx.engine, (ctx.xPlans || []).join(',')].join('\u0002');
+    cs = [ctx.cmd && ctx.cmd._k, ctx.par && ctx.par._k, ctx.cmdThemes.join(','), ctx.cmdTribe, ctx.tribe, ctx.focus.join(''), !!ctx.edh, !!ctx.fall, !!ctx.engine, (ctx.xPlans || []).join(','), UP.strat2 ? UP.s2W : 0].join('\u0002');
     BSM.cx.set(ctx, cs);
   }
   const k =
@@ -254,6 +254,18 @@ function baseScoreRaw(c, d, ctx, CARDS) {
       }
     }
   });
+  // UP.strat2 (idea strategy2): without play data, a card in the class the commander's text names (cards with madness for Anje,
+  // Auras for Light-Paws) fits like a card on the first aim, UP.s2W of it (engine/strat2.js s2Fit)
+  if (UP.strat2 && thinE && ctx.cmd && typeof s2Fit === 'function') {
+    const f = s2Fit(ctx.cmd, c);
+    if (f) {
+      s += kA * AIM_K * AIM_W[0] * UP.s2W * f.v;
+      if (f.v >= 0.7) {
+        hit = true;
+        why.push('What ' + ctx.cmd.n.split(',')[0] + ' asks for: ' + f.why);
+      }
+    }
+  }
   ctx.cmdThemes.forEach(a => {
     if (!(d.aims || []).includes(a) && matchAim(c, a, ctx.cmdTribe) >= 1) {
       s += 2 * gCS;
@@ -427,7 +439,9 @@ function recommend(d, swaps, fillOnly) {
   // UP.planSide (idea planside): a commander doing one job of its plan itself, without play data, keeps room for finishers and
   // protection too (UP.psFin, UP.rnProt), so the slots the same-job cards leave go to ways to win
   const psN = UP.planSide && UP.psFin && !ctx.edh && ctx.cmd && typeof planSideFam === 'function' && (d.aims || []).some(a => isPlanAim(a) && planSideFam(ctx.cmd, a)),
-    RN = fillOnly && UP.fin && d.format === 'commander' ? gpRoutes(d, (ctx.edh ? routeNeeds(ctx.edh) : null) || (UP.rnDef && UP.stratOpt ? {fin: UP.rnFin, prot: UP.rnProt} : psN ? {fin: UP.psFin, prot: UP.rnProt} : null)) : null,
+    // UP.strat2: a commander the second pass reads differently (a class of card named, themes changed) keeps room for finishers
+    s2N = UP.strat2 && UP.s2Fin && !ctx.edh && ctx.cmd && typeof s2Touched === 'function' && s2Touched(ctx.cmd),
+    RN = fillOnly && UP.fin && d.format === 'commander' ? gpRoutes(d, (ctx.edh ? routeNeeds(ctx.edh) : null) || (UP.rnDef && UP.stratOpt ? {fin: UP.rnFin, prot: UP.rnProt} : psN ? {fin: UP.psFin, prot: UP.rnProt} : s2N ? {fin: UP.s2Fin, prot: UP.rnProt} : null)) : null,
     rdef = {fin: 0, prot: 0};
   if (RN) {
     const cs = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land);
@@ -2226,6 +2240,9 @@ const UP = {
   karoo: 1, // ON (owner 6 Dec 23:58, idea ledgerwant): practice games play bounce lands (two mana, return a land; practice.js simCard); 0 = as before
   planRead: 1, // ON (owner approved idea planread 6 Dec): drawback text stops counting as plan cards (plans.js planReadFix, PR_X); 0 = as before
   hFin: 1, // health finish (owner, 7 Dec: "we should never generate any deck with a health problem"): a built deck is repaired until its health checks pass (mana.js healthFinish); 0 = as before
+  strat2: 1, // ON (owner 7 Dec 05:59 UTC: "Switch it on for 1.0") // idea strategy2 (owner approved 6 Dec): without play data, a closer reading of the commander's own text (engine/strat2.js): options and themes its trigger does not set up stop leading, and the class of card it names fits the deck; 0 = as before
+  s2Fin: 6, // UP.strat2: finishers kept in a no-play-data deck whose commander the second pass reads differently (recommend RN); 0 = none kept
+  s2W: 1, // UP.strat2: weight of a card in the class the commander names, as a share of a first-aim match
   sGuard: 0.85, // idea stapleguard2 (owner approved 6 Dec): in an Apex build, cards of strength 0.85+ (tutors, free counterspells, fast mana, original duals) are protected; a card takes such a slot only if this commander's players run it (sgInc) or it is strong itself (sgStr) (generator.js stapleGuard); 0 = as before
   sgInc: 0.2,
   sgStr: 0.4,
@@ -2240,7 +2257,7 @@ const UP = {
   gBracket: 1, // V4 Phase 05 step 3 (engine/apex.js gbOk): the Architect's bracket is a hard rule (owner 7 Dec); 0 = the build ignores it, as before
   apexSearch: 4, // V4 Phase 05 steps 4-6 (engine/apex.js): an Apex build tries up to this many strategies and keeps the strongest (4 in the design); 0 = one build, as before
   apexJudge: 400, // (owner, 7 Dec: "Quick test games") idea practicejudge (engine/judge.js): the Apex search's two finalists are compared over this many quick solo games each instead of 12 full practice games; 0 = full practice games, as the owner chose on 7 Dec
-  gPrio: 0, // V4 Phase 05 step 1 (engine/apex.js): the Deck Architect's priority sliders move the build; 0 = stored but not read, as before
+  gPrio: 1, // V4 Phase 05 step 1 (engine/apex.js): the Deck Architect's priority sliders move the build; 0 = stored but not read, as before
   stratPay: 2, // strength of a commander that repeatedly pays off its own deck's cards (3 would lead the aims: measured 6 Dec, Tatyova and Kozilek lost players' agreement with play data; 2 = only engines and grants lead)
   ledCard: 3, // ledger rates in mana: a card in hand, a token, 1 life, a turn a recast creature cannot attack or block (owner approved as starting points, 6 Dec)
   ledTok: 1.2,
@@ -2253,6 +2270,11 @@ const UP = {
   chainGen: 2, // roadmap 6b batch E (approved by the owner, 22 Nov; sweep 22 Nov 2/4 gave the same decks): the generator keeps detected chains whole when cutting (plans.js chainCutOk) and fills a thin side with up to this many cards (generator.js buildPlanG); 0 = generated decks before
   synCap: 0.9, // synergy cap (owner approved fixing it, 22 Nov; A+B approved by the owner, 22 Nov; sweep 22 Nov: with synPlan 0.3 tourney 58/57 -> 60/58%, genstrong 0.405/0.71 -> 0.423/0.76, bench identical), approach A: synergy saturates at this raw value instead of EV_SUFF.synergy 0.72 (score.js evaluateDeck); 0 = the score before
   synPlan: 0.3, // synergy cap (approved by the owner, 22 Nov, with synCap 0.9), approaches B/C: this share of the synergy part is how far the game plan works (plans.js chainFull; score.js evaluateDeck), the rest the saturating measure; 0 = the score before
+  synQ: 1, // idea synquality (owner chose "on everywhere, after a deck check", 7 Dec; deck check: 28 of 32 benchmark decks change, staples up in 20, down in 4): share of a plan match's deck-score synergy that depends on how good the card is (score.js evaluateDeck synQOf); 0 = the score before
+  synQP: 1, // synQ (on with it, owner 7 Dec): 1 = the game plan's completeness (synPlan share, chainFull) also counts each chain side's cards by how good they are (score.js synFullQ)
+  synQF: 0.45, // synQ: the card-quality value (overall play rank; 0.45 is about the top 350 cards) at which a plan card counts fully
+  synQI: 0.15, // synQ: the share of this commander's players running the card at which it counts fully
+  synQS: 0.5, // synQ: the card's strength against the average spell of the strongest build at which it counts fully
   synMode: 0, // with synPlan: 0 = B, the best chain's fullness (both sides against synFull); 1 = C, the spells' mean chainSyn against synConn
   synFull: 8, // B: chain side weight that counts as full (the commander counts x3)
   synConn: 0.35, // C: mean chainSyn that counts as fully connected

@@ -29,7 +29,7 @@ rm -rf "$G"; mkdir -p "$G"; TREE="$G/tree"
 git -C "$TOP" worktree prune; git -C "$TOP" worktree add -q --detach "$TREE" "$SHA" || { echo "gate: worktree failed"; exit 2; }
 trap 'git -C "$TOP" worktree remove --force "$TREE" 2>/dev/null' EXIT INT TERM
 D="$TREE/rebuild/deck"; E="$WORK/proto/gate-$LABEL"; rm -rf "$E"; mkdir -p "$E"
-cp "$D"/*.js "$D"/*.css "$D"/index.html "$D"/version.json "$D"/manifest.json "$D"/files.json "$E/" 2>/dev/null; cp -r "$D/engine" "$D/ui" "$E/"
+cp "$D"/*.js "$D"/*.css "$D"/index.html "$D"/version.json "$D"/manifest.json "$D"/files.json "$E/" 2>/dev/null; cp -r "$D/engine" "$D/ui" "$E/"; [ -d "$D/data" ] && cp -r "$D/data" "$E/"   # printing data for S14/S15
 echo "gate $LABEL: $REF at $(echo "$SHA" | cut -c1-8)"
 PARTS=""; FAILS=0; SKIPPED=0
 part(){ # name status detail
