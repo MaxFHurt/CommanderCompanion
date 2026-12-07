@@ -1,0 +1,57 @@
+decks 1869 {2: 744, 3: 867, 4: 247, 1: 6, 5: 5} commanders 26
+
+1. Each signal against declared bracket: rho all decks | mean rho within commander | within commander, same app bracket (2 and 3)
+  gc          0.642 |  0.622 (0/26 neg) | app2    nan  app3 -0.039
+  mld         0.147 |  0.225 (0/26 neg) | app2    nan  app3    nan
+  turns       0.110 |  0.132 (2/26 neg) | app2  0.172  app3  0.100
+  combos      0.382 |  0.347 (0/26 neg) | app2  0.220  app3  0.210
+  fast        0.098 |  0.107 (5/26 neg) | app2 -0.071  app3  0.035
+  fastx       0.308 |  0.308 (1/26 neg) | app2  0.035  app3  0.109
+  tutor       0.323 |  0.341 (0/26 neg) | app2  0.100  app3  0.079
+  lprice      0.477 |  0.446 (0/26 neg) | app2  0.158  app3  0.037
+  avg        -0.170 | -0.096 (17/26 neg) | app2  0.003  app3 -0.055
+  lands      -0.278 | -0.257 (25/26 neg) | app2 -0.170  app3 -0.155
+  cheapRamp   0.102 |  0.063 (9/26 neg) | app2 -0.012  app3  0.064
+  q           0.355 |  0.300 (0/26 neg) | app2  0.003  app3 -0.022
+  top100      0.202 |  0.183 (4/26 neg) | app2 -0.039  app3 -0.021
+  top500      0.319 |  0.297 (0/26 neg) | app2 -0.024  app3  0.017
+  g0          0.454 |  0.435 (0/26 neg) | app2  0.030  app3  0.036
+  g1          0.437 |  0.414 (0/26 neg) | app2  0.014  app3  0.029
+  g0top20     0.454 |  0.447 (0/26 neg) | app2  0.058  app3  0.040
+  g0hi        0.403 |  0.392 (0/26 neg) | app2  0.004  app3  0.055
+  loc         0.149 |  0.112 (8/26 neg) | app2 -0.030  app3 -0.027
+  keep       -0.063 | -0.076 (17/26 neg) | app2 -0.095  app3 -0.028
+  inc        -0.186 | -0.194 (20/26 neg) | app2 -0.156  app3 -0.043
+  syn        -0.222 | -0.241 (23/26 neg) | app2 -0.141  app3 -0.059
+  ctr         0.196 |  0.209 (5/26 neg) | app2  0.089  app3  0.095
+  rem        -0.063 | -0.129 (18/26 neg) | app2 -0.078  app3 -0.068
+  draw       -0.180 | -0.156 (20/26 neg) | app2 -0.100  app3 -0.081
+  stax          nan |    nan (0/26 neg) | app2    nan  app3    nan
+  app         0.650 |  0.639 (0/26 neg) | app2    nan  app3    nan
+
+2. Predicting declared bracket, each commander scored by a model fitted on the other 25
+  app now (Game Changers, MLD)       acc 0.735  mae 0.303  recall 2/3/4 0.97/0.61/0.50  rho 0.650  within-cmd 0.639  same app 2: nan  app 3: nan
+  price only                         acc 0.600  mae 0.424  recall 2/3/4 0.65/0.73/0.01  rho 0.472  within-cmd 0.446  same app 2: 0.158  app 3: 0.037
+  price only [lin]                   acc 0.570  mae 0.471  recall 2/3/4 0.65/0.58/0.33  rho 0.472  within-cmd 0.446  same app 2: 0.158  app 3: 0.037
+  staples (q, top500)                acc 0.520  mae 0.500  recall 2/3/4 0.48/0.70/0.03  rho 0.345  within-cmd 0.302  same app 2: -0.006  app 3: -0.015
+  staples (q, top500) [lin]          acc 0.497  mae 0.545  recall 2/3/4 0.54/0.51/0.35  rho 0.343  within-cmd 0.302  same app 2: -0.009  app 3: -0.010
+  strength (g0, g0top20)             acc 0.587  mae 0.443  recall 2/3/4 0.64/0.66/0.20  rho 0.459  within-cmd 0.442  same app 2: 0.047  app 3: 0.043
+  strength (g0, g0top20) [lin]       acc 0.574  mae 0.455  recall 2/3/4 0.62/0.57/0.47  rho 0.463  within-cmd 0.442  same app 2: 0.054  app 3: 0.038
+  GC + MLD + turns                   acc 0.719  mae 0.313  recall 2/3/4 0.96/0.64/0.30  rho 0.507  within-cmd 0.636  same app 2: 0.172  app 3: -0.041
+  GC + MLD + turns [lin]             acc 0.736  mae 0.293  recall 2/3/4 0.96/0.63/0.49  rho 0.515  within-cmd 0.635  same app 2: 0.172  app 3: -0.038
+  GC + price                         acc 0.708  mae 0.325  recall 2/3/4 0.94/0.63/0.32  rho 0.631  within-cmd 0.609  same app 2: 0.158  app 3: 0.016
+  GC + price [lin]                   acc 0.643  mae 0.377  recall 2/3/4 0.70/0.64/0.52  rho 0.601  within-cmd 0.578  same app 2: 0.158  app 3: 0.016
+  GC + staples + strength + price    acc 0.715  mae 0.313  recall 2/3/4 0.93/0.65/0.33  rho 0.637  within-cmd 0.607  same app 2: 0.157  app 3: -0.037
+  GC + staples + strength + price [lin] acc 0.643  mae 0.377  recall 2/3/4 0.70/0.64/0.51  rho 0.614  within-cmd 0.592  same app 2: 0.168  app 3: -0.011
+  all global signals                 acc 0.713  mae 0.310  recall 2/3/4 0.91/0.65/0.37  rho 0.659  within-cmd 0.638  same app 2: 0.242  app 3: 0.139
+  all global signals [lin]           acc 0.645  mae 0.371  recall 2/3/4 0.70/0.64/0.53  rho 0.629  within-cmd 0.613  same app 2: 0.227  app 3: 0.095
+  all + commander play data          acc 0.718  mae 0.304  recall 2/3/4 0.90/0.66/0.39  rho 0.662  within-cmd 0.637  same app 2: 0.244  app 3: 0.136
+  all + commander play data [lin]    acc 0.652  mae 0.367  recall 2/3/4 0.72/0.64/0.53  rho 0.621  within-cmd 0.605  same app 2: 0.236  app 3: 0.087
+
+3. App bracket, moved up one when the other signals say so (fitted per app bracket, leave one commander out)
+  cut 0.5: acc 0.731 (app now 0.735); decks moved 0.070, of those declared higher 0.56
+    app 2: AUC telling declared-higher from declared-2 0.643  (share declared higher 0.34)
+    app 3: AUC telling declared-higher from declared-3 0.672  (share declared higher 0.11)
+  cut 0.6: acc 0.734 (app now 0.735); decks moved 0.033, of those declared higher 0.58
+    app 2: AUC telling declared-higher from declared-2 0.643  (share declared higher 0.34)
+    app 3: AUC telling declared-higher from declared-3 0.672  (share declared higher 0.11)
