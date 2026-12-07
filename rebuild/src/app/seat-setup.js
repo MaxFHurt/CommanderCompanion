@@ -53,7 +53,7 @@ export async function prepareSeat(seat, { rules = {}, strict = true, onProgress 
   return {
     ok: !errors.length, errors, warnings,
     seat: {
-      name, deckName: seat.deckName || 'Custom deck', deckId: seat.deckId || null, sourceType: seat.sourceType || 'custom', matId: seat.matId || null, advice: seat.advice !== false,
+      name, bot: !!seat.bot, deckName: seat.deckName || 'Custom deck', deckId: seat.deckId || null, sourceType: seat.sourceType || 'custom', matId: seat.matId || null, advice: seat.advice !== false,
       manifest: hydrated.manifest, commanderIds: commanders.map(d => d.definitionId), companionIds, definitions: hydrated.definitions,
       commanderNames: commanders.map(d => d.name), total: hydrated.total
     }

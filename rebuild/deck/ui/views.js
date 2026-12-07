@@ -209,7 +209,7 @@ function viewDecks() {
           undoBtn() +
           '<button class="btn pri" data-act="test-deck" data-v="' +
           od.id +
-          '" title="Play a game with this deck">Test Deck</button>' +
+          '" title="Play a game with this deck against the practice bot">Test Deck</button>' +
           '<button class="btn" data-act="dup-deck" data-v="' +
           od.id +
           '">Duplicate</button><button class="btn" data-act="share-open">Share link</button><button class="btn" data-act="cmp-open">Compare</button><button class="btn" data-act="hist-open">History</button><button class="btn danger" data-act="del-deck" data-v="' +

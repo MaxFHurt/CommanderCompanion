@@ -249,7 +249,7 @@ export function openPostGame(ctx, leave) {
       const profile = await recordGame({
         completionId: view.gameId, winner: view.winner, result: view.result, turnNumber: view.turn, mode: view.mode, awards: view.awards || [],
         meta: gameMeta(ctx, view),
-        players: view.players.map(p => ({ playerId: p.playerId, displayName: p.name, life: p.life, colors: [...new Set(p.commanders.flatMap(c => view.defs?.[c.def]?.colorIdentity || []))], commanders: p.commanders.map(c => ({ card: { name: c.name } })), deck: { sourceName: p.deckName } }))
+        players: view.players.map(p => ({ playerId: p.playerId, displayName: p.name, bot: !!p.bot, life: p.life, colors: [...new Set(p.commanders.flatMap(c => view.defs?.[c.def]?.colorIdentity || []))], commanders: p.commanders.map(c => ({ card: { name: c.name } })), deck: { sourceName: p.deckName } }))
       }, mine);
       const unlocked = earnedLabels(profile).filter(l => !before.includes(l));
       if (unlocked.length) setHtml($('.modal__body', modal.el), body(unlocked));

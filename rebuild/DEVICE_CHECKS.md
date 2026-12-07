@@ -250,3 +250,8 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - First home-screen open after an update: a "What's new" sheet slides up with the newest notes (whatsnew/notes.json), 2-4 lines, one "Got it" button; it fits the screen with no scrolling. Reopening the app does not show it again until a newer note ships. Emulated: iPhone 13, iPhone SE and iPad Pro 11 landscape, deck/tools/tests/suite/v4/whatsnew-ui.js pass.
 - Help (Ask the Judge) has a "What's new" button next to Close that reopens the recent notes. Emulated: same test, pass.
 - A brand-new player (welcome just finished) does not get the sheet. Emulated: same test, pass.
+
+## Test Deck against the practice bot (idea testbot, 7 Dec)
+- [x] iPhone / iPad (emulated, tests/bot_ui.py): Player Setup seat shows "Played by" (Person / Practice bot); tab reads "Practice bot ✓ <precon>"
+- [x] iPhone / iPad (emulated): a game against the bot runs 7 turns with the person's view only, no hand-off cover, no console errors
+- [x] iPad (emulated, v4reg S24i-testsetup): Player Setup opened by Test Deck has no sideways overflow

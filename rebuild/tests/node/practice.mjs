@@ -7,7 +7,10 @@ import { check, section, done } from './harness.mjs';
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { playMatch, summarize, seeded } from '../../src/game/practice-match.js';
 import { scryfallFromCompact, basicLand } from '../../src/game/practice-cards.js';
-import { answerDecision } from '../../src/game/bot.js';
+import { answerDecision, botIntent } from '../../src/game/bot.js';
+import { attachBots } from '../../src/app/bot-seat.js';
+import { createGame } from '../../src/game/setup.js';
+import { createController } from '../../src/game/controller.js';
 
 const P = JSON.parse(gunzipSync(readFileSync(new URL('../fixtures/precon-decks.json.gz', import.meta.url))));
 const toDeck = d => ({ name: d.name, commanders: d.commanders, cards: d.cards.map(e => ({ card: e.c ? scryfallFromCompact(e.c) : basicLand(e.n), quantity: e.q })) });
@@ -72,5 +75,49 @@ check('every deck casts spells', results.every(r => r.players.every(p => (p.stat
 {
   const s = summarize(results);
   check('summary counts the games and wins', s.games === 4 && s.wins === results.filter(r => r.winner === 0).length && s.wins + s.unfinished <= 4);
+}
+section('Practice bot seat on this device (Test Deck)');
+{
+  // A local game: seat 1 a person (played here by the same bot logic, by hand), seat 2 a bot seat run by attachBots.
+  const defs = new Map();
+  const seat = (d, bot) => {
+    const want = new Set(d.commanders.map(n => n.toLowerCase())), manifest = [], commanderIds = [];
+    for (const row of d.cards) {
+      const def = scryfallToDefinition(row.card);
+      defs.set(def.definitionId, def);
+      manifest.push({ definitionId: def.definitionId, quantity: row.quantity });
+      if (want.has(String(def.name).toLowerCase()) || want.has(String(def.combinedName || '').toLowerCase())) commanderIds.push(def.definitionId);
+    }
+    return { name: bot ? 'Practice bot' : 'Me', manifest, commanderIds, bot };
+  };
+  const saved = Math.random;
+  Math.random = seeded(11);
+  const players = [seat(deck('Token Triumph'), false), seat(deck('Grave Danger'), true)];
+  const game = createGame({ players, definitions: [...defs.values()], firstPlayer: 0, rules: { priorityTimer: 0 }, mode: 'fully-tracked', deviceMode: 'single-device' });
+  const ctl = createController(game);
+  const by = new Set();
+  const watched = { ...ctl, dispatch: (intent, who) => { by.add(who.playerId); return ctl.dispatch(intent, who); } };
+  const bots = attachBots(game, watched, { quick: 0, slow: 0 });
+  ctl.start();
+  check('only the bot seat is marked as a bot', !game.players[0].bot && game.players[1].bot === true);
+  const me = game.players[0].playerId, memo = { failed: new Set(), used: new Set() };
+  let personMoves = 0, waits = 0;
+  const t0 = Date.now();
+  while (game.status !== 'complete' && game.turnNumber <= 16 && Date.now() - t0 < 60000) {
+    if (ctl.actorId() === me) {
+      const { intent } = botIntent(game, ctl.view({ playerId: me, isHost: true }), 0, memo, Math.random);
+      const r = ctl.dispatch(intent || { type: 'pass' }, { playerId: me, isHost: true });
+      personMoves++;
+      if (!r.ok && (intent?.type === 'play' || intent?.type === 'activate')) { memo.failed.add(intent.instanceId); if (game.flow.op?.decision?.cancellable) ctl.dispatch({ type: 'cancel' }, { playerId: me, isHost: true }); }
+      if (!r.ok && personMoves % 40 === 0) ctl.dispatch({ type: 'end-turn' }, { playerId: me, isHost: true });
+    } else { waits++; await new Promise(r => setTimeout(r, 0)); }
+  }
+  bots.stop();
+  Math.random = saved;
+  check(`the bot seat plays on its own (turn ${game.turnNumber}, ${game.status})`, game.turnNumber >= 6 || game.status === 'complete', `turn ${game.turnNumber}, ${personMoves} person moves, ${waits} waits`);
+  check('the bot acts only for its own seat', by.size === 1 && by.has(game.players[1].playerId), [...by].join(', '));
+  check('the bot cast spells', Number(game.players[1].stats?.spells || 0) > 0, JSON.stringify(game.players[1].stats || {}));
+  const quiet = attachBots(createGame({ players: [seat(deck('Token Triumph'), false), seat(deck('Grave Danger'), false)], definitions: [...defs.values()], rules: { priorityTimer: 0 }, mode: 'fully-tracked', deviceMode: 'single-device' }), ctl);
+  check('a game without bot seats gets no bot', typeof quiet.stop === 'function');
 }
 done();

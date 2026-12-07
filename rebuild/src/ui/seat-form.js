@@ -14,7 +14,8 @@ export function availableMats() {
   return unlockedMats(loadProfile());
 }
 
-export function seatFormHtml(seat, index) {
+/** opts.botOk: this seat may be played by the practice bot (Guided Play on this device). */
+export function seatFormHtml(seat, index, { botOk = false } = {}) {
   const count = seat.deckList ? parseDeckList(seat.deckList).reduce((n, r) => n + r.quantity, 0) : 0;
   return html`
     <div class="seat-form" data-seat-form="${index}">
@@ -36,6 +37,9 @@ export function seatFormHtml(seat, index) {
       <label class="field">Partner / Background (optional)
         <input class="input" data-field="commander2" maxlength="80" placeholder="Second commander" value="${seat.commander2}" autocomplete="off">
       </label>
+      ${botOk ? html`<div class="field field--stack">Played by
+        <button type="button" class="option ${seat.bot ? 'is-on' : ''}" data-seat-act="bot"><span><strong>${seat.bot ? 'Practice bot' : 'A person'}</strong><small>${seat.bot ? 'The practice bot plays this seat on its own, so you can test a deck alone. Its cards stay hidden.' : 'Someone at the table plays this seat. Tap to let the practice bot play it.'}</small></span><span class="option__end">${seat.bot ? 'Bot' : 'Person'}</span></button>
+      </div>` : ''}
       <div class="field field--stack">Advice
         <button type="button" class="option ${seat.advice !== false ? 'is-on' : ''}" data-seat-act="advice"><span><strong>Advice ${seat.advice !== false ? 'on' : 'off'}</strong><small>${seat.advice !== false ? 'The tip bar always suggests a move for this player and explains why.' : 'The tip bar only says what the game is waiting for. No suggestions.'}</small></span><span class="option__end">${seat.advice !== false ? 'On' : 'Off'}</span></button>
       </div>
@@ -60,6 +64,12 @@ function applyDeck(seat, { name, list, commander1 = '', commander2 = '', compani
 /** Handle a [data-seat-act] click. Calls redraw() after the seat changed. */
 export function handleSeatAction(act, el, seat, redraw) {
   if (act === 'advice') { seat.advice = seat.advice === false; return redraw(); }
+  if (act === 'bot') {
+    seat.bot = !seat.bot;
+    if (seat.bot && !seat.name.trim()) seat.name = 'Practice bot';
+    else if (!seat.bot && seat.name === 'Practice bot') seat.name = '';
+    return redraw();
+  }
   if (act === 'mat') { seat.matId = el.dataset.mat; return redraw(); }
   if (act === 'view') {
     return openModal({ title: seat.deckName || 'Deck', route: { w: 900, h: 527, ph: 328, back: 'Close' }, body: routePanels(routePanel('Deck list', html`<pre class="deck-text">${seat.deckList}</pre>`, 'route-panel--text')) });
