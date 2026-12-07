@@ -22,7 +22,8 @@
   "engine/contract.js",
   "engine/apex.js",
   "engine/review.js",
-  "engine/improve.js"
+  "engine/improve.js",
+  "engine/judge.js"
  ],
  "ui": [
   "ui/base.js",
