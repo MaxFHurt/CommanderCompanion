@@ -28,7 +28,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 ## Where it stands
 
-- **Live build:** 1.0.0-rebuild.128 (Deck Builder 0.9.85, build 230)
+- **Live build:** 1.0.0-rebuild.129 = **version 1.0** (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
 - **Whole catalog:** 22,630 of 32,300 (about 70%; Scryfall oracle file of 12 Nov 2026; build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
@@ -57,6 +57,15 @@ The complete roadmap of every open change across the app is `ROADMAP.md`.
 - Still by hand: Banding, Haunt, Assist, Forecast, Clockspinning, Herald of Leshrac's upkeep, and most of the long tail.
 
 ## Log
+
+### Build 129 = Version 1.0 — 7 Dec 2026 (app 1.0.0-rebuild.129; Deck Builder 1.0.0, build 231): the V4 Deck Builder (owner 6 Dec: "When the current work is done every version of the app should say 1.0"; 6 Dec 23:45: hold 129 until 1.0)
+- Every screen shows "1.0" (home footer, game Settings, Deck Builder); build numbers stay internal (owner 7 Dec 00:32).
+- Strategy engine: ledger, strategy options, second pass (UP.strat2), third pass (strat3), score subject (s2Syn), re-cast floor (rcMin 6).
+- Phase 05 Guided and Apex generation: priority sliders (gPrio), bracket rule, Combos Wanted, colour emphasis, Apex search judged by quick test games (engine/judge.js).
+- Healthy generated decks (owner 7 Dec: "never generate any deck with a health problem"): health finish (UP.hFin), mana base for 4-5 colours, budget polish after it (UP.polishHF; owner 13:41 "Turn it on") that keeps the deck's total budget. A total budget holds at Mid too ("Fix as proposed").
+- Versions tab (Budget/Mid/Apex), cheaper picks, cheapest-first health fixes; Improve existing decks; Collection side; Phase 11 simplification; Test Deck against the practice bot (gameplay unfrozen for it, 7 Dec 03:04); landfall bounce lands (lfRep, sgInc2); staples guards (stapleguard2, sgW 0.2); deck score by card quality (synQ).
+- Fixes from the final run: History Restore (verAct), Versions tab after Upgrades, background builder gets card strength data (worker decks now match page builds), page timers wait while generating; accept OPT-03 test reads its deck with the play data loaded.
+- Tests: full run 7 Dec 11:37 on 741a7c2 (regression gate 63/63, gameplay 7/7, screens 62/62; game Node suites all pass; soak 3x40 games, 0 problems; browser suites 10/13 in full, game_ui 40/42, flows_ui 31/34 and bot_ui 14/16 only on cloud-only causes: proxy console errors, blocked card catalog, also on live 128). Fixes rechecked: Deck Builder UI 8/0 on the failing ids, accept 39/0 and edh 39/0, health 24/24 healthy, final branch gate on 6136324 PASS (engine 63/0, gameplay 7/0, ui 62/0).
 
 ### Build 128 — 6 Dec 2026 (app 1.0.0-rebuild.128; Deck Builder 0.9.85, build 230): V4 batch (owner, 22:59: "push a build with everything that is done if it is safe to do so")
 - **Test Deck** (Phase 12): button on a saved deck's bar starts a practice game through cc.return / player-setup (no game edits).

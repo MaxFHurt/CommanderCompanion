@@ -17,7 +17,7 @@ Planned, Deferred (needs separate owner authorization).
 | 10 Deck optimization | Built (branch claude/project-thread-0xxopt) | Improve… on a saved deck: weak spots; proposals for stronger, a category, cheaper or a new budget, more on theme, staples, Apex (hook for a deeper search); now vs proposed; Apply keeps the old version in History, or Save as a new deck (engine/improve.js, ui/improve.js) | Confirmed deck never overwritten without Apply; tests v4/improve.js 23, v4/improve-ui.mjs 13, v4reg S17-b |
 | 11 App simplification | Built (6 Dec, branch claude/project-thread-ftrhqu) | Top bar names match the app home; Deck Builder home retired (My Decks); deck More menu; Profile & Backups; Buy List screen ↔ deck tab links. Drafts in Phase 06, chips in Phase 08, root forwarder already existed | Every old feature reachable (UI-V4-NAV-01) |
 | 12 Gameplay navigation | Test Deck built (branch claude/project-thread-mkd0o1, not live) | Test Deck via `cc.return` + player-setup `params.seats`; Play; Continue game | Game suites identical to baseline |
-| 13 Deck Builder validation | Planned | 24 V4 scenarios, benchmarks vs baseline, migrations, iPhone/iPad; **last step: every version players see says 1.0** (see "Version 1.0" below) | Audit section 13 criteria |
+| 13 Deck Builder validation | Done (Version 1.0, build 129, 7 Dec) | 24 V4 scenarios, benchmarks vs baseline, migrations, iPhone/iPad; **last step: every version players see says 1.0** (see "Version 1.0" below) | Audit section 13 criteria |
 | 14 Gameplay overhaul | Deferred | Owner to scope (paused card work resumes here) | Owner authorization |
 | 15 Interface stabilization | Deferred | | Owner authorization |
 | 16 Tutorial framework | Deferred | | Owner authorization |
@@ -53,6 +53,8 @@ Chunks (each small, released in a batch with its tests):
 4. Printing on cart lines: `[SET] CN` when the entry has an exact printing and the set code is safe; otherwise a "pick printing" flag in the export header and on the row. Finishes in Phase 08 printing data.
 
 ## Version 1.0 (owner, 6 Dec 2026: "When the current work is done every version of the app should say 1.0")
+
+**Shipped 7 Dec 2026 as build 129 (Deck Builder build 231).** Screens show src/version.js SHOWN_VERSION; the next update changes it to 1.0.1 or 1.1.
 
 Final step of Phase 13, one release stamp at the end of this cycle. Places a version is shown today:
 1. Game home screen footer: `src/ui/screens/landing.js` "Commander Companion • ${VERSION}" (VERSION = `1.0.0-rebuild.N`, src/version.js).

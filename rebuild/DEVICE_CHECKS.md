@@ -273,3 +273,8 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - [x] iPhone / iPad (emulated, tests/bot_ui.py): Player Setup seat shows "Played by" (Person / Practice bot); tab reads "Practice bot ✓ <precon>"
 - [x] iPhone / iPad (emulated): a game against the bot runs 7 turns with the person's view only, no hand-off cover, no console errors
 - [x] iPad (emulated, v4reg S24i-testsetup): Player Setup opened by Test Deck has no sideways overflow
+
+## Version 1.0 (build 129, 7 Dec)
+- [x] iPhone / iPad (emulated, v4reg ui.mjs S24i): Test Deck, Versions tab and Review screens fit without sideways overflow
+- [ ] iPhone / iPad: home footer, game Settings and the Deck Builder each show exactly "1.0", and no build number anywhere
+- [ ] iPhone / iPad: the What's new sheet after the update says 1.0 and its Show me buttons open Build, My Decks and Collection
