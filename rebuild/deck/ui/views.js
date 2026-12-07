@@ -216,7 +216,6 @@ function viewDecks() {
       (narrow ? tb('build', 'Build') : '') +
       (canReview ? tb('review', 'Review' + (reviewCounts(od).todo + reviewCounts(od).new ? ' <em>' + (reviewCounts(od).todo + reviewCounts(od).new) + '</em>' : '')) : '') +
       tb('list', 'Decklist <em>' + A.size + '</em>') +
-      (typeof versionsPanel === 'function' && verOk(od) ? tb('ver', 'Versions') : '') +
       tb('stats', 'Build stats') +
       tb(
         'up',
@@ -231,6 +230,8 @@ function viewDecks() {
               '</em>'
             : '')
       ) +
+      // the Versions tab after Upgrades: Build stats stays between Decklist and Upgrades (UI-B126-01)
+      (typeof versionsPanel === 'function' && verOk(od) ? tb('ver', 'Versions') : '') +
       tb('buy', 'Buy List') +
       tb('lib', 'Collection' + (libCount() ? ' <em>' + libCount().toLocaleString() + '</em>' : '')) +
       '</div>' +

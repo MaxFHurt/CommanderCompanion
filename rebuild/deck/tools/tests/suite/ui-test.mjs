@@ -514,7 +514,7 @@ const rg = await page.evaluate(async () => { const out = {}; S.gen = {cmd:'', ti
   const ctx = ctxOf(g), inPlan = new Set(g.plan.flatMap(x => [x.a, x.m, x.b]).filter(Boolean)), mine = LIB.filter(c => c.cmd && c.r && c.r < 3000 && !tags(c).land && /Creature/.test(c.t) && !inPlan.has(c.n) && !g.cards.some(e => e.n === c.n) && c.ci.every(k => ctx.ident.includes(k)) && c.n !== g.commander).slice(0, 25);
   mine.forEach(c => addCard(g, c.n, 1)); render(); const mineNames = g.cards.map(e => e.n);
   out.button = !!document.querySelector('[data-act="plan-regen"]'); document.querySelector('[data-act="plan-regen"]').click(); out.asked = /starting point/.test(document.querySelector('#modal').textContent);
-  document.querySelector('[data-act="plan-regen-go"]').click(); for (let i = 0; i < 80 && g.plan; i++) await new Promise(r => setTimeout(r, 100)); await new Promise(r => setTimeout(r, 300));
+  document.querySelector('[data-act="plan-regen-go"]').click(); for (let i = 0; i < 400 && g.plan; i++) /* up to 40 s: the strategy engine and health finish make regeneration slower (7 Dec) */ await new Promise(r => setTimeout(r, 100)); await new Promise(r => setTimeout(r, 300));
   out.size = g.cards.reduce((a, e) => a + e.q, 0); out.planGone = !g.plan; out.kept = mineNames.every(n => g.cards.some(e => e.n === n)); out.lowest = mineNames.every(n => !(g.cards.find(e => e.n === n).step));
   out.v = validateDeck(g).map(x => x.key); out.undoShown = !!document.querySelector('[data-act="plan-regen-undo"]'); out.paths = recsFor(g).paths.length; out.upgradesFromMine = recsFor(g).paths.filter(L => mineNames.includes(L.cut)).length;
   handleAct('plan-regen-undo'); out.undone = !!g.plan && g.cards.length === mineNames.length;

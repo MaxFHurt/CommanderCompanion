@@ -186,6 +186,7 @@ function verAct(act, v, n, d) {
     return true;
   }
   const V = TIERS[v] && verOf(d, v);
+  if (act !== 'ver-use' && act !== 'ver-save') return false; // other ver- actions (History's ver-restore) are not this tab's
   if (!V || V.mine) return true;
   if (act === 'ver-use') {
     // the deck's current cards become its old level's version, so switching back costs nothing
