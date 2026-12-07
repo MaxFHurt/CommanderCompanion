@@ -52,6 +52,12 @@ function simCard(c, ident) {
     x.tapped = sp === 'tapped';
     x.cond = sp === 'cond';
     if (!x.cols.length && /\{C\}/.test(o)) x.cols = ['C'];
+    // UP.karoo (idea ledgerwant, owner 6 Dec: "teach practice games bounce lands"): a bounce land (Simic Growth Chamber, the
+    // karoo lands) taps for two mana and, when it enters, returns a land you control to your hand to be played again
+    if (UP.karoo && /return a land you control to its owner's hand/i.test(o) && /Add (?:\{[^}]+\}){2}/i.test(o)) {
+      x.mana = 2;
+      x.bounce = true;
+    }
     if (/search your library for/i.test(o) && /sacrifice/i.test(o)) {
       x.fetch = true;
       x.tapped = x.tapped || /tapped/i.test(o);
@@ -412,7 +418,8 @@ function playGames(d, games, seed, logs) {
           return (
             colsOf(s).filter(k => needCol.has(k) && !have.has(k)).length * 2 +
             (s.tapped ? 0 : 1) +
-            (s.cond && bf.length >= 2 ? 1 : 0)
+            (s.cond && bf.length >= 2 ? 1 : 0) +
+            (s.bounce ? (bf.some(z => z.land && z.card && !z.bounce) ? 1 : -9) : 0)   // a bounce land needs another land to return
           );
         };
         const [c, i] = lands.sort((a, b) => score(b) - score(a))[0],
@@ -424,10 +431,19 @@ function playGames(d, games, seed, logs) {
           Object.assign({}, s, {
             tappedNow: tap,
             land: true,
+            card: c,
             cols: UP.lfix ? simLandCols(c, s, ident, reach, needCol, have, colsOf) : s.fetch ? ident.slice() : colsOf(s)
           })
         );
         if (T) T.tapped = !!tap;
+        // a bounce land returns a land (one already tapped this turn first, never a fetched basic, which has no card here); with
+        // no other land it returns itself
+        if (s.bounce) {
+          const me = bf[bf.length - 1],
+            back = bf.filter(z => z !== me && z.land && z.card && !z.bounce).sort((a, b) => (b.tappedNow ? 1 : 0) - (a.tappedNow ? 1 : 0))[0] || me;
+          bf.splice(bf.indexOf(back), 1);
+          hand.push(back.card);
+        }
       }
       // spend mana: commander first, then mana sources, then card draw, then the costliest castable spell
       let spent = 0;
