@@ -301,7 +301,7 @@ function evaluateDeck(d, opt) {
     if (!f && ctx.cmdThemes.some(a => matchAim(c, a, ctx.cmdTribe) >= 1)) f = 0.7;
     return f * synQOf(c);
   };
-  // UP.synQ (idea synquality, 7 Dec; off): a card that fits the plan counts for synergy by how good it is, not for matching alone
+  // UP.synQ (idea synquality, 7 Dec; on, owner 7 Dec): a card that fits the plan counts for synergy by how good it is, not for matching alone
   // (the score review: Jodah without play data gained 14 points while giving up 21 staples; weak filler that matched lifted the
   // score as much as a strong card). That share of a plan match (fitOf, and the game-plan chains' chainSyn) is scaled by the card's
   // standing: the best of how widely it is played across Commander (the card-quality measure, full at UP.synQF), how much this
