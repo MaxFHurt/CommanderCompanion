@@ -461,7 +461,7 @@ function stapleMissing(d, own) {
 }
 // May card c give up its slot to a protected staple? Not when this commander's players run it, it is strong itself, or it is
 // protected too.
-function sgWeak(c, d) {
+function sgWeak(c, d, incMax) {
   const s = sgStr(c);
   if (s >= UP.sgStr || s >= UP.sGuard) return false;
   if (UP.lfRep && isBounceLand(c) && landfallDeck(d)) return false; // a landfall deck's bounce land (UP.lfRep) keeps its slot
@@ -469,7 +469,7 @@ function sgWeak(c, d) {
   try {
     inc = strInc(c, d);
   } catch (e) {}
-  return inc < UP.sgInc;
+  return inc < (incMax || UP.sgInc);
 }
 // Puts the missing protected staples back, each in place of the weakest card of its kind (spell for a spell, nonbasic land
 // for a land) that may give up its slot (sgWeak) and is not a seed, an owned card, a locked card or another staple, whose cut
@@ -478,6 +478,8 @@ function sgWeak(c, d) {
 function stapleGuard(d, own, keep) {
   const out = [];
   if (!sgOn(d)) return out;
+  let extra =
+    UP.lfRep && UP.sgInc2 > UP.sgInc && landfallDeck(d) ? d.cards.reduce((a, e) => a + (isBounceLand(find(e.n)) ? e.q : 0), 0) : 0;
   for (const s of stapleMissing(d, own)) {
     if (UP.sgMax && out.length >= UP.sgMax) break;
     if (d.cards.some(e => norm(e.n) === s._n)) continue;
@@ -485,7 +487,10 @@ function stapleGuard(d, own, keep) {
       sr = tags(s).roles,
       A = analyze(d),
       cx = ctxOf(d);
-    const ws = d.cards
+    // UP.sgInc2 (idea landfallreplay, owner 7 Dec "keep Lotus Petal too"): a landfall deck's bounce land (UP.lfRep) can cost the
+    // guard one of its cuts, so there the guard may make up to one cut per bounce land among cards under this higher play rate
+    // once no card under sgInc may go; 0 = as before
+    const cand = incMax => d.cards
       .map(e => ({e, c: find(e.n)}))
       .filter(
         ({e, c}) =>
@@ -495,13 +500,17 @@ function stapleGuard(d, own, keep) {
           !isBasic(c.n) &&
           !CORE.has(c._n) &&
           !(keep && keep.has(c._n)) &&
-          sgWeak(c, d) &&
+          sgWeak(c, d, incMax) &&
           ![...tags(c).roles].some(r => !sr.has(r) && A.roles[r] != null && A.T[r] != null && A.roles[r] <= A.T[r]) &&
           chainCutOk(d, c.n, s.n)
       )
       .map(x => ({n: x.e.n, v: baseScore(x.c, d, cx).s}))
       .sort((a, b) => a.v - b.v);
+    let ws = cand(0),
+      x2 = false;
+    if (!ws.length && extra > 0) (ws = cand(UP.sgInc2)), (x2 = true);
     if (!ws.length) continue;
+    if (x2) extra--;
     cutCard(d, ws[0].n, 1);
     addCard(d, s.n, 1);
     out.push({cut: ws[0].n, add: s.n});
