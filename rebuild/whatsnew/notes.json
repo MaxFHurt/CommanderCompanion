@@ -1,14 +1,14 @@
 {
-  "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 plain-word items.",
+  "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
   "notes": [
     {
       "id": "1.0.0-rebuild.128",
       "date": "2026-12-06",
       "items": [
-        "Generated decks now open as drafts. Check them on the new Review tab, then tap Confirm & Save to keep them.",
-        "Refill to 100 fills a short deck's empty slots.",
-        "New Test Deck button on a saved deck starts a practice game with it in one tap.",
-        "Cards show which printing you're using and whether it's on theme, and the Buy List flags price jumps."
+        {"text": "Generated decks now open as drafts. Check them on the new Review tab, then tap Confirm & Save to keep them.", "open": "my-decks"},
+        {"text": "Refill to 100 fills a short deck's empty slots.", "open": "my-decks"},
+        {"text": "New Test Deck button on a saved deck starts a practice game with it in one tap.", "open": "my-decks"},
+        {"text": "Cards show which printing you're using and whether it's on theme, and the Buy List flags price jumps.", "open": "buy"}
       ]
     }
   ]

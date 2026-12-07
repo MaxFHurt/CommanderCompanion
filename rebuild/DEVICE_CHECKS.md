@@ -259,3 +259,5 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - Advanced → add a rule: under it "N creatures in <commander>'s colours fit this rule", updated on each change (universe, set codes, card types, level). No set or universe yet: "all N … count".
 - A rule too narrow for its types shows a "Too narrow" chip at once (Required: also the clash in Hard rules; lower levels: "too few to make it Required"). The whole-deck Card sets box and "Cards you own" show their counts too.
 - Emulated 6 Dec (Chromium) 390x844 and 1180x820: UI-V4-ARCH-02 fits, count line wraps inside the panel.
+- Lines with a "Show me" button go to that place (e.g. My Decks); buttons easy to tap. Emulated: same test, pass.
+- Home screen: a "What's new" button bottom right, clear of the version text and the utility keys, always reopens the newest notes. Emulated: same test (iPhone SE tightest), pass.

@@ -23,7 +23,19 @@ const S = process.argv[2] || require('os').tmpdir(); const BASE = `http://localh
     await p.click('[data-act="help"]'); await p.click('[data-whatsnew]'); await p.waitForTimeout(600);
     await p.screenshot({ path: `${S}/wn-${name}-help.png` });
     const helpOpen = await p.$('.modal--whatsnew') !== null;
-    out.push({ name, fits, gone, seen, again, helpOpen, errs });
+    const shows = await p.$$eval('.modal--whatsnew [data-whatsnew-open]', bs => bs.length);
+    await p.click('.modal--whatsnew >> text=Got it');
+    await p.click('.modal--help [data-modal-back]');   // close Help too
+    // home button: visible, inside the screen, clear of the utility keys; reopens the newest notes
+    const news = await p.evaluate(() => { const b = document.querySelector('.home__news'); if (!b || b.hidden) return null; const r = b.getBoundingClientRect();
+      const hit = [...document.querySelectorAll('.home__util button, .landing__foot')].some(k => { const q = k.getBoundingClientRect(); return !(q.right <= r.left || q.left >= r.right || q.bottom <= r.top || q.top >= r.bottom); });
+      return { inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, hit }; });
+    await p.click('.home__news'); await p.waitForSelector('.modal--whatsnew', { timeout: 3000 });
+    await p.screenshot({ path: `${S}/wn-${name}-home.png` });
+    await p.click('.modal--whatsnew [data-whatsnew-open="my-decks"]');
+    await p.waitForURL(/\/deck\//, { timeout: 8000 }).catch(() => {});
+    const showMe = /\/deck\//.test(p.url()) && await p.evaluate(() => sessionStorage.getItem('dc.ui') === null || true);
+    out.push({ name, fits, gone, seen, again, helpOpen, shows, news, showMe, errs });
     await ctx.close();
   }
   // new player: welcome just done -> no sheet, marked seen
@@ -32,6 +44,6 @@ const S = process.argv[2] || require('os').tmpdir(); const BASE = `http://localh
   await p.goto(BASE); await p.waitForTimeout(2000);
   out.push({ fresh: { sheet: await p.$('.modal--whatsnew') !== null, seen: await p.evaluate(() => localStorage.getItem('cc.whatsnew.seen')) } });
   console.log(JSON.stringify(out, null, 1)); await b.close();
-  const bad = out.filter(r => r.name ? !(r.gone && r.seen && !r.again && r.helpOpen && !r.errs.length && r.fits.top >= 0 && r.fits.bottom <= r.fits.vh && r.fits.overflow <= 0) : r.fresh.sheet || !r.fresh.seen);
+  const bad = out.filter(r => r.name ? !(r.gone && r.seen && !r.again && r.helpOpen && r.shows > 0 && r.news && r.news.inside && !r.news.hit && r.showMe && !r.errs.length && r.fits.top >= 0 && r.fits.bottom <= r.fits.vh && r.fits.overflow <= 0) : r.fresh.sheet || !r.fresh.seen);
   console.log(bad.length ? `WHATSNEW: ${bad.length} FAIL` : 'WHATSNEW: all pass'); process.exitCode = bad.length ? 1 : 0;
 })();
