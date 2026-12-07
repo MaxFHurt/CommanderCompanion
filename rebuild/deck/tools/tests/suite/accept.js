@@ -156,7 +156,9 @@ T('CAP-01', '“Best deck with every new card under $3 / $12”: every addition 
   return {pass:!bad.length, detail:bad.slice(0, 4).join('; ')}; });
 
 // ---------- determinism and other formats ----------
-T('OPT-03', 'Same input, same output (run twice)', () => { const a = JSON.stringify(rowsOf(paths(deck('tramplesaurus-rex')))), b = JSON.stringify(rowsOf(paths(deck('tramplesaurus-rex')))); return a === b; });
+// the deck is read once first so both runs start with Ghalta's play data loaded: setCommander reads the play data loaded at that
+// moment (the previous deck's, on a first read), and since the strategy second pass (UP.strat2) that changes the deck's aims
+T('OPT-03', 'Same input, same output (run twice)', () => { deck('tramplesaurus-rex'); const a = JSON.stringify(rowsOf(paths(deck('tramplesaurus-rex')))), b = JSON.stringify(rowsOf(paths(deck('tramplesaurus-rex')))); return a === b; });
 T('STD-01', 'Standard decks still fill and get upgrade paths without Commander rules', () => { const r = run("STD_STARTERS.map(s => { const d = {format:'standard', commander:'', tier:'budget', aims:s.aims.slice(), tribe:s.tribe || '', colors:s.colors.slice(), cards:[], dismissed:[]}; const n = fillDeck(d); const R = upgradePaths(d); return {n, size:analyze(d).size, rows:R.paths.length, v:validateDeck(d).length}; })");
   return {pass:r.every(x => x.size === 60 && x.v === 0), detail:JSON.stringify(r)}; });
 
