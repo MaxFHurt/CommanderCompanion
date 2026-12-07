@@ -120,7 +120,19 @@ async function apexRun(nd, seeds, ownOnly, ownAll, fill) {
   }
   let games = null,
     verdict = '';
-  if (S2.b) {
+  if (S2.play === false) {
+    // the runner-up reads weaker than today's deck: no games, it is only offered
+  } else if (S2.b && UP.apexJudge && typeof judgeGames === 'function') {
+    // idea practicejudge (engine/judge.js): the two decks play UP.apexJudge quick solo games each on the same shuffles
+    say('Apex search: comparing ' + S2.a.cand.label + ' and ' + S2.b.cand.label + ' over ' + UP.apexJudge + ' test games…');
+    try {
+      const jv = judgeVerdict(judgeGames(S2.a.d, UP.apexJudge, 1), judgeGames(S2.b.d, UP.apexJudge, 1));
+      verdict = jv.verdict || '';
+      games = {n: UP.apexJudge, a: jv.wonA, b: jv.wonB, tie: jv.tie, judge: true};
+    } catch (e) {
+      games = null;
+    }
+  } else if (S2.b) {
     say('Apex search: ' + S2.a.cand.label + ' and ' + S2.b.cand.label + ' are playing ' + APEX_GAMES + ' practice games…');
     try {
       games = await apexGames(S2.a.d, S2.b.d, APEX_GAMES);

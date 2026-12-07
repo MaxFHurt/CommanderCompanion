@@ -429,7 +429,11 @@ function apexShortlist(rows) {
   // edge in the reading alone (7 Dec: the games gave no clear answer for 5 of 8 commanders, and the first-ranked deck then
   // won by default on margins under one point). A challenger must read at least as strong to get its games.
   const lead = ok.find(r => r.cand.kind === 'lead');
-  if (lead) return {a: lead, b: ok.find(r => r !== lead && r.rank >= lead.rank) || null, rows: ok};
+  // (play: false = the runner-up reads weaker: it is still offered to the player, but plays no games and cannot take over)
+  if (lead) {
+    const b = ok.find(r => r !== lead) || null;
+    return {a: lead, b, play: !!b && b.rank >= lead.rank, rows: ok};
+  }
   return {a: ok[0], b: ok[1] || null, rows: ok};
 }
 // Who wins the shortlist. A clear result in the games decides. Without one the holder (a) stays, unless the challenger reads
@@ -438,7 +442,7 @@ function apexShortlist(rows) {
 // chose is never replaced: the other deck is offered instead (ui/apex.js). Returns 'a' | 'b'.
 const APEX_EDGE = 2;
 function apexDecide(S2, verdict) {
-  if (!S2.b || S2.a.cand.kind === 'yours' || verdict === 'a') return 'a';
+  if (!S2.b || S2.play === false || S2.a.cand.kind === 'yours' || verdict === 'a') return 'a';
   if (verdict === 'b') return 'b';
   return S2.b.rank - S2.a.rank >= APEX_EDGE && (S2.b.cand.fit || 0) >= (S2.a.cand.fit || 0) ? 'b' : 'a';
 }

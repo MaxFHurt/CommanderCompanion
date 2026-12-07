@@ -2234,10 +2234,11 @@ const UP = {
   rnFin: 4,
   psFin: 8, // UP.planSide: finishers kept in a no-play-data deck whose commander does one job of its plan itself (recommend RN)
   rnProt: 8,
-  gEmph: 0, // V4 Phase 05 step 2a (engine/apex.js): the Architect's colour emphasis moves the picks; 0 = stored but not read, as before
-  gCombo: 0, // V4 Phase 05 step 2b (engine/apex.js gcWanted): Combos Wanted adds a complete winning combo; 0 = Wanted builds like Allowed, as before
-  gBracket: 0, // V4 Phase 05 step 3 (engine/apex.js gbOk): the Architect's bracket is a hard rule (owner 7 Dec); 0 = the build ignores it, as before
-  apexSearch: 0, // V4 Phase 05 steps 4-6 (engine/apex.js): an Apex build tries up to this many strategies and keeps the strongest (4 in the design); 0 = one build, as before
+  gEmph: 1, // V4 Phase 05 step 2a (engine/apex.js): the Architect's colour emphasis moves the picks; 0 = stored but not read, as before
+  gCombo: 1, // V4 Phase 05 step 2b (engine/apex.js gcWanted): Combos Wanted adds a complete winning combo; 0 = Wanted builds like Allowed, as before
+  gBracket: 1, // V4 Phase 05 step 3 (engine/apex.js gbOk): the Architect's bracket is a hard rule (owner 7 Dec); 0 = the build ignores it, as before
+  apexSearch: 4, // V4 Phase 05 steps 4-6 (engine/apex.js): an Apex build tries up to this many strategies and keeps the strongest (4 in the design); 0 = one build, as before
+  apexJudge: 0, // idea practicejudge (engine/judge.js): the Apex search's two finalists are compared over this many quick solo games each instead of 12 full practice games; 0 = full practice games, as the owner chose on 7 Dec
   gPrio: 0, // V4 Phase 05 step 1 (engine/apex.js): the Deck Architect's priority sliders move the build; 0 = stored but not read, as before
   stratPay: 2, // strength of a commander that repeatedly pays off its own deck's cards (3 would lead the aims: measured 6 Dec, Tatyova and Kozilek lost players' agreement with play data; 2 = only engines and grants lead)
   ledCard: 3, // ledger rates in mana: a card in hand, a token, 1 life, a turn a recast creature cannot attack or block (owner approved as starting points, 6 Dec)
