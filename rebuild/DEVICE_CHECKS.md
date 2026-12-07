@@ -250,3 +250,12 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - First home-screen open after an update: a "What's new" sheet slides up with the newest notes (whatsnew/notes.json), 2-4 lines, one "Got it" button; it fits the screen with no scrolling. Reopening the app does not show it again until a newer note ships. Emulated: iPhone 13, iPhone SE and iPad Pro 11 landscape, deck/tools/tests/suite/v4/whatsnew-ui.js pass.
 - Help (Ask the Judge) has a "What's new" button next to Close that reopens the recent notes. Emulated: same test, pass.
 - A brand-new player (welcome just finished) does not get the sheet. Emulated: same test, pass.
+### Deck Architect: realistic budgets and Build another like this (6 Dec 2026, branch claude/project-thread-hn31gh)
+- Generate window, Atraxa, strict $15: the hard-rules box names the commander's price and "at least about $30", with Build the cheapest deck / Show cheaper commanders / Raise the budget / I own my commander; the cheaper list's buttons fit on an iPhone.
+- An over-budget draft shows the "Over your budget" banner under the top bar, full width, with Raise my budget and Cheaper commanders (checked by UI-V4-BUD-01).
+- A saved deck's top bar has "Build another like this"; the Generate window opens with the "Recipe from …" box above Start from, and Advanced open (UI-V4-REC-01).
+
+## Deck Architect: live card count per rule (V4, ideas/archcount)
+- Advanced → add a rule: under it "N creatures in <commander>'s colours fit this rule", updated on each change (universe, set codes, card types, level). No set or universe yet: "all N … count".
+- A rule too narrow for its types shows a "Too narrow" chip at once (Required: also the clash in Hard rules; lower levels: "too few to make it Required"). The whole-deck Card sets box and "Cards you own" show their counts too.
+- Emulated 6 Dec (Chromium) 390x844 and 1180x820: UI-V4-ARCH-02 fits, count line wraps inside the panel.

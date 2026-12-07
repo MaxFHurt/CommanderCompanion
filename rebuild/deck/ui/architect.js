@@ -94,7 +94,7 @@ function archHtml(c, st) {
         .filter(o => o.strength >= 3 && !M.some(x => x[0] === o.key))
         .forEach(o => M.unshift([o.key, o.label]));
     } catch (e) {}
-  let h = '<div class="grp" id="arch"><span class="lab">Start from</span>';
+  let h = '<div class="grp" id="arch">' + archRecipeHtml() + '<span class="lab">Start from</span>';
   h += archSeg('arch-preset', k.preset, Object.keys(ARCH_PRESETS).map(id => [id, ARCH_PRESETS[id].label]).concat([['custom', 'Custom']]), 'Presets');
   h += archMineHtml(k);
   // strategy
@@ -157,7 +157,7 @@ function archHtml(c, st) {
   h += archSeg('arch-coll', k.collection.level, [0, 1, 2, 3, 4].map(i => [i, i + ' · ' + ARCH_COLL[i]]), 'Cards you own');
   h +=
     '<p class="note" style="margin:0">' +
-    (n ? 'Your library has ' + n.toLocaleString() + ' cards.' : 'Your library is empty. Add the cards you own on a deck’s Library tab.') +
+    (n ? 'Your library has ' + n.toLocaleString() + ' cards' + archOwnFitText(k) + '.' : 'Your library is empty. Add the cards you own on a deck’s Library tab.') +
     (k.collection.level === 4 ? ' Owned only never adds a card you don’t own; if your cards run short, you choose what fills the gap.' : '') +
     '</p>';
   // advanced: everything else the contract holds (progressive disclosure, owner V4 s4)
@@ -252,6 +252,47 @@ function archOverAct(act) {
   S.gen.cheaper = {for: d.commander, list: archCheaper(k, 5)};
   openGenerate();
 }
+// Build another like this (owner, 6 Dec 22:31): open the Generate window with a saved deck's recipe loaded (archRecipe), to
+// change or remove anything before building. The new deck says how close it came to the original (ui/upgrades.js).
+function archAgain(id) {
+  const d = (S.profile.decks || []).find(x => x.id === id);
+  if (!d) return;
+  const r = archRecipe(d, {own: ownSet()});
+  if (!r) return;
+  const k = r.k;
+  S.gen = Object.assign(genDefaults(), {
+    cmd: k.commander,
+    partner: k.partner || '',
+    mech: ((k.strategy && k.strategy.aims) || []).slice(),
+    tier: (k.budget && TIERS[k.budget.level] && k.budget.level) || 'apex',
+    sets: [],
+    setsMust: false,
+    cmdOwned: !!(k.budget && k.budget.commanderOwned),
+    k,
+    recipe: {id: d.id, from: r.from, kind: r.kind, notes: r.notes}
+  });
+  S.archAdv = true; // the recipe's rules sit under Advanced: show them
+  openGenerate();
+  if (k.commander) loadEdh(k.commander).then(() => !$('#modal').hidden && $('#arch') && S.gen.recipe && openGenerate());
+}
+const ARCH_RECIPE_KIND = {
+  exact: 'the settings it was built with',
+  edited: 'the settings it was built with, adjusted for the changes you made to it',
+  inferred: 'settings read from its cards (it was built by hand or before these settings existed)'
+};
+function archRecipeHtml() {
+  const R = S.gen.recipe;
+  if (!R) return '';
+  return (
+    '<div class="tip" id="arch-recipe" style="display:block;margin-bottom:8px"><b>Recipe from ' +
+    esc(R.from) +
+    '</b>: ' +
+    esc(ARCH_RECIPE_KIND[R.kind] || '') +
+    '. ' +
+    esc((R.notes || []).join(' ')) +
+    ' Change or remove anything you like before you build.<div class="row"><button class="btn sm" data-act="arch-recipe-off">Start fresh instead</button></div></div>'
+  );
+}
 // Resolve a conflict the way the player chose (owner, V4 s11: the player chooses how conflicts are resolved).
 function archFix(id, how) {
   const g = S.gen,
@@ -289,6 +330,12 @@ function archFix(id, how) {
 }
 function archAct(act, v, n) {
   if (act === 'arch-over-raise' || act === 'arch-over-cheaper') return archOverAct(act);
+  if (act === 'arch-again') return archAgain(v);
+  if (act === 'arch-recipe-off') {
+    S.gen.recipe = null;
+    S.gen.k = null;
+    return openGenerate();
+  }
   const g = S.gen,
     k = archK();
   if (act === 'arch-preset') {
@@ -400,6 +447,35 @@ function archChanged(k) {
   n += k.clash !== 'ask' ? 1 : 0;
   return n;
 }
+// Live count for one rule (ideas/archcount, owner approved 6 Dec 22:33): how many cards in the commander's colours meet it,
+// redrawn with every change, and a warning as soon as it is too narrow for its card types (Required: the deck can't be
+// built from it as asked; lower levels: too few to make it Required). Nothing until the card data has loaded.
+function archFitHtml(k, r, i) {
+  if (!k.commander || !LIB.length) return '';
+  const F = archRowFit(k, r),
+    open = !(r.sets || []).length && !(r.universes || []).length,
+    short = F.need && F.fit < F.need,
+    who = esc(k.commander.split(',')[0].split(' // ')[0]);
+  let t = F.fit.toLocaleString() + ' ' + (F.fit === 1 ? F.noun.replace(/s(?= of|$)/, '') : F.noun) + ' in ' + who + '’s colours fit this rule';
+  if (open) t = 'No set or universe chosen yet: all ' + t.replace(' fit this rule', '') + ' count';
+  else if (short && r.level === 4) t = 'Only ' + t + '. A deck usually wants ' + F.need + ' or more: lower it, widen it, or build with fewer';
+  else if (short) t = 'Only ' + t + ': too few to make it Required (' + F.need + ' or more)';
+  return (
+    '<p class="note" style="margin:4px 0 0" data-arch-fit="' +
+    i +
+    '" data-fit="' +
+    F.fit +
+    '" role="status">' +
+    (short ? '<span class="chip warn">Too narrow</span> ' : '') +
+    t +
+    '.</p>'
+  );
+}
+function archOwnFitText(k) {
+  if (!k.commander || !LIB.length) return '';
+  const f = archOwnedFit(k, archLib());
+  return ': ' + f.toLocaleString() + ' of them fit ' + esc(k.commander.split(',')[0].split(' // ')[0]) + (k.collection.level === 4 && f < ARCH_MIN.owned ? ' (an owned-only deck needs about ' + ARCH_MIN.owned + ')' : '');
+}
 function archAdvHtml(c, k) {
   const g = S.gen,
     ident = 'WUBRG'.split('').filter(x => c.ci.includes(x) || (find(g.partner) && find(g.partner).ci.includes(x))),
@@ -441,12 +517,14 @@ function archAdvHtml(c, k) {
       esc(r.sets.join(', ')) +
       '"></div>' +
       archSeg('arch-row-lv', i + '|' + r.level, ARCH_LV.map(([v, l]) => [i + '|' + v, l]), 'How strict') +
+      archFitHtml(k, r, i) +
       '<div class="row"><button class="btn sm" data-act="arch-row-rm" data-v="' +
       i +
       '">Remove this rule</button></div><p class="note" style="margin:0">Universes match by their sets until we add character data.</p></div>';
   });
   h += '<div class="row"><button class="btn sm" data-act="arch-row-add">Add a rule</button></div>';
   h += '<span class="lab">Card sets for the whole deck</span>' + setFilterHtml(g.sets || [], g.setsMust, 'gset');
+  (k.sources || []).forEach((r, i) => r.fromSets && (h += archFitHtml(k, r, i)));
   // colours
   if (ident.length > 1) {
     h += '<span class="lab">Colour emphasis</span>';
