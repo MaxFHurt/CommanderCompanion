@@ -1988,6 +1988,18 @@ async function startPlan0(cmdName, seeds, extraAims, partner, opts) {
       if (ea.length) nd.aims = ea;
     } catch (e) {}
   const G = await genRun(nd, seeds || [], ownFirst ? ownSet() : null, ownSet(), opts.fill);
+  // Build another like this: the cards as built, so a later recipe can tell the player's own changes (contract.js archRecipe),
+  // and how close the new deck came to the one it was built from
+  let near = '';
+  if (nd.contract) {
+    nd.recipe = {cards: nd.cards.filter(e => !isBasic(e.n)).map(e => e.n)};
+    const src = opts.recipeFrom && (S.profile.decks || []).find(x => x.id === opts.recipeFrom);
+    if (src) {
+      const cl = archCloseness(src, nd);
+      near = ' It shares ' + cl.shared + ' of ' + cl.of + ' cards (' + cl.pct + '%) with ' + (src.name || 'the deck it was built from') + '.';
+    }
+  }
+  if (S.gen && S.gen.recipe) S.gen.recipe = null;
   openDraft(nd);
   S.tab = 'up';
   S.planShow = 0;
@@ -2021,6 +2033,7 @@ async function startPlan0(cmdName, seeds, extraAims, partner, opts) {
           (!nd.aims.length ? ' This commander has no strategy of its own, so the deck is built on card strength and jobs.' : '') +
           (opts.fill === 'apex' ? '' : ' The Upgrades tab shows the steps up.') +
           (nd.archLast ? archNote(nd) : '') +
+          near +
           (!nd.archLast && nd.budget && nd.budget.total && nd.budget.cost != null
             ? nd.budget.cost <= nd.budget.total
               ? ' It costs $' + nd.budget.cost.toFixed(2) + ' of your $' + (+nd.budget.total).toFixed(2) + ' budget.'

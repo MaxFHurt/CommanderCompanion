@@ -250,3 +250,7 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - First home-screen open after an update: a "What's new" sheet slides up with the newest notes (whatsnew/notes.json), 2-4 lines, one "Got it" button; it fits the screen with no scrolling. Reopening the app does not show it again until a newer note ships. Emulated: iPhone 13, iPhone SE and iPad Pro 11 landscape, deck/tools/tests/suite/v4/whatsnew-ui.js pass.
 - Help (Ask the Judge) has a "What's new" button next to Close that reopens the recent notes. Emulated: same test, pass.
 - A brand-new player (welcome just finished) does not get the sheet. Emulated: same test, pass.
+### Deck Architect: realistic budgets and Build another like this (6 Dec 2026, branch claude/project-thread-hn31gh)
+- Generate window, Atraxa, strict $15: the hard-rules box names the commander's price and "at least about $30", with Build the cheapest deck / Show cheaper commanders / Raise the budget / I own my commander; the cheaper list's buttons fit on an iPhone.
+- An over-budget draft shows the "Over your budget" banner under the top bar, full width, with Raise my budget and Cheaper commanders (checked by UI-V4-BUD-01).
+- A saved deck's top bar has "Build another like this"; the Generate window opens with the "Recipe from …" box above Start from, and Advanced open (UI-V4-REC-01).

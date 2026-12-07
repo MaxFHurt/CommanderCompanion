@@ -94,7 +94,7 @@ function archHtml(c, st) {
         .filter(o => o.strength >= 3 && !M.some(x => x[0] === o.key))
         .forEach(o => M.unshift([o.key, o.label]));
     } catch (e) {}
-  let h = '<div class="grp" id="arch"><span class="lab">Start from</span>';
+  let h = '<div class="grp" id="arch">' + archRecipeHtml() + '<span class="lab">Start from</span>';
   h += archSeg('arch-preset', k.preset, Object.keys(ARCH_PRESETS).map(id => [id, ARCH_PRESETS[id].label]).concat([['custom', 'Custom']]), 'Presets');
   h += archMineHtml(k);
   // strategy
@@ -252,6 +252,47 @@ function archOverAct(act) {
   S.gen.cheaper = {for: d.commander, list: archCheaper(k, 5)};
   openGenerate();
 }
+// Build another like this (owner, 6 Dec 22:31): open the Generate window with a saved deck's recipe loaded (archRecipe), to
+// change or remove anything before building. The new deck says how close it came to the original (ui/upgrades.js).
+function archAgain(id) {
+  const d = (S.profile.decks || []).find(x => x.id === id);
+  if (!d) return;
+  const r = archRecipe(d, {own: ownSet()});
+  if (!r) return;
+  const k = r.k;
+  S.gen = Object.assign(genDefaults(), {
+    cmd: k.commander,
+    partner: k.partner || '',
+    mech: ((k.strategy && k.strategy.aims) || []).slice(),
+    tier: (k.budget && TIERS[k.budget.level] && k.budget.level) || 'apex',
+    sets: [],
+    setsMust: false,
+    cmdOwned: !!(k.budget && k.budget.commanderOwned),
+    k,
+    recipe: {id: d.id, from: r.from, kind: r.kind, notes: r.notes}
+  });
+  S.archAdv = true; // the recipe's rules sit under Advanced: show them
+  openGenerate();
+  if (k.commander) loadEdh(k.commander).then(() => !$('#modal').hidden && $('#arch') && S.gen.recipe && openGenerate());
+}
+const ARCH_RECIPE_KIND = {
+  exact: 'the settings it was built with',
+  edited: 'the settings it was built with, adjusted for the changes you made to it',
+  inferred: 'settings read from its cards (it was built by hand or before these settings existed)'
+};
+function archRecipeHtml() {
+  const R = S.gen.recipe;
+  if (!R) return '';
+  return (
+    '<div class="tip" id="arch-recipe" style="display:block;margin-bottom:8px"><b>Recipe from ' +
+    esc(R.from) +
+    '</b>: ' +
+    esc(ARCH_RECIPE_KIND[R.kind] || '') +
+    '. ' +
+    esc((R.notes || []).join(' ')) +
+    ' Change or remove anything you like before you build.<div class="row"><button class="btn sm" data-act="arch-recipe-off">Start fresh instead</button></div></div>'
+  );
+}
 // Resolve a conflict the way the player chose (owner, V4 s11: the player chooses how conflicts are resolved).
 function archFix(id, how) {
   const g = S.gen,
@@ -289,6 +330,12 @@ function archFix(id, how) {
 }
 function archAct(act, v, n) {
   if (act === 'arch-over-raise' || act === 'arch-over-cheaper') return archOverAct(act);
+  if (act === 'arch-again') return archAgain(v);
+  if (act === 'arch-recipe-off') {
+    S.gen.recipe = null;
+    S.gen.k = null;
+    return openGenerate();
+  }
   const g = S.gen,
     k = archK();
   if (act === 'arch-preset') {
