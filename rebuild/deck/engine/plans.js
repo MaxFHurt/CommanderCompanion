@@ -18,7 +18,7 @@ function pfMap() {
 }
 function planFacts(c) {
   if (!c) return [];
-  if (c._pf) return c._pf;
+  if (c._pf && c._pfR === (UP.planRead ? 1 : 0) + (UP.ledWant ? 2 : 0)) return c._pf;
   const M = pfMap(),
     raw = M.get(c.n) || M.get(String(c.n).split(' // ')[0]) || '',
     i = raw.indexOf(':'),
@@ -34,7 +34,26 @@ function planFacts(c) {
   else if (/\b(?:Artifact|Enchantment|Planeswalker|Battle)\b/.test(t) && !/\bLand\b/.test(t)) out.push({code: 'gcamno', src: 'y'});
   // V4 Phase 03: a legendary spell, on any face (no chain pattern reads gcamg: only the V4 settings do)
   if (String(c.t || t).split(' // ').some(x => /\bLegendary\b/.test(x) && !/\bLand\b/.test(x))) out.push({code: 'gcamgo', src: 'y'});
-  return (c._pf = out);
+  // UP.ledWant (idea ledgerwant, owner approved 6 Dec): getting back the cards you discarded (Shadow of the Grave) is a discard
+  // payoff; no reader gives it a fact
+  if (UP.ledWant && /\bcards?\b[^.]*\byou (?:cycled or )?discarded this turn\b/i.test(String(c.o || '')) && !out.some(f => /^wdc/.test(f.code)))
+    out.push({code: 'wdcm-o', src: 'x'});
+  c._pfR = (UP.planRead ? 1 : 0) + (UP.ledWant ? 2 : 0);
+  return (c._pf = UP.planRead ? planReadFix(c, out, t) : out);
+}
+// UP.planRead (idea planread, owner approved 6 Dec): text matches that are drawbacks stop counting as plan cards.
+// A card that sacrifices itself only as a drawback (Glimmervoid "if you control no artifacts, sacrifice this land", Gemstone
+// Mine, depletion lands, "sacrifice it unless you pay") is not a sacrifice outlet; an instant or sorcery that gains life once
+// (Samite Ministration) is not a life-gain engine. (Self-returning creatures and one-shot discard: chain sides in PR_X below.)
+const PR_SELF = /(?:\bif\b[^.]*|\bunless\b[^.]*|when you play another land[^.]*|at the beginning of[^.]*)\bsacrifice (?:it|this (?:land|artifact|creature|enchantment|permanent))\b|\bsacrifice (?:it|this (?:land|artifact|creature|enchantment|permanent)) unless\b|cumulative upkeep/i;
+const PR_OUTLET = /\bsacrifices? (?:a|an|another|one|two|three|x|any number of|up to \w+|target|that|those)\b/i;
+function planReadFix(c, out, t) {
+  const o = String(c.o || '');
+  let drop = null;
+  if (out.some(f => /^gsc/.test(f.code)) && PR_SELF.test(o) && !PR_OUTLET.test(o)) drop = /^gsc/;
+  if (/\b(?:Instant|Sorcery)\b/.test(t) && !/\bLand\b/.test(String(c.t || '')) && out.some(f => /^glg/.test(f.code)))
+    drop = drop ? new RegExp(drop.source + '|^glg') : /^glg/;
+  return drop ? out.filter(f => !drop.test(f.code)) : out;
 }
 // V4 Phase 03: what a card's granted or alternative costs are (PLAN_COST from tools/plan-facts.mjs): [{kw, cost, cls, col, hist}]
 // e.g. Peter Parker // Amazing Spider-Man: [{kw: 'web-slinging', cost: 'GWU', cls: 'g', col: true, hist: false}]
@@ -69,7 +88,19 @@ const CHAINS_V4 = [
 ];
 // landfall with the ledger: extra land drops (Exploration, Azusa: plan fact glxm) feed landfall as well as lands put onto the battlefield
 const CHAINS_V4X = {landfall: Object.assign({}, CHAINS.find(x => x.id === 'landfall'), {E: /^glfm|^glxm/})};
-const chainsOn = () => (UP.ledger ? CHAINS.map(x => CHAINS_V4X[x.id] || x).concat(CHAINS_V4) : CHAINS);
+// UP.planRead: a creature that only returns itself to hand (Glitterfang, Viashino Sandsprinter: plan fact gths) does not fill
+// your hand for discard or hand-size payoffs; a one-shot discard (Faithless Looting, Cathartic Reunion: gdcm-o) counts on the
+// discard payoff side at half weight, as one-shot cards do everywhere
+const PR_X = {
+  discard: Object.assign({}, CHAINS.find(x => x.id === 'discard'), {E: /^gdrm-1|^gthm|^ghs/, P: /^gdcm|^wdc[sm]/}),
+  handsize: Object.assign({}, CHAINS.find(x => x.id === 'handsize'), {E: /^gdrm-1|^gthm|^ghsm/})
+};
+const CHON = {};
+const chainsOn = () => {
+  if (!UP.ledger) return CHAINS;
+  const k = UP.planRead ? 1 : 0;
+  return CHON[k] || (CHON[k] = CHAINS.map(x => (k && PR_X[x.id]) || CHAINS_V4X[x.id] || x).concat(CHAINS_V4));
+};
 const chainAny = () => chainsOn().concat(UP.ledger ? [] : CHAINS_V4);   // every chain id resolves (labels, why texts)
 // how much a card weighs on a side: 1 when it does it again and again, 0.5 once
 // (a card's weights are a pure function of the card and the chain's regex: kept per card, so the per-swap chain reads do not re-test them)
@@ -95,8 +126,8 @@ const ROWW = new WeakMap();
 function rowW(c) {
   const CH = chainsOn();
   let r = ROWW.get(c);
-  if (!r || r.we.length !== CH.length) {
-    r = {we: [], wp: [], own: []};
+  if (!r || r.ch !== CH) {
+    r = {we: [], wp: [], own: [], ch: CH};
     for (const ch of CH) {
       const we = sideW(c, ch.E, false);
       r.we.push(we);
@@ -347,6 +378,28 @@ function chainWhy(d, c) {
   if (!f) return null;
   const ch = chainAny().find(x => x.id === f.id);
   return f.label + ': ' + (f.side === 'E' ? ch.en : ch.pay) + ', works with ' + f.n + ' cards in the deck';
+}
+// ===== Plan side the commander supplies (UP.planSide; idea planside, owner approved 6 Dec) =====
+// A commander that does one job of its plan itself (Anje loots: she discards and draws; Oloro gains life every upkeep) needs
+// few other cards doing that same job: without play data its decks ended with 24-28 looting and draw cards (Anje) or nearly
+// three times the life gain (Oloro) while finishers and payoffs fell. For each plan aim, the job families the commander does
+// from its own text (gives facts: gdcm discards, gdrm draws, glgm gains life …); a card is capped when every fact it has on that
+// plan is one of those families (cards that reward the job, w… facts, never are).
+function planSideCaps(d) {
+  const cmd = d && find(d.commander);
+  if (!cmd) return [];
+  const out = [];
+  for (const key of (d.aims || []).filter(isPlanAim)) {
+    const ch = chainsOn().find(x => 'plan:' + x.id === key);
+    if (!ch) continue;
+    const fam = new Set(planFacts(cmd).filter(f => f.src !== 'y' && f.code[0] === 'g' && (ch.E.test(f.code) || ch.P.test(f.code))).map(f => f.code.slice(0, 4)));
+    if (fam.size) out.push({key, ch, fam});
+  }
+  return out;
+}
+function planSideCapped(c, x) {
+  const f = planFacts(c).filter(y => y.src !== 'y' && (x.ch.E.test(y.code) || x.ch.P.test(y.code)));
+  return f.length > 0 && f.every(y => x.fam.has(y.code.slice(0, 4)));
 }
 // ===== Plans list (roadmap 6b batch C, UP.planList; design 6b-design.md section 2) =====
 // A strong chain is offered as a plan ('plan:<id>' in d.aims) next to the commander's EDHREC themes. Only strong chains:

@@ -467,6 +467,37 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
     }
   }
   fillDeck(tmp);
+  // UP.planSide (idea planside, owner approved 6 Dec): without play data, a plan job the commander does itself keeps at most
+  // UP.planSide other cards doing only that job; the weakest extra ones (never a seed, staple or a card a role target still
+  // needs) make room, and the refill goes to the plan's other side, its payoffs and finishers
+  if (UP.planSide && d.format === 'commander' && typeof planSideCaps === 'function') {
+    const cx0 = ctxOf(tmp);
+    if (!cx0.edh || !cx0.edh.map || cx0.edh.map.size < 60)
+      for (let round = 0; round < 4; round++) {
+        let cut = 0;
+        for (const x of planSideCaps(tmp)) {
+          const L = tmp.cards
+            .map(e => find(e.n))
+            .filter(c => c && !tags(c).land && !seedSet.has(c._n) && !stapleOk.includes(c.n) && !CORE.has(c._n) && planSideCapped(c, x));
+          if (L.length <= UP.planSide) continue;
+          const A = analyze(tmp), cx = ctxOf(tmp);
+          L.sort((a, b) => baseScore(a, tmp, cx).s - baseScore(b, tmp, cx).s);
+          let over = L.length - UP.planSide;
+          for (const c of L) {
+            if (!over) break;
+            const need = [...tags(c).roles].some(r => A.roles[r] != null && A.T[r] != null && A.roles[r] <= A.T[r]);
+            if (need) continue;
+            tags(c).roles.forEach(r => A.roles[r] != null && A.roles[r]--);
+            cutCard(tmp, c.n, 1);
+            (tmp.dismissed = tmp.dismissed || []).push(c.n);
+            over--;
+            cut++;
+          }
+        }
+        if (!cut) break;
+        fillDeck(tmp);
+      }
+  }
   // A card whose condition the finished deck barely meets (a lord with few of its type, a payoff without enablers) is swapped
   // for the next best card. The player's own seeds stay.
   if (UP.weak && d.format === 'commander')
