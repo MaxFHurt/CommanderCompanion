@@ -1228,7 +1228,9 @@ function libBox(c) {
         esc(c.n) +
         '">Add another</button>'
       : '<button class="btn sm" data-act="lib-add-card" data-n="' + esc(c.n) + '">Add to library</button>') +
-    '</div></div>'
+    '</div>' +
+    (typeof colLibBoxPrints === 'function' ? colLibBoxPrints(c) : '') + // printings you own (ui/collection.js)
+    '</div>'
   );
 }
 function considerBox(c) {
@@ -1664,6 +1666,7 @@ function buyHtml(d) {
               : '') +
             (x.inDeck ? '<span class="chip good">In the deck</span>' : '') +
             (typeof pwChip === 'function' ? pwChip(d.want[i]) + pwOffer(d, i) : '') +
+            (typeof colBuyChips === 'function' ? colBuyChips(d.want[i], d.id) + colGotBtn(d.id, i, d.want[i]) : '') + // owned / other lists / Got it (ui/collection.js)
             (typeof prtBuyHtml === 'function' ? prtBuyHtml(d, i) : '') +
             '<button class="ico" data-act="want-rm" data-v="' +
             i +

@@ -484,6 +484,7 @@ function handleAct(act, v, n, pArg, cutArg) {
   if (UP.arch && String(act).startsWith('arch-')) return archAct(act, v, n); // V4 Deck Architect (ui/architect.js)
   if (/^prt-/.test(act) && typeof prtAct === 'function' && prtAct(act, v)) return; // V4 Phase 08 printings (ui/printing.js)
   if (/^pw-/.test(act) && typeof pwAct === 'function' && pwAct(act, v)) return; // Buy List price flags (ui/pricewatch.js)
+  if (/^col-/.test(act) && typeof colAct === 'function' && colAct(act, v, n)) return; // Collection copies (ui/collection.js)
   if (/^(rv-|confirm-)/.test(act) && typeof reviewAct === 'function' && reviewAct(act, v, n, d)) return; // V4 Deck Review (ui/review.js)
   if (/^im-/.test(act) && typeof improveAct === 'function' && improveAct(act, v, n, d)) return; // V4 Improve a saved deck (ui/improve.js)
   switch (act) {
@@ -1189,6 +1190,7 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'lib-clear':
       if (S.confirmLib) {
         S.profile.library = {};
+        S.profile.owned = {};
         S.libV = (S.libV || 0) + 1;
         S.confirmLib = false;
         toast('Library emptied.');

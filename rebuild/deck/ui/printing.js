@@ -129,9 +129,10 @@ function prtPicks(d) {
 // card window and in the Confirm & Save count. Tapping a chip opens the card window at its printings.
 function printChipsHtml(d, e) {
   const P = prtPicks(d),
-    p = P && P[e.n];
-  if (!p) return '';
-  return p.chips
+    p = P && P[e.n],
+    col = typeof colReviewChip === 'function' ? colReviewChip(d, e) : ''; // copies other decks use (ui/collection.js)
+  if (!p) return col;
+  return col + p.chips
     .filter(x => !x.quiet)
     .map(x => '<button class="chip prt' + (x.kind === 'on-theme' ? ' on' : x.kind === 'theme-over' ? ' warn' : '') + '" data-act="card" data-n="' + esc(e.n) + '" title="' + esc(prtChipWhy(x)) + '">' + esc(x.text) + '</button>')
     .join('');
@@ -160,10 +161,17 @@ const prtThemeName = th => th.universes.map(u => UNI_IX.names[u] || u).concat(th
 // each on-theme printing. list rows are loadPrints' {id, set, sc, cn, p (dollars)}.
 function prtListTag(x) {
   const d = cur(),
-    th = prtThemeOf(d);
-  if (!th || !x.sc) return '';
+    th = prtThemeOf(d),
+    lp = x.sc && S.modalCard && typeof libPrintOf === 'function' ? libPrintOf(S.modalCard) : null,
+    nq = x.sc && S.modalCard && typeof ownPrintQ === 'function' ? ownPrintQ(S.modalCard, x.sc, x.cn) : 0,
+    own = nq
+      ? '<small class="th own">You own ' + (nq > 1 ? nq + ' of ' : '') + 'this printing</small>'
+      : lp && lp.psc === String(x.sc).toLowerCase() && String(lp.pcn) === String(x.cn)
+        ? '<small class="th own">You own this printing</small>'
+        : '';
+  if (!th || !x.sc) return own;
   const m = uniOnTheme(UNI_IX, {set: x.sc, cn: x.cn}, th);
-  return m.universe || m.set ? '<small class="th">On theme</small>' : '';
+  return (m.universe || m.set ? '<small class="th">On theme</small>' : '') + own;
 }
 function prtListHead(P) {
   const d = cur(),

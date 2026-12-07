@@ -35,6 +35,7 @@
   "ui/cards.js",
   "ui/printing.js",
   "ui/pricewatch.js",
+  "ui/collection.js",
   "ui/review.js",
   "ui/improve.js",
   "ui/events.js",

@@ -21,6 +21,7 @@ function libAdd(name, q) {
   if (!L[k]) {
     delete L[k];
     delete libPrints()[k];
+    if (typeof ownForget === 'function') ownForget(k); // recorded printings (ui/collection.js)
   }
   S.libV = (S.libV || 0) + 1;
   return 1;
@@ -207,9 +208,13 @@ async function libAddSet(text) {
   if (S.libBusy) return;
   S.libBusy = s.name;
   render();
-  const names = new Set();
+  const names = new Set(),
+    at = new Map();
   try {
-    await scry('e:' + s.code, '', 12, o => names.add(o.name));
+    await scry('e:' + s.code, '', 12, o => {
+      names.add(o.name);
+      if (!at.has(o.name) && o.collector_number) at.set(o.name, o.collector_number);
+    });
   } catch (err) {
     S.libBusy = '';
     render();
@@ -219,7 +224,10 @@ async function libAddSet(text) {
   let k = 0;
   names.forEach(n => {
     const c = find(n);
-    if (!lib()[c ? c.n : n]) k += libAdd(n, 1);
+    if (!lib()[c ? c.n : n] && libAdd(n, 1)) {
+      k++;
+      if (typeof ownNote === 'function' && at.has(n)) ownNote(n, s.code, at.get(n), 1); // the set's printing (ui/collection.js)
+    }
   });
   S.libBusy = '';
   touch();
@@ -244,6 +252,7 @@ function libAddList(cards, cmd) {
   cards.forEach(x => {
     k += libAdd(x.n, x.q || 1);
     if (x.psc && x.pcn) libNotePrint(x.n, x.psc, x.pcn);
+    if (x.psc && x.pcn && typeof ownNote === 'function') ownNote(x.n, x.psc, x.pcn, x.q || 1); // "(SET) 123" line: those copies' printing
   });
   return k;
 }
@@ -293,6 +302,7 @@ function libRows(q) {
           '">' +
           esc(n) +
           (inDeck.has(norm(n)) ? ' <span class="chip">In this deck</span>' : '') +
+          (typeof colRowChips === 'function' ? colRowChips(n) + colPrintNote(n) : '') + // copies across decks, printings (ui/collection.js)
           (c ? '' : ' <span class="chip warn">Not in card data</span>') +
           '</button><span class="pr">' +
           money(c) +
@@ -469,6 +479,7 @@ function viewBuy() {
       esc(c ? c.n : x.n) +
       (x.ps ? ' <span class="pnm" title="The printing you chose">' + esc(x.ps) + '</span>' : '') +
       (typeof pwChip === 'function' ? ' ' + pwChip(x) : '') + // price change since added (ui/pricewatch.js)
+      (typeof colBuyChips === 'function' ? ' ' + colBuyChips(x, row.gid) : '') + // owned / on another list (ui/collection.js)
       '</span><span class="cost">' +
       (c ? pips(c.m) : '') +
       '</span><span class="lk"></span><span class="pr">' +
@@ -514,7 +525,14 @@ function viewBuy() {
             (g.deck ? '<button class="btn sm" data-act="open-deck" data-v="' + esc(g.id) + '">Open deck</button>' : '') +
             '</div>' +
             '<details open><summary class="note">Cards</summary>' +
-            g.list.map(row).join('') +
+            g.list
+              .map((x, i) => {
+                row.gid = g.id;
+                return typeof colGotBtn === 'function'
+                  ? '<div class="row" style="flex-wrap:wrap;gap:6px"><div style="flex:1 1 200px;min-width:0">' + row(x) + '</div>' + colGotBtn(g.id, i, x) + '</div>'
+                  : row(x);
+              })
+              .join('') +
             '</details></div>'
         ).join('')) +
     '</section>'
@@ -589,6 +607,7 @@ function libPanel(d) {
     (S.libBusy ? 'Adding ' + esc(S.libBusy) + '…' : 'Add set') +
     '</button></div><p class="note" style="margin:0">Adds one copy of every card in the set.</p></div>' +
     libStatsHtml() +
+    (typeof colSharedHtml === 'function' ? colSharedHtml() : '') + // owned cards your decks share (ui/collection.js)
     '<div class="grp"><div class="row"><span class="lab" style="flex:1">Cards you own · ' +
     n.toLocaleString() +
     (tot !== n ? ' (' + tot.toLocaleString() + ' copies)' : '') +
