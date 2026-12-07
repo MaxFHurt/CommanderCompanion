@@ -2241,6 +2241,7 @@ const UP = {
   planRead: 1, // ON (owner approved idea planread 6 Dec): drawback text stops counting as plan cards (plans.js planReadFix, PR_X); 0 = as before
   strat2: 1, // ON (owner 7 Dec 05:59 UTC: "Switch it on for 1.0") // idea strategy2 (owner approved 6 Dec): without play data, a closer reading of the commander's own text (engine/strat2.js): options and themes its trigger does not set up stop leading, and the class of card it names fits the deck; 0 = as before
   strat3: 0, // idea noaims (owner approved 7 Dec; OFF until the owner decides on the measured results): a third pass for commanders still unread without play data (engine/strat2.js s3Read, s3Fallback); needs UP.strat2; 0 = as before
+  s2Syn: 0, // idea scoresubject (owner approved 7 Dec; OFF until the owner decides on the measured results): without play data, the deck score's synergy counts a card in the class the commander names as a first-aim fit, at least this share of a full match (0.75 measured); needs UP.strat2; 0 = as before
   s2Fin: 6, // UP.strat2: finishers kept in a no-play-data deck whose commander the second pass reads differently (recommend RN); 0 = none kept
   s2W: 1, // UP.strat2: weight of a card in the class the commander names, as a share of a first-aim match
   hFin: 1, // health finish (owner, 7 Dec: "we should never generate any deck with a health problem"): a built deck is repaired until its health checks pass (mana.js healthFinish); 0 = as before

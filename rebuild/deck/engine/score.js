@@ -326,6 +326,13 @@ function evaluateDeck(d, opt) {
       if (matchAim(c, a, ctx.tribe) >= 0.7) f = Math.max(f, AWv[i]);
     });
     if (!f && ctx.cmdThemes.some(a => matchAim(c, a, ctx.cmdTribe) >= 1)) f = 0.7;
+    // UP.s2Syn (idea scoresubject, 7 Dec): without play data, a card in the class the commander's own text names (Auras for
+    // Light-Paws, cheap spells that target your creature for Feather; engine/strat2.js s2Fit) fits like a first-aim card, and
+    // counts at least UP.s2Syn of a full match however rarely it is played elsewhere (such cards are niche by nature)
+    if (UP.s2Syn && UP.strat2 && !hasE && ctx.cmd && typeof s2Fit === 'function') {
+      const x = s2Fit(ctx.cmd, c);
+      if (x && x.v >= 0.7) return Math.max(f * synQOf(c), AWv[0] * Math.max(synQOf(c), UP.s2Syn));
+    }
     return f * synQOf(c);
   };
   // UP.synQ (idea synquality, 7 Dec; on, owner 7 Dec): a card that fits the plan counts for synergy by how good it is, not for matching alone
