@@ -1098,11 +1098,14 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
 // Polish a finished deck at its own price level (Build 141): the upgrade engine is run on it and every swap it finds for that
 // level that raises the deck score is made, strongest first, round after round until none is left (UP.polish rounds). Locked
 // cards stay. Used after a Mid or Budget build is filled (the Apex build is polished inside buildPlan).
-function polishDeck(d, rounds) {
-  return runSync(polishDeckG(d, rounds));
+function polishDeck(d, rounds, o) {
+  return runSync(polishDeckG(d, rounds, o));
 }
-function* polishDeckG(d, rounds) {
+function* polishDeckG(d, rounds, o) {
+  // o.health (UP.polishHF): a swap may not make a health check fail that passed (the practice-game Mana check aside)
+  const hKeys = () => new Set(deckHealth(d, analyze(d), evaluateDeck(d, {partial: true})).filter(x => (x.s === 'warn' || x.s === 'bad') && HF_KIND[x.k]).map(x => x.k + ':' + x.s));
   if (!UP.polish || d.format !== 'commander' || !find(d.commander)) return 0;
+  let h0 = o && o.health ? hKeys() : null;
   const t = d.tier || 'apex',
     ar = apexRef(d);
   let n = 0;
@@ -1149,6 +1152,15 @@ function* polishDeckG(d, rounds) {
       }
       cutCard(d, p.cut, p.q || 1);
       addCard(d, p.add, p.q || 1);
+      if (h0) {
+        const h1 = hKeys();
+        if ([...h1].some(k => !h0.has(k))) {
+          cutCard(d, p.add, p.q || 1);
+          addCard(d, p.cut, p.q || 1);
+          continue;
+        }
+        h0 = h1;
+      }
       cutU.add(norm(p.cut));
       addU.add(norm(p.add));
       k++;
@@ -1535,6 +1547,8 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
         hg = healthFinish(nd, Object.assign({eval: true, max: 10}, ho));
       if (hf.length || hg.length || (hg.left || []).length) nd.healthFin = {swaps: hf.length + hg.length, left: hg.left || []};
       if (arch && hf.length + hg.length) nd.archLast.budget = archBudget(nd, ownAll || new Set()); // the report matches the deck as finished
+      // UP.polishHF: the health finish's swaps are made for health, not score; a Mid or Budget deck is polished again around them
+      if (UP.polishHF && fill !== 'apex' && UP.tierPolish && hf.length + hg.length) yield* polishDeckG(nd, 0, {health: true});
     }
     return {n, k};
   } finally {

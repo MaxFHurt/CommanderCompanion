@@ -959,8 +959,9 @@ function recsFor(d) {
       else {
         R.pending = true;
         clearTimeout(recsFor.t);
-        recsFor.t = setTimeout(() => {
+        recsFor.t = setTimeout(function go() {
           if (recsFor.k !== k || !R.pending) return;
+          if (GEN_BUSY) return void (recsFor.t = setTimeout(go, 250)); // after a generation, which keeps the page free
           run1();
           recsFor.done(d);
           render();

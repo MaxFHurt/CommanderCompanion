@@ -58,6 +58,10 @@ if (ROLE === 'help') {
     if (m.btags) BTAGS = m.btags;
     if (m.sets) SETCARDS = m.sets;
     if (m.up) Object.assign(UP, m.up);
+    if (m.str) {
+      STRENGTH = m.str;
+      STR_C.clear();
+    }
     if (m.ar) {
       ARS.set(m.ar.id, m.ar.v);
       while (ARS.size > 4) ARS.delete(ARS.keys().next().value);
@@ -97,7 +101,8 @@ if (ROLE === 'build') {
     edhN = 0,
     upN = 0,
     btN = 0,
-    setN = 0;
+    setN = 0,
+    strN = 0;
   function useState(m) {
     if (m.lib) {
       buildIndex(m.lib.rows);
@@ -128,6 +133,12 @@ if (ROLE === 'build') {
       Object.assign(UP, m.up);
       upN++;
     }
+    // the page's card strength data (ui/storage.js wkState)
+    if (m.str) {
+      STRENGTH = m.str;
+      STR_C.clear();
+      strN++;
+    }
   }
   // A helper, seen from the builder: what it has been sent, and one batch at a time.
   function helper(port) {
@@ -136,7 +147,7 @@ if (ROLE === 'build') {
       h.have = new Set();
       h.combos = new Set();
       h.extra = new Set();
-      h.edhN = h.upN = h.btN = h.setN = -1;
+      h.edhN = h.upN = h.btN = h.setN = h.strN = -1;
       h.ars = new Set();
       h.lib = SIG.lib;
       h.fresh = true;
@@ -283,6 +294,10 @@ if (ROLE === 'build') {
     if (h.setN !== setN) {
       m.sets = SETCARDS;
       h.setN = setN;
+    }
+    if (h.strN !== strN) {
+      m.str = STRENGTH;
+      h.strN = strN;
     }
     if (b.apex) {
       let id = ARID.get(b.apex);

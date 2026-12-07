@@ -957,8 +957,19 @@ function wkState() {
     m.sets = SETCARDS;
     s.sets = st;
   }
+  // the card strength data (engine/strength.js): the score's card quality, the staples guard and the judge read it, so a deck
+  // built there without it was not the deck the page builds
+  const sg = strSig();
+  if (s.str !== sg) {
+    m.str = STRENGTH;
+    s.str = sg;
+  }
   m.up = UP;
   return m;
+}
+// what the worker's copy of the card strength data must match (whole-card file and the commanders' files loaded so far)
+function strSig() {
+  return typeof STRENGTH === 'undefined' || !STRENGTH.cards ? '' : [STRENGTH.date, STRENGTH.cards.size, [...STRENGTH.cmd.keys()].join(',')].join('|');
 }
 function wkSend(m, ms) {
   const w = wkGet();
@@ -1022,6 +1033,7 @@ function genKey(j) {
     COMBOS.list.length,
     COMBOS.at,
     BTAGS.v,
+    strSig(),
     [...SETCARDS].map(([k, v]) => k + ':' + v.size),
     UP
   ]);

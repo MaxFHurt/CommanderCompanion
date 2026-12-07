@@ -2309,6 +2309,7 @@ const UP = {
   qInt: 0, // roadmap 6.1: the cost of an answer (strTempo) in qualVal at QPOW x this; 0 = the score before
   sjx: 1,
   tierPolish: 1, // generated Mid / Budget decks: the polish rounds after they are made from the Apex build (UP.polish rounds)
+  polishHF: 0, // proposal (not approved): a Mid / Budget deck the health finish changed is polished once more, by swaps that keep every health check it passes (generator.js genDeckG); 0 = as before
   weakD: 0.2,
   weakA: 1,
   trim: 1,

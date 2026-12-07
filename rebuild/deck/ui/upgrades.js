@@ -2235,7 +2235,8 @@ function apexFor(d) {
   const withTot = v => {
     if (v && (!v.tot || !v.tot.parts) && !apexFor.tbusy) {
       apexFor.tbusy = true;
-      setTimeout(() => {
+      setTimeout(function go() {
+        if (GEN_BUSY) return void setTimeout(go, 250); // not while a deck is being generated: the page stays free meanwhile
         try {
           v.tot = refScores(d, v);
           lsSet(lk, v);
@@ -2254,7 +2255,9 @@ function apexFor(d) {
   }
   if (!apexFor.busy) {
     apexFor.busy = true;
-    setTimeout(() => {
+    // the deck behind Generate waits while a deck is being generated (the build runs on another core; this would hold up the page)
+    setTimeout(function go() {
+      if (GEN_BUSY) return void setTimeout(go, 250);
       let r = null;
       try {
         r = apexRef(d);
