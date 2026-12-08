@@ -201,3 +201,10 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
   :is(.app, .modal) button.chip { position: relative; min-height: 32px; }
   :is(.app, .modal) button.chip::after { content: ""; position: absolute; inset: -3px 0; }
 }
+
+/* One look with the game (Phase 15, chunk 4 option B; owner's pick pending): keys, tabs, chips and headings in the game's
+   Title Case with normal spacing instead of wide capitals. Small section labels (eyebrows such as COMMANDER, TAKE OUT) stay
+   in capitals, as the game's own labels (LIFE, COUNTERS, GAMES) do. */
+:is(.app, .modal) :is(.btn, .tab, .seg button, .chip, .hline, h1, h2, h3, .ph h2), .app .nav button, .app .nav .cc-home::after, #undo-fab, #status, .brand b, .top.home .brand b {
+  text-transform: none !important; letter-spacing: 0.01em !important;
+}
