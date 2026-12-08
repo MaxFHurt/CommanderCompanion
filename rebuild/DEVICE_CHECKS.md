@@ -278,3 +278,10 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - [x] iPhone / iPad (emulated, v4reg ui.mjs S24i): Test Deck, Versions tab and Review screens fit without sideways overflow
 - [ ] iPhone / iPad: home footer, game Settings and the Deck Builder each show exactly "1.0", and no build number anywhere
 - [ ] iPhone / iPad: the What's new sheet after the update says 1.0 and its Show me buttons open Build, My Decks and Collection
+
+## Phase 15 chunk 1: layout fixes (8 Dec, for 1.0.1)
+- [x] iPhone SE held upright (320 and 375 px), Deck Builder: the top bar's Home, Build, Decks, Search, Collection, Buy, Profile all readable, none overlapping (emulated, tests/devices_ui.py, iPhone SE and SE 3rd gen)
+- [x] iPhone SE held sideways, open a deck: every deck tab (Build … Collection) on screen, a second row of tabs if needed (emulated, same suite)
+- [x] iPhone held sideways (home-screen app), game Settings: the right column clear of the notch (emulated 852x393 with 59 px side insets)
+- [x] Phones upright, Upgrades: the Power / Tier / Price / Bracket strip sticks to the top as the page scrolls past it (emulated)
+

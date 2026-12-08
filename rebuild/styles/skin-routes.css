@@ -124,7 +124,10 @@
 
 /* ── 6. Dialogs: the same stack inside the modal ──────────────────────────────── */
 .modal--route .modal__panel {
-  --u: min(0.0703rem, calc((100vw - 3.4rem) / var(--W)), calc((100dvh - 2rem) / var(--H)));
+  /* the modal's padding keeps clear of the notch and home bar (safe areas), so the scale fits what is left (Phase 15: Settings ran
+     under the notch on an iPhone held sideways) */
+  --u: min(0.0703rem, calc((100vw - max(1.6rem, var(--safe-l)) - max(1.6rem, var(--safe-r)) - 0.2rem) / var(--W)),
+    calc((100dvh - max(1rem, var(--safe-t)) - max(1rem, var(--safe-b))) / var(--H)));
   display: flex; flex-direction: column; align-items: center; gap: calc(12 * var(--u));
   width: calc(var(--W) * var(--u)); max-width: 100%; max-height: 100%; height: auto;
 }

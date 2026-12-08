@@ -1,4 +1,4 @@
-"""Real-device layout checks by emulation: every main screen on Playwright's iPhone 15 Pro / iPad Pro 11 profiles.
+"""Real-device layout checks by emulation: every main screen on Playwright's iPhone 15 Pro, iPhone SE (3rd gen and first) and iPad Pro 11 profiles.
 
 Run from rebuild/:  PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers python3 tests/devices_ui.py [shots-dir]
 Env: CC_STATIC (default http://127.0.0.1:4196, serve rebuild/ with `python3 -m http.server 4196 --bind 127.0.0.1`),
@@ -20,8 +20,13 @@ STATIC = os.environ.get('CC_STATIC', 'http://127.0.0.1:4196')
 OUT = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get('SHOTS_DIR', '/tmp/devices')).rstrip('/') + '/'
 os.makedirs(OUT, exist_ok=True)
 PROTO = os.environ.get('DC_PROTO') or (sorted(glob.glob('/home/user/dc-runs/*/proto'), key=os.path.getmtime) or [''])[-1]
-DEVICES = ['iPhone 15 Pro', 'iPhone 15 Pro landscape', 'iPad Pro 11', 'iPad Pro 11 landscape']
-SLUG = lambda d: d.lower().replace(' ', '-')
+# iPhone SE (3rd gen) is today's small iPhone, the first SE (320 px) the narrowest screen anyone still uses (Phase 15).
+# DEVICES="iPhone SE,iPad Pro 11" (comma-separated Playwright device names) runs a subset.
+DEVICES = [d.strip() for d in os.environ['DEVICES'].split(',')] if os.environ.get('DEVICES') else [
+    'iPhone 15 Pro', 'iPhone 15 Pro landscape', 'iPhone SE (3rd gen)', 'iPhone SE (3rd gen) landscape', 'iPhone SE', 'iPhone SE landscape',
+    'iPad Pro 11', 'iPad Pro 11 landscape']
+NOTCH = lambda d: 'iPhone' in d and 'SE' not in d   # the SEs have a home button: no notch, no rounded corners, no home bar
+SLUG = lambda d: re.sub(r'[^a-z0-9]+', '-', d.lower()).strip('-')
 
 INSET = None
 results = []   # (device, screen, check, ok, detail)
@@ -37,13 +42,14 @@ AUDIT = """(opt) => {
   const vw = document.documentElement.clientWidth, vh = window.innerHeight;
   const vis = e => { const s = getComputedStyle(e); if (s.visibility === 'hidden' || s.display === 'none' || +s.opacity === 0) return false;
     const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false;
+    const fold = e.closest('details:not([open])'); if (fold && !e.closest('summary')) return false;   // folded away (Chrome still reports its boxes)
     for (let p = e; p; p = p.parentElement) { const ps = getComputedStyle(p); if (ps.display === 'none' || ps.visibility === 'hidden') return false; if (p.hidden) return false; }
     return true; };
   const name = e => (e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\\s+/).slice(0, 2).join('.') : '') +
     (e.dataset && e.dataset.act ? '[' + e.dataset.act + ']' : '') + ' "' + ((e.getAttribute('aria-label') || e.innerText || e.alt || e.value || '').trim().replace(/\\s+/g, ' ').slice(0, 24)) + '"');
   const scrollX = e => { for (let p = e.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if ((o === 'auto' || o === 'scroll') && p.scrollWidth > p.clientWidth + 1) return p; } return null; };
   const scrollAny = e => { for (let p = e.parentElement; p; p = p.parentElement) { const s = getComputedStyle(p); if (/(auto|scroll)/.test(s.overflowX + s.overflowY)) return p; } return null; };
-  const fixedAnc = e => { for (let p = e; p; p = p.parentElement) if (/(fixed|sticky)/.test(getComputedStyle(p).position)) return true; return false; };
+  const fixedAnc = e => { let st = null; for (let p = e; p; p = p.parentElement) { const ps = getComputedStyle(p).position; if (ps === 'fixed') return 'fixed'; if (ps === 'sticky') st = 'sticky'; } return st; };
   const root = opt.root ? document.querySelector(opt.root) : document.body;
   const out = {};
   out.hscroll = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) > vw + 1 ? [document.documentElement.scrollWidth, document.body.scrollWidth, vw] : null;
@@ -56,14 +62,17 @@ AUDIT = """(opt) => {
   for (const e of all) {
     const r = e.getBoundingClientRect(); if (scrollX(e)) continue;
     if (r.left < -1 || r.right > vw + 1) { out.outside.push(name(e) + ' x ' + Math.round(r.left) + '..' + Math.round(r.right) + ' of ' + vw); continue; }
-    if (fixedAnc(e) && !scrollAny(e) && (r.top < -1 || r.bottom > vh + 1)) { out.outside.push(name(e) + ' y ' + Math.round(r.top) + '..' + Math.round(r.bottom) + ' of ' + vh); continue; }
+    // a sticky bar further down a scrolling page is only below the fold until the page reaches it (Phase 15: the Upgrades power
+    // strip); it is outside only when it sits above the top or is fixed
+    const fa = fixedAnc(e);
+    if (fa && !scrollAny(e) && (r.top < -1 || r.bottom > vh + 1 && (fa === 'fixed' || document.documentElement.scrollHeight <= vh + 2))) { out.outside.push(name(e) + ' y ' + Math.round(r.top) + '..' + Math.round(r.bottom) + ' of ' + vh); continue; }
     for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
-      const s = getComputedStyle(p); if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+      const s = getComputedStyle(p); if (s.overflowX === 'visible' && s.overflowY === 'visible' || s.display === 'contents') continue;   // display: contents has no box to clip with
       if (/(auto|scroll)/.test(s.overflowX) && p.scrollWidth > p.clientWidth + 1) break;   // horizontally scrollable: fine
       const pr = p.getBoundingClientRect();
-      const hOut = r.left < pr.left - 2 || r.right > pr.right + 2;
+      const hOut = s.overflowX !== 'visible' && (r.left < pr.left - 2 || r.right > pr.right + 2);   // overflow-x: clip leaves y visible
       const sc = scrollAny(e), scIn = sc && sc !== p && p.contains(sc);
-      const vOut = !scIn && !/(auto|scroll)/.test(s.overflowY) && (r.top < pr.top - 2 || r.bottom > pr.bottom + 2);
+      const vOut = !scIn && !/(auto|scroll|visible)/.test(s.overflowY) && (r.top < pr.top - 2 || r.bottom > pr.bottom + 2);
       if (hOut || vOut) { out.clipped.push(name(e) + ' by ' + name(p)); break; }
     }
     // text cut off by its own box (no ellipsis)
@@ -111,7 +120,7 @@ async def audit(page, dev, screen, *, safe=None, root=None, gate=False, tap=True
     return r
 
 def bands(name):
-    phone = 'iPhone' in name
+    phone = NOTCH(name)
     land = 'landscape' in name
     if not phone: return None
     return dict(top=0, bottom=0, side=47) if land else dict(top=44, bottom=34, side=0)
@@ -120,7 +129,7 @@ def bands(name):
 # env(safe-area-inset-*) cannot be set in a browser, so every css/html/js response from the static server gets the env() calls
 # replaced by an iPhone 15 Pro's real insets (upright 59 top / 34 bottom; sideways 59 left and right / 21 bottom). iPads: 0 (Safari tab).
 def insets(dev):
-    if 'iPhone' not in dev: return dict(top=0, bottom=0, left=0, right=0)
+    if not NOTCH(dev): return dict(top=0, bottom=0, left=0, right=0)
     return dict(top=0, bottom=21, left=59, right=59) if 'landscape' in dev else dict(top=59, bottom=34, left=0, right=0)
 
 def inset_route(dev):

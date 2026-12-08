@@ -5,6 +5,15 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Phase 15 interface fixes, chunk 1: layout bugs (8 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
+
+No card automation change. Deck Builder: the top bar fits a 320 px phone upright (thinner key edges, smaller labels; Home no
+longer runs into Build) and the deck tabs take a second row instead of running off an iPhone SE held sideways (deck/cc-v3-deck.css).
+Game side: dialogs (Settings, Help, Profile tools ...) size themselves inside the notch and home-bar margins (styles/skin-routes.css).
+tests/devices_ui.py: iPhone SE (3rd gen) and the first SE added, DEVICES env picks a subset, and four misreads fixed (sticky bars
+further down a page, display: contents, overflow-x: clip, folded sections). Layout checks all pass on 8 profiles; tap sizes and
+even rows are chunk 2.
+
 ## Strategy follow-ups on for 1.0, re-cast targets floor (7 Dec, branch claude/project-thread-ej8u4p, not live)
 
 Owner, 7 Dec 10:15 UTC "Both on for 1.0": UP.strat3 1 (idea noaims: commanders still unread without play data; held-out commanders 8.1 -> 8.8 top player cards found) and UP.s2Syn 0.75 (idea scoresubject: the score counts the commander's own card class; Feather 76 -> 82, Zada 73 -> 81). UP.rcMin 6 (generator.js buildPlanG): a deck aimed at the re-cast plan keeps at least six cheap creatures worth replaying; v4reg S02-b reads 8 (was 5), S02-a 9.

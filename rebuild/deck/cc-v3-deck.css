@@ -147,10 +147,20 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
   .top.home button.brand { margin: 0 auto; }
   .brand img { height: 30px; }
   .brand b, .top.home .brand b { font-size: 18px; letter-spacing: 0.08em; }
+  /* deck tabs (Phase 15): a phone-size label; when seven still do not fit (iPhone SE sideways) they take a second row
+     instead of running off the panel, as they do held upright */
+  :is(.app, .modal) .tabs { flex-wrap: wrap; row-gap: 4px; }
+  :is(.app, .modal) .tabs .tab { flex: 1 1 0; font-size: 12.5px; letter-spacing: 0.04em; padding: 3px 6px; min-height: 36px; }
 }
 @media (max-width: 500px) {
   .app .nav button:not(.cc-home), .app .nav .cc-home { letter-spacing: 0.03em; font-size: 12px; padding-inline: 0; }
   .app .nav .cc-home::before { width: 13px; height: 13px; }
+}
+/* the narrowest phones upright (320 px, first iPhone SE): four keys a row only fit with thinner steel edges and a smaller label;
+   Home drops its 76 px minimum so it stays in its own cell (Phase 15: labels were clipped and Home ran into Build) */
+@media (max-width: 360px) {
+  .app .nav button:not(.cc-home), .app .nav .cc-home { border-image-width: 7px 6px; border-width: 7px 6px; font-size: 10.5px; letter-spacing: 0; }
+  .app .nav .cc-home { min-width: 0; }
 }
 
 /* Scroll-edge cues (index.html draws them in violet): cover colour matches the frame glass, glow takes the palette. */
