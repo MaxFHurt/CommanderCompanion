@@ -188,3 +188,14 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
   #arch > * { grid-column: 1; }
   #arch > #arch-sum { grid-column: 2; grid-row: 1 / span 40; position: sticky; top: 0; }
 }
+
+/* Touch sizes (Phase 15, 8 Dec): on touch screens every key reaches a 36 px tap area. Chips that act (theme chips, card chips,
+   Unpopular pick) grow to 32 px and reach 3 px past their edge (two rows of chips 4 px apart share the gap). */
+@media (pointer: coarse) {
+  .app button.brand { min-height: 36px; }
+  .hline { min-height: 36px; }
+  .statbar .hline { position: relative; }
+  .statbar .hline::after { content: ""; position: absolute; inset: -6px 0; }
+  :is(.app, .modal) button.chip { position: relative; min-height: 32px; }
+  :is(.app, .modal) button.chip::after { content: ""; position: absolute; inset: -3px 0; }
+}

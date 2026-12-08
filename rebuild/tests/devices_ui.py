@@ -53,8 +53,9 @@ AUDIT = """(opt) => {
   const root = opt.root ? document.querySelector(opt.root) : document.body;
   const out = {};
   out.hscroll = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) > vw + 1 ? [document.documentElement.scrollWidth, document.body.scrollWidth, vw] : null;
+  // with the rotate gate up only the gate itself can be tapped: the screen behind it is covered (Phase 15)
   const ctl = [...root.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, [role=button], [data-act]')].filter(vis)
-    .filter(e => !e.closest('.rotate-gate') || opt.gate);
+    .filter(e => opt.gate ? !!e.closest('.rotate-gate') : !e.closest('.rotate-gate'));
   const leaf = [...root.querySelectorAll('*')].filter(e => vis(e) && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && !/^(SCRIPT|STYLE|OPTION)$/.test(e.tagName));
   const all = [...new Set([...ctl, ...leaf])].filter(e => !e.closest('.rotate-gate') || opt.gate);
   // outside the viewport / cut off by a clipping ancestor
@@ -90,7 +91,9 @@ AUDIT = """(opt) => {
     }
   }
   // buttons in one row: same height
-  out.rows = []; const bt = ctl.filter(e => /^(BUTTON|A)$/.test(e.tagName) && !e.closest('button, a') || (e.tagName === 'BUTTON'));
+  // chips are tags that can be tapped, not keys: a chip beside a key is meant to be smaller (Phase 15)
+  // and the game's two jewels are cut to different sizes in the art (End Turn is the larger)
+  out.rows = []; const bt = ctl.filter(e => (/^(BUTTON|A)$/.test(e.tagName) && !e.closest('button, a') || (e.tagName === 'BUTTON')) && !e.classList.contains('chip') && !e.classList.contains('jewel'));
   const byParent = new Map(); for (const b of bt) { const k = b.parentElement; (byParent.get(k) || byParent.set(k, []).get(k)).push(b); }
   for (const [p, list] of byParent) {
     const rows = []; for (const b of list) { const r = b.getBoundingClientRect(), cy = r.top + r.height / 2; let row = rows.find(x => Math.abs(x.cy - cy) < Math.min(6, r.height / 3)); if (!row) rows.push(row = { cy, items: [] }); row.items.push([b, r]); }
@@ -100,10 +103,29 @@ AUDIT = """(opt) => {
   out.small = []; const seen = new Set();
   for (const e of ctl) { if (!/^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(e.tagName) && !e.matches('[role=button]')) continue; if (e.closest('button') && e.tagName !== 'BUTTON') continue;
     if (e.tagName === 'INPUT' && /(checkbox|radio)/.test(e.type) && e.closest('label')) continue;
+    // a link inside a sentence is exempt, as in WCAG 2.5.8 (the footer credits): its line of text sets its height
+    if ((e.tagName === 'A' || e.matches('button.lnk')) && [...e.parentElement.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
     const r = e.getBoundingClientRect(); if (r.left < -1 || r.right > vw + 1) continue;
-    if (Math.min(r.width, r.height) < 36) { const k = name(e); if (!seen.has(k)) { seen.add(k); out.small.push(k + ' ' + Math.round(r.width) + 'x' + Math.round(r.height)); } } }
+    if (Math.min(r.width, r.height) < 36) { const k = name(e); if (!seen.has(k)) { seen.add(k); e.dataset.p15small = out.small.length; out.small.push(k + ' ' + Math.round(r.width) + 'x' + Math.round(r.height)); } } }
   return out;
 }"""
+
+# The tap area is what a finger hits: the key's box plus any invisible margin it carries (a ::after reaching past the art), as
+# long as no neighbour covers it. Each smaller key is scrolled into view and probed 17.5 px either side of its centre.
+HIT = """() => { const res = {}, wins = [scrollX, scrollY], scrolled = [];
+  for (const e of document.querySelectorAll('[data-p15small]')) {
+    const i = e.dataset.p15small; delete e.dataset.p15small;
+    for (let p = e.parentElement; p; p = p.parentElement) if (p.scrollTop || p.scrollLeft || p.scrollHeight > p.clientHeight) scrolled.push([p, p.scrollTop, p.scrollLeft]);
+    e.scrollIntoView({ block: 'center', inline: 'center' });
+    const r = e.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, pts = [];
+    const top = document.elementFromPoint(cx, cy); if (top && top !== e && !e.contains(top)) { res[i] = true; continue; }   // covered (a dialog or the coach over the board): not tappable now
+    if (r.height < 36) pts.push([cx, cy - 17.5], [cx, cy + 17.5]);
+    if (r.width < 36) pts.push([cx - 17.5, cy], [cx + 17.5, cy]);
+    // past the screen's edge a finger lands on the edge, so the probe is held inside the screen
+    res[i] = pts.every(([x, y]) => { const h = document.elementFromPoint(Math.min(Math.max(x, 0), innerWidth - 1), Math.min(Math.max(y, 0), innerHeight - 1)); return !!h && (h === e || e.contains(h)); });
+  }
+  for (const [p, t, l] of scrolled.reverse()) { p.scrollTop = t; p.scrollLeft = l; }
+  scrollTo(wins[0], wins[1]); return res; }"""
 
 async def audit(page, dev, screen, *, safe=None, root=None, gate=False, tap=True, rows=True, note=''):
     """Run every per-screen check and a screenshot. `safe` = dict(top, bottom, side) bands."""
@@ -111,6 +133,9 @@ async def audit(page, dev, screen, *, safe=None, root=None, gate=False, tap=True
     r = await page.evaluate(AUDIT, dict(safe=safe or {}, root=root, gate=gate))
     shot = f'{OUT}{SLUG(dev)}__{screen}.png'
     await page.screenshot(path=shot)
+    if r['small']:   # after the screenshot (it scrolls): a smaller key still passes when its tap area reaches 36 px
+        ok = await page.evaluate(HIT)
+        r['small'] = [x for i, x in enumerate(r['small']) if not ok.get(str(i))]
     check(dev, screen, 'no horizontal page scroll', not r['hscroll'], str(r['hscroll']) + ' ' + shot)
     check(dev, screen, 'nothing outside the viewport', not r['outside'], '; '.join(r['outside'][:4]) + f' ({len(r["outside"])}) ' + shot)
     check(dev, screen, 'nothing cut off', not r['clipped'], '; '.join(r['clipped'][:4]) + f' ({len(r["clipped"])}) ' + shot)

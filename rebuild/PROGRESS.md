@@ -5,6 +5,17 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Phase 15 interface fixes, chunk 2: tap sizes (8 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
+
+No card automation change. On touch screens every menu key, row and field on the game side keeps at least 36 px (they shrank
+to 24-31 px on phones held sideways; never below their own size, so iPads are unchanged), the Table Tracker's top keys too.
+The board's keys, Back, What's new and other small pieces keep their look and reach a 36 px tap area with an invisible margin
+(styles/skin-routes.css section 9). Deck Builder: acting chips 32 px plus a 3 px margin, Health line and title key 36 px
+(deck/cc-v3-deck.css). tests/devices_ui.py measures the real tap area (scrolls each small key into view and probes 17.5 px
+either side; keys under a dialog, inline text links and the rotate gate's covered screen are skipped; chips and the two jewels
+are left out of the even-row check). Left for a layout change: the game board's packed keys and the Table Tracker's player
+cards on phones. Game UI suites, align_check (0 misses) and Deck Builder UI checks pass.
+
 ## Phase 15 interface fixes, chunk 1: layout bugs (8 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
 
 No card automation change. Deck Builder: the top bar fits a 320 px phone upright (thinner key edges, smaller labels; Home no

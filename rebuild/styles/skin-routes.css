@@ -427,3 +427,25 @@
 .route-panel .combat-row .chip, .route-panel .block-row .chip { min-height: 3.6rem; }
 .route-panel .combat-row .card--thumb { --card-h: 5rem; }
 .route-panel .icon-btn, .route-panel .stepper .icon-btn { white-space: nowrap; min-width: 4.4rem; }
+
+/* ── 9. Touch sizes (Phase 15, 8 Dec) ──────────────────────────────────────────────
+ * The screens scale with the window, so on a phone held sideways the art's 36 px keys shrink to 24-31 px. On touch screens
+ * every menu key, row and field keeps at least 36 px (the nine-slice art stretches). In a game the board's keys are fixed in
+ * the chassis art, so they keep their look and gain an invisible margin to tap instead. */
+@media (pointer: coarse) {
+  /* never below each piece's own minimum (3.6rem is 50 px on an iPad), only raised where the window shrinks it */
+  .btn, .btn-frame, .route-panel .option, .route-panel .field input, .route-panel input.input, .route-panel .field select { min-height: max(3.6rem, 36px); }
+  .btn--small { min-height: max(3rem, 36px); }
+  .route-panel .chip { min-height: max(3.2rem, 36px); }
+  .tp__statuses { min-height: 36px; }
+  .route-panel .mat-thumb { height: max(3.6rem, 36px); width: max(6rem, 60px); }
+  .btn-pill { height: max(2.9rem, 36px); }
+  .tracker .btn-pill, .tracker .btn-frame, .tracker .judge-btn, .tracker .btn, .game--judge .btn, .game--judge .btn-pill { --bh: max(3.4rem, 36px); }
+  #app .home__key { height: max(3.6rem, 36px, calc(var(--tool-h) * var(--u))); }
+  /* small pieces that sit close together reach past their edge instead (the probe in tests/devices_ui.py checks no neighbour
+     covers that margin) */
+  .tp__avatar, .mana-pip, .btn-back { position: relative; }
+  :is(.tp__avatar, .mana-pip, .btn-back, #app .home__news)::after, .game--gp button.gp-r::after {
+    content: ""; position: absolute; inset: min(0px, calc((100% - 36px) / 2)) min(0px, calc((100% - 36px) / 2));
+  }
+}

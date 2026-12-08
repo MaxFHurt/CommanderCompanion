@@ -285,3 +285,10 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - [x] iPhone held sideways (home-screen app), game Settings: the right column clear of the notch (emulated 852x393 with 59 px side insets)
 - [x] Phones upright, Upgrades: the Power / Tier / Price / Bracket strip sticks to the top as the page scrolls past it (emulated)
 
+## Phase 15 chunk 2: tap sizes (8 Dec, for 1.0.1)
+- [x] iPhone sideways (SE, SE 3rd gen, 15 Pro): Mode select, Settings, Profile and Player setup keys and fields at least 36 px tall; Table Tracker top keys too (emulated, tests/devices_ui.py)
+- [x] iPad: dialogs unchanged (align_check 0 misses; keys keep their 50 px)
+- [x] In a game on a phone: the top keys look the same and are easier to hit (36 px tap area, emulated probe)
+- [x] Deck Builder on touch screens: theme chips, card chips and Unpopular pick 32 px with a 36 px tap area; the Health line 36 px
+- [ ] Still small on phones (needs a layout change): the game board's packed keys (Stack, Undo, Board, Table, Grave/Tokens, Counters) and the Table Tracker player cards
+
