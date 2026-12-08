@@ -33,8 +33,8 @@ function staticVerdict(line, def) {
   if (enchant && enchantSupported(enchant[1])) return 'auto';
   // "Threshold — This creature gets +1/+1 and has deathtouch as long as there are seven or more cards in your graveyard.":
   // read by combat.js conditionalSelf for these conditions.
-  const cond = text.replace(/\([^()]*\)/g, '').trim().match(/^(?:[A-Z][a-z]+(?: [a-z]+)? — )?(?:This creature|~|[A-Z][^ ]*(?: [A-Z][^ ]*)*) (?:gets [+-]\d+\/[+-]\d+(?: and has [a-z ,]+?)?|has [a-z ,]+?) as long as (.+?)\.?$/);
-  if (cond && /^(there are \w+ or more cards in your graveyard|there are \w+ or more card types among cards in your graveyard|you control \w+ or more (?:artifacts|creatures|enchantments|lands)|you have no cards in hand)$/i.test(cond[1])) return 'auto';
+  const cond = text.replace(/\([^()]*\)/g, '').trim().match(/^(?:[A-Z][a-z]+(?: [a-z]+| \d+)? — )?(?:This creature|~|[A-Z][^ ]*(?: [A-Z][^ ]*)*) (?:gets [+-]\d+\/[+-]\d+(?: and has [a-z ,]+?)?|has [a-z ,]+?) as long as (.+?)\.?$/);
+  if (cond && /^(there are \w+ or more cards in your graveyard|there are \w+ or more card types among cards in your graveyard|there are \w+ or more permanent cards in your graveyard|\w+ or more nonland permanents entered the battlefield under your control this turn|you control \w+ or more (?:artifacts|creatures|enchantments|lands)|you have no cards in hand)$/i.test(cond[1])) return 'auto';
   // Reminder text is not rules text: "Encore {3}{R} (… create a token copy …)" is the keyword Encore, not "create".
   const words = text.replace(/\([^()]*\)/g, '').trim().split(/\s*,\s*/);
   const terms = words.map(w => KEYWORDS.find(k => new RegExp(`^${k.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(w)));
@@ -117,8 +117,9 @@ for (const [rank, card] of cards.entries()) {
   }
   const gaps = [], unverified = [];
   // Triggered and activated effects: the game's own fallbacks decide (see effectRunsByItself).
-  const runs = new Set([...(report.triggers || []).filter(t => t.fires !== false && effectRunsByItself(t.effect, def.name)).map(t => `Trigger: ${t.text}`),
-    ...(report.activated || []).filter(a => effectRunsByItself(a.ability?.effect, def.name)).map(a => `Activated: ${a.ability.text}`)]);
+  // (noAmount: "that many" with no amount to read, abilities.js: the fallback would read 0 too.)
+  const runs = new Set([...(report.triggers || []).filter(t => t.fires !== false && !t.noAmount && effectRunsByItself(t.effect, def.name)).map(t => `Trigger: ${t.text}`),
+    ...(report.activated || []).filter(a => !a.noAmount && effectRunsByItself(a.ability?.effect, def.name)).map(a => `Activated: ${a.ability.text}`)]);
   for (const u of report.unsupported.filter(x => !runs.has(x))) {
     if (u.startsWith('Static: ')) {
       const v = staticVerdict(u, def);

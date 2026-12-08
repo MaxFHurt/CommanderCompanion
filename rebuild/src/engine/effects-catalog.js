@@ -1090,8 +1090,9 @@ export function compileCatalogSequence(clauses, i, { sourceName, parts = [] }) {
       || s.match(/^(?:Until (end of turn|the end of your next turn),? )?you may (play|cast) (lands and cast spells|spells) from among (?:them|those cards|the exiled cards)(?: this turn| until (end of turn|the end of your next turn))?( without paying (?:its|their) mana costs?)?\.?$/i);
     if (!p) {
       // Just exiled (Necropotence, Mystic Forge): no permission to play it.
-      if (choose || libPlayer) return null;
-      return { part: { effects: [{ kind: 'impulse', amount, until: 'none', noPermission: true }], requirements: [], unsupported: [] }, consumed: 1 };
+      if (choose) return null;
+      // Another player's card with no recognised permission: only when a later "you may cast …" sentence reads (b114-permit post-check).
+      return { part: { effects: [{ kind: 'impulse', amount, until: 'none', noPermission: true, libPlayer }], requirements: libPlayerReq ? [libPlayerReq] : [], unsupported: [] }, consumed: 1 };
     }
     const until = /as long as/i.test(s) ? 'forever' : /next turn/i.test(p[1] || p[4] || '') ? 'next-turn' : 'turn';
     const bind = choose ? `impulse${i}` : null;
@@ -1255,12 +1256,13 @@ export function applyCatalogSequenceEffect(game, controllerId, effect, bindings,
       const moved = moveCard(game, id, 'exile', { onEvent: emit });
       if (!effect.noPermission && (!chosen || chosen.has(id))) moved.card.playPermission = { playerId: controllerId, until: effect.until, grantedTurn: game.turnNumber, castOnly: !!effect.castOnly, free: !!effect.free };
       // Another player's card: kept with your exiled cards so you can cast it (it still belongs to its owner).
-      if (libOwner.playerId !== controllerId) {
+      if (libOwner.playerId !== controllerId && !effect.noPermission) {
         const at = libOwner.deck.exile.indexOf(moved.card);
         if (at >= 0) { libOwner.deck.exile.splice(at, 1); controller.deck.exile.push(moved.card); }
       }
     }
     bindings.lastMoved = ids; bindings.lastCreated = [];
+    if (ids.length === 1) { const d1 = definitionFor(game, locateCardInGame(game, ids[0])?.card); bindings.__lastManaValue = Math.max(0, Number(d1?.manaValue ?? d1?.cmc ?? 0)); }   // "loses life equal to its mana value" (Phase 14)
     notes.push(`${controller.displayName} exiles ${ids.map(nameOf).join(', ') || 'nothing'}${ids.length ? ` and may ${effect.castOnly ? 'cast' : 'play'} ${chosen ? 'the chosen card' : ids.length === 1 ? 'it' : 'them'} ${effect.until === 'next-turn' ? 'until the end of their next turn' : 'this turn'}` : ''}.`);
     return true;
   }

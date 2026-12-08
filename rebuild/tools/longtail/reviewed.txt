@@ -55,6 +55,7 @@ Arlinn Kord // Arlinn, Embraced by the Moon
 Armageddon Clock
 Armor of Shadows
 Armor of Thorns
+Armory Mice
 Ashnod's Battle Gear
 Assault on Osgiliath
 Attended Healer
@@ -73,6 +74,7 @@ Balthier and Fran
 Balthor the Stout
 Barkshell Blessing
 Barrin, Tolarian Archmage
+Basking Capybara
 Basri, Tomorrow's Champion
 Bast, Panther Goddess
 Battle Cry Goblin
@@ -121,6 +123,7 @@ Bottle-Cap Blast
 Boundary Lands Ranger
 Brallin, Skyshark Rider
 Brambleguard Veteran
+Branch of Vitu-Ghazi
 Brand
 Brass's Tunnel-Grinder // Tecutlan, the Searing Rift
 Brightling
@@ -130,6 +133,7 @@ Brimstone Vandal
 Bronzebeak Foragers
 Broodrage Mycoid
 Brotherhood's End
+Bruse Tarl, Roving Rancher
 Brutal Deceiver
 Brutal Nightstalker
 Bubble Snare
@@ -163,6 +167,7 @@ Carnage Gladiator
 Casey Jones, Asphalt Hooligan
 Castle Doom
 Catapult Fodder // Catapult Captain
+Caves of Chaos Adventurer
 Cecily, Haunted Mage
 Celestus Sanctifier
 Cephalid Illusionist
@@ -174,6 +179,7 @@ Chandra, the Firebrand
 Channel the Suns
 Channeled Dragonfire
 Chaos Shrine's Black Crystal
+Chaos Wand
 Chaoslace
 Charging Hooligan
 Chieftain en-Dal
@@ -201,6 +207,7 @@ Come Back Wrong
 Commandeer
 Commencement of Festivities
 Component Collector
+Component Pouch
 Confound
 Connecting the Dots
 Consulate Surveillance
@@ -234,6 +241,7 @@ Dawn Evangel
 Dawn of a New Age
 Daydream
 Daze
+Dazzling Sphinx
 Deadeye Rig-Hauler
 Deadeye Tormentor
 Deadly Designs
@@ -265,6 +273,7 @@ Desert's Hold
 Deserter's Quarters
 Desolation Angel
 Desperate Futurescribe
+Didact Echo
 Dig Up
 Dinosaur Stampede
 Dire Tactics
@@ -273,12 +282,14 @@ Dirgur Focusmage // Braingeyser
 Disdainful Stroke
 Disrupting Shoal
 Disturbing Plot
+Diviner Spirit
 Doc Ock's Tentacles
 Doctor Doom
 Doctor Doom, King of Latveria
 Domestication
 Dominator Drone
 Domineer
+Donatello, Rad Scientist
 Dormant Grove // Gnarled Grovestrider
 Double Jump // Flying Kick
 Doublecast
@@ -321,6 +332,7 @@ Eight-and-a-Half-Tails
 Elanor Gardner
 Elderscale Wurm
 Electric Eel
+Elemental Mascot
 Elrond, Lord of Rivendell
 Elvish Hydromancer
 Elvish Warmaster
@@ -357,6 +369,7 @@ Excavation
 Excavation Elephant
 Exdeath, Void Warlock // Neo Exdeath, Dimension's End
 Experimental Frenzy
+Exploratory Mission
 Extractor Demon
 Extricator of Sin // Extricator of Flesh
 Ezuri, Renegade Leader
@@ -382,6 +395,7 @@ Fear of Missing Out
 Fear of the Dark
 Feast on the Fallen
 Feign Death
+Fell Horseman // Deathly Ride
 Feral Deceiver
 Feral Hydra
 Festercreep
@@ -395,6 +409,7 @@ Fire Nation Raider
 Fireblast
 Firedrinker Satyr
 Firemane Angel
+Firemind Vessel
 Fires of Mount Doom
 Firmament Sage
 First Response
@@ -428,11 +443,13 @@ Foundry Street Denizen
 Fractal Tender
 Frantic Salvage
 Frightshroud Courier
+Frilled Cave-Wurm
 Frontline War-Rager
 Frost Bite
 Fury of the Horde
 Gaea's Courser
 Gaea's Might
+Gallant Pie-Wielder
 Gallia, Tragic Host
 Galvanic Iteration
 Gandalf's Sanction
@@ -473,6 +490,7 @@ Gorging Vulture
 Goring Ceratops
 Gowron, Eager for Battle
 Grafted Butcher
+Grand Ball Guest
 Grasp of Fate
 Grave Researcher // Reanimate
 Grave Venerations
@@ -489,6 +507,8 @@ Grub, Storied Matriarch // Grub, Notorious Auntie
 Gruul Charm
 Gruul Scrapper
 Gríma Wormtongue
+Gríma, Saruman's Footman
+Guild Globe
 Guinan, Ancient Advisor
 Gunner Conscript
 Gush
@@ -505,6 +525,7 @@ Hapatra's Mark
 Harbinger of the Hunt
 Harmonized Trio // Brainstorm
 Harvestrite Host
+Haste Magic
 Hate Weaver
 Havengul Laboratory // Havengul Mystery
 Haytham Kenway
@@ -528,6 +549,7 @@ Heron's Grace Champion
 Hexhaven Battalion
 Hexhaven Dueling Arena
 Hidden Strings
+Hidetsugu and Kairi
 High Score
 Hired Hexblade
 Hisoka's Guard
@@ -535,6 +557,7 @@ Hobgoblin Captain
 Hollowborn Barghest
 Hollowsage
 Homarid
+Homesickness
 Honored Crop-Captain
 Hostile Hostel // Creeping Inn
 Hotshot Investigators
@@ -559,6 +582,7 @@ Imaginary Pet
 Immard, the Stormcleaver
 Impatience
 Impending Disaster
+Impossible Inferno
 Inaction Injunction
 Inexorable Blob
 Inferno Hellion
@@ -566,18 +590,21 @@ Infinite Coursework
 Infinite Hourglass
 Ingris Stingerquill
 Inner-Flame Igniter
+Inquisitor Eisenhorn
 Inquisitorial Rosette
 Inscribed Tablet
 Inside Source
 Inspired Skypainter // Maestro's Gift
 Inspirited Vanguard
 Intervene
+Inti, Seneschal of the Sun
 Into the Night
 Intrepid Outlander
 Intrepid Provisioner
 Invasive Maneuvers
 Inventive Wingsmith
 Invigorate
+Involuntary Cooldown
 Invulnerability
 Iridescent Tiger
 Iron Lad, Diverging Destiny
@@ -667,6 +694,7 @@ Littjara Kinseekers
 Living History
 Lluwen, Exchange Student // Pest Friend
 Long Road Home
+Lonis, Genetics Expert
 Loran's Escape
 Lord Jyscal Guado
 Lord of the Accursed
@@ -688,6 +716,7 @@ Mammoth Bellow
 Mana Bloom
 Mana Leech
 Mana Skimmer
+Manamorphose
 Manic Scribe
 Manifold Mouse
 Manor Gargoyle
@@ -705,6 +734,7 @@ Mask of Intolerance
 Massacre Girl, Most Wanted
 Matca Rioters
 Maze's Mantle
+Mazzy, Truesword Paladin
 Meltdown
 Memory Sluice
 Mental Vapors
@@ -722,6 +752,7 @@ Might of Old Krosa
 Miles O'Brien, Transporter Ops
 Militia's Pride
 Mind Harness
+Mind's Dilation
 Mindmelter
 Mindseeker Oculus
 Mindslicer
@@ -743,12 +774,14 @@ Monoist Circuit-Feeder
 Moonbow Illusionist
 Moonlight Geist
 Moonstone Harbinger
+Moonstone, Harsh Mistress
 Moria Scavenger
 Mortal Combat
 Mouse Trapper
 Mr. Foxglove
 Ms. Bumbleflower
 Multiform Wonder
+Murderous Rider // Swift End
 Mutilate
 Myojin of Night's Reach
 Mysterious Limousine
@@ -759,6 +792,7 @@ Nalathni Dragon
 Nantuko Shaman
 Narcolepsy
 Narset's Rebuke
+Narset, Enlightened Master
 Nasty End
 Nath of the Gilt-Leaf
 Nautiloid Ship
@@ -796,6 +830,7 @@ Olivia's Wrath
 Omenpath Journey
 On Thin Ice
 Oona's Prowler
+Opera Love Song
 Oran-Rief Recluse
 Ordeal of Erebos
 Ordeal of Heliod
@@ -807,6 +842,7 @@ Orim's Cure
 Ornate Kanzashi
 Otepec Huntmaster
 Otherworldly Journey
+Outlaws' Fury
 Overwrite the Multiverse
 Ovinize
 Oviya, Automech Artisan
@@ -838,6 +874,7 @@ Pigment Storm
 Pilgrim of Justice
 Pilgrim of Virtue
 Pious Kitsune
+Piper Wright, Publick Reporter
 Pippin, Warden of Isengard
 Pirate's Cutlass
 Pixie Illusionist
@@ -956,6 +993,7 @@ Rulik Mons, Warren Chief
 Rumbleweed
 Rumor Gatherer
 Runaway Steam-Kin
+Rundvelt Hordemaster
 Rune of Protection: Black
 Rune of Protection: Blue
 Rune of Protection: Green
@@ -1015,6 +1053,7 @@ Seed Spark
 Seedglaive Mentor
 Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel
 Septic Rats
+Sergeant John Benton
 Sergeant-at-Arms
 Serpent's Soul-Jar
 Serrated Arrows
@@ -1115,6 +1154,7 @@ Stensia Uprising
 Stingerquill Charm
 Stingerquill Voxmancer // Vicious Verse
 Stinging Cave Crawler
+Stolen Goods
 Stolen Identity
 Storm Fleet Arsonist
 Storm Fleet Spy
@@ -1126,6 +1166,7 @@ Streambed Aquitects
 Strength in Numbers
 Strider, Ranger of the North
 Striding Shotcaller // Run the Play
+Succumb to the Cold
 Suki, Kyoshi Warrior
 Sultai Flayer
 Summary Judgment
@@ -1170,11 +1211,13 @@ Tempest Owl
 Terisiare's Devastation
 Terminus
 Territorial Allosaurus
+Territorial Bruntar
 Territorial Kavu
 Territorial Maro
 Tezzeret's Gatebreaker
 Thalakos Dreamsower
 The Black Arrow
+The Cauldron of Eternity
 The Celestus
 The Darkness Crystal
 The Destined Warrior
@@ -1228,6 +1271,7 @@ Town Greeter
 Tracker
 Tragic Banshee
 Tragic Fall
+Traitorous Greed
 Traitorous Instinct
 Transcendent Archaic
 Trapped in the Tower
@@ -1238,14 +1282,17 @@ Tribal Unity
 Tributary Vaulter
 Tromp the Domains
 Trynn, Champion of Freedom
+Tuinvale Guide
 Tuktuk the Explorer
 Tunnel Ignus
 Turf Wound
 Turn to Slag
+Twisted Riddlekeeper
 Ty Lee, Chi Blocker
 Tyvar, the Pummeler
 U.S.S. Reliant, From Hell's Heart
 Ulvenwald Observer
+Umbris, Fear Manifest
 Underworld Sentinel
 Undying Malice
 Unending Whisper
@@ -1347,6 +1394,7 @@ Witch's Vengeance
 Witherscale Wurm
 Wolf Strike
 Woodwork Prodigy // Soul Tether
+Worf, Defiant Commander
 Wrap in Flames
 Wretched Camel
 Wrinkly Monkey Shenanigans
@@ -1355,11 +1403,13 @@ Wurmweaver Coil
 Xantcha, Sleeper Agent
 Xantid Swarm
 Xathrid Slyblade
+Xyris, the Writhing Storm
 Yavimaya Bloomsage // Channel
 Yavimaya Iconoclast
 Yavimaya Sojourner
 You're Not Alone
 Yuna, Hope of Spira
+Zask, Skittering Swarmlord
 Zealots en-Dal
 Zealous Persecution
 Zegana, Utopian Speaker

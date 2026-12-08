@@ -7,7 +7,7 @@ import { parseConditionB49, conditionHoldsB49 } from './effects-b49.js';
 import { parseConditionB110, conditionHoldsB110 } from './effects-b110.js';
 import { parseConditionB112, conditionHoldsB112 } from './effects-b112.js';
 import { parseConditionB113, conditionHoldsB113, setSourceNameB113 } from './effects-b113.js';
-import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114 } from './effects-b114.js';
+import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114 } from './effects-b114.js';
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
 import { parseSubject, subjectMatches } from './trigger-subject.js';
 import { effectivePower, effectiveToughness, lifeFixed } from './combat.js';
@@ -824,6 +824,10 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       notes.push(effect.scope === 'all' ? 'All combat damage is prevented this turn.' : effect.scope === 'you' ? `Combat damage to ${controller.displayName} is prevented this turn.` : effect.scope === 'by-card' ? 'Combat damage that creature would deal is prevented this turn.' : effect.scope === 'to-card' ? 'Combat damage to that creature is prevented this turn.' : 'Combat damage to and from that creature is prevented this turn.');
       continue;
     }
+    if (effect.kind === 'b114-permit') { applyPermitB114(game, controllerId, effect, bindings, notes); continue; }
+    if (effect.kind === 'b114-exile-until') { applyExileUntilB114(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }
+    if (effect.kind === 'b114-self-bottom') { applySelfBottomB114(game, bindings, notes, e => emit(bindings, e)); continue; }
+    if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
     if (effect.kind === 'return-self-hand') {
       let hit = locateCardInGame(game, bindings.sourceId);
       // Phase 14 (b114): "return it to its owner's hand" said by a permanent about the creature that just died (Koll), or about itself on
@@ -1634,6 +1638,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const color = effect.color || bindings[effect.colorBind || 'manaColor'];
       if (!['W', 'U', 'B', 'R', 'G', 'C'].includes(color))
         throw new Error('A legal mana color/type must be chosen.');
+      if (effect.distinct && new Set(effect.distinct.map(b => bindings[b])).size < effect.distinct.length) throw new Error('Choose different colors for each mana.');   // checked before any is added
       controller.mana.available[color] = Number(controller.mana.available[color] || 0) + amount;
       controller.mana.floating = controller.mana.floating || { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
       controller.mana.floating[color] = Number(controller.mana.floating[color] || 0) + amount;
@@ -2226,6 +2231,11 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   // "Exiled with" wordings (effects-linked.js) read before the older wordings misread them.
   if (/\ball other permanents with the same name\b/i.test(c) && /\bexile\b/i.test(c)) return { effects: [], requirements: [], unsupported: [c] };   // Detention Sphere: the other permanents with that name are not exiled by the older reading
   if (/\bexiled\b/i.test(c) && compileLinkedOnly(c, { sourceName, effects, requirements })) return { effects, requirements, unsupported };
+  // Phase 14 batch 2: a play permission for the cards just exiled (effects-b114.js).
+  { const pm = !NO_PERMIT_B114 && /^(?:until|for as long|you may (?:play|cast))/i.test(c) ? compilePermitB114(c) : null; if (pm) { effects.push(pm); return { effects, requirements, unsupported }; } }
+  { const eu = /exile cards from the top of|exiles cards from the top of/i.test(c) ? compileExileUntilB114(c, requirements.length) : null; if (eu) { effects.push(...eu.effects); requirements.push(...eu.requirements); return { effects, requirements, unsupported }; } }
+  { const rb = /on the bottom of .* in a random order/i.test(c) ? compileRestBottomB114(c) : null; if (rb) { effects.push(rb); return { effects, requirements, unsupported }; } }
+  { const mi = /that many|^put (?:it|this card) on the bottom|^add (?:two|three) mana /i.test(c) ? compileMiscB114(c, requirements.length) : null; if (mi) { effects.push(...mi.effects); requirements.push(...mi.requirements); return { effects, requirements, unsupported }; } }
   // Draw.
   if ((m = c.match(/^(You|Target player|Target opponent|Each player|Each opponent) draws? (a|an|one|two|three|four|five|six|seven|eight|nine|ten|X|cards? equal to the number of .+|cards? equal to the greatest power among .+|cards? equal to the greatest toughness among .+|that many cards?)(?: cards?)?\.?$/i))) {
     const scope = scopeFromSubject(m[1]);
@@ -3396,8 +3406,9 @@ function bridgePronoun(clause, parts, sourceName) {
 // Compiling is pure (the same text and name always give the same result), and the screen asks again and again, so
 // results are kept; each caller gets its own copy because some callers adjust the effects they receive.
 const COMPILE_CACHE = new Map();
+let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
-  const key = `${opts.sourceName || 'Effect'}\u0000${opts.allowGuidedFallback ? 1 : 0}\u0000${COMPILE_DEPTH > 0 ? 'n' : 't'}\u0000${text}`;
+  const key = `${opts.sourceName || 'Effect'}\u0000${opts.allowGuidedFallback ? 1 : 0}\u0000${COMPILE_DEPTH > 0 ? 'n' : 't'}${NO_PERMIT_B114 ? 'p' : ''}\u0000${text}`;
   let hit = COMPILE_CACHE.get(key);
   if (!hit) {
     hit = compileEffectTextUncached(text, opts);
@@ -3414,6 +3425,28 @@ export function compileEffectText(text, opts = {}) {
     if (COMPILE_DEPTH === 0 && hit.supported && JSON.stringify(hit.effects).includes('"b114-log"')) {
       const ok = hit.effects.every((e, i) => { const js = JSON.stringify(e); if (!js.includes('"b114-log"')) return true; const verbs = [...js.matchAll(/"kind":"b114-log","verb":"([a-z]+)"/g)].map(x => x[1]); return verbs.every(v => hit.effects.slice(0, i).some(x => VERB_EFFECTS_B114[v]?.test(x.kind))); });
       if (!ok) hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    }
+    // Phase 14 batch 2: "put the rest on the bottom" only after this text's own "exiles cards … until"; a permission needs an exile before it.
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'b114-rest-bottom')) {
+      const at = hit.effects.findIndex(e => e.kind === 'b114-rest-bottom');
+      if (!hit.effects.slice(0, at).some(e => e.kind === 'b114-exile-until')) hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    }
+    // Batch 2 review: an opponent's top cards exiled with no permission after it (Maralen: its own static decides what may be cast);
+    // a permission with a condition checked when playing ("you may play it if you control a Kavu"); two targets in one exile
+    // sentence read as one (The Spot).
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.effects.some((e, i) => e.kind === 'impulse' && e.noPermission && e.libPlayer && !hit.effects.slice(i + 1).some(x => x.kind === 'b114-permit'))
+      || (hit.effects.some(e => e.kind === 'b114-permit') && /you may (?:play|cast) [^.]*\bif you control\b/i.test(String(text)))
+      || (/\bexile (?:up to one )?target [^.]*? and (?:up to one )?target /i.test(String(text)) && hit.requirements.filter(q => /target/.test(q.kind)).length < 2)))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'b114-self-bottom') && !(hit.effects[0].kind === 'b114-self-bottom' || (hit.effects[0].kind === 'condition' && hit.effects[1]?.kind === 'b114-self-bottom')))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };   // "it" after another instruction is that instruction's card
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'b114-permit')) {
+      const at = hit.effects.findIndex(e => e.kind === 'b114-permit');
+      if (!hit.effects.slice(0, at).some(e => /exile|impulse|b114-exile-until|zone-each/.test(e.kind) || (e.kind === 'dig' && (e.picks || []).some(p => /exile/.test(p.to || ''))))) {
+        // Not after an exile: read the text again the way it was read before batch 2 (Tablet of Discovery's "mill a card. You may play that card").
+        NO_PERMIT_B114 = true;
+        try { hit = compileEffectTextUncached(text, opts); } finally { NO_PERMIT_B114 = false; }
+      }
     }
     // Phase 14: "If excess damage was dealt … this way, create that many …" counts the excess, not the trigger's amount.
     if (hit.supported && hit.effects.some(e => e.kind === 'condition' && e.test === 'b114-way-excess')) {

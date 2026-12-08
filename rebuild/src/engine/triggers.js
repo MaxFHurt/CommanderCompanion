@@ -616,6 +616,17 @@ function triggerMatches(game, row, ability, event) {
   }
   return false;
 }
+/** "Whenever you attack with one or more (legendary) creatures, create that many …" (Rabble Rousing, Amazing Alliance): the event's
+ *  amount is how many of those creatures attack. */
+function attackCountB114(game, ability, event) {
+  if (event.type !== 'attackers-declared' || event.amount != null) return null;
+  const m = String(ability.trigger || ability.text || '').match(/^Whenever you attack with one or more ((?:[a-z]+ )*?)creatures\b/i);
+  if (!m) return null;
+  const words = m[1].trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const n = (event.attackers || []).filter(id => { const d = defFor(game, findAnyCard(game, id)?.card); return words.every(w => String(d?.typeLine || '').toLowerCase().includes(w)); }).length;
+  return { ...structuredClone(event), amount: n };
+}
+const BATCH_TYPES = new Set(['discard', 'enters-battlefield', 'put-into-graveyard']);
 export function collectTriggers(game, event) {
   const out = [];
   const seen = new Set();
@@ -623,6 +634,17 @@ export function collectTriggers(game, event) {
     for (const ability of [...(row.zone === 'exile' && row.card.suspended && !row.lastKnown ? [] : parseTriggeredAbilities(row.definition)), ...keywordTriggers(game, row, event)]) {
       if (!ability.builtin && !triggerMatches(game, row, ability, event))
         continue;
+      // Phase 14 batch 2: "Whenever you discard one or more cards / one or more tokens you control enter / one or more creature cards are
+      // put into your graveyard": the game sends one event per card, so the cards of one action join the trigger still waiting to go on
+      // the stack (its event.amount counts them: "that many") instead of triggering again.
+      // Only where the effect counts them ("that many") or doesn't name them (Inti: "exile the top card of your library"): a trigger
+      // about each card ("put a +1/+1 counter on it", "return those cards") still fires per card.
+      const oneOrMore = BATCH_TYPES.has(event.type) && /\bone or more\b/i.test(String(ability.trigger || ability.text || '').split(',')[0])
+        && (/\bthat (?:many|much)\b/i.test(String(ability.effect || '')) || !/"(?:bind|[a-zA-Z]+Bind)":"(?:eventCard|thatCard|eventLast|eventLinked)"|"eventCard"/.test(JSON.stringify((ability.compiled || compileEffectText(ability.effect, { sourceName: row.definition?.name || 'Triggered ability' })).effects || [])));
+      if (oneOrMore) {
+        const waiting = (game.pendingTriggers || []).find(r => r.sourceId === row.card.instanceId && r.abilityId === ability.id && r.event?.type === event.type && !r.onStack);
+        if (waiting) { waiting.event.amount = Number(waiting.event.amount || 1) + 1; continue; }
+      }
       const turnKey = `${ability.id}:${Number(game.turnNumber || 0)}`;
       row.card.triggerFireLedger = row.card.triggerFireLedger || {};
       if (ability.oncePerTurn && row.card.triggerFireLedger[turnKey])
@@ -634,7 +656,7 @@ export function collectTriggers(game, event) {
       if (ability.oncePerTurn)
         row.card.triggerFireLedger[turnKey] = true;
       const compiled = ability.compiled || (ability.modes?.length ? { supported: true, effects: [], requirements: [], unsupported: [] } : compileEffectText(ability.effect, { sourceName: row.definition?.name || 'Triggered ability' }));
-      out.push({ id: `trigger:${Date.now()}:${Math.random()}`, controllerId: row.player.playerId, sourceId: row.card.instanceId, sourceDefinitionId: row.card.definitionId, sourceName: row.definition?.name || 'Card', abilityId: ability.id, abilityText: ability.text, effectText: ability.effect, modal: ability.modes?.length ? { modes: ability.modes, uniquePerTurn: !!ability.uniquePerTurn } : null, compiled, event: structuredClone(event), createdAt: new Date().toISOString(), ...(ability.special ? { special: ability.special, madnessCost: ability.madnessCost || null } : {}) });
+      out.push({ id: `trigger:${Date.now()}:${Math.random()}`, controllerId: row.player.playerId, sourceId: row.card.instanceId, sourceDefinitionId: row.card.definitionId, sourceName: row.definition?.name || 'Card', abilityId: ability.id, abilityText: ability.text, effectText: ability.effect, modal: ability.modes?.length ? { modes: ability.modes, uniquePerTurn: !!ability.uniquePerTurn } : null, compiled, event: oneOrMore && event.amount == null ? { ...structuredClone(event), amount: 1 } : attackCountB114(game, ability, event) ?? structuredClone(event), createdAt: new Date().toISOString(), ...(ability.special ? { special: ability.special, madnessCost: ability.madnessCost || null } : {}) });
     }
   out.push(...designationTriggers(game, event));
   return out;

@@ -1,6 +1,6 @@
 import { withOverlay } from './overlay.js';
 import { evaluateLosses } from './rules.js';
-import { clearCastState, applyEffects } from './effects.js';
+import { clearCastState, applyEffects, parseCondition, conditionHolds } from './effects.js';
 import { regenerates } from './effects-catalog.js';
 import { damageAmount, lifeGainAmount, graveyardDestination } from './replacements.js';
 import { shieldFitsB111 } from './effects-b111.js';
@@ -99,6 +99,9 @@ function controllerCond(game, card, text) {
   if ((m = text.match(/^you control (\w+) or more (artifacts|creatures|enchantments|lands)$/i))) return (p.deck?.battlefield || []).filter(c => new RegExp(`\\b${m[2].replace(/s$/, '')}\\b`, 'i').test(definition(game, c)?.typeLine || '')).length >= (counts[m[1].toLowerCase()] ?? Number(m[1]));
   if (/^you have no cards in hand$/i.test(text)) return !(p.deck?.hand || []).length;
   if (/^you have the city'?s blessing$/i.test(text)) return !!p.citysBlessing;   // Ascend
+  // Phase 14 batch 2: Descend ("four or more permanent cards in your graveyard") and Celebration ("two or more nonland permanents entered …").
+  if ((m = text.match(/^there are (\w+) or more permanent cards in your graveyard$/i))) return (p.deck?.graveyard || []).filter(c => /\b(?:Artifact|Battle|Creature|Enchantment|Land|Planeswalker)\b/.test(String(definition(game, c)?.typeLine || '').split('—')[0])).length >= (counts[m[1].toLowerCase()] ?? Number(m[1]));
+  if (/ entered (?:the battlefield )?under your control this turn$/i.test(text)) { const c = parseCondition(text); return c?.test === 'b113-entered' ? !!conditionHolds(game, p.playerId, c, { sourceId: card.instanceId }) : false; }
   return false;
 }
 function conditionalSelf(game, card, def) {
@@ -106,7 +109,7 @@ function conditionalSelf(game, card, def) {
   if (!game || !card) return out;
   const name = String(def?.name || '').split(',')[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   for (const line of String(def?.oracleText || '').split('\n')) {
-    const m = line.replace(/\([^()]*\)/g, '').trim().match(new RegExp(`^(?:[A-Z][a-z]+(?: [a-z]+)? — )?(?:This creature|~${name ? `|${name}` : ''}) (?:gets ([+-]\\d+)\\/([+-]\\d+)(?: and has ([a-z ,]+?))?|has ([a-z ,]+?)) as long as (.+?)\\.?$`, 'i'));
+    const m = line.replace(/\([^()]*\)/g, '').trim().match(new RegExp(`^(?:[A-Z][a-z]+(?: [a-z]+| \\d+)? — )?(?:This creature|~${name ? `|${name}` : ''}) (?:gets ([+-]\\d+)\\/([+-]\\d+)(?: and has ([a-z ,]+?))?|has ([a-z ,]+?)) as long as (.+?)\\.?$`, 'i'));
     if (!m || !controllerCond(game, card, m[5])) continue;
     out.power += Number(m[1] || 0); out.toughness += Number(m[2] || 0);
     out.keywords.push(...String(m[3] || m[4] || '').split(/,\s*(?:and\s+)?|\s+and\s+/).map(x => x.trim().toLowerCase()).filter(Boolean));

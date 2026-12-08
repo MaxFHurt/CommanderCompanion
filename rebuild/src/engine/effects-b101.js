@@ -814,6 +814,7 @@ export function applyB101(game, controllerId, effect, bindings, notes) {
         H.emit(bindings, { type: 'discard', playerId: controller.playerId, sourceId: card.instanceId, definitionId: card.definitionId, typeLine: definitionFor(game, card)?.typeLine || '' });
       }
       bindings.discardedThisWay = Number(bindings.discardedThisWay || 0) + names.length;
+      if (effect.kind === 'b101-discard-chosen') bindings.thatMany = names.length;   // "Discard any number of cards, then draw that many cards" (Phase 14 batch 2: read the trigger's amount before)
       if (effect.kind === 'b101-discard-chosen') { notes.push(names.length ? `${controller.displayName} discards ${names.join(', ')}.` : `${controller.displayName} discards nothing.`); return true; }
       if (names.length) { notes.push(`${controller.displayName} discards ${names[0]} to keep it.`); return true; }
       notes.push(...H.applyEffectsUnsafe(game, controllerId, [{ kind: 'sacrifice', bind: 'sourceId', soft: true }], bindings));

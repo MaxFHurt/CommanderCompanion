@@ -5,6 +5,31 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 2 (8 Dec, branch claude/project-thread-049nky, not live)
+
+Owner, 8 Dec 19:23 UTC: "Yes" (batch 2), plus the approved idea "that many" re-check (ideas/thatmanycheck).
+Whole catalog (same 32,309 cards): **24,500 → 24,540 automatic** (+50 newly automatic, every one's compiled effects read; 10 that
+were counted automatic but misread go back to by hand). The remaining long tail is one-off wordings, so this batch is small.
+New in `src/engine/effects-b114.js`: play permissions after exiling ("Until end of turn, you may cast that card without paying its
+mana cost", "you may cast noncreature spells from among those cards", "until the end of your next turn"), "exiles cards from the top
+of their library until they exile a nonland card", "put the rest on the bottom in a random order" (Stolen Goods, Gríma, Chaos Wand,
+Narset, Territorial Bruntar …); tap up to N targets + "put a stun counter on each of them"; "investigate that many times", "you and
+that player each draw that many cards", "add two mana of different colors / in any combination / of any one color", "put it on
+the bottom of its owner's library" (Murderous Rider, The Cauldron of Eternity, Zask). Descend N / Celebration "this creature gets …
+as long as …" (combat.js; Basking Capybara, Grand Ball Guest …). "… and mana of any type can be spent" (Hostage Taker, Daxos, Court of
+Locthwain) stays by hand: casting.js would need a change outside the Phase 14 allowance.
+"That many" re-check of cards already automatic (idea thatmanycheck): "Whenever you discard one or more cards / one or more tokens
+enter / one or more creature cards are put into your graveyard" fired once per card with amount 0; now the cards of one action join
+the waiting trigger and count (Cryptcaller Chariot, Woodland Champion, Voracious Brood, Rielle; Inti exiles once per discard action).
+"Whenever you attack with one or more (legendary) creatures, … that many" counts them (Rabble Rousing, Amazing Alliance). "Remove all
+charge counters: it deals that much damage" read 0 (Relic Amulet; Geistflame Reservoir and Ant-Man's "any number of" counters were
+not removed at all). "Discard any number of cards, then draw that many" drew 0 (Into the Night, Illuminate History). Back to by hand:
+spells, casts, deaths and step triggers that have no amount to read (Foul-Tongue Shriek, Acolyte's Reward, Vengeful Archon, Myr
+Incubator, Voracious Bibliophile, Imminent Doom, Reyhan, Valakut Exploration, Tellah) and Don & Leo (two targets read as one).
+- **Tests** (cloud): tests/node/b114.mjs 85/85, catalog 731/731, mechanics 102/102, game 282/282, b113 168/168, practice 25/25,
+  smoke 6/6, tracker 20/20, rules-server 27/27, rewards pass, soak 40 x3 0 problems. Full audit compared both ways with batch 1;
+  compiled effects of all 24,500 already-automatic cards diffed against batch 1 and read (23 changed). freeze-check ok.
+
 ## Card rules long tail, Phase 14 batch 1 (8 Dec, branch claude/project-thread-049nky, not live)
 
 Owner, 8 Dec 15:08 UTC: "You can continue the roadmap in small batches" (post-1.0 Phase 14, check-in after each batch).
@@ -50,7 +75,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.129 = **version 1.0** (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 24,500 of 32,309 (about 76%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 1, branch, not live). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 24,540 of 32,309 (about 76%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 2, branch, not live). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

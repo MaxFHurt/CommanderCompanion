@@ -10,7 +10,7 @@
 //   scry/surveil, loyalty abilities, life lost per player, damage to players, sacrificed type lines, cards put into graveyards,
 //   counters put on permanents) and the previous turn's tally is kept as game.prevTurnTally.
 // - "you control …": a descriptor (parseDescB113) with riders ("with a +1/+1 counter on it", "named X", "other than this …").
-import { numberFromText, locateCardInGame, definitionFor, parseCondition, conditionHolds as conditionHoldsAny } from './effects.js';
+import { numberFromText, locateCardInGame, definitionFor, parseCondition, conditionHolds as conditionHoldsAny, moveCard } from './effects.js';
 import { effectivePower, effectiveToughness } from './combat.js';
 import { parseDescB113, fitsTypeLineB113, normalizeSelfB113 } from './effects-b113.js';
 
@@ -538,6 +538,19 @@ const THAT_KINDS = { count: /^(?:mill|discard|discard-hand|draw|sacrifice-many|e
 /** "Sacrifice any number of creatures. Draw that many cards." — "that many" is what the instruction just before did. */
 export function compileB114Sequence(clauses, i, { sourceName, parts = [], compile }) {
   const c0 = String(clauses[i] || '').replace(/\([^()]*\)/g, '').trim();
+  // "Tap up to two target creatures. Put a stun counter on each of them." (Rime Chill, Succumb to the Cold, Donatello)
+  { const c1 = String(clauses[i + 1] || '').replace(/\([^()]*\)/g, '').trim(), sm = c1.match(/^Put (a|an|one|two|three) ([a-z+\-\/\d]+) counters? on each of them\.?$/i);
+    if (sm && /^Tap (?:up to|one or) (?:one|two|three|four|five) target /i.test(c0)) {
+      const oneOr = /^Tap one or /i.test(c0);
+      const r = compile(c0.replace(/^Tap one or /i, 'Tap up to '), { sourceName });
+      const q = (r.requirements || []).find(x => x.kind === 'multi-target');
+      if (r.supported && !r.unsupported.length && q && r.effects.length === 1 && r.effects[0].kind === 'tap-many' && r.effects[0].bind === q.bind) {
+        const n = { a: 1, an: 1, one: 1, two: 2, three: 3 }[sm[1].toLowerCase()];
+        const reqs = r.requirements.map(x => x === q && oneOr ? { ...x, min: 1, label: x.label.replace(/^Choose up to /, 'Choose 1 or ') } : x);
+        return { part: { effects: [...r.effects, { kind: 'b101-each-bound', bind: q.bind, effects: [{ kind: 'counter', bind: '__each', counter: sm[2].toLowerCase(), amount: n }] }], requirements: reqs, unsupported: [] }, consumed: 2 };
+      }
+    }
+  }
   if (i === 0 || !/\bthat (?:many|much)\b/i.test(c0) || /\bX\b/.test(clauses.join(' ')) || /\bthat many (?:times|plus|minus)\b|\btwice that\b/i.test(c0)) return null;
   const prevFx = parts.length ? (parts[parts.length - 1].effects || []) : [];
   const last = prevFx.filter(e => e.kind !== 'condition' && e.kind !== 'set-x').slice(-1)[0];
@@ -552,4 +565,161 @@ export function compileB114Sequence(clauses, i, { sourceName, parts = [], compil
   if (!r.supported || r.unsupported.length || !r.effects.length) return null;
   if ((r.requirements || []).some(q => ['amount', 'max', 'min', 'total'].some(k => String(q[k]).toUpperCase() === 'X'))) return null;   // a choice made before it resolves can't know the count
   return { part: { effects: [{ kind: 'set-x', amount: { kind: 'b114-prev', what } }, ...r.effects], requirements: (r.requirements || []).filter(q => !(q.kind === 'number' && q.bind === 'X')), unsupported: [] }, consumed: 1 };
+}
+
+// ---- Phase 14 batch 2: single-sentence wordings (hooked early in effects.js compileSingleClauseRaw) ----
+const PERMIT_WHO = "(that card|those cards|it|them|the exiled cards?|cards exiled this way|the cards exiled this way|that spell)";
+const PERMIT_LAST = "(?:it|they|that card|those cards|the exiled cards?) remains? exiled";
+const PERMIT_ANY = /,? and (?:mana of any type can be spent to cast (?:that spell|it|them|those spells)|you may spend (?:colorless )?mana as though it were mana of any (?:color|type) to cast (?:that spell|it|them|those spells))$/i;
+/** "You may cast that card for as long as it remains exiled, and mana of any type can be spent to cast that spell." (Hostage Taker,
+ *  Gonti), "Until the end of your next turn, you may play cards exiled this way." (Hex Magic), "You may cast that card without paying
+ *  its mana cost." (Stolen Goods): a play permission for the cards the previous instruction exiled. */
+export function compilePermitB114(c) {
+  let t = String(c || '').trim().replace(/\.$/, '');
+  let anyMana = false;
+  // "… and mana of any type can be spent to cast that spell" (Hostage Taker, Gonti): casting.js would still ask for the coloured
+  // mana, and it is outside the Phase 14 allowance (V4/freeze-check.sh), so these stay by hand until the owner allows it.
+  if (PERMIT_ANY.test(t)) return null;
+  let until = null, m;
+  const lead = t.match(new RegExp(`^(Until end of turn|Until the end of your next turn|Until your next end step|For as long as ${PERMIT_LAST}),\\s*`, 'i'));
+  if (lead) { until = lead[1]; t = t.slice(lead[0].length); }
+  let alts = null;
+  // "you may cast noncreature spells from among those cards" / "play lands and cast spells from among them": a filtered permission.
+  const among = t.match(new RegExp(`^you may (play lands and cast|cast) ((?:[a-z, -]+? )?)spells from among (?:them|those cards|the exiled cards|those exiled cards|cards exiled this way)(?: (this turn|until end of turn|until the end of your next turn|until your next end step|for as long as ${PERMIT_LAST}))?(?: (without paying (?:its|their) mana costs?))?(?: (this turn|for as long as ${PERMIT_LAST}))?$`, 'i'));
+  if (among) {
+    if (among[2].trim()) { alts = parseDescB113(`${among[2].trim().replace(/ and /g, " or ")} card`); if (!alts) return null; }
+    m = [among[0], /lands/i.test(among[1]) ? 'play' : 'cast', 'them', among[3], among[4], among[5]];
+  } else if (!(m = t.match(new RegExp(`^you may (play|cast) ${PERMIT_WHO}(?: (this turn|until end of turn|until the end of your next turn|until your next end step|for as long as ${PERMIT_LAST}))?(?: (without paying (?:its|their) mana costs?))?(?: (this turn|for as long as ${PERMIT_LAST}))?$`, 'i')))) return null;
+  const dur = String(until || m[3] || m[5] || '').toLowerCase();
+  const free = !!m[4];
+  const span = !dur ? (free ? 'now' : null) : /next turn|next end step/.test(dur) ? 'next-turn' : /as long as/.test(dur) ? 'forever' : 'turn';
+  if (!span) return null;
+  if (span === 'now' && /^play$/i.test(m[1])) return null;   // playing a land in the middle of an effect: left by hand
+  return { kind: 'b114-permit', until: span, castOnly: /^cast$/i.test(m[1]), free, anyMana, one: /^(?:that card|it|that spell|the exiled card)$/i.test(m[2]), ...(alts ? { alts } : {}) };
+}
+/** Cards the earlier instructions of this effect put into exile (newest last), from the effect's own events. */
+function exiledThisWayB114(game, bindings) {
+  const ids = [];
+  for (const e of logOf(bindings)) if (e.type === 'zone-change' && e.to === 'exile' && e.sourceId && !e.token && !ids.includes(e.sourceId)) ids.push(e.sourceId);
+  return ids.filter(id => locateCardInGame(game, id)?.zone === 'exile');
+}
+export function applyPermitB114(game, controllerId, effect, bindings, notes) {
+  let ids = exiledThisWayB114(game, bindings);
+  if (!ids.length) ids = [].concat(bindings.lastMoved || []).filter(id => locateCardInGame(game, id)?.zone === 'exile');
+  // "that card" / "it": the card found ("until they exile a nonland card"), else the last card exiled.
+  if (effect.one) ids = bindings.__b114Hits ? bindings.__b114Hits.filter(id => ids.includes(id)) : ids.slice(-1);
+  const me = (game.players || []).find(p => p.playerId === controllerId);
+  if (!ids.length || !me) { notes.push('There is no exiled card to play.'); return; }
+  const names = [];
+  for (const id of ids) {
+    const h = locateCardInGame(game, id); if (!h) continue;
+    const d = definitionFor(game, h.card);
+    if (effect.alts && !fitsCard(game, h.card, effect.alts)) continue;
+    if (effect.alts && effect.castOnly && /\bLand\b/.test(d?.typeLine || '') && !/\b(?:Instant|Sorcery|Creature|Artifact|Enchantment|Planeswalker|Battle)\b/.test(d?.typeLine || '')) continue;   // a land is not a spell
+    delete h.card.hiddenExile;
+    if (effect.until === 'now') {
+      if (/\bLand\b/.test(d?.typeLine || '') && !/\b(?:Instant|Sorcery|Creature|Artifact|Enchantment|Planeswalker|Battle)\b/.test(d?.typeLine || '')) continue;
+      if (h.player && h.player.playerId !== controllerId) {   // another player's card: kept with your exiled cards while you cast it
+        const at = h.player.deck.exile.indexOf(h.card);
+        if (at >= 0) { h.player.deck.exile.splice(at, 1); me.deck.exile.push(h.card); }
+      }
+      game.flow = game.flow || {}; game.flow.freeCastQueue = game.flow.freeCastQueue || [];
+      game.flow.freeCastQueue.push({ playerId: controllerId, instanceId: id });
+    } else {
+      h.card.playPermission = { playerId: controllerId, until: effect.until, grantedTurn: game.turnNumber, castOnly: !!effect.castOnly, free: !!effect.free, anyMana: !!effect.anyMana };
+      // Another player's card: kept with your exiled cards so you can cast it (it still belongs to its owner).
+      if (h.player && h.player.playerId !== controllerId) {
+        const at = h.player.deck.exile.indexOf(h.card);
+        if (at >= 0) { h.player.deck.exile.splice(at, 1); me.deck.exile.push(h.card); }
+      }
+    }
+    names.push(d?.name || 'a card');
+  }
+  if (!names.length) { notes.push('There is no exiled spell to cast.'); return; }
+  notes.push(effect.until === 'now' ? `${me.displayName} may cast ${names.join(', ')} without paying its mana cost.`
+    : `${me.displayName} may ${effect.castOnly ? 'cast' : 'play'} ${names.join(', ')}${effect.free ? ' without paying its mana cost' : ''} ${effect.until === 'turn' ? 'this turn' : effect.until === 'next-turn' ? 'until the end of their next turn' : 'for as long as it remains exiled'}${effect.anyMana ? ', spending mana of any type' : ''}.`);
+}
+/** "Target opponent exiles cards from the top of their library until they exile a nonland card." (Stolen Goods, Gríma, Chaos Wand) /
+ *  "exile cards from the top of your library until you exile an instant or sorcery card." Returns { effects, requirements } or null. */
+export function compileExileUntilB114(c, reqCount = 0) {
+  const t = String(c || '').trim().replace(/\.$/, '');
+  const m = t.match(/^(?:(target opponent|target player|that player|each opponent|defending player) exiles|(?:you )?exile) cards from the top of (?:their|your|his or her) library until (?:they|you) exile (?:a|an) ([a-z ,-]+?) card$/i);
+  if (!m) return null;
+  const alts = parseDescB113(m[2].trim());
+  if (!alts) return null;
+  const who = String(m[1] || 'you').toLowerCase(), requirements = [];
+  let playerBind = null;
+  if (/^target/.test(who)) { playerBind = `player${reqCount}`; requirements.push({ kind: 'player', bind: playerBind, scope: /opponent/.test(who) ? 'opponent' : 'player', label: who }); }
+  else if (who === 'that player') playerBind = 'eventPlayer';
+  else if (who === 'defending player') playerBind = 'defendingPlayer';
+  return { effects: [{ kind: 'b114-exile-until', who: who === 'each opponent' ? 'each-opponent' : playerBind ? 'bound' : 'you', playerBind, alts }], requirements };
+}
+export function applyExileUntilB114(game, controllerId, effect, bindings, notes, emit) {
+  const players = effect.who === 'each-opponent' ? alive(game).filter(p => p.playerId !== controllerId)
+    : effect.who === 'you' ? alive(game).filter(p => p.playerId === controllerId)
+    : alive(game).filter(p => p.playerId === bindings[effect.playerBind]);
+  if (!players.length) { notes.push('There is no library to exile from.'); return; }
+  const hits = [];
+  for (const p of players) {
+    const lib = p.deck?.remainingLibrary || [];
+    let n = 0, hit = null;
+    while (lib.length) {
+      const card = lib[0], ok = fitsCard(game, card, effect.alts);
+      moveCard(game, card.instanceId, 'exile', { onEvent: emit }); n++;
+      if (ok) { hit = card; break; }
+    }
+    if (hit) hits.push(hit.instanceId);
+    notes.push(`${p.displayName} exiles ${n} card${n === 1 ? '' : 's'}${hit ? `, finding ${definitionFor(game, hit)?.name}` : ' without finding one'}.`);
+  }
+  bindings.lastMoved = hits;
+  bindings.__b114Hits = hits;
+}
+/** "Then that player puts the exiled cards that weren't cast this way on the bottom of their library in a random order." /
+ *  "Put the rest on the bottom of your library in a random order." after b114-exile-until: every card it exiled except the ones
+ *  waiting to be cast. (A card its controller then declines to cast stays in exile.) */
+export function compileRestBottomB114(c) {
+  const t = String(c || '').trim().replace(/\.$/, '');
+  if (/^(?:Then )?(?:that player puts|you put|put|target opponent puts|each opponent puts) (?:the rest|the exiled cards that weren't cast this way|all cards exiled this way that weren't cast|the other exiled cards|all other cards exiled this way) on the bottom of (?:their|your|that|his or her|its owner's) library in a random order$/i.test(t)) return { kind: 'b114-rest-bottom' };
+  return null;
+}
+export function applyRestBottomB114(game, controllerId, bindings, notes) {
+  const pending = new Set([game.flow?.freeCast, ...(game.flow?.freeCastQueue || [])].filter(Boolean).map(x => x.instanceId));
+  const ids = exiledThisWayB114(game, bindings).filter(id => !pending.has(id) && !locateCardInGame(game, id)?.card?.playPermission);
+  const moving = [];
+  for (const id of ids) {
+    const h = locateCardInGame(game, id); if (!h) continue;
+    const owner = (game.players || []).find(p => p.playerId === (h.card.ownerId || h.player.playerId)) || h.player;
+    h.array.splice(h.index, 1); h.card.zone = 'library'; moving.push([owner, h.card]);
+  }
+  for (let j = moving.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [moving[j], moving[k]] = [moving[k], moving[j]]; }
+  for (const [owner, card] of moving) owner.deck.remainingLibrary.push(card);
+  notes.push(ids.length ? `${ids.length} exiled card${ids.length === 1 ? ' goes' : 's go'} to the bottom of the library in a random order.` : 'No other exiled cards.');
+}
+/** Small one-sentence wordings: "Investigate that many times." (Piper Wright, Lonis) and "You and that player each draw that many
+ *  cards." (Diviner Spirit, Xyris). "That many" is the trigger's amount (combat damage dealt, counters put). */
+export function compileMiscB114(c, reqCount = 0) {
+  const t = String(c || '').trim().replace(/\.$/, '');
+  let m;
+  // "Add two mana of different colors." (Firemind Vessel, Guild Globe) / "Add two mana in any combination of colors." / "Add three mana of any one color."
+  if ((m = t.match(/^Add (two|three) mana (of different colors|in any combination of colors|of any one color)$/i))) {
+    const n = m[1].toLowerCase() === 'two' ? 2 : 3, how = m[2].toLowerCase();
+    const req = k => ({ kind: 'color', bind: `manaColor${reqCount + k}`, includeColorless: false, label: n > 1 ? `mana color ${k + 1}` : 'mana color' });
+    if (/one color/.test(how)) return { effects: [{ kind: 'add-mana', amount: n, color: null, colorBind: `manaColor${reqCount}` }], requirements: [req(0)] };
+    const requirements = Array.from({ length: n }, (_, k) => req(k));
+    return { effects: requirements.map((q, k) => ({ kind: 'add-mana', amount: 1, color: null, colorBind: q.bind, ...(/different/.test(how) && k === 0 ? { distinct: requirements.map(x => x.bind) } : {}) })), requirements };
+  }
+  const many = { kind: 'binding', bind: 'thatMany' };
+  if (/^Investigate that many times$/i.test(t)) return { effects: [{ kind: 'create-token', amount: many, name: 'Clue', typeLine: 'Token Artifact — Clue', oracleText: '{2}, Sacrifice this artifact: Draw a card.' }], requirements: [] };
+  // "When this creature dies, put it on the bottom of its owner's library." (Murderous Rider) / "Whenever a creature you control dies,
+  // put it on the bottom …" (The Cauldron of Eternity): the trigger's card, else this card. Only as a text's first instruction.
+  if (/^Put (?:it|this card) on the bottom of its owner's library$/i.test(t)) return { effects: [{ kind: 'b114-self-bottom' }], requirements: [] };
+  if (/^You and that player each draw that many cards$/i.test(t)) return { effects: [{ kind: 'draw', scope: 'you', amount: many }, { kind: 'draw', scope: 'you', amount: many, forPlayerBind: 'eventPlayer' }], requirements: [] };
+  return null;
+}
+export function applySelfBottomB114(game, bindings, notes, emit) {
+  let hit = bindings.eventCard ? locateCardInGame(game, bindings.eventCard) : null;
+  if (!hit || !['graveyard', 'battlefield'].includes(hit.zone)) hit = locateCardInGame(game, bindings.sourceId);
+  if (!hit || !['graveyard', 'battlefield'].includes(hit.zone)) { notes.push('The card has already left the graveyard.'); return; }
+  moveCard(game, hit.card.instanceId, 'library', { position: 'bottom', onEvent: emit });
+  notes.push(`${definitionFor(game, hit.card)?.name || 'The card'} goes to the bottom of its owner's library.`);
 }

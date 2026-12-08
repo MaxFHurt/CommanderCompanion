@@ -29,3 +29,8 @@ creature, or itself on the battlefield), abilities that only work from the comma
 only, so Oloro still reads "never fires"), "that many" after excess damage or a life exchange, "Add {C} for each …" that compiled to
 nothing, a target that swallowed "and remove …", and "then gains N life" losing its player. Also diff the compiled effects of the
 already-automatic cards against the baseline (a fix to a shared reader changes them too) and read every change.
+
+Phase 14 batch 2 (8 Dec) review checks: a permission sentence after something that is not an exile (falls back to the older reading),
+an opponent's top cards exiled with no permission after it (Maralen: by hand), "you may play it if you control …" (checked when
+playing: by hand), two targets in one exile sentence read as one (The Spot, Don & Leo: by hand), and "that many" with no amount to read
+(sweep the automatic cards whose compiled effects read thatMany / eventAmount, by context: spell, activated cost, trigger event).

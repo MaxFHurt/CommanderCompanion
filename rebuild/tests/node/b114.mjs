@@ -6,6 +6,9 @@ seedRandom(11);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard } from '../../src/engine/effects.js';
 import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
+import { castModes } from '../../src/game/casting.js';
+import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -204,4 +207,164 @@ section('review fixes: zones, "return it", excess, exchange, counters removed');
   check('Gustcloak wording compiles to untap + remove from combat on the same creature', r.supported && r.effects.map(e => e.kind + ':' + e.bind).join() === 'untap:eventCard,remove-from-combat:eventCard', JSON.stringify(r.effects));
 }
 check('"tap target creature and remove …" no longer swallows the second instruction', comp('Tap target creature and remove a charge counter from it.').effects.some(e => e.kind === 'remove-counter'));
+section('batch 2: play permissions after exiling');
+check('Hostage Taker ("mana of any type can be spent") stays by hand until casting.js may read it', !comp('Exile another target creature or artifact until this creature leaves the battlefield. You may cast that card for as long as it remains exiled, and mana of any type can be spent to cast that spell.', 'Hostage Taker').supported);
+{ // a permission set on an opponent's exiled card: it sits with your exiled cards, castable for its own cost, not by its owner
+  const t = base(); const v = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); t.game.cardDefinitions[v.definitionId].manaCost = '{1}{G}{G}';
+  const r = comp('Exile target creature. You may cast that card for as long as it remains exiled.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: v.instanceId });
+  const h = t.P(0).deck.exile.find(c => c.instanceId === v.instanceId);
+  check('the exiled creature sits with your exiled cards, castable for as long as it is exiled', !!h && h.playPermission?.until === 'forever', JSON.stringify(h?.playPermission));
+  const modes = h ? castModes(t.game, t.P(0), h, t.game.cardDefinitions[h.definitionId]) : [];
+  check('you can cast it for its mana cost', modes.some(m => m.id === 'normal' && m.cost === '{1}{G}{G}'), JSON.stringify(modes));
+  check('the opponent cannot cast it', !castModes(t.game, t.P(1), h, t.game.cardDefinitions[h.definitionId]).some(m => m.id === 'normal' || m.id === 'free-exile'));
+}
+{ // Stolen Goods: exile until a nonland card, cast it free this turn; the lands stay exiled
+  const t = base(); top(t, 1, [SC('L1', 'Land'), SC('L2', 'Land'), SC('Bolt', 'Instant'), SC('After', 'Sorcery')]);
+  const r = comp('Target opponent exiles cards from the top of their library until they exile a nonland card. Until end of turn, you may cast that card without paying its mana cost.', 'Stolen Goods');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: t.P(1).playerId });
+  const names = c => t.game.cardDefinitions[c.definitionId]?.name;
+  const bolt = t.P(0).deck.exile.find(c => names(c) === 'Bolt');
+  check('three cards exiled, the instant (only) free to cast this turn', bolt?.playPermission?.free && bolt.playPermission.until === 'turn' && t.P(1).deck.exile.filter(c => /^L/.test(names(c))).length === 2 && !t.P(1).deck.exile.some(c => c.playPermission), JSON.stringify(t.P(1).deck.exile.map(names)));
+  check('"Sorcery" below it is still in the library', names(t.P(1).deck.remainingLibrary[0]) === 'After');
+}
+{ // Gríma: exile until an instant or sorcery, cast it free now, the rest to the bottom
+  const t = base(); top(t, 1, [SC('L1', 'Land'), SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }), SC('Ponder', 'Sorcery')]);
+  const r = comp("That player exiles cards from the top of their library until they exile an instant or sorcery card. You may cast that card without paying its mana cost. Then that player puts the exiled cards that weren't cast this way on the bottom of their library in a random order.", 'Gríma');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventPlayer: t.P(1).playerId });
+  const names = c => t.game.cardDefinitions[c.definitionId]?.name, lib = t.P(1).deck.remainingLibrary;
+  check('the sorcery waits to be cast free', (t.game.flow.freeCastQueue || []).some(x => names(t.P(0).deck.exile.find(c => c.instanceId === x.instanceId) || {}) === 'Ponder'), JSON.stringify(t.game.flow.freeCastQueue));
+  check('the land and creature went to the bottom', lib.slice(-2).map(names).sort().join() === 'Bear,L1', JSON.stringify(lib.slice(-2).map(names)));
+}
+{ // Hidetsugu and Kairi: life equal to the exiled card's mana value
+  const t = base(); const tc = SC('Big Spell', 'Sorcery'); tc.cmc = 6; top(t, 0, [tc]); t.game.cardDefinitions[t.P(0).deck.remainingLibrary[0].definitionId].manaValue = 6;
+  const l1 = t.P(1).life;
+  const r = comp('Exile the top card of your library. Target opponent loses life equal to its mana value. If it\'s an instant or sorcery card, you may cast it without paying its mana cost.', 'Hidetsugu and Kairi');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, player0: t.P(1).playerId });
+  check('opponent loses 6, the sorcery is offered free', t.P(1).life === l1 - 6 && (t.game.flow.freeCastQueue || []).length === 1, `${l1 - t.P(1).life}`);
+}
+{ // Filtered permission: only the noncreature spells among the exiled cards
+  const t = base(); top(t, 0, [SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }), SC('Ponder', 'Sorcery'), SC('Island', 'Land')]);
+  const r = comp('Exile the top three cards of your library. Until end of turn, you may cast noncreature spells from among those cards without paying their mana costs.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const names = c => t.game.cardDefinitions[c.definitionId]?.name, ex = t.P(0).deck.exile;
+  check('only the sorcery gets a free cast permission', ex.length === 3 && ex.filter(c => c.playPermission).map(names).join() === 'Ponder' && ex.find(c => names(c) === 'Ponder').playPermission.free, JSON.stringify(ex.map(c => [names(c), c.playPermission])));
+}
+check('exiling the top cards of an opponent\'s library with no permission after it stays by hand (Maralen)', !comp("Exile the top two cards of target opponent's library.").supported);
+check('…with "you may cast that card" after it, it reads', comp("Exile the top card of that player's library. You may cast that card this turn.").supported);
+check('"you may play it if you control a Kavu" (checked when playing) stays by hand', !comp('Exile the top card of your library. For as long as that card remains exiled, you may play it if you control a Kavu.').supported);
+check('two targets in one exile sentence read as one stays by hand (The Spot)', !comp('Exile up to one target nonland permanent and up to one target nonland permanent card from a graveyard.').supported);
+{ // cards read with the older "permit-recent" before batch 2 still get their permission (Knacksaw Clique, Loot)
+  const t = base(); top(t, 1, [SC('Ponder', 'Sorcery')]);
+  const r = comp('Target opponent exiles the top card of their library. Until end of turn, you may play that card.', 'Knacksaw Clique');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, player0: t.P(1).playerId });
+  const all = [...t.P(0).deck.exile, ...t.P(1).deck.exile];
+  check('Knacksaw Clique: the opponent\'s exiled card is playable by you this turn', all.length === 1 && all[0].playPermission?.playerId === t.P(0).playerId && all[0].playPermission.until === 'turn', JSON.stringify(all.map(c => c.playPermission)));
+  const t2 = base(); top(t2, 0, [SC('A', 'Sorcery'), SC('B', 'Instant'), SC('C', 'Land')]);
+  applyEffects(t2.game, t2.P(0).playerId, comp('Exile the top two cards of your library. You may play them this turn.').effects, { sourceId: null });
+  check('"exile the top two … you may play them this turn": both playable', t2.P(0).deck.exile.length === 2 && t2.P(0).deck.exile.every(c => c.playPermission?.until === 'turn'));
+}
+section('batch 2: small wordings');
+{ // Succumb to the Cold: tap one or two, a stun counter on each
+  const t = base(); const a = mk(t, 1, 'battlefield', SC('A', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 1, 'battlefield', SC('B', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const r = comp('Tap one or two target creatures an opponent controls. Put a stun counter on each of them.', 'Succumb to the Cold');
+  check('Succumb: one or two targets (at least one)', r.requirements[0]?.min === 1 && r.requirements[0]?.max === 2, JSON.stringify(r.requirements));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: [a.instanceId, b.instanceId] });
+  check('both tapped with a stun counter', [a, b].every(c => c.tapped && c.counters?.stun === 1), JSON.stringify([a, b].map(c => [c.tapped, c.counters])));
+}
+{ // Investigate that many times (combat damage)
+  const t = base(); run(t, 'Investigate that many times.', { eventAmount: 3 });
+  check('Piper Wright dealing 3: three Clues', t.P(0).deck.battlefield.filter(c => /Clue/.test(t.game.cardDefinitions[c.definitionId]?.name || '')).length === 3);
+}
+{ // You and that player each draw that many cards
+  const t = base(); const h0 = t.P(0).deck.hand.length, h1 = t.P(1).deck.hand.length;
+  run(t, 'You and that player each draw that many cards.', { eventAmount: 2, eventPlayer: t.P(1).playerId });
+  check('Diviner Spirit dealing 2: you and that player each draw 2', t.P(0).deck.hand.length === h0 + 2 && t.P(1).deck.hand.length === h1 + 2);
+}
+{ // Firemind Vessel: two mana of different colors
+  const r = comp('Add two mana of different colors.');
+  const t = base(); const before = { ...t.P(0).mana.available };
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, manaColor0: 'U', manaColor1: 'R' });
+  check('Firemind Vessel: adds U and R', t.P(0).mana.available.U === (before.U || 0) + 1 && t.P(0).mana.available.R === (before.R || 0) + 1);
+  let threw = false; try { applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, manaColor0: 'U', manaColor1: 'U' }); } catch { threw = true; }
+  check('…and refuses the same color twice', threw);
+}
+{ // Descend 4: Basking Capybara gets +3/+0 with four permanent cards in your graveyard
+  const t = base(); const cap = mk(t, 0, 'battlefield', SC('Basking Capybara', 'Creature — Capybara', 'Descend 4 — This creature gets +3/+0 as long as there are four or more permanent cards in your graveyard.', { p: 1, t: 3 }));
+  const def = () => t.game.cardDefinitions[cap.definitionId];
+  for (let k = 0; k < 3; k++) mk(t, 0, 'graveyard', SC(`L${k}`, 'Land'));
+  mk(t, 0, 'graveyard', SC('Bolt', 'Instant'));
+  const p3 = effectivePower(cap, def(), t.game);
+  mk(t, 0, 'graveyard', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  check('Capybara: 1 power with three permanent cards (an instant doesn\'t count), 4 with four', p3 === 1 && effectivePower(cap, def(), t.game) === 4, `${p3} / ${effectivePower(cap, def(), t.game)}`);
+}
+{ // Celebration: Grand Ball Guest gets +1/+1 and trample once two nonland permanents entered under your control this turn
+  const t = base(); const g = mk(t, 0, 'battlefield', SC('Grand Ball Guest', 'Creature — Human Peasant', 'Celebration — This creature gets +1/+1 and has trample as long as two or more nonland permanents entered the battlefield under your control this turn.', { p: 2, t: 2 }));
+  const def = () => t.game.cardDefinitions[g.definitionId];
+  const before = [effectivePower(g, def(), t.game), hasKeyword(g, def(), 'trample', t.game)];
+  const enter = (name, type) => queueTriggers(t.game, { type: 'enters-battlefield', sourceId: `x-${name}`, controllerId: t.P(0).playerId, typeLine: type });
+  enter('Forest', 'Basic Land — Forest'); enter('Ring', 'Artifact');
+  const mid = effectivePower(g, def(), t.game);
+  enter('Bear', 'Creature — Bear');
+  check('Grand Ball Guest: 2 power, then still 2 after a land and an artifact, then 3 with trample after a second nonland permanent', before[0] === 2 && !before[1] && mid === 2 && effectivePower(g, def(), t.game) === 3 && hasKeyword(g, def(), 'trample', t.game), JSON.stringify([before, mid, effectivePower(g, def(), t.game)]));
+}
+{ // Murderous Rider: dies, goes to the bottom of the library; The Cauldron: the creature that died
+  const t = base(); const g = mk(t, 0, 'graveyard', SC('Rider', 'Creature — Human Knight', '', { p: 2, t: 3 }));
+  run(t, "Put it on the bottom of its owner's library.", { sourceId: g.instanceId, eventCard: g.instanceId });
+  const lib = t.P(0).deck.remainingLibrary;
+  check('Murderous Rider ends at the bottom of the library', lib[lib.length - 1]?.instanceId === g.instanceId && !t.P(0).deck.graveyard.includes(g));
+  const t2 = base(); const src = mk(t2, 0, 'battlefield', SC('Cauldron', 'Artifact')), d = mk(t2, 0, 'graveyard', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t2.game, t2.P(0).playerId, comp("Put it on the bottom of its owner's library.").effects, { sourceId: src.instanceId, eventCard: d.instanceId });
+  const lib2 = t2.P(0).deck.remainingLibrary;
+  check('The Cauldron: the creature that died goes to the bottom, the Cauldron stays', lib2[lib2.length - 1]?.instanceId === d.instanceId && t2.P(0).deck.battlefield.includes(src));
+  check('"put it on the bottom" after another instruction stays by hand', !comp("Exile target creature. Put it on the bottom of its owner's library.").supported);
+}
+section('idea "that many" re-check: cards already automatic');
+{ // "Discard any number of cards, then draw that many cards." (Illuminate History): it read the trigger's amount (0 in a spell)
+  const t = base(); top(t, 0, [SC('A', 'Land'), SC('B', 'Land'), SC('C', 'Land'), SC('D', 'Land'), SC('E', 'Land')]);
+  applyEffects(t.game, t.P(0).playerId, comp('Draw three cards.').effects, { sourceId: null });
+  const r = comp('Discard any number of cards, then draw that many cards.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: t.P(0).deck.hand.slice(0, 2).map(c => c.instanceId) });
+  check('discarding two draws two', t.P(0).deck.hand.length === 3 && t.P(0).deck.graveyard.length === 2, `${t.P(0).deck.hand.length}`);
+}
+const pendingFor = (t, src) => { const rows = (t.game.pendingTriggers || []).filter(r => r.sourceId === src.instanceId); t.game.pendingTriggers = []; return rows; };
+{ // "Whenever you discard one or more cards, create that many …" (Cryptcaller Chariot): one trigger counting the cards, not one per card with 0
+  const t = base(); top(t, 0, [SC('A', 'Land'), SC('B', 'Land'), SC('C', 'Land')]); applyEffects(t.game, t.P(0).playerId, comp('Draw three cards.').effects, { sourceId: null });
+  const src = mk(t, 0, 'battlefield', SC('Chariot', 'Artifact — Vehicle', 'Whenever you discard one or more cards, create that many tapped 2/2 black Zombie creature tokens.'));
+  const per = mk(t, 0, 'battlefield', SC('Per Card', 'Enchantment', 'Whenever you discard a card, draw a card.'));
+  const r = comp('Discard two cards.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: t.P(0).deck.hand.slice(0, 2).map(c => c.instanceId), onEvent: e => queueTriggers(t.game, e) });
+  const all = t.game.pendingTriggers.slice(), rows = all.filter(x => x.sourceId === src.instanceId), perRows = all.filter(x => x.sourceId === per.instanceId); t.game.pendingTriggers = [];
+  check('discarding two: one "one or more" trigger with amount 2', rows.length === 1 && rows[0].event.amount === 2, JSON.stringify(rows.map(x => x.event.amount)));
+  check('…and "whenever you discard a card" still triggers twice', perRows.length === 2);
+}
+{ // Inti: "Whenever you discard one or more cards, exile the top card of your library …" exiles one card per discard action
+  const t = base(); top(t, 0, [SC('A', 'Land'), SC('B', 'Land'), SC('C', 'Land')]); applyEffects(t.game, t.P(0).playerId, comp('Draw three cards.').effects, { sourceId: null });
+  const src = mk(t, 0, 'battlefield', SC('Inti', 'Legendary Creature — Human Soldier', 'Whenever you discard one or more cards, exile the top card of your library. You may play that card until your next end step.', { p: 2, t: 2 }));
+  const r = comp('Discard two cards.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: t.P(0).deck.hand.slice(0, 2).map(c => c.instanceId), onEvent: e => queueTriggers(t.game, e) });
+  check('Inti: discarding two cards triggers once', pendingFor(t, src).length === 1);
+}
+{ // "Whenever you attack with one or more legendary creatures, you gain that much life." / "… one or more creatures, create that many …"
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Legend', 'Legendary Creature — Human', '', { p: 2, t: 2 })), b = mk(t, 0, 'battlefield', SC('Grunt', 'Creature — Human', '', { p: 2, t: 2 }));
+  const al = mk(t, 0, 'battlefield', SC('Alliance', 'Enchantment', 'Whenever you attack with one or more legendary creatures, you gain that much life.'));
+  const rr = mk(t, 0, 'battlefield', SC('Rousing', 'Enchantment', 'Whenever you attack with one or more creatures, create that many 1/1 green and white Citizen creature tokens.'));
+  queueTriggers(t.game, { type: 'attackers-declared', controllerId: t.P(0).playerId, attackers: [a.instanceId, b.instanceId] });
+  const all = t.game.pendingTriggers.slice(); t.game.pendingTriggers = [];
+  check('attacking with a legend and a non-legend: 1 for the legendary count, 2 for all attackers', all.find(x => x.sourceId === al.instanceId)?.event.amount === 1 && all.find(x => x.sourceId === rr.instanceId)?.event.amount === 2, JSON.stringify(all.map(x => x.event.amount)));
+}
+{ // "Whenever one or more tokens you control enter, put that many +1/+1 counters on this creature." (Woodland Champion)
+  const t = base(); const src = mk(t, 0, 'battlefield', SC('Champion', 'Creature — Elf Scout', 'Whenever one or more tokens you control enter, put that many +1/+1 counters on this creature.', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, comp('Create three 1/1 white Soldier creature tokens.').effects, { sourceId: null, onEvent: e => queueTriggers(t.game, e) });
+  const rows = pendingFor(t, src);
+  check('three tokens: one trigger with amount 3', rows.length === 1 && rows[0].event.amount === 3, JSON.stringify(rows.map(x => x.event.amount)));
+}
+{ // Abilities and spells with no amount to read go back to by hand
+  const an = (name, type, text) => analyzeDefinitionSupport({ ...scryfallToDefinition(SC(name, type, text)), definitionId: `an-${++uid}` });
+  check('Foul-Tongue Shriek ("You gain that much life" in a spell) is by hand', !an('Foul-Tongue Shriek', 'Instant', 'Target opponent loses 1 life for each attacking creature you control. You gain that much life.').fullyAutomated);
+  check('Voracious Bibliophile ("whenever you cast … draw that many") is by hand', !an('Voracious Bibliophile', 'Creature — Human Wizard', 'Whenever you cast a spell with one or more targets, draw that many cards.').fullyAutomated);
+  check('Relic Amulet (remove all counters: that much damage) stays automatic', an('Relic Amulet', 'Artifact', 'Whenever you cast an instant or sorcery spell, you may put a charge counter on this artifact.\n{2}, {T}, Remove all charge counters from this artifact: It deals that much damage to target creature.').activated.every(a => a.supported));
+  check('Diviner Spirit (combat damage: that many) stays automatic', an('Diviner Spirit', 'Creature — Spirit', 'Whenever this creature deals combat damage to a player, you and that player each draw that many cards.').fullyAutomated);
+}
+check('"look at the top card … you may cast that card" (still in the library) stays by hand', !comp('Look at the top card of your library. You may cast that card without paying its mana cost.').supported);
 done();
