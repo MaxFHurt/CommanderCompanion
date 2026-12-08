@@ -157,6 +157,8 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
   :is(.app, .modal) .tabs:has(> .tab:nth-child(7)) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 500px) {
+  /* keys in a row stand as tall as the tallest (My Decks may take two lines) */
+  .app .top .nav button { align-self: stretch; }
   .app .nav button:not(.cc-home), .app .nav .cc-home { letter-spacing: 0.03em; font-size: 12px; padding-inline: 0; }
   .app .nav .cc-home::before { width: 13px; height: 13px; }
 }

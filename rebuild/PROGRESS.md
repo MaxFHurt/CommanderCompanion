@@ -5,6 +5,12 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Phase 15 interface fixes, chunk 3: one set of names (8 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
+
+No card automation change. Deck Builder top bar on phones reads My Decks and Buy List, as on the app home (was Decks, Buy;
+My Decks takes two lines upright, keys in a row equally tall). Mode select's Guided Play key says Guided Play (was Fully Guided).
+Back (screens) and Close (dialogs) already follow one rule; the Deck Builder's arrows go with the look (chunk 4).
+
 ## Phase 15 interface fixes, chunk 2: tap sizes (8 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
 
 No card automation change. On touch screens every menu key, row and field on the game side keeps at least 36 px (they shrank

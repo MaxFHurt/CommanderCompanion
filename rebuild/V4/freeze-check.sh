@@ -23,7 +23,7 @@ for f in $(git diff --name-only "$BASE" -- $FROZEN; git ls-files --others --excl
   case "$f" in
     rebuild/build.json|rebuild/precache.json) continue ;;   # stamp output
     rebuild/src/ui/screens/landing.js|rebuild/styles/home.css) continue ;;   # home screen (owner, 6 Dec)
-    rebuild/styles/skin-routes.css|rebuild/tests/devices_ui.py) continue ;;   # Phase 15 interface fixes (owner approved the plan, 8 Dec)
+    rebuild/styles/skin-routes.css|rebuild/tests/devices_ui.py|rebuild/src/ui/screens/mode-select.js) continue ;;   # Phase 15 interface fixes (owner approved the plan, 8 Dec)
     rebuild/src/app/bot-seat.js|rebuild/src/app/seat-setup.js|rebuild/src/app/session.js|rebuild/src/app/start-game.js|rebuild/src/data/profile.js|rebuild/src/game/setup.js|rebuild/src/game/view.js|rebuild/src/ui/game/card-modals.js|rebuild/src/ui/game/panels.js|rebuild/src/ui/screens/player-setup.js|rebuild/src/ui/seat-form.js|rebuild/tests/bot_ui.py|rebuild/tests/node/practice.mjs|rebuild/tools/suites.sh) continue ;;   # testbot (owner, 7 Dec)
     rebuild/src/version.js|rebuild/sw.js)
       # every changed line must be a stamp line

@@ -292,3 +292,7 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - [x] Deck Builder on touch screens: theme chips, card chips and Unpopular pick 32 px with a 36 px tap area; the Health line 36 px
 - [ ] Still small on phones (needs a layout change): the game board's packed keys (Stack, Undo, Board, Table, Grave/Tokens, Counters) and the Table Tracker player cards
 
+## Phase 15 chunk 3: names (8 Dec, for 1.0.1)
+- [x] Phone upright, Deck Builder top bar: Home, Build, My Decks, Search, Collection, Buy List, Profile; nothing clipped at 320, 375 and 393 px (emulated)
+- [x] Play Game → the Guided Play panel's key says Guided Play (emulated, game_ui)
+
