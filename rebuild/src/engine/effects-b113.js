@@ -23,6 +23,7 @@ function selfNames() {
   const full = n.split(' // ')[0];
   return [...new Set([full, full.split(',')[0], full.split(' ')[0].length > 3 && !/^(?:the|of|a|an)$/i.test(full.split(' ')[0]) && /,/.test(full) ? full.split(',')[0] : null].filter(Boolean))].sort((a, b) => b.length - a.length);
 }
+export function normalizeSelfB113(t) { return normalizeSelf(t); }
 function normalizeSelf(t) {
   let s = t;
   for (const n of selfNames()) s = s.replace(new RegExp(`(^|[^A-Za-z])${esc(n)}(?![A-Za-z])`, 'g'), '$1this permanent');

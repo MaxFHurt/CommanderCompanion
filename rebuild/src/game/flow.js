@@ -263,6 +263,7 @@ export function nextPhase(game, playerId, { override = false, endTurn: toEnd = f
       // "After this phase, there is an additional combat phase" (Aurelia, Relentless Assault).
       if (Number(game.extraCombats || 0) > 0) {
         game.extraCombats -= 1;
+        game.combatNumber = Number(game.combatNumber || 1) + 1;
         p.confirmations = { ...(p.confirmations || {}), attackers: false };
         game.combatState = { attackers: [], defenders: [], blocks: {}, damage: [], waitingFor: null, resolved: false };
         log(game, `${p.displayName} begins an additional combat phase.`);

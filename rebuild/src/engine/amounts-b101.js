@@ -1,3 +1,4 @@
+import { parseCountB114 } from './effects-b114.js';
 // Amounts read from card text (build 101): "the number of …", "for each …", "twice …", "3 plus …", "half …, rounded up".
 // parseCountB101 / parseAmountB101 turn a phrase into an expression; evalAmountB101 works it out as the effect
 // resolves. A phrase that is not fully understood gives null, so the card is left to the player rather than run
@@ -41,6 +42,12 @@ function nounAlt(text) {
  * who: 'you' | 'opponents' | 'all' | 'ref' (the player the sentence is about: settled by the caller as playerBind).
  */
 export function parseCountB101(phrase) {
+  // Batch 1 (Phase 14): what the readers below don't know, "… milled / discarded / sacrificed this way" with a descriptor, is
+  // counted from this resolution's events (effects-b114.js). The readers below keep their own wordings.
+  const core = parseCountB101Core(phrase);
+  return core || parseCountB114(String(phrase || '').toLowerCase().trim().replace(/\.$/, ''));
+}
+function parseCountB101Core(phrase) {
   let p = String(phrase || '').toLowerCase().trim().replace(/\.$/, '').replace(/ as you (?:activate this ability|cast this spell)$/, '').replace(/\s+/g, ' ');
   if (!p) return null;
   const e = { kind: 'b101-n', who: null, zone: 'battlefield', alts: [], adj: [] };
@@ -49,6 +56,8 @@ export function parseCountB101(phrase) {
   if (/^(?:the number of )?permanents? of (?:that|the chosen) color$/.test(p)) return { kind: 'b101-n', who: 'all', zone: 'battlefield', alts: [{ types: [], subs: [], permanent: true }], adj: [], chosenColor: true };
   // "for each creature sacrificed this way" after a cost that sacrificed them (rules.js writes "as a cost"; ops.js counts it).
   if (/^(?:the )?(?:number of )?[a-z+\-\/0-9 ]+? (?:exiled|sacrificed|removed) as a cost$/.test(p)) return { kind: 'binding', bind: 'costCount' };
+  // "creature cards put into their graveyard this way" after a mill: read from this resolution's events (effects-b114.js), before the reading below that counts only what an exile/destroy instruction moved.
+  if (/ put into (?:a|your|their|that player'?s) graveyard this way$/.test(p) && / cards?\b/.test(p)) { const b114 = parseCountB114(p); if (b114) return b114; }
   // "creatures exiled this way", "nonartifact creatures destroyed this way", "nontoken creature you controlled that was destroyed this way".
   if ((m = p.match(/^(?:(?:the )?(?:number of )?)?(.+?) (?:that (?:was|were) )?(?:exiled|destroyed|sacrificed|put into (?:a|your|their) graveyard) this way$/)) && !/\b(?:target|your opponents?|in)\b/.test(m[1].replace(/ you controlled$/, ''))) {
     let mine = false;

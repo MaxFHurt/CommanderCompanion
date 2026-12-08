@@ -23,3 +23,9 @@ Ledger (22 Nov): `node tools/longtail/ledger.mjs --audit $LT/out/base.json --cla
 (after audit.sh and the clauses step of cl.sh) writes ledger.jsonl.gz (tier a verified / b unverified / c by hand per card),
 ledger-summary.json and GROUPS.md; groups come from ledger-rules.mjs. After a batch, append its newly passing cards (read) with
 `ledger.mjs --make-reviewed old-audit.json new-audit.json`.
+
+Phase 14 batch 1 (8 Dec) review checks that found real misreads: "return it to its owner's hand" said by a permanent (the dying
+creature, or itself on the battlefield), abilities that only work from the command zone / graveyard (the audit probes the battlefield
+only, so Oloro still reads "never fires"), "that many" after excess damage or a life exchange, "Add {C} for each …" that compiled to
+nothing, a target that swallowed "and remove …", and "then gains N life" losing its player. Also diff the compiled effects of the
+already-automatic cards against the baseline (a fix to a shared reader changes them too) and read every change.

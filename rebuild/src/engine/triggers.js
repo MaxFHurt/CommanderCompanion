@@ -4,6 +4,7 @@ import { catalogTriggerMatch, PROBE_EXTRA_EVENTS } from './triggers-catalog.js';
 // Commander Companion V0.7.27 triggered-ability event bridge.
 // Trigger detection is event driven; resolution uses the same shared effect engine as spells/activated abilities.
 import { compileEffectText, applyEffects, moveCard } from './effects.js';
+import { tallyB114 } from './effects-b114.js';
 import { keywordTriggers, designationTriggers } from './keyword-triggers.js';
 import { recordStat } from '../game/stats.js';
 import { parseSubject, subjectMatches, refersToSelf, findAnyCard } from './trigger-subject.js';
@@ -23,8 +24,14 @@ function sourceRows(game, event) {
     // graveyards/hands/exile into active trigger-source zones.
     for (const c of p.deck?.graveyard || []) {
       const d = defFor(game, c);
-      if (/(?:when|whenever|at)[\s\S]*if this card is in your graveyard/i.test(String(d?.oracleText || '')))
+      if (/(?:when|whenever|at)[\s\S]*if this card is in your graveyard/i.test(String(d?.oracleText || '')) || selfZoneWords(d).has('graveyard'))
         rows.push({ player: p, card: c, definition: d, zone: 'graveyard', lastKnown: false });
+    }
+    // Phase 14 (b114): "if <this card> is in the command zone" abilities (Oloro, Arahbo) work from the command zone.
+    for (const c of p.deck?.commandZone || []) {
+      const d = defFor(game, c);
+      if (selfZoneWords(d).has('commandZone'))
+        rows.push({ player: p, card: c, definition: d, zone: 'commandZone', lastKnown: false });
     }
     // Suspended cards count down from exile.
     for (const c of p.deck?.exile || []) if (c.suspended && c.instanceId !== event?.sourceId) rows.push({ player: p, card: c, definition: defFor(game, c), zone: 'exile', lastKnown: false });
@@ -102,8 +109,40 @@ function eventSpellDef(game, event) { return game.cardDefinitions?.[event?.defin
 function isYourEvent(row, event) { return event?.controllerId === row.player.playerId || event?.playerId === row.player.playerId; }
 function otherThanSource(row, event) { return event?.sourceId !== row.card.instanceId; }
 function countForTurn(player, key) { player.counters = player.counters || {}; return Number(player.counters[key] || 0); }
+/** b114: the card's own name read as "this card" in its trigger text (Firemane Angel, Oloro). */
+function selfText(definition, text) {
+  const n = String(definition?.name || '').split(' // ')[0], short = n.split(',')[0];
+  let t = String(text || '');
+  for (const w of [n, short].filter(x => x && x.length > 2)) t = t.replace(new RegExp(`\\b${escRe(w)}\\b`, 'g'), 'this card');
+  return t;
+}
+/** b114: zones a triggered ability says it works from, by its intervening "if this card is in ..." or "return this card from your graveyard". */
+const ZONE_RX = /if this card is (in your graveyard|in the command zone|on the battlefield)(?: or (in your graveyard|in the command zone|on the battlefield))?/i;
+const ZONE_OF = w => /graveyard/i.test(w) ? 'graveyard' : /command/i.test(w) ? 'commandZone' : 'battlefield';
+function abilityZones(definition, ability) {
+  const t = selfText(definition, `${ability?.trigger || ''} ${ability?.effect || ''}`);
+  const m = t.match(ZONE_RX);
+  if (m) return new Set([m[1], m[2]].filter(Boolean).map(ZONE_OF));
+  if (/^(?:when|whenever) (?:this|it)\b/i.test(selfText(definition, ability?.trigger || ''))) return null;   // its own dies / leaves trigger: last-known rows already cover it
+  if (/^(?:when|whenever|at)\b/i.test(String(ability?.trigger || '')) && /(?:^|[,.] |\bmay )return this card from your graveyard to (?:your hand|the battlefield)/i.test(t)) return new Set(['graveyard']);
+  return null;
+}
+const ZONE_WORDS = new Map();
+function selfZoneWords(definition) {
+  const out = new Set();
+  const text = String(definition?.oracleText || '');
+  if (!definition || !/ is in (?:your graveyard|the command zone)| return this card from your graveyard/i.test(text)) return out;
+  const key = `${definition.name}|${text}`;
+  if (ZONE_WORDS.has(key)) return ZONE_WORDS.get(key);
+  for (const a of parseTriggeredAbilities(definition)) for (const z of abilityZones(definition, a) || []) out.add(z);
+  ZONE_WORDS.set(key, out);
+  return out;
+}
 function selfZoneConditionMatches(row, ability) {
   const text = `${ability?.trigger || ''} ${ability?.effect || ''}`;
+  const zs = abilityZones(row.definition, ability);
+  if (zs) return zs.has(row.zone);
+  if (row.zone === 'commandZone' && !row.lastKnown) return false;
   if (/if this card is in your graveyard/i.test(text))
     return row.zone === 'graveyard';
   if (/if this card is in exile/i.test(text))
@@ -625,10 +664,11 @@ function dueDelayedTriggers(game, event) {
 /** What happened this turn, for "for each creature that died under your control this turn", "cards you've drawn this turn" … (build 101). */
 function tallyTurn(game, event) {
   const type = event?.type;
+  tallyB114(game, event);
   if (!['dies', 'draw', 'discard', 'token-created', 'enters-battlefield', 'attacks', 'sacrificed', 'put-into-graveyard', 'counter-added', 'zone-change', 'mill', 'combat-damage-player', 'combat-damage-creature', 'damage-player', 'damage-permanent', 'spell-cast', 'leaves-battlefield'].includes(type)) return;
   if (type === 'zone-change' && !(event.to === 'exile' && event.from === 'battlefield')) return;
   const turn = Number(game.turnNumber || 0);
-  if (game.turnTally?.turn !== turn) game.turnTally = { turn, died: [], draws: {}, discards: {}, tokens: {}, entered: [], attacked: {}, sacrificed: {}, descended: {}, countersOnMine: {}, exiled: [] };
+  if (game.turnTally?.turn !== turn) { if (game.turnTally) game.prevTurnTally = { turn: game.turnTally.turn, entered: game.turnTally.entered || [] }; } if (game.turnTally?.turn !== turn) game.turnTally = { turn, died: [], draws: {}, discards: {}, tokens: {}, entered: [], attacked: {}, sacrificed: {}, descended: {}, countersOnMine: {}, exiled: [] };
   for (const k of ['entered']) game.turnTally[k] = game.turnTally[k] || [];
   for (const k of ['attacked', 'sacrificed', 'descended', 'countersOnMine', 'milled', 'damagePairs', 'nonHandPlays', 'countersPut']) game.turnTally[k] = game.turnTally[k] || {};
   game.turnTally.exiled = game.turnTally.exiled || [];

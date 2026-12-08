@@ -1,14 +1,19 @@
+Aberrant Researcher // Perfected Form
 Abigale, Poet Laureate // Heroic Stanza
 Abolish
 Aboshan, Cephalid Emperor
 Abuna Acolyte
 Academic Ascent
 Acid-Spewer Dragon
+Acolyte Hybrid
 Admonition Angel
+Adventure Awaits
 Aegis of the Meek
+Aerial Surveyor
 Aether Storm
 Aethertow
 Agatha of the Vile Cauldron
+Agent of Treachery
 Aggression
 Aim for the Head
 Ainok Strike Leader
@@ -19,9 +24,11 @@ Akki Coalflinger
 Alchemist's Retrieval
 Alchor's Tomb
 Alesha, Who Laughs at Fate
+Alex Wilder, Runaway
 Alistair, the Brigadier
 Amber Prison
 Ambush
+Ammit Eternal
 Anaba Ancestor
 Anafenza, Unyielding Lineage
 Angel of Deliverance
@@ -29,13 +36,21 @@ Angel of Serenity
 Angelic Favor
 Anim Pakal, Thousandth Moon
 Anointer Priest
+Answered Prayers
+Anthroplasm
 Anti-Venom, Horrifying Healer
 Apothecary Geist
 Appeal // Authority
 Aquatic Incursion
+Arachnus Web
+Arahbo, Roar of the World
 Arcane Amphisbaena
+Archmage Ascension
+Archpriest of Iona
+Arclight Phoenix
 Argivian Avenger
 Argivian Blacksmith
+Arid Archway
 Arlinn Kord // Arlinn, Embraced by the Moon
 Armageddon Clock
 Armor of Shadows
@@ -44,53 +59,70 @@ Ashnod's Battle Gear
 Assault on Osgiliath
 Attended Healer
 Auriok Replica
+Aurora Champion
 Autumnal Gloom // Ancient of the Equinox
 Avatar of Burgeoning Echoes
 Aven Trailblazer
 Azorius Arrester
 Azorius Ploy
 Back in Town
+Baird, Argivian Recruiter
 Balduvian Atrocity
 Balduvian Rage
+Balthier and Fran
 Balthor the Stout
 Barkshell Blessing
+Barrin, Tolarian Archmage
 Basri, Tomorrow's Champion
 Bast, Panther Goddess
+Battle Cry Goblin
 Battle Strain
 Battle of Hoover Dam
+Battle of Wits
 Battlewing Mystic
 Beacon of Immortality
 Become the Avalanche
 Belltoll Dragon
 Benalish Emissary
 Benalish Sleeper
+Bennie Bracks, Zoologist
 Bereavement
 Beza, the Bounding Spring
 Bile Blight
 Biorhythm
+Biovisionary
+Biowaste Blob
 Blacklance Paragon
+Blade of the Bloodchief
 Blast Zone
 Blastfire Bolt
 Blazing Shoal
 Blessed Wind
+Blessing of Belzenlok
 Blind Seer
 Blinding Fog
 Blizzard Strix
+Blood Hound
 Blood-Chin Rager
 Blood-Sport Champion
 Bloodline Recollector // Ancestral Craving
 Bloodsworn Squire // Bloodsworn Knight
+Blossom Prancer
+Boarded Window
 Bog Badger
 Boggart Forager
 Bolg, Erebor's Reckoning
 Bomat Courier
 Bond of Agony
 Bone Harvest
+Boomerang Basics
 Boris Devilboon
+Bottle-Cap Blast
 Boundary Lands Ranger
 Brallin, Skyshark Rider
 Brambleguard Veteran
 Brand
+Brass's Tunnel-Grinder // Tecutlan, the Searing Rift
 Brightling
 Brigid, Clachan's Heart // Brigid, Doun's Mind
 Brilliant Restoration
@@ -103,12 +135,17 @@ Brutal Nightstalker
 Bubble Snare
 Buccaneer's Bravado
 Budding Insurgent
+Bull-Rush Bruiser
 Burn Trail
+Burn from Within
 Burning-Tree Emissary
 Burning-Yard Trainer
 Burrenton Forge-Tender
+Butterbur, Bree Innkeeper
+Cactuar
 Caligo Skin-Witch
 Call In a Professional
+Call of the Full Moon
 Call of the Nightwing
 Call to Serve
 Callous Deceiver
@@ -125,6 +162,7 @@ Carefree Swinemaster
 Carnage Gladiator
 Casey Jones, Asphalt Hooligan
 Castle Doom
+Catapult Fodder // Catapult Captain
 Cecily, Haunted Mage
 Celestus Sanctifier
 Cephalid Illusionist
@@ -137,9 +175,12 @@ Channel the Suns
 Channeled Dragonfire
 Chaos Shrine's Black Crystal
 Chaoslace
+Charging Hooligan
 Chieftain en-Dal
 Child of the Volcano
 Chittering Host
+Chrome Courier
+Chronicler of Heroes
 Cinder Seer
 Circle of Despair
 Circle of Power
@@ -150,15 +191,20 @@ Circle of Protection: Red
 Circle of Protection: White
 Citanul Woodreaders
 Cloudhoof Kirin
+Coalition Relic
 Coati Scavenger
+Codespell Cleric
 Codie, Ravenous Codex
+Coerced Confession
 Cold Storage
+Come Back Wrong
 Commandeer
 Commencement of Festivities
 Component Collector
 Confound
 Connecting the Dots
 Consulate Surveillance
+Contagious Vorrac
 Controlled Instincts
 Coral Net
 Corpse Dance
@@ -171,15 +217,21 @@ Court Street Denizen
 Court of Bounty
 Court of Garenbrig
 Court of Grace
+Court of Ire
+Creakwood Safewright
 Cruel Deceiver
 Cunning Geysermage
 Curiosity Crafter
+Curious Obsession
 Curse of Oblivion
+Cursed Recording
 Cut Your Losses
 Cyclopean Giant
 Cyclops Gladiator
 Daughter of the Deep
 Dawn Charm
+Dawn Evangel
+Dawn of a New Age
 Daydream
 Daze
 Deadeye Rig-Hauler
@@ -188,6 +240,7 @@ Deadly Designs
 Death Denied
 Death-Priest of Myrkul
 Deathbonnet Sprout // Deathbonnet Hulk
+Deathknell Berserker
 Deathlace
 Debt to the Deathless
 Decomposition
@@ -201,15 +254,20 @@ Defiler of Flesh
 Defiler of Instinct
 Defiler of Vigor
 Deftblade Elite
+Dega Sanctuary
+Delta Bloodflies
 Deluge
 Demolisher Spawn
 Demon of Dark Schemes
+Demonic Rising
 Descendant of Storms
 Desert's Hold
 Deserter's Quarters
 Desolation Angel
+Desperate Futurescribe
 Dig Up
 Dinosaur Stampede
+Dire Tactics
 Dire Undercurrents
 Dirgur Focusmage // Braingeyser
 Disdainful Stroke
@@ -218,20 +276,28 @@ Disturbing Plot
 Doc Ock's Tentacles
 Doctor Doom
 Doctor Doom, King of Latveria
+Domestication
 Dominator Drone
 Domineer
+Dormant Grove // Gnarled Grovestrider
 Double Jump // Flying Kick
 Doublecast
 Draconautics Engineer
 Drag Down
+Dragon Whelp
+Dragonfly Swarm
 Dread Fugue
 Dream Thrush
 Dreamcaller Siren
+Dreamdew Entrancer
 Dreamwinder
 Drey Keeper
+Driftgloom Coyote
 Drown in Dreams
 Drunau Corpse Trawler
 Dryad's Caress
+Dune Chanter
+Dunerider Outlaw
 Dungeon Geists
 Durkwood Tracker
 Dusyut Earthcarver
@@ -239,21 +305,28 @@ Dwarven Mattock
 Dwarven Song
 Dwindle
 Dwynen's Elite
+Dúnedain Rangers
 Earth King's Lieutenant
 Earth Kingdom Protectors
 Earthshaker Giant
 Ebon Dragon
+Ebon Praetor
 Eccentric Pestfinder // Turn Stones
 Echoing Courage
 Echoing Decay
+Efflorescence
 Eiganjo Castle
 Eiganjo Dynastorian // Replenish
 Eight-and-a-Half-Tails
+Elanor Gardner
+Elderscale Wurm
 Electric Eel
+Elrond, Lord of Rivendell
 Elvish Hydromancer
 Elvish Warmaster
 Embereth Skyblazer
 Emberheart Challenger
+Emergent Haunting
 Emeria's Call // Emeria, Shattered Skyclave
 Emeritus of Abundance // Regrowth
 Emeritus of Conflict // Lightning Bolt
@@ -276,7 +349,10 @@ Entangling Vines
 Enterprising Scallywag
 Entrancing Lyre
 Entreat the Dead
+Ephara, God of the Polis
+Evereth, Viceroy of Plunder
 Everglove Courier
+Evolving Adaptive
 Excavation
 Excavation Elephant
 Exdeath, Void Warlock // Neo Exdeath, Dimension's End
@@ -284,8 +360,15 @@ Experimental Frenzy
 Extractor Demon
 Extricator of Sin // Extricator of Flesh
 Ezuri, Renegade Leader
+Faerie Miscreant
+Fairgrounds Trumpeter
+Faithbound Judge // Sinner's Judgment
+Falkenrath Aristocrat
+Falkenrath Torturer
+Faller's Faithful
 Falling Timber
 False Mourning
+Fanatic of the Harrowing
 Fangren Pathcutter
 Faramir, Steward of Gondor
 Fatal Frenzy
@@ -294,7 +377,10 @@ Fathom Fleet Captain
 Favor of the Woods
 Fblthp, the Lost
 Fear of Abduction
+Fear of Immobility
 Fear of Missing Out
+Fear of the Dark
+Feast on the Fallen
 Feign Death
 Feral Deceiver
 Feral Hydra
@@ -302,13 +388,17 @@ Festercreep
 Fiend of the Shadows
 Fierce Retribution
 Fifty Feet of Rope
+Finest Hour
 Fire Ants
 Fire Nation Engineer
 Fire Nation Raider
 Fireblast
 Firedrinker Satyr
+Firemane Angel
 Fires of Mount Doom
 Firmament Sage
+First Response
+Fistful of Force
 Flailing Manticore
 Flailing Ogre
 Flailing Soldier
@@ -327,13 +417,19 @@ Fog of War
 Fogwalker
 Foil
 Footbottom Feast
+For the Family
+Force Bubble
 Forever Young
 Forfend
 Fortress Kin-Guard
+Foundry Helix
+Foundry Hornet
 Foundry Street Denizen
+Fractal Tender
 Frantic Salvage
 Frightshroud Courier
 Frontline War-Rager
+Frost Bite
 Fury of the Horde
 Gaea's Courser
 Gaea's Might
@@ -345,7 +441,11 @@ Garrison Griffin
 Garrulous Sycophant
 Gatekeeper of Malakir
 Gaze of Granite
+Geistwave
 Gelatinous Cube
+Genemorph Imago
+Genji Glove
+Gerrard's Verdict
 Ghastly Discovery
 Ghitu Amplifier
 Ghitu Chronicler
@@ -355,16 +455,23 @@ Gibbering Fiend
 Gift of the Viper
 Gigantiform
 Gilded Cerodon
+Gimli's Fury
 Gixian Skullflayer
+Gleeful Demolition
 Gleeful Sabotage
+Glimmer Seeker
 Glimmerdust Nap
+Glitch Interpreter
 Gnarling Targ
+Gnoll Hunter
 Goblin Bushwhacker
 Goblin Ruinblaster
 Goblin Wizard
 Goldmeadow Lookout
 Gorex, the Tombshell
+Gorging Vulture
 Goring Ceratops
+Gowron, Eager for Battle
 Grafted Butcher
 Grasp of Fate
 Grave Researcher // Reanimate
@@ -377,10 +484,16 @@ Gregor, Shrewd Magistrate
 Grim Reaper's Scythe
 Grismold, the Dreadsower
 Grixis Illusionist
+Groundswell
 Grub, Storied Matriarch // Grub, Notorious Auntie
 Gruul Charm
 Gruul Scrapper
+Gríma Wormtongue
+Guinan, Ancient Advisor
+Gunner Conscript
 Gush
+Gustcloak Cavalier
+Gutwrencher Oni
 Haazda Shield Mate
 Hag Hedge-Mage
 Hajar, Loyal Bodyguard
@@ -388,11 +501,15 @@ Hallowed Burial
 Hands of Binding
 Hanweir Garrison
 Hanweir, the Writhing Township
+Hapatra's Mark
 Harbinger of the Hunt
 Harmonized Trio // Brainstorm
+Harvestrite Host
 Hate Weaver
+Havengul Laboratory // Havengul Mystery
 Haytham Kenway
 Hazardous Blast
+Hazardroot Herbalist
 Headless Specter
 Headlong Rush
 Heartfire Hero
@@ -402,6 +519,7 @@ Heartstring Puller
 Heat of Battle
 Heaven's Gate
 Heliod's Intervention
+Hellish Sideswipe
 Helvault
 Herdchaser Dragon
 Hero in Training
@@ -410,11 +528,18 @@ Heron's Grace Champion
 Hexhaven Battalion
 Hexhaven Dueling Arena
 Hidden Strings
+High Score
 Hired Hexblade
 Hisoka's Guard
+Hobgoblin Captain
 Hollowborn Barghest
 Hollowsage
+Homarid
 Honored Crop-Captain
+Hostile Hostel // Creeping Inn
+Hotshot Investigators
+Howl of the Hunt
+Huatli's Spurring
 Humble
 Hunger of the Nim
 Huntmaster Liger
@@ -423,25 +548,35 @@ Ice Cage
 Ice Floe
 Iceberg Cancrix
 Icefall Regent
+Ichor Shade
 Ichorplate Golem
 Idle Thoughts
 Ifh-Bíff Efreet
 Iizuka the Ruthless
 Illuminator Virtuoso
 Illusion // Reality
+Imaginary Pet
 Immard, the Stormcleaver
+Impatience
+Impending Disaster
 Inaction Injunction
 Inexorable Blob
+Inferno Hellion
 Infinite Coursework
 Infinite Hourglass
 Ingris Stingerquill
+Inner-Flame Igniter
 Inquisitorial Rosette
+Inscribed Tablet
 Inside Source
 Inspired Skypainter // Maestro's Gift
 Inspirited Vanguard
 Intervene
 Into the Night
+Intrepid Outlander
 Intrepid Provisioner
+Invasive Maneuvers
+Inventive Wingsmith
 Invigorate
 Invulnerability
 Iridescent Tiger
@@ -455,10 +590,13 @@ Ivy Seer
 Jace's Erasure
 Jace, Arcane Strategist
 Jackal Pup
+Jadar, Ghoulcaller of Nephalia
 Jaded Sell-Sword
+Jake Sisko, War Correspondent
 Jasmine Seer
 Jazal Goldmane
 Jelenn Sphinx
+Jiang Yanggu
 Jinx
 Jirina, Dauntless General
 Jodah's Avenger
@@ -470,6 +608,7 @@ Juniper Order Rootweaver
 Junkyard Genius
 Kabira Outrider
 Kaito's Pursuit
+Kami of Transience
 Kangee, Aerie Keeper
 Karn's Sylex
 Karplusan Yeti
@@ -481,22 +620,28 @@ Kefnet's Monument
 Keldon Berserker
 Keldon Overseer
 Keldon Strike Team
+Kellan, Inquisitive Prodigy // Tail the Suspect
 Kes, Evolving Telepath
+Kezzerdrix
 Khaaaaaaaaaaaannn!
 Kher Keep
 Kheru Bloodsucker
 Kin-Tree Nurturer
+Kiora of Salt and Sand
 Kiora, the Rising Tide
 Kirol, History Buff // Pack a Punch
 Kitesail Cleric
 Kitsune Healer
+Kitsune Mystic // Autumn-Tail, Kitsune Sage
 Kjeldoran War Cry
 Knacksaw Clique
+Koll, the Forgemaster
 Koma, World-Eater
 Kor Aeronaut
 Kor Sanctifiers
 Korok, Liberated Rage
 Kozilek, the Great Distortion
+Krond the Dawn-Clad
 Krosan Druid
 Krovikan Plague
 Krumar Initiate
@@ -505,14 +650,20 @@ Kyren Archive
 Lamplighter of Selhoff
 Land's Edge
 Last Thoughts
+Leader's Talent
 Leech Collector // Bloodletting
 Legion Leadership // Legion Stronghold
+Lesser Werewolf
 Lethal Vapors
 Leyline Binding
+Lictor
+Life Burst
 Lifelace
 Lightning Phoenix
 Liliana's Devotee
+Liliana's Indignation
 Lilysplash Mentor
+Littjara Kinseekers
 Living History
 Lluwen, Exchange Student // Pest Friend
 Long Road Home
@@ -520,20 +671,28 @@ Loran's Escape
 Lord Jyscal Guado
 Lord of the Accursed
 Lorehold Archivist // Restore Relic
+Lorehold Excavation
 Loxodon Sergeant
+Ludevic's Test Subject // Ludevic's Abomination
+Lumengrid Augur
+Luminarch Ascension
 Lunar Rejection
 Lyev Skyknight
+Lyzolda, the Blood Witch
+Mad Dog
 Magister Sphinx
 Magus of the Mirror
 Majestic Heliopterus
 Malamet Veteran
 Mammoth Bellow
+Mana Bloom
 Mana Leech
 Mana Skimmer
 Manic Scribe
 Manifold Mouse
 Manor Gargoyle
 Marauding Looter
+Marauding Raptor
 Mardu Ascendancy
 Mardu Hordechief
 Mardu Skullhunter
@@ -542,11 +701,14 @@ Markov Purifier
 Martial Law
 Martyr's Cause
 Martyr's Soul
+Mask of Intolerance
 Massacre Girl, Most Wanted
 Matca Rioters
+Maze's Mantle
 Meltdown
 Memory Sluice
 Mental Vapors
+Mercadian Atlas
 Mercenaries
 Merchant Raiders
 Mercurial Spelldancer
@@ -554,38 +716,55 @@ Merrow Bonegnawer
 Michelangelo, the Heart
 Midnight Mayhem
 Midnight Recovery
+Might Makes Right
 Might of Alara
+Might of Old Krosa
+Miles O'Brien, Transporter Ops
 Militia's Pride
 Mind Harness
 Mindmelter
 Mindseeker Oculus
 Mindslicer
 Mine Excavation
+Mine Raider
+Minsc & Boo, Timeless Heroes
 Mirkwood Channeler
+Mirran Mettle
 Mirror Universe
 Mirror of Life Trapping
 Mishra's Factory
+Mister Negative
 Mistmoon Griffin
 Mogg Alarm
 Mold Shambler
 Mole Worms
+Momentum Rumbler
 Monoist Circuit-Feeder
 Moonbow Illusionist
 Moonlight Geist
 Moonstone Harbinger
 Moria Scavenger
+Mortal Combat
 Mouse Trapper
+Mr. Foxglove
+Ms. Bumbleflower
 Multiform Wonder
 Mutilate
 Myojin of Night's Reach
+Mysterious Limousine
 Mystic Compass
+Nael, Avizoa Aeronaut
 Naktamun Lorespinner // Wheel of Fortune
+Nalathni Dragon
 Nantuko Shaman
+Narcolepsy
 Narset's Rebuke
+Nasty End
 Nath of the Gilt-Leaf
 Nautiloid Ship
 Navigator's Compass
 Navigator's Ruin
+Necra Sanctuary
 Nessian Hornbeetle
 Nesting Dovehawk
 Nettle Guard
@@ -593,6 +772,8 @@ New Prahv Guildmage
 Night of the Sweets' Revenge
 Nightshade Seer
 Nightsquad Commando
+Nikara, Lair Scavenger
+Nimble Trapfinder
 Nishoba Brawler
 No Admittance
 Northampton Farm
@@ -601,13 +782,16 @@ Nourishing Shoal
 Nullhide Ferox
 Nullpriest of Oblivion
 Nurgle's Rot
+Nurturing Pixie
 Nyla, Shirshu Sleuth
 Oath of Liliana
 Obscuring Haze
 Obsessive Astronomer
 Obsessive Skinner
 Ogre Savant
+Oil-Gorger Troll
 Olivia's Bloodsworn
+Olivia's Midnight Ambush
 Olivia's Wrath
 Omenpath Journey
 On Thin Ice
@@ -625,8 +809,11 @@ Otepec Huntmaster
 Otherworldly Journey
 Overwrite the Multiverse
 Ovinize
+Oviya, Automech Artisan
 Pack Attack
 Packsong Pup
+Painwracker Oni
+Paladin of Atonement
 Pale Wayfarer
 Paradox Shaper // Omit Variables
 Paranoid Delusions
@@ -635,11 +822,14 @@ Pardic Miner
 Path of Peril
 Pay No Heed
 Pearlspear Courier
+Pelt Collector
 Pemmin's Aura
 Penance
 Pendelhaven
 Pentagram of the Ages
 Perimeter Captain
+Pest Rescuer
+Phoenix Fleet Airship
 Phyrexian Gremlins
 Phyrexian Missionary
 Phyrexian Warhorse
@@ -647,27 +837,39 @@ Pick Your Poison
 Pigment Storm
 Pilgrim of Justice
 Pilgrim of Virtue
+Pious Kitsune
 Pippin, Warden of Isengard
 Pirate's Cutlass
 Pixie Illusionist
 Plan the Heist
 Planar Despair
 Planar Incision
+Play with Fire
 Poison-Blade Mentor
+Polis Crusher
+Pollywog Symbiote
 Poppet Stitcher // Poppet Factory
 Power Armor
 Prahv, Spires of Order
+Predatory Advantage
+Price of Glory
+Primal Empathy
 Primary Research
 Primevals' Glorious Rebirth
 Prismari Apprentice
 Prismatic Lace
 Prismwake Merrow
 Private Eye
+Prize Pig
 Procrastinate
+Proft's Eidetic Memory
 Promise of Tomorrow
 Prossh, Skyraider of Kher
 Protege's Awakening
 Provisions Merchant
+Provoke the Trolls
+Prowling Geistcatcher
+Pulsar Squadron Ace
 Pulse of the Grid
 Pulverize
 Purelace
@@ -677,6 +879,7 @@ Qala, Ajani's Pridemate
 Qarsi Revenant
 Quagnoth
 Queen's Bay Paladin
+Quest for the Nihil Stone
 Quickchange
 Quicksilver Wall
 Quintorius, History Chaser
@@ -688,20 +891,32 @@ Rally at the Hornburg
 Rally the Forces
 Rally the Galadhrim
 Ramosian Rally
+Raphael, Fiendish Savior
 Rapturous Moment
 Ratchet Bomb
 Rattleclaw Mystic
 Ravenous Robots
+Raving Oni-Slave
+Ray of Enfeeblement
+Ray of Frost
+Razor Pendulum
 Razorlash Transmogrant
 Realm Razer
+Reaper of Night // Harvest Fear
+Recalibrate
 Reckless Bushwhacker
 Reclaim
 Reclusive Wight
+Redcap Melee
 Redress Fate
 Reef Shaman
+Regenerations Restored
+Regna, the Redeemer
 Relic Retriever
 Relic of Progenitus
+Renegade Reaper
 Repel Intruders
+Reptilian Recruiter
 Repurposed Enforcer
 Reroute Systems
 Resistance Fighter
@@ -712,26 +927,35 @@ Return of the Mole Man
 Revenge of the Hunted
 Reverent Silence
 Rewrite Regrets
+Rhino, Barreling Brute
 Ribbon Snake
 Ribbons of Night
 Righteous Aura
+Rilsa Rael, Kingpin
 Rite of the Moth
 Rith's Charm
+Rivalry
 River's Rebuke
 Rohgahh, Kher Keep Overlord
 Roiling Canopy
 Roiling Waters
 Rok-Tahk, Budding Scientist
 Rolling Spoil
+Romulan Bird-of-Prey
 Rookie Mistake
 Roost of Drakes
 Roots
+Rosecot Knight
 Rosnakht, Heir of Rohgahh
 Rowan, Fearless Sparkmage
+Rowdy Crew
 Rubblehulk
 Ruin-Lurker Bat
 Ruinous Rampage
+Rulik Mons, Warren Chief
 Rumbleweed
+Rumor Gatherer
+Runaway Steam-Kin
 Rune of Protection: Black
 Rune of Protection: Blue
 Rune of Protection: Green
@@ -739,6 +963,7 @@ Rune of Protection: Red
 Rune of Protection: White
 Runner's Bane
 Rush of Battle
+Rush the Room
 Rushing-Tide Zubera
 Rust Tick
 Safe Haven
@@ -748,12 +973,18 @@ Salvage
 Salvation Colossus
 Sami, Ship's Engineer
 Samite Sanctuary
+Samut, Vizier of Naktamun
 Sanctum Guardian
 Sanctum Lurker
 Sand Squid
 Sandskitter Outrider
 Sanguine Sacrament
+Sanguine Spy
+Saprazzan Breaker
 Saproling Cluster
+Sarcomancy
+Sarcophagus, Ship of the Dead
+Sarevok, Deathbringer
 Sarkhan's Unsealing
 Savage Ventmaw
 Scampering Scorcher
@@ -767,9 +998,11 @@ Scheming Silvertongue // Sign in Blood
 Scion of Draco
 Scorch Rider
 Scourge of Kher Ridges
+Scourge of Numai
 Scrabbling Claws
 Scroll of the Masters
 Scuttlemutt
+Scythecat Cub
 Sea God's Revenge
 Sea Kings' Blessing
 Sea Snidd
@@ -777,20 +1010,29 @@ Sealock Monster
 Searslicer Goblin
 Seasoned Tactician
 Securitron Squadron
+See Red
 Seed Spark
 Seedglaive Mentor
+Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel
+Septic Rats
 Sergeant-at-Arms
 Serpent's Soul-Jar
+Serrated Arrows
+Servant of the Stinger
 Sethron, Hurloon General
 Shabraz, the Skyshark
 Shadow Slice
+Shadowborn Demon
 Shallow Grave
 Shaman of Forgotten Ways
 Shaper Parasite
+Sharp-Eyed Rookie
 Shattered Crypt
+Shatterskull Charger
 Shefet Archfiend
 Shell of the Last Kappa
 Shelob, Dread Weaver
+Sheltered Valley
 Shessra, Death's Whisper
 Shield of the Righteous
 Shieldhide Dragon
@@ -802,10 +1044,17 @@ Shipwreck Looter
 Shivan Emissary
 Shrieking Grotesque
 Sickening Shoal
+Sickle Dancer
+Sidequest: Card Collection // Magicked Card
+Sidequest: Catch a Fish // Cooking Campsite
+Sidequest: Hunt the Mark // Yiazmat, Ultimate Mark
 Sigil Blessing
+Sigil Captain
 Sigil of the New Dawn
+Silver Bolt
 Sinkhole Surveyor
 Sire of Insanity
+Siren's Ruse
 Sisters of Stone Death
 Skirk Ridge Exhumer
 Skizzik
@@ -821,35 +1070,48 @@ Skyship Buccaneer
 Slaughterhouse Bouncer
 Slimy Kavu
 Sliversmith
+Smashing Success
 Smaug, Wicked Worm
 Smirking Spelljacker
 Solar Blaze
+Sold Out
 Soldier of Fortune
 Solfatara
 Solve for Disappointment
 Sophia, Dogged Detective
 Soratami Cloud Chariot
+Soul Search
 Soul Spike
 Soul Swallower
+Soul-Shackled Zombie
+Soulbright Flamekin
+Soulbright Seeker
 Soulcoil Viper
 Soulsworn Spirit
+South Pole Voyager
 Sowing Mycospawn
 Spaceshift
 Sparkmage's Gambit
 Spell Blast
 Spell Burst
+Spellpyre Phoenix
+Sphinx of False Conclusions
 Sphinx of Lost Truths
 Spinning Darkness
+Spirit Mirror
 Spirit Shield
 Spirit Weaver
 Spiritcall Enthusiast // Scrollboost
 Splinter, Radical Rat
+Splitting the Powerstone
 Sprouting Goblin
+Squad Commander
 Squallmonger
 Stalactite Stalker
 Stampede
 Stegron the Dinosaur Man
 Stensia Innkeeper
+Stensia Uprising
 Stingerquill Charm
 Stingerquill Voxmancer // Vicious Verse
 Stinging Cave Crawler
@@ -866,9 +1128,11 @@ Strider, Ranger of the North
 Striding Shotcaller // Run the Play
 Suki, Kyoshi Warrior
 Sultai Flayer
+Summary Judgment
 Summer Bloom
 Sun-Blessed Healer
 Sunbathing Rootwalla
+Sunpearl Kirin
 Sunrise Cavalier
 Sunscour
 Sunset Revelry
@@ -889,14 +1153,18 @@ Syr Faren, the Hengehammer
 Syr Vondam, the Lucent
 Tahngarth, Talruum Hero
 Take Out the Trash
+Take the Fall
+Takenuma Bleeder
 Tam's Resistance
 Tam, Observant Sequencer // Deep Sight
+Tannuk, Memorial Ensign
 Taunting Arbormage
 Tawnos's Weaponry
 Tazeem Roilmage
 Teach by Example
 Tears of Rage
 Tectonic Hazard
+Teething Wurmlet
 Teferi, Master of Time
 Tempest Owl
 Terisiare's Devastation
@@ -906,17 +1174,23 @@ Territorial Kavu
 Territorial Maro
 Tezzeret's Gatebreaker
 Thalakos Dreamsower
+The Black Arrow
 The Celestus
 The Darkness Crystal
+The Destined Warrior
+The Destined White Mage
 The Everflowing Well // The Myriad Pools
 The Filigree Sylex
+The Ghoul, Gunslinger
 The Howling Commandos
+The Raven Man
 The Seedcore
 The Wasp, Winsome Avenger
 Thelonite Monk
 Theorist's Proxy
 Theorist's Sanctum
 Thermokarst
+Thopter Assembly
 Thought Harvester
 Thoughtlace
 Thran Weaponry
@@ -928,30 +1202,44 @@ Thwart
 Thwart the Enemy
 Tidal Bore
 Tidal Control
+Tidal Influence
 Tidal Warrior
 Tidebinder Mage
 Tideshaper Mystic
+Tiger-Tribe Hunter
 Time Stretch
 Timely Hordemate
+Timely Reinforcements
 Tin Street Hooligan
+Titan Hunter
+Titania's Command
 Tolarian Emissary
+Tomb Hex
 Tomb of Urami
 Tooth Collector
 Tooth and Claw
 Topplegeist
+Torch the Witness
 Torrent of Souls
 Touch of Darkness
+Tourach's Gate
 Tourach, Dread Cantor
+Town Greeter
 Tracker
+Tragic Banshee
+Tragic Fall
 Traitorous Instinct
+Transcendent Archaic
 Trapped in the Tower
 Traumatize
+Treasure Map // Treasure Cove
 Treeguard Duo
 Tribal Unity
 Tributary Vaulter
 Tromp the Domains
 Trynn, Champion of Freedom
 Tuktuk the Explorer
+Tunnel Ignus
 Turf Wound
 Turn to Slag
 Ty Lee, Chi Blocker
@@ -969,6 +1257,7 @@ Unstable Frontier
 Urborg Emissary
 Urborg Phantom
 Urborg Syphon-Mage
+Urdnan, Dromoka Warrior
 Ureni's Rebuff
 Vadrik, Astral Archmage
 Valentina Allegra de Fontaine
@@ -976,6 +1265,8 @@ Valiant Knight
 Vampiric Fury
 Vaultguard Trooper
 Vein Drinker
+Vengevine
+Ventifact Bottle
 Verdeloth the Ancient
 Verduran Emissary
 Verix Bladewing
@@ -984,29 +1275,38 @@ Vessel of Malignity
 Veteran Cathar
 Veteran Guardmouse
 Victory's Herald
+Vikya, Scorching Stalwart
 Villainous Hideout
 Vine Snare
 Vinebred Brawler
 Vintara Elephant
 Violent Urge
 Vish Kal, Blood Arbiter
+Vohar, Vodalian Desecrator
 Voices from the Void
 Voidwalk
+Volcanic Eruption
 Volcanic Rush
+Volition Reins
 Voracious Vampire
 Vorinclex, Voice of Hunger
 Vraska's Final Mercy
 Vraska, Relic Seeker
 Vulture, Scheming Scavenger
 Wake the Dead
+Wall of Resistance
 Wall of Vipers
+Walltop Sentries
+Wandering Champion
 War Effort
+Warchanter Skald
 Warden of the Grove
 Wargling
 Warmonger
 Wash Away
 Waterbender Ascension
 Waterspout Elemental
+Wave of Rats
 Wave of Reckoning
 Wave of Terror
 Way of the Cryomancer
@@ -1023,9 +1323,12 @@ Well of Discovery
 Well of Knowledge
 Well of Life
 Whip Vine
+Whiplash, Vengeful Engineer
+Whirling Dervish
 Whiskerquill Scribe
 Whispering Madness
 Whispers of Emrakul
+White Glove Gourmand
 Wild Mongrel
 Wild Ride
 Wilderness Hypnotist
@@ -1033,6 +1336,7 @@ Wildest Dreams
 Wildfire Elemental
 Wildwood Mentor
 Wildwood Tracker
+Wilhelt, the Rotcleaver
 Willbreaker
 Wine of Blood and Iron
 Winged Portent
@@ -1040,10 +1344,12 @@ Wingmate Roc
 Wintermoor Commander
 Wishmonger
 Witch's Vengeance
+Witherscale Wurm
 Wolf Strike
 Woodwork Prodigy // Soul Tether
 Wrap in Flames
 Wretched Camel
+Wrinkly Monkey Shenanigans
 Writ of Return
 Wurmweaver Coil
 Xantcha, Sleeper Agent
@@ -1052,11 +1358,16 @@ Xathrid Slyblade
 Yavimaya Bloomsage // Channel
 Yavimaya Iconoclast
 Yavimaya Sojourner
+You're Not Alone
 Yuna, Hope of Spira
+Zealots en-Dal
 Zealous Persecution
+Zegana, Utopian Speaker
 Zelyon Sword
 Zenith Festival
 Zerapa Minotaur
 Zodiac Dragon
 Zombie Trailblazer
 Zoraline, Cosmos Caller
+Éomer of the Riddermark
+Éowyn, Lady of Rohan

@@ -5,6 +5,26 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 1 (8 Dec, branch claude/project-thread-049nky, not live)
+
+Owner, 8 Dec 15:08 UTC: "You can continue the roadmap in small batches" (post-1.0 Phase 14, check-in after each batch).
+Whole catalog (Scryfall oracle file of 8 Dec, 32,309 Commander-legal cards): **24,192 → 24,500 automatic** (+311 newly automatic,
+every one's compiled effects read; 3 that the old code misread go back to by hand: Honest Work, Enchanted River's Grasp, Tundra Fumarole).
+New `src/engine/effects-b114.js`: conditions ("if you don't control a Food", "if this is the second time this ability has resolved
+this turn", "if you cycled two or more cards this turn", "if a creature died under an opponent's control this turn", full party,
+domain, "A and B" / "A or B" …), "this way" checks and counts read from the effect's own events ("if a land card was milled this way",
+"for each creature card milled this way"), "that many" after an earlier instruction, excess damage, "remove all KIND counters",
+"… instead" with a pronoun. Triggers that say they work from the command zone or graveyard now do (Oloro, Arahbo, Firemane Angel,
+Arclight Phoenix, Vengevine; Oloro still counts as by hand in the audit, which only probes the battlefield).
+Older misreads fixed on the way (cards already counted automatic): mana "for each …" that added nothing (Rite of Flame, Jeska's Will,
+Neheb, Rousing Refrain, Quintorius Kand), a target that swallowed "and remove …" (Gustcloak creatures, Disharmony, Bhaal's goad),
+"that creature" after the only target meaning nothing in a spell (Fatal Push's revolt half, Galvanize, Searing Blaze, Dispatch,
+Sazh Katzroy …), "return it to its owner's hand" on the battlefield, "If you do" catching "If you don't", Treasure/Food/Clue
+tokens made "that many"/X times lacking their type. Idea posted: ideas/thatmanycheck.
+- **Tests** (cloud): tests/node/b114.mjs 47/47 (new; b113 and b114 added to suites.sh), catalog 731/731, mechanics 102/102,
+  game 282/282, b113 168/168 (Galvanize moved to b114 on a 4/4), practice 25/25, smoke 6/6, tracker 20/20, rules-server 27/27,
+  rewards pass, soak 40 x3 0 problems. Full audit compared both ways with the baseline. freeze-check ok (Phase 14 allowance).
+
 ## Strategy follow-ups on for 1.0, re-cast targets floor (7 Dec, branch claude/project-thread-ej8u4p, not live)
 
 Owner, 7 Dec 10:15 UTC "Both on for 1.0": UP.strat3 1 (idea noaims: commanders still unread without play data; held-out commanders 8.1 -> 8.8 top player cards found) and UP.s2Syn 0.75 (idea scoresubject: the score counts the commander's own card class; Feather 76 -> 82, Zada 73 -> 81). UP.rcMin 6 (generator.js buildPlanG): a deck aimed at the re-cast plan keeps at least six cheap creatures worth replaying; v4reg S02-b reads 8 (was 5), S02-a 9.
@@ -30,7 +50,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.129 = **version 1.0** (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 22,630 of 32,300 (about 70%; Scryfall oracle file of 12 Nov 2026; build 103, long-tail batch 2).
+- **Whole catalog:** 24,500 of 32,309 (about 76%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 1, branch, not live). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

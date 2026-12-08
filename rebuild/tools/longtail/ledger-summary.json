@@ -1,69 +1,69 @@
 {
- "cards": 32643,
- "a": 3831,
- "b": 20698,
- "c": 8114,
+ "cards": 32652,
+ "a": 4114,
+ "b": 20729,
+ "c": 7809,
  "evidence": {
   "test-wording": 664,
-  "test-wording-effect-half": 694,
+  "test-wording-effect-half": 714,
   "keyword-only": 1120,
-  "batch-review": 862,
+  "batch-review": 1125,
   "behaviour-test": 148,
   "vanilla": 343
  },
  "vanilla_not_audited": 343,
- "audited": 32300,
- "audit_automatic": 24186,
- "static_unchecked_cards": 5990,
+ "audited": 32309,
+ "audit_automatic": 24500,
+ "static_unchecked_cards": 6037,
  "keywords_tested": 170,
  "groups_c": 68,
  "groups_b": 49,
  "top_c": [
   {
-   "id": "conditional",
-   "touch": 691,
-   "solo": 350,
-   "cx": "S"
-  },
-  {
    "id": "that-many",
-   "touch": 697,
-   "solo": 326,
+   "touch": 644,
+   "solo": 284,
    "cx": "S"
   },
   {
    "id": "counters",
-   "touch": 833,
-   "solo": 577,
+   "touch": 756,
+   "solo": 508,
    "cx": "M"
   },
   {
+   "id": "conditional",
+   "touch": 547,
+   "solo": 219,
+   "cx": "S"
+  },
+  {
    "id": "mass",
-   "touch": 302,
-   "solo": 190,
+   "touch": 300,
+   "solo": 193,
    "cx": "S"
   },
   {
    "id": "reanimate",
-   "touch": 289,
-   "solo": 167,
+   "touch": 287,
+   "solo": 166,
    "cx": "S"
   },
   {
    "id": "exile-simple",
-   "touch": 327,
-   "solo": 154,
+   "touch": 326,
+   "solo": 158,
    "cx": "S"
   },
   {
    "id": "pt-pump",
-   "touch": 183,
-   "solo": 139,
+   "touch": 178,
+   "solo": 134,
    "cx": "S"
   },
   {
    "id": "tokens",
-   "touch": 204,
+   "touch": 201,
    "solo": 126,
    "cx": "S"
   },
@@ -75,37 +75,37 @@
   },
   {
    "id": "damage-calc",
-   "touch": 158,
-   "solo": 106,
+   "touch": 153,
+   "solo": 102,
    "cx": "S"
   },
   {
    "id": "ev-attack",
    "touch": 111,
-   "solo": 97,
+   "solo": 96,
    "cx": "S"
   },
   {
    "id": "keyword-grant",
-   "touch": 124,
-   "solo": 89,
+   "touch": 123,
+   "solo": 88,
    "cx": "S"
   },
   {
    "id": "tutor-put",
-   "touch": 141,
+   "touch": 140,
    "solo": 80,
-   "cx": "S"
-  },
-  {
-   "id": "ev-zone",
-   "touch": 102,
-   "solo": 77,
    "cx": "S"
   },
   {
    "id": "ev-damage",
    "touch": 94,
+   "solo": 78,
+   "cx": "S"
+  },
+  {
+   "id": "ev-zone",
+   "touch": 102,
    "solo": 77,
    "cx": "S"
   },
@@ -123,20 +123,20 @@
   },
   {
    "id": "grant-quoted",
-   "touch": 236,
-   "solo": 143,
+   "touch": 231,
+   "solo": 138,
    "cx": "M"
   },
   {
    "id": "copy-perm",
-   "touch": 194,
-   "solo": 125,
+   "touch": 188,
+   "solo": 123,
    "cx": "M"
   },
   {
    "id": "attach",
-   "touch": 167,
-   "solo": 117,
+   "touch": 165,
+   "solo": 115,
    "cx": "M"
   },
   {
@@ -147,8 +147,8 @@
   },
   {
    "id": "superlative",
-   "touch": 79,
-   "solo": 52,
+   "touch": 75,
+   "solo": 49,
    "cx": "S"
   },
   {
@@ -165,15 +165,21 @@
   },
   {
    "id": "free-cast",
-   "touch": 296,
-   "solo": 92,
+   "touch": 292,
+   "solo": 89,
    "cx": "M"
   },
   {
    "id": "becomes",
-   "touch": 243,
-   "solo": 170,
+   "touch": 241,
+   "solo": 169,
    "cx": "L"
+  },
+  {
+   "id": "library-look",
+   "touch": 405,
+   "solo": 80,
+   "cx": "M"
   },
   {
    "id": "filter-target",
@@ -182,40 +188,28 @@
    "cx": "S"
   },
   {
-   "id": "library-look",
-   "touch": 405,
-   "solo": 79,
-   "cx": "M"
-  },
-  {
-   "id": "delayed",
-   "touch": 116,
-   "solo": 77,
-   "cx": "M"
-  },
-  {
    "id": "random",
    "touch": 243,
    "solo": 38,
    "cx": "S"
   },
   {
+   "id": "delayed",
+   "touch": 114,
+   "solo": 75,
+   "cx": "M"
+  },
+  {
    "id": "half-x",
-   "touch": 51,
-   "solo": 38,
+   "touch": 50,
+   "solo": 37,
    "cx": "S"
   },
   {
    "id": "control",
-   "touch": 124,
-   "solo": 72,
+   "touch": 123,
+   "solo": 71,
    "cx": "M"
-  },
-  {
-   "id": "tap-untap",
-   "touch": 81,
-   "solo": 31,
-   "cx": "S"
   },
   {
    "id": "modal",
@@ -224,38 +218,44 @@
    "cx": "M"
   },
   {
+   "id": "tap-untap",
+   "touch": 81,
+   "solo": 30,
+   "cx": "S"
+  },
+  {
    "id": "kw-threshold",
    "touch": 32,
    "solo": 30,
    "cx": "S"
   },
   {
-   "id": "search",
-   "touch": 80,
-   "solo": 29,
-   "cx": "S"
-  },
-  {
    "id": "lifeloss-unless",
-   "touch": 182,
-   "solo": 52,
+   "touch": 185,
+   "solo": 54,
    "cx": "M"
   },
   {
-   "id": "life-gain",
-   "touch": 51,
-   "solo": 24,
+   "id": "search",
+   "touch": 77,
+   "solo": 26,
    "cx": "S"
   },
   {
    "id": "cast-perm",
-   "touch": 88,
-   "solo": 47,
+   "touch": 86,
+   "solo": 46,
    "cx": "M"
   },
   {
+   "id": "life-gain",
+   "touch": 50,
+   "solo": 23,
+   "cx": "S"
+  },
+  {
    "id": "play-exile",
-   "touch": 105,
+   "touch": 104,
    "solo": 45,
    "cx": "M"
   }
@@ -263,22 +263,22 @@
  "top_b": [
   {
    "id": "static-uncheckable",
-   "touch": 2878,
+   "touch": 2886,
    "cx": "M"
   },
   {
    "id": "unv-pt-pump",
-   "touch": 1691,
+   "touch": 1693,
    "cx": "S"
   },
   {
    "id": "unv-counters",
-   "touch": 1680,
+   "touch": 1687,
    "cx": "M"
   },
   {
    "id": "unv-exile-simple",
-   "touch": 996,
+   "touch": 998,
    "cx": "S"
   },
   {
@@ -288,12 +288,12 @@
   },
   {
    "id": "unv-repl-etb",
-   "touch": 764,
+   "touch": 765,
    "cx": "M"
   },
   {
    "id": "unv-grant-quoted",
-   "touch": 569,
+   "touch": 572,
    "cx": "M"
   },
   {
@@ -303,17 +303,17 @@
   },
   {
    "id": "unv-delayed",
-   "touch": 477,
+   "touch": 483,
    "cx": "M"
   },
   {
    "id": "unv-keyword-grant",
-   "touch": 463,
+   "touch": 465,
    "cx": "S"
   },
   {
    "id": "unv-combat-restrict",
-   "touch": 457,
+   "touch": 459,
    "cx": "S"
   },
   {
@@ -323,17 +323,17 @@
   },
   {
    "id": "unv-tap-untap",
-   "touch": 435,
-   "cx": "S"
-  },
-  {
-   "id": "unv-reanimate",
-   "touch": 382,
+   "touch": 437,
    "cx": "S"
   },
   {
    "id": "unv-that-many",
-   "touch": 362,
+   "touch": 360,
+   "cx": "S"
+  },
+  {
+   "id": "unv-reanimate",
+   "touch": 358,
    "cx": "S"
   },
   {
@@ -348,12 +348,12 @@
   },
   {
    "id": "unv-becomes",
-   "touch": 282,
+   "touch": 284,
    "cx": "L"
   },
   {
    "id": "unv-mana-rider",
-   "touch": 253,
+   "touch": 252,
    "cx": "M"
   },
   {

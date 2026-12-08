@@ -231,7 +231,7 @@ function compileCatalogClauseInner(c, ctx) {
 
   // --- The spell or permanent exiles itself / returns itself.
   if (rx(`^Exile ${selfAny}\\.?$`, 'i').test(c) || /^Exile this spell\.?$/i.test(c)) { effects.push({ kind: 'exile-self' }); return true; }
-  if (rx(`^Return (?:this card|${selfAny}) from your graveyard to your hand\\.?$`, 'i').test(c)) { effects.push({ kind: 'return-self-hand' }); return true; }
+  if (rx(`^Return (?:this card|${selfAny}) from your graveyard to your hand\\.?$`, 'i').test(c)) { effects.push({ kind: 'return-self-hand', fromGraveyard: true }); return true; }
   if (rx(`^Put (?:this card|${selfAny}) from your graveyard on top of your library\\.?$`, 'i').test(c)) { effects.push({ kind: 'self-graveyard-to-library' }); return true; }
   // Seasons Past, Ever After: "Put Seasons Past on the bottom of its owner's library." (the resolving spell goes there)
   if (rx(`^Put (?:this card|this spell|${selfAny}) on the bottom of its owner'?s library\\.?$`, 'i').test(c)) { effects.push({ kind: 'self-library-nth', n: 9999 }); return true; }
@@ -1495,6 +1495,12 @@ function compileRound3(c, ctx, subjectBind) {
     effects.push({ kind: 'counter', bind, counter: m[1], amount: { kind: 'binding', bind: 'eventAmount' } });
     return true;
   }
+  // Batch 1 (Phase 14): "Remove all time counters from this enchantment." — every counter of that kind it has as this resolves.
+  if ((m = c.match(rx(`^Remove all ([+-]\\d+\\/[+-]\\d+|[a-z]+) counters from (${selfAny}|it|target (?:creature|permanent|artifact|planeswalker|land|enchantment))\\.?$`, 'i')))) {
+    const bind = /^target/i.test(m[2]) ? H.targetRequirement(requirements, m[2].toLowerCase(), m[2]) : subjectBind(m[2]);
+    effects.push({ kind: 'remove-counter', bind, counter: m[1], amount: { kind: 'b114-counters-on', bind, counter: m[1] } });
+    return true;
+  }
   if ((m = c.match(rx(`^Remove (?:a|an|one|${N}) ([+-]\\d+\\/[+-]\\d+|[a-z]+) counters? from (${selfAny}|it)\\.?$`, 'i')))) {
     effects.push({ kind: 'remove-counter', bind: subjectBind(m[3]), counter: m[2], amount: num(m[1]) ?? 1 });
     return true;
@@ -1818,6 +1824,11 @@ function compileRound3(c, ctx, subjectBind) {
   if ((m = c.match(/^Remove (target [^.]*?creature[^.]*?) from combat(?: and untap it)?\.?$/i))) {
     const bind = H.targetRequirement(requirements, m[1].toLowerCase(), m[1]);
     effects.push({ kind: 'remove-from-combat', bind, untap: /untap it/i.test(c) });
+    return true;
+  }
+  // Phase 14: "… untap it and remove it from combat" (Gustcloak): the trigger's creature, or the one just named ("that creature").
+  if ((m = c.match(/^Remove (it|that creature) from combat\.?$/i))) {
+    effects.push({ kind: 'remove-from-combat', bind: /^it$/i.test(m[1]) ? 'eventCard' : 'thatCard', untap: false });
     return true;
   }
   // Redirect: "Change the target of target spell or ability with a single target." / "You may choose new targets for target spell."

@@ -8,6 +8,9 @@
 # Owner, 7 Dec 2026 03:04: "unfreeze gameplay changes but do not finish the card long tail yet". Allowed here: exactly the
 # files of the approved testbot change (Test Deck against the practice bot). Other gameplay files still show up for review.
 # Owner, 6 Dec 2026: at 1.0 every screen shows exactly "1.0": src/version.js SHOWN_VERSION and the game Settings About line.
+# Owner, 8 Dec 2026 15:08 UTC: "You can continue the roadmap in small batches" (Phase 14, the card rules long tail, batch by
+# batch with a check-in after each). Allowed: the rules engine (src/engine/*), the game flow/ops files the long tail touches,
+# its tests (tests/node/b1*.mjs, tests/fixtures/b1*) and the long-tail tools (tools/longtail/*, tools/rules-audit.mjs).
 # Usage (from anywhere in the repository): sh rebuild/V4/freeze-check.sh [base]   (default base: origin/v4-baseline)
 set -e
 cd "$(git rev-parse --show-toplevel)"
@@ -24,6 +27,7 @@ for f in $(git diff --name-only "$BASE" -- $FROZEN; git ls-files --others --excl
     rebuild/build.json|rebuild/precache.json) continue ;;   # stamp output
     rebuild/src/ui/screens/landing.js|rebuild/styles/home.css) continue ;;   # home screen (owner, 6 Dec)
     rebuild/src/app/bot-seat.js|rebuild/src/app/seat-setup.js|rebuild/src/app/session.js|rebuild/src/app/start-game.js|rebuild/src/data/profile.js|rebuild/src/game/setup.js|rebuild/src/game/view.js|rebuild/src/ui/game/card-modals.js|rebuild/src/ui/game/panels.js|rebuild/src/ui/screens/player-setup.js|rebuild/src/ui/seat-form.js|rebuild/tests/bot_ui.py|rebuild/tests/node/practice.mjs|rebuild/tools/suites.sh) continue ;;   # testbot (owner, 7 Dec)
+    rebuild/src/engine/*|rebuild/src/game/flow.js|rebuild/src/game/ops.js|rebuild/tests/node/b1[0-9][0-9].mjs|rebuild/tests/fixtures/b1[0-9][0-9]*|rebuild/tools/longtail/*|rebuild/tools/rules-audit.mjs|rebuild/tests/node/catalog.mjs) continue ;;   # Phase 14 long tail (owner, 8 Dec)
     rebuild/src/version.js|rebuild/sw.js)
       # every changed line must be a stamp line
       other=$(git diff -U0 "$BASE" -- "$f" | grep '^[-+]' | grep -v '^[-+][-+]' \

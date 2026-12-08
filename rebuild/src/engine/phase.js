@@ -127,6 +127,7 @@ export function advanceTurn(game) {
   }
   game.turnNumber++;
   game.extraCombats = 0;
+  game.combatNumber = 1;   // "if it's the first combat phase of the turn" (effects-b114.js)
   game.extraBeforeMain2 = 0;
   // Day and night (game/daynight.js): the turn that ends decides — no spells by its active player makes day night, two or more make night day.
   if (game.dayNight) {

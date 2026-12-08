@@ -7,6 +7,7 @@ import { parseConditionB49, conditionHoldsB49 } from './effects-b49.js';
 import { parseConditionB110, conditionHoldsB110 } from './effects-b110.js';
 import { parseConditionB112, conditionHoldsB112 } from './effects-b112.js';
 import { parseConditionB113, conditionHoldsB113, setSourceNameB113 } from './effects-b113.js';
+import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114 } from './effects-b114.js';
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
 import { parseSubject, subjectMatches } from './trigger-subject.js';
 import { effectivePower, effectiveToughness, lifeFixed } from './combat.js';
@@ -373,6 +374,11 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
     return amount;
   if (amount == null)
     return 0;
+  if (amount.kind === 'b114-log') return countLogB114(game, controllerId, amount, bindings);
+  if (amount.kind === 'b114-prev') return prevAmountB114(game, controllerId, amount, bindings);
+  if (amount.kind === 'b114-excess') return excessB114(game, bindings);
+  if (amount.kind === 'b114-named-gy' || amount.kind === 'b114-opp-lost') return countOtherB114(game, controllerId, amount);
+  if (amount.kind === 'b114-counters-on') { const h = locateCardInGame(game, amount.bind === 'sourceId' ? bindings.sourceId : (bindings[amount.bind] || (amount.bind === 'eventCard' ? bindings.sourceId : null))); return Math.max(0, Number(h?.card?.counters?.[amount.counter] || 0)); }
   if (typeof amount === 'string') {
     if (/^\d+$/.test(amount))
       return Number(amount);
@@ -668,6 +674,14 @@ function rememberLast(game, bindings, hit, def) {
 function applyEffectsUnsafe(game, controllerId, effects = [], bindings = {}) {
   const outer = EXILER, outerCur = CUR;
   EXILER = bindings.sourceId || null; CUR = bindings;
+  // "… this way": every event this resolution sends is kept on its bindings (not saved with them) for the conditions that read it (effects-b114.js).
+  if (bindings && !bindings.__logWrapped) {
+    const log = [], outerEvent = bindings.onEvent;
+    Object.defineProperty(bindings, '__log', { value: log, enumerable: false, configurable: true });
+    Object.defineProperty(bindings, '__logWrapped', { value: true, enumerable: false, configurable: true });
+    Object.defineProperty(bindings, '__fxSeq', { value: 0, enumerable: false, configurable: true, writable: true });
+    Object.defineProperty(bindings, 'onEvent', { value: e => { if (log.length < 500) log.push({ ...e, __fx: bindings.__fxSeq }); return outerEvent?.(e); }, enumerable: !!outerEvent || Object.prototype.propertyIsEnumerable.call(bindings, 'onEvent'), configurable: true, writable: true });
+  }
   try { return applyEffectsBody(game, controllerId, effects, bindings); }
   finally { EXILER = outer; CUR = outerCur; }
 }
@@ -679,6 +693,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
   if (!bindings.eventCard && bindings.sourceId) bindings.eventCard = bindings.sourceId;
   prepareBindings(game, bindings);
   for (let effect of effects || []) {
+    if (bindings.__logWrapped) bindings.__fxSeq++;   // which instruction an event came from ("that many" after it: effects-b114.js)
     if (effect.soft && effect.bind && !effect.targetId && effect.kind !== 'copy-stack') { const id = bindings[effect.bind]; const h = id && locateCardInGame(game, id); if (!h || h.zone !== 'battlefield') { notes.push('It is no longer on the battlefield.'); continue; } }
     // "Its controller creates …": remember who controlled the target before it moves, then do it for them.
     if (effect.optionalTarget && effect.bind && !bindings[effect.bind]) { notes.push('No target was chosen.'); continue; }
@@ -810,7 +825,19 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       continue;
     }
     if (effect.kind === 'return-self-hand') {
-      const hit = locateCardInGame(game, bindings.sourceId);
+      let hit = locateCardInGame(game, bindings.sourceId);
+      // Phase 14 (b114): "return it to its owner's hand" said by a permanent about the creature that just died (Koll), or about itself on
+      // the battlefield (Mana Bloom, Cactuar). "Return this card from your graveyard" (fromGraveyard) still needs the graveyard.
+      if (effect.it && bindings.eventCard && bindings.eventCard !== bindings.sourceId) {   // "it" is the trigger's card
+        const ev = locateCardInGame(game, bindings.eventCard);
+        if (ev?.zone === 'graveyard' || ev?.zone === 'battlefield') hit = ev;
+      }
+      if (!effect.fromGraveyard && hit?.zone === 'battlefield') {
+        rememberLast(game, bindings, hit, definitionFor(game, hit.card));
+        moveCard(game, hit.card.instanceId, 'hand', { onEvent: e => emit(bindings, e) });
+        notes.push(`${cardName(game, hit.card)} returns to its owner's hand.`);
+        continue;
+      }
       if (!hit || hit.zone !== 'graveyard') { notes.push('The card is no longer in the graveyard.'); continue; }
       moveCard(game, hit.card.instanceId, 'hand', { onEvent: e => emit(bindings, e) });
       notes.push(`${cardName(game, hit.card)} returns to its owner's hand.`);
@@ -1063,11 +1090,13 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const hit = locateCardInGame(game, targetId);
       if (!hit || hit.zone !== 'battlefield')
         throw new Error('The damage target is no longer legal.');
+      const hitDef = definitionFor(game, hit.card);   // b114: what was lethal before this damage, for "excess damage ... this way"
+      const lethalBefore = /\bCreature\b/.test(hitDef?.typeLine || '') ? Math.max(0, effectiveToughness(hit.card, hitDef, game) - Number(hit.card.damageMarked || 0)) : /\bPlaneswalker\b/.test(hitDef?.typeLine || '') ? Math.max(0, Number(hit.card.counters?.loyalty || 0)) : null;
       markDamage(game, hit.card, dealt);
       if (effect.exileIfDies) hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'exile-if-dies', expires: 'cleanup' }];
       notes.push(`${effect.sourceName || 'Effect'} deals ${dealt} damage to ${cardName(game, hit.card)}${prevented ? ` (${prevented} prevented)` : ''}.`);
       if (dealt)
-        emit(bindings, { type: 'damage-permanent', targetId, amount: dealt, sourceId: bindings.sourceId || effect.sourceId || null, controllerId });
+        emit(bindings, { type: 'damage-permanent', targetId, amount: dealt, sourceId: bindings.sourceId || effect.sourceId || null, controllerId, ...(lethalBefore != null ? { lethal: lethalBefore } : {}) });
       if (excessAmt > 0 && excessTo) {
         const ep = game.players.find(x => x.playerId === excessTo), d2 = ep ? preventDamage(game, excessTo, excessAmt, bindings.sourceId) : 0;
         if (ep && d2) {
@@ -1378,7 +1407,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
             throw new Error('A sacrifice choice is no longer legal.');
           const n = cardName(game, hit.card);
           // "… where X is that creature's power" after "sacrifice another creature" (Disciple of Bolas): its last power.
-          { const sd = definitionFor(game, hit.card); bindings.sacrificedPower = Math.max(0, Number(effectivePower(hit.card, sd, game) || 0)); bindings.sacrificedToughness = Math.max(0, Number(effectiveToughness(hit.card, sd, game) || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); }
+          { const sd = definitionFor(game, hit.card); bindings.sacrificedPower = Math.max(0, Number(effectivePower(hit.card, sd, game) || 0)); bindings.sacrificedToughness = Math.max(0, Number(effectiveToughness(hit.card, sd, game) || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!hit.card.token; bindings.sacrificedColors = sd?.colors || []; }
           moveCard(game, id, 'graveyard', { moveReason: 'sacrifice', onEvent: e => emit(bindings, e) });
           notes.push(`${p.displayName} sacrifices ${n}.`);
         }
@@ -1422,6 +1451,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         throw new Error('The counter-removal target is no longer legal.');
       addCounter(hit.card, effect.counter || '+1/+1', -amount);
       notes.push(`${amount} ${effect.counter || '+1/+1'} counter${amount === 1 ? '' : 's'} removed from ${cardName(game, hit.card)}.`);
+      if (amount > 0 && effect.amount?.kind === 'b114-counters-on') emit(bindings, { type: 'counter-removed', sourceId: hit.card.instanceId, controllerId, counter: effect.counter, amount });   // "that many" after it (batch 1)
       checkLethal(game, targetId, notes, bindings);
       continue;
     }
@@ -1642,6 +1672,12 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       controller.life = q.life;
       q.life = a;
       notes.push(`${controller.displayName} and ${q.displayName} exchange life totals.`);
+      // Phase 14: an exchange is a gain for one and a loss for the other (CR 119.5): "If you lost life this way, draw that many cards" (Mister Negative).
+      for (const [pl, before] of [[controller, a], [q, controller.life]]) {
+        const d = Number(pl.life || 0) - Number(before || 0);
+        if (d) emit(bindings, { type: d > 0 ? 'life-gained' : 'life-lost', playerId: pl.playerId, amount: Math.abs(d), sourceId: bindings.sourceId || null, controllerId });
+      }
+      if (controller.life < a) bindings.thatMany = a - controller.life;
       continue;
     }
     if (effect.kind === 'attach') {
@@ -1880,13 +1916,13 @@ export function parseCondition(text) {
   if ((m = t.match(/^you have exactly (\w+) cards in (?:your )?hand$/i))) return { test: 'hand-exact', n: counts[m[1].toLowerCase()] ?? numberFromText(m[1]) ?? Number(m[1]) };
   if ((m = t.match(/^you gained (?:life|(\w+) or more life) this turn$/i))) return { test: 'gained-life', min: m[1] ? (counts[m[1].toLowerCase()] ?? Number(m[1])) : 1 };
   if ((m = t.match(/^(an opponent|that player) controls more (creatures|lands|artifacts|enchantments) than you$/i))) return { test: 'more-than-you', who: /that/i.test(m[1]) ? 'event' : 'any', filter: m[2].replace(/s$/, '').toLowerCase() };
-  return parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t);
+  return parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t);
 }
 /** An intervening "if" (CR 603.4): a trigger whose whole effect is one condition on the game state checks it when it would go on the stack; true when it must be dropped. */
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
 export function interveningIfFails(game, controllerId, effects, bindings) {
   const fx = (effects || []).filter(e => e.kind !== 'set-x'), first = fx[0];
-  if (!first || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b113-/.test(first.test || '')))) return false;
+  if (!first || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b11[34]-/.test(first.test || '')))) return false;
   const holds = conditionHolds(game, controllerId, first, bindings);
   return first.negate ? !!holds : !holds;
 }
@@ -1969,6 +2005,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b112 !== undefined) return b112;
   const b113 = conditionHoldsB113(game, controllerId, effect, bindings);
   if (b113 !== undefined) return b113;
+  const b114 = conditionHoldsB114(game, controllerId, effect, bindings);
+  if (b114 !== undefined) return b114;
   return true;
 }
 export function applyEffects(game, controllerId, effects = [], bindings = {}) {
@@ -2142,7 +2180,7 @@ export function limitOf(text) {
   if (!expr) { const full = low.match(/^with (?:mana value|power|toughness) (?:less|greater) than(?: or equal to)? (.+?)\.?$/); if (full) expr = parseAmountB101(full[1]); }
   return expr ? { stat: m[1], less: m[2] === 'less', orEqual: !!m[3], expr } : null;
 }
-const SWALLOW_AND = /\btarget [a-z ,'-]*? (?:and|then) (?:create|draw|put|return|exile|destroy|sacrifice|gain|lose|discard|tap|untap|mill|scry|search|investigate|you)\b/i;   // build 110: also swallowed
+const SWALLOW_AND = /\btarget [a-z ,'-]*? (?:and|then) (?:create|draw|put|return|exile|destroy|sacrifice|gain|lose|discard|tap|untap|mill|scry|search|investigate|you|remove|double|regenerate|goad|surveil|transform|shuffle)\b/i;   // build 110: also swallowed
 const SWALLOWED = /\bwhere x is\b|(?<!less than or |greater than or )\bequal to\b|\bfor each\b|\b(?:becomes?|gains?|gets?|loses?) |\buntil end of turn\b|\bdeals \w+ damage\b|\bfor as long as\b/i;
 function compileSingleClause(clause, opts = {}) {
   // "you may have this creature deal 3 damage to target creature" (Sand Strangler): the older damage wording took "You may have this creature" as the source and never asked.
@@ -2755,7 +2793,23 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
     for (const col of [...new Set(symbols)]) effects.push({ kind: 'add-mana', amount: symbols.filter(x => x === col).length, color: col });
     return { effects, requirements, unsupported };
   }
-  if ((m = c.match(/^Add (\{[WUBRGC]\}|one mana of any color|one mana of any type)(?: for each (.+))?\.?$/i))) {
+  // Phase 14: "for each charge counter removed this way" (Ventifact Bottle) counts the previous instruction's removals; a "for each"
+  // the reader cannot count is not read as "add nothing".
+  const addEach = (m = c.match(/^Add (\{[WUBRGC]\}|one mana of any color|one mana of any type)(?: for each (.+))?\.?$/i)) && m[2]
+    ? (/^[a-z+\/0-9-]+ counters? removed this way$/i.test(m[2].replace(/\.$/, '')) ? { kind: 'b114-prev', what: 'counters' } : countExprFromPhrase(m[2])) : null;
+  // Phase 14: a "for each" the mana reader can't count is read the way "You gain 1 life for each …" reads it (Jeska's Will, Rite of Flame,
+  // Neheb): its count, X and any player it targets; otherwise the sentence stays by hand (it used to add nothing).
+  if (m && m[2] && addEach == null && !requirements.length && COMPILE_DEPTH < 3) {
+    const via = compileEffectText(`You gain 1 life for each ${m[2].replace(/\.$/, '')}.`, { sourceName });
+    const last = via.effects[via.effects.length - 1];
+    if (via.supported && last?.kind === 'life' && via.effects.slice(0, -1).every(e => e.kind === 'set-x') && /^\{[WUBRGC]\}$/.test(m[1])) {
+      for (const e of via.effects.slice(0, -1)) effects.push(e);
+      effects.push({ kind: 'add-mana', amount: last.amount, color: m[1][1], colorBind: null });
+      requirements.push(...via.requirements);
+      return { effects, requirements, unsupported };
+    }
+  }
+  if (m && (!m[2] || addEach != null)) {
     let color = null, colorBind = null;
     if (/^\{/.test(m[1]))
       color = m[1][1];
@@ -2763,7 +2817,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
       colorBind = `manaColor${requirements.length}`;
       requirements.push({ kind: 'color', bind: colorBind, includeColorless: /any type/i.test(m[1]), label: m[1] });
     }
-    effects.push({ kind: 'add-mana', amount: m[2] ? countExprFromPhrase(m[2]) : 1, color, colorBind });
+    effects.push({ kind: 'add-mana', amount: m[2] ? addEach : 1, color, colorBind });
     return { effects, requirements, unsupported };
   }
   if (/^Shuffle(?: your library)?\.?$/i.test(c)) {
@@ -3154,7 +3208,7 @@ function compileMoreClauses(c, { sourceName, selfAny, effects, requirements }) {
   }
   if ((m = c.match(/^Create that many (Treasure|Food|Clue) tokens\.?$/i))) {
     const name = m[1], text = name === 'Treasure' ? '{T}, Sacrifice this artifact: Add one mana of any color.' : name === 'Clue' ? '{2}, Sacrifice this artifact: Draw a card.' : '{2}, {T}, Sacrifice this artifact: You gain 3 life.';
-    effects.push({ kind: 'create-token', amount: { kind: 'binding', bind: 'eventAmount' }, name, typeLine: 'Token Artifact', oracleText: text });
+    effects.push({ kind: 'create-token', amount: { kind: 'binding', bind: 'eventAmount' }, name, typeLine: `Token Artifact — ${name}`, oracleText: text });
     return true;
   }
   if (/^Create a Food token or a Treasure token\.?$/i.test(c)) {
@@ -3211,12 +3265,12 @@ function compileMoreClauses(c, { sourceName, selfAny, effects, requirements }) {
     return true;
   }
   // Rancor: "return it to its owner's hand" from the graveyard.
-  if (rx(`^Return (?:it|this card|${selfAny}) to its owner'?s hand\\.?$`, 'i').test(c)) { effects.push({ kind: 'return-self-hand' }); return true; }
+  if (rx(`^Return (?:it|this card|${selfAny}) to its owner'?s hand\\.?$`, 'i').test(c)) { effects.push({ kind: 'return-self-hand', ...(/^Return it\b/i.test(c) ? { it: true } : {}) }); return true; }
   if (/^(?:You )?draws? an additional card\.?$/i.test(c)) { effects.push({ kind: 'draw', scope: 'you', amount: 1 }); return true; }
   if (rx(`^(?:It|${selfAny}) can'?t be blocked this turn\\.?$`, 'i').test(c)) { effects.push({ kind: 'combat-restriction', bind: 'sourceId', restriction: 'cant-be-blocked', expires: 'cleanup' }); return true; }
   if ((m = c.match(/^Create X (Treasure|Food|Clue) tokens\.?$/i))) {
     const name = m[1], text = name === 'Treasure' ? '{T}, Sacrifice this artifact: Add one mana of any color.' : name === 'Clue' ? '{2}, Sacrifice this artifact: Draw a card.' : '{2}, {T}, Sacrifice this artifact: You gain 3 life.';
-    effects.push({ kind: 'create-token', amount: 'X', name, typeLine: 'Token Artifact', oracleText: text });
+    effects.push({ kind: 'create-token', amount: 'X', name, typeLine: `Token Artifact — ${name}`, oracleText: text });
     return true;
   }
   // Turn-long rules changes.
@@ -3354,6 +3408,17 @@ export function compileEffectText(text, opts = {}) {
       const moved = hit.effects.slice(0, first).some(e => e.kind === 'zone-each' || ((e.kind === 'exile-many' || e.kind === 'destroy-many') && !hit.requirements.some(q => q.bind === e.bind && /graveyard/i.test(q.scope || ''))));
       const own = hit.effects.slice(0, first).some(e => e.kind === 'b101-exile-graveyard');   // Waste Management: its own exile, kicked or not
       if (!own && (!moved || /\bkicked\b/i.test(text))) hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    }
+    // Batch 1 (Phase 14): a count "… milled / discarded / sacrificed this way" needs an earlier instruction of this text that does it
+    // (a cost paid before the effect leaves no event to count).
+    if (COMPILE_DEPTH === 0 && hit.supported && JSON.stringify(hit.effects).includes('"b114-log"')) {
+      const ok = hit.effects.every((e, i) => { const js = JSON.stringify(e); if (!js.includes('"b114-log"')) return true; const verbs = [...js.matchAll(/"kind":"b114-log","verb":"([a-z]+)"/g)].map(x => x[1]); return verbs.every(v => hit.effects.slice(0, i).some(x => VERB_EFFECTS_B114[v]?.test(x.kind))); });
+      if (!ok) hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    }
+    // Phase 14: "If excess damage was dealt … this way, create that many …" counts the excess, not the trigger's amount.
+    if (hit.supported && hit.effects.some(e => e.kind === 'condition' && e.test === 'b114-way-excess')) {
+      const at = hit.effects.findIndex(e => e.kind === 'condition' && e.test === 'b114-way-excess');
+      hit = { ...hit, effects: hit.effects.map((e, i) => i > at && e.amount?.kind === 'binding' && e.amount.bind === 'eventAmount' ? { ...e, amount: { kind: 'b114-excess' } } : e) };
     }
     // Build 110: a target description that swallowed the next instruction ("target creature and create a Food token") was misread.
     if (hit.supported && hit.requirements.some(q => unenforceableLimit(q.scope)))   // not a limit the target choice can enforce
@@ -3542,6 +3607,28 @@ function compileEffectTextUncachedInner(text, { sourceName = 'Effect', allowGuid
     const insteadM = clause.match(/^(?:[A-Z][a-z]+(?: [a-z]+)? — )?If (.+?), (.+?) instead\.?$/i) || (m0 => m0 && [m0[0], m0[2], m0[1]])(clause.match(/^(?:[A-Z][a-z]+(?: [a-z]+)? — )?(.+?) instead if (.+?)\.?$/i));
     const insteadCond = insteadM && !/^(?:that creature|it|they|that permanent) /i.test(insteadM[2]) && parseCondition(insteadM[1]);
     const prevPart = parts[parts.length - 1];
+    // Batch 1 (Phase 14): "Target creature gets +2/+2 until end of turn. If you control a Knight, that creature gets +4/+4 until end of
+    // turn instead." / "This creature deals 2 damage to any target. If …, it deals 4 damage instead.": the pronoun is the earlier
+    // target (or, for "it deals", the same damage to the same target), so the replacement uses the earlier choice.
+    const insteadPron = insteadM && /^(?:that creature|it|that permanent) /i.test(insteadM[2]) && parseCondition(insteadM[1]);
+    if (insteadPron && prevPart && !prevPart.unsupported.length && prevPart.effects.length === 1) {
+      const pe = prevPart.effects[0], prevTargets = (prevPart.requirements || []).filter(r => r.kind === 'target');
+      let altFx = null;
+      const dm = insteadM[2].match(/^it deals (\w+) damage$/i);
+      if (dm && pe.kind === 'damage' && numberFromText(dm[1]) != null) altFx = [{ ...pe, amount: numberFromText(dm[1]) }];
+      else if (!dm && prevTargets.length === 1 && pe.bind === prevTargets[0].bind) {
+        const noun = /creature/i.test(prevTargets[0].scope || '') ? 'target creature' : 'target permanent';
+        const alt = compileEffectText(insteadM[2].replace(/^(?:that creature|it|that permanent)/i, noun).replace(/^./, x => x.toUpperCase()), { sourceName });
+        const at = (alt.requirements || []).filter(r => r.kind === 'target');
+        if (alt.supported && !alt.unsupported.length && at.length === 1 && alt.requirements.length === 1 && alt.effects.every(e => !e.bind || e.bind === at[0].bind))
+          altFx = alt.effects.map(e => (e.bind === at[0].bind ? { ...e, bind: pe.bind } : e));
+      }
+      if (altFx) {
+        prevPart.effects.unshift({ kind: 'condition', ...insteadPron, negate: true, skip: prevPart.effects.length });
+        parts.push({ effects: [{ kind: 'condition', ...insteadPron, skip: altFx.length, failNote: ' ' }, ...altFx], requirements: [], unsupported: [] });
+        continue;
+      }
+    }
     if (insteadCond && prevPart && !prevPart.unsupported.length && prevPart.effects.length) {
       const alt = compileEffectText(insteadM[2].charAt(0).toUpperCase() + insteadM[2].slice(1), { sourceName });
       if (alt.supported) {
@@ -3684,7 +3771,7 @@ function compileEffectTextUncachedInner(text, { sourceName = 'Effect', allowGuid
     // resolution chain. The first instruction either completes or throws, so
     // reaching the dependent clause proves its condition. Optional/unsupported
     // predecessors remain Guided instead of being guessed.
-    const dependent = clause.match(/^If you do,?\s*(.+)$/i);
+    const dependent = clause.match(/^If you do(?![a-z'’]),?\s*(.+)$/i);   // not "If you don't control …"
     if (dependent) {
       const previous = parts[parts.length - 1];
       const previousIsSafe = !!previous && previous.unsupported.length === 0 && previous.effects.length > 0 && !previous.effects.some(e => e.optional);
@@ -3707,10 +3794,15 @@ function compileEffectTextUncachedInner(text, { sourceName = 'Effect', allowGuid
     const genericCond0 = genericIf && !/\bwould\b|\binstead\b/i.test(clause) && parseCondition(genericIf[1]);
     const genericCond = genericCond0 && (!cond || genericCond0.test !== 'control') ? genericCond0 : null;
     if (genericCond) {
-      const bodyText = genericIf[2].charAt(0).toUpperCase() + genericIf[2].slice(1);
+      let bodyText = genericIf[2].charAt(0).toUpperCase() + genericIf[2].slice(1);
+      // "If there are three or more landmark counters on it, remove those counters and transform it." (batch 1): those = every counter of the kind the condition counted.
+      { const rm = genericCond.counter && genericCond.counter !== '*' && !genericCond.bind && /^(?:source-counter-count|b113-src-counters)$/.test(genericCond.test) && bodyText.match(/^Remove (?:those counters|them all|all of them)(?:,| and) (.+)$/i);
+        if (rm) bodyText = `Remove all ${genericCond.counter} counters from this permanent. ${rm[1].replace(/,? and /, '. ').replace(/(^|\. )([a-z])/g, (x, a, b) => a + b.toUpperCase())}`.replace(/([^.])$/, '$1.'); }
       // "If it's a Spirit, put a +1/+1 counter on it." — "it" is the creature targeted earlier.
       const bridgedBody = genericCond.test === 'it-is' && bridgePronoun(bodyText, parts, sourceName);
-      const body = bridgedBody && !bridgedBody.unsupported.length ? { ...bridgedBody, supported: true } : compileEffectText(bodyText, { sourceName });
+      let body = bridgedBody && !bridgedBody.unsupported.length ? { ...bridgedBody, supported: true } : compileEffectText(bodyText, { sourceName });
+      // Batch 1 (Phase 14): "If you've completed a dungeon, that creature also gets +5/+0 …" — "it" / "that creature" is the earlier target.
+      if (!body.supported && /^(?:It|That creature|That permanent) /i.test(bodyText)) { const br = bridgePronoun(bodyText.replace(/^((?:It|That creature|That permanent) )also /i, '$1').replace(/ an additional /i, ' '), parts, sourceName); if (br && !br.unsupported.length) body = { ...br, supported: true }; }
       // Sawblade Skinripper: "that much" is what the condition counted, not the amount of the event that triggered it.
       if (genericCond.thatMuch) for (const e of body.effects || []) if (e.amount?.kind === 'binding' && e.amount.bind === 'eventAmount') e.amount = genericCond.thatMuch;
       if (body.supported) { parts.push({ effects: [{ kind: 'condition', ...genericCond, skip: body.effects.length }, ...body.effects], requirements: body.requirements, unsupported: [], cond: genericCond }); continue; }
@@ -3936,10 +4028,17 @@ function compileEffectTextUncachedInner(text, { sourceName = 'Effect', allowGuid
     merged.effects.forEach((e, at) => {
       if (e.bind !== 'eventCard' && e.bind !== 'thatCard') return;
       if (/^Choose target\b/i.test(raw) && creatureTargets.length === 1) e.bind = creatureTargets[0].bind;
+      // Phase 14: "Untap target attacking creature … Gain control of that creature" (Disharmony): "that creature" after the only
+      // target an earlier instruction acted on is that target.
+      // (bind-less effects are handled below)
+      else if (e.kind === 'remove-from-combat' && e.bind === 'eventCard' && at > 0 && merged.effects[at - 1].bind === '__attached') e.bind = '__attached';   // "tap enchanted creature and remove it from combat"
+      else if (e.bind === 'thatCard' && creatureTargets.length === 1 && merged.effects.slice(0, at).some(x => x.bind === creatureTargets[0].bind) && /\bthat creature\b/i.test(raw)) e.bind = creatureTargets[0].bind;
       else if (made >= 0 && made < at && !creatureTargets.length && /^(?:counter|pump|grant-keyword|animate|combat-restriction|attach|tap|untap)$/.test(e.kind)) e.bind = '__lastMade';
       else if (e.kind === 'counter' && e.bind === 'eventCard' && !creatureTargets.length && merged.effects.slice(0, at).some(x => x.kind === 'animate' && x.bind === 'sourceId')) e.bind = 'sourceId';   // "This Vehicle becomes an artifact creature. Put a +1/+1 counter on it …"
     });
   }
+  // Phase 14: "Target player gains 4 life, then gains 4 life for each …" (Life Burst): the second gain has the same player.
+  if (/^target player gains \d+ life, then gains /i.test(raw)) merged.effects.forEach((e, at) => { if (e.kind === 'life' && !e.bind && e.scope === 'you') { const prev = merged.effects.slice(0, at).reverse().find(x => x.kind === 'life' && x.bind); if (prev) e.bind = prev.bind; } });
   // Build 101: "That land becomes a 0/0 Elemental creature …", "It can't block this turn." read for a pronoun
   // (effects-b101.js). With a target earlier in the ability the pronoun is that target; with none it is the trigger's
   // card, but only when nothing earlier in the ability could have made or moved another card "it" might mean.

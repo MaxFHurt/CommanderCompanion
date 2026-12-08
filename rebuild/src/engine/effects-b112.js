@@ -4,6 +4,7 @@
 import { numberFromText, locateCardInGame, definitionFor, resolveAmount, catalogHelpers as H } from './effects.js';
 import { effectivePower } from './combat.js';
 import { parseAmountB101 } from './amounts-b101.js';
+import { compileB114Sequence } from './effects-b114.js';
 
 const cap = s => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
 const playerById = (game, id) => (game.players || []).find(p => p.playerId === id) || null;
@@ -328,7 +329,7 @@ export function compileB112Sequence(clauses, i, { sourceName, parts = [] }) {
     const prior = [...parts.flatMap(p => p.effects || [])].reverse().find(e => typeof e.bind === 'string' && e.bind !== 'sourceId');
     if (prior) return { part: { effects: [{ kind: 'b112-prepare', bind: prior.bind, un: !!m[1] }], requirements: [], unsupported: [] }, consumed: 1 };
   }
-  return null;
+  return compileB114Sequence(clauses, i, { sourceName, parts, compile: H.compileEffectText });
 }
 
 export function applyB112(game, controllerId, effect, bindings, notes) {
