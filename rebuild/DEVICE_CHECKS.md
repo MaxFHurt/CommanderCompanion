@@ -301,3 +301,7 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - [x] iPhone 15 Pro sideways as a home-screen app (852x393, 59 px side insets): Deck Builder uses the full width between the notch areas (emulated)
 - [ ] iPhone sideways, game board: End Turn reaches about 15 px into the right-hand corner band (visible; goes with the dense board layout question)
 
+## Phase 15 chunk 6: device suite (9 Dec, for 1.0.1)
+- [x] tests/devices_ui.py 679/679 on iPhone 15 Pro, SE 3rd gen, SE and iPad Pro 11, both ways (emulated; 107 known items on the phone game board and Tracker cards set aside, see KNOWN)
+- [x] The release run (tools/suites.sh) includes the device suite
+

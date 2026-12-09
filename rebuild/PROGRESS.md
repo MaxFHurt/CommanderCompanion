@@ -5,6 +5,14 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Phase 15 interface fixes, chunk 6: device suite in the release run (9 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
+
+No card automation change. tools/suites.sh runs tests/devices_ui.py (8 phone/iPad profiles, ~12 min) whenever game or Deck
+Builder screens change and prints its result with the other browser suites. The suite reads 679/679: the phone game board's keys,
+the Table Tracker's player cards and End Turn's corner overlap are listed in devices_ui.py KNOWN and reported as known items,
+not failures, until the owner decides on a bigger phone layout (delete an entry when its fix lands). The Tracker's life number is
+no longer compared with the round - / + keys beside it in the even-rows check.
+
 ## Phase 15 interface fixes, chunk 5: iPad space (9 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
 
 No card automation change. On an iPad (and windows at least 1000x700) the home screen, mode select, Player setup and Profile grow
