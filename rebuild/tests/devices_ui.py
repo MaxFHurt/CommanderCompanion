@@ -167,9 +167,19 @@ def inset_route(dev):
         await route.fulfill(response=resp, body=body)
     return handler
 
+# ---------------------------------------------------------------- device profile
+# The app is installed to the home screen (standalone, viewport-fit=cover), so a notched iPhone shows it full screen with the safe
+# areas as insets. Playwright's iPhone profiles are Safari's viewport (bars already taken off): using them AND adding the insets
+# counted the notch twice (Phase 15). Notched iPhones get the whole screen here; the insets above stay.
+SCREEN = {'iPhone 15 Pro': (393, 852), 'iPhone 15 Pro landscape': (852, 393)}
+def profile(p, dev):
+    prof = dict(p.devices[dev])
+    if dev in SCREEN: prof['viewport'] = dict(width=SCREEN[dev][0], height=SCREEN[dev][1])
+    return prof
+
 # ---------------------------------------------------------------- game app
 async def new_game_page(browser, p, dev):
-    ctx = await browser.new_context(**p.devices[dev])
+    ctx = await browser.new_context(**profile(p, dev))
     page = await ctx.new_page(); page.errors = []
     page.on('console', lambda m: page.errors.append(m.text) if m.type == 'error' and not re.search('ERR_FAILED|fixture://|ERR_UNKNOWN_URL_SCHEME|ERR_BLOCKED|ERR_INTERNET', m.text) else None)
     page.on('pageerror', lambda e: page.errors.append('PAGEERROR ' + str(e)))
@@ -183,7 +193,7 @@ async def gate_shown(page):
     return await page.evaluate("(() => { const g = document.querySelector('.rotate-gate'); return !!g && getComputedStyle(g).display !== 'none'; })()")
 
 async def game_app(browser, p, dev):
-    upright = p.devices[dev]['viewport']['height'] > p.devices[dev]['viewport']['width']
+    upright = profile(p, dev)['viewport']['height'] > profile(p, dev)['viewport']['width']
     sa = bands(dev)
     page = await new_game_page(browser, p, dev)
     gate = await gate_shown(page)
@@ -291,7 +301,7 @@ async def deck_builder(browser, p, dev):
         check(dev, 'deck-builder', 'test data found (DC_PROTO)', False, PROTO); return
     handler, cards, tags = deck_route(PROTO)
     global INSET; INSET = inset_route(dev)
-    ctx = await browser.new_context(**p.devices[dev])
+    ctx = await browser.new_context(**profile(p, dev))
     page = await ctx.new_page(); page.errors = []
     page.on('pageerror', lambda e: page.errors.append('pageerror: ' + e.message))
     page.on('console', lambda m: page.errors.append(m.text) if m.type == 'error' and not re.search('ERR_FAILED|ERR_BLOCKED|ERR_INTERNET|net::|Failed to load resource', m.text) else None)

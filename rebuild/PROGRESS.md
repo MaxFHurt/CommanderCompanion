@@ -5,6 +5,15 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Phase 15 interface fixes, chunk 5: iPad space (9 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
+
+No card automation change. On an iPad (and windows at least 1000x700) the home screen, mode select, Player setup and Profile grow
+past the phone-sized cap (styles/skin-routes.css section 10; home about a quarter bigger). Dialogs keep their size: they already
+fill an iPad, and growing them threw off short panels (align_check). The "narrow Deck Builder on a sideways phone" in the audit was the
+device suite counting the notch twice (Safari's 734 px viewport plus home-screen insets); tests/devices_ui.py now uses the real
+home-screen size for the iPhone 15 Pro (852x393 / 393x852) and the Deck Builder fills the width between the notch areas.
+Device suite 660/679: what is left is the dense game board and Table Tracker cards on phones (layout change, owner's call).
+
 ## Phase 15 interface fixes, chunk 3: one set of names (8 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
 
 No card automation change. Deck Builder top bar on phones reads My Decks and Buy List, as on the app home (was Decks, Buy;

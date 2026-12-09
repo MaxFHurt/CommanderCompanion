@@ -449,3 +449,10 @@
     content: ""; position: absolute; inset: min(0px, calc((100% - 36px) / 2)) min(0px, calc((100% - 36px) / 2));
   }
 }
+
+/* ── 10. Big screens (Phase 15 chunk 5): menus and pages (home, mode select, Player setup, Profile) grow past the phone-sized
+   cap on an iPad (and larger windows) instead of leaving the art small in a lot of empty space; the screen-fit terms still keep
+   every stack on screen. Dialogs keep their cap: they already fill an iPad, and growing them squeezed short panels (align_check). ── */
+@media (min-width: 1000px) and (min-height: 700px) {
+  .menu__stack { --u: min(0.09rem, 94cqw / var(--W), 100cqh / var(--H)); }
+}

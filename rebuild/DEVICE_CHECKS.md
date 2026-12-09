@@ -296,3 +296,8 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - [x] Phone upright, Deck Builder top bar: Home, Build, My Decks, Search, Collection, Buy List, Profile; nothing clipped at 320, 375 and 393 px (emulated)
 - [x] Play Game → the Guided Play panel's key says Guided Play (emulated, game_ui)
 
+## Phase 15 chunk 5: iPad space (9 Dec, for 1.0.1)
+- [x] iPad sideways: home screen jewels and keys larger, nothing off screen; mode select, Player setup, Profile fit (emulated, tests/devices_ui.py; align_check 0 misses)
+- [x] iPhone 15 Pro sideways as a home-screen app (852x393, 59 px side insets): Deck Builder uses the full width between the notch areas (emulated)
+- [ ] iPhone sideways, game board: End Turn reaches about 15 px into the right-hand corner band (visible; goes with the dense board layout question)
+
