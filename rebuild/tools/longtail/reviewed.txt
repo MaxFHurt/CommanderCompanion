@@ -74,6 +74,8 @@ Balduvian Atrocity
 Balduvian Rage
 Balthier and Fran
 Balthor the Stout
+Baneblade Scoundrel // Baneclaw Marauder
+Barishi
 Barkshell Blessing
 Barrin, Tolarian Archmage
 Basking Capybara
@@ -123,6 +125,7 @@ Bone Harvest
 Boomerang Basics
 Boris Devilboon
 Bottle-Cap Blast
+Bound by Moonsilver
 Boundary Lands Ranger
 Brallin, Skyshark Rider
 Brambleguard Veteran
@@ -143,6 +146,7 @@ Bubble Snare
 Buccaneer's Bravado
 Budding Insurgent
 Bull-Rush Bruiser
+Bulwark Ox
 Burn Trail
 Burn from Within
 Burning-Tree Emissary
@@ -190,6 +194,7 @@ Charmbreaker Devils
 Chieftain en-Dal
 Child of the Volcano
 Chittering Host
+Chocobo Knights
 Chrome Courier
 Chronicler of Heroes
 Cinder Seer
@@ -231,6 +236,7 @@ Court of Bounty
 Court of Garenbrig
 Court of Grace
 Court of Ire
+Crazed Armodon
 Creakwood Safewright
 Cruel Deceiver
 Cunning Geysermage
@@ -242,6 +248,7 @@ Cut Your Losses
 Cyclopean Giant
 Cyclops Gladiator
 Cytoplast Root-Kin
+Dark Depths
 Daughter of the Deep
 Dawn Charm
 Dawn Evangel
@@ -280,6 +287,7 @@ Desert's Hold
 Deserter's Quarters
 Desolation Angel
 Desperate Futurescribe
+Detainment Spell
 Didact Echo
 Dig Up
 Dinosaur Stampede
@@ -463,6 +471,7 @@ Frightshroud Courier
 Frilled Cave-Wurm
 Frontline War-Rager
 Frost Bite
+Funeral Rites
 Fury of the Horde
 Gaea's Courser
 Gaea's Might
@@ -502,6 +511,8 @@ Gnoll Hunter
 Goblin Bushwhacker
 Goblin Ruinblaster
 Goblin Wizard
+God-Eternal Kefnet
+God-Eternal Oketra
 Goldmeadow Lookout
 Gorex, the Tombshell
 Gorging Vulture
@@ -636,6 +647,7 @@ Ivy Lane Denizen
 Ivy Seer
 Jace's Erasure
 Jace, Arcane Strategist
+Jace, the Living Guildpact
 Jackal Pup
 Jadar, Ghoulcaller of Nephalia
 Jaded Sell-Sword
@@ -661,6 +673,7 @@ Karn's Sylex
 Karplusan Yeti
 Kavaron Harrier
 Kavu Recluse
+Kaya's Guile
 Keeper of Keys
 Keeper of the Quiet Hour
 Kefnet's Monument
@@ -685,6 +698,7 @@ Kjeldoran War Cry
 Knacksaw Clique
 Koll, the Forgemaster
 Koma, World-Eater
+Komainu Battle Armor
 Kor Aeronaut
 Kor Sanctifiers
 Korok, Liberated Rage
@@ -720,6 +734,7 @@ Long Road Home
 Lonis, Genetics Expert
 Loran's Escape
 Lord Jyscal Guado
+Lord of Shatterskull Pass
 Lord of the Accursed
 Lorehold Archivist // Restore Relic
 Lorehold Excavation
@@ -750,6 +765,8 @@ Mardu Ascendancy
 Mardu Hordechief
 Mardu Skullhunter
 Mardu Warshrieker
+Marisi, Breaker of the Coil
+Marit Lage's Slumber
 Markov Purifier
 Martial Law
 Martyr's Cause
@@ -907,10 +924,12 @@ Piper Wright, Publick Reporter
 Pippin, Warden of Isengard
 Pirate's Cutlass
 Pixie Illusionist
+Plague Wight
 Plan the Heist
 Planar Despair
 Planar Incision
 Play with Fire
+Pointed Discussion
 Poison-Blade Mentor
 Polis Crusher
 Pollywog Symbiote
@@ -935,6 +954,7 @@ Protege's Awakening
 Provisions Merchant
 Provoke the Trolls
 Prowling Geistcatcher
+Psionic Entity
 Pulsar Squadron Ace
 Pulse of the Grid
 Pulverize
@@ -949,9 +969,11 @@ Quest for the Nihil Stone
 Quickchange
 Quicksilver Wall
 Quintorius, History Chaser
+Rackling
 Rage Forger
 Raiders' Wake
 Raise the Past
+Rakdos Roustabout
 Ral, Storm Conduit
 Rally at the Hornburg
 Rally the Forces
@@ -971,6 +993,7 @@ Realm Razer
 Reaper of Night // Harvest Fear
 Recalibrate
 Reckless Bushwhacker
+Reckless Embermage
 Reclaim
 Reclusive Wight
 Redcap Melee
@@ -981,6 +1004,7 @@ Regna, the Redeemer
 Relic Retriever
 Relic of Progenitus
 Renegade Reaper
+Renegade Warlord
 Repel Intruders
 Reptilian Recruiter
 Repurposed Enforcer
@@ -998,25 +1022,30 @@ Ribbon Snake
 Ribbons of Night
 Righteous Aura
 Rilsa Rael, Kingpin
+Rinoa Heartilly
 Risen Reef
 Rite of the Moth
 Rith's Charm
 Rivalry
 River's Rebuke
+Rocket Launcher
 Rohgahh, Kher Keep Overlord
 Roiling Canopy
 Roiling Waters
 Rok-Tahk, Budding Scientist
 Rolling Spoil
 Romulan Bird-of-Prey
+Ronin Cliffrider
 Rookie Mistake
 Roost of Drakes
+Rooting Kavu
 Roots
 Rosecot Knight
 Rosnakht, Heir of Rohgahh
 Rowan, Fearless Sparkmage
 Rowdy Crew
 Rubblehulk
+Rufus Shinra
 Ruin-Lurker Bat
 Ruinous Rampage
 Rulik Mons, Warren Chief
@@ -1066,6 +1095,7 @@ Scent of Nightshade
 Scheming Silvertongue // Sign in Blood
 Scion of Draco
 Scorch Rider
+Scorch Spitter
 Scourge of Kher Ridges
 Scourge of Numai
 Scrabbling Claws
@@ -1144,6 +1174,7 @@ Sliversmith
 Smashing Success
 Smaug, Wicked Worm
 Smirking Spelljacker
+Smogsteed Rider
 Smoke Shroud
 Solar Blaze
 Sold Out
@@ -1182,6 +1213,7 @@ Squad Rallier
 Squallmonger
 Stalactite Stalker
 Stampede
+Stasis Cell
 Steel Dromedary
 Stegron the Dinosaur Man
 Stensia Innkeeper
@@ -1193,6 +1225,7 @@ Stolen Goods
 Stolen Identity
 Storm Fleet Arsonist
 Storm Fleet Spy
+Storm World
 Stormchaser Drake
 Stormcloud Djinn
 Stormwing Dragon
@@ -1216,6 +1249,7 @@ Sunstar Chaplain
 Sunstreak Phoenix
 Supply Caravan
 Surreal Memoir
+Swathcutter Giant
 Sway of Illusion
 Swift Justice
 Swift Warden
@@ -1225,6 +1259,7 @@ Sygg, River Guide
 Sygg, Wanderwine Wisdom // Sygg, Wanderbrine Shield
 Sylvan Anthem
 Sylvan Paradise
+Synchronized Charge
 Synod Sanctum
 Syr Faren, the Hengehammer
 Syr Vondam, the Lucent
@@ -1244,6 +1279,7 @@ Tectonic Hazard
 Teething Wurmlet
 Teferi, Master of Time
 Tempest Owl
+Temporal Cascade
 Terisiare's Devastation
 Terminus
 Territorial Allosaurus
@@ -1296,6 +1332,7 @@ Tin Street Hooligan
 Titan Hunter
 Titania's Command
 Tolarian Emissary
+Tolsimir Wolfblood
 Tomb Hex
 Tomb Tyrant
 Tomb of Urami
@@ -1331,6 +1368,7 @@ Turf Wound
 Turn to Slag
 Twisted Riddlekeeper
 Ty Lee, Chi Blocker
+Tyrant Guard
 Tyvar, the Pummeler
 U.S.S. Reliant, From Hell's Heart
 Ulvenwald Observer
@@ -1416,6 +1454,7 @@ Webweaver Changeling
 Well of Discovery
 Well of Knowledge
 Well of Life
+Wheel of Torture
 Whip Vine
 Whiplash, Vengeful Engineer
 Whirling Dervish
@@ -1438,6 +1477,7 @@ Willbreaker
 Wine of Blood and Iron
 Winged Portent
 Wingmate Roc
+Wingnut, Bat on the Belfry
 Wintermoor Commander
 Wishmonger
 Witch's Vengeance
@@ -1458,6 +1498,8 @@ Xyris, the Writhing Storm
 Yavimaya Bloomsage // Channel
 Yavimaya Iconoclast
 Yavimaya Sojourner
+Yggdrasil, Rebirth Engine
+Yore-Tiller Nephilim
 You're Not Alone
 Yuna, Hope of Spira
 Zask, Skittering Swarmlord
@@ -1468,6 +1510,7 @@ Zelyon Sword
 Zenith Festival
 Zerapa Minotaur
 Zodiac Dragon
+Zombie Mob
 Zombie Trailblazer
 Zoraline, Cosmos Caller
 Éomer of the Riddermark

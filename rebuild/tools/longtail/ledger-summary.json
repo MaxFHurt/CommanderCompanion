@@ -1,20 +1,20 @@
 {
  "cards": 32652,
- "a": 4204,
- "b": 20730,
- "c": 7718,
+ "a": 4240,
+ "b": 20737,
+ "c": 7675,
  "evidence": {
-  "test-wording": 668,
-  "test-wording-effect-half": 724,
+  "test-wording": 669,
+  "test-wording-effect-half": 725,
   "keyword-only": 1120,
-  "batch-review": 1202,
+  "batch-review": 1236,
   "behaviour-test": 147,
   "vanilla": 343
  },
  "vanilla_not_audited": 343,
  "audited": 32309,
- "audit_automatic": 24591,
- "static_unchecked_cards": 6054,
+ "audit_automatic": 24634,
+ "static_unchecked_cards": 6061,
  "keywords_tested": 170,
  "groups_c": 68,
  "groups_b": 49,
@@ -22,31 +22,31 @@
   {
    "id": "that-many",
    "touch": 637,
-   "solo": 284,
+   "solo": 285,
    "cx": "S"
   },
   {
    "id": "counters",
-   "touch": 746,
-   "solo": 501,
+   "touch": 742,
+   "solo": 497,
    "cx": "M"
   },
   {
    "id": "conditional",
    "touch": 546,
-   "solo": 219,
+   "solo": 220,
    "cx": "S"
   },
   {
    "id": "mass",
-   "touch": 300,
-   "solo": 195,
+   "touch": 292,
+   "solo": 191,
    "cx": "S"
   },
   {
    "id": "reanimate",
-   "touch": 287,
-   "solo": 168,
+   "touch": 285,
+   "solo": 166,
    "cx": "S"
   },
   {
@@ -57,26 +57,26 @@
   },
   {
    "id": "pt-pump",
-   "touch": 178,
-   "solo": 134,
+   "touch": 176,
+   "solo": 132,
    "cx": "S"
   },
   {
    "id": "tokens",
-   "touch": 201,
-   "solo": 126,
+   "touch": 193,
+   "solo": 122,
    "cx": "S"
   },
   {
    "id": "combat-restrict",
-   "touch": 164,
-   "solo": 110,
+   "touch": 162,
+   "solo": 108,
    "cx": "S"
   },
   {
    "id": "damage-calc",
-   "touch": 153,
-   "solo": 103,
+   "touch": 150,
+   "solo": 100,
    "cx": "S"
   },
   {
@@ -117,14 +117,14 @@
   },
   {
    "id": "grant-quoted",
-   "touch": 231,
-   "solo": 140,
+   "touch": 232,
+   "solo": 141,
    "cx": "M"
   },
   {
    "id": "tutor-put",
-   "touch": 128,
-   "solo": 69,
+   "touch": 117,
+   "solo": 62,
    "cx": "S"
   },
   {
@@ -141,8 +141,8 @@
   },
   {
    "id": "attach",
-   "touch": 159,
-   "solo": 109,
+   "touch": 156,
+   "solo": 106,
    "cx": "M"
   },
   {
@@ -154,7 +154,13 @@
   {
    "id": "superlative",
    "touch": 75,
-   "solo": 50,
+   "solo": 51,
+   "cx": "S"
+  },
+  {
+   "id": "fight-bite",
+   "touch": 74,
+   "solo": 49,
    "cx": "S"
   },
   {
@@ -162,12 +168,6 @@
    "touch": 132,
    "solo": 96,
    "cx": "M"
-  },
-  {
-   "id": "fight-bite",
-   "touch": 74,
-   "solo": 48,
-   "cx": "S"
   },
   {
    "id": "free-cast",
@@ -188,16 +188,16 @@
    "cx": "S"
   },
   {
-   "id": "delayed",
-   "touch": 114,
-   "solo": 74,
-   "cx": "M"
-  },
-  {
    "id": "half-x",
    "touch": 50,
    "solo": 37,
    "cx": "S"
+  },
+  {
+   "id": "delayed",
+   "touch": 112,
+   "solo": 73,
+   "cx": "M"
   },
   {
    "id": "control",
@@ -237,8 +237,8 @@
   },
   {
    "id": "lifeloss-unless",
-   "touch": 178,
-   "solo": 47,
+   "touch": 177,
+   "solo": 46,
    "cx": "M"
   },
   {
@@ -263,7 +263,7 @@
  "top_b": [
   {
    "id": "static-uncheckable",
-   "touch": 2891,
+   "touch": 2896,
    "cx": "M"
   },
   {
@@ -358,7 +358,7 @@
   },
   {
    "id": "unv-damage-calc",
-   "touch": 213,
+   "touch": 214,
    "cx": "S"
   }
  ]

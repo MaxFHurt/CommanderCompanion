@@ -1018,8 +1018,8 @@ export function compileCatalogSequence(clauses, i, { sourceName, parts = [] }) {
     return { part: { effects: [{ kind: 'hand-bottom-draw', bind, plus: m[1] ? num(m[1]) : 0 }], requirements: [{ kind: 'hand-card', bind, many: true, filter: '', label: 'any number of cards to put on the bottom of your library' }], unsupported: [] }, consumed: 1 };
   }
   // Timetwister family (one sentence with "then", read before the "then" splitter).
-  if ((m = c0.match(/^Each player shuffles (their hand and graveyard|the cards from their hand|their hand) into their library, then draws (seven|that many) cards\.?$/i)))
-    return { part: { effects: [{ kind: 'twister', graveyard: /graveyard/i.test(m[1]), draw: /that many/i.test(m[2]) ? 'that-many' : 7 }], requirements: [], unsupported: [] }, consumed: 1 };
+  if ((m = c0.match(/^Each player shuffles (their hand and graveyard|the cards from their hand|their hand) into their library(?:, then draws (seven|that many) cards)?\.?$/i)))
+    return { part: { effects: [{ kind: 'twister', graveyard: /graveyard/i.test(m[1]), draw: !m[2] ? 0 : /that many/i.test(m[2]) ? 'that-many' : 7 }], requirements: [], unsupported: [] }, consumed: 1 };   // b114: no draw (Jace, the Living Guildpact)
   // Phase 14 batch 3: Whirlpool Warrior/Rider/Drake: "Shuffle the cards from your hand into your library, then draw that many cards." (you alone)
   if (/^Shuffle (?:the cards from )?your hand into your library, then draw that many cards\.?$/i.test(c0))
     return { part: { effects: [{ kind: 'twister', you: true, draw: 'that-many' }], requirements: [], unsupported: [] }, consumed: 1 };
@@ -1713,8 +1713,8 @@ function compileRound3(c, ctx, subjectBind) {
     return true;
   }
   // Timetwister family.
-  if ((m = c.match(/^Each player shuffles (their hand and graveyard|the cards from their hand|their hand) into their library, then draws (seven|that many) cards\.?$/i))) {
-    effects.push({ kind: 'twister', graveyard: /graveyard/i.test(m[1]), draw: /that many/i.test(m[2]) ? 'that-many' : 7 });
+  if ((m = c.match(/^Each player shuffles (their hand and graveyard|the cards from their hand|their hand) into their library(?:, then draws (seven|that many) cards)?\.?$/i))) {
+    effects.push({ kind: 'twister', graveyard: /graveyard/i.test(m[1]), draw: !m[2] ? 0 : /that many/i.test(m[2]) ? 'that-many' : 7 });
     return true;
   }
   if ((m = c.match(/^Each player discards all the cards in their hand, then draws that many cards( minus one)?\.?$/i))) { effects.push({ kind: 'twister', discard: true, draw: 'that-many', minus: m[1] ? 1 : 0 }); return true; }
@@ -2258,10 +2258,10 @@ export function applyRound3(game, controllerId, effect, bindings, notes) {
       }
       for (const p of players) {
         const n = effect.draw === 'that-many' ? Math.max(0, counts[p.playerId] - (effect.minus || 0)) : effect.draw;
-        H.applyEffectsUnsafe(game, p.playerId, [{ kind: 'draw', scope: 'you', amount: n }], bindings);
+        if (n) H.applyEffectsUnsafe(game, p.playerId, [{ kind: 'draw', scope: 'you', amount: n }], bindings);
       }
       if (effect.you) { notes.push(`You shuffle your hand into your library and draw ${counts[controllerId] || 0}.`); return true; }
-      notes.push(effect.discard ? 'Each player discards their hand and draws that many cards.' : `Each player shuffles their hand${effect.graveyard ? ' and graveyard' : ''} into their library and draws ${effect.draw === 'that-many' ? 'that many cards' : 'seven cards'}.`);
+      notes.push(effect.discard ? 'Each player discards their hand and draws that many cards.' : `Each player shuffles their hand${effect.graveyard ? ' and graveyard' : ''} into their library${effect.draw === 0 ? '' : ` and draws ${effect.draw === 'that-many' ? 'that many cards' : 'seven cards'}`}.`);
       return true;
     }
     case 'grant-flashback': {

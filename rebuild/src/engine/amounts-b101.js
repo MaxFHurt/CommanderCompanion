@@ -236,6 +236,8 @@ export function parseAmountB101(phrase) {
   if ((m = p.match(/^half (.+?),? rounded (up|down)$/))) { const a = parseAmountB101(m[1]); return a == null ? null : { kind: 'b101-math', op: 'half', a, round: m[2] }; }
   if ((m = p.match(/^(\d+|one|two|three|four|five|six|seven|eight|nine|ten) plus (.+)$/))) { const a = parseAmountB101(m[2]); return a == null ? null : { kind: 'b101-math', op: 'plus', a, b: lit(m[1]) }; }
   if ((m = p.match(/^(.+?) plus (\d+|one|two|three|four|five|six|seven|eight|nine|ten)$/))) { const a = parseAmountB101(m[1]); return a == null ? null : { kind: 'b101-math', op: 'plus', a, b: lit(m[2]) }; }
+  // b114: "3 minus the number of cards in their hand" (Wheel of Torture, Rackling, Storm World); never below 0
+  if ((m = p.match(/^(\d+|one|two|three|four|five|six|seven|eight|nine|ten) minus (the number of .+)$/))) { const b = parseAmountB101(m[2]); return b == null ? null : { kind: 'b101-math', op: 'minus', a: lit(m[1]), b }; }
   if ((m = p.match(/^(.+?) minus (\d+|one|two|three|four|five|six|seven|eight|nine|ten)$/))) { const a = parseAmountB101(m[1]); return a == null ? null : { kind: 'b101-math', op: 'minus', a, b: lit(m[2]) }; }
   if ((m = p.match(/^(the number of .+?) (plus|minus) (the number of .+)$/))) { const a = parseAmountB101(m[1]), b = parseAmountB101(m[3]); return a == null || b == null ? null : { kind: 'b101-math', op: m[2], a, b }; }
   if ((m = p.match(/^the (?:total )?number of (.+)$/))) return parseCountB101(m[1]);

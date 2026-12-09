@@ -5,6 +5,23 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 4 (9 Dec, branch claude/project-thread-049nky, not live)
+
+Owner, 9 Dec 10:12 UTC: "Yes" (batch 4).
+Whole catalog (same 32,309 cards): **24,591 → 24,634 automatic** (+43 newly automatic, every one's compiled effects read; no misreads
+found, none lost). New: "goad each creature that player controls" (Komainu Battle Armor, Marisi); "return target creature card … tapped
+and attacking" (Yore-Tiller Nephilim); God-Eternals "third from the top"; "3 minus the number of cards in their hand" (Wheel of Torture,
+Rackling, Storm World); "creatures you control with counters on them" (Tyrant Guard, Chocobo Knights); named legendary tokens in lower
+case or two colours (Dark Depths, Marit Lage's Slumber, Tolsimir, Rinoa); Jace, the Living Guildpact / Temporal Cascade shuffles with
+no draw; "You draw two cards, lose 2 life, then …" (Funeral Rites, Pointed Discussion); "Attach this Aura to target creature" (Stasis
+Cell); combat: blockers get -1/-1 (Plague Wight), damage to the player or planeswalker it's attacking (Scorch Spitter), to each
+creature defending player controls (Lord of Shatterskull Pass), "each other attacking creature" (Renegade Warlord); graveyard sweeps
+(Barishi, Zombie Mob, Kaya's Guile); "destroy this … at the beginning of the next end step" (Crazed Armodon); "… and N damage to
+itself" (Reckless Embermage).
+- **Tests** (cloud): tests/node/b114.mjs 121/121, catalog 739/739, mechanics 102/102, game 282/282, b113 168/168, practice 25/25,
+  smoke 6/6, tracker 20/20, rules-server 27/27, rewards pass, soak 40 x3 0 problems. Full audit compared both ways with batch 3 (none
+  lost); compiled effects of all 24,591 already-automatic cards diffed against batch 3: no changes.
+
 ## Card rules long tail, Phase 14 batch 3 (9 Dec, branch claude/project-thread-049nky, not live)
 
 Owner, 9 Dec 03:30 UTC: "Go for batch 3".
@@ -96,7 +113,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.129 = **version 1.0** (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 24,591 of 32,309 (about 76%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 3, branch, not live). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 24,634 of 32,309 (about 76%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 4, branch, not live). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

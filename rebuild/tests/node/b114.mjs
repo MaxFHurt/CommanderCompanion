@@ -449,4 +449,96 @@ section('batch 3: "that many" exile, moving a counter, Dragon Auras, damage to b
 }
 
 check('a ", or" list shares its last words (Kenessos: an Octopus creature fits, an Elf does not)', cardFitsWords({ typeLine: 'Creature — Octopus' }, 'Kraken, Leviathan, Octopus, or Serpent creature') && !cardFitsWords({ typeLine: 'Creature — Elf' }, 'Kraken, Leviathan, Octopus, or Serpent creature') && cardFitsWords({ typeLine: 'Enchantment' }, 'artifact, creature, or enchantment'));
+section('batch 4: goad that player, reanimate attacking, hand-size damage, third from the top, small lists');
+{ // "goad each creature that player controls" (Komainu Battle Armor): only the damaged player's creatures
+  const t = newGame(['simic', 'simic', 'simic']); t.keepAll(); t.autoPass = false;
+  const a = mk(t, 1, 'battlefield', SC('A', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 2, 'battlefield', SC('B', 'Creature — Bear', '', { p: 2, t: 2 }));
+  run(t, 'Goad each creature that player controls.', { eventPlayer: t.P(1).playerId });
+  const goaded = c => (c.temporaryEffects || []).some(e => e.kind === 'goad');
+  check('goad: that player\'s creature is goaded, the other opponent\'s is not', goaded(a) && !goaded(b));
+}
+{ // Olivia: "return target creature card from your graveyard to the battlefield tapped and attacking"
+  const t = base();
+  const att = mk(t, 0, 'battlefield', SC('Olivia', 'Legendary Creature — Vampire', '', { p: 3, t: 4 }));
+  const dead = mk(t, 0, 'graveyard', SC('Dead', 'Creature — Zombie', '', { p: 2, t: 2 }));
+  t.game.phase = 'declare-attackers';
+  t.game.combatState = { attackers: [{ playerId: t.P(0).playerId, instanceId: att.instanceId, defenderId: t.P(1).playerId, targetId: null, blocksConfirmed: false }], blocks: {}, defenders: [t.P(1).playerId] };
+  const r = comp('Return target creature card from your graveyard to the battlefield tapped and attacking.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: att.instanceId, eventCard: att.instanceId, [r.requirements[0].bind]: dead.instanceId });
+  const now = t.P(0).deck.battlefield.find(c => c.instanceId === dead.instanceId);
+  check('reanimated tapped and attacking the same player', now && now.tapped && now.attacking === t.P(1).playerId && t.game.combatState.attackers.length === 2, JSON.stringify(now && [now.tapped, now.attacking]));
+}
+{ // Wheel of Torture: "deals X damage to that player, where X is 3 minus the number of cards in their hand" (never below 0)
+  const t = base(); const p1 = t.P(1); p1.life = 40;
+  for (const c of p1.deck.hand.splice(0)) p1.deck.remainingLibrary.push(c);
+  p1.deck.hand.push(p1.deck.remainingLibrary.shift());
+  run(t, 'This artifact deals X damage to that player, where X is 3 minus the number of cards in their hand.', { eventPlayer: p1.playerId }, 'Wheel');
+  check('one card in hand: 2 damage', p1.life === 38, String(p1.life));
+  for (let i = 0; i < 4; i++) p1.deck.hand.push(p1.deck.remainingLibrary.shift());
+  run(t, 'This artifact deals X damage to that player, where X is 3 minus the number of cards in their hand.', { eventPlayer: p1.playerId }, 'Wheel');
+  check('five cards in hand: no damage', p1.life === 38, String(p1.life));
+}
+{ // God-Eternal: "you may put it into its owner's library third from the top" (it died: from the graveyard)
+  const t = base(); const god = mk(t, 0, 'graveyard', SC('God', 'Legendary Creature — Zombie God', '', { p: 5, t: 5 }));
+  const r = comp("Put it into its owner's library third from the top.");
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: god.instanceId, eventCard: god.instanceId });
+  check('God-Eternal goes third from the top', t.P(0).deck.remainingLibrary[2]?.instanceId === god.instanceId);
+}
+{ // Jace, the Living Guildpact -8: "Each player shuffles their hand and graveyard into their library. You draw seven cards."
+  const t = base(); t.P(1).deck.hand.push(t.P(1).deck.remainingLibrary.shift());
+  const r = comp('Each player shuffles their hand and graveyard into their library. You draw seven cards.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('Jace -8: the opponent draws nothing, you draw seven', r.supported && t.P(1).deck.hand.length === 0 && t.P(0).deck.hand.length === 7, JSON.stringify([t.P(0).deck.hand.length, t.P(1).deck.hand.length]));
+}
+{ // Funeral Rites: "You draw two cards, lose 2 life, then mill two cards."; Tyrant Guard: creatures with counters
+  const t = base(); t.P(0).life = 40; const gy = t.P(0).deck.graveyard.length;
+  const r = comp('You draw two cards, lose 2 life, then mill two cards.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('Funeral Rites: draw 2, lose 2, mill 2', hand(t) === 2 && t.P(0).life === 38 && t.P(0).deck.graveyard.length === gy + 2);
+  const a = mk(t, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 0, 'battlefield', SC('B', 'Creature — Bear', '', { p: 2, t: 2 })); a.counters = { shield: 1 };
+  run(t, 'Creatures you control with counters on them gain hexproof and indestructible until end of turn.');
+  check('Tyrant Guard: any counter counts', hasKeyword(a, t.game.cardDefinitions[a.definitionId], 'Hexproof', t.game) && !hasKeyword(b, t.game.cardDefinitions[b.definitionId], 'Hexproof', t.game));
+}
+{ // Stasis Cell: "Attach this Aura to target creature."; Voja: a named two-colour legendary token
+  const t = base(); const cell = mk(t, 0, 'battlefield', SC('Cell', 'Enchantment — Aura', 'Enchant creature')), x = mk(t, 1, 'battlefield', SC('X', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const r = comp('Attach this Aura to target creature.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: cell.instanceId, [r.requirements[0].bind]: x.instanceId });
+  check('the Aura moves to the target creature', cell.attachedTo === x.instanceId);
+  const v = comp('create Voja, a legendary 2/2 green and white Wolf creature token.');
+  check('Voja: legendary, green and white', v.supported && v.effects[0].name === 'Voja' && v.effects[0].colors.join() === 'G,W');
+}
+
+{ // the God-Eternal trigger itself: dies, and put into exile from the battlefield
+  const t = base(); const text = "When this creature dies or is put into exile from the battlefield, you may put it into its owner's library third from the top.";
+  const g1 = mk(t, 0, 'battlefield', SC('God A', 'Legendary Creature — God', text, { p: 5, t: 5 })), g2 = mk(t, 0, 'battlefield', SC('God B', 'Legendary Creature — God', text, { p: 5, t: 5 }));
+  moveCard(t.game, g1.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
+  check('God-Eternal: dying triggers it', pendingFor(t, g1).length === 1);
+  moveCard(t.game, g2.instanceId, 'exile', { onEvent: e => queueTriggers(t.game, e) });
+  check('…and so does exile from the battlefield', pendingFor(t, g2).length === 1);
+}
+
+{ // combat wordings: Plague Wight (blockers get -1/-1), Scorch Spitter (damage to what it attacks), Lord of Shatterskull Pass (defending player's creatures)
+  const t = base(); t.P(1).life = 40;
+  const w = mk(t, 0, 'battlefield', SC('Wight', 'Creature — Zombie', '', { p: 2, t: 1 }));
+  const b1 = mk(t, 1, 'battlefield', SC('B1', 'Creature — Bear', '', { p: 2, t: 2 })), b2 = mk(t, 1, 'battlefield', SC('B2', 'Creature — Bear', '', { p: 2, t: 4 }));
+  t.game.combatState = { attackers: [{ instanceId: w.instanceId, playerId: t.P(0).playerId, defenderId: t.P(1).playerId, targetId: null }], blocks: { [t.P(1).playerId]: { confirmed: true, assignments: [{ attackerId: w.instanceId, blockerId: b1.instanceId }] } } };
+  run(t, 'each creature blocking it gets -1/-1 until end of turn.', { sourceId: w.instanceId });
+  const def = c => t.game.cardDefinitions[c.definitionId];
+  check('Plague Wight: the blocker gets -1/-1, the other creature does not', effectivePower(b1, def(b1), t.game) === 1 && effectivePower(b2, def(b2), t.game) === 2);
+  run(t, "it deals 1 damage to the player or planeswalker it's attacking.", { sourceId: w.instanceId });
+  check('Scorch Spitter: 1 damage to the defending player', t.P(1).life === 39, String(t.P(1).life));
+  run(t, 'it deals 1 damage to each creature defending player controls.', { sourceId: w.instanceId, defendingPlayer: t.P(1).playerId });
+  check('Swathcutter Giant: each of the defending player\'s creatures is dealt 1', Number(b2.damageMarked || 0) === 1 && !Number(w.damageMarked || 0));
+}
+{ // graveyard sweeps: Barishi (creature cards into the library), Zombie Mob (exile), Reckless Embermage (any target and itself)
+  const t = base(); const gy = t.P(0).deck.graveyard;
+  const c1 = mk(t, 0, 'graveyard', SC('C1', 'Creature — Bear', '', { p: 2, t: 2 })), l1 = mk(t, 0, 'graveyard', SC('L1', 'Land'));
+  run(t, 'shuffle all creature cards from your graveyard into your library.');
+  check('Barishi: the creature card is shuffled away, the land stays', !gy.includes(c1) && t.P(0).deck.remainingLibrary.some(c => c.instanceId === c1.instanceId) && gy.some(c => c.instanceId === l1.instanceId));
+  const e1 = mk(t, 0, 'battlefield', SC('Embermage', 'Creature — Human Wizard', '', { p: 2, t: 2 })); t.P(1).life = 40;
+  const r = comp('This creature deals 1 damage to any target and 1 damage to itself.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: e1.instanceId, [r.requirements[0].bind]: t.P(1).playerId });
+  check('Reckless Embermage: 1 to the target and 1 to itself', t.P(1).life === 39 && Number(e1.damageMarked || 0) === 1);
+}
+
 done();

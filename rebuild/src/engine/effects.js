@@ -7,7 +7,7 @@ import { parseConditionB49, conditionHoldsB49 } from './effects-b49.js';
 import { parseConditionB110, conditionHoldsB110 } from './effects-b110.js';
 import { parseConditionB112, conditionHoldsB112 } from './effects-b112.js';
 import { parseConditionB113, conditionHoldsB113, setSourceNameB113 } from './effects-b113.js';
-import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114 } from './effects-b114.js';
+import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
 import { parseSubject, subjectMatches } from './trigger-subject.js';
 import { effectivePower, effectiveToughness, lifeFixed } from './combat.js';
@@ -227,6 +227,8 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
     throw new Error(`Unsupported destination zone: ${to}`);
   if (to === 'library' && position === 'top')
     target.unshift(card);
+  else if (to === 'library' && typeof position === 'number')
+    target.splice(Math.min(position, target.length), 0, card);   // "third from the top" = 2 (God-Eternals)
   else
     target.push(card);
   onEvent?.({ type: 'zone-change', sourceId: card.instanceId, definitionId: card.definitionId, from, to, controllerId: fromController, ownerId: card.ownerId, typeLine: definition?.typeLine || '' });
@@ -326,6 +328,7 @@ export function cardMatchesFilter(game, card, filter) {
       if (c.startsWith('type:')) return type.includes(c.slice(5));
       if (c.startsWith('non:')) return !type.includes(c.slice(4));
       if (c === 'nontoken') return !card.token;
+      if (c === 'counters') return Object.values(card.counters || {}).some(n => Number(n) > 0);
       if (c === 'nocounters') return !Object.values(card.counters || {}).some(n => Number(n) > 0);
       if (c.startsWith('nocounter:')) return !(Number(card.counters?.[c.slice(10)] || 0) > 0);
       if (c.startsWith('noncolor:')) return !(d?.colors || []).includes(c.slice(9).toUpperCase());
@@ -704,6 +707,11 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       if (effect.negate ? holds : !holds) { bindings.skipEffects = effect.skip || 0; if (!effect.negate) notes.push(effect.failNote || 'The condition is not met.'); }
       continue;
     }
+    if (effect.kind === 'b114-attacked-damage' && !(bindings.skipEffects > 0)) {   // Scorch Spitter: becomes an ordinary damage effect to what it attacks
+      const id = attackedByB114(game, bindings);
+      if (!id) { notes.push('It is not attacking.'); continue; }
+      bindings.__attacked = id; effect = { kind: 'damage', amount: effect.amount, bind: '__attacked', sourceName: effect.sourceName };
+    }
     if (!(bindings.skipEffects > 0) && applyCatalogEffect(game, controllerId, effect, bindings, notes)) continue;
     if (effect.kind === 'flicker') {
       const id = resolveBoundId(effect, bindings), hit = locateCardInGame(game, id);
@@ -826,8 +834,16 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     }
     if (effect.kind === 'b114-permit') { applyPermitB114(game, controllerId, effect, bindings, notes); continue; }
     if (effect.kind === 'b114-exile-until') { applyExileUntilB114(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }
-    if (effect.kind === 'b114-self-bottom') { applySelfBottomB114(game, bindings, notes, e => emit(bindings, e)); continue; }
+    if (effect.kind === 'b114-self-bottom') { applySelfBottomB114(game, bindings, notes, e => emit(bindings, e), effect); continue; }
     if (effect.kind === 'b114-move-counter') { applyMoveCounterB114(game, effect, bindings, notes, e => emit(bindings, e)); continue; }
+    if (effect.kind === 'b114-gy-move') { applyGyMoveB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
+    if (effect.kind === 'b114-blockers-pump') {
+      const { ids } = blockersOfB114(game, bindings, 'self');
+      for (const id of ids) { const h = locateCardInGame(game, id); if (h?.zone === 'battlefield') { h.card.temporaryEffects = [...(h.card.temporaryEffects || []), { kind: 'pt', power: effect.power, toughness: effect.toughness, expires: 'cleanup' }]; } }
+      notes.push(`${ids.length} blocking creature${ids.length === 1 ? ' gets' : 's get'} ${effect.power >= 0 ? '+' : ''}${effect.power}/${effect.toughness >= 0 ? '+' : ''}${effect.toughness} until end of turn.`);
+      for (const id of ids) checkLethal(game, id, notes, bindings);
+      continue;
+    }
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -880,11 +896,11 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (effect.kind === 'set-x') { bindings.X = Math.max(0, resolveAmount(game, controllerId, effect.amount, bindings)); continue; }
     if (effect.kind === 'goad-each') {
       let n = 0;
-      for (const p of game.players.filter(x => x.playerId !== controllerId && !x.eliminated))
+      for (const p of game.players.filter(x => x.playerId !== controllerId && !x.eliminated && (!effect.playerBind || x.playerId === bindings[effect.playerBind])))
         for (const c of p.deck?.battlefield || [])
           if (cardMatchesFilter(game, c, 'creature')) { c.temporaryEffects = c.temporaryEffects || []; c.temporaryEffects.push({ kind: 'goad', by: controllerId, expires: `turn-start:${controllerId}` }); n++; }
       // and the creatures they get before then (goadersOf)
-      game.goadEach = [...(game.goadEach || []).filter(g => g.by !== controllerId), { by: controllerId }];
+      if (!effect.playerBind) game.goadEach = [...(game.goadEach || []).filter(g => g.by !== controllerId), { by: controllerId }];   // b114: "goad each creature that player controls" is the creatures there now
       notes.push(`${n} creature${n === 1 ? ' is' : 's are'} goaded.`);
       continue;
     }
@@ -1598,6 +1614,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const d = definitionFor(game, hit.card), to = effect.to || 'hand';
       rememberLast(game, bindings, hit, d);
       moveCard(game, targetId, to, { controllerId, to, tapped: !!effect.tapped, onEvent: e => emit(bindings, e) });
+      if (effect.attacking && to === 'battlefield') { const now = locateCardInGame(game, targetId); if (now?.zone === 'battlefield') enterAttacking(game, controllerId, now.card, bindings); }
       notes.push(`${d?.name || 'Card'} returns from the graveyard to ${to === 'battlefield' ? 'the battlefield' : 'its owner’s hand'}.`);
       continue;
     }
@@ -2241,8 +2258,12 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const pm = !NO_PERMIT_B114 && /^(?:until|for as long|you may (?:play|cast))/i.test(c) ? compilePermitB114(c) : null; if (pm) { effects.push(pm); return { effects, requirements, unsupported }; } }
   { const eu = /exile cards from the top of|exiles cards from the top of/i.test(c) ? compileExileUntilB114(c, requirements.length) : null; if (eu) { effects.push(...eu.effects); requirements.push(...eu.requirements); return { effects, requirements, unsupported }; } }
   { const rb = /on the bottom of .* in a random order/i.test(c) ? compileRestBottomB114(c) : null; if (rb) { effects.push(rb); return { effects, requirements, unsupported }; } }
-  { const mo = /^(?:return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
-  { const mi = /that many|^put (?:it|this card) on the bottom|^add (?:two|three) mana /i.test(c) ? compileMiscB114(c, requirements.length) : null; if (mi) { effects.push(...mi.effects); requirements.push(...mi.requirements); return { effects, requirements, unsupported }; } }
+  // b114: "You draw two cards, lose 2 life, then mill two cards." (Funeral Rites, Pointed Discussion): a list of instructions
+  { const dl = c.match(/^You draw (one|two|three|four|\d+) cards?, lose (one|two|three|four|\d+) life\.?$/i);   // (the "then …" part is split off first)
+    if (dl) { const parts = [`Draw ${dl[1]} card${dl[1] === 'one' || dl[1] === '1' ? '' : 's'}.`, `You lose ${dl[2]} life.`].map(x => compileEffectText(x, { sourceName }));
+      if (parts.every(x => x.supported && !x.requirements.length)) { for (const x of parts) effects.push(...x.effects); return { effects, requirements, unsupported }; } } }
+  { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
+  { const mi = /that many|^put (?:it|this card) (?:on the bottom|into its owner's library third)|^add (?:two|three) mana /i.test(c) ? compileMiscB114(c, requirements.length) : null; if (mi) { effects.push(...mi.effects); requirements.push(...mi.requirements); return { effects, requirements, unsupported }; } }
   // Draw.
   if ((m = c.match(/^(You|Target player|Target opponent|Each player|Each opponent) draws? (a|an|one|two|three|four|five|six|seven|eight|nine|ten|X|cards? equal to the number of .+|cards? equal to the greatest power among .+|cards? equal to the greatest toughness among .+|that many cards?)(?: cards?)?\.?$/i))) {
     const scope = scopeFromSubject(m[1]);
@@ -2473,10 +2494,10 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
     effects.push({ kind: 'return-from-graveyard', bind, to: 'hand' });
     return { effects, requirements, unsupported };
   }
-  if ((m = c.match(/^(?:Return|Put) (target (?:.+? )?card) from (your|a|target player'?s) graveyard (?:to|onto) the battlefield( tapped)?(?: under your control)?\.?$/i))) {
+  if ((m = c.match(/^(?:Return|Put) (target (?:.+? )?card) from (your|a|target player'?s) graveyard (?:to|onto) the battlefield( tapped)?( and attacking)?(?: under your control)?\.?$/i)) && !(m[4] && !/creature/i.test(m[1]))) {
     const bind = `grave${requirements.length}`;
     requirements.push({ kind: 'graveyard-target', bind, scope: `${m[1].toLowerCase()}${/^your$/i.test(m[2]) ? ' in your graveyard' : ''}`, label: `${m[1]} in ${/^your$/i.test(m[2]) ? 'your' : 'a'} graveyard` });
-    effects.push({ kind: 'return-from-graveyard', bind, to: 'battlefield', tapped: !!m[3] });
+    effects.push({ kind: 'return-from-graveyard', bind, to: 'battlefield', tapped: !!m[3], ...(m[4] ? { attacking: true } : {}) });   // b114: "tapped and attacking" (Olivia, Crimson Bride)
     return { effects, requirements, unsupported };
   }
   // Follow-up sentences that refer to the card the previous sentence moved.
@@ -2952,7 +2973,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
     effects.push({ kind: 'unpreventable' });
     return { effects, requirements, unsupported };
   }
-  if (/^Exile all graveyards\.?$/i.test(c) || /^Exile each opponent['’]s graveyard\.?$/i.test(c)) {
+  if (/^Exile all graveyards\.?$/i.test(c) || /^Exile (?:each opponent['’]s graveyard|all opponents['’] graveyards)\.?$/i.test(c)) {   // b114: Kaya's Guile
     effects.push({ kind: 'exile-graveyards', scope: /opponent/i.test(c) ? 'opponents' : 'all' });
     return { effects, requirements, unsupported };
   }

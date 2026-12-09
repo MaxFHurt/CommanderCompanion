@@ -714,15 +714,17 @@ export function compileMiscB114(c, reqCount = 0) {
   // "When this creature dies, put it on the bottom of its owner's library." (Murderous Rider) / "Whenever a creature you control dies,
   // put it on the bottom …" (The Cauldron of Eternity): the trigger's card, else this card. Only as a text's first instruction.
   if (/^Put (?:it|this card) on the bottom of its owner's library$/i.test(t)) return { effects: [{ kind: 'b114-self-bottom' }], requirements: [] };
+  if (/^Put (?:it|this card) into its owner's library third from the top$/i.test(t)) return { effects: [{ kind: 'b114-self-bottom', position: 2 }], requirements: [] };   // God-Eternals (from the graveyard or exile)
   if (/^You and that player each draw that many cards$/i.test(t)) return { effects: [{ kind: 'draw', scope: 'you', amount: many }, { kind: 'draw', scope: 'you', amount: many, forPlayerBind: 'eventPlayer' }], requirements: [] };
   return null;
 }
-export function applySelfBottomB114(game, bindings, notes, emit) {
+export function applySelfBottomB114(game, bindings, notes, emit, effect = null) {
   let hit = bindings.eventCard ? locateCardInGame(game, bindings.eventCard) : null;
-  if (!hit || !['graveyard', 'battlefield'].includes(hit.zone)) hit = locateCardInGame(game, bindings.sourceId);
-  if (!hit || !['graveyard', 'battlefield'].includes(hit.zone)) { notes.push('The card has already left the graveyard.'); return; }
-  moveCard(game, hit.card.instanceId, 'library', { position: 'bottom', onEvent: emit });
-  notes.push(`${definitionFor(game, hit.card)?.name || 'The card'} goes to the bottom of its owner's library.`);
+  const zones = effect?.position != null ? ['graveyard', 'exile'] : ['graveyard', 'battlefield'];
+  if (!hit || !zones.includes(hit.zone)) hit = locateCardInGame(game, bindings.sourceId);
+  if (!hit || !zones.includes(hit.zone)) { notes.push('The card has already left the graveyard.'); return; }
+  moveCard(game, hit.card.instanceId, 'library', { position: effect?.position ?? 'bottom', onEvent: emit });
+  notes.push(`${definitionFor(game, hit.card)?.name || 'The card'} goes ${effect?.position != null ? 'third from the top of' : 'to the bottom of'} its owner's library.`);
 }
 /** Batch 3 wordings.
  *  "Move a +1/+1 counter from this artifact onto target creature." (Explorer's Cache, Weapon Rack, Simic Fluxmage) and "from target
@@ -743,6 +745,28 @@ export function compileMoreB114(c, reqCount = 0, sourceName = 'This card') {
   // Moldgraf Monstrosity "two creature cards … to the battlefield"): no choice, the cards are picked at random.
   if ((m = t.match(/^return (a|an|one|two|three) ((?:[a-z]+ )*?(?:or [a-z]+ )?)cards? at random from your graveyard to (your hand|the battlefield)$/i)))
     return { effects: [{ kind: 'b114-random-return', amount: numberFromText(m[1].replace(/^an?$/i, 'one')), words: m[2].trim().toLowerCase(), to: /hand/i.test(m[3]) ? 'hand' : 'battlefield' }], requirements: [] };
+  // "shuffle all creature cards from your graveyard into your library" (Barishi, Rooting Kavu) / "exile all creature cards from your graveyard" (Zombie Mob)
+  if ((m = t.match(/^(shuffle|exile) all (creature )?cards from your graveyard( into your library)?$/i)) && (m[1].toLowerCase() === 'shuffle') === !!m[3])
+    return { effects: [{ kind: 'b114-gy-move', words: (m[2] || '').trim().toLowerCase(), to: m[1].toLowerCase() === 'shuffle' ? 'library' : 'exile' }], requirements: [] };
+  // "it deals 6 damage to each creature defending player controls" (Lord of Shatterskull Pass, Swathcutter Giant)
+  if ((m = t.match(/^it deals (one|two|three|four|five|six|\d+) damage to each creature defending player controls$/i)))
+    return { effects: [{ kind: 'damage-each', amount: numberFromText(m[1]), creatures: 'bound', creaturesBind: 'defendingPlayer', sourceName }], requirements: [] };
+  // "each creature blocking it gets -1/-1 until end of turn" (Plague Wight)
+  if ((m = t.match(/^each creature blocking it gets ([+-]\d+)\/([+-]\d+) until end of turn$/i)))
+    return { effects: [{ kind: 'b114-blockers-pump', power: Number(m[1]), toughness: Number(m[2]) }], requirements: [] };
+  // "This creature deals 1 damage to any target and 1 damage to itself." (Reckless Embermage, Psionic Entity)
+  if ((m = t.match(/^this creature deals (one|two|three|four|\d+) damage to any target and (one|two|three|four|\d+) damage to itself$/i)))
+    return { effects: [{ kind: 'damage', amount: numberFromText(m[1]), bind: `target${reqCount}`, sourceName }, { kind: 'damage', amount: numberFromText(m[2]), bind: 'sourceId', sourceName }], requirements: [{ kind: 'target', bind: `target${reqCount}`, scope: 'any target', label: 'any target' }] };
+  // "it deals 1 damage to the player or planeswalker it's attacking" (Scorch Spitter, Rakdos Roustabout)
+  if ((m = t.match(/^it deals (one|two|three|four|\d+) damage to the player or planeswalker it's attacking$/i)))
+    return { effects: [{ kind: 'b114-attacked-damage', amount: numberFromText(m[1]), sourceName }], requirements: [] };
+  // "Attach this Aura to target creature." (Stasis Cell, Detainment Spell, Bound by Moonsilver: all "Enchant creature")
+  if (/^attach this aura to target creature$/i.test(t)) return { effects: [{ kind: 'attach', equipmentBind: 'sourceId', creatureBind: `target${reqCount}` }], requirements: [{ kind: 'target', bind: `target${reqCount}`, scope: 'target creature', label: 'target creature' }] };
+  // "goad each creature that player controls" (Komainu Battle Armor, Marisi): the creatures that player controls now.
+  if ((m = t.match(/^goad each creature (that player|target opponent|defending player) controls$/i))) {
+    if (/target/i.test(m[1])) return { effects: [{ kind: 'goad-each', playerBind: `player${reqCount}` }], requirements: [{ kind: 'player', bind: `player${reqCount}`, scope: 'opponent', label: 'target opponent' }] };
+    return { effects: [{ kind: 'goad-each', playerBind: /defending/i.test(m[1]) ? 'defendingPlayer' : 'eventPlayer' }], requirements: [] };
+  }
   if ((m = t.match(/^(it|this creature) deals (one|two|three|four|five|\d+) damage to each creature blocking it$/i)))
     return { effects: [{ kind: 'damage-each', amount: numberFromText(m[2]), creatures: 'blocking', attacker: m[1].toLowerCase() === 'it' ? 'it' : 'self', sourceName }], requirements: [] };
   return null;
@@ -784,4 +808,16 @@ export function applyRandomReturnB114(game, controllerId, effect, notes, emit) {
   while (picked.length < effect.amount && pool.length) picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   for (const c of picked) moveCard(game, c.instanceId, effect.to, { ...(effect.to === 'battlefield' ? { controllerId } : {}), onEvent: emit });
   notes.push(picked.length ? `${picked.map(c => definitionFor(game, c)?.name || 'A card').join(', ')} ${picked.length === 1 ? 'returns' : 'return'} at random to ${effect.to === 'hand' ? 'your hand' : 'the battlefield'}.` : 'No card in the graveyard to return.');
+}
+export function applyGyMoveB114(game, controllerId, effect, notes, emit) {
+  const p = (game.players || []).find(x => x.playerId === controllerId);
+  const cards = (p?.deck?.graveyard || []).filter(c => cardFitsWords(definitionFor(game, c), effect.words));
+  for (const c of cards) moveCard(game, c.instanceId, effect.to, { onEvent: emit });
+  if (effect.to === 'library') { const lib = p.deck.remainingLibrary; for (let j = lib.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [lib[j], lib[k]] = [lib[k], lib[j]]; } }
+  notes.push(`${cards.length} card${cards.length === 1 ? '' : 's'} from the graveyard ${effect.to === 'library' ? 'shuffled into the library' : 'exiled'}.`);
+}
+/** "the player or planeswalker it's attacking": the attack's planeswalker, else the defending player. */
+export function attackedByB114(game, bindings) {
+  const a = (game.combatState?.attackers || []).find(x => x.instanceId === bindings.sourceId);
+  return a ? (a.targetId || a.defenderId) : null;
 }

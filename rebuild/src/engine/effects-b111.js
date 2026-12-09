@@ -66,7 +66,7 @@ export function compileB111Clause(c, ctx) {
       effects.push({ kind: 'create-token', amount: num(m[1]), power: Number(m[2]), toughness: Number(m[3]), name: ctx.restore ? ctx.restore(m[7]) : m[7], typeLine: `Token ${m[6] ? 'Artifact ' : ''}Creature — ${types}`, keywords: kws(m[8]), colors: /colorless/i.test(m[4]) ? [] : colorsOf(m[4]) });
       return true;
     }
-    if ((m = c.match(/^Create ([A-Z][A-Za-z' ,]*?), (a|an) (legendary )?(\d+)\/(\d+) (colorless|(?:white|blue|black|red|green)) ((?:[A-Z][a-z]+ )+?)(artifact )?creature token(?: with ([a-z ,]+))?\.?$/))) {
+    if ((m = c.match(/^[Cc]reate ([A-Z][A-Za-z' ,]*?), (a|an) (legendary )?(\d+)\/(\d+) (colorless|(?:white|blue|black|red|green)(?: and (?:white|blue|black|red|green))?) ((?:[A-Z][a-z]+ )+?)(artifact )?creature token(?: with ([a-z ,]+))?\.?$/))) {   // b114: lower case after "If you do," and two colors (Voja)
       effects.push({ kind: 'create-token', amount: 1, power: Number(m[4]), toughness: Number(m[5]), name: m[1], typeLine: `${m[3] ? 'Legendary ' : ''}Token ${m[8] ? 'Artifact ' : ''}Creature — ${m[7].trim()}`, keywords: kws(m[9]), colors: /colorless/i.test(m[6]) ? [] : colorsOf(m[6]) });
       return true;
     }
@@ -193,6 +193,11 @@ export function compileB111Clause(c, ctx) {
   // --- "Sacrifice this creature at the beginning of the next end step." (Pyric Salamander, Varchild's Crusader)
   if ((m = c.match(rx(`^Sacrifice (${SELFP}) at the beginning of the next end step\\.?$`)))) {
     effects.push({ kind: 'delay', when: { event: 'end-step', whose: 'any', sameTurn: true }, effects: [{ kind: 'sacrifice', bind: 'sourceId' }], requirements: [] });
+    return true;
+  }
+  // b114: "Destroy this creature at the beginning of the next end step." (Crazed Armodon, Rocket Launcher)
+  if ((m = c.match(rx(`^Destroy (${SELFP}) at the beginning of the next end step\\.?$`)))) {
+    effects.push({ kind: 'delay', when: { event: 'end-step', whose: 'any', sameTurn: true }, effects: [{ kind: 'destroy', bind: 'sourceId' }], requirements: [] });
     return true;
   }
   return compileB112Clause(c, ctx);

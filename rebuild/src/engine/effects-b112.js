@@ -39,7 +39,9 @@ function massGroup(c) {
   if ((m = c.match(/^(Other )?creature tokens you control (gets? .+|gains? .+)$/i))) return { scope: 'you', filter: 'creature|token', other: !!m[1], rest: m[2] };
   if ((m = c.match(/^(Other )?(attacking|blocking|tapped|untapped) creatures you control (gets? .+|gains? .+)$/i))) return { scope: 'you', filter: `creature|${m[2].toLowerCase()}`, other: !!m[1], rest: m[3] };
   if ((m = c.match(/^(other )?(attacking|blocking) creatures (gets? .+|gains? .+)$/i))) return { scope: 'all', filter: `creature|${m[2].toLowerCase()}`, other: !!m[1], rest: m[3] };
+  if ((m = c.match(/^Each other (attacking|blocking) creature (gets .+|gains .+)$/i))) return { scope: 'all', filter: `creature|${m[1].toLowerCase()}`, other: true, rest: m[2] };   // b114: Wingnut, Renegade Warlord
   if ((m = c.match(/^Creatures you control with (?:a )?([a-z+\/0-9-]+) counters? on (?:it|them) (gets? .+|gains? .+)$/i))) return { scope: 'you', filter: `creature|counter:${m[1]}`, other: false, rest: m[2] };
+  if ((m = c.match(/^Creatures you control with counters on them (gets? .+|gains? .+)$/i))) return { scope: 'you', filter: 'creature|counters', other: false, rest: m[1] };   // b114: any counter (Tyrant Guard)
   return null;
 }
 
