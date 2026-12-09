@@ -34,3 +34,7 @@ Phase 14 batch 2 (8 Dec) review checks: a permission sentence after something th
 an opponent's top cards exiled with no permission after it (Maralen: by hand), "you may play it if you control …" (checked when
 playing: by hand), two targets in one exile sentence read as one (The Spot, Don & Leo: by hand), and "that many" with no amount to read
 (sweep the automatic cards whose compiled effects read thatMany / eventAmount, by context: spell, activated cost, trigger event).
+
+Phase 14 batch 3 (9 Dec) review checks: "you may" in front of a reading that drops it (Virtue of Courage: now asks), "it" after
+another instruction (Ib Halfheart: the sacrificed Goblin, by hand), and filters the card-word reader got wrong (", or" lists needed
+every word). Trigger halves that fire only from the graveyard or for an attached creature: check them with a queueTriggers test.

@@ -81,7 +81,7 @@ function compileCatalogClauseInner(c, ctx) {
   const { sourceName, selfAny, effects, requirements } = ctx;
   let mt;
   // "you may return target creature card …", "you may destroy target artifact": choosing no target declines.
-  if ((mt = c.match(/^you may ((?:destroy|exile|return|tap|untap|put|attach|gain control of|counter|sacrifice) .*\btarget\b.+)$/i))) {
+  if ((mt = c.match(/^you may ((?:destroy|exile|return|tap|untap|put|attach|gain control of|counter|sacrifice|move) .*\btarget\b.+)$/i))) {
     const inner = H.compileSingleClause(ctx.restore(cap(mt[1])), { sourceName });
     const binds = new Set(inner.requirements.filter(r => ['target', 'graveyard-target', 'stack-target'].includes(r.kind)).map(r => r.bind));
     if (!inner.unsupported.length && inner.effects.length && binds.size) {
@@ -903,10 +903,14 @@ export function cardFitsWords(def, words) {
   if (!w || w === 'a' || w === 'any') return true;
   const t = String(def?.typeLine || '').toLowerCase();
   const mv = Number(def?.manaValue ?? def?.cmc ?? 0);
+  // "Kraken, Leviathan, Octopus, or Serpent creature" (Kenessos): a list joined by ", or" shares the words after its last item.
+  const list = w.match(/^((?:[a-z-]+, )+)(?:or|and\/or) ([a-z-]+)((?: [a-z-]+)*)$/);
+  if (list) return [...list[1].split(', ').filter(Boolean), list[2]].some(x => cardFitsWords(def, `${x}${list[3]}`));
   return w.replace(/(\d+) or (less|greater|more|fewer)/g, '$1 or_$2').split(/\s+or\s+|,\s*or\s+|\s*\/\s*/).some(alt => {
     let a = alt.trim().replace(/ or_/g, ' or '), ok = true, m;
     if ((m = a.match(/\s*with mana value (\d+) or (less|greater)/))) { ok = m[2] === 'less' ? mv <= Number(m[1]) : mv >= Number(m[1]); a = a.replace(m[0], ''); }
     if ((m = a.match(/\s*with mana value (\d+)/))) { ok = ok && mv === Number(m[1]); a = a.replace(m[0], ''); }
+    if ((m = a.match(/\s*with (power|toughness) (\d+) or (less|greater)/))) { const v = Number(def?.[m[1]]); ok = ok && Number.isFinite(v) && (m[3] === 'less' ? v <= Number(m[2]) : v >= Number(m[2])); a = a.replace(m[0], ''); }   // printed power (a card in a library)
     for (const part of a.split(/[ ,]+/).filter(Boolean)) {
       if (part.startsWith('non')) { if (rx(`\\b${part.slice(3).replace(/-/g, '')}\\b`).test(t)) ok = false; continue; }
       if (part === 'permanent') { if (/\binstant\b|\bsorcery\b/.test(t)) ok = false; continue; }
@@ -932,7 +936,15 @@ const DEST_RE = '(into your hand|onto the battlefield(?: tapped)?(?: under your 
 const AMONG = '(?:of them|of those cards|from among (?:them|those cards|the revealed cards|the cards revealed this way|the exiled cards))';
 const COUNT = '(up to (?:one|two|three|four|five|\\d+|X)|any number of|all|one|two|three|four|five|\\d+|a|an)';
 
-function parsePick(s) {
+function parsePick(s0) {
+  // Phase 14 batch 3: "a creature card with power 2 or less from among them" (Militia Bugler): the stat limit joins the filter.
+  const stat = String(s0 || '').match(/ cards? (with (?:power|toughness) \d+ or (?:less|greater))(?= from among)/i);
+  const s = stat ? s0.replace(stat[0], ' card') : s0;
+  const r = parsePickRaw(s);
+  if (r && stat) r.pick.filter = `${r.pick.filter || ''} ${stat[1].toLowerCase()}`.trim();
+  return r;
+}
+function parsePickRaw(s) {
   // "You may cast a spell with mana value X or less from among them without paying its mana cost." (Aetherworks Marvel)
   const free = s.match(rx(`^(?:Then )?you may cast (?:a|an|one) ([a-z ,/'-]*?)(?:spell|card)( with mana value (?:X|\\d+) or less)? from among (?:them|those cards|the revealed cards|the cards revealed this way|cards revealed this way) without paying (?:its|their) mana cost\\.?$`, 'i'));
   if (free) return { pick: { min: 0, max: 1, filter: `${free[1].trim() || 'nonland'}${free[2] || ''}`.trim(), to: 'cast-free' }, rest: null };
@@ -1008,6 +1020,9 @@ export function compileCatalogSequence(clauses, i, { sourceName, parts = [] }) {
   // Timetwister family (one sentence with "then", read before the "then" splitter).
   if ((m = c0.match(/^Each player shuffles (their hand and graveyard|the cards from their hand|their hand) into their library, then draws (seven|that many) cards\.?$/i)))
     return { part: { effects: [{ kind: 'twister', graveyard: /graveyard/i.test(m[1]), draw: /that many/i.test(m[2]) ? 'that-many' : 7 }], requirements: [], unsupported: [] }, consumed: 1 };
+  // Phase 14 batch 3: Whirlpool Warrior/Rider/Drake: "Shuffle the cards from your hand into your library, then draw that many cards." (you alone)
+  if (/^Shuffle (?:the cards from )?your hand into your library, then draw that many cards\.?$/i.test(c0))
+    return { part: { effects: [{ kind: 'twister', you: true, draw: 'that-many' }], requirements: [], unsupported: [] }, consumed: 1 };
   if ((m = c0.match(/^Each player discards all the cards in their hand, then draws that many cards( minus one)?\.?$/i)))
     return { part: { effects: [{ kind: 'twister', discard: true, draw: 'that-many', minus: m[1] ? 1 : 0 }], requirements: [], unsupported: [] }, consumed: 1 };
   // Look at / reveal the top N cards, then distribute them.
@@ -1035,13 +1050,17 @@ export function compileCatalogSequence(clauses, i, { sourceName, parts = [] }) {
       // One card: "If it's a creature card, you may reveal it and put it into your hand." / "If it's a land card, put it onto the battlefield."
       const one = amount === 1 && s.match(rx(`^If (?:it'?s|that card is) (?:a|an) ([a-z ,/'-]+?) card( of the chosen type)?(?: with [^,]+)?, (you may )?(?:reveal it and )?(?:put|return) (?:it|that card) ${DEST_RE}\\.?$`, 'i'));
       if (one) { const d = DEST(one[4]); if (!d) break; picks.push({ min: one[3] ? 0 : 1, max: 1, filter: `${one[1]}${one[2] || ''}`, ...d }); continue; }
+      // Gathering Stone: "If you don't put the card into your hand, you may put it into your graveyard." — a second, optional pick.
+      if (amount === 1 && picks.length === 1 && picks[0].to === 'hand' && /^If you don'?t put (?:it|the card|that card) into your hand, you may put (?:it|that card) into your graveyard\.?$/i.test(s)) { picks.push({ min: 0, max: 1, filter: '', to: 'graveyard' }); continue; }
       const jace = amount === 1 && !picks.length && s.match(/^You may put (?:that card|it) on the bottom of (?:that player's|your|its owner's) library\.?$/i);
       if (jace) { picks.push({ min: 0, max: 1, filter: '', to: 'bottom' }); continue; }
       // Planar Genesis: "If you don't, put a card from among them into your hand." — a second pick, only when the first took none.
       const ifNone = picks.length && s.match(/^If you don'?t(?: put a [a-z ]+ card onto the battlefield this way)?, (.+)$/i);
       const alt = ifNone && parsePick(ifNone[1].replace(/^\w/, ch => ch.toUpperCase()));
       if (alt && !alt.rest) { picks.push({ ...alt.pick, ifNone: true }); continue; }
-      const otherwise = picks.length && s.match(rx(`^(?:Otherwise|If you don'?t(?: put it into your hand| reveal it)?|If you don'?t put it [^,]+),? (?:you may )?put (?:it|that card) ${DEST_RE}\\.?$`, 'i'));
+      // Phase 14 batch 3: "If you don't put the card onto the battlefield, you may put it on the bottom of your library." (Kenessos, Lantern of Revealing): an optional pick, the card may stay on top.
+      if (amount === 1 && picks.length === 1 && picks[0].to !== 'bottom' && /^If you don'?t put (?:it|the card|that card) [^,]+, you may put (?:it|that card) on the bottom of your library\.?$/i.test(s)) { picks.push({ min: 0, max: 1, filter: '', to: 'bottom' }); continue; }
+      const otherwise = picks.length && s.match(rx(`^(?:Otherwise|If you don'?t(?: put it into your hand| reveal it)?|If you don'?t put (?:it|the card|that card) [^,]+),? (?:you may )?put (?:it|that card) ${DEST_RE}\\.?$`, 'i'));
       if (otherwise) { rest = DEST(otherwise[1]); k++; break; }
       const r = picks.length || amount > 1 ? parseRest(s) : null;
       if (r) { rest = r; k++; break; }
@@ -1077,8 +1096,11 @@ export function compileCatalogSequence(clauses, i, { sourceName, parts = [] }) {
     return { part: { effects: [{ kind: 'dig', bind, amount, picks, rest }], requirements: [{ kind: 'dig', bind, amount, offset: drawnBefore, reveal: true, picks, rest, label: `the ${amount} cards you mill` }], unsupported: [] }, consumed: 2 };
   }
   // Impulse draw: "Exile the top card of your library. You may play that card this turn."
-  if ((m = c0.match(/^Exile the top (card|a|one|two|three|four|five|six|seven|eight|nine|ten|\d+|X)(?: cards?)? of (your|that player's|target opponent's|defending player's) library(?: face down)?\.?$/i))) {
-    const amount = /^card$/i.test(m[1]) ? 1 : num(m[1]);
+  // Phase 14 batch 3: "(you may) exile that many cards from the top of your library" (Dream Pillager, Virtue of Courage): the trigger's amount.
+  const thatManyTop = /^(?:you may )?exile that many cards from the top of your library\.?$/i.test(c0);
+  if (thatManyTop || (m = c0.match(/^Exile the top (card|a|one|two|three|four|five|six|seven|eight|nine|ten|\d+|X)(?: cards?)? of (your|that player's|target opponent's|defending player's) library(?: face down)?\.?$/i))) {
+    if (thatManyTop) m = [c0, 'that many', 'your'];
+    const amount = thatManyTop ? { kind: 'binding', bind: 'thatMany' } : /^card$/i.test(m[1]) ? 1 : num(m[1]);
     const whose = m[2].toLowerCase();
     const libPlayerReq = /target/.test(whose) ? { kind: 'player', bind: `impulsePlayer${i}`, scope: 'opponent', label: 'target opponent' } : null;
     const libPlayer = libPlayerReq ? libPlayerReq.bind : /that player/.test(whose) ? 'eventPlayer' : /defending/.test(whose) ? 'defendingPlayer' : null;
@@ -1090,7 +1112,7 @@ export function compileCatalogSequence(clauses, i, { sourceName, parts = [] }) {
       || s.match(/^(?:Until (end of turn|the end of your next turn),? )?you may (play|cast) (lands and cast spells|spells) from among (?:them|those cards|the exiled cards)(?: this turn| until (end of turn|the end of your next turn))?( without paying (?:its|their) mana costs?)?\.?$/i);
     if (!p) {
       // Just exiled (Necropotence, Mystic Forge): no permission to play it.
-      if (choose) return null;
+      if (choose || (thatManyTop && /^you may/i.test(c0))) return null;
       // Another player's card with no recognised permission: only when a later "you may cast …" sentence reads (b114-permit post-check).
       return { part: { effects: [{ kind: 'impulse', amount, until: 'none', noPermission: true, libPlayer }], requirements: libPlayerReq ? [libPlayerReq] : [], unsupported: [] }, consumed: 1 };
     }
@@ -1098,7 +1120,9 @@ export function compileCatalogSequence(clauses, i, { sourceName, parts = [] }) {
     const bind = choose ? `impulse${i}` : null;
     const requirements = choose ? [{ kind: 'dig', bind, amount, offset: drawnBefore, picks: [{ min: 1, max: 1, filter: '', to: 'exile-play' }], rest: { to: 'exile' }, label: `the top ${amount} cards`, chooseOnly: true }] : [];
     if (libPlayer && choose) return null;
-    return { part: { effects: [{ kind: 'impulse', amount, until, castOnly: /cast/i.test(p[2]) && !/lands/i.test(p[3]), free: !!p[5], chooseBind: bind, libPlayer }], requirements: [...(libPlayerReq ? [libPlayerReq] : []), ...requirements], unsupported: [] }, consumed: k + 1 };
+    // "you may exile that many cards …" (Virtue of Courage, Thor): asked as it resolves.
+    const mayB114 = thatManyTop && /^you may/i.test(c0) ? `mayExile${i}` : null;
+    return { part: { effects: [...(mayB114 ? [{ kind: 'condition', test: 'chosen', bind: mayB114, skip: 1 }] : []), { kind: 'impulse', amount, until, castOnly: /cast/i.test(p[2]) && !/lands/i.test(p[3]), free: !!p[5], chooseBind: bind, libPlayer }], requirements: [...(mayB114 ? [{ kind: 'yes-no', bind: mayB114, label: 'Exile that many cards from the top of your library?' }] : []), ...(libPlayerReq ? [libPlayerReq] : []), ...requirements], unsupported: [] }, consumed: k + 1 };
   }
 
   // One-sentence form: "Target opponent reveals their hand and you choose a nonland card from it. Exile that card (until this
@@ -2224,7 +2248,7 @@ export function applyRound3(game, controllerId, effect, bindings, notes) {
       return true;
     }
     case 'twister': {
-      const players = (game.players || []).filter(p => !p.eliminated);
+      const players = (game.players || []).filter(p => !p.eliminated && (!effect.you || p.playerId === controllerId));
       const counts = {};
       for (const p of players) {
         counts[p.playerId] = p.deck.hand.length;
@@ -2236,6 +2260,7 @@ export function applyRound3(game, controllerId, effect, bindings, notes) {
         const n = effect.draw === 'that-many' ? Math.max(0, counts[p.playerId] - (effect.minus || 0)) : effect.draw;
         H.applyEffectsUnsafe(game, p.playerId, [{ kind: 'draw', scope: 'you', amount: n }], bindings);
       }
+      if (effect.you) { notes.push(`You shuffle your hand into your library and draw ${counts[controllerId] || 0}.`); return true; }
       notes.push(effect.discard ? 'Each player discards their hand and draws that many cards.' : `Each player shuffles their hand${effect.graveyard ? ' and graveyard' : ''} into their library and draws ${effect.draw === 'that-many' ? 'that many cards' : 'seven cards'}.`);
       return true;
     }

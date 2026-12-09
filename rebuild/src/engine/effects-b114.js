@@ -13,6 +13,7 @@
 import { numberFromText, locateCardInGame, definitionFor, parseCondition, conditionHolds as conditionHoldsAny, moveCard } from './effects.js';
 import { effectivePower, effectiveToughness } from './combat.js';
 import { parseDescB113, fitsTypeLineB113, normalizeSelfB113 } from './effects-b113.js';
+import { cardFitsWords } from './effects-catalog.js';
 
 const cnt = w => { const s = String(w ?? '').toLowerCase(); return /^\d+$/.test(s) ? Number(s) : ({ a: 1, an: 1, one: 1, no: 0, zero: 0 })[s] ?? numberFromText(s); };
 const playerById = (game, id) => (game.players || []).find(p => p.playerId === id) || null;
@@ -722,4 +723,65 @@ export function applySelfBottomB114(game, bindings, notes, emit) {
   if (!hit || !['graveyard', 'battlefield'].includes(hit.zone)) { notes.push('The card has already left the graveyard.'); return; }
   moveCard(game, hit.card.instanceId, 'library', { position: 'bottom', onEvent: emit });
   notes.push(`${definitionFor(game, hit.card)?.name || 'The card'} goes to the bottom of its owner's library.`);
+}
+/** Batch 3 wordings.
+ *  "Move a +1/+1 counter from this artifact onto target creature." (Explorer's Cache, Weapon Rack, Simic Fluxmage) and "from target
+ *  creature [you control] onto this creature" (Arcbound Fiend, Cytoplast Root-Kin). With no counter to move, nothing moves.
+ *  "Return this card from your graveyard to the battlefield attached to that creature." (Dragon Wings, Smoke Shroud): the trigger's creature.
+ *  "This creature/It deals N damage to each creature blocking it." (Battle-Scarred Goblin; Trailblazer's Torch, the equipped creature). */
+export function compileMoreB114(c, reqCount = 0, sourceName = 'This card') {
+  const t = String(c || '').trim().replace(/\.$/, '');
+  let m;
+  if ((m = t.match(/^move a \+1\/\+1 counter from (this (?:artifact|creature)|target creature(?: you control)?) onto (this creature|target creature(?: you control)?)$/i))) {
+    const from = m[1].toLowerCase(), to = m[2].toLowerCase();
+    if (from.startsWith('target') === to.startsWith('target')) return null;   // two targets / self to self: not read
+    const tgt = from.startsWith('target') ? from : to, bind = `target${reqCount}`;
+    return { effects: [{ kind: 'b114-move-counter', from: from.startsWith('target') ? bind : 'self', to: to.startsWith('target') ? bind : 'self' }], requirements: [{ kind: 'target', bind, scope: tgt, label: tgt }] };
+  }
+  if (/^return this card from your graveyard to the battlefield attached to that creature$/i.test(t)) return { effects: [{ kind: 'b114-return-attached' }], requirements: [] };
+  // "Return an instant or sorcery card at random from your graveyard to your hand." (Charmbreaker Devils, Haunted Fengraf, Make a Wish,
+  // Moldgraf Monstrosity "two creature cards … to the battlefield"): no choice, the cards are picked at random.
+  if ((m = t.match(/^return (a|an|one|two|three) ((?:[a-z]+ )*?(?:or [a-z]+ )?)cards? at random from your graveyard to (your hand|the battlefield)$/i)))
+    return { effects: [{ kind: 'b114-random-return', amount: numberFromText(m[1].replace(/^an?$/i, 'one')), words: m[2].trim().toLowerCase(), to: /hand/i.test(m[3]) ? 'hand' : 'battlefield' }], requirements: [] };
+  if ((m = t.match(/^(it|this creature) deals (one|two|three|four|five|\d+) damage to each creature blocking it$/i)))
+    return { effects: [{ kind: 'damage-each', amount: numberFromText(m[2]), creatures: 'blocking', attacker: m[1].toLowerCase() === 'it' ? 'it' : 'self', sourceName }], requirements: [] };
+  return null;
+}
+export function applyMoveCounterB114(game, effect, bindings, notes, emit) {
+  const id = k => (k === 'self' ? bindings.sourceId : bindings[k]);
+  const a = locateCardInGame(game, id(effect.from)), b = locateCardInGame(game, id(effect.to));
+  if (!a || a.zone !== 'battlefield' || !b || b.zone !== 'battlefield') { notes.push('The counter has nowhere to move.'); return; }
+  const have = Number(a.card.counters?.['+1/+1'] || 0);
+  if (!have) { notes.push(`${definitionFor(game, a.card)?.name || 'It'} has no +1/+1 counter to move.`); return; }
+  a.card.counters['+1/+1'] = have - 1;
+  if (!a.card.counters['+1/+1']) delete a.card.counters['+1/+1'];
+  const oldValue = Number(b.card.counters?.['+1/+1'] || 0);
+  b.card.counters = { ...(b.card.counters || {}), '+1/+1': oldValue + 1 };
+  notes.push(`A +1/+1 counter moves from ${definitionFor(game, a.card)?.name || 'one permanent'} onto ${definitionFor(game, b.card)?.name || 'another'}.`);
+  emit({ type: 'counter-added', targetId: b.card.instanceId, controllerId: b.card.controllerId, sourceId: bindings.sourceId || null, counter: '+1/+1', amount: 1, oldValue, newValue: oldValue + 1 });
+}
+export function applyReturnAttachedB114(game, controllerId, bindings, notes, emit) {
+  const me = locateCardInGame(game, bindings.sourceId), host = bindings.eventCard ? locateCardInGame(game, bindings.eventCard) : null;
+  if (!me || me.zone !== 'graveyard') { notes.push('This card is no longer in the graveyard.'); return; }
+  if (!host || host.zone !== 'battlefield' || !/\bCreature\b/.test(definitionFor(game, host.card)?.typeLine || '')) { notes.push('That creature is no longer on the battlefield, so this card stays in the graveyard.'); return; }   // CR 303.4g: an Aura with nothing to enchant stays put
+  moveCard(game, me.card.instanceId, 'battlefield', { onEvent: emit });
+  const now = locateCardInGame(game, me.card.instanceId);
+  if (now?.zone === 'battlefield') now.card.attachedTo = host.card.instanceId;
+  notes.push(`${definitionFor(game, me.card)?.name || 'This card'} returns attached to ${definitionFor(game, host.card)?.name || 'that creature'}.`);
+}
+/** The creatures blocking the attacker: "it"/"this creature" is the source, or the creature it is attached to (Equipment). */
+export function blockersOfB114(game, bindings, who) {
+  const src = locateCardInGame(game, bindings.sourceId);
+  const isAttach = src?.card?.attachedTo && /\b(?:Equipment|Aura)\b/.test(definitionFor(game, src.card)?.typeLine || '');
+  const attackerId = who === 'it' && isAttach ? src.card.attachedTo : bindings.sourceId;
+  const ids = Object.values(game.combatState?.blocks || {}).flatMap(b => (b.assignments || []).filter(a => a.attackerId === attackerId).map(a => a.blockerId));
+  return { attackerId, ids: [...new Set(ids)] };
+}
+export function applyRandomReturnB114(game, controllerId, effect, notes, emit) {
+  const p = (game.players || []).find(x => x.playerId === controllerId);
+  const pool = (p?.deck?.graveyard || []).filter(c => cardFitsWords(definitionFor(game, c), effect.words));
+  const picked = [];
+  while (picked.length < effect.amount && pool.length) picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  for (const c of picked) moveCard(game, c.instanceId, effect.to, { ...(effect.to === 'battlefield' ? { controllerId } : {}), onEvent: emit });
+  notes.push(picked.length ? `${picked.map(c => definitionFor(game, c)?.name || 'A card').join(', ')} ${picked.length === 1 ? 'returns' : 'return'} at random to ${effect.to === 'hand' ? 'your hand' : 'the battlefield'}.` : 'No card in the graveyard to return.');
 }

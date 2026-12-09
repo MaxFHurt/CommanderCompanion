@@ -5370,4 +5370,44 @@ section('batch 5 (build 112): tokens that enter attacking');
   check('Leonin Warleader: two lifelink Cats enter tapped and attacking the same player', cats.length === 2 && cats.every(c => c.tapped && c.attacking === t.P(1).playerId && has(t, c, 'lifelink')) && t.game.combatState.attackers.length === 3, JSON.stringify(cats.map(c => [c.tapped, c.attacking, def(t, c).keywords])));
 }
 
+section('Phase 14 batch 3: dig picks with power, the optional graveyard pick');
+{ // "You may reveal a creature card with power 2 or less from among them" (Militia Bugler): only small creatures can be picked
+  const t = setup();
+  const lib = t.P(0).deck.remainingLibrary;
+  const small = lib.find(c => /Creature/.test(def(t, c).typeLine) && Number(def(t, c).power) <= 2);
+  const big = lib.find(c => /Creature/.test(def(t, c).typeLine) && Number(def(t, c).power) > 2);
+  for (const c of [big, small].filter(Boolean)) { lib.splice(lib.indexOf(c), 1); lib.unshift(c); }
+  let q = null;
+  cast(t, 'Fog Bank', 'When this creature enters, look at the top four cards of your library. You may reveal a creature card with power 2 or less from among them and put it into your hand. Put the rest on the bottom of your library in a random order.', [['dig', d => { if (d.kind === 'choose-many') { q = d; return small ? [small.instanceId] : []; } return undefined; }]]);
+  const open = q ? q.options.filter(o => !o.disabled).map(o => o.id) : [];
+  check('power filter: the small creature can be chosen', !!small && open.includes(small.instanceId), JSON.stringify(q?.options.map(o => [o.label, o.disabled])));
+  check('…the big creature cannot', !big || !open.includes(big.instanceId));
+  check('…and the small creature is put into the hand', !!small && t.P(0).deck.hand.some(c => c.instanceId === small.instanceId));
+}
+{ // "Look at the top card … You may put it into your hand. If you don't put the card into your hand, you may put it into your graveyard." (Archghoul of Thraben)
+  const comp1 = compileEffectText('Look at the top card of your library. If it\'s a Zombie card, you may reveal it and put it into your hand. If you don\'t put the card into your hand, you may put it into your graveyard.', { sourceName: 'Test' });
+  const dig = comp1.effects.find(e => e.kind === 'dig');
+  check('optional graveyard pick: supported with a hand pick and an optional graveyard pick', comp1.supported && dig && dig.picks.length === 2 && dig.picks[1].to === 'graveyard' && dig.picks[1].min === 0, JSON.stringify(comp1.effects));
+}
+
+{ // Risen Reef: "If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand."
+  const t = setup();
+  const lib = t.P(0).deck.remainingLibrary;
+  const spell = lib.find(c => !/Land/.test(def(t, c).typeLine)); lib.splice(lib.indexOf(spell), 1); lib.unshift(spell);
+  cast(t, 'Fog Bank', "When this creature enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand.");
+  check('Risen Reef: a nonland top card goes to the hand', t.P(0).deck.hand.some(c => c.instanceId === spell.instanceId));
+  const k = compileEffectText("Look at the top card of your library. If it's a land card, you may put it onto the battlefield. If you don't put the card onto the battlefield, you may put it on the bottom of your library.", { sourceName: 'Test' });
+  const dig = k.effects.find(e => e.kind === 'dig');
+  check('Kenessos: "you may put it on the bottom" is an optional pick (the card may stay on top)', k.supported && dig?.picks[1]?.to === 'bottom' && dig.picks[1].min === 0 && dig.rest?.to === 'top', JSON.stringify(k.effects));
+}
+{ // Whirlpool Warrior: "Shuffle the cards from your hand into your library, then draw that many cards." (only you)
+  const t = setup();
+  for (let i = 0; i < 3; i++) t.P(0).deck.hand.push(t.P(0).deck.remainingLibrary.shift());
+  t.P(1).deck.hand.push(t.P(1).deck.remainingLibrary.shift());
+  const r = compileEffectText('Shuffle the cards from your hand into your library, then draw that many cards.', { sourceName: 'Test' });
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('Whirlpool: you draw as many as you shuffled away; the opponent is untouched', r.supported && t.P(0).deck.hand.length === 3 && t.P(1).deck.hand.length === 1);
+  check('"Untap up to seven lands" (Palinchron) is read', compileEffectText('Untap up to seven lands.', { sourceName: 'Test' }).supported);
+}
+
 done();

@@ -18,7 +18,7 @@ Planned, Deferred (needs separate owner authorization).
 | 11 App simplification | Built (6 Dec, branch claude/project-thread-ftrhqu) | Top bar names match the app home; Deck Builder home retired (My Decks); deck More menu; Profile & Backups; Buy List screen ↔ deck tab links. Drafts in Phase 06, chips in Phase 08, root forwarder already existed | Every old feature reachable (UI-V4-NAV-01) |
 | 12 Gameplay navigation | Test Deck built (branch claude/project-thread-mkd0o1, not live) | Test Deck via `cc.return` + player-setup `params.seats`; Play; Continue game | Game suites identical to baseline |
 | 13 Deck Builder validation | Done (Version 1.0, build 129, 7 Dec) | 24 V4 scenarios, benchmarks vs baseline, migrations, iPhone/iPad; **last step: every version players see says 1.0** (see "Version 1.0" below) | Audit section 13 criteria |
-| 14 Gameplay overhaul | Active (8 Dec: card rules long tail in batches of ~500, check-in after each; batch 1: 24,192 → 24,500, batch 2: → 24,540 automatic, branch claude/project-thread-049nky) | Card work resumed by the owner 8 Dec | Owner check-in per batch |
+| 14 Gameplay overhaul | Active (8 Dec: card rules long tail in batches of ~500, check-in after each; batch 1: 24,192 → 24,500, batch 2: → 24,540, batch 3: → 24,591 automatic, branch claude/project-thread-049nky) | Card work resumed by the owner 8 Dec | Owner check-in per batch |
 | 15 Interface stabilization | Deferred | | Owner authorization |
 | 16 Tutorial framework | Deferred | | Owner authorization |
 | 17 Feature tutorials | Deferred | | Owner authorization |

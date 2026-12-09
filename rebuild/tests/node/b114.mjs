@@ -8,6 +8,7 @@ import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCa
 import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
 import { castModes } from '../../src/game/casting.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+import { cardFitsWords } from '../../src/engine/effects-catalog.js';
 import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
 
 let uid = 0;
@@ -367,4 +368,85 @@ const pendingFor = (t, src) => { const rows = (t.game.pendingTriggers || []).fil
   check('Diviner Spirit (combat damage: that many) stays automatic', an('Diviner Spirit', 'Creature — Spirit', 'Whenever this creature deals combat damage to a player, you and that player each draw that many cards.').fullyAutomated);
 }
 check('"look at the top card … you may cast that card" (still in the library) stays by hand', !comp('Look at the top card of your library. You may cast that card without paying its mana cost.').supported);
+section('batch 3: "that many" exile, moving a counter, Dragon Auras, damage to blockers');
+{ // "exile that many cards from the top of your library" (Dream Pillager): the trigger's amount
+  const t = base(); top(t, 0, [SC('A', 'Land'), SC('B', 'Land'), SC('C', 'Land'), SC('D', 'Land')]);
+  const r = comp('Exile that many cards from the top of your library. Until end of turn, you may cast spells from among those cards.');
+  check('that-many impulse compiles', r.supported, JSON.stringify(r.unsupported));
+  const before = t.P(0).deck.exile.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, thatMany: 3, eventAmount: 3 });
+  check('…exiles three cards', t.P(0).deck.exile.length - before === 3, String(t.P(0).deck.exile.length - before));
+}
+{ // "Move a +1/+1 counter from this artifact onto target creature." (Explorer's Cache)
+  const t = base();
+  const cache = mk(t, 0, 'battlefield', SC('Cache', 'Artifact', '')); cache.counters = { '+1/+1': 2 };
+  const bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const r = comp('Move a +1/+1 counter from this artifact onto target creature.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: cache.instanceId, [r.requirements[0].bind]: bear.instanceId });
+  check('move: the artifact has one counter left and the creature has one', cache.counters['+1/+1'] === 1 && bear.counters?.['+1/+1'] === 1, JSON.stringify([cache.counters, bear.counters]));
+  const r2 = comp('Move a +1/+1 counter from target creature onto this creature.');
+  const fiend = mk(t, 0, 'battlefield', SC('Fiend', 'Artifact Creature — Horror', '', { p: 0, t: 0 }));
+  applyEffects(t.game, t.P(0).playerId, r2.effects, { sourceId: fiend.instanceId, [r2.requirements[0].bind]: bear.instanceId });
+  check('move from a target onto this creature', !bear.counters?.['+1/+1'] && fiend.counters?.['+1/+1'] === 1, JSON.stringify([bear.counters, fiend.counters]));
+  applyEffects(t.game, t.P(0).playerId, r2.effects, { sourceId: fiend.instanceId, [r2.requirements[0].bind]: bear.instanceId });
+  check('…with no counter to move, nothing moves', fiend.counters?.['+1/+1'] === 1);
+  check('two targets ("onto a second target creature") stay by hand', !comp('Move a +1/+1 counter from target creature onto a second target creature.').supported);
+}
+{ // Dragon Wings: "When a creature with mana value 6 or greater enters, you may return this card from your graveyard to the battlefield attached to that creature."
+  const t = base();
+  const wings = mk(t, 0, 'graveyard', SC('Wings', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature has flying.\nWhen a creature with mana value 6 or greater enters, you may return this card from your graveyard to the battlefield attached to that creature.'));
+  const big = mk(t, 0, 'battlefield', SC('Big', 'Creature — Dragon', '', { p: 6, t: 6 }));
+  const r = comp('return this card from your graveyard to the battlefield attached to that creature.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: wings.instanceId, eventCard: big.instanceId });
+  const now = t.P(0).deck.battlefield.find(c => c.instanceId === wings.instanceId);
+  check('Dragon Aura returns attached to the creature', now && now.attachedTo === big.instanceId);
+  const t2 = base();
+  const w2 = mk(t2, 0, 'graveyard', SC('Wings', 'Enchantment — Aura', 'Enchant creature'));
+  const gone = mk(t2, 0, 'graveyard', SC('Gone', 'Creature — Dragon', '', { p: 6, t: 6 }));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: w2.instanceId, eventCard: gone.instanceId });
+  check('…with the creature gone, the Aura stays in the graveyard', t2.P(0).deck.graveyard.some(c => c.instanceId === w2.instanceId));
+}
+{ // Battle-Scarred Goblin: "Whenever this creature becomes blocked, it deals 1 damage to each creature blocking it." Triggers once for two blockers.
+  const t = base();
+  const gob = mk(t, 0, 'battlefield', SC('Goblin', 'Creature — Goblin', 'Whenever this creature becomes blocked, it deals 1 damage to each creature blocking it.', { p: 2, t: 2 }));
+  const b1 = mk(t, 1, 'battlefield', SC('W1', 'Creature — Wall', '', { p: 0, t: 3 })), b2 = mk(t, 1, 'battlefield', SC('W2', 'Creature — Wall', '', { p: 0, t: 3 }));
+  t.game.combatState = { attackers: [{ instanceId: gob.instanceId, playerId: t.P(0).playerId, defenderId: t.P(1).playerId }], blocks: { [t.P(1).playerId]: { confirmed: true, assignments: [{ attackerId: gob.instanceId, blockerId: b1.instanceId }, { attackerId: gob.instanceId, blockerId: b2.instanceId }] } } };
+  queueTriggers(t.game, { type: 'blocks', blockerId: b1.instanceId, attackerId: gob.instanceId, sourceId: b1.instanceId, controllerId: t.P(1).playerId });
+  queueTriggers(t.game, { type: 'blocks', blockerId: b2.instanceId, attackerId: gob.instanceId, sourceId: b2.instanceId, controllerId: t.P(1).playerId, attackerAgain: true });
+  check('"becomes blocked" by two creatures triggers once', pendingFor(t, gob).length === 1);
+  const r = comp('it deals 1 damage to each creature blocking it.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: gob.instanceId, eventCard: b1.instanceId });
+  check('…and deals 1 damage to each blocker', Number(b1.damageMarked || 0) === 1 && Number(b2.damageMarked || 0) === 1, JSON.stringify([b1.damageMarked, b2.damageMarked]));
+  const torch = mk(t, 0, 'battlefield', SC('Torch', 'Artifact — Equipment', 'Whenever equipped creature becomes blocked, it deals 2 damage to each creature blocking it.\nEquip {1}')); torch.attachedTo = gob.instanceId;
+  queueTriggers(t.game, { type: 'blocks', blockerId: b1.instanceId, attackerId: gob.instanceId, sourceId: b1.instanceId, controllerId: t.P(1).playerId });
+  check('Trailblazer\'s Torch: "equipped creature becomes blocked" triggers', pendingFor(t, torch).length === 1);
+  applyEffects(t.game, t.P(0).playerId, comp('it deals 2 damage to each creature blocking it.').effects, { sourceId: torch.instanceId });
+  check('…the equipped creature deals 2 to each of its blockers', Number(b1.damageMarked || 0) >= 3 || t.P(1).deck.graveyard.some(c => c.instanceId === b1.instanceId), JSON.stringify([b1.damageMarked]));
+}
+
+{ // "Return an instant or sorcery card at random from your graveyard to your hand." (Charmbreaker Devils); "two creature cards … to the battlefield" (Moldgraf Monstrosity)
+  const t = base();
+  const bolt = mk(t, 0, 'graveyard', SC('Bolt', 'Instant')), land = mk(t, 0, 'graveyard', SC('Dirt', 'Land')), bear = mk(t, 0, 'graveyard', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  run(t, 'Return an instant or sorcery card at random from your graveyard to your hand.');
+  check('random return: the only instant goes to the hand', t.P(0).deck.hand.some(c => c.instanceId === bolt.instanceId) && t.P(0).deck.hand.length === 1);
+  const bear2 = mk(t, 0, 'graveyard', SC('Bear 2', 'Creature — Bear', '', { p: 2, t: 2 }));
+  run(t, 'Return two creature cards at random from your graveyard to the battlefield.');
+  check('…two creature cards to the battlefield, the land stays', [bear, bear2].every(b => t.P(0).deck.battlefield.some(c => c.instanceId === b.instanceId)) && t.P(0).deck.graveyard.some(c => c.instanceId === land.instanceId));
+}
+
+{ // Dragon Wings in the graveyard triggers when a big creature enters; Smoke Shroud when a Ninja you control enters
+  const t = base();
+  const wings = mk(t, 0, 'graveyard', SC('Wings', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature has flying.\nWhen a creature with mana value 6 or greater enters, you may return this card from your graveyard to the battlefield attached to that creature.'));
+  const big = { ...SC('Big', 'Creature — Dragon', '', { p: 6, t: 6 }), cmc: 6, mana_cost: '{4}{R}{R}' }, small = SC('Small', 'Creature — Elf', '', { p: 1, t: 1 });
+  const b = mk(t, 0, 'hand', big), s2 = mk(t, 0, 'hand', small);
+  moveCard(t.game, s2.instanceId, 'battlefield', { onEvent: e => queueTriggers(t.game, e) });
+  check('Dragon Aura: a small creature entering does not trigger it', pendingFor(t, wings).length === 0);
+  moveCard(t.game, b.instanceId, 'battlefield', { onEvent: e => queueTriggers(t.game, e) });
+  check('…a mana value 6 creature triggers it from the graveyard', pendingFor(t, wings).length === 1);
+  check('Ib Halfheart ("sacrifice it. If you do, it deals …") stays by hand', !comp('Sacrifice it. If you do, it deals 4 damage to each creature blocking it.').supported);
+  const v = comp('You may exile that many cards from the top of your library. You may play those cards this turn.');
+  check('"you may exile that many" asks first (Virtue of Courage)', v.supported && v.requirements[0]?.kind === 'yes-no', JSON.stringify(v.effects));
+}
+
+check('a ", or" list shares its last words (Kenessos: an Octopus creature fits, an Elf does not)', cardFitsWords({ typeLine: 'Creature — Octopus' }, 'Kraken, Leviathan, Octopus, or Serpent creature') && !cardFitsWords({ typeLine: 'Creature — Elf' }, 'Kraken, Leviathan, Octopus, or Serpent creature') && cardFitsWords({ typeLine: 'Enchantment' }, 'artifact, creature, or enchantment'));
 done();

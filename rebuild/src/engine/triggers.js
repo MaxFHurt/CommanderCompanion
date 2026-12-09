@@ -448,8 +448,11 @@ function triggerMatches(game, row, ability, event) {
   if (event.type === 'blocks') {
     if (!/^(?:When|Whenever).*(?:blocks|becomes blocked)/i.test(t))
       return false;
+    const onceB114 = !(event.attackerAgain && !/becomes blocked by (?:a|an|each)\b/i.test(t));
     if (/becomes blocked/i.test(t) && self)
-      return row.card.instanceId === event.attackerId;
+      return row.card.instanceId === event.attackerId && onceB114;
+    if (/^(?:When|Whenever) (?:equipped|enchanted) creature becomes blocked\b/i.test(t))   // Trailblazer's Torch
+      return !!row.card.attachedTo && row.card.attachedTo === event.attackerId && onceB114;
     if (/blocks/i.test(t) && self)
       // "Whenever this creature blocks" is once however many creatures it blocks; "blocks a creature" is once for each.
       return row.card.instanceId === event.blockerId && !(event.extraBlock && !/\bblocks (?:a|an|that|target|another|each)\b/i.test(t));

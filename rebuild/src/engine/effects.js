@@ -7,7 +7,7 @@ import { parseConditionB49, conditionHoldsB49 } from './effects-b49.js';
 import { parseConditionB110, conditionHoldsB110 } from './effects-b110.js';
 import { parseConditionB112, conditionHoldsB112 } from './effects-b112.js';
 import { parseConditionB113, conditionHoldsB113, setSourceNameB113 } from './effects-b113.js';
-import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114 } from './effects-b114.js';
+import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114 } from './effects-b114.js';
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
 import { parseSubject, subjectMatches } from './trigger-subject.js';
 import { effectivePower, effectiveToughness, lifeFixed } from './combat.js';
@@ -827,6 +827,9 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (effect.kind === 'b114-permit') { applyPermitB114(game, controllerId, effect, bindings, notes); continue; }
     if (effect.kind === 'b114-exile-until') { applyExileUntilB114(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-self-bottom') { applySelfBottomB114(game, bindings, notes, e => emit(bindings, e)); continue; }
+    if (effect.kind === 'b114-move-counter') { applyMoveCounterB114(game, effect, bindings, notes, e => emit(bindings, e)); continue; }
+    if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
+    if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
     if (effect.kind === 'return-self-hand') {
       let hit = locateCardInGame(game, bindings.sourceId);
@@ -1183,14 +1186,17 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (effect.kind === 'damage-each') {
       // "deals N damage to each creature [you don't control] [and each opponent/player]".
       const creatureOwners = effect.creatures === 'opponents' ? game.players.filter(p => p.playerId !== controllerId && !p.eliminated) : effect.creatures === 'bound' ? game.players.filter(p => p.playerId === bindings[effect.creaturesBind]) : effect.creatures ? game.players.filter(p => !p.eliminated) : [];
-      const ids = creatureOwners.flatMap(p => (p.deck?.battlefield || []).filter(c => cardMatchesFilter(game, c, effect.filter || 'creature')).map(c => c.instanceId));
+      // b114 "it deals N damage to each creature blocking it" (Battle-Scarred Goblin; Trailblazer's Torch: the equipped creature deals it)
+      const blk = effect.creatures === 'blocking' ? blockersOfB114(game, bindings, effect.attacker) : null;
+      const dmgSrc = blk ? blk.attackerId : bindings.sourceId;
+      const ids = blk ? blk.ids : creatureOwners.flatMap(p => (p.deck?.battlefield || []).filter(c => cardMatchesFilter(game, c, effect.filter || 'creature')).map(c => c.instanceId));
       for (const id of ids) {
         const hit = locateCardInGame(game, id);
         if (!hit || hit.zone !== 'battlefield') continue;
-        const dealt = preventDamage(game, id, damageAmount(game, { sourceControllerId: controllerId, colors: sourceColors(game, bindings), targetControllerId: hit.card.controllerId }, amount), bindings.sourceId);
+        const dealt = preventDamage(game, id, damageAmount(game, { sourceControllerId: controllerId, colors: sourceColors(game, bindings), targetControllerId: hit.card.controllerId }, amount), dmgSrc);
         markDamage(game, hit.card, dealt);
         if (effect.exileIfDies) hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'exile-if-dies', expires: 'cleanup' }];
-        if (dealt) emit(bindings, { type: 'damage-permanent', targetId: id, amount: dealt, sourceId: bindings.sourceId || null, controllerId });
+        if (dealt) emit(bindings, { type: 'damage-permanent', targetId: id, amount: dealt, sourceId: dmgSrc || null, controllerId });
       }
       const victims = effect.players === 'opponents' ? game.players.filter(p => p.playerId !== controllerId && !p.eliminated) : effect.players === 'all' ? game.players.filter(p => !p.eliminated) : [];
       for (const p of victims) {
@@ -2235,6 +2241,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const pm = !NO_PERMIT_B114 && /^(?:until|for as long|you may (?:play|cast))/i.test(c) ? compilePermitB114(c) : null; if (pm) { effects.push(pm); return { effects, requirements, unsupported }; } }
   { const eu = /exile cards from the top of|exiles cards from the top of/i.test(c) ? compileExileUntilB114(c, requirements.length) : null; if (eu) { effects.push(...eu.effects); requirements.push(...eu.requirements); return { effects, requirements, unsupported }; } }
   { const rb = /on the bottom of .* in a random order/i.test(c) ? compileRestBottomB114(c) : null; if (rb) { effects.push(rb); return { effects, requirements, unsupported }; } }
+  { const mo = /^(?:return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   { const mi = /that many|^put (?:it|this card) on the bottom|^add (?:two|three) mana /i.test(c) ? compileMiscB114(c, requirements.length) : null; if (mi) { effects.push(...mi.effects); requirements.push(...mi.requirements); return { effects, requirements, unsupported }; } }
   // Draw.
   if ((m = c.match(/^(You|Target player|Target opponent|Each player|Each opponent) draws? (a|an|one|two|three|four|five|six|seven|eight|nine|ten|X|cards? equal to the number of .+|cards? equal to the greatest power among .+|cards? equal to the greatest toughness among .+|that many cards?)(?: cards?)?\.?$/i))) {
@@ -2648,7 +2655,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
     effects.push({ kind: 'zone-each', scope: 'all', filter: 'creature|attacking', to: 'hand' });
     return { effects, requirements, unsupported };
   }
-  if ((m = c.match(/^Untap up to (one|two|three|four|five|\d+) lands\.?$/i))) {
+  if ((m = c.match(/^Untap up to (one|two|three|four|five|six|seven|eight|nine|ten|\d+) lands\.?$/i))) {
     const bind = cardSelectionRequirement(requirements, { scope: 'you', filter: 'land', amount: numberFromText(m[1]), label: 'lands to untap' });
     requirements[requirements.length - 1].upTo = true;
     effects.push({ kind: 'untap-selection', bind });
@@ -3440,6 +3447,9 @@ export function compileEffectText(text, opts = {}) {
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'b114-self-bottom') && !(hit.effects[0].kind === 'b114-self-bottom' || (hit.effects[0].kind === 'condition' && hit.effects[1]?.kind === 'b114-self-bottom')))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };   // "it" after another instruction is that instruction's card
+    // "sacrifice it. If you do, it deals 4 damage to each creature blocking it." (Ib Halfheart): "it" is the sacrificed creature, not this card
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.attacker === 'it' && hit.effects.slice(0, k).some(x => x.kind !== 'condition')))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'b114-permit')) {
       const at = hit.effects.findIndex(e => e.kind === 'b114-permit');
       if (!hit.effects.slice(0, at).some(e => /exile|impulse|b114-exile-until|zone-each/.test(e.kind) || (e.kind === 'dig' && (e.picks || []).some(p => /exile/.test(p.to || ''))))) {

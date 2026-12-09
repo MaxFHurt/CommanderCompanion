@@ -1,34 +1,34 @@
 {
  "cards": 32652,
- "a": 4163,
- "b": 20720,
- "c": 7769,
+ "a": 4204,
+ "b": 20730,
+ "c": 7718,
  "evidence": {
-  "test-wording": 666,
-  "test-wording-effect-half": 720,
+  "test-wording": 668,
+  "test-wording-effect-half": 724,
   "keyword-only": 1120,
-  "batch-review": 1167,
+  "batch-review": 1202,
   "behaviour-test": 147,
   "vanilla": 343
  },
  "vanilla_not_audited": 343,
  "audited": 32309,
- "audit_automatic": 24540,
- "static_unchecked_cards": 6044,
+ "audit_automatic": 24591,
+ "static_unchecked_cards": 6054,
  "keywords_tested": 170,
  "groups_c": 68,
  "groups_b": 49,
  "top_c": [
   {
    "id": "that-many",
-   "touch": 643,
-   "solo": 287,
+   "touch": 637,
+   "solo": 284,
    "cx": "S"
   },
   {
    "id": "counters",
-   "touch": 753,
-   "solo": 507,
+   "touch": 746,
+   "solo": 501,
    "cx": "M"
   },
   {
@@ -69,8 +69,8 @@
   },
   {
    "id": "combat-restrict",
-   "touch": 167,
-   "solo": 113,
+   "touch": 164,
+   "solo": 110,
    "cx": "S"
   },
   {
@@ -104,12 +104,6 @@
    "cx": "S"
   },
   {
-   "id": "tutor-put",
-   "touch": 135,
-   "solo": 76,
-   "cx": "S"
-  },
-  {
    "id": "ev-cast",
    "touch": 85,
    "solo": 76,
@@ -128,15 +122,15 @@
    "cx": "M"
   },
   {
+   "id": "tutor-put",
+   "touch": 128,
+   "solo": 69,
+   "cx": "S"
+  },
+  {
    "id": "copy-perm",
    "touch": 188,
    "solo": 123,
-   "cx": "M"
-  },
-  {
-   "id": "attach",
-   "touch": 165,
-   "solo": 115,
    "cx": "M"
   },
   {
@@ -146,9 +140,15 @@
    "cx": "M"
   },
   {
+   "id": "attach",
+   "touch": 159,
+   "solo": 109,
+   "cx": "M"
+  },
+  {
    "id": "library-look",
-   "touch": 367,
-   "solo": 108,
+   "touch": 362,
+   "solo": 103,
    "cx": "M"
   },
   {
@@ -171,7 +171,7 @@
   },
   {
    "id": "free-cast",
-   "touch": 234,
+   "touch": 235,
    "solo": 85,
    "cx": "M"
   },
@@ -185,12 +185,6 @@
    "id": "filter-target",
    "touch": 65,
    "solo": 40,
-   "cx": "S"
-  },
-  {
-   "id": "random",
-   "touch": 183,
-   "solo": 39,
    "cx": "S"
   },
   {
@@ -218,16 +212,16 @@
    "cx": "M"
   },
   {
-   "id": "tap-untap",
-   "touch": 80,
-   "solo": 30,
+   "id": "random",
+   "touch": 172,
+   "solo": 29,
    "cx": "S"
   },
   {
-   "id": "lifeloss-unless",
-   "touch": 185,
-   "solo": 54,
-   "cx": "M"
+   "id": "tap-untap",
+   "touch": 78,
+   "solo": 28,
+   "cx": "S"
   },
   {
    "id": "search",
@@ -239,6 +233,12 @@
    "id": "play-exile",
    "touch": 102,
    "solo": 49,
+   "cx": "M"
+  },
+  {
+   "id": "lifeloss-unless",
+   "touch": 178,
+   "solo": 47,
    "cx": "M"
   },
   {
@@ -263,12 +263,12 @@
  "top_b": [
   {
    "id": "static-uncheckable",
-   "touch": 2886,
+   "touch": 2891,
    "cx": "M"
   },
   {
    "id": "unv-pt-pump",
-   "touch": 1693,
+   "touch": 1694,
    "cx": "S"
   },
   {
@@ -288,7 +288,7 @@
   },
   {
    "id": "unv-repl-etb",
-   "touch": 763,
+   "touch": 764,
    "cx": "M"
   },
   {
@@ -318,7 +318,7 @@
   },
   {
    "id": "unv-library-look",
-   "touch": 438,
+   "touch": 439,
    "cx": "M"
   },
   {
