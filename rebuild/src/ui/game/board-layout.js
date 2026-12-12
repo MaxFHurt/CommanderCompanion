@@ -174,13 +174,13 @@ export const AREA_LABEL = { creatures: 'Creatures', artifacts: 'Artifacts', ench
  */
 export function manaCells(mana) {
   const fixed = mana?.fixed || {};
-  const cells = ['W', 'U', 'B', 'R', 'G', 'C'].map(c => ({ key: c, count: Number(fixed[c] || 0), icon: `assets/img/mana/${c}.png`, title: c }));
+  const cells = ['W', 'U', 'B', 'R', 'G', 'C'].map(c => ({ key: c, count: Number(fixed[c] || 0), icon: `assets/img/mana/${c}.webp`, title: c }));
   const flex = mana?.flex || [];
   const sum = flex.reduce((n, g) => n + Number(g.count || 0), 0);
   const one = flex.length === 1 ? flex[0] : null;
   cells.push({
     key: 'flex', count: sum,
-    icon: one && one.colors.length === 2 ? `assets/img/mana/split-${[...one.colors].sort().join('-')}.png` : 'assets/img/mana/any.png',
+    icon: one && one.colors.length === 2 ? `assets/img/mana/split-${[...one.colors].sort().join('-')}.webp` : 'assets/img/mana/any.webp',
     title: flex.length ? flex.map(g => `${g.count} of ${g.colors.join('/')}`).join(', ') : 'Flexible mana'
   });
   return cells;

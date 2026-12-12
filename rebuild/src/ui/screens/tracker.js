@@ -152,7 +152,7 @@ export const trackerScreen = {
             <aside class="tlog">
               <div class="tlog__head">
                 <div class="tlog__title"><h2>Game Log</h2><small id="trackerLogCount"></small></div>
-                <button type="button" class="judge-btn" data-act="judge"><img src="assets/img/ui/crest.png" alt="">Ask the Judge</button>
+                <button type="button" class="judge-btn" data-act="judge"><img src="assets/img/ui/crest.webp" alt="">Ask the Judge</button>
                 <button type="button" class="judge-btn" data-act="card-id">Card ID</button>
               </div>
               <div class="tlog__list scroll-y" id="trackerLog"></div>
@@ -201,7 +201,7 @@ export const trackerScreen = {
               <span class="tp__label tp__row-label" data-part="cards-label">Tracked Cards</span>
               <div class="tp__cards" data-part="cards"></div>
             </article>`)}
-          <button type="button" class="judge-btn judge-btn--center" data-act="judge"><img src="assets/img/ui/crest.png" alt="">Ask the Judge</button>`);
+          <button type="button" class="judge-btn judge-btn--center" data-act="judge"><img src="assets/img/ui/crest.webp" alt="">Ask the Judge</button>`);
         refresh();
       }
 
@@ -331,7 +331,7 @@ export const trackerScreen = {
           <div class="tp__mana tp__glass" aria-label="Mana pool">
             ${MANA_COLORS.map(c => html`
               <button type="button" class="mana-pip ${p.mana[c] ? '' : 'is-zero'}" data-act="mana" data-color="${c}" aria-label="Add ${MANA_NAMES[c]} mana">
-                <img src="assets/img/mana/${c}.png" alt=""><b>${p.mana[c]}</b>
+                <img src="assets/img/mana/${c}.webp" alt=""><b>${p.mana[c]}</b>
               </button>`)}
           </div>
           <button type="button" class="tp__tax tp__glass" data-act="life-editor"><span>Tax</span><b>${p.commander.tax}</b></button>
@@ -594,7 +594,7 @@ export const trackerScreen = {
             const p = trackerPlayer(state, playerId);
             return html`
               <div class="kv-list">
-                ${MANA_COLORS.map(c => html`<div class="kv"><span class="row"><span class="mana-pip"><img src="assets/img/mana/${c}.png" alt=""></span>${MANA_NAMES[c]}</span>${stepper('mana', p.mana[c], attr('data-color', c))}</div>`)}
+                ${MANA_COLORS.map(c => html`<div class="kv"><span class="row"><span class="mana-pip"><img src="assets/img/mana/${c}.webp" alt=""></span>${MANA_NAMES[c]}</span>${stepper('mana', p.mana[c], attr('data-color', c))}</div>`)}
                 <button type="button" class="btn btn--ghost" data-pop="mana-clear">Empty mana pool</button>
               </div>`;
           },

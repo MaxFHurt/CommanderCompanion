@@ -208,7 +208,7 @@ export const gameScreen = {
         setHtml(root, html`
         <main class="game game--gp ${phone ? 'gp--phone' : 'gp--tablet'} ${myTurn ? 'is-my-turn' : ''}" data-mode="${view.mode}" data-guidance="${settings.guidance}">
           ${boardHtml({ view, focus, ui, phone, screens, screen, sorted, glow, chatNew })}
-          ${ui.curtainFor ? html`<button type="button" class="curtain" data-act="curtain"><img src="assets/img/ui/crest.png" alt=""><b>Pass the device to ${view.players.find(p => p.playerId === ui.curtainFor)?.name || 'the next player'}</b><em>Tap when ready</em></button>` : ''}
+          ${ui.curtainFor ? html`<button type="button" class="curtain" data-act="curtain"><img src="assets/img/ui/crest.webp" alt=""><b>Pass the device to ${view.players.find(p => p.playerId === ui.curtainFor)?.name || 'the next player'}</b><em>Tap when ready</em></button>` : ''}
         </main>`);
         for (const el of root.querySelectorAll('[data-keep-scroll]')) {
           const s = scroll[el.dataset.keepScroll];
@@ -266,7 +266,7 @@ export const gameScreen = {
         </div>` : html`
         <div class="route__panels game__panels zone--table" data-keep-scroll="table">${tableHtml(view)}</div>`}
         <footer class="game__bar route__actions">${bars}</footer>
-        ${ui.curtainFor ? html`<button type="button" class="curtain" data-act="curtain"><img src="assets/img/ui/crest.png" alt=""><b>Pass the device to ${view.players.find(p => p.playerId === ui.curtainFor)?.name || 'the next player'}</b><em>Tap when ready</em></button>` : ''}
+        ${ui.curtainFor ? html`<button type="button" class="curtain" data-act="curtain"><img src="assets/img/ui/crest.webp" alt=""><b>Pass the device to ${view.players.find(p => p.playerId === ui.curtainFor)?.name || 'the next player'}</b><em>Tap when ready</em></button>` : ''}
       </main>`);
 
       for (const el of root.querySelectorAll('[data-keep-scroll]')) {

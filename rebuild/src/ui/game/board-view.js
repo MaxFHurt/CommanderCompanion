@@ -9,7 +9,7 @@ import { statusLight, playControls, seatLayout, opponentsInOrder, logLength } fr
 import { BOARD, rectStyle, areaOf, AREAS, AREA_LABEL, manaCells, zoneLayout, pilesOf } from './board-layout.js';
 
 const LIGHT_TEXT = { green: 'healthy', yellow: 'temporary status', red: 'poison or a harmful lasting effect' };
-const FALLBACK = 'assets/img/game/commander-fallback.png';
+const FALLBACK = 'assets/img/game/commander-fallback.webp';
 
 /** Element attributes for a rect on the stage: class list + inline style. */
 function at(rect, cls = '', opts = {}) {

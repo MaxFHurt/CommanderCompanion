@@ -48,7 +48,7 @@ function navHtml() {
     label +
     '</span></button>';
   $('#nav-l').innerHTML =
-    '<button data-act="cc-home" class="cc-home" aria-label="Commander Companion home"><img src="../assets/img/ui/home.png" alt="Home"></button>' +
+    '<button data-act="cc-home" class="cc-home" aria-label="Commander Companion home"><img src="../assets/img/ui/home.webp" alt="Home"></button>' +
     // the app home's names; narrow screens drop only "a Deck" and "Card" (Phase 15: "Decks" and "Buy" read as other things)
     b('deck', 'Build<span class="xs-hide md-hide">&nbsp;a&nbsp;Deck</span>', 'Build a deck') +
     b('decks', 'My Decks', 'My decks') +   // may take two lines on an upright phone
