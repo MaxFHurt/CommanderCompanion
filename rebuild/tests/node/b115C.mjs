@@ -437,5 +437,46 @@ section('Curses: enchanted player casts / draws / controls');
   check('opponent scries / searches: fires; I scry: no', s.fire({ type: 'scry', playerId: P1(s.t) }) === 1 && s.fire({ type: 'library-searched', playerId: P1(s.t) }) === 1 && s.fire({ type: 'scry', playerId: P0(s.t) }) === 0);
 }
 
+
+section('whole-declaration wordings, once each; no double triggers with the older readers');
+{
+  const r = rig('Whenever a player attacks with five or more creatures', {});
+  const cs = Array.from({ length: 5 }, () => bear(r.t, 1));
+  check('five attackers: once (the older "attackers-declared" and the new "attacked-player" events together)', play(r, declare(r.t, P1(r.t), cs.map(card => ({ card, def: P0(r.t) })))) === 1);
+  check('four attackers: none', play(r, declare(r.t, P1(r.t), cs.slice(0, 4).map(card => ({ card, def: P0(r.t) })))) === 0);
+  const o = rig('Whenever an opponent attacks you with two or more creatures', {});
+  const two = Array.from({ length: 2 }, () => bear(o.t, 1));
+  check('"attacks you with two or more creatures": exactly one trigger per declaration', play(o, declare(o.t, P1(o.t), two.map(card => ({ card, def: P0(o.t) })))) === 1);
+  const q = rig('Whenever an opponent attacks', {});
+  check('"an opponent attacks": once per declaration, not for my own attack', play(q, declare(q.t, P1(q.t), two.map(card => ({ card, def: P0(q.t) })))) === 1 && play(q, declare(q.t, P0(q.t), [{ card: bear(q.t, 0), def: P1(q.t) }])) === 0);
+}
+
+
+section('creatures with counters deal combat damage to a player');
+{
+  const r = rig('Whenever one or more creatures you control with +1/+1 counters on them deal combat damage to a player', {});
+  const a = bear(r.t, 0), b = bear(r.t, 0), c = bear(r.t, 0); a.counters = { '+1/+1': 1 }; b.counters = { '+1/+1': 2 };
+  const hit = x => ({ type: 'combat-damage-player', sourceId: x.instanceId, controllerId: P0(r.t), playerId: P1(r.t), amount: 3 });
+  check('two creatures with +1/+1 counters in one step: once', r.fire(hit(a)) + r.fire(hit(b)) === 1);
+  check('a creature with no counters: no', r.fire(hit(c)) === 0);
+  const r2 = rig('Whenever one or more creatures you control with counters on them deal combat damage to a player', {});
+  const d = bear(r2.t, 0); d.counters = { shield: 1 };
+  check('any kind of counter counts', r2.fire({ type: 'combat-damage-player', sourceId: d.instanceId, controllerId: P0(r2.t), playerId: P1(r2.t), amount: 1 }) === 1);
+}
+
+
+section('a card put into your graveyard from your library triggers itself');
+{
+  const t = base();
+  const n = mk(t, 0, 'library', SC('Narco', 'Creature — Fish', 'When this card is put into your graveyard from your library, you gain 3 life.', { p: 1, t: 1 }));
+  const L = t.P(0).deck.remainingLibrary; L.splice(L.indexOf(n), 1); L.unshift(n);
+  const life0 = t.P(0).life;
+  applyEffects(t.game, P0(t), compileEffectText('Mill one card.', { sourceName: 'X' }).effects, { sourceId: null, onEvent: e => queueTriggers(t.game, e) });
+  check('milled: its own trigger is queued (once)', (t.game.pendingTriggers || []).filter(x => x.sourceId === n.instanceId).length === 1);
+  const t2 = base(); const d = mk(t2, 0, 'graveyard', SC('Narco2', 'Creature — Fish', 'When this card is put into your graveyard from your library, you gain 3 life.', { p: 1, t: 1 }));
+  queueTriggers(t2.game, { type: 'dies', sourceId: d.instanceId, controllerId: P0(t2), typeLine: 'Creature — Fish' });
+  check('put into the graveyard from the battlefield: not triggered', (t2.game.pendingTriggers || []).filter(x => x.sourceId === d.instanceId).length === 0);
+}
+
 //@@TESTS@@
 done();

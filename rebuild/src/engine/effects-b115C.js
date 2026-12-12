@@ -101,15 +101,12 @@ export function b115cTriggerMatch(game, row, t, event, H) {
       const need = num(m[1] || m[2]) || 1, n = attackRows(event).filter(a => attackerFits(game, row, m[3].replace(/your opponents control/i, 'an opponent controls'), a.id, event.controllerId)).length;
       return n >= need;
     }
-    // "Whenever a player attacks" / "Whenever an opponent attacks" (once for each declaration)
-    if ((m = t.match(/^Whenever (a player|an opponent|you) attacks?(?: with (one or more|two or more|three or more|four or more|five or more|exactly \w+) creatures)?$/i))) {
+    // "Whenever a player attacks" / "Whenever an opponent attacks" [with five or more creatures] (once for each declaration)
+    if ((m = t.match(/^Whenever (a player|an opponent) attacks(?: with (?:(one|two|three|four|five|six|seven) or more|exactly (one|two|three|four|five|six|seven)) creatures)?$/i))) {
       if (event.type !== 'attackers-declared') return false;
       if (/^an opponent$/i.test(m[1]) && event.controllerId === me) return false;
-      if (/^you$/i.test(m[1]) && event.controllerId !== me) return false;
       const n = (event.attackers || []).length;
-      if (!m[2]) return n > 0;
-      const k = num(m[2].replace(/^(?:exactly|(\w+) or more)\s*/i, '$1') || m[2].split(' ')[1]) || num(m[2].split(' ')[0]);
-      return /^exactly/i.test(m[2]) ? n === num(m[2].split(' ')[1]) : n >= k;
+      return m[3] ? n === num(m[3]) : n >= (num(m[2]) || 1);
     }
     if ((m = t.match(/^(?:When|Whenever) you attack with (?:(two|three|four|five|six) or more|exactly (two|three|four|five|six)) creatures$/i))) {
       if (event.type !== 'attackers-declared' || event.controllerId !== me) return false;
@@ -118,6 +115,7 @@ export function b115cTriggerMatch(game, row, t, event, H) {
     }
     // "Whenever a player attacks you / one of your opponents / enchanted player (with one or more creatures)": once for each player attacked.
     if ((m = t.match(/^Whenever (a player|an opponent|another player) attacks (you|one of your opponents|one or more of your opponents|another one of your opponents|enchanted player)(?: with (one or more|two or more|three or more) creatures)?$/i))) {
+      if (m[3] && /^you$/i.test(m[2])) return undefined;   // "attacks you with two or more creatures": the older reader, on the whole declaration
       if (event.type !== 'attacked-player') return false;
       const att = event.controllerId, def = event.defenderId, to = m[2].toLowerCase();
       if (/^an opponent$/i.test(m[1]) && att === me) return false;
@@ -183,6 +181,7 @@ export function b115cTriggerMatch(game, row, t, event, H) {
     const typeOk = (word, typeLine) => { const w = String(word || '').trim().toLowerCase(); if (!w) return true; if (w === 'permanent') return !/\b(?:Instant|Sorcery)\b/.test(typeLine); if (w.startsWith('non')) return !new RegExp(`\\b${w.slice(3)}\\b`, 'i').test(typeLine); return new RegExp(`\\b${w}\\b`, 'i').test(typeLine); };
     if ((m = t.match(/^Whenever one or more (?:(\w+) )?cards are put into your graveyard from your library$/i))) return event.from === 'library' && event.ownerId === me && typeOk(m[1], event.typeLine);
     if ((m = t.match(/^Whenever (?:a|an) (?:(\w+) )?card is put into (your|an opponent'?s) graveyard from (?:your|their) library$/i))) return event.from === 'library' && (/^your$/i.test(m[2]) ? event.ownerId === me : event.ownerId !== me) && typeOk(m[1], event.typeLine);
+    if (/^When this card is put into your graveyard from your library$/i.test(t)) return event.from === 'library' && event.sourceId === selfId && event.ownerId === me;
     if ((m = t.match(/^Whenever one or more (?:(\w+) )?cards are milled$/i))) return !!event.milled && typeOk(m[1], event.typeLine);
   }
   if (/^Whenever (?:a|an|one or more) (?:\w+ )?cards? (?:is|are) (?:put into (?:your|an opponent'?s) graveyard from (?:your|their) library|milled)$/i.test(t)) return false;
@@ -234,6 +233,14 @@ export function b115cTriggerMatch(game, row, t, event, H) {
       if (m[2] && !combat) return false;
       if (event.sourceId !== row.card.attachedTo) return false;
       return /^you$/i.test(m[3]) ? event.playerId === me : event.playerId !== H.eventCard(game, event).controllerId;
+    }
+    if ((m = t.match(/^Whenever one or more (.+? you control with (?:.+? )?counters?) on (?:it|them) deal combat damage to a player$/i))) {
+      if (event.type !== 'combat-damage-player') return false;
+      const { card, def, controllerId } = H.eventCard(game, event);
+      if (controllerId !== me) return false;
+      const w = m[1].match(/^(.+?) with (?:(\S+) )?counters?$/i);
+      if (!w || !subjectFits(game, row, `${w[1]} with a ${w[2] ? `${w[2]} ` : ''}counter on it`, card, def, controllerId)) return false;
+      return stampOnce('b115cCountersDmg');
     }
     if ((m = t.match(/^Whenever one or more (.+? you control) deal damage to your opponents$/i))) {
       if (event.playerId === me) return false;
