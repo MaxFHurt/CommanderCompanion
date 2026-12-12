@@ -952,7 +952,7 @@ function recsFor(d) {
             console.error(e);
           }
           R.pending = false;
-          if (UP.pool2 && !S.syncRecs) poolRun(d, R, k);
+          if (!S.syncRecs) poolRun(d, R, k);
           if (!R.pool) recSave(d, R);
         };
       if (S.syncRecs) run1();

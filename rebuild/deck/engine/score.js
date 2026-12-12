@@ -24,7 +24,7 @@ function evScale(v, a) {
   return Math.max(0, Math.min(100, 60 + 25 * s));
 }
 // Reanimation engines (owner, 18 Oct): a card that brings creatures back every turn (The Soul Stone once harnessed, Sheoldred) or
-// all at once (Living Death, Rise of the Dark Realms) is recursion and, with UP.reF, a way to win.
+// all at once (Living Death, Rise of the Dark Realms) is recursion and a way to win.
 const REANIM_EVERY =
     /(at the beginning of|whenever)[^.]*return (target|a|up to one target) creature card from your graveyard to the battlefield/i,
   REANIM_ALL =
@@ -33,11 +33,11 @@ function isReanimEngine(c) {
   const o = (c && c.o) || '';
   return REANIM_EVERY.test(o) || REANIM_ALL.test(o);
 }
-// Score blind spots (UP.bs, owner's plan of 18 Oct): a creature that is a finisher only for its size counts UP.bsF of one that closes
+// Score blind spots (owner's plan of 18 Oct): a creature that is a finisher only for its size counts UP.bsF of one that closes
 // the game by what it does, and a card costing UP.bsP or more is not counted as protection (it can't be held up).
 function finByText(c) {
   const o = c.o || '';
-  return (FINISH_RE.test(o) && !/^Extort/m.test(o)) || (!!UP.reF && isReanimEngine(c));
+  return (FINISH_RE.test(o) && !/^Extort/m.test(o)) || isReanimEngine(c);
 }
 function isFinisher(c) {
   if (c._fin !== undefined) return c._fin;
@@ -48,7 +48,7 @@ function isFinisher(c) {
     (FINISH_RE.test(o) && !/^Extort/m.test(o)) ||
     (/Creature/.test(t) && pw >= 6 && /flying|trample|can't be blocked|haste|menace/i.test(o)) ||
     (/Creature/.test(t) && pw >= 8) ||
-    (!!UP.reF && isReanimEngine(c)));
+    isReanimEngine(c));
 }
 // Card quality against the Apex build. The Apex build for this deck (same commander or pair, mechanics in order, filters,
 // colours) is the 100% mark; a deck of random playable cards in its colours is 0%. A card's value is the one generation and
@@ -385,7 +385,7 @@ function evaluateDeck(d, opt) {
     }
     return Math.max(fitOf(c), l, t);
   };
-  // UP.synQP (with UP.synQ, deck mode): the game plan's completeness counts each side's cards by how good they are too: a chain
+  // (with UP.synQ, deck mode): the game plan's completeness counts each side's cards by how good they are too: a chain
   // side's weight is scaled by its cards' mean standing (synQOf, weighted by what each adds to the side), so a side filled with
   // weak cards is not "full" at 8
   function synFullQ() {
@@ -411,7 +411,7 @@ function evaluateDeck(d, opt) {
   // synergy part is how far the game plan works (plans.js chainFull: chain sides full), the rest the saturating measure
   // above; 0 = the score before.
   const synW = UP.synPlan && typeof chainFull === 'function' ? UP.synPlan : 0,
-    synF = synW ? (sqW && UP.synQP && typeof ledSide === 'function' ? synFullQ() : chainFull(d, spells)) : null;
+    synF = synW ? (sqW && typeof ledSide === 'function' ? synFullQ() : chainFull(d, spells)) : null;
   why.synergy =
     spells.filter(c => synOf(c) >= 0.5).length +
     ' of ' +
@@ -470,7 +470,7 @@ function evaluateDeck(d, opt) {
   if (ld < -1) pen += (-ld - 1) * 0.15;
   // with card strength (opt.str): lands over the curve's target are not marked here; whether they flood the deck is what the mana
   // part's practice games measure (as UP.rld 2 does for ramp). Strength picks are cheaper spells, so the target falls while the
-  // deck keeps the generator's land count on purpose (UP.strKeepLands). Too few lands still count.
+  // deck keeps the generator's land count on purpose (owner, 12 Nov: fix the mana first). Too few lands still count.
   else if (!SRx && (UP.rld === 2 ? A.lands - T.lands : ld) > 2) pen += ((UP.rld === 2 ? A.lands - T.lands : ld) - 2) * 0.06;
   const inter = spells.filter(c => {
     const r = tags(c).roles;
@@ -495,7 +495,7 @@ function evaluateDeck(d, opt) {
   // Card quality: how widely each spell is played across all of Commander (EDHREC rank), staples counting fully.
   const qcE = qcOn(E),
     q = c => (qcE ? qcVal(c, d, E) : CORE.has(c._n) ? 1 : c.r ? Math.max(0, 1 - Math.log(c.r + 1) / Math.log(40000)) : 0.35),
-    ANC = k => (k === 'routes' && UP.rs ? UP.ra : k === 'quality' && qcE ? qcAnchor() : EV_ANCHOR[k]);
+    ANC = k => (k === 'routes' ? UP.ra : k === 'quality' && qcE ? qcAnchor() : EV_ANCHOR[k]);
   let qual = spells.reduce((a, c) => a + q(c), 0) / n,
     qPct = null,
     qExact = null,
@@ -543,28 +543,22 @@ function evaluateDeck(d, opt) {
     wins = cb.full.filter(x => x.win),
     fin = spells.filter(isFinisher),
     prot = spells.filter(
-      c => (tags(c).roles.has('protect') || tags(c).roles.has('counter')) && !(UP.bs && c.cmc >= UP.bsP)
+      c => (tags(c).roles.has('protect') || tags(c).roles.has('counter')) && !(c.cmc >= UP.bsP)
     ).length,
-    rec = spells.filter(c => RECUR_RE.test(c.o || '') || (UP.reF && REANIM_ALL.test(c.o || ''))).length,
+    rec = spells.filter(c => RECUR_RE.test(c.o || '') || REANIM_ALL.test(c.o || '')).length,
     tut = spells.filter(c => tags(c).roles.has('tutor')).length;
-  // Smarter deck score, stage 2 (UP.rs): ways to win rise smoothly, so one card can't swing the score more than it is worth. Each
+  // Smarter deck score, stage 2: ways to win rise smoothly, so one card can't swing the score more than it is worth. Each
   // finisher adds less than the one before (1 - e^(-n/UP.rfn)), and winning combos count by how many there are (the first 60% of UP.rc).
-  const finN = UP.bs ? fin.reduce((a, c) => a + (finByText(c) ? 1 : UP.bsF), 0) : fin.length,
-    finV = UP.rs ? 1 - Math.exp(-finN / UP.rfn) : Math.min(1, finN / 6),
-    cbV = UP.rs
-      ? wins.length
-        ? UP.rc * (0.6 + 0.4 * Math.min(1, (wins.length - 1) / 3))
-        : cb.full.length
-          ? UP.rc * 0.5
-          : 0
-      : wins.length
-        ? 0.25
-        : cb.full.length
-          ? 0.12
-          : 0;
+  const finN = fin.reduce((a, c) => a + (finByText(c) ? 1 : UP.bsF), 0),
+    finV = 1 - Math.exp(-finN / UP.rfn),
+    cbV = wins.length
+      ? UP.rc * (0.6 + 0.4 * Math.min(1, (wins.length - 1) / 3))
+      : cb.full.length
+        ? UP.rc * 0.5
+        : 0;
   const routes = Math.min(
     1,
-    (UP.rs ? UP.rf : 0.45) * finV +
+    UP.rf * finV +
       cbV +
       0.15 * Math.min(1, prot / 5) +
       0.1 * Math.min(1, rec / 3) +

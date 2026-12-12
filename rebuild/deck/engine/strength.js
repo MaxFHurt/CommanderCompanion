@@ -258,9 +258,9 @@ function strBuild(d, cap, casual, pool, core) {
   const ident = ctxOf(d).ident,
     isL = c => tags(c).land,
     A0 = analyze(d),
-    // UP.strKeepJobs: the deck's own counts are the floor (not only the formula's targets): a 9-mana commander needs more ramp than
+    // the deck's own counts are the floor (not only the formula's targets): a 9-mana commander needs more ramp than
     // the minimum, and the deck's finishers and protection are how it wins (owner, 12 Nov: fix the mana first)
-    need = Object.fromEntries(STR_ROLES.map(r => [r, UP.strKeepJobs ? A0.roles[r] : Math.min(A0.T[r], A0.roles[r])])),
+    need = Object.fromEntries(STR_ROLES.map(r => [r, A0.roles[r]])),
     winJob = c => isFinisher(c) || tags(c).roles.has('protect'),
     // a spell comes in only if the deck's lands are enough sources for its coloured pips at its mana value (Karsten's
     // table, as the generator's mana base uses it, 2 short allowed), unless it asks no more than the card it replaces
@@ -298,7 +298,7 @@ function strBuild(d, cap, casual, pool, core) {
         // colours run Polluted Delta and Reliquary Tower, but in a mono-red deck they would take the place of its Mountains
         if (isL(add)) continue;
         if (STR_ROLES.some(r => tags(cut).roles.has(r) && !tags(add).roles.has(r) && rc[r] - 1 < need[r])) continue;
-        if (UP.strKeepJobs && winJob(cut) && !winJob(add)) continue;
+        if (winJob(cut) && !winJob(add)) continue;
         if (!pipsOk(cut, add)) continue;
         if (!best || g > best.g) best = {add, cut, g};
         break;
@@ -326,7 +326,7 @@ function strChecked(d, B, R, pool, core, cap, casual) {
     sc = x => evaluateDeck(x, {sim, str: true, strRef: R}).exact,
     A0 = analyze(d),
     vv = c => strValue(c, d, casual),
-    need = Object.fromEntries(STR_ROLES.map(r => [r, UP.strKeepJobs ? A0.roles[r] : Math.min(A0.T[r], A0.roles[r])])),
+    need = Object.fromEntries(STR_ROLES.map(r => [r, A0.roles[r]])),
     winJob = c => isFinisher(c) || tags(c).roles.has('protect');
   let cur = sc(u);
   const list = orig.slice(),
@@ -338,7 +338,7 @@ function strChecked(d, B, R, pool, core, cap, casual) {
       rc = Object.fromEntries(STR_ROLES.map(r => [r, list.filter(c => tags(c).roles.has(r)).length])),
       fits = c =>
         !have.has(c.n) && !!tags(c).land === !!tags(cut).land && (cap == null || (c.p != null && c.p <= cap)) && vv(c) > vv(cut) &&
-        !STR_ROLES.some(r => tags(cut).roles.has(r) && !tags(c).roles.has(r) && rc[r] - 1 < need[r]) && !(UP.strKeepJobs && winJob(cut) && !winJob(c));
+        !STR_ROLES.some(r => tags(cut).roles.has(r) && !tags(c).roles.has(r) && rc[r] - 1 < need[r]) && !(winJob(cut) && !winJob(c));
     const cands = [B.list[i]].concat(K ? pool.filter(c => c !== B.list[i] && fits(c)).sort((a, b) => vv(b) - vv(a)).slice(0, K) : []);
     for (const c of cands) {
       if (have.has(c.n)) continue;
@@ -521,9 +521,9 @@ function strFinish(d, tier, keep) {
   const TH = d.themeFirst ? themeCtx(d) : null,
     onT = c => !!c && themeOf(c, TH),
     themeOk = (cut, add) => !TH || !onT(find(cut)) || onT(find(add));
-  // the pieces of the deck's winning combos stay (UP.strKeepCombos): a combo is a finisher spread over two or three cards, and
+  // the pieces of the deck's winning combos stay: a combo is a finisher spread over two or three cards, and
   // each piece alone rates low on strength, so the finish broke them (Winota 5 winning combos -> 1, tournament match 75.0% -> 74.7%)
-  if (UP.strKeepCombos && COMBOS.list.length) {
+  if (COMBOS.list.length) {
     keep = new Set(keep || []);
     combosOf(d, ctxOf(d).ident).full.filter(x => x.win).forEach(x => x.keys.forEach(k => keep.add(k)));
   }
@@ -535,9 +535,9 @@ function strFinish(d, tier, keep) {
     const S = simulate(d, 200, 7);
     return manaPart(S, true); // the score players see reads mana with card strength (rocks count as sources)
   };
-  const mana0 = UP.strManaGuard ? manaOf() : 0;
+  const mana0 = manaOf();
   let n = 0;
-  // the generator's land count is the floor (UP.strKeepLands): strength picks are cheaper spells, so the land formula would cut
+  // the generator's land count is the floor: strength picks are cheaper spells, so the land formula would cut
   // lands, and practice games then came up short of lands more often (Krenko 35 -> 33 lands, mana 100 -> 89)
   const lands0 = analyze(d).lands;
   for (let round = 0; round < 8; round++) {
@@ -594,7 +594,7 @@ function strFinish(d, tier, keep) {
     // basics give way to the strongest spells allowed, or the weakest spells (not the deck's core, not a job it is short of)
     // to basics, whose colours are then split by what the spells need
     const A = analyze(d),
-      diff = A.lands - (UP.strKeepLands ? Math.max(A.T.lands, lands0) : A.T.lands);
+      diff = A.lands - Math.max(A.T.lands, lands0);
     if (Math.abs(diff) > 1) {
       const ok = strOk(d),
         vv = c => strValue(c, d, casual);
@@ -639,7 +639,7 @@ function strFinish(d, tier, keep) {
   // mana guard (owner, 12 Nov: "Fix the mana first"): while the finished deck's practice games run worse on mana than the deck as
   // generated did, its weakest spell (not its core, not a job it needs) gives way to a land of the colour its spells need most,
   // kept only when the games get better; at most three lands
-  if (n && UP.strManaGuard) {
+  if (n) {
     const SR = strengthRef(d);
     let m = manaOf();
     for (let i = 0; i < 3 && SR && m < mana0 - 0.005; i++) {

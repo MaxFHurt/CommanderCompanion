@@ -52,9 +52,9 @@ function simCard(c, ident) {
     x.tapped = sp === 'tapped';
     x.cond = sp === 'cond';
     if (!x.cols.length && /\{C\}/.test(o)) x.cols = ['C'];
-    // UP.karoo (idea ledgerwant, owner 6 Dec: "teach practice games bounce lands"): a bounce land (Simic Growth Chamber, the
+    // (idea ledgerwant, owner 6 Dec: "teach practice games bounce lands"): a bounce land (Simic Growth Chamber, the
     // karoo lands) taps for two mana and, when it enters, returns a land you control to your hand to be played again
-    if (UP.karoo && /return a land you control to its owner's hand/i.test(o) && /Add (?:\{[^}]+\}){2}/i.test(o)) {
+    if (/return a land you control to its owner's hand/i.test(o) && /Add (?:\{[^}]+\}){2}/i.test(o)) {
       x.mana = 2;
       x.bounce = true;
     }
@@ -183,7 +183,7 @@ function payableN(need, generic, srcs, order) {
   }
   return g > 0 ? null : used;
 }
-// Lands in practice games (Build 137, UP.lfix): a fetch land makes only the colours of the lands it can find in this deck (Wooded
+// Lands in practice games (Build 137): a fetch land makes only the colours of the lands it can find in this deck (Wooded
 // Foothills: Mountains and Forests, so red and green, or a dual with those types), and a "choose a colour" land makes its fixed
 // colour plus the one colour chosen as it enters (the colour the hand needs most).
 function fetchReach(lib0, ident) {
@@ -327,7 +327,7 @@ function playGames(d, games, seed, logs) {
     const c = find(e.n);
     if (c) for (let i = 0; i < e.q; i++) lib0.push(c);
   });
-  const reach = UP.lfix ? fetchReach(lib0, ident) : null;
+  const reach = fetchReach(lib0, ident);
   const R = {
       games: games || 500,
       cmdTurn: [],
@@ -342,7 +342,6 @@ function playGames(d, games, seed, logs) {
       dmg: [0, 0, 0, 0, 0, 0, 0, 0],
       kill: []
     },
-    rnd = rng32(seed || 1),
     nm = c => (c ? c.n : '');
   const colsOf = s => (s.cols.length ? s.cols.filter(k => k === 'C' || ident.includes(k)) : ['C']);
   for (let g = 0; g < R.games; g++) {
@@ -350,15 +349,8 @@ function playGames(d, games, seed, logs) {
       hand = [],
       pass = 0;
     const shuffle = () => {
-      if (UP.paired) {
-        pass++;
-        lib = keyedShuffle(lib, seed, g, pass);
-        return;
-      }
-      for (let i = lib.length - 1; i > 0; i--) {
-        const j = Math.floor(rnd() * (i + 1));
-        [lib[i], lib[j]] = [lib[j], lib[i]];
-      }
+      pass++;
+      lib = keyedShuffle(lib, seed, g, pass);
     };
     shuffle();
     hand = lib.splice(0, 7);
@@ -432,7 +424,7 @@ function playGames(d, games, seed, logs) {
             tappedNow: tap,
             land: true,
             card: c,
-            cols: UP.lfix ? simLandCols(c, s, ident, reach, needCol, have, colsOf) : s.fetch ? ident.slice() : colsOf(s)
+            cols: simLandCols(c, s, ident, reach, needCol, have, colsOf)
           })
         );
         if (T) T.tapped = !!tap;

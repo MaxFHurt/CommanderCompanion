@@ -263,7 +263,7 @@ function effectsOf(c) {
   c._fxSrc = c.o;
   return (c._fx = out);
 }
-// ----- roles 2 (UP.roles2, roadmap 5.0 option B, owner 28 Nov): the jobs a card is given, corrected both ways -----
+// ----- roles 2 (roadmap 5.0 option B, owner 28 Nov): the jobs a card is given, corrected both ways -----
 // tags() calls this last, after the patterns, the game engine's list and the rules reading have all had their say. It adds the
 // few jobs they miss (removal: "non-X" targets, shuffled into the library, locked down; protect: a creature type you control
 // gains hexproof) and takes away jobs they over-read. A job is only taken away when a clause of a known kind is on the card and
@@ -511,8 +511,8 @@ function needsOf(c) {
     out = [];
   for (const k in NEEDS) if (NEEDS[k].test.test(o)) out.push(k);
   // a free sacrifice outlet that mills (Altar of Dementia) is a sacrifice outlet and self-mill first: it works with any creature
-  // (UP.altar, Build 143), unlike a payoff that needs big ones (Fling, Greater Good)
-  if (UP.altar && /mills cards equal to the sacrificed creature's power/i.test(o)) {
+  // (Build 143), unlike a payoff that needs big ones (Fling, Greater Good)
+  if (/mills cards equal to the sacrificed creature's power/i.test(o)) {
     const i = out.indexOf('bigPower');
     if (i >= 0) out.splice(i, 1);
   }
@@ -540,15 +540,13 @@ function supportOf(d, key) {
   if (key.startsWith('tribe:')) {
     const tr = key.slice(6);
     let have = cards.filter(c => hasCType(c, tr)).length;
-    // creature tokens of the type count too (UP.ttok, Build 143): a card that keeps making them (Teval's Zombie Druids) counts as
+    // creature tokens of the type count too (Build 143): a card that keeps making them (Teval's Zombie Druids) counts as
     // three of the type, a one-time maker as one. The commander is always there, so its tokens are dependable support.
-    if (UP.ttok) {
-      const re = new RegExp('\\b' + tr + '\\b');
-      cards.forEach(c => {
-        const fx = effectsOf(c).effects.filter(x => x.kind === 'token' && x.creature && x.mine && re.test(x.what || ''));
-        if (fx.length) have += fx.some(x => !x.once) ? 3 : 1;
-      });
-    }
+    const re = new RegExp('\\b' + tr + '\\b');
+    cards.forEach(c => {
+      const fx = effectsOf(c).effects.filter(x => x.kind === 'token' && x.creature && x.mine && re.test(x.what || ''));
+      if (fx.length) have += fx.some(x => !x.once) ? 3 : 1;
+    });
     return {have, min: 10};
   }
   const N = NEEDS[key];

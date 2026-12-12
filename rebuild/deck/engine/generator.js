@@ -143,7 +143,7 @@ function manaPlan(d) {
   // Commander (when no colour is short, a basic stays as it is): the basics are split the way the generator's mana base does it (manaBase): every colour source counts (nonbasic
   // lands fully, rocks and dorks at 0.75), each basic goes to the colour furthest below what its spells need (colourDemand).
   // Splitting basics by mana symbols alone ignored the other lands and told freshly built decks their colours had shifted.
-  if (basics && tot && d.format === 'commander' && ctx.ident.length && UP.msrc) {
+  if (basics && tot && d.format === 'commander' && ctx.ident.length) {
     const id = ctx.ident,
       req = colourDemand(d, ctx),
       src = {};
@@ -210,7 +210,7 @@ function manaPlan(d) {
   // A suggested rebalance must prove itself on the generator's own measure: the colour sources short of what the spells need
   // (Karsten's tables, colourDemand) must drop by at least 2. Otherwise nothing is suggested. (The practice games barely react
   // to basic lands, so they cannot be the judge here.)
-  if (changes.length && d.format === 'commander' && UP.msrc) {
+  if (changes.length && d.format === 'commander') {
     const id = ctx.ident,
       req = colourDemand(d, ctx),
       src = {};
@@ -596,7 +596,7 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
   fillDeck(tmp);
   // A card whose condition the finished deck barely meets (a lord with few of its type, a payoff without enablers) is swapped
   // for the next best card. The player's own seeds stay.
-  if (UP.weak && d.format === 'commander')
+  if (d.format === 'commander')
     for (let i = 0; i < 8; i++) {
       const w = weakHere(tmp).filter(x => !seedSet.has(norm(x.n)) && chainCutOk(tmp, x.n));
       if (!w.length) break;
@@ -729,7 +729,7 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
     }
   }
   // Mana base v2: the spells are chosen, so the lands are rebuilt for them. The player's own lands (seeds, owned) stay.
-  if (UP.mb && d.format === 'commander') {
+  if (d.format === 'commander') {
     const keepL = [],
       drop = [];
     tmp.cards.forEach(e => {
@@ -742,7 +742,7 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
       t0 = landTarget(analyze(tmp), tmp);
     drop.forEach(e => cutCard(tmp, e.n, e.q));
     // the land count follows the land formula for the spells chosen: extra spells (the next best) or fewer (the weakest go)
-    if (t0 != null && UP.lf) {
+    if (t0 != null) {
       const want = Math.max(0, t0 - keepN),
         diff = want - nL,
         ctxL = ctxOf(tmp);
@@ -900,10 +900,10 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
     const keep = new Set([...seedSet].concat(stapleOk.map(norm), ownOnly ? [...ownOnly] : []));
     stapleGuard(tmp, ownOnly && ownOnly.size ? ownOnly : null, keep);
   }
-  // Ramp floor (V4 Phase 03, UP.rampFloor; owner, 6 Dec: critical cards and core ramp are never traded away): a Commander deck
+  // Ramp floor (V4 Phase 03; owner, 6 Dec: critical cards and core ramp are never traded away): a Commander deck
   // keeps at least its ramp target. Below it, the weakest spell that is not ramp, a staple or a seed gives way to the best ramp
-  // card the deck's rules allow. 0 = as before.
-  if (UP.rampFloor && d.format === 'commander')
+  // card the deck's rules allow.
+  if (d.format === 'commander')
     for (let i = 0; i < 12; i++) {
       const A = analyze(tmp);
       if (A.roles.ramp >= A.T.ramp) break;
@@ -990,7 +990,7 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
         bs = -1e9;
       for (const p of pool) {
         if (p.used || !(p.c.p < cap) || !(x.p == null || p.c.p < x.p) || p.land !== tx.land) continue;
-        if (UP.rampFloor && !p.land && tx.roles.has('ramp') && !tags(p.c).roles.has('ramp')) continue;   // a ramp card's stand-in makes mana too
+        if (!p.land && tx.roles.has('ramp') && !tags(p.c).roles.has('ramp')) continue;   // a ramp card's stand-in makes mana too
         if (loose) {
           if (p.land) continue;
           const roles = tags(p.c).roles;
@@ -1059,7 +1059,7 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
   });
   // The Apex build is the strongest one: where a slot's cheaper stand-in makes the whole Apex deck score higher, it becomes the
   // Apex card (and the cheaper tiers use it when it fits their price). Measured with the deck's own practice games.
-  if (UP.planMax && d.format === 'commander' && tmp.cards.length >= 90) {
+  if (d.format === 'commander' && tmp.cards.length >= 90) {
     try {
       const S1 = simulate(tmp, 150, 7);
       let base = evaluateDeck(tmp, {sim: S1}).exact;
@@ -1070,8 +1070,8 @@ function* buildPlanG(d, seeds, ownOnly, ownAll) {
           if (!alt || !chainCutOk(tmp, S0.a, alt)) continue;
           // stapleguard2: a protected staple keeps its slot unless the stand-in may take it (players run it or it is strong)
           if (sgHere && sgStr(find(S0.a)) >= UP.sGuard && sgWeak(find(alt), tmp)) continue;
-          // UP.rampFloor: a stand-in that makes no mana may not take a ramp card's slot when ramp is at its target
-          if (UP.rampFloor && find(S0.a) && tags(find(S0.a)).roles.has('ramp') && !(find(alt) && tags(find(alt)).roles.has('ramp'))) {
+          // a stand-in that makes no mana may not take a ramp card's slot when ramp is at its target
+          if (find(S0.a) && tags(find(S0.a)).roles.has('ramp') && !(find(alt) && tags(find(alt)).roles.has('ramp'))) {
             const A = analyze(tmp);
             if (A.roles.ramp <= A.T.ramp) continue;
           }
@@ -1102,7 +1102,7 @@ function polishDeck(d, rounds, o) {
   return runSync(polishDeckG(d, rounds, o));
 }
 function* polishDeckG(d, rounds, o) {
-  // o.health (UP.polishHF): a swap may not make a health check fail that passed (the practice-game Mana check aside)
+  // o.health: a swap may not make a health check fail that passed (the practice-game Mana check aside)
   const hKeys = () => new Set(deckHealth(d, analyze(d), evaluateDeck(d, {partial: true})).filter(x => (x.s === 'warn' || x.s === 'bad') && HF_KIND[x.k]).map(x => x.k + ':' + x.s));
   if (!UP.polish || d.format !== 'commander' || !find(d.commander)) return 0;
   let h0 = o && o.health ? hKeys() : null,
@@ -1146,14 +1146,14 @@ function* polishDeckG(d, rounds, o) {
         (find(p.cut) && CORE.has(find(p.cut)._n))   // owner, 6 Dec: critical staples are never cut
       )
         continue;
-      // UP.rampFloor: a swap may not take ramp below its target
-      if (UP.rampFloor && find(p.cut) && tags(find(p.cut)).roles.has('ramp') && !(find(p.add) && tags(find(p.add)).roles.has('ramp'))) {
+      // a swap may not take ramp below its target
+      if (find(p.cut) && tags(find(p.cut)).roles.has('ramp') && !(find(p.add) && tags(find(p.add)).roles.has('ramp'))) {
         const A = analyze(d);
         if (A.roles.ramp <= A.T.ramp) continue;
       }
       cutCard(d, p.cut, p.q || 1);
       addCard(d, p.add, p.q || 1);
-      // o.cap (UP.polishHF): nor take the deck past its total budget ({cap, own}; a deck already over may not get dearer)
+      // o.cap: nor take the deck past its total budget ({cap, own}; a deck already over may not get dearer)
       if (o && o.cap) {
         const c1 = deckCost(d, o.own);
         if (c1 > Math.max(o.cap.cap, c0) + 0.005) {
@@ -1536,13 +1536,13 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
       k = planAll(nd, fill);
       delete nd.plan;
       nd.tier = fill;
-      if (fill !== 'apex' && UP.tierPolish) yield* polishDeckG(nd, 0);
+      if (fill !== 'apex') yield* polishDeckG(nd, 0);
       // a total budget is kept at every price level, not only Budget (owner, 7 Dec: v4reg S06-mid "Fix as proposed")
       if (!arch && nd.budget && nd.budget.total > 0) fitBudget(nd, nd.budget.total, ownAll || new Set());
     }
     // V4 Phase 05 (UP.gCombo): Combos Wanted takes a complete winning combo before the hard rules are checked on the result
     const combo = arch && fill && typeof gcWanted === 'function' ? gcWanted(nd) : null;
-    const overB = arch && fill && typeof gbEnforce === 'function' ? gbEnforce(nd) : []; // V4 Phase 05 (UP.gBracket)
+    const overB = arch && fill && typeof gbEnforce === 'function' ? gbEnforce(nd) : []; // V4 Phase 05
     if (arch) {
       nd.archLast = archEnforce(nd); // hard rules checked on the finished deck; what was cut and any shortfall
       if (combo) nd.archLast.combo = combo;
@@ -1558,8 +1558,8 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
         hg = healthFinish(nd, Object.assign({eval: true, max: 10}, ho));
       if (hf.length || hg.length || (hg.left || []).length) nd.healthFin = {swaps: hf.length + hg.length, left: hg.left || []};
       if (arch && hf.length + hg.length) nd.archLast.budget = archBudget(nd, ownAll || new Set()); // the report matches the deck as finished
-      // UP.polishHF: the health finish's swaps are made for health, not score; a Mid or Budget deck is polished again around them
-      if (UP.polishHF && fill !== 'apex' && UP.tierPolish && hf.length + hg.length) {
+      // the health finish's swaps are made for health, not score; a Mid or Budget deck is polished again around them
+      if (fill !== 'apex' && hf.length + hg.length) {
         // the deck's total budget holds through it: the Architect contract's (strict or with its tolerance) or the deck's own
         const cb = arch && nd.contract && nd.contract.budget,
           cap = cb && cb.limit === 'total' && +cb.total > 0

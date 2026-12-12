@@ -79,7 +79,7 @@ function judgeGames(d, games, seed, opts) {
   });
   const combos = jgCombos(d, ident),
     inCombo = new Set(combos.flat());
-  const reach = UP.lfix ? fetchReach(lib0, ident) : null;
+  const reach = fetchReach(lib0, ident);
   const colsOf = s => (s.cols.length ? s.cols.filter(k => k === 'C' || ident.includes(k)) : ['C']);
   // opts.str (a weight): cards the goldfish cannot read still count, by their strength rating (engine/strength.js, 0..1): a
   // permanent adds str x its rating to the clock each turn it is out, a spell str x 2 x its rating once
@@ -172,7 +172,7 @@ function judgeGames(d, games, seed, opts) {
           s = simCard(c, ident);
         hand.splice(i, 1);
         const tap = s.tapped || (s.cond && bf.filter(z => z.land).length < 2);
-        bf.push(Object.assign({}, s, {tappedNow: tap, land: true, cols: UP.lfix ? simLandCols(c, s, ident, reach, needCol, have, colsOf) : s.fetch ? ident.slice() : colsOf(s)}));
+        bf.push(Object.assign({}, s, {tappedNow: tap, land: true, cols: simLandCols(c, s, ident, reach, needCol, have, colsOf)}));
       }
       const missing = keys => keys.filter(k => !out.has(k));
       const nearest = () => {

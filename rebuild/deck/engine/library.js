@@ -246,8 +246,8 @@ function tags(c) {
     roles = new Set();
   // a spell with a land on its back face is judged for jobs by its front face only
   let ro = / \/\/ [^/]*\bLand\b/.test(c.t || '') ? o.split(' // ')[0] : o;
-  // a planeswalker's ultimate (minus 5 or more) is not one of its jobs (UP.bs): Nissa, Vital Force is not card draw
-  if (UP.bs && /Planeswalker/.test(t))
+  // a planeswalker's ultimate (minus 5 or more) is not one of its jobs: Nissa, Vital Force is not card draw
+  if (/Planeswalker/.test(t))
     ro = ro
       .split('\n')
       .filter(l => !/^[−-]([5-9]|\d\d|X):/.test(l))
@@ -268,14 +268,13 @@ function tags(c) {
           ? 0.5
           : 0;
   }
-  if (UP.kw)
-    for (const k in KW_RE)
-      if (
-        th[k] !== 1 &&
-        KW_RE[k].test(o) &&
-        !(k === 'tokens' && !/\btokens?\b|populate|amass|incubate|fabricate|investigate|treasure|food|clue/i.test(o))
-      )
-        th[k] = 1; // keywords (Build 139)
+  for (const k in KW_RE)
+    if (
+      th[k] !== 1 &&
+      KW_RE[k].test(o) &&
+      !(k === 'tokens' && !/\btokens?\b|populate|amass|incubate|fabricate|investigate|treasure|food|clue/i.test(o))
+    )
+      th[k] = 1; // keywords (Build 139)
   if (!land) {
     // a Treasure another player creates (An Offer You Can't Refuse: "Its controller creates two Treasure tokens") is not your
     // ramp: the token's reminder text ("Add one mana of any color") is left out of the ramp reading
@@ -301,7 +300,7 @@ function tags(c) {
             e =>
               (e.kind === 'draw' && !e.symmetric && e.who !== 'each opponent') || e.kind === 'monarch' || e.kind === 'initiative'
           ) &&
-          (!UP.bs || ro === o || THEMES.draw.re.test(ro) || /you become the monarch|take the initiative/i.test(ro)),
+          (ro === o || THEMES.draw.re.test(ro) || /you become the monarch|take the initiative/i.test(ro)),
         only = fx && !real && fx.some(e => e.kind === 'filter' || (e.kind === 'draw' && e.symmetric));
       // Rules audit (Build 141): cycling ("Discard this card: Draw a card", in its reminder text) replaces itself, so it is not card draw;
       // "target player draws" can target you (Peer into the Abyss)
@@ -366,7 +365,7 @@ function tags(c) {
       else if (UP.v2 === 1 && !only) roles.delete(o);
     }
   }
-  if (UP.roles2 && !land) roles2Fix(c, o, t, roles); // roles corrected both ways (reading.js, owner 28 Nov: option B)
+  if (!land) roles2Fix(c, o, t, roles); // roles corrected both ways (reading.js, owner 28 Nov: option B)
   return (c._t = {land, th, roles});
 }
 // ----- Card readings kept between launches (roadmap 6.2, speed) -----
@@ -510,19 +509,16 @@ function detectStrategy(cmd, d, thin) {
   if (!cmd) return {themes: [], tribe: ''};
   const tg = tags(cmd),
     o = (cmd.o || '').replace(new RegExp(cmd.n.split(',')[0], 'g'), '');
-  // (Build 145, UP.cbec) what the commander turns other things into ("are 4/4 Elemental creatures") is not a creature type it rewards
+  // (Build 145) what the commander turns other things into ("are 4/4 Elemental creatures") is not a creature type it rewards
   const o2 = o
     .replace(/[^.]*\bcreates?\b[^.]*tokens?[^.]*\./gi, ' ')
     // a type it only searches for is not a type it rewards (Magda finds "an artifact or Dragon card" but leads Dwarves; 21 Oct)
     .replace(/\bsearch your library for [^.]*\./gi, ' ')
-    .replace(
-      UP.cbec ? /\b(is|are|becomes?)\s+(an?\s+)?(\d+\/\d+\s+)?([a-z]+\s+)*?([A-Z][a-z]+\s+)+(artifact\s+)?creatures?\b/g : /$^/,
-      ' '
-    );
-  // (UP.ctok) a commander that keeps making creature tokens of one type (Ghoulcaller Gisa's Zombies) leads that type's deck; only once its play data is known to be missing or thin:
+    .replace(/\b(is|are|becomes?)\s+(an?\s+)?(\d+\/\d+\s+)?([a-z]+\s+)*?([A-Z][a-z]+\s+)+(artifact\s+)?creatures?\b/g, ' ');
+  // A commander that keeps making creature tokens of one type (Ghoulcaller Gisa's Zombies) leads that type's deck; only once its play data is known to be missing or thin:
   // with data of its own, the players' choices say whether it does (measured: the data alone matches them better)
   const tokT =
-    !UP.ctok || !(thin || (EDH.key === cmd.n && EDH.state !== 'loading' && (!EDH.map || EDH.map.size < 60)))
+    !(thin || (EDH.key === cmd.n && EDH.state !== 'loading' && (!EDH.map || EDH.map.size < 60)))
       ? []
       : effectsOf(cmd)
           .effects.filter(x => x.kind === 'token' && x.creature && x.mine && !x.once)
@@ -576,8 +572,8 @@ function detectStrategy(cmd, d, thin) {
   // UP.strat2 (idea strategy2): without play data, keyword noise is dropped and the trigger's own themes lead (engine/strat2.js)
   if (UP.strat2 && typeof s2Themes === 'function') {
     const t2 = s2Themes(cmd, (tribe ? ['tribal'] : []).concat(themes));
-    // UP.strat3 (idea noaims): a commander still left with no theme gets the plainest reading of what it is
-    return UP.strat3 && typeof s3Fallback === 'function' ? s3Fallback(cmd, t2, tribe) : {themes: t2, tribe};
+    // (idea noaims): a commander still left with no theme gets the plainest reading of what it is
+    return typeof s3Fallback === 'function' ? s3Fallback(cmd, t2, tribe) : {themes: t2, tribe};
   }
   return {themes: (tribe ? ['tribal'] : []).concat(themes), tribe};
 }
@@ -728,7 +724,7 @@ function ctxOf(d) {
     });
   const bracket = d.format !== 'commander' ? 0 : bracketOf(gcIn, mldIn);
   return {
-    engine: UP.kw ? commanderEngine([cmd, par]) : null,
+    engine: commanderEngine([cmd, par]),
     cmd,
     par,
     ident,

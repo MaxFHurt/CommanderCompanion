@@ -49,7 +49,7 @@ function fixUsesLife(d) {
   const cm = find(d.commander);
   return k + (cm && PAY.test(cm.o || '') ? 2 : 0) >= 3;
 }
-// Plan-aware Fix picks, batch B (UP.planFix; roadmap 6b, design rebuild/roadmap/6b-design.md section 2). From the deck's
+// Plan-aware Fix picks, batch B (roadmap 6b, design rebuild/roadmap/6b-design.md section 2). From the deck's
 // chains (plans.js): a card that fills the thin side of a detected chain, a discard outlet in a deck that fills its hand, a
 // sacrifice outlet in a deck of death triggers, or (Win routes) a death-trigger drain in a sacrifice deck is a plan pick
 // (t 2) and leads its Fix menu when it does at least half as much for the deck as the best swap; a wipe that hits the deck's
@@ -100,7 +100,7 @@ function fixPlanDeck(d) {
 }
 const FIX_DRAIN = /each opponent loses \d+ life|loses? \d+ life and you gain|deals? \d+ damage to each opponent|target (?:player|opponent) loses \d+ life/i;
 function fixPlan(d, c, kind) {
-  if (!UP.planFix || !c || !['ramp', 'draw', 'removal', 'wipe', 'wins'].includes(kind)) return {t: 0, w: ''};
+  if (!c || !['ramp', 'draw', 'removal', 'wipe', 'wins'].includes(kind)) return {t: 0, w: ''};
   const F = fixPlanDeck(d);
   if (kind === 'wipe' && F.main) return fixWipeHitsOwn(c, d) ? {t: -1, w: 'also hits your ' + F.main} : {t: 1, w: 'spares your ' + F.main};
   for (const x of F.P.chains) {
@@ -114,10 +114,9 @@ function fixPlan(d, c, kind) {
   if (kind === 'wins' && F.ar && chainOwn(c, /^wdy[ma]/) && FIX_DRAIN.test(c.o || '')) return {t: 2, w: 'drains opponents as creatures die'};
   return {t: 0, w: ''};
 }
-// The Fix menu's order with the plan picks (UP.planFix): with 0 (or no scores) best score first, as before.
+// The Fix menu's order with the plan picks: plan picks first, then best score first.
 function fixPlanSort(list) {
   const by = (a, b) => (b.dScore || 0) - (a.dScore || 0);
-  if (!UP.planFix) return list.sort(by);
   const top = list.reduce((m, p) => Math.max(m, p.dScore || 0), 0),
     lead = p => (p.pt || 0) >= 2 && (p.dScore == null || top <= 0 || p.dScore >= top / 2);
   const rank = p => (lead(p) ? 0 : (p.pt || 0) < 0 ? 2 : 1);
@@ -162,11 +161,10 @@ function fixSwaps(d, kind, o) {
       .map(c => ({c, v: val(c)}))
       .sort((a, b) => b.v - a.v)
       .slice(0, k);
-  // UP.planFix: the best plan picks (fixPlan t 2) among the 60 strongest are tried after the usual cards (ext), so the usual
+  // The best plan picks (fixPlan t 2) among the 60 strongest are tried after the usual cards (ext), so the usual
   // cards keep the cuts they get today
   const ext = [];
   const best = (f, k) => {
-    if (!UP.planFix) return best0(f, k);
     const L = best0(f, Math.max(k, 60));
     L.forEach(a => (a.pf = fixPlan(d, a.c, kind)));
     ext.push(...L.slice(k).filter(a => a.pf.t >= 2).slice(0, 3));
@@ -175,18 +173,16 @@ function fixSwaps(d, kind, o) {
   // With o.score (the deck-score change of a swap), each fixing card is tried against the five cards the deck can best spare
   // and keeps the cut that leaves the deck strongest; the swaps are then listed best first.
   const pairUp = (adds, cuts, why) => {
-    if (UP.planFix) {
-      adds.forEach(a => (a.pf = a.pf || fixPlan(d, a.c, kind)));
-      const X = ext.filter((a, i) => !adds.some(b => b.c._k === a.c._k) && ext.findIndex(b => b.c._k === a.c._k) === i);
-      adds = o.score ? adds.slice(0, n + 4).concat(X) : adds.concat(X).map((a, i) => [a, i]).sort((x, y) => (y[0].pf.t >= 2) - (x[0].pf.t >= 2) || (x[0].pf.t < 0) - (y[0].pf.t < 0) || x[1] - y[1]).map(x => x[0]);
-    }
+    adds.forEach(a => (a.pf = a.pf || fixPlan(d, a.c, kind)));
+    const X = ext.filter((a, i) => !adds.some(b => b.c._k === a.c._k) && ext.findIndex(b => b.c._k === a.c._k) === i);
+    adds = o.score ? adds.slice(0, n + 4).concat(X) : adds.concat(X).map((a, i) => [a, i]).sort((x, y) => (y[0].pf.t >= 2) - (x[0].pf.t >= 2) || (x[0].pf.t < 0) - (y[0].pf.t < 0) || x[1] - y[1]).map(x => x[0]);
     const tag = (s, a) => (a.pf && a.pf.t ? Object.assign(s, {pt: a.pf.t, why: s.why + ' · ' + a.pf.w}) : s);
     if (!o.score) return adds.slice(0, Math.min(n, cuts.length)).map((a, i) => tag({cut: cuts[i].n, add: a.c.n, q: 1, kind, why}, a));
     const spare = o.spareLands && o.landScore && !adds.some(a => tags(a.c).land) ? spareLands(d) : [],
       uL = [];
     const used = new Set(),
       out = [];
-    for (const [ai, a] of (UP.planFix ? adds : adds.slice(0, n + 4)).entries()) {
+    for (const [ai, a] of adds.entries()) {
       let b = null;
       for (const cu of cuts.filter(x => !used.has(x.n)).slice(0, 5)) {
         const v = o.score(cu.n, a.c.n);
@@ -211,7 +207,7 @@ function fixSwaps(d, kind, o) {
         }, a));
       }
     }
-    return (UP.planFix ? fixPlanSort(out) : out.sort((x, y) => y.dScore - x.dScore)).slice(0, n);
+    return fixPlanSort(out).slice(0, n);
   };
   if (['ramp', 'draw', 'removal', 'wipe'].includes(kind))
     return pairUp(
@@ -277,7 +273,7 @@ function fixSwaps(d, kind, o) {
       const cu = cuts.find(
         x =>
           (used.get(x.n) || 0) < (isBasic(x.n) ? Math.min(3, (basicsBy[x.n] || 0) - 1) : 1) &&
-          (!UP.lfix || landCovers(find(x.n), a.c, ctx.ident))
+          landCovers(find(x.n), a.c, ctx.ident)
       );
       if (!cu) continue;
       used.set(cu.n, (used.get(cu.n) || 0) + 1);
@@ -336,8 +332,8 @@ function fixSwaps(d, kind, o) {
       .map(c => ({c, v: val(c)}));
     const fin =
       adds.length >= n ? [] : best(c => !tags(c).land && isFinisher(c) && !adds.some(a => a.c._k === c._k), n - adds.length);
-    // UP.planFix: in a sacrifice deck, death-trigger drains (Blood Artist, Zulaport Cutthroat) are ways to win too
-    if (UP.planFix && fixPlanDeck(d).ar)
+    // in a sacrifice deck, death-trigger drains (Blood Artist, Zulaport Cutthroat) are ways to win too
+    if (fixPlanDeck(d).ar)
       ext.push(...best(c => !tags(c).land && !isFinisher(c) && FIX_DRAIN.test(c.o || '') && chainOwn(c, /^wdy[ma]/) && !adds.some(a => a.c._k === c._k), 2));
     return pairUp(adds.concat(fin), cutsFor(''), 'Adds a way to win');
   }

@@ -42,12 +42,12 @@ function gpSig(d) {
   const s = ARCH_PRIOS.map(p => gpLevel(d, p)).join('');
   return (s === '222222222222' ? '' : s) + e;
 }
-// Step 2a (UP.gEmph, off): colour emphasis. The Architect stores a level 0-4 per colour (0 = none); a spell gains by the mean
+// Step 2a: colour emphasis. The Architect stores a level 0-4 per colour (0 = none); a spell gains by the mean
 // level of its colours, so the deck leans toward the emphasised colours and its lands follow the spells (manaPlan reads the
 // pips). Colourless cards and lands are not moved.
 const GE_W = [0, 0.3, 0.6, 1, 1.5]; // (4 points at level 4 turned 9 blue spells into 40 of 63 in Atraxa, 7 Dec: far too strong)
 function geSig(d) {
-  const e = UP.gEmph && d && d.contract && d.contract.v === 2 && d.contract.emphasis;
+  const e = d && d.contract && d.contract.v === 2 && d.contract.emphasis;
   if (!e) return '';
   const s = ['W', 'U', 'B', 'R', 'G'].map(x => (Number.isInteger(e[x]) && e[x] > 0 && e[x] <= 4 ? e[x] : 0)).join('');
   return s === '00000' ? '' : '#e' + s;
@@ -197,7 +197,7 @@ function gcWanted(d) {
 // A swap is refused when it moves a job against its slider: a counted job (draw, removal, wipes, ramp) across its count, or a
 // raised slider's cards (protection, tutors, recursion, cheap plays) out for cards without them.
 function gpSwapOk(d, cut, add) {
-  // the bracket holds too (UP.gBracket): the finish picks its swaps against the starting deck, so each is checked again as it lands
+  // the bracket holds too: the finish picks its swaps against the starting deck, so each is checked again as it lands
   if (gbLimit(d)) {
     const b0 = find(add),
       ck = keyOf(cut);
@@ -227,12 +227,12 @@ function gpSwapOk(d, cut, add) {
   return true;
 }
 
-// Step 3 (UP.gBracket, off): the Architect's bracket is a hard rule (owner, 7 Dec: "Hard rule"). A deck set to bracket 1-3
+// Step 3: the Architect's bracket is a hard rule (owner, 7 Dec: "Hard rule"). A deck set to bracket 1-3
 // takes no more Game Changers and extra-turn cards than the bracket allows (core.js BRACKETS), no mass land denial, and at
 // brackets 1-2 no card that completes a two-card winning combo. Brackets 4-5 limit nothing. The commanders count.
 function gbLimit(d) {
   const k = d && d.contract,
-    b = UP.gBracket && k && k.v === 2 && d.format !== 'standard' ? +k.bracket : 0;
+    b = k && k.v === 2 && d.format !== 'standard' ? +k.bracket : 0;
   return b >= 1 && b <= 3 && BRACKETS[b] ? Object.assign({b}, BRACKETS[b]) : null;
 }
 function gbTwoCard(c, d) {
