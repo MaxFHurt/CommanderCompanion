@@ -1,0 +1,143 @@
+// Phase 14 batch 5, agent B: more card wordings (effects). One reader (compileB115B, hooked from effects.js next to compileMoreB114)
+// and one applier (applyB115B, kinds "b115B-…"). Wherever possible a wording is read into an effect the engine already runs
+// (zone-each, counter-each, may-pay, graveyard-target …); new kinds only where nothing existing fits.
+//   - mass moves: "Destroy all nonbasic lands", "sacrifice all creatures you control", "Exile all cards from all graveyards",
+//     "exile all cards from your hand", "put a +1/+1 counter on each attacking creature"
+//   - choices by the affected player: "return three creatures you control to their owner's hand", "exile a land you control",
+//     "Target opponent exiles an enchantment they control" (the same card-selection the sacrifice effects use)
+//   - "tap this creature unless you pay N life" (the may-pay / invert pair the "sacrifice unless you pay" reading uses)
+//   - "Target black or green creature gains haste …": the colour pair goes into the target scope (requirements.js reads it)
+//   - damage shields with a limit: "to creatures you control", "to you … by attacking creatures", "all damage target creature would deal"
+//   - "this deals N damage to any other target"
+import { locateCardInGame, definitionFor, moveCard, compileEffectText } from './effects.js';
+
+const NUM = '(a|an|one|two|three|four|five|six|seven|\\d+)';
+const WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
+const n = w => (/^\d+$/.test(String(w)) ? Number(w) : WORDS[String(w).toLowerCase()] ?? null);
+const esc = s => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const TYPES = 'creature|artifact|enchantment|land|permanent|planeswalker';
+const COLORS = 'white|blue|black|red|green';
+
+/** Quick test used by the hook so the reader only runs on the wordings it knows. */
+export const QUICK_B115B = /^(?:(?:destroy|exile) all nonbasic lands|sacrifice all [a-z]+ you control|exile all cards from (?:all graveyards|your hand)|put (?:a|an|one|two|three|\d+) [+-]\d+\/[+-]\d+ counters? on each attacking creature|return (?:two|three|four|\d+) [a-z]+ you control to their owner'?s? hands?|(?:target opponent|target player) exiles? (?:a|an) [a-z]+ they control|exile (?:a|an) (?:land|creature|artifact|enchantment|permanent) you control|tap [^.]{1,40} unless you pay|target (?:white|blue|black|red|green) or (?:white|blue|black|red|green) creature|prevent all damage that would be dealt (?:this turn )?to (?:creatures you control|you (?:this turn )?by attacking creatures)|prevent all damage target creature would deal this turn|[^.]{1,40} deals \w+ damage to any other target)/i;
+
+export function compileB115B(c, reqCount = 0, sourceName = 'This card') {
+  const t = String(c || '').trim().replace(/\.$/, '');
+  const self = `(?:this [a-z]+|${esc(sourceName)})`;
+  let m;
+  // "Destroy all nonbasic lands." (Ruination): the land filter with "non:basic" (basic is a supertype in the type line)
+  if ((m = t.match(/^(destroy|exile) all nonbasic lands$/i)))
+    return { effects: [{ kind: 'zone-each', scope: 'all', filter: 'land|non:basic', to: /destroy/i.test(m[1]) ? 'graveyard' : 'exile', ...(/destroy/i.test(m[1]) ? { destroy: true } : {}) }], requirements: [] };
+  // "sacrifice all creatures you control." (Death Pit Offering): nothing is chosen, a sacrifice is not a destroy (indestructible does not help)
+  if ((m = t.match(new RegExp(`^sacrifice all (${TYPES})s you control$`, 'i'))))
+    return { effects: [{ kind: 'zone-each', scope: 'you', filter: m[1].toLowerCase(), to: 'graveyard', sacrifice: true }], requirements: [] };
+  if (/^exile all cards from all graveyards$/i.test(t)) return { effects: [{ kind: 'exile-graveyards', scope: 'all' }], requirements: [] };
+  if (/^exile all cards from your hand$/i.test(t)) return { effects: [{ kind: 'b115B-hand-exile' }], requirements: [] };
+  // "put a +1/+1 counter on each attacking creature." (Fangren Firstborn): every attacking creature, whoever controls it
+  if ((m = t.match(new RegExp(`^put ${NUM} ([+-]\\d+/[+-]\\d+) counters? on each attacking creature$`, 'i'))))
+    return { effects: [{ kind: 'counter-each', scope: 'all', filter: 'creature|attacking', counter: m[2], amount: n(m[1]) }], requirements: [] };
+  // "return three creatures you control to their owner's hand." (Dust Elemental, Stormfront Riders): you choose which
+  if ((m = t.match(new RegExp(`^return ${NUM} (${TYPES})s you control to their owner'?s? hands?$`, 'i'))) && n(m[1]) > 1)
+    return chosenMove({ to: 'hand', who: 'you', amount: n(m[1]), filter: m[2].toLowerCase(), reqCount });
+  // "Target opponent exiles an enchantment they control." (Early Winter, Debt to the Kami): that player chooses
+  if ((m = t.match(new RegExp(`^target (opponent|player) exiles? (a|an) (${TYPES}) they control$`, 'i'))))
+    return chosenMove({ to: 'exile', who: m[1].toLowerCase() === 'opponent' ? 'target-opponent' : 'target-player', amount: 1, filter: m[3].toLowerCase(), reqCount });
+  // "exile a land you control." (Wormfang Newt, Wormfang Turtle): linked to this card by the engine's "exiled with" bookkeeping
+  if ((m = t.match(new RegExp(`^exile (a|an) (${TYPES}) you control$`, 'i'))))
+    return chosenMove({ to: 'exile', who: 'you', amount: 1, filter: m[2].toLowerCase(), reqCount });
+  // "tap this creature unless you pay 1 life." (Carnophage, Sangrophage): the same pair as "sacrifice this creature unless you pay"
+  if ((m = t.match(new RegExp(`^tap ${self} unless you pay ${NUM} life$`, 'i'))) && n(m[1]) != null)
+    return { effects: [{ kind: 'may-pay', cost: '', lifeCost: n(m[1]), skip: 1, invert: true }, { kind: 'tap', bind: 'sourceId' }], requirements: [] };
+  // "Target black or green creature gains haste until end of turn." (Rage Weaver, Sootstoke Kindler): read as "target creature …", then
+  // the target's scope gets the colour pair (requirements.js checks "target red or green creature" against the card's colours)
+  if ((m = t.match(new RegExp(`^target (${COLORS}) or (${COLORS}) creature (gains|gets) (.+)$`, 'i')))) {
+    const inner = compileEffectText(`Target creature ${m[3]} ${m[4]}`, { sourceName });
+    const rq = inner.requirements || [];
+    if (!inner.supported || rq.length !== 1 || rq[0].kind !== 'target' || !/^target creature$/i.test(rq[0].scope || '')) return null;
+    const bind = `target${reqCount}`, scope = `target ${m[1].toLowerCase()} or ${m[2].toLowerCase()} creature`;
+    const fx = JSON.parse(JSON.stringify(inner.effects).split(rq[0].bind).join(bind));
+    return { effects: fx, requirements: [{ ...rq[0], bind, scope, label: `Target ${m[1].toLowerCase()} or ${m[2].toLowerCase()} creature` }] };
+  }
+  // damage shields (Divine Light, Sivvi's Ruse, Heavy Fog, Deep Wood, Shieldmage Elder)
+  if (/^prevent all damage that would be dealt (?:this turn )?to creatures you control(?: this turn)?$/i.test(t))
+    return { effects: [{ kind: 'b115B-shield', mode: 'to-my-creatures' }], requirements: [] };
+  if (/^prevent all damage that would be dealt to you (?:this turn )?by attacking creatures(?: this turn)?$/i.test(t))
+    return { effects: [{ kind: 'b115B-shield', mode: 'to-me-by-attackers' }], requirements: [] };
+  if (/^prevent all damage target creature would deal this turn$/i.test(t)) {
+    const bind = `target${reqCount}`;
+    return { effects: [{ kind: 'b115B-shield', mode: 'by-creature', bind }], requirements: [{ kind: 'target', bind, scope: 'target creature', label: 'target creature' }] };
+  }
+  // "this creature deals 3 damage to any other target." (Arzakon, Matoc): any target but the source itself
+  if ((m = t.match(new RegExp(`^${self} deals ${NUM} damage to any other target$`, 'i'))) && n(m[1]) != null) {
+    const bind = `target${reqCount}`;
+    return { effects: [{ kind: 'b115B-damage-other', amount: n(m[1]), bind, sourceName }], requirements: [{ kind: 'target', bind, scope: 'any other target', label: 'any other target' }] };
+  }
+  return null;
+}
+
+function chosenMove({ to, who, amount, filter, reqCount }) {
+  const requirements = [], eff = { kind: 'b115B-chosen-move', to, amount, filter, scope: 'you' };
+  let pb = null;
+  if (who !== 'you') { pb = `player${requirements.length + reqCount}`; requirements.push({ kind: 'player', bind: pb, scope: who === 'target-opponent' ? 'opponent' : 'player', label: who === 'target-opponent' ? 'Target opponent' : 'Target player' }); eff.playerBind = pb; }
+  const bind = `cards${requirements.length + reqCount}`;
+  requirements.push({ kind: 'card-selection', bind, scope: who === 'you' ? 'you' : 'target', filter, amount, playerBind: pb, label: `Choose ${filter} to ${to === 'hand' ? 'return' : 'exile'}` });
+  eff.bind = bind;
+  return { effects: [eff], requirements };
+}
+
+/** A damage shield may carry `b115B` limits; effects-b111.js shieldFitsB111 asks this for them (and shields without it are untouched). */
+export function shieldFitsB115B(game, shield, targetId, sourceId) {
+  const lim = shield.b115B;
+  if (!lim) return true;
+  if (lim.toCreaturesOf) {
+    const hit = locateCardInGame(game, targetId);
+    if (!hit || hit.zone !== 'battlefield' || !/\bCreature\b/.test(definitionFor(game, hit.card)?.typeLine || '')) return false;
+    if ((hit.card.controllerId || hit.player?.playerId) !== lim.toCreaturesOf) return false;
+  }
+  if (lim.fromAttacking && !(sourceId && (game.combatState?.attackers || []).some(a => a.instanceId === sourceId))) return false;
+  if (lim.fromId && lim.fromId !== sourceId) return false;
+  return true;
+}
+
+export function applyB115B(game, controllerId, effect, bindings, notes, emit) {
+  const nameOf = c => definitionFor(game, c)?.name || 'A card';
+  switch (effect.kind) {
+    case 'b115B-hand-exile': {
+      const p = (game.players || []).find(x => x.playerId === controllerId);
+      const cards = [...(p?.deck?.hand || [])];
+      for (const c of cards) moveCard(game, c.instanceId, 'exile', { onEvent: emit });
+      notes.push(`${cards.length} card${cards.length === 1 ? '' : 's'} from hand ${cards.length === 1 ? 'is' : 'are'} exiled.`);
+      return true;
+    }
+    case 'b115B-chosen-move': {
+      // the chosen player (you, or the target player) moves what they chose: must still be theirs and still fit
+      const pid = effect.playerBind ? bindings[effect.playerBind] : controllerId;
+      const p = (game.players || []).find(x => x.playerId === pid);
+      const raw = bindings[effect.bind] || [];
+      const ids = (Array.isArray(raw) ? raw : raw[pid] || []).slice(0, effect.amount);
+      let moved = 0;
+      for (const id of ids) {
+        const hit = locateCardInGame(game, id);
+        if (!hit || hit.zone !== 'battlefield' || (hit.card.controllerId || hit.player?.playerId) !== pid) continue;
+        moveCard(game, id, effect.to, { onEvent: emit });
+        notes.push(`${p?.displayName || 'A player'} ${effect.to === 'hand' ? 'returns' : 'exiles'} ${nameOf(hit.card)}.`);
+        moved++;
+      }
+      bindings.movedThisWay = moved;
+      return true;
+    }
+    case 'b115B-shield': {
+      game.damagePrevention = game.damagePrevention || [];
+      if (effect.mode === 'to-my-creatures') game.damagePrevention.push({ anyTarget: true, amount: 99999, expires: 'cleanup', b115B: { toCreaturesOf: controllerId } });
+      else if (effect.mode === 'to-me-by-attackers') game.damagePrevention.push({ targetId: controllerId, amount: 99999, expires: 'cleanup', b115B: { fromAttacking: true } });
+      else if (effect.mode === 'by-creature') {
+        const id = bindings[effect.bind], hit = locateCardInGame(game, id);
+        if (!hit || hit.zone !== 'battlefield') { notes.push('The target is no longer legal.'); return true; }
+        game.damagePrevention.push({ anyTarget: true, amount: 99999, expires: 'cleanup', b115B: { fromId: id } });
+      }
+      notes.push('Damage is prevented this turn.');
+      return true;
+    }
+    default: return false;
+  }
+}

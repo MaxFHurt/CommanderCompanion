@@ -7,6 +7,7 @@ import { parseConditionB49, conditionHoldsB49 } from './effects-b49.js';
 import { parseConditionB110, conditionHoldsB110 } from './effects-b110.js';
 import { parseConditionB112, conditionHoldsB112 } from './effects-b112.js';
 import { parseConditionB113, conditionHoldsB113, setSourceNameB113 } from './effects-b113.js';
+import { compileB115B, QUICK_B115B, applyB115B } from './effects-b115B.js';   // b115B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
 import { parseSubject, subjectMatches } from './trigger-subject.js';
@@ -712,6 +713,10 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       if (!id) { notes.push('It is not attacking.'); continue; }
       bindings.__attacked = id; effect = { kind: 'damage', amount: effect.amount, bind: '__attacked', sourceName: effect.sourceName };
     }
+    if (effect.kind === 'b115B-damage-other' && !(bindings.skipEffects > 0)) {   // b115B: "any other target" is any target but the source itself
+      if (bindings[effect.bind] && bindings[effect.bind] === bindings.sourceId) { notes.push('The source cannot be its own target; no damage is dealt.'); continue; }
+      effect = { kind: 'damage', amount: effect.amount, bind: effect.bind, sourceName: effect.sourceName };
+    }
     if (!(bindings.skipEffects > 0) && applyCatalogEffect(game, controllerId, effect, bindings, notes)) continue;
     if (effect.kind === 'flicker') {
       const id = resolveBoundId(effect, bindings), hit = locateCardInGame(game, id);
@@ -844,6 +849,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       for (const id of ids) checkLethal(game, id, notes, bindings);
       continue;
     }
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b115B-')) { applyB115B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b115B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -2262,6 +2268,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const dl = c.match(/^You draw (one|two|three|four|\d+) cards?, lose (one|two|three|four|\d+) life\.?$/i);   // (the "then …" part is split off first)
     if (dl) { const parts = [`Draw ${dl[1]} card${dl[1] === 'one' || dl[1] === '1' ? '' : 's'}.`, `You lose ${dl[2]} life.`].map(x => compileEffectText(x, { sourceName }));
       if (parts.every(x => x.supported && !x.requirements.length)) { for (const x of parts) effects.push(...x.effects); return { effects, requirements, unsupported }; } } }
+  { const bB = QUICK_B115B.test(c) ? compileB115B(c, requirements.length, sourceName) : null; if (bB) { effects.push(...bB.effects); requirements.push(...bB.requirements); return { effects, requirements, unsupported }; } }   // b115B
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   { const mi = /that many|^put (?:it|this card) (?:on the bottom|into its owner's library third)|^add (?:two|three) mana /i.test(c) ? compileMiscB114(c, requirements.length) : null; if (mi) { effects.push(...mi.effects); requirements.push(...mi.requirements); return { effects, requirements, unsupported }; } }
   // Draw.
