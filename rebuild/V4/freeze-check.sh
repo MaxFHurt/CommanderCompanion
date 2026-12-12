@@ -11,6 +11,8 @@
 # Owner, 8 Dec 2026 15:08 UTC: "You can continue the roadmap in small batches" (Phase 14, the card rules long tail, batch by
 # batch with a check-in after each). Allowed: the rules engine (src/engine/*), the game flow/ops files the long tail touches,
 # its tests (tests/node/b1*.mjs, tests/fixtures/b1*) and the long-tail tools (tools/longtail/*, tools/rules-audit.mjs).
+# Owner, 12 Dec 2026: "Optimize the app. Flatten code and playtest everything." Allowed: the 1.0.2 loading files (service worker,
+# install list, update check) and the image switch to WebP (assets/img and the files that name those images).
 # Usage (from anywhere in the repository): sh rebuild/V4/freeze-check.sh [base]   (default base: origin/v4-baseline)
 set -e
 cd "$(git rev-parse --show-toplevel)"
@@ -25,6 +27,7 @@ bad=0
 for f in $(git diff --name-only "$BASE" -- $FROZEN; git ls-files --others --exclude-standard -- $FROZEN); do
   case "$f" in
     rebuild/build.json|rebuild/precache.json) continue ;;   # stamp output
+    rebuild/sw.js|rebuild/tools/stamp.mjs|rebuild/src/app/update-check.js|rebuild/assets/img/*|rebuild/styles/app.css|rebuild/src/ui/card-view.js|rebuild/src/ui/game/board-layout.js|rebuild/src/ui/game/board-view.js|rebuild/src/ui/game/decision.js|rebuild/src/ui/screens/game.js|rebuild/src/ui/screens/profile.js|rebuild/src/ui/screens/tracker.js) continue ;;   # 1.0.2 loading: cache-first launches, WebP images (owner, 12 Dec: "Optimize the app")
     rebuild/src/ui/screens/landing.js|rebuild/styles/home.css) continue ;;   # home screen (owner, 6 Dec)
     rebuild/styles/skin-routes.css|rebuild/tests/devices_ui.py|rebuild/src/ui/screens/mode-select.js) continue ;;   # Phase 15 interface fixes (owner approved the plan, 8 Dec)
     rebuild/src/app/bot-seat.js|rebuild/src/app/seat-setup.js|rebuild/src/app/session.js|rebuild/src/app/start-game.js|rebuild/src/data/profile.js|rebuild/src/game/setup.js|rebuild/src/game/view.js|rebuild/src/ui/game/card-modals.js|rebuild/src/ui/game/panels.js|rebuild/src/ui/screens/player-setup.js|rebuild/src/ui/seat-form.js|rebuild/tests/bot_ui.py|rebuild/tests/node/practice.mjs|rebuild/tools/suites.sh) continue ;;   # testbot (owner, 7 Dec)
