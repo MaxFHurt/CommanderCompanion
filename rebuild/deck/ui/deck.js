@@ -1905,6 +1905,17 @@ function genRemember() {
     localStorage.setItem(GEN_LAST, JSON.stringify({tier: g.tier, best: !!g.best, theme: !!g.theme}));
   } catch (e) {}
 }
+// The chips first show what the card text points to; the build itself follows how players build the commander (edhAimsFor in
+// gen-go), which can be another plan (playtest 12 Dec: Atraxa read +1/+1 counters and lifegain here, then built Infect). Once
+// that play data has loaded, show the plan the build will use.
+function genStratSoon(c) {
+  if (!c || UP.arch || S.gen.mech.length) return;
+  edhAimsFor(c).then(aims => {
+    const el = $('#gen-strat');
+    if (!aims.length || !el || S.gen.cmd !== c.n || S.gen.mech.length) return;
+    el.innerHTML = aims.map(a => '<span class="chip gold">' + esc(aimLabel(a, detectStrategy(c).tribe)) + '</span>').join('');
+  });
+}
 function openGenerate() {
   genPrefetchSoon();
   S.gen = Object.assign(genDefaults(), S.gen);
@@ -1926,7 +1937,7 @@ function openGenerate() {
       '<div class="grp">' +
       (UP.arch
         ? '' // the Deck Architect shows the strategy as choices
-        : '<span class="lab">Strategy it will follow</span><div class="row">' +
+        : '<span class="lab">Strategy it will follow</span><div class="row" id="gen-strat">' +
           (st.themes.length
             ? st.themes
                 .map(k => '<span class="chip gold">' + (k === 'tribal' ? st.tribe + ' tribal' : THEMES[k].label) + '</span>')
@@ -1978,6 +1989,7 @@ function openGenerate() {
     '</div></div>';
   $('#modal').innerHTML = h;
   $('#modal').hidden = false;
+  genStratSoon(c);
 }
 // How to build it: Best overall, Theme first and a mechanic focus are switches. Theme first and mechanics combine; Best overall
 // (the strongest deck from any set, built on what top players build the commander around) can't put anything else first, so
