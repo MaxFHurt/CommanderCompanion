@@ -10,6 +10,7 @@
 //   - damage shields with a limit: "to creatures you control", "to you … by attacking creatures", "all damage target creature would deal"
 //   - "this deals N damage to any other target"
 import { locateCardInGame, definitionFor, moveCard, compileEffectText } from './effects.js';
+import { effectivePower, effectiveToughness } from './combat.js';
 
 const NUM = '(a|an|one|two|three|four|five|six|seven|\\d+)';
 const WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
@@ -19,7 +20,7 @@ const TYPES = 'creature|artifact|enchantment|land|permanent|planeswalker';
 const COLORS = 'white|blue|black|red|green';
 
 /** Quick test used by the hook so the reader only runs on the wordings it knows. */
-export const QUICK_B115B = /^(?:(?:destroy|exile) all nonbasic lands|sacrifice all [a-z]+ you control|exile all cards from (?:all graveyards|your hand)|put (?:a|an|one|two|three|\d+) [+-]\d+\/[+-]\d+ counters? on each attacking creature|return (?:two|three|four|\d+) [a-z]+ you control to their owner'?s? hands?|(?:target opponent|target player) exiles? (?:a|an) [a-z]+ they control|exile (?:a|an) (?:land|creature|artifact|enchantment|permanent) you control|tap [^.]{1,40} unless you pay|target (?:white|blue|black|red|green) or (?:white|blue|black|red|green) creature|prevent all damage that would be dealt (?:this turn )?to (?:creatures you control|you (?:this turn )?by attacking creatures)|prevent all damage target creature would deal this turn|[^.]{1,40} deals \w+ damage to any other target)/i;
+export const QUICK_B115B = /^(?:(?:destroy|exile) all nonbasic lands|sacrifice all [a-z]+ you control|exile all cards from (?:all graveyards|your hand)|put (?:a|an|one|two|three|\d+) [+-]\d+\/[+-]\d+ counters? on each attacking creature|return (?:two|three|four|\d+) [a-z]+ you control to their owner'?s? hands?|(?:target opponent|target player) exiles? (?:a|an) [a-z]+ they control|exile (?:a|an) (?:land|creature|artifact|enchantment|permanent) you control|tap [^.]{1,40} unless you pay|target (?:white|blue|black|red|green) or (?:white|blue|black|red|green) creature|prevent all damage that would be dealt (?:this turn )?to (?:creatures you control|you (?:this turn )?by attacking creatures)|prevent all damage target creature would deal this turn|[^.]{1,40} deals \w+ damage to any other target|that player discards all the cards in their hand|return [^.]{1,40} and another target creature to their owners'? hands|[^.]{1,40} can'?t be blocked this turn except by creatures with haste|double its power and toughness until end of turn|at the beginning of that turn'?s end step, you lose the game|counter it unless that player pays)/i;
 
 export function compileB115B(c, reqCount = 0, sourceName = 'This card') {
   const t = String(c || '').trim().replace(/\.$/, '');
@@ -72,7 +73,34 @@ export function compileB115B(c, reqCount = 0, sourceName = 'This card') {
     const bind = `target${reqCount}`;
     return { effects: [{ kind: 'b115B-damage-other', amount: n(m[1]), bind, sourceName }], requirements: [{ kind: 'target', bind, scope: 'any other target', label: 'any other target' }] };
   }
+  // Shocker, Barbed Shocker: "that player discards all the cards in their hand, then draws that many cards" (the player the trigger names)
+  if (/^that player discards all the cards in their hand$/i.test(t))
+    return { effects: [{ kind: 'discard-hand', scope: 'you', countBind: 'thatMany', forPlayerBind: 'eventPlayer', b115B: true }], requirements: [] };
+  // Lady Sun, Coastal Wizard: this creature and another target creature go back to their owners' hands
+  if ((m = t.match(new RegExp(`^return (${self}) and another target creature to their owners'? hands$`, 'i')))) {
+    const bind = `target${reqCount}`;
+    return { effects: [{ kind: 'bounce', bind: 'sourceId' }, { kind: 'bounce', bind }], requirements: [{ kind: 'target', bind, scope: 'target creature', label: 'another target creature', notSource: true }] };
+  }
+  // Gingerbrute, Resilient Roadrunner
+  if (new RegExp(`^${self} can'?t be blocked this turn except by creatures with haste$`, 'i').test(t))
+    return { effects: [{ kind: 'combat-restriction', bind: 'sourceId', restriction: 'cant-be-blocked-except-haste', expires: 'cleanup' }], requirements: [] };
+  // Grunn, Maular: the creature that attacked (the trigger's creature, else this one) gets its own power and toughness again
+  if (/^double its power and toughness until end of turn$/i.test(t)) return { effects: [{ kind: 'b115B-double' }], requirements: [] };
+  // Final Fortune, Last Chance, Warrior's Oath: after "Take an extra turn after this one." (the next turn is that turn)
+  if (/^at the beginning of that turn'?s end step, you lose the game$/i.test(t))
+    return { effects: [{ kind: 'delay', when: { event: 'end-step', whose: 'any' }, effects: [{ kind: 'game-result', win: false }], requirements: [] }], requirements: [] };
+  // Nether Void, Chancellor of the Annex: the spell that was just cast
+  if ((m = t.match(/^counter it unless that player pays ((?:\{[^}]+\})+)$/i))) {
+    const r = compileEffectText(`Counter that spell unless that player pays ${m[1]}`, { sourceName });
+    return r.supported ? { effects: r.effects, requirements: r.requirements } : null;
+  }
   return null;
+}
+
+/** compileThenClause bridge: "that player discards all the cards in their hand, then draws that many cards" (Shocker): the second half draws what the first discarded. */
+export function thenBridgeB115B(pieces, compiled) {
+  if (compiled?.[0]?.effects?.[0]?.b115B && /^draws that many cards\.?$/i.test(pieces[1] || ''))
+    compiled[1] = { effects: [{ kind: 'draw', scope: 'you', amount: { kind: 'binding', bind: 'thatMany' }, forPlayerBind: 'eventPlayer' }], requirements: [], unsupported: [] };
 }
 
 function chosenMove({ to, who, amount, filter, reqCount }) {
@@ -124,6 +152,15 @@ export function applyB115B(game, controllerId, effect, bindings, notes, emit) {
         moved++;
       }
       bindings.movedThisWay = moved;
+      return true;
+    }
+    case 'b115B-double': {
+      const id = bindings.eventCard || bindings.sourceId, hit = locateCardInGame(game, id);
+      if (!hit || hit.zone !== 'battlefield') { notes.push('That creature is no longer on the battlefield.'); return true; }
+      const d = definitionFor(game, hit.card), pw = Number(effectivePower(hit.card, d, game) || 0), tf = Number(effectiveToughness(hit.card, d, game) || 0);
+      hit.card.temporaryEffects = hit.card.temporaryEffects || [];
+      hit.card.temporaryEffects.push({ kind: 'pt', power: pw, toughness: tf, expires: 'cleanup' });
+      notes.push(`${nameOf(hit.card)} doubles its power and toughness until end of turn.`);
       return true;
     }
     case 'b115B-shield': {

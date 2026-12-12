@@ -7,7 +7,7 @@ import { parseConditionB49, conditionHoldsB49 } from './effects-b49.js';
 import { parseConditionB110, conditionHoldsB110 } from './effects-b110.js';
 import { parseConditionB112, conditionHoldsB112 } from './effects-b112.js';
 import { parseConditionB113, conditionHoldsB113, setSourceNameB113 } from './effects-b113.js';
-import { compileB115B, QUICK_B115B, applyB115B } from './effects-b115B.js';   // b115B
+import { compileB115B, QUICK_B115B, applyB115B, thenBridgeB115B } from './effects-b115B.js';   // b115B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
 import { parseSubject, subjectMatches } from './trigger-subject.js';
@@ -3358,6 +3358,7 @@ function compileThenClause(clause, opts) {
   // "Put a +1/+1 counter on ~, then it deals damage equal to its power to any target." (Captain Ripley Vance): "it" is the creature the counter went on, not the event's card (build 111).
   if (compiled[0]?.effects?.some(e => e.kind === 'counter' && e.bind === 'sourceId') && compiled[1]?.effects?.[0]?.kind === 'damage-from-selected-creature' && compiled[1].effects[0].sourceBind === 'b101It')
     compiled[1].effects[0] = { ...compiled[1].effects[0], sourceBind: 'sourceId' };
+  thenBridgeB115B(pieces, compiled);   // b115B
   return mergeCompiled(compiled);
 }
 function compileAndClause(clause, opts) {

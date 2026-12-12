@@ -10,6 +10,7 @@ import { castModes } from '../../src/game/casting.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
 import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
+import * as rules from '../../src/engine/rules.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -173,6 +174,59 @@ section('deals N damage to any other target (Arzakon)');
   check('damages the chosen player', t.P(1).life === l0 - 3, `${l0} -> ${t.P(1).life}`);
   const l1 = t.P(0).life; applyEffects(t.game, PID(t), r.effects, { sourceId: src.instanceId, [r.requirements[0].bind]: src.instanceId });
   check('itself is not a legal target: nothing happens', has(t, 0, src) && t.P(0).life === l1);
+}
+
+section('Shocker: that player discards their hand, then draws that many cards');
+{
+  const t = base(); const txt = 'That player discards all the cards in their hand, then draws that many cards.';
+  const r = comp(txt, 'Shocker'); check('compiles', r.supported, JSON.stringify(r.effects));
+  const opp = t.P(1); const n0 = opp.deck.hand.length; const old = [...opp.deck.hand]; const my = hand(t);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventPlayer: opp.playerId });
+  check('the opponent still holds as many cards, all of them new ones', opp.deck.hand.length === n0 && opp.deck.hand.every(c => !old.includes(c)) && opp.deck.graveyard.length >= n0, `${opp.deck.hand.length} vs ${n0}`);
+  check('my hand is untouched', hand(t) === my);
+}
+section('Lady Sun: this creature and another target creature return to hand');
+{
+  const t = base(); const src = mk(t, 0, 'battlefield', SC('Lady Sun', 'Legendary Creature — Human', '', { p: 2, t: 2 })), v = mk(t, 1, 'battlefield', SC('Victim', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const r = comp("Return Lady Sun and another target creature to their owners' hands.", 'Lady Sun'); check('compiles with one target not the source', r.supported && r.requirements.length === 1 && r.requirements[0].notSource, JSON.stringify(r.requirements));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: src.instanceId, [r.requirements[0].bind]: v.instanceId });
+  check('both return to their owners\' hands', inZone(t, 0, 'hand', src) && inZone(t, 1, 'hand', v));
+}
+section('Gingerbrute: can\'t be blocked this turn except by creatures with haste');
+{
+  const t = base(); const atk = mk(t, 0, 'battlefield', SC('Gingerbrute', 'Artifact Creature — Food Golem', '', { p: 1, t: 1 })), plain = mk(t, 1, 'battlefield', SC('Plain', 'Creature — Bear', '', { p: 2, t: 2 })), fast = mk(t, 1, 'battlefield', SC('Fast', 'Creature — Bear', 'Haste', { p: 2, t: 2, keywords: ['Haste'] }));
+  const r = comp("{1}: This creature can't be blocked this turn except by creatures with haste.".replace(/^\{1\}: /, ''), 'Gingerbrute'); check('compiles', r.supported, JSON.stringify(r.effects));
+  const can = b => rules.validateBlock({ blocker: b, definition: t.game.cardDefinitions[b.definitionId], attackerDefinition: t.game.cardDefinitions[atk.definitionId], attacker: atk }).reasons;
+  const before = can(plain).length;
+  applyEffects(t.game, PID(t), r.effects, { sourceId: atk.instanceId });
+  check('before the ability the plain creature may block', before === 0, JSON.stringify(can(plain)));
+  check('after it a creature without haste cannot block', can(plain).length > 0 && can(fast).length === 0, `${can(plain)} | ${can(fast)}`);
+}
+section('Grunn / Maular: double its power and toughness');
+{
+  const t = base(); const g = mk(t, 0, 'battlefield', SC('Grunn', 'Legendary Creature — Ape', '', { p: 3, t: 4 })), o = mk(t, 0, 'battlefield', SC('Big', 'Creature — Dinosaur', '', { p: 7, t: 7 }));
+  const r = comp('double its power and toughness until end of turn.', 'Grunn'); check('compiles', r.supported);
+  const pw = c => effectivePower(c, t.game.cardDefinitions[c.definitionId], t.game);
+  applyEffects(t.game, PID(t), r.effects, { sourceId: g.instanceId, eventCard: g.instanceId });
+  check('Grunn 3/4 becomes 6/8', pw(g) === 6, String(pw(g)));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: g.instanceId, eventCard: o.instanceId });
+  check('"its" is the attacking creature: the other creature doubles, Grunn does not', pw(o) === 14 && pw(g) === 6, `${pw(o)} ${pw(g)}`);
+}
+section('Last Chance: extra turn, then lose at that turn\'s end step');
+{
+  const r = comp("Take an extra turn after this one. At the beginning of that turn's end step, you lose the game."); check('compiles', r.supported, JSON.stringify(r.unsupported));
+  const t = base(); applyEffects(t.game, PID(t), r.effects, { sourceId: null });
+  check('an extra turn is queued and a delayed trigger left', (t.game.extraTurnQueue || []).length === 1 && (t.game.delayedTriggers || []).length === 1);
+  check('nothing happens at this turn\'s end step', queueTriggers(t.game, { type: 'end-step', playerId: PID(t) }).length === 0 && (t.game.delayedTriggers || []).length === 1);
+  t.game.turnNumber += 1;
+  const rows = queueTriggers(t.game, { type: 'end-step', playerId: PID(t) });
+  check('the next turn\'s end step fires it', rows.length === 1, String(rows.length));
+  applyEffects(t.game, rows[0].controllerId, rows[0].compiled.effects, { sourceId: null });
+  check('I lose the game, the opponent does not', !!t.P(0).counters?.lostGame && !t.P(1).counters?.lostGame);
+}
+section('Nether Void: counter it unless that player pays');
+{
+  const r = comp('counter it unless that player pays {3}.'); check('compiles like "counter that spell unless …"', r.supported && r.effects.some(e => e.kind === 'unless-pays' && e.cost === '{3}') && r.effects.some(e => e.kind === 'counter-event-spell'), JSON.stringify(r.effects));
 }
 
 done();
