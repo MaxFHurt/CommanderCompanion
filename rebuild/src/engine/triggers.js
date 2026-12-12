@@ -5,6 +5,7 @@ import { catalogTriggerMatch, PROBE_EXTRA_EVENTS } from './triggers-catalog.js';
 // Trigger detection is event driven; resolution uses the same shared effect engine as spells/activated abilities.
 import { compileEffectText, applyEffects, moveCard } from './effects.js';
 import { tallyB114 } from './effects-b114.js';
+import { b115cTriggerMatch } from './effects-b115C.js';   // b115C: trigger wordings that never fired
 import { keywordTriggers, designationTriggers } from './keyword-triggers.js';
 import { recordStat } from '../game/stats.js';
 import { parseSubject, subjectMatches, refersToSelf, findAnyCard } from './trigger-subject.js';
@@ -215,6 +216,7 @@ function generalMatch(game, row, t, event) {
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
   const extra = catalogTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard, selfName: r => escRe(String(r.definition?.name || '').split(',')[0]) });
   if (extra !== undefined) return extra;
+  { const c = b115cTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard }); if (c !== undefined) return c; }   // b115C
   switch (event.type) {
     case 'door-unlocked': {
       // Rooms (build 79): "When you unlock this door, …" — only the door that was unlocked (its own face's text).
@@ -629,7 +631,7 @@ function attackCountB114(game, ability, event) {
   const n = (event.attackers || []).filter(id => { const d = defFor(game, findAnyCard(game, id)?.card); return words.every(w => String(d?.typeLine || '').toLowerCase().includes(w)); }).length;
   return { ...structuredClone(event), amount: n };
 }
-const BATCH_TYPES = new Set(['discard', 'enters-battlefield', 'put-into-graveyard']);
+const BATCH_TYPES = new Set(['discard', 'enters-battlefield', 'put-into-graveyard', 'zone-change']);   // b115C: zone-change: "one or more cards are put into exile"
 export function collectTriggers(game, event) {
   const out = [];
   const seen = new Set();
@@ -772,7 +774,7 @@ export function queueTriggers(game, event) {
     const c = owner?.deck.graveyard.find(x => x.instanceId === event.sourceId);
     if (c && !c.token && !c.gySeen) {
       c.gySeen = true;
-      const extra = queueTriggers(game, { type: 'put-into-graveyard', sourceId: c.instanceId, definitionId: c.definitionId, ownerId: owner.playerId, playerId: owner.playerId, typeLine: defFor(game, c)?.typeLine || '', resolutionId: event.resolutionId || null });
+      const extra = queueTriggers(game, { type: 'put-into-graveyard', sourceId: c.instanceId, definitionId: c.definitionId, ownerId: owner.playerId, playerId: owner.playerId, typeLine: defFor(game, c)?.typeLine || '', resolutionId: event.resolutionId || null, from: event.type === 'mill' ? 'library' : (event.from || null), milled: event.type === 'mill' && !event.surveil });   // b115C: from / milled
       const mine = queueTriggersInner(game, event);
       return [...mine, ...extra];
     }
@@ -859,8 +861,10 @@ export function triggerCanFire(definition, ability) {
 // The wider probe: card types named in the trigger (Zombie, Forest, legendary, a big mana value …) and event details
 // the first probe leaves out (the other player dealt damage, the opponent's turn, a kicked or multicolored spell …).
 const WIDE_VARIANTS = [
+  { event: { from: 'library', milled: true } }, { victim: true, event: { from: 'library', milled: true } },   // b115C: cards milled / put into a graveyard from a library
   { victim: true }, { oppTurn: true }, { event: { manaValue: 7, colors: ['W', 'U'], kicked: true, fromZone: 'hand', byKind: 'spell', firstThisTurn: true, to: 'graveyard', combat: false } },
   { event: { manaValue: 9, colors: ['B', 'R', 'G'], crewIds: ['self'], land: true, creature: true, typeLine: 'Land — Swamp Forest Island Mountain Plains' } },
+  { noCounters: true }, { event: { attackers: ['self', 'mine'] } }, { event: { attackers: ['self', 'mine', 'theirs', 'x1', 'x2', 'x3', 'x4'] } }, { event: { attackers: ['self', 'x'], attacks: [{ id: 'self', defenderId: 'me' }, { id: 'x', defenderId: 'opp' }] } },   // b115C
   { token: true, event: { token: true } }, { event: { prepared: true } }, { attachedPlayer: 'opp', event: { attacks: [{ id: 'x', defenderId: 'opp' }] } }, { victim: true, event: { attacks: [{ id: 'a', defenderId: 'me' }, { id: 'b', defenderId: 'me' }] } },
   { victim: true, event: { combat: false, byKind: 'ability', fromZone: 'graveyard' } }, { event: { byPlayerId: 'me', byKind: 'spell', firstThisTurn: true } }, { event: { byPlayerId: 'me', byKind: 'ability', firstThisTurn: true } },   // "becomes the target of a spell or ability you control" (Valiant) { oppTurn: true, event: { manaValue: 7, colors: ['W', 'U'], fromZone: 'exile', byPlayerId: 'opp' } }
 ];
@@ -871,6 +875,10 @@ function probeColors(ability) {
 }
 /** "mana value 6 or greater" / "toughness 4 or greater" in a trigger: the wide probe's cards meet it (build 110). */
 function probeManaValue(ability) { const m = String(ability?.trigger || '').match(/mana value (\d+) or (greater|less)/i); return m ? Number(m[1]) : 3; }
+/** b115C: the counter a trigger names ("-1/-1 counters", "bounty counter"); otherwise +1/+1. */
+function probeCounter(ability) { const m = String(ability?.trigger || '').match(/((?:[+-]\d+\/[+-]\d+)|[a-z]+) counters?\b/i); return m && !/^(?:one|or|more|a|an|any|the|of|with|put)$/i.test(m[1]) ? m[1] : '+1/+1'; }
+/** b115C: keywords a trigger asks for ("a creature you control with toxic attacks"): the wide probe's cards have them. */
+function probeKeywords(ability) { return [...String(ability?.trigger || '').matchAll(/\bwith (toxic|infect|menace|haste|trample|reach|vigilance|deathtouch|lifelink|first strike|double strike|defender|indestructible|hexproof)\b/gi)].map(m => m[1][0].toUpperCase() + m[1].slice(1)); }
 function probeToughness(ability) { const m = String(ability?.trigger || '').match(/toughness (\d+) or (greater|less)/i); return m ? String(m[1]) : '1'; }
 function wideProbeTypes(ability) {
   const words = [...new Set((String(ability?.trigger || '').match(/\b[A-Z][a-z]+\b/g) || []).filter(w => !/^(?:When|Whenever|At|If|You|Your|This|That|Another|The|Each|One|Enchanted|Equipped)$/.test(w))), ...(/\boutlaws?\b/i.test(String(ability?.trigger || '')) ? ['Rogue'] : [])].join(' ');   // outlaws: Assassins, Mercenaries, Pirates, Rogues, Warlocks
@@ -879,7 +887,7 @@ function wideProbeTypes(ability) {
 function probeTrigger(definition, ability, types, events, variants) {
   const me = { playerId: 'me', displayName: 'Me', deck: { battlefield: [] }, counters: {} }, opp = { playerId: 'opp', displayName: 'Opp', deck: { battlefield: [] }, counters: {} };
   // Probe cards: every common type; the Elemental Dragon is big, black and flying, for "with power 4 or greater" and similar.
-  const cardDefinitions = Object.fromEntries(types.map((t, i) => [`probe-${i}`, { definitionId: `probe-${i}`, name: `Probe ${i}`, typeLine: t, manaValue: i >= PROBE_TYPES.length ? probeManaValue(ability) : 3, power: /Dragon|Legendary Creature/.test(t) ? '5' : '1', toughness: i >= PROBE_TYPES.length ? probeToughness(ability) : '1', colors: /Dragon/.test(t) ? ['B'] : (i >= PROBE_TYPES.length ? probeColors(ability) : []), keywords: /Dragon/.test(t) ? ['Flying'] : [] }]));
+  const cardDefinitions = Object.fromEntries(types.map((t, i) => [`probe-${i}`, { definitionId: `probe-${i}`, name: `Probe ${i}`, typeLine: t, manaValue: i >= PROBE_TYPES.length ? probeManaValue(ability) : 3, power: /Dragon|Legendary Creature/.test(t) ? '5' : '1', toughness: i >= PROBE_TYPES.length ? probeToughness(ability) : '1', colors: /Dragon/.test(t) ? ['B'] : (i >= PROBE_TYPES.length ? probeColors(ability) : []), keywords: [.../Dragon/.test(t) ? ['Flying'] : [], ...(i >= PROBE_TYPES.length ? probeKeywords(ability) : [])] }]));
   cardDefinitions[definition.definitionId || 'self-def'] = definition;
   me.commanders = types.map((_, i) => ({ cardId: `probe-${i}` }));   // "your commander" (Tome of Legends): the probe cards are this player's commanders
   const game = { players: [me, opp], activePlayerId: 'me', turnNumber: 3, cardDefinitions, stack: [] };
@@ -890,14 +898,17 @@ function probeTrigger(definition, ability, types, events, variants) {
     for (const type of events) for (const [sourceId, who] of [['self', me], ['mine', me], ['theirs', opp]]) for (let i = 0; i < types.length; i++) {
       row.card.attachedTo = attached ? sourceId : null;
       for (const p of [me, opp]) p.counters = { castThisTurn: Array.from({ length: castCount }, () => ({ typeLine: types[i], colors: [], manaValue: 3 })) };
-      me.deck.battlefield = sourceId === 'mine' ? [{ instanceId: 'mine', definitionId: `probe-${i}`, controllerId: 'me', counters: { '+1/+1': 1 }, token: !!variant.token }] : [];
+      me.deck.battlefield = sourceId === 'mine' ? [{ instanceId: 'mine', definitionId: `probe-${i}`, controllerId: 'me', counters: variant.noCounters ? {} : { '+1/+1': 1 }, token: !!variant.token, enteredTurn: 3, saddledTurn: 3 }] : [];
       if (variant.attachedPlayer) row.card.attachedTo = variant.attachedPlayer;
-      opp.deck.battlefield = sourceId === 'theirs' ? [{ instanceId: 'theirs', definitionId: `probe-${i}`, controllerId: 'opp', counters: { '+1/+1': 1 } }] : [];
+      opp.deck.battlefield = sourceId === 'theirs' ? [{ instanceId: 'theirs', definitionId: `probe-${i}`, controllerId: 'opp', counters: variant.noCounters ? {} : { '+1/+1': 1 }, enteredTurn: 3, saddledTurn: 3 }] : [];
       const victim = variant.victim ? (who === me ? opp : me) : who;
       const event = { type, sourceId, controllerId: who.playerId, playerId: victim.playerId, ownerId: who.playerId, definitionId: sourceId === 'self' ? (definition.definitionId || 'self-def') : `probe-${i}`,
         typeLine: sourceId === 'self' ? definition.typeLine : types[i], attackerId: sourceId, blockerId: sourceId, attackers: [sourceId, 'x1', 'x2', 'x3'], defenders: [victim === who ? (who === me ? 'opp' : 'me') : victim.playerId], defenderId: who === me ? 'opp' : 'me',
-        amount: Number((String(ability?.trigger || '').match(/expend (\d+)/i) || [])[1] || 2), won: true, firstThisTurn: true, to: ['creature', 'player'], counter: '+1/+1', drawNumberThisTurn: 2, token: true, manaValue: 3, batchId: 'probe', auraControllers: ['me'], played: true, destination: 'graveyard', newValue: 12, targetId: sourceId, byPlayerId: 'opp', byKind: 'ability', level: Number((String(ability?.trigger || '').match(/level (\d+)/i) || [])[1] || 2), result: Number((String(ability?.trigger || '').match(/roll a (\d+)/i) || [])[1] || 20), from: 'graveyard', ...(variant.event || {}) };
+        amount: Number((String(ability?.trigger || '').match(/expend (\d+)/i) || [])[1] || 2), won: true, firstThisTurn: true, to: ['creature', 'player'], counter: probeCounter(ability), drawNumberThisTurn: 2, token: true, manaValue: 3, batchId: 'probe', auraControllers: ['me'], played: true, destination: 'graveyard', newValue: 12, targetId: sourceId, byPlayerId: 'opp', byKind: 'ability', level: Number((String(ability?.trigger || '').match(/level (\d+)/i) || [])[1] || 2), result: Number((String(ability?.trigger || '').match(/roll a (\d+)/i) || [])[1] || 20), from: 'graveyard', last: { counters: { [probeCounter(ability)]: 1 } }, ...(variant.event || {}) };
       if (event.to === 'graveyard' && type !== 'zone-change') event.to = ['creature', 'player'];
+      if (type === 'attacks' || type === 'attacked-player') event.targetId = null;   // b115C: not attacking a planeswalker
+      if (type === 'attacked-player') event.directAttackers = [sourceId, 'x1'];
+      row.card.chosenPlayerId = event.playerId; row.card.chosenColor = (event.colors || [])[0] || 'W'; if (/chosen color/i.test(ability?.trigger || '') && !event.colors) event.colors = ['W'];   // b115C: "the chosen player's upkeep", "a spell of the chosen color"
       try { if (triggerMatches(game, row, ability, event)) return true; } catch { /* a probe the matcher cannot read: keep trying */ }
     }
   }

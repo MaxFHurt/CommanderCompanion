@@ -1075,6 +1075,7 @@ function runActivate(game, op, ask) {
     live.card.counters = live.card.counters || {};
     live.card.counters.loyalty = Math.max(0, Number(live.card.counters.loyalty || 0) + ability.loyaltyDelta);
     live.card.loyaltyUsedTurn = game.turnNumber;
+    queueTriggers(game, { type: 'loyalty-activated', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId });   // b115C: "Whenever you activate a loyalty ability"
   }
   const top = (game.stack || []).find(x => x.id === stackId);
   if (top) { top.name = def.name; top.label = `${def.name} ability`; top.text = ability.text; top.resolveReqs = resolve; top.castReqs = cast; top.search = search; top.optional = optional; top.wardCountered = abilityWardCountered; }

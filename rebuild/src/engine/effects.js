@@ -621,7 +621,7 @@ function applySurveil(game, player, effect, bindings, notes) {
     const c = byId.get(id);
     c.zone = 'graveyard';
     player.deck.graveyard.push(c);
-    emit(bindings, { type: 'mill', playerId: player.playerId, sourceId: c.instanceId, definitionId: c.definitionId, amount: 1 });
+    emit(bindings, { type: 'mill', playerId: player.playerId, sourceId: c.instanceId, definitionId: c.definitionId, amount: 1, surveil: true });
   }
   notes.push(`${player.displayName} surveils ${amount}.`);
   emit(bindings, { type: 'surveil', playerId: player.playerId, controllerId: player.playerId, amount });
