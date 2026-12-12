@@ -503,6 +503,8 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
     reasons.push('This creature cannot block.');
   if (/can'?t be blocked/i.test(at) || combatRestriction(attacker, 'cant-be-blocked'))
     reasons.push('This attacker cannot be blocked.');
+  if (combatRestriction(attacker, 'cant-be-blocked-except-haste') && !instanceKeyword(blocker, definition, 'Haste'))   // b115B: Gingerbrute
+    reasons.push('This attacker can be blocked only by creatures with haste.');
   const flying = instanceKeyword(attacker, attackerDefinition, 'Flying'), reach = instanceKeyword(blocker, definition, 'Reach'), blockerFlying = instanceKeyword(blocker, definition, 'Flying');
   if (flying && !reach && !blockerFlying)
     reasons.push('A creature with flying can be blocked only by flying or reach unless another effect allows it.');

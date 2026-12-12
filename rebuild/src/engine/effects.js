@@ -8,6 +8,7 @@ import { parseConditionB110, conditionHoldsB110 } from './effects-b110.js';
 import { parseConditionB112, conditionHoldsB112 } from './effects-b112.js';
 import { parseConditionB113, conditionHoldsB113, setSourceNameB113 } from './effects-b113.js';
 import { compileB115A, B115A_RX, prepPowerEachB115A, applyB115A } from './effects-b115A.js';   // b115A
+import { compileB115B, QUICK_B115B, applyB115B, thenBridgeB115B } from './effects-b115B.js';   // b115B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
 import { parseSubject, subjectMatches } from './trigger-subject.js';
@@ -715,6 +716,10 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     }
     if (effect.kind === 'b115A-power-each' && !(bindings.skipEffects > 0)) { effect = prepPowerEachB115A(game, effect, bindings, notes, effectivePower); if (!effect) continue; }   // b115A: becomes an ordinary damage-each
     if (effect.kind === 'b115A-exile-top' || effect.kind === 'b115A-becomes-blocked') { if (!(bindings.skipEffects > 0)) applyB115A(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); else bindings.skipEffects--; continue; }   // b115A
+    if (effect.kind === 'b115B-damage-other' && !(bindings.skipEffects > 0)) {   // b115B: "any other target" is any target but the source itself
+      if (bindings[effect.bind] && bindings[effect.bind] === bindings.sourceId) { notes.push('The source cannot be its own target; no damage is dealt.'); continue; }
+      effect = { kind: 'damage', amount: effect.amount, bind: effect.bind, sourceName: effect.sourceName };
+    }
     if (!(bindings.skipEffects > 0) && applyCatalogEffect(game, controllerId, effect, bindings, notes)) continue;
     if (effect.kind === 'flicker') {
       const id = resolveBoundId(effect, bindings), hit = locateCardInGame(game, id);
@@ -847,6 +852,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       for (const id of ids) checkLethal(game, id, notes, bindings);
       continue;
     }
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b115B-')) { applyB115B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b115B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -2266,6 +2272,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
     if (dl) { const parts = [`Draw ${dl[1]} card${dl[1] === 'one' || dl[1] === '1' ? '' : 's'}.`, `You lose ${dl[2]} life.`].map(x => compileEffectText(x, { sourceName }));
       if (parts.every(x => x.supported && !x.requirements.length)) { for (const x of parts) effects.push(...x.effects); return { effects, requirements, unsupported }; } } }
   { const mA = B115A_RX.test(c) ? compileB115A(c, requirements.length, sourceName) : null; if (mA) { effects.push(...mA.effects); requirements.push(...mA.requirements); return { effects, requirements, unsupported }; } }   // b115A
+  { const bB = QUICK_B115B.test(c) ? compileB115B(c, requirements.length, sourceName) : null; if (bB) { effects.push(...bB.effects); requirements.push(...bB.requirements); return { effects, requirements, unsupported }; } }   // b115B
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   { const mi = /that many|^put (?:it|this card) (?:on the bottom|into its owner's library third)|^add (?:two|three) mana /i.test(c) ? compileMiscB114(c, requirements.length) : null; if (mi) { effects.push(...mi.effects); requirements.push(...mi.requirements); return { effects, requirements, unsupported }; } }
   // Draw.
@@ -3355,6 +3362,7 @@ function compileThenClause(clause, opts) {
   // "Put a +1/+1 counter on ~, then it deals damage equal to its power to any target." (Captain Ripley Vance): "it" is the creature the counter went on, not the event's card (build 111).
   if (compiled[0]?.effects?.some(e => e.kind === 'counter' && e.bind === 'sourceId') && compiled[1]?.effects?.[0]?.kind === 'damage-from-selected-creature' && compiled[1].effects[0].sourceBind === 'b101It')
     compiled[1].effects[0] = { ...compiled[1].effects[0], sourceBind: 'sourceId' };
+  thenBridgeB115B(pieces, compiled);   // b115B
   return mergeCompiled(compiled);
 }
 function compileAndClause(clause, opts) {
@@ -3903,9 +3911,9 @@ function compileEffectTextUncachedInner(text, { sourceName = 'Effect', allowGuid
       continue;
     }
     // Brainstorm: "Draw three cards, then put two cards from your hand on top of your library in any order."
-    const storm = clause.match(/^Draw (two|three|four|\d+) cards?,? then put (one|two|three|a|\d+) cards? from your hand on top of your library in any order\.?$/i);
-    if (storm) {
-      const bind = `brainstorm${parts.length}`, draw = numberFromText(storm[1]), put = numberFromText(storm[2]) ?? 1;
+    const storm = clause.match(/^Draw (a|one|two|three|four|\d+) cards?,? then put (one|two|three|a|\d+) cards? from your hand on top of your library( in any order)?\.?$/i);
+    if (storm && (storm[3] || /^(?:one|a|1)$/i.test(storm[2]))) {   // b115B: one card needs no "in any order" (Conch Horn, Survivor of the Unseen)
+      const bind = `brainstorm${parts.length}`, draw = /^(?:a|one)$/i.test(storm[1]) ? 1 : numberFromText(storm[1]), put = numberFromText(storm[2]) ?? 1;
       parts.push({ effects: [{ kind: 'draw', scope: 'you', amount: draw }, { kind: 'hand-to-top', bind }], requirements: [{ kind: 'brainstorm', bind, draw, put, label: `put ${put} back` }], unsupported: [] });
       continue;
     }
@@ -4099,6 +4107,7 @@ function compileEffectTextUncachedInner(text, { sourceName = 'Effect', allowGuid
       // Phase 14: "Untap target attacking creature … Gain control of that creature" (Disharmony): "that creature" after the only
       // target an earlier instruction acted on is that target.
       // (bind-less effects are handled below)
+      else if (e.kind === 'tap' && at > 0 && merged.effects[at - 1].kind === 'skip-untap' && merged.effects[at - 1].bind === 'sourceId') e.bind = 'sourceId';   // b115B: Homarid Warrior "… doesn't untap during your next untap step. Tap it."
       else if (e.kind === 'remove-from-combat' && e.bind === 'eventCard' && at > 0 && merged.effects[at - 1].bind === '__attached') e.bind = '__attached';   // "tap enchanted creature and remove it from combat"
       else if (e.bind === 'thatCard' && creatureTargets.length === 1 && merged.effects.slice(0, at).some(x => x.bind === creatureTargets[0].bind) && /\bthat creature\b/i.test(raw)) e.bind = creatureTargets[0].bind;
       else if (made >= 0 && made < at && !creatureTargets.length && /^(?:counter|pump|grant-keyword|animate|combat-restriction|attach|tap|untap)$/.test(e.kind)) e.bind = '__lastMade';
