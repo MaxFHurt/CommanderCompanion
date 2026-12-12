@@ -278,3 +278,7 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - [x] iPhone / iPad (emulated, v4reg ui.mjs S24i): Test Deck, Versions tab and Review screens fit without sideways overflow
 - [ ] iPhone / iPad: home footer, game Settings and the Deck Builder each show exactly "1.0", and no build number anywhere
 - [ ] iPhone / iPad: the What's new sheet after the update says 1.0 and its Show me buttons open Build, My Decks and Collection
+
+## Card search tab (next version, 12 Dec, branch claude/project-thread-rkftla)
+- [x] iPhone SE / iPhone 15 Pro / iPad Pro 11 (emulated): a deck's Card search tab, its filter panel and result cards fit with no sideways overflow; every filter key is at least 30 px tall
+- [ ] iPhone / iPad: tap Filters, pick Instant + Removal → only instant removal in the deck's colors; + Add on a card with an open slot puts it in the deck and the tab stays open

@@ -490,6 +490,10 @@ function handleAct(act, v, n, pArg, cutArg) {
   if (/^apex-/.test(act) && typeof apexAct === 'function' && apexAct(act)) return; // V4 Apex search read-out (ui/apex.js)
   if (/^(ver|cheap)-/.test(act) && typeof verAct === 'function' && (verAct(act, v, n, d) || cheapAct(act, v, n, d))) return; // Versions tab, cheaper picks (ui/cheaper.js)
   if (/^im-/.test(act) && typeof improveAct === 'function' && improveAct(act, v, n, d)) return; // V4 Improve a saved deck (ui/improve.js)
+  if (/^cs-/.test(act)) {
+    if (csAct(act, v, n)) return; // Card search filters and the deck's Card search tab (ui/cardsearch.js)
+    act = 'add-to-deck'; // cs-add with an open slot: the same as the card's own Add to deck
+  }
   switch (act) {
     case 'cc-home':
       ccOpen();
@@ -2505,6 +2509,8 @@ document.addEventListener('input', ev => {
       const el = $('#s-res');
       if (el) el.innerHTML = searchResults();
     }, 160);
+  } else if (csInput(t)) {
+    // Card search text boxes (ui/cardsearch.js): the deck tab's name box, subtype boxes
   } else if (t.id === 'add-q' && d) {
     const A = ctxOf(d);
     dropdown(t, $('#add-res'), {fmt: d.format, within: d.format === 'standard' && A.ident.length ? A.ident : null}, 'pick-add');
@@ -2621,6 +2627,8 @@ document.addEventListener('change', ev => {
   } else if (t.id === 'swaps') {
     S.swaps = +t.value;
     render();
+  } else if (csChange(t)) {
+    // Card search selects (ui/cardsearch.js)
   } else if (/^s-(fmt|color|type|max|theme|prints|sort|what)$/.test(t.id)) {
     S.search[t.id.slice(2)] = t.value;
     $('#s-res').innerHTML = searchResults();
