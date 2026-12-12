@@ -1075,6 +1075,7 @@ function runActivate(game, op, ask) {
     live.card.counters = live.card.counters || {};
     live.card.counters.loyalty = Math.max(0, Number(live.card.counters.loyalty || 0) + ability.loyaltyDelta);
     live.card.loyaltyUsedTurn = game.turnNumber;
+    queueTriggers(game, { type: 'loyalty-activated', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId });   // b115C: "Whenever you activate a loyalty ability"
   }
   const top = (game.stack || []).find(x => x.id === stackId);
   if (top) { top.name = def.name; top.label = `${def.name} ability`; top.text = ability.text; top.resolveReqs = resolve; top.castReqs = cast; top.search = search; top.optional = optional; top.wardCountered = abilityWardCountered; }
@@ -1284,6 +1285,7 @@ function runTrigger(game, op, ask) {
     if (!modes.length) { log(game, `${name} triggers, but every mode has already been chosen this turn.`); return drop(); }
     modeIndex = ask('mode', () => ({ ...base, kind: 'choose-one', title: `${name} — triggered ability`, prompt: trigger.abilityText, options: modes.map(m => ({ id: m.index, label: m.text })) }));
     text = trigger.modal.modes[modeIndex];
+    queueTriggers(game, { type: 'dilemma', controllerId: player.playerId, sourceId: trigger.sourceId || null });   // b115C: "Whenever you face a dilemma"
     const result = compileFor(text, name);
     compiled = result.compiled; optional = result.optional;
   } else if (!compiled?.supported) {
@@ -1566,6 +1568,7 @@ function runResolve(game, op, ask) {
         attach(game, card.instanceId, top.attachTo);
       } else attach(game, card.instanceId, null);
     } else if (top.attachTo) attach(game, card.instanceId, top.attachTo);
+    if (card.attachedTo) queueTriggers(game, { type: 'attached', sourceId: card.instanceId, hostId: card.attachedTo, typeLine: cardDef.typeLine || '', controllerId: player.playerId, hostControllerId: (game.players || []).flatMap(q => q.deck.battlefield || []).find(c => c.instanceId === card.attachedTo)?.controllerId || null });   // b115C: an Aura entering attached
     const text = String(cardDef.oracleText || '');
     card.counters = card.counters || {};
     // Cast from suspend: a creature has haste (as long as you control it).
