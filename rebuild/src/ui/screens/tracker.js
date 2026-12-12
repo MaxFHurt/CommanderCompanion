@@ -162,15 +162,16 @@ export const trackerScreen = {
           </div>
           <footer class="tracker__foot ${client ? 'tracker__foot--joined' : ''}">
             ${client ? '' : html`
-            <button type="button" class="btn-frame" data-act="tool" data-tool="players">Edit Players</button>
-            <button type="button" class="btn-frame" data-act="tool" data-tool="decks">Edit Decks</button>`}
-            <button type="button" class="btn-frame" data-act="tool" data-tool="stats">Game Stats</button>
-            ${client ? '' : html`<button type="button" class="btn-frame" data-act="tool" data-tool="reset">Reset Game</button>`}
+            <button type="button" class="btn-frame" data-act="tool" data-tool="players"><span class="tracker__foot-long">Edit </span>Players</button>
+            <button type="button" class="btn-frame" data-act="tool" data-tool="decks"><span class="tracker__foot-long">Edit </span>Decks</button>`}
+            <button type="button" class="btn-frame" data-act="tool" data-tool="stats"><span class="tracker__foot-long">Game </span>Stats</button>
+            ${client ? '' : html`<button type="button" class="btn-frame" data-act="tool" data-tool="reset">Reset<span class="tracker__foot-long"> Game</span></button>`}
             <i class="tracker__foot-sep"></i>
             <button type="button" class="btn-frame" data-act="tool" data-tool="counters">Counters</button>
             <button type="button" class="btn-frame" data-act="tool" data-tool="life">Life</button>
             <button type="button" class="btn-frame" data-act="tool" data-tool="status">Status</button>
             <button type="button" class="btn-frame" data-act="tool" data-tool="mana">Mana</button>
+            <button type="button" class="btn-frame tracker__logkey" data-act="toggle-log" aria-pressed="false">Log</button>
           </footer>
         </main>`);
 
@@ -823,6 +824,8 @@ export const trackerScreen = {
           case 'judge': return void openJudge();
           case 'menu': return void openMenu();
           case 'card-id': return void openCardId({});
+          // phones: the log column is a panel that slides over the player cards (styles/skin-routes.css section 11)
+          case 'toggle-log': { const on = $('#trackerBody', root).classList.toggle('is-log'); el.setAttribute('aria-pressed', String(on)); return; }
           case 'profile': save.flush(); return void go('profile');
           case 'tool': switch (el.dataset.tool) {
             case 'players': return void openPlayers();

@@ -63,21 +63,24 @@ const PHONE = {
     phase: { hit: [1025, 403, 116, 123], art: [1006, 384.3, 153.2, 148.5], centre: [1083, 456] }
   },
   local: {
-    portrait: [36, 355, 68, 83], commander: [36, 355, 73, 83], id: [101, 372, 110, 77],
+    // Targets (Phase 15, 12 Dec): the commander key ends at 432 and the status light takes the empty chassis right of the die
+    // (x 159-245, y 372-432), so the four zone keys below share two equal rows of 51.5 units: 36 px tall on an iPhone SE
+    // (3rd gen) held sideways and larger phones.
+    portrait: [36, 355, 68, 83], commander: [36, 355, 73, 77], id: [101, 372, 110, 77],
     name: [107, 376, 102, 14], sub: [107, 390, 102, 12], die: [109, 404, 50, 44],
-    lens: [160, 416, 14, 14], light: [159, 405, 52, 52], lib: [160, 430, 50, 12],
+    lens: [160, 416, 14, 14], light: [159, 372, 86, 60], lib: [160, 430, 50, 12],
     zones: {
       // Two bars in the frame (x 97.7-198.8; y 466.5-487.5 and 492-514.2), each holding two keys side by side.
-      graveyard: { face: [97.7, 466.5, 50.55, 21], hit: [36, 440, 112.25, 49.75] },
-      exile: { face: [97.7, 492, 50.55, 22.2], hit: [36, 489.75, 112.25, 45.25] },
-      tokens: { face: [148.25, 466.5, 50.55, 21], hit: [148.25, 457, 96.75, 32.75] },
-      attachments: { face: [148.25, 492, 50.55, 22.2], hit: [148.25, 489.75, 96.75, 45.25] }
+      graveyard: { face: [97.7, 466.5, 50.55, 21], hit: [36, 432, 112.25, 51.5] },
+      exile: { face: [97.7, 492, 50.55, 22.2], hit: [36, 483.5, 112.25, 51.5] },
+      tokens: { face: [148.25, 466.5, 50.55, 21], hit: [148.25, 432, 96.75, 51.5] },
+      attachments: { face: [148.25, 492, 50.55, 22.2], hit: [148.25, 483.5, 96.75, 51.5] }
     }
   },
   // The two bars above the hand trough: the left one is the mana well, the right one the tips pane; the hand title
   // sits at the top of the trough's window (x 252.2-890.2, y 412.2-524.2).
   mana: { well: [314.1, 369.6, 186.4, 29.5] },
-  tip: [634, 372, 182.3, 26.5],   // bar y 369-398.5; the target starts below the battlefield band (372)
+  tip: [634, 372, 182.3, 52],   // bar y 369-398.5; the target starts below the battlefield band (372) and runs down to the hand (425)
   hand: { title: [511.2, 413, 120, 10], cards: [262, 425, 600, 98] }
 };
 

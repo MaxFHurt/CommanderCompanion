@@ -57,7 +57,7 @@ async def main():
         check('monarch moves to the new player', 'Monarch' not in await page.inner_text(card(0, '.tp__statuses')) and 'Monarch' in await page.inner_text(card(3, '.tp__statuses')))
 
         # Counters popup
-        await page.click(card(0, '[data-act="counters"]'))
+        await page.click(card(0, '[data-act="counters"]') + ' >> visible=true')   # phones show the counter chip, larger screens the + key
         await page.click('[data-pop="counter-add"][data-name="Energy"]')
         await tap(page, '[data-pop="counter"][data-name="Energy"][data-delta="1"]', 2)
         await page.fill('#customCounter', 'Treasure')
@@ -66,7 +66,11 @@ async def main():
         await page.click('.modal__foot .btn')
         text = await page.inner_text(card(0, '[data-part="counters"]'))
         check('counters appear on the card', 'Energy' in text and '3' in text and 'Treasure' in text, text)
-        await page.click(card(0, '[data-act="counter"][data-name="Energy"][data-delta="-1"]'))
+        if await page.locator(card(0, '[data-act="counter"][data-name="Energy"][data-delta="-1"]')).is_visible():
+            await page.click(card(0, '[data-act="counter"][data-name="Energy"][data-delta="-1"]'))
+        else:   # phones (Phase 15): the card lists counters on one line; a tap opens the counters sheet
+            await page.click(card(0, '.tp__counter[data-act="counters"]'))
+            await page.click('[data-pop="counter"][data-name="Energy"][data-delta="-1"]'); await page.click('.modal__foot .btn')
         check('inline counter buttons work', 'Energy counters 3 → 2' in await page.inner_text('#trackerLog'), await page.inner_text('#trackerLog'))
 
         # Life editor: commander damage also lowers life, tax steps by 2
@@ -104,6 +108,7 @@ async def main():
         check('tapping an avatar sets the active player', 'is-active' in (await page.get_attribute(card(3), 'class')))
 
         # Ask the Judge
+        if await page.locator('.tracker__logkey').is_visible(): await page.click('.tracker__logkey')   # phones: Judge and the log sit in the Log panel (Phase 15)
         await page.click('.tlog [data-act="judge"]')
         await page.fill('#judgeSearch', 'commander tax')
         await page.wait_for_timeout(100)

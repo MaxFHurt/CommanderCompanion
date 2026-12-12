@@ -456,3 +456,63 @@
 @media (min-width: 1000px) and (min-height: 700px) {
   .menu__stack { --u: min(0.09rem, 94cqw / var(--W), 100cqh / var(--H)); }
 }
+
+/* ── 11. Table Tracker on phones held sideways (Phase 15, 12 Dec): every key at least 36 px ──
+   The log column becomes a panel that slides over the cards (footer key Log, tracker.js toggle-log), which gives the cards the
+   width for three 36 px rows: name, life / tax / counters, mana / tracked cards. The inline counter list gives way to the
+   + Counter key with its count, as on narrow cards. Up to 4 players; 5-6 players keep the narrow-card layout. */
+.tracker__logkey { display: none !important; }
+@media (pointer: coarse) and (max-height: 500px) {
+  .tracker .tracker__logkey { display: flex !important; flex: 0.7 1 0; }
+  .tracker .tracker__logkey[aria-pressed="true"] { color: var(--gold); }
+  .tracker .tracker__body:not(.is-judge) { grid-template-columns: minmax(0, 1fr); }
+  .tracker .tracker__body:not(.is-judge) > .tlog { display: none; }
+  .tracker .tracker__body.is-log:not(.is-judge) > .tlog:not([hidden]) {
+    display: grid; position: absolute; top: 0; right: 0; bottom: 0; width: min(19rem, 44%); z-index: 6;
+    box-shadow: 0 0 1.2rem rgba(120, 80, 220, 0.35), -1rem 0 2rem rgba(0, 0, 0, 0.7);
+  }
+  .tracker .tracker__body:not(.is-judge) > .tlog .judge-btn { display: inline-flex !important; min-height: 36px; }
+
+  .tracker .tracker__foot-long { display: none; }   /* Players, Decks, Stats, Reset: the short forms beside the Log key */
+  /* header: the title plate in the true middle, the five keys share what is left (Undo ran over the plate on an iPhone 15 Pro) */
+  .tracker .tracker__head { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .tracker .tracker__head .btn-pill { min-width: 0; flex: 1 1 0; max-width: 9rem; }
+  .tracker .tracker__title h1 { --pw: 19rem; }
+  .tracker { padding-top: calc(0.2rem + max(var(--safe-t), var(--safe-b))); padding-bottom: calc(0.2rem + max(var(--safe-t), var(--safe-b))); }   /* less frame padding, still equal above and below */
+
+  /* three rows: name | life, tax, counters | mana pool, tracked cards (.tp__mid and .tp__mana-row lend their children to the grid) */
+  .tracker .tracker__players:is([data-count="2"], [data-count="3"], [data-count="4"]) {
+    --tk: 36px;   /* row and key size; 30 px on the 4-inch iPhone SE, where three 36 px rows do not fit */
+    @media (max-height: 340px) { --tk: 30px; }
+    & .tp { --cap-y: 0.9rem; border-bottom-width: 0.6rem; grid-template-columns: auto auto minmax(0, 1fr); grid-template-rows: var(--tk) var(--tk) var(--tk);
+      align-content: space-evenly; gap: 1px 4px; padding: 0 4px; }
+    & :is(.tp__row-label, .tp__life-label, .tp__status-box .tp__label) { display: none; }
+    & :is(.tp__mid, .tp__mana-row) { display: contents; }
+    & .tp__top { grid-column: 1 / -1; grid-row: 1; min-height: 0; gap: 4px; }
+    & .tp__avatar { width: var(--tk); height: var(--tk); flex: none; }
+    & .tp__name { height: var(--tk); min-width: 0; }
+    & .tp__statuses { min-height: var(--tk); min-width: var(--tk); }
+    & .tp__life { grid-column: 1; grid-row: 2; display: flex; align-items: center; gap: 2px; padding: 0 2px; min-height: 0; }
+    & .tp__life .icon-btn { width: var(--tk); height: var(--tk); font-size: 1.8rem; }
+    & .tp__life-value { --life-size: 3.6rem; min-width: var(--tk); height: var(--tk); }
+    /* counters stay on the card as one line (Energy 3 · Treasure 1) ending in the + key; a tap on one opens the counters sheet */
+    & .tp__counters { grid-column: 3; grid-row: 2; display: flex; flex-direction: row; align-items: center; gap: 2px; padding: 0 0 0 4px;
+      height: var(--tk); max-height: none; min-width: 0; overflow: hidden; }
+    & .tp__counters-head { order: 2; margin-left: auto; flex: none; }
+    & .tp__counters-head .tp__label { display: none; }
+    & .tp__counters-add { width: var(--tk); height: var(--tk); }
+    & .tp__counter:not(.tp__counter--tax) { flex: 0 1 auto; min-width: 0; height: var(--tk); min-height: 0; gap: 3px; font-size: 1rem; }
+    & .tp__counter button { display: none; }
+    & .tp__counter b { min-width: 0; font-size: 1.2rem; }
+    & .tp__counters-empty { flex: 1 1 auto; min-width: 0; font-size: 1rem; }
+    & .tp__tax { grid-column: 2; grid-row: 2; height: var(--tk); min-height: 0; margin: 0; }
+    & .tp__add-counter { display: none !important; }
+    & .tp__counter-count { display: none !important; }
+    & .tp__mana { grid-column: 1 / 3; grid-row: 3; gap: 1px; padding: 0; min-width: 0; }
+    & .mana-pip { width: var(--tk); height: var(--tk); align-content: center; }
+    & .mana-pip img { width: min(2.6rem, 26px); height: min(2.6rem, 26px); }
+    & .mana-pip::after { content: none; }
+    & .tp__cards { grid-column: 3; grid-row: 3; height: var(--tk); }
+    & .tcard--add { width: var(--tk); }
+  }
+}

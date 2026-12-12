@@ -5,6 +5,19 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Phase 15 phone game board and Table Tracker (12 Dec, branch claude/project-thread-nws3pa, not live; for the next update)
+
+No card automation change. Owner 12 Dec: play-side fixes go ahead. Game board on phones (board-layout.js PHONE): the four zone keys
+share two equal 51.5-unit rows (36 px from the iPhone SE 3rd gen up; Tokens was 23 px), the status light takes the empty chassis
+right of the die, the coach line's target runs down to the hand (lines stay on the bar, game-board.css). Table Tracker on phones
+held sideways (skin-routes.css section 11, tracker.js): the log column becomes a panel opened by a new Log key in the footer
+(Ask the Judge, Card ID, log, Clear Log), footer keys read Players / Decks / Stats / Reset, the header title plate is centred (Undo
+used to cover it on an iPhone 15 Pro), and up to 4 player cards use three 36 px rows: name | life, tax, counters (one line, tap
+opens the sheet) | mana pool, tracked cards. Device suite 679/679; only the 4-inch iPhone SE's board and tracker keys are set aside
+(KNOWN in devices_ui.py). Its side-band check now models the Dynamic Island and rounded corners instead of the whole strip.
+Not yet in V4/freeze-check.sh's allowance: board-layout.js, tracker.js, game-board.css, tests/tracker_test.py, tests/tracker_net_ui.py
+(needs the owner's OK before release).
+
 ## Card rules long tail, Phase 14 batch 4 (9 Dec, branch claude/project-thread-049nky, not live)
 
 Owner, 9 Dec 10:12 UTC: "Yes" (batch 4).
