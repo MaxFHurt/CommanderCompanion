@@ -305,3 +305,6 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - [x] tests/devices_ui.py 679/679 on iPhone 15 Pro, SE 3rd gen, SE and iPad Pro 11, both ways (emulated; 107 known items on the phone game board and Tracker cards set aside, see KNOWN)
 - [x] The release run (tools/suites.sh) includes the device suite
 
+## Card search tab (next version, 12 Dec, branch claude/project-thread-rkftla)
+- [x] iPhone SE / iPhone 15 Pro / iPad Pro 11 (emulated): a deck's Card search tab, its filter panel and result cards fit with no sideways overflow; every filter key is at least 30 px tall
+- [ ] iPhone / iPad: tap Filters, pick Instant + Removal → only instant removal in the deck's colors; + Add on a card with an open slot puts it in the deck and the tab stays open

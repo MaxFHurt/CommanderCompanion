@@ -217,6 +217,7 @@ function viewDecks() {
       (narrow ? tb('build', 'Build') : '') +
       (canReview ? tb('review', 'Review' + (reviewCounts(od).todo + reviewCounts(od).new ? ' <em>' + (reviewCounts(od).todo + reviewCounts(od).new) + '</em>' : '')) : '') +
       tb('list', 'Decklist <em>' + A.size + '</em>') +
+      tb('find', 'Card search') + // owner, 12 Dec 2026: finding cards to add has its own tab (ui/cardsearch.js)
       tb('stats', 'Build stats') +
       tb(
         'up',
@@ -240,6 +241,8 @@ function viewDecks() {
         ? reviewPanel(od, A)
         : tab === 'build'
         ? build.replace('<section class="panel aimp">', '<div class="inpane">').replace(/<\/section>$/, '</div>')
+        : tab === 'find'
+          ? csDeckPanel(od)
         : tab === 'ver' && typeof versionsPanel === 'function'
           ? '<div class="inpane vpane">' + versionsPanel(od) + '</div>'
         : tab === 'up'

@@ -131,6 +131,14 @@ tests/devices_ui.py: iPhone SE (3rd gen) and the first SE added, DEVICES env pic
 further down a page, display: contents, overflow-x: clip, folded sections). Layout checks all pass on 8 profiles; tap sizes and
 even rows are chunk 2.
 
+
+## Card search tab with filters (12 Dec, branch claude/project-thread-rkftla, not live)
+
+Owner, 12 Dec: finding cards to add to a deck gets its own tab, "Card search", with filters. New deck/ui/cardsearch.js: one filter
+panel for a deck's Card search tab (starts on cards that fit the deck and are not in it yet; + Add / Swap in… on each card) and the
+top bar's Card Search screen. Filters: type (any of) + subtype, colors (includes / exactly / within), job (ramp, draw, removal,
+wipes, protection, counterspells, tutors), keywords (all of), mechanic, What it does, mana value range, price, rarity, Game
+Changers, in my Collection, new cards; sorts add mana value and name; Show more past 60. Test UI-CS-01; UI-B106/B111/UPX/B91/V4-NAV pass.
 ## Strategy follow-ups on for 1.0, re-cast targets floor (7 Dec, branch claude/project-thread-ej8u4p, not live)
 
 Owner, 7 Dec 10:15 UTC "Both on for 1.0": UP.strat3 1 (idea noaims: commanders still unread without play data; held-out commanders 8.1 -> 8.8 top player cards found) and UP.s2Syn 0.75 (idea scoresubject: the score counts the commander's own card class; Feather 76 -> 82, Zada 73 -> 81). UP.rcMin 6 (generator.js buildPlanG): a deck aimed at the re-cast plan keeps at least six cheap creatures worth replaying; v4reg S02-b reads 8 (was 5), S02-a 9.

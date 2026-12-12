@@ -988,6 +988,27 @@ const b111 = await page.evaluate(async () => { const F = k => WHAT_BY[k].f, has 
   out.narrowed = names.length > 0 && names.every(n => F('treasure')(find(n))); S.search.what = ''; S.view = 'decks'; S.open = true; render(); return out; });
 T('UI-B111-01', 'Card search “What it does”: every filter finds its known cards and leaves out known non-matches; the menu narrows the results; each filter matches a sensible number of cards', !b111.bad.length && b111.sane && b111.menu && b111.narrowed, JSON.stringify(b111));
 } catch (e) { QUIET = false; T('UI-B111-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-CS-01')) { try { if (SHARD) await RESET();
+// Card search tab (owner, 12 Dec 2026): an open deck has its own Card search tab; it starts on cards that fit the deck; the
+// type, job, keyword, color, mana value, rarity and hide-in-deck filters narrow it correctly; Add puts a card in the deck.
+const cs = await page.evaluate(async () => { const out = {}, w = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = w.id; S.view = 'decks'; S.open = true; S.dsearch = null; S.tab = 'find'; render();
+  const id = ctxOf(w).ident, shown = () => [...document.querySelectorAll('#ds-res .csw .card[data-n]')].map(e => find(e.dataset.n)).filter(Boolean), click = sel => { const b = document.querySelector(sel); if (b) b.click(); return !!b; };
+  out.tab = !!document.querySelector('.tab.on[data-v="find"]'); let L = shown(); out.n0 = L.length; const inD0 = new Set(w.cards.map(e => norm(e.n))); out.fits = L.length > 20 && L.every(c => c.ci.every(x => id.includes(x)) && legalIn(c, 'commander') && !inD0.has(c._n));
+  out.kwOk = csKw(find('Serra Angel')).has('Flying') && csKw(find('Serra Angel')).has('Vigilance') && !csKw(find('Glorious Anthem')).size && !csKw(find('Akroma’s Memorial') || find('Glorious Anthem')).has('Flying');
+  const chip = (g, v) => click('[data-act="cs-chip"][data-v="' + g + '|' + v + '|ds-"]');
+  chip('types', 'Instant'); chip('jobs', 'removal'); L = shown(); out.instRem = L.length > 0 && L.every(c => /\bInstant\b/.test(c.t) && tags(c).roles.has('removal'));
+  chip('types', 'Instant'); chip('jobs', 'removal'); chip('types', 'Creature'); chip('kw', 'Flying'); L = shown(); out.fly = L.length > 0 && L.every(c => /Creature/.test(c.t) && csKw(c).has('Flying'));
+  chip('kw', 'Flying'); chip('fit', '1'); chip('colors', 'G'); const cm = document.querySelector('#ds-cmode'); cm.value = 'exact'; cm.dispatchEvent(new Event('change', {bubbles:true})); L = shown(); out.exactG = L.length > 0 && L.every(c => c.ci.length === 1 && c.ci[0] === 'G');
+  const m0 = document.querySelector('#ds-mv0'), m1 = document.querySelector('#ds-mv1'); m0.value = '2'; m0.dispatchEvent(new Event('change', {bubbles:true})); m1.value = '3'; m1.dispatchEvent(new Event('change', {bubbles:true})); L = shown(); out.mv = L.length > 0 && L.every(c => c.cmc >= 2 && c.cmc <= 3);
+  chip('rar', 'rare'); L = shown(); out.rare = L.length > 0 && L.every(c => c.rar === 'rare');
+  click('[data-act="cs-clear"][data-v="ds-"]'); out.cleared = !document.querySelector('[data-act="cs-chip"][aria-pressed="true"]:not([data-v^="fit"]):not([data-v^="hideIn"])') && S.dsearch.fit && S.dsearch.hideIn;
+  const inD = new Set(w.cards.map(e => norm(e.n))); L = shown(); out.hideIn = L.length > 0 && L.every(c => !inD.has(c._n));
+  const more = document.querySelector('[data-act="cs-more"][data-v="ds-"]'); if (more) { const n1 = shown().length; more.click(); out.more = shown().length > n1; } else out.more = 'none';
+  // Add: free one slot, then + Add on the first result puts it in the deck
+  const gone = w.cards.find(e => !isBasic(e.n) && e.q === 1); w.cards.splice(w.cards.indexOf(gone), 1); touch(); render(); const b = document.querySelector('#ds-res [data-act="cs-add"]'); out.addLabel = b && b.textContent; const nm = b && b.dataset.n; if (b) b.click(); await new Promise(r => setTimeout(r, 200));
+  out.added = !!(nm && entryOf(w, nm)); out.stillTab = S.tab === 'find'; S.dsearch = null; S.tab = null; render(); return out; });
+T('UI-CS-01', 'Card search tab: opens on cards that fit the deck and are not in it; type, job, keyword, exact color, mana value, rarity and hide-in-deck filters each narrow correctly; Clear resets; Add puts the card in the deck', cs.tab && cs.fits && cs.kwOk && cs.instRem && cs.fly && cs.exactG && cs.mv && cs.rare && cs.cleared && cs.hideIn && cs.more !== false && /Add/.test(cs.addLabel || '') && cs.added && cs.stillTab, JSON.stringify(cs));
+} catch (e) { QUIET = false; T('UI-CS-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B112-01')) { try { if (SHARD) await RESET();
 // 62. Build 112: Decks you can build. A library made from a precon (with and without its commander) ranks that precon's
 // commander at or near the top; the top three get a build from your cards with how much you own and what the rest costs;
