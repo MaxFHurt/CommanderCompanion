@@ -280,4 +280,14 @@ section('Homarid Warrior: shroud, does not untap, tap it');
   check('it is tapped, has shroud and will skip its next untap', !!src.tapped && (src.temporaryEffects || []).some(e => e.keyword === 'shroud') && JSON.stringify(src).includes('untap'), JSON.stringify(src.temporaryEffects));
 }
 
+section('Ajani, the Greathearted: +1/+1 on each creature, loyalty on each other planeswalker');
+{
+  const t = base(); const aj = mk(t, 0, 'battlefield', SC('Ajani', 'Legendary Planeswalker — Ajani')), oth = mk(t, 0, 'battlefield', SC('Jace', 'Legendary Planeswalker — Jace')), cr = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Bear', '', { p: 2, t: 2 })), foepw = mk(t, 1, 'battlefield', SC('Their PW', 'Legendary Planeswalker — Gideon'));
+  aj.counters = { loyalty: 4 }; oth.counters = { loyalty: 3 }; foepw.counters = { loyalty: 3 };
+  const r = comp('Put a +1/+1 counter on each creature you control and a loyalty counter on each other planeswalker you control.', 'Ajani'); check('compiles', r.supported, JSON.stringify(r.unsupported));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: aj.instanceId });
+  check('my creature gets +1/+1, the other creature does not', cr.counters?.['+1/+1'] === 1 && !(foe.counters?.['+1/+1'] > 0));
+  check('my other planeswalker gains loyalty; Ajani and the opponent\'s planeswalker do not', oth.counters.loyalty === 4 && aj.counters.loyalty === 4 && foepw.counters.loyalty === 3, `${oth.counters.loyalty} ${aj.counters.loyalty} ${foepw.counters.loyalty}`);
+}
+
 done();
