@@ -1,5 +1,5 @@
 // Phase 14 batch 5, agent B (effects-b115B.js): mass moves, chosen moves, "unless you pay N life", colour-pair targets, limited damage shields. Each check plays the wording through the real engine with the
-// condition true and false (or with a known count) and checks the outcome.   node tests/node/b1152.mjs
+// condition true and false (or with a known count) and checks the outcome.   node tests/node/b117.mjs
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(11);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
