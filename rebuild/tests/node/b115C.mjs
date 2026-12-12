@@ -320,5 +320,122 @@ section('play a card, cards leave a graveyard, cards put into exile');
   check('from my hand: no', r3.fire(ex('hand', P0(r3.t))) === 0);
 }
 
+
+section('face a dilemma: modal spells and modal triggers');
+{
+  const r = rig('Whenever you face a dilemma', { type: 'Creature — Human' });
+  const modal = mk(r.t, 0, 'hand', SC('Charm', 'Instant', 'Choose one —\n• You gain 2 life.\n• Draw a card.')), plain = mk(r.t, 0, 'hand', SC('Bolt', 'Instant', 'You gain 3 life.'));
+  const cast = (c, who) => ({ type: 'spell-cast', controllerId: who, sourceId: c.instanceId, definitionId: c.definitionId, typeLine: 'Instant' });
+  check('I cast a modal spell: fires', r.fire(cast(modal, P0(r.t))) === 1);
+  check('a non-modal spell: no', r.fire(cast(plain, P0(r.t))) === 0);
+  check('an opponent casts a modal spell: no', r.fire(cast(modal, P1(r.t))) === 0);
+  check('a modal triggered ability I chose a mode for: fires', r.fire({ type: 'dilemma', controllerId: P0(r.t), sourceId: 'x' }) === 1 && r.fire({ type: 'dilemma', controllerId: P1(r.t), sourceId: 'x' }) === 0);
+}
+
+
+section('"When the fourth plan counter is put on this enchantment"');
+{
+  const r = rig('When the fourth plan counter is put on this enchantment', {});
+  const add = (n, now) => ({ type: 'counter-added', targetId: r.src.instanceId, counter: 'plan', amount: n, oldValue: now - n, newValue: now });
+  check('1st to 3rd counter: no', r.fire(add(1, 1)) === 0 && r.fire(add(1, 2)) === 0 && r.fire(add(1, 3)) === 0);
+  check('the 4th counter: fires', r.fire(add(1, 4)) === 1);
+  check('the 5th counter: no (once only)', r.fire(add(1, 5)) === 0);
+  check('two counters at once taking it from 3 to 5: fires', r.fire(add(2, 5)) === 1);
+  check('another counter kind: no', r.fire({ ...add(1, 4), counter: 'time' }) === 0);
+  const r2 = rig('When the sixth plan counter is put on this enchantment', {});
+  check('sixth: a jump from 4 to 6 fires', r2.fire({ type: 'counter-added', targetId: r2.src.instanceId, counter: 'plan', amount: 2, oldValue: 4, newValue: 6 }) === 1);
+}
+
+
+section('"Whenever you put one or more counters on a creature you don\'t control"');
+{
+  const r = rig("Whenever you put one or more counters on a creature you don't control", {});
+  const mine = bear(r.t, 0), theirs = bear(r.t, 1);
+  { const c = compileEffectText('Put a +1/+1 counter on target creature.', { sourceName: 'X' }); applyEffects(r.t.game, P0(r.t), c.effects, { sourceId: r.src.instanceId, [c.requirements[0].bind]: theirs.instanceId, onEvent: e => queueTriggers(r.t.game, e) }); }
+  check('real effect: my ability puts a counter on their creature: the trigger is queued once', (r.t.game.pendingTriggers || []).filter(x => x.sourceId === r.src.instanceId).length === 1);
+  const ev = (target, by) => ({ type: 'counter-added', targetId: target.instanceId, controllerId: target.controllerId, sourceControllerId: by, counter: 'oil', amount: 1 });
+  check('my counter on their creature: fires', r.fire(ev(theirs, P0(r.t))) === 1);
+  check('my counter on my own creature: no', r.fire(ev(mine, P0(r.t))) === 0);
+  check('their counter on their creature: no', r.fire(ev(theirs, P1(r.t))) === 0);
+  const n = rig('Whenever you put one or more -1/-1 counters on a creature', {});
+  const t1 = bear(n.t, 1);
+  check('-1/-1 counters I put: fires; the opponent\'s: no', n.fire({ type: 'counter-added', targetId: t1.instanceId, controllerId: P1(n.t), sourceControllerId: P0(n.t), counter: '-1/-1', amount: 2 }) === 1 && n.fire({ type: 'counter-added', targetId: t1.instanceId, controllerId: P1(n.t), sourceControllerId: P1(n.t), counter: '-1/-1', amount: 2 }) === 0);
+}
+
+
+section('equipped / enchanted creature blocks or becomes blocked');
+{
+  const r = rig('Whenever equipped creature blocks or becomes blocked by a creature', { type: 'Artifact — Equipment' });
+  const host = bear(r.t, 0), atk = bear(r.t, 1), blk = bear(r.t, 1);
+  r.src.attachedTo = host.instanceId;
+  const blocks = (blocker, attacker, x = {}) => ({ type: 'blocks', blockerId: blocker.instanceId, attackerId: attacker.instanceId, sourceId: blocker.instanceId, controllerId: blocker.controllerId, ...x });
+  check('it blocks: fires', r.fire(blocks(host, atk)) === 1);
+  check('it becomes blocked: fires', r.fire(blocks(blk, host)) === 1);
+  check('two other creatures block each other: no', r.fire(blocks(blk, atk)) === 0);
+  const r2 = rig('Whenever enchanted creature blocks or becomes blocked', { type: 'Enchantment — Aura' });
+  const h2 = bear(r2.t, 0), a2 = bear(r2.t, 1), b2 = bear(r2.t, 1), b3 = bear(r2.t, 1);
+  r2.src.attachedTo = h2.instanceId;
+  check('becomes blocked by two creatures: once', r2.fire(blocks(b2, h2)) + r2.fire(blocks(b3, h2, { attackerAgain: true })) === 1);
+  const r3 = rig('Whenever equipped creature blocks or becomes blocked by a Vampire', { type: 'Artifact — Equipment' });
+  const h3 = bear(r3.t, 0), v = bear(r3.t, 1, '', 'Creature — Vampire'), o = bear(r3.t, 1);
+  r3.src.attachedTo = h3.instanceId;
+  check('by a Vampire: fires; by a Bear: no', r3.fire(blocks(v, h3)) === 1 && r3.fire(blocks(o, h3)) === 0);
+  const r4 = rig('Whenever Bebop & Rocksteady attack or block', { type: 'Legendary Creature — Mutant', name: 'Bebop & Rocksteady' });
+  check('attack or block: blocking fires', r4.fire({ type: 'blocks', blockerId: r4.src.instanceId, attackerId: 'z', sourceId: r4.src.instanceId, controllerId: P0(r4.t) }) === 1 && r4.fire({ type: 'attacks', sourceId: r4.src.instanceId, controllerId: P0(r4.t), defenderId: P1(r4.t) }) === 1);
+}
+
+
+section('face-down creatures');
+{
+  const r = rig('Whenever a face-down creature you control enters', {});
+  const fd = bear(r.t, 0), up = bear(r.t, 0); fd.faceDownKind = 'manifest';
+  const ent = c => ({ type: 'enters-battlefield', sourceId: c.instanceId, controllerId: P0(r.t), typeLine: 'Creature' });
+  check('a face-down creature enters: fires; a face-up one: no', r.fire(ent(fd)) === 1 && r.fire(ent(up)) === 0);
+}
+
+
+section('becomes attached / unattached (real attach effect)');
+{
+  const t = base();
+  const eq = mk(t, 0, 'battlefield', SC('Blade', 'Artifact — Equipment', 'Whenever this Equipment becomes attached to a creature, you gain 1 life.\nWhenever this Equipment becomes unattached from a permanent, you gain 10 life.'));
+  const a = bear(t, 0), b = bear(t, 0);
+  const att = id => applyEffects(t.game, P0(t), [{ kind: 'attach', equipmentId: eq.instanceId, creatureId: id }], { sourceId: eq.instanceId, onEvent: e => queueTriggers(t.game, e) });
+  const pending = () => (t.game.pendingTriggers || []).filter(x => x.sourceId === eq.instanceId).map(x => x.abilityText || x.effectText || '');
+  att(a.instanceId);
+  check('first equip: only the attached trigger', pending().length === 1 && /attached/.test(pending()[0]), JSON.stringify(pending()));
+  t.game.pendingTriggers = [];
+  att(a.instanceId);
+  check('equipping the same creature again: nothing', pending().length === 0);
+  att(b.instanceId);
+  check('moving it to another creature: unattached from the first and attached to the second', pending().length === 2, JSON.stringify(pending()));
+}
+{
+  const r = rig('Whenever an Aura becomes attached to this creature', { type: 'Creature — Dragon' });
+  const aura = mk(r.t, 0, 'battlefield', SC('Pacifism', 'Enchantment — Aura')), eq = mk(r.t, 0, 'battlefield', SC('Sword', 'Artifact — Equipment'));
+  check('an Aura attached to it: fires; an Equipment: no; an Aura attached to another creature: no',
+    r.fire({ type: 'attached', sourceId: aura.instanceId, hostId: r.src.instanceId, controllerId: P0(r.t) }) === 1 && r.fire({ type: 'attached', sourceId: eq.instanceId, hostId: r.src.instanceId, controllerId: P0(r.t) }) === 0 && r.fire({ type: 'attached', sourceId: aura.instanceId, hostId: 'else', controllerId: P0(r.t) }) === 0);
+  const r2 = rig('When enchanted artifact is put into a graveyard', { type: 'Enchantment — Aura' });
+  const art = mk(r2.t, 0, 'battlefield', SC('Rock', 'Artifact')); r2.src.attachedTo = art.instanceId;
+  check('the enchanted artifact goes to the graveyard: fires; is exiled: no', r2.fire({ type: 'leaves-battlefield', sourceId: art.instanceId, destination: 'graveyard', typeLine: 'Artifact', controllerId: P0(r2.t) }) === 1 && r2.fire({ type: 'leaves-battlefield', sourceId: art.instanceId, destination: 'exile', typeLine: 'Artifact', controllerId: P0(r2.t) }) === 0);
+}
+
+
+section('Curses: enchanted player casts / draws / controls');
+{
+  const r = rig('Whenever enchanted player casts a noncreature spell', { type: 'Enchantment — Aura Curse' });
+  r.src.attachedTo = P1(r.t);
+  const cast = (who, typeLine) => ({ type: 'spell-cast', controllerId: who, sourceId: `s${uid++}`, typeLine });
+  check('enchanted player casts an instant: fires; a creature: no; I cast an instant: no', r.fire(cast(P1(r.t), 'Instant')) === 1 && r.fire(cast(P1(r.t), 'Creature — Elf')) === 0 && r.fire(cast(P0(r.t), 'Instant')) === 0);
+  const d = rig('Whenever enchanted player draws a card', { type: 'Enchantment — Aura Curse' });
+  d.src.attachedTo = P1(d.t);
+  check('enchanted player draws: fires; I draw: no', d.fire({ type: 'draw', playerId: P1(d.t) }) === 1 && d.fire({ type: 'draw', playerId: P0(d.t) }) === 0);
+  const e = rig('Whenever a nontoken creature enchanted player controls dies', { type: 'Enchantment — Aura Curse' });
+  e.src.attachedTo = P1(e.t);
+  const dies = (ctl, token) => ({ type: 'dies', sourceId: `d${uid++}`, controllerId: ctl, typeLine: 'Creature — Elf', token });
+  check('their nontoken creature dies: fires; a token: no; mine: no', e.fire(dies(P1(e.t), false)) === 1 && e.fire(dies(P1(e.t), true)) === 0 && e.fire(dies(P0(e.t), false)) === 0);
+  const s = rig('Whenever an opponent scries, surveils, or searches their library', {});
+  check('opponent scries / searches: fires; I scry: no', s.fire({ type: 'scry', playerId: P1(s.t) }) === 1 && s.fire({ type: 'library-searched', playerId: P1(s.t) }) === 1 && s.fire({ type: 'scry', playerId: P0(s.t) }) === 0);
+}
+
 //@@TESTS@@
 done();

@@ -939,7 +939,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         const hit = locateCardInGame(game, id);
         if (!hit || hit.zone !== 'battlefield') continue;
         addCounter(hit.card, effect.counter || '+1/+1', counterCount(game, hit.card.controllerId, effect.counter || '+1/+1', amount, { creature: isCreature(definitionFor(game, hit.card)) }));
-        emit(bindings, { type: 'counter-added', targetId: id, controllerId: hit.card.controllerId, sourceId: bindings.sourceId || null, counter: effect.counter || '+1/+1', amount });
+        emit(bindings, { type: 'counter-added', targetId: id, controllerId: hit.card.controllerId, sourceId: bindings.sourceId || null, sourceControllerId: controllerId, counter: effect.counter || '+1/+1', amount });
         notes.push(`${cardName(game, hit.card)} gets ${amount} ${effect.counter} counter${amount === 1 ? '' : 's'}.`);
       }
       if (!ids.length) notes.push('No targets were chosen.');
@@ -1452,7 +1452,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       addCounter(hit.card, effect.counter || '+1/+1', real);
       const newValue = Number(hit.card?.counters?.[effect.counter || '+1/+1'] || 0);
       notes.push(`${cardName(game, hit.card)} gets ${amount} ${effect.counter || '+1/+1'} counter${amount === 1 ? '' : 's'}.`);
-      emit(bindings, { type: 'counter-added', targetId, controllerId: hit.card.controllerId, sourceId: bindings.sourceId || null, counter: effect.counter || '+1/+1', amount, oldValue, newValue });
+      emit(bindings, { type: 'counter-added', targetId, controllerId: hit.card.controllerId, sourceId: bindings.sourceId || null, sourceControllerId: controllerId, counter: effect.counter || '+1/+1', amount, oldValue, newValue });
       checkLethal(game, targetId, notes, bindings);
       continue;
     }
@@ -1465,7 +1465,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
             rows.push(c);
       for (const c of rows) {
         addCounter(c, effect.counter || '+1/+1', counterCount(game, c.controllerId, effect.counter || '+1/+1', amount, { creature: isCreature(definitionFor(game, c)) }));
-        emit(bindings, { type: 'counter-added', targetId: c.instanceId, controllerId: c.controllerId, sourceId: bindings.sourceId || null, counter: effect.counter || '+1/+1', amount });
+        emit(bindings, { type: 'counter-added', targetId: c.instanceId, controllerId: c.controllerId, sourceId: bindings.sourceId || null, sourceControllerId: controllerId, counter: effect.counter || '+1/+1', amount });
       }
       notes.push(`${rows.length} permanent${rows.length === 1 ? '' : 's'} get ${amount} ${effect.counter || '+1/+1'} counter${amount === 1 ? '' : 's'}.`);
       continue;
@@ -1714,7 +1714,9 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         throw new Error('Attachment target is unavailable.');
       const was = eq.card.attachedTo && eq.card.attachedTo !== cid ? locateCardInGame(game, eq.card.attachedTo) : null;
       if (was?.card?.attachments) was.card.attachments = was.card.attachments.filter(x => x !== eid);
+      const prevHostId = eq.card.attachedTo;
       eq.card.attachedTo = cid;
+      if (prevHostId !== cid) { if (prevHostId) emit(bindings, { type: 'unattached', sourceId: eid, hostId: prevHostId, attackerId: prevHostId, controllerId: eq.card.controllerId }); emit(bindings, { type: 'attached', sourceId: eid, hostId: cid, typeLine: definitionFor(game, eq.card)?.typeLine || '', controllerId: eq.card.controllerId, hostControllerId: cr.card.controllerId }); }   // b115C: "becomes attached / unattached"
       cr.card.attachments = cr.card.attachments || [];
       if (!cr.card.attachments.includes(eid))
         cr.card.attachments.push(eid);

@@ -1285,6 +1285,7 @@ function runTrigger(game, op, ask) {
     if (!modes.length) { log(game, `${name} triggers, but every mode has already been chosen this turn.`); return drop(); }
     modeIndex = ask('mode', () => ({ ...base, kind: 'choose-one', title: `${name} — triggered ability`, prompt: trigger.abilityText, options: modes.map(m => ({ id: m.index, label: m.text })) }));
     text = trigger.modal.modes[modeIndex];
+    queueTriggers(game, { type: 'dilemma', controllerId: player.playerId, sourceId: trigger.sourceId || null });   // b115C: "Whenever you face a dilemma"
     const result = compileFor(text, name);
     compiled = result.compiled; optional = result.optional;
   } else if (!compiled?.supported) {
@@ -1567,6 +1568,7 @@ function runResolve(game, op, ask) {
         attach(game, card.instanceId, top.attachTo);
       } else attach(game, card.instanceId, null);
     } else if (top.attachTo) attach(game, card.instanceId, top.attachTo);
+    if (card.attachedTo) queueTriggers(game, { type: 'attached', sourceId: card.instanceId, hostId: card.attachedTo, typeLine: cardDef.typeLine || '', controllerId: player.playerId, hostControllerId: (game.players || []).flatMap(q => q.deck.battlefield || []).find(c => c.instanceId === card.attachedTo)?.controllerId || null });   // b115C: an Aura entering attached
     const text = String(cardDef.oracleText || '');
     card.counters = card.counters || {};
     // Cast from suspend: a creature has haste (as long as you control it).

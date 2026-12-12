@@ -25,6 +25,7 @@ function attackRows(event) {
 export function subjectFits(game, row, phrase, card, def, controllerId, counters = null) {
   let p = String(phrase || '').trim().replace(/,\s*or\s+/g, ' or '), m;   // "an Insect, Leech, Slug, or Worm you control"
   const tests = [];
+  if (/\bface-down /i.test(p)) { tests.push(() => !!card.faceDownKind || card.definitionId === 'face-down-2-2'); p = p.replace(/\bface-down /i, ''); }
   if ((m = p.match(/\bsaddled /i))) { tests.push(() => card.saddledTurn === game.turnNumber); p = p.replace(/\bsaddled /i, ''); }
   if ((m = p.match(/\s+with (toxic|infect)$/i))) { const k = m[1]; tests.push(() => cardHasKeyword(card, def, k[0].toUpperCase() + k.slice(1), game)); p = p.slice(0, m.index); }
   while (true) {
@@ -54,10 +55,10 @@ export function b115cTriggerMatch(game, row, t, event, H) {
   const me = row.player.playerId, selfId = row.card.instanceId;
 
   // ── attack declarations ────────────────────────────────────────────────────────────────────────────────────────
-  if (event.type === 'attackers-declared' || event.type === 'attacked-player' || event.type === 'attacks') {
+  if (event.type === 'attackers-declared' || event.type === 'attacked-player' || event.type === 'attacks' || (event.type === 'blocks' && / or block$/i.test(t))) {
     // "Whenever Raph & Mikey attack" / "… attack or block": the card's own (plural) name.
     if ((m = t.match(/^Whenever (.+?) attack(?: or block)?$/i)) && !/\b(?:one|two|three|four|five) or more\b|^(?:a|an) /i.test(m[1]) && refersToSelf(m[1], row.definition) && !/ and at least | and /i.test(m[1]) && !/^(?:you|an opponent|a player|players)$/i.test(m[1]))
-      return event.type === 'attacks' && event.sourceId === selfId;
+      return (event.type === 'attacks' && event.sourceId === selfId) || (/ or block$/i.test(t) && event.type === 'blocks' && event.blockerId === selfId);
     if ((m = t.match(/^Whenever (.+?) and at least one other (.+?) attack$/i))) {
       if (event.type !== 'attackers-declared' || event.controllerId !== me) return false;
       const ids = event.attackers || [];
@@ -134,7 +135,7 @@ export function b115cTriggerMatch(game, row, t, event, H) {
     // One creature attacks: subjects trigger-subject.js cannot read ("without flying", "with a counter on it", "that's enchanted or equipped"),
     // and "attacks you [or a planeswalker you control]" / "attacks one of your opponents".
     if (event.type === 'attacks' && (m = t.match(/^(?:When|Whenever) (.+?) attacks( you or a planeswalker you control| you| one of your opponents)?$/i)) && !/^(?:you|an opponent|a player|players|each opponent)$/i.test(m[1])) {
-      const extras = / without | with an? (?:\S+ )?counters? on it| that entered | that'?s (?:enchanted|equipped)| with power equal to its toughness| with toxic| saddled |, or /i.test(m[1]);
+      const extras = / without | with an? (?:\S+ )?counters? on it| that entered | that'?s (?:enchanted|equipped)| with power equal to its toughness| with toxic| saddled |, or |face-down /i.test(m[1]);
       if (!m[2] && !extras) return undefined;   // the older reader has it
       const to = String(m[2] || '').trim();
       if (to === 'you' && (event.defenderId !== me || event.targetId || event.controllerId === me)) return false;
@@ -269,6 +270,87 @@ export function b115cTriggerMatch(game, row, t, event, H) {
     if (event.resolutionId) row.card.b115cExileBatch = event.resolutionId;
     return true;
   }
+
+  // ── "Whenever you face a dilemma": you choose one or more modes for a spell (read off the spell cast) or an ability (ops.js sends 'dilemma') ──
+  if (/^Whenever you face a dilemma$/i.test(t)) {
+    if (event.type === 'dilemma') return event.controllerId === me;
+    if (event.type !== 'spell-cast' || event.controllerId !== me || event.copy) return false;
+    const text = String(game.cardDefinitions?.[event.definitionId]?.oracleText || '');
+    return /(?:^|\n)(?:Escalate[^\n]*\n)?Choose (?:one|two|three|four|up to [a-z]+|one or both|one or more)\b[^\n]*\n\s*•/i.test(text) || /(?:^|\n)Spree\b/.test(text);
+  }
+
+  // ── "When the fourth plan counter is put on this enchantment": the counter that makes the total reach that number ──────────────────
+  if ((m = t.match(/^When the (first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) ([^ ]+) counter is put on (.+)$/i)) && refersToSelf(m[3], row.definition)) {
+    if (event.type !== 'counter-added') return false;
+    if ((event.targetId || event.sourceId) !== selfId || String(event.counter || '').toLowerCase() !== m[2].toLowerCase()) return false;
+    const n = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'].indexOf(m[1].toLowerCase());
+    const now = Number(event.newValue ?? row.card.counters?.[event.counter] ?? 0), was = Number(event.oldValue ?? (now - Number(event.amount || 1)));
+    return was < n && n <= now;
+  }
+
+  // ── "Whenever you put one or more counters on a creature you don't control" (any kind of counter) ──────────────────────────────────────
+  if (event.type === 'counter-added' && ((m = t.match(/^Whenever you put one or more counters on (.+)$/i)) || (m = t.match(/^Whenever an opponent puts one or more counters on (a creature they control)$/i)))) {
+    const you = /^Whenever you/i.test(t);
+    const by = event.sourceControllerId ?? (event.targetId && event.sourceId && event.sourceId !== event.targetId ? findAnyCard(game, event.sourceId)?.card?.controllerId : undefined);
+    if (by === undefined) return false;   // who put them is not known: stay quiet
+    if (you ? by !== me : by === me) return false;
+    const { card, def, controllerId } = H.eventCard(game, event, event.targetId || event.sourceId);
+    if (!you) return isCreature(def) && controllerId === by;
+    return subjectFits(game, row, m[1], card, def, controllerId);
+  }
+
+  // ── blocks ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  if (event.type === 'blocks' && (m = t.match(/^Whenever (equipped|enchanted) creature blocks or becomes blocked(?: by (?:a|one or more) (.+?))?$/i))) {
+    const host = row.card.attachedTo;
+    if (!host) return false;
+    const hostBlocks = event.blockerId === host, hostBlocked = event.attackerId === host;
+    if (!hostBlocks && !hostBlocked) return false;
+    if (hostBlocked && !m[2] && event.attackerAgain) return false;   // "becomes blocked" once, however many creatures block it
+    if (!m[2]) return true;
+    const other = hostBlocks ? event.attackerId : event.blockerId, hit = findAnyCard(game, other);
+    if (!hit) return false;
+    return subjectFits(game, row, m[2].replace(/s$/, ''), hit.card, defOf(game, hit.card), hit.card.controllerId || hit.player.playerId) === true;
+  }
+  if (event.type === 'blocks' && (m = t.match(/^Whenever a creature you control that'?s enchanted becomes blocked$/i))) {
+    const hit = findAnyCard(game, event.attackerId);
+    if (!hit || (hit.card.controllerId || hit.player.playerId) !== me || event.attackerAgain) return false;
+    return allCards(game).some(a => a.attachedTo === hit.card.instanceId && /\bAura\b/.test(defOf(game, a)?.typeLine || ''));
+  }
+
+  if (event.type === 'enters-battlefield' && (m = t.match(/^(?:When|Whenever) (an? face-down .+?) enters(?: the battlefield)?$/i))) {
+    const { card, def, controllerId } = H.eventCard(game, event);
+    return subjectFits(game, row, m[1], card, def, controllerId);
+  }
+
+  // ── becomes attached / unattached; enchanted permanent goes to a graveyard ─────────────────────────────────────────────────────────
+  if (event.type === 'attached' || event.type === 'unattached') {
+    const hostHit = findAnyCard(game, event.hostId), hostDef = hostHit ? defOf(game, hostHit.card) : null;
+    const attHit = findAnyCard(game, event.sourceId), attDef = attHit ? defOf(game, attHit.card) : null;
+    if ((m = t.match(/^Whenever (this \w+|.+?) becomes (attached|unattached) (?:to|from) an? (creature|permanent)$/i)) && refersToSelf(m[1], row.definition))
+      return event.type === m[2].toLowerCase() && event.sourceId === selfId && (m[3] === 'permanent' || isCreature(hostDef));
+    if ((m = t.match(/^Whenever an? Aura becomes attached to (?:this creature|this permanent)$/i)))
+      return event.type === 'attached' && event.hostId === selfId && /\bAura\b/.test(event.typeLine || attDef?.typeLine || '');
+    if ((m = t.match(/^Whenever an? Aura you control becomes attached to a creature you control$/i)))
+      return event.type === 'attached' && /\bAura\b/.test(event.typeLine || attDef?.typeLine || '') && (attHit?.card.controllerId || event.controllerId) === me && isCreature(hostDef) && (event.hostControllerId || hostHit?.card.controllerId) === me;
+  }
+  if ((m = t.match(/^When enchanted (artifact|creature|land|permanent) is put into a graveyard$/i))) return event.type === 'leaves-battlefield' && event.destination === 'graveyard' && !!row.card.attachedTo && event.sourceId === row.card.attachedTo && (m[1] === 'permanent' || new RegExp(`\\b${m[1]}\\b`, 'i').test(event.typeLine || ''));
+
+  // ── Curses and other "enchanted player" wordings ────────────────────────────────────────────────────────────────────────────────
+  if ((m = t.match(/^Whenever enchanted (?:player|opponent) casts an? (noncreature |instant or sorcery |creature |artifact |enchantment )?spell$/i))) {
+    if (event.type !== 'spell-cast' || !row.card.attachedTo || event.controllerId !== row.card.attachedTo) return false;
+    const st = String(event.typeLine || game.cardDefinitions?.[event.definitionId]?.typeLine || ''), w = String(m[1] || '').trim().toLowerCase();
+    if (!w) return true;
+    if (w === 'noncreature') return !/\bCreature\b/.test(st);
+    if (w === 'instant or sorcery') return /\b(?:Instant|Sorcery)\b/.test(st);
+    return new RegExp(`\\b${w}\\b`, 'i').test(st);
+  }
+  if (/^Whenever enchanted (?:player|opponent) draws a card$/i.test(t)) return event.type === 'draw' && !!row.card.attachedTo && event.playerId === row.card.attachedTo;
+  if ((m = t.match(/^Whenever a (nontoken )?(creature|land) enchanted player controls (enters|dies)$/i))) {
+    if (!row.card.attachedTo || event.type !== (m[3] === 'enters' ? 'enters-battlefield' : 'dies')) return false;
+    if (event.controllerId !== row.card.attachedTo || (m[1] && event.token)) return false;
+    return new RegExp(`\\b${m[2]}\\b`, 'i').test(event.typeLine || '');
+  }
+  if (/^Whenever an opponent scries, surveils, or searches their library$/i.test(t)) return ['scry', 'surveil', 'library-searched'].includes(event.type) && (event.playerId || event.controllerId) !== me;
 
   return undefined;
 }
