@@ -187,7 +187,7 @@ function baseScore(c, d, ctx) {
   let cs = BSM.cx.get(ctx);
   if (cs === undefined) {
     // (a context is never changed after ctxOf made it: derived ones are copies)
-    cs = [ctx.cmd && ctx.cmd._k, ctx.par && ctx.par._k, ctx.cmdThemes.join(','), ctx.cmdTribe, ctx.tribe, ctx.focus.join(''), !!ctx.edh, !!ctx.fall, !!ctx.engine, (ctx.xPlans || []).join(','), UP.strat2 ? UP.s2W + (UP.strat3 ? 9 : 0) : 0].join('\u0002');
+    cs = [ctx.cmd && ctx.cmd._k, ctx.par && ctx.par._k, ctx.cmdThemes.join(','), ctx.cmdTribe, ctx.tribe, ctx.focus.join(''), !!ctx.edh, !!ctx.fall, !!ctx.engine, (ctx.xPlans || []).join(','), UP.s2W + (UP.strat3 ? 9 : 0)].join('\u0002');
     BSM.cx.set(ctx, cs);
   }
   const k =
@@ -254,9 +254,9 @@ function baseScoreRaw(c, d, ctx, CARDS) {
       }
     }
   });
-  // UP.strat2 (idea strategy2): without play data, a card in the class the commander's text names (cards with madness for Anje,
+  // Strategy second pass (idea strategy2): without play data, a card in the class the commander's text names (cards with madness for Anje,
   // Auras for Light-Paws) fits like a card on the first aim, UP.s2W of it (engine/strat2.js s2Fit)
-  if (UP.strat2 && thinE && ctx.cmd && typeof s2Fit === 'function') {
+  if (thinE && ctx.cmd && typeof s2Fit === 'function') {
     const f = s2Fit(ctx.cmd, c);
     if (f) {
       s += kA * AIM_K * AIM_W[0] * UP.s2W * f.v;
@@ -439,8 +439,8 @@ function recommend(d, swaps, fillOnly) {
   // UP.planSide (idea planside): a commander doing one job of its plan itself, without play data, keeps room for finishers and
   // protection too (UP.psFin, UP.rnProt), so the slots the same-job cards leave go to ways to win
   const psN = UP.planSide && UP.psFin && !ctx.edh && ctx.cmd && typeof planSideFam === 'function' && (d.aims || []).some(a => isPlanAim(a) && planSideFam(ctx.cmd, a)),
-    // UP.strat2: a commander the second pass reads differently (a class of card named, themes changed) keeps room for finishers
-    s2N = UP.strat2 && UP.s2Fin && !ctx.edh && ctx.cmd && typeof s2Touched === 'function' && s2Touched(ctx.cmd),
+    // Strategy second pass: a commander the second pass reads differently (a class of card named, themes changed) keeps room for finishers
+    s2N = UP.s2Fin && !ctx.edh && ctx.cmd && typeof s2Touched === 'function' && s2Touched(ctx.cmd),
     RN = fillOnly && UP.fin && d.format === 'commander' ? gpRoutes(d, (ctx.edh ? routeNeeds(ctx.edh) : null) || (UP.rnDef && UP.stratOpt ? {fin: UP.rnFin, prot: UP.rnProt} : psN ? {fin: UP.psFin, prot: UP.rnProt} : s2N ? {fin: UP.s2Fin, prot: UP.rnProt} : null)) : null,
     rdef = {fin: 0, prot: 0};
   if (RN) {
@@ -2099,7 +2099,7 @@ function apexOf(O, ok) {
 function tierPick(L, t) {
   const O = L.opts;
   if (t === 'apex') return apexOf(O, () => true);
-  // card strength rows (UP.str): a tier's own pick is that tier's card, as its column shows it (the Mid and Budget builds
+  // card strength rows: a tier's own pick is that tier's card, as its column shows it (the Mid and Budget builds
   // choose by what players at those prices run); a tier without one takes the strongest card on the row at its price
   if (L.str && O[t] && tierFits(O[t], t)) return O[t];
   return tierRank([O.apex, O.mid, O.budget].filter(Boolean)).find(p => tierFits(p, t)) || null;
@@ -2201,7 +2201,6 @@ const UP = {
   msrc: 1,
   ts: 6,
   tsk: 0.1,
-  tl: 1,
   tr: 6,
   lf: 1,
   spare: 1,

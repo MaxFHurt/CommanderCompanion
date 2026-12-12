@@ -282,7 +282,7 @@ function improvePlan(d, o) {
 
   // the app's proposals never leave the deck with a health problem it didn't have (owner, 7 Dec): the cards they bring in may
   // be traded again by the health finish (engine/mana.js), folded into the same swap
-  if (swaps.length && typeof healthFinish === 'function' && UP.hFin) {
+  if (swaps.length && typeof healthFinish === 'function') {
     const was = new Set(healthFails(d).map(x => x.k)),
       fresh = () => healthFails(tmp).filter(x => !was.has(x.k));
     if (fresh().length) {

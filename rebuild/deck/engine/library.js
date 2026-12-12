@@ -569,8 +569,8 @@ function detectStrategy(cmd, d, thin) {
       (THEMES[k].re ? THEMES[k].re.test(plan) : tg.th[k] === 1) &&
       (k !== 'blink' || /whenever (a|another|one or more)|then return/i.test(o))
   );
-  // UP.strat2 (idea strategy2): without play data, keyword noise is dropped and the trigger's own themes lead (engine/strat2.js)
-  if (UP.strat2 && typeof s2Themes === 'function') {
+  // Strategy second pass (idea strategy2): without play data, keyword noise is dropped and the trigger's own themes lead (engine/strat2.js)
+  if (typeof s2Themes === 'function') {
     const t2 = s2Themes(cmd, (tribe ? ['tribal'] : []).concat(themes));
     // (idea noaims): a commander still left with no theme gets the plainest reading of what it is
     return typeof s3Fallback === 'function' ? s3Fallback(cmd, t2, tribe) : {themes: t2, tribe};
@@ -859,7 +859,7 @@ function landTarget(A, d) {
   // judge: it starts from the commander's EDHREC average when its page is loaded, else the starting target.
   if (A.nonland < 40) {
     const E = A.ctx && A.ctx.edh;
-    return UP.edhLands && E && E.lands >= 25 && E.lands <= 45 ? Math.round(E.lands) : null;
+    return E && E.lands >= 25 && E.lands <= 45 ? Math.round(E.lands) : null;
   }
   return Math.max(30, Math.min(42, Math.round(31.5 + 1.6 * A.avg - LAND_RAMP * A.cheapRamp + 0.72 * A.landfall)));
 }

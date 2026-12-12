@@ -128,7 +128,7 @@ function spellMean(cards, d, ctx, vf) {
   cards.forEach(e => {
     const c = typeof e === 'string' ? find(e) : find(e.n),
       q = typeof e === 'string' ? 1 : e.q;
-    if (!c || (tags(c).land && !(UP.tl && tourneyOf(c, d) === 'land'))) return;
+    if (!c || (tags(c).land && tourneyOf(c, d) !== 'land')) return;
     t += (vf ? vf(c) : qualVal(c, d, ctx)) * q;
     n += q;
   });
@@ -329,7 +329,7 @@ function evaluateDeck(d, opt) {
     // UP.s2Syn (idea scoresubject, 7 Dec): without play data, a card in the class the commander's own text names (Auras for
     // Light-Paws, cheap spells that target your creature for Feather; engine/strat2.js s2Fit) fits like a first-aim card, and
     // counts at least UP.s2Syn of a full match however rarely it is played elsewhere (such cards are niche by nature)
-    if (UP.s2Syn && UP.strat2 && !hasE && ctx.cmd && typeof s2Fit === 'function') {
+    if (UP.s2Syn && !hasE && ctx.cmd && typeof s2Fit === 'function') {
       const x = s2Fit(ctx.cmd, c);
       if (x && x.v >= 0.7) return Math.max(f * synQOf(c), AWv[0] * Math.max(synQOf(c), UP.s2Syn));
     }

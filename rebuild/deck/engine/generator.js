@@ -1550,7 +1550,7 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
       if (want) nd.archLast.floor = archTypeFloor(nd, want);
       nd.archLast.budget = archBudget(nd, ownAll || new Set()); // the contract's budget, at every price level
     }
-    // a generated deck starts healthy (owner, 7 Dec; UP.hFin): Fix swaps until every health check passes
+    // a generated deck starts healthy (owner, 7 Dec): Fix swaps until every health check passes
     if (fill && !nd.archRef && typeof healthFinish === 'function') {
       const ho = {own: ownAll || new Set(), keep: (seeds || []).map(c => (typeof c === 'string' ? c : c.n)).concat(combo ? combo.names : [])}, // + the wanted combo's pieces (V4 Phase 05)
         hf = healthFinish(nd, ho),

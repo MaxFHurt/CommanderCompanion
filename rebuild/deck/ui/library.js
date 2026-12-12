@@ -701,7 +701,7 @@ function recsKey(d) {
     Object.keys(EDH.tmap || {}).length,
     S.libV || 0,
     libCount(),
-    UP.str && typeof STRENGTH !== 'undefined' ? [STRENGTH.date, STRENGTH.cmd.size] : 0,
+    typeof STRENGTH !== 'undefined' ? [STRENGTH.date, STRENGTH.cmd.size] : 0,
     BTAGS.v
   ]);
 }
@@ -715,7 +715,7 @@ function dropHolds(d) {
 // you put in; its own card is shown as the one in the deck; the card you took out is shown, marked Replaced. The other rows stay
 // as they were (a card now in the deck is no longer offered elsewhere). The list is worked out again only when asked
 // (Regenerate) or when the deck or its settings change some other way.
-// The power bar's reference builds are kept until Regenerate (UP.fixRef; owner, 22 Nov: "Fix it until Regenerate"): d.refPin
+// The power bar's reference builds are kept until Regenerate (owner, 22 Nov: "Fix it until Regenerate"): d.refPin
 // holds the cards they are worked out from (engine/strength.js strBasis). A swap made with any swap button (keepRecs) keeps
 // it; a new commander, other settings (themes, colours, filters) or cards changed by hand set it again from the deck as it
 // is, as they make a new upgrade list. Undo brings the deck's old pin back with its cards.
@@ -724,7 +724,7 @@ function refPinKey(d) {
   return JSON.stringify([d.commander, d.partner || '', d.aims || [], d.tribe || '', d.colors || [], d.types || [], d.keys || [], !!d.typesMust, !!d.keysMust, d.sets || [], !!d.setsMust]);
 }
 function refPinFor(d) {
-  if (!UP.fixRef || !d || d.format !== 'commander' || !d.commander) return;
+  if (!d || d.format !== 'commander' || !d.commander) return;
   const k = refPinKey(d),
     sig = cardsSig(d),
     P = d.refPin;
@@ -947,7 +947,7 @@ function recsFor(d) {
             const b = evalFor(d);
             if (b) scoreCheck(d, R, {apex: apexFor(d), base: b});
             stickTheme(d, R);
-            if (typeof strengthOn === 'function' && strengthOn(d)) strengthPaths(d, R); // UP.str: the rows from the strength builds
+            if (typeof strengthOn === 'function' && strengthOn(d)) strengthPaths(d, R); // the rows from the strength builds
           } catch (e) {
             console.error(e);
           }

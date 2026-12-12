@@ -384,11 +384,11 @@ function cardLogHtml() {
 // Combos: Commander Spellbook's list, trimmed by the weekly card-data job (tools/build-combos.mjs) and served from the repo's
 // card-data branch. Saved in this browser and refreshed after a week. Without it, everything works; decks just don't
 // show combos or finishing routes.
-// Card strength (UP.str, roadmap 6.1): what every EDHREC bracket of ~950 commanders plays (tools/strength), served from the
-// card-data branch and kept in this browser for a week. Only fetched while UP.str is on; without it the app is unchanged.
+// Card strength (roadmap 6.1): what every EDHREC bracket of ~950 commanders plays (tools/strength), served from the
+// card-data branch and kept in this browser for a week.
 const STRENGTH_URL = 'https://raw.githubusercontent.com/MaxFHurt/Deck-Companion/card-data/strength.json.gz';
 async function loadStrength(force) {
-  if (!UP.str || typeof useStrength !== 'function') return;
+  if (typeof useStrength !== 'function') return;
   try {
     let v = await idb('readonly', st => st.get('strength'));
     if (v && v.j) useStrength(v.j);
@@ -406,7 +406,7 @@ async function loadStrength(force) {
 // one commander's bracket data (strength/<EDHREC page name>.json, about 6 KB), when a deck with that commander is opened
 const STR_CMD_URL = 'https://raw.githubusercontent.com/MaxFHurt/Deck-Companion/card-data/strength/';
 async function loadStrengthCmd(name) {
-  if (!UP.str || typeof useStrengthCmd !== 'function' || !name) return;
+  if (typeof useStrengthCmd !== 'function' || !name) return;
   const slug = strSlug(name);
   if (!slug || STRENGTH.cmd.has(slug)) return;
   try {
@@ -1043,10 +1043,10 @@ function genRun(nd, seeds, ownOnly, ownAll, fill) {
 }
 async function genRun1(nd, seeds, ownOnly, ownAll, fill) {
   // the card strength file is read once at launch: a deck generated before it arrives waits for it (up to 20 s)
-  if (fill && UP.str && !STRENGTH.cards && loadStrength.wait) await Promise.race([loadStrength.wait, new Promise(r => setTimeout(r, 20000))]);
+  if (fill && !STRENGTH.cards && loadStrength.wait) await Promise.race([loadStrength.wait, new Promise(r => setTimeout(r, 20000))]);
   // a deck generated at a price level is finished on the strength scale its power is measured on (strFinish); not for decks
   // of owned cards only or with a dollar budget, whose limits the strength picks don't know (Theme first keeps its theme there)
-  const fin = fill && TIERS[fill] && UP.strGen !== 0 && !ownOnly && !(nd.budget && nd.budget.total) && typeof strFinish === 'function' && UP.str && STRENGTH.cards && nd.format === 'commander';
+  const fin = fill && TIERS[fill] && UP.strGen !== 0 && !ownOnly && !(nd.budget && nd.budget.total) && typeof strFinish === 'function' && STRENGTH.cards && nd.format === 'commander';
   // the scale moves with the commander's page and the deck's themes (an automatic deck takes the page's top themes when it
   // arrives), so both are in place before the deck is built and finished, not swapped in afterwards
   // card strength leans on what a commander's players run, so a commander without play data of its own (built from its

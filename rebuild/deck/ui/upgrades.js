@@ -934,7 +934,7 @@ function slotKinds(d, ps) {
 }
 const SORT_LAB = {impact: 'Biggest impact', engine: 'Recommended order', price: 'Cheapest first'};
 // With card strength on, a Mid or Budget deck's default order is its own build's (what players at that price add first), not
-// the Apex-scale gain the chips show, so it says so (UP.str).
+// the Apex-scale gain the chips show, so it says so.
 function sortLab(k) {
   const d = cur(),
     R = recsFor.v;
@@ -1569,7 +1569,7 @@ function pcChip(p) {
 // Swap gains in power, not raw score points (owner, 1 Nov): the same mapping as the power bar (power = score as a share of this
 // deck's Apex build), so the swaps visibly add up to the next build. Falls back to score before the Apex build is scored.
 function gainTxt(v) {
-  // UP.str: gains are already in power on the strength scale
+  // gains are already in power on the strength scale
   if (typeof strengthOn === 'function' && strengthOn(cur())) {
     const a = Math.abs(v);
     return (v >= 0 ? '+' : '−') + (a >= 10 ? Math.round(a) : a.toFixed(1)) + ' power';
@@ -1620,7 +1620,7 @@ function powGain(d, cut, add, q) {
   const G = upGainFn(d);
   return G ? G(cut, add, q || 1) : null;
 }
-// UP.str: a swap's change in deck power on the strength scale (engine/strength.js)
+// a swap's change in deck power on the strength scale (engine/strength.js)
 function strChip(v) {
   if (v == null) return '';
   const a = Math.abs(v),
@@ -1749,7 +1749,7 @@ function altList(d, s) {
   }
   const R = recsFor(d),
     G = R.str && typeof strGainFn === 'function' ? upGainFn(d) : null,
-    // card strength (UP.str): candidates ranked by strength at the pick's tier, each measured on the power scale as the pick is
+    // card strength: candidates ranked by strength at the pick's tier, each measured on the power scale as the pick is
     val = G ? c => 50 * strValue(c, d, s.t === 'mid' || s.t === 'budget') : R.valOf, // on altsFor's scale (its type and job bonuses)
     skip = R.paths.flatMap(L => Object.values(L.opts).map(o => o.add)),
     L0 = altsFor(d, s.n, {cut: s.cut, val, skip, n: 14, all: !!G}),
@@ -2291,7 +2291,7 @@ function evalFor(d) {
   ].join('#');
   const ar = apexFor(d),
     st = typeof strengthOn === 'function' && strengthOn(d),
-    k2 = key + '#' + (ar ? 'apex' : 'pending') + (st ? '#str' + STRENGTH.date + ':' + STRENGTH.cmd.size : '') + (UP.fixRef && d.refPin ? '#pin' + strHash(JSON.stringify(d.refPin.cards)) : '');
+    k2 = key + '#' + (ar ? 'apex' : 'pending') + (st ? '#str' + STRENGTH.date + ':' + STRENGTH.cmd.size : '') + (d.refPin ? '#pin' + strHash(JSON.stringify(d.refPin.cards)) : '');
   const old = EVC.get(d.id);
   if (old && old.key === k2) return old.v;
   const sim = old && old.base === key && old.v ? old.v.sim : undefined; // same cards: the practice games need not be replayed
@@ -2626,7 +2626,7 @@ function statsHtml(d, A, R, mode) {
   // tier meter: the deck's cards between random playable cards (0) and the Apex build (100), with the best Budget and Mid builds marked
   // Apex progress is deck power: the deck's whole score against the Budget, Mid and Apex reference builds scored the same way
   // (Apex = 100). Card quality alone could put a strong deck below Budget. Before the references are scored, card quality stands in.
-  // UP.str (roadmap 6.1): power by card strength, from replacement level (0) to this deck's Apex build (100), with its own
+  // Roadmap 6.1: power by card strength, from replacement level (0) to this deck's Apex build (100), with its own
   // Budget and Mid builds marked (engine/strength.js)
   // (Owner, 13 Nov: the bar is the deck score against the Apex build's score, so it always agrees with Build stats; strengthPower still drives picks and gains, not this bar.)
   // with card strength the deck score counts it (evalFor, opt.str): the builds it is measured against are the strength builds
@@ -2644,7 +2644,7 @@ function statsHtml(d, A, R, mode) {
     T0r = SRP || (apexFor(d) || {}).tot,
     GR = T0r,
     T0 = refOrder(T0r),
-    // UP.oneRef (owner, 23 Nov): the Apex build is made with the same measure, so 100 is the ceiling; a deck past it after swaps
+    // Owner, 23 Nov: the Apex build is made with the same measure, so 100 is the ceiling; a deck past it after swaps
     // (a different practice-game draw, a card from outside the list) reads 100, Apex level
     pw = e && T0 && T0.apex > 0 ? (UP.oneM ? Math.min(100, (100 * e.exact) / T0.apex) : (100 * e.exact) / T0.apex) : null,
     // deck power is the deck score as a share of this deck's Apex build's score (owner, 30 Oct: "comparing the deck's power to
@@ -3212,7 +3212,7 @@ function popFixRows(d, k, g) {
   );
 }
 // The swaps that fix one alert, best for the deck score first. Worked out when the menu opens.
-// With card strength on (UP.str), the Fix menus for spells (ramp, draw, removal, wipes, curve, ways to win) choose and rank
+// With card strength on, the Fix menus for spells (ramp, draw, removal, wipes, curve, ways to win) choose and rank
 // their swaps by card strength, each shown with its change in deck power, as the upgrade list does; land and mana fixes are
 // still measured with fresh practice games (strength can't see colours or land drops) and marked as such (p.mana).
 const STR_FIX = ['ramp', 'draw', 'removal', 'wipe', 'curve', 'wins'];

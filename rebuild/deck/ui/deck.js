@@ -767,7 +767,7 @@ function upPanel(d, A, mode) {
     // Sort: by how much each upgrade raises the deck score (the default), the engine's own ranking, or cheapest first.
     {
       const so = S.upSort || 'impact',
-        // with card strength (UP.str) each row carries its rank at every tier: the deck's own tier orders the list
+        // with card strength each row carries its rank at every tier: the deck's own tier orders the list
         imp = L =>
           // Apex decks: the gain the chips show (the Apex build takes its biggest gains first anyway)
           R.str && L.rk && (d.tier === 'mid' || d.tier === 'budget') && L.rk[d.tier] != null

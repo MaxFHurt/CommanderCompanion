@@ -1054,7 +1054,7 @@ function manaBaseFix(d, o) {
 }
 function healthFinish(d, o) {
   o = o || {};
-  if (!UP.hFin || d.format !== 'commander' || !find(d.commander)) return [];
+  if (d.format !== 'commander' || !find(d.commander)) return [];
   const own = o.own || new Set(),
     keep = new Set([...CORE, ...(o.keep || []).map(norm), ...((d.contract && d.contract.required) || []).map(norm)]),
     out = [],

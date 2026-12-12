@@ -1,4 +1,4 @@
-// ===== Strategy second pass (idea strategy2, owner approved 6 Dec; UP.strat2, off by default) =====
+// ===== Strategy second pass (idea strategy2, owner approved 6 Dec) =====
 // A closer reading of what a commander's own text asks for, used only while the commander has little or no play data (with
 // data its players' themes lead, as before). Three parts, all read from the words on the card, no per-commander table:
 //   1. s2Options: a strategy option stops leading when the commander's trigger does not really set up that plan. A cast trigger
