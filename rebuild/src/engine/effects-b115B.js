@@ -9,7 +9,7 @@
 //   - "Target black or green creature gains haste …": the colour pair goes into the target scope (requirements.js reads it)
 //   - damage shields with a limit: "to creatures you control", "to you … by attacking creatures", "all damage target creature would deal"
 //   - "this deals N damage to any other target"
-import { locateCardInGame, definitionFor, moveCard, compileEffectText } from './effects.js';
+import { locateCardInGame, definitionFor, moveCard, compileEffectText, cardMatchesFilter } from './effects.js';
 import { effectivePower, effectiveToughness } from './combat.js';
 
 const NUM = '(a|an|one|two|three|four|five|six|seven|\\d+)';
@@ -20,7 +20,7 @@ const TYPES = 'creature|artifact|enchantment|land|permanent|planeswalker';
 const COLORS = 'white|blue|black|red|green';
 
 /** Quick test used by the hook so the reader only runs on the wordings it knows. */
-export const QUICK_B115B = /^(?:(?:destroy|exile) all nonbasic lands|sacrifice all [a-z]+ you control|exile all cards from (?:all graveyards|your hand)|put (?:a|an|one|two|three|\d+) [+-]\d+\/[+-]\d+ counters? on each attacking creature|return (?:two|three|four|\d+) [a-z]+ you control to their owner'?s? hands?|(?:target opponent|target player) exiles? (?:a|an) [a-z]+ they control|exile (?:a|an) (?:land|creature|artifact|enchantment|permanent) you control|tap [^.]{1,40} unless you pay|target (?:white|blue|black|red|green) or (?:white|blue|black|red|green) creature|prevent all damage that would be dealt (?:this turn )?to (?:creatures you control|you (?:this turn )?by attacking creatures)|prevent all damage target creature would deal this turn|[^.]{1,40} deals \w+ damage to any other target|that player discards all the cards in their hand|return [^.]{1,40} and another target creature to their owners'? hands|[^.]{1,40} can'?t be blocked this turn except by creatures with haste|double its power and toughness until end of turn|at the beginning of that turn'?s end step, you lose the game|counter it unless that player pays)/i;
+export const QUICK_B115B = /^(?:(?:destroy|exile) all nonbasic lands|sacrifice all [a-z]+ you control|exile all cards from (?:all graveyards|your hand)|put (?:a|an|one|two|three|\d+) [+-]\d+\/[+-]\d+ counters? on each attacking creature|return (?:two|three|four|\d+) [a-z]+ you control to their owner'?s? hands?|(?:target opponent|target player) exiles? (?:a|an) [a-z]+ they control|exile (?:a|an) (?:land|creature|artifact|enchantment|permanent) you control|tap [^.]{1,40} unless you pay|[^.]{1,40} gains shroud until end of turn and doesn'?t untap during your next untap step|prevent the next \w+ damage that would be dealt to target player or planeswalker this turn|return that card to its owner'?s hand at the beginning of the next end step|return (?:it|them) to your hand at the beginning of the next end step|target (?:player|opponent) sacrifices an attacking creature|target (?:white|blue|black|red|green) or (?:white|blue|black|red|green) creature|prevent all damage that would be dealt (?:this turn )?to (?:creatures you control|you (?:this turn )?by attacking creatures)|prevent all damage target creature would deal this turn|[^.]{1,40} deals \w+ damage to any other target|that player discards all the cards in their hand|return [^.]{1,40} and another target creature to their owners'? hands|[^.]{1,40} can'?t be blocked this turn except by creatures with haste|double its power and toughness until end of turn|at the beginning of that turn'?s end step, you lose the game|counter it unless that player pays)/i;
 
 export function compileB115B(c, reqCount = 0, sourceName = 'This card') {
   const t = String(c || '').trim().replace(/\.$/, '');
@@ -49,6 +49,9 @@ export function compileB115B(c, reqCount = 0, sourceName = 'This card') {
   // "tap this creature unless you pay 1 life." (Carnophage, Sangrophage): the same pair as "sacrifice this creature unless you pay"
   if ((m = t.match(new RegExp(`^tap ${self} unless you pay ${NUM} life$`, 'i'))) && n(m[1]) != null)
     return { effects: [{ kind: 'may-pay', cost: '', lifeCost: n(m[1]), skip: 1, invert: true }, { kind: 'tap', bind: 'sourceId' }], requirements: [] };
+  // "tap this creature unless you pay {3}." / "{E}" (Heavyweight Demolisher, Electrozoa): the mana or energy cost, as "sacrifice … unless you pay" has it
+  if ((m = t.match(new RegExp(`^tap ${self} unless you pay ((?:\\{[^}]+\\})+)$`, 'i'))))
+    return { effects: [{ kind: 'may-pay', cost: m[1], lifeCost: 0, skip: 1, invert: true }, { kind: 'tap', bind: 'sourceId' }], requirements: [] };
   // "Target black or green creature gains haste until end of turn." (Rage Weaver, Sootstoke Kindler): read as "target creature …", then
   // the target's scope gets the colour pair (requirements.js checks "target red or green creature" against the card's colours)
   if ((m = t.match(new RegExp(`^target (${COLORS}) or (${COLORS}) creature (gains|gets) (.+)$`, 'i')))) {
@@ -73,6 +76,25 @@ export function compileB115B(c, reqCount = 0, sourceName = 'This card') {
     const bind = `target${reqCount}`;
     return { effects: [{ kind: 'b115B-damage-other', amount: n(m[1]), bind, sourceName }], requirements: [{ kind: 'target', bind, scope: 'any other target', label: 'any other target' }] };
   }
+  // "Return that card to its owner's hand at the beginning of the next end step." (Liesa, Tiana): the card that just went to the graveyard, if it is still there then
+  if (/^return that card to its owner'?s hand at the beginning of the next end step$/i.test(t))
+    return { effects: [{ kind: 'delay', when: { event: 'end-step', whose: 'any', sameTurn: true }, effects: [{ kind: 'move-zone', bind: 'eventCard', to: 'hand', fromZone: 'graveyard' }], requirements: [] }], requirements: [] };
+  // "Return it to your hand at the beginning of the next end step." (Cauldron Dance, Swift Warkite): the creature just put onto the battlefield, read as the "to its owner's hand" wording is
+  if (/^return (?:it|them) to your hand at the beginning of the next end step$/i.test(t))
+    return { effects: [{ kind: 'delay', when: { event: 'end-step', whose: 'any', sameTurn: true }, effects: [{ kind: 'bounce-ids', fromBind: '__recent' }], requirements: [] }], requirements: [] };
+  // Wing Shards, Dispense Justice: the player picks which attacking creature (the same choice a sacrifice effect asks)
+  if ((m = t.match(/^target (player|opponent) sacrifices an attacking creature(?: of their choice)?$/i)))
+    return chosenMove({ to: 'sacrifice', who: m[1].toLowerCase() === 'opponent' ? 'target-opponent' : 'target-player', amount: 1, filter: 'creature|attacking', reqCount, sacrifice: true });
+  // "Prevent the next 1 damage that would be dealt to target player or planeswalker this turn." (Noble Vestige, Wandering Mage): read as "any target", narrowed in the scope
+  if ((m = t.match(/^prevent the next (\w+) damage that would be dealt to target player or planeswalker this turn$/i))) {
+    const inner = compileEffectText(`Prevent the next ${m[1]} damage that would be dealt to any target this turn.`, { sourceName });
+    const rq = inner.requirements || [];
+    if (!inner.supported || rq.length !== 1 || rq[0].kind !== 'target' || !/^any target$/i.test(rq[0].scope || '')) return null;
+    return { effects: inner.effects, requirements: [{ ...rq[0], scope: 'target player or planeswalker', label: 'target player or planeswalker' }] };
+  }
+  // Homarid Warrior, Deep Spawn: "this creature gains shroud until end of turn and doesn't untap during your next untap step"
+  if (new RegExp(`^${self} gains shroud until end of turn and doesn'?t untap during your next untap step$`, 'i').test(t))
+    return { effects: [{ kind: 'grant-keyword', bind: 'sourceId', keyword: 'shroud', enabled: true, expires: 'cleanup' }, { kind: 'skip-untap', bind: 'sourceId' }], requirements: [] };
   // Shocker, Barbed Shocker: "that player discards all the cards in their hand, then draws that many cards" (the player the trigger names)
   if (/^that player discards all the cards in their hand$/i.test(t))
     return { effects: [{ kind: 'discard-hand', scope: 'you', countBind: 'thatMany', forPlayerBind: 'eventPlayer', b115B: true }], requirements: [] };
@@ -103,12 +125,12 @@ export function thenBridgeB115B(pieces, compiled) {
     compiled[1] = { effects: [{ kind: 'draw', scope: 'you', amount: { kind: 'binding', bind: 'thatMany' }, forPlayerBind: 'eventPlayer' }], requirements: [], unsupported: [] };
 }
 
-function chosenMove({ to, who, amount, filter, reqCount }) {
-  const requirements = [], eff = { kind: 'b115B-chosen-move', to, amount, filter, scope: 'you' };
+function chosenMove({ to, who, amount, filter, reqCount, sacrifice = false }) {
+  const requirements = [], eff = { kind: 'b115B-chosen-move', to: sacrifice ? 'graveyard' : to, amount, filter, scope: 'you', ...(sacrifice ? { sacrifice: true } : {}) };
   let pb = null;
   if (who !== 'you') { pb = `player${requirements.length + reqCount}`; requirements.push({ kind: 'player', bind: pb, scope: who === 'target-opponent' ? 'opponent' : 'player', label: who === 'target-opponent' ? 'Target opponent' : 'Target player' }); eff.playerBind = pb; }
   const bind = `cards${requirements.length + reqCount}`;
-  requirements.push({ kind: 'card-selection', bind, scope: who === 'you' ? 'you' : 'target', filter, amount, playerBind: pb, label: `Choose ${filter} to ${to === 'hand' ? 'return' : 'exile'}` });
+  requirements.push({ kind: 'card-selection', bind, scope: who === 'you' ? 'you' : 'target', filter, amount, playerBind: pb, label: `Choose ${filter.split('|')[0]} to ${to === 'hand' ? 'return' : sacrifice ? 'sacrifice' : 'exile'}` });
   eff.bind = bind;
   return { effects: [eff], requirements };
 }
@@ -147,8 +169,9 @@ export function applyB115B(game, controllerId, effect, bindings, notes, emit) {
       for (const id of ids) {
         const hit = locateCardInGame(game, id);
         if (!hit || hit.zone !== 'battlefield' || (hit.card.controllerId || hit.player?.playerId) !== pid) continue;
-        moveCard(game, id, effect.to, { onEvent: emit });
-        notes.push(`${p?.displayName || 'A player'} ${effect.to === 'hand' ? 'returns' : 'exiles'} ${nameOf(hit.card)}.`);
+        if (effect.filter && !cardMatchesFilter(game, hit.card, effect.filter)) continue;
+        moveCard(game, id, effect.to, { onEvent: emit, ...(effect.sacrifice ? { moveReason: 'sacrifice' } : {}) });
+        notes.push(`${p?.displayName || 'A player'} ${effect.sacrifice ? 'sacrifices' : effect.to === 'hand' ? 'returns' : 'exiles'} ${nameOf(hit.card)}.`);
         moved++;
       }
       bindings.movedThisWay = moved;

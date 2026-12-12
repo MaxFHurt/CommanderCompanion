@@ -3907,9 +3907,9 @@ function compileEffectTextUncachedInner(text, { sourceName = 'Effect', allowGuid
       continue;
     }
     // Brainstorm: "Draw three cards, then put two cards from your hand on top of your library in any order."
-    const storm = clause.match(/^Draw (two|three|four|\d+) cards?,? then put (one|two|three|a|\d+) cards? from your hand on top of your library in any order\.?$/i);
-    if (storm) {
-      const bind = `brainstorm${parts.length}`, draw = numberFromText(storm[1]), put = numberFromText(storm[2]) ?? 1;
+    const storm = clause.match(/^Draw (a|one|two|three|four|\d+) cards?,? then put (one|two|three|a|\d+) cards? from your hand on top of your library( in any order)?\.?$/i);
+    if (storm && (storm[3] || /^(?:one|a|1)$/i.test(storm[2]))) {   // b115B: one card needs no "in any order" (Conch Horn, Survivor of the Unseen)
+      const bind = `brainstorm${parts.length}`, draw = /^(?:a|one)$/i.test(storm[1]) ? 1 : numberFromText(storm[1]), put = numberFromText(storm[2]) ?? 1;
       parts.push({ effects: [{ kind: 'draw', scope: 'you', amount: draw }, { kind: 'hand-to-top', bind }], requirements: [{ kind: 'brainstorm', bind, draw, put, label: `put ${put} back` }], unsupported: [] });
       continue;
     }
@@ -4103,6 +4103,7 @@ function compileEffectTextUncachedInner(text, { sourceName = 'Effect', allowGuid
       // Phase 14: "Untap target attacking creature … Gain control of that creature" (Disharmony): "that creature" after the only
       // target an earlier instruction acted on is that target.
       // (bind-less effects are handled below)
+      else if (e.kind === 'tap' && at > 0 && merged.effects[at - 1].kind === 'skip-untap' && merged.effects[at - 1].bind === 'sourceId') e.bind = 'sourceId';   // b115B: Homarid Warrior "… doesn't untap during your next untap step. Tap it."
       else if (e.kind === 'remove-from-combat' && e.bind === 'eventCard' && at > 0 && merged.effects[at - 1].bind === '__attached') e.bind = '__attached';   // "tap enchanted creature and remove it from combat"
       else if (e.bind === 'thatCard' && creatureTargets.length === 1 && merged.effects.slice(0, at).some(x => x.bind === creatureTargets[0].bind) && /\bthat creature\b/i.test(raw)) e.bind = creatureTargets[0].bind;
       else if (made >= 0 && made < at && !creatureTargets.length && /^(?:counter|pump|grant-keyword|animate|combat-restriction|attach|tap|untap)$/.test(e.kind)) e.bind = '__lastMade';

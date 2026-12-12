@@ -229,4 +229,55 @@ section('Nether Void: counter it unless that player pays');
   const r = comp('counter it unless that player pays {3}.'); check('compiles like "counter that spell unless …"', r.supported && r.effects.some(e => e.kind === 'unless-pays' && e.cost === '{3}') && r.effects.some(e => e.kind === 'counter-event-spell'), JSON.stringify(r.effects));
 }
 
+section('tap unless you pay {3} / {E}; Conch Horn; Liesa; Wing Shards');
+{
+  for (const [txt, cost] of [['tap this creature unless you pay {3}.', '{3}'], ['tap this creature unless you pay {E}.', '{E}']]) {
+    const r = comp(txt); check(`${cost}: may-pay (inverted) then tap`, r.supported && r.effects[0].kind === 'may-pay' && r.effects[0].cost === cost && r.effects[0].invert && r.effects[1].kind === 'tap', JSON.stringify(r.effects));
+  }
+  const r = comp('Draw two cards, then put a card from your hand on top of your library.');
+  check('draw two then put one back (brainstorm choice, one card)', r.supported && r.requirements[0]?.kind === 'brainstorm' && r.requirements[0].put === 1 && r.requirements[0].draw === 2, JSON.stringify(r.requirements));
+  check('two cards back without "in any order" stays by hand', !comp('Draw two cards, then put two cards from your hand on top of your library.').supported);
+}
+{ // Liesa: the creature that died returns to hand at the next end step, but only if it is still in the graveyard
+  const r = comp("return that card to its owner's hand at the beginning of the next end step.", 'Liesa');
+  for (const stays of [true, false]) {
+    const t = base(); const dead = mk(t, 0, 'graveyard', SC('Fallen', 'Creature — Bear', '', { p: 1, t: 1 }));
+    applyEffects(t.game, PID(t), r.effects, { sourceId: null, eventCard: dead.instanceId });
+    if (!stays) moveCard(t.game, dead.instanceId, 'exile');
+    const rows = queueTriggers(t.game, { type: 'end-step', playerId: PID(t) });
+    check('a delayed trigger comes due at the end step', rows.length === 1);
+    applyEffects(t.game, PID(t), rows[0].compiled.effects, { sourceId: null });
+    check(stays ? 'still in the graveyard: back in hand' : 'exiled meanwhile: stays exiled', stays ? inZone(t, 0, 'hand', dead) : inZone(t, 0, 'exile', dead));
+  }
+}
+{ // Wing Shards: only an attacking creature can be chosen
+  const t = base(); const atk = mk(t, 1, 'battlefield', SC('Atk', 'Creature — Bear', '', { p: 2, t: 2 })), idle = mk(t, 1, 'battlefield', SC('Idle', 'Creature — Bear', '', { p: 2, t: 2 }));
+  t.game.combatState = { attackers: [{ instanceId: atk.instanceId }] };
+  const r = comp('Target player sacrifices an attacking creature of their choice.'); check('player target then selection of attacking creatures', r.supported && r.requirements[1].filter === 'creature|attacking', JSON.stringify(r.requirements));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: t.P(1).playerId, [r.requirements[1].bind]: [idle.instanceId] });
+  check('a non-attacking creature is not accepted', has(t, 1, idle) && has(t, 1, atk));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: t.P(1).playerId, [r.requirements[1].bind]: [atk.instanceId] });
+  check('the attacker is sacrificed', !has(t, 1, atk) && inZone(t, 1, 'graveyard', atk));
+}
+
+section('Noble Vestige: prevent the next 1 damage to target player or planeswalker');
+{
+  const r = comp('Prevent the next 1 damage that would be dealt to target player or planeswalker this turn.'); check('compiles', r.supported && r.requirements[0].scope === 'target player or planeswalker', JSON.stringify(r.requirements));
+  const t = base(); const pw = mk(t, 1, 'battlefield', SC('Jace', 'Legendary Planeswalker — Jace')), cr = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const ids = candidatesFor(t.game, r.requirements[0], t.P(0), null).map(o => o.id);
+  check('players and planeswalkers are legal, creatures are not', ids.includes(t.P(1).playerId) && ids.includes(pw.instanceId) && !ids.includes(cr.instanceId), JSON.stringify(ids));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: t.P(1).playerId });
+  const dmg = comp('Test Card deals 3 damage to any target.'); const l0 = t.P(1).life;
+  applyEffects(t.game, PID(t), dmg.effects, { sourceId: null, target0: t.P(1).playerId });
+  check('one of three damage is prevented', t.P(1).life === l0 - 2, `${l0} -> ${t.P(1).life}`);
+}
+
+section('Homarid Warrior: shroud, does not untap, tap it');
+{
+  const t = base(); const src = mk(t, 0, 'battlefield', SC('Homarid Warrior', 'Creature — Homarid Warrior', '', { p: 2, t: 2 })); src.tapped = false;
+  const r = comp("This creature gains shroud until end of turn and doesn't untap during your next untap step. Tap it.", 'Homarid Warrior'); check('compiles', r.supported, JSON.stringify(r.unsupported));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: src.instanceId });
+  check('it is tapped, has shroud and will skip its next untap', !!src.tapped && (src.temporaryEffects || []).some(e => e.keyword === 'shroud') && JSON.stringify(src).includes('untap'), JSON.stringify(src.temporaryEffects));
+}
+
 done();
