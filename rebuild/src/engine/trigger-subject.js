@@ -59,7 +59,7 @@ export function parseSubject(phrase, definition) {
   // The controller can also come after the "with …" part: "a creature with power 4 or greater you control" is rare; try again.
   if (!out.controller && (m = s.match(/\s+(?:you control)$/i))) { out.controller = 'you'; s = s.slice(0, m.index); }
   if (!out.chosenType && (m = s.match(/\s+of the chosen type$/i))) { out.chosenType = true; s = s.slice(0, m.index); }
-  for (const word of s.split(/\s+(?:or|and\/or)\s+|,\s*/i).map(w => w.trim()).filter(Boolean)) {
+  for (const word of s.split(/\s+(?:or|and\/or)\s+|,\s*(?:or\s+|and\/or\s+)?/i).map(w => w.trim()).filter(Boolean)) {
     const words = word.split(/\s+/);
     const noun = words.pop();
     for (const adj of words) {

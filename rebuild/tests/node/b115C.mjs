@@ -478,5 +478,14 @@ section('a card put into your graveyard from your library triggers itself');
   check('put into the graveyard from the battlefield: not triggered', (t2.game.pendingTriggers || []).filter(x => x.sourceId === d.instanceId).length === 0);
 }
 
+
+section('Oxford-comma subjects ("a Frog, Rabbit, Raccoon, or Squirrel you control")');
+{
+  const r = rig('Whenever another Frog, Rabbit, Raccoon, or Squirrel you control enters', { type: 'Creature — Frog' });
+  const ent = (c, ctl) => ({ type: 'enters-battlefield', sourceId: c.instanceId, controllerId: ctl, typeLine: 'Creature — Squirrel' });
+  const sq = bear(r.t, 0, '', 'Creature — Squirrel'), sq2 = bear(r.t, 1, '', 'Creature — Squirrel'), bearC = bear(r.t, 0);
+  check('my Squirrel enters: fires; an opponent\'s: no; a Bear: no', r.fire(ent(sq, P0(r.t))) === 1 && r.fire(ent(sq2, P1(r.t))) === 0 && r.fire({ ...ent(bearC, P0(r.t)), typeLine: 'Creature — Bear' }) === 0);
+}
+
 //@@TESTS@@
 done();
