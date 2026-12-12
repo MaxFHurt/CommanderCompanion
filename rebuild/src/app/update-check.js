@@ -29,7 +29,34 @@ async function latestVersion() {
   }
 }
 
-function reloadNow(version) {
+// The service worker serves the app from the running release's cache (sw.js), so a reload only shows the new release once
+// the new worker has installed it and taken over. Ask it to check now and wait for that (or for a minute at most).
+function newWorkerReady() {
+  const sw = navigator.serviceWorker;
+  if (!sw || !sw.controller) return Promise.resolve(true);
+  return new Promise(resolve => {
+    const done = ok => { clearTimeout(timer); sw.removeEventListener('controllerchange', onChange); resolve(ok); };
+    const onChange = () => done(true);
+    const timer = setTimeout(() => done(false), 60 * 1000);
+    sw.addEventListener('controllerchange', onChange);
+    sw.getRegistration()
+      .then(async reg => {
+        if (!reg) return done(true);
+        await reg.update();
+        // No new worker on its way: the one in charge already serves the newest release.
+        if (!reg.installing && !reg.waiting) done(true);
+      })
+      .catch(() => done(true));
+  });
+}
+
+let waiting = false;
+async function reloadNow(version) {
+  if (waiting) return;
+  waiting = true;
+  const ready = await newWorkerReady();
+  waiting = false;
+  if (!ready) return; // still downloading: the next check tries again
   // Never reload twice for the same build, so a mismatched stamp cannot cause a loop.
   try {
     if (sessionStorage.getItem(RELOADED_FOR) === version) return;

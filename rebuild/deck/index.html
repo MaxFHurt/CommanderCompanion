@@ -496,9 +496,25 @@ window.BUILD = 232; window.VERSION = '1.0.1';   // Version 0.9 from build 145 (o
   function check(){
     if (Date.now() - last < 120000) return; last = Date.now();
     fetch('version.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(v){
-      if (v && v.build > window.BUILD && !new RegExp('[?&]b=' + v.build + '(&|$)').test(location.search)) location.replace(location.pathname + '?b=' + v.build);
+      if (v && v.build > window.BUILD && !new RegExp('[?&]b=' + v.build + '(&|$)').test(location.search)) whenNewWorker(function(){ location.replace(location.pathname + '?b=' + v.build); });
     }).catch(function(){});
   }
+  // The service worker (../sw.js, 1.0.2) serves the app from the running release's cache: wait until the new release's
+  // worker has installed it and taken over before reloading (a minute at most; the next check tries again).
+  var waiting = false;
+  function whenNewWorker(go){
+    var sw = navigator.serviceWorker;
+    if (!sw || !sw.controller) return go();
+    if (waiting) return; waiting = true;
+    var fin = function(ok){ if (!waiting) return; waiting = false; clearTimeout(t); sw.removeEventListener('controllerchange', yes); if (ok) go(); else last = 0; };
+    var yes = function(){ fin(true); }, t = setTimeout(function(){ fin(false); }, 60000);
+    sw.addEventListener('controllerchange', yes);
+    sw.getRegistration().then(function(reg){
+      if (!reg) return fin(true);
+      return reg.update().then(function(){ if (!reg.installing && !reg.waiting) fin(true); });
+    }).catch(function(){ fin(true); });
+  }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('../sw.js').catch(function(){});
   check(); document.addEventListener('visibilitychange', function(){ if (!document.hidden) check(); });
 })();
 </script>

@@ -12,12 +12,15 @@ const SKIP_FILE = /\.(md|txt|py|mjs\.map)$|^\.|^--/;
 // Skin art (tools/skin-assets.py): only the shared pieces and the free Amethyst palette install with the app; the other
 // palettes download when their playmat is chosen and the service worker keeps them then (sw.js, SKIN cache).
 const LAZY = /^assets\/skin\/(?!shared\/|amethyst\/)/;
+// Never run by the installed app (1.0.2): the Deck Builder's readable sources and the data files bundled into app.min.js /
+// engine.min.js (?dev=1 loads them, online only), the V4 planning folder.
+const NOT_RUN = /^(deck\/(engine|ui)\/|deck\/(data|lists|plan-facts)\.js$|deck\/files\.json$|V4\/)/;
 const files = [];
 (function walk(dir) {
   for (const name of readdirSync(dir)) {
     const full = join(dir, name), rel = relative(root, full).split('\\').join('/');
     if (statSync(full).isDirectory()) { if (!SKIP_DIR.has(name) && rel !== 'deck/tools') walk(full); continue; }
-    if (SKIP_FILE.test(name) || LAZY.test(rel) || rel === 'precache.json' || rel === 'sw.js') continue;
+    if (SKIP_FILE.test(name) || LAZY.test(rel) || NOT_RUN.test(rel) || rel === 'precache.json' || rel === 'sw.js') continue;
     files.push(rel);
   }
 })(root);
