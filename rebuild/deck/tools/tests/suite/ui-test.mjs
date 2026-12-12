@@ -1186,10 +1186,10 @@ if (RUN('UI-B126-01')) { try { if (SHARD) await RESET();
 // 76. Build 126: a Build stats tab between Decklist and Upgrades holds the deck analysis; Upgrades keeps the deck score and Apex
 // progress at the top, then the upgrades. Both show the score and the progress bar.
 const b126 = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'stats'; render(); await recsReady(d); render();
-  const tabs = [...document.querySelectorAll('.tabs [data-act="tab"]')].map(b => b.dataset.v), st = document.querySelector('#statscroll'), out = {order:tabs.indexOf('list') + 1 === tabs.indexOf('stats') && tabs.indexOf('stats') + 1 === tabs.indexOf('up')};
+  const tabs = [...document.querySelectorAll('.tabs [data-act="tab"]')].map(b => b.dataset.v).filter(v => v !== 'find'), st = document.querySelector('#statscroll'), out = {order:tabs.indexOf('list') + 1 === tabs.indexOf('stats') && tabs.indexOf('stats') + 1 === tabs.indexOf('up')};
   out.statsHas = !!(st && st.querySelector('.statbar') && st.querySelector('.hline'));   /* 0.9.29: health is one line */ out.statsNoMeter = !!(st && !st.querySelector('.tmeter'));   /* 0.9.20: the meter moved to Upgrades (owner 26 Oct) */ S.tab = 'up'; render(); const up = document.querySelector('#upscroll');
   out.upHas = !!(up && up.querySelector('.statbar') && up.querySelector('.tmeter')); out.upNoHealth = !(up && up.querySelector('.hgrid')); out.paths = !!(up && up.querySelector('.paths')); return out; });
-T('UI-B126-01', 'Build stats tab sits between Decklist and Upgrades with the analysis (score, health; no Apex progress since 0.9.20); Upgrades shows the score and Apex progress, then the upgrades', Object.values(b126).every(v => v === true), JSON.stringify(b126));
+T('UI-B126-01', 'Build stats tab sits between Decklist and Upgrades (Card search may sit next to Decklist, 12 Dec) with the analysis (score, health; no Apex progress since 0.9.20); Upgrades shows the score and Apex progress, then the upgrades', Object.values(b126).every(v => v === true), JSON.stringify(b126));
 } catch (e) { QUIET = false; T('UI-B126-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B127-01')) { try { if (SHARD) await RESET();
 // 77. Build 127: upgrade sheets. One upgrade at a time as four cards (your card, Budget, Mid, Apex) with picture, score change and
