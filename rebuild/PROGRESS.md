@@ -88,6 +88,49 @@ tokens made "that many"/X times lacking their type. Idea posted: ideas/thatmanyc
   game 282/282, b113 168/168 (Galvanize moved to b114 on a 4/4), practice 25/25, smoke 6/6, tracker 20/20, rules-server 27/27,
   rewards pass, soak 40 x3 0 problems. Full audit compared both ways with the baseline. freeze-check ok (Phase 14 allowance).
 
+## Phase 15 interface fixes, chunk 6: device suite in the release run (9 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
+
+No card automation change. tools/suites.sh runs tests/devices_ui.py (8 phone/iPad profiles, ~12 min) whenever game or Deck
+Builder screens change and prints its result with the other browser suites. The suite reads 679/679: the phone game board's keys,
+the Table Tracker's player cards and End Turn's corner overlap are listed in devices_ui.py KNOWN and reported as known items,
+not failures, until the owner decides on a bigger phone layout (delete an entry when its fix lands). The Tracker's life number is
+no longer compared with the round - / + keys beside it in the even-rows check.
+
+## Phase 15 interface fixes, chunk 5: iPad space (9 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
+
+No card automation change. On an iPad (and windows at least 1000x700) the home screen, mode select, Player setup and Profile grow
+past the phone-sized cap (styles/skin-routes.css section 10; home about a quarter bigger). Dialogs keep their size: they already
+fill an iPad, and growing them threw off short panels (align_check). The "narrow Deck Builder on a sideways phone" in the audit was the
+device suite counting the notch twice (Safari's 734 px viewport plus home-screen insets); tests/devices_ui.py now uses the real
+home-screen size for the iPhone 15 Pro (852x393 / 393x852) and the Deck Builder fills the width between the notch areas.
+Device suite 660/679: what is left is the dense game board and Table Tracker cards on phones (layout change, owner's call).
+
+## Phase 15 interface fixes, chunk 3: one set of names (8 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
+
+No card automation change. Deck Builder top bar on phones reads My Decks and Buy List, as on the app home (was Decks, Buy;
+My Decks takes two lines upright, keys in a row equally tall). Mode select's Guided Play key says Guided Play (was Fully Guided).
+Back (screens) and Close (dialogs) already follow one rule; the Deck Builder's arrows go with the look (chunk 4).
+
+## Phase 15 interface fixes, chunk 2: tap sizes (8 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
+
+No card automation change. On touch screens every menu key, row and field on the game side keeps at least 36 px (they shrank
+to 24-31 px on phones held sideways; never below their own size, so iPads are unchanged), the Table Tracker's top keys too.
+The board's keys, Back, What's new and other small pieces keep their look and reach a 36 px tap area with an invisible margin
+(styles/skin-routes.css section 9). Deck Builder: acting chips 32 px plus a 3 px margin, Health line and title key 36 px
+(deck/cc-v3-deck.css). tests/devices_ui.py measures the real tap area (scrolls each small key into view and probes 17.5 px
+either side; keys under a dialog, inline text links and the rotate gate's covered screen are skipped; chips and the two jewels
+are left out of the even-row check). Left for a layout change: the game board's packed keys and the Table Tracker's player
+cards on phones. Game UI suites, align_check (0 misses) and Deck Builder UI checks pass.
+
+## Phase 15 interface fixes, chunk 1: layout bugs (8 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
+
+No card automation change. Deck Builder: the top bar fits a 320 px phone upright (thinner key edges, smaller labels; Home no
+longer runs into Build) and the deck tabs take a second row instead of running off an iPhone SE held sideways (deck/cc-v3-deck.css).
+Game side: dialogs (Settings, Help, Profile tools ...) size themselves inside the notch and home-bar margins (styles/skin-routes.css).
+tests/devices_ui.py: iPhone SE (3rd gen) and the first SE added, DEVICES env picks a subset, and four misreads fixed (sticky bars
+further down a page, display: contents, overflow-x: clip, folded sections). Layout checks all pass on 8 profiles; tap sizes and
+even rows are chunk 2.
+
 ## Strategy follow-ups on for 1.0, re-cast targets floor (7 Dec, branch claude/project-thread-ej8u4p, not live)
 
 Owner, 7 Dec 10:15 UTC "Both on for 1.0": UP.strat3 1 (idea noaims: commanders still unread without play data; held-out commanders 8.1 -> 8.8 top player cards found) and UP.s2Syn 0.75 (idea scoresubject: the score counts the commander's own card class; Feather 76 -> 82, Zada 73 -> 81). UP.rcMin 6 (generator.js buildPlanG): a deck aimed at the re-cast plan keeps at least six cheap creatures worth replaying; v4reg S02-b reads 8 (was 5), S02-a 9.

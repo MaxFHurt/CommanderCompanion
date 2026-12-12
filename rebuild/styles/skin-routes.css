@@ -124,7 +124,10 @@
 
 /* ── 6. Dialogs: the same stack inside the modal ──────────────────────────────── */
 .modal--route .modal__panel {
-  --u: min(0.0703rem, calc((100vw - 3.4rem) / var(--W)), calc((100dvh - 2rem) / var(--H)));
+  /* the modal's padding keeps clear of the notch and home bar (safe areas), so the scale fits what is left (Phase 15: Settings ran
+     under the notch on an iPhone held sideways) */
+  --u: min(0.0703rem, calc((100vw - max(1.6rem, var(--safe-l)) - max(1.6rem, var(--safe-r)) - 0.2rem) / var(--W)),
+    calc((100dvh - max(1rem, var(--safe-t)) - max(1rem, var(--safe-b))) / var(--H)));
   display: flex; flex-direction: column; align-items: center; gap: calc(12 * var(--u));
   width: calc(var(--W) * var(--u)); max-width: 100%; max-height: 100%; height: auto;
 }
@@ -424,3 +427,32 @@
 .route-panel .combat-row .chip, .route-panel .block-row .chip { min-height: 3.6rem; }
 .route-panel .combat-row .card--thumb { --card-h: 5rem; }
 .route-panel .icon-btn, .route-panel .stepper .icon-btn { white-space: nowrap; min-width: 4.4rem; }
+
+/* ── 9. Touch sizes (Phase 15, 8 Dec) ──────────────────────────────────────────────
+ * The screens scale with the window, so on a phone held sideways the art's 36 px keys shrink to 24-31 px. On touch screens
+ * every menu key, row and field keeps at least 36 px (the nine-slice art stretches). In a game the board's keys are fixed in
+ * the chassis art, so they keep their look and gain an invisible margin to tap instead. */
+@media (pointer: coarse) {
+  /* never below each piece's own minimum (3.6rem is 50 px on an iPad), only raised where the window shrinks it */
+  .btn, .btn-frame, .route-panel .option, .route-panel .field input, .route-panel input.input, .route-panel .field select { min-height: max(3.6rem, 36px); }
+  .btn--small { min-height: max(3rem, 36px); }
+  .route-panel .chip { min-height: max(3.2rem, 36px); }
+  .tp__statuses { min-height: 36px; }
+  .route-panel .mat-thumb { height: max(3.6rem, 36px); width: max(6rem, 60px); }
+  .btn-pill { height: max(2.9rem, 36px); }
+  .tracker .btn-pill, .tracker .btn-frame, .tracker .judge-btn, .tracker .btn, .game--judge .btn, .game--judge .btn-pill { --bh: max(3.4rem, 36px); }
+  #app .home__key { height: max(3.6rem, 36px, calc(var(--tool-h) * var(--u))); }
+  /* small pieces that sit close together reach past their edge instead (the probe in tests/devices_ui.py checks no neighbour
+     covers that margin) */
+  .tp__avatar, .mana-pip, .btn-back { position: relative; }
+  :is(.tp__avatar, .mana-pip, .btn-back, #app .home__news)::after, .game--gp button.gp-r::after {
+    content: ""; position: absolute; inset: min(0px, calc((100% - 36px) / 2)) min(0px, calc((100% - 36px) / 2));
+  }
+}
+
+/* ── 10. Big screens (Phase 15 chunk 5): menus and pages (home, mode select, Player setup, Profile) grow past the phone-sized
+   cap on an iPad (and larger windows) instead of leaving the art small in a lot of empty space; the screen-fit terms still keep
+   every stack on screen. Dialogs keep their cap: they already fill an iPad, and growing them squeezed short panels (align_check). ── */
+@media (min-width: 1000px) and (min-height: 700px) {
+  .menu__stack { --u: min(0.09rem, 94cqw / var(--W), 100cqh / var(--H)); }
+}

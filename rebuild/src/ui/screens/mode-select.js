@@ -13,7 +13,7 @@ function pickRemoteCount(onPick) {
 
 // Visual handoff screens/mode-select: title plate, three panels (title, mode button, what it is), Back.
 const MODES = [
-  ['fully-tracked', 'Guided Play', 'Fully Guided', 'Rulebook enforced guided games.'],
+  ['fully-tracked', 'Guided Play', 'Guided Play', 'Rulebook enforced guided games.'],   // one name for the mode everywhere (Phase 15; the key said "Fully Guided")
   ['freeplay', 'Free Play', 'Free Play', 'Create, test, and play.'],
   ['table-tracker', 'Table Tracker', 'Table Tracker', 'Shared table tracking.']
 ];
