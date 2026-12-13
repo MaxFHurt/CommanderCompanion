@@ -553,6 +553,9 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'deck-regen-go': // the Regenerate whole deck warning was the question: build at once (no second confirm)
       $('#modal').hidden = true;
       return handleAct('build-gen', v, n);
+    case 'deck-gen-first': // an empty deck's Generate this deck (Build panel foot): its cards chosen from the panel's settings
+      if (d && !d.cards.length) setupGo(d);
+      return;
     case 'deck-regen':
       openDeckRegen();
       return;
@@ -1771,6 +1774,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       if (!d) return;
       d.upSet = Object.assign({}, UPSET_DEF);
       d.stick = false;
+      d.themeFirst = UPSET_DEF.theme >= 2;
       toast('Upgrade settings back to their defaults. Working the upgrades out again…');
       break;
     case 'buy-refresh':
@@ -2010,7 +2014,7 @@ function handleAct(act, v, n, pArg, cutArg) {
                 player: g.player || '',
                 budget: genBudget(!!g.cmdOwned)
               },
-              UP.arch ? {contract: archSync(), recipeFrom: g.recipe ? g.recipe.id : ''} : {},
+              UP.arch ? {contract: archSync(), recipeFrom: g.recipe ? g.recipe.id : '', themeFirst: archThemeLv(g) >= 2, upSet: {theme: archThemeLv(g)}} : {},
               sets.length ? {sets, setsMust: must} : {},
               aims.length ? {aims} : {}
             )
@@ -2034,6 +2038,17 @@ function handleAct(act, v, n, pArg, cutArg) {
         openFixSoon(ks);
       } else openFixSoon([v]);
       return;
+    }
+    case 'slots-fill': { // the Open slots box's best fits (ui/deck.js openSlotsHtml)
+      const P = S.slotPicks;
+      if (!d || !P || P.id !== d.id || !P.n.length) return;
+      let k = 0;
+      P.n.forEach(n => {
+        const en = entryOf(d, n);
+        if (find(n) && !(en && en.q >= copyLimit(d, find(n)))) (addCard(d, n, 1), k++);
+      });
+      toast('Added ' + k + ' card' + (k === 1 ? '' : 's') + ' to the open slots.');
+      break;
     }
     case 'h-guide': // every card that fixes one health alert, and other ways around it (owner, 12 Dec)
       openHealthGuide(v);
@@ -2401,6 +2416,7 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'theme-first':
       if (!d) return;
       d.themeFirst = !d.themeFirst;
+      if (d.upSet) (d.upSet = Object.assign({}, d.upSet, {theme: d.themeFirst ? Math.max(2, +d.upSet.theme || 0) : Math.min(1, +d.upSet.theme || 0)})), (d.stick = d.upSet.theme === 4);
       toast(
         d.themeFirst
           ? 'Theme first is on: on-theme cards are preferred in this deck’s upgrades and builds.'
@@ -2727,6 +2743,7 @@ document.addEventListener(
     if (ev.target && ev.target.id === 'plan-chains') S.chainsOpen = ev.target.open;
     if (ev.target && ev.target.id === 'stats-more') S.statsOpen = ev.target.open;
     if (ev.target && ev.target.id === 'dmeta') S.dmetaOpen = ev.target.open;
+    if (ev.target && ev.target.id === 'dinfo') S.dinfoOpen = ev.target.open;
     if (ev.target && ev.target.id && ev.target.id.startsWith('bs-'))
       (S.bsec || (S.bsec = {}))[ev.target.id.slice(3)] = ev.target.open;
     if (ev.target && ev.target.id === 'practice' && S.pracOpen !== ev.target.open) {

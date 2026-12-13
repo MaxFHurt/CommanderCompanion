@@ -176,14 +176,15 @@ function viewDecks() {
     const canReview = false;
     if (tab === 'review') tab = 'list';
     // every Commander deck on this page has upgrade settings (engine/strength.js upSetOf), set in its Build panel
-    if (od.format === 'commander' && od.commander && !od.upSet && typeof UPSET_DEF !== 'undefined') od.upSet = Object.assign({}, UPSET_DEF);
+    // a deck from before them starts where its Theme first switch was (on = Balanced, off = A little)
+    if (od.format === 'commander' && od.commander && !od.upSet && typeof UPSET_DEF !== 'undefined') od.upSet = Object.assign({}, UPSET_DEF, {theme: od.themeFirst ? UPSET_DEF.theme : 1});
     const hasPlan = od.plan && od.plan.length,
       R = isAimed(od) && !hasPlan ? recsFor(od) : null,
       // no number while the page still says "Thinking…" (score check or whole-card search running): it lists no card yet
       nUp = hasPlan ? od.plan.length : R && !R.pending && !(R.pool && !R.poolDone) ? upCardCount(R, od) : 0;
     const build = aimPanel(od, A.ctx)
-      .replace('<section class="panel aimp">', '<section class="panel aimp"><div class="scroll" id="bscroll" data-keep>' + upSetHtml(od))
-      .replace(/<\/section>$/, '</div>' + buildFoot(od) + '</section>');
+      .replace('<section class="panel aimp">', '<section class="panel aimp"><div class="scroll" id="bscroll" data-keep>')
+      .replace(/<\/section>$/, upSetHtml(od, 'build') + '</div>' + buildFoot(od) + '</section>');
     const tb = (k, label, cls) =>
       '<button class="tab' +
       (tab === k ? ' on' : '') +
@@ -551,7 +552,13 @@ function metaBox(d) {
 // The best decks with every new card under $3 and $12 sit here too (owner, 25 Oct: moved from the Upgrades tab).
 // (12 Dec: the best decks under $3 and $12 gave way to the upgrade settings' price slider, upSetHtml.)
 function buildFoot(d) {
-  if (!(isAimed(d) && d.cards.length && !(d.plan && d.plan.length))) return '';
+  if (d.plan && d.plan.length) return '';
+  // nothing built yet: generate it for the first time (the set-up's Design step, setupGo)
+  if (!d.cards.length)
+    return isAimed(d) || (d.format === 'commander' && find(d.commander))
+      ? '<div class="bfoot"><button class="btn pri" data-act="deck-gen-first" title="Choose every card from these settings">Generate this deck</button></div>'
+      : '';
+  if (!isAimed(d)) return '';
   return (
     '<div class="bfoot">' +
     // the two ways to start again, each with a warning first (owner, 12 Dec)
@@ -642,11 +649,7 @@ function aimPanel(d, ctx) {
     '">' +
     SVG.lock +
     '</button></div>';
-  h +=
-    '<div class="grp"><label class="lab" for="deck-name">Deck name</label><input type="text" id="deck-name" value="' +
-    esc(d.name) +
-    '" maxlength="60"></div>' +
-    metaBox(d);
+  // the deck's name, player, folder and tags are on its Decklist tab (deckInfoHtml): this panel only builds the deck (owner, 13 Dec)
   h +=
     bsec('fmt', 'Format', d.format === 'commander' ? 'Commander' : 'Standard', false) +
     '<div class="seg">' +
@@ -1400,8 +1403,19 @@ function upCardCount(R, d) {
   });
   return n;
 }
+// the deck's name, player, folder and tags (moved from the Build panel, owner 13 Dec: the left panel is only about building)
+function deckInfoHtml(d) {
+  return (
+    '<details class="grp dmeta" id="dinfo"' + (S.dinfoOpen ? ' open' : '') + '><summary><span class="lab" style="margin:0">Name, player, folder and tags</span></summary>' +
+    '<div class="grp"><label class="lab" for="deck-name">Deck name</label><input type="text" id="deck-name" value="' + esc(d.name) + '" maxlength="60"></div>' +
+    playerSel('deck-player', playerOf(d)) +
+    orgBox(d) +
+    '</details>'
+  );
+}
 function listPanel(d, A) {
   return (
+    deckInfoHtml(d) +
     '<div class="row"><span class="lab" style="flex:1;white-space:nowrap">' +
     deckStat(d, A) +
     '</span><button class="btn sm" data-act="buy-addall">Add all to buy list</button><button class="btn sm" data-act="list-all">View all</button></div>' +
@@ -1895,12 +1909,14 @@ function upSetPricePos(max) {
   let i = UPSET_PRICES.findIndex(v => v != null && v >= max);
   return i < 0 ? UPSET_PRICES.length - 1 : i;
 }
-function upSetHtml(d) {
+// part 'up' (the Upgrades tab): what to spend and the most a new card may cost; part 'build' (the Build panel on the left, owner,
+// 13 Dec: "I want the left panel in the deck editor to always be about regenerating or generating a deck for the first time"):
+// Stay on theme, which steers both the builds and the upgrades
+function upSetHtml(d, part) {
   const u = typeof upSetOf === 'function' && upSetOf(d);
   if (!u || d.format !== 'commander' || (d.plan && d.plan.length)) return '';
   const pos = upSetPricePos(u.max),
     spos = u.spend == null ? UPSET_SPEND.length - 1 : Math.max(0, UPSET_SPEND.findIndex(v => v != null && v >= u.spend)),
-    def = typeof UPSET_DEF !== 'undefined' && u.pop === UPSET_DEF.pop && u.theme === UPSET_DEF.theme && u.max == null && u.spend == null,
     // compact (fits an iPad with the other sections folded): the label and its value on one line, the slider under it; what
     // each one does is in the ? pop-up, and the note only when the setting is not the default
     slider = (id, label, val, max, text, note) =>
@@ -1910,6 +1926,14 @@ function upSetHtml(d) {
       (note ? '<p class="note" style="margin:0">' + note + '</p>' : '') + '</div>';
   // short (owner, 12 Dec: "All panels are to be simplified with each function having deeper explanation in a pop up"): one line
   // under each slider, the rest behind the ? button (ui/upgrades.js EXPLAIN.upset)
+  if (part === 'build')
+    return (
+      '<div class="grp upset" id="upset-build" role="group" aria-label="Stay on theme">' +
+      slider('upset-theme', 'Stay on theme', u.theme, 4, UPSET_THEME_LAB[u.theme],
+        (u.theme === 4 ? 'Only cards that fit the deck’s plan. ' : u.theme === 0 ? 'Strongest cards, theme ignored. ' : '') + 'Steers the next build and the upgrades.') +
+      '</div>'
+    );
+  const defU = u.max == null && u.spend == null;
   return (
     '<div class="grp upset" id="upset" role="group" aria-label="Upgrade settings"><div class="row" style="gap:6px"><span class="lab" style="font-size:1.05em;margin:0">Upgrade settings</span>' +
     (typeof explainBtn === 'function' ? explainBtn('upset') : '') + '</div>' +
@@ -1917,9 +1941,8 @@ function upSetHtml(d) {
       u.spend == null ? '' : 'Most power for $' + u.spend + ' first.') +
     slider('upset-max', 'Most a new card may cost', pos, UPSET_PRICES.length - 1, u.max == null ? 'Any price' : 'Up to $' + u.max,
       u.max == null ? '' : 'Cards you own always count.') +
-    slider('upset-theme', 'Stay on theme', u.theme, 4, UPSET_THEME_LAB[u.theme],
-      u.theme === 4 ? 'Only cards that fit the deck’s plan.' : u.theme === 0 ? 'Strongest cards, theme ignored.' : '') +
-    (def ? '' : '<div class="row"><button class="btn sm" data-act="upset-reset">Reset to defaults</button></div>') +
+    '<p class="note" style="margin:0">Stay on theme (in the Build panel): ' + esc(UPSET_THEME_LAB[u.theme].toLowerCase()) + '.</p>' +
+    (defU ? '' : '<div class="row"><button class="btn sm" data-act="upset-reset">Reset to defaults</button></div>') +
     '</div>'
   );
 }
@@ -1934,6 +1957,7 @@ function upSetChange(d, id, v) {
   else if (id === 'upset-theme') u.theme = Math.min(4, i);
   d.upSet = u;
   d.stick = u.theme === 4; // the old "Stick to the theme" switch is the slider's last position
+  if (id === 'upset-theme') d.themeFirst = u.theme >= 2; // and Theme first is Balanced and up, so builds follow it too
   touch();
   render();
 }

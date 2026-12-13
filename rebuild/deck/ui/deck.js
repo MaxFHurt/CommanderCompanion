@@ -442,6 +442,7 @@ function upPanel(d, A, mode) {
       '</div>'
     );
   h += statsHtml(d, A, isAimed(d) ? recsFor(d) : null, stats ? 'full' : 'compact');
+  if (!stats) h += openSlotsHtml(d, A);
   if (d.regenUndo)
     h +=
       '<div class="row"><span class="note">Rebuilt around your cards: they are the starting point, and every suggestion is an upgrade from here.</span><button class="btn sm" data-act="plan-regen-undo" style="margin-left:auto">Undo</button></div>';
@@ -709,10 +710,7 @@ function upPanel(d, A, mode) {
         (d.stick ? 'On' : 'Off') +
         '</button></div>';
     else
-      h +=
-        '<p class="note upset-note" style="margin:0">Picks follow your <b>Upgrade settings</b> on the left: ' +
-        esc(upSetSummary(d)) +
-        '.</p>';
+      h += upSetHtml(d, 'up');
     // owner, 25 Oct: the Apply all buttons sit below the upgrade sheets and suggestions; the best decks under $3 and $12 moved to
     // the Build panel (buildFoot)
     // upgrade settings (12 Dec): each row shows one card, the best one within the settings, not three price columns
@@ -1705,7 +1703,13 @@ async function regenBuild(d) {
   }
   nd.colors = (d.colors || []).length ? d.colors.slice() : ctxOf(nd).ident.slice();
   nd.tribe = d.tribe || nd.tribe; // setCommander resets them; keep the player's
-  if (d.themeFirst) nd.themeFirst = true;
+  // the deck's upgrade settings go with it (owner, 12 Dec: "The on theme toggle should steer upgrades and decks"): Stay on theme
+  // steers the new build as it steers the upgrades (Balanced and up = Theme first)
+  if (d.upSet) {
+    nd.upSet = Object.assign({}, d.upSet);
+    nd.stick = !!d.stick;
+    nd.themeFirst = (typeof upSetOf === 'function' && upSetOf(d) ? upSetOf(d).theme : 2) >= 2;
+  } else if (d.themeFirst) nd.themeFirst = true;
   const tier = S.gen.tier || 'apex',
     k = (await genRun(nd, seeds, S.gen.own ? ownSet() : null, ownSet(), tier)).k;
   openDraft(nd);
@@ -1957,12 +1961,12 @@ function genDefaults() {
   const d = typeof cur === 'function' ? cur() : null,
     t = l && TIERS[l.tier] ? l.tier : d && TIERS[d.tier] ? d.tier : 'mid',
     best = l ? !!l.best : false;
-  return {tier: t, best, theme: l ? !!l.theme && !best : true, mech: [], warn: ''};
+  return Object.assign({tier: t, best, theme: l ? !!l.theme && !best : true, mech: [], warn: ''}, l && l.themeLv != null ? {themeLv: l.themeLv} : {});
 }
 function genRemember() {
   const g = S.gen;
   try {
-    localStorage.setItem(GEN_LAST, JSON.stringify({tier: g.tier, best: !!g.best, theme: !!g.theme}));
+    localStorage.setItem(GEN_LAST, JSON.stringify({tier: g.tier, best: !!g.best, theme: !!g.theme, themeLv: g.themeLv != null ? g.themeLv : null}));
   } catch (e) {}
 }
 // The chips first show what the card text points to; the build itself follows how players build the commander (edhAimsFor in
@@ -2712,4 +2716,73 @@ function spendReach(d, picks, P0) {
   SPEND_EST.set(k, v);
   if (SPEND_EST.size > 20) SPEND_EST.delete(SPEND_EST.keys().next().value);
   return v;
+}
+
+// Open slots on the Upgrades tab (owner, 12 Dec: "If a deck has empty slots the upgrades tab should show this as a health issue
+// and show players the cards they recommend to fill these slots. With least 3 options per slot"): one row per open slot, the
+// pick the refill makes for it first (engine/review.js refillPlan, the same rules as Refill to 100 and generation: staples,
+// jobs the deck is short of, lands to the target, the deck's colours, rules and budget), then the closest cards that do the
+// same job (noHaveList), owned ones first. Add puts one card in; "Add the first picks" fills every slot shown.
+const OPEN_SLOTS = {k: '', rows: null};
+const OPEN_SLOTS_MAX = 20;
+function openSlotRows(d, open) {
+  const k = d.id + '|' + JSON.stringify(d.cards.map(e => [e.n, e.q])) + '|' + open + '|' + (d.dismissed || []).length;
+  if (OPEN_SLOTS.k === k) return OPEN_SLOTS.rows;
+  let rows = [];
+  try {
+    const own = ownSet(),
+      P = refillPlan(d, {own, apply: false}),
+      taken = new Set(d.cards.map(e => keyOf(e.n)).concat([keyOf(d.commander || ''), keyOf(d.partner || '')]));
+    // one row per slot (a basic land added several times is one row per copy, its options other lands)
+    const picks = [];
+    (P.adds || []).forEach(a => {
+      for (let i = 0; i < (a.q || 1) && picks.length < Math.min(open, OPEN_SLOTS_MAX); i++) picks.push(a);
+    });
+    picks.forEach(a => taken.add(keyOf(a.n)));
+    const used = new Set();
+    rows = picks.map(a => {
+      const c = find(a.n),
+        alts = [];
+      if (!isBasic(a.n) || !used.has(a.n)) {
+        let L = [];
+        try {
+          L = noHaveList(d, a.n, {light: true});
+        } catch (e) {}
+        for (const x of L) {
+          if (alts.length >= 3) break;
+          if (taken.has(keyOf(x.n)) || used.has(x.n) || (!isBasic(x.n) && alts.some(y => y.n === x.n))) continue;
+          alts.push({n: x.n, p: x.p, own: x.own});
+          if (!isBasic(x.n)) used.add(x.n);
+        }
+      }
+      if (!isBasic(a.n)) used.add(a.n);
+      return {why: a.why || 'Fills an open slot', opts: [{n: a.n, p: c ? c.p : null, own: c ? own.has(c._n) : false, first: true}].concat(alts)};
+    });
+  } catch (e) {
+    rows = [];
+  }
+  OPEN_SLOTS.k = k;
+  OPEN_SLOTS.rows = rows;
+  return rows;
+}
+function openSlotsHtml(d, A) {
+  const open = Math.max(0, ((A && A.T && A.T.size) || 0) - ((A && A.size) || 0));
+  if (!open || !d.cards.length || typeof refillPlan !== 'function') return '';
+  const rows = openSlotRows(d, open);
+  S.slotPicks = {id: d.id, n: rows.map(r => r.opts[0].n)};
+  const opt = o =>
+    '<div class="gopt"><button class="lnk" data-act="card" data-n="' + esc(o.n) + '"><b>' + esc(o.n) + '</b>' + (o.first ? ' <span class="chip good">Best fit</span>' : '') + '</button>' +
+    '<em>' + (o.own ? 'owned' : o.p != null ? '$' + (+o.p).toFixed(2) : '') + '</em>' +
+    '<button class="btn sm" data-act="add-to-deck" data-n="' + esc(o.n) + '">Add</button></div>';
+  return (
+    '<div class="hsec warn openslots" id="open-slots"><div class="row" style="gap:6px"><span class="hi warn" style="flex:1;min-width:0"><i></i><b>Open slots</b> ' +
+    open + ' open slot' + (open === 1 ? '' : 's') + ': the deck needs ' + open + ' more card' + (open === 1 ? '' : 's') + ' to be legal.</span>' +
+    (rows.length ? '<button class="btn pri sm" data-act="slots-fill">Add the best fit' + (rows.length === 1 ? '' : 's') + '</button>' : '') + '</div>' +
+    (rows.length
+      ? '<small class="why">Each slot lists the card that fits it best for this deck, then other cards that do the same job.</small>' +
+        rows.map((r, i) => '<div class="grp gtier"><span class="lab">Slot ' + (i + 1) + '</span><small class="note">' + esc(r.why) + '</small>' + r.opts.map(opt).join('') + '</div>').join('') +
+        (open > rows.length ? '<p class="note">' + (open - rows.length) + ' more open slot' + (open - rows.length === 1 ? '' : 's') + ' after these.</p>' : '')
+      : '<small class="why">No card in the library fits these slots within the deck’s rules. Loosen its filters or budget on the left.</small>') +
+    '</div>'
+  );
 }

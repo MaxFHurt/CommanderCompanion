@@ -141,6 +141,15 @@ function archHtml(c, st) {
     '</div><p class="note" style="margin:0">' +
     (g.mech.length ? 'The first one you pick leads; up to two more support it.' : 'The engine picks the strongest plan for this commander.') +
     '</p>';
+  // stay on theme (owner, 12 Dec: "The on theme toggle should steer upgrades and decks"): the same slider as the deck's upgrade
+  // settings; the new deck keeps it, so its upgrades follow the same choice
+  const tl = archThemeLv(g);
+  h +=
+    '<span class="lab">Stay on theme</span>' +
+    archScale('arch-theme', tl, [0, 1, 2, 3, 4].map(i => [i, UPSET_THEME_LAB[i]]), 'Stay on theme') +
+    '<p class="note" style="margin:0">' +
+    (tl === 0 ? 'The strongest cards from any set.' : tl === 1 ? 'Mostly the strongest cards; the theme counts a little.' : tl === 4 ? 'Cards that fit the commander’s theme first, as far as the deck allows.' : 'On-theme cards are preferred, a little below the strongest cards from any set.') +
+    ' The deck’s upgrades follow the same setting.</p>';
   // budget
   const unl = b.limit !== 'total';
   h +=
@@ -345,6 +354,10 @@ function archFix(id, how) {
   else if (how === 'combos-allowed') k.combos = {mode: 'allowed', level: 0};
   k.preset = 'custom';
 }
+// the Stay on theme level for a new build (0-4, the upgrade settings' scale): the player's last choice, else Theme first's
+function archThemeLv(g) {
+  return g && g.themeLv != null && isFinite(+g.themeLv) ? Math.max(0, Math.min(4, +g.themeLv)) : g && g.theme && !g.best ? 2 : 1;
+}
 function archAct(act, v, n) {
   if (act === 'arch-over-raise' || act === 'arch-over-cheaper') return archOverAct(act);
   if (act === 'arch-again') return archAgain(v);
@@ -384,6 +397,12 @@ function archAct(act, v, n) {
   } else if (act === 'arch-adh') (k.budget.adherence = v), (k.preset = 'custom');
   else if (act === 'arch-meas') (k.budget.measure = v), (k.preset = 'custom');
   else if (act === 'arch-coll') (k.collection.level = +v), (k.preset = 'custom');
+  else if (act === 'arch-theme') {
+    g.themeLv = Math.max(0, Math.min(4, +v || 0));
+    g.theme = g.themeLv >= 2;
+    if (g.theme) g.best = false;
+    genRemember();
+  }
   else if (act === 'arch-fix') {
     const [id, how] = String(v).split('|');
     archFix(id, how);

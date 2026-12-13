@@ -1741,7 +1741,7 @@ if (RUN('UI-UPSET-01')) { try { if (SHARD) await RESET();
 // Owner, 12 Dec: one place to adjust a build (the Upgrade settings sliders on the left of the deck), upgrades not capped by the
 // deck's cost, the most a new card may cost as a slider, Regenerate upgrades / whole deck each behind a clear warning, no Review tab
 const us = await page.evaluate(async () => { const out = {}, d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; S.upView = 'list'; render(); await recsReady(d); render();
-  const box = document.querySelector('#upset'); out.panel = !!box && ['#upset-spend', '#upset-max', '#upset-theme'].every(q => !!box.querySelector(q)); out.noReview = !document.querySelector('[data-act="tab"][data-v="review"]');
+  const box = document.querySelector('#upset'), lb = document.querySelector('#bscroll #upset-build'); out.panel = !!box && !!lb && ['#upset-spend', '#upset-max'].every(q => !!box.querySelector(q)) && !!lb.querySelector('#upset-theme') && !document.querySelector('#bscroll #upset-spend'); out.noReview = !document.querySelector('[data-act="tab"][data-v="review"]');
   upSetChange(d, 'upset-max', UPSET_PRICES.indexOf(5)); recsFor.k = null; render(); await recsReady(d); render(); const own = ownSet(), R = recsFor(d);
   const picks = R.paths.map((L, i) => (rowCols(d, R, L, i).apex || {}).p).filter(Boolean).map(p => find(p.add)).filter(Boolean); out.picks = picks.length; out.over = picks.filter(c => !own.has(c._n) && !(c.p != null && c.p <= 5)).map(c => c.n + ' $' + c.p).slice(0, 4);
   d.upSet = Object.assign({}, UPSET_DEF); recsFor.k = null; render(); await recsReady(d); render();
@@ -1769,6 +1769,58 @@ const gd = await page.evaluate(async () => { const out = {}, wait = ms => new Pr
   S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
 T('UI-GUIDE-01', 'Health fix guide: every card in the deck’s colours that does the job (grouped by price, owned first), what to take out, other ways around it; Swap in fixes one; ? buttons explain the panels', gd.open && gd.need && gd.groups.length >= 2 && gd.n >= 10 && gd.allJob && gd.colours && gd.notIn && gd.alts >= 3 && gd.cuts > 0 && gd.swapped && gd.explain && gd.qBtn, JSON.stringify(gd));
 } catch (e) { QUIET = false; T('UI-GUIDE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-SLOTS-01')) { try { if (SHARD) await RESET();
+// Owner, 12 Dec ("If a deck has empty slots the upgrades tab should show this as a health issue and show players the cards they
+// recommend to fill these slots. With least 3 options per slot"): three cards out of a precon, the Upgrades tab shows an Open slots
+// alert with one row per slot, each with 3 or more cards not in the deck; Add puts one in; Add the best fits fills the rest
+const sl = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+  await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch();
+  const outN = d.cards.filter(e => !isBasic(e.n)).slice(5, 8).map(e => e.n); outN.forEach(n => cutCard(d, n, 1));
+  S.view = 'decks'; S.open = true; S.tab = 'up'; render(); await wait(200); render();
+  const box = document.querySelector('#open-slots'); out.box = !!box; if (!box) return out;
+  out.alert = /3 open slots/.test(box.textContent);
+  const rows = [...box.querySelectorAll('.gtier')]; out.rows = rows.length;
+  out.opts = rows.map(r => r.querySelectorAll('.gopt [data-act="add-to-deck"]').length);
+  out.notIn = rows.every(r => [...r.querySelectorAll('.gopt [data-act="add-to-deck"]')].every(b => isBasic(b.dataset.n) || !hasCard(d, b.dataset.n)));
+  const n0 = analyze(d).size; rows[0].querySelectorAll('.gopt [data-act="add-to-deck"]')[1].click(); await wait(100); out.added = analyze(d).size === n0 + 1;
+  render(); await wait(100); const b2 = document.querySelector('#open-slots'); out.two = !!b2 && /2 open slots/.test(b2.textContent);
+  document.querySelector('#open-slots [data-act="slots-fill"]').click(); await wait(100); render();
+  out.full = analyze(d).size === analyze(d).T.size && !document.querySelector('#open-slots');
+  S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
+T('UI-SLOTS-01', 'Open slots on the Upgrades tab: a health alert with one row per slot, 3+ cards not in the deck each; Add fills one; Add the best fits fills the rest', sl.box && sl.alert && sl.rows === 3 && sl.opts.every(k => k >= 3) && sl.notIn && sl.added && sl.two && sl.full, JSON.stringify(sl));
+} catch (e) { QUIET = false; T('UI-SLOTS-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-THEME-02')) { try { if (SHARD) await RESET();
+// Owner, 12 Dec ("The on theme toggle should steer upgrades and decks"): the Build window has the Stay on theme slider and the new
+// deck gets it; the deck's slider sets Theme first; Regenerate whole deck builds with the deck's setting
+const th = await page.evaluate(async () => { const out = {};
+  await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch();
+  S.view = 'decks'; S.open = true; render();
+  S.gen = Object.assign(genDefaults(), {cmd: d.commander}); openGenerate(); out.slider = !!document.querySelector('#modal .archsl[data-act="arch-theme"]');
+  archAct('arch-theme', 0); out.lv0 = archThemeLv(S.gen) === 0 && !S.gen.theme; archAct('arch-theme', 4); out.lv4 = archThemeLv(S.gen) === 4 && S.gen.theme; $('#modal').hidden = true;
+  d.upSet = Object.assign({}, UPSET_DEF); upSetChange(d, 'upset-theme', 0); out.off = d.themeFirst === false; upSetChange(d, 'upset-theme', 3); out.on = d.themeFirst === true && d.upSet.theme === 3;
+  upSetChange(d, 'upset-theme', 1);
+  const g0 = window.genRun; let got = null; window.genRun = async nd => { got = nd; return {k: 0}; };
+  try { await regenBuild(d); } catch (e) {} window.genRun = g0;
+  out.regen = !!got && got.upSet && got.upSet.theme === 1 && got.themeFirst === false;
+  S.profile.decks = S.profile.decks.filter(x => x !== d && (!got || x.id !== got.id)); S.view = 'home'; $('#modal').hidden = true; render(); return out; });
+T('UI-THEME-02', 'Stay on theme steers builds: Build window slider sets the level; the deck slider sets Theme first; Regenerate whole deck builds with the deck’s level', th.slider && th.lv0 && th.lv4 && th.off && th.on && th.regen, JSON.stringify(th));
+} catch (e) { QUIET = false; T('UI-THEME-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-LEFT-01')) { try { if (SHARD) await RESET();
+// Owner, 13 Dec ("I want the left panel in the deck editor to always be about regenerating or generating a deck for the first
+// time"): the Build panel holds the build settings, Stay on theme and Regenerate upgrades / Regenerate whole deck; the upgrade-only
+// sliders are on the Upgrades tab; name, player, folder and tags on the Decklist tab; an empty deck offers Generate this deck
+const lf = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+  const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; render(); await wait(100);
+  const B = document.querySelector('#bscroll'), P = B && B.closest('section');
+  out.theme = !!(B && B.querySelector('#upset-theme')); out.noSpend = !!B && !B.querySelector('#upset-spend, #upset-max');
+  out.noName = !!B && !B.querySelector('#deck-name, #dmeta'); out.regen = !!(P && P.querySelector('[data-act="regen"]') && P.querySelector('[data-act="deck-regen"]'));
+  out.upSliders = !!document.querySelector('#upset #upset-spend') && !!document.querySelector('#upset #upset-max');
+  S.tab = 'list'; render(); await wait(50); out.listName = !!document.querySelector('#dinfo #deck-name');
+  const nd = newDeck({format: 'commander', name: 'Empty test', src: 'scratch'}); setCommander(nd, d.commander); S.profile.decks.unshift(nd); S.deckId = nd.id; S.setup = null; S.tab = 'build'; render(); await wait(50);
+  out.first = !!document.querySelector('[data-act="deck-gen-first"]') && !document.querySelector('[data-act="deck-regen"]');
+  S.profile.decks = S.profile.decks.filter(x => x !== nd); S.view = 'home'; render(); return out; });
+T('UI-LEFT-01', 'Build panel only builds: settings, Stay on theme, Regenerate upgrades / whole deck; spend sliders on the Upgrades tab; name and tags on the Decklist tab; an empty deck offers Generate this deck', lf.theme && lf.noSpend && lf.noName && lf.regen && lf.upSliders && lf.listName && lf.first, JSON.stringify(lf));
+} catch (e) { QUIET = false; T('UI-LEFT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-SWAP-01')) { try { if (SHARD) await RESET();
 // Owner, 22 Nov ("The decks still regenerate if a swap is made in the cards detailed pop up. So the 'replaced' chip doesn't show
 // for that card"): every swap button keeps the upgrade list as a row's Swap does (owner, 8 Nov): the card pop-up's Swap in for a
