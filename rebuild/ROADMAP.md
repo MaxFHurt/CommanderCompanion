@@ -401,6 +401,7 @@ size and duplication, with no change in behaviour. Measure first (load time on a
 suite time), change only what the numbers point to, and prove each step with the full suites and the benchmarks unchanged.
 
 ## Done (recent, newest first)
+- **Version 1.0.4 (build 133, Deck Builder 235), 13 Dec:** card batch 10 (open development cycle hotfix).
 - **Version 1.0.3 (build 132, Deck Builder 234), 13 Dec:** Your save redesign + Google sign-in + privacy page, commander-box strategy fix, aiming filters (on), card batches 8-9.
 - **Version 1.0.2 (build 131, Deck Builder 233), 13 Dec:** Deck Builder redesign + Stay on theme v2 + emerging game plan, 1.0.2 optimize, mechanics/combos/sets, bold Apex, cross-save, card batches 5-7, versionlabel, repozips.
 - Build 128: V4 Test Deck, universe data, Deck Architect (hidden), Review/Refill, printing chips, Buy List exact printings and price flags, What's new.

@@ -6,6 +6,12 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
 
+
+## Version 1.0.4 live (13 Dec, build 1.0.0-rebuild.133, Deck Builder 235)
+
+Card batch 10 (claude/project-thread-049nky 4ca1add, **25,336 automatic**) on 1.0.3, shipped alone in the open development
+cycle (owner 13 Dec). Tests (cloud): node suites all pass (b131 66, b132 74, b133 129), soak 3x40 0 problems, browser suites all
+pass except flows_ui 33/34 (Deck Builder header, as on 1.0.2/1.0.3), devices_ui 679/679, gameplay gate 7/0. Deck Builder unchanged.
 ## Version 1.0.3 live (13 Dec, build 1.0.0-rebuild.132, Deck Builder 234)
 
 One release combining: Your save (claude/project-thread-naorgq 626f115: auto online backup, link devices, Google sign-in,
