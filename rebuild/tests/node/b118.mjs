@@ -137,4 +137,8 @@ section('idea anymanacast: "mana of any type can be spent to cast that spell"');
   check('…and the exiled card is cast for {1}{1}{1}', modes.some(m => m.cost === '{1}{1}{1}'), JSON.stringify(modes));
 }
 
+section('batch 7 review');
+check('Comet: a die roll with a results table stays by hand', !auto('Comet', 'Legendary Planeswalker — Comet', '0: Roll a six-sided die.\n1 or 2 — [+2], then create two 1/1 green Squirrel creature tokens.\n3 — [−1], then draw a card.', {}));
+check('a plain "roll a six-sided die. You gain life equal to the result" still reads', comp('Roll a six-sided die. You gain life equal to the result.').supported);
+
 done();
