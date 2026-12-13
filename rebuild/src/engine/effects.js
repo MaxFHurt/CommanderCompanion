@@ -13,6 +13,7 @@ import { compileB117B, QUICK_B117B, applyB117B, compileWholeB117B, compileWholeH
 import { compileB116C, compileWholeB116C, applyB116C, parseConditionB116C, conditionHoldsB116C } from './effects-b116C.js';   // b116C
 import { compileB115B, QUICK_B115B, applyB115B, thenBridgeB115B } from './effects-b115B.js';   // b115B
 import { compileDieTableB118C, applyDieTableB118C } from './effects-b118C.js';
+import { parseConditionB119B, conditionHoldsB119B, compileMoreB119B, QUICK_B119B, applyB119B } from './effects-b119B.js';   // b119B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
 import { QUICK_B118B, compileB118B, compilePriorB118B, compileMayElseB118B, applyB118B, amountB118B } from './effects-b118B.js';   // b118B
@@ -132,7 +133,7 @@ export function clearCastState(card, to) {
     delete card.realDefinitionId;
     delete card.faceDownKind;
   }
-  for (const key of ['castMode', 'kicked', 'kickCount', 'castFlags', 'wasCast', 'offspring', 'squadCount', 'bargained', 'disturbed', 'prototype', 'bestowed', 'colorsSpent', 'enteredFrom', 'castFromZone'])
+  for (const key of ['castMode', 'kicked', 'kickCount', 'castFlags', 'wasCast', 'offspring', 'squadCount', 'bargained', 'disturbed', 'prototype', 'bestowed', 'colorsSpent', 'colorCounts', 'enteredFrom', 'castFromZone'])
     delete card[key];
   delete card.playPermission;
   if (to !== 'exile') {
@@ -895,6 +896,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b118A-')) { applyB118A(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b118A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b118B-')) { applyB118B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings))); continue; }   // b118B
     if (effect.kind === 'b118C-die-table') { applyDieTableB118C(game, controllerId, effect, bindings, notes, fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings))); continue; }   // b118C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b119B-')) { applyB119B(game, controllerId, effect, bindings, notes); continue; }   // b119B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -2006,7 +2008,7 @@ export function parseCondition(text) {
   if ((m = t.match(/^you have exactly (\w+) cards in (?:your )?hand$/i))) return { test: 'hand-exact', n: counts[m[1].toLowerCase()] ?? numberFromText(m[1]) ?? Number(m[1]) };
   if ((m = t.match(/^you gained (?:life|(\w+) or more life) this turn$/i))) return { test: 'gained-life', min: m[1] ? (counts[m[1].toLowerCase()] ?? Number(m[1])) : 1 };
   if ((m = t.match(/^(an opponent|that player) controls more (creatures|lands|artifacts|enchantments) than you$/i))) return { test: 'more-than-you', who: /that/i.test(m[1]) ? 'event' : 'any', filter: m[2].replace(/s$/, '').toLowerCase() };
-  return parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t);   // b116C
+  return parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t);   // b116C
 }
 /** An intervening "if" (CR 603.4): a trigger whose whole effect is one condition on the game state checks it when it would go on the stack; true when it must be dropped. */
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
@@ -2099,6 +2101,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b114 !== undefined) return b114;
   const b116 = conditionHoldsB116C(game, controllerId, effect, bindings, locateCardInGame);   // b116C
   if (b116 !== undefined) return b116;
+  const b119B = conditionHoldsB119B(game, controllerId, effect, bindings);   // b119B
+  if (b119B !== undefined) return b119B;
   return true;
 }
 export function applyEffects(game, controllerId, effects = [], bindings = {}) {
@@ -2330,6 +2334,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const cC = /^(?:that (?:Mount or Vehicle|Mount|Vehicle) (?:gets|gains) |if it isn'?t a mana ability, )/i.test(c) ? compileB116C(c, sourceName, compileEffectText) : null; if (cC && !cC.requirements.length) { effects.push(...cC.effects); return { effects, requirements, unsupported }; } }   // b116C
   { const bB = QUICK_B115B.test(c) ? compileB115B(c, requirements.length, sourceName) : null; if (bB) { effects.push(...bB.effects); requirements.push(...bB.requirements); return { effects, requirements, unsupported }; } }   // b115B
   { const bB6 = QUICK_B116B.test(c) ? compileB116B(c, requirements.length, sourceName) : null; if (bB6) { effects.push(...bB6.effects); requirements.push(...bB6.requirements); return { effects, requirements, unsupported }; } }   // b116B
+  if (QUICK_B119B.test(c)) { const mo = compileMoreB119B(c, requirements.length, sourceName, compileEffectText); if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }   // b119B
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   // b116A: one-sentence wordings (effects-b116A.js)
   { const mA8 = QUICK_B118A.test(c) ? compileB118A(c, requirements.length, sourceName) : null; if (mA8) { effects.push(...mA8.effects); requirements.push(...mA8.requirements); return { effects, requirements, unsupported }; } }   // b118A
