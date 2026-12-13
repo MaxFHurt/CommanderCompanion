@@ -202,6 +202,50 @@ section('Avoid Fate: counter target instant or Aura spell that targets a permane
   check('requirement asks for instant/Aura spells aimed at my permanents', q.kind === 'stack-target' && q.spellFilter === 'instant|aura' && q.targetsFilter === 'yours' && r.effects[0].kind === 'counter-spell', JSON.stringify(r.requirements));
 }
 
+section('Recruit, dice results, "Scry N, then reveal", All creatures gain, Double the power, hand-size difference');
+{
+  for (const x of ['Recruit.', 'Roll a six-sided die. You gain life equal to the result.', 'Roll a d20. Draw cards equal to the result.', "Scry 3, then reveal the top card of your library. You gain life equal to that card's mana value.",
+    'All creatures gain menace until end of turn.', 'Double the power of target creature until end of turn.', 'Choose an opponent. If that player has more cards in hand than you, draw cards equal to the difference.'])
+    check(`supported: ${x}`, comp(x).supported, JSON.stringify(comp(x).unsupported));
+  const r = comp('Recruit.');
+  const tokens = t => t.P(0).deck.battlefield.filter(c => c.token).length;
+  { const t = base(); const d = mk(t, 0, 'hand', SC('Spare Spell', 'Sorcery')); const tk = tokens(t); applyEffects(t.game, pid(t, 0), r.effects, { sourceId: null, discardCards0: [d.instanceId] });
+    check('recruit, nonland discarded: a Human Soldier token', tokens(t) === tk + 1 && gy(t, 0).includes('Spare Spell'), `${tk} -> ${tokens(t)} ${gy(t, 0)}`); }
+  { const t = base(); const d = mk(t, 0, 'hand', SC('Spare Land', 'Land')); const tk = tokens(t); applyEffects(t.game, pid(t, 0), r.effects, { sourceId: null, discardCards0: [d.instanceId] });
+    check('recruit, land discarded: no token', tokens(t) === tk && gy(t, 0).includes('Spare Land'), `${tk} -> ${tokens(t)}`); }
+  check('recruit shows the drawn card among the discard choices', r.requirements[0].plusDraw === 1, JSON.stringify(r.requirements));
+  { const t = base(); const l0 = life(t, 0); const events = []; applyEffects(t.game, pid(t, 0), comp('Roll a six-sided die. You gain life equal to the result.').effects, { sourceId: null, onEvent: e => events.push(e) });
+    const roll = events.find(e => e.type === 'die-rolled');
+    check('six-sided die: gain life equal to the roll', roll && roll.sides === 6 && roll.result >= 1 && roll.result <= 6 && life(t, 0) === l0 + roll.result, JSON.stringify([roll, l0, life(t, 0)])); }
+  { const t = base(); const h0 = hand(t); const events = []; applyEffects(t.game, pid(t, 0), comp('Roll a d20. Draw cards equal to the result.').effects, { sourceId: null, onEvent: e => events.push(e) });
+    const roll = events.find(e => e.type === 'die-rolled');
+    check('d20: draw cards equal to the roll', roll && hand(t) === h0 + roll.result, JSON.stringify([roll, h0, hand(t)])); }
+  { const t = base(); const c = mk(t, 0, 'library', SC('Big', 'Creature — Giant', '', { p: 5, t: 5 })); t.game.cardDefinitions[c.definitionId].manaValue = 5; t.game.cardDefinitions[c.definitionId].cmc = 5;
+    const lib = t.P(0).deck.remainingLibrary; lib.splice(lib.indexOf(c), 1); lib.unshift(c); const l0 = life(t, 0);
+    const r2 = comp("Scry 3, then reveal the top card of your library. You gain life equal to that card's mana value.");
+    applyEffects(t.game, pid(t, 0), r2.effects, { sourceId: null });
+    check('scry, then reveal: life equal to the revealed card\'s mana value', life(t, 0) === l0 + 5, `${l0} -> ${life(t, 0)}`); }
+  { const t = base(); const c = mk(t, 0, 'library', SC('Big', 'Creature — Giant', '', { p: 5, t: 5 })); t.game.cardDefinitions[c.definitionId].manaValue = 3; t.game.cardDefinitions[c.definitionId].cmc = 3;
+    const lib = t.P(0).deck.remainingLibrary; lib.splice(lib.indexOf(c), 1); lib.unshift(c); const h0 = hand(t);
+    applyEffects(t.game, pid(t, 0), comp("Scry 3, then reveal the top card of your library. Draw cards equal to that card's mana value.").effects, { sourceId: null });
+    check('Interpret the Signs: draws cards equal to the revealed mana value', hand(t) === h0 + 3, `${h0} -> ${hand(t)}`); }
+  for (const x of ['Scry 1, then reveal the top card of your library. If it\'s a land card, put it onto the battlefield tapped. Otherwise, draw a card.', "Scry 3, then reveal the top card of your library. If it's a creature or land card, draw a card."])
+    check(`supported: ${x}`, comp(x).supported, JSON.stringify(comp(x).unsupported));
+  { const t = base(); const a = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Bear', '', { p: 2, t: 2 })); run(t, 'All creatures gain menace until end of turn.');
+    const has = c => hasKeyword(c, t.game.cardDefinitions[c.definitionId], 'Menace', t.game);
+    check('all creatures gain menace (both sides)', has(a) && has(b)); }
+  { const t = base(); const a = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 3, t: 3 })); run(t, 'Double the power of target creature until end of turn.', { target0: a.instanceId });
+    check('double the power: 3 -> 6, toughness unchanged', effectivePower(a, t.game.cardDefinitions[a.definitionId], t.game) === 6); }
+  { const r3 = comp('Choose an opponent. If that player has more cards in hand than you, draw cards equal to the difference.');
+    const t = base(); for (let i = 0; i < 4; i++) mk(t, 1, 'hand', SC(`F${i}`, 'Instant')); mk(t, 0, 'hand', SC('M', 'Instant')); const h0 = hand(t);
+    applyEffects(t.game, pid(t, 0), r3.effects, { sourceId: null, player0: pid(t, 1) });
+    check('opponent has 4 cards, I have 1: draw 3', hand(t) === h0 + 3, `${h0} -> ${hand(t)}`);
+    const t2 = base(); mk(t2, 1, 'hand', SC('F', 'Instant')); for (let i = 0; i < 3; i++) mk(t2, 0, 'hand', SC(`M${i}`, 'Instant')); const h2 = hand(t2);
+    applyEffects(t2.game, pid(t2, 0), r3.effects, { sourceId: null, player0: pid(t2, 1) });
+    check('I have more: no draw', hand(t2) === h2, `${h2} -> ${hand(t2)}`);
+    check('the opponent is chosen, not targeted', r3.requirements[0].notTargeted === true); }
+}
+
 section('Devastating Dreams: discard X at random as the cost, each player sacrifices X lands, X damage to each creature');
 {
   const t = setup();

@@ -8,6 +8,11 @@
 //   - "Each player sacrifices X lands" (Tectonic Break)
 //   - "Sacrifice <it> unless you exile the top creature card of your graveyard" (Barrow Ghoul, Circling Vultures)
 //   - "Counter target instant or Aura spell that targets a permanent you control" (Avoid Fate, Ring of Immortals)
+//   - "Recruit." (Bard's Company, Great Gilded Boat, Lake-town Lookout, ...): draw a card, then discard a card; a nonland discard makes a 1/1 Human Soldier
+//   - "Roll a six-sided die." + "You gain life / Draw cards equal to the result" (Vegetation Abomination, Ancient Silver Dragon)
+//   - "Scry N, then reveal the top card of your library" (Interpret the Signs, Sifter Wurm, Track Down, Thrasios): read as two sentences
+//   - "All creatures gain menace until end of turn" (Demoralize); "Double the power of target creature until end of turn" (Unleash Fury)
+//   - "Choose an opponent. If that player has more cards in hand than you, draw cards equal to the difference." (Sandstone Oracle, Slithermuse)
 // A wording that is not read exactly returns null and stays by hand.
 import { compileEffectText, numberFromText, locateCardInGame, definitionFor, moveCard } from './effects.js';
 
@@ -16,7 +21,7 @@ const SELF = '(?:SELFNAME|this (?:creature|permanent|artifact|enchantment|land|E
 const selfPattern = sourceName => `(?:${SELF}|${esc(sourceName)}|${esc(String(sourceName).split(',')[0])}|${esc(String(sourceName).split(' // ')[0])})`;
 const NUM = '(one|two|three|four|five|six|seven|eight|nine|ten|\\d+)';
 
-export const QUICK_B117B = /unless you attacked this turn\.?$|^your opponents can'?t gain life this turn|^you have no maximum hand size until your next turn|^creatures target player controls attack this turn if able|^(?:attacking|blocking) creatures with \w+ get |^each player sacrifices X lands|unless you exile the top creature card of your graveyard|^counter target instant or aura spell that targets a permanent you control/i;
+export const QUICK_B117B = /unless you attacked this turn\.?$|^your opponents can'?t gain life this turn|^you have no maximum hand size until your next turn|^creatures target player controls attack this turn if able|^(?:attacking|blocking) creatures with \w+ get |^each player sacrifices X lands|unless you exile the top creature card of your graveyard|^counter target instant or aura spell that targets a permanent you control|^recruit\.?$|^(?:you )?roll an? \w+-sided die\.?$|^(?:you )?(?:gain life|draw cards) equal to the result\.?$|^all creatures (?:gain|have) |^double the power of target creature until end of turn/i;
 
 export function compileB117B(c, reqCount = 0, sourceName = 'This card', priorEffects = []) {
   const t = String(c || '').trim().replace(/\.$/, '');
@@ -51,6 +56,34 @@ export function compileB117B(c, reqCount = 0, sourceName = 'This card', priorEff
   if (/^counter target instant or aura spell that targets a permanent you control$/i.test(t)) {
     const bind = `stack${reqCount}`;
     return { effects: [{ kind: 'counter-spell', bind }], requirements: [{ kind: 'stack-target', bind, scope: 'spell', spellFilter: 'instant|aura', targetsFilter: 'yours', label: 'target instant or Aura spell that targets a permanent you control' }] };
+  }
+  // Recruit (Lord of the Rings): "Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token."
+  if (/^recruit$/i.test(t)) {
+    const inner = compileEffectText('Draw a card, then discard a card. If you discarded a nonland card this way, create a 1/1 white Human Soldier creature token.', { sourceName });
+    if (!inner.supported || inner.requirements.length !== 1 || inner.requirements[0].kind !== 'discard-cards' || inner.effects.length !== 4) return null;
+    const from = inner.requirements[0].bind, to = `discardCards${reqCount}`;
+    const fix = o => JSON.parse(JSON.stringify(o).split(`"${from}"`).join(`"${to}"`));
+    return { effects: fix(inner.effects), requirements: fix(inner.requirements) };
+  }
+  // "Roll a six-sided die." (the same as "Roll a d6."), and the results it names
+  if ((m = t.match(/^(?:you )?roll an? (four|six|eight|ten|twelve|twenty|\d+)-sided die$/i))) {
+    const sides = { four: 4, six: 6, eight: 8, ten: 10, twelve: 12, twenty: 20 }[m[1].toLowerCase()] || Number(m[1]);
+    return sides >= 2 ? { effects: [{ kind: 'roll-die', sides }], requirements: [] } : null;
+  }
+  if (/^(?:you )?gain life equal to the result$/i.test(t)) return { effects: [{ kind: 'life', scope: 'you', amount: { kind: 'binding', bind: 'dieResult' }, deltaSign: 1 }], requirements: [] };
+  if (/^(?:you )?draw cards equal to the result$/i.test(t)) return { effects: [{ kind: 'set-x', amount: { kind: 'binding', bind: 'dieResult' } }, { kind: 'draw', scope: 'you', amount: 'X' }], requirements: [] };
+  // "All creatures gain menace until end of turn." (the creatures on the battlefield as it resolves)
+  if ((m = t.match(/^all creatures (?:gain|have) ([a-z ]+?) until end of turn$/i)) && /^(?:flying|menace|trample|haste|reach|first strike|double strike|deathtouch|lifelink|vigilance|indestructible)$/i.test(m[1])) {
+    const inner = compileEffectText(`Creatures you control gain ${m[1]} until end of turn.`, { sourceName });
+    if (!inner.supported || inner.effects.length !== 1 || inner.effects[0].kind !== 'grant-keyword-each' || inner.effects[0].scope !== 'you') return null;
+    return { effects: [{ ...inner.effects[0], scope: 'all' }], requirements: [] };
+  }
+  // "Double the power of target creature until end of turn." (Unleash Fury): the same as "Double target creature's power until end of turn."
+  if (/^double the power of target creature until end of turn$/i.test(t)) {
+    const inner = compileEffectText("Double target creature's power until end of turn.", { sourceName });
+    if (!inner.supported || inner.effects.length !== 1 || inner.effects[0].kind !== 'double-power' || inner.requirements.length !== 1) return null;
+    const bind = `target${reqCount}`;
+    return { effects: [{ ...inner.effects[0], bind }], requirements: [{ ...inner.requirements[0], bind }] };
   }
   return null;
 }
@@ -104,8 +137,21 @@ export function applyB117B(game, controllerId, effect, bindings, notes, emit, ap
       if (src && src.zone === 'battlefield') { moveCard(game, src.card.instanceId, 'graveyard', { moveReason: 'sacrifice', onEvent: emit }); notes.push(`${definitionFor(game, src.card)?.name || 'It'} is sacrificed.`); }
       return true;
     }
+    case 'b117B-hand-diff-draw': {
+      const opp = game.players.find(p => p.playerId === bindings[effect.playerBind]);
+      if (!opp || !me) { notes.push('That player is no longer in the game.'); return true; }
+      const diff = (opp.deck?.hand?.length || 0) - (me.deck?.hand?.length || 0);
+      if (diff <= 0) { notes.push(`${opp.displayName} does not have more cards in hand than ${me.displayName}.`); return true; }
+      applyNested([{ kind: 'draw', scope: 'you', amount: diff }]);
+      return true;
+    }
     default: return false;
   }
+}
+
+/** "Scry 3, then reveal the top card of your library." is two instructions: the clause reader takes them as two sentences. */
+export function rewriteTextB117B(text) {
+  return String(text || '').replace(/\b(scry \d+), then reveal the top card of your library\./gi, '$1. Reveal the top card of your library.');
 }
 
 /** Whole texts of two sentences that need each other (the clause reader sees one sentence at a time):
@@ -116,4 +162,10 @@ export function compileWholeB117B(text, sourceName) {
   const inner = compileEffectText(`${m[1]}.`, { sourceName });
   if (!inner.supported || inner.effects.length !== 1 || inner.effects[0].kind !== 'destroy' || inner.requirements.length !== 1) return null;
   return { effects: [...inner.effects, { kind: 'b117B-nonbasic-dmg', bind: inner.effects[0].bind, amount: numberFromText(m[2]), sourceName }], requirements: inner.requirements };
+}
+
+/** "Choose an opponent. If that player has more cards in hand than you, draw cards equal to the difference." (Sandstone Oracle, Slithermuse) */
+export function compileWholeHandDiffB117B(text) {
+  if (!/^choose an opponent\. if that player has more cards in hand than you, draw cards equal to the difference\.?$/i.test(String(text || '').trim())) return null;
+  return { effects: [{ kind: 'b117B-hand-diff-draw', playerBind: 'player0' }], requirements: [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'an opponent', notTargeted: true }] };
 }
