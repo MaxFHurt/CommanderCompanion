@@ -131,6 +131,7 @@ function untapStep(game) {
   const phasers = (p.deck.battlefield || []).filter(c => /(?:^|\n|,\s*)\s*Phasing\b/i.test(String(defOf(game, c)?.oracleText || '').replace(/\([^()]*\)/g, '')));
   const goingOut = new Set(phasers.map(c => c.instanceId));
   for (const q of game.players) for (const c of q.deck.battlefield || []) if (c.attachedTo && goingOut.has(c.attachedTo)) goingOut.add(c.instanceId);
+  for (const q of game.players) for (const c of q.deck.battlefield || []) if (goingOut.has(c.instanceId)) queueTriggers(game, { type: 'phased-out', sourceId: c.instanceId, definitionId: c.definitionId, controllerId: c.controllerId || q.playerId });   // b117C: "Whenever this creature phases out" (sent while it is still on the battlefield)
   const out = [];
   for (const q of game.players) for (const c of [...(q.deck.battlefield || [])]) if (goingOut.has(c.instanceId)) { q.deck.battlefield.splice(q.deck.battlefield.indexOf(c), 1); out.push({ q, c }); }
   if ((p.deck.phasedOut || []).length) {
