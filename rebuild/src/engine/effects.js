@@ -22,6 +22,7 @@ import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, p
 import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB119A, applyHandBottomB119A } from './effects-b119A.js';   // b119A: batch 9 wordings
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
 import { QUICK_B118B, compileB118B, compilePriorB118B, compileMayElseB118B, applyB118B, amountB118B } from './effects-b118B.js';   // b118B
+import { QUICK_B121A, compileB121A, compilePriorB121A, applyB121A } from './effects-b121A.js';   // b121A
 import { QUICK_B117A, compileB117A, compileSeqB117A, compilePriorB117A, mvB117A, statB117A, condB117A, applyB117A } from './effects-b117A.js';   // b117A
 import { QUICK_B116A, compileB116A, attackedByB116A, applyDoublePtB116A, stackObjectTargetingB116A, lifeGainedB116A, stripGraveyardTriggerB116A, commanderCastsB116A } from './effects-b116A.js';   // b116A
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
@@ -761,6 +762,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       if (bindings[effect.bind] && bindings[effect.bind] === bindings.sourceId) { notes.push('The source cannot be its own target; no damage is dealt.'); continue; }
       effect = { kind: 'damage', amount: effect.amount, bind: effect.bind, sourceName: effect.sourceName };
     }
+    if (effect.bind === '__lastMade') bindings.__lastMade = [...(bindings.lastCreated || [])].pop() || [...(bindings.lastMoved || [])].pop() || null;   // b121A: also for catalog kinds (animate): "That creature is a black Zombie …" after a return
     if (!(bindings.skipEffects > 0) && applyCatalogEffect(game, controllerId, effect, bindings, notes)) continue;
     if (effect.kind === 'flicker') {
       const id = resolveBoundId(effect, bindings), hit = locateCardInGame(game, id);
@@ -881,6 +883,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       notes.push(effect.scope === 'all' ? 'All combat damage is prevented this turn.' : effect.scope === 'you' ? `Combat damage to ${controller.displayName} is prevented this turn.` : effect.scope === 'by-card' ? 'Combat damage that creature would deal is prevented this turn.' : effect.scope === 'to-card' ? 'Combat damage to that creature is prevented this turn.' : 'Combat damage to and from that creature is prevented this turn.');
       continue;
     }
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b121A-') && applyB121A(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b121A
     if (effect.kind === 'b114-permit') { applyPermitB114(game, controllerId, effect, bindings, notes); continue; }
     if (effect.kind === 'b114-exile-until') { applyExileUntilB114(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-self-bottom') { applySelfBottomB114(game, bindings, notes, e => emit(bindings, e), effect); continue; }
@@ -2365,6 +2368,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const mA7 = QUICK_B117A.test(c) ? compileB117A(c, requirements.length, sourceName) : null; if (mA7) { effects.push(...mA7.effects); requirements.push(...mA7.requirements); return { effects, requirements, unsupported }; } }   // b117A
   { const mA6 = QUICK_B116A.test(c) ? compileB116A(c, requirements.length, sourceName, effects) : null; if (mA6) { effects.push(...mA6.effects); requirements.push(...mA6.requirements); return { effects, requirements, unsupported }; } }
   { const mB8 = QUICK_B118B.test(c) ? compileB118B(c, requirements.length, sourceName) : null; if (mB8) { effects.push(...mB8.effects); requirements.push(...mB8.requirements); return { effects, requirements, unsupported }; } }   // b118B
+  { const mA1 = QUICK_B121A.test(c) ? compileB121A(c, requirements.length, sourceName) : null; if (mA1) { effects.push(...mA1.effects); requirements.push(...mA1.requirements); return { effects, requirements, unsupported }; } }   // b121A
   { const mB7 = QUICK_B117B.test(c) ? compileB117B(c, requirements.length, sourceName, effects) : null; if (mB7) { effects.push(...mB7.effects); requirements.push(...mB7.requirements); return { effects, requirements, unsupported }; } }   // b117B
   { const mi = /that many|^put (?:it|this card) (?:on the bottom|into its owner's library third)|^add (?:two|three) mana /i.test(c) ? compileMiscB114(c, requirements.length) : null; if (mi) { effects.push(...mi.effects); requirements.push(...mi.requirements); return { effects, requirements, unsupported }; } }
   // Draw.
@@ -4194,6 +4198,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     }
     { const p8a = compilePriorB118A(clause, parts); if (p8a) { parts.push(p8a); continue; } }   // b118A: "If you cast a spell this way, you may spend mana as though it were mana of any color"
     { const p8 = compilePriorB118B(clause, parts, sourceName, c => bridgePronoun(c, parts, sourceName)); if (p8) { parts.push(p8); continue; } }   // b118B
+    { const pA1 = compilePriorB121A(clause, parts); if (pA1) { parts.push(pA1); continue; } }   // b121A: "Its controller can't cast spells this turn.", "Those creatures don't untap …", "That creature is a black Zombie …"
     { const p7 = compilePriorB117A(clause, parts, sourceName); if (p7) { parts.push(p7); continue; } }   // b117A: "Create X tokens, where X is that creature's mana value"
     const bridged = bridgePronoun(clause, parts, sourceName);
     if (bridged) { parts.push(bridged); continue; }

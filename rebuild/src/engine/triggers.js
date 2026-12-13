@@ -466,6 +466,9 @@ function triggerMatches(game, row, ability, event) {
     if (!/^(?:When|Whenever).*(?:blocks|becomes blocked)/i.test(t))
       return false;
     const onceB114 = !(event.attackerAgain && !/becomes blocked by (?:a|an|each)\b/i.test(t));
+    // b121A: "Whenever this creature blocks or becomes blocked by a creature, …" (Sawtooth Ogre, Ashmouth Hound): as the blocker too, once per blocker
+    if (/\bblocks or becomes blocked\b/i.test(t) && self)
+      return (row.card.instanceId === event.attackerId && onceB114) || (row.card.instanceId === event.blockerId && !event.extraBlock);
     if (/becomes blocked/i.test(t) && self)
       return row.card.instanceId === event.attackerId && onceB114;
     if (/^(?:When|Whenever) (?:equipped|enchanted) creature becomes blocked\b/i.test(t))   // Trailblazer's Torch

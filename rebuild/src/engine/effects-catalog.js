@@ -718,7 +718,7 @@ export function applyCatalogEffect(game, controllerId, effect, bindings, notes) 
         const hit = permanentAt(game, id);
         if (!hit) { notes.push('It is no longer on the battlefield.'); continue; }
         hit.card.temporaryEffects = hit.card.temporaryEffects || [];
-        const fx = { kind: 'animate', addTypes: effect.addTypes, subtypes: effect.subtypeBind && bindings[effect.subtypeBind] ? [String(bindings[effect.subtypeBind])] : effect.subtypes, ...(effect.replaceSubtypes ? { replaceSubtypes: true } : {}), keywords: effect.keywords, colors: effect.colors, power: effect.power === 'X' ? n : effect.power, toughness: effect.toughness === 'X' ? n : effect.toughness };
+        const fx = { kind: 'animate', addTypes: effect.addTypes, subtypes: effect.subtypeBind && bindings[effect.subtypeBind] ? [String(bindings[effect.subtypeBind])] : effect.subtypes, ...(effect.replaceSubtypes ? { replaceSubtypes: true } : {}), keywords: effect.keywords, colors: effect.colors, ...(effect.addColors?.length ? { addColors: effect.addColors } : {}), power: effect.power === 'X' ? n : effect.power, toughness: effect.toughness === 'X' ? n : effect.toughness };   // b121A: "is a black Zombie in addition to its other colors" keeps the colour
         if (effect.expires) fx.expires = effect.expires === 'your-next-turn' ? `turn-start:${controllerId}` : effect.expires;
         hit.card.temporaryEffects.push(fx);
         if (effect.subtypeBind) { notes.push(`${name(hit.card)} becomes a ${fx.subtypes[0] || 'creature'} until end of turn.`); continue; }

@@ -5,6 +5,7 @@ import { regenerates } from './effects-catalog.js';
 import { damageAmount, lifeGainAmount, graveyardDestination } from './replacements.js';
 import { shieldFitsB111 } from './effects-b111.js';
 import { plainColorAnthemB117C } from './effects-b117C.js';   // b117C
+import { combatPreventsB121A } from './effects-b121A.js';   // b121A
 const numStat = v => { const m = String(v ?? '').match(/-?\d+/); return m ? Number(m[0]) : 0; };
 function tempEffects(card, kind) { return (card?.temporaryEffects || []).filter(e => e?.kind === kind && e?.enabled !== false); }
 function temporaryPt(card, key) { return tempEffects(card, 'pt').reduce((n, e) => n + Number(e?.[key] || 0), 0); }
@@ -339,7 +340,7 @@ function applyQueue(game, queue, events, onEvent) {
     if ((source?.temporaryEffects || []).some(e => e?.kind === 'no-combat-damage')) continue;
     const targetId = hit.kind === 'player' ? hit.targetPlayer.playerId : hit.target.instanceId;
     const boosted = damageAmount(game, { sourceControllerId: sourcePlayer.playerId, colors: sourceDef?.colors || [], targetPlayerId: hit.kind === 'player' ? targetId : null, targetControllerId: hit.kind === 'player' ? null : (hit.target.controllerId || null) }, Number(hit.amount || 0));
-    const fog = (game.combatPrevention || []).some(x => x.turn === game.turnNumber && game.unpreventableTurn !== game.turnNumber && (x.scope === 'all' || (x.scope === 'you' && hit.kind === 'player' && x.playerId === targetId) || (x.scope === 'card' && (x.cardId === targetId || x.cardId === source?.instanceId)) || (x.scope === 'by-card' && x.cardId === source?.instanceId) || (x.scope === 'to-card' && x.cardId === targetId) || (x.scope === 'players' && hit.kind === 'player') || (x.scope === 'power-le' && Number(effectivePower(source, sourceDef, game)) <= Number(x.limit))));
+    const fog = (game.combatPrevention || []).some(x => x.turn === game.turnNumber && game.unpreventableTurn !== game.turnNumber && (x.scope === 'all' || (x.scope === 'you' && hit.kind === 'player' && x.playerId === targetId) || (x.scope === 'card' && (x.cardId === targetId || x.cardId === source?.instanceId)) || (x.scope === 'by-card' && x.cardId === source?.instanceId) || (x.scope === 'to-card' && x.cardId === targetId) || (x.scope === 'players' && hit.kind === 'player') || (x.scope === 'power-le' && Number(effectivePower(source, sourceDef, game)) <= Number(x.limit)) || combatPreventsB121A(x, hit)))   // b121A: by / to a set of creatures;
     const original = boosted, amount = fog ? 0 : combatDamageAfterPrevention(game, targetId, original, source?.instanceId), prevented = original - amount;
     if (hit.kind === 'player') {
       const target = hit.targetPlayer;
