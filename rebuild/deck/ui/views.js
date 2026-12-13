@@ -176,8 +176,8 @@ function viewDecks() {
     const canReview = false;
     if (tab === 'review') tab = 'list';
     // every Commander deck on this page has upgrade settings (engine/strength.js upSetOf), set in its Build panel
-    // a deck from before them starts where its Theme first switch was (on = Balanced, off = A little)
-    if (od.format === 'commander' && od.commander && !od.upSet && typeof UPSET_DEF !== 'undefined') od.upSet = Object.assign({}, UPSET_DEF, {theme: od.themeFirst ? UPSET_DEF.theme : 1});
+    // a deck from before them starts where its Theme first switch was (off = Best overall)
+    if (od.format === 'commander' && od.commander && !od.upSet && typeof UPSET_DEF !== 'undefined') od.upSet = Object.assign({}, UPSET_DEF, {theme: od.themeFirst ? UPSET_DEF.theme : 0});
     const hasPlan = od.plan && od.plan.length,
       R = isAimed(od) && !hasPlan ? recsFor(od) : null,
       // no number while the page still says "Thinking…" (score check or whole-card search running): it lists no card yet
@@ -1903,7 +1903,18 @@ async function doRegen() {
 const UPSET_PRICES = [1, 2, 3, 5, 8, 12, 20, 30, 50, 100, null],
   UPSET_SPEND = [0, 10, 25, 50, 75, 100, 150, 200, 300, 500, 1000, null],
   UPSET_POP_LAB = ['Card strength only', 'Mostly card strength', 'Half and half', 'Mostly what players run', 'What players run'],
-  UPSET_THEME_LAB = ['Ignore the theme', 'A little', 'Balanced', 'Strongly', 'On-theme cards only'];
+  UPSET_THEME_LAB = ['Best overall', 'Lean on theme', 'Creatures on theme', 'Mostly on theme', 'On theme'],
+  // Stay on theme, five notches (owner, 13 Dec: three named stops, "Put 5 notches on the slider"): the level stored in
+  // d.upSet.theme (0-4) and what each one does; the rules are engine/library.js themeLockOf
+  THEME_STOPS = [
+    [0, 'Best overall', 'The strongest cards for this deck; the theme is ignored.'],
+    [1, 'Lean on theme', 'On-theme cards are preferred, a little below the strongest cards from any set.'],
+    [2, 'Creatures on theme', 'Every creature fits the commander’s theme; the other cards are the strongest for the deck.'],
+    [3, 'Mostly on theme', 'Every card fits the theme except ramp, card draw, removal and board wipes, which can be the strongest from any set.'],
+    [4, 'On theme', 'Every card fits the theme, like a packaged precon: the best on-theme version of this deck rather than the most competitive one.']
+  ];
+const THEME_KEEP = ' Lands, Sol Ring and Arcane Signet always stay, and a health problem no on-theme card fixes is fixed with the best card from outside the theme.';
+const themeStop = v => Math.max(0, Math.min(4, Math.round(+v || 0)));
 function upSetPricePos(max) {
   if (max == null) return UPSET_PRICES.length - 1;
   let i = UPSET_PRICES.findIndex(v => v != null && v >= max);
@@ -1929,8 +1940,9 @@ function upSetHtml(d, part) {
   if (part === 'build')
     return (
       '<div class="grp upset" id="upset-build" role="group" aria-label="Stay on theme">' +
-      slider('upset-theme', 'Stay on theme', u.theme, 4, UPSET_THEME_LAB[u.theme],
-        (u.theme === 4 ? 'Only cards that fit the deck’s plan. ' : u.theme === 0 ? 'Strongest cards, theme ignored. ' : '') + 'Steers the next build and the upgrades.') +
+      (themeCtx(d).fam.size || themeCtx(d).types.size
+        ? slider('upset-theme', 'Stay on theme', themeStop(u.theme), 4, THEME_STOPS[themeStop(u.theme)][1], THEME_STOPS[themeStop(u.theme)][2] + (u.theme >= 2 ? THEME_KEEP : '') + ' Steers the next build and the upgrades.')
+        : '<p class="note" style="margin:0">Stay on theme: ' + esc(find(d.commander) ? find(d.commander).n.split(',')[0] : 'This commander') + ' has no set family or creature type to build a theme on, so the strongest cards are used.</p>') +
       '</div>'
     );
   const defU = u.max == null && u.spend == null;
@@ -1954,10 +1966,10 @@ function upSetChange(d, id, v) {
   if (id === 'upset-max') u.max = UPSET_PRICES[Math.min(UPSET_PRICES.length - 1, i)];
   else if (id === 'upset-spend') u.spend = UPSET_SPEND[Math.min(UPSET_SPEND.length - 1, i)];
   else if (id === 'upset-pop') u.pop = Math.min(4, i);
-  else if (id === 'upset-theme') u.theme = Math.min(4, i);
+  else if (id === 'upset-theme') u.theme = themeStop(i);
   d.upSet = u;
   d.stick = u.theme === 4; // the old "Stick to the theme" switch is the slider's last position
-  if (id === 'upset-theme') d.themeFirst = u.theme >= 2; // and Theme first is Balanced and up, so builds follow it too
+  if (id === 'upset-theme') d.themeFirst = u.theme >= 1; // and Theme first is Lean on theme and up, so builds follow it too
   touch();
   render();
 }
@@ -1966,7 +1978,7 @@ function upSetLive(t) {
   const out = t.parentNode && t.parentNode.querySelector('output'),
     i = Math.max(0, Math.round(+t.value || 0));
   if (!out) return;
-  const txt = t.id === 'upset-spend' ? (UPSET_SPEND[i] == null ? 'No limit' : '$' + UPSET_SPEND[i]) : t.id === 'upset-max' ? (UPSET_PRICES[i] == null ? 'Any price' : 'Up to $' + UPSET_PRICES[i]) : t.id === 'upset-pop' ? UPSET_POP_LAB[i] : UPSET_THEME_LAB[i];
+  const txt = t.id === 'upset-spend' ? (UPSET_SPEND[i] == null ? 'No limit' : '$' + UPSET_SPEND[i]) : t.id === 'upset-max' ? (UPSET_PRICES[i] == null ? 'Any price' : 'Up to $' + UPSET_PRICES[i]) : t.id === 'upset-pop' ? UPSET_POP_LAB[i] : THEME_STOPS[themeStop(i)][1];
   out.textContent = txt;
   t.setAttribute('aria-valuetext', txt);
 }

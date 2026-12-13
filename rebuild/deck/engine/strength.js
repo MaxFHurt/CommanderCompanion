@@ -197,7 +197,7 @@ function strTempo(c) {
 // the UP values.
 const UPSET_POP = [0, 0.2, 0.4, 0.55, 0.7],
   UPSET_INC = [0, 0.15, 0.3, 0.45, 0.55],
-  UPSET_FIT = [0.05, 0.2, 0.35, 0.5, 0.5],
+  UPSET_FIT = [0.05, 0.2, 0.35, 0.5, 0.65],
   UPSET_DEF = {pop: 0, theme: 2, max: null, spend: null};
 function upSetOf(d) {
   const u = d && d.upSet;
@@ -567,7 +567,7 @@ function strOk(d) {
 // (the power scale stays the reference builds').
 function strPicks(d, SR) {
   const ok = strOk(d),
-    k = SR.key + '|' + JSON.stringify([d.dismissed || [], d.sets || [], !!d.setsMust, d.types || [], !!d.typesMust, d.keys || [], !!d.keysMust]) + '|' + (SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])) ? '' : JSON.stringify(d.cards.map(e => [e.n, e.q])));
+    k = SR.key + '|' + JSON.stringify([d.dismissed || [], d.sets || [], !!d.setsMust, d.types || [], !!d.typesMust, d.keys || [], !!d.keysMust, themeLockOf(d), THEME_RELAX]) + '|' + (SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])) ? '' : JSON.stringify(d.cards.map(e => [e.n, e.q])));
   if (SR.picks && SR.picks.k === k) return SR.picks;
   const pool = SR.pool.filter(ok),
     same = pool.length === SR.pool.length && SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])); // a pinned reference from other cards: the picks are the builds from the deck as it is now

@@ -1774,7 +1774,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       if (!d) return;
       d.upSet = Object.assign({}, UPSET_DEF);
       d.stick = false;
-      d.themeFirst = UPSET_DEF.theme >= 2;
+      d.themeFirst = UPSET_DEF.theme >= 1;
       toast('Upgrade settings back to their defaults. Working the upgrades out again…');
       break;
     case 'buy-refresh':
@@ -2014,7 +2014,7 @@ function handleAct(act, v, n, pArg, cutArg) {
                 player: g.player || '',
                 budget: genBudget(!!g.cmdOwned)
               },
-              UP.arch ? {contract: archSync(), recipeFrom: g.recipe ? g.recipe.id : '', themeFirst: archThemeLv(g) >= 2, upSet: {theme: archThemeLv(g)}} : {},
+              UP.arch ? {contract: archSync(), recipeFrom: g.recipe ? g.recipe.id : '', themeFirst: archThemeLv(g) >= 1, upSet: {theme: archThemeLv(g)}} : {},
               sets.length ? {sets, setsMust: must} : {},
               aims.length ? {aims} : {}
             )
@@ -2049,6 +2049,57 @@ function handleAct(act, v, n, pArg, cutArg) {
       });
       toast('Added ' + k + ' card' + (k === 1 ? '' : 's') + ' to the open slots.');
       break;
+    }
+    case 'plan-lean': { // an emerging plan becomes one of the deck's plans (ui/deck.js planShiftHtml)
+      if (!d || !v) return;
+      d.aimAuto = false;
+      aimsChanged(d);
+      const cap = typeof AIM_PICK_MAX !== 'undefined' ? AIM_PICK_MAX : 3;
+      if (!d.aims.includes(v)) {
+        if (d.aims.length >= cap) {
+          // the weakest named plan (fewest cards) makes room
+          const C = planCounts(d);
+          let w = 0;
+          d.aims.forEach((a, i) => ((C[a] || 0) < (C[d.aims[w]] || 0) ? (w = i) : 0));
+          d.aims.splice(w, 1);
+        }
+        d.aims.push(v);
+      }
+      d.planSeen = {at: Date.now(), c: planCounts(d)};
+      touch();
+      render();
+      openPlanTrim(d, d.aims, 'Leaning into ' + aimLabel(v, ctxOf(d).tribe), 'It is now one of the deck’s plans, and its upgrades follow it. These cards serve none of the deck’s plans and do no job every deck needs; cut the ones you don’t want.');
+      return;
+    }
+    case 'plan-trim': // keep the deck's plan: the cards of the new plan that serve none of the deck's own
+      if (!d || !v) return;
+      openPlanTrim(d, d.aims, 'Keep your plan', 'These cards serve none of the deck’s plans (' + d.aims.map(a => esc(aimLabel(a, ctxOf(d).tribe))).join(', ') + ') and do no job every deck needs. Cut them to stay on plan.');
+      return;
+    case 'plan-dismiss':
+      if (!d || !v) return;
+      (d.planDismissed = d.planDismissed || []).push(v);
+      break;
+    case 'plan-drop':
+      if (!d || !v) return;
+      d.aimAuto = false;
+      aimsChanged(d);
+      d.aims = d.aims.filter(a => a !== v);
+      d.planSeen = {at: Date.now(), c: planCounts(d)};
+      toast(aimLabel(v, ctxOf(d).tribe) + ' is no longer one of the deck’s plans.');
+      break;
+    case 'plan-cut':
+    case 'plan-cut-all': {
+      const P = S.planTrim;
+      if (!d || !P || P.id !== d.id) return;
+      const L = act === 'plan-cut' ? [n] : P.n.filter(x => hasCard(d, x));
+      L.forEach(x => cutCard(d, x, 1));
+      P.n = P.n.filter(x => !L.includes(x));
+      toast('Cut ' + L.length + ' card' + (L.length === 1 ? '' : 's') + '. The Upgrades tab suggests on-plan cards for the open slots.');
+      touch();
+      render();
+      if (P.n.length) openPlanTrim(d, d.aims, 'Keep your plan', 'These cards serve none of the deck’s plans and do no job every deck needs.');
+      else $('#modal').hidden = true;
+      return;
     }
     case 'h-guide': // every card that fixes one health alert, and other ways around it (owner, 12 Dec)
       openHealthGuide(v);
@@ -2416,7 +2467,7 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'theme-first':
       if (!d) return;
       d.themeFirst = !d.themeFirst;
-      if (d.upSet) (d.upSet = Object.assign({}, d.upSet, {theme: d.themeFirst ? Math.max(2, +d.upSet.theme || 0) : Math.min(1, +d.upSet.theme || 0)})), (d.stick = d.upSet.theme === 4);
+      if (d.upSet) (d.upSet = Object.assign({}, d.upSet, {theme: d.themeFirst ? Math.max(1, +d.upSet.theme || 0) : 0})), (d.stick = d.upSet.theme === 4);
       toast(
         d.themeFirst
           ? 'Theme first is on: on-theme cards are preferred in this deck’s upgrades and builds.'

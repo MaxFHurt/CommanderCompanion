@@ -442,7 +442,7 @@ function upPanel(d, A, mode) {
       '</div>'
     );
   h += statsHtml(d, A, isAimed(d) ? recsFor(d) : null, stats ? 'full' : 'compact');
-  if (!stats) h += openSlotsHtml(d, A);
+  if (!stats) h += openSlotsHtml(d, A) + planShiftHtml(d);
   if (d.regenUndo)
     h +=
       '<div class="row"><span class="note">Rebuilt around your cards: they are the starting point, and every suggestion is an upgrade from here.</span><button class="btn sm" data-act="plan-regen-undo" style="margin-left:auto">Undo</button></div>';
@@ -1708,7 +1708,7 @@ async function regenBuild(d) {
   if (d.upSet) {
     nd.upSet = Object.assign({}, d.upSet);
     nd.stick = !!d.stick;
-    nd.themeFirst = (typeof upSetOf === 'function' && upSetOf(d) ? upSetOf(d).theme : 2) >= 2;
+    nd.themeFirst = (typeof upSetOf === 'function' && upSetOf(d) ? upSetOf(d).theme : 2) >= 1;
   } else if (d.themeFirst) nd.themeFirst = true;
   const tier = S.gen.tier || 'apex',
     k = (await genRun(nd, seeds, S.gen.own ? ownSet() : null, ownSet(), tier)).k;
@@ -2785,4 +2785,115 @@ function openSlotsHtml(d, A) {
       : '<small class="why">No card in the library fits these slots within the deck’s rules. Loosen its filters or budget on the left.</small>') +
     '</div>'
   );
+}
+
+// Emerging game plans (owner, 13 Dec: "If a player shifts a theme, a deck should pick up on this and notify the player of emerging
+// game plans and show them options to lean into it or remove the non gameplan cards"). The deck's cards are read against every
+// built-in plan (THEMES, matchAim); counts are compared with the deck as it was when it was built or last settled (d.planSeen),
+// so only the player's own changes raise the alert. A plan the deck doesn't name that now holds PLAN_EMERGE or more cards (and
+// at least 4 more than before) is emerging; a named plan down to PLAN_FADE cards (from 8 or more) is fading. Cards that do a job
+// every deck needs (lands, ramp, draw, removal, wipes, the staples) are never offered for cutting.
+const PLAN_EMERGE = 10,
+  PLAN_FADE = 4,
+  PLAN_SKIP = new Set(['control', 'combo']);
+function planCards(d) {
+  const cmd = [keyOf(d.commander || ''), keyOf(d.partner || '')];
+  return d.cards
+    .map(e => find(e.n))
+    .filter(c => c && !isBasic(c.n) && !tags(c).land && !cmd.includes(c._k));
+}
+function planCounts(d) {
+  const ctx = ctxOf(d),
+    L = planCards(d),
+    keys = Object.keys(THEMES).filter(k => !PLAN_SKIP.has(k)).concat(d.aims.filter(a => !THEMES[a])),
+    out = {};
+  keys.forEach(k => {
+    try {
+      out[k] = L.filter(c => matchAim(c, k, ctx.tribe) >= 0.7).length;
+    } catch (e) {
+      out[k] = 0;
+    }
+  });
+  return out;
+}
+const PLAN_SHIFT = {k: '', v: null};
+function planShift(d) {
+  if (d.format !== 'commander' || !d.commander || !d.aims || d.plan) return null;
+  const sig = d.id + '|' + JSON.stringify(d.cards.map(e => [e.n, e.q])) + '|' + d.aims.join(',') + '|' + JSON.stringify(d.planSeen || null) + '|' + (d.planDismissed || []).join(',');
+  if (PLAN_SHIFT.k === sig) return PLAN_SHIFT.v;
+  let v = null;
+  const L = planCards(d);
+  if (L.length >= 20) {
+    const C = planCounts(d);
+    if (!d.planSeen) {
+      // the first look at the deck is its starting point
+      d.planSeen = {at: Date.now(), c: C};
+      if (typeof persistSoon === 'function') persistSoon();
+    } else {
+      const S0 = d.planSeen.c || {},
+        dis = new Set(d.planDismissed || []),
+        need = Math.max(PLAN_EMERGE, Math.round(L.length * 0.15)),
+        named = d.aims.map(a => C[a] || 0),
+        em = Object.keys(C)
+          .filter(k => THEMES[k] && !d.aims.includes(k) && !dis.has(k) && C[k] >= need && C[k] - (S0[k] || 0) >= 4 && (!named.length || C[k] > Math.min(...named)))
+          .sort((a, b) => C[b] - S0[b] - (C[a] - S0[a]))[0],
+        fade = d.aims.filter(a => (S0[a] || 0) >= 8 && (C[a] || 0) <= PLAN_FADE && !dis.has('-' + a));
+      if (em || fade.length) v = {em: em || null, n: em ? C[em] : 0, was: em ? S0[em] || 0 : 0, fade, C, S0};
+    }
+  }
+  PLAN_SHIFT.k = sig;
+  PLAN_SHIFT.v = v;
+  return v;
+}
+function planShiftHtml(d) {
+  const P = planShift(d);
+  if (!P) return '';
+  const tribe = ctxOf(d).tribe,
+    lab = k => esc(aimLabel(k, tribe));
+  let h = '<div class="hsec info planshift" id="plan-shift">';
+  if (P.em)
+    h +=
+      '<div class="row" style="gap:6px"><span class="hi info" style="flex:1;min-width:0"><i></i><b>New game plan</b> Your changes are taking the deck toward <b>' + lab(P.em) + '</b>: ' +
+      P.n + ' cards now, ' + P.was + ' when it was built.</span></div>' +
+      '<small class="why">Lean into it to make it one of the deck’s plans (upgrades and new cards then follow it), or keep your plan and see the cards that pull away from it.</small>' +
+      '<div class="row" style="gap:6px;margin-top:6px"><button class="btn pri sm" data-act="plan-lean" data-v="' + esc(P.em) + '">Lean into ' + lab(P.em) + '</button>' +
+      '<button class="btn sm" data-act="plan-trim" data-v="' + esc(P.em) + '">Keep my plan</button>' +
+      '<button class="btn sm" data-act="plan-dismiss" data-v="' + esc(P.em) + '">Not now</button></div>';
+  P.fade.forEach(a => {
+    h +=
+      '<div class="row" style="gap:6px;margin-top:8px"><span class="hi warn" style="flex:1;min-width:0"><i></i><b>Fading plan</b> <b>' + lab(a) + '</b> is down to ' + (P.C[a] || 0) + ' card' + ((P.C[a] || 0) === 1 ? '' : 's') +
+      ' (' + (P.S0[a] || 0) + ' when it was built).</span></div>' +
+      '<div class="row" style="gap:6px"><button class="btn sm" data-act="plan-drop" data-v="' + esc(a) + '">Drop it from the plan</button>' +
+      '<button class="btn sm" data-act="plan-dismiss" data-v="-' + esc(a) + '">Keep it</button></div>';
+  });
+  return h + '</div>';
+}
+// the cards that serve none of the given plans and do no job every deck needs: the ones to cut to stay on plan
+function offPlanCards(d, aims) {
+  const tribe = ctxOf(d).tribe;
+  return planCards(d).filter(c => {
+    const r = tags(c).roles;
+    if (CORE.has(norm(c.n)) || ['ramp', 'draw', 'removal', 'wipe'].some(j => r.has(j))) return false;
+    return !aims.some(a => {
+      try {
+        return matchAim(c, a, tribe) >= 0.7;
+      } catch (e) {
+        return false;
+      }
+    });
+  });
+}
+function openPlanTrim(d, aims, title, note) {
+  const L = offPlanCards(d, aims);
+  S.planTrim = {id: d.id, n: L.map(c => c.n)};
+  $('#modal').innerHTML =
+    '<div class="panel deckpop guide" role="dialog" aria-label="' + esc(title) + '"><div class="ph"><h2>' + esc(title) + '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><div class="scroll">' +
+    '<p class="note">' + note + '</p>' +
+    (L.length
+      ? L.map(c => '<div class="gopt"><button class="lnk" data-act="card" data-n="' + esc(c.n) + '"><b>' + esc(c.n) + '</b></button><em>' + esc(frontType(c).split('—')[0].trim()) + '</em><button class="btn sm" data-act="plan-cut" data-n="' + esc(c.n) + '">Cut</button></div>').join('') +
+        '<div class="row" style="margin-top:8px"><button class="btn pri" data-act="plan-cut-all">Cut all ' + L.length + '</button><button class="btn" data-act="close">Done</button></div>' +
+        '<p class="note">Cut cards leave open slots; the Upgrades tab then suggests on-plan cards for them.</p>'
+      : '<p class="note">Every card already serves the plan or does a job the deck needs.</p><div class="row"><button class="btn" data-act="close">Done</button></div>') +
+    '</div></div>';
+  $('#modal').hidden = false;
 }
