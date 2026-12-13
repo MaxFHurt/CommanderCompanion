@@ -10,7 +10,7 @@ import { parseConditionB113, conditionHoldsB113, setSourceNameB113 } from './eff
 import { compileB115A, B115A_RX, prepPowerEachB115A, applyB115A } from './effects-b115A.js';   // b115A
 import { compileB115B, QUICK_B115B, applyB115B, thenBridgeB115B } from './effects-b115B.js';   // b115B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
-import { QUICK_B116A, compileB116A, attackedByB116A, applyDoublePtB116A, stackObjectTargetingB116A, lifeGainedB116A } from './effects-b116A.js';   // b116A
+import { QUICK_B116A, compileB116A, attackedByB116A, applyDoublePtB116A, stackObjectTargetingB116A, lifeGainedB116A, stripGraveyardTriggerB116A } from './effects-b116A.js';   // b116A
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
 import { parseSubject, subjectMatches } from './trigger-subject.js';
 import { effectivePower, effectiveToughness, lifeFixed } from './combat.js';
@@ -3620,7 +3620,8 @@ function compileEffectTextUncached(text, opts = {}) {
   const was = setSourceNameB113(opts.sourceName);
   try { return compileEffectTextUncachedInner(text, opts); } finally { COMPILE_DEPTH--; setSourceNameB113(was); }
 }
-function compileEffectTextUncachedInner(text, { sourceName = 'Effect', allowGuidedFallback = false } = {}) {
+function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGuidedFallback = false } = {}) {
+  const text = stripGraveyardTriggerB116A(text0);   // b116A: an instant's "Whenever …, return this card from your graveyard" line is a trigger (read from the whole card), not part of the spell
   const vote = compileVote(cleanOracle(text), sourceName, allowGuidedFallback);
   if (vote) return vote;
   const raw = cleanOracle(text);

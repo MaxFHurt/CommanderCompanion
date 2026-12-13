@@ -217,4 +217,23 @@ section('"You gain life equal to the excess damage dealt this way" (Razor Rings)
   check('no excess: no life', t2.P(0).life === l2, `${l2} -> ${t2.P(0).life}`);
   check('with no damage before it, the sentence stays by hand', !comp('You gain life equal to the excess damage dealt this way.').supported);
 }
+
+section('graveyard triggers on instants and sorceries (Reach of Branches, Spit Flame): the line is a trigger, not part of the spell');
+{
+  const txt = 'Create a 2/5 green Treefolk Shaman creature token.\nWhenever a Forest you control enters, you may return this card from your graveyard to your hand.';
+  const rs = comp(txt, 'Reach of Branches');
+  check('the spell compiles to its token only (the graveyard line is a trigger, not a spell sentence)', rs.supported && rs.effects.length === 1 && rs.effects[0].kind === 'create-token', JSON.stringify(rs.effects));
+  const trig = (name, text) => analyzeDefinitionSupport(scryfallToDefinition(SC(name, 'Instant', text))).triggers;
+  check('Spit Flame: the trigger is read (pay {R}, return)', trig('Spit Flame', 'Spit Flame deals 4 damage to target creature.\nWhenever a Dragon you control enters, you may pay {R}. If you do, return this card from your graveyard to your hand.').every(x => x.supported));
+  check('a trigger the game cannot read still shows as unsupported (the card stays by hand)', trig('Rekindled Flame', 'Rekindled Flame deals 4 damage to any target.\nAt the beginning of your upkeep, if an opponent has no cards in hand, you may return this card from your graveyard to your hand.').some(x => !x.supported));
+  const t = base(), reach = mk(t, 0, 'graveyard', SC('Reach of Branches', 'Tribal Instant — Treefolk', txt, { colors: ['G'] }));
+  const forest = mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest'));
+  const before = (t.game.pendingTriggers || []).length;
+  queueTriggers(t.game, { type: 'enters-battlefield', sourceId: forest.instanceId, controllerId: t.P(0).playerId, definitionId: forest.definitionId, typeLine: 'Basic Land — Forest' });
+  const mine = (t.game.pendingTriggers || []).filter(x => x.sourceId === reach.instanceId);
+  check('entering a Forest queues the trigger from the graveyard', mine.length === 1, `${mine.length} (was ${before})`);
+  const t2 = base(), reach2 = mk(t2, 0, 'hand', SC('Reach of Branches', 'Tribal Instant — Treefolk', txt, { colors: ['G'] })), f2 = mk(t2, 0, 'battlefield', SC('Forest', 'Basic Land — Forest'));
+  queueTriggers(t2.game, { type: 'enters-battlefield', sourceId: f2.instanceId, controllerId: t2.P(0).playerId, definitionId: f2.definitionId, typeLine: 'Basic Land — Forest' });
+  check('from the hand it does nothing', !(t2.game.pendingTriggers || []).some(x => x.sourceId === reach2.instanceId));
+}
 done();

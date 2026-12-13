@@ -98,3 +98,11 @@ export function lifeGainedB116A(game, controllerId) {
   const g = game.gainedLifeTurn?.[controllerId];
   return g && g.turn === game.turnNumber ? Number(g.n || 0) : 0;
 }
+/** Spell text without the lines that are graveyard triggers of the card itself ("Whenever a Forest you control enters, you may return this
+ *  card from your graveyard to your hand." on Reach of Branches; Spit Flame; Killian's Confidence). triggers.js reads them from the card's
+ *  whole text, so the spell must not try to resolve them (and a card whose trigger is unsupported still shows as by hand through the trigger). */
+export function stripGraveyardTriggerB116A(text) {
+  const t = String(text ?? '');
+  if (!/return this card from your graveyard to your hand/i.test(t)) return text;
+  return t.split('\n').filter(line => !/^(?:When|Whenever|At the beginning of)\b[^\n]*\breturn this card from your graveyard to your hand\b[^\n]*$/i.test(line.trim())).join('\n');
+}
