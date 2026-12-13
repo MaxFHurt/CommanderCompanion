@@ -187,7 +187,7 @@ function baseScore(c, d, ctx) {
   let cs = BSM.cx.get(ctx);
   if (cs === undefined) {
     // (a context is never changed after ctxOf made it: derived ones are copies)
-    cs = [ctx.cmd && ctx.cmd._k, ctx.par && ctx.par._k, ctx.cmdThemes.join(','), ctx.cmdTribe, ctx.tribe, ctx.focus.join(''), !!ctx.edh, !!ctx.fall, !!ctx.engine, (ctx.xPlans || []).join(','), UP.strat2 ? UP.s2W + (UP.strat3 ? 9 : 0) : 0].join('\u0002');
+    cs = [ctx.cmd && ctx.cmd._k, ctx.par && ctx.par._k, ctx.cmdThemes.join(','), ctx.cmdTribe, ctx.tribe, ctx.focus.join(''), !!ctx.edh, !!ctx.fall, !!ctx.engine, (ctx.xPlans || []).join(','), UP.s2W + (UP.strat3 ? 9 : 0)].join('\u0002');
     BSM.cx.set(ctx, cs);
   }
   const k =
@@ -254,9 +254,9 @@ function baseScoreRaw(c, d, ctx, CARDS) {
       }
     }
   });
-  // UP.strat2 (idea strategy2): without play data, a card in the class the commander's text names (cards with madness for Anje,
+  // Strategy second pass (idea strategy2): without play data, a card in the class the commander's text names (cards with madness for Anje,
   // Auras for Light-Paws) fits like a card on the first aim, UP.s2W of it (engine/strat2.js s2Fit)
-  if (UP.strat2 && thinE && ctx.cmd && typeof s2Fit === 'function') {
+  if (thinE && ctx.cmd && typeof s2Fit === 'function') {
     const f = s2Fit(ctx.cmd, c);
     if (f) {
       s += kA * AIM_K * AIM_W[0] * UP.s2W * f.v;
@@ -439,8 +439,8 @@ function recommend(d, swaps, fillOnly) {
   // UP.planSide (idea planside): a commander doing one job of its plan itself, without play data, keeps room for finishers and
   // protection too (UP.psFin, UP.rnProt), so the slots the same-job cards leave go to ways to win
   const psN = UP.planSide && UP.psFin && !ctx.edh && ctx.cmd && typeof planSideFam === 'function' && (d.aims || []).some(a => isPlanAim(a) && planSideFam(ctx.cmd, a)),
-    // UP.strat2: a commander the second pass reads differently (a class of card named, themes changed) keeps room for finishers
-    s2N = UP.strat2 && UP.s2Fin && !ctx.edh && ctx.cmd && typeof s2Touched === 'function' && s2Touched(ctx.cmd),
+    // Strategy second pass: a commander the second pass reads differently (a class of card named, themes changed) keeps room for finishers
+    s2N = UP.s2Fin && !ctx.edh && ctx.cmd && typeof s2Touched === 'function' && s2Touched(ctx.cmd),
     RN = fillOnly && UP.fin && d.format === 'commander' ? gpRoutes(d, (ctx.edh ? routeNeeds(ctx.edh) : null) || (UP.rnDef && UP.stratOpt ? {fin: UP.rnFin, prot: UP.rnProt} : psN ? {fin: UP.psFin, prot: UP.rnProt} : s2N ? {fin: UP.s2Fin, prot: UP.rnProt} : null)) : null,
     rdef = {fin: 0, prot: 0};
   if (RN) {
@@ -748,7 +748,7 @@ function landColors(c) {
     if (/mana of any (one )?colou?r|any colou?r|mana of any type/i.test(x)) 'WUBRG'.split('').forEach(z => out.add(z));
   });
   // "As it enters, choose a color … Add one mana of the chosen color" (Thriving lands, Big Apple): any colour, picked as it enters.
-  if (UP.lfix && /choose a colou?r/i.test(o) && /chosen colou?r/i.test(o)) 'WUBRG'.split('').forEach(z => out.add(z));
+  if (/choose a colou?r/i.test(o) && /chosen colou?r/i.test(o)) 'WUBRG'.split('').forEach(z => out.add(z));
   const f =
     /search your library for (an? |up to \w+ )?(basic land|[^.]*?(Plains|Island|Swamp|Mountain|Forest)[^.]*?) cards?/i.exec(o);
   if (f) {
@@ -1165,7 +1165,7 @@ function* scoreCheckG(d, R, o) {
         cc = UP.altCut && find(L.cut),
         sameC = cc && !!tags(cc).land === !!tags(rc).land ? sameJobAs(cc, d, ctx0, weak ? 2 : undefined) : null,
         same = !sameC ? sameP : x => sameP(x) || sameC(x),
-        strict = weak && UP.weakA ? sameJobAs(rc, d, ctx0) : null,
+        strict = weak ? sameJobAs(rc, d, ctx0) : null,
         land = !!tags(rc).land; // a slot whose pick barely helps may take an off-theme card (owner: on-theme wins when about equal)
       const pool = [],
         nb = {budget: 0, mid: 0};
@@ -1302,10 +1302,10 @@ function* scoreCheckG(d, R, o) {
           pop = {}; // a new pick clears practice-game noise
         for (const t of ['apex', 'mid', 'budget']) {
           let cur = O[t];
-          if (cur && (cur.held || (UP.gcT && t === 'apex' && cur.gcPick && L.gcPick))) {
+          if (cur && (cur.held || (t === 'apex' && cur.gcPick && L.gcPick))) {
             taken.add(norm(cur.add));
             continue;
-          } // a pick the player chose holds its place, and so does an Apex Game Changer row's (UP.gcT)
+          } // a pick the player chose holds its place, and so does an Apex Game Changer row's
           if (cur && taken.has(norm(cur.add))) {
             cur = null;
             delete O[t];
@@ -1454,7 +1454,7 @@ function* scoreCheckG(d, R, o) {
   // Spare lands (owner's rule): when the deck runs more lands than its target, each extra land is a slot that can go for a
   // stronger card, never more than the surplus and never when the deck is at or under target. Land changes are measured
   // with fresh practice games (the stored games can't show what losing a land does); each card must raise the score.
-  if (o.spare !== false && UP.spare) {
+  if (o.spare !== false) {
     const rows0 = R.paths.concat(extra),
       cutting = new Set(rows0.map(L => norm(L.cut))),
       already = rows0.filter(L => {
@@ -1592,26 +1592,24 @@ function* scoreCheckG(d, R, o) {
   // Game Changers follow the rule of every other mechanic (owner, 18 Oct): an Apex Game Changer row stays only when the card is a
   // Good or Great fit for this deck (evalFit, the card window's own rating); up to UP.gcK of them, and more only when one is a
   // Strong upgrade or better (raises the deck score by UP.gcS or more).
-  if (UP.gcF) {
-    const G = R.paths
-      .filter(L => L.gcPick && L.opts.apex && L.opts.apex.gcPick)
-      .sort((a, b) => (b.opts.apex.dScore || 0) - (a.opts.apex.dScore || 0));
-    let k = 0;
-    const drop = new Set();
-    for (const L of G) {
-      const p = L.opts.apex,
-        c = find(p.add);
-      let f = 'poor';
-      try {
-        f = evalFit(d, c, null).fit;
-      } catch (e) {}
-      if (!(f === 'great' || f === 'good') || (k >= UP.gcK && !((p.dScore || 0) >= UP.gcS))) drop.add(L);
-      else k++;
-    }
-    if (drop.size) {
-      R.paths = R.paths.filter(L => !drop.has(L));
-      R.gcDropped = (R.gcDropped || 0) + drop.size;
-    }
+  const G = R.paths
+    .filter(L => L.gcPick && L.opts.apex && L.opts.apex.gcPick)
+    .sort((a, b) => (b.opts.apex.dScore || 0) - (a.opts.apex.dScore || 0));
+  let k = 0;
+  const drop = new Set();
+  for (const L of G) {
+    const p = L.opts.apex,
+      c = find(p.add);
+    let f = 'poor';
+    try {
+      f = evalFit(d, c, null).fit;
+    } catch (e) {}
+    if (!(f === 'great' || f === 'good') || (k >= UP.gcK && !((p.dScore || 0) >= UP.gcS))) drop.add(L);
+    else k++;
+  }
+  if (drop.size) {
+    R.paths = R.paths.filter(L => !drop.has(L));
+    R.gcDropped = (R.gcDropped || 0) + drop.size;
   }
   if (R.trimOf) {
     const n0 = R.paths.length;
@@ -1619,9 +1617,9 @@ function* scoreCheckG(d, R, o) {
     R.trimN = (R.trimN || 0) + n0 - R.paths.length;
   }
   const trimmed = R.trimN || 0;
-  // Past the maximum (UP.uncTail): a row whose gain shows only past the parts' maximum (its pick raises the shown score by less
+  // Past the maximum: a row whose gain shows only past the parts' maximum (its pick raises the shown score by less
   // than the floor) stays on the list but goes after every row with a gain on the shown score.
-  if (UP.unc && UP.uncTail) {
+  if (UP.unc) {
     const ex = L => {
       const p = tierPick(L, 'apex') || L.opts.apex || Object.values(L.opts)[0];
       if (!p || L.spare) return 1;
@@ -1660,7 +1658,7 @@ function* scoreCheckG(d, R, o) {
   R.apexR = o.apex;
   return R; // so the search can be measured on other cores (Build 146)
 }
-// Whole-pool search (owner, 18 Oct; UP.pool2): after the list is checked, every legal card that does the same job as a row's pick
+// Whole-pool search (owner, 18 Oct): after the list is checked, every legal card that does the same job as a row's pick
 // (the alternatives' rule) is measured as well, a few at a time while the app is idle, so a row's Highest score is the best of
 // the whole pool, not only of the shortlist. poolQueue lists the work; poolStep does some of it and says which rows changed.
 // The cards the search may offer: legal, in colours, not in the deck or ruled out, priced, under the list's cap; most played first.
@@ -2101,7 +2099,7 @@ function apexOf(O, ok) {
 function tierPick(L, t) {
   const O = L.opts;
   if (t === 'apex') return apexOf(O, () => true);
-  // card strength rows (UP.str): a tier's own pick is that tier's card, as its column shows it (the Mid and Budget builds
+  // card strength rows: a tier's own pick is that tier's card, as its column shows it (the Mid and Budget builds
   // choose by what players at those prices run); a tier without one takes the strongest card on the row at its price
   if (L.str && O[t] && tierFits(O[t], t)) return O[t];
   return tierRank([O.apex, O.mid, O.budget].filter(Boolean)).find(p => tierFits(p, t)) || null;
@@ -2129,7 +2127,7 @@ function tierCols(O, skip) {
 // Tuning carried over from Build 72/73 unchanged (wi: play rate, ws: synergy, wf: fit with the build, wd/wk: jobs lost/gained,
 // T: job count treated as enough, m: smallest gain worth offering, fn: same-theme/type bonus). Thin = little play data.
 const UP = {
-  arch: 0, // V4 Deck Architect screen (Phase 04): the Build a Deck settings and contract; off until the screen is complete
+  arch: 1, // ON (owner, 12 Dec: "we should have sliders for this stuff remember?"): V4 Deck Architect screen (Phase 04), the Build a Deck settings and contract with its sliders; 0 = the old Generate window
   str: 1, // card strength and deck power by it (engine/strength.js; roadmap 6.1, owner 8 Nov)
   edhLands: 1, // the land target is the commander's EDHREC average when its page is loaded (owner, 9 Nov)
   strAim: 0, // the commander's own (automatic) themes toward fit: 0 (any weight lowered agreement with players)
@@ -2203,7 +2201,6 @@ const UP = {
   msrc: 1,
   ts: 6,
   tsk: 0.1,
-  tl: 1,
   tr: 6,
   lf: 1,
   spare: 1,
@@ -3264,11 +3261,11 @@ function upgradePaths(d, opt) {
   // benchmark decks). It is left out. Only the precon's own cards count (players' keep rates are about them); held swaps, your
   // own cards and lands are never left out.
   // The rows are left out at the end of scoreCheck, once every pick is final, so leaving them out changes no other row.
-  out.trimOf = !(UP.trim && preOn)
+  out.trimOf = !preOn
     ? null
     : L => {
         const p = L.opts.apex;
-        if (!p || p.held || (UP.gcT && L.gcPick && p.gcPick) || L.opts.free || Object.values(L.opts).some(x => x && x.held))
+        if (!p || p.held || (L.gcPick && p.gcPick) || L.opts.free || Object.values(L.opts).some(x => x && x.held))
           return false;
         const cc = find(L.cut),
           ca = find(p.add);

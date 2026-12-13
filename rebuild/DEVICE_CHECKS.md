@@ -308,3 +308,16 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 ## Card search tab (next version, 12 Dec, branch claude/project-thread-rkftla)
 - [x] iPhone SE / iPhone 15 Pro / iPad Pro 11 (emulated): a deck's Card search tab, its filter panel and result cards fit with no sideways overflow; every filter key is at least 30 px tall
 - [ ] iPhone / iPad: tap Filters, pick Instant + Removal → only instant removal in the deck's colors; + Add on a card with an open slot puts it in the deck and the tab stays open
+
+## Phase 15 phone board and Table Tracker (12 Dec)
+- [x] iPhone SE 3rd gen and 15 Pro sideways, game: Grave / Exile / Tokens / Attach. keys in two equal rows, each at least 36 px; the coach line and the status light at least 36 px (emulated, tests/devices_ui.py)
+- [x] iPhone sideways, Table Tracker with 4 players: every key on the cards at least 36 px; Log opens the log panel with Ask the Judge and Card ID, Log again closes it (emulated)
+- [x] iPhone 15 Pro sideways, Table Tracker: the Table Tracker title is not covered by Undo (emulated)
+- [ ] 4-inch iPhone SE (320 px tall sideways): board and tracker keys stay under 36 px (no room); listed as known in the device suite
+
+
+## Cross-save sync (13 Dec, for 1.0.2)
+- Phone and iPad signed in to one account: edit a deck on the iPad, swipe the app away; open the app on the phone: the edit is there and a short "updated from your other device" notice shows.
+- Both devices changed while one was offline: opening either combines them (decks from both kept); no "Which profile to keep?" box.
+- Sign in on a device that has its own save: notice "profiles are combined" with an Undo button (top of the screen, tappable); Undo puts the device's own save back.
+- Settings → Account: status line under the email, Sync now button; offline it reads "Offline: saves when you are back online".

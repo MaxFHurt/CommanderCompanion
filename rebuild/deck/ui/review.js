@@ -221,7 +221,7 @@ function openConfirm(d) {
     '<dt>Deck</dt><dd>' + esc(X.name || '') + '</dd>' +
     '<dt>Commander</dt><dd>' + esc(X.commander || '—') + '</dd>' +
     '<dt>Strategy</dt><dd>' + esc(X.strategy.join(' › ') || 'Not set') + '</dd>' +
-    '<dt>Cards</dt><dd>' + X.count + ' of ' + X.size + (X.review.todo ? ' · ' + X.review.todo + ' not reviewed yet' : '') + (X.review.new ? ' · ' + X.review.new + ' new suggestions' : '') + '</dd>' +
+    '<dt>Cards</dt><dd>' + X.count + ' of ' + X.size + '</dd>' + // no per-card review any more (owner, 12 Dec)
     '<dt>Legality</dt><dd>' + (X.legal ? '<span class="chip good">Legal</span>' : '<span class="chip bad">Not legal</span>' + li(X.issues.slice(0, 6))) + '</dd>' +
     '<dt>Deck value</dt><dd>' + $$(X.value) + '</dd>' +
     '<dt>Cost to complete</dt><dd>' + $$(X.toBuy) + ' · ' + X.owned + ' owned, ' + X.missing + ' to buy</dd>' +
@@ -232,7 +232,7 @@ function openConfirm(d) {
     '<dt>Weak spots</dt><dd>' + li(X.weak) + '</dd>' +
     '<dt>Unresolved</dt><dd>' + li(X.conflicts) + '</dd>' +
     '</dl><div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap">' +
-    '<button class="btn" data-act="close">Keep reviewing</button>' +
+    '<button class="btn" data-act="close">Keep editing</button>' +
     (X.ready
       ? '<button class="btn pri" data-act="rv-confirm" data-v="ok">Confirm &amp; Save</button>'
       : '<button class="btn" data-act="rv-confirm" data-v="unfinished" title="Saved to your decks, marked unfinished: not a complete legal Commander deck">Save as unfinished</button>') +
@@ -242,10 +242,9 @@ function openConfirm(d) {
 // rv-* and confirm-* actions. Returns true when handled (handleAct then stops).
 function reviewAct(act, v, n, d) {
   if (act === 'rv-finish' && v) {
-    // a deck saved as unfinished: back to its Review tab (Refill to 100, Confirm)
+    // a deck saved as unfinished: open it (the Upgrades tab fills its open slots; Confirm… saves it as finished)
     handleAct('open-deck', v);
-    S.tab = 'review';
-    S.rvF = 'all';
+    S.tab = 'up';
     render();
     return true;
   }

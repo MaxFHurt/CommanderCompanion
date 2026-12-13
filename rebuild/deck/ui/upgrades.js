@@ -934,11 +934,11 @@ function slotKinds(d, ps) {
 }
 const SORT_LAB = {impact: 'Biggest impact', engine: 'Recommended order', price: 'Cheapest first'};
 // With card strength on, a Mid or Budget deck's default order is its own build's (what players at that price add first), not
-// the Apex-scale gain the chips show, so it says so (UP.str).
+// the Apex-scale gain the chips show, so it says so.
 function sortLab(k) {
   const d = cur(),
     R = recsFor.v;
-  return k === 'impact' && d && R && R.str && (d.tier === 'mid' || d.tier === 'budget') ? 'Best for ' + TIERS[d.tier].label : SORT_LAB[k];
+  return k === 'impact' && d && R && R.str && !(typeof upSetOf === 'function' && upSetOf(d)) && (d.tier === 'mid' || d.tier === 'budget') ? 'Best for ' + TIERS[d.tier].label : SORT_LAB[k];
 }
 // Upgrade sheets (the default view): one upgrade at a time as four cards side by side, your card, Budget, Mid and Apex, each with
 // its picture, its effect on the deck score and its price. Tapping a card shows its details and actions below (the same row the
@@ -1032,7 +1032,8 @@ function filterBar(PT, shown, PK) {
     ks = Object.keys(KIND_LAB).filter(k => cK[k]);
   return (
     '<div class="row fbar">' +
-    sel(
+    // one list (12 Dec): a deck with upgrade settings shows every row as a list, so there is no View choice
+    (typeof upSetOf === 'function' && cur() && upSetOf(cur()) ? '' : sel(
       'upview',
       'View',
       [
@@ -1040,7 +1041,7 @@ function filterBar(PT, shown, PK) {
         ['list', 'List']
       ],
       S.upView || 'sheet'
-    ) +
+    )) +
     sel(
       'upsort',
       'Sort',
@@ -1372,7 +1373,7 @@ function rowCols(d, R, L, i) {
     shown = new Set();
   // strongest first (tierCols): Apex the best card on the row, Mid and Budget the best of the rest at their price, each card once,
   // so a cheaper column never scores above a dearer one (owner, 24 Oct)
-  const cols = tierCols(O, p => d.format === 'commander' && hasCard(d, p.add));
+  const cols = tierCols(O, p => (d.format === 'commander' && hasCard(d, p.add)) || (typeof upMaxOk === 'function' && !upMaxOk(d, find(p.add))));
   for (const t of ['apex', 'mid', 'budget']) {
     const p = cols[t];
     if (p) {
@@ -1569,7 +1570,7 @@ function pcChip(p) {
 // Swap gains in power, not raw score points (owner, 1 Nov): the same mapping as the power bar (power = score as a share of this
 // deck's Apex build), so the swaps visibly add up to the next build. Falls back to score before the Apex build is scored.
 function gainTxt(v) {
-  // UP.str: gains are already in power on the strength scale
+  // gains are already in power on the strength scale
   if (typeof strengthOn === 'function' && strengthOn(cur())) {
     const a = Math.abs(v);
     return (v >= 0 ? '+' : '−') + (a >= 10 ? Math.round(a) : a.toFixed(1)) + ' power';
@@ -1620,7 +1621,7 @@ function powGain(d, cut, add, q) {
   const G = upGainFn(d);
   return G ? G(cut, add, q || 1) : null;
 }
-// UP.str: a swap's change in deck power on the strength scale (engine/strength.js)
+// a swap's change in deck power on the strength scale (engine/strength.js)
 function strChip(v) {
   if (v == null) return '';
   const a = Math.abs(v),
@@ -1749,7 +1750,7 @@ function altList(d, s) {
   }
   const R = recsFor(d),
     G = R.str && typeof strGainFn === 'function' ? upGainFn(d) : null,
-    // card strength (UP.str): candidates ranked by strength at the pick's tier, each measured on the power scale as the pick is
+    // card strength: candidates ranked by strength at the pick's tier, each measured on the power scale as the pick is
     val = G ? c => 50 * strValue(c, d, s.t === 'mid' || s.t === 'budget') : R.valOf, // on altsFor's scale (its type and job bonuses)
     skip = R.paths.flatMap(L => Object.values(L.opts).map(o => o.add)),
     L0 = altsFor(d, s.n, {cut: s.cut, val, skip, n: 14, all: !!G}),
@@ -1942,7 +1943,7 @@ function planDeck(cmdName, extraAims, partner, opts) {
   // Apex generation builds around what players build this commander around (EDHREC's top themes, with their theme pages
   // loaded): measured against the strongest real decks (bracket 4–5) it matches them more closely than the detected mechanics.
   if (opts && opts.aims && opts.aims.length) {
-    nd.aims = opts.aims.slice(0, 3);
+    nd.aims = opts.aims.slice(0, opts.mechChosen ? AIM_PICK_MAX : 3);
     nd.aimAuto = !opts.mechChosen;
     if (opts.mechChosen) nd.aimLocked = true;
   }
@@ -1953,6 +1954,9 @@ function planDeck(cmdName, extraAims, partner, opts) {
   } // Build by theme: the chosen creature type
   if (opts && opts.player) nd.player = opts.player;
   if (opts && opts.budget) nd.budget = Object.assign({}, opts.budget);
+  // the graded scale (owner, 12 Dec): a deck is built with the same card values its upgrades and its Apex build use (engine/
+  // strength.js strW), so a deck generated at Apex reads at the top of the scale and a Mid deck between Budget and Apex
+  if (typeof UPSET_DEF !== 'undefined') nd.upSet = Object.assign({}, UPSET_DEF, opts && opts.upSet);
   (extraAims || []).forEach(a => {
     if (nd.aims.length < 3 && !nd.aims.includes(a)) nd.aims.push(a);
   });
@@ -2291,7 +2295,7 @@ function evalFor(d) {
   ].join('#');
   const ar = apexFor(d),
     st = typeof strengthOn === 'function' && strengthOn(d),
-    k2 = key + '#' + (ar ? 'apex' : 'pending') + (st ? '#str' + STRENGTH.date + ':' + STRENGTH.cmd.size : '') + (UP.fixRef && d.refPin ? '#pin' + strHash(JSON.stringify(d.refPin.cards)) : '');
+    k2 = key + '#' + (ar ? 'apex' : 'pending') + (st ? '#str' + STRENGTH.date + ':' + STRENGTH.cmd.size : '') + (d.refPin ? '#pin' + strHash(JSON.stringify(d.refPin.cards)) : '');
   const old = EVC.get(d.id);
   if (old && old.key === k2) return old.v;
   const sim = old && old.base === key && old.v ? old.v.sim : undefined; // same cards: the practice games need not be replayed
@@ -2370,6 +2374,20 @@ function gamePlanHtml(d, A) {
               esc(x.x.names.filter(n => n !== x.miss).join(' + ')) +
               ' · ' +
               esc(x.x.what.toLowerCase()) +
+              '</p>'
+          )
+          .join('')
+      : '') +
+    (!wins.length && typeof comboPackages === 'function'
+      ? comboPackages(d, 2)
+          .map(
+            r =>
+              '<p class="note" style="margin:0">Two cards from a combo: add ' +
+              r.cs.map(c => '<button class="chip" data-act="card" data-n="' + esc(c.n) + '">' + esc(c.n) + '</button>').join(' + ') +
+              ' (about $' +
+              r.usd.toFixed(2) +
+              ') · ' +
+              esc((r.x.what || 'wins the game').toLowerCase()) +
               '</p>'
           )
           .join('')
@@ -2464,9 +2482,21 @@ function scoreHtml(d, A) {
           : '') +
         '</p>';
   return (
-    '<div class="grp"><span class="lab">Deck score · ' +
-    e.total +
-    ' of 100</span>' +
+    // the breakdown says how it makes the power number (powerOf), so Build stats and the power bar never show two scores
+    (() => {
+      const P = powerOf(d, e);
+      return P.pw != null
+        ? '<div class="grp"><span class="lab">Power ' +
+            Math.round(P.pw) +
+            ' · what makes it up ' + explainBtn('power') + '</span><p class="note" style="margin:0">Power places the deck score (' +
+            e.exact.toFixed(1) +
+            ') between this plan’s Budget build (' +
+            P.lo.toFixed(1) +
+            ' = power 0) and its Apex build (' +
+            P.T0.apex.toFixed(1) +
+            ' = power 100). The parts below make up the deck score.</p>'
+        : '<div class="grp"><span class="lab">Deck score · ' + e.total + ' of 100</span>';
+    })() +
     Object.keys(L)
       .map(k => bar(k) + (k === 'quality' ? qLine : ''))
       .join('') +
@@ -2570,6 +2600,31 @@ function tmeterHtml(qp, mk, lvl, sc, power) {
     '</div></div>'
   );
 }
+// Deck power, worked out in one place (owner, 12 Dec: "Build stats and the power bar in the upgrades page still are different"):
+// the deck score as a share of this deck's Apex build's score (Apex = 100). Returns {pw, T0, T0r} (pw null until the Apex build
+// is scored).
+function powerOf(d, e) {
+  const SRP =
+      e && e.str
+        ? (() => {
+            try {
+              return strRefParts(d, strengthRef(d));
+            } catch (x) {
+              return null;
+            }
+          })()
+        : null,
+    T0r = SRP || (apexFor(d) || {}).tot,
+    T0 = refOrder(T0r),
+    // UP.oneRef (owner, 23 Nov): the Apex build is made with the same measure, so 100 is the ceiling; a deck past it after swaps
+    // (a different practice-game draw, a card from outside the list) reads 100, Apex level
+    // the graded scale (owner, 12 Dec: "A deck's score should be rated vs the apex version of the deck. The lowest score possible
+    // should be our lowest budget deck made within these mechanics"): 0 = this plan's Budget build, 100 = its Apex build
+    lo = T0 && T0.budget < T0.apex ? (T0r && T0r.floor != null && T0r.floor < T0.budget ? T0r.floor : T0.budget) : 0,
+    pct = v => (T0 && T0.apex > lo ? Math.max(0, Math.min(100, (100 * (v - lo)) / (T0.apex - lo))) : null),
+    pw = e && T0 && T0.apex > 0 ? pct(e.exact) : null;
+  return {pw, T0, T0r, pct, lo};
+}
 function statsHtml(d, A, R, mode) {
   // mode "compact" (Upgrades tab): deck score and Apex progress only
   if (d.format !== 'commander') return '';
@@ -2626,32 +2681,19 @@ function statsHtml(d, A, R, mode) {
   // tier meter: the deck's cards between random playable cards (0) and the Apex build (100), with the best Budget and Mid builds marked
   // Apex progress is deck power: the deck's whole score against the Budget, Mid and Apex reference builds scored the same way
   // (Apex = 100). Card quality alone could put a strong deck below Budget. Before the references are scored, card quality stands in.
-  // UP.str (roadmap 6.1): power by card strength, from replacement level (0) to this deck's Apex build (100), with its own
+  // Roadmap 6.1: power by card strength, from replacement level (0) to this deck's Apex build (100), with its own
   // Budget and Mid builds marked (engine/strength.js)
   // (Owner, 13 Nov: the bar is the deck score against the Apex build's score, so it always agrees with Build stats; strengthPower still drives picks and gains, not this bar.)
   // with card strength the deck score counts it (evalFor, opt.str): the builds it is measured against are the strength builds
   // scored the same way, so the bar still reads deck score as a share of the Apex build's score on one scale (owner, 12-13 Nov)
-  const SRP =
-      e && e.str
-        ? (() => {
-            try {
-              return strRefParts(d, strengthRef(d));
-            } catch (x) {
-              return null;
-            }
-          })()
-        : null,
-    T0r = SRP || (apexFor(d) || {}).tot,
+  // one calculation for the deck's power (powerOf): the power bar, the strip, Build stats and the score's breakdown all read it
+  const PWo = powerOf(d, e),
+    T0r = PWo.T0r,
     GR = T0r,
-    T0 = refOrder(T0r),
-    // UP.oneRef (owner, 23 Nov): the Apex build is made with the same measure, so 100 is the ceiling; a deck past it after swaps
-    // (a different practice-game draw, a card from outside the list) reads 100, Apex level
-    pw = e && T0 && T0.apex > 0 ? (UP.oneM ? Math.min(100, (100 * e.exact) / T0.apex) : (100 * e.exact) / T0.apex) : null,
-    // deck power is the deck score as a share of this deck's Apex build's score (owner, 30 Oct: "comparing the deck's power to
-    // the apex deck's power"; "appear to make progress, not be a belittling or demeaning stat", and no false information).
-    // The Budget and Mid builds are marked the same way. (Before: Budget 70, Mid 85, Apex 100 with a steep curve below Budget.)
+    T0 = PWo.T0,
+    pw = PWo.pw,
     pwr = pw,
-    pctOf = v => (T0 && T0.apex > 0 ? (100 * v) / T0.apex : null),
+    pctOf = v => PWo.pct(v),
     pc = v => Math.max(0, Math.min(100, Math.round(v)));
   const mk = pw != null ? {budget: pctOf(T0.budget), mid: pctOf(T0.mid)} : q.marks,
     qp = pw != null ? pc(pwr) : null;   // until the Apex reference is scored: the pending note (as the stats page waits)
@@ -2708,12 +2750,10 @@ function statsHtml(d, A, R, mode) {
     pw != null
       ? '<p class="note" style="margin:0">Power <b>' +
             Math.round(pwr) +
-            '</b>, that is ' +
-            Math.round(pwr) +
-            '% of this deck’s Apex build (deck score ' +
-            e.total +
+            '</b> of 100 ' + explainBtn('power') + ': 0 is the Budget build for this commander, 100 its Apex build (deck score ' +
+            e.exact.toFixed(1) +
             ' of ' +
-            Math.round(T0.apex) +
+            T0.apex.toFixed(1) +
             '). The best all-under-$3 build reaches ' +
             Math.round(pctOf(T0.budget)) +
             ', all-under-$12 ' +
@@ -2742,7 +2782,7 @@ function statsHtml(d, A, R, mode) {
       popHealthHtml(H, ign, fixable, pw != null ? leadLine(lvl, pwr, mk.budget, mk.mid) : '')
   );
   const strip =
-    '<div class="statbar" role="status" aria-live="polite"><span' + (pwr != null ? ' title="Deck score as a share of this deck’s Apex build"' : '') + '>' +
+    '<div class="statbar" role="status" aria-live="polite"><span' + (pwr != null ? ' title="0 = this plan’s Budget build, 100 = its Apex build"' : '') + '>' +
     (pwr != null
       ? 'Power <b>' +
         Math.round(pwr) +
@@ -2772,7 +2812,13 @@ function statsHtml(d, A, R, mode) {
   // Upgrades tab (owner, 25 Oct: "the path to apex ... needs to be on the upgrades tab ... under the progress bar"; "Gameplans and
   // upgrade plans should all be on the upgrades tab"): the bar, where the deck stands and what keeps it below the next level, the
   // Path to Apex, the upgrades left at each level and how the commander works and wins. Build stats keeps the stats.
-  const leftHtml = left.length
+  const oneUp = typeof upSetOf === 'function' && !!upSetOf(d),
+    apexLeft = left.find(x => x.t === 'apex');
+  const leftHtml = oneUp && apexLeft
+    ? '<div class="grp"><span class="lab">Upgrades left</span><div class="row"><span class="chip' + (apexLeft.s.n ? '' : ' good') + '">' +
+      (apexLeft.s.n ? apexLeft.s.n + ' upgrade' + (apexLeft.s.n === 1 ? '' : 's') + ' within your settings · $' + apexLeft.s.cost.toFixed(0) + ' to buy' : 'None within your settings') +
+      '</span></div></div>'
+    : left.length
     ? '<div class="grp"><span class="lab">Upgrades left</span><div class="row">' +
       left
         .map(
@@ -2804,14 +2850,13 @@ function statsHtml(d, A, R, mode) {
     '<details class="stats grp" id="stats-more"' +
     (open1 ? ' open' : '') +
     '><summary><span class="lab" style="margin:0">Build stats</span></summary>' +
-    '<div class="sgrid"><div><small>Deck score</small><b>' +
-    (e ? e.total : '—') +
-    '</b>' +
-    (e
-      ? statDelta(e.total, B && B.score) + (B && B.score !== e.total ? '<span class="note"> since ' + B.at + '</span>' : '')
-      : '') +
+    // one number (12 Dec): the power the bar shows, not a second deck score beside it
+    '<div class="sgrid"><div><small>Power</small><b>' +
+    (qp == null ? '—' : qp) +
+    '</b><span class="note">of 100 · the same number as the power bar</span>' +
+    (qp != null && B && B.score != null && T0 && T0.apex > 0 && B.score !== e.total ? statDelta(qp, pc(pctOf(B.score))) + '<span class="note"> since ' + B.at + '</span>' : '') +
     '</div>' +
-    '<div><small>Card quality</small><b>' + (qp == null ? '—' : qp + '%') + '</b><span class="note">of Apex</span></div>' +
+    '<div><small>Tier</small><b>' + (lvl ? lvlName(lvl) : '—') + '</b><span class="note">by power</span></div>' +
     '<div><small>Bracket</small><b>' +
     (A.ctx.bracket || '—') +
     '</b><span class="note">' +
@@ -2835,10 +2880,8 @@ function statsHtml(d, A, R, mode) {
     (B
       ? '<div class="row"><span class="note">Changes are counted from ' +
         B.at +
-        ' (score ' +
-        B.score +
-        (B.q != null ? ', card quality ' + B.q + '%' : '') +
-        ').</span><button class="btn sm" data-act="stats-reset" style="margin-left:auto">Start counting from now</button></div>'
+        (qp != null && T0 && T0.apex > 0 ? ' (power ' + pc(pctOf(B.score)) + ')' : ' (score ' + B.score + ')') +
+        '.</span><button class="btn sm" data-act="stats-reset" style="margin-left:auto">Start counting from now</button></div>'
       : '') +
     '</details>'
   );
@@ -2947,6 +2990,16 @@ function apexTips(d, A, R, e, HA, lvl, noHealth) {   // noHealth: in Show all de
       h: '<b>Win route:</b> one card from a combo (' + esc(near[0].x.what.toLowerCase()) + '): add ' + esc(near[0].miss) + '.',
       b: '<button class="btn sm" data-act="card" data-n="' + esc(near[0].miss) + '">View card</button>'
     });
+  // no combo and none one card away: point the player at a two-card combo (owner, 13 Dec: "aiming players towards combo effects")
+  if (!near.length && !e.combos.win.length && typeof comboPackages === 'function') {
+    const pk = comboPackages(d, 1)[0];
+    if (pk)
+      T.push({
+        w: 1.5,
+        h: '<b>Combo:</b> two cards make a winning combo (' + esc((pk.x.what || 'wins the game').toLowerCase()) + '): ' + esc(pk.cs.map(c => c.n).join(' + ')) + ', about $' + pk.usd.toFixed(2) + '.',
+        b: pk.cs.map(c => '<button class="btn sm" data-act="card" data-n="' + esc(c.n) + '">' + esc(c.n.split(',')[0]) + '</button>').join(' ')
+      });
+  }
   // in Show all details the Health list below already names a Mana problem, with its own Fix button: say it once there
   if (e.sim && e.sim.colourStuck > 0.15 && !(noHealth && HA.some(x => x.k === 'Mana' && x.s !== 'good' && x.s !== 'info')))
     T.push({
@@ -3015,7 +3068,7 @@ function popHealthHtml(H, ign, fixable, lead) {
   // info alerts (Interaction) are not problems: they go with the healthy ones
   const good = H.filter(x => (x.s === 'good' || x.s === 'info') && !ign.has(x.k));
   return (
-    '<h3 class="pop-h">Health</h3>' +
+    '<h3 class="pop-h">Health ' + explainBtn('health') + '</h3>' +
     (lead || '') +
     (healthFixHtml(H.filter(x => x.s !== 'info'), ign, fixable, true) || '<p class="note" style="margin:0">Nothing needs attention.</p>') +
     (good.length
@@ -3035,7 +3088,7 @@ function healthFixHtml(H, ign, fixable, why) {
     '<div class="hsec ' + x.s + '"><div class="row" style="gap:6px"><span class="hi ' + x.s + '" style="flex:1;min-width:0"><i></i><b>' +
     x.k + '</b> ' + esc(x.t) + '</span>' +
     (!FIX_OF[x.k] && x.k === 'Legal' && /open slot/.test(x.t) ? '<button class="btn pri sm" data-act="tab" data-v="up">Fill slots</button>' : '') +
-    (FIX_OF[x.k] && why ? '<button class="btn sm" data-act="h-fix" data-v="' + esc(x.k) + '">More options</button>' : '') +
+    (FIX_OF[x.k] && why ? '<button class="btn pri sm" data-act="h-guide" data-v="' + esc(x.k) + '">See every fix</button>' : '') +
     '<button class="btn sm" data-act="h-ignore" data-v="' + esc(x.k) + '">Ignore</button></div>' +
     (why && FIX_OF[x.k] && FIX_WHY[FIX_OF[x.k]] ? '<small class="why">' + FIX_WHY[FIX_OF[x.k]] + '</small>' : '') +
     (FIX_OF[x.k]
@@ -3212,7 +3265,7 @@ function popFixRows(d, k, g) {
   );
 }
 // The swaps that fix one alert, best for the deck score first. Worked out when the menu opens.
-// With card strength on (UP.str), the Fix menus for spells (ramp, draw, removal, wipes, curve, ways to win) choose and rank
+// With card strength on, the Fix menus for spells (ramp, draw, removal, wipes, curve, ways to win) choose and rank
 // their swaps by card strength, each shown with its change in deck power, as the upgrade list does; land and mana fixes are
 // still measured with fresh practice games (strength can't see colours or land drops) and marked as such (p.mana).
 const STR_FIX = ['ramp', 'draw', 'removal', 'wipe', 'curve', 'wins'];
@@ -3760,4 +3813,210 @@ function fixApply(d, list) {
     }
   });
   return k;
+}
+// Deck health as a formula (owner, 12 Dec: "When a player has a deficiency in a deck you should offer intelligent feedback ...
+// show them all the cards that remedy this for this deck ... Each item should have a very detailed fix with several options or
+// ways to work around the issue. Smart deck stabilization like it's a formula"). For one alert: what is short and by how much,
+// the fix as a rule (take out one of these, put in one of these), every card in the deck's colours that does the job grouped by
+// how easy it is to get (cards you own, under $2, under $10, any price; a low price usually means many printings, so the card is
+// easy to find), each with a Swap button, and other ways around the problem when no card fits.
+const FIX_GOAL = {ramp: 'ramp', draw: 'card draw', removal: 'removal', wipe: 'board wipes', landsUp: 'lands', mana: 'dual lands', curve: 'cheap spells', wins: 'ways to win'};
+const FIX_ALT = {
+  wipe: [
+    'Play two more single-target removal spells instead: you answer threats one at a time rather than all at once.',
+    'Count “each creature gets −X/−X”, mass bounce (return all creatures) and sacrifice-each-player effects: they work like wipes.',
+    'Protection buys the same turns: Heroic Intervention, Teferi’s Protection, Fog effects and blockers that stop an attack.',
+    'Keep a few threats in hand instead of all on the board, so others’ wipes cost you less and you need fewer of your own.'
+  ],
+  removal: [
+    'Counterspells answer a threat before it lands (blue decks).',
+    'Creatures with “when this enters, destroy / exile / return target …” remove a threat and stay as a body.',
+    'Fight and bite effects (green) use your creatures as removal.',
+    'Board wipes cover several threats at once when you are behind.'
+  ],
+  draw: [
+    'Cards that draw every turn (engines) are worth more than one-off draw spells.',
+    'Card advantage counts too: cards that make two creatures, return cards from the graveyard, or let you play cards from the top of your library.',
+    'A commander that draws or makes value each turn can stand in for two or three draw spells.',
+    'Lower the curve: cheaper cards mean you run out of things to do later.'
+  ],
+  ramp: [
+    'Mana rocks (artifacts that tap for mana) work in every colour; two-mana rocks are the usual choice.',
+    'Land search spells (green) also fix your colours.',
+    'Play one or two more lands instead: slower, but it never misses.',
+    'Lower the curve: a deck of cheaper cards needs less ramp.'
+  ],
+  landsUp: [
+    'Take out your most expensive spell for a land: missing land drops loses more games than one big spell wins.',
+    'Cheap card draw (one or two mana) helps you find lands.',
+    'Ramp that searches for lands counts as half a land each.'
+  ],
+  mana: [
+    'Lands that make two or more of your colours and enter untapped fix the most.',
+    'Swap a basic of your most common colour for a basic of the colour you are short of.',
+    'Mana rocks that make any colour (Arcane Signet, Commander’s Sphere) fix colours too.',
+    'Fewer cards that need two pips of one colour (like {W}{W}) make the mana easier.'
+  ],
+  curve: [
+    'Take out your two most expensive spells that don’t win the game or do a job the deck is short of.',
+    'More ramp lets the deck cast its expensive cards on time instead.',
+    'Cards with a cheap mode (cycling, adventure, kicker) count as cheap.'
+  ],
+  wins: [
+    'Big creatures with evasion (flying, trample) or effects that pump your whole team end games.',
+    'Cards that drain each opponent add up over several turns.',
+    'Two-card combos win at once; ask the card search for combos with your commander.',
+    'Commander damage counts: equipment and auras on a strong commander.'
+  ]
+};
+// the cards that do the job, in the deck's colours, not in the deck
+function fixPool(d, kind) {
+  const ctx = ctxOf(d),
+    inDeck = new Set(d.cards.map(e => keyOf(e.n)).concat([keyOf(d.commander)], d.partner ? [keyOf(d.partner)] : [])),
+    dis = new Set((d.dismissed || []).map(keyOf)),
+    ok = c => c && !inDeck.has(c._k) && !dis.has(c._k) && legalIn(c, 'commander') && c.ci.every(z => ctx.ident.includes(z)) && (!d.sets || !d.setsMust || inSets(c, d)),
+    cols = c => [...landColors(c)].filter(z => ctx.ident.includes(z)).length,
+    job =
+      kind === 'landsUp'
+        ? c => tags(c).land && !isBasic(c.n) && cols(c) >= 1
+        : kind === 'mana'
+          ? c => tags(c).land && cols(c) >= 2 && landSpeed(c) !== 'tapped'
+          : kind === 'curve'
+            ? c => !tags(c).land && c.cmc <= 2 && ['ramp', 'draw', 'removal', 'wipe'].some(r => tags(c).roles.has(r))
+            : kind === 'wins'
+              ? c => !tags(c).land && isFinisher(c)
+              : c => !tags(c).land && tags(c).roles.has(kind);
+  const S0 = typeof strengthOn === 'function' && strengthOn(d),
+    val = c => (S0 ? strValue(c, d, false) : baseScore(c, d, ctx).s),
+    // well-played cards only (EDHREC rank or this commander's play rate), so the list holds real options, not every printed card
+    edh = c => {
+      const e = ctx.edh && edhOf(ctx.edh.map, c);
+      return (e && e.inc >= 0.02) || (c.r && c.r < 8000);
+    };
+  return LIB.filter(c => ok(c) && job(c) && edh(c))
+    .map(c => ({c, v: val(c)}))
+    .sort((a, b) => b.v - a.v);
+}
+// the cards the deck can best spare for this fix: the weakest spells that do no job the deck is short of (lands for land fixes)
+function fixCuts(d, kind) {
+  const A = analyze(d),
+    T = A.T,
+    short = j => (A.roles[j] || 0) <= (T[j] || 0),
+    S0 = typeof strengthOn === 'function' && strengthOn(d),
+    val = c => (S0 ? strValue(c, d, false) : baseScore(c, d, ctxOf(d)).s),
+    lands = kind === 'mana';
+  return d.cards
+    .map(e => ({e, c: find(e.n)}))
+    .filter(x => x.c && !x.e.l && (lands ? tags(x.c).land && (landSpeed(x.c) === 'tapped' || isBasic(x.c.n)) : !tags(x.c).land))
+    .filter(x => lands || ![...tags(x.c).roles].some(r => ['ramp', 'draw', 'removal', 'wipe'].includes(r) && (r === kind || short(r))))
+    .filter(x => kind !== 'curve' || x.c.cmc >= 5)
+    .map(x => ({n: x.e.n, v: val(x.c) - (lands && landSpeed(x.c) === 'tapped' ? 5 : 0)}))
+    .sort((a, b) => a.v - b.v)
+    .slice(0, 6)
+    .map(x => x.n);
+}
+// how far the deck is from the target, in words and as a count
+function fixNeed(d, key, kind) {
+  const A = analyze(d),
+    T = A.T;
+  if (['ramp', 'draw', 'removal', 'wipe'].includes(kind)) {
+    const have = A.roles[kind] || 0,
+      want = T[kind] || 0;
+    return {n: Math.max(1, want - have), t: 'You have ' + have + ' ' + FIX_GOAL[kind] + ' card' + (have === 1 ? '' : 's') + '; decks like this run ' + want + ' or more.'};
+  }
+  if (kind === 'landsUp') return {n: Math.max(1, T.lands - A.lands), t: 'You have ' + A.lands + ' lands; this deck wants ' + T.lands + '.'};
+  if (kind === 'curve') return {n: 2, t: 'The average mana value of your spells is ' + A.avg.toFixed(2) + '; under 3.3 plays smoothly.'};
+  const H = (deckHealth(d, A, evalFor(d)) || []).find(x => x.k === key);
+  return {n: kind === 'wins' ? 2 : 1, t: H ? key + ': ' + H.t + '.' : ''};
+}
+const GUIDE_TIERS = [
+  {k: 'own', lab: 'Cards you own', note: 'Free: already in your collection.'},
+  {k: 'cheap', lab: 'Under $2', note: 'Cheap and easy to find: cards at this price are usually printed often.'},
+  {k: 'mid', lab: '$2 to $10', note: 'Good value.'},
+  {k: 'top', lab: 'Over $10', note: 'The strongest choices; worth it only if you plan to keep the deck long.'}
+];
+function openHealthGuide(key) {
+  const d = cur();
+  if (!d || !FIX_OF[key]) return;
+  let kind = FIX_OF[key];
+  if (kind === 'mana' && ctxOf(d).ident.length < 2) kind = 'landsUp';
+  if (key === 'Lands') {
+    const A0 = analyze(d);
+    if (A0.lands > A0.T.lands) return openFixSoon([key]); // too many lands: the Fix menu swaps lands out
+  }
+  const own = ownSet(),
+    P = fixPool(d, kind),
+    cuts = fixCuts(d, kind),
+    need = fixNeed(d, key, kind),
+    tierOfC = c => (own.has(c._n) ? 'own' : c.p == null ? 'top' : c.p < 2 ? 'cheap' : c.p <= 10 ? 'mid' : 'top'),
+    G = {};
+  P.forEach(x => (G[tierOfC(x.c)] = G[tierOfC(x.c)] || []).push(x.c));
+  S.guide = {key, cut: cuts[0] || null, cuts};
+  // the first cards of each group show what they do for this deck's power, swapped for the card to take out
+  const gain = (c, i) => {
+    if (i >= 6 || !cuts[0] || typeof powGain !== 'function' || !(typeof strengthOn === 'function' && strengthOn(d))) return '';
+    try {
+      const g = powGain(d, cuts[0], c.n, 1);
+      return g == null ? '' : ' ' + strChip(g);
+    } catch (e) {
+      return '';
+    }
+  };
+  const row = (c, i) =>
+    '<div class="gopt"><button class="lnk" data-act="card" data-n="' + esc(c.n) + '"><b>' + esc(c.n) + '</b>' + gain(c, i) + '</button>' +
+    '<em>' + (own.has(c._n) ? 'owned' : money(c)) + '</em>' +
+    (cuts.length ? '<button class="btn sm" data-act="guide-swap" data-n="' + esc(c.n) + '">Swap in</button>' : '') +
+    '</div>';
+  const group = t => {
+    const L = G[t.k] || [];
+    if (!L.length) return '';
+    return (
+      '<div class="grp gtier"><span class="lab">' + t.lab + ' · ' + L.length + '</span><small class="note">' + t.note + '</small>' +
+      L.slice(0, 6).map(row).join('') +
+      (L.length > 6 ? '<details><summary>Show ' + (Math.min(L.length, 60) - 6) + ' more</summary>' + L.slice(6, 60).map((c, i) => row(c, i + 6)).join('') + '</details>' : '') +
+      '</div>'
+    );
+  };
+  const cutTxt = cuts.length
+    ? '<p class="note" style="margin:4px 0 0">Take out, weakest first: ' +
+      cuts.map((n, i) => '<button class="chip' + (i === 0 ? ' gold' : '') + '" data-act="guide-cut" data-n="' + esc(n) + '">' + esc(n) + '</button>').join(' ') +
+      '<br>Swap in replaces the highlighted card; tap another to choose it.</p>'
+    : '<p class="note" style="margin:4px 0 0">Every card in the deck already does a job it is short of, so add these in place of a card you like least.</p>';
+  $('#modal').innerHTML =
+    '<div class="panel deckpop guide" role="dialog" aria-label="Fix ' + esc(key) + '"><div class="ph"><h2>Fix: ' + esc(key) + '</h2>' +
+    '<button class="ico" data-act="close" aria-label="Close">×</button></div><div class="scroll">' +
+    '<div class="tip warn" style="display:block"><b>' + esc(need.t) + '</b>' +
+    '<p class="note" style="margin:4px 0 0">The fix: add ' + need.n + ' ' + (FIX_GOAL[kind] || 'card') + (need.n === 1 ? ' card' : ' cards') + ', each in place of a card the deck can spare. ' + (FIX_WHY[kind] || '') + '</p>' +
+    cutTxt + '</div>' +
+    (P.length
+      ? '<p class="note">' + P.length + ' card' + (P.length === 1 ? '' : 's') + ' in your colours do this job. Any of them works; the strongest for this deck come first in each group.</p>' +
+        GUIDE_TIERS.map(group).join('')
+      : '<p class="note">No card in your colours does this job.</p>') +
+    '<div class="grp"><span class="lab">Other ways around it</span><ul class="galt">' +
+    (FIX_ALT[kind] || []).map(t => '<li>' + esc(t) + '</li>').join('') +
+    '</ul></div>' +
+    '<div class="row"><button class="btn" data-act="guide-back">Back to Health</button></div>' +
+    '</div></div>';
+  $('#modal').hidden = false;
+}
+// short panels, the deeper explanation one tap away (owner, 12 Dec: "each function having deeper explanation in a pop up")
+const EXPLAIN = {
+  power: ['Power', 'Power places your deck between two builds made for this commander and its plan: the Budget build as the generator makes it (power 0) and the Apex build, the strongest build we know at any price (power 100). The Apex build is the same whatever price level or settings you choose, so the number only moves when your cards change. Power can read 0 for a deck below the Budget build; every upgrade still raises the deck score underneath.'],
+  upset: ['Upgrade settings', 'These sliders only change which upgrades are suggested, never the deck itself or how it is scored. Stay on theme sits in the Build panel on the left because it also steers the deck when you generate or regenerate it. How much you want to spend: the upgrades that buy the most power for that amount are listed first, with one button to make them all. Most a new card may cost: no suggestion costs more (cards you own always count as free). Stay on theme: from “strongest cards” (left) to “only cards that fit the deck’s plan” (right). Change a slider and the list updates; nothing in your deck changes until you press Swap or Apply.'],
+  spend: ['Spend plan', 'Every suggested upgrade is ranked by how much power it adds for each dollar it costs (a card you own costs nothing). The plan takes them in that order while they fit your amount, so it is the most power your money buys. “Apply these upgrades” makes exactly those swaps; you can also make them one at a time from the list.'],
+  health: ['Health', 'Health checks the jobs every Commander deck needs: enough lands, ramp, card draw, removal and board wipes, a playable curve, mana that makes your colours on time, and ways to win. Red means well short, yellow a little short. “See every fix” lists all the cards in your colours that solve it, the ones you own first and then the cheapest, plus other ways around the problem.']
+};
+function explainBtn(k) {
+  return '<button class="ico explain" data-act="explain" data-v="' + k + '" aria-label="What is ' + esc(EXPLAIN[k][0]) + '?" title="What is this?">?</button>';
+}
+function openExplain(k) {
+  const x = EXPLAIN[k];
+  if (!x) return;
+  const back = !$('#modal').hidden && S.deckPop ? '<button class="btn" data-act="explain-back">Back</button>' : '';
+  S.explainBack = !!back;
+  $('#modal').innerHTML =
+    '<div class="panel" role="dialog" aria-label="' + esc(x[0]) + '"><div class="ph"><h2>' + esc(x[0]) + '</h2>' +
+    '<button class="ico" data-act="close" aria-label="Close">×</button></div><div class="scroll"><p>' + esc(x[1]) + '</p>' +
+    '<div class="row">' + (back || '<button class="btn pri" data-act="close">Got it</button>') + '</div></div></div>';
+  $('#modal').hidden = false;
 }

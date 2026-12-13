@@ -442,6 +442,7 @@ function upPanel(d, A, mode) {
       '</div>'
     );
   h += statsHtml(d, A, isAimed(d) ? recsFor(d) : null, stats ? 'full' : 'compact');
+  if (!stats) h += openSlotsHtml(d, A) + planShiftHtml(d);
   if (d.regenUndo)
     h +=
       '<div class="row"><span class="note">Rebuilt around your cards: they are the starting point, and every suggestion is an upgrade from here.</span><button class="btn sm" data-act="plan-regen-undo" style="margin-left:auto">Undo</button></div>';
@@ -697,27 +698,39 @@ function upPanel(d, A, mode) {
         ' from your collection</b><ul><li class="pro"><i>+</i>You already own ' +
         (R.count.free === 1 ? 'a card' : 'cards') +
         ' that would improve this deck, so there is nothing to buy. They are listed first below.</li></ul><div class="row" style="margin-top:8px"><button class="btn sm" data-act="swap-all" data-v="free">Make all free swaps</button></div></div>';
-    // Stick to the theme (owner, 24 Oct): a deck setting; on, every pick is a card on theme for the deck that raises its score
-    h +=
-      '<div class="row"><button class="btn sm' +
-      (d.stick ? ' pri' : '') +
-      '" data-act="stick" aria-pressed="' +
-      !!d.stick +
-      '" title="Picks only cards that fit this deck’s theme (its franchise, creature types and plans) and still raise its score">Stick to the theme: ' +
-      (d.stick ? 'On' : 'Off') +
-      '</button><small class="note">' +
-      (d.stick
-        ? 'Every pick fits the deck’s theme. A slot with no on-theme upgrade keeps its usual picks.'
-        : 'Turn on to pick only on-theme cards (stronger off-theme cards can win otherwise).') +
-      '</small></div>';
+    // Stick to the theme is the last position of the Stay on theme slider (upgrade settings in the Build panel, 12 Dec);
+    // a deck without upgrade settings keeps the old switch
+    if (!(typeof upSetOf === 'function' && upSetOf(d)))
+      h +=
+        '<div class="row"><button class="btn sm' +
+        (d.stick ? ' pri' : '') +
+        '" data-act="stick" aria-pressed="' +
+        !!d.stick +
+        '">Stick to the theme: ' +
+        (d.stick ? 'On' : 'Off') +
+        '</button></div>';
+    else
+      h += upSetHtml(d, 'up');
     // owner, 25 Oct: the Apply all buttons sit below the upgrade sheets and suggestions; the best decks under $3 and $12 moved to
     // the Build panel (buildFoot)
+    // upgrade settings (12 Dec): each row shows one card, the best one within the settings, not three price columns
+    const one = typeof upSetOf === 'function' && !!upSetOf(d),
+      TK = one ? ['apex'] : TIER_KEYS,
+      dtier = one ? 'apex' : d.tier;
     let tierBlock = '';
     // Version 0.9.3 (owner, 19 Oct): the tiers are one row of three buttons, each applying that tier's swaps (it asks first):
     // "Apply All Budget Swaps" over "4 cards $5".
     {
       const TS = {};
       TIER_KEYS.forEach(t => (TS[t] = tierSum(d, R, t)));
+      if (one)
+        tierBlock =
+          '<div class="tierbtns" role="group" aria-label="Apply all upgrades"><button class="btn tierbtn pri" data-act="swap-all" data-v="apex"' +
+          (TS.apex.n ? '' : ' disabled') +
+          '><b>Apply all upgrades</b><span>' +
+          (TS.apex.n ? TS.apex.n + ' card' + (TS.apex.n === 1 ? '' : 's') + ' · $' + TS.apex.cost.toFixed(0) + ' to buy' : 'No worthwhile upgrades') +
+          '</span></button></div>';
+      else
       tierBlock =
         '<div class="tierbtns" role="group" aria-label="Apply a tier">' +
         TIER_KEYS.map(t => {
@@ -763,18 +776,21 @@ function upPanel(d, A, mode) {
     const show = S.pathShow || 12,
       PT = R.paths.map(L => slotTypes(Object.values(L.opts).map(o => o.add))),
       PK = R.paths.map(L => slotKinds(d, Object.values(L.opts))),
-      PV = R.paths.map((L, i) => [L, i]).filter(([, i]) => (!upT() || PT[i].has(upT())) && (!upK() || PK[i].has(upK())));
+      PV = R.paths.map((L, i) => [L, i]).filter(([L, i]) => (!upT() || PT[i].has(upT())) && (!upK() || PK[i].has(upK())) && (!one || !!(rowCols(d, R, L, i).apex || {}).p));
     // Sort: by how much each upgrade raises the deck score (the default), the engine's own ranking, or cheapest first.
     {
       const so = S.upSort || 'impact',
-        // with card strength (UP.str) each row carries its rank at every tier: the deck's own tier orders the list
+        // with card strength each row carries its rank at every tier: the deck's own tier orders the list
         imp = L =>
-          // Apex decks: the gain the chips show (the Apex build takes its biggest gains first anyway)
-          R.str && L.rk && (d.tier === 'mid' || d.tier === 'budget') && L.rk[d.tier] != null
-            ? L.rk[d.tier]
+          // Apex decks: the gain the chips show (the Apex build takes its biggest gains first anyway); with upgrade settings the
+          // one Best pick's gain, the chip the row shows
+          one
+            ? ((tierPick(L, 'apex') || {}).dScore != null ? tierPick(L, 'apex').dScore : -1e9)
+            : R.str && L.rk && (dtier === 'mid' || dtier === 'budget') && L.rk[dtier] != null
+            ? L.rk[dtier]
             : Math.max(...Object.values(L.opts).map(p => (p && p.dScore != null ? p.dScore : -1e9))),
         cost = L => {
-          const p = tierPick(L, d.tier || 'apex') || L.opts.apex || Object.values(L.opts)[0],
+          const p = tierPick(L, dtier || 'apex') || L.opts.apex || Object.values(L.opts)[0],
             c = p && find(p.add);
           return p && p.own ? -1 : c && c.p != null ? c.p : 1e6;
         };
@@ -798,7 +814,45 @@ function upPanel(d, A, mode) {
         PV.sort((a, b) => at(a) - at(b));
       } else if (!R.pending) S.upOrd.m[ok] = PV.map(([L]) => L.orig || L.cut);
     }
-    const sheet = (S.upView || 'sheet') === 'sheet' && PV.length > 0,
+    // the spend plan (owner, 12 Dec: "if a player wants to put $50 into their deck. It should tell them where the most efficient
+    // $50 would be"): the upgrades that buy the most power per dollar, taken in that order while they fit the amount (cards you
+    // own cost nothing); they lead the list, the rest follow under "Beyond your $50"
+    const US = one ? upSetOf(d) : null,
+      PLAN = new Set();
+    let planCost = 0,
+      planGain = 0;
+    if (US && US.spend != null) {
+      const cost = L => {
+          const p = tierPick(L, 'apex'),
+            c = p && find(p.add);
+          return !p ? 1e9 : p.own || ownSet().has((c || {})._n) ? 0 : c && c.p != null ? c.p : 1e9;
+        },
+        gainOf = L => ((tierPick(L, 'apex') || {}).dScore || 0);
+      PV.filter(([L]) => gainOf(L) > 0)
+        .map(x => ({x, c: cost(x[0]), g: gainOf(x[0])}))
+        .sort((a, b) => b.g / Math.max(0.25, b.c) - a.g / Math.max(0.25, a.c))
+        .forEach(o => {
+          if (planCost + o.c <= US.spend + 1e-9) {
+            PLAN.add(o.x[0]);
+            planCost += o.c;
+            planGain += o.g;
+          }
+        });
+      PV.sort((a, b) => (PLAN.has(b[0]) ? 1 : 0) - (PLAN.has(a[0]) ? 1 : 0));
+      const P0 = powerOf(d, evalFor(d)),
+        reach = P0.pw != null ? spendReach(d, [...PLAN].map(L => tierPick(L, 'apex')).filter(Boolean), P0) : null;
+      h +=
+        '<div class="tip good spendplan" id="spend-plan" style="display:block"><b><small>Your $' + US.spend + ' plan ' + explainBtn('spend') + '</small>' +
+        (PLAN.size
+          ? PLAN.size + ' upgrade' + (PLAN.size === 1 ? '' : 's') + ' for $' + planCost.toFixed(2) +
+            (reach != null ? ': power ' + Math.round(P0.pw) + ' → about ' + Math.round(reach) : '') + '</b>' +
+            '<p class="note" style="margin:4px 0 0">Listed first below.</p>' +
+            '<div class="row" style="margin-top:8px"><button class="btn pri sm" data-act="spend-apply">Apply these ' + PLAN.size + ' upgrade' + (PLAN.size === 1 ? '' : 's') + '</button></div>'
+          : 'No upgrade fits $' + US.spend + '.</b><p class="note" style="margin:4px 0 0">Raise the amount with the slider above.</p>') +
+        '</div>';
+      S.spendPlan = {id: d.id, cuts: [...PLAN].map(L => L.cut)};
+    } else S.spendPlan = null;
+    const sheet = !one && (S.upView || 'sheet') === 'sheet' && PV.length > 0,
       si = sheet ? (S.sheetI = Math.max(0, Math.min(PV.length - 1, S.sheetI || 0))) : 0,
       sel = sheet ? sheetSel(d, R, PV[si][0], PV[si][1]) : '';
     // Build 135: swaps players mostly disagree with are left out (engine trimOf); say so, so nothing seems to be missing.
@@ -825,20 +879,24 @@ function upPanel(d, A, mode) {
       (sheet ? '<div class="sheet" data-sel="' + sel + '">' + sheetHead(d, R, PV[si][0], PV[si][1], si, PV.length, sel) : '') +
       '<div class="paths">' +
       (sheet ? [PV[si]] : PV.slice(0, show))
-        .map(([L, i]) => {
+        .map(([L, i], k, arr) => {
+          const beyond = PLAN.size && !PLAN.has(L) && (k === 0 || PLAN.has(arr[k - 1][0]))
+            ? '<p class="lab beyond" style="margin:12px 0 4px">Beyond your $' + US.spend + '</p>'
+            : '';
           const en = d.cards.find(x => x.n === L.cut),
             step = (en && en.step) || 0;
           const fp = L.opts.free;
           const cw = (L.opts.apex || L.opts.mid || L.opts.budget || {}).cutWhy || [];
           // the explanation shares the swap-history row, so every card keeps the same 7 rows and lines up with its neighbours
           return (
-            '<div class="path">' +
+            beyond +
+            '<div class="path' + (PLAN.has(L) ? ' inplan' : '') + '">' +
             (L.orig ? side('out', L.orig, 1).replace('class="sw out', 'class="sw out was').replace('<small>Remove</small>', '<small>Your card</small>').replace(/<\/button>$/, '<span class="chip bad replaced" aria-label="Replaced by ' + esc(L.cut) + '">Replaced</span></button>') : side('out', L.cut, 1)) +
             '<div class="cutwhy">' +
             (cw.length ? '<p class="note" style="margin:0">Why it can go: ' + esc(cw.join(' · ')) + '</p>' : '') +
             histHtml(en) +
             '</div>' +
-            '<div class="prog" role="img" aria-label="Upgrade progress: ' +
+            (one ? '' : '<div class="prog" role="img" aria-label="Upgrade progress: ' +
             (step ? TIERS[TIER_KEYS[step - 1]].label : 'not started') +
             '">' +
             ['Now']
@@ -854,7 +912,7 @@ function upPanel(d, A, mode) {
                   '</span>'
               )
               .join('') +
-            '</div>' +
+            '</div>') +
             (fp
               ? '<div class="tip good free"><b><small>Tip</small>Free swap · you already own this</b>' +
                 side('in', fp.add, fp.q, fp.cut || L.cut) +
@@ -872,7 +930,7 @@ function upPanel(d, A, mode) {
                 i +
                 '|free" style="margin-left:auto">Swap</button></div></div>'
               : '<div></div>') +
-            TIER_KEYS.map(t => {
+            TK.map(t => {
               const RC = rowCols(d, R, L, i),
                 col = RC[t],
                 src = col && col.src,
@@ -882,9 +940,9 @@ function upPanel(d, A, mode) {
                   '<div class="opt none" data-t="' +
                   t +
                   '"><span class="chip">' +
-                  TIERS[t].label +
+                  (one ? 'Best pick' : TIERS[t].label) +
                   '</span><p>' +
-                  esc((col && col.note) || (L.none && L.none[t]) || 'No ' + TIERS[t].label + ' pick for this slot') +
+                  esc((col && col.note) || (L.none && L.none[t]) || (one ? 'No upgrade within your settings for this slot' : 'No ' + TIERS[t].label + ' pick for this slot')) +
                   '</p></div>'
                 );
               if (col.kind === 'applied')
@@ -892,7 +950,7 @@ function upPanel(d, A, mode) {
                   '<div class="opt applied" data-t="' +
                   t +
                   '"><span class="chip gold">' +
-                  TIERS[t].label +
+                  (one ? 'Best pick' : TIERS[t].label) +
                   '</span>' +
                   side('in', p.add, p.q).replace('<small>Add</small>', '<small>In your deck</small>') +
                   '<div class="row"><span class="chip good">In your deck</span></div></div>'
@@ -905,7 +963,7 @@ function upPanel(d, A, mode) {
                 '<div class="opt" data-t="' +
                 t +
                 '"><span class="chip gold">' +
-                TIERS[t].label +
+                (one ? 'Best pick' : TIERS[t].label) +
                 '</span>' +
                 side('in', p.add, p.q, L.cut) +
                 '<div class="row">' +
@@ -1645,7 +1703,13 @@ async function regenBuild(d) {
   }
   nd.colors = (d.colors || []).length ? d.colors.slice() : ctxOf(nd).ident.slice();
   nd.tribe = d.tribe || nd.tribe; // setCommander resets them; keep the player's
-  if (d.themeFirst) nd.themeFirst = true;
+  // the deck's upgrade settings go with it (owner, 12 Dec: "The on theme toggle should steer upgrades and decks"): Stay on theme
+  // steers the new build as it steers the upgrades (Balanced and up = Theme first)
+  if (d.upSet) {
+    nd.upSet = Object.assign({}, d.upSet);
+    nd.stick = !!d.stick;
+    nd.themeFirst = (typeof upSetOf === 'function' && upSetOf(d) ? upSetOf(d).theme : 2) >= 1;
+  } else if (d.themeFirst) nd.themeFirst = true;
   const tier = S.gen.tier || 'apex',
     k = (await genRun(nd, seeds, S.gen.own ? ownSet() : null, ownSet(), tier)).k;
   openDraft(nd);
@@ -1897,13 +1961,24 @@ function genDefaults() {
   const d = typeof cur === 'function' ? cur() : null,
     t = l && TIERS[l.tier] ? l.tier : d && TIERS[d.tier] ? d.tier : 'mid',
     best = l ? !!l.best : false;
-  return {tier: t, best, theme: l ? !!l.theme && !best : true, mech: [], warn: ''};
+  return Object.assign({tier: t, best, theme: l ? !!l.theme && !best : true, mech: [], warn: ''}, l && l.themeLv != null ? {themeLv: l.themeLv} : {});
 }
 function genRemember() {
   const g = S.gen;
   try {
-    localStorage.setItem(GEN_LAST, JSON.stringify({tier: g.tier, best: !!g.best, theme: !!g.theme}));
+    localStorage.setItem(GEN_LAST, JSON.stringify({tier: g.tier, best: !!g.best, theme: !!g.theme, themeLv: g.themeLv != null ? g.themeLv : null}));
   } catch (e) {}
+}
+// The chips first show what the card text points to; the build itself follows how players build the commander (edhAimsFor in
+// gen-go), which can be another plan (playtest 12 Dec: Atraxa read +1/+1 counters and lifegain here, then built Infect). Once
+// that play data has loaded, show the plan the build will use.
+function genStratSoon(c) {
+  if (!c || UP.arch || S.gen.mech.length) return;
+  edhAimsFor(c).then(aims => {
+    const el = $('#gen-strat');
+    if (!aims.length || !el || S.gen.cmd !== c.n || S.gen.mech.length) return;
+    el.innerHTML = aims.map(a => '<span class="chip gold">' + esc(aimLabel(a, detectStrategy(c).tribe)) + '</span>').join('');
+  });
 }
 function openGenerate() {
   genPrefetchSoon();
@@ -1926,7 +2001,7 @@ function openGenerate() {
       '<div class="grp">' +
       (UP.arch
         ? '' // the Deck Architect shows the strategy as choices
-        : '<span class="lab">Strategy it will follow</span><div class="row">' +
+        : '<span class="lab">Strategy it will follow</span><div class="row" id="gen-strat">' +
           (st.themes.length
             ? st.themes
                 .map(k => '<span class="chip gold">' + (k === 'tribal' ? st.tribe + ' tribal' : THEMES[k].label) + '</span>')
@@ -1938,7 +2013,7 @@ function openGenerate() {
       playerSel('gen-player', S.gen.player || '') +
       (UP.arch ? '' :
       '<div class="grp"><span class="lab">Card sets · optional</span>' +
-      setFilterHtml(S.gen.sets || [], S.gen.setsMust, 'gset') +
+      setChipsHtml(S.gen.sets || [], null, S.gen.setsMust, 'gset') +
       '<p class="note" style="margin:0">' +
       ((S.gen.sets || []).length
         ? S.gen.setsMust
@@ -1960,6 +2035,8 @@ function openGenerate() {
             : 'Only the ' + DBINFO.count + '-card starter list is loaded') +
           ', so a deck generated now would miss most of what fits this commander. This button unlocks by itself when the download finishes.<div class="row" style="margin-top:10px"><button class="btn pri" disabled>Generate this deck</button><button class="btn" data-act="gen-go">Generate anyway</button></div></div>') +
       '</div></div>';
+  // other ways to start fold away under one heading, so the commander build stays the one clear path (12 Dec)
+  h += '<details class="grp" id="gen-other"><summary class="lab">Other ways to start: from a theme or a 60-card Standard deck</summary>';
   h += themeBuildBox();
   h +=
     '<div class="grp"><span class="lab">Or a 60-card Standard deck from a theme</span>' +
@@ -1975,9 +2052,10 @@ function openGenerate() {
         i +
         '">Generate</button></div></div>'
     ).join('') +
-    '</div></div>';
+    '</div></details></div>';
   $('#modal').innerHTML = h;
   $('#modal').hidden = false;
+  genStratSoon(c);
 }
 // How to build it: Best overall, Theme first and a mechanic focus are switches. Theme first and mechanics combine; Best overall
 // (the strongest deck from any set, built on what top players build the commander around) can't put anything else first, so
@@ -2037,7 +2115,7 @@ function genModeBox(c, st) {
       'Focus on mechanics',
       g.mech.length
         ? 'In this order: ' + g.mech.map(a => esc((M.find(x => x[0] === a) || [a, aimLabel(a, st.tribe)])[1])).join(', ') + '.'
-        : 'Pick up to three mechanics; the first counts most.'
+        : 'Pick up to five mechanics; the first counts most.'
     ) +
     (g.mech.length || g.mechOpen
       ? '<div class="row" role="group" aria-label="Mechanics">' +
@@ -2615,4 +2693,207 @@ async function setupGo(d) {
       ? d.plan.reduce((s, x) => s + x.q, 0) + ' cards to add are on the Upgrades tab. Nothing is in the deck until you add it.'
       : 'No cards could be chosen for this build. Add cards yourself, or change the build.'
   );
+}
+
+// The power the deck reaches with the spend plan's swaps all made: the deck scored once with them (practice games played), on
+// the bar's scale; kept per plan.
+const SPEND_EST = new Map();
+function spendReach(d, picks, P0) {
+  const k = d.id + '|' + JSON.stringify(d.cards.map(e => [e.n, e.q])) + '|' + picks.map(p => p.cut + '>' + p.add).join(',');
+  if (SPEND_EST.has(k)) return SPEND_EST.get(k);
+  let v = null;
+  try {
+    const u = Object.assign({}, d, {cards: d.cards.map(e => Object.assign({}, e))});
+    delete u.plan;
+    picks.forEach(p => {
+      cutCard(u, p.cut, p.q || 1);
+      addCard(u, p.add, p.q || 1);
+    });
+    const st = typeof strengthOn === 'function' && strengthOn(d),
+      e = evaluateDeck(u, st ? {games: 300, str: true, strRef: strengthRef(d)} : {games: 300, apex: apexFor(d)});
+    v = e && P0.pct ? P0.pct(e.exact) : null;
+  } catch (x) {}
+  SPEND_EST.set(k, v);
+  if (SPEND_EST.size > 20) SPEND_EST.delete(SPEND_EST.keys().next().value);
+  return v;
+}
+
+// Open slots on the Upgrades tab (owner, 12 Dec: "If a deck has empty slots the upgrades tab should show this as a health issue
+// and show players the cards they recommend to fill these slots. With least 3 options per slot"): one row per open slot, the
+// pick the refill makes for it first (engine/review.js refillPlan, the same rules as Refill to 100 and generation: staples,
+// jobs the deck is short of, lands to the target, the deck's colours, rules and budget), then the closest cards that do the
+// same job (noHaveList), owned ones first. Add puts one card in; "Add the first picks" fills every slot shown.
+const OPEN_SLOTS = {k: '', rows: null};
+const OPEN_SLOTS_MAX = 20;
+function openSlotRows(d, open) {
+  const k = d.id + '|' + JSON.stringify(d.cards.map(e => [e.n, e.q])) + '|' + open + '|' + (d.dismissed || []).length;
+  if (OPEN_SLOTS.k === k) return OPEN_SLOTS.rows;
+  let rows = [];
+  try {
+    const own = ownSet(),
+      P = refillPlan(d, {own, apply: false}),
+      taken = new Set(d.cards.map(e => keyOf(e.n)).concat([keyOf(d.commander || ''), keyOf(d.partner || '')]));
+    // one row per slot (a basic land added several times is one row per copy, its options other lands)
+    const picks = [];
+    (P.adds || []).forEach(a => {
+      for (let i = 0; i < (a.q || 1) && picks.length < Math.min(open, OPEN_SLOTS_MAX); i++) picks.push(a);
+    });
+    picks.forEach(a => taken.add(keyOf(a.n)));
+    const used = new Set();
+    rows = picks.map(a => {
+      const c = find(a.n),
+        alts = [];
+      if (!isBasic(a.n) || !used.has(a.n)) {
+        let L = [];
+        try {
+          L = noHaveList(d, a.n, {light: true});
+        } catch (e) {}
+        for (const x of L) {
+          if (alts.length >= 3) break;
+          if (taken.has(keyOf(x.n)) || used.has(x.n) || (!isBasic(x.n) && alts.some(y => y.n === x.n))) continue;
+          alts.push({n: x.n, p: x.p, own: x.own});
+          if (!isBasic(x.n)) used.add(x.n);
+        }
+      }
+      if (!isBasic(a.n)) used.add(a.n);
+      return {why: a.why || 'Fills an open slot', opts: [{n: a.n, p: c ? c.p : null, own: c ? own.has(c._n) : false, first: true}].concat(alts)};
+    });
+  } catch (e) {
+    rows = [];
+  }
+  OPEN_SLOTS.k = k;
+  OPEN_SLOTS.rows = rows;
+  return rows;
+}
+function openSlotsHtml(d, A) {
+  const open = Math.max(0, ((A && A.T && A.T.size) || 0) - ((A && A.size) || 0));
+  if (!open || !d.cards.length || typeof refillPlan !== 'function') return '';
+  const rows = openSlotRows(d, open);
+  S.slotPicks = {id: d.id, n: rows.map(r => r.opts[0].n)};
+  const opt = o =>
+    '<div class="gopt"><button class="lnk" data-act="card" data-n="' + esc(o.n) + '"><b>' + esc(o.n) + '</b>' + (o.first ? ' <span class="chip good">Best fit</span>' : '') + '</button>' +
+    '<em>' + (o.own ? 'owned' : o.p != null ? '$' + (+o.p).toFixed(2) : '') + '</em>' +
+    '<button class="btn sm" data-act="add-to-deck" data-n="' + esc(o.n) + '">Add</button></div>';
+  return (
+    '<div class="hsec warn openslots" id="open-slots"><div class="row" style="gap:6px"><span class="hi warn" style="flex:1;min-width:0"><i></i><b>Open slots</b> ' +
+    open + ' open slot' + (open === 1 ? '' : 's') + ': the deck needs ' + open + ' more card' + (open === 1 ? '' : 's') + ' to be legal.</span>' +
+    (rows.length ? '<button class="btn pri sm" data-act="slots-fill">Add the best fit' + (rows.length === 1 ? '' : 's') + '</button>' : '') + '</div>' +
+    (rows.length
+      ? '<small class="why">Each slot lists the card that fits it best for this deck, then other cards that do the same job.</small>' +
+        rows.map((r, i) => '<div class="grp gtier"><span class="lab">Slot ' + (i + 1) + '</span><small class="note">' + esc(r.why) + '</small>' + r.opts.map(opt).join('') + '</div>').join('') +
+        (open > rows.length ? '<p class="note">' + (open - rows.length) + ' more open slot' + (open - rows.length === 1 ? '' : 's') + ' after these.</p>' : '')
+      : '<small class="why">No card in the library fits these slots within the deck’s rules. Loosen its filters or budget on the left.</small>') +
+    '</div>'
+  );
+}
+
+// Emerging game plans (owner, 13 Dec: "If a player shifts a theme, a deck should pick up on this and notify the player of emerging
+// game plans and show them options to lean into it or remove the non gameplan cards"). The deck's cards are read against every
+// built-in plan (THEMES, matchAim); counts are compared with the deck as it was when it was built or last settled (d.planSeen),
+// so only the player's own changes raise the alert. A plan the deck doesn't name that now holds PLAN_EMERGE or more cards (and
+// at least 4 more than before) is emerging; a named plan down to PLAN_FADE cards (from 8 or more) is fading. Cards that do a job
+// every deck needs (lands, ramp, draw, removal, wipes, the staples) are never offered for cutting.
+const PLAN_EMERGE = 10,
+  PLAN_FADE = 4,
+  PLAN_SKIP = new Set(['control', 'combo']);
+function planCards(d) {
+  const cmd = [keyOf(d.commander || ''), keyOf(d.partner || '')];
+  return d.cards
+    .map(e => find(e.n))
+    .filter(c => c && !isBasic(c.n) && !tags(c).land && !cmd.includes(c._k));
+}
+function planCounts(d) {
+  const ctx = ctxOf(d),
+    L = planCards(d),
+    keys = Object.keys(THEMES).filter(k => !PLAN_SKIP.has(k)).concat(d.aims.filter(a => !THEMES[a])),
+    out = {};
+  keys.forEach(k => {
+    try {
+      out[k] = L.filter(c => matchAim(c, k, ctx.tribe) >= 0.7).length;
+    } catch (e) {
+      out[k] = 0;
+    }
+  });
+  return out;
+}
+const PLAN_SHIFT = {k: '', v: null};
+function planShift(d) {
+  if (d.format !== 'commander' || !d.commander || !d.aims || d.plan) return null;
+  const sig = d.id + '|' + JSON.stringify(d.cards.map(e => [e.n, e.q])) + '|' + d.aims.join(',') + '|' + JSON.stringify(d.planSeen || null) + '|' + (d.planDismissed || []).join(',');
+  if (PLAN_SHIFT.k === sig) return PLAN_SHIFT.v;
+  let v = null;
+  const L = planCards(d);
+  if (L.length >= 20) {
+    const C = planCounts(d);
+    if (!d.planSeen) {
+      // the first look at the deck is its starting point
+      d.planSeen = {at: Date.now(), c: C};
+      if (typeof persistSoon === 'function') persistSoon();
+    } else {
+      const S0 = d.planSeen.c || {},
+        dis = new Set(d.planDismissed || []),
+        need = Math.max(PLAN_EMERGE, Math.round(L.length * 0.15)),
+        named = d.aims.map(a => C[a] || 0),
+        em = Object.keys(C)
+          .filter(k => THEMES[k] && !d.aims.includes(k) && !dis.has(k) && C[k] >= need && C[k] - (S0[k] || 0) >= 4 && (!named.length || C[k] > Math.min(...named)))
+          .sort((a, b) => C[b] - S0[b] - (C[a] - S0[a]))[0],
+        fade = d.aims.filter(a => (S0[a] || 0) >= 8 && (C[a] || 0) <= PLAN_FADE && !dis.has('-' + a));
+      if (em || fade.length) v = {em: em || null, n: em ? C[em] : 0, was: em ? S0[em] || 0 : 0, fade, C, S0};
+    }
+  }
+  PLAN_SHIFT.k = sig;
+  PLAN_SHIFT.v = v;
+  return v;
+}
+function planShiftHtml(d) {
+  const P = planShift(d);
+  if (!P) return '';
+  const tribe = ctxOf(d).tribe,
+    lab = k => esc(aimLabel(k, tribe));
+  let h = '<div class="hsec info planshift" id="plan-shift">';
+  if (P.em)
+    h +=
+      '<div class="row" style="gap:6px"><span class="hi info" style="flex:1;min-width:0"><i></i><b>New game plan</b> Your changes are taking the deck toward <b>' + lab(P.em) + '</b>: ' +
+      P.n + ' cards now, ' + P.was + ' when it was built.</span></div>' +
+      '<small class="why">Lean into it to make it one of the deck’s plans (upgrades and new cards then follow it), or keep your plan and see the cards that pull away from it.</small>' +
+      '<div class="row" style="gap:6px;margin-top:6px"><button class="btn pri sm" data-act="plan-lean" data-v="' + esc(P.em) + '">Lean into ' + lab(P.em) + '</button>' +
+      '<button class="btn sm" data-act="plan-trim" data-v="' + esc(P.em) + '">Keep my plan</button>' +
+      '<button class="btn sm" data-act="plan-dismiss" data-v="' + esc(P.em) + '">Not now</button></div>';
+  P.fade.forEach(a => {
+    h +=
+      '<div class="row" style="gap:6px;margin-top:8px"><span class="hi warn" style="flex:1;min-width:0"><i></i><b>Fading plan</b> <b>' + lab(a) + '</b> is down to ' + (P.C[a] || 0) + ' card' + ((P.C[a] || 0) === 1 ? '' : 's') +
+      ' (' + (P.S0[a] || 0) + ' when it was built).</span></div>' +
+      '<div class="row" style="gap:6px"><button class="btn sm" data-act="plan-drop" data-v="' + esc(a) + '">Drop it from the plan</button>' +
+      '<button class="btn sm" data-act="plan-dismiss" data-v="-' + esc(a) + '">Keep it</button></div>';
+  });
+  return h + '</div>';
+}
+// the cards that serve none of the given plans and do no job every deck needs: the ones to cut to stay on plan
+function offPlanCards(d, aims) {
+  const tribe = ctxOf(d).tribe;
+  return planCards(d).filter(c => {
+    const r = tags(c).roles;
+    if (CORE.has(norm(c.n)) || ['ramp', 'draw', 'removal', 'wipe'].some(j => r.has(j))) return false;
+    return !aims.some(a => {
+      try {
+        return matchAim(c, a, tribe) >= 0.7;
+      } catch (e) {
+        return false;
+      }
+    });
+  });
+}
+function openPlanTrim(d, aims, title, note) {
+  const L = offPlanCards(d, aims);
+  S.planTrim = {id: d.id, n: L.map(c => c.n)};
+  $('#modal').innerHTML =
+    '<div class="panel deckpop guide" role="dialog" aria-label="' + esc(title) + '"><div class="ph"><h2>' + esc(title) + '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><div class="scroll">' +
+    '<p class="note">' + note + '</p>' +
+    (L.length
+      ? L.map(c => '<div class="gopt"><button class="lnk" data-act="card" data-n="' + esc(c.n) + '"><b>' + esc(c.n) + '</b></button><em>' + esc(frontType(c).split('—')[0].trim()) + '</em><button class="btn sm" data-act="plan-cut" data-n="' + esc(c.n) + '">Cut</button></div>').join('') +
+        '<div class="row" style="margin-top:8px"><button class="btn pri" data-act="plan-cut-all">Cut all ' + L.length + '</button><button class="btn" data-act="close">Done</button></div>' +
+        '<p class="note">Cut cards leave open slots; the Upgrades tab then suggests on-plan cards for them.</p>'
+      : '<p class="note">Every card already serves the plan or does a job the deck needs.</p><div class="row"><button class="btn" data-act="close">Done</button></div>') +
+    '</div></div>';
+  $('#modal').hidden = false;
 }

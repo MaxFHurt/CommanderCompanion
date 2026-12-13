@@ -9,6 +9,8 @@ sed -i "s/VERSION = '1.0.0-rebuild.[0-9]*'/VERSION = '1.0.0-rebuild.$N'/; s/BUIL
 sed -i "s/commander-companion-v[0-9]*'/commander-companion-v$N'/" sw.js
 sed -i "s/window.BUILD = [0-9]*; window.VERSION = '[0-9.]*';/window.BUILD = $B; window.VERSION = '$V';/" deck/index.html
 printf '{"build": %s, "version": "%s"}\n' "$B" "$V" > deck/version.json
+# the version every screen shows (idea versionlabel): the game side reads SHOWN_VERSION, the Deck Builder window.VERSION
+sed -i "s/SHOWN_VERSION = '[0-9.]*'/SHOWN_VERSION = '$V'/" src/version.js
 node tools/stamp.mjs
 sh deck/tools/build.sh | tail -2
 git diff --stat | tail -1

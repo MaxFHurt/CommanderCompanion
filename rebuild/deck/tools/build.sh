@@ -10,6 +10,7 @@ set -e
 cd "$(dirname "$0")/.."
 # two top-level names alike in the shared page silently replace each other (V4, owner 6 Dec: "Yes to both"): stop first
 node tools/nameclash.js || { echo "build stopped: fix the name clash above (or list it in tools/nameclash-allow.txt with a reason)"; exit 1; }
+sh tools/versioncheck.sh || { echo "build stopped: the shown version differs (sh tests/suite/release.sh writes all three)"; exit 1; }
 ESB=${ESBUILD:-}
 if [ -z "$ESB" ]; then
   if [ -x node_modules/.bin/esbuild ]; then ESB=node_modules/.bin/esbuild; else ESB="npx --yes esbuild@0.24.0"; fi

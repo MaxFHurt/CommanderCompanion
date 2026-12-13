@@ -246,8 +246,8 @@ function tags(c) {
     roles = new Set();
   // a spell with a land on its back face is judged for jobs by its front face only
   let ro = / \/\/ [^/]*\bLand\b/.test(c.t || '') ? o.split(' // ')[0] : o;
-  // a planeswalker's ultimate (minus 5 or more) is not one of its jobs (UP.bs): Nissa, Vital Force is not card draw
-  if (UP.bs && /Planeswalker/.test(t))
+  // a planeswalker's ultimate (minus 5 or more) is not one of its jobs: Nissa, Vital Force is not card draw
+  if (/Planeswalker/.test(t))
     ro = ro
       .split('\n')
       .filter(l => !/^[−-]([5-9]|\d\d|X):/.test(l))
@@ -268,14 +268,13 @@ function tags(c) {
           ? 0.5
           : 0;
   }
-  if (UP.kw)
-    for (const k in KW_RE)
-      if (
-        th[k] !== 1 &&
-        KW_RE[k].test(o) &&
-        !(k === 'tokens' && !/\btokens?\b|populate|amass|incubate|fabricate|investigate|treasure|food|clue/i.test(o))
-      )
-        th[k] = 1; // keywords (Build 139)
+  for (const k in KW_RE)
+    if (
+      th[k] !== 1 &&
+      KW_RE[k].test(o) &&
+      !(k === 'tokens' && !/\btokens?\b|populate|amass|incubate|fabricate|investigate|treasure|food|clue/i.test(o))
+    )
+      th[k] = 1; // keywords (Build 139)
   if (!land) {
     // a Treasure another player creates (An Offer You Can't Refuse: "Its controller creates two Treasure tokens") is not your
     // ramp: the token's reminder text ("Add one mana of any color") is left out of the ramp reading
@@ -301,7 +300,7 @@ function tags(c) {
             e =>
               (e.kind === 'draw' && !e.symmetric && e.who !== 'each opponent') || e.kind === 'monarch' || e.kind === 'initiative'
           ) &&
-          (!UP.bs || ro === o || THEMES.draw.re.test(ro) || /you become the monarch|take the initiative/i.test(ro)),
+          (ro === o || THEMES.draw.re.test(ro) || /you become the monarch|take the initiative/i.test(ro)),
         only = fx && !real && fx.some(e => e.kind === 'filter' || (e.kind === 'draw' && e.symmetric));
       // Rules audit (Build 141): cycling ("Discard this card: Draw a card", in its reminder text) replaces itself, so it is not card draw;
       // "target player draws" can target you (Peer into the Abyss)
@@ -366,7 +365,7 @@ function tags(c) {
       else if (UP.v2 === 1 && !only) roles.delete(o);
     }
   }
-  if (UP.roles2 && !land) roles2Fix(c, o, t, roles); // roles corrected both ways (reading.js, owner 28 Nov: option B)
+  if (!land) roles2Fix(c, o, t, roles); // roles corrected both ways (reading.js, owner 28 Nov: option B)
   return (c._t = {land, th, roles});
 }
 // ----- Card readings kept between launches (roadmap 6.2, speed) -----
@@ -510,19 +509,16 @@ function detectStrategy(cmd, d, thin) {
   if (!cmd) return {themes: [], tribe: ''};
   const tg = tags(cmd),
     o = (cmd.o || '').replace(new RegExp(cmd.n.split(',')[0], 'g'), '');
-  // (Build 145, UP.cbec) what the commander turns other things into ("are 4/4 Elemental creatures") is not a creature type it rewards
+  // (Build 145) what the commander turns other things into ("are 4/4 Elemental creatures") is not a creature type it rewards
   const o2 = o
     .replace(/[^.]*\bcreates?\b[^.]*tokens?[^.]*\./gi, ' ')
     // a type it only searches for is not a type it rewards (Magda finds "an artifact or Dragon card" but leads Dwarves; 21 Oct)
     .replace(/\bsearch your library for [^.]*\./gi, ' ')
-    .replace(
-      UP.cbec ? /\b(is|are|becomes?)\s+(an?\s+)?(\d+\/\d+\s+)?([a-z]+\s+)*?([A-Z][a-z]+\s+)+(artifact\s+)?creatures?\b/g : /$^/,
-      ' '
-    );
-  // (UP.ctok) a commander that keeps making creature tokens of one type (Ghoulcaller Gisa's Zombies) leads that type's deck; only once its play data is known to be missing or thin:
+    .replace(/\b(is|are|becomes?)\s+(an?\s+)?(\d+\/\d+\s+)?([a-z]+\s+)*?([A-Z][a-z]+\s+)+(artifact\s+)?creatures?\b/g, ' ');
+  // A commander that keeps making creature tokens of one type (Ghoulcaller Gisa's Zombies) leads that type's deck; only once its play data is known to be missing or thin:
   // with data of its own, the players' choices say whether it does (measured: the data alone matches them better)
   const tokT =
-    !UP.ctok || !(thin || (EDH.key === cmd.n && EDH.state !== 'loading' && (!EDH.map || EDH.map.size < 60)))
+    !(thin || (EDH.key === cmd.n && EDH.state !== 'loading' && (!EDH.map || EDH.map.size < 60)))
       ? []
       : effectsOf(cmd)
           .effects.filter(x => x.kind === 'token' && x.creature && x.mine && !x.once)
@@ -573,11 +569,11 @@ function detectStrategy(cmd, d, thin) {
       (THEMES[k].re ? THEMES[k].re.test(plan) : tg.th[k] === 1) &&
       (k !== 'blink' || /whenever (a|another|one or more)|then return/i.test(o))
   );
-  // UP.strat2 (idea strategy2): without play data, keyword noise is dropped and the trigger's own themes lead (engine/strat2.js)
-  if (UP.strat2 && typeof s2Themes === 'function') {
+  // Strategy second pass (idea strategy2): without play data, keyword noise is dropped and the trigger's own themes lead (engine/strat2.js)
+  if (typeof s2Themes === 'function') {
     const t2 = s2Themes(cmd, (tribe ? ['tribal'] : []).concat(themes));
-    // UP.strat3 (idea noaims): a commander still left with no theme gets the plainest reading of what it is
-    return UP.strat3 && typeof s3Fallback === 'function' ? s3Fallback(cmd, t2, tribe) : {themes: t2, tribe};
+    // (idea noaims): a commander still left with no theme gets the plainest reading of what it is
+    return typeof s3Fallback === 'function' ? s3Fallback(cmd, t2, tribe) : {themes: t2, tribe};
   }
   return {themes: (tribe ? ['tribal'] : []).concat(themes), tribe};
 }
@@ -728,7 +724,7 @@ function ctxOf(d) {
     });
   const bracket = d.format !== 'commander' ? 0 : bracketOf(gcIn, mldIn);
   return {
-    engine: UP.kw ? commanderEngine([cmd, par]) : null,
+    engine: commanderEngine([cmd, par]),
     cmd,
     par,
     ident,
@@ -863,7 +859,7 @@ function landTarget(A, d) {
   // judge: it starts from the commander's EDHREC average when its page is loaded, else the starting target.
   if (A.nonland < 40) {
     const E = A.ctx && A.ctx.edh;
-    return UP.edhLands && E && E.lands >= 25 && E.lands <= 45 ? Math.round(E.lands) : null;
+    return E && E.lands >= 25 && E.lands <= 45 ? Math.round(E.lands) : null;
   }
   return Math.max(30, Math.min(42, Math.round(31.5 + 1.6 * A.avg - LAND_RAMP * A.cheapRamp + 0.72 * A.landfall)));
 }
@@ -990,6 +986,9 @@ let EDH_MISS = 3,
   STAPLE_K = 1,
   POP_K = 1;
 const AIM_W = [5, 3.6, 2.6, 1.9, 1.4, 1];
+// Most mechanics a player may pick for one deck (owner, 13 Dec: "up to 5 mechanics chosen for a deck"); the app's own reading
+// still picks up to three, the player adds the rest
+const AIM_PICK_MAX = 5;
 const CORE = new Set(['sol ring', 'arcane signet', 'command tower']);
 const TRIBE_SET = new Set(TRIBES);
 function foreignTribe(c) {
@@ -1076,7 +1075,32 @@ function inSets(c, d) {
   const ss = d.sets || [];
   return ss.some(code => c.sc === code || (SETCARDS.has(code) && SETCARDS.get(code).has(c._n)));
 }
+// Stay on theme (owner, 13 Dec): "On theme (best cards for this deck following the deck's theme. This locks all cards into the
+// theme like a packaged precon), Creatures on theme (just the creatures must match the theme, legendary and basic creatures)
+// or Best overall which ignores theme"; five notches: 0 Best overall, 1 Lean on theme (Theme first, no lock), 2 Creatures on
+// theme, 3 Mostly on theme (all but ramp/draw/removal/wipe), 4 On theme. The theme is the commander's own: its set family and creature types (themeCtx). Lands
+// and the staples (Sol Ring, Arcane Signet, Command Tower) are never locked out; a health fix may leave the theme only when no
+// on-theme card does the job (mana.js healthFinish, THEME_RELAX). 'all' | 'creatures' | null.
+let THEME_RELAX = false;
+function themeLockOf(d) {
+  const u = d && !d.__ref && typeof upSetOf === 'function' ? upSetOf(d) : null;
+  if (!u || d.format !== 'commander' || !d.commander) return null;
+  const T = themeCtxC(d);
+  if (!T.fam.size && !T.types.size) return null;
+  return u.theme >= 4 ? 'all' : u.theme >= 3 ? 'most' : u.theme >= 2 ? 'creatures' : null;
+}
+function themeLockOk(c, d) {
+  if (THEME_RELAX || isBasic(c.n) || tags(c).land || CORE.has(norm(c.n))) return true;
+  const L = themeLockOf(d);
+  if (!L) return true;
+  const cre = /\bCreature\b/.test(frontType(c));
+  if (L === 'creatures' && !cre) return true;
+  // Mostly on theme: ramp, card draw, removal and board wipes may come from any set
+  if (L === 'most' && !cre && ['ramp', 'draw', 'removal', 'wipe'].some(j => tags(c).roles.has(j))) return true;
+  return !!themeOf(c, themeCtxC(d));
+}
 function mustOk(c, d) {
+  if (!themeLockOk(c, d)) return false;
   if (d.setsMust && (d.sets || []).length && !isBasic(c.n) && !inSets(c, d)) return false;
   if (d.typesMust && d.types && d.types.length && /\bCreature\b/.test(frontType(c)) && !d.types.some(t => hasCType(c, t)))
     return false;

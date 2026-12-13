@@ -47,7 +47,7 @@ export const profileScreen = {
           routePanel('Your profile', html`
             <div class="profile__who">
               <div class="profile__avatar">
-                ${avatarImage ? html`<img src="${avatarImage}" alt="Player avatar">` : html`<img class="profile__avatar-default" src="assets/img/ui/crest.png" alt="">`}
+                ${avatarImage ? html`<img src="${avatarImage}" alt="Player avatar">` : html`<img class="profile__avatar-default" src="assets/img/ui/crest.webp" alt="">`}
                 <label class="profile__upload" aria-label="Upload avatar">↥<input id="avatarFile" type="file" accept="image/*" hidden></label>
               </div>
               <input class="input profile__name" id="profileName" maxlength="32" placeholder="Player name" aria-label="Player name" value="${account.displayName || ''}" autocomplete="off">

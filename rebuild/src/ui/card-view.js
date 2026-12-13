@@ -22,11 +22,11 @@ export function manaCostHtml(cost = '') {
   const parts = [...String(cost || '').matchAll(/\{([^}]+)\}/g)].map(m => m[1].toUpperCase());
   if (!parts.length) return '';
   return raw(parts.map(s => {
-    if (SYMBOL_FILES.has(s)) return `<img class="pip" src="assets/img/mana/${s}.png" alt="${s}">`;
+    if (SYMBOL_FILES.has(s)) return `<img class="pip" src="assets/img/mana/${s}.webp" alt="${s}">`;
     const hybrid = s.match(/^([WUBRGC])\/([WUBRGC])$/);
     if (hybrid) {
       const pair = [hybrid[1], hybrid[2]].sort().join('-');
-      return `<img class="pip" src="assets/img/mana/split-${pair}.png" alt="${esc(s)}" onerror="this.outerHTML='<span class=&quot;pip pip--text&quot;>${esc(s)}</span>'">`;
+      return `<img class="pip" src="assets/img/mana/split-${pair}.webp" alt="${esc(s)}" onerror="this.outerHTML='<span class=&quot;pip pip--text&quot;>${esc(s)}</span>'">`;
     }
     return `<span class="pip pip--text">${esc(s)}</span>`;
   }).join(''));
@@ -36,7 +36,7 @@ export function manaCostHtml(cost = '') {
 export function oracleHtml(text = '') {
   return raw(esc(text).replace(/\{([^}]+)\}/g, (_, s) => {
     const key = s.toUpperCase();
-    if (SYMBOL_FILES.has(key)) return `<img class="pip pip--inline" src="assets/img/mana/${key}.png" alt="${key}">`;
+    if (SYMBOL_FILES.has(key)) return `<img class="pip pip--inline" src="assets/img/mana/${key}.webp" alt="${key}">`;
     if (key === 'T') return '<span class="pip pip--text pip--inline" title="Tap">↷</span>';
     return `<span class="pip pip--text pip--inline">${esc(key)}</span>`;
   }).replace(/\n/g, '<br>'));
@@ -120,9 +120,9 @@ export function manaPoolHtml(mana, { compact = false, identity = null } = {}) {
   const flex = mana?.flex || [];
   const colors = ['W', 'U', 'B', 'R', 'G', 'C'].filter(c => !identity || c === 'C' || identity.includes(c) || Number(fixed[c] || 0) > 0);
   return html`<div class="mana-pool ${compact ? 'mana-pool--compact' : ''}" style="--cells:${colors.length + flex.length}">
-    ${colors.map(c => html`<span class="mana-pool__cell ${Number(fixed[c] || 0) ? '' : 'is-zero'}"><b>${Number(fixed[c] || 0)}</b><img src="assets/img/mana/${c}.png" alt="${c}"></span>`)}
+    ${colors.map(c => html`<span class="mana-pool__cell ${Number(fixed[c] || 0) ? '' : 'is-zero'}"><b>${Number(fixed[c] || 0)}</b><img src="assets/img/mana/${c}.webp" alt="${c}"></span>`)}
     ${flex.map(g => html`<span class="mana-pool__cell mana-pool__cell--flex" title="Any of ${g.colors.join(', ')}"><b>${g.count}</b>${g.colors.length === 2
-      ? html`<img src="assets/img/mana/split-${[...g.colors].sort().join('-')}.png" alt="${g.colors.join('/')}" onerror="this.src='assets/img/mana/any.png'">`
-      : html`<img src="assets/img/mana/any.png" alt="any">`}</span>`)}
+      ? html`<img src="assets/img/mana/split-${[...g.colors].sort().join('-')}.webp" alt="${g.colors.join('/')}" onerror="this.src='assets/img/mana/any.webp'">`
+      : html`<img src="assets/img/mana/any.webp" alt="any">`}</span>`)}
   </div>`;
 }

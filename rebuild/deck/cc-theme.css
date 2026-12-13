@@ -287,3 +287,31 @@ button.card:hover { box-shadow: 0 0 0 2px var(--glow), 0 0 22px var(--pal-glow);
 .top.tight .nav button:not(.cc-home) .nl { display: none; }
 .top.tight .nav button:not(.cc-home) { padding: 0 6px; min-width: 40px; }
 .top.tighter .brand { display: none; }
+/* Switches say On or Off in words (owner, 12 Dec: "Turning on and off these settings needs to be obvious"). */
+.chk[role="switch"]::after, .chk[role="checkbox"]::after { content: 'Off'; margin-left: auto; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .04em; border: 1px solid var(--line, #6a5a9a); opacity: .85; }
+.chk.on[role="switch"]::after, .chk.on[role="checkbox"]::after { content: 'On'; background: var(--pal-primary, #8a5cf6); border-color: transparent; color: #fff; opacity: 1; }
+/* Upgrade settings (Build panel): one box, three sliders, each with its value in words. */
+.upset { border: 1px solid var(--pal-primary, #8a5cf6); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+.upset-row { margin-top: 8px; }
+.upset-row .lab { margin: 0 0 2px; }
+.upset-val { min-width: 0; text-align: right; font-weight: 700; }
+.upset input[type="range"] { min-height: 32px; }
+/* Deck Architect sliders: the level names sit under the slider; the chosen one is lit. */
+.archscale { margin: 2px 0 6px; }
+.archscale .ticks { display: flex; justify-content: space-between; gap: 4px; }
+.archscale .tick { flex: 1 1 0; background: none; border: 0; color: inherit; opacity: .6; font-size: 11px; padding: 2px; min-height: 28px; cursor: pointer; text-align: center; }
+.archscale .tick.on { opacity: 1; font-weight: 700; color: var(--pal-primary, #b48cff); }
+/* the selected choice in a row of choices stands out */
+#arch .btn.pri, #arch [aria-pressed="true"].btn { outline: 2px solid var(--pal-primary, #8a5cf6); outline-offset: -2px; }
+/* the spend plan's upgrades */
+.path.inplan { box-shadow: inset 4px 0 0 #45d483; }
+.spendplan b small { display: block; }
+/* 13 Dec: the ? buttons that open a panel's full explanation, and the health fix guide */
+.ico.explain { width: 24px; height: 24px; min-width: 24px; padding: 0; border-radius: 999px; font-weight: 800; font-size: 13px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; margin-left: 4px; }
+.guide .gtier { margin-top: 10px; }
+.guide .gopt { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line, #3a3360); }
+.guide .gopt .lnk { flex: 1; min-width: 0; text-align: left; }
+.guide .gopt em { font-style: normal; opacity: .8; min-width: 54px; text-align: right; }
+.guide .galt { margin: 6px 0 0; padding-left: 18px; }
+.guide .galt li { margin: 4px 0; }
+.guide [data-act="guide-cut"] { cursor: pointer; }

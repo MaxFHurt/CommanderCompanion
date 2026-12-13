@@ -149,7 +149,27 @@ function ensureSetCards(d) {
     render();
   });
 }
+// The deck's card sets after it is built (its Build panel and the upgrade questions): chosen sets as chips, and every other set
+// in a drop-down grouped by year, newest first, with no cap on how many (owner, 13 Dec: "Once the deck is generated, the set
+// selection should happen from a drop-down and we should not cap how many sets can be added").
+function setOptionsHtml(skip) {
+  const by = new Map();
+  (S.setList || []).forEach(x => {
+    if (skip.includes(x.code)) return;
+    if (!by.has(x.yr)) by.set(x.yr, []);
+    by.get(x.yr).push(x);
+  });
+  return [...by.keys()]
+    .sort((a, b) => b.localeCompare(a))
+    .map(yr => '<optgroup label="' + esc(yr) + '">' + by.get(yr).map(x => '<option value="' + esc(x.name + ' (' + x.code.toUpperCase() + ')') + '">' + esc(x.name) + '</option>').join('') + '</optgroup>')
+    .join('');
+}
 function setFilterHtml(sets, must, actPre, dis) {
+  if (!S.setList && !S.setErr && !setFilterHtml.wait)
+    setFilterHtml.wait = Promise.resolve(ensureSets()).then(() => {
+      setFilterHtml.wait = null;
+      if (S.setList) $('#modal').hidden ? render() : actPre === 'gset' ? openGenerate() : render();
+    });
   return (
     '<div class="row">' +
     sets
@@ -166,16 +186,19 @@ function setFilterHtml(sets, must, actPre, dis) {
           ' ×</button>'
       )
       .join('') +
-    (dis || sets.length >= 4
+    (dis
       ? ''
-      : '<input type="search" id="' +
-        actPre +
-        '-add" list="set-list" placeholder="+ Card set…" autocomplete="off" style="flex:1 1 130px;min-width:0;width:auto"><datalist id="set-list">' +
-        (S.setList || [])
-          .slice(0, 400)
-          .map(x => '<option value="' + esc(x.name + ' (' + x.code.toUpperCase() + ')') + '">')
-          .join('') +
-        '</datalist>') +
+      : S.setList
+        ? '<select id="' +
+          actPre +
+          '-add" aria-label="Add a card set" style="flex:1 1 160px;min-width:0;width:auto"><option value="">+ Add a card set…</option>' +
+          setOptionsHtml(sets) +
+          '</select>'
+        : '<input type="search" id="' +
+          actPre +
+          '-add" placeholder="' +
+          (S.setErr ? 'Set list unavailable · type a set code' : 'Loading the set list…') +
+          '" autocomplete="off" style="flex:1 1 130px;min-width:0;width:auto">') +
     (sets.length
       ? '<button class="btn sm' +
         (must ? ' pri' : '') +
@@ -189,6 +212,77 @@ function setFilterHtml(sets, must, actPre, dis) {
       : '') +
     '</div>'
   );
+}
+// Build a Deck's card sets (owner, 13 Dec: "choose literally whatever sets we want ... they should not have to be typed in ...
+// preferably selectable chips"): every set as a chip to tap, newest first, grouped by year (the newest open), with the
+// universes (Marvel, Middle-earth ...) as chips of their own when unis is given. The box at the top only narrows the chips;
+// nothing has to be typed. No cap on how many. Acts: <pre>-tog (set code), <pre>-utog (universe id), <pre>-grp (a group
+// opened or closed), <pre>-rm / <pre>-urm, <pre>-must.
+const SET_NEW = 24; // the newest sets, shown open
+function setChipsHtml(sets, unis, must, actPre) {
+  if (!S.setList && !S.setErr && !setChipsHtml.wait)
+    setChipsHtml.wait = Promise.resolve(ensureSets()).then(() => {
+      setChipsHtml.wait = null;
+      if (S.setList && !$('#modal').hidden && S.gen) openGenerate();
+    });
+  const open = S.setOpen || (S.setOpen = {new: true}),
+    on = new Set(sets),
+    chip = (act, v, lab, sel, q) =>
+      '<button class="chip' + (sel ? ' gold' : '') + '" data-act="' + actPre + act + '" data-v="' + esc(v) + '" data-q="' + esc(q.toLowerCase()) + '" aria-pressed="' + !!sel + '">' + esc(lab) + (sel ? ' ✓' : '') + '</button>',
+    grp = (id, lab, body, n) =>
+      '<details class="setgrp" data-g="' + esc(id) + '"' + (open[id] ? ' open' : '') + '><summary class="note" data-act="' + actPre + '-grp" data-v="' + esc(id) + '">' + esc(lab) + ' · ' + n + '</summary><div class="row">' + body + '</div></details>';
+  let h = '';
+  const picked = sets.map((c, i) => '<button class="chip gold" data-act="' + actPre + '-rm" data-v="' + i + '">' + esc(setName(c)) + ' ×</button>').concat(
+    (unis || []).map((u, i) => '<button class="chip gold" data-act="' + actPre + '-urm" data-v="' + i + '">' + esc(typeof archUniLabel === 'function' ? archUniLabel(u) : u) + ' ×</button>')
+  );
+  if (picked.length)
+    h +=
+      '<div class="row">' +
+      picked.join('') +
+      '<button class="btn sm' +
+      (must ? ' pri' : '') +
+      '" data-act="' +
+      actPre +
+      '-must" title="Switch between a preference and a rule">' +
+      (must ? 'Only these' : 'Preferred') +
+      '</button></div>';
+  h += '<div class="row"><input type="search" id="' + actPre + '-q" placeholder="Narrow the list (optional)" aria-label="Narrow the set list" autocomplete="off" style="flex:1 1 160px;min-width:0"></div><div id="' + actPre + '-groups">';
+  if (unis && typeof archUniList === 'function') {
+    const U = archUniList(),
+      un = new Set(unis);
+    if (U.length) h += grp('uni', 'Universes', U.map(u => chip('-utog', u.id, u.label, un.has(u.id), u.label)).join(''), U.length);
+  }
+  const L = S.setList || [];
+  if (!L.length) h += '<p class="note" style="margin:0">' + (S.setErr ? 'The set list could not be loaded.' : 'Loading the set list…') + '</p>';
+  else {
+    const sorted = L, // Scryfall lists the newest first
+      newest = sorted.slice(0, SET_NEW),
+      by = new Map();
+    h += grp('new', 'Newest', newest.map(x => chip('-tog', x.code, x.name, on.has(x.code), x.name + ' ' + x.code)).join(''), newest.length);
+    sorted.slice(SET_NEW).forEach(x => {
+      if (!by.has(x.yr)) by.set(x.yr, []);
+      by.get(x.yr).push(x);
+    });
+    by.forEach((xs, yr) => (h += grp('y' + yr, yr, xs.map(x => chip('-tog', x.code, x.name, on.has(x.code), x.name + ' ' + x.code)).join(''), xs.length)));
+  }
+  return h + '</div>';
+}
+// the narrowing box: hide the chips that don't match and open every group that still has one (no redraw, keeps the focus)
+function setChipsFilter(input) {
+  const q = input.value.trim().toLowerCase(),
+    box = document.getElementById(input.id.replace(/-q$/, '-groups'));
+  if (!box) return;
+  box.querySelectorAll('details.setgrp').forEach(g => {
+    let n = 0;
+    g.querySelectorAll('.chip').forEach(c => {
+      const hit = !q || c.dataset.q.includes(q);
+      c.hidden = !hit;
+      n += hit ? 1 : 0;
+    });
+    g.hidden = !!q && !n;
+    if (q) g.open = n > 0 && n <= 60;
+    else g.open = !!(S.setOpen || {})[g.dataset.g];
+  });
 }
 async function libAddSet(text) {
   const t = String(text || '').trim();
@@ -701,7 +795,7 @@ function recsKey(d) {
     Object.keys(EDH.tmap || {}).length,
     S.libV || 0,
     libCount(),
-    UP.str && typeof STRENGTH !== 'undefined' ? [STRENGTH.date, STRENGTH.cmd.size] : 0,
+    typeof STRENGTH !== 'undefined' ? [STRENGTH.date, STRENGTH.cmd.size] : 0,
     BTAGS.v
   ]);
 }
@@ -715,16 +809,16 @@ function dropHolds(d) {
 // you put in; its own card is shown as the one in the deck; the card you took out is shown, marked Replaced. The other rows stay
 // as they were (a card now in the deck is no longer offered elsewhere). The list is worked out again only when asked
 // (Regenerate) or when the deck or its settings change some other way.
-// The power bar's reference builds are kept until Regenerate (UP.fixRef; owner, 22 Nov: "Fix it until Regenerate"): d.refPin
+// The power bar's reference builds are kept until Regenerate (owner, 22 Nov: "Fix it until Regenerate"): d.refPin
 // holds the cards they are worked out from (engine/strength.js strBasis). A swap made with any swap button (keepRecs) keeps
 // it; a new commander, other settings (themes, colours, filters) or cards changed by hand set it again from the deck as it
 // is, as they make a new upgrade list. Undo brings the deck's old pin back with its cards.
 const PIN_SWAP = new Set(); // decks whose last card change was a swap
 function refPinKey(d) {
-  return JSON.stringify([d.commander, d.partner || '', d.aims || [], d.tribe || '', d.colors || [], d.types || [], d.keys || [], !!d.typesMust, !!d.keysMust, d.sets || [], !!d.setsMust]);
+  return JSON.stringify([d.commander, d.partner || '', d.aims || [], d.tribe || '', d.colors || [], d.types || [], d.keys || [], !!d.typesMust, !!d.keysMust, d.sets || [], !!d.setsMust, d.upSet || null]);
 }
 function refPinFor(d) {
-  if (!UP.fixRef || !d || d.format !== 'commander' || !d.commander) return;
+  if (!d || d.format !== 'commander' || !d.commander) return;
   const k = refPinKey(d),
     sig = cardsSig(d),
     P = d.refPin;
@@ -947,12 +1041,12 @@ function recsFor(d) {
             const b = evalFor(d);
             if (b) scoreCheck(d, R, {apex: apexFor(d), base: b});
             stickTheme(d, R);
-            if (typeof strengthOn === 'function' && strengthOn(d)) strengthPaths(d, R); // UP.str: the rows from the strength builds
+            if (typeof strengthOn === 'function' && strengthOn(d)) strengthPaths(d, R); // the rows from the strength builds
           } catch (e) {
             console.error(e);
           }
           R.pending = false;
-          if (UP.pool2 && !S.syncRecs) poolRun(d, R, k);
+          if (!S.syncRecs) poolRun(d, R, k);
           if (!R.pool) recSave(d, R);
         };
       if (S.syncRecs) run1();

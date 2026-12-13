@@ -249,6 +249,7 @@ table.pg td{padding:3px 4px;border-top:1px solid var(--line,rgba(127,127,127,.2)
 .buygrp{display:flex;flex-direction:column;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--well)} .buygrp .dl:last-child{border-bottom:0} .buygrp .sw{padding-bottom:6px;border-bottom:1px dashed var(--line)}
  .dl.buy .nm{white-space:normal}
 .opt{display:flex;flex-direction:column;gap:5px;padding:6px 0 0;border-top:1px dashed var(--line)} .opt>.chip{align-self:flex-start}
+.setgrp>summary{cursor:pointer;min-height:32px;display:flex;align-items:center} .setgrp>.row{max-height:260px;overflow-y:auto;padding:2px 0 6px} .chip[aria-pressed="true"]{border-color:var(--gold,#d9b24c)}   /* Build a Deck's set chips (library.js setChipsHtml) */
 .statbar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:7px 10px;margin:0 0 2px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);box-shadow:0 6px 14px #0008;font:600 12px var(--label);letter-spacing:.05em;text-transform:uppercase;color:var(--mute)}
 .statbar b{color:var(--chrome);font-size:14px;font-variant-numeric:tabular-nums}
 .sb-edh{flex:1 0 140px;min-width:140px;display:flex;justify-content:flex-end;overflow:hidden} .sb-edh .chip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;display:block;letter-spacing:.02em;padding-inline:8px;font-size:.92em}   /* takes the rest of the score line; shortens with … rather than wrapping (iPad 1180) */
@@ -475,7 +476,7 @@ a{color:var(--glow)}
   <header class="top">
     <nav class="nav" id="nav-l" aria-label="Main"></nav>
     <button class="brand" data-act="nav" data-v="home" aria-label="Deck Builder home">
-      <img src="../assets/img/landing/logo.png" alt="Commander Companion">
+      <img src="../assets/img/landing/logo.webp" alt="Commander Companion">
       <div><b>DECK BUILDER</b></div>
     </button>
     <nav class="nav right" id="nav-r" aria-label="Profile"></nav>
@@ -496,9 +497,25 @@ window.BUILD = 232; window.VERSION = '1.0.1';   // Version 0.9 from build 145 (o
   function check(){
     if (Date.now() - last < 120000) return; last = Date.now();
     fetch('version.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(v){
-      if (v && v.build > window.BUILD && !new RegExp('[?&]b=' + v.build + '(&|$)').test(location.search)) location.replace(location.pathname + '?b=' + v.build);
+      if (v && v.build > window.BUILD && !new RegExp('[?&]b=' + v.build + '(&|$)').test(location.search)) whenNewWorker(function(){ location.replace(location.pathname + '?b=' + v.build); });
     }).catch(function(){});
   }
+  // The service worker (../sw.js, 1.0.2) serves the app from the running release's cache: wait until the new release's
+  // worker has installed it and taken over before reloading (a minute at most; the next check tries again).
+  var waiting = false;
+  function whenNewWorker(go){
+    var sw = navigator.serviceWorker;
+    if (!sw || !sw.controller) return go();
+    if (waiting) return; waiting = true;
+    var fin = function(ok){ if (!waiting) return; waiting = false; clearTimeout(t); sw.removeEventListener('controllerchange', yes); if (ok) go(); else last = 0; };
+    var yes = function(){ fin(true); }, t = setTimeout(function(){ fin(false); }, 60000);
+    sw.addEventListener('controllerchange', yes);
+    sw.getRegistration().then(function(reg){
+      if (!reg) return fin(true);
+      return reg.update().then(function(){ if (!reg.installing && !reg.waiting) fin(true); });
+    }).catch(function(){ fin(true); });
+  }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('../sw.js').catch(function(){});
   check(); document.addEventListener('visibilitychange', function(){ if (!document.hidden) check(); });
 })();
 </script>

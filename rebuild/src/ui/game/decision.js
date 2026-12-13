@@ -11,7 +11,7 @@ function optionRow(ctx, o, { multi = false, picked = false } = {}) {
   const thumb = def ? cardHtml({ id: o.id, name: o.label, face: o.faceIndex ?? null, counters: {} }, def, { act: 'peek', cls: 'card--thumb' }) : '';
   return html`<div class="pick ${picked ? 'is-on' : ''} ${o.disabled ? 'is-disabled' : ''}" data-pick="${String(o.id)}" role="button" tabindex="0">
     ${thumb}
-    ${o.mana ? html`<img class="pick__mana" src="assets/img/mana/${o.mana}.png" alt="">` : ''}
+    ${o.mana ? html`<img class="pick__mana" src="assets/img/mana/${o.mana}.webp" alt="">` : ''}
     <span class="pick__text"><strong>${o.label}</strong>${o.sub ? html`<small>${o.sub}</small>` : ''}</span>
     ${multi ? html`<i class="pick__check"></i>` : ''}
   </div>`;

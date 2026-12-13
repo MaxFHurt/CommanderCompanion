@@ -109,7 +109,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
  * The corner pieces keep their shape; only the straight runs stretch. */
 .frame {
   border: solid transparent; border-width: 0.8rem 0.95rem;
-  border-image: url("../assets/img/ui/button-frame-large.png") 34 70 34 70 / 1.85rem 3.85rem stretch;
+  border-image: url("../assets/img/ui/button-frame-large.webp") 34 70 34 70 / 1.85rem 3.85rem stretch;
   background-clip: padding-box;
 }
 .chrome-text {
@@ -123,7 +123,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
   display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem;
   min-height: 3.6rem; padding: 0 0.9rem;
   border: solid transparent; border-width: 0.9rem 1.3rem;
-  border-image: url("../assets/img/ui/button-frame.png") 22 30 fill / 0.9rem 1.3rem stretch;
+  border-image: url("../assets/img/ui/button-frame.webp") 22 30 fill / 0.9rem 1.3rem stretch;
   font: 800 1.3rem/1 var(--font-head); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap;
   color: var(--text); text-shadow: 0 0 0.6rem rgba(190, 150, 255, 0.9), 0 1px 0 #000;
 }
@@ -146,7 +146,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .icon-btn {
   display: grid; place-items: center;
   width: 3.2rem; height: 3.2rem;
-  background: #0c0818 url("../assets/img/ui/square-frame.png") center / 100% 100% no-repeat;
+  background: #0c0818 url("../assets/img/ui/square-frame.webp") center / 100% 100% no-repeat;
   font: 800 2rem/1 var(--font-ui); color: #fff; text-shadow: 0 0 0.6rem rgba(190, 150, 255, 0.95);
 }
 .icon-btn:active:not(:disabled) { filter: brightness(1.4); }
@@ -208,7 +208,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
   width: min(100%, 62rem); max-height: 100%;
   border: solid transparent; border-width: 0.8rem 0.95rem;
-  border-image: url("../assets/img/ui/button-frame-large.png") 34 70 34 70 / 1.85rem 3.85rem stretch;
+  border-image: url("../assets/img/ui/button-frame-large.webp") 34 70 34 70 / 1.85rem 3.85rem stretch;
   background: linear-gradient(180deg, #170f2e 0%, #0a0714 100%) padding-box;
   box-shadow: 0 0 3rem rgba(120, 70, 230, 0.5), 0 1.2rem 4rem rgba(0, 0, 0, 0.85);
   overflow: hidden;
@@ -237,6 +237,8 @@ input, textarea { user-select: text; -webkit-user-select: text; }
   font: 700 1.3rem var(--font-ui); text-align: center;
   pointer-events: none;
 }
+.toast.has-action { pointer-events: auto; }
+.toast__action { margin-left: 0.8rem; padding: 0.3rem 1rem; border: 1px solid var(--accent-strong); border-radius: 0.6rem; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .toast.is-bad { border-color: var(--bad); box-shadow: 0 0 2rem rgba(255, 90, 106, 0.5); }
 
 /* ── 5. Page shell (menus) ───────────────────────────────────────────────────── */
@@ -254,7 +256,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .page__foot { display: flex; align-items: center; justify-content: center; gap: 1.4rem; min-height: 5rem; border-top: 1px solid var(--line-soft); }
 .panel {
   border: solid transparent; border-width: 0.8rem 0.95rem;
-  border-image: url("../assets/img/ui/button-frame-large.png") 34 70 34 70 / 1.85rem 3.85rem stretch;
+  border-image: url("../assets/img/ui/button-frame-large.webp") 34 70 34 70 / 1.85rem 3.85rem stretch;
   background: var(--panel) padding-box; padding: 0.8rem 1rem;
 }
 
@@ -285,7 +287,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .welcome__panel {
   display: grid; gap: 0.8rem; align-content: start; padding: 1.2rem 1.4rem;
   border: solid transparent; border-width: 0.8rem 0.95rem;
-  border-image: url("../assets/img/ui/button-frame-large.png") 34 70 34 70 / 1.85rem 3.85rem stretch;
+  border-image: url("../assets/img/ui/button-frame-large.webp") 34 70 34 70 / 1.85rem 3.85rem stretch;
   background: linear-gradient(180deg, #170f2e 0%, #0a0714 100%) padding-box;
 }
 .welcome__actions { display: grid; gap: 0.8rem; }
@@ -320,7 +322,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
   display: grid; align-items: center;
   min-height: 4rem; padding: 0 0.2rem;
   border: solid transparent; border-width: 0.5rem 0.95rem;
-  border-image: url("../assets/img/ui/button-frame-large.png") 34 70 34 70 / 1.85rem 3.85rem stretch;
+  border-image: url("../assets/img/ui/button-frame-large.webp") 34 70 34 70 / 1.85rem 3.85rem stretch;
   background: linear-gradient(180deg, rgba(70, 44, 140, 0.8), rgba(10, 6, 22, 0.95) 70%) padding-box;
   box-shadow: 0 0 1.4rem rgba(120, 80, 220, 0.45);
 }
@@ -344,7 +346,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
   display: grid; grid-template-columns: minmax(0, 1fr);
   padding: 0.3rem 0.45rem;
   border: solid transparent; border-width: 0.62rem 0.75rem;
-  border-image: url("../assets/img/ui/button-frame-large.png") 34 70 34 70 / 1.45rem 3rem stretch;
+  border-image: url("../assets/img/ui/button-frame-large.webp") 34 70 34 70 / 1.45rem 3rem stretch;
   background-clip: padding-box;
   background-color: #0b0716;
   background-image: linear-gradient(rgba(6, 4, 12, var(--mat-dim, 0.35)), rgba(6, 4, 12, calc(var(--mat-dim, 0.35) + 0.12))), var(--mat-image, none);
@@ -384,11 +386,11 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .tp__counter { display: flex; align-items: center; gap: 0.4rem; font-size: 1.1rem; min-height: 1.8rem; }
 .tp__counter span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tp__counter b { font: 800 1.3rem var(--font-head); min-width: 1.6rem; text-align: right; }
-.tp__counter button { width: 2rem; height: 2rem; background: #0c0818 url("../assets/img/ui/square-frame.png") center / 100% 100% no-repeat; font: 800 1.3rem/1 var(--font-ui); }
+.tp__counter button { width: 2rem; height: 2rem; background: #0c0818 url("../assets/img/ui/square-frame.webp") center / 100% 100% no-repeat; font: 800 1.3rem/1 var(--font-ui); }
 .tp__counters-empty { font-size: 1rem; color: var(--muted); }
 .tp__counter--tax { display: none; color: var(--gold); }
 .tp__counters-head { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
-.tp__counters-add { width: 2.1rem; height: 2.1rem; background: #0c0818 url("../assets/img/ui/square-frame.png") center / 100% 100% no-repeat; font: 800 1.4rem/1 var(--font-ui); color: var(--accent-strong); flex: none; }
+.tp__counters-add { width: 2.1rem; height: 2.1rem; background: #0c0818 url("../assets/img/ui/square-frame.webp") center / 100% 100% no-repeat; font: 800 1.4rem/1 var(--font-ui); color: var(--accent-strong); flex: none; }
 
 .tp__mana { display: flex; gap: 0.3rem; padding: 0.25rem 0.45rem 0.3rem; flex: none; }
 .mana-pip { position: relative; display: grid; justify-items: center; width: 2.5rem; }
@@ -449,7 +451,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .tlog {
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; overflow: hidden;
   border: solid transparent; border-width: 0.8rem 0.95rem;
-  border-image: url("../assets/img/ui/button-frame-large.png") 34 70 34 70 / 1.85rem 3.85rem stretch;
+  border-image: url("../assets/img/ui/button-frame-large.webp") 34 70 34 70 / 1.85rem 3.85rem stretch;
   background: linear-gradient(180deg, rgba(40, 24, 86, 0.9), rgba(8, 5, 18, 0.94) 22%) padding-box;
   box-shadow: 0 0 1.2rem rgba(120, 80, 220, 0.35);
 }
@@ -497,7 +499,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .setup-player {
   display: grid; gap: 0.6rem; padding: 0.5rem 0.7rem;
   border: solid transparent; border-width: 0.8rem 0.95rem;
-  border-image: url("../assets/img/ui/button-frame-large.png") 34 70 34 70 / 1.85rem 3.85rem stretch;
+  border-image: url("../assets/img/ui/button-frame-large.webp") 34 70 34 70 / 1.85rem 3.85rem stretch;
   background: var(--panel) padding-box;
   box-shadow: inset 0 0 0 1.5px var(--player, var(--accent)), inset 0 0 1.6rem color-mix(in srgb, var(--player, var(--accent)) 40%, transparent);
 }
@@ -666,7 +668,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .card.is-blocking { box-shadow: 0 0 0 2px #5aa8ff, 0 0 1.2rem rgba(90, 168, 255, 0.8); }
 .card.is-picked { box-shadow: 0 0 0 3px var(--gold); transform: translateY(-0.5rem); }
 .card.is-token { border-style: dashed; border-color: var(--chrome-dim); }
-.card--back { background: #171028 url("../assets/img/ui/crest.png") center / 70% no-repeat; border-color: var(--line); }
+.card--back { background: #171028 url("../assets/img/ui/crest.webp") center / 70% no-repeat; border-color: var(--line); }
 .card--thumb { --h: 5rem; }
 .card--thumb.is-tapped { transform: none; margin-inline: 0; filter: none; }
 @keyframes card-pulse { 50% { transform: translateY(-0.35rem); } }
@@ -723,7 +725,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 
 .game__left, .zone, .opps, .glog {
   border: solid transparent; border-width: 0.55rem 0.7rem;
-  border-image: url("../assets/img/ui/button-frame-large.png") 34 70 34 70 / 1.5rem 3.1rem stretch;
+  border-image: url("../assets/img/ui/button-frame-large.webp") 34 70 34 70 / 1.5rem 3.1rem stretch;
   background: var(--panel) padding-box; min-width: 0; min-height: 0;
 }
 .game__left {
@@ -976,15 +978,15 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 
 /* ── 16. Approved game art (top frame, hand chassis, panels, jewel) ──────────── */
 .game__top { border-bottom: 0; gap: 0; background: #030105; }
-.game__top-side { align-self: stretch; gap: 0.7rem; padding: 0 0.8rem; background: url("../assets/img/game/top-left.jpg") center / 100% 100% no-repeat; }
-.game__top-side--end { background-image: url("../assets/img/game/top-right.jpg"); }
+.game__top-side { align-self: stretch; gap: 0.7rem; padding: 0 0.8rem; background: url("../assets/img/game/top-left.webp") center / 100% 100% no-repeat; }
+.game__top-side--end { background-image: url("../assets/img/game/top-right.webp"); }
 .game__wordmark { height: 3.5rem; }
 /* Same gem-capped pill as Home / Help / Settings / Profile, for buttons without baked art. */
 .btn-pill {
   position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
   height: 2.9rem; min-width: 8.8rem; padding: 0.22rem 0.2rem 0;
   border: solid transparent; border-width: 0.73rem 2.15rem;
-  border-image: url("../assets/img/ui/home.png") 34 100 34 100 / 0.73rem 2.15rem stretch;
+  border-image: url("../assets/img/ui/home.webp") 34 100 34 100 / 0.73rem 2.15rem stretch;
   background: radial-gradient(ellipse at 50% 120%, #4a1f9c 0%, #1b0f38 55%, #0b0718 100%) padding-box;
   color: #fff; font: 700 1.02rem/1 Georgia, "Times New Roman", serif; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap;
   text-shadow: 0 1px 0 #000;
@@ -1002,9 +1004,9 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .game--judge .game__center { grid-column: 1; }
 .game__right { grid-row: 2; z-index: 1; }
 .zone--battle, .zone--lands, .zone--table, .opps, .glog { border: 0; padding: 0.75rem 1rem; }
-.zone--battle, .zone--lands { background: url("../assets/img/frames/panel-battle.png") center / 100% 100% no-repeat, rgba(6, 4, 12, 0.22); }
+.zone--battle, .zone--lands { background: url("../assets/img/frames/panel-battle.webp") center / 100% 100% no-repeat, rgba(6, 4, 12, 0.22); }
 .glog { padding-bottom: 0.5rem; }
-.phase-box, .opp, .coach { border: 0; border-radius: 0; background: url("../assets/img/frames/row.png") center / 100% 100% no-repeat, rgba(6, 4, 12, 0.8); }
+.phase-box, .opp, .coach { border: 0; border-radius: 0; background: url("../assets/img/frames/row.webp") center / 100% 100% no-repeat, rgba(6, 4, 12, 0.8); }
 .opp { border-left: 0.3rem solid var(--player); padding: 0.3rem 0.8rem 0.35rem 0.6rem; }
 .glog__undo { height: 3rem; }
 .rail-life, .rail-pair span, .rail-mana { background: rgba(6, 4, 12, 0.72); }
@@ -1052,7 +1054,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 /* ── 18. (Mode select moved to styles/skin.css) ─────────────────────────────── */
 
 /* ── 19. Hand, tip window and action bar (replaces the old hand chassis) ─────── */
-.zone--hand { --card-h: 6.6rem; border: 0; padding: 0.6rem 1rem 0.7rem; background: url("../assets/img/frames/panel-battle.png") center / 100% 100% no-repeat, rgba(6, 4, 12, 0.3); }
+.zone--hand { --card-h: 6.6rem; border: 0; padding: 0.6rem 1rem 0.7rem; background: url("../assets/img/frames/panel-battle.webp") center / 100% 100% no-repeat, rgba(6, 4, 12, 0.3); }
 .zone--hand .zone__cards { padding: 0.25rem 0.2rem; }
 .tip {
   display: flex; align-items: baseline; gap: 0.8rem; min-width: 0; width: 100%; min-height: 2.5rem; padding: 0.35rem 1.1rem; text-align: left;

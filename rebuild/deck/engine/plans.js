@@ -2,7 +2,7 @@
 // What a deck's cards set off in a game, from the plan facts (plan-facts.js, made by tools/plan-facts.mjs from the game
 // engine's readings first, the Deck Builder's reader second): a card that returns creatures to hand feeds the cards with
 // enters triggers, a sacrifice outlet feeds the death triggers, and so on. Batch A uses it for what is shown only (the Game
-// plan read-out in Build stats, "Works with" in the card window, the upgrade reasons); batches B-D add Fix picks (UP.planFix),
+// plan read-out in Build stats, "Works with" in the card window, the upgrade reasons); batches B-D add Fix picks,
 // suggested plans (UP.planList) and upgrade value (UP.chain, chainBonus); batch E deck score synergy (UP.chainSyn, chainSyn)
 // and the generator keeping chains whole (UP.chainGen, chainCutOk, chainThin).
 // A fact is 6 characters (tools/plan-facts.mjs): g/w · event · side · what · repeat; its source is e (game engine),
@@ -18,7 +18,7 @@ function pfMap() {
 }
 function planFacts(c) {
   if (!c) return [];
-  if (c._pf && c._pfR === (UP.planRead ? 1 : 0) + (UP.ledWant ? 2 : 0)) return c._pf;
+  if (c._pf) return c._pf;
   const M = pfMap(),
     raw = M.get(c.n) || M.get(String(c.n).split(' // ')[0]) || '',
     i = raw.indexOf(':'),
@@ -34,14 +34,13 @@ function planFacts(c) {
   else if (/\b(?:Artifact|Enchantment|Planeswalker|Battle)\b/.test(t) && !/\bLand\b/.test(t)) out.push({code: 'gcamno', src: 'y'});
   // V4 Phase 03: a legendary spell, on any face (no chain pattern reads gcamg: only the V4 settings do)
   if (String(c.t || t).split(' // ').some(x => /\bLegendary\b/.test(x) && !/\bLand\b/.test(x))) out.push({code: 'gcamgo', src: 'y'});
-  // UP.ledWant (idea ledgerwant, owner approved 6 Dec): getting back the cards you discarded (Shadow of the Grave) is a discard
+  // (idea ledgerwant, owner approved 6 Dec): getting back the cards you discarded (Shadow of the Grave) is a discard
   // payoff; no reader gives it a fact
-  if (UP.ledWant && /\bcards?\b[^.]*\byou (?:cycled or )?discarded this turn\b/i.test(String(c.o || '')) && !out.some(f => /^wdc/.test(f.code)))
+  if (/\bcards?\b[^.]*\byou (?:cycled or )?discarded this turn\b/i.test(String(c.o || '')) && !out.some(f => /^wdc/.test(f.code)))
     out.push({code: 'wdcm-o', src: 'x'});
-  c._pfR = (UP.planRead ? 1 : 0) + (UP.ledWant ? 2 : 0);
-  return (c._pf = UP.planRead ? planReadFix(c, out, t) : out);
+  return (c._pf = planReadFix(c, out, t));
 }
-// UP.planRead (idea planread, owner approved 6 Dec): text matches that are drawbacks stop counting as plan cards.
+// (idea planread, owner approved 6 Dec): text matches that are drawbacks stop counting as plan cards.
 // A card that sacrifices itself only as a drawback (Glimmervoid "if you control no artifacts, sacrifice this land", Gemstone
 // Mine, depletion lands, "sacrifice it unless you pay") is not a sacrifice outlet; an instant or sorcery that gains life once
 // (Samite Ministration) is not a life-gain engine. (Self-returning creatures and one-shot discard: chain sides in PR_X below.)
@@ -88,18 +87,17 @@ const CHAINS_V4 = [
 ];
 // landfall with the ledger: extra land drops (Exploration, Azusa: plan fact glxm) feed landfall as well as lands put onto the battlefield
 const CHAINS_V4X = {landfall: Object.assign({}, CHAINS.find(x => x.id === 'landfall'), {E: /^glfm|^glxm/})};
-// UP.planRead: a creature that only returns itself to hand (Glitterfang, Viashino Sandsprinter: plan fact gths) does not fill
+// A creature that only returns itself to hand (Glitterfang, Viashino Sandsprinter: plan fact gths) does not fill
 // your hand for discard or hand-size payoffs; a one-shot discard (Faithless Looting, Cathartic Reunion: gdcm-o) counts on the
 // discard payoff side at half weight, as one-shot cards do everywhere
 const PR_X = {
   discard: Object.assign({}, CHAINS.find(x => x.id === 'discard'), {E: /^gdrm-1|^gthm|^ghs/, P: /^gdcm|^wdc[sm]/}),
   handsize: Object.assign({}, CHAINS.find(x => x.id === 'handsize'), {E: /^gdrm-1|^gthm|^ghsm/})
 };
-const CHON = {};
+let CHON = null;
 const chainsOn = () => {
   if (!UP.ledger) return CHAINS;
-  const k = UP.planRead ? 1 : 0;
-  return CHON[k] || (CHON[k] = CHAINS.map(x => (k && PR_X[x.id]) || CHAINS_V4X[x.id] || x).concat(CHAINS_V4));
+  return CHON || (CHON = CHAINS.map(x => PR_X[x.id] || CHAINS_V4X[x.id] || x).concat(CHAINS_V4));
 };
 const chainAny = () => chainsOn().concat(UP.ledger ? [] : CHAINS_V4);   // every chain id resolves (labels, why texts)
 // how much a card weighs on a side: 1 when it does it again and again, 0.5 once
@@ -388,7 +386,7 @@ function chainWhy(d, c) {
 // UP.planSide of its match (baseScoreRaw), so the slots go to the plan's other side, its payoffs and finishers.
 const PSF = new Map();
 function planSideFam(cmd, key) {
-  const k = (cmd && cmd._k) + '|' + key + '|' + (UP.planRead ? 1 : 0) + (UP.ledWant ? 2 : 0);
+  const k = (cmd && cmd._k) + '|' + key;
   if (PSF.has(k)) return PSF.get(k);
   const ch = cmd && chainsOn().find(x => 'plan:' + x.id === key);
   // (sacrifice is left out: a commander that sacrifices on attack, Korvold, still wants every outlet and fodder card it can get,
@@ -461,8 +459,8 @@ function strategyOptions(c) {
     if (ch.id === 'recast' && g.some(x => x.kw === 'web-slinging' || x.kw === 'ninjutsu')) st = Math.max(st, 3);
     if (st) out.push({key: 'plan:' + ch.id, label: ch.label, strength: st, why: (p.length ? 'it ' + ch.pay : 'it ' + ch.en)});
   }
-  // UP.strat2 (idea strategy2): options the commander's trigger does not really set up stop leading (engine/strat2.js)
-  if (UP.strat2 && typeof s2Options === 'function') return s2Options(c, out);
+  // Strategy second pass (idea strategy2): options the commander's trigger does not really set up stop leading (engine/strat2.js)
+  if (typeof s2Options === 'function') return s2Options(c, out);
   return out.sort((a, b) => b.strength - a.strength);
 }
 // ===== Win check (V4 Phase 03 chunk 6, UP.winChk read-out; design https://claude.ai/artifact/Wu86NsFdqKake9Ap1vRBR6 section 7) =====

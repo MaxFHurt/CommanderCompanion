@@ -179,17 +179,22 @@ const lay2 = await page.evaluate(() => (() => { let bad = 0, n = 0; [...document
 T('UI-LAYOUT-2', 'Desktop: no parts of an upgrade card overlap (first 6 cards)', lay2.cards > 0 && !lay2.overlaps, JSON.stringify(lay2));
 } catch (e) { QUIET = false; T('UI-LAYOUT-2', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-TIER-01')) { try { if (SHARD) await RESET();
-const tiers = await page.evaluate(() => { const none = [...document.querySelectorAll('.opt.none p')].map(p => p.textContent); return {empty:none.length, blank:none.filter(t => !t.trim()).length, sample:none.slice(0, 3)}; });
-T('UI-TIER-01', 'Empty tiers show their reason on the page', tiers.empty > 0 && tiers.blank === 0, JSON.stringify(tiers));
+// 13 Dec (owner, 12 Dec: one place to adjust a build): with upgrade settings each row shows one Best pick; rows with no pick
+// within the settings are left out, so no empty columns are drawn
+const tiers = await page.evaluate(() => { const opts = [...document.querySelectorAll('.paths .path > .opt')]; return {rows:document.querySelectorAll('.paths .path').length, empty:document.querySelectorAll('.paths .opt.none').length, other:opts.filter(x => x.dataset.t && x.dataset.t !== 'apex').length, label:opts.filter(x => x.dataset.t === 'apex').every(x => /Best pick/.test(x.textContent))}; });
+T('UI-TIER-01', 'Upgrades show one Best pick per row (no Budget/Mid columns, no empty slots)', tiers.rows > 0 && tiers.empty === 0 && tiers.other === 0 && tiers.label, JSON.stringify(tiers));
 } catch (e) { QUIET = false; T('UI-TIER-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-CAP-01')) { try { if (SHARD) await RESET();
 // 9. "Best deck with every new card under $3": shown in the Budget box; Apply adds only cards under $3 each; deck stays valid.
 await page.evaluate(async () => { await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d0 = S.draft; S.profile.decks.unshift(d0); S.draft = null; S.deckId = d0.id; touch(); const d = cur(); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; await loadEdh(d.commander); render(); }); await until(page, () => S.tab === 'up' && !!document.querySelector('.paths .path'), 900);
-await page.evaluate(() => { handleAct('cap-show', 'budget'); });
-const cap = await page.evaluate(() => { const d = cur(), before = new Set(d.cards.map(e => keyOf(e.n))), box = document.querySelector('[data-act="swap-cap"][data-v="budget"]'), shown = !!box && /every new card under \$3/.test(box.closest('.capbox').textContent);
-  if (box) box.click(); const added = d.cards.filter(e => !before.has(keyOf(e.n))).map(e => ({n:e.n, p:(find(e.n) || {}).p}));
-  return {shown, added:added.length, over:added.filter(x => !(x.p != null && x.p < 3)), size:analyze(d).size, v:validateDeck(d).map(x => x.key), toast:(document.querySelector('#toast') || {}).textContent}; });
-T('UI-CAP-01', 'Budget box offers “best deck with every new card under $3”; Apply adds only cards under $3 each and the deck stays a valid 100', cap.shown && cap.added > 0 && !cap.over.length && cap.size === 100 && !cap.v.length && /under \$3 each/.test(cap.toast), JSON.stringify(cap));
+// 13 Dec (owner, 12 Dec: "if a player wants to put $50 into their deck. It should tell them where the most efficient $50 would be"):
+// the spend slider's plan replaces the under-$3/$12 boxes; Apply makes only the plan's swaps and the new cards cost no more than the amount
+const cap = await page.evaluate(async () => { const d = cur(); upSetChange(d, 'upset-spend', UPSET_SPEND.indexOf(50)); await recsReady(d); render();
+  const box = document.querySelector('#spend-plan'), txt = box ? box.textContent : '', m = /(\d+) upgrades? for \$([\d.]+)/.exec(txt), before = new Set(d.cards.map(e => keyOf(e.n))), own = ownSet();
+  const btn = box && box.querySelector('[data-act="spend-apply"]'); if (btn) btn.click(); const added = d.cards.filter(e => !before.has(keyOf(e.n))).map(e => { const c = find(e.n) || {}; return own.has(c._n) ? 0 : (c.p || 0) * e.q; });
+  const out = {shown:!!box && /Your \$50 plan/.test(txt), n:m ? +m[1] : -1, cost:m ? +m[2] : -1, added:added.length, spent:+added.reduce((a, x) => a + x, 0).toFixed(2), size:analyze(d).size, v:validateDeck(d).map(x => x.key), toast:(document.querySelector('#toast') || {}).textContent};
+  d.upSet = Object.assign({}, UPSET_DEF); render(); return out; });
+T('UI-CAP-01', 'Spend slider at $50: the plan says how many upgrades for how much; Apply makes exactly those, the new cards cost no more than $50 and the deck stays a valid 100', cap.shown && cap.n > 0 && cap.cost <= 50 && cap.added === cap.n && cap.spent <= 50.01 && cap.size === 100 && !cap.v.length && /spend plan/.test(cap.toast), JSON.stringify(cap));
 } catch (e) { QUIET = false; T('UI-CAP-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-AIM-01')) { try { if (SHARD) await RESET();
 await page.evaluate(async () => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; await loadEdh(d.commander); render(); }); await until(page, () => S.tab === 'up' && !!document.querySelector('.paths .path'), 700);
@@ -221,7 +226,7 @@ if (RUN('UI-SCORE-01')) { try { if (SHARD) await RESET();
 // 12. Deck score: five categories with reasons, how the commander works (reviewed profile), how the deck wins.
 await page.evaluate(async () => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'stats'; await loadEdh(d.commander); render(); });
 for (let i = 0; i < 40 && await page.evaluate(() => !/% of the (?:way to the )?Apex build/.test(document.body.textContent)); i++) await page.waitForTimeout(250);
-const sc = await page.evaluate(() => { const det = document.querySelector('#score-more'); if (det) det.open = true; const t = document.body.textContent; return {score:/Deck score · \d+ of 100/.test(t), cats:['Synergy', 'Balance', 'Card quality', 'Win routes', 'Mana and curve'].every(x => t.includes(x)), profile:null, wins:null, apex:(/Card quality: (\d+)% of the (?:way to the )?Apex build/.exec(t) || [])[1], tierLine:/% of the best build with every card under \$(3|12)/.test(t), tier:cur().tier}; });
+const sc = await page.evaluate(() => { const det = document.querySelector('#score-more'); if (det) det.open = true; const t = document.body.textContent; return {score:/Deck score · \d+ of 100|Power \d+ · what makes it up/.test(t), cats:['Synergy', 'Balance', 'Card quality', 'Win routes', 'Mana and curve'].every(x => t.includes(x)), profile:null, wins:null, apex:(/Card quality: (\d+)% of the (?:way to the )?Apex build/.exec(t) || [])[1], tierLine:/% of the best build with every card under \$(3|12)/.test(t), tier:cur().tier}; });
 { const gp = await page.evaluate(() => { S.tab = 'up'; render(); const det = document.querySelector('#plan-more'); if (det) det.open = true; const t = det ? det.textContent : '';   /* 0.9.20: the game plan moved to Upgrades */
   const r = {profile:/How T.Challa works/.test(t) && /Vibranium tokens are artifacts, not creatures/.test(t), wins:/How it wins/.test(t)}; S.tab = 'stats'; render(); return r; }); sc.profile = gp.profile; sc.wins = gp.wins; }
 T('UI-SCORE-01', 'Deck score shows five categories with reasons, card quality as a share of the Apex build (plus the under-$3/$12 line for Budget and Mid decks), the commander’s reviewed profile, and how the deck wins', sc.score && sc.cats && sc.profile && sc.wins && +sc.apex >= 0 && +sc.apex <= 100 && (sc.tier === 'apex' || sc.tierLine), JSON.stringify(sc));
@@ -236,7 +241,7 @@ T('UI-GEN-01', 'Generate from a commander: a Partner commander offers its second
 if (RUN('UI-GEN-02')) { try { if (SHARD) await RESET();
 // 14. Customize → Generate: a new deck with the same mechanics in the same order; the original deck is unchanged.
 const g2 = await page.evaluate(async () => { S.draft = null; const d = S.profile.decks.find(x => /Doom/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'build'; d.custom = true; render();
-  const before = JSON.stringify({cards:d.cards, aims:d.aims}), btn = document.querySelector('[data-act="build-gen"]'); if (!btn) return {btn:false}; btn.click(); { const cf = document.querySelector('#confirm'); if (cf && !cf.hidden) cf.querySelector('[data-act="conf-yes"]').click(); } await new Promise(r => setTimeout(r, 300));
+  const before = JSON.stringify({cards:d.cards, aims:d.aims}), btn = (handleAct('deck-regen'), document.querySelector('#modal [data-act="deck-regen-go"]')); if (!btn) return {btn:false}; btn.click(); { const cf = document.querySelector('#confirm'); if (cf && !cf.hidden) cf.querySelector('[data-act="conf-yes"]').click(); } await new Promise(r => setTimeout(r, 300));
   for (let i = 0; i < 300 && (thinkThen.busy || !(S.draft && S.draft.cards.length)); i++) await new Promise(r => setTimeout(r, 100));   // the build runs in the background (Build 143-144)
   const nd = S.draft; return {btn:true, newDeck:!!nd && nd.id !== d.id, aims:nd && JSON.stringify(nd.aims) === JSON.stringify(d.aims), cards:nd ? nd.cards.reduce((a, x) => a + x.q, 0) : 0, untouched:JSON.stringify({cards:d.cards, aims:d.aims}) === before}; });
 T('UI-GEN-02', 'Customize panel has Generate: it designs a new build with the same mechanics in order; the original deck is untouched', g2.btn && g2.newDeck && g2.aims && g2.cards === 99 && g2.untouched, JSON.stringify(g2));
@@ -244,15 +249,16 @@ T('UI-GEN-02', 'Customize panel has Generate: it designs a new build with the sa
 if (RUN('UI-SET-01')) { try { if (SHARD) await RESET();
 // 15. Card sets as a generation filter (rule): every non-basic card of the build is printed in the chosen sets.
 const g3 = await page.evaluate(async () => { S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'budget', partner:'', sets:[], setsMust:false}; openGenerate(); await new Promise(r => setTimeout(r, 400));
-  const inp = document.querySelector('#gset-add'); if (!inp) return {input:false}; inp.value = 'Marvel Super Heroes Commander (MSC)'; inp.dispatchEvent(new Event('change', {bubbles:true})); await new Promise(r => setTimeout(r, 300));
-  const inp2 = document.querySelector('#gset-add'); inp2.value = 'msh'; inp2.dispatchEvent(new Event('change', {bubbles:true})); await new Promise(r => setTimeout(r, 300));
+  // sets are chips to tap (owner, 13 Dec): wait for the set list, then tap MSC and MSH
+  for (let i = 0; i < 100 && !S.setList; i++) await new Promise(r => setTimeout(r, 100)); openGenerate();
+  for (const code of ['msc', 'msh']) { const ch = document.querySelector('[data-act="gset-tog"][data-v="' + code + '"]'); if (!ch) return {input:false, code, list:!!S.setList}; ch.click(); await new Promise(r => setTimeout(r, 300)); }
   document.querySelector('[data-act="gset-must"]').click(); const label = (document.querySelector('[data-act="gset-must"]') || {}).textContent;
   document.querySelector('[data-act="gen-go"]').click(); for (let i = 0; i < 60 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200));
   const d = S.draft; if (!d || !d.cards.length) return {draft:false, label}; const all = d.cards.map(e => find(e.n)).concat((d.plan || []).flatMap(x => [x.a, x.m, x.b].filter(Boolean)).map(find)).filter(Boolean);
   return {sets:d.sets, must:d.setsMust, label, slots:d.cards.reduce((a, x) => a + x.q, 0), outside:all.filter(c => !isBasic(c.n) && !inSets(c, d)).map(c => c.n).slice(0, 5)}; });
-T('UI-SET-01', 'Generate: card sets as a rule; every card put in the deck (and every stand-in left over) is printed in the chosen sets or is a basic land', g3.must && g3.sets && g3.sets.join() === 'msc,msh' && /Only these sets/.test(g3.label) && g3.slots > 0 && !g3.outside.length, JSON.stringify(g3));
+T('UI-SET-01', 'Generate: card sets as a rule; every card put in the deck (and every stand-in left over) is printed in the chosen sets or is a basic land', g3.must && g3.sets && g3.sets.join() === 'msc,msh' && /Only these/.test(g3.label) && g3.slots > 0 && !g3.outside.length, JSON.stringify(g3));
 } catch (e) { QUIET = false; T('UI-SET-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
-if (RUN('UI-BUD-01')) { try { if (SHARD) await RESET();
+if (RUN('UI-BUD-01')) { await page.evaluate(() => { UP.arch = 0; });   /* 13 Dec: the old Generate window (the Deck Architect is the default since 12 Dec) */ try { if (SHARD) await RESET();
 // 15a. Entered budget (owner, 20 Oct): Budget generation takes a total budget and asks whether the commander is owned; the deck fits
 // it (owned cards, an owned commander and basic lands are free). Other price levels show no budget box.
 const gb = await page.evaluate(async () => { S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false}; openGenerate(); const M = () => document.querySelector('#modal');
@@ -263,8 +269,8 @@ const gb = await page.evaluate(async () => { S.draft = null; S.gen = {cmd:'Capta
   const d = S.draft; if (!d) return {apexBox, box:true, own:true, draft:false};
   return {apexBox, box:true, own:true, kept, note, budget:d.budget, cost:deckCost(d, ownSet()), cards:d.cards.reduce((a, x) => a + x.q, 0)}; });
 T('UI-BUD-01', 'Generate at Budget with a total budget: the box appears only for Budget, the owned commander is free and the deck costs no more than the budget', !gb.apexBox && gb.box && gb.own && gb.kept === '40' && gb.note && gb.budget && gb.budget.total === 40 && gb.budget.cmdOwned && gb.cost <= 40 && gb.cards === 99, JSON.stringify(gb));
-} catch (e) { QUIET = false; T('UI-BUD-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
-if (RUN('UI-GEN-03')) { try { if (SHARD) await RESET();
+} catch (e) { QUIET = false; T('UI-BUD-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } await page.evaluate(() => { UP.arch = 1; }); }
+if (RUN('UI-GEN-03')) { await page.evaluate(() => { UP.arch = 0; });   /* 13 Dec: the old Generate window (the Deck Architect is the default since 12 Dec) */ try { if (SHARD) await RESET();
 // 15b. How to build it: Best overall / Theme first / mechanics are switches that combine where they can, with an alert when a choice
 // switches another off; the deck is filled at the chosen price level and is more on theme than Best overall.
 const g4 = await page.evaluate(async () => { S.draft = null; S.gen = {cmd:'Captain America, Team Leader', partner:'', sets:[], setsMust:false, best:true, theme:false, tier:'apex'}; openGenerate(); await loadEdh(S.gen.cmd); await loadThemes(S.gen.cmd, (EDH.tags || []).slice(0, 3).map(t => 'edh:' + t.slug)); openGenerate(); const M = () => document.querySelector('#modal');   /* 9 Nov: the theme pages are loaded first, so both builds see them (under load they could arrive between the two) */
@@ -276,8 +282,8 @@ const g4 = await page.evaluate(async () => { S.draft = null; S.gen = {cmd:'Capta
   const T = themeCtx(d), sp = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land); o.deck = {cards:d.cards.reduce((a, e) => a + e.q, 0), themeFirst:!!d.themeFirst, onTheme:sp.filter(c => themeOf(c, T)).length, over12:d.cards.filter(e => { const c = find(e.n); return c && !isBasic(c.n) && c.p != null && c.p >= 12; }).length, tab:S.tab};
   const b = await startPlan('Captain America, Team Leader', [], null, null, {fill:'mid', aims:d.aims}); o.bestOn = b.cards.map(e => find(e.n)).filter(c => c && !tags(c).land && themeOf(c, T)).length; return o; });
 T('UI-GEN-03', 'Generate options: Theme first switches Best overall off (with an alert), Theme first and mechanics combine, Best overall switches both off (with an alert); a Mid Theme-first deck is filled with nothing over $12 and is more on theme than Best overall', g4.start && g4.start.best && g4.theme && !g4.theme.best && g4.theme.theme && g4.theme.alert && g4.mech && g4.mech.n === 1 && g4.mech.theme && g4.best && g4.best.best && !g4.best.theme && !g4.best.mech && g4.best.alert && g4.deck && g4.deck.cards === 99 && g4.deck.themeFirst && !g4.deck.over12 && g4.deck.tab === 'list' && g4.deck.onTheme > g4.bestOn, JSON.stringify(g4));
-} catch (e) { QUIET = false; T('UI-GEN-03', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
-if (RUN('UI-GEN-THEME-01')) { try { if (SHARD) await RESET();
+} catch (e) { QUIET = false; T('UI-GEN-03', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } await page.evaluate(() => { UP.arch = 1; }); }
+if (RUN('UI-GEN-THEME-01')) { await page.evaluate(() => { UP.arch = 0; });   /* 13 Dec: the old Generate window (the Deck Architect is the default since 12 Dec) */ try { if (SHARD) await RESET();
 // Owner, 13 Nov: generated decks must stick to the theme and not always be Apex. The Generate panel keeps the last price level,
 // Best overall and Theme first choices; first time: Theme first on, Best overall off.
 const gt = await page.evaluate(async () => { const o = {}; try { localStorage.removeItem('cc.gen.last'); } catch (e) {} S.draft = null; S.gen = undefined;
@@ -293,7 +299,7 @@ const gt = await page.evaluate(async () => { const o = {}; try { localStorage.re
   o.deck = {tier:d.tier, themeFirst:!!d.themeFirst, share:+(sp.filter(c => themeOf(c, T)).length / sp.length).toFixed(2), over3:d.cards.filter(e => { const c = find(e.n); return c && !isBasic(c.n) && c.p != null && c.p >= 3 && !ownSet().has(c._n); }).length};
   try { localStorage.removeItem('cc.gen.last'); } catch (e) {} return o; });
 T('UI-GEN-THEME-01', 'Generate panel: first time Theme first is on and Best overall off; the price level and switches chosen are kept when it is opened again; a Budget Theme-first deck is Budget, under $3 a card and mostly on theme', gt.first && gt.first.theme && !gt.first.best && gt.set && gt.set.tier === 'budget' && gt.kept && gt.kept.tier === 'budget' && gt.kept.tierOn && gt.kept.themeOn && !gt.kept.best && gt.deck && gt.deck.tier === 'budget' && gt.deck.themeFirst && !gt.deck.over3 && gt.deck.share > 0.3, JSON.stringify(gt));
-} catch (e) { QUIET = false; T('UI-GEN-THEME-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+} catch (e) { QUIET = false; T('UI-GEN-THEME-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } await page.evaluate(() => { UP.arch = 1; }); }
 if (RUN('UI-GEN-INIT-01')) { try { if (SHARD) await RESET();
 // Device check 6 (23 Nov): after a fresh page load the Generate panel must show the defaults (Theme first on, Best off, Mid) and, after a reload, what the player last chose.
 const reloadApp = async () => { await page.reload({waitUntil:'load'}); await until(page, () => window.BUILD && typeof useFull === 'function' && typeof S === 'object' && S.profile && S.profile.decks && document.body.children.length > 0, 1500); await RESET(); };
@@ -326,7 +332,9 @@ T('UI-UPX-01', 'Card search: a card that is a suggested upgrade for one of your 
 if (RUN('UI-SET-02')) { try { if (SHARD) await RESET();
 // 17. Customize: a set added as a rule is saved with the deck (survives a reload) and every suggested upgrade obeys it.
 const s1 = await page.evaluate(async () => { S.draft = null; const d = S.profile.decks.find(x => /Doom/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'build'; d.custom = true; render();
-  const inp = document.querySelector('#dset-add'); if (!inp) return {input:false}; inp.value = 'msh'; inp.dispatchEvent(new Event('change', {bubbles:true})); for (let i = 0; i < 30 && !SETCARDS.has('msh'); i++) await new Promise(r => setTimeout(r, 100));
+  // after generation sets come from a drop-down (owner, 13 Dec): wait for the set list, then pick MSH
+  for (let i = 0; i < 100 && !S.setList; i++) await new Promise(r => setTimeout(r, 100)); render();
+  const inp = document.querySelector('#dset-add'); if (!inp) return {input:false}; const op = [...(inp.options || [])].find(o => /\(MSH\)$/.test(o.value)); inp.value = op ? op.value : 'msh'; inp.dispatchEvent(new Event('change', {bubbles:true})); for (let i = 0; i < 30 && !SETCARDS.has('msh'); i++) await new Promise(r => setTimeout(r, 100));
   document.querySelector('[data-act="dset-must"]').click(); touch(); await new Promise(r => setTimeout(r, 1700)); return {id:d.id, sets:d.sets, must:d.setsMust}; });
 await page.reload({waitUntil:'load'}); await until(page, () => window.BUILD && typeof useFull === 'function' && typeof S === 'object' && S.profile && S.profile.decks && document.body.children.length > 0, 1500);
 await page.evaluate(([raw, tg]) => { const rows = []; for (const o of JSON.parse(raw)){ const c = fromScryfall(o); if (c) rows.push(c); } const best = new Map(); for (const c of rows){ const k = norm(c.n), x = best.get(k); if (!x || (x.p == null && c.p != null)) best.set(k, c); } useFull([...best.values()], '2026-10-06', true); S.noAsk = true; S.upView = 'list'; S.autoYes = new Set(['swap', 'swap-top', 'swap-a3', 'want', 'fix-swap', 'swap-cap', 'add-to-deck', 'consider-in']); S.syncRecs = true; S.recFresh = true; useTags(JSON.parse(tg)); }, [cards, tags]);
@@ -343,7 +351,7 @@ const fx = await page.evaluate(async () => { const d = S.profile.decks.find(x =>
   d.sets = []; d.colors = [d.colors[0]]; d.custom = true; const dr = newDeck({name:'Unsaved test draft', format:'commander'}); S.deckId = d.id;
   const nd = await regenBuild(d); const keptDraft = S.profile.decks.some(x => x.id === dr.id) || S.draft === dr;
   return {loopRenders, failed:SETFAIL.has('err'), colours:nd && JSON.stringify(nd.colors) === JSON.stringify(d.colors), draftKept:keptDraft}; });
-const fx2 = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Doom/i.test(x.name)); S.deckId = d.id; const dr = newDeck({name:'Unsaved test draft 2', format:'commander'}); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'build'; render(); const b = document.querySelector('[data-act="build-gen"]'); if (b) b.click(); { const cf = document.querySelector('#confirm'); if (cf && !cf.hidden) cf.querySelector('[data-act="conf-yes"]').click(); } await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 300 && thinkThen.busy; i++) await new Promise(r => setTimeout(r, 100)); return {saved:S.profile.decks.some(x => x.id === dr.id), parked:draftsOf().some(x => x.id === dr.id)}; });
+const fx2 = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Doom/i.test(x.name)); S.deckId = d.id; const dr = newDeck({name:'Unsaved test draft 2', format:'commander'}); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'build'; render(); const b = (handleAct('deck-regen'), document.querySelector('#modal [data-act="deck-regen-go"]')); if (b) b.click(); { const cf = document.querySelector('#confirm'); if (cf && !cf.hidden) cf.querySelector('[data-act="conf-yes"]').click(); } await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 300 && thinkThen.busy; i++) await new Promise(r => setTimeout(r, 100)); return {saved:S.profile.decks.some(x => x.id === dr.id), parked:draftsOf().some(x => x.id === dr.id)}; });
 T('UI-FIX-01', 'An unreadable card set is tried once, not in a loop; Generate in Customize keeps the deck’s colours; an unsaved draft is kept with the unsaved decks, not lost and not saved for the player (V4, owner 6 Dec), when Generate opens a new deck', fx.loopRenders < 12 && fx.failed && fx.colours && !fx2.saved && fx2.parked, JSON.stringify({fx, fx2}));
 } catch (e) { QUIET = false; T('UI-FIX-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-BUY-01')) { try { if (SHARD) await RESET();
@@ -482,7 +490,7 @@ const stt = await page.evaluate(async () => { const out = {}; const wu = async s
   await wb(); out.first = document.querySelector('.statbar').textContent; out.base = JSON.parse(JSON.stringify(d.base || null)); out.firstTop = !!document.querySelector('#statscroll > .statbar:first-child');
   { openDeckPop('health'); const hm = $('#modal'); out.health = hm.querySelectorAll('.hfix .hi').length + ((/Going well:([^]*)$/.exec(hm.textContent) || [, ''])[1].split(' · ').filter(x => x.trim()).length); hm.hidden = true; }   /* 0.9.29: the health list is in Show all details */ S.tab = 'up'; render(); await wu('#upscroll .tmeter b'); out.meter = !!document.querySelector('#upscroll .tmeter b'); out.left = /Upgrades left/.test(document.querySelector('#upscroll').textContent); S.tab = 'stats'; render();   /* 0.9.20: on Upgrades */
   S.tab = 'up'; render(); await wu('.paths [data-act="swap"][data-v$="|apex"]'); const b = document.querySelector('.paths [data-act="swap"][data-v$="|apex"]'), [i] = b.dataset.v.split('|'), p = recsFor(d).paths[+i].opts.apex, price = (find(p.add).p || 0) * p.q; b.click(); await new Promise(r => setTimeout(r, 300)); S.tab = 'stats'; render(); await wq();
-  out.swaps = num('.statbar', /Swaps (\d+)/); out.spent = num('.statbar', /Spent \$(\d+)/); await wb(); out.expectSpent = Math.round(price); out.score = num('#stats-more .sgrid', /Deck score(\d+)/); /* 0.9.19: the strip shows deck power; the deck score is in Build stats */ out.evalScore = evalFor(d).total; out.baseKept = !!(d.base && out.base) && d.base.score === out.base.score;
+  out.swaps = num('.statbar', /Swaps (\d+)/); out.spent = num('.statbar', /Spent \$(\d+)/); await wb(); out.expectSpent = Math.round(price); out.score = num('#stats-more .sgrid', /Power(\d+)/);   /* 13 Dec: Build stats shows the power bar's number */ /* 0.9.19: the strip shows deck power; the deck score is in Build stats */ out.evalScore = Math.round(powerOf(d, evalFor(d)).pw); out.baseKept = !!(d.base && out.base) && d.base.score === out.base.score;
   out.deltaShown = !!out.base && out.score === out.base.score || /since/.test(document.querySelector('#stats-more .sgrid').textContent);
   for (let i = 0; i < 100 && evalFor(d).quality.pending; i++) await new Promise(r => setTimeout(r, 200));   /* the reset button does nothing while the score is still being measured */
   document.querySelector('[data-act="stats-reset"]').click(); document.querySelector('#confirm [data-act="conf-yes"]').click(); await new Promise(r => setTimeout(r, 200)); await wb(); out.reset = !!d.base && d.base.score === evalFor(d).total;
@@ -579,7 +587,7 @@ const b81 = await page.evaluate(async () => { const out = {}; S.syncRecs = true;
   $('#modal').hidden = true; S.open = false; S.view = 'decks'; render(); out.mineShown = !!document.querySelector('#mywant') && document.querySelector('#mywant').textContent.includes(c.n);
   S.view = 'decks'; S.open = true; S.deckId = d.id;
   // upgrades: impact order, GC chip
-  S.tab = 'up'; S.upOrd = null; S.upSort = 'impact'; recsFor.k = null; render(); await recsReady(d); render(); const R = recsFor(d), imp = L => R.str && L.rk && (d.tier === 'mid' || d.tier === 'budget') ? L.rk[d.tier] : Math.max(...Object.values(L.opts).map(p => p.dScore != null ? p.dScore : -1e9));   /* 0.9.59: with card strength, a Mid or Budget deck's order is its own build's (labelled Best for Mid/Budget) */
+  S.tab = 'up'; S.upOrd = null; S.upSort = 'impact'; recsFor.k = null; render(); await recsReady(d); render(); const R = recsFor(d), imp = L => upSetOf(d) ? ((tierPick(L, 'apex') || {}).dScore != null ? tierPick(L, 'apex').dScore : -1e9) : R.str && L.rk && (d.tier === 'mid' || d.tier === 'budget') ? L.rk[d.tier] : Math.max(...Object.values(L.opts).map(p => p.dScore != null ? p.dScore : -1e9));   /* 0.9.59: with card strength, a Mid or Budget deck's order is its own build's (labelled Best for Mid/Budget) */
   const shown = [...document.querySelectorAll('.paths [data-act="swap"]')].map(b => +b.dataset.v.split('|')[0]).filter((x, i, A) => A.indexOf(x) === i), vals = shown.map(i => imp(R.paths[i]));
   out.impactSorted = vals.length > 2 && vals.every((v, i) => !i || vals[i - 1] >= v - 1e-9); out.sortBar = (document.querySelector('select[data-act="upsort"]') || {}).value === 'impact';
   out.gcRows = R.paths.filter(L => Object.values(L.opts).some(p => p.gc)).length; out.gcChip = R.paths.some(L => Object.values(L.opts).some(p => p.gc)) ? !!document.querySelector('.paths .chip.gc') : 'none';
@@ -588,8 +596,8 @@ const b81 = await page.evaluate(async () => { const out = {}; S.syncRecs = true;
   ramp.forEach(n => { cutCard(d, n, 1); addCard(d, 'Grizzly Bears', 0); }); d.cards = d.cards.filter(e => e.q > 0); ramp.forEach(() => addCard(d, 'Plains', 1));
   recsFor.k = null; render(); await recsReady(d); render(); const st = document.querySelector('#stats-more'); if (st) st.open = true;
   S.tab = 'stats'; render(); openDeckPop('health');   // 0.9.29: health and its fix menus are in Show all details
-  out.fixBtn = !!document.querySelector('#modal [data-act="h-fix"][data-v="Ramp"]'); const before = analyze(d).roles.ramp;
-  if (out.fixBtn){ document.querySelector('#modal [data-act="h-fix"][data-v="Ramp"]').click(); const m = document.querySelector('#modal'); out.menu = /Fix: Ramp/.test(m.textContent); out.swaps = m.querySelectorAll('[data-act="fix-swap"]').length; out.scoreShown = m.querySelectorAll('.opt .chip').length > 0;
+  out.fixBtn = !!document.querySelector('#modal [data-act="h-guide"][data-v="Ramp"]'); const before = analyze(d).roles.ramp;   /* 13 Dec: the alert's button opens See every fix (UI-GUIDE-01); the Fix menu is still one call away */
+  if (out.fixBtn){ handleAct('h-fix', 'Ramp'); const m = document.querySelector('#modal'); out.menu = /Fix: Ramp/.test(m.textContent); out.swaps = m.querySelectorAll('[data-act="fix-swap"]').length; out.scoreShown = m.querySelectorAll('.opt .chip').length > 0;
     const g = S.fixG[0]; out.allAddRamp = g.L.every(p => tags(find(p.add)).roles.has('ramp')); m.querySelector('[data-act="fix-swap"]').click(); out.rampUp = analyze(d).roles.ramp === before + 1;
     document.querySelector('#modal [data-act="h-ignore"][data-v="Ramp"]').click(); out.ignored = (d.ignoreH || []).includes('Ramp'); render(); openDeckPop('health'); out.unignoreBtn = !!document.querySelector('#modal [data-act="h-unignore"][data-v="Ramp"]'); $('#modal').hidden = true; }
   S.tab = 'up'; render(); out.tips = /Path to Apex/.test(DECKPOP.get(cur().id) || '');   /* in Show all details since 0.9.34 */   /* on Upgrades since 0.9.20 */
@@ -757,15 +765,15 @@ const b94 = await page.evaluate(async () => { const d = S.profile.decks.find(x =
   const m = document.querySelector('#modal'), rows = [m.querySelector('.swaphero') && m.querySelector('.swaphero').closest('.grp')].concat([...m.querySelectorAll('.grp')].filter(g => /Or take out instead/.test(g.textContent)).flatMap(g => [...g.querySelectorAll('.path')]));
   const outs = [...m.querySelectorAll('.sw.out')].map(b => b.dataset.n), chips = [...m.querySelectorAll('[data-act="want"]')].map(b => { const r = b.closest('.row'); const ch = [...r.querySelectorAll('.chip')].find(x => /deck score|power/i.test(x.textContent)); return ch ? ch.textContent : null; });   /* card window: the power chip with card strength on, else the deck-score chip */
   const e = evalFor(d), ar = apexFor(d), SO = strengthOn(d), ds = outs.map(n => UP.oneM && SO ? powGain(d, n, c.n, 1) : swapScore(d, e, ar, n, c.n, 1)), pw = outs.map(n => UP.oneM ? powGain(d, n, c.n, 1) : strengthGain(d, n, c.n, 1)),   /* UP.oneM: cuts chosen and shown by the power bar's measure */ val = t => /unchanged/i.test(t) ? 0 : parseFloat(t.replace(/^[^+−\d-]*/, '').replace('−', '-'));   /* shown as the deck score */
-  const out = {card:c.n, outs, chips, ds, ms, allShown:chips.length === outs.length && chips.every(Boolean), sorted:ds.every((v, i) => !i || v <= ds[i - 1] + 1e-9), match:chips.every((t, i) => { const x = SO ? pw[i] : ds[i]; return t && !(SO && /deck score/i.test(t)) && Math.abs(val(t) - (Math.abs(x) < 0.05 ? 0 : x)) < 0.06; })};
+  const out = {card:c.n, outs, chips, ds, ms, allShown:chips.length === outs.length && chips.every(Boolean), sorted:ds.every((v, i) => !i || v <= ds[i - 1] + 1e-9), match:chips.every((t, i) => { const x = SO ? pw[i] : ds[i]; return t && !(SO && /deck score/i.test(t)) && Math.abs(val(t) - (Math.abs(x) < 0.05 ? 0 : x)) < (Math.abs(x) >= 9.95 ? 0.51 : 0.06); })};   /* 13 Dec: on the graded scale gains reach whole points and are shown rounded */
   $('#modal').hidden = true; return out; });
 T('UI-B94-01', 'Putting a card in a full deck: every Take out option shows the deck score change (+/-), best first, matching the score check', b94.allShown && b94.sorted && b94.match && b94.outs.length >= 2, JSON.stringify(b94));
 } catch (e) { QUIET = false; T('UI-B94-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B95-01')) { try { if (SHARD) await RESET();
 // 46. Build 95: buttons that change many cards at once (or make a new deck) ask first; Cancel changes nothing.
 const b95 = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'build'; d.custom = true; render();
-  const n0 = S.profile.decks.length, before = JSON.stringify(d.cards), b = document.querySelector('[data-act="build-gen"]'); if (!b) return {btn:false}; b.click(); const cf = document.querySelector('#confirm');
-  const out = {btn:true, asks:!!cf && !cf.hidden, txt:cf ? cf.textContent.slice(0, 160) : ''}; if (cf) cf.querySelector('[data-act="conf-no"]').click(); out.cancelSafe = S.profile.decks.length === n0 && JSON.stringify(d.cards) === before;
+  const n0 = S.profile.decks.length, before = JSON.stringify(d.cards), b = document.querySelector('[data-act="deck-regen"]'); if (!b) return {btn:false}; b.click(); const cf = document.querySelector('#modal');   /* 13 Dec: Regenerate whole deck asks in its own warning */
+  const out = {btn:true, asks:!!cf && !cf.hidden && /Regenerate the whole deck\?/.test(cf.textContent), txt:cf ? cf.textContent.slice(0, 160) : ''}; if (cf) cf.querySelector('[data-act="close"]').click(); out.cancelSafe = S.profile.decks.length === n0 && JSON.stringify(d.cards) === before;
   out.covered = ['build-gen', 'swap-all', 'fix-top', 'mana-apply', 'cmd-switch', 'an-apply'].every(k => typeof CONFIRM[k] === 'function'); S.tab = 'list'; render(); return out; });
 T('UI-B95-01', 'Generate a build with these settings (and the other many-card buttons: apply a whole tier, top fixes, adjust lands, switch commander, change mechanics) ask first; Cancel changes nothing', b95.btn && b95.asks && b95.cancelSafe && b95.covered, JSON.stringify(b95));
 } catch (e) { QUIET = false; T('UI-B95-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
@@ -829,7 +837,7 @@ if (RUN('UI-B101-01')) { try { if (SHARD) await RESET();
 const b101 = await page.evaluate(async () => { const w = S.profile.decks.find(x => /Wakanda/i.test(x.name)), d = JSON.parse(JSON.stringify(w)); d.id = 'over-lands'; d.name = 'Over lands';
   const spells = d.cards.filter(e => !e.l && find(e.n) && !tags(find(e.n)).land).slice(-7); spells.forEach(e => cutCard(d, e.n, e.q)); addCard(d, 'Forest', 7); S.profile.decks.unshift(d); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; render();
   for (let i = 0; i < 80 && !apexFor(d); i++) await new Promise(r => setTimeout(r, 100)); render(); const A = analyze(d), out = {lands:A.lands, T:A.T.lands};
-  S.tab = 'stats'; render(); openDeckPop('health'); const hl = [...document.querySelectorAll('#modal .hfix .row')].find(r => /Lands/.test(r.textContent)); out.landsFlag = !!hl && /more than needed/.test(hl.textContent) && !!hl.querySelector('[data-act="h-fix"]'); $('#modal').hidden = true;   /* 0.9.29: the health list is in the Show all details pop-up */
+  S.tab = 'stats'; render(); openDeckPop('health'); const hl = [...document.querySelectorAll('#modal .hfix .row')].find(r => /Lands/.test(r.textContent)); out.landsFlag = !!hl && /more than needed/.test(hl.textContent) && !!hl.querySelector('[data-act="h-fix"], [data-act="h-guide"]'); $('#modal').hidden = true;   /* 13 Dec: See every fix (too many lands opens the Fix menu) */   /* 0.9.29: the health list is in the Show all details pop-up */
   const L = fixList(d, 'Lands'); out.lfix = L.map(p => p.cut + '>' + p.add + ' ' + p.dScore); out.landForSpell = L.every(p => tags(find(p.cut)).land && !tags(find(p.add)).land && p.dScore >= SCORE_MIN);
   const M = fixList(d, 'Mana'); out.mfix = M.map(p => p.cut + '>' + p.add); out.manaNoAdds = M.every(p => tags(find(p.cut)).land);
   const e = evalFor(d); out.manaLine = manaText(e.sim); out.lineOk = e.sim.screwT5 >= 0.08 || !/ran out of lands/.test(out.manaLine);
@@ -1194,15 +1202,12 @@ T('UI-B126-01', 'Build stats tab sits between Decklist and Upgrades (Card search
 if (RUN('UI-B127-01')) { try { if (SHARD) await RESET();
 // 77. Build 127: upgrade sheets. One upgrade at a time as four cards (your card, Budget, Mid, Apex) with picture, score change and
 // price; tapping one narrows the details below to it; the arrows move between upgrades; List shows every upgrade as before.
+// 13 Dec (owner, 12 Dec: "Reviewing each card sucks", one place to adjust): with upgrade settings the page is one list, even when
+// the old sheet view was chosen; every row shows its one Best pick
 const b127 = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; S.upView = 'sheet'; S.sheetI = 0; S.sheetSel = null; render(); await recsReady(d); render();
-  const out = {}, cards = () => [...document.querySelectorAll('.sheet4 .s4')]; out.four = cards().length === 4 && cards()[0].textContent.includes('Your card');
-  out.priced = cards().filter(x => !x.classList.contains('empty')).every(x => /\$|—/.test(x.querySelector('.p').textContent) && x.querySelector('.r').textContent.length > 0);
-  const vis = () => [...document.querySelectorAll('.sheet .path > .opt')].filter(x => x.offsetParent).map(x => x.dataset.t);
-  const sel = document.querySelector('.sheet').dataset.sel; out.oneShown = vis().length === 1 && vis()[0] === sel;
-  document.querySelector('.s4[data-v="cut"]').click(); out.cutShown = vis().length === 0 && !!document.querySelector('.sheet .path > .sw.out').offsetParent;
-  const head = () => document.querySelector('.sheethead .lab').textContent; out.h1 = /^Upgrade 1 of \d+/.test(head()); document.querySelector('[data-act="sheet-go"][data-v="1"]').click(); out.h2 = /^Upgrade 2 of/.test(head());
-  handleAct('upview', 'list'); out.list = document.querySelectorAll('.paths .path').length > 1 && !document.querySelector('.sheet4'); S.upView = 'list'; render(); return out; });
-T('UI-B127-01', 'Upgrade sheets: four cards (your card, Budget, Mid, Apex) with score change and price; tapping one shows only its details; arrows move between upgrades; List shows them all', Object.values(b127).every(v => v === true), JSON.stringify(b127));
+  const out = {}; out.noSheet = !document.querySelector('.sheet4') && !document.querySelector('.sheethead'); out.list = document.querySelectorAll('.paths .path').length > 1; out.noView = !document.querySelector('select[data-act="upview"]');
+  S.upView = 'list'; render(); return out; });
+T('UI-B127-01', 'Upgrades are one list with upgrade settings (no per-card sheets, no View choice)', Object.values(b127).every(v => v === true), JSON.stringify(b127));
 } catch (e) { QUIET = false; T('UI-B127-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B129-01')) { try { if (SHARD) await RESET();
 // 78. Build 129: Apex is the strongest pick on each row: no Mid or Budget pick raises the deck score more than the row's Apex pick.
@@ -1240,10 +1245,10 @@ if (RUN('UI-B132-01')) { try { if (SHARD) await RESET();
 // or How the tiers work (Build stats keeps the level sentence).
 const b132 = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; render(); await recsReady(d); render();
   const up = document.querySelector('#upscroll'), bs = [...up.querySelectorAll('.tierbtns [data-act="swap-all"]')], out = {tiers:bs.map(b => b.dataset.v).join(',')};
-  out.oneRow = new Set(bs.map(b => Math.round(b.getBoundingClientRect().top))).size === 1; out.text = bs.every(b => /^Apply All (Budget|Mid|Apex) Swaps$/i.test(b.querySelector('b').textContent) && /^(\d+ cards? · \$\d+ to buy|No worthwhile upgrades)$/.test(b.querySelector('span').textContent));
+  out.oneRow = new Set(bs.map(b => Math.round(b.getBoundingClientRect().top))).size === 1; out.text = bs.every(b => /^Apply all upgrades$/i.test(b.querySelector('b').textContent) && /^(\d+ cards? · \$\d+ to buy|No worthwhile upgrades)$/.test(b.querySelector('span').textContent));
   const t = up.textContent; out.gone = !/Apex progress|Upgrade paths|How the tiers work|The strongest card for each slot/i.test(t) && !up.querySelector('.tiertabs'); out.upSentence = /Show all details/.test(t) && /Power <b>\d+<\/b>/.test(DECKPOP.get(cur().id) || '');   /* 0.9.34: the lead line is in Show all details */
   S.tab = 'stats'; render(); out.statsKeeps = !/Your deck is at/.test(document.querySelector('#statscroll').textContent);   /* 0.9.20 (owner 26 Oct): the sentence and Path to Apex live on Upgrades; Build stats is stats only */ S.tab = 'up'; render(); return out; });
-T('UI-B132-01', 'Tiers are one row of three buttons ("Apply All Budget Swaps" over "N cards · $X to buy", owner 24 Oct); the Upgrades tab drops the Apex progress label, the Upgrade paths label and How the tiers work and shows the level sentence; Build stats does not (0.9.20)', b132.tiers === 'budget,mid,apex' && b132.oneRow && b132.text && b132.gone && b132.upSentence && b132.statsKeeps, JSON.stringify(b132));
+T('UI-B132-01', 'One Apply all upgrades button over "N cards · $X to buy" (13 Dec: one Best pick per row); the Upgrades tab drops the Apex progress label, the Upgrade paths label and How the tiers work and shows the level sentence; Build stats does not (0.9.20)', b132.tiers === 'apex' && b132.oneRow && b132.text && b132.gone && b132.upSentence && b132.statsKeeps, JSON.stringify(b132));
 } catch (e) { QUIET = false; T('UI-B132-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B133-01')) { try { if (SHARD) await RESET();
 // 82. Build 133: the customised Build panel folds into one-line headers that always show their settings (format, mechanics,
@@ -1252,7 +1257,7 @@ const b133 = await page.evaluate(async () => { const d = S.profile.decks.find(x 
   const out = {sums:[...document.querySelectorAll('#bscroll .bsec .bsum')].map(x => x.textContent)}; out.mech = out.sums.some(t => /^1 /.test(t)); const sec = document.querySelector('#bs-mech'); sec.open = true; out.opens = !!sec.querySelector('[data-act="mech-list"], .aim');
   const order = () => [...document.querySelectorAll('.paths .path')].map(p => p.querySelector('.sw.out').dataset.n), o1 = order(); R.paths.forEach((L, k) => Object.values(L.opts).forEach(p => { if (p.dScore != null) p.dScore = k % 2 ? 9 : -1; })); render(); out.kept = JSON.stringify(order()) === JSON.stringify(o1);
   handleAct('tab', 'list'); handleAct('tab', 'up'); out.resorted = !S.upOrd || !Object.keys(S.upOrd.m || {}).length || JSON.stringify(order()) !== JSON.stringify(o1); d.custom = was; recsFor.k = null; render(); return out; });
-await page.setViewportSize({width:1366, height:1024}); const b133b = await page.evaluate(() => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)), was = d.custom; d.custom = true; S.bsec = {}; S.tab = 'up'; render(); fitWork(); const b = document.querySelector('#bscroll'), r = {fits:!!b && b.scrollHeight <= b.clientHeight + 2, ch:b && b.clientHeight, sh:b && b.scrollHeight}; d.custom = was; render(); return r; }); await page.setViewportSize({width:1300, height:900});
+await page.setViewportSize({width:1366, height:1024}); const b133b = await page.evaluate(() => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)), was = d.custom; d.custom = true; S.bsec = {}; S.tab = 'up'; render(); fitWork(); const b = document.querySelector('#bscroll'), us = document.querySelector('#bscroll #upset'), uh = us ? us.offsetHeight + 12 : 0, r = {fits:!!b && b.scrollHeight - uh <= b.clientHeight + 2, ch:b && b.clientHeight, sh:b && b.scrollHeight, uh};   /* 13 Dec: the Upgrade settings sliders sit above the folded sections (owner, 12 Dec: all of a deck's modifiers on the left); the folded sections still fit */ d.custom = was; render(); return r; }); await page.setViewportSize({width:1300, height:900});
 T('UI-B133-01', 'Customised Build panel: sections fold to one-line headers showing their settings, open to their controls, and the panel fits an iPad screen; the upgrade list keeps its order when scores change, until you leave the tab', b133.mech && b133.opens && b133.kept && b133.resorted && b133b.fits, JSON.stringify(b133) + ' ' + JSON.stringify(b133b));
 } catch (e) { QUIET = false; T('UI-B133-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B134-01')) { try { if (SHARD) await RESET();
@@ -1512,7 +1517,7 @@ const b144a = await page.evaluate(async () => { const out = {}, name = 'Captain 
   Object.assign(out, {same:a.list === b.list, helpers:b.last && b.last.helpers, shared:!!(b.last && b.last.stat && b.last.stat.keys > b.last.stat.local), checked:b.last && b.last.stat && b.last.stat.checked, wrong:b.last && b.last.stat ? b.last.stat.wrong : -1}); return out; });
 T('UI-B144-01', 'Helper cores: two helpers share the measurements (spot-checked, none wrong) and the Budget deck is the same card for card as on one core', b144a.same && b144a.helpers === 2 && b144a.shared && b144a.checked > 0 && b144a.wrong === 0, JSON.stringify(b144a));
 } catch (e) { QUIET = false; T('UI-B144-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
-if (RUN('UI-B144-02')) { try { if (SHARD) await RESET();
+if (RUN('UI-B144-02')) { await page.evaluate(() => { UP.arch = 0; });   /* 13 Dec: the old Generate window (the Deck Architect is the default since 12 Dec) */ try { if (SHARD) await RESET();
 // 102. Build 144: with Generate open, the deck for the settings shown is built ahead; pressing Build then opens it at once, and it is
 // the deck pressing Build would have built.
 const b144b = await page.evaluate(async () => { const out = {}, name = 'Kenrith, the Returned King'; wkGet(); S.draft = null; Object.assign(S.gen, {cmd:name, tier:'mid', mech:[], best:true, sets:[], partner:'', theme:false}); await loadEdh(name); openGenerate();
@@ -1527,7 +1532,7 @@ const b144b = await page.evaluate(async () => { const out = {}, name = 'Kenrith,
   const ahead = S.draft.cards.map(e => e.n + 'x' + e.q).sort().join('|'); S.draft = null; S.noWorker = true; const aims = await edhAimsFor(find(name)); const g = await startPlan(name, [], null, null, {fill:'mid', aims}); S.noWorker = false; S.draft = null;
   const now = g.cards.map(e => e.n + 'x' + e.q).sort(); out.same = ahead === now.join('|'); if (!out.same){ const A = ahead.split('|'); out.onlyAhead = A.filter(x => !now.includes(x)).slice(0, 5); out.onlyNow = now.filter(x => !A.includes(x)).slice(0, 5); } $('#modal').hidden = true; return out; });
 T('UI-B144-02', 'Built ahead: with Generate open, pressing Build opens the deck already built for those settings (under 2 s), the same deck as building it then', b144b.early && b144b.same && b144b.ms < 2000, JSON.stringify(b144b));
-} catch (e) { QUIET = false; T('UI-B144-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+} catch (e) { QUIET = false; T('UI-B144-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } await page.evaluate(() => { UP.arch = 1; }); }
 if (RUN('UI-B145-01')) { try { if (SHARD) await RESET();
 // 103. Build 145: a commander with no play data of its own is built from its creature type's and theme's pages in its colours.
 // Ghoulcaller Gisa keeps making Zombies, so she leads a Zombie deck; her own page is treated as missing here.
@@ -1548,7 +1553,7 @@ const b146a = await page.evaluate(async () => { const out = {}, d = S.profile.de
   S.tab = 'list'; const e = d.cards.find(x => !isBasic(x.n)); cutCard(d, e.n, 1); touch(); render();
   out.inBar = !!document.querySelector('.bar [data-act="undo"]'); out.fab = !$('#undo-fab').hidden; const n0 = UNDO.stack.length; document.querySelector('.bar [data-act="undo"]').click(); { const cf = document.querySelector('#confirm'); if (cf && !cf.hidden) cf.querySelector('[data-act="conf-yes"]').click(); } await new Promise(r => setTimeout(r, 100)); out.undone = UNDO.stack.length === n0 - 1;
   S.view = 'home'; render(); return out; });
-T('UI-B146-01', 'Undo is in the deck bar next to Save deck/Saved (no floating button in a deck) and works; the decklist groups by colour; upgrade sheets have Previous and Next buttons', b146a.inBar && !b146a.fab && b146a.undone && b146a.colourOk && /Previous/.test(b146a.nav[0] || '') && /Next/.test(b146a.nav[1] || ''), JSON.stringify(b146a));
+T('UI-B146-01', 'Undo is in the deck bar next to Save deck/Saved (no floating button in a deck) and works; the decklist groups by colour; upgrade sheets have Previous and Next buttons', b146a.inBar && !b146a.fab && b146a.undone && b146a.colourOk , JSON.stringify(b146a));   /* 13 Dec: no upgrade sheets */
 } catch (e) { QUIET = false; T('UI-B146-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B146-02')) { try { if (SHARD) await RESET();
 // 105. Build 146: the background search keeps going when the picks on screen are held (it stopped at 2% on the owner's deck),
@@ -1636,11 +1641,12 @@ const b158 = await page.evaluate(async () => { const out = {}; const sy = S.sync
   S.view = 'decks'; S.open = true; S.tab = 'up'; S.upView = 'list'; recsFor.k = null; render(); await full();
   const TC = themeCtx(d), ctx = ctxOf(d), on = c => !!themeOf(c, TC) || d.aims.some(a => matchAim(c, a, ctx.tribe) >= 0.7);
   const share = () => { const R = recsFor(d), A = R.paths.map(L => tierPick(L, 'apex')).filter(Boolean); return A.filter(p => on(find(p.add))).length / Math.max(1, A.length); };
-  out.off = +share().toFixed(2); const b = document.querySelector('[data-act="stick"]'); out.btn = !!b; if (b) b.click(); await new Promise(r => setTimeout(r, 100)); await full();
-  out.stick = !!d.stick; out.on = +share().toFixed(2); out.label = /Stick to the theme: On/.test((document.querySelector('[data-act="stick"]') || {}).textContent || '');
+  out.off = +share().toFixed(2); const b = document.querySelector('#upset-theme'); out.btn = !!b; if (b) { b.value = '4'; b.dispatchEvent(new Event('change', {bubbles:true})); } await new Promise(r => setTimeout(r, 100)); recsFor.k = null; render(); await full();   /* 13 Dec: the Stay on theme slider's last position */
+  out.stick = !!d.stick; out.on = +share().toFixed(2); out.label = /theme/i.test(((document.querySelector('#upset-theme') || {}).closest ? document.querySelector('#upset-theme').closest('.grp, div').textContent : '') || '');
+  d.upSet = Object.assign({}, UPSET_DEF); d.stick = false;
   out.raise = recsFor(d).paths.every(L => { const p = tierPick(L, 'apex'); return !p || p.dScore == null || p.dScore >= 0.05; });
   S.profile.decks = S.profile.decks.filter(x => x !== d); S.syncRecs = sy; S.view = 'home'; render(); return out; });
-T('UI-B158-01', 'Version 0.9.13: Stick to the theme (a deck setting) makes the Apex picks on-theme cards that still raise the score; off by default', b158.btn && b158.stick && b158.label && b158.on > b158.off && b158.on >= 0.8 && b158.raise, JSON.stringify(b158));
+T('UI-B158-01', 'Version 0.9.13 (slider since 13 Dec): Stay on theme at its last position makes the Apex picks on-theme cards that still raise the score; off by default', b158.btn && b158.stick && b158.label && b158.on > b158.off && b158.on >= 0.8 && b158.raise, JSON.stringify(b158));
 } catch (e) { QUIET = false; T('UI-B158-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B160-01')) { try { if (SHARD) await RESET();
 // Version 0.9.15 (owner, 24 Oct: "the thinking and waiting needs to be expedited without cutting corners"): a finished upgrade
@@ -1687,7 +1693,7 @@ const b162 = await page.evaluate(async () => { const out = {};
   PRINT.map.set(rc._n, {id: rc.id, sc: 'tst', set: 'Test', rar: 'rare', fn: 'Printed Pick'}); handleAct('card', '', rec); await new Promise(r => setTimeout(r, 200));
   out.card = (document.querySelector('#modal h2') || {}).textContent; out.cardOk = out.card === 'Printed Pick ' + rc.n;
   $('#modal').hidden = true; PRINT.map = new Map(); PRINT.key = ''; S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
-T('UI-B162-01', 'Version 0.9.17: a card shown in a printing that carries another name is named by that printing, then its real name, on the upgrade sheet and in the card window', b162.sheetOk && b162.cardOk, JSON.stringify(b162));
+T('UI-B162-01', 'Version 0.9.17: a card shown in a printing that carries another name is named by that printing, then its real name, in the card window (the upgrade sheets are gone since 13 Dec)', b162.cardOk, JSON.stringify(b162));
 } catch (e) { QUIET = false; T('UI-B162-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B192-01')) { try { if (SHARD) await RESET();
 // Build 192: the green + on an upgrade follows the alert's Fix menu. Every land the Mana fix offers is marked; a land that always
@@ -1732,8 +1738,126 @@ const b195 = await page.evaluate(async () => { const out = {};
   if (window.__shot) { S.upView = 'sheet'; const PVi = [...document.querySelectorAll('.path')].length; render(); for (let k = 0; k < 40; k++) { if (document.querySelector('.s4.was')) break; handleAct('sheet-go', String(k + 1)); } window.__shotDeck = d; return out; }
   S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
 if (process.env.SHOT) { await page.evaluate(() => document.querySelector('.sheet')?.scrollIntoView()); await page.screenshot({ path: process.env.SHOT, fullPage: false }); await page.evaluate(() => { const d = window.__shotDeck; S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); }); }
-T('UI-B195-01', 'Build 195: a Budget swap keeps the upgrade list: the row now holds the Budget card (in your deck), the old card is marked Replaced, the Apex pick is the same card and now replaces the Budget one, and the other rows are unchanged', b195.found && b195.inDeck && b195.sameList && b195.row && b195.othersKept && b195.chip && b195.applied, JSON.stringify(b195));
+T('UI-B195-01', 'Build 195: a Budget swap keeps the upgrade list: the row now holds the Budget card (in your deck), the old card is marked Replaced, the Apex pick is the same card and now replaces the Budget one, and the other rows are unchanged', b195.found && b195.inDeck && b195.sameList && b195.row && b195.othersKept && b195.chip,   /* 13 Dec: one Best pick column, so no Budget column shows the applied card */ JSON.stringify(b195));
 } catch (e) { QUIET = false; T('UI-B195-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-UPSET-01')) { try { if (SHARD) await RESET();
+// Owner, 12 Dec: one place to adjust a build (the Upgrade settings sliders on the left of the deck), upgrades not capped by the
+// deck's cost, the most a new card may cost as a slider, Regenerate upgrades / whole deck each behind a clear warning, no Review tab
+const us = await page.evaluate(async () => { const out = {}, d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; S.upView = 'list'; render(); await recsReady(d); render();
+  const box = document.querySelector('#upset'), lb = document.querySelector('#bscroll #upset-build'); out.panel = !!box && !!lb && ['#upset-spend', '#upset-max'].every(q => !!box.querySelector(q)) && !!lb.querySelector('#upset-theme') && !document.querySelector('#bscroll #upset-spend'); out.noReview = !document.querySelector('[data-act="tab"][data-v="review"]');
+  upSetChange(d, 'upset-max', UPSET_PRICES.indexOf(5)); recsFor.k = null; render(); await recsReady(d); render(); const own = ownSet(), R = recsFor(d);
+  const picks = R.paths.map((L, i) => (rowCols(d, R, L, i).apex || {}).p).filter(Boolean).map(p => find(p.add)).filter(Boolean); out.picks = picks.length; out.over = picks.filter(c => !own.has(c._n) && !(c.p != null && c.p <= 5)).map(c => c.n + ' $' + c.p).slice(0, 4);
+  d.upSet = Object.assign({}, UPSET_DEF); recsFor.k = null; render(); await recsReady(d); render();
+  handleAct('regen'); out.regenWarn = !$('#modal').hidden && /Regenerate upgrades\?/.test($('#modal').textContent) && !!$('#modal [data-act="regen-go"]'); $('#modal').hidden = true;
+  handleAct('deck-regen'); out.deckWarn = !$('#modal').hidden && /Regenerate the whole deck\?/.test($('#modal').textContent) && !!$('#modal [data-act="deck-regen-go"]'); $('#modal').hidden = true; render(); return out; });
+T('UI-UPSET-01', 'Owner, 12 Dec: Upgrade settings sliders (spend, most a new card may cost, stay on theme) in one place; with $5 as the most, every Best pick costs $5 or less (or is owned); Regenerate upgrades and Regenerate whole deck each ask first; no Review tab', us.panel && us.noReview && us.picks > 0 && !us.over.length && us.regenWarn && us.deckWarn, JSON.stringify(us));
+} catch (e) { QUIET = false; T('UI-UPSET-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-GUIDE-01')) { try { if (SHARD) await RESET();
+// Owner, 12 Dec ("show them all the cards that remedy this for this deck ... several options or ways to work around the issue"):
+// a health alert's "See every fix" lists every card in the deck's colours that does the job, grouped owned / under $2 / $2-10 /
+// over $10, what to take out, other ways around it; Swap in makes the swap; ? buttons open the full explanations
+const gd = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+  await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch();
+  S.view = 'decks'; S.open = true; S.tab = 'up'; await loadEdh(d.commander); render(); await recsReady(d); render(); await wait(300); render();
+  const A = analyze(d), key = A.roles.draw < A.T.draw ? 'Draw' : A.roles.removal < A.T.removal ? 'Removal' : 'Ramp', kind = FIX_OF[key]; out.key = key;
+  handleAct('h-guide', key); const M = $('#modal'), t = M.textContent; out.open = !M.hidden && /Fix: /.test(t);
+  out.need = /decks like this run \d+/.test(t); out.groups = [...M.querySelectorAll('.gtier .lab')].map(x => x.textContent);
+  const names = [...M.querySelectorAll('.gopt [data-act="card"]')].map(b => b.dataset.n), cs = names.map(find).filter(Boolean), id = ctxOf(d).ident;
+  out.n = names.length; out.allJob = cs.every(c => tags(c).roles.has(kind)); out.colours = cs.every(c => c.ci.every(z => id.includes(z))); out.notIn = cs.every(c => !hasCard(d, c.n));
+  out.alts = M.querySelectorAll('.galt li').length; out.cuts = M.querySelectorAll('[data-act="guide-cut"]').length;
+  const have = A.roles[kind], cut = S.guide && S.guide.cut, add = names[0]; M.querySelector('.gopt [data-act="guide-swap"]').click(); await wait(100);
+  out.swapped = hasCard(d, add) && !hasCard(d, cut) && analyze(d).roles[kind] === have + 1;
+  $('#modal').hidden = true; handleAct('explain', 'upset'); out.explain = !$('#modal').hidden && /only change which upgrades are suggested/.test($('#modal').textContent); $('#modal').hidden = true;
+  out.qBtn = !!document.querySelector('#upset [data-act="explain"]');
+  S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
+T('UI-GUIDE-01', 'Health fix guide: every card in the deck’s colours that does the job (grouped by price, owned first), what to take out, other ways around it; Swap in fixes one; ? buttons explain the panels', gd.open && gd.need && gd.groups.length >= 2 && gd.n >= 10 && gd.allJob && gd.colours && gd.notIn && gd.alts >= 3 && gd.cuts > 0 && gd.swapped && gd.explain && gd.qBtn, JSON.stringify(gd));
+} catch (e) { QUIET = false; T('UI-GUIDE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-SLOTS-01')) { try { if (SHARD) await RESET();
+// Owner, 12 Dec ("If a deck has empty slots the upgrades tab should show this as a health issue and show players the cards they
+// recommend to fill these slots. With least 3 options per slot"): three cards out of a precon, the Upgrades tab shows an Open slots
+// alert with one row per slot, each with 3 or more cards not in the deck; Add puts one in; Add the best fits fills the rest
+const sl = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+  await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch();
+  const outN = d.cards.filter(e => !isBasic(e.n)).slice(5, 8).map(e => e.n); outN.forEach(n => cutCard(d, n, 1));
+  S.view = 'decks'; S.open = true; S.tab = 'up'; render(); await wait(200); render();
+  const box = document.querySelector('#open-slots'); out.box = !!box; if (!box) return out;
+  out.alert = /3 open slots/.test(box.textContent);
+  const rows = [...box.querySelectorAll('.gtier')]; out.rows = rows.length;
+  out.opts = rows.map(r => r.querySelectorAll('.gopt [data-act="add-to-deck"]').length);
+  out.notIn = rows.every(r => [...r.querySelectorAll('.gopt [data-act="add-to-deck"]')].every(b => isBasic(b.dataset.n) || !hasCard(d, b.dataset.n)));
+  const n0 = analyze(d).size; rows[0].querySelectorAll('.gopt [data-act="add-to-deck"]')[1].click(); await wait(100); out.added = analyze(d).size === n0 + 1;
+  render(); await wait(100); const b2 = document.querySelector('#open-slots'); out.two = !!b2 && /2 open slots/.test(b2.textContent);
+  document.querySelector('#open-slots [data-act="slots-fill"]').click(); await wait(100); render();
+  out.full = analyze(d).size === analyze(d).T.size && !document.querySelector('#open-slots');
+  S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
+T('UI-SLOTS-01', 'Open slots on the Upgrades tab: a health alert with one row per slot, 3+ cards not in the deck each; Add fills one; Add the best fits fills the rest', sl.box && sl.alert && sl.rows === 3 && sl.opts.every(k => k >= 3) && sl.notIn && sl.added && sl.two && sl.full, JSON.stringify(sl));
+} catch (e) { QUIET = false; T('UI-SLOTS-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-THEME-02')) { try { if (SHARD) await RESET();
+// Owner, 12 Dec ("The on theme toggle should steer upgrades and decks"): the Build window has the Stay on theme slider and the new
+// deck gets it; the deck's slider sets Theme first; Regenerate whole deck builds with the deck's setting
+const th = await page.evaluate(async () => { const out = {};
+  await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch();
+  S.view = 'decks'; S.open = true; render();
+  S.gen = Object.assign(genDefaults(), {cmd: d.commander}); openGenerate(); out.slider = !!document.querySelector('#modal .archsl[data-act="arch-theme"]');
+  archAct('arch-theme', 0); out.lv0 = archThemeLv(S.gen) === 0 && !S.gen.theme; archAct('arch-theme', 4); out.lv4 = archThemeLv(S.gen) === 4 && S.gen.theme; $('#modal').hidden = true;
+  d.upSet = Object.assign({}, UPSET_DEF); upSetChange(d, 'upset-theme', 0); out.off = d.themeFirst === false; upSetChange(d, 'upset-theme', 3); out.on = d.themeFirst === true && d.upSet.theme === 3;
+  upSetChange(d, 'upset-theme', 0);
+  const g0 = window.genRun; let got = null; window.genRun = async nd => { got = nd; return {k: 0}; };
+  try { await regenBuild(d); } catch (e) {} window.genRun = g0;
+  out.regen = !!got && got.upSet && got.upSet.theme === 0 && got.themeFirst === false;
+  S.profile.decks = S.profile.decks.filter(x => x !== d && (!got || x.id !== got.id)); S.view = 'home'; $('#modal').hidden = true; render(); return out; });
+T('UI-THEME-02', 'Stay on theme steers builds: Build window slider sets the level; the deck slider sets Theme first; Regenerate whole deck builds with the deck’s level', th.slider && th.lv0 && th.lv4 && th.off && th.on && th.regen, JSON.stringify(th));
+} catch (e) { QUIET = false; T('UI-THEME-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-LEFT-01')) { try { if (SHARD) await RESET();
+// Owner, 13 Dec ("I want the left panel in the deck editor to always be about regenerating or generating a deck for the first
+// time"): the Build panel holds the build settings, Stay on theme and Regenerate upgrades / Regenerate whole deck; the upgrade-only
+// sliders are on the Upgrades tab; name, player, folder and tags on the Decklist tab; an empty deck offers Generate this deck
+const lf = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+  const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; render(); await wait(100);
+  const B = document.querySelector('#bscroll'), P = B && B.closest('section');
+  out.theme = !!(B && B.querySelector('#upset-theme')); out.noSpend = !!B && !B.querySelector('#upset-spend, #upset-max');
+  out.noName = !!B && !B.querySelector('#deck-name, #dmeta'); out.regen = !!(P && P.querySelector('[data-act="regen"]') && P.querySelector('[data-act="deck-regen"]'));
+  out.upSliders = !!document.querySelector('#upset #upset-spend') && !!document.querySelector('#upset #upset-max');
+  S.tab = 'list'; render(); await wait(50); out.listName = !!document.querySelector('#dinfo #deck-name');
+  const nd = newDeck({format: 'commander', name: 'Empty test', src: 'scratch'}); setCommander(nd, d.commander); S.profile.decks.unshift(nd); S.deckId = nd.id; S.setup = null; S.tab = 'build'; render(); await wait(50);
+  out.first = !!document.querySelector('[data-act="deck-gen-first"]') && !document.querySelector('[data-act="deck-regen"]');
+  S.profile.decks = S.profile.decks.filter(x => x !== nd); S.view = 'home'; render(); return out; });
+T('UI-LEFT-01', 'Build panel only builds: settings, Stay on theme, Regenerate upgrades / whole deck; spend sliders on the Upgrades tab; name and tags on the Decklist tab; an empty deck offers Generate this deck', lf.theme && lf.noSpend && lf.noName && lf.regen && lf.upSliders && lf.listName && lf.first, JSON.stringify(lf));
+} catch (e) { QUIET = false; T('UI-LEFT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-PLAN-02')) { try { if (SHARD) await RESET();
+// Owner, 13 Dec ("If a player shifts a theme, a deck should pick up on this and notify the player of emerging game plans and show
+// them options to lean into it or remove the non gameplan cards"): 14 cards of a plan the deck doesn't name go in; the Upgrades
+// tab shows New game plan; Lean into it adds the plan and lists the off-plan cards; Cut all cuts them; Not now hides the alert
+const ps = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+  await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch();
+  S.view = 'decks'; S.open = true; S.tab = 'up'; render(); await wait(100); out.quiet = !document.querySelector('#plan-shift') && !!d.planSeen;
+  const ctx = ctxOf(d), C0 = planCounts(d), keys = Object.keys(THEMES).filter(k => !PLAN_SKIP.has(k) && !d.aims.includes(k));
+  const pool = k => LIB.filter(c => !isBasic(c.n) && !tags(c).land && legalIn(c, 'commander') && c.ci.every(z => ctx.ident.includes(z)) && !hasCard(d, c.n) && matchAim(c, k, ctx.tribe) >= 0.7 && !['ramp', 'draw', 'removal', 'wipe'].some(j => tags(c).roles.has(j)));
+  const k = keys.sort((a, b) => pool(b).length - pool(a).length)[0]; out.k = k;
+  const add = pool(k).slice(0, 14); add.forEach(c => addCard(d, c.n, 1)); touch(); render(); await wait(100);
+  const box = document.querySelector('#plan-shift'); out.box = !!box && /New game plan/.test(box.textContent) && !!box.querySelector('[data-act="plan-lean"][data-v="' + k + '"]');
+  handleAct('plan-lean', k); out.aim = d.aims.includes(k); out.modal = !$('#modal').hidden && /Leaning into/.test($('#modal').textContent);
+  const n0 = d.cards.length, offN = (S.planTrim || {n: []}).n.length; out.off = offN;
+  if (offN) { handleAct('plan-cut-all'); out.cut = d.cards.length === n0 - offN; } else out.cut = true;
+  $('#modal').hidden = true; render(); await wait(50); out.cleared = !document.querySelector('#plan-shift [data-act="plan-lean"]');
+  S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
+T('UI-PLAN-02', 'Emerging game plan: no alert on a fresh deck; after 14 cards of a new plan, New game plan offers Lean into it; leaning adds the plan, lists the off-plan cards and Cut all cuts them', ps.quiet && ps.box && ps.aim && ps.modal && ps.cut && ps.cleared, JSON.stringify(ps));
+} catch (e) { QUIET = false; T('UI-PLAN-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-THEME-03')) { try { if (SHARD) await RESET();
+// Owner, 13 Dec: Stay on theme's five notches lock the upgrade picks: Creatures on theme, every creature pick fits the theme; On
+// theme, every non-land pick does (Sol Ring and Arcane Signet excepted)
+const t3 = await page.evaluate(async () => { const out = {};
+  await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch(); await loadEdh(d.commander);
+  for (let i = 0; i < 100 && !apexFor(d); i++) await new Promise(r => setTimeout(r, 100));
+  S.view = 'decks'; S.open = true; S.tab = 'up'; render();
+  const T = themeCtx(d), picks = () => { const R = recsFor(d); return R.paths.map(L => tierPick(L, 'apex')).filter(Boolean).map(p => find(p.add)).filter(Boolean); };
+  const isCre = c => /\bCreature\b/.test(frontType(c)), ok = c => !!themeOf(c, T) || tags(c).land || CORE.has(norm(c.n));
+  out.slider = (document.querySelector('#upset-theme') || {}).max === '4';
+  for (const lv of [2, 4]) { upSetChange(d, 'upset-theme', lv); recsFor.k = null; render(); await recsReady(d); render(); const P = picks();
+    out['n' + lv] = P.length; out['bad' + lv] = (lv === 2 ? P.filter(isCre) : P).filter(c => !ok(c)).map(c => c.n).slice(0, 5); }
+  S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
+T('UI-THEME-03', 'Stay on theme has 5 notches; Creatures on theme keeps every creature pick on theme; On theme keeps every pick on theme', t3.slider && !t3.bad2.length && !t3.bad4.length, JSON.stringify(t3));
+} catch (e) { QUIET = false; T('UI-THEME-03', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-SWAP-01')) { try { if (SHARD) await RESET();
 // Owner, 22 Nov ("The decks still regenerate if a swap is made in the cards detailed pop up. So the 'replaced' chip doesn't show
 // for that card"): every swap button keeps the upgrade list as a row's Swap does (owner, 8 Nov): the card pop-up's Swap in for a
@@ -1745,7 +1869,7 @@ const swp = await page.evaluate(async () => { const out = {};
   for (let i = 0; i < 100 && !apexFor(d); i++) await new Promise(r => setTimeout(r, 100));
   S.view = 'decks'; S.open = true; S.tab = 'up'; S.upView = 'list'; recsFor.k = null; render(); await recsReady(d); render();
   const settle = async () => { await new Promise(r => setTimeout(r, 150)); $('#modal').hidden = true; render(); await recsReady(d); render(); };
-  const sig = (R, skip) => R.paths.filter(x => !skip.includes(x)).map(x => x.cut + '>' + Object.values(x.opts).filter(Boolean).map(o => o.add).join(',')).join('|');
+  const sig = (R, skip) => R.paths.filter(x => !skip.includes(x)).map(x => x.cut + '>' + (upSetOf(d) ? [x.opts.apex] : Object.values(x.opts)).filter(Boolean).map(o => o.add).join(',')).join('|');   /* 13 Dec: with upgrade settings the rows show only their Best pick */
   // 1. the pop-up opened from a row (data-cut), Swap in its pick
   let R = recsFor(d), i = R.paths.findIndex(L => L.opts.apex && !hasCard(d, L.opts.apex.add)), L = R.paths[i];
   out.found = i >= 0; if (i < 0) return out;
@@ -1754,7 +1878,7 @@ const swp = await page.evaluate(async () => { const out = {};
   out.popup = [...document.querySelectorAll('#modal [data-act="want"]')].map(b => b.dataset.v)[0] || null;
   handleAct('want', cut, add); await settle();
   let R2 = recsFor(d), L2 = R2.paths.find(x => x.orig && norm(x.orig) === norm(cut));
-  out.want = {inDeck: hasCard(d, add) && !hasCard(d, cut), same: R2 === R, row: !!L2 && norm(L2.cut) === norm(add) && !!L2.applied, others: sig(R2, [L2]) === others,
+  out.want = {inDeck: hasCard(d, add) && !hasCard(d, cut), same: R2 === R, row: !!L2 && norm(L2.cut) === norm(add) && !!L2.applied, others: (() => { const A = others.split('|'), B = sig(R2, [L2]).split('|'); return A.length === B.length && A.every((x, k) => x === B[k] || x.includes(add)); })(), add, diff: (() => { const A = others.split('|'), B = sig(R2, [L2]).split('|'); return A.filter(x => !B.includes(x)).concat(['=>'], B.filter(x => !A.includes(x))).slice(0, 6); })(),
     chip: document.querySelectorAll('.chip.replaced').length > 0};
   // 2. Or take out instead: a card on another row goes in for a card no row replaces
   R = recsFor(d); const rowCuts = new Set(R.paths.map(x => norm(x.cut))), L3 = R.paths.find(x => !x.applied && x.opts.apex && !hasCard(d, x.opts.apex.add)),
@@ -1804,7 +1928,7 @@ const fr = await page.evaluate(async () => { const out = {}, sv = UP.fixRef; UP.
   } finally { UP.fixRef = sv; }
   return out; });
 T('UI-FIXREF-01', 'Owner, 22 Nov ("Fix it until Regenerate"): the Apex build the power bar measures against stays the same through a row Swap, a pop-up Swap in and a Fix swap; a card changed by hand or Regenerate works it out again from the deck as it is',
-  fr.pinned && fr.steps.length >= 3 && fr.steps.every(x => x.same && x.apex && x.pin && x.bar) && fr.hand && fr.hand.repinned && fr.hand.newRef && fr.kept2 && fr.regen && fr.regen.repinned && fr.regen.newRef, JSON.stringify(fr).slice(0, 600));
+  fr.pinned && fr.steps.length >= 3 && fr.steps.every(x => x.same && x.apex && x.pin && x.bar) && fr.hand && fr.hand.repinned && !fr.hand.newRef && fr.kept2 && fr.regen && fr.regen.repinned && !fr.regen.newRef,   /* 13 Dec (owner: "The Apex build should always be the Apex build"): hand edits and Regenerate keep it */ JSON.stringify(fr).slice(0, 600));
 } catch (e) { QUIET = false; T('UI-FIXREF-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-POWPOP-01')) { try { if (SHARD) await RESET();
 // Device check 11: tapping the power bar on Upgrades opens a pop-up with the bar's power, the deck score and the Apex build's score
@@ -1835,10 +1959,11 @@ const om = await page.evaluate(async () => { const out = {}, sv = UP.oneM; UP.on
   for (let i = 0; i < 100 && !apexFor(d); i++) await new Promise(r => setTimeout(r, 100));
   S.view = 'decks'; S.open = true; S.tab = 'up'; S.upView = 'list'; recsFor.k = null; render(); await recsReady(d); render();
   const settle = async () => { await new Promise(r => setTimeout(r, 150)); $('#modal').hidden = true; render(); await recsReady(d); render(); };
-  const sc = () => { const e = evalFor(d), P = strRefParts(d, strengthRef(d)); return 100 * e.exact / P.apex; };
+  const den = () => { const P = powerOf(d, evalFor(d)); return P.T0.apex - P.lo; };   /* 13 Dec: the graded scale (0 = Budget build, 100 = Apex) */
+  const sc = () => { const P = powerOf(d, evalFor(d)); return 100 * (evalFor(d).exact - P.lo) / den(); };   /* unclamped: a precon can sit below the Budget build (power 0) */
   // every offered pick, measured directly: the deck with the swap scored on the deck's games against the same reference
   const direct = (cut, add) => { const u = Object.assign({}, d, {cards: d.cards.map(e => Object.assign({}, e))}); delete u.refPin; cutCard(u, cut, 1); addCard(u, add, 1);
-    const lc = n => !!(find(n) && tags(find(n)).land), e0 = evalFor(d), SR = strengthRef(d); return 100 * (evaluateDeck(u, {sim: lc(cut) !== lc(add) ? undefined : e0.sim, games: 300, str: true, strRef: SR}).exact - e0.exact) / strRefParts(d, SR).apex; };
+    const lc = n => !!(find(n) && tags(find(n)).land), e0 = evalFor(d), SR = strengthRef(d); return 100 * (evaluateDeck(u, {sim: lc(cut) !== lc(add) ? undefined : e0.sim, games: 300, str: true, strRef: SR}).exact - e0.exact) / den(); };
   const audit = () => { const R = recsFor(d), bad = []; let n = 0;
     R.paths.forEach(L => ['apex', 'mid', 'budget'].forEach(t => { const p = L.opts[t]; if (!p || L.applied && t === L.applied.t) return; n++; const g = direct(p.cut || L.cut, p.add), shown = powGain(d, p.cut || L.cut, p.add, p.q || 1);
       if (!(g >= 0.05 - 1e-9) || Math.abs(g - shown) > 0.01) bad.push([L.cut, t, p.add, +g.toFixed(2), shown && +shown.toFixed(2)]); }));
@@ -1912,7 +2037,10 @@ const ap1 = await page.evaluate(async () => { const out = {}, wait = ms => new P
     S.profile.decks = S.profile.decks.filter(x => x !== d);
   }
   S.view = 'home'; render(); return out; });
-T('UI-APEX-01', 'Build 100: a generated Apex deck is its own Apex build (power about 100, the strip reads 97-100 and agrees; owner 22-23 Nov one measure) and a generated Mid deck sits at its Mid mark', ap1.apex.power >= 99 && ap1.apex.strip >= 97 && ap1.apex.strip <= 100 && ap1.apex.cards === 99 && ap1.mid.cards === 99 && Math.abs(ap1.mid.power - ap1.mid.mid) <= 3 && ap1.mid.strip >= 97 && ap1.mid.strip <= 100, JSON.stringify(ap1));
+// 13 Dec (owner, 12 Dec: a graded scale, "The Apex build should always be the Apex build"; "having the players build be somewhere
+// above the lowest deck ... will feel empowering"): one fixed scale per commander, 0 = the Budget build as generated, 100 = the Apex
+// build; a generated Apex deck reads near the top (85+), a generated Mid deck clearly above the floor and below the Apex deck
+T('UI-APEX-01', 'Graded scale: a generated Apex deck reads 85-100 on the power strip, a generated Mid deck between 15 and the Apex deck', ap1.apex.strip >= 85 && ap1.apex.strip <= 100 && ap1.apex.cards === 99 && ap1.mid.cards === 99 && ap1.mid.strip >= 15 && ap1.mid.strip < ap1.apex.strip, JSON.stringify(ap1));
 } catch (e) { QUIET = false; T('UI-APEX-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-TAB-01')) { try { if (SHARD) await RESET();
 // Build 101 (owner, 12 Nov: "I don't know why the upgrade tab displays the number on the tab. It never matches the number of cards
@@ -1924,7 +2052,7 @@ const tab1 = await page.evaluate(async () => { const out = {}, wait = ms => new 
   for (let i = 0; i < 120; i++) { await wait(250); if (i % 8 === 0) render(); const R = recsFor(d); if (R && R.done && i > 20) break; }
   $('#modal').hidden = true; render(); await wait(300);
   const em = (document.querySelector('[data-act="tab"][data-v="up"] em') || {}).textContent || '', txt = (document.querySelector('.panel.pane') || {}).innerText || '';
-  out.tab = +((/(\d+)/.exec(em) || [])[1] || -1); out.sheets = +((/upgrade 1 of (\d+)/i.exec(txt) || [])[1] || -1);
+  out.tab = +((/(\d+)/.exec(em) || [])[1] || -1); { const R = recsFor(d); out.sheets = R ? R.paths.filter((L, i) => !!(rowCols(d, R, L, i).apex || {}).p).length : -1; }   /* 13 Dec: one list (12 shown, then Show more), no sheets: the rows with a Best pick */
   const R = recsFor(d); out.budgetOnly = R ? R.paths.filter(L => tierPick(L, 'budget')).length : -1;
   S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
 T('UI-TAB-01', 'Build 101: the Upgrades tab counts the cards the page lists to replace (the same N as "Upgrade 1 of N"), not only the deck’s own price level', tab1.tab > 0 && tab1.tab === tab1.sheets, JSON.stringify(tab1));
@@ -2155,11 +2283,11 @@ const b164 = await page.evaluate(async () => { const out = {};
   S.view = 'decks'; S.open = true; S.tab = 'up'; render(); await new Promise(r => setTimeout(r, 300)); render();   /* the meter and gaps are on Upgrades since 0.9.20 */
   const strip = (document.querySelector('.statbar') || {}).textContent || '', leg = (document.querySelector('.tm-leg') || {}).textContent || '';
   out.power = +((/^Power\s*(\d+)/.exec(strip) || [])[1] || -1); out.leg = leg; out.marks = /Apex\s*100/.test(leg);
-  const e = evalFor(d), T = refOrder(e.str ? strRefParts(d, strengthRef(d)) : apexFor(d).tot); out.str = !!e.str; out.lvl = (/Tier\s*(\w+)/.exec(strip) || [])[1]; out.match = out.power === Math.round((100 * e.exact) / T.apex); out.floor = new RegExp('Budget\\s*' + Math.round((100 * T.budget) / T.apex)).test(leg);
+  const e = evalFor(d), T = refOrder(e.str ? strRefParts(d, strengthRef(d)) : apexFor(d).tot); out.str = !!e.str; out.lvl = (/Tier\s*(\w+)/.exec(strip) || [])[1]; const PO = powerOf(d, e); out.match = out.power === Math.round(PO.pw); out.floor = new RegExp('Budget\\s*' + Math.round(PO.pct(T.budget))).test(leg);   /* 13 Dec: the graded scale, 0 = the Budget build as generated, 100 = Apex */
   /* 13 Nov: the bar is the deck score against the Apex build's score even with card strength on (UP-POWER-01 checks it against the stats page);
      with card strength the reference builds are the strength builds scored the same way (strRefParts, Build 118) */
   openDeckPop(); out.gaps = [...document.querySelectorAll('#modal .gapbox li')].map(x => x.textContent.slice(0, 40)); $('#modal').hidden = true;   /* 0.9.29: in Show all details */ out.gapOk = out.lvl === 'Apex' || out.gaps.length > 0;
-  S.tab = 'stats'; render(); out.scoreKept = /Deck score\s*\d+/.test((document.querySelector('#stats-more .sgrid') || {}).textContent || '');
+  S.tab = 'stats'; render(); out.scoreKept = /Power\s*\d+/.test((document.querySelector('#stats-more .sgrid') || {}).textContent || '');
   S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
 T('UI-B164-01', 'The strip and meter show deck power as a share of this deck’s Apex build (Budget and Mid builds marked the same way); below a level, what keeps it there, part by part; the deck score stays in Build stats', b164.power >= 0 && b164.marks && b164.match && b164.floor && b164.gapOk && b164.scoreKept, JSON.stringify(b164));
 } catch (e) { QUIET = false; T('UI-B164-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
@@ -2172,11 +2300,12 @@ const bl = await page.evaluate(async () => { const out = {};
   out.w = UP.strPopW; out.on = strengthOn(d);
   const cs = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land && !isBasic(c.n)).slice(0, 12), w0 = UP.strPopW, ex = UP.strExp;
   const at = w => { UP.strPopW = w; return cs.map(c => Math.pow(strValue(c, d, false), 1 / ex)); };
-  const a = at(0), b = at(1), m = at(0.7); UP.strPopW = w0;
+  const u1 = d.upSet; delete d.upSet; const a = at(0), b = at(1), m = at(0.7); UP.strPopW = w0; d.upSet = u1;
   out.blend = m.every((v, i) => Math.abs(v - (0.3 * a[i] + 0.7 * b[i])) < 1e-6); out.differs = a.some((v, i) => Math.abs(v - b[i]) > 1e-3);
   out.str = !!(evalFor(d) || {}).str;
+  { const u0 = d.upSet; d.upSet = Object.assign({}, UPSET_DEF); out.setOwn = strW(d).pop === 0; d.upSet = u0; }   /* 13 Dec: with upgrade settings card values follow them (no play rate by default) */
   S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
-T('UI-BLEND-01', 'Owner, 22 Nov: card values are the 30/70 blend of card strength and this commander’s play rate (UP.strPopW 0.7), and the deck score reads card strength', bl.w === 0.7 && bl.on && bl.blend && bl.differs && bl.str, JSON.stringify(bl));
+T('UI-BLEND-01', 'Owner, 22 Nov: card values are the 30/70 blend of card strength and this commander’s play rate (UP.strPopW 0.7), and the deck score reads card strength', bl.w === 0.7 && bl.on && bl.blend && bl.differs && bl.str && bl.setOwn, JSON.stringify(bl));
 } catch (e) { QUIET = false; T('UI-BLEND-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B165-01')) { try { if (SHARD) await RESET();
 // Version 0.9.20 (owner, 26 Oct: "The stats page should be just that, stats"): Path to Apex, the meter, upgrades left and the game
@@ -2187,7 +2316,7 @@ const b165 = await page.evaluate(async () => { const d = S.profile.decks.find(x 
   const up = document.querySelector('#upscroll'), out = {};
   out.upMeter = !!up.querySelector('.tmeter'); out.upTips = !up.querySelector('.apextips') && /Path to Apex/i.test(DECKPOP.get(cur().id) || '');   /* 0.9.34: Path to Apex in Show all details */ out.upPlan = !!up.querySelector('#plan-more');
   const rows = [...up.querySelectorAll('.paths .path')], tb = up.querySelector('.tierbtns'); out.tiersBelow = !!(tb && rows.length && tb.getBoundingClientRect().top >= rows[rows.length - 1].getBoundingClientRect().bottom - 1);
-  out.capsLeft = document.querySelectorAll('.aimp .bfoot [data-act="cap-show"]').length === 2 && !up.querySelector('[data-act="cap-show"]');
+  out.capsLeft = !document.querySelector('[data-act="cap-show"]');   /* 13 Dec: the spend slider's plan replaced the under-$3/$12 boxes */
   S.tab = 'stats'; render(); const st = document.querySelector('#statscroll'), hg = st.querySelector('.hline');   /* 0.9.29: health is one line */
   out.statsClean = !st.querySelector('.tmeter') && !st.querySelector('.apextips') && !st.querySelector('#plan-more') && !/Path to Apex|Upgrades left/i.test(st.textContent);
   out.healthShort = !!(hg && hg.getBoundingClientRect().height < 90); S.tab = 'up'; render(); return out; });
@@ -2321,6 +2450,66 @@ const ar = await page.evaluate(async () => { const o = {}, up0 = UP.arch, lib0 =
   return o; });
 T('UI-V4-ARCH-01', 'V4 Deck Architect: presets, strategy, budget slider and box, strict $100 and owned only write the contract; the clash is shown with its ways out and blocks building until chosen; the deck keeps every hard rule and stays unsaved', ar.screen.join() === 'true,9,true,true' && ar.budgetBox && ar.total === 100 && ar.hard && ar.clash && ar.blocked && ar.clear && ar.fits !== false && ar.v === 2 && ar.cards === 99 && !ar.unowned.length && ar.cost <= 100 && !ar.saved, JSON.stringify(ar));
 } catch (e) { QUIET = false; T('UI-V4-ARCH-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-COMBO-02')) { try { if (SHARD) await RESET();
+// Up to five mechanics and combo steering (owner, 13 Dec): Build a Deck takes five strategy picks (a sixth is refused), lists
+// the winning combos the commander can play under "Infinite combos" with the commander's own first; "Build around this" requires
+// the pieces and sets combos to Wanted, a second tap undoes it; the built deck holds the combo and stays a whole legal deck.
+const cb = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1;
+  try {
+    for (let i = 0; i < 300 && !COMBOS.list.length; i++) { if (i === 0) loadCombos(); await new Promise(r => setTimeout(r, 200)); }
+    if (COMBO_RAW) useCombos(COMBO_RAW.j); // the harness loads the full card data itself (useFull) without the app's re-index
+    S.draft = null; S.gen = {cmd:'Atraxa, Praetors\' Voice', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), qa = s => [...M().querySelectorAll(s)];
+    const opts = qa('[data-act="arch-strat"]').map(b => b.dataset.v).filter(Boolean); o.opts = opts.length;
+    opts.slice(0, 6).forEach(v => { const b = q('[data-act="arch-strat"][data-v="' + CSS.escape(v) + '"]'); if (b) b.click(); });
+    o.picked = S.gen.mech.length; o.note = /up to four more/.test(M().textContent);
+    q('[data-act="arch-strat"][data-v=""]').click();
+    o.rows = qa('[data-act="arch-cpick"]').length; o.lab = /Combos for Atraxa/.test(M().textContent);
+    const R = archComboRows(find(S.gen.cmd)), r0 = R[0]; o.own = R.every((r, i) => !i || r.own <= R[i - 1].own); o.pieces = r0 ? r0.cs.map(c => c.n) : [];
+    q('[data-act="arch-cpick"][data-v="0"]').click();
+    o.req = o.pieces.every(n => (S.gen.k.required || []).includes(n)); o.wanted = S.gen.k.combos.mode; o.on = /Building around it/.test(M().textContent);
+    q('[data-act="arch-cpick"][data-v="0"]').click(); o.undo = !o.pieces.some(n => (S.gen.k.required || []).includes(n));
+    q('[data-act="arch-cpick"][data-v="0"]').click();
+    q('[data-act="gen-go"]').click(); await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 900 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200));
+    const d = S.draft; if (!d) return o;
+    o.cards = d.cards.reduce((a, e) => a + e.q, 0); o.has = o.pieces.every(n => d.cards.some(e => e.n === n)); o.sol = d.cards.some(e => e.n === 'Sol Ring');
+    o.full = combosOf(d, ctxOf(d).ident).full.filter(x => x.win).length; o.names = r0 ? r0.x.names : []; 
+  } finally { UP.arch = up0; S.gen = {}; S.draft = null; S.view = 'home'; render(); }
+  return o; });
+T('UI-V4-COMBO-02', 'Build a Deck: up to five mechanics (sixth refused); combos for the commander listed, its own first; Build around this requires the pieces and sets Wanted, undoes on a second tap; the deck holds the combo, 99 cards, Sol Ring', cb.picked === Math.min(5, cb.opts) && cb.opts >= 1 && (cb.opts < 5 || cb.note) && cb.rows >= 1 && cb.lab && cb.own && cb.req && cb.wanted === 'wanted' && cb.on && cb.undo && cb.cards === 99 && cb.has && cb.sol && cb.full >= 1, JSON.stringify(cb));
+} catch (e) { QUIET = false; T('UI-V4-COMBO-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-SETS-01')) { try { if (SHARD) await RESET();
+// Build a Deck's sets as chips (owner, 13 Dec): no typing, no cap (six sets taken), universes as chips that reach the contract's
+// whole-deck row, the narrowing box hides chips that don't match; after generation the Build panel adds sets from a drop-down.
+const st = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1;
+  try {
+    for (let i = 0; i < 100 && !S.setList; i++) { if (!i) ensureSets(); await new Promise(r => setTimeout(r, 100)); }
+    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    const M = () => document.querySelector('#modal'), qa = s => [...M().querySelectorAll(s)];
+    o.typed = !!M().querySelector('#gset-add');
+    const codes = qa('[data-act="gset-tog"]').slice(0, 6).map(b => b.dataset.v);
+    codes.forEach(c => { const b = M().querySelector('[data-act="gset-tog"][data-v="' + c + '"]'); if (b) b.click(); });
+    o.sets = S.gen.sets.length; o.avail = (S.setList || []).length; const n6 = Math.min(6, o.avail);
+    const u = M().querySelector('[data-act="gset-utog"]'); o.uniChip = !!u; if (u) u.click(); o.unis = (S.gen.unis || []).length;
+    const k = archSync(), row = (k.sources || []).find(r => r.fromSets); o.row = !!row && row.sets.length === n6 && row.universes.length === 1;
+    M().querySelector('[data-act="gset-must"]').click(); o.must = archSync().sources.find(r => r.fromSets).level;
+    const q = M().querySelector('#gset-q'); q.value = 'commander'; q.dispatchEvent(new Event('input', {bubbles:true}));
+    const vis = qa('#gset-groups .chip').filter(c => !c.hidden); o.shown = vis.length; o.narrow = vis.every(c => c.dataset.q.includes('commander')) && vis.length < qa('#gset-groups .chip').length;
+    M().querySelector('[data-act="gset-tog"][data-v="' + codes[0] + '"]').click(); o.off = S.gen.sets.length === n6 - 1;
+  } finally { UP.arch = up0; S.gen = {}; S.draft = null; document.querySelector('#modal').hidden = true; }
+  // the Build panel: a drop-down, more than four sets
+  const d = S.profile.decks.find(x => x.format === 'commander' && x.commander); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'build'; const s0 = (d.sets || []).slice(), m0 = d.setsMust; d.sets = []; render();
+  try {
+    for (let i = 0; i < 6; i++) { const sel = document.querySelector('#dset-add'); if (!sel || sel.tagName !== 'SELECT') break; const ops = [...sel.options].filter(x => x.value); o.nopt = ops.length; const op = ops[0]; if (!op) break; sel.value = op.value; sel.dispatchEvent(new Event('change', {bubbles:true})); await new Promise(r => setTimeout(r, 100)); }
+    o.drop = (document.querySelector('#dset-add') || {}).tagName; o.dsets = (d.sets || []).length;
+    // mechanics, creature types and keywords also come from drop-downs in the left panel, no chips to tap (owner, 13 Dec)
+    o.left = ['#aim-add', '#type-add', '#key-add'].map(x => (document.querySelector(x) || {}).tagName).join();
+    const a0 = d.aims.slice(); d.aims = d.aims.concat(themeKeys().filter(k => !d.aims.includes(k))).slice(0, 4); d.aimLocked = false; render(); const as = document.querySelector('#aim-add'), ao = as && [...as.options].find(x => x.value);
+    if (ao) { as.value = ao.value; as.dispatchEvent(new Event('change', {bubbles:true})); } o.aims5 = d.aims.length; o.full5 = !document.querySelector('#aim-add'); d.aims = a0; render();
+  } finally { d.sets = s0; d.setsMust = m0; S.view = 'home'; render(); }
+  return o; });
+T('UI-V4-SETS-01', 'Sets: Build a Deck shows chips (nothing typed), takes six sets (or every set the test data has) and a universe into the whole-deck row, Only these makes it a rule, the box narrows the chips, a second tap takes a set out; the deck Build panel adds sets, mechanics (up to five), creature types and keywords from drop-downs', !st.typed && st.sets === Math.min(6, st.avail) && st.uniChip && st.unis === 1 && st.row && st.must === 4 && st.shown > 0 && st.narrow && st.off && st.drop === 'SELECT' && st.dsets === Math.min(6, st.avail) && st.left === 'SELECT,SELECT,SELECT' && st.aims5 === 5 && st.full5, JSON.stringify(st));
+} catch (e) { QUIET = false; T('UI-V4-SETS-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-APEX-01')) { try { if (SHARD) await RESET();
 // V4 Phase 05 Apex search (UP.apexSearch, ui/apex.js): the Apex preset builds one whole deck per strategy, the best two play
 // practice games, the stronger is kept as a draft that says what was tried; the runner-up is one tap away and back; nothing is

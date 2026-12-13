@@ -550,6 +550,15 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'regen':
       openRegen();
       return;
+    case 'deck-regen-go': // the Regenerate whole deck warning was the question: build at once (no second confirm)
+      $('#modal').hidden = true;
+      return handleAct('build-gen', v, n);
+    case 'deck-gen-first': // an empty deck's Generate this deck (Build panel foot): its cards chosen from the panel's settings
+      if (d && !d.cards.length) setupGo(d);
+      return;
+    case 'deck-regen':
+      openDeckRegen();
+      return;
     case 'plan-regen': {
       if (!d || !d.plan) return;
       const room = Math.max(0, planNeed(d) - d.cards.reduce((a, e) => a + e.q, 0));
@@ -859,6 +868,8 @@ function handleAct(act, v, n, pArg, cutArg) {
       break;
     case 'build-custom':
       d.custom = true;
+      (S.bsec || (S.bsec = {})).mech = true; // Change mechanics opens on the mechanics
+      if (isNarrow()) S.tab = 'build';
       break;
     case 'mech-info':
       openMech(v);
@@ -867,7 +878,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       openMechList();
       return;
     case 'mech-add':
-      if (!d || d.aimLocked || d.aims.includes(v) || d.aims.length >= 5) return;
+      if (!d || d.aimLocked || d.aims.includes(v) || d.aims.length >= AIM_PICK_MAX) return;
       d.aimAuto = false;
       aimsChanged(d);
       d.aims.push(v);
@@ -1124,9 +1135,13 @@ function handleAct(act, v, n, pArg, cutArg) {
       toast('Made ' + list.length + ' swap' + (list.length === 1 ? '' : 's') + ' using cards under $' + TIERS[v].cap + ' each.');
       break;
     }
+    case 'spend-apply': // the spend plan's upgrades (ui/deck.js): the Apex pick on each of its rows
     case 'swap-all': {
+      const only = act === 'spend-apply' ? new Set((S.spendPlan && S.spendPlan.id === d.id && S.spendPlan.cuts) || []) : null;
+      if (only) v = 'apex';
       const R = recsFor(d),
         list = R.paths
+          .filter(L => !only || only.has(L.cut))
           .map(L => ({L, p: v === 'free' ? L.opts.free : tierPick(L, v)}))
           .filter(x => x.p && !x.p.pc && entryOf(d, x.p.cut) && !entryOf(d, x.p.add)); // Players' choice picks are made one at a time
       const bad = validatePackage(
@@ -1152,7 +1167,7 @@ function handleAct(act, v, n, pArg, cutArg) {
         doSwap(d, x.p, top ? TIER_KEYS.length : Math.max(0, TIER_KEYS.indexOf(x.p.t) + 1));
       });
       toast(
-        'Made ' + list.length + ' ' + (v === 'free' ? 'free' : TIERS[v].label) + ' swap' + (list.length === 1 ? '' : 's') + '.'
+        only ? 'Made the ' + list.length + ' upgrade' + (list.length === 1 ? '' : 's') + ' in your spend plan.' : 'Made ' + list.length + ' ' + (v === 'free' ? 'free' : TIERS[v].label) + ' swap' + (list.length === 1 ? '' : 's') + '.'
       );
       break;
     }
@@ -1755,6 +1770,13 @@ function handleAct(act, v, n, pArg, cutArg) {
       d.stick = !d.stick;
       toast(d.stick ? 'Upgrades now stick to the theme. Working them out again…' : 'Upgrades pick the strongest cards again.');
       break;
+    case 'upset-reset':
+      if (!d) return;
+      d.upSet = Object.assign({}, UPSET_DEF);
+      d.stick = false;
+      d.themeFirst = UPSET_DEF.theme >= 1;
+      toast('Upgrade settings back to their defaults. Working the upgrades out again…');
+      break;
     case 'buy-refresh':
       if (!d) return;
       delete d.buySnap;
@@ -1762,9 +1784,42 @@ function handleAct(act, v, n, pArg, cutArg) {
       break;
     case 'gset-rm':
       S.gen.sets.splice(+v, 1);
-      if (!S.gen.sets.length) S.gen.setsMust = false;
+      if (!S.gen.sets.length && !(S.gen.unis || []).length) S.gen.setsMust = false;
       openGenerate();
       return;
+    case 'gset-tog': {
+      // Build a Deck's set chips: tap to add, tap again to take out; no cap (owner, 13 Dec)
+      const L = S.gen.sets || (S.gen.sets = []),
+        i = L.indexOf(v);
+      if (i >= 0) L.splice(i, 1);
+      else {
+        L.push(v);
+        loadSetCards([v]);
+      }
+      if (!L.length && !(S.gen.unis || []).length) S.gen.setsMust = false;
+      openGenerate();
+      return;
+    }
+    case 'gset-utog': {
+      const L = S.gen.unis || (S.gen.unis = []),
+        i = L.indexOf(v);
+      if (i >= 0) L.splice(i, 1);
+      else L.push(v);
+      if (!L.length && !(S.gen.sets || []).length) S.gen.setsMust = false;
+      openGenerate();
+      return;
+    }
+    case 'gset-urm':
+      (S.gen.unis || []).splice(+v, 1);
+      if (!(S.gen.unis || []).length && !(S.gen.sets || []).length) S.gen.setsMust = false;
+      openGenerate();
+      return;
+    case 'gset-grp': {
+      // a group opened or closed: remembered for the next redraw (the browser opens it itself)
+      const o = S.setOpen || (S.setOpen = {new: true});
+      o[v] = !o[v];
+      return;
+    }
     case 'gset-must':
       S.gen.setsMust = !S.gen.setsMust;
       openGenerate();
@@ -1943,7 +1998,7 @@ function handleAct(act, v, n, pArg, cutArg) {
         i = g.mech.indexOf(v);
       g.warn = '';
       if (i >= 0) g.mech.splice(i, 1);
-      else if (g.mech.length >= 3) g.warn = 'Up to three mechanics. Tap one you picked to remove it first.';
+      else if (g.mech.length >= AIM_PICK_MAX) g.warn = 'Up to five mechanics. Tap one you picked to remove it first.';
       else g.mech.push(v);
       if (g.best && g.mech.length) {
         g.best = false;
@@ -1992,7 +2047,7 @@ function handleAct(act, v, n, pArg, cutArg) {
                 player: g.player || '',
                 budget: genBudget(!!g.cmdOwned)
               },
-              UP.arch ? {contract: archSync(), recipeFrom: g.recipe ? g.recipe.id : ''} : {},
+              UP.arch ? {contract: archSync(), recipeFrom: g.recipe ? g.recipe.id : '', themeFirst: archThemeLv(g) >= 1, upSet: {theme: archThemeLv(g)}} : {},
               sets.length ? {sets, setsMust: must} : {},
               aims.length ? {aims} : {}
             )
@@ -2017,6 +2072,101 @@ function handleAct(act, v, n, pArg, cutArg) {
       } else openFixSoon([v]);
       return;
     }
+    case 'slots-fill': { // the Open slots box's best fits (ui/deck.js openSlotsHtml)
+      const P = S.slotPicks;
+      if (!d || !P || P.id !== d.id || !P.n.length) return;
+      let k = 0;
+      P.n.forEach(n => {
+        const en = entryOf(d, n);
+        if (find(n) && !(en && en.q >= copyLimit(d, find(n)))) (addCard(d, n, 1), k++);
+      });
+      toast('Added ' + k + ' card' + (k === 1 ? '' : 's') + ' to the open slots.');
+      break;
+    }
+    case 'plan-lean': { // an emerging plan becomes one of the deck's plans (ui/deck.js planShiftHtml)
+      if (!d || !v) return;
+      d.aimAuto = false;
+      aimsChanged(d);
+      const cap = typeof AIM_PICK_MAX !== 'undefined' ? AIM_PICK_MAX : 3;
+      if (!d.aims.includes(v)) {
+        if (d.aims.length >= cap) {
+          // the weakest named plan (fewest cards) makes room
+          const C = planCounts(d);
+          let w = 0;
+          d.aims.forEach((a, i) => ((C[a] || 0) < (C[d.aims[w]] || 0) ? (w = i) : 0));
+          d.aims.splice(w, 1);
+        }
+        d.aims.push(v);
+      }
+      d.planSeen = {at: Date.now(), c: planCounts(d)};
+      touch();
+      render();
+      openPlanTrim(d, d.aims, 'Leaning into ' + aimLabel(v, ctxOf(d).tribe), 'It is now one of the deck’s plans, and its upgrades follow it. These cards serve none of the deck’s plans and do no job every deck needs; cut the ones you don’t want.');
+      return;
+    }
+    case 'plan-trim': // keep the deck's plan: the cards of the new plan that serve none of the deck's own
+      if (!d || !v) return;
+      openPlanTrim(d, d.aims, 'Keep your plan', 'These cards serve none of the deck’s plans (' + d.aims.map(a => esc(aimLabel(a, ctxOf(d).tribe))).join(', ') + ') and do no job every deck needs. Cut them to stay on plan.');
+      return;
+    case 'plan-dismiss':
+      if (!d || !v) return;
+      (d.planDismissed = d.planDismissed || []).push(v);
+      break;
+    case 'plan-drop':
+      if (!d || !v) return;
+      d.aimAuto = false;
+      aimsChanged(d);
+      d.aims = d.aims.filter(a => a !== v);
+      d.planSeen = {at: Date.now(), c: planCounts(d)};
+      toast(aimLabel(v, ctxOf(d).tribe) + ' is no longer one of the deck’s plans.');
+      break;
+    case 'plan-cut':
+    case 'plan-cut-all': {
+      const P = S.planTrim;
+      if (!d || !P || P.id !== d.id) return;
+      const L = act === 'plan-cut' ? [n] : P.n.filter(x => hasCard(d, x));
+      L.forEach(x => cutCard(d, x, 1));
+      P.n = P.n.filter(x => !L.includes(x));
+      toast('Cut ' + L.length + ' card' + (L.length === 1 ? '' : 's') + '. The Upgrades tab suggests on-plan cards for the open slots.');
+      touch();
+      render();
+      if (P.n.length) openPlanTrim(d, d.aims, 'Keep your plan', 'These cards serve none of the deck’s plans and do no job every deck needs.');
+      else $('#modal').hidden = true;
+      return;
+    }
+    case 'h-guide': // every card that fixes one health alert, and other ways around it (owner, 12 Dec)
+      openHealthGuide(v);
+      return;
+    case 'guide-cut':
+      if (S.guide) {
+        S.guide.cut = n;
+        document.querySelectorAll('#modal [data-act="guide-cut"]').forEach(b => b.classList.toggle('gold', b.dataset.n === n));
+      }
+      return;
+    case 'guide-swap': {
+      const g = S.guide;
+      if (!d || !g || !g.cut) return;
+      if (fixApply(d, [{cut: g.cut, add: n, q: 1}])) toast('Swapped ' + g.cut + ' for ' + n + ' (' + g.key + ').');
+      render();
+      setTimeout(() => {
+        const H = deckHealth(d, analyze(d), evalFor(d)).find(x => x.k === g.key);
+        if (H && H.s !== 'good') openHealthGuide(g.key);
+        else {
+          toast(g.key + ' is fixed.');
+          openDeckPop('health');
+        }
+      }, 0);
+      return;
+    }
+    case 'guide-back':
+      openDeckPop('health');
+      return;
+    case 'explain':
+      openExplain(v);
+      return;
+    case 'explain-back':
+      openDeckPop();
+      return;
     case 'h-ignore':
       if (!d) return;
       if (S.deckPop && !$('#modal').hidden && !S.fixKeys) setTimeout(() => openDeckPop('health'), 0);
@@ -2350,6 +2500,7 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'theme-first':
       if (!d) return;
       d.themeFirst = !d.themeFirst;
+      if (d.upSet) (d.upSet = Object.assign({}, d.upSet, {theme: d.themeFirst ? Math.max(1, +d.upSet.theme || 0) : 0, v: 2})), (d.stick = d.upSet.theme === 4);
       toast(
         d.themeFirst
           ? 'Theme first is on: on-theme cards are preferred in this deck’s upgrades and builds.'
@@ -2493,6 +2644,21 @@ let st = 0;
 document.addEventListener('input', ev => {
   const t = ev.target,
     d = cur();
+  if (/^upset-/.test(t.id || '')) {
+    upSetLive(t);
+    return;
+  }
+  if (t.id === 'gset-q') {
+    setChipsFilter(t); // Build a Deck's set chips: narrow the list in place
+    return;
+  }
+  if (t.classList && t.classList.contains('archsl')) {
+    const labs = JSON.parse(t.dataset.labs || '[]'),
+      o = t.parentNode.querySelector('output');
+    if (o) o.textContent = labs[+t.value] || '';
+    t.setAttribute('aria-valuetext', labs[+t.value] || '');
+    return;
+  }
   if (t.id === 'deck-q') {
     S.deckQ = t.value;
     const el = $('#rows'),
@@ -2533,6 +2699,15 @@ document.addEventListener('change', ev => {
   UNDO.label = 'change ' + ((ev.target.getAttribute && (ev.target.getAttribute('aria-label') || ev.target.id)) || 'setting');
   const t = ev.target,
     d = cur();
+  if (/^upset-/.test(t.id || '')) {
+    upSetChange(d, t.id, t.value); // upgrade settings sliders (ui/views.js)
+    return;
+  }
+  if (t.classList && t.classList.contains('archsl')) {
+    const vals = JSON.parse(t.dataset.vals || '[]');
+    handleAct(t.dataset.act, vals[+t.value]); // a Deck Architect slider (ui/architect.js archScale)
+    return;
+  }
   if (t.tagName === 'SELECT' && t.dataset && t.dataset.act) {
     handleAct(t.dataset.act, t.value);
     return;
@@ -2576,6 +2751,7 @@ document.addEventListener('change', ev => {
     S.profile.name = t.value.trim() || 'Planeswalker';
     touch();
   } else if (t.id === 'aim-add' && t.value && d) {
+    if (d.aimLocked || d.aims.includes(t.value) || d.aims.length >= AIM_PICK_MAX) return;
     d.aimAuto = false;
     aimsChanged(d);
     d.aims.push(t.value);
@@ -2656,6 +2832,7 @@ document.addEventListener(
     if (ev.target && ev.target.id === 'plan-chains') S.chainsOpen = ev.target.open;
     if (ev.target && ev.target.id === 'stats-more') S.statsOpen = ev.target.open;
     if (ev.target && ev.target.id === 'dmeta') S.dmetaOpen = ev.target.open;
+    if (ev.target && ev.target.id === 'dinfo') S.dinfoOpen = ev.target.open;
     if (ev.target && ev.target.id && ev.target.id.startsWith('bs-'))
       (S.bsec || (S.bsec = {}))[ev.target.id.slice(3)] = ev.target.open;
     if (ev.target && ev.target.id === 'practice' && S.pracOpen !== ev.target.open) {
@@ -2774,8 +2951,10 @@ document.addEventListener('visibilitychange', () => {
       persist();
       pushDeckEdits(); // linked to an online profile: the edits go up as the app is put away, deck open or not (owner, 2 Nov)
     }
-  }
+    syncAwayAt = Date.now();
+  } else syncDeckPage(); // back after a while: the other devices' changes come in (owner, 13 Dec)
 });
+addEventListener('load', () => setTimeout(syncDeckPage, 400)); // opening the Deck Builder pulls in the other devices' changes
 
 // Back (owner, 1 Nov): every page and tab change is a history entry, so the Back button and the browser or phone back gesture
 // return to where the player came from. Going back also closes an open pop-up.

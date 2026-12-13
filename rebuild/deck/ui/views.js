@@ -48,7 +48,7 @@ function navHtml() {
     label +
     '</span></button>';
   $('#nav-l').innerHTML =
-    '<button data-act="cc-home" class="cc-home" aria-label="Commander Companion home"><img src="../assets/img/ui/home.png" alt="Home"></button>' +
+    '<button data-act="cc-home" class="cc-home" aria-label="Commander Companion home"><img src="../assets/img/ui/home.webp" alt="Home"></button>' +
     // the app home's names; narrow screens drop only "a Deck" and "Card" (Phase 15: "Decks" and "Buy" read as other things)
     b('deck', 'Build<span class="xs-hide md-hide">&nbsp;a&nbsp;Deck</span>', 'Build a deck') +
     b('decks', 'My Decks', 'My decks') +   // may take two lines on an upright phone
@@ -169,17 +169,22 @@ function viewDecks() {
     const A = analyze(od),
       isDraft = od === S.draft,
       narrow = isNarrow();
-    let tab = S.tab || (isDraft && od.cards.length ? 'review' : narrow && !isAimed(od) ? 'build' : 'list');
+    let tab = S.tab || (narrow && !isAimed(od) ? 'build' : 'list');
     if (!narrow && tab === 'build') tab = 'list';
-    const canReview = isDraft || rvUnfinished(od); // V4 Deck Review: unsaved (proposed) decks and decks saved as unfinished
-    if (tab === 'review' && !canReview) tab = 'list';
+    // the per-card Review tab is gone (owner, 12 Dec: "Reviewing each card sucks. Remove that function"); a new deck opens on
+    // its Decklist and Confirm & Save saves it as it is
+    const canReview = false;
+    if (tab === 'review') tab = 'list';
+    // every Commander deck on this page has upgrade settings (engine/strength.js upSetOf), set in its Build panel
+    // a deck from before them starts where its Theme first switch was (off = Best overall)
+    if (od.format === 'commander' && od.commander && !od.upSet && typeof UPSET_DEF !== 'undefined') od.upSet = Object.assign({}, UPSET_DEF, {theme: od.themeFirst ? UPSET_DEF.theme : 0});
     const hasPlan = od.plan && od.plan.length,
       R = isAimed(od) && !hasPlan ? recsFor(od) : null,
       // no number while the page still says "Thinking…" (score check or whole-card search running): it lists no card yet
       nUp = hasPlan ? od.plan.length : R && !R.pending && !(R.pool && !R.poolDone) ? upCardCount(R, od) : 0;
     const build = aimPanel(od, A.ctx)
       .replace('<section class="panel aimp">', '<section class="panel aimp"><div class="scroll" id="bscroll" data-keep>')
-      .replace(/<\/section>$/, '</div>' + buildFoot(od) + '</section>');
+      .replace(/<\/section>$/, upSetHtml(od, 'build') + '</div>' + buildFoot(od) + '</section>');
     const tb = (k, label, cls) =>
       '<button class="tab' +
       (tab === k ? ' on' : '') +
@@ -336,7 +341,7 @@ function viewDecks() {
         (d.example ? '<span class="chip">Example</span>' : '') +
         (rvUnfinished(d) ? '<span class="chip warn" title="Saved before it was a complete legal deck">Unfinished</span>' : '') +
         '</div></div></button>' +
-        (rvUnfinished(d) ? '<button class="btn sm pri" data-act="rv-finish" data-v="' + d.id + '">Finish review</button>' : '') +
+        (rvUnfinished(d) ? '<button class="btn sm pri" data-act="rv-finish" data-v="' + d.id + '">Finish deck</button>' : '') +
         '<button class="btn sm danger" data-act="del-deck" data-v="' +
         d.id +
         '">' +
@@ -507,7 +512,7 @@ function openMechList() {
       '</span></button>' +
       (i >= 0
         ? '<span class="chip gold">In your build · ' + (i + 1) + '</span>'
-        : lock || d.aims.length >= 5
+        : lock || d.aims.length >= AIM_PICK_MAX
           ? ''
           : '<button class="btn sm" data-act="mech-add" data-v="' + esc(a) + '">Add</button>') +
       '</div>'
@@ -545,18 +550,23 @@ function metaBox(d) {
 }
 // Regenerate upgrades sits at the foot of the Build panel (it rebuilds the suggestions from these settings; the deck's cards stay).
 // The best decks with every new card under $3 and $12 sit here too (owner, 25 Oct: moved from the Upgrades tab).
+// (12 Dec: the best decks under $3 and $12 gave way to the upgrade settings' price slider, upSetHtml.)
 function buildFoot(d) {
-  if (!(isAimed(d) && d.cards.length && !(d.plan && d.plan.length))) return '';
-  let caps = '';
-  if (d.format === 'commander')
-    try {
-      const R = recsFor(d);
-      if (R && !R.pending && (!R.pool || R.poolDone) && R.paths.length) caps = ['budget', 'mid'].map(t => capBox(d, t)).join('');
-    } catch (e) {}
+  if (d.plan && d.plan.length) return '';
+  // nothing built yet: generate it for the first time (the set-up's Design step, setupGo)
+  if (!d.cards.length)
+    return isAimed(d) || (d.format === 'commander' && find(d.commander))
+      ? '<div class="bfoot"><button class="btn pri" data-act="deck-gen-first" title="Choose every card from these settings">Generate this deck</button></div>'
+      : '';
+  if (!isAimed(d)) return '';
   return (
     '<div class="bfoot">' +
-    caps +
-    '<button class="btn pri" data-act="regen" title="Weigh every upgrade again from these settings; the cards in your deck stay as they are">Regenerate upgrades</button></div>'
+    // the two ways to start again, each with a warning first (owner, 12 Dec)
+    '<button class="btn pri" data-act="regen" title="Weigh every upgrade again from these settings; the cards in your deck stay as they are">Regenerate upgrades</button>' +
+    (d.format === 'commander' && find(d.commander)
+      ? '<button class="btn" data-act="deck-regen" title="Build a whole new deck from these settings; this deck stays as it is">Regenerate whole deck</button>'
+      : '') +
+    '</div>'
   );
 }
 // Customised Build panel sections fold into one-line headers that always show their settings (Build 133); a section that still
@@ -579,7 +589,9 @@ function bsec(key, lab, sum, def) {
   );
 }
 function aimPanel(d, ctx) {
-  if (d.auto && !d.custom && isAimed(d)) {
+  // (owner, 12 Dec: "Once generated all of the deck's modifiers should be on the left side of the screen and they should be
+  // editable"): every deck shows the full Build panel; this short summary is kept only for a deck with no commander page
+  if (d.auto && !d.custom && isAimed(d) && d.format !== 'commander') {
     return (
       '<section class="panel aimp"><div class="ph"><h2>Build</h2><small>' +
       (d.auto === 'precon' ? 'Precon theme' : 'Set from the commander') +
@@ -618,8 +630,10 @@ function aimPanel(d, ctx) {
       (d.auto === 'precon'
         ? 'This precon already has a theme, so its upgrade paths are ready below.'
         : 'The build was set from what this commander does, so its upgrade paths are ready below.') +
-      ' Change the mechanics, their order or the color focus only if you want to take the deck somewhere else.</p>' +
-      '<div class="row"><button class="btn" data-act="build-custom">Customize the build</button></div></section>'
+      ' Change them any time: the upgrades follow at once.</p>' +
+      // changing a generated deck's mechanics is one obvious button (owner, 12 Dec: "Changing a deck's mechanics should be easy after
+      // you have generated a deck")
+      '<div class="row"><button class="btn pri" data-act="build-custom">Change mechanics</button></div></section>'
     );
   }
   const lock = d.aimLocked,
@@ -635,11 +649,7 @@ function aimPanel(d, ctx) {
     '">' +
     SVG.lock +
     '</button></div>';
-  h +=
-    '<div class="grp"><label class="lab" for="deck-name">Deck name</label><input type="text" id="deck-name" value="' +
-    esc(d.name) +
-    '" maxlength="60"></div>' +
-    metaBox(d);
+  // the deck's name, player, folder and tags are on its Decklist tab (deckInfoHtml): this panel only builds the deck (owner, 13 Dec)
   h +=
     bsec('fmt', 'Format', d.format === 'commander' ? 'Commander' : 'Standard', false) +
     '<div class="seg">' +
@@ -752,7 +762,20 @@ function aimPanel(d, ctx) {
   {
     const own =
       ctx.cmd && EDH.key === ctx.cmd.n ? (EDH.tags || []).filter(t => !d.aims.includes('edh:' + t.slug)).slice(0, 12) : [];
-    if (!lock && d.aims.length < 5) h += '<button class="btn" data-act="mech-list">+ Add a mechanic…</button>';
+    // after generation the left panel adds mechanics from a drop-down (owner, 13 Dec: "The chips to tap for sets and modifiers
+    // should only be seen during deck generation other times they should be in a dropdown in the left window"); the full list
+    // with what each one means is one tap away
+    if (!lock && d.aims.length < AIM_PICK_MAX) {
+      const opt = (a, lab) => (d.aims.includes(a) ? '' : '<option value="' + esc(a) + '">' + esc(lab) + '</option>'),
+        grp = (lab, o) => (o ? '<optgroup label="' + esc(lab) + '">' + o + '</optgroup>' : ''),
+        pl = typeof planList === 'function' ? planList(d).map(x => 'plan:' + x.id) : [];
+      h +=
+        '<div class="row"><select id="aim-add" aria-label="Add a mechanic" style="flex:1 1 160px;min-width:0;width:auto"><option value="">+ Add a mechanic…</option>' +
+        grp(ctx.cmd ? ctx.cmd.n.split(',')[0] + '’s (how players build it)' : '', (ctx.cmd && EDH.key === ctx.cmd.n ? (EDH.tags || []).slice(0, 12) : []).map(t => opt('edh:' + t.slug, t.label)).join('')) +
+        grp('Game plans in your cards', pl.map(a => opt(a, aimLabel(a))).join('')) +
+        grp('Other mechanics', themeKeys().map(k => opt(k, THEMES[k].label)).join('')) +
+        '</select><button class="btn sm" data-act="mech-list">What they mean</button></div>';
+    }
     if (d.aims.some(isEdhAim))
       h +=
         '<p class="note" style="margin:0">' +
@@ -798,13 +821,14 @@ function aimPanel(d, ctx) {
       ty
         .map((t, i) => '<button class="chip gold" data-act="type-rm" data-v="' + i + '"' + dis + '>' + esc(t) + ' ×</button>')
         .join('') +
-      (lock || ty.length >= 4
+      (lock
         ? ''
-        : '<input type="search" id="type-add" list="ctype-list" placeholder="+ Creature type…" autocomplete="off" style="flex:1 1 130px;min-width:0;width:auto"><datalist id="ctype-list">' +
+        : '<select id="type-add" aria-label="Add a creature type" style="flex:1 1 130px;min-width:0;width:auto"><option value="">+ Creature type…</option>' +
           creatureTypes()
-            .map(t => '<option value="' + esc(t) + '">')
+            .filter(t => !ty.includes(t))
+            .map(t => '<option value="' + esc(t) + '">' + esc(t) + '</option>')
             .join('') +
-          '</datalist>') +
+          '</select>') +
       (ty.length ? tog('types-must', d.typesMust, 'Preferred', 'Creatures must match') : '') +
       '</div>' +
       '<div class="row">' +
@@ -820,7 +844,7 @@ function aimPanel(d, ctx) {
             ' ×</button>'
         )
         .join('') +
-      (lock || ky.length >= 4
+      (lock
         ? ''
         : '<select id="key-add" aria-label="Add a keyword" style="flex:1 1 130px;min-width:0;width:auto"><option value="">+ Keyword or effect…</option>' +
           Object.keys(KEYWORDS)
@@ -889,17 +913,7 @@ function aimPanel(d, ctx) {
         : 'Pick one to three colors. Every card must fit inside them.') +
       '</p>';
   h += '</details>';
-  if (d.format === 'commander' && ctx.cmd && aimed)
-    h +=
-      bsec('gen', 'Generate', 'A full 100-card build from these settings, in a new deck', false) +
-      '<div class="row"><button class="btn pri" data-act="build-gen">Generate a build with these settings</button></div><p class="note" style="margin:0">Designs a full 100-card build for ' +
-      esc(ctx.cmd.n.split(',')[0]) +
-      (ctx.par ? ' and ' + esc(ctx.par.n.split(',')[0]) : '') +
-      ' from the mechanics above, in their order, and your filters and colors, at the ' +
-      TIERS[S.gen.tier || 'apex'].label +
-      ' price level, straight into a new deck. This one stays as it is. Cards you hold here are kept.</p>' +
-      themeFirstToggle(d, lock ? dis : '') +
-      '</details>';
+  // Generate a new build moved to the foot of the panel as Regenerate whole deck (buildFoot), with a warning first (12 Dec)
   h +=
     '<div class="row"><span class="chip ' +
     (aimed ? 'good' : 'warn') +
@@ -1403,8 +1417,19 @@ function upCardCount(R, d) {
   });
   return n;
 }
+// the deck's name, player, folder and tags (moved from the Build panel, owner 13 Dec: the left panel is only about building)
+function deckInfoHtml(d) {
+  return (
+    '<details class="grp dmeta" id="dinfo"' + (S.dinfoOpen ? ' open' : '') + '><summary><span class="lab" style="margin:0">Name, player, folder and tags</span></summary>' +
+    '<div class="grp"><label class="lab" for="deck-name">Deck name</label><input type="text" id="deck-name" value="' + esc(d.name) + '" maxlength="60"></div>' +
+    playerSel('deck-player', playerOf(d)) +
+    orgBox(d) +
+    '</details>'
+  );
+}
 function listPanel(d, A) {
   return (
+    deckInfoHtml(d) +
     '<div class="row"><span class="lab" style="flex:1;white-space:nowrap">' +
     deckStat(d, A) +
     '</span><button class="btn sm" data-act="buy-addall">Add all to buy list</button><button class="btn sm" data-act="list-all">View all</button></div>' +
@@ -1788,13 +1813,13 @@ function openRegen() {
   S.modalCard = null;
   const n = Object.keys(d.recP || {}).length;
   $('#modal').innerHTML =
-    '<div class="panel" role="dialog" aria-label="Regenerate picks"><div class="ph"><h2>Regenerate picks?</h2><small>' +
+    '<div class="panel" role="dialog" aria-label="Regenerate upgrades"><div class="ph"><h2>Regenerate upgrades?</h2><small>' +
     esc(d.name) +
     '</small><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
-    '<p class="note" style="margin:0">This fetches the latest data and builds the list again from scratch' +
+    '<p class="note" style="margin:0"><b>The upgrade list is worked out again</b> from the settings on the left. This fetches the latest data and builds the list again from scratch' +
     (n ? ', and releases the ' + n + ' alternative' + (n === 1 ? '' : 's') + ' you chose' : '') +
     '. Cards in your deck, your collection, cards you ruled out and your swap history stay as they are. You can undo it.</p>' +
-    '<div class="row"><button class="btn pri" data-act="regen-go">Regenerate</button><button class="btn" data-act="close">Cancel</button></div></div>';
+    '<div class="row"><button class="btn pri" data-act="regen-go">Yes, regenerate upgrades</button><button class="btn" data-act="close">Cancel</button></div></div>';
   $('#modal').hidden = false;
 }
 async function doRegen() {
@@ -1811,7 +1836,7 @@ async function doRegen() {
   d.recPrev = d.recP || {};
   d.recP = {};
   d.regenAt = new Date().toISOString().slice(0, 10);
-  refUnpin(d); // the power bar's reference builds are worked out again from the deck as it is now (UP.fixRef)
+  refUnpin(d); // the power bar's reference builds are worked out again from the deck as it is now
   recDrop(d); // the saved list is not used again
   let fresh = false;
   if (c) {
@@ -1883,5 +1908,110 @@ async function doRegen() {
       : '') +
     '</div>' +
     '<div class="row"><button class="btn pri" data-act="close">Keep the new picks</button><button class="btn" data-act="regen-undo">Undo</button></div></div>';
+  $('#modal').hidden = false;
+}
+
+// Upgrade settings (owner, 12 Dec: "Turning on and off these settings needs to be obvious and builds should only have one area
+// for adjustment"; "we should have sliders for this stuff"; "if a player wants to put $50 into their deck. It should tell them
+// where the most efficient $50 would be"): sliders at the top of the deck's Build panel on the left, with every other modifier of the deck; the Upgrades tab shows what they buy. Each says in words what its position does. Engine side: engine/strength.js upSetOf / strW / upMaxOk.
+const UPSET_PRICES = [1, 2, 3, 5, 8, 12, 20, 30, 50, 100, null],
+  UPSET_SPEND = [0, 10, 25, 50, 75, 100, 150, 200, 300, 500, 1000, null],
+  UPSET_POP_LAB = ['Card strength only', 'Mostly card strength', 'Half and half', 'Mostly what players run', 'What players run'],
+  UPSET_THEME_LAB = ['Best overall', 'Lean on theme', 'Creatures on theme', 'Mostly on theme', 'On theme'],
+  // Stay on theme, five notches (owner, 13 Dec: three named stops, "Put 5 notches on the slider"): the level stored in
+  // d.upSet.theme (0-4) and what each one does; the rules are engine/library.js themeLockOf
+  THEME_STOPS = [
+    [0, 'Best overall', 'The strongest cards for this deck; the theme is ignored.'],
+    [1, 'Lean on theme', 'On-theme cards are preferred, a little below the strongest cards from any set.'],
+    [2, 'Creatures on theme', 'Every creature fits the commander’s theme; the other cards are the strongest for the deck.'],
+    [3, 'Mostly on theme', 'Every card fits the theme except ramp, card draw, removal and board wipes, which can be the strongest from any set.'],
+    [4, 'On theme', 'Every card fits the theme, like a packaged precon: the best on-theme version of this deck rather than the most competitive one.']
+  ];
+const THEME_KEEP = ' Lands, Sol Ring and Arcane Signet always stay, and a health problem no on-theme card fixes is fixed with the best card from outside the theme.';
+const themeStop = v => Math.max(0, Math.min(4, Math.round(+v || 0)));
+function upSetPricePos(max) {
+  if (max == null) return UPSET_PRICES.length - 1;
+  let i = UPSET_PRICES.findIndex(v => v != null && v >= max);
+  return i < 0 ? UPSET_PRICES.length - 1 : i;
+}
+// part 'up' (the Upgrades tab): what to spend and the most a new card may cost; part 'build' (the Build panel on the left, owner,
+// 13 Dec: "I want the left panel in the deck editor to always be about regenerating or generating a deck for the first time"):
+// Stay on theme, which steers both the builds and the upgrades
+function upSetHtml(d, part) {
+  const u = typeof upSetOf === 'function' && upSetOf(d);
+  if (!u || d.format !== 'commander' || (d.plan && d.plan.length)) return '';
+  const pos = upSetPricePos(u.max),
+    spos = u.spend == null ? UPSET_SPEND.length - 1 : Math.max(0, UPSET_SPEND.findIndex(v => v != null && v >= u.spend)),
+    // compact (fits an iPad with the other sections folded): the label and its value on one line, the slider under it; what
+    // each one does is in the ? pop-up, and the note only when the setting is not the default
+    slider = (id, label, val, max, text, note) =>
+      '<div class="upset-row"><div class="row" style="justify-content:space-between;gap:6px"><label class="lab" for="' + id + '" style="margin:0">' + label + '</label>' +
+      '<output for="' + id + '" class="upset-val">' + esc(text) + '</output></div>' +
+      '<input type="range" id="' + id + '" min="0" max="' + max + '" step="1" value="' + val + '" aria-valuetext="' + esc(text) + '" style="width:100%;accent-color:var(--pal-primary)">' +
+      (note ? '<p class="note" style="margin:0">' + note + '</p>' : '') + '</div>';
+  // short (owner, 12 Dec: "All panels are to be simplified with each function having deeper explanation in a pop up"): one line
+  // under each slider, the rest behind the ? button (ui/upgrades.js EXPLAIN.upset)
+  if (part === 'build')
+    return (
+      '<div class="grp upset" id="upset-build" role="group" aria-label="Stay on theme">' +
+      (themeCtx(d).fam.size || themeCtx(d).types.size
+        ? slider('upset-theme', 'Stay on theme', themeStop(u.theme), 4, THEME_STOPS[themeStop(u.theme)][1], THEME_STOPS[themeStop(u.theme)][2] + (u.theme >= 2 ? THEME_KEEP : '') + ' Steers the next build and the upgrades.')
+        : '<p class="note" style="margin:0">Stay on theme: ' + esc(find(d.commander) ? find(d.commander).n.split(',')[0] : 'This commander') + ' has no set family or creature type to build a theme on, so the strongest cards are used.</p>') +
+      '</div>'
+    );
+  const defU = u.max == null && u.spend == null;
+  return (
+    '<div class="grp upset" id="upset" role="group" aria-label="Upgrade settings"><div class="row" style="gap:6px"><span class="lab" style="font-size:1.05em;margin:0">Upgrade settings</span>' +
+    (typeof explainBtn === 'function' ? explainBtn('upset') : '') + '</div>' +
+    slider('upset-spend', 'How much you want to spend', spos, UPSET_SPEND.length - 1, u.spend == null ? 'No limit' : '$' + u.spend,
+      u.spend == null ? '' : 'Most power for $' + u.spend + ' first.') +
+    slider('upset-max', 'Most a new card may cost', pos, UPSET_PRICES.length - 1, u.max == null ? 'Any price' : 'Up to $' + u.max,
+      u.max == null ? '' : 'Cards you own always count.') +
+    '<p class="note" style="margin:0">Stay on theme (in the Build panel): ' + esc(UPSET_THEME_LAB[u.theme].toLowerCase()) + '.</p>' +
+    (defU ? '' : '<div class="row"><button class="btn sm" data-act="upset-reset">Reset to defaults</button></div>') +
+    '</div>'
+  );
+}
+// a slider moved: store it on the deck and work the upgrades out again
+function upSetChange(d, id, v) {
+  if (!d || typeof upSetOf !== 'function') return;
+  const u = Object.assign({}, UPSET_DEF, d.upSet || {}),
+    i = Math.max(0, Math.round(+v || 0));
+  if (id === 'upset-max') u.max = UPSET_PRICES[Math.min(UPSET_PRICES.length - 1, i)];
+  else if (id === 'upset-spend') u.spend = UPSET_SPEND[Math.min(UPSET_SPEND.length - 1, i)];
+  else if (id === 'upset-pop') u.pop = Math.min(4, i);
+  else if (id === 'upset-theme') u.theme = themeStop(i);
+  d.upSet = u;
+  d.stick = u.theme === 4; // the old "Stick to the theme" switch is the slider's last position
+  u.v = 2;
+  if (id === 'upset-theme') d.themeFirst = u.theme >= 1; // and Theme first is Lean on theme and up, so builds follow it too
+  touch();
+  render();
+}
+// while a slider moves, its words follow it (the upgrades are worked out again when it is let go)
+function upSetLive(t) {
+  const out = t.parentNode && t.parentNode.querySelector('output'),
+    i = Math.max(0, Math.round(+t.value || 0));
+  if (!out) return;
+  const txt = t.id === 'upset-spend' ? (UPSET_SPEND[i] == null ? 'No limit' : '$' + UPSET_SPEND[i]) : t.id === 'upset-max' ? (UPSET_PRICES[i] == null ? 'Any price' : 'Up to $' + UPSET_PRICES[i]) : t.id === 'upset-pop' ? UPSET_POP_LAB[i] : THEME_STOPS[themeStop(i)][1];
+  out.textContent = txt;
+  t.setAttribute('aria-valuetext', txt);
+}
+// the settings in one line, for the Upgrades tab
+function upSetSummary(d) {
+  const u = upSetOf(d);
+  return u ? [u.spend == null ? 'no spending limit' : 'spend $' + u.spend, u.max == null ? 'any price a card' : 'up to $' + u.max + ' a card', 'theme: ' + UPSET_THEME_LAB[u.theme].toLowerCase()].join(' · ') : '';
+}
+// Regenerate whole deck: a clear warning first (owner, 12 Dec), then a new deck from the Build panel's settings
+function openDeckRegen() {
+  const d = cur();
+  if (!d) return;
+  S.modalCard = null;
+  $('#modal').innerHTML =
+    '<div class="panel" role="dialog" aria-label="Regenerate whole deck"><div class="ph"><h2>Regenerate the whole deck?</h2><small>' +
+    esc(d.name) +
+    '</small><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
+    '<p class="note" style="margin:0"><b>Every card is chosen again</b> from the settings on the left (commander, mechanics, filters, colours). The new deck opens as a new, unsaved deck; <b>this deck stays exactly as it is</b> and you can come back to it. Cards you locked are kept.</p>' +
+    '<div class="row"><button class="btn pri" data-act="deck-regen-go">Yes, regenerate the whole deck</button><button class="btn" data-act="close">Cancel</button></div></div>';
   $('#modal').hidden = false;
 }

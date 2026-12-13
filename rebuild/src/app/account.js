@@ -3,7 +3,7 @@
 // syncs its profile with no key to type. The session stays on the device (refresh token in localStorage 'cc.auth');
 // signing out removes it. Nothing on the device is ever replaced without a backup copy first (keepBackupCopy).
 
-import { onlineProfileLink, linkDeviceTo, unlinkOnlineProfile, saveProfileOnline, loadProfileOnline, localSnapshot,
+import { onlineProfileLink, combineWithAccount, linkDeviceTo, unlinkOnlineProfile, saveProfileOnline, loadProfileOnline, localSnapshot,
   sameBackup, hasLocalData, keepBackupCopy, runExclusive } from './online-profile.js';
 import { fetchOnlineProfile } from '../net/online.js';
 
@@ -165,6 +165,13 @@ export const needsConnect = () => { const s = session(); return !!s && (!s.key |
  *                          null = decide later). The profile not kept stays in a backup copy on this device.
  * Returns 'linked', 'same', 'loaded', 'kept-device' or 'later'.
  */
+// A device that already holds a different profile joins the account (owner, 13 Dec): 'combine' joins both (a backup copy of
+// this device's is kept, and the sign-in notice offers Undo); 'ask' asks once which to keep.
+export const JOIN = 'combine';
+let lastCombineCopy = null;
+/** The backup copy kept by the last combine on sign-in (for Undo). */
+export const combineCopy = () => lastCombineCopy;
+
 export function connectAccount({ choose, saveFile } = {}) {
   return runExclusive(async () => {
     const key = await accountKey();
@@ -185,6 +192,7 @@ export function connectAccount({ choose, saveFile } = {}) {
     if (!hasLocalData(local) || sameBackup(local, remote.backup)) {
       await loadProfileOnline(key); markConnected(key); return 'loaded';
     }
+    if (JOIN === 'combine') { lastCombineCopy = await combineWithAccount(key); markConnected(key); return 'combined'; }
     return pickOne(key, remote, local, { choose, saveFile });
   });
 }

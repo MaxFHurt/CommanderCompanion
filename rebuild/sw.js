@@ -1,8 +1,10 @@
 // Service worker: works offline after the first launch.
 //
-// - The app's own files go to the network first (with revalidation, so a new release is picked up on the next load);
-//   the cache is the offline fallback. Every file in precache.json (written by tools/stamp.mjs) is cached as the
-//   service worker installs, so screens never opened before still work offline.
+// - The app's own files come from this release's cache first (1.0.2, owner 12 Dec "Optimize the app"): every file in
+//   precache.json (written by tools/stamp.mjs) is cached as this service worker installs, so a launch reads the phone
+//   instead of asking the server about each file. A release changes CACHE below, so the browser installs the new
+//   worker (which downloads the new files) and update-check.js reloads once it has taken over. build.json and
+//   version.json (how a running page learns of a release) still go to the network first.
 // - Card images, symbols, fonts and the PeerJS / Tesseract scripts are kept once seen (cache first).
 // - Card data and deck-site lookups (Scryfall, EDHREC, Commander Spellbook) go to the network first; the last answer
 //   is kept for offline use. Saved decks keep their own card data on the device (card-cache.js).
@@ -17,6 +19,8 @@ const LAZY_SKIN = /\/assets\/skin\/(?!shared\/|amethyst\/)/;
 const ASSET_HOSTS = /(^|\.)(cards\.scryfall\.io|svgs\.scryfall\.io|fonts\.googleapis\.com|fonts\.gstatic\.com|unpkg\.com|cdn\.jsdelivr\.net)$/;
 const DATA_HOSTS = /(^|\.)(api\.scryfall\.com|json\.edhrec\.com|json\.commanderspellbook\.com)$/;
 const MAX_ASSETS = 4000;
+// Release markers: a running page polls these to learn of a new release, so they must never come from the cache first.
+const NETWORK_FIRST = /\/(build|version)\.json$/;
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -52,12 +56,18 @@ self.addEventListener('fetch', event => {
     event.respondWith((async () => {
       const lazySkin = LAZY_SKIN.test(url.pathname);
       const cache = await caches.open(lazySkin ? SKIN : CACHE);
+      if (!NETWORK_FIRST.test(url.pathname)) {
+        // ?v=<build> on Deck Builder scripts only busts the browser's own cache; this cache is per release already.
+        const cached = await cache.match(request, { ignoreSearch: true });
+        if (cached) return cached;
+      }
       try {
         const fresh = await fetch(request, { cache: 'no-cache' });
         if (fresh.ok) cache.put(request, fresh.clone());
         return fresh;
       } catch (error) {
-        const cached = await cache.match(request, { ignoreSearch: true });
+        // offline: this release's cache first, then any other this app keeps (a file cached by an earlier worker)
+        const cached = (await cache.match(request, { ignoreSearch: true })) || (await caches.match(request, { ignoreSearch: true }));
         if (cached) return cached;
         throw error;
       }

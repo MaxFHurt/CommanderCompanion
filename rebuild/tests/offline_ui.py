@@ -20,7 +20,12 @@ async def main():
         await page.goto(URL)
         await page.wait_for_function('window.__ccReady === true', timeout=20000)
         await page.evaluate('navigator.serviceWorker.ready')
-        # The install precaches every file; wait for it.
+        # The install precaches every file and only then activates (sw.js skipWaiting after the list); wait until that worker is
+        # active and in charge of the page. Counting cached files alone raced the install: files the page fetched itself also
+        # land in the cache, so the count could reach the list's size before the worker had finished and taken over.
+        for _ in range(120):
+            if await page.evaluate("navigator.serviceWorker.getRegistration().then(r => !!(r && r.active && r.active.state === 'activated' && !r.installing && !r.waiting && navigator.serviceWorker.controller))"): break
+            await page.wait_for_timeout(500)
         n = 0
         for _ in range(60):
             n = await page.evaluate("caches.keys().then(ks => Promise.all(ks.filter(k => !/assets|data/.test(k)).map(k => caches.open(k).then(c => c.keys())))).then(a => a.flat().length)")

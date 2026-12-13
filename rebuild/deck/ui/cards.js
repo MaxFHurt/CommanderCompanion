@@ -124,18 +124,42 @@ function fitWork() {
   w.style.height =
     Math.max(vh < 480 ? 300 : 200, Math.round(vh - w.getBoundingClientRect().top - scrollY - (vh < 520 ? 6 : 12) - safeBottom())) + 'px';
 }
-// Online profile (owner, 2 Nov): closing a deck saves it now and sends the profile to the online copy when this device is
-// linked (Profile → Online on the game side), so the edits are on the other devices without going back to the start screen.
+// Online profile (owner, 2 Nov; 13 Dec): putting the app away saves the edits to the online copy, and opening the
+// Deck Builder or coming back to it pulls the other devices' changes in (combined with this device's when both changed;
+// see src/app/sync-merge.js). Only when this device is linked (signed in, or a profile key in Settings).
 let deckWasOpen = false;
+const linkedOnline = () => {
+  try {
+    return !!localStorage.getItem('cc-online-profile');
+  } catch (e) {
+    return false;
+  }
+};
+function takeSynced(state) {
+  if (!['loaded', 'merged', 'loaded-game'].includes(state)) return;
+  const p = lsGet(PROF.key);
+  if (!p || !Array.isArray(p.decks)) return;
+  if (PROF.dirty) {
+    // edits made while the sync ran: keep them on top of the synced decks, and save them with the next sync
+    mergeProfile(p);
+    persist();
+  } else adoptProfile(p, lsGet(PROF.draftKey));
+  toast('Updated from your other device.');
+}
 function pushDeckEdits() {
-  try { if (!localStorage.getItem('cc-online-profile')) return; } catch (e) { return; }
+  if (!linkedOnline()) return;
   persist()
     .then(() => import(new URL('../src/app/online-profile.js', location.href).href))
     .then(m => m.pushProfileNow())
-    .then(state => {
-      if (state === 'conflict') toast('Your online profile was saved from another device. Open Profile → Online on the start screen to choose which to keep.');
-    })
-    .catch(() => {});   // offline: the start screen sends it next time
+    .then(takeSynced)
+    .catch(() => {}); // offline: it saves next time
+}
+let syncAwayAt = 0;
+// opening the Deck Builder, or coming back to it after half a minute away: pull, then save
+function syncDeckPage() {
+  if (!linkedOnline() || (syncAwayAt && Date.now() - syncAwayAt < 30000)) return;
+  syncAwayAt = 0;
+  pushDeckEdits();
 }
 // A text box the player types in (not a button, checkbox or slider), inside the page or a window
 function textBox(a) {
@@ -300,29 +324,37 @@ function noHaveList(d, n, o) {
     e = o.light ? null : evalFor(d),
     ar = o.light ? null : apexFor(d),
     q = (entryOf(d, n) || {q: 1}).q;
-  const cap = o.cap != null ? o.cap : TIERS[d.tier] && isFinite(TIERS[d.tier].cap) ? TIERS[d.tier].cap : Infinity,
+  // the price limit: the deck's upgrade settings when it has them (12 Dec: the deck's price level never limits), else its level
+  const US = typeof upSetOf === 'function' ? upSetOf(d) : null,
+    cap = o.cap != null ? o.cap : US ? (US.max != null ? US.max : Infinity) : TIERS[d.tier] && isFinite(TIERS[d.tier].cap) ? TIERS[d.tier].cap : Infinity,
     land = !!tags(c).land;
+  // a land you don't have (owner, 12 Dec: "a land that offered the same color should be shown to the player, even if they are
+  // not as good of a land"): any land making at least one of its colours in this deck counts, basics included, most colours
+  // shared first
+  const lcols = land ? [...landColors(c)].filter(k => ctx.ident.includes(k)) : [],
+    share = x => (lcols.length ? lcols.filter(k => landColors(x).has(k)).length : landColors(x).size ? 0 : 1),
+    landOk = x => !!tags(x).land && share(x) > 0;
   const P = LIB.filter(
     x =>
       x._n !== c._n &&
-      !isBasic(x.n) &&
+      (!isBasic(x.n) || (land && landOk(x))) &&
       legalIn(x, d.format) &&
       x.ci.every(k => ctx.ident.includes(k) || !ctx.ident.length) &&
       mustOk(x, d) &&
       !dis.has(x._n) &&
-      !hasCard(d, x.n) &&
+      (!hasCard(d, x.n) || (land && isBasic(x.n))) &&
       !(o.skip && o.skip.has(x._n)) &&
       (o.min == null || own.has(x._n) || (x.p != null && x.p >= o.min)) &&
       x.n !== d.commander &&
       x.n !== d.partner &&
-      (own.has(x._n) || (x.p != null && x.p < cap)) &&
-      same(x)
+      (own.has(x._n) || isBasic(x.n) || (x.p != null && x.p < cap)) &&
+      (land ? landOk(x) : same(x))
   )
     .map(x => {
       const r = ctx.edh && edhOf(ctx.edh.map, x);
       return {
         c: x,
-        like: land ? 1 : likeness(c, x),
+        like: land ? share(x) / Math.max(1, lcols.length) : likeness(c, x),
         g:
           (own.has(x._n) ? 5 : 0) +
           (r ? 10 * r.inc + 4 * Math.max(0, r.syn) : 0) +
@@ -345,7 +377,7 @@ function noHaveList(d, n, o) {
     like: y.like
   })).sort((a, b) =>
     land
-      ? (b.dScore ?? -1e9) - (a.dScore ?? -1e9) || b.g - a.g
+      ? b.like - a.like || (b.dScore ?? -1e9) - (a.dScore ?? -1e9) || b.g - a.g
       : b.like + 0.3 * Math.tanh(2 * (b.dScore || 0)) - (a.like + 0.3 * Math.tanh(2 * (a.dScore || 0)))
   );
 }
