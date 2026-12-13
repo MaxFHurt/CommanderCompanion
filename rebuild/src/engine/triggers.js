@@ -1,3 +1,4 @@
+import { b121cTriggerMatch, noteB121C, stateTriggerSpecB121C, PROBE_EVENTS_B121C, PROBE_VARIANTS_B121C, WORDING_B121C, PROBE_EVENTS_FAST_B121C } from './effects-b121C.js';   // b121C
 import { b120cTriggerMatch, noteB120C, PROBE_VARIANTS_B120C, PROBE_EVENTS_B120C } from './effects-b120C.js';   // b120C
 import { b119cTriggerMatch, PROBE_VARIANTS_B119C, PROBE_EVENTS_B119C, sagaFinalTriggersB119C } from './effects-b119C.js';
 import { withOverlay } from './overlay.js';
@@ -224,6 +225,7 @@ function generalMatch(game, row, t, event) {
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
   const extra = catalogTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard, selfName: r => escRe(String(r.definition?.name || '').split(',')[0]) });
   if (extra !== undefined) return extra;
+  { const c = b121cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b121C
   { const c = b120cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition), subjectEvent: (phrase, ev, id) => subjectEvent(game, row, phrase, ev, id) }); if (c !== undefined) return c; }   // b120C
   { const c = b117cTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard }); if (c !== undefined) return c; }   // b117C
   { const c = b115cTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard }); if (c !== undefined) return c; }   // b115C
@@ -783,6 +785,7 @@ export function queueTriggers(game, event) {
   recordStat(game, event);
   tallyTurn(game, event);
   noteB120C(game, event);   // b120C: who damaged whom this turn (stamps 'dies' events)
+  noteB121C(game, event);   // b121C: the owner of a spell cast
   speedHookB116C(game, event);   // b116C: Start your engines! / Max speed
   // Life lost this turn, by amount (Bloodchief Ascension: "if an opponent lost 2 or more life this turn").
   if (['life-lost', 'damage-player', 'combat-damage-player'].includes(event?.type) && Number(event.amount || 0) > 0 && event.playerId) { const was = game.lifeLostAmountTurn?.[event.playerId]; game.lifeLostAmountTurn = { ...(game.lifeLostAmountTurn || {}), [event.playerId]: { turn: game.turnNumber, n: (was?.turn === game.turnNumber ? was.n : 0) + Number(event.amount) } }; }
@@ -876,7 +879,8 @@ export function resolveTrigger(game, trigger, bindings = {}) {
 const PROBE_EVENTS = ['door-unlocked', 'day-night-changed', 'library-searched', 'draw-step', 'damage-permanent', 'combat-damage-creature', 'attackers-declared', 'attacks', 'begin-combat', 'blocks', 'combat-damage-dealt', 'combat-damage-player', 'counter-added', 'damage-player', 'dies', 'discard', 'draw', 'end-combat', 'end-step', 'enters-battlefield', 'leaves-battlefield', 'life-gained', 'life-lost', 'precombat-main-start', 'sacrificed', 'spell-cast', 'tapped', 'token-created', 'upkeep'];
 const PROBE_TYPES = ['Creature — Human', 'Land', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Legendary Planeswalker', 'Artifact Creature — Golem', 'Creature — Elemental Dragon', 'Artifact — Equipment'];
 export function triggerCanFire(definition, ability) {
-  return probeTrigger(definition, ability, PROBE_TYPES, PROBE_EVENTS, [{}]) || probeTrigger(definition, ability, wideProbeTypes(ability), [...PROBE_EVENTS, ...PROBE_EXTRA_EVENTS, ...PROBE_EVENTS_B117C, ...PROBE_EVENTS_B119C, ...PROBE_EVENTS_B120C], [...WIDE_VARIANTS, ...PROBE_VARIANTS_B117C, ...PROBE_VARIANTS_B119C, ...PROBE_VARIANTS_B120C]);
+  if (WORDING_B121C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B121C, [{}, ...PROBE_VARIANTS_B121C])) return true;   // b121C: a short probe first
+  return probeTrigger(definition, ability, PROBE_TYPES, PROBE_EVENTS, [{}]) || probeTrigger(definition, ability, wideProbeTypes(ability), [...PROBE_EVENTS, ...PROBE_EXTRA_EVENTS, ...PROBE_EVENTS_B117C, ...PROBE_EVENTS_B119C, ...PROBE_EVENTS_B120C, ...PROBE_EVENTS_B121C], [...WIDE_VARIANTS, ...PROBE_VARIANTS_B117C, ...PROBE_VARIANTS_B119C, ...PROBE_VARIANTS_B120C, ...PROBE_VARIANTS_B121C]);
 }
 // The wider probe: card types named in the trigger (Zombie, Forest, legendary, a big mana value …) and event details
 // the first probe leaves out (the other player dealt damage, the opponent's turn, a kicked or multicolored spell …).
@@ -909,7 +913,8 @@ function probeKeywords(ability) { return [...String(ability?.trigger || '').matc
 function probeToughness(ability) { const m = String(ability?.trigger || '').match(/toughness (\d+) or (greater|less)/i); return m ? String(m[1]) : '1'; }
 function wideProbeTypes(ability) {
   const words = [...new Set((String(ability?.trigger || '').match(/\b[A-Z][a-z]+\b/g) || []).filter(w => !/^(?:When|Whenever|At|If|You|Your|This|That|Another|The|Each|One|Enchanted|Equipped)$/.test(w))), ...(/\boutlaws?\b/i.test(String(ability?.trigger || '')) ? ['Rogue'] : [])].join(' ');   // outlaws: Assassins, Mercenaries, Pirates, Rogues, Warlocks
-  return [...PROBE_TYPES, ...(/\bland creature/i.test(String(ability?.trigger || '')) ? ['Land Creature — Forest Dryad'] : []) /* b120C: Jolrael */, ...(/\bplaneswalker/i.test(String(ability?.trigger || '')) && /\bcreature/i.test(String(ability?.trigger || '')) ? ['Planeswalker Creature — Jace'] : []) /* b120C: a creature deals damage to a planeswalker */, `Legendary Creature — ${words || 'Human'}`, `Land — ${words || 'Forest'}`, `Legendary Enchantment — ${words || 'Shrine'}`, `Legendary Planeswalker — ${words || 'Jace'}` /* b117C: "a Chandra planeswalker" */, `Legendary Artifact — ${words || 'Equipment'}`, `Instant — ${words || 'Arcane'}`, `Kindred Sorcery — ${words || 'Arcane'}`, ...(/\bsnow\b/i.test(String(ability?.trigger || '')) ? ['Snow Creature — Elemental', 'Snow Land'] : [])];   // "another snow permanent you control" (build 111)
+  const dealtBy = String(ability?.text || '').match(/, if any of that damage was dealt by an? ([A-Z][a-z]+),/);   // b121C: Mindblade Render (the creature type is past the first comma)
+  return [...PROBE_TYPES, ...(dealtBy ? [`Creature — ${dealtBy[1]}`] : []), ...(/\bland creature/i.test(String(ability?.trigger || '')) ? ['Land Creature — Forest Dryad'] : []) /* b120C: Jolrael */, ...(/\bplaneswalker/i.test(String(ability?.trigger || '')) && /\bcreature/i.test(String(ability?.trigger || '')) ? ['Planeswalker Creature — Jace'] : []) /* b120C: a creature deals damage to a planeswalker */, `Legendary Creature — ${words || 'Human'}`, `Land — ${words || 'Forest'}`, `Legendary Enchantment — ${words || 'Shrine'}`, `Legendary Planeswalker — ${words || 'Jace'}` /* b117C: "a Chandra planeswalker" */, `Legendary Artifact — ${words || 'Equipment'}`, `Instant — ${words || 'Arcane'}`, `Kindred Sorcery — ${words || 'Arcane'}`, ...(/\bsnow\b/i.test(String(ability?.trigger || '')) ? ['Snow Creature — Elemental', 'Snow Land'] : [])];   // "another snow permanent you control" (build 111)
 }
 function probeTrigger(definition, ability, types, events, variants) {
   const me = { playerId: 'me', displayName: 'Me', deck: { battlefield: [] }, counters: {}, statuses: /\bmonarch\b/i.test(ability?.trigger || '') ? ['monarch'] : [] }, opp = { playerId: 'opp', displayName: 'Opp', deck: { battlefield: [] }, counters: {} };
@@ -944,6 +949,7 @@ function probeTrigger(definition, ability, types, events, variants) {
 export function auditTriggers(definition) { return parseTriggeredAbilities(definition).filter(a => !(/\b(?:Instant|Sorcery)\b/.test(definition?.typeLine || '') && /^At the beginning of (?:your|the) next\b/i.test(a.trigger))).map(a => {   // a spell's delayed trigger is part of the spell
   if (MANA_EXTRA_TEXT.some(re => re.test(a.text))) return { ...a, fires: true, supported: true, unsupported: [], effectKinds: ['mana-extra'] };
   if (/^When you control no [A-Z][a-z]+s?$/.test(a.trigger) && /^sacrifice /i.test(a.effect)) return { ...a, fires: true, supported: true, unsupported: [], effectKinds: ['state-sacrifice'] };   // sba.js   // counted by mana-extras.js as the source is tapped
+  if (stateTriggerSpecB121C(a.trigger, a.effect, definition)) return { ...a, fires: true, supported: true, unsupported: [], effectKinds: ['state-sacrifice'] };   // b121C: flow.js settle (stateSacrificesB121C)
   const fires = /^When you cast this spell\b/i.test(a.trigger) || triggerCanFire(definition, a);   // cast triggers: castTriggers in keyword-triggers.js
   const never = fires ? [] : [`The game never fires "${a.trigger}" by itself`]; if (a.modes?.length)
   return { ...a, fires, supported: fires, unsupported: never, effectKinds: ['modal-trigger'] }; const compiled = compileEffectText(a.effect, { sourceName: definition?.name || 'Card' }); return { ...a, fires, supported: fires && compiled.supported, unsupported: [...never, ...compiled.unsupported], effectKinds: [...new Set(compiled.effects.map(x => x.kind))] }; }); }

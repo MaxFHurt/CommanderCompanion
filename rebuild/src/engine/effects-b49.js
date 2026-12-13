@@ -947,6 +947,7 @@ export function applyB49(game, controllerId, effect, bindings, notes) {
       const id = [].concat(bindings[effect.bind] || [])[0], h = id && locateCardInGame(game, id);
       if (!h || h.zone !== 'battlefield' || h.card.tapped) { notes.push('No creature is enlisted.'); return true; }
       H.setTapped(h.card, true);
+      H.emit(bindings, { type: 'enlisted', sourceId: bindings.sourceId, targetId: id, controllerId });   // b121C: "Whenever this creature enlists a creature"
       const p = Math.max(0, effectivePower(h.card, definitionFor(game, h.card), game));
       notes.push(...H.applyEffectsUnsafe(game, controllerId, [{ kind: 'pump', bind: 'sourceId', power: p, toughness: 0, expires: 'cleanup' }], bindings));
       return true;
@@ -1128,6 +1129,7 @@ export function applyB49(game, controllerId, effect, bindings, notes) {
       if (!h || h.zone !== 'battlefield' || h.card.renowned) return true;
       H.addCounter(h.card, '+1/+1', effect.amount);
       h.card.renowned = true;
+      H.emit(bindings, { type: 'renowned', sourceId: h.card.instanceId, definitionId: h.card.definitionId, controllerId: h.card.controllerId });   // b121C: "becomes renowned"
       notes.push(`${nameOf(game, bindings.sourceId)} gets ${effect.amount} +1/+1 counter${effect.amount === 1 ? '' : 's'} and becomes renowned.`);
       return true;
     }
