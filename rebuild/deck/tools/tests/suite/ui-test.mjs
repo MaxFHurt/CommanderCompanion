@@ -2468,9 +2468,13 @@ const st = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
   try {
     for (let i = 0; i < 6; i++) { const sel = document.querySelector('#dset-add'); if (!sel || sel.tagName !== 'SELECT') break; const ops = [...sel.options].filter(x => x.value); o.nopt = ops.length; const op = ops[0]; if (!op) break; sel.value = op.value; sel.dispatchEvent(new Event('change', {bubbles:true})); await new Promise(r => setTimeout(r, 100)); }
     o.drop = (document.querySelector('#dset-add') || {}).tagName; o.dsets = (d.sets || []).length;
+    // mechanics, creature types and keywords also come from drop-downs in the left panel, no chips to tap (owner, 13 Dec)
+    o.left = ['#aim-add', '#type-add', '#key-add'].map(x => (document.querySelector(x) || {}).tagName).join();
+    const a0 = d.aims.slice(); d.aims = d.aims.concat(themeKeys().filter(k => !d.aims.includes(k))).slice(0, 4); d.aimLocked = false; render(); const as = document.querySelector('#aim-add'), ao = as && [...as.options].find(x => x.value);
+    if (ao) { as.value = ao.value; as.dispatchEvent(new Event('change', {bubbles:true})); } o.aims5 = d.aims.length; o.full5 = !document.querySelector('#aim-add'); d.aims = a0; render();
   } finally { d.sets = s0; d.setsMust = m0; S.view = 'home'; render(); }
   return o; });
-T('UI-V4-SETS-01', 'Sets: Build a Deck shows chips (nothing typed), takes six sets (or every set the test data has) and a universe into the whole-deck row, Only these makes it a rule, the box narrows the chips, a second tap takes a set out; the deck Build panel adds sets from a drop-down with no cap', !st.typed && st.sets === Math.min(6, st.avail) && st.uniChip && st.unis === 1 && st.row && st.must === 4 && st.shown > 0 && st.narrow && st.off && st.drop === 'SELECT' && st.dsets === Math.min(6, st.avail), JSON.stringify(st));
+T('UI-V4-SETS-01', 'Sets: Build a Deck shows chips (nothing typed), takes six sets (or every set the test data has) and a universe into the whole-deck row, Only these makes it a rule, the box narrows the chips, a second tap takes a set out; the deck Build panel adds sets, mechanics (up to five), creature types and keywords from drop-downs', !st.typed && st.sets === Math.min(6, st.avail) && st.uniChip && st.unis === 1 && st.row && st.must === 4 && st.shown > 0 && st.narrow && st.off && st.drop === 'SELECT' && st.dsets === Math.min(6, st.avail) && st.left === 'SELECT,SELECT,SELECT' && st.aims5 === 5 && st.full5, JSON.stringify(st));
 } catch (e) { QUIET = false; T('UI-V4-SETS-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-APEX-01')) { try { if (SHARD) await RESET();
 // V4 Phase 05 Apex search (UP.apexSearch, ui/apex.js): the Apex preset builds one whole deck per strategy, the best two play

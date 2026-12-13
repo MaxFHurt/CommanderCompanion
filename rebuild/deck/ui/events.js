@@ -2700,6 +2700,7 @@ document.addEventListener('change', ev => {
     S.profile.name = t.value.trim() || 'Planeswalker';
     touch();
   } else if (t.id === 'aim-add' && t.value && d) {
+    if (d.aimLocked || d.aims.includes(t.value) || d.aims.length >= AIM_PICK_MAX) return;
     d.aimAuto = false;
     aimsChanged(d);
     d.aims.push(t.value);

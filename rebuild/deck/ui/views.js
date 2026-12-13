@@ -762,7 +762,20 @@ function aimPanel(d, ctx) {
   {
     const own =
       ctx.cmd && EDH.key === ctx.cmd.n ? (EDH.tags || []).filter(t => !d.aims.includes('edh:' + t.slug)).slice(0, 12) : [];
-    if (!lock && d.aims.length < 5) h += '<button class="btn" data-act="mech-list">+ Add a mechanic…</button>';
+    // after generation the left panel adds mechanics from a drop-down (owner, 13 Dec: "The chips to tap for sets and modifiers
+    // should only be seen during deck generation other times they should be in a dropdown in the left window"); the full list
+    // with what each one means is one tap away
+    if (!lock && d.aims.length < AIM_PICK_MAX) {
+      const opt = (a, lab) => (d.aims.includes(a) ? '' : '<option value="' + esc(a) + '">' + esc(lab) + '</option>'),
+        grp = (lab, o) => (o ? '<optgroup label="' + esc(lab) + '">' + o + '</optgroup>' : ''),
+        pl = typeof planList === 'function' ? planList(d).map(x => 'plan:' + x.id) : [];
+      h +=
+        '<div class="row"><select id="aim-add" aria-label="Add a mechanic" style="flex:1 1 160px;min-width:0;width:auto"><option value="">+ Add a mechanic…</option>' +
+        grp(ctx.cmd ? ctx.cmd.n.split(',')[0] + '’s (how players build it)' : '', (ctx.cmd && EDH.key === ctx.cmd.n ? (EDH.tags || []).slice(0, 12) : []).map(t => opt('edh:' + t.slug, t.label)).join('')) +
+        grp('Game plans in your cards', pl.map(a => opt(a, aimLabel(a))).join('')) +
+        grp('Other mechanics', themeKeys().map(k => opt(k, THEMES[k].label)).join('')) +
+        '</select><button class="btn sm" data-act="mech-list">What they mean</button></div>';
+    }
     if (d.aims.some(isEdhAim))
       h +=
         '<p class="note" style="margin:0">' +
@@ -808,13 +821,14 @@ function aimPanel(d, ctx) {
       ty
         .map((t, i) => '<button class="chip gold" data-act="type-rm" data-v="' + i + '"' + dis + '>' + esc(t) + ' ×</button>')
         .join('') +
-      (lock || ty.length >= 4
+      (lock
         ? ''
-        : '<input type="search" id="type-add" list="ctype-list" placeholder="+ Creature type…" autocomplete="off" style="flex:1 1 130px;min-width:0;width:auto"><datalist id="ctype-list">' +
+        : '<select id="type-add" aria-label="Add a creature type" style="flex:1 1 130px;min-width:0;width:auto"><option value="">+ Creature type…</option>' +
           creatureTypes()
-            .map(t => '<option value="' + esc(t) + '">')
+            .filter(t => !ty.includes(t))
+            .map(t => '<option value="' + esc(t) + '">' + esc(t) + '</option>')
             .join('') +
-          '</datalist>') +
+          '</select>') +
       (ty.length ? tog('types-must', d.typesMust, 'Preferred', 'Creatures must match') : '') +
       '</div>' +
       '<div class="row">' +
@@ -830,7 +844,7 @@ function aimPanel(d, ctx) {
             ' ×</button>'
         )
         .join('') +
-      (lock || ky.length >= 4
+      (lock
         ? ''
         : '<select id="key-add" aria-label="Add a keyword" style="flex:1 1 130px;min-width:0;width:auto"><option value="">+ Keyword or effect…</option>' +
           Object.keys(KEYWORDS)
