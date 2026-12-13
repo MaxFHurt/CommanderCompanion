@@ -258,7 +258,10 @@ function strValue(c, d, casual, raw, sc) {
       b3 = Math.max(0, b3);
     }
     v = Math.pow(b3, UP.strExp) * (tags(c).land ? UP.strLand : 1);
-    if (!sc && leanOf(d)) v *= leanStrMul(c, d); // aiming filters steer the picks only; the score's reading is unchanged
+    if (!sc && leanOf(d)) {
+      v *= leanStrMul(c, d); // aiming filters steer the picks only; the score's reading is unchanged
+      if (leanSig(d, c)) v = Math.max(v, 1); // a signature card rates as the strongest card, even one strong decks never play
+    }
     V.set(k, v);
   }
   // UP.chain (roadmap 6b batch D): a spell that fills the thin side of one of the deck's game-plan chains (plans.js
@@ -438,6 +441,11 @@ function strBasis(d) {
 }
 function strengthRef(d0) {
   if (!strengthOn(d0)) return null;
+  if (leanOf(d0)) {
+    // aiming filters steer the picks (strPicks), never the reference builds the power bar measures against
+    d0 = Object.assign({}, d0);
+    delete d0.lean;
+  }
   const d = strBasis(d0);
   const ctx = ctxOf(d),
     k = apexKey(d) + '|' + STRENGTH.date + '|' + STRENGTH.cmd.size + '|' + JSON.stringify([strW(d), UP.strExp, UP.strLand, strAimW(d), strTm(d), UP.chain || 0, UP.sPow || 0, UP.sSpd || 0, UP.sInt || 0, 1, UP.oneM || 0, UP.oneRefK || 0]) + '|' + JSON.stringify(d.cards.map(e => [e.n, e.q]));
@@ -577,8 +585,9 @@ function strPicks(d, SR) {
   const ok = strOk(d),
     k = SR.key + '|' + JSON.stringify([d.dismissed || [], d.sets || [], !!d.setsMust, d.types || [], !!d.typesMust, d.keys || [], !!d.keysMust, themeLockOf(d), THEME_RELAX, leanKey(d)]) + '|' + (SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])) ? '' : JSON.stringify(d.cards.map(e => [e.n, e.q])));
   if (SR.picks && SR.picks.k === k) return SR.picks;
-  const pool = SR.pool.filter(ok),
-    same = pool.length === SR.pool.length && SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])); // a pinned reference from other cards: the picks are the builds from the deck as it is now
+  const L = leanOf(d),
+    pool = SR.pool.filter(ok).concat(L && L.sig ? L.sig.map(find).filter(c => c && ok(c) && !SR.pool.includes(c)) : []), // signature cards join the pool
+    same = !leanOf(d) && pool.length === SR.pool.length && SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])); // a pinned reference from other cards: the picks are the builds from the deck as it is now
   const B = same
     ? {apex: SR.apex, mid: SR.mid, budget: SR.budget}
     : (() => {

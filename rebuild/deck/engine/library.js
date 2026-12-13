@@ -1137,7 +1137,7 @@ const LEAN_TYPES = ['Creature', 'Artifact', 'Enchantment', 'Instant', 'Sorcery',
   LEAN_FILT = [0.5, 0.5, 1, 1.75],
   LEAN_TW = 3;
 function leanOf(d) {
-  return (UP.aimLean && d && d.lean) || null;
+  return (UP.aimLean && d && !d.__ref && d.lean) || null; // reference builds (the Apex scale) never read the player's leans
 }
 function leanKey(d) {
   const L = leanOf(d);
@@ -1166,7 +1166,45 @@ function leanStrMul(c, d) {
   let m = 1 + (0.15 * typeLeanOf(c, d)) / LEAN_TW;
   if ((d.types || []).length && !d.typesMust && d.types.some(t => hasCType(c, t))) m *= 1 + 0.15 * LEAN_FILT[L.ty == null ? 2 : L.ty];
   if ((d.keys || []).length && !d.keysMust && d.keys.some(k => hasKey(c, k))) m *= 1 + 0.15 * LEAN_FILT[L.ky == null ? 2 : L.ky];
+  m *= leanCurveMul(c, L);
+  if ((L.sig || []).length) {
+    // signature cards (up to 5) the deck is built around: they rate far above anything else (so they stay and come in first), their
+    // combo partners +25%, cards of the same mechanics +10%
+    if (L.sig.includes(c.n)) m *= 3;
+    else {
+      const G = leanSigCtx(d);
+      if (G.partners.has(c._k)) m *= 1.25;
+      else if (G.th.length && G.th.some(k => (tags(c).th[k] || 0) >= 0.7)) m *= 1.1;
+    }
+  }
   return m;
+}
+// Curve lean (d.lean.cv 0 Very low .. 4 Big): cheap spells up and dear ones down, or the other way; 5% a mana value step from 3
+function leanCurveMul(c, L) {
+  if (L.cv == null || L.cv === 2) return 1;
+  return Math.max(0.6, 1 + 0.05 * (L.cv - 2) * Math.max(-3, Math.min(4, (c.cmc || 0) - 3)));
+}
+const LEAN_SIG_MAX = 5;
+function leanSig(d, c) {
+  const L = leanOf(d);
+  return !!(L && L.sig && c && L.sig.includes(c.n));
+}
+function leanSigCtx(d) {
+  const k = JSON.stringify(d.lean.sig);
+  if (leanSigCtx.k === k) return leanSigCtx.v;
+  const partners = new Set(),
+    th = new Set();
+  d.lean.sig.forEach(n => {
+    const c = find(n);
+    if (!c) return;
+    ((typeof COMBOS !== 'undefined' && COMBOS.by && COMBOS.by.get(c._k)) || []).forEach(x => {
+      if (x.keys.length <= 3) x.keys.forEach(y => y !== c._k && partners.add(y));
+    });
+    const T = tags(c).th || {};
+    Object.keys(T).forEach(t => T[t] >= 0.7 && th.add(t));
+  });
+  leanSigCtx.k = k;
+  return (leanSigCtx.v = {partners, th: [...th]});
 }
 function aimLeanMul(d, a) {
   const L = leanOf(d),
@@ -1184,6 +1222,16 @@ function filtBonus(c, d) {
     if (tl) {
       s += tl;
       if (tl > 0) why.push('A card type you lean on');
+    }
+    if (L.cv != null && L.cv !== 2 && !tags(c).land) s += 10 * (leanCurveMul(c, L) - 1);
+    if ((L.sig || []).length) {
+      if (L.sig.includes(c.n)) {
+        s += 20;
+        why.push('Your signature card');
+      } else if (leanSigCtx(d).partners.has(c._k)) {
+        s += 4;
+        why.push('Works with your signature card');
+      }
     }
   }
   (d.types || []).forEach(t => {

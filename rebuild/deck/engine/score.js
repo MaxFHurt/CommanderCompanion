@@ -68,7 +68,6 @@ function apexKey(d) {
     d.keys || [],
     d.typesMust,
     d.keysMust,
-    leanKey(d),
     d.sets || [],
     d.setsMust,
     EDH.key,

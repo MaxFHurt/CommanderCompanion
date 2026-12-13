@@ -2629,11 +2629,18 @@ const ln = await page.evaluate(async () => { const out = {}, up0 = UP.aimLean; U
     out.sol = d.cards.some(e => e.n === 'Sol Ring') || picks().some(c => c.n === 'Sol Ring') || !find('Sol Ring');
     d.types = ['Human']; render(); handleAct('lean', 'ty||4'); out.must = d.typesMust === true; handleAct('lean', 'ty||3'); out.strong = !d.typesMust && d.lean.ty === 3;
     handleAct('lean', 'aim|' + d.aims[0] + '|0'); out.aim = aimLeanMul(d, d.aims[0]) < 1;
+    handleAct('lean', 'cv||0'); out.curve = d.lean.cv === 0 && leanCurveMul(find('Sol Ring'), d.lean) > 1 && leanCurveMul(find('Blightsteel Colossus'), d.lean) < 1;
+    const cuts = () => recsFor(d).paths.map(L => L.cut).filter(Boolean), cut0 = cuts()[0];
+    out.sigBox = !!q('#sig-q'); handleAct('lean-sig-add', '', cut0); handleAct('lean-sig-add', '', 'Demonic Tutor');
+    out.sig = d.lean.sig.join() === cut0;
+    recsFor.k = null; render(); await recsReady(d); render(); out.sigKept = !!cut0 && !cuts().includes(cut0);
+    handleAct('lean-sig-add', '', 'Anointed Procession'); out.sigWin = !!document.querySelector('#modal:not([hidden])') && d.lean.sig.includes('Anointed Procession'); document.querySelector('#modal').hidden = true;
+    { const u = Object.assign({}, d); delete u.lean; out.scale = strengthRef(d) === strengthRef(u); } // the power bar's reference builds never read the leans
     UP.aimLean = 0; out.off = aimLeanMul(d, d.aims[0]) === 1 && !leanOf(d);
     S.profile.decks = S.profile.decks.filter(x => x !== d);
   } finally { UP.aimLean = up0; S.view = 'home'; render(); }
   return out; });
-T('UI-V4-LEAN-01', 'Aiming filters: card-type, creature-type/keyword and mechanic leans on the Build panel; Artifacts at Lots brings more artifact picks; Must is the old rule; off = as before', ln.sliders && ln.aimSl && ln.set && ln.a4 > ln.a2 && ln.sol && ln.must && ln.strong && ln.aim && ln.off, JSON.stringify(ln));
+T('UI-V4-LEAN-01', 'Aiming filters: card-type, creature-type/keyword, mechanic and curve leans and signature cards on the Build panel; Artifacts at Lots brings more artifact picks; a signature card is never cut and one not in the deck opens its card window to add it; off-colour ones are refused; Must is the old rule; off = as before', ln.sliders && ln.aimSl && ln.set && ln.a4 > ln.a2 && ln.sol && ln.must && ln.strong && ln.aim && ln.curve && ln.sigBox && ln.sig && ln.sigKept && ln.sigWin && ln.scale && ln.off, JSON.stringify(ln));
 } catch (e) { QUIET = false; T('UI-V4-LEAN-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-ARCH-04')) { try { if (SHARD) await RESET();
 // V4 Deck Architect presets of the player's own: save the settings under a name, start from them again, rename, duplicate,

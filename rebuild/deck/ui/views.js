@@ -574,7 +574,8 @@ function buildFoot(d) {
 // Aiming filter sliders (UP.aimLean; engine/library.js leanOf): one 5-notch scale per lean, act 'lean' with "kind|key|level"
 const LEAN_AIM_LABS = ['Low', 'Light', 'Normal', 'High', 'Max'],
   LEAN_TYPE_LABS = ['Few', 'Fewer', 'Normal', 'More', 'Lots'],
-  LEAN_PULL_LABS = [null, 'Light', 'Normal', 'Strong', 'Must'];
+  LEAN_PULL_LABS = [null, 'Light', 'Normal', 'Strong', 'Must'],
+  LEAN_CURVE_LABS = ['Very low', 'Low', 'Normal', 'High', 'Big'];
 const leanPl = t => (t === 'Sorcery' ? 'Sorceries' : t + 's');
 function leanScale(kind, key, lv, labs, aria) {
   const opts = labs.map((l, i) => (l ? [kind + '|' + key + '|' + i, l] : null)).filter(Boolean);
@@ -587,6 +588,7 @@ function leanSet(d, v) {
     lv = Math.max(0, Math.min(4, +p[p.length - 1] || 0)),
     L = (d.lean = d.lean || {});
   if (kind === 't') (L.t = L.t || {})[key] = lv;
+  else if (kind === 'cv') L.cv = lv;
   else if (kind === 'aim') (L.aim = L.aim || {})[key] = lv;
   else if (kind === 'ty' || kind === 'ky') {
     const must = kind === 'ty' ? 'typesMust' : 'keysMust';
@@ -840,6 +842,8 @@ function aimPanel(d, ctx) {
       (d.sets || []).length ? 'Sets: ' + d.sets.map(x => esc(setName(x))).join(', ') + (d.setsMust ? ' (rule)' : '') : ''
     ].filter(Boolean);
     const tl = UP.aimLean && d.lean && d.lean.t ? LEAN_TYPES.filter(t => d.lean.t[t] != null && d.lean.t[t] !== 2) : [];
+    if (UP.aimLean && d.lean && (d.lean.sig || []).length) fs.unshift('Built around ' + d.lean.sig.map(esc).join(', '));
+    if (UP.aimLean && d.lean && d.lean.cv != null && d.lean.cv !== 2) fs.unshift(LEAN_CURVE_LABS[d.lean.cv] + ' curve');
     if (tl.length) fs.unshift(tl.map(t => LEAN_TYPE_LABS[d.lean.t[t]] + ' ' + leanPl(t).toLowerCase()).join(', '));
     h +=
       bsec('filt', 'Filters · optional', fs.length ? fs.join(' · ') : 'None', false) +
@@ -847,6 +851,16 @@ function aimPanel(d, ctx) {
         ? '<span class="lab">Card types</span>' +
           LEAN_TYPES.map(t => '<div class="row"><span class="note">' + leanPl(t) + '</span></div>' + leanScale('t', t, (d.lean && d.lean.t && d.lean.t[t] != null) ? d.lean.t[t] : 2, LEAN_TYPE_LABS, leanPl(t))).join('') +
           '<p class="note" style="margin:0">More pushes cards of that type up the list, fewer pushes them down. Lands, ramp and the staples are chosen as usual.</p>' +
+          '<span class="lab">Mana curve</span>' +
+          leanScale('cv', '', d.lean && d.lean.cv != null ? d.lean.cv : 2, LEAN_CURVE_LABS, 'Mana curve') +
+          '<span class="lab">Signature cards</span>' +
+          '<div class="row">' +
+          ((d.lean && d.lean.sig) || []).map(n => '<button class="chip gold" data-act="lean-sig-rm" data-n="' + esc(n) + '">' + esc(n) + ' ×</button>').join('') +
+          '</div>' +
+          (((d.lean && d.lean.sig) || []).length < LEAN_SIG_MAX
+            ? '<div class="dd"><input type="search" id="sig-q" placeholder="+ A card to build around (up to 5)" autocomplete="off"><div class="ddl" id="sig-res" hidden></div></div>'
+            : '') +
+          '<p class="note" style="margin:0">The deck keeps your signature cards and leans toward the cards that work with them.</p>' +
           '<span class="lab">Creature types and keywords</span>'
         : '') +
       '<div class="row">' +
