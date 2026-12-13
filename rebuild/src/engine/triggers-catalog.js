@@ -16,6 +16,8 @@ export function catalogTriggerMatch(game, row, t, event, H) {
   if ((m = t.match(/^Whenever (?:a|an) ([a-z]+ )?card is put into (an opponent'?s|your|a) graveyard from anywhere$/i))) {
     if (event.type !== 'put-into-graveyard') return false;
     if (/opponent/i.test(m[2]) ? event.ownerId === me : /your/i.test(m[2]) ? event.ownerId !== me : false) return false;
+    const clr = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[String(m[1] || '').trim().toLowerCase()];   // b120C: "a black card" (Compost) is a colour, not a type
+    if (clr) return (game.cardDefinitions?.[event.definitionId]?.colors || []).includes(clr);
     return !m[1] || new RegExp(`\\b${m[1].trim()}\\b`, 'i').test(event.typeLine || '');
   }
   if ((m = t.match(/^Whenever one or more ([a-z]+ )?cards are put into (your|an opponent'?s) graveyard from anywhere$/i))) {
