@@ -12,8 +12,8 @@
 //  - "Untap one or two target creatures. They each get +2/+2 until end of turn" (Fancy Footwork, Join Forces, Synchronized Strike).
 //  - "draw a card if you've gained 3 or more life this turn" (Haliya): "you've gained" read as "you gained".
 //  - "Then discard a card unless you attacked this turn" (Chart a Course).
-import { locateCardInGame, definitionFor, compileEffectText } from './effects.js';
-import { effectivePower } from './combat.js';
+import { locateCardInGame, definitionFor, compileEffectText, cardMatchesFilter } from './effects.js';
+import { effectivePower, effectiveToughness, cardHasKeyword } from './combat.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const TYPES = new Set(CREATURE_TYPES);
@@ -22,7 +22,7 @@ const BIG = { eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, s
 const nth = w => { const s = String(w).toLowerCase(); return /^\d+$/.test(s) ? Number(s) : ({ a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 })[s] ?? null; };
 const SELF_RX = '(?:SELF|this (?:creature|permanent|enchantment|artifact))';
 
-export const QUICK_B117A = new RegExp(`^(?:each other player draws ${NUM} cards?|two target players each draw ${NUM} cards?|create (?:${Object.keys(BIG).join('|')}) .+|destroy all [A-Z][a-z]+ creatures|destroy all creatures that entered (?:the battlefield )?this turn|(?:destroy|exile) all (?:nonland permanents|creatures) that aren't (?:legendary|enchanted)|return each nonland permanent that's not historic to its owner's hand|return all creatures to their owners' hands except for .+|double the power of target creature until end of turn|destroy all creatures with power greater than target creature's power|.{1,40}? deals \\w+ damage to each of your opponents and you gain \\w+ life|(?:it|${SELF_RX}) can'?t be blocked this combat|untap one or two target creatures|.*\\byou've gained\\b.*|then discard ${NUM} cards? unless you attacked (?:with a creature )?this turn)\\.?$`, 'i');
+export const QUICK_B117A = new RegExp(`^(?:each other player draws ${NUM} cards?|two target players each draw ${NUM} cards?|create (?:${Object.keys(BIG).join('|')}) .+|destroy all [A-Z][a-z]+ creatures|destroy all creatures that entered (?:the battlefield )?this turn|(?:destroy|exile) all (?:nonland permanents|creatures) that aren't (?:legendary|enchanted)|return each nonland permanent that's not historic to its owner's hand|return all creatures to their owners' hands except for .+|double the power of target creature until end of turn|destroy all creatures with power greater than target creature's power|.{1,40}? deals \\w+ damage to each of your opponents and you gain \\w+ life|(?:it|${SELF_RX}) can'?t be blocked this combat|untap one or two target creatures|create that many \\d+\\/\\d+ .+|(?:you )?(?:draw cards|gain life) equal to the (?:power|toughness|mana value) of target (?:creature|artifact|permanent)(?: you control)?|double the power of (?:target creature you control|each [A-Z][a-z]+ you control) until end of turn|until end of turn, target creature gets [+-]\\d+\\/[+-]\\d+ for each .+ and gains [a-z ]+|for each opponent, tap up to one target creature that player controls|.{1,40}? deals \\w+ damage to each non-[A-Z][a-z]+ creature|.*\\byou've gained\\b.*|then discard ${NUM} cards? unless you attacked (?:with a creature )?this turn)\\.?$`, 'i');
 
 /** One sentence. Returns {effects, requirements} or null. */
 export function compileB117A(c, reqCount = 0, sourceName = 'This card') {
@@ -42,6 +42,20 @@ export function compileB117A(c, reqCount = 0, sourceName = 'This card') {
     const r = compileEffectText(`Create ${BIG[m[1].toLowerCase()]} ${m[2]}.`, { sourceName });
     return r.supported && !r.unsupported.length && r.effects.length ? { effects: r.effects, requirements: r.requirements } : null;
   }
+  // "Fiery Cannonade deals 2 damage to each non-Pirate creature." = "… to each creature", minus that creature type (a changeling is every type).
+  if ((m = t.match(/^(.{1,40}?) deals (\w+) damage to each non-([A-Z][a-z]+) creature$/)) && TYPES.has(m[3])) {
+    const r = compileEffectText(`${m[1]} deals ${m[2]} damage to each creature.`, { sourceName });
+    const one = r.effects.length === 1 && r.effects[0].kind === 'damage-each' && r.effects[0].filter === 'creature' && !r.requirements.length;
+    return r.supported && !r.unsupported.length && one ? { effects: [{ ...r.effects[0], filter: `creature|nonsub:${m[3]}` }], requirements: [] } : null;
+  }
+  // "For each opponent, tap up to one target creature that player controls." (Hammers of Moradin)
+  if (/^for each opponent, tap up to one target creature that player controls$/i.test(t))
+    return { effects: [{ kind: 'b117A-tap-picked', bind: `perOpponent${reqCount}` }], requirements: [{ kind: 'per-opponent-up-to-one', bind: `perOpponent${reqCount}`, filter: 'creature', label: 'Up to one creature for each opponent' }] };
+  // "Until end of turn, target creature gets +1/+1 for each creature you control and gains trample." (Chorus of Might, King Harald's Revenge)
+  if ((m = t.match(/^until end of turn, target creature gets ([+-]\d+\/[+-]\d+) for each (.+?) and gains ([a-z ]+)$/i))) {
+    const r = compileEffectText(`Target creature gets ${m[1]} until end of turn for each ${m[2]} and gains ${m[3]} until end of turn.`, { sourceName });
+    return r.supported && !r.unsupported.length && r.effects.length === 3 && r.effects[0].kind === 'set-x' ? { effects: r.effects, requirements: r.requirements.map(q => ({ ...q, bind: q.bind.replace(/^target\d+$/, `target${reqCount}`) })).map(q => q) } : null;
+  }
   // ---- mass wipes ----
   if ((m = t.match(/^[Dd]estroy all ([A-Z][a-z]+) creatures$/)) && TYPES.has(m[1]))
     return { effects: [{ kind: 'zone-each', scope: 'all', filter: `creature|anysub:${m[1]}`, to: 'graveyard', destroy: true }], requirements: [] };
@@ -60,8 +74,22 @@ export function compileB117A(c, reqCount = 0, sourceName = 'This card') {
     return { effects: [{ kind: 'zone-each', scope: 'all', filter: `creature|b117a-nonsubs:${sing.join(',')}`, to: 'hand' }], requirements: [] };
   }
   // "Double the power of target creature until end of turn."
-  if (/^double the power of target creature until end of turn$/i.test(t))
-    return { effects: [{ kind: 'b117A-double-power', bind: `target${reqCount}` }], requirements: [{ kind: 'target', bind: `target${reqCount}`, scope: 'target creature', label: 'target creature' }] };
+  if ((m = t.match(/^double the power of (target creature(?: you control)?) until end of turn$/i)))
+    return { effects: [{ kind: 'b117A-double-power', bind: `target${reqCount}` }], requirements: [{ kind: 'target', bind: `target${reqCount}`, scope: m[1].toLowerCase(), label: m[1].toLowerCase() }] };
+  // "Double the power of each Dragon you control until end of turn." (Thrakkus the Butcher)
+  if ((m = t.match(/^double the power of each ([A-Z][a-z]+) you control until end of turn$/i)) && TYPES.has(m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()))
+    return { effects: [{ kind: 'b117A-double-power', each: `creature|anysub:${m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()}` }], requirements: [] };
+  // "Draw cards equal to the power of target creature you control." / "You gain life equal to the toughness of target creature."
+  if ((m = t.match(/^(?:you )?(draw cards|gain life) equal to the (power|toughness|mana value) of (target (?:creature|artifact|permanent)(?: you control)?)$/i))) {
+    const bind = `target${reqCount}`, amount = { kind: 'b117A-stat', bind, stat: m[2].toLowerCase() };
+    return { effects: [/^draw/i.test(m[1]) ? { kind: 'draw', scope: 'you', amount } : { kind: 'life', scope: 'you', amount, deltaSign: 1 }], requirements: [{ kind: 'target', bind, scope: m[3].toLowerCase(), label: m[3].toLowerCase() }] };
+  }
+  // "Create that many 1/1 green Insect creature tokens with flying and deathtouch." (Hornet Nest): the amount of the event that started this (as "draw that many cards").
+  if ((m = t.match(/^create that many (\d+\/\d+ .+? creature tokens?(?: .+)?)$/i))) {   // creature tokens only: Treasure, Food and Clue (and "that many" after an excess-damage count) have their own readers
+    const r = compileEffectText(`Create two ${m[1]}.`, { sourceName });
+    return r.supported && !r.unsupported.length && !r.requirements.length && r.effects.length === 1 && r.effects[0].kind === 'create-token' && r.effects[0].amount === 2
+      ? { effects: [{ ...r.effects[0], amount: { kind: 'binding', bind: 'thatMany' }, b117AFirst: true }], requirements: [] } : null;   // b117AFirst: effects.js leaves the card by hand unless this is the first instruction (an earlier one may have counted "that many")
+  }
   // "Destroy all creatures with power greater than target creature's power."
   if (/^destroy all creatures with power greater than target creature's power$/i.test(t))
     return { effects: [{ kind: 'b117A-destroy-greater', bind: `target${reqCount}` }], requirements: [{ kind: 'target', bind: `target${reqCount}`, scope: 'target creature', label: 'target creature' }] };
@@ -94,10 +122,21 @@ export function compileB117A(c, reqCount = 0, sourceName = 'This card') {
 export function compileSeqB117A(clauses, i) {
   const a = String(clauses[i] || '').trim().replace(/\.$/, ''), b = String(clauses[i + 1] || '').trim().replace(/\.$/, '');
   let m;
-  if (!/^untap (?:one or two|up to two) target creatures$/i.test(a) || !(m = b.match(/^they each get ([+-]\d+)\/([+-]\d+) until end of turn$/i))) return null;
-  const bind = 'multiB117A', min = /one or two/i.test(a) ? 1 : 0;
-  return { consumed: 2, part: { effects: [{ kind: 'untap-many', bind }, { kind: 'pump-many', bind, power: Number(m[1]), toughness: Number(m[2]) }],
-    requirements: [{ kind: 'multi-target', bind, scope: 'target creatures', min, max: 2, label: min ? 'Choose one or two creatures' : 'Choose up to 2 creatures' }], unsupported: [] } };
+  if (/^untap (?:one or two|up to two) target creatures$/i.test(a) && (m = b.match(/^they each get ([+-]\d+)\/([+-]\d+) until end of turn$/i))) {
+    const bind = 'multiB117A', min = /one or two/i.test(a) ? 1 : 0;
+    return { consumed: 2, part: { effects: [{ kind: 'untap-many', bind }, { kind: 'pump-many', bind, power: Number(m[1]), toughness: Number(m[2]) }],
+      requirements: [{ kind: 'multi-target', bind, scope: 'target creatures', min, max: 2, label: min ? 'Choose one or two creatures' : 'Choose up to 2 creatures' }], unsupported: [] } };
+  }
+  // "For each opponent, tap up to one target creature that player controls. Put a stun counter on each of those creatures." (Hapatra)
+  // "… Each of those creatures doesn't untap during its controller's next untap step." (Juvenile Mist Dragon)
+  if (/^for each opponent, tap up to one target creature that player controls$/i.test(a)) {
+    const stun = /^put a stun counter on each of those creatures$/i.test(b), skip = /^each of those creatures doesn't untap during its controller's next untap step$/i.test(b);
+    if (!stun && !skip) return null;
+    const bind = 'perOpponentB117A';
+    return { consumed: 2, part: { effects: [{ kind: 'b117A-tap-picked', bind, ...(stun ? { stun: true } : { skipUntap: true }) }],
+      requirements: [{ kind: 'per-opponent-up-to-one', bind, filter: 'creature', label: 'Up to one creature for each opponent' }], unsupported: [] } };
+  }
+  return null;
 }
 
 /** cardMatchesFilter conditions "b117A-…". */
@@ -114,6 +153,29 @@ export function applyB117A(game, controllerId, effect, bindings, notes, run) {
   if (effect.kind === 'b117A-each-other') {
     const skip = bindings.eventPlayer || controllerId;
     for (const p of game.players.filter(q => !q.eliminated && q.playerId !== skip)) run(effect.effects, p.playerId);
+    return;
+  }
+  if (effect.kind === 'b117A-tap-picked') {
+    // The chosen creature of each opponent (a choice made before this resolved). One that has hexproof or shroud could not have been targeted: left alone.
+    const raw = bindings[effect.bind], ids = (raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.values(raw) : [].concat(raw || [])).filter(Boolean);
+    for (const cid of ids) {
+      const h = locateCardInGame(game, cid);
+      if (!h || h.zone !== 'battlefield') continue;
+      const cd = definitionFor(game, h.card);
+      if (cardHasKeyword(h.card, cd, 'hexproof', game) || cardHasKeyword(h.card, cd, 'shroud', game)) { notes.push(`${cd?.name || 'That creature'} can't be targeted.`); continue; }
+      bindings.__b117AOne = cid;
+      run([{ kind: 'tap', bind: '__b117AOne' }, ...(effect.skipUntap ? [{ kind: 'skip-untap', bind: '__b117AOne' }] : [])]);
+      if (effect.stun) { h.card.counters = h.card.counters || {}; h.card.counters.stun = Number(h.card.counters.stun || 0) + 1; notes.push(`${cd?.name || 'It'} gets a stun counter.`); }
+    }
+    return;
+  }
+  if (effect.kind === 'b117A-double-power' && effect.each) {
+    for (const c of [...(game.players.find(q => q.playerId === controllerId)?.deck?.battlefield || [])]) {
+      if (!cardMatchesFilter(game, c, effect.each)) continue;
+      const cd = definitionFor(game, c);
+      c.temporaryEffects = [...(c.temporaryEffects || []), { kind: 'pt', power: effectivePower(c, cd, game), toughness: 0, expires: 'cleanup' }];
+      notes.push(`${cd?.name || 'It'} doubles its power until end of turn.`);
+    }
     return;
   }
   const id = effect.bind && bindings[effect.bind], hit = id && locateCardInGame(game, id);
@@ -133,4 +195,29 @@ export function applyB117A(game, controllerId, effect, bindings, notes, run) {
     bindings.__b117AIds = ids;
     run([{ kind: 'destroy-many', bind: '__b117AIds' }]);
   }
+}
+
+/** One sentence that needs the instruction before it (`parts` = what the text compiled to so far). Returns a part or null.
+ *  "Return target creature to its owner's hand. Create X 1/1 green Saproling creature tokens, where X is that creature's mana value."
+ *  (Aether Mutation; Death Mutation and Artifact Mutation destroy it first): the mana value of the target, read after it moved (also Aura Mutation: enchantment). */
+export function compilePriorB117A(clause, parts, sourceName) {
+  const m = String(clause || '').trim().replace(/\.$/, '').match(/^create X (.+? tokens?), where X is that (creature|artifact|permanent|enchantment)'s mana value$/i);
+  if (!m) return null;
+  const last = [...parts].reverse().find(q => q?.effects?.length), eff = last?.effects?.[last.effects.length - 1], req = (last?.requirements || []).filter(q => q.kind === 'target');
+  if (!eff || !/^(?:bounce|destroy)$/.test(eff.kind) || req.length !== 1 || eff.bind !== req[0].bind || (last.requirements || []).length !== 1) return null;
+  const r = compileEffectText(`Create X ${m[1]}.`, { sourceName });
+  if (!r.supported || r.unsupported.length || r.effects.length !== 1 || r.effects[0].kind !== 'create-token' || r.effects[0].amount !== 'X') return null;
+  return { effects: [{ kind: 'set-x', amount: { kind: 'b117A-mv', bind: eff.bind } }, r.effects[0]], requirements: [], unsupported: [] };
+}
+/** The mana value of the card a binding names, wherever it is now (after it was destroyed or returned to a hand). */
+export function mvB117A(game, id) {
+  const hit = id && locateCardInGame(game, id), d = hit && definitionFor(game, hit.card);
+  return d ? Math.max(0, Number(d.manaValue ?? d.cmc ?? 0) || 0) : 0;
+}
+/** "equal to the power / toughness / mana value of target creature": read as it resolves (0 if it is gone). */
+export function statB117A(game, id, stat) {
+  if (stat === 'mana value') return mvB117A(game, id);
+  const hit = id && locateCardInGame(game, id), d = hit && definitionFor(game, hit.card);
+  if (!d || hit.zone !== 'battlefield') return 0;
+  return Math.max(0, stat === 'power' ? effectivePower(hit.card, d, game) : effectiveToughness(hit.card, d, game));
 }

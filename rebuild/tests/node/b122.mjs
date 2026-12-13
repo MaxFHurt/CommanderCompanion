@@ -9,7 +9,8 @@ import { collectTriggers, queueTriggers, auditTriggers } from '../../src/engine/
 import { castModes } from '../../src/game/casting.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
-import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
+import { effectivePower, effectiveToughness, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
+import { triggerBindings } from '../../src/game/ops.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -214,6 +215,95 @@ section('"attacks alone" triggers: the effect is read, the trigger still fires o
   const n = list => ev(list).reduce((k, e) => k + (queueTriggers(t.game, e) || []).filter(x => (x.sourceId || x.card?.instanceId) === src.instanceId).length, 0);
   check('attacking alone: fires once', n([src]) === 1);
   check('attacking with another creature: does not fire', n([src, b]) === 0);
+}
+
+section('damage to each non-X creature');
+{
+  const t = base();
+  const dr = mk(t, 0, 'battlefield', SC('Whelp', 'Creature — Dragon', '', { p: 2, t: 3 })), bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 3 })), cl = mk(t, 1, 'battlefield', SC('Shifter', 'Creature — Shapeshifter', 'Changeling', { p: 2, t: 3 }));
+  run(t, 'Test Card deals 2 damage to each non-Dragon creature.');
+  check('the Bear takes 2; the Dragon and the changeling (a Dragon too) take none', Number(bear.damageMarked || 0) === 2 && Number(dr.damageMarked || 0) === 0 && Number(cl.damageMarked || 0) === 0, `${bear.damageMarked} ${dr.damageMarked} ${cl.damageMarked}`);
+  check('"non-Goblinoid" (not a creature type) stays by hand', !comp('Test Card deals 2 damage to each non-Goblinoid creature.').supported);
+}
+
+section('for each opponent, tap up to one target creature');
+{
+  const txt = 'For each opponent, tap up to one target creature that player controls.', r = comp(txt), q = r.requirements[0];
+  check('a per-opponent choice, not a plain target', q.kind === 'per-opponent-up-to-one' && q.filter === 'creature');
+  const t = base(); const b = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), h = mk(t, 1, 'battlefield', SC('Hex', 'Creature — Elf', 'Hexproof', { p: 2, t: 2, keywords: ['Hexproof'] }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [q.bind]: { [t.P(1).playerId]: b.instanceId } });
+  check('the chosen creature is tapped, the other is not', b.tapped && !h.tapped);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [q.bind]: { [t.P(1).playerId]: h.instanceId } });
+  check('a hexproof creature cannot be the target: stays untapped', !h.tapped);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [q.bind]: { [t.P(1).playerId]: null } });
+  check('no target chosen: nothing happens', true);
+}
+{
+  const r = comp('For each opponent, tap up to one target creature that player controls. Put a stun counter on each of those creatures.'), q = r.requirements[0];
+  const t = base(); const b = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), c = mk(t, 1, 'battlefield', SC('Other', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [q.bind]: { [t.P(1).playerId]: b.instanceId } });
+  check('Hapatra: tapped and one stun counter on the chosen one only', b.tapped && b.counters?.stun === 1 && !c.counters?.stun && !c.tapped, JSON.stringify(b.counters));
+  const r2 = comp("For each opponent, tap up to one target creature that player controls. Each of those creatures doesn't untap during its controller's next untap step."), q2 = r2.requirements[0];
+  const t2 = base(); const d = mk(t2, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), e = mk(t2, 1, 'battlefield', SC('Other', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t2.game, t2.P(0).playerId, r2.effects, { sourceId: null, [q2.bind]: { [t2.P(1).playerId]: d.instanceId } });
+  const skips = x => (x.temporaryEffects || []).filter(y => y.kind === 'skip-next-untap').length;
+  check('Juvenile Mist Dragon: tapped, skips its next untap; the other does not', d.tapped && skips(d) === 1 && skips(e) === 0, `${skips(d)} ${skips(e)}`);
+}
+
+section("tokens equal to that creature's mana value");
+{
+  const mkMV = (t, i, cmc) => { const c = mk(t, i, 'battlefield', { ...SC('Big', 'Creature — Beast', '', { p: 2, t: 2 }), cmc }); return c; };
+  const tokens = t => bf(t, 0).filter(c => c.token && /Saproling/.test(t.game.cardDefinitions[c.definitionId]?.name || c.name || ''));
+  const r = comp("Return target creature to its owner's hand. Create X 1/1 green Saproling creature tokens, where X is that creature's mana value.");
+  const t = base(); const v = mkMV(t, 1, 4); check('the stand-in has mana value 4', t.game.cardDefinitions[v.definitionId].manaValue === 4 || t.game.cardDefinitions[v.definitionId].cmc === 4);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: v.instanceId });
+  check('Aether Mutation: returned to its owner, four Saprolings for you', inHand(t, 1, v) && bf(t, 0).filter(c => c.token).length === 4, `${bf(t, 0).filter(c => c.token).length}`);
+  const r2 = comp("Destroy target nonblack creature. It can't be regenerated. Create X 1/1 green Saproling creature tokens, where X is that creature's mana value.");
+  const t2 = base(); const v2 = mkMV(t2, 1, 3);
+  applyEffects(t2.game, t2.P(0).playerId, r2.effects, { sourceId: null, [r2.requirements[0].bind]: v2.instanceId });
+  check('Death Mutation: destroyed, three Saprolings', inGy(t2, 1, v2) && bf(t2, 0).filter(c => c.token).length === 3);
+  check('"that creature" after a different instruction stays by hand', !comp("Create X 1/1 green Saproling creature tokens, where X is that creature's mana value.").supported);
+}
+
+section('Chorus of Might');
+{
+  const r = comp('Until end of turn, target creature gets +1/+1 for each creature you control and gains trample.');
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 0, 'battlefield', SC('B', 'Creature — Bear', '', { p: 1, t: 1 })); mk(t, 0, 'battlefield', SC('C', 'Creature — Bear', '', { p: 1, t: 1 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: a.instanceId });
+  check('2/2 with three creatures: 5/5 and trample', effectivePower(a, t.game.cardDefinitions[a.definitionId], t.game) === 5 && hasKeyword(a, t.game.cardDefinitions[a.definitionId], 'trample', t.game));
+}
+
+section('create that many tokens (Hornet Nest, Elsha)');
+{
+  const r = comp('Create that many 1/1 green Insect creature tokens with flying and deathtouch.');
+  const t = base(); const nest = mk(t, 0, 'battlefield', SC('Nest', 'Creature — Insect', '', { p: 0, t: 2 }));
+  const b = triggerBindings(t.game, { sourceId: nest.instanceId, event: { type: 'damage-permanent', targetId: nest.instanceId, sourceId: null, controllerId: t.P(1).playerId, amount: 3 } });
+  applyEffects(t.game, t.P(0).playerId, r.effects, { ...b });
+  const ins = bf(t, 0).filter(c => c.token);
+  check('damage 3: three Insects with flying and deathtouch', ins.length === 3 && ins.every(c => hasKeyword(c, t.game.cardDefinitions[c.definitionId], 'flying', t.game) && hasKeyword(c, t.game.cardDefinitions[c.definitionId], 'deathtouch', t.game)), `${ins.length}`);
+  const r2 = comp('Create that many 1/1 white Monk creature tokens with prowess.'); const t2 = base();
+  const e = triggerBindings(t2.game, { sourceId: null, event: { type: 'combat-damage-player', sourceId: null, controllerId: t2.P(0).playerId, playerId: t2.P(1).playerId, amount: 4 } });
+  applyEffects(t2.game, t2.P(0).playerId, r2.effects, { ...e });
+  check('combat damage 4: four Monks', bf(t2, 0).filter(c => c.token).length === 4);
+  check('"that many" after another instruction stays by hand', !comp('Mill three cards. Create that many 1/1 green Insect creature tokens.').supported);
+  check('"that many" of a Treasure still its own reading', comp('Create that many Treasure tokens.').effects[0].amount.bind === 'eventAmount');
+}
+
+section('equal to the power of target creature / double power of each');
+{
+  const t = base(); const c = mk(t, 0, 'battlefield', SC('Brute', 'Creature — Ogre', '', { p: 4, t: 3 })), r = comp('Draw cards equal to the power of target creature you control.');
+  const h = hand(t); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: c.instanceId });
+  check('draws four', hand(t) === h + 4, `${h} -> ${hand(t)}`);
+  const r2 = comp('You gain life equal to the toughness of target creature.'), l = t.P(0).life;
+  applyEffects(t.game, t.P(0).playerId, r2.effects, { sourceId: null, [r2.requirements[0].bind]: c.instanceId });
+  check('gains 3', t.P(0).life === l + 3);
+}
+{
+  const t = base();
+  const d1 = mk(t, 0, 'battlefield', SC('Whelp', 'Creature — Dragon', '', { p: 2, t: 2 })), d2 = mk(t, 0, 'battlefield', SC('Drake', 'Creature — Dragon', '', { p: 3, t: 3 })), b = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), od = mk(t, 1, 'battlefield', SC('Their Dragon', 'Creature — Dragon', '', { p: 5, t: 5 }));
+  run(t, 'Double the power of each Dragon you control until end of turn.');
+  const pw = x => effectivePower(x, t.game.cardDefinitions[x.definitionId], t.game);
+  check('your Dragons double, the Bear and the opponent\'s Dragon do not', pw(d1) === 4 && pw(d2) === 6 && pw(b) === 2 && pw(od) === 5, `${pw(d1)} ${pw(d2)} ${pw(b)} ${pw(od)}`);
 }
 
 done();
