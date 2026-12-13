@@ -962,6 +962,33 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'keys-must':
       d.keysMust = !d.keysMust;
       break;
+    case 'lean':
+      leanSet(d, v); // aiming filter sliders (ui/views.js leanScale)
+      break;
+    case 'lean-sig-add': {
+      // a signature card: legal here and in the deck's colours, at most LEAN_SIG_MAX
+      const c = find(n),
+        L = (d.lean = d.lean || {});
+      L.sig = L.sig || [];
+      if (!c || L.sig.includes(c.n) || L.sig.length >= LEAN_SIG_MAX) break;
+      if (!legalIn(c, d.format) || !c.ci.every(x => ctxOf(d).ident.includes(x))) {
+        toast(c.n + ' is not legal in this deck.');
+        changed = false;
+        break;
+      }
+      L.sig.push(c.n);
+      if (!entryOf(d, c.n)) {
+        // not in the deck yet: its card window adds it with a swap, as any added card
+        document.querySelectorAll('.ddl').forEach(x => (x.hidden = true));
+        render();
+        openCard(c.n);
+        return;
+      }
+      break;
+    }
+    case 'lean-sig-rm':
+      if (d.lean && d.lean.sig) d.lean.sig = d.lean.sig.filter(x => x !== n);
+      break;
     case 'color': {
       const s = new Set(d.colors || []);
       if (s.has(v)) {
@@ -2698,6 +2725,7 @@ document.addEventListener('input', ev => {
     const el = $('#pre-list');
     if (el) el.innerHTML = preRows(t.value);
   } else if (t.id === 'seed-q') dropdown(t, $('#seed-res'), {fmt: 'commander'}, 'seed-add');
+  else if (t.id === 'sig-q') dropdown(t, $('#sig-res'), {fmt: (cur() || {}).format || 'commander'}, 'lean-sig-add');
   else if (t.id === 'gen-q') dropdown(t, $('#gen-res'), {fmt: 'commander', legend: true}, 'gen-pick');
   else if (t.id === 'cmd-q') dropdown(t, $('#cmd-res'), {fmt: 'commander', legend: true}, 'set-cmd');
   else if (t.id === 'su-q') dropdown(t, $('#su-res'), {fmt: 'commander', legend: true}, 'set-cmd');

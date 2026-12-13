@@ -1689,6 +1689,7 @@ async function regenBuild(d) {
       keys: (d.keys || []).slice(),
       typesMust: !!d.typesMust,
       keysMust: !!d.keysMust,
+      lean: d.lean ? JSON.parse(JSON.stringify(d.lean)) : undefined,
       sets: (d.sets || []).slice(),
       setsMust: !!d.setsMust,
       custom: true,

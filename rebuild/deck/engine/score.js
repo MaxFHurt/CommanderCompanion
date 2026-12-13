@@ -253,6 +253,7 @@ function apexMeans(AR, d, ctx, vf) {
       d.keys,
       d.typesMust,
       d.keysMust,
+      leanKey(d),
       d.sets,
       d.setsMust,
       d.themeFirst,
