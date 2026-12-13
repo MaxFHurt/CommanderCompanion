@@ -90,6 +90,7 @@ async def main():
             await host.wait_for_function("document.querySelectorAll('.tp [data-life]')[0].textContent === '38'")
             check(f'{tag}: a phone can undo its own newest change (one tap at a time)', True)
             await host.click('[data-act="screen"][data-screen="table"]')
+            if await host.locator('.tracker__logkey').is_visible(): await host.click('.tracker__logkey')   # phones: the log is a panel (Phase 15)
             check(f'{tag}: switch back to the table and its log', await host.locator('.tlog').is_visible() and 'Judge reversed' in await host.inner_text('#trackerLog'))
             # Host restart: Continue reopens the same room and the phones reconnect to their seats.
             await host.wait_for_timeout(900)
