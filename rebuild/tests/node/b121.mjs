@@ -8,6 +8,7 @@ import { queueTriggers, resolveTrigger, auditTriggers } from '../../src/engine/t
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { effectivePower, cardHasKeyword } from '../../src/engine/combat.js';
+import { validateAttack } from '../../src/engine/rules.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -240,6 +241,66 @@ section('Thieving Amalgam, Luminous Broodmoth, Entangling Trap, Edgar Markov (wh
   const n0 = t.P(0).deck.battlefield.length;
   fire(t, SPELL(t, 0, 'Creature — Vampire'));
   check('Edgar in the command zone: a Vampire token is created', t.P(0).deck.battlefield.length === n0 + 1, JSON.stringify([e.zone, t.P(0).deck.battlefield.length - n0]));
+}
+
+section('keywords: Max speed (speed tracking and "Max speed — This creature gets … and has …")');
+{
+  const t = base(), me = t.P(0), foe = t.P(1);
+  const g = mk(t, 0, 'battlefield', SC('Gastal Thrillseeker', 'Creature — Lizard Berserker', "Start your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\nMax speed — This creature gets +1/+2 and has deathtouch and haste.", { p: 2, t: 2 }));
+  const def = () => t.game.cardDefinitions[g.definitionId];
+  const stats = () => [effectivePower(g, def(), t.game), cardHasKeyword(g, def(), 'deathtouch', t.game), cardHasKeyword(g, def(), 'haste', t.game)];
+  check('before the engines start: a plain 2/2, no deathtouch or haste', JSON.stringify(stats()) === JSON.stringify([2, false, false]) && !me.speed, JSON.stringify([stats(), me.speed]));
+  queueTriggers(t.game, { type: 'enters-battlefield', sourceId: g.instanceId, controllerId: me.playerId, typeLine: 'Creature — Lizard Berserker' });
+  check('the permanent with Start your engines! enters: speed 1', me.speed === 1);
+  t.game.activePlayerId = me.playerId; t.game.turnNumber = 5;
+  queueTriggers(t.game, { type: 'life-lost', playerId: me.playerId, amount: 2, controllerId: me.playerId });
+  check('I lose life on my own turn: speed stays 1', me.speed === 1);
+  queueTriggers(t.game, { type: 'life-lost', playerId: foe.playerId, amount: 2, controllerId: me.playerId });
+  queueTriggers(t.game, { type: 'damage-player', playerId: foe.playerId, amount: 3, controllerId: me.playerId });
+  check('an opponent loses life on my turn: speed 2, once per turn', me.speed === 2, String(me.speed));
+  for (const turn of [6, 7]) { t.game.turnNumber = turn; queueTriggers(t.game, { type: 'life-lost', playerId: foe.playerId, amount: 1, controllerId: me.playerId }); }
+  check('one more per turn: speed 4 and the card is now a 3/4-ish creature with deathtouch and haste', me.speed === 4 && JSON.stringify(stats()) === JSON.stringify([3, true, true]), JSON.stringify([me.speed, stats()]));
+  t.game.turnNumber = 8; queueTriggers(t.game, { type: 'life-lost', playerId: foe.playerId, amount: 1, controllerId: me.playerId });
+  check('speed never goes past 4', me.speed === 4);
+  t.game.activePlayerId = foe.playerId; t.game.turnNumber = 9; queueTriggers(t.game, { type: 'life-lost', playerId: me.playerId, amount: 1, controllerId: foe.playerId });
+  check("the opponent's speed is unaffected (they have none)", !foe.speed);
+  me.speed = 3;
+  check('speed 3: back to the plain 2/2', JSON.stringify(stats()) === JSON.stringify([2, false, false]));
+  const t2 = base(); const nb = mk(t2, 0, 'battlefield', SC('Nesting Bot', 'Artifact Creature — Robot', 'Start your engines!\nMax speed — This creature gets +1/+0.', { p: 1, t: 1 }));
+  t2.P(0).speed = 4; check('Nesting Bot at max speed: 2/1', effectivePower(nb, t2.game.cardDefinitions[nb.definitionId], t2.game) === 2);
+}
+
+section('keywords: conditional anthems (Threshold, Delirium) and "can attack as though it didn\'t have defender as long as"');
+{
+  const t = base();
+  const sq = mk(t, 0, 'battlefield', SC('Squirrel', 'Creature — Squirrel', '', { p: 1, t: 1 })), osq = mk(t, 1, 'battlefield', SC('Their Squirrel', 'Creature — Squirrel', '', { p: 1, t: 1 })), bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  mk(t, 0, 'battlefield', SC('Nut Collector', 'Creature — Human Druid', 'Threshold — All Squirrels get +2/+2 as long as there are seven or more cards in your graveyard.', { p: 1, t: 1 }));
+  const pw = c => effectivePower(c, t.game.cardDefinitions[c.definitionId], t.game);
+  check('Nut Collector: fewer than seven cards in the graveyard: no bonus', pw(sq) === 1 && pw(osq) === 1);
+  for (let k = 0; k < 7; k++) mk(t, 0, 'graveyard', SC(`G${k}`, 'Land'));
+  check('seven cards: ALL Squirrels (mine and the opponent\'s) get +2/+2; a Bear does not', pw(sq) === 3 && pw(osq) === 3 && pw(bear) === 2, JSON.stringify([pw(sq), pw(osq), pw(bear)]));
+  const t2 = base(); const crab = mk(t2, 0, 'battlefield', SC('Crab', 'Creature — Crab', '', { p: 0, t: 3 })), ocrab = mk(t2, 1, 'battlefield', SC('Their Crab', 'Creature — Crab', '', { p: 0, t: 3 }));
+  mk(t2, 0, 'battlefield', SC('Scuttletide', 'Enchantment', 'Delirium — Crabs you control get +1/+1 as long as there are four or more card types among cards in your graveyard.'));
+  for (const ty of ['Land', 'Creature — Elf', 'Instant']) mk(t2, 0, 'graveyard', SC('x' + ty, ty));
+  const pw2 = c => effectivePower(c, t2.game.cardDefinitions[c.definitionId], t2.game);
+  check('Scuttletide: three card types: no bonus', pw2(crab) === 0);
+  mk(t2, 0, 'graveyard', SC('xSorcery', 'Sorcery'));
+  check('Scuttletide: four card types: MY Crabs get +1/+1, the opponent\'s do not', pw2(crab) === 1 && pw2(ocrab) === 0, JSON.stringify([pw2(crab), pw2(ocrab)]));
+  const t3 = base(); const wh = mk(t3, 0, 'battlefield', SC('White Knight', 'Creature — Human Knight', '', { p: 2, t: 2, colors: ['W'] })), rd = mk(t3, 1, 'battlefield', SC('Red Goblin', 'Creature — Goblin', '', { p: 2, t: 2, colors: ['R'] }));
+  mk(t3, 0, 'battlefield', SC('Divine Sacrament', 'Enchantment', 'White creatures get +1/+1.\nThreshold — White creatures get an additional +1/+1 as long as there are seven or more cards in your graveyard.'));
+  for (let k = 0; k < 7; k++) mk(t3, 0, 'graveyard', SC(`G${k}`, 'Land'));
+  const pw3 = c => effectivePower(c, t3.game.cardDefinitions[c.definitionId], t3.game);
+  check('Divine Sacrament: the "additional" +1/+1 for white creatures only (the plain +1/+1 line is the older reader\'s)', pw3(wh) >= 3 && pw3(rd) === 2, JSON.stringify([pw3(wh), pw3(rd)]));
+}
+{ // Slithering Shade / Geist of the Lonely Vigil: defender only goes away while the condition holds
+  const t = base(); t.game.phase = 'declare-attackers'; t.game.turnNumber = 5;
+  const shade = mk(t, 0, 'battlefield', SC('Slithering Shade', 'Creature — Shade', 'Defender\n{B}: This creature gets +1/+1 until end of turn.\nHellbent — This creature can attack as though it didn\'t have defender as long as you have no cards in hand.', { p: 1, t: 1 }));
+  shade.enteredTurn = 0; shade.controlSinceTurn = 0;
+  const can = () => validateAttack({ game: t.game, attackerId: t.P(0).playerId, defenderId: t.P(1).playerId, instance: shade, definition: t.game.cardDefinitions[shade.definitionId] }).legal;
+  mk(t, 0, 'hand', SC('Spare', 'Land'));
+  check('cards in hand: the Shade (defender) cannot attack', !can());
+  t.P(0).deck.hand.splice(0);
+  check('no cards in hand: it can attack', can());
 }
 
 done();

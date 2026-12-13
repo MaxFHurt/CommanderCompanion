@@ -6,7 +6,7 @@ import { catalogTriggerMatch, PROBE_EXTRA_EVENTS } from './triggers-catalog.js';
 import { compileEffectText, applyEffects, moveCard } from './effects.js';
 import { tallyB114 } from './effects-b114.js';
 import { b115cTriggerMatch } from './effects-b115C.js';   // b115C: trigger wordings that never fired
-import { b116cTriggerMatch } from './effects-b116C.js';   // b116C: more trigger wordings that never fired
+import { b116cTriggerMatch, speedHookB116C } from './effects-b116C.js';   // b116C: more trigger wordings that never fired
 import { keywordTriggers, designationTriggers } from './keyword-triggers.js';
 import { recordStat } from '../game/stats.js';
 import { parseSubject, subjectMatches, refersToSelf, findAnyCard } from './trigger-subject.js';
@@ -768,6 +768,7 @@ export function queueTriggers(game, event) {
     event.auraControllers = (game.players || []).flatMap(p => (p.deck?.battlefield || []).filter(c => c.attachedTo === event.sourceId && /\bAura\b/.test(game.cardDefinitions?.[c.definitionId]?.typeLine || '')).map(c => c.controllerId || p.playerId));
   recordStat(game, event);
   tallyTurn(game, event);
+  speedHookB116C(game, event);   // b116C: Start your engines! / Max speed
   // Life lost this turn, by amount (Bloodchief Ascension: "if an opponent lost 2 or more life this turn").
   if (['life-lost', 'damage-player', 'combat-damage-player'].includes(event?.type) && Number(event.amount || 0) > 0 && event.playerId) { const was = game.lifeLostAmountTurn?.[event.playerId]; game.lifeLostAmountTurn = { ...(game.lifeLostAmountTurn || {}), [event.playerId]: { turn: game.turnNumber, n: (was?.turn === game.turnNumber ? was.n : 0) + Number(event.amount) } }; }
   // One "put into a graveyard" event per card, however it got there (moved, milled, discarded, died, sacrificed, a spell resolving).

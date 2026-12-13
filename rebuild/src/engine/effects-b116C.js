@@ -6,7 +6,6 @@
 //   'dungeon-completed' (playerId, controllerId); 'spell-countered' now carries byControllerId.
 import { findAnyCard, refersToSelf } from './trigger-subject.js';
 
-export const B116C_PROBE_EVENTS = ['ability-activated', 'becomes-monarch', 'ring-tempts', 'proliferated', 'clash', 'energy-gained', 'library-shuffled', 'evolved', 'spell-countered', 'dungeon-completed'];
 
 const COUNTS = { a: 1, one: 1, two: 2, three: 3 };
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
@@ -151,4 +150,42 @@ export function applyB116C(game, controllerId, effect, bindings, notes, emit, ru
     return true;
   }
   return false;
+}
+
+/**
+ * Speed (Start your engines!): a player with no speed gets speed 1 as a permanent with the ability enters; it goes up by one (to 4)
+ * once on each of that player's turns when an opponent loses life. Called for every event (triggers.js queueTriggers).
+ */
+export function speedHookB116C(game, event) {
+  if (!event || !game?.players) return;
+  if (event.type === 'enters-battlefield' && event.sourceId) {
+    const hit = findAnyCard(game, event.sourceId), d = hit && game.cardDefinitions?.[hit.card.definitionId];
+    if (!d || !/(?:^|\n)Start your engines!/.test(String(d.oracleText || ''))) return;
+    const p = (game.players || []).find(q => q.playerId === (hit.card.controllerId || event.controllerId));
+    if (p && !Number(p.speed || 0)) p.speed = 1;
+    return;
+  }
+  if (['life-lost', 'damage-player', 'combat-damage-player'].includes(event.type) && Number(event.amount || 0) > 0 && event.playerId) {
+    const turn = (game.players || []).find(q => q.playerId === game.activePlayerId);
+    if (!turn || turn.playerId === event.playerId || !(Number(turn.speed || 0) > 0) || turn.speed >= 4) return;
+    if (game.speedRaisedTurn?.[turn.playerId] === game.turnNumber) return;
+    game.speedRaisedTurn = { ...(game.speedRaisedTurn || {}), [turn.playerId]: game.turnNumber };
+    turn.speed = Math.min(4, Number(turn.speed) + 1);
+  }
+}
+
+/**
+ * For the rules audit (tools/rules-audit.mjs staticVerdict): static lines this batch reads (combat.js, rules.js):
+ * "Max speed — This creature gets +1/+0 and has menace.", "Threshold — All Squirrels get +2/+2 as long as there are seven or more cards in your graveyard.",
+ * "Hellbent — This creature can attack as though it didn't have defender as long as you have no cards in hand."
+ */
+const STATIC_COND = /^(?:there are \w+ or more cards in your graveyard|there are \w+ or more card types among cards in your graveyard|there are \w+ or more permanent cards in your graveyard|you control \w+ or more (?:artifacts|creatures|enchantments|lands)|you have no cards in hand)$/i;
+const KW = '(?:flying|first strike|double strike|deathtouch|haste|hexproof|indestructible|lifelink|menace|reach|trample|vigilance)', KWS = `${KW}(?:(?:, and |, | and )${KW})*`;
+export function staticAutoB116C(line) {
+  const t = String(line || '').replace(/\([^()]*\)/g, '').trim();
+  if (new RegExp(`^Max speed — (?:This creature|~|[A-Z][^ ]*(?: [A-Z][^ ]*)*) (?:gets [+-]\\d+\\/[+-]\\d+(?: and has ${KWS})?|has ${KWS})\\.?$`).test(t)) return true;
+  let m = t.match(/^(?:[A-Z][a-z]+(?: [a-z]+| \d+)? — )?(?:(?:All|Other) )?[A-Z][A-Za-z-]+?(?: creatures)?(?: you control)? get (?:an additional )?[+-]\d+\/[+-]\d+ as long as (.+?)\.?$/);
+  if (m && STATIC_COND.test(m[1]) && !/^(?:Other )?(?:Creatures|Enchanted|Equipped)\b/.test(t.replace(/^[A-Z][a-z]+(?: [a-z]+| \d+)? — /, ''))) return true;
+  m = t.match(/^(?:[A-Z][a-z]+(?: [a-z]+| \d+)? — )?(?:This creature|~|[A-Z][^ ]*(?: [A-Z][^ ]*)*) can attack as though it didn'?t have defender as long as (.+?)\.?$/);
+  return !!(m && STATIC_COND.test(m[1]));
 }
