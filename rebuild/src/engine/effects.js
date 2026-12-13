@@ -7,6 +7,8 @@ import { parseConditionB49, conditionHoldsB49 } from './effects-b49.js';
 import { parseConditionB110, conditionHoldsB110 } from './effects-b110.js';
 import { parseConditionB112, conditionHoldsB112 } from './effects-b112.js';
 import { parseConditionB113, conditionHoldsB113, setSourceNameB113 } from './effects-b113.js';
+import { compileB115A, B115A_RX, prepPowerEachB115A, applyB115A } from './effects-b115A.js';   // b115A
+import { compileB115B, QUICK_B115B, applyB115B, thenBridgeB115B } from './effects-b115B.js';   // b115B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
 import { parseSubject, subjectMatches } from './trigger-subject.js';
@@ -621,7 +623,7 @@ function applySurveil(game, player, effect, bindings, notes) {
     const c = byId.get(id);
     c.zone = 'graveyard';
     player.deck.graveyard.push(c);
-    emit(bindings, { type: 'mill', playerId: player.playerId, sourceId: c.instanceId, definitionId: c.definitionId, amount: 1 });
+    emit(bindings, { type: 'mill', playerId: player.playerId, sourceId: c.instanceId, definitionId: c.definitionId, amount: 1, surveil: true });
   }
   notes.push(`${player.displayName} surveils ${amount}.`);
   emit(bindings, { type: 'surveil', playerId: player.playerId, controllerId: player.playerId, amount });
@@ -711,6 +713,12 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const id = attackedByB114(game, bindings);
       if (!id) { notes.push('It is not attacking.'); continue; }
       bindings.__attacked = id; effect = { kind: 'damage', amount: effect.amount, bind: '__attacked', sourceName: effect.sourceName };
+    }
+    if (effect.kind === 'b115A-power-each' && !(bindings.skipEffects > 0)) { effect = prepPowerEachB115A(game, effect, bindings, notes, effectivePower); if (!effect) continue; }   // b115A: becomes an ordinary damage-each
+    if (effect.kind === 'b115A-exile-top' || effect.kind === 'b115A-becomes-blocked') { if (!(bindings.skipEffects > 0)) applyB115A(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); else bindings.skipEffects--; continue; }   // b115A
+    if (effect.kind === 'b115B-damage-other' && !(bindings.skipEffects > 0)) {   // b115B: "any other target" is any target but the source itself
+      if (bindings[effect.bind] && bindings[effect.bind] === bindings.sourceId) { notes.push('The source cannot be its own target; no damage is dealt.'); continue; }
+      effect = { kind: 'damage', amount: effect.amount, bind: effect.bind, sourceName: effect.sourceName };
     }
     if (!(bindings.skipEffects > 0) && applyCatalogEffect(game, controllerId, effect, bindings, notes)) continue;
     if (effect.kind === 'flicker') {
@@ -844,6 +852,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       for (const id of ids) checkLethal(game, id, notes, bindings);
       continue;
     }
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b115B-')) { applyB115B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b115B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -939,7 +948,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         const hit = locateCardInGame(game, id);
         if (!hit || hit.zone !== 'battlefield') continue;
         addCounter(hit.card, effect.counter || '+1/+1', counterCount(game, hit.card.controllerId, effect.counter || '+1/+1', amount, { creature: isCreature(definitionFor(game, hit.card)) }));
-        emit(bindings, { type: 'counter-added', targetId: id, controllerId: hit.card.controllerId, sourceId: bindings.sourceId || null, counter: effect.counter || '+1/+1', amount });
+        emit(bindings, { type: 'counter-added', targetId: id, controllerId: hit.card.controllerId, sourceId: bindings.sourceId || null, sourceControllerId: controllerId, counter: effect.counter || '+1/+1', amount });
         notes.push(`${cardName(game, hit.card)} gets ${amount} ${effect.counter} counter${amount === 1 ? '' : 's'}.`);
       }
       if (!ids.length) notes.push('No targets were chosen.');
@@ -1204,8 +1213,8 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const creatureOwners = effect.creatures === 'opponents' ? game.players.filter(p => p.playerId !== controllerId && !p.eliminated) : effect.creatures === 'bound' ? game.players.filter(p => p.playerId === bindings[effect.creaturesBind]) : effect.creatures ? game.players.filter(p => !p.eliminated) : [];
       // b114 "it deals N damage to each creature blocking it" (Battle-Scarred Goblin; Trailblazer's Torch: the equipped creature deals it)
       const blk = effect.creatures === 'blocking' ? blockersOfB114(game, bindings, effect.attacker) : null;
-      const dmgSrc = blk ? blk.attackerId : bindings.sourceId;
-      const ids = blk ? blk.ids : creatureOwners.flatMap(p => (p.deck?.battlefield || []).filter(c => cardMatchesFilter(game, c, effect.filter || 'creature')).map(c => c.instanceId));
+      const dmgSrc = blk ? blk.attackerId : (effect.srcId || bindings.sourceId);   // b115A: srcId
+      const ids = blk ? blk.ids : creatureOwners.flatMap(p => (p.deck?.battlefield || []).filter(c => c.instanceId !== effect.exceptId && cardMatchesFilter(game, c, effect.filter || 'creature')).map(c => c.instanceId));   // b115A: exceptId (each other creature)
       for (const id of ids) {
         const hit = locateCardInGame(game, id);
         if (!hit || hit.zone !== 'battlefield') continue;
@@ -1392,6 +1401,12 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         notes.push(`${definitionFor(game, hit.card)?.name || 'It'} is exiled from the graveyard.`);
         continue;
       }
+      // "Whenever an attacking creature you control dies, return that card to its owner's hand." (Ares): from the graveyard.
+      if (effect.kind === 'bounce' && (effect.bind === 'eventCard' || effect.bind === 'thatCard') && hit?.zone === 'graveyard') {
+        moveCard(game, targetId, 'hand', { onEvent: e => emit(bindings, e) });
+        notes.push(`${definitionFor(game, hit.card)?.name || 'It'} returns from the graveyard to its owner's hand.`);
+        continue;
+      }
       if (!hit || hit.zone !== 'battlefield')
         throw new Error('The selected permanent is no longer on the battlefield.');
       const d = definitionFor(game, hit.card), name = d?.name || 'Permanent';
@@ -1452,7 +1467,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       addCounter(hit.card, effect.counter || '+1/+1', real);
       const newValue = Number(hit.card?.counters?.[effect.counter || '+1/+1'] || 0);
       notes.push(`${cardName(game, hit.card)} gets ${amount} ${effect.counter || '+1/+1'} counter${amount === 1 ? '' : 's'}.`);
-      emit(bindings, { type: 'counter-added', targetId, controllerId: hit.card.controllerId, sourceId: bindings.sourceId || null, counter: effect.counter || '+1/+1', amount, oldValue, newValue });
+      emit(bindings, { type: 'counter-added', targetId, controllerId: hit.card.controllerId, sourceId: bindings.sourceId || null, sourceControllerId: controllerId, counter: effect.counter || '+1/+1', amount, oldValue, newValue });
       checkLethal(game, targetId, notes, bindings);
       continue;
     }
@@ -1465,7 +1480,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
             rows.push(c);
       for (const c of rows) {
         addCounter(c, effect.counter || '+1/+1', counterCount(game, c.controllerId, effect.counter || '+1/+1', amount, { creature: isCreature(definitionFor(game, c)) }));
-        emit(bindings, { type: 'counter-added', targetId: c.instanceId, controllerId: c.controllerId, sourceId: bindings.sourceId || null, counter: effect.counter || '+1/+1', amount });
+        emit(bindings, { type: 'counter-added', targetId: c.instanceId, controllerId: c.controllerId, sourceId: bindings.sourceId || null, sourceControllerId: controllerId, counter: effect.counter || '+1/+1', amount });
       }
       notes.push(`${rows.length} permanent${rows.length === 1 ? '' : 's'} get ${amount} ${effect.counter || '+1/+1'} counter${amount === 1 ? '' : 's'}.`);
       continue;
@@ -1714,7 +1729,9 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         throw new Error('Attachment target is unavailable.');
       const was = eq.card.attachedTo && eq.card.attachedTo !== cid ? locateCardInGame(game, eq.card.attachedTo) : null;
       if (was?.card?.attachments) was.card.attachments = was.card.attachments.filter(x => x !== eid);
+      const prevHostId = eq.card.attachedTo;
       eq.card.attachedTo = cid;
+      if (prevHostId !== cid) { if (prevHostId) emit(bindings, { type: 'unattached', sourceId: eid, hostId: prevHostId, attackerId: prevHostId, controllerId: eq.card.controllerId }); emit(bindings, { type: 'attached', sourceId: eid, hostId: cid, typeLine: definitionFor(game, eq.card)?.typeLine || '', controllerId: eq.card.controllerId, hostControllerId: cr.card.controllerId }); }   // b115C: "becomes attached / unattached"
       cr.card.attachments = cr.card.attachments || [];
       if (!cr.card.attachments.includes(eid))
         cr.card.attachments.push(eid);
@@ -2262,6 +2279,8 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const dl = c.match(/^You draw (one|two|three|four|\d+) cards?, lose (one|two|three|four|\d+) life\.?$/i);   // (the "then …" part is split off first)
     if (dl) { const parts = [`Draw ${dl[1]} card${dl[1] === 'one' || dl[1] === '1' ? '' : 's'}.`, `You lose ${dl[2]} life.`].map(x => compileEffectText(x, { sourceName }));
       if (parts.every(x => x.supported && !x.requirements.length)) { for (const x of parts) effects.push(...x.effects); return { effects, requirements, unsupported }; } } }
+  { const mA = B115A_RX.test(c) ? compileB115A(c, requirements.length, sourceName) : null; if (mA) { effects.push(...mA.effects); requirements.push(...mA.requirements); return { effects, requirements, unsupported }; } }   // b115A
+  { const bB = QUICK_B115B.test(c) ? compileB115B(c, requirements.length, sourceName) : null; if (bB) { effects.push(...bB.effects); requirements.push(...bB.requirements); return { effects, requirements, unsupported }; } }   // b115B
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   { const mi = /that many|^put (?:it|this card) (?:on the bottom|into its owner's library third)|^add (?:two|three) mana /i.test(c) ? compileMiscB114(c, requirements.length) : null; if (mi) { effects.push(...mi.effects); requirements.push(...mi.requirements); return { effects, requirements, unsupported }; } }
   // Draw.
@@ -3351,6 +3370,7 @@ function compileThenClause(clause, opts) {
   // "Put a +1/+1 counter on ~, then it deals damage equal to its power to any target." (Captain Ripley Vance): "it" is the creature the counter went on, not the event's card (build 111).
   if (compiled[0]?.effects?.some(e => e.kind === 'counter' && e.bind === 'sourceId') && compiled[1]?.effects?.[0]?.kind === 'damage-from-selected-creature' && compiled[1].effects[0].sourceBind === 'b101It')
     compiled[1].effects[0] = { ...compiled[1].effects[0], sourceBind: 'sourceId' };
+  thenBridgeB115B(pieces, compiled);   // b115B
   return mergeCompiled(compiled);
 }
 function compileAndClause(clause, opts) {
@@ -3433,6 +3453,7 @@ function bridgePronoun(clause, parts, sourceName) {
 }
 // Compiling is pure (the same text and name always give the same result), and the screen asks again and again, so
 // results are kept; each caller gets its own copy because some callers adjust the effects they receive.
+const THAT_MANY_SETTERS_B115 = new Set(['discard-hand', 'b101-discard-chosen', 'exchange-life']);
 const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
@@ -3484,6 +3505,27 @@ export function compileEffectText(text, opts = {}) {
       const at = hit.effects.findIndex(e => e.kind === 'condition' && e.test === 'b114-way-excess');
       hit = { ...hit, effects: hit.effects.map((e, i) => i > at && e.amount?.kind === 'binding' && e.amount.bind === 'eventAmount' ? { ...e, amount: { kind: 'b114-excess' } } : e) };
     }
+    // Phase 14 batch 5 review. "draw that many cards and add that much {R}" after a discard (Neheb): the discarded count, not the trigger's.
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => THAT_MANY_SETTERS_B115.has(e.kind))) {
+      const at = hit.effects.findIndex(e => THAT_MANY_SETTERS_B115.has(e.kind));
+      hit = { ...hit, effects: hit.effects.map((e, i) => i > at && e.kind === 'add-mana' && e.amount?.kind === 'binding' && e.amount.bind === 'eventAmount' ? { ...e, amount: { kind: 'binding', bind: 'thatMany' } } : e) };
+    }
+    // "create a 1/1 Thopter … token with flying for each +1/+1 counter on this creature" (Hangarback Walker, Wingmantle Chaplain): the
+    // "for each" is the number of tokens, not part of the keyword. Read again with the count first, then give the keywords back.
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'create-token' && (e.keywords || []).some(k => /\bfor each\b/i.test(String(k))))) {
+      const m = String(text).match(/\btokens? with ([a-z ,]+?) for each ([^.]+)\./i), kws = m ? m[1].split(/,\s*(?:and\s+)?|\s+and\s+/).map(x => x.trim()).filter(Boolean) : [];
+      const again = m && compileEffectTextUncached(String(text).replace(m[0], `token for each ${m[2]}.`), opts);
+      hit = again?.supported && again.effects.filter(e => e.kind === 'create-token').length === 1 && typeof again.effects.find(e => e.kind === 'create-token').amount === 'object'
+        ? { ...again, ...('raw' in hit ? { raw: hit.raw } : {}), effects: again.effects.map(e => e.kind === 'create-token' ? { ...e, keywords: [...new Set([...(e.keywords || []), ...kws])] } : e) }
+        : { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    }
+    // Misreads: "sacrifice it. When you do, … target …" sacrificed the target (Claim the Kingdom); "exile that card instead of putting it into
+    // your graveyard as it resolves" (Feather) exiled the spell off the stack; a token keyword "flying for each …" (Wingmantle Chaplain);
+    // "enchanted artifact's controller" read as the artifact (Gremlin Infestation).
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.effects.some(e => e.kind === 'sacrifice' && /^target/.test(String(e.bind || '')) && /\bsacrifice (?:it|this \w+)\b/i.test(String(text)) && !/\bsacrifice target\b/i.test(String(text)))
+      || /\binstead of putting it into (?:your|its owner's) graveyard as it resolves\b/i.test(String(text))
+      || hit.effects.some(e => e.bind === '__attached' && /\benchanted [a-z]+'s controller\b/i.test(String(text)) && /^(?:damage|life|lose-life|draw|discard)$/.test(e.kind))))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // Build 110: a target description that swallowed the next instruction ("target creature and create a Food token") was misread.
     if (hit.supported && hit.requirements.some(q => unenforceableLimit(q.scope)))   // not a limit the target choice can enforce
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
@@ -3899,9 +3941,9 @@ function compileEffectTextUncachedInner(text, { sourceName = 'Effect', allowGuid
       continue;
     }
     // Brainstorm: "Draw three cards, then put two cards from your hand on top of your library in any order."
-    const storm = clause.match(/^Draw (two|three|four|\d+) cards?,? then put (one|two|three|a|\d+) cards? from your hand on top of your library in any order\.?$/i);
-    if (storm) {
-      const bind = `brainstorm${parts.length}`, draw = numberFromText(storm[1]), put = numberFromText(storm[2]) ?? 1;
+    const storm = clause.match(/^Draw (a|one|two|three|four|\d+) cards?,? then put (one|two|three|a|\d+) cards? from your hand on top of your library( in any order)?\.?$/i);
+    if (storm && (storm[3] || /^(?:one|a|1)$/i.test(storm[2]))) {   // b115B: one card needs no "in any order" (Conch Horn, Survivor of the Unseen)
+      const bind = `brainstorm${parts.length}`, draw = /^(?:a|one)$/i.test(storm[1]) ? 1 : numberFromText(storm[1]), put = numberFromText(storm[2]) ?? 1;
       parts.push({ effects: [{ kind: 'draw', scope: 'you', amount: draw }, { kind: 'hand-to-top', bind }], requirements: [{ kind: 'brainstorm', bind, draw, put, label: `put ${put} back` }], unsupported: [] });
       continue;
     }
@@ -4095,6 +4137,7 @@ function compileEffectTextUncachedInner(text, { sourceName = 'Effect', allowGuid
       // Phase 14: "Untap target attacking creature … Gain control of that creature" (Disharmony): "that creature" after the only
       // target an earlier instruction acted on is that target.
       // (bind-less effects are handled below)
+      else if (e.kind === 'tap' && at > 0 && merged.effects[at - 1].kind === 'skip-untap' && merged.effects[at - 1].bind === 'sourceId') e.bind = 'sourceId';   // b115B: Homarid Warrior "… doesn't untap during your next untap step. Tap it."
       else if (e.kind === 'remove-from-combat' && e.bind === 'eventCard' && at > 0 && merged.effects[at - 1].bind === '__attached') e.bind = '__attached';   // "tap enchanted creature and remove it from combat"
       else if (e.bind === 'thatCard' && creatureTargets.length === 1 && merged.effects.slice(0, at).some(x => x.bind === creatureTargets[0].bind) && /\bthat creature\b/i.test(raw)) e.bind = creatureTargets[0].bind;
       else if (made >= 0 && made < at && !creatureTargets.length && /^(?:counter|pump|grant-keyword|animate|combat-restriction|attach|tap|untap)$/.test(e.kind)) e.bind = '__lastMade';

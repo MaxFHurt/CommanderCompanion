@@ -1801,10 +1801,10 @@ const th = await page.evaluate(async () => { const out = {};
   S.gen = Object.assign(genDefaults(), {cmd: d.commander}); openGenerate(); out.slider = !!document.querySelector('#modal .archsl[data-act="arch-theme"]');
   archAct('arch-theme', 0); out.lv0 = archThemeLv(S.gen) === 0 && !S.gen.theme; archAct('arch-theme', 4); out.lv4 = archThemeLv(S.gen) === 4 && S.gen.theme; $('#modal').hidden = true;
   d.upSet = Object.assign({}, UPSET_DEF); upSetChange(d, 'upset-theme', 0); out.off = d.themeFirst === false; upSetChange(d, 'upset-theme', 3); out.on = d.themeFirst === true && d.upSet.theme === 3;
-  upSetChange(d, 'upset-theme', 1);
+  upSetChange(d, 'upset-theme', 0);
   const g0 = window.genRun; let got = null; window.genRun = async nd => { got = nd; return {k: 0}; };
   try { await regenBuild(d); } catch (e) {} window.genRun = g0;
-  out.regen = !!got && got.upSet && got.upSet.theme === 1 && got.themeFirst === false;
+  out.regen = !!got && got.upSet && got.upSet.theme === 0 && got.themeFirst === false;
   S.profile.decks = S.profile.decks.filter(x => x !== d && (!got || x.id !== got.id)); S.view = 'home'; $('#modal').hidden = true; render(); return out; });
 T('UI-THEME-02', 'Stay on theme steers builds: Build window slider sets the level; the deck slider sets Theme first; Regenerate whole deck builds with the deck’s level', th.slider && th.lv0 && th.lv4 && th.off && th.on && th.regen, JSON.stringify(th));
 } catch (e) { QUIET = false; T('UI-THEME-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
@@ -1824,6 +1824,40 @@ const lf = await page.evaluate(async () => { const out = {}, wait = ms => new Pr
   S.profile.decks = S.profile.decks.filter(x => x !== nd); S.view = 'home'; render(); return out; });
 T('UI-LEFT-01', 'Build panel only builds: settings, Stay on theme, Regenerate upgrades / whole deck; spend sliders on the Upgrades tab; name and tags on the Decklist tab; an empty deck offers Generate this deck', lf.theme && lf.noSpend && lf.noName && lf.regen && lf.upSliders && lf.listName && lf.first, JSON.stringify(lf));
 } catch (e) { QUIET = false; T('UI-LEFT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-PLAN-02')) { try { if (SHARD) await RESET();
+// Owner, 13 Dec ("If a player shifts a theme, a deck should pick up on this and notify the player of emerging game plans and show
+// them options to lean into it or remove the non gameplan cards"): 14 cards of a plan the deck doesn't name go in; the Upgrades
+// tab shows New game plan; Lean into it adds the plan and lists the off-plan cards; Cut all cuts them; Not now hides the alert
+const ps = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+  await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch();
+  S.view = 'decks'; S.open = true; S.tab = 'up'; render(); await wait(100); out.quiet = !document.querySelector('#plan-shift') && !!d.planSeen;
+  const ctx = ctxOf(d), C0 = planCounts(d), keys = Object.keys(THEMES).filter(k => !PLAN_SKIP.has(k) && !d.aims.includes(k));
+  const pool = k => LIB.filter(c => !isBasic(c.n) && !tags(c).land && legalIn(c, 'commander') && c.ci.every(z => ctx.ident.includes(z)) && !hasCard(d, c.n) && matchAim(c, k, ctx.tribe) >= 0.7 && !['ramp', 'draw', 'removal', 'wipe'].some(j => tags(c).roles.has(j)));
+  const k = keys.sort((a, b) => pool(b).length - pool(a).length)[0]; out.k = k;
+  const add = pool(k).slice(0, 14); add.forEach(c => addCard(d, c.n, 1)); touch(); render(); await wait(100);
+  const box = document.querySelector('#plan-shift'); out.box = !!box && /New game plan/.test(box.textContent) && !!box.querySelector('[data-act="plan-lean"][data-v="' + k + '"]');
+  handleAct('plan-lean', k); out.aim = d.aims.includes(k); out.modal = !$('#modal').hidden && /Leaning into/.test($('#modal').textContent);
+  const n0 = d.cards.length, offN = (S.planTrim || {n: []}).n.length; out.off = offN;
+  if (offN) { handleAct('plan-cut-all'); out.cut = d.cards.length === n0 - offN; } else out.cut = true;
+  $('#modal').hidden = true; render(); await wait(50); out.cleared = !document.querySelector('#plan-shift [data-act="plan-lean"]');
+  S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
+T('UI-PLAN-02', 'Emerging game plan: no alert on a fresh deck; after 14 cards of a new plan, New game plan offers Lean into it; leaning adds the plan, lists the off-plan cards and Cut all cuts them', ps.quiet && ps.box && ps.aim && ps.modal && ps.cut && ps.cleared, JSON.stringify(ps));
+} catch (e) { QUIET = false; T('UI-PLAN-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-THEME-03')) { try { if (SHARD) await RESET();
+// Owner, 13 Dec: Stay on theme's five notches lock the upgrade picks: Creatures on theme, every creature pick fits the theme; On
+// theme, every non-land pick does (Sol Ring and Arcane Signet excepted)
+const t3 = await page.evaluate(async () => { const out = {};
+  await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch(); await loadEdh(d.commander);
+  for (let i = 0; i < 100 && !apexFor(d); i++) await new Promise(r => setTimeout(r, 100));
+  S.view = 'decks'; S.open = true; S.tab = 'up'; render();
+  const T = themeCtx(d), picks = () => { const R = recsFor(d); return R.paths.map(L => tierPick(L, 'apex')).filter(Boolean).map(p => find(p.add)).filter(Boolean); };
+  const isCre = c => /\bCreature\b/.test(frontType(c)), ok = c => !!themeOf(c, T) || tags(c).land || CORE.has(norm(c.n));
+  out.slider = (document.querySelector('#upset-theme') || {}).max === '4';
+  for (const lv of [2, 4]) { upSetChange(d, 'upset-theme', lv); recsFor.k = null; render(); await recsReady(d); render(); const P = picks();
+    out['n' + lv] = P.length; out['bad' + lv] = (lv === 2 ? P.filter(isCre) : P).filter(c => !ok(c)).map(c => c.n).slice(0, 5); }
+  S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
+T('UI-THEME-03', 'Stay on theme has 5 notches; Creatures on theme keeps every creature pick on theme; On theme keeps every pick on theme', t3.slider && !t3.bad2.length && !t3.bad4.length, JSON.stringify(t3));
+} catch (e) { QUIET = false; T('UI-THEME-03', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-SWAP-01')) { try { if (SHARD) await RESET();
 // Owner, 22 Nov ("The decks still regenerate if a swap is made in the cards detailed pop up. So the 'replaced' chip doesn't show
 // for that card"): every swap button keeps the upgrade list as a row's Swap does (owner, 8 Nov): the card pop-up's Swap in for a

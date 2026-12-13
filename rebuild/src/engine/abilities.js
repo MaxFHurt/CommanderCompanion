@@ -141,11 +141,23 @@ function readsMissingAmountB114(effects) {
   }
   return false;
 }
+// "Whenever a creature deals combat damage to one of your opponents, its controller may draw" (Edric): "its controller" is the
+// attacker's controller, but the bound player is the damaged one.
+const MISREAD_B115 = [[/\bdeals? combat damage to (?:a player|an opponent|one of your opponents)\b/i, /^its controller\b/i],
+  // "Whenever a creature you control with flying enters, you may have it fight …" (Frontier Siege): "it" is the creature that entered
+  [/^Whenever (?:a|an|another) [^,]*\benters\b/i, /\bhave it fight\b/i]];
 const compiledOf = (text, name) => { try { return compileEffectText(String(text || ''), { sourceName: name || 'Card' }).effects || []; } catch { return []; } };
 export function analyzeDefinitionSupport(definition) {
   const report = analyzeDefinitionSupportRaw(definition), name = definition?.name;
   for (const a of report.activated) if (a.supported && !COUNTING_COST.test(a.ability?.cost || '') && /\bthat (?:many|much)\b/i.test(a.ability?.effect || '') && readsMissingAmountB114(compiledOf(a.ability.effect, name))) { a.supported = false; a.noAmount = true; report.unsupported.push(`Activated: ${a.ability.text}`); }
   for (const t of report.triggers) if (t.supported && NO_AMOUNT_TRIGGER.test(t.trigger || '') && /\bthat (?:many|much)\b/i.test(t.effect || '') && readsMissingAmountB114(compiledOf(t.effect, name))) { t.supported = false; t.noAmount = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
+  // Phase 14 batch 5 review: trigger + effect pairs that compile but bind the wrong player or card (left to the player).
+  // "As this enchantment enters, choose Khans or Dragons. • Khans — At the beginning …" (the Sieges): only the chosen line works, which
+  // nothing tracks yet, so these triggers stay with the player.
+  const oracle = String(definition?.oracleText || '');
+  if (/\bAs (?:this|[A-Z][^,]*?) [a-z ]*enters, choose [A-Z]\w+ or [A-Z]\w+\./.test(oracle))
+    for (const t of report.triggers) if (t.supported && oracle.split('\n').some(l => /^•\s*[A-Z]\w+\s*[—-]\s*/.test(l) && l.includes(String(t.text || '').split('\n')[0]))) { t.supported = false; t.noAmount = true; t.misread = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
+  for (const t of report.triggers) if (t.supported && MISREAD_B115.some(([tr, fx]) => tr.test(t.trigger || '') && fx.test(t.effect || ''))) { t.supported = false; t.noAmount = true; t.misread = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
   if (report.spell?.supported && report.spell.compiled && /\bthat (?:many|much)\b/i.test(String(definition?.oracleText || '')) && readsMissingAmountB114(report.spell.compiled.effects)) { report.spell = { ...report.spell, supported: false, reasons: ['"that many" has no amount to read in a spell'] }; report.unsupported.push(`Spell: ${report.spell.reasons[0]}`); }
   report.fullyAutomated = report.unsupported.length === 0; report.guidedFallbackAvailable = report.unsupported.length > 0;
   return report;
