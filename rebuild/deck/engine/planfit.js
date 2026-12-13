@@ -6,8 +6,9 @@
 //    payoff side), engines (plan cards that repeat). apexNeutral adds it as a fourth part (APEX_WP).
 //  - a strategy the player chose is built in more than one way inside the blueprint (apexPlanVariants): the plan as set, the
 //    plan all-in (its mechanics weigh PF_DEPTH x in the picks), and, when the player allows combos and the bracket permits, the
-//    plan with a winning combo added. The plain build holds; a variant takes over only on a clear result in the test games or
-//    by APEX_EDGE in the reading (apexPlanShortlist). The player's strategy itself is never replaced.
+//    plan with a winning combo added. The plain build holds; a variant takes over only on a clear result in the test games
+//    (apexDecide; the reading alone never replaces it) and never with more protected staples left out (apexPlanShortlist). The
+//    player's strategy itself is never replaced.
 // Nothing here touches the Apex reference build or the deck score's scale: plan function only chooses between builds.
 const APEX_WP = {power: 0.35, mana: 0.2, routes: 0.15, plan: 0.3};
 const PF_W = {den: 0.4, full: 0.25, pay: 0.2, eng: 0.15};
@@ -62,15 +63,15 @@ function planFit(d) {
   const qTop = qs[Math.min(qs.length, PF_TOP) - 1];
   den /= spells.length;
   let full = 0,
-    paySide = null;
+    chainSet = null;
   try {
     const f = chainFull(d, spells);
     full = f.v || 0;
-    paySide = f.x ? new Set(f.x.pay) : null;
+    if (f.x) chainSet = new Set(f.x.en.concat(f.x.pay));
   } catch (e) {}
-  // signature payoffs: plan cards on the payoff side of the plan's best chain (or any plan card when the plan has no chain
-  // reading, such as a creature type) that are among the deck's strongest spells: the plan's rewards are its best cards
-  const pays = plan.filter(r => r.q >= qTop && (!paySide || paySide.has(r.c.n))).sort((a, b) => b.q - a.q),
+  // signature cards: plan cards among the deck's strongest spells that the plan's best chain names (either side), so a generic
+  // staple that only matches a broad strategy word does not count; without a chain reading (a creature type), any plan card
+  const pays = plan.filter(r => r.q >= qTop && (!chainSet || chainSet.has(r.c.n))).sort((a, b) => b.q - a.q),
     engs = plan.filter(r => PF_REPEAT.test(r.c.o || ''));
   const part = {
     den: Math.min(100, (100 * den) / PF_DEN),
@@ -111,11 +112,43 @@ function apexPlanVariants(d, base) {
   if (UP.gCombo && cb.mode === 'allowed' && (!br || br >= 3)) out.push({aims: base.slice(), kind: 'yours', mod: {combo: true}, label: lab + ' with a combo'});
   return out;
 }
-// A candidate's changes to the deck it is built from (the page and apexBuild call this after setting the aims).
-function apexApplyCand(x, cand) {
+// The plain build's plan core: the cards a variant of the same strategy must keep (its strongest plan cards and the heads of the
+// plan's best chain), so going all-in or adding a combo builds on the plan instead of trading its best pieces away (13 Dec
+// first run: Korvold all-in dropped Goblin Bombardment and The Meathook Massacre; with a combo it dropped Yawgmoth).
+const PF_CORE = 12,
+  PF_CHAIN = 3;
+function planCore(d) {
+  if (!d || !(d.aims || []).length) return [];
+  const ctx = ctxOf(d),
+    str = typeof strengthOn === 'function' && strengthOn(d),
+    out = new Set();
+  const rows = (d.cards || [])
+    .map(e => find(e.n))
+    .filter(c => c && !tags(c).land && !isBasic(c.n))
+    .map(c => ({c, m: pfMatch(c, {aims: d.aims.slice(0, 1)}, ctx.tribe), q: pfQual(c, d, str)})) // the lead strategy only: a broad second one (combat) matches staples such as Swiftfoot Boots
+    .filter(r => r.m >= 0.7)
+    .sort((a, b) => b.q - a.q);
+  rows.slice(0, PF_CORE).forEach(r => out.add(r.c.n));
+  try {
+    const y = planOf(d).chains[0],
+      inDeck = new Set((d.cards || []).map(e => e.n));
+    if (y) y.en.slice(0, PF_CHAIN).concat(y.pay.slice(0, PF_CHAIN)).forEach(n => inDeck.has(n) && out.add(n));
+  } catch (e) {}
+  return [...out];
+}
+// A candidate's changes to the deck it is built from (the page and apexBuild call this after setting the aims). plain: the
+// plain build of the player's strategy, when it is already built (its plan core becomes required for this build only; the
+// deck keeps the player's own contract, ui/apex.js APEX_KEEP).
+function apexApplyCand(x, cand, plain) {
   delete x.planDepth;
   const m = cand && cand.mod;
   if (!m) return x;
+  if (plain && x.contract) {
+    const core = planCore(plain),
+      req = (x.contract.required || []).slice();
+    core.forEach(n => !req.some(r => norm(r) === norm(n)) && req.push(n));
+    x.contract = Object.assign({}, x.contract, {required: req});
+  }
   if (m.depth) x.planDepth = m.depth;
   if (m.combo && x.contract) x.contract = Object.assign({}, x.contract, {combos: Object.assign({}, x.contract.combos || {}, {mode: 'wanted', level: Math.max(2, (x.contract.combos || {}).level || 0)})});
   return x;
@@ -127,6 +160,9 @@ function apexPlanShortlist(ok) {
   const plain = ok.find(r => r.cand.kind === 'yours' && !r.cand.mod),
     vars = ok.filter(r => r.cand.kind === 'yours' && r.cand.mod);
   if (!plain || !vars.length) return null;
-  const b = vars[0]; // ok is sorted best first
+  // a build that leaves out more protected staples than the plain one cannot challenge it (Aaron's staples rule)
+  const n0 = (plain.valid.staples || []).length,
+    b = vars.find(r => (r.valid.staples || []).length <= n0); // ok is sorted best first
+  if (!b) return {a: plain, b: null, plan: true, rows: ok};
   return {a: plain, b, play: b.rank >= plain.rank, plan: true, rows: ok};
 }

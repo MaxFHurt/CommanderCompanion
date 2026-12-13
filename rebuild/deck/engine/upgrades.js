@@ -237,7 +237,7 @@ function baseScoreRaw(c, d, ctx, CARDS) {
     kT = thinE ? UP.thT : 1,
     kS = thinE ? UP.thS : 1,
     // V4 Phase 05 (UP.gPrio): the Architect's priority sliders scale these weights (all 1 at level 2 or with the setting off)
-    gDS = gpF(d, 'deckSynergy') * (d.planDepth || 1), // planfit.js: the Apex search's all-in build of the player's strategy
+    gDS = gpF(d, 'deckSynergy'),
     gCS = gpF(d, 'cmdSynergy'),
     gQ = gpF(d, 'quality'),
     gC = gpF(d, 'competitive');
@@ -246,7 +246,7 @@ function baseScoreRaw(c, d, ctx, CARDS) {
     // UP.planSide (idea planside): without play data, a card doing only the plan job the commander does itself counts less
     if (m && UP.planSide && thinE && isPlanAim(a) && ctx.cmd && typeof planSideFam === 'function' && planSideCapped(c, planSideFam(ctx.cmd, a))) m *= UP.planSide;
     if (m) {
-      s += gDS * kA * AIM_K * (AIM_W[i] || 1) * m;
+      s += gDS * (i === 0 && d.planDepth ? d.planDepth : 1) * kA * AIM_K * (AIM_W[i] || 1) * m; // planDepth (planfit.js): the all-in build weighs the lead strategy more
       if (m >= 0.7) {
         hit = true;
         // reason text only: a theme-page label needs the card itself to do that (ownAim); the score above is unchanged

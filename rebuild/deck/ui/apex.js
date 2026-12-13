@@ -100,7 +100,7 @@ async function apexRun(nd, seeds, ownOnly, ownAll, fill) {
     x.aims = cand.aims.slice();
     x.aimLocked = true;
     x.apexCand = cand.id + 1;
-    if (typeof apexApplyCand === 'function') apexApplyCand(x, cand);
+    if (typeof apexApplyCand === 'function') apexApplyCand(x, cand, rows[0] && rows[0].cand.kind === 'yours' && !rows[0].cand.mod ? rows[0].d : null);
     let G = null;
     try {
       G = await genRun(x, seeds, ownOnly, ownAll, fill);

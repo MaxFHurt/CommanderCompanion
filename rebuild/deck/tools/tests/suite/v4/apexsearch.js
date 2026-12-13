@@ -33,7 +33,7 @@ const names = d => new Set(d.cards.map(e => e.n));
       const d = {id:'g', name:'g', format:'commander', commander:'', tier:'apex', aims:[], tribe:'', colors:[], aimLocked:false, cards:[], dismissed:[], auto:'commander'}; setCommander(d, __n);
       d.contract = archNew(__preset); if (__chosen) d.aimLocked = true;
       const want = apexWanted(d), cands = apexCandidates(d), rows = [];
-      for (const cand of cands) { const t = Date.now(), x = apexBuild(d, cand, [], false, new Set(), 'apex'); let fin = null;
+      for (const cand of cands) { const t = Date.now(), x = apexBuild(d, cand, [], false, new Set(), 'apex', rows[0] && rows[0].cand.kind === 'yours' && !rows[0].cand.mod ? rows[0].d : null); let fin = null;
         if (!__noedh) { try { fin = strFinish(x, 'apex', new Set()); } catch (e) { fin = 'ERR ' + e; } }
         let seen = null; try { seen = evaluateDeck(x, {games: 300, apex: apexRef(x), str: strengthOn(x)}).total; } catch (e) { seen = 'ERR ' + e; }
         rows.push({cand, d: x, fin, seen, neutral: apexNeutral(x), valid: apexValid(x, null), ms: Date.now() - t}); }

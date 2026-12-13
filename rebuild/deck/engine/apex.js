@@ -398,13 +398,13 @@ function apexCandidates(d) {
   return out.slice(0, max);
 }
 // One candidate: the same deck settings and contract with that strategy leading, built as a Guided build (no search inside).
-function apexBuild(nd, cand, seeds, ownOnly, ownAll, fill) {
+function apexBuild(nd, cand, seeds, ownOnly, ownAll, fill, plain) {
   const d = JSON.parse(JSON.stringify(nd));
   d.aims = cand.aims.slice();
   d.aimLocked = true; // the candidate's strategy is the brief: nothing re-reads the themes while it builds
   d.apexCand = cand.id + 1;
   d.cards = (nd.cards || []).map(e => Object.assign({}, e));
-  if (typeof apexApplyCand === 'function') apexApplyCand(d, cand);
+  if (typeof apexApplyCand === 'function') apexApplyCand(d, cand, plain);
   genDeck(d, seeds, ownOnly, ownAll, fill);
   d.aimLocked = !!nd.aimLocked;
   return d;
@@ -503,6 +503,7 @@ const APEX_EDGE = 2;
 function apexDecide(S2, verdict) {
   if (!S2.b || S2.play === false || (S2.a.cand.kind === 'yours' && !S2.plan) || verdict === 'a') return 'a';
   if (verdict === 'b') return 'b';
+  if (S2.plan) return 'a'; // planfit.js: another build of the player's strategy takes over only on a clear result in the games
   return S2.b.rank - S2.a.rank >= APEX_EDGE && (S2.b.cand.fit || 0) >= (S2.a.cand.fit || 0) ? 'b' : 'a';
 }
 // The games stage. Two shortlisted decks sit at one table (the page fills the other seats with built-in precons), seats
