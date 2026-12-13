@@ -2,7 +2,7 @@
 // Design rule: an automated effect must mutate authoritative game state or fail loudly.
 import { withOverlay } from './overlay.js';
 import { faceDownDefinition as faceDownDefinitionLazy } from './face-down.js';
-import { compileCatalogClause, compileB101Only, compileB110Only, compileLinkedOnly, applyCatalogEffect, prepareBindings, regenerates, compileCatalogSequence } from './effects-catalog.js';
+import { compileCatalogClause, compileB101Only, compileB110Only, compileLinkedOnly, applyCatalogEffect, prepareBindings, regenerates, compileCatalogSequence, TOKEN_TEXT } from './effects-catalog.js';
 import { parseConditionB49, conditionHoldsB49 } from './effects-b49.js';
 import { parseConditionB110, conditionHoldsB110 } from './effects-b110.js';
 import { parseConditionB112, conditionHoldsB112 } from './effects-b112.js';
@@ -45,10 +45,13 @@ const COLOR_NAMES = Object.freeze({ white: 'W', blue: 'U', black: 'B', red: 'R',
 /** "colorless Borg artifact" → { subtype: 'Borg', typeLine: 'Token Artifact Creature — Borg' } (the creature types after the colours, the card types before "creature"). */
 function tokenKind(typeWords) {
   const words = String(typeWords || '').trim().split(/\s+/).filter(w => w && !/^(?:white|blue|black|red|green|colorless|and|legendary|snow)$/i.test(w));
-  const cardTypes = words.filter(w => /^(?:artifact|enchantment)$/i.test(w)).map(w => w[0].toUpperCase() + w.slice(1).toLowerCase());
-  const subs = words.filter(w => !/^(?:artifact|enchantment|creature)$/i.test(w));
+  const cardTypes = words.filter(w => /^(?:artifact|enchantment|land)$/i.test(w)).map(w => w[0].toUpperCase() + w.slice(1).toLowerCase());
+  const subs = words.filter(w => !/^(?:artifact|enchantment|land|creature)$/i.test(w));
   const subtype = subs[subs.length - 1] || 'Creature';
-  return { subtype, typeLine: `Token ${cardTypes.length ? `${cardTypes.join(' ')} ` : ''}Creature${subs.length ? ` — ${subs.join(' ')}` : ''}` };
+  // batch 8 review: "Forest Dryad land creature token" (Awaken the Woods, Verdant Kraken): a land creature, and a basic land type gives its mana ability.
+  const BASIC = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G' };
+  const landText = cardTypes.includes('Land') ? subs.filter(w => BASIC[w]).map(w => `{T}: Add {${BASIC[w]}}.`).join('\n') : '';
+  return { subtype, landText, typeLine: `Token ${cardTypes.length ? `${cardTypes.join(' ')} ` : ''}Creature${subs.length ? ` — ${subs.join(' ')}` : ''}` };
 }
 export function tokenColors(words) {
   const W = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
@@ -2787,18 +2790,18 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
     return { effects, requirements, unsupported };
   }
   if ((m = c.match(/^Create a (\d+)\/(\d+) ([^.]*?) creature token for each (.+)\.?$/i)) && countExprFromPhrase(m[4])) {
-    const typeWords = m[3].trim(), { subtype, typeLine: tokenLine } = tokenKind(typeWords);
-    effects.push({ kind: 'create-token', amount: countExprFromPhrase(m[4]), power: Number(m[1]), toughness: Number(m[2]), name: subtype, typeLine: tokenLine, colors: tokenColors(typeWords) });
+    const typeWords = m[3].trim(), { subtype, typeLine: tokenLine, landText } = tokenKind(typeWords);
+    effects.push({ kind: 'create-token', amount: countExprFromPhrase(m[4]), power: Number(m[1]), toughness: Number(m[2]), name: subtype, typeLine: tokenLine, colors: tokenColors(typeWords), ...(landText ? { oracleText: landText } : {}) });
     return { effects, requirements, unsupported };
   }
   if ((m = c.match(/^Create (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|X) (\d+)\/(\d+) ([^.]*?) creature tokens?(?: with ((?:[^."]|"[^"]*"?)+))?\.?$/i))) {
     const typeWords = m[4].trim();
-    const { subtype, typeLine: tokenLine } = tokenKind(typeWords);
+    const { subtype, typeLine: tokenLine, landText } = tokenKind(typeWords);
     // `with flying and "This token can't block."`: the words before the quote are keywords, the quote is the token's own rules text.
     const withText = m[5] || '', q = withText.indexOf('"');
     const kws = (q >= 0 ? withText.slice(0, q).replace(/\s*(?:,\s*)?(?:and\s*)?$/i, '') : withText).split(/,| and /).map(x => x.trim()).filter(Boolean);
     const quotes = q >= 0 ? [...withText.slice(q).matchAll(/"([^"]*)"?/g)].map(x => x[1].replace(/[,\s]+$/, '').trim()).filter(x => x && !/^(?:and|,)$/i.test(x)) : [];
-    const rules = quotes.map(x => x.replace(/([^.])$/, '$1.')).join('\n');
+    const rules = [landText, ...quotes.map(x => x.replace(/([^.])$/, '$1.'))].filter(Boolean).join('\n');
     // build 112: "with vigilance that's attacking" / "with lifelink that are tapped and attacking" (Brimaz, Leonin Warleader, Geist of Saint Traft) used to be read as
     // keywords; the tokens now enter (tapped and) attacking. "… that's blocking that creature" stays by hand.
     let attacking = false, tappedTok = false, named = null;
@@ -2816,7 +2819,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
     return { effects, requirements, unsupported };
   }
   if ((m = c.match(/^Create (a|an|one|two|three|four|five|\d+) (Treasure|Food|Clue|Blood|Map) tokens?\.?$/i))) {
-    const name = m[2], text = name === 'Treasure' ? '{T}, Sacrifice this artifact: Add one mana of any color.' : name === 'Clue' ? '{2}, Sacrifice this artifact: Draw a card.' : name === 'Food' ? '{2}, {T}, Sacrifice this artifact: You gain 3 life.' : '';
+    const name = m[2], text = TOKEN_TEXT[name.charAt(0).toUpperCase() + name.slice(1).toLowerCase()] ?? '';   // batch 8 review: Blood and Map tokens had no ability text
     effects.push({ kind: 'create-token', amount: numberFromText(m[1]), name, typeLine: `Token Artifact — ${name}`, oracleText: text });   // the subtype too, so "sacrifice a Food" / forage find it
     return { effects, requirements, unsupported };
   }
