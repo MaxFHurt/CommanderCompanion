@@ -191,6 +191,53 @@ function gcWanted(d) {
   best.cs.forEach(c => addCard(d, c.n, 1));
   return {names: best.x.names.slice(), added: best.cs.map(c => c.n), cut};
 }
+// Combos to steer a player toward (owner, 13 Dec: "We should also be aiming players towards combo effects"): the winning combos
+// a commander can play, for Build a Deck's "Combos for ..." list. Fits the colours, every piece legal in Commander, at most
+// COMBO_PICK_MAX cards besides the commanders; the commander's own combos first, then the most played. own: Set of card keys
+// already in the deck (left out of the price; a deck that already holds every piece is left out). Each row: {x, cs (the
+// pieces to add), usd (their price), own (commander combo), over (a piece over the price level's cap)}.
+const COMBO_PICK_MAX = 4;
+function comboChoices(cmd, partner, opts) {
+  if (!cmd || typeof COMBOS === 'undefined' || !COMBOS.list || !COMBOS.list.length) return [];
+  const o = opts || {},
+    id = 'WUBRG'.split('').filter(z => cmd.ci.includes(z) || (partner && partner.ci.includes(z))),
+    cmdK = new Set([cmd._k].concat(partner ? [partner._k] : [])),
+    have = o.have || new Set(),
+    tier = o.tier || 'apex',
+    out = [];
+  for (const x of COMBOS.list) {
+    if (!x.win || !x.ci.split('').every(z => z === 'C' || id.includes(z))) continue;
+    const rest = x.keys.filter(q => !cmdK.has(q));
+    if (!rest.length || rest.length > COMBO_PICK_MAX) continue;
+    const cs = x.names.filter((n, i) => !cmdK.has(x.keys[i]) && !have.has(x.keys[i])).map(n => find(n));
+    if (!cs.length || cs.some(c => !c || !legalIn(c, 'commander'))) continue;
+    out.push({
+      x,
+      cs,
+      usd: cs.reduce((a, c) => a + (c.p || 0), 0),
+      own: rest.length < x.keys.length,
+      over: tier !== 'apex' && cs.some(c => !underCap(c.p, tier))
+    });
+  }
+  out.sort((a, b) => b.own - a.own || (b.x.decks || 0) - (a.x.decks || 0) || a.cs.length - b.cs.length);
+  return out.slice(0, o.n || 5);
+}
+// Two-card combo packages for a deck's Upgrades tab: winning combos the deck is two cards short of, with the commander's own
+// first. Suggestions only (the player adds them). None when the deck's contract turns combos off or its bracket is 1-2; each
+// piece passes the deck's own checks (colours, legal, price level, not dismissed, the contract's hard rules).
+function comboPackages(d, n) {
+  if (!d || d.format !== 'commander' || !d.commander) return [];
+  const k = d.contract;
+  if (k && k.combos && k.combos.mode === 'off') return [];
+  const bl = gbLimit(d);
+  if (bl && bl.b <= 2) return [];
+  const ctx = ctxOf(d),
+    dis = new Set((d.dismissed || []).map(keyOf)),
+    have = new Set(d.cards.map(e => keyOf(e.n)));
+  return comboChoices(find(d.commander), d.partner ? find(d.partner) : null, {have, tier: d.tier || 'apex', n: 40})
+    .filter(r => r.cs.length === 2 && !r.over && r.cs.every(c => !dis.has(c._k) && !isBasic(c.n) && mustOk(c, d) && (ctx.cap === Infinity || underCap(c.p, d.tier || 'budget'))))
+    .slice(0, n || 2);
+}
 // Step 1b (UP.gPrio): the strength finish keeps what the sliders asked for. strFinish (strength.js) swaps a generated deck
 // toward its strength build, which knows nothing of the sliders: measured on Korvold with play data (7 Dec), draw went
 // 8 / 7 / 10 and removal 9 / 9 / 9 across levels 0 / 2 / 4, where the build itself had made 7 / 10 / 15 and 5 / 8 / 13.

@@ -986,6 +986,9 @@ let EDH_MISS = 3,
   STAPLE_K = 1,
   POP_K = 1;
 const AIM_W = [5, 3.6, 2.6, 1.9, 1.4, 1];
+// Most mechanics a player may pick for one deck (owner, 13 Dec: "up to 5 mechanics chosen for a deck"); the app's own reading
+// still picks up to three, the player adds the rest
+const AIM_PICK_MAX = 5;
 const CORE = new Set(['sol ring', 'arcane signet', 'command tower']);
 const TRIBE_SET = new Set(TRIBES);
 function foreignTribe(c) {

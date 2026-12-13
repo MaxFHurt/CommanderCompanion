@@ -34,7 +34,8 @@ function archSync() {
   k.budget.perCard = TIERS[k.budget.level] && isFinite(TIERS[k.budget.level].cap) ? TIERS[k.budget.level].cap : null;
   // the window's set filter is one rule for every card type until per-type rows are edited (chunk 5)
   const rows = (k.sources || []).filter(r => !r.fromSets);
-  if ((g.sets || []).length) rows.unshift({types: ARCH_TYPES.filter(t => t !== 'basic'), sets: g.sets.slice(), universes: [], by: 'set', level: g.setsMust ? 4 : 2, fromSets: true});
+  if ((g.sets || []).length || (g.unis || []).length)
+    rows.unshift({types: ARCH_TYPES.filter(t => t !== 'basic'), sets: (g.sets || []).slice(), universes: (g.unis || []).slice(), by: 'set', level: g.setsMust ? 4 : 2, fromSets: true});
   k.sources = rows;
   return k;
 }
@@ -139,7 +140,7 @@ function archHtml(c, st) {
   }).join('');
   h +=
     '</div><p class="note" style="margin:0">' +
-    (g.mech.length ? 'The first one you pick leads; up to two more support it.' : 'The engine picks the strongest plan for this commander.') +
+    (g.mech.length ? 'The first one you pick leads; up to four more support it.' : 'The engine picks the strongest plan for this commander.') +
     '</p>';
   // stay on theme (owner, 12 Dec: "The on theme toggle should steer upgrades and decks"): the same slider as the deck's upgrade
   // settings; the new deck keeps it, so its upgrades follow the same choice
@@ -150,6 +151,7 @@ function archHtml(c, st) {
     '<p class="note" style="margin:0">' +
     (tl === 0 ? 'The strongest cards from any set.' : tl === 1 ? 'Mostly the strongest cards; the theme counts a little.' : tl === 4 ? 'Cards that fit the commander’s theme first, as far as the deck allows.' : 'On-theme cards are preferred, a little below the strongest cards from any set.') +
     ' The deck’s upgrades follow the same setting.</p>';
+  h += archComboHtml(c, k);
   // budget
   const unl = b.limit !== 'total';
   h +=
@@ -285,14 +287,16 @@ function archAgain(id) {
   if (!d) return;
   const r = archRecipe(d, {own: ownSet()});
   if (!r) return;
-  const k = r.k;
+  const k = r.k,
+    fs = (k.sources || []).find(x => x.fromSets); // the whole-deck sets and universes row goes back into the chips
   S.gen = Object.assign(genDefaults(), {
     cmd: k.commander,
     partner: k.partner || '',
     mech: ((k.strategy && k.strategy.aims) || []).slice(),
     tier: (k.budget && TIERS[k.budget.level] && k.budget.level) || 'apex',
-    sets: [],
-    setsMust: false,
+    sets: fs ? fs.sets.slice() : [],
+    unis: fs ? (fs.universes || []).slice() : [],
+    setsMust: !!fs && fs.level === 4,
     cmdOwned: !!(k.budget && k.budget.commanderOwned),
     k,
     recipe: {id: d.id, from: r.from, kind: r.kind, notes: r.notes}
@@ -383,8 +387,8 @@ function archAct(act, v, n) {
     else {
       const i = g.mech.indexOf(v);
       if (i >= 0) g.mech.splice(i, 1);
-      else if (g.mech.length < 3) g.mech.push(v);
-      else toast('Up to three: tap one you picked to remove it first.');
+      else if (g.mech.length < AIM_PICK_MAX) g.mech.push(v);
+      else toast('Up to five: tap one you picked to remove it first.');
     }
     g.best = !g.mech.length;
   } else if (act === 'arch-unl') {
@@ -473,13 +477,64 @@ const ARCH_PRIO_LAB = {
   competitive: 'Competitive strength'
 };
 const ARCH_LV = [0, 1, 2, 3, 4].map(i => [i, i + ' · ' + ARCH_LEVELS[i]]);
+// Combos (owner, 13 Dec: "We should also be aiming players towards combo effects"): the Off / Allowed / Wanted switch sits with
+// the main controls, and under it the winning combos this commander can play (engine/apex.js comboChoices). "Build around
+// this" requires the combo's pieces and sets combos to Wanted; the budget, price level and bracket checks still apply
+// (archConflicts lists any clash), nothing is changed silently.
+function archComboRows(c) {
+  const g = S.gen,
+    p = g.partner && find(g.partner);
+  return comboChoices(c, p && canPair(c, p) ? p : null, {tier: g.tier || 'apex', n: 5});
+}
+function archComboHtml(c, k) {
+  if (typeof loadCombos === 'function' && !COMBOS.list.length && !archComboHtml.wait)
+    archComboHtml.wait = Promise.resolve(loadCombos()).then(() => COMBOS.list.length && document.getElementById('arch') && openGenerate());
+  let h = '<span class="lab">Infinite combos</span>' + archSeg('arch-combo', k.combos.mode, [['off', 'Off: none'], ['allowed', 'Allowed'], ['wanted', 'Wanted']], 'Infinite combos');
+  if (k.combos.mode === 'off') return h + '<p class="note" style="margin:0">The deck will leave out every complete infinite combo.</p>';
+  if (k.bracket && k.bracket <= 2) return h + '<p class="note" style="margin:0">Bracket ' + k.bracket + ' decks don’t play infinite combos.</p>';
+  const R = archComboRows(c);
+  h +=
+    '<p class="note" style="margin:0">' +
+    (k.combos.mode === 'wanted' ? 'The deck gets a complete winning combo when one fits your budget and rules.' : 'Combos the deck happens to draw in are kept. Choose Wanted, or one below, to build one in.') +
+    '</p>';
+  if (!R.length) return h + (COMBOS.list.length ? '<p class="note" style="margin:0">No winning combo of four cards or fewer fits these colours.</p>' : '');
+  const req = new Set((k.required || []).map(norm)),
+    cmdN = c.n.split(',')[0];
+  h += '<span class="lab">Combos for ' + esc(cmdN) + '</span>';
+  R.forEach((r, i) => {
+    const on = r.cs.every(x => req.has(x._n));
+    h +=
+      '<div class="row arch-combo"><span style="flex:1;min-width:12em"><b>' +
+      esc(r.x.names.map(n => n.split(',')[0]).join(' + ')) +
+      '</b><br><small>' +
+      esc(r.x.what || 'Wins the game') +
+      ' · ' +
+      (r.own ? 'uses ' + esc(cmdN) + ' · ' : '') +
+      r.cs.length +
+      ' card' +
+      (r.cs.length > 1 ? 's' : '') +
+      ' to add, about $' +
+      r.usd.toFixed(2) +
+      (r.over ? ' · a piece is over your price level' : '') +
+      (r.x.decks ? ' · in ' + r.x.decks.toLocaleString() + ' decks' : '') +
+      '</small></span><button class="btn sm' +
+      (on ? ' pri' : '') +
+      '" data-act="arch-cpick" data-v="' +
+      i +
+      '" aria-pressed="' +
+      on +
+      '">' +
+      (on ? 'Building around it ✓' : 'Build around this') +
+      '</button></div>';
+  });
+  return h;
+}
 // how many Advanced settings differ from a fresh Balanced contract (shown on the folded heading)
 function archChanged(k) {
   const z = archNew('balanced');
   let n = 0;
   ARCH_PRIOS.forEach(p => (n += k.priorities[p] !== z.priorities[p] ? 1 : 0));
   n += (k.sources || []).length + (k.required || []).length + (k.excluded || []).length;
-  n += k.combos.mode !== 'allowed' ? 1 : 0;
   n += k.bracket ? 1 : 0;
   n += k.emphasis && Object.values(k.emphasis).some(v => v) ? 1 : 0;
   n += k.printing !== 'keep' ? 1 : 0;
@@ -562,7 +617,7 @@ function archAdvHtml(c, k) {
       '">Remove this rule</button></div><p class="note" style="margin:0">Universes match by their sets until we add character data.</p></div>';
   });
   h += '<div class="row"><button class="btn sm" data-act="arch-row-add">Add a rule</button></div>';
-  h += '<span class="lab">Card sets for the whole deck</span>' + setFilterHtml(g.sets || [], g.setsMust, 'gset');
+  h += '<span class="lab">Card sets and universes for the whole deck</span>' + setChipsHtml(g.sets || [], g.unis || [], g.setsMust, 'gset');
   (k.sources || []).forEach((r, i) => r.fromSets && (h += archFitHtml(k, r, i)));
   // colours
   if (ident.length > 1) {
@@ -580,7 +635,6 @@ function archAdvHtml(c, k) {
   });
   h += later;
   // combos, bracket, price level, printing, clashes
-  h += '<span class="lab">Infinite combos</span>' + archSeg('arch-combo', k.combos.mode, [['off', 'Off: none'], ['allowed', 'Allowed'], ['wanted', 'Wanted']], 'Infinite combos');
   h += '<span class="lab">Bracket</span>' + archScale('arch-br', k.bracket || 0, [[0, 'Any']].concat(Object.keys(BRACKETS).map(b => [b, b + ' · ' + BRACKETS[b].label])), 'Bracket');
   h += '<span class="lab">Most per card</span>' + archSeg('gen-tier', g.tier, TIER_KEYS.slice().reverse().map(t => [t, t === 'apex' ? 'No cap' : 'Under $' + TIERS[t].cap]), 'Most per card');
   h += '<span class="lab">Printings</span>' + archSeg('arch-print', k.printing, [['keep', 'Keep the usual'], ['cheapest', 'Cheapest'], ['theme', 'On theme']], 'Printings') + later;
@@ -632,6 +686,18 @@ function archAdvAct(act, v, n, k) {
       k.maximize = false;
     } else archMaximize(k);
     custom();
+  } else if (act === 'arch-cpick') {
+    const r = archComboRows(find(S.gen.cmd))[+v];
+    if (r) {
+      const names = r.cs.map(x => x.n),
+        req = new Set((k.required || []).map(norm));
+      if (r.cs.every(x => req.has(x._n))) k.required = (k.required || []).filter(n => !names.some(m => norm(m) === norm(n)));
+      else {
+        k.required = (k.required || []).concat(names.filter(n => !req.has(norm(n))));
+        k.combos = {mode: 'wanted', level: 4};
+      }
+      custom();
+    }
   } else if (act === 'arch-combo') {
     k.combos = {mode: sv, level: sv === 'wanted' ? 4 : 0};
     custom();

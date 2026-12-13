@@ -512,7 +512,7 @@ function openMechList() {
       '</span></button>' +
       (i >= 0
         ? '<span class="chip gold">In your build · ' + (i + 1) + '</span>'
-        : lock || d.aims.length >= 5
+        : lock || d.aims.length >= AIM_PICK_MAX
           ? ''
           : '<button class="btn sm" data-act="mech-add" data-v="' + esc(a) + '">Add</button>') +
       '</div>'

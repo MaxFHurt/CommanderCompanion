@@ -2013,7 +2013,7 @@ function openGenerate() {
       playerSel('gen-player', S.gen.player || '') +
       (UP.arch ? '' :
       '<div class="grp"><span class="lab">Card sets · optional</span>' +
-      setFilterHtml(S.gen.sets || [], S.gen.setsMust, 'gset') +
+      setChipsHtml(S.gen.sets || [], null, S.gen.setsMust, 'gset') +
       '<p class="note" style="margin:0">' +
       ((S.gen.sets || []).length
         ? S.gen.setsMust
@@ -2115,7 +2115,7 @@ function genModeBox(c, st) {
       'Focus on mechanics',
       g.mech.length
         ? 'In this order: ' + g.mech.map(a => esc((M.find(x => x[0] === a) || [a, aimLabel(a, st.tribe)])[1])).join(', ') + '.'
-        : 'Pick up to three mechanics; the first counts most.'
+        : 'Pick up to five mechanics; the first counts most.'
     ) +
     (g.mech.length || g.mechOpen
       ? '<div class="row" role="group" aria-label="Mechanics">' +
