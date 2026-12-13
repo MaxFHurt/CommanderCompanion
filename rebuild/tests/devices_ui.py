@@ -56,6 +56,9 @@ AUDIT = """(opt) => {
   // with the rotate gate up only the gate itself can be tapped: the screen behind it is covered (Phase 15)
   const ctl = [...root.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, [role=button], [data-act]')].filter(vis)
     .filter(e => opt.gate ? !!e.closest('.rotate-gate') : !e.closest('.rotate-gate'));
+  // likewise with a dialog open only its own keys can be tapped (the opening hand covers the game board); their text is still checked
+  const dlg = opt.root ? null : [...document.querySelectorAll('.modal')].filter(vis).pop();
+  if (dlg) ctl.splice(0, ctl.length, ...ctl.filter(e => dlg.contains(e)));
   const leaf = [...root.querySelectorAll('*')].filter(e => vis(e) && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && !/^(SCRIPT|STYLE|OPTION)$/.test(e.tagName));
   const all = [...new Set([...ctl, ...leaf])].filter(e => !e.closest('.rotate-gate') || opt.gate);
   // outside the viewport / cut off by a clipping ancestor
@@ -83,18 +86,28 @@ AUDIT = """(opt) => {
   const sa = opt.safe || {}; out.safe = [];
   if (sa.top || sa.bottom || sa.side) {
     const pageScrolls = document.documentElement.scrollHeight > vh + 2;
+    // Sideways, the side band is the Dynamic Island (vertically centred, either side as the phone turns) plus the rounded corners:
+    // content beside the island or poking outside a corner's curve is hidden; the rest of the strip shows (Phase 15). Without
+    // island/corner the whole strip counts.
+    const sideHit = r => {
+      if (!sa.island) return true;
+      if (r.top < vh / 2 + sa.island && r.bottom > vh / 2 - sa.island) return true;
+      const R = sa.corner || 0, pts = [[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]];
+      return pts.some(([x, y]) => { const cx = x < R ? R : x > vw - R ? vw - R : null, cy = y < R ? R : y > vh - R ? vh - R : null;
+        return cx !== null && cy !== null && Math.hypot(x - cx, y - cy) > R; });
+    };
     for (const e of all) {
       const r = e.getBoundingClientRect(), fx = fixedAnc(e), sc = scrollAny(e);
       if (sa.top && r.top < sa.top && r.bottom > 0 && (fx || window.scrollY === 0)) out.safe.push('top ' + name(e) + ' y=' + Math.round(r.top));
       else if (sa.bottom && r.bottom > vh - sa.bottom && r.top < vh && (fx || !pageScrolls) && !sc) out.safe.push('bottom ' + name(e) + ' y=' + Math.round(r.bottom));
-      else if (sa.side && (r.left < sa.side || r.right > vw - sa.side) && r.right > 0 && r.left < vw) out.safe.push('side ' + name(e) + ' x=' + Math.round(r.left) + '..' + Math.round(r.right));
+      else if (sa.side && (r.left < sa.side || r.right > vw - sa.side) && r.right > 0 && r.left < vw && sideHit(r)) out.safe.push('side ' + name(e) + ' x=' + Math.round(r.left) + '..' + Math.round(r.right) + ' y=' + Math.round(r.top) + '..' + Math.round(r.bottom));
     }
   }
   // buttons in one row: same height
   // chips are tags that can be tapped, not keys: a chip beside a key is meant to be smaller (Phase 15)
   // and the game's two jewels are cut to different sizes in the art (End Turn is the larger); the Tracker's big life number sits
-  // between its round - and + keys and is not a key of the same kind
-  out.rows = []; const bt = ctl.filter(e => (/^(BUTTON|A)$/.test(e.tagName) && !e.closest('button, a') || (e.tagName === 'BUTTON')) && !e.classList.contains('chip') && !e.classList.contains('jewel') && !e.classList.contains('tp__life-value'));
+  // between its round - and + keys and the board's status light beside the commander card: neither is a key of the same kind
+  out.rows = []; const bt = ctl.filter(e => (/^(BUTTON|A)$/.test(e.tagName) && !e.closest('button, a') || (e.tagName === 'BUTTON')) && !e.classList.contains('chip') && !e.classList.contains('jewel') && !e.classList.contains('tp__life-value') && !e.classList.contains('life-light'));
   const byParent = new Map(); for (const b of bt) { const k = b.parentElement; (byParent.get(k) || byParent.set(k, []).get(k)).push(b); }
   for (const [p, list] of byParent) {
     const rows = []; for (const b of list) { const r = b.getBoundingClientRect(), cy = r.top + r.height / 2; let row = rows.find(x => Math.abs(x.cy - cy) < Math.min(6, r.height / 3)); if (!row) rows.push(row = { cy, items: [] }); row.items.push([b, r]); }
@@ -128,22 +141,20 @@ HIT = """() => { const res = {}, wins = [scrollX, scrollY], scrolled = [];
   for (const [p, t, l] of scrolled.reverse()) { p.scrollTop = t; p.scrollLeft = l; }
   scrollTo(wins[0], wins[1]); return res; }"""
 
-# Known exceptions (Phase 15, 9 Dec): the game board's packed keys and the Table Tracker's player cards are drawn small on phones,
-# and End Turn reaches into the right-hand corner band on a notched iPhone. Fixing them is a layout change waiting on the owner's
-# call, so these exact items are reported as KNOWN instead of failing the run. Anything else on the same screens still fails.
-# Delete an entry once its fix lands. (phone devices only; screen regex, check key, item regex)
+# Known exceptions (Phase 15). The phone board and Table Tracker were reworked on 12 Dec so every key is 36 px from the iPhone SE
+# (3rd gen, 375 px tall) up. The first iPhone SE (4-inch, 320 px tall held sideways) cannot fit 36 px keys in the board's art or
+# three 36 px rows in four tracker cards, so its board and tracker keys are reported as KNOWN instead of failing the run; anything
+# else still fails. Delete an entry once its fix lands. (device regex, screen regex, check key, item regex)
 KNOWN = [
-    (r'^guided-', 'small', r'^button\.gp-r[.\[]'),   # every key drawn on the board (top keys, rails, seats, life lights)
-    (r'^guided-', 'rows', r'gp-key\[zone\] "Grave 0".*gp-key\[zone\] "Tokens 0"'),
-    (r'^guided-', 'safe', r'^side span "END TURN"'),
-    (r'^table-tracker$', 'small', r'^(button|input)\.(tp__|icon-btn\[life\]|mana-pip|tcard)'),
+    (r'^iPhone SE landscape$', r'^guided-', 'small', r'^button\.gp-r[.\[]'),   # keys drawn on the board
+    (r'^iPhone SE landscape$', r'^table-tracker$', 'small', r'^(button|input)\.(tp__|icon-btn\[life\]|mana-pip|tcard|chip\.tp__)'),
 ]
 known = []   # (device, screen, check key, item)
 def drop_known(dev, screen, key, items):
-    if 'iPhone' not in dev: return items
+    if os.environ.get('DEVICES_NO_KNOWN'): return items   # DEVICES_NO_KNOWN=1 lists them as failures
     keep = []
     for x in items:
-        if any(re.search(sr, screen) and k == key and re.search(ir, x) for sr, k, ir in KNOWN): known.append((dev, screen, key, x))
+        if any(re.search(dr, dev) and re.search(sr, screen) and k == key and re.search(ir, x) for dr, sr, k, ir in KNOWN): known.append((dev, screen, key, x))
         else: keep.append(x)
     return keep
 
@@ -160,16 +171,17 @@ async def audit(page, dev, screen, *, safe=None, root=None, gate=False, tap=True
     check(dev, screen, 'no horizontal page scroll', not r['hscroll'], str(r['hscroll']) + ' ' + shot)
     check(dev, screen, 'nothing outside the viewport', not r['outside'], '; '.join(r['outside'][:4]) + f' ({len(r["outside"])}) ' + shot)
     check(dev, screen, 'nothing cut off', not r['clipped'], '; '.join(r['clipped'][:4]) + f' ({len(r["clipped"])}) ' + shot)
-    if safe: check(dev, screen, 'outside the safe-area bands', not r['safe'], '; '.join(r['safe'][:4]) + f' ({len(r["safe"])}) ' + shot)
-    if rows: check(dev, screen, 'buttons in a row are the same height', not r['rows'], '; '.join(r['rows'][:3]) + f' ({len(r["rows"])}) ' + shot)
-    if tap: check(dev, screen, 'tap targets >= 36 px', not r['small'], '; '.join(r['small'][:6]) + f' ({len(r["small"])}) ' + shot)
+    if safe: check(dev, screen, 'outside the safe-area bands', not r['safe'], '; '.join(r['safe'][:10]) + f' ({len(r["safe"])}) ' + shot)
+    if rows: check(dev, screen, 'buttons in a row are the same height', not r['rows'], '; '.join(r['rows'][:10]) + f' ({len(r["rows"])}) ' + shot)
+    if tap: check(dev, screen, 'tap targets >= 36 px', not r['small'], '; '.join(r['small'][:40]) + f' ({len(r["small"])}) ' + shot)
     return r
 
 def bands(name):
     phone = NOTCH(name)
     land = 'landscape' in name
     if not phone: return None
-    return dict(top=0, bottom=0, side=47) if land else dict(top=44, bottom=34, side=0)
+    # sideways: island 126 x 37 pt seen side-on -> 63 px either side of the middle plus 8 px margin; corner radius ~55 px (iPhone 15 Pro)
+    return dict(top=0, bottom=0, side=47, island=71, corner=55) if land else dict(top=44, bottom=34, side=0)
 
 # ---------------------------------------------------------------- simulated safe area
 # env(safe-area-inset-*) cannot be set in a browser, so every css/html/js response from the static server gets the env() calls
@@ -362,7 +374,7 @@ async def main():
         print('engine:', 'webkit' if os.environ.get('DEVICES_WEBKIT') else 'chromium (profile viewport/UA/touch/scale; WebKit not installed)', '| deck data:', PROTO)
         for dev in DEVICES:
             await game_app(browser, p, dev)
-            await deck_builder(browser, p, dev)
+            if not os.environ.get('DEVICES_GAME_ONLY'): await deck_builder(browser, p, dev)   # DEVICES_GAME_ONLY=1: game app only
         await browser.close()
     # summary per check name
     by = {}
@@ -373,7 +385,7 @@ async def main():
         if not ok: scr.setdefault((screen, dev), []).append(name)
     for (screen, dev), v in sorted(scr.items()): print(f'  {screen} [{dev}]: ' + ', '.join(v))
     for name, v in by.items(): print(f'{"ok  " if all(v) else "FAIL"} {name}: {sum(v)}/{len(v)}')
-    if known: print(f'known exceptions (waiting on a layout decision, see KNOWN): {len(known)} items on '
+    if known: print(f'known exceptions (4-inch iPhone SE, see KNOWN): {len(known)} items on '
                     + ', '.join(sorted({f"{sc} [{d}]" for d, sc, k, x in known})))
     print(f'{sum(r[3] for r in results)}/{len(results)} checks passed{f" ({len(known)} known items set aside)" if known else ""}; screenshots in {OUT}')
     sys.exit(0 if all(r[3] for r in results) else 1)
