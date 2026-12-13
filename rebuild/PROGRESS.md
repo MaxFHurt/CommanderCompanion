@@ -5,6 +5,25 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 7 (13 Dec, branch claude/project-thread-049nky, not live)
+
+Three agents in parallel (src/engine/effects-b117A.js, -b117B.js, -b117C.js); casting.js joined the allowance (owner yes 13 Dec,
+idea anymanacast). Whole catalog: **24,940 → 25,032 automatic** (+113 newly automatic, every one's compiled effects read; 21 sent
+back to by hand: Comet and 20 older d20 cards whose results table was never read: Swarming Goblins, Delina, Treasure Chest …).
+New: "mana of any type can be spent to cast that spell" (Hostage Taker, Court of Locthwain, Daxos, Reno and Rude, Laughing Jasper
+Flint, Hurl Through Hell, Shadow of the Enemy); recruit; Mayhem; mass wipes with qualifiers (Crux of Fate, Force of Despair, Urza's
+Ruinous Blast, Desynchronization, Whelming Wave, Winds of Rath); "each other player draws"; "double the power"; Fell the Mighty;
+Mutation spells; per-opponent taps (Hammers of Moradin, Hapatra, Juvenile Mist Dragon); "scry N, then reveal the top card"
+(Thrasios, Interpret the Signs, Track Down); die rolls with "equal to the result"; "choose an opponent … the difference" (Sandstone
+Oracle); nonbasic-land damage (Molten Rain); triggers that never fired: phases in/out, enchanted-or-equipped attackers, permanents
+put into a graveyard, creatures exiled, attacks while you're the monarch, 5+ damage to a player; Threshold/Delirium/Descend
+statics (Cephalid Inkmage, Patchwork Beastie, Dusk Feaster, Proft) and plain colour anthems (Divine Sacrament, Crusade).
+Fixes to cards already automatic: about 40 "attacks alone" triggers fired on every attack (Rogue Kavu, Battlegrace Angel, Rafiq);
+"reveal the top card … its mana value" read 0; "Whenever you roll a 1 or 2" fired only on a 1 and added no counters.
+- **Tests** (cloud): new tests/node/b122.mjs 75/75, b123.mjs 69/69, b124.mjs 77/77, b118 34/34; all other node suites pass, soak 40
+  x5 0 problems. Full audit compared both ways with batch 6 (only the 21 dice cards lost); compiled effects of the 24,940 already-
+  automatic cards diffed: 17 changed ("create that many" reads the trigger's amount the same way as before).
+
 ## Card rules long tail, Phase 14 batch 6 (13 Dec, branch claude/project-thread-049nky, not live)
 
 Three agents in parallel again (src/engine/effects-b116A.js, -b116B.js, -b116C.js). Whole catalog: **24,816 → 24,940 automatic**
@@ -234,7 +253,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.130 = **version 1.0.1** (Deck Builder 1.0.1, build 232). Before: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 24,940 of 32,309 (about 77%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 6, branch, not live; live 1.0.1 has 24,634). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 25,032 of 32,309 (about 77%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 7, branch, not live; live 1.0.1 has 24,634). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

@@ -106,7 +106,7 @@ export function catalogTriggerMatch(game, row, t, event, H) {
       return undefined;
     case 'die-rolled':
       if (/^Whenever you roll (?:one or more dice|a die)/i.test(t)) return event.playerId === me;
-      if ((m = t.match(/^Whenever you roll (?:a|an) (\d+)/i))) return event.playerId === me && Number(event.result) === Number(m[1]);
+      if ((m = t.match(/^Whenever you roll (?:a|an) (\d+)(?: or (?:a |an )?(\d+))?/i))) return event.playerId === me && (Number(event.result) === Number(m[1]) || (m[2] != null && Number(event.result) === Number(m[2])));   // batch 7 review: "a 1 or 2" (Atomwheel Acrobats)
       return undefined;
     case 'scry':
       if (/^Whenever you scry(?: or surveil)?\b/i.test(t)) return event.playerId === me;

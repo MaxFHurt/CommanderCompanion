@@ -5,6 +5,7 @@
 //   'energy-gained' (playerId, amount), 'library-shuffled' (playerId), 'evolved' (sourceId, controllerId),
 //   'dungeon-completed' (playerId, controllerId); 'spell-countered' now carries byControllerId.
 import { findAnyCard, refersToSelf } from './trigger-subject.js';
+import { staticAutoB117C } from './effects-b117C.js';   // b117C
 
 
 const COUNTS = { a: 1, one: 1, two: 2, three: 3 };
@@ -186,10 +187,11 @@ const STATIC_COND = /^(?:there are \w+ or more cards in your graveyard|there are
 const KW = '(?:flying|first strike|double strike|deathtouch|haste|hexproof|indestructible|lifelink|menace|reach|trample|vigilance)', KWS = `${KW}(?:(?:, and |, | and )${KW})*`;
 export function staticAutoB116C(line) {
   const t = String(line || '').replace(/\([^()]*\)/g, '').trim();
+  if (staticAutoB117C(t)) return true;   // b117C: can't be blocked / can't attack or block unless / costs less if / can't cast unless / plain colour anthems
   if (new RegExp(`^Max speed — (?:This creature|~|[A-Z][^ ]*(?: [A-Z][^ ]*)*) (?:gets [+-]\\d+\\/[+-]\\d+(?: and has ${KWS})?|has ${KWS})\\.?$`).test(t)) return true;
   let m = t.match(/^(?:[A-Z][a-z]+(?: [a-z]+| \d+)? — )?(?:(?:All|Other) )?[A-Z][A-Za-z-]+?(?: creatures)?(?: you control)? get (?:an additional )?[+-]\d+\/[+-]\d+ as long as (.+?)\.?$/);
   // "get an additional +1/+1" sits on top of a plain anthem line the game doesn't read (Divine Sacrament): leave it by hand.
-  if (m && /\ban additional\b/.test(t)) return false;
+  // b117C: the plain line is read now (plainColorAnthemB117C), so the additional one can be automatic too.
   if (m && STATIC_COND.test(m[1]) && !/^(?:Other )?(?:Creatures|Enchanted|Equipped)\b/.test(t.replace(/^[A-Z][a-z]+(?: [a-z]+| \d+)? — /, ''))) return true;
   m = t.match(/^(?:[A-Z][a-z]+(?: [a-z]+| \d+)? — )?(?:This creature|~|[A-Z][^ ]*(?: [A-Z][^ ]*)*) can attack as though it didn'?t have defender as long as (.+?)\.?$/);
   return !!(m && STATIC_COND.test(m[1]));

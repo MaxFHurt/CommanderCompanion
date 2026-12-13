@@ -1234,6 +1234,8 @@ export function applyCatalogSequenceEffect(game, controllerId, effect, bindings,
     const n = effect.amountExpr ? resolveAmount(game, controllerId, effect.amountExpr, bindings) : resolveAmount(game, controllerId, effect.amount, bindings);
     if (effect.amountExpr) bindings.X = n;
     const top = new Set(lib.slice(0, Math.max(0, n)).map(c => c.instanceId));
+    // b117B: "Reveal the top card of your library. You gain life / Draw cards equal to its mana value": the revealed card is the one "it" and "that card" mean.
+    if (!(effect.picks || []).length && n === 1 && lib[0]) { const rd = definitionFor(game, lib[0]); bindings.lastMoved = [lib[0].instanceId]; bindings.__lastManaValue = Math.max(0, Number(rd?.manaValue ?? rd?.cmc ?? 0)); }
     (answer.groups || []).forEach((ids, g) => {
       for (const id of ids || []) {
         if (!lib.some(c => c.instanceId === id)) continue;
@@ -2189,7 +2191,7 @@ export function applyRound3(game, controllerId, effect, bindings, notes) {
       emit({ type: 'coin-flipped', playerId: controllerId, controllerId, won: bindings.coinWon });
       return true;
     }
-    case 'roll-die': { const r = 1 + Math.floor(Math.random() * Math.max(1, effect.sides || 20)); bindings.dieResult = r; emit({ type: 'die-rolled', playerId: controllerId, controllerId, result: r, sides: effect.sides }); notes.push(`${controller.displayName} rolls a d${effect.sides}: ${r}.`); return true; }
+    case 'roll-die': { const r = 1 + Math.floor(Math.random() * Math.max(1, effect.sides || 20)); bindings.dieResult = r; emit({ type: 'die-rolled', playerId: controllerId, controllerId, result: r, amount: r, sides: effect.sides }); /* amount: "that many" after "Whenever you roll a 1 or 2" (batch 7 review) */ notes.push(`${controller.displayName} rolls a d${effect.sides}: ${r}.`); return true; }
     case 'keep-mana': controller.keepManaTurn = game.turnNumber; notes.push(`${controller.displayName} keeps this mana until end of turn.`); return true;
     case 'time-travel': {
       const plan = bindings[effect.bind] || {}, me = controller;

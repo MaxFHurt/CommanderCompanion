@@ -7,6 +7,7 @@ import { compileEffectText, applyEffects, moveCard } from './effects.js';
 import { tallyB114 } from './effects-b114.js';
 import { b115cTriggerMatch } from './effects-b115C.js';   // b115C: trigger wordings that never fired
 import { b116cTriggerMatch, speedHookB116C } from './effects-b116C.js';   // b116C: more trigger wordings that never fired
+import { b117cTriggerMatch, PROBE_EVENTS_B117C, PROBE_VARIANTS_B117C, probeAmountB117C } from './effects-b117C.js';   // b117C: phasing, enchanted/equipped attacks, exiled creatures, monarch attacks, big damage
 import { keywordTriggers, designationTriggers } from './keyword-triggers.js';
 import { recordStat } from '../game/stats.js';
 import { parseSubject, subjectMatches, refersToSelf, findAnyCard } from './trigger-subject.js';
@@ -218,6 +219,7 @@ function generalMatch(game, row, t, event) {
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
   const extra = catalogTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard, selfName: r => escRe(String(r.definition?.name || '').split(',')[0]) });
   if (extra !== undefined) return extra;
+  { const c = b117cTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard }); if (c !== undefined) return c; }   // b117C
   { const c = b115cTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard }); if (c !== undefined) return c; }   // b115C
   { const c = b116cTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard }); if (c !== undefined) return c; }   // b116C
   switch (event.type) {
@@ -334,6 +336,7 @@ function triggerMatches(game, row, ability, event) {
   // ∞ abilities (The Soul Stone, the Infinity Stones) work only once the permanent is harnessed.
   if (!row.card?.harnessed && String(d?.oracleText || '').split('\n').some(l => /^∞\s*[—-]/.test(l) && l.includes(String(ability.text || '').slice(0, 40))))
     return false;
+  if (/^(?:When|Whenever) .*\battacks alone\b/i.test(t) && !(event.type === 'attacks' && event.alone)) return false;   // b117A: "attacks alone" = the only creature declared as an attacker (flow.js sets event.alone)
   if (/^Whenever day becomes night or night becomes day$/i.test(t)) return event.type === 'day-night-changed';   // day and night (game/daynight.js)
   if (/^Whenever you cast a prepared spell$/i.test(t)) return event.type === 'spell-cast' && isYourEvent(row, event) && !!event.prepared;   // Codie, Ravenous Codex: a copy cast from a prepared creature (prepare.js)
   // "When this creature enters and whenever …" (Inspired Skypainter, Layla Hassan): either half fires it.
@@ -707,7 +710,7 @@ function tallyTurn(game, event) {
   if (type === 'leaves-battlefield') { t.left.push({ controllerId: event.controllerId || null, typeLine: String(event.typeLine || ''), token: !!event.token }); return; }
   if (type === 'dies') t.died.push({ controllerId: event.controllerId || null, ownerId: event.ownerId || null, token: !!event.token, typeLine: String(event.typeLine || '') });
   if (type === 'draw') bump(t.draws, event.playerId);
-  if (type === 'discard') bump(t.discards, event.playerId);
+  if (type === 'discard') { bump(t.discards, event.playerId); if (event.sourceId) (t.discardedIds = t.discardedIds || []).push(event.sourceId); }   // b117B: discardedIds (Mayhem)
   if (type === 'token-created') bump(t.tokens, event.controllerId);
   if (type === 'enters-battlefield') t.entered.push({ id: event.sourceId || null, controllerId: event.controllerId || null, token: !!event.token, typeLine: String(event.typeLine || '') });
   if (type === 'attacks' && event.controllerId && event.defenderId) t.attacked[event.controllerId] = [...new Set([...(t.attacked[event.controllerId] || []), event.defenderId])];
@@ -778,7 +781,7 @@ export function queueTriggers(game, event) {
     const c = owner?.deck.graveyard.find(x => x.instanceId === event.sourceId);
     if (c && !c.token && !c.gySeen) {
       c.gySeen = true;
-      const extra = queueTriggers(game, { type: 'put-into-graveyard', sourceId: c.instanceId, definitionId: c.definitionId, ownerId: owner.playerId, playerId: owner.playerId, typeLine: defFor(game, c)?.typeLine || '', resolutionId: event.resolutionId || null, from: event.type === 'mill' ? 'library' : (event.from || null), milled: event.type === 'mill' && !event.surveil });   // b115C: from / milled
+      const extra = queueTriggers(game, { type: 'put-into-graveyard', sourceId: c.instanceId, definitionId: c.definitionId, ownerId: owner.playerId, playerId: owner.playerId, typeLine: defFor(game, c)?.typeLine || '', resolutionId: event.resolutionId || null, from: event.type === 'mill' ? 'library' : (event.from || (['dies', 'sacrificed'].includes(event.type) ? 'battlefield' : null)), lastControllerId: event.controllerId || null /* b117C: Aetherworks Marvel */, milled: event.type === 'mill' && !event.surveil });   // b115C: from / milled
       const mine = queueTriggersInner(game, event);
       return [...mine, ...extra];
     }
@@ -860,7 +863,7 @@ export function resolveTrigger(game, trigger, bindings = {}) {
 const PROBE_EVENTS = ['door-unlocked', 'day-night-changed', 'library-searched', 'draw-step', 'damage-permanent', 'combat-damage-creature', 'attackers-declared', 'attacks', 'begin-combat', 'blocks', 'combat-damage-dealt', 'combat-damage-player', 'counter-added', 'damage-player', 'dies', 'discard', 'draw', 'end-combat', 'end-step', 'enters-battlefield', 'leaves-battlefield', 'life-gained', 'life-lost', 'precombat-main-start', 'sacrificed', 'spell-cast', 'tapped', 'token-created', 'upkeep'];
 const PROBE_TYPES = ['Creature — Human', 'Land', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Legendary Planeswalker', 'Artifact Creature — Golem', 'Creature — Elemental Dragon', 'Artifact — Equipment'];
 export function triggerCanFire(definition, ability) {
-  return probeTrigger(definition, ability, PROBE_TYPES, PROBE_EVENTS, [{}]) || probeTrigger(definition, ability, wideProbeTypes(ability), [...PROBE_EVENTS, ...PROBE_EXTRA_EVENTS], WIDE_VARIANTS);
+  return probeTrigger(definition, ability, PROBE_TYPES, PROBE_EVENTS, [{}]) || probeTrigger(definition, ability, wideProbeTypes(ability), [...PROBE_EVENTS, ...PROBE_EXTRA_EVENTS, ...PROBE_EVENTS_B117C], [...WIDE_VARIANTS, ...PROBE_VARIANTS_B117C]);
 }
 // The wider probe: card types named in the trigger (Zombie, Forest, legendary, a big mana value …) and event details
 // the first probe leaves out (the other player dealt damage, the opponent's turn, a kicked or multicolored spell …).
@@ -873,6 +876,7 @@ const WIDE_VARIANTS = [
   { event: { sourceId: 'self', hostId: 'mine', hostControllerId: 'me', controllerId: 'me' } }, { event: { sourceId: 'self', hostId: 'mine', hostControllerId: 'me', controllerId: 'me', typeLine: 'Enchantment — Aura' } }, { event: { sourceId: 'zz', hostId: 'self', hostControllerId: 'me', controllerId: 'me', typeLine: 'Enchantment — Aura' } },   // b115C: an attachment becomes attached
   { event: { controllerId: 'opp', playerId: 'opp', defenderId: 'zz' } },   // b115C: an opponent attacks another opponent of mine
   ...['graveyard', 'battlefield', 'library', 'hand'].map(from => ({ event: { from, to: 'exile', token: false, ownerId: 'me', typeLine: 'Creature — Elf' } })), { event: { from: 'graveyard', to: 'battlefield', token: false, ownerId: 'me' } },   // b115C: cards leave a zone / are put into exile
+  { event: { alone: true } },   // b117A: "attacks alone"
   { faceDown: true }, { noCounters: true }, { event: { attackers: ['self', 'mine'] } }, { event: { attackers: ['self', 'mine', 'theirs', 'x1', 'x2', 'x3', 'x4'] } }, { event: { attackers: ['self', 'x'], attacks: [{ id: 'self', defenderId: 'me' }, { id: 'x', defenderId: 'opp' }] } },   // b115C
   { event: { fromZone: 'exile', byControllerId: 'me', manaValue: 9, colors: [] } }, { event: { manaValue: 3, colors: ['W', 'U'] } },   // b116C: counters a spell, play from exile, colorless / multicolored spells
   { token: true, event: { token: true } }, { event: { prepared: true } }, { attachedPlayer: 'opp', event: { attacks: [{ id: 'x', defenderId: 'opp' }] } }, { victim: true, event: { attacks: [{ id: 'a', defenderId: 'me' }, { id: 'b', defenderId: 'me' }] } },
@@ -892,10 +896,10 @@ function probeKeywords(ability) { return [...String(ability?.trigger || '').matc
 function probeToughness(ability) { const m = String(ability?.trigger || '').match(/toughness (\d+) or (greater|less)/i); return m ? String(m[1]) : '1'; }
 function wideProbeTypes(ability) {
   const words = [...new Set((String(ability?.trigger || '').match(/\b[A-Z][a-z]+\b/g) || []).filter(w => !/^(?:When|Whenever|At|If|You|Your|This|That|Another|The|Each|One|Enchanted|Equipped)$/.test(w))), ...(/\boutlaws?\b/i.test(String(ability?.trigger || '')) ? ['Rogue'] : [])].join(' ');   // outlaws: Assassins, Mercenaries, Pirates, Rogues, Warlocks
-  return [...PROBE_TYPES, `Legendary Creature — ${words || 'Human'}`, `Land — ${words || 'Forest'}`, `Legendary Enchantment — ${words || 'Shrine'}`, `Legendary Artifact — ${words || 'Equipment'}`, `Instant — ${words || 'Arcane'}`, `Kindred Sorcery — ${words || 'Arcane'}`, ...(/\bsnow\b/i.test(String(ability?.trigger || '')) ? ['Snow Creature — Elemental', 'Snow Land'] : [])];   // "another snow permanent you control" (build 111)
+  return [...PROBE_TYPES, `Legendary Creature — ${words || 'Human'}`, `Land — ${words || 'Forest'}`, `Legendary Enchantment — ${words || 'Shrine'}`, `Legendary Planeswalker — ${words || 'Jace'}` /* b117C: "a Chandra planeswalker" */, `Legendary Artifact — ${words || 'Equipment'}`, `Instant — ${words || 'Arcane'}`, `Kindred Sorcery — ${words || 'Arcane'}`, ...(/\bsnow\b/i.test(String(ability?.trigger || '')) ? ['Snow Creature — Elemental', 'Snow Land'] : [])];   // "another snow permanent you control" (build 111)
 }
 function probeTrigger(definition, ability, types, events, variants) {
-  const me = { playerId: 'me', displayName: 'Me', deck: { battlefield: [] }, counters: {} }, opp = { playerId: 'opp', displayName: 'Opp', deck: { battlefield: [] }, counters: {} };
+  const me = { playerId: 'me', displayName: 'Me', deck: { battlefield: [] }, counters: {}, statuses: /\bmonarch\b/i.test(ability?.trigger || '') ? ['monarch'] : [] }, opp = { playerId: 'opp', displayName: 'Opp', deck: { battlefield: [] }, counters: {} };
   // Probe cards: every common type; the Elemental Dragon is big, black and flying, for "with power 4 or greater" and similar.
   const cardDefinitions = Object.fromEntries(types.map((t, i) => [`probe-${i}`, { definitionId: `probe-${i}`, name: `Probe ${i}`, typeLine: t, manaValue: i >= PROBE_TYPES.length ? probeManaValue(ability) : 3, power: /Dragon|Legendary Creature/.test(t) ? '5' : '1', toughness: i >= PROBE_TYPES.length ? probeToughness(ability) : '1', colors: /Dragon/.test(t) ? ['B'] : (i >= PROBE_TYPES.length ? probeColors(ability) : []), keywords: [.../Dragon/.test(t) ? ['Flying'] : [], ...(i >= PROBE_TYPES.length ? probeKeywords(ability) : [])] }]));
   cardDefinitions[definition.definitionId || 'self-def'] = definition;
@@ -914,7 +918,7 @@ function probeTrigger(definition, ability, types, events, variants) {
       const victim = variant.victim ? (who === me ? opp : me) : who;
       const event = { type, sourceId, controllerId: who.playerId, playerId: victim.playerId, ownerId: who.playerId, definitionId: sourceId === 'self' ? (definition.definitionId || 'self-def') : `probe-${i}`,
         typeLine: sourceId === 'self' ? definition.typeLine : types[i], attackerId: sourceId, blockerId: sourceId, attackers: [sourceId, 'x1', 'x2', 'x3'], defenders: [victim === who ? (who === me ? 'opp' : 'me') : victim.playerId], defenderId: who === me ? 'opp' : 'me',
-        amount: Number((String(ability?.trigger || '').match(/expend (\d+)/i) || [])[1] || 2), won: true, firstThisTurn: true, to: ['creature', 'player'], counter: probeCounter(ability), sourceControllerId: who.playerId, drawNumberThisTurn: 2, token: true, manaValue: 3, batchId: 'probe', auraControllers: ['me'], played: true, destination: 'graveyard', newValue: 12, targetId: sourceId, byPlayerId: 'opp', byKind: 'ability', level: Number((String(ability?.trigger || '').match(/level (\d+)/i) || [])[1] || 2), result: Number((String(ability?.trigger || '').match(/roll a (\d+)/i) || [])[1] || 20), from: 'graveyard', last: { counters: { [probeCounter(ability)]: 1 } }, ...(variant.event || {}) };
+        amount: probeAmountB117C(ability?.trigger) ?? Number((String(ability?.trigger || '').match(/expend (\d+)/i) || [])[1] || 2), won: true, firstThisTurn: true, to: ['creature', 'player'], counter: probeCounter(ability), sourceControllerId: who.playerId, drawNumberThisTurn: 2, token: true, manaValue: 3, batchId: 'probe', auraControllers: ['me'], played: true, destination: 'graveyard', newValue: 12, targetId: sourceId, byPlayerId: 'opp', byKind: 'ability', level: Number((String(ability?.trigger || '').match(/level (\d+)/i) || [])[1] || 2), result: Number((String(ability?.trigger || '').match(/roll a (\d+)/i) || [])[1] || 20), from: 'graveyard', last: { counters: { [probeCounter(ability)]: 1 } }, ...(variant.event || {}) };
       if (event.to === 'graveyard' && type !== 'zone-change') event.to = ['creature', 'player'];
       if (type === 'attacks' || type === 'attacked-player') event.targetId = null;   // b115C: not attacking a planeswalker
       if (type === 'attacked-player') event.directAttackers = [sourceId, sourceId, 'x1'];

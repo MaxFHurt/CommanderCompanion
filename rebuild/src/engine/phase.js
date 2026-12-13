@@ -147,6 +147,7 @@ export function advanceTurn(game) {
   // "you gain protection from everything until your next turn" ends as that player's turn begins.
   if (next.protectionFromEverything) delete next.protectionFromEverything;
   if (next.lifeLocked) delete next.lifeLocked;
+  if (next.noMaxHandUntilNext) delete next.noMaxHandUntilNext;   // b117B: "no maximum hand size until your next turn"
   // "Until your next turn" effects (goad, some dungeon rooms) end as that player's turn begins.
   if (game.goadEach) game.goadEach = game.goadEach.filter(g => g.by !== next.playerId);
   for (const p of game.players || [])

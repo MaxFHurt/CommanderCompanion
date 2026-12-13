@@ -159,6 +159,13 @@ export function analyzeDefinitionSupport(definition) {
   const oracle = String(definition?.oracleText || '');
   if (/\bAs (?:this|[A-Z][^,]*?) [a-z ]*enters, choose [A-Z]\w+ or [A-Z]\w+\./.test(oracle))
     for (const t of report.triggers) if (t.supported && oracle.split('\n').some(l => /^•\s*[A-Z]\w+\s*[—-]\s*/.test(l) && l.includes(String(t.text || '').split('\n')[0]))) { t.supported = false; t.noAmount = true; t.misread = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
+  // A die roll with a results table ("1 or 2 — …", "1-9 | …"): the table isn't read, so the rolling ability stays by hand (Comet).
+  if (/(?:^|\n)\d+(?:\s*(?:[–-]|or)\s*\d+)?\s*(?:—|\|)/.test(String(definition?.oracleText || ''))) {
+    const ROLL = /\broll (?:a|an|two|three) (?:[a-z]+-sided di(?:e|ce)|d\d+)/i;
+    for (const t of report.triggers) if (t.supported && ROLL.test(t.effect || '')) { t.supported = false; t.noAmount = true; t.misread = true; report.unsupported.push(`Trigger: ${t.text}`); }
+    for (const a of report.activated) if (a.supported && ROLL.test(a.ability?.effect || a.ability?.text || '')) { a.supported = false; a.noAmount = true; a.misread = true; report.unsupported.push(`Activated: ${a.ability.text}`); }
+    if (report.spell?.supported && ROLL.test(String(definition?.oracleText || ''))) { report.spell = { ...report.spell, supported: false, reasons: ['die-roll results table not read'] }; report.unsupported.push('Spell: die-roll results table not read'); }
+  }
   // "Max speed — At the beginning … / {T}: …": works only at max speed, which these abilities don't check (by hand). Self statics are read by effects-b116C.js.
   const maxLines = String(definition?.oracleText || '').split('\n').filter(l => /^Max speed\s*[—-]/.test(l)).map(l => l.replace(/^Max speed\s*[—-]\s*/, ''));
   if (maxLines.length) {

@@ -221,7 +221,7 @@ function giftText(t, gift) {
 const cap = s => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
 // b116A: "Reinforce N" (not X) is a hand ability read from the card text by legal.js / transactions.js, so the spell never resolves it.
 export function castText(text, { kicked = false, overload = false, cleave = false, gift = false, bargained = false, surged = false, awaken = 0 } = {}) {
-  let t = String(text || '').split('\n').filter(line => !/^\s*(?:Awaken \d|Gift an? |Splice onto |Dredge \d|Surge|Transmute|Ascend\s*(?:\(|$)|Entwine|Escalate|Replicate|Casualty|Conspire|Bargain|Offspring|Squad|Spree|Kicker|Multikicker|Buyback|Flashback|Escape|Evoke|Dash|Blitz|Overload|Cleave|Foretell|Morph|Megamorph|Disguise|Convoke|Improvise|Emerge|Spectacle|Delve|Affinity for \w+|Undaunted|Cascade|Storm|Prowess|Undying|Persist|Cycling|(?:Basic )?[A-Za-z]+cycling|Retrace|Harmonize|Jump-start|Split second|Rebound|Madness|Miracle|Suspend|Plot|Fuse|Reinforce \d)\b/i.test(line)).join('\n');
+  let t = String(text || '').split('\n').filter(line => !/^\s*(?:Awaken \d|Gift an? |Splice onto |Dredge \d|Surge|Transmute|Ascend\s*(?:\(|$)|Entwine|Escalate|Replicate|Casualty|Conspire|Bargain|Offspring|Squad|Spree|Kicker|Multikicker|Buyback|Flashback|Escape|Evoke|Dash|Blitz|Overload|Cleave|Foretell|Morph|Megamorph|Disguise|Convoke|Improvise|Emerge|Spectacle|Delve|Affinity for \w+|Undaunted|Cascade|Storm|Prowess|Undying|Persist|Cycling|(?:Basic )?[A-Za-z]+cycling|Retrace|Harmonize|Jump-start|Mayhem(?=\s*\{)|Split second|Rebound|Madness|Miracle|Suspend|Plot|Fuse|Reinforce \d)\b/i.test(line)).join('\n');
   t = t.replace(/This spell costs \{\d+\} (?:less|more) to cast[^.]*\.\s*/gi, '');
   t = t.replace(/(?:Strive — )?This spell costs (?:\{[^}]+\})+ more to cast for each target beyond the first\.\s*/gi, '');
   // Casting permissions and costs, not things the spell does as it resolves.
@@ -451,7 +451,8 @@ function runPlay(game, op, ask) {
     const rows = player.deck.hand.filter(c => c.instanceId !== card.instanceId)
       .map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }));
     const n = rows.length ? Number(ask('cost:discard-x-n', () => ({ playerId: player.playerId, cancellable: true, kind: 'number', source: def.name, title: `${def.name} — discard X cards`, prompt: 'Choose X: you discard that many cards as you cast it.', min: 0, max: rows.length }))) : 0;
-    const picked = n > 0 ? (n === rows.length ? rows.map(r => r.id) : [].concat(ask('cost:discard-x', () => ({ playerId: player.playerId, cancellable: true, private: true, kind: 'choose-many', source: def.name, title: `${def.name} — additional cost`, prompt: `Discard ${n} card${n === 1 ? '' : 's'}.`, options: rows, min: n, max: n })))) : [];
+    const picked = n > 0 ? (n === rows.length ? rows.map(r => r.id) : addCost.random ? rows.map(r => ({ r, k: Math.random() })).sort((a, b) => a.k - b.k).slice(0, n).map(x => x.r.id) :   // b117B: "at random" (Devastating Dreams)
+       [].concat(ask('cost:discard-x', () => ({ playerId: player.playerId, cancellable: true, private: true, kind: 'choose-many', source: def.name, title: `${def.name} — additional cost`, prompt: `Discard ${n} card${n === 1 ? '' : 's'}.`, options: rows, min: n, max: n })))) : [];
     for (const id of picked) altPayOps.push({ op: 'discard', id });
     altPayX = n;
   } else if (addCost?.kind === 'sacrifice') {
