@@ -72,6 +72,9 @@ export function b116cTriggerMatch(game, row, t, event, H) {
   if ((m = t.match(/^Whenever (.+?) evolves$/i)) && refersToSelf(m[1], row.definition)) return event.type === 'evolved' && event.sourceId === selfId;
   // Activated abilities that are not mana abilities (the game sends 'ability-activated' only for those).
   if ((m = t.match(/^Whenever (you|an opponent) activates? an ability(?: of an? ((?:(?:artifact|creature|land|permanent)(?:, | or |, or ))*(?:artifact|creature|land|permanent))(?: on the battlefield| they control)?)?(?: that isn'?t a mana ability)?$/i))) {
+    // Only abilities that are not mana abilities are sent, so the wording must exclude mana abilities too: "that isn't a mana ability",
+    // or "if it isn't a mana ability" later on the same line (Harsh Mentor). "Whenever you activate an ability of a creature" counts mana abilities: not read.
+    if (!/that isn'?t a mana ability$/i.test(t) && !String(row.definition?.oracleText || '').split('\n').some(l => l.includes(t) && /\bif it isn'?t a mana ability\b/i.test(l))) return undefined;
     if (event.type !== 'ability-activated') return false;
     if (/^you$/i.test(m[1]) ? event.controllerId !== me : event.controllerId === me) return false;
     if (!m[2]) return true;

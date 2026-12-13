@@ -303,4 +303,18 @@ section('keywords: conditional anthems (Threshold, Delirium) and "can attack as 
   check('no cards in hand: it can attack', can());
 }
 
+{ // "When the Ring tempts you" / "When you proliferate": read from the graveyard too (Ringwraiths, Voidwing Hybrid)
+  const t = base(); const rw = mk(t, 0, 'graveyard', SC('Ringwraiths', 'Creature — Wraith Knight', "When this creature enters, draw a card.\nWhen the Ring tempts you, return this card from your graveyard to your hand.", { p: 3, t: 3 }));
+  fire(t, { type: 'ring-tempts', playerId: t.P(1).playerId, controllerId: t.P(1).playerId });
+  check("an opponent's Ring temptation: Ringwraiths stays in the graveyard", t.P(0).deck.graveyard.includes(rw));
+  fire(t, { type: 'ring-tempts', playerId: t.P(0).playerId, controllerId: t.P(0).playerId });
+  check('my Ring temptation: Ringwraiths returns to my hand', t.P(0).deck.hand.includes(rw) && !t.P(0).deck.graveyard.includes(rw));
+  const t2 = base(); const vh = mk(t2, 0, 'graveyard', SC('Voidwing Hybrid', 'Creature — Phyrexian Bird', "Flying\nWhen you proliferate, return this card from your graveyard to your hand.", { p: 2, t: 2 }));
+  fire(t2, { type: 'proliferated', playerId: t2.P(0).playerId, controllerId: t2.P(0).playerId });
+  check('proliferating returns Voidwing Hybrid', t2.P(0).deck.hand.includes(vh));
+}
+{ // Brotherhood Scribe: the Metalcraft activated line with reminder text is the activated ability, not a keyword
+  check('Brotherhood Scribe is automatic', auto('Brotherhood Scribe', 'Creature — Human Artificer', 'Metalcraft — {T}: You get {E} (an energy counter). Activate only if you control three or more artifacts.\nWhenever you get one or more {E} during your turn, creatures you control get +1/+1 until end of turn.', { p: 2, t: 2 }));
+}
+
 done();

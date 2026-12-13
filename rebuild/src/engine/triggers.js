@@ -122,7 +122,7 @@ function selfText(definition, text) {
 const ZONE_RX = /if this card is (in your graveyard|in the command zone|on the battlefield)(?: or (in your graveyard|in the command zone|on the battlefield))?/i;
 const ZONE_OF = w => /graveyard/i.test(w) ? 'graveyard' : /command/i.test(w) ? 'commandZone' : 'battlefield';
 function abilityZones(definition, ability) {
-  let t = selfText(definition, `${ability?.trigger || ''} ${ability?.effect || ''}`);
+  let t = selfText(definition, `${ability?.trigger || ''}, ${ability?.effect || ''}`);   // b116C: joined with a comma, as the card says it ("When the Ring tempts you, return this card from your graveyard …")
   { const first = String(definition?.name || '').split(/[ ,]/)[0]; if (first.length > 2) t = t.replace(new RegExp(`\\bif ${escRe(first)} is (?=in the command zone|on the battlefield)`, 'g'), 'if this card is '); }   // b116C: "if Edgar is in the command zone or on the battlefield" (Edgar Markov)
   const m = t.match(ZONE_RX);
   if (m) return new Set([m[1], m[2]].filter(Boolean).map(ZONE_OF));
