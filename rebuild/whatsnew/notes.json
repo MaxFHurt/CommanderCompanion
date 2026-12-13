@@ -2,6 +2,26 @@
   "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
   "notes": [
     {
+      "id": "1.0.0-rebuild.132",
+      "version": "1.0.3",
+      "date": "2026-12-13",
+      "items": [
+        {
+          "text": "Your save is simpler. It backs up online by itself from the first launch, and you can link another device with a QR code, sign in with Google or email, or save and restore a copy in Settings."
+        },
+        {
+          "text": "Build a Deck has aiming filters. Lean a deck toward card types, creature types, keywords or mechanics, and pick signature cards that always stay in.",
+          "open": "build"
+        },
+        {
+          "text": "The commander box reads each commander's strategy more accurately."
+        },
+        {
+          "text": "About 160 more cards now play their rules automatically, including d20 result tables, Haunt, Adamant and cumulative upkeep."
+        }
+      ]
+    },
+    {
       "id": "1.0.0-rebuild.131",
       "version": "1.0.2",
       "date": "2026-12-13",

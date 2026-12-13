@@ -291,6 +291,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
   background: linear-gradient(180deg, #170f2e 0%, #0a0714 100%) padding-box;
 }
 .welcome__actions { display: grid; gap: 0.8rem; }
+.muted.small, .small .link-btn { font-size: 1.05rem; }
 
 
 /* ── 7. Mode select: styles/skin.css (visual rebuild) ───────────────────────── */
@@ -778,6 +779,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .zone__tools { display: flex; gap: 0.9rem; }
 .link-btn { font: 700 0.95rem var(--font-head); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent-strong); text-shadow: 0 1px 0 #000; }
 .link-btn:active { color: #fff; }
+.link-btn[data-save] { display: inline-flex; align-items: center; min-height: 40px; padding: 0 0.4rem; } /* Your save links: 36 px tap targets (devices_ui) */
 .zone__cards { display: flex; align-items: center; gap: 0.45rem; overflow-x: auto; overflow-y: hidden; min-height: var(--card-h); padding: 0.15rem 0.1rem; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .zone__cards::-webkit-scrollbar { display: none; }
 .zone--battle .zone__cards { align-items: center; container-type: size; min-height: 0; }

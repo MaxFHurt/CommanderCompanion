@@ -14,8 +14,8 @@ import { isLocalPairText } from '../net/local-link.js';
 export function joinLink(kind, code) {
   const url = new URL(location.href);
   url.hash = '';
-  for (const k of ['join', 'room', 'table']) url.searchParams.delete(k);
-  url.searchParams.set(kind === 'online' ? 'join' : kind === 'table' ? 'table' : 'room', code);
+  for (const k of ['join', 'room', 'table', 'link']) url.searchParams.delete(k);
+  url.searchParams.set(kind === 'save' ? 'link' : kind === 'online' ? 'join' : kind === 'table' ? 'table' : 'room', code);
   return url.toString();
 }
 
@@ -26,11 +26,13 @@ export function codeFromText(text) {
   if (isLocalPairText(s)) { const [, kind, code] = s.split('|'); return { kind: kind === 'a' ? 'pair-answer' : 'pair', code, text: s }; }
   try {
     const url = new URL(s);
-    const join = url.searchParams.get('join'), room = url.searchParams.get('room'), table = url.searchParams.get('table');
+    const join = url.searchParams.get('join'), room = url.searchParams.get('room'), table = url.searchParams.get('table'), save = url.searchParams.get('link');
+    if (save && /^[A-Za-z]{12}$/.test(save)) return { kind: 'save', code: save.toUpperCase() };   // Link another device
     if (join && /^[A-Za-z]{6}$/.test(join)) return { kind: 'online', code: join.toUpperCase() };
     if (room && /^[A-Za-z]{4}$/.test(room)) return { kind: 'room', code: room.toUpperCase() };
     if (table && /^[A-Za-z]{4}$/.test(table)) return { kind: 'table', code: table.toUpperCase() };
   } catch { /* not a link */ }
+  if (/^[A-Za-z]{4}-?[A-Za-z]{4}-?[A-Za-z]{4}$/.test(s)) return { kind: 'save', code: s.replace(/-/g, '').toUpperCase() };
   if (/^[A-Za-z]{6}$/.test(s)) return { kind: 'online', code: s.toUpperCase() };
   if (/^[A-Za-z]{4}$/.test(s)) return { kind: 'room', code: s.toUpperCase() };
   return null;
@@ -180,7 +182,7 @@ export async function pairNearbyDevice(room) {
 export function goToJoin(found, go) {
   if (!found) return false;
   if (found.kind === 'pair') return go('join', { code: found.code, pair: found.text });
-  if (found.kind === 'pair-answer') return false;
+  if (found.kind === 'pair-answer' || found.kind === 'save') return false;
   if (found.kind === 'online') return go('online', { code: found.code });
   if (found.kind === 'table') return go('tracker-join', { code: found.code });
   return go('join', { code: found.code });

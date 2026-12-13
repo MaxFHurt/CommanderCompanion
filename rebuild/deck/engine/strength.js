@@ -114,7 +114,7 @@ function strTm(d) {
   const E = strCtx(d).E;
   return E && E.tmap ? (d.aims || []).filter(a => isEdhAim(a) && E.tmap[a.slice(4)]).length : 0;
 }
-function strFit(c, d) {
+function strFit(c, d, lean) {
   const E = strCtx(d).E,
     x = E && E.map && edhOf(E.map, c),
     f0 = x ? Math.max(0, Math.min(1, 3 * x.syn)) : 0;
@@ -124,9 +124,10 @@ function strFit(c, d) {
   (d.aims || []).slice(0, 5).forEach((a, i) => {
     const m = isEdhAim(a) && E && E.tmap && E.tmap[a.slice(4)],
       y = m && edhOf(m, c);
-    if (y) f = Math.max(f, Math.min(1, w * STR_AIM_W[i] * Math.max(0, Math.min(1, 3 * y.syn))));
+    const lw = lean ? aimLeanMul(d, a) : 1; // aiming filters (UP.aimLean): the player's lean on this mechanic
+    if (y) f = Math.max(f, Math.min(1, lw * w * STR_AIM_W[i] * Math.max(0, Math.min(1, 3 * y.syn))));
     // a mechanic the card does (or a theme whose page isn't loaded) counts too, a little less
-    else if (matchAim(c, a, d.tribe) >= 0.7) f = Math.max(f, Math.min(1, w * STR_AIM_W[i] * 0.5));
+    else if (matchAim(c, a, d.tribe) >= 0.7) f = Math.max(f, Math.min(1, lw * w * STR_AIM_W[i] * 0.5));
   });
   return f;
 }
@@ -227,7 +228,7 @@ function strValue(c, d, casual, raw, sc) {
   if (!c || isBasic(c.n)) return 0;
   const V = strCtx(d).vals,
     W = strW(d),
-    k = c._n + (casual ? '|c' : '') + '|' + W.fit + '|' + UP.strExp + '|' + UP.strLand + '|' + W.inc + '|' + W.pop + '|' + strAimW(d) + '|' + (strAimW(d) ? (d.aims || []).join(',') + ':' + strTm(d) : '') + (!casual && (sc || UP.sPick) && (UP.sPow || UP.sSpd || UP.sInt) ? '|' + UP.sPow + ':' + UP.sSpd + ':' + UP.sInt : '');
+    k = c._n + (casual ? '|c' : '') + '|' + W.fit + '|' + UP.strExp + '|' + UP.strLand + '|' + W.inc + '|' + W.pop + '|' + strAimW(d) + '|' + (strAimW(d) ? (d.aims || []).join(',') + ':' + strTm(d) : '') + (!casual && (sc || UP.sPick) && (UP.sPow || UP.sSpd || UP.sInt) ? '|' + UP.sPow + ':' + UP.sSpd + ':' + UP.sInt : '') + (!sc && leanOf(d) ? '|L' + leanKey(d) : '');
   let v = V.get(k);
   if (v === undefined) {
     const w = W.fit;
@@ -241,7 +242,8 @@ function strValue(c, d, casual, raw, sc) {
       inc = (casual && W.inc) || pw ? strInc(c, d) : 0,
       S0 = cardStrength(c, d, casual),
       S1 = pw ? (1 - pw) * S0 + pw * inc : S0,
-      b2 = casual && W.inc ? (1 - w - W.inc) * S1 + w * strFit(c, d) + W.inc * inc : (1 - w) * S1 + w * strFit(c, d);
+      fit = strFit(c, d, !sc),
+      b2 = casual && W.inc ? (1 - w - W.inc) * S1 + w * fit + W.inc * inc : (1 - w) * S1 + w * fit;
     // Roadmap 6.1, the strongest version of the deck (not Budget and Mid picks): UP.sPow, a card much more powerful than its play
     // rate here says is not buried by it (owner: "cards that fit the deck better should be the clear winner unless the other card is
     // meaningfully more powerful"): its value is at least sPow x its strength; UP.sSpd, mana speed (strSpeed); UP.sInt, the cost of
@@ -256,6 +258,10 @@ function strValue(c, d, casual, raw, sc) {
       b3 = Math.max(0, b3);
     }
     v = Math.pow(b3, UP.strExp) * (tags(c).land ? UP.strLand : 1);
+    if (!sc && leanOf(d)) {
+      v *= leanStrMul(c, d); // aiming filters steer the picks only; the score's reading is unchanged
+      if (leanSig(d, c)) v = Math.max(v, 1); // a signature card rates as the strongest card, even one strong decks never play
+    }
     V.set(k, v);
   }
   // UP.chain (roadmap 6b batch D): a spell that fills the thin side of one of the deck's game-plan chains (plans.js
@@ -435,6 +441,11 @@ function strBasis(d) {
 }
 function strengthRef(d0) {
   if (!strengthOn(d0)) return null;
+  if (leanOf(d0)) {
+    // aiming filters steer the picks (strPicks), never the reference builds the power bar measures against
+    d0 = Object.assign({}, d0);
+    delete d0.lean;
+  }
   const d = strBasis(d0);
   const ctx = ctxOf(d),
     k = apexKey(d) + '|' + STRENGTH.date + '|' + STRENGTH.cmd.size + '|' + JSON.stringify([strW(d), UP.strExp, UP.strLand, strAimW(d), strTm(d), UP.chain || 0, UP.sPow || 0, UP.sSpd || 0, UP.sInt || 0, 1, UP.oneM || 0, UP.oneRefK || 0]) + '|' + JSON.stringify(d.cards.map(e => [e.n, e.q]));
@@ -572,10 +583,11 @@ function strOk(d) {
 // (the power scale stays the reference builds').
 function strPicks(d, SR) {
   const ok = strOk(d),
-    k = SR.key + '|' + JSON.stringify([d.dismissed || [], d.sets || [], !!d.setsMust, d.types || [], !!d.typesMust, d.keys || [], !!d.keysMust, themeLockOf(d), THEME_RELAX]) + '|' + (SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])) ? '' : JSON.stringify(d.cards.map(e => [e.n, e.q])));
+    k = SR.key + '|' + JSON.stringify([d.dismissed || [], d.sets || [], !!d.setsMust, d.types || [], !!d.typesMust, d.keys || [], !!d.keysMust, themeLockOf(d), THEME_RELAX, leanKey(d)]) + '|' + (SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])) ? '' : JSON.stringify(d.cards.map(e => [e.n, e.q])));
   if (SR.picks && SR.picks.k === k) return SR.picks;
-  const pool = SR.pool.filter(ok),
-    same = pool.length === SR.pool.length && SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])); // a pinned reference from other cards: the picks are the builds from the deck as it is now
+  const L = leanOf(d),
+    pool = SR.pool.filter(ok).concat(L && L.sig ? L.sig.map(find).filter(c => c && ok(c) && !SR.pool.includes(c)) : []), // signature cards join the pool
+    same = !leanOf(d) && pool.length === SR.pool.length && SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])); // a pinned reference from other cards: the picks are the builds from the deck as it is now
   const B = same
     ? {apex: SR.apex, mid: SR.mid, budget: SR.budget}
     : (() => {

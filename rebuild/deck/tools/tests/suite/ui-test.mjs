@@ -2185,7 +2185,7 @@ if (RUN('UI-TYPE-02')) { try { if (SHARD) await RESET();
 // past the screen's edge: icons only when the labels don't fit.
 if (RUN('UI-PROF-01')) { try { if (SHARD) await RESET();
   const r = await page.evaluate(() => { const out = {}; S.view = 'profile'; S.open = false; render(); const m = $('#main').textContent;
-    out.clean = !/Upgrade engine|Card database|Saved decks/.test(m) && !!document.querySelector('#p-name') && /Backup file/.test(m);
+    out.clean = !/Upgrade engine|Card database|Saved decks/.test(m) && !!document.querySelector('#p-name') && /Your save/.test(m);
     document.querySelector('[data-act="settings"]').click(); const pop = $('#settings-pop');
     out.pop = !!pop && !$('#modal').hidden && /Upgrade engine/.test(pop.textContent) && /Card database/.test(pop.textContent) && !!pop.querySelector('[data-act="engine-mode"]') && !!pop.querySelector('#db-file');
     render(); out.redrawn = !!$('#settings-pop') && !$('#modal').hidden;
@@ -2416,7 +2416,7 @@ const nav11 = await page.evaluate(() => { const out = {}; $('#modal').hidden = t
   out.more = !!pop && !$('#modal').hidden && ['dup-deck', 'share-open', 'cmp-open', 'hist-open', 'del-deck'].every(a => pop.querySelector('[data-act="' + a + '"][data-v="' + d.id + '"]'));
   pop.querySelector('[data-act="close"]').click(); out.closed = $('#modal').hidden;
   S.view = 'profile'; S.open = false; render(); const m = $('#main').textContent;
-  out.profile = /Profile & Backups/.test(m) && /Backup file/.test(m) && /Deck Builder settings/.test(m) && !!document.querySelector('[data-act="cc-profile"]');
+  out.profile = /Profile & Backups/.test(m) && /Your save/.test(m) && /Deck Builder settings/.test(m) && !!document.querySelector('[data-act="cc-profile"]');
   handleAct('open-deck', d.id, 'buy'); render(); out.toBuyTab = S.view === 'decks' && S.open && S.tab === 'buy' && !!document.querySelector('.pane [data-act="nav"][data-v="buy"]');
   S.tab = 'list'; S.view = 'decks'; S.open = false; render(); return out; });
 T('UI-V4-NAV-01', 'V4 Phase 11: top bar names match the app home; the old Deck Builder home opens My Decks (with How it works); deck bar keeps Test Deck, the rest in More; Profile & Backups with Deck Builder settings; Buy List opens a deck’s Buy List tab', Object.values(nav11).every(Boolean), JSON.stringify(nav11));
@@ -2610,6 +2610,38 @@ const sh = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
   return o; });
 T('UI-V4-SHAPE-01', 'Deck shape sliders on the main panel set their two priorities each (Speed 4 = speed and mana efficiency 4); a pair set apart shows the average', sh.four && sh.mainOutside && sh.speed && sh.focus && sh.avg === 3 && sh.custom, JSON.stringify(sh));
 } catch (e) { QUIET = false; T('UI-V4-SHAPE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-LEAN-01')) { try { if (SHARD) await RESET();
+// Aiming filters (owner 13 Dec: "filters that help aim a deck"; UP.aimLean): the Build panel leans the deck 0-4 on card types,
+// on how hard creature types and keywords pull (Must = the old rule), and on each mechanic. Artifacts at Lots bring more
+// artifact picks; Sol Ring stays.
+const ln = await page.evaluate(async () => { const out = {}, up0 = UP.aimLean; UP.aimLean = 1;
+  try {
+    await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch(); await loadEdh(d.commander);
+    for (let i = 0; i < 100 && !apexFor(d); i++) await new Promise(r => setTimeout(r, 100));
+    S.view = 'decks'; S.open = true; S.tab = 'up'; render();
+    const q = s => document.querySelector(s), picks = () => { const R = recsFor(d); return R.paths.map(L => tierPick(L, 'apex')).filter(Boolean).map(p => find(p.add)).filter(Boolean); };
+    const art = P => P.filter(c => /\bArtifact\b/.test(frontType(c)) && !tags(c).land).length;
+    out.sliders = ['Creature', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Planeswalker'].every(t => !!q('[data-act="lean"][data-vals*="t|' + t + '|0"]'));
+    out.aimSl = !!q('[data-act="lean"][data-vals*="aim|' + d.aims[0] + '|"]');
+    recsFor.k = null; render(); await recsReady(d); render(); out.a2 = art(picks());
+    handleAct('lean', 't|Artifact|4'); out.set = d.lean.t.Artifact === 4;
+    recsFor.k = null; render(); await recsReady(d); render(); out.a4 = art(picks());
+    out.sol = d.cards.some(e => e.n === 'Sol Ring') || picks().some(c => c.n === 'Sol Ring') || !find('Sol Ring');
+    d.types = ['Human']; render(); handleAct('lean', 'ty||4'); out.must = d.typesMust === true; handleAct('lean', 'ty||3'); out.strong = !d.typesMust && d.lean.ty === 3;
+    handleAct('lean', 'aim|' + d.aims[0] + '|0'); out.aim = aimLeanMul(d, d.aims[0]) < 1;
+    handleAct('lean', 'cv||0'); out.curve = d.lean.cv === 0 && leanCurveMul(find('Sol Ring'), d.lean) > 1 && leanCurveMul(find('Blightsteel Colossus'), d.lean) < 1;
+    const cuts = () => recsFor(d).paths.map(L => L.cut).filter(Boolean), cut0 = cuts()[0];
+    out.sigBox = !!q('#sig-q'); handleAct('lean-sig-add', '', cut0); handleAct('lean-sig-add', '', 'Demonic Tutor');
+    out.sig = d.lean.sig.join() === cut0;
+    recsFor.k = null; render(); await recsReady(d); render(); out.sigKept = !!cut0 && !cuts().includes(cut0);
+    handleAct('lean-sig-add', '', 'Anointed Procession'); out.sigWin = !!document.querySelector('#modal:not([hidden])') && d.lean.sig.includes('Anointed Procession'); document.querySelector('#modal').hidden = true;
+    { const u = Object.assign({}, d); delete u.lean; out.scale = strengthRef(d) === strengthRef(u); } // the power bar's reference builds never read the leans
+    UP.aimLean = 0; out.off = aimLeanMul(d, d.aims[0]) === 1 && !leanOf(d);
+    S.profile.decks = S.profile.decks.filter(x => x !== d);
+  } finally { UP.aimLean = up0; S.view = 'home'; render(); }
+  return out; });
+T('UI-V4-LEAN-01', 'Aiming filters: card-type, creature-type/keyword, mechanic and curve leans and signature cards on the Build panel; Artifacts at Lots brings more artifact picks; a signature card is never cut and one not in the deck opens its card window to add it; off-colour ones are refused; Must is the old rule; off = as before', ln.sliders && ln.aimSl && ln.set && ln.a4 > ln.a2 && ln.sol && ln.must && ln.strong && ln.aim && ln.curve && ln.sigBox && ln.sig && ln.sigKept && ln.sigWin && ln.scale && ln.off, JSON.stringify(ln));
+} catch (e) { QUIET = false; T('UI-V4-LEAN-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-ARCH-04')) { try { if (SHARD) await RESET();
 // V4 Deck Architect presets of the player's own: save the settings under a name, start from them again, rename, duplicate,
 // delete; they are kept in the saved profile (presets, profile version 2) and hold no commander or card lists.

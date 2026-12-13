@@ -12,7 +12,7 @@ import { initPlaymats } from '../data/playmats.js';
 import { applyPalette } from '../app/theme.js';
 import { saveProfileBackupFile } from '../data/profile-backup.js';
 import { session, accountEmail, validEmail, validCode, sendCode, verifyCode, connectAccount, resolveConflict, signOut,
-  needsConnect, readAuthReturn, acceptAuthReturn, combineCopy } from '../app/account.js';
+  needsConnect, readAuthReturn, acceptAuthReturn, combineCopy, signInProviders, startProviderSignIn } from '../app/account.js';
 import { syncStatus, syncNow, undoCombine } from '../app/online-profile.js';
 
 /** Redraw the screen behind a modal when it shows profile data. */
@@ -50,11 +50,11 @@ export function chooseProfile({ local, remote }) {
 }
 
 const MESSAGES = {
-  linked: 'Signed in. Your profile now saves to your account.',
-  same: 'Signed in.',
-  loaded: 'Signed in. Your account\'s profile is on this device.',
+  linked: 'Saving across devices is on. Use the same email on your other devices.',
+  same: 'Saving across devices is on.',
+  loaded: 'Saving across devices is on. Your saved profile and decks are on this device.',
   'kept-device': 'Signed in. This device\'s profile is now your account\'s.',
-  combined: 'Signed in. This device\'s profile and your account\'s are combined.',
+  combined: 'Saving across devices is on. This device\'s save and your other devices\' are combined.',
   later: 'Signed in. Choose which profile to keep from Settings → Account.'
 };
 
@@ -63,7 +63,7 @@ export async function connectNow() {
   try {
     const result = await connectAccount({ choose: chooseProfile, saveFile: saveProfileBackupFile });
     const copy = result === 'combined' ? combineCopy() : null;
-    toast(MESSAGES[result] || 'Signed in.', { ms: copy ? 9000 : 4500, action: copy ? { label: 'Undo', run: () => undoJoin(copy) } : null });
+    toast(MESSAGES[result] || 'Saving across devices is on.', { ms: copy ? 9000 : 4500, action: copy ? { label: 'Undo', run: () => undoJoin(copy) } : null });
     if (result === 'loaded' || result === 'kept-device' || result === 'combined') await redraw();
     return result;
   } catch (error) {
@@ -74,13 +74,13 @@ export async function connectNow() {
 
 /** Undo a combine on sign-in: this device's own profile back, and it becomes the account's (the combined one is kept as a copy). */
 async function undoJoin(copy) {
-  try { await undoCombine(copy); toast('Undone: this device\'s profile is back, and is now your account\'s. The combined one is kept as a backup copy.', { ms: 6000 }); await redraw(); }
+  try { await undoCombine(copy); toast('Undone: this device\'s save is back, and is now the one saved across devices. The combined one is kept as a backup copy.', { ms: 6000 }); await redraw(); }
   catch (error) { toast(error.message || 'That did not work. Your backup copies are in Settings → Backup → Advanced.', { bad: true, ms: 6000 }); }
 }
 
 /** One line on the last sync, for Settings → Account. */
 export function syncLine(row = syncStatus()) {
-  if (!row) return 'Saves to your account when you open or close the app.';
+  if (!row) return 'Saves online when you open or close the app.';
   const ago = iso => {
     const s = Math.round((Date.now() - Date.parse(iso)) / 1000);
     if (!(s >= 0)) return '';
@@ -90,10 +90,10 @@ export function syncLine(row = syncStatus()) {
     return new Date(iso).toLocaleDateString();
   };
   if (row.state === 'offline') return `Offline: saves when you are back online.${row.okAt ? ` Last saved ${ago(row.okAt)}.` : ''}`;
-  if (row.state === 'error') return `Could not reach your account just now; it tries again by itself.${row.okAt ? ` Last saved ${ago(row.okAt)}.` : ''}`;
+  if (row.state === 'error') return `Could not reach the online save just now; it tries again by itself.${row.okAt ? ` Last saved ${ago(row.okAt)}.` : ''}`;
   if (row.state === 'loaded' || row.state === 'loaded-game') return `Updated from your other device ${ago(row.at)}.`;
   if (row.state === 'merged') return `Combined with your other device ${ago(row.at)}.`;
-  return `Saved to your account ${ago(row.okAt || row.at)}.`;
+  return `Last saved online ${ago(row.okAt || row.at)}.`;
 }
 
 /** Sync conflict on a signed-in device (both changed): back up this device's profile and ask. */
@@ -111,11 +111,11 @@ export function signInForm(area, { mode = 'signup', onDone, onCancel } = {}) {
   let email = '';
   const draw = markup => setHtml(area, markup);
   const err = message => { const e = $('[data-auth-error]', area); if (e) e.textContent = message; };
-  const title = mode === 'signup' ? 'Sign up' : 'Sign in';
+  const title = mode === 'signin' ? 'Sign in' : 'Save across devices';
   const askEmail = () => {
     draw(html`
       <h3 class="section-title">${title}</h3>
-      <p class="muted">We email you a code. No password.</p>
+      <p class="muted">${mode === 'signin' ? 'We email you a code. No password.' : 'Enter your email and we send a code. No password. Use the same email on your other devices and your profile and decks follow you there. Already did this on another device? Use that email.'}</p>
       <label class="field">Email<input class="input" type="email" data-auth-email autocomplete="email" placeholder="you@example.com" value="${email}"></label>
       <div class="row row--wrap"><button type="button" class="btn btn--confirm" data-auth="send">Send code</button>${onCancel ? html`<button type="button" class="btn" data-auth="cancel">Back</button>` : ''}</div>
       <p class="muted" data-auth-error></p>`);
@@ -141,7 +141,7 @@ export function signInForm(area, { mode = 'signup', onDone, onCancel } = {}) {
     if (act === 'send' || act === 'resend') return busy(b, async () => {
       if (act === 'send') email = ($('[data-auth-email]', area)?.value || '').trim();
       if (!validEmail(email)) return err('Enter a valid email address.');
-      await sendCode(email, { create: mode === 'signup' });
+      await sendCode(email, { create: mode !== 'signin' });
       if (act === 'resend') { err(''); return toast('New code sent.'); }
       askCode();
     });
@@ -149,7 +149,7 @@ export function signInForm(area, { mode = 'signup', onDone, onCancel } = {}) {
       const code = $('[data-auth-code]', area)?.value || '';
       if (!validCode(code)) return err('Enter the code from the email (6 to 8 digits).');
       await verifyCode(email, code);
-      draw(html`<p class="muted" data-auth-joining>Signed in. Setting up your profile…</p>`);
+      draw(html`<p class="muted" data-auth-joining>Done. Setting up your save…</p>`);
       onDone?.(await connectNow());
     });
   });
@@ -160,52 +160,43 @@ export function signInForm(area, { mode = 'signup', onDone, onCancel } = {}) {
   askEmail();
 }
 
-export function openSignIn(mode, onDone) {
-  openModal({
-    title: mode === 'signup' ? 'Sign up' : 'Sign in', route: { w: 900, h: 475, ph: 276, back: 'Close' },
-    body: routePanels(routePanel('Your account', html`<div class="auth-area" data-auth-area></div>`)),
-    actions: [{ label: 'Close', kind: 'cancel' }],
-    onMount(el, { close }) {
-      signInForm($('[data-auth-area]', el), { mode, onDone: result => { close(); onDone?.(result); } });
+const PROVIDER_LABEL = { apple: 'Continue with Apple', google: 'Continue with Google' };
+/**
+ * The ways to sign in, drawn into `area`: Apple and Google (only those switched on in Supabase) and email with a code.
+ * Apple and Google leave the app and come back signed in (handleAuthReturn joins the profile then).
+ */
+export function signInChoices(area, { onDone, onCancel, cancelLabel = 'Back' } = {}) {
+  const draw = list => setHtml(area, html`
+    <div class="welcome__actions" data-signin-choices>
+      ${list.map(p => html`<button type="button" class="btn btn--confirm" data-signin="${p}">${PROVIDER_LABEL[p]}</button>`)}
+      <button type="button" class="btn ${list.length ? '' : 'btn--confirm'}" data-signin="email">Continue with email</button>
+      ${onCancel ? html`<button type="button" class="btn" data-signin="cancel">${cancelLabel}</button>` : ''}
+    </div>
+    <p class="muted small">No new password. We only use your email to find your save.</p>`);
+  draw([]);
+  signInProviders().then(list => { if (list.length && area.isConnected && $('[data-signin-choices]', area)) draw(list); });
+  const off = on(area, 'click', '[data-signin]', (event, b) => {
+    const act = b.dataset.signin;
+    if (act === 'cancel') return onCancel?.();
+    if (act === 'email') {
+      off?.();
+      const inner = document.createElement('div');
+      area.replaceChildren(inner);
+      return signInForm(inner, { mode: 'across', onDone, onCancel: () => signInChoices(area, { onDone, onCancel, cancelLabel }) });
     }
+    startProviderSignIn(act);
   });
 }
 
-export const accountSectionHtml = () => {
-  const email = accountEmail();
-  return email ? html`
-    <h3 class="section-title">Account</h3>
-    <p class="muted">Signed in as <b data-account-email>${email}</b>. Your profile and decks save to your account by themselves.</p>
-    <p class="muted" data-sync-status>${syncLine()}</p>
-    <div class="row row--wrap">
-      <button type="button" class="btn" data-account="sync">Sync now</button>
-      ${needsConnect() ? html`<button type="button" class="btn btn--confirm" data-account="connect">Choose which profile to keep</button>` : ''}
-      <button type="button" class="btn" data-account="signout">Sign out</button>
-    </div>` : html`
-    <h3 class="section-title">Account</h3>
-    <p class="muted">Sign up to keep your profile and decks safe online and use them on any device. Everything on this device stays.</p>
-    <div class="row row--wrap"><button type="button" class="btn btn--confirm" data-account="signup">Sign up</button><button type="button" class="btn" data-account="signin">Sign in</button></div>`;
-};
-
-export function bindAccountSection(el, { close, reopen } = {}) {
-  const live = () => { if (!el.isConnected) return removeEventListener('cc-sync', live); const line = $('[data-sync-status]', el); if (line) line.textContent = syncLine(); };
-  addEventListener('cc-sync', live);
-  on(el, 'click', '[data-account]', async (event, b) => {
-    const act = b.dataset.account;
-    if (act === 'signup' || act === 'signin') { close?.(); return openSignIn(act); }
-    if (act === 'connect') { close?.(); await connectNow(); return; }
-    if (act === 'sync') {
-      b.disabled = true;
-      const state = await syncNow();
-      if (b.isConnected) b.disabled = false;
-      const line = $('[data-sync-status]', el); if (line) line.textContent = syncLine();
-      if (state === 'loaded' || state === 'merged' || state === 'loaded-game') await redraw();
-      return;
-    }
-    if (act === 'signout') {
-      if (!await confirmDialog({ title: 'Sign out', message: 'Sign out on this device? Your profile stays on this device and in your account; this device stops saving online until you sign in again.', confirmLabel: 'Sign out' })) return;
-      await signOut();
-      close?.(); toast('Signed out.'); reopen?.();
+export function openSignIn(mode, onDone) {
+  openModal({
+    title: mode === 'signin' ? 'Sign in' : 'Save across devices', route: { w: 900, h: 475, ph: 276, back: 'Close' },
+    body: routePanels(routePanel('Your save', html`<div class="auth-area" data-auth-area></div>`)),
+    actions: [{ label: 'Close', kind: 'cancel' }],
+    onMount(el, { close }) {
+      const area = $('[data-auth-area]', el), done = result => { close(); onDone?.(result); };
+      if (mode === 'across') signInChoices(area, { onDone: done });
+      else signInForm(area, { mode, onDone: done });
     }
   });
 }
@@ -217,7 +208,7 @@ export async function handleAuthReturn(ret) {
     if (session() && needsConnect()) connectNow();   // a choice put off earlier, or a join that failed offline
     return;
   }
-  if (ret.error) return toast('That link has expired or was used. Sign in again for a new code.', { bad: true, ms: 4500 });
+  if (ret.error) return toast('That link has expired or was used. Tap Save across devices in Settings for a new code.', { bad: true, ms: 4500 });
   try { await acceptAuthReturn(ret); }
   catch (error) { return toast(error.message || 'Sign-in did not work.', { bad: true, ms: 4500 }); }
   if (currentScreen() === 'welcome') go('landing');

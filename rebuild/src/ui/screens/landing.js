@@ -9,6 +9,8 @@ import { openJudge } from '../judge-modal.js';
 import { openSettings } from '../settings-modal.js';
 import { toast } from '../toast.js';
 import { syncProfileOnOpen } from '../../app/online-profile.js';
+import { saveReminder } from '../../app/save-safety.js';
+import { openSignIn } from '../account-ui.js';
 import { showNewRewards } from '../reward-popup.js';
 import { loadNotes, openWhatsNew, maybeShowWhatsNew } from '../../../whatsnew/whatsnew.js';
 
@@ -106,6 +108,11 @@ export const landingScreen = {
     syncProfileOnOpen().then(state => {
       if (state === 'loaded' || state === 'merged') { toast('Profile and decks updated from your other device.'); }
       if (state === 'loaded-game') { toast('Game carried over: tap Continue.'); findResume(); }
+    });
+    // A save kept only on this device: a gentle reminder now and then (owner, 13 Dec: no player should lose a save).
+    saveReminder().then(r => {
+      if (r?.kind === 'home') toast('Tip: add Commander Companion to your Home Screen (Share → Add to Home Screen) so Safari keeps your save.', { ms: 9000 });
+      if (r?.kind === 'device') toast('Sign in so you can get your save back if you lose this device.', { ms: 9000, action: { label: 'Sign in', run: () => openSignIn('across') } });
     });
 
     return on(root, 'click', '[data-act]', (event, el) => {

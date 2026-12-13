@@ -325,3 +325,11 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 ## 1.0.2 (13 Dec)
 - Deck Builder ? (explain) buttons and the Upgrade settings sliders are 36 px tall on iPhone 15 Pro (both ways) and iPhone SE 3rd gen (devices_ui db-upgrades, db-build-stats, db-health-popup): 679/679.
 - Build panel: Stay on theme slider with 5 notches above Regenerate; Upgrades tab: spend and most-a-card-may-cost sliders, Open slots box, New game plan alert.
+
+## Your save (13 Dec, for 1.0.3)
+- First launch on iPhone and iPad: "Your save" screen reads clearly; Continue with email, Not now (explains the device-only risk), "Already playing on another device? Link to it".
+- Settings → Preferences starts with Your save: Save profile, Link another device, Sign in, Restore a copy…; no Advanced/profile key screen.
+- Save profile shows the overwrite warning; on iPhone the share sheet opens for the file; "Saved online" notice with Undo.
+- Link another device: QR + code fit on a phone held sideways; scanning the QR with the iPhone camera opens the app link (Safari tab) and links; in-app Scan its code works.
+- Deck Builder → Profile: Your save panel, Save profile warning, Restore a copy.
+- Settings → Your save: Restore a copy… and Sign out links are 40 px tall on phones held sideways (devices_ui settings, 13 Dec 1.0.3): 679/679.

@@ -1546,18 +1546,38 @@ function lastBackup() {
     return 0;
   }
 }
+// Save profile (owner, 13 Dec): the same as Settings → Your save on the start screen. After the player confirms the warning
+// (backupPanel shows it), this device's whole save goes to a file and overwrites the online save; the online save it replaces
+// is kept as a backup copy first. The old Deck Builder-only file is the fallback if the start screen's code cannot load.
 function downloadBackup() {
-  const a = document.createElement('a'),
-    url = URL.createObjectURL(new Blob([backupJson()], {type: 'application/json'}));
-  a.href = url;
-  a.download = 'deck-companion-backup-' + new Date().toISOString().slice(0, 10) + '.json';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-  markBackup();
-  toast('Backup file saved to your downloads.');
+  const mod = f => import(new URL('../src/' + f, location.href).href);
+  S.confirmSave = false;
   render();
+  persist()
+    .then(() => Promise.all(['data/profile.js', 'data/deck-store.js', 'data/playmats.js', 'data/profile-backup.js', 'app/online-profile.js'].map(mod)))
+    .then(([pr, ds, pm, pb, op]) =>
+      Promise.allSettled([pr.initProfileStore(), ds.initDeckStore(), pm.initPlaymats()]).then(() =>
+        pb.saveProfileBackupFile().catch(() => '').then(name =>
+          op.overwriteOnline().then(
+            () => toast('Saved online' + (name ? ' and to ' + name : '') + '.'),
+            () => toast((name ? 'Saved to ' + name + '. ' : '') + 'Could not reach the online save; it saves by itself when you are back online.')
+          )
+        )
+      )
+    )
+    .then(markBackup)
+    .catch(() => {
+      const a = document.createElement('a'),
+        url = URL.createObjectURL(new Blob([backupJson()], {type: 'application/json'}));
+      a.href = url;
+      a.download = 'deck-companion-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      markBackup();
+      toast('Copy saved to your downloads.');
+    });
 }
 async function writeLinked() {
   if (!backupHandle) return false;
@@ -1609,8 +1629,9 @@ function readBackup(text) {
     when = '';
   try {
     const j = JSON.parse(text);
-    p = j.profile || j;
-    when = j.savedAt || '';
+    // a whole-app copy (Save local copy) carries the Deck Builder's profile inside; older Deck Builder files are the profile
+    p = j.format === 'commander-companion-profile' ? j.deckBuilder : j.profile || j;
+    when = j.savedAt || j.exportedAt || '';
   } catch (e) {}
   if (!p || !Array.isArray(p.decks)) {
     toast('That is not a Deck Builder backup file.');
@@ -1638,16 +1659,26 @@ function readBackup(text) {
   S.pendingRestore = {p, when};
   render();
 }
+// Your save (owner, 13 Dec: one plain explanation, saving is automatic, one optional Save local copy). The old backup-file
+// panel (save, restore, auto-backup to a picked file) is gone; a file linked before keeps updating quietly (writeLinked).
 function backupPanel() {
-  const lb = lastBackup(),
-    mine = S.profile.decks.filter(d => !d.example).length,
+  const mine = S.profile.decks.filter(d => !d.example).length,
     R = S.pendingRestore;
+  let across = false;
+  try {
+    across = !!localStorage.getItem('cc-online-profile');
+  } catch (e) {}
   let h =
-    '<section class="panel"><div class="ph"><h2>Backup file</h2><small>' +
-    (lb ? 'Last backup ' + new Date(lb).toLocaleString() : 'No backup yet') +
-    '</small></div>' +
-    '<p class="note" style="margin:0;max-width:75ch">Your profile lives in this browser. Clearing browser data erases it, so keep a backup file on your device. Restoring that file brings every deck, aim and lock back.</p>' +
-    '<div class="row"><button class="btn pri" data-act="backup-save">Save backup file</button><label class="btn" for="restore-file" style="cursor:pointer">Restore from a backup file</label><input type="file" id="restore-file" accept=".json,application/json" style="position:absolute;width:1px;height:1px;opacity:0"></div>';
+    '<section class="panel"><div class="ph"><h2>Your save</h2></div>' +
+    '<p class="note" style="margin:0;max-width:75ch">' +
+    'Your profile and decks save on this device and are backed up online by themselves, every time you open or close the app.' +
+    (across ? '' : ' Online backup starts the next time this device is online.') +
+    ' To use them on another device, or sign in, open Settings → Your save on the start screen.' +
+    '</p>' +
+    (S.confirmSave
+      ? '<div class="gate"><b>Save profile</b>This saves everything on this device (profile, decks, collection and stats) and overwrites your online save and the saved file. Your other devices take this save the next time they open. The online save it replaces is kept as a backup copy on this device.<div class="row" style="margin-top:10px"><button class="btn danger" data-act="backup-go">Overwrite and save</button><button class="btn" data-act="backup-cancel">Cancel</button></div></div>'
+      : '') +
+    '<div class="row"><button class="btn pri" data-act="backup-save">Save profile</button><label class="btn sm" for="restore-file" style="cursor:pointer">Restore a copy…</label><input type="file" id="restore-file" accept=".ccsave,.json,application/json" style="position:absolute;width:1px;height:1px;opacity:0"></div>';
   if (R)
     h +=
       '<div class="gate"><b>Restore ' +
@@ -1668,22 +1699,6 @@ function backupPanel() {
       '</button>' +
       (mine ? '<button class="btn" data-act="restore-merge">Keep mine and add these</button>' : '') +
       '<button class="btn" data-act="restore-cancel">Cancel</button></div></div>';
-  if (window.showSaveFilePicker)
-    h +=
-      '<div class="row">' +
-      (S.autoBackup
-        ? '<span class="chip good">Auto-backup on</span><span class="note">' +
-          esc(backupHandle.name) +
-          ' updates whenever your decks change.</span>'
-        : backupHandle
-          ? '<button class="btn" data-act="backup-resume">Resume auto-backup to ' +
-            esc(backupHandle.name) +
-            '</button><span class="note">The browser asks again each visit before it lets the app write to your file.</span>'
-          : '<button class="btn" data-act="backup-link">Turn on auto-backup</button><span class="note">Pick a file once and the app keeps it up to date as you work.</span>') +
-      '</div>';
-  else
-    h +=
-      '<p class="note" style="margin:0">Automatic backup to a file works in Chrome and Edge on a computer. In this browser, save a backup file after you make changes you want to keep.</p>';
   return h + '</section>';
 }
 

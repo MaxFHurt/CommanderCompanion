@@ -94,6 +94,13 @@ function archSeg(act, cur, opts, aria) {
   );
 }
 const ARCH_COLL = ['Ignore what I own', 'Owned a little first', 'Owned first, then the rest', 'Owned strongly first', 'Owned cards only'];
+// "Let the engine choose" names the plans it starts from (owner, 13 Dec): the top themes its players build, as Generate reads
+// them (edhAimsFor), once this commander's play data is in
+function archLeadNote(c) {
+  if (!c || EDH.key !== c.n || EDH.state !== 'ok') return '';
+  const t = (EDH.tags || []).slice(0, 3).filter(x => EDH.tmap && EDH.tmap[x.slug]);
+  return t.length ? ', starting from how its players build it: ' + t.map(x => esc(aimLabel('edh:' + x.slug, detectStrategy(c).tribe))).join(', ') : '';
+}
 function archHtml(c, st) {
   // universe rules and the universe list read the Phase 08 data: load it once, then redraw if the window is still open
   if (typeof loadUniverses === 'function' && !UNI_IX && !archHtml.wait)
@@ -107,7 +114,7 @@ function archHtml(c, st) {
   if (typeof strategyOptions === 'function')
     try {
       (strategyOptions(c) || [])
-        .filter(o => o.strength >= 3 && !M.some(x => x[0] === o.key))
+        .filter(o => o.strength >= 3 && !M.some(x => x[0] === o.key || sameStratLabel(x[1], o.label)))
         .forEach(o => M.unshift([o.key, o.label]));
     } catch (e) {}
   // simplified (owner, 12 Dec: "I want our deck builder pop up to be simplified with clear controls"): presets fold away; the
@@ -140,7 +147,7 @@ function archHtml(c, st) {
   }).join('');
   h +=
     '</div><p class="note" style="margin:0">' +
-    (g.mech.length ? 'The first one you pick leads; up to four more support it.' : 'The engine picks the strongest plan for this commander.') +
+    (g.mech.length ? 'The first one you pick leads; up to four more support it.' : 'The engine picks the strongest plan for this commander' + archLeadNote(c) + '.') +
     '</p>';
   // stay on theme (owner, 12 Dec: "The on theme toggle should steer upgrades and decks"): the same slider as the deck's upgrade
   // settings; the new deck keeps it, so its upgrades follow the same choice

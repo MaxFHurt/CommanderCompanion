@@ -29,6 +29,7 @@ export function openSettings() {
             </button>`)}
         </div>`, 'route-panel--form'),
       routePanel('Preferences', html`
+        ${backupSectionHtml()}
         <div class="option-list">
           <button type="button" class="option ${settings.tips ? 'is-on' : ''}" data-toggle="tips" aria-pressed="${settings.tips ? 'true' : 'false'}">
             <span><strong>Learning tips</strong><small>Short explanations of phases and keywords as they come up.</small></span>
@@ -42,7 +43,6 @@ export function openSettings() {
             <span class="option__end skin-switch ${settings.sendCorrections !== false ? 'is-on' : ''}">${settings.sendCorrections !== false ? 'On' : 'Off'}</span>
           </button>
         </div>
-        ${backupSectionHtml()}
         <div class="option-list">
           <button type="button" class="option" data-dev-report>
             <span><strong>Dev report</strong><small>PIN protected. Every correction from every game, ready to copy.</small></span>
