@@ -5,6 +5,7 @@ import { catalogTriggerMatch, PROBE_EXTRA_EVENTS } from './triggers-catalog.js';
 // Trigger detection is event driven; resolution uses the same shared effect engine as spells/activated abilities.
 import { compileEffectText, applyEffects, moveCard } from './effects.js';
 import { tallyB114 } from './effects-b114.js';
+import { foldDieTablesB118C } from './effects-b118C.js';   // b118C
 import { b115cTriggerMatch } from './effects-b115C.js';   // b115C: trigger wordings that never fired
 import { b116cTriggerMatch, speedHookB116C } from './effects-b116C.js';   // b116C: more trigger wordings that never fired
 import { b117cTriggerMatch, PROBE_EVENTS_B117C, PROBE_VARIANTS_B117C, probeAmountB117C } from './effects-b117C.js';   // b117C: phasing, enchanted/equipped attacks, exiled creatures, monarch attacks, big damage
@@ -56,7 +57,7 @@ function sourceRows(game, event) {
   return rows;
 }
 export function parseTriggeredAbilities(definition) {
-  const text = String(definition?.oracleText || '').replace(/\r/g, '');
+  const text = foldDieTablesB118C(String(definition?.oracleText || '').replace(/\r/g, ''));   // b118C
   // Animate Dead: "When this Aura enters, … When this Aura leaves the battlefield, …" — two triggers on one line.
   // (never inside reminder text: Champion's "(… When this creature leaves the battlefield, that card returns …)")
   const splitLtb = line => { const parts = line.split(/(?<=\.|\.")\s+(?=When this (?:Aura|creature|enchantment|artifact|permanent) leaves the battlefield,)/); const out = [parts[0]]; for (const p of parts.slice(1)) { const prev = out.join(' '); if ((prev.match(/\(/g) || []).length > (prev.match(/\)/g) || []).length) out[out.length - 1] += ` ${p}`; else out.push(p); } return out; };
