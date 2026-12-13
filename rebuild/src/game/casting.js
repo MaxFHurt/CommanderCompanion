@@ -12,6 +12,7 @@ import { parseManaCost, validatePlay } from '../engine/rules.js';
 import { defOf, definitionsMap, isLand, opponentsOf } from './helpers.js';
 import { FACE_DOWN_ID, faceDownDefinition } from '../engine/face-down.js';
 import { altPaySpecs, altPayAvailable } from './alt-costs.js';
+import { costLessIfB117C, castRestrictionB117C } from '../engine/effects-b117C.js';   // b117C
 
 export { FACE_DOWN_ID, faceDownDefinition };
 
@@ -102,6 +103,7 @@ export function costChanges(game, player, def, card) {
   if ((m = own.match(/This spell costs \{(\d+)\} less to cast if you control (?:an?|two or more) ([^.]+?)\./i))) {
     if (countPhrase(game, player, `${m[2]} you control`) > 0) { delta -= Number(m[1]); notes.push(`${m[1]} less`); }
   }
+  { const n = costLessIfB117C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b117C: "This spell costs {2} less to cast if there are four or more card types among cards in your graveyard" (Delirium)
   if ((m = own.match(/(?:^|\n)\s*Affinity for (\w+)/i))) {
     const n = countPhrase(game, player, `${m[1]} you control`);
     if (n) { delta -= n; notes.push(`affinity −${n}`); }
@@ -383,6 +385,7 @@ export function castOptions(game, player, card, def, { commander = null } = {}) 
     // Silence, Ranger-Captain of Eos: "Your opponents can't cast (noncreature) spells this turn."
     const lock = (game.castLocks || []).find(l => l.turn === game.turnNumber && l.playerIds.includes(player.playerId) && !(l.noncreature && /\bCreature\b/i.test(def?.typeLine || '')));
     if (lock) { result.legal = false; result.reasons = [`${lock.source || 'An effect'} stops you casting ${lock.noncreature ? 'noncreature ' : ''}spells this turn.`, ...(result.reasons || [])]; }
+    { const why = mode.faceDown ? null : castRestrictionB117C(game, player, card, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b117C: Threshold "You can't cast this spell unless …"
     const extra = mode.faceDown ? null : additionalCost(def);
     if (extra?.kind === 'sacrifice' && !(player.deck?.battlefield || []).some(c => extra.filters.some(f => String(defOf(game, c)?.typeLine || '').toLowerCase().includes(f)))) { result.legal = false; result.reasons = [...(result.reasons || []), `You need a ${extra.filters.join(' or ')} to sacrifice.`]; }
     if (extra?.kind === 'choose-power' && !choosePowerRows(game, player, card, extra).length) { result.legal = false; result.reasons = [...(result.reasons || []), extra.warped ? 'You need a creature you control or a warped creature card in exile.' : 'You need a creature you control or a creature card in your hand.']; }

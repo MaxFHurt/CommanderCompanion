@@ -220,7 +220,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
   if (moveReason === 'sacrifice' && from === 'battlefield')
     onEvent?.({ type: 'sacrificed', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: fromController, ownerId: card.ownerId, typeLine: definition?.typeLine || '', token: !!card.token });
   if (card.token && to !== 'battlefield') {
-    onEvent?.({ type: 'zone-change', sourceId: card.instanceId, definitionId: card.definitionId, from, to, controllerId: fromController, ownerId: card.ownerId, token: true });
+    onEvent?.({ type: 'zone-change', sourceId: card.instanceId, definitionId: card.definitionId, from, to, controllerId: fromController, ownerId: card.ownerId, token: true, typeLine: definition?.typeLine || '' /* b117C: Soulherder */ });
     if (from === 'battlefield' && to === 'graveyard' && isCreature(definition))
       onEvent?.({ type: 'dies', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: fromController, ownerId: card.ownerId, typeLine: definition?.typeLine || '', token: true, last });
     if (from === 'battlefield')

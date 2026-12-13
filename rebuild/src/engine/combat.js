@@ -4,6 +4,7 @@ import { clearCastState, applyEffects, parseCondition, conditionHolds } from './
 import { regenerates } from './effects-catalog.js';
 import { damageAmount, lifeGainAmount, graveyardDestination } from './replacements.js';
 import { shieldFitsB111 } from './effects-b111.js';
+import { plainColorAnthemB117C } from './effects-b117C.js';   // b117C
 const numStat = v => { const m = String(v ?? '').match(/-?\d+/); return m ? Number(m[0]) : 0; };
 function tempEffects(card, kind) { return (card?.temporaryEffects || []).filter(e => e?.kind === kind && e?.enabled !== false); }
 function temporaryPt(card, key) { return tempEffects(card, 'pt').reduce((n, e) => n + Number(e?.[key] || 0), 0); }
@@ -53,8 +54,8 @@ function continuousPtBonus(game, card) {
       }
     }
   // b116C: "Threshold — All Squirrels get +2/+2 as long as …", "Delirium — Crabs you control get +1/+1 as long as …", "White creatures get an additional +1/+1 as long as …"
-  const extra = conditionalAnthem(game, card);
-  return { power: power + extra.power, toughness: toughness + extra.toughness };
+  const extra = conditionalAnthem(game, card), plain = plainColorAnthemB117C(game, card);   // b117C: "White creatures get +1/+1." (Divine Sacrament)
+  return { power: power + extra.power + plain.power, toughness: toughness + extra.toughness + plain.toughness };
 }
 function conditionalAnthem(game, card) {
   const out = { power: 0, toughness: 0 }, cdef = definition(game, card);
