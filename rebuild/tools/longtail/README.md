@@ -55,3 +55,7 @@ Phase 14 batch 7 (13 Dec) review checks: a roll with a results table ("1-9 | …
 table did nothing (20 AFR cards): table lines are statics the audit calls "unverified", so check a card's unverified lines whenever
 an ability's effect only sets something up (rolls, choices). Two agents may take the same family (Chart a Course, Unleash Fury):
 keep one reading at merge.
+
+Phase 14 batch 8 (13 Dec) review checks: cardfx hides "you may" (yes/no) conditions and an else part that follows them: probe the
+clause with p.mjs before calling it a misread (Yawgmoth Demon). A wording rewrite ("you create X" -> "Create X") can route cards into
+an older reader with its own gaps (Blood tokens with no ability, "land creature" tokens): fxdiff catches it, so always read fxdiff.

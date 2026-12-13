@@ -141,4 +141,12 @@ section('batch 7 review');
 check('Comet: a die roll with a results table stays by hand', !auto('Comet', 'Legendary Planeswalker — Comet', '0: Roll a six-sided die.\n1 or 2 — [+2], then create two 1/1 green Squirrel creature tokens.\n3 — [−1], then draw a card.', {}));
 check('a plain "roll a six-sided die. You gain life equal to the result" still reads', comp('Roll a six-sided die. You gain life equal to the result.').supported);
 
+section('batch 8 review');
+{
+  const bl = comp('Create a Blood token.').effects[0], mp = comp('Create two Map tokens.').effects[0], yb = comp('You create a Blood token.').effects[0];
+  const kr = comp('You create a 3/3 green Forest Tentacle land creature token.').effects[0];
+  check('Verdant Kraken: a land creature token with the Forest\'s mana', /Land Creature — Forest Tentacle/.test(kr?.typeLine) && kr?.name === 'Tentacle' && kr?.oracleText === '{T}: Add {G}.', JSON.stringify(kr));
+  check('Blood and Map tokens carry their abilities', /Discard a card/.test(bl?.oracleText) && /explores/.test(mp?.oracleText) && /Discard a card/.test(yb?.oracleText));
+}
+
 done();

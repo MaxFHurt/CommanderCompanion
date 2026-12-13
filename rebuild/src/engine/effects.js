@@ -2,7 +2,7 @@
 // Design rule: an automated effect must mutate authoritative game state or fail loudly.
 import { withOverlay } from './overlay.js';
 import { faceDownDefinition as faceDownDefinitionLazy } from './face-down.js';
-import { compileCatalogClause, compileB101Only, compileB110Only, compileLinkedOnly, applyCatalogEffect, prepareBindings, regenerates, compileCatalogSequence } from './effects-catalog.js';
+import { compileCatalogClause, compileB101Only, compileB110Only, compileLinkedOnly, applyCatalogEffect, prepareBindings, regenerates, compileCatalogSequence, TOKEN_TEXT } from './effects-catalog.js';
 import { parseConditionB49, conditionHoldsB49 } from './effects-b49.js';
 import { parseConditionB110, conditionHoldsB110 } from './effects-b110.js';
 import { parseConditionB112, conditionHoldsB112 } from './effects-b112.js';
@@ -12,7 +12,10 @@ import { compileB115A, B115A_RX, prepPowerEachB115A, applyB115A } from './effect
 import { compileB117B, QUICK_B117B, applyB117B, compileWholeB117B, compileWholeHandDiffB117B, rewriteTextB117B } from './effects-b117B.js';   // b117B
 import { compileB116C, compileWholeB116C, applyB116C, parseConditionB116C, conditionHoldsB116C } from './effects-b116C.js';   // b116C
 import { compileB115B, QUICK_B115B, applyB115B, thenBridgeB115B } from './effects-b115B.js';   // b115B
+import { compileDieTableB118C, applyDieTableB118C } from './effects-b118C.js';
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
+import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
+import { QUICK_B118B, compileB118B, compilePriorB118B, compileMayElseB118B, applyB118B, amountB118B } from './effects-b118B.js';   // b118B
 import { QUICK_B117A, compileB117A, compileSeqB117A, compilePriorB117A, mvB117A, statB117A, condB117A, applyB117A } from './effects-b117A.js';   // b117A
 import { QUICK_B116A, compileB116A, attackedByB116A, applyDoublePtB116A, stackObjectTargetingB116A, lifeGainedB116A, stripGraveyardTriggerB116A, commanderCastsB116A } from './effects-b116A.js';   // b116A
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
@@ -42,10 +45,13 @@ const COLOR_NAMES = Object.freeze({ white: 'W', blue: 'U', black: 'B', red: 'R',
 /** "colorless Borg artifact" → { subtype: 'Borg', typeLine: 'Token Artifact Creature — Borg' } (the creature types after the colours, the card types before "creature"). */
 function tokenKind(typeWords) {
   const words = String(typeWords || '').trim().split(/\s+/).filter(w => w && !/^(?:white|blue|black|red|green|colorless|and|legendary|snow)$/i.test(w));
-  const cardTypes = words.filter(w => /^(?:artifact|enchantment)$/i.test(w)).map(w => w[0].toUpperCase() + w.slice(1).toLowerCase());
-  const subs = words.filter(w => !/^(?:artifact|enchantment|creature)$/i.test(w));
+  const cardTypes = words.filter(w => /^(?:artifact|enchantment|land)$/i.test(w)).map(w => w[0].toUpperCase() + w.slice(1).toLowerCase());
+  const subs = words.filter(w => !/^(?:artifact|enchantment|land|creature)$/i.test(w));
   const subtype = subs[subs.length - 1] || 'Creature';
-  return { subtype, typeLine: `Token ${cardTypes.length ? `${cardTypes.join(' ')} ` : ''}Creature${subs.length ? ` — ${subs.join(' ')}` : ''}` };
+  // batch 8 review: "Forest Dryad land creature token" (Awaken the Woods, Verdant Kraken): a land creature, and a basic land type gives its mana ability.
+  const BASIC = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G' };
+  const landText = cardTypes.includes('Land') ? subs.filter(w => BASIC[w]).map(w => `{T}: Add {${BASIC[w]}}.`).join('\n') : '';
+  return { subtype, landText, typeLine: `Token ${cardTypes.length ? `${cardTypes.join(' ')} ` : ''}Creature${subs.length ? ` — ${subs.join(' ')}` : ''}` };
 }
 export function tokenColors(words) {
   const W = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
@@ -385,6 +391,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
     return amount;
   if (amount == null)
     return 0;
+  if (typeof amount.kind === 'string' && amount.kind.startsWith('b118B-')) return amountB118B(game, controllerId, amount, bindings);   // b118B
   if (amount.kind === 'b117A-mv') return mvB117A(game, bindings[amount.bind]);   // b117A
   if (amount.kind === 'b117A-stat') return statB117A(game, bindings[amount.bind], amount.stat);   // b117A
   if (amount.kind === 'b116A-life-gained') return lifeGainedB116A(game, controllerId);   // b116A
@@ -885,6 +892,9 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b116C-')) { applyB116C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b116C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b117A-')) { applyB117A(game, controllerId, effect, bindings, notes, (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings))); continue; }   // b117A (a skipped effect never gets here: the generic skip above)
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b117B-')) { applyB117B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, extra) => applyEffectsUnsafe(game, controllerId, fx, Object.assign(bindings, extra))); continue; }   // b117B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b118A-')) { applyB118A(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b118A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b118B-')) { applyB118B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings))); continue; }   // b118B
+    if (effect.kind === 'b118C-die-table') { applyDieTableB118C(game, controllerId, effect, bindings, notes, fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings))); continue; }   // b118C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -1678,6 +1688,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       moveCard(game, targetId, effect.to, { controllerId: effect.controllerId || controllerId, position: effect.position || 'bottom', tapped: !!effect.tapped, onEvent: e => emit(bindings, e) });
       notes.push(`${n} moves to ${effect.to}.`);
       if (effect.to === 'exile') bindings.exiledCard = targetId;   // "the exiled card's toughness" (Scour the Desert)
+      if (effect.to === 'exile') bindings.lastMoved = [targetId];   // b118B: "You may play that card this turn" / "Until the end of your next turn, you may play that card" after exiling a card from a graveyard (permit-recent reads it)
       continue;
     }
     if (effect.kind === 'choose-color') {
@@ -2321,8 +2332,10 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const bB6 = QUICK_B116B.test(c) ? compileB116B(c, requirements.length, sourceName) : null; if (bB6) { effects.push(...bB6.effects); requirements.push(...bB6.requirements); return { effects, requirements, unsupported }; } }   // b116B
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   // b116A: one-sentence wordings (effects-b116A.js)
+  { const mA8 = QUICK_B118A.test(c) ? compileB118A(c, requirements.length, sourceName) : null; if (mA8) { effects.push(...mA8.effects); requirements.push(...mA8.requirements); return { effects, requirements, unsupported }; } }   // b118A
   { const mA7 = QUICK_B117A.test(c) ? compileB117A(c, requirements.length, sourceName) : null; if (mA7) { effects.push(...mA7.effects); requirements.push(...mA7.requirements); return { effects, requirements, unsupported }; } }   // b117A
   { const mA6 = QUICK_B116A.test(c) ? compileB116A(c, requirements.length, sourceName, effects) : null; if (mA6) { effects.push(...mA6.effects); requirements.push(...mA6.requirements); return { effects, requirements, unsupported }; } }
+  { const mB8 = QUICK_B118B.test(c) ? compileB118B(c, requirements.length, sourceName) : null; if (mB8) { effects.push(...mB8.effects); requirements.push(...mB8.requirements); return { effects, requirements, unsupported }; } }   // b118B
   { const mB7 = QUICK_B117B.test(c) ? compileB117B(c, requirements.length, sourceName, effects) : null; if (mB7) { effects.push(...mB7.effects); requirements.push(...mB7.requirements); return { effects, requirements, unsupported }; } }   // b117B
   { const mi = /that many|^put (?:it|this card) (?:on the bottom|into its owner's library third)|^add (?:two|three) mana /i.test(c) ? compileMiscB114(c, requirements.length) : null; if (mi) { effects.push(...mi.effects); requirements.push(...mi.requirements); return { effects, requirements, unsupported }; } }
   // Draw.
@@ -2777,18 +2790,18 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
     return { effects, requirements, unsupported };
   }
   if ((m = c.match(/^Create a (\d+)\/(\d+) ([^.]*?) creature token for each (.+)\.?$/i)) && countExprFromPhrase(m[4])) {
-    const typeWords = m[3].trim(), { subtype, typeLine: tokenLine } = tokenKind(typeWords);
-    effects.push({ kind: 'create-token', amount: countExprFromPhrase(m[4]), power: Number(m[1]), toughness: Number(m[2]), name: subtype, typeLine: tokenLine, colors: tokenColors(typeWords) });
+    const typeWords = m[3].trim(), { subtype, typeLine: tokenLine, landText } = tokenKind(typeWords);
+    effects.push({ kind: 'create-token', amount: countExprFromPhrase(m[4]), power: Number(m[1]), toughness: Number(m[2]), name: subtype, typeLine: tokenLine, colors: tokenColors(typeWords), ...(landText ? { oracleText: landText } : {}) });
     return { effects, requirements, unsupported };
   }
   if ((m = c.match(/^Create (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|X) (\d+)\/(\d+) ([^.]*?) creature tokens?(?: with ((?:[^."]|"[^"]*"?)+))?\.?$/i))) {
     const typeWords = m[4].trim();
-    const { subtype, typeLine: tokenLine } = tokenKind(typeWords);
+    const { subtype, typeLine: tokenLine, landText } = tokenKind(typeWords);
     // `with flying and "This token can't block."`: the words before the quote are keywords, the quote is the token's own rules text.
     const withText = m[5] || '', q = withText.indexOf('"');
     const kws = (q >= 0 ? withText.slice(0, q).replace(/\s*(?:,\s*)?(?:and\s*)?$/i, '') : withText).split(/,| and /).map(x => x.trim()).filter(Boolean);
     const quotes = q >= 0 ? [...withText.slice(q).matchAll(/"([^"]*)"?/g)].map(x => x[1].replace(/[,\s]+$/, '').trim()).filter(x => x && !/^(?:and|,)$/i.test(x)) : [];
-    const rules = quotes.map(x => x.replace(/([^.])$/, '$1.')).join('\n');
+    const rules = [landText, ...quotes.map(x => x.replace(/([^.])$/, '$1.'))].filter(Boolean).join('\n');
     // build 112: "with vigilance that's attacking" / "with lifelink that are tapped and attacking" (Brimaz, Leonin Warleader, Geist of Saint Traft) used to be read as
     // keywords; the tokens now enter (tapped and) attacking. "… that's blocking that creature" stays by hand.
     let attacking = false, tappedTok = false, named = null;
@@ -2806,7 +2819,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
     return { effects, requirements, unsupported };
   }
   if ((m = c.match(/^Create (a|an|one|two|three|four|five|\d+) (Treasure|Food|Clue|Blood|Map) tokens?\.?$/i))) {
-    const name = m[2], text = name === 'Treasure' ? '{T}, Sacrifice this artifact: Add one mana of any color.' : name === 'Clue' ? '{2}, Sacrifice this artifact: Draw a card.' : name === 'Food' ? '{2}, {T}, Sacrifice this artifact: You gain 3 life.' : '';
+    const name = m[2], text = TOKEN_TEXT[name.charAt(0).toUpperCase() + name.slice(1).toLowerCase()] ?? '';   // batch 8 review: Blood and Map tokens had no ability text
     effects.push({ kind: 'create-token', amount: numberFromText(m[1]), name, typeLine: `Token Artifact — ${name}`, oracleText: text });   // the subtype too, so "sacrifice a Food" / forage find it
     return { effects, requirements, unsupported };
   }
@@ -3499,6 +3512,7 @@ const THAT_MANY_SETTERS_B115 = new Set(['discard-hand', 'b101-discard-chosen', '
 const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
+  if (String(text).includes('¦')) return compileDieTableB118C(String(text), (t, o) => compileEffectText(t, { ...opts, ...o }));   // b118C: die-roll result table
   const key = `${opts.sourceName || 'Effect'}\u0000${opts.allowGuidedFallback ? 1 : 0}\u0000${COMPILE_DEPTH > 0 ? 'n' : 't'}${NO_PERMIT_B114 ? 'p' : ''}\u0000${text}`;
   let hit = COMPILE_CACHE.get(key);
   if (!hit) {
@@ -3529,6 +3543,7 @@ export function compileEffectText(text, opts = {}) {
       || (hit.effects.some(e => e.kind === 'b114-permit') && /you may (?:play|cast) [^.]*\bif you control\b/i.test(String(text)))
       || (/\bexile (?:up to one )?target [^.]*? and (?:up to one )?target /i.test(String(text)) && hit.requirements.filter(q => /target/.test(q.kind)).length < 2)))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.kind === 'b118A-exile-top-each' && !hit.effects.slice(k + 1).some(x => x.kind === 'b114-permit'))) hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };   // b118A: another player's top card exiled with no permission after it stays by hand
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.b117AFirst && k > 0)) hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };   // b117A: "create that many creature tokens" reads the trigger's amount, only right as the first instruction
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'b114-self-bottom') && !(hit.effects[0].kind === 'b114-self-bottom' || (hit.effects[0].kind === 'condition' && hit.effects[1]?.kind === 'b114-self-bottom')))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };   // "it" after another instruction is that instruction's card
@@ -3653,7 +3668,7 @@ function compileEffectTextUncached(text, opts = {}) {
   try { return compileEffectTextUncachedInner(text, opts); } finally { COMPILE_DEPTH--; setSourceNameB113(was); }
 }
 function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGuidedFallback = false } = {}) {
-  const text = stripGraveyardTriggerB116A(text0);   // b116A: an instant's "Whenever …, return this card from your graveyard" line is a trigger (read from the whole card), not part of the spell
+  const text = stripGraveyardTriggerB116A(String(text0 ?? '').replace(/^\s*(?:Devoid|Changeling)(?:\s*\([^)\n]*\))?\s*\n/i, ''));   // b118B: a spell's first line "Devoid (This card has no color.)" is not an effect   // b116A: an instant's "Whenever …, return this card from your graveyard" line is a trigger (read from the whole card), not part of the spell
   const vote = compileVote(cleanOracle(text), sourceName, allowGuidedFallback);
   if (vote) return vote;
   { const w7 = compileWholeB117B(cleanOracle(text), sourceName) || compileWholeHandDiffB117B(cleanOracle(text)); if (w7) return { effects: w7.effects, requirements: w7.requirements, unsupported: [], supported: true }; }   // b117B: two sentences that need each other
@@ -3685,7 +3700,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
       clause = dm[3].charAt(0).toUpperCase() + dm[3].slice(1);
     }
     // Pact of Negation: "pay {3}{U}{U}. If you don't, you lose the game." — paying is the player's choice; not paying does the rest.
-    const payOr = clause.match(/^pay ((?:\{[^}]+\})+)\.?$/i);
+    const payOr = clause.match(/^(?:you may )?pay ((?:\{[^}]+\})+)\.?$/i);   // b118B: "You may pay {B}. If you don't, …" (Yawgmoth Demon)
     const ifNotPaid = payOr && String(clauses[clauseIndex + 1] || '').match(/^If you don'?t,?\s*(.+)$/i);
     if (ifNotPaid) {
       const inner = compileEffectText(ifNotPaid[1].charAt(0).toUpperCase() + ifNotPaid[1].slice(1), { sourceName });
@@ -3885,6 +3900,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     }
     // "You may pay {4}. If you do, untap this artifact." (Mana Vault, Mentor of the Meek): the controller is asked to pay
     // as it resolves (ops.js); "You may sacrifice another creature. If you do, …": a yes/no choice, then both or neither.
+    { const mE = compileMayElseB118B(clause, clauses[clauseIndex + 1], sourceName, `mayDo${parts.length}`); if (mE) { parts.push(mE); skipNextClause = true; continue; } }   // b118B: "You may sacrifice an artifact. If you don't, …"
     const nextDo = clauses[clauses.indexOf(clause) + 1]?.match(/^(?:If|When) you do,?\s*(.+)$/i);
     const lifePay = nextDo && clause.match(/^(?:Then )?you may pay (\d+|one|two|three|four|five) life\.?$/i);
     if (lifePay) {
@@ -4119,6 +4135,8 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
         continue;
       }
     }
+    { const p8a = compilePriorB118A(clause, parts); if (p8a) { parts.push(p8a); continue; } }   // b118A: "If you cast a spell this way, you may spend mana as though it were mana of any color"
+    { const p8 = compilePriorB118B(clause, parts, sourceName, c => bridgePronoun(c, parts, sourceName)); if (p8) { parts.push(p8); continue; } }   // b118B
     { const p7 = compilePriorB117A(clause, parts, sourceName); if (p7) { parts.push(p7); continue; } }   // b117A: "Create X tokens, where X is that creature's mana value"
     const bridged = bridgePronoun(clause, parts, sourceName);
     if (bridged) { parts.push(bridged); continue; }

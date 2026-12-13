@@ -4,7 +4,8 @@ import { parseActivatedAbilities } from './rules.js';
 import { compileEffectText } from './effects.js';
 import { auditTriggers, parseTriggeredAbilities } from './triggers.js';
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
-function oracle(definition) { return String(definition?.oracleText || '').replace(/\r/g, ''); }
+import { foldDieTablesB118C, hasUnreadDieTableB118C } from './effects-b118C.js';
+function oracle(definition) { return foldDieTablesB118C(String(definition?.oracleText || '').replace(/\r/g, '')); }   // b118C: die tables folded onto the roll
 export function asEntersChoiceSpec(definition) {
   const text = oracle(definition);
   let m;
@@ -160,7 +161,7 @@ export function analyzeDefinitionSupport(definition) {
   if (/\bAs (?:this|[A-Z][^,]*?) [a-z ]*enters, choose [A-Z]\w+ or [A-Z]\w+\./.test(oracle))
     for (const t of report.triggers) if (t.supported && oracle.split('\n').some(l => /^•\s*[A-Z]\w+\s*[—-]\s*/.test(l) && l.includes(String(t.text || '').split('\n')[0]))) { t.supported = false; t.noAmount = true; t.misread = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
   // A die roll with a results table ("1 or 2 — …", "1-9 | …"): the table isn't read, so the rolling ability stays by hand (Comet).
-  if (/(?:^|\n)\d+(?:\s*(?:[–-]|or)\s*\d+)?\s*(?:—|\|)/.test(String(definition?.oracleText || ''))) {
+  if (hasUnreadDieTableB118C(String(definition?.oracleText || ''))) {   // b118C: only tables that could not be folded
     const ROLL = /\broll (?:a|an|two|three) (?:[a-z]+-sided di(?:e|ce)|d\d+)/i;
     for (const t of report.triggers) if (t.supported && ROLL.test(t.effect || '')) { t.supported = false; t.noAmount = true; t.misread = true; report.unsupported.push(`Trigger: ${t.text}`); }
     for (const a of report.activated) if (a.supported && ROLL.test(a.ability?.effect || a.ability?.text || '')) { a.supported = false; a.noAmount = true; a.misread = true; report.unsupported.push(`Activated: ${a.ability.text}`); }

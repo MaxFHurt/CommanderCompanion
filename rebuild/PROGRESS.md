@@ -22,6 +22,25 @@ the week-old reminder are gone. Save safety (save-safety.js): storage.persist() 
 reminder at most every 14 days; one-time Home Screen tip in a Safari tab. Tests: accounts_ui.py 70/70 (rewritten), online_ui.py
 45/45, net_ui 30/30, offline_ui 5/5, align_check 0 misaligned, node sync 23/23, Deck Builder UI-PROF-01 / UI-V4-NAV-01 + quick 13/13.
 
+## Card rules long tail, Phase 14 batch 8 (13 Dec, branch claude/project-thread-049nky, not live)
+
+Three agents in parallel (src/engine/effects-b118A.js, -b118B.js, -b118C.js). Whole catalog: **25,032 → 25,131 automatic**
+(+99 newly automatic, every one's compiled effects read; none lost). New: d20 results tables now run (Swarming Goblins, Hoarding
+Ogre, Component Pouch, Chaos Channeler, Lightfoot Rogue, Nothic, Herald of Hadar, Recruitment Drive, Farideh's Fireball, Mathise …:
+14 of the cards batch 7 sent back); Devoid/Changeling spells whose first line blocked the read (Slip Through Space, Oblivion
+Strike, Crib Swap …); "you create …" tokens; Heartwood tokens; "for each opponent who can't" after a discard; "If you don't / If you
+can't" after a mill pick or an optional sacrifice/discard; "Otherwise, …" (Pippin's Bravery); "the damage can't be prevented";
+"exile the top card of each player's library" with a play permission (Lidless Gaze, Mezzio Mugger, Stolen Strategy); "tap enchanted
+creature and remove all counters from it"; "exile this creature and target creature … that's attacking you"; "prevent all damage
+dealt by creatures"; "mills half their library"; goad a player's creatures; Voice of Resurgence tokens; Hellrider; Bone Miser /
+Waste Not "noncreature, nonland" discard triggers.
+Fixes to cards already automatic: "Create a Blood token" / "Map token" made tokens with no ability; "land creature tokens"
+(Awaken the Woods, Staff of Titania, Verdant Kraken) were named "land" and had no Land type or mana; "exile target card from a
+graveyard. You may play that card" granted no permission.
+- **Tests** (cloud): new tests/node/b125.mjs 43/43, b126.mjs 77/77, b127.mjs 30/30, b118 36/36; all other node suites pass. Full
+  audit compared both ways with batch 7 (none lost); compiled effects of the 25,032 already-automatic cards diffed: 12 changed (Blood
+  tokens, now fixed; Treasure tokens drop a redundant "untapped" flag).
+
 ## Card rules long tail, Phase 14 batch 7 (13 Dec, branch claude/project-thread-049nky, not live)
 
 Three agents in parallel (src/engine/effects-b117A.js, -b117B.js, -b117C.js); casting.js joined the allowance (owner yes 13 Dec,
@@ -270,7 +289,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 25,032 of 32,309 (about 77%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 7, branch, not live; live 1.0.1 has 24,634). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 25,131 of 32,309 (about 78%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 8, branch, not live; live 1.0.1 has 24,634). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
