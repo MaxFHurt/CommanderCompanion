@@ -6,6 +6,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { anyTypeCost, castModes } from '../../src/game/casting.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `c${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: [], color_identity: [], keywords: [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -123,6 +124,17 @@ section('batch 6 review');
   applyEffects(t.game, t.P(0).playerId, g.effects, { sourceId: null, eventCard: titan.instanceId, thatCard: titan.instanceId });
   check('…and it is marked to skip its next untap', (a.temporaryEffects || []).some(e => e.kind === 'skip-next-untap'));
   check('Max speed abilities stay by hand', !auto('Racer', 'Creature — Lizard', 'Start your engines!\nMax speed — At the beginning of your upkeep, draw a card.', { p: 2, t: 2 }));
+}
+
+section('idea anymanacast: "mana of any type can be spent to cast that spell"');
+{
+  check('coloured symbols pay as generic', anyTypeCost('{2}{U}{U}') === '{2}{1}{1}' && anyTypeCost('{X}{R/G}{2/W}{C}') === '{X}{1}{2}{1}' && anyTypeCost('{B/P}') === '{B/P}');
+  const h = comp('exile another target artifact or creature until this creature leaves the battlefield. You may cast that card for as long as it remains exiled, and mana of any type can be spent to cast that spell.');
+  check('Hostage Taker reads, with the any-type permission', h.supported && h.effects.some(e => e.kind === 'b114-permit' && e.anyMana));
+  const t = base(), foe = mk(t, 1, 'exile', { ...SC('Foe Wizard', 'Creature — Wizard', '', { p: 2, t: 2 }), mana_cost: '{1}{U}{U}', cmc: 3 });
+  foe.playPermission = { playerId: t.P(0).playerId, until: 'forever', grantedTurn: 0, castOnly: true, free: false, anyMana: true };
+  foe.zone = 'exile'; const modes = castModes(t.game, t.P(0), foe, t.game.cardDefinitions[foe.definitionId]);
+  check('…and the exiled card is cast for {1}{1}{1}', modes.some(m => m.cost === '{1}{1}{1}'), JSON.stringify(modes));
 }
 
 done();

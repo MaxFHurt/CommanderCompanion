@@ -304,7 +304,8 @@ export function castModes(game, player, card, def, base = null) {
   }
   // Impulse draw: "You may play that card this turn." (and "… without paying its mana cost").
   const permit = zone === 'exile' ? exilePlayPermission(game, player, card) : null;
-  if (permit && !(permit.castOnly && isLand(def)) && (def?.manaCost || isLand(def) || permit.free)) modes.push({ id: permit.free ? 'free-exile' : 'normal', cost: permit.free ? '' : (def.manaCost || '') });
+  // "… and mana of any type can be spent to cast that spell" (Hostage Taker, Gonti, Daxos): coloured symbols are paid as generic.
+  if (permit && !(permit.castOnly && isLand(def)) && (def?.manaCost || isLand(def) || permit.free)) modes.push({ id: permit.free ? 'free-exile' : 'normal', cost: permit.free ? '' : permit.anyMana ? anyTypeCost(def.manaCost || '') : (def.manaCost || '') });
   // Prepared: the copy of a prepared creature's spell (prepare.js), cast for its own cost.
   if (zone === 'exile' && card.preparedOf && card.controllerId === player.playerId && def?.manaCost !== undefined) modes.push({ id: 'normal', cost: def.manaCost || '' });
   if (zone === 'exile' && card.ownerId === player.playerId) {
@@ -317,6 +318,12 @@ export function castModes(game, player, card, def, base = null) {
     if (card.plotted && card.plottedTurn !== game.turnNumber) modes.push({ id: 'plot', cost: '', sorceryOnly: true });
   }
   return modes.map(mode => ({ ...mode, label: mode.altLabel || MODE_LABEL[mode.id] || mode.id }));
+}
+
+/** Idea anymanacast (Phase 14): a cost payable with mana of any type. {R} and {C} become {1}, {2/R} becomes {2}, {R/G} becomes {1};
+ *  {X}, snow and Phyrexian symbols (which can still be paid with life) stay as printed. */
+export function anyTypeCost(cost) {
+  return String(cost || '').replace(/\{([WUBRGC])\}/g, '{1}').replace(/\{2\/[WUBRG]\}/g, '{2}').replace(/\{[WUBRG]\/[WUBRG]\}/g, '{1}');
 }
 
 /** Kicker / multikicker / buyback costs printed on a spell. */
