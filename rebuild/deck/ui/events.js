@@ -2500,7 +2500,7 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'theme-first':
       if (!d) return;
       d.themeFirst = !d.themeFirst;
-      if (d.upSet) (d.upSet = Object.assign({}, d.upSet, {theme: d.themeFirst ? Math.max(1, +d.upSet.theme || 0) : 0})), (d.stick = d.upSet.theme === 4);
+      if (d.upSet) (d.upSet = Object.assign({}, d.upSet, {theme: d.themeFirst ? Math.max(1, +d.upSet.theme || 0) : 0, v: 2})), (d.stick = d.upSet.theme === 4);
       toast(
         d.themeFirst
           ? 'Theme first is on: on-theme cards are preferred in this deck’s upgrades and builds.'

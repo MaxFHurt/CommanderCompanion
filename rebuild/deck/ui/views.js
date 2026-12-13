@@ -1969,6 +1969,7 @@ function upSetChange(d, id, v) {
   else if (id === 'upset-theme') u.theme = themeStop(i);
   d.upSet = u;
   d.stick = u.theme === 4; // the old "Stick to the theme" switch is the slider's last position
+  u.v = 2;
   if (id === 'upset-theme') d.themeFirst = u.theme >= 1; // and Theme first is Lean on theme and up, so builds follow it too
   touch();
   render();

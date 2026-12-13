@@ -197,13 +197,18 @@ function strTempo(c) {
 // the UP values.
 const UPSET_POP = [0, 0.2, 0.4, 0.55, 0.7],
   UPSET_INC = [0, 0.15, 0.3, 0.45, 0.55],
-  UPSET_FIT = [0.05, 0.2, 0.35, 0.5, 0.65],
-  UPSET_DEF = {pop: 0, theme: 2, max: null, spend: null};
+  // Stay on theme's five notches (1.0.4): Lean on theme (1, the default) weighs fit as the 1.0.3 default did, so a deck nobody
+  // touched builds as before; 2-4 also lock cards to the theme (library.js themeLockOf)
+  UPSET_FIT = [0.05, 0.35, 0.4, 0.5, 0.65],
+  UPSET_DEF = {pop: 0, theme: 1, max: null, spend: null, v: 2};
 function upSetOf(d) {
   const u = d && d.upSet;
   if (!u) return null;
   const n = (v, def) => (v == null || !isFinite(+v) ? def : Math.max(0, Math.min(4, Math.round(+v))));
-  return {pop: n(u.pop, UPSET_DEF.pop), theme: n(u.theme, UPSET_DEF.theme), max: u.max != null && +u.max > 0 ? +u.max : null, spend: u.spend != null && +u.spend >= 0 ? +u.spend : null};
+  // settings saved by 1.0.3 (no v) used the old five steps, Ignore … On-theme only: Ignore stays Best overall, On-theme only stays
+  // On theme, the steps between read as Lean on theme
+  const th = u.v ? n(u.theme, UPSET_DEF.theme) : u.theme == null ? UPSET_DEF.theme : +u.theme <= 0 ? 0 : +u.theme >= 4 ? 4 : 1;
+  return {pop: n(u.pop, UPSET_DEF.pop), theme: th, max: u.max != null && +u.max > 0 ? +u.max : null, spend: u.spend != null && +u.spend >= 0 ? +u.spend : null};
 }
 // the fixed Apex measure (owner, 12 Dec: "The Apex build should always be the Apex build, no matter what the player chooses"):
 // card strength with fit to the commander's plan, never the deck's own settings or price level
