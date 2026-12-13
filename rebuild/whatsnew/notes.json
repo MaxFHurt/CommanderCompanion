@@ -2,6 +2,27 @@
   "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
   "notes": [
     {
+      "id": "1.0.0-rebuild.131",
+      "version": "1.0.2",
+      "date": "2026-12-13",
+      "items": [
+        {
+          "text": "Stay on theme is now a slider with five steps, from Best overall to On theme. It steers both new decks and their upgrades, and the deck tells you when a new game plan is emerging.",
+          "open": "build"
+        },
+        {
+          "text": "The Deck Builder's left panel is now only about building: generate a deck the first time, or regenerate its upgrades or the whole deck. Empty slots show on the Upgrades tab with at least three cards for each.",
+          "open": "my-decks"
+        },
+        {
+          "text": "Build a Deck adds Deck shape sliders, up to five mechanics, commander combos and set chips. Your decks now sync across devices when you sign in."
+        },
+        {
+          "text": "The app installs smaller and opens faster, and about 400 more cards now play their rules automatically."
+        }
+      ]
+    },
+    {
       "id": "1.0.0-rebuild.130",
       "version": "1.0.1",
       "date": "2026-12-12",
