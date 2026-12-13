@@ -186,6 +186,7 @@ export function cardHasKeyword(card, def, name, game = null) {
   // Keyword text on the card (lines that only grant it "as long as …" are checked by conditionalSelf below).
   if (new RegExp(`\\b${n.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'i').test(String(def?.oracleText || '').split('\n').filter(l => !/\bas long as\b/i.test(l) && !COLOUR_KEYWORDS.test(l)).join('\n')))
     return true;
+  if (Number(card?.counters?.[low] || 0) > 0 && /^(?:flying|first strike|double strike|deathtouch|haste|hexproof|indestructible|lifelink|menace|reach|shadow|trample|vigilance)$/.test(low)) return true;   // b116C: keyword counters (a flying counter)
   if (tempEffects(card, 'keyword').some(e => e.enabled !== false && String(e.keyword || '').toLowerCase() === low))
     return true;
   if (game && card && /as long as/i.test(String(def?.oracleText || '')) && conditionalSelf(game, card, def).keywords.includes(low))
