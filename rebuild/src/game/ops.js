@@ -1277,7 +1277,7 @@ export function triggerBindings(game, trigger) {
   // b115 review: "Whenever equipped creature blocks or becomes blocked by …, … that creature" (Wooden Stake): not the equipped creature itself.
   const host = ev.type === 'blocks' ? (game.players || []).flatMap(q => q.deck.battlefield || []).find(c => c.instanceId === trigger.sourceId)?.attachedTo || null : null;
   const other = [ev.attackerId, ev.blockerId].find(id => id && id !== trigger.sourceId && id !== host);
-  if (ev.type === 'becomes-target') { bindings.eventBySourceId = ev.bySourceId || null; bindings.eventByKind = ev.byKind || null; }   // b116A: "counter that spell or ability" (Glyph Keeper)
+  if (ev.type === 'becomes-target') { bindings.eventBySourceId = ev.bySourceId || null; bindings.eventByKind = ev.byKind || null; if (ev.byPlayerId) bindings.eventPlayer = ev.byPlayerId; }   // batch 6 review: "that player" / "its controller pays" is whoever targeted (Frost Titan)   // b116A: "counter that spell or ability" (Glyph Keeper)
   bindings.defendingPlayer = ev.defenderId || (game.combatState?.attackers || []).find(a => a.instanceId === (ev.sourceId || trigger.sourceId))?.defenderId || null;
   bindings.thatCard = other || (/damage/.test(ev.type || '') && ev.targetId && ev.targetId !== trigger.sourceId ? ev.targetId : null) || bindings.eventCard;
   return bindings;

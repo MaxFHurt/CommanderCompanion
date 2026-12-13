@@ -3552,6 +3552,10 @@ export function compileEffectText(text, opts = {}) {
         ? { ...again, ...('raw' in hit ? { raw: hit.raw } : {}), effects: again.effects.map(e => e.kind === 'create-token' ? { ...e, keywords: [...new Set([...(e.keywords || []), ...kws])] } : e) }
         : { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     }
+    // Batch 6 review: "it / that creature doesn't untap …" in a trigger with nothing targeted (Stitcher's Graft, Apes of Rath; Wall of
+    // Frost: the creature it blocked). Read on the whole text only, so a target named in another sentence still wins.
+    if (COMPILE_DEPTH === 0 && hit.supported && !hit.requirements.some(q => q.kind === 'target') && hit.effects.some(e => e.kind === 'skip-untap' && e.bind === 'lastTarget'))
+      hit = { ...hit, effects: hit.effects.map(e => e.kind === 'skip-untap' && e.bind === 'lastTarget' ? { ...e, bind: 'thatCard' } : e) };
     // Misreads: "sacrifice it. When you do, … target …" sacrificed the target (Claim the Kingdom); "exile that card instead of putting it into
     // your graveyard as it resolves" (Feather) exiled the spell off the stack; a token keyword "flying for each …" (Wingmantle Chaplain);
     // "enchanted artifact's controller" read as the artifact (Gremlin Infestation).

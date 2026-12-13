@@ -112,4 +112,17 @@ const neheb = comp('you may discard any number of cards. If you do, draw that ma
 check('Neheb: "add that much {R}" after a discard adds the discarded count', neheb.supported && neheb.effects.some(e => e.kind === 'add-mana' && e.amount?.bind === 'thatMany'), JSON.stringify(neheb.effects));
 check('"sacrifice it. If you do, draw a card" (no target) still reads', comp('sacrifice it. If you do, draw a card.').supported);
 
+section('batch 6 review');
+{
+  const t = base(), titan = bear(t, 0, 'Titan'), foe = bear(t, 1, 'Foe');
+  const b = triggerBindings(t.game, { sourceId: titan.instanceId, event: { type: 'becomes-target', firstThisTurn: true, sourceId: titan.instanceId, controllerId: t.P(0).playerId, byPlayerId: t.P(1).playerId, bySourceId: foe.instanceId, byKind: 'ability' } });
+  check('Frost Titan: "unless its controller pays" asks whoever targeted it', b.eventPlayer === t.P(1).playerId);
+  const g = comp("it doesn't untap during its controller's next untap step.");
+  check('Stitcher\'s Graft: "it doesn\'t untap" in an attack trigger is the attacking creature', g.effects[0]?.bind === 'thatCard');
+  const a = t.P(0).deck.battlefield.find(c => c.instanceId === titan.instanceId);
+  applyEffects(t.game, t.P(0).playerId, g.effects, { sourceId: null, eventCard: titan.instanceId, thatCard: titan.instanceId });
+  check('…and it is marked to skip its next untap', (a.temporaryEffects || []).some(e => e.kind === 'skip-next-untap'));
+  check('Max speed abilities stay by hand', !auto('Racer', 'Creature — Lizard', 'Start your engines!\nMax speed — At the beginning of your upkeep, draw a card.', { p: 2, t: 2 }));
+}
+
 done();
