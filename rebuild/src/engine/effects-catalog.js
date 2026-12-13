@@ -946,6 +946,8 @@ function parsePick(s0) {
   return r;
 }
 function parsePickRaw(s) {
+  // b119B: "Put one into your hand and the other into your graveyard." (Codecracker Hound, Faerie Snoop) reads as "Put one of them …".
+  s = s.replace(/^Put one into your hand and the other into your graveyard\.?$/i, 'Put one of them into your hand and the other into your graveyard.');
   // "You may cast a spell with mana value X or less from among them without paying its mana cost." (Aetherworks Marvel)
   const free = s.match(rx(`^(?:Then )?you may cast (?:a|an|one) ([a-z ,/'-]*?)(?:spell|card)( with mana value (?:X|\\d+) or less)? from among (?:them|those cards|the revealed cards|the cards revealed this way|cards revealed this way) without paying (?:its|their) mana cost\\.?$`, 'i'));
   if (free) return { pick: { min: 0, max: 1, filter: `${free[1].trim() || 'nonland'}${free[2] || ''}`.trim(), to: 'cast-free' }, rest: null };
@@ -1084,6 +1086,21 @@ export function compileCatalogSequence(clauses, i, { sourceName, parts = [] }) {
     return { part: { effects: [{ kind: 'dig', bind, amount, amountExpr, picks, rest: req.rest, playerBind: ofPlayer }], requirements: [...(playerReq ? [playerReq] : []), req], unsupported: [] }, consumed: k };
   }
 
+  // b119B: "If <condition>, look at the top two cards of your library. Put one of them into your hand and the other into your graveyard." (Akal Pakal, Marchesa):
+  // the condition clause compiles by itself (it skips the next effect); the look-and-distribute sentences after it are read as one dig.
+  { const cl = /^if /i.test(c0) && c0.match(/^(.+?),? (look at the top (?:card|\w+ cards?) of your library\.?)$/i);
+    if (cl) {
+      const first = H.compileEffectText(`${cl[1]}, draw a card.`, { sourceName });   // the condition only: the draw stands in for the look
+      const rest = !first.unsupported.length && first.effects.length === 2 && first.effects[0].skip === 1 ? compileCatalogSequence([cap(cl[2]), ...clauses.slice(i + 1)], 0, { sourceName, parts }) : null;
+      if (rest && rest.part.effects.length === 1 && !rest.part.unsupported.length) return { part: { effects: [first.effects[0], ...rest.part.effects], requirements: [...first.requirements.slice(0, 0), ...rest.part.requirements], unsupported: [] }, consumed: rest.consumed };
+    } }
+  // b119B: "You may pay {1}. If you do, look at the top two cards of your library. Put one of them into your hand …" (Marchesa).
+  { const cl = /^you may pay (?:\{[^}]+\})+\.?$/i.test(c0) && next(1).match(/^If you do, (look at the top (?:card|\w+ cards?) of your library\.?)$/i);
+    if (cl) {
+      const first = H.compileEffectText(`${c0.replace(/\.?$/, '.')} If you do, draw a card.`, { sourceName });
+      const rest = !first.unsupported.length && first.effects.length === 2 && first.effects[0].kind === 'may-pay' && first.effects[0].skip === 1 ? compileCatalogSequence([cap(cl[1]), ...clauses.slice(i + 2)], 0, { sourceName, parts }) : null;
+      if (rest && rest.part.effects.length === 1 && !rest.part.unsupported.length) return { part: { effects: [first.effects[0], ...rest.part.effects], requirements: [...first.requirements, ...rest.part.requirements], unsupported: [] }, consumed: rest.consumed + 1 };
+    } }
   // "create a Treasure token and exile the top card of that player's library." (Ragavan): the first instruction, then the impulse.
   const lead = c0.match(/^(.+?) and (exile the top card of (?:your|that player's|target opponent's|defending player's) library(?: face down)?\.?)$/i);
   if (lead) {

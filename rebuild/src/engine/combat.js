@@ -104,6 +104,11 @@ function selfScalingPt(game, card, def) {
     if (!/toughness is/i.test(m[1])) power += n;
     if (!/power is/i.test(m[1])) toughness += n;
   }
+  // b119C: "This creature gets +1/+1 for each age (oil, …) counter on it." (Earthen Goo, Trawler Drake)
+  for (const row of text.replace(/\([^()]*\)/g, '').matchAll(/(?:^|\n)(?:This creature|~)(?: gets| get) ([+-]\d+)\/([+-]\d+) for each ([a-z+\-\/0-9]+) counter on (?:it|this creature)\.?(?=\n|$)/ig)) {
+    const n = Number(card?.counters?.[row[3].toLowerCase()] || 0);
+    power += Number(row[1]) * n; toughness += Number(row[2]) * n;
+  }
   if ((m = text.match(/gets ([+-]\d+)\/([+-]\d+) for each card in your graveyard/i))) {
     const p = controllerOf(game, card);
     const n = p?.deck?.graveyard?.length || 0;
@@ -143,6 +148,16 @@ function conditionalSelf(game, card, def) {
     if (!m || !controllerCond(game, card, m[5])) continue;
     out.power += Number(m[1] || 0); out.toughness += Number(m[2] || 0);
     out.keywords.push(...String(m[3] || m[4] || '').split(/,\s*(?:and\s+)?|\s+and\s+/).map(x => x.trim().toLowerCase()).filter(Boolean));
+  }
+  // b119C: an Aura's "Threshold/Delirium/Hellbent — Enchanted creature gets an additional +2/-2 as long as …" (its controller's graveyard / hand).
+  for (const p of game.players || []) for (const aura of p.deck?.battlefield || []) {
+    if (aura.attachedTo !== card.instanceId) continue;
+    const adef = definition(game, aura), at = String(adef?.oracleText || '');
+    if (!/\bAura\b/.test(adef?.typeLine || '') || !/ as long as /.test(at)) continue;
+    for (const line of at.split('\n')) {
+      const m = line.replace(/\([^()]*\)/g, '').trim().match(/^(?:Threshold|Delirium|Hellbent) — Enchanted creature gets an additional ([+-]\d+)\/([+-]\d+) as long as (.+?)\.?$/);
+      if (m && controllerCond(game, { ...aura, controllerId: aura.controllerId || p.playerId }, m[3])) { out.power += Number(m[1]); out.toughness += Number(m[2]); }
+    }
   }
   return out;
 }

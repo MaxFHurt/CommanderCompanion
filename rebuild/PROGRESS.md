@@ -22,6 +22,21 @@ the week-old reminder are gone. Save safety (save-safety.js): storage.persist() 
 reminder at most every 14 days; one-time Home Screen tip in a Safari tab. Tests: accounts_ui.py 70/70 (rewritten), online_ui.py
 45/45, net_ui 30/30, offline_ui 5/5, align_check 0 misaligned, node sync 23/23, Deck Builder UI-PROF-01 / UI-V4-NAV-01 + quick 13/13.
 
+## Card rules long tail, Phase 14 batch 9 (13 Dec, branch claude/project-thread-049nky, not live)
+
+Three agents in parallel (src/engine/effects-b119A.js, -b119B.js, -b119C.js), on top of 1.0.2. Whole catalog: **25,131 → 25,192
+automatic** (+61 newly automatic, every one's compiled effects read; none lost). New: Haunt on creatures (Blind Hunter, Belfry
+Spirit, Orzhov Pontiff …); cumulative upkeep with "or" costs and age-counter death triggers (Vexing Sphinx, Jötun Owl Keeper, Arctic
+Nishoba, Earthen Goo); Adamant (Foreboding Fruit, Slaying Fire, Turn into a Pumpkin …); "whenever you tap an untapped creature an
+opponent controls" (Hylda, Solitary Sanctuary); Saga final-chapter triggers (Historian's Boon, Tom Bombadil); Threshold/Delirium
+Aura bonuses; "put a card from your hand on the bottom of your library" (Fire Prophecy, Amass the Components); "the next spell you
+cast this turn costs {1} less"; "each opponent exiles a card from their hand"; "put one into your hand and the other into your
+graveyard"; "becomes a blue Serpent with base power and toughness 5/5"; Aura fights; "you may have target creature block it".
+Fixes to cards already automatic: "+1/+1 for each age/oil counter on it" gave +0 (Trawler Drake, Necrosquito).
+- Review fix: "You may put a card from your hand on the bottom … If you do, draw" drew even with an empty hand.
+- **Tests** (cloud): new tests/node/b128.mjs 26/26, b129.mjs 23/23, b130.mjs 31/31, b118 38/38; all other node suites pass. Full
+  audit compared both ways with batch 8 (none lost); compiled effects of the 25,131 already-automatic cards diffed: none changed.
+
 ## Card rules long tail, Phase 14 batch 8 (13 Dec, branch claude/project-thread-049nky, not live)
 
 Three agents in parallel (src/engine/effects-b118A.js, -b118B.js, -b118C.js). Whole catalog: **25,032 → 25,131 automatic**
@@ -289,7 +304,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 25,131 of 32,309 (about 78%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 8, branch, not live; live 1.0.1 has 24,634). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 25,192 of 32,309 (about 78%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 9, branch, not live; live 1.0.1 has 24,634). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

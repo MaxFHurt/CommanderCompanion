@@ -13,7 +13,10 @@ import { compileB117B, QUICK_B117B, applyB117B, compileWholeB117B, compileWholeH
 import { compileB116C, compileWholeB116C, applyB116C, parseConditionB116C, conditionHoldsB116C } from './effects-b116C.js';   // b116C
 import { compileB115B, QUICK_B115B, applyB115B, thenBridgeB115B } from './effects-b115B.js';   // b115B
 import { compileDieTableB118C, applyDieTableB118C } from './effects-b118C.js';
+import { parseConditionB119B, conditionHoldsB119B, compileMoreB119B, QUICK_B119B, applyB119B } from './effects-b119B.js';   // b119B
+import { applyHauntB119C, applySagaFinalB119C } from './effects-b119C.js';   // b119C
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
+import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB119A, applyHandBottomB119A } from './effects-b119A.js';   // b119A: batch 9 wordings
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
 import { QUICK_B118B, compileB118B, compilePriorB118B, compileMayElseB118B, applyB118B, amountB118B } from './effects-b118B.js';   // b118B
 import { QUICK_B117A, compileB117A, compileSeqB117A, compilePriorB117A, mvB117A, statB117A, condB117A, applyB117A } from './effects-b117A.js';   // b117A
@@ -132,7 +135,7 @@ export function clearCastState(card, to) {
     delete card.realDefinitionId;
     delete card.faceDownKind;
   }
-  for (const key of ['castMode', 'kicked', 'kickCount', 'castFlags', 'wasCast', 'offspring', 'squadCount', 'bargained', 'disturbed', 'prototype', 'bestowed', 'colorsSpent', 'enteredFrom', 'castFromZone'])
+  for (const key of ['castMode', 'kicked', 'kickCount', 'castFlags', 'wasCast', 'offspring', 'squadCount', 'bargained', 'disturbed', 'prototype', 'bestowed', 'colorsSpent', 'colorCounts', 'enteredFrom', 'castFromZone'])
     delete card[key];
   delete card.playPermission;
   if (to !== 'exile') {
@@ -494,7 +497,8 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
     return seen.size;
   }
   if (amount.kind === 'source-counters')
-    return Number(locateCardInGame(game, bindings.sourceId)?.card?.counters?.[amount.counter] || 0);
+    { const hit = locateCardInGame(game, bindings.sourceId);   // b119C: a creature that died counts the counters it had (eventCounters)
+      return Number(((hit && hit.zone !== 'battlefield' && bindings.eventCounters && bindings.eventCard === bindings.sourceId ? bindings.eventCounters : hit?.card?.counters) || {})[amount.counter] || 0); }
   // "that creature's power" with nothing targeted: the creature sacrificed to cast it (Twisted Justice), else the other
   // creature of the event (the one that entered or died), else the event's card.
   if (amount.kind === 'b101-that-power' && bindings.sacrificedPower != null) return Math.max(0, Number(bindings.sacrificedPower) || 0);
@@ -895,6 +899,12 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b118A-')) { applyB118A(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b118A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b118B-')) { applyB118B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings))); continue; }   // b118B
     if (effect.kind === 'b118C-die-table') { applyDieTableB118C(game, controllerId, effect, bindings, notes, fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings))); continue; }   // b118C
+    if (effect.kind === 'b119A-opp-exile-hand') { applyOppExileHandB119A(game, controllerId, effect, notes, e => emit(bindings, e), bindings); continue; }   // b119A
+    if (effect.kind === 'b119A-next-less') { applyNextLessB119A(game, controllerId, effect, notes); continue; }   // b119A
+    if (effect.kind === 'b119A-hand-bottom') { applyHandBottomB119A(game, controllerId, effect, notes, e => emit(bindings, e), bindings); continue; }   // b119A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b119B-')) { applyB119B(game, controllerId, effect, bindings, notes); continue; }   // b119B
+    if (effect.kind === 'b119C-saga-final') { applySagaFinalB119C(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }   // b119C
+    if (effect.kind === 'b119C-haunt') { applyHauntB119C(game, controllerId, effect, bindings, notes); continue; }   // b119C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -1554,9 +1564,10 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const hit = locateCardInGame(game, targetId);
       if (!hit || hit.zone !== 'battlefield')
         throw new Error('Tap/untap target is no longer legal.');
+      const wasTappedB119C = !!hit.card.tapped;   // b119C: "Whenever you tap an untapped creature an opponent controls"
       if (!setTapped(hit.card, effect.kind === 'tap')) { notes.push(`${cardName(game, hit.card)} stays tapped; a stun counter is removed.`); continue; }
       notes.push(`${cardName(game, hit.card)} ${effect.kind === 'tap' ? 'taps' : 'untaps'}.`);
-      emit(bindings, { type: effect.kind === 'tap' ? 'tapped' : 'untapped', sourceId: targetId, controllerId: hit.card.controllerId });
+      emit(bindings, { type: effect.kind === 'tap' ? 'tapped' : 'untapped', sourceId: targetId, controllerId: hit.card.controllerId, byControllerId: controllerId, wasTapped: wasTappedB119C });
       continue;
     }
     if (effect.kind === 'graveyard-zone-each') {
@@ -2006,7 +2017,7 @@ export function parseCondition(text) {
   if ((m = t.match(/^you have exactly (\w+) cards in (?:your )?hand$/i))) return { test: 'hand-exact', n: counts[m[1].toLowerCase()] ?? numberFromText(m[1]) ?? Number(m[1]) };
   if ((m = t.match(/^you gained (?:life|(\w+) or more life) this turn$/i))) return { test: 'gained-life', min: m[1] ? (counts[m[1].toLowerCase()] ?? Number(m[1])) : 1 };
   if ((m = t.match(/^(an opponent|that player) controls more (creatures|lands|artifacts|enchantments) than you$/i))) return { test: 'more-than-you', who: /that/i.test(m[1]) ? 'event' : 'any', filter: m[2].replace(/s$/, '').toLowerCase() };
-  return parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t);   // b116C
+  return parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t);   // b116C
 }
 /** An intervening "if" (CR 603.4): a trigger whose whole effect is one condition on the game state checks it when it would go on the stack; true when it must be dropped. */
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
@@ -2099,6 +2110,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b114 !== undefined) return b114;
   const b116 = conditionHoldsB116C(game, controllerId, effect, bindings, locateCardInGame);   // b116C
   if (b116 !== undefined) return b116;
+  const b119B = conditionHoldsB119B(game, controllerId, effect, bindings);   // b119B
+  if (b119B !== undefined) return b119B;
   return true;
 }
 export function applyEffects(game, controllerId, effects = [], bindings = {}) {
@@ -2330,7 +2343,9 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const cC = /^(?:that (?:Mount or Vehicle|Mount|Vehicle) (?:gets|gains) |if it isn'?t a mana ability, )/i.test(c) ? compileB116C(c, sourceName, compileEffectText) : null; if (cC && !cC.requirements.length) { effects.push(...cC.effects); return { effects, requirements, unsupported }; } }   // b116C
   { const bB = QUICK_B115B.test(c) ? compileB115B(c, requirements.length, sourceName) : null; if (bB) { effects.push(...bB.effects); requirements.push(...bB.requirements); return { effects, requirements, unsupported }; } }   // b115B
   { const bB6 = QUICK_B116B.test(c) ? compileB116B(c, requirements.length, sourceName) : null; if (bB6) { effects.push(...bB6.effects); requirements.push(...bB6.requirements); return { effects, requirements, unsupported }; } }   // b116B
+  if (QUICK_B119B.test(c)) { const mo = compileMoreB119B(c, requirements.length, sourceName, compileEffectText); if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }   // b119B
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
+  { const a9 = compileB119A(c, requirements.length, sourceName); if (a9) { effects.push(...a9.effects); requirements.push(...a9.requirements); return { effects, requirements, unsupported }; } }   // b119A
   // b116A: one-sentence wordings (effects-b116A.js)
   { const mA8 = QUICK_B118A.test(c) ? compileB118A(c, requirements.length, sourceName) : null; if (mA8) { effects.push(...mA8.effects); requirements.push(...mA8.requirements); return { effects, requirements, unsupported }; } }   // b118A
   { const mA7 = QUICK_B117A.test(c) ? compileB117A(c, requirements.length, sourceName) : null; if (mA7) { effects.push(...mA7.effects); requirements.push(...mA7.requirements); return { effects, requirements, unsupported }; } }   // b117A
@@ -3544,6 +3559,12 @@ export function compileEffectText(text, opts = {}) {
       || (/\bexile (?:up to one )?target [^.]*? and (?:up to one )?target /i.test(String(text)) && hit.requirements.filter(q => /target/.test(q.kind)).length < 2)))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.kind === 'b118A-exile-top-each' && !hit.effects.slice(k + 1).some(x => x.kind === 'b114-permit'))) hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };   // b118A: another player's top card exiled with no permission after it stays by hand
+    // batch 9 review: "You may put a card from your hand on the bottom of your library. If you do, draw a card." (Fire Prophecy): with
+    // an empty hand nothing is put there, so the draw must not happen.
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.kind === 'condition' && e.test === 'chosen' && e.skip === 2 && hit.effects[k + 1]?.kind === 'b119A-hand-bottom')) {
+      const fx = []; hit.effects.forEach((e, k) => { if (e.kind === 'condition' && e.test === 'chosen' && e.skip === 2 && hit.effects[k + 1]?.kind === 'b119A-hand-bottom') { fx.push({ ...e, skip: 3 }, hit.effects[k + 1], { kind: 'condition', test: 'done', skip: 1 }); } else if (!(k > 0 && fx.length && hit.effects[k - 1]?.kind === 'condition' && hit.effects[k - 1].skip === 2 && e.kind === 'b119A-hand-bottom')) fx.push(e); });
+      hit = { ...hit, effects: fx };
+    }
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.b117AFirst && k > 0)) hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };   // b117A: "create that many creature tokens" reads the trigger's amount, only right as the first instruction
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'b114-self-bottom') && !(hit.effects[0].kind === 'b114-self-bottom' || (hit.effects[0].kind === 'condition' && hit.effects[1]?.kind === 'b114-self-bottom')))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };   // "it" after another instruction is that instruction's card
@@ -4000,6 +4021,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
       const cs = [...parts].reverse().flatMap(p => p.effects).find(e => e.kind === 'counter-spell');
       if (cs) { cs.exile = true; if (fon[1]) cs.time = numberFromText(fon[2]); continue; }
     }
+    { const x9 = compileCtxB119A(clause, parts, parts.flatMap(p => p.effects).filter(e => e.kind === 'draw' && typeof e.amount === 'number' && (e.scope || 'you') === 'you').reduce((n, e) => n + e.amount, 0)); if (x9) { parts.push(x9); continue; } }   // b119A: "put a card from your hand on the bottom of your library"
     // Growth Spiral: "You may put a land card from your hand onto the battlefield." (the card just drawn counts too)
     if (/^You may put a land card from your hand onto the battlefield\.?$/i.test(clause)) {
       const drawn = parts.flatMap(p => p.effects).filter(e => e.kind === 'draw' && typeof e.amount === 'number' && (e.scope || 'you') === 'you').reduce((n, e) => n + e.amount, 0);

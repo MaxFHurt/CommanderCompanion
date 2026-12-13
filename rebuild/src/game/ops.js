@@ -1495,10 +1495,16 @@ function runResolve(game, op, ask) {
     const plan = planMana(playerManaAvailability(player, game), mayPay.cost || '{0}', 0, { lifeAvailable: Math.max(0, Number(player.life || 0) - life) });
     const can = plan.ok && Number(player.life || 0) >= life && haveE >= energy;
     const what = [mayPay.cost, energy ? `${energy} energy (you will have ${haveE})` : '', life ? `${life} life` : ''].filter(Boolean).join(' and ');
+    // b119C: "Cumulative upkeep {W} or {U}": the other way to pay (costAlts), each its own option.
+    const alts = (mayPay.costAlts || []).map(c => ({ cost: c, plan: planMana(playerManaAvailability(player, game), c, 0, { lifeAvailable: Math.max(0, Number(player.life || 0) - life) }) }));
     const pay = ask('may-pay', () => ({ ...base, kind: 'choose-one', title: `${name} — pay ${what}?`, prompt: `${top.text || name}`,
-      options: [{ id: 'pay', label: `Pay ${what}`, disabled: !can, sub: can ? '' : 'You cannot pay this now.' }, { id: 'no', label: 'Don\u2019t pay' }] }));
+      options: [{ id: 'pay', label: `Pay ${what}`, disabled: !can, sub: can ? '' : 'You cannot pay this now.' }, ...alts.map((a, i) => ({ id: `pay-alt${i}`, label: `Pay ${a.cost}`, disabled: !a.plan.ok, sub: a.plan.ok ? '' : 'You cannot pay this now.' })), { id: 'no', label: 'Don\u2019t pay' }] }));
     if (pay === 'pay' && can) {
       commit(game, { type: 'pay-mana', playerId: player.playerId, payment: plan.chosen, lifeCost: life, label: `${player.displayName} pays ${what.replace(/ \(you will have \d+\)/, '')}.` });
+      bindings.mayPaid = true;
+    } else if (/^pay-alt\d+$/.test(String(pay)) && alts[Number(String(pay).slice(7))]?.plan.ok) {
+      const a = alts[Number(String(pay).slice(7))];
+      commit(game, { type: 'pay-mana', playerId: player.playerId, payment: a.plan.chosen, lifeCost: life, label: `${player.displayName} pays ${a.cost}.` });
       bindings.mayPaid = true;
     }
   }
@@ -1624,6 +1630,7 @@ function runResolve(game, op, ask) {
     kc(/(?:^|\n)\s*Modular (\d+)/i, '+1/+1');
     // "sacrifice it unless {G} was spent to cast it" (Plaxmanta): the colours spent stay with the permanent while it stays.
     if (top.colorsSpent) card.colorsSpent = [...top.colorsSpent];
+    if (top.colorCounts) card.colorCounts = { ...top.colorCounts };   // b119B: Adamant
     // Sunburst: a +1/+1 counter (a creature) or a charge counter for each colour of mana spent to cast it.
     if (/(?:^|\n)\s*Sunburst\b/i.test(kw) && (top.colorsSpent || []).length) { card.counters = card.counters || {}; const k = /\bCreature\b/.test(cardDef.typeLine || '') ? '+1/+1' : 'charge'; card.counters[k] = Number(card.counters[k] || 0) + top.colorsSpent.length; }
     kc(/(?:^|\n)\s*Bloodthirst (\d+)/i, '+1/+1', (game.players || []).some(q => q.playerId !== player.playerId && game.lostLifeTurn?.[q.playerId] === game.turnNumber));

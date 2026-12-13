@@ -416,9 +416,13 @@ function putSpellOnStack(game, player, action, deck) {
   if (next >= 0) perms.splice(next, 1);
   // "The next spell you cast this turn has improvise / cascade": used up by this spell (its cascade was queued as it was cast).
   for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'next-spell-keyword' && !(perms[k].noncreature && /\bCreature\b/.test(castDef?.typeLine || ''))) perms.splice(k, 1);
+  for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'next-spell-cost-less') perms.splice(k, 1);   // b119A: "The next spell you cast this turn costs {N} less" is used up by this spell
   game.stack.push(stackObject);
   // the colours of mana spent on it (Sunburst)
   stackObject.colorsSpent = [...new Set([...Object.entries(action.payment || {}).filter(([k, v]) => /^[WUBRG]$/.test(k) && Number(v) > 0).map(([k]) => k), ...(action.payment?.__sourceAssignments || []).map(a => a.color).filter(c => /^[WUBRG]$/.test(c))])];
+  { const cc = {}; for (const [k, v] of Object.entries(action.payment || {})) if (/^[WUBRG]$/.test(k) && Number(v) > 0) cc[k] = (cc[k] || 0) + Number(v);   // b119B: how much of each colour was spent (Adamant)
+    for (const a of (action.payment?.__sourceAssignments || [])) if (/^[WUBRG]$/.test(a.color)) cc[a.color] = (cc[a.color] || 0) + 1;
+    stackObject.colorCounts = cc; }
   const manaSpent = Object.entries(action.payment || {}).filter(([k]) => !k.startsWith('__')).reduce((n, [, v]) => n + Math.max(0, Number(v || 0)), 0) + (action.payment?.__sourceAssignments || []).length;
   stackObject.manaFrom = [...new Set(player.mana.spentTags || [])];   // the kinds of source the mana came from (Treasure)
   stackObject.manaSpentCount = manaSpent;   // "the amount of mana spent to cast this spell"
