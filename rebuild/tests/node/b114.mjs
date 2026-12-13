@@ -209,7 +209,7 @@ section('review fixes: zones, "return it", excess, exchange, counters removed');
 }
 check('"tap target creature and remove …" no longer swallows the second instruction', comp('Tap target creature and remove a charge counter from it.').effects.some(e => e.kind === 'remove-counter'));
 section('batch 2: play permissions after exiling');
-check('Hostage Taker ("mana of any type can be spent") stays by hand until casting.js may read it', !comp('Exile another target creature or artifact until this creature leaves the battlefield. You may cast that card for as long as it remains exiled, and mana of any type can be spent to cast that spell.', 'Hostage Taker').supported);
+check('Hostage Taker ("mana of any type can be spent") reads since idea anymanacast (casting.js pays it as generic)', comp('Exile another target creature or artifact until this creature leaves the battlefield. You may cast that card for as long as it remains exiled, and mana of any type can be spent to cast that spell.', 'Hostage Taker').supported);
 { // a permission set on an opponent's exiled card: it sits with your exiled cards, castable for its own cost, not by its owner
   const t = base(); const v = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); t.game.cardDefinitions[v.definitionId].manaCost = '{1}{G}{G}';
   const r = comp('Exile target creature. You may cast that card for as long as it remains exiled.');
