@@ -574,8 +574,7 @@ function archOwnFitText(k) {
 }
 function archAdvHtml(c, k) {
   const g = S.gen,
-    ident = 'WUBRG'.split('').filter(x => c.ci.includes(x) || (find(g.partner) && find(g.partner).ci.includes(x))),
-    later = '<p class="note" style="margin:0">Saved with the deck now; the builder starts weighing it in the next update.</p>';
+    ident = 'WUBRG'.split('').filter(x => c.ci.includes(x) || (find(g.partner) && find(g.partner).ci.includes(x)));
   let h = '';
   // theme rows: sets and universes by card type
   h += '<span class="lab">Sets and universes by card type</span>';
@@ -627,7 +626,7 @@ function archAdvHtml(c, k) {
     ident.forEach(x => {
       h += '<div class="row"><i class="pip p' + x + '">' + x + '</i></div>' + archScale('arch-col', x + ((k.emphasis || {})[x] || 0), ARCH_LV.map(([v, l]) => [x + v, l]), 'Emphasis on ' + x);
     });
-    h += '<p class="note" style="margin:0">Only your commander’s colours. Equal levels mean no emphasis.</p>' + later;
+    h += '<p class="note" style="margin:0">Only your commander’s colours. Equal levels mean no emphasis.</p>';
   }
   // priorities
   h += '<span class="lab">Priorities</span><div class="row"><button class="btn sm' + (k.maximize ? ' pri' : '') + '" data-act="arch-max" aria-pressed="' + !!k.maximize + '">Maximize All</button></div>';
@@ -635,12 +634,10 @@ function archAdvHtml(c, k) {
   ARCH_PRIOS.forEach(p => {
     h += '<div class="row"><span class="note">' + ARCH_PRIO_LAB[p] + '</span></div>' + archScale('arch-prio', p + ':' + k.priorities[p], ARCH_LV.map(([v, l]) => [p + ':' + v, l]), ARCH_PRIO_LAB[p]);
   });
-  h += later;
   // combos, bracket, price level, printing, clashes
   h += '<span class="lab">Bracket</span>' + archScale('arch-br', k.bracket || 0, [[0, 'Any']].concat(Object.keys(BRACKETS).map(b => [b, b + ' · ' + BRACKETS[b].label])), 'Bracket');
   h += '<span class="lab">Most per card</span>' + archSeg('gen-tier', g.tier, TIER_KEYS.slice().reverse().map(t => [t, t === 'apex' ? 'No cap' : 'Under $' + TIERS[t].cap]), 'Most per card');
-  h += '<span class="lab">Printings</span>' + archSeg('arch-print', k.printing, [['keep', 'Keep the usual'], ['cheapest', 'Cheapest'], ['theme', 'On theme']], 'Printings') + later;
-  h += '<span class="lab">When rules clash</span>' + archSeg('arch-clash', k.clash, [['ask', 'Ask me'], ['order', 'Hard rules, then budget, then theme']], 'When rules clash');
+  h += '<span class="lab">Printings</span>' + archSeg('arch-print', k.printing, [['keep', 'Keep the usual'], ['cheapest', 'Cheapest'], ['theme', 'On theme']], 'Printings');
   // required and excluded cards
   const list = (key, act) =>
     (k[key] || []).length
