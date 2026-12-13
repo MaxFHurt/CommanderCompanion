@@ -117,7 +117,7 @@ function apexPlanVariants(d, base) {
 // first run: Korvold all-in dropped Goblin Bombardment and The Meathook Massacre; with a combo it dropped Yawgmoth).
 const PF_CORE = 12,
   PF_CHAIN = 3;
-function planCore(d) {
+function planCore(d, n) {
   if (!d || !(d.aims || []).length) return [];
   const ctx = ctxOf(d),
     str = typeof strengthOn === 'function' && strengthOn(d),
@@ -128,7 +128,7 @@ function planCore(d) {
     .map(c => ({c, m: pfMatch(c, {aims: d.aims.slice(0, 1)}, ctx.tribe), q: pfQual(c, d, str)})) // the lead strategy only: a broad second one (combat) matches staples such as Swiftfoot Boots
     .filter(r => r.m >= 0.7)
     .sort((a, b) => b.q - a.q);
-  rows.slice(0, PF_CORE).forEach(r => out.add(r.c.n));
+  rows.slice(0, n || PF_CORE).forEach(r => out.add(r.c.n));
   try {
     const y = planOf(d).chains[0],
       inDeck = new Set((d.cards || []).map(e => e.n));
