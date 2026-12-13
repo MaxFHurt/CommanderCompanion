@@ -62,10 +62,12 @@ export function applyHandBottomB119A(game, controllerId, effect, notes, emit, bi
   const id = bindings[effect.bind];
   if (!id) {
     if (p.deck.hand.length) throw new Error('Choose a card from your hand to put on the bottom of your library.');
+    bindings.__notDone = true;   // batch 9 review: nothing put there, so "If you do" fails
     return;
   }
   if (!p.deck.hand.some(c => c.instanceId === id)) throw new Error('The chosen card is no longer in your hand.');
   moveCard(game, id, 'library', { position: 'bottom', onEvent: emit });
+  bindings.__notDone = false;
   notes.push(`${p.displayName} puts a card from their hand on the bottom of their library.`);
 }
 

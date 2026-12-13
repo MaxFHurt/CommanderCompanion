@@ -3559,6 +3559,12 @@ export function compileEffectText(text, opts = {}) {
       || (/\bexile (?:up to one )?target [^.]*? and (?:up to one )?target /i.test(String(text)) && hit.requirements.filter(q => /target/.test(q.kind)).length < 2)))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.kind === 'b118A-exile-top-each' && !hit.effects.slice(k + 1).some(x => x.kind === 'b114-permit'))) hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };   // b118A: another player's top card exiled with no permission after it stays by hand
+    // batch 9 review: "You may put a card from your hand on the bottom of your library. If you do, draw a card." (Fire Prophecy): with
+    // an empty hand nothing is put there, so the draw must not happen.
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.kind === 'condition' && e.test === 'chosen' && e.skip === 2 && hit.effects[k + 1]?.kind === 'b119A-hand-bottom')) {
+      const fx = []; hit.effects.forEach((e, k) => { if (e.kind === 'condition' && e.test === 'chosen' && e.skip === 2 && hit.effects[k + 1]?.kind === 'b119A-hand-bottom') { fx.push({ ...e, skip: 3 }, hit.effects[k + 1], { kind: 'condition', test: 'done', skip: 1 }); } else if (!(k > 0 && fx.length && hit.effects[k - 1]?.kind === 'condition' && hit.effects[k - 1].skip === 2 && e.kind === 'b119A-hand-bottom')) fx.push(e); });
+      hit = { ...hit, effects: fx };
+    }
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.b117AFirst && k > 0)) hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };   // b117A: "create that many creature tokens" reads the trigger's amount, only right as the first instruction
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'b114-self-bottom') && !(hit.effects[0].kind === 'b114-self-bottom' || (hit.effects[0].kind === 'condition' && hit.effects[1]?.kind === 'b114-self-bottom')))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };   // "it" after another instruction is that instruction's card

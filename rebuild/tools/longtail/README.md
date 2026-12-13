@@ -59,3 +59,6 @@ keep one reading at merge.
 Phase 14 batch 8 (13 Dec) review checks: cardfx hides "you may" (yes/no) conditions and an else part that follows them: probe the
 clause with p.mjs before calling it a misread (Yawgmoth Demon). A wording rewrite ("you create X" -> "Create X") can route cards into
 an older reader with its own gaps (Blood tokens with no ability, "land creature" tokens): fxdiff catches it, so always read fxdiff.
+
+Phase 14 batch 9 (13 Dec) review check: a new effect that can fail to happen (an empty hand, nothing to pick) must set
+bindings.__notDone so a following "If you do" (condition test 'done') holds back the reward.

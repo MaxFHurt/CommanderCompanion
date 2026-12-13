@@ -149,4 +149,15 @@ section('batch 8 review');
   check('Blood and Map tokens carry their abilities', /Discard a card/.test(bl?.oracleText) && /explores/.test(mp?.oracleText) && /Discard a card/.test(yb?.oracleText));
 }
 
+section('batch 9 review');
+{
+  const fp = comp('You may put a card from your hand on the bottom of your library. If you do, draw a card.');
+  const t = base(), me = t.P(0); me.deck.hand.length = 0; const lib0 = me.deck.remainingLibrary.length;
+  try { applyEffects(t.game, me.playerId, fp.effects, { mayDo0: true, handBottom0: null }); } catch (e) {}
+  check('Fire Prophecy: yes with an empty hand draws nothing', me.deck.hand.length === 0 && me.deck.remainingLibrary.length === lib0, `${me.deck.hand.length}`);
+  const t2 = base(), me2 = t2.P(0), c = me2.deck.remainingLibrary.shift(); me2.deck.hand.length = 0; me2.deck.hand.push(c);
+  applyEffects(t2.game, me2.playerId, fp.effects, { mayDo0: true, handBottom0: c.instanceId });
+  check('…and with a card, it goes to the bottom and you draw one', me2.deck.hand.length === 1 && me2.deck.hand[0].instanceId !== c.instanceId && me2.deck.remainingLibrary[me2.deck.remainingLibrary.length - 1].instanceId === c.instanceId);
+}
+
 done();
