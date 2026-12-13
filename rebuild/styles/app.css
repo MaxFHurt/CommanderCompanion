@@ -237,6 +237,8 @@ input, textarea { user-select: text; -webkit-user-select: text; }
   font: 700 1.3rem var(--font-ui); text-align: center;
   pointer-events: none;
 }
+.toast.has-action { pointer-events: auto; }
+.toast__action { margin-left: 0.8rem; padding: 0.3rem 1rem; border: 1px solid var(--accent-strong); border-radius: 0.6rem; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .toast.is-bad { border-color: var(--bad); box-shadow: 0 0 2rem rgba(255, 90, 106, 0.5); }
 
 /* ── 5. Page shell (menus) ───────────────────────────────────────────────────── */

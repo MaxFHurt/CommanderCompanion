@@ -315,3 +315,9 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - [x] iPhone 15 Pro sideways, Table Tracker: the Table Tracker title is not covered by Undo (emulated)
 - [ ] 4-inch iPhone SE (320 px tall sideways): board and tracker keys stay under 36 px (no room); listed as known in the device suite
 
+
+## Cross-save sync (13 Dec, for 1.0.2)
+- Phone and iPad signed in to one account: edit a deck on the iPad, swipe the app away; open the app on the phone: the edit is there and a short "updated from your other device" notice shows.
+- Both devices changed while one was offline: opening either combines them (decks from both kept); no "Which profile to keep?" box.
+- Sign in on a device that has its own save: notice "profiles are combined" with an Undo button (top of the screen, tappable); Undo puts the device's own save back.
+- Settings → Account: status line under the email, Sync now button; offline it reads "Offline: saves when you are back online".

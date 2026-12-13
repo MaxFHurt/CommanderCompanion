@@ -2900,8 +2900,10 @@ document.addEventListener('visibilitychange', () => {
       persist();
       pushDeckEdits(); // linked to an online profile: the edits go up as the app is put away, deck open or not (owner, 2 Nov)
     }
-  }
+    syncAwayAt = Date.now();
+  } else syncDeckPage(); // back after a while: the other devices' changes come in (owner, 13 Dec)
 });
+addEventListener('load', () => setTimeout(syncDeckPage, 400)); // opening the Deck Builder pulls in the other devices' changes
 
 // Back (owner, 1 Nov): every page and tab change is a history entry, so the Back button and the browser or phone back gesture
 // return to where the player came from. Going back also closes an open pop-up.

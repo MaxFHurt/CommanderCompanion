@@ -12,7 +12,8 @@ import { initPlaymats } from '../data/playmats.js';
 import { applyPalette } from '../app/theme.js';
 import { saveProfileBackupFile } from '../data/profile-backup.js';
 import { session, accountEmail, validEmail, validCode, sendCode, verifyCode, connectAccount, resolveConflict, signOut,
-  needsConnect, readAuthReturn, acceptAuthReturn } from '../app/account.js';
+  needsConnect, readAuthReturn, acceptAuthReturn, combineCopy } from '../app/account.js';
+import { syncStatus, syncNow, undoCombine } from '../app/online-profile.js';
 
 /** Redraw the screen behind a modal when it shows profile data. */
 async function redraw() {
@@ -53,6 +54,7 @@ const MESSAGES = {
   same: 'Signed in.',
   loaded: 'Signed in. Your account\'s profile is on this device.',
   'kept-device': 'Signed in. This device\'s profile is now your account\'s.',
+  combined: 'Signed in. This device\'s profile and your account\'s are combined.',
   later: 'Signed in. Choose which profile to keep from Settings → Account.'
 };
 
@@ -60,13 +62,38 @@ const MESSAGES = {
 export async function connectNow() {
   try {
     const result = await connectAccount({ choose: chooseProfile, saveFile: saveProfileBackupFile });
-    toast(MESSAGES[result] || 'Signed in.', { ms: 4500 });
-    if (result === 'loaded' || result === 'kept-device') await redraw();
+    const copy = result === 'combined' ? combineCopy() : null;
+    toast(MESSAGES[result] || 'Signed in.', { ms: copy ? 9000 : 4500, action: copy ? { label: 'Undo', run: () => undoJoin(copy) } : null });
+    if (result === 'loaded' || result === 'kept-device' || result === 'combined') await redraw();
     return result;
   } catch (error) {
     toast(error.message || 'Your profile could not be joined to the account. Try again from Settings → Account.', { bad: true, ms: 6000 });
     return 'error';
   }
+}
+
+/** Undo a combine on sign-in: this device's own profile back, and it becomes the account's (the combined one is kept as a copy). */
+async function undoJoin(copy) {
+  try { await undoCombine(copy); toast('Undone: this device\'s profile is back, and is now your account\'s. The combined one is kept as a backup copy.', { ms: 6000 }); await redraw(); }
+  catch (error) { toast(error.message || 'That did not work. Your backup copies are in Settings → Backup → Advanced.', { bad: true, ms: 6000 }); }
+}
+
+/** One line on the last sync, for Settings → Account. */
+export function syncLine(row = syncStatus()) {
+  if (!row) return 'Saves to your account when you open or close the app.';
+  const ago = iso => {
+    const s = Math.round((Date.now() - Date.parse(iso)) / 1000);
+    if (!(s >= 0)) return '';
+    if (s < 60) return 'just now';
+    if (s < 3600) return `${Math.round(s / 60)} min ago`;
+    if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+    return new Date(iso).toLocaleDateString();
+  };
+  if (row.state === 'offline') return `Offline: saves when you are back online.${row.okAt ? ` Last saved ${ago(row.okAt)}.` : ''}`;
+  if (row.state === 'error') return `Could not reach your account just now; it tries again by itself.${row.okAt ? ` Last saved ${ago(row.okAt)}.` : ''}`;
+  if (row.state === 'loaded' || row.state === 'loaded-game') return `Updated from your other device ${ago(row.at)}.`;
+  if (row.state === 'merged') return `Combined with your other device ${ago(row.at)}.`;
+  return `Saved to your account ${ago(row.okAt || row.at)}.`;
 }
 
 /** Sync conflict on a signed-in device (both changed): back up this device's profile and ask. */
@@ -149,7 +176,9 @@ export const accountSectionHtml = () => {
   return email ? html`
     <h3 class="section-title">Account</h3>
     <p class="muted">Signed in as <b data-account-email>${email}</b>. Your profile and decks save to your account by themselves.</p>
+    <p class="muted" data-sync-status>${syncLine()}</p>
     <div class="row row--wrap">
+      <button type="button" class="btn" data-account="sync">Sync now</button>
       ${needsConnect() ? html`<button type="button" class="btn btn--confirm" data-account="connect">Choose which profile to keep</button>` : ''}
       <button type="button" class="btn" data-account="signout">Sign out</button>
     </div>` : html`
@@ -159,10 +188,20 @@ export const accountSectionHtml = () => {
 };
 
 export function bindAccountSection(el, { close, reopen } = {}) {
+  const live = () => { if (!el.isConnected) return removeEventListener('cc-sync', live); const line = $('[data-sync-status]', el); if (line) line.textContent = syncLine(); };
+  addEventListener('cc-sync', live);
   on(el, 'click', '[data-account]', async (event, b) => {
     const act = b.dataset.account;
     if (act === 'signup' || act === 'signin') { close?.(); return openSignIn(act); }
     if (act === 'connect') { close?.(); await connectNow(); return; }
+    if (act === 'sync') {
+      b.disabled = true;
+      const state = await syncNow();
+      if (b.isConnected) b.disabled = false;
+      const line = $('[data-sync-status]', el); if (line) line.textContent = syncLine();
+      if (state === 'loaded' || state === 'merged' || state === 'loaded-game') await redraw();
+      return;
+    }
     if (act === 'signout') {
       if (!await confirmDialog({ title: 'Sign out', message: 'Sign out on this device? Your profile stays on this device and in your account; this device stops saving online until you sign in again.', confirmLabel: 'Sign out' })) return;
       await signOut();

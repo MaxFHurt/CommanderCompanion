@@ -85,6 +85,16 @@ async def set_name(page, name):
     await page.evaluate("async n => { const m = await import('./src/data/profile.js'); await m.saveAccountProfile({ displayName: n }); }", name)
 
 
+async def add_deck(page, did, name):
+    await page.evaluate("""([id, n]) => { const k = 'cc.deckProfile'; const p = JSON.parse(localStorage.getItem(k) || 'null') || { name: '', decks: [] };
+      p.decks = [...(p.decks || []), { id, name: n, updatedAt: Date.now(), commander: '', cards: [] }]; p.updatedAt = Date.now(); p.example = false;
+      const rev = Date.now(); localStorage.setItem(k, JSON.stringify({ ...p, saveRev: rev })); localStorage.setItem('cc.deckRev', JSON.stringify({ rev })); }""", [did, name])
+
+
+async def decks_of(page):
+    return await page.evaluate("(JSON.parse(localStorage.getItem('cc.deckProfile') || '{}').decks || []).map(d => d.name)")
+
+
 async def name_of(page):
     return await page.evaluate("async () => { const m = await import('./src/data/profile.js'); await m.initProfileStore(); return m.loadProfile().account?.displayName || ''; }")
 
@@ -191,53 +201,53 @@ async def main():
             check('device B is linked to the same key with no key typed', (await ls(b, 'cc-online-profile'))['key'] == key_e)
             check('device B was not asked which profile to keep', await b.locator('[data-keep]').count() == 0)
 
-            # 6. A device with its own different profile signs in: backup first, then one question. Keep this device's.
+            # 6. A device with its own different profile signs in (owner, 13 Dec: combine, never ask): a backup copy first, then
+            #    both profiles are joined; the notice offers Undo.
             c = await device(browser, sb, welcome=False)
-            await set_name(c, 'Other')
+            await set_name(c, 'Other'); await add_deck(c, 'cdeck', 'C deck')
             await from_settings(c, 'signin'); await enter(c, 'max@example.com', sb, 'signin')
-            await c.wait_for_selector('[data-keep="account"]', timeout=15000)
+            await toast_has(c, 'are combined', timeout=15000)
+            check('combine: nobody is asked which profile to keep', await c.locator('[data-keep]').count() == 0)
+            check('combine: the notice offers Undo', await c.locator('#toast .toast__action').count() == 1)
             copies = await ls(c, 'cc.backups')
-            check('before asking, this device\'s profile is kept as a backup copy', copies and copies[0]['name'] == 'Other', str(copies))
+            check('combine: this device\'s profile is kept as a backup copy first', copies and copies[0]['name'] == 'Other', str(copies))
             stored = await c.evaluate("async id => (await (await import('./src/app/online-profile.js')).readBackupCopy(id))?.profile?.account?.displayName", copies[0]['id'])
             check('the backup copy holds the device profile (IndexedDB)', stored == 'Other', stored)
-            check('nothing replaced while the question is open', await name_of(c) == 'Other' and online_copy(key_e)['backup']['profile']['account']['displayName'] == 'Max')
-            await c.screenshot(path=f'{OUT}accounts-choose.png')
-            async with c.expect_download() as dl:
-                await c.click('[data-keep-file]')
-            check('"Save a backup file first" saves a .ccsave file', (await dl.value).suggested_filename.endswith('.ccsave'))
-            await c.click('[data-keep="device"]')
-            await toast_has(c, "This device's profile is now")
-            check('keep this device: the device profile stays', await name_of(c) == 'Other')
-            check('keep this device: it is now the account profile online', online_copy(key_e)['backup']['profile']['account']['displayName'] == 'Other')
-            names = [r['name'] for r in await ls(c, 'cc.backups')]
-            check('keep this device: the account\'s old profile is kept as a backup copy', 'Max' in names, str(names))
+            check('combine: the device keeps its deck and newer name', await name_of(c) == 'Other' and 'C deck' in await decks_of(c))
+            online = online_copy(key_e)['backup']
+            check('combine: the account now holds the combined profile', online['profile']['account']['displayName'] == 'Other' and 'C deck' in [x['name'] for x in online['deckBuilder']['decks']], str(online['deckBuilder']['decks']))
+            check('combine: linked to the account key', (await ls(c, 'cc-online-profile'))['key'] == key_e)
+            await c.click('[data-act="settings"]')
+            line = await c.locator('[data-sync-status]').text_content()
+            check('Settings shows the sync status line', 'Combined' in line or 'Saved' in line, line)
+            await c.click('[data-modal-back]')
 
-            # 7. Another device with its own profile keeps the account's: its own stays as a backup and can be restored.
+            # 7. Another device with its own deck: combined with C's; Undo puts its own profile back (and online).
             d = await device(browser, sb, welcome=False)
-            await set_name(d, 'Delta')
+            await set_name(d, 'Delta'); await add_deck(d, 'ddeck', 'D deck')
             await from_settings(d, 'signin'); await enter(d, 'max@example.com', sb, 'signin')
-            await d.wait_for_selector('[data-keep="account"]', timeout=15000)
-            await d.click('[data-keep="account"]')
-            await toast_has(d, "account's profile is on this device")
-            check('keep the account: the account profile is loaded', await name_of(d) == 'Other')
-            rows = await ls(d, 'cc.backups')
-            check('keep the account: this device\'s profile stays as a backup copy', rows[0]['name'] == 'Delta', str(rows))
+            await toast_has(d, 'are combined', timeout=15000)
+            ds = await decks_of(d)
+            check('combine: decks from both devices are on this one', 'C deck' in ds and 'D deck' in ds, str(ds))
+            check('combine: and online', {'C deck', 'D deck'} <= {x['name'] for x in online_copy(key_e)['backup']['deckBuilder']['decks']})
+            await d.click('#toast .toast__action')
+            await toast_has(d, 'Undone')
+            ds = await decks_of(d)
+            check('Undo: this device\'s own profile is back', await name_of(d) == 'Delta' and 'C deck' not in ds and 'D deck' in ds, str(ds))
+            check('Undo: and it is the account\'s now', online_copy(key_e)['backup']['profile']['account']['displayName'] == 'Delta')
             await d.click('[data-act="settings"]'); await d.click('[data-backup="advanced"]')
-            check('Advanced shows the key (support only) and the backup copies', await d.locator('[data-profile-key]').count() == 1 and await d.locator('[data-copies] [data-online="restore"]').count() >= 1)
-            await d.click(f'[data-online="restore"][data-id="{rows[0]["id"]}"]'); await d.click('.modal .btn--danger:text-is("Restore")')
-            await toast_has(d, 'Backup copy restored')
-            check('a backup copy can be restored', await name_of(d) == 'Delta')
+            check('Advanced shows the key (support only) and the backup copies', await d.locator('[data-profile-key]').count() == 1 and await d.locator('[data-copies] [data-online="restore"]').count() >= 2)
+            await d.click('.modal button:has-text("Close")')
 
-            # 8. Decide later: nothing changes, Settings offers the choice again.
-            f = await device(browser, sb, welcome=False)
-            await set_name(f, 'Later')
-            await from_settings(f, 'signin'); await enter(f, 'max@example.com', sb, 'signin')
-            await f.wait_for_selector('[data-keep="later"]', timeout=15000); await f.click('[data-keep="later"]')
-            await toast_has(f, 'Choose which profile to keep')
-            check('decide later: nothing replaced, not linked', await name_of(f) == 'Later' and await ls(f, 'cc-online-profile') is None)
-            await f.click('[data-act="settings"]')
-            check('decide later: Settings offers the choice', await f.locator('[data-account="connect"]').count() == 1)
-            await f.click('[data-modal-back]')
+            # 8. Both devices change while linked: combined on open, nothing overwritten.
+            await set_name(c, 'Other'); await add_deck(c, 'cdeck2', 'C deck 2')
+            await c.evaluate("async () => (await import('./src/app/online-profile.js')).syncNow()")
+            await c.reload(); await c.wait_for_function('window.__ccReady === true')
+            await c.wait_for_function("() => JSON.parse(localStorage.getItem('cc.sync.status') || '{}').state", timeout=10000)
+            cs = await decks_of(c)
+            check('both changed: opening the app combines (D deck from the other device, C deck 2 kept)', 'D deck' in cs and 'C deck 2' in cs, str(cs))
+            check('both changed: no question', await c.locator('[data-keep]').count() == 0)
+            f = c
 
             # 9. The email held a link instead of a code: tapping it still signs in (fallback).
             g = await device(browser, sb, PHONE)

@@ -124,18 +124,42 @@ function fitWork() {
   w.style.height =
     Math.max(vh < 480 ? 300 : 200, Math.round(vh - w.getBoundingClientRect().top - scrollY - (vh < 520 ? 6 : 12) - safeBottom())) + 'px';
 }
-// Online profile (owner, 2 Nov): closing a deck saves it now and sends the profile to the online copy when this device is
-// linked (Profile → Online on the game side), so the edits are on the other devices without going back to the start screen.
+// Online profile (owner, 2 Nov; 13 Dec): putting the app away saves the edits to the online copy, and opening the
+// Deck Builder or coming back to it pulls the other devices' changes in (combined with this device's when both changed;
+// see src/app/sync-merge.js). Only when this device is linked (signed in, or a profile key in Settings).
 let deckWasOpen = false;
+const linkedOnline = () => {
+  try {
+    return !!localStorage.getItem('cc-online-profile');
+  } catch (e) {
+    return false;
+  }
+};
+function takeSynced(state) {
+  if (!['loaded', 'merged', 'loaded-game'].includes(state)) return;
+  const p = lsGet(PROF.key);
+  if (!p || !Array.isArray(p.decks)) return;
+  if (PROF.dirty) {
+    // edits made while the sync ran: keep them on top of the synced decks, and save them with the next sync
+    mergeProfile(p);
+    persist();
+  } else adoptProfile(p, lsGet(PROF.draftKey));
+  toast('Updated from your other device.');
+}
 function pushDeckEdits() {
-  try { if (!localStorage.getItem('cc-online-profile')) return; } catch (e) { return; }
+  if (!linkedOnline()) return;
   persist()
     .then(() => import(new URL('../src/app/online-profile.js', location.href).href))
     .then(m => m.pushProfileNow())
-    .then(state => {
-      if (state === 'conflict') toast('Your online profile was saved from another device. Open Profile → Online on the start screen to choose which to keep.');
-    })
-    .catch(() => {});   // offline: the start screen sends it next time
+    .then(takeSynced)
+    .catch(() => {}); // offline: it saves next time
+}
+let syncAwayAt = 0;
+// opening the Deck Builder, or coming back to it after half a minute away: pull, then save
+function syncDeckPage() {
+  if (!linkedOnline() || (syncAwayAt && Date.now() - syncAwayAt < 30000)) return;
+  syncAwayAt = 0;
+  pushDeckEdits();
 }
 // A text box the player types in (not a button, checkbox or slider), inside the page or a window
 function textBox(a) {

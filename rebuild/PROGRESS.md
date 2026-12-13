@@ -5,6 +5,20 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Cross-save sync streamlined (13 Dec, branch claude/project-thread-naorgq, for 1.0.2)
+
+No card automation change. Owner 13 Dec: "Streamline it with online updates when the app is opened and saves when the app is
+closed"; on joining an account he chose "Combine both automatically". One sync step (src/app/online-profile.js syncNow) runs
+when the app opens or comes back after 30 s away, when it is put away or closed (visibilitychange + pagehide, which iPhone and
+iPad home-screen apps fire instead of unload), when it is back online, and every minute while open; the Deck Builder page pulls
+on open and on return too (deck/ui/cards.js syncDeckPage, takeSynced). When both devices changed, the two saves are combined
+piece by piece against the last synced copy (new src/app/sync-merge.js; base kept in IndexedDB 'cc.sync.base'): decks,
+collection, buy list and playmats take the newer edit, deletions carry over, games/wins/awards add both devices' new games,
+history joins by game. A backup copy of the device's profile is kept before any combine. The "Which profile to keep?" question is
+gone; signing in on a device with its own profile combines it with the account's and the notice offers Undo (toast action).
+Settings → Account shows a status line ("Saved to your account 2 min ago", "Offline: saves when you are back online") and a
+Sync now button. No server change. Tests: tests/node/sync.mjs (23), accounts_ui.py rewritten for combine (57/57), online_ui.py.
+
 ## Phase 15 phone game board and Table Tracker (12 Dec, branch claude/project-thread-nws3pa, not live; for the next update)
 
 No card automation change. Owner 12 Dec: play-side fixes go ahead. Game board on phones (board-layout.js PHONE): the four zone keys
