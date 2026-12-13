@@ -1495,10 +1495,16 @@ function runResolve(game, op, ask) {
     const plan = planMana(playerManaAvailability(player, game), mayPay.cost || '{0}', 0, { lifeAvailable: Math.max(0, Number(player.life || 0) - life) });
     const can = plan.ok && Number(player.life || 0) >= life && haveE >= energy;
     const what = [mayPay.cost, energy ? `${energy} energy (you will have ${haveE})` : '', life ? `${life} life` : ''].filter(Boolean).join(' and ');
+    // b119C: "Cumulative upkeep {W} or {U}": the other way to pay (costAlts), each its own option.
+    const alts = (mayPay.costAlts || []).map(c => ({ cost: c, plan: planMana(playerManaAvailability(player, game), c, 0, { lifeAvailable: Math.max(0, Number(player.life || 0) - life) }) }));
     const pay = ask('may-pay', () => ({ ...base, kind: 'choose-one', title: `${name} — pay ${what}?`, prompt: `${top.text || name}`,
-      options: [{ id: 'pay', label: `Pay ${what}`, disabled: !can, sub: can ? '' : 'You cannot pay this now.' }, { id: 'no', label: 'Don\u2019t pay' }] }));
+      options: [{ id: 'pay', label: `Pay ${what}`, disabled: !can, sub: can ? '' : 'You cannot pay this now.' }, ...alts.map((a, i) => ({ id: `pay-alt${i}`, label: `Pay ${a.cost}`, disabled: !a.plan.ok, sub: a.plan.ok ? '' : 'You cannot pay this now.' })), { id: 'no', label: 'Don\u2019t pay' }] }));
     if (pay === 'pay' && can) {
       commit(game, { type: 'pay-mana', playerId: player.playerId, payment: plan.chosen, lifeCost: life, label: `${player.displayName} pays ${what.replace(/ \(you will have \d+\)/, '')}.` });
+      bindings.mayPaid = true;
+    } else if (/^pay-alt\d+$/.test(String(pay)) && alts[Number(String(pay).slice(7))]?.plan.ok) {
+      const a = alts[Number(String(pay).slice(7))];
+      commit(game, { type: 'pay-mana', playerId: player.playerId, payment: a.plan.chosen, lifeCost: life, label: `${player.displayName} pays ${a.cost}.` });
       bindings.mayPaid = true;
     }
   }

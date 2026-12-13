@@ -4,6 +4,7 @@
 // New events sent by the game (each one line, where the thing happens):
 //   'energy-gained' (playerId, amount), 'library-shuffled' (playerId), 'evolved' (sourceId, controllerId),
 //   'dungeon-completed' (playerId, controllerId); 'spell-countered' now carries byControllerId.
+import { staticAutoB119C } from './effects-b119C.js';
 import { findAnyCard, refersToSelf } from './trigger-subject.js';
 import { staticAutoB117C } from './effects-b117C.js';   // b117C
 
@@ -187,6 +188,7 @@ const STATIC_COND = /^(?:there are \w+ or more cards in your graveyard|there are
 const KW = '(?:flying|first strike|double strike|deathtouch|haste|hexproof|indestructible|lifelink|menace|reach|trample|vigilance)', KWS = `${KW}(?:(?:, and |, | and )${KW})*`;
 export function staticAutoB116C(line) {
   const t = String(line || '').replace(/\([^()]*\)/g, '').trim();
+  if (staticAutoB119C(t)) return true;   // b119C: Aura "Threshold — Enchanted creature gets an additional …"
   if (staticAutoB117C(t)) return true;   // b117C: can't be blocked / can't attack or block unless / costs less if / can't cast unless / plain colour anthems
   if (new RegExp(`^Max speed — (?:This creature|~|[A-Z][^ ]*(?: [A-Z][^ ]*)*) (?:gets [+-]\\d+\\/[+-]\\d+(?: and has ${KWS})?|has ${KWS})\\.?$`).test(t)) return true;
   let m = t.match(/^(?:[A-Z][a-z]+(?: [a-z]+| \d+)? — )?(?:(?:All|Other) )?[A-Z][A-Za-z-]+?(?: creatures)?(?: you control)? get (?:an additional )?[+-]\d+\/[+-]\d+ as long as (.+?)\.?$/);

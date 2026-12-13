@@ -1,3 +1,4 @@
+import { b119cTriggerMatch, PROBE_VARIANTS_B119C, PROBE_EVENTS_B119C, sagaFinalTriggersB119C } from './effects-b119C.js';
 import { withOverlay } from './overlay.js';
 import { MANA_EXTRA_TEXT } from './mana-extras.js';
 import { catalogTriggerMatch, PROBE_EXTRA_EVENTS } from './triggers-catalog.js';
@@ -37,6 +38,8 @@ function sourceRows(game, event) {
       if (selfZoneWords(d).has('commandZone'))
         rows.push({ player: p, card: c, definition: d, zone: 'commandZone', lastKnown: false });
     }
+    // b119C: a card haunting a creature listens from exile for that creature dying.
+    if (event?.type === 'dies') for (const c of p.deck?.exile || []) if (c.haunting && c.haunting === event.sourceId) rows.push({ player: p, card: c, definition: defFor(game, c), zone: 'exile', lastKnown: false });
     // Suspended cards count down from exile.
     for (const c of p.deck?.exile || []) if (c.suspended && c.instanceId !== event?.sourceId) rows.push({ player: p, card: c, definition: defFor(game, c), zone: 'exile', lastKnown: false });
   }
@@ -223,6 +226,7 @@ function generalMatch(game, row, t, event) {
   { const c = b117cTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard }); if (c !== undefined) return c; }   // b117C
   { const c = b115cTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard }); if (c !== undefined) return c; }   // b115C
   { const c = b116cTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard }); if (c !== undefined) return c; }   // b116C
+  { const c = b119cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b119C
   switch (event.type) {
     case 'door-unlocked': {
       // Rooms (build 79): "When you unlock this door, …" — only the door that was unlocked (its own face's text).
@@ -340,6 +344,8 @@ function triggerMatches(game, row, ability, event) {
   if (/^(?:When|Whenever) .*\battacks alone\b/i.test(t) && !(event.type === 'attacks' && event.alone)) return false;   // b117A: "attacks alone" = the only creature declared as an attacker (flow.js sets event.alone)
   if (/^Whenever day becomes night or night becomes day$/i.test(t)) return event.type === 'day-night-changed';   // day and night (game/daynight.js)
   if (/^Whenever you cast a prepared spell$/i.test(t)) return event.type === 'spell-cast' && isYourEvent(row, event) && !!event.prepared;   // Codie, Ravenous Codex: a copy cast from a prepared creature (prepare.js)
+  // b119C: Haunt's "When this creature enters or the creature it haunts dies": the "dies" half is the haunted creature (keywordTriggersB119C), not this card.
+  if (/^When this creature enters or the creature it haunts dies$/i.test(t)) return triggerMatches(game, row, { ...ability, trigger: 'When this creature enters' }, event);
   // "When this creature enters and whenever …" (Inspired Skypainter, Layla Hassan): either half fires it.
   { const both = t.match(/^(When .+? enters(?: the battlefield)?) and ((?:whenever|at) .+)$/i);
     if (both) return triggerMatches(game, row, { ...ability, trigger: both[1] }, event) || triggerMatches(game, row, { ...ability, trigger: both[2].charAt(0).toUpperCase() + both[2].slice(1) }, event); }
@@ -645,7 +651,7 @@ export function collectTriggers(game, event) {
   const out = [];
   const seen = new Set();
   for (const row of sourceRows(game, event))
-    for (const ability of [...(row.zone === 'exile' && row.card.suspended && !row.lastKnown ? [] : parseTriggeredAbilities(row.definition)), ...keywordTriggers(game, row, event)]) {
+    for (const ability of [...(row.zone === 'exile' && (row.card.suspended || row.card.haunting) && !row.lastKnown ? [] : parseTriggeredAbilities(row.definition)), ...keywordTriggers(game, row, event)]) {
       if (!ability.builtin && !triggerMatches(game, row, ability, event))
         continue;
       // Phase 14 batch 2: "Whenever you discard one or more cards / one or more tokens you control enter / one or more creature cards are
@@ -841,6 +847,7 @@ function queueTriggersInner(game, event) {
       if (mad) { p.deck.graveyard.splice(i, 1); c.zone = 'exile'; c.madness = mad[1]; p.deck.exile.push(c); }
     }
   }
+  if (event?.type === 'lore-counter') sagaFinalTriggersB119C(game, event, e => queueTriggers(game, e));   // b119C
   const collected = [...dueDelayedTriggers(game, event), ...collectTriggers(game, event)];
   if (!collected.length)
     return collected;
@@ -866,7 +873,7 @@ export function resolveTrigger(game, trigger, bindings = {}) {
 const PROBE_EVENTS = ['door-unlocked', 'day-night-changed', 'library-searched', 'draw-step', 'damage-permanent', 'combat-damage-creature', 'attackers-declared', 'attacks', 'begin-combat', 'blocks', 'combat-damage-dealt', 'combat-damage-player', 'counter-added', 'damage-player', 'dies', 'discard', 'draw', 'end-combat', 'end-step', 'enters-battlefield', 'leaves-battlefield', 'life-gained', 'life-lost', 'precombat-main-start', 'sacrificed', 'spell-cast', 'tapped', 'token-created', 'upkeep'];
 const PROBE_TYPES = ['Creature — Human', 'Land', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Legendary Planeswalker', 'Artifact Creature — Golem', 'Creature — Elemental Dragon', 'Artifact — Equipment'];
 export function triggerCanFire(definition, ability) {
-  return probeTrigger(definition, ability, PROBE_TYPES, PROBE_EVENTS, [{}]) || probeTrigger(definition, ability, wideProbeTypes(ability), [...PROBE_EVENTS, ...PROBE_EXTRA_EVENTS, ...PROBE_EVENTS_B117C], [...WIDE_VARIANTS, ...PROBE_VARIANTS_B117C]);
+  return probeTrigger(definition, ability, PROBE_TYPES, PROBE_EVENTS, [{}]) || probeTrigger(definition, ability, wideProbeTypes(ability), [...PROBE_EVENTS, ...PROBE_EXTRA_EVENTS, ...PROBE_EVENTS_B117C, ...PROBE_EVENTS_B119C], [...WIDE_VARIANTS, ...PROBE_VARIANTS_B117C, ...PROBE_VARIANTS_B119C]);
 }
 // The wider probe: card types named in the trigger (Zombie, Forest, legendary, a big mana value …) and event details
 // the first probe leaves out (the other player dealt damage, the opponent's turn, a kicked or multicolored spell …).
