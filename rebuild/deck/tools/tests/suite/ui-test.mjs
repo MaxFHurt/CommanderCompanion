@@ -265,6 +265,7 @@ const gb = await page.evaluate(async () => { S.draft = null; S.gen = {cmd:'Capta
   const apexBox = !!M().querySelector('#gen-budget'); M().querySelector('[data-act="gen-tier"][data-v="budget"]').click();
   const inp = M().querySelector('#gen-budget'), own = M().querySelector('[data-act="gen-cmdown"]'); if (!inp || !own) return {apexBox, box:!!inp, own:!!own};
   inp.value = '40'; inp.dispatchEvent(new Event('change', {bubbles:true})); own.click(); const kept = (M().querySelector('#gen-budget') || {}).value, note = /commander[^.]*free|so is your commander/i.test(M().innerText);
+  for (let i = 0; i < 150 && M().querySelector('[data-act="gen-go"][disabled]'); i++) await new Promise(r => setTimeout(r, 200));   // Generate unlocks once the commander's play data is in
   M().querySelector('[data-act="gen-go"]').click(); await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 300 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200));
   const d = S.draft; if (!d) return {apexBox, box:true, own:true, draft:false};
   return {apexBox, box:true, own:true, kept, note, budget:d.budget, cost:deckCost(d, ownSet()), cards:d.cards.reduce((a, x) => a + x.q, 0)}; });
@@ -996,6 +997,24 @@ const b111 = await page.evaluate(async () => { const F = k => WHAT_BY[k].f, has 
   out.narrowed = names.length > 0 && names.every(n => F('treasure')(find(n))); S.search.what = ''; S.view = 'decks'; S.open = true; render(); return out; });
 T('UI-B111-01', 'Card search “What it does”: every filter finds its known cards and leaves out known non-matches; the menu narrows the results; each filter matches a sensible number of cards', !b111.bad.length && b111.sane && b111.menu && b111.narrowed, JSON.stringify(b111));
 } catch (e) { QUIET = false; T('UI-B111-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-CS-SET-01')) { try { if (SHARD) await RESET();
+// Card search Set filter (ideas/cssetfilter, owner approved 13 Dec): a set picked from the drop-down shows only cards printed in
+// it (reprints included, from the set's card list); the chip with × takes it off; Clear resets it.
+const cz = await page.evaluate(async () => { const out = {}, w = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = w.id; S.view = 'decks'; S.open = true; S.dsearch = null; S.tab = 'find'; render();
+  for (let i = 0; i < 100 && !S.setList; i++) { if (!i) ensureSets(); await new Promise(r => setTimeout(r, 100)); }
+  const f = dsState(); f.open = true; f.fit = false; csRedrawFilters('ds-'); csRefresh('ds-');
+  const shown = () => [...document.querySelectorAll('#ds-res .csw .card[data-n]')].map(e => find(e.dataset.n)).filter(Boolean);
+  const n0 = shown().length, t0 = csMatch(dsState(), w).total, sel = document.querySelector('#ds-set'); out.sel = sel && sel.tagName;
+  if (!sel) return out; const op = [...sel.options].find(o => o.value === 'msh') || [...sel.options].find(o => o.value); out.code = op.value;
+  sel.value = op.value; sel.dispatchEvent(new Event('change', {bubbles:true}));
+  for (let i = 0; i < 100 && !SETCARDS.has(out.code); i++) await new Promise(r => setTimeout(r, 100)); await new Promise(r => setTimeout(r, 300));
+  const L = shown(), S0 = SETCARDS.get(out.code) || new Set(); out.n = L.length; out.inSet = L.length > 0 && L.every(c => c.sc === out.code || S0.has(c._n)); out.fewer = csMatch(dsState(), w).total < t0;
+  out.chip = !!document.querySelector('[data-act="cs-chip"][data-v="sets|' + out.code + '|ds-"]');
+  document.querySelector('[data-act="cs-chip"][data-v="sets|' + out.code + '|ds-"]').click(); out.off = !dsState().sets.length && shown().length === n0;
+  S.dsearch = null; S.tab = 'list'; S.view = 'home'; render();
+  return out; });
+T('UI-CS-SET-01', 'Card search Set filter: a set from the drop-down shows only cards printed in it (reprints included); the × chip takes it off', cz.sel === 'SELECT' && cz.inSet && cz.fewer && cz.chip && cz.off, JSON.stringify(cz));
+} catch (e) { QUIET = false; T('UI-CS-SET-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-CS-01')) { try { if (SHARD) await RESET();
 // Card search tab (owner, 12 Dec 2026): an open deck has its own Card search tab; it starts on cards that fit the deck; the
 // type, job, keyword, color, mana value, rarity and hide-in-deck filters narrow it correctly; Add puts a card in the deck.
@@ -1824,7 +1843,7 @@ const lf = await page.evaluate(async () => { const out = {}, wait = ms => new Pr
   S.profile.decks = S.profile.decks.filter(x => x !== nd); S.view = 'home'; render(); return out; });
 T('UI-LEFT-01', 'Build panel only builds: settings, Stay on theme, Regenerate upgrades / whole deck; spend sliders on the Upgrades tab; name and tags on the Decklist tab; an empty deck offers Generate this deck', lf.theme && lf.noSpend && lf.noName && lf.regen && lf.upSliders && lf.listName && lf.first, JSON.stringify(lf));
 } catch (e) { QUIET = false; T('UI-LEFT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
-if (RUN('UI-PLAN-02')) { try { if (SHARD) await RESET();
+if (RUN('UI-PLAN-04')) { try { if (SHARD) await RESET();
 // Owner, 13 Dec ("If a player shifts a theme, a deck should pick up on this and notify the player of emerging game plans and show
 // them options to lean into it or remove the non gameplan cards"): 14 cards of a plan the deck doesn't name go in; the Upgrades
 // tab shows New game plan; Lean into it adds the plan and lists the off-plan cards; Cut all cuts them; Not now hides the alert
@@ -1841,8 +1860,8 @@ const ps = await page.evaluate(async () => { const out = {}, wait = ms => new Pr
   if (offN) { handleAct('plan-cut-all'); out.cut = d.cards.length === n0 - offN; } else out.cut = true;
   $('#modal').hidden = true; render(); await wait(50); out.cleared = !document.querySelector('#plan-shift [data-act="plan-lean"]');
   S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
-T('UI-PLAN-02', 'Emerging game plan: no alert on a fresh deck; after 14 cards of a new plan, New game plan offers Lean into it; leaning adds the plan, lists the off-plan cards and Cut all cuts them', ps.quiet && ps.box && ps.aim && ps.modal && ps.cut && ps.cleared, JSON.stringify(ps));
-} catch (e) { QUIET = false; T('UI-PLAN-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+T('UI-PLAN-04', 'Emerging game plan: no alert on a fresh deck; after 14 cards of a new plan, New game plan offers Lean into it; leaning adds the plan, lists the off-plan cards and Cut all cuts them', ps.quiet && ps.box && ps.aim && ps.modal && ps.cut && ps.cleared, JSON.stringify(ps));
+} catch (e) { QUIET = false; T('UI-PLAN-04', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-THEME-03')) { try { if (SHARD) await RESET();
 // Owner, 13 Dec: Stay on theme's five notches lock the upgrade picks: Creatures on theme, every creature pick fits the theme; On
 // theme, every non-land pick does (Sol Ring and Arcane Signet excepted)
@@ -2405,7 +2424,7 @@ T('UI-V4-NAV-01', 'V4 Phase 11: top bar names match the app home; the old Deck B
 if (RUN('UI-V4-CART-01')) { try { if (SHARD) await RESET();
 // V4 Buy List (owner, 6 Dec): the per-slot options are labelled Compare Options; Export Confirmed Purchases gives Mass Entry lines
 // for the confirmed cards only, owned copies subtracted once across the chosen decks (owner's acceptance test, Sol Ring)
-const cv = await page.evaluate(async () => { const out = {}, D = S.profile.decks.slice(0, 2), keep = D.map(d => JSON.stringify([d.cards, d.want || null, d.buySnap || null])), L0 = JSON.stringify(lib()), sel0 = S.buySel;
+const cv = await page.evaluate(async () => { const out = {}, D = S.profile.decks.filter(d => d.src !== 'generated' && d.commander && d.cards.filter(e => !isBasic(e.n)).length > 20).slice(0, 2),   /* the sample decks: tests before this one may put generated decks first */ keep = D.map(d => JSON.stringify([d.cards, d.want || null, d.buySnap || null])), L0 = JSON.stringify(lib()), sel0 = S.buySel;
   D.forEach(d => { if (!entryOf(d, 'Sol Ring')) d.cards.push({n: 'Sol Ring', q: 1}); d.want = [{n: 'Sol Ring', q: 1, from: 'lack'}]; });
   const [x1, x2] = LIB.filter(c => !c.ci.length && !tags(c).land && legalIn(c, 'commander') && !D.some(d => hasCard(d, c.n)) && !lib()[c.n] && c.r && c.r < 3000).slice(0, 2).map(c => c.n);   // the two swap options: in neither deck, not owned
   D[1].want.push({n: x1, q: 1, pid: 'x', ps: 'Commander Masters', psc: 'cmm', pcn: '378'});
@@ -2574,6 +2593,23 @@ const a3 = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
   return o; });
 T('UI-V4-ARCH-03', 'V4 Deck Architect Advanced: a required Marvel rule for creatures, priorities, Maximize All, combos Off, bracket and a left-out card all reach the contract; the built deck keeps them', a3.adv && /marvel/.test(a3.row) && a3.prio === 3 && a3.max && a3.exc === 'Arcane Signet' && a3.sum && a3.open && a3.changed && a3.kept && a3.cre > 0 && !a3.offU.length && !a3.signet && a3.size === 99, JSON.stringify(a3));
 } catch (e) { QUIET = false; T('UI-V4-ARCH-03', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-SHAPE-01')) { try { if (SHARD) await RESET();
+// Deck shape on the main panel (owner 13 Dec, bold Apex design): four sliders, each setting its two Advanced priorities; a pair
+// set apart under Advanced shows their average.
+const sh = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1;
+  try {
+    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), click = s => { const e = q(s); if (e) e.click(); return !!e; };
+    o.four = ['focus', 'speed', 'interaction', 'flow'].every(id => !!q('#arch [data-act="arch-main"][data-vals*="' + id + ':0"]'));
+    o.mainOutside = !!q('#arch [data-act="arch-main"]') && !q('#arch-adv [data-act="arch-main"]');
+    handleAct('arch-main', 'speed:4'); const P = S.gen.k.priorities; o.speed = P.speed === 4 && P.manaEfficiency === 4;
+    handleAct('arch-main', 'focus:0'); o.focus = S.gen.k.priorities.deckSynergy === 0 && S.gen.k.priorities.cmdSynergy === 0;
+    handleAct('arch-prio', 'manaEfficiency:2'); const sl = q('[data-act="arch-main"][data-vals*="speed:0"]'); o.avg = sl ? +sl.value : -1;
+    o.custom = S.gen.k.preset === 'custom';
+  } finally { UP.arch = up0; S.gen = {}; S.draft = null; S.view = 'home'; render(); }
+  return o; });
+T('UI-V4-SHAPE-01', 'Deck shape sliders on the main panel set their two priorities each (Speed 4 = speed and mana efficiency 4); a pair set apart shows the average', sh.four && sh.mainOutside && sh.speed && sh.focus && sh.avg === 3 && sh.custom, JSON.stringify(sh));
+} catch (e) { QUIET = false; T('UI-V4-SHAPE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-ARCH-04')) { try { if (SHARD) await RESET();
 // V4 Deck Architect presets of the player's own: save the settings under a name, start from them again, rename, duplicate,
 // delete; they are kept in the saved profile (presets, profile version 2) and hold no commander or card lists.

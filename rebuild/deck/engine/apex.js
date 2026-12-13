@@ -37,7 +37,7 @@ function gpT(d, p) {
 }
 // What of the sliders the memoised card score depends on (upgrades.js baseScore key): '' when nothing is moved.
 function gpSig(d) {
-  const e = geSig(d);
+  const e = geSig(d) + (d && d.planDepth ? '#p' + d.planDepth : ''); // planfit.js: the all-in variant weighs plan cards more
   if (!gpOn(d)) return e;
   const s = ARCH_PRIOS.map(p => gpLevel(d, p)).join('');
   return (s === '222222222222' ? '' : s) + e;
@@ -148,6 +148,8 @@ const GC_MAX = 3; // most cards a wanted combo may add
 function gcWanted(d) {
   const k = d.contract;
   if (!UP.gCombo || !k || k.v !== 2 || !k.combos || k.combos.mode !== 'wanted' || d.format !== 'commander') return null;
+  const bl = gbLimit(d);
+  if (bl && bl.b <= 2) return null; // brackets 1-2 play no two-card winning combo
   if (typeof COMBOS === 'undefined' || !COMBOS.list || !COMBOS.list.length) return null;
   const ctx = ctxOf(d),
     id = ctx.ident,
@@ -157,6 +159,10 @@ function gcWanted(d) {
     dis = new Set((d.dismissed || []).map(keyOf)),
     req = new Set((k.required || []).map(norm)),
     okPiece = c => !!c && legalIn(c, 'commander') && c.ci.every(z => id.includes(z)) && !dis.has(c._k) && !isBasic(c.n) && (ctx.cap === Infinity || underCap(c.p, d.tier || 'budget')) && mustOk(c, d);
+  const b = k.budget,
+    own = b && b.measure === 'value' ? new Set() : typeof ARCH_OWN !== 'undefined' && ARCH_OWN ? ARCH_OWN : new Set(),
+    tol = b && b.adherence === 'strict' ? 0 : b && b.tolerance != null ? +b.tolerance : 0.1,
+    room = b && b.limit === 'total' && +b.total > 0 ? Math.max(0, +b.total * (1 + tol) - deckCost(Object.assign({}, d, {budget: {total: +b.total, cmdOwned: b.measure !== 'value' && !!b.commanderOwned}}), own)) : null;
   let best = null;
   for (const x of COMBOS.list) {
     if (!x.win || !x.ci.split('').every(z => z === 'C' || id.includes(z))) continue;
@@ -165,6 +171,9 @@ function gcWanted(d) {
     if (best && (miss.length > best.miss.length || (miss.length === best.miss.length && (x.decks || 0) <= (best.x.decks || 0)))) continue;
     const cs = miss.map(q => find(x.names[x.keys.indexOf(q)]));
     if (!cs.every(okPiece)) continue;
+    // a total budget: the pieces must fit in what is left of it (they replace the cheapest spells, so this is careful), never
+    // leaving the budget step to cut a piece back out
+    if (room != null && cs.reduce((a, c) => a + (own.has(c._n) ? 0 : c.p || 0), 0) > room) continue;
     best = {x, miss, cs};
   }
   if (!best) return null;
@@ -388,6 +397,8 @@ function apexCandidates(d) {
     },
     alts = so.filter(x => x.strength >= 3).map(x => x.key).concat(themes, so.filter(x => x.strength === 2).slice(0, 2).map(x => x.key), det).filter((a, i, l) => l.indexOf(a) === i && a !== base[0]);
   add(base, chosen ? 'yours' : 'lead');
+  // planfit.js (UP.apexPlan): the player's own strategy built in more ways inside the blueprint
+  if (typeof apexPlanVariants === 'function') apexPlanVariants(d, base).forEach(v => out.length < max - 1 && out.push(Object.assign(v, {id: out.length, fit: out[0].fit})));
   if (alts[0]) add([alts[0]].concat(base.filter(b => b !== alts[0])), 'other');
   if (alts[1]) add([alts[1]].concat(base.filter(b => b !== alts[1])), 'other');
   if (alts.length >= 2) add([alts[0], alts[1]].concat(base), 'other');
@@ -396,12 +407,13 @@ function apexCandidates(d) {
   return out.slice(0, max);
 }
 // One candidate: the same deck settings and contract with that strategy leading, built as a Guided build (no search inside).
-function apexBuild(nd, cand, seeds, ownOnly, ownAll, fill) {
+function apexBuild(nd, cand, seeds, ownOnly, ownAll, fill, plain) {
   const d = JSON.parse(JSON.stringify(nd));
   d.aims = cand.aims.slice();
   d.aimLocked = true; // the candidate's strategy is the brief: nothing re-reads the themes while it builds
   d.apexCand = cand.id + 1;
   d.cards = (nd.cards || []).map(e => Object.assign({}, e));
+  if (typeof apexApplyCand === 'function') apexApplyCand(d, cand, plain);
   genDeck(d, seeds, ownOnly, ownAll, fill);
   d.aimLocked = !!nd.aimLocked;
   return d;
@@ -428,7 +440,8 @@ function apexNeutral(d) {
     if (win.routes.length === 1 && win.ok) routes = 70; // one route and the tutors to find it
   } catch (e) {}
   const total = APEX_W.power * power + APEX_W.mana * mana + APEX_W.routes * routes;
-  return {total: +total.toFixed(2), power: +power.toFixed(1), mana: +mana.toFixed(1), routes, ways: win ? win.routes.map(r => r.kind) : []};
+  const r = {total: +total.toFixed(2), power: +power.toFixed(1), mana: +mana.toFixed(1), routes, ways: win ? win.routes.map(r => r.kind) : []};
+  return typeof apexPlanOn === 'function' && apexPlanOn() ? apexPlanTotal(d, r) : r;
 }
 // A candidate may stand only if it is a whole, rule-following deck: full size, no card against the contract's hard rules,
 // inside a strict budget, the critical staples in (unless the deck's own rules exclude them), required cards in.
@@ -477,6 +490,8 @@ function apexShortlist(rows) {
   const ok = rows.filter(r => r.valid.ok).sort((x, y) => y.rank - x.rank || x.cand.id - y.cand.id),
     mine = ok.find(r => r.cand.kind === 'yours');
   if (!ok.length) return {a: null, b: null, rows: ok};
+  const pv = mine && typeof apexPlanShortlist === 'function' ? apexPlanShortlist(ok) : null;
+  if (pv) return pv;
   if (mine) return {a: mine, b: ok.find(r => r !== mine) || null, rows: ok};
   // Today's deck (the leading strategy) is the holder: it gives way only to a clear result in the games, never to a small
   // edge in the reading alone (7 Dec: the games gave no clear answer for 5 of 8 commanders, and the first-ranked deck then
@@ -495,8 +510,9 @@ function apexShortlist(rows) {
 // chose is never replaced: the other deck is offered instead (ui/apex.js). Returns 'a' | 'b'.
 const APEX_EDGE = 2;
 function apexDecide(S2, verdict) {
-  if (!S2.b || S2.play === false || S2.a.cand.kind === 'yours' || verdict === 'a') return 'a';
+  if (!S2.b || S2.play === false || (S2.a.cand.kind === 'yours' && !S2.plan) || verdict === 'a') return 'a';
   if (verdict === 'b') return 'b';
+  if (S2.plan) return 'a'; // planfit.js: another build of the player's strategy takes over only on a clear result in the games
   return S2.b.rank - S2.a.rank >= APEX_EDGE && (S2.b.cand.fit || 0) >= (S2.a.cand.fit || 0) ? 'b' : 'a';
 }
 // The games stage. Two shortlisted decks sit at one table (the page fills the other seats with built-in precons), seats

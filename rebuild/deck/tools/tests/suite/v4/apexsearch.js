@@ -33,12 +33,12 @@ const names = d => new Set(d.cards.map(e => e.n));
       const d = {id:'g', name:'g', format:'commander', commander:'', tier:'apex', aims:[], tribe:'', colors:[], aimLocked:false, cards:[], dismissed:[], auto:'commander'}; setCommander(d, __n);
       d.contract = archNew(__preset); if (__chosen) d.aimLocked = true;
       const want = apexWanted(d), cands = apexCandidates(d), rows = [];
-      for (const cand of cands) { const t = Date.now(), x = apexBuild(d, cand, [], false, new Set(), 'apex'); let fin = null;
+      for (const cand of cands) { const t = Date.now(), x = apexBuild(d, cand, [], false, new Set(), 'apex', rows[0] && rows[0].cand.kind === 'yours' && !rows[0].cand.mod ? rows[0].d : null); let fin = null;
         if (!__noedh) { try { fin = strFinish(x, 'apex', new Set()); } catch (e) { fin = 'ERR ' + e; } }
         let seen = null; try { seen = evaluateDeck(x, {games: 300, apex: apexRef(x), str: strengthOn(x)}).total; } catch (e) { seen = 'ERR ' + e; }
         rows.push({cand, d: x, fin, seen, neutral: apexNeutral(x), valid: apexValid(x, null), ms: Date.now() - t}); }
       const S = apexShortlist(rows);
-      return JSON.stringify({want, rows, a: S.a ? S.a.cand.id : null, b: S.b && S.play !== false ? S.b.cand.id : null}); })()`));
+      return JSON.stringify({want, rows, plan: !!S.plan, a: S.a ? S.a.cand.id : null, b: S.b && S.play !== false ? S.b.cand.id : null}); })()`));
     console.log('\n' + n + (NOEDH ? ' (no play data)' : ' (play data)') + '  wanted ' + R.want + '  ' + Math.round((Date.now() - t0) / 1000) + ' s');
     const base = R.rows[0];
     R.rows.forEach(r => console.log('  ' + String(r.cand.id) + (r.cand.id === R.a ? ' A' : r.cand.id === R.b ? ' B' : '  ') + ' ' + r.cand.kind.padEnd(5) + ' ' + r.cand.label.slice(0, 46).padEnd(46) + ' fit ' + r.cand.fit + ' rank ' + String(r.rank).padStart(6) + ' neutral ' + String(r.neutral.total).padStart(6) +
@@ -62,9 +62,9 @@ const names = d => new Set(d.cards.map(e => e.n));
     if (process.env.JUDGE && R.a != null && R.b != null) { X.__a = R.rows.find(r => r.cand.id === R.a).d; X.__b = R.rows.find(r => r.cand.id === R.b).d; X.__g = +process.env.JUDGE;
       const jv = JSON.parse(run('JSON.stringify((v => ({verdict: v.verdict, wonA: v.wonA, wonB: v.wonB, tie: v.tie, diff: v.diff}))(judgeVerdict(judgeGames(__a, __g, 1), judgeGames(__b, __g, 1))))'));
       games = Object.assign({n: X.__g, judge: true}, jv); console.log('  judge A vs B: ' + JSON.stringify(games)); }
-    if (R.a != null) { const pick = r => r && {rank: r.rank, cand: r.cand}; X.__s2 = {a: pick(R.rows.find(r => r.cand.id === R.a)), b: pick(R.rows.find(r => r.cand.id === R.b))}; X.__v = games ? games.verdict : '';
+    if (R.a != null) { const pick = r => r && {rank: r.rank, cand: r.cand}; X.__s2 = {a: pick(R.rows.find(r => r.cand.id === R.a)), b: pick(R.rows.find(r => r.cand.id === R.b)), plan: R.plan}; X.__v = games ? games.verdict : '';
       const w = run('apexDecide(__s2, __v)'), k = X.__s2[w]; R.kept = k.cand.id;
       console.log('  kept: ' + k.cand.id + ' ' + k.cand.label + (k.cand.id === 0 ? '  (today\'s deck)' : '  (replaces today\'s deck)')); }
-    if (OUT) fs.appendFileSync(OUT, JSON.stringify({cmd: n, noedh: NOEDH, want: R.want, a: R.a, b: R.b, games, rows: R.rows.map(r => ({cand: r.cand, fin: r.fin, seen: r.seen, neutral: r.neutral, valid: r.valid, ms: r.ms, cards: r.d.cards.map(e => [e.n, e.q])}))}) + '\n');
+    if (OUT) fs.appendFileSync(OUT, JSON.stringify({cmd: n, noedh: NOEDH, want: R.want, a: R.a, b: R.b, kept: R.kept, games, rows: R.rows.map(r => ({cand: r.cand, fin: r.fin, seen: r.seen, neutral: r.neutral, valid: r.valid, ms: r.ms, cards: r.d.cards.map(e => [e.n, e.q])}))}) + '\n');
   }
 })().catch(e => { console.error(e); process.exit(1); });

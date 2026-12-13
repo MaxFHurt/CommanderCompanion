@@ -246,7 +246,7 @@ function baseScoreRaw(c, d, ctx, CARDS) {
     // UP.planSide (idea planside): without play data, a card doing only the plan job the commander does itself counts less
     if (m && UP.planSide && thinE && isPlanAim(a) && ctx.cmd && typeof planSideFam === 'function' && planSideCapped(c, planSideFam(ctx.cmd, a))) m *= UP.planSide;
     if (m) {
-      s += gDS * kA * AIM_K * (AIM_W[i] || 1) * m;
+      s += gDS * (i === 0 && d.planDepth ? d.planDepth : 1) * kA * AIM_K * (AIM_W[i] || 1) * m; // planDepth (planfit.js): the all-in build weighs the lead strategy more
       if (m >= 0.7) {
         hit = true;
         // reason text only: a theme-page label needs the card itself to do that (ownAim); the score above is unchanged
@@ -1637,6 +1637,7 @@ function* scoreCheckG(d, R, o) {
       pcs = [];
     R.paths = R.paths
       .filter(L => {
+        if (Object.values(L.opts).some(p => p && p.held)) return true; // an alternative the player chose stays in its row (See alternatives)
         const v = ex(L);
         if (v >= scoreFloor()) return true;
         if (pcRow(L)) {
@@ -2258,6 +2259,8 @@ const UP = {
   apexSearch: 4, // V4 Phase 05 steps 4-6 (engine/apex.js): an Apex build tries up to this many strategies and keeps the strongest (4 in the design); 0 = one build, as before
   apexJudge: 400, // (owner, 7 Dec: "Quick test games") idea practicejudge (engine/judge.js): the Apex search's two finalists are compared over this many quick solo games each instead of 12 full practice games; 0 = full practice games, as the owner chose on 7 Dec
   gPrio: 1, // V4 Phase 05 step 1 (engine/apex.js): the Deck Architect's priority sliders move the build; 0 = stored but not read, as before
+  apexPlan: 0, // (owner approved the design 13 Dec, "plan scoring first"; off until measured) engine/planfit.js: the Apex search also reads how well each build does its own plan (density, both sides stocked, signature payoffs, engines) and builds the player's chosen strategy all-in and with a combo too; 0 = as before
+  labFix: 1, // ON (owner chose "Switch them on", 13 Dec 08:21Z; audit 56% -> 62% of key cards, 4 of 16 test decks change) (owner 13 Dec: labels must not hide a strategy's key cards) library.js tags: X spells, cheap cantrips/rituals, cards naming Auras/Equipment, taxes on opponents and creatures for two or less get their strategy label (v4/labelaudit.js); 0 = as before
   stratPay: 2, // strength of a commander that repeatedly pays off its own deck's cards (3 would lead the aims: measured 6 Dec, Tatyova and Kozilek lost players' agreement with play data; 2 = only engines and grants lead)
   ledCard: 3, // ledger rates in mana: a card in hand, a token, 1 life, a turn a recast creature cannot attack or block (owner approved as starting points, 6 Dec)
   ledTok: 1.2,

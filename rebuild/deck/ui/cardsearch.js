@@ -38,7 +38,7 @@ function csKw(c) {
 function csState(f) {
   if (!f.types) f.types = f.type ? [f.type] : [];
   if (!f.colors) f.colors = f.color ? [f.color] : [];
-  ['jobs', 'kw', 'rar'].forEach(k => {
+  ['jobs', 'kw', 'rar', 'sets'].forEach(k => {
     if (!Array.isArray(f[k])) f[k] = [];
   });
   if (f.cmode == null) f.cmode = 'incl';
@@ -51,7 +51,7 @@ function dsState() {
   return csState(S.dsearch);
 }
 const csCount = (f, deck) =>
-  f.types.length + (f.sub ? 1 : 0) + f.colors.length + f.jobs.length + f.kw.length + f.rar.length +
+  f.types.length + (f.sub ? 1 : 0) + f.colors.length + (f.sets || []).length + f.jobs.length + f.kw.length + f.rar.length +
   ['theme', 'what', 'mv0', 'mv1', 'max', 'gc'].filter(k => f[k]).length + (f.own ? 1 : 0) + (f.isnew ? 1 : 0) +
   (deck ? 0 : f.fmt ? 1 : 0); // a deck's Fits / Hide in deck are its starting point, not extra filters
 function csNewSince() {
@@ -81,6 +81,10 @@ function csMatch(f, d) {
     what = f.what && WHAT_BY[f.what] ? WHAT_BY[f.what].f : null,
     own = f.own ? ownSet() : null,
     since = f.isnew ? csNewSince() : '',
+    // Set filter (ideas/cssetfilter, owner approved 13 Dec): every card printed in any chosen set, reprints included, from each
+    // set's card list (Scryfall, cached; library.js loadSetCards). A list still loading lets nothing through until it arrives.
+    sets = (f.sets || []).map(code => SETCARDS.get(code) || new Set()),
+    setCodes = f.sets || [],
     inDeck = d && f.hideIn ? new Set(d.cards.map(e => norm(e.n)).concat([d.commander, d.partner].filter(Boolean).map(norm))) : null;
   const ok = c => {
     if (col.length) {
@@ -105,6 +109,7 @@ function csMatch(f, d) {
     if (own && !own.has(c._n)) return false;
     if (since && !(c.nw && c.nw >= since)) return false;
     if (inDeck && inDeck.has(c._n)) return false;
+    if (setCodes.length && !setCodes.some((code, i) => c.sc === code || sets[i].has(c._n))) return false;
     if (jobs.length) {
       const R = tags(c).roles;
       if (!jobs.some(j => R.has(j))) return false;
@@ -196,6 +201,20 @@ function csFiltersHtml(f, p, d) {
     'Price and rarity',
     '<select id="' + p + 'max" aria-label="Price">' + opt('', 'Any price', f.max) + CS_PRICE.map(([v, l]) => opt(v, l, f.max)).join('') + '</select>' +
       CS_RAR.map(([k, l]) => chip('rar', k, l, f.rar.includes(k))).join('')
+  );
+  // sets: chosen ones as chips with ×, the rest in a drop-down grouped by year (owner, 13 Dec: drop-downs outside deck generation)
+  if (!S.setList && !S.setErr && !csFiltersHtml.wait)
+    csFiltersHtml.wait = Promise.resolve(ensureSets()).then(() => {
+      csFiltersHtml.wait = null;
+      if (S.setList) csRedrawFilters(p);
+    });
+  h += grp(
+    'Sets <small>any of, reprints included</small>',
+    f.sets.map(code => '<button class="btn sm cschip" data-act="cs-chip" data-v="sets|' + esc(code) + '|' + p + '" aria-pressed="true">' + esc(setName(code)) + ' ×</button>').join('') +
+      (S.setList
+        ? '<select id="' + p + 'set" aria-label="Add a set"><option value="">+ Add a set…</option>' + setOptionsHtml(f.sets).replace(/value="[^"]*\(([A-Z0-9]+)\)"/g, (m, c) => 'value="' + c.toLowerCase() + '"') + '</select>'
+        : '<span class="note">' + (S.setErr ? 'The set list could not be loaded.' : 'Loading the set list…') + '</span>') +
+      (f.sets.some(code => !SETCARDS.has(code)) ? '<span class="note">Loading the set’s cards…</span>' : '')
   );
   h += grp(
     'More',
@@ -296,7 +315,7 @@ function csAct(act, v, n) {
   }
   if (act === 'cs-clear') {
     const f = csOf(v);
-    Object.assign(f, {types: [], sub: '', colors: [], cmode: 'incl', jobs: [], kw: [], rar: [], theme: '', what: '', mv0: '', mv1: '', max: '', gc: '', own: false, isnew: false, type: '', color: ''});
+    Object.assign(f, {sets: [], types: [], sub: '', colors: [], cmode: 'incl', jobs: [], kw: [], rar: [], theme: '', what: '', mv0: '', mv1: '', max: '', gc: '', own: false, isnew: false, type: '', color: ''});
     if (v === 's-') f.fmt = '';
     else Object.assign(f, {fit: true, hideIn: true});
     csRedrawFilters(v);
@@ -334,6 +353,21 @@ function csInput(t) {
   return true;
 }
 function csChange(t) {
+  const sm = /^(ds-|s-)set$/.exec(t.id || '');
+  if (sm) {
+    const f = csOf(sm[1]),
+      code = t.value;
+    if (code && !f.sets.includes(code)) {
+      f.sets.push(code);
+      Promise.resolve(loadSetCards([code])).then(() => {
+        csRedrawFilters(sm[1]);
+        csRefresh(sm[1]);
+      });
+    }
+    csRedrawFilters(sm[1]);
+    csRefresh(sm[1]);
+    return true;
+  }
   const m = /^(ds-|s-)(sort|cmode|theme|what|mv0|mv1|max|gc|fmt)$/.exec(t.id || '');
   if (!m) return false;
   csOf(m[1])[m[2]] = t.value;

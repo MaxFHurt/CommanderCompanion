@@ -268,6 +268,21 @@ function tags(c) {
           ? 0.5
           : 0;
   }
+  // UP.labFix (owner 13 Dec: "make sure cards are labeled correctly"; v4/labelaudit.js against EDHREC's key cards per strategy):
+  // the card itself is the strategy, not only a card that cares about it
+  if (UP.labFix && !land) {
+    const up = (k, v) => k in th && (th[k] = Math.max(th[k] || 0, v));
+    // an X spell is an X-spells card (Hydroid Krasis, Exsanguinate: 5% of the key cards were labelled)
+    if (/\{X\}/.test(String(c.m || '').split(' // ')[0])) up('xspells', 0.7);
+    // a cheap cantrip, looter or ritual is a spellslinger card (Brainstorm, Ponder, Opt, Frantic Search, Dark Ritual)
+    if (/^(?:Instant|Sorcery)/.test(t) && c.cmc <= 2 && /\bdraws? (?:a|two|three) cards?|\bscry \d|\bsurveil \d|look at the top|^add \{[WUBRGC]\}\{[WUBRGC]\}/im.test(o)) up('spells', 0.7);
+    // a card that names Auras or Equipment is a voltron card (Sram, Stoneforge Mystic, Puresteel Paladin)
+    if (/\b(?:Auras?|Equipment)\b(?! you don't control)/.test(o)) up('voltron', 0.7);
+    // a tax on opponents is a stax card (Rhystic Study, Smothering Tithe, Esper Sentinel)
+    if (/\bunless (?:that player|they|its controller|their controller|he or she) pays?\b/i.test(o)) up('stax', 0.7);
+    // a creature for two or less is a small-creatures card (Mother of Runes, Selfless Spirit, Spectral Sailor)
+    if (/Creature/.test(t) && c.cmc <= 2 && !/\{X\}/.test(c.m || '')) up('weenies', 0.7);
+  }
   for (const k in KW_RE)
     if (
       th[k] !== 1 &&

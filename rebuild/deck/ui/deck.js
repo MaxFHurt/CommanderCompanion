@@ -1976,6 +1976,8 @@ function genStratSoon(c) {
   if (!c || UP.arch || S.gen.mech.length) return;
   edhAimsFor(c).then(aims => {
     const el = $('#gen-strat');
+    // the play data this started loading greys Generate while it loads (a re-render meanwhile): unlock it once it is in
+    if (el && S.gen.cmd === c.n && EDH.state !== 'loading' && $('#modal [data-act="gen-go"][disabled]')) return openGenerate();
     if (!aims.length || !el || S.gen.cmd !== c.n || S.gen.mech.length) return;
     el.innerHTML = aims.map(a => '<span class="chip gold">' + esc(aimLabel(a, detectStrategy(c).tribe)) + '</span>').join('');
   });

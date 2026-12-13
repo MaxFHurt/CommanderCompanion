@@ -270,7 +270,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 ## Where it stands
 
-- **Live build:** 1.0.0-rebuild.130 = **version 1.0.1** (Deck Builder 1.0.1, build 232). Before: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
+- **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
 - **Whole catalog:** 25,131 of 32,309 (about 78%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 8, branch, not live; live 1.0.1 has 24,634). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
@@ -299,6 +299,17 @@ The complete roadmap of every open change across the app is `ROADMAP.md`.
 - Still by hand: Banding, Haunt, Assist, Forecast, Clockspinning, Herald of Leshrac's upkeep, and most of the long tail.
 
 ## Log
+
+### Build 131 = Version 1.0.2 — 13 Dec 2026 (app 1.0.0-rebuild.131; Deck Builder 1.0.2, build 233): everything finished since 1.0.1, shipped together (owner, 13 Dec 03:27Z: "Ship it all together so it can be tested together"; 08:24Z "It should all ship together as one release")
+- Deck Builder redesign (PR 5, claude/project-thread-tu7sw1) with the owner's 13 Dec asks: per-card Review tab stays removed; Stay on theme has 5 notches (Best overall, Lean on theme, Creatures on theme, Mostly on theme, On theme) and steers builds and upgrades (staples, lands and health fixes may come from outside the theme); empty slots show on the Upgrades tab with 3+ options each; the left Build panel only generates or regenerates; emerging game plan alert (lean into it or cut off-plan cards).
+- 1.0.2 optimize (claude/project-thread-dc8j2u): service worker cache-first, smaller install (12.8 -> 8.3 MB, WebP images), always-on settings folded in; Phase 15 board and Table Tracker fixes.
+- Mechanics, combos and sets (claude/project-thread-oai9zi): up to five mechanics, combo steering, set chips and drop-down; combos Wanted by default.
+- Bold Apex decks (claude/project-thread-pxm91t): label fixes (UP.labFix on), Deck shape sliders, Apex plan function (planfit.js).
+- Cross-save sync (open pulls, close saves, combine on sign-in).
+- Phase 14 card rules batches 5-7 (claude/project-thread-049nky): 24,634 -> 25,032 automatic of 32,309. casting.js pays coloured symbols as generic with an any-mana permission.
+- Shown version kept in one place (ideas/versionlabel: release.sh writes SHOWN_VERSION, boot.js reads window.VERSION, tools/versioncheck.sh in build.sh); the 298 MB visual-handoff zips left the repo (ideas/repozips; copies in the project files).
+- Full-run fixes (179ee18): ? buttons and Upgrade sliders 36 px; plan-facts.js rebuilt; a chosen alternative keeps its Upgrades row at every theme level; decks from before the slider start at Lean on theme; the old Generate window unlocks Generate after loading play data; test fixes (UI-V4-CART-01 sample decks, UI-PLAN-04 renamed from a duplicate UI-PLAN-02).
+- **Tests** (one full run on cf02678, suites.sh): node suites all pass, soak 40 x3 0 problems; align_check ok, game_ui 42/42, flows_ui 33/34 (known), bot_ui 16/16, mats_ui 32/32, net_ui 30/30, online_ui 44/44, accounts_ui 57/57, offline_ui 5/5, pair_ui 5/5, challenge_ui 13/13, tracker_test 41/41, tracker_net_ui 44/44; Deck Builder accept 39/0, semantics 61/2 (known), cisweep 0, edge throws 0, UI 160/6 -> all 6 fixed or passing alone (UI-ASYNC-01 known flake); devices_ui 654/679 -> 679/679 after the tap-size fix. Gate on 179ee18 PASS (engine 63/0, gameplay 7/0, UI 62/0). Playtest: Atraxa Apex, Edgar Markov Mid On theme, Korvold Budget, Captain America Best overall: 99 cards, Sol Ring kept, no health problems, under tier caps, every deck tab opens, no page errors.
 
 ### Build 130 = Version 1.0.1 — 12 Dec 2026 (app 1.0.0-rebuild.130; Deck Builder 1.0.1, build 232): everything finished since 1.0 (owner, 12 Dec: "Everything completed should be live")
 - Card search tab in each deck with filters, same panel on the top-bar Card Search (branch claude/project-thread-rkftla, 6098139).

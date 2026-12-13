@@ -321,3 +321,7 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - Both devices changed while one was offline: opening either combines them (decks from both kept); no "Which profile to keep?" box.
 - Sign in on a device that has its own save: notice "profiles are combined" with an Undo button (top of the screen, tappable); Undo puts the device's own save back.
 - Settings → Account: status line under the email, Sync now button; offline it reads "Offline: saves when you are back online".
+
+## 1.0.2 (13 Dec)
+- Deck Builder ? (explain) buttons and the Upgrade settings sliders are 36 px tall on iPhone 15 Pro (both ways) and iPhone SE 3rd gen (devices_ui db-upgrades, db-build-stats, db-health-popup): 679/679.
+- Build panel: Stay on theme slider with 5 notches above Regenerate; Upgrades tab: spend and most-a-card-may-cost sliders, Open slots box, New game plan alert.
