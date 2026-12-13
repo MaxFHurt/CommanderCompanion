@@ -15,8 +15,7 @@ held sideways (skin-routes.css section 11, tracker.js): the log column becomes a
 used to cover it on an iPhone 15 Pro), and up to 4 player cards use three 36 px rows: name | life, tax, counters (one line, tap
 opens the sheet) | mana pool, tracked cards. Device suite 679/679; only the 4-inch iPhone SE's board and tracker keys are set aside
 (KNOWN in devices_ui.py). Its side-band check now models the Dynamic Island and rounded corners instead of the whole strip.
-Not yet in V4/freeze-check.sh's allowance: board-layout.js, tracker.js, game-board.css, tests/tracker_test.py, tests/tracker_net_ui.py
-(needs the owner's OK before release).
+Owner 13 Dec: board-layout.js, tracker.js, game-board.css, tests/tracker_test.py, tests/tracker_net_ui.py added to V4/freeze-check.sh.
 
 ## Card rules long tail, Phase 14 batch 4 (9 Dec, branch claude/project-thread-049nky, not live)
 
