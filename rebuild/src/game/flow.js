@@ -131,6 +131,7 @@ function untapStep(game) {
   const phasers = (p.deck.battlefield || []).filter(c => /(?:^|\n|,\s*)\s*Phasing\b/i.test(String(defOf(game, c)?.oracleText || '').replace(/\([^()]*\)/g, '')));
   const goingOut = new Set(phasers.map(c => c.instanceId));
   for (const q of game.players) for (const c of q.deck.battlefield || []) if (c.attachedTo && goingOut.has(c.attachedTo)) goingOut.add(c.instanceId);
+  for (const q of game.players) for (const c of q.deck.battlefield || []) if (goingOut.has(c.instanceId)) queueTriggers(game, { type: 'phased-out', sourceId: c.instanceId, definitionId: c.definitionId, controllerId: c.controllerId || q.playerId });   // b117C: "Whenever this creature phases out" (sent while it is still on the battlefield)
   const out = [];
   for (const q of game.players) for (const c of [...(q.deck.battlefield || [])]) if (goingOut.has(c.instanceId)) { q.deck.battlefield.splice(q.deck.battlefield.indexOf(c), 1); out.push({ q, c }); }
   if ((p.deck.phasedOut || []).length) {
@@ -221,7 +222,7 @@ function autoAdvance(game) {
       return false;
     case 'end-step': setPhase(game, 'cleanup'); return true;
     case 'cleanup': {
-      const extra = p.noMaxHandSize ? 0 : p.deck.hand.length - 7;
+      const extra = (p.noMaxHandSize || p.noMaxHandUntilNext) ? 0 : p.deck.hand.length - 7;
       if (extra > 0 && game.mode !== 'freeplay') {
         if (!f.discard) f.discard = { playerId: p.playerId, need: extra };
         else f.discard.need = extra;
@@ -325,7 +326,7 @@ export function declareAttack(game, playerId, attacks = [], { override = false }
   p.confirmations = { ...(p.confirmations || {}), attackers: true };
   game.combatState = { attackers, defenders, blocks: {}, damage: [], waitingFor: null, resolved: false };
   game.phase = 'declare-attackers';
-  for (const a of attackers) queueTriggers(game, { type: 'attacks', sourceId: a.instanceId, controllerId: p.playerId, defenderId: a.defenderId, targetId: a.targetId });
+  for (const a of attackers) queueTriggers(game, { type: 'attacks', sourceId: a.instanceId, controllerId: p.playerId, defenderId: a.defenderId, targetId: a.targetId, alone: attackers.length === 1 });   // b117A: "attacks alone" (triggers.js)
   queueTriggers(game, { type: 'attackers-declared', controllerId: p.playerId, attackers: attackers.map(a => a.instanceId), defenders, attacks: attackers.map(a => ({ id: a.instanceId, defenderId: a.defenderId, targetId: a.targetId })) });
   // b115C: once for each player attacked ("Whenever a player attacks you", "one or more Dragons you control attack a player"); directAttackers: those attacking the player itself, not a planeswalker or battle.
   for (const d of defenders) { const at = attackers.filter(a => a.defenderId === d); queueTriggers(game, { type: 'attacked-player', controllerId: p.playerId, defenderId: d, attackers: at.map(a => a.instanceId), directAttackers: at.filter(a => !a.targetId).map(a => a.instanceId), attacks: at.map(a => ({ id: a.instanceId, defenderId: a.defenderId, targetId: a.targetId })) }); }

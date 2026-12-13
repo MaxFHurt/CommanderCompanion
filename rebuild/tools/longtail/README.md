@@ -45,3 +45,13 @@ triggerBindings is exported: test it with the event the engine sends, tests/node
 chosen as the permanent enters ("• Khans — …": not tracked, by hand); "its controller" after combat damage to a player (the damaged
 player is bound, by hand). Running three agents at once: give each its own effects-b115<x>.js and its own test file (tests/node/b1NN.mjs,
 digits only, or freeze-check refuses it) and merge the shared hooks in effects.js by hand.
+
+Phase 14 batch 6 (13 Dec) review checks: who "that player" / "its controller" is for becomes-target triggers (the targeting player);
+"it doesn't untap" with nothing targeted (was silently doing nothing: check effects that bind `lastTarget` with no target in the
+whole text); ability words that gate an ability ("Max speed — …") are not checked by the engine, so keep such lines by hand unless
+the condition is read. Guardian of Tazeem's "If that land is an Island" reads the target, not the land (older, not fixed yet).
+
+Phase 14 batch 7 (13 Dec) review checks: a roll with a results table ("1-9 | …", "1 or 2 — …") was counted automatic while the
+table did nothing (20 AFR cards): table lines are statics the audit calls "unverified", so check a card's unverified lines whenever
+an ability's effect only sets something up (rolls, choices). Two agents may take the same family (Chart a Course, Unleash Fury):
+keep one reading at merge.

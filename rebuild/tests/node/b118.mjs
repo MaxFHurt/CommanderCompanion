@@ -6,6 +6,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { anyTypeCost, castModes } from '../../src/game/casting.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `c${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: [], color_identity: [], keywords: [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -111,5 +112,33 @@ check('Frontier Siege (Khans or Dragons is not tracked)', !auto('Siege', 'Enchan
 const neheb = comp('you may discard any number of cards. If you do, draw that many cards and add that much {R}.');
 check('Neheb: "add that much {R}" after a discard adds the discarded count', neheb.supported && neheb.effects.some(e => e.kind === 'add-mana' && e.amount?.bind === 'thatMany'), JSON.stringify(neheb.effects));
 check('"sacrifice it. If you do, draw a card" (no target) still reads', comp('sacrifice it. If you do, draw a card.').supported);
+
+section('batch 6 review');
+{
+  const t = base(), titan = bear(t, 0, 'Titan'), foe = bear(t, 1, 'Foe');
+  const b = triggerBindings(t.game, { sourceId: titan.instanceId, event: { type: 'becomes-target', firstThisTurn: true, sourceId: titan.instanceId, controllerId: t.P(0).playerId, byPlayerId: t.P(1).playerId, bySourceId: foe.instanceId, byKind: 'ability' } });
+  check('Frost Titan: "unless its controller pays" asks whoever targeted it', b.eventPlayer === t.P(1).playerId);
+  const g = comp("it doesn't untap during its controller's next untap step.");
+  check('Stitcher\'s Graft: "it doesn\'t untap" in an attack trigger is the attacking creature', g.effects[0]?.bind === 'thatCard');
+  const a = t.P(0).deck.battlefield.find(c => c.instanceId === titan.instanceId);
+  applyEffects(t.game, t.P(0).playerId, g.effects, { sourceId: null, eventCard: titan.instanceId, thatCard: titan.instanceId });
+  check('…and it is marked to skip its next untap', (a.temporaryEffects || []).some(e => e.kind === 'skip-next-untap'));
+  check('Max speed abilities stay by hand', !auto('Racer', 'Creature — Lizard', 'Start your engines!\nMax speed — At the beginning of your upkeep, draw a card.', { p: 2, t: 2 }));
+}
+
+section('idea anymanacast: "mana of any type can be spent to cast that spell"');
+{
+  check('coloured symbols pay as generic', anyTypeCost('{2}{U}{U}') === '{2}{1}{1}' && anyTypeCost('{X}{R/G}{2/W}{C}') === '{X}{1}{2}{1}' && anyTypeCost('{B/P}') === '{B/P}');
+  const h = comp('exile another target artifact or creature until this creature leaves the battlefield. You may cast that card for as long as it remains exiled, and mana of any type can be spent to cast that spell.');
+  check('Hostage Taker reads, with the any-type permission', h.supported && h.effects.some(e => e.kind === 'b114-permit' && e.anyMana));
+  const t = base(), foe = mk(t, 1, 'exile', { ...SC('Foe Wizard', 'Creature — Wizard', '', { p: 2, t: 2 }), mana_cost: '{1}{U}{U}', cmc: 3 });
+  foe.playPermission = { playerId: t.P(0).playerId, until: 'forever', grantedTurn: 0, castOnly: true, free: false, anyMana: true };
+  foe.zone = 'exile'; const modes = castModes(t.game, t.P(0), foe, t.game.cardDefinitions[foe.definitionId]);
+  check('…and the exiled card is cast for {1}{1}{1}', modes.some(m => m.cost === '{1}{1}{1}'), JSON.stringify(modes));
+}
+
+section('batch 7 review');
+check('Comet: a die roll with a results table stays by hand', !auto('Comet', 'Legendary Planeswalker — Comet', '0: Roll a six-sided die.\n1 or 2 — [+2], then create two 1/1 green Squirrel creature tokens.\n3 — [−1], then draw a card.', {}));
+check('a plain "roll a six-sided die. You gain life equal to the result" still reads', comp('Roll a six-sided die. You gain life equal to the result.').supported);
 
 done();

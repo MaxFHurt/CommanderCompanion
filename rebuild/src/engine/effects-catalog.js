@@ -800,7 +800,7 @@ export function applyCatalogEffect(game, controllerId, effect, bindings, notes) 
       const n = resolveAmount(game, controllerId, effect.amount, bindings);
       for (const p of players) {
         if (effect.counter === 'poison') p.poison = Number(p.poison || 0) + n;
-        else { p.counters = p.counters || {}; p.counters[effect.counter] = Number(p.counters[effect.counter] || 0) + n; }
+        else { p.counters = p.counters || {}; p.counters[effect.counter] = Number(p.counters[effect.counter] || 0) + n; if (effect.counter === 'energy' && n > 0) emit({ type: 'energy-gained', playerId: p.playerId, controllerId, amount: n }); }   // b116C
         notes.push(`${p.displayName} gets ${n} ${effect.counter} counter${n === 1 ? '' : 's'}.`);
       }
       return true;
@@ -1234,6 +1234,8 @@ export function applyCatalogSequenceEffect(game, controllerId, effect, bindings,
     const n = effect.amountExpr ? resolveAmount(game, controllerId, effect.amountExpr, bindings) : resolveAmount(game, controllerId, effect.amount, bindings);
     if (effect.amountExpr) bindings.X = n;
     const top = new Set(lib.slice(0, Math.max(0, n)).map(c => c.instanceId));
+    // b117B: "Reveal the top card of your library. You gain life / Draw cards equal to its mana value": the revealed card is the one "it" and "that card" mean.
+    if (!(effect.picks || []).length && n === 1 && lib[0]) { const rd = definitionFor(game, lib[0]); bindings.lastMoved = [lib[0].instanceId]; bindings.__lastManaValue = Math.max(0, Number(rd?.manaValue ?? rd?.cmc ?? 0)); }
     (answer.groups || []).forEach((ids, g) => {
       for (const id of ids || []) {
         if (!lib.some(c => c.instanceId === id)) continue;
@@ -1492,8 +1494,8 @@ function compileRound3(c, ctx, subjectBind) {
     effects.push({ kind: 'tap', bind }, { kind: 'skip-untap', bind });
     return true;
   }
-  // "If that creature would die this turn, exile it instead." / "If a creature dealt damage this way would die this turn, exile it instead."
-  if (/^If (?:that creature(?: or planeswalker)?|that planeswalker|it|a creature dealt damage this way|a creature dealt damage this turn by [^,]+|that permanent) would die this turn, exile it instead\.?$/i.test(c)) {
+  // "If that creature would die this turn, exile it instead." / "If a creature dealt damage this way would die this turn, exile it instead." b116A: also "a permanent dealt damage this way" (Spikefield Hazard, Underworld Fires)
+  if (/^If (?:that creature(?: or planeswalker)?|that planeswalker|it|a creature dealt damage this way|a permanent dealt damage this way|a creature dealt damage this turn by [^,]+|that permanent) would die this turn, exile it instead\.?$/i.test(c)) {
     effects.push({ kind: 'exile-if-dies', bind: /dealt damage/i.test(c) ? '__damaged' : 'lastTarget' });
     return true;
   }
@@ -2069,7 +2071,7 @@ export function applyRound3(game, controllerId, effect, bindings, notes) {
     }
     case 'shuffle-their': {
       const who = playerById(game, bindings[effect.playerBind] || bindings.eventPlayer);
-      if (who) { H.shuffle(who.deck.remainingLibrary); notes.push(`${who.displayName} shuffles their library.`); }
+      if (who) { H.shuffle(who.deck.remainingLibrary); emit({ type: 'library-shuffled', playerId: who.playerId, controllerId }); notes.push(`${who.displayName} shuffles their library.`); }   // b116C
       return true;
     }
     case 'permit-recent': {
@@ -2189,7 +2191,7 @@ export function applyRound3(game, controllerId, effect, bindings, notes) {
       emit({ type: 'coin-flipped', playerId: controllerId, controllerId, won: bindings.coinWon });
       return true;
     }
-    case 'roll-die': { const r = 1 + Math.floor(Math.random() * Math.max(1, effect.sides || 20)); bindings.dieResult = r; emit({ type: 'die-rolled', playerId: controllerId, controllerId, result: r, sides: effect.sides }); notes.push(`${controller.displayName} rolls a d${effect.sides}: ${r}.`); return true; }
+    case 'roll-die': { const r = 1 + Math.floor(Math.random() * Math.max(1, effect.sides || 20)); bindings.dieResult = r; emit({ type: 'die-rolled', playerId: controllerId, controllerId, result: r, amount: r, sides: effect.sides }); /* amount: "that many" after "Whenever you roll a 1 or 2" (batch 7 review) */ notes.push(`${controller.displayName} rolls a d${effect.sides}: ${r}.`); return true; }
     case 'keep-mana': controller.keepManaTurn = game.turnNumber; notes.push(`${controller.displayName} keeps this mana until end of turn.`); return true;
     case 'time-travel': {
       const plan = bindings[effect.bind] || {}, me = controller;

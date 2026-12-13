@@ -4,6 +4,7 @@ import { clearCastState, applyEffects, parseCondition, conditionHolds } from './
 import { regenerates } from './effects-catalog.js';
 import { damageAmount, lifeGainAmount, graveyardDestination } from './replacements.js';
 import { shieldFitsB111 } from './effects-b111.js';
+import { plainColorAnthemB117C } from './effects-b117C.js';   // b117C
 const numStat = v => { const m = String(v ?? '').match(/-?\d+/); return m ? Number(m[0]) : 0; };
 function tempEffects(card, kind) { return (card?.temporaryEffects || []).filter(e => e?.kind === kind && e?.enabled !== false); }
 function temporaryPt(card, key) { return tempEffects(card, 'pt').reduce((n, e) => n + Number(e?.[key] || 0), 0); }
@@ -52,7 +53,30 @@ function continuousPtBonus(game, card) {
         toughness += Number(m[4]);
       }
     }
-  return { power, toughness };
+  // b116C: "Threshold — All Squirrels get +2/+2 as long as …", "Delirium — Crabs you control get +1/+1 as long as …", "White creatures get an additional +1/+1 as long as …"
+  const extra = conditionalAnthem(game, card), plain = plainColorAnthemB117C(game, card);   // b117C: "White creatures get +1/+1." (Divine Sacrament)
+  return { power: power + extra.power + plain.power, toughness: toughness + extra.toughness + plain.toughness };
+}
+function conditionalAnthem(game, card) {
+  const out = { power: 0, toughness: 0 }, cdef = definition(game, card);
+  if (!game || !card || !cdef || !typeHas(cdef, 'Creature')) return out;
+  const COLORS = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+  for (const p of game.players || []) for (const source of p.deck?.battlefield || []) {
+    const text = String(definition(game, source)?.oracleText || '');
+    if (!/ as long as /.test(text)) continue;
+    for (const line of text.split('\n')) {
+      const m = line.replace(/\([^()]*\)/g, '').trim().match(/^(?:[A-Z][a-z]+(?: [a-z]+| \d+)? — )?(?:(All|Other) )?([A-Za-z-]+?)( creatures)?( you control)? get (an additional )?([+-]\d+)\/([+-]\d+) as long as (.+?)\.?$/);
+      if (!m || (!m[3] && !/^[A-Z]/.test(m[2]))) continue;
+      if (m[4] && source.controllerId !== card.controllerId) continue;
+      if (/^Other$/.test(m[1] || '') && source.instanceId === card.instanceId) continue;
+      const word = m[2].toLowerCase(), color = COLORS[word];
+      if (m[3] ? !color : /^(?:creatures?|white|blue|black|red|green)$/.test(word)) continue;   // "creatures" alone and "Crabs creatures" are not this shape
+      if (color ? !(cdef.colors || []).includes(color) : !new RegExp(`\\b${m[2].replace(/(?:ves|s)$/i, x => x.toLowerCase() === 'ves' ? 'f' : '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i').test(String(cdef.typeLine || '').split('—')[1] || '')) continue;
+      if (!controllerCond(game, source, m[8])) continue;
+      out.power += Number(m[6]); out.toughness += Number(m[7]);
+    }
+  }
+  return out;
 }
 function selfScalingPt(game, card, def) {
   const text = String(def?.oracleText || '');
@@ -104,12 +128,18 @@ function controllerCond(game, card, text) {
   if (/ entered (?:the battlefield )?under your control this turn$/i.test(text)) { const c = parseCondition(text); return c?.test === 'b113-entered' ? !!conditionHolds(game, p.playerId, c, { sourceId: card.instanceId }) : false; }
   return false;
 }
+/** b116C: does a static condition ("there are seven or more cards in your graveyard", "you have no cards in hand" …) hold for this card's controller? */
+export function staticConditionHolds(game, card, text) { return controllerCond(game, card, String(text || '').trim()); }
 function conditionalSelf(game, card, def) {
   const out = { power: 0, toughness: 0, keywords: [] };
   if (!game || !card) return out;
   const name = String(def?.name || '').split(',')[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   for (const line of String(def?.oracleText || '').split('\n')) {
-    const m = line.replace(/\([^()]*\)/g, '').trim().match(new RegExp(`^(?:[A-Z][a-z]+(?: [a-z]+| \\d+)? — )?(?:This creature|~${name ? `|${name}` : ''}) (?:gets ([+-]\\d+)\\/([+-]\\d+)(?: and has ([a-z ,]+?))?|has ([a-z ,]+?)) as long as (.+?)\\.?$`, 'i'));
+    const clean = line.replace(/\([^()]*\)/g, '').trim();
+    // b116C: "Max speed — This creature gets +1/+1 and has menace." (no "as long as": the condition is the prefix)
+    const ms = clean.match(new RegExp(`^Max speed — (?:This creature|~${name ? `|${name}` : ''}) (?:gets ([+-]\\d+)\\/([+-]\\d+)(?: and has ([a-z ,]+?))?|has ([a-z ,]+?))\\.?$`, 'i'));
+    if (ms) { if (Number(controllerOf(game, card)?.speed || 0) >= 4) { out.power += Number(ms[1] || 0); out.toughness += Number(ms[2] || 0); out.keywords.push(...String(ms[3] || ms[4] || '').split(/,\s*(?:and\s+)?|\s+and\s+/).map(x => x.trim().toLowerCase()).filter(Boolean)); } continue; }
+    const m = clean.match(new RegExp(`^(?:[A-Z][a-z]+(?: [a-z]+| \\d+)? — )?(?:This creature|~${name ? `|${name}` : ''}) (?:gets ([+-]\\d+)\\/([+-]\\d+)(?: and has ([a-z ,]+?))?|has ([a-z ,]+?)) as long as (.+?)\\.?$`, 'i'));
     if (!m || !controllerCond(game, card, m[5])) continue;
     out.power += Number(m[1] || 0); out.toughness += Number(m[2] || 0);
     out.keywords.push(...String(m[3] || m[4] || '').split(/,\s*(?:and\s+)?|\s+and\s+/).map(x => x.trim().toLowerCase()).filter(Boolean));
@@ -184,11 +214,12 @@ export function cardHasKeyword(card, def, name, game = null) {
   if ((def?.keywords || []).some(x => String(x).toLowerCase() === low))
     return true;
   // Keyword text on the card (lines that only grant it "as long as …" are checked by conditionalSelf below).
-  if (new RegExp(`\\b${n.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'i').test(String(def?.oracleText || '').split('\n').filter(l => !/\bas long as\b/i.test(l) && !COLOUR_KEYWORDS.test(l)).join('\n')))
+  if (new RegExp(`\\b${n.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'i').test(String(def?.oracleText || '').split('\n').filter(l => !/\bas long as\b/i.test(l) && !/^Max speed — /.test(l) && !COLOUR_KEYWORDS.test(l)).join('\n')))
     return true;
+  if (Number(card?.counters?.[low] || 0) > 0 && /^(?:flying|first strike|double strike|deathtouch|haste|hexproof|indestructible|lifelink|menace|reach|shadow|trample|vigilance)$/.test(low)) return true;   // b116C: keyword counters (a flying counter)
   if (tempEffects(card, 'keyword').some(e => e.enabled !== false && String(e.keyword || '').toLowerCase() === low))
     return true;
-  if (game && card && /as long as/i.test(String(def?.oracleText || '')) && conditionalSelf(game, card, def).keywords.includes(low))
+  if (game && card && /as long as|Max speed — /i.test(String(def?.oracleText || '')) && conditionalSelf(game, card, def).keywords.includes(low))
     return true;
   if (game && card) {
     const targetController = card.controllerId;

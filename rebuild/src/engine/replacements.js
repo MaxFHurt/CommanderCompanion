@@ -51,6 +51,7 @@ export function counterCount(game, controllerId, counter, count, { creature = tr
 export function lifeGainAmount(game, playerId, amount) {
   if (amount <= 0) return amount;
   if (game.noLifeGain?.turn === game.turnNumber) return 0;   // "Players can't gain life this turn" (build 110)
+  if ((game.noLifeGainOpp || []).some(x => x.turn === game.turnNumber && x.by !== playerId)) return 0;   // b117B: "Your opponents can't gain life this turn"
   let n = amount;
   for (const { p, text } of permanents(game)) {
     if (p.playerId === playerId && /If you would gain life, you gain twice that much life instead/i.test(text)) n *= 2;

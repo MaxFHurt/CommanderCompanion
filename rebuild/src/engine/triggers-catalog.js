@@ -106,7 +106,7 @@ export function catalogTriggerMatch(game, row, t, event, H) {
       return undefined;
     case 'die-rolled':
       if (/^Whenever you roll (?:one or more dice|a die)/i.test(t)) return event.playerId === me;
-      if ((m = t.match(/^Whenever you roll (?:a|an) (\d+)/i))) return event.playerId === me && Number(event.result) === Number(m[1]);
+      if ((m = t.match(/^Whenever you roll (?:a|an) (\d+)(?: or (?:a |an )?(\d+))?/i))) return event.playerId === me && (Number(event.result) === Number(m[1]) || (m[2] != null && Number(event.result) === Number(m[2])));   // batch 7 review: "a 1 or 2" (Atomwheel Acrobats)
       return undefined;
     case 'scry':
       if (/^Whenever you scry(?: or surveil)?\b/i.test(t)) return event.playerId === me;
@@ -230,4 +230,4 @@ export function catalogTriggerMatch(game, row, t, event, H) {
 }
 
 /** Extra probe settings for the audit: tried only when the usual probe never fires the trigger. */
-export const PROBE_EXTRA_EVENTS = ['attacked-player', 'attached', 'unattached', 'dilemma', 'loyalty-activated', 'plotted', 'mutated', 'put-into-graveyard', 'expend', 'exploited', 'coin-flipped', 'saddled', 'proliferated', 'die-rolled', 'transformed', 'crewed', 'tapped-for-mana', 'class-level', 'turned-face-up', 'cycled', 'becomes-monstrous', 'untapped', 'postcombat-main-start', 'scry', 'surveil', 'ring-tempts', 'crime', 'explores', 'connives', 'forage', 'becomes-target', 'zone-change'];
+export const PROBE_EXTRA_EVENTS = ['ability-activated', 'becomes-monarch', 'ring-tempts', 'proliferated', 'clash', 'energy-gained', 'library-shuffled', 'evolved', 'spell-countered', 'dungeon-completed', /* b116C */ 'attacked-player', 'attached', 'unattached', 'dilemma', 'loyalty-activated', 'plotted', 'mutated', 'put-into-graveyard', 'expend', 'exploited', 'coin-flipped', 'saddled', 'proliferated', 'die-rolled', 'transformed', 'crewed', 'tapped-for-mana', 'class-level', 'turned-face-up', 'cycled', 'becomes-monstrous', 'untapped', 'postcombat-main-start', 'scry', 'surveil', 'ring-tempts', 'crime', 'explores', 'connives', 'forage', 'becomes-target', 'zone-change'];

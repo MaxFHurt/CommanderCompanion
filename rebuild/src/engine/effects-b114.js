@@ -578,9 +578,9 @@ const PERMIT_ANY = /,? and (?:mana of any type can be spent to cast (?:that spel
 export function compilePermitB114(c) {
   let t = String(c || '').trim().replace(/\.$/, '');
   let anyMana = false;
-  // "… and mana of any type can be spent to cast that spell" (Hostage Taker, Gonti): casting.js would still ask for the coloured
-  // mana, and it is outside the Phase 14 allowance (V4/freeze-check.sh), so these stay by hand until the owner allows it.
-  if (PERMIT_ANY.test(t)) return null;
+  // "… and mana of any type can be spent to cast that spell" (Hostage Taker, Gonti): casting.js pays the coloured symbols as generic
+  // (idea anymanacast, owner yes 13 Dec).
+  if (PERMIT_ANY.test(t)) { anyMana = true; t = t.replace(PERMIT_ANY, ''); }
   let until = null, m;
   const lead = t.match(new RegExp(`^(Until end of turn|Until the end of your next turn|Until your next end step|For as long as ${PERMIT_LAST}),\\s*`, 'i'));
   if (lead) { until = lead[1]; t = t.slice(lead[0].length); }

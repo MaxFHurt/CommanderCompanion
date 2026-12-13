@@ -158,7 +158,18 @@ function archNew(presetId) {
   if (P.bracket) k.bracket = P.bracket;
   if (P.theme) k.sources = [{types: ARCH_TYPES.filter(t => t !== 'basic'), sets: [], universes: ['@commander'], by: 'set', level: P.theme}];
   if (P.maximize) archMaximize(k);
+  // Combos Wanted by default at bracket 3 and up (owner, 13 Dec: "Wanted by default at bracket 3+"): a new build takes a complete
+  // winning combo when one fits its budget and rules. auto marks the default: a bracket of 1-2 turns it back to Allowed by itself
+  // (archComboAuto), a player's own choice is never changed.
+  if (!P.combos) k.combos = {mode: 'wanted', level: 3, auto: true};
+  archComboAuto(k);
   k.preset = ARCH_PRESETS[presetId] ? presetId : 'balanced';
+  return k;
+}
+function archComboAuto(k) {
+  if (!k || !k.combos || !k.combos.auto) return k;
+  k.combos.mode = k.bracket && k.bracket <= 2 ? 'allowed' : 'wanted';
+  k.combos.level = k.combos.mode === 'wanted' ? 3 : 0;
   return k;
 }
 // Maximize All (owner decision 5): every priority to 4 and Apex's deeper search; hard rules, budget, combos, collection and
