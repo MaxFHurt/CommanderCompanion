@@ -12,6 +12,7 @@ import { compileB115A, B115A_RX, prepPowerEachB115A, applyB115A } from './effect
 import { compileB116C, compileWholeB116C, applyB116C, parseConditionB116C, conditionHoldsB116C } from './effects-b116C.js';   // b116C
 import { compileB115B, QUICK_B115B, applyB115B, thenBridgeB115B } from './effects-b115B.js';   // b115B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
+import { QUICK_B117A, compileB117A, compileSeqB117A, condB117A, applyB117A } from './effects-b117A.js';   // b117A
 import { QUICK_B116A, compileB116A, attackedByB116A, applyDoublePtB116A, stackObjectTargetingB116A, lifeGainedB116A, stripGraveyardTriggerB116A, commanderCastsB116A } from './effects-b116A.js';   // b116A
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
 import { parseSubject, subjectMatches } from './trigger-subject.js';
@@ -338,6 +339,7 @@ export function cardMatchesFilter(game, card, filter) {
       if (c.startsWith('nocounter:')) return !(Number(card.counters?.[c.slice(10)] || 0) > 0);
       if (c.startsWith('noncolor:')) return !(d?.colors || []).includes(c.slice(9).toUpperCase());
       if (c.startsWith('nonsub:')) return !(rx(`\\b${c.slice(7)}s?\\b`, 'i').test(d?.typeLine || '') || /changeling/i.test(text));
+      if (c.startsWith('b117a-')) return condB117A(game, card, d, c);   // b117A
       if (c === 'token') return !!card.token;
       if (c === 'entered') return card.enteredTurn === game.turnNumber;
       if (c.startsWith('color:')) return (d?.colors || []).includes(c.slice(6).toUpperCase());
@@ -878,6 +880,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (effect.kind === 'b116B-gy-return') { applyGyReturnB116B(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b116B-gy-exile') { applyGyExileB116B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b116C-')) { applyB116C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b116C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b117A-')) { applyB117A(game, controllerId, effect, bindings, notes, (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings))); continue; }   // b117A (a skipped effect never gets here: the generic skip above)
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -2314,6 +2317,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const bB6 = QUICK_B116B.test(c) ? compileB116B(c, requirements.length, sourceName) : null; if (bB6) { effects.push(...bB6.effects); requirements.push(...bB6.requirements); return { effects, requirements, unsupported }; } }   // b116B
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   // b116A: one-sentence wordings (effects-b116A.js)
+  { const mA7 = QUICK_B117A.test(c) ? compileB117A(c, requirements.length, sourceName) : null; if (mA7) { effects.push(...mA7.effects); requirements.push(...mA7.requirements); return { effects, requirements, unsupported }; } }   // b117A
   { const mA6 = QUICK_B116A.test(c) ? compileB116A(c, requirements.length, sourceName, effects) : null; if (mA6) { effects.push(...mA6.effects); requirements.push(...mA6.requirements); return { effects, requirements, unsupported }; } }
   { const mi = /that many|^put (?:it|this card) (?:on the bottom|into its owner's library third)|^add (?:two|three) mana /i.test(c) ? compileMiscB114(c, requirements.length) : null; if (mi) { effects.push(...mi.effects); requirements.push(...mi.requirements); return { effects, requirements, unsupported }; } }
   // Draw.
@@ -3664,6 +3668,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     if (skipNextClause) { skipNextClause = false; continue; }
     if (skipMore > 0) { skipMore--; continue; }
     // Several sentences that are one instruction ("Look at the top four cards … Put the rest …").
+    { const s7 = compileSeqB117A(clauses, clauseIndex); if (s7) { parts.push(s7.part); skipMore = s7.consumed - 1; continue; } }   // b117A: "Untap one or two target creatures. They each get +2/+2 …"
     const seq = compileCatalogSequence(clauses, clauseIndex, { sourceName, parts });
     if (seq) { parts.push(seq.part); skipMore = seq.consumed - 1; continue; }
     let dm = clause.match(/^(.+?),? at the beginning of the next turn'?s upkeep\.?$/i);

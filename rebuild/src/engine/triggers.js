@@ -334,6 +334,7 @@ function triggerMatches(game, row, ability, event) {
   // ∞ abilities (The Soul Stone, the Infinity Stones) work only once the permanent is harnessed.
   if (!row.card?.harnessed && String(d?.oracleText || '').split('\n').some(l => /^∞\s*[—-]/.test(l) && l.includes(String(ability.text || '').slice(0, 40))))
     return false;
+  if (/^(?:When|Whenever) .*\battacks alone\b/i.test(t) && !(event.type === 'attacks' && event.alone)) return false;   // b117A: "attacks alone" = the only creature declared as an attacker (flow.js sets event.alone)
   if (/^Whenever day becomes night or night becomes day$/i.test(t)) return event.type === 'day-night-changed';   // day and night (game/daynight.js)
   if (/^Whenever you cast a prepared spell$/i.test(t)) return event.type === 'spell-cast' && isYourEvent(row, event) && !!event.prepared;   // Codie, Ravenous Codex: a copy cast from a prepared creature (prepare.js)
   // "When this creature enters and whenever …" (Inspired Skypainter, Layla Hassan): either half fires it.
@@ -873,6 +874,7 @@ const WIDE_VARIANTS = [
   { event: { sourceId: 'self', hostId: 'mine', hostControllerId: 'me', controllerId: 'me' } }, { event: { sourceId: 'self', hostId: 'mine', hostControllerId: 'me', controllerId: 'me', typeLine: 'Enchantment — Aura' } }, { event: { sourceId: 'zz', hostId: 'self', hostControllerId: 'me', controllerId: 'me', typeLine: 'Enchantment — Aura' } },   // b115C: an attachment becomes attached
   { event: { controllerId: 'opp', playerId: 'opp', defenderId: 'zz' } },   // b115C: an opponent attacks another opponent of mine
   ...['graveyard', 'battlefield', 'library', 'hand'].map(from => ({ event: { from, to: 'exile', token: false, ownerId: 'me', typeLine: 'Creature — Elf' } })), { event: { from: 'graveyard', to: 'battlefield', token: false, ownerId: 'me' } },   // b115C: cards leave a zone / are put into exile
+  { event: { alone: true } },   // b117A: "attacks alone"
   { faceDown: true }, { noCounters: true }, { event: { attackers: ['self', 'mine'] } }, { event: { attackers: ['self', 'mine', 'theirs', 'x1', 'x2', 'x3', 'x4'] } }, { event: { attackers: ['self', 'x'], attacks: [{ id: 'self', defenderId: 'me' }, { id: 'x', defenderId: 'opp' }] } },   // b115C
   { event: { fromZone: 'exile', byControllerId: 'me', manaValue: 9, colors: [] } }, { event: { manaValue: 3, colors: ['W', 'U'] } },   // b116C: counters a spell, play from exile, colorless / multicolored spells
   { token: true, event: { token: true } }, { event: { prepared: true } }, { attachedPlayer: 'opp', event: { attacks: [{ id: 'x', defenderId: 'opp' }] } }, { victim: true, event: { attacks: [{ id: 'a', defenderId: 'me' }, { id: 'b', defenderId: 'me' }] } },
