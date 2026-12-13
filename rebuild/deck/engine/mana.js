@@ -1052,7 +1052,26 @@ function manaBaseFix(d, o) {
   }
   return out;
 }
+// a deck locked to its theme (Stay on theme, library.js themeLockOf) is fixed with on-theme cards first; a problem no on-theme
+// card fixes is fixed with the best card from outside the theme, marked offTheme (owner's rules: a generated deck never starts
+// with a health problem, and never loses Sol Ring)
 function healthFinish(d, o) {
+  let r = healthFinish0(d, o);
+  if (r.left && r.left.length && !THEME_RELAX && themeLockOf(d)) {
+    THEME_RELAX = true;
+    try {
+      const r2 = healthFinish0(d, o);
+      r2.forEach(x => (x.offTheme = true));
+      const left = r2.left;
+      r = r.concat(r2);
+      r.left = left;
+    } finally {
+      THEME_RELAX = false;
+    }
+  }
+  return r;
+}
+function healthFinish0(d, o) {
   o = o || {};
   if (d.format !== 'commander' || !find(d.commander)) return [];
   const own = o.own || new Set(),
