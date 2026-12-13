@@ -249,13 +249,14 @@ T('UI-GEN-02', 'Customize panel has Generate: it designs a new build with the sa
 if (RUN('UI-SET-01')) { try { if (SHARD) await RESET();
 // 15. Card sets as a generation filter (rule): every non-basic card of the build is printed in the chosen sets.
 const g3 = await page.evaluate(async () => { S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'budget', partner:'', sets:[], setsMust:false}; openGenerate(); await new Promise(r => setTimeout(r, 400));
-  const inp = document.querySelector('#gset-add'); if (!inp) return {input:false}; inp.value = 'Marvel Super Heroes Commander (MSC)'; inp.dispatchEvent(new Event('change', {bubbles:true})); await new Promise(r => setTimeout(r, 300));
-  const inp2 = document.querySelector('#gset-add'); inp2.value = 'msh'; inp2.dispatchEvent(new Event('change', {bubbles:true})); await new Promise(r => setTimeout(r, 300));
+  // sets are chips to tap (owner, 13 Dec): wait for the set list, then tap MSC and MSH
+  for (let i = 0; i < 100 && !S.setList; i++) await new Promise(r => setTimeout(r, 100)); openGenerate();
+  for (const code of ['msc', 'msh']) { const ch = document.querySelector('[data-act="gset-tog"][data-v="' + code + '"]'); if (!ch) return {input:false, code, list:!!S.setList}; ch.click(); await new Promise(r => setTimeout(r, 300)); }
   document.querySelector('[data-act="gset-must"]').click(); const label = (document.querySelector('[data-act="gset-must"]') || {}).textContent;
   document.querySelector('[data-act="gen-go"]').click(); for (let i = 0; i < 60 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200));
   const d = S.draft; if (!d || !d.cards.length) return {draft:false, label}; const all = d.cards.map(e => find(e.n)).concat((d.plan || []).flatMap(x => [x.a, x.m, x.b].filter(Boolean)).map(find)).filter(Boolean);
   return {sets:d.sets, must:d.setsMust, label, slots:d.cards.reduce((a, x) => a + x.q, 0), outside:all.filter(c => !isBasic(c.n) && !inSets(c, d)).map(c => c.n).slice(0, 5)}; });
-T('UI-SET-01', 'Generate: card sets as a rule; every card put in the deck (and every stand-in left over) is printed in the chosen sets or is a basic land', g3.must && g3.sets && g3.sets.join() === 'msc,msh' && /Only these sets/.test(g3.label) && g3.slots > 0 && !g3.outside.length, JSON.stringify(g3));
+T('UI-SET-01', 'Generate: card sets as a rule; every card put in the deck (and every stand-in left over) is printed in the chosen sets or is a basic land', g3.must && g3.sets && g3.sets.join() === 'msc,msh' && /Only these/.test(g3.label) && g3.slots > 0 && !g3.outside.length, JSON.stringify(g3));
 } catch (e) { QUIET = false; T('UI-SET-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-BUD-01')) { await page.evaluate(() => { UP.arch = 0; });   /* 13 Dec: the old Generate window (the Deck Architect is the default since 12 Dec) */ try { if (SHARD) await RESET();
 // 15a. Entered budget (owner, 20 Oct): Budget generation takes a total budget and asks whether the commander is owned; the deck fits
@@ -331,7 +332,9 @@ T('UI-UPX-01', 'Card search: a card that is a suggested upgrade for one of your 
 if (RUN('UI-SET-02')) { try { if (SHARD) await RESET();
 // 17. Customize: a set added as a rule is saved with the deck (survives a reload) and every suggested upgrade obeys it.
 const s1 = await page.evaluate(async () => { S.draft = null; const d = S.profile.decks.find(x => /Doom/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'build'; d.custom = true; render();
-  const inp = document.querySelector('#dset-add'); if (!inp) return {input:false}; inp.value = 'msh'; inp.dispatchEvent(new Event('change', {bubbles:true})); for (let i = 0; i < 30 && !SETCARDS.has('msh'); i++) await new Promise(r => setTimeout(r, 100));
+  // after generation sets come from a drop-down (owner, 13 Dec): wait for the set list, then pick MSH
+  for (let i = 0; i < 100 && !S.setList; i++) await new Promise(r => setTimeout(r, 100)); render();
+  const inp = document.querySelector('#dset-add'); if (!inp) return {input:false}; const op = [...(inp.options || [])].find(o => /\(MSH\)$/.test(o.value)); inp.value = op ? op.value : 'msh'; inp.dispatchEvent(new Event('change', {bubbles:true})); for (let i = 0; i < 30 && !SETCARDS.has('msh'); i++) await new Promise(r => setTimeout(r, 100));
   document.querySelector('[data-act="dset-must"]').click(); touch(); await new Promise(r => setTimeout(r, 1700)); return {id:d.id, sets:d.sets, must:d.setsMust}; });
 await page.reload({waitUntil:'load'}); await until(page, () => window.BUILD && typeof useFull === 'function' && typeof S === 'object' && S.profile && S.profile.decks && document.body.children.length > 0, 1500);
 await page.evaluate(([raw, tg]) => { const rows = []; for (const o of JSON.parse(raw)){ const c = fromScryfall(o); if (c) rows.push(c); } const best = new Map(); for (const c of rows){ const k = norm(c.n), x = best.get(k); if (!x || (x.p == null && c.p != null)) best.set(k, c); } useFull([...best.values()], '2026-10-06', true); S.noAsk = true; S.upView = 'list'; S.autoYes = new Set(['swap', 'swap-top', 'swap-a3', 'want', 'fix-swap', 'swap-cap', 'add-to-deck', 'consider-in']); S.syncRecs = true; S.recFresh = true; useTags(JSON.parse(tg)); }, [cards, tags]);
@@ -2447,6 +2450,62 @@ const ar = await page.evaluate(async () => { const o = {}, up0 = UP.arch, lib0 =
   return o; });
 T('UI-V4-ARCH-01', 'V4 Deck Architect: presets, strategy, budget slider and box, strict $100 and owned only write the contract; the clash is shown with its ways out and blocks building until chosen; the deck keeps every hard rule and stays unsaved', ar.screen.join() === 'true,9,true,true' && ar.budgetBox && ar.total === 100 && ar.hard && ar.clash && ar.blocked && ar.clear && ar.fits !== false && ar.v === 2 && ar.cards === 99 && !ar.unowned.length && ar.cost <= 100 && !ar.saved, JSON.stringify(ar));
 } catch (e) { QUIET = false; T('UI-V4-ARCH-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-COMBO-02')) { try { if (SHARD) await RESET();
+// Up to five mechanics and combo steering (owner, 13 Dec): Build a Deck takes five strategy picks (a sixth is refused), lists
+// the winning combos the commander can play under "Infinite combos" with the commander's own first; "Build around this" requires
+// the pieces and sets combos to Wanted, a second tap undoes it; the built deck holds the combo and stays a whole legal deck.
+const cb = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1;
+  try {
+    for (let i = 0; i < 300 && !COMBOS.list.length; i++) { if (i === 0) loadCombos(); await new Promise(r => setTimeout(r, 200)); }
+    if (COMBO_RAW) useCombos(COMBO_RAW.j); // the harness loads the full card data itself (useFull) without the app's re-index
+    S.draft = null; S.gen = {cmd:'Atraxa, Praetors\' Voice', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), qa = s => [...M().querySelectorAll(s)];
+    const opts = qa('[data-act="arch-strat"]').map(b => b.dataset.v).filter(Boolean); o.opts = opts.length;
+    opts.slice(0, 6).forEach(v => { const b = q('[data-act="arch-strat"][data-v="' + CSS.escape(v) + '"]'); if (b) b.click(); });
+    o.picked = S.gen.mech.length; o.note = /up to four more/.test(M().textContent);
+    q('[data-act="arch-strat"][data-v=""]').click();
+    o.rows = qa('[data-act="arch-cpick"]').length; o.lab = /Combos for Atraxa/.test(M().textContent);
+    const R = archComboRows(find(S.gen.cmd)), r0 = R[0]; o.own = R.every((r, i) => !i || r.own <= R[i - 1].own); o.pieces = r0 ? r0.cs.map(c => c.n) : [];
+    q('[data-act="arch-cpick"][data-v="0"]').click();
+    o.req = o.pieces.every(n => (S.gen.k.required || []).includes(n)); o.wanted = S.gen.k.combos.mode; o.on = /Building around it/.test(M().textContent);
+    q('[data-act="arch-cpick"][data-v="0"]').click(); o.undo = !o.pieces.some(n => (S.gen.k.required || []).includes(n));
+    q('[data-act="arch-cpick"][data-v="0"]').click();
+    q('[data-act="gen-go"]').click(); await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 900 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200));
+    const d = S.draft; if (!d) return o;
+    o.cards = d.cards.reduce((a, e) => a + e.q, 0); o.has = o.pieces.every(n => d.cards.some(e => e.n === n)); o.sol = d.cards.some(e => e.n === 'Sol Ring');
+    o.full = combosOf(d, ctxOf(d).ident).full.filter(x => x.win).length; o.names = r0 ? r0.x.names : []; 
+  } finally { UP.arch = up0; S.gen = {}; S.draft = null; S.view = 'home'; render(); }
+  return o; });
+T('UI-V4-COMBO-02', 'Build a Deck: up to five mechanics (sixth refused); combos for the commander listed, its own first; Build around this requires the pieces and sets Wanted, undoes on a second tap; the deck holds the combo, 99 cards, Sol Ring', cb.picked === Math.min(5, cb.opts) && cb.opts >= 1 && (cb.opts < 5 || cb.note) && cb.rows >= 1 && cb.lab && cb.own && cb.req && cb.wanted === 'wanted' && cb.on && cb.undo && cb.cards === 99 && cb.has && cb.sol && cb.full >= 1, JSON.stringify(cb));
+} catch (e) { QUIET = false; T('UI-V4-COMBO-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-SETS-01')) { try { if (SHARD) await RESET();
+// Build a Deck's sets as chips (owner, 13 Dec): no typing, no cap (six sets taken), universes as chips that reach the contract's
+// whole-deck row, the narrowing box hides chips that don't match; after generation the Build panel adds sets from a drop-down.
+const st = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1;
+  try {
+    for (let i = 0; i < 100 && !S.setList; i++) { if (!i) ensureSets(); await new Promise(r => setTimeout(r, 100)); }
+    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    const M = () => document.querySelector('#modal'), qa = s => [...M().querySelectorAll(s)];
+    o.typed = !!M().querySelector('#gset-add');
+    const codes = qa('[data-act="gset-tog"]').slice(0, 6).map(b => b.dataset.v);
+    codes.forEach(c => { const b = M().querySelector('[data-act="gset-tog"][data-v="' + c + '"]'); if (b) b.click(); });
+    o.sets = S.gen.sets.length; o.avail = (S.setList || []).length; const n6 = Math.min(6, o.avail);
+    const u = M().querySelector('[data-act="gset-utog"]'); o.uniChip = !!u; if (u) u.click(); o.unis = (S.gen.unis || []).length;
+    const k = archSync(), row = (k.sources || []).find(r => r.fromSets); o.row = !!row && row.sets.length === n6 && row.universes.length === 1;
+    M().querySelector('[data-act="gset-must"]').click(); o.must = archSync().sources.find(r => r.fromSets).level;
+    const q = M().querySelector('#gset-q'); q.value = 'commander'; q.dispatchEvent(new Event('input', {bubbles:true}));
+    const vis = qa('#gset-groups .chip').filter(c => !c.hidden); o.shown = vis.length; o.narrow = vis.every(c => c.dataset.q.includes('commander')) && vis.length < qa('#gset-groups .chip').length;
+    M().querySelector('[data-act="gset-tog"][data-v="' + codes[0] + '"]').click(); o.off = S.gen.sets.length === n6 - 1;
+  } finally { UP.arch = up0; S.gen = {}; S.draft = null; document.querySelector('#modal').hidden = true; }
+  // the Build panel: a drop-down, more than four sets
+  const d = S.profile.decks.find(x => x.format === 'commander' && x.commander); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'build'; const s0 = (d.sets || []).slice(), m0 = d.setsMust; d.sets = []; render();
+  try {
+    for (let i = 0; i < 6; i++) { const sel = document.querySelector('#dset-add'); if (!sel || sel.tagName !== 'SELECT') break; const ops = [...sel.options].filter(x => x.value); o.nopt = ops.length; const op = ops[0]; if (!op) break; sel.value = op.value; sel.dispatchEvent(new Event('change', {bubbles:true})); await new Promise(r => setTimeout(r, 100)); }
+    o.drop = (document.querySelector('#dset-add') || {}).tagName; o.dsets = (d.sets || []).length;
+  } finally { d.sets = s0; d.setsMust = m0; S.view = 'home'; render(); }
+  return o; });
+T('UI-V4-SETS-01', 'Sets: Build a Deck shows chips (nothing typed), takes six sets (or every set the test data has) and a universe into the whole-deck row, Only these makes it a rule, the box narrows the chips, a second tap takes a set out; the deck Build panel adds sets from a drop-down with no cap', !st.typed && st.sets === Math.min(6, st.avail) && st.uniChip && st.unis === 1 && st.row && st.must === 4 && st.shown > 0 && st.narrow && st.off && st.drop === 'SELECT' && st.dsets === Math.min(6, st.avail), JSON.stringify(st));
+} catch (e) { QUIET = false; T('UI-V4-SETS-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-APEX-01')) { try { if (SHARD) await RESET();
 // V4 Phase 05 Apex search (UP.apexSearch, ui/apex.js): the Apex preset builds one whole deck per strategy, the best two play
 // practice games, the stronger is kept as a draft that says what was tried; the runner-up is one tap away and back; nothing is

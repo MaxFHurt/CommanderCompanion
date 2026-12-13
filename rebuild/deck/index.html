@@ -249,6 +249,7 @@ table.pg td{padding:3px 4px;border-top:1px solid var(--line,rgba(127,127,127,.2)
 .buygrp{display:flex;flex-direction:column;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--well)} .buygrp .dl:last-child{border-bottom:0} .buygrp .sw{padding-bottom:6px;border-bottom:1px dashed var(--line)}
  .dl.buy .nm{white-space:normal}
 .opt{display:flex;flex-direction:column;gap:5px;padding:6px 0 0;border-top:1px dashed var(--line)} .opt>.chip{align-self:flex-start}
+.setgrp>summary{cursor:pointer;min-height:32px;display:flex;align-items:center} .setgrp>.row{max-height:260px;overflow-y:auto;padding:2px 0 6px} .chip[aria-pressed="true"]{border-color:var(--gold,#d9b24c)}   /* Build a Deck's set chips (library.js setChipsHtml) */
 .statbar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:7px 10px;margin:0 0 2px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);box-shadow:0 6px 14px #0008;font:600 12px var(--label);letter-spacing:.05em;text-transform:uppercase;color:var(--mute)}
 .statbar b{color:var(--chrome);font-size:14px;font-variant-numeric:tabular-nums}
 .sb-edh{flex:1 0 140px;min-width:140px;display:flex;justify-content:flex-end;overflow:hidden} .sb-edh .chip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;display:block;letter-spacing:.02em;padding-inline:8px;font-size:.92em}   /* takes the rest of the score line; shortens with … rather than wrapping (iPad 1180) */

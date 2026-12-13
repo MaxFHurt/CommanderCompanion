@@ -878,7 +878,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       openMechList();
       return;
     case 'mech-add':
-      if (!d || d.aimLocked || d.aims.includes(v) || d.aims.length >= 5) return;
+      if (!d || d.aimLocked || d.aims.includes(v) || d.aims.length >= AIM_PICK_MAX) return;
       d.aimAuto = false;
       aimsChanged(d);
       d.aims.push(v);
@@ -1784,9 +1784,42 @@ function handleAct(act, v, n, pArg, cutArg) {
       break;
     case 'gset-rm':
       S.gen.sets.splice(+v, 1);
-      if (!S.gen.sets.length) S.gen.setsMust = false;
+      if (!S.gen.sets.length && !(S.gen.unis || []).length) S.gen.setsMust = false;
       openGenerate();
       return;
+    case 'gset-tog': {
+      // Build a Deck's set chips: tap to add, tap again to take out; no cap (owner, 13 Dec)
+      const L = S.gen.sets || (S.gen.sets = []),
+        i = L.indexOf(v);
+      if (i >= 0) L.splice(i, 1);
+      else {
+        L.push(v);
+        loadSetCards([v]);
+      }
+      if (!L.length && !(S.gen.unis || []).length) S.gen.setsMust = false;
+      openGenerate();
+      return;
+    }
+    case 'gset-utog': {
+      const L = S.gen.unis || (S.gen.unis = []),
+        i = L.indexOf(v);
+      if (i >= 0) L.splice(i, 1);
+      else L.push(v);
+      if (!L.length && !(S.gen.sets || []).length) S.gen.setsMust = false;
+      openGenerate();
+      return;
+    }
+    case 'gset-urm':
+      (S.gen.unis || []).splice(+v, 1);
+      if (!(S.gen.unis || []).length && !(S.gen.sets || []).length) S.gen.setsMust = false;
+      openGenerate();
+      return;
+    case 'gset-grp': {
+      // a group opened or closed: remembered for the next redraw (the browser opens it itself)
+      const o = S.setOpen || (S.setOpen = {new: true});
+      o[v] = !o[v];
+      return;
+    }
     case 'gset-must':
       S.gen.setsMust = !S.gen.setsMust;
       openGenerate();
@@ -1965,7 +1998,7 @@ function handleAct(act, v, n, pArg, cutArg) {
         i = g.mech.indexOf(v);
       g.warn = '';
       if (i >= 0) g.mech.splice(i, 1);
-      else if (g.mech.length >= 3) g.warn = 'Up to three mechanics. Tap one you picked to remove it first.';
+      else if (g.mech.length >= AIM_PICK_MAX) g.warn = 'Up to five mechanics. Tap one you picked to remove it first.';
       else g.mech.push(v);
       if (g.best && g.mech.length) {
         g.best = false;
@@ -2613,6 +2646,10 @@ document.addEventListener('input', ev => {
     d = cur();
   if (/^upset-/.test(t.id || '')) {
     upSetLive(t);
+    return;
+  }
+  if (t.id === 'gset-q') {
+    setChipsFilter(t); // Build a Deck's set chips: narrow the list in place
     return;
   }
   if (t.classList && t.classList.contains('archsl')) {

@@ -1943,7 +1943,7 @@ function planDeck(cmdName, extraAims, partner, opts) {
   // Apex generation builds around what players build this commander around (EDHREC's top themes, with their theme pages
   // loaded): measured against the strongest real decks (bracket 4–5) it matches them more closely than the detected mechanics.
   if (opts && opts.aims && opts.aims.length) {
-    nd.aims = opts.aims.slice(0, 3);
+    nd.aims = opts.aims.slice(0, opts.mechChosen ? AIM_PICK_MAX : 3);
     nd.aimAuto = !opts.mechChosen;
     if (opts.mechChosen) nd.aimLocked = true;
   }
@@ -2374,6 +2374,20 @@ function gamePlanHtml(d, A) {
               esc(x.x.names.filter(n => n !== x.miss).join(' + ')) +
               ' · ' +
               esc(x.x.what.toLowerCase()) +
+              '</p>'
+          )
+          .join('')
+      : '') +
+    (!wins.length && typeof comboPackages === 'function'
+      ? comboPackages(d, 2)
+          .map(
+            r =>
+              '<p class="note" style="margin:0">Two cards from a combo: add ' +
+              r.cs.map(c => '<button class="chip" data-act="card" data-n="' + esc(c.n) + '">' + esc(c.n) + '</button>').join(' + ') +
+              ' (about $' +
+              r.usd.toFixed(2) +
+              ') · ' +
+              esc((r.x.what || 'wins the game').toLowerCase()) +
               '</p>'
           )
           .join('')
@@ -2976,6 +2990,16 @@ function apexTips(d, A, R, e, HA, lvl, noHealth) {   // noHealth: in Show all de
       h: '<b>Win route:</b> one card from a combo (' + esc(near[0].x.what.toLowerCase()) + '): add ' + esc(near[0].miss) + '.',
       b: '<button class="btn sm" data-act="card" data-n="' + esc(near[0].miss) + '">View card</button>'
     });
+  // no combo and none one card away: point the player at a two-card combo (owner, 13 Dec: "aiming players towards combo effects")
+  if (!near.length && !e.combos.win.length && typeof comboPackages === 'function') {
+    const pk = comboPackages(d, 1)[0];
+    if (pk)
+      T.push({
+        w: 1.5,
+        h: '<b>Combo:</b> two cards make a winning combo (' + esc((pk.x.what || 'wins the game').toLowerCase()) + '): ' + esc(pk.cs.map(c => c.n).join(' + ')) + ', about $' + pk.usd.toFixed(2) + '.',
+        b: pk.cs.map(c => '<button class="btn sm" data-act="card" data-n="' + esc(c.n) + '">' + esc(c.n.split(',')[0]) + '</button>').join(' ')
+      });
+  }
   // in Show all details the Health list below already names a Mana problem, with its own Fix button: say it once there
   if (e.sim && e.sim.colourStuck > 0.15 && !(noHealth && HA.some(x => x.k === 'Mana' && x.s !== 'good' && x.s !== 'info')))
     T.push({
