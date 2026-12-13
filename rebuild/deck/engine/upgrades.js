@@ -193,7 +193,7 @@ function baseScore(c, d, ctx) {
   const k =
     c._k +
     '\u0001' +
-    [d.format, !d.tier || d.tier === 'apex', (d.aims || []).join(','), (d.types || []).join(','), (d.keys || []).join(','), (d.sets || []).join(','), d.setsMust, d.keysMust, d.typesMust, d.themeFirst, d.prevCmd, d.commander, d.partner, d.tribe, (d.colors || []).join('')].join('\u0002') +
+    [d.format, !d.tier || d.tier === 'apex', (d.aims || []).join(','), (d.types || []).join(','), (d.keys || []).join(','), (d.sets || []).join(','), d.setsMust, d.keysMust, d.typesMust, d.themeFirst, leanKey(d), d.prevCmd, d.commander, d.partner, d.tribe, (d.colors || []).join('')].join('\u0002') +
     '\u0001' +
     (d.contract ? archSig(d) + gpSig(d) : '') +
     '\u0001' +
@@ -246,7 +246,7 @@ function baseScoreRaw(c, d, ctx, CARDS) {
     // UP.planSide (idea planside): without play data, a card doing only the plan job the commander does itself counts less
     if (m && UP.planSide && thinE && isPlanAim(a) && ctx.cmd && typeof planSideFam === 'function' && planSideCapped(c, planSideFam(ctx.cmd, a))) m *= UP.planSide;
     if (m) {
-      s += gDS * (i === 0 && d.planDepth ? d.planDepth : 1) * kA * AIM_K * (AIM_W[i] || 1) * m; // planDepth (planfit.js): the all-in build weighs the lead strategy more
+      s += gDS * (i === 0 && d.planDepth ? d.planDepth : 1) * aimLeanMul(d, a) * kA * AIM_K * (AIM_W[i] || 1) * m; // planDepth (planfit.js): the all-in build weighs the lead strategy more
       if (m >= 0.7) {
         hit = true;
         // reason text only: a theme-page label needs the card itself to do that (ownAim); the score above is unchanged
@@ -337,7 +337,7 @@ function baseScoreRaw(c, d, ctx, CARDS) {
     // When there is plenty of data for this commander, a card none of its players run needs a better reason to be here.
     else if (ctx.edh.map.size >= 100 && !(c.r && c.r < 400) && !CORE.has(c._n)) s -= EDH_MISS;
   }
-  if ((d.types && d.types.length) || (d.keys && d.keys.length) || (d.sets && d.sets.length && !d.setsMust) || d.themeFirst || (d.contract && d.contract.v === 2)) {
+  if ((d.types && d.types.length) || (d.keys && d.keys.length) || (d.sets && d.sets.length && !d.setsMust) || d.themeFirst || (d.contract && d.contract.v === 2) || leanOf(d)) {
     const fb = filtBonus(c, d);
     if (fb.s) {
       s += fb.s;
@@ -535,7 +535,7 @@ function recommend(d, swaps, fillOnly) {
         M = new Map(),
         mOf = c => { let v = M.get(c._k); if (!v) M.set(c._k, (v = aims.map(a => matchAim(c, a, ctx.tribe)))); return v; };
       return {
-        cut: c => { const m = mOf(c); let x = 0; for (let i = 0; i < aims.length; i++) if (m[i]) x += kA * AIM_K * (AIM_W[i] || 1) * m[i] * UP.marg * (1 - Math.exp(-have[i] / tau[i])); return x; },
+        cut: c => { const m = mOf(c); let x = 0; for (let i = 0; i < aims.length; i++) if (m[i]) x += kA * AIM_K * (AIM_W[i] || 1) * aimLeanMul(d, aims[i]) * m[i] * UP.marg * (1 - Math.exp(-have[i] / tau[i])); return x; },
         add: c => { const m = mOf(c); for (let i = 0; i < aims.length; i++) if (m[i] >= 0.7) have[i]++; }
       };
     })() : null;
@@ -2260,6 +2260,7 @@ const UP = {
   apexJudge: 400, // (owner, 7 Dec: "Quick test games") idea practicejudge (engine/judge.js): the Apex search's two finalists are compared over this many quick solo games each instead of 12 full practice games; 0 = full practice games, as the owner chose on 7 Dec
   gPrio: 1, // V4 Phase 05 step 1 (engine/apex.js): the Deck Architect's priority sliders move the build; 0 = stored but not read, as before
   apexPlan: 0, // (owner approved the design 13 Dec, "plan scoring first"; off until measured) engine/planfit.js: the Apex search also reads how well each build does its own plan (density, both sides stocked, signature payoffs, engines) and builds the player's chosen strategy all-in and with a combo too; 0 = as before
+  aimLean: 0, // (owner 13 Dec: "filters that help aim a deck"; off until measured) library.js leanOf: leans 0-4 on card types, creature-type and keyword strength, and each mechanic; 0 = as before
   labFix: 1, // ON (owner chose "Switch them on", 13 Dec 08:21Z; audit 56% -> 62% of key cards, 4 of 16 test decks change) (owner 13 Dec: labels must not hide a strategy's key cards) library.js tags: X spells, cheap cantrips/rituals, cards naming Auras/Equipment, taxes on opponents and creatures for two or less get their strategy label (v4/labelaudit.js); 0 = as before
   stratPay: 2, // strength of a commander that repeatedly pays off its own deck's cards (3 would lead the aims: measured 6 Dec, Tatyova and Kozilek lost players' agreement with play data; 2 = only engines and grants lead)
   ledCard: 3, // ledger rates in mana: a card in hand, a token, 1 life, a turn a recast creature cannot attack or block (owner approved as starting points, 6 Dec)

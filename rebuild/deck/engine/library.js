@@ -1128,11 +1128,64 @@ function mustOk(c, d) {
 }
 let FILT_W = 6,
   FILT_MUST = 10;
+// Aiming filters (UP.aimLean, off; owner 13 Dec: "filters that help aim a deck"): the player leans the build 0-4 on card types
+// (d.lean.t), on how hard the creature types and keywords pull (d.lean.ty / d.lean.ky: 1 Light, 2 Normal, 3 Strong; 4 is the
+// old "must" rule, kept in d.typesMust / d.keysMust) and on each mechanic (d.lean.aim). 2 is neutral everywhere. Leans push
+// cards up or down the list; nothing is hidden except by a Must the player chose.
+const LEAN_TYPES = ['Creature', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Planeswalker'],
+  LEAN_AIM = [0.4, 0.7, 1, 1.4, 1.9],
+  LEAN_FILT = [0.5, 0.5, 1, 1.75],
+  LEAN_TW = 3;
+function leanOf(d) {
+  return (UP.aimLean && d && d.lean) || null;
+}
+function leanKey(d) {
+  const L = leanOf(d);
+  return L ? JSON.stringify(L) : '';
+}
+// Card-type lean of one card: the average step of its types (an artifact creature counts half each), times LEAN_TW
+function typeLeanOf(c, d) {
+  const L = leanOf(d);
+  if (!L || !L.t || tags(c).land) return 0;
+  const ft = frontType(c);
+  let n = 0,
+    sum = 0;
+  LEAN_TYPES.forEach(t => {
+    if (new RegExp('\\b' + t + '\\b').test(ft)) {
+      n++;
+      sum += (L.t[t] == null ? 2 : L.t[t]) - 2;
+    }
+  });
+  return n ? (LEAN_TW * sum) / n : 0;
+}
+// The same leans on a card's strength value (strength.js strValue, picks only): card types up to +-30%, a matching creature type or
+// keyword +15% at Normal (Light half, Strong 1.75x; nothing extra once it is a Must rule)
+function leanStrMul(c, d) {
+  const L = leanOf(d);
+  if (!L || tags(c).land) return 1;
+  let m = 1 + (0.15 * typeLeanOf(c, d)) / LEAN_TW;
+  if ((d.types || []).length && !d.typesMust && d.types.some(t => hasCType(c, t))) m *= 1 + 0.15 * LEAN_FILT[L.ty == null ? 2 : L.ty];
+  if ((d.keys || []).length && !d.keysMust && d.keys.some(k => hasKey(c, k))) m *= 1 + 0.15 * LEAN_FILT[L.ky == null ? 2 : L.ky];
+  return m;
+}
+function aimLeanMul(d, a) {
+  const L = leanOf(d),
+    v = L && L.aim ? L.aim[a] : null;
+  return v == null ? 1 : LEAN_AIM[v] || 1;
+}
 function filtBonus(c, d) {
   let s = 0;
   const why = [],
-    wt = 4,
-    wk = d.keysMust ? FILT_MUST : FILT_W; // a type rule already narrows the creatures, so it needs no extra push
+    L = leanOf(d),
+    wt = 4 * (L && !d.typesMust ? LEAN_FILT[L.ty == null ? 2 : L.ty] : 1),
+    wk = d.keysMust ? FILT_MUST : FILT_W * (L ? LEAN_FILT[L.ky == null ? 2 : L.ky] : 1); // a type rule already narrows the creatures, so it needs no extra push
+  if (L) {
+    const tl = typeLeanOf(c, d);
+    if (tl) {
+      s += tl;
+      if (tl > 0) why.push('A card type you lean on');
+    }
+  }
   (d.types || []).forEach(t => {
     if (hasCType(c, t)) {
       s += wt;

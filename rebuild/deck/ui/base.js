@@ -550,6 +550,7 @@ const deckSig = d =>
       d.keys,
       d.typesMust,
       d.keysMust,
+      leanKey(d),
       DBINFO.count,
       COMBOS.list.length,
       libCount()

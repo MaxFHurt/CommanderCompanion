@@ -815,7 +815,7 @@ function dropHolds(d) {
 // is, as they make a new upgrade list. Undo brings the deck's old pin back with its cards.
 const PIN_SWAP = new Set(); // decks whose last card change was a swap
 function refPinKey(d) {
-  return JSON.stringify([d.commander, d.partner || '', d.aims || [], d.tribe || '', d.colors || [], d.types || [], d.keys || [], !!d.typesMust, !!d.keysMust, d.sets || [], !!d.setsMust, d.upSet || null]);
+  return JSON.stringify([d.commander, d.partner || '', d.aims || [], d.tribe || '', d.colors || [], d.types || [], d.keys || [], !!d.typesMust, !!d.keysMust, leanKey(d), d.sets || [], !!d.setsMust, d.upSet || null]);
 }
 function refPinFor(d) {
   if (!d || d.format !== 'commander' || !d.commander) return;

@@ -571,6 +571,29 @@ function buildFoot(d) {
 }
 // Customised Build panel sections fold into one-line headers that always show their settings (Build 133); a section that still
 // needs input starts open, and each remembers being opened or closed.
+// Aiming filter sliders (UP.aimLean; engine/library.js leanOf): one 5-notch scale per lean, act 'lean' with "kind|key|level"
+const LEAN_AIM_LABS = ['Low', 'Light', 'Normal', 'High', 'Max'],
+  LEAN_TYPE_LABS = ['Few', 'Fewer', 'Normal', 'More', 'Lots'],
+  LEAN_PULL_LABS = [null, 'Light', 'Normal', 'Strong', 'Must'];
+const leanPl = t => (t === 'Sorcery' ? 'Sorceries' : t + 's');
+function leanScale(kind, key, lv, labs, aria) {
+  const opts = labs.map((l, i) => (l ? [kind + '|' + key + '|' + i, l] : null)).filter(Boolean);
+  return archScale('lean', kind + '|' + key + '|' + lv, opts, aria);
+}
+function leanSet(d, v) {
+  const p = String(v).split('|'),
+    kind = p[0],
+    key = p.slice(1, -1).join('|'),
+    lv = Math.max(0, Math.min(4, +p[p.length - 1] || 0)),
+    L = (d.lean = d.lean || {});
+  if (kind === 't') (L.t = L.t || {})[key] = lv;
+  else if (kind === 'aim') (L.aim = L.aim || {})[key] = lv;
+  else if (kind === 'ty' || kind === 'ky') {
+    const must = kind === 'ty' ? 'typesMust' : 'keysMust';
+    d[must] = lv >= 4;
+    if (lv < 4) L[kind] = Math.max(1, lv);
+  }
+}
 function bsec(key, lab, sum, def) {
   const S0 = S.bsec || (S.bsec = {}),
     op = key in S0 ? S0[key] : def;
@@ -756,7 +779,8 @@ function aimPanel(d, ctx) {
             '>↓</button><button class="ico" data-act="aim-rm" data-v="' +
             i +
             '" title="Remove">×</button>') +
-        '</span></div>'
+        '</span></div>' +
+        (UP.aimLean && !lock ? leanScale('aim', a, (d.lean && d.lean.aim && d.lean.aim[a] != null) ? d.lean.aim[a] : 2, LEAN_AIM_LABS, 'How hard to lean on ' + aimLabel(a, ctx.tribe)) : '')
     )
     .join('');
   {
@@ -815,8 +839,16 @@ function aimPanel(d, ctx) {
         : '',
       (d.sets || []).length ? 'Sets: ' + d.sets.map(x => esc(setName(x))).join(', ') + (d.setsMust ? ' (rule)' : '') : ''
     ].filter(Boolean);
+    const tl = UP.aimLean && d.lean && d.lean.t ? LEAN_TYPES.filter(t => d.lean.t[t] != null && d.lean.t[t] !== 2) : [];
+    if (tl.length) fs.unshift(tl.map(t => LEAN_TYPE_LABS[d.lean.t[t]] + ' ' + leanPl(t).toLowerCase()).join(', '));
     h +=
       bsec('filt', 'Filters · optional', fs.length ? fs.join(' · ') : 'None', false) +
+      (UP.aimLean && !lock
+        ? '<span class="lab">Card types</span>' +
+          LEAN_TYPES.map(t => '<div class="row"><span class="note">' + leanPl(t) + '</span></div>' + leanScale('t', t, (d.lean && d.lean.t && d.lean.t[t] != null) ? d.lean.t[t] : 2, LEAN_TYPE_LABS, leanPl(t))).join('') +
+          '<p class="note" style="margin:0">More pushes cards of that type up the list, fewer pushes them down. Lands, ramp and the staples are chosen as usual.</p>' +
+          '<span class="lab">Creature types and keywords</span>'
+        : '') +
       '<div class="row">' +
       ty
         .map((t, i) => '<button class="chip gold" data-act="type-rm" data-v="' + i + '"' + dis + '>' + esc(t) + ' ×</button>')
@@ -829,7 +861,7 @@ function aimPanel(d, ctx) {
             .map(t => '<option value="' + esc(t) + '">' + esc(t) + '</option>')
             .join('') +
           '</select>') +
-      (ty.length ? tog('types-must', d.typesMust, 'Preferred', 'Creatures must match') : '') +
+      (ty.length ? (UP.aimLean ? leanScale('ty', '', d.typesMust ? 4 : (d.lean && d.lean.ty) || 2, LEAN_PULL_LABS, 'How hard your creature types pull') : tog('types-must', d.typesMust, 'Preferred', 'Creatures must match')) : '') +
       '</div>' +
       '<div class="row">' +
       ky
@@ -852,7 +884,7 @@ function aimPanel(d, ctx) {
             .map(k => '<option value="' + k + '">' + KEYWORDS[k].label + '</option>')
             .join('') +
           '</select>') +
-      (ky.length ? tog('keys-must', d.keysMust, 'Preferred', 'Theme cards must match') : '') +
+      (ky.length ? (UP.aimLean ? leanScale('ky', '', d.keysMust ? 4 : (d.lean && d.lean.ky) || 2, LEAN_PULL_LABS, 'How hard your keywords pull') : tog('keys-must', d.keysMust, 'Preferred', 'Theme cards must match')) : '') +
       '</div>' +
       setFilterHtml(d.sets || [], d.setsMust, 'dset', lock ? dis : '') +
       '<p class="note" style="margin:0">' +
@@ -865,7 +897,9 @@ function aimPanel(d, ctx) {
           (d.typesMust && d.keysMust ? ', and ' : '') +
           (d.keysMust ? 'every theme card must have one of your keywords' : '') +
           '. Lands, ramp, card draw and removal are still chosen freely.'
-        : 'Preferred filters push matching cards up the list. Switch one to a rule to allow only matching cards.') +
+        : UP.aimLean
+          ? 'Your creature types and keywords push matching cards up the list, harder at Strong. Must allows only matching cards.'
+          : 'Preferred filters push matching cards up the list. Switch one to a rule to allow only matching cards.') +
       '</p></details>';
   }
   const pool = d.format === 'commander' ? ctx.ident : ['W', 'U', 'B', 'R', 'G'];

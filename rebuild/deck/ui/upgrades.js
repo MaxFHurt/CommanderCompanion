@@ -217,7 +217,8 @@ const SHARE_KEYS = [
   'setsMust',
   'themeFirst',
   'typesMust',
-  'keysMust'
+  'keysMust',
+  'lean'
 ];
 const b64u = {
   enc: b => {

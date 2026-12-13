@@ -962,6 +962,9 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'keys-must':
       d.keysMust = !d.keysMust;
       break;
+    case 'lean':
+      leanSet(d, v); // aiming filter sliders (ui/views.js leanScale)
+      break;
     case 'color': {
       const s = new Set(d.colors || []);
       if (s.has(v)) {
