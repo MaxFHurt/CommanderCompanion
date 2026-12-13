@@ -65,8 +65,8 @@ section('combat damage to a player: "that creature" is the attacker, "that playe
   const t = base(), att = bear(t, 1, 'Att'), curse = mk(t, 0, 'battlefield', SC('Curse', 'Enchantment — Aura Curse', ''));
   const b = triggerBindings(t.game, { sourceId: curse.instanceId, event: { type: 'combat-damage-player', sourceId: att.instanceId, controllerId: t.P(1).playerId, playerId: t.P(0).playerId, amount: 2 } });
   check('Curse of Stalked Prey: that creature = the attacker', b.thatCard === att.instanceId);
-  check('…and eventPlayer is the damaged player (why Edric stays by hand)', b.eventPlayer === t.P(0).playerId);
-  check('Edric, Spymaster of Trest is by hand', !auto('Edric', 'Legendary Creature — Elf Rogue', 'Whenever a creature deals combat damage to one of your opponents, its controller may draw a card.', { p: 2, t: 2 }));
+  check('…and eventPlayer is the damaged player (so Edric reads eventController, b131)', b.eventPlayer === t.P(0).playerId && b.eventController === t.P(1).playerId);
+  check('Edric, Spymaster of Trest is automatic since b131 (its controller = eventController)', auto('Edric', 'Legendary Creature — Elf Rogue', 'Whenever a creature deals combat damage to one of your opponents, its controller may draw a card.', { p: 2, t: 2 }));
 }
 
 section('a card that died / was put into a graveyard goes back by its id');
@@ -106,7 +106,7 @@ check('Feather ("exile that card instead of putting it into your graveyard as it
   const two = comp('create a 1/1 green Insect creature token with flying and deathtouch for each creature card in your graveyard.');
   check('two keywords stay on the token', two.supported && ['flying', 'deathtouch'].every(k => two.effects[0].keywords.includes(k)));
 }
-check('Synapse Sliver ("its controller may draw" after combat damage to a player) is by hand', !auto('Synapse', 'Creature — Sliver', 'Whenever a Sliver deals combat damage to a player, its controller may draw a card.', { p: 3, t: 3 }));
+check('Synapse Sliver ("its controller may draw" after combat damage to a player) is automatic since b131', auto('Synapse', 'Creature — Sliver', 'Whenever a Sliver deals combat damage to a player, its controller may draw a card.', { p: 3, t: 3 }));
 check('Gremlin Infestation ("enchanted artifact\'s controller")', !auto('Gremlins', 'Enchantment — Aura', 'At the beginning of your end step, this Aura deals 2 damage to enchanted artifact\'s controller.'));
 check('Frontier Siege (Khans or Dragons is not tracked)', !auto('Siege', 'Enchantment', 'As this enchantment enters, choose Khans or Dragons.\n• Khans — At the beginning of each of your main phases, add {G}{G}.\n• Dragons — Whenever a creature you control with flying enters, you may have it fight target creature you don\'t control.'));
 const neheb = comp('you may discard any number of cards. If you do, draw that many cards and add that much {R}.');
