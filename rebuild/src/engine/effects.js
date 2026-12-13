@@ -13,6 +13,7 @@ import { compileB117B, QUICK_B117B, applyB117B, compileWholeB117B, compileWholeH
 import { compileB116C, compileWholeB116C, applyB116C, parseConditionB116C, conditionHoldsB116C } from './effects-b116C.js';   // b116C
 import { compileB115B, QUICK_B115B, applyB115B, thenBridgeB115B } from './effects-b115B.js';   // b115B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
+import { QUICK_B118B, compileB118B, compilePriorB118B, applyB118B } from './effects-b118B.js';   // b118B
 import { QUICK_B117A, compileB117A, compileSeqB117A, compilePriorB117A, mvB117A, statB117A, condB117A, applyB117A } from './effects-b117A.js';   // b117A
 import { QUICK_B116A, compileB116A, attackedByB116A, applyDoublePtB116A, stackObjectTargetingB116A, lifeGainedB116A, stripGraveyardTriggerB116A, commanderCastsB116A } from './effects-b116A.js';   // b116A
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
@@ -885,6 +886,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b116C-')) { applyB116C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b116C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b117A-')) { applyB117A(game, controllerId, effect, bindings, notes, (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings))); continue; }   // b117A (a skipped effect never gets here: the generic skip above)
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b117B-')) { applyB117B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, extra) => applyEffectsUnsafe(game, controllerId, fx, Object.assign(bindings, extra))); continue; }   // b117B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b118B-')) { applyB118B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings))); continue; }   // b118B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -2323,6 +2325,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   // b116A: one-sentence wordings (effects-b116A.js)
   { const mA7 = QUICK_B117A.test(c) ? compileB117A(c, requirements.length, sourceName) : null; if (mA7) { effects.push(...mA7.effects); requirements.push(...mA7.requirements); return { effects, requirements, unsupported }; } }   // b117A
   { const mA6 = QUICK_B116A.test(c) ? compileB116A(c, requirements.length, sourceName, effects) : null; if (mA6) { effects.push(...mA6.effects); requirements.push(...mA6.requirements); return { effects, requirements, unsupported }; } }
+  { const mB8 = QUICK_B118B.test(c) ? compileB118B(c, requirements.length, sourceName) : null; if (mB8) { effects.push(...mB8.effects); requirements.push(...mB8.requirements); return { effects, requirements, unsupported }; } }   // b118B
   { const mB7 = QUICK_B117B.test(c) ? compileB117B(c, requirements.length, sourceName, effects) : null; if (mB7) { effects.push(...mB7.effects); requirements.push(...mB7.requirements); return { effects, requirements, unsupported }; } }   // b117B
   { const mi = /that many|^put (?:it|this card) (?:on the bottom|into its owner's library third)|^add (?:two|three) mana /i.test(c) ? compileMiscB114(c, requirements.length) : null; if (mi) { effects.push(...mi.effects); requirements.push(...mi.requirements); return { effects, requirements, unsupported }; } }
   // Draw.
@@ -4119,6 +4122,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
         continue;
       }
     }
+    { const p8 = compilePriorB118B(clause, parts, sourceName, c => bridgePronoun(c, parts, sourceName)); if (p8) { parts.push(p8); continue; } }   // b118B
     { const p7 = compilePriorB117A(clause, parts, sourceName); if (p7) { parts.push(p7); continue; } }   // b117A: "Create X tokens, where X is that creature's mana value"
     const bridged = bridgePronoun(clause, parts, sourceName);
     if (bridged) { parts.push(bridged); continue; }

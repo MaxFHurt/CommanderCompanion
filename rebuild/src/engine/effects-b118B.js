@@ -1,0 +1,130 @@
+// Phase 14 batch 8, agent B (rules long tail): small new wordings, each read exactly or left by hand.
+//  - Heartwood tokens (Aerid Konstrari, Tenured Tethermage, Hungering Puppetbeast)
+//  - "Each opponent exiles the top card of their library." (Fathom Feeder)
+//  - "For each opponent who can't, you draw a card." / "Each opponent who can't loses 3 life." after "each opponent discards a card"
+//    (Refurbished Familiar, Aclazotz, Entropic Battlecruiser, Liliana, Waker of the Dead): who can't = no discard event from that player
+//  - "If you don't, put a +1/+1 counter on it." after "mill three cards. You may put a land card from among them into your hand."
+//    (Ainok Wayfarer, Ostrich-Horse, Blanchwood Prowler, Fallaji Archaeologist) and "If you can't, create a Treasure token." (Patient Naturalist)
+//  - "You may sacrifice a Food. If you do, target creature gets +4/+4. Otherwise, that creature gets +2/+2." (Pippin's Bravery, Insatiable Appetite)
+//  - "The damage can't be prevented." after a damage instruction (Combust, Pinpoint Avalanche)
+//  - "Shuffle enchanted creature into its owner's library." (Dramatic Accusation, Stay Hidden, Stay Silent)
+//  - "this creature gets +X/+0 until end of turn, where X is the amount of mana spent to cast that spell." (Aberrant Manawurm)
+import { numberFromText, locateCardInGame, compileEffectText, moveCard } from './effects.js';
+import { normalizeSelfB113 } from './effects-b113.js';
+
+export const QUICK_B118B = /heartwood token|^each opponent exiles the top|^shuffle enchanted creature into its owner'?s library|amount of mana spent to cast that spell\.?$/i;
+const num = w => { const s = String(w ?? '').toLowerCase(); return /^\d+$/.test(s) ? Number(s) : ({ a: 1, an: 1, one: 1 })[s] ?? numberFromText(s); };
+
+/** One-sentence readers. */
+export function compileB118B(c, reqCount = 0, sourceName = 'This card') {
+  const t = String(c || '').trim().replace(/\.$/, '');
+  let m;
+  // Heartwood: "It's a red and green artifact with '{T}: Add {R} or {G}.'"
+  if ((m = t.match(/^create (a|an|one|two|three|\d+) (tapped )?Heartwood tokens?$/i)))
+    return { effects: [{ kind: 'create-token', amount: num(m[1]), name: 'Heartwood', typeLine: 'Token Artifact', colors: ['R', 'G'], oracleText: '{T}: Add {R} or {G}.', ...(m[2] ? { tapped: true } : {}) }], requirements: [] };
+  // "Each opponent exiles the top card of their library." (Fathom Feeder)
+  if ((m = t.match(/^each opponent exiles the top (card|two cards|three cards|four cards|five cards|\d+ cards) of their library$/i)))
+    return { effects: [{ kind: 'b118B-exile-top', amount: /^card$/i.test(m[1]) ? 1 : num(m[1].split(' ')[0]) }], requirements: [] };
+  // "Shuffle enchanted creature into its owner's library." (Dramatic Accusation, Stay Hidden, Stay Silent)
+  if (/^shuffle enchanted creature into its owner'?s library$/i.test(t)) return { effects: [{ kind: 'b118B-shuffle-into', bind: '__attached' }], requirements: [] };
+  // "this creature gets +X/+0 until end of turn, where X is the amount of mana spent to cast that spell" (Aberrant Manawurm: a spell-cast trigger)
+  if ((m = normalizeSelfB113(t).match(/^(?:this (?:creature|permanent)) gets \+X\/\+(0) until end of turn, where X is the amount of mana spent to cast that spell$/i)))
+    return { effects: [{ kind: 'set-x', amount: { kind: 'binding', bind: 'eventManaSpent' } }, { kind: 'pump', bind: 'sourceId', power: '+X', toughness: '+0', expires: 'cleanup' }], requirements: [] };
+  return null;
+}
+
+/** Clauses that depend on the part before them. `bridge(clause)` is effects.js's pronoun bridge ("that creature gets …" about an earlier target).
+ *  Returns a part {effects, requirements, unsupported} or null. May adjust the last part (the damage that "can't be prevented"). */
+export function compilePriorB118B(clause, parts, sourceName, bridge) {
+  const t = String(clause || '').trim().replace(/\.$/, '');
+  const last = parts[parts.length - 1], lastFx = last?.effects || [];
+  if (!last || last.unsupported?.length || !lastFx.length) return null;
+  const inner = text => { const r = compileEffectText(text.charAt(0).toUpperCase() + text.slice(1) + '.', { sourceName }); return r.supported && !r.unsupported.length && !r.requirements.length && r.effects.length ? r.effects : null; };
+  let m;
+  // "If you don't, put a +1/+1 counter on this creature." / "If you can't, create a Treasure token." after a pick from among milled cards
+  if ((m = t.match(/^if you (don'?t|can'?t), (.+)$/i))) {
+    const dig = lastFx[lastFx.length - 1];
+    if (dig.kind !== 'dig' || (dig.picks || []).length !== 1 || dig.playerBind || dig.picks[0].to !== 'hand' || !dig.rest?.mill) return null;
+    const optional = Number(dig.picks[0].min) === 0;   // "you may put": don't; "put a land card …": can't
+    if (optional !== /^don/i.test(m[1])) return null;
+    const then = inner(m[2]);
+    if (!then) return null;
+    return { effects: [{ kind: 'b118B-if-no-pick', bind: dig.bind, then }], requirements: [], unsupported: [] };
+  }
+  // "For each opponent who can't, you draw a card." / "Each opponent who can't loses 3 life." right after "each opponent discards a card"
+  if ((m = t.match(/^for each opponent who can'?t, you draw (a|one|two|three|\d+) cards?$/i) || t.match(/^each opponent who can'?t loses (\d+|one|two|three|four|five) life$/i))) {
+    const d = lastFx[lastFx.length - 1];
+    if (d.kind !== 'discard' || !/^(?:each-opponent|each-player)$/.test(d.scope) || d.amount !== 1 || lastFx.length !== 1) return null;
+    return /draw/i.test(t) ? { effects: [{ kind: 'b118B-cant-discard', draw: num(m[1]) }], requirements: [], unsupported: [] }
+      : { effects: [{ kind: 'b118B-cant-discard', life: num(m[1]) }], requirements: [], unsupported: [] };
+  }
+  // "Otherwise, that creature gets +2/+2 until end of turn." after "You may sacrifice a Food. If you do, target creature gets +4/+4 …"
+  if ((m = t.match(/^otherwise, (.+)$/i))) {
+    const cond = lastFx[0];
+    if (cond?.kind !== 'condition' || cond.test !== 'chosen' || !/^mayDo\d+$/.test(cond.bind || '')) return null;
+    const body = bridge(m[1].charAt(0).toUpperCase() + m[1].slice(1) + '.');
+    if (!body || body.unsupported?.length || !body.effects.length || body.requirements.length) return null;
+    return { effects: [{ kind: 'b118B-otherwise', bind: cond.bind, then: body.effects }], requirements: [], unsupported: [] };
+  }
+  // "The damage can't be prevented." after "… deals 5 damage to target …": the damage before it ignores prevention.
+  if (/^the damage can'?t be prevented$/i.test(t)) {
+    const at = lastFx.findIndex(e => e.kind === 'damage');
+    if (lastFx.some(e => e.kind !== 'damage') || at !== 0 || lastFx.length > 2) return null;
+    parts[parts.length - 1] = { ...last, effects: [{ kind: 'b118B-unpreventable', on: true }, ...lastFx] };
+    return { effects: [{ kind: 'b118B-unpreventable', on: false }], requirements: [], unsupported: [] };
+  }
+  return null;
+}
+
+const shuf = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+/** Runs one new effect. `run(effects)` resolves more effects with the same bindings. */
+export function applyB118B(game, controllerId, effect, bindings, notes, emit, run) {
+  const players = game.players || [];
+  if (effect.kind === 'b118B-exile-top') {
+    for (const p of players.filter(x => x.playerId !== controllerId && !x.eliminated)) {
+      let n = 0;
+      for (let i = 0; i < effect.amount; i++) {
+        const c = p.deck.remainingLibrary[0];
+        if (!c) break;
+        moveCard(game, c.instanceId, 'exile', { onEvent: emit }); n++;
+      }
+      notes.push(`${p.displayName} exiles the top ${n} card${n === 1 ? '' : 's'} of their library.`);
+    }
+    return;
+  }
+  if (effect.kind === 'b118B-shuffle-into') {
+    const id = bindings[effect.bind], hit = id && locateCardInGame(game, id);
+    if (!hit || hit.zone !== 'battlefield') { notes.push('That creature is no longer on the battlefield.'); return; }
+    const owner = players.find(p => p.playerId === (hit.card.ownerId || hit.player?.playerId)) || hit.player;
+    moveCard(game, id, 'library', { position: 'top', onEvent: emit });
+    shuf(owner.deck.remainingLibrary);
+    emit({ type: 'library-shuffled', playerId: owner.playerId, controllerId: owner.playerId });
+    notes.push(`${owner.displayName} shuffles that creature into their library.`);
+    return;
+  }
+  if (effect.kind === 'b118B-cant-discard') {
+    const log = bindings.__log || [], did = new Set(log.filter(e => e.type === 'discard').map(e => e.playerId));
+    for (const p of players.filter(x => x.playerId !== controllerId && !x.eliminated && !did.has(x.playerId))) {
+      if (effect.draw) run([{ kind: 'draw', scope: 'you', amount: effect.draw }]);
+      if (effect.life) run([{ kind: 'life', scope: 'you', playerId: p.playerId, amount: effect.life, deltaSign: -1 }]);
+      notes.push(`${p.displayName} couldn't discard.`);
+    }
+    return;
+  }
+  if (effect.kind === 'b118B-if-no-pick') {
+    const ans = bindings[effect.bind], picked = (ans?.groups || []).some(g => g && g.length);
+    if (!picked) run(effect.then);
+    return;
+  }
+  if (effect.kind === 'b118B-otherwise') {
+    if (!(bindings[effect.bind] === true && !bindings.__notDone)) run(effect.then);
+    return;
+  }
+  if (effect.kind === 'b118B-unpreventable') {
+    if (effect.on) { bindings.__unprevWas = game.unpreventableTurn; game.unpreventableTurn = game.turnNumber; }
+    else if (bindings.__unprevWas !== game.turnNumber) { if (bindings.__unprevWas === undefined) delete game.unpreventableTurn; else game.unpreventableTurn = bindings.__unprevWas; }
+    return;
+  }
+  throw new Error(`Unknown effect ${effect.kind}`);
+}
