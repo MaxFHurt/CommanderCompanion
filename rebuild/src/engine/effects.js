@@ -1681,6 +1681,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       moveCard(game, targetId, effect.to, { controllerId: effect.controllerId || controllerId, position: effect.position || 'bottom', tapped: !!effect.tapped, onEvent: e => emit(bindings, e) });
       notes.push(`${n} moves to ${effect.to}.`);
       if (effect.to === 'exile') bindings.exiledCard = targetId;   // "the exiled card's toughness" (Scour the Desert)
+      if (effect.to === 'exile') bindings.lastMoved = [targetId];   // b118B: "You may play that card this turn" / "Until the end of your next turn, you may play that card" after exiling a card from a graveyard (permit-recent reads it)
       continue;
     }
     if (effect.kind === 'choose-color') {

@@ -320,6 +320,7 @@ function compileCatalogClauseInner(c, ctx) {
   // "You may play that card for as long as it remains exiled." / "Until end of turn, you may play that card."
   if (/^You may (?:play|cast) (?:that card|it|those cards|them)(?: this turn)? for as long as (?:it|they) remains? exiled\.?$/i.test(c)) { effects.push({ kind: 'permit-recent', until: 'forever', castOnly: /cast/i.test(c) }); return true; }
   if (/^Until end of turn, you may (?:play|cast) (?:that card|it|those cards|them)\.?$/i.test(c)) { effects.push({ kind: 'permit-recent', until: 'turn', castOnly: /cast/i.test(c) }); return true; }
+  if (/^Until the end of your next turn, you may (?:play|cast) (?:that card|it|those cards|them)\.?$/i.test(c)) { effects.push({ kind: 'permit-recent', until: 'next-turn', castOnly: /cast/i.test(c) }); return true; }   // b118B: Thor, God of Thunder (the same 'next-turn' span the impulse draw uses)
   // Clash: you and an opponent reveal your top cards; you win if yours has the greater mana value. Each player decides
   // whether their card stays on top or goes to the bottom.
   if (/^(?:you )?clash with an opponent\.?$/i.test(c)) {
@@ -2079,7 +2080,7 @@ export function applyRound3(game, controllerId, effect, bindings, notes) {
         const hit = locateCardInGame(game, id);
         if (hit?.zone === 'exile') hit.card.playPermission = { playerId: controllerId, until: effect.until, grantedTurn: game.turnNumber, castOnly: !!effect.castOnly, free: false };
       }
-      notes.push(`${controller.displayName} may play ${(bindings.lastMoved || []).length === 1 ? 'that card' : 'those cards'}${effect.until === 'turn' ? ' this turn' : ' while it stays exiled'}.`);
+      notes.push(`${controller.displayName} may play ${(bindings.lastMoved || []).length === 1 ? 'that card' : 'those cards'}${effect.until === 'turn' ? ' this turn' : effect.until === 'next-turn' ? ' until the end of their next turn' : ' while it stays exiled'}.`);
       return true;
     }
     case 'cast-from-graveyard': {

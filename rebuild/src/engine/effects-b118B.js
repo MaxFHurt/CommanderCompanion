@@ -12,7 +12,7 @@
 import { numberFromText, locateCardInGame, compileEffectText, moveCard, definitionFor } from './effects.js';
 import { normalizeSelfB113 } from './effects-b113.js';
 
-export const QUICK_B118B = /heartwood token|^you gain life equal to the life you'?ve lost this turn|^(?:they lose \d+ life for each spell they'?ve cast this turn|(?:this creature|SELFNAME|[A-Z][\w ,'-]+) deals damage to that player equal to the number of noncreature spells they'?ve cast this turn)|^target player mills half their library, rounded up| deals \w+ damage to the player or planeswalker it'?s attacking|^goad each creature target player controls|^each opponent exiles the top|^shuffle enchanted creature into its owner'?s library|amount of mana spent to cast that spell\.?$/i;
+export const QUICK_B118B = /heartwood token|creature token with "This (?:token|creature)'?s power and toughness are each equal to the number of|^you gain life equal to the life you'?ve lost this turn|^(?:they lose \d+ life for each spell they'?ve cast this turn|(?:this creature|SELFNAME|[A-Z][\w ,'-]+) deals damage to that player equal to the number of noncreature spells they'?ve cast this turn)|^target player mills half their library, rounded up| deals \w+ damage to the player or planeswalker it'?s attacking|^goad each creature target player controls|^each opponent exiles the top|^shuffle enchanted creature into its owner'?s library|amount of mana spent to cast that spell\.?$/i;
 const num = w => { const s = String(w ?? '').toLowerCase(); return /^\d+$/.test(s) ? Number(s) : ({ a: 1, an: 1, one: 1 })[s] ?? numberFromText(s); };
 
 /** One-sentence readers. */
@@ -40,6 +40,12 @@ export function compileB118B(c, reqCount = 0, sourceName = 'This card') {
   // "target player mills half their library, rounded up" (Fleet Swallower)
   if (/^target player mills half their library, rounded up$/i.test(t))
     return { effects: [{ kind: 'b118B-mill-half', playerBind: `player${reqCount}` }], requirements: [{ kind: 'player', bind: `player${reqCount}`, scope: 'player', label: 'target player' }] };
+  // "create a green and white Elemental creature token with 'This token's power and toughness are each equal to the number of creatures you control.'" (Vernal Sovereign, Voice of Resurgence):
+  // a 0/0 whose size combat.js adds from the text (it reads "This creature's …"), so the token is as big as the count, counting itself
+  if ((m = t.replace(/^Create/, 'create').match(/^create (?:a|an|one) ((?:(?:white|blue|black|red|green)(?:,? and | and |, )?)+) ((?:[A-Z][a-z'-]+ )+)creature token with "This (?:token|creature)'s power and toughness are each equal to the number of (creatures|lands|artifacts|enchantments|permanents) you control\.?"$/))) {
+    const COL = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }, colors = m[1].match(/white|blue|black|red|green/g).map(w => COL[w]), sub = m[2].trim();
+    return { effects: [{ kind: 'create-token', amount: 1, power: 0, toughness: 0, name: sub, typeLine: `Token Creature — ${sub}`, colors, keywords: [], oracleText: `This creature's power and toughness are each equal to the number of ${m[3]} you control.` }], requirements: [] };
+  }
   // "goad each creature target player controls" (Geode Rager): b114 reads the "target opponent" form
   if (/^goad each creature target player controls$/i.test(t))
     return { effects: [{ kind: 'b118B-goad-player', playerBind: `player${reqCount}` }], requirements: [{ kind: 'player', bind: `player${reqCount}`, scope: 'player', label: 'target player' }] };
@@ -83,6 +89,12 @@ export function compilePriorB118B(clause, parts, sourceName, bridge) {
     const text = m[1].charAt(0).toUpperCase() + m[1].slice(1) + '.', body = bridge(text), fx = body ? (!body.unsupported?.length && !body.requirements.length ? body.effects : null) : inner(m[1]);
     if (!fx || !fx.length) return null;
     return { effects: [{ kind: 'b118B-otherwise', bind: cond.bind, then: fx }], requirements: [], unsupported: [] };
+  }
+  // "That player discards a card at random. If the player does, they draw a card." (Skullknocker Ogre): "they" = the player who discarded
+  if ((m = t.match(/^if the player does, they draw (a|one|two|three|\d+) cards?$/i))) {
+    const d = lastFx[lastFx.length - 1];
+    if (d.kind !== 'b101-discard-random' || d.forPlayerBind !== 'eventPlayer' || lastFx.length !== 1) return null;
+    return { effects: [{ kind: 'b118B-if-discarded', playerBind: 'eventPlayer', then: [{ kind: 'draw', scope: 'you', amount: num(m[1]), forPlayerBind: 'eventPlayer' }] }], requirements: [], unsupported: [] };
   }
   // "The damage can't be prevented." after "… deals 5 damage to target …": the damage before it ignores prevention.
   if (/^the damage can'?t be prevented$/i.test(t)) {
@@ -161,6 +173,10 @@ export function applyB118B(game, controllerId, effect, bindings, notes, emit, ru
       if (effect.life) run([{ kind: 'life', scope: 'you', playerId: p.playerId, amount: effect.life, deltaSign: -1 }]);
       notes.push(`${p.displayName} couldn't discard.`);
     }
+    return;
+  }
+  if (effect.kind === 'b118B-if-discarded') {
+    if ((bindings.__log || []).some(e => e.type === 'discard' && e.playerId === bindings[effect.playerBind])) run(effect.then);
     return;
   }
   if (effect.kind === 'b118B-if-no-pick') {

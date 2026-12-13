@@ -6,6 +6,7 @@ seedRandom(26);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
+import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 
 let uid = 0;
@@ -236,5 +237,34 @@ section('Life lost / spells cast this turn, mill half');
     applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, player0: t.P(1).playerId });
     check(`${n} cards: mills ${Math.ceil(n / 2)}`, t.P(1).deck.remainingLibrary.length === n - Math.ceil(n / 2) && t.P(1).deck.graveyard.length === gy + Math.ceil(n / 2));
   }
+}
+section('Skullknocker Ogre: "If the player does, they draw a card"');
+{
+  const r = comp('That player discards a card at random. If the player does, they draw a card.'); check('compiles', r.supported, JSON.stringify(r.unsupported));
+  for (const has of [true, false]) {
+    const t = base(); const opp = t.P(1); if (has) mk(t, 1, 'hand', SC('Spare', 'Instant'));
+    const lib0 = opp.deck.remainingLibrary.length, gy0 = opp.deck.graveyard.length;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventPlayer: opp.playerId });
+    check(has ? 'discards the one card, then draws a card (the library shrinks)' : 'empty hand: no discard, no draw', has ? opp.deck.graveyard.length === gy0 + 1 && opp.deck.remainingLibrary.length === lib0 - 1 && opp.deck.hand.length === 1 : opp.deck.graveyard.length === gy0 && opp.deck.remainingLibrary.length === lib0, `${opp.deck.hand.length} ${opp.deck.graveyard.length - gy0} ${lib0 - opp.deck.remainingLibrary.length}`);
+    check('I do not draw', t.P(0).deck.hand.length === 0);
+  }
+}
+section('Voice of Resurgence token: as big as the number of creatures you control');
+{
+  const r = comp('Create a green and white Elemental creature token with "This token\'s power and toughness are each equal to the number of creatures you control."'); check('compiles', r.supported, JSON.stringify(r.unsupported));
+  const t = base(); mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 0, 'battlefield', SC('Bear 2', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 1, 'battlefield', SC('Their Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const tok = named(t, 0, 'Elemental')[0], d = t.game.cardDefinitions[tok.definitionId];
+  check('3 of my creatures counting itself: a 3/3, green and white', effectivePower(tok, d, t.game) === 3 && effectiveToughness(tok, d, t.game) === 3 && d.colors.join() === 'G,W', `${effectivePower(tok, d, t.game)}/${effectiveToughness(tok, d, t.game)}`);
+  mk(t, 0, 'battlefield', SC('Bear 3', 'Creature — Bear', '', { p: 2, t: 2 }));
+  check('it grows with the count', effectivePower(tok, d, t.game) === 4);
+}
+section('Thor: exile from the graveyard, play it until the end of your next turn');
+{
+  const r = comp('Exile target Equipment, instant, or sorcery card from your graveyard. Until the end of your next turn, you may play that card.'); check('compiles', r.supported, JSON.stringify(r.unsupported));
+  const t = base(); const sword = mk(t, 0, 'graveyard', SC('Blade', 'Artifact — Equipment'));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, grave0: sword.instanceId });
+  const c = t.P(0).deck.exile.find(x => x.instanceId === sword.instanceId);
+  check('the card is exiled with a permission lasting through my next turn', !!c && c.playPermission?.until === 'next-turn' && c.playPermission.playerId === t.P(0).playerId && !c.playPermission.castOnly, JSON.stringify(c?.playPermission));
 }
 done();
