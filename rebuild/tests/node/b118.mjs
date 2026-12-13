@@ -1,0 +1,115 @@
+// Phase 14 batch 5 review: which card or player a new trigger's "that creature", "it", "that player" reads, played through the
+// engine's trigger bindings (ops.js triggerBindings) and the effects, and the cards sent back to by hand.   node tests/node/b118.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(18);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
+import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+import { triggerBindings } from '../../src/game/ops.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `c${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: [], color_identity: [], keywords: [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b118-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = text => compileEffectText(text, { sourceName: 'Card' });
+const bear = (t, i, name = 'Bear', type = 'Creature — Bear') => mk(t, i, 'battlefield', SC(name, type, '', { p: 2, t: 2 }));
+const auto = (name, type, text, x = {}) => analyzeDefinitionSupport(scryfallToDefinition(SC(name, type, text, x))).fullyAutomated;
+
+section('counters put on a card: "it" / "that creature" is the card that got them');
+{
+  const t = base(), kros = bear(t, 0, 'Kros'), foe = bear(t, 1, 'Foe');
+  const b = triggerBindings(t.game, { sourceId: kros.instanceId, event: { type: 'counter-added', targetId: foe.instanceId, sourceId: kros.instanceId, controllerId: t.P(1).playerId, counter: 'shield', amount: 1 } });
+  check('Kros: "tap that creature and goad it" binds the creature with the counter', b.eventCard === foe.instanceId && b.thatCard === foe.instanceId, JSON.stringify([b.eventCard, b.thatCard]));
+  const plan = mk(t, 0, 'battlefield', SC('Plan', 'Enchantment', ''));
+  const b2 = triggerBindings(t.game, { sourceId: plan.instanceId, event: { type: 'counter-added', targetId: plan.instanceId, sourceId: null, controllerId: t.P(0).playerId, counter: 'plan', amount: 1 } });
+  check('Death to Our Enemies: "sacrifice it" on the fourth plan counter binds the enchantment', b2.eventCard === plan.instanceId);
+  const old = triggerBindings(t.game, { sourceId: plan.instanceId, event: { type: 'counter-added', sourceId: foe.instanceId, controllerId: t.P(1).playerId, counter: '+1/+1', amount: 1 } });
+  check('an older event with the card as its source still binds that card', old.eventCard === foe.instanceId);
+}
+
+section('"equipped creature blocks or becomes blocked by …, … that creature": the other creature');
+{
+  const t = base(), mine = bear(t, 0, 'Mine'), vamp = bear(t, 1, 'Vamp', 'Creature — Vampire');
+  const stake = mk(t, 0, 'battlefield', SC('Stake', 'Artifact — Equipment', 'Whenever equipped creature blocks or becomes blocked by a Vampire, destroy that creature.')); stake.attachedTo = mine.instanceId;
+  const blocked = triggerBindings(t.game, { sourceId: stake.instanceId, event: { type: 'blocks', attackerId: mine.instanceId, blockerId: vamp.instanceId, sourceId: vamp.instanceId, controllerId: t.P(1).playerId } });
+  check('equipped creature becomes blocked: that creature is the blocker', blocked.thatCard === vamp.instanceId, blocked.thatCard);
+  const blocks = triggerBindings(t.game, { sourceId: stake.instanceId, event: { type: 'blocks', attackerId: vamp.instanceId, blockerId: mine.instanceId, sourceId: mine.instanceId, controllerId: t.P(0).playerId } });
+  check('equipped creature blocks: that creature is the attacker', blocks.thatCard === vamp.instanceId, blocks.thatCard);
+  const self = bear(t, 0, 'Self');
+  const own = triggerBindings(t.game, { sourceId: self.instanceId, event: { type: 'blocks', attackerId: self.instanceId, blockerId: vamp.instanceId, sourceId: vamp.instanceId } });
+  check('a creature\'s own "becomes blocked by": still the blocker', own.thatCard === vamp.instanceId);
+}
+
+section('attached / unattached: "that creature" / "that permanent" is the host');
+{
+  const t = base(), host = bear(t, 0, 'Host'), eq = mk(t, 0, 'battlefield', SC('Blade', 'Artifact — Equipment', ''));
+  const on = triggerBindings(t.game, { sourceId: eq.instanceId, event: { type: 'attached', sourceId: eq.instanceId, hostId: host.instanceId, attackerId: host.instanceId, controllerId: t.P(0).playerId } });
+  check('Enormous Energy Blade: "tap that creature" binds the host', on.thatCard === host.instanceId);
+  const off = triggerBindings(t.game, { sourceId: eq.instanceId, event: { type: 'unattached', sourceId: eq.instanceId, hostId: host.instanceId, attackerId: host.instanceId, controllerId: t.P(0).playerId } });
+  check('Captain\'s Hook: "destroy that permanent" binds the old host', off.thatCard === host.instanceId);
+}
+
+section('combat damage to a player: "that creature" is the attacker, "that player" the damaged player');
+{
+  const t = base(), att = bear(t, 1, 'Att'), curse = mk(t, 0, 'battlefield', SC('Curse', 'Enchantment — Aura Curse', ''));
+  const b = triggerBindings(t.game, { sourceId: curse.instanceId, event: { type: 'combat-damage-player', sourceId: att.instanceId, controllerId: t.P(1).playerId, playerId: t.P(0).playerId, amount: 2 } });
+  check('Curse of Stalked Prey: that creature = the attacker', b.thatCard === att.instanceId);
+  check('…and eventPlayer is the damaged player (why Edric stays by hand)', b.eventPlayer === t.P(0).playerId);
+  check('Edric, Spymaster of Trest is by hand', !auto('Edric', 'Legendary Creature — Elf Rogue', 'Whenever a creature deals combat damage to one of your opponents, its controller may draw a card.', { p: 2, t: 2 }));
+}
+
+section('a card that died / was put into a graveyard goes back by its id');
+{
+  const t = base(), dead = mk(t, 0, 'graveyard', SC('Dead', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, comp('return that card to its owner\'s hand.').effects, { sourceId: null, eventCard: dead.instanceId, thatCard: dead.instanceId });
+  check('Ares / Tezzeret\'s Touch: the card returns from the graveyard to the hand', t.P(0).deck.hand.some(c => c.instanceId === dead.instanceId));
+  const foeDead = mk(t, 1, 'graveyard', SC('FoeDead', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, comp('return that card to the battlefield under your control.').effects, { sourceId: null, eventCard: foeDead.instanceId, thatCard: foeDead.instanceId });
+  check('Necroskitter / Athreos: an opponent\'s dead creature returns under your control', t.P(0).deck.battlefield.some(c => c.instanceId === foeDead.instanceId));
+}
+
+section('enchanted player loses life');
+{
+  const t = base(); const me = t.P(0), foe = t.P(1); me.life = 40; foe.life = 40;
+  applyEffects(t.game, me.playerId, comp('that player loses 1 life and you gain 1 life.').effects, { sourceId: null, eventPlayer: foe.playerId });
+  check('Trespasser\'s Curse: that player loses 1, you gain 1', foe.life === 39 && me.life === 41, JSON.stringify([me.life, foe.life]));
+  foe.life = 39;
+  applyEffects(t.game, me.playerId, comp('they lose half their life, rounded up.').effects, { sourceId: null, eventPlayer: foe.playerId });
+  check('Grievous Wound: the enchanted player loses half their life, rounded up (39 -> 19)', foe.life === 19 && me.life === 41, JSON.stringify([me.life, foe.life]));
+}
+
+section('sent back to by hand in the batch 5 review');
+check('Claim the Kingdom ("sacrifice it. When you do, … target creature")', !auto('Claim', 'Enchantment', 'When the fourth plan counter is put on this enchantment, sacrifice it. When you do, put an indestructible counter on target creature you control.'));
+check('Feather ("exile that card instead of putting it into your graveyard as it resolves")', !auto('Feather', 'Legendary Creature — Bird Soldier', 'Whenever you cast an instant or sorcery spell that targets a creature you control, exile that card instead of putting it into your graveyard as it resolves. If you do, return it to your hand at the beginning of the next end step.', { p: 3, t: 4 }));
+{ // "create a 1/1 … token with flying for each …" (Hangarback Walker, Wingmantle Chaplain): the count is the number of tokens
+  const t = base(), wall = bear(t, 0, 'Wall', 'Creature — Wall'); wall.keywords = ['defender'];
+  const d = t.game.cardDefinitions[wall.definitionId]; d.keywords = ['Defender']; d.oracleText = 'Defender';
+  bear(t, 0, 'Wall 2', 'Creature — Wall'); const d2 = t.game.cardDefinitions[t.P(0).deck.battlefield.at(-1).definitionId]; d2.keywords = ['Defender']; d2.oracleText = 'Defender';
+  const before = t.P(0).deck.battlefield.length;
+  const r = comp('create a 1/1 white Bird creature token with flying for each creature with defender you control.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const birds = t.P(0).deck.battlefield.slice(before);
+  check('Wingmantle Chaplain: one flying Bird for each creature with defender (2)', birds.length === 2 && r.effects[0].keywords.includes('flying'), JSON.stringify([birds.length, r.effects]));
+  const h = comp('create a 1/1 colorless Thopter artifact creature token with flying for each +1/+1 counter on this creature.');
+  check('Hangarback Walker: counts its +1/+1 counters, Thopters fly', h.supported && h.effects[0].amount?.kind === 'b101-source-counters' && h.effects[0].keywords.includes('flying'));
+  const two = comp('create a 1/1 green Insect creature token with flying and deathtouch for each creature card in your graveyard.');
+  check('two keywords stay on the token', two.supported && ['flying', 'deathtouch'].every(k => two.effects[0].keywords.includes(k)));
+}
+check('Synapse Sliver ("its controller may draw" after combat damage to a player) is by hand', !auto('Synapse', 'Creature — Sliver', 'Whenever a Sliver deals combat damage to a player, its controller may draw a card.', { p: 3, t: 3 }));
+check('Gremlin Infestation ("enchanted artifact\'s controller")', !auto('Gremlins', 'Enchantment — Aura', 'At the beginning of your end step, this Aura deals 2 damage to enchanted artifact\'s controller.'));
+check('Frontier Siege (Khans or Dragons is not tracked)', !auto('Siege', 'Enchantment', 'As this enchantment enters, choose Khans or Dragons.\n• Khans — At the beginning of each of your main phases, add {G}{G}.\n• Dragons — Whenever a creature you control with flying enters, you may have it fight target creature you don\'t control.'));
+const neheb = comp('you may discard any number of cards. If you do, draw that many cards and add that much {R}.');
+check('Neheb: "add that much {R}" after a discard adds the discarded count', neheb.supported && neheb.effects.some(e => e.kind === 'add-mana' && e.amount?.bind === 'thatMany'), JSON.stringify(neheb.effects));
+check('"sacrifice it. If you do, draw a card" (no target) still reads', comp('sacrifice it. If you do, draw a card.').supported);
+
+done();

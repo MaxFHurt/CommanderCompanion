@@ -1075,6 +1075,7 @@ function runActivate(game, op, ask) {
     live.card.counters = live.card.counters || {};
     live.card.counters.loyalty = Math.max(0, Number(live.card.counters.loyalty || 0) + ability.loyaltyDelta);
     live.card.loyaltyUsedTurn = game.turnNumber;
+    queueTriggers(game, { type: 'loyalty-activated', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, stackId });   // b115C: "Whenever you activate a loyalty ability"
   }
   const top = (game.stack || []).find(x => x.id === stackId);
   if (top) { top.name = def.name; top.label = `${def.name} ability`; top.text = ability.text; top.resolveReqs = resolve; top.castReqs = cast; top.search = search; top.optional = optional; top.wardCountered = abilityWardCountered; }
@@ -1263,6 +1264,22 @@ function runSpecialAction(game, op, ask, player, card, def, force) {
   throw new GameError('That action is not available.');
 }
 
+// Who caused this trigger and by how much: "that player", "that much life", "that creature" (exported for tests).
+export function triggerBindings(game, trigger) {
+  const ev = trigger.event || {};
+  // Who caused this trigger and by how much: "that player", "that much life".
+  const bindings = { sourceId: trigger.sourceId, eventPlayer: ev.playerId || ev.controllerId || null, eventAmount: Number(ev.amount || 0), eventLast: ev.last || null, eventCard: ev.sourceId || trigger.sourceId, eventLinked: ev.sourceId && ev.sourceId === trigger.sourceId ? (ev.last?.linkedExile || null) : null, eventStackId: ev.stackId || null, eventManaValue: Number(ev.manaValue || 0), eventCounters: ev.last?.counters || null, eventDamage: Number(ev.last?.damage || 0), eventManaSpent: ev.manaSpent ?? null, eventManaFrom: ev.manaFrom || [], eventDefender: ev.defenderId || null, eventAuraControllers: ev.auraControllers || [], eventTypeLine: ev.typeLine || '', eventToken: !!ev.token };
+  // b115: counters put on a card: "it"/"that creature" is the card that got them, not whoever put them.
+  if (ev.type === 'counter-added' && ev.targetId) bindings.eventCard = ev.targetId;
+  // "that creature": the other creature in a block, the creature dealt damage, otherwise the event's creature.
+  // b115 review: "Whenever equipped creature blocks or becomes blocked by …, … that creature" (Wooden Stake): not the equipped creature itself.
+  const host = ev.type === 'blocks' ? (game.players || []).flatMap(q => q.deck.battlefield || []).find(c => c.instanceId === trigger.sourceId)?.attachedTo || null : null;
+  const other = [ev.attackerId, ev.blockerId].find(id => id && id !== trigger.sourceId && id !== host);
+  bindings.defendingPlayer = ev.defenderId || (game.combatState?.attackers || []).find(a => a.instanceId === (ev.sourceId || trigger.sourceId))?.defenderId || null;
+  bindings.thatCard = other || (/damage/.test(ev.type || '') && ev.targetId && ev.targetId !== trigger.sourceId ? ev.targetId : null) || bindings.eventCard;
+  return bindings;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Put the next waiting triggered ability on the stack
 
@@ -1284,6 +1301,7 @@ function runTrigger(game, op, ask) {
     if (!modes.length) { log(game, `${name} triggers, but every mode has already been chosen this turn.`); return drop(); }
     modeIndex = ask('mode', () => ({ ...base, kind: 'choose-one', title: `${name} — triggered ability`, prompt: trigger.abilityText, options: modes.map(m => ({ id: m.index, label: m.text })) }));
     text = trigger.modal.modes[modeIndex];
+    queueTriggers(game, { type: 'dilemma', controllerId: player.playerId, sourceId: trigger.sourceId || null });   // b115C: "Whenever you face a dilemma"
     const result = compileFor(text, name);
     compiled = result.compiled; optional = result.optional;
   } else if (!compiled?.supported) {
@@ -1291,13 +1309,7 @@ function runTrigger(game, op, ask) {
     if (result.compiled.supported) { compiled = result.compiled; optional = result.optional; }
   }
 
-  // Who caused this trigger and by how much: "that player", "that much life".
-  const ev = trigger.event || {};
-  const bindings = { sourceId: trigger.sourceId, eventPlayer: ev.playerId || ev.controllerId || null, eventAmount: Number(ev.amount || 0), eventLast: ev.last || null, eventCard: ev.sourceId || trigger.sourceId, eventLinked: ev.sourceId && ev.sourceId === trigger.sourceId ? (ev.last?.linkedExile || null) : null, eventStackId: ev.stackId || null, eventManaValue: Number(ev.manaValue || 0), eventCounters: ev.last?.counters || null, eventDamage: Number(ev.last?.damage || 0), eventManaSpent: ev.manaSpent ?? null, eventManaFrom: ev.manaFrom || [], eventDefender: ev.defenderId || null, eventAuraControllers: ev.auraControllers || [], eventTypeLine: ev.typeLine || '', eventToken: !!ev.token };
-  // "that creature": the other creature in a block, the creature dealt damage, otherwise the event's creature.
-  const other = [ev.attackerId, ev.blockerId].find(id => id && id !== trigger.sourceId);
-  bindings.defendingPlayer = ev.defenderId || (game.combatState?.attackers || []).find(a => a.instanceId === (ev.sourceId || trigger.sourceId))?.defenderId || null;
-  bindings.thatCard = other || (/damage/.test(ev.type || '') && ev.targetId && ev.targetId !== trigger.sourceId ? ev.targetId : null) || bindings.eventCard;
+  const bindings = triggerBindings(game, trigger);
   let resolve = [], guided = null, search = null;
   // "if an opponent controls more lands than you, you may search your library …" (Land Tax): checked now; if it fails, nothing happens.
   const iffSearch = !compiled?.supported && String(text).replace(/^[^,]*\b(?:When|Whenever|At)\b[^,]*,\s*/i, '').match(/^if (.+?), ((?:you may )?search your library.+)$/i);
@@ -1566,6 +1578,7 @@ function runResolve(game, op, ask) {
         attach(game, card.instanceId, top.attachTo);
       } else attach(game, card.instanceId, null);
     } else if (top.attachTo) attach(game, card.instanceId, top.attachTo);
+    if (card.attachedTo) queueTriggers(game, { type: 'attached', sourceId: card.instanceId, hostId: card.attachedTo, typeLine: cardDef.typeLine || '', controllerId: player.playerId, hostControllerId: (game.players || []).flatMap(q => q.deck.battlefield || []).find(c => c.instanceId === card.attachedTo)?.controllerId || null });   // b115C: an Aura entering attached
     const text = String(cardDef.oracleText || '');
     card.counters = card.counters || {};
     // Cast from suspend: a creature has haste (as long as you control it).

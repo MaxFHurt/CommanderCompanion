@@ -5,6 +5,20 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Cross-save sync streamlined (13 Dec, branch claude/project-thread-naorgq, for 1.0.2)
+
+No card automation change. Owner 13 Dec: "Streamline it with online updates when the app is opened and saves when the app is
+closed"; on joining an account he chose "Combine both automatically". One sync step (src/app/online-profile.js syncNow) runs
+when the app opens or comes back after 30 s away, when it is put away or closed (visibilitychange + pagehide, which iPhone and
+iPad home-screen apps fire instead of unload), when it is back online, and every minute while open; the Deck Builder page pulls
+on open and on return too (deck/ui/cards.js syncDeckPage, takeSynced). When both devices changed, the two saves are combined
+piece by piece against the last synced copy (new src/app/sync-merge.js; base kept in IndexedDB 'cc.sync.base'): decks,
+collection, buy list and playmats take the newer edit, deletions carry over, games/wins/awards add both devices' new games,
+history joins by game. A backup copy of the device's profile is kept before any combine. The "Which profile to keep?" question is
+gone; signing in on a device with its own profile combines it with the account's and the notice offers Undo (toast action).
+Settings → Account shows a status line ("Saved to your account 2 min ago", "Offline: saves when you are back online") and a
+Sync now button. No server change. Tests: tests/node/sync.mjs (23), accounts_ui.py rewritten for combine (57/57), online_ui.py.
+
 ## Phase 15 phone game board and Table Tracker (12 Dec, branch claude/project-thread-nws3pa, not live; for the next update)
 
 No card automation change. Owner 12 Dec: play-side fixes go ahead. Game board on phones (board-layout.js PHONE): the four zone keys
@@ -16,6 +30,29 @@ used to cover it on an iPhone 15 Pro), and up to 4 player cards use three 36 px 
 opens the sheet) | mana pool, tracked cards. Device suite 679/679; only the 4-inch iPhone SE's board and tracker keys are set aside
 (KNOWN in devices_ui.py). Its side-band check now models the Dynamic Island and rounded corners instead of the whole strip.
 Owner 13 Dec: board-layout.js, tracker.js, game-board.css, tests/tracker_test.py, tests/tracker_net_ui.py added to V4/freeze-check.sh.
+
+## Card rules long tail, Phase 14 batch 5 (13 Dec, branch claude/project-thread-049nky, not live)
+
+Owner, 12 Dec 20:44 UTC: "Finish all the work including card work" / "You can batch out multiple agents on card work" (no check-in
+between batches now). Three agents in parallel, each in its own file (src/engine/effects-b115A.js, -b115B.js, -b115C.js).
+Whole catalog (same 32,309 cards): **24,634 → 24,816 automatic** (+200 newly automatic, every one's compiled effects read; 18 sent back
+to by hand: 6 of the new ones and 12 that were already automatic and turned out to be misreads). New: energy and ticket counters;
+"that player / defending player / target opponent exiles the top N"; "deals damage equal to its power to each other creature";
+"target unblocked attacking creature becomes blocked"; "add that much {G}"; mass and chosen moves ("target opponent exiles a creature
+they control": that player chooses); "tap … unless its controller pays"; colour-pair targets; damage shields with limits; "counter
+it unless its controller pays"; triggers that never fired before: one or more creatures attack (a player), a player attacks you,
+loyalty abilities, dilemmas, Equipment/Aura attached and unattached, cards milled / put into a graveyard from anywhere, surveil,
+counters put on a creature; subject lists with an Oxford comma.
+Review fixes: tokens "with flying for each …" made one token (Hangarback Walker, Twitching Doll, Assemble the Legion, Crowded Crypt,
+Spider Spawning, Ordered Migration, Wingmantle Chaplain): now one per count, keywords kept. "It"/"that creature" after counters are put
+on a creature is that creature (Kros, plan counters); "equipped creature blocks or becomes blocked by …, … that creature" is the other
+creature (Wooden Stake); a loyalty-ability trigger can copy the ability (Rowan's Talent); "return that card to its owner's hand" from
+the graveyard after it died (Ares); Neheb's "add that much {R}" adds the discarded count. Back to by hand: the Sieges and Battle of
+Hoover Dam (the chosen mode isn't tracked), Edric / Synapse Sliver ("its controller" is the attacker's), Claim the Kingdom, Feather,
+Gremlin Infestation, Phyrexian Swarmlord and Bat Colony (token count can't be read).
+- **Tests** (cloud): new tests/node/b115.mjs 23/23, b116.mjs 130/130, b117.mjs 86/86, b118.mjs 25/25; b114 121/121, b113 168/168,
+  catalog 739/739, mechanics 102/102, game 282/282, practice 25/25, smoke 6/6, tracker 20/20, rules-server 27/27, rewards pass, soak
+  40 x3 0 problems. Full audit compared both ways with batch 4 (only the 18 sent back lost).
 
 ## Card rules long tail, Phase 14 batch 4 (9 Dec, branch claude/project-thread-049nky, not live)
 
@@ -176,7 +213,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.130 = **version 1.0.1** (Deck Builder 1.0.1, build 232). Before: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 24,634 of 32,309 (about 76%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 4, live in 1.0.1). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 24,816 of 32,309 (about 77%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 5, branch, not live; live 1.0.1 has 24,634). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

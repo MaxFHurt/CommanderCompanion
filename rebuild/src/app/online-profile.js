@@ -1,9 +1,9 @@
 // Online profile: this device's profile, decks, playmats and online games list (the same backup as Save Profile),
 // plus the game in progress when it is played on this one device, kept online under a private 12-letter key.
-// Sync (build 53, owner 2 Nov): a linked device takes the newer online copy when the start screen opens (and offers
-// to continue a game carried from another device; it never swaps a game in without asking), and saves quietly
-// whenever something changed: on the start screen, every minute and when the app goes to the background.
-// If both devices changed, nothing is overwritten: the player chooses on the Profile screen.
+// Sync (owner 13 Dec, replaces build 53's): a linked device pulls the online copy when the app opens or comes back,
+// and saves when it is put away or closed (and every minute while open). If both devices changed, the two are combined
+// piece by piece (sync-merge.js) after a backup copy of this device's profile is kept; nobody is asked to choose.
+// A game carried from another device is offered, never swapped in silently.
 // Hosted and joined games (room codes) do not travel: their host device runs them (see PROGRESS.md).
 
 import { buildProfileBackup, restoreProfileBackup } from '../data/profile-backup.js';
@@ -16,6 +16,7 @@ import { initProfileStore } from '../data/profile.js';
 import { initDeckStore } from '../data/deck-store.js';
 import { initPlaymats } from '../data/playmats.js';
 import { applyPalette } from './theme.js';
+import { mergeSaves } from './sync-merge.js';
 
 /** After a restore: the stores read the new profile, decks and playmats (they keep a copy in memory). */
 async function restoreAndReload(backup) {
@@ -113,25 +114,52 @@ async function offerGame(theirs) {
   return ok;
 }
 
-// One sync at a time: the start screen, the timer and background saves wait their turn.
+// One sync at a time: opening, putting away and the timer wait their turn.
 let queue = Promise.resolve();
 const once = fn => (...args) => (queue = queue.catch(() => {}).then(() => fn(...args)));
 /** Run `fn` with no sync running alongside (sign-in joins). */
 export const runExclusive = fn => once(fn)();
 
+// The last copy this device and the online copy agreed on: the base that tells what each side changed since.
+const BASE_KEY = 'cc.sync.base';
+async function keepBase(backup) { try { await durableSet(BASE_KEY, structuredClone(backup)); } catch { /* without a base, a later combine keeps everything */ } }
+async function readBase(link) {
+  const base = await durableGet(BASE_KEY).catch(() => null);
+  return base && link?.print && fingerprint({ ...base, currentGame: base.currentGame || null }) === link.print ? base : null;
+}
+
+// What the last sync did, for Settings → Account and the start screen (event 'cc-sync' on window).
+const STATUS_KEY = 'cc.sync.status';
+export function syncStatus() { try { return JSON.parse(localStorage.getItem(STATUS_KEY) || 'null'); } catch { return null; } }
+function setStatus(state) {
+  const prev = syncStatus() || {};
+  const ok = ['saved', 'same', 'loaded', 'loaded-game', 'merged'].includes(state);
+  const row = { state, at: new Date().toISOString(), okAt: ok ? new Date().toISOString() : prev.okAt || null };
+  try { localStorage.setItem(STATUS_KEY, JSON.stringify(row)); } catch { /* optional */ }
+  try { dispatchEvent(new CustomEvent('cc-sync', { detail: row })); } catch { /* not in a page */ }
+  return state;
+}
+
+function newKey() {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  return [...bytes].map(b => LETTERS[b % LETTERS.length]).join('');
+}
+// `backup` is this device's copy; `game` (optional) a newer game in progress from the other device, which stays online
+// until this device takes it (the device's own copy, not the sent one, is what the next sync compares against).
+async function upload(key, baseRev, backup, game) {
+  const send = game && Date.parse(game.savedAt || 0) > Date.parse(backup.currentGame?.savedAt || 0) ? { ...backup, currentGame: game } : backup;
+  const done = await saveOnlineProfile(key, baseRev, send);
+  setLink({ key, rev: done.rev, savedAt: new Date().toISOString(), print: fingerprint(backup) });
+  await keepBase(send);
+  return onlineProfileLink();
+}
+
 /** Save now. Creates a new key the first time. Throws OnlineError (status 409: another device saved first). */
 export async function saveProfileOnline({ force = false } = {}) {
-  let link = onlineProfileLink();
-  const backup = await syncBackup();
-  if (!link) {
-    const bytes = crypto.getRandomValues(new Uint8Array(12));
-    link = { key: [...bytes].map(b => LETTERS[b % LETTERS.length]).join(''), rev: 0 };
-  }
+  const link = onlineProfileLink() || { key: newKey(), rev: 0 };
   let base = link.rev;
   if (force) base = (await fetchOnlineProfile(link.key).catch(() => ({ rev: 0 }))).rev || 0;
-  const done = await saveOnlineProfile(link.key, base, backup);
-  setLink({ key: link.key, rev: done.rev, savedAt: new Date().toISOString(), print: fingerprint(backup) });
-  return onlineProfileLink();
+  return upload(link.key, base, await syncBackup());
 }
 
 /** Replace this device's profile with the online one, and link this device to that key. */
@@ -139,55 +167,128 @@ export async function loadProfileOnline(key) {
   const data = await fetchOnlineProfile(key);
   const mine = await syncBackup();
   if (hasLocalData(mine) && !sameBackup(mine, data.backup)) await keepBackupCopy(mine, 'This device, before loading the online profile');
-  await restoreAndReload(data.backup);
+  await takeRemote(key, data);
   await offerGame(data.backup?.currentGame);
-  setLink({ key, rev: data.rev, savedAt: new Date(data.updatedAt).toISOString(), print: fingerprint(await syncBackup()) });
   return data;
 }
 
-/** Quiet save when linked and something changed. Returns 'saved', 'same', 'conflict', 'offline' or 'off'. */
-export const autoSaveProfile = once(async () => {
-  const link = onlineProfileLink();
-  if (!link) return 'off';
-  if (fingerprint(await syncBackup()) === link.print) return 'same';
-  try { await saveProfileOnline(); return 'saved'; }
-  catch (error) { return error.status === 409 ? 'conflict' : 'offline'; }
-});
+async function takeRemote(key, remote) {
+  await restoreAndReload(remote.backup);
+  const now = await syncBackup();
+  setLink({ key, rev: remote.rev, savedAt: new Date(remote.updatedAt || Date.now()).toISOString(), print: fingerprint(now) });
+  await keepBase(remote.backup);
+}
 
 /**
- * When the start screen opens: take the newer online copy if this device has nothing new, else save this device's.
- * Returns 'off', 'offline', 'same', 'saved', 'conflict' (both changed: the player chooses on Profile), 'loaded'
- * (profile updated from another device) or 'loaded-game' (and the player continues a game carried over).
+ * Combine this device's profile with the online copy (both changed). This device's copy is kept as a backup first;
+ * nothing is ever lost (see sync-merge.js). `base` null = no common copy (first sign-in): everything from both is kept.
+ * Returns the id of the backup copy of this device's profile.
  */
-export const syncProfileOnOpen = once(async () => {
+async function combine(key, remote, local, base, label = 'This device, before combining with your other device') {
+  const copy = await keepBackupCopy(local, label);
+  const localAt = Math.max(Date.parse(local.profile?.token?.updatedAt || 0) || 0, Number(local.deckBuilder?.updatedAt) || 0);
+  const { merged } = mergeSaves(base, local, remote.backup, { remoteNewer: Date.parse(remote.updatedAt || 0) >= localAt });
+  await restoreAndReload({ ...merged, currentGame: undefined });
+  // the game in progress is never swapped in silently: a newer one from the other device stays online and is offered
+  await upload(key, remote.rev || 0, await syncBackup(), remote.backup?.currentGame);
+  return copy;
+}
+
+// A game carried from another device is offered only while the app is on screen (a sync as the app is put away must not
+// leave a question behind); it stays in the online copy, so the next sync on screen offers it. Asked once per game save.
+const ASKED_KEY = 'cc.sync.gameAsked';
+async function offerIfShown(remote) {
+  const game = remote?.backup?.currentGame;
+  if (!game || typeof document === 'undefined' || document.visibilityState !== 'visible') return false;
+  if (localStorage.getItem(ASKED_KEY) === String(game.savedAt || '')) return false;
+  const took = await offerGame(game);
+  if (!took) try { localStorage.setItem(ASKED_KEY, String(game.savedAt || '')); } catch { /* optional */ }
+  return took;
+}
+
+/**
+ * The one sync step (owner, 13 Dec: "online updates when the app is opened and saves when the app is closed"):
+ * fetch the online copy; take it if only it changed, send this device's if only this one changed, combine the two if both
+ * did. Never asks. Returns 'off', 'offline', 'same', 'saved', 'loaded', 'loaded-game' or 'merged'.
+ */
+export const syncNow = once(async () => {
   const link = onlineProfileLink();
   if (!link) return 'off';
-  let remote;
-  try { remote = await fetchOnlineProfile(link.key); } catch { return 'offline'; }
-  const changed = fingerprint(await syncBackup()) !== link.print;
-  if ((remote.rev || 0) <= (link.rev || 0)) {
-    if (!changed) return 'same';
-    try { await saveProfileOnline(); return 'saved'; }
-    catch (error) { return error.status === 409 ? 'conflict' : 'offline'; }
+  for (let tries = 0; tries < 3; tries++) {
+    let remote;
+    try { remote = await fetchOnlineProfile(link.key); }
+    catch (error) {
+      if (error.status !== 404) return setStatus('offline');
+      remote = { rev: 0, backup: null };   // the online copy is gone (2 years unused): this device's becomes it
+    }
+    const local = await syncBackup();
+    const cur = onlineProfileLink() || link;
+    const changed = fingerprint(local) !== cur.print;
+    try {
+      if (!remote.backup) { await upload(cur.key, 0, local); return setStatus('saved'); }
+      if ((remote.rev || 0) <= (cur.rev || 0)) {
+        if (!changed) return setStatus(await offerIfShown(remote) ? 'loaded-game' : 'same');
+        await upload(cur.key, cur.rev || 0, local);
+        return setStatus('saved');
+      }
+      if (!changed || sameBackup(local, remote.backup)) {
+        await takeRemote(cur.key, remote);
+        return setStatus(await offerIfShown(remote) ? 'loaded-game' : 'loaded');
+      }
+      await combine(cur.key, remote, local, await readBase(cur));
+      await offerIfShown(remote);
+      return setStatus('merged');
+    } catch (error) {
+      if (error.status === 409) continue;   // another device saved in between: read again and combine with that
+      return setStatus(error.status ? 'error' : 'offline');
+    }
   }
-  if (changed) return 'conflict';
-  await restoreAndReload(remote.backup);
-  const took = await offerGame(remote.backup?.currentGame);
-  setLink({ key: link.key, rev: remote.rev, savedAt: new Date(remote.updatedAt || Date.now()).toISOString(), print: fingerprint(await syncBackup()) });
-  return took ? 'loaded-game' : 'loaded';
+  return setStatus('error');
 });
 
-/** From the Deck Builder page when a deck is closed: read the stores (that page has not loaded them), then save if
- * anything changed. */
+/** Quiet save when the app is put away: sends this device's changes, or combines if another device saved first. */
+export const autoSaveProfile = () => {
+  const link = onlineProfileLink();
+  if (!link) return Promise.resolve('off');
+  return syncBackup().then(b => (fingerprint(b) === link.print ? 'same' : syncNow()));
+};
+/** When the app opens: the same step. Kept under its old name for the start screen. */
+export const syncProfileOnOpen = syncNow;
+
+/** First join of this device to an account whose profile differs (sign-in): combine both, keeping a backup copy. */
+export async function combineWithAccount(key) {
+  const remote = await fetchOnlineProfile(key);
+  const local = await syncBackup();
+  linkDeviceTo(key, remote.rev || 0);
+  const copy = await combine(key, remote, local, null, 'This device, before joining your account');
+  setStatus('merged');
+  return copy;
+}
+
+/** Undo a combine: put this device's own profile back, and make it the online copy (the combined one is kept as a copy). */
+export async function undoCombine(copyId) {
+  await restoreBackupCopy(copyId);
+  return saveProfileOnline({ force: true });
+}
+
+/** From the Deck Builder page: read the stores (that page has not loaded them), then sync. */
 export async function pushProfileNow() {
   if (!onlineProfileLink()) return 'off';
   await Promise.allSettled([initProfileStore(), initDeckStore(), initPlaymats()]);
   applyPalette();
-  return autoSaveProfile();
+  return syncNow();
 }
 
-/** Save in the background while the app is open: every minute and when it is put away. */
+// Pull again when the app comes back after this long away (a quick look at another app does not fetch again).
+const AWAY_MS = 30000;
+let hiddenAt = 0;
+/** Sync on its own: when the app is put away or closed (save), when it comes back (pull), when it is back online. */
 export function startProfileSync() {
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') autoSaveProfile(); });
+  const away = () => { hiddenAt = Date.now(); autoSaveProfile(); };
+  const back = () => { if (Date.now() - hiddenAt > AWAY_MS) syncNow(); };
+  document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? away() : back()));
+  addEventListener('pagehide', away);   // iPhone and iPad home-screen apps: unload does not fire, pagehide does
+  addEventListener('pageshow', e => { if (e.persisted) back(); });
+  addEventListener('online', () => syncNow());
   setInterval(() => { if (document.visibilityState === 'visible') autoSaveProfile(); }, 60000);
 }

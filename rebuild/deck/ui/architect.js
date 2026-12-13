@@ -147,9 +147,10 @@ function archHtml(c, st) {
   const tl = archThemeLv(g);
   h +=
     '<span class="lab">Stay on theme</span>' +
-    archScale('arch-theme', tl, [0, 1, 2, 3, 4].map(i => [i, UPSET_THEME_LAB[i]]), 'Stay on theme') +
+    archScale('arch-theme', tl, THEME_STOPS.map(([v, l]) => [v, l]), 'Stay on theme') +
     '<p class="note" style="margin:0">' +
-    (tl === 0 ? 'The strongest cards from any set.' : tl === 1 ? 'Mostly the strongest cards; the theme counts a little.' : tl === 4 ? 'Cards that fit the commander’s theme first, as far as the deck allows.' : 'On-theme cards are preferred, a little below the strongest cards from any set.') +
+    (THEME_STOPS.find(x => x[0] === tl) || THEME_STOPS[0])[2] +
+    (tl >= 2 ? THEME_KEEP : '') +
     ' The deck’s upgrades follow the same setting.</p>';
   h += archComboHtml(c, k);
   // budget
@@ -360,7 +361,8 @@ function archFix(id, how) {
 }
 // the Stay on theme level for a new build (0-4, the upgrade settings' scale): the player's last choice, else Theme first's
 function archThemeLv(g) {
-  return g && g.themeLv != null && isFinite(+g.themeLv) ? Math.max(0, Math.min(4, +g.themeLv)) : g && g.theme && !g.best ? 2 : 1;
+  const v = g && g.themeLv != null && isFinite(+g.themeLv) ? Math.max(0, Math.min(4, +g.themeLv)) : g && g.theme && !g.best ? UPSET_DEF.theme : 0;
+  return Math.round(v);
 }
 function archAct(act, v, n) {
   if (act === 'arch-over-raise' || act === 'arch-over-cheaper') return archOverAct(act);
@@ -403,7 +405,7 @@ function archAct(act, v, n) {
   else if (act === 'arch-coll') (k.collection.level = +v), (k.preset = 'custom');
   else if (act === 'arch-theme') {
     g.themeLv = Math.max(0, Math.min(4, +v || 0));
-    g.theme = g.themeLv >= 2;
+    g.theme = g.themeLv >= 1;
     if (g.theme) g.best = false;
     genRemember();
   }
