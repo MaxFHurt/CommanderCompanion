@@ -149,7 +149,7 @@ function blockActions(game, player) {
       const owner = (game.players || []).find(p => (p.deck?.battlefield || []).some(c => c.instanceId === atk.instanceId));
       const inst = owner?.deck?.battlefield?.find(c => c.instanceId === atk.instanceId);
       const ad = defOf(game, inst);
-      if (inst && validateBlock({ blocker, definition: bd, attackerDefinition: ad, attacker: inst })?.legal)
+      if (inst && validateBlock({ blocker, definition: bd, attackerDefinition: ad, attacker: inst, game })?.legal)
         legalTargets.push({ instanceId: inst.instanceId, name: ad?.name || 'Attacker' });
     }
     if (legalTargets.length)

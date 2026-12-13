@@ -1492,8 +1492,8 @@ function compileRound3(c, ctx, subjectBind) {
     effects.push({ kind: 'tap', bind }, { kind: 'skip-untap', bind });
     return true;
   }
-  // "If that creature would die this turn, exile it instead." / "If a creature dealt damage this way would die this turn, exile it instead."
-  if (/^If (?:that creature(?: or planeswalker)?|that planeswalker|it|a creature dealt damage this way|a creature dealt damage this turn by [^,]+|that permanent) would die this turn, exile it instead\.?$/i.test(c)) {
+  // "If that creature would die this turn, exile it instead." / "If a creature dealt damage this way would die this turn, exile it instead." b116A: also "a permanent dealt damage this way" (Spikefield Hazard, Underworld Fires)
+  if (/^If (?:that creature(?: or planeswalker)?|that planeswalker|it|a creature dealt damage this way|a permanent dealt damage this way|a creature dealt damage this turn by [^,]+|that permanent) would die this turn, exile it instead\.?$/i.test(c)) {
     effects.push({ kind: 'exile-if-dies', bind: /dealt damage/i.test(c) ? '__damaged' : 'lastTarget' });
     return true;
   }

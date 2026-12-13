@@ -10,6 +10,7 @@ import { parseConditionB113, conditionHoldsB113, setSourceNameB113 } from './eff
 import { compileB115A, B115A_RX, prepPowerEachB115A, applyB115A } from './effects-b115A.js';   // b115A
 import { compileB115B, QUICK_B115B, applyB115B, thenBridgeB115B } from './effects-b115B.js';   // b115B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
+import { QUICK_B116A, compileB116A, attackedByB116A, applyDoublePtB116A, stackObjectTargetingB116A } from './effects-b116A.js';   // b116A
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
 import { parseSubject, subjectMatches } from './trigger-subject.js';
 import { effectivePower, effectiveToughness, lifeFixed } from './combat.js';
@@ -714,6 +715,17 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       if (!id) { notes.push('It is not attacking.'); continue; }
       bindings.__attacked = id; effect = { kind: 'damage', amount: effect.amount, bind: '__attacked', sourceName: effect.sourceName };
     }
+    if (effect.kind === 'b116A-attacked-damage' && !(bindings.skipEffects > 0)) {   // b116A: Raid Bombardment: damage to what the trigger's creature attacks
+      const id = attackedByB116A(game, bindings);
+      if (!id) { notes.push('That creature is not attacking.'); continue; }
+      bindings.__attacked = id; effect = { kind: 'damage', amount: effect.amount, bind: '__attacked', sourceName: effect.sourceName };
+    }
+    if (effect.kind === 'b116A-counter-that' && !(bindings.skipEffects > 0)) {   // b116A: Glyph Keeper: the spell or ability that targeted this permanent
+      const sid = stackObjectTargetingB116A(game, bindings);
+      if (!sid) { notes.push('That spell or ability is no longer on the stack.'); continue; }
+      bindings.__counterThat = sid; effect = { kind: 'counter-any', bind: '__counterThat' };
+    }
+    if (effect.kind === 'b116A-double-pt') { if (!(bindings.skipEffects > 0)) applyDoublePtB116A(game, effect, bindings, notes, resolveBoundId); else bindings.skipEffects--; continue; }   // b116A
     if (effect.kind === 'b115A-power-each' && !(bindings.skipEffects > 0)) { effect = prepPowerEachB115A(game, effect, bindings, notes, effectivePower); if (!effect) continue; }   // b115A: becomes an ordinary damage-each
     if (effect.kind === 'b115A-exile-top' || effect.kind === 'b115A-becomes-blocked') { if (!(bindings.skipEffects > 0)) applyB115A(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); else bindings.skipEffects--; continue; }   // b115A
     if (effect.kind === 'b115B-damage-other' && !(bindings.skipEffects > 0)) {   // b115B: "any other target" is any target but the source itself
@@ -2282,6 +2294,8 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const mA = B115A_RX.test(c) ? compileB115A(c, requirements.length, sourceName) : null; if (mA) { effects.push(...mA.effects); requirements.push(...mA.requirements); return { effects, requirements, unsupported }; } }   // b115A
   { const bB = QUICK_B115B.test(c) ? compileB115B(c, requirements.length, sourceName) : null; if (bB) { effects.push(...bB.effects); requirements.push(...bB.requirements); return { effects, requirements, unsupported }; } }   // b115B
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
+  // b116A: one-sentence wordings (effects-b116A.js)
+  { const mA6 = QUICK_B116A.test(c) ? compileB116A(c, requirements.length, sourceName, effects) : null; if (mA6) { effects.push(...mA6.effects); requirements.push(...mA6.requirements); return { effects, requirements, unsupported }; } }
   { const mi = /that many|^put (?:it|this card) (?:on the bottom|into its owner's library third)|^add (?:two|three) mana /i.test(c) ? compileMiscB114(c, requirements.length) : null; if (mi) { effects.push(...mi.effects); requirements.push(...mi.requirements); return { effects, requirements, unsupported }; } }
   // Draw.
   if ((m = c.match(/^(You|Target player|Target opponent|Each player|Each opponent) draws? (a|an|one|two|three|four|five|six|seven|eight|nine|ten|X|cards? equal to the number of .+|cards? equal to the greatest power among .+|cards? equal to the greatest toughness among .+|that many cards?)(?: cards?)?\.?$/i))) {
@@ -4020,6 +4034,10 @@ function compileEffectTextUncachedInner(text, { sourceName = 'Effect', allowGuid
     if (search && searchTarget) {
       parts.push({ effects: [{ kind: 'their-search', bind: searchTarget.bind, filter: /basic land type/i.test(search[1]) ? 'basic-type land' : 'basic land', tapped: !!search[2], optional: true }], requirements: [], unsupported: [] });
       continue;
+    }
+    if (/^its controller sacrifices it at the beginning of the next end step\.?$/i.test(clause)) {   // b116A: "it" is what the instruction before gave to one creature
+      const r = compileB116A(clause, 0, sourceName, parts.flatMap(p => p.effects || []));
+      if (r) { parts.push({ effects: r.effects, requirements: [], unsupported: [] }); continue; }
     }
     if (/\bthen\b/i.test(clause)) {
       const t = compileThenClause(clause, { sourceName });
