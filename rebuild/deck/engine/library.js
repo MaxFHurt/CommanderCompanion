@@ -1075,7 +1075,32 @@ function inSets(c, d) {
   const ss = d.sets || [];
   return ss.some(code => c.sc === code || (SETCARDS.has(code) && SETCARDS.get(code).has(c._n)));
 }
+// Stay on theme (owner, 13 Dec): "On theme (best cards for this deck following the deck's theme. This locks all cards into the
+// theme like a packaged precon), Creatures on theme (just the creatures must match the theme, legendary and basic creatures)
+// or Best overall which ignores theme"; five notches: 0 Best overall, 1 Lean on theme (Theme first, no lock), 2 Creatures on
+// theme, 3 Mostly on theme (all but ramp/draw/removal/wipe), 4 On theme. The theme is the commander's own: its set family and creature types (themeCtx). Lands
+// and the staples (Sol Ring, Arcane Signet, Command Tower) are never locked out; a health fix may leave the theme only when no
+// on-theme card does the job (mana.js healthFinish, THEME_RELAX). 'all' | 'creatures' | null.
+let THEME_RELAX = false;
+function themeLockOf(d) {
+  const u = d && !d.__ref && typeof upSetOf === 'function' ? upSetOf(d) : null;
+  if (!u || d.format !== 'commander' || !d.commander) return null;
+  const T = themeCtxC(d);
+  if (!T.fam.size && !T.types.size) return null;
+  return u.theme >= 4 ? 'all' : u.theme >= 3 ? 'most' : u.theme >= 2 ? 'creatures' : null;
+}
+function themeLockOk(c, d) {
+  if (THEME_RELAX || isBasic(c.n) || tags(c).land || CORE.has(norm(c.n))) return true;
+  const L = themeLockOf(d);
+  if (!L) return true;
+  const cre = /\bCreature\b/.test(frontType(c));
+  if (L === 'creatures' && !cre) return true;
+  // Mostly on theme: ramp, card draw, removal and board wipes may come from any set
+  if (L === 'most' && !cre && ['ramp', 'draw', 'removal', 'wipe'].some(j => tags(c).roles.has(j))) return true;
+  return !!themeOf(c, themeCtxC(d));
+}
 function mustOk(c, d) {
+  if (!themeLockOk(c, d)) return false;
   if (d.setsMust && (d.sets || []).length && !isBasic(c.n) && !inSets(c, d)) return false;
   if (d.typesMust && d.types && d.types.length && /\bCreature\b/.test(frontType(c)) && !d.types.some(t => hasCType(c, t)))
     return false;

@@ -4,6 +4,7 @@
 // the game already runs; every choice stays with the player who makes it.
 import { numberFromText, locateCardInGame, definitionFor, moveCard, catalogHelpers as H } from './effects.js';
 import { compileB112Clause, compileB112Sequence, applyB112, gatherB112 } from './effects-b112.js';
+import { shieldFitsB115B } from './effects-b115B.js';   // b115B
 
 const N = '(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d+|X)';
 const num = s => numberFromText(s) ?? (/^x$/i.test(String(s)) ? 'X' : null);
@@ -16,6 +17,7 @@ const SELF = '(?:SELFNAME|this (?:creature|permanent|artifact|enchantment|land|E
 
 /** Damage prevention shields made here: "to creatures" / "by creatures your opponents control" (Forfend, Thwart the Enemy). */
 export function shieldFitsB111(game, shield, targetId, sourceId) {
+  if (shield.b115B && !shieldFitsB115B(game, shield, targetId, sourceId)) return false;   // b115B: limits on who/what the shield covers
   if (shield.toCreatures) {
     const hit = locateCardInGame(game, targetId);
     if (!hit || hit.zone !== 'battlefield' || !/\bcreature\b/i.test(definitionFor(game, hit.card)?.typeLine || '')) return false;
