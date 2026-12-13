@@ -2574,6 +2574,23 @@ const a3 = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
   return o; });
 T('UI-V4-ARCH-03', 'V4 Deck Architect Advanced: a required Marvel rule for creatures, priorities, Maximize All, combos Off, bracket and a left-out card all reach the contract; the built deck keeps them', a3.adv && /marvel/.test(a3.row) && a3.prio === 3 && a3.max && a3.exc === 'Arcane Signet' && a3.sum && a3.open && a3.changed && a3.kept && a3.cre > 0 && !a3.offU.length && !a3.signet && a3.size === 99, JSON.stringify(a3));
 } catch (e) { QUIET = false; T('UI-V4-ARCH-03', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-SHAPE-01')) { try { if (SHARD) await RESET();
+// Deck shape on the main panel (owner 13 Dec, bold Apex design): four sliders, each setting its two Advanced priorities; a pair
+// set apart under Advanced shows their average.
+const sh = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1;
+  try {
+    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), click = s => { const e = q(s); if (e) e.click(); return !!e; };
+    o.four = ['focus', 'speed', 'interaction', 'flow'].every(id => !!q('#arch [data-act="arch-main"][data-vals*="' + id + ':0"]'));
+    o.mainOutside = !!q('#arch [data-act="arch-main"]') && !q('#arch-adv [data-act="arch-main"]');
+    handleAct('arch-main', 'speed:4'); const P = S.gen.k.priorities; o.speed = P.speed === 4 && P.manaEfficiency === 4;
+    handleAct('arch-main', 'focus:0'); o.focus = S.gen.k.priorities.deckSynergy === 0 && S.gen.k.priorities.cmdSynergy === 0;
+    handleAct('arch-prio', 'manaEfficiency:2'); const sl = q('[data-act="arch-main"][data-vals*="speed:0"]'); o.avg = sl ? +sl.value : -1;
+    o.custom = S.gen.k.preset === 'custom';
+  } finally { UP.arch = up0; S.gen = {}; S.draft = null; S.view = 'home'; render(); }
+  return o; });
+T('UI-V4-SHAPE-01', 'Deck shape sliders on the main panel set their two priorities each (Speed 4 = speed and mana efficiency 4); a pair set apart shows the average', sh.four && sh.mainOutside && sh.speed && sh.focus && sh.avg === 3 && sh.custom, JSON.stringify(sh));
+} catch (e) { QUIET = false; T('UI-V4-SHAPE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-ARCH-04')) { try { if (SHARD) await RESET();
 // V4 Deck Architect presets of the player's own: save the settings under a name, start from them again, rename, duplicate,
 // delete; they are kept in the saved profile (presets, profile version 2) and hold no commander or card lists.

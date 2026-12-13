@@ -152,6 +152,7 @@ function archHtml(c, st) {
     (THEME_STOPS.find(x => x[0] === tl) || THEME_STOPS[0])[2] +
     (tl >= 2 ? THEME_KEEP : '') +
     ' The deck’s upgrades follow the same setting.</p>';
+  h += archMainHtml(k);
   h += archComboHtml(c, k);
   // budget
   const unl = b.limit !== 'total';
@@ -652,6 +653,27 @@ function archAdvHtml(c, k) {
   return h;
 }
 // Advanced actions; returns false when nothing needs redrawing.
+// The deck's shape on the main panel (owner 13 Dec: "the deck designer should have sliders for different things that affect
+// the build"; design https://claude.ai/artifact/M99Sr2k95ibzptdkqHTHck): each slider sets two of the priorities under
+// Advanced, which the build already reads (engine/apex.js, UP.gPrio); a pair set apart under Advanced shows their average.
+const ARCH_MAIN = [
+  ['focus', 'Plan focus', ['deckSynergy', 'cmdSynergy'], 'How much of the deck serves your strategy and commander.'],
+  ['speed', 'Speed', ['speed', 'manaEfficiency'], 'Cheaper spells and fast mana.'],
+  ['interaction', 'Interaction', ['interaction', 'protection'], 'Removal, wipes, counterspells and protection.'],
+  ['flow', 'Card flow', ['cardAdvantage', 'recovery'], 'Card draw and getting cards back.']
+];
+const ARCH_MAIN_LV = ['Low', 'Light', 'Normal', 'High', 'Maximum'];
+function archMainHtml(k) {
+  let h = '<span class="lab">Deck shape</span>';
+  ARCH_MAIN.forEach(([id, lab, ps, note]) => {
+    const lv = Math.round(ps.reduce((a, p) => a + (k.priorities[p] == null ? 2 : k.priorities[p]), 0) / ps.length);
+    h +=
+      '<div class="row"><span class="note">' + lab + '</span></div>' +
+      archScale('arch-main', id + ':' + lv, ARCH_MAIN_LV.map((l, i) => [id + ':' + i, i + ' · ' + l]), lab) +
+      '<p class="note" style="margin:0">' + note + '</p>';
+  });
+  return h;
+}
 function archAdvAct(act, v, n, k) {
   const sv = String(v == null ? '' : v),
     custom = () => (k.preset = 'custom');
@@ -673,6 +695,12 @@ function archAdvAct(act, v, n, k) {
   } else if (act === 'arch-col') {
     k.emphasis = Object.assign({}, k.emphasis || {});
     k.emphasis[sv[0]] = +sv.slice(1);
+    custom();
+  } else if (act === 'arch-main') {
+    const [id, l] = sv.split(':'),
+      M = ARCH_MAIN.find(x => x[0] === id);
+    if (M) M[2].forEach(p => (k.priorities[p] = +l));
+    k.maximize = ARCH_PRIOS.every(x => k.priorities[x] === 4);
     custom();
   } else if (act === 'arch-prio') {
     const [p, l] = sv.split(':');
