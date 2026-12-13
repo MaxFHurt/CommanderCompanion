@@ -189,24 +189,54 @@ function strTempo(c) {
   }
   return (c._tmp = Math.max(-1, Math.min(1, v)));
 }
+// Upgrade settings (owner, 12 Dec: "we should have sliders for this stuff"; upgrades are "a failed system"): a deck the player
+// opened on the deck page carries d.upSet {pop, theme, max, spend}, set with the sliders at the top of its Upgrades tab. pop 0-4: how much the
+// picks follow what this commander's players already run (0 = card strength alone, 4 = the old 70% blend); theme 0-4: how
+// much fit with the commander's themes counts (4 also keeps every pick on theme, d.stick); max: the most one new card may
+// cost (null = any price; never the deck's own cost or price level). A deck without upSet (the generator's new decks) keeps
+// the UP values.
+const UPSET_POP = [0, 0.2, 0.4, 0.55, 0.7],
+  UPSET_INC = [0, 0.15, 0.3, 0.45, 0.55],
+  UPSET_FIT = [0.05, 0.2, 0.35, 0.5, 0.5],
+  UPSET_DEF = {pop: 0, theme: 2, max: null, spend: null};
+function upSetOf(d) {
+  const u = d && d.upSet;
+  if (!u) return null;
+  const n = (v, def) => (v == null || !isFinite(+v) ? def : Math.max(0, Math.min(4, Math.round(+v))));
+  return {pop: n(u.pop, UPSET_DEF.pop), theme: n(u.theme, UPSET_DEF.theme), max: u.max != null && +u.max > 0 ? +u.max : null, spend: u.spend != null && +u.spend >= 0 ? +u.spend : null};
+}
+// the fixed Apex measure (owner, 12 Dec: "The Apex build should always be the Apex build, no matter what the player chooses"):
+// card strength with fit to the commander's plan, never the deck's own settings or price level
+const STR_REF_W = () => ({fit: UP.strFit, pop: 0, inc: UP.strInc});
+function strW(d) {
+  if (d && d.__ref) return STR_REF_W();
+  const u = upSetOf(d);
+  return u ? {fit: UPSET_FIT[u.theme], pop: UPSET_POP[u.pop], inc: UPSET_INC[u.pop]} : {fit: UP.strFit, pop: UP.strPopW, inc: UP.strInc};
+}
+// a new card's price within the deck's upgrade settings (cards the player owns cost nothing)
+function upMaxOk(d, c) {
+  const u = upSetOf(d);
+  return !u || u.max == null || !c || (c.p != null && c.p <= u.max) || (typeof ownSet === 'function' && ownSet().has(c._n));
+}
 function strValue(c, d, casual, raw, sc) {
   if (!c || isBasic(c.n)) return 0;
   const V = strCtx(d).vals,
-    k = c._n + (casual ? '|c' : '') + '|' + UP.strFit + '|' + UP.strExp + '|' + UP.strLand + '|' + UP.strInc + '|' + UP.strPopW + '|' + strAimW(d) + '|' + (strAimW(d) ? (d.aims || []).join(',') + ':' + strTm(d) : '') + (!casual && (sc || UP.sPick) && (UP.sPow || UP.sSpd || UP.sInt) ? '|' + UP.sPow + ':' + UP.sSpd + ':' + UP.sInt : '');
+    W = strW(d),
+    k = c._n + (casual ? '|c' : '') + '|' + W.fit + '|' + UP.strExp + '|' + UP.strLand + '|' + W.inc + '|' + W.pop + '|' + strAimW(d) + '|' + (strAimW(d) ? (d.aims || []).join(',') + ':' + strTm(d) : '') + (!casual && (sc || UP.sPick) && (UP.sPow || UP.sSpd || UP.sInt) ? '|' + UP.sPow + ':' + UP.sSpd + ':' + UP.sInt : '');
   let v = V.get(k);
   if (v === undefined) {
-    const w = UP.strFit;
+    const w = W.fit;
     // Budget and Mid picks also weigh what this commander's players run (EDHREC play rate, precon bias removed): players
     // upgrading at those prices add the commander's popular cards, not what strong decks of every commander play
     // UP.strPopW (owner, 21 Nov: the 50/50 blend): the card's strength is blended with what this commander's players run
     // (EDHREC play rate, precon bias removed); 0 = strength alone (option A). Only the strength part is blended: fit with the
     // deck's themes keeps its weight, so the chosen themes still steer the picks. The sweep (tools/tests/suite/apex*.js) kept
     // the strength builds' gain (generated Apex power 100) while upgrade picks stayed close to what players add.
-    const pw = UP.strPopW || 0,
-      inc = (casual && UP.strInc) || pw ? strInc(c, d) : 0,
+    const pw = W.pop || 0,
+      inc = (casual && W.inc) || pw ? strInc(c, d) : 0,
       S0 = cardStrength(c, d, casual),
       S1 = pw ? (1 - pw) * S0 + pw * inc : S0,
-      b2 = casual && UP.strInc ? (1 - w - UP.strInc) * S1 + w * strFit(c, d) + UP.strInc * inc : (1 - w) * S1 + w * strFit(c, d);
+      b2 = casual && W.inc ? (1 - w - W.inc) * S1 + w * strFit(c, d) + W.inc * inc : (1 - w) * S1 + w * strFit(c, d);
     // Roadmap 6.1, the strongest version of the deck (not Budget and Mid picks): UP.sPow, a card much more powerful than its play
     // rate here says is not buried by it (owner: "cards that fit the deck better should be the clear winner unless the other card is
     // meaningfully more powerful"): its value is at least sPow x its strength; UP.sSpd, mana speed (strSpeed); UP.sInt, the cost of
@@ -364,7 +394,34 @@ const STR_REF = new Map();
 // swaps are made, so a swap moves the bar only by what the card does. Regenerate, a commander change or any other change the
 // upgrade list counts as new (settings, cards changed by hand) sets the pin again. Without a pin (the generator, the tests'
 // engine runs) the builds follow the deck's own cards, as before.
+// A deck with upgrade settings (opened on the deck page) is measured against one fixed Apex build: the reference build made from
+// the commander and its plan alone (ui/upgrades.js apexFor, engine/score.js apexRef), never from the deck's own cards, price
+// level, budget or settings. Until that build is ready the pinned basis below stands in.
+function strFixedRef(d) {
+  if (!upSetOf(d) || typeof apexFor !== 'function') return null;
+  let ar = null;
+  try {
+    ar = apexFor(d);
+  } catch (e) {}
+  if (!ar || !ar.cards || !(ar.cards.apex || []).length) return null;
+  const mk = L => {
+    const u = Object.assign({}, d, {cards: (L || []).filter(x => x && x.n && find(x.n)).map(x => ({n: x.n, q: x.q || 1, l: false}))});
+    ['refPin', 'upSet', 'stick', 'plan', 'recP', 'dismissed'].forEach(k => delete u[k]);
+    u.__ref = true;
+    return u;
+  };
+  return {apex: mk(ar.cards.apex), mid: mk(ar.cards.mid || ar.cards.apex), budget: mk(ar.cards.budget || ar.cards.mid || ar.cards.apex)};
+}
 function strBasis(d) {
+  const F = strFixedRef(d);
+  // a deck built at the Apex price level that is already stronger than the fixed Apex build (a freshly generated Apex deck) is
+  // the better place to climb from: the Apex build is the strongest build we know, so the deck never reads above it (owner, 12
+  // Dec: "The Apex build should always be the Apex build")
+  if (F && d.tier === 'apex') {
+    const sm = u => strMean(u, strSlots(u));
+    if (sm(d) > sm(F.apex)) return Object.assign({}, F.apex, {cards: d.cards.map(e => ({n: e.n, q: e.q, l: false}))});
+  }
+  if (F) return F.apex;
   const P = UP.fixRef && d.refPin && Array.isArray(d.refPin.cards) && d.refPin.cmd === d.commander + '|' + (d.partner || '') ? d.refPin : null;
   if (!P) return d;
   const u = Object.assign({}, d, {cards: P.cards.map(([n, q]) => ({n, q, l: false}))});
@@ -375,7 +432,7 @@ function strengthRef(d0) {
   if (!strengthOn(d0)) return null;
   const d = strBasis(d0);
   const ctx = ctxOf(d),
-    k = apexKey(d) + '|' + STRENGTH.date + '|' + STRENGTH.cmd.size + '|' + JSON.stringify([UP.strFit, UP.strExp, UP.strLand, UP.strInc, UP.strPopW, strAimW(d), strTm(d), UP.chain || 0, UP.sPow || 0, UP.sSpd || 0, UP.sInt || 0, UP.oneRef || 0, UP.oneM || 0, UP.oneRefK || 0]) + '|' + JSON.stringify(d.cards.map(e => [e.n, e.q]));
+    k = apexKey(d) + '|' + STRENGTH.date + '|' + STRENGTH.cmd.size + '|' + JSON.stringify([strW(d), UP.strExp, UP.strLand, strAimW(d), strTm(d), UP.chain || 0, UP.sPow || 0, UP.sSpd || 0, UP.sInt || 0, UP.oneRef || 0, UP.oneM || 0, UP.oneRefK || 0]) + '|' + JSON.stringify(d.cards.map(e => [e.n, e.q]));
   if (STR_REF.has(k)) return STR_REF.get(k);
   const legal = c => legalIn(c, 'commander') && c.ci.every(z => ctx.ident.includes(z)) && c.n !== d.commander && c.n !== d.partner && !isBasic(c.n),
     pool = LIB.filter(legal)
@@ -384,9 +441,12 @@ function strengthRef(d0) {
       .slice(0, 600)
       .map(x => x[0]),
     core = deckCore(d);
+  const F = d.__ref ? strFixedRef(d0) : null,
+    dM = F ? F.mid : d,
+    dB = F ? F.budget : d;
   const apex = strBuild(d, null, false, pool, core),
-    mid = strBuild(d, 12, true, pool, core),
-    budget = strBuild(d, 3, true, pool, core);
+    mid = strBuild(dM, 12, true, pool, core),
+    budget = strBuild(dB, 3, true, pool, core);
   const sp = LIB.filter(c => !tags(c).land && legal(c))
       .map(c => strValue(c, d, false))
       .sort((a, b) => a - b),
@@ -395,6 +455,9 @@ function strengthRef(d0) {
     nS = slots.filter(c => !tags(c).land).length,
     floor = slots.length ? (nS * r0) / slots.length : 0;
   const R = {key: k, core, pool, apex, mid, budget, floor, top: strMean(d, apex.list), basis: JSON.stringify(d.cards.map(e => [e.n, e.q]))};
+  // the graded scale's 0 (owner, 12 Dec: "The lowest score possible should be our lowest budget deck made within these
+  // mechanics"): the Budget build as the generator makes it, before any score-checked swap
+  if (F) R.floorCards = dB.cards.map(e => [e.n, e.q]);
   // UP.oneRef (owner, 23 Nov: "Yes, rebuild Apex"): the Apex, Mid and Budget builds the bar measures against are made with the
   // one measure too: each of the strength build's swaps goes in only when it raises the deck score (else the next strongest
   // card for that slot that does, up to UP.oneRefK tried), as the upgrade list and the generator's finish take them. The
@@ -403,8 +466,8 @@ function strengthRef(d0) {
     strTopSpell(d, R);
     const t0 = Date.now();
     R.apex = strChecked(d, apex, R, pool, core, null, false);
-    R.mid = strChecked(d, mid, R, pool, core, 12, true);
-    R.budget = strChecked(d, budget, R, pool, core, 3, true);
+    R.mid = strChecked(dM, mid, R, pool, core, 12, true);
+    R.budget = strChecked(dB, budget, R, pool, core, 3, true);
     R.checkMs = Date.now() - t0;
   }
   STR_REF.set(k, R);
@@ -435,6 +498,14 @@ function strRefParts(d, SR) {
     const e = evaluateDeck(u, SR.apex && SR.apex.checked ? {sim: strBasisSim(d, SR), str: true, strRef: SR} : {games: 100, str: true, strRef: SR});
     out[t] = +e.exact.toFixed(2);
     out.parts[t] = e.parts;
+  }
+  if (SR.floorCards) {
+    const u = JSON.parse(JSON.stringify(d));
+    delete u.plan;
+    u.tier = 'budget';
+    u.cards = SR.floorCards.map(([n, q]) => ({n, q, l: false}));
+    const e = evaluateDeck(u, SR.apex && SR.apex.checked ? {sim: strBasisSim(d, SR), str: true, strRef: SR} : {games: 100, str: true, strRef: SR});
+    out.floor = Math.min(+e.exact.toFixed(2), out.budget);
   }
   return (SR.parts = out);
 }
@@ -706,10 +777,12 @@ function barGainFn(d, SR, base) {
   if (!SR || SR.top <= SR.floor) return null;
   const sig = JSON.stringify(d.cards.map(e => [e.n, e.q]));
   let C = SR.barC;
-  if (!C || C.sig !== sig) {
+  if (!C || C.sig !== sig + (upSetOf(d) ? '|g' : '')) {
     const b = base && base.sim && base.exact != null ? base : evaluateDeck(d, {games: 300, str: true, strRef: SR}),
-      ap = strRefParts(d, SR).apex;
-    C = SR.barC = {sig, base: b, apex: ap > 0 ? ap : 100, memo: new Map(), n: 0, ms: 0};
+      RP = strRefParts(d, SR),
+      // the bar's graded scale (ui/upgrades.js powerOf): a deck with upgrade settings reads 0 at the Budget build, 100 at Apex
+      ap = upSetOf(d) && RP.budget < RP.apex ? RP.apex - (RP.floor != null && RP.floor < RP.budget ? RP.floor : RP.budget) : RP.apex;
+    C = SR.barC = {sig: sig + (upSetOf(d) ? '|g' : ''), base: b, apex: ap > 0 ? ap : 100, memo: new Map(), n: 0, ms: 0};
   }
   const f = (cut, add, q) => {
     q = q || 1;
@@ -816,7 +889,7 @@ function strengthPaths(d, R) {
     const x = E && E.map && edhOf(E.map, c);
     return x ? +x.inc.toFixed(3) : 0;
   };
-  const priceOk = (c, t) => t === 'apex' || (c.p != null && underCap(c.p, t));
+  const priceOk = (c, t) => (t === 'apex' || (c.p != null && underCap(c.p, t))) && upMaxOk(d, c);
   // a card may take a slot if it is a land for a land, and it doesn't drop a job (ramp, draw, removal, wipes) below what the
   // deck needs
   const fits = (cutC, c) => {
@@ -868,7 +941,7 @@ function strengthPaths(d, R) {
         const n = H[t] || T[t].get(cut);
         if (!n || !find(n)) continue;
         const p = pick(cut, n, t, !!H[t]);
-        if (p.held || !(p.dScore <= 0)) o[t] = p; // a pick that lowers power on the strength scale is not an upgrade
+        if (p.held || (!(p.dScore <= 0) && upMaxOk(d, find(n)))) o[t] = p; // a pick that lowers power on the strength scale is not an upgrade; none over the upgrade settings' price
       }
       // Apex is the row's strongest pick, Mid the stronger of Mid and Budget (each within its price)
       const best = (ts, t) => ts.map(x => o[x]).filter(p => p && priceOk(find(p.add), t)).sort((a, b) => b.dScore - a.dScore)[0];
@@ -895,7 +968,7 @@ function strengthPaths(d, R) {
       const k = ord[t].get(L.cut + '>' + p.add);
       return k != null ? 1000 - k : t === 'apex' ? p.dScore : strValue(find(p.add), d, true) - strValue(find(p.cut), d, true);
     },
-    dt = tierOf(d.tier);
+    dt = upSetOf(d) ? 'apex' : tierOf(d.tier); // upgrade settings: the best card first, never the deck's price level
   for (const t of ['apex', 'mid', 'budget']) ord[t] = new Map(P[t].map((x, k) => [x.cut + '>' + x.add, k]));
   rows.sort((a, b) => keyT(b, dt) - keyT(a, dt));
   // no card on two rows: a row whose pick is already on a stronger row takes the next best card for its slot instead
@@ -986,7 +1059,7 @@ function strengthPaths(d, R) {
         .slice(0, 3)
         .map(x => ({n: x.c.n, p: x.c.p, dScore: x.g, inc: inc(x.c), vs: tp.add, vsScore: tp.dScore, str: true}));
     }
-    const top = C[0];
+    const top = C.find(x => upMaxOk(d, x.c));
     L.top = top ? {n: top.c.n, p: top.c.p, dScore: top.g, inc: inc(top.c)} : null;
     if (UP.oneM) L._C = C;
     // Stick to the theme: the slot's strongest on-theme cards, for stickTheme to choose from

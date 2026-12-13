@@ -53,6 +53,21 @@ function archConflicts() {
   return contractCheck(k, {owned: archLib()}).conflicts.filter(x => !(k.ack || []).includes(x.id));
 }
 // A row of five-step buttons (the 0-4 scale) or any short list of choices.
+// An ordered setting (0-4 levels, brackets) as a slider (owner, 12 Dec: "we should have sliders for this stuff"): drag it, or
+// tap a level's name under it; the chosen level is named in words beside the slider.
+function archScale(act, cur, opts, aria) {
+  const i = Math.max(0, opts.findIndex(([v]) => String(v) === String(cur))),
+    vals = esc(JSON.stringify(opts.map(([v]) => String(v)))),
+    labs = esc(JSON.stringify(opts.map(([, l]) => String(l))));
+  return (
+    '<div class="archscale" role="group" aria-label="' + esc(aria) + '"><div class="row"><input type="range" class="archsl" min="0" max="' + (opts.length - 1) + '" step="1" value="' + i +
+    '" data-act="' + act + '" data-vals="' + vals + '" data-labs="' + labs + '" aria-label="' + esc(aria) + '" aria-valuetext="' + esc(opts[i][1]) +
+    '" style="flex:1;accent-color:var(--pal-primary)"><output class="upset-val">' + esc(opts[i][1]) + '</output></div>' +
+    '<div class="ticks">' +
+    opts.map(([v, lab]) => '<button class="tick' + (String(cur) === String(v) ? ' on' : '') + '" data-act="' + act + '" data-v="' + esc(String(v)) + '" aria-pressed="' + (String(cur) === String(v)) + '" tabindex="-1">' + esc(String(lab).replace(/^\d+ · /, '')) + '</button>').join('') +
+    '</div></div>'
+  );
+}
 function archSeg(act, cur, opts, aria) {
   return (
     '<div class="row" role="group" aria-label="' +
@@ -94,9 +109,11 @@ function archHtml(c, st) {
         .filter(o => o.strength >= 3 && !M.some(x => x[0] === o.key))
         .forEach(o => M.unshift([o.key, o.label]));
     } catch (e) {}
-  let h = '<div class="grp" id="arch">' + archRecipeHtml() + '<span class="lab">Start from</span>';
+  // simplified (owner, 12 Dec: "I want our deck builder pop up to be simplified with clear controls"): presets fold away; the
+  // main controls are strategy, budget and owned cards, each one row
+  let h = '<div class="grp" id="arch">' + archRecipeHtml() + '<details class="grp" id="arch-presets"' + (S.archPre ? ' open' : '') + '><summary class="lab" data-act="arch-pre">Presets · ' + esc((ARCH_PRESETS[k.preset] || {label: 'Custom'}).label) + '</summary>';
   h += archSeg('arch-preset', k.preset, Object.keys(ARCH_PRESETS).map(id => [id, ARCH_PRESETS[id].label]).concat([['custom', 'Custom']]), 'Presets');
-  h += archMineHtml(k);
+  h += archMineHtml(k) + '</details>';
   // strategy
   h += '<span class="lab">Strategy</span><div class="row" role="group" aria-label="Strategy">';
   h +=
@@ -154,7 +171,7 @@ function archHtml(c, st) {
       ' Prices are daily market estimates.</p>';
   // collection
   h += '<span class="lab">Cards you own</span>';
-  h += archSeg('arch-coll', k.collection.level, [0, 1, 2, 3, 4].map(i => [i, i + ' · ' + ARCH_COLL[i]]), 'Cards you own');
+  h += archScale('arch-coll', k.collection.level, [0, 1, 2, 3, 4].map(i => [i, i + ' · ' + ARCH_COLL[i]]), 'Cards you own');
   h +=
     '<p class="note" style="margin:0">' +
     (n ? 'Your collection has ' + n.toLocaleString() + ' cards' + archOwnFitText(k) + '.' : 'Your collection is empty. Add the cards you own on a deck’s Collection tab.') +
@@ -373,6 +390,9 @@ function archAct(act, v, n) {
   } else if (act === 'arch-adv') {
     S.archAdv = !S.archAdv;
     return;
+  } else if (act === 'arch-pre') {
+    S.archPre = !S.archPre;
+    return;
   } else if (archAdvAct(act, v, n, k) === false) return;
   openGenerate();
 }
@@ -516,7 +536,7 @@ function archAdvHtml(c, k) {
       '" style="max-width:9em" placeholder="e.g. spm, spe" value="' +
       esc(r.sets.join(', ')) +
       '"></div>' +
-      archSeg('arch-row-lv', i + '|' + r.level, ARCH_LV.map(([v, l]) => [i + '|' + v, l]), 'How strict') +
+      archScale('arch-row-lv', i + '|' + r.level, ARCH_LV.map(([v, l]) => [i + '|' + v, l]), 'How strict') +
       archFitHtml(k, r, i) +
       '<div class="row"><button class="btn sm" data-act="arch-row-rm" data-v="' +
       i +
@@ -529,7 +549,7 @@ function archAdvHtml(c, k) {
   if (ident.length > 1) {
     h += '<span class="lab">Colour emphasis</span>';
     ident.forEach(x => {
-      h += '<div class="row"><i class="pip p' + x + '">' + x + '</i></div>' + archSeg('arch-col', x + ((k.emphasis || {})[x] || 0), ARCH_LV.map(([v, l]) => [x + v, l]), 'Emphasis on ' + x);
+      h += '<div class="row"><i class="pip p' + x + '">' + x + '</i></div>' + archScale('arch-col', x + ((k.emphasis || {})[x] || 0), ARCH_LV.map(([v, l]) => [x + v, l]), 'Emphasis on ' + x);
     });
     h += '<p class="note" style="margin:0">Only your commander’s colours. Equal levels mean no emphasis.</p>' + later;
   }
@@ -537,12 +557,12 @@ function archAdvHtml(c, k) {
   h += '<span class="lab">Priorities</span><div class="row"><button class="btn sm' + (k.maximize ? ' pri' : '') + '" data-act="arch-max" aria-pressed="' + !!k.maximize + '">Maximize All</button></div>';
   h += '<p class="note" style="margin:0">Maximize All raises every priority to 4 and never changes your budget, owned-only or set rules.</p>';
   ARCH_PRIOS.forEach(p => {
-    h += '<div class="row"><span class="note">' + ARCH_PRIO_LAB[p] + '</span></div>' + archSeg('arch-prio', p + ':' + k.priorities[p], ARCH_LV.map(([v, l]) => [p + ':' + v, l]), ARCH_PRIO_LAB[p]);
+    h += '<div class="row"><span class="note">' + ARCH_PRIO_LAB[p] + '</span></div>' + archScale('arch-prio', p + ':' + k.priorities[p], ARCH_LV.map(([v, l]) => [p + ':' + v, l]), ARCH_PRIO_LAB[p]);
   });
   h += later;
   // combos, bracket, price level, printing, clashes
   h += '<span class="lab">Infinite combos</span>' + archSeg('arch-combo', k.combos.mode, [['off', 'Off: none'], ['allowed', 'Allowed'], ['wanted', 'Wanted']], 'Infinite combos');
-  h += '<span class="lab">Bracket</span>' + archSeg('arch-br', k.bracket || 0, [[0, 'Any']].concat(Object.keys(BRACKETS).map(b => [b, b + ' · ' + BRACKETS[b].label])), 'Bracket');
+  h += '<span class="lab">Bracket</span>' + archScale('arch-br', k.bracket || 0, [[0, 'Any']].concat(Object.keys(BRACKETS).map(b => [b, b + ' · ' + BRACKETS[b].label])), 'Bracket');
   h += '<span class="lab">Most per card</span>' + archSeg('gen-tier', g.tier, TIER_KEYS.slice().reverse().map(t => [t, t === 'apex' ? 'No cap' : 'Under $' + TIERS[t].cap]), 'Most per card');
   h += '<span class="lab">Printings</span>' + archSeg('arch-print', k.printing, [['keep', 'Keep the usual'], ['cheapest', 'Cheapest'], ['theme', 'On theme']], 'Printings') + later;
   h += '<span class="lab">When rules clash</span>' + archSeg('arch-clash', k.clash, [['ask', 'Ask me'], ['order', 'Hard rules, then budget, then theme']], 'When rules clash');

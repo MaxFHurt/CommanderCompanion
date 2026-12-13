@@ -938,7 +938,7 @@ const SORT_LAB = {impact: 'Biggest impact', engine: 'Recommended order', price: 
 function sortLab(k) {
   const d = cur(),
     R = recsFor.v;
-  return k === 'impact' && d && R && R.str && (d.tier === 'mid' || d.tier === 'budget') ? 'Best for ' + TIERS[d.tier].label : SORT_LAB[k];
+  return k === 'impact' && d && R && R.str && !(typeof upSetOf === 'function' && upSetOf(d)) && (d.tier === 'mid' || d.tier === 'budget') ? 'Best for ' + TIERS[d.tier].label : SORT_LAB[k];
 }
 // Upgrade sheets (the default view): one upgrade at a time as four cards side by side, your card, Budget, Mid and Apex, each with
 // its picture, its effect on the deck score and its price. Tapping a card shows its details and actions below (the same row the
@@ -1032,7 +1032,8 @@ function filterBar(PT, shown, PK) {
     ks = Object.keys(KIND_LAB).filter(k => cK[k]);
   return (
     '<div class="row fbar">' +
-    sel(
+    // one list (12 Dec): a deck with upgrade settings shows every row as a list, so there is no View choice
+    (typeof upSetOf === 'function' && cur() && upSetOf(cur()) ? '' : sel(
       'upview',
       'View',
       [
@@ -1040,7 +1041,7 @@ function filterBar(PT, shown, PK) {
         ['list', 'List']
       ],
       S.upView || 'sheet'
-    ) +
+    )) +
     sel(
       'upsort',
       'Sort',
@@ -1372,7 +1373,7 @@ function rowCols(d, R, L, i) {
     shown = new Set();
   // strongest first (tierCols): Apex the best card on the row, Mid and Budget the best of the rest at their price, each card once,
   // so a cheaper column never scores above a dearer one (owner, 24 Oct)
-  const cols = tierCols(O, p => d.format === 'commander' && hasCard(d, p.add));
+  const cols = tierCols(O, p => (d.format === 'commander' && hasCard(d, p.add)) || (typeof upMaxOk === 'function' && !upMaxOk(d, find(p.add))));
   for (const t of ['apex', 'mid', 'budget']) {
     const p = cols[t];
     if (p) {
@@ -1953,6 +1954,9 @@ function planDeck(cmdName, extraAims, partner, opts) {
   } // Build by theme: the chosen creature type
   if (opts && opts.player) nd.player = opts.player;
   if (opts && opts.budget) nd.budget = Object.assign({}, opts.budget);
+  // the graded scale (owner, 12 Dec): a deck is built with the same card values its upgrades and its Apex build use (engine/
+  // strength.js strW), so a deck generated at Apex reads at the top of the scale and a Mid deck between Budget and Apex
+  if (typeof UPSET_DEF !== 'undefined') nd.upSet = Object.assign({}, UPSET_DEF, opts && opts.upSet);
   (extraAims || []).forEach(a => {
     if (nd.aims.length < 3 && !nd.aims.includes(a)) nd.aims.push(a);
   });
@@ -2464,9 +2468,21 @@ function scoreHtml(d, A) {
           : '') +
         '</p>';
   return (
-    '<div class="grp"><span class="lab">Deck score · ' +
-    e.total +
-    ' of 100</span>' +
+    // the breakdown says how it makes the power number (powerOf), so Build stats and the power bar never show two scores
+    (() => {
+      const P = powerOf(d, e);
+      return P.pw != null
+        ? '<div class="grp"><span class="lab">Power ' +
+            Math.round(P.pw) +
+            ' · what makes it up</span><p class="note" style="margin:0">Power places the deck score (' +
+            e.exact.toFixed(1) +
+            ') between this plan’s Budget build (' +
+            P.lo.toFixed(1) +
+            ' = power 0) and its Apex build (' +
+            P.T0.apex.toFixed(1) +
+            ' = power 100). The parts below make up the deck score.</p>'
+        : '<div class="grp"><span class="lab">Deck score · ' + e.total + ' of 100</span>';
+    })() +
     Object.keys(L)
       .map(k => bar(k) + (k === 'quality' ? qLine : ''))
       .join('') +
@@ -2570,6 +2586,31 @@ function tmeterHtml(qp, mk, lvl, sc, power) {
     '</div></div>'
   );
 }
+// Deck power, worked out in one place (owner, 12 Dec: "Build stats and the power bar in the upgrades page still are different"):
+// the deck score as a share of this deck's Apex build's score (Apex = 100). Returns {pw, T0, T0r} (pw null until the Apex build
+// is scored).
+function powerOf(d, e) {
+  const SRP =
+      e && e.str
+        ? (() => {
+            try {
+              return strRefParts(d, strengthRef(d));
+            } catch (x) {
+              return null;
+            }
+          })()
+        : null,
+    T0r = SRP || (apexFor(d) || {}).tot,
+    T0 = refOrder(T0r),
+    // UP.oneRef (owner, 23 Nov): the Apex build is made with the same measure, so 100 is the ceiling; a deck past it after swaps
+    // (a different practice-game draw, a card from outside the list) reads 100, Apex level
+    // the graded scale (owner, 12 Dec: "A deck's score should be rated vs the apex version of the deck. The lowest score possible
+    // should be our lowest budget deck made within these mechanics"): 0 = this plan's Budget build, 100 = its Apex build
+    lo = T0 && T0.budget < T0.apex ? (T0r && T0r.floor != null && T0r.floor < T0.budget ? T0r.floor : T0.budget) : 0,
+    pct = v => (T0 && T0.apex > lo ? Math.max(0, Math.min(100, (100 * (v - lo)) / (T0.apex - lo))) : null),
+    pw = e && T0 && T0.apex > 0 ? pct(e.exact) : null;
+  return {pw, T0, T0r, pct, lo};
+}
 function statsHtml(d, A, R, mode) {
   // mode "compact" (Upgrades tab): deck score and Apex progress only
   if (d.format !== 'commander') return '';
@@ -2631,27 +2672,14 @@ function statsHtml(d, A, R, mode) {
   // (Owner, 13 Nov: the bar is the deck score against the Apex build's score, so it always agrees with Build stats; strengthPower still drives picks and gains, not this bar.)
   // with card strength the deck score counts it (evalFor, opt.str): the builds it is measured against are the strength builds
   // scored the same way, so the bar still reads deck score as a share of the Apex build's score on one scale (owner, 12-13 Nov)
-  const SRP =
-      e && e.str
-        ? (() => {
-            try {
-              return strRefParts(d, strengthRef(d));
-            } catch (x) {
-              return null;
-            }
-          })()
-        : null,
-    T0r = SRP || (apexFor(d) || {}).tot,
+  // one calculation for the deck's power (powerOf): the power bar, the strip, Build stats and the score's breakdown all read it
+  const PWo = powerOf(d, e),
+    T0r = PWo.T0r,
     GR = T0r,
-    T0 = refOrder(T0r),
-    // UP.oneRef (owner, 23 Nov): the Apex build is made with the same measure, so 100 is the ceiling; a deck past it after swaps
-    // (a different practice-game draw, a card from outside the list) reads 100, Apex level
-    pw = e && T0 && T0.apex > 0 ? (UP.oneM ? Math.min(100, (100 * e.exact) / T0.apex) : (100 * e.exact) / T0.apex) : null,
-    // deck power is the deck score as a share of this deck's Apex build's score (owner, 30 Oct: "comparing the deck's power to
-    // the apex deck's power"; "appear to make progress, not be a belittling or demeaning stat", and no false information).
-    // The Budget and Mid builds are marked the same way. (Before: Budget 70, Mid 85, Apex 100 with a steep curve below Budget.)
+    T0 = PWo.T0,
+    pw = PWo.pw,
     pwr = pw,
-    pctOf = v => (T0 && T0.apex > 0 ? (100 * v) / T0.apex : null),
+    pctOf = v => PWo.pct(v),
     pc = v => Math.max(0, Math.min(100, Math.round(v)));
   const mk = pw != null ? {budget: pctOf(T0.budget), mid: pctOf(T0.mid)} : q.marks,
     qp = pw != null ? pc(pwr) : null;   // until the Apex reference is scored: the pending note (as the stats page waits)
@@ -2742,7 +2770,7 @@ function statsHtml(d, A, R, mode) {
       popHealthHtml(H, ign, fixable, pw != null ? leadLine(lvl, pwr, mk.budget, mk.mid) : '')
   );
   const strip =
-    '<div class="statbar" role="status" aria-live="polite"><span' + (pwr != null ? ' title="Deck score as a share of this deck’s Apex build"' : '') + '>' +
+    '<div class="statbar" role="status" aria-live="polite"><span' + (pwr != null ? ' title="0 = this plan’s Budget build, 100 = its Apex build"' : '') + '>' +
     (pwr != null
       ? 'Power <b>' +
         Math.round(pwr) +
@@ -2772,7 +2800,13 @@ function statsHtml(d, A, R, mode) {
   // Upgrades tab (owner, 25 Oct: "the path to apex ... needs to be on the upgrades tab ... under the progress bar"; "Gameplans and
   // upgrade plans should all be on the upgrades tab"): the bar, where the deck stands and what keeps it below the next level, the
   // Path to Apex, the upgrades left at each level and how the commander works and wins. Build stats keeps the stats.
-  const leftHtml = left.length
+  const oneUp = typeof upSetOf === 'function' && !!upSetOf(d),
+    apexLeft = left.find(x => x.t === 'apex');
+  const leftHtml = oneUp && apexLeft
+    ? '<div class="grp"><span class="lab">Upgrades left</span><div class="row"><span class="chip' + (apexLeft.s.n ? '' : ' good') + '">' +
+      (apexLeft.s.n ? apexLeft.s.n + ' upgrade' + (apexLeft.s.n === 1 ? '' : 's') + ' within your settings · $' + apexLeft.s.cost.toFixed(0) + ' to buy' : 'None within your settings') +
+      '</span></div></div>'
+    : left.length
     ? '<div class="grp"><span class="lab">Upgrades left</span><div class="row">' +
       left
         .map(
@@ -2804,14 +2838,13 @@ function statsHtml(d, A, R, mode) {
     '<details class="stats grp" id="stats-more"' +
     (open1 ? ' open' : '') +
     '><summary><span class="lab" style="margin:0">Build stats</span></summary>' +
-    '<div class="sgrid"><div><small>Deck score</small><b>' +
-    (e ? e.total : '—') +
-    '</b>' +
-    (e
-      ? statDelta(e.total, B && B.score) + (B && B.score !== e.total ? '<span class="note"> since ' + B.at + '</span>' : '')
-      : '') +
+    // one number (12 Dec): the power the bar shows, not a second deck score beside it
+    '<div class="sgrid"><div><small>Power</small><b>' +
+    (qp == null ? '—' : qp) +
+    '</b><span class="note">of 100 · the same number as the power bar</span>' +
+    (qp != null && B && B.score != null && T0 && T0.apex > 0 && B.score !== e.total ? statDelta(qp, pc(pctOf(B.score))) + '<span class="note"> since ' + B.at + '</span>' : '') +
     '</div>' +
-    '<div><small>Card quality</small><b>' + (qp == null ? '—' : qp + '%') + '</b><span class="note">of Apex</span></div>' +
+    '<div><small>Tier</small><b>' + (lvl ? lvlName(lvl) : '—') + '</b><span class="note">by power</span></div>' +
     '<div><small>Bracket</small><b>' +
     (A.ctx.bracket || '—') +
     '</b><span class="note">' +
@@ -2835,10 +2868,8 @@ function statsHtml(d, A, R, mode) {
     (B
       ? '<div class="row"><span class="note">Changes are counted from ' +
         B.at +
-        ' (score ' +
-        B.score +
-        (B.q != null ? ', card quality ' + B.q + '%' : '') +
-        ').</span><button class="btn sm" data-act="stats-reset" style="margin-left:auto">Start counting from now</button></div>'
+        (qp != null && T0 && T0.apex > 0 ? ' (power ' + pc(pctOf(B.score)) + ')' : ' (score ' + B.score + ')') +
+        '.</span><button class="btn sm" data-act="stats-reset" style="margin-left:auto">Start counting from now</button></div>'
       : '') +
     '</details>'
   );

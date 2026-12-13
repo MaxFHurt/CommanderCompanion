@@ -2129,7 +2129,7 @@ function tierCols(O, skip) {
 // Tuning carried over from Build 72/73 unchanged (wi: play rate, ws: synergy, wf: fit with the build, wd/wk: jobs lost/gained,
 // T: job count treated as enough, m: smallest gain worth offering, fn: same-theme/type bonus). Thin = little play data.
 const UP = {
-  arch: 0, // V4 Deck Architect screen (Phase 04): the Build a Deck settings and contract; off until the screen is complete
+  arch: 1, // ON (owner, 12 Dec: "we should have sliders for this stuff remember?"): V4 Deck Architect screen (Phase 04), the Build a Deck settings and contract with its sliders; 0 = the old Generate window
   str: 1, // card strength and deck power by it (engine/strength.js; roadmap 6.1, owner 8 Nov)
   edhLands: 1, // the land target is the commander's EDHREC average when its page is loaded (owner, 9 Nov)
   strAim: 0, // the commander's own (automatic) themes toward fit: 0 (any weight lowered agreement with players)
