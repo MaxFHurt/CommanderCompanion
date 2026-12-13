@@ -66,7 +66,8 @@ self.addEventListener('fetch', event => {
         if (fresh.ok) cache.put(request, fresh.clone());
         return fresh;
       } catch (error) {
-        const cached = await cache.match(request, { ignoreSearch: true });
+        // offline: this release's cache first, then any other this app keeps (a file cached by an earlier worker)
+        const cached = (await cache.match(request, { ignoreSearch: true })) || (await caches.match(request, { ignoreSearch: true }));
         if (cached) return cached;
         throw error;
       }
