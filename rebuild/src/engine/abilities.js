@@ -153,7 +153,7 @@ const compiledOf = (text, name) => { try { return compileEffectText(String(text 
 export function analyzeDefinitionSupport(definition) {
   const report = analyzeDefinitionSupportRaw(definition), name = definition?.name;
   for (const a of report.activated) if (a.supported && !COUNTING_COST.test(a.ability?.cost || '') && /\bthat (?:many|much)\b/i.test(a.ability?.effect || '') && readsMissingAmountB114(compiledOf(a.ability.effect, name))) { a.supported = false; a.noAmount = true; report.unsupported.push(`Activated: ${a.ability.text}`); }
-  for (const t of report.triggers) if (t.supported && NO_AMOUNT_TRIGGER.test(t.trigger || '') && /\bthat (?:many|much)\b/i.test(t.effect || '') && readsMissingAmountB114(compiledOf(t.effect, name))) { t.supported = false; t.noAmount = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
+  for (const t of report.triggers) if (t.supported && NO_AMOUNT_TRIGGER.test(t.trigger || '') && /\bthat (?:many|much)\b/i.test(t.effect || '') && !/mana symbols? in its mana cost/i.test(t.trigger || '') /* b121C: Namor reads the symbols (ops.js triggerBindings) */ && readsMissingAmountB114(compiledOf(t.effect, name))) { t.supported = false; t.noAmount = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
   // Phase 14 batch 5 review: trigger + effect pairs that compile but bind the wrong player or card (left to the player).
   // "As this enchantment enters, choose Khans or Dragons. • Khans — At the beginning …" (the Sieges): only the chosen line works, which
   // nothing tracks yet, so these triggers stay with the player.

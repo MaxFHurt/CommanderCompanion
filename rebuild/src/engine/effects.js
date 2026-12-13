@@ -18,7 +18,7 @@ import { parseConditionB119B, conditionHoldsB119B, compileMoreB119B, QUICK_B119B
 import { applyHauntB119C, applySagaFinalB119C } from './effects-b119C.js';   // b119C
 import { compileSetVerbB120B, cardFitsDescB120B, compileSeqB120B, compileItDamageB120B, compileB120B, applySacrificeB120B, conditionHoldsB120B, applyLifeHalfStartB120B } from './effects-b120B.js';   // b120B
 import { QUICK_B120C, compileB120C } from './effects-b120C.js';   // b120C
-import { QUICK_B121C, compileB121C } from './effects-b121C.js';   // b121C
+import { QUICK_B121C, compileB121C, compileWholeB121C } from './effects-b121C.js';   // b121C
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB119A, applyHandBottomB119A } from './effects-b119A.js';   // b119A: batch 9 wordings
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
@@ -3728,6 +3728,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
   const vote = compileVote(cleanOracle(text), sourceName, allowGuidedFallback);
   if (vote) return vote;
   { const w7 = compileWholeB117B(cleanOracle(text), sourceName) || compileWholeHandDiffB117B(cleanOracle(text)); if (w7) return { effects: w7.effects, requirements: w7.requirements, unsupported: [], supported: true }; }   // b117B: two sentences that need each other
+  { const w21 = compileWholeB121C(cleanOracle(text)); if (w21) return { effects: w21.effects, requirements: [], unsupported: [], supported: true }; }   // b121C: the Hidden enchantments ("it" is this permanent)
   { const whole = compileWholeB116C(cleanOracle(text), t => compileEffectText(t, { sourceName })); if (whole) return { effects: whole.effects, requirements: [], unsupported: [], supported: true }; }   // b116C: whole texts only ("its owner" needs the event's creature)
   const raw = rewriteTextB117B(cleanOracle(text));   // b117B: "Scry N, then reveal the top card"
   // Build 79: wordings that are two sentences in one ("you get {E}{E}, then you may pay eight {E}." — Lightning Runner).

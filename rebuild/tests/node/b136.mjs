@@ -36,6 +36,10 @@ const fire = (t, ev) => queueTriggers(t.game, ev);
 /** Resolve one queued trigger: its effects with the engine's own bindings. */
 const resolveRow = (t, row) => { const r = row.compiled?.supported ? row.compiled : comp(row.effectText); applyEffects(t.game, row.controllerId, r.effects, triggerBindings(t.game, row)); };
 const settleNow = t => settle(t.game);
+import { definitionFor } from '../../src/engine/effects.js';
+import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
+const typeLineOfNow = (t, c) => String(definitionFor(t.game, c)?.typeLine || '');
+const effPT = (t, c) => `${effectivePower(c, definitionFor(t.game, c), t.game)}/${effectiveToughness(c, definitionFor(t.game, c), t.game)}`;
 
 section('state triggers: "When you control no artifacts, sacrifice this creature."');
 {
@@ -430,6 +434,217 @@ section('Crawling Infestation / Crawling Sensation: cards put into your graveyar
   check('a second land card the same turn: no trigger', mv(l2.instanceId) === 0);
   const a2 = auto('Crawling Sensation', 'Enchantment', sen);
   check('Crawling Sensation is fully automatic', a2.fullyAutomated, JSON.stringify(a2.unsupported));
+}
+
+section('The Hidden enchantments become creatures: events (Hidden Spider, Hidden Herd) and states (Hidden Predators, Veiled Crocodile, Opal Avenger, Lurking Jackals)');
+{
+  const spiderTxt = 'When an opponent casts a creature spell with flying, if this permanent is an enchantment, it becomes a 3/5 Spider creature with reach. (It can block creatures with flying.)';
+  const t = base();
+  const hs = mk(t, 0, 'battlefield', SC('Hidden Spider', 'Enchantment', spiderTxt));
+  const flyer = mk(t, 1, 'hand', SC('Drake', 'Creature — Drake', 'Flying', { p: 2, t: 2, keywords: ['Flying'] })), bear = mk(t, 1, 'hand', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), mine = mk(t, 0, 'hand', SC('My Drake', 'Creature — Drake', 'Flying', { p: 2, t: 2, keywords: ['Flying'] }));
+  const cast = (c, who) => fire(t, { type: 'spell-cast', sourceId: c.instanceId, definitionId: c.definitionId, controllerId: who.playerId, typeLine: def(t, c).typeLine, manaValue: 2 }).filter(r => r.sourceId === hs.instanceId);
+  check('an opponent casts a creature spell without flying: no trigger', cast(bear, t.P(1)).length === 0);
+  check('I cast a flying creature: no trigger', cast(mine, t.P(0)).length === 0);
+  const rows = cast(flyer, t.P(1));
+  check('an opponent casts a flying creature spell: triggers', rows.length === 1);
+  resolveRow(t, rows[0]);
+  const d = def(t, hs), tl = String(d.typeLine);
+  check('Hidden Spider itself (not the spell) becomes a 3/5 creature with reach', /Creature/.test(typeLineOfNow(t, hs)) && effPT(t, hs) === '3/5', typeLineOfNow(t, hs) + ' ' + effPT(t, hs));
+  check('the spell\'s card was not touched', !/Creature — Spider/.test(typeLineOfNow(t, flyer)));
+  const au = auto('Hidden Spider', 'Enchantment', spiderTxt);
+  check('Hidden Spider is fully automatic', au.fullyAutomated, JSON.stringify(au.unsupported));
+}
+{
+  const herdTxt = 'When an opponent plays a nonbasic land, if this permanent is an enchantment, it becomes a 3/3 Beast creature.';
+  const t = base();
+  const hh = mk(t, 0, 'battlefield', SC('Hidden Herd', 'Enchantment', herdTxt));
+  const land = (type, who, played = true) => fire(t, { type: 'enters-battlefield', sourceId: 'zz' + (++uid), controllerId: who.playerId, typeLine: type, played }).filter(r => r.sourceId === hh.instanceId);
+  check('an opponent plays a basic land: no trigger', land('Basic Land — Forest', t.P(1)).length === 0);
+  check('I play a nonbasic land: no trigger', land('Land', t.P(0)).length === 0);
+  check('an opponent\'s nonbasic land enters without being played: no trigger', land('Land', t.P(1), false).length === 0);
+  const rows = land('Land — Desert', t.P(1));
+  check('an opponent plays a nonbasic land: triggers', rows.length === 1);
+  resolveRow(t, rows[0]);
+  check('Hidden Herd becomes a 3/3 Beast creature', /Creature/.test(typeLineOfNow(t, hh)) && effPT(t, hh) === '3/3', typeLineOfNow(t, hh) + ' ' + effPT(t, hh));
+  const au = auto('Hidden Herd', 'Enchantment', herdTxt);
+  check('Hidden Herd is fully automatic', au.fullyAutomated, JSON.stringify(au.unsupported));
+}
+{
+  const t = base();
+  const jackals = mk(t, 0, 'battlefield', SC('Lurking Jackals', 'Enchantment', 'When an opponent has 10 or less life, if this permanent is an enchantment, it becomes a 3/2 Jackal creature.'));
+  const avenger = mk(t, 0, 'battlefield', SC('Opal Avenger', 'Enchantment', 'When you have 10 or less life, if this permanent is an enchantment, it becomes a 3/5 Soldier creature.'));
+  settleNow(t);
+  check('nobody low on life: both stay enchantments', !/Creature/.test(typeLineOfNow(t, jackals)) && !/Creature/.test(typeLineOfNow(t, avenger)));
+  t.P(1).life = 10; settleNow(t);
+  check('an opponent at 10 life: Lurking Jackals becomes a 3/2; Opal Avenger (my life) does not', /Creature/.test(typeLineOfNow(t, jackals)) && effPT(t, jackals) === '3/2' && !/Creature/.test(typeLineOfNow(t, avenger)), effPT(t, jackals));
+  t.P(0).life = 9; settleNow(t);
+  check('my life 9: Opal Avenger becomes a 3/5', /Creature/.test(typeLineOfNow(t, avenger)) && effPT(t, avenger) === '3/5', effPT(t, avenger));
+  const t2 = base();
+  const j2 = mk(t2, 1, 'battlefield', SC('Lurking Jackals', 'Enchantment', 'When an opponent has 10 or less life, if this permanent is an enchantment, it becomes a 3/2 Jackal creature.'));
+  t2.P(1).life = 3; settleNow(t2);
+  check('its own controller at low life does not count as "an opponent"', !/Creature/.test(typeLineOfNow(t2, j2)));
+}
+{
+  const t = base();
+  const hp = mk(t, 0, 'battlefield', SC('Hidden Predators', 'Enchantment', 'When an opponent controls a creature with power 4 or greater, if this permanent is an enchantment, it becomes a 4/4 Beast creature.'));
+  mk(t, 0, 'battlefield', SC('My Giant', 'Creature — Giant', '', { p: 6, t: 6 }));
+  mk(t, 1, 'battlefield', SC('Small', 'Creature — Bear', '', { p: 3, t: 3 }));
+  settleNow(t);
+  check('only my own big creature and their small one: stays an enchantment', !/Creature/.test(typeLineOfNow(t, hp)));
+  mk(t, 1, 'battlefield', SC('Big', 'Creature — Giant', '', { p: 4, t: 4 }));
+  settleNow(t);
+  check('an opponent controls a power-4 creature: becomes a 4/4 Beast', /Creature/.test(typeLineOfNow(t, hp)) && effPT(t, hp) === '4/4', effPT(t, hp));
+  const t2 = base();
+  const vc = mk(t2, 0, 'battlefield', SC('Veiled Crocodile', 'Enchantment', 'When a player has no cards in hand, if this permanent is an enchantment, it becomes a 4/4 Crocodile creature.'));
+  t2.P(0).deck.hand.push({ ...t2.P(1).deck.remainingLibrary[0], zone: 'hand' }); t2.P(1).deck.hand.push({ ...t2.P(0).deck.remainingLibrary[0], zone: 'hand' });
+  settleNow(t2);
+  check('both players hold cards: stays an enchantment', !/Creature/.test(typeLineOfNow(t2, vc)));
+  t2.P(1).deck.hand.length = 0; settleNow(t2);
+  check('an opponent has no cards in hand: becomes a 4/4 Crocodile', /Creature/.test(typeLineOfNow(t2, vc)) && effPT(t2, vc) === '4/4', effPT(t2, vc));
+  for (const [n, txt] of [['Hidden Predators', 'When an opponent controls a creature with power 4 or greater, if this permanent is an enchantment, it becomes a 4/4 Beast creature.'], ['Veiled Crocodile', 'When a player has no cards in hand, if this permanent is an enchantment, it becomes a 4/4 Crocodile creature.'], ['Opal Avenger', 'When you have 10 or less life, if this permanent is an enchantment, it becomes a 3/5 Soldier creature.'], ['Lurking Jackals', 'When an opponent has 10 or less life, if this permanent is an enchantment, it becomes a 3/2 Jackal creature.']]) {
+    const a = auto(n, 'Enchantment', txt);
+    check(`${n} is fully automatic`, a.fullyAutomated, JSON.stringify(a.unsupported));
+  }
+}
+section('Saproling Infestation (kicked spell), Pain Magnification (3 or more damage by one source)');
+{
+  const t = base();
+  const si = mk(t, 0, 'battlefield', SC('Saproling Infestation', 'Enchantment', 'Whenever a player kicks a spell, you create a 1/1 green Saproling creature token.'));
+  const cast = (kicked, who) => fire(t, { type: 'spell-cast', sourceId: 'zz' + (++uid), controllerId: who.playerId, typeLine: 'Sorcery', kicked }).filter(r => r.sourceId === si.instanceId);
+  check('an unkicked spell: no trigger', cast(false, t.P(1)).length === 0);
+  check('an opponent kicks a spell: triggers', cast(true, t.P(1)).length === 1);
+  const rows = cast(true, t.P(0));
+  check('I kick a spell: triggers', rows.length === 1);
+  const n0 = bf(t, 0).length; resolveRow(t, rows[0]);
+  check('I (the controller) create the token', bf(t, 0).length === n0 + 1);
+  const au = auto('Saproling Infestation', 'Enchantment', 'Whenever a player kicks a spell, you create a 1/1 green Saproling creature token.');
+  check('Saproling Infestation is fully automatic', au.fullyAutomated, JSON.stringify(au.unsupported));
+}
+{
+  const txt = 'Whenever an opponent is dealt 3 or more damage by a single source, that player discards a card.';
+  const t = base();
+  const pm = mk(t, 0, 'battlefield', SC('Pain Magnification', 'Enchantment', txt));
+  const opp = t.P(1).playerId, me = t.P(0).playerId;
+  const hit = (type, who, n) => fire(t, { type, sourceId: 'zz' + (++uid), controllerId: me, playerId: who, amount: n, combat: type === 'combat-damage-player' }).filter(r => r.sourceId === pm.instanceId);
+  check('2 damage to an opponent: no trigger', hit('damage-player', opp, 2).length === 0);
+  check('3 damage to me: no trigger', hit('damage-player', me, 3).length === 0);
+  const rows = hit('combat-damage-player', opp, 3);
+  check('3 combat damage to an opponent: triggers', rows.length === 1);
+  check('"that player" is the damaged opponent', triggerBindings(t.game, rows[0]).eventPlayer === opp);
+  check('5 noncombat damage to an opponent: triggers', hit('damage-player', opp, 5).length === 1);
+  const au = auto('Pain Magnification', 'Enchantment', txt);
+  check('Pain Magnification is fully automatic', au.fullyAutomated, JSON.stringify(au.unsupported));
+}
+
+// ---- real-game helpers (a spell cast through the controller, questions answered) ----
+const asText = (t, card, text, extra = {}) => { t.game.cardDefinitions[card.definitionId] = { ...t.game.cardDefinitions[card.definitionId], oracleText: text, ...extra }; return card; };
+const autoAnswer = d => { const open = (d.options || []).filter(o => !o.disabled); return d.kind === 'choose-many' ? open.slice(0, d.min || 0).map(o => o.id) : d.kind === 'confirm' ? true : d.kind === 'number' ? (d.min || 0) : d.kind === 'arrange' ? { top: d.cards.map(c => c.id), other: [] } : open[0]?.id; };
+function settleAll(t, picks = []) {
+  for (let guard = 0; guard < 40; guard++) {
+    t.passAll();
+    const d = t.decision();
+    if (!d) break;
+    const hit = picks.find(([k]) => (typeof k === 'function' ? k(d) : d.key.includes(k)));
+    let v = hit ? hit[1] : undefined;
+    if (typeof v === 'function') v = v(d);
+    if (v === undefined) v = autoAnswer(d);
+    const r = t.ctl.dispatch({ type: 'answer', key: d.key, value: v }, { playerId: d.playerId, isHost: false });
+    if (!r.ok) throw new Error(`answer ${d.key}: ${r.error}`);
+  }
+}
+function gameSetup() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (let i = 0; i < 6; i++) t.give(0, 'Forest', 'battlefield');
+  for (let i = 0; i < 8; i++) t.give(0, 'Island', 'battlefield');
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+function castReal(t, name, text, picks = [], extra = {}) {
+  t.give(0, name); const c = asText(t, t.hand(0, name), text, extra);
+  const r = t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(0));
+  if (!r.ok) throw new Error(`${name}: ${r.error}`);
+  settleAll(t, picks);
+  return c;
+}
+function onField(t, name, text, extra = {}, i = 0) { const g = t.give(i, name, 'battlefield'); const c = t.P(i).deck.battlefield.find(x => x.instanceId === g.instanceId) || g; asText(t, c, text, extra); c.enteredTurn = 0; c.controlSinceTurn = 0; return c; }
+
+section('Reparations: an opponent casts a spell that targets you or a creature you control');
+{
+  const txt = 'Whenever an opponent casts a spell that targets you or a creature you control, you may draw a card.';
+  const t = gameSetup();
+  const rep = onField(t, 'Fog Bank', txt, { typeLine: 'Enchantment' }, 1);
+  const foeBear = onField(t, 'Grizzly Bears', '', {}, 1), myBear = onField(t, 'Grizzly Bears', '', {}, 0);
+  const h = () => t.P(1).deck.hand.length;
+  let h0 = h();
+  castReal(t, 'Opt', 'This spell deals 1 damage to target opponent.', [[d => d.targeting, d => d.options.find(o => o.playerId === t.P(1).playerId).id]], { manaCost: '{0}' });
+  check('P1 (the Reparations player) is targeted by P0\'s spell: P1 draws', h() === h0 + 1, `${h0} -> ${h()}`);
+  h0 = h();
+  castReal(t, 'Divination', 'Tap target creature.', [[d => d.targeting, d => foeBear.instanceId]], { manaCost: '{0}' });
+  check('P0\'s spell targets P1\'s creature: P1 draws', h() === h0 + 1, `${h0} -> ${h()}`);
+  h0 = h();
+  castReal(t, 'Giant Growth', 'Tap target creature.', [[d => d.targeting, d => myBear.instanceId]], { manaCost: '{0}' });
+  check('P0\'s spell targets P0\'s own creature: no draw', h() === h0, `${h0} -> ${h()}`);
+  castReal(t, 'Rampant Growth', 'Scry 1. Draw a card.', [], { manaCost: '{0}' });
+  check('a spell with no target: no draw', h() === h0, `${h0} -> ${h()}`);
+}
+section('Namor the Sub-Mariner: a noncreature spell with blue mana symbols in its mana cost');
+{
+  const txt = 'Flying\nWhenever you cast a noncreature spell with one or more blue mana symbols in its mana cost, create that many 1/1 blue Merfolk creature tokens.';
+  const t = gameSetup();
+  const nm = onField(t, 'Fog Bank', txt, { typeLine: 'Legendary Creature — Mutant Merfolk Villain' }, 0);
+  const tokens = () => t.P(0).deck.battlefield.filter(c => c.token).length;
+  const n0 = tokens();
+  castReal(t, 'Opt', 'Scry 1.', [], { manaCost: '{U}{U}' });
+  check('a {U}{U} instant: two Merfolk tokens', tokens() === n0 + 2, `${n0} -> ${tokens()}`);
+  const n1 = tokens();
+  castReal(t, 'Divination', 'Scry 1.', [], { manaCost: '{1}{U}' });
+  check('a {1}{U} instant: one token', tokens() === n1 + 1, `${n1} -> ${tokens()}`);
+  const n2 = tokens();
+  castReal(t, 'Giant Growth', 'Scry 1.', [], { manaCost: '{1}{G}' });
+  check('a spell without blue symbols: no token', tokens() === n2, `${n2} -> ${tokens()}`);
+  const n3 = tokens();
+  castReal(t, 'Rampant Growth', 'Scry 1.', [], { manaCost: '{U/R}{U/R}' });
+  check('hybrid blue symbols count too', tokens() === n3 + 2, `${n3} -> ${tokens()}`);
+  const a = auto('Namor the Sub-Mariner', 'Legendary Creature — Mutant Merfolk Villain', txt, { p: 0, t: 3 });
+  check('the Namor trigger fires and reads', a.triggers.every(x => x.fires && x.supported), JSON.stringify(a.triggers.map(x => [x.trigger, x.fires, x.supported])));
+}
+
+section('Tui and La (become tapped / untapped), Arashin War Beast (combat damage to blocking creatures)');
+{
+  const txt = 'Whenever Tui and La become tapped, draw a card.\nWhenever Tui and La become untapped, put a +1/+1 counter on them.';
+  const t = base();
+  const tl = mk(t, 0, 'battlefield', SC('Tui and La, Moon and Ocean', 'Legendary Creature — Fish Spirit', txt, { p: 3, t: 3 }));
+  const other = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const ev = (type, c) => ({ type, sourceId: c.instanceId, controllerId: c.controllerId || t.P(0).playerId, typeLine: 'Creature' });
+  check('another creature becomes tapped: no trigger', fire(t, ev('tapped', other)).length === 0);
+  const tapped = fire(t, ev('tapped', tl)), h0 = t.P(0).deck.hand.length;
+  check('Tui and La becomes tapped: triggers', tapped.length === 1);
+  resolveRow(t, tapped[0]);
+  check('...and draws a card', t.P(0).deck.hand.length === h0 + 1);
+  check('becoming untapped does not fire the tapped trigger', fire(t, ev('untapped', tl)).filter(r => /tapped,/.test(r.abilityText) && !/untapped/.test(r.abilityText)).length === 0);
+  const un = fire(t, ev('untapped', tl)).filter(r => /untapped/.test(r.abilityText));
+  check('becomes untapped: its own trigger', un.length === 1);
+  resolveRow(t, un[0]);
+  check('"them" is Tui and La: +1/+1 counter on it', tl.counters?.['+1/+1'] === 1, JSON.stringify(tl.counters));
+  check('"put a +1/+1 counter on them" stays by hand for other cards', !compileEffectText('Put a +1/+1 counter on them.', { sourceName: 'Some Other Card' }).supported);
+  const au = auto('Tui and La, Moon and Ocean', 'Legendary Creature — Fish Spirit', txt, { p: 3, t: 3 });
+  check('Tui and La is fully automatic', au.fullyAutomated, JSON.stringify(au.unsupported));
+}
+{
+  const txt = 'Whenever this creature deals combat damage to one or more blocking creatures, manifest the top card of your library.';
+  const t = base();
+  const w = mk(t, 0, 'battlefield', SC('Arashin War Beast', 'Creature — Beast', txt, { p: 6, t: 6 }));
+  const blk = mk(t, 1, 'battlefield', SC('Blocker', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const dealt = (src, to) => ({ type: 'combat-damage-dealt', sourceId: src.instanceId, controllerId: src.controllerId, amount: 6, to });
+  t.game.combatState = { attackers: [{ instanceId: w.instanceId, playerId: t.P(0).playerId, defenderId: t.P(1).playerId }], blocks: { [w.instanceId]: { assignments: [{ blockerId: blk.instanceId }] } } };
+  check('it damaged only the player: no trigger', fire(t, dealt(w, ['player'])).length === 0);
+  const rows = fire(t, dealt(w, ['creature', 'player']));
+  check('attacking, it damaged blocking creatures: one trigger', rows.length === 1);
+  t.game.combatState = { attackers: [{ instanceId: blk.instanceId, playerId: t.P(1).playerId, defenderId: t.P(0).playerId }], blocks: { [blk.instanceId]: { assignments: [{ blockerId: w.instanceId }] } } };
+  check('blocking (it damaged an attacker): no trigger', fire(t, dealt(w, ['creature'])).length === 0);
+  const au = auto('Arashin War Beast', 'Creature — Beast', txt, { p: 6, t: 6 });
+  check('Arashin War Beast is fully automatic', au.fullyAutomated, JSON.stringify(au.unsupported));
 }
 
 done();

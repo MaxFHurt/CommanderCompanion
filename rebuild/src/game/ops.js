@@ -109,6 +109,7 @@ function announceTargets(game, player, reqs, bindings, sourceId, kind) {
     } else if (owner && owner.playerId !== player.playerId) crime = true;
     if (spell && spell.controllerId !== player.playerId) crime = true;
   }
+  if (kind === 'spell' && ids.length) queueTriggers(game, { type: 'spell-targeted', sourceId, controllerId: player.playerId, playerId: player.playerId, targetIds: [...new Set(ids.filter(x => typeof x === 'string'))] });   // b121C: "Whenever an opponent casts a spell that targets you or a creature you control"
   if (crime) queueTriggers(game, { type: 'crime', playerId: player.playerId, controllerId: player.playerId, sourceId });
 }
 
@@ -1275,6 +1276,7 @@ export function triggerBindings(game, trigger) {
   bindings.eventController = ev.controllerId || null;   // b120A: "its controller" / "that creature's controller" (not the damaged player)
   if (ev.type === 'leaves-battlefield' && ev.destination === 'graveyard' && ev.ownerId && /put into (?:a player's|an opponent's) graveyard/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventPlayer = ev.ownerId;   // b120C: Liability, Patron of the Nezumi: "that player" owns the graveyard
   if (ev.type === 'zone-change' && ev.to === 'hand' && ev.ownerId && /returned to a player's hand/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventPlayer = ev.ownerId;   // b121C: Warped Devotion "that player" is whose hand it went to
+  if (ev.type === 'spell-cast' && ev.symbolsB121C && /\b(white|blue|black|red|green) mana symbols? in its mana cost/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventAmount = Number(ev.symbolsB121C[{ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[String(trigger.abilityText || trigger.effectText).match(/\b(white|blue|black|red|green) mana symbols? in its mana cost/i)[1].toLowerCase()]] || 0);   // b121C: Namor: "that many"
   bindings.eventWon = ev.won === true; bindings.eventOwner = ev.ownerId || null;   // b116C: "if you won" (clash), "its owner" (the creature that died)
   // b115: counters put on a card: "it"/"that creature" is the card that got them, not whoever put them.
   if (ev.type === 'counter-added' && ev.targetId) bindings.eventCard = ev.targetId;
