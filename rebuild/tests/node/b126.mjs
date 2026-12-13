@@ -5,6 +5,7 @@ import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(26);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
+import { queueTriggers } from '../../src/engine/triggers.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 
 let uid = 0;
@@ -196,5 +197,44 @@ section('Goad each creature target player controls');
   applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, player0: t.P(1).playerId });
   const goaded = c => (c.temporaryEffects || []).some(e => e.kind === 'goad');
   check('their creature is goaded; their land and my creature are not', goaded(a) && !goaded(l) && !goaded(mine));
+}
+section('Hellrider: damage to what the attacking creature attacks');
+{
+  const r = comp("This creature deals 1 damage to the player or planeswalker it's attacking.", 'Hellrider'); check('compiles', r.supported, JSON.stringify(r.unsupported));
+  const t = base(); const h = mk(t, 0, 'battlefield', SC('Hellrider', 'Creature — Devil', '', { p: 3, t: 3 })); const g = mk(t, 0, 'battlefield', SC('Goblin', 'Creature — Goblin', '', { p: 1, t: 1 }));
+  t.game.combatState = { attackers: [{ playerId: t.P(0).playerId, instanceId: g.instanceId, defenderId: t.P(1).playerId, targetId: null }], defenders: [t.P(1).playerId] };
+  const l1 = t.P(1).life; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: h.instanceId, eventCard: g.instanceId });
+  check('another creature attacks, Hellrider is home: the defending player takes 1', t.P(1).life === l1 - 1 && t.P(0).life === 40, `${l1} -> ${t.P(1).life}`);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: h.instanceId, eventCard: h.instanceId });
+  check('the trigger\'s creature is not attacking: nothing happens', t.P(1).life === l1 - 1);
+}
+section('Life lost / spells cast this turn, mill half');
+{
+  const r = comp("You gain life equal to the life you've lost this turn.", 'Korlis'); check('Children of Korlis compiles', r.supported, JSON.stringify(r.unsupported));
+  const t = base(); const g = t.game;
+  const onEvent = e => queueTriggers(g, e);   // the game's event pipeline (it keeps the per-turn tallies)
+  run(t, 'Test Card deals 3 damage to you.', { onEvent }); run(t, 'You lose 2 life.', { onEvent });
+  const l0 = t.P(0).life; applyEffects(g, t.P(0).playerId, r.effects, { sourceId: null });
+  check('3 damage and 2 life lost: gains 5', t.P(0).life === l0 + 5, `${l0} -> ${t.P(0).life}`);
+  const t2 = base(); const l2 = t2.P(0).life; applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null });
+  check('nothing lost this turn: gains 0', t2.P(0).life === l2);
+}
+{
+  const rug = comp("They lose 1 life for each spell they've cast this turn.", 'Rug'), liz = comp("This creature deals damage to that player equal to the number of noncreature spells they've cast this turn.", 'Lizard');
+  check('Rug and Lizard compile', rug.supported && liz.supported, JSON.stringify([rug.unsupported, liz.unsupported]));
+  const t = base(); const opp = t.P(1); opp.counters = { ...(opp.counters || {}), castThisTurn: [{ typeLine: 'Instant' }, { typeLine: 'Creature — Bear' }, { typeLine: 'Sorcery' }] };
+  const src = mk(t, 0, 'battlefield', SC('Lizard', 'Creature — Lizard', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, rug.effects, { sourceId: src.instanceId, eventPlayer: opp.playerId });
+  check('Rug: the caster who cast 3 spells loses 3, the controller nothing', opp.life === 37 && t.P(0).life === 40, `${opp.life} ${t.P(0).life}`);
+  applyEffects(t.game, t.P(0).playerId, liz.effects, { sourceId: src.instanceId, eventPlayer: opp.playerId });
+  check('Lizard: 2 noncreature spells cast: 2 damage to that player', opp.life === 35 && t.P(0).life === 40, `${opp.life}`);
+}
+{
+  const r = comp('Target player mills half their library, rounded up.'); check('Fleet Swallower compiles', r.supported && r.requirements[0]?.kind === 'player');
+  for (const n of [7, 4]) {
+    const t = base(); const lib = t.P(1).deck.remainingLibrary; lib.splice(n); const gy = t.P(1).deck.graveyard.length;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, player0: t.P(1).playerId });
+    check(`${n} cards: mills ${Math.ceil(n / 2)}`, t.P(1).deck.remainingLibrary.length === n - Math.ceil(n / 2) && t.P(1).deck.graveyard.length === gy + Math.ceil(n / 2));
+  }
 }
 done();

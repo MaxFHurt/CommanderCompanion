@@ -12,7 +12,7 @@
 import { numberFromText, locateCardInGame, compileEffectText, moveCard, definitionFor } from './effects.js';
 import { normalizeSelfB113 } from './effects-b113.js';
 
-export const QUICK_B118B = /heartwood token|^goad each creature target player controls|^each opponent exiles the top|^shuffle enchanted creature into its owner'?s library|amount of mana spent to cast that spell\.?$/i;
+export const QUICK_B118B = /heartwood token|^you gain life equal to the life you'?ve lost this turn|^(?:they lose \d+ life for each spell they'?ve cast this turn|(?:this creature|SELFNAME|[A-Z][\w ,'-]+) deals damage to that player equal to the number of noncreature spells they'?ve cast this turn)|^target player mills half their library, rounded up| deals \w+ damage to the player or planeswalker it'?s attacking|^goad each creature target player controls|^each opponent exiles the top|^shuffle enchanted creature into its owner'?s library|amount of mana spent to cast that spell\.?$/i;
 const num = w => { const s = String(w ?? '').toLowerCase(); return /^\d+$/.test(s) ? Number(s) : ({ a: 1, an: 1, one: 1 })[s] ?? numberFromText(s); };
 
 /** One-sentence readers. */
@@ -25,6 +25,21 @@ export function compileB118B(c, reqCount = 0, sourceName = 'This card') {
   // "Each opponent exiles the top card of their library." (Fathom Feeder)
   if ((m = t.match(/^each opponent exiles the top (card|two cards|three cards|four cards|five cards|\d+ cards) of their library$/i)))
     return { effects: [{ kind: 'b118B-exile-top', amount: /^card$/i.test(m[1]) ? 1 : num(m[1].split(' ')[0]) }], requirements: [] };
+  // "Whenever a creature you control attacks, this creature deals 1 damage to the player or planeswalker it's attacking." (Hellrider): "it" is the attacker of the trigger
+  if ((m = normalizeSelfB113(t).match(/^this (?:creature|permanent) deals (one|two|three|four|five|\d+) damage to the player or planeswalker it'?s attacking$/i)))
+    return { effects: [{ kind: 'b116A-attacked-damage', amount: num(m[1]), sourceName }], requirements: [] };
+  // "You gain life equal to the life you've lost this turn." (Children of Korlis)
+  if (/^you gain life equal to the life you'?ve lost this turn$/i.test(t))
+    return { effects: [{ kind: 'life', scope: 'you', amount: { kind: 'b118B-lost-this-turn' }, deltaSign: 1 }], requirements: [] };
+  // "Whenever a player casts a spell, they lose 1 life for each spell they've cast this turn." (Rug of Smothering): "they" = the caster of the trigger
+  if ((m = t.match(/^they lose (one|\d+) life for each spell they'?ve cast this turn$/i)) && num(m[1]) === 1)
+    return { effects: [{ kind: 'life', scope: 'you', forPlayerBind: 'eventPlayer', amount: { kind: 'b118B-cast-count', noncreature: false }, deltaSign: -1 }], requirements: [] };
+  // "Whenever a player casts a noncreature spell, this creature deals damage to that player equal to the number of noncreature spells they've cast this turn." (Magebane Lizard)
+  if (/^(?:this creature|this permanent|.+?) deals damage to that player equal to the number of noncreature spells they'?ve cast this turn$/i.test(normalizeSelfB113(t)) && /^this (?:creature|permanent) /i.test(normalizeSelfB113(t)))
+    return { effects: [{ kind: 'damage', amount: { kind: 'b118B-cast-count', noncreature: true }, bind: 'eventPlayer', sourceName }], requirements: [] };
+  // "target player mills half their library, rounded up" (Fleet Swallower)
+  if (/^target player mills half their library, rounded up$/i.test(t))
+    return { effects: [{ kind: 'b118B-mill-half', playerBind: `player${reqCount}` }], requirements: [{ kind: 'player', bind: `player${reqCount}`, scope: 'player', label: 'target player' }] };
   // "goad each creature target player controls" (Geode Rager): b114 reads the "target opponent" form
   if (/^goad each creature target player controls$/i.test(t))
     return { effects: [{ kind: 'b118B-goad-player', playerBind: `player${reqCount}` }], requirements: [{ kind: 'player', bind: `player${reqCount}`, scope: 'player', label: 'target player' }] };
@@ -116,6 +131,19 @@ export function applyB118B(game, controllerId, effect, bindings, notes, emit, ru
     notes.push(`${n} creature${n === 1 ? ' is' : 's are'} goaded.`);
     return;
   }
+  if (effect.kind === 'b118B-mill-half') {
+    const p = players.find(x => x.playerId === bindings[effect.playerBind]);
+    if (!p) { notes.push('No player was chosen.'); return; }
+    const lib = p.deck.remainingLibrary, n = Math.ceil(lib.length / 2);
+    let done = 0;
+    for (let i = 0; i < n && lib.length; i++) {
+      const c = lib[0];
+      c.zone = 'graveyard'; lib.shift(); p.deck.graveyard.push(c); emit({ type: 'mill', playerId: p.playerId, sourceId: c.instanceId, definitionId: c.definitionId, amount: 1 });
+      done++;
+    }
+    notes.push(`${p.displayName} mills ${done} card${done === 1 ? '' : 's'} from their library.`);
+    return;
+  }
   if (effect.kind === 'b118B-shuffle-into') {
     const id = bindings[effect.bind], hit = id && locateCardInGame(game, id);
     if (!hit || hit.zone !== 'battlefield') { notes.push('That creature is no longer on the battlefield.'); return; }
@@ -150,4 +178,17 @@ export function applyB118B(game, controllerId, effect, bindings, notes, emit, ru
     return;
   }
   throw new Error(`Unknown effect ${effect.kind}`);
+}
+
+/** Amounts: the life a player lost this turn (b114's per-turn tally) and the spells the event's player cast this turn. */
+export function amountB118B(game, controllerId, amount, bindings = {}) {
+  if (amount.kind === 'b118B-lost-this-turn') {
+    const t = game.b114Tally;
+    return t && t.turn === Number(game.turnNumber || 0) ? Number(t.lifeLost?.[controllerId] || 0) : 0;
+  }
+  if (amount.kind === 'b118B-cast-count') {
+    const p = (game.players || []).find(x => x.playerId === bindings.eventPlayer);
+    return (p?.counters?.castThisTurn || []).filter(x => !amount.noncreature || !/\bCreature\b/.test(String(x.typeLine || '')) && !/\bLand\b/.test(String(x.typeLine || ''))).length;
+  }
+  return 0;
 }
