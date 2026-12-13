@@ -2,6 +2,7 @@ import { manaExtras, ANY_COLORS } from './mana-extras.js';
 import { withOverlay } from './overlay.js';
 import { isCardDefinitionComplete } from './schema.js';
 import { powerBlockedB116A } from './effects-b116A.js';   // b116A: "can't be blocked by creatures with power N or less"
+import { foldDieTablesB118C } from './effects-b118C.js';   // b118C
 import { cardHasKeyword, staticConditionHolds } from './combat.js';   // b116C
 import { withoutConditionalLinesB117C, cantBeBlockedNowB117C, restrictedUnlessB117C } from './effects-b117C.js';   // b117C: Threshold / Delirium / Descend statics
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
@@ -707,7 +708,7 @@ export function basicLandManaColor(definition) { const t = definition?.typeLine 
   return 'R'; if (/Forest/i.test(t))
   return 'G'; return null; }
 export function parseActivatedAbilities(definition) {
-  const raw = String(definition?.oracleText || '').replace(/\r/g, '');
+  const raw = foldDieTablesB118C(String(definition?.oracleText || '').replace(/\r/g, ''));   // b118C
   // Equip is an activated ability written as a keyword: treat "Equip {2}" as "{2}: Attach …".
   const lines = raw.split('\n').map(x => x.trim()).filter(Boolean)
     .map(x => x.replace(/^Equip\s*((?:\{[^}]+\})+).*$/i, '$1: Attach this Equipment to target creature you control. Activate only as a sorcery.'))

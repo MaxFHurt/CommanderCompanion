@@ -12,6 +12,7 @@ import { compileB115A, B115A_RX, prepPowerEachB115A, applyB115A } from './effect
 import { compileB117B, QUICK_B117B, applyB117B, compileWholeB117B, compileWholeHandDiffB117B, rewriteTextB117B } from './effects-b117B.js';   // b117B
 import { compileB116C, compileWholeB116C, applyB116C, parseConditionB116C, conditionHoldsB116C } from './effects-b116C.js';   // b116C
 import { compileB115B, QUICK_B115B, applyB115B, thenBridgeB115B } from './effects-b115B.js';   // b115B
+import { compileDieTableB118C, applyDieTableB118C } from './effects-b118C.js';
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { QUICK_B117A, compileB117A, compileSeqB117A, compilePriorB117A, mvB117A, statB117A, condB117A, applyB117A } from './effects-b117A.js';   // b117A
 import { QUICK_B116A, compileB116A, attackedByB116A, applyDoublePtB116A, stackObjectTargetingB116A, lifeGainedB116A, stripGraveyardTriggerB116A, commanderCastsB116A } from './effects-b116A.js';   // b116A
@@ -885,6 +886,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b116C-')) { applyB116C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b116C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b117A-')) { applyB117A(game, controllerId, effect, bindings, notes, (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings))); continue; }   // b117A (a skipped effect never gets here: the generic skip above)
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b117B-')) { applyB117B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, extra) => applyEffectsUnsafe(game, controllerId, fx, Object.assign(bindings, extra))); continue; }   // b117B
+    if (effect.kind === 'b118C-die-table') { applyDieTableB118C(game, controllerId, effect, bindings, notes, fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings))); continue; }   // b118C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -3499,6 +3501,7 @@ const THAT_MANY_SETTERS_B115 = new Set(['discard-hand', 'b101-discard-chosen', '
 const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
+  if (String(text).includes('¦')) return compileDieTableB118C(String(text), (t, o) => compileEffectText(t, { ...opts, ...o }));   // b118C: die-roll result table
   const key = `${opts.sourceName || 'Effect'}\u0000${opts.allowGuidedFallback ? 1 : 0}\u0000${COMPILE_DEPTH > 0 ? 'n' : 't'}${NO_PERMIT_B114 ? 'p' : ''}\u0000${text}`;
   let hit = COMPILE_CACHE.get(key);
   if (!hit) {
