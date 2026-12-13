@@ -237,7 +237,7 @@ function baseScoreRaw(c, d, ctx, CARDS) {
     kT = thinE ? UP.thT : 1,
     kS = thinE ? UP.thS : 1,
     // V4 Phase 05 (UP.gPrio): the Architect's priority sliders scale these weights (all 1 at level 2 or with the setting off)
-    gDS = gpF(d, 'deckSynergy'),
+    gDS = gpF(d, 'deckSynergy') * (d.planDepth || 1), // planfit.js: the Apex search's all-in build of the player's strategy
     gCS = gpF(d, 'cmdSynergy'),
     gQ = gpF(d, 'quality'),
     gC = gpF(d, 'competitive');
@@ -2258,6 +2258,7 @@ const UP = {
   apexSearch: 4, // V4 Phase 05 steps 4-6 (engine/apex.js): an Apex build tries up to this many strategies and keeps the strongest (4 in the design); 0 = one build, as before
   apexJudge: 400, // (owner, 7 Dec: "Quick test games") idea practicejudge (engine/judge.js): the Apex search's two finalists are compared over this many quick solo games each instead of 12 full practice games; 0 = full practice games, as the owner chose on 7 Dec
   gPrio: 1, // V4 Phase 05 step 1 (engine/apex.js): the Deck Architect's priority sliders move the build; 0 = stored but not read, as before
+  apexPlan: 0, // (owner approved the design 13 Dec, "plan scoring first"; off until measured) engine/planfit.js: the Apex search also reads how well each build does its own plan (density, both sides stocked, signature payoffs, engines) and builds the player's chosen strategy all-in and with a combo too; 0 = as before
   stratPay: 2, // strength of a commander that repeatedly pays off its own deck's cards (3 would lead the aims: measured 6 Dec, Tatyova and Kozilek lost players' agreement with play data; 2 = only engines and grants lead)
   ledCard: 3, // ledger rates in mana: a card in hand, a token, 1 life, a turn a recast creature cannot attack or block (owner approved as starting points, 6 Dec)
   ledTok: 1.2,

@@ -100,6 +100,7 @@ async function apexRun(nd, seeds, ownOnly, ownAll, fill) {
     x.aims = cand.aims.slice();
     x.aimLocked = true;
     x.apexCand = cand.id + 1;
+    if (typeof apexApplyCand === 'function') apexApplyCand(x, cand);
     let G = null;
     try {
       G = await genRun(x, seeds, ownOnly, ownAll, fill);
@@ -144,9 +145,10 @@ async function apexRun(nd, seeds, ownOnly, ownAll, fill) {
   const mine = S2.a.cand.kind === 'yours',
     win = apexDecide(S2, verdict) === 'b' ? S2.b : S2.a,
     other = win === S2.a ? S2.b : S2.a,
-    stronger = mine && other && verdict === 'b'; // the player's strategy stays; the other one is offered
+    stronger = mine && other && verdict === 'b' && !S2.plan; // the player's strategy stays; the other one is offered (S2.plan: both are builds of the player's strategy)
   for (const k in win.d) if (!APEX_KEEP.has(k)) nd[k] = win.d[k];
   for (const k in nd) if (!(k in win.d) && !APEX_KEEP.has(k) && k !== 'apex') delete nd[k];
+  delete nd.planDepth; // the all-in weighting chose this build's cards; later upgrades weigh the deck as the player set it
   const brief = r => ({label: r.cand.label, kind: r.cand.kind, fit: r.cand.fit, rank: r.rank, total: r.neutral.total, power: r.neutral.power, mana: r.neutral.mana, ways: r.neutral.ways.length});
   nd.apex = {
     kept: win.cand.label,

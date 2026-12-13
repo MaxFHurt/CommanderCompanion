@@ -22,6 +22,7 @@
   "engine/universes.js",
   "engine/contract.js",
   "engine/apex.js",
+  "engine/planfit.js",
   "engine/review.js",
   "engine/improve.js",
   "engine/judge.js"
