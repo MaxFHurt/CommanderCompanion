@@ -81,7 +81,13 @@ T('CON-05', 'no deck: null', run('contractOf(null)') === null);
   const n = run('archNew("balanced")'), b = run('archNew("budget")'), c = run('archNew("collection")'), a = run('archNew("apex")');
   T('ARC-02', 'a fresh contract: v2, unlimited, flexible 10%, collection 2, all priorities 2', n.v === 2 && n.budget.limit === 'unlimited' && n.budget.tolerance === 0.1 && n.collection.level === 2 && Object.values(n.priorities).every(v => v === 2) && n.preset === 'balanced', JSON.stringify(n));
   T('ARC-03', 'presets: Budget optimized is $100 strict out of pocket; Collection focused is owned only', b.budget.total === 100 && b.budget.adherence === 'strict' && b.budget.limit === 'total' && b.priorities.quality === 3 && c.collection.level === 4, JSON.stringify([b.budget, c.collection]));
-  T('ARC-04', 'Maximize All: every priority 4, hard rules and budget untouched', a.maximize && Object.values(a.priorities).every(v => v === 4) && a.budget.limit === 'unlimited' && a.collection.level === 2 && a.combos.mode === 'allowed', JSON.stringify(a));
+  T('ARC-04', 'Maximize All: every priority 4, hard rules, budget and combos (Wanted by default) untouched', a.maximize && Object.values(a.priorities).every(v => v === 4) && a.budget.limit === 'unlimited' && a.collection.level === 2 && a.combos.mode === 'wanted', JSON.stringify(a));
+  // Combos Wanted by default at bracket 3+ (owner, 13 Dec): a new contract wants a combo; bracket 1-2 turns the default to Allowed
+  // and 3 back to Wanted; a player's own choice (no auto) is left alone
+  { const z = run('archNew("balanced")'), lo = run('(() => { const k = archNew("balanced"); k.bracket = 2; return archComboAuto(k); })()'),
+      hi = run('(() => { const k = archNew("balanced"); k.bracket = 2; archComboAuto(k); k.bracket = 3; return archComboAuto(k); })()'),
+      mine = run('(() => { const k = archNew("balanced"); k.combos = {mode: "allowed", level: 0}; k.bracket = 4; return archComboAuto(k); })()');
+    T('ARC-15', 'combos Wanted by default; bracket 1-2 makes the default Allowed, 3+ Wanted again; a chosen setting stays', z.combos.mode === 'wanted' && z.combos.auto && lo.combos.mode === 'allowed' && hi.combos.mode === 'wanted' && mine.combos.mode === 'allowed', JSON.stringify([z.combos, lo.combos, hi.combos, mine.combos])); }
   X.__e = Object.assign({}, decks[0], {contract: Object.assign(run('archNew("budget")'), {commander: decks[0].commander})});
   const ke = run('contractOf(__e)');
   T('ARC-05', 'a deck carrying an Architect contract reads as v2 with its budget', ke.v === 2 && ke.budget.adherence === 'strict' && ke.budget.total === 100 && ke.budget.level === decks[0].tier, JSON.stringify(ke.budget));

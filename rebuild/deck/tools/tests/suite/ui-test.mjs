@@ -996,6 +996,24 @@ const b111 = await page.evaluate(async () => { const F = k => WHAT_BY[k].f, has 
   out.narrowed = names.length > 0 && names.every(n => F('treasure')(find(n))); S.search.what = ''; S.view = 'decks'; S.open = true; render(); return out; });
 T('UI-B111-01', 'Card search “What it does”: every filter finds its known cards and leaves out known non-matches; the menu narrows the results; each filter matches a sensible number of cards', !b111.bad.length && b111.sane && b111.menu && b111.narrowed, JSON.stringify(b111));
 } catch (e) { QUIET = false; T('UI-B111-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-CS-SET-01')) { try { if (SHARD) await RESET();
+// Card search Set filter (ideas/cssetfilter, owner approved 13 Dec): a set picked from the drop-down shows only cards printed in
+// it (reprints included, from the set's card list); the chip with × takes it off; Clear resets it.
+const cz = await page.evaluate(async () => { const out = {}, w = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = w.id; S.view = 'decks'; S.open = true; S.dsearch = null; S.tab = 'find'; render();
+  for (let i = 0; i < 100 && !S.setList; i++) { if (!i) ensureSets(); await new Promise(r => setTimeout(r, 100)); }
+  const f = dsState(); f.open = true; f.fit = false; csRedrawFilters('ds-'); csRefresh('ds-');
+  const shown = () => [...document.querySelectorAll('#ds-res .csw .card[data-n]')].map(e => find(e.dataset.n)).filter(Boolean);
+  const n0 = shown().length, t0 = csMatch(dsState(), w).total, sel = document.querySelector('#ds-set'); out.sel = sel && sel.tagName;
+  if (!sel) return out; const op = [...sel.options].find(o => o.value === 'msh') || [...sel.options].find(o => o.value); out.code = op.value;
+  sel.value = op.value; sel.dispatchEvent(new Event('change', {bubbles:true}));
+  for (let i = 0; i < 100 && !SETCARDS.has(out.code); i++) await new Promise(r => setTimeout(r, 100)); await new Promise(r => setTimeout(r, 300));
+  const L = shown(), S0 = SETCARDS.get(out.code) || new Set(); out.n = L.length; out.inSet = L.length > 0 && L.every(c => c.sc === out.code || S0.has(c._n)); out.fewer = csMatch(dsState(), w).total < t0;
+  out.chip = !!document.querySelector('[data-act="cs-chip"][data-v="sets|' + out.code + '|ds-"]');
+  document.querySelector('[data-act="cs-chip"][data-v="sets|' + out.code + '|ds-"]').click(); out.off = !dsState().sets.length && shown().length === n0;
+  S.dsearch = null; S.tab = 'list'; S.view = 'home'; render();
+  return out; });
+T('UI-CS-SET-01', 'Card search Set filter: a set from the drop-down shows only cards printed in it (reprints included); the × chip takes it off', cz.sel === 'SELECT' && cz.inSet && cz.fewer && cz.chip && cz.off, JSON.stringify(cz));
+} catch (e) { QUIET = false; T('UI-CS-SET-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-CS-01')) { try { if (SHARD) await RESET();
 // Card search tab (owner, 12 Dec 2026): an open deck has its own Card search tab; it starts on cards that fit the deck; the
 // type, job, keyword, color, mana value, rarity and hide-in-deck filters narrow it correctly; Add puts a card in the deck.
