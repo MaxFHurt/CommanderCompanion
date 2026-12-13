@@ -800,7 +800,7 @@ export function applyCatalogEffect(game, controllerId, effect, bindings, notes) 
       const n = resolveAmount(game, controllerId, effect.amount, bindings);
       for (const p of players) {
         if (effect.counter === 'poison') p.poison = Number(p.poison || 0) + n;
-        else { p.counters = p.counters || {}; p.counters[effect.counter] = Number(p.counters[effect.counter] || 0) + n; }
+        else { p.counters = p.counters || {}; p.counters[effect.counter] = Number(p.counters[effect.counter] || 0) + n; if (effect.counter === 'energy' && n > 0) emit({ type: 'energy-gained', playerId: p.playerId, controllerId, amount: n }); }   // b116C
         notes.push(`${p.displayName} gets ${n} ${effect.counter} counter${n === 1 ? '' : 's'}.`);
       }
       return true;
@@ -1492,8 +1492,8 @@ function compileRound3(c, ctx, subjectBind) {
     effects.push({ kind: 'tap', bind }, { kind: 'skip-untap', bind });
     return true;
   }
-  // "If that creature would die this turn, exile it instead." / "If a creature dealt damage this way would die this turn, exile it instead."
-  if (/^If (?:that creature(?: or planeswalker)?|that planeswalker|it|a creature dealt damage this way|a creature dealt damage this turn by [^,]+|that permanent) would die this turn, exile it instead\.?$/i.test(c)) {
+  // "If that creature would die this turn, exile it instead." / "If a creature dealt damage this way would die this turn, exile it instead." b116A: also "a permanent dealt damage this way" (Spikefield Hazard, Underworld Fires)
+  if (/^If (?:that creature(?: or planeswalker)?|that planeswalker|it|a creature dealt damage this way|a permanent dealt damage this way|a creature dealt damage this turn by [^,]+|that permanent) would die this turn, exile it instead\.?$/i.test(c)) {
     effects.push({ kind: 'exile-if-dies', bind: /dealt damage/i.test(c) ? '__damaged' : 'lastTarget' });
     return true;
   }
@@ -2069,7 +2069,7 @@ export function applyRound3(game, controllerId, effect, bindings, notes) {
     }
     case 'shuffle-their': {
       const who = playerById(game, bindings[effect.playerBind] || bindings.eventPlayer);
-      if (who) { H.shuffle(who.deck.remainingLibrary); notes.push(`${who.displayName} shuffles their library.`); }
+      if (who) { H.shuffle(who.deck.remainingLibrary); emit({ type: 'library-shuffled', playerId: who.playerId, controllerId }); notes.push(`${who.displayName} shuffles their library.`); }   // b116C
       return true;
     }
     case 'permit-recent': {

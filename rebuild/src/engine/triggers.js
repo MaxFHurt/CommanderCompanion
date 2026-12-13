@@ -6,6 +6,7 @@ import { catalogTriggerMatch, PROBE_EXTRA_EVENTS } from './triggers-catalog.js';
 import { compileEffectText, applyEffects, moveCard } from './effects.js';
 import { tallyB114 } from './effects-b114.js';
 import { b115cTriggerMatch } from './effects-b115C.js';   // b115C: trigger wordings that never fired
+import { b116cTriggerMatch, speedHookB116C } from './effects-b116C.js';   // b116C: more trigger wordings that never fired
 import { keywordTriggers, designationTriggers } from './keyword-triggers.js';
 import { recordStat } from '../game/stats.js';
 import { parseSubject, subjectMatches, refersToSelf, findAnyCard } from './trigger-subject.js';
@@ -121,7 +122,8 @@ function selfText(definition, text) {
 const ZONE_RX = /if this card is (in your graveyard|in the command zone|on the battlefield)(?: or (in your graveyard|in the command zone|on the battlefield))?/i;
 const ZONE_OF = w => /graveyard/i.test(w) ? 'graveyard' : /command/i.test(w) ? 'commandZone' : 'battlefield';
 function abilityZones(definition, ability) {
-  const t = selfText(definition, `${ability?.trigger || ''} ${ability?.effect || ''}`);
+  let t = selfText(definition, `${ability?.trigger || ''}, ${ability?.effect || ''}`);   // b116C: joined with a comma, as the card says it ("When the Ring tempts you, return this card from your graveyard …")
+  { const first = String(definition?.name || '').split(/[ ,]/)[0]; if (first.length > 2) t = t.replace(new RegExp(`\\bif ${escRe(first)} is (?=in the command zone|on the battlefield)`, 'g'), 'if this card is '); }   // b116C: "if Edgar is in the command zone or on the battlefield" (Edgar Markov)
   const m = t.match(ZONE_RX);
   if (m) return new Set([m[1], m[2]].filter(Boolean).map(ZONE_OF));
   if (/^(?:when|whenever) (?:this|it)\b/i.test(selfText(definition, ability?.trigger || ''))) return null;   // its own dies / leaves trigger: last-known rows already cover it
@@ -217,6 +219,7 @@ function generalMatch(game, row, t, event) {
   const extra = catalogTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard, selfName: r => escRe(String(r.definition?.name || '').split(',')[0]) });
   if (extra !== undefined) return extra;
   { const c = b115cTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard }); if (c !== undefined) return c; }   // b115C
+  { const c = b116cTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard }); if (c !== undefined) return c; }   // b116C
   switch (event.type) {
     case 'door-unlocked': {
       // Rooms (build 79): "When you unlock this door, …" — only the door that was unlocked (its own face's text).
@@ -765,6 +768,7 @@ export function queueTriggers(game, event) {
     event.auraControllers = (game.players || []).flatMap(p => (p.deck?.battlefield || []).filter(c => c.attachedTo === event.sourceId && /\bAura\b/.test(game.cardDefinitions?.[c.definitionId]?.typeLine || '')).map(c => c.controllerId || p.playerId));
   recordStat(game, event);
   tallyTurn(game, event);
+  speedHookB116C(game, event);   // b116C: Start your engines! / Max speed
   // Life lost this turn, by amount (Bloodchief Ascension: "if an opponent lost 2 or more life this turn").
   if (['life-lost', 'damage-player', 'combat-damage-player'].includes(event?.type) && Number(event.amount || 0) > 0 && event.playerId) { const was = game.lifeLostAmountTurn?.[event.playerId]; game.lifeLostAmountTurn = { ...(game.lifeLostAmountTurn || {}), [event.playerId]: { turn: game.turnNumber, n: (was?.turn === game.turnNumber ? was.n : 0) + Number(event.amount) } }; }
   // One "put into a graveyard" event per card, however it got there (moved, milled, discarded, died, sacrificed, a spell resolving).
@@ -870,6 +874,7 @@ const WIDE_VARIANTS = [
   { event: { controllerId: 'opp', playerId: 'opp', defenderId: 'zz' } },   // b115C: an opponent attacks another opponent of mine
   ...['graveyard', 'battlefield', 'library', 'hand'].map(from => ({ event: { from, to: 'exile', token: false, ownerId: 'me', typeLine: 'Creature — Elf' } })), { event: { from: 'graveyard', to: 'battlefield', token: false, ownerId: 'me' } },   // b115C: cards leave a zone / are put into exile
   { faceDown: true }, { noCounters: true }, { event: { attackers: ['self', 'mine'] } }, { event: { attackers: ['self', 'mine', 'theirs', 'x1', 'x2', 'x3', 'x4'] } }, { event: { attackers: ['self', 'x'], attacks: [{ id: 'self', defenderId: 'me' }, { id: 'x', defenderId: 'opp' }] } },   // b115C
+  { event: { fromZone: 'exile', byControllerId: 'me', manaValue: 9, colors: [] } }, { event: { manaValue: 3, colors: ['W', 'U'] } },   // b116C: counters a spell, play from exile, colorless / multicolored spells
   { token: true, event: { token: true } }, { event: { prepared: true } }, { attachedPlayer: 'opp', event: { attacks: [{ id: 'x', defenderId: 'opp' }] } }, { victim: true, event: { attacks: [{ id: 'a', defenderId: 'me' }, { id: 'b', defenderId: 'me' }] } },
   { victim: true, event: { combat: false, byKind: 'ability', fromZone: 'graveyard' } }, { event: { byPlayerId: 'me', byKind: 'spell', firstThisTurn: true } }, { event: { byPlayerId: 'me', byKind: 'ability', firstThisTurn: true } },   // "becomes the target of a spell or ability you control" (Valiant) { oppTurn: true, event: { manaValue: 7, colors: ['W', 'U'], fromZone: 'exile', byPlayerId: 'opp' } }
 ];
@@ -895,14 +900,14 @@ function probeTrigger(definition, ability, types, events, variants) {
   const cardDefinitions = Object.fromEntries(types.map((t, i) => [`probe-${i}`, { definitionId: `probe-${i}`, name: `Probe ${i}`, typeLine: t, manaValue: i >= PROBE_TYPES.length ? probeManaValue(ability) : 3, power: /Dragon|Legendary Creature/.test(t) ? '5' : '1', toughness: i >= PROBE_TYPES.length ? probeToughness(ability) : '1', colors: /Dragon/.test(t) ? ['B'] : (i >= PROBE_TYPES.length ? probeColors(ability) : []), keywords: [.../Dragon/.test(t) ? ['Flying'] : [], ...(i >= PROBE_TYPES.length ? probeKeywords(ability) : [])] }]));
   cardDefinitions[definition.definitionId || 'self-def'] = definition;
   me.commanders = types.map((_, i) => ({ cardId: `probe-${i}` }));   // "your commander" (Tome of Legends): the probe cards are this player's commanders
-  const game = { players: [me, opp], activePlayerId: 'me', turnNumber: 3, cardDefinitions, stack: [], combatState: { attackers: ['self', 'mine', 'theirs'].map(instanceId => ({ instanceId, playerId: 'me', defenderId: 'opp' })), blocks: {} } };   // b115C: "an attacking creature you control dies"
+  const game = { players: [me, opp], activePlayerId: 'me', turnNumber: 3, phase: 'precombat-main', cardDefinitions, stack: [], combatState: { attackers: ['self', 'mine', 'theirs'].map(instanceId => ({ instanceId, playerId: 'me', defenderId: 'opp' })), blocks: {} } };   // b115C: "an attacking creature you control dies"
   for (const variant of variants) for (const zone of ['battlefield', 'graveyard', 'hand', 'exile', 'command']) for (const attached of [false, true]) for (const castCount of (/\b(?:third|fourth)\b/i.test(String(ability?.trigger || '')) ? [1, 2, 3, 4] : [1, 2])) {
     game.activePlayerId = variant.oppTurn ? 'opp' : 'me';
     // attached: this card is an Aura or Equipment on the probe card ("equipped creature", "enchanted land").
     const row = { card: { instanceId: 'self', definitionId: definition.definitionId || 'self-def', counters: {}, triggerFireLedger: {}, chosenCreatureType: 'Dragon', saddledTurn: 3, harnessed: true }, definition, player: me, zone };
     for (const type of events) for (const [sourceId, who] of [['self', me], ['mine', me], ['theirs', opp]]) for (let i = 0; i < types.length; i++) {
       row.card.attachedTo = attached ? sourceId : null;
-      for (const p of [me, opp]) p.counters = { castThisTurn: Array.from({ length: castCount }, () => ({ typeLine: types[i], colors: [], manaValue: 3 })) };
+      for (const p of [me, opp]) p.counters = { castThisTurn: Array.from({ length: castCount }, () => ({ typeLine: types[i], colors: variant.event?.colors || [], manaValue: 3 })) };
       me.deck.battlefield = sourceId === 'mine' ? [{ instanceId: 'mine', definitionId: `probe-${i}`, controllerId: 'me', counters: variant.noCounters ? {} : { '+1/+1': 1 }, token: !!variant.token, enteredTurn: 3, saddledTurn: 3, ...(variant.faceDown ? { faceDownKind: 'manifest' } : {}) }] : [];
       if (variant.attachedPlayer) row.card.attachedTo = variant.attachedPlayer;
       opp.deck.battlefield = sourceId === 'theirs' ? [{ instanceId: 'theirs', definitionId: `probe-${i}`, controllerId: 'opp', counters: variant.noCounters ? {} : { '+1/+1': 1 }, enteredTurn: 3, saddledTurn: 3, ...(variant.faceDown ? { faceDownKind: 'manifest' } : {}) }] : [];

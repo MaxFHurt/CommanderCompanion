@@ -1,6 +1,8 @@
 import { manaExtras, ANY_COLORS } from './mana-extras.js';
 import { withOverlay } from './overlay.js';
 import { isCardDefinitionComplete } from './schema.js';
+import { powerBlockedB116A } from './effects-b116A.js';   // b116A: "can't be blocked by creatures with power N or less"
+import { cardHasKeyword, staticConditionHolds } from './combat.js';   // b116C
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 export const DEFAULT_COMMANDER_RULES = Object.freeze({
   commanderDamage: true,
@@ -453,7 +455,7 @@ function instanceKeyword(instance, definition, name) {
   // "loses defender" / "can attack as though it didn't have defender" wins over every source of the keyword.
   if ((instance?.temporaryEffects || []).some(e => e?.kind === 'keyword' && e?.enabled === false && String(e.keyword || '').toLowerCase() === n))
     return false;
-  if (new RegExp(`\\b${String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(String(definition?.oracleText || '')))
+  if (new RegExp(`\\b${String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(String(definition?.oracleText || '').split('\n').filter(l => !/^Max speed — /.test(l)).join('\n')))   // b116C: a Max speed line is only true at max speed (combat.js)
     return true;
   if ((definition?.keywords || []).some(x => String(x).toLowerCase() === n))
     return true;
@@ -477,18 +479,20 @@ export function validateAttack({ game, attackerId, defenderId, instance, definit
     reasons.push('This creature cannot attack right now.');
   if (definition && !/Creature/i.test(definition.typeLine || ''))
     reasons.push('Only creatures can attack.');
-  if (instanceKeyword(instance, definition, 'Defender') && !/can attack as though it didn'?t have defender/i.test(definition?.oracleText || ''))
+  // b116C: "This creature can attack as though it didn't have defender as long as there are four or more card types among cards in your graveyard" (Delirium, Hellbent): only while that holds.
+  const asThough = String(definition?.oracleText || '').replace(/\([^()]*\)/g, '').match(/can attack as though it didn'?t have defender(?: as long as ([^.\n]+))?/i);
+  if (instanceKeyword(instance, definition, 'Defender') && !(asThough && (!asThough[1] || staticConditionHolds(game, instance, asThough[1]))))
     reasons.push('A creature with defender cannot attack.');
   // Goaded: it attacks a player other than the goading player(s) if it can.
   const goaders = goadersOf(game, instance, attackerId);
   if (goaders.has(defenderId) && (game.players || []).some(p => !p.eliminated && p.playerId !== attackerId && !goaders.has(p.playerId)))
     reasons.push('This creature is goaded: it must attack a player who did not goad it.');
-  const haste = instanceKeyword(instance, definition, 'Haste');
+  const haste = instanceKeyword(instance, definition, 'Haste') || cardHasKeyword(instance, definition, 'Haste', game);   // b116C: haste from a Max speed line
   if (!haste && Number(instance?.controlSinceTurn ?? instance?.enteredTurn ?? -1) >= Number(game.turnNumber))
     reasons.push('This creature has summoning sickness and cannot attack this turn.');
   return { legal: !reasons.length, reasons };
 }
-export function validateBlock({ blocker, definition, attackerDefinition, attacker = null }) {
+export function validateBlock({ blocker, definition, attackerDefinition, attacker = null, game = null }) {
   const reasons = [];
   if (!blocker)
     reasons.push('A blocker must be an actual creature card.');
@@ -505,6 +509,8 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
     reasons.push('This attacker cannot be blocked.');
   if (combatRestriction(attacker, 'cant-be-blocked-except-haste') && !instanceKeyword(blocker, definition, 'Haste'))   // b115B: Gingerbrute
     reasons.push('This attacker can be blocked only by creatures with haste.');
+  if (powerBlockedB116A(attacker, blocker, definition, game))   // b116A: Cavern Stomper, Verdant Outrider
+    reasons.push('This attacker cannot be blocked by a creature with that little power.');
   const flying = instanceKeyword(attacker, attackerDefinition, 'Flying'), reach = instanceKeyword(blocker, definition, 'Reach'), blockerFlying = instanceKeyword(blocker, definition, 'Flying');
   if (flying && !reach && !blockerFlying)
     reasons.push('A creature with flying can be blocked only by flying or reach unless another effect allows it.');
@@ -544,7 +550,7 @@ export function validateForcedBlockAssignments({ game, defender, assignments = [
       const attackerOwner = (game.players || []).find(p => (p.deck?.battlefield || []).some(c => c.instanceId === attack.instanceId));
       const attacker = attackerOwner?.deck?.battlefield?.find(c => c.instanceId === attack.instanceId);
       const bdef = game.cardDefinitions?.[blocker.definitionId], adef = attacker && game.cardDefinitions?.[attacker.definitionId];
-      if (!attacker || !validateBlock({ blocker, definition: bdef, attackerDefinition: adef, attacker }).legal)
+      if (!attacker || !validateBlock({ blocker, definition: bdef, attackerDefinition: adef, attacker, game }).legal)
         continue;
       const assigned = assignments.some(x => x.blockerId === blocker.instanceId && x.attackerId === attack.instanceId);
       if (!assigned)
@@ -554,7 +560,7 @@ export function validateForcedBlockAssignments({ game, defender, assignments = [
   // Build 102: "Target creature blocks this turn if able" (any attacker), "It must be blocked this turn if able", and
   // "All creatures able to block target creature this turn do so" (Lure for one turn).
   const findCard = id => { for (const q of game.players || []) { const c = (q.deck?.battlefield || []).find(x => x.instanceId === id); if (c) return c; } return null; };
-  const canBlock = (b, a) => !!a && validateBlock({ blocker: b, definition: game.cardDefinitions?.[b.definitionId], attackerDefinition: game.cardDefinitions?.[a.definitionId], attacker: a }).legal;
+  const canBlock = (b, a) => !!a && validateBlock({ blocker: b, definition: game.cardDefinitions?.[b.definitionId], attackerDefinition: game.cardDefinitions?.[a.definitionId], attacker: a, game }).legal;
   const mine = defender.deck?.battlefield || [];
   for (const blocker of mine) {
     if (!(blocker.temporaryEffects || []).some(e => e?.kind === 'must-block-any')) continue;
@@ -604,7 +610,7 @@ export function validateBlockAssignments({ game, defender, assignments = [] } = 
     const attackerOwner = (game.players || []).find(p => (p.deck?.battlefield || []).some(c => c.instanceId === attack?.instanceId));
     const attacker = attackerOwner?.deck?.battlefield?.find(c => c.instanceId === attack?.instanceId);
     const bdef = game.cardDefinitions?.[blocker.definitionId], adef = attacker && game.cardDefinitions?.[attacker.definitionId];
-    const legal = validateBlock({ blocker, definition: bdef, attackerDefinition: adef, attacker });
+    const legal = validateBlock({ blocker, definition: bdef, attackerDefinition: adef, attacker, game });
     if (!legal.legal) {
       reasons.push(`${bdef?.name || 'That creature'} cannot block ${adef?.name || 'that attacker'}: ${legal.reasons[0] || 'illegal block'}`);
       continue;

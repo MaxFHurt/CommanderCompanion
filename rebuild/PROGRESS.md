@@ -5,6 +5,27 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 6 (13 Dec, branch claude/project-thread-049nky, not live)
+
+Three agents in parallel again (src/engine/effects-b116A.js, -b116B.js, -b116C.js). Whole catalog: **24,816 → 24,940 automatic**
+(+131 newly automatic, every one's compiled effects read; 7 Max speed cards sent back to by hand: their "Max speed — …" abilities ran
+at any speed). New: Role tokens (Monster, Royal, Sorcerer, Young Hero); "that player adds {G}{G}" / draws additional / discards their
+hand (Vineyards, Curse of Obsession); damage to the player or planeswalker that creature attacks (Raid Bombardment); "double its power
+and toughness"; "can't be blocked by creatures with power N or less"; Reinforce N; "counter that spell or ability" (Glyph Keeper,
+Frost Titan); excess-damage life; "life you gained this turn"; graveyard-return lines of instants and sorceries read as triggers;
+"copy it for each time you've cast your commander" (Fury Storm); "N damage to you unless you pay" (Force of Nature); "that much damage
+to that creature's controller" (Repercussion); Vehicles become creatures; triggers that never fired: eminence (Edgar Markov), clash,
+opponent shuffles, energy gained, saddles/crews, dies variants (Luminous Broodmoth), counters a spell, completes a dungeon, evolves,
+opponent activates a non-mana ability, play from exile, Ring tempts / proliferate, outlaw spells, becomes the monarch; Max speed
+self-statics and speed tracking; Threshold/Delirium tribal anthems.
+Review fixes: "unless its controller pays" after becoming a target now asks whoever targeted (Frost Titan, Diffusion Sliver); "it /
+that creature doesn't untap" in a trigger with no target did nothing (Apes of Rath, Wall of Frost, Queen of Ice, Lead Golem and 5
+more, all already automatic) and now applies to the attacker / blocked / damaged creature; "an additional +1/+1" Threshold anthems
+stay by hand (Divine Sacrament).
+- **Tests** (cloud): new tests/node/b119.mjs 64/64, b120.mjs 51/51, b121.mjs 93/93, b118 29/29; all other node suites pass, soak 40 x3
+  0 problems. Full audit compared both ways with batch 5 (only the 7 Max speed cards lost); compiled effects of the 24,816 already-
+  automatic cards diffed: 9 changed, all the "doesn't untap" fix.
+
 ## Cross-save sync streamlined (13 Dec, branch claude/project-thread-naorgq, for 1.0.2)
 
 No card automation change. Owner 13 Dec: "Streamline it with online updates when the app is opened and saves when the app is
@@ -213,7 +234,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.130 = **version 1.0.1** (Deck Builder 1.0.1, build 232). Before: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 24,816 of 32,309 (about 77%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 5, branch, not live; live 1.0.1 has 24,634). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 24,940 of 32,309 (about 77%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 6, branch, not live; live 1.0.1 has 24,634). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
