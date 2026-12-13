@@ -145,4 +145,56 @@ section('Mana spent to cast that spell');
   const pw = (w.temporaryEffects || []).map(e => e.power);
   check('+5/+0 for a spell with 5 mana spent', pw.length === 1 && Number(pw[0]) === 5, JSON.stringify(w.temporaryEffects));
 }
+
+section('Devoid / Changeling first line of a spell');
+{
+  check('Devoid line is not part of the effect', comp('Devoid (This card has no color.)\nTarget creature can\'t be blocked this turn.\nDraw a card.').supported);
+  check('Changeling line too', comp('Changeling (This card is every creature type.)\nCreatures target player controls get +0/+1 and gain all creature types until end of turn.').supported);
+  check('"Devoid" in the middle of a text is not dropped', !comp('Draw a card.\nDevoid\nExile target creature and target land.').supported);
+}
+
+section('"You may pay {B}. If you don\'t, …" and "You may sacrifice / discard …. If you don\'t, …"');
+{
+  const r = comp("You may pay {B}. If you don't, tap this creature and it deals 2 damage to you.", 'Demon');
+  check('pay form compiles with an inverted may-pay', r.supported && r.effects[0].kind === 'may-pay' && r.effects[0].invert === true, JSON.stringify(r.effects));
+  for (const paid of [true, false]) {
+    const t = base(); const c = mk(t, 0, 'battlefield', SC('Demon', 'Creature — Demon', '', { p: 6, t: 6 }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: c.instanceId, mayPaid: paid });
+    check(paid ? 'paid: untouched' : 'not paid: tapped and 2 damage to me', paid ? !c.tapped && t.P(0).life === 40 : c.tapped && t.P(0).life === 38, `${c.tapped} ${t.P(0).life}`);
+  }
+  const r2 = comp("You may sacrifice an artifact. If you don't, tap this creature and it deals 2 damage to you.", 'Demon');
+  check('sacrifice form compiles', r2.supported, JSON.stringify(r2.unsupported));
+  const cases = [['declines', false, true], ['says yes with an artifact', true, true], ['says yes with no artifact', true, false]];
+  for (const [label, yes, has] of cases) {
+    const t = base(); const c = mk(t, 0, 'battlefield', SC('Demon', 'Creature — Demon', '', { p: 6, t: 6 }));
+    const a = has ? mk(t, 0, 'battlefield', SC('Relic', 'Artifact')) : null;
+    applyEffects(t.game, t.P(0).playerId, r2.effects, { sourceId: c.instanceId, mayDo0: yes, ...(a && yes ? { cards0: [a.instanceId] } : {}) });
+    const sacked = a && !t.P(0).deck.battlefield.includes(a), punished = c.tapped && t.P(0).life === 38;
+    check(`${label}: ${yes && has ? 'sacrificed, no penalty' : 'penalty'}`, yes && has ? sacked && !punished && !c.tapped : punished && !sacked, `${c.tapped} ${t.P(0).life} ${sacked}`);
+  }
+  const r3 = comp("You may discard a card. If you don't, sacrifice this creature and draw a card.", 'Paladin');
+  check('discard form compiles', r3.supported, JSON.stringify(r3.unsupported));
+  for (const yes of [true, false]) {
+    const t = base(); const c = mk(t, 0, 'battlefield', SC('Paladin', 'Creature — Human', '', { p: 4, t: 4 })); const h = mk(t, 0, 'hand', SC('Spare', 'Instant'));
+    applyEffects(t.game, t.P(0).playerId, r3.effects, { sourceId: c.instanceId, mayDo0: yes, ...(yes ? { discardCards0: [h.instanceId] } : {}) });
+    check(yes ? 'discarded: Paladin stays' : 'kept the card: Paladin sacrificed, a card drawn', yes ? t.P(0).deck.battlefield.includes(c) && t.P(0).deck.graveyard.includes(h) : !t.P(0).deck.battlefield.includes(c) && t.P(0).deck.hand.length === 2);
+  }
+  const r4 = comp("You may sacrifice a creature. If you do, put a +1/+1 counter on this creature. If you don't, remove a +1/+1 counter from this creature.", 'Crovax');
+  check('Crovax: three sentences compile', r4.supported, JSON.stringify(r4.unsupported));
+  for (const yes of [true, false]) {
+    const t = base(); const c = mk(t, 0, 'battlefield', SC('Crovax', 'Creature — Vampire', '', { p: 4, t: 4 })); c.counters = { '+1/+1': 4 }; const f = mk(t, 0, 'battlefield', SC('Fodder', 'Creature — Bear', '', { p: 1, t: 1 }));
+    applyEffects(t.game, t.P(0).playerId, r4.effects, { sourceId: c.instanceId, mayDo0: yes, ...(yes ? { cards0: [f.instanceId] } : {}) });
+    check(yes ? 'sacrificed a creature: 5 counters' : 'declined: 3 counters', c.counters['+1/+1'] === (yes ? 5 : 3), JSON.stringify(c.counters));
+  }
+  check('"If you don\'t" after a plain instruction is not read', !comp("Draw a card. If you don't, tap this creature.").supported);
+}
+
+section('Goad each creature target player controls');
+{
+  const r = comp('Goad each creature target player controls.'); check('compiles with a player target', r.supported && r.requirements[0]?.kind === 'player', JSON.stringify(r.requirements));
+  const t = base(); const a = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); const l = mk(t, 1, 'battlefield', SC('Forest', 'Land')); const mine = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, player0: t.P(1).playerId });
+  const goaded = c => (c.temporaryEffects || []).some(e => e.kind === 'goad');
+  check('their creature is goaded; their land and my creature are not', goaded(a) && !goaded(l) && !goaded(mine));
+}
 done();
