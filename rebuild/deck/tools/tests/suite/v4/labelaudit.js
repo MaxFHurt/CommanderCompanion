@@ -13,6 +13,7 @@ const path = require('path'), fs = require('fs');
 const H = require('../h.js')(path.resolve(process.argv[2] || '../candidate')), X = H.ctx, run = H.run;
 const TAGS = process.env.TAGS || path.resolve(__dirname, '../../data2/tags'), KEY = +process.env.KEY || 0.15, ST = +process.env.STRICT || 0.4, LIST = +(process.env.LIST || 12);
 const only = process.argv[3] || '';
+if (process.env.UP) { X.__up = JSON.parse(process.env.UP); run('Object.assign(UP, __up)'); }   // e.g. UP='{"labFix":1}'
 const TAG_OF = JSON.parse(run('JSON.stringify(TAG_OF)')), TWIN = JSON.parse(run('JSON.stringify(PLAN_TWIN)'));
 run(`EDH={key:'',map:null,decks:0,state:'fail'}`);
 const tot = {key: 0, found: 0, strict: 0, staples: 0, fals: 0, falsS: 0};
