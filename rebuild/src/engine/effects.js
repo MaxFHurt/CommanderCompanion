@@ -6,6 +6,7 @@ import { compileCatalogClause, compileB101Only, compileB110Only, compileLinkedOn
 import { parseConditionB49, conditionHoldsB49 } from './effects-b49.js';
 import { parseConditionB110, conditionHoldsB110 } from './effects-b110.js';
 import { parseConditionB112, conditionHoldsB112 } from './effects-b112.js';
+import { compileB116B, QUICK_B116B, applyRoleB116B, applyGyReturnB116B, applyGyExileB116B } from './effects-b116B.js';   // b116B
 import { parseConditionB113, conditionHoldsB113, setSourceNameB113 } from './effects-b113.js';
 import { compileB115A, B115A_RX, prepPowerEachB115A, applyB115A } from './effects-b115A.js';   // b115A
 import { compileB115B, QUICK_B115B, applyB115B, thenBridgeB115B } from './effects-b115B.js';   // b115B
@@ -544,6 +545,7 @@ function enterAttacking(game, controllerId, token, bindings) {
   if (!(cs.defenders || []).includes(defenderId)) cs.defenders = [...(cs.defenders || []), defenderId];
   token.attacking = defenderId; token.attackedTurn = game.turnNumber;
 }
+export const makeTokenB116B = (...a) => makeToken(...a);   // b116B: Role tokens (effects-b116B.js)
 function checkLethal(game, targetId, notes, bindings) {
   const hit = locateCardInGame(game, targetId);
   if (!hit || hit.zone !== 'battlefield')
@@ -853,6 +855,9 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       continue;
     }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b115B-')) { applyB115B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b115B
+    if (effect.kind === 'b116B-role') { applyRoleB116B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b116B
+    if (effect.kind === 'b116B-gy-return') { applyGyReturnB116B(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
+    if (effect.kind === 'b116B-gy-exile') { applyGyExileB116B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -2281,6 +2286,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
       if (parts.every(x => x.supported && !x.requirements.length)) { for (const x of parts) effects.push(...x.effects); return { effects, requirements, unsupported }; } } }
   { const mA = B115A_RX.test(c) ? compileB115A(c, requirements.length, sourceName) : null; if (mA) { effects.push(...mA.effects); requirements.push(...mA.requirements); return { effects, requirements, unsupported }; } }   // b115A
   { const bB = QUICK_B115B.test(c) ? compileB115B(c, requirements.length, sourceName) : null; if (bB) { effects.push(...bB.effects); requirements.push(...bB.requirements); return { effects, requirements, unsupported }; } }   // b115B
+  { const bB6 = QUICK_B116B.test(c) ? compileB116B(c, requirements.length, sourceName) : null; if (bB6) { effects.push(...bB6.effects); requirements.push(...bB6.requirements); return { effects, requirements, unsupported }; } }   // b116B
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   { const mi = /that many|^put (?:it|this card) (?:on the bottom|into its owner's library third)|^add (?:two|three) mana /i.test(c) ? compileMiscB114(c, requirements.length) : null; if (mi) { effects.push(...mi.effects); requirements.push(...mi.requirements); return { effects, requirements, unsupported }; } }
   // Draw.
