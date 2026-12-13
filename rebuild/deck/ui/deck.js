@@ -1927,17 +1927,16 @@ function genConfirm(n) {
     '</span>' +
     (ed ? '<span class="chip good">' + ed.toLocaleString() + ' decks on EDHREC</span>' : '') +
     '</div>' +
-    (st.themes.length
-      ? '<span class="lab">Strategy it will follow</span><div class="row">' +
-        st.themes
-          .map(k => '<span class="chip gold">' + (k === 'tribal' ? st.tribe + ' tribal' : THEMES[k].label) + '</span>')
-          .join('') +
-        '</div>'
-      : '') +
+    '<div id="gc-strat"' + (st.themes.length ? '' : ' hidden') + '><span class="lab">Strategy it will follow</span><div class="row">' +
+    st.themes
+      .map(k => '<span class="chip gold">' + (k === 'tribal' ? st.tribe + ' tribal' : THEMES[k].label) + '</span>')
+      .join('') +
+    '</div></div>' +
     '<div class="row" style="margin-top:10px"><button class="btn pri" data-act="gen-pick-ok" data-n="' +
     esc(c.n) +
     '">Build with this commander</button><button class="btn" data-act="gen-pick-back">Pick another</button></div></div></div></div>';
   $('#modal').hidden = false;
+  genStratShow(c, '#gc-strat');
 }
 // While a generated deck is built: the commander's art and what the app is doing now (setStatus fills #genbuild-msg), until the
 // new deck opens.
@@ -1972,6 +1971,20 @@ function genRemember() {
 // The chips first show what the card text points to; the build itself follows how players build the commander (edhAimsFor in
 // gen-go), which can be another plan (playtest 12 Dec: Atraxa read +1/+1 counters and lifegain here, then built Infect). Once
 // that play data has loaded, show the plan the build will use.
+// The same for the first "Build a deck with X?" box (owner, 13 Dec: "Explain so we can fix it"; Krenko read Tokens / go wide
+// from its text there, then built from its players' Goblins, Tokens and Aggro): once the play data is in, show the plans the
+// build starts from; an Apex build also tries other strong plans and keeps the strongest, so say so.
+function genStratShow(c, sel) {
+  edhAimsFor(c).then(aims => {
+    const el = $(sel);
+    if (!aims.length || !el || !el.isConnected) return;
+    el.hidden = false;
+    el.innerHTML =
+      '<span class="lab">Plans the build starts from</span><div class="row">' +
+      aims.map(a => '<span class="chip gold">' + esc(aimLabel(a, detectStrategy(c).tribe)) + '</span>').join('') +
+      '</div><p class="note" style="margin:0">How players build ' + esc(c.n.split(',')[0]) + '. An Apex build also tries other strong plans and keeps the strongest; you can pick the plan yourself in the next step.</p>';
+  });
+}
 function genStratSoon(c) {
   if (!c || UP.arch || S.gen.mech.length) return;
   edhAimsFor(c).then(aims => {
@@ -2072,9 +2085,14 @@ function genMechs(c, st) {
   if (c && EDH.key === c.n && EDH.state === 'ok') (EDH.tags || []).slice(0, 10).forEach(t => L.push(['edh:' + t.slug, t.label]));
   (st.themes || []).forEach(k => {
     const lab = k === 'tribal' ? st.tribe + ' tribal' : THEMES[k].label;
-    if (!L.some(x => x[1].toLowerCase() === lab.toLowerCase())) L.push([k, lab]);
+    if (!L.some(x => sameStratLabel(x[1], lab))) L.push([k, lab]);
   });
   return L;
+}
+// One strategy under two names ("Tokens" from its players, "Tokens / go wide" from its text): offer it once
+function sameStratLabel(a, b) {
+  const f = x => String(x || '').toLowerCase().split(' / ')[0].trim();
+  return f(a) === f(b);
 }
 function genModeBox(c, st) {
   const g = S.gen,
