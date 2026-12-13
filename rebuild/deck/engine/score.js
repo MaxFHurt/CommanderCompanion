@@ -171,6 +171,10 @@ function apexRef0(d) {
   const nd = JSON.parse(JSON.stringify(d));
   nd.cards = [];
   nd.tier = 'apex';
+  // the Apex build is always the Apex build (owner, 12 Dec): the deck's price level, total budget, Theme first, upgrade settings
+  // and its Architect contract's budget never shape it (its hard rules, such as owned-only or left-out cards, still do)
+  ['themeFirst', 'budget', 'stick', 'upSet', 'archLast', 'recipe'].forEach(k => delete nd[k]);
+  if (nd.contract && nd.contract.budget) nd.contract.budget = Object.assign({}, nd.contract.budget, {limit: 'unlimited'});
   delete nd.plan;
   nd.recP = {};
   const was = buildPlan.inRef;

@@ -550,6 +550,12 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'regen':
       openRegen();
       return;
+    case 'deck-regen-go': // the Regenerate whole deck warning was the question: build at once (no second confirm)
+      $('#modal').hidden = true;
+      return handleAct('build-gen', v, n);
+    case 'deck-regen':
+      openDeckRegen();
+      return;
     case 'plan-regen': {
       if (!d || !d.plan) return;
       const room = Math.max(0, planNeed(d) - d.cards.reduce((a, e) => a + e.q, 0));
@@ -859,6 +865,8 @@ function handleAct(act, v, n, pArg, cutArg) {
       break;
     case 'build-custom':
       d.custom = true;
+      (S.bsec || (S.bsec = {})).mech = true; // Change mechanics opens on the mechanics
+      if (isNarrow()) S.tab = 'build';
       break;
     case 'mech-info':
       openMech(v);
@@ -1124,9 +1132,13 @@ function handleAct(act, v, n, pArg, cutArg) {
       toast('Made ' + list.length + ' swap' + (list.length === 1 ? '' : 's') + ' using cards under $' + TIERS[v].cap + ' each.');
       break;
     }
+    case 'spend-apply': // the spend plan's upgrades (ui/deck.js): the Apex pick on each of its rows
     case 'swap-all': {
+      const only = act === 'spend-apply' ? new Set((S.spendPlan && S.spendPlan.id === d.id && S.spendPlan.cuts) || []) : null;
+      if (only) v = 'apex';
       const R = recsFor(d),
         list = R.paths
+          .filter(L => !only || only.has(L.cut))
           .map(L => ({L, p: v === 'free' ? L.opts.free : tierPick(L, v)}))
           .filter(x => x.p && !x.p.pc && entryOf(d, x.p.cut) && !entryOf(d, x.p.add)); // Players' choice picks are made one at a time
       const bad = validatePackage(
@@ -1152,7 +1164,7 @@ function handleAct(act, v, n, pArg, cutArg) {
         doSwap(d, x.p, top ? TIER_KEYS.length : Math.max(0, TIER_KEYS.indexOf(x.p.t) + 1));
       });
       toast(
-        'Made ' + list.length + ' ' + (v === 'free' ? 'free' : TIERS[v].label) + ' swap' + (list.length === 1 ? '' : 's') + '.'
+        only ? 'Made the ' + list.length + ' upgrade' + (list.length === 1 ? '' : 's') + ' in your spend plan.' : 'Made ' + list.length + ' ' + (v === 'free' ? 'free' : TIERS[v].label) + ' swap' + (list.length === 1 ? '' : 's') + '.'
       );
       break;
     }
@@ -1755,6 +1767,12 @@ function handleAct(act, v, n, pArg, cutArg) {
       d.stick = !d.stick;
       toast(d.stick ? 'Upgrades now stick to the theme. Working them out again…' : 'Upgrades pick the strongest cards again.');
       break;
+    case 'upset-reset':
+      if (!d) return;
+      d.upSet = Object.assign({}, UPSET_DEF);
+      d.stick = false;
+      toast('Upgrade settings back to their defaults. Working the upgrades out again…');
+      break;
     case 'buy-refresh':
       if (!d) return;
       delete d.buySnap;
@@ -2017,6 +2035,39 @@ function handleAct(act, v, n, pArg, cutArg) {
       } else openFixSoon([v]);
       return;
     }
+    case 'h-guide': // every card that fixes one health alert, and other ways around it (owner, 12 Dec)
+      openHealthGuide(v);
+      return;
+    case 'guide-cut':
+      if (S.guide) {
+        S.guide.cut = n;
+        document.querySelectorAll('#modal [data-act="guide-cut"]').forEach(b => b.classList.toggle('gold', b.dataset.n === n));
+      }
+      return;
+    case 'guide-swap': {
+      const g = S.guide;
+      if (!d || !g || !g.cut) return;
+      if (fixApply(d, [{cut: g.cut, add: n, q: 1}])) toast('Swapped ' + g.cut + ' for ' + n + ' (' + g.key + ').');
+      render();
+      setTimeout(() => {
+        const H = deckHealth(d, analyze(d), evalFor(d)).find(x => x.k === g.key);
+        if (H && H.s !== 'good') openHealthGuide(g.key);
+        else {
+          toast(g.key + ' is fixed.');
+          openDeckPop('health');
+        }
+      }, 0);
+      return;
+    }
+    case 'guide-back':
+      openDeckPop('health');
+      return;
+    case 'explain':
+      openExplain(v);
+      return;
+    case 'explain-back':
+      openDeckPop();
+      return;
     case 'h-ignore':
       if (!d) return;
       if (S.deckPop && !$('#modal').hidden && !S.fixKeys) setTimeout(() => openDeckPop('health'), 0);
@@ -2493,6 +2544,17 @@ let st = 0;
 document.addEventListener('input', ev => {
   const t = ev.target,
     d = cur();
+  if (/^upset-/.test(t.id || '')) {
+    upSetLive(t);
+    return;
+  }
+  if (t.classList && t.classList.contains('archsl')) {
+    const labs = JSON.parse(t.dataset.labs || '[]'),
+      o = t.parentNode.querySelector('output');
+    if (o) o.textContent = labs[+t.value] || '';
+    t.setAttribute('aria-valuetext', labs[+t.value] || '');
+    return;
+  }
   if (t.id === 'deck-q') {
     S.deckQ = t.value;
     const el = $('#rows'),
@@ -2533,6 +2595,15 @@ document.addEventListener('change', ev => {
   UNDO.label = 'change ' + ((ev.target.getAttribute && (ev.target.getAttribute('aria-label') || ev.target.id)) || 'setting');
   const t = ev.target,
     d = cur();
+  if (/^upset-/.test(t.id || '')) {
+    upSetChange(d, t.id, t.value); // upgrade settings sliders (ui/views.js)
+    return;
+  }
+  if (t.classList && t.classList.contains('archsl')) {
+    const vals = JSON.parse(t.dataset.vals || '[]');
+    handleAct(t.dataset.act, vals[+t.value]); // a Deck Architect slider (ui/architect.js archScale)
+    return;
+  }
   if (t.tagName === 'SELECT' && t.dataset && t.dataset.act) {
     handleAct(t.dataset.act, t.value);
     return;
