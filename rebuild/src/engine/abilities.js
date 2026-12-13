@@ -159,6 +159,12 @@ export function analyzeDefinitionSupport(definition) {
   const oracle = String(definition?.oracleText || '');
   if (/\bAs (?:this|[A-Z][^,]*?) [a-z ]*enters, choose [A-Z]\w+ or [A-Z]\w+\./.test(oracle))
     for (const t of report.triggers) if (t.supported && oracle.split('\n').some(l => /^•\s*[A-Z]\w+\s*[—-]\s*/.test(l) && l.includes(String(t.text || '').split('\n')[0]))) { t.supported = false; t.noAmount = true; t.misread = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
+  // "Max speed — At the beginning … / {T}: …": works only at max speed, which these abilities don't check (by hand). Self statics are read by effects-b116C.js.
+  const maxLines = String(definition?.oracleText || '').split('\n').filter(l => /^Max speed\s*[—-]/.test(l)).map(l => l.replace(/^Max speed\s*[—-]\s*/, ''));
+  if (maxLines.length) {
+    for (const t of report.triggers) if (t.supported && maxLines.some(l => l.startsWith(String(t.text || '').split('\n')[0]) || String(t.text || '').startsWith(l))) { t.supported = false; t.noAmount = true; t.misread = true; report.unsupported.push(`Trigger: ${t.text}`); }
+    for (const a of report.activated) if (a.supported && maxLines.some(l => l.startsWith(String(a.ability?.text || '')) || String(a.ability?.text || '').startsWith(l))) { a.supported = false; a.noAmount = true; a.misread = true; report.unsupported.push(`Activated: ${a.ability.text}`); }
+  }
   for (const t of report.triggers) if (t.supported && MISREAD_B115.some(([tr, fx]) => tr.test(t.trigger || '') && fx.test(t.effect || ''))) { t.supported = false; t.noAmount = true; t.misread = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
   if (report.spell?.supported && report.spell.compiled && /\bthat (?:many|much)\b/i.test(String(definition?.oracleText || '')) && readsMissingAmountB114(report.spell.compiled.effects)) { report.spell = { ...report.spell, supported: false, reasons: ['"that many" has no amount to read in a spell'] }; report.unsupported.push(`Spell: ${report.spell.reasons[0]}`); }
   report.fullyAutomated = report.unsupported.length === 0; report.guidedFallbackAvailable = report.unsupported.length > 0;

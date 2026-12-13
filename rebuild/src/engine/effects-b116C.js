@@ -188,6 +188,8 @@ export function staticAutoB116C(line) {
   const t = String(line || '').replace(/\([^()]*\)/g, '').trim();
   if (new RegExp(`^Max speed — (?:This creature|~|[A-Z][^ ]*(?: [A-Z][^ ]*)*) (?:gets [+-]\\d+\\/[+-]\\d+(?: and has ${KWS})?|has ${KWS})\\.?$`).test(t)) return true;
   let m = t.match(/^(?:[A-Z][a-z]+(?: [a-z]+| \d+)? — )?(?:(?:All|Other) )?[A-Z][A-Za-z-]+?(?: creatures)?(?: you control)? get (?:an additional )?[+-]\d+\/[+-]\d+ as long as (.+?)\.?$/);
+  // "get an additional +1/+1" sits on top of a plain anthem line the game doesn't read (Divine Sacrament): leave it by hand.
+  if (m && /\ban additional\b/.test(t)) return false;
   if (m && STATIC_COND.test(m[1]) && !/^(?:Other )?(?:Creatures|Enchanted|Equipped)\b/.test(t.replace(/^[A-Z][a-z]+(?: [a-z]+| \d+)? — /, ''))) return true;
   m = t.match(/^(?:[A-Z][a-z]+(?: [a-z]+| \d+)? — )?(?:This creature|~|[A-Z][^ ]*(?: [A-Z][^ ]*)*) can attack as though it didn'?t have defender as long as (.+?)\.?$/);
   return !!(m && STATIC_COND.test(m[1]));
