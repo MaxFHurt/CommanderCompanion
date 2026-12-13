@@ -245,12 +245,12 @@ async def game_app(browser, p, dev):
     # settings + backup
     await page.click('[data-act="settings"]'); await page.wait_for_selector('.modal')
     await audit(page, dev, 'settings', safe=sa, root='.modal')
-    back = page.locator('.modal :text("Backup")').first
+    back = page.locator('.modal :text("Your save")').first
     if await back.count():
         await back.scroll_into_view_if_needed()
         await audit(page, dev, 'settings-backup', safe=sa, root='.modal')
     else:
-        check(dev, 'settings-backup', 'Backup section found in Settings', False)
+        check(dev, 'settings-backup', 'Your save section found in Settings', False)
     await page.click('.modal [data-modal-back]'); await page.wait_for_selector('.modal', state='detached')
     # profile
     await page.wait_for_timeout(150)

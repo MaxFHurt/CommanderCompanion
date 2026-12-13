@@ -5,6 +5,18 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+
+## Version 1.0.3 live (13 Dec, build 1.0.0-rebuild.132, Deck Builder 234)
+
+One release combining: Your save (claude/project-thread-naorgq 626f115: auto online backup, link devices, Google sign-in,
+privacy.html), commander-box strategy fix (dc8j2u 0c7134d), card batches 8-9 (049nky 79e1585, **25,192 automatic**), aiming
+filters (pxm91t afe1c44, switched on by the owner 13 Dec: UP.aimLean 1). Owner 13 Dec 17:07Z: one-release-a-day rule off while
+in work mode. Fixes in the release: V4/freeze-check.sh allows the save files; Your save links 40 px tall (devices_ui tap targets);
+devices_ui looks for "Your save" instead of "Backup"; precache lists the batch 8-9 engine files.
+- **Tests** (cloud): gate PASS (clash 0, engine 63/0, gameplay 7/0, ui 62/0); health 24/24 decks healthy with Sol Ring (aimLean
+  off and on); full suites: node 28 suites all pass, soak 3x40 0 problems; Deck Builder accept 39/0, scheck bad 0, cisweep 0,
+  UI 166/1 (UI-B103-01 load flake, passes alone with UI-V4-LEAN-01); semantics 61/2 (as on 1.0.2); browser suites all pass except
+  flows_ui 33/34 (Deck Builder header, same on live 1.0.2); offline_ui 5/5 and online_ui 45/45 on rerun; devices_ui 679/679.
 ## Your save: automatic online backup, Link another device, Save profile (13 Dec, branch claude/project-thread-naorgq, for 1.0.3)
 
 No card automation change. Owner 13 Dec 12:43-12:50 UTC: simplify the save controls, cloud saves automatic, a clear first-launch

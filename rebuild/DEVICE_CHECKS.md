@@ -332,3 +332,4 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - Save profile shows the overwrite warning; on iPhone the share sheet opens for the file; "Saved online" notice with Undo.
 - Link another device: QR + code fit on a phone held sideways; scanning the QR with the iPhone camera opens the app link (Safari tab) and links; in-app Scan its code works.
 - Deck Builder → Profile: Your save panel, Save profile warning, Restore a copy.
+- Settings → Your save: Restore a copy… and Sign out links are 40 px tall on phones held sideways (devices_ui settings, 13 Dec 1.0.3): 679/679.
