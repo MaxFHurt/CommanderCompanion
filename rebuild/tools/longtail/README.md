@@ -38,3 +38,10 @@ playing: by hand), two targets in one exile sentence read as one (The Spot, Don 
 Phase 14 batch 3 (9 Dec) review checks: "you may" in front of a reading that drops it (Virtue of Courage: now asks), "it" after
 another instruction (Ib Halfheart: the sacrificed Goblin, by hand), and filters the card-word reader got wrong (", or" lists needed
 every word). Trigger halves that fire only from the graveyard or for an attached creature: check them with a queueTriggers test.
+
+Phase 14 batch 5 (13 Dec) review checks: what each new trigger's "it" / "that creature" / "that player" binds (game/ops.js
+triggerBindings is exported: test it with the event the engine sends, tests/node/b118.mjs); keywords that swallowed a count
+("token with flying for each …" made one token: older cards too, so diff the already-automatic cards as well); lines behind a mode
+chosen as the permanent enters ("• Khans — …": not tracked, by hand); "its controller" after combat damage to a player (the damaged
+player is bound, by hand). Running three agents at once: give each its own effects-b115<x>.js and its own test file (tests/node/b1NN.mjs,
+digits only, or freeze-check refuses it) and merge the shared hooks in effects.js by hand.
