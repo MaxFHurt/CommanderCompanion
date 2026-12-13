@@ -17,6 +17,7 @@ import { QUICK_B120A, compileB120A, applyB120A } from './effects-b120A.js';   //
 import { parseConditionB119B, conditionHoldsB119B, compileMoreB119B, QUICK_B119B, applyB119B } from './effects-b119B.js';   // b119B
 import { applyHauntB119C, applySagaFinalB119C } from './effects-b119C.js';   // b119C
 import { compileSetVerbB120B, cardFitsDescB120B, compileSeqB120B, compileItDamageB120B, compileB120B, applySacrificeB120B, conditionHoldsB120B, applyLifeHalfStartB120B } from './effects-b120B.js';   // b120B
+import { QUICK_B120C, compileB120C } from './effects-b120C.js';   // b120C
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB119A, applyHandBottomB119A } from './effects-b119A.js';   // b119A: batch 9 wordings
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
@@ -1788,6 +1789,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     }
     if (effect.kind === 'attach') {
       const eid = effect.equipmentId || bindings[effect.equipmentBind], cid = effect.creatureId || bindings[effect.creatureBind], eq = locateCardInGame(game, eid), cr = locateCardInGame(game, cid);
+      if (eq && eq.zone !== 'battlefield' && effect.equipmentBind === 'sourceId' && cr?.zone === 'battlefield') { notes.push('The Equipment is not on the battlefield, so it is not attached.'); continue; }   // b120C: "you may return this card …, then attach it" (Sword of the Meek) declined
       if (!eq || eq.zone !== 'battlefield' || !cr || cr.zone !== 'battlefield')
         throw new Error('Attachment target is unavailable.');
       const was = eq.card.attachedTo && eq.card.attachedTo !== cid ? locateCardInGame(game, eq.card.attachedTo) : null;
@@ -2356,6 +2358,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   if (QUICK_B120A.test(c)) { const mo = compileB120A(c, requirements.length, sourceName, compileEffectText); if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }   // b120A
   if (QUICK_B119B.test(c)) { const mo = compileMoreB119B(c, requirements.length, sourceName, compileEffectText); if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }   // b119B
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
+  { const x20 = QUICK_B120C.test(c) ? compileB120C(c, sourceName) : null; if (x20) { effects.push(...x20.effects); requirements.push(...x20.requirements); return { effects, requirements, unsupported }; } }   // b120C
   { const a9 = compileB119A(c, requirements.length, sourceName); if (a9) { effects.push(...a9.effects); requirements.push(...a9.requirements); return { effects, requirements, unsupported }; } }   // b119A
   // b116A: one-sentence wordings (effects-b116A.js)
   { const mA8 = QUICK_B118A.test(c) ? compileB118A(c, requirements.length, sourceName) : null; if (mA8) { effects.push(...mA8.effects); requirements.push(...mA8.requirements); return { effects, requirements, unsupported }; } }   // b118A

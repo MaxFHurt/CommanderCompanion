@@ -6,7 +6,7 @@
 import { effectivePower, effectiveToughness, cardHasKeyword } from './combat.js';
 
 const COLORS = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
-const KEYWORDS = ['flying', 'trample', 'haste', 'vigilance', 'deathtouch', 'lifelink', 'menace', 'reach', 'first strike', 'double strike', 'defender', 'indestructible', 'hexproof', 'flash'];
+const KEYWORDS = ['flying', 'trample', 'haste', 'vigilance', 'deathtouch', 'lifelink', 'menace', 'reach', 'first strike', 'double strike', 'defender', 'indestructible', 'hexproof', 'flash', 'shadow', 'skulk' /* b120C */];
 const SELF_NOUNS = 'creature|permanent|artifact|enchantment|land|planeswalker|card|aura|equipment|class|vehicle|saga|siege|battle|spell|token|room|case|spacecraft|planet|mount';
 
 function escRe(s) { return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
@@ -50,9 +50,11 @@ export function parseSubject(phrase, definition) {
   else if (/^enchanted\s+/i.test(s)) { out.enchanted = true; s = s.slice(10); }
   let m;
   if ((m = s.match(/\s+of the chosen type$/i))) { out.chosenType = true; s = s.slice(0, m.index); }
-  if ((m = s.match(/\s+(?:you control|under your control)$/i))) { out.controller = 'you'; s = s.slice(0, m.index); }
+  if ((m = s.match(/\s+(?:you control|under your control|your team controls)$/i))) { out.controller = 'you'; s = s.slice(0, m.index); }   // b120C: your team is only you here
   else if ((m = s.match(/\s+(?:an opponent controls|your opponents control|you don'?t control|under an opponent'?s control)$/i))) { out.controller = 'opp'; s = s.slice(0, m.index); }
-  if ((m = s.match(/\s+with power (\d+) or (greater|less)$/i))) { out.power = { n: Number(m[1]), op: m[2].toLowerCase() }; s = s.slice(0, m.index); }
+  if ((m = s.match(/\s+with base power (\d+)$/i))) { out.basePower = Number(m[1]); s = s.slice(0, m.index); }   // b120C: Rapid Augmenter
+  else if ((m = s.match(/\s+with power equal to its toughness$/i))) { out.powerIsToughness = true; s = s.slice(0, m.index); }   // b120C: Symmetry Matrix
+  else if ((m = s.match(/\s+with power (\d+) or (greater|less)$/i))) { out.power = { n: Number(m[1]), op: m[2].toLowerCase() }; s = s.slice(0, m.index); }
   else if ((m = s.match(/\s+with toughness (\d+) or (greater|less)$/i))) { out.toughness = { n: Number(m[1]), op: m[2].toLowerCase() }; s = s.slice(0, m.index); }
   else if ((m = s.match(/\s+with mana value (\d+) or (greater|less)$/i))) { out.manaValue = { n: Number(m[1]), op: m[2].toLowerCase() }; s = s.slice(0, m.index); }
   else if ((m = s.match(new RegExp(`\\s+with (${KEYWORDS.join('|')})$`, 'i')))) { out.keywords.push(m[1].toLowerCase()); s = s.slice(0, m.index); }
@@ -72,6 +74,8 @@ export function parseSubject(phrase, definition) {
       else if (a === 'attacking') out.attacking = true;
       else if (a === 'blocking') out.blocking = true;
       else if (a === 'modified') out.modified = true;
+      else if (a === 'historic') out.historic = true;   // b120C: artifacts, legendaries and Sagas
+      else if (/^\d+\/\d+$/.test(a)) out.pt = a.split('/').map(Number);   // b120C: a 1/1 creature
       else if (a === 'tapped') out.tapped = true;
       else if (a === 'untapped') out.untapped = true;
       else if (/^non/.test(a)) out.nonTypes.push(a.slice(3).replace(/^-/, ''));   // "non-Human"
@@ -80,6 +84,7 @@ export function parseSubject(phrase, definition) {
     }
     const n = noun.toLowerCase().replace(/s$/, '');
     if (/^tokens?$/i.test(noun)) { out.token = true; continue; }
+    if (/^outlaws?$/i.test(noun)) { out.outlaw = true; out.types.push('*'); continue; }   // b120C: Assassins, Mercenaries, Pirates, Rogues, Warlocks
     if (['creature', 'land', 'artifact', 'enchantment', 'planeswalker', 'permanent', 'card', 'battle'].includes(n) || /^[A-Z]/.test(noun)) out.types.push(n === 'permanent' || n === 'card' ? '*' : noun.replace(/s$/, ''));
     else if (/^(?:player|opponent)$/.test(n)) out.types.push(`player:${n}`);
     else return null;
@@ -120,6 +125,11 @@ export function subjectMatches(game, row, subject, card, def, controllerId) {
     if (!owner || !(owner.commanders || []).some(c => c.cardId === card.definitionId)) return false;
     if (subject.ownCommander && owner.playerId !== row.player.playerId) return false;
   }
+  if (subject.historic && !/\b(?:Legendary|Artifact|Saga)\b/.test(typeLine)) return false;   // b120C
+  if (subject.outlaw && !/\b(?:Assassin|Mercenary|Pirate|Rogue|Warlock)s?\b/.test(typeLine) && !changeling) return false;   // b120C
+  if (subject.basePower != null && Number(def?.power) !== subject.basePower) return false;   // b120C
+  if (subject.pt && (Number(effectivePower(card, def, game)) !== subject.pt[0] || Number(effectiveToughness(card, def, game)) !== subject.pt[1])) return false;   // b120C
+  if (subject.powerIsToughness && Number(effectivePower(card, def, game)) !== Number(effectiveToughness(card, def, game))) return false;   // b120C
   if (subject.colorless && (def?.colors || []).length) return false;
   if (subject.multicolored && (def?.colors || []).length < 2) return false;
   if (subject.power) {
