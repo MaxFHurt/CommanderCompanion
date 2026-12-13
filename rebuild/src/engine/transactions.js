@@ -867,6 +867,7 @@ export function createTransactionEngine(game) {
           card.foretold = true;
           card.foretoldTurn = game.turnNumber;
           deck.exile.push(card);
+          emit(game, { type: 'foretold', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, playerId: player.playerId });   // b121C: "Whenever you foretell a card"
         }
         else if (action.kind === 'turn-face-up') {
           if (!card.realDefinitionId)
