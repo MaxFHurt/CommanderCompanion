@@ -171,7 +171,7 @@ export function delveCards(player, card) {
 
 const MODE_LABEL = {
   normal: 'Cast', flashback: 'Flashback', escape: 'Escape', evoke: 'Evoke', dash: 'Dash', blitz: 'Blitz', overload: 'Overload', cleave: 'Cleave',
-  'jump-start': 'Jump-start', harmonize: 'Harmonize', retrace: 'Retrace', 'commander-free': 'Cast free (you control a commander)', 'free-exile': 'Cast without paying its mana cost', 'force-exile': 'Exile a blue card instead of paying', morph: 'Cast face down (morph)', megamorph: 'Cast face down (megamorph)', disguise: 'Cast face down (disguise)', foretell: 'Cast foretold', adventure: 'Cast from adventure', plot: 'Cast plotted (free)', emerge: 'Emerge (sacrifice a creature)', spectacle: 'Spectacle', disturb: 'Disturb (back face)', prototype: 'Prototype', surge: 'Surge', awaken: 'Awaken', bestow: 'Bestow (as an Aura)', mutate: 'Mutate', converted: 'More Than Meets the Eye (converted)'
+  'jump-start': 'Jump-start', mayhem: 'Mayhem', harmonize: 'Harmonize', retrace: 'Retrace', 'commander-free': 'Cast free (you control a commander)', 'free-exile': 'Cast without paying its mana cost', 'force-exile': 'Exile a blue card instead of paying', morph: 'Cast face down (morph)', megamorph: 'Cast face down (megamorph)', disguise: 'Cast face down (disguise)', foretell: 'Cast foretold', adventure: 'Cast from adventure', plot: 'Cast plotted (free)', emerge: 'Emerge (sacrifice a creature)', spectacle: 'Spectacle', disturb: 'Disturb (back face)', prototype: 'Prototype', surge: 'Surge', awaken: 'Awaken', bestow: 'Bestow (as an Aura)', mutate: 'Mutate', converted: 'More Than Meets the Eye (converted)'
 };
 
 /** Does this player control a commander on the battlefield? (Fierce Guardianship, Deadly Rollick …) */
@@ -198,7 +198,7 @@ export function additionalCost(def) {
   if ((m = text.match(/As an additional cost to cast this spell, sacrifice (?:a|an) ([a-z ]+?)(?: or (?:a|an)? ?([a-z ]+?))?\./i)))
     return { kind: 'sacrifice', filters: [m[1], m[2]].filter(Boolean).map(x => x.trim().toLowerCase()), label: `Sacrifice a ${[m[1], m[2]].filter(Boolean).join(' or ')}` };
   if (/As an additional cost to cast this spell, discard a card\./i.test(text)) return { kind: 'discard', label: 'Discard a card' };
-  if (/As an additional cost to cast this spell, discard X cards\./i.test(text)) return { kind: 'discard-x', label: 'Discard X cards' };   // Restless Dreams, Nostalgic Dreams: X is the number discarded (build 111)
+  if (/As an additional cost to cast this spell, discard X cards(?: at random)?\./i.test(text)) return { kind: 'discard-x', random: /at random\./i.test(text.match(/As an additional cost to cast this spell, discard X cards[^.]*\./i)?.[0] || ''), label: /at random\./i.test(text.match(/As an additional cost to cast this spell, discard X cards[^.]*\./i)?.[0] || '') ? 'Discard X cards at random' : 'Discard X cards' };   // b117B: "at random" (Devastating Dreams)   // Restless Dreams, Nostalgic Dreams: X is the number discarded (build 111)
   // Monstrous Emergence, Close Encounter: choose a creature you control or reveal a creature card from your hand (or a warped one in exile); its power is used by the spell.
   if ((m = text.match(/As an additional cost to cast this spell, choose a creature you control or (reveal a creature card from your hand|a warped creature card you own in exile)\./i)))
     return { kind: 'choose-power', warped: /warped/i.test(m[1]), label: /warped/i.test(m[1]) ? 'Choose a creature you control or a warped creature card you own in exile' : 'Choose a creature you control or reveal a creature card from your hand' };
@@ -299,6 +299,9 @@ export function castModes(game, player, card, def, base = null) {
     // Disturb {cost}: cast the back face from the graveyard; it is exiled if it would go to a graveyard later.
     const disturb = keywordCost(base?.cardFaces?.[0]?.oracleText || base?.oracleText || text, 'Disturb');
     if (disturb && (base?.cardFaces || []).length > 1) modes.push({ id: 'disturb', cost: disturb, backFace: 1 });
+    // b117B: Mayhem {cost}: cast from the graveyard for the mayhem cost if you discarded it this turn (it goes to the graveyard again as usual).
+    const mayhem = keywordCost(text, 'Mayhem');
+    if (mayhem && game.turnTally?.turn === game.turnNumber && (game.turnTally.discardedIds || []).includes(card.instanceId) && card.ownerId === player.playerId) modes.push({ id: 'mayhem', cost: mayhem });
     const esc = escapeCost(text);
     if (esc && delveCards(player, card).length >= esc.exile) modes.push({ id: 'escape', cost: esc.cost, escapeExile: esc.exile, exileAfter: /Instant|Sorcery/i.test(def?.typeLine || '') });
   }

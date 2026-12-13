@@ -1234,6 +1234,8 @@ export function applyCatalogSequenceEffect(game, controllerId, effect, bindings,
     const n = effect.amountExpr ? resolveAmount(game, controllerId, effect.amountExpr, bindings) : resolveAmount(game, controllerId, effect.amount, bindings);
     if (effect.amountExpr) bindings.X = n;
     const top = new Set(lib.slice(0, Math.max(0, n)).map(c => c.instanceId));
+    // b117B: "Reveal the top card of your library. You gain life / Draw cards equal to its mana value": the revealed card is the one "it" and "that card" mean.
+    if (!(effect.picks || []).length && n === 1 && lib[0]) { const rd = definitionFor(game, lib[0]); bindings.lastMoved = [lib[0].instanceId]; bindings.__lastManaValue = Math.max(0, Number(rd?.manaValue ?? rd?.cmc ?? 0)); }
     (answer.groups || []).forEach((ids, g) => {
       for (const id of ids || []) {
         if (!lib.some(c => c.instanceId === id)) continue;
