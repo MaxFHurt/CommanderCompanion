@@ -33,6 +33,7 @@ function massGroup(c) {
   if ((m = c.match(/^(?:All|Each) (other )?([A-Z][a-z]+)(?: creatures)? (gets? .+|gains? .+)$/)) && !NOT_TYPE.test(m[2]))
     return { scope: 'all', filter: `creature|anysub:${sub(m[2])}`, other: !!m[1], rest: m[3] };
   if ((m = c.match(/^(Other |All other )?creatures (gets? .+|gains? .+)$/i))) return { scope: 'all', filter: 'creature', other: !!m[1], rest: m[2] };   // Harvester of Misery
+  if ((m = c.match(/^All creatures (gains? .+)$/))) return { scope: 'all', filter: 'creature', other: false, rest: m[1] };   // b121B: "All creatures gain fear until end of turn." (Dirge of Dread), "All creatures gain trample and haste …" (Kenrith)
   if ((m = c.match(/^(Other )?creatures (you control|your opponents control) (gets? .+|gains? .+)$/i))) return { scope: /opponents/i.test(m[2]) ? 'opponents' : 'you', filter: 'creature', other: !!m[1], rest: m[3] };
   if ((m = c.match(/^(Other )?[Nn]on-([A-Z][a-z]+) creatures you control (gets? .+|gains? .+)$/))) return { scope: 'you', filter: `creature|nonsub:${sub(m[2])}`, other: !!m[1], rest: m[3] };   // Emeria's Call
   if ((m = c.match(/^Each non-([A-Z][a-z]+) creature (gets .+|gains .+)$/))) return { scope: 'all', filter: `creature|nonsub:${sub(m[1])}`, other: false, rest: m[2] };   // Olivia's Wrath
