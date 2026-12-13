@@ -130,6 +130,10 @@ export function compileItDamageB120B(c, sourceName) {
 // cardMatchesFilter (effects.js) hands any filter that starts with "b120B:" to cardFitsDescB120B.
 import { parseDescB113, fitsTypeLineB113 } from './effects-b113.js';
 import { effectivePower, cardHasKeyword } from './combat.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';
+// batch 10 review: a type word must be a real subtype ("Goblinoid" would match nothing and quietly misread the card).
+const KNOWN_SUBS_B120B = new Set([...CREATURE_TYPES, 'Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Cave', 'Town', 'Sphere', 'Mine', 'Tower', 'Power-Plant', 'Equipment', 'Vehicle', 'Aura', 'Saga', 'Shrine', 'Curse', 'Cartouche', 'Food', 'Treasure', 'Clue', 'Blood', 'Map', 'Gold', 'Powerstone', 'Fortification', 'Contraption', 'Attraction', 'Class', 'Case', 'Room', 'Role', 'Background', 'Spacecraft', 'Planet', 'Incubator', 'Junk', 'Lesson', 'Adventure', 'Arcane', 'Trap', 'Omen']);
+const knownDescB120B = alts => alts.every(a => [...a.subs, ...a.nonsubs].every(w => KNOWN_SUBS_B120B.has(w) || KNOWN_SUBS_B120B.has(w.replace(/e$/, '')) || KNOWN_SUBS_B120B.has(w + 'e')));
 
 export function cardFitsDescB120B(game, card, filter) {
   const [desc, ...riders] = String(filter).slice(6).split('~');
@@ -155,6 +159,7 @@ const KEYWORDS = 'flying|vigilance|menace|trample|haste|lifelink|reach|deathtouc
 /** "each Myr you control" / "creatures you control with power 2 or less" … → { scope, filter, other } or null (unknown words stay by hand). */
 export function parseSetB120B(text) {
   let s = String(text || '').trim().replace(/^(?:each|all)\s+/i, ''), m, other = false;
+  if (/^the\b/i.test(s)) return null;   // batch 10 review: "the creature you control gets +1/+1" (Tail Swipe, Joust, Outmuscle) is one chosen creature, not a set
   if ((m = s.match(/^other\s+(.+)$/i))) { other = true; s = m[1]; }
   const riders = [];
   if ((m = s.match(/^(.+?) with power (\d+) or (less|greater)(.*)$/i))) { riders.push(`pw${/less/i.test(m[3]) ? '<=' : '>='}:${m[2]}`); s = m[1] + m[4]; }
@@ -167,7 +172,7 @@ export function parseSetB120B(text) {
   else if ((m = s.match(/^(.+?) (?:your opponents control|an opponent controls|your opponents own)$/i))) { scope = 'opponents'; s = m[1]; }
   if ((m = s.match(/^attacking (.+)$/i))) { riders.push('att'); s = m[1]; }
   s = s.replace(/,? and /g, ', ').replace(/\s+/g, ' ').trim();
-  if (!s || /\b(?:target|that|it|them|this|chosen|their|its)\b/i.test(s) || !parseDescB113(s)) return null;
+  if (!s || /\b(?:target|that|it|them|this|chosen|their|its)\b/i.test(s) || !parseDescB113(s) || !knownDescB120B(parseDescB113(s))) return null;
   return { scope, other, filter: `b120B:${[s, ...riders].join('~')}` };
 }
 

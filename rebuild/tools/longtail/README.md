@@ -62,3 +62,7 @@ an older reader with its own gaps (Blood tokens with no ability, "land creature"
 
 Phase 14 batch 9 (13 Dec) review check: a new effect that can fail to happen (an empty hand, nothing to pick) must set
 bindings.__notDone so a following "If you do" (condition test 'done') holds back the reward.
+
+Phase 14 batch 10 (13 Dec) review checks: a "set" reader must not take "the creature you control" (one chosen creature) as every
+creature; capitalised words are only types when they are real subtypes; a sentence with two targets getting different counters must
+compile both or stay by hand; read fxdiff for already-automatic cards that a broad new check empties (narrow it rather than lose them).

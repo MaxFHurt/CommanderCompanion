@@ -160,4 +160,27 @@ section('batch 9 review');
   check('…and with a card, it goes to the bottom and you draw one', me2.deck.hand.length === 1 && me2.deck.hand[0].instanceId !== c.instanceId && me2.deck.remainingLibrary[me2.deck.remainingLibrary.length - 1].instanceId === c.instanceId);
 }
 
+section('batch 10 review');
+check('Vex: the spell controller\'s "may draw" stays by hand', !comp("Counter target spell. That spell's controller may draw a card.").supported);
+check('Arcane Denial still reads (its controller is asked at the upkeep)', comp("Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's upkeep.").supported);
+check('Fecundity: "that creature\'s controller may draw" asks that player', comp("that creature's controller may draw a card.").requirements.some(q => q.kind === 'b49-they-may'));
+check('a made-up creature type is not read as a type ("Goblinoid")', !comp('Destroy all Goblinoid creatures.').supported && comp('Destroy all Goblin creatures.').supported);
+
+check('Tail Swipe: "the creature you control" is not every creature you control', !comp("Choose target creature you control and target creature you don't control. If you cast this spell during your main phase, the creature you control gets +1/+1 until end of turn. Then those creatures fight each other.").supported);
+check('Wand of Orcus: "it and Zombies" stays by hand', !comp('it and Zombies you control gain deathtouch until end of turn.').supported);
+check('Jean-Luc Picard: two different counters on two targets stay by hand', !comp('put a +1/+1 counter on up to one other target creature and two charge counters on up to one target Spacecraft.').supported);
+{
+  const r = comp("sacrifice another artifact. If you can't, tap this creature and you lose 4 life.");
+  const t = base(), me = t.P(0), el = mk(t, 0, 'battlefield', SC('Rust Elemental', 'Artifact Creature — Elemental', '', { p: 4, t: 4 }));
+  const life0 = me.life;
+  applyEffects(t.game, me.playerId, r.effects, { sourceId: el.instanceId, cards0: [] });
+  check('Rust Elemental: with no other artifact it taps and you lose 4', me.life === life0 - 4 && me.deck.battlefield.find(c => c.instanceId === el.instanceId)?.tapped === true, `${me.life} ${life0}`);
+}
+{
+  const pc = comp('Exile four target cards from a single graveyard. Draw a card.');
+  const t = base(), cards = [0, 1, 2, 3].map(() => mk(t, 1, 'graveyard', SC('Old Bear', 'Creature — Bear', '', { p: 2, t: 2 })));
+  applyEffects(t.game, t.P(0).playerId, pc.effects, { multi0: cards.map(c => c.instanceId) });
+  check('Pestilent Cauldron: four target cards in a graveyard are exiled', cards.every(c => t.P(1).deck.exile.some(x => x.instanceId === c.instanceId)));
+}
+
 done();

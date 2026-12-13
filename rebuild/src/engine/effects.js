@@ -1018,7 +1018,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       bindings.lastMoved = [...ids]; bindings.lastCreated = [];   // "Return those cards …" (Eerie Interlude)
       for (const id of ids) {
         const hit = locateCardInGame(game, id);
-        if (!hit || hit.zone !== 'battlefield') continue;
+        if (!hit || (hit.zone !== 'battlefield' && !(effect.kind === 'exile-many' && hit.zone === 'graveyard'))) continue;   // batch 10 review: "Exile four target cards from a single graveyard" (Pestilent Cauldron)
         const d = definitionFor(game, hit.card), n = cardName(game, hit.card);
         if (effect.kind === 'destroy-many' && isIndestructible(hit.card, d)) { notes.push(`${n} is indestructible.`); continue; }
         if (effect.kind === 'destroy-many' && regenerates(game, hit.card, notes)) continue;
@@ -1498,7 +1498,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       for (const p of players) {
         const ids = Array.isArray(raw) ? raw : (raw[p.playerId] || []);
         // A player sacrifices as many as they can; fewer legal permanents than required is not an error.
-        const available = (p.deck?.battlefield || []).filter(c => cardMatchesFilter(game, c, effect.filter || 'permanent')).length;
+        const available = (p.deck?.battlefield || []).filter(c => cardMatchesFilter(game, c, effect.filter || 'permanent') && !(effect.notSource && c.instanceId === bindings.sourceId)).length;   // batch 10 review: "sacrifice another …" never counts this permanent
         const need = Math.min(amount, available);
         if (effect.requireDone && need < amount) bindings.__notDone = true;   // "If you do": it didn't happen
         if (ids.length < need)
@@ -3577,6 +3577,21 @@ export function compileEffectText(text, opts = {}) {
       || (/\bexile (?:up to one )?target [^.]*? and (?:up to one )?target /i.test(String(text)) && hit.requirements.filter(q => /target/.test(q.kind)).length < 2)))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.kind === 'b118A-exile-top-each' && !hit.effects.slice(k + 1).some(x => x.kind === 'b114-permit'))) hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };   // b118A: another player's top card exiled with no permission after it stays by hand
+    // batch 10 review: "put a +1/+1 counter on up to one other target creature and two charge counters on up to one target Spacecraft"
+    // (Jean-Luc Picard) read one target and dropped the rest; "it and Zombies you control gain deathtouch" (Wand of Orcus) read "It" as a
+    // creature type. Both stay by hand. "sacrifice another artifact. If you can't, …" (Rust Elemental): the sacrifice must report
+    // whether it happened.
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements.some(q => /\band (?:a|an|one|two|three|four|five|\d+) [^ ]+ counters? on\b/i.test(String(q.scope || ''))) || hit.effects.some(e => /\banysub:(?:It|Them|They)\b/.test(String(e.filter || '')))))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'sacrifice-many' && hit.requirements.some(q => q.bind === e.bind && q.notSource)))
+      hit = { ...hit, effects: hit.effects.map(e => (e.kind === 'sacrifice-many' && hit.requirements.some(q => q.bind === e.bind && q.notSource) ? { ...e, notSource: true } : e)) };
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.kind === 'condition' && e.test === 'b120B-notdone' && hit.effects[k - 1]?.kind === 'sacrifice-many'))
+      hit = { ...hit, effects: hit.effects.map((e, k) => (e.kind === 'sacrifice-many' && hit.effects[k + 1]?.kind === 'condition' && hit.effects[k + 1].test === 'b120B-notdone' ? { ...e, requireDone: true } : e)) };
+    // batch 10 review: "That spell's controller may draw a card" (Vex): the other player's choice was dropped (a forced draw); stays by
+    // hand until it is asked of that player. ("may draw up to two cards at the beginning of the next turn's upkeep", Arcane Denial, asks
+    // that player at the upkeep.)
+    if (COMPILE_DEPTH === 0 && hit.supported && /\b(?:that spell's|its|that creature's|that permanent's) controller may draw (?!up to)/i.test(String(text)) && !hit.requirements.some(q => q.kind === 'b49-they-may'))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 9 review: "You may put a card from your hand on the bottom of your library. If you do, draw a card." (Fire Prophecy): with
     // an empty hand nothing is put there, so the draw must not happen.
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.kind === 'condition' && e.test === 'chosen' && e.skip === 2 && hit.effects[k + 1]?.kind === 'b119A-hand-bottom')) {
