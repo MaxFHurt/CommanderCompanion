@@ -9,6 +9,7 @@ import { parseConditionB112, conditionHoldsB112 } from './effects-b112.js';
 import { compileB116B, QUICK_B116B, applyRoleB116B, applyGyReturnB116B, applyGyExileB116B } from './effects-b116B.js';   // b116B
 import { parseConditionB113, conditionHoldsB113, setSourceNameB113 } from './effects-b113.js';
 import { compileB115A, B115A_RX, prepPowerEachB115A, applyB115A } from './effects-b115A.js';   // b115A
+import { compileB117B, QUICK_B117B, applyB117B, compileWholeB117B } from './effects-b117B.js';   // b117B
 import { compileB116C, compileWholeB116C, applyB116C, parseConditionB116C, conditionHoldsB116C } from './effects-b116C.js';   // b116C
 import { compileB115B, QUICK_B115B, applyB115B, thenBridgeB115B } from './effects-b115B.js';   // b115B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
@@ -878,6 +879,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (effect.kind === 'b116B-gy-return') { applyGyReturnB116B(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b116B-gy-exile') { applyGyExileB116B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b116C-')) { applyB116C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b116C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b117B-')) { applyB117B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, extra) => applyEffectsUnsafe(game, controllerId, fx, Object.assign(bindings, extra))); continue; }   // b117B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -2315,6 +2317,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   // b116A: one-sentence wordings (effects-b116A.js)
   { const mA6 = QUICK_B116A.test(c) ? compileB116A(c, requirements.length, sourceName, effects) : null; if (mA6) { effects.push(...mA6.effects); requirements.push(...mA6.requirements); return { effects, requirements, unsupported }; } }
+  { const mB7 = QUICK_B117B.test(c) ? compileB117B(c, requirements.length, sourceName, effects) : null; if (mB7) { effects.push(...mB7.effects); requirements.push(...mB7.requirements); return { effects, requirements, unsupported }; } }   // b117B
   { const mi = /that many|^put (?:it|this card) (?:on the bottom|into its owner's library third)|^add (?:two|three) mana /i.test(c) ? compileMiscB114(c, requirements.length) : null; if (mi) { effects.push(...mi.effects); requirements.push(...mi.requirements); return { effects, requirements, unsupported }; } }
   // Draw.
   if ((m = c.match(/^(You|Target player|Target opponent|Each player|Each opponent) draws? (a|an|one|two|three|four|five|six|seven|eight|nine|ten|X|cards? equal to the number of .+|cards? equal to the greatest power among .+|cards? equal to the greatest toughness among .+|that many cards?)(?: cards?)?\.?$/i))) {
@@ -3646,6 +3649,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
   const text = stripGraveyardTriggerB116A(text0);   // b116A: an instant's "Whenever …, return this card from your graveyard" line is a trigger (read from the whole card), not part of the spell
   const vote = compileVote(cleanOracle(text), sourceName, allowGuidedFallback);
   if (vote) return vote;
+  { const w7 = compileWholeB117B(cleanOracle(text), sourceName); if (w7) return { effects: w7.effects, requirements: w7.requirements, unsupported: [], supported: true }; }   // b117B: two sentences that need each other
   { const whole = compileWholeB116C(cleanOracle(text), t => compileEffectText(t, { sourceName })); if (whole) return { effects: whole.effects, requirements: [], unsupported: [], supported: true }; }   // b116C: whole texts only ("its owner" needs the event's creature)
   const raw = cleanOracle(text);
   // Build 79: wordings that are two sentences in one ("you get {E}{E}, then you may pay eight {E}." — Lightning Runner).

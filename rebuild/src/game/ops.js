@@ -451,7 +451,8 @@ function runPlay(game, op, ask) {
     const rows = player.deck.hand.filter(c => c.instanceId !== card.instanceId)
       .map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }));
     const n = rows.length ? Number(ask('cost:discard-x-n', () => ({ playerId: player.playerId, cancellable: true, kind: 'number', source: def.name, title: `${def.name} — discard X cards`, prompt: 'Choose X: you discard that many cards as you cast it.', min: 0, max: rows.length }))) : 0;
-    const picked = n > 0 ? (n === rows.length ? rows.map(r => r.id) : [].concat(ask('cost:discard-x', () => ({ playerId: player.playerId, cancellable: true, private: true, kind: 'choose-many', source: def.name, title: `${def.name} — additional cost`, prompt: `Discard ${n} card${n === 1 ? '' : 's'}.`, options: rows, min: n, max: n })))) : [];
+    const picked = n > 0 ? (n === rows.length ? rows.map(r => r.id) : addCost.random ? rows.map(r => ({ r, k: Math.random() })).sort((a, b) => a.k - b.k).slice(0, n).map(x => x.r.id) :   // b117B: "at random" (Devastating Dreams)
+       [].concat(ask('cost:discard-x', () => ({ playerId: player.playerId, cancellable: true, private: true, kind: 'choose-many', source: def.name, title: `${def.name} — additional cost`, prompt: `Discard ${n} card${n === 1 ? '' : 's'}.`, options: rows, min: n, max: n })))) : [];
     for (const id of picked) altPayOps.push({ op: 'discard', id });
     altPayX = n;
   } else if (addCost?.kind === 'sacrifice') {
