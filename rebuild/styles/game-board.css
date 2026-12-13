@@ -204,6 +204,8 @@
 .gp--tablet .tip .tip__head { font-size: calc(var(--u) * 8.8); }
 .gp--tablet .tip .tip__brief { font-size: calc(var(--u) * 8.2); }
 .game--gp .tip.is-quiet { visibility: hidden; }
+/* Phone (Phase 15): the coach target runs down to the hand (board-layout.js tip); its lines stay on the bar (y 372-398.5). */
+.gp--phone .tip { padding-bottom: calc(var(--uy) * 25.5); }
 .game--gp .tip::before { display: none; }
 .game--gp .tip:active { filter: brightness(1.25); }
 
