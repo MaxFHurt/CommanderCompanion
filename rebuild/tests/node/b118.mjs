@@ -65,8 +65,8 @@ section('combat damage to a player: "that creature" is the attacker, "that playe
   const t = base(), att = bear(t, 1, 'Att'), curse = mk(t, 0, 'battlefield', SC('Curse', 'Enchantment — Aura Curse', ''));
   const b = triggerBindings(t.game, { sourceId: curse.instanceId, event: { type: 'combat-damage-player', sourceId: att.instanceId, controllerId: t.P(1).playerId, playerId: t.P(0).playerId, amount: 2 } });
   check('Curse of Stalked Prey: that creature = the attacker', b.thatCard === att.instanceId);
-  check('…and eventPlayer is the damaged player (why Edric stays by hand)', b.eventPlayer === t.P(0).playerId);
-  check('Edric, Spymaster of Trest is by hand', !auto('Edric', 'Legendary Creature — Elf Rogue', 'Whenever a creature deals combat damage to one of your opponents, its controller may draw a card.', { p: 2, t: 2 }));
+  check('…and eventPlayer is the damaged player (so Edric reads eventController, b131)', b.eventPlayer === t.P(0).playerId && b.eventController === t.P(1).playerId);
+  check('Edric, Spymaster of Trest is automatic since b131 (its controller = eventController)', auto('Edric', 'Legendary Creature — Elf Rogue', 'Whenever a creature deals combat damage to one of your opponents, its controller may draw a card.', { p: 2, t: 2 }));
 }
 
 section('a card that died / was put into a graveyard goes back by its id');
@@ -106,7 +106,7 @@ check('Feather ("exile that card instead of putting it into your graveyard as it
   const two = comp('create a 1/1 green Insect creature token with flying and deathtouch for each creature card in your graveyard.');
   check('two keywords stay on the token', two.supported && ['flying', 'deathtouch'].every(k => two.effects[0].keywords.includes(k)));
 }
-check('Synapse Sliver ("its controller may draw" after combat damage to a player) is by hand', !auto('Synapse', 'Creature — Sliver', 'Whenever a Sliver deals combat damage to a player, its controller may draw a card.', { p: 3, t: 3 }));
+check('Synapse Sliver ("its controller may draw" after combat damage to a player) is automatic since b131', auto('Synapse', 'Creature — Sliver', 'Whenever a Sliver deals combat damage to a player, its controller may draw a card.', { p: 3, t: 3 }));
 check('Gremlin Infestation ("enchanted artifact\'s controller")', !auto('Gremlins', 'Enchantment — Aura', 'At the beginning of your end step, this Aura deals 2 damage to enchanted artifact\'s controller.'));
 check('Frontier Siege (Khans or Dragons is not tracked)', !auto('Siege', 'Enchantment', 'As this enchantment enters, choose Khans or Dragons.\n• Khans — At the beginning of each of your main phases, add {G}{G}.\n• Dragons — Whenever a creature you control with flying enters, you may have it fight target creature you don\'t control.'));
 const neheb = comp('you may discard any number of cards. If you do, draw that many cards and add that much {R}.');
@@ -158,6 +158,29 @@ section('batch 9 review');
   const t2 = base(), me2 = t2.P(0), c = me2.deck.remainingLibrary.shift(); me2.deck.hand.length = 0; me2.deck.hand.push(c);
   applyEffects(t2.game, me2.playerId, fp.effects, { mayDo0: true, handBottom0: c.instanceId });
   check('…and with a card, it goes to the bottom and you draw one', me2.deck.hand.length === 1 && me2.deck.hand[0].instanceId !== c.instanceId && me2.deck.remainingLibrary[me2.deck.remainingLibrary.length - 1].instanceId === c.instanceId);
+}
+
+section('batch 10 review');
+check('Vex: the spell controller\'s "may draw" stays by hand', !comp("Counter target spell. That spell's controller may draw a card.").supported);
+check('Arcane Denial still reads (its controller is asked at the upkeep)', comp("Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's upkeep.").supported);
+check('Fecundity: "that creature\'s controller may draw" asks that player', comp("that creature's controller may draw a card.").requirements.some(q => q.kind === 'b49-they-may'));
+check('a made-up creature type is not read as a type ("Goblinoid")', !comp('Destroy all Goblinoid creatures.').supported && comp('Destroy all Goblin creatures.').supported);
+
+check('Tail Swipe: "the creature you control" is not every creature you control', !comp("Choose target creature you control and target creature you don't control. If you cast this spell during your main phase, the creature you control gets +1/+1 until end of turn. Then those creatures fight each other.").supported);
+check('Wand of Orcus: "it and Zombies" stays by hand', !comp('it and Zombies you control gain deathtouch until end of turn.').supported);
+check('Jean-Luc Picard: two different counters on two targets stay by hand', !comp('put a +1/+1 counter on up to one other target creature and two charge counters on up to one target Spacecraft.').supported);
+{
+  const r = comp("sacrifice another artifact. If you can't, tap this creature and you lose 4 life.");
+  const t = base(), me = t.P(0), el = mk(t, 0, 'battlefield', SC('Rust Elemental', 'Artifact Creature — Elemental', '', { p: 4, t: 4 }));
+  const life0 = me.life;
+  applyEffects(t.game, me.playerId, r.effects, { sourceId: el.instanceId, cards0: [] });
+  check('Rust Elemental: with no other artifact it taps and you lose 4', me.life === life0 - 4 && me.deck.battlefield.find(c => c.instanceId === el.instanceId)?.tapped === true, `${me.life} ${life0}`);
+}
+{
+  const pc = comp('Exile four target cards from a single graveyard. Draw a card.');
+  const t = base(), cards = [0, 1, 2, 3].map(() => mk(t, 1, 'graveyard', SC('Old Bear', 'Creature — Bear', '', { p: 2, t: 2 })));
+  applyEffects(t.game, t.P(0).playerId, pc.effects, { multi0: cards.map(c => c.instanceId) });
+  check('Pestilent Cauldron: four target cards in a graveyard are exiled', cards.every(c => t.P(1).deck.exile.some(x => x.instanceId === c.instanceId)));
 }
 
 done();

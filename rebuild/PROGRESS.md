@@ -34,6 +34,25 @@ the week-old reminder are gone. Save safety (save-safety.js): storage.persist() 
 reminder at most every 14 days; one-time Home Screen tip in a Safari tab. Tests: accounts_ui.py 70/70 (rewritten), online_ui.py
 45/45, net_ui 30/30, offline_ui 5/5, align_check 0 misaligned, node sync 23/23, Deck Builder UI-PROF-01 / UI-V4-NAV-01 + quick 13/13.
 
+## Card rules long tail, Phase 14 batch 10 (13 Dec, branch claude/project-thread-049nky, not live)
+
+Three agents in parallel (src/engine/effects-b120A.js, -b120B.js, -b120C.js). Whole catalog: **25,192 → 25,336 automatic** (+150
+newly automatic, every one's compiled effects read; 5 more misread in review and left by hand: Tail Swipe, Joust, Outmuscle, Wand of
+Orcus, Jean-Luc Picard; 6 older misreads sent back: Vex, River Heralds' Boon, Evolutionary Escalation, Incremental Growth/Blight,
+Stand Together). New: "return all X to their owners' hands" (Evacuation-style: Inundate, Filter Out, Sunderflock); "untap each/all X";
+sets with riders ("creatures you control with power 2 or less", "with flying", "with a counter on it", "that's an Ape or a Monkey",
+"artifacts and enchantments your opponents control"); "sacrifice a creature or land" / "other than this creature" with "If you
+can't" (Lord of the Pit, Demonic Taskmaster, Xathrid Demon); mills over ten; two token kinds in one sentence; "its controller may
+draw" asked of that player (Edric, Fecundity, Synapse Sliver); Sneak Attack; Goblin Chainwhirler; The Endstone; "life you gained
+this turn" amounts; triggers that never fired: tapping lands for mana (Burning Earth, Scald), damage to a creature type (Vampire
+Slayer), "a creature dealt damage by X this turn dies" (Scythe of the Wretched, Vampiric Embrace), permanents put into graveyards
+(Liability, Kothophed), cards leaving graveyards, outlaws, clash won, natural 20, second draw/spell in a turn (The Council of Four).
+Fixes to cards already automatic: "sacrifice another X" counted the source itself (with nothing else to sacrifice the ability could
+not resolve); "Exile N target cards from a single graveyard" did nothing; Specimen Collector made one odd token instead of two.
+- **Tests** (cloud): new tests/node/b131.mjs 66/66, b132.mjs 74/74, b133.mjs 129/129, b118 47/47; all other node suites pass. Full
+  audit compared both ways with batch 9; compiled effects of the 25,192 already-automatic cards diffed: 60 changed, all read (the
+  "another" flag, equivalent type filters, the sent-back cards).
+
 ## Card rules long tail, Phase 14 batch 9 (13 Dec, branch claude/project-thread-049nky, not live)
 
 Three agents in parallel (src/engine/effects-b119A.js, -b119B.js, -b119C.js), on top of 1.0.2. Whole catalog: **25,131 → 25,192
@@ -316,7 +335,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 25,192 of 32,309 (about 78%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 9, branch, not live; live 1.0.1 has 24,634). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 25,336 of 32,309 (about 78%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 10, branch, not live; live 1.0.1 has 24,634). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

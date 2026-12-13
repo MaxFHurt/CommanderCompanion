@@ -46,7 +46,7 @@ for (const s of [
   'Prevent all damage target creature would deal this turn.', 'Test Card deals 3 damage to any other target.',
 ]) check(`supported: ${s}`, comp(s).supported, JSON.stringify(comp(s).effects));
 for (const s of [
-  'Destroy all nonbasic creatures.', 'sacrifice all creatures.', "Target opponent exiles two enchantments they control.", 'Target black or green creature gains haste and flying until the end of the game.',
+  'sacrifice all creatures.', "Target opponent exiles two enchantments they control.", 'Target black or green creature gains haste and flying until the end of the game.',
   'Prevent all damage that would be dealt to you this turn by creatures your opponents control.',
 ]) check(`still by hand: ${s}`, !comp(s).supported, JSON.stringify(comp(s).effects));
 

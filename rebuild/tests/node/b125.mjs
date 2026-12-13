@@ -42,7 +42,7 @@ for (const s of [
   "You create a token that's a copy of that creature.",
   'You create X 1/1 white Soldier creature tokens, where X is that creature\'s toughness.',
   'You create a number of Treasure tokens equal to twice the number of profit votes.',
-  'you create a Treasure token for each artifact that player controls.',
+  // batch 10: 'you create a Treasure token for each artifact that player controls.' now reads (Cavern-Hoard Dragon; that player = the damaged player)
 ]) check(`stays by hand: ${s}`, !comp(s).supported);
 
 section('"You create" makes the tokens for the controller');
