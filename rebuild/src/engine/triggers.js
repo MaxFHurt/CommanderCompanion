@@ -707,7 +707,7 @@ function tallyTurn(game, event) {
   if (type === 'leaves-battlefield') { t.left.push({ controllerId: event.controllerId || null, typeLine: String(event.typeLine || ''), token: !!event.token }); return; }
   if (type === 'dies') t.died.push({ controllerId: event.controllerId || null, ownerId: event.ownerId || null, token: !!event.token, typeLine: String(event.typeLine || '') });
   if (type === 'draw') bump(t.draws, event.playerId);
-  if (type === 'discard') bump(t.discards, event.playerId);
+  if (type === 'discard') { bump(t.discards, event.playerId); if (event.sourceId) (t.discardedIds = t.discardedIds || []).push(event.sourceId); }   // b117B: discardedIds (Mayhem)
   if (type === 'token-created') bump(t.tokens, event.controllerId);
   if (type === 'enters-battlefield') t.entered.push({ id: event.sourceId || null, controllerId: event.controllerId || null, token: !!event.token, typeLine: String(event.typeLine || '') });
   if (type === 'attacks' && event.controllerId && event.defenderId) t.attacked[event.controllerId] = [...new Set([...(t.attacked[event.controllerId] || []), event.defenderId])];

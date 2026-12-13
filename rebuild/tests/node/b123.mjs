@@ -246,6 +246,33 @@ section('Recruit, dice results, "Scry N, then reveal", All creatures gain, Doubl
     check('the opponent is chosen, not targeted', r3.requirements[0].notTargeted === true); }
 }
 
+section('Mayhem: cast from the graveyard for the mayhem cost if you discarded it this turn; Prison Break counter');
+{
+  const MAYHEM = 'Draw a card.\nMayhem {U} (You may cast this card from your graveyard for {U} if you discarded it this turn. Timing rules still apply.)';
+  // not discarded: cannot be cast from the graveyard
+  const t0 = setup(); const g0 = t0.give(0, 'Opt', 'graveyard'); asText(t0, g0, MAYHEM);
+  check('never discarded: not castable from the graveyard', !t0.ctl.dispatch({ type: 'play', instanceId: g0.instanceId }, t0.as(0)).ok);
+  // discarded this turn: castable for {U}, resolves, and goes back to the graveyard
+  const t = setup(); t.give(0, 'Opt'); const c = t.hand(0, 'Opt'); asText(t, c, MAYHEM);
+  applyEffects(t.game, pid(t, 0), comp('Discard a card.').effects, { sourceId: null, discardCards0: [c.instanceId], onEvent: e => queueTriggers(t.game, e) });
+  check('the discard is on the turn tally', (t.game.turnTally?.discardedIds || []).includes(c.instanceId));
+  const u0 = t.P(0).deck.battlefield.filter(x => !x.tapped && /Island/.test(t.game.cardDefinitions[x.definitionId].name)).length;
+  const h0 = t.P(0).deck.hand.length; const r = t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(0));
+  check('discarded this turn: castable from the graveyard', r.ok, JSON.stringify(r));
+  settle(t, []);
+  const u1 = t.P(0).deck.battlefield.filter(x => !x.tapped && /Island/.test(t.game.cardDefinitions[x.definitionId].name)).length;
+  check('it cost one mana ({U}), drew a card, and is back in the graveyard', u0 - u1 === 1 && t.P(0).deck.hand.length === h0 + 1 && gy(t, 0).includes('Opt'), `${u0}->${u1} hand ${h0}->${t.P(0).deck.hand.length} gy=${gy(t, 0)}`);
+  // next turn the permission is gone
+  t.game.turnNumber += 1;
+  check('on a later turn it is not castable', !t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(0)).ok);
+  // Prison Break
+  const r2 = comp('Return target creature card from your graveyard to the battlefield with an additional +1/+1 counter on it.');
+  const t2 = base(); const dead = mk(t2, 0, 'graveyard', SC('Dead Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t2.game, pid(t2, 0), r2.effects, { sourceId: null, grave0: dead.instanceId });
+  const back = t2.P(0).deck.battlefield.find(x => x.instanceId === dead.instanceId);
+  check('Prison Break: returns with a +1/+1 counter', back && Number(back.counters?.['+1/+1'] || 0) === 1, JSON.stringify(back?.counters));
+}
+
 section('Devastating Dreams: discard X at random as the cost, each player sacrifices X lands, X damage to each creature');
 {
   const t = setup();

@@ -8,6 +8,7 @@
 //   - "Each player sacrifices X lands" (Tectonic Break)
 //   - "Sacrifice <it> unless you exile the top creature card of your graveyard" (Barrow Ghoul, Circling Vultures)
 //   - "Counter target instant or Aura spell that targets a permanent you control" (Avoid Fate, Ring of Immortals)
+//   - "... with an additional +1/+1 counter on it" (Prison Break); Mayhem {cost} is a casting mode (casting.js), the discard is tallied in triggers.js
 //   - "Recruit." (Bard's Company, Great Gilded Boat, Lake-town Lookout, ...): draw a card, then discard a card; a nonland discard makes a 1/1 Human Soldier
 //   - "Roll a six-sided die." + "You gain life / Draw cards equal to the result" (Vegetation Abomination, Ancient Silver Dragon)
 //   - "Scry N, then reveal the top card of your library" (Interpret the Signs, Sifter Wurm, Track Down, Thrasios): read as two sentences
@@ -21,7 +22,7 @@ const SELF = '(?:SELFNAME|this (?:creature|permanent|artifact|enchantment|land|E
 const selfPattern = sourceName => `(?:${SELF}|${esc(sourceName)}|${esc(String(sourceName).split(',')[0])}|${esc(String(sourceName).split(' // ')[0])})`;
 const NUM = '(one|two|three|four|five|six|seven|eight|nine|ten|\\d+)';
 
-export const QUICK_B117B = /unless you attacked this turn\.?$|^your opponents can'?t gain life this turn|^you have no maximum hand size until your next turn|^creatures target player controls attack this turn if able|^(?:attacking|blocking) creatures with \w+ get |^each player sacrifices X lands|unless you exile the top creature card of your graveyard|^counter target instant or aura spell that targets a permanent you control|^recruit\.?$|^(?:you )?roll an? \w+-sided die\.?$|^(?:you )?(?:gain life|draw cards) equal to the result\.?$|^all creatures (?:gain|have) |^double the power of target creature until end of turn/i;
+export const QUICK_B117B = /unless you attacked this turn\.?$|^your opponents can'?t gain life this turn|^you have no maximum hand size until your next turn|^creatures target player controls attack this turn if able|^(?:attacking|blocking) creatures with \w+ get |^each player sacrifices X lands|unless you exile the top creature card of your graveyard|^counter target instant or aura spell that targets a permanent you control|^recruit\.?$|with an additional [+-]1\/[+-]1 counter on it\.?$|^(?:you )?roll an? \w+-sided die\.?$|^(?:you )?(?:gain life|draw cards) equal to the result\.?$|^all creatures (?:gain|have) |^double the power of target creature until end of turn/i;
 
 export function compileB117B(c, reqCount = 0, sourceName = 'This card', priorEffects = []) {
   const t = String(c || '').trim().replace(/\.$/, '');
@@ -56,6 +57,13 @@ export function compileB117B(c, reqCount = 0, sourceName = 'This card', priorEff
   if (/^counter target instant or aura spell that targets a permanent you control$/i.test(t)) {
     const bind = `stack${reqCount}`;
     return { effects: [{ kind: 'counter-spell', bind }], requirements: [{ kind: 'stack-target', bind, scope: 'spell', spellFilter: 'instant|aura', targetsFilter: 'yours', label: 'target instant or Aura spell that targets a permanent you control' }] };
+  }
+  // "Return target creature card from your graveyard to the battlefield with an additional +1/+1 counter on it." (Prison Break): the counter is put on as it enters, like the plain "with a +1/+1 counter".
+  if ((m = t.match(/^(return target creature card from your graveyard to the battlefield) with an additional (\+1\/\+1) counter on it$/i))) {
+    const inner = compileEffectText(`${m[1]} with a ${m[2]} counter on it.`, { sourceName });
+    if (!inner.supported || !inner.effects.some(e => e.kind === 'counter')) return null;
+    const rename = o => JSON.parse(JSON.stringify(o).replace(/"(grave|target)0"/g, `"$1${reqCount}"`));
+    return { effects: rename(inner.effects), requirements: rename(inner.requirements) };
   }
   // Recruit (Lord of the Rings): "Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token."
   if (/^recruit$/i.test(t)) {
