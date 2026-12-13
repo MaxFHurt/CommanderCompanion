@@ -1057,6 +1057,9 @@ export function compileCatalogSequence(clauses, i, { sourceName, parts = [] }) {
       if (amount === 1 && picks.length === 1 && picks[0].to === 'hand' && /^If you don'?t put (?:it|the card|that card) into your hand, you may put (?:it|that card) into your graveyard\.?$/i.test(s)) { picks.push({ min: 0, max: 1, filter: '', to: 'graveyard' }); continue; }
       const jace = amount === 1 && !picks.length && s.match(/^You may put (?:that card|it) on the bottom of (?:that player's|your|its owner's) library\.?$/i);
       if (jace) { picks.push({ min: 0, max: 1, filter: '', to: 'bottom' }); continue; }
+      // b121B: Eye Spy, Draugr Thought-Thief: "Look at the top card of target player's library. You may put that card into their graveyard." (the card goes to its owner's graveyard)
+      const gyOne = amount === 1 && !picks.length && s.match(/^You may put (?:that card|it) into (their|that player's|your) graveyard\.?$/i);
+      if (gyOne && (/^your$/i.test(gyOne[1]) ? !ofPlayer : !!ofPlayer)) { picks.push({ min: 0, max: 1, filter: '', to: 'graveyard' }); continue; }
       // Planar Genesis: "If you don't, put a card from among them into your hand." — a second pick, only when the first took none.
       const ifNone = picks.length && s.match(/^If you don'?t(?: put a [a-z ]+ card onto the battlefield this way)?, (.+)$/i);
       const alt = ifNone && parsePick(ifNone[1].replace(/^\w/, ch => ch.toUpperCase()));

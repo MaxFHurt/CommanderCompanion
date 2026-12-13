@@ -18,6 +18,7 @@ import { parseConditionB119B, conditionHoldsB119B, compileMoreB119B, QUICK_B119B
 import { applyHauntB119C, applySagaFinalB119C } from './effects-b119C.js';   // b119C
 import { compileSetVerbB120B, cardFitsDescB120B, compileSeqB120B, compileItDamageB120B, compileB120B, applySacrificeB120B, conditionHoldsB120B, applyLifeHalfStartB120B } from './effects-b120B.js';   // b120B
 import { QUICK_B120C, compileB120C } from './effects-b120C.js';   // b120C
+import { stripCycleTriggersB121B, compileMoreB121B, applyBounceToughB121B, applyAttachUpToB121B } from './effects-b121B.js';
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB119A, applyHandBottomB119A } from './effects-b119A.js';   // b119A: batch 9 wordings
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
@@ -915,6 +916,8 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b120A-')) { applyB120A(game, controllerId, effect, bindings, notes); continue; }   // b120A
     if (effect.kind === 'b120B-sacrifice') { applySacrificeB120B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b120B
     if (effect.kind === 'b120B-life-half-start') { applyLifeHalfStartB120B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b120B
+    if (effect.kind === 'b121B-attach-up-to') { applyAttachUpToB121B(game, controllerId, effect, bindings, notes, applyEffects); continue; }   // b121B
+    if (effect.kind === 'b121B-bounce-tough') { applyBounceToughB121B(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }   // b121B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -1584,14 +1587,15 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     }
     if (effect.kind === 'graveyard-zone-each') {
       const players = effect.scope === 'target-player' ? [game.players.find(p => p.playerId === (effect.playerId || bindings[effect.playerBind]))].filter(Boolean) : effect.scope === 'opponents' ? game.players.filter(p => p.playerId !== controllerId && !p.eliminated) : effect.scope === 'all' ? game.players.filter(p => !p.eliminated) : [controller];
-      let moved = 0;
+      let moved = 0; const movedIds = [];
       for (const p of players) {
         const ids = (p.deck.graveyard || []).filter(c => cardMatchesFilter(game, c, effect.filter || 'card')).map(c => c.instanceId);
         for (const id of ids) {
           moveCard(game, id, effect.to, { tapped: !!effect.tapped, ...(effect.to === 'battlefield' ? { controllerId: effect.underYourControl ? controllerId : p.playerId } : {}), onEvent: e => emit(bindings, e) });
-          moved++;
+          moved++; movedIds.push(id);
         }
       }
+      if (effect.to === 'battlefield') bindings.lastMoved = movedIds.filter(id => locateCardInGame(game, id)?.zone === 'battlefield');   // b121B: "Sacrifice them at the beginning of the next end step" (Push the Limit)
       notes.push(`${moved} card${moved === 1 ? '' : 's'} move from graveyards.`);
       continue;
     }
@@ -2361,6 +2365,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   if (QUICK_B120A.test(c)) { const mo = compileB120A(c, requirements.length, sourceName, compileEffectText); if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }   // b120A
   if (QUICK_B119B.test(c)) { const mo = compileMoreB119B(c, requirements.length, sourceName, compileEffectText); if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }   // b119B
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
+  { const mb = /^(?:return (?:all|to their|each creature your opponents)|shuffle your graveyard and hand|attach (?:up to one target|this) equipment)/i.test(c) ? compileMoreB121B(c, requirements.length, sourceName) : null; if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b121B
   { const x20 = QUICK_B120C.test(c) ? compileB120C(c, sourceName) : null; if (x20) { effects.push(...x20.effects); requirements.push(...x20.requirements); return { effects, requirements, unsupported }; } }   // b120C
   { const a9 = compileB119A(c, requirements.length, sourceName); if (a9) { effects.push(...a9.effects); requirements.push(...a9.requirements); return { effects, requirements, unsupported }; } }   // b119A
   // b116A: one-sentence wordings (effects-b116A.js)
@@ -3549,6 +3554,7 @@ const THAT_MANY_SETTERS_B115 = new Set(['discard-hand', 'b101-discard-chosen', '
 const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
+  text = stripCycleTriggersB121B(text);   // b121B: "When you cycle this card, …" is read as its own trigger
   if (String(text).includes('¦')) return compileDieTableB118C(String(text), (t, o) => compileEffectText(t, { ...opts, ...o }));   // b118C: die-roll result table
   const key = `${opts.sourceName || 'Effect'}\u0000${opts.allowGuidedFallback ? 1 : 0}\u0000${COMPILE_DEPTH > 0 ? 'n' : 't'}${NO_PERMIT_B114 ? 'p' : ''}\u0000${text}`;
   let hit = COMPILE_CACHE.get(key);
