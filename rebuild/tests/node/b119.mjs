@@ -6,6 +6,7 @@ import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effe
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { triggerBindings, castText } from '../../src/game/ops.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
+import { castTriggers } from '../../src/engine/keyword-triggers.js';
 import { validateBlock } from '../../src/engine/rules.js';
 import { effectivePower } from '../../src/engine/combat.js';
 
@@ -235,5 +236,26 @@ section('graveyard triggers on instants and sorceries (Reach of Branches, Spit F
   const t2 = base(), reach2 = mk(t2, 0, 'hand', SC('Reach of Branches', 'Tribal Instant — Treefolk', txt, { colors: ['G'] })), f2 = mk(t2, 0, 'battlefield', SC('Forest', 'Basic Land — Forest'));
   queueTriggers(t2.game, { type: 'enters-battlefield', sourceId: f2.instanceId, controllerId: t2.P(0).playerId, definitionId: f2.definitionId, typeLine: 'Basic Land — Forest' });
   check('from the hand it does nothing', !(t2.game.pendingTriggers || []).some(x => x.sourceId === reach2.instanceId));
+}
+
+section('"When you cast this spell, copy it for each time you\'ve cast your commander" (Fury Storm, Echo Storm)');
+{
+  const text = 'When you cast this spell, copy it for each time you\'ve cast your commander from the command zone this game. You may choose new targets for the copies.\nCreate a token that\'s a copy of target artifact.';
+  const t = base(), card = mk(t, 0, 'hand', SC('Echo Storm', 'Sorcery', text));
+  const def = t.game.cardDefinitions[card.definitionId];
+  const trs = castTriggers(t.game, t.P(0), card, def);
+  check('the game reads it as a cast trigger of the spell', trs.length === 1 && /copy it for each time/.test(trs[0].effect), JSON.stringify(trs));
+  const r = comp(trs[0].effect, 'Echo Storm');
+  check('the trigger compiles', r.supported && r.effects.some(e => e.kind === 'b116A-copy-commander' && e.retarget), JSON.stringify(r));
+  check('the spell part no longer carries the trigger sentence', comp(text, 'Echo Storm').effects.every(e => e.kind !== 'b116A-copy-commander'));
+  const stackObj = { id: 'sp1', kind: 'spell', controllerId: t.P(0).playerId, card, effects: [], effectBindings: {} };
+  t.P(0).commanders = [{ cardId: 'x', castCount: 2 }];
+  t.game.stack = [stackObj];
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: card.instanceId, eventStackId: 'sp1' });
+  check('commander cast twice: two copies (plus the original)', t.game.stack.length === 3 && t.game.stack.filter(x => x.isCopy).length === 2, String(t.game.stack.length));
+  const t2 = base(), c2 = mk(t2, 0, 'hand', SC('Echo Storm', 'Sorcery', text)); t2.P(0).commanders = [{ cardId: 'x', castCount: 0 }];
+  t2.game.stack = [{ id: 'sp2', kind: 'spell', controllerId: t2.P(0).playerId, card: c2, effects: [], effectBindings: {} }];
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: c2.instanceId, eventStackId: 'sp2' });
+  check('never cast from the command zone: no copies', t2.game.stack.length === 1);
 }
 done();

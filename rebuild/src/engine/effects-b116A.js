@@ -10,12 +10,14 @@ import { effectivePower, effectiveToughness } from './combat.js';
 
 const N = '(one|two|three|four|five|six|seven|eight|nine|ten|\\d+)';
 const SELF_RX = '(?:SELF|this (?:enchantment|creature|artifact|permanent|card))';
-export const QUICK_B116A = new RegExp(`^(?:you gain life equal to the excess damage dealt (?:to that (?:creature|permanent) )?this way|target creature gets [+-]X/[+-]X until end of turn, where X is the amount of life you gained this turn|it deals damage equal to the number of [a-z ]+ you control to target creature|counter that spell or ability|sacrifice that permanent|that player (?:adds|discards their hand)|${SELF_RX} deals \\w+ damage to the player or planeswalker that creature is attacking|double .{1,60}'s power and toughness until end of turn|that player draws \\w+ additional cards?|its controller sacrifices it at the beginning of the next end step|(?:SELF|this creature) can'?t be blocked by creatures with power \\w+ or less this turn|target creature's owner shuffles it into their library)`, 'i');
+export const QUICK_B116A = new RegExp(`^(?:copy it for each time you've cast your commander from the command zone this game|you gain life equal to the excess damage dealt (?:to that (?:creature|permanent) )?this way|target creature gets [+-]X/[+-]X until end of turn, where X is the amount of life you gained this turn|it deals damage equal to the number of [a-z ]+ you control to target creature|counter that spell or ability|sacrifice that permanent|that player (?:adds|discards their hand)|${SELF_RX} deals \\w+ damage to the player or planeswalker that creature is attacking|double .{1,60}'s power and toughness until end of turn|that player draws \\w+ additional cards?|its controller sacrifices it at the beginning of the next end step|(?:SELF|this creature) can'?t be blocked by creatures with power \\w+ or less this turn|target creature's owner shuffles it into their library)`, 'i');
 
 /** `prior` is the effects compiled so far in this text (to find what "it" is). */
 export function compileB116A(c, reqCount = 0, sourceName = 'This card', prior = []) {
   const t = String(c || '').trim().replace(/\.$/, '');
   let m;
+  // "When you cast this spell, copy it for each time you've cast your commander from the command zone this game." (Fury Storm, Echo Storm, Genesis Storm, Skull Storm)
+  if (/^copy it for each time you've cast your commander from the command zone this game$/i.test(t)) return { effects: [{ kind: 'b116A-copy-commander' }], requirements: [] };
   // "You gain life equal to the excess damage dealt this way." (Razor Rings): what the damage before it did beyond lethal (effects-b114.js excessB114).
   if (/^you gain life equal to the excess damage dealt (?:to that (?:creature|permanent) )?this way$/i.test(t) && prior.some(e => e && e.kind === 'damage'))
     return { effects: [{ kind: 'life', scope: 'you', amount: { kind: 'b114-excess' }, deltaSign: 1 }], requirements: [] };
@@ -103,6 +105,11 @@ export function lifeGainedB116A(game, controllerId) {
  *  whole text, so the spell must not try to resolve them (and a card whose trigger is unsupported still shows as by hand through the trigger). */
 export function stripGraveyardTriggerB116A(text) {
   const t = String(text ?? '');
-  if (!/return this card from your graveyard to your hand/i.test(t)) return text;
-  return t.split('\n').filter(line => !/^(?:When|Whenever|At the beginning of)\b[^\n]*\breturn this card from your graveyard to your hand\b[^\n]*$/i.test(line.trim())).join('\n');
+  if (!/return this card from your graveyard to your hand|copy it for each time you've cast your commander/i.test(t)) return text;
+  return t.split('\n').filter(line => !/^(?:When|Whenever|At the beginning of)\b[^\n]*\breturn this card from your graveyard to your hand\b[^\n]*$/i.test(line.trim()) && !/^When you cast this spell, copy it for each time you've cast your commander from the command zone this game\.(?: You may choose new targets for the copies\.)?$/i.test(line.trim())).join('\n');
+}
+/** How many times this player has cast their commander(s) from the command zone this game (transactions.js keeps castCount). */
+export function commanderCastsB116A(game, playerId) {
+  const p = (game.players || []).find(x => x.playerId === playerId);
+  return (p?.commanders || []).reduce((n, c) => n + Math.max(0, Number(c.castCount || 0)), 0);
 }

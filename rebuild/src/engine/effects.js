@@ -10,7 +10,7 @@ import { parseConditionB113, conditionHoldsB113, setSourceNameB113 } from './eff
 import { compileB115A, B115A_RX, prepPowerEachB115A, applyB115A } from './effects-b115A.js';   // b115A
 import { compileB115B, QUICK_B115B, applyB115B, thenBridgeB115B } from './effects-b115B.js';   // b115B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
-import { QUICK_B116A, compileB116A, attackedByB116A, applyDoublePtB116A, stackObjectTargetingB116A, lifeGainedB116A, stripGraveyardTriggerB116A } from './effects-b116A.js';   // b116A
+import { QUICK_B116A, compileB116A, attackedByB116A, applyDoublePtB116A, stackObjectTargetingB116A, lifeGainedB116A, stripGraveyardTriggerB116A, commanderCastsB116A } from './effects-b116A.js';   // b116A
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
 import { parseSubject, subjectMatches } from './trigger-subject.js';
 import { effectivePower, effectiveToughness, lifeFixed } from './combat.js';
@@ -725,6 +725,11 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const sid = stackObjectTargetingB116A(game, bindings);
       if (!sid) { notes.push('That spell or ability is no longer on the stack.'); continue; }
       bindings.__counterThat = sid; effect = { kind: 'counter-any', bind: '__counterThat' };
+    }
+    if (effect.kind === 'b116A-copy-commander' && !(bindings.skipEffects > 0)) {   // b116A: Fury Storm, Skull Storm: one copy per time the commander was cast from the command zone ("copy-stack" makes at least one)
+      const n = commanderCastsB116A(game, controllerId);
+      if (n < 1) { notes.push('The commander has not been cast from the command zone, so there are no copies.'); continue; }
+      effect = { kind: 'copy-stack', bind: 'eventStackId', soft: true, times: n, retarget: !!effect.retarget };
     }
     if (effect.kind === 'b116A-double-pt') { if (!(bindings.skipEffects > 0)) applyDoublePtB116A(game, effect, bindings, notes, resolveBoundId); else bindings.skipEffects--; continue; }   // b116A
     if (effect.kind === 'b115A-power-each' && !(bindings.skipEffects > 0)) { effect = prepPowerEachB115A(game, effect, bindings, notes, effectivePower); if (!effect) continue; }   // b115A: becomes an ordinary damage-each
@@ -4132,7 +4137,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
   // "You may choose new targets for the copy.": the copy asks its controller as it resolves.
   for (const x of [...merged.effects].filter(e => e.kind === 'retarget-flag')) {
     const at = merged.effects.indexOf(x);
-    for (const e of merged.effects.slice(0, at)) { if (e.kind === 'copy-stack') e.retarget = true; if (e.kind === 'delay') for (const x of e.effects || []) if (x.kind === 'copy-stack') x.retarget = true; }   // also the copy a delayed trigger will make
+    for (const e of merged.effects.slice(0, at)) { if (e.kind === 'copy-stack' || e.kind === 'b116A-copy-commander') e.retarget = true; if (e.kind === 'delay') for (const x of e.effects || []) if (x.kind === 'copy-stack') x.retarget = true; }   // also the copy a delayed trigger will make
     merged.effects.splice(at, 1);
   }
   // "If that creature would die this turn, exile it instead": it must be in place before the damage is dealt.
