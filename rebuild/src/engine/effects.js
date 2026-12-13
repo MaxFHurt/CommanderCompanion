@@ -14,6 +14,7 @@ import { compileB116C, compileWholeB116C, applyB116C, parseConditionB116C, condi
 import { compileB115B, QUICK_B115B, applyB115B, thenBridgeB115B } from './effects-b115B.js';   // b115B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
+import { QUICK_B118B, compileB118B, compilePriorB118B, compileMayElseB118B, applyB118B, amountB118B } from './effects-b118B.js';   // b118B
 import { QUICK_B117A, compileB117A, compileSeqB117A, compilePriorB117A, mvB117A, statB117A, condB117A, applyB117A } from './effects-b117A.js';   // b117A
 import { QUICK_B116A, compileB116A, attackedByB116A, applyDoublePtB116A, stackObjectTargetingB116A, lifeGainedB116A, stripGraveyardTriggerB116A, commanderCastsB116A } from './effects-b116A.js';   // b116A
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
@@ -386,6 +387,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
     return amount;
   if (amount == null)
     return 0;
+  if (typeof amount.kind === 'string' && amount.kind.startsWith('b118B-')) return amountB118B(game, controllerId, amount, bindings);   // b118B
   if (amount.kind === 'b117A-mv') return mvB117A(game, bindings[amount.bind]);   // b117A
   if (amount.kind === 'b117A-stat') return statB117A(game, bindings[amount.bind], amount.stat);   // b117A
   if (amount.kind === 'b116A-life-gained') return lifeGainedB116A(game, controllerId);   // b116A
@@ -887,6 +889,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b117A-')) { applyB117A(game, controllerId, effect, bindings, notes, (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings))); continue; }   // b117A (a skipped effect never gets here: the generic skip above)
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b117B-')) { applyB117B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, extra) => applyEffectsUnsafe(game, controllerId, fx, Object.assign(bindings, extra))); continue; }   // b117B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b118A-')) { applyB118A(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b118A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b118B-')) { applyB118B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings))); continue; }   // b118B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -1680,6 +1683,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       moveCard(game, targetId, effect.to, { controllerId: effect.controllerId || controllerId, position: effect.position || 'bottom', tapped: !!effect.tapped, onEvent: e => emit(bindings, e) });
       notes.push(`${n} moves to ${effect.to}.`);
       if (effect.to === 'exile') bindings.exiledCard = targetId;   // "the exiled card's toughness" (Scour the Desert)
+      if (effect.to === 'exile') bindings.lastMoved = [targetId];   // b118B: "You may play that card this turn" / "Until the end of your next turn, you may play that card" after exiling a card from a graveyard (permit-recent reads it)
       continue;
     }
     if (effect.kind === 'choose-color') {
@@ -2326,6 +2330,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const mA8 = QUICK_B118A.test(c) ? compileB118A(c, requirements.length, sourceName) : null; if (mA8) { effects.push(...mA8.effects); requirements.push(...mA8.requirements); return { effects, requirements, unsupported }; } }   // b118A
   { const mA7 = QUICK_B117A.test(c) ? compileB117A(c, requirements.length, sourceName) : null; if (mA7) { effects.push(...mA7.effects); requirements.push(...mA7.requirements); return { effects, requirements, unsupported }; } }   // b117A
   { const mA6 = QUICK_B116A.test(c) ? compileB116A(c, requirements.length, sourceName, effects) : null; if (mA6) { effects.push(...mA6.effects); requirements.push(...mA6.requirements); return { effects, requirements, unsupported }; } }
+  { const mB8 = QUICK_B118B.test(c) ? compileB118B(c, requirements.length, sourceName) : null; if (mB8) { effects.push(...mB8.effects); requirements.push(...mB8.requirements); return { effects, requirements, unsupported }; } }   // b118B
   { const mB7 = QUICK_B117B.test(c) ? compileB117B(c, requirements.length, sourceName, effects) : null; if (mB7) { effects.push(...mB7.effects); requirements.push(...mB7.requirements); return { effects, requirements, unsupported }; } }   // b117B
   { const mi = /that many|^put (?:it|this card) (?:on the bottom|into its owner's library third)|^add (?:two|three) mana /i.test(c) ? compileMiscB114(c, requirements.length) : null; if (mi) { effects.push(...mi.effects); requirements.push(...mi.requirements); return { effects, requirements, unsupported }; } }
   // Draw.
@@ -3657,7 +3662,7 @@ function compileEffectTextUncached(text, opts = {}) {
   try { return compileEffectTextUncachedInner(text, opts); } finally { COMPILE_DEPTH--; setSourceNameB113(was); }
 }
 function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGuidedFallback = false } = {}) {
-  const text = stripGraveyardTriggerB116A(text0);   // b116A: an instant's "Whenever …, return this card from your graveyard" line is a trigger (read from the whole card), not part of the spell
+  const text = stripGraveyardTriggerB116A(String(text0 ?? '').replace(/^\s*(?:Devoid|Changeling)(?:\s*\([^)\n]*\))?\s*\n/i, ''));   // b118B: a spell's first line "Devoid (This card has no color.)" is not an effect   // b116A: an instant's "Whenever …, return this card from your graveyard" line is a trigger (read from the whole card), not part of the spell
   const vote = compileVote(cleanOracle(text), sourceName, allowGuidedFallback);
   if (vote) return vote;
   { const w7 = compileWholeB117B(cleanOracle(text), sourceName) || compileWholeHandDiffB117B(cleanOracle(text)); if (w7) return { effects: w7.effects, requirements: w7.requirements, unsupported: [], supported: true }; }   // b117B: two sentences that need each other
@@ -3689,7 +3694,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
       clause = dm[3].charAt(0).toUpperCase() + dm[3].slice(1);
     }
     // Pact of Negation: "pay {3}{U}{U}. If you don't, you lose the game." — paying is the player's choice; not paying does the rest.
-    const payOr = clause.match(/^pay ((?:\{[^}]+\})+)\.?$/i);
+    const payOr = clause.match(/^(?:you may )?pay ((?:\{[^}]+\})+)\.?$/i);   // b118B: "You may pay {B}. If you don't, …" (Yawgmoth Demon)
     const ifNotPaid = payOr && String(clauses[clauseIndex + 1] || '').match(/^If you don'?t,?\s*(.+)$/i);
     if (ifNotPaid) {
       const inner = compileEffectText(ifNotPaid[1].charAt(0).toUpperCase() + ifNotPaid[1].slice(1), { sourceName });
@@ -3889,6 +3894,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     }
     // "You may pay {4}. If you do, untap this artifact." (Mana Vault, Mentor of the Meek): the controller is asked to pay
     // as it resolves (ops.js); "You may sacrifice another creature. If you do, …": a yes/no choice, then both or neither.
+    { const mE = compileMayElseB118B(clause, clauses[clauseIndex + 1], sourceName, `mayDo${parts.length}`); if (mE) { parts.push(mE); skipNextClause = true; continue; } }   // b118B: "You may sacrifice an artifact. If you don't, …"
     const nextDo = clauses[clauses.indexOf(clause) + 1]?.match(/^(?:If|When) you do,?\s*(.+)$/i);
     const lifePay = nextDo && clause.match(/^(?:Then )?you may pay (\d+|one|two|three|four|five) life\.?$/i);
     if (lifePay) {
@@ -4123,7 +4129,8 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
         continue;
       }
     }
-    { const p8 = compilePriorB118A(clause, parts); if (p8) { parts.push(p8); continue; } }   // b118A: "If you cast a spell this way, you may spend mana as though it were mana of any color"
+    { const p8a = compilePriorB118A(clause, parts); if (p8a) { parts.push(p8a); continue; } }   // b118A: "If you cast a spell this way, you may spend mana as though it were mana of any color"
+    { const p8 = compilePriorB118B(clause, parts, sourceName, c => bridgePronoun(c, parts, sourceName)); if (p8) { parts.push(p8); continue; } }   // b118B
     { const p7 = compilePriorB117A(clause, parts, sourceName); if (p7) { parts.push(p7); continue; } }   // b117A: "Create X tokens, where X is that creature's mana value"
     const bridged = bridgePronoun(clause, parts, sourceName);
     if (bridged) { parts.push(bridged); continue; }
