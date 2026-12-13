@@ -844,11 +844,11 @@ function upPanel(d, A, mode) {
       const P0 = powerOf(d, evalFor(d)),
         reach = P0.pw != null ? spendReach(d, [...PLAN].map(L => tierPick(L, 'apex')).filter(Boolean), P0) : null;
       h +=
-        '<div class="tip good spendplan" id="spend-plan" style="display:block"><b><small>Your $' + US.spend + ' plan</small>' +
+        '<div class="tip good spendplan" id="spend-plan" style="display:block"><b><small>Your $' + US.spend + ' plan ' + explainBtn('spend') + '</small>' +
         (PLAN.size
           ? PLAN.size + ' upgrade' + (PLAN.size === 1 ? '' : 's') + ' for $' + planCost.toFixed(2) +
             (reach != null ? ': power ' + Math.round(P0.pw) + ' → about ' + Math.round(reach) : '') + '</b>' +
-            '<p class="note" style="margin:4px 0 0">The most power your $' + US.spend + ' buys, best value first. They are listed first below.</p>' +
+            '<p class="note" style="margin:4px 0 0">Listed first below.</p>' +
             '<div class="row" style="margin-top:8px"><button class="btn pri sm" data-act="spend-apply">Apply these ' + PLAN.size + ' upgrade' + (PLAN.size === 1 ? '' : 's') + '</button></div>'
           : 'No upgrade fits $' + US.spend + '.</b><p class="note" style="margin:4px 0 0">Raise the amount with the slider above.</p>') +
         '</div>';

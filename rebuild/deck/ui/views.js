@@ -713,7 +713,6 @@ function aimPanel(d, ctx) {
     }
     h += '</div>';
   }
-  if (!S.bsec || !('mech' in S.bsec)) (S.bsec || (S.bsec = {})).mech = true; // the mechanics start open: they are what you change most
   h += bsec(
     'mech',
     'Mechanics, in priority order',
@@ -1899,24 +1898,27 @@ function upSetPricePos(max) {
 function upSetHtml(d) {
   const u = typeof upSetOf === 'function' && upSetOf(d);
   if (!u || d.format !== 'commander' || (d.plan && d.plan.length)) return '';
-  const cmdN = esc((d.commander || 'this commander').split(',')[0]),
-    pos = upSetPricePos(u.max),
+  const pos = upSetPricePos(u.max),
     spos = u.spend == null ? UPSET_SPEND.length - 1 : Math.max(0, UPSET_SPEND.findIndex(v => v != null && v >= u.spend)),
     def = typeof UPSET_DEF !== 'undefined' && u.pop === UPSET_DEF.pop && u.theme === UPSET_DEF.theme && u.max == null && u.spend == null,
+    // compact (fits an iPad with the other sections folded): the label and its value on one line, the slider under it; what
+    // each one does is in the ? pop-up, and the note only when the setting is not the default
     slider = (id, label, val, max, text, note) =>
-      '<div class="upset-row"><label class="lab" for="' + id + '">' + label + '</label>' +
-      '<div class="row"><input type="range" id="' + id + '" min="0" max="' + max + '" step="1" value="' + val + '" aria-valuetext="' + esc(text) + '" style="flex:1;accent-color:var(--pal-primary)">' +
+      '<div class="upset-row"><div class="row" style="justify-content:space-between;gap:6px"><label class="lab" for="' + id + '" style="margin:0">' + label + '</label>' +
       '<output for="' + id + '" class="upset-val">' + esc(text) + '</output></div>' +
-      '<p class="note" style="margin:0">' + note + '</p></div>';
+      '<input type="range" id="' + id + '" min="0" max="' + max + '" step="1" value="' + val + '" aria-valuetext="' + esc(text) + '" style="width:100%;accent-color:var(--pal-primary)">' +
+      (note ? '<p class="note" style="margin:0">' + note + '</p>' : '') + '</div>';
+  // short (owner, 12 Dec: "All panels are to be simplified with each function having deeper explanation in a pop up"): one line
+  // under each slider, the rest behind the ? button (ui/upgrades.js EXPLAIN.upset)
   return (
-    '<div class="grp upset" id="upset" role="group" aria-label="Upgrade settings"><span class="lab" style="font-size:1.05em">Upgrade settings</span>' +
-    '<p class="note" style="margin:0">Upgrades come from every card in your colours and are measured against one fixed Apex build for ' + cmdN + '. These sliders are the only settings for them.</p>' +
+    '<div class="grp upset" id="upset" role="group" aria-label="Upgrade settings"><div class="row" style="gap:6px"><span class="lab" style="font-size:1.05em;margin:0">Upgrade settings</span>' +
+    (typeof explainBtn === 'function' ? explainBtn('upset') : '') + '</div>' +
     slider('upset-spend', 'How much you want to spend', spos, UPSET_SPEND.length - 1, u.spend == null ? 'No limit' : '$' + u.spend,
-      u.spend == null ? 'Every upgrade is listed, biggest first.' : 'The upgrades below are the most power your $' + u.spend + ' can buy (most power per dollar first). Cards you own are free.') +
+      u.spend == null ? '' : 'Most power for $' + u.spend + ' first.') +
     slider('upset-max', 'Most a new card may cost', pos, UPSET_PRICES.length - 1, u.max == null ? 'Any price' : 'Up to $' + u.max,
-      u.max == null ? 'No price limit: the strongest card for each slot is suggested.' : 'Each suggested card costs $' + u.max + ' or less (cards you own are always allowed). The deck’s own cost never limits upgrades.') +
+      u.max == null ? '' : 'Cards you own always count.') +
     slider('upset-theme', 'Stay on theme', u.theme, 4, UPSET_THEME_LAB[u.theme],
-      u.theme === 4 ? 'Only cards that fit the deck’s theme (its franchise, creature types and plans).' : u.theme === 0 ? 'The theme doesn’t count: any card can win a slot.' : 'Cards that fit the deck’s themes count for more; stronger cards can still win.') +
+      u.theme === 4 ? 'Only cards that fit the deck’s plan.' : u.theme === 0 ? 'Strongest cards, theme ignored.' : '') +
     (def ? '' : '<div class="row"><button class="btn sm" data-act="upset-reset">Reset to defaults</button></div>') +
     '</div>'
   );
@@ -1959,6 +1961,6 @@ function openDeckRegen() {
     esc(d.name) +
     '</small><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
     '<p class="note" style="margin:0"><b>Every card is chosen again</b> from the settings on the left (commander, mechanics, filters, colours). The new deck opens as a new, unsaved deck; <b>this deck stays exactly as it is</b> and you can come back to it. Cards you locked are kept.</p>' +
-    '<div class="row"><button class="btn pri" data-act="build-gen">Yes, regenerate the whole deck</button><button class="btn" data-act="close">Cancel</button></div></div>';
+    '<div class="row"><button class="btn pri" data-act="deck-regen-go">Yes, regenerate the whole deck</button><button class="btn" data-act="close">Cancel</button></div></div>';
   $('#modal').hidden = false;
 }

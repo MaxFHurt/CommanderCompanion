@@ -550,6 +550,9 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'regen':
       openRegen();
       return;
+    case 'deck-regen-go': // the Regenerate whole deck warning was the question: build at once (no second confirm)
+      $('#modal').hidden = true;
+      return handleAct('build-gen', v, n);
     case 'deck-regen':
       openDeckRegen();
       return;
@@ -2032,6 +2035,39 @@ function handleAct(act, v, n, pArg, cutArg) {
       } else openFixSoon([v]);
       return;
     }
+    case 'h-guide': // every card that fixes one health alert, and other ways around it (owner, 12 Dec)
+      openHealthGuide(v);
+      return;
+    case 'guide-cut':
+      if (S.guide) {
+        S.guide.cut = n;
+        document.querySelectorAll('#modal [data-act="guide-cut"]').forEach(b => b.classList.toggle('gold', b.dataset.n === n));
+      }
+      return;
+    case 'guide-swap': {
+      const g = S.guide;
+      if (!d || !g || !g.cut) return;
+      if (fixApply(d, [{cut: g.cut, add: n, q: 1}])) toast('Swapped ' + g.cut + ' for ' + n + ' (' + g.key + ').');
+      render();
+      setTimeout(() => {
+        const H = deckHealth(d, analyze(d), evalFor(d)).find(x => x.k === g.key);
+        if (H && H.s !== 'good') openHealthGuide(g.key);
+        else {
+          toast(g.key + ' is fixed.');
+          openDeckPop('health');
+        }
+      }, 0);
+      return;
+    }
+    case 'guide-back':
+      openDeckPop('health');
+      return;
+    case 'explain':
+      openExplain(v);
+      return;
+    case 'explain-back':
+      openDeckPop();
+      return;
     case 'h-ignore':
       if (!d) return;
       if (S.deckPop && !$('#modal').hidden && !S.fixKeys) setTimeout(() => openDeckPop('health'), 0);

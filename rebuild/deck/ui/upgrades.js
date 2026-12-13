@@ -2474,7 +2474,7 @@ function scoreHtml(d, A) {
       return P.pw != null
         ? '<div class="grp"><span class="lab">Power ' +
             Math.round(P.pw) +
-            ' · what makes it up</span><p class="note" style="margin:0">Power places the deck score (' +
+            ' · what makes it up ' + explainBtn('power') + '</span><p class="note" style="margin:0">Power places the deck score (' +
             e.exact.toFixed(1) +
             ') between this plan’s Budget build (' +
             P.lo.toFixed(1) +
@@ -2736,12 +2736,10 @@ function statsHtml(d, A, R, mode) {
     pw != null
       ? '<p class="note" style="margin:0">Power <b>' +
             Math.round(pwr) +
-            '</b>, that is ' +
-            Math.round(pwr) +
-            '% of this deck’s Apex build (deck score ' +
-            e.total +
+            '</b> of 100 ' + explainBtn('power') + ': 0 is the Budget build for this commander, 100 its Apex build (deck score ' +
+            e.exact.toFixed(1) +
             ' of ' +
-            Math.round(T0.apex) +
+            T0.apex.toFixed(1) +
             '). The best all-under-$3 build reaches ' +
             Math.round(pctOf(T0.budget)) +
             ', all-under-$12 ' +
@@ -3046,7 +3044,7 @@ function popHealthHtml(H, ign, fixable, lead) {
   // info alerts (Interaction) are not problems: they go with the healthy ones
   const good = H.filter(x => (x.s === 'good' || x.s === 'info') && !ign.has(x.k));
   return (
-    '<h3 class="pop-h">Health</h3>' +
+    '<h3 class="pop-h">Health ' + explainBtn('health') + '</h3>' +
     (lead || '') +
     (healthFixHtml(H.filter(x => x.s !== 'info'), ign, fixable, true) || '<p class="note" style="margin:0">Nothing needs attention.</p>') +
     (good.length
@@ -3066,7 +3064,7 @@ function healthFixHtml(H, ign, fixable, why) {
     '<div class="hsec ' + x.s + '"><div class="row" style="gap:6px"><span class="hi ' + x.s + '" style="flex:1;min-width:0"><i></i><b>' +
     x.k + '</b> ' + esc(x.t) + '</span>' +
     (!FIX_OF[x.k] && x.k === 'Legal' && /open slot/.test(x.t) ? '<button class="btn pri sm" data-act="tab" data-v="up">Fill slots</button>' : '') +
-    (FIX_OF[x.k] && why ? '<button class="btn sm" data-act="h-fix" data-v="' + esc(x.k) + '">More options</button>' : '') +
+    (FIX_OF[x.k] && why ? '<button class="btn pri sm" data-act="h-guide" data-v="' + esc(x.k) + '">See every fix</button>' : '') +
     '<button class="btn sm" data-act="h-ignore" data-v="' + esc(x.k) + '">Ignore</button></div>' +
     (why && FIX_OF[x.k] && FIX_WHY[FIX_OF[x.k]] ? '<small class="why">' + FIX_WHY[FIX_OF[x.k]] + '</small>' : '') +
     (FIX_OF[x.k]
@@ -3791,4 +3789,210 @@ function fixApply(d, list) {
     }
   });
   return k;
+}
+// Deck health as a formula (owner, 12 Dec: "When a player has a deficiency in a deck you should offer intelligent feedback ...
+// show them all the cards that remedy this for this deck ... Each item should have a very detailed fix with several options or
+// ways to work around the issue. Smart deck stabilization like it's a formula"). For one alert: what is short and by how much,
+// the fix as a rule (take out one of these, put in one of these), every card in the deck's colours that does the job grouped by
+// how easy it is to get (cards you own, under $2, under $10, any price; a low price usually means many printings, so the card is
+// easy to find), each with a Swap button, and other ways around the problem when no card fits.
+const FIX_GOAL = {ramp: 'ramp', draw: 'card draw', removal: 'removal', wipe: 'board wipes', landsUp: 'lands', mana: 'dual lands', curve: 'cheap spells', wins: 'ways to win'};
+const FIX_ALT = {
+  wipe: [
+    'Play two more single-target removal spells instead: you answer threats one at a time rather than all at once.',
+    'Count “each creature gets −X/−X”, mass bounce (return all creatures) and sacrifice-each-player effects: they work like wipes.',
+    'Protection buys the same turns: Heroic Intervention, Teferi’s Protection, Fog effects and blockers that stop an attack.',
+    'Keep a few threats in hand instead of all on the board, so others’ wipes cost you less and you need fewer of your own.'
+  ],
+  removal: [
+    'Counterspells answer a threat before it lands (blue decks).',
+    'Creatures with “when this enters, destroy / exile / return target …” remove a threat and stay as a body.',
+    'Fight and bite effects (green) use your creatures as removal.',
+    'Board wipes cover several threats at once when you are behind.'
+  ],
+  draw: [
+    'Cards that draw every turn (engines) are worth more than one-off draw spells.',
+    'Card advantage counts too: cards that make two creatures, return cards from the graveyard, or let you play cards from the top of your library.',
+    'A commander that draws or makes value each turn can stand in for two or three draw spells.',
+    'Lower the curve: cheaper cards mean you run out of things to do later.'
+  ],
+  ramp: [
+    'Mana rocks (artifacts that tap for mana) work in every colour; two-mana rocks are the usual choice.',
+    'Land search spells (green) also fix your colours.',
+    'Play one or two more lands instead: slower, but it never misses.',
+    'Lower the curve: a deck of cheaper cards needs less ramp.'
+  ],
+  landsUp: [
+    'Take out your most expensive spell for a land: missing land drops loses more games than one big spell wins.',
+    'Cheap card draw (one or two mana) helps you find lands.',
+    'Ramp that searches for lands counts as half a land each.'
+  ],
+  mana: [
+    'Lands that make two or more of your colours and enter untapped fix the most.',
+    'Swap a basic of your most common colour for a basic of the colour you are short of.',
+    'Mana rocks that make any colour (Arcane Signet, Commander’s Sphere) fix colours too.',
+    'Fewer cards that need two pips of one colour (like {W}{W}) make the mana easier.'
+  ],
+  curve: [
+    'Take out your two most expensive spells that don’t win the game or do a job the deck is short of.',
+    'More ramp lets the deck cast its expensive cards on time instead.',
+    'Cards with a cheap mode (cycling, adventure, kicker) count as cheap.'
+  ],
+  wins: [
+    'Big creatures with evasion (flying, trample) or effects that pump your whole team end games.',
+    'Cards that drain each opponent add up over several turns.',
+    'Two-card combos win at once; ask the card search for combos with your commander.',
+    'Commander damage counts: equipment and auras on a strong commander.'
+  ]
+};
+// the cards that do the job, in the deck's colours, not in the deck
+function fixPool(d, kind) {
+  const ctx = ctxOf(d),
+    inDeck = new Set(d.cards.map(e => keyOf(e.n)).concat([keyOf(d.commander)], d.partner ? [keyOf(d.partner)] : [])),
+    dis = new Set((d.dismissed || []).map(keyOf)),
+    ok = c => c && !inDeck.has(c._k) && !dis.has(c._k) && legalIn(c, 'commander') && c.ci.every(z => ctx.ident.includes(z)) && (!d.sets || !d.setsMust || inSets(c, d)),
+    cols = c => [...landColors(c)].filter(z => ctx.ident.includes(z)).length,
+    job =
+      kind === 'landsUp'
+        ? c => tags(c).land && !isBasic(c.n) && cols(c) >= 1
+        : kind === 'mana'
+          ? c => tags(c).land && cols(c) >= 2 && landSpeed(c) !== 'tapped'
+          : kind === 'curve'
+            ? c => !tags(c).land && c.cmc <= 2 && ['ramp', 'draw', 'removal', 'wipe'].some(r => tags(c).roles.has(r))
+            : kind === 'wins'
+              ? c => !tags(c).land && isFinisher(c)
+              : c => !tags(c).land && tags(c).roles.has(kind);
+  const S0 = typeof strengthOn === 'function' && strengthOn(d),
+    val = c => (S0 ? strValue(c, d, false) : baseScore(c, d, ctx).s),
+    // well-played cards only (EDHREC rank or this commander's play rate), so the list holds real options, not every printed card
+    edh = c => {
+      const e = ctx.edh && edhOf(ctx.edh.map, c);
+      return (e && e.inc >= 0.02) || (c.r && c.r < 8000);
+    };
+  return LIB.filter(c => ok(c) && job(c) && edh(c))
+    .map(c => ({c, v: val(c)}))
+    .sort((a, b) => b.v - a.v);
+}
+// the cards the deck can best spare for this fix: the weakest spells that do no job the deck is short of (lands for land fixes)
+function fixCuts(d, kind) {
+  const A = analyze(d),
+    T = A.T,
+    short = j => (A.roles[j] || 0) <= (T[j] || 0),
+    S0 = typeof strengthOn === 'function' && strengthOn(d),
+    val = c => (S0 ? strValue(c, d, false) : baseScore(c, d, ctxOf(d)).s),
+    lands = kind === 'mana';
+  return d.cards
+    .map(e => ({e, c: find(e.n)}))
+    .filter(x => x.c && !x.e.l && (lands ? tags(x.c).land && (landSpeed(x.c) === 'tapped' || isBasic(x.c.n)) : !tags(x.c).land))
+    .filter(x => lands || ![...tags(x.c).roles].some(r => ['ramp', 'draw', 'removal', 'wipe'].includes(r) && (r === kind || short(r))))
+    .filter(x => kind !== 'curve' || x.c.cmc >= 5)
+    .map(x => ({n: x.e.n, v: val(x.c) - (lands && landSpeed(x.c) === 'tapped' ? 5 : 0)}))
+    .sort((a, b) => a.v - b.v)
+    .slice(0, 6)
+    .map(x => x.n);
+}
+// how far the deck is from the target, in words and as a count
+function fixNeed(d, key, kind) {
+  const A = analyze(d),
+    T = A.T;
+  if (['ramp', 'draw', 'removal', 'wipe'].includes(kind)) {
+    const have = A.roles[kind] || 0,
+      want = T[kind] || 0;
+    return {n: Math.max(1, want - have), t: 'You have ' + have + ' ' + FIX_GOAL[kind] + ' card' + (have === 1 ? '' : 's') + '; decks like this run ' + want + ' or more.'};
+  }
+  if (kind === 'landsUp') return {n: Math.max(1, T.lands - A.lands), t: 'You have ' + A.lands + ' lands; this deck wants ' + T.lands + '.'};
+  if (kind === 'curve') return {n: 2, t: 'The average mana value of your spells is ' + A.avg.toFixed(2) + '; under 3.3 plays smoothly.'};
+  const H = (deckHealth(d, A, evalFor(d)) || []).find(x => x.k === key);
+  return {n: kind === 'wins' ? 2 : 1, t: H ? key + ': ' + H.t + '.' : ''};
+}
+const GUIDE_TIERS = [
+  {k: 'own', lab: 'Cards you own', note: 'Free: already in your collection.'},
+  {k: 'cheap', lab: 'Under $2', note: 'Cheap and easy to find: cards at this price are usually printed often.'},
+  {k: 'mid', lab: '$2 to $10', note: 'Good value.'},
+  {k: 'top', lab: 'Over $10', note: 'The strongest choices; worth it only if you plan to keep the deck long.'}
+];
+function openHealthGuide(key) {
+  const d = cur();
+  if (!d || !FIX_OF[key]) return;
+  let kind = FIX_OF[key];
+  if (kind === 'mana' && ctxOf(d).ident.length < 2) kind = 'landsUp';
+  if (key === 'Lands') {
+    const A0 = analyze(d);
+    if (A0.lands > A0.T.lands) return openFixSoon([key]); // too many lands: the Fix menu swaps lands out
+  }
+  const own = ownSet(),
+    P = fixPool(d, kind),
+    cuts = fixCuts(d, kind),
+    need = fixNeed(d, key, kind),
+    tierOfC = c => (own.has(c._n) ? 'own' : c.p == null ? 'top' : c.p < 2 ? 'cheap' : c.p <= 10 ? 'mid' : 'top'),
+    G = {};
+  P.forEach(x => (G[tierOfC(x.c)] = G[tierOfC(x.c)] || []).push(x.c));
+  S.guide = {key, cut: cuts[0] || null, cuts};
+  // the first cards of each group show what they do for this deck's power, swapped for the card to take out
+  const gain = (c, i) => {
+    if (i >= 6 || !cuts[0] || typeof powGain !== 'function' || !(typeof strengthOn === 'function' && strengthOn(d))) return '';
+    try {
+      const g = powGain(d, cuts[0], c.n, 1);
+      return g == null ? '' : ' ' + strChip(g);
+    } catch (e) {
+      return '';
+    }
+  };
+  const row = (c, i) =>
+    '<div class="gopt"><button class="lnk" data-act="card" data-n="' + esc(c.n) + '"><b>' + esc(c.n) + '</b>' + gain(c, i) + '</button>' +
+    '<em>' + (own.has(c._n) ? 'owned' : money(c)) + '</em>' +
+    (cuts.length ? '<button class="btn sm" data-act="guide-swap" data-n="' + esc(c.n) + '">Swap in</button>' : '') +
+    '</div>';
+  const group = t => {
+    const L = G[t.k] || [];
+    if (!L.length) return '';
+    return (
+      '<div class="grp gtier"><span class="lab">' + t.lab + ' · ' + L.length + '</span><small class="note">' + t.note + '</small>' +
+      L.slice(0, 6).map(row).join('') +
+      (L.length > 6 ? '<details><summary>Show ' + (Math.min(L.length, 60) - 6) + ' more</summary>' + L.slice(6, 60).map((c, i) => row(c, i + 6)).join('') + '</details>' : '') +
+      '</div>'
+    );
+  };
+  const cutTxt = cuts.length
+    ? '<p class="note" style="margin:4px 0 0">Take out, weakest first: ' +
+      cuts.map((n, i) => '<button class="chip' + (i === 0 ? ' gold' : '') + '" data-act="guide-cut" data-n="' + esc(n) + '">' + esc(n) + '</button>').join(' ') +
+      '<br>Swap in replaces the highlighted card; tap another to choose it.</p>'
+    : '<p class="note" style="margin:4px 0 0">Every card in the deck already does a job it is short of, so add these in place of a card you like least.</p>';
+  $('#modal').innerHTML =
+    '<div class="panel deckpop guide" role="dialog" aria-label="Fix ' + esc(key) + '"><div class="ph"><h2>Fix: ' + esc(key) + '</h2>' +
+    '<button class="ico" data-act="close" aria-label="Close">×</button></div><div class="scroll">' +
+    '<div class="tip warn" style="display:block"><b>' + esc(need.t) + '</b>' +
+    '<p class="note" style="margin:4px 0 0">The fix: add ' + need.n + ' ' + (FIX_GOAL[kind] || 'card') + (need.n === 1 ? ' card' : ' cards') + ', each in place of a card the deck can spare. ' + (FIX_WHY[kind] || '') + '</p>' +
+    cutTxt + '</div>' +
+    (P.length
+      ? '<p class="note">' + P.length + ' card' + (P.length === 1 ? '' : 's') + ' in your colours do this job. Any of them works; the strongest for this deck come first in each group.</p>' +
+        GUIDE_TIERS.map(group).join('')
+      : '<p class="note">No card in your colours does this job.</p>') +
+    '<div class="grp"><span class="lab">Other ways around it</span><ul class="galt">' +
+    (FIX_ALT[kind] || []).map(t => '<li>' + esc(t) + '</li>').join('') +
+    '</ul></div>' +
+    '<div class="row"><button class="btn" data-act="guide-back">Back to Health</button></div>' +
+    '</div></div>';
+  $('#modal').hidden = false;
+}
+// short panels, the deeper explanation one tap away (owner, 12 Dec: "each function having deeper explanation in a pop up")
+const EXPLAIN = {
+  power: ['Power', 'Power places your deck between two builds made for this commander and its plan: the Budget build as the generator makes it (power 0) and the Apex build, the strongest build we know at any price (power 100). The Apex build is the same whatever price level or settings you choose, so the number only moves when your cards change. Power can read 0 for a deck below the Budget build; every upgrade still raises the deck score underneath.'],
+  upset: ['Upgrade settings', 'These sliders only change which upgrades are suggested, never the deck itself or how it is scored. How much you want to spend: the upgrades that buy the most power for that amount are listed first, with one button to make them all. Most a new card may cost: no suggestion costs more (cards you own always count as free). Stay on theme: from “strongest cards” (left) to “only cards that fit the deck’s plan” (right). Change a slider and the list updates; nothing in your deck changes until you press Swap or Apply.'],
+  spend: ['Spend plan', 'Every suggested upgrade is ranked by how much power it adds for each dollar it costs (a card you own costs nothing). The plan takes them in that order while they fit your amount, so it is the most power your money buys. “Apply these upgrades” makes exactly those swaps; you can also make them one at a time from the list.'],
+  health: ['Health', 'Health checks the jobs every Commander deck needs: enough lands, ramp, card draw, removal and board wipes, a playable curve, mana that makes your colours on time, and ways to win. Red means well short, yellow a little short. “See every fix” lists all the cards in your colours that solve it, the ones you own first and then the cheapest, plus other ways around the problem.']
+};
+function explainBtn(k) {
+  return '<button class="ico explain" data-act="explain" data-v="' + k + '" aria-label="What is ' + esc(EXPLAIN[k][0]) + '?" title="What is this?">?</button>';
+}
+function openExplain(k) {
+  const x = EXPLAIN[k];
+  if (!x) return;
+  const back = !$('#modal').hidden && S.deckPop ? '<button class="btn" data-act="explain-back">Back</button>' : '';
+  S.explainBack = !!back;
+  $('#modal').innerHTML =
+    '<div class="panel" role="dialog" aria-label="' + esc(x[0]) + '"><div class="ph"><h2>' + esc(x[0]) + '</h2>' +
+    '<button class="ico" data-act="close" aria-label="Close">×</button></div><div class="scroll"><p>' + esc(x[1]) + '</p>' +
+    '<div class="row">' + (back || '<button class="btn pri" data-act="close">Got it</button>') + '</div></div></div>';
+  $('#modal').hidden = false;
 }
