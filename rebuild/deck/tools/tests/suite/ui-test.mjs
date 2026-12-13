@@ -2185,7 +2185,7 @@ if (RUN('UI-TYPE-02')) { try { if (SHARD) await RESET();
 // past the screen's edge: icons only when the labels don't fit.
 if (RUN('UI-PROF-01')) { try { if (SHARD) await RESET();
   const r = await page.evaluate(() => { const out = {}; S.view = 'profile'; S.open = false; render(); const m = $('#main').textContent;
-    out.clean = !/Upgrade engine|Card database|Saved decks/.test(m) && !!document.querySelector('#p-name') && /Backup file/.test(m);
+    out.clean = !/Upgrade engine|Card database|Saved decks/.test(m) && !!document.querySelector('#p-name') && /Your save/.test(m);
     document.querySelector('[data-act="settings"]').click(); const pop = $('#settings-pop');
     out.pop = !!pop && !$('#modal').hidden && /Upgrade engine/.test(pop.textContent) && /Card database/.test(pop.textContent) && !!pop.querySelector('[data-act="engine-mode"]') && !!pop.querySelector('#db-file');
     render(); out.redrawn = !!$('#settings-pop') && !$('#modal').hidden;
@@ -2416,7 +2416,7 @@ const nav11 = await page.evaluate(() => { const out = {}; $('#modal').hidden = t
   out.more = !!pop && !$('#modal').hidden && ['dup-deck', 'share-open', 'cmp-open', 'hist-open', 'del-deck'].every(a => pop.querySelector('[data-act="' + a + '"][data-v="' + d.id + '"]'));
   pop.querySelector('[data-act="close"]').click(); out.closed = $('#modal').hidden;
   S.view = 'profile'; S.open = false; render(); const m = $('#main').textContent;
-  out.profile = /Profile & Backups/.test(m) && /Backup file/.test(m) && /Deck Builder settings/.test(m) && !!document.querySelector('[data-act="cc-profile"]');
+  out.profile = /Profile & Backups/.test(m) && /Your save/.test(m) && /Deck Builder settings/.test(m) && !!document.querySelector('[data-act="cc-profile"]');
   handleAct('open-deck', d.id, 'buy'); render(); out.toBuyTab = S.view === 'decks' && S.open && S.tab === 'buy' && !!document.querySelector('.pane [data-act="nav"][data-v="buy"]');
   S.tab = 'list'; S.view = 'decks'; S.open = false; render(); return out; });
 T('UI-V4-NAV-01', 'V4 Phase 11: top bar names match the app home; the old Deck Builder home opens My Decks (with How it works); deck bar keeps Test Deck, the rest in More; Profile & Backups with Deck Builder settings; Buy List opens a deck’s Buy List tab', Object.values(nav11).every(Boolean), JSON.stringify(nav11));

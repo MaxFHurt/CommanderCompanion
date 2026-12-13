@@ -389,11 +389,6 @@ function viewDecks() {
           '">Discard</button></div></div>'
       )
       .join('') +
-    (P.decks.some(d => !d.example) && Date.now() - lastBackup() > 7 * 864e5
-      ? '<p class="note" style="margin:0">' +
-        (lastBackup() ? 'Your last backup file is over a week old.' : 'These decks are only stored in this browser.') +
-        ' <button class="btn sm" data-act="backup-save">Save backup file</button></p>'
-      : '') +
     (tiles
       ? '<p class="note" style="margin:0">Tap a deck to edit it and see its upgrade paths.</p><div class="tiles">' +
         tiles +

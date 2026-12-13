@@ -76,6 +76,22 @@ export async function sendCode(email, { create = true } = {}) {
   }
 }
 
+// Sign in with Apple or Google (owner, 13 Dec: "tie this into Apple or Google login"): Supabase OAuth. A provider shows only
+// once it is switched on in Supabase (GET /auth/v1/settings), so a button never leads nowhere. The provider sends the
+// player back with the tokens in the address (?auth=1#access_token=...), which readAuthReturn / acceptAuthReturn take.
+let providerList = null;
+export function signInProviders() {
+  providerList ||= call('/auth/v1/settings', { method: 'GET' })
+    .then(s => ['apple', 'google'].filter(p => s?.external?.[p]))
+    .catch(() => { providerList = null; return []; });
+  return providerList;
+}
+export function startProviderSignIn(provider) {
+  write(PENDING_KEY, { provider, at: Date.now() });
+  const back = location.origin + location.pathname + '?auth=1';
+  location.assign(`${SUPABASE_URL}/auth/v1/authorize?provider=${encodeURIComponent(provider)}&redirect_to=${encodeURIComponent(back)}`);
+}
+
 /** Check the emailed code; keeps the session on this device. */
 export async function verifyCode(email, code) {
   let data;
@@ -241,7 +257,7 @@ export function readAuthReturn() {
 /** Keep the session a sign-in link brought. */
 export async function acceptAuthReturn(ret) {
   const user = await call('/auth/v1/user', { method: 'GET', token: ret.tokens.access_token });
-  saveSession(fromAuth({ ...ret.tokens, user }, { email: read(PENDING_KEY)?.email || '' }));
+  saveSession(fromAuth({ ...ret.tokens, user }, { email: user?.email || read(PENDING_KEY)?.email || '' }));
   write(PENDING_KEY, null);
   setWelcomeDone();
   return session();

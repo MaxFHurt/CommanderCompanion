@@ -14,6 +14,9 @@ export function onlineUrl() {
   return LIVE_URL;
 }
 
+/** True when tests point the app at a local Worker (?online=…). */
+export const isTestServer = () => onlineUrl() !== LIVE_URL;
+
 export class OnlineError extends Error {
   constructor(message, status = 0, data = null) { super(message); this.status = status; this.data = data; }
 }

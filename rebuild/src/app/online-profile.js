@@ -7,7 +7,7 @@
 // Hosted and joined games (room codes) do not travel: their host device runs them (see PROGRESS.md).
 
 import { buildProfileBackup, restoreProfileBackup } from '../data/profile-backup.js';
-import { fetchOnlineProfile, saveOnlineProfile } from '../net/online.js';
+import { fetchOnlineProfile, saveOnlineProfile, isTestServer } from '../net/online.js';
 import { loadRecord, saveRecord } from '../data/store.js';
 import { durableGet, durableSet } from '../data/userdata-db.js';
 import { GAME_SAVE_KEY } from '../game/save-keys.js';
@@ -279,6 +279,53 @@ export async function pushProfileNow() {
   return syncNow();
 }
 
+// Every save is backed up online from the first launch (owner, 13 Dec: "make it cross save out of the box"): a device with
+// no online copy yet gets one under a new private key, with no account and no question. Sign-in, or linking with a code,
+// only joins devices to the same copy.
+export const ensureOnlineBackup = once(async () => {
+  if (onlineProfileLink()) return 'linked';
+  if (navigator.webdriver && !isTestServer()) return 'off';   // automated test runs never write to the live service
+  try { await saveProfileOnline(); setStatus('saved'); return 'created'; }
+  catch { setStatus('offline'); return 'offline'; }
+});
+
+/**
+ * Link this device to another device's save (the code or QR from its Settings → Your save → Link another device).
+ * A device with nothing of its own takes that save; one with its own is combined with it (backup copy first).
+ * Returns { state: 'same' | 'loaded' | 'combined', copy? }. Throws OnlineError 404 when the code is unknown.
+ */
+export function linkToKey(key) {
+  return runExclusive(async () => {
+    if (onlineProfileLink()?.key === key) return { state: 'same' };
+    const remote = await fetchOnlineProfile(key);
+    const local = await syncBackup();
+    if (!hasLocalData(local) || sameBackup(local, remote.backup)) { await loadProfileOnline(key); setStatus('loaded'); return { state: 'loaded' }; }
+    linkDeviceTo(key, remote.rev || 0);
+    const copy = await combine(key, remote, local, null, 'This device, before linking to your other device');
+    setStatus('merged');
+    return { state: 'combined', copy };
+  });
+}
+
+/**
+ * Save profile (owner, 13 Dec: "should save to the cloud and locally as a manual overwrite of all save data"): this
+ * device's whole save replaces the online copy (other devices take it when they next open), after a backup copy of the
+ * online one is kept on this device. Returns the id of that copy (for Undo), or null if there was no online copy.
+ */
+export function overwriteOnline() {
+  return runExclusive(async () => {
+    const link = onlineProfileLink();
+    let copy = null;
+    if (link) {
+      const remote = await fetchOnlineProfile(link.key).catch(error => { if (error.status === 404) return null; throw error; });
+      if (remote?.backup && !sameBackup(remote.backup, await syncBackup())) copy = await keepBackupCopy(remote.backup, 'Online save, before Save profile');
+    }
+    await saveProfileOnline({ force: true });
+    setStatus('saved');
+    return copy;
+  });
+}
+
 // Pull again when the app comes back after this long away (a quick look at another app does not fetch again).
 const AWAY_MS = 30000;
 let hiddenAt = 0;
@@ -289,6 +336,7 @@ export function startProfileSync() {
   document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? away() : back()));
   addEventListener('pagehide', away);   // iPhone and iPad home-screen apps: unload does not fire, pagehide does
   addEventListener('pageshow', e => { if (e.persisted) back(); });
-  addEventListener('online', () => syncNow());
+  addEventListener('online', () => (onlineProfileLink() ? syncNow() : ensureOnlineBackup()));
+  setTimeout(() => ensureOnlineBackup(), 3000);   // after the start screen has settled
   setInterval(() => { if (document.visibilityState === 'visible') autoSaveProfile(); }, 60000);
 }

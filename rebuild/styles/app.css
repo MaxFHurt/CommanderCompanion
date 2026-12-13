@@ -291,6 +291,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
   background: linear-gradient(180deg, #170f2e 0%, #0a0714 100%) padding-box;
 }
 .welcome__actions { display: grid; gap: 0.8rem; }
+.muted.small, .small .link-btn { font-size: 1.05rem; }
 
 
 /* ── 7. Mode select: styles/skin.css (visual rebuild) ───────────────────────── */

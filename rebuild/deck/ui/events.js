@@ -1325,7 +1325,15 @@ function handleAct(act, v, n, pArg, cutArg) {
       );
       break;
     }
-    case 'backup-save':
+    case 'backup-save': // Save profile: the warning first (owner, 13 Dec: "have to confirm")
+      S.confirmSave = true;
+      render();
+      return;
+    case 'backup-cancel':
+      S.confirmSave = false;
+      render();
+      return;
+    case 'backup-go':
       downloadBackup();
       return;
     case 'backup-link':

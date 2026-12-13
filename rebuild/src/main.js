@@ -8,7 +8,9 @@ import { initPlaymats } from './data/playmats.js';
 import { applyPalette } from './app/theme.js';
 import { startUpdateChecks, shouldResumeAfterUpdate } from './app/update-check.js';
 import { startProfileSync } from './app/online-profile.js';
-import { needsWelcome, startAuth } from './app/account.js';
+import { needsWelcome, setWelcomeDone, startAuth } from './app/account.js';
+import { linkThisDevice } from './ui/backup-section.js';
+import { keepStorage } from './app/save-safety.js';
 import { readAuthReturn, handleAuthReturn } from './ui/account-ui.js';
 import { welcomeScreen } from './ui/screens/welcome.js';
 import { watchCardImages } from './ui/card-view.js';
@@ -55,10 +57,11 @@ async function start() {
   const back = takeReturn();   // coming back from the Deck Builder: reopen the screen that opened it
   // Opened from a join link or a scanned QR code: straight to that join screen, then drop the code from the address.
   const invite = codeFromText(location.href);
-  if (invite) { const url = new URL(location.href); for (const k of ['join', 'room', 'table']) url.searchParams.delete(k); history.replaceState(null, '', url); }
+  if (invite) { const url = new URL(location.href); for (const k of ['join', 'room', 'table', 'link']) url.searchParams.delete(k); history.replaceState(null, '', url); }
   if (shouldResumeAfterUpdate()) go('game', { resume: true });
+  else if (invite?.kind === 'save') { setWelcomeDone(); go('landing'); linkThisDevice(invite.code); }   // a Link another device QR scanned with the camera
   else if (invite) { go('landing'); goToJoin(invite, go); }
-  else if (!back || !go(back.screen, back.params)) go(needsWelcome() && !authReturn ? 'welcome' : 'landing');   // first launch: sign up, sign in or skip
+  else if (!back || !go(back.screen, back.params)) go(needsWelcome() && !authReturn ? 'welcome' : 'landing');   // first launch: keep your save safe (sign in, or keep it on this device)
   window.__ccReady = true;
   window.__ccVersion = VERSION;
   document.getElementById('bootError').hidden = true;
@@ -66,6 +69,7 @@ async function start() {
   startUpdateChecks();
   startAuth();
   startProfileSync();
+  keepStorage();   // ask the browser not to clear this app's saves (owner, 13 Dec)
   handleAuthReturn(authReturn);
 }
 

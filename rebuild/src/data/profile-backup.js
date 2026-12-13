@@ -44,9 +44,10 @@ export async function saveProfileBackupFile() {
   const filename = `${player}-CommanderCompanion-${date}.ccsave`;
   const text = JSON.stringify(backup, null, 2);
   const file = new File([text], filename, { type: 'application/json' });
+  const done = () => { try { localStorage.setItem('cc.save.localCopyAt', String(Date.now())); } catch { /* optional */ } return filename; };
   if (navigator.share && navigator.canShare?.({ files: [file] })) {
-    await navigator.share({ files: [file], title: 'Commander Companion Profile Backup', text: 'Save this Commander Companion profile backup to Files or iCloud Drive.' });
-    return filename;
+    await navigator.share({ files: [file], title: 'Commander Companion save', text: 'Save this Commander Companion copy to Files or iCloud Drive.' });
+    return done();
   }
   const url = URL.createObjectURL(file);
   const a = document.createElement('a');
@@ -57,7 +58,7 @@ export async function saveProfileBackupFile() {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
-  return filename;
+  return done();
 }
 export async function restoreProfileBackupFile(file) {
   if (!file)

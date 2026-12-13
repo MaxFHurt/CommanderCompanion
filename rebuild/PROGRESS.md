@@ -5,6 +5,23 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Your save: automatic online backup, Link another device, Save profile (13 Dec, branch claude/project-thread-naorgq, for 1.0.3)
+
+No card automation change. Owner 13 Dec 12:43-12:50 UTC: simplify the save controls, cloud saves automatic, a clear first-launch
+explanation with an optional sign-in, free logins only (no Apple), "Build it", Save profile = manual overwrite of the cloud and
+local saves after a warning the player confirms. Every save is now backed up online from the first launch with no account
+(online-profile.js ensureOnlineBackup; not in automated runs against the live service). Settings → Your save (backup-section.js,
+top of Preferences): one explanation, last-saved line, Save profile (warning, then a .ccsave file and the online save
+overwritten; the online save it replaces is kept as a backup copy, Undo), Link another device (QR + 12-letter code, or scan /
+type the other device's: linkToKey combines; ?link=KEY opens it from the camera), Sign in (Google once switched on in Supabase,
+else email code; one flow for new and returning players), Restore a copy…, Sign out. Gone: Load/Save Profile, Advanced (profile
+key screen), Sync now, "Choose which profile to keep". First launch (welcome.js): "Your save" explanation, Continue with
+email/Google, link to another device, Not now (explains device-only risk). Deck Builder profile page: the same "Your save" panel
+(Save profile with the same warning; Restore a copy accepts .ccsave and old files); the backup-file panel, auto-backup button and
+the week-old reminder are gone. Save safety (save-safety.js): storage.persist() asked at start; players not signed in get a
+reminder at most every 14 days; one-time Home Screen tip in a Safari tab. Tests: accounts_ui.py 70/70 (rewritten), online_ui.py
+45/45, net_ui 30/30, offline_ui 5/5, align_check 0 misaligned, node sync 23/23, Deck Builder UI-PROF-01 / UI-V4-NAV-01 + quick 13/13.
+
 ## Card rules long tail, Phase 14 batch 7 (13 Dec, branch claude/project-thread-049nky, not live)
 
 Three agents in parallel (src/engine/effects-b117A.js, -b117B.js, -b117C.js); casting.js joined the allowance (owner yes 13 Dec,
