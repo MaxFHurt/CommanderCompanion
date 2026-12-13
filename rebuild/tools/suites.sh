@@ -36,6 +36,7 @@ echo "Changed: $(echo $FILES | wc -w) files since $BASE"
 echo "Deck Builder: ${DK:-none}${DK:+ (check.sh $DK live)}"
 echo "Node suites:  ${NODE:-none}${SOAK:+ + soak 40 x3}"
 echo "Browser:      $([ -n "$GP" ] && echo $PY || echo none)"
+echo "Devices:      $([ -n "$GP$DK" ] && echo "devices_ui (8 phone/iPad profiles, ~12 min)" || echo none)"
 [ "$MODE" = run ] || exit 0
 
 # every app file must be in precache.json (offline start): a new file left out breaks offline_ui (build 110)
@@ -75,5 +76,19 @@ if [ -n "$GP" ]; then
     if [ "$RC" = 124 ]; then R="$t TIMED OUT after $L s"; else R=$(tail -1 "$OUT/py_$t" | cut -c1-140); fi
     printf '%-15s %s\n' "$t" "$R"
   done > "$OUT/py"
+fi
+# device layouts (Phase 15): every screen on iPhone 15 Pro / SE / SE 3rd gen / iPad, both ways; game or Deck Builder screen changes
+if [ -n "$GP$DK" ]; then
+  python3 -c "import playwright" 2>/dev/null || pip install -q playwright==1.63.0
+  pgrep -f "http.server 4180" >/dev/null || { (setsid nohup python3 -m http.server 4180 --bind 127.0.0.1 >/dev/null 2>&1 &); sleep 1; }
+  P=${W:+$W/proto}
+  if [ -z "$P" ] && ! ls -d /home/user/dc-runs/*/proto >/dev/null 2>&1; then
+    W=/home/user/dc-runs/$(date +%m%d-%H%M%S)-dev; sh deck/tools/tests/suite/setup.sh "$W" >/dev/null 2>&1; P=$W/proto
+  fi
+  CC_STATIC=http://127.0.0.1:4180 DC_PROTO="$P" timeout 1500 python3 tests/devices_ui.py "$OUT/dev" > "$OUT/py_dev" 2>&1
+  if [ "$?" = 124 ]; then R="devices_ui TIMED OUT after 1500 s"; else R=$(tail -1 "$OUT/py_dev" | sed 's/; screenshots.*//' | cut -c1-140); fi
+  printf '%-15s %s\n' devices_ui "$R" >> "$OUT/py"
+  grep '^known exceptions' "$OUT/py_dev" | cut -c1-200 >> "$OUT/py"
+  grep '^FAIL \[' "$OUT/py_dev" | head -8 | cut -c1-200 >> "$OUT/py"
 fi
 echo "== suites ($(($(date +%s) - T0)) s)"; cat "$OUT"/deck "$OUT"/node "$OUT"/py 2>/dev/null

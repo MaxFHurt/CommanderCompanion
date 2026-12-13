@@ -31,7 +31,7 @@ S.open = false;
 restoreSpot();
 {
   const bn = $('#build-no');
-  if (bn) bn.textContent = '1.0'; // owner, 6-7 Dec: screens show exactly "1.0"; window.BUILD stays internal (self-update)
+  if (bn) bn.textContent = '1.0.1'; // owner, 6-7 Dec: screens show the version (1.0, 1.0.1 ...); window.BUILD stays internal (self-update)
 }
 render();
 loadDurable();

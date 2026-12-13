@@ -1019,8 +1019,8 @@ function viewDeck() {
   );
 }
 function searchResults() {
-  const f = S.search,
-    filt = {fmt: f.fmt, color: f.color, type: f.type, max: +f.max || 0, theme: f.theme},
+  const f = csState(S.search),
+    filt = {max: +f.max || 0},
     q = f.q.trim();
   if (f.prints) {
     if (DBINFO.source !== 'full')
@@ -1031,7 +1031,7 @@ function searchResults() {
       if (S.printPending !== q) printSearch(q);
       return '<p class="note" style="margin:0">Searching Scryfall for every printing…</p>';
     }
-    const ok = new Set(searchCards('', filt, 1e6).cards.map(c => c._n));
+    const ok = new Set(csMatch(Object.assign({}, f, {q: ''}), null).cards.map(c => c._n));
     const rows = S.printRes.out
       .filter(x => ok.has(x.c._n) && (!filt.max || (x.p != null && x.p <= filt.max)))
       .sort((a, b) => (b.sc === PRINT.key) - (a.sc === PRINT.key) || a.c.n.localeCompare(b.c.n) || b.yr.localeCompare(a.yr));
@@ -1051,21 +1051,14 @@ function searchResults() {
       '</div>'
     );
   }
-  let r = f.sort || f.what ? searchCards(f.q, filt, 1e6) : searchCards(f.q, filt, 60);
-  const altM = r.alt;   // cards found by a printed name: shown with that name
-  if (f.what && WHAT_BY[f.what]) {
-    const F = WHAT_BY[f.what].f,
-      cards = r.cards.filter(c => F(c));
-    r = {total: cards.length, cards};
-  }
-  if (f.sort) r = sortSearch(r, f.sort);
-  else if (f.what) r = {total: r.total, cards: r.cards.slice(0, 60)};
+  // the filters and sorts are the Card search panel's (ui/cardsearch.js), shared with a deck's Card search tab
+  const r = csResults(f, null);
   return (
     '<p class="note" style="margin:0">' +
     r.total.toLocaleString() +
     ' card' +
     (r.total === 1 ? '' : 's') +
-    (r.total > 60 ? ' · showing the first 60' : '') +
+    (r.more ? ' · showing ' + r.cards.length : '') +
     (r.how ? ' · ' + esc(r.how) : '') +
     ' · ' +
     (DBINFO.source === 'starter' ? 'starter library' : 'full database') +
@@ -1076,8 +1069,9 @@ function searchResults() {
         ? ' · cards marked “Upgrade” are suggested for one of your decks'
         : '') +
     '</p><div class="cards">' +
-    r.cards.map(c => cardHtml(c, true, null, upBadge(c) + (altM && altM.get(c._k) ? '<span class="chip gold altnm" title="Found by this printed name">' + esc(altM.get(c._k)) + '</span>' : ''))).join('') +
-    '</div>'
+    r.cards.map(c => cardHtml(c, true, null, upBadge(c) + (r.alt && r.alt.get(c._k) ? '<span class="chip gold altnm" title="Found by this printed name">' + esc(r.alt.get(c._k)) + '</span>' : ''))).join('') +
+    '</div>' +
+    (r.more ? '<div class="row" style="justify-content:center"><button class="btn" data-act="cs-more" data-v="s-">Show ' + Math.min(CS_STEP, r.total - r.cards.length) + ' more</button></div>' : '')
   );
 }
 // Card search "What it does": plain-word filters on what a card's rules text does. Each is a pattern on the text (so a few
@@ -1158,7 +1152,7 @@ function sortDeck() {
   const d = cur();
   return d && d.format === 'commander' && find(d.commander) && analyze(d).size >= 60 ? d : null;
 }
-function sortSearch(r, by) {
+function sortSearch(r, by, lim) {
   const L = r.cards.slice(),
     pop = c => c.r || 1e6;
   let how = '';
@@ -1193,71 +1187,16 @@ function sortSearch(r, by) {
       how = 'best for ' + d.name + ' first (cards outside its colours last)';
     } else how = 'open a full Commander deck to sort by how well cards fit it';
   }
-  return {total: r.total, cards: L.slice(0, 60), how};
+  return {total: r.total, cards: L.slice(0, lim || 60), how};
 }
 function viewSearch() {
   clearTimeout(viewSearch.t);
   viewSearch.t = setTimeout(buildUpgradeIndex, 1500); // after the player pauses; decks already indexed cost nothing
-  const f = S.search,
-    opt = (v, l, curv) => '<option value="' + v + '"' + (v === curv ? ' selected' : '') + '>' + l + '</option>';
+  const f = S.search;
   return (
-    '<section class="panel"><div class="ph"><h2>Card search</h2><small>Tap a card for full details</small></div><div class="filters">' +
-    '<input type="search" id="s-q" placeholder="Name, type or rules text" value="' +
-    esc(f.q) +
-    '" autocomplete="off">' +
-    '<select id="s-prints" aria-label="Printings">' +
-    opt('', 'One per card', f.prints ? '1' : '') +
-    opt('1', 'Every printing', f.prints ? '1' : '') +
-    '</select>' +
-    '<select id="s-fmt" aria-label="Format">' +
-    opt('', 'Any format', f.fmt) +
-    opt('commander', 'Commander', f.fmt) +
-    opt('standard', 'Standard', f.fmt) +
-    '</select>' +
-    '<select id="s-color" aria-label="Color">' +
-    opt('', 'Any color', f.color) +
-    [
-      ['W', 'White'],
-      ['U', 'Blue'],
-      ['B', 'Black'],
-      ['R', 'Red'],
-      ['G', 'Green'],
-      ['C', 'Colorless']
-    ]
-      .map(x => opt(x[0], x[1], f.color))
-      .join('') +
-    '</select>' +
-    '<select id="s-type" aria-label="Card type">' +
-    opt('', 'Any type', f.type) +
-    ['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Planeswalker', 'Land', 'Legendary']
-      .map(x => opt(x, x, f.type))
-      .join('') +
-    '</select>' +
-    '<select id="s-max" aria-label="Price">' +
-    opt('', 'Any price', f.max) +
-    opt('3', 'Budget ≤ $3', f.max) +
-    opt('12', 'Mid ≤ $12', f.max) +
-    '</select>' +
-    '<select id="s-theme" aria-label="Mechanic">' +
-    opt('', 'Any mechanic', f.theme) +
-    themeKeys()
-      .filter(k => k !== 'tribal')
-      .map(k => opt(k, THEMES[k].label, f.theme))
-      .join('') +
-    '</select>' +
-    '<select id="s-what" aria-label="What it does">' +
-    opt('', 'Does anything', f.what || '') +
-    WHAT.map(([k, l]) => opt(k, l, f.what || '')).join('') +
-    '</select>' +
-    '<select id="s-sort" aria-label="Sort">' +
-    opt('', 'Sort: best match', f.sort || '') +
-    opt('pop', 'Sort: most played', f.sort || '') +
-    opt('cheap', 'Sort: cheapest', f.sort || '') +
-    opt('dear', 'Sort: most expensive', f.sort || '') +
-    opt('role', 'Sort: by job', f.sort || '') +
-    (sortDeck() ? opt('deck', 'Sort: best for ' + esc(sortDeck().name), f.sort || '') : '') +
-    '</select>' +
-    '</div><div id="s-res" class="grp">' +
+    '<section class="panel"><div class="ph"><h2>Card search</h2><small>Tap a card for full details</small></div>' +
+    csFiltersHtml(csState(f), 's-', null) +
+    '<div id="s-res" class="grp">' +
     searchResults() +
     '</div></section>'
   );

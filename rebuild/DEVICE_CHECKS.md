@@ -278,3 +278,33 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - [x] iPhone / iPad (emulated, v4reg ui.mjs S24i): Test Deck, Versions tab and Review screens fit without sideways overflow
 - [ ] iPhone / iPad: home footer, game Settings and the Deck Builder each show exactly "1.0", and no build number anywhere
 - [ ] iPhone / iPad: the What's new sheet after the update says 1.0 and its Show me buttons open Build, My Decks and Collection
+
+## Phase 15 chunk 1: layout fixes (8 Dec, for 1.0.1)
+- [x] iPhone SE held upright (320 and 375 px), Deck Builder: the top bar's Home, Build, Decks, Search, Collection, Buy, Profile all readable, none overlapping (emulated, tests/devices_ui.py, iPhone SE and SE 3rd gen)
+- [x] iPhone SE held sideways, open a deck: every deck tab (Build … Collection) on screen, a second row of tabs if needed (emulated, same suite)
+- [x] iPhone held sideways (home-screen app), game Settings: the right column clear of the notch (emulated 852x393 with 59 px side insets)
+- [x] Phones upright, Upgrades: the Power / Tier / Price / Bracket strip sticks to the top as the page scrolls past it (emulated)
+
+## Phase 15 chunk 2: tap sizes (8 Dec, for 1.0.1)
+- [x] iPhone sideways (SE, SE 3rd gen, 15 Pro): Mode select, Settings, Profile and Player setup keys and fields at least 36 px tall; Table Tracker top keys too (emulated, tests/devices_ui.py)
+- [x] iPad: dialogs unchanged (align_check 0 misses; keys keep their 50 px)
+- [x] In a game on a phone: the top keys look the same and are easier to hit (36 px tap area, emulated probe)
+- [x] Deck Builder on touch screens: theme chips, card chips and Unpopular pick 32 px with a 36 px tap area; the Health line 36 px
+- [ ] Still small on phones (needs a layout change): the game board's packed keys (Stack, Undo, Board, Table, Grave/Tokens, Counters) and the Table Tracker player cards
+
+## Phase 15 chunk 3: names (8 Dec, for 1.0.1)
+- [x] Phone upright, Deck Builder top bar: Home, Build, My Decks, Search, Collection, Buy List, Profile; nothing clipped at 320, 375 and 393 px (emulated)
+- [x] Play Game → the Guided Play panel's key says Guided Play (emulated, game_ui)
+
+## Phase 15 chunk 5: iPad space (9 Dec, for 1.0.1)
+- [x] iPad sideways: home screen jewels and keys larger, nothing off screen; mode select, Player setup, Profile fit (emulated, tests/devices_ui.py; align_check 0 misses)
+- [x] iPhone 15 Pro sideways as a home-screen app (852x393, 59 px side insets): Deck Builder uses the full width between the notch areas (emulated)
+- [ ] iPhone sideways, game board: End Turn reaches about 15 px into the right-hand corner band (visible; goes with the dense board layout question)
+
+## Phase 15 chunk 6: device suite (9 Dec, for 1.0.1)
+- [x] tests/devices_ui.py 679/679 on iPhone 15 Pro, SE 3rd gen, SE and iPad Pro 11, both ways (emulated; 107 known items on the phone game board and Tracker cards set aside, see KNOWN)
+- [x] The release run (tools/suites.sh) includes the device suite
+
+## Card search tab (next version, 12 Dec, branch claude/project-thread-rkftla)
+- [x] iPhone SE / iPhone 15 Pro / iPad Pro 11 (emulated): a deck's Card search tab, its filter panel and result cards fit with no sideways overflow; every filter key is at least 30 px tall
+- [ ] iPhone / iPad: tap Filters, pick Instant + Removal → only instant removal in the deck's colors; + Add on a card with an open slot puts it in the deck and the tab stays open

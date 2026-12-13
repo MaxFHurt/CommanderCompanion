@@ -111,6 +111,57 @@ tokens made "that many"/X times lacking their type. Idea posted: ideas/thatmanyc
   game 282/282, b113 168/168 (Galvanize moved to b114 on a 4/4), practice 25/25, smoke 6/6, tracker 20/20, rules-server 27/27,
   rewards pass, soak 40 x3 0 problems. Full audit compared both ways with the baseline. freeze-check ok (Phase 14 allowance).
 
+## Phase 15 interface fixes, chunk 6: device suite in the release run (9 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
+
+No card automation change. tools/suites.sh runs tests/devices_ui.py (8 phone/iPad profiles, ~12 min) whenever game or Deck
+Builder screens change and prints its result with the other browser suites. The suite reads 679/679: the phone game board's keys,
+the Table Tracker's player cards and End Turn's corner overlap are listed in devices_ui.py KNOWN and reported as known items,
+not failures, until the owner decides on a bigger phone layout (delete an entry when its fix lands). The Tracker's life number is
+no longer compared with the round - / + keys beside it in the even-rows check.
+
+## Phase 15 interface fixes, chunk 5: iPad space (9 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
+
+No card automation change. On an iPad (and windows at least 1000x700) the home screen, mode select, Player setup and Profile grow
+past the phone-sized cap (styles/skin-routes.css section 10; home about a quarter bigger). Dialogs keep their size: they already
+fill an iPad, and growing them threw off short panels (align_check). The "narrow Deck Builder on a sideways phone" in the audit was the
+device suite counting the notch twice (Safari's 734 px viewport plus home-screen insets); tests/devices_ui.py now uses the real
+home-screen size for the iPhone 15 Pro (852x393 / 393x852) and the Deck Builder fills the width between the notch areas.
+Device suite 660/679: what is left is the dense game board and Table Tracker cards on phones (layout change, owner's call).
+
+## Phase 15 interface fixes, chunk 3: one set of names (8 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
+
+No card automation change. Deck Builder top bar on phones reads My Decks and Buy List, as on the app home (was Decks, Buy;
+My Decks takes two lines upright, keys in a row equally tall). Mode select's Guided Play key says Guided Play (was Fully Guided).
+Back (screens) and Close (dialogs) already follow one rule; the Deck Builder's arrows go with the look (chunk 4).
+
+## Phase 15 interface fixes, chunk 2: tap sizes (8 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
+
+No card automation change. On touch screens every menu key, row and field on the game side keeps at least 36 px (they shrank
+to 24-31 px on phones held sideways; never below their own size, so iPads are unchanged), the Table Tracker's top keys too.
+The board's keys, Back, What's new and other small pieces keep their look and reach a 36 px tap area with an invisible margin
+(styles/skin-routes.css section 9). Deck Builder: acting chips 32 px plus a 3 px margin, Health line and title key 36 px
+(deck/cc-v3-deck.css). tests/devices_ui.py measures the real tap area (scrolls each small key into view and probes 17.5 px
+either side; keys under a dialog, inline text links and the rotate gate's covered screen are skipped; chips and the two jewels
+are left out of the even-row check). Left for a layout change: the game board's packed keys and the Table Tracker's player
+cards on phones. Game UI suites, align_check (0 misses) and Deck Builder UI checks pass.
+
+## Phase 15 interface fixes, chunk 1: layout bugs (8 Dec, branch claude/project-thread-nws3pa, not live; for 1.0.1)
+
+No card automation change. Deck Builder: the top bar fits a 320 px phone upright (thinner key edges, smaller labels; Home no
+longer runs into Build) and the deck tabs take a second row instead of running off an iPhone SE held sideways (deck/cc-v3-deck.css).
+Game side: dialogs (Settings, Help, Profile tools ...) size themselves inside the notch and home-bar margins (styles/skin-routes.css).
+tests/devices_ui.py: iPhone SE (3rd gen) and the first SE added, DEVICES env picks a subset, and four misreads fixed (sticky bars
+further down a page, display: contents, overflow-x: clip, folded sections). Layout checks all pass on 8 profiles; tap sizes and
+even rows are chunk 2.
+
+
+## Card search tab with filters (12 Dec, branch claude/project-thread-rkftla, not live)
+
+Owner, 12 Dec: finding cards to add to a deck gets its own tab, "Card search", with filters. New deck/ui/cardsearch.js: one filter
+panel for a deck's Card search tab (starts on cards that fit the deck and are not in it yet; + Add / Swap in… on each card) and the
+top bar's Card Search screen. Filters: type (any of) + subtype, colors (includes / exactly / within), job (ramp, draw, removal,
+wipes, protection, counterspells, tutors), keywords (all of), mechanic, What it does, mana value range, price, rarity, Game
+Changers, in my Collection, new cards; sorts add mana value and name; Show more past 60. Test UI-CS-01; UI-B106/B111/UPX/B91/V4-NAV pass.
 ## Strategy follow-ups on for 1.0, re-cast targets floor (7 Dec, branch claude/project-thread-ej8u4p, not live)
 
 Owner, 7 Dec 10:15 UTC "Both on for 1.0": UP.strat3 1 (idea noaims: commanders still unread without play data; held-out commanders 8.1 -> 8.8 top player cards found) and UP.s2Syn 0.75 (idea scoresubject: the score counts the commander's own card class; Feather 76 -> 82, Zada 73 -> 81). UP.rcMin 6 (generator.js buildPlanG): a deck aimed at the re-cast plan keeps at least six cheap creatures worth replaying; v4reg S02-b reads 8 (was 5), S02-a 9.
@@ -134,9 +185,9 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 ## Where it stands
 
-- **Live build:** 1.0.0-rebuild.129 = **version 1.0** (Deck Builder 1.0.0, build 231)
+- **Live build:** 1.0.0-rebuild.130 = **version 1.0.1** (Deck Builder 1.0.1, build 232). Before: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 24,816 of 32,309 (about 77%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 5, branch, not live). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 24,816 of 32,309 (about 77%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 5, branch, not live; live 1.0.1 has 24,634). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
@@ -163,6 +214,14 @@ The complete roadmap of every open change across the app is `ROADMAP.md`.
 - Still by hand: Banding, Haunt, Assist, Forecast, Clockspinning, Herald of Leshrac's upkeep, and most of the long tail.
 
 ## Log
+
+### Build 130 = Version 1.0.1 — 12 Dec 2026 (app 1.0.0-rebuild.130; Deck Builder 1.0.1, build 232): everything finished since 1.0 (owner, 12 Dec: "Everything completed should be live")
+- Card search tab in each deck with filters, same panel on the top-bar Card Search (branch claude/project-thread-rkftla, 6098139).
+- Phase 15 interface chunks 1-6 (claude/project-thread-nws3pa, 3edfce7): small-phone/notch layout fixes, 36 px tap targets, one set of names, Title Case (option B), roomier iPad menus, device suite in the release run.
+- Phase 14 card rules batches 1-4 (claude/project-thread-049nky, 9cb105c): 24,192 -> 24,634 automatic of 32,309.
+- Every screen shows "1.0.1" (SHOWN_VERSION; Deck Builder label in deck/ui/boot.js). What's new entry for 1.0.1. plan-facts.js regenerated by build.sh.
+- UI-B126-01 now ignores the Card search tab when checking that Build stats sits between Decklist and Upgrades.
+- **Tests** (one full run, suites.sh): node game 282, mechanics 102, smoke 6, catalog 739, tracker 20, practice 25, rules-server 27, b113 168, b114 121 all pass, rewards pass, soak 40 x3 0 problems; align_check 0 misaligned; game_ui 42/42, bot_ui 16/16, mats_ui 32/32, net_ui 30/30, accounts_ui 56/56, offline_ui 5/5, pair_ui 5/5, challenge_ui 13/13, tracker_net_ui 44/44; devices_ui 679/679 (107 known items); Deck Builder accept 39/0 both ways, scheck bad 0, cisweep 0, edge throws 0, UI 158/2 -> UI-B126-01 fixed (passes with UI-CS-01). Same on live 1.0 (not caused by this build): flows_ui 32/34, online_ui 40/41, tracker_test 40/41 (cloud proxy 502s), semantics 61/2, UI-B123-01.
 
 ### Build 129 = Version 1.0 — 7 Dec 2026 (app 1.0.0-rebuild.129; Deck Builder 1.0.0, build 231): the V4 Deck Builder (owner 6 Dec: "When the current work is done every version of the app should say 1.0"; 6 Dec 23:45: hold 129 until 1.0)
 - Every screen shows "1.0" (home footer, game Settings, Deck Builder); build numbers stay internal (owner 7 Dec 00:32).

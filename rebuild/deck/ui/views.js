@@ -49,11 +49,12 @@ function navHtml() {
     '</span></button>';
   $('#nav-l').innerHTML =
     '<button data-act="cc-home" class="cc-home" aria-label="Commander Companion home"><img src="../assets/img/ui/home.png" alt="Home"></button>' +
+    // the app home's names; narrow screens drop only "a Deck" and "Card" (Phase 15: "Decks" and "Buy" read as other things)
     b('deck', 'Build<span class="xs-hide md-hide">&nbsp;a&nbsp;Deck</span>', 'Build a deck') +
-    b('decks', '<span class="xs-hide md-hide">My&nbsp;</span>Decks', 'My decks') +
+    b('decks', 'My Decks', 'My decks') +   // may take two lines on an upright phone
     b('library', '<span class="nl-long">Collection</span>', 'Collection') +
     b('search', '<span class="xs-hide md-hide">Card&nbsp;</span>Search', 'Card search') +
-    b('buy', 'Buy<span class="xs-hide">&nbsp;List</span>', 'Buy list');
+    b('buy', 'Buy&nbsp;List', 'Buy list');
   $('#nav-r').innerHTML = b('profile', 'Profile');
   // The header plate (visual rebuild) carries the screen's live title; a long deck name is cut short there and is shown in
   // full as the tooltip and in the deck's name box.
@@ -216,6 +217,7 @@ function viewDecks() {
       (narrow ? tb('build', 'Build') : '') +
       (canReview ? tb('review', 'Review' + (reviewCounts(od).todo + reviewCounts(od).new ? ' <em>' + (reviewCounts(od).todo + reviewCounts(od).new) + '</em>' : '')) : '') +
       tb('list', 'Decklist <em>' + A.size + '</em>') +
+      tb('find', 'Card search') + // owner, 12 Dec 2026: finding cards to add has its own tab (ui/cardsearch.js)
       tb('stats', 'Build stats') +
       tb(
         'up',
@@ -239,6 +241,8 @@ function viewDecks() {
         ? reviewPanel(od, A)
         : tab === 'build'
         ? build.replace('<section class="panel aimp">', '<div class="inpane">').replace(/<\/section>$/, '</div>')
+        : tab === 'find'
+          ? csDeckPanel(od)
         : tab === 'ver' && typeof versionsPanel === 'function'
           ? '<div class="inpane vpane">' + versionsPanel(od) + '</div>'
         : tab === 'up'

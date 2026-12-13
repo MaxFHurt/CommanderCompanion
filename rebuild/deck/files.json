@@ -43,6 +43,7 @@
   "ui/review.js",
   "ui/improve.js",
   "ui/cheaper.js",
+  "ui/cardsearch.js",
   "ui/events.js",
   "ui/boot.js"
  ]
