@@ -1637,6 +1637,7 @@ function* scoreCheckG(d, R, o) {
       pcs = [];
     R.paths = R.paths
       .filter(L => {
+        if (Object.values(L.opts).some(p => p && p.held)) return true; // an alternative the player chose stays in its row (See alternatives)
         const v = ex(L);
         if (v >= scoreFloor()) return true;
         if (pcRow(L)) {

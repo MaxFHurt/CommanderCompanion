@@ -176,8 +176,8 @@ function viewDecks() {
     const canReview = false;
     if (tab === 'review') tab = 'list';
     // every Commander deck on this page has upgrade settings (engine/strength.js upSetOf), set in its Build panel
-    // a deck from before them starts where its Theme first switch was (off = Best overall)
-    if (od.format === 'commander' && od.commander && !od.upSet && typeof UPSET_DEF !== 'undefined') od.upSet = Object.assign({}, UPSET_DEF, {theme: od.themeFirst ? UPSET_DEF.theme : 0});
+    // a deck from before them starts at the default, Lean on theme, which weighs fit as upgrades did before the slider (its picks stay the same)
+    if (od.format === 'commander' && od.commander && !od.upSet && typeof UPSET_DEF !== 'undefined') od.upSet = Object.assign({}, UPSET_DEF, {theme: UPSET_DEF.theme});
     const hasPlan = od.plan && od.plan.length,
       R = isAimed(od) && !hasPlan ? recsFor(od) : null,
       // no number while the page still says "Thinking…" (score check or whole-card search running): it lists no card yet

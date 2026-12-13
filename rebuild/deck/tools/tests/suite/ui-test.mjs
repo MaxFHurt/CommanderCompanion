@@ -265,6 +265,7 @@ const gb = await page.evaluate(async () => { S.draft = null; S.gen = {cmd:'Capta
   const apexBox = !!M().querySelector('#gen-budget'); M().querySelector('[data-act="gen-tier"][data-v="budget"]').click();
   const inp = M().querySelector('#gen-budget'), own = M().querySelector('[data-act="gen-cmdown"]'); if (!inp || !own) return {apexBox, box:!!inp, own:!!own};
   inp.value = '40'; inp.dispatchEvent(new Event('change', {bubbles:true})); own.click(); const kept = (M().querySelector('#gen-budget') || {}).value, note = /commander[^.]*free|so is your commander/i.test(M().innerText);
+  for (let i = 0; i < 150 && M().querySelector('[data-act="gen-go"][disabled]'); i++) await new Promise(r => setTimeout(r, 200));   // Generate unlocks once the commander's play data is in
   M().querySelector('[data-act="gen-go"]').click(); await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 300 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200));
   const d = S.draft; if (!d) return {apexBox, box:true, own:true, draft:false};
   return {apexBox, box:true, own:true, kept, note, budget:d.budget, cost:deckCost(d, ownSet()), cards:d.cards.reduce((a, x) => a + x.q, 0)}; });
@@ -1842,7 +1843,7 @@ const lf = await page.evaluate(async () => { const out = {}, wait = ms => new Pr
   S.profile.decks = S.profile.decks.filter(x => x !== nd); S.view = 'home'; render(); return out; });
 T('UI-LEFT-01', 'Build panel only builds: settings, Stay on theme, Regenerate upgrades / whole deck; spend sliders on the Upgrades tab; name and tags on the Decklist tab; an empty deck offers Generate this deck', lf.theme && lf.noSpend && lf.noName && lf.regen && lf.upSliders && lf.listName && lf.first, JSON.stringify(lf));
 } catch (e) { QUIET = false; T('UI-LEFT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
-if (RUN('UI-PLAN-02')) { try { if (SHARD) await RESET();
+if (RUN('UI-PLAN-04')) { try { if (SHARD) await RESET();
 // Owner, 13 Dec ("If a player shifts a theme, a deck should pick up on this and notify the player of emerging game plans and show
 // them options to lean into it or remove the non gameplan cards"): 14 cards of a plan the deck doesn't name go in; the Upgrades
 // tab shows New game plan; Lean into it adds the plan and lists the off-plan cards; Cut all cuts them; Not now hides the alert
@@ -1859,8 +1860,8 @@ const ps = await page.evaluate(async () => { const out = {}, wait = ms => new Pr
   if (offN) { handleAct('plan-cut-all'); out.cut = d.cards.length === n0 - offN; } else out.cut = true;
   $('#modal').hidden = true; render(); await wait(50); out.cleared = !document.querySelector('#plan-shift [data-act="plan-lean"]');
   S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
-T('UI-PLAN-02', 'Emerging game plan: no alert on a fresh deck; after 14 cards of a new plan, New game plan offers Lean into it; leaning adds the plan, lists the off-plan cards and Cut all cuts them', ps.quiet && ps.box && ps.aim && ps.modal && ps.cut && ps.cleared, JSON.stringify(ps));
-} catch (e) { QUIET = false; T('UI-PLAN-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+T('UI-PLAN-04', 'Emerging game plan: no alert on a fresh deck; after 14 cards of a new plan, New game plan offers Lean into it; leaning adds the plan, lists the off-plan cards and Cut all cuts them', ps.quiet && ps.box && ps.aim && ps.modal && ps.cut && ps.cleared, JSON.stringify(ps));
+} catch (e) { QUIET = false; T('UI-PLAN-04', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-THEME-03')) { try { if (SHARD) await RESET();
 // Owner, 13 Dec: Stay on theme's five notches lock the upgrade picks: Creatures on theme, every creature pick fits the theme; On
 // theme, every non-land pick does (Sol Ring and Arcane Signet excepted)
@@ -2423,7 +2424,7 @@ T('UI-V4-NAV-01', 'V4 Phase 11: top bar names match the app home; the old Deck B
 if (RUN('UI-V4-CART-01')) { try { if (SHARD) await RESET();
 // V4 Buy List (owner, 6 Dec): the per-slot options are labelled Compare Options; Export Confirmed Purchases gives Mass Entry lines
 // for the confirmed cards only, owned copies subtracted once across the chosen decks (owner's acceptance test, Sol Ring)
-const cv = await page.evaluate(async () => { const out = {}, D = S.profile.decks.slice(0, 2), keep = D.map(d => JSON.stringify([d.cards, d.want || null, d.buySnap || null])), L0 = JSON.stringify(lib()), sel0 = S.buySel;
+const cv = await page.evaluate(async () => { const out = {}, D = S.profile.decks.filter(d => d.src !== 'generated' && d.commander && d.cards.filter(e => !isBasic(e.n)).length > 20).slice(0, 2),   /* the sample decks: tests before this one may put generated decks first */ keep = D.map(d => JSON.stringify([d.cards, d.want || null, d.buySnap || null])), L0 = JSON.stringify(lib()), sel0 = S.buySel;
   D.forEach(d => { if (!entryOf(d, 'Sol Ring')) d.cards.push({n: 'Sol Ring', q: 1}); d.want = [{n: 'Sol Ring', q: 1, from: 'lack'}]; });
   const [x1, x2] = LIB.filter(c => !c.ci.length && !tags(c).land && legalIn(c, 'commander') && !D.some(d => hasCard(d, c.n)) && !lib()[c.n] && c.r && c.r < 3000).slice(0, 2).map(c => c.n);   // the two swap options: in neither deck, not owned
   D[1].want.push({n: x1, q: 1, pid: 'x', ps: 'Commander Masters', psc: 'cmm', pcn: '378'});
