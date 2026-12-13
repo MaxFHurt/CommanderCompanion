@@ -148,6 +148,8 @@ const GC_MAX = 3; // most cards a wanted combo may add
 function gcWanted(d) {
   const k = d.contract;
   if (!UP.gCombo || !k || k.v !== 2 || !k.combos || k.combos.mode !== 'wanted' || d.format !== 'commander') return null;
+  const bl = gbLimit(d);
+  if (bl && bl.b <= 2) return null; // brackets 1-2 play no two-card winning combo
   if (typeof COMBOS === 'undefined' || !COMBOS.list || !COMBOS.list.length) return null;
   const ctx = ctxOf(d),
     id = ctx.ident,
@@ -157,6 +159,10 @@ function gcWanted(d) {
     dis = new Set((d.dismissed || []).map(keyOf)),
     req = new Set((k.required || []).map(norm)),
     okPiece = c => !!c && legalIn(c, 'commander') && c.ci.every(z => id.includes(z)) && !dis.has(c._k) && !isBasic(c.n) && (ctx.cap === Infinity || underCap(c.p, d.tier || 'budget')) && mustOk(c, d);
+  const b = k.budget,
+    own = b && b.measure === 'value' ? new Set() : typeof ARCH_OWN !== 'undefined' && ARCH_OWN ? ARCH_OWN : new Set(),
+    tol = b && b.adherence === 'strict' ? 0 : b && b.tolerance != null ? +b.tolerance : 0.1,
+    room = b && b.limit === 'total' && +b.total > 0 ? Math.max(0, +b.total * (1 + tol) - deckCost(Object.assign({}, d, {budget: {total: +b.total, cmdOwned: b.measure !== 'value' && !!b.commanderOwned}}), own)) : null;
   let best = null;
   for (const x of COMBOS.list) {
     if (!x.win || !x.ci.split('').every(z => z === 'C' || id.includes(z))) continue;
@@ -165,6 +171,9 @@ function gcWanted(d) {
     if (best && (miss.length > best.miss.length || (miss.length === best.miss.length && (x.decks || 0) <= (best.x.decks || 0)))) continue;
     const cs = miss.map(q => find(x.names[x.keys.indexOf(q)]));
     if (!cs.every(okPiece)) continue;
+    // a total budget: the pieces must fit in what is left of it (they replace the cheapest spells, so this is careful), never
+    // leaving the budget step to cut a piece back out
+    if (room != null && cs.reduce((a, c) => a + (own.has(c._n) ? 0 : c.p || 0), 0) > room) continue;
     best = {x, miss, cs};
   }
   if (!best) return null;

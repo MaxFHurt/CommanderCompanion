@@ -703,6 +703,7 @@ function archAdvAct(act, v, n, k) {
     custom();
   } else if (act === 'arch-br') {
     k.bracket = +sv || null;
+    archComboAuto(k); // the default Wanted follows the bracket (Allowed at 1-2); a player's own combo choice stays
     custom();
   } else if (act === 'arch-print') k.printing = sv;
   else if (act === 'arch-clash') k.clash = sv;
