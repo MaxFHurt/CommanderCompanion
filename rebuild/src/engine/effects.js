@@ -10,7 +10,7 @@ import { parseConditionB113, conditionHoldsB113, setSourceNameB113 } from './eff
 import { compileB115A, B115A_RX, prepPowerEachB115A, applyB115A } from './effects-b115A.js';   // b115A
 import { compileB115B, QUICK_B115B, applyB115B, thenBridgeB115B } from './effects-b115B.js';   // b115B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
-import { QUICK_B116A, compileB116A, attackedByB116A, applyDoublePtB116A, stackObjectTargetingB116A } from './effects-b116A.js';   // b116A
+import { QUICK_B116A, compileB116A, attackedByB116A, applyDoublePtB116A, stackObjectTargetingB116A, lifeGainedB116A } from './effects-b116A.js';   // b116A
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
 import { parseSubject, subjectMatches } from './trigger-subject.js';
 import { effectivePower, effectiveToughness, lifeFixed } from './combat.js';
@@ -380,6 +380,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
     return amount;
   if (amount == null)
     return 0;
+  if (amount.kind === 'b116A-life-gained') return lifeGainedB116A(game, controllerId);   // b116A
   if (amount.kind === 'b114-log') return countLogB114(game, controllerId, amount, bindings);
   if (amount.kind === 'b114-prev') return prevAmountB114(game, controllerId, amount, bindings);
   if (amount.kind === 'b114-excess') return excessB114(game, bindings);
@@ -4035,7 +4036,7 @@ function compileEffectTextUncachedInner(text, { sourceName = 'Effect', allowGuid
       parts.push({ effects: [{ kind: 'their-search', bind: searchTarget.bind, filter: /basic land type/i.test(search[1]) ? 'basic-type land' : 'basic land', tapped: !!search[2], optional: true }], requirements: [], unsupported: [] });
       continue;
     }
-    if (/^its controller sacrifices it at the beginning of the next end step\.?$/i.test(clause)) {   // b116A: "it" is what the instruction before gave to one creature
+    if (/^(?:its controller sacrifices it at the beginning of the next end step|you gain life equal to the excess damage dealt (?:to that (?:creature|permanent) )?this way)\.?$/i.test(clause)) {   // b116A: these read what the instruction before did ("it" = the creature it gave something to; the damage it dealt)
       const r = compileB116A(clause, 0, sourceName, parts.flatMap(p => p.effects || []));
       if (r) { parts.push({ effects: r.effects, requirements: [], unsupported: [] }); continue; }
     }

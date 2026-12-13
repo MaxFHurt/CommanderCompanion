@@ -5,6 +5,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { triggerBindings, castText } from '../../src/game/ops.js';
+import { queueTriggers } from '../../src/engine/triggers.js';
 import { validateBlock } from '../../src/engine/rules.js';
 import { effectivePower } from '../../src/engine/combat.js';
 
@@ -171,5 +172,49 @@ section('"counter that spell or ability" (Glyph Keeper): the object that targete
   run(t2, 'counter that spell or ability.', { sourceId: k2.instanceId, eventBySourceId: 'nobody', eventByKind: 'spell' });
   check('nothing on the stack: no error, nothing happens', t2.game.stack.length === 0);
   check('Glyph Keeper is automatic', auto('Glyph Keeper', 'Creature — Sphinx', 'Flying\nWhenever this creature becomes the target of a spell or ability for the first time each turn, counter that spell or ability.', { p: 4, t: 4 }));
+}
+
+section('"where X is the amount of life you gained this turn" (Fortifying Draught, Nightmare\'s Thirst)');
+{
+  const text = 'You gain 2 life. Target creature gets +X/+X until end of turn, where X is the amount of life you gained this turn.';
+  const r = comp(text);
+  check('compiles', r.supported, JSON.stringify(r));
+  const t = base(), c = bear(t, 0, 'Target', 2, 2), def = t.game.cardDefinitions[c.definitionId];
+  t.game.gainedLifeTurn = { [t.P(0).playerId]: { turn: t.game.turnNumber, n: 3 } };
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: c.instanceId, onEvent: e => queueTriggers(t.game, e) });   // the real resolution sends each event to the game (tallies)
+  const gained = 2 + 3;   // 3 gained earlier this turn and the 2 this spell gives
+  check('the creature gets +X/+X with X = everything gained this turn (earlier gains and this spell\'s)', effectivePower(c, def, t.game) === 2 + gained, `power ${effectivePower(c, def, t.game)}`);
+  const t2 = base(), c2 = bear(t2, 0, 'Target', 5, 5), d2 = t2.game.cardDefinitions[c2.definitionId];
+  applyEffects(t2.game, t2.P(0).playerId, comp('You gain 1 life. Target creature gets -X/-X until end of turn, where X is the amount of life you gained this turn.').effects, { sourceId: null, target0: c2.instanceId, onEvent: e => queueTriggers(t2.game, e) });
+  check('Nightmare\'s Thirst: -1/-1 after gaining 1', effectivePower(c2, d2, t2.game) === 4, String(effectivePower(c2, d2, t2.game)));
+  const t3 = base(), c3 = bear(t3, 0, 'Target', 2, 2);
+  t3.game.gainedLifeTurn = { [t3.P(0).playerId]: { turn: t3.game.turnNumber - 1, n: 9 } };
+  applyEffects(t3.game, t3.P(0).playerId, comp('Target creature gets +X/+X until end of turn, where X is the amount of life you gained this turn.').effects, { sourceId: null, target0: c3.instanceId });
+  check('life gained on an earlier turn does not count', effectivePower(c3, t3.game.cardDefinitions[c3.definitionId], t3.game) === 2);
+}
+
+section('"It deals damage equal to the number of creatures you control to target creature" (Stadium Headliner)');
+{
+  const t = base(); bear(t, 0, 'A'); bear(t, 0, 'B'); const me = bear(t, 0, 'Headliner'), foe = bear(t, 1, 'Foe', 1, 9);
+  const r = comp('It deals damage equal to the number of creatures you control to target creature.');
+  check('compiles', r.supported, JSON.stringify(r));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me.instanceId, target0: foe.instanceId });
+  check('3 creatures: 3 damage', Number(foe.damageMarked || 0) === 3, String(foe.damageMarked));
+  check('"its power" stays a different reading', !/b116A/.test(JSON.stringify(comp('It deals damage equal to its power to target creature.').effects)));
+}
+
+section('"You gain life equal to the excess damage dealt this way" (Razor Rings)');
+{
+  const text = 'Razor Rings deals 4 damage to target attacking or blocking creature. You gain life equal to the excess damage dealt this way.';
+  const r = comp(text, 'Razor Rings');
+  check('compiles', r.supported, JSON.stringify(r));
+  const t = base(), foe = bear(t, 1, 'Foe', 2, 3);
+  const life = t.P(0).life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: foe.instanceId });
+  check('4 damage to a 3-toughness creature: 1 excess, gain 1', t.P(0).life === life + 1, `${life} -> ${t.P(0).life}`);
+  const t2 = base(), big = bear(t2, 1, 'Big', 2, 6), l2 = t2.P(0).life;
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, target0: big.instanceId });
+  check('no excess: no life', t2.P(0).life === l2, `${l2} -> ${t2.P(0).life}`);
+  check('with no damage before it, the sentence stays by hand', !comp('You gain life equal to the excess damage dealt this way.').supported);
 }
 done();

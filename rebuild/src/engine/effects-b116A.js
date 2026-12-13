@@ -5,17 +5,28 @@
 //  - "Its controller sacrifices it at the beginning of the next end step": it = what the instruction just before gave +N/+N to.
 //  - "can't be blocked by creatures with power N or less this turn" (rules.js reads the restriction).
 //  - "Target creature's owner shuffles it into their library".
-import { numberFromText, locateCardInGame, definitionFor } from './effects.js';
+import { numberFromText, locateCardInGame, definitionFor, compileEffectText } from './effects.js';
 import { effectivePower, effectiveToughness } from './combat.js';
 
 const N = '(one|two|three|four|five|six|seven|eight|nine|ten|\\d+)';
 const SELF_RX = '(?:SELF|this (?:enchantment|creature|artifact|permanent|card))';
-export const QUICK_B116A = new RegExp(`^(?:counter that spell or ability|sacrifice that permanent|that player (?:adds|discards their hand)|${SELF_RX} deals \\w+ damage to the player or planeswalker that creature is attacking|double .{1,60}'s power and toughness until end of turn|that player draws \\w+ additional cards?|its controller sacrifices it at the beginning of the next end step|(?:SELF|this creature) can'?t be blocked by creatures with power \\w+ or less this turn|target creature's owner shuffles it into their library)`, 'i');
+export const QUICK_B116A = new RegExp(`^(?:you gain life equal to the excess damage dealt (?:to that (?:creature|permanent) )?this way|target creature gets [+-]X/[+-]X until end of turn, where X is the amount of life you gained this turn|it deals damage equal to the number of [a-z ]+ you control to target creature|counter that spell or ability|sacrifice that permanent|that player (?:adds|discards their hand)|${SELF_RX} deals \\w+ damage to the player or planeswalker that creature is attacking|double .{1,60}'s power and toughness until end of turn|that player draws \\w+ additional cards?|its controller sacrifices it at the beginning of the next end step|(?:SELF|this creature) can'?t be blocked by creatures with power \\w+ or less this turn|target creature's owner shuffles it into their library)`, 'i');
 
 /** `prior` is the effects compiled so far in this text (to find what "it" is). */
 export function compileB116A(c, reqCount = 0, sourceName = 'This card', prior = []) {
   const t = String(c || '').trim().replace(/\.$/, '');
   let m;
+  // "You gain life equal to the excess damage dealt this way." (Razor Rings): what the damage before it did beyond lethal (effects-b114.js excessB114).
+  if (/^you gain life equal to the excess damage dealt (?:to that (?:creature|permanent) )?this way$/i.test(t) && prior.some(e => e && e.kind === 'damage'))
+    return { effects: [{ kind: 'life', scope: 'you', amount: { kind: 'b114-excess' }, deltaSign: 1 }], requirements: [] };
+  // "You gain 2 life. Target creature gets +X/+X until end of turn, where X is the amount of life you gained this turn." (Fortifying Draught, Nightmare's Thirst)
+  if ((m = t.match(/^target creature gets ([+-])X\/([+-])X until end of turn, where X is the amount of life you gained this turn$/i)) && m[1] === m[2])
+    return { effects: [{ kind: 'set-x', amount: { kind: 'b116A-life-gained' } }, { kind: 'pump', bind: `target${reqCount}`, power: `${m[1]}X`, toughness: `${m[2]}X`, expires: 'cleanup' }], requirements: [{ kind: 'target', bind: `target${reqCount}`, scope: 'target creature', label: 'target creature' }] };
+  // "It deals damage equal to the number of creatures you control to target creature." (Stadium Headliner, Team Avatar): the source, as "This creature deals ..." already is.
+  if ((m = t.match(/^it deals damage equal to (the number of [a-z ]+ you control) to (target creature)$/i))) {
+    const r = compileEffectText(`This creature deals damage equal to ${m[1]} to ${m[2]}.`, { sourceName });
+    return r.supported && !r.unsupported.length ? { effects: r.effects.map(e => (e.bind && /^target\d+$/.test(e.bind) ? { ...e, bind: `target${reqCount}` } : e)), requirements: r.requirements.map(q => ({ ...q, bind: `target${reqCount}` })) } : null;
+  }
   // "Whenever this creature becomes the target of a spell or ability for the first time each turn, counter that spell or ability." (Glyph Keeper, Glasskites)
   if (/^counter that spell or ability$/i.test(t)) return { effects: [{ kind: 'b116A-counter-that' }], requirements: [] };
   // "Whenever this Equipment becomes unattached from a permanent, sacrifice that permanent." (Grafted Exoskeleton, Grafted Wargear, Stitcher's Graft): the old host (trigger bindings: thatCard).
@@ -81,4 +92,9 @@ export function stackObjectTargetingB116A(game, bindings) {
   const hit = (game.stack || []).find(x => kindOk(x) && (x.kind === 'spell' ? x.card?.instanceId === by : x.sourceId === by)
     && Object.values(x.effectBindings || {}).some(v => v === me || (Array.isArray(v) && v.includes(me)) || (v && typeof v === 'object' && Object.values(v).includes(me))));
   return hit ? hit.id : null;
+}
+/** "the amount of life you gained this turn" (triggers.js keeps game.gainedLifeTurn per player). */
+export function lifeGainedB116A(game, controllerId) {
+  const g = game.gainedLifeTurn?.[controllerId];
+  return g && g.turn === game.turnNumber ? Number(g.n || 0) : 0;
 }
