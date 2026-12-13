@@ -4,6 +4,7 @@
 // or precompiled effects, or a `special` the game layer resolves with choices (cascade …).
 
 import { compileEffectText, definitionFor } from './effects.js';
+import { keywordTriggersB119C, finalChapterExtraB119C } from './effects-b119C.js';
 import { keywordTriggersB49 } from './keyword-triggers-b49.js';
 
 const strip = text => String(text || '').replace(/\([^()]*\)/g, '');
@@ -56,6 +57,7 @@ export function keywordTriggers(game, row, event) {
     const n = card.offspring ? 1 : Number(card.squadCount || 0);
     add('copies', card.offspring ? `Offspring — create a 1/1 token copy of ${d.name}.` : `Squad — create ${n} token cop${n === 1 ? 'y' : 'ies'} of ${d.name}.`, '', { compiled: { supported: true, requirements: [], unsupported: [], effects: Array.from({ length: n }, () => ({ kind: 'copy-token', targetId: card.instanceId, ...(card.offspring ? { setPower: 1, setToughness: 1 } : {}) })) } });
   }
+  keywordTriggersB119C(game, row, event, add);   // b119C: Haunt
   keywordTriggersB49(game, row, event, add, { defOf: (g, c) => definitionFor(g, c) });
   // Hideaway N: when it enters, look at the top N cards and exile one face down (effects-b49.js); its other ability plays it later.
   const hide = onField && self && event.type === 'enters-battlefield' && strip(d.oracleText).match(/(?:^|\n)\s*Hideaway (\d+)/i);
@@ -98,7 +100,7 @@ export function keywordTriggers(game, row, event) {
   // Sagas: a lore counter as it enters and after your draw step; each chapter triggers.
   if (onField && event.type === 'lore-counter' && self) {
     for (const ch of sagaChapters(d)) {
-      if (ch.chapters.some(n => n > event.from && n <= event.to)) add(`chapter-${ch.chapters.join('-')}`, `Chapter ${ch.chapters.map(n => ROMAN[n - 1]).join(', ')} — ${ch.text}`, ch.text);
+      if (ch.chapters.some(n => n > event.from && n <= event.to)) add(`chapter-${ch.chapters.join('-')}`, `Chapter ${ch.chapters.map(n => ROMAN[n - 1]).join(', ')} — ${ch.text}`, ch.text, ch.chapters.includes(sagaFinalChapter(d)) ? finalChapterExtraB119C(ch.text, d.name) : {});   // b119C: the final chapter tells "whenever the final chapter ability resolves"
     }
   }
   return out;

@@ -13,6 +13,7 @@ import { compileB117B, QUICK_B117B, applyB117B, compileWholeB117B, compileWholeH
 import { compileB116C, compileWholeB116C, applyB116C, parseConditionB116C, conditionHoldsB116C } from './effects-b116C.js';   // b116C
 import { compileB115B, QUICK_B115B, applyB115B, thenBridgeB115B } from './effects-b115B.js';   // b115B
 import { compileDieTableB118C, applyDieTableB118C } from './effects-b118C.js';
+import { applyHauntB119C, applySagaFinalB119C } from './effects-b119C.js';   // b119C
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
 import { QUICK_B118B, compileB118B, compilePriorB118B, compileMayElseB118B, applyB118B, amountB118B } from './effects-b118B.js';   // b118B
@@ -494,7 +495,8 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
     return seen.size;
   }
   if (amount.kind === 'source-counters')
-    return Number(locateCardInGame(game, bindings.sourceId)?.card?.counters?.[amount.counter] || 0);
+    { const hit = locateCardInGame(game, bindings.sourceId);   // b119C: a creature that died counts the counters it had (eventCounters)
+      return Number(((hit && hit.zone !== 'battlefield' && bindings.eventCounters && bindings.eventCard === bindings.sourceId ? bindings.eventCounters : hit?.card?.counters) || {})[amount.counter] || 0); }
   // "that creature's power" with nothing targeted: the creature sacrificed to cast it (Twisted Justice), else the other
   // creature of the event (the one that entered or died), else the event's card.
   if (amount.kind === 'b101-that-power' && bindings.sacrificedPower != null) return Math.max(0, Number(bindings.sacrificedPower) || 0);
@@ -895,6 +897,8 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b118A-')) { applyB118A(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b118A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b118B-')) { applyB118B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings))); continue; }   // b118B
     if (effect.kind === 'b118C-die-table') { applyDieTableB118C(game, controllerId, effect, bindings, notes, fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings))); continue; }   // b118C
+    if (effect.kind === 'b119C-saga-final') { applySagaFinalB119C(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }   // b119C
+    if (effect.kind === 'b119C-haunt') { applyHauntB119C(game, controllerId, effect, bindings, notes); continue; }   // b119C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -1554,9 +1558,10 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const hit = locateCardInGame(game, targetId);
       if (!hit || hit.zone !== 'battlefield')
         throw new Error('Tap/untap target is no longer legal.');
+      const wasTappedB119C = !!hit.card.tapped;   // b119C: "Whenever you tap an untapped creature an opponent controls"
       if (!setTapped(hit.card, effect.kind === 'tap')) { notes.push(`${cardName(game, hit.card)} stays tapped; a stun counter is removed.`); continue; }
       notes.push(`${cardName(game, hit.card)} ${effect.kind === 'tap' ? 'taps' : 'untaps'}.`);
-      emit(bindings, { type: effect.kind === 'tap' ? 'tapped' : 'untapped', sourceId: targetId, controllerId: hit.card.controllerId });
+      emit(bindings, { type: effect.kind === 'tap' ? 'tapped' : 'untapped', sourceId: targetId, controllerId: hit.card.controllerId, byControllerId: controllerId, wasTapped: wasTappedB119C });
       continue;
     }
     if (effect.kind === 'graveyard-zone-each') {

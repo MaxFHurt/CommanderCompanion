@@ -17,7 +17,8 @@ const COST = '((?:\\{[^}]+\\})+)';
 // and (build 79) the choices it needs, asked only when paying. Cumulative upkeep with a choice asks once for the whole amount
 // ("Sacrifice two creatures" with two age counters). null when the action is not understood (it stays by hand).
 const CHOICE_REQS = ['card-selection', 'discard-cards'];
-const scaledAction = (t, n) => n <= 1 ? t : t.replace(/^(Sacrifice|Discard) (?:a|an|one) (.+?)\.$/i, (_, v, w) => `${v} ${n} ${w.replace(/(\w+)$/, x => /s$/.test(x) ? x : `${x}s`)}.`);
+const NUM_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];   // b119C: the readers know "two cards", not "2 cards"
+const scaledAction = (t, n) => n <= 1 ? t : t.replace(/^(Sacrifice|Discard) (?:a|an|one) (.+?)\.$/i, (_, v, w) => `${v} ${NUM_WORDS[n] || n} ${w.replace(/(\w+)$/, x => /s$/.test(x) ? x : `${x}s`)}.`);
 export function upkeepActionCost(text, kw, n = 1) {
   const m = String(text || '').replace(/\([^()]*\)/g, '').match(new RegExp(`(?:^|\\n)\\s*${kw}\\s*[—-]\\s*([A-Z][^\\n]*?\\.)\\s*(?:$|\\n)`));
   if (!m || /^Pay /i.test(m[1])) return null;
@@ -195,6 +196,12 @@ export function keywordTriggersB49(game, row, event, add, { defOf }) {
     if (echo && card.echoDone !== true && Number(card.controlSinceTurn ?? card.enteredTurn ?? 0) < Number(game.turnNumber)) {
       card.echoDone = true;
       add('echo', `Echo ${echo[1]} — pay it or sacrifice this permanent.`, '', compiled([{ kind: 'may-pay', cost: echo[1], lifeCost: 0, skip: 1, invert: true }, { kind: 'sacrifice', bind: 'sourceId' }]));
+    }
+    // b119C: "Cumulative upkeep {W} or {U}": pay the one symbol or the other, once per age counter.
+    const cuOr = strip(text).match(/(?:^|\n)\s*Cumulative upkeep\s+(\{[^}]+\}) or (\{[^}]+\})\s*(?:$|\n)/i);
+    if (cuOr) {
+      const age = Number(card.counters?.age || 0) + 1;
+      add('cumulative-upkeep', `Cumulative upkeep — put an age counter on it, then pay ${cuOr[1]} × ${age} or ${cuOr[2]} × ${age}, or sacrifice it.`, '', compiled([{ kind: 'counter', bind: 'sourceId', counter: 'age', amount: 1 }, { kind: 'may-pay', cost: cuOr[1].repeat(age), costAlts: [cuOr[2].repeat(age)], lifeCost: 0, skip: 1, invert: true }, { kind: 'sacrifice', bind: 'sourceId' }]));
     }
     const cu = strip(text).match(new RegExp(`(?:^|\\n)\\s*Cumulative upkeep(?:\\s*[—-]\\s*|\\s+)(?:${COST}|Pay (\\d+) life\\.?|Pay ((?:\\{[^}]+\\})+) and (\\d+) life\\.?)\\s*(?:$|\\n)`, 'i'));
     if (cu) {
