@@ -13,6 +13,7 @@ import { MECHANICS } from '../src/data/mechanics.js';
 import { castText, effectRunsByItself, giftSpec } from '../src/game/ops.js';
 import { enchantSupported } from '../src/game/attachments.js';
 import { upkeepActionCost } from '../src/engine/keyword-triggers-b49.js';
+import { staticAutoB116C } from '../src/engine/effects-b116C.js';   // b116C
 
 const [input, output] = process.argv.slice(2);
 if (!input) { console.error('usage: node tools/rules-audit.mjs cards.json [report.json]'); process.exit(1); }
@@ -35,6 +36,8 @@ function staticVerdict(line, def) {
   // read by combat.js conditionalSelf for these conditions.
   const cond = text.replace(/\([^()]*\)/g, '').trim().match(/^(?:[A-Z][a-z]+(?: [a-z]+| \d+)? — )?(?:This creature|~|[A-Z][^ ]*(?: [A-Z][^ ]*)*) (?:gets [+-]\d+\/[+-]\d+(?: and has [a-z ,]+?)?|has [a-z ,]+?) as long as (.+?)\.?$/);
   if (cond && /^(there are \w+ or more cards in your graveyard|there are \w+ or more card types among cards in your graveyard|there are \w+ or more permanent cards in your graveyard|\w+ or more nonland permanents entered the battlefield under your control this turn|you control \w+ or more (?:artifacts|creatures|enchantments|lands)|you have no cards in hand)$/i.test(cond[1])) return 'auto';
+  // b116C: Max speed statics, conditional anthems (Threshold/Delirium), "can attack as though it didn't have defender as long as …" (combat.js, rules.js).
+  if (staticAutoB116C(text)) return 'auto';
   // Reminder text is not rules text: "Encore {3}{R} (… create a token copy …)" is the keyword Encore, not "create".
   const words = text.replace(/\([^()]*\)/g, '').trim().split(/\s*,\s*/);
   const terms = words.map(w => KEYWORDS.find(k => new RegExp(`^${k.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(w)));

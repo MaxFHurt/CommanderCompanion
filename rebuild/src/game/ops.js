@@ -1270,6 +1270,7 @@ export function triggerBindings(game, trigger) {
   const ev = trigger.event || {};
   // Who caused this trigger and by how much: "that player", "that much life".
   const bindings = { sourceId: trigger.sourceId, eventPlayer: ev.playerId || ev.controllerId || null, eventAmount: Number(ev.amount || 0), eventLast: ev.last || null, eventCard: ev.sourceId || trigger.sourceId, eventLinked: ev.sourceId && ev.sourceId === trigger.sourceId ? (ev.last?.linkedExile || null) : null, eventStackId: ev.stackId || null, eventManaValue: Number(ev.manaValue || 0), eventCounters: ev.last?.counters || null, eventDamage: Number(ev.last?.damage || 0), eventManaSpent: ev.manaSpent ?? null, eventManaFrom: ev.manaFrom || [], eventDefender: ev.defenderId || null, eventAuraControllers: ev.auraControllers || [], eventTypeLine: ev.typeLine || '', eventToken: !!ev.token };
+  bindings.eventWon = ev.won === true; bindings.eventOwner = ev.ownerId || null;   // b116C: "if you won" (clash), "its owner" (the creature that died)
   // b115: counters put on a card: "it"/"that creature" is the card that got them, not whoever put them.
   if (ev.type === 'counter-added' && ev.targetId) bindings.eventCard = ev.targetId;
   // "that creature": the other creature in a block, the creature dealt damage, otherwise the event's creature.
@@ -1766,6 +1767,7 @@ function enterRoom(game, player, { name, room, fresh }) {
     player.dungeon = null;
     player.dungeonsCompleted = Number(player.dungeonsCompleted || 0) + 1;
     log(game, `${player.displayName} completes ${name}.`);
+    queueTriggers(game, { type: 'dungeon-completed', playerId: player.playerId, controllerId: player.playerId });   // b116C: "Whenever you complete a dungeon"
   }
   game.pendingTriggers = game.pendingTriggers || [];
   game.pendingTriggers.push({
@@ -1778,6 +1780,7 @@ function enterRoom(game, player, { name, room, fresh }) {
 function setDesignation(game, player, status) {
   for (const p of game.players) p.statuses = (p.statuses || []).filter(s => s.toLowerCase() !== status.toLowerCase());
   player.statuses = [...(player.statuses || []), status];
+  if (/^monarch$/i.test(status)) queueTriggers(game, { type: 'becomes-monarch', playerId: player.playerId, controllerId: player.playerId });   // b116C
 }
 
 /** Put a special trigger on the stack (its choices come when it resolves). */

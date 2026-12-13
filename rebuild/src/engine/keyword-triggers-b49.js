@@ -112,7 +112,7 @@ export function keywordTriggersB49(game, row, event, add, { defOf }) {
   // --- Enters: Evolve (another creature of yours), Fabricate and Living weapon (this one).
   if (onField && event.type === 'enters-battlefield' && !self && count(text, 'Evolve') && event.controllerId === me && /\bCreature\b/.test(event.typeLine || '')) {
     const other = field().find(c => c.instanceId === event.sourceId);
-    if (other && (pw(other) > pw(card) || th(other) > th(card))) add('evolve', 'Evolve — a bigger creature entered: put a +1/+1 counter on this creature.', '', compiled([{ kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: 1 }]));
+    if (other && (pw(other) > pw(card) || th(other) > th(card))) add('evolve', 'Evolve — a bigger creature entered: put a +1/+1 counter on this creature.', '', compiled([{ kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: 1 }, { kind: 'b116C-evolved' }]));   // b116C: then "whenever this creature evolves" triggers
   }
   if (onField && self && event.type === 'enters-battlefield') {
     for (const [k, f] of amounts(text, 'Fabricate').entries())

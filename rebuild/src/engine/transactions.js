@@ -540,8 +540,10 @@ function applySearchResult(game, player, obj) {
     return;
   emit(game, { type: 'library-searched', playerId: player.playerId, controllerId: player.playerId });
   if (!search.instanceId) {
-    if (search.shuffle)
+    if (search.shuffle) {
       shuffleArray(deck.remainingLibrary);
+      emit(game, { type: 'library-shuffled', playerId: player.playerId, controllerId: player.playerId });   // b116C
+    }
     return;
   }
   const found = locate(deck, search.instanceId);
@@ -564,8 +566,10 @@ function applySearchResult(game, player, obj) {
     target.unshift(searched);
   else
     target.push(searched);
-  if (search.shuffle)
+  if (search.shuffle) {
     shuffleArray(deck.remainingLibrary);
+    emit(game, { type: 'library-shuffled', playerId: player.playerId, controllerId: player.playerId });   // b116C
+  }
   if (to === 'battlefield' && search.untapIfLandsAtLeast) {
     const landCount = (deck.battlefield || []).filter(x => /\bLand\b/i.test(defFor(game, x)?.typeLine || '')).length;
     if (landCount >= Number(search.untapIfLandsAtLeast))
