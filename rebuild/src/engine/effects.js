@@ -1401,6 +1401,12 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         notes.push(`${definitionFor(game, hit.card)?.name || 'It'} is exiled from the graveyard.`);
         continue;
       }
+      // "Whenever an attacking creature you control dies, return that card to its owner's hand." (Ares): from the graveyard.
+      if (effect.kind === 'bounce' && (effect.bind === 'eventCard' || effect.bind === 'thatCard') && hit?.zone === 'graveyard') {
+        moveCard(game, targetId, 'hand', { onEvent: e => emit(bindings, e) });
+        notes.push(`${definitionFor(game, hit.card)?.name || 'It'} returns from the graveyard to its owner's hand.`);
+        continue;
+      }
       if (!hit || hit.zone !== 'battlefield')
         throw new Error('The selected permanent is no longer on the battlefield.');
       const d = definitionFor(game, hit.card), name = d?.name || 'Permanent';
@@ -3447,6 +3453,7 @@ function bridgePronoun(clause, parts, sourceName) {
 }
 // Compiling is pure (the same text and name always give the same result), and the screen asks again and again, so
 // results are kept; each caller gets its own copy because some callers adjust the effects they receive.
+const THAT_MANY_SETTERS_B115 = new Set(['discard-hand', 'b101-discard-chosen', 'exchange-life']);
 const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
@@ -3498,6 +3505,27 @@ export function compileEffectText(text, opts = {}) {
       const at = hit.effects.findIndex(e => e.kind === 'condition' && e.test === 'b114-way-excess');
       hit = { ...hit, effects: hit.effects.map((e, i) => i > at && e.amount?.kind === 'binding' && e.amount.bind === 'eventAmount' ? { ...e, amount: { kind: 'b114-excess' } } : e) };
     }
+    // Phase 14 batch 5 review. "draw that many cards and add that much {R}" after a discard (Neheb): the discarded count, not the trigger's.
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => THAT_MANY_SETTERS_B115.has(e.kind))) {
+      const at = hit.effects.findIndex(e => THAT_MANY_SETTERS_B115.has(e.kind));
+      hit = { ...hit, effects: hit.effects.map((e, i) => i > at && e.kind === 'add-mana' && e.amount?.kind === 'binding' && e.amount.bind === 'eventAmount' ? { ...e, amount: { kind: 'binding', bind: 'thatMany' } } : e) };
+    }
+    // "create a 1/1 Thopter … token with flying for each +1/+1 counter on this creature" (Hangarback Walker, Wingmantle Chaplain): the
+    // "for each" is the number of tokens, not part of the keyword. Read again with the count first, then give the keywords back.
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'create-token' && (e.keywords || []).some(k => /\bfor each\b/i.test(String(k))))) {
+      const m = String(text).match(/\btokens? with ([a-z ,]+?) for each ([^.]+)\./i), kws = m ? m[1].split(/,\s*(?:and\s+)?|\s+and\s+/).map(x => x.trim()).filter(Boolean) : [];
+      const again = m && compileEffectTextUncached(String(text).replace(m[0], `token for each ${m[2]}.`), opts);
+      hit = again?.supported && again.effects.filter(e => e.kind === 'create-token').length === 1 && typeof again.effects.find(e => e.kind === 'create-token').amount === 'object'
+        ? { ...again, ...('raw' in hit ? { raw: hit.raw } : {}), effects: again.effects.map(e => e.kind === 'create-token' ? { ...e, keywords: [...new Set([...(e.keywords || []), ...kws])] } : e) }
+        : { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    }
+    // Misreads: "sacrifice it. When you do, … target …" sacrificed the target (Claim the Kingdom); "exile that card instead of putting it into
+    // your graveyard as it resolves" (Feather) exiled the spell off the stack; a token keyword "flying for each …" (Wingmantle Chaplain);
+    // "enchanted artifact's controller" read as the artifact (Gremlin Infestation).
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.effects.some(e => e.kind === 'sacrifice' && /^target/.test(String(e.bind || '')) && /\bsacrifice (?:it|this \w+)\b/i.test(String(text)) && !/\bsacrifice target\b/i.test(String(text)))
+      || /\binstead of putting it into (?:your|its owner's) graveyard as it resolves\b/i.test(String(text))
+      || hit.effects.some(e => e.bind === '__attached' && /\benchanted [a-z]+'s controller\b/i.test(String(text)) && /^(?:damage|life|lose-life|draw|discard)$/.test(e.kind))))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // Build 110: a target description that swallowed the next instruction ("target creature and create a Food token") was misread.
     if (hit.supported && hit.requirements.some(q => unenforceableLimit(q.scope)))   // not a limit the target choice can enforce
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
