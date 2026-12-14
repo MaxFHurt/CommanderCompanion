@@ -20,6 +20,7 @@ import { compileSetVerbB120B, cardFitsDescB120B, compileSeqB120B, compileItDamag
 import { QUICK_B120C, compileB120C } from './effects-b120C.js';   // b120C
 import { stripCycleTriggersB121B, compileMoreB121B, applyBounceToughB121B, applyAttachUpToB121B } from './effects-b121B.js';
 import { QUICK_B121C, compileB121C, compileWholeB121C } from './effects-b121C.js';   // b121C
+import { compileB122A, condB122A, amountB122A, tokenRiderB122A } from './effects-b122A.js';   // b122A
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB119A, applyHandBottomB119A } from './effects-b119A.js';   // b119A: batch 9 wordings
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
@@ -357,6 +358,7 @@ export function cardMatchesFilter(game, card, filter) {
       if (c.startsWith('noncolor:')) return !(d?.colors || []).includes(c.slice(9).toUpperCase());
       if (c.startsWith('nonsub:')) return !(rx(`\\b${c.slice(7)}s?\\b`, 'i').test(d?.typeLine || '') || /changeling/i.test(text));
       if (c.startsWith('b117a-')) return condB117A(game, card, d, c);   // b117A
+      if (c.startsWith('b122a-')) return condB122A(game, card, d, c, hasKeyword);   // b122A
       if (c === 'token') return !!card.token;
       if (c === 'entered') return card.enteredTurn === game.turnNumber;
       if (c.startsWith('color:')) return (d?.colors || []).includes(c.slice(6).toUpperCase());
@@ -405,6 +407,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
   if (amount.kind === 'b117A-mv') return mvB117A(game, bindings[amount.bind]);   // b117A
   if (amount.kind === 'b117A-stat') return statB117A(game, bindings[amount.bind], amount.stat);   // b117A
   if (amount.kind === 'b116A-life-gained') return lifeGainedB116A(game, controllerId);   // b116A
+  if (typeof amount.kind === 'string' && amount.kind.startsWith('b122A-')) return amountB122A(game, controllerId, amount, bindings);   // b122A
   if (amount.kind === 'b114-log') return countLogB114(game, controllerId, amount, bindings);
   if (amount.kind === 'b114-prev') return prevAmountB114(game, controllerId, amount, bindings);
   if (amount.kind === 'b114-excess') return excessB114(game, bindings);
@@ -1682,6 +1685,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       for (let i = 0; i < made; i++) {
         const token = makeToken(game, controller, effect, i);
         if (effect.tempKeywords?.length) token.temporaryEffects = effect.tempKeywords.map(keyword => ({ kind: 'keyword', keyword, enabled: true, expires: 'cleanup' }));
+        if (effect.tempExtraB122A) token.temporaryEffects = [...(token.temporaryEffects || []), ...effect.tempExtraB122A.map(x => ({ ...x }))];   // b122A: Legion Warboss
         if (effect.tapped) token.tapped = true;
         controller.deck.battlefield.push(token);
         bindings.lastCreated = [...(bindings.lastCreated || []), token.instanceId];
@@ -2365,6 +2369,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const bB6 = QUICK_B116B.test(c) ? compileB116B(c, requirements.length, sourceName) : null; if (bB6) { effects.push(...bB6.effects); requirements.push(...bB6.requirements); return { effects, requirements, unsupported }; } }   // b116B
   if (QUICK_B120A.test(c)) { const mo = compileB120A(c, requirements.length, sourceName, compileEffectText); if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }   // b120A
   if (QUICK_B119B.test(c)) { const mo = compileMoreB119B(c, requirements.length, sourceName, compileEffectText); if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }   // b119B
+  { const mb = compileB122A(c, requirements.length, sourceName); if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b122A
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   { const mb = /^(?:return (?:all|to their|each creature your opponents)|shuffle your graveyard and hand|attach (?:up to one target|this) equipment)/i.test(c) ? compileMoreB121B(c, requirements.length, sourceName) : null; if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b121B
   { const x21 = QUICK_B121C.test(c) ? compileB121C(c, sourceName, compileEffectText) : null; if (x21) { effects.push(...x21.effects); requirements.push(...x21.requirements); return { effects, requirements, unsupported }; } }   // b121C
@@ -3911,6 +3916,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
       parts.push({ effects: KEYWORD_LIST(those[1]).map(keyword => ({ kind: 'grant-keyword-each', scope: before.scope === 'opponents' ? 'opponents' : 'you', filter, keyword, expires: /next turn/i.test(those[2]) ? 'your-next-turn' : 'cleanup' })), requirements: [], unsupported: [] });
       continue;
     }
+    if (tokenRiderB122A(clause, parts)) continue;   // b122A
     // "Create two 1/1 … tokens. They gain haste until end of turn." / "That token gains haste until end of turn."
     const tokenKw = clause.match(/^(?:They|That token|Those tokens|It) gains? ([a-z ,]+?) until end of turn\.?$/i);
     const lastToken = tokenKw && parts[parts.length - 1]?.effects?.slice(-1)[0];

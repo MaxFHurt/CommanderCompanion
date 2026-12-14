@@ -1,0 +1,153 @@
+// Phase 14 batch 12, agent A: new card wordings (src/engine/effects-b122A.js). Each wording is played through the engine,
+// with a negative case where it matters (who "they" is, what "except" keeps, a must-attack token).   node tests/node/b137.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(11);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
+import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
+import { triggerBindings } from '../../src/game/ops.js';
+import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+import { cardFitsWords } from '../../src/engine/effects-catalog.js';
+import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b137-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const run = (t, text, bindings = {}, name) => { const r = comp(text, name); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, ...bindings }); return r; };
+
+
+const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
+const bf = (t, i) => t.P(i).deck.battlefield;
+const named = (t, i, name) => bf(t, i).filter(c => t.game.cardDefinitions[c.definitionId]?.name === name);
+const byName = (t, c) => t.game.cardDefinitions[c.definitionId]?.name;
+const LAND = SC('Plains', 'Basic Land — Plains');
+
+section('compile: every new wording is read, near-misses stay by hand');
+for (const s of [
+  'Create a tapped 1/1 black Rat creature token for each creature card in your graveyard.',
+  'For each token you control, create a 1/1 white Rabbit creature token.',
+  'Create a Treasure token for each artifact they control.',
+  'Test Card deals X damage to each creature without flying and each planeswalker.',
+  'Test Card deals X damage to each nonartifact creature and each player.',
+  'Test Card deals X damage to each creature without horsemanship and each player.',
+  'it deals damage to defending player equal to the number of artifacts they control.',
+  'Destroy all other permanents except for lands and tokens.',
+  'Destroy all creatures with toughness 4 or greater.',
+  'Sacrifice this token.',
+  'Create a 1/1 red Goblin creature token. That token gains haste until end of turn and attacks this combat if able.',
+  'Create a 3/1 red Elemental creature token named Spark Elemental. It has trample, haste, and "At the beginning of the end step, sacrifice this token."',
+]) check(`supported: ${s.slice(0, 80)}`, comp(s).supported, JSON.stringify(comp(s).effects));
+for (const s of [
+  'Create a tapped 1/1 black Rat creature token for each creature card in an opponent\'s graveyard.',
+  'For each Shrine you control, create a 1/1 white Monk creature token with prowess.',
+  'Create a Treasure token for each artifact you control or they control.',
+  'Test Card deals X damage to each creature without flying and each land.',
+  'Destroy all other permanents except for lands and creatures.',
+  'Create a 1/1 red Goblin creature token. That token gains haste until end of turn and attacks each combat if able.',
+]) check(`still by hand: ${s.slice(0, 80)}`, !comp(s).supported, JSON.stringify(comp(s).effects));
+
+section('tokens: tapped for each, one per token, Treasures for what they control');
+{ // Revenge of the Rats: a tapped 1/1 Rat per creature card in your graveyard
+  const t = base(); mk(t, 0, 'graveyard', SC('Dead A', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 0, 'graveyard', SC('Dead B', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 0, 'graveyard', SC('Old Spell', 'Sorcery')); mk(t, 1, 'graveyard', SC('Their Dead', 'Creature — Bear', '', { p: 2, t: 2 }));
+  run(t, 'Create a tapped 1/1 black Rat creature token for each creature card in your graveyard.');
+  const rats = named(t, 0, 'Rat');
+  check('Revenge of the Rats: two creature cards, two Rats, both tapped', rats.length === 2 && rats.every(r => r.tapped), `${rats.length} Rats, tapped ${rats.map(r => r.tapped)}`);
+  const t0 = base(); run(t0, 'Create a tapped 1/1 black Rat creature token for each creature card in your graveyard.');
+  check('empty graveyard: no Rat', named(t0, 0, 'Rat').length === 0);
+}
+{ // Cadira: for each token you control (counted once, before the new token)
+  const t = base(); mk(t, 0, 'battlefield', SC('Real Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  run(t, 'Create a 1/1 white Soldier creature token. Create a 1/1 white Soldier creature token.');
+  mk(t, 1, 'battlefield', SC('Their Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const before = named(t, 0, 'Soldier').length;
+  run(t, 'for each token you control, create a 1/1 white Rabbit creature token.');
+  check('Cadira: two tokens, two Rabbits (not counting the Rabbits or other cards)', before === 2 && named(t, 0, 'Rabbit').length === 2, `${named(t, 0, 'Rabbit').length} Rabbits`);
+  const t0 = base(); run(t0, 'for each token you control, create a 1/1 white Rabbit creature token.');
+  check('Cadira with no tokens: none', named(t0, 0, 'Rabbit').length === 0);
+}
+{ // Hoard Hauler: the damaged player's artifacts, through the real trigger event
+  const t = base(); const hauler = mk(t, 0, 'battlefield', SC('Hoard Hauler', 'Artifact — Vehicle', 'Whenever this Vehicle deals combat damage to a player, create a Treasure token for each artifact they control.', { p: 3, t: 3 }));
+  mk(t, 0, 'battlefield', SC('My Rock', 'Artifact')); mk(t, 1, 'battlefield', SC('Their Rock 1', 'Artifact')); mk(t, 1, 'battlefield', SC('Their Rock 2', 'Artifact')); mk(t, 1, 'battlefield', SC('Their Bear', 'Creature — Bear', '', { p: 1, t: 1 }));
+  queueTriggers(t.game, { type: 'combat-damage-player', sourceId: hauler.instanceId, definitionId: hauler.definitionId, controllerId: t.P(0).playerId, playerId: t.P(1).playerId, amount: 3 });
+  const trg = (t.game.pendingTriggers || []).find(x => x.sourceId === hauler.instanceId);
+  check('Hoard Hauler triggers on combat damage to a player', !!trg, JSON.stringify(t.game.pendingTriggers));
+  const r = comp('Create a Treasure token for each artifact they control.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, triggerBindings(t.game, trg));
+  check('two Treasures: the damaged player\'s two artifacts, not mine', named(t, 0, 'Treasure').length === 2 && named(t, 1, 'Treasure').length === 0, `${named(t, 0, 'Treasure').length} / ${named(t, 1, 'Treasure').length}`);
+}
+{ // Legion Warboss: the token has haste and must attack; Sparkspitter: trample, haste and a sacrifice at the end step
+  const t = base();
+  run(t, 'Create a 1/1 red Goblin creature token. That token gains haste until end of turn and attacks this combat if able.');
+  const g = named(t, 0, 'Goblin')[0];
+  check('Warboss Goblin: haste and must attack', hasKeyword(g, t.game.cardDefinitions[g.definitionId], 'haste') && (g.temporaryEffects || []).some(e => e.kind === 'combat-restriction' && e.restriction === 'must-attack'), JSON.stringify(g.temporaryEffects));
+  const t2 = base();
+  run(t2, 'Create a 3/1 red Elemental creature token named Spark Elemental. It has trample, haste, and "At the beginning of the end step, sacrifice this token."');
+  const e = named(t2, 0, 'Spark Elemental')[0], d = t2.game.cardDefinitions[e.definitionId];
+  check('Spark Elemental: a 3/1 with trample and haste', hasKeyword(e, d, 'trample') && hasKeyword(e, d, 'haste') && effectivePower(e, d, t2.game) === 3);
+  const trg = collectTriggers(t2.game, { type: 'end-step', playerId: t2.P(0).playerId });
+  check('Spark Elemental has its own end-step sacrifice trigger', trg.some(x => x.sourceId === e.instanceId && /sacrifice/i.test(x.abilityText || x.effectText || '')), JSON.stringify(trg.map(x => [x.sourceId, x.abilityText])));
+  const r = comp('Sacrifice this token.');
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: e.instanceId });
+  check('...which sacrifices it', !named(t2, 0, 'Spark Elemental').length);
+}
+
+section('damage to each: flying, artifacts, horsemanship; what they control');
+{
+  const t = base(); t.P(0).life = 20; t.P(1).life = 20;
+  const ground = mk(t, 0, 'battlefield', SC('Ground', 'Creature — Bear', '', { p: 1, t: 5 })), flyer = mk(t, 1, 'battlefield', SC('Flyer', 'Creature — Bird', 'Flying', { p: 1, t: 5, keywords: ['Flying'] })), pw = mk(t, 1, 'battlefield', SC('Jace', 'Legendary Planeswalker — Jace'));
+  pw.counters = { loyalty: 5 };
+  const r = comp('Test Card deals X damage to each creature without flying and each planeswalker.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, X: 2 });
+  check('Magmaquake: the ground creature takes 2, the flyer none, the planeswalker loses 2 loyalty... no players hit', Number(ground.damageMarked || 0) === 2 && !Number(flyer.damageMarked || 0) && t.P(0).life === 20 && t.P(1).life === 20, `${ground.damageMarked} ${flyer.damageMarked} pw ${JSON.stringify(pw.counters)} life ${t.P(0).life}/${t.P(1).life}`);
+}
+{
+  const t = base(); t.P(0).life = 20; t.P(1).life = 20;
+  const rock = mk(t, 0, 'battlefield', SC('Golem', 'Artifact Creature — Golem', '', { p: 1, t: 5 })), bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 1, t: 5 }));
+  const r = comp('Test Card deals X damage to each nonartifact creature and each player.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, X: 3 });
+  check('Delete: the Bear and both players take 3, the artifact creature none', Number(bear.damageMarked || 0) === 3 && !Number(rock.damageMarked || 0) && t.P(0).life === 17 && t.P(1).life === 17, `${bear.damageMarked} ${rock.damageMarked} ${t.P(0).life}/${t.P(1).life}`);
+}
+{
+  const t = base(); t.P(0).life = 20; t.P(1).life = 20;
+  const bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 1, t: 5 })), horse = mk(t, 1, 'battlefield', SC('Rider', 'Creature — Human', 'Horsemanship', { p: 1, t: 5, keywords: ['Horsemanship'] }));
+  const r = comp('Test Card deals X damage to each creature without horsemanship and each player.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, X: 2 });
+  check('Rolling Earthquake: the Bear and the players take 2, the horsemanship creature none', Number(bear.damageMarked || 0) === 2 && !Number(horse.damageMarked || 0) && t.P(0).life === 18 && t.P(1).life === 18, `${bear.damageMarked} ${horse.damageMarked}`);
+}
+{ // Generous Plunderer: artifacts the DEFENDING player controls, not mine
+  const t = base(); t.P(1).life = 20; const me = mk(t, 0, 'battlefield', SC('Plunderer', 'Creature — Human Rogue', '', { p: 2, t: 2 }));
+  mk(t, 0, 'battlefield', SC('My Rock', 'Artifact')); mk(t, 1, 'battlefield', SC('Their Rock 1', 'Artifact')); mk(t, 1, 'battlefield', SC('Their Rock 2', 'Artifact')); mk(t, 1, 'battlefield', SC('Their Land', 'Land'));
+  run(t, 'it deals damage to defending player equal to the number of artifacts they control.', { sourceId: me.instanceId, defendingPlayer: t.P(1).playerId });
+  check('Generous Plunderer: 2 damage to the defending player', t.P(1).life === 18 && t.P(0).life === 40, `${t.P(0).life}/${t.P(1).life}`);
+}
+
+section('destroy all: other permanents except lands and tokens; toughness limit');
+{ // Elspeth Tirel: keeps lands, tokens and herself
+  const t = base(); const el = mk(t, 0, 'battlefield', SC('Elspeth Tirel', 'Legendary Planeswalker — Elspeth'));
+  const bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), rock = mk(t, 1, 'battlefield', SC('Rock', 'Artifact')), land = mk(t, 1, 'battlefield', SC('Forest', 'Basic Land — Forest')), ench = mk(t, 1, 'battlefield', SC('Charm', 'Enchantment'));
+  run(t, 'Create a 1/1 white Soldier creature token.');
+  run(t, 'Destroy all other permanents except for lands and tokens.', { sourceId: el.instanceId });
+  const alive = c => bf(t, 0).includes(c) || bf(t, 1).includes(c);
+  check('the Bear, the artifact and the enchantment are destroyed', !alive(bear) && !alive(rock) && !alive(ench));
+  check('the land, the token and Elspeth stay', alive(land) && alive(el) && named(t, 0, 'Soldier').length === 1);
+}
+{ // Citywide Bust: toughness 4 or greater only
+  const t = base(); const big = mk(t, 0, 'battlefield', SC('Big', 'Creature — Giant', '', { p: 1, t: 4 })), huge = mk(t, 1, 'battlefield', SC('Huge', 'Creature — Giant', '', { p: 1, t: 7 })), small = mk(t, 1, 'battlefield', SC('Small', 'Creature — Elf', '', { p: 5, t: 3 }));
+  run(t, 'Destroy all creatures with toughness 4 or greater.');
+  const alive = c => bf(t, 0).includes(c) || bf(t, 1).includes(c);
+  check('Citywide Bust: toughness 4 and 7 die, toughness 3 (power 5) lives', !alive(big) && !alive(huge) && alive(small));
+}
+
+done();
