@@ -226,4 +226,28 @@ section('base power and toughness with keywords, additional counters, "also"');
   check('without: the sacrifice only', b.sacrificed && !b.discarded, JSON.stringify(b));
 }
 
+section('damage to you for each, exact N targets, "have each opponent lose", "each" with a counter kind');
+{
+  const r = comp('This creature deals 2 damage to you for each Treasure you control.');
+  const t = base(); for (let i = 0; i < 3; i++) mk(t, 0, 'battlefield', SC('Treasure', 'Token Artifact — Treasure')); const l0 = t.P(0).life, l1 = t.P(1).life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('Black Market Tycoon: 3 Treasures, 6 damage to me, none to them', r.supported && t.P(0).life === l0 - 6 && t.P(1).life === l1, `${l0 - t.P(0).life} / ${l1 - t.P(1).life}`);
+  const r1 = comp('Destroy six target creatures.');
+  check('Hex: needs exactly six targets', r1.supported && r1.requirements[0].min === 6 && r1.requirements[0].max === 6, JSON.stringify(r1.requirements));
+  const t2 = base(), cs = [0, 1, 2, 3, 4, 5, 6].map(i => creature(t2, 1, `C${i}`));
+  applyEffects(t2.game, t2.P(0).playerId, r1.effects, { sourceId: null, [r1.requirements[0].bind]: cs.slice(0, 6).map(c => c.instanceId) });
+  check('six are destroyed, the seventh is not', cs.slice(0, 6).every(c => inGy(t2, 1, c)) && onBf(t2, 1, cs[6]));
+  const r2 = comp('Destroy up to six target nonland permanents, then create six 2/2 green Cat Warrior creature tokens with forestwalk.');
+  check('Lord Windgrace: up to six, then six tokens', r2.supported && r2.requirements[0].min === 0 && r2.requirements[0].max === 6 && r2.effects[1].amount === 6, JSON.stringify(r2.requirements));
+  const r3 = comp('You may have each opponent lose 1 life.');
+  const t3 = base(); applyEffects(t3.game, t3.P(0).playerId, r3.effects, { sourceId: null, [r3.requirements[0].bind]: true });
+  const t4 = base(); applyEffects(t4.game, t4.P(0).playerId, r3.effects, { sourceId: null, [r3.requirements[0].bind]: false });
+  check('Faerie Tauntings: asks first; yes: they lose 1, no: nothing', r3.supported && r3.requirements[0].kind === 'yes-no' && t3.P(1).life === 39 && t4.P(1).life === 40, `${t3.P(1).life} ${t4.P(1).life}`);
+  const r4 = comp('Destroy each creature your opponents control with a prey counter on it.');
+  const t5 = base(), marked = creature(t5, 1, 'Marked'), plain = creature(t5, 1, 'Plain'), mine = creature(t5, 0, 'Mine'); marked.counters = { prey: 1 }; mine.counters = { prey: 1 };
+  applyEffects(t5.game, t5.P(0).playerId, r4.effects, { sourceId: null });
+  check('Tetzimoc: only their creature with a prey counter dies', r4.supported && inGy(t5, 1, marked) && onBf(t5, 1, plain) && onBf(t5, 0, mine));
+  check('a "with a counter on it" with no kind still works as before', comp('Destroy all creatures with a counter on it.').supported);
+}
+
 done();

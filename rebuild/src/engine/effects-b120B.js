@@ -164,6 +164,7 @@ export function parseSetB120B(text) {
   const riders = [];
   if ((m = s.match(/^(.+?) with power (\d+) or (less|greater)(.*)$/i))) { riders.push(`pw${/less/i.test(m[3]) ? '<=' : '>='}:${m[2]}`); s = m[1] + m[4]; }
   if ((m = s.match(/^(.+?) with a ([+-]\d+\/[+-]\d+) counter on it(.*)$/i))) { riders.push(`ctrk:${m[2]}`); s = m[1] + m[3]; }
+  else if ((m = s.match(/^(.+?) with an? ([a-z]+) counters? on (?:it|them)(.*)$/i)) && !/^(?:one|more)$/i.test(m[2])) { riders.push(`ctrk:${m[2].toLowerCase()}`); s = m[1] + m[3]; }   // b124B: "with a prey counter on it" (Tetzimoc, Eye of Doom)
   else if ((m = s.match(/^(.+?) with (?:a|an|one or more) counters? on (?:it|them)(.*)$/i))) { riders.push('ctr'); s = m[1] + m[2]; }
   if ((m = s.match(new RegExp(`^(.+?) with (${KEYWORDS})(.*)$`, 'i')))) { riders.push(`kw:${m[2].toLowerCase()}`); s = m[1] + m[3]; }
   if ((m = s.match(/^(.+?) that(?:'s| is) (?:an? )?([A-Z][a-z]+)(?: or (?:an? )?([A-Z][a-z]+))?(.*)$/))) { riders.push(`sub:${[m[2], m[3]].filter(Boolean).join(',')}`); s = m[1] + m[4]; }
