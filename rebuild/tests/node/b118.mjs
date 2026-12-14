@@ -203,4 +203,14 @@ check('Phantasmal Sphere: "unless you pay {1} for each counter" stays by hand', 
 check('a target "with mana value X" stays by hand (not checked when targeting)', !comp('Destroy target creature with mana value X.').supported && !comp('Return target creature with mana value X to its owner\'s hand. You create X 1/1 blue Faerie creature tokens with flying.').supported);
 check('…but "counter target spell with mana value X" still reads (its spell filter checks X)', comp('Counter target spell with mana value X.').supported);
 
+section('batch 13 review');
+{
+  const { parseDescB113 } = await import('../../src/engine/effects-b113.js');
+  const d = parseDescB113('noncreature, nonland permanents');
+  check('"noncreature, nonland permanents" is one set (both), not either', d?.length === 1 && d[0].not.includes('creature') && d[0].not.includes('land'), JSON.stringify(d));
+  check('"artifact, enchantment" stays two alternatives', parseDescB113('artifact, enchantment')?.length === 2);
+}
+check('Open the Vaults: Auras would return attached to nothing, so it stays by hand', !comp("Return all artifact and enchantment cards from all graveyards to the battlefield under their owners' control.").supported);
+check('…a return of only creature cards still reads', comp('Return all Zombie creature cards from your graveyard to the battlefield tapped.').supported);
+
 done();

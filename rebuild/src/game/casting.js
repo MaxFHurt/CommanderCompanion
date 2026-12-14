@@ -14,6 +14,7 @@ import { defOf, definitionsMap, isLand, opponentsOf } from './helpers.js';
 import { FACE_DOWN_ID, faceDownDefinition } from '../engine/face-down.js';
 import { altPaySpecs, altPayAvailable } from './alt-costs.js';
 import { costLessIfB117C, castRestrictionB117C } from '../engine/effects-b117C.js';   // b117C
+import { costLessB123C, costMoreB123C } from '../engine/effects-b123C.js';   // b123C
 
 export { FACE_DOWN_ID, faceDownDefinition };
 
@@ -105,6 +106,8 @@ export function costChanges(game, player, def, card) {
     if (countPhrase(game, player, `${m[2]} you control`) > 0) { delta -= Number(m[1]); notes.push(`${m[1]} less`); }
   }
   { const n = costLessIfB117C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b117C: "This spell costs {2} less to cast if there are four or more card types among cards in your graveyard" (Delirium)
+  { const n = costLessB123C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b123C: Raid / Morbid "This spell costs {N} less to cast if you attacked this turn / a creature died this turn"
+  { const n = costMoreB123C(game, player, def); if (n) { delta += n; notes.push(`${n} more (chosen name)`); } }   // b123C: Curse of Silence
   { const n = nextSpellLessB119A(player); if (n) { delta -= n; notes.push(`${n} less (next spell this turn)`); } }   // b119A: "The next spell you cast this turn costs {1} less to cast" (Hardened Berserker)
   if ((m = own.match(/(?:^|\n)\s*Affinity for (\w+)/i))) {
     const n = countPhrase(game, player, `${m[1]} you control`);
@@ -315,7 +318,7 @@ export function castModes(game, player, card, def, base = null) {
   // Impulse draw: "You may play that card this turn." (and "… without paying its mana cost").
   const permit = zone === 'exile' ? exilePlayPermission(game, player, card) : null;
   // "… and mana of any type can be spent to cast that spell" (Hostage Taker, Gonti, Daxos): coloured symbols are paid as generic.
-  if (permit && !(permit.castOnly && isLand(def)) && (def?.manaCost || isLand(def) || permit.free)) modes.push({ id: permit.free ? 'free-exile' : 'normal', cost: permit.free ? '' : permit.anyMana ? anyTypeCost(def.manaCost || '') : (def.manaCost || '') });
+  if (permit && !(permit.castOnly && isLand(def)) && (def?.manaCost || isLand(def) || permit.free)) modes.push({ id: permit.free ? 'free-exile' : 'normal', cost: permit.free ? '' : permit.altCost != null ? permit.altCost : permit.anyMana ? anyTypeCost(def.manaCost || '') : (def.manaCost || '') });   // b123B: altCost (airbend: {2} rather than the mana cost)
   // Prepared: the copy of a prepared creature's spell (prepare.js), cast for its own cost.
   if (zone === 'exile' && card.preparedOf && card.controllerId === player.playerId && def?.manaCost !== undefined) modes.push({ id: 'normal', cost: def.manaCost || '' });
   if (zone === 'exile' && card.ownerId === player.playerId) {

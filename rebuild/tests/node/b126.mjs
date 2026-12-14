@@ -185,7 +185,8 @@ section('"You may pay {B}. If you don\'t, …" and "You may sacrifice / discard 
   check('Crovax: three sentences compile', r4.supported, JSON.stringify(r4.unsupported));
   for (const yes of [true, false]) {
     const t = base(); const c = mk(t, 0, 'battlefield', SC('Crovax', 'Creature — Vampire', '', { p: 4, t: 4 })); c.counters = { '+1/+1': 4 }; const f = mk(t, 0, 'battlefield', SC('Fodder', 'Creature — Bear', '', { p: 1, t: 1 }));
-    applyEffects(t.game, t.P(0).playerId, r4.effects, { sourceId: c.instanceId, mayDo0: yes, ...(yes ? { cards0: [f.instanceId] } : {}) });
+    const yn = r4.requirements.find(q => q.kind === 'yes-no')?.bind || 'mayDo0', pick = r4.requirements.find(q => q.kind === 'card-selection')?.bind || 'cards0';   // batch 13: read by effects-b123A (its own bind names)
+    applyEffects(t.game, t.P(0).playerId, r4.effects, { sourceId: c.instanceId, [yn]: yes, ...(yes ? { [pick]: [f.instanceId] } : {}) });
     check(yes ? 'sacrificed a creature: 5 counters' : 'declined: 3 counters', c.counters['+1/+1'] === (yes ? 5 : 3), JSON.stringify(c.counters));
   }
   check('"If you don\'t" after a plain instruction is not read', !comp("Draw a card. If you don't, tap this creature.").supported);

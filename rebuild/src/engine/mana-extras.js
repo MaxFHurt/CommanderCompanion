@@ -17,6 +17,11 @@ const PATTERNS = [
   [/Whenever an? ([A-Z][a-z]+) is tapped for mana, its controller adds an additional ((?:\{[WUBRGC]\})+)/, (x, m) => new RegExp(`\\b${m[1]}\\b`).test(x.type) ? split(syms(m[2]), x.color) : null],
   [/Whenever a basic land is tapped for mana of the chosen color, its controller adds an additional one mana of that color/i, x => x.land && /\bBasic\b/.test(x.type) && x.color === x.sourceCard.chosenColor ? { add: 1 } : null],
   [/Whenever a land'?s ability causes you to add one or more mana of the chosen color, add an additional one mana of that color/i, x => x.land && x.mine && x.color === x.sourceCard.chosenColor ? { add: 1 } : null],
+  // b123C: Lavaleaper, Keeper of Progenitus (any player's land of those kinds), Autumn Willow (a land creature), Kinnan (a nonland permanent): one more of what it produced.
+  [/Whenever a player taps a basic land for mana, that player adds one mana of any type that land produced\.?(?:$|\n)/i, x => x.land && /\bBasic\b/.test(x.type) ? { add: 1 } : null],
+  [/Whenever a player taps a Mountain, Forest, or Plains for mana, that player adds one mana of any type that land produced/i, x => x.land && /\b(?:Mountain|Forest|Plains)\b/.test(x.type) ? { add: 1 } : null],
+  [/Whenever you tap a land creature for mana, add an additional ((?:\{[WUBRGC]\})+)/i, (x, m) => x.mine && x.land && /\bCreature\b/.test(x.type) ? split(syms(m[1]), x.color) : null],
+  [/Whenever you tap a nonland permanent for mana, add one (?:additional )?mana of any type that permanent produced/i, x => x.mine && !x.land ? { add: 1 } : null],
   [/Whenever you tap a permanent for \{C\}, add an additional \{C\}/i, x => x.mine && x.color === 'C' ? { add: 1 } : null],
   [/Whenever you tap a creature for mana, add an additional ((?:\{[WUBRGC]\})+)/i, (x, m) => x.mine && /\bCreature\b/.test(x.type) ? split(syms(m[1]), x.color) : null],
   [/If you tap a permanent for mana, it produces three times as much of that mana instead/i, x => x.mine ? { mult: 3 } : null],

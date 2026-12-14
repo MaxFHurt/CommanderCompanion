@@ -13,6 +13,7 @@ const effectivePowerOf = (game, card) => effectivePower(card, definitionFor(game
 import { librarySearchSpec, searchFilter } from '../game/library-search.js';
 import { compileLinkedClause, applyLinked, gatherLinked } from './effects-linked.js';
 import { compileB49Clause, compileB49Sequence, applyB49, gatherB49 } from './effects-b49.js';
+import { gatherB123A } from './effects-b123A.js';   // b123A
 import { compileB101Clause, compileB101Sequence, applyB101, gatherB101 } from './effects-b101.js';
 import { compileB110Clause, compileB110Sequence, applyB110, gatherB110 } from './effects-b110.js';
 
@@ -872,6 +873,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB49(game, ctx, req, bindings, ask, key, title, base, util)) return true;
   if (gatherB101(game, ctx, req, bindings, ask, key, title, base, util)) return true;
   if (gatherB110(game, ctx, req, bindings, ask, key, title, base, util)) return true;
+  if (gatherB123A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b123A
   if (gatherLinked(game, ctx, req, bindings, ask, key, title, base, util)) return true;
   if (req.kind === 'forage') {
     const gy = player.deck.graveyard || [], foods = (player.deck.battlefield || []).filter(c => /\bFood\b/.test(util.defOf(game, c)?.typeLine || ''));
@@ -2297,11 +2299,14 @@ export function applyRound3(game, controllerId, effect, bindings, notes) {
       return true;
     }
     case 'game-result': {
+      // b123A: "That player loses the game" (forPlayerBind) is that player, not the controller.
+      const loserB123A = !effect.win && effect.forPlayerBind ? bindings[effect.forPlayerBind] : null;
+      if (!effect.win && effect.forPlayerBind && !(game.players || []).some(p => p.playerId === loserB123A)) { notes.push('No player to lose the game.'); return true; }
       for (const p of game.players || []) {
         if (p.eliminated) continue;
-        if (effect.win ? p.playerId !== controllerId : p.playerId === controllerId) { p.counters = p.counters || {}; p.counters.lostGame = effect.win ? `${controller.displayName} won the game` : 'lost the game'; }
+        if (effect.win ? p.playerId !== controllerId : p.playerId === (loserB123A || controllerId)) { p.counters = p.counters || {}; p.counters.lostGame = effect.win ? `${controller.displayName} won the game` : 'lost the game'; }
       }
-      notes.push(effect.win ? `${controller.displayName} wins the game.` : `${controller.displayName} loses the game.`);
+      notes.push(effect.win ? `${controller.displayName} wins the game.` : `${(game.players || []).find(p => p.playerId === (loserB123A || controllerId))?.displayName || controller.displayName} loses the game.`);
       return true;
     }
     case 'class-level': {

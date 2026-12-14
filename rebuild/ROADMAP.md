@@ -98,7 +98,7 @@ when legal, the suggested-action button goes. Assets: 17 ZIPs to upload to rebui
 
 ## 2. Game rules engine (cards in play)
 
-1. **The card long tail:** 25,520 of 32,309 on the 8 Dec card file (Phase 14 batch 12, 14 Dec, branch; +124, 34 sent back; batch 11 +96, 1 sent back; batch 10 +150, 6 sent back; batch 9 +61; batch 8 +99; batch 7 +113, 21 sent back; batch 6 +131, 7 sent back; batch 5 +200, 18 sent back; batch 4 +43; batch 3 +51, 1 sent back; batch 2 +50, 10 misread sent back; batch 1 +311, 3 sent back). Before: 22,630 of 32,300 Commander-legal cards run by themselves (build 103, batch 2: 679 more; 178 of batch 1's 272 sent-back cards restored, 94 left). Build 101: 21,958 ( batch 1 of 12 Nov on that day's Scryfall file: 237 newly automatic, 272 misread cards sent back to by hand; PROGRESS.md). Before: 21,695 of 31,836 (build 89, 8 Nov; was about 21,500) (top 1,000: all; build 78 added 171 and build 79 269,
+1. **The card long tail:** 25,627 of 32,309 on the 8 Dec card file (Phase 14 batch 13, 14 Dec, branch; +115, 9 sent back; batch 12 +124, 34 sent back; batch 11 +96, 1 sent back; batch 10 +150, 6 sent back; batch 9 +61; batch 8 +99; batch 7 +113, 21 sent back; batch 6 +131, 7 sent back; batch 5 +200, 18 sent back; batch 4 +43; batch 3 +51, 1 sent back; batch 2 +50, 10 misread sent back; batch 1 +311, 3 sent back). Before: 22,630 of 32,300 Commander-legal cards run by themselves (build 103, batch 2: 679 more; 178 of batch 1's 272 sent-back cards restored, 94 left). Build 101: 21,958 ( batch 1 of 12 Nov on that day's Scryfall file: 237 newly automatic, 272 misread cards sent back to by hand; PROGRESS.md). Before: 21,695 of 31,836 (build 89, 8 Nov; was about 21,500) (top 1,000: all; build 78 added 171 and build 79 269,
    most-played first: Earthbend, Discover and energy payments inside effects, wipes with qualifiers, "equal to" amounts,
    Syphon Mind, Noxious Gearhulk, Kozilek, Soul Shatter, Homeward Path, Balefire Dragon …). About 10,270 still need
    something done by hand. Work most-played first, in batches of wordings (each covers a few dozen cards); Forge's scripts are
@@ -401,6 +401,7 @@ size and duplication, with no change in behaviour. Measure first (load time on a
 suite time), change only what the numbers point to, and prove each step with the full suites and the benchmarks unchanged.
 
 ## Done (recent, newest first)
+- **Version 1.0.7 (build 136, Deck Builder 238), 14 Dec:** card batch 13 (open development cycle hotfix).
 - **Version 1.0.6 (build 135, Deck Builder 237), 14 Dec:** card batch 12 (open development cycle hotfix).
 - **Version 1.0.5 (build 134, Deck Builder 236), 14 Dec:** card batch 11 (open development cycle hotfix).
 - **Version 1.0.4 (build 133, Deck Builder 235), 13 Dec:** card batch 10 (open development cycle hotfix).

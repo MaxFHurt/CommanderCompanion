@@ -8,7 +8,8 @@ what each part does, the owner's rules, open notes, and the roadmap.
 - Repo: `MaxFHurt/CommanderCompanion`, branch `main`. The app is the `rebuild/` folder; the repo root only
   forwards to it. The Deck Builder (formerly Deck Companion) is `rebuild/deck/` — see README.md, Deck Builder.
 - Live: https://maxfhurt.github.io/CommanderCompanion/rebuild/ (GitHub Pages, serves `main`).
-- Live build: **1.0.0-rebuild.135 = version 1.0.6** (14 Dec): card batch 12 (25,520 of 32,309 automatic).
+- Live build: **1.0.0-rebuild.136 = version 1.0.7** (14 Dec): card batch 13 (25,627 of 32,309 automatic).
+- Previous: **1.0.0-rebuild.135 = version 1.0.6** (14 Dec): card batch 12.
 - Previous: **1.0.0-rebuild.134 = version 1.0.5** (14 Dec): card batch 11.
 - Previous: **1.0.0-rebuild.133 = version 1.0.4** (13 Dec): card batch 10.
 - Previous: **1.0.0-rebuild.132 = version 1.0.3** (13 Dec): Your save (auto online backup, link devices, Google sign-in, privacy.html), commander-box strategy fix, aiming filters on (UP.aimLean 1), card batches 8-9 (25,192 of 32,309 automatic).

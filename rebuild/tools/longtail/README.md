@@ -63,6 +63,9 @@ an older reader with its own gaps (Blood tokens with no ability, "land creature"
 Phase 14 batch 9 (13 Dec) review check: a new effect that can fail to happen (an empty hand, nothing to pick) must set
 bindings.__notDone so a following "If you do" (condition test 'done') holds back the reward.
 
+Phase 14 batch 13 (14 Dec) review checks: a mass return to the battlefield that can bring back Auras stays by hand; comma lists of
+only "nonX" adjectives are one set. The audit now takes about 2.5 hours (chunk 0 is the slowest).
+
 Phase 14 batch 12 (14 Dec) review checks: a colour word before "creatures" is a colour (color:G), never a subtype; a target
 "with mana value X" is not checked by requirements.js, so those stay by hand; "unless you pay {N} for each" stays by hand.
 
