@@ -2,6 +2,15 @@
   "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
   "notes": [
     {
+      "id": "1.0.0-rebuild.133",
+      "version": "1.0.4",
+      "date": "2026-12-13",
+      "items": [
+        "About 150 more cards now play their rules automatically (25,336 in all).",
+        "A few cards that were playing their rules wrongly now ask you to resolve them by hand until they are fixed."
+      ]
+    },
+    {
       "id": "1.0.0-rebuild.132",
       "version": "1.0.3",
       "date": "2026-12-13",

@@ -21,6 +21,42 @@ Fixes to cards already automatic: cycling spells (Resounding Thunder, Deem Worth
 cycle damage when cast; the Hidden enchantments animated the opponent's spell instead of themselves; "blocks or becomes blocked by"
 triggers now fire for the blocker too; "is a black Zombie in addition to its other colors" kept the colour; "the sacrificed
 creature's mana value" after "base power" read as its power.
+- **Tests** (cloud): new tests/node/b134.mjs 62/62, b135.mjs 37/37, b136.mjs 162/162, b118 49/49; all other node suites pass. Full
+  audit compared both ways with batch 10; compiled effects of the already-automatic cards diffed: 11 changed, all read (cycling
+  spells, Hidden enchantments, equivalent graveyard filters).
+
+## Version 1.0.4 live (13 Dec, build 1.0.0-rebuild.133, Deck Builder 235)
+
+Card batch 10 (claude/project-thread-049nky 4ca1add, **25,336 automatic**) on 1.0.3, shipped alone in the open development
+cycle (owner 13 Dec). Tests (cloud): node suites all pass (b131 66, b132 74, b133 129), soak 3x40 0 problems, browser suites all
+pass except flows_ui 33/34 (Deck Builder header, as on 1.0.2/1.0.3), devices_ui 679/679, gameplay gate 7/0. Deck Builder unchanged.
+## Version 1.0.3 live (13 Dec, build 1.0.0-rebuild.132, Deck Builder 234)
+
+One release combining: Your save (claude/project-thread-naorgq 626f115: auto online backup, link devices, Google sign-in,
+privacy.html), commander-box strategy fix (dc8j2u 0c7134d), card batches 8-9 (049nky 79e1585, **25,192 automatic**), aiming
+filters (pxm91t afe1c44, switched on by the owner 13 Dec: UP.aimLean 1). Owner 13 Dec 17:07Z: one-release-a-day rule off while
+in work mode. Fixes in the release: V4/freeze-check.sh allows the save files; Your save links 40 px tall (devices_ui tap targets);
+devices_ui looks for "Your save" instead of "Backup"; precache lists the batch 8-9 engine files.
+- **Tests** (cloud): gate PASS (clash 0, engine 63/0, gameplay 7/0, ui 62/0); health 24/24 decks healthy with Sol Ring (aimLean
+  off and on); full suites: node 28 suites all pass, soak 3x40 0 problems; Deck Builder accept 39/0, scheck bad 0, cisweep 0,
+  UI 166/1 (UI-B103-01 load flake, passes alone with UI-V4-LEAN-01); semantics 61/2 (as on 1.0.2); browser suites all pass except
+  flows_ui 33/34 (Deck Builder header, same on live 1.0.2); offline_ui 5/5 and online_ui 45/45 on rerun; devices_ui 679/679.
+## Your save: automatic online backup, Link another device, Save profile (13 Dec, branch claude/project-thread-naorgq, for 1.0.3)
+
+No card automation change. Owner 13 Dec 12:43-12:50 UTC: simplify the save controls, cloud saves automatic, a clear first-launch
+explanation with an optional sign-in, free logins only (no Apple), "Build it", Save profile = manual overwrite of the cloud and
+local saves after a warning the player confirms. Every save is now backed up online from the first launch with no account
+(online-profile.js ensureOnlineBackup; not in automated runs against the live service). Settings → Your save (backup-section.js,
+top of Preferences): one explanation, last-saved line, Save profile (warning, then a .ccsave file and the online save
+overwritten; the online save it replaces is kept as a backup copy, Undo), Link another device (QR + 12-letter code, or scan /
+type the other device's: linkToKey combines; ?link=KEY opens it from the camera), Sign in (Google once switched on in Supabase,
+else email code; one flow for new and returning players), Restore a copy…, Sign out. Gone: Load/Save Profile, Advanced (profile
+key screen), Sync now, "Choose which profile to keep". First launch (welcome.js): "Your save" explanation, Continue with
+email/Google, link to another device, Not now (explains device-only risk). Deck Builder profile page: the same "Your save" panel
+(Save profile with the same warning; Restore a copy accepts .ccsave and old files); the backup-file panel, auto-backup button and
+the week-old reminder are gone. Save safety (save-safety.js): storage.persist() asked at start; players not signed in get a
+reminder at most every 14 days; one-time Home Screen tip in a Safari tab. Tests: accounts_ui.py 70/70 (rewritten), online_ui.py
+45/45, net_ui 30/30, offline_ui 5/5, align_check 0 misaligned, node sync 23/23, Deck Builder UI-PROF-01 / UI-V4-NAV-01 + quick 13/13.
 
 ## Card rules long tail, Phase 14 batch 10 (13 Dec, branch claude/project-thread-049nky, not live)
 
@@ -40,36 +76,6 @@ not resolve); "Exile N target cards from a single graveyard" did nothing; Specim
 - **Tests** (cloud): new tests/node/b131.mjs 66/66, b132.mjs 74/74, b133.mjs 129/129, b118 47/47; all other node suites pass. Full
   audit compared both ways with batch 9; compiled effects of the 25,192 already-automatic cards diffed: 60 changed, all read (the
   "another" flag, equivalent type filters, the sent-back cards).
-
-## Version 1.0.3 live (13 Dec, build 1.0.0-rebuild.132, Deck Builder 234)
-
-One release combining: Your save (claude/project-thread-naorgq 626f115: auto online backup, link devices, Google sign-in,
-privacy.html), commander-box strategy fix (dc8j2u 0c7134d), card batches 8-9 (049nky 79e1585, **25,192 automatic**), aiming
-filters (pxm91t afe1c44, switched on by the owner 13 Dec: UP.aimLean 1). Owner 13 Dec 17:07Z: one-release-a-day rule off while
-in work mode. Fixes in the release: V4/freeze-check.sh allows the save files; Your save links 40 px tall (devices_ui tap targets);
-devices_ui looks for "Your save" instead of "Backup"; precache lists the batch 8-9 engine files.
-- **Tests** (cloud): gate PASS (clash 0, engine 63/0, gameplay 7/0, ui 62/0); health 24/24 decks healthy with Sol Ring (aimLean
-  off and on); full suites: node 28 suites all pass, soak 3x40 0 problems; Deck Builder accept 39/0, scheck bad 0, cisweep 0,
-  UI 166/1 (UI-B103-01 load flake, passes alone with UI-V4-LEAN-01); semantics 61/2 (as on 1.0.2); browser suites all pass except
-  flows_ui 33/34 (Deck Builder header, same on live 1.0.2); offline_ui 5/5 and online_ui 45/45 on rerun; devices_ui 679/679.
-
-## Your save: automatic online backup, Link another device, Save profile (13 Dec, branch claude/project-thread-naorgq, for 1.0.3)
-
-No card automation change. Owner 13 Dec 12:43-12:50 UTC: simplify the save controls, cloud saves automatic, a clear first-launch
-explanation with an optional sign-in, free logins only (no Apple), "Build it", Save profile = manual overwrite of the cloud and
-local saves after a warning the player confirms. Every save is now backed up online from the first launch with no account
-(online-profile.js ensureOnlineBackup; not in automated runs against the live service). Settings → Your save (backup-section.js,
-top of Preferences): one explanation, last-saved line, Save profile (warning, then a .ccsave file and the online save
-overwritten; the online save it replaces is kept as a backup copy, Undo), Link another device (QR + 12-letter code, or scan /
-type the other device's: linkToKey combines; ?link=KEY opens it from the camera), Sign in (Google once switched on in Supabase,
-else email code; one flow for new and returning players), Restore a copy…, Sign out. Gone: Load/Save Profile, Advanced (profile
-key screen), Sync now, "Choose which profile to keep". First launch (welcome.js): "Your save" explanation, Continue with
-email/Google, link to another device, Not now (explains device-only risk). Deck Builder profile page: the same "Your save" panel
-(Save profile with the same warning; Restore a copy accepts .ccsave and old files); the backup-file panel, auto-backup button and
-the week-old reminder are gone. Save safety (save-safety.js): storage.persist() asked at start; players not signed in get a
-reminder at most every 14 days; one-time Home Screen tip in a Safari tab. Tests: accounts_ui.py 70/70 (rewritten), online_ui.py
-45/45, net_ui 30/30, offline_ui 5/5, align_check 0 misaligned, node sync 23/23, Deck Builder UI-PROF-01 / UI-V4-NAV-01 + quick 13/13.
-
 
 ## Card rules long tail, Phase 14 batch 9 (13 Dec, branch claude/project-thread-049nky, not live)
 
@@ -353,7 +359,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 25,432 of 32,309 (about 79%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 11, branch, not live; live 1.0.3 has 25,192). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 25,432 of 32,309 (about 79%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 11, branch, not live; live 1.0.4 has 25,336). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
