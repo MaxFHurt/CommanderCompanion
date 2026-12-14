@@ -61,6 +61,12 @@ export function parseDescB113(text) {
     }
     alts.push(alt);
   }
+  // batch 13 review: "noncreature, nonland permanents" (Blot Out the Sky) is ONE set (both adjectives), not "noncreature OR nonland".
+  const onlyNot = a => a.not.length && !a.has.length && !a.subs.length && !a.nonsubs.length && !a.colors.length && a.token == null && !a.hist && !a.colorless && !a.multi;
+  if (alts.length > 1 && !/\b(?:or|and)\b/i.test(s) && alts.slice(0, -1).every(a => onlyNot(a) && !a.perm)) {
+    const last = alts[alts.length - 1];
+    return [{ ...last, not: [...new Set([...alts.slice(0, -1).flatMap(a => a.not), ...last.not])] }];
+  }
   return alts.length ? alts : null;
 }
 const hasWord = (tl, w) => new RegExp(`\\b${esc(w)}\\b`, 'i').test(tl);
