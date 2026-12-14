@@ -143,6 +143,7 @@ function deckMoreHtml(id) {
     row('deck-rename', 'Rename', 'Change this deck’s name') +
     row('dup-deck', 'Duplicate', 'A copy of this deck to try changes on') +
     (UP.arch && (dk = (S.profile.decks || []).find(x => x.id === id)) && dk.format === 'commander' && dk.commander ? row('arch-again', 'Build another like this', 'A new deck from this one’s recipe, adjusted for your changes') : '') +
+    row('export-open', 'Export list', 'Copy or download the decklist as text, for other sites and apps') + // moved from the Decklist tab (owner, 14 Dec)
     row('share-open', 'Share link', 'A link that opens this list on any device') +
     row('cmp-open', 'Compare', 'Side by side with another deck or an earlier version') +
     row('hist-open', 'History', 'Every saved version; restore any of them') +
@@ -1480,10 +1481,10 @@ function deckInfoHtml(d) {
 function listPanel(d, A) {
   return (
     deckInfoHtml(d) +
-    // owner, 14 Dec: Export list only ("Add to buy list" removed: "I don't want that button to be there as it's confusing"); View all (the same list again in a pop-up) is gone; search, then the Group/Sort/Show drop-downs
+    // owner, 14 Dec: no buttons here (Add to buy list removed as confusing; Export list moved to the More… menu); View all (the same list again in a pop-up) is gone; search, then the Group/Sort/Show drop-downs
     '<div class="row"><span class="lab" style="flex:1 1 100%;margin:0;white-space:nowrap">' +
     deckStat(d, A) +
-    '</span><button class="btn sm" data-act="export-open" title="Copy or download this list as text, or share it">Export list</button>' +
+    '</span>' +
     '</div>' +
     '<input type="search" id="deck-q" placeholder="Search this deck by name, type or rules text" autocomplete="off" value="' +
     esc(S.deckQ || '') +
