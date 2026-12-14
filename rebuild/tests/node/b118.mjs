@@ -190,4 +190,17 @@ check('Dwarven Sea Clan: "choose target … whose controller controls an Island"
   check('The Meep: X is the sacrificed creature\'s mana value, not its power', m.effects.some(e => e.kind === 'set-x' && e.amount?.bind === 'sacrificedManaValue') && !m.effects.some(e => e.amount?.bind === 'sacrificedPower'), JSON.stringify(m.effects));
 }
 
+section('batch 12 review');
+{
+  const g = comp('Green creatures you control get +1/+1 and gain trample until end of turn.');
+  check('Baru: "green creatures" is a colour, not a creature type', g.supported && g.effects.every(e => !/anysub:/i.test(String(e.filter || ''))) && g.effects.some(e => /color:G/i.test(String(e.filter || ''))), JSON.stringify(g.effects));
+  const t = base(), me = t.P(0), gr = mk(t, 0, 'battlefield', { ...SC('Elf', 'Creature — Elf', '', { p: 1, t: 1 }), colors: ['G'] }), rd = mk(t, 0, 'battlefield', { ...SC('Goblin', 'Creature — Goblin', '', { p: 1, t: 1 }), colors: ['R'] });
+  applyEffects(t.game, me.playerId, g.effects, {});
+  const pw = c => (c.temporaryEffects || []).filter(e => e.kind === 'pt').reduce((n, e) => n + Number(e.power || 0), 0);
+  check('…only the green creature gets +1/+1', pw(gr) === 1 && pw(rd) === 0, `${pw(gr)} ${pw(rd)}`);
+}
+check('Phantasmal Sphere: "unless you pay {1} for each counter" stays by hand', !comp('put a +1/+1 counter on this creature, then sacrifice this creature unless you pay {1} for each +1/+1 counter on it.').supported);
+check('a target "with mana value X" stays by hand (not checked when targeting)', !comp('Destroy target creature with mana value X.').supported && !comp('Return target creature with mana value X to its owner\'s hand. You create X 1/1 blue Faerie creature tokens with flying.').supported);
+check('…but "counter target spell with mana value X" still reads (its spell filter checks X)', comp('Counter target spell with mana value X.').supported);
+
 done();

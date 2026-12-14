@@ -5,6 +5,27 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 12 (14 Dec, branch claude/project-thread-049nky, not live)
+
+Three agents in parallel (src/engine/effects-b122A.js, -b122B.js, -b122C.js). Whole catalog: **25,432 → 25,520 automatic** (+124
+newly automatic, every one's compiled effects read; 2 misread in review left by hand: Phantasmal Sphere, Stolen by the Fae; 32 older
+misreads sent back: a target "with mana value X" was never checked (Disembowel, Repeal, Detonate, Molder, Stir the Grave, Gorilla
+Shaman, Plaguebearer, Dominate …), plus Blue Sun's Twilight). New: X/X and counted tokens ("where X is …", cost X, "X X/X",
+tapped, "for each"), token riders (haste and attacks, "It has trample, haste, and 'sacrifice this token'"), damage to each creature
+with filters (nonartifact, nontoken, without flying, tapped, attacking, each planeswalker, Giants count), sweeps (Elspeth Tirel,
+Citywide Bust, Pest Control, End Hostilities, Retract, Aether Snap, "dealt damage this turn"), skip-untap for attackers/blockers
+(Tangle, Spore Cloud, Exhaustion), poison drains, remove all counters, doubling, Ally/Kithkin group buffs, "discard unless N
+cards in your graveyard", "until your next turn" pumps, tutor to top after shuffling, triggers on activated abilities (Elrond,
+Burning-Tree Shaman, Sarkhan's Whelp, outlast, eternalize), on being targeted (Unsettled Mariner, Amulet of Safekeeping, Leyline of
+Combustion, Rayne), unowned spells, Night Dealings, Oath of Kaya, Captain Marvel, Max speed statics (Racers' Scoreboard).
+Fixes to cards already automatic: "Green creatures you control get …" read the colour as a creature type and pumped nothing (now a
+colour filter: Baru, Sanctified Charge and others); "search …, then shuffle and put that card on top" dropped the top (Sterling
+Grove, Liliana Vess …); "twice its power" read as its power (Punishing Punch and three more now by hand); "if this creature is
+enchanted" read as "not enchanted" (Dreampod Druid, Rayne).
+- **Tests** (cloud): new tests/node/b137.mjs 65/65, b138.mjs 63/63, b139.mjs 115/115, b118 54/54; all other node suites pass (b113
+  167/167: Blue Sun's Twilight now by hand). Full audit compared both ways with batch 11; compiled effects of the already-automatic
+  cards diffed: 23 changed, all read.
+
 ## Card rules long tail, Phase 14 batch 11 (14 Dec, branch claude/project-thread-049nky, not live)
 
 Three agents in parallel (src/engine/effects-b121A.js, -b121B.js, -b121C.js). Whole catalog: **25,336 → 25,432 automatic** (+96
@@ -359,7 +380,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 25,432 of 32,309 (about 79%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 11, branch, not live; live 1.0.4 has 25,336). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 25,520 of 32,309 (about 79%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 12, branch, not live; live 1.0.4 has 25,336). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

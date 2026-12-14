@@ -63,6 +63,9 @@ an older reader with its own gaps (Blood tokens with no ability, "land creature"
 Phase 14 batch 9 (13 Dec) review check: a new effect that can fail to happen (an empty hand, nothing to pick) must set
 bindings.__notDone so a following "If you do" (condition test 'done') holds back the reward.
 
+Phase 14 batch 12 (14 Dec) review checks: a colour word before "creatures" is a colour (color:G), never a subtype; a target
+"with mana value X" is not checked by requirements.js, so those stay by hand; "unless you pay {N} for each" stays by hand.
+
 Phase 14 batch 11 (14 Dec) review checks: cardfx drops a leading "you may", so a reader that only fails without it still shows
 there (The Meep); an empty note before a delayed "that creature" means the choice read as nothing (Dwarven Sea Clan).
 
