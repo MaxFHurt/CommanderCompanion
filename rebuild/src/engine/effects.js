@@ -25,6 +25,7 @@ import { QUICK_B124B, compileB124B, applyB124B, compileSeqB124B, guardOnB124B } 
 import { QUICK_B121C, compileB121C, compileWholeB121C } from './effects-b121C.js';   // b121C
 import { QUICK_B123B, compileB123B, applyB123B } from './effects-b123B.js';   // b123B
 import { compileB122A, condB122A, amountB122A, tokenRiderB122A, applyB122A } from './effects-b122A.js';   // b122A
+import { QUICK_B125A, compileB125A, applyB125A, surveilBeforeB125A } from './effects-b125A.js';   // b125A
 import { QUICK_B124A, compileB124A, compileSeqB124A, applyB124A, amountB124A } from './effects-b124A.js';   // b124A
 import { QUICK_B123A, compileB123A, compileSeqB123A, applyB123A } from './effects-b123A.js';   // b123A
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
@@ -941,6 +942,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b123B-')) { applyB123B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b123B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b123C-')) { applyB123C(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b123C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b124B-')) { applyB124B(game, controllerId, effect, bindings, notes); continue; }   // b124B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b125A-')) { applyB125A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b125A
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -3135,6 +3137,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const bS = /^(?:untap (?:each|all) |(?:destroy|exile) all |put (?:a|one|two|three|\d+) [+-]1\/[+-]1 counters? on each |(?:each |all )?(?:other )?[a-z, ]*(?:creatures?|permanents?) (?:you control )?(?:with |that)[^,]* (?:gains?|gets?) )/i.test(c) || /^(?:each |all )?(?:other )?[A-Za-z, ]+ you control (?:gains?|gets?) /i.test(c) ? compileSetVerbB120B(c, sourceName) : null; if (bS) { effects.push(...bS.effects); requirements.push(...bS.requirements); return { effects, requirements, unsupported }; } }   // b120B
   { const bI = /^it deals \w+ damage to each opponent and each creature/i.test(c) ? compileItDamageB120B(c, sourceName) : null; if (bI) { effects.push(...bI.effects); return { effects, requirements, unsupported }; } }   // b120B
   { const bB = /^(?:sacrifice (?:a|an) |if you can't|(?:target player|target opponent|each player|each opponent|you) mills? (?:twenty|thirty|forty|fifty) |all non-[a-z]+ creatures get |exile each creature you control\.?$|(?:that player|each player|each opponent|target player|target opponent) sacrifices a non-|(?:target opponent|each opponent|target player) (?:loses|mills) X |your life total becomes half|add an amount of \{[WUBRGC]\} equal to the sacrificed|[A-Z][a-z]+ and [A-Z][a-z]+s you control gain )/i.test(c) ? compileB120B(c, requirements.length, sourceName) : null; if (bB) { effects.push(...bB.effects); requirements.push(...bB.requirements); return { effects, requirements, unsupported }; } }   // b120B
+  { const xA5 = QUICK_B125A.test(c) ? compileB125A(c, requirements.length, sourceName) : null; if (xA5) { effects.push(...xA5.effects); requirements.push(...xA5.requirements); return { effects, requirements, unsupported }; } }   // b125A: fallback readers
   unsupported.push(c);
   return { effects, requirements, unsupported };
 }
@@ -4401,8 +4404,9 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
   let milled = 0;
   for (const e of merged.effects) {
     if (e.kind === 'mill' && typeof e.amount === 'number' && (e.scope || 'you') === 'you' && !e.bind) milled += e.amount;
-    if (e.kind === 'graveyard-to-hand-many' && milled) { const r = merged.requirements.find(q => q.bind === e.bind); if (r) r.plusMill = milled; }
+    if ((e.kind === 'graveyard-to-hand-many' || (e.kind === 'graveyard-to-battlefield-many' && e.b125A)) && milled) { const r = merged.requirements.find(q => q.bind === e.bind); if (r) r.plusMill = milled; }   // b125A: also to the battlefield
   }
+  if (surveilBeforeB125A(merged.effects) && !merged.unsupported.includes(raw)) merged.unsupported.push(raw);   // b125A: a surveil before the graveyard choice
   const drawn = {};
   let xFrom = null;
   for (const e of merged.effects) {
