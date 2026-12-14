@@ -315,7 +315,7 @@ export function castModes(game, player, card, def, base = null) {
   // Impulse draw: "You may play that card this turn." (and "… without paying its mana cost").
   const permit = zone === 'exile' ? exilePlayPermission(game, player, card) : null;
   // "… and mana of any type can be spent to cast that spell" (Hostage Taker, Gonti, Daxos): coloured symbols are paid as generic.
-  if (permit && !(permit.castOnly && isLand(def)) && (def?.manaCost || isLand(def) || permit.free)) modes.push({ id: permit.free ? 'free-exile' : 'normal', cost: permit.free ? '' : permit.anyMana ? anyTypeCost(def.manaCost || '') : (def.manaCost || '') });
+  if (permit && !(permit.castOnly && isLand(def)) && (def?.manaCost || isLand(def) || permit.free)) modes.push({ id: permit.free ? 'free-exile' : 'normal', cost: permit.free ? '' : permit.altCost != null ? permit.altCost : permit.anyMana ? anyTypeCost(def.manaCost || '') : (def.manaCost || '') });   // b123B: altCost (airbend: {2} rather than the mana cost)
   // Prepared: the copy of a prepared creature's spell (prepare.js), cast for its own cost.
   if (zone === 'exile' && card.preparedOf && card.controllerId === player.playerId && def?.manaCost !== undefined) modes.push({ id: 'normal', cost: def.manaCost || '' });
   if (zone === 'exile' && card.ownerId === player.playerId) {
