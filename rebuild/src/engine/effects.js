@@ -24,6 +24,7 @@ import { QUICK_B123C, compileB123C, applyB123C } from './effects-b123C.js';   //
 import { QUICK_B121C, compileB121C, compileWholeB121C } from './effects-b121C.js';   // b121C
 import { QUICK_B123B, compileB123B, applyB123B } from './effects-b123B.js';   // b123B
 import { compileB122A, condB122A, amountB122A, tokenRiderB122A, applyB122A } from './effects-b122A.js';   // b122A
+import { QUICK_B124A, compileB124A, compileSeqB124A, applyB124A, amountB124A } from './effects-b124A.js';   // b124A
 import { QUICK_B123A, compileB123A, compileSeqB123A, applyB123A } from './effects-b123A.js';   // b123A
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB119A, applyHandBottomB119A } from './effects-b119A.js';   // b119A: batch 9 wordings
@@ -409,6 +410,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
   if (amount == null)
     return 0;
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b118B-')) return amountB118B(game, controllerId, amount, bindings);   // b118B
+  if (typeof amount.kind === 'string' && amount.kind.startsWith('b124A-')) return amountB124A(game, controllerId, amount, bindings);   // b124A
   if (amount.kind === 'b117A-mv') return mvB117A(game, bindings[amount.bind]);   // b117A
   if (amount.kind === 'b117A-stat') return statB117A(game, bindings[amount.bind], amount.stat);   // b117A
   if (amount.kind === 'b116A-life-gained') return lifeGainedB116A(game, controllerId);   // b116A
@@ -933,6 +935,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (effect.kind === 'b121B-attach-up-to') { applyAttachUpToB121B(game, controllerId, effect, bindings, notes, applyEffects); continue; }   // b121B
     if (effect.kind === 'b121B-bounce-tough') { applyBounceToughB121B(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }   // b121B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b122A-') && effect.kind !== 'b122A-count') { applyB122A(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b122A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b124A-')) { applyB124A(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b124A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b123A-')) { applyB123A(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b123A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b123B-')) { applyB123B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b123B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b123C-')) { applyB123C(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b123C
@@ -2384,6 +2387,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const bB6 = QUICK_B116B.test(c) ? compileB116B(c, requirements.length, sourceName) : null; if (bB6) { effects.push(...bB6.effects); requirements.push(...bB6.requirements); return { effects, requirements, unsupported }; } }   // b116B
   if (QUICK_B120A.test(c)) { const mo = compileB120A(c, requirements.length, sourceName, compileEffectText); if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }   // b120A
   if (QUICK_B119B.test(c)) { const mo = compileMoreB119B(c, requirements.length, sourceName, compileEffectText); if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }   // b119B
+  { const mA4 = QUICK_B124A.test(c) ? compileB124A(c, requirements.length, sourceName) : null; if (mA4) { effects.push(...mA4.effects); requirements.push(...mA4.requirements); return { effects, requirements, unsupported }; } }   // b124A
   { const mA3 = QUICK_B123A.test(c) ? compileB123A(c, requirements.length, sourceName) : null; if (mA3) { effects.push(...mA3.effects); requirements.push(...mA3.requirements); return { effects, requirements, unsupported }; } }   // b123A
   { const bB3 = QUICK_B123B.test(c) ? compileB123B(c, requirements.length, sourceName, compileEffectText) : null; if (bB3) { effects.push(...bB3.effects); requirements.push(...bB3.requirements); return { effects, requirements, unsupported }; } }   // b123B
   { const x23 = QUICK_B123C.test(c) ? compileB123C(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x23) { effects.push(...x23.effects); requirements.push(...x23.requirements); return { effects, requirements, unsupported }; } }   // b123C
@@ -3802,6 +3806,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     if (skipMore > 0) { skipMore--; continue; }
     // Several sentences that are one instruction ("Look at the top four cards … Put the rest …").
     { const s20 = compileSeqB120B(clauses, clauseIndex); if (s20) { parts.push(s20.part); skipMore = s20.consumed - 1; continue; } }   // b120B: counters on each, then "They gain …"
+    { const s24 = compileSeqB124A(clauses, clauseIndex); if (s24) { parts.push(s24.part); skipMore = s24.consumed - 1; continue; } }   // b124A: "Those players each discard …" after damage to each opponent
     { const s23 = compileSeqB123A(clauses, clauseIndex, parts, sourceName); if (s23) { parts.push(s23.part); skipMore = s23.consumed - 1; continue; } }   // b123A: keywords + a quoted ability; "can't be regenerated" after damage
     { const s7 = compileSeqB117A(clauses, clauseIndex); if (s7) { parts.push(s7.part); skipMore = s7.consumed - 1; continue; } }   // b117A: "Untap one or two target creatures. They each get +2/+2 …"
     const seq = compileCatalogSequence(clauses, clauseIndex, { sourceName, parts });
