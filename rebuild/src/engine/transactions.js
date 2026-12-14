@@ -795,11 +795,13 @@ export function createTransactionEngine(game) {
           hit.a.splice(hit.i, 1);
           card.zone = 'exile';
           deck.exile.push(card);
+          if (action.abilityKind) emit(game, { type: 'special-activated', kind: action.abilityKind, sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, playerId: player.playerId });   // b122C: eternalize / embalm ("Whenever you activate an eternalize or embalm ability")
         }
         else if (action.kind === 'outlast') {
           if (card.tapped) throw new Error('Outlast: it is already tapped.');
           setTappedWithCapacity(game, player, card, true);
           emit(game, { type: 'tapped', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId });
+          emit(game, { type: 'special-activated', kind: 'outlast', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, playerId: player.playerId });   // b122C: "Whenever you activate this creature's outlast ability"
         }
         else if (action.kind === 'craft') {
           // Cost: exile this permanent and the chosen materials (other permanents or graveyard cards).

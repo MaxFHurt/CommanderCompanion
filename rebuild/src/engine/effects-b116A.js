@@ -88,7 +88,7 @@ export function powerBlockedB116A(attacker, blocker, blockerDef, game = null) {
 /** "counter that spell or ability" after "becomes the target of a spell or ability": the first object on the stack from the event's
  *  source (bindings.eventBySourceId, set by ops.js triggerBindings) that targets this permanent. Returns its stack id (or null). */
 export function stackObjectTargetingB116A(game, bindings) {
-  const by = bindings.eventBySourceId, me = bindings.sourceId;
+  const by = bindings.eventBySourceId, me = bindings.eventTargetedB122C || bindings.sourceId;   // b122C: the player or permanent that was targeted (Unsettled Mariner, Amulet of Safekeeping), not only this permanent (Glyph Keeper)
   if (!by || !me) return null;
   const kindOk = x => !bindings.eventByKind || (bindings.eventByKind === 'spell' ? x.kind === 'spell' : bindings.eventByKind === 'trigger' ? x.kind === 'trigger' : x.kind === 'ability');
   const hit = (game.stack || []).find(x => kindOk(x) && (x.kind === 'spell' ? x.card?.instanceId === by : x.sourceId === by)
