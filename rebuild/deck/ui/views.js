@@ -1480,12 +1480,11 @@ function deckInfoHtml(d) {
 function listPanel(d, A) {
   return (
     deckInfoHtml(d) +
-    // owner, 14 Dec: two plainly named actions (Export list; Add deck to Buy List, which skips basics and anything already on it;
-    // owned cards come off in Confirmed Purchases); View all (the same list again in a pop-up) is gone; search, then the Group/Sort/Show drop-downs
+    // owner, 14 Dec: Export list only ("Add to buy list" removed: "I don't want that button to be there as it's confusing"); View all (the same list again in a pop-up) is gone; search, then the Group/Sort/Show drop-downs
     '<div class="row"><span class="lab" style="flex:1 1 100%;margin:0;white-space:nowrap">' +
     deckStat(d, A) +
     '</span><button class="btn sm" data-act="export-open" title="Copy or download this list as text, or share it">Export list</button>' +
-    '<button class="btn sm" data-act="buy-addall" title="Puts every card of this deck on its Buy List (basic lands left out; cards already there are not added twice). Cards you own come off when you export Confirmed Purchases.">Add deck to Buy List</button></div>' +
+    '</div>' +
     '<input type="search" id="deck-q" placeholder="Search this deck by name, type or rules text" autocomplete="off" value="' +
     esc(S.deckQ || '') +
     '">' +
