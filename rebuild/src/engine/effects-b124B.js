@@ -1,0 +1,209 @@
+// Phase 14 batch 14 (B): small readers for single wordings the long-tail audit still left by hand.
+//   - "Each opponent sacrifices a creature or enchantment of their choice." (Mire in Misery, Braids, Cabal Minion): the ordinary
+//     sacrifice with a wider type list.
+//   - "Each player who controls an artifact or enchantment creates a 2/2 green Bear creature token." (Fade from History),
+//     "Each player who controls a creature with power 4 or greater draws a card." (Shatter the Sky), "Each player who controls a
+//     permanent named SELF draws a card." (Bonder's Ornament): b124B-each-controller.
+//   - "untap up to six lands" (Time Spiral, Pore Over the Pages): b124B-untap-lands.
+//   - "each player loses a third of their life, rounded up" (Dire Fleet Ravager), "each opponent loses half their life" (Betor):
+//     b124B-life-fraction, worked out per player.
+//   - "Target player shuffles." (Lantern of Insight): the same as "shuffles their library".
+//   - A comma list of independent instructions ("each opponent discards a card, you draw a card, and you gain 2 life"): every part
+//     must read on its own and none may need what another produced.
+import { applyEffects, numberFromText, cardMatchesFilter, setTapped, definitionFor, locateCardInGame } from './effects.js';
+import { excessB114 } from './effects-b114.js';
+import { parseSetB120B } from './effects-b120B.js';
+
+export const QUICK_B124B = /^(?:(?:each (?:opponent|player)|that player|target (?:player|opponent)) sacrifices an? [a-z, ]+ of their choice|each player who controls |(?:you )?untap up to \w+ lands?|each (?:player|opponent) loses (?:half|a third)(?: of)? their life|target player shuffles\.?$|(?:artifacts and creatures|creatures|lands|artifacts) target (?:player|opponent) controls don'?t untap|create a number of (?:tapped )?.+ equal to the amount of excess|create .+ that'?s all colors|create .+ for each poison counter|(?:then )?(?:you )?(?:draw|investigate|create|put)\b.* for each (?:opponent|player) |[A-Za-z][^.]*?, (?:and |then )?(?:you |each opponent |each player |target |draw |gain |lose |untap |discard |create |scry |mill |surveil |put )[^.]*\.?$)/i;
+
+let guard = false;
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const cnt = w => /^\d+$/.test(w) ? Number(w) : numberFromText(String(w).toLowerCase().replace(/^an?$/, 'one'));
+const TYPES = 'artifact|creature|enchantment|land|planeswalker|battle';
+
+/** Compile `c` with every other reader; null when this module's own hook should not run (no recursion). */
+const readOnly = (compile, text, sourceName) => { const was = guard; guard = true; try { return compile(text, { sourceName }); } finally { guard = was; } };
+
+export function compileB124B(c, reqCount = 0, sourceName = 'This card', compile) {
+  if (guard) return null;
+  const t = String(c || '').trim().replace(/\.$/, '');
+  let m;
+  // ---- sacrifice with a list of types: "a creature or enchantment", "an artifact, creature, or land" ----
+  if ((m = t.match(new RegExp(`^(each opponent|each player|that player|target player|target opponent) sacrifices an? ((?:${TYPES})(?:(?:, | or |, or )(?:${TYPES}))+) of their choice$`, 'i')))) {
+    const types = m[2].toLowerCase().split(/, or |, | or /);
+    if (new Set(types).size !== types.length) return null;
+    const r = compile(`${cap(m[1])} sacrifices a creature of their choice.`, { sourceName });
+    const e = r.supported && !r.unsupported.length && r.effects.length === 1 && r.effects[0];
+    if (!e || e.kind !== 'sacrifice-many' || e.filter !== 'creature') return null;
+    const filter = types.join(' or ');
+    return { effects: [{ ...e, filter }], requirements: r.requirements.map(q => (q.bind === e.bind && q.filter ? { ...q, filter } : q)) };
+  }
+  // ---- "Each player who controls <something> <draws N cards | creates a token | gains/loses N life>" ----
+  if ((m = t.match(/^each player who controls (an? .+?) (draws? .+|creates? .+|gains? \w+ life|loses? \w+ life)$/i))) {
+    const desc = m[1].replace(/^an?\s+/i, '');
+    let spec = null;
+    const named = desc.match(/^(?:permanent|artifact|creature|land|enchantment) named (.+)$/i);
+    if (named) { const nm = named[1].trim(); if (nm === 'SELF' || nm.toLowerCase() === String(sourceName).toLowerCase()) spec = { named: String(sourceName) }; }
+    else { const set = parseSetB120B(`${desc} you control`); if (set && !set.other && set.scope === 'you') spec = { filter: set.filter }; }
+    if (!spec) return null;
+    const imp = m[2].replace(/^(draw|create|gain|lose)s\b/i, '$1');
+    const youForm = compile(`You ${imp.charAt(0).toLowerCase()}${imp.slice(1)}.`, { sourceName });
+    if (!youForm.supported || youForm.unsupported.length || youForm.requirements.length || !youForm.effects.length) return null;
+    if (youForm.effects.some(e => !['draw', 'create-token', 'life'].includes(e.kind) || (e.scope && e.scope !== 'you'))) return null;
+    return { effects: [{ kind: 'b124B-each-controller', ...spec, effects: youForm.effects }], requirements: [] };
+  }
+  // ---- "You untap up to six lands." ----
+  if ((m = t.match(/^(?:you )?untap up to (\w+) lands$/i)) && cnt(m[1]) != null) return { effects: [{ kind: 'b124B-untap-lands', amount: cnt(m[1]) }], requirements: [] };
+  // ---- "each player loses a third of their life, rounded up" / "each opponent loses half their life, rounded down" ----
+  if ((m = t.match(/^each (player|opponent) loses (half|a third) of their life, rounded (up|down)$/i)) || (m = t.match(/^each (player|opponent) loses (half) their life, rounded (up|down)$/i)))
+    return { effects: [{ kind: 'b124B-life-fraction', scope: m[1].toLowerCase() === 'player' ? 'each-player' : 'each-opponent', denom: /half/i.test(m[2]) ? 2 : 3, up: /up/i.test(m[3]) }], requirements: [] };
+  // ---- "Target player shuffles." ----
+  if (/^target player shuffles$/i.test(t)) { const r = compile('Target player shuffles their library.', { sourceName }); return r.supported ? { effects: r.effects, requirements: r.requirements } : null; }
+  // ---- "<instruction> for each opponent who lost life this turn" (Teysa, Wojek Investigator, Smuggler's Share): the instruction runs once per opponent that fits ----
+  {
+    const segs = t.split(/,\s+then\s+/i);
+    const fe = segs.map(sg => sg.match(/^((?:then )?(?:you )?(?:draw|investigate|create|put)\b.*?)(?: once)? for each (opponent|player) (who (?:lost life this turn|was dealt damage this turn|dealt damage this turn|has more cards in (?:their )?hand than you|has one or fewer cards in hand|drew two or more cards this turn|had two or more lands enter the battlefield under their control this turn)|you attacked(?: this turn)?)$/i));
+    if (fe.every(Boolean)) {
+      const out = [];
+      for (const x of fe) {
+        const r = compile(`${cap(x[1].replace(/^then /i, '').replace(/^you /i, ''))}.`, { sourceName });
+        if (!r.supported || r.unsupported.length || r.requirements.length || !r.effects.length || r.effects.some(e => !['draw', 'create-token', 'investigate', 'counter'].includes(e.kind) || e.amount === 'X' || (e.amount != null && typeof e.amount === 'object'))) return null;
+        const cond = x[3].toLowerCase().replace(/ this turn$/, '').replace(/^who /, '');
+        out.push({ kind: 'b124B-each-count', who: x[2].toLowerCase(), cond, effects: r.effects });
+      }
+      return { effects: out, requirements: [] };
+    }
+  }
+  // "create a 1/1 Insect token with infect for each poison counter your opponents have" (Phyrexian Swarmlord)
+  if ((m = t.match(/^(create .+?) for each poison counter your opponents have$/i))) {
+    const r = compile(`${cap(m[1])}.`, { sourceName });
+    if (!r.supported || r.unsupported.length || r.requirements.length || r.effects.length !== 1 || r.effects[0].kind !== 'create-token' || r.effects[0].amount !== 1) return null;
+    return { effects: [{ kind: 'b124B-each-count', who: 'poison', cond: 'poison', effects: r.effects }], requirements: [] };
+  }
+  // "Create a number of tapped Treasure tokens equal to the amount of excess damage dealt to that creature this way" (Hell to Pay, Goblin Negotiation)
+  if ((m = t.match(/^create a number of (tapped )?(.+? tokens?) equal to the amount of excess damage dealt (?:to that creature )?this way$/i))) {
+    const one = m[2].replace(/\btokens\b/i, 'token');
+    const r = compile(`Create a ${one}.`, { sourceName });
+    const e = r.supported && !r.unsupported.length && !r.requirements.length && r.effects.length === 1 && r.effects[0];
+    if (!e || e.kind !== 'create-token' || e.amount !== 1) return null;
+    return { effects: [{ ...e, amount: { kind: 'b114-excess' }, ...(m[1] ? { tapped: true } : {}) }], requirements: [] };
+  }
+  // "create a 2/2 Elemental creature token that's all colors" (The Wandering Minstrel)
+  if ((m = t.match(/^(create .+? token) that'?s all colors$/i))) {
+    const r = compile(`${cap(m[1])}.`, { sourceName });
+    const e = r.supported && !r.unsupported.length && !r.requirements.length && r.effects.length === 1 && r.effects[0];
+    if (!e || e.kind !== 'create-token' || (e.colors || []).length) return null;
+    return { effects: [{ ...e, colors: ['W', 'U', 'B', 'R', 'G'] }], requirements: [] };
+  }
+  // "artifacts and creatures target opponent controls don't untap during that player's next untap step" (Icebreaker Kraken), "Lands target player controls don't untap during their next untap step" (Mana Vapors)
+  if ((m = t.match(/^(artifacts and creatures|creatures|lands|artifacts) target (player|opponent) controls don'?t untap during (?:that player'?s|their) next untap step$/i))) {
+    const f = { 'artifacts and creatures': ['artifact', 'creature'], creatures: ['creature'], lands: ['land'], artifacts: ['artifact'] }[m[1].toLowerCase()];
+    return { effects: [{ kind: 'b122A-each', action: 'skip-untap', filters: f, playerBind: `player${reqCount}` }], requirements: [{ kind: 'player', bind: `player${reqCount}`, scope: m[2].toLowerCase(), label: `target ${m[2].toLowerCase()}` }] };
+  }
+  // ---- a comma list of independent instructions ----
+  if (t.includes(', ') && !/["“(]/.test(t)) {
+    const parts = t.split(/,\s+(?:and\s+|then\s+)?/i).map(s => s.trim()).filter(Boolean);
+    if (parts.length < 2 || parts.length > 4) return null;
+    if (parts.some(p => /\b(?:may|if|unless|instead|for each|where|that|those|them|they|its|their|it|until|equal|again|also|rest|other|repeat|each time|whenever|when|choose|then)\b/i.test(p.replace(/\beach (?:opponent|player) /i, '').replace(/\bthat player\b/i, '')) && !/^(?:that player|each opponent|each player) /i.test(p) )) return null;
+    if (parts.some(p => /\btarget\b/i.test(p))) return null;
+    // "You may draw a card, and you gain 2 life." reaches this reader with "you may" already taken off the front: an imperative start followed by a part with its own subject is that case (which part is optional?), so it stays by hand
+    if (!/^(?:you|each|that|they|target)\b/i.test(parts[0]) && parts.slice(1).some(p => /^(?:you|each|that|they|target)\b/i.test(p))) return null;
+    const whole = readOnly(compile, `${cap(t)}.`, sourceName);
+    if (whole.supported) return null;   // another reader already has it: leave it to that reader
+    const effects = [], requirements = [], binds = new Set();
+    for (const p of parts) {
+      const r = compile(`${cap(p)}.`, { sourceName });
+      if (!r.supported || r.unsupported.length || !r.effects.length) return null;
+      for (const q of r.requirements) { if (binds.has(q.bind)) return null; binds.add(q.bind); }
+      effects.push(...r.effects); requirements.push(...r.requirements);
+    }
+    if (effects.some(e => e.kind === 'condition' || e.kind === 'may-pay' || e.kind === 'if-you-do' || e.kind === 'set-x')) return null;
+    return { effects, requirements };
+  }
+  return null;
+}
+
+const order = (game, fromId) => {
+  const ps = (game.players || []).filter(p => !p.eliminated), at = Math.max(0, ps.findIndex(p => p.playerId === fromId));
+  return [...ps.slice(at), ...ps.slice(0, at)];
+};
+
+export function applyB124B(game, controllerId, effect, bindings, notes) {
+  switch (effect.kind) {
+    case 'b124B-each-controller': {
+      const who = order(game, game.activePlayerId || controllerId).filter(p => (p.deck?.battlefield || []).some(c => (c.controllerId || p.playerId) === p.playerId && (effect.named
+        ? String(game.cardDefinitions?.[c.definitionId]?.name || c.name || '').split(' // ')[0] === effect.named
+        : cardMatchesFilter(game, c, effect.filter))));
+      // players are chosen first (everyone who controls one now), then each acts
+      for (const p of who) notes.push(...applyEffects(game, p.playerId, effect.effects, { ...bindings, sourceId: bindings.sourceId }));
+      return true;
+    }
+    case 'b124B-untap-lands': {
+      const mine = (game.players.find(p => p.playerId === controllerId)?.deck?.battlefield || []).filter(c => c.tapped && cardMatchesFilter(game, c, 'land'));
+      let n = 0;
+      for (const c of mine) { if (n >= effect.amount) break; if (setTapped(c, false)) { n++; (bindings.__untappedNow = bindings.__untappedNow || []).push(c.instanceId); } }
+      notes.push(`${n} land${n === 1 ? '' : 's'} untap.`);
+      return true;
+    }
+    case 'b124B-life-fraction': {
+      const pls = effect.scope === 'each-opponent' ? order(game, controllerId).filter(p => p.playerId !== controllerId) : order(game, game.activePlayerId || controllerId);
+      for (const p of pls) {
+        const life = Math.max(0, Number(p.life || 0)), n = effect.up ? Math.ceil(life / effect.denom) : Math.floor(life / effect.denom);
+        if (n > 0) notes.push(...applyEffects(game, controllerId, [{ kind: 'life', scope: 'you', playerId: p.playerId, amount: n, deltaSign: -1 }], bindings));
+      }
+      return true;
+    }
+    case 'b124B-each-count': {
+      const n = countB124B(game, controllerId, effect);
+      for (let i = 0; i < n; i++) notes.push(...applyEffects(game, controllerId, effect.effects, bindings));
+      if (!n) notes.push('No one counts, so nothing happens.');
+      return true;
+    }
+    case 'b124B-life-per-color': {
+      const hit = locateCardInGame(game, bindings[effect.bind]) || (bindings.__b124Bcard ? { card: bindings.__b124Bcard } : null);
+      const d = hit ? definitionFor(game, hit.card) : null;
+      const n = (d?.colors || []).length;
+      if (n > 0) notes.push(...applyEffects(game, controllerId, [{ kind: 'life', scope: 'you', amount: n, deltaSign: 1 }], bindings));
+      return true;
+    }
+    default: return false;
+  }
+}
+
+/** How many opponents (or players) fit the condition of "for each opponent who …" now. */
+function countB124B(game, controllerId, effect) {
+  const alive = (game.players || []).filter(p => !p.eliminated);
+  if (effect.cond === 'poison') return alive.filter(p => p.playerId !== controllerId).reduce((a, p) => a + Math.max(0, Number(p.poison || 0)), 0);
+  const T = game.b114Tally?.turn === Number(game.turnNumber || 0) ? game.b114Tally : {};
+  const pool = effect.who === 'player' ? alive : alive.filter(p => p.playerId !== controllerId);
+  const me = alive.find(p => p.playerId === controllerId);
+  const hand = p => (p.deck?.hand || []).length;
+  return pool.filter(p => {
+    switch (effect.cond) {
+      case 'lost life': return Number(T.lifeLost?.[p.playerId] || 0) > 0;
+      case 'was dealt damage': case 'dealt damage': return Number(T.dealtTo?.[p.playerId] || 0) > 0;
+      case 'has more cards in hand than you': case 'has more cards in their hand than you': return !!me && hand(p) > hand(me);
+      case 'has one or fewer cards in hand': return hand(p) <= 1;
+      case 'drew two or more cards': return Number(T.draws?.[p.playerId] || 0) >= 2;
+      case 'had two or more lands enter the battlefield under their control': return (game.turnTally?.turn === Number(game.turnNumber || 0) ? game.turnTally.entered || [] : []).filter(e => e.controllerId === p.playerId && /\bLand\b/.test(e.typeLine || '')).length >= 2;
+      case 'you attacked': return (game.turnTally?.turn === Number(game.turnNumber || 0) ? (game.turnTally.attacked?.[controllerId] || []) : []).includes(p.playerId);
+      default: return false;
+    }
+  }).length;
+}
+
+/** Two sentences that are one instruction (hooked from the clause loop in effects.js): Sleep ("Tap all creatures target player controls. Those creatures don't untap …"),
+ *  Breathe Your Last ("Destroy target creature or planeswalker. You gain 1 life for each of its colors."). Returns { part, consumed } or null. */
+export function compileSeqB124B(clauses, i, parts = [], sourceName = 'This card') {
+  const a = String(clauses[i] || '').trim(), b = String(clauses[i + 1] || '').trim();
+  let m;
+  if ((m = a.match(/^tap all (creatures|lands|artifacts) target (player|opponent) controls\.?$/i)) && /^(?:those (?:creatures|lands|artifacts)|they) don'?t untap during that player'?s next untap step\.?$/i.test(b)) {
+    const f = { creatures: 'creature', lands: 'land', artifacts: 'artifact' }[m[1].toLowerCase()], bind = 'player0';
+    return { part: { effects: [{ kind: 'b122A-each', action: 'tap', filters: [f], playerBind: bind }, { kind: 'b122A-each', action: 'skip-untap', filters: [f], playerBind: bind }], requirements: [{ kind: 'player', bind, scope: m[2].toLowerCase(), label: `target ${m[2].toLowerCase()}` }], unsupported: [] }, consumed: 2 };
+  }
+  if (/^you gain 1 life for each of its colors\.?$/i.test(a) && parts.length) {
+    const prev = parts[parts.length - 1], d = (prev.effects || []).filter(e => e.kind === 'destroy' && e.bind);
+    if (d.length === 1 && (prev.effects || []).length === 1 && !(prev.unsupported || []).length) return { part: { effects: [{ kind: 'b124B-life-per-color', bind: d[0].bind }], requirements: [], unsupported: [] }, consumed: 1 };
+  }
+  return null;
+}
