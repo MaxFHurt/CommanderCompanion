@@ -20,7 +20,7 @@ import { compileSetVerbB120B, cardFitsDescB120B, compileSeqB120B, compileItDamag
 import { QUICK_B120C, compileB120C } from './effects-b120C.js';   // b120C
 import { stripCycleTriggersB121B, compileMoreB121B, applyBounceToughB121B, applyAttachUpToB121B } from './effects-b121B.js';
 import { QUICK_B121C, compileB121C, compileWholeB121C } from './effects-b121C.js';   // b121C
-import { compileB122A, condB122A, amountB122A, tokenRiderB122A } from './effects-b122A.js';   // b122A
+import { compileB122A, condB122A, amountB122A, tokenRiderB122A, applyB122A } from './effects-b122A.js';   // b122A
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB119A, applyHandBottomB119A } from './effects-b119A.js';   // b119A: batch 9 wordings
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
@@ -922,6 +922,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (effect.kind === 'b120B-life-half-start') { applyLifeHalfStartB120B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b120B
     if (effect.kind === 'b121B-attach-up-to') { applyAttachUpToB121B(game, controllerId, effect, bindings, notes, applyEffects); continue; }   // b121B
     if (effect.kind === 'b121B-bounce-tough') { applyBounceToughB121B(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }   // b121B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b122A-') && effect.kind !== 'b122A-count') { applyB122A(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b122A
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }

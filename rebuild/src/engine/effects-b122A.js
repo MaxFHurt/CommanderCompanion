@@ -8,8 +8,8 @@
 //  - "Destroy all other permanents except for lands and tokens." (Elspeth Tirel), "Destroy all creatures with toughness 4 or greater." (Citywide Bust).
 //  - Token riders after "Create …": "That token gains haste until end of turn and attacks this combat if able." (Legion Warboss) and
 //    'It has trample, haste, and "At the beginning of the end step, sacrifice this token."' (Sparkspitter, Rite of the Raging Storm).
-import { numberFromText, compileEffectText, cardMatchesFilter } from './effects.js';
-import { effectivePower, effectiveToughness } from './combat.js';
+import { numberFromText, compileEffectText, cardMatchesFilter, locateCardInGame, definitionFor, setTapped } from './effects.js';
+import { effectivePower, effectiveToughness, lifeFixed } from './combat.js';
 
 const esc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const nv = w => (/^x$/i.test(w) ? 'X' : numberFromText(String(w).toLowerCase()));
@@ -63,6 +63,21 @@ export function compileB122A(c, reqCount = 0, sourceName = 'This card') {
   // "it deals damage to defending player equal to the number of artifacts they control" (Generous Plunderer)
   if ((m = t.match(/^it deals damage to defending player equal to the number of (artifacts|creatures|lands|enchantments) they control$/i)))
     return { effects: [{ kind: 'damage', amount: { kind: 'b122A-count', playerBind: 'defendingPlayer', filter: TYPES[m[1].toLowerCase()] }, bind: 'defendingPlayer', sourceName }], requirements: [] };
+  // Tangle, Spore Cloud: "Tap all blocking creatures." / "Each attacking creature (and each blocking creature) doesn't untap during its controller's next untap step."
+  if (/^tap all blocking creatures$/i.test(t)) return { effects: [{ kind: 'b122A-each', action: 'tap', filters: ['creature|blocking'] }], requirements: [] };
+  if ((m = t.match(/^each (attacking|blocking) creature(?: and each (attacking|blocking) creature)? doesn'?t untap during its controller'?s next untap step$/i)) && (!m[2] || m[2].toLowerCase() !== m[1].toLowerCase()))
+    return { effects: [{ kind: 'b122A-each', action: 'skip-untap', filters: [m[1], m[2]].filter(Boolean).map(w => `creature|${w.toLowerCase()}`) }], requirements: [] };
+  // Phyrexian Atlas, Feed the Infection: "each opponent who has three or more poison counters loses 3 life"
+  if ((m = t.match(/^(?:corrupted — )?each opponent who has (\w+) or more poison counters loses (\w+) life$/i)) && numberFromText(m[1]) > 0 && numberFromText(m[2]) > 0)
+    return { effects: [{ kind: 'b122A-poison-lose', min: numberFromText(m[1]), amount: numberFromText(m[2]) }], requirements: [] };
+  // Oran-Rief Ooze: "put a +1/+1 counter on each attacking creature with a +1/+1 counter on it"
+  if ((m = t.match(/^put (a|one|two|three) ([+-]\d+\/[+-]\d+) counters? on each attacking creature with an? \2 counter on it$/i)))
+    return { effects: [{ kind: 'counter-each', scope: 'all', filter: `creature|attacking|counter:${m[2]}`, counter: m[2], amount: numberFromText(m[1].replace(/^a$/i, 'one')) }], requirements: [] };
+  // Vampire Hexmage, Blitz Leech: "Remove all counters from target permanent / that creature"
+  if ((m = t.match(/^remove all counters from (target permanent|target creature|that creature|that permanent)$/i))) {
+    if (/^target/i.test(m[1])) return { effects: [{ kind: 'b122A-clear-counters', bind: `target${reqCount}` }], requirements: [{ kind: 'target', bind: `target${reqCount}`, scope: m[1].toLowerCase(), label: m[1] }] };
+    return { effects: [{ kind: 'b122A-clear-counters', bind: 'b101That' }], requirements: [] };
+  }
   // "Sacrifice this token." (the end-step trigger a token carries: Spark Elemental, Lightning Rager)
   if (/^sacrifice this token$/i.test(t)) return { effects: [{ kind: 'sacrifice', bind: 'sourceId' }], requirements: [] };
   // "Destroy all other permanents except for lands and tokens" (Elspeth Tirel)
@@ -114,4 +129,35 @@ export function tokenRiderB122A(clause, parts) {
     return true;
   }
   return false;
+}
+
+/** Apply the effects this batch adds (dispatched from effects.js applyEffectsUnsafe). */
+export function applyB122A(game, controllerId, effect, bindings, notes, emit) {
+  if (effect.kind === 'b122A-each') {
+    let n = 0;
+    for (const p of game.players || [])
+      for (const c of p.deck?.battlefield || []) {
+        if (!effect.filters.some(f => cardMatchesFilter(game, c, f))) continue;
+        if (effect.action === 'tap') setTapped(c, true);
+        else c.temporaryEffects = [...(c.temporaryEffects || []), { kind: 'skip-next-untap' }];
+        n++;
+      }
+    notes.push(effect.action === 'tap' ? `${n} creature${n === 1 ? '' : 's'} tap.` : `${n} creature${n === 1 ? '' : 's'} won't untap during their controller's next untap step.`);
+  } else if (effect.kind === 'b122A-poison-lose') {
+    for (const p of (game.players || []).filter(x => !x.eliminated && x.playerId !== controllerId && Number(x.poison || 0) >= effect.min)) {
+      if (lifeFixed(game, p)) { notes.push(`${p.displayName}'s life total can't change.`); continue; }
+      p.life = Math.max(0, Number(p.life || 0) - effect.amount);
+      notes.push(`${p.displayName} loses ${effect.amount} life.`);
+      emit({ type: 'life-lost', playerId: p.playerId, amount: effect.amount, controllerId, sourceId: bindings.sourceId || null });
+    }
+  } else if (effect.kind === 'b122A-clear-counters') {
+    const hit = locateCardInGame(game, bindings[effect.bind]);
+    if (!hit || hit.zone !== 'battlefield') { notes.push('The permanent is no longer on the battlefield.'); return; }
+    for (const [counter, amount] of Object.entries(hit.card.counters || {})) {
+      if (!(Number(amount) > 0)) continue;
+      emit({ type: 'counter-removed', sourceId: hit.card.instanceId, controllerId, counter, amount: Number(amount) });
+    }
+    hit.card.counters = {};
+    notes.push(`All counters are removed from ${definitionFor(game, hit.card)?.name || 'the permanent'}.`);
+  }
 }

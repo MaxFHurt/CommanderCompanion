@@ -150,4 +150,41 @@ section('destroy all: other permanents except lands and tokens; toughness limit'
   check('Citywide Bust: toughness 4 and 7 die, toughness 3 (power 5) lives', !alive(big) && !alive(huge) && alive(small));
 }
 
+section('combat tricks: attackers stay tapped, poison drain, counters');
+{ // Tangle / Spore Cloud
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Attacker', 'Creature — Bear', '', { p: 2, t: 2 })), idle = mk(t, 0, 'battlefield', SC('Idle', 'Creature — Bear', '', { p: 2, t: 2 })), blk = mk(t, 1, 'battlefield', SC('Blocker', 'Creature — Bear', '', { p: 2, t: 2 }));
+  t.game.combatState = { attackers: [{ instanceId: a.instanceId, defenderId: t.P(1).playerId }], blocks: { x: { assignments: [{ attackerId: a.instanceId, blockerId: blk.instanceId }] } } };
+  const skips = c => (c.temporaryEffects || []).some(e => e.kind === 'skip-next-untap');
+  run(t, "Each attacking creature doesn't untap during its controller's next untap step.");
+  check('Tangle: the attacker will not untap, the idle creature and the blocker will', skips(a) && !skips(idle) && !skips(blk));
+  run(t, 'Tap all blocking creatures.'); run(t, "Each attacking creature and each blocking creature doesn't untap during its controller's next untap step.");
+  check('Spore Cloud: the blocker is tapped and now will not untap; the idle creature is untouched', blk.tapped && skips(blk) && !idle.tapped && !skips(idle));
+}
+{ // Phyrexian Atlas / Feed the Infection
+  const t = base(); t.P(1).poison = 3; t.P(1).life = 40; if (t.game.players[2]) t.game.players[2].poison = 0;
+  run(t, 'Corrupted — Each opponent who has three or more poison counters loses 3 life.');
+  check('an opponent with 3 poison loses 3 life, I lose none', t.P(1).life === 37 && t.P(0).life === 40, `${t.P(0).life}/${t.P(1).life}`);
+  const t2 = base(); t2.P(1).poison = 2; t2.P(1).life = 40; run(t2, 'Corrupted — Each opponent who has three or more poison counters loses 3 life.');
+  check('2 poison counters: nothing', t2.P(1).life === 40);
+  const t3 = base(); t3.P(0).poison = 5; t3.P(0).life = 40; run(t3, 'Corrupted — Each opponent who has three or more poison counters loses 3 life.');
+  check('my own poison counters do not count', t3.P(0).life === 40);
+}
+{ // Oran-Rief Ooze: only attacking creatures that already have a +1/+1 counter
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 0, 'battlefield', SC('B', 'Creature — Bear', '', { p: 2, t: 2 })), c = mk(t, 0, 'battlefield', SC('C', 'Creature — Bear', '', { p: 2, t: 2 }));
+  a.counters = { '+1/+1': 1 }; c.counters = { '+1/+1': 2 };
+  t.game.combatState = { attackers: [{ instanceId: a.instanceId, defenderId: t.P(1).playerId }, { instanceId: b.instanceId, defenderId: t.P(1).playerId }] };
+  run(t, 'put a +1/+1 counter on each attacking creature with a +1/+1 counter on it.');
+  check('Oran-Rief Ooze: A (attacking, has one) gets another; B (no counter) and C (not attacking) do not', a.counters['+1/+1'] === 2 && !b.counters?.['+1/+1'] && c.counters['+1/+1'] === 2, JSON.stringify([a.counters, b.counters, c.counters]));
+}
+{ // Vampire Hexmage / Blitz Leech
+  const t = base(); const pw = mk(t, 1, 'battlefield', SC('Jace', 'Legendary Planeswalker — Jace')), bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  pw.counters = { loyalty: 4, charge: 2 }; bear.counters = { '+1/+1': 3, flying: 1 };
+  const r = comp('Remove all counters from target permanent.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: pw.instanceId });
+  check('Vampire Hexmage: every counter off the planeswalker, the Bear keeps its own', !Object.values(pw.counters).some(n => n > 0) && bear.counters['+1/+1'] === 3);
+  const lc = comp('Target creature an opponent controls gets -2/-2 until end of turn. Remove all counters from that creature.', 'Blitz Leech');
+  check('Blitz Leech reads (its target is "that creature")', lc.supported, JSON.stringify(lc.effects));
+  if (lc.supported) { applyEffects(t.game, t.P(0).playerId, lc.effects, { sourceId: null, [lc.requirements[0].bind]: bear.instanceId }); check('Blitz Leech: the targeted Bear loses its counters', !Object.values(bear.counters || {}).some(n => n > 0), JSON.stringify(bear.counters)); }
+}
+
 done();
