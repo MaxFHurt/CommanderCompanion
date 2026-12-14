@@ -5,6 +5,23 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 15 (14 Dec, branch claude/project-thread-049nky, not live)
+
+Three agents in parallel (src/engine/effects-b125A.js, -b125B.js, -b125C.js), plus the "with mana value X" target check that Aaron
+allowed in requirements.js. Whole catalog: **25,735 → 25,871 automatic** (+136 net: 139 newly automatic, every one's compiled effects
+read; 3 sent back). New: non-targeted graveyard returns after a mill (Corpse Churn, Dig Up the Body, Tomb Fortress), whole sets tapped,
+untapped or barred from attacking/blocking (Riptide, Llanowar Druid, Patron of the Orochi, Festival, Pyrophobia), lands back to hand
+(Sea Drake, Kazandu Stomper), graveyard/library/hand exchanges (Morality Shift, Harness Infinity), Taniwha, Reap the Past, Go Blank,
+short legendary names in abilities (Zurgo, Legolas), Aragorn, Goro-Goro, Spinneret and Spiderling, Clandestine Meddler, Bloodfeather
+Phoenix, state triggers (Floodgate, Student of Elements), Battle Squadron, and targets "with mana value X" (Disembowel, Dominate,
+Repeal, Profane Command, Plaguebearer, Postmortem Lunge). P/T counters other than +1/+1 and -1/-1 (+1/+0, -0/-2) now count in combat.js.
+"target creature that player controls" is now checked: only the trigger's (or the chosen) player's permanents can be picked (Questing
+Beast, Trygon Predator, Satyr Firedancer; it was never enforced before). Review fixes: Sorin's "return it from exile" looked in the
+graveyard; "double the counters on that creature" bound the event card (Invigorating Surge); short-name expansion mangled token names
+("Lage", "Returned"); "Then that player …" after "Target player" now means the target. Sent back to by hand: Druid's Call and Ragged
+Veins ("its controller" after damage to the enchanted creature is the damage source's controller) and Immortal Coil (the graveyard
+exile per damage prevented). Tests b146-b148 and b118 "batch 15" sections.
+
 ## Card rules long tail, Phase 14 batch 14 (14 Dec, branch claude/project-thread-049nky, not live)
 
 Three agents in parallel (src/engine/effects-b124A.js, -b124B.js, -b124C.js). Whole catalog: **25,627 → 25,735 automatic** (+108
@@ -434,7 +451,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 25,735 of 32,309 (about 80%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 14, branch, not live; live 1.0.7 has 25,627). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 25,871 of 32,309 (about 80%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 15, branch, not live; live 1.0.7 has 25,627). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

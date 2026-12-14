@@ -1030,7 +1030,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     }
     if (effect.kind === 'return-self-graveyard') {
       const hit = locateCardInGame(game, bindings.sourceId);
-      if (!hit || hit.zone !== 'graveyard') { notes.push('The card is no longer in the graveyard.'); continue; }
+      if (!hit || hit.zone !== (effect.fromExile ? 'exile' : 'graveyard')) { notes.push(`The card is no longer in ${effect.fromExile ? 'exile' : 'the graveyard'}.`); continue; }   // batch 15 review: fromExile, "exile Sorin, then return him … transformed"
       if (effect.transformed && (game.cardDefinitions?.[hit.card.definitionId]?.cardFaces || []).length > 1) hit.card.activeFaceIndex = 1;
       moveCard(game, hit.card.instanceId, 'battlefield', { controllerId: hit.card.ownerId, tapped: !!effect.tapped, onEvent: e => emit(bindings, effect.transformed && e.type === 'enters-battlefield' ? { ...e, transformed: true } /* b125C: "enters transformed" */ : e) });
       if (effect.withCounter) { const back = locateCardInGame(game, hit.card.instanceId)?.card; if (back) back.counters = { ...(back.counters || {}), [effect.withCounter]: Number(back.counters?.[effect.withCounter] || 0) + 1 }; }
@@ -3659,6 +3659,9 @@ export function compileEffectText(text, opts = {}) {
     // attached to nothing. A mass return to the battlefield that can include Auras stays by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'graveyard-zone-each' && e.to === 'battlefield' && /\benchantment|\bpermanent|^(?:b120B:)?card$/i.test(String(e.filter || ''))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 15 review: "exile Sorin of House Markov, then return him to the battlefield transformed": the card comes back from exile.
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.kind === 'return-self-graveyard' && hit.effects.slice(0, k).some(x => x.kind === 'exile-self')) && !/\bfrom (?:your|its owner's|a) graveyard\b/i.test(String(text)))
+      hit = { ...hit, effects: hit.effects.map((e, k) => (e.kind === 'return-self-graveyard' && hit.effects.slice(0, k).some(x => x.kind === 'exile-self') ? { ...e, fromExile: true } : e)) };
     // batch 15 review: "Target opponent reveals their hand … If you control a Warrior, that player loses 2 life." (Diplomacy of the Wastes,
     // Vengeance Mission): "that player" after one target player is that target, not the trigger's event player.
     { const pq = hit.requirements.filter(q => q.kind === 'player');

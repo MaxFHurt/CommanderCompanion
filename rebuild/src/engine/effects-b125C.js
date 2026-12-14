@@ -48,7 +48,7 @@ const expandCache = new Map();
  */
 export function expandShortNameB125C(definition, text) {
   // Aragorn, Hornburg Hero: "double the number of +1/+1 counters on it" is the creature that dealt the damage, not Aragorn (compileB125C below reads "that creature").
-  const s = String(text || '').replace(/(Whenever a renowned creature you control deals combat damage to a player, double the number of [+\-\d\/]+ counters on) it\b/, '$1 that creature');
+  const s = String(text || '').replace(/(Whenever a renowned creature you control deals combat damage to a player, double the number of [+\-\d\/]+ counters on) it\b/, '$1 that renowned creature');
   if (!definition || !/\bLegendary\b/.test(String(definition.typeLine || ''))) return s;
   const key = `${definition.name}|${s}`;
   if (expandCache.has(key)) return expandCache.get(key);
@@ -60,10 +60,10 @@ export function expandShortNameB125C(definition, text) {
     if (words.length < 2) continue;
     for (let n = words.length - 1; n >= 1; n--) {
       const prefix = words.slice(0, n).join(' ');
-      if (prefix.length < 4 || !/^\p{Lu}/u.test(prefix)) continue;
+      if (prefix.length < 4 || !/^\p{Lu}/u.test(prefix) || /\s\p{Ll}+$/u.test(prefix)) continue;   // batch 15 review: no prefix ending in "the" / "of"
       if (n === 1 && (TITLES.has(prefix) || TYPEWORDS.has(prefix) || CREATURE_TYPES.some(t => t === prefix || `${t}s` === prefix || `${t}es` === prefix))) continue;
       const rest = full.slice(prefix.length);
-      const re = new RegExp(`(?<![\\p{L}\\p{N}'’-])(?<!named )${esc(prefix)}(?![\\p{L}\\p{N}-])(?!${esc(rest)})(?!['’]s \\p{Lu})`, 'gu');
+      const re = new RegExp(`(?<![\\p{L}\\p{N}'’-])(?<!named )${esc(prefix)}(?![\\p{L}\\p{N}-])(?!${esc(rest)})(?!['’]s \\p{Lu})(?! (?:(?:the|of|and) )?\\p{Lu})`, 'gu');   // batch 15 review: not part of another name ("Marit Lage", "Tuktuk the Returned")
       if (!re.test(out)) continue;
       out = out.replace(new RegExp(re.source, 'gu'), full);
       break;
@@ -277,10 +277,10 @@ export function staticAutoB125C(line) {
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Effects
 
-export const QUICK_B125C = /^(?:double the number of [+\-\d\/]+ counters on that creature|if it'?s the first combat phase of your turn, there is an additional combat phase after this phase)\.?$/i;
+export const QUICK_B125C = /^(?:double the number of [+\-\d\/]+ counters on that renowned creature|if it'?s the first combat phase of your turn, there is an additional combat phase after this phase)\.?$/i;
 /** One-sentence wordings (effects.js compileSingleClauseRaw hook). "that creature" is the creature of the trigger's event (eventCard). */
 export function compileB125C(c) {
-  const m = String(c).match(/^double the number of ([+\-\d\/]+) counters on that creature\.?$/i);
+  const m = String(c).match(/^double the number of ([+\-\d\/]+) counters on that renowned creature\.?$/i);
   if (m) return { effects: [{ kind: 'double-counter', bind: 'eventCard', counter: m[1] }], requirements: [] };
   // Tifa, Martial Artist: the extra combat only on my own turn and only after the turn's first combat phase (game.combatNumber; effects-b114.js 'b114-first-combat').
   if (/^if it'?s the first combat phase of your turn, there is an additional combat phase after this phase\.?$/i.test(c))

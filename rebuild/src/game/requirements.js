@@ -318,6 +318,9 @@ export function candidatesFor(game, req, player, source = null) {
       const defenderId = defending && source ? (game.combatState?.attackers || []).find(a => a.instanceId === source.instanceId)?.defenderId : null;
       const ownerScope = scope.replace(/\bwith (?:mana value|power|toughness) (?:less|greater) than.*$/, '');   // "the number of Islands you control" is not who controls the target
       const dontControl = defending || /you don'?t control|an opponent controls|your opponents control/.test(ownerScope);
+      // batch 15: "target creature that player controls": the player chosen earlier in this ability, else the trigger's player (Questing Beast, Trygon Predator)
+      const thatPid = /\bthat player controls\b/.test(ownerScope) && !defending ? (Object.entries(LIMIT_BINDINGS || {}).filter(([k, v]) => /^player\d+$/.test(k) && typeof v === 'string').map(([, v]) => v).find(v => alivePlayers(game).some(q => q.playerId === v)) || (alivePlayers(game).some(q => q.playerId === LIMIT_BINDINGS?.eventPlayer) ? LIMIT_BINDINGS.eventPlayer : null)) : null;
+      if (thatPid) { for (const c of alivePlayers(game).find(q => q.playerId === thatPid).deck.battlefield || []) { if (anyTarget ? !/Creature|Planeswalker|Battle/i.test(defOf(game, c)?.typeLine || '') : !matchesPermanentScope(game, c, scope, source, player)) continue; if (targeted && !canTarget(game, c, player, source)) continue; out.push(cardOption(game, c, alivePlayers(game).find(q => q.playerId === thatPid))); } return out; }
       const owners = defenderId && alivePlayers(game).some(q => q.playerId === defenderId) ? alivePlayers(game).filter(q => q.playerId === defenderId) : dontControl ? opponentsOf(game, player.playerId) : /you control|your /.test(ownerScope) ? [player] : alivePlayers(game);
       for (const q of owners) for (const c of q.deck.battlefield || []) {
         if (anyTarget) {

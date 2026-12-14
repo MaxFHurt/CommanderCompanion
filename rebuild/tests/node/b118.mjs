@@ -262,4 +262,14 @@ section('batch 15 review');
   check('"Then that player loses 2 life" after "Target player" is the target player', fx.some(e => e.kind === 'life' && e.forPlayerBind === 'player0'), JSON.stringify(fx));
 }
 
+{
+  const so = compileEffectText("If you gained 3 or more life this turn, exile Sorin of House Markov, then return him to the battlefield transformed under his owner's control.", { sourceName: 'Sorin of House Markov' }).effects;
+  check('Sorin: "exile …, then return him transformed" returns from exile', so.some(e => e.kind === 'return-self-graveyard' && e.fromExile), JSON.stringify(so));
+  check("Druid's Call: \"its controller\" after damage to the enchanted creature stays by hand", !auto("Druid's Call", 'Enchantment — Aura', 'Enchant creature\nWhenever enchanted creature is dealt damage, its controller creates that many 1/1 green Squirrel creature tokens.'));
+  { const t = base(), me = t.P(0), foe = t.P(1), third = t.P(2);
+    const a = mk(t, 1, 'battlefield', SC('Foe Bear', 'Creature — Bear', '', { p: 2, t: 2 })), b = third ? mk(t, 2, 'battlefield', SC('Other Bear', 'Creature — Bear', '', { p: 2, t: 2 })) : null, mine = mk(t, 0, 'battlefield', SC('My Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+    let seen = []; try { gatherRequirements(t.game, { player: me, sourceName: 'Satyr Firedancer', cancellable: false }, comp('Satyr Firedancer deals that much damage to target creature that player controls.').requirements, { sourceId: null, eventPlayer: foe.playerId }, (k, mk2) => { seen = (mk2().options || []).map(o => o.id); return seen[0]; }); } catch { /* none */ }
+    check('"target creature that player controls" offers only the trigger player\'s creatures', seen.includes(a.instanceId) && !seen.includes(mine.instanceId) && (!b || !seen.includes(b.instanceId)), JSON.stringify(seen)); }
+}
+
 done();
