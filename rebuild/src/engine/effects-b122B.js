@@ -4,10 +4,12 @@
 //    your graveyard", "For each creature card in your graveyard, create a 2/2 … token with menace".
 //    The token itself (colours, subtypes, keywords) is read by the older reader on a plain "Create a 1/1 …" sentence; this module adds
 //    only the amounts and "tapped". A sentence the older reader already handles is left to it.
-import { compileEffectText, whereXExpr, resolveAmount, applyEffects, parseCondition } from './effects.js';
+import { librarySearchSpec } from '../game/library-search.js';
+import { numberFromText, compileEffectText, whereXExpr, resolveAmount, applyEffects, parseCondition } from './effects.js';
 
-export const QUICK_B122B = /^(?:then )?discard (?:a|one|two|three|\d+) cards? unless there are |^until your next turn, (?:up to one )?target creature (?:gets|gains) |^(?:you )?create (?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|x|\d+) (?:tapped )?(?:\d+|x)\/(?:\d+|x) .*\btokens?\b|^for each .+, create (?:a|an) (?:tapped )?\d+\/\d+ .*\btokens?\b/i;
+export const QUICK_B122B = /^(?:you may )?search your library for (?:a|an) [a-z ]*card(?:, reveal it)?, then shuffle and put (?:that|the) card on top(?: of your library)?$|\bdeals? (?:\w+) damage to each (?:other |non|tapped |untapped |attacking |blocking |legendary |token |white |blue |black |red |green )|^(?:then )?discard (?:a|one|two|three|\d+) cards? unless there are |^until your next turn, (?:up to one )?target creature (?:gets|gains) |^(?:you )?create (?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|x|\d+) (?:tapped )?(?:\d+|x)\/(?:\d+|x) .*\btokens?\b|^for each .+, create (?:a|an) (?:tapped )?\d+\/\d+ .*\btokens?\b/i;
 
+const COLOR_LETTER = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 let busy = false;
 const TYPE_RX = '((?:(?:white|blue|black|red|green|colorless)(?: and (?:white|blue|black|red|green))?)(?: [A-Za-z\'-]+)*?) creature tokens?';
 
@@ -52,6 +54,37 @@ export function compileB122B(c, reqCount = 0, sourceName = 'This card') {
   const t = String(c || '').trim().replace(/\.$/, '');
   if (busy) return null;
   let m;
+  // --- "Search your library for a card, then shuffle and put that card on top." (Insatiable Avarice, Old Thrush): the whole sentence is the search
+  // (library-search.js reads the destination and the shuffle from it; the shuffle happens before the card is put on top: transactions.js).
+  if (/^(?:you may )?search your library for (?:a|an) (?:card|basic land card|land card|creature card|artifact card|enchantment card|instant card|sorcery card)(?:, reveal it)?, then shuffle and put (?:that|the) card on top(?: of your library)?$/i.test(t)) {
+    const spec = librarySearchSpec(t);
+    if (!spec || spec.destination !== 'library' || !spec.shuffle) return null;
+    const bind = `search${reqCount}`;
+    return { effects: [{ kind: 'library-search', bind, text: t }], requirements: [{ kind: 'library-search', bind, text: t, label: spec.label }] };
+  }
+  // --- "Whipflare deals 2 damage to each nonartifact creature." / "It deals 2 damage to each attacking creature without flying." (Leonin Bladetrap) /
+  // "this creature deals 2 damage to each other creature you control" (Cinder Giant) / "it deals 3 damage to each tapped creature and each player" (Blockbuster)
+  if ((m = t.match(/^((?:this (?:spell|creature|enchantment|artifact|permanent|land)|it|he|she|(?!(?:That|Each|Target|Any|All|Its|Those|The|If|You|Your|Other|Another|Whenever|When)\b)[A-Z][A-Za-z',-]*(?: [A-Za-z',-]+){0,4})) deals? (one|two|three|four|five|six|seven|eight|nine|ten|\d+|X) damage to each (other )?((?:(?:non[a-z]+|token|legendary|tapped|untapped|attacking|blocking|white|blue|black|red|green) )*)creature(?: (with|without) (flying|reach|haste|trample|first strike|deathtouch|lifelink|vigilance|menace))?( you control| your opponents control)?(?: and each (player|opponent|attacking creature|blocking creature))?$/i))) {
+    const conds = [];
+    for (const w of m[4].trim().split(/\s+/).filter(Boolean)) {
+      const lw = w.toLowerCase();
+      if (lw === 'nontoken') conds.push('nontoken');
+      else if (lw === 'token' || lw === 'tapped' || lw === 'untapped' || lw === 'attacking' || lw === 'blocking') conds.push(lw);
+      else if (lw === 'legendary') conds.push('type:legendary');
+      else if (COLOR_LETTER[lw]) conds.push(`color:${COLOR_LETTER[lw]}`);
+      else if (/^non(?:artifact|legendary|enchantment)$/.test(lw)) conds.push(`non:${lw.slice(3)}`);
+      else if (/^non(?:white|blue|black|red|green)$/.test(lw)) conds.push(`noncolor:${COLOR_LETTER[lw.slice(3)]}`);
+      else return null;
+    }
+    if (m[5]) conds.push(`${/^with$/i.test(m[5]) ? '' : 'no'}keyword:${m[6].toLowerCase()}`);
+    const scope = !m[7] ? 'all' : /opponents/i.test(m[7]) ? 'opponents' : 'you';
+    if (m[3] && scope !== 'you') return null;   // "each other creature" alone is every other creature: not read; "other … you control" is
+    const amount = numberFromText(m[2]) ?? m[2].toUpperCase();
+    const mk = (extra, filterConds) => ({ kind: 'b122B-damage-each', amount, filter: ['creature', ...filterConds].join('|'), scope, other: !!m[3], sourceName, ...extra });
+    const tail = m[8] ? m[8].toLowerCase() : null;
+    if (tail === 'attacking creature' || tail === 'blocking creature') return { effects: [mk({}, conds), mk({ scope: 'all', other: false }, [tail.split(' ')[0]])], requirements: [] };
+    return { effects: [mk({ players: tail === 'player' ? 'all' : tail === 'opponent' ? 'opponents' : null }, conds)], requirements: [] };
+  }
   // --- "Draw a card. Then discard a card unless there are seven or more cards in your graveyard." (Shoreline Looter) / "… three or more Lesson cards …" (Chakra Meditation):
   // the discard is skipped when the graveyard has that many (a condition that holds skips what follows).
   if ((m = t.match(/^(?:then )?(discard (?:a|one|two|three|\d+) cards?) unless (there are (?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) or more (?:[A-Za-z]+ )?cards in your graveyard)$/i))) {
@@ -113,6 +146,13 @@ export function applyB122B(game, controllerId, effect, bindings, notes) {
       const size = Math.max(0, resolveAmount(game, controllerId, effect.size, bindings));
       const token = { ...effect.token, power: size, toughness: effect.fixedToughness != null ? effect.fixedToughness : size };
       notes.push(...applyEffects(game, controllerId, [token], bindings));
+      return true;
+    }
+    case 'b122B-damage-each': {
+      // "each other creature you control": the creatures of the controller (a bound player), without the source
+      bindings.__b122Bme = controllerId;
+      const e = { kind: 'damage-each', amount: effect.amount, filter: effect.filter, creatures: effect.scope === 'you' ? 'bound' : effect.scope, creaturesBind: '__b122Bme', players: effect.players || null, sourceName: effect.sourceName, ...(effect.other ? { exceptId: bindings.sourceId } : {}) };
+      notes.push(...applyEffects(game, controllerId, [e], bindings));
       return true;
     }
     case 'b122B-until-next': {

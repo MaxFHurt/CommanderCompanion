@@ -1940,6 +1940,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       if (obj.kind !== 'spell')
         throw new Error('The chosen stack object is not a spell.');
       bindings.counteredManaValue = Number(definitionFor(game, obj.card)?.manaValue ?? definitionFor(game, obj.card)?.cmc ?? 0);   // Mana Drain
+      if (!bindings.eventManaValue) bindings.eventManaValue = bindings.counteredManaValue;   // b122B: "Counter target spell. Create an X/X token, where X is that spell's mana value" (Mystic Genesis)
       const owner = ownerFor(game, obj.card, game.players.find(p => p.playerId === obj.controllerId));
       const where = effect.exile || graveyardDestination(game, obj.card) === 'exile' ? 'exile' : 'graveyard';   // Force of Negation exiles it; so do "exile it instead" casts
       delete obj.card.exileInsteadOfGraveyard;
@@ -2220,7 +2221,7 @@ function countExprFromPhrase(phrase) {
 export function whereXExpr(phrase) {
   const p = String(phrase || '').trim();
   return /devotion/i.test(p) ? { kind: 'devotion', color: { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[p.split(' ').pop().toLowerCase()] }
-    : /'?s power$/i.test(p) ? { kind: 'source-power' }
+    : /'?s power$/i.test(p) && !/^(?:twice|half|double|(?:\d+|two|three|four|five) times|(?:one )?(?:plus|minus)|[^']* plus|[^']* minus)\b/i.test(p) ? { kind: 'source-power' }   // b122B: "three times this creature's power" (Rootwire Amalgam) is not its power
     : /^the number of (.+?) on the battlefield$/i.test(p) ? { kind: 'count', zone: 'battlefield', filter: filterFromNoun(p.replace(/^the number of /i, '')) || 'creature', all: true }
     : /^the number of /i.test(p) && filterFromNoun(p.replace(/^the number of /i, '')) && !/graveyard|hand|library/i.test(p) ? { kind: 'count', zone: 'battlefield', filter: filterFromNoun(p.replace(/^the number of /i, '')) }
     : /^that spell'?s mana value$/i.test(p) ? { kind: 'binding', bind: 'eventManaValue' }
@@ -4173,7 +4174,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
       const r = compileB116A(clause, 0, sourceName, parts.flatMap(p => p.effects || []));
       if (r) { parts.push({ effects: r.effects, requirements: [], unsupported: [] }); continue; }
     }
-    if (/\bthen\b/i.test(clause)) {
+    if (/\bthen\b/i.test(clause) && !/^(?:you may )?search your library for (?:a|an) (?:card|basic land card|land card|creature card|artifact card|enchantment card|instant card|sorcery card)(?:, reveal it)?, then shuffle and put (?:that|the) card on top/i.test(clause)) {   // b122B: a tutor to the top is one search (effects-b122B.js)
       const t = compileThenClause(clause, { sourceName });
       if (t) {
         parts.push(t);
@@ -4286,7 +4287,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
   // Build 102: "Create a 0/0 Fractal token. Put X +1/+1 counters on it." / "Manifest the top card …, then put X counters on
   // it": "it" is the permanent just made, not this card. "Choose target creature. … that creature": the chosen target.
   {
-    const made = merged.effects.findIndex(e => e.kind === 'create-token' || e.kind === 'manifest' || e.kind === 'amass' || e.kind === 'incubate' || (e.kind === 'return-from-graveyard' && e.to === 'battlefield'));   // "Return target creature card from your graveyard to the battlefield. It gains haste": it = the returned card
+    const made = merged.effects.findIndex(e => e.kind === 'create-token' || e.kind === 'b122B-token' || e.kind === 'manifest' || e.kind === 'amass' || e.kind === 'incubate' || (e.kind === 'return-from-graveyard' && e.to === 'battlefield'));   // "Return target creature card from your graveyard to the battlefield. It gains haste": it = the returned card
     const creatureTargets = merged.requirements.filter(r => r.kind === 'target' && !/^target (?:player|opponent)$/i.test(r.scope || ''));
     merged.effects.forEach((e, at) => {
       if (e.bind !== 'eventCard' && e.bind !== 'thatCard') return;

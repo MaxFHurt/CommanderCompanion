@@ -24,6 +24,25 @@ function base() {
 }
 const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
 const run = (t, text, bindings = {}, name) => { const r = comp(text, name); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, ...bindings }); return r; };
+
+// --- played through the real game (helpers as in catalog.mjs)
+const asText = (t, card, text, extra = {}) => { t.game.cardDefinitions[card.definitionId] = { ...t.game.cardDefinitions[card.definitionId], oracleText: text, ...extra }; return card; };
+const auto = d => { const open = (d.options || []).filter(o => !o.disabled); return d.kind === 'choose-many' ? open.slice(0, d.min || 0).map(o => o.id) : d.kind === 'confirm' ? true : d.kind === 'number' ? (d.min || 0) : open.length ? open[0].id : undefined; };
+function settle(t, picks = []) {
+  for (let guard = 0; guard < 40; guard++) {
+    t.passAll();
+    const d = t.decision(); if (!d) break;
+    const hit = picks.find(([k]) => (typeof k === 'function' ? k(d) : d.key.includes(k)));
+    let v = hit ? hit[1] : undefined; if (typeof v === 'function') v = v(d); if (v === undefined) v = auto(d);
+    const r = t.ctl.dispatch({ type: 'answer', key: d.key, value: v }, { playerId: d.playerId, isHost: false });
+    if (!r.ok) throw new Error(`answer ${d.key}: ${r.error}`);
+  }
+}
+function castSpell(t, name, text, picks = []) {
+  t.give(0, name); const c = asText(t, t.hand(0, name), text);
+  const r = t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(0)); if (!r.ok) throw new Error(`${name}: ${r.error}`);
+  settle(t, picks);
+}
 const hand = t => t.P(0).deck.hand.length;
 const bf = (t, i = 0) => t.P(i).deck.battlefield;
 const defOfCard = (t, c) => t.game.cardDefinitions[c.definitionId];
@@ -173,6 +192,94 @@ section('discard unless the graveyard is big enough');
   mk(t, 0, 'graveyard', SC('Lesson C', 'Instant — Lesson')); const keep2 = mk(t, 0, 'hand', SC('Hand Card 2', 'Instant')); const h1 = hand(t);
   applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: [keep2.instanceId] });
   check('three Lessons: draws, keeps the card', hand(t) === h1 + 1, `${h1} -> ${hand(t)}`);
+}
+
+section('X sizes: who makes the token, what X counts');
+{ // Phantasmal Sphere: "target opponent creates an X/X Orb": the opponent gets it, sized by the counters it had
+  const t = base(); const sp = mk(t, 0, 'battlefield', SC('Sphere', 'Creature — Orb', '', { p: 0, t: 1 })); sp.counters = { '+1/+1': 3 };
+  const r = comp('target opponent creates an X/X blue Orb creature token with flying, where X is the number of +1/+1 counters on this creature.');
+  check('supported, asks for a player', r.supported && r.requirements.some(q => q.kind === 'player'), JSON.stringify(r));
+  const counters = { ...sp.counters }; moveCard(t.game, sp.instanceId, 'graveyard', {});
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: sp.instanceId, eventCard: sp.instanceId, eventCounters: counters, [r.requirements.find(q => q.kind === 'player').bind]: t.P(1).playerId });
+  const mine = tokens(t, 0), theirs = tokens(t, 1);
+  check('the opponent gets a 3/3 flying Orb, I get nothing', mine.length === 0 && theirs.length === 1 && effectivePower(theirs[0], defOfCard(t, theirs[0]), t.game) === 3, `${mine.length} ${theirs.length}`);
+}
+{ // "three times this creature's power" is not its power: left by hand (Rootwire Amalgam), and so is "twice" elsewhere
+  check('"X is three times this creature\'s power" stays by hand', !comp('Create an X/X colorless Golem artifact creature token, where X is three times this creature\'s power.').supported);
+  check('"where X is twice this creature\'s power" stays by hand', !comp('Draw X cards, where X is twice this creature\'s power.').supported);
+  check('"where X is this creature\'s power" still reads', comp('Draw X cards, where X is this creature\'s power.').supported);
+}
+{ // "It gains haste until end of turn" after the token is the token, not the card that made it
+  const t = base(); const src = mk(t, 0, 'battlefield', SC('Maker', 'Artifact Creature — Construct', '', { p: 2, t: 2 }));
+  const r = comp('Create an X/X colorless Golem artifact creature token, where X is the number of creatures you control. It gains haste until end of turn.');
+  check('supported', r.supported, JSON.stringify(r.unsupported));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: src.instanceId });
+  const o = tokens(t); const gh = o[0] && hasKeyword(o[0], defOfCard(t, o[0]), 'haste', t.game);
+  check('the Golem has haste, the maker does not', o.length === 1 && gh && !hasKeyword(src, defOfCard(t, src), 'haste', t.game), `${o.length}`);
+}
+{ // Mystic Genesis: X is the mana value of the spell it countered
+  const t = base(); const sp = mk(t, 1, 'hand', SC('Big Spell', 'Sorcery', '', { cmc: 5, mana: '{4}{R}' }));
+  t.P(1).deck.hand.splice(t.P(1).deck.hand.indexOf(sp), 1); sp.zone = 'stack';
+  t.game.stack = [{ id: 'st1', kind: 'spell', card: sp, controllerId: t.P(1).playerId, label: 'Big Spell' }];
+  const r = comp('Counter target spell. Create an X/X green Ooze creature token, where X is that spell\'s mana value.');
+  check('supported', r.supported, JSON.stringify(r.unsupported));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: 'st1' });
+  const o = tokens(t); check('a 5/5 Ooze', o.length === 1 && effectivePower(o[0], defOfCard(t, o[0]), t.game) === 5, `${o.length} ${o[0] && effectivePower(o[0], defOfCard(t, o[0]), t.game)}`);
+}
+
+section('damage to each creature of a kind');
+{
+  const dmg = c => Number(c.damageMarked || 0);
+  const t = base();
+  const art = mk(t, 1, 'battlefield', SC('Golem', 'Artifact Creature — Golem', '', { p: 4, t: 9 })), bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 9 })), mine = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Elf', '', { p: 2, t: 9 }));
+  run(t, 'Whipflare deals 2 damage to each nonartifact creature.', { sourceId: null }, 'Whipflare');
+  check('Whipflare: the Bear and my Elf take 2, the artifact creature none', dmg(bear) === 2 && dmg(mine) === 2 && dmg(art) === 0, `${dmg(bear)} ${dmg(mine)} ${dmg(art)}`);
+  const t2 = base(); const tok = mk(t2, 1, 'battlefield', SC('Real', 'Creature — Bear', '', { p: 2, t: 9 }));
+  const token = t2.game.players[1].deck.battlefield.find(x => x.instanceId === tok.instanceId); const tk = mk(t2, 1, 'battlefield', SC('Tok', 'Creature — Bear', '', { p: 2, t: 9 })); tk.token = true;
+  run(t2, 'This spell deals 3 damage to each nontoken creature.');
+  check('nontoken: the real creature takes 3, the token none', dmg(token) === 3 && dmg(tk) === 0, `${dmg(token)} ${dmg(tk)}`);
+}
+{ // Cinder Giant: each OTHER creature I control, not the Giant, not theirs
+  const t = base(); const giant = mk(t, 0, 'battlefield', SC('Giant', 'Creature — Giant', '', { p: 4, t: 9 })), mine = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Elf', '', { p: 2, t: 9 })), theirs = mk(t, 1, 'battlefield', SC('Theirs', 'Creature — Elf', '', { p: 2, t: 9 }));
+  run(t, 'this creature deals 2 damage to each other creature you control.', { sourceId: giant.instanceId });
+  check('Cinder Giant: only my other creature', Number(mine.damageMarked || 0) === 2 && !Number(giant.damageMarked || 0) && !Number(theirs.damageMarked || 0), `${mine.damageMarked} ${giant.damageMarked} ${theirs.damageMarked}`);
+}
+{ // Leonin Bladetrap: attacking creatures without flying; Blockbuster: tapped creatures and each player
+  const t = base(); const a = mk(t, 1, 'battlefield', SC('Walker', 'Creature — Bear', '', { p: 2, t: 9 })), f = mk(t, 1, 'battlefield', SC('Flyer', 'Creature — Bird', 'Flying', { p: 2, t: 9, keywords: ['Flying'] })), n = mk(t, 1, 'battlefield', SC('Idle', 'Creature — Bear', '', { p: 2, t: 9 }));
+  t.game.combatState = { attackers: [a, f].map(c => ({ instanceId: c.instanceId, playerId: t.P(1).playerId, defenderId: t.P(0).playerId })), blocks: {} };
+  run(t, 'It deals 2 damage to each attacking creature without flying.');
+  check('Bladetrap: only the attacking walker', Number(a.damageMarked || 0) === 2 && !Number(f.damageMarked || 0) && !Number(n.damageMarked || 0), `${a.damageMarked} ${f.damageMarked} ${n.damageMarked}`);
+  const t2 = base(); const tp = mk(t2, 1, 'battlefield', SC('Tapped', 'Creature — Bear', '', { p: 2, t: 9 })), up = mk(t2, 1, 'battlefield', SC('Up', 'Creature — Bear', '', { p: 2, t: 9 })); tp.tapped = true;
+  const l0 = t2.P(0).life, l1 = t2.P(1).life;
+  run(t2, 'it deals 3 damage to each tapped creature and each player.');
+  check('Blockbuster: the tapped creature and both players', Number(tp.damageMarked || 0) === 3 && !Number(up.damageMarked || 0) && t2.P(0).life === l0 - 3 && t2.P(1).life === l1 - 3, `${tp.damageMarked} ${up.damageMarked} ${t2.P(0).life} ${t2.P(1).life}`);
+}
+{ // Piru: 7 to each nonlegendary creature
+  const t = base(); const leg = mk(t, 1, 'battlefield', SC('King', 'Legendary Creature — Elf', '', { p: 2, t: 20 })), plain = mk(t, 1, 'battlefield', SC('Elf', 'Creature — Elf', '', { p: 2, t: 20 }));
+  run(t, 'it deals 7 damage to each nonlegendary creature.');
+  check('Piru: the legendary one is spared', Number(plain.damageMarked || 0) === 7 && !Number(leg.damageMarked || 0));
+}
+{ // Goblin Swine-Rider: each attacking creature and each blocking creature, once each
+  const t = base(); const att = mk(t, 0, 'battlefield', SC('Rider', 'Creature — Goblin', '', { p: 1, t: 9 })), blk = mk(t, 1, 'battlefield', SC('Blocker', 'Creature — Bear', '', { p: 2, t: 9 })), idle = mk(t, 1, 'battlefield', SC('Idle', 'Creature — Bear', '', { p: 2, t: 9 }));
+  t.game.combatState = { attackers: [{ instanceId: att.instanceId, playerId: t.P(0).playerId, defenderId: t.P(1).playerId }], blocks: { [att.instanceId]: { assignments: [{ blockerId: blk.instanceId }] } } };
+  run(t, 'it deals 2 damage to each attacking creature and each blocking creature.', { sourceId: att.instanceId });
+  check('Swine-Rider: the attacker and the blocker take 2, the idle creature none', Number(att.damageMarked || 0) === 2 && Number(blk.damageMarked || 0) === 2 && !Number(idle.damageMarked || 0), `${att.damageMarked} ${blk.damageMarked} ${idle.damageMarked}`);
+}
+
+section('tutor to the top of the library, played through the game');
+{
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (let i = 0; i < 4; i++) t.give(0, 'Forest', 'battlefield');
+  for (let i = 0; i < 4; i++) t.give(0, 'Island', 'battlefield');
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  const txt = 'Search your library for a creature card, reveal it, then shuffle and put that card on top of your library.';
+  check('supported', comp(txt).supported && comp(txt).unsupported.length === 0);
+  const lib = t.P(0).deck.remainingLibrary; const want = lib.find(c => /Creature/.test(t.game.cardDefinitions[c.definitionId]?.typeLine || ''));
+  castSpell(t, 'Opt', txt, [[d => d.key.includes('library-search'), d => [want.instanceId]]]);
+  check('the chosen creature is the top card of the library', t.P(0).deck.remainingLibrary[0]?.instanceId === want.instanceId, `${t.P(0).deck.remainingLibrary[0]?.instanceId} vs ${want.instanceId}`);
+  check('"an instant or sorcery card" (two types in one search) stays by hand', !comp('Search your library for an instant or sorcery card, reveal it, then shuffle and put that card on top of your library.').supported);
+  check('"a creature card with mana value 2 or less" stays by hand', !comp('Search your library for a creature card with mana value 2 or less, reveal it, then shuffle and put that card on top.').supported);
 }
 
 done();
