@@ -206,7 +206,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
   if (!owner)
     throw new Error('Card owner is unavailable.');
   // Last-known information for "dies" abilities (undying, persist, blitz).
-  const last = { linkedExile: card.linkedExile, untilLeavesExile: card.untilLeavesExile, untilLeavesExileHand: card.untilLeavesExileHand, counters: { ...(card.counters || {}) }, castMode: card.castMode || null, damage: Number(card.damageMarked || 0), auraControllers: auraControllersOn(game, id) };
+  const last = { linkedExile: card.linkedExile, untilLeavesExile: card.untilLeavesExile, untilLeavesExileHand: card.untilLeavesExileHand, counters: { ...(card.counters || {}) }, castMode: card.castMode || null, damage: Number(card.damageMarked || 0), auraControllers: auraControllersOn(game, id), ...(from === 'battlefield' && /\bCreature\b/.test(definition?.typeLine || '') ? { power: effectivePower(card, definition, game) } : {}) /* b122C: Captain Marvel: "gain life equal to its power" */ };
   // "Sacrifice this land. If you do, return each card exiled with it": the rest of the resolution reads what it held (last-known information).
   if (CUR && CUR.sourceId === id && last.linkedExile?.length) CUR.eventLinked = [...new Set([...(CUR.eventLinked || []), ...last.linkedExile])];
   if (!preserveCounters)

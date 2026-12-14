@@ -9,6 +9,8 @@ import { triggerBindings } from '../../src/game/ops.js';
 import { parseActivatedAbilities } from '../../src/engine/rules.js';
 import { settle } from '../../src/game/flow.js';
 import { castText } from '../../src/game/ops.js';
+import { costChanges } from '../../src/game/casting.js';
+import { staticAutoB116C } from '../../src/engine/effects-b116C.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 
 let uid = 0;
@@ -369,6 +371,81 @@ section('Glimmer Lens: equipped creature and at least one other creature attack;
   const l0 = t.P(1).life, m0 = t.P(0).life; resolveRow(t, rows[0]);
   check('2 damage to the attacking player and I gain 2 life', t.P(1).life === l0 - 2 && t.P(0).life === m0 + 2, `${l0} -> ${t.P(1).life}, ${m0} -> ${t.P(0).life}`);
   fa('Oath of Kaya', 'Legendary Enchantment', 'When Oath of Kaya enters, it deals 3 damage to any target and you gain 3 life.\n' + txt.replace('this enchantment', 'Oath of Kaya'));
+}
+
+
+section("Max speed: Racers' Scoreboard (spells cost {1} less), Lightwheel Enhancements (cast from the graveyard)");
+{
+  const t = gameSetup();
+  onField(t, 'Fog Bank', 'Start your engines!\nWhen this artifact enters, draw two cards, then discard a card.\nMax speed — Spells you cast cost {1} less to cast.', { typeLine: 'Artifact' });
+  const d = { name: 'Bear', typeLine: 'Creature — Bear', manaCost: '{2}{G}', oracleText: '' };
+  t.P(0).speed = 3;
+  check('speed 3: no discount', costChanges(t.game, t.P(0), d, null).delta === 0, JSON.stringify(costChanges(t.game, t.P(0), d, null)));
+  t.P(0).speed = 4;
+  check('max speed: spells cost {1} less', costChanges(t.game, t.P(0), d, null).delta === -1);
+  t.P(1).speed = 4;
+  check("the opponent's speed does not give me the discount", (() => { t.P(0).speed = 0; return costChanges(t.game, t.P(0), d, null).delta === 0; })());
+  const lt = 'Enchant creature or Vehicle\nStart your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\nEnchanted permanent gets +1/+1 and has vigilance.\nMax speed — You may cast this card from your graveyard.';
+  const castLw = speed => {
+    const t2 = gameSetup(); t2.P(0).speed = speed;
+    const bear = onField(t2, 'Grizzly Bears', '', { typeLine: 'Creature — Bear', power: '2', toughness: '2' });
+    t2.give(0, 'Sol Ring', 'graveyard');
+    const lw = t2.P(0).deck.graveyard.find(c => t2.game.cardDefinitions[c.definitionId].name === 'Sol Ring');
+    asText(t2, lw, lt, { typeLine: 'Enchantment — Aura', manaCost: '{W}' });
+    t2.game.cardDefinitions[lw.definitionId].manaCost = '{1}';
+    const r = t2.ctl.dispatch({ type: 'play', instanceId: lw.instanceId }, t2.as(0));
+    if (r.ok) settleAll(t2, [[d => d.targeting, () => bear.instanceId]]);
+    return { ok: r.ok, onBattlefield: t2.P(0).deck.battlefield.some(c => c.instanceId === lw.instanceId), attached: lw.attachedTo === bear.instanceId };
+  };
+  const lo = castLw(3), hi = castLw(4);
+  check('Lightwheel: at speed 3 it cannot be cast from the graveyard', !lo.onBattlefield, JSON.stringify(lo));
+  check('Lightwheel: at max speed it is cast from the graveyard and enchants the creature', hi.ok && hi.onBattlefield && hi.attached, JSON.stringify(hi));
+  for (const [n, ty, tx] of [["Racers' Scoreboard", 'Artifact', 'Start your engines!\nWhen this artifact enters, draw two cards, then discard a card.\nMax speed — Spells you cast cost {1} less to cast.']]) check(`${n} is automatic by the audit's static rule`, staticAutoB116C('Max speed — Spells you cast cost {1} less to cast.') && staticAutoB116C('Max speed — You may cast this card from your graveyard.'));
+}
+
+
+section("Captain Marvel, Shooting Star: another creature is exiled from the battlefield (any player's), you gain life equal to its power");
+{
+  const txt = 'Flying\nWhenever Captain Marvel enters or attacks, exile up to one target creature. That creature\'s controller gains life equal to its power.\nWhenever a creature other than Captain Marvel is exiled from the battlefield, you gain life equal to its power.';
+  const t = base();
+  const cm = mk(t, 0, 'battlefield', SC('Captain Marvel, Shooting Star', 'Legendary Creature — Human Kree Hero', txt, { p: 5, t: 5 }));
+  const mine = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), foe = mk(t, 1, 'battlefield', SC('Foe Giant', 'Creature — Giant', '', { p: 4, t: 4 })), rock = mk(t, 1, 'battlefield', SC('Rock', 'Artifact'));
+  foe.counters = { '+1/+1': 2 };
+  const exileIt = c => { const out = []; moveCard(t.game, c.instanceId, 'exile', { onEvent: e => out.push(...queueTriggers(t.game, e)) }); return out.filter(r => r.sourceId === cm.instanceId); };
+  check('a noncreature permanent exiled: no trigger', exileIt(rock).length === 0);
+  const l0 = t.P(0).life, rows = exileIt(foe);
+  check('an opponent\'s creature exiled: triggers', rows.length === 1);
+  resolveRow(t, rows[0]);
+  check('I gain life equal to its power as it left (4 + two counters = 6)', t.P(0).life === l0 + 6, `${l0} -> ${t.P(0).life}`);
+  const l1 = t.P(0).life, r2 = exileIt(mine); resolveRow(t, r2[0]);
+  check('my own creature exiled: I gain its power (2)', t.P(0).life === l1 + 2, `${l1} -> ${t.P(0).life}`);
+  const dies = mk(t, 1, 'battlefield', SC('Doomed', 'Creature — Imp', '', { p: 1, t: 1 }));
+  const out = []; moveCard(t.game, dies.instanceId, 'graveyard', { onEvent: e => out.push(...queueTriggers(t.game, e)) });
+  check('a creature that dies (not exiled): no trigger', out.filter(r => r.sourceId === cm.instanceId).length === 0);
+  const selfOut = []; moveCard(t.game, cm.instanceId, 'exile', { onEvent: e => selfOut.push(...queueTriggers(t.game, e)) });
+  check('Captain Marvel itself exiled: no trigger', selfOut.filter(r => r.sourceId === cm.instanceId).length === 0);
+  fa('Captain Marvel, Shooting Star', 'Legendary Creature — Human Kree Hero', txt, { p: 5, t: 5 });
+}
+
+
+section('Curse of Clinging Webs: a nontoken creature enchanted player controls dies');
+{
+  const txt = 'Enchant player\nWhenever a nontoken creature enchanted player controls dies, exile it and you create a 1/2 green Spider creature token with reach.';
+  const t = base();
+  const cu = mk(t, 0, 'battlefield', SC('Curse of Clinging Webs', 'Enchantment — Aura Curse', txt)); cu.attachedTo = OPP(t);
+  const killed = (c, owner) => { const out = []; moveCard(t.game, c.instanceId, 'graveyard', { onEvent: e => out.push(...queueTriggers(t.game, e)) }); return out.filter(r => r.sourceId === cu.instanceId); };
+  const mine = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Elf', '', { p: 1, t: 1 })), foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Elf', '', { p: 1, t: 1 })), foe2 = mk(t, 1, 'battlefield', SC('Foe 2', 'Creature — Elf', '', { p: 1, t: 1 }));
+  check('my creature dies: no trigger', killed(mine).length === 0);
+  const rows = killed(foe);
+  check('the enchanted player\'s creature dies: triggers', rows.length === 1);
+  const n0 = bf(t, 0).length; resolveRow(t, rows[0]);
+  check('the card is exiled and I get a 1/2 Spider with reach', t.P(1).deck.exile.some(c => c.instanceId === foe.instanceId) && bf(t, 0).length === n0 + 1 && bf(t, 0).some(c => c.token && /Spider/.test(t.game.cardDefinitions[c.definitionId]?.name || '')));
+  cu.attachedTo = null;
+  check('the Curse is not attached to anyone: no trigger', killed(foe2).length === 0);
+  cu.attachedTo = OPP(t);
+  const tok = mk(t, 1, 'battlefield', SC('Tok', 'Creature — Elf', '', { p: 1, t: 1 })); tok.token = true;
+  check('a token creature dies: no trigger', killed(tok).length === 0);
+  fa('Curse of Clinging Webs (trigger line)', 'Enchantment — Aura Curse', txt.split('\n')[1]);
 }
 
 done();

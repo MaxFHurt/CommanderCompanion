@@ -86,6 +86,12 @@ export function b122cTriggerMatch(game, row, t, event, h = {}) {
   if (/^Whenever a player or permanent becomes the target of an ability you control$/i.test(t))
     return (event.type === 'player-targeted' || event.type === 'becomes-target') && event.byKind === 'ability' && event.byPlayerId === me;
 
+  // "Whenever a nontoken creature enchanted player controls dies" (Curse of Clinging Webs): the Curse is attached to a player.
+  if (/^Whenever a nontoken creature enchanted player controls dies$/i.test(t))
+    return event.type === 'dies' && !event.token && !!row.card.attachedTo && event.controllerId === row.card.attachedTo && (game.players || []).some(p => p.playerId === row.card.attachedTo);
+  // "Whenever a creature other than Captain Marvel is exiled from the battlefield" (Captain Marvel, Shooting Star): any player's creature, tokens too.
+  if ((m = t.match(/^Whenever a creature other than (.+?) is exiled from the battlefield$/i)) && h.isSelfName && h.isSelfName(m[1]))
+    return event.type === 'leaves-battlefield' && event.destination === 'exile' && event.sourceId !== selfId && isCreatureLine(String(event.typeLine || ''));
   // "Whenever you cast a noncreature spell you don't own" (Don Andres).
   if (/^Whenever you cast a noncreature spell you don'?t own$/i.test(t))
     return event.type === 'spell-cast' && event.controllerId === me && !isCreatureLine(String(event.typeLine || '')) && !!event.spellOwnerB122C && event.spellOwnerB122C !== me;
@@ -110,8 +116,8 @@ export function b122cTriggerMatch(game, row, t, event, h = {}) {
 }
 
 /** The trigger wordings read here (triggers.js triggerCanFire tries these first, with a short list of events: the long probe is slow). */
-export const WORDING_B122C = /^Whenever (?:you activate |a player activates |an opponent activates |you become the target|you or |you and\/or |a player or permanent becomes |you cast a noncreature spell you don'?t own|a player casts a spell they don'?t own|a source you control deals damage to (?:an opponent|another player)|equipped creature and at least one other creature attack|an opponent attacks a planeswalker you control with )/i;
-export const PROBE_EVENTS_FAST_B122C = ['ability-activated', 'tapped-for-mana', 'special-activated', 'loyalty-activated', 'player-targeted', 'becomes-target', 'spell-cast', 'damage-player', 'combat-damage-player', 'attackers-declared'];
+export const WORDING_B122C = /^Whenever (?:you activate |a player activates |an opponent activates |you become the target|you or |you and\/or |a player or permanent becomes |you cast a noncreature spell you don'?t own|a player casts a spell they don'?t own|a nontoken creature enchanted player controls dies|a creature other than .+? is exiled from the battlefield|a source you control deals damage to (?:an opponent|another player)|equipped creature and at least one other creature attack|an opponent attacks a planeswalker you control with )/i;
+export const PROBE_EVENTS_FAST_B122C = ['ability-activated', 'tapped-for-mana', 'special-activated', 'loyalty-activated', 'player-targeted', 'becomes-target', 'spell-cast', 'damage-player', 'combat-damage-player', 'attackers-declared', 'leaves-battlefield', 'dies'];
 
 /** Extra probe events and variants for triggers.js triggerCanFire (does the game ever fire this wording?). */
 export const PROBE_EVENTS_B122C = ['special-activated', 'player-targeted'];
@@ -119,6 +125,8 @@ export const PROBE_VARIANTS_B122C = [
   { event: { kind: 'outlast', creature: true, land: false } }, { event: { kind: 'eternalize' } }, { event: { kind: 'embalm' } },
   { event: { targetPlayerId: 'me', byPlayerId: 'opp', byKind: 'spell', targetBatchB122C: 'b1' } }, { event: { targetPlayerId: 'me', byPlayerId: 'opp', byKind: 'ability', targetBatchB122C: 'b1' } },
   { event: { byPlayerId: 'me', byKind: 'ability', targetPlayerId: 'opp' } },
+  { attachedPlayer: 'opp', event: { token: false, typeLine: 'Creature — Elf' } },   // Curse of Clinging Webs
+  { event: { destination: 'exile', typeLine: 'Creature — Elf' } },   // Captain Marvel
   { event: { typeLine: 'Instant', spellOwnerB122C: 'opp' } }, { event: { typeLine: 'Creature — Elf', spellOwnerB122C: 'opp' } },
   { event: { attacks: [{ id: 'x', defenderId: 'opp', targetId: 'mine' }, { id: 'y', defenderId: 'me', targetId: 'mine' }], controllerId: 'opp' } },
 ];

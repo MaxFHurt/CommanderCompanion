@@ -188,6 +188,7 @@ const STATIC_COND = /^(?:there are \w+ or more cards in your graveyard|there are
 const KW = '(?:flying|first strike|double strike|deathtouch|haste|hexproof|indestructible|lifelink|menace|reach|trample|vigilance)', KWS = `${KW}(?:(?:, and |, | and )${KW})*`;
 export function staticAutoB116C(line) {
   const t = String(line || '').replace(/\([^()]*\)/g, '').trim();
+  if (/^Max speed\s*[—-]\s*(?:Spells you cast cost \{1\} less to cast|You may cast this card from your graveyard)\.?$/i.test(t)) return true;   // b122C: casting.js (cost reduction at speed 4, graveyard cast permission at speed 4)
   if (staticAutoB119C(t)) return true;   // b119C: Aura "Threshold — Enchanted creature gets an additional …"
   if (staticAutoB117C(t)) return true;   // b117C: can't be blocked / can't attack or block unless / costs less if / can't cast unless / plain colour anthems
   if (new RegExp(`^Max speed — (?:This creature|~|[A-Z][^ ]*(?: [A-Z][^ ]*)*) (?:gets [+-]\\d+\\/[+-]\\d+(?: and has ${KWS})?|has ${KWS})\\.?$`).test(t)) return true;
