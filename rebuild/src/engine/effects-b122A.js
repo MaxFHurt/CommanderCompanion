@@ -115,7 +115,7 @@ export function compileB122A(c, reqCount = 0, sourceName = 'This card') {
   if (/^destroy all other permanents except for lands and tokens$/i.test(t))
     return { effects: [{ kind: 'zone-each', scope: 'all', filter: 'nonland permanent|nontoken', to: 'graveyard', destroy: true, notSource: true }], requirements: [] };
   // "Destroy all creatures with toughness 4 or greater" (Citywide Bust)
-  if ((m = t.match(/^destroy all creatures with (power|toughness) (\d+) or (greater|less)$/i)))
+  if ((m = t.match(/^destroy all creatures with (toughness) (\d+) or (greater|less)$/i)))
     return { effects: [{ kind: 'zone-each', scope: 'all', filter: `creature|b122a-${m[1].toLowerCase()}${/greater/i.test(m[3]) ? '>=' : '<='}${m[2]}`, to: 'graveyard', destroy: true }], requirements: [] };
   return null;
 }
