@@ -3,9 +3,10 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(14);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, definitionFor } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { effectivePower, effectiveToughness, cardHasKeyword } from '../../src/engine/combat.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -185,6 +186,44 @@ section('tokens that are all colors, "its colors", "don\'t untap"');
   const t5 = base(), l5 = mk(t5, 1, 'battlefield', SC('Forest', 'Land')); const r4 = comp("Lands target player controls don't untap during their next untap step.");
   applyEffects(t5.game, t5.P(0).playerId, r4.effects, { sourceId: null, [r4.requirements[0].bind]: t5.P(1).playerId });
   check('Mana Vapors: their land will not untap', r4.supported && skip(l5));
+}
+
+section('base power and toughness with keywords, additional counters, "also"');
+{
+  const r = comp('Until end of turn, target creature you control has base power and toughness 4/4 and gains flying and hexproof.');
+  check('Water Wings: supported (animate + two keywords)', r.supported && r.effects.length === 3 && r.effects[0].kind === 'animate', JSON.stringify(r.effects));
+  const t = base(), bear = creature(t, 0, 'Bear', 'Creature — Bear', 1, 1);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: bear.instanceId });
+  const d = definitionFor(t.game, bear);
+  check('the creature is 4/4 with flying and hexproof until end of turn', effectivePower(bear, d, t.game) === 4 && effectiveToughness(bear, d, t.game) === 4 && cardHasKeyword(bear, d, 'flying') && cardHasKeyword(bear, d, 'hexproof'), `${effectivePower(bear, d, t.game)}/${effectiveToughness(bear, d, t.game)}`);
+  const r2 = comp('Until end of turn, that creature has base power and toughness 4/4 and gains indestructible.');
+  check('"that creature" reading is supported with one binding', r2.supported && new Set(r2.effects.map(e => e.bind)).size === 1, JSON.stringify(r2.effects));
+  check('"gains all creature types" or a quoted ability stays by hand', !comp('Until end of turn, that creature has base power and toughness 4/4 and gains all creature types.').supported);
+  const t2 = base(), big = creature(t2, 0, 'Big', 'Creature — Giant', 6, 6), vic = creature(t2, 0, 'Ally', 'Creature — Bear', 1, 1);
+  const r3 = comp('Untap another target creature you control. Until end of turn, that creature has base power and toughness 4/4 and gains indestructible.');
+  check('Taranika text as a whole compiles, both effects on the one target', r3.supported && new Set(r3.effects.map(e => e.bind)).size === 1 && r3.effects.length === 3, JSON.stringify(r3.effects));
+}
+{
+  const r = comp('Return target creature card from your graveyard to the battlefield with two additional +1/+1 counters on it.');
+  const t = base(), dead = mk(t, 0, 'graveyard', SC('Dead Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: dead.instanceId });
+  const back = t.P(0).deck.battlefield.find(c => c.instanceId === dead.instanceId);
+  check('Evil Reawakened: it returns with two +1/+1 counters', r.supported && back && Number(back.counters?.['+1/+1'] || 0) === 2, JSON.stringify(back?.counters));
+  check('"an additional counter" (one) is left alone', !comp('Return target creature card from your graveyard to the battlefield with an additional +1/+1 counter on it.').effects.some(e => e.amount === 2));
+}
+{
+  const txt = "Each opponent sacrifices a creature of their choice. If you control a Liliana planeswalker, each opponent also discards a card.";
+  const r = comp(txt, "Liliana's Triumph");
+  check("Liliana's Triumph: supported", r.supported, JSON.stringify(r.unsupported));
+  const play = lili => {
+    const t = base(), foe = creature(t, 1, 'Foe', 'Creature — Bear'); if (lili) mk(t, 0, 'battlefield', SC('Liliana, Test', 'Legendary Planeswalker — Liliana'));
+    const h = mk(t, 1, 'hand', SC('Foe Card', 'Instant')); const sac = r.requirements.find(q => q.kind === 'card-selection'), dis = r.requirements.find(q => q.kind === 'discard-cards');
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [sac.bind]: [foe.instanceId], [dis.bind]: [h.instanceId] });
+    return { sacrificed: inGy(t, 1, foe), discarded: t.P(1).deck.graveyard.some(c => c.instanceId === h.instanceId) };
+  };
+  const a = play(true), b = play(false);
+  check('with a Liliana: sacrifice and discard', a.sacrificed && a.discarded, JSON.stringify(a));
+  check('without: the sacrifice only', b.sacrificed && !b.discarded, JSON.stringify(b));
 }
 
 done();

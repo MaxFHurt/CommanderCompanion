@@ -14,7 +14,7 @@ import { applyEffects, numberFromText, cardMatchesFilter, setTapped, definitionF
 import { excessB114 } from './effects-b114.js';
 import { parseSetB120B } from './effects-b120B.js';
 
-export const QUICK_B124B = /^(?:(?:each (?:opponent|player)|that player|target (?:player|opponent)) sacrifices an? [a-z, ]+ of their choice|each player who controls |(?:you )?untap up to \w+ lands?|each (?:player|opponent) loses (?:half|a third)(?: of)? their life|target player shuffles\.?$|(?:artifacts and creatures|creatures|lands|artifacts) target (?:player|opponent) controls don'?t untap|create a number of (?:tapped )?.+ equal to the amount of excess|create .+ that'?s all colors|create .+ for each poison counter|(?:then )?(?:you )?(?:draw|investigate|create|put)\b.* for each (?:opponent|player) |[A-Za-z][^.]*?, (?:and |then )?(?:you |each opponent |each player |target |draw |gain |lose |untap |discard |create |scry |mill |surveil |put )[^.]*\.?$)/i;
+export const QUICK_B124B = /^(?:(?:until end of turn, )?(?:target creature you control|that creature|this creature) has base power and toughness \d+\/\d+ and gains |return target creature card from your graveyard to the battlefield with \w+ additional |if .+?, (?:each opponent|each player|you|this creature) also |(?:each (?:opponent|player)|that player|target (?:player|opponent)) sacrifices an? [a-z, ]+ of their choice|each player who controls |(?:you )?untap up to \w+ lands?|each (?:player|opponent) loses (?:half|a third)(?: of)? their life|target player shuffles\.?$|(?:artifacts and creatures|creatures|lands|artifacts) target (?:player|opponent) controls don'?t untap|create a number of (?:tapped )?.+ equal to the amount of excess|create .+ that'?s all colors|create .+ for each poison counter|(?:then )?(?:you )?(?:draw|investigate|create|put)\b.* for each (?:opponent|player) |[A-Za-z][^.]*?, (?:and |then )?(?:you |each opponent |each player |target |draw |gain |lose |untap |discard |create |scry |mill |surveil |put )[^.]*\.?$)/i;
 
 let guard = false;
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -99,6 +99,28 @@ export function compileB124B(c, reqCount = 0, sourceName = 'This card', compile)
   if ((m = t.match(/^(artifacts and creatures|creatures|lands|artifacts) target (player|opponent) controls don'?t untap during (?:that player'?s|their) next untap step$/i))) {
     const f = { 'artifacts and creatures': ['artifact', 'creature'], creatures: ['creature'], lands: ['land'], artifacts: ['artifact'] }[m[1].toLowerCase()];
     return { effects: [{ kind: 'b122A-each', action: 'skip-untap', filters: f, playerBind: `player${reqCount}` }], requirements: [{ kind: 'player', bind: `player${reqCount}`, scope: m[2].toLowerCase(), label: `target ${m[2].toLowerCase()}` }] };
+  }
+  // ---- "Until end of turn, that creature has base power and toughness 4/4 and gains flying." (Taranika, Eidolon of Astral Winds, Water Wings, Creeperhulk, Dragonblood Twins) ----
+  if ((m = t.match(/^(?:until end of turn, )?(target creature you control|that creature|this creature) has base power and toughness (\d+)\/(\d+) and gains ((?:flying|hexproof|trample|indestructible|haste|vigilance|lifelink|deathtouch|first strike|menace|reach)(?:(?:, | and |, and )(?:flying|hexproof|trample|indestructible|haste|vigilance|lifelink|deathtouch|first strike|menace|reach))*)(?: until end of turn)?$/i))) {
+    const a = compile(`${cap(m[1])} has base power and toughness ${m[2]}/${m[3]} until end of turn.`, { sourceName });
+    const b = compile(`${cap(m[1])} gains ${m[4]} until end of turn.`, { sourceName });
+    // "that creature" is read as thatCard by one reader and eventCard by the other: both are the same creature, resolved the same way afterwards
+    const pron = /^that creature$/i.test(m[1]);
+    const ok = a.supported && b.supported && !a.unsupported.length && !b.unsupported.length && a.effects.length === 1 && a.effects[0].kind === 'animate' && a.effects[0].power != null
+      && b.effects.length >= 1 && b.effects.every(e => e.kind === 'grant-keyword' && (e.bind === a.effects[0].bind || (pron && e.bind === 'eventCard'))) && JSON.stringify(a.requirements) === JSON.stringify(b.requirements);
+    if (!ok) return null;
+    return { effects: [...a.effects, ...b.effects.map(e => ({ ...e, bind: a.effects[0].bind }))], requirements: a.requirements };
+  }
+  // ---- "Return target creature card from your graveyard to the battlefield with two additional +1/+1 counters on it." (Evil Reawakened, Rakdos Joins Up): a card in a graveyard has no counters, so "additional" is all of them ----
+  if ((m = t.match(/^(return target creature card from your graveyard to the battlefield) with (two|three|four|five|\d+) additional (\+1\/\+1|-1\/-1) counters on it$/i)) && cnt(m[2]) > 1) {
+    const r = compile(`${cap(m[1])} with a ${m[3]} counter on it.`, { sourceName });
+    const k = r.supported && !r.unsupported.length && r.effects.length === 2 && r.effects[0].kind === 'return-from-graveyard' && r.effects[1].kind === 'counter' && r.effects[1].amount === 1;
+    return k ? { effects: [r.effects[0], { ...r.effects[1], amount: cnt(m[2]) }], requirements: r.requirements } : null;
+  }
+  // ---- "If you control a Liliana planeswalker, each opponent also discards a card." (Liliana's Triumph): "also" only says this is on top of the sentence before ----
+  if ((m = t.match(/^if (.+?), (each opponent|each player|you|this creature) also (\w+ .+)$/i)) && !/\b(?:instead|it|that|those|them)\b/i.test(m[3])) {
+    const r = compile(`If ${m[1]}, ${m[2]} ${m[3]}.`, { sourceName });
+    return r.supported && !r.unsupported.length ? { effects: r.effects, requirements: r.requirements } : null;
   }
   // ---- a comma list of independent instructions ----
   if (t.includes(', ') && !/["“(]/.test(t)) {
