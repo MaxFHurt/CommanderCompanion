@@ -109,6 +109,23 @@ export function compileB122A(c, reqCount = 0, sourceName = 'This card') {
   // Pest Control: "Destroy all nonland permanents with mana value 1 or less"
   if ((m = t.match(/^destroy all nonland permanents with mana value (\d+) or less$/i)))
     return { effects: [{ kind: 'zone-each', scope: 'all', filter: 'nonland permanent', to: 'graveyard', destroy: true, maxManaValue: Number(m[1]) }], requirements: [] };
+  // Akoum Battlesinger, Highland Berserker, Gallant Fowlknight: "have Ally creatures you control get +1/+0 …" / "Kithkin creatures you control also gain first strike …"
+  if ((m = t.match(/^(?:you may )?(?:have )?([A-Z][a-z]+) creatures you control (?:also )?(?:get|gain) /)) && realType(m[1]) && (/^(?:you may )?have /i.test(t) || / also gain /.test(t))) {
+    const may = /^you may /i.test(t);
+    const body = t.replace(/^you may /i, '').replace(/^have /i, '').replace(/ also gain /, ' gain ');
+    const r = compileEffectText(`${body.charAt(0).toUpperCase()}${body.slice(1)}.`, { sourceName });
+    if (!r.supported || r.requirements.length || r.unsupported.length) return null;
+    return may ? { effects: [{ kind: 'condition', test: 'chosen', bind: `mayB122A${reqCount}`, skip: r.effects.length }, ...r.effects], requirements: [{ kind: 'yes-no', bind: `mayB122A${reqCount}`, label: `Have ${body}?` }] } : { effects: r.effects, requirements: [] };
+  }
+  // Flame Blitz: "this enchantment deals 5 damage to each planeswalker"
+  if ((m = t.match(new RegExp(`^${self.replace('this creature|', 'this enchantment|')} deals? (\\w+) damage to each planeswalker$`, 'i'))) && numberFromText(m[1]) > 0)
+    return { effects: [{ kind: 'damage-each', amount: numberFromText(m[1]), filter: 'planeswalker', creatures: 'all', players: null, sourceName }], requirements: [] };
+  // Death-Rattle Oni, Swift Demise: creatures that were dealt damage this turn
+  if (/^destroy all other creatures that were dealt damage this turn$/i.test(t)) return { effects: [{ kind: 'zone-each', scope: 'all', filter: 'creature|b122a-damaged', to: 'graveyard', destroy: true, notSource: true }], requirements: [] };
+  if (/^destroy each creature you don'?t control that was dealt damage this turn$/i.test(t)) return { effects: [{ kind: 'zone-each', scope: 'opponents', filter: 'creature|b122a-damaged', to: 'graveyard', destroy: true }], requirements: [] };
+  // Exhaustion: "Creatures and lands target opponent controls don't untap during their next untap step"
+  if (/^creatures and lands target opponent controls don'?t untap during their next untap step$/i.test(t))
+    return { effects: [{ kind: 'b122A-each', action: 'skip-untap', filters: ['creature', 'land'], playerBind: `player${reqCount}` }], requirements: [{ kind: 'player', bind: `player${reqCount}`, scope: 'opponent', label: 'target opponent' }] };
   // "Sacrifice this token." (the end-step trigger a token carries: Spark Elemental, Lightning Rager)
   if (/^sacrifice this token$/i.test(t)) return { effects: [{ kind: 'sacrifice', bind: 'sourceId' }], requirements: [] };
   // "Destroy all other permanents except for lands and tokens" (Elspeth Tirel)
@@ -127,6 +144,7 @@ export function condB122A(game, card, d, c, hasKeyword) {
     const v = Number(m[1] === 'power' ? effectivePower(card, d, game) : effectiveToughness(card, d, game));
     return m[2] === '>=' ? v >= Number(m[3]) : v <= Number(m[3]);
   }
+  if (c === 'b122a-damaged') return Number(card.damageMarked || 0) > 0 || (game.b114Tally?.turn === Number(game.turnNumber || 0) && Number((game.b114Tally.dealtToCard || {})[card.instanceId] || 0) > 0);   // dealt damage this turn (tally, or damage still marked)
   if (c === 'b122a-creature-or-attached') {
     if (/\bCreature\b/.test(d?.typeLine || '')) return true;
     const host = card.attachedTo ? locateCardInGame(game, card.attachedTo) : null;
@@ -171,7 +189,7 @@ export function tokenRiderB122A(clause, parts) {
 export function applyB122A(game, controllerId, effect, bindings, notes, emit) {
   if (effect.kind === 'b122A-each') {
     let n = 0;
-    for (const p of game.players || [])
+    for (const p of effect.playerBind ? (game.players || []).filter(x => x.playerId === bindings[effect.playerBind]) : game.players || [])
       for (const c of p.deck?.battlefield || []) {
         if (!effect.filters.some(f => cardMatchesFilter(game, c, f))) continue;
         if (effect.action === 'tap') setTapped(c, true);

@@ -56,6 +56,8 @@ for (const s of [
   'Test Card deals X damage to each creature without flying and each land.',
   'Destroy all other permanents except for lands and creatures.',
   'Create a 1/1 red Goblin creature token. That token gains haste until end of turn and attacks each combat if able.',
+  'White creatures you control also gain first strike until end of turn.',
+  'Colorless creatures you control also gain first strike until end of turn.',
 ]) check(`still by hand: ${s.slice(0, 80)}`, !comp(s).supported, JSON.stringify(comp(s).effects));
 
 section('tokens: tapped for each, one per token, Treasures for what they control');
@@ -254,6 +256,50 @@ section('sweeps and group pumps: non-Elves, attacking Humans, doubling power, Gi
   t2.game.cardDefinitions[dear.definitionId].manaValue = 3; t2.game.cardDefinitions[dear.definitionId].cmc = 3;
   run(t2, 'Destroy all nonland permanents with mana value 1 or less.');
   check('Pest Control: the cheap artifact dies, the 3-drop and the land stay', !bf(t2, 0).includes(cheap) && bf(t2, 1).includes(dear) && bf(t2, 1).includes(land));
+}
+
+section('more sweeps: Ally pumps, planeswalker damage, creatures dealt damage this turn, Exhaustion');
+{ // Akoum Battlesinger / Gallant Fowlknight
+  const t = base(); const ally = mk(t, 0, 'battlefield', SC('Ally A', 'Creature — Human Ally', '', { p: 1, t: 1 })), other = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 1, t: 1 })), theirs = mk(t, 1, 'battlefield', SC('Their Ally', 'Creature — Human Ally', '', { p: 1, t: 1 }));
+  run(t, 'have Ally creatures you control get +1/+0 until end of turn.');
+  const pw = c => effectivePower(c, t.game.cardDefinitions[c.definitionId], t.game);
+  check('only my Ally gets +1/+0', pw(ally) === 2 && pw(other) === 1 && pw(theirs) === 1, `${pw(ally)} ${pw(other)} ${pw(theirs)}`);
+  { // "you may have …": declined, nothing happens
+    const r = comp('you may have Ally creatures you control get +1/+0 until end of turn.'); const t3 = base(); const a3 = mk(t3, 0, 'battlefield', SC('Ally A', 'Creature — Human Ally', '', { p: 1, t: 1 }));
+    const bind = r.requirements[0].bind;
+    applyEffects(t3.game, t3.P(0).playerId, r.effects, { sourceId: null, [bind]: false });
+    check('declined: no pump', effectivePower(a3, t3.game.cardDefinitions[a3.definitionId], t3.game) === 1);
+    applyEffects(t3.game, t3.P(0).playerId, r.effects, { sourceId: null, [bind]: true });
+    check('accepted: +1/+0', effectivePower(a3, t3.game.cardDefinitions[a3.definitionId], t3.game) === 2);
+  }
+  const t2 = base(); const kk = mk(t2, 0, 'battlefield', SC('Kithkin', 'Creature — Kithkin', '', { p: 1, t: 1 })), bb = mk(t2, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 1, t: 1 }));
+  run(t2, 'Kithkin creatures you control also gain first strike until end of turn.');
+  check('Gallant Fowlknight: the Kithkin gains first strike, the Bear does not', hasKeyword(kk, t2.game.cardDefinitions[kk.definitionId], 'first strike') && !hasKeyword(bb, t2.game.cardDefinitions[bb.definitionId], 'first strike'));
+}
+{ // Flame Blitz
+  const t = base(); const mine = mk(t, 0, 'battlefield', SC('My Jace', 'Legendary Planeswalker — Jace')), theirs = mk(t, 1, 'battlefield', SC('Their Gideon', 'Legendary Planeswalker — Gideon')), bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 9 }));
+  mine.counters = { loyalty: 7 }; theirs.counters = { loyalty: 4 }; t.P(1).life = 40;
+  run(t, 'this enchantment deals 5 damage to each planeswalker.');
+  check('Flame Blitz: every planeswalker loses 5 loyalty, creatures and players are untouched', mine.counters.loyalty === 2 && !(theirs.counters.loyalty > 0) && !Number(bear.damageMarked || 0) && t.P(1).life === 40 && t.P(0).life === 40, JSON.stringify([mine.counters, theirs.counters]));
+}
+{ // Death-Rattle Oni / Swift Demise: only creatures that were dealt damage
+  const t = base(); const oni = mk(t, 0, 'battlefield', SC('Oni', 'Creature — Demon', '', { p: 6, t: 6 })), hurt = mk(t, 1, 'battlefield', SC('Hurt', 'Creature — Bear', '', { p: 2, t: 9 })), fine = mk(t, 1, 'battlefield', SC('Fine', 'Creature — Bear', '', { p: 2, t: 9 })), mine = mk(t, 0, 'battlefield', SC('Mine Hurt', 'Creature — Bear', '', { p: 2, t: 9 }));
+  hurt.damageMarked = 2; mine.damageMarked = 1;
+  run(t, 'destroy all other creatures that were dealt damage this turn.', { sourceId: oni.instanceId });
+  const alive = c => bf(t, 0).includes(c) || bf(t, 1).includes(c);
+  check('Death-Rattle Oni: both damaged creatures die, the undamaged one and the Oni stay', !alive(hurt) && !alive(mine) && alive(fine) && alive(oni));
+  const t2 = base(); const h2 = mk(t2, 1, 'battlefield', SC('Hurt', 'Creature — Bear', '', { p: 2, t: 9 })), m2 = mk(t2, 0, 'battlefield', SC('Mine Hurt', 'Creature — Bear', '', { p: 2, t: 9 })), f2 = mk(t2, 1, 'battlefield', SC('Fine', 'Creature — Bear', '', { p: 2, t: 9 }));
+  h2.damageMarked = 1; m2.damageMarked = 1;
+  run(t2, "destroy each creature you don't control that was dealt damage this turn.");
+  const alive2 = c => bf(t2, 0).includes(c) || bf(t2, 1).includes(c);
+  check("Swift Demise: only their damaged creature dies; mine (damaged) and their undamaged one stay", !alive2(h2) && alive2(m2) && alive2(f2));
+}
+{ // Exhaustion: their creatures and lands only
+  const t = base(); const bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 1, t: 1 })), land = mk(t, 1, 'battlefield', SC('Forest', 'Basic Land — Forest')), rock = mk(t, 1, 'battlefield', SC('Rock', 'Artifact')), mine = mk(t, 0, 'battlefield', SC('My Bear', 'Creature — Bear', '', { p: 1, t: 1 }));
+  const r = comp("Creatures and lands target opponent controls don't untap during their next untap step.");
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: t.P(1).playerId });
+  const skips = c => (c.temporaryEffects || []).some(e => e.kind === 'skip-next-untap');
+  check('Exhaustion: their creature and land will not untap, their artifact and my creature will', skips(bear) && skips(land) && !skips(rock) && !skips(mine));
 }
 
 done();
