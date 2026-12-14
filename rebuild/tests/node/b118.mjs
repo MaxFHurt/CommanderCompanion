@@ -183,4 +183,11 @@ check('Jean-Luc Picard: two different counters on two targets stay by hand', !co
   check('Pestilent Cauldron: four target cards in a graveyard are exiled', cards.every(c => t.P(1).deck.exile.some(x => x.instanceId === c.instanceId)));
 }
 
+section('batch 11 review');
+check('Dwarven Sea Clan: "choose target … whose controller controls an Island" stays by hand', !comp('Choose target attacking or blocking creature whose controller controls an Island. This creature deals 2 damage to that creature at end of combat.').supported);
+{
+  const m = comp("Sacrifice another creature. If you do, creatures you control have base power and toughness X/X until end of turn, where X is the sacrificed creature's mana value.");
+  check('The Meep: X is the sacrificed creature\'s mana value, not its power', m.effects.some(e => e.kind === 'set-x' && e.amount?.bind === 'sacrificedManaValue') && !m.effects.some(e => e.amount?.bind === 'sacrificedPower'), JSON.stringify(m.effects));
+}
+
 done();

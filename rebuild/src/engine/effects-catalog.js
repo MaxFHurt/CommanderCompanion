@@ -1795,7 +1795,8 @@ function compileRound3(c, ctx, subjectBind) {
   if ((m = c.match(/^(?:then )?discover (\d+|X)\.?$/i)) && /^\d+$/.test(m[1])) { effects.push({ kind: 'request-special', special: 'discover', amount: Number(m[1]) }); return true; }
   // "the sacrificed creature's power" (a sacrifice cost): Greater Good, Altar of Dementia.
   if (/the sacrificed (?:creature|permanent|artifact)'s (power|toughness|mana value)/i.test(c)) {
-    const stat = /power/i.test(c) ? 'sacrificedPower' : /toughness/i.test(c) ? 'sacrificedToughness' : 'sacrificedManaValue';
+    const which = c.match(/the sacrificed (?:creature|permanent|artifact)'s (power|toughness|mana value)/i)[1];   // batch 11 review: The Meep's "base power … X is the sacrificed creature's mana value"
+    const stat = /power/i.test(which) ? 'sacrificedPower' : /toughness/i.test(which) ? 'sacrificedToughness' : 'sacrificedManaValue';
     const swapped = ctx.restore(c.replace(/the sacrificed (?:creature|permanent|artifact)'s (?:power|toughness|mana value)/i, 'X').replace(/\bcards equal to X\b/i, 'X cards').replace(/life equal to X\b/i, 'X life').replace(/damage equal to X\b/i, 'X damage'));
     // "Ayara deals X damage to target opponent or battle and you gain X life": both halves read as one instruction, X set first.
     const whole = / and /.test(swapped) ? H.compileEffectText(swapped.replace(/,? where X is X\.?$/i, '.'), { sourceName }) : null;

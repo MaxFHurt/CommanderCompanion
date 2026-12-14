@@ -5,6 +5,23 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 11 (14 Dec, branch claude/project-thread-049nky, not live)
+
+Three agents in parallel (src/engine/effects-b121A.js, -b121B.js, -b121C.js). Whole catalog: **25,336 → 25,432 automatic** (+96
+newly automatic, every one's compiled effects read; 1 misread in review left by hand: Dwarven Sea Clan, whose "choose target …
+whose controller controls an Island" read as nothing). New: combat damage prevented by or to a set of creatures (Galadhrim Ambush,
+Hunter's Ambush, Encircling Fissure, Loyal Unicorn, Pack Leader); base power and toughness for a side (Flatline, Biomass Mutation,
+Mass Diminish, The Meep); "Return all <kind> cards from your graveyard" (Zombie Apocalypse, Ascend from Avernus, Lychguard, Push the
+Limit); bounce by toughness against Islands (Engulf the Shore, Scourge of Fleets); "attach up to one target Equipment" (Kemba,
+Sokka and Suki, Raubahn, Barret, Shagrat); Eye Spy; Render Silent; Sudden Storm; Vexing Shusher; Counterflux; cycling spells
+("When you cycle this card" lines no longer read as part of the spell: 14 cards); state triggers that sacrifice (Covetous Dragon,
+Emperor Crocodile, Endrek Sahr, Last Laugh …); the Hidden enchantments (Hidden Spider/Herd/Predators, Opal Avenger, Veiled
+Crocodile); new events: foretold, enlisted, renowned, spell-targeted (Reparations), kicked; Namor; Tui and La.
+Fixes to cards already automatic: cycling spells (Resounding Thunder, Deem Worthy, Solar Blast, Slice and Dice) also dealt their
+cycle damage when cast; the Hidden enchantments animated the opponent's spell instead of themselves; "blocks or becomes blocked by"
+triggers now fire for the blocker too; "is a black Zombie in addition to its other colors" kept the colour; "the sacrificed
+creature's mana value" after "base power" read as its power.
+
 ## Card rules long tail, Phase 14 batch 10 (13 Dec, branch claude/project-thread-049nky, not live)
 
 Three agents in parallel (src/engine/effects-b120A.js, -b120B.js, -b120C.js). Whole catalog: **25,192 → 25,336 automatic** (+150
@@ -336,7 +353,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 25,336 of 32,309 (about 78%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 10, branch, not live; live 1.0.3 has 25,192). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 25,432 of 32,309 (about 79%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 11, branch, not live; live 1.0.3 has 25,192). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

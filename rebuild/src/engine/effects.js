@@ -3599,6 +3599,11 @@ export function compileEffectText(text, opts = {}) {
       hit = { ...hit, effects: hit.effects.map(e => (e.kind === 'sacrifice-many' && hit.requirements.some(q => q.bind === e.bind && q.notSource) ? { ...e, notSource: true } : e)) };
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.kind === 'condition' && e.test === 'b120B-notdone' && hit.effects[k - 1]?.kind === 'sacrifice-many'))
       hit = { ...hit, effects: hit.effects.map((e, k) => (e.kind === 'sacrifice-many' && hit.effects[k + 1]?.kind === 'condition' && hit.effects[k + 1].test === 'b120B-notdone' ? { ...e, requireDone: true } : e)) };
+    // batch 11 review: "Choose target attacking or blocking creature whose controller controls an Island. This creature deals 2 damage to
+    // that creature at end of combat." (Dwarven Sea Clan): the choice read as an empty note and "that creature" named nothing, so it
+    // stays by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'note' && !String(e.text || '').trim()) && hit.effects.some(e => e.kind === 'delay' && (e.effects || []).some(x => x.bind === 'thatCard')))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 10 review: "That spell's controller may draw a card" (Vex): the other player's choice was dropped (a forced draw); stays by
     // hand until it is asked of that player. ("may draw up to two cards at the beginning of the next turn's upkeep", Arcane Denial, asks
     // that player at the upkeep.)
