@@ -60,7 +60,7 @@ export function compileB123B(c, reqCount = 0, sourceName = 'This card', compileT
   if ((m = t.match(/^destroy (?:all|each) ([a-z ,]+?) with mana value (X|\d+) or less$/i)) && typeList(m[1]))
     return { effects: [{ kind: 'b123B-mass', verb: 'destroy', types: typeList(m[1]), who: 'all', mvAtMost: /^x$/i.test(m[2]) ? 'X' : Number(m[2]) }], requirements: [] };
   // "Destroy all other enchantments." (Tranquil Grove)
-  if ((m = t.match(/^destroy all other (enchantments|artifacts|creatures|lands)$/i)))
+  if ((m = t.match(/^destroy all other (enchantments|artifacts|lands)$/i)))
     return { effects: [{ kind: 'b123B-mass', verb: 'destroy', types: typeList(m[1]), who: 'all', notSource: true }], requirements: [] };
   // "Return all artifacts target player owns to their hand." (Hurkyl's Recall)
   if ((m = t.match(/^return all (artifacts|creatures|enchantments|lands) target player owns to their hand$/i)))
