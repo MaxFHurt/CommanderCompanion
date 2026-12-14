@@ -412,12 +412,17 @@ function upPanel(d, A, mode) {
   const stats = mode === 'stats';
   let h = stats
     ? '<div class="scroll up" id="statscroll" data-keep>'
-    : '<div class="row"><div class="dd" style="flex:1 1 190px;min-width:0"><input type="search" id="add-q" placeholder="Add a card by name or rules text" autocomplete="off"><div class="ddl" id="add-res" hidden></div></div>' +
-      '<button class="btn" data-act="fill"' +
-      (isAimed(d) && A.size < A.T.size && !(d.plan && d.plan.length) ? '' : ' disabled') +
-      ' title="Fill the open slots using your build">Fill ' +
-      Math.max(0, A.T.size - A.size) +
-      ' open</button><button class="btn" data-act="analyze"' +
+    : // owner, 14 Dec ("unexplained functions"): Fill shows only when there are open slots; one line under the buttons says
+      // what each does
+      '<div class="row"><div class="dd" style="flex:1 1 190px;min-width:0"><input type="search" id="add-q" placeholder="Add a card: type its name" aria-label="Add a card to this deck by name or rules text" autocomplete="off"><div class="ddl" id="add-res" hidden></div></div>' +
+      (A.size < A.T.size
+        ? '<button class="btn" data-act="fill"' +
+          (isAimed(d) && !(d.plan && d.plan.length) ? '' : ' disabled') +
+          ' title="Fill the open slots using your build">Fill ' +
+          Math.max(0, A.T.size - A.size) +
+          ' open</button>'
+        : '') +
+      '<button class="btn" data-act="analyze"' +
       (d.cards.length ? '' : ' disabled') +
       ' title="Read what your cards are doing, score the deck as it stands, and see what it needs">Analyze this build</button>' +
       (d.format === 'commander' && find(d.commander)
@@ -431,7 +436,14 @@ function upPanel(d, A, mode) {
         : isAimed(d) && d.cards.length && isNarrow()
           ? '<button class="btn" data-act="regen" title="Weigh every upgrade again for the cards in your deck now">Regenerate upgrades</button>'
           : '') +
-      '</div><div class="scroll up" id="upscroll" data-keep>';
+      '</div>' +
+      '<p class="note tabintro">' +
+      (A.size < A.T.size ? '<b>Fill</b> picks cards for the open slots. ' : '') +
+      '<b>Analyze this build</b> scores the deck as it is and says what it needs.' +
+      (d.format === 'commander' && find(d.commander) ? ' <b>Best by job</b> lists the strongest ramp, draw, removal, wipes and protection for it.' : '') +
+      (isAimed(d) && d.cards.length && isNarrow() && !(d.plan && d.plan.length) ? ' <b>Regenerate upgrades</b> weighs every suggestion again; your cards stay.' : '') +
+      '</p>' +
+      '<div class="scroll up" id="upscroll" data-keep>';
   if (d.plan && d.plan.length && syncPlan(d)) persistSoon();
   if (d.plan && d.plan.length)
     return (

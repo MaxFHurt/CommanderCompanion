@@ -176,6 +176,7 @@ function archHtml(c, st) {
       '"><span>$</span><input type="number" id="arch-usd" min="1" step="1" inputmode="decimal" aria-label="Budget in dollars" style="max-width:6.5em" value="' +
       (+b.total || '') +
       '"></div>' +
+      (typeof slEnds === 'function' ? slEnds('$' + ARCH_USD.min, '$' + ARCH_USD.max.toLocaleString()) : '') + // both ends named (owner, 14 Dec)
       archSeg('arch-adh', b.adherence, [['strict', 'Strict: never over'], ['flexible', 'Flexible: up to ' + Math.round((b.tolerance == null ? 0.1 : b.tolerance) * 100) + '% over']], 'Budget adherence') +
       archSeg('arch-meas', b.measure, [['outOfPocket', 'Out of pocket'], ['value', 'Deck value']], 'What the budget counts') +
       '<div class="row"><button class="chk' +

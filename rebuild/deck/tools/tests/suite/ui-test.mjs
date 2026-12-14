@@ -654,11 +654,11 @@ if (RUN('UI-B84-01')) { try { if (SHARD) await RESET();
 // 35. Build 84: decklist sort (A–Z, mana value, price) inside each type group, and a role filter that shows only that job.
 const b84 = await page.evaluate(async () => { const out = {}; const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; S.deckQ = ''; render();
   const groups = () => [...document.querySelectorAll('#rows > div:not(.cmdgrp)')].map(g => [...g.querySelectorAll('.dl')].map(x => find(x.dataset.n)).filter(Boolean)).filter(x => x.length > 1);
-  document.querySelector('[data-act="listsort"][data-v="mv"]').click(); out.mv = groups().every(L => L.every((c, i) => !i || L[i - 1].cmc <= c.cmc));
-  document.querySelector('[data-act="listsort"][data-v="price"]').click(); out.price = groups().every(L => L.every((c, i) => !i || (L[i - 1].p || 0) >= (c.p || 0) - 1e-9));
-  document.querySelector('[data-act="listsort"][data-v="name"]').click(); const shown = c => printedName(d, d.cards.find(e => e.n === c.n) || {}, c) || c.n; out.az = groups().every(L => L.every((c, i) => !i || shown(L[i - 1]).localeCompare(shown(c)) <= 0));   // A–Z by the name shown (Build 119: printed names)
-  const rb = document.querySelector('[data-act="listrole"][data-v="ramp"]'); if (rb){ rb.click(); const shown = [...document.querySelectorAll('#rows .dl:not(.cmdrow):not(.tok)')].map(x => x.dataset.n); out.role = shown.length > 0 && shown.every(n => jobsOf(n).includes('ramp')) && shown.length === d.cards.filter(e => jobsOf(e.n).includes('ramp')).length; }
-  document.querySelector('[data-act="listrole"][data-v=""]').click(); out.allBack = document.querySelectorAll('#rows .dl:not(.cmdrow):not(.tok)').length === d.cards.length; /* 0.9.51: token rows are not cards */ return out; });
+  handleAct('listsort', 'mv'); render(); out.mv = groups().every(L => L.every((c, i) => !i || L[i - 1].cmc <= c.cmc));
+  handleAct('listsort', 'price'); render(); out.price = groups().every(L => L.every((c, i) => !i || (L[i - 1].p || 0) >= (c.p || 0) - 1e-9));
+  handleAct('listsort', 'name'); render(); const shown = c => printedName(d, d.cards.find(e => e.n === c.n) || {}, c) || c.n; out.az = groups().every(L => L.every((c, i) => !i || shown(L[i - 1]).localeCompare(shown(c)) <= 0));   // A–Z by the name shown (Build 119: printed names)
+  const rb = document.querySelector('select[data-act="listrole"] option[value="ramp"]'); if (rb){ handleAct('listrole', 'ramp'); render(); const shown = [...document.querySelectorAll('#rows .dl:not(.cmdrow):not(.tok)')].map(x => x.dataset.n); out.role = shown.length > 0 && shown.every(n => jobsOf(n).includes('ramp')) && shown.length === d.cards.filter(e => jobsOf(e.n).includes('ramp')).length; }
+  handleAct('listrole', ''); render(); out.allBack = document.querySelectorAll('#rows .dl:not(.cmdrow):not(.tok)').length === d.cards.length; /* 0.9.51: token rows are not cards */ return out; });
 T('UI-B84-01', 'Decklist: sort by mana value, price or A–Z inside each type group; the role filter shows exactly the cards doing that job; All brings every card back', b84.mv && b84.price && b84.az && b84.role && b84.allBack, JSON.stringify(b84));
 } catch (e) { QUIET = false; T('UI-B84-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B85-01')) { try { if (SHARD) await RESET();
@@ -2426,8 +2426,9 @@ const nav11 = await page.evaluate(() => { const out = {}; $('#modal').hidden = t
   out.how = !!document.querySelector('details.how .steps');
   const d = S.profile.decks.find(x => !x.example) || S.profile.decks[0]; S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; render();
   const bar = document.querySelector('.row.bar'); out.bar = !!bar.querySelector('[data-act="test-deck"]') && !!bar.querySelector('[data-act="deck-more"]') && !bar.querySelector('[data-act="dup-deck"], [data-act="del-deck"], [data-act="hist-open"]');
-  out.collTab = /Collection/.test(document.querySelector('.tabs').textContent) && !/Library/.test(document.querySelector('.tabs').textContent);
-  bar.querySelector('[data-act="deck-more"]').click(); const pop = $('#deck-more');
+  /* 14 Dec: Collection sits inside the Buy List tab, behind its two-way switch (My collection) */
+  S.tab = 'buy'; render(); { const sw = document.querySelector('.pane [data-act="tab"][data-v="lib"]'); out.collTab = !!sw && /collection/i.test(sw.textContent) && !/Library/.test(document.querySelector('.pane').textContent.slice(0, 400)); } S.tab = 'list'; render();
+  document.querySelector('.row.bar [data-act="deck-more"]').click(); const pop = $('#deck-more');
   out.more = !!pop && !$('#modal').hidden && ['dup-deck', 'share-open', 'cmp-open', 'hist-open', 'del-deck'].every(a => pop.querySelector('[data-act="' + a + '"][data-v="' + d.id + '"]'));
   pop.querySelector('[data-act="close"]').click(); out.closed = $('#modal').hidden;
   S.view = 'profile'; S.open = false; render(); const m = $('#main').textContent;

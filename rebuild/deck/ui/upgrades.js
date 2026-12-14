@@ -2879,10 +2879,10 @@ function statsHtml(d, A, R, mode) {
     hLine +
     '</div>' +
     (B
-      ? '<div class="row"><span class="note">Changes are counted from ' +
+      ? '<div class="row"><span class="note">Swaps made and the power change are counted from ' +
         B.at +
         (qp != null && T0 && T0.apex > 0 ? ' (power ' + pc(pctOf(B.score)) + ')' : ' (score ' + B.score + ')') +
-        '.</span><button class="btn sm" data-act="stats-reset" style="margin-left:auto">Start counting from now</button></div>'
+        '. Start counting from now sets them back to zero.</span><button class="btn sm" data-act="stats-reset" style="margin-left:auto">Start counting from now</button></div>'
       : '') +
     '</details>'
   );

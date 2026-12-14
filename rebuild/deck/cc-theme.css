@@ -293,6 +293,7 @@ button.card:hover { box-shadow: 0 0 0 2px var(--glow), 0 0 22px var(--pal-glow);
 /* Upgrade settings (Build panel): one box, three sliders, each with its value in words. */
 .upset { border: 1px solid var(--pal-primary, #8a5cf6); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
 .upset-row { margin-top: 8px; }
+.slends { display: flex; justify-content: space-between; gap: 8px; font-size: .78em; color: var(--mute); margin-top: 1px; }
 .upset-row .lab { margin: 0 0 2px; }
 .upset-val { min-width: 0; text-align: right; font-weight: 700; }
 .upset input[type="range"] { min-height: 36px; }
@@ -315,3 +316,20 @@ button.card:hover { box-shadow: 0 0 0 2px var(--glow), 0 0 22px var(--pal-glow);
 .guide .galt { margin: 6px 0 0; padding-left: 18px; }
 .guide .galt li { margin: 4px 0; }
 .guide [data-act="guide-cut"] { cursor: pointer; }
+/* Deck tabs (owner, 14 Dec): one plain sentence on what each tab is for, and the two-way switch inside Upgrades and Buy List */
+.tabintro { margin: 2px 0 4px; }
+.seg2 { display: flex; gap: 6px; margin: 4px 0 2px; }
+.seg2 .btn { flex: 1 1 0; min-width: 0; }
+/* the deck's button bar is one row on a phone held upright (owner, 14 Dec) */
+@media (max-width: 560px) {
+  .row.bar { flex-wrap: nowrap; gap: 4px; }
+  .row.bar > .btn { flex: 1 1 auto !important; min-width: 0; padding-inline: 4px; font-size: 12px; white-space: nowrap; }
+  .row.bar .note { display: none; }
+}
+/* Decklist: Group by / Sort by / Show, three labelled drop-downs side by side (owner, 14 Dec) */
+.listctl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.listctl .lctl { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.listctl .lab { margin: 0; }
+.listctl select { width: 100%; min-width: 0; font-size: 13px; }
+/* deck tabs: three to a row on a phone held upright, so no tab sits alone (owner, 14 Dec: six tabs) */
+@media (max-width: 560px) { .pane > .tabs { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); } .pane > .tabs .tab { min-width: 0; } }
