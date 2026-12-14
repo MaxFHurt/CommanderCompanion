@@ -40,7 +40,7 @@ export function parseSubject(phrase, definition) {
   const out = { self: false, orSelf: false, another: false, equipped: false, enchanted: false, token: null, types: [], allTypes: [], nonTypes: [], colors: [], controller: null, power: null, manaValue: null, keywords: [], attacking: false, blocking: false, modified: false, chosenType: false, colorless: false, multicolored: false };
   if (isSelfPhrase(s, definition)) { out.self = true; return out; }
   // Tome of Legends: "your commander" (a commander you own); "a commander you control" reads the same way, controlled by you.
-  if (/^(?:your commander|a commander you control|one or more commanders you control)$/i.test(s)) { out.commander = true; out.controller = /you control/i.test(s) ? 'you' : null; out.ownCommander = /^your/i.test(s); out.types.push('*'); return out; }
+  if (/^(?:your commander|a commander you control|one or more commanders you control|a commander an opponent controls)$/i.test(s)) { out.commander = true; out.controller = /you control/i.test(s) ? 'you' : /opponent controls/i.test(s) ? 'opp' /* b124C: Sauron */ : null; out.ownCommander = /^your/i.test(s); out.types.push('*'); return out; }
   // "Omnath or another Elemental you control"
   const orSelf = s.match(/^(.+?) or (another .+)$/i);
   if (orSelf && isSelfPhrase(orSelf[1], definition)) { out.orSelf = true; s = orSelf[2]; }
