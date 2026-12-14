@@ -706,7 +706,7 @@ export function applyB101(game, controllerId, effect, bindings, notes) {
       for (const p of who) for (const card of [...(p.deck.battlefield || [])]) {
         if (effect.other && card.instanceId === bindings.sourceId) continue;
         if (!H.cardMatchesFilter(game, card, effect.filter) || !!card.tapped === !effect.untap) continue;
-        H.setTapped(game, card, !effect.untap, bindings); n++;
+        if (!H.setTapped(card, !effect.untap)) continue; n++;   // b123C: was H.setTapped(game, card, …): the helper takes (card, tap), so Tap all / Untap all changed nothing
       }
       notes.push(`${n} permanent${n === 1 ? '' : 's'} ${effect.untap ? 'untapped' : 'tapped'}.`);
       return true;
