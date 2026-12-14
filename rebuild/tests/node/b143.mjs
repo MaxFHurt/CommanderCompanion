@@ -312,4 +312,58 @@ section('Part the Veil, Hazardous Conditions, Gempalm Sorcerer, Curse of Marit L
   check("Sagittars' Volley: only their flier is damaged", Number(theirF.damageMarked || 0) === 1 && !mineF.damageMarked && !theirG.damageMarked, `${theirF.damageMarked} ${mineF.damageMarked} ${theirG.damageMarked}`);
 }
 
+section('Exile into Darkness, Predatory Nightstalker, Mudhole, Scorch the Fields / Shadowstorm / Evaporate');
+{
+  const t = base(); const small = creature(t, 1, 'Small'); small.definitionId && (t.game.cardDefinitions[small.definitionId].manaValue = 2, t.game.cardDefinitions[small.definitionId].cmc = 2);
+  const big = creature(t, 1, 'Big'); t.game.cardDefinitions[big.definitionId].manaValue = 5; t.game.cardDefinitions[big.definitionId].cmc = 5;
+  const r = comp('Target player sacrifices a creature of their choice with mana value 3 or less.');
+  check('the choice is limited to mana value 3 or less', r.requirements.find(q => q.kind === 'card-selection').filter === 'creature|mv<=3', JSON.stringify(r.requirements));
+  applyEffects(t.game, id0(t), r.effects, { sourceId: null, onEvent: ev(t), player0: id1(t), [r.requirements.find(q => q.kind === 'card-selection').bind]: [small.instanceId] });
+  check('the small creature is sacrificed, the big one stays', !bf(t, 1).some(c => c.instanceId === small.instanceId) && bf(t, 1).some(c => c.instanceId === big.instanceId));
+}
+{
+  const r = comp('You may have target opponent sacrifice a creature of their choice.');
+  check('supported, asks yes/no first', r.supported && r.requirements[0].kind === 'yes-no', JSON.stringify(r.requirements));
+  const yn = r.requirements[0].bind, pb = r.requirements.find(q => q.kind === 'player').bind, cb = r.requirements.find(q => q.kind === 'card-selection').bind;
+  const t = base(); const v = creature(t, 1, 'Victim');
+  applyEffects(t.game, id0(t), r.effects, { sourceId: null, onEvent: ev(t), [yn]: false, [pb]: id1(t), [cb]: [v.instanceId] });
+  check('"no": nothing is sacrificed', bf(t, 1).some(c => c.instanceId === v.instanceId));
+  applyEffects(t.game, id0(t), r.effects, { sourceId: null, onEvent: ev(t), [yn]: true, [pb]: id1(t), [cb]: [v.instanceId] });
+  check('"yes": the creature is sacrificed', !bf(t, 1).some(c => c.instanceId === v.instanceId));
+  check('the card selection asks the targeted player', r.requirements.find(q => q.kind === 'card-selection').playerBind === pb, JSON.stringify(r.requirements));
+}
+{
+  const t = base(); const l = mk(t, 1, 'graveyard', SC('Forest', 'Basic Land — Forest')), c = mk(t, 1, 'graveyard', SC('Bear', 'Creature — Bear', '', { p: 1, t: 1 })), l2 = mk(t, 0, 'graveyard', SC('Plains', 'Basic Land — Plains'));
+  run(t, 'Target player exiles all land cards from their graveyard.', { player0: id1(t) });
+  check('Mudhole: their lands are exiled, their creature and my land stay', t.P(1).deck.exile.some(x => x.instanceId === l.instanceId) && t.P(1).deck.graveyard.some(x => x.instanceId === c.instanceId) && t.P(0).deck.graveyard.some(x => x.instanceId === l2.instanceId));
+}
+{
+  const t = base(); const h = creature(t, 0, 'Human', { type: 'Creature — Human', t: 3 }), e = creature(t, 1, 'Elf', { type: 'Creature — Elf', t: 3 });
+  run(t, 'Test Card deals 1 damage to each Human creature.');
+  check('Scorch the Fields: only the Human', Number(h.damageMarked || 0) === 1 && !e.damageMarked);
+  const w = creature(t, 0, 'Wiz', { colors: ['W'], t: 3 }), u = creature(t, 1, 'Merf', { colors: ['U'], t: 3 }), b = creature(t, 1, 'Zom', { colors: ['B'], t: 3 });
+  run(t, 'Test Card deals 1 damage to each white and/or blue creature.');
+  check('Evaporate: white and blue, not black', Number(w.damageMarked) === 1 && Number(u.damageMarked) === 1 && !b.damageMarked);
+  run(t, 'Test Card deals 1 damage to each nonblack creature.');
+  check('nonblack: not the black one', Number(b.damageMarked || 0) === 0 && Number(e.damageMarked) === 1);
+  const sh = mk(t, 1, 'battlefield', SC('Shade', 'Creature — Shade', '', { p: 1, t: 3, keywords: ['Shadow'] }));
+  run(t, 'Test Card deals 2 damage to each creature with shadow.');
+  check('Shadowstorm: only the shadow creature', Number(sh.damageMarked) === 2 && Number(b.damageMarked || 0) === 0);
+}
+
+section('"You lose N life unless <condition>"');
+{
+  const txt = 'You lose 2 life unless you control a Villain.';
+  const t = base(); const l = t.P(0).life; run(t, txt);
+  check('no Villain: loses 2', t.P(0).life === l - 2, `${l} -> ${t.P(0).life}`);
+  const t2 = base(); mk(t2, 0, 'battlefield', SC('Joker', 'Creature — Human Villain', '', { p: 1, t: 1 })); const l2 = t2.P(0).life; run(t2, txt);
+  check('with a Villain: loses nothing', t2.P(0).life === l2, `${l2} -> ${t2.P(0).life}`);
+  const r = comp(txt); check('not an intervening "if" (checked as it resolves)', r.effects[0].noIv === true);
+  const t3 = base(); const l3 = t3.P(0).life; run(t3, 'You lose 4 life unless you attacked this turn.');
+  check('Saddlebrute: did not attack, loses 4', t3.P(0).life === l3 - 4, `${l3} -> ${t3.P(0).life}`);
+  const t4 = base(); queueTriggers(t4.game, { type: 'attacks', sourceId: 'zz', controllerId: id0(t4), defenderId: id1(t4) }); const l4 = t4.P(0).life; run(t4, 'You lose 4 life unless you attacked this turn.');
+  check('Saddlebrute: after attacking, loses nothing', t4.P(0).life === l4, `${l4} -> ${t4.P(0).life}`);
+  check('"unless you pay" stays by hand', !comp('You lose 1 life unless you pay {2}.').supported);
+}
+
 done();

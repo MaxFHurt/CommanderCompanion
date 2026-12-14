@@ -15,7 +15,7 @@
 //    you cast this turn can be cast as though it had flash." (Quicken), "Until your next turn, you may cast sorcery spells as though they had flash." (Teferi).
 //  - "Each creature attacks this turn if able." (Goblin Diplomats), "Regenerate all Werewolf creatures you control." (Full Moon's Rise),
 //    "Test Card deals 2 damage to each creature, planeswalker, and battle." (Into the Fire), //    "Those players each discard two cards at random." after "deals N damage to each opponent" (Skull Rend).
-import { numberFromText, compileEffectText, locateCardInGame, definitionFor, moveCard } from './effects.js';
+import { numberFromText, compileEffectText, locateCardInGame, definitionFor, moveCard, parseCondition } from './effects.js';
 import { lifeFixed } from './combat.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
@@ -24,11 +24,12 @@ const COLOR_LETTER = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }
 const TYPE_WORD = '(?:artifact|enchantment|creature|planeswalker|land)';
 const alive = game => (game.players || []).filter(p => !p.eliminated);
 
-export const QUICK_B124A = /^(?:(?:target (?:artifact )?creature(?: you control)?|this creature) becomes (?:white|blue|black|red|green|all colors) until end of turn\.?$|(?:each|all) attacking non-[A-Za-z]+ creatures? gains? |creature tokens get |(?:each opponent|target player|target opponent) sacrifices an? |you discard your hand|target (?:player|opponent) investigates|creatures you don't control get |creatures (?:your opponents|you) control get [+-]\d+\/[+-]\d+ until your next turn|all creatures and vehicles lose |return all creatures you control to their owner's hand|creatures with no counters on them get |[A-Za-z]+ creatures gain [a-z ]+ until end of turn|tap all (?:Plains|Islands|Swamps|Mountains|Forests)\.?$|[A-Za-z' ,-]+ deals \w+ damage to each creature with flying your opponents control|you gain \w+ life for each creature attacking you|target player loses life equal to the damage already dealt to that player this turn|you gain life equal to the total life lost by all players this turn|each player loses a third of their life|target player shuffles\.?$|exile the bottom card of target player's graveyard|exile the top card of target player's library|target player returns each commander they control|you may cast (?:creature|sorcery) spells this turn as though they had flash|the next (?:sorcery|creature) (?:spell|card) you (?:cast|play) this turn can be |until your next turn, you may cast sorcery spells as though they had flash|each creature attacks this turn if able|regenerate all [A-Z][a-z]+ creatures you control|[A-Za-z' ,-]+ deals \w+ damage to each creature, planeswalker, and battle|put an? [a-z]+ counter on (?:this|SELF) [a-z]* ?for each player who lost life this turn)/i;
+export const QUICK_B124A = /^(?:you lose \w+ life unless you |(?:target (?:artifact )?creature(?: you control)?|this creature) becomes (?:white|blue|black|red|green|all colors) until end of turn\.?$|(?:each|all) attacking non-[A-Za-z]+ creatures? gains? |creature tokens get |(?:each opponent|target player|target opponent) sacrifices an? |you discard your hand|target (?:player|opponent) investigates|creatures you don't control get |creatures (?:your opponents|you) control get [+-]\d+\/[+-]\d+ until your next turn|all creatures and vehicles lose |return all creatures you control to their owner's hand|(?:you may )?have target (?:opponent|player) sacrifice an? |target player exiles all land cards from their graveyard|[A-Za-z' ,-]+ deals \w+ damage to each (?:[A-Z][a-z]+ creature|creature with (?:shadow|horsemanship|flying|fear)|(?:white|blue|black|red|green) (?:and\/or (?:white|blue|black|red|green) )?creature|non(?:white|blue|black|red|green) creature)\.?$|creatures with no counters on them get |[A-Za-z]+ creatures gain [a-z ]+ until end of turn|tap all (?:Plains|Islands|Swamps|Mountains|Forests)\.?$|[A-Za-z' ,-]+ deals \w+ damage to each creature with flying your opponents control|you gain \w+ life for each creature attacking you|target player loses life equal to the damage already dealt to that player this turn|you gain life equal to the total life lost by all players this turn|each player loses a third of their life|target player shuffles\.?$|exile the bottom card of target player's graveyard|exile the top card of target player's library|target player returns each commander they control|you may cast (?:creature|sorcery) spells this turn as though they had flash|the next (?:sorcery|creature) (?:spell|card) you (?:cast|play) this turn can be |until your next turn, you may cast sorcery spells as though they had flash|each creature attacks this turn if able|regenerate all [A-Z][a-z]+ creatures you control|[A-Za-z' ,-]+ deals \w+ damage to each creature, planeswalker, and battle|put an? [a-z]+ counter on (?:this|SELF) [a-z]* ?for each player who lost life this turn)/i;
 
-export function compileB124A(c, reqCount = 0, sourceName = 'This card') {
+export function compileB124A(c, reqCount = 0, sourceName = 'This card', allowPlain = false) {
   const t = String(c || '').trim().replace(/\.$/, '');
   let m;
+  const playerReq = () => ({ kind: 'player', bind: `player${reqCount}`, scope: 'player', label: 'target player' });
   // ---- colours ----
   if ((m = t.match(/^(target (?:artifact )?creature(?: you control)?|this creature) becomes (white|blue|black|red|green|all colors) until end of turn$/i))) {
     const colors = /^all/i.test(m[2]) ? ['W', 'U', 'B', 'R', 'G'] : [COLOR_LETTER[m[2].toLowerCase()]];
@@ -44,19 +45,41 @@ export function compileB124A(c, reqCount = 0, sourceName = 'This card') {
   if ((m = t.match(/^creature tokens get ([+-]\d+)\/([+-]\d+) until end of turn$/i)))
     return { effects: [{ kind: 'pump-each', scope: 'all', filter: 'creature|token', power: Number(m[1]), toughness: Number(m[2]), expires: 'cleanup' }], requirements: [] };
   // ---- edicts ----
-  if ((m = t.match(new RegExp(`^(each opponent|target player|target opponent) sacrifices an? (${TYPE_WORD})(?: or (${TYPE_WORD}))?(?: of (?:their|his or her) choice)?(?: with (flying|reach|haste|trample|deathtouch|lifelink|vigilance|menace|defender))?$`, 'i'))) && !(m[2].toLowerCase() === 'creature' && !m[3] && !m[4]) && !(m[4] && (m[3] || m[2].toLowerCase() !== 'creature'))) {
+  if ((m = t.match(new RegExp(`^(each opponent|target player|target opponent) sacrifices an? (${TYPE_WORD})(?: or (${TYPE_WORD}))?(?: of (?:their|his or her) choice)?(?: with (flying|reach|haste|trample|deathtouch|lifelink|vigilance|menace|defender|mana value \\d+ or (?:less|greater)))?$`, 'i'))) && !(!allowPlain && m[2].toLowerCase() === 'creature' && !m[3] && !m[4]) && !(m[4] && (m[3] || m[2].toLowerCase() !== 'creature'))) {
     const a = m[2].toLowerCase(), b = (m[3] || '').toLowerCase();
     if (a === b) return null;
-    const filter = b ? `${a} or ${b}` : m[4] ? `creature|keyword:${m[4].toLowerCase()}` : a;
+    const mvm = m[4] && m[4].match(/^mana value (\d+) or (less|greater)$/i);
+    const filter = b ? `${a} or ${b}` : mvm ? `creature|mv${/less/i.test(mvm[2]) ? '<=' : '>='}${mvm[1]}` : m[4] ? `creature|keyword:${m[4].toLowerCase()}` : a;
     const base = compileEffectText(`${m[1]} sacrifices a creature.`, { sourceName });
     const eff = base.effects.length === 1 && base.effects[0].kind === 'sacrifice-many' ? base.effects[0] : null;
     const rq = base.requirements.find(r => r.kind === 'card-selection');
     if (!eff || !rq || base.unsupported.length || base.requirements.length > 2) return null;
     // the requirement binds were numbered from 0 by the probe: renumber them behind the ones already collected
     const renum = new Map(); let k = reqCount;
-    const reqs = base.requirements.map(r => { const nb = r.bind.replace(/\d+$/, String(k)); renum.set(r.bind, nb); k++; return { ...r, bind: nb, ...(r.kind === 'card-selection' ? { filter, label: `Choose ${/^[aeiou]/.test(filter) ? 'an' : 'a'} ${m[4] ? `creature with ${m[4].toLowerCase()}` : filter} to sacrifice` } : {}) }; });
+    const reqs = base.requirements.map(r => { const nb = r.bind.replace(/\d+$/, String(k)); renum.set(r.bind, nb); k++; return { ...r, bind: nb, ...(r.kind === 'card-selection' ? { filter, label: `Choose ${/^[aeiou]/.test(filter) ? 'an' : 'a'} ${m[4] ? `creature with ${m[4].toLowerCase()}` : filter.replace(/\|.*$/, '')} to sacrifice` } : {}) }; });
+    for (let i = 0; i < reqs.length; i++) if (reqs[i].playerBind && renum.has(reqs[i].playerBind)) reqs[i] = { ...reqs[i], playerBind: renum.get(reqs[i].playerBind) };
     const fix = e => { const o = { ...e }; for (const key of ['bind', 'playerBind', 'forPlayerBind']) if (o[key] && renum.has(o[key])) o[key] = renum.get(o[key]); return o; };
     return { effects: [{ ...fix(eff), filter }], requirements: reqs };
+  }
+  // "have target opponent sacrifice a creature of their choice" / "you may have …" (Predatory Nightstalker): the player is asked first
+  if ((m = t.match(/^(you may )?have (target (?:opponent|player)) sacrifice (an? .+)$/i))) {
+    const inner = compileB124A(`${m[2]} sacrifices ${m[3]}`, m[1] ? reqCount + 1 : reqCount, sourceName, true);
+    if (!inner) return null;
+    if (!m[1]) return inner;
+    const bind = `mayDo${reqCount}`;
+    return { effects: [{ kind: 'condition', test: 'chosen', bind, skip: inner.effects.length }, ...inner.effects], requirements: [{ kind: 'yes-no', bind, label: `Have ${m[2]} sacrifice ${m[3]}?` }, ...inner.requirements] };
+  }
+  if ((m = t.match(/^target player exiles all land cards from their graveyard$/i)))   // Mudhole
+    return { effects: [{ kind: 'b124A-gy-exile-words', playerBind: `player${reqCount}`, words: 'land' }], requirements: [playerReq()] };
+  // "SELF deals 1 damage to each Human creature / each creature with shadow / each white and/or blue creature / each nonblack creature"
+  if ((m = t.match(/^(?:SELF|this [a-z]+|[A-Za-z' ,-]+?) deals (\w+) damage to each (.+)$/i)) && numberFromText(m[1]) > 0) {
+    const d = m[2];
+    let filter = null, q;
+    if ((q = d.match(/^([A-Z][a-z]+) creature$/)) && realType(q[1])) filter = `creature|subtype:${q[1].toLowerCase()}`;
+    else if ((q = d.match(/^creature with (shadow|horsemanship|flying|fear)$/i))) filter = `creature|keyword:${q[1].toLowerCase()}`;
+    else if ((q = d.match(/^(white|blue|black|red|green)(?: and\/or (white|blue|black|red|green))? creature$/i))) filter = `creature|anycolor:${[q[1], q[2]].filter(Boolean).map(w => COLOR_LETTER[w.toLowerCase()]).join(',')}`;
+    else if ((q = d.match(/^non(white|blue|black|red|green) creature$/i))) filter = `creature|noncolor:${COLOR_LETTER[q[1].toLowerCase()]}`;
+    if (filter) return { effects: [{ kind: 'damage-each', amount: numberFromText(m[1]), filter, creatures: 'all', players: null, sourceName }], requirements: [] };
   }
   // ---- life lost this turn ----
   if (/^you gain life equal to the total life lost by all players this turn$/i.test(t))
@@ -66,7 +89,6 @@ export function compileB124A(c, reqCount = 0, sourceName = 'This card') {
   if ((m = t.match(/^each player loses a (third|half) of their life, rounded (up|down)$/i)) && /third/i.test(m[1]))
     return { effects: [{ kind: 'b124A-lose-fraction', div: 3, up: /up/i.test(m[2]) }], requirements: [] };
   // ---- one player's library, graveyard, hand ----
-  const playerReq = () => ({ kind: 'player', bind: `player${reqCount}`, scope: 'player', label: 'target player' });
   if (/^target player shuffles$/i.test(t))
     return { effects: [{ kind: 'shuffle', forPlayerBind: `player${reqCount}` }], requirements: [playerReq()] };
   if (/^exile the bottom card of target player's graveyard$/i.test(t))
@@ -108,6 +130,13 @@ export function compileB124A(c, reqCount = 0, sourceName = 'This card') {
     return { effects: [{ kind: 'b101-tap-all', untap: false, other: false, filter: `land|subtype:${m[1].toLowerCase()}`, scope: 'all' }], requirements: [] };
   if ((m = t.match(/^(?:SELF|this [a-z]+|[A-Za-z' ,-]+?) deals (\w+) damage to each creature with flying your opponents control$/i)) && numberFromText(m[1]) > 0)   // Sagittars' Volley
     return { effects: [{ kind: 'damage-each', amount: numberFromText(m[1]), filter: 'creature|keyword:flying', creatures: 'opponents', players: null, sourceName }], requirements: [] };
+  // "You lose 2 life unless you control a Villain." / "… unless you attacked this turn" (The Spot's Portal, Bellowing Saddlebrute, Reaver Drone, Fathom Fleet Boarder):
+  // the loss happens unless the condition holds as it resolves (the condition effect with negate skips the loss when it is true)
+  if ((m = t.match(/^you lose (\w+) life unless (you .+)$/i)) && numberFromText(m[1]) > 0) {
+    const cond = parseCondition(m[2]);
+    if (!cond || /\b(?:pay|discard|sacrifice|tap)\b/i.test(m[2])) return null;
+    return { effects: [{ ...cond, kind: 'condition', negate: true, noIv: true, skip: 1 }, { kind: 'life', scope: 'you', amount: numberFromText(m[1]), deltaSign: -1 }], requirements: [] };
+  }
   // ---- combat and the rest ----
   if (/^each creature attacks this turn if able$/i.test(t))
     return { effects: [{ kind: 'b124A-must-attack-all' }], requirements: [] };
@@ -161,6 +190,14 @@ export function applyB124A(game, controllerId, effect, bindings, notes, emit = (
       const c = gy[0];   // the graveyard is kept oldest first, so the bottom card is the first
       moveCard(game, c.instanceId, 'exile', { onEvent: emit });
       notes.push(`${nameOf(game, c)} is exiled from the bottom of ${p.displayName}'s graveyard.`);
+      return true;
+    }
+    case 'b124A-gy-exile-words': {
+      const p = bound();
+      if (!p) { notes.push('That player is no longer a legal target.'); return true; }
+      let n = 0;
+      for (const c of [...(p.deck?.graveyard || [])]) if (new RegExp(`\\b${effect.words}\\b`, 'i').test(definitionFor(game, c)?.typeLine || '')) { moveCard(game, c.instanceId, 'exile', { onEvent: emit }); n++; }
+      notes.push(`${n} ${effect.words} card${n === 1 ? '' : 's'} exiled from ${p.displayName}'s graveyard.`);
       return true;
     }
     case 'b124A-lib-top-exile': {
