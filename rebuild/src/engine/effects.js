@@ -3638,13 +3638,12 @@ export function compileEffectText(text, opts = {}) {
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 12 review: "Green creatures you control get +1/+1 …" (Baru, Fist of Krosa) read the colour as a creature type (anysub:Green, which
     // matched nothing). A colour word becomes a colour filter; colorless / multicolored stay by hand. "Phantasmal Sphere": "unless you pay
-    // {1} for each +1/+1 counter" paid {1} once and put X counters; a target "with mana value X" (Stolen by the Fae) was not checked.
+    // {1} for each +1/+1 counter" paid {1} once and put X counters; a target "with mana value X" (Stolen by the Fae) was not checked (batch 15: requirements.js now checks it against bindings.X).
     { const COLW = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
       if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => /\banysub:(?:White|Blue|Black|Red|Green)\b/i.test(String(e.filter || ''))))
         hit = { ...hit, effects: hit.effects.map(e => (/\banysub:(?:White|Blue|Black|Red|Green)\b/i.test(String(e.filter || '')) ? { ...e, filter: String(e.filter).replace(/\banysub:(White|Blue|Black|Red|Green)\b/ig, (_, w) => `color:${COLW[w.toLowerCase()]}`) } : e)) };
       if (COMPILE_DEPTH === 0 && hit.supported && (hit.effects.some(e => /\banysub:(?:Colorless|Multicolored|Monocolored)\b/i.test(String(e.filter || '')))
-        || (/\bunless (?:you|they|that player|its controller) pays? (?:\{[^}]+\})+ for each\b/i.test(String(text)) && hit.effects.some(e => e.kind === 'may-pay' || e.kind === 'unless-pays'))
-        || hit.requirements.some(q => q.kind !== 'stack-target' && /\bwith mana value X\b/i.test(String(q.scope || '')))))
+        || (/\bunless (?:you|they|that player|its controller) pays? (?:\{[^}]+\})+ for each\b/i.test(String(text)) && hit.effects.some(e => e.kind === 'may-pay' || e.kind === 'unless-pays'))))
         hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] }; }
     // batch 13 review: "Return all artifact and enchantment cards from all graveyards to the battlefield" (Open the Vaults): Auras came back
     // attached to nothing. A mass return to the battlefield that can include Auras stays by hand.

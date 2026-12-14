@@ -6,6 +6,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { gatherRequirements } from '../../src/game/requirements.js';
 import { anyTypeCost, castModes } from '../../src/game/casting.js';
 
 let uid = 0;
@@ -200,7 +201,7 @@ section('batch 12 review');
   check('…only the green creature gets +1/+1', pw(gr) === 1 && pw(rd) === 0, `${pw(gr)} ${pw(rd)}`);
 }
 check('Phantasmal Sphere: "unless you pay {1} for each counter" stays by hand', !comp('put a +1/+1 counter on this creature, then sacrifice this creature unless you pay {1} for each +1/+1 counter on it.').supported);
-check('a target "with mana value X" stays by hand (not checked when targeting)', !comp('Destroy target creature with mana value X.').supported && !comp('Return target creature with mana value X to its owner\'s hand. You create X 1/1 blue Faerie creature tokens with flying.').supported);
+check('batch 15: a target "with mana value X" reads again (requirements.js checks X)', comp('Destroy target creature with mana value X.').supported);
 check('…but "counter target spell with mana value X" still reads (its spell filter checks X)', comp('Counter target spell with mana value X.').supported);
 
 section('batch 13 review');
@@ -232,6 +233,24 @@ section('batch 14 review');
   check('Plaguecrafter: the sacrifice choice names both types', /creature or planeswalker/.test(pc?.label || ''), pc?.label);
   check('Peregrine Drake: "Untap up to five lands" still lets the player pick the lands', comp('Untap up to five lands.').effects.some(e => e.kind === 'untap-selection'));
   check('Time Spiral: "You untap up to six lands" reads', comp('You untap up to six lands.').effects.some(e => e.kind === 'b124B-untap-lands'));
+}
+
+section('batch 15: a target "with mana value X" is checked against X');
+{
+  const t = base(), me = t.P(0), foe = t.P(1);
+  const two = mk(t, 1, 'battlefield', { ...SC('Two Drop', 'Creature — Bear', '', { p: 2, t: 2 }), cmc: 2, mana_cost: '{1}{G}' });
+  const three = mk(t, 1, 'battlefield', { ...SC('Three Drop', 'Creature — Bear', '', { p: 3, t: 3 }), cmc: 3, mana_cost: '{2}{G}' });
+  const opts = (text, X) => { let seen = []; const b = { sourceId: null, X };
+    try { gatherRequirements(t.game, { player: me, sourceName: 'Card', cancellable: false }, comp(text).requirements, b, (k, mk2) => { const d = mk2(); seen = (d.options || []).map(o => o.id); return seen[0]; }); } catch { /* no legal choice */ }
+    return seen; };
+  const o2 = opts('Destroy target creature with mana value X.', 2);
+  check('Disembowel X=2: only the mana value 2 creature can be chosen', o2.includes(two.instanceId) && !o2.includes(three.instanceId), JSON.stringify(o2));
+  const o3 = opts('Gain control of target creature with mana value X or less.', 3);
+  check('Dominate X=3: both creatures can be chosen', o3.includes(two.instanceId) && o3.includes(three.instanceId), JSON.stringify(o3));
+  const o1 = opts('Gain control of target creature with mana value X or less.', 1);
+  check('Dominate X=1: neither creature can be chosen', !o1.includes(two.instanceId) && !o1.includes(three.instanceId), JSON.stringify(o1));
+  check('a trigger reading "with mana value X or less … where X is" stays by hand', !auto('Unforgiving One', 'Creature — Zombie', 'Whenever this creature attacks, return target creature card with mana value X or less from your graveyard to the battlefield, where X is the number of modified creatures you control.', { p: 3, t: 3 }));
+  check('"with mana value X plus 1" stays by hand', !auto('Sidisi', 'Legendary Creature — Zombie', '{T}, Sacrifice a creature you control with mana value X other than Sidisi: Return target creature card with mana value X plus 1 from your graveyard to the battlefield. Activate only as a sorcery.', { p: 1, t: 3 }));
 }
 
 done();

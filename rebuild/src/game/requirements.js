@@ -131,6 +131,15 @@ function typesFit(typeLine, scope) {
   return true;
 }
 function manaValueFits(def, scope) {
+  // Phase 14 (owner yes 14 Dec): "target creature with mana value X" (Disembowel, Repeal): X is the value already chosen for the spell
+  // or ability (bindings.X, asked before the targets). With no X chosen yet nothing fits.
+  const x = scope.match(/with mana value x(?: or (less|greater))?\b/i);
+  if (x) {
+    const X = LIMIT_BINDINGS && LIMIT_BINDINGS.X !== undefined && LIMIT_BINDINGS.X !== null ? Number(LIMIT_BINDINGS.X) : null;
+    if (X === null || Number.isNaN(X)) return false;
+    const v = Number(def?.manaValue ?? def?.cmc ?? 0);
+    return x[1] === 'less' ? v <= X : x[1] === 'greater' ? v >= X : v === X;
+  }
   const m = scope.match(/with mana value (\d+) or (less|greater)/);
   if (!m) return true;
   const v = Number(def?.manaValue ?? def?.cmc ?? 0);
