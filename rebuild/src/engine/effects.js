@@ -1301,7 +1301,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     }
     if (effect.kind === 'damage-each') {
       // "deals N damage to each creature [you don't control] [and each opponent/player]".
-      const creatureOwners = effect.creatures === 'opponents' ? game.players.filter(p => p.playerId !== controllerId && !p.eliminated) : effect.creatures === 'bound' ? game.players.filter(p => p.playerId === bindings[effect.creaturesBind]) : effect.creatures ? game.players.filter(p => !p.eliminated) : [];
+      const creatureOwners = effect.creatures === 'you' ? game.players.filter(p => p.playerId === controllerId) : effect.creatures === 'opponents' ? game.players.filter(p => p.playerId !== controllerId && !p.eliminated) :   /* b125B: "each creature you control" */ effect.creatures === 'bound' ? game.players.filter(p => p.playerId === bindings[effect.creaturesBind]) : effect.creatures ? game.players.filter(p => !p.eliminated) : [];
       // b114 "it deals N damage to each creature blocking it" (Battle-Scarred Goblin; Trailblazer's Torch: the equipped creature deals it)
       const blk = effect.creatures === 'blocking' ? blockersOfB114(game, bindings, effect.attacker) : null;
       const dmgSrc = blk ? blk.attackerId : (effect.srcId || bindings.sourceId);   // b115A: srcId

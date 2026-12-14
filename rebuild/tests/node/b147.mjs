@@ -3,7 +3,7 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(15);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, moveCard, definitionFor } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
@@ -196,6 +196,141 @@ section('Aurification: "remove all gold counters from all creatures"');
   run(t, 'Remove all gold counters from all creatures.');
   check('gold counters are gone from both players\' creatures', !a.counters.gold && !b.counters.gold);
   check('other counters stay', a.counters['+1/+1'] === 1 && c.counters['+1/+1'] === 2);
+}
+
+section('"<creatures> can\'t block this turn" (Awe for the Guilds, Flash of Defiance, Stoneshock Giant, Hero of Oxid Ridge, Mournwillow, Barrage of Boulders)');
+{
+  const cant = c => (c.temporaryEffects || []).some(e => e.kind === 'combat-restriction' && e.restriction === 'cant-block');
+  const t = base(), mono = bear(t, 0, 'Mono', ['G']), multi = bear(t, 1, 'Multi', ['G', 'W']), colorless = bear(t, 1, 'Art', []);
+  run(t, "Monocolored creatures can't block this turn.");
+  check('Awe for the Guilds: only the one-colour creature', cant(mono) && !cant(multi) && !cant(colorless));
+  const t2 = base(), g = bear(t2, 0, 'G', ['G']), w = bear(t2, 1, 'W', ['W']), r = bear(t2, 1, 'R', ['R']);
+  run(t2, "Green creatures and white creatures can't block this turn.");
+  check('Flash of Defiance: green and white, not red', cant(g) && cant(w) && !cant(r));
+  const t3 = base(), mine = bear(t3, 0, 'Mine'), flyer = mk(t3, 1, 'battlefield', SC('Flyer', 'Creature — Bird', '', { p: 1, t: 1, keywords: ['Flying'] })), ground = bear(t3, 1, 'Ground');
+  run(t3, "Creatures without flying your opponents control can't block this turn.");
+  check('Stoneshock Giant: their creatures without flying only (not mine, not the flyer)', cant(ground) && !cant(flyer) && !cant(mine));
+  const t4 = base(), small = bear(t4, 0, 'Small', [], 1, 1), big = bear(t4, 1, 'Big', [], 3, 3), sm2 = bear(t4, 1, 'Small2', [], 1, 2);
+  run(t4, "Creatures with power 1 or less can't block this turn.");
+  check('Hero of Oxid Ridge: power 1 or less, every player\'s', cant(small) && cant(sm2) && !cant(big));
+  const t5 = base(), a = bear(t5, 0), b = bear(t5, 1);
+  run(t5, "If you control a creature with power 4 or greater, creatures can't block this turn.");
+  check('Barrage of Boulders: no creature with power 4, nothing happens', !cant(a) && !cant(b));
+  const t6 = base(), huge = bear(t6, 0, 'Huge', [], 4, 4), c6 = bear(t6, 1);
+  run(t6, "If you control a creature with power 4 or greater, creatures can't block this turn.");
+  check('Barrage of Boulders: with a power-4 creature, everyone', cant(huge) && cant(c6));
+  check('"Creatures you control can\'t block this turn" stays by hand', !comp("Creatures you control can't block this turn.").supported);
+  check('cards are automatic', auto('Hero of Oxid Ridge', 'Creature — Human Knight', "Whenever this creature attacks, creatures with power 1 or less can't block this turn.") && auto('Awe for the Guilds', 'Sorcery', "Monocolored creatures can't block this turn."));
+}
+
+section('Rabble-Rouser / Cultivator of Blades: "attacking creatures get +X/+0 …, where X is this creature\'s power"');
+{
+  const r = comp("Attacking creatures get +X/+0 until end of turn, where X is this creature's power.", 'Rabble-Rouser');
+  check('compiles', r.supported && r.effects.some(e => e.kind === 'pump-each') && r.effects[0].kind === 'set-x', JSON.stringify(r.effects));
+  const t = base(), rr = bear(t, 0, 'Rabble-Rouser', [], 3, 3), att1 = bear(t, 0, 'Att1', [], 1, 1), idle = bear(t, 0, 'Idle', [], 1, 1);
+  t.game.combatState = { attackers: [{ instanceId: att1.instanceId, defenderId: t.P(1).playerId }, { instanceId: rr.instanceId, defenderId: t.P(1).playerId }], blocks: {} };
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: rr.instanceId });
+  const dd = c => t.game.cardDefinitions[c.definitionId];
+  check('every attacking creature gets +3/+0, a non-attacker does not', effectivePower(att1, dd(att1), t.game) === 4 && effectivePower(idle, dd(idle), t.game) === 1 && effectiveToughness(att1, dd(att1), t.game) === 1);
+  const r2 = comp("Have other attacking creatures get +X/+X until end of turn, where X is this creature's power.", 'Cultivator of Blades');
+  const t2 = base(), cb = bear(t2, 0, 'Cultivator', [], 2, 2), a2 = bear(t2, 0, 'A2', [], 1, 1);
+  t2.game.combatState = { attackers: [{ instanceId: a2.instanceId, defenderId: t2.P(1).playerId }, { instanceId: cb.instanceId, defenderId: t2.P(1).playerId }], blocks: {} };
+  applyEffects(t2.game, t2.P(0).playerId, r2.effects, { sourceId: cb.instanceId });
+  const d2 = c => t2.game.cardDefinitions[c.definitionId];
+  check('Cultivator: other attackers get +2/+2, it does not', effectivePower(a2, d2(a2), t2.game) === 3 && effectivePower(cb, d2(cb), t2.game) === 2);
+}
+
+section('lands that become creatures: Natural Affinity, Jolrael, Thelonite Druid, Sylvan Awakening, Rude Awakening');
+{
+  const isCreature = (t, c) => /Creature/.test(t.game.cardDefinitions[c.definitionId]?.typeLine || '') || (c.temporaryEffects || []).some(e => e.kind === 'animate' && (e.addTypes || []).includes('Creature'));
+  const t = base(), l0 = land(t, 0, 'Forest'), l1 = land(t, 1, 'Island'), b0 = bear(t, 0);
+  run(t, "All lands become 2/2 creatures until end of turn. They're still lands.");
+  check('Natural Affinity: every player\'s lands', isCreature(t, l0) && isCreature(t, l1));
+  check('the Bear is unchanged', !(b0.temporaryEffects || []).some(e => e.kind === 'animate'));
+  const t2 = base(), a = land(t2, 0, 'Forest'), b = land(t2, 1, 'Forest'), c = land(t2, 1, 'Island');
+  const r = comp("All lands target player controls become 3/3 creatures until end of turn. They're still lands.");
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: t2.P(1).playerId });
+  check('Jolrael: only the targeted player\'s lands', isCreature(t2, b) && isCreature(t2, c) && !isCreature(t2, a));
+  const t3 = base(), f = land(t3, 0, 'Forest'), i = land(t3, 0, 'Island'), of = land(t3, 1, 'Forest');
+  run(t3, "Forests you control become 2/3 creatures until end of turn. They're still lands.");
+  check('Thelonite Druid: only my Forests', isCreature(t3, f) && !isCreature(t3, i) && !isCreature(t3, of));
+  const t4 = base(), x = land(t4, 0, 'Forest'), y = land(t4, 1, 'Forest');
+  run(t4, "Until your next turn, all lands you control become 2/2 Elemental creatures with reach, indestructible, and haste. They're still lands.");
+  check('Sylvan Awakening: my lands only, until my next turn', isCreature(t4, x) && !isCreature(t4, y) && x.temporaryEffects.some(e => /turn-start|your-next-turn/.test(String(e.expires))), JSON.stringify(x.temporaryEffects));
+  check('cards are automatic', auto('Natural Affinity', 'Instant', "All lands become 2/2 creatures until end of turn. They're still lands.") && auto('Thelonite Druid', 'Creature — Human Cleric Druid', "{1}{G}, {T}, Sacrifice a creature: Forests you control become 2/3 creatures until end of turn. They're still lands."));
+}
+
+section('sets of creatures by type: Gempalm Avenger, Blaring Captain, Triceraton Commander');
+{
+  const sol = (t, i, name, extra = 'Soldier') => mk(t, i, 'battlefield', SC(name, `Creature — Human ${extra}`, '', { p: 1, t: 1 }));
+  const t = base(), s0 = sol(t, 0, 'S0'), s1 = sol(t, 1, 'S1'), o = mk(t, 1, 'battlefield', SC('Wolf', 'Creature — Wolf', '', { p: 1, t: 1 }));
+  run(t, 'Soldier creatures get +1/+1 and gain first strike until end of turn.');
+  const dd = c => t.game.cardDefinitions[c.definitionId];
+  check('every Soldier (any controller) gets +1/+1 and first strike; a Wolf does not', effectivePower(s0, dd(s0), t.game) === 2 && effectivePower(s1, dd(s1), t.game) === 2 && effectivePower(o, dd(o), t.game) === 1);
+  check('first strike was granted', (s1.temporaryEffects || []).some(e => e.kind === 'keyword' && e.keyword === 'first strike'));
+  const t2 = base(), me = mk(t2, 0, 'battlefield', SC('Triceraton', 'Creature — Dinosaur Soldier', '', { p: 2, t: 2 })), d2 = mk(t2, 0, 'battlefield', SC('Dino', 'Creature — Dinosaur', '', { p: 1, t: 1 })), od = mk(t2, 1, 'battlefield', SC('Foe Dino', 'Creature — Dinosaur', '', { p: 1, t: 1 }));
+  run(t2, 'Dinosaurs you control other than this creature get +1/+1 and gain flying until end of turn.', { sourceId: me.instanceId });
+  const dd2 = c => t2.game.cardDefinitions[c.definitionId];
+  check('Triceraton: my other Dinosaurs only', effectivePower(d2, dd2(d2), t2.game) === 2 && effectivePower(me, dd2(me), t2.game) === 2 && effectivePower(od, dd2(od), t2.game) === 1 && (d2.temporaryEffects || []).some(e => e.keyword === 'flying'));
+  const t3 = base(), w1 = mk(t3, 0, 'battlefield', SC('W1', 'Creature — Human Warrior', '', { p: 1, t: 1 })), w2 = mk(t3, 0, 'battlefield', SC('W2', 'Creature — Human Warrior', '', { p: 1, t: 1 }));
+  t3.game.combatState = { attackers: [{ instanceId: w1.instanceId, defenderId: t3.P(1).playerId }], blocks: {} };
+  run(t3, 'Attacking Warriors get +1/+1 until end of turn.');
+  const dd3 = c => t3.game.cardDefinitions[c.definitionId];
+  check('Blaring Captain: only the attacking Warrior', effectivePower(w1, dd3(w1), t3.game) === 2 && effectivePower(w2, dd3(w2), t3.game) === 1);
+  check('"Goblins you control get +1/+1" keeps its old reading', comp('Goblins you control get +1/+1 until end of turn.').effects.every(e => !/^b125B/.test(e.kind)) && comp('Goblins you control get +1/+1 until end of turn.').supported);
+}
+
+section('damage in two parts: Hail Storm, Kaervek\'s Hex, Sarkhan; Warpath');
+{
+  const dmg = c => Number(c.damageMarked || 0);
+  const t = base(), a1 = bear(t, 1, 'Att', [], 3, 5), mine = bear(t, 0, 'Mine', [], 3, 5), foe2 = bear(t, 1, 'Idle', [], 3, 5);
+  t.game.combatState = { attackers: [{ instanceId: a1.instanceId, defenderId: t.P(0).playerId }], blocks: {} };
+  const r = comp('Hail Storm deals 2 damage to each attacking creature and 1 damage to you and each creature you control.', 'Hail Storm');
+  check('Hail Storm compiles', r.supported, JSON.stringify(r.unsupported));
+  const life0 = t.P(0).life, life1 = t.P(1).life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('2 to the attacker, 1 to me and my creature, nothing else', dmg(a1) === 2 && dmg(mine) === 1 && dmg(foe2) === 0 && t.P(0).life === life0 - 1 && t.P(1).life === life1, `${dmg(a1)} ${dmg(mine)} ${dmg(foe2)} ${t.P(0).life}/${t.P(1).life}`);
+  const t2 = base(), blk = bear(t2, 0, 'Black', ['B'], 3, 5), grn = bear(t2, 0, 'Green', ['G'], 3, 5), gb = bear(t2, 1, 'GreenBlack', ['G', 'B'], 3, 5);
+  run(t2, "Kaervek's Hex deals 1 damage to each nonblack creature and an additional 1 damage to each green creature.", {}, "Kaervek's Hex");
+  check("Kaervek's Hex: green takes 2, black takes 0, green-black takes 1? (nonblack excludes it) 0 + 1", dmg(blk) === 0 && dmg(grn) === 2 && dmg(gb) === 1, `${dmg(blk)} ${dmg(grn)} ${dmg(gb)}`);
+  const t3 = base(), o1 = bear(t3, 1, 'Opp1', [], 3, 9), m1 = bear(t3, 0, 'Mine', [], 3, 9);
+  const l1 = t3.P(1).life;
+  run(t3, 'Sarkhan deals 4 damage to each opponent and each creature your opponents control.', {}, 'Sarkhan');
+  check('Sarkhan: each opponent and their creatures, not mine', t3.P(1).life === l1 - 4 && dmg(o1) === 4 && dmg(m1) === 0);
+  const t4 = base(), att = bear(t4, 0, 'A', [], 3, 9), blocker = bear(t4, 1, 'B', [], 3, 9), idle = bear(t4, 1, 'Idle', [], 3, 9), unblocked = bear(t4, 0, 'U', [], 3, 9);
+  t4.game.combatState = { attackers: [{ instanceId: att.instanceId, defenderId: t4.P(1).playerId }, { instanceId: unblocked.instanceId, defenderId: t4.P(1).playerId }], blocks: { x: { assignments: [{ attackerId: att.instanceId, blockerId: blocker.instanceId }] } } };
+  run(t4, 'Warpath deals 3 damage to each blocking creature and each blocked creature.', {}, 'Warpath');
+  check('Warpath: the blocker and the blocked attacker, not the unblocked attacker or an idle creature', dmg(att) === 3 && dmg(blocker) === 3 && dmg(unblocked) === 0 && dmg(idle) === 0, `${dmg(att)} ${dmg(blocker)} ${dmg(unblocked)} ${dmg(idle)}`);
+  check('a split with a target stays by hand', !comp('Seismic Wave deals 2 damage to any target and 1 damage to each nonartifact creature target opponent controls.', 'Seismic Wave').supported);
+}
+
+section('Thundercloud Elemental, Indigo Faerie, Yukora, Soulquake, Decree of Annihilation, Infernal Caretaker');
+{
+  const t = base(), small = bear(t, 0, 'Small', [], 1, 2), big = bear(t, 1, 'Big', [], 3, 4);
+  run(t, 'Tap all creatures with toughness 2 or less.');
+  check('Thundercloud: toughness 2 taps, 4 does not', small.tapped && !big.tapped);
+  const t2 = base(), c = bear(t2, 0, 'Green', ['G']);
+  const r = comp('Target permanent becomes blue in addition to its other colors until end of turn.');
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: c.instanceId });
+  const colors = definitionFor(t2.game, c).colors;
+  check('Indigo Faerie: the creature is now green and blue', colors.includes('G') && colors.includes('U'), JSON.stringify(colors));
+  check('Indigo Faerie compiles with a permanent target', r.supported && r.requirements[0].scope === 'target permanent');
+  check('the animate effect carries addColors (colour kept, blue added)', r.effects[0].addColors[0] === 'U' && r.effects[0].colors === null && (c.temporaryEffects || []).some(e => e.kind === 'animate' && e.addColors?.[0] === 'U'), JSON.stringify(c.temporaryEffects));
+  const t3 = base(), ogre = mk(t3, 0, 'battlefield', SC('Ogre', 'Creature — Ogre', '', { p: 1, t: 1 })), human = bear(t3, 0, 'Human'), opp = bear(t3, 1, 'Opp'), chg = mk(t3, 0, 'battlefield', SC('Shapeshifter', 'Creature — Shapeshifter', 'Changeling', { p: 1, t: 1 }));
+  run(t3, 'Sacrifice all non-Ogre creatures you control.');
+  const gone = id => !onBf(t3, 0).some(x => x.instanceId === id);
+  check('Yukora: my non-Ogre creatures are sacrificed, the Ogre and the opponent\'s creature stay', gone(human.instanceId) && !gone(ogre.instanceId) && onBf(t3, 1).some(x => x.instanceId === opp.instanceId));
+  const t4 = base(), x1 = bear(t4, 0), x2 = bear(t4, 1), l = land(t4, 0, 'Forest'); const g1 = mk(t4, 0, 'graveyard', SC('Dead Bear', 'Creature — Bear', '', { p: 1, t: 1 })), g2 = mk(t4, 1, 'graveyard', SC('Old Spell', 'Sorcery')), g3 = mk(t4, 1, 'graveyard', SC('Dead Elf', 'Creature — Elf', '', { p: 1, t: 1 }));
+  run(t4, "Return all creatures on the battlefield and all creature cards in graveyards to their owners' hands.");
+  check('Soulquake: creatures on both sides and in both graveyards go to their owners\' hands; the land and the Sorcery stay', t4.P(0).deck.hand.some(c => c.instanceId === x1.instanceId) && t4.P(1).deck.hand.some(c => c.instanceId === x2.instanceId) && t4.P(0).deck.hand.some(c => c.instanceId === g1.instanceId) && t4.P(1).deck.hand.some(c => c.instanceId === g3.instanceId) && onBf(t4, 0).some(c => c.instanceId === l.instanceId) && t4.P(1).deck.graveyard.some(c => c.instanceId === g2.instanceId));
+  const t5 = base(), art = mk(t5, 0, 'battlefield', SC('Rock', 'Artifact')), ench = mk(t5, 0, 'battlefield', SC('Ward', 'Enchantment')), ld = land(t5, 1, 'Island'), cr = bear(t5, 1); const h0 = mk(t5, 0, 'hand', SC('InHand', 'Sorcery')), gg = mk(t5, 1, 'graveyard', SC('Gy', 'Sorcery'));
+  const myHand = t5.P(0).deck.hand.length;
+  run(t5, 'Exile all artifacts, creatures, and lands from the battlefield, all cards from all graveyards, and all cards from all hands.');
+  check('Decree: the artifact, creature and land are exiled, the enchantment stays', !onBf(t5, 0).some(c => c.instanceId === art.instanceId) && !onBf(t5, 1).some(c => c.instanceId === ld.instanceId || c.instanceId === cr.instanceId) && onBf(t5, 0).some(c => c.instanceId === ench.instanceId));
+  check('Decree: hands and graveyards are emptied', t5.P(0).deck.hand.length === 0 && t5.P(1).deck.hand.length === 0 && t5.P(1).deck.graveyard.length === 0 && myHand > 0);
+  const t6 = base(), zm = mk(t6, 0, 'graveyard', SC('Zomb', 'Creature — Zombie', '', { p: 1, t: 1 })), zo = mk(t6, 1, 'graveyard', SC('Foe Zomb', 'Creature — Zombie', '', { p: 1, t: 1 })), el = mk(t6, 1, 'graveyard', SC('Elf', 'Creature — Elf', '', { p: 1, t: 1 }));
+  run(t6, "Return all Zombie cards from all graveyards to their owners' hands.");
+  check('Infernal Caretaker: Zombies from both graveyards to their owners\' hands, the Elf stays', t6.P(0).deck.hand.some(c => c.instanceId === zm.instanceId) && t6.P(1).deck.hand.some(c => c.instanceId === zo.instanceId) && t6.P(1).deck.graveyard.some(c => c.instanceId === el.instanceId));
 }
 
 done();
