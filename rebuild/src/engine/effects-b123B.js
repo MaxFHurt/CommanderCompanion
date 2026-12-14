@@ -9,12 +9,12 @@
 //    "Exile / Return all artifact and enchantment cards from all graveyards (to their owners' hands)" (Saprazzan Bailiff), "Each player returns all
 //    artifact cards from their graveyard to the battlefield." (Roar of Reclamation), "Exile this artifact and all cards from all graveyards." (Silent Gravestone).
 //  - "Create a Food token for each legendary creature you control." (Bosco): the count is read by the "Draw a card for each …" reader.
-import { locateCardInGame, definitionFor, moveCard, resolveAmount, setTapped } from './effects.js';
-import { cardHasKeyword } from './combat.js';
+import { locateCardInGame, definitionFor, moveCard, resolveAmount, setTapped, whereXExpr } from './effects.js';
+import { cardHasKeyword, effectivePower } from './combat.js';
 import { regenerates } from './effects-catalog.js';
 import { parseDescB113 } from './effects-b113.js';
 
-export const QUICK_B123B = /^(?:exile all cards from your library|return all cards from your graveyard|(?:exile|return) all [a-z ,]+ cards from all graveyards|each player returns all [a-z ,]+ cards from their graveyard|exile this artifact and all cards|destroy (?:all|each) |return all [a-z]+ target player owns|return each other |(?:tap|untap) all |target player untaps all |all lands gain shroud|create an? [A-Z][a-z]+ token for each )/i;
+export const QUICK_B123B = /^(?:exile all cards from your library|return all cards from your graveyard|(?:exile|return) all [a-z ,]+ cards from all graveyards|each player returns all [a-z ,]+ cards from their graveyard|exile this artifact and all cards|destroy (?:all|each) |return all [a-z]+ target player owns|return each other |(?:tap|untap) all |target player untaps all |all lands gain shroud|each other creature you control gets|discover X|airbend |create an? [A-Z][a-z]+ token for each )/i;
 
 const TYPE_WORDS = ['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'battle'];
 const alive = game => (game.players || []).filter(p => !p.eliminated);
@@ -87,6 +87,28 @@ export function compileB123B(c, reqCount = 0, sourceName = 'This card', compileT
   if (/^all lands gain shroud until end of turn$/i.test(t))
     return { effects: [{ kind: 'grant-keyword-each', scope: 'all', filter: 'land', keyword: 'shroud', expires: 'cleanup' }], requirements: [] };
 
+  // "Each other creature you control gets +X/+X until end of turn, where X is this creature's power." (Wild Beastmaster): X is read once, as it resolves.
+  if ((m = t.match(/^each other creature you control gets \+X\/\+X until end of turn, where X is (this creature|SELFNAME|NAME)'?s power$/i)) || (t.toLowerCase().startsWith('each other creature you control gets +x/+x until end of turn, where x is ') && t.toLowerCase().endsWith(`${String(sourceName).toLowerCase()}'s power`)))
+    return { effects: [{ kind: 'b123B-pump-power' }], requirements: [] };
+  // "Discover X, where X is that spell's mana value." (Monstrous Vortex, Hurl into History), "... where X is its toughness." (Dinosaur Egg: the creature that died)
+  if ((m = t.match(/^discover X, where X is (that spell'?s mana value|its toughness)$/i)))
+    return { effects: [{ kind: 'b123B-discover', amount: /toughness/i.test(m[1]) ? { kind: 'b123B-last-toughness' } : whereXExpr("that spell's mana value") }], requirements: [] };
+  // "Airbend target creature." (Airbending Lesson, Glider Staff, Aang): exile it; while it is exiled its OWNER may cast it for {2} rather than its mana cost.
+  // The target words are read as "Exile <the same words>." so the requirement is exactly what exile would ask for.
+  if (compileText && (m = t.match(/^airbend ((?:up to one |another |target |that )[a-z ]+?)$/i)) && !/\b(?:and|or|any number|two|spell)\b/i.test(m[1])) {
+    const ex = compileText(`Exile ${m[1]}.`, { sourceName });
+    if (ex.supported && !ex.unsupported.length && ex.effects.length === 1 && ex.effects[0].kind === 'exile' && ex.requirements.length <= 1)
+      return { effects: [{ kind: 'b123B-airbend', bind: ex.effects[0].bind, ...(ex.effects[0].optionalTarget ? { optionalTarget: true } : {}) }], requirements: ex.requirements.map(r => ({ ...r, bind: ex.effects[0].bind === r.bind ? `target${reqCount}` : r.bind })), _rebind: true };
+  }
+  // "Airbend target creature." (Airbending Lesson, Glider Staff, Aang): exile it; while it is exiled its OWNER may cast it for {2} rather than its mana cost.
+  // The target words are read as "Exile <the same words>." so the requirement is exactly what exile would ask for.
+  if (compileText && (m = t.match(/^airbend ((?:up to one |another |target |that )[a-z ]+?)$/i)) && !/\b(?:and|or|any number|two|spell)\b/i.test(m[1])) {
+    const ex = compileText(`Exile ${m[1]}.`, { sourceName });
+    if (ex.supported && !ex.unsupported.length && ex.effects.length === 1 && ex.effects[0].kind === 'exile' && ex.requirements.length <= 1) {
+      const bind = ex.requirements.length ? `target${reqCount}` : ex.effects[0].bind;
+      return { effects: [{ kind: 'b123B-airbend', bind, ...(ex.effects[0].optionalTarget ? { optionalTarget: true } : {}) }], requirements: ex.requirements.map(r => ({ ...r, bind })) };
+    }
+  }
   // "Create a Food token for each legendary creature you control." (Bosco): a named token, the count read like "Draw a card for each …".
   if (compileText && (m = t.match(/^create an? (Food|Treasure|Clue|Blood|Powerstone|Map) token for each (.+)$/i))) {
     const tok = compileText(`Create a ${m[1]} token.`, { sourceName }), cnt = compileText(`Draw a card for each ${m[2]}.`, { sourceName });
@@ -130,6 +152,37 @@ export function applyB123B(game, controllerId, effect, bindings, notes, emit) {
     const cards = [...(p?.deck?.remainingLibrary || [])];
     for (const c of cards) moveCard(game, c.instanceId, 'exile', { onEvent: emit });
     notes.push(`${cards.length} card${cards.length === 1 ? '' : 's'} from the library ${cards.length === 1 ? 'is' : 'are'} exiled.`);
+    return;
+  }
+  if (effect.kind === 'b123B-pump-power') {
+    const src = locateCardInGame(game, bindings.sourceId);
+    if (!src || src.zone !== 'battlefield') { notes.push('The source is no longer on the battlefield; its power is not known.'); return; }
+    const x = Number(effectivePower(src.card, definitionFor(game, src.card), game));
+    let n = 0;
+    for (const p of alive(game)) for (const c of p.deck?.battlefield || []) {
+      if ((c.controllerId || p.playerId) !== controllerId || c.instanceId === bindings.sourceId || !/\bCreature\b/.test(String(definitionFor(game, c)?.typeLine || ''))) continue;
+      c.temporaryEffects = [...(c.temporaryEffects || []), { kind: 'pt', power: x, toughness: x, expires: 'cleanup' }]; n++;
+    }
+    notes.push(`${n} other creature${n === 1 ? '' : 's'} get +${x}/+${x} until end of turn.`);
+    return;
+  }
+  if (effect.kind === 'b123B-discover') {
+    const x = effect.amount?.kind === 'b123B-last-toughness' ? Number(bindings.eventLast?.toughness ?? NaN) : Number(resolveAmount(game, controllerId, effect.amount, bindings));
+    if (!Number.isFinite(x)) { notes.push('The amount to discover for is not known; nothing happens.'); return; }
+    emit({ type: 'special-request', special: 'discover', amount: Math.max(0, x), playerId: controllerId, controllerId, sourceId: bindings.sourceId });
+    notes.push(`Discover ${Math.max(0, x)}.`);
+    return;
+  }
+  if (effect.kind === 'b123B-airbend') {
+    const hit = locateCardInGame(game, bindings[effect.bind]);
+    if (!hit || hit.zone !== 'battlefield') { notes.push('The permanent is no longer on the battlefield; nothing is airbent.'); return; }
+    const d = definitionFor(game, hit.card), name = d?.name || 'The permanent', owner = hit.card.ownerId || hit.player?.playerId, token = !!hit.card.token, id = hit.card.instanceId;
+    moveCard(game, id, 'exile', { onEvent: emit });
+    const now = locateCardInGame(game, id);
+    if (token || !now || now.zone !== 'exile') { notes.push(`${name} is exiled${token ? ' and the token ceases to exist' : ''}.`); return; }
+    // castOnly keeps lands out; the permission has no end (until it leaves exile); only its owner can use it
+    now.card.playPermission = { playerId: owner, until: 'airbend', grantedTurn: game.turnNumber, castOnly: true, free: false, altCost: '{2}' };
+    notes.push(`${name} is airbent: its owner may cast it for {2} while it is exiled.`);
     return;
   }
   if (effect.kind === 'b123B-mass') return applyMass(game, controllerId, effect, bindings, notes, emit);

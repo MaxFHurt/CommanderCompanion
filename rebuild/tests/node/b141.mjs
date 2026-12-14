@@ -3,12 +3,14 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(13);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { effectivePower } from '../../src/engine/combat.js';
+import { castModes } from '../../src/game/casting.js';
 
 let uid = 0;
-const SC = (name, type, text = '', x = {}) => ({ id: `z${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? (/Creature/.test(type) ? 1 : null), toughness: x.t ?? (/Creature/.test(type) ? 1 : null), cmc: x.cmc ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+const SC = (name, type, text = '', x = {}) => ({ id: `z${++uid}`, name, mana_cost: x.mana || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? (/Creature/.test(type) ? 1 : null), toughness: x.t ?? (/Creature/.test(type) ? 1 : null), cmc: x.cmc ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
 function mk(t, i, zone, scry) {
   const d = scryfallToDefinition(scry), id = `b141-def-${++uid}`;
   t.game.cardDefinitions[id] = { ...d, definitionId: id };
@@ -181,6 +183,66 @@ section('Create a Food token for each …');
   const t = base(); run(t, 'Create a Blood token for each opponent you have.');
   const n = t.P(0).deck.battlefield.filter(c => c.token && /Blood/.test(definitionLine(t, c))).length;
   check('Arterial Alchemy: one opponent, one Blood token', n === 1, `${n}`);
+}
+section('airbend');
+{
+  for (const s of ['Airbend up to one target creature.', 'Airbend another target creature.', 'Airbend target nonland permanent.', 'Airbend target creature you control.', 'airbend that creature.'])
+    check(`supported: ${s}`, comp(s).supported, JSON.stringify(comp(s).unsupported));
+  check('two targets stay by hand', !comp('Airbend up to two target creatures.').supported);
+  check('"creature or spell" stays by hand', !comp('Airbend up to one other target creature or spell.').supported);
+  const modes = (t, i, c) => castModes(t.game, t.P(i), c, t.game.cardDefinitions[c.definitionId]);
+  // an opponent's creature airbent by you: its OWNER may cast it for {2}, you may not
+  const t = base(); const foe = mk(t, 1, 'battlefield', SC('Foe Bear', CRE, '', { mana: '{3}{G}' }));
+  const r = run(t, 'Airbend target nonland permanent.', { target0: foe.instanceId });
+  const ex = t.P(1).deck.exile.find(c => c.instanceId === foe.instanceId);
+  check('airbend: the creature is exiled (to its owner\'s exile)', !!ex && !onBf(t, 1, foe));
+  check('airbend: the owner may cast it for {2} rather than {3}{G}', modes(t, 1, ex).some(m => m.id === 'normal' && m.cost === '{2}'), JSON.stringify(modes(t, 1, ex)));
+  check('airbend: you (not the owner) may not cast it', !modes(t, 0, ex).some(m => m.id === 'normal'));
+  t.game.turnNumber += 3;
+  check('airbend: still castable on later turns', modes(t, 1, ex).some(m => m.id === 'normal' && m.cost === '{2}'));
+  // your own creature: you can cast it
+  const t2 = base(); const mine = mk(t2, 0, 'battlefield', SC('My Bear', CRE, '', { mana: '{1}{W}{W}' }));
+  run(t2, 'Airbend target creature you control.', { target0: mine.instanceId });
+  const ex2 = t2.P(0).deck.exile.find(c => c.instanceId === mine.instanceId);
+  check('airbend: your own creature castable for {2}', !!ex2 && castModes(t2.game, t2.P(0), ex2, t2.game.cardDefinitions[ex2.definitionId]).some(m => m.id === 'normal' && m.cost === '{2}'));
+  // up to one: no target chosen, nothing happens
+  const t3 = base(); const stay = mk(t3, 1, 'battlefield', SC('Stays', CRE));
+  run(t3, 'Airbend up to one target creature.');
+  check('airbend up to one with no target: nothing is exiled', onBf(t3, 1, stay));
+  // a token is exiled and gone
+  const t4 = base(); const tok = mk(t4, 1, 'battlefield', SC('Spirit', 'Token Creature — Spirit')); tok.token = true;
+  run(t4, 'Airbend target nonland permanent.', { target0: tok.instanceId });
+  check('airbend a token: it is gone and cannot be cast', !onBf(t4, 1, tok) && !t4.P(1).deck.exile.some(c => c.instanceId === tok.instanceId && c.playPermission));
+  // Monk Gyatso: "that creature" is the creature that became a target
+  const t5 = base(); const gy = mk(t5, 0, 'battlefield', SC('Monk Gyatso', CRE)), tgt = mk(t5, 0, 'battlefield', SC('Targeted', CRE, '', { mana: '{2}{W}' }));
+  const bnd = triggerBindings(t5.game, { sourceId: gy.instanceId, event: { type: 'becomes-target', sourceId: tgt.instanceId, controllerId: t5.P(0).playerId, byPlayerId: t5.P(1).playerId } });
+  check('Gyatso: that creature binds the targeted creature', bnd.thatCard === tgt.instanceId, String(bnd.thatCard));
+  run(t5, 'airbend that creature.', bnd, 'Monk Gyatso');
+  check('Gyatso: the targeted creature is airbent, Gyatso stays', !onBf(t5, 0, tgt) && onBf(t5, 0, gy) && t5.P(0).deck.exile.some(c => c.instanceId === tgt.instanceId && c.playPermission?.altCost === '{2}'));
+}
+section('discover X');
+{
+  check('supported: discover X, where X is that spell\'s mana value', comp("Discover X, where X is that spell's mana value.").supported);
+  check('supported: discover X, where X is its toughness', comp('discover X, where X is its toughness.').supported);
+  check('"greatest power among them" stays by hand', !comp('discover X, where X is the greatest power among them.').supported);
+  const t = base(); const ev = [];
+  run(t, "Discover X, where X is that spell's mana value.", { eventManaValue: 5, onEvent: e => ev.push(e) });
+  check('Monstrous Vortex: discover 5 for a mana value 5 spell', ev.some(e => e.type === 'special-request' && e.special === 'discover' && e.amount === 5 && e.playerId === t.P(0).playerId), JSON.stringify(ev));
+  const t2 = base(); const ev2 = []; const egg = mk(t2, 0, 'battlefield', SC('Dinosaur Egg', 'Creature — Dinosaur Egg', '', { p: 1, t: 2 })); egg.counters = { '+1/+1': 1 };
+  let dead = null; moveCard(t2.game, egg.instanceId, 'graveyard', { onEvent: e => { if (e.last && e.sourceId === egg.instanceId) dead = e; } });
+  check('a creature that dies records its last toughness (2 + a +1/+1 counter = 3)', dead?.last?.toughness === 3, JSON.stringify(dead?.last));
+  run(t2, 'discover X, where X is its toughness.', { eventLast: dead.last, onEvent: e => ev2.push(e) });
+  check('Dinosaur Egg: discover 3', ev2.some(e => e.type === 'special-request' && e.special === 'discover' && e.amount === 3), JSON.stringify(ev2));
+  const ev3 = []; run(base(), 'discover X, where X is its toughness.', { onEvent: e => ev3.push(e) });
+  check('no known toughness: no discover', !ev3.some(e => e.type === 'special-request'));
+}
+section('Wild Beastmaster');
+{
+  check('supported: each other creature gets +X/+X where X is this creature\'s power', comp("each other creature you control gets +X/+X until end of turn, where X is this creature's power.", 'Wild Beastmaster').supported);
+  const t = base(); const wb = mk(t, 0, 'battlefield', SC('Wild Beastmaster', CRE, '', { p: 3, t: 3 })), a = mk(t, 0, 'battlefield', SC('A', CRE, '', { p: 1, t: 1 })), art = mk(t, 0, 'battlefield', SC('Rock', ART)), foe = mk(t, 1, 'battlefield', SC('Foe', CRE, '', { p: 2, t: 2 }));
+  run(t, "each other creature you control gets +X/+X until end of turn, where X is this creature's power.", { sourceId: wb.instanceId }, 'Wild Beastmaster');
+  const pw = c => effectivePower(c, t.game.cardDefinitions[c.definitionId], t.game);
+  check('your other creature gets +3/+3 (1 -> 4); the source and their creature are unchanged', pw(a) === 4 && pw(wb) === 3 && pw(foe) === 2, `${pw(a)} ${pw(wb)} ${pw(foe)}`);
 }
 function definitionLine(t, c) { const d = t.game.cardDefinitions[c.definitionId]; return `${d?.name || ''} ${d?.typeLine || ''}`; }
 
