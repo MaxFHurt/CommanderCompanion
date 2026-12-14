@@ -119,7 +119,7 @@ section('graveyard returns without a target');
   applyEffects(t.game, t.P(0).playerId, r3.effects, { sourceId: null, [r3.requirements[0].bind]: [] });
   check('choosing nothing returns nothing', t.P(0).deck.hand.length === 0);
   const t2 = base(); const gy2 = mk(t2, 0, 'graveyard', SC('Old Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
-  run(t2, 'Mill two cards, then you may return a creature card from your graveyard to your hand.', { graveMulti0: [gy2.instanceId] });
+  { const rq = comp('Mill two cards, then you may return a creature card from your graveyard to your hand.').requirements.find(q => q.kind === 'graveyard-multi'); run(t2, 'Mill two cards, then you may return a creature card from your graveyard to your hand.', { [rq.bind]: [gy2.instanceId] }); }
   check('Dig Up the Body: the chosen creature card goes to hand', has(t2, 0, 'hand', gy2));
   const r5 = comp('Mill four cards, then return a creature card from your graveyard to the battlefield.');
   check('Mill then return to the battlefield: plusMill set', r5.requirements[0].plusMill === 4);

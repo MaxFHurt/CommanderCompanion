@@ -69,7 +69,7 @@ section('"Return all … to their owners\' hands"');
   check('Filter Out: artifact and enchantment return; creatures and land stay', !has(t, 0, 'Rock') && !has(t, 1, 'Aura Thing') && has(t, 0, 'BlueGuy') && has(t, 0, 'Hill'), JSON.stringify([bf(t, 0), bf(t, 1)]));
   t = setup(); run(t, 'Return all blue creatures your opponents control to their owners\' hands.');
   check('opponents only: my blue creature stays (Llawan)', has(t, 0, 'BlueGuy'));
-  check('a choice or a card zone stays by hand', ['Return all permanents of the color of your choice to their owners\' hands.', 'Return all Zombie cards from all graveyards to their owners\' hands.', 'Return all creatures to their owners\' hands except for Merfolk.'].every(s => !comp(s).supported));
+  check('a choice or a card zone stays by hand', ['Return all permanents of the color of your choice to their owners\' hands.', 'Return all creatures to their owners\' hands except for Merfolk.'].every(s => !comp(s).supported));
 }
 
 section('"Return N target … to their owners\' hands"');

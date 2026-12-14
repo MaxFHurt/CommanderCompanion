@@ -7,6 +7,7 @@ import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effe
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { gatherRequirements } from '../../src/game/requirements.js';
+import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
 import { anyTypeCost, castModes } from '../../src/game/casting.js';
 
 let uid = 0;
@@ -251,6 +252,14 @@ section('batch 15: a target "with mana value X" is checked against X');
   check('Dominate X=1: neither creature can be chosen', !o1.includes(two.instanceId) && !o1.includes(three.instanceId), JSON.stringify(o1));
   check('a trigger reading "with mana value X or less … where X is" stays by hand', !auto('Unforgiving One', 'Creature — Zombie', 'Whenever this creature attacks, return target creature card with mana value X or less from your graveyard to the battlefield, where X is the number of modified creatures you control.', { p: 3, t: 3 }));
   check('"with mana value X plus 1" stays by hand', !auto('Sidisi', 'Legendary Creature — Zombie', '{T}, Sacrifice a creature you control with mana value X other than Sidisi: Return target creature card with mana value X plus 1 from your graveyard to the battlefield. Activate only as a sorcery.', { p: 1, t: 3 }));
+}
+
+section('batch 15 review');
+{
+  const d = { power: '2', toughness: '2' };
+  check('a +1/+0 counter adds power and a -0/-2 counter takes toughness', effectivePower({ counters: { '+1/+0': 2, '-0/-2': 1 } }, d) === 4 && effectiveToughness({ counters: { '+1/+0': 2, '-0/-2': 1 } }, d) === 0);
+  const fx = comp('Target player discards two cards. Then that player loses 2 life.').effects;
+  check('"Then that player loses 2 life" after "Target player" is the target player', fx.some(e => e.kind === 'life' && e.forPlayerBind === 'player0'), JSON.stringify(fx));
 }
 
 done();

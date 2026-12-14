@@ -3659,6 +3659,11 @@ export function compileEffectText(text, opts = {}) {
     // attached to nothing. A mass return to the battlefield that can include Auras stays by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'graveyard-zone-each' && e.to === 'battlefield' && /\benchantment|\bpermanent|^(?:b120B:)?card$/i.test(String(e.filter || ''))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 15 review: "Target opponent reveals their hand … If you control a Warrior, that player loses 2 life." (Diplomacy of the Wastes,
+    // Vengeance Mission): "that player" after one target player is that target, not the trigger's event player.
+    { const pq = hit.requirements.filter(q => q.kind === 'player');
+      if (COMPILE_DEPTH === 0 && hit.supported && pq.length === 1 && /\btarget (?:player|opponent)\b[\s\S]*\bthat player\b/i.test(String(text)) && hit.effects.some(e => e.forPlayerBind === 'eventPlayer' || e.playerBind === 'eventPlayer'))
+        hit = { ...hit, effects: hit.effects.map(e => (e.forPlayerBind === 'eventPlayer' || e.playerBind === 'eventPlayer' ? { ...e, ...(e.forPlayerBind === 'eventPlayer' ? { forPlayerBind: pq[0].bind } : {}), ...(e.playerBind === 'eventPlayer' ? { playerBind: pq[0].bind } : {}) } : e)) }; }
     // batch 14 review: "Put three +1/+1 counters on target artifact you control. If it isn't a creature, it becomes a 0/0 Robot creature"
     // (Does Machines): the condition read the target but "it becomes" bound the trigger's event card. The change follows the condition.
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.kind === 'animate' && e.bind === 'eventCard' && hit.effects[k - 1]?.kind === 'condition' && hit.effects[k - 1].test === 'b113-ref-is' && /^target\d+$/.test(String(hit.effects[k - 1].bind || ''))))

@@ -1,3 +1,4 @@
+import { expandShortNameB125C } from './effects-b125C.js';   // batch 15 review: trigger texts use the expanded short name, so static lines must too
 // Commander Companion V0.7.27 capability classifier.
 // No supported player-facing action may resolve as a no-op.
 import { parseActivatedAbilities } from './rules.js';
@@ -105,7 +106,7 @@ function staticLines(definition) {
   const isTriggered = line => triggered.has(line) || [...triggered].some(t => line.endsWith(t) || t.startsWith(line.replace(/^[A-Z][A-Za-z ']+ — /, '')));
   // b116C: an activated line led by a condition word with reminder text ("Metalcraft — {T}: You get {E} (an energy counter). Activate only if …") is the same ability as the parsed one (its text has no reminder text).
   const bare = x => x.replace(/\s*\([^()]*\)/g, '').trim(), isActivatedWord = line => /^(?:Metalcraft|Threshold|Delirium|Hellbent|Ferocious|Formidable|Revolt|Raid|Morbid|Spell mastery|Max speed) — /.test(line) && [...activated].some(a => bare(a) === bare(line));
-  return oracle(definition).split('\n').map(x => x.trim()).filter(Boolean).filter(line => !isTriggered(line) && !activated.has(line) && !isActivatedWord(line) && !/^\([^)]*\)$/.test(line));
+  return expandShortNameB125C(definition, oracle(definition)).split('\n').map(x => x.trim()).filter(Boolean).filter(line => !isTriggered(line) && !activated.has(line) && !isActivatedWord(line) && !/^\([^)]*\)$/.test(line));
 }
 export function staticAbilitySupport(definition) {
   const rows = [];

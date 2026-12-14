@@ -160,7 +160,7 @@ export function applyB125A(game, controllerId, effect, bindings, notes, emit, ru
 export function surveilBeforeB125A(effects) {
   let seen = false;
   for (const e of effects) {
-    if (e.kind === 'surveil') seen = true;
+    if (e.kind === 'surveil' || (e.kind === 'manifest' && e.dreadBind)) seen = true;   // batch 15 review: manifest dread also puts a card in the graveyard first
     if (e.b125A && seen) return true;
   }
   return false;

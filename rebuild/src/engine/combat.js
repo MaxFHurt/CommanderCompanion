@@ -202,15 +202,21 @@ export function pruneWhileTapped(game) {
   }
   game.whileTapped = keep;
 }
+// batch 15 review: P/T counters other than +1/+1 and -1/-1 ("+1/+0", "-0/-2", "+2/+2") change the stats too.
+function otherPtCounters(card, i) {
+  let n = 0;
+  for (const [k, v] of Object.entries(card?.counters || {})) { if (k === '+1/+1' || k === '-1/-1') continue; const m = k.match(/^([+-]\d+)\/([+-]\d+)$/); if (m) n += Number(m[i + 1]) * Number(v || 0); }
+  return n;
+}
 function rawPower(card, def, game) {
   pruneWhileTapped(game);
   const anthem = continuousPtBonus(game, card), self = selfScalingPt(game, card, def);
-  return numStat(def?.power) + Number(card?.counters?.['+1/+1'] || 0) - Number(card?.counters?.['-1/-1'] || 0) + temporaryPt(card, 'power') + anthem.power + self.power + conditionalSelf(game, card, def).power;
+  return numStat(def?.power) + Number(card?.counters?.['+1/+1'] || 0) - Number(card?.counters?.['-1/-1'] || 0) + otherPtCounters(card, 0) + temporaryPt(card, 'power') + anthem.power + self.power + conditionalSelf(game, card, def).power;
 }
 function rawToughness(card, def, game) {
   pruneWhileTapped(game);
   const anthem = continuousPtBonus(game, card), self = selfScalingPt(game, card, def);
-  return numStat(def?.toughness) + Number(card?.counters?.['+1/+1'] || 0) - Number(card?.counters?.['-1/-1'] || 0) + temporaryPt(card, 'toughness') + anthem.toughness + self.toughness + conditionalSelf(game, card, def).toughness;
+  return numStat(def?.toughness) + Number(card?.counters?.['+1/+1'] || 0) - Number(card?.counters?.['-1/-1'] || 0) + otherPtCounters(card, 1) + temporaryPt(card, 'toughness') + anthem.toughness + self.toughness + conditionalSelf(game, card, def).toughness;
 }
 // "Switch target creature's power and toughness until end of turn": applied after every other change (an odd number of switches swaps).
 const switched = card => (card?.temporaryEffects || []).filter(e => e?.kind === 'switch-pt').length % 2 === 1;
