@@ -23,6 +23,7 @@ import { QUICK_B122C, compileB122C } from './effects-b122C.js';   // b122C
 import { QUICK_B123C, compileB123C, applyB123C } from './effects-b123C.js';   // b123C
 import { QUICK_B124B, compileB124B, applyB124B, compileSeqB124B, guardOnB124B } from './effects-b124B.js';   // b124B
 import { applyB125C, QUICK_B125C, compileB125C } from './effects-b125C.js';   // b125C
+import { QUICK_B125B, compileB125B, compileSeqB125B, applyB125B, rewriteB125B, isModifiedB125B } from './effects-b125B.js';   // b125B
 import { QUICK_B121C, compileB121C, compileWholeB121C } from './effects-b121C.js';   // b121C
 import { QUICK_B123B, compileB123B, applyB123B } from './effects-b123B.js';   // b123B
 import { compileB122A, condB122A, amountB122A, tokenRiderB122A, applyB122A } from './effects-b122A.js';   // b122A
@@ -350,6 +351,7 @@ export function cardMatchesFilter(game, card, filter) {
       if (c === 'attacking') return (game.combatState?.attackers || []).some(a => a.instanceId === card.instanceId);
       if (c === 'blocking') return Object.values(game.combatState?.blocks || {}).some(b => (b?.assignments || []).some(a => a.blockerId === card.instanceId));
       if (c === 'tapped') return !!card.tapped;
+      if (c === 'modified') return isModifiedB125B(game, card);   // b125B
       if (c === 'attacked') return card.attackedTurn === game.turnNumber;
       if (c === 'untapped') return !card.tapped;
       if (c.startsWith('keyword:')) return hasKeyword(card, d, c.slice(8));
@@ -945,6 +947,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b124B-')) { applyB124B(game, controllerId, effect, bindings, notes); continue; }   // b124B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125A-')) { applyB125A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b125A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125C-')) { applyB125C(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b125C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b125B-')) { applyB125B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b125B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -1303,7 +1306,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     }
     if (effect.kind === 'damage-each') {
       // "deals N damage to each creature [you don't control] [and each opponent/player]".
-      const creatureOwners = effect.creatures === 'opponents' ? game.players.filter(p => p.playerId !== controllerId && !p.eliminated) : effect.creatures === 'bound' ? game.players.filter(p => p.playerId === bindings[effect.creaturesBind]) : effect.creatures ? game.players.filter(p => !p.eliminated) : [];
+      const creatureOwners = effect.creatures === 'you' ? game.players.filter(p => p.playerId === controllerId) : effect.creatures === 'opponents' ? game.players.filter(p => p.playerId !== controllerId && !p.eliminated) :   /* b125B: "each creature you control" */ effect.creatures === 'bound' ? game.players.filter(p => p.playerId === bindings[effect.creaturesBind]) : effect.creatures ? game.players.filter(p => !p.eliminated) : [];
       // b114 "it deals N damage to each creature blocking it" (Battle-Scarred Goblin; Trailblazer's Torch: the equipped creature deals it)
       const blk = effect.creatures === 'blocking' ? blockersOfB114(game, bindings, effect.attacker) : null;
       const dmgSrc = blk ? blk.attackerId : (effect.srcId || bindings.sourceId);   // b115A: srcId
@@ -2397,6 +2400,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const mA3 = QUICK_B123A.test(c) ? compileB123A(c, requirements.length, sourceName) : null; if (mA3) { effects.push(...mA3.effects); requirements.push(...mA3.requirements); return { effects, requirements, unsupported }; } }   // b123A
   { const bB3 = QUICK_B123B.test(c) ? compileB123B(c, requirements.length, sourceName, compileEffectText) : null; if (bB3) { effects.push(...bB3.effects); requirements.push(...bB3.requirements); return { effects, requirements, unsupported }; } }   // b123B
   { const x23 = QUICK_B123C.test(c) ? compileB123C(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x23) { effects.push(...x23.effects); requirements.push(...x23.requirements); return { effects, requirements, unsupported }; } }   // b123C
+  { const x25 = QUICK_B125B.test(c) ? compileB125B(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x25) { effects.push(...x25.effects); requirements.push(...x25.requirements); return { effects, requirements, unsupported }; } }   // b125B
   { const x24 = QUICK_B124B.test(c) ? compileB124B(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x24) { effects.push(...x24.effects); requirements.push(...x24.requirements); return { effects, requirements, unsupported }; } }   // b124B
   { const x25 = QUICK_B125C.test(c) ? compileB125C(c) : null; if (x25) { effects.push(...x25.effects); requirements.push(...x25.requirements); return { effects, requirements, unsupported }; } }   // b125C
   { const mb = compileB122A(c, requirements.length, sourceName); if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b122A
@@ -3800,7 +3804,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
   { const w7 = compileWholeB117B(cleanOracle(text), sourceName) || compileWholeHandDiffB117B(cleanOracle(text)); if (w7) return { effects: w7.effects, requirements: w7.requirements, unsupported: [], supported: true }; }   // b117B: two sentences that need each other
   { const w21 = compileWholeB121C(cleanOracle(text)); if (w21) return { effects: w21.effects, requirements: [], unsupported: [], supported: true }; }   // b121C: the Hidden enchantments ("it" is this permanent)
   { const whole = compileWholeB116C(cleanOracle(text), t => compileEffectText(t, { sourceName })); if (whole) return { effects: whole.effects, requirements: [], unsupported: [], supported: true }; }   // b116C: whole texts only ("its owner" needs the event's creature)
-  const raw = rewriteTextB117B(cleanOracle(text));   // b117B: "Scry N, then reveal the top card"
+  const raw = rewriteB125B(rewriteTextB117B(cleanOracle(text)));   // b117B: "Scry N, then reveal the top card"
   // Build 79: wordings that are two sentences in one ("you get {E}{E}, then you may pay eight {E}." — Lightning Runner).
   const raw2 = raw.replace(/, then (you may pay [^.]+\.)/gi, '. Then $1').replace(/, and after this phase, there is an additional combat phase\./gi, '. After this phase, there is an additional combat phase.');
   const clauses = splitSentences(raw2).map(c => c.replace(/^Then if /, 'If ').replace(/^If you pay,/i, 'If you do,')).map(equalToAsX).map((c, k, all) => (/^Sacrifice the creature at the beginning of the next end step\.?$/i.test(c) && /\bonto the battlefield\b/i.test(`${all[k - 2] || ''} ${all[k - 1] || ''}`) ? 'Sacrifice that creature at the beginning of the next end step.' : c));   // b120B: Sneak Attack ("the creature" is the one just put onto the battlefield)
@@ -3819,6 +3823,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     // Several sentences that are one instruction ("Look at the top four cards … Put the rest …").
     { const s20 = compileSeqB120B(clauses, clauseIndex); if (s20) { parts.push(s20.part); skipMore = s20.consumed - 1; continue; } }   // b120B: counters on each, then "They gain …"
     { const s24a = compileSeqB124A(clauses, clauseIndex); if (s24a) { parts.push(s24a.part); skipMore = s24a.consumed - 1; continue; } }   // b124A: "Those players each discard …" after damage to each opponent
+    { const s25b = compileSeqB125B(clauses, clauseIndex, parts, sourceName); if (s25b) { parts.push(s25b.part); skipMore = s25b.consumed - 1; continue; } }   // b125B: Go Blank, Armored Armadillo
     { const s24b = compileSeqB124B(clauses, clauseIndex, parts, sourceName); if (s24b) { parts.push(s24b.part); skipMore = s24b.consumed - 1; continue; } }   // b124B: Sleep, Breathe Your Last
     { const s23 = compileSeqB123A(clauses, clauseIndex, parts, sourceName); if (s23) { parts.push(s23.part); skipMore = s23.consumed - 1; continue; } }   // b123A: keywords + a quoted ability; "can't be regenerated" after damage
     { const s7 = compileSeqB117A(clauses, clauseIndex); if (s7) { parts.push(s7.part); skipMore = s7.consumed - 1; continue; } }   // b117A: "Untap one or two target creatures. They each get +2/+2 …"
@@ -4407,7 +4412,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
   let milled = 0;
   for (const e of merged.effects) {
     if (e.kind === 'mill' && typeof e.amount === 'number' && (e.scope || 'you') === 'you' && !e.bind) milled += e.amount;
-    if ((e.kind === 'graveyard-to-hand-many' || (e.kind === 'graveyard-to-battlefield-many' && e.b125A)) && milled) { const r = merged.requirements.find(q => q.bind === e.bind); if (r) r.plusMill = milled; }   // b125A: also to the battlefield
+    if ((e.kind === 'graveyard-to-hand-many' || e.kind === 'graveyard-to-battlefield-many') && milled) { const r = merged.requirements.find(q => q.bind === e.bind); if (r) r.plusMill = milled; }
   }
   if (surveilBeforeB125A(merged.effects) && !merged.unsupported.includes(raw)) merged.unsupported.push(raw);   // b125A: a surveil before the graveyard choice
   const drawn = {};

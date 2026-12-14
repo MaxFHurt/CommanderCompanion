@@ -713,7 +713,7 @@ export function applyCatalogEffect(game, controllerId, effect, bindings, notes) 
     }
     case 'animate':
     case 'animate-each': {
-      const ids = effect.kind === 'animate-each' ? (controller.deck.battlefield || []).filter(c => cardMatchesFilter(game, c, effect.filter || 'land')).map(c => c.instanceId) : [H.resolveBoundId(effect, bindings)];
+      const ids = effect.kind === 'animate-each' ? (effect.scope === 'all' || effect.scope === 'target-player' ? game.players.filter(p => !p.eliminated && (effect.scope === 'all' || p.playerId === bindings[effect.playerBind])).flatMap(p => (p.deck.battlefield || []).filter(c => (c.controllerId || p.playerId) === p.playerId)) : (controller.deck.battlefield || [])).filter(c => cardMatchesFilter(game, c, effect.filter || 'land')).map(c => c.instanceId) : [H.resolveBoundId(effect, bindings)];   // b125B: "All lands become …" (every player's), "All lands target player controls become …"
       const n = resolveAmount(game, controllerId, 'X', bindings);
       for (const id of ids) {
         const hit = permanentAt(game, id);
@@ -1638,10 +1638,10 @@ function compileRound3(c, ctx, subjectBind) {
     effects.push({ kind: 'bounce-many', bind });
     return true;
   }
-  if ((m = c.match(/^(Attacking creatures|Blocking creatures|Other creatures you control|Attacking creatures you control|Tapped creatures|Untapped creatures you control|Creatures you control with flying|Creatures without flying) get ([+-]\d+)\/([+-]\d+) until end of turn\.?$/i))) {
+  if ((m = c.match(/^(?:have )?(Attacking creatures|Other attacking creatures|Blocking creatures|Other creatures you control|Attacking creatures you control|Tapped creatures|Untapped creatures you control|Creatures you control with flying|Creatures without flying) get ([+-](?:\d+|X))\/([+-](?:\d+|X)) until end of turn\.?$/i))) {   // b125B: "+X/+0 … where X is this creature's power" (Rabble-Rouser); pump-each reads X
     const w = m[1].toLowerCase();
     const filter = ['creature', /attacking/.test(w) && 'attacking', /blocking/.test(w) && 'blocking', /^tapped/.test(w) && 'tapped', /untapped/.test(w) && 'untapped', /with flying/.test(w) && 'keyword:flying', /without flying/.test(w) && 'nokeyword:flying'].filter(Boolean).join('|');
-    effects.push({ kind: 'pump-each', scope: /you control/.test(w) ? 'you' : 'all', filter, power: Number(m[2]), toughness: Number(m[3]), expires: 'cleanup', exceptSource: /^other/.test(w) });
+    effects.push({ kind: 'pump-each', scope: /you control/.test(w) ? 'you' : 'all', filter, power: /X/.test(m[2]) ? m[2] : Number(m[2]), toughness: /X/.test(m[3]) ? m[3] : Number(m[3]), expires: 'cleanup', exceptSource: /^other/.test(w) });
     return true;
   }
   if ((m = c.match(/^Creatures (without|with) flying can'?t block this turn\.?$/i))) {
