@@ -566,11 +566,17 @@ function applySearchResult(game, player, obj) {
   const target = deck[zoneKey(to)];
   if (!target)
     throw new Error('Invalid search destination');
+  // b122B: "…, then shuffle and put that card on top" (Insatiable Avarice, Old Thrush): shuffle first, the found card goes on top afterwards
+  const shuffledFirst = to === 'library' && search.position === 'top' && !!search.shuffle;
+  if (shuffledFirst) {
+    shuffleArray(deck.remainingLibrary);
+    emit(game, { type: 'library-shuffled', playerId: player.playerId, controllerId: player.playerId });
+  }
   if (to === 'library' && search.position === 'top')
     target.unshift(searched);
   else
     target.push(searched);
-  if (search.shuffle) {
+  if (search.shuffle && !shuffledFirst) {
     shuffleArray(deck.remainingLibrary);
     emit(game, { type: 'library-shuffled', playerId: player.playerId, controllerId: player.playerId });   // b116C
   }

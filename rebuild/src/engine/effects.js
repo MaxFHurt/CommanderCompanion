@@ -27,6 +27,7 @@ import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB11
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
 import { QUICK_B118B, compileB118B, compilePriorB118B, compileMayElseB118B, applyB118B, amountB118B } from './effects-b118B.js';   // b118B
 import { QUICK_B121A, compileB121A, compilePriorB121A, applyB121A } from './effects-b121A.js';   // b121A
+import { QUICK_B122B, compileB122B, applyB122B } from './effects-b122B.js';   // b122B
 import { QUICK_B117A, compileB117A, compileSeqB117A, compilePriorB117A, mvB117A, statB117A, condB117A, applyB117A } from './effects-b117A.js';   // b117A
 import { QUICK_B116A, compileB116A, attackedByB116A, applyDoublePtB116A, stackObjectTargetingB116A, lifeGainedB116A, stripGraveyardTriggerB116A, commanderCastsB116A } from './effects-b116A.js';   // b116A
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
@@ -456,6 +457,10 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
   }
   if (amount.kind === 'source-power') {
     const hit = locateCardInGame(game, amount.sourceId || bindings.sourceId);
+    if (hit && hit.zone !== 'battlefield' && bindings.eventCounters && bindings.eventCard === hit.card.instanceId) {   // b122B: "When this creature dies, … its power" (Flesh Carver): last known, printed power plus the counters it had
+      const p = Number(bindings.eventLastPower ?? definitionFor(game, hit.card)?.power), c = bindings.eventCounters;
+      return Math.max(0, (Number.isFinite(p) ? p : 0) + Number(c['+1/+1'] || 0) - Number(c['-1/-1'] || 0));
+    }
     return hit ? effectivePower(hit.card, definitionFor(game, hit.card), game) : 0;
   }
   if (amount.kind === 'source-toughness') {
@@ -890,6 +895,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       continue;
     }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b121A-') && applyB121A(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b121A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b122B-') && applyB122B(game, controllerId, effect, bindings, notes)) continue;   // b122B
     if (effect.kind === 'b114-permit') { applyPermitB114(game, controllerId, effect, bindings, notes); continue; }
     if (effect.kind === 'b114-exile-until') { applyExileUntilB114(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-self-bottom') { applySelfBottomB114(game, bindings, notes, e => emit(bindings, e), effect); continue; }
@@ -1940,6 +1946,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       if (obj.kind !== 'spell')
         throw new Error('The chosen stack object is not a spell.');
       bindings.counteredManaValue = Number(definitionFor(game, obj.card)?.manaValue ?? definitionFor(game, obj.card)?.cmc ?? 0);   // Mana Drain
+      if (!bindings.eventManaValue) bindings.eventManaValue = bindings.counteredManaValue;   // b122B: "Counter target spell. Create an X/X token, where X is that spell's mana value" (Mystic Genesis)
       const owner = ownerFor(game, obj.card, game.players.find(p => p.playerId === obj.controllerId));
       const where = effect.exile || graveyardDestination(game, obj.card) === 'exile' ? 'exile' : 'graveyard';   // Force of Negation exiles it; so do "exile it instead" casts
       delete obj.card.exileInsteadOfGraveyard;
@@ -2220,7 +2227,7 @@ function countExprFromPhrase(phrase) {
 export function whereXExpr(phrase) {
   const p = String(phrase || '').trim();
   return /devotion/i.test(p) ? { kind: 'devotion', color: { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[p.split(' ').pop().toLowerCase()] }
-    : /'?s power$/i.test(p) ? { kind: 'source-power' }
+    : /'?s power$/i.test(p) && !/^(?:twice|half|double|(?:\d+|two|three|four|five) times|(?:one )?(?:plus|minus)|[^']* plus|[^']* minus)\b/i.test(p) ? { kind: 'source-power' }   // b122B: "three times this creature's power" (Rootwire Amalgam) is not its power
     : /^the number of (.+?) on the battlefield$/i.test(p) ? { kind: 'count', zone: 'battlefield', filter: filterFromNoun(p.replace(/^the number of /i, '')) || 'creature', all: true }
     : /^the number of /i.test(p) && filterFromNoun(p.replace(/^the number of /i, '')) && !/graveyard|hand|library/i.test(p) ? { kind: 'count', zone: 'battlefield', filter: filterFromNoun(p.replace(/^the number of /i, '')) }
     : /^that spell'?s mana value$/i.test(p) ? { kind: 'binding', bind: 'eventManaValue' }
@@ -2384,6 +2391,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const mA6 = QUICK_B116A.test(c) ? compileB116A(c, requirements.length, sourceName, effects) : null; if (mA6) { effects.push(...mA6.effects); requirements.push(...mA6.requirements); return { effects, requirements, unsupported }; } }
   { const mB8 = QUICK_B118B.test(c) ? compileB118B(c, requirements.length, sourceName) : null; if (mB8) { effects.push(...mB8.effects); requirements.push(...mB8.requirements); return { effects, requirements, unsupported }; } }   // b118B
   { const mA1 = QUICK_B121A.test(c) ? compileB121A(c, requirements.length, sourceName) : null; if (mA1) { effects.push(...mA1.effects); requirements.push(...mA1.requirements); return { effects, requirements, unsupported }; } }   // b121A
+  { const mB22 = QUICK_B122B.test(c) ? compileB122B(c, requirements.length, sourceName) : null; if (mB22) { effects.push(...mB22.effects); requirements.push(...mB22.requirements); return { effects, requirements, unsupported }; } }   // b122B
   { const mB7 = QUICK_B117B.test(c) ? compileB117B(c, requirements.length, sourceName, effects) : null; if (mB7) { effects.push(...mB7.effects); requirements.push(...mB7.requirements); return { effects, requirements, unsupported }; } }   // b117B
   { const mi = /that many|^put (?:it|this card) (?:on the bottom|into its owner's library third)|^add (?:two|three) mana /i.test(c) ? compileMiscB114(c, requirements.length) : null; if (mi) { effects.push(...mi.effects); requirements.push(...mi.requirements); return { effects, requirements, unsupported }; } }
   // Draw.
@@ -4175,7 +4183,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
       const r = compileB116A(clause, 0, sourceName, parts.flatMap(p => p.effects || []));
       if (r) { parts.push({ effects: r.effects, requirements: [], unsupported: [] }); continue; }
     }
-    if (/\bthen\b/i.test(clause)) {
+    if (/\bthen\b/i.test(clause) && !/^(?:you may )?search your library for (?:a|an) (?:card|basic land card|land card|creature card|artifact card|enchantment card|instant card|sorcery card)(?:, reveal it)?, then shuffle and put (?:that|the) card on top/i.test(clause)) {   // b122B: a tutor to the top is one search (effects-b122B.js)
       const t = compileThenClause(clause, { sourceName });
       if (t) {
         parts.push(t);
@@ -4288,7 +4296,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
   // Build 102: "Create a 0/0 Fractal token. Put X +1/+1 counters on it." / "Manifest the top card …, then put X counters on
   // it": "it" is the permanent just made, not this card. "Choose target creature. … that creature": the chosen target.
   {
-    const made = merged.effects.findIndex(e => e.kind === 'create-token' || e.kind === 'manifest' || e.kind === 'amass' || e.kind === 'incubate' || (e.kind === 'return-from-graveyard' && e.to === 'battlefield'));   // "Return target creature card from your graveyard to the battlefield. It gains haste": it = the returned card
+    const made = merged.effects.findIndex(e => e.kind === 'create-token' || e.kind === 'b122B-token' || e.kind === 'manifest' || e.kind === 'amass' || e.kind === 'incubate' || (e.kind === 'return-from-graveyard' && e.to === 'battlefield'));   // "Return target creature card from your graveyard to the battlefield. It gains haste": it = the returned card
     const creatureTargets = merged.requirements.filter(r => r.kind === 'target' && !/^target (?:player|opponent)$/i.test(r.scope || ''));
     merged.effects.forEach((e, at) => {
       if (e.bind !== 'eventCard' && e.bind !== 'thatCard') return;
