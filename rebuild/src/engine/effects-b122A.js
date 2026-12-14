@@ -32,10 +32,11 @@ export function compileB122A(c, reqCount = 0, sourceName = 'This card') {
   const t = String(c || '').trim().replace(/\.$/, '');
   const self = `(?:this spell|this creature|it|${esc(sourceName)})`;
   let m;
-  // "Create a tapped 1/1 black Rat creature token for each creature card in your graveyard"
-  if ((m = t.match(/^create a tapped (\d+\/\d+ [^.]*? creature token) for each (.+)$/i))) {
-    const tok = single(compileEffectText(`Create a ${m[1]} for each ${m[2]}.`, { sourceName }), 'create-token');
-    return tok && tok.amount && typeof tok.amount === 'object' ? { effects: [{ ...tok, tapped: true }], requirements: [] } : null;
+  // "Create a tapped 1/1 black Rat creature token for each creature card in your graveyard" (Revenge of the Rats),
+  // "create a 2/2 green Wolf creature token that's tapped and attacking for each creature card in your graveyard" (Kessig Cagebreakers)
+  if ((m = t.match(/^create a (tapped )?(\d+\/\d+ [^.]*? creature token)( that's tapped and attacking)? for each (.+)$/i)) && (m[1] || m[3]) && !(m[1] && m[3])) {
+    const tok = single(compileEffectText(`Create a ${m[2]} for each ${m[4]}.`, { sourceName }), 'create-token');
+    return tok && tok.amount && typeof tok.amount === 'object' ? { effects: [{ ...tok, tapped: true, ...(m[3] ? { attacking: true } : {}) }], requirements: [] } : null;
   }
   // "for each token you control, create a 1/1 white Rabbit creature token"
   if ((m = t.match(/^for each (.+?), create (an? .+? tokens?)$/i))) {
@@ -78,6 +79,14 @@ export function compileB122A(c, reqCount = 0, sourceName = 'This card') {
     if (/^target/i.test(m[1])) return { effects: [{ kind: 'b122A-clear-counters', bind: `target${reqCount}` }], requirements: [{ kind: 'target', bind: `target${reqCount}`, scope: m[1].toLowerCase(), label: m[1] }] };
     return { effects: [{ kind: 'b122A-clear-counters', bind: 'b101That' }], requirements: [] };
   }
+  // Nylea's Colossus, Dragonclaw Strike: "Double target creature's power and toughness until end of turn" (the b116A effect, on a target)
+  if ((m = t.match(/^double (?:the power and toughness of (target creature(?: you control)?)|(target creature(?: you control)?)'s power and toughness) until end of turn$/i))) {
+    const who = (m[1] || m[2]).toLowerCase();
+    return { effects: [{ kind: 'b116A-double-pt', bind: `target${reqCount}` }], requirements: [{ kind: 'target', bind: `target${reqCount}`, scope: who, label: who }] };
+  }
+  // Aether Snap: "Remove all counters from all permanents and exile all tokens."
+  if (/^remove all counters from all permanents and exile all tokens$/i.test(t))
+    return { effects: [{ kind: 'b122A-clear-counters-all' }, { kind: 'zone-each', scope: 'all', filter: 'permanent|token', to: 'exile' }], requirements: [] };
   // "Sacrifice this token." (the end-step trigger a token carries: Spark Elemental, Lightning Rager)
   if (/^sacrifice this token$/i.test(t)) return { effects: [{ kind: 'sacrifice', bind: 'sourceId' }], requirements: [] };
   // "Destroy all other permanents except for lands and tokens" (Elspeth Tirel)
@@ -150,6 +159,12 @@ export function applyB122A(game, controllerId, effect, bindings, notes, emit) {
       notes.push(`${p.displayName} loses ${effect.amount} life.`);
       emit({ type: 'life-lost', playerId: p.playerId, amount: effect.amount, controllerId, sourceId: bindings.sourceId || null });
     }
+  } else if (effect.kind === 'b122A-clear-counters-all') {
+    for (const p of game.players || []) for (const c of p.deck?.battlefield || []) {
+      for (const [counter, amount] of Object.entries(c.counters || {})) if (Number(amount) > 0) emit({ type: 'counter-removed', sourceId: c.instanceId, controllerId, counter, amount: Number(amount) });
+      c.counters = {};
+    }
+    notes.push('All counters are removed from all permanents.');
   } else if (effect.kind === 'b122A-clear-counters') {
     const hit = locateCardInGame(game, bindings[effect.bind]);
     if (!hit || hit.zone !== 'battlefield') { notes.push('The permanent is no longer on the battlefield.'); return; }

@@ -8,7 +8,7 @@ import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
-import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
+import { effectivePower, effectiveToughness, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -185,6 +185,30 @@ section('combat tricks: attackers stay tapped, poison drain, counters');
   const lc = comp('Target creature an opponent controls gets -2/-2 until end of turn. Remove all counters from that creature.', 'Blitz Leech');
   check('Blitz Leech reads (its target is "that creature")', lc.supported, JSON.stringify(lc.effects));
   if (lc.supported) { applyEffects(t.game, t.P(0).playerId, lc.effects, { sourceId: null, [lc.requirements[0].bind]: bear.instanceId }); check('Blitz Leech: the targeted Bear loses its counters', !Object.values(bear.counters || {}).some(n => n > 0), JSON.stringify(bear.counters)); }
+}
+
+section('tapped and attacking for each; doubling a target; Aether Snap');
+{ // Kessig Cagebreakers: one tapped, attacking Wolf per creature card in my graveyard
+  const t = base(); const kc = mk(t, 0, 'battlefield', SC('Cagebreakers', 'Creature — Human', '', { p: 4, t: 4 }));
+  mk(t, 0, 'graveyard', SC('Dead A', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 0, 'graveyard', SC('Dead B', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 0, 'graveyard', SC('Spell', 'Instant')); mk(t, 1, 'graveyard', SC('Their Dead', 'Creature — Bear', '', { p: 2, t: 2 }));
+  t.game.combatState = { attackers: [{ instanceId: kc.instanceId, defenderId: t.P(1).playerId }], blocks: {} };
+  run(t, "create a 2/2 green Wolf creature token that's tapped and attacking for each creature card in your graveyard.", { sourceId: kc.instanceId });
+  const wolves = named(t, 0, 'Wolf');
+  check('two Wolves, tapped, attacking the same player', wolves.length === 2 && wolves.every(w => w.tapped) && wolves.every(w => (t.game.combatState.attackers || []).some(a => a.instanceId === w.instanceId && a.defenderId === t.P(1).playerId)), `${wolves.length} Wolves; attackers ${JSON.stringify((t.game.combatState.attackers || []).map(a => a.defenderId))}`);
+}
+{ // Nylea's Colossus / Dragonclaw Strike: doubles the target's current power and toughness
+  const t = base(); const bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 3, t: 4 })); bear.counters = { '+1/+1': 1 };
+  const r = comp("Double target creature's power and toughness until end of turn.");
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: bear.instanceId });
+  const d = t.game.cardDefinitions[bear.definitionId];
+  check('a 4/5 (with a counter) becomes 8/10', effectivePower(bear, d, t.game) === 8 && effectiveToughness(bear, d, t.game) === 10, `${effectivePower(bear, d, t.game)}/${effectiveToughness(bear, d, t.game)}`);
+}
+{ // Aether Snap
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 1, 'battlefield', SC('Wolf', 'Creature — Wolf', '', { p: 2, t: 2 }));
+  a.counters = { '+1/+1': 2 }; b.counters = { loyalty: 3 };
+  run(t, 'Create a 1/1 white Soldier creature token.'); mk(t, 1, 'battlefield', SC('Rock', 'Artifact'));
+  run(t, 'Remove all counters from all permanents and exile all tokens.');
+  check('Aether Snap: no counters left anywhere, the token is gone, real cards stay', !Object.values(a.counters).some(n => n > 0) && !Object.values(b.counters).some(n => n > 0) && !named(t, 0, 'Soldier').length && bf(t, 0).includes(a) && bf(t, 1).includes(b));
 }
 
 done();
