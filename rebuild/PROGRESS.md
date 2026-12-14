@@ -26,6 +26,11 @@ enchanted" read as "not enchanted" (Dreampod Druid, Rayne).
   167/167: Blue Sun's Twilight now by hand). Full audit compared both ways with batch 11; compiled effects of the already-automatic
   cards diffed: 23 changed, all read.
 
+## Version 1.0.5 live (14 Dec, build 1.0.0-rebuild.134, Deck Builder 236)
+
+Card batch 11 (claude/project-thread-049nky 96f5865, **25,432 automatic**) on 1.0.4, open development cycle hotfix. Tests (cloud):
+node suites all pass (b134 62, b135 37, b136 162), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34 (Deck
+Builder header, as on 1.0.2-1.0.4), devices_ui 679/679, gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring.
 ## Card rules long tail, Phase 14 batch 11 (14 Dec, branch claude/project-thread-049nky, not live)
 
 Three agents in parallel (src/engine/effects-b121A.js, -b121B.js, -b121C.js). Whole catalog: **25,336 → 25,432 automatic** (+96
@@ -380,7 +385,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 25,520 of 32,309 (about 79%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 12, branch, not live; live 1.0.4 has 25,336). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 25,520 of 32,309 (about 79%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 12, branch, not live; live 1.0.5 has 25,432). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
