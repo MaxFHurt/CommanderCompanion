@@ -95,16 +95,17 @@ function announceTargets(game, player, reqs, bindings, sourceId, kind) {
   const ids = [];
   for (const r of reqs || []) if (['target', 'player', 'multi-target', 'graveyard-target', 'stack-target', 'linked-target'].includes(r.kind)) ids.push(...[].concat(bindings[r.bind] || []));
   let crime = false;
+  const batchB122C = `tb:${game.b122Batch = (game.b122Batch || 0) + 1}`;   // b122C: one spell or ability announcing its targets (Leyline of Combustion)
   for (const id of new Set(ids.filter(x => typeof x === 'string'))) {
     const q = (game.players || []).find(p => p.playerId === id);
-    if (q) { if (q.playerId !== player.playerId) crime = true; continue; }
+    if (q) { queueTriggers(game, { type: 'player-targeted', targetPlayerId: q.playerId, controllerId: q.playerId, byPlayerId: player.playerId, bySourceId: sourceId, byKind: kind, targetBatchB122C: batchB122C }); if (q.playerId !== player.playerId) crime = true; continue; }   // b122C: "Whenever you become the target of a spell" (Dormant Gomazoa, Amulet of Safekeeping)
     const owner = (game.players || []).find(p => ['battlefield', 'graveyard', 'exile', 'hand'].some(z => (p.deck?.[z] || []).some(c => c.instanceId === id)));
     const onField = owner && (owner.deck.battlefield || []).find(c => c.instanceId === id);
     const spell = (game.stack || []).find(x => x.id === id);
     if (onField) {
       const firstThisTurn = onField.lastTargetedTurn !== game.turnNumber;
       onField.lastTargetedTurn = game.turnNumber;
-      queueTriggers(game, { type: 'becomes-target', firstThisTurn, sourceId: id, definitionId: onField.definitionId, controllerId: onField.controllerId || owner.playerId, byPlayerId: player.playerId, bySourceId: sourceId, byKind: kind });
+      queueTriggers(game, { type: 'becomes-target', targetBatchB122C: batchB122C, firstThisTurn, sourceId: id, definitionId: onField.definitionId, controllerId: onField.controllerId || owner.playerId, byPlayerId: player.playerId, bySourceId: sourceId, byKind: kind });
       if ((onField.controllerId || owner.playerId) !== player.playerId) crime = true;
     } else if (owner && owner.playerId !== player.playerId) crime = true;
     if (spell && spell.controllerId !== player.playerId) crime = true;
@@ -1165,7 +1166,7 @@ function runSpecialAction(game, op, ask, player, card, def, force) {
   }
   if (kind === 'embalm' || kind === 'eternalize') {
     const stack = { id: newId('stack'), label: `${def.name} — ${kind}`, text: kind === 'embalm' ? 'Create a token that\'s a copy of it, except it\'s a white Zombie with no mana cost.' : 'Create a token that\'s a copy of it, except it\'s a 4/4 black Zombie with no mana cost.', effects: [{ kind: 'embalm-token', targetId: card.instanceId, eternalize: kind === 'eternalize' }] };
-    commit(game, { type: 'special-action', kind: 'scavenge', playerId: player.playerId, instanceId: card.instanceId, payment, stack, label: `${player.displayName} ${kind === 'embalm' ? 'embalms' : 'eternalizes'} ${def.name}.` });
+    commit(game, { type: 'special-action', kind: 'scavenge', abilityKind: kind, playerId: player.playerId, instanceId: card.instanceId, payment, stack, label: `${player.displayName} ${kind === 'embalm' ? 'embalms' : 'eternalizes'} ${def.name}.` });
     const top = (game.stack || []).find(x => x.id === stack.id);
     if (top) { top.name = def.name; top.text = stack.text; top.resolveReqs = []; }
     return;
@@ -1277,6 +1278,7 @@ export function triggerBindings(game, trigger) {
   if (ev.type === 'leaves-battlefield' && ev.destination === 'graveyard' && ev.ownerId && /put into (?:a player's|an opponent's) graveyard/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventPlayer = ev.ownerId;   // b120C: Liability, Patron of the Nezumi: "that player" owns the graveyard
   if (ev.type === 'zone-change' && ev.to === 'hand' && ev.ownerId && /returned to a player's hand/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventPlayer = ev.ownerId;   // b121C: Warped Devotion "that player" is whose hand it went to
   if (ev.type === 'spell-cast' && ev.symbolsB121C && /\b(white|blue|black|red|green) mana symbols? in its mana cost/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventAmount = Number(ev.symbolsB121C[{ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[String(trigger.abilityText || trigger.effectText).match(/\b(white|blue|black|red|green) mana symbols? in its mana cost/i)[1].toLowerCase()]] || 0);   // b121C: Namor: "that many"
+  if (ev.last && ev.last.power != null && /\b(?:its|that creature'?s) power\b/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.__lastPower = Math.max(0, Number(ev.last.power));   // b122C: Captain Marvel "gain life equal to its power": the creature as it left the battlefield
   bindings.eventWon = ev.won === true; bindings.eventOwner = ev.ownerId || null;   // b116C: "if you won" (clash), "its owner" (the creature that died)
   // b115: counters put on a card: "it"/"that creature" is the card that got them, not whoever put them.
   if (ev.type === 'counter-added' && ev.targetId) bindings.eventCard = ev.targetId;
@@ -1284,7 +1286,7 @@ export function triggerBindings(game, trigger) {
   // b115 review: "Whenever equipped creature blocks or becomes blocked by …, … that creature" (Wooden Stake): not the equipped creature itself.
   const host = ev.type === 'blocks' ? (game.players || []).flatMap(q => q.deck.battlefield || []).find(c => c.instanceId === trigger.sourceId)?.attachedTo || null : null;
   const other = [ev.attackerId, ev.blockerId].find(id => id && id !== trigger.sourceId && id !== host);
-  if (ev.type === 'becomes-target') { bindings.eventBySourceId = ev.bySourceId || null; bindings.eventByKind = ev.byKind || null; if (ev.byPlayerId) bindings.eventPlayer = ev.byPlayerId; }   // batch 6 review: "that player" / "its controller pays" is whoever targeted (Frost Titan)   // b116A: "counter that spell or ability" (Glyph Keeper)
+  if (ev.type === 'becomes-target' || ev.type === 'player-targeted') { bindings.eventTargetedB122C = ev.type === 'player-targeted' ? ev.targetPlayerId : ev.sourceId; bindings.eventBySourceId = ev.bySourceId || null; bindings.eventByKind = ev.byKind || null; if (ev.byPlayerId) bindings.eventPlayer = ev.byPlayerId; }   // batch 6 review: "that player" / "its controller pays" is whoever targeted (Frost Titan)   // b116A: "counter that spell or ability" (Glyph Keeper)
   bindings.defendingPlayer = ev.defenderId || (game.combatState?.attackers || []).find(a => a.instanceId === (ev.sourceId || trigger.sourceId))?.defenderId || null;
   bindings.thatCard = other || (/damage/.test(ev.type || '') && ev.targetId && ev.targetId !== trigger.sourceId ? ev.targetId : null) || bindings.eventCard;
   return bindings;

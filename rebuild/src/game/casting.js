@@ -123,10 +123,11 @@ export function costChanges(game, player, def, card) {
   for (const { p, c, zone } of sources) {
     if (card && c.instanceId === card.instanceId) continue;
     const text = strip(defOf(game, c)?.oracleText);
-    for (const line of text.split('\n')) {
+    for (let line of text.split('\n')) {
       const eminence = /^\s*Eminence\b/i.test(line);
       if (zone === 'command' && !eminence) continue;
       let r;
+      if (/^\s*Max speed\s*[—-]/i.test(line)) { if (Number(p.speed || 0) < 4) continue; line = line.replace(/^\s*Max speed\s*[—-]\s*/i, ''); }   // b122C: "Max speed — Spells you cast cost {1} less to cast." (Racers' Scoreboard) only at max speed
       if ((r = line.match(/(other )?([^.,]*?)spells you cast cost \{(\d+)\} less to cast/i)) && p.playerId === player.playerId) {
         if (r[1] && card && c.definitionId === card.definitionId) continue;
         if (spellMatches(def, r[2].replace(/^.*\b(?:other)\s+/i, ''))) { delta -= Number(r[3]); notes.push(`${defOf(game, c)?.name}: ${r[3]} less`); }
@@ -290,6 +291,8 @@ export function castModes(game, player, card, def, base = null) {
   if (zone === 'hand') for (const spec of altPaySpecs(text)) if (altPayAvailable(game, player, card, spec)) modes.push({ id: 'alt-cost', cost: '', altPay: spec, altLabel: spec.label });
   if (zone === 'graveyard' && card.graveyardCastPermission?.turn === game.turnNumber && card.graveyardCastPermission.playerId === player.playerId && !isLand(def))
     modes.push({ id: card.graveyardCastPermission.free ? 'free-exile' : 'normal', cost: card.graveyardCastPermission.free ? '' : (def?.manaCost || '') });
+  // b122C: "Max speed — You may cast this card from your graveyard." (Lightwheel Enhancements): at speed 4, for its mana cost.
+  if (zone === 'graveyard' && Number(player.speed || 0) >= 4 && card.ownerId === player.playerId && /(?:^|\n)\s*Max speed\s*[—-]\s*You may cast this card from your graveyard\.?\s*(?:\n|$)/i.test(strip(text)) && !isLand(def) && def?.manaCost) modes.push({ id: 'normal', cost: def.manaCost });
   if (zone === 'graveyard') {
     // Snapcaster Mage: flashback until end of turn, for its mana cost.
     if (card.grantedFlashback?.turn === game.turnNumber && card.grantedFlashback.playerId === player.playerId && def?.manaCost && !keywordCost(text, 'Flashback')) modes.push({ id: 'flashback', cost: def.manaCost, exileAfter: true });
