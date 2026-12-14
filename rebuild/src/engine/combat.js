@@ -5,6 +5,7 @@ import { regenerates } from './effects-catalog.js';
 import { damageAmount, lifeGainAmount, graveyardDestination } from './replacements.js';
 import { shieldFitsB111 } from './effects-b111.js';
 import { plainColorAnthemB117C } from './effects-b117C.js';   // b117C
+import { cdaCountB125C } from './effects-b125C.js';   // b125C
 import { combatPreventsB121A } from './effects-b121A.js';   // b121A
 const numStat = v => { const m = String(v ?? '').match(/-?\d+/); return m ? Number(m[0]) : 0; };
 function tempEffects(card, kind) { return (card?.temporaryEffects || []).filter(e => e?.kind === kind && e?.enabled !== false); }
@@ -97,6 +98,7 @@ function selfScalingPt(game, card, def) {
     const n = (p?.deck?.battlefield || []).filter(c => w === 'permanent' || typeHas(definition(game, c), w)).length;
     power += n; toughness += n;
   }
+  { const c = cdaCountB125C(game, card, def, controllerOf); if (c) { power += c.power; toughness += c.toughness; } }   // b125C: "Battle Squadron's power and toughness are each equal to the number of creatures you control"
   // Domain: "~'s power and toughness are each equal to the number of basic land types among lands you control" (Territorial Kavu; twice that: Territorial Maro; only power: Fblthp; only toughness: Aven Trailblazer)
   if ((m = text.match(/(?:^|\n)(?:Domain — )?[^.\n]*?\b(power and toughness are each|power is|toughness is) equal to (twice )?the number of basic land types among lands you control/i))) {
     const p = controllerOf(game, card), kinds = new Set();

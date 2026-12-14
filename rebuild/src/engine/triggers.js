@@ -1,3 +1,4 @@
+import { b125cTriggerMatch, WORDING_B125C, PROBE_EVENTS_FAST_B125C, PROBE_VARIANTS_B125C, expandShortNameB125C, stateTriggerSpecB125C } from './effects-b125C.js';   // b125C
 import { b124cTriggerMatch, WORDING_B124C, PROBE_EVENTS_FAST_B124C, PROBE_VARIANTS_B124C } from './effects-b124C.js';   // b124C
 import { b123cTriggerMatch, PROBE_EVENTS_B123C, normalizeTriggerB123C } from './effects-b123C.js';   // b123C
 import { b122cTriggerMatch, noteB122C, PROBE_EVENTS_B122C, PROBE_VARIANTS_B122C, WORDING_B122C, PROBE_EVENTS_FAST_B122C } from './effects-b122C.js';   // b122C
@@ -65,7 +66,7 @@ function sourceRows(game, event) {
   return rows;
 }
 export function parseTriggeredAbilities(definition) {
-  const text = foldDieTablesB118C(String(definition?.oracleText || '').replace(/\r/g, ''));   // b118C
+  const text = expandShortNameB125C(definition, foldDieTablesB118C(String(definition?.oracleText || '').replace(/\r/g, '')));   // b118C; b125C: "Zurgo" -> "Zurgo Helmsmasher"
   // Animate Dead: "When this Aura enters, … When this Aura leaves the battlefield, …" — two triggers on one line.
   // (never inside reminder text: Champion's "(… When this creature leaves the battlefield, that card returns …)")
   const splitLtb = line => { const parts = line.split(/(?<=\.|\.")\s+(?=When this (?:Aura|creature|enchantment|artifact|permanent) leaves the battlefield,)/); const out = [parts[0]]; for (const p of parts.slice(1)) { const prev = out.join(' '); if ((prev.match(/\(/g) || []).length > (prev.match(/\)/g) || []).length) out[out.length - 1] += ` ${p}`; else out.push(p); } return out; };
@@ -228,6 +229,7 @@ function generalMatch(game, row, t, event) {
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
   const extra = catalogTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard, selfName: r => escRe(String(r.definition?.name || '').split(',')[0]) });
   if (extra !== undefined) return extra;
+  { const c = b125cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b125C
   { const c = b124cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b124C
   { const c = b123cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b123C
   { const c = b122cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b122C
@@ -889,6 +891,7 @@ export function resolveTrigger(game, trigger, bindings = {}) {
 const PROBE_EVENTS = ['door-unlocked', 'day-night-changed', 'library-searched', 'draw-step', 'damage-permanent', 'combat-damage-creature', 'attackers-declared', 'attacks', 'begin-combat', 'blocks', 'combat-damage-dealt', 'combat-damage-player', 'counter-added', 'damage-player', 'dies', 'discard', 'draw', 'end-combat', 'end-step', 'enters-battlefield', 'leaves-battlefield', 'life-gained', 'life-lost', 'precombat-main-start', 'sacrificed', 'spell-cast', 'tapped', 'token-created', 'upkeep'];
 const PROBE_TYPES = ['Creature — Human', 'Land', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Legendary Planeswalker', 'Artifact Creature — Golem', 'Creature — Elemental Dragon', 'Artifact — Equipment'];
 export function triggerCanFire(definition, ability) {
+  if (WORDING_B125C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B125C, [{}, ...PROBE_VARIANTS_B125C])) return true;   // b125C: a short probe first
   if (WORDING_B124C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B124C, [{}, ...PROBE_VARIANTS_B124C])) return true;   // b124C: a short probe first
   if (WORDING_B122C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B122C, [{}, ...PROBE_VARIANTS_B122C])) return true;   // b122C: a short probe first
   if (WORDING_B121C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B121C, [{}, ...PROBE_VARIANTS_B121C, ...PROBE_VARIANTS_B122C])) return true;   // b121C: a short probe first
@@ -943,7 +946,7 @@ function probeTrigger(definition, ability, types, events, variants) {
     for (const type of events) for (const [sourceId, who] of [['self', me], ['mine', me], ['theirs', opp]]) for (let i = 0; i < types.length; i++) {
       row.card.attachedTo = attached ? sourceId : null;
       for (const p of [me, opp]) p.counters = { castThisTurn: Array.from({ length: castCount }, () => ({ typeLine: types[i], colors: variant.event?.colors || [], manaValue: 3 })) };
-      me.deck.battlefield = sourceId === 'mine' ? [{ instanceId: 'mine', definitionId: `probe-${i}`, controllerId: 'me', counters: variant.noCounters ? {} : { '+1/+1': 1, ...(variant.counters || {}) /* b124C: bounty */ }, token: !!variant.token, enteredTurn: 3, saddledTurn: 3, ...(variant.faceDown ? { faceDownKind: 'manifest' } : {}) }] : [];
+      me.deck.battlefield = sourceId === 'mine' ? [{ instanceId: 'mine', definitionId: `probe-${i}`, controllerId: 'me', counters: variant.noCounters ? {} : { '+1/+1': 1, ...(variant.counters || {}) /* b124C: bounty */ }, token: !!variant.token, enteredTurn: 3, saddledTurn: 3, ...(variant.faceDown ? { faceDownKind: 'manifest' } : {}), ...(variant.cardFlags || {}) /* b125C: renowned, suspected */ }] : [];
       if (variant.attachedPlayer) row.card.attachedTo = variant.attachedPlayer;
       opp.deck.battlefield = sourceId === 'theirs' ? [{ instanceId: 'theirs', definitionId: `probe-${i}`, controllerId: 'opp', counters: variant.noCounters ? {} : { '+1/+1': 1, ...(variant.counters || {}) /* b124C: bounty */ }, enteredTurn: 3, saddledTurn: 3, ...(variant.faceDown ? { faceDownKind: 'manifest' } : {}) }] : [];
       const victim = variant.victim ? (who === me ? opp : me) : who;
@@ -962,6 +965,7 @@ function probeTrigger(definition, ability, types, events, variants) {
 export function auditTriggers(definition) { return parseTriggeredAbilities(definition).filter(a => !(/\b(?:Instant|Sorcery)\b/.test(definition?.typeLine || '') && /^At the beginning of (?:your|the) next\b/i.test(a.trigger))).map(a => {   // a spell's delayed trigger is part of the spell
   if (MANA_EXTRA_TEXT.some(re => re.test(a.text))) return { ...a, fires: true, supported: true, unsupported: [], effectKinds: ['mana-extra'] };
   if (/^When you control no [A-Z][a-z]+s?$/.test(a.trigger) && /^sacrifice /i.test(a.effect)) return { ...a, fires: true, supported: true, unsupported: [], effectKinds: ['state-sacrifice'] };   // sba.js   // counted by mana-extras.js as the source is tapped
+  { const sp = stateTriggerSpecB125C(a.trigger, a.effect, definition); if (sp) return { ...a, fires: true, supported: true, unsupported: [], effectKinds: [`state-${sp.kind}`] }; }   // b125C: flow.js settle (stateTriggersB125C)
   { const sp = stateTriggerSpecB121C(a.trigger, a.effect, definition); if (sp) return { ...a, fires: true, supported: true, unsupported: [], effectKinds: [`state-${sp.kind}`] }; }   // b121C: flow.js settle (stateSacrificesB121C)
   const fires = /^When you cast this spell\b/i.test(a.trigger) || triggerCanFire(definition, a);   // cast triggers: castTriggers in keyword-triggers.js
   const never = fires ? [] : [`The game never fires "${a.trigger}" by itself`]; if (a.modes?.length)

@@ -22,6 +22,7 @@ import { stripCycleTriggersB121B, compileMoreB121B, applyBounceToughB121B, apply
 import { QUICK_B122C, compileB122C } from './effects-b122C.js';   // b122C
 import { QUICK_B123C, compileB123C, applyB123C } from './effects-b123C.js';   // b123C
 import { QUICK_B124B, compileB124B, applyB124B, compileSeqB124B, guardOnB124B } from './effects-b124B.js';   // b124B
+import { applyB125C, QUICK_B125C, compileB125C } from './effects-b125C.js';   // b125C
 import { QUICK_B121C, compileB121C, compileWholeB121C } from './effects-b121C.js';   // b121C
 import { QUICK_B123B, compileB123B, applyB123B } from './effects-b123B.js';   // b123B
 import { compileB122A, condB122A, amountB122A, tokenRiderB122A, applyB122A } from './effects-b122A.js';   // b122A
@@ -941,6 +942,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b123B-')) { applyB123B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b123B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b123C-')) { applyB123C(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b123C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b124B-')) { applyB124B(game, controllerId, effect, bindings, notes); continue; }   // b124B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b125C-')) { applyB125C(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b125C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -1025,7 +1027,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const hit = locateCardInGame(game, bindings.sourceId);
       if (!hit || hit.zone !== 'graveyard') { notes.push('The card is no longer in the graveyard.'); continue; }
       if (effect.transformed && (game.cardDefinitions?.[hit.card.definitionId]?.cardFaces || []).length > 1) hit.card.activeFaceIndex = 1;
-      moveCard(game, hit.card.instanceId, 'battlefield', { controllerId: hit.card.ownerId, tapped: !!effect.tapped, onEvent: e => emit(bindings, e) });
+      moveCard(game, hit.card.instanceId, 'battlefield', { controllerId: hit.card.ownerId, tapped: !!effect.tapped, onEvent: e => emit(bindings, effect.transformed && e.type === 'enters-battlefield' ? { ...e, transformed: true } /* b125C: "enters transformed" */ : e) });
       if (effect.withCounter) { const back = locateCardInGame(game, hit.card.instanceId)?.card; if (back) back.counters = { ...(back.counters || {}), [effect.withCounter]: Number(back.counters?.[effect.withCounter] || 0) + 1 }; }
       notes.push(`${cardName(game, hit.card)} returns to the battlefield${effect.tapped ? ' tapped' : ''}${effect.transformed ? ' transformed' : ''}${effect.withCounter ? ` with a ${effect.withCounter} counter` : ''}.`);
       continue;
@@ -2394,6 +2396,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const bB3 = QUICK_B123B.test(c) ? compileB123B(c, requirements.length, sourceName, compileEffectText) : null; if (bB3) { effects.push(...bB3.effects); requirements.push(...bB3.requirements); return { effects, requirements, unsupported }; } }   // b123B
   { const x23 = QUICK_B123C.test(c) ? compileB123C(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x23) { effects.push(...x23.effects); requirements.push(...x23.requirements); return { effects, requirements, unsupported }; } }   // b123C
   { const x24 = QUICK_B124B.test(c) ? compileB124B(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x24) { effects.push(...x24.effects); requirements.push(...x24.requirements); return { effects, requirements, unsupported }; } }   // b124B
+  { const x25 = QUICK_B125C.test(c) ? compileB125C(c) : null; if (x25) { effects.push(...x25.effects); requirements.push(...x25.requirements); return { effects, requirements, unsupported }; } }   // b125C
   { const mb = compileB122A(c, requirements.length, sourceName); if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b122A
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   { const mb = /^(?:return (?:all|to their|each creature your opponents)|shuffle your graveyard and hand|attach (?:up to one target|this) equipment)/i.test(c) ? compileMoreB121B(c, requirements.length, sourceName) : null; if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b121B

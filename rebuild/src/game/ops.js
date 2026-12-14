@@ -1,4 +1,5 @@
 import { bindingsB124C } from '../engine/effects-b124C.js';   // b124C
+import { bindingsB125C } from '../engine/effects-b125C.js';   // b125C
 import { foldDieTablesB118C } from '../engine/effects-b118C.js';   // b118C
 import { noteCorrection } from './corrections.js';
 // Multi-step game actions ("ops"): play a card, activate an ability, put a trigger on the stack,
@@ -566,7 +567,7 @@ function runPlay(game, op, ask) {
     // The promised gift comes first, done by the opponent who was promised it.
     bindings.giftPlayer = giftTo;
     const g = compileFor(gift.text, def.name).compiled;
-    if (!permanent && !guided && g.supported) compiled = { ...compiled, effects: [...g.effects.map(e => ({ ...e, forPlayerBind: 'giftPlayer' })), ...(compiled.effects || [])] };
+    if (!permanent && !guided && g.supported) compiled = { ...compiled, effects: [...g.effects.map(e => ({ ...e, forPlayerBind: 'giftPlayer' })), { kind: 'b125C-gift-given' } /* b125C: "Whenever you give a gift" (Jolly Gerbils) */, ...(compiled.effects || [])] };
     else if (guided) guided.oracleText = `Gift (${playerById(game, giftTo)?.displayName || 'opponent'}): ${gift.text}\n${guided.oracleText}`;
   }
   const printed = parseManaCost(def.manaCost || '');
@@ -1291,6 +1292,7 @@ export function triggerBindings(game, trigger) {
   bindings.defendingPlayer = ev.defenderId || (game.combatState?.attackers || []).find(a => a.instanceId === (ev.sourceId || trigger.sourceId))?.defenderId || null;
   bindings.thatCard = other || (/damage/.test(ev.type || '') && ev.targetId && ev.targetId !== trigger.sourceId ? ev.targetId : null) || bindings.eventCard;
   bindingsB124C(ev, trigger.abilityText || trigger.effectText, bindings, game);   // b124C: Termination Facilitator, Liliana's Talent, Tetsuko Umezawa
+  bindingsB125C(ev, trigger.abilityText || trigger.effectText, bindings, trigger);   // b125C: Bloodfeather Phoenix
   return bindings;
 }
 

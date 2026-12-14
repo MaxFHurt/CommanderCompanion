@@ -868,7 +868,7 @@ export function applyB49(game, controllerId, effect, bindings, notes) {
       if (!hit || hit.zone !== 'exile') { notes.push('The card is no longer in exile.'); return true; }
       const owner = hit.card.ownerId || controllerId;
       hit.card.activeFaceIndex = 1;   // transformed as it enters (its back face's enters abilities apply)
-      const moved = moveCard(game, effect.targetId, 'battlefield', { controllerId: owner, onEvent: e => H.emit(bindings, e) });
+      const moved = moveCard(game, effect.targetId, 'battlefield', { controllerId: owner, onEvent: e => H.emit(bindings, e.type === 'enters-battlefield' ? { ...e, transformed: true } /* b125C: "enters transformed" */ : e) });
       (moved?.card || hit.card).activeFaceIndex = 1;
       notes.push(`${nameOf(game, effect.targetId)} returns transformed.`);
       return true;
