@@ -11,6 +11,8 @@ export function asEntersChoiceSpec(definition) {
   let m;
   if ((m = text.match(/As (?:~|this [^,]+|[^,]+) enters(?: the battlefield)?, choose a color other than (white|blue|black|red|green)\.?/i)))
     return { kind: 'color', exclude: [COLOR[m[1].toLowerCase()]], prompt: `Choose a color other than ${m[1].toLowerCase()}.` };
+  if ((m = text.match(/As (?:~|this [^,]+|[^,]+) enters(?: the battlefield)?, choose (white|blue|black|red|green) or (white|blue|black|red|green)\./i)))   // b124C: Mangara's Equity "choose black or red"
+    return { kind: 'color', exclude: ['W', 'U', 'B', 'R', 'G'].filter(c => c !== COLOR[m[1].toLowerCase()] && c !== COLOR[m[2].toLowerCase()]), prompt: `Choose ${m[1].toLowerCase()} or ${m[2].toLowerCase()}.` };
   if (/As (?:~|this [^,]+|[^,]+) enters(?: the battlefield)?, choose a color\.?/i.test(text))
     return { kind: 'color', exclude: [], prompt: 'Choose a color.' };
   if (/As (?:~|this [^,]+|[^,]+) enters(?: the battlefield)?, choose a creature type\.?/i.test(text))
