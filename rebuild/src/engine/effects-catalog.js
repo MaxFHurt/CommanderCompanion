@@ -2297,11 +2297,14 @@ export function applyRound3(game, controllerId, effect, bindings, notes) {
       return true;
     }
     case 'game-result': {
+      // b123A: "That player loses the game" (forPlayerBind) is that player, not the controller.
+      const loserB123A = !effect.win && effect.forPlayerBind ? bindings[effect.forPlayerBind] : null;
+      if (!effect.win && effect.forPlayerBind && !(game.players || []).some(p => p.playerId === loserB123A)) { notes.push('No player to lose the game.'); return true; }
       for (const p of game.players || []) {
         if (p.eliminated) continue;
-        if (effect.win ? p.playerId !== controllerId : p.playerId === controllerId) { p.counters = p.counters || {}; p.counters.lostGame = effect.win ? `${controller.displayName} won the game` : 'lost the game'; }
+        if (effect.win ? p.playerId !== controllerId : p.playerId === (loserB123A || controllerId)) { p.counters = p.counters || {}; p.counters.lostGame = effect.win ? `${controller.displayName} won the game` : 'lost the game'; }
       }
-      notes.push(effect.win ? `${controller.displayName} wins the game.` : `${controller.displayName} loses the game.`);
+      notes.push(effect.win ? `${controller.displayName} wins the game.` : `${(game.players || []).find(p => p.playerId === (loserB123A || controllerId))?.displayName || controller.displayName} loses the game.`);
       return true;
     }
     case 'class-level': {
