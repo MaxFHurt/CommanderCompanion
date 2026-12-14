@@ -14,9 +14,11 @@ import { applyEffects, numberFromText, cardMatchesFilter, setTapped, definitionF
 import { excessB114 } from './effects-b114.js';
 import { parseSetB120B } from './effects-b120B.js';
 
-export const QUICK_B124B = /^(?:(?:destroy|exile) each |.+? deals? \w+ damage to you for each |(?:destroy|exile) (?:up to )?(?:five|six|seven|eight|nine|ten) target |have (?:each opponent|target opponent|that player|each player) (?:lose|gain) |(?:until end of turn, )?(?:target creature you control|that creature|this creature) has base power and toughness \d+\/\d+ and gains |return target creature card from your graveyard to the battlefield with \w+ additional |if .+?, (?:each opponent|each player|you|this creature) also |(?:each (?:opponent|player)|that player|target (?:player|opponent)) sacrifices an? [a-z, ]+ of their choice|each player who controls |(?:you )?untap up to \w+ lands?|each (?:player|opponent) loses (?:half|a third)(?: of)? their life|target player shuffles\.?$|(?:artifacts and creatures|creatures|lands|artifacts) target (?:player|opponent) controls don'?t untap|create a number of (?:tapped )?.+ equal to the amount of excess|create .+ that'?s all colors|create .+ for each poison counter|(?:then )?(?:you )?(?:draw|investigate|create|put)\b.* for each (?:opponent|player) |[A-Za-z][^.]*?, (?:and |then )?(?:you |each opponent |each player |target |draw |gain |lose |untap |discard |create |scry |mill |surveil |put )[^.]*\.?$)/i;
+export const QUICK_B124B = /^(?:(?=.*\beach of your opponents\b)|(?:destroy|exile) each |.+? deals? \w+ damage to you for each |(?:destroy|exile) (?:up to )?(?:five|six|seven|eight|nine|ten) target |have (?:each opponent|target opponent|that player|each player) (?:lose|gain) |(?:until end of turn, )?(?:target creature you control|that creature|this creature) has base power and toughness \d+\/\d+ and gains |return target creature card from your graveyard to the battlefield with \w+ additional |if .+?, (?:each opponent|each player|you|this creature) also |(?:each (?:opponent|player)|that player|target (?:player|opponent)) sacrifices an? [a-z, ]+ of their choice|each player who controls |(?:you )?untap up to \w+ lands?|each (?:player|opponent) loses (?:half|a third)(?: of)? their life|target player shuffles\.?$|(?:artifacts and creatures|creatures|lands|artifacts) target (?:player|opponent) controls don'?t untap|create a number of (?:tapped )?.+ equal to the amount of excess|create .+ that'?s all colors|create .+ for each poison counter|(?:then )?(?:you )?(?:draw|investigate|create|put)\b.* for each (?:opponent|player) |[A-Za-z][^.]*?, (?:and |then )?(?:you |each opponent |each player |target |draw |gain |lose |untap |discard |create |scry |mill |surveil |put )[^.]*\.?$)/i;
 
 let guard = false;
+/** True while this module compiles a clause with its own readers switched off (effects.js keeps those results apart in its compile cache). */
+export const guardOnB124B = () => guard;
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const cnt = w => /^\d+$/.test(w) ? Number(w) : numberFromText(String(w).toLowerCase().replace(/^an?$/, 'one'));
 const TYPES = 'artifact|creature|enchantment|land|planeswalker|battle';
@@ -28,6 +30,10 @@ export function compileB124B(c, reqCount = 0, sourceName = 'This card', compile)
   if (guard) return null;
   const t = String(c || '').trim().replace(/\.$/, '');
   let m;
+  // the rewrites below (and the comma list) are for wordings the other readers leave by hand: a clause they already read keeps its old reading
+  // (their answer is asked once, lazily; it is a nested compile, so it can only ever say "yes" more often than the top level: that leaves a card by hand, never misreads one)
+  let othersAnswer = null;
+  const others = () => (othersAnswer ??= readOnly(compile, c, sourceName).supported);
   // ---- sacrifice with a list of types: "a creature or enchantment", "an artifact, creature, or land" ----
   if ((m = t.match(new RegExp(`^(each opponent|each player|that player|target player|target opponent) sacrifices an? ((?:${TYPES})(?:(?:, | or |, or )(?:${TYPES}))+) of their choice$`, 'i')))) {
     const types = m[2].toLowerCase().split(/, or |, | or /);
@@ -118,12 +124,12 @@ export function compileB124B(c, reqCount = 0, sourceName = 'This card', compile)
     return k ? { effects: [r.effects[0], { ...r.effects[1], amount: cnt(m[2]) }], requirements: r.requirements } : null;
   }
   // ---- "If you control a Liliana planeswalker, each opponent also discards a card." (Liliana's Triumph): "also" only says this is on top of the sentence before ----
-  if ((m = t.match(/^if (.+?), (each opponent|each player|you|this creature) also (\w+ .+)$/i)) && !/\b(?:instead|it|that|those|them)\b/i.test(m[3])) {
+  if ((m = t.match(/^if (.+?), (each opponent|each player|you|this creature) also (\w+ .+)$/i)) && !/\b(?:instead|it|that|those|them)\b/i.test(m[3]) && !others()) {
     const r = compile(`If ${m[1]}, ${m[2]} ${m[3]}.`, { sourceName });
     return r.supported && !r.unsupported.length ? { effects: r.effects, requirements: r.requirements } : null;
   }
   // ---- "This creature deals 2 damage to you for each Treasure you control." (Black Market Tycoon): the "each opponent" reading with the damage turned on its controller ----
-  if ((m = t.match(/^(.+? deals? (?:one|two|three|four|five|\d+) damage) to you( for each .+)$/i)) && !/\b(?:that|those|it|its)\b/i.test(m[2])) {
+  if ((m = t.match(/^(.+? deals? (?:one|two|three|four|five|\d+) damage) to you( for each .+)$/i)) && !/\b(?:that|those|it|its)\b/i.test(m[2]) && !others()) {
     const r = compile(`${m[1]} to each opponent${m[2]}.`, { sourceName });
     const e = r.supported && !r.unsupported.length && !r.requirements.length && r.effects.length === 2 && r.effects[0].kind === 'set-x' && r.effects[1].kind === 'damage-each' && r.effects[1].players === 'opponents' && !r.effects[1].creatures && r.effects[1].amount === 'X';
     return e ? { effects: [r.effects[0], { kind: 'damage', amount: 'X', toController: true, sourceName: r.effects[1].sourceName }], requirements: [] } : null;
@@ -136,14 +142,19 @@ export function compileB124B(c, reqCount = 0, sourceName = 'This card', compile)
     return { effects: r.effects, requirements: [{ ...q, max: n, min: m[2] ? 0 : n, label: `Choose ${m[2] ? 'up to ' : ''}${m[3].toLowerCase()} ${m[4].toLowerCase()}` }] };
   }
   // ---- "have each opponent lose 1 life" (Faerie Tauntings; the "you may" is taken off by the caller) ----
-  if ((m = t.match(/^have (each opponent|target opponent|that player|each player) (lose|gain) (\w+) life$/i))) {
+  if ((m = t.match(/^have (each opponent|target opponent|that player|each player) (lose|gain) (\w+) life$/i)) && !others()) {
     const r = compile(`${cap(m[1])} ${m[2].toLowerCase() === 'lose' ? 'loses' : 'gains'} ${m[3]} life.`, { sourceName });
     return r.supported && !r.unsupported.length ? { effects: r.effects, requirements: r.requirements } : null;
   }
   // ---- "Destroy each creature your opponents control with a prey counter on it." (Tetzimoc, Eye of Doom): "each" and "all" say the same ----
-  if ((m = t.match(/^(destroy|exile) each (.+)$/i)) && !/\b(?:that|those|its|target|other)\b/i.test(m[2])) {
+  if ((m = t.match(/^(destroy|exile) each (.+)$/i)) && !/\b(?:that|those|its|target|other)\b/i.test(m[2]) && !others()) {
     const r = compile(`${cap(m[1])} all ${m[2]}.`, { sourceName });
     return r.supported && !r.unsupported.length && !r.requirements.length && r.effects.length === 1 && r.effects[0].kind === 'zone-each' ? { effects: r.effects, requirements: [] } : null;
+  }
+  // ---- "each of your opponents" is "each opponent" (Everything Pizza, Lyzolda, the Blood Witch) ----
+  if (/\beach of your opponents\b(?!['’])/i.test(t) && !/protection|\bwho\b/i.test(t) && !others()) {
+    const r = compile(`${t.replace(/\beach of your opponents\b/gi, m => (m[0] === 'E' ? 'Each opponent' : 'each opponent'))}.`, { sourceName });
+    return r.supported && !r.unsupported.length ? { effects: r.effects, requirements: r.requirements } : null;
   }
   // ---- a comma list of independent instructions ----
   if (t.includes(', ') && !/["“(]/.test(t)) {
@@ -153,13 +164,17 @@ export function compileB124B(c, reqCount = 0, sourceName = 'This card', compile)
     if (parts.some(p => /\btarget\b/i.test(p))) return null;
     // "You may draw a card, and you gain 2 life." reaches this reader with "you may" already taken off the front: an imperative start followed by a part with its own subject is that case (which part is optional?), so it stays by hand
     if (!/^(?:you|each|that|they|target)\b/i.test(parts[0]) && parts.slice(1).some(p => /^(?:you|each|that|they|target)\b/i.test(p))) return null;
-    const whole = readOnly(compile, `${cap(t)}.`, sourceName);
-    if (whole.supported) return null;   // another reader already has it: leave it to that reader
+    if (others()) return null;   // another reader already has the whole clause
     const effects = [], requirements = [], binds = new Set();
     for (const p of parts) {
       const r = compile(`${cap(p)}.`, { sourceName });
       if (!r.supported || r.unsupported.length || !r.effects.length) return null;
       for (const q of r.requirements) { if (binds.has(q.bind)) return null; binds.add(q.bind); }
+      // a choice is made before anything resolves: after an instruction that changes cards (mill, create, sacrifice …) a later choice
+      // could not see what it made ("Mill three cards, then return a creature card from your graveyard"); only a discard after a draw is
+      // known to the requirement (plusDraw)
+      if (effects.length && r.requirements.some(q => q.kind !== 'discard-cards') && effects.some(e => !['life', 'scry', 'b124B-untap-lands'].includes(e.kind))) return null;
+      if (effects.length && r.requirements.some(q => q.kind === 'discard-cards') && effects.some(e => !['life', 'scry', 'draw', 'b124B-untap-lands'].includes(e.kind))) return null;
       effects.push(...r.effects); requirements.push(...r.requirements);
     }
     if (effects.some(e => e.kind === 'condition' || e.kind === 'may-pay' || e.kind === 'if-you-do' || e.kind === 'set-x')) return null;

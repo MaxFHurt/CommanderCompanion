@@ -250,4 +250,19 @@ section('damage to you for each, exact N targets, "have each opponent lose", "ea
   check('a "with a counter on it" with no kind still works as before', comp('Destroy all creatures with a counter on it.').supported);
 }
 
+section('"each of your opponents", the "for each player who was dealt damage" counts');
+{
+  const r = comp('Each of your opponents discards a card.');
+  const t = base(['simic', 'simic', 'simic']), a = mk(t, 1, 'hand', SC('A', 'Instant')), b = mk(t, 2, 'hand', SC('B', 'Instant'));
+  const dq = r.requirements.find(q => q.kind === 'discard-cards');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [dq.bind]: { [t.P(1).playerId]: [a.instanceId], [t.P(2).playerId]: [b.instanceId] } });
+  check('Everything Pizza: supported, as "each opponent"', r.supported && r.effects[0].scope === 'each-opponent', JSON.stringify(r.effects));
+  check('"protection from each of your opponents" is not turned into "each opponent"', !JSON.stringify(comp('Target creature gains protection from each of your opponents until end of turn.').effects).includes('each-opponent'));
+  const r2 = comp('Put a +1/+1 counter on this creature for each opponent who was dealt damage this turn.');
+  const t2 = base(['simic', 'simic', 'simic']), me = creature(t2, 0, 'Me', 'Creature — Bear', 1, 1);
+  applyEffects(t2.game, t2.P(1).playerId, comp('Test Card deals 2 damage to target opponent.').effects, { sourceId: null, target0: t2.P(2).playerId, onEvent: e => queueTriggers(t2.game, e) });
+  applyEffects(t2.game, t2.P(0).playerId, r2.effects, { sourceId: me.instanceId });
+  check('Furious Spinesplitter: one opponent was dealt damage, one counter', r2.supported && Number(me.counters?.['+1/+1'] || 0) === 1, JSON.stringify(me.counters));
+}
+
 done();

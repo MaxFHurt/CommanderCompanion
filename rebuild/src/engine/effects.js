@@ -21,7 +21,7 @@ import { QUICK_B120C, compileB120C } from './effects-b120C.js';   // b120C
 import { stripCycleTriggersB121B, compileMoreB121B, applyBounceToughB121B, applyAttachUpToB121B } from './effects-b121B.js';
 import { QUICK_B122C, compileB122C } from './effects-b122C.js';   // b122C
 import { QUICK_B123C, compileB123C, applyB123C } from './effects-b123C.js';   // b123C
-import { QUICK_B124B, compileB124B, applyB124B, compileSeqB124B } from './effects-b124B.js';   // b124B
+import { QUICK_B124B, compileB124B, applyB124B, compileSeqB124B, guardOnB124B } from './effects-b124B.js';   // b124B
 import { QUICK_B121C, compileB121C, compileWholeB121C } from './effects-b121C.js';   // b121C
 import { QUICK_B123B, compileB123B, applyB123B } from './effects-b123B.js';   // b123B
 import { compileB122A, condB122A, amountB122A, tokenRiderB122A, applyB122A } from './effects-b122A.js';   // b122A
@@ -3586,7 +3586,7 @@ let NO_PERMIT_B114 = false;   // set while a text is read again without the batc
 export function compileEffectText(text, opts = {}) {
   text = stripCycleTriggersB121B(text);   // b121B: "When you cycle this card, …" is read as its own trigger
   if (String(text).includes('¦')) return compileDieTableB118C(String(text), (t, o) => compileEffectText(t, { ...opts, ...o }));   // b118C: die-roll result table
-  const key = `${opts.sourceName || 'Effect'}\u0000${opts.allowGuidedFallback ? 1 : 0}\u0000${COMPILE_DEPTH > 0 ? 'n' : 't'}${NO_PERMIT_B114 ? 'p' : ''}\u0000${text}`;
+  const key = `${opts.sourceName || 'Effect'}\u0000${opts.allowGuidedFallback ? 1 : 0}\u0000${COMPILE_DEPTH > 0 ? 'n' : 't'}${NO_PERMIT_B114 ? 'p' : ''}${guardOnB124B() ? 'g' : ''}\u0000${text}`;
   let hit = COMPILE_CACHE.get(key);
   if (!hit) {
     hit = compileEffectTextUncached(text, opts);
