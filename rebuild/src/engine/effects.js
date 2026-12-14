@@ -3650,6 +3650,10 @@ export function compileEffectText(text, opts = {}) {
     // attached to nothing. A mass return to the battlefield that can include Auras stays by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'graveyard-zone-each' && e.to === 'battlefield' && /\benchantment|\bpermanent|^(?:b120B:)?card$/i.test(String(e.filter || ''))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 14 review: "Put three +1/+1 counters on target artifact you control. If it isn't a creature, it becomes a 0/0 Robot creature"
+    // (Does Machines): the condition read the target but "it becomes" bound the trigger's event card. The change follows the condition.
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.kind === 'animate' && e.bind === 'eventCard' && hit.effects[k - 1]?.kind === 'condition' && hit.effects[k - 1].test === 'b113-ref-is' && /^target\d+$/.test(String(hit.effects[k - 1].bind || ''))))
+      hit = { ...hit, effects: hit.effects.map((e, k) => (e.kind === 'animate' && e.bind === 'eventCard' && hit.effects[k - 1]?.kind === 'condition' && hit.effects[k - 1].test === 'b113-ref-is' && /^target\d+$/.test(String(hit.effects[k - 1].bind || '')) ? { ...e, bind: hit.effects[k - 1].bind } : e)) };
     // batch 10 review: "That spell's controller may draw a card" (Vex): the other player's choice was dropped (a forced draw); stays by
     // hand until it is asked of that player. ("may draw up to two cards at the beginning of the next turn's upkeep", Arcane Denial, asks
     // that player at the upkeep.)

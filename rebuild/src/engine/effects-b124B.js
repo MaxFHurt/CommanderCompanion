@@ -42,7 +42,7 @@ export function compileB124B(c, reqCount = 0, sourceName = 'This card', compile)
     const e = r.supported && !r.unsupported.length && r.effects.length === 1 && r.effects[0];
     if (!e || e.kind !== 'sacrifice-many' || e.filter !== 'creature') return null;
     const filter = types.join(' or ');
-    return { effects: [{ ...e, filter }], requirements: r.requirements.map(q => (q.bind === e.bind && q.filter ? { ...q, filter } : q)) };
+    return { effects: [{ ...e, filter }], requirements: r.requirements.map(q => (q.bind === e.bind && q.filter ? { ...q, filter, label: `Choose ${/^[aeiou]/.test(filter) ? 'an' : 'a'} ${filter} to sacrifice` } : q)) };   // batch 14 review: the label names every type
   }
   // ---- "Each player who controls <something> <draws N cards | creates a token | gains/loses N life>" ----
   if ((m = t.match(/^each player who controls (an? .+?) (draws? .+|creates? .+|gains? \w+ life|loses? \w+ life)$/i))) {
@@ -58,8 +58,9 @@ export function compileB124B(c, reqCount = 0, sourceName = 'This card', compile)
     if (youForm.effects.some(e => !['draw', 'create-token', 'life'].includes(e.kind) || (e.scope && e.scope !== 'you'))) return null;
     return { effects: [{ kind: 'b124B-each-controller', ...spec, effects: youForm.effects }], requirements: [] };
   }
-  // ---- "You untap up to six lands." ----
-  if ((m = t.match(/^(?:you )?untap up to (\w+) lands$/i)) && cnt(m[1]) != null) return { effects: [{ kind: 'b124B-untap-lands', amount: cnt(m[1]) }], requirements: [] };
+  // ---- "You untap up to six lands." (Time Spiral). batch 14 review: a plain "Untap up to N lands" keeps the older reading, where the
+  // player picks which lands (Peregrine Drake, Frantic Search); inside a comma list the untap is read this way (Pore Over the Pages). ----
+  if ((m = t.match(/^you untap up to (\w+) lands$/i)) && cnt(m[1]) != null) return { effects: [{ kind: 'b124B-untap-lands', amount: cnt(m[1]) }], requirements: [] };
   // ---- "each player loses a third of their life, rounded up" / "each opponent loses half their life, rounded down" ----
   if ((m = t.match(/^each (player|opponent) loses (half|a third) of their life, rounded (up|down)$/i)) || (m = t.match(/^each (player|opponent) loses (half) their life, rounded (up|down)$/i)))
     return { effects: [{ kind: 'b124B-life-fraction', scope: m[1].toLowerCase() === 'player' ? 'each-player' : 'each-opponent', denom: /half/i.test(m[2]) ? 2 : 3, up: /up/i.test(m[3]) }], requirements: [] };
@@ -167,7 +168,7 @@ export function compileB124B(c, reqCount = 0, sourceName = 'This card', compile)
     if (others()) return null;   // another reader already has the whole clause
     const effects = [], requirements = [], binds = new Set();
     for (const p of parts) {
-      const r = compile(`${cap(p)}.`, { sourceName });
+      const r = compile(/^untap up to \w+ lands$/i.test(p) ? `You ${p}.` : `${cap(p)}.`, { sourceName });
       if (!r.supported || r.unsupported.length || !r.effects.length) return null;
       for (const q of r.requirements) { if (binds.has(q.bind)) return null; binds.add(q.bind); }
       // a choice is made before anything resolves: after an instruction that changes cards (mill, create, sacrifice …) a later choice

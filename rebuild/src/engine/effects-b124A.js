@@ -205,7 +205,7 @@ export function applyB124A(game, controllerId, effect, bindings, notes, emit = (
       if (!p || !lib.length) { notes.push('There is no card to exile.'); bindings.b124Aexiled = null; return true; }
       const c = lib[0];
       moveCard(game, c.instanceId, 'exile', { onEvent: emit });
-      bindings.b124Aexiled = c.instanceId;
+      bindings.b124Aexiled = c.instanceId; bindings.lastMoved = [c.instanceId];   // batch 14 review: "If it's a land card" (Scrib Nibblers) reads the exiled card
       notes.push(`${nameOf(game, c)} is exiled from the top of ${p.displayName}'s library.`);
       return true;
     }

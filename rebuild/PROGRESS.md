@@ -5,6 +5,22 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 14 (14 Dec, branch claude/project-thread-049nky, not live)
+
+Three agents in parallel (src/engine/effects-b124A.js, -b124B.js, -b124C.js). Whole catalog: **25,627 → 25,735 automatic** (+108
+newly automatic, every one's compiled effects read; none sent back). New: colour changes until end of turn (Grand Architect,
+Scrapbasket), mass pumps and keyword grants over a described set (Barge In, Hazardous Conditions, Mouth of the Storm until your next
+turn), edicts with two or three types or a rider (Mire in Misery, Braids, Clip Wings, Exile into Darkness), "for each opponent who
+lost life / was dealt damage / drew two or more / you attacked" (Teysa, Smuggler's Share, Rose, Furious Spinesplitter), turn tallies
+(Tainted Sigil, Reaper's Scythe, Final Punishment, Blessed Reversal), life fractions (Dire Fleet Ravager, Betor, Scourge of the
+Skyclaves), excess-damage tokens (Hell to Pay, Goblin Negotiation, Lacerate Flesh), "each player who controls X" (Shatter the Sky,
+Fade from History, Depopulate), flash for a kind of spell (Quicken, Scout's Warning, Winding Canyons, Teferi, Time Raveler), "you lose
+N life unless" (Fathom Fleet Boarder, Reaver Drone, The Spot's Portal), untap up to N lands (Time Spiral), Leadership Vacuum, and
+new triggers (Psychogenic Probe, Termination Facilitator, Liliana's Talent, Tetsuko Umezawa, Death Tyrant, Brainstealer Dragon,
+Raggadragga, Mila). Review fixes: "it becomes a 0/0 Robot" after a target check changed the event card instead of the target
+(Does Machines); "If it's a land card" after exiling a library's top card never saw the card (Scrib Nibblers); a plain "Untap up to N lands" keeps the player's pick of lands (Peregrine Drake, Frantic Search); the edict choice names every type (Plaguecrafter). Tests b143-b145 and
+b118 "batch 14 review".
+
 ## Card rules long tail, Phase 14 batch 13 (14 Dec, branch claude/project-thread-049nky, not live)
 
 Three agents in parallel (src/engine/effects-b123A.js, -b123B.js, -b123C.js). Whole catalog: **25,520 → 25,627 automatic** (+115
@@ -412,7 +428,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 25,627 of 32,309 (about 79%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 13, branch, not live; live 1.0.6 has 25,520). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 25,735 of 32,309 (about 80%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 14, branch, not live; live 1.0.6 has 25,520). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

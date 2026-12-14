@@ -75,3 +75,5 @@ there (The Meep); an empty note before a delayed "that creature" means the choic
 Phase 14 batch 10 (13 Dec) review checks: a "set" reader must not take "the creature you control" (one chosen creature) as every
 creature; capitalised words are only types when they are real subtypes; a sentence with two targets getting different counters must
 compile both or stay by hand; read fxdiff for already-automatic cards that a broad new check empties (narrow it rather than lose them).
+
+Phase 14 batch 14 (14 Dec) review checks: an "it becomes …" right after a target check (b113-ref-is on targetN) changes that target, not the event card; a single exiled library card sets lastMoved so "If it's a land card" reads it; a plain "Untap up to N lands" keeps the player's pick (only "You untap …" and comma lists untap automatically). Modal cards print no lines in cardfx: probe each mode with compileEffectText.
