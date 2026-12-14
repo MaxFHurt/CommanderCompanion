@@ -10,6 +10,7 @@ import { castModes } from '../../src/game/casting.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { gatherRequirements } from '../../src/game/requirements.js';
 import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
 
 let uid = 0;
@@ -233,6 +234,92 @@ section('"that player loses the game" is that player (Vraska, Scheming Gorgon -1
   const b = triggerBindings(t.game, tr);
   applyEffects(t.game, t.P(0).playerId, comp('That player loses the game.').effects, { sourceId: a.instanceId, ...b });
   check('the damaged opponent loses, the controller does not', !!t.P(1).counters?.lostGame && !t.P(0).counters?.lostGame, JSON.stringify([t.P(0).counters?.lostGame, t.P(1).counters?.lostGame]));
+}
+
+section('"(You may) exile / sacrifice X. If you do, A. If you don\'t, B." (Masked Vandal, Master Skald, Aegis Sculptor, Entrails Feaster, Ravenous Vampire, Charnel Troll, Forsaken City)');
+// Gathers the choices the way the game does (asking the yes/no first, a pick only when it is needed) and then resolves the effects.
+function play(t, text, name, src, answers = {}, pre = {}) {
+  const r = comp(text, name), asked = [], bindings = { sourceId: src ? src.instanceId : null, ...pre };
+  const ask = (key, build) => {
+    const b = build(); asked.push(b.kind + ':' + (b.prompt || ''));
+    const a = Object.entries(answers).find(([k]) => b.kind === k || key.endsWith(k));
+    if (a) return typeof a[1] === 'function' ? a[1](b) : a[1];
+    if (b.kind === 'confirm') return true;
+    if (b.kind === 'choose-many') return b.options.slice(0, b.min).map(o => o.id);
+    return b.options[0].id;
+  };
+  gatherRequirements(t.game, { player: t.P(0), sourceName: name }, r.requirements, bindings, ask, 'k');
+  applyEffects(t.game, t.P(0).playerId, r.effects, bindings);
+  return { r, asked, bindings };
+}
+const gy = (t, i, name, type = 'Creature — Bear') => mk(t, i, 'graveyard', SC(name, type, '', { p: 1, t: 1 }));
+{
+  const text = 'You may exile a creature card from your graveyard. If you do, exile target artifact or enchantment an opponent controls.';
+  const t = base(); const vandal = mk(t, 0, 'battlefield', SC('Masked Vandal', 'Creature — Shapeshifter', '', { p: 1, t: 2 }));
+  const g1 = gy(t, 0, 'Dead Bear'), g2 = gy(t, 0, 'Dead Wolf'), land = gy(t, 0, 'Dead Land', 'Land');
+  const art = mk(t, 1, 'battlefield', SC('Relic', 'Artifact'));
+  const { asked } = play(t, text, 'Masked Vandal', vandal, { 'choose-many': b => [g2.instanceId], 'confirm': true }, { target0: art.instanceId });
+  check('Masked Vandal: the chosen creature card and the artifact are exiled, the land card stays', t.P(0).deck.exile.includes(g2) && !t.P(0).deck.graveyard.includes(g2) && t.P(0).deck.graveyard.includes(g1) && t.P(0).deck.graveyard.includes(land) && t.P(1).deck.exile.includes(art), asked.join(' | '));
+  const t2 = base(); const v2 = mk(t2, 0, 'battlefield', SC('Masked Vandal', 'Creature — Shapeshifter', '', { p: 1, t: 2 }));
+  const h1 = gy(t2, 0, 'Dead Bear'), art2 = mk(t2, 1, 'battlefield', SC('Relic', 'Artifact'));
+  const r2 = play(t2, text, 'Masked Vandal', v2, { confirm: false }, { target0: art2.instanceId });
+  check('answering no: nothing exiled, no pick asked, the artifact stays', t2.P(0).deck.graveyard.includes(h1) && t2.P(1).deck.battlefield.includes(art2) && !r2.asked.some(a => /^choose-many/.test(a)), r2.asked.join(' | '));
+  const t3 = base(); const v3 = mk(t3, 0, 'battlefield', SC('Masked Vandal', 'Creature — Shapeshifter', '', { p: 1, t: 2 })); const art3 = mk(t3, 1, 'battlefield', SC('Relic', 'Artifact'));
+  play(t3, text, 'Masked Vandal', v3, {}, { target0: art3.instanceId });
+  check('no creature card in the graveyard: "If you do" is false, the artifact stays', t3.P(1).deck.battlefield.includes(art3));
+}
+{
+  const text = 'Exile a creature card from your graveyard. If you do, put a +1/+1 counter on this creature. Otherwise, sacrifice it.';
+  const t = base(); const troll = mk(t, 0, 'battlefield', SC('Charnel Troll', 'Creature — Troll', '', { p: 3, t: 3 }));
+  const g = gy(t, 0, 'Dead Bear'); const asked = play(t, text, 'Charnel Troll', troll).asked;
+  check('Charnel Troll: one creature card is exiled with no question, +1/+1 counter, not sacrificed', t.P(0).deck.exile.includes(g) && troll.counters?.['+1/+1'] === 1 && bf(t, 0).includes(troll) && asked.length === 0, asked.join(' | '));
+  play(t, text, 'Charnel Troll', troll);
+  check('no creature card left: the Troll is sacrificed', !bf(t, 0).includes(troll) && t.P(0).deck.graveyard.includes(troll));
+}
+{
+  const text = 'You may exile a creature card from a graveyard. If you do, put a +1/+1 counter on this creature. If you don\'t, tap this creature.';
+  const t = base(); const f = mk(t, 0, 'battlefield', SC('Entrails Feaster', 'Creature — Zombie Cat', '', { p: 1, t: 1 }));
+  const og = gy(t, 1, 'Their Bear');
+  play(t, text, 'Entrails Feaster', f);
+  check('Entrails Feaster: exiles from an opponent\'s graveyard, +1/+1 counter, stays untapped', t.P(1).deck.exile.includes(og) && f.counters?.['+1/+1'] === 1 && !f.tapped);
+  const t2 = base(); const f2 = mk(t2, 0, 'battlefield', SC('Entrails Feaster', 'Creature — Zombie Cat', '', { p: 1, t: 1 })); const og2 = gy(t2, 1, 'Their Bear');
+  play(t2, text, 'Entrails Feaster', f2, { confirm: false });
+  check('declining: the card stays, no counter, the Feaster is tapped', t2.P(1).deck.graveyard.includes(og2) && !f2.counters?.['+1/+1'] && f2.tapped === true);
+  const t3 = base(); const f3 = mk(t3, 0, 'battlefield', SC('Entrails Feaster', 'Creature — Zombie Cat', '', { p: 1, t: 1 }));
+  play(t3, text, 'Entrails Feaster', f3);
+  check('saying yes with no creature card anywhere: nothing exiled, so it is tapped', f3.tapped === true && !f3.counters?.['+1/+1']);
+}
+{
+  const text = 'You may exile two cards from your graveyard. If you do, put a +1/+1 counter on this creature.';
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Aegis Sculptor', 'Creature — Bird Wizard', '', { p: 2, t: 2 }));
+  gy(t, 0, 'One', 'Instant');
+  play(t, text, 'Aegis Sculptor', a);
+  check('Aegis Sculptor: only one card in the graveyard, nothing exiled and no counter', t.P(0).deck.exile.length === 0 && !a.counters?.['+1/+1']);
+  gy(t, 0, 'Two', 'Instant'); gy(t, 0, 'Three', 'Instant');
+  play(t, text, 'Aegis Sculptor', a, { 'choose-many': b => b.options.slice(0, 2).map(o => o.id) });
+  check('with three cards: two exiled, one counter', t.P(0).deck.exile.length === 2 && t.P(0).deck.graveyard.length === 1 && a.counters?.['+1/+1'] === 1);
+}
+{
+  const text = 'You may sacrifice a nonartifact creature. If you do, put a +1/+1 counter on this creature. If you don\'t, tap this creature.';
+  const t = base(); const v = mk(t, 0, 'battlefield', SC('Ravenous Vampire', 'Creature — Vampire', '', { p: 4, t: 4 }));
+  const gol = mk(t, 0, 'battlefield', SC('Golem', 'Artifact Creature — Golem', '', { p: 1, t: 1 }));
+  play(t, text, 'Ravenous Vampire', v, {}, {});
+  check('Ravenous Vampire: the Golem is an artifact creature, so only the Vampire itself is legal (it sacrifices itself)', !bf(t, 0).includes(v) && bf(t, 0).includes(gol));
+  const t2 = base(); const v2 = mk(t2, 0, 'battlefield', SC('Ravenous Vampire', 'Creature — Vampire', '', { p: 4, t: 4 })); const bear = mk(t2, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  play(t2, text, 'Ravenous Vampire', v2, { 'choose-many': b => [bear.instanceId] });
+  check('with a Bear to give: the Bear is sacrificed, +1/+1 counter, untapped', !bf(t2, 0).includes(bear) && v2.counters?.['+1/+1'] === 1 && !v2.tapped);
+  const t3 = base(); const v3 = mk(t3, 0, 'battlefield', SC('Ravenous Vampire', 'Creature — Vampire', '', { p: 4, t: 4 })); const bear3 = mk(t3, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  play(t3, text, 'Ravenous Vampire', v3, { confirm: false });
+  check('declining: the Bear lives, no counter, the Vampire is tapped', bf(t3, 0).includes(bear3) && !v3.counters?.['+1/+1'] && v3.tapped === true);
+}
+{
+  const text = 'You may exile a card from your hand. If you do, untap this land.';
+  const t = base(); const city = mk(t, 0, 'battlefield', SC('Forsaken City', 'Land')); city.tapped = true;
+  const h = mk(t, 0, 'hand', SC('Spare', 'Sorcery'));
+  const r = play(t, text, 'Forsaken City', city, { confirm: false });
+  check('Forsaken City: no -> the card is kept and the land stays tapped', t.P(0).deck.hand.includes(h) && city.tapped === true);
+  play(t, text, 'Forsaken City', city, { 'choose-many': b => [h.instanceId] });
+  check('yes -> that card is exiled from hand and the land untaps', t.P(0).deck.exile.includes(h) && !t.P(0).deck.hand.includes(h) && !city.tapped);
 }
 
 done();

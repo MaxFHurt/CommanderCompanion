@@ -8,33 +8,40 @@
 //    off again if no damage was dealt (prevented, or the target was a player).
 //  - Keywords and a quoted triggered ability granted together: 'Until end of turn, target creature gains trample and "Whenever this
 //    creature deals combat damage to a player, draw a card."' (optionally with a pump in front): Hunter's Prowess, Pain 101, Strength of Will ...
-import { numberFromText, compileEffectText, locateCardInGame, definitionFor } from './effects.js';
+import { numberFromText, compileEffectText, locateCardInGame, definitionFor, moveCard } from './effects.js';
+import { cardFitsWords } from './effects-catalog.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const realType = w => CREATURE_TYPES.some(x => x.toLowerCase() === String(w).toLowerCase());
 const ARTIFACT_SUBTYPES = /^(?:Blood|Food|Treasure|Clue|Map|Gold|Powerstone|Junk)$/;
 
-export const QUICK_B123A = /^(?:sacrifice (?:a|an) (?:nontoken creature|non-[A-Za-z]+ creature|[A-Za-z]+ token)\.?$|target creature you control deals damage equal to twice its power to target creature (?:an opponent controls|you don'?t control)\.?$)/i;
+/** "nontoken creature", "nonartifact creature", "non-Demon creature", "Blood token" (and, with plain, "creature" ...): { filter, label } or null. */
+function sacSpecB123A(w, plain) {
+  let m;
+  if (/^nontoken creature$/i.test(w)) return { filter: 'creature|nontoken', label: 'nontoken creature' };
+  if (/^nonartifact creature$/i.test(w)) return { filter: 'creature|non:artifact', label: 'nonartifact creature' };
+  if ((m = w.match(/^non-([A-Za-z]+) creature$/i))) return realType(m[1]) ? { filter: `creature|nonsub:${m[1].toLowerCase()}`, label: `non-${m[1]} creature` } : null;   // a capitalised word is a type only if it is a real subtype
+  if ((m = w.match(/^([A-Za-z]+) token$/i))) {
+    const x = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase();
+    return ARTIFACT_SUBTYPES.test(x) ? { filter: `permanent|token|subtype:${x}`, label: `${x} token` } : null;
+  }
+  if (plain && (m = w.match(/^(creature|artifact|enchantment|land|permanent)$/i))) return { filter: m[1].toLowerCase(), label: m[1].toLowerCase() };
+  return null;
+}
+
+export const QUICK_B123A = /^(?:sacrifice (?:a|an) (?:nontoken creature|nonartifact creature|non-[A-Za-z]+ creature|[A-Za-z]+ token)\.?$|target creature you control deals damage equal to twice its power to target creature (?:an opponent controls|you don'?t control)\.?$)/i;
 
 export function compileB123A(c, reqCount = 0, sourceName = 'This card') {
   const t = String(c || '').trim();
   let m;
   // A filtered sacrifice.
-  if ((m = t.match(/^Sacrifice (?:a|an) (nontoken creature|non-([A-Za-z]+) creature|([A-Za-z]+) token)\.?$/i))) {
-    let filter, label;
-    if (/^nontoken/i.test(m[1])) { filter = 'creature|nontoken'; label = 'nontoken creature'; }
-    else if (m[2]) {
-      if (!realType(m[2])) return null;   // a capitalised word is a type only if it is a real subtype
-      filter = `creature|nonsub:${m[2].toLowerCase()}`; label = `non-${m[2]} creature`;
-    } else {
-      const w = m[3][0].toUpperCase() + m[3].slice(1).toLowerCase();
-      if (!ARTIFACT_SUBTYPES.test(w)) return null;
-      filter = `permanent|token|subtype:${w}`; label = `${w} token`;
-    }
+  if ((m = t.match(/^Sacrifice (?:a|an) (.+?)\.?$/i))) {
+    const spec = sacSpecB123A(m[1], false);
+    if (!spec) return null;
     const bind = `cards${reqCount}`;
     return {
-      effects: [{ kind: 'sacrifice-many', scope: 'you', amount: 1, filter, bind, requireDone: true }],
-      requirements: [{ kind: 'card-selection', bind, scope: 'you', filter, amount: 1, label: `Choose a ${label} to sacrifice` }]
+      effects: [{ kind: 'sacrifice-many', scope: 'you', amount: 1, filter: spec.filter, bind, requireDone: true }],
+      requirements: [{ kind: 'card-selection', bind, scope: 'you', filter: spec.filter, amount: 1, label: `Choose a ${spec.label} to sacrifice` }]
     };
   }
   // "Target creature you control deals damage equal to twice its power to target creature an opponent controls."
@@ -77,6 +84,7 @@ export function compileSeqB123A(clauses, i, parts = [], sourceName = 'This card'
     prev.effects.splice(at, 0, { kind: 'b123A-noregen-pre', bind: dmg[0].bind });
     return { part: { effects: [{ kind: 'b123A-noregen-post', bind: dmg[0].bind }], requirements: [], unsupported: [] }, consumed: 1 };
   }
+  { const ps = compilePickSeqB123A(clauses, i, parts, sourceName); if (ps) return ps; }
   // Keywords and a quoted triggered ability.
   if ((m = c0.match(GRANT_RX)) && (m[1] || m[6])) {
     const quotes = [...m[5].matchAll(/"([^"]+)"/g)].map(x => x[1]);
@@ -95,8 +103,92 @@ export function compileSeqB123A(clauses, i, parts = [], sourceName = 'This card'
   return null;
 }
 
+
+// ---- "(You may) exile/sacrifice <something>. If you do, A. If you don't, B." ----
+const CNT = { a: 1, an: 1, one: 1, two: 2, three: 3 };
+const PICK_TYPES = /^(?:creature|artifact|enchantment|land|instant|sorcery|planeswalker|instant or sorcery)?\s*$/i;
+const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+const NO_PRONOUN = /\b(?:it|its|that|those|them|they|their)\b/i;
+
+function compilePickSeqB123A(clauses, i, parts, sourceName) {
+  const c0 = String(clauses[i] || '').replace(/\([^()]*\)/g, '').replace(/\s+/g, ' ').trim();
+  const c1 = String(clauses[i + 1] || '').replace(/\([^()]*\)/g, '').replace(/\s+/g, ' ').trim();
+  const c2 = String(clauses[i + 2] || '').replace(/\([^()]*\)/g, '').replace(/\s+/g, ' ').trim();
+  let m;
+  const doM = c1.match(/^If you do, (.+?)\.?$/i);
+  if (!doM) return null;
+  const elseM = c2.match(/^(?:If you don't|If you do not|Otherwise), (.+?)\.?$/i);
+  let pick = null, may = false;
+  if ((m = c0.match(/^(you may )?exile (a|an|one|two|three) ([a-z ]*?)cards? from (your graveyard|a graveyard|your hand)\.?$/i)) && PICK_TYPES.test(m[3])) {
+    const zone = /hand/i.test(m[4]) ? 'hand' : /^a graveyard/i.test(m[4]) ? 'graveyard-any' : 'graveyard-own';
+    may = !!m[1];
+    pick = { type: 'exile', zone, count: CNT[m[2].toLowerCase()], filter: m[3].trim().toLowerCase() };
+  } else if ((m = c0.match(/^(you may )?sacrifice (?:a|an) (.+?)\.?$/i)) && elseM) {   // without an "If you don't" the older readings take it
+    const spec = sacSpecB123A(m[2], true);
+    if (spec) { may = !!m[1]; pick = { type: 'sacrifice', spec }; }
+  }
+  if (!pick) return null;
+  // The two outcomes. Neither may use a pronoun for the card that was picked ("that card"); "sacrifice it" is this creature.
+  const read = (text, allowIt) => {
+    const t = allowIt && /^sacrifice it$/i.test(text) ? 'sacrifice this creature' : text;
+    if (NO_PRONOUN.test(t)) return null;
+    const r = compileEffectText(cap(t) + '.', { sourceName });
+    return r.supported && !r.unsupported.length && r.effects.length ? r : null;
+  };
+  const A = read(doM[1], false);
+  if (!A) return null;
+  const B = elseM ? read(elseM[1], true) : null;
+  if (elseM && !B) return null;
+  const taken = new Set(parts.flatMap(p => (p.requirements || []).map(q => q.bind)));
+  if ([...A.requirements, ...(B ? B.requirements : [])].some(q => taken.has(q.bind))) return null;
+  if (B && B.requirements.length) return null;
+  const k = parts.reduce((n, p) => n + (p.requirements || []).length, 0);
+  const mayBind = may ? `b123Amay${k}` : null, bind = `b123Apick${k}`;
+  const requirements = [], effects = [];
+  if (may) requirements.push({ kind: 'yes-no', bind: mayBind, label: `${pick.type === 'exile' ? `exile ${pick.count === 1 ? 'a' : pick.count} ${pick.filter ? pick.filter + ' ' : ''}card${pick.count === 1 ? '' : 's'}` : `sacrifice a ${pick.spec.label}`}?` });
+  const onlyIf = may ? { test: 'chosen', bind: mayBind } : null;
+  effects.push({ kind: 'b123A-start', mayBind });
+  if (may) effects.push({ kind: 'condition', test: 'chosen', bind: mayBind, skip: 1 });
+  if (pick.type === 'exile') {
+    requirements.push({ kind: 'b123A-pick', bind, zone: pick.zone, count: pick.count, filter: pick.filter, label: `${pick.count === 1 ? 'a' : pick.count} ${pick.filter ? pick.filter + ' ' : ''}card${pick.count === 1 ? '' : 's'} ${pick.zone === 'hand' ? 'from your hand' : pick.zone === 'graveyard-any' ? 'from a graveyard' : 'from your graveyard'} to exile`, ...(onlyIf ? { onlyIf } : {}) });
+    effects.push({ kind: 'b123A-exile-pick', bind, zone: pick.zone, count: pick.count });
+  } else {
+    requirements.push({ kind: 'card-selection', bind, scope: 'you', filter: pick.spec.filter, amount: 1, label: `Choose a ${pick.spec.label} to sacrifice`, ...(onlyIf ? { onlyIf } : {}) });
+    effects.push({ kind: 'sacrifice-many', scope: 'you', amount: 1, filter: pick.spec.filter, bind, requireDone: true });
+  }
+  effects.push({ kind: 'condition', test: 'done', skip: A.effects.length }, ...A.effects);
+  requirements.push(...A.requirements);
+  if (B) effects.push({ kind: 'condition', test: 'b120B-notdone', skip: B.effects.length }, ...B.effects);
+  return { part: { effects, requirements, unsupported: [] }, consumed: elseM ? 3 : 2 };
+}
+
+export function gatherB123A(game, ctx, req, bindings, ask, key, title, base, util) {
+  if (req.kind !== 'b123A-pick') return false;
+  const { player } = ctx;
+  const own = (player.deck.graveyard || []).map(c => ({ c, owner: player }));
+  const rows = (req.zone === 'hand' ? (player.deck.hand || []).map(c => ({ c, owner: player }))
+    : req.zone === 'graveyard-any' ? (game.players || []).flatMap(q => (q.deck.graveyard || []).map(c => ({ c, owner: q })))
+    : own).filter(r => r.c.instanceId !== bindings.sourceId && (!req.filter || cardFitsWords(util.defOf(game, r.c), req.filter)));
+  const need = req.count;
+  if (rows.length < need) { bindings[req.bind] = []; return true; }
+  bindings[req.bind] = rows.length === need ? rows.map(r => r.c.instanceId)
+    : ask(key, () => ({ ...base, cancellable: false, kind: 'choose-many', ...(req.zone === 'hand' ? { private: true } : {}), title, prompt: `Choose ${req.label}.`,
+      options: rows.map(r => util.cardOption(game, r.c, r.owner, req.zone === 'graveyard-any' ? `${r.owner.displayName}'s graveyard — ${util.defOf(game, r.c)?.typeLine || ''}` : util.defOf(game, r.c)?.typeLine || '')), min: need, max: need }));
+  return true;
+}
+
 // ---- apply ----
-export function applyB123A(game, controllerId, effect, bindings, notes) {
+export function applyB123A(game, controllerId, effect, bindings, notes, emit = null) {
+  if (effect.kind === 'b123A-start') { bindings.__notDone = !!effect.mayBind && bindings[effect.mayBind] !== true; return true; }
+  if (effect.kind === 'b123A-exile-pick') {
+    const ids = [].concat(bindings[effect.bind] || []);
+    const hits = ids.map(id => locateCardInGame(game, id));
+    const wanted = effect.zone === 'hand' ? 'hand' : 'graveyard';
+    const owners = hits.map(h => h && h.zone === wanted && (effect.zone === 'graveyard-any' || h.player?.playerId === controllerId));
+    if (ids.length !== effect.count || !owners.every(Boolean)) { bindings.__notDone = true; notes.push('Nothing was exiled.'); return true; }
+    for (const h of hits) { moveCard(game, h.card.instanceId, 'exile', { onEvent: emit }); notes.push(`${definitionFor(game, h.card)?.name || 'A card'} is exiled.`); }
+    return true;
+  }
   if (effect.kind === 'b123A-noregen-pre') {
     const hit = locateCardInGame(game, bindings[effect.bind] || effect.bind);
     if (!hit || hit.zone !== 'battlefield' || !/\bCreature\b/.test(definitionFor(game, hit.card)?.typeLine || '')) { bindings.__noregenB123A = null; return true; }

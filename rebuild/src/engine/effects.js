@@ -931,7 +931,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (effect.kind === 'b121B-attach-up-to') { applyAttachUpToB121B(game, controllerId, effect, bindings, notes, applyEffects); continue; }   // b121B
     if (effect.kind === 'b121B-bounce-tough') { applyBounceToughB121B(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }   // b121B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b122A-') && effect.kind !== 'b122A-count') { applyB122A(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b122A
-    if (typeof effect.kind === 'string' && effect.kind.startsWith('b123A-')) { applyB123A(game, controllerId, effect, bindings, notes); continue; }   // b123A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b123A-')) { applyB123A(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b123A
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
