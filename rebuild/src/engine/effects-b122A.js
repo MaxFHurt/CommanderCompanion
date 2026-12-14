@@ -10,6 +10,7 @@
 //    'It has trample, haste, and "At the beginning of the end step, sacrifice this token."' (Sparkspitter, Rite of the Raging Storm).
 import { numberFromText, compileEffectText, cardMatchesFilter, locateCardInGame, definitionFor, setTapped } from './effects.js';
 import { effectivePower, effectiveToughness, lifeFixed } from './combat.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const esc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const nv = w => (/^x$/i.test(w) ? 'X' : numberFromText(String(w).toLowerCase()));
@@ -26,6 +27,7 @@ function countPhraseB122A(p, theyBind) {
   }
   return null;
 }
+const realType = w => CREATURE_TYPES.some(x => x.toLowerCase() === String(w).toLowerCase());
 const single = (r, kind) => r && r.supported && !r.requirements.length && !r.unsupported.length && r.effects.length === 1 && r.effects[0].kind === kind ? r.effects[0] : null;
 
 export function compileB122A(c, reqCount = 0, sourceName = 'This card') {
@@ -87,6 +89,26 @@ export function compileB122A(c, reqCount = 0, sourceName = 'This card') {
   // Aether Snap: "Remove all counters from all permanents and exile all tokens."
   if (/^remove all counters from all permanents and exile all tokens$/i.test(t))
     return { effects: [{ kind: 'b122A-clear-counters-all' }, { kind: 'zone-each', scope: 'all', filter: 'permanent|token', to: 'exile' }], requirements: [] };
+  // Elvish Dreadlord: "non-Elf creatures get -3/-3 until end of turn"
+  if ((m = t.match(/^non-([A-Za-z]+) creatures get ([+-]\d+)\/([+-]\d+) until end of turn$/i)) && realType(m[1]))
+    return { effects: [{ kind: 'pump-each', scope: 'all', filter: `creature|nonsub:${m[1].toLowerCase()}`, power: Number(m[2]), toughness: Number(m[3]), expires: 'cleanup' }], requirements: [] };
+  // Cavalry Pegasus: "each attacking Human gains flying until end of turn"; Suki: "Attacking Warriors you control gain double strike until end of turn"
+  if ((m = t.match(/^(?:each attacking ([A-Za-z]+)|attacking ([A-Za-z]+?)s? you control) gains? (flying|double strike|first strike|trample|menace|vigilance|lifelink|deathtouch|haste|indestructible) until end of turn$/i)) && realType(m[1] || m[2]))
+    return { effects: [{ kind: 'grant-keyword-each', scope: m[1] ? 'all' : 'you', filter: `creature|attacking|subtype:${(m[1] || m[2]).toLowerCase()}`, keyword: m[3].toLowerCase(), expires: 'cleanup' }], requirements: [] };
+  // Double Trouble: "Double the power of each creature you control until end of turn"
+  if (/^double the power of each creature you control until end of turn$/i.test(t)) return { effects: [{ kind: 'b122A-double-power-each' }], requirements: [] };
+  // Thundercloud Shaman: "it deals damage equal to the number of Giants you control to each non-Giant creature"
+  if ((m = t.match(/^it deals damage equal to the number of ([A-Za-z]+?)s you control to each non-([A-Za-z]+) creature$/i)) && m[1].toLowerCase() === m[2].toLowerCase() && realType(m[1]))
+    return { effects: [{ kind: 'damage-each', amount: { kind: 'count', zone: 'battlefield', filter: `permanent|subtype:${m[1].toLowerCase()}` }, filter: `creature|nonsub:${m[1].toLowerCase()}`, creatures: 'all', players: null, sourceName }], requirements: [] };
+  // End Hostilities: "Destroy all creatures and all permanents attached to creatures" (all at once)
+  if (/^destroy all creatures and all permanents attached to creatures$/i.test(t))
+    return { effects: [{ kind: 'zone-each', scope: 'all', filter: 'permanent|b122a-creature-or-attached', to: 'graveyard', destroy: true }], requirements: [] };
+  // Retract: "Return all artifacts you control to their owner's hand"
+  if ((m = t.match(/^return all (artifacts|enchantments|lands) you control to their owner'?s hand$/i)))
+    return { effects: [{ kind: 'zone-each', scope: 'you', filter: TYPES[m[1].toLowerCase()], to: 'hand' }], requirements: [] };
+  // Pest Control: "Destroy all nonland permanents with mana value 1 or less"
+  if ((m = t.match(/^destroy all nonland permanents with mana value (\d+) or less$/i)))
+    return { effects: [{ kind: 'zone-each', scope: 'all', filter: 'nonland permanent', to: 'graveyard', destroy: true, maxManaValue: Number(m[1]) }], requirements: [] };
   // "Sacrifice this token." (the end-step trigger a token carries: Spark Elemental, Lightning Rager)
   if (/^sacrifice this token$/i.test(t)) return { effects: [{ kind: 'sacrifice', bind: 'sourceId' }], requirements: [] };
   // "Destroy all other permanents except for lands and tokens" (Elspeth Tirel)
@@ -104,6 +126,11 @@ export function condB122A(game, card, d, c, hasKeyword) {
   if ((m = c.match(/^b122a-(power|toughness)(>=|<=)(\d+)$/))) {
     const v = Number(m[1] === 'power' ? effectivePower(card, d, game) : effectiveToughness(card, d, game));
     return m[2] === '>=' ? v >= Number(m[3]) : v <= Number(m[3]);
+  }
+  if (c === 'b122a-creature-or-attached') {
+    if (/\bCreature\b/.test(d?.typeLine || '')) return true;
+    const host = card.attachedTo ? locateCardInGame(game, card.attachedTo) : null;
+    return !!host && host.zone === 'battlefield' && /\bCreature\b/.test(definitionFor(game, host.card)?.typeLine || '');
   }
   if ((m = c.match(/^b122a-nokwpw:([a-z ]+)$/))) return /\bPlaneswalker\b/.test(d?.typeLine || '') || !hasKeyword(card, d, m[1]);
   return false;
@@ -159,6 +186,13 @@ export function applyB122A(game, controllerId, effect, bindings, notes, emit) {
       notes.push(`${p.displayName} loses ${effect.amount} life.`);
       emit({ type: 'life-lost', playerId: p.playerId, amount: effect.amount, controllerId, sourceId: bindings.sourceId || null });
     }
+  } else if (effect.kind === 'b122A-double-power-each') {
+    for (const c of game.players.find(p => p.playerId === controllerId)?.deck?.battlefield || []) {
+      const d = definitionFor(game, c);
+      if (!/\bCreature\b/.test(d?.typeLine || '')) continue;
+      c.temporaryEffects = [...(c.temporaryEffects || []), { kind: 'pt', power: effectivePower(c, d, game), toughness: 0, expires: 'cleanup' }];
+    }
+    notes.push('Each creature you control doubles its power until end of turn.');
   } else if (effect.kind === 'b122A-clear-counters-all') {
     for (const p of game.players || []) for (const c of p.deck?.battlefield || []) {
       for (const [counter, amount] of Object.entries(c.counters || {})) if (Number(amount) > 0) emit({ type: 'counter-removed', sourceId: c.instanceId, controllerId, counter, amount: Number(amount) });

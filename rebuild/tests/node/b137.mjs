@@ -211,4 +211,49 @@ section('tapped and attacking for each; doubling a target; Aether Snap');
   check('Aether Snap: no counters left anywhere, the token is gone, real cards stay', !Object.values(a.counters).some(n => n > 0) && !Object.values(b.counters).some(n => n > 0) && !named(t, 0, 'Soldier').length && bf(t, 0).includes(a) && bf(t, 1).includes(b));
 }
 
+section('sweeps and group pumps: non-Elves, attacking Humans, doubling power, Giants, attached permanents, artifacts, mana value');
+{ // Elvish Dreadlord
+  const t = base(); const elf = mk(t, 0, 'battlefield', SC('Elf', 'Creature — Elf Warrior', '', { p: 4, t: 4 })), bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 4, t: 4 })), ling = mk(t, 1, 'battlefield', SC('Shapeshifter', 'Creature — Shapeshifter', 'Changeling', { p: 4, t: 4 }));
+  run(t, 'non-Elf creatures get -3/-3 until end of turn.');
+  const pw = c => effectivePower(c, t.game.cardDefinitions[c.definitionId], t.game);
+  check('the Elf stays 4, the Bear is 1, the Changeling (an Elf) stays 4', pw(elf) === 4 && pw(bear) === 1 && pw(ling) === 4, `${pw(elf)} ${pw(bear)} ${pw(ling)}`);
+}
+{ // Cavalry Pegasus / Suki
+  const t = base(); const h = mk(t, 0, 'battlefield', SC('Human A', 'Creature — Human Soldier', '', { p: 1, t: 1 })), o = mk(t, 0, 'battlefield', SC('Orc B', 'Creature — Orc', '', { p: 1, t: 1 })), h2 = mk(t, 0, 'battlefield', SC('Human Idle', 'Creature — Human Soldier', '', { p: 1, t: 1 })), w = mk(t, 0, 'battlefield', SC('Warrior', 'Creature — Human Warrior', '', { p: 1, t: 1 })), w2 = mk(t, 1, 'battlefield', SC('Their Warrior', 'Creature — Human Warrior', '', { p: 1, t: 1 }));
+  t.game.combatState = { attackers: [h, o, w, w2].map(c => ({ instanceId: c.instanceId, defenderId: t.P(1).playerId })), blocks: {} };
+  const has = (c, k) => hasKeyword(c, t.game.cardDefinitions[c.definitionId], k);
+  run(t, 'each attacking Human gains flying until end of turn.');
+  check('Cavalry Pegasus: attacking Humans fly; the Orc and the idle Human do not', has(h, 'flying') && has(w, 'flying') && !has(o, 'flying') && !has(h2, 'flying'));
+  run(t, 'Attacking Warriors you control gain double strike until end of turn.');
+  check('Suki: my attacking Warrior has double strike; the other Human and their Warrior do not', has(w, 'double strike') && !has(h, 'double strike') && !has(w2, 'double strike'));
+}
+{ // Double Trouble
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 3, t: 2 })), b = mk(t, 1, 'battlefield', SC('B', 'Creature — Bear', '', { p: 5, t: 5 }));
+  run(t, 'Double the power of each creature you control until end of turn.');
+  const d = c => t.game.cardDefinitions[c.definitionId];
+  check('my 3/2 is 6/2; their 5/5 is unchanged', effectivePower(a, d(a), t.game) === 6 && effectiveToughness(a, d(a), t.game) === 2 && effectivePower(b, d(b), t.game) === 5);
+}
+{ // Thundercloud Shaman
+  const t = base(); const sh = mk(t, 0, 'battlefield', SC('Shaman', 'Creature — Giant Shaman', '', { p: 4, t: 4 })), g2 = mk(t, 1, 'battlefield', SC('Their Giant', 'Creature — Giant', '', { p: 2, t: 9 })), bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 9 })), g3 = mk(t, 0, 'battlefield', SC('My Giant', 'Creature — Giant', '', { p: 2, t: 9 }));
+  run(t, 'it deals damage equal to the number of Giants you control to each non-Giant creature.', { sourceId: sh.instanceId });
+  check('2 Giants of mine: the Bear takes 2; no Giant takes damage', Number(bear.damageMarked || 0) === 2 && !Number(g2.damageMarked || 0) && !Number(sh.damageMarked || 0) && !Number(g3.damageMarked || 0), `${bear.damageMarked} ${g2.damageMarked} ${sh.damageMarked}`);
+}
+{ // End Hostilities: creatures and what is attached to them, nothing else
+  const t = base(); const bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), aura = mk(t, 1, 'battlefield', SC('Aura', 'Enchantment — Aura')), sword = mk(t, 1, 'battlefield', SC('Sword', 'Artifact — Equipment')), loose = mk(t, 1, 'battlefield', SC('Loose Rock', 'Artifact')), ench = mk(t, 1, 'battlefield', SC('Charm', 'Enchantment')), land = mk(t, 1, 'battlefield', SC('Forest', 'Basic Land — Forest'));
+  aura.attachedTo = bear.instanceId; sword.attachedTo = bear.instanceId;
+  run(t, 'Destroy all creatures and all permanents attached to creatures.');
+  const alive = c => bf(t, 0).includes(c) || bf(t, 1).includes(c);
+  check('the Bear, the Aura and the Equipment go', !alive(bear) && !alive(aura) && !alive(sword));
+  check('an unattached artifact, an enchantment and a land stay', alive(loose) && alive(ench) && alive(land));
+}
+{ // Retract / Pest Control
+  const t = base(); const mine = mk(t, 0, 'battlefield', SC('My Rock', 'Artifact')), theirs = mk(t, 1, 'battlefield', SC('Their Rock', 'Artifact')), bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  run(t, "Return all artifacts you control to their owner's hand.");
+  check('Retract: my artifact returns to hand, theirs and my creature stay', !bf(t, 0).includes(mine) && t.P(0).deck.hand.includes(mine) && bf(t, 1).includes(theirs) && bf(t, 0).includes(bear));
+  const t2 = base(); const cheap = mk(t2, 0, 'battlefield', SC('Cheap', 'Artifact')), dear = mk(t2, 1, 'battlefield', SC('Dear', 'Artifact Creature — Golem', '', { p: 2, t: 2 })), land = mk(t2, 1, 'battlefield', SC('Forest', 'Basic Land — Forest'));
+  t2.game.cardDefinitions[dear.definitionId].manaValue = 3; t2.game.cardDefinitions[dear.definitionId].cmc = 3;
+  run(t2, 'Destroy all nonland permanents with mana value 1 or less.');
+  check('Pest Control: the cheap artifact dies, the 3-drop and the land stay', !bf(t2, 0).includes(cheap) && bf(t2, 1).includes(dear) && bf(t2, 1).includes(land));
+}
+
 done();
