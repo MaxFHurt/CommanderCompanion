@@ -8,7 +8,7 @@
 //    off again if no damage was dealt (prevented, or the target was a player).
 //  - Keywords and a quoted triggered ability granted together: 'Until end of turn, target creature gains trample and "Whenever this
 //    creature deals combat damage to a player, draw a card."' (optionally with a pump in front): Hunter's Prowess, Pain 101, Strength of Will ...
-import { numberFromText, compileEffectText, locateCardInGame, definitionFor, moveCard } from './effects.js';
+import { numberFromText, compileEffectText, locateCardInGame, definitionFor, moveCard, setTapped } from './effects.js';
 import { cardFitsWords } from './effects-catalog.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
@@ -29,11 +29,19 @@ function sacSpecB123A(w, plain) {
   return null;
 }
 
-export const QUICK_B123A = /^(?:sacrifice (?:a|an) (?:nontoken creature|nonartifact creature|non-[A-Za-z]+ creature|[A-Za-z]+ token)\.?$|target creature you control deals damage equal to twice its power to target creature (?:an opponent controls|you don'?t control)\.?$)/i;
+export const QUICK_B123A = /^(?:sacrifice another (?:creature|artifact|enchantment|planeswalker|land) or (?:a |an )?(?:creature|artifact|enchantment|planeswalker|land)\.?$|sacrifice (?:a|an) (?:nontoken creature|nonartifact creature|non-[A-Za-z]+ creature|[A-Za-z]+ token)\.?$|target creature you control deals damage equal to twice its power to target creature (?:an opponent controls|you don'?t control)\.?$)/i;
 
 export function compileB123A(c, reqCount = 0, sourceName = 'This card') {
   const t = String(c || '').trim();
   let m;
+  // "Sacrifice another creature or enchantment." / "another creature or an artifact": never this permanent.
+  if ((m = t.match(/^Sacrifice another (creature|artifact|enchantment|planeswalker|land) or (?:a |an )?(creature|artifact|enchantment|planeswalker|land)\.?$/i)) && m[1].toLowerCase() !== m[2].toLowerCase()) {
+    const filter = `${m[1].toLowerCase()} or ${m[2].toLowerCase()}`, bind = `cards${reqCount}`;
+    return {
+      effects: [{ kind: 'sacrifice-many', scope: 'you', amount: 1, filter, bind, requireDone: true, notSource: true }],
+      requirements: [{ kind: 'card-selection', bind, scope: 'you', filter, amount: 1, label: `Choose another ${filter} to sacrifice`, notSource: true }]
+    };
+  }
   // A filtered sacrifice.
   if ((m = t.match(/^Sacrifice (?:a|an) (.+?)\.?$/i))) {
     const spec = sacSpecB123A(m[1], false);
@@ -84,7 +92,7 @@ export function compileSeqB123A(clauses, i, parts = [], sourceName = 'This card'
     prev.effects.splice(at, 0, { kind: 'b123A-noregen-pre', bind: dmg[0].bind });
     return { part: { effects: [{ kind: 'b123A-noregen-post', bind: dmg[0].bind }], requirements: [], unsupported: [] }, consumed: 1 };
   }
-  { const ps = compilePickSeqB123A(clauses, i, parts, sourceName); if (ps) return ps; }
+  { const ps = compilePickSeqB123A(clauses, i, parts, sourceName) || compileTapAnySeqB123A(clauses, i, parts, sourceName); if (ps) return ps; }
   // Keywords and a quoted triggered ability.
   if ((m = c0.match(GRANT_RX)) && (m[1] || m[6])) {
     const quotes = [...m[5].matchAll(/"([^"]+)"/g)].map(x => x[1]);
@@ -123,6 +131,8 @@ function compilePickSeqB123A(clauses, i, parts, sourceName) {
     const zone = /hand/i.test(m[4]) ? 'hand' : /^a graveyard/i.test(m[4]) ? 'graveyard-any' : 'graveyard-own';
     may = !!m[1];
     pick = { type: 'exile', zone, count: CNT[m[2].toLowerCase()], filter: m[3].trim().toLowerCase() };
+  } else if ((m = parseTapB123A(c0)) && !m.any) {
+    may = m.may; pick = { type: 'tap', spec: m };
   } else if ((m = c0.match(/^(you may )?sacrifice (?:a|an) (.+?)\.?$/i)) && elseM) {   // without an "If you don't" the older readings take it
     const spec = sacSpecB123A(m[2], true);
     if (spec) { may = !!m[1]; pick = { type: 'sacrifice', spec }; }
@@ -145,11 +155,14 @@ function compilePickSeqB123A(clauses, i, parts, sourceName) {
   const k = parts.reduce((n, p) => n + (p.requirements || []).length, 0);
   const mayBind = may ? `b123Amay${k}` : null, bind = `b123Apick${k}`;
   const requirements = [], effects = [];
-  if (may) requirements.push({ kind: 'yes-no', bind: mayBind, label: `${pick.type === 'exile' ? `exile ${pick.count === 1 ? 'a' : pick.count} ${pick.filter ? pick.filter + ' ' : ''}card${pick.count === 1 ? '' : 's'}` : `sacrifice a ${pick.spec.label}`}?` });
+  if (may) requirements.push({ kind: 'yes-no', bind: mayBind, label: `${pick.type === 'exile' ? `exile ${pick.count === 1 ? 'a' : pick.count} ${pick.filter ? pick.filter + ' ' : ''}card${pick.count === 1 ? '' : 's'}` : pick.type === 'tap' ? `tap ${pick.spec.count === 1 ? 'an' : pick.spec.count} untapped ${pick.spec.label}` : `sacrifice a ${pick.spec.label}`}?` });
   const onlyIf = may ? { test: 'chosen', bind: mayBind } : null;
   effects.push({ kind: 'b123A-start', mayBind });
   if (may) effects.push({ kind: 'condition', test: 'chosen', bind: mayBind, skip: 1 });
-  if (pick.type === 'exile') {
+  if (pick.type === 'tap') {
+    requirements.push(tapReq(pick.spec, bind, onlyIf));
+    effects.push({ kind: 'b123A-tap-pick', bind, count: pick.spec.count, any: false });
+  } else if (pick.type === 'exile') {
     requirements.push({ kind: 'b123A-pick', bind, zone: pick.zone, count: pick.count, filter: pick.filter, label: `${pick.count === 1 ? 'a' : pick.count} ${pick.filter ? pick.filter + ' ' : ''}card${pick.count === 1 ? '' : 's'} ${pick.zone === 'hand' ? 'from your hand' : pick.zone === 'graveyard-any' ? 'from a graveyard' : 'from your graveyard'} to exile`, ...(onlyIf ? { onlyIf } : {}) });
     effects.push({ kind: 'b123A-exile-pick', bind, zone: pick.zone, count: pick.count });
   } else {
@@ -160,6 +173,66 @@ function compilePickSeqB123A(clauses, i, parts, sourceName) {
   requirements.push(...A.requirements);
   if (B) effects.push({ kind: 'condition', test: 'b120B-notdone', skip: B.effects.length }, ...B.effects);
   return { part: { effects, requirements, unsupported: [] }, consumed: elseM ? 3 : 2 };
+}
+
+
+// ---- "Tap N untapped X you control" ----
+const SUB_LAND = /^(?:Gate)$/i;
+/** "creatures", "non-Human creature", "Citizen", "Humans", "Vampire creatures", "Gates", "artifacts and/or creatures" -> a card-selection filter, or null. */
+function tapFilterB123A(r) {
+  let m;
+  const one = w => { const x = w[0].toUpperCase() + w.slice(1); return realType(x) ? x : realType(x.replace(/s$/, '')) ? x.replace(/s$/, '') : null; };
+  if (/^creatures?$/i.test(r)) return 'creature|untapped';
+  if (/^artifacts and\/or creatures$/i.test(r)) return 'artifact or creature|untapped';
+  if (/^Gates?$/.test(r)) return 'land|subtype:Gate|untapped';
+  if ((m = r.match(/^non-([A-Za-z]+) creatures?$/))) return realType(m[1]) ? `creature|nonsub:${m[1].toLowerCase()}|untapped` : null;
+  if ((m = r.match(/^([A-Z][A-Za-z]+) creatures?$/))) { const t = one(m[1]); return t ? `creature|subtype:${t}|untapped` : null; }
+  if ((m = r.match(/^([A-Z][A-Za-z]+)$/))) { const t = one(m[1]); return t ? `creature|subtype:${t}|untapped` : null; }
+  return null;
+}
+const TAP_RX = /^(you may )?tap (any number of|a|an|another|one|two|three|two other|three other) untapped (.+?) you control\.?$/i;
+function parseTapB123A(c0) {
+  const m = c0.match(TAP_RX);
+  if (!m) return null;
+  const filter = tapFilterB123A(m[3]);
+  if (!filter) return null;
+  const q = m[2].toLowerCase(), any = q === 'any number of';
+  const count = any ? 99 : ({ a: 1, an: 1, another: 1, one: 1, two: 2, 'two other': 2, three: 3, 'three other': 3 })[q];
+  return { may: !!m[1], any, count, filter, notSource: /another|other/.test(q), label: m[3] };
+}
+function tapReq(spec, bind, onlyIf) {
+  return { kind: 'card-selection', bind, scope: 'you', filter: spec.filter, amount: spec.count, ...(spec.any ? { upTo: true } : {}), ...(spec.notSource ? { notSource: true } : {}), label: `${spec.any ? 'any number of ' : ''}untapped ${spec.label} you control to tap`, ...(onlyIf ? { onlyIf } : {}) };
+}
+
+/** "Tap any number of untapped creatures you control. This creature gets +1/+1 until end of turn for each creature tapped this way." etc. */
+function compileTapAnySeqB123A(clauses, i, parts, sourceName) {
+  const c0 = String(clauses[i] || '').replace(/\([^()]*\)/g, '').replace(/\s+/g, ' ').trim();
+  const c1 = String(clauses[i + 1] || '').replace(/\([^()]*\)/g, '').replace(/\s+/g, ' ').trim();
+  const spec = parseTapB123A(c0);
+  if (!spec || !spec.any || spec.notSource) return null;
+  let m, fx = null;
+  const taps = String(spec.label).replace(/s$/i, '').replace(/ creature$/i, '');
+  if ((m = c1.match(/^This creature gets \+1\/\+1 until end of turn for each creature tapped this way\.?$/i)) && /^creature/i.test(spec.label))
+    fx = [{ kind: 'set-x', amount: { kind: 'binding', bind: 'b123Atapped' } }, { kind: 'pump', bind: 'sourceId', power: '+X', toughness: '+X', expires: 'cleanup' }];
+  else if ((m = c1.match(/^You gain (\d+) life for each creature tapped this way\.?$/i)) && /^creature/i.test(spec.label))
+    fx = [{ kind: 'life', scope: 'you', amount: { kind: 'times', n: Number(m[1]), of: { kind: 'binding', bind: 'b123Atapped' } }, deltaSign: 1 }];
+  else if ((m = c1.match(/^Draw a card for each ([A-Za-z]+) tapped this way\.?$/i)) && new RegExp(`^${m[1]}s?$`, 'i').test(spec.label.replace(/ creatures?$/i, '')))
+    fx = [{ kind: 'draw', scope: 'you', amount: { kind: 'binding', bind: 'b123Atapped' } }];
+  else if ((m = c1.match(/^Create (?:a|an) (.+? creature token(?: with [a-z ,]+)?) for each creature tapped this way\.?$/i)) && /^creature/i.test(spec.label)) {
+    const tok = compileEffectText(`Create a ${m[1]}.`, { sourceName });
+    if (tok.supported && !tok.requirements.length && tok.effects.length === 1 && tok.effects[0].kind === 'create-token' && tok.effects[0].amount === 1)
+      fx = [{ ...tok.effects[0], amount: { kind: 'binding', bind: 'b123Atapped' } }];
+  }
+  else if (/^If you do, put a \+1\/\+1 counter on each of those [A-Za-z]+s\.?$/i.test(c1) && /^[A-Z][a-z]+ creatures?$/.test(spec.label))
+    fx = [{ kind: 'b123A-counter-tapped' }];
+  if (!fx) return null;
+  const k = parts.reduce((n, p) => n + (p.requirements || []).length, 0), bind = `b123Atap${k}`, requirements = [];
+  const effects = [];
+  let mayBind = null;
+  if (spec.may && /^If you do/i.test(c1)) { /* "any number" includes none: no separate question */ }
+  requirements.push(tapReq(spec, bind, null));
+  effects.push({ kind: 'b123A-tap-pick', bind, count: 0, any: true }, ...fx);
+  return { part: { effects, requirements, unsupported: [] }, consumed: 2 };
 }
 
 export function gatherB123A(game, ctx, req, bindings, ask, key, title, base, util) {
@@ -180,6 +253,28 @@ export function gatherB123A(game, ctx, req, bindings, ask, key, title, base, uti
 // ---- apply ----
 export function applyB123A(game, controllerId, effect, bindings, notes, emit = null) {
   if (effect.kind === 'b123A-start') { bindings.__notDone = !!effect.mayBind && bindings[effect.mayBind] !== true; return true; }
+  if (effect.kind === 'b123A-tap-pick') {
+    const ids = [].concat(bindings[effect.bind] || []);
+    const hits = ids.map(id => locateCardInGame(game, id));
+    const legal = hits.every(h => h && h.zone === 'battlefield' && (h.card.controllerId || h.player.playerId) === controllerId && !h.card.tapped);
+    if (!legal || (!effect.any && ids.length !== effect.count)) { bindings.__notDone = true; bindings.b123Atapped = 0; bindings.b123Atappedids = []; notes.push('Nothing was tapped.'); return true; }
+    let n = 0; const done = [];
+    for (const h of hits) {
+      if (!setTapped(h.card, true)) { notes.push(`${definitionFor(game, h.card)?.name || 'A creature'} stays tapped; a stun counter is removed.`); continue; }
+      n++; done.push(h.card.instanceId);
+      notes.push(`${definitionFor(game, h.card)?.name || 'A permanent'} taps.`);
+      if (emit) emit({ type: 'tapped', sourceId: h.card.instanceId, controllerId: h.card.controllerId, byControllerId: controllerId, wasTapped: false });
+    }
+    bindings.b123Atapped = n; bindings.b123Atappedids = done;
+    return true;
+  }
+  if (effect.kind === 'b123A-counter-tapped') {
+    for (const id of bindings.b123Atappedids || []) {
+      const h = locateCardInGame(game, id);
+      if (h && h.zone === 'battlefield') { h.card.counters = { ...(h.card.counters || {}) }; h.card.counters['+1/+1'] = Number(h.card.counters['+1/+1'] || 0) + 1; if (emit) emit({ type: 'counter-added', sourceId: h.card.instanceId, controllerId: h.card.controllerId, counter: '+1/+1', amount: 1 }); }
+    }
+    return true;
+  }
   if (effect.kind === 'b123A-exile-pick') {
     const ids = [].concat(bindings[effect.bind] || []);
     const hits = ids.map(id => locateCardInGame(game, id));

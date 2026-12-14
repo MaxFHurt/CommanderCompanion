@@ -322,4 +322,78 @@ const gy = (t, i, name, type = 'Creature — Bear') => mk(t, i, 'graveyard', SC(
   check('yes -> that card is exiled from hand and the land untaps', t.P(0).deck.exile.includes(h) && !t.P(0).deck.hand.includes(h) && !city.tapped);
 }
 
+section('"tap N untapped X you control" (Raff, Civil Servant, Redcap Raiders, Siege Striker, Jaddi Lifestrider, Urge to Feed, Devout Invocation ...)');
+const cr = (t, i, name, types = 'Creature — Bear', x = {}) => mk(t, i, 'battlefield', SC(name, types, '', { p: 2, t: 2, ...x }));
+{
+  const text = 'You may tap two untapped creatures you control. If you do, draw a card.';
+  const t = base(); const raff = cr(t, 0, 'Raff'), a = cr(t, 0, 'A'), b = cr(t, 0, 'B'); const h0 = hand(t);
+  play(t, text, 'Raff', raff, { 'choose-many': () => [a.instanceId, b.instanceId] });
+  check('Raff: two chosen creatures tap and a card is drawn; Raff stays untapped', a.tapped && b.tapped && !raff.tapped && hand(t) === h0 + 1);
+  const t2 = base(); const r2 = cr(t2, 0, 'Raff'), a2 = cr(t2, 0, 'A'); a2.tapped = true; const h2 = hand(t2);
+  play(t2, text, 'Raff', r2);
+  check('only one untapped creature: nothing taps, no card', !r2.tapped && hand(t2) === h2);
+  const t3 = base(); const r3 = cr(t3, 0, 'Raff'), a3 = cr(t3, 0, 'A'), b3 = cr(t3, 0, 'B'); const h3 = hand(t3);
+  play(t3, text, 'Raff', r3, { confirm: false });
+  check('answering no: no tapping, no card', !a3.tapped && !b3.tapped && !r3.tapped && hand(t3) === h3);
+}
+{
+  const text = 'You may tap another untapped Citizen you control. If you do, this creature gets +1/+0 and gains lifelink until end of turn.';
+  const t = base(); const cs = cr(t, 0, 'Civil Servant', 'Creature — Cat Citizen'), other = cr(t, 0, 'Bear'), cit = cr(t, 0, 'Townie', 'Creature — Human Citizen');
+  play(t, text, 'Civil Servant', cs);
+  check('Civil Servant: only the other Citizen can be tapped (not itself, not the Bear); +1/+0 and lifelink', cit.tapped && !cs.tapped && !other.tapped && effectivePower(cs, t.game.cardDefinitions[cs.definitionId], t.game) === 3 && hasKeyword(cs, t.game.cardDefinitions[cs.definitionId], 'lifelink', t.game));
+  const t2 = base(); const cs2 = cr(t2, 0, 'Civil Servant', 'Creature — Cat Citizen');
+  play(t2, text, 'Civil Servant', cs2);
+  check('no other Citizen: nothing happens', !cs2.tapped && effectivePower(cs2, t2.game.cardDefinitions[cs2.definitionId], t2.game) === 2);
+}
+{
+  const text = 'You may tap an untapped non-Human creature you control. If you do, this creature gets +1/+1 and gains trample until end of turn.';
+  const t = base(); const rr = cr(t, 0, 'Redcap Raiders', 'Creature — Goblin Warrior'); const hum = cr(t, 0, 'Peasant', 'Creature — Human');
+  play(t, text, 'Redcap Raiders', rr);
+  check('Redcap Raiders: the Human is not a legal choice; it taps the Raiders itself or nothing -> Raiders tapped, +1/+1', rr.tapped === true && !hum.tapped && effectivePower(rr, t.game.cardDefinitions[rr.definitionId], t.game) === 3);
+}
+{
+  const text = 'You may tap any number of untapped creatures you control. This creature gets +1/+1 until end of turn for each creature tapped this way.';
+  const t = base(); const ss = cr(t, 0, 'Siege Striker'), a = cr(t, 0, 'A'), b = cr(t, 0, 'B'), c = cr(t, 0, 'C');
+  play(t, text, 'Siege Striker', ss, { 'choose-many': () => [a.instanceId, b.instanceId] });
+  check('Siege Striker: two tapped -> +2/+2', a.tapped && b.tapped && !c.tapped && effectivePower(ss, t.game.cardDefinitions[ss.definitionId], t.game) === 4 && t.game.cardDefinitions[ss.definitionId] && true);
+  const t2 = base(); const s2 = cr(t2, 0, 'Siege Striker'); cr(t2, 0, 'A');
+  play(t2, text, 'Siege Striker', s2, { 'choose-many': () => [] });
+  check('none tapped -> no bonus', effectivePower(s2, t2.game.cardDefinitions[s2.definitionId], t2.game) === 2);
+}
+{
+  const text = 'You may tap any number of untapped creatures you control. You gain 2 life for each creature tapped this way.';
+  const t = base(); const a = cr(t, 0, 'A'), b = cr(t, 0, 'B'), life = t.P(0).life;
+  play(t, text, 'Jaddi Lifestrider', null, { 'choose-many': () => [a.instanceId, b.instanceId] });
+  check('Jaddi Lifestrider / Marshaling the Troops: 2 tapped -> 4 life', t.P(0).life === life + 4 && a.tapped && b.tapped);
+}
+{
+  const text = 'You may tap any number of untapped Humans you control. Draw a card for each Human tapped this way.';
+  const t = base(); const g = cr(t, 0, 'Garrison', 'Creature — Human Soldier'), h = cr(t, 0, 'Other Human', 'Creature — Human'), bear = cr(t, 0, 'Bear'); const h0 = hand(t);
+  const r = play(t, text, 'Minas Tirith Garrison', g, { 'choose-many': b => b.options.map(o => o.id) });
+  check('Minas Tirith Garrison: both Humans (not the Bear) are offered, tapped, and 2 cards drawn', g.tapped && h.tapped && !bear.tapped && hand(t) === h0 + 2, r.asked.join(' | '));
+}
+{
+  const text = 'You may tap any number of untapped Vampire creatures you control. If you do, put a +1/+1 counter on each of those Vampires.';
+  const t = base(); const v1 = cr(t, 0, 'V1', 'Creature — Vampire'), v2 = cr(t, 0, 'V2', 'Creature — Vampire'), bear = cr(t, 0, 'Bear');
+  play(t, text, 'Urge to Feed', null, { 'choose-many': () => [v1.instanceId] });
+  check('Urge to Feed: only the tapped Vampire gets a counter', v1.tapped && v1.counters?.['+1/+1'] === 1 && !v2.counters?.['+1/+1'] && !bear.counters?.['+1/+1']);
+}
+{
+  const text = 'Tap any number of untapped creatures you control. Create a 4/4 white Angel creature token with flying for each creature tapped this way.';
+  const t = base(); const a = cr(t, 0, 'A'), b = cr(t, 0, 'B'), c = cr(t, 0, 'C'); const n0 = bf(t, 0).length;
+  play(t, text, 'Devout Invocation', null, { 'choose-many': () => [a.instanceId, c.instanceId] });
+  check('Devout Invocation: two tapped -> two Angels', bf(t, 0).filter(x => x.token).length === 2 && bf(t, 0).length === n0 + 2 && a.tapped && c.tapped && !b.tapped, String(bf(t, 0).length - n0));
+}
+
+section('"sacrifice another creature or an artifact" (Gut, Disturbing Mirth, Boilerbilges Ripper): never this permanent');
+{
+  const text = 'Sacrifice another creature or an artifact. If you do, create a 4/1 black Skeleton creature token with menace that\'s tapped and attacking.';
+  const t = base(); const gut = cr(t, 0, 'Gut', 'Legendary Creature — Goblin Shaman');
+  play(t, text, 'Gut', gut);
+  check('Gut alone: nothing else to sacrifice, so no Skeleton and Gut stays', bf(t, 0).length === 1 && bf(t, 0)[0] === gut);
+  const art = mk(t, 0, 'battlefield', SC('Relic', 'Artifact')); mk(t, 0, 'battlefield', SC('Hill', 'Land'));
+  play(t, text, 'Gut', gut, { 'choose-many': b => { return b.options.map(o => o.id).filter(id => id === art.instanceId); } });
+  check('with an artifact: it is sacrificed (the land is not a choice) and the Skeleton arrives', !bf(t, 0).includes(art) && bf(t, 0).filter(c => c.token).length === 1 && bf(t, 0).includes(gut));
+}
+
 done();
