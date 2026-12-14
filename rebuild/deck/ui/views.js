@@ -140,6 +140,7 @@ function deckMoreHtml(id) {
     '</small></button>';
   return (
     '<div class="panel" role="dialog" aria-label="Deck actions" id="deck-more"><div class="ph"><h2>Deck actions</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><div class="morelist">' +
+    row('deck-rename', 'Rename', 'Change this deck’s name') +
     row('dup-deck', 'Duplicate', 'A copy of this deck to try changes on') +
     (UP.arch && (dk = (S.profile.decks || []).find(x => x.id === id)) && dk.format === 'commander' && dk.commander ? row('arch-again', 'Build another like this', 'A new deck from this one’s recipe, adjusted for your changes') : '') +
     row('share-open', 'Share link', 'A link that opens this list on any device') +
@@ -1463,8 +1464,12 @@ function upCardCount(R, d) {
 // the deck's name, player, folder and tags (moved from the Build panel, owner 13 Dec: the left panel is only about building)
 function deckInfoHtml(d) {
   return (
-    '<details class="grp dmeta" id="dinfo"' + (S.dinfoOpen ? ' open' : '') + '><summary><span class="lab" style="margin:0">Name, player, folder and tags</span></summary>' +
-    '<div class="grp"><label class="lab" for="deck-name">Deck name</label><input type="text" id="deck-name" value="' + esc(d.name) + '" maxlength="60"></div>' +
+    // owner, 14 Dec ("In the actual deck list we need to be able to edit the decks name"): the name box is always shown at the top
+    // of the Decklist tab (it was folded away); the header title follows as you type (events.js 'input'); More… > Rename jumps here
+    '<div class="row dname"><label class="lab" for="deck-name" style="margin:0;white-space:nowrap">Deck name</label><input type="text" id="deck-name" value="' +
+    esc(d.name) +
+    '" maxlength="60" enterkeyhint="done" autocomplete="off" style="flex:1 1 200px;min-width:0;width:auto"></div>' +
+    '<details class="grp dmeta" id="dinfo"' + (S.dinfoOpen ? ' open' : '') + '><summary><span class="lab" style="margin:0">Player, folder and tags</span></summary>' +
     playerSel('deck-player', playerOf(d)) +
     orgBox(d) +
     '</details>'

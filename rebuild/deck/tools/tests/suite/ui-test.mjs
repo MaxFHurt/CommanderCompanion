@@ -1837,12 +1837,27 @@ const lf = await page.evaluate(async () => { const out = {}, wait = ms => new Pr
   out.theme = !!(B && B.querySelector('#upset-theme')); out.noSpend = !!B && !B.querySelector('#upset-spend, #upset-max');
   out.noName = !!B && !B.querySelector('#deck-name, #dmeta'); out.regen = !!(P && P.querySelector('[data-act="regen"]') && P.querySelector('[data-act="deck-regen"]'));
   out.upSliders = !!document.querySelector('#upset #upset-spend') && !!document.querySelector('#upset #upset-max');
-  S.tab = 'list'; render(); await wait(50); out.listName = !!document.querySelector('#dinfo #deck-name');
+  S.tab = 'list'; render(); await wait(50); out.listName = !!document.querySelector('.pane #deck-name');
   const nd = newDeck({format: 'commander', name: 'Empty test', src: 'scratch'}); setCommander(nd, d.commander); S.profile.decks.unshift(nd); S.deckId = nd.id; S.setup = null; S.tab = 'build'; render(); await wait(50);
   out.first = !!document.querySelector('[data-act="deck-gen-first"]') && !document.querySelector('[data-act="deck-regen"]');
   S.profile.decks = S.profile.decks.filter(x => x !== nd); S.view = 'home'; render(); return out; });
 T('UI-LEFT-01', 'Build panel only builds: settings, Stay on theme, Regenerate upgrades / whole deck; spend sliders on the Upgrades tab; name and tags on the Decklist tab; an empty deck offers Generate this deck', lf.theme && lf.noSpend && lf.noName && lf.regen && lf.upSliders && lf.listName && lf.first, JSON.stringify(lf));
 } catch (e) { QUIET = false; T('UI-LEFT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-RENAME-01')) { try { if (SHARD) await RESET();
+// Owner, 14 Dec ("In the actual deck list we need to be able to edit the decks name"): the Decklist tab shows the name box
+// without opening anything; typing updates the header title; a change saves the name; More… > Rename opens the Decklist tab
+// with the name box selected
+const rn = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+  const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)) || S.profile.decks[0], old = d.name; S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; S.dinfoOpen = false; render(); await wait(50);
+  const box = document.querySelector('.pane #deck-name'); out.shown = !!box && box.offsetParent !== null && !box.closest('details');
+  box.value = 'Renamed Test Deck'; box.dispatchEvent(new Event('input', {bubbles: true})); out.header = (document.querySelector('.brand b') || {}).textContent;
+  box.dispatchEvent(new Event('change', {bubbles: true})); out.saved = d.name;
+  S.tab = 'up'; render(); await wait(50); handleAct('deck-more', d.id); await wait(50);
+  const btn = document.querySelector('#deck-more [data-act="deck-rename"]'); out.more = !!btn; btn.click(); await wait(100);
+  out.tab = S.tab; out.modalClosed = $('#modal').hidden; out.focused = document.activeElement && document.activeElement.id;
+  d.name = old; touch(); S.view = 'home'; render(); return out; });
+T('UI-RENAME-01', 'Owner 14 Dec: the deck name box is shown on the Decklist tab (not folded away); typing updates the header; a change saves the name; More… > Rename opens it', rn.shown && rn.header === 'Renamed Test Deck' && rn.saved === 'Renamed Test Deck' && rn.more && rn.tab === 'list' && rn.modalClosed && rn.focused === 'deck-name', JSON.stringify(rn));
+} catch (e) { QUIET = false; T('UI-RENAME-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-PLAN-04')) { try { if (SHARD) await RESET();
 // Owner, 13 Dec ("If a player shifts a theme, a deck should pick up on this and notify the player of emerging game plans and show
 // them options to lean into it or remove the non gameplan cards"): 14 cards of a plan the deck doesn't name go in; the Upgrades

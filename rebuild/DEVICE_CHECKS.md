@@ -333,3 +333,5 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - Link another device: QR + code fit on a phone held sideways; scanning the QR with the iPhone camera opens the app link (Safari tab) and links; in-app Scan its code works.
 - Deck Builder → Profile: Your save panel, Save profile warning, Restore a copy.
 - Settings → Your save: Restore a copy… and Sign out links are 40 px tall on phones held sideways (devices_ui settings, 13 Dec 1.0.3): 679/679.
+
+- (14 Dec, rename) A deck's Decklist tab shows the Deck name box at the top on desktop, iPad and phone (emulated 1280, 820, 390 px); typing changes the header title; Enter/Done saves; More… > Rename opens the box with the name selected (phone keyboard opens).

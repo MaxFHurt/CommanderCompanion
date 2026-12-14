@@ -6,6 +6,13 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
 
+## Queued for the next release: rename a deck from its Decklist tab (14 Dec, branch claude/project-thread-c3v8vy)
+
+Owner, 14 Dec ("In the actual deck list we need to be able to edit the decks name"): the Deck name box is always shown at the
+top of a deck's Decklist tab (it was folded inside "Name, player, folder and tags"); the header title follows as you type;
+More… > Rename opens the Decklist tab with the name selected. Player, folder and tags stay folded. Test UI-RENAME-01 (+ UI-LEFT-01,
+UI-V4-NAV-01, quick check 13/13) pass in the cloud. No card count change.
+
 ## Version 1.0.6 live (14 Dec, build 1.0.0-rebuild.135, Deck Builder 237)
 
 Card batch 12 (claude/project-thread-049nky 64a9348, **25,520 automatic**) on 1.0.5, open development cycle hotfix. Tests (cloud):
