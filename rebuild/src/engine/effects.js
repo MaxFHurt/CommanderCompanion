@@ -25,6 +25,7 @@ import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB11
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
 import { QUICK_B118B, compileB118B, compilePriorB118B, compileMayElseB118B, applyB118B, amountB118B } from './effects-b118B.js';   // b118B
 import { QUICK_B121A, compileB121A, compilePriorB121A, applyB121A } from './effects-b121A.js';   // b121A
+import { QUICK_B122B, compileB122B, applyB122B } from './effects-b122B.js';   // b122B
 import { QUICK_B117A, compileB117A, compileSeqB117A, compilePriorB117A, mvB117A, statB117A, condB117A, applyB117A } from './effects-b117A.js';   // b117A
 import { QUICK_B116A, compileB116A, attackedByB116A, applyDoublePtB116A, stackObjectTargetingB116A, lifeGainedB116A, stripGraveyardTriggerB116A, commanderCastsB116A } from './effects-b116A.js';   // b116A
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination } from './replacements.js';
@@ -452,6 +453,10 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
   }
   if (amount.kind === 'source-power') {
     const hit = locateCardInGame(game, amount.sourceId || bindings.sourceId);
+    if (hit && hit.zone !== 'battlefield' && bindings.eventCounters && bindings.eventCard === hit.card.instanceId) {   // b122B: "When this creature dies, … its power" (Flesh Carver): last known, printed power plus the counters it had
+      const p = Number(bindings.eventLastPower ?? definitionFor(game, hit.card)?.power), c = bindings.eventCounters;
+      return Math.max(0, (Number.isFinite(p) ? p : 0) + Number(c['+1/+1'] || 0) - Number(c['-1/-1'] || 0));
+    }
     return hit ? effectivePower(hit.card, definitionFor(game, hit.card), game) : 0;
   }
   if (amount.kind === 'source-toughness') {
@@ -886,6 +891,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       continue;
     }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b121A-') && applyB121A(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b121A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b122B-') && applyB122B(game, controllerId, effect, bindings, notes)) continue;   // b122B
     if (effect.kind === 'b114-permit') { applyPermitB114(game, controllerId, effect, bindings, notes); continue; }
     if (effect.kind === 'b114-exile-until') { applyExileUntilB114(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-self-bottom') { applySelfBottomB114(game, bindings, notes, e => emit(bindings, e), effect); continue; }
@@ -2376,6 +2382,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const mA6 = QUICK_B116A.test(c) ? compileB116A(c, requirements.length, sourceName, effects) : null; if (mA6) { effects.push(...mA6.effects); requirements.push(...mA6.requirements); return { effects, requirements, unsupported }; } }
   { const mB8 = QUICK_B118B.test(c) ? compileB118B(c, requirements.length, sourceName) : null; if (mB8) { effects.push(...mB8.effects); requirements.push(...mB8.requirements); return { effects, requirements, unsupported }; } }   // b118B
   { const mA1 = QUICK_B121A.test(c) ? compileB121A(c, requirements.length, sourceName) : null; if (mA1) { effects.push(...mA1.effects); requirements.push(...mA1.requirements); return { effects, requirements, unsupported }; } }   // b121A
+  { const mB22 = QUICK_B122B.test(c) ? compileB122B(c, requirements.length, sourceName) : null; if (mB22) { effects.push(...mB22.effects); requirements.push(...mB22.requirements); return { effects, requirements, unsupported }; } }   // b122B
   { const mB7 = QUICK_B117B.test(c) ? compileB117B(c, requirements.length, sourceName, effects) : null; if (mB7) { effects.push(...mB7.effects); requirements.push(...mB7.requirements); return { effects, requirements, unsupported }; } }   // b117B
   { const mi = /that many|^put (?:it|this card) (?:on the bottom|into its owner's library third)|^add (?:two|three) mana /i.test(c) ? compileMiscB114(c, requirements.length) : null; if (mi) { effects.push(...mi.effects); requirements.push(...mi.requirements); return { effects, requirements, unsupported }; } }
   // Draw.
