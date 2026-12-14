@@ -333,4 +333,16 @@ section('Thundercloud Elemental, Indigo Faerie, Yukora, Soulquake, Decree of Ann
   check('Infernal Caretaker: Zombies from both graveyards to their owners\' hands, the Elf stays', t6.P(0).deck.hand.some(c => c.instanceId === zm.instanceId) && t6.P(1).deck.hand.some(c => c.instanceId === zo.instanceId) && t6.P(1).deck.graveyard.some(c => c.instanceId === el.instanceId));
 }
 
+section('Modified creatures, Nature\'s Will, Gleeful Arsonist');
+{
+  const t = base(), plain = bear(t, 0, 'Plain'), cnt = bear(t, 0, 'Counter'); cnt.counters = { '+1/+1': 1 };
+  run(t, 'Modified creatures you control gain trample until end of turn.');
+  const has = (c, k) => (c.temporaryEffects || []).some(e => JSON.stringify(e).includes(k));
+  check('modified creatures: the one with a counter gains the keyword, the plain one does not', has(cnt, 'trample') && !has(plain, 'trample'), JSON.stringify(cnt.temporaryEffects));
+  const t2 = base(), a = bear(t2, 0, 'A'); const r = comp('This creature deals damage equal to its power to that player.', 'Gleeful Arsonist');
+  check('Gleeful Arsonist compiles', r.supported && !r.unsupported?.length, JSON.stringify(r.unsupported));
+  const r2 = comp('Tap all lands target player controls. Untap all lands you control.', "Nature's Will");
+  check("Nature's Will compiles to tap-each plus untap-each", r2.supported && r2.effects.some(e => e.kind === 'tap-each') && r2.effects.some(e => e.kind === 'untap-each'));
+}
+
 done();

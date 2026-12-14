@@ -17,7 +17,7 @@ import { effectivePower, effectiveToughness } from './combat.js';
 import { parseSetB120B } from './effects-b120B.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
-export const QUICK_B125B = /^(?:untap all .+|exchange your (?:graveyard and library|hand and graveyard)|all .+ you control phase out|its controller creates |(?:that creature'?s|that permanent'?s) controller creates |that spell'?s controller loses |each creature your opponents control blocks this turn if able|return x cards at random from your graveyard to your hand|attach target equipment you control to |remove all [a-z]+ counters from all |[a-z ]*creatures[a-z0-9 ]* can'?t block this turn\.?$|[a-z ,]+ gets? [+-]\d+\/[+-]\d+(?: and gains? [a-z ,]+?)? until end of turn\.?$|(?:until (?:end of turn|your next turn), )?(?:all lands|lands|[a-z]+s) (?:you control |target player controls )?become \d|.+ deals? \w+ damage to .+ and (?:an additional )?\w+ damage to |.+ deals? \w+ damage to each opponent and each creature your opponents control|.+ deals? \w+ damage to each blocking creature and each blocked creature|tap all creatures with toughness|target [a-z]+ becomes \w+ in addition to its other colors|sacrifice all non-|return all creatures on the battlefield and all creature cards|exile all artifacts, creatures, and lands from the battlefield|return all [a-z]+ cards from all graveyards to their)/i;
+export const QUICK_B125B = /^(?:untap all .+|exchange your (?:graveyard and library|hand and graveyard)|all .+ you control phase out|its controller creates |(?:that creature'?s|that permanent'?s) controller creates |that spell'?s controller loses |each creature your opponents control blocks this turn if able|return x cards at random from your graveyard to your hand|attach target equipment you control to |remove all [a-z]+ counters from all |[a-z ]*creatures[a-z0-9 ]* can'?t block this turn\.?$|[a-z ,]+ gets? [+-]\d+\/[+-]\d+(?: and gains? [a-z ,]+?)? until end of turn\.?$|(?:until (?:end of turn|your next turn), )?(?:all lands|lands|[a-z]+s) (?:you control |target player controls )?become \d|(?:other )?(?:attacking )?modified creatures|tap all lands that player controls and untap|(?:this creature|SELF) deals damage equal to its power to that player|.+ deals? \w+ damage to .+ and (?:an additional )?\w+ damage to |.+ deals? \w+ damage to each opponent and each creature your opponents control|.+ deals? \w+ damage to each blocking creature and each blocked creature|tap all creatures with toughness|target [a-z]+ becomes \w+ in addition to its other colors|sacrifice all non-|return all creatures on the battlefield and all creature cards|exile all artifacts, creatures, and lands from the battlefield|return all [a-z]+ cards from all graveyards to their)/i;
 
 const alive = game => (game.players || []).filter(p => !p.eliminated);
 const TYPES_OK = /^(?:land|creature|artifact|(?:land|creature|artifact)(?:(?:,| or|, or) (?:land|creature|artifact))+)$/i;
@@ -56,6 +56,18 @@ function cantBlockSubject(text) {
     out.filter = `creature|anycolor:${cols.join(',')}`; return out;
   }
   return null;
+}
+
+/** CR 700.9: a creature is modified if it has a counter on it, is equipped, or is enchanted by an Aura its controller controls. */
+export function isModifiedB125B(game, card) {
+  if (Object.values(card.counters || {}).some(n => Number(n) > 0)) return true;
+  for (const p of game.players || []) for (const x of p.deck?.battlefield || []) {
+    if (x.attachedTo !== card.instanceId) continue;
+    const tl = String(definitionFor(game, x)?.typeLine || '');
+    if (/\bEquipment\b/.test(tl)) return true;
+    if (/\bAura\b/.test(tl) && (x.controllerId || p.playerId) === (card.controllerId || null)) return true;
+  }
+  return false;
 }
 
 export function compileB125B(c, reqCount = 0, sourceName = 'This card', compile) {
@@ -162,6 +174,24 @@ export function compileB125B(c, reqCount = 0, sourceName = 'This card', compile)
   if ((m = t.match(/^return all ([A-Z][a-z]+) cards from all graveyards to their owners' hands$/i)) && CREATURE_TYPES.includes(m[1])) {
     const set = parseSetB120B(`${m[1]}s`);
     if (set && !set.other) return { effects: [{ kind: 'graveyard-zone-each', scope: 'all', filter: set.filter, to: 'hand' }], requirements: [] };
+  }
+  // ---- modified creatures (Iron Man, War Machine, Golden-Tail Trainer): counters, Equipment, or an Aura its controller controls ----
+  if ((m = t.match(/^(other )?(attacking )?modified creatures( you control)? (?:gains? ([a-z ,]+?)|gets? ([+-](?:\d+|X))\/([+-](?:\d+|X))) until end of turn$/i))) {
+    const scope = m[3] ? 'you' : 'all', filter = `creature${m[2] ? '|attacking' : ''}|modified`, except = m[1] ? { exceptSource: true } : {};
+    if (m[4]) {
+      const kws = m[4].split(/, and |, | and /).map(x => x.trim().toLowerCase());
+      if (kws.some(k => !/^(?:flying|vigilance|menace|trample|haste|lifelink|reach|deathtouch|first strike|double strike|indestructible|hexproof|defender)$/.test(k))) return null;
+      return { effects: kws.map(k => ({ kind: 'grant-keyword-each', scope, filter, keyword: k, expires: 'cleanup', ...except })), requirements: [] };
+    }
+    return { effects: [{ kind: 'pump-each', scope, filter, power: /X/i.test(m[5]) ? m[5].toUpperCase() : Number(m[5]), toughness: /X/i.test(m[6]) ? m[6].toUpperCase() : Number(m[6]), expires: 'cleanup', ...except }], requirements: [] };
+  }
+  // ---- Nature's Will: "tap all lands that player controls and untap all lands you control" ("that player" is the one dealt the damage) ----
+  if (reqCount === 0 && /^tap all lands that player controls and untap all lands you control$/i.test(t))
+    return { effects: [{ kind: 'tap-each', scope: 'target-player', filter: 'land', playerBind: 'eventPlayer' }, { kind: 'untap-each', scope: 'you', filter: 'land' }], requirements: [] };
+  // ---- Gleeful Arsonist: "this creature deals damage equal to its power to that player" ----
+  if (reqCount === 0 && compile && /^(?:this creature|SELF) deals damage equal to its power to that player$/i.test(t)) {
+    const r = compile('This creature deals X damage to that player, where X is its power.', { sourceName });
+    if (r.supported && !r.unsupported.length && !r.requirements.length && r.effects.length === 2 && r.effects[0].kind === 'set-x' && r.effects[0].amount?.kind === 'source-power') return { effects: r.effects, requirements: [] };
   }
   // ---- Reap the Past ----
   if (/^return x cards at random from your graveyard to your hand$/i.test(t)) return { effects: [{ kind: 'b125B-random-return-x', amount: 'X' }], requirements: [] };

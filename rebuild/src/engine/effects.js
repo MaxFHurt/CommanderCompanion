@@ -22,7 +22,7 @@ import { stripCycleTriggersB121B, compileMoreB121B, applyBounceToughB121B, apply
 import { QUICK_B122C, compileB122C } from './effects-b122C.js';   // b122C
 import { QUICK_B123C, compileB123C, applyB123C } from './effects-b123C.js';   // b123C
 import { QUICK_B124B, compileB124B, applyB124B, compileSeqB124B, guardOnB124B } from './effects-b124B.js';   // b124B
-import { QUICK_B125B, compileB125B, compileSeqB125B, applyB125B, rewriteB125B } from './effects-b125B.js';   // b125B
+import { QUICK_B125B, compileB125B, compileSeqB125B, applyB125B, rewriteB125B, isModifiedB125B } from './effects-b125B.js';   // b125B
 import { QUICK_B121C, compileB121C, compileWholeB121C } from './effects-b121C.js';   // b121C
 import { QUICK_B123B, compileB123B, applyB123B } from './effects-b123B.js';   // b123B
 import { compileB122A, condB122A, amountB122A, tokenRiderB122A, applyB122A } from './effects-b122A.js';   // b122A
@@ -349,6 +349,7 @@ export function cardMatchesFilter(game, card, filter) {
       if (c === 'attacking') return (game.combatState?.attackers || []).some(a => a.instanceId === card.instanceId);
       if (c === 'blocking') return Object.values(game.combatState?.blocks || {}).some(b => (b?.assignments || []).some(a => a.blockerId === card.instanceId));
       if (c === 'tapped') return !!card.tapped;
+      if (c === 'modified') return isModifiedB125B(game, card);   // b125B
       if (c === 'attacked') return card.attackedTurn === game.turnNumber;
       if (c === 'untapped') return !card.tapped;
       if (c.startsWith('keyword:')) return hasKeyword(card, d, c.slice(8));
