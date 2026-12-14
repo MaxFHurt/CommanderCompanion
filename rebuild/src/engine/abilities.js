@@ -15,7 +15,7 @@ export function asEntersChoiceSpec(definition) {
     return { kind: 'color', exclude: [], prompt: 'Choose a color.' };
   if (/As (?:~|this [^,]+|[^,]+) enters(?: the battlefield)?, choose a creature type\.?/i.test(text))
     return { kind: 'creature-type', prompt: 'Choose a creature type.' };
-  if (/As (?:~|this [^,]+|[^,]+) enters(?: the battlefield)?, choose a card name\.?/i.test(text))
+  if (/As (?:~|this [^,]+|[^,]+) enters(?: the battlefield)?, choose a (?:nonland )?card name\.?/i.test(text))   // b123C: "choose a nonland card name" (Silverquill Silencer) asks the same question
     return { kind: 'card-name', prompt: 'Choose a card name.' };
   if (/As (?:~|this [^,]+|[^,]+) enters(?: the battlefield)?, choose an opponent\.?/i.test(text))
     return { kind: 'opponent', prompt: 'Choose an opponent.' };

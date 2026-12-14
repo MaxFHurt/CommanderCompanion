@@ -1,3 +1,4 @@
+import { b123cTriggerMatch, PROBE_EVENTS_B123C, normalizeTriggerB123C } from './effects-b123C.js';   // b123C
 import { b122cTriggerMatch, noteB122C, PROBE_EVENTS_B122C, PROBE_VARIANTS_B122C, WORDING_B122C, PROBE_EVENTS_FAST_B122C } from './effects-b122C.js';   // b122C
 import { b121cTriggerMatch, noteB121C, stateTriggerSpecB121C, PROBE_EVENTS_B121C, PROBE_VARIANTS_B121C, WORDING_B121C, PROBE_EVENTS_FAST_B121C } from './effects-b121C.js';   // b121C
 import { b120cTriggerMatch, noteB120C, PROBE_VARIANTS_B120C, PROBE_EVENTS_B120C } from './effects-b120C.js';   // b120C
@@ -32,7 +33,7 @@ function sourceRows(game, event) {
     // graveyards/hands/exile into active trigger-source zones.
     for (const c of p.deck?.graveyard || []) {
       const d = defFor(game, c);
-      if (/(?:when|whenever|at)[\s\S]*if this card is in your graveyard/i.test(String(d?.oracleText || '')) || selfZoneWords(d).has('graveyard'))
+      if (/(?:when|whenever|at)[\s\S]*if this card is in your graveyard/i.test(String(d?.oracleText || '')) || selfZoneWords(d).has('graveyard') || (event?.type === 'put-into-graveyard' && event.sourceId === c.instanceId && /\bis put into your graveyard from your library\b/i.test(String(d?.oracleText || ''))))   // b123C: Creeping Chill listens from the graveyard for its own milling
         rows.push({ player: p, card: c, definition: d, zone: 'graveyard', lastKnown: false });
     }
     // Phase 14 (b114): "if <this card> is in the command zone" abilities (Oloro, Arahbo) work from the command zone.
@@ -226,6 +227,7 @@ function generalMatch(game, row, t, event) {
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
   const extra = catalogTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard, selfName: r => escRe(String(r.definition?.name || '').split(',')[0]) });
   if (extra !== undefined) return extra;
+  { const c = b123cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b123C
   { const c = b122cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b122C
   { const c = b121cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b121C
   { const c = b120cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition), subjectEvent: (phrase, ev, id) => subjectEvent(game, row, phrase, ev, id) }); if (c !== undefined) return c; }   // b120C
@@ -341,7 +343,7 @@ function generalMatch(game, row, t, event) {
   return undefined;
 }
 function triggerMatches(game, row, ability, event) {
-  const t = String(ability.trigger || ''), d = row.definition;
+  const t = normalizeTriggerB123C(String(ability.trigger || '')), d = row.definition;   // b123C: "to one of your opponents" reads as "to an opponent"
   if (!event || !selfZoneConditionMatches(row, ability))
     return false;
   // ∞ abilities (The Soul Stone, the Infinity Stones) work only once the permanent is harnessed.
@@ -887,7 +889,7 @@ const PROBE_TYPES = ['Creature — Human', 'Land', 'Artifact', 'Enchantment', 'I
 export function triggerCanFire(definition, ability) {
   if (WORDING_B122C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B122C, [{}, ...PROBE_VARIANTS_B122C])) return true;   // b122C: a short probe first
   if (WORDING_B121C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B121C, [{}, ...PROBE_VARIANTS_B121C, ...PROBE_VARIANTS_B122C])) return true;   // b121C: a short probe first
-  return probeTrigger(definition, ability, PROBE_TYPES, PROBE_EVENTS, [{}]) || probeTrigger(definition, ability, wideProbeTypes(ability), [...PROBE_EVENTS, ...PROBE_EXTRA_EVENTS, ...PROBE_EVENTS_B117C, ...PROBE_EVENTS_B119C, ...PROBE_EVENTS_B120C, ...PROBE_EVENTS_B121C, ...PROBE_EVENTS_B122C], [...WIDE_VARIANTS, ...PROBE_VARIANTS_B117C, ...PROBE_VARIANTS_B119C, ...PROBE_VARIANTS_B120C, ...PROBE_VARIANTS_B121C]);
+  return probeTrigger(definition, ability, PROBE_TYPES, PROBE_EVENTS, [{}]) || probeTrigger(definition, ability, wideProbeTypes(ability), [...PROBE_EVENTS, ...PROBE_EXTRA_EVENTS, ...PROBE_EVENTS_B117C, ...PROBE_EVENTS_B119C, ...PROBE_EVENTS_B120C, ...PROBE_EVENTS_B121C, ...PROBE_EVENTS_B122C, ...PROBE_EVENTS_B123C], [...WIDE_VARIANTS, ...PROBE_VARIANTS_B117C, ...PROBE_VARIANTS_B119C, ...PROBE_VARIANTS_B120C, ...PROBE_VARIANTS_B121C]);
 }
 // The wider probe: card types named in the trigger (Zombie, Forest, legendary, a big mana value …) and event details
 // the first probe leaves out (the other player dealt damage, the opponent's turn, a kicked or multicolored spell …).
@@ -895,7 +897,7 @@ const WIDE_VARIANTS = [
   { event: { from: 'library', milled: true } }, { victim: true, event: { from: 'library', milled: true } },   // b115C: cards milled / put into a graveyard from a library
   { victim: true }, { oppTurn: true }, { event: { manaValue: 7, colors: ['W', 'U'], kicked: true, fromZone: 'hand', byKind: 'spell', firstThisTurn: true, to: 'graveyard', combat: false } },
   { event: { manaValue: 9, colors: ['B', 'R', 'G'], crewIds: ['self'], land: true, creature: true, typeLine: 'Land — Swamp Forest Island Mountain Plains' } },
-  { event: { newValue: 4, oldValue: 3 } }, { event: { newValue: 5, oldValue: 4 } }, { event: { newValue: 6, oldValue: 5 } }, { event: { newValue: 7, oldValue: 6 } },   // b115C: "the fourth plan counter"
+  { event: { newValue: 3, oldValue: 2 } }, /* b123C: "the third plan counter" */ { event: { newValue: 4, oldValue: 3 } }, { event: { newValue: 5, oldValue: 4 } }, { event: { newValue: 6, oldValue: 5 } }, { event: { newValue: 7, oldValue: 6 } },   // b115C: "the fourth plan counter"
   { event: { sourceId: 'self', targetId: 'theirs', controllerId: 'opp', sourceControllerId: 'me' } }, { event: { sourceId: 'self', targetId: 'mine', controllerId: 'me', sourceControllerId: 'opp' } },   // b115C: counters one player puts on another's creature
   { event: { sourceId: 'self', hostId: 'mine', hostControllerId: 'me', controllerId: 'me' } }, { event: { sourceId: 'self', hostId: 'mine', hostControllerId: 'me', controllerId: 'me', typeLine: 'Enchantment — Aura' } }, { event: { sourceId: 'zz', hostId: 'self', hostControllerId: 'me', controllerId: 'me', typeLine: 'Enchantment — Aura' } },   // b115C: an attachment becomes attached
   { event: { controllerId: 'opp', playerId: 'opp', defenderId: 'zz' } },   // b115C: an opponent attacks another opponent of mine
@@ -930,7 +932,7 @@ function probeTrigger(definition, ability, types, events, variants) {
   cardDefinitions[definition.definitionId || 'self-def'] = definition;
   me.commanders = types.map((_, i) => ({ cardId: `probe-${i}` }));   // "your commander" (Tome of Legends): the probe cards are this player's commanders
   const game = { players: [me, opp], activePlayerId: 'me', turnNumber: 3, phase: 'precombat-main', cardDefinitions, stack: [], combatState: { attackers: ['self', 'mine', 'theirs'].map(instanceId => ({ instanceId, playerId: 'me', defenderId: 'opp' })), blocks: {} } };   // b115C: "an attacking creature you control dies"
-  for (const variant of variants) for (const zone of ['battlefield', 'graveyard', 'hand', 'exile', 'command']) for (const attached of [false, true]) for (const castCount of (/\b(?:third|fourth)\b/i.test(String(ability?.trigger || '')) ? [1, 2, 3, 4] : [1, 2])) {
+  for (const variant of variants) for (const zone of ['battlefield', 'graveyard', 'hand', 'exile', 'command', ...(/command zone/i.test(`${ability?.trigger || ''} ${ability?.effect || ''}`) ? ['commandZone'] : [])] /* b123C: the real row zone of a commander (Oloro) */) for (const attached of [false, true]) for (const castCount of (/\b(?:third|fourth)\b/i.test(String(ability?.trigger || '')) ? [1, 2, 3, 4] : [1, 2])) {
     game.activePlayerId = variant.oppTurn ? 'opp' : 'me';
     // attached: this card is an Aura or Equipment on the probe card ("equipped creature", "enchanted land").
     const row = { card: { instanceId: 'self', definitionId: definition.definitionId || 'self-def', counters: {}, triggerFireLedger: {}, chosenCreatureType: 'Dragon', saddledTurn: 3, harnessed: true }, definition, player: me, zone };
@@ -947,7 +949,7 @@ function probeTrigger(definition, ability, types, events, variants) {
       if (event.to === 'graveyard' && type !== 'zone-change') event.to = ['creature', 'player'];
       if (type === 'attacks' || type === 'attacked-player') event.targetId = null;   // b115C: not attacking a planeswalker
       if (type === 'attacked-player') event.directAttackers = [sourceId, sourceId, 'x1'];
-      row.card.chosenPlayerId = event.playerId; row.card.chosenColor = (event.colors || [])[0] || 'W'; if (/chosen color/i.test(ability?.trigger || '') && !event.colors) event.colors = ['W'];   // b115C: "the chosen player's upkeep", "a spell of the chosen color"
+      row.card.chosenCardName = cardDefinitions[event.definitionId]?.name || '' /* b123C: "a spell with the chosen name" */; row.card.chosenPlayerId = event.playerId; row.card.chosenColor = (event.colors || [])[0] || 'W'; if (/chosen color/i.test(ability?.trigger || '') && !event.colors) event.colors = ['W'];   // b115C: "the chosen player's upkeep", "a spell of the chosen color"
       try { if (triggerMatches(game, row, ability, event)) return true; } catch { /* a probe the matcher cannot read: keep trying */ }
     }
   }

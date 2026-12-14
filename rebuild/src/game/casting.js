@@ -14,6 +14,7 @@ import { defOf, definitionsMap, isLand, opponentsOf } from './helpers.js';
 import { FACE_DOWN_ID, faceDownDefinition } from '../engine/face-down.js';
 import { altPaySpecs, altPayAvailable } from './alt-costs.js';
 import { costLessIfB117C, castRestrictionB117C } from '../engine/effects-b117C.js';   // b117C
+import { costLessB123C, costMoreB123C } from '../engine/effects-b123C.js';   // b123C
 
 export { FACE_DOWN_ID, faceDownDefinition };
 
@@ -105,6 +106,8 @@ export function costChanges(game, player, def, card) {
     if (countPhrase(game, player, `${m[2]} you control`) > 0) { delta -= Number(m[1]); notes.push(`${m[1]} less`); }
   }
   { const n = costLessIfB117C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b117C: "This spell costs {2} less to cast if there are four or more card types among cards in your graveyard" (Delirium)
+  { const n = costLessB123C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b123C: Raid / Morbid "This spell costs {N} less to cast if you attacked this turn / a creature died this turn"
+  { const n = costMoreB123C(game, player, def); if (n) { delta += n; notes.push(`${n} more (chosen name)`); } }   // b123C: Curse of Silence
   { const n = nextSpellLessB119A(player); if (n) { delta -= n; notes.push(`${n} less (next spell this turn)`); } }   // b119A: "The next spell you cast this turn costs {1} less to cast" (Hardened Berserker)
   if ((m = own.match(/(?:^|\n)\s*Affinity for (\w+)/i))) {
     const n = countPhrase(game, player, `${m[1]} you control`);
