@@ -51,7 +51,8 @@ for (const s of [
 ]) check(`supported: ${s.slice(0, 80)}`, comp(s).supported, JSON.stringify(comp(s).effects));
 for (const s of [
   'Create a tapped 1/1 black Rat creature token for each creature card in an opponent\'s graveyard.',
-  'For each Shrine you control, create a 1/1 white Monk creature token with prowess.',
+  // batch 12 merge: reads now (agent B's for-each tokens count your Shrines)
+  // 'For each Shrine you control, create a 1/1 white Monk creature token with prowess.',
   'Create a Treasure token for each artifact you control or they control.',
   'Test Card deals X damage to each creature without flying and each land.',
   'Destroy all other permanents except for lands and creatures.',
