@@ -21,6 +21,12 @@ Raggadragga, Mila). Review fixes: "it becomes a 0/0 Robot" after a target check 
 (Does Machines); "If it's a land card" after exiling a library's top card never saw the card (Scrib Nibblers); a plain "Untap up to N lands" keeps the player's pick of lands (Peregrine Drake, Frantic Search); the edict choice names every type (Plaguecrafter). Tests b143-b145 and
 b118 "batch 14 review".
 
+
+## Version 1.0.7 live (14 Dec, build 1.0.0-rebuild.136, Deck Builder 238)
+
+Card batch 13 (claude/project-thread-049nky 1ae9b1f, **25,627 automatic**) on 1.0.6, open development cycle hotfix. Tests (cloud):
+node suites all pass (b140 78, b141 85, b142 50), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34 (Deck
+Builder header, as since 1.0.2), devices_ui 679/679, gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring.
 ## Card rules long tail, Phase 14 batch 13 (14 Dec, branch claude/project-thread-049nky, not live)
 
 Three agents in parallel (src/engine/effects-b123A.js, -b123B.js, -b123C.js). Whole catalog: **25,520 → 25,627 automatic** (+115
@@ -428,7 +434,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 25,735 of 32,309 (about 80%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 14, branch, not live; live 1.0.6 has 25,520). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 25,735 of 32,309 (about 80%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 14, branch, not live; live 1.0.7 has 25,627). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
