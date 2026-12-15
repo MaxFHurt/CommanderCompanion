@@ -5,6 +5,21 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 16 (15 Dec, branch claude/project-thread-049nky, not live)
+
+Three agents in parallel (src/engine/effects-b126A.js, -b126B.js, -b126C.js). Whole catalog: **25,871 → 25,965 automatic** (+94
+newly automatic, every one's compiled effects read; one misread fixed, none sent back). New: Prowl (Stinkdrinker Bandit, Latchkey
+Faerie, Earwig Squad, Notorious Throng), Freerunning (Merciless Harlequin, Brotherhood Ambushers, Achilles Davenport), Impending (the
+four Overlords; not a creature while it has time counters), Converge (Painful Truths, Unified Front, Sweep the Skies, Arcane Omens,
+Roilmage's Trick), "deals N damage instead if …" riders (Galvanic Blast, Brimstone Volley, Cackling Flames, Fiery Impulse, Unholy
+Heat, Burning Hands, Firecannon Blast), base power until end of turn (Singing Tree, Symmetry Sage, Crater Elemental), Tephraderm,
+Ghyrson Starn, Sonic the Hedgehog, Vengeful Pharaoh, Zellix, Mage Slayer, Overmaster, Insurrection, Exterminatus ("loses
+indestructible" now stops a destroy), Gleancrawler and No Rest for the Wicked, Oketra's Last Mercy, Roiling Terrain, Unified Will,
+Hellion Eruption, Cellar Door, named-creature pumps and counters (Pack Mastiff, Charmed Stray, Cylian Sunsinger), and "Choose a
+Background" no longer swallowed into the ability above it (Shadowheart, Ellyn Harbreeze). Review fix: "If that land is a Mountain"
+after "deals 1 damage to any target" checked the damage target instead of the land that entered (Akoum Hellkite; Guardian of Tazeem
+reads right now too). Tests b149-b151 and b118 "batch 16 review".
+
 ## Card rules long tail, Phase 14 batch 15 (14 Dec, branch claude/project-thread-049nky, not live)
 
 Three agents in parallel (src/engine/effects-b125A.js, -b125B.js, -b125C.js), plus the "with mana value X" target check that Aaron
@@ -458,7 +473,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 25,871 of 32,309 (about 80%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 15, branch, not live; live 1.0.8 has 25,735). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 25,965 of 32,309 (about 80%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 16, branch, not live; live 1.0.8 has 25,735). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

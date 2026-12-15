@@ -3677,6 +3677,10 @@ export function compileEffectText(text, opts = {}) {
     // attached to nothing. A mass return to the battlefield that can include Auras stays by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'graveyard-zone-each' && e.to === 'battlefield' && /\benchantment|\bpermanent|^(?:b120B:)?card$/i.test(String(e.filter || ''))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 16 review: "deals 1 damage to any target. If that land is a Mountain, … instead" (Akoum Hellkite): "that land" is the land that
+    // entered, not the damage target, so a land check bound to a target whose scope names no land reads the event card.
+    if (COMPILE_DEPTH === 0 && hit.supported && /\bif that land is\b/i.test(String(text)) && hit.effects.some(e => e.kind === 'condition' && e.test === 'b113-ref-is' && /^target\d+$/.test(String(e.bind || '')) && !/\bland\b/i.test(String((hit.requirements || []).find(r => r.bind === e.bind)?.scope || ''))))
+      hit = { ...hit, effects: hit.effects.map(e => (e.kind === 'condition' && e.test === 'b113-ref-is' && /^target\d+$/.test(String(e.bind || '')) && !/\bland\b/i.test(String((hit.requirements || []).find(r => r.bind === e.bind)?.scope || '')) ? { ...e, bind: 'eventCard' } : e)) };
     // batch 15 review: "exile Sorin of House Markov, then return him to the battlefield transformed": the card comes back from exile.
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.kind === 'return-self-graveyard' && hit.effects.slice(0, k).some(x => x.kind === 'exile-self')) && !/\bfrom (?:your|its owner's|a) graveyard\b/i.test(String(text)))
       hit = { ...hit, effects: hit.effects.map((e, k) => (e.kind === 'return-self-graveyard' && hit.effects.slice(0, k).some(x => x.kind === 'exile-self') ? { ...e, fromExile: true } : e)) };

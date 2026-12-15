@@ -272,4 +272,12 @@ section('batch 15 review');
     check('"target creature that player controls" offers only the trigger player\'s creatures', seen.includes(a.instanceId) && !seen.includes(mine.instanceId) && (!b || !seen.includes(b.instanceId)), JSON.stringify(seen)); }
 }
 
+section('batch 16 review');
+{
+  const fx = comp('this creature deals 1 damage to any target. If that land is a Mountain, this creature deals 2 damage instead.').effects;
+  check('Akoum Hellkite: "If that land is a Mountain" checks the land that entered, not the damage target', fx.filter(e => e.kind === 'condition' && e.test === 'b113-ref-is').every(e => e.bind === 'eventCard') && fx.some(e => e.kind === 'damage' && e.bind === 'target0'), JSON.stringify(fx));
+  const fx2 = comp('Burning Hands deals 2 damage to target creature or planeswalker. If that permanent is green, Burning Hands deals 6 damage instead.').effects;
+  check('Burning Hands: "If that permanent is green" still checks the target', fx2.filter(e => e.kind === 'condition').every(e => e.bind === 'target0'), JSON.stringify(fx2));
+}
+
 done();
