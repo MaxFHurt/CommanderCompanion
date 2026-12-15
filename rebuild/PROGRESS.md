@@ -23,6 +23,32 @@ Veins ("its controller" after damage to the enchanted creature is the damage sou
 exile per damage prevented). Tests b146-b148 and b118 "batch 15" sections.
 
 
+## Queued for 1.0.9: deck page labels, upright home screen (15 Dec, branch claude/project-thread-c3v8vy)
+
+Owner 15 Dec: buttons named for what they do instead of explanation sentences (Check my deck, Best cards by role, Fill N empty
+slots, New upgrade picks, Rebuild whole deck, Reset count, All details); slider notes replaced by named ends; the home screen
+works upright (home.css), the rotate gate and the landscape lock only on the other game screens (lock in game/Tracker only,
+src/main.js). Tests (cloud): suites.sh run on origin/main..tip: game suites all pass (flows_ui 33/34 and Deck Builder semantics
+61/2 as on main), devices_ui 704/704 after updating its upright-home check, Deck Builder UI 165/168 then the 3 re-run alone
+pass (two checked the old dialog titles; UI-B103-01 flake).
+
+## Queued for the next release: simpler deck pages (14 Dec, branch claude/project-thread-c3v8vy)
+
+Owner, 14 Dec ("too many functions jumbled together that don't explain what they do"; picked "All three"; sliders name both
+ends; drop-downs in the Build panel need a colour): deck tabs 8 -> 6 (Versions inside Upgrades as "Whole-deck versions",
+Collection inside Buy List as "My collection", two-way switch at the top); every tab opens with one line on what it is for;
+Decklist: Group by / Sort by / Show drop-downs (were three rows of chips), Export list moved to the More… menu (Add to buy list and View all
+removed); Build panel sections and every drop-down filled with the palette colour; Stay on theme ends "Best build" / "All on
+theme", spending sliders name both ends; plain words for Deck is aimed, Regenerate buttons, Start counting from now, Card search
+count line, Buy List rows; deck button bar one row on phones, "← My Decks". Tests (cloud): 24 targeted UI ids + quick 13/13 pass
+(UI-B84-01 and UI-V4-NAV-01 updated for the drop-downs and the Collection switch). No card count change.
+
+## Queued for the next release: rename a deck from its Decklist tab (14 Dec, branch claude/project-thread-c3v8vy)
+
+Owner, 14 Dec ("In the actual deck list we need to be able to edit the decks name"): the Deck name box is always shown at the
+top of a deck's Decklist tab (it was folded inside "Name, player, folder and tags"); the header title follows as you type;
+More… > Rename opens the Decklist tab with the name selected. Player, folder and tags stay folded. Test UI-RENAME-01 (+ UI-LEFT-01,
+UI-V4-NAV-01, quick check 13/13) pass in the cloud. No card count change.
 ## Version 1.0.8 live (14 Dec, build 1.0.0-rebuild.137, Deck Builder 239)
 
 Card batch 14 (claude/project-thread-049nky d06209e, **25,735 automatic**) on 1.0.7, open development cycle hotfix. Tests (cloud):

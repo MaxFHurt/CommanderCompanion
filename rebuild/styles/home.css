@@ -47,3 +47,26 @@
 }
 .home__news[hidden] { display: none; }
 .home__news:active { background: rgba(140, 80, 220, 0.45); }
+/* Upright phone (owner, 14 Dec: no rotation lock on the home screen): the same keys in a tall stack. Title, the two jewels side
+   by side, the three tools one above the other, then Play / Continue and Profile / Settings / Help in rows. */
+@media (orientation: portrait) {
+  .home__stack { --W: 400; --H: 820; gap: calc(18 * var(--u)); width: calc(400 * var(--u)); }
+  /* the title plate runs past the screen edges so its centre is wide enough for the name; its wing tips are cut off */
+  html[data-screen="landing"] .menu { overflow-x: hidden; }
+  .home .plate--landing { width: calc(600 * var(--u)); flex: none; }
+  .home .plate--landing .plate__title { font-size: calc(17 * var(--u)); line-height: calc(22 * var(--u)); white-space: nowrap; }
+  .landing__foot { font-size: 0.6rem; }
+  .home__hero { gap: calc(16 * var(--u)); }
+  .home__crest { display: none; }
+  .home .jewel-key { width: calc(185 * var(--u)); --jewel-h: 170; }
+  .home__tools { flex-direction: column; align-items: center; }
+  .home__tools .btn { width: calc(330 * var(--u)); }
+  .home__util { flex-wrap: wrap; max-width: calc(400 * var(--u)); row-gap: calc(12 * var(--u)); }
+  .home__gap { flex-basis: 100%; width: 100%; height: 0; }
+  .home__key { width: calc(122 * var(--u)); min-width: 0; }
+  .home__key--play { width: calc(180 * var(--u)); }
+}
+/* the page's base size is set for a sideways screen (app.css html font-size); upright, the home screen uses a phone-sized base */
+@media (orientation: portrait) {
+  html[data-screen="landing"] { font-size: min(calc(100vw / 24.4), calc(100dvh / 52)); }
+}

@@ -129,6 +129,13 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
   background: var(--v3-well); box-shadow: inset 0 2px 5px #0007; padding-inline: 12px;
 }
 :is(.app, .modal) select { padding-inline: 9px 4px; }
+/* owner, 14 Dec ("Drop-down in the generation tab should have a pic color to them so that they are distinguished from the
+   background"): drop-downs and the Build panel's fold-out sections are filled with the palette colour, with a ▾ at the end */
+:is(.app, .modal) select { background: var(--deck-selected); border-color: var(--v3-lit); font-weight: 600; }
+:is(.app, .modal) :is(.bsec, .dmeta) > summary { background: var(--deck-selected); border: 1px solid var(--v3-lit); border-radius: 4px; padding: 7px 28px 7px 10px; position: relative; box-shadow: var(--deck-edge); }
+:is(.app, .modal) :is(.bsec, .dmeta) > summary::after { content: '▾'; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--glow); }
+:is(.app, .modal) :is(.bsec, .dmeta)[open] > summary::after { content: '▴'; }
+:is(.app, .modal) .dmeta > summary::-webkit-details-marker { display: none; }
 :is(.app, .modal) textarea { padding: 10px 12px; }
 :is(.app, .modal) :is(input, select, textarea):focus { border-color: var(--v3-lit); filter: none; box-shadow: inset 0 2px 5px #0007, 0 0 0 1px var(--v3-lit); }
 :is(.app, .modal) .statbar { border: 1px solid var(--v3-line); border-image: none; border-radius: 2px; background: var(--deck-recess); box-shadow: var(--deck-edge); }

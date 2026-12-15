@@ -231,8 +231,12 @@ async def game_app(browser, p, dev):
     page = await new_game_page(browser, p, dev)
     gate = await gate_shown(page)
     if upright:
-        check(dev, 'landing', 'portrait shows the rotate gate (expected: game app is landscape-only)', gate)
-        await audit(page, dev, 'landing-rotate-gate', safe=sa, gate=True, rows=False)
+        # owner, 15 Dec: the home screen works upright (no rotate gate there); the other game screens still ask to turn sideways
+        check(dev, 'landing', 'upright shows the home screen, no rotate gate', not gate)
+        await audit(page, dev, 'landing-upright', safe=sa)
+        await page.click('[data-act="start"]'); await page.wait_for_timeout(400)
+        check(dev, 'mode-select', 'upright shows the rotate gate (game screens are landscape-only)', await gate_shown(page))
+        await audit(page, dev, 'mode-select-rotate-gate', safe=sa, gate=True, rows=False)
         # the gate covers the whole screen: nothing behind it can be reached, so the other game screens are checked sideways only
         check(dev, 'game-app', 'console errors', not page.errors, str(page.errors[:3]))
         await page.context.close(); return

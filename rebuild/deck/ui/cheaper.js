@@ -118,7 +118,7 @@ function versionsPanel(d) {
     );
   };
   let h =
-    '<p class="note" style="margin:0 0 8px">Three ready versions of this deck, one per price level, built from its commander, mechanics and rules. Use one instead of this deck, or save it as its own deck. Prices are what you would still buy (cards you own are free).</p>' +
+    // owner, 15 Dec: no explanation paragraph; the switch above says "Whole-deck versions"
     '<div class="seg" role="tablist" aria-label="Deck versions">' +
     TIER_KEYS.map(tab).join('') +
     '</div><p class="note">' +

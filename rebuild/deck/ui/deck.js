@@ -412,26 +412,30 @@ function upPanel(d, A, mode) {
   const stats = mode === 'stats';
   let h = stats
     ? '<div class="scroll up" id="statscroll" data-keep>'
-    : '<div class="row"><div class="dd" style="flex:1 1 190px;min-width:0"><input type="search" id="add-q" placeholder="Add a card by name or rules text" autocomplete="off"><div class="ddl" id="add-res" hidden></div></div>' +
-      '<button class="btn" data-act="fill"' +
-      (isAimed(d) && A.size < A.T.size && !(d.plan && d.plan.length) ? '' : ' disabled') +
-      ' title="Fill the open slots using your build">Fill ' +
-      Math.max(0, A.T.size - A.size) +
-      ' open</button><button class="btn" data-act="analyze"' +
+    : // owner, 14 Dec ("unexplained functions"): Fill shows only when there are open slots; one line under the buttons says
+      // what each does
+      '<div class="row"><div class="dd" style="flex:1 1 190px;min-width:0"><input type="search" id="add-q" placeholder="Add a card: type its name" aria-label="Add a card to this deck by name or rules text" autocomplete="off"><div class="ddl" id="add-res" hidden></div></div>' +
+      (A.size < A.T.size
+        ? '<button class="btn" data-act="fill"' +
+          (isAimed(d) && !(d.plan && d.plan.length) ? '' : ' disabled') +
+          ' title="Fill the open slots using your build">Fill ' +
+          Math.max(0, A.T.size - A.size) +
+          ' empty slot' + (A.T.size - A.size === 1 ? '' : 's') + '</button>'
+        : '') +
+      '<button class="btn" data-act="analyze"' +
       (d.cards.length ? '' : ' disabled') +
-      ' title="Read what your cards are doing, score the deck as it stands, and see what it needs">Analyze this build</button>' +
+      ' title="Read what your cards are doing, score the deck as it stands, and see what it needs">Check my deck</button>' +
       (d.format === 'commander' && find(d.commander)
-        ? '<button class="btn" data-act="jobs-open" title="The best ramp, card draw, removal, board wipes and protection for this deck">Best by job</button>'
+        ? '<button class="btn" data-act="jobs-open" title="The best ramp, card draw, removal, board wipes and protection for this deck">Best cards by role</button>'
         : '') +
       '' +
       (d.plan && d.plan.length
         ? '<button class="btn" data-act="plan-regen"' +
           (d.cards.length ? '' : ' disabled') +
           ' title="Keep every card in the deck and design the open slots again around them">Regenerate around my cards</button>'
-        : isAimed(d) && d.cards.length && isNarrow()
-          ? '<button class="btn" data-act="regen" title="Weigh every upgrade again for the cards in your deck now">Regenerate upgrades</button>'
-          : '') +
-      '</div><div class="scroll up" id="upscroll" data-keep>';
+        : '') + // owner, 15 Dec: New upgrade picks sits once, at the foot of this tab and of the Build panel
+      '</div>' +
+      '<div class="scroll up" id="upscroll" data-keep>';
   if (d.plan && d.plan.length && syncPlan(d)) persistSoon();
   if (d.plan && d.plan.length)
     return (
@@ -1018,7 +1022,7 @@ function upPanel(d, A, mode) {
   }
   h += outHtml;
   h +=
-    '<div class="grp"><span class="lab">Start the picks over</span><p class="note" style="margin:0">The list is worked out once and kept until something changes. Regenerate fetches the latest card and play data and weighs every option again, including newly released cards. Your deck, collection and swap history are not touched.</p><div class="row"><button class="btn" data-act="regen">Regenerate picks</button>' +
+    '<div class="grp"><span class="lab">Start the picks over</span><div class="row"><button class="btn" data-act="regen" title="Weigh every upgrade again with the latest card and play data; your deck is not changed">New upgrade picks</button>' +
     (d.recPrev ? '<button class="btn sm" data-act="regen-undo">Undo last regenerate</button>' : '') +
     '</div></div>';
   return h + '</div>';

@@ -654,11 +654,11 @@ if (RUN('UI-B84-01')) { try { if (SHARD) await RESET();
 // 35. Build 84: decklist sort (A–Z, mana value, price) inside each type group, and a role filter that shows only that job.
 const b84 = await page.evaluate(async () => { const out = {}; const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; S.deckQ = ''; render();
   const groups = () => [...document.querySelectorAll('#rows > div:not(.cmdgrp)')].map(g => [...g.querySelectorAll('.dl')].map(x => find(x.dataset.n)).filter(Boolean)).filter(x => x.length > 1);
-  document.querySelector('[data-act="listsort"][data-v="mv"]').click(); out.mv = groups().every(L => L.every((c, i) => !i || L[i - 1].cmc <= c.cmc));
-  document.querySelector('[data-act="listsort"][data-v="price"]').click(); out.price = groups().every(L => L.every((c, i) => !i || (L[i - 1].p || 0) >= (c.p || 0) - 1e-9));
-  document.querySelector('[data-act="listsort"][data-v="name"]').click(); const shown = c => printedName(d, d.cards.find(e => e.n === c.n) || {}, c) || c.n; out.az = groups().every(L => L.every((c, i) => !i || shown(L[i - 1]).localeCompare(shown(c)) <= 0));   // A–Z by the name shown (Build 119: printed names)
-  const rb = document.querySelector('[data-act="listrole"][data-v="ramp"]'); if (rb){ rb.click(); const shown = [...document.querySelectorAll('#rows .dl:not(.cmdrow):not(.tok)')].map(x => x.dataset.n); out.role = shown.length > 0 && shown.every(n => jobsOf(n).includes('ramp')) && shown.length === d.cards.filter(e => jobsOf(e.n).includes('ramp')).length; }
-  document.querySelector('[data-act="listrole"][data-v=""]').click(); out.allBack = document.querySelectorAll('#rows .dl:not(.cmdrow):not(.tok)').length === d.cards.length; /* 0.9.51: token rows are not cards */ return out; });
+  handleAct('listsort', 'mv'); render(); out.mv = groups().every(L => L.every((c, i) => !i || L[i - 1].cmc <= c.cmc));
+  handleAct('listsort', 'price'); render(); out.price = groups().every(L => L.every((c, i) => !i || (L[i - 1].p || 0) >= (c.p || 0) - 1e-9));
+  handleAct('listsort', 'name'); render(); const shown = c => printedName(d, d.cards.find(e => e.n === c.n) || {}, c) || c.n; out.az = groups().every(L => L.every((c, i) => !i || shown(L[i - 1]).localeCompare(shown(c)) <= 0));   // A–Z by the name shown (Build 119: printed names)
+  const rb = document.querySelector('select[data-act="listrole"] option[value="ramp"]'); if (rb){ handleAct('listrole', 'ramp'); render(); const shown = [...document.querySelectorAll('#rows .dl:not(.cmdrow):not(.tok)')].map(x => x.dataset.n); out.role = shown.length > 0 && shown.every(n => jobsOf(n).includes('ramp')) && shown.length === d.cards.filter(e => jobsOf(e.n).includes('ramp')).length; }
+  handleAct('listrole', ''); render(); out.allBack = document.querySelectorAll('#rows .dl:not(.cmdrow):not(.tok)').length === d.cards.length; /* 0.9.51: token rows are not cards */ return out; });
 T('UI-B84-01', 'Decklist: sort by mana value, price or A–Z inside each type group; the role filter shows exactly the cards doing that job; All brings every card back', b84.mv && b84.price && b84.az && b84.role && b84.allBack, JSON.stringify(b84));
 } catch (e) { QUIET = false; T('UI-B84-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B85-01')) { try { if (SHARD) await RESET();
@@ -774,7 +774,7 @@ if (RUN('UI-B95-01')) { try { if (SHARD) await RESET();
 // 46. Build 95: buttons that change many cards at once (or make a new deck) ask first; Cancel changes nothing.
 const b95 = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'build'; d.custom = true; render();
   const n0 = S.profile.decks.length, before = JSON.stringify(d.cards), b = document.querySelector('[data-act="deck-regen"]'); if (!b) return {btn:false}; b.click(); const cf = document.querySelector('#modal');   /* 13 Dec: Regenerate whole deck asks in its own warning */
-  const out = {btn:true, asks:!!cf && !cf.hidden && /Regenerate the whole deck\?/.test(cf.textContent), txt:cf ? cf.textContent.slice(0, 160) : ''}; if (cf) cf.querySelector('[data-act="close"]').click(); out.cancelSafe = S.profile.decks.length === n0 && JSON.stringify(d.cards) === before;
+  const out = {btn:true, asks:!!cf && !cf.hidden && /Rebuild the whole deck\?/.test(cf.textContent), txt:cf ? cf.textContent.slice(0, 160) : ''}; if (cf) cf.querySelector('[data-act="close"]').click(); out.cancelSafe = S.profile.decks.length === n0 && JSON.stringify(d.cards) === before;
   out.covered = ['build-gen', 'swap-all', 'fix-top', 'mana-apply', 'cmd-switch', 'an-apply'].every(k => typeof CONFIRM[k] === 'function'); S.tab = 'list'; render(); return out; });
 T('UI-B95-01', 'Generate a build with these settings (and the other many-card buttons: apply a whole tier, top fixes, adjust lands, switch commander, change mechanics) ask first; Cancel changes nothing', b95.btn && b95.asks && b95.cancelSafe && b95.covered, JSON.stringify(b95));
 } catch (e) { QUIET = false; T('UI-B95-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
@@ -1265,7 +1265,7 @@ if (RUN('UI-B132-01')) { try { if (SHARD) await RESET();
 const b132 = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; render(); await recsReady(d); render();
   const up = document.querySelector('#upscroll'), bs = [...up.querySelectorAll('.tierbtns [data-act="swap-all"]')], out = {tiers:bs.map(b => b.dataset.v).join(',')};
   out.oneRow = new Set(bs.map(b => Math.round(b.getBoundingClientRect().top))).size === 1; out.text = bs.every(b => /^Apply all upgrades$/i.test(b.querySelector('b').textContent) && /^(\d+ cards? · \$\d+ to buy|No worthwhile upgrades)$/.test(b.querySelector('span').textContent));
-  const t = up.textContent; out.gone = !/Apex progress|Upgrade paths|How the tiers work|The strongest card for each slot/i.test(t) && !up.querySelector('.tiertabs'); out.upSentence = /Show all details/.test(t) && /Power <b>\d+<\/b>/.test(DECKPOP.get(cur().id) || '');   /* 0.9.34: the lead line is in Show all details */
+  const t = up.textContent; out.gone = !/Apex progress|Upgrade paths|How the tiers work|The strongest card for each slot/i.test(t) && !up.querySelector('.tiertabs'); out.upSentence = /All details/.test(t) && /Power <b>\d+<\/b>/.test(DECKPOP.get(cur().id) || '');   /* 0.9.34: the lead line is in Show all details */
   S.tab = 'stats'; render(); out.statsKeeps = !/Your deck is at/.test(document.querySelector('#statscroll').textContent);   /* 0.9.20 (owner 26 Oct): the sentence and Path to Apex live on Upgrades; Build stats is stats only */ S.tab = 'up'; render(); return out; });
 T('UI-B132-01', 'One Apply all upgrades button over "N cards · $X to buy" (13 Dec: one Best pick per row); the Upgrades tab drops the Apex progress label, the Upgrade paths label and How the tiers work and shows the level sentence; Build stats does not (0.9.20)', b132.tiers === 'apex' && b132.oneRow && b132.text && b132.gone && b132.upSentence && b132.statsKeeps, JSON.stringify(b132));
 } catch (e) { QUIET = false; T('UI-B132-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
@@ -1767,8 +1767,8 @@ const us = await page.evaluate(async () => { const out = {}, d = S.profile.decks
   upSetChange(d, 'upset-max', UPSET_PRICES.indexOf(5)); recsFor.k = null; render(); await recsReady(d); render(); const own = ownSet(), R = recsFor(d);
   const picks = R.paths.map((L, i) => (rowCols(d, R, L, i).apex || {}).p).filter(Boolean).map(p => find(p.add)).filter(Boolean); out.picks = picks.length; out.over = picks.filter(c => !own.has(c._n) && !(c.p != null && c.p <= 5)).map(c => c.n + ' $' + c.p).slice(0, 4);
   d.upSet = Object.assign({}, UPSET_DEF); recsFor.k = null; render(); await recsReady(d); render();
-  handleAct('regen'); out.regenWarn = !$('#modal').hidden && /Regenerate upgrades\?/.test($('#modal').textContent) && !!$('#modal [data-act="regen-go"]'); $('#modal').hidden = true;
-  handleAct('deck-regen'); out.deckWarn = !$('#modal').hidden && /Regenerate the whole deck\?/.test($('#modal').textContent) && !!$('#modal [data-act="deck-regen-go"]'); $('#modal').hidden = true; render(); return out; });
+  handleAct('regen'); out.regenWarn = !$('#modal').hidden && /Get new upgrade picks\?/.test($('#modal').textContent) && !!$('#modal [data-act="regen-go"]'); $('#modal').hidden = true;
+  handleAct('deck-regen'); out.deckWarn = !$('#modal').hidden && /Rebuild the whole deck\?/.test($('#modal').textContent) && !!$('#modal [data-act="deck-regen-go"]'); $('#modal').hidden = true; render(); return out; });
 T('UI-UPSET-01', 'Owner, 12 Dec: Upgrade settings sliders (spend, most a new card may cost, stay on theme) in one place; with $5 as the most, every Best pick costs $5 or less (or is owned); Regenerate upgrades and Regenerate whole deck each ask first; no Review tab', us.panel && us.noReview && us.picks > 0 && !us.over.length && us.regenWarn && us.deckWarn, JSON.stringify(us));
 } catch (e) { QUIET = false; T('UI-UPSET-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-GUIDE-01')) { try { if (SHARD) await RESET();
@@ -1837,12 +1837,27 @@ const lf = await page.evaluate(async () => { const out = {}, wait = ms => new Pr
   out.theme = !!(B && B.querySelector('#upset-theme')); out.noSpend = !!B && !B.querySelector('#upset-spend, #upset-max');
   out.noName = !!B && !B.querySelector('#deck-name, #dmeta'); out.regen = !!(P && P.querySelector('[data-act="regen"]') && P.querySelector('[data-act="deck-regen"]'));
   out.upSliders = !!document.querySelector('#upset #upset-spend') && !!document.querySelector('#upset #upset-max');
-  S.tab = 'list'; render(); await wait(50); out.listName = !!document.querySelector('#dinfo #deck-name');
+  S.tab = 'list'; render(); await wait(50); out.listName = !!document.querySelector('.pane #deck-name');
   const nd = newDeck({format: 'commander', name: 'Empty test', src: 'scratch'}); setCommander(nd, d.commander); S.profile.decks.unshift(nd); S.deckId = nd.id; S.setup = null; S.tab = 'build'; render(); await wait(50);
   out.first = !!document.querySelector('[data-act="deck-gen-first"]') && !document.querySelector('[data-act="deck-regen"]');
   S.profile.decks = S.profile.decks.filter(x => x !== nd); S.view = 'home'; render(); return out; });
 T('UI-LEFT-01', 'Build panel only builds: settings, Stay on theme, Regenerate upgrades / whole deck; spend sliders on the Upgrades tab; name and tags on the Decklist tab; an empty deck offers Generate this deck', lf.theme && lf.noSpend && lf.noName && lf.regen && lf.upSliders && lf.listName && lf.first, JSON.stringify(lf));
 } catch (e) { QUIET = false; T('UI-LEFT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-RENAME-01')) { try { if (SHARD) await RESET();
+// Owner, 14 Dec ("In the actual deck list we need to be able to edit the decks name"): the Decklist tab shows the name box
+// without opening anything; typing updates the header title; a change saves the name; More… > Rename opens the Decklist tab
+// with the name box selected
+const rn = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+  const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)) || S.profile.decks[0], old = d.name; S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; S.dinfoOpen = false; render(); await wait(50);
+  const box = document.querySelector('.pane #deck-name'); out.shown = !!box && box.offsetParent !== null && !box.closest('details');
+  box.value = 'Renamed Test Deck'; box.dispatchEvent(new Event('input', {bubbles: true})); out.header = (document.querySelector('.brand b') || {}).textContent;
+  box.dispatchEvent(new Event('change', {bubbles: true})); out.saved = d.name;
+  S.tab = 'up'; render(); await wait(50); handleAct('deck-more', d.id); await wait(50);
+  const btn = document.querySelector('#deck-more [data-act="deck-rename"]'); out.more = !!btn; btn.click(); await wait(100);
+  out.tab = S.tab; out.modalClosed = $('#modal').hidden; out.focused = document.activeElement && document.activeElement.id;
+  d.name = old; touch(); S.view = 'home'; render(); return out; });
+T('UI-RENAME-01', 'Owner 14 Dec: the deck name box is shown on the Decklist tab (not folded away); typing updates the header; a change saves the name; More… > Rename opens it', rn.shown && rn.header === 'Renamed Test Deck' && rn.saved === 'Renamed Test Deck' && rn.more && rn.tab === 'list' && rn.modalClosed && rn.focused === 'deck-name', JSON.stringify(rn));
+} catch (e) { QUIET = false; T('UI-RENAME-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-PLAN-04')) { try { if (SHARD) await RESET();
 // Owner, 13 Dec ("If a player shifts a theme, a deck should pick up on this and notify the player of emerging game plans and show
 // them options to lean into it or remove the non gameplan cards"): 14 cards of a plan the deck doesn't name go in; the Upgrades
@@ -2411,8 +2426,9 @@ const nav11 = await page.evaluate(() => { const out = {}; $('#modal').hidden = t
   out.how = !!document.querySelector('details.how .steps');
   const d = S.profile.decks.find(x => !x.example) || S.profile.decks[0]; S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; render();
   const bar = document.querySelector('.row.bar'); out.bar = !!bar.querySelector('[data-act="test-deck"]') && !!bar.querySelector('[data-act="deck-more"]') && !bar.querySelector('[data-act="dup-deck"], [data-act="del-deck"], [data-act="hist-open"]');
-  out.collTab = /Collection/.test(document.querySelector('.tabs').textContent) && !/Library/.test(document.querySelector('.tabs').textContent);
-  bar.querySelector('[data-act="deck-more"]').click(); const pop = $('#deck-more');
+  /* 14 Dec: Collection sits inside the Buy List tab, behind its two-way switch (My collection) */
+  S.tab = 'buy'; render(); { const sw = document.querySelector('.pane [data-act="tab"][data-v="lib"]'); out.collTab = !!sw && /collection/i.test(sw.textContent) && !/Library/.test(document.querySelector('.pane').textContent.slice(0, 400)); } S.tab = 'list'; render();
+  document.querySelector('.row.bar [data-act="deck-more"]').click(); const pop = $('#deck-more');
   out.more = !!pop && !$('#modal').hidden && ['dup-deck', 'share-open', 'cmp-open', 'hist-open', 'del-deck'].every(a => pop.querySelector('[data-act="' + a + '"][data-v="' + d.id + '"]'));
   pop.querySelector('[data-act="close"]').click(); out.closed = $('#modal').hidden;
   S.view = 'profile'; S.open = false; render(); const m = $('#main').textContent;
