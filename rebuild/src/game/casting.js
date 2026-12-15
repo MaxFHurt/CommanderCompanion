@@ -6,6 +6,7 @@
 // are extra costs asked for after the way to cast is chosen.
 
 import { nextSpellLessB119A } from '../engine/effects-b119A.js';   // b119A
+import { altModesB126C } from '../engine/effects-b126C.js';   // b126C
 import { exilePlayPermission } from '../engine/effects-catalog.js';
 import { checkCondition } from '../engine/effects.js';
 import { effectivePower } from '../engine/combat.js';
@@ -237,6 +238,7 @@ export function castModes(game, player, card, def, base = null) {
     // Prototype {cost} — P/T: a smaller version (ops.js / overlay.js).
     const proto = String(text).replace(/\([^()]*\)/g, '').match(/(?:^|\n)\s*Prototype ((?:\{[^}]+\})+)\s*[—-]\s*(\d+)\/(\d+)/i);
     if (proto) modes.push({ id: 'prototype', cost: proto[1], prototype: { cost: proto[1], power: proto[2], toughness: proto[3] } });
+    for (const am of altModesB126C(game, player, card, def, text)) modes.push(am);   // b126C: Prowl, Freerunning, Impending
     for (const id of ['evoke', 'dash', 'blitz', 'overload', 'cleave']) {
       const cost = keywordCost(text, id);
       if (cost) modes.push({ id, cost });

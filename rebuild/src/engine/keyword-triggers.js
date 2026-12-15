@@ -6,6 +6,7 @@
 import { compileEffectText, definitionFor } from './effects.js';
 import { keywordTriggersB119C, finalChapterExtraB119C } from './effects-b119C.js';
 import { keywordTriggersB49 } from './keyword-triggers-b49.js';
+import { keywordTriggersB126C } from './effects-b126C.js';   // b126C
 
 const strip = text => String(text || '').replace(/\([^()]*\)/g, '');
 
@@ -58,6 +59,7 @@ export function keywordTriggers(game, row, event) {
     add('copies', card.offspring ? `Offspring — create a 1/1 token copy of ${d.name}.` : `Squad — create ${n} token cop${n === 1 ? 'y' : 'ies'} of ${d.name}.`, '', { compiled: { supported: true, requirements: [], unsupported: [], effects: Array.from({ length: n }, () => ({ kind: 'copy-token', targetId: card.instanceId, ...(card.offspring ? { setPower: 1, setToughness: 1 } : {}) })) } });
   }
   keywordTriggersB119C(game, row, event, add);   // b119C: Haunt
+  keywordTriggersB126C(game, row, event, add);   // b126C: Impending counters
   keywordTriggersB49(game, row, event, add, { defOf: (g, c) => definitionFor(g, c) });
   // Hideaway N: when it enters, look at the top N cards and exile one face down (effects-b49.js); its other ability plays it later.
   const hide = onField && self && event.type === 'enters-battlefield' && strip(d.oracleText).match(/(?:^|\n)\s*Hideaway (\d+)/i);
