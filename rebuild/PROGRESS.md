@@ -5,6 +5,15 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+
+## Version 1.0.9 live (15 Dec, build 1.0.0-rebuild.138, Deck Builder 240)
+
+Simpler deck pages + upright home screen (claude/project-thread-c3v8vy 4396bf5, owner 14 Dec) and card batch 15 (049nky aff9518,
+**25,871 automatic**) on 1.0.8. Owner 15 Dec 00:08Z: one release a day at midnight ET, Monday to Thursday; 01:09Z: this release
+waits for the simplification. Tests (cloud, combined build 9648ba3): node suites all pass (b146-b148 new), soak 3x40 0 problems,
+browser suites all pass except flows_ui 33/34 (as since 1.0.2), devices_ui 704/704, Deck Builder accept 39/0, scheck bad 0,
+cisweep 0, UI 167/1 (UI-B103-01 load flake, passes alone), semantics 61/2 (as before), gameplay gate 7/0; generated decks 24/24
+healthy with Sol Ring.
 ## Card rules long tail, Phase 14 batch 15 (14 Dec, branch claude/project-thread-049nky, not live)
 
 Three agents in parallel (src/engine/effects-b125A.js, -b125B.js, -b125C.js), plus the "with mana value X" target check that Aaron
