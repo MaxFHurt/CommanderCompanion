@@ -1,6 +1,6 @@
 import { manaExtras } from './mana-extras.js';
 import { withOverlay } from './overlay.js';
-import { evaluateLosses, basicLandManaColor, tapManaAbilities, effectiveManaOptionsForSource } from './rules.js';
+import { evaluateLosses, lostNowB127C, basicLandManaColor, tapManaAbilities, effectiveManaOptionsForSource } from './rules.js';
 import { sync } from './deck.js';
 import { advanceTurn, configurePhaseGates, cleanupEndCombatEffects } from './phase.js';
 import { effectivePower, effectiveToughness } from './combat.js';
@@ -1290,6 +1290,7 @@ export function createTransactionEngine(game) {
           throw new Error('This player has already left the game.');
         player.eliminated = true;
         player.eliminationReason = 'concession';
+        lostNowB127C(game, player, 'concession');   // b127C: 'player-lost' event
         player.concededAt = new Date().toISOString();
         game.log.unshift({ text: `${player.displayName} concedes the game.`, turn: game.turnNumber, phase: game.phase, at: new Date().toISOString() });
       }

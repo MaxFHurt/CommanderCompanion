@@ -6,6 +6,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, definitionFor, moveCard } from '../../src/engine/effects.js';
 import { queueTriggers, resolveTrigger, auditTriggers, parseTriggeredAbilities } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { settle as flowSettle } from '../../src/game/flow.js';
 import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
 import { tapManaAbilities } from '../../src/engine/rules.js';
 import { castModes } from '../../src/game/casting.js';
@@ -316,5 +317,42 @@ section('Thought Lash: cumulative upkeep unpaid / paid');
   queueTriggers(t.game, { type: 'upkeep', playerId: t.P(0).playerId, controllerId: t.P(0).playerId });
   const row = t.game.pendingTriggers.find(r => r.sourceId === grim.instanceId);
   check('a cumulative upkeep with no payoff trigger keeps its old effects', !!row && !row.compiled.effects.some(e => e.kind === 'b127C-cu-event') && row.compiled.effects.some(e => e.kind === 'may-pay' && e.skip === 1), JSON.stringify(row?.compiled?.effects?.map(e => e.kind)));
+}
+
+const BLOOD = 'Flying, trample\nAt the beginning of your upkeep, each player loses 1 life. Put a +1/+1 counter on this creature for each 1 life lost this way.\nWhenever a player loses the game, put five +1/+1 counters on this creature.';
+const SENGIR = 'Flying\nWhenever another creature dies, put two +1/+1 counters on Sengir.\nWhenever another player loses the game, you gain life equal to that player\'s life total as the turn began.\nPartner (You can have two commanders if both have partner.)';
+for (const [type, s2, x, name] of [
+  ['Creature — Vampire', BLOOD.split('\n')[2], { p: 5, t: 5 }, 'Blood Tyrant'],
+  ['Legendary Creature — Vampire Noble', SENGIR.split('\n')[2], { p: 5, t: 5 }, 'Sengir, the Dark Baron'],
+]) check(`fires: ${s2.slice(0, 70)}`, fires(type, s2, x, name).every(Boolean), JSON.stringify(fires(type, s2, x, name)));
+check('supported: you gain life equal to that player\'s life total as the turn began', compileEffectText("you gain life equal to that player's life total as the turn began.", { sourceName: 'Sengir, the Dark Baron' }).supported);
+
+section('Blood Tyrant / Sengir: a player loses the game (three-player game)');
+{
+  const t3 = () => { const t = newGame(['simic', 'simic', 'simic']); t.keepAll(); for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); } t.autoPass = false; return t; };
+  const t = t3();
+  const bt = mk(t, 0, 'battlefield', SC('Blood Tyrant', 'Creature — Vampire', BLOOD, { p: 5, t: 5 }));
+  const sg = mk(t, 1, 'battlefield', SC('Sengir, the Dark Baron', 'Legendary Creature — Vampire Noble', SENGIR, { p: 5, t: 5 }));
+  t.game.lifeAtTurnStartB127C = { turn: t.game.turnNumber, life: Object.fromEntries(t.game.players.map(p => [p.playerId, p.life])) };
+  const lifeBefore = t.P(1).life; t.P(2).life = 0;
+  t.game.pendingTriggers = [];
+  flowSettle(t.game);
+  check('the player at 0 life is out', t.P(2).eliminated === true);
+  check('Blood Tyrant: five +1/+1 counters when a player loses', ctr(bt) === 5, `${ctr(bt)}`);
+  check('Sengir: its controller gains the loser\'s life total as the turn began (40); no counters from this', t.P(1).life === lifeBefore + 40 && ctr(sg) === 0, `${lifeBefore} -> ${t.P(1).life}`);
+  check('the player who lost is not given anything', t.P(2).life === 0);
+  flowSettle(t.game);
+  check('settling again does not repeat the triggers', ctr(bt) === 5 && t.P(1).life === lifeBefore + 40);
+  // Sengir's own controller losing does not count for Sengir ("another player"), but does for Blood Tyrant
+  const t2 = t3();
+  const bt2 = mk(t2, 0, 'battlefield', SC('Blood Tyrant', 'Creature — Vampire', BLOOD, { p: 5, t: 5 }));
+  const sg2 = mk(t2, 1, 'battlefield', SC('Sengir, the Dark Baron', 'Legendary Creature — Vampire Noble', SENGIR, { p: 5, t: 5 }));
+  const l1 = t2.P(1).life; t2.P(1).life = 0; flowSettle(t2.game);
+  check('Sengir\'s controller loses: Blood Tyrant triggers, Sengir does not', t2.P(1).eliminated && ctr(bt2) === 5 && ctr(sg2) === 0, `${ctr(bt2)} ${ctr(sg2)}`);
+  // conceding is losing the game too
+  const t4 = t3();
+  const bt4 = mk(t4, 0, 'battlefield', SC('Blood Tyrant', 'Creature — Vampire', BLOOD, { p: 5, t: 5 }));
+  const rc = t4.ctl.dispatch({ type: 'concede' }, t4.as(2)); flowSettle(t4.game);
+  check('a player concedes: Blood Tyrant triggers', rc.ok && t4.P(2).eliminated && ctr(bt4) === 5, `${rc.ok} ${rc.error || ''} ${ctr(bt4)}`);
 }
 done();
