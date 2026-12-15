@@ -1689,7 +1689,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       effect = { ...effect, power: sizedPt(effect.power), toughness: sizedPt(effect.toughness) };
       hit.card.temporaryEffects.push({ kind: 'pt', power: Number(effect.power || 0), toughness: Number(effect.toughness || 0), expires: effect.expires === 'your-next-turn' ? `turn-start:${controllerId}` : (effect.expires || 'cleanup') });
       if (effect.exileIfDies) hit.card.temporaryEffects.push({ kind: 'exile-if-dies', expires: 'cleanup' });
-      notes.push(`${cardName(game, hit.card)} gets ${Number(effect.power || 0) >= 0 ? '+' : ''}${Number(effect.power || 0)}/${Number(effect.toughness || 0) >= 0 ? '+' : ''}${Number(effect.toughness || 0)} until end of turn.`);
+      notes.push(`${cardName(game, hit.card)} gets ${Number(effect.power || 0) >= 0 ? '+' : ''}${Number(effect.power || 0)}/${Number(effect.toughness || 0) >= 0 ? '+' : ''}${Number(effect.toughness || 0)} until end of ${effect.expires === 'end-combat' ? 'combat' : 'turn'}.`);
       checkLethal(game, targetId, notes, bindings);
       continue;
     }

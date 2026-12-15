@@ -350,6 +350,14 @@ function beginBlocks(game) {
     pending.push(id);
   }
   game.flow.blocks = pending.length ? { pending } : null;
+  if (!pending.length) queueUnblockedB127B(game);   // b127B
+}
+
+/** b127B: every attacker nobody blocked, once all blockers are declared: "Whenever this creature attacks and isn't blocked" (triggers.js 'unblocked'). */
+function queueUnblockedB127B(game) {
+  const cs = game.combatState; if (!cs) return;
+  const blocked = new Set(Object.values(cs.blocks || {}).flatMap(b => (b?.assignments || []).map(x => x.attackerId)));
+  for (const a of cs.attackers || []) if (!blocked.has(a.instanceId)) queueTriggers(game, { type: 'unblocked', sourceId: a.instanceId, controllerId: a.playerId, defenderId: a.defenderId, targetId: a.targetId });
 }
 
 export function declareBlocks(game, playerId, assignments = [], { override = false } = {}) {
@@ -374,7 +382,7 @@ export function declareBlocks(game, playerId, assignments = [], { override = fal
   }
   if (!clean.length) log(game, `${defender.displayName} does not block.`, { type: 'combat' });
   f.blocks.pending = f.blocks.pending.filter(id => id !== playerId);
-  if (!f.blocks.pending.length) f.blocks = null;
+  if (!f.blocks.pending.length) { f.blocks = null; queueUnblockedB127B(game); }   // b127B
 }
 
 function combatDamage(game) {

@@ -9,6 +9,7 @@ import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
 import { cleanupEndCombatEffects } from '../../src/engine/phase.js';
 import { withOverlay } from '../../src/engine/overlay.js';
+import { triggerBindings } from '../../src/game/ops.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -191,6 +192,109 @@ section('Eater of Days, Hunt the Hunter, Viashino Heretic');
   const l1 = t.P(1).life, l0 = t.P(0).life;
   go(t, txt, { target0: art.instanceId, sourceId: src.instanceId }, 'Viashino Heretic');
   check('the artifact is destroyed and its controller (not you) takes 3', !hasCard(t, 1, art) && t.P(1).life === l1 - 3 && t.P(0).life === l0, `${l1} -> ${t.P(1).life}; ${l0} -> ${t.P(0).life}`);
+}
+
+section('Heed the Mists, Al-abara\'s Carpet, Barbed Wire, Sacred Rites / Pyretic Charge, Ertai\'s Trickery');
+{
+  const txt = "Mill a card, then draw cards equal to the milled card's mana value.";
+  check('Heed the Mists compiles', comp(txt, 'Heed the Mists').supported);
+  const t = base(); const lib = t.P(0).deck.remainingLibrary;
+  const m = mk(t, 0, 'library', SC('Three', 'Creature — Bear', '', { p: 1, t: 1, cmc: 3 })); lib.splice(lib.indexOf(m), 1); lib.unshift(m);
+  const h0 = t.P(0).deck.hand.length, l0 = lib.length;
+  go(t, txt, {}, 'Heed the Mists');
+  check('a mana value 3 card is milled: it goes to the graveyard and three cards are drawn', t.P(0).deck.graveyard.includes(m) && t.P(0).deck.hand.length === h0 + 3 && lib.length === l0 - 4, `${h0} -> ${t.P(0).deck.hand.length}`);
+  const t2 = base(); const lib2 = t2.P(0).deck.remainingLibrary; const lnd = mk(t2, 0, 'library', SC('Island', 'Basic Land — Island')); lib2.splice(lib2.indexOf(lnd), 1); lib2.unshift(lnd);
+  go(t2, txt, {}, 'Heed the Mists');
+  check('a land (mana value 0) draws nothing', t2.P(0).deck.hand.length === 0);
+}
+{
+  const txt = 'Prevent all damage that would be dealt to you this turn by attacking creatures without flying.';
+  check("Al-abara's Carpet compiles", comp(txt, "Al-abara's Carpet").supported);
+  const t = base(); const ground = bear(t, 1, 'Ground'), flier = bear(t, 1, 'Bird', { keywords: ['Flying'] }), idle = bear(t, 1, 'Idle');
+  t.game.combatState = { attackers: [ground, flier].map(c => ({ instanceId: c.instanceId, playerId: t.P(1).playerId, defenderId: t.P(0).playerId })), blocks: {} };
+  go(t, txt, {}, "Al-abara's Carpet");
+  const l = t.P(0).life;
+  dmg(t, 1, t.P(0).playerId, 3, ground.instanceId);
+  check('an attacking creature without flying deals nothing', t.P(0).life === l, `${l} -> ${t.P(0).life}`);
+  dmg(t, 1, t.P(0).playerId, 3, flier.instanceId);
+  check('an attacking creature with flying still deals damage', t.P(0).life === l - 3, `${l} -> ${t.P(0).life}`);
+  dmg(t, 1, t.P(0).playerId, 2, idle.instanceId);
+  check('a creature that is not attacking still deals damage', t.P(0).life === l - 5, `${l} -> ${t.P(0).life}`);
+}
+{
+  const txt = 'Prevent the next 1 damage that would be dealt by this artifact this turn.';
+  check('Barbed Wire compiles', comp(txt, 'Barbed Wire').supported);
+  const t = base(); const wire = mk(t, 0, 'battlefield', SC('Barbed Wire', 'Artifact')), other = bear(t, 0, 'Other');
+  go(t, txt, { sourceId: wire.instanceId }, 'Barbed Wire');
+  const l = t.P(1).life; dmg(t, 0, t.P(1).playerId, 3, other.instanceId);
+  check('damage from another source is not prevented', t.P(1).life === l - 3);
+  dmg(t, 0, t.P(1).playerId, 3, wire.instanceId);
+  check('the Wire\'s 3 damage is reduced by 1', t.P(1).life === l - 3 - 2, `${l} -> ${t.P(1).life}`);
+  dmg(t, 0, t.P(1).playerId, 3, wire.instanceId);
+  check('and only the next 1 damage', t.P(1).life === l - 3 - 2 - 3, `${l} -> ${t.P(1).life}`);
+}
+{
+  const txt = 'Discard any number of cards. Creatures you control get +0/+1 until end of turn for each card discarded this way.';
+  const r = comp(txt, 'Sacred Rites');
+  check('Sacred Rites compiles', r.supported, JSON.stringify(r.effects));
+  const t = base(); const c = bear(t, 0, 'Mine'), opp = bear(t, 1, 'Theirs');
+  const cards = [1, 2, 3].map(n => mk(t, 0, 'hand', SC('H' + n, 'Instant')));
+  go(t, txt, { [r.requirements[0].bind]: [cards[0].instanceId, cards[1].instanceId] }, 'Sacred Rites');
+  check('two cards discarded: +0/+2 to my creature only', tf(t, c) === 4 && pw(t, c) === 2 && tf(t, opp) === 2, `${tf(t, c)} / ${tf(t, opp)}`);
+  const t2 = base(); const c2 = bear(t2, 0, 'Mine'); mk(t2, 0, 'hand', SC('H', 'Instant'));
+  go(t2, txt, { [r.requirements[0].bind]: [] }, 'Sacred Rites');
+  check('no cards discarded: no bonus', tf(t2, c2) === 2);
+}
+{
+  const txt = 'Discard your hand, then draw four cards. For each card discarded this way, creatures you control get +1/+0 until end of turn.';
+  const r = comp(txt, 'Pyretic Charge');
+  check('Pyretic Charge compiles', r.supported, JSON.stringify(r.effects));
+  const t = base(); const c = bear(t, 0, 'Mine'); for (let n = 0; n < 3; n++) mk(t, 0, 'hand', SC('H' + n, 'Instant'));
+  go(t, txt, {}, 'Pyretic Charge');
+  check('three discarded, four drawn: +3/+0', pw(t, c) === 5 && t.P(0).deck.hand.length === 4, `${pw(t, c)} ${t.P(0).deck.hand.length}`);
+}
+{
+  const r = comp('Counter target spell if it was kicked.', "Ertai's Trickery");
+  check("Ertai's Trickery compiles with a spell target", r.supported && r.requirements[0]?.kind === 'stack-target', JSON.stringify(r));
+  for (const kicked of [true, false]) {
+    const t = base(); const spell = mk(t, 1, 'hand', SC('Bolt', 'Instant'));
+    t.game.stack = [{ id: 'st1', kind: 'spell', card: spell, controllerId: t.P(1).playerId, kicked, kickCount: kicked ? 1 : 0, label: 'Bolt' }];
+    t.P(1).deck.hand = t.P(1).deck.hand.filter(c => c !== spell);
+    go(t, 'Counter target spell if it was kicked.', { stack0: 'st1' }, "Ertai's Trickery");
+    check(kicked ? 'a kicked spell is countered' : 'an unkicked spell stays on the stack', kicked ? t.game.stack.length === 0 : t.game.stack.length === 1, `${t.game.stack.length}`);
+  }
+}
+
+section('Meglonoth: damage to the controller of the creature it blocks');
+{
+  const txt = "Whenever this creature blocks a creature, this creature deals damage to that creature's controller equal to this creature's power.";
+  const a = analyzeDefinitionSupport(scryfallToDefinition(SC('Meglonoth', 'Creature — Beast', txt, { p: 6, t: 6 })));
+  check('the card is automatic', a.fullyAutomated, JSON.stringify(a.triggers.map(x => [x.fires, x.supported, x.unsupported])));
+  const t = base(); const meg = mk(t, 1, 'battlefield', SC('Meglonoth', 'Creature — Beast', txt, { p: 6, t: 6 })), atk = bear(t, 0, 'Attacker');
+  const ev = { type: 'blocks', blockerId: meg.instanceId, attackerId: atk.instanceId, sourceId: meg.instanceId, controllerId: t.P(1).playerId };
+  const b = triggerBindings(t.game, { sourceId: meg.instanceId, event: ev });
+  check('"that creature" is the attacker it blocks', b.thatCard === atk.instanceId, JSON.stringify(b.thatCard));
+  const l0 = t.P(0).life, l1 = t.P(1).life;
+  applyEffects(t.game, t.P(1).playerId, comp("this creature deals damage to that creature's controller equal to this creature's power.", 'Meglonoth').effects, { ...b });
+  check('6 damage to the attacker\'s controller, none to Meglonoth\'s', t.P(0).life === l0 - 6 && t.P(1).life === l1, `${l0} -> ${t.P(0).life}; ${l1} -> ${t.P(1).life}`);
+}
+
+section('"attacks and isn\'t blocked" fires once blockers are declared, only for an unblocked attacker');
+{
+  const txt = "Whenever this creature attacks and isn't blocked, it gets +2/+0 until end of combat.";
+  const a = analyzeDefinitionSupport(scryfallToDefinition(SC('Murk Dwellers', 'Creature — Zombie', txt, { p: 4, t: 2 })));
+  check('the card is automatic (trigger fires, pump read)', a.fullyAutomated, JSON.stringify(a.triggers.map(x => [x.fires, x.supported, x.unsupported])));
+  for (const blocked of [false, true]) {
+    const t = newGame(['simic', 'simic'], { autoPass: false }); t.keepAll();
+    const m = mk(t, 0, 'battlefield', SC('Murk Dwellers', 'Creature — Zombie', txt, { p: 4, t: 2 }));
+    const wall = blocked ? mk(t, 1, 'battlefield', SC('Wall', 'Creature — Wall', '', { p: 0, t: 9 })) : null;
+    t.end(0); t.end(1); t.do(0, { type: 'next-phase' }); t.passAll();
+    t.do(0, { type: 'attack', attacks: [{ instanceId: m.instanceId, defenderId: t.P(1).playerId }] });
+    if (blocked) t.do(1, { type: 'block', assignments: [{ attackerId: m.instanceId, blockerId: wall.instanceId }] });
+    const texts = (t.game.log || []).map(l => l.text || '');
+    const pumped = texts.some(x => /Murk Dwellers gets \+2\/\+0 until end of combat/.test(x));
+    check(blocked ? 'blocked by the wall: no +2/+0' : 'unblocked: +2/+0 until end of combat, 6 damage to the player', blocked ? !pumped && t.P(1).life === 40 : pumped && t.P(1).life === 34, `${t.P(1).life} ${texts.filter(x => /Murk/.test(x)).join(' // ')}`);
+  }
 }
 
 done();

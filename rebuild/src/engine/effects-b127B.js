@@ -15,9 +15,16 @@
 //   - "Target player draws two cards, then SELF deals damage to that player equal to the number of cards they've drawn this turn." (Cerebral Vortex)
 //   - "you skip your next two turns" (Eater of Days)
 //   - "It fights target green creature an opponent controls." after a pump of the first target (Hunt the Hunter)
+//   - "SELF deals damage to that creature's controller equal to SELF's power." (Meglonoth, after "Whenever this creature blocks a creature")
+//   - "Mill a card, then draw cards equal to the milled card's mana value." (Heed the Mists)
+//   - "Prevent all damage that would be dealt to you this turn by attacking creatures without flying." (Al-abara's Carpet)
+//   - "Prevent the next 1 damage that would be dealt by SELF this turn." (Barbed Wire)
+//   - "Creatures you control get +0/+1 until end of turn for each card discarded this way." (Sacred Rites, Pyretic Charge)
+//   - "Counter target spell if it was kicked." (Ertai's Trickery)
 //   - "Destroy target artifact. SELF deals damage to that artifact's controller equal to the artifact's mana value." (Viashino Heretic)
 import { definitionFor, locateCardInGame, applyEffects } from './effects.js';
 import { statB117A, mvB117A } from './effects-b117A.js';
+import { cardHasKeyword, effectivePower } from './combat.js';
 
 const alive = game => (game.players || []).filter(p => !p.eliminated);
 const esc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -26,7 +33,7 @@ const COLOR_LETTER = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }
 const KEYWORDS = 'flying|trample|haste|vigilance|menace|lifelink|deathtouch|first strike|double strike|reach|indestructible';
 
 /** A cheap pre-test so the sequence reader costs nothing for clauses it never reads. */
-export const QUICK_B127B = /until end of combat$|can't be blocked this turn$|^prevent all (?:combat )?damage|^you gain x plus|gains? (?:[a-z ]+) and gets \+x\/\+0|^put x \+0\/\+1|in their hand$|^choose target creature you control$|^you gain life equal to that creature's power plus|^(?:you may )?gain life equal to that creature's toughness|cards they've drawn this turn$|^you skip your next \w+ turns$|^it fights target \w+ creature an opponent controls$|deals damage to that artifact's controller/i;
+export const QUICK_B127B = /until end of combat$|can't be blocked this turn$|^prevent all (?:combat )?damage|^you gain x plus|gains? (?:[a-z ]+) and gets \+x\/\+0|^put x \+0\/\+1|in their hand$|^choose target creature you control$|^you gain life equal to that creature's power plus|^(?:you may )?gain life equal to that creature's toughness|cards they've drawn this turn$|^you skip your next \w+ turns$|^it fights target \w+ creature an opponent controls$|deals damage to that artifact's controller|that creature's controller equal to .+ power$|^mill a card, then draw cards equal|without flying$|^prevent the next \d+ damage that would be dealt by|discarded this way$|^for each card discarded this way, creatures|^counter target spell if it was kicked$/i;
 
 function selfWords(sourceName) {
   const full = String(sourceName || '').trim(), short = full.split(/,| \/\/ /)[0].trim();
@@ -150,6 +157,33 @@ export function compileSeqB127B(clauses, i, parts = [], sourceName = 'This card'
     }
     return null;
   }
+  // Meglonoth: "that creature" is the other creature in the block (ops.js triggerBindings thatCard)
+  if (new RegExp(`^${self} deals damage to that creature's controller equal to (?:${self}'s|its) power$`, 'i').test(a))
+    return { part: plain([{ kind: 'b127B-damage-that-controller', sourceName }]), consumed: 1 };
+  // Heed the Mists: one sentence
+  if (/^mill a card, then draw cards equal to the milled card's mana value$/i.test(a))
+    return { part: plain([{ kind: 'mill', scope: 'you', amount: 1 }, { kind: 'draw', scope: 'you', amount: { kind: 'b126B-milled-mv' } }]), consumed: 1 };
+  // Al-abara's Carpet
+  if (/^prevent all damage that would be dealt to you this turn by attacking creatures without flying$/i.test(a))
+    return { part: plain([{ kind: 'b127B-shield', mode: 'to-me-by-attackers-no-flying' }]), consumed: 1 };
+  // Barbed Wire: only what this permanent would deal
+  if ((m = a.match(new RegExp(`^prevent the next (\\d+) damage that would be dealt by ${self} this turn$`, 'i'))))
+    return { part: plain([{ kind: 'b127B-shield', mode: 'next-from-self', amount: Number(m[1]) }]), consumed: 1 };
+  // Sacred Rites, Pyretic Charge: "+1/+0" for each card the earlier instruction discarded
+  if ((m = a.match(/^(?:for each card discarded this way, )?creatures you control get ([+-])(\d)\/([+-])(\d) until end of turn(?: for each card discarded this way)?$/i)) && /discarded this way/i.test(a)) {
+    const [, sp, pn, st, tn] = m, ok = v => v === '0' || v === '1';
+    const discards = parts.length && parts.some(p => (p.effects || []).some(e => e.kind === 'discard-hand' || e.kind === 'b101-discard-chosen' || e.kind === 'discard-cards'));
+    if (discards && sp === '+' && st === '+' && ok(pn) && ok(tn) && !(pn === '0' && tn === '0'))
+      return { part: plain([{ kind: 'set-x', amount: { kind: 'binding', bind: 'discardedThisWay' } }, { kind: 'pump-each', scope: 'you', filter: 'creature', expires: 'cleanup', power: pn === '1' ? '+X' : 0, toughness: tn === '1' ? '+X' : 0 }]), consumed: 1 };
+    return null;
+  }
+  // Ertai's Trickery
+  if (/^counter target spell if it was kicked$/i.test(a)) {
+    const r = via(compile, 'Counter target spell.', sourceName);
+    if (r && r.effects.length === 1 && r.effects[0].kind === 'counter-spell')
+      return { part: plain([{ kind: 'b127B-counter-if-kicked', bind: shift(r, base).effects[0].bind }], shift(r, base).requirements), consumed: 1 };
+    return null;
+  }
   // Viashino Heretic: after "Destroy target artifact."
   if (new RegExp(`^${self} deals damage to that artifact's controller equal to the artifact's mana value$`, 'i').test(a)) {
     const pc = priorChoice(parts, 'target');
@@ -191,6 +225,10 @@ export function shieldFitsB127B(game, shield, targetId, sourceId) {
     const tl = hit && hit.zone === 'battlefield' ? String(definitionFor(game, hit.card)?.typeLine || '').split('—')[0] : '';
     if (!/\bArtifact\b/.test(tl) || !/\bCreature\b/.test(tl)) return false;
   }
+  if (lim.fromNoFlying) {
+    const hit = sourceId && locateCardInGame(game, sourceId);
+    if (hit && cardHasKeyword(hit.card, definitionFor(game, hit.card), 'flying', game)) return false;
+  }
   if (lim.fromColorless) {
     const hit = sourceId && locateCardInGame(game, sourceId);
     const d = hit && definitionFor(game, hit.card);
@@ -209,8 +247,27 @@ export function applyB127B(game, controllerId, effect, bindings, notes) {
         const id = bindings[effect.bind], hit = locateCardInGame(game, id);
         if (!hit || hit.zone !== 'battlefield') { notes.push('The target is no longer legal.'); return true; }
         game.damagePrevention.push({ targetId: id, amount: 99999, expires: 'cleanup', b127B: { fromColorless: true } });
+      } else if (effect.mode === 'to-me-by-attackers-no-flying') game.damagePrevention.push({ targetId: controllerId, amount: 99999, expires: 'cleanup', b115B: { fromAttacking: true }, b127B: { fromNoFlying: true } });
+      else if (effect.mode === 'next-from-self') {
+        if (!bindings.sourceId) return true;
+        game.damagePrevention.push({ anyTarget: true, sourceId: bindings.sourceId, amount: Number(effect.amount || 1), expires: 'cleanup' });
       } else return false;
       notes.push('Damage is prevented this turn.');
+      return true;
+    }
+    case 'b127B-damage-that-controller': {
+      const other = bindings.thatCard && locateCardInGame(game, bindings.thatCard), me = bindings.sourceId && locateCardInGame(game, bindings.sourceId);
+      if (!other || other.zone !== 'battlefield') { notes.push('That creature is gone: no one to deal damage to.'); return true; }
+      if (!me || me.zone !== 'battlefield') { notes.push('The source is gone: no damage.'); return true; }
+      const pid = other.card.controllerId || other.player?.playerId, n = Math.max(0, effectivePower(me.card, definitionFor(game, me.card), game));
+      if (pid && n > 0) notes.push(...applyEffects(game, controllerId, [{ kind: 'damage', amount: n, bind: 'b127BP', sourceName: effect.sourceName }], { ...bindings, b127BP: pid }));
+      return true;
+    }
+    case 'b127B-counter-if-kicked': {
+      const obj = (game.stack || []).find(x => x.id === bindings[effect.bind]);
+      if (!obj) throw new Error('The targeted spell is no longer on the stack.');
+      if (obj.kicked || Number(obj.kickCount || 0) > 0) notes.push(...applyEffects(game, controllerId, [{ kind: 'counter-spell', bind: effect.bind }], bindings));
+      else notes.push('That spell was not kicked, so it is not countered.');
       return true;
     }
     case 'b127B-note-controller': {
