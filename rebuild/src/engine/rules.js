@@ -727,7 +727,7 @@ export function parseActivatedAbilities(definition) {
         abilities.push(current);
       current = { text: line, continuations: [] };
     }
-    else if (current && (/^[•—-]/.test(line) || /^Choose\b/i.test(line) || /^Activate (?:only|no more than)\b/i.test(line) || /^This ability\b/i.test(line))) {
+    else if (current && (/^[•—-]/.test(line) || /^Choose\b(?! a Background)/i.test(line) ||   /* b126C: "Choose a Background" is its own line, not part of the ability above */ /^Activate (?:only|no more than)\b/i.test(line) || /^This ability\b/i.test(line))) {
       current.continuations.push(line);
     }
     else if (current) {

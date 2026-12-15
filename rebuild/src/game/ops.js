@@ -1,5 +1,6 @@
 import { bindingsB124C } from '../engine/effects-b124C.js';   // b124C
 import { bindingsB125C } from '../engine/effects-b125C.js';   // b125C
+import { bindingsB126C, impendingCountB126C } from '../engine/effects-b126C.js';   // b126C
 import { foldDieTablesB118C } from '../engine/effects-b118C.js';   // b118C
 import { noteCorrection } from './corrections.js';
 // Multi-step game actions ("ops"): play a card, activate an ability, put a trigger on the stack,
@@ -225,8 +226,8 @@ function giftText(t, gift) {
 }
 const cap = s => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
 // b116A: "Reinforce N" (not X) is a hand ability read from the card text by legal.js / transactions.js, so the spell never resolves it.
-export function castText(text, { kicked = false, overload = false, cleave = false, gift = false, bargained = false, surged = false, awaken = 0 } = {}) {
-  let t = foldDieTablesB118C(String(text || '')).split('\n').filter(line => !/^\s*(?:Awaken \d|Gift an? |Splice onto |Dredge \d|Surge|Transmute|Ascend\s*(?:\(|$)|Entwine|Escalate|Replicate|Casualty|Conspire|Bargain|Offspring|Squad|Spree|Kicker|Multikicker|Buyback|Flashback|Escape|Evoke|Dash|Blitz|Overload|Cleave|Foretell|Morph|Megamorph|Disguise|Convoke|Improvise|Emerge|Spectacle|Delve|Affinity for \w+|Undaunted|Cascade|Storm|Prowess|Undying|Persist|Cycling|(?:Basic )?[A-Za-z]+cycling|Retrace|Harmonize|Jump-start|Mayhem(?=\s*\{)|Split second|Rebound|Madness|Miracle|Suspend|Plot|Fuse|Reinforce \d)\b/i.test(line)).join('\n');
+export function castText(text, { kicked = false, overload = false, cleave = false, gift = false, bargained = false, surged = false, awaken = 0, altPaid = '' } = {}) {
+  let t = foldDieTablesB118C(String(text || '')).split('\n').filter(line => !/^\s*(?:Awaken \d|Gift an? |Splice onto |Dredge \d|Surge|Transmute|Ascend\s*(?:\(|$)|Entwine|Escalate|Replicate|Casualty|Conspire|Bargain|Offspring|Squad|Spree|Kicker|Multikicker|Buyback|Flashback|Escape|Evoke|Dash|Blitz|Overload|Cleave|Foretell|Morph|Megamorph|Disguise|Convoke|Improvise|Emerge|Spectacle|Delve|Affinity for \w+|Undaunted|Cascade|Storm|Prowess|Undying|Persist|Cycling|(?:Basic )?[A-Za-z]+cycling|Retrace|Harmonize|Jump-start|Mayhem(?=\s*\{)|Split second|Rebound|Madness|Miracle|Suspend|Plot|Fuse|Reinforce \d|Prowl(?=\s*\{)|Freerunning(?=\s*\{)|Impending \d)\b/i.test(line)).join('\n');   // b126C: Prowl / Freerunning / Impending lines
   t = t.replace(/This spell costs \{\d+\} (?:less|more) to cast[^.]*\.\s*/gi, '');
   t = t.replace(/(?:Strive — )?This spell costs (?:\{[^}]+\})+ more to cast for each target beyond the first\.\s*/gi, '');
   // Casting permissions and costs, not things the spell does as it resolves.
@@ -249,6 +250,8 @@ export function castText(text, { kicked = false, overload = false, cleave = fals
   if (/\bgift (?:was|wasn'?t) promised\b/i.test(t)) t = giftText(t, gift);
   // Surge: "If this spell's surge cost was paid, …"
   if (/surge cost was paid/i.test(t)) t = giftText(t.replace(/If this spell'?s surge cost was paid, /gi, 'If the gift was promised, '), surged);
+  // b126C: "If this spell's prowl / freerunning cost was paid, …" works like the surge sentence.
+  for (const kw of ['prowl', 'freerunning']) if (new RegExp(`${kw} cost was paid`, 'i').test(t)) t = giftText(t.replace(new RegExp(`If this spell'?s ${kw} cost was paid, `, 'gi'), 'If the gift was promised, '), altPaid === kw);
   // Bargain: "If this spell was bargained, …" works like the gift sentences.
   if (/\bwas bargained\b/i.test(t)) t = giftText(t.replace(/If this spell was bargained, /gi, 'If the gift was promised, ').replace(/If this spell wasn'?t bargained, /gi, "If the gift wasn't promised, "), bargained);
   // Awaken: cast for its awaken cost, it also animates a land you control
@@ -487,7 +490,7 @@ function runPlay(game, op, ask) {
   }
 
   // The card as cast: face down it is a vanilla 2/2; kicker and overload change what it does.
-  const castDef = faceDown ? faceDownDefinition(faceDown) : { ...def, oracleText: castText(def.oracleText, { kicked: kickCount > 0, overload: mode.id === 'overload', cleave: mode.id === 'cleave', gift: !!giftTo, bargained: !!bargainId, surged: mode.id === 'surge', awaken: mode.id === 'awaken' ? Number(mode.awaken || 0) : 0 }) };
+  const castDef = faceDown ? faceDownDefinition(faceDown) : { ...def, oracleText: castText(def.oracleText, { kicked: kickCount > 0, overload: mode.id === 'overload', cleave: mode.id === 'cleave', gift: !!giftTo, bargained: !!bargainId, surged: mode.id === 'surge', altPaid: mode.id, awaken: mode.id === 'awaken' ? Number(mode.awaken || 0) : 0 }) };
   const permanent = !isInstantOrSorcery(castDef);
   const asEnters = permanent && !faceDown ? askAsEnters(game, player, def, ask, def.name) : null;
   const tag = [kickCount > 1 ? `kicked ×${kickCount}` : kickCount ? 'kicked' : '', giftTo ? `gift promised to ${playerById(game, giftTo)?.displayName || 'an opponent'}` : '', mode.id !== 'normal' && !faceDown ? mode.label.toLowerCase() : ''].filter(Boolean).join(', ');
@@ -1293,6 +1296,7 @@ export function triggerBindings(game, trigger) {
   bindings.thatCard = other || (/damage/.test(ev.type || '') && ev.targetId && ev.targetId !== trigger.sourceId ? ev.targetId : null) || bindings.eventCard;
   bindingsB124C(ev, trigger.abilityText || trigger.effectText, bindings, game);   // b124C: Termination Facilitator, Liliana's Talent, Tetsuko Umezawa
   bindingsB125C(ev, trigger.abilityText || trigger.effectText, bindings, trigger);   // b125C: Bloodfeather Phoenix
+  bindingsB126C(ev, trigger.abilityText || trigger.effectText, bindings);   // b126C: Ghyrson Starn "that permanent or player"
   return bindings;
 }
 
@@ -1609,6 +1613,7 @@ function runResolve(game, op, ask) {
       card.temporaryEffects = card.temporaryEffects || [];
       card.temporaryEffects.push({ kind: 'keyword', keyword: 'Haste', enabled: true, expires: 'cleanup' });
     }
+    if (top.castMode === 'impending') card.counters.time = Number(card.counters.time || 0) + impendingCountB126C(text);   // b126C: Impending N: it enters with N time counters
     const escapes = text.match(/escapes with (a|an|one|two|three|four|five|\d+) ([+-]\d+\/[+-]\d+) counters?/i);
     if (top.castMode === 'escape' && escapes) card.counters[escapes[2]] = Number(card.counters[escapes[2]] || 0) + (Number(escapes[1]) || NUMBER_WORDS[escapes[1].toLowerCase()] || 1);
     const kicked = text.match(/enters(?: the battlefield)? with (?:a|an|one) ([+-]\d+\/[+-]\d+|[A-Za-z]+) counters? on it for each time it was kicked/i);

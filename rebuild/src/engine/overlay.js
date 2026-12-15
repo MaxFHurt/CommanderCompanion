@@ -90,6 +90,8 @@ export function withOverlay(card, def) {
   if (def && card?.bestowed) def = { ...def, typeLine: `Enchantment — Aura${(String(def.typeLine || '').split('—')[1] || '').trim() ? ` ${String(def.typeLine).split('—')[1].trim()}` : ''}`, oracleText: `Enchant creature\n${def.oracleText || ''}` };
   // Reconfigure: while attached to a creature it isn't a creature.
   if (def && card?.attachedTo && /(?:^|\n)\s*Reconfigure\b/i.test(String(def.oracleText || ''))) def = { ...def, typeLine: String(def.typeLine || '').replace(/\s*\bCreature\b\s*/, ' ').replace(/\s+/g, ' ').trim() };
+  // b126C: Impending — cast for its impending cost, it isn't a creature while it has a time counter.
+  if (def && card?.castMode === 'impending' && Number(card?.counters?.time || 0) > 0) def = { ...def, typeLine: String(def.typeLine || '').replace(/\s*\bCreature\b\s*/, ' ').replace(/\s+/g, ' ').trim() };
   // Prototype: cast for its prototype cost, it has that smaller power and toughness, mana cost and colour while on the battlefield or stack.
   if (def && card?.prototype) def = { ...def, power: card.prototype.power, toughness: card.prototype.toughness, manaCost: card.prototype.cost, manaValue: card.prototype.manaValue, colors: card.prototype.colors };
   // Titan of Littjara: "This creature is the chosen type in addition to its other types."

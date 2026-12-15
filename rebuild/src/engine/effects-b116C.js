@@ -9,6 +9,7 @@ import { findAnyCard, refersToSelf } from './trigger-subject.js';
 import { staticAutoB117C } from './effects-b117C.js';   // b117C
 import { staticAutoB123C } from './effects-b123C.js';   // b123C
 import { staticAutoB125C } from './effects-b125C.js';   // b125C
+import { staticAutoB126C } from './effects-b126C.js';   // b126C
 
 
 const COUNTS = { a: 1, one: 1, two: 2, three: 3 };
@@ -191,6 +192,7 @@ const KW = '(?:flying|first strike|double strike|deathtouch|haste|hexproof|indes
 export function staticAutoB116C(line) {
   const t = String(line || '').replace(/\([^()]*\)/g, '').trim();
   if (/^Max speed\s*[—-]\s*(?:Spells you cast cost \{1\} less to cast|You may cast this card from your graveyard)\.?$/i.test(t)) return true;   // b122C: casting.js (cost reduction at speed 4, graveyard cast permission at speed 4)
+  if (staticAutoB126C(t)) return true;   // b126C: Prowl / Freerunning / Impending (casting.js)
   if (staticAutoB125C(t)) return true;   // b125C: "Battle Squadron's power and toughness are each equal to the number of creatures you control" (combat.js)
   if (staticAutoB123C(t)) return true;   // b123C: Raid / Morbid / Undergrowth cost lines (casting.js)
   if (staticAutoB119C(t)) return true;   // b119C: Aura "Threshold — Enchanted creature gets an additional …"

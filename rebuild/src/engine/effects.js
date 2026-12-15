@@ -24,6 +24,7 @@ import { QUICK_B123C, compileB123C, applyB123C } from './effects-b123C.js';   //
 import { QUICK_B124B, compileB124B, applyB124B, compileSeqB124B, guardOnB124B } from './effects-b124B.js';   // b124B
 import { applyB125C, QUICK_B125C, compileB125C } from './effects-b125C.js';   // b125C
 import { QUICK_B126B, compileB126B, compileThenB126B, amountB126B, applyB126B } from './effects-b126B.js';   // b126B
+import { applyB126C, QUICK_B126C, compileB126C, parseConditionB126C, conditionHoldsB126C } from './effects-b126C.js';   // b126C
 import { QUICK_B125B, compileB125B, compileSeqB125B, applyB125B, rewriteB125B, isModifiedB125B } from './effects-b125B.js';   // b125B
 import { QUICK_B121C, compileB121C, compileWholeB121C } from './effects-b121C.js';   // b121C
 import { QUICK_B123B, compileB123B, applyB123B } from './effects-b123B.js';   // b123B
@@ -955,6 +956,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b124B-')) { applyB124B(game, controllerId, effect, bindings, notes); continue; }   // b124B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125A-')) { applyB125A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b125A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b126A-')) { applyB126A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b126A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b126C-')) { applyB126C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b126C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125C-')) { applyB125C(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b125C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125B-')) { applyB125B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b125B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b126B-') && applyB126B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b126B
@@ -2076,7 +2078,7 @@ export function parseCondition(text) {
   if ((m = t.match(/^you have exactly (\w+) cards in (?:your )?hand$/i))) return { test: 'hand-exact', n: counts[m[1].toLowerCase()] ?? numberFromText(m[1]) ?? Number(m[1]) };
   if ((m = t.match(/^you gained (?:life|(\w+) or more life) this turn$/i))) return { test: 'gained-life', min: m[1] ? (counts[m[1].toLowerCase()] ?? Number(m[1])) : 1 };
   if ((m = t.match(/^(an opponent|that player) controls more (creatures|lands|artifacts|enchantments) than you$/i))) return { test: 'more-than-you', who: /that/i.test(m[1]) ? 'event' : 'any', filter: m[2].replace(/s$/, '').toLowerCase() };
-  return parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t);   // b116C
+  return parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t) || parseConditionB126C(t);   // b116C; b126C
 }
 /** An intervening "if" (CR 603.4): a trigger whose whole effect is one condition on the game state checks it when it would go on the stack; true when it must be dropped. */
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
@@ -2173,6 +2175,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b116 !== undefined) return b116;
   const b119B = conditionHoldsB119B(game, controllerId, effect, bindings);   // b119B
   if (b119B !== undefined) return b119B;
+  const b126C = conditionHoldsB126C(game, controllerId, effect, bindings);   // b126C
+  if (b126C !== undefined) return b126C;
   return true;
 }
 export function applyEffects(game, controllerId, effects = [], bindings = {}) {
@@ -2389,6 +2393,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   if (/^Choose (?:one|two|three|four|five|any number|one or more)\s*[—-]/i.test(c))
     return { effects, requirements, unsupported: [c] };
   let m;
+  { const x26 = QUICK_B126C.test(c) ? compileB126C(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x26) { effects.push(...x26.effects); requirements.push(...x26.requirements); return { effects, requirements, unsupported }; } }   // b126C
   // "Exiled with" wordings (effects-linked.js) read before the older wordings misread them.
   if (/\ball other permanents with the same name\b/i.test(c) && /\bexile\b/i.test(c)) return { effects: [], requirements: [], unsupported: [c] };   // Detention Sphere: the other permanents with that name are not exiled by the older reading
   if (/\bexiled\b/i.test(c) && compileLinkedOnly(c, { sourceName, effects, requirements })) return { effects, requirements, unsupported };
@@ -4051,6 +4056,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
       }
       if (!a.unsupported.length && !b.unsupported.length && a.effects.length && b.effects.length) { parts.push(mergeCompiled([a, b])); continue; }
     }
+    { const x26 = /^this creature deals that much damage to that creature\.?$/i.test(String(clause).trim()) ? compileB126C(String(clause).trim().replace(/\.$/, ''), 0, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x26) { parts.push({ effects: x26.effects, requirements: x26.requirements, unsupported: [] }); continue; } }   // b126C: Tephraderm (before "that much" is read as X)
     // "that much": the amount from the event that triggered this (life gained, damage dealt).
     if (/\bthat much\b/i.test(clause) && !/\bX\b/.test(clause)) {
       const c = compileSingleClause(clause.replace(/\bthat much\b/gi, 'X'), { sourceName });
