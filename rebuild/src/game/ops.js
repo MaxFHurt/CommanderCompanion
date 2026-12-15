@@ -1,6 +1,7 @@
 import { bindingsB124C } from '../engine/effects-b124C.js';   // b124C
 import { bindingsB125C } from '../engine/effects-b125C.js';   // b125C
 import { bindingsB126C, impendingCountB126C } from '../engine/effects-b126C.js';   // b126C
+import { bindingsB127C, colorCountsB127C } from '../engine/effects-b127C.js';   // b127C
 import { foldDieTablesB118C } from '../engine/effects-b118C.js';   // b118C
 import { noteCorrection } from './corrections.js';
 // Multi-step game actions ("ops"): play a card, activate an ability, put a trigger on the stack,
@@ -1298,6 +1299,7 @@ export function triggerBindings(game, trigger) {
   bindingsB124C(ev, trigger.abilityText || trigger.effectText, bindings, game);   // b124C: Termination Facilitator, Liliana's Talent, Tetsuko Umezawa
   bindingsB125C(ev, trigger.abilityText || trigger.effectText, bindings, trigger);   // b125C: Bloodfeather Phoenix
   bindingsB126C(ev, trigger.abilityText || trigger.effectText, bindings);   // b126C: Ghyrson Starn "that permanent or player"
+  bindingsB127C(ev, bindings);   // b127C: the colours of mana spent on a cumulative upkeep (Balduvian Fallen)
   return bindings;
 }
 
@@ -1517,7 +1519,7 @@ function runResolve(game, op, ask) {
       options: [{ id: 'pay', label: `Pay ${what}`, disabled: !can, sub: can ? '' : 'You cannot pay this now.' }, ...alts.map((a, i) => ({ id: `pay-alt${i}`, label: `Pay ${a.cost}`, disabled: !a.plan.ok, sub: a.plan.ok ? '' : 'You cannot pay this now.' })), { id: 'no', label: 'Don\u2019t pay' }] }));
     if (pay === 'pay' && can) {
       commit(game, { type: 'pay-mana', playerId: player.playerId, payment: plan.chosen, lifeCost: life, label: `${player.displayName} pays ${what.replace(/ \(you will have \d+\)/, '')}.` });
-      bindings.mayPaid = true;
+      bindings.mayPaid = true; bindings.mayPaidColors = colorCountsB127C(plan.chosen);   // b127C: Balduvian Fallen (mana spent this way)
     } else if (/^pay-alt\d+$/.test(String(pay)) && alts[Number(String(pay).slice(7))]?.plan.ok) {
       const a = alts[Number(String(pay).slice(7))];
       commit(game, { type: 'pay-mana', playerId: player.playerId, payment: a.plan.chosen, lifeCost: life, label: `${player.displayName} pays ${a.cost}.` });

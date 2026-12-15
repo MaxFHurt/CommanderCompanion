@@ -30,6 +30,18 @@ export function noteB127C(game, event) {
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Cumulative upkeep: the paid / unpaid events (keyword-triggers-b49.js)
 
+/** How much of each colour a payment spent (the same reading transactions.js uses for Adamant). */
+export function colorCountsB127C(payment) {
+  const cc = {};
+  for (const [k, v] of Object.entries(payment || {})) if (/^[WUBRG]$/.test(k) && Number(v) > 0) cc[k] = (cc[k] || 0) + Number(v);
+  for (const a of (payment?.__sourceAssignments || [])) if (/^[WUBRG]$/.test(a.color)) cc[a.color] = (cc[a.color] || 0) + 1;
+  return cc;
+}
+/** triggerBindings (ops.js): the colours spent on the cumulative upkeep that was just paid. */
+export function bindingsB127C(ev, bindings) {
+  if (ev?.type === 'cumulative-upkeep-paid') bindings.eventColorCounts = ev.colorCounts || {};
+}
+
 /** [counter, may-pay (skips the sacrifice when paid), sacrifice] -> the same with an event for each outcome, only when the card has a trigger about it. */
 export function cuWrapB127C(text, effects) {
   if (!/(?:^|\n)(?:Whenever you pay this [a-z]+'s cumulative upkeep|Whenever this [a-z]+'s cumulative upkeep is paid|When a player doesn't pay this [a-z]+'s cumulative upkeep)/i.test(String(text || ''))) return effects;
@@ -79,7 +91,7 @@ export function b127cTriggerMatch(game, row, t, event, h = {}) {
 
   // Cumulative upkeep paid / unpaid (the event names the permanent)
   if (/^(?:Whenever you pay this [a-z]+'s cumulative upkeep|Whenever this [a-z]+'s cumulative upkeep is paid)$/i.test(t))
-    return event.type === 'cumulative-upkeep-paid' && event.sourceId === selfId;
+    return event.type === 'cumulative-upkeep-paid' && event.sourceId === selfId && !/mana value equal to the number of age counters/i.test(String(row.definition?.oracleText || ''));   // Hibernation's End: the library search cannot filter by mana value, so it stays by hand
   if (/^When a player doesn't pay this [a-z]+'s cumulative upkeep$/i.test(t))
     return event.type === 'cumulative-upkeep-unpaid' && event.sourceId === selfId;
 
@@ -142,7 +154,7 @@ export function b127cTriggerMatch(game, row, t, event, h = {}) {
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Clauses
 
-export const QUICK_B127C = /^(?:.+? deals (?:\d+|X) damage to target (?:player|opponent) or planeswalker and each creature that player or that planeswalker'?s controller controls(?:, where X is twice the number of age counters on this enchantment minus 2)?|put an? ([a-z]+) counter on each creature with an? \1 counter on it|(?:this creature|[A-Z][A-Za-z' ,-]+?) can'?t block this combat|that creature deals \d+ damage to its controller|that player exiles all cards from their library|[A-Z][A-Za-z' ,-]+?'s owner shuffles (?:him|her|it|them) into their library|you gain life equal to that player's life total as the turn began|this Equipment deals that much damage to each other creature defending player controls)\.?$/i;
+export const QUICK_B127C = /^(?:.+? deals (?:\d+|X) damage to target (?:player|opponent) or planeswalker and each creature that player or that planeswalker'?s controller controls(?:, where X is twice the number of age counters on this enchantment minus 2)?|put an? ([a-z]+) counter on each creature with an? \1 counter on it|(?:this creature|[A-Z][A-Za-z' ,-]+?) can'?t block this combat|that creature deals \d+ damage to its controller|that player exiles all cards from their library|[A-Z][A-Za-z' ,-]+?'s owner shuffles (?:him|her|it|them) into their library|it gets \+\d+\/\+\d+ until end of turn for each (?:\{[WUBRG]\}(?:, | or )?)+ spent this way|you gain life equal to that player's life total as the turn began|this Equipment deals that much damage to each other creature defending player controls)\.?$/i;
 
 /** Whole sentences read before the generic splitting: Heart of Bogardan (2 x the age counters - 2, taken from the unpaid-upkeep event). */
 export function wholeB127C(text) {
@@ -171,6 +183,8 @@ export function compileB127C(c, reqCount, sourceName) {
     return { effects: [{ kind: 'b127C-damage-controller', amount: Number(m[1]), sourceName }], requirements: [] };
   if ((m = t.match(/^(.+?)'s owner shuffles (?:him|her|it|them) into their library$/i)) && isSelf(m[1]))
     return { effects: [{ kind: 'self-shuffle-into-library' }], requirements: [] };
+  if ((m = t.match(/^it gets \+(\d+)\/\+(\d+) until end of turn for each ((?:\{[WUBRG]\}(?:, | or )?)+) spent this way$/i)))
+    return { effects: [{ kind: 'b127C-pump-spent', power: Number(m[1]), toughness: Number(m[2]), colors: [...m[3].matchAll(/\{([WUBRG])\}/g)].map(x => x[1]) }], requirements: [] };
   if (/^you gain life equal to that player'?s life total as the turn began$/i.test(t))
     return { effects: [{ kind: 'life', scope: 'you', amount: { kind: 'binding', bind: 'eventAmount' }, deltaSign: 1 }], requirements: [] };
   if (/^that player exiles all cards from their library$/i.test(t))
@@ -188,7 +202,14 @@ export function applyB127C(game, controllerId, effect, bindings, notes, emit, ap
     const hit = locateCardInGame(game, bindings.sourceId);
     if (!hit || hit.zone !== 'battlefield') return true;
     if (effect.which === 'paid' && !bindings.mayPaid) return true;
-    emit({ type: effect.which === 'paid' ? 'cumulative-upkeep-paid' : 'cumulative-upkeep-unpaid', sourceId: bindings.sourceId, definitionId: hit.card.definitionId, controllerId, playerId: controllerId, amount: Number(hit.card.counters?.age || 0) });
+    emit({ type: effect.which === 'paid' ? 'cumulative-upkeep-paid' : 'cumulative-upkeep-unpaid', sourceId: bindings.sourceId, definitionId: hit.card.definitionId, controllerId, playerId: controllerId, amount: Number(hit.card.counters?.age || 0), ...(effect.which === 'paid' ? { colorCounts: bindings.mayPaidColors || {} } : {}) });
+    return true;
+  }
+  if (effect.kind === 'b127C-pump-spent') {
+    // Balduvian Fallen: "it" is the creature whose cumulative upkeep was paid; one step per matching mana spent
+    const n = effect.colors.reduce((a, c) => a + Number(bindings.eventColorCounts?.[c] || 0), 0);
+    if (!n) { notes.push('No mana of those colours was spent.'); return true; }
+    applyFn([{ kind: 'pump', bind: 'sourceId', power: `+${effect.power * n}`, toughness: `+${effect.toughness * n}`, expires: 'cleanup' }]);
     return true;
   }
   if (effect.kind === 'b127C-burn-all') {

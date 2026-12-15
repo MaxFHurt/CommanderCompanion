@@ -6,6 +6,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, definitionFor, moveCard } from '../../src/engine/effects.js';
 import { queueTriggers, resolveTrigger, auditTriggers, parseTriggeredAbilities } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { colorCountsB127C } from '../../src/engine/effects-b127C.js';
 import { settle as flowSettle } from '../../src/game/flow.js';
 import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
 import { tapManaAbilities } from '../../src/engine/rules.js';
@@ -444,4 +445,30 @@ check('another card\'s name does not read as this card', !compileEffectText("Som
   clear(t4); queueTriggers(t4.game, dmg(t4, 0, 1, a4)); resolveAll(t4); flowSettle(t4.game);
   check('two cards left: draw both, library empty, I win', t4.game.status === 'complete' && t4.game.winner === t4.P(0).playerId, `${t4.game.status} ${t4.game.winner}`);
 }
+
+const FALLEN = 'Cumulative upkeep {1}\nWhenever this creature\'s cumulative upkeep is paid, it gets +1/+0 until end of turn for each {B} or {R} spent this way.';
+section('Balduvian Fallen: colours spent on the cumulative upkeep');
+check('fires: Balduvian Fallen', fires('Creature — Zombie', FALLEN.split('\n')[1], { p: 3, t: 3 }, 'Balduvian Fallen').every(Boolean), JSON.stringify(fires('Creature — Zombie', FALLEN.split('\n')[1], { p: 3, t: 3 }, 'Balduvian Fallen')));
+{
+  // the unit: the paid event carries the colours, the trigger pumps once per {B} or {R}
+  const t = base();
+  const f = mk(t, 0, 'battlefield', SC('Balduvian Fallen', 'Creature — Zombie', FALLEN, { p: 3, t: 3 }));
+  const paid = cc => fire(t, { type: 'cumulative-upkeep-paid', sourceId: f.instanceId, controllerId: t.P(0).playerId, playerId: t.P(0).playerId, amount: 2, colorCounts: cc });
+  paid({ G: 2 });
+  check('paid with green mana only: no bonus', effectivePower(f, definitionFor(t.game, f), t.game) === 3, `${effectivePower(f, definitionFor(t.game, f), t.game)}`);
+  paid({ B: 1, R: 1, G: 1 });
+  check('one {B} and one {R} spent: +2/+0', effectivePower(f, definitionFor(t.game, f), t.game) === 5, `${effectivePower(f, definitionFor(t.game, f), t.game)}`);
+}
+{
+  // the real upkeep, paid with a Forest: the colours reach the trigger (green does not count), and the colour reader is checked on its own below
+  const t = base();
+  const f = mk(t, 0, 'battlefield', SC('Balduvian Fallen', 'Creature — Zombie', FALLEN, { p: 3, t: 3 }));
+  const sw = t.give(0, 'Forest', 'battlefield'); sw.enteredTurn = 0;
+  t.game.activePlayerId = t.P(0).playerId; t.game.phase = 'upkeep';
+  clear(t);
+  queueTriggers(t.game, { type: 'upkeep', playerId: t.P(0).playerId, controllerId: t.P(0).playerId });
+  for (let i = 0; i < 6; i++) { flowSettle(t.game); settle(t, [[d => /may-pay/.test(d.key || ''), 'pay']]); }
+  check('upkeep paid with a Forest: it stays with an age counter, {G} adds nothing', alive(t, 0, f) && ctr(f, 'age') === 1 && effectivePower(f, definitionFor(t.game, f), t.game) === 3, `${alive(t, 0, f)} ${ctr(f, 'age')} ${effectivePower(f, definitionFor(t.game, f), t.game)}`);
+}
+check('colour counts of a payment: coloured mana and source assignments', JSON.stringify(colorCountsB127C({ W: 0, B: 2, G: 1, C: 3, __sourceAssignments: [{ color: 'R' }, { color: 'B' }, { color: 'C' }] })) === JSON.stringify({ B: 3, G: 1, R: 1 }), JSON.stringify(colorCountsB127C({ B: 2, G: 1, __sourceAssignments: [{ color: 'R' }, { color: 'B' }] })));
 done();
