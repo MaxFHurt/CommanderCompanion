@@ -50,7 +50,16 @@ async function start() {
   // Saved data loads in parallel; a failure in one store must not block the app.
   await Promise.allSettled([initDeckStore(), initProfileStore(), initPlaymats()]);
   applyPalette();
-  try { screen.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* not supported */ }
+  // Landscape lock only during a game or the Table Tracker (owner, 14 Dec: the home screen works upright), where the browser
+  // allows a lock (an installed app); the router marks the screen on <html data-screen>.
+  const orient = () => {
+    const n = document.documentElement.dataset.screen;
+    try {
+      if (n === 'game' || n === 'tracker') screen.orientation?.lock?.('landscape')?.catch?.(() => {});
+      else screen.orientation?.unlock?.();
+    } catch { /* not supported */ }
+  };
+  new MutationObserver(orient).observe(document.documentElement, { attributes: true, attributeFilter: ['data-screen'] });
   // One player name. Before the merge the Deck Builder kept its own; adopt it once if this side has none.
   const builderName = builderPlayerName();
   if (builderName && !loadProfile().account?.displayName) await saveAccountProfile({ displayName: builderName }).catch(() => {});

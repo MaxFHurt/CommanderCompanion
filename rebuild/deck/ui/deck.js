@@ -420,29 +420,21 @@ function upPanel(d, A, mode) {
           (isAimed(d) && !(d.plan && d.plan.length) ? '' : ' disabled') +
           ' title="Fill the open slots using your build">Fill ' +
           Math.max(0, A.T.size - A.size) +
-          ' open</button>'
+          ' empty slot' + (A.T.size - A.size === 1 ? '' : 's') + '</button>'
         : '') +
       '<button class="btn" data-act="analyze"' +
       (d.cards.length ? '' : ' disabled') +
-      ' title="Read what your cards are doing, score the deck as it stands, and see what it needs">Analyze this build</button>' +
+      ' title="Read what your cards are doing, score the deck as it stands, and see what it needs">Check my deck</button>' +
       (d.format === 'commander' && find(d.commander)
-        ? '<button class="btn" data-act="jobs-open" title="The best ramp, card draw, removal, board wipes and protection for this deck">Best by job</button>'
+        ? '<button class="btn" data-act="jobs-open" title="The best ramp, card draw, removal, board wipes and protection for this deck">Best cards by role</button>'
         : '') +
       '' +
       (d.plan && d.plan.length
         ? '<button class="btn" data-act="plan-regen"' +
           (d.cards.length ? '' : ' disabled') +
           ' title="Keep every card in the deck and design the open slots again around them">Regenerate around my cards</button>'
-        : isAimed(d) && d.cards.length && isNarrow()
-          ? '<button class="btn" data-act="regen" title="Weigh every upgrade again for the cards in your deck now">Regenerate upgrades</button>'
-          : '') +
+        : '') + // owner, 15 Dec: New upgrade picks sits once, at the foot of this tab and of the Build panel
       '</div>' +
-      '<p class="note tabintro">' +
-      (A.size < A.T.size ? '<b>Fill</b> picks cards for the open slots. ' : '') +
-      '<b>Analyze this build</b> scores the deck as it is and says what it needs.' +
-      (d.format === 'commander' && find(d.commander) ? ' <b>Best by job</b> lists the strongest ramp, draw, removal, wipes and protection for it.' : '') +
-      (isAimed(d) && d.cards.length && isNarrow() && !(d.plan && d.plan.length) ? ' <b>Regenerate upgrades</b> weighs every suggestion again; your cards stay.' : '') +
-      '</p>' +
       '<div class="scroll up" id="upscroll" data-keep>';
   if (d.plan && d.plan.length && syncPlan(d)) persistSoon();
   if (d.plan && d.plan.length)
@@ -1030,7 +1022,7 @@ function upPanel(d, A, mode) {
   }
   h += outHtml;
   h +=
-    '<div class="grp"><span class="lab">Start the picks over</span><p class="note" style="margin:0">The list is worked out once and kept until something changes. Regenerate fetches the latest card and play data and weighs every option again, including newly released cards. Your deck, collection and swap history are not touched.</p><div class="row"><button class="btn" data-act="regen">Regenerate picks</button>' +
+    '<div class="grp"><span class="lab">Start the picks over</span><div class="row"><button class="btn" data-act="regen" title="Weigh every upgrade again with the latest card and play data; your deck is not changed">New upgrade picks</button>' +
     (d.recPrev ? '<button class="btn sm" data-act="regen-undo">Undo last regenerate</button>' : '') +
     '</div></div>';
   return h + '</div>';

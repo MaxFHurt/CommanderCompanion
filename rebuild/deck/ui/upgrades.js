@@ -2842,7 +2842,7 @@ function statsHtml(d, A, R, mode) {
       tierMeter +
       '<div class="row leadrow">' +
       hLine +
-      '<button class="btn sm" data-act="deck-pop">Show all details</button></div></div>' +
+      '<button class="btn sm" data-act="deck-pop" title="Score, health and the path to the strongest build, in full">All details</button></div></div>' +
       leftHtml +
       gamePlanHtml(d, A)
     );
@@ -2879,10 +2879,10 @@ function statsHtml(d, A, R, mode) {
     hLine +
     '</div>' +
     (B
-      ? '<div class="row"><span class="note">Swaps made and the power change are counted from ' +
+      ? '<div class="row"><span class="note">Counting swaps since ' +
         B.at +
         (qp != null && T0 && T0.apex > 0 ? ' (power ' + pc(pctOf(B.score)) + ')' : ' (score ' + B.score + ')') +
-        '. Start counting from now sets them back to zero.</span><button class="btn sm" data-act="stats-reset" style="margin-left:auto">Start counting from now</button></div>'
+        '</span><button class="btn sm" data-act="stats-reset" style="margin-left:auto" title="Count swaps and power change from today">Reset count</button></div>'
       : '') +
     '</details>'
   );
