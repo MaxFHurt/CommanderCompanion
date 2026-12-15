@@ -411,7 +411,7 @@ function putSpellOnStack(game, player, action, deck) {
   game.spellsCastThisTurn = Number(game.spellsCastThisTurn || 0) + 1;
   // Mistrise Village ("the next spell you cast this turn can't be countered"), Veil of Summer.
   const perms = player.temporaryPermissions || [];
-  const next = perms.findIndex(x => x?.kind === 'next-uncounterable');
+  const next = perms.findIndex(x => x?.kind === 'next-uncounterable' && (!x.types || new RegExp(`\\b(?:${x.types})\\b`, 'i').test(castDef?.typeLine || '')));   // b126B: Overmaster (instant or sorcery only)
   if (next >= 0 || perms.some(x => x?.kind === 'uncounterable-turn')) stackObject.cantBeCountered = true;
   if (next >= 0) perms.splice(next, 1);
   // "The next spell you cast this turn has improvise / cascade": used up by this spell (its cascade was queued as it was cast).

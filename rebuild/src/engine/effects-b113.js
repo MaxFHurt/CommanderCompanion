@@ -316,7 +316,7 @@ export function conditionHoldsB113(game, controllerId, effect, bindings = {}) {
       return effect.not ? !v : v;
     }
     case 'b113-ref-mv': { const hit = refCardB113(game, effect, bindings), d = hit && definitionFor(game, hit.card); if (!d) return false; const mv = Number(d.manaValue ?? d.cmc ?? 0); return effect.less ? mv <= effect.n : mv >= effect.n; }
-    case 'b113-ref-stat': { const hit = refCardB113(game, effect, bindings), d = hit && definitionFor(game, hit.card); if (!d) return false; const v = effect.stat === 'power' ? effectivePower(hit.card, d, game) : effectiveToughness(hit.card, d, game); return effect.less ? v <= effect.n : v >= effect.n; }
+    case 'b113-ref-stat': { const hit = refCardB113(game, effect, bindings), d = hit && definitionFor(game, hit.card); if (!d) return false; const v = effect.stat === 'power' ? effectivePower(hit.card, d, game) : effectiveToughness(hit.card, d, game); if (effect.exact) return v === effect.n; return effect.less ? v <= effect.n : v >= effect.n; }
     case 'b113-ref-counters': {
       const id = refIdB113(effect, bindings), hit = id && locateCardInGame(game, id);
       const own = (id && id === bindings.eventCard && bindings.eventCounters && hit?.zone !== 'battlefield' ? bindings.eventCounters : null) || hit?.card?.counters || {};

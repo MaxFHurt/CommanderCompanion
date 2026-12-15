@@ -1246,6 +1246,7 @@ export function applyCatalogSequenceEffect(game, controllerId, effect, bindings,
       for (let j = rest.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [rest[j], rest[k]] = [rest[k], rest[j]]; }
       lib.push(...rest);
     }
+    bindings.b126BRevealed = revealed.length;   // b126B: "deals damage to you equal to the number of cards revealed this way"
     bindings.lastMoved = hit ? [hit.instanceId] : [];
     notes.push(hit ? `${controller.displayName} reveals ${revealed.length} card${revealed.length === 1 ? '' : 's'} and finds ${nameOf(hit.instanceId)}.` : `${controller.displayName} reveals their whole library and finds no ${effect.filter} card.`);
     return true;
