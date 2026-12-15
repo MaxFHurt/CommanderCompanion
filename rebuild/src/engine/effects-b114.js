@@ -290,7 +290,7 @@ export function tallyB114(game, event) {
   else if (type === 'damage-player' || type === 'combat-damage-player') { if (Number(event.amount) > 0) { bump('dealtTo', event.playerId, event.amount); bump('lifeLost', event.playerId, event.amount); } }
   else if (type === 'sacrificed') push('sacrificed', { controllerId: event.controllerId, typeLine: String(event.typeLine || ''), token: !!event.token, definitionId: event.definitionId });
   else if (type === 'zone-change' && event.to === 'hand' && event.from === 'battlefield') push('toHand', { ownerId: event.ownerId, controllerId: event.controllerId });
-  else if (type === 'zone-change' && event.to === 'graveyard') push('toGraveyard', { from: event.from, ownerId: event.ownerId, controllerId: event.controllerId, typeLine: String(event.typeLine || ''), definitionId: event.definitionId, token: !!event.token });
+  else if (type === 'zone-change' && event.to === 'graveyard') push('toGraveyard', { id: event.sourceId, from: event.from, ownerId: event.ownerId, controllerId: event.controllerId, typeLine: String(event.typeLine || ''), definitionId: event.definitionId, token: !!event.token });
   else if (type === 'counter-added' && Number(event.amount) > 0) push('counters', { targetId: event.targetId || event.sourceId, sourceId: event.sourceId, counter: event.counter, controllerId: event.controllerId || null });
   else if (type === 'damage-permanent' || type === 'combat-damage-creature') { if (Number(event.amount) > 0 && event.targetId) bump('dealtToCard', event.targetId, event.amount); }
   else if (type === 'attacks' || type === 'blocks') bump('fought', event.sourceId || event.blockerId);

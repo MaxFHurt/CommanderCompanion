@@ -23,6 +23,7 @@ import { QUICK_B122C, compileB122C } from './effects-b122C.js';   // b122C
 import { QUICK_B123C, compileB123C, applyB123C } from './effects-b123C.js';   // b123C
 import { QUICK_B124B, compileB124B, applyB124B, compileSeqB124B, guardOnB124B } from './effects-b124B.js';   // b124B
 import { applyB125C, QUICK_B125C, compileB125C } from './effects-b125C.js';   // b125C
+import { QUICK_B126B, compileB126B, compileThenB126B, amountB126B, applyB126B } from './effects-b126B.js';   // b126B
 import { QUICK_B125B, compileB125B, compileSeqB125B, applyB125B, rewriteB125B, isModifiedB125B } from './effects-b125B.js';   // b125B
 import { QUICK_B121C, compileB121C, compileWholeB121C } from './effects-b121C.js';   // b121C
 import { QUICK_B123B, compileB123B, applyB123B } from './effects-b123B.js';   // b123B
@@ -142,7 +143,11 @@ function hasKeyword(card, def, name) {
     return true;
   return (card?.temporaryEffects || []).some(e => e?.kind === 'keyword' && e.enabled !== false && String(e.keyword || '').toLowerCase() === k);
 }
-function isIndestructible(card, def) { return hasKeyword(card, def, 'Indestructible'); }
+function isIndestructible(card, def) {   // b126B: the latest "loses indestructible until end of turn" (Exterminatus, Spectacular Pileup) wins over the printed keyword
+  const last = [...(card?.temporaryEffects || [])].reverse().find(e => e?.kind === 'keyword' && String(e.keyword || '').toLowerCase() === 'indestructible');
+  if (last && last.enabled === false) return false;
+  return hasKeyword(card, def, 'Indestructible');
+}
 /** A card changing zones becomes a new object: it stops being face down and forgets how it was cast. */
 export function clearCastState(card, to) {
   if (!card || to === 'battlefield' || to === 'stack')
@@ -349,6 +354,7 @@ export function cardMatchesFilter(game, card, filter) {
     const mv = Number(d?.manaValue ?? d?.cmc ?? 0);
     return conds.every(c => {
       if (c === 'attacking') return (game.combatState?.attackers || []).some(a => a.instanceId === card.instanceId);
+      if (c === 'combatant') return (game.combatState?.attackers || []).some(a => a.instanceId === card.instanceId) || Object.values(game.combatState?.blocks || {}).some(b => (b?.assignments || []).some(a => a.blockerId === card.instanceId));   // b126B: attacking or blocking
       if (c === 'blocking') return Object.values(game.combatState?.blocks || {}).some(b => (b?.assignments || []).some(a => a.blockerId === card.instanceId));
       if (c === 'tapped') return !!card.tapped;
       if (c === 'modified') return isModifiedB125B(game, card);   // b125B
@@ -415,6 +421,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
   if (amount == null)
     return 0;
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b118B-')) return amountB118B(game, controllerId, amount, bindings);   // b118B
+  if (typeof amount.kind === 'string' && amount.kind.startsWith('b126B-')) return amountB126B(game, controllerId, amount, bindings);   // b126B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b124A-')) return amountB124A(game, controllerId, amount, bindings);   // b124A
   if (amount.kind === 'b117A-mv') return mvB117A(game, bindings[amount.bind]);   // b117A
   if (amount.kind === 'b117A-stat') return statB117A(game, bindings[amount.bind], amount.stat);   // b117A
@@ -948,6 +955,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125A-')) { applyB125A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b125A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125C-')) { applyB125C(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b125C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125B-')) { applyB125B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b125B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b126B-') && applyB126B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b126B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -2405,6 +2413,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const x25 = QUICK_B125C.test(c) ? compileB125C(c) : null; if (x25) { effects.push(...x25.effects); requirements.push(...x25.requirements); return { effects, requirements, unsupported }; } }   // b125C
   { const mb = compileB122A(c, requirements.length, sourceName); if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b122A
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
+  { const x26 = QUICK_B126B.test(c) ? compileB126B(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x26) { effects.push(...x26.effects); requirements.push(...x26.requirements); return { effects, requirements, unsupported }; } }   // b126B
   { const mb = /^(?:return (?:all|to their|each creature your opponents)|shuffle your graveyard and hand|attach (?:up to one target|this) equipment)/i.test(c) ? compileMoreB121B(c, requirements.length, sourceName) : null; if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b121B
   { const x22 = QUICK_B122C.test(c) ? compileB122C(c, sourceName, compileEffectText) : null; if (x22) { effects.push(...x22.effects); requirements.push(...x22.requirements); return { effects, requirements, unsupported }; } }   // b122C
   { const x21 = QUICK_B121C.test(c) ? compileB121C(c, sourceName, compileEffectText) : null; if (x21) { effects.push(...x21.effects); requirements.push(...x21.requirements); return { effects, requirements, unsupported }; } }   // b121C
@@ -3498,6 +3507,7 @@ function mergeCompiled(parts) {
   return { effects, requirements, unsupported };
 }
 function compileThenClause(clause, opts) {
+  { const t26 = compileThenB126B(clause, opts?.sourceName, (t, o) => compileEffectText(t, o)); if (t26) return t26; }   // b126B: Roiling Terrain (the second half reads what the first destroyed)
   const pieces = clause.split(/\bthen\b/i).map(x => normalizeClause(x.replace(/^,\s*/, '').replace(/,\s*$/, ''))).filter(Boolean);
   if (pieces.length < 2)
     return null;
