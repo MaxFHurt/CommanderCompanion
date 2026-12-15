@@ -189,4 +189,59 @@ section('"instead" riders: the card\'s own name, and a pump that keeps its durat
   }
 }
 
+section('Give No Ground: pump and can block any number of creatures');
+{
+  const r = comp('Target creature gets +2/+6 until end of turn and can block any number of creatures this turn.');
+  check('compiles with one target', r.supported && r.requirements.length === 1, JSON.stringify(r.effects));
+  const t = base(); const v = mk(t, 0, 'battlefield', cr('Wall', 0, 4));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: v.instanceId });
+  check('+2/+6 and can block 99 extra creatures', effectivePower(v, definitionFor(t.game, v), t.game) === 2 && (v.temporaryEffects || []).some(e => e.kind === 'extra-blocks' && e.amount === 99), JSON.stringify(v.temporaryEffects));
+  const a = comp('Untap target creature. It gets +2/+2 until end of turn and can block an additional creature this turn.');
+  check('Act of Heroism: pump and extra block bound to the untapped target', a.supported && a.effects.every(e => !e.bind || e.bind === a.requirements[0].bind), JSON.stringify(a.effects));
+}
+
+section("Hidetsugu's Second Rite: exactly 10 life");
+{
+  const r = comp("If target player has exactly 10 life, Hidetsugu's Second Rite deals 10 damage to that player.", "Hidetsugu's Second Rite");
+  for (const life of [10, 11, 9]) {
+    const t = base(); t.P(1).life = life; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: t.P(1).playerId });
+    check(`life ${life}: ${life === 10 ? '10 damage' : 'nothing'}`, t.P(1).life === (life === 10 ? 0 : life), String(t.P(1).life));
+  }
+}
+
+section('Fevered Visions: 2 damage only to an opponent with four or more cards in hand');
+{
+  const txt = 'If the player is your opponent and has four or more cards in hand, this enchantment deals 2 damage to that player.';
+  const r = comp(txt, 'Fevered Visions');
+  const play = (who, handSize) => {
+    const t = base(); const p = t.P(who); while (p.deck.hand.length > handSize) { const c = p.deck.hand.pop(); c.zone = 'library'; p.deck.remainingLibrary.push(c); } while (p.deck.hand.length < handSize) { const c = p.deck.remainingLibrary.pop(); c.zone = 'hand'; p.deck.hand.push(c); }
+    const before = p.life; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventPlayer: p.playerId }); return before - p.life;
+  };
+  check('opponent with 4 cards: 2 damage', play(1, 4) === 2);
+  check('opponent with 3 cards: none', play(1, 3) === 0);
+  check('you with 5 cards: none (not an opponent)', play(0, 5) === 0);
+}
+
+section('Galvanic Blast / Fiery Impulse: "instead" with the card name');
+{
+  const r = comp('Test Card deals 2 damage to any target. Metalcraft — Test Card deals 4 damage instead if you control three or more artifacts.');
+  for (const n of [2, 3]) {
+    const t = base(); for (let i = 0; i < n; i++) mk(t, 0, 'battlefield', SC(`Rock${i}`, 'Artifact'));
+    const before = t.P(1).life; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: t.P(1).playerId });
+    check(`${n} artifacts: ${n === 3 ? 4 : 2} damage`, before - t.P(1).life === (n === 3 ? 4 : 2), `${before - t.P(1).life}`);
+  }
+}
+
+section('Pack Mastiff / Cylian Sunsinger: pump creatures with the same name');
+{
+  const t = base(); const a = mk(t, 0, 'battlefield', cr('Pack Mastiff', 2, 2)), b = mk(t, 0, 'battlefield', cr('Pack Mastiff', 2, 2)), o = mk(t, 0, 'battlefield', cr('Other Dog', 2, 2)), th = mk(t, 1, 'battlefield', cr('Pack Mastiff', 2, 2));
+  run(t, 'Each creature you control named Pack Mastiff gets +1/+0 until end of turn.', { sourceId: a.instanceId }, 'Pack Mastiff');
+  const P = c => effectivePower(c, definitionFor(t.game, c), t.game);
+  check('both of your Mastiffs +1/+0; another name and the opponent\'s Mastiff unchanged', P(a) === 3 && P(b) === 3 && P(o) === 2 && P(th) === 2, `${P(a)} ${P(b)} ${P(o)} ${P(th)}`);
+  const t2 = base(); const s1 = mk(t2, 0, 'battlefield', cr('Cylian Sunsinger', 1, 1)), s2 = mk(t2, 1, 'battlefield', cr('Cylian Sunsinger', 1, 1)), x = mk(t2, 0, 'battlefield', cr('Other Elf', 1, 1));
+  run(t2, 'This creature and each other creature with the same name as it get +3/+3 until end of turn.', { sourceId: s1.instanceId }, 'Cylian Sunsinger');
+  const P2 = c => effectivePower(c, definitionFor(t2.game, c), t2.game);
+  check('every Sunsinger (even the opponent\'s) gets +3/+3, another name does not', P2(s1) === 4 && P2(s2) === 4 && P2(x) === 1, `${P2(s1)} ${P2(s2)} ${P2(x)}`);
+}
+
 done();

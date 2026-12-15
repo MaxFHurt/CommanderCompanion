@@ -21,7 +21,7 @@ const num = w => (/^\d+$/.test(String(w)) ? Number(w) : NUM[String(w).toLowerCas
 const isCreature = (game, c) => /\bCreature\b/.test(String(definitionFor(game, c)?.typeLine || ''));
 
 export const QUICK_B126A = new RegExp('^(?:' + [
-  'create an? (?:tapped )?(?:Food|Treasure|Clue|Blood|Powerstone|Map|Gold) token for each ',
+  'create an? tapped (?:Food|Treasure|Clue|Blood|Powerstone|Map|Gold) token for each ',
   'put (?:a|an|one|two|three|four|five|\\d+) (?:\\+1/\\+1|level) counters? on each ',
   'put the top card of your (?:graveyard|library) on the bottom of your library',
   'target player puts the bottom card of their library into their graveyard',
@@ -30,14 +30,19 @@ export const QUICK_B126A = new RegExp('^(?:' + [
   '(?:target [a-z ]+?|this creature|this permanent) has base power \\d+ until end of turn',
   'return this creature and target [a-z ]+ to their owner\'s hand',
   'return target [a-z ]+ and target [a-z ]+ to their owners\' hands',
-  '(?:it|this creature) deals \\w+ damage to a creature an opponent controls chosen at random'
+  'each creature you control named .+ gets [+-]\\d+/[+-]\\d+ until end of turn',
+  '(?:this creature|.+?) and each other creature with the same name as it get [+-]\\d+/[+-]\\d+ until end of turn',
+  'if the player is your opponent and has (?:\\w+) or more cards in hand, ',
+  'if target (?:player|opponent) has exactly \\d+ life, ',
+  '(?:it|this creature) deals \\w+ damage to a creature an opponent controls chosen at random',
+  'target creature(?: you control)? gets [+-]\\d+/[+-]\\d+ until end of turn and can block (?:an additional creature|any number of creatures) this turn'
 ].join('|') + ')', 'i');
 
 export function compileB126A(c, reqCount = 0, sourceName = 'This card', compileText = null) {
   const t = String(c || '').trim().replace(/\.$/, '');
   let m;
   // ---- Great Desert Prospector: a (tapped) named artifact token for each …, the count read like "Draw a card for each …" ----
-  if (compileText && (m = t.match(/^create an? (tapped )?(Food|Treasure|Clue|Blood|Powerstone|Map|Gold) token for each (.+)$/i))) {
+  if (compileText && (m = t.match(/^create an? (tapped )(Food|Treasure|Clue|Blood|Powerstone|Map|Gold) token for each (.+)$/i))) {   // only the tapped wording: the plain one is read by effects-b123B.js
     const tok = compileText(`Create a ${m[1] ? 'tapped ' : ''}${m[2]} token.`, { sourceName }), cnt = compileText(`Draw a card for each ${m[3]}.`, { sourceName });
     const te = tok.supported && !tok.requirements.length && tok.effects.length === 1 && tok.effects[0].kind === 'create-token' ? tok.effects[0] : null;
     const ce = cnt.supported && !cnt.requirements.length && cnt.effects.length === 1 && cnt.effects[0].kind === 'draw' && cnt.effects[0].amount && typeof cnt.effects[0].amount === 'object' && !cnt.effects[0].forPlayerBind ? cnt.effects[0] : null;
@@ -101,6 +106,26 @@ export function compileB126A(c, reqCount = 0, sourceName = 'This card', compileT
     if (r.supported && !r.unsupported.length && r.effects.length === 2 && r.effects.every(e => e.kind === 'bounce') && r.requirements.length === 2) return { effects: r.effects, requirements: r.requirements };
     return null;
   }
+  // ---- Give No Ground ("It gets … and can block" after an untap, Act of Heroism, is left: the pronoun is bound elsewhere): a pump and "can block an additional creature / any number of creatures this turn" on the same creature ----
+  if (compileText && (m = t.match(/^(target creature(?: you control)?) gets ([+-]\d+)\/([+-]\d+) until end of turn and can block (an additional creature|any number of creatures) this turn$/i))) {
+    const r = compileText(`${m[1][0].toUpperCase()}${m[1].slice(1)} gets ${m[2]}/${m[3]} until end of turn.`, { sourceName });
+    if (!r.supported || r.unsupported.length || r.effects.length !== 1 || r.effects[0].kind !== 'pump' || r.requirements.length > 1) return null;
+    const bind = r.effects[0].bind;
+    return { effects: [r.effects[0], { kind: 'b101-temp', bind, fx: { kind: 'extra-blocks', amount: /any number/i.test(m[4]) ? 99 : 1, expires: 'cleanup' }, note: 'can block more creatures this turn' }], requirements: r.requirements.map(q => ({ ...q, bind })) };
+  }
+  // ---- Hidetsugu's Second Rite: "If target player has exactly 10 life, SELF deals 10 damage to that player." ----
+  if ((m = t.match(/^if target (player|opponent) has exactly (\d+) life, (.+?) deals (\d+) damage to that player$/i)) && (m[3].toLowerCase() === String(sourceName).toLowerCase() || /^(?:this spell|it)$/i.test(m[3]))) {
+    const bind = `player${reqCount}`;
+    return { effects: [{ kind: 'b126A-life-exact-damage', bind, life: Number(m[2]), amount: Number(m[4]), sourceName }], requirements: [{ kind: 'player', bind, scope: m[1].toLowerCase(), label: `Target ${m[1].toLowerCase()}` }] };
+  }
+  // ---- Fevered Visions: "If the player is your opponent and has four or more cards in hand, this enchantment deals 2 damage to that player." ----
+  if ((m = t.match(/^if the player is your opponent and has (\w+) or more cards in hand, (.+?) deals (\w+) damage to that player$/i)) && num(m[1]) != null && num(m[3]) != null && (m[2].toLowerCase() === String(sourceName).toLowerCase() || /^this (?:enchantment|artifact|creature|permanent)$/i.test(m[2])))
+    return { effects: [{ kind: 'b126A-opp-hand-damage', hand: num(m[1]), amount: num(m[3]), sourceName }], requirements: [] };
+  // ---- Pack Mastiff / Cylian Sunsinger: a pump for creatures that share the card's name ----
+  if ((m = t.match(/^each creature you control named (.+?) gets ([+-]\d+)\/([+-]\d+) until end of turn$/i)) && m[1].toLowerCase() === String(sourceName).toLowerCase())
+    return { effects: [{ kind: 'b126A-pump-named', scope: 'you', power: Number(m[2]), toughness: Number(m[3]) }], requirements: [] };
+  if ((m = t.match(/^(this creature|.+?) and each other creature with the same name as it get ([+-]\d+)\/([+-]\d+) until end of turn$/i)) && (/^this creature$/i.test(m[1]) || m[1].toLowerCase() === String(sourceName).toLowerCase()))
+    return { effects: [{ kind: 'b126A-pump-named', scope: 'all', power: Number(m[2]), toughness: Number(m[3]) }], requirements: [] };
   // ---- Cinderheart Giant ----
   if ((m = t.match(/^(?:it|this creature) deals (\w+) damage to a creature an opponent controls chosen at random$/i)) && num(m[1]) != null)
     return { effects: [{ kind: 'b126A-random-damage', amount: num(m[1]), sourceName }], requirements: [] };
@@ -161,6 +186,35 @@ export function applyB126A(game, controllerId, effect, bindings, notes, emit, ru
       moveCard(game, id, 'hand', { onEvent: emit }); n++;
     }
     notes.push(`${n} permanent${n === 1 ? '' : 's'} return to their owners' hands.`);
+    return;
+  }
+  if (effect.kind === 'b126A-life-exact-damage') {
+    const p = alive(game).find(x => x.playerId === bindings[effect.bind]);
+    if (!p) { notes.push('That player is no longer in the game.'); return; }
+    if (Number(p.life) !== effect.life) { notes.push(`${p.displayName} does not have exactly ${effect.life} life.`); return; }
+    run([{ kind: 'damage', amount: effect.amount, bind: effect.bind, sourceName: effect.sourceName }]);
+    return;
+  }
+  if (effect.kind === 'b126A-pump-named') {
+    const src = locateCardInGame(game, bindings.sourceId), name = String(definitionFor(game, src?.card)?.name || '').toLowerCase();
+    if (!name) { notes.push('The source is no longer here.'); return; }
+    let n = 0;
+    for (const p of alive(game)) {
+      if (effect.scope === 'you' && p.playerId !== controllerId) continue;
+      for (const c of p.deck?.battlefield || []) {
+        if (!isCreature(game, c) || String(definitionFor(game, c)?.name || '').toLowerCase() !== name) continue;
+        bindings.b126Atmp = c.instanceId; run([{ kind: 'pump', bind: 'b126Atmp', power: effect.power, toughness: effect.toughness, expires: 'cleanup' }]); n++;
+      }
+    }
+    delete bindings.b126Atmp;
+    notes.push(`${n} creature${n === 1 ? '' : 's'} named ${name} get ${effect.power >= 0 ? '+' : ''}${effect.power}/${effect.toughness >= 0 ? '+' : ''}${effect.toughness}.`);
+    return;
+  }
+  if (effect.kind === 'b126A-opp-hand-damage') {
+    const p = alive(game).find(x => x.playerId === bindings.eventPlayer);
+    if (!p || p.playerId === controllerId) { notes.push('That player is not an opponent.'); return; }
+    if ((p.deck?.hand || []).length < effect.hand) { notes.push(`${p.displayName} has fewer than ${effect.hand} cards in hand.`); return; }
+    run([{ kind: 'damage', amount: effect.amount, bind: 'eventPlayer', sourceName: effect.sourceName }]);
     return;
   }
   if (effect.kind === 'b126A-random-damage') {
