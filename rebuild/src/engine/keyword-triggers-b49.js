@@ -3,6 +3,7 @@
 // Echo and Cumulative upkeep. Called from keyword-triggers.js with its `add(id, text, effectText, extra)`.
 import { effectivePower, effectiveToughness } from './combat.js';
 import { compileEffectText } from './effects.js';
+import { cuWrapB127C } from './effects-b127C.js';   // b127C
 
 const strip = text => String(text || '').replace(/\([^()]*\)/g, '');
 const WORD = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
@@ -184,7 +185,7 @@ export function keywordTriggersB49(game, row, event, add, { defOf }) {
     if (cuAct) {
       const age = cuAge, once = cuAct.reqs.length > 0;   // a choice: the scaled action once ("Sacrifice two creatures")
       const what = once ? cuAct.text.replace(/\.$/, '') : `${cuAct.text.replace(/\.$/, '')} × ${age}`;
-      add('cumulative-upkeep', `Cumulative upkeep — put an age counter on it, then ${what} or sacrifice it.`, '', compiled([{ kind: 'counter', bind: 'sourceId', counter: 'age', amount: 1 }, { kind: 'may-pay', cost: '', lifeCost: 0, skip: 1, invert: true, doText: what, doEffects: cuAct.effects, doReqs: cuAct.reqs, times: once ? 1 : age }, { kind: 'sacrifice', bind: 'sourceId' }]));
+      add('cumulative-upkeep', `Cumulative upkeep — put an age counter on it, then ${what} or sacrifice it.`, '', compiled(cuWrapB127C(text, [{ kind: 'counter', bind: 'sourceId', counter: 'age', amount: 1 }, { kind: 'may-pay', cost: '', lifeCost: 0, skip: 1, invert: true, doText: what, doEffects: cuAct.effects, doReqs: cuAct.reqs, times: once ? 1 : age }, { kind: 'sacrifice', bind: 'sourceId' }])));   // b127C: paid / unpaid events (Thought Lash)
     }
     // Vanishing: remove a time counter; when the last is removed, sacrifice it. Fading: remove a fade counter; if you can't,
     // sacrifice it.
@@ -201,14 +202,14 @@ export function keywordTriggersB49(game, row, event, add, { defOf }) {
     const cuOr = strip(text).match(/(?:^|\n)\s*Cumulative upkeep\s+(\{[^}]+\}) or (\{[^}]+\})\s*(?:$|\n)/i);
     if (cuOr) {
       const age = Number(card.counters?.age || 0) + 1;
-      add('cumulative-upkeep', `Cumulative upkeep — put an age counter on it, then pay ${cuOr[1]} × ${age} or ${cuOr[2]} × ${age}, or sacrifice it.`, '', compiled([{ kind: 'counter', bind: 'sourceId', counter: 'age', amount: 1 }, { kind: 'may-pay', cost: cuOr[1].repeat(age), costAlts: [cuOr[2].repeat(age)], lifeCost: 0, skip: 1, invert: true }, { kind: 'sacrifice', bind: 'sourceId' }]));
+      add('cumulative-upkeep', `Cumulative upkeep — put an age counter on it, then pay ${cuOr[1]} × ${age} or ${cuOr[2]} × ${age}, or sacrifice it.`, '', compiled(cuWrapB127C(text, [{ kind: 'counter', bind: 'sourceId', counter: 'age', amount: 1 }, { kind: 'may-pay', cost: cuOr[1].repeat(age), costAlts: [cuOr[2].repeat(age)], lifeCost: 0, skip: 1, invert: true }, { kind: 'sacrifice', bind: 'sourceId' }])));   // b127C: paid / unpaid events (Thought Lash)
     }
     const cu = strip(text).match(new RegExp(`(?:^|\\n)\\s*Cumulative upkeep(?:\\s*[—-]\\s*|\\s+)(?:${COST}|Pay (\\d+) life\\.?|Pay ((?:\\{[^}]+\\})+) and (\\d+) life\\.?)\\s*(?:$|\\n)`, 'i'));
     if (cu) {
       const age = Number(card.counters?.age || 0) + 1;
       if (cu[3]) { cu[1] = cu[3]; cu[2] = cu[4]; }   // "Pay {B} and 1 life" (Infernal Darkness, build 79)
       const cost = cu[1] ? cu[1].repeat(age) : '', life = cu[2] ? Number(cu[2]) * age : 0;
-      add('cumulative-upkeep', `Cumulative upkeep — put an age counter on it, then pay ${[cu[1] ? `${cu[1]} × ${age}` : '', life ? `${life} life` : ''].filter(Boolean).join(' and ')} or sacrifice it.`, '', compiled([{ kind: 'counter', bind: 'sourceId', counter: 'age', amount: 1 }, { kind: 'may-pay', cost: cost || '{0}', lifeCost: life, skip: 1, invert: true }, { kind: 'sacrifice', bind: 'sourceId' }]));
+      add('cumulative-upkeep', `Cumulative upkeep — put an age counter on it, then pay ${[cu[1] ? `${cu[1]} × ${age}` : '', life ? `${life} life` : ''].filter(Boolean).join(' and ')} or sacrifice it.`, '', compiled(cuWrapB127C(text, [{ kind: 'counter', bind: 'sourceId', counter: 'age', amount: 1 }, { kind: 'may-pay', cost: cost || '{0}', lifeCost: life, skip: 1, invert: true }, { kind: 'sacrifice', bind: 'sourceId' }])));   // b127C: paid / unpaid events (Thought Lash)
     }
   }
 }

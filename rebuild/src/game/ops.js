@@ -112,6 +112,7 @@ function announceTargets(game, player, reqs, bindings, sourceId, kind) {
       if ((onField.controllerId || owner.playerId) !== player.playerId) crime = true;
     } else if (owner && owner.playerId !== player.playerId) crime = true;
     if (spell && spell.controllerId !== player.playerId) crime = true;
+    if (spell && spell.kind === 'spell') queueTriggers(game, { type: 'spell-becomes-target', sourceId: spell.card?.instanceId || id, stackId: id, definitionId: spell.card?.definitionId || spell.sourceDefinitionId, controllerId: spell.controllerId, byPlayerId: player.playerId, bySourceId: sourceId, byKind: kind });   // b127C: Surrak, Elusive Hunter (a spell on the stack was targeted)
   }
   if (kind === 'spell' && ids.length) queueTriggers(game, { type: 'spell-targeted', sourceId, controllerId: player.playerId, playerId: player.playerId, targetIds: [...new Set(ids.filter(x => typeof x === 'string'))] });   // b121C: "Whenever an opponent casts a spell that targets you or a creature you control"
   if (crime) queueTriggers(game, { type: 'crime', playerId: player.playerId, controllerId: player.playerId, sourceId });
