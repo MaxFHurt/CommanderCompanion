@@ -6,6 +6,7 @@ import { shieldFitsB118A } from './effects-b118A.js';   // b118A
 import { numberFromText, locateCardInGame, definitionFor, moveCard, catalogHelpers as H } from './effects.js';
 import { compileB112Clause, compileB112Sequence, applyB112, gatherB112 } from './effects-b112.js';
 import { shieldFitsB115B } from './effects-b115B.js';   // b115B
+import { shieldFitsB127A } from './effects-b127A.js';   // b127A
 
 const N = '(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d+|X)';
 const num = s => numberFromText(s) ?? (/^x$/i.test(String(s)) ? 'X' : null);
@@ -17,7 +18,8 @@ const rx = (src, flags = 'i') => { const k = `${flags}/${src}`; let r = rxCache.
 const SELF = '(?:SELFNAME|this (?:creature|permanent|artifact|enchantment|land|Equipment|Aura|Saga|Vehicle|Spacecraft|planeswalker|card|token))';
 
 /** Damage prevention shields made here: "to creatures" / "by creatures your opponents control" (Forfend, Thwart the Enemy). */
-export function shieldFitsB111(game, shield, targetId, sourceId) {
+export function shieldFitsB111(game, shield, targetId, sourceId, combat = false) {
+  if (shield.b127A && !shieldFitsB127A(game, shield, targetId, sourceId, combat)) return false;   // b127A: combat only / by colours / you and your permanents
   if (shield.b115B && !shieldFitsB115B(game, shield, targetId, sourceId)) return false;   // b115B: limits on who/what the shield covers
   if (shield.b118A && !shieldFitsB118A(game, shield, targetId, sourceId)) return false;   // b118A: "damage dealt by creatures"
   if (shield.toCreatures) {

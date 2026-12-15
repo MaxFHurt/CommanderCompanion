@@ -332,7 +332,7 @@ function combatDamageAfterPrevention(game, targetId, amount, sourceId = null) { 
 } for (const shield of game.damagePrevention || []) {
   if (left <= 0)
     break;
-  if ((!shield.anyTarget && shield.targetId !== targetId) || (shield.sourceId && shield.sourceId !== sourceId) || Number(shield.amount || 0) <= 0 || !shieldFitsB111(game, shield, targetId, sourceId))
+  if ((!shield.anyTarget && shield.targetId !== targetId) || (shield.sourceId && shield.sourceId !== sourceId) || Number(shield.amount || 0) <= 0 || !shieldFitsB111(game, shield, targetId, sourceId, true))
     continue;
   const used = Math.min(left, Number(shield.amount || 0));
   shield.amount = shield.oneShot ? 0 : shield.amount - used;   // "the next time … prevent that damage" is used up by the first damage
