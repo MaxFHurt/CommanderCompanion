@@ -28,6 +28,7 @@ import { QUICK_B121C, compileB121C, compileWholeB121C } from './effects-b121C.js
 import { QUICK_B123B, compileB123B, applyB123B } from './effects-b123B.js';   // b123B
 import { compileB122A, condB122A, amountB122A, tokenRiderB122A, applyB122A } from './effects-b122A.js';   // b122A
 import { QUICK_B125A, compileB125A, applyB125A, surveilBeforeB125A } from './effects-b125A.js';   // b125A
+import { QUICK_B126A, compileB126A, applyB126A } from './effects-b126A.js';   // b126A
 import { QUICK_B124A, compileB124A, compileSeqB124A, applyB124A, amountB124A } from './effects-b124A.js';   // b124A
 import { QUICK_B123A, compileB123A, compileSeqB123A, applyB123A } from './effects-b123A.js';   // b123A
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
@@ -946,6 +947,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b123C-')) { applyB123C(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b123C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b124B-')) { applyB124B(game, controllerId, effect, bindings, notes); continue; }   // b124B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125A-')) { applyB125A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b125A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b126A-')) { applyB126A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b126A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125C-')) { applyB125C(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b125C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125B-')) { applyB125B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b125B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
@@ -2404,6 +2406,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const x24 = QUICK_B124B.test(c) ? compileB124B(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x24) { effects.push(...x24.effects); requirements.push(...x24.requirements); return { effects, requirements, unsupported }; } }   // b124B
   { const x25 = QUICK_B125C.test(c) ? compileB125C(c) : null; if (x25) { effects.push(...x25.effects); requirements.push(...x25.requirements); return { effects, requirements, unsupported }; } }   // b125C
   { const mb = compileB122A(c, requirements.length, sourceName); if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b122A
+  { const xA6 = QUICK_B126A.test(c) ? compileB126A(c, requirements.length, sourceName, compileEffectText) : null; if (xA6) { effects.push(...xA6.effects); requirements.push(...xA6.requirements); return { effects, requirements, unsupported }; } }   // b126A: fallback readers
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   { const mb = /^(?:return (?:all|to their|each creature your opponents)|shuffle your graveyard and hand|attach (?:up to one target|this) equipment)/i.test(c) ? compileMoreB121B(c, requirements.length, sourceName) : null; if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b121B
   { const x22 = QUICK_B122C.test(c) ? compileB122C(c, sourceName, compileEffectText) : null; if (x22) { effects.push(...x22.effects); requirements.push(...x22.requirements); return { effects, requirements, unsupported }; } }   // b122C
@@ -3926,15 +3929,18 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     // Batch 1 (Phase 14): "Target creature gets +2/+2 until end of turn. If you control a Knight, that creature gets +4/+4 until end of
     // turn instead." / "This creature deals 2 damage to any target. If …, it deals 4 damage instead.": the pronoun is the earlier
     // target (or, for "it deals", the same damage to the same target), so the replacement uses the earlier choice.
-    const insteadPron = insteadM && /^(?:that creature|it|that permanent) /i.test(insteadM[2]) && parseCondition(insteadM[1]);
+    // b126A: "Brimstone Volley deals 5 damage instead if a creature died this turn": the card's own name (or "this spell/creature") counts as the pronoun, the same damage to the same target.
+    const insteadPron = insteadM && (/^(?:that creature|it|that permanent) /i.test(insteadM[2]) || (sourceName && insteadM[2].toLowerCase().startsWith(`${sourceName.toLowerCase()} deals `)) || /^this (?:spell|creature|permanent) deals \w+ damage$/i.test(insteadM[2])) && parseCondition(insteadM[1]);
     if (insteadPron && prevPart && !prevPart.unsupported.length && prevPart.effects.length === 1) {
       const pe = prevPart.effects[0], prevTargets = (prevPart.requirements || []).filter(r => r.kind === 'target');
       let altFx = null;
-      const dm = insteadM[2].match(/^it deals (\w+) damage$/i);
+      const dm = insteadM[2].match(/^(?:it|this (?:spell|creature|permanent)) deals (\w+) damage$/i) || (sourceName && insteadM[2].toLowerCase().startsWith(`${sourceName.toLowerCase()} deals `) ? insteadM[2].match(/ deals (\w+) damage$/i) : null);   // b126A: or the card's own name
       if (dm && pe.kind === 'damage' && numberFromText(dm[1]) != null) altFx = [{ ...pe, amount: numberFromText(dm[1]) }];
       else if (!dm && prevTargets.length === 1 && pe.bind === prevTargets[0].bind) {
         const noun = /creature/i.test(prevTargets[0].scope || '') ? 'target creature' : 'target permanent';
-        const alt = compileEffectText(insteadM[2].replace(/^(?:that creature|it|that permanent)/i, noun).replace(/^./, x => x.toUpperCase()), { sourceName });
+        // b126A: "That creature gets -4/-4 instead if …" keeps the earlier "until end of turn" (Festering Newt)
+        const altText = insteadM[2].replace(/^(?:that creature|it|that permanent)/i, noun).replace(/^./, x => x.toUpperCase());
+        const alt = compileEffectText(pe.kind === 'pump' && pe.expires === 'cleanup' && /^[^.]*\bgets? [+-]\d+\/[+-]\d+$/i.test(altText) ? `${altText} until end of turn` : altText, { sourceName });
         const at = (alt.requirements || []).filter(r => r.kind === 'target');
         if (alt.supported && !alt.unsupported.length && at.length === 1 && alt.requirements.length === 1 && alt.effects.every(e => !e.bind || e.bind === at[0].bind))
           altFx = alt.effects.map(e => (e.bind === at[0].bind ? { ...e, bind: pe.bind } : e));
@@ -4241,6 +4247,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
       const r = compileB116A(clause, 0, sourceName, parts.flatMap(p => p.effects || []));
       if (r) { parts.push({ effects: r.effects, requirements: [], unsupported: [] }); continue; }
     }
+    if (/^sacrifice all [a-z ]+ you control, then create that many /i.test(clause)) { const x6 = compileB126A(clause, parts.flatMap(p => p.requirements || []).length, sourceName, compileEffectText); if (x6) { parts.push({ effects: x6.effects, requirements: x6.requirements, unsupported: [] }); continue; } }   // b126A: before the generic "then" split
     if (/\bthen\b/i.test(clause) && !/^(?:you may )?search your library for (?:a|an) (?:card|basic land card|land card|creature card|artifact card|enchantment card|instant card|sorcery card)(?:, reveal it)?, then shuffle and put (?:that|the) card on top/i.test(clause)) {   // b122B: a tutor to the top is one search (effects-b122B.js)
       const t = compileThenClause(clause, { sourceName });
       if (t) {
