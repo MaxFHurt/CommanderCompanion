@@ -32,6 +32,7 @@ import { compileB122A, condB122A, amountB122A, tokenRiderB122A, applyB122A } fro
 import { QUICK_B125A, compileB125A, applyB125A, surveilBeforeB125A } from './effects-b125A.js';   // b125A
 import { QUICK_B126A, compileB126A, applyB126A } from './effects-b126A.js';   // b126A
 import { QUICK_B127A, compileB127A, applyB127A } from './effects-b127A.js';   // b127A
+import { compileSeqB127B, amountB127B, applyB127B } from './effects-b127B.js';   // b127B
 import { QUICK_B124A, compileB124A, compileSeqB124A, applyB124A, amountB124A } from './effects-b124A.js';   // b124A
 import { QUICK_B123A, compileB123A, compileSeqB123A, applyB123A } from './effects-b123A.js';   // b123A
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
@@ -425,6 +426,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
     return 0;
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b118B-')) return amountB118B(game, controllerId, amount, bindings);   // b118B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b126B-')) return amountB126B(game, controllerId, amount, bindings);   // b126B
+  if (typeof amount.kind === 'string' && amount.kind.startsWith('b127B-')) return amountB127B(game, controllerId, amount, bindings);   // b127B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b124A-')) return amountB124A(game, controllerId, amount, bindings);   // b124A
   if (amount.kind === 'b117A-mv') return mvB117A(game, bindings[amount.bind]);   // b117A
   if (amount.kind === 'b117A-stat') return statB117A(game, bindings[amount.bind], amount.stat);   // b117A
@@ -962,6 +964,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125C-')) { applyB125C(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b125C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125B-')) { applyB125B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b125B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b126B-') && applyB126B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b126B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b127B-') && applyB127B(game, controllerId, effect, bindings, notes)) continue;   // b127B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -1688,7 +1691,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       effect = { ...effect, power: sizedPt(effect.power), toughness: sizedPt(effect.toughness) };
       hit.card.temporaryEffects.push({ kind: 'pt', power: Number(effect.power || 0), toughness: Number(effect.toughness || 0), expires: effect.expires === 'your-next-turn' ? `turn-start:${controllerId}` : (effect.expires || 'cleanup') });
       if (effect.exileIfDies) hit.card.temporaryEffects.push({ kind: 'exile-if-dies', expires: 'cleanup' });
-      notes.push(`${cardName(game, hit.card)} gets ${Number(effect.power || 0) >= 0 ? '+' : ''}${Number(effect.power || 0)}/${Number(effect.toughness || 0) >= 0 ? '+' : ''}${Number(effect.toughness || 0)} until end of turn.`);
+      notes.push(`${cardName(game, hit.card)} gets ${Number(effect.power || 0) >= 0 ? '+' : ''}${Number(effect.power || 0)}/${Number(effect.toughness || 0) >= 0 ? '+' : ''}${Number(effect.toughness || 0)} until end of ${effect.expires === 'end-combat' ? 'combat' : 'turn'}.`);
       checkLethal(game, targetId, notes, bindings);
       continue;
     }
@@ -3858,6 +3861,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     { const s24a = compileSeqB124A(clauses, clauseIndex); if (s24a) { parts.push(s24a.part); skipMore = s24a.consumed - 1; continue; } }   // b124A: "Those players each discard …" after damage to each opponent
     { const s25b = compileSeqB125B(clauses, clauseIndex, parts, sourceName); if (s25b) { parts.push(s25b.part); skipMore = s25b.consumed - 1; continue; } }   // b125B: Go Blank, Armored Armadillo
     { const s24b = compileSeqB124B(clauses, clauseIndex, parts, sourceName); if (s24b) { parts.push(s24b.part); skipMore = s24b.consumed - 1; continue; } }   // b124B: Sleep, Breathe Your Last
+    { const s27b = compileSeqB127B(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s27b) { parts.push(s27b.part); skipMore = s27b.consumed - 1; continue; } }   // b127B: until end of combat, Kry Shield, Inquisition …
     { const s23 = compileSeqB123A(clauses, clauseIndex, parts, sourceName); if (s23) { parts.push(s23.part); skipMore = s23.consumed - 1; continue; } }   // b123A: keywords + a quoted ability; "can't be regenerated" after damage
     { const s7 = compileSeqB117A(clauses, clauseIndex); if (s7) { parts.push(s7.part); skipMore = s7.consumed - 1; continue; } }   // b117A: "Untap one or two target creatures. They each get +2/+2 …"
     const seq = compileCatalogSequence(clauses, clauseIndex, { sourceName, parts });

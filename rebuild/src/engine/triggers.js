@@ -349,6 +349,12 @@ function generalMatch(game, row, t, event) {
   return undefined;
 }
 function triggerMatches(game, row, ability, event) {
+  // b127B: "Whenever this creature attacks and isn't blocked, …" fires once the blockers are declared (an 'unblocked' event from flow.js), never as attackers are declared.
+  if (/\battacks and isn'?t blocked\b/i.test(String(ability?.trigger || ''))) {
+    if (!event || event.type !== 'unblocked') return false;
+    return triggerMatches(game, row, { ...ability, trigger: String(ability.trigger).replace(/ and isn'?t blocked\b/i, '') }, { ...event, type: 'attacks' });
+  }
+  if (event?.type === 'unblocked') return false;
   const t = normalizeTriggerB123C(String(ability.trigger || '')), d = row.definition;   // b123C: "to one of your opponents" reads as "to an opponent"
   if (!event || !selfZoneConditionMatches(row, ability))
     return false;
@@ -891,7 +897,7 @@ export function resolveTrigger(game, trigger, bindings = {}) {
  * card, by another of its controller's cards and by an opponent, with each common card type. A
  * trigger nothing matches is one players must remember and resolve by hand.
  */
-const PROBE_EVENTS = ['door-unlocked', 'day-night-changed', 'library-searched', 'draw-step', 'damage-permanent', 'combat-damage-creature', 'attackers-declared', 'attacks', 'begin-combat', 'blocks', 'combat-damage-dealt', 'combat-damage-player', 'counter-added', 'damage-player', 'dies', 'discard', 'draw', 'end-combat', 'end-step', 'enters-battlefield', 'leaves-battlefield', 'life-gained', 'life-lost', 'precombat-main-start', 'sacrificed', 'spell-cast', 'tapped', 'token-created', 'upkeep'];
+const PROBE_EVENTS = ['door-unlocked', 'day-night-changed', 'library-searched', 'draw-step', 'damage-permanent', 'combat-damage-creature', 'attackers-declared', 'attacks', 'unblocked', 'begin-combat', 'blocks', 'combat-damage-dealt', 'combat-damage-player', 'counter-added', 'damage-player', 'dies', 'discard', 'draw', 'end-combat', 'end-step', 'enters-battlefield', 'leaves-battlefield', 'life-gained', 'life-lost', 'precombat-main-start', 'sacrificed', 'spell-cast', 'tapped', 'token-created', 'upkeep'];
 const PROBE_TYPES = ['Creature — Human', 'Land', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Legendary Planeswalker', 'Artifact Creature — Golem', 'Creature — Elemental Dragon', 'Artifact — Equipment'];
 export function triggerCanFire(definition, ability) {
   if (WORDING_B126C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B126C, [{}, ...PROBE_VARIANTS_B126C])) return true;   // b126C: a short probe first
