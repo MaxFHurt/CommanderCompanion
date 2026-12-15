@@ -682,7 +682,7 @@ function libPanel(d) {
           .join('')
       : '';
   return (
-    '<div class="scroll" id="libscroll" data-keep><p class="note" style="margin:0">Your collection is every card you own, shared by all your decks. Cards here that would improve a deck show up on its Upgrades tab as free swaps, and never appear on a buy list.</p>' +
+    '<div class="scroll" id="libscroll" data-keep>' +
     '<div class="grp"><span class="lab">Add single cards</span><div class="dd"><input type="search" id="lib-q" placeholder="Search for a card you own" autocomplete="off"><div class="ddl" id="lib-res" hidden></div></div></div>' +
     '<div class="grp"><span class="lab">Add a deck</span><div class="row"><select id="lib-deck" style="flex:1 1 180px;min-width:0"><optgroup label="Your decks">' +
     deckOpts +

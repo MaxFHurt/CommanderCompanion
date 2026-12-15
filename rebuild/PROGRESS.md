@@ -20,7 +20,17 @@ Background" no longer swallowed into the ability above it (Shadowheart, Ellyn Ha
 after "deals 1 damage to any target" checked the damage target instead of the land that entered (Akoum Hellkite; Guardian of Tazeem
 reads right now too). Tests b149-b151 and b118 "batch 16 review".
 
-## Card rules long tail, Phase 14 batch 15 (14 Dec, branch claude/project-thread-049nky, not live)
+
+## Version 1.0.9 live (15 Dec, build 1.0.0-rebuild.138, Deck Builder 240)
+
+Simpler deck pages + upright home screen (claude/project-thread-c3v8vy 4396bf5, owner 14 Dec) and card batch 15 (049nky aff9518,
+**25,871 automatic**) on 1.0.8. Owner 15 Dec 00:08Z: one release a day at midnight ET, Monday to Thursday; 01:09Z: this release
+waits for the simplification. Tests (cloud, combined build 9648ba3): node suites all pass (b146-b148 new), soak 3x40 0 problems,
+browser suites all pass except flows_ui 33/34 (as since 1.0.2), devices_ui 704/704, Deck Builder accept 39/0, scheck bad 0,
+cisweep 0, UI 167/1 (UI-B103-01 load flake, passes alone), semantics 61/2 (as before), gameplay gate 7/0; generated decks 24/24
+healthy with Sol Ring.
+
+## Card rules long tail, Phase 14 batch 15 (14 Dec, live in 1.0.9)
 
 Three agents in parallel (src/engine/effects-b125A.js, -b125B.js, -b125C.js), plus the "with mana value X" target check that Aaron
 allowed in requirements.js. Whole catalog: **25,735 → 25,871 automatic** (+136 net: 139 newly automatic, every one's compiled effects
@@ -38,6 +48,32 @@ Veins ("its controller" after damage to the enchanted creature is the damage sou
 exile per damage prevented). Tests b146-b148 and b118 "batch 15" sections.
 
 
+## Queued for 1.0.9: deck page labels, upright home screen (15 Dec, branch claude/project-thread-c3v8vy)
+
+Owner 15 Dec: buttons named for what they do instead of explanation sentences (Check my deck, Best cards by role, Fill N empty
+slots, New upgrade picks, Rebuild whole deck, Reset count, All details); slider notes replaced by named ends; the home screen
+works upright (home.css), the rotate gate and the landscape lock only on the other game screens (lock in game/Tracker only,
+src/main.js). Tests (cloud): suites.sh run on origin/main..tip: game suites all pass (flows_ui 33/34 and Deck Builder semantics
+61/2 as on main), devices_ui 704/704 after updating its upright-home check, Deck Builder UI 165/168 then the 3 re-run alone
+pass (two checked the old dialog titles; UI-B103-01 flake).
+
+## Queued for the next release: simpler deck pages (14 Dec, branch claude/project-thread-c3v8vy)
+
+Owner, 14 Dec ("too many functions jumbled together that don't explain what they do"; picked "All three"; sliders name both
+ends; drop-downs in the Build panel need a colour): deck tabs 8 -> 6 (Versions inside Upgrades as "Whole-deck versions",
+Collection inside Buy List as "My collection", two-way switch at the top); every tab opens with one line on what it is for;
+Decklist: Group by / Sort by / Show drop-downs (were three rows of chips), Export list moved to the More… menu (Add to buy list and View all
+removed); Build panel sections and every drop-down filled with the palette colour; Stay on theme ends "Best build" / "All on
+theme", spending sliders name both ends; plain words for Deck is aimed, Regenerate buttons, Start counting from now, Card search
+count line, Buy List rows; deck button bar one row on phones, "← My Decks". Tests (cloud): 24 targeted UI ids + quick 13/13 pass
+(UI-B84-01 and UI-V4-NAV-01 updated for the drop-downs and the Collection switch). No card count change.
+
+## Queued for the next release: rename a deck from its Decklist tab (14 Dec, branch claude/project-thread-c3v8vy)
+
+Owner, 14 Dec ("In the actual deck list we need to be able to edit the decks name"): the Deck name box is always shown at the
+top of a deck's Decklist tab (it was folded inside "Name, player, folder and tags"); the header title follows as you type;
+More… > Rename opens the Decklist tab with the name selected. Player, folder and tags stay folded. Test UI-RENAME-01 (+ UI-LEFT-01,
+UI-V4-NAV-01, quick check 13/13) pass in the cloud. No card count change.
 ## Version 1.0.8 live (14 Dec, build 1.0.0-rebuild.137, Deck Builder 239)
 
 Card batch 14 (claude/project-thread-049nky d06209e, **25,735 automatic**) on 1.0.7, open development cycle hotfix. Tests (cloud):
@@ -473,7 +509,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 25,965 of 32,309 (about 80%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 16, branch, not live; live 1.0.8 has 25,735). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 25,965 of 32,309 (about 80%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 16, branch, not live; live 1.0.9 has 25,871). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

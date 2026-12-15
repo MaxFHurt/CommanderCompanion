@@ -504,6 +504,16 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'deck-more':
       openDeckMore(v || (d && d.id));
       return;
+    case 'deck-rename': {
+      // More… > Rename (owner, 14 Dec): open the deck's Decklist tab and select its name box
+      $('#modal').hidden = true;
+      if (v && (!d || d.id !== v) && S.profile.decks.some(x => x.id === v)) (S.deckId = v), (S.view = 'decks'), (S.open = true);
+      S.tab = 'list';
+      render();
+      const el = $('#deck-name');
+      if (el) el.scrollIntoView({block: 'center'}), el.focus(), el.select();
+      return;
+    }
     case 'test-deck':
       ccTestDeck(S.profile.decks.find(x => x.id === v) || d);
       return;
@@ -2685,6 +2695,12 @@ document.addEventListener('input', ev => {
   }
   if (t.id === 'gset-q') {
     setChipsFilter(t); // Build a Deck's set chips: narrow the list in place
+    return;
+  }
+  if (t.id === 'deck-name' && d) {
+    // the header title follows the name box as you type; the deck saves on change (below)
+    const tb = $('.brand b'), nm = t.value.trim() || 'Untitled deck';
+    if (tb) (tb.textContent = nm), (tb.title = nm);
     return;
   }
   if (t.classList && t.classList.contains('archsl')) {

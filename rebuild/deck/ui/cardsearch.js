@@ -233,12 +233,12 @@ function csResultsHtml(f, d) {
     open = A ? A.T.size - A.size : 0;
   let h =
     '<p class="note" style="margin:0">' +
-    r.total.toLocaleString() + ' card' + (r.total === 1 ? '' : 's') +
-    (r.more ? ' · showing ' + r.cards.length : '') +
+    // plain words (owner, 14 Dec): how many match and how many are shown; the tab's first line says the deck is full
+    r.total.toLocaleString() + ' card' + (r.total === 1 ? '' : 's') + ' match' + (r.total === 1 ? 'es' : '') +
+    (r.more ? ' · showing the first ' + r.cards.length : '') +
     (r.how ? ' · ' + esc(r.how) : '') +
-    ' · ' + (DBINFO.source === 'starter' ? 'starter library' : 'full database') +
-    (d && f.fit ? ' · fits ' + esc(d.name) : '') +
-    (d ? ' · ' + (open > 0 ? open + ' open slot' + (open === 1 ? '' : 's') : 'deck is full: Swap in… picks a card to take out') : '') +
+    (DBINFO.source === 'starter' ? ' · from the starter card list only' : '') +
+    (d && !f.fit ? ' · including cards outside this deck’s colors' : '') +
     '</p><div class="cards' + (d ? ' csres' : '') + '">';
   h += r.cards
     .map(c => {

@@ -85,10 +85,11 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .muted { color: var(--muted); }
 .scroll-y { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 
-/* Landscape only. */
+/* Landscape only, except the home screen, which also lays out upright (owner, 14 Dec: "lose the rotation lock on the
+   landing screen"; home.css has its upright layout). The Deck Builder never had the lock. */
 .rotate-gate { display: none; }
 @media (orientation: portrait) {
-  .rotate-gate {
+  html:not([data-screen="landing"]) .rotate-gate {
     position: fixed; inset: 0; z-index: 1000;
     display: grid; place-content: center; justify-items: center; gap: 4vw;
     background: var(--bg); text-align: center; padding: 8vw;
