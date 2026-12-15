@@ -29,6 +29,7 @@ function base() {
   return t;
 }
 const clear = t => { t.game.pendingTriggers = []; };
+const run = (t, text, bindings = {}, name) => { const r = compileEffectText(text, { sourceName: name || 'Test Card' }); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, onEvent: e => queueTriggers(t.game, e), ...bindings }); return r; };
 const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
 const ON = t => e => queueTriggers(t.game, e);
 /** queue the event, then resolve every trigger it queued with the engine's own bindings; returns the triggers. */
@@ -354,5 +355,93 @@ section('Blood Tyrant / Sengir: a player loses the game (three-player game)');
   const bt4 = mk(t4, 0, 'battlefield', SC('Blood Tyrant', 'Creature — Vampire', BLOOD, { p: 5, t: 5 }));
   const rc = t4.ctl.dispatch({ type: 'concede' }, t4.as(2)); flowSettle(t4.game);
   check('a player concedes: Blood Tyrant triggers', rc.ok && t4.P(2).eliminated && ctr(bt4) === 5, `${rc.ok} ${rc.error || ''} ${ctr(bt4)}`);
+}
+
+const HEART = 'Cumulative upkeep {2}\nWhen a player doesn\'t pay this enchantment\'s cumulative upkeep, this enchantment deals X damage to target player or planeswalker and each creature that player or that planeswalker\'s controller controls, where X is twice the number of age counters on this enchantment minus 2.';
+const WAVE = 'Flame Wave deals 4 damage to target player or planeswalker and each creature that player or that planeswalker\'s controller controls.';
+section('Flame Wave and its family: the target and each creature its controller controls');
+for (const s2 of [WAVE, 'Lavalanche deals X damage to target player or planeswalker and each creature that player or that planeswalker\'s controller controls.', 'Chandra Nalaar deals 10 damage to target player or planeswalker and each creature that player or that planeswalker\'s controller controls.'])
+  check(`supported: ${s2.slice(0, 50)}`, compileEffectText(s2, { sourceName: s2.split(' deals')[0] }).supported && compileEffectText(s2, { sourceName: s2.split(' deals')[0] }).effects.some(e => e.kind === 'b127C-burn-all'));
+{
+  const pick = id => ({ target0: id });
+  const t = base();
+  const mine = mk(t, 0, 'battlefield', SC('My Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const b1 = mk(t, 1, 'battlefield', SC('Cub', 'Creature — Bear', '', { p: 1, t: 1 })), b2 = mk(t, 1, 'battlefield', SC('Big Bear', 'Creature — Bear', '', { p: 5, t: 6 })), rock = mk(t, 1, 'battlefield', SC('Rock', 'Artifact'));
+  const l0 = life(t, 1), lm = life(t, 0);
+  run(t, WAVE, pick(t.P(1).playerId), 'Flame Wave');
+  check('the player takes 4 and each of their creatures takes 4 (the Cub dies, the Big Bear is marked)', life(t, 1) === l0 - 4 && !alive(t, 1, b1) && alive(t, 1, b2) && b2.damageMarked === 4, `${l0} -> ${life(t, 1)} ${alive(t, 1, b1)} ${b2.damageMarked}`);
+  check('my own creatures and life are untouched; their noncreature permanent too', life(t, 0) === lm && alive(t, 0, mine) && !mine.damageMarked && alive(t, 1, rock));
+  // aimed at a planeswalker: the planeswalker loses loyalty, its controller's creatures are hit, the player's life is not
+  const t2 = base();
+  const pw = mk(t2, 1, 'battlefield', SC('Jace', 'Legendary Planeswalker — Jace', '', {})); pw.counters = { loyalty: 6 };
+  const c2 = mk(t2, 1, 'battlefield', SC('Cub', 'Creature — Bear', '', { p: 1, t: 1 })), my2 = mk(t2, 0, 'battlefield', SC('My Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const l2 = life(t2, 1);
+  run(t2, WAVE, pick(pw.instanceId), 'Flame Wave');
+  check('aimed at a planeswalker: it loses 4 loyalty, its controller\'s creature dies, their life is unchanged, mine untouched', pw.counters.loyalty === 2 && !alive(t2, 1, c2) && life(t2, 1) === l2 && alive(t2, 0, my2) && !my2.damageMarked, `${pw.counters.loyalty} ${alive(t2, 1, c2)} ${life(t2, 1)}`);
+  // the target gone: nothing happens to anyone
+  const t3 = base(); const c3 = mk(t3, 1, 'battlefield', SC('Cub', 'Creature — Bear', '', { p: 1, t: 1 }));
+  run(t3, WAVE, pick('gone'), 'Flame Wave');
+  check('target no longer there: nothing is damaged', alive(t3, 1, c3) && life(t3, 1) === 40);
+}
+section('Lavalanche: X from the cast');
+{
+  const t = setup();
+  const lava = mk(t, 0, 'hand', SC('Lavalanche', 'Sorcery', 'Lavalanche deals X damage to target player or planeswalker and each creature that player or that planeswalker\'s controller controls.', { cost: '{X}{G}' }));
+  const bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), big = mk(t, 1, 'battlefield', SC('Big', 'Creature — Bear', '', { p: 5, t: 5 }));
+  const r = t.ctl.dispatch({ type: 'play', instanceId: lava.instanceId }, t.as(0)); if (!r.ok) throw new Error(r.error);
+  settle(t, [[d => d.kind === 'number' || /\bX\b/.test(d.key || ''), 3], [d => /target/i.test(d.key || ''), d => (d.options || []).find(o => o.id === t.P(1).playerId)?.id ?? (d.options || [])[0]?.id]]);
+  check('Lavalanche for X=3: the opponent takes 3, the 2/2 dies, the 5/5 is marked 3', life(t, 1) === 37 && !alive(t, 1, bear) && big.damageMarked === 3, `${life(t, 1)} ${alive(t, 1, bear)} ${big.damageMarked}`);
+}
+section('Heart of Bogardan: unpaid cumulative upkeep (X = twice the age counters minus 2)');
+{
+  const t = base();
+  const heart = mk(t, 0, 'battlefield', SC('Heart of Bogardan', 'Enchantment', HEART, {}));
+  const bear = mk(t, 0, 'battlefield', SC('My Bear', 'Creature — Bear', '', { p: 2, t: 2 })), big = mk(t, 0, 'battlefield', SC('My Big', 'Creature — Bear', '', { p: 5, t: 9 })), theirs = mk(t, 1, 'battlefield', SC('Theirs', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const l0 = life(t, 0);
+  clear(t);
+  const queued = queueTriggers(t.game, { type: 'cumulative-upkeep-unpaid', sourceId: heart.instanceId, controllerId: t.P(0).playerId, playerId: t.P(0).playerId, amount: 3 });
+  check('the unpaid-upkeep trigger is waiting (a target is chosen for it)', queued.length === 1 && queued[0].compiled.requirements.length === 1, `${queued.length}`);
+  const tr = t.game.pendingTriggers.shift();
+  resolveTrigger(t.game, tr, { ...triggerBindings(t.game, tr), onEvent: ON(t), target0: t.P(0).playerId });
+  check('three age counters: X = 4 to its controller (the targeted player) and to each of their creatures, not to the opponent\'s', life(t, 0) === l0 - 4 && !alive(t, 0, bear) && big.damageMarked === 4 && alive(t, 1, theirs) && !theirs.damageMarked, `${l0} -> ${life(t, 0)} ${big.damageMarked}`);
+  const t2 = base(); const h2 = mk(t2, 0, 'battlefield', SC('Heart of Bogardan', 'Enchantment', HEART, {})); const l2 = life(t2, 1);
+  clear(t2);
+  const q2 = queueTriggers(t2.game, { type: 'cumulative-upkeep-unpaid', sourceId: h2.instanceId, controllerId: t2.P(0).playerId, playerId: t2.P(0).playerId, amount: 1 });
+  const tr2 = t2.game.pendingTriggers.shift();
+  resolveTrigger(t2.game, tr2, { ...triggerBindings(t2.game, tr2), onEvent: ON(t2), target0: t2.P(1).playerId });
+  check('one age counter: X = 0, no damage', life(t2, 1) === l2);
+}
+
+const FBLTHP = 'When one or more of your opponents are dealt combat damage during your turn, draw two cards. If your library has no cards in it, you win the game. Fblthp\'s owner shuffles him into their library.';
+section('Fblthp, Impossibly Lost: combat damage to my opponents during my turn');
+check('fires: Fblthp', fires('Legendary Creature — Homunculus', FBLTHP, { p: 1, t: 1 }, 'Fblthp, Impossibly Lost').every(Boolean), JSON.stringify(fires('Legendary Creature — Homunculus', FBLTHP, { p: 1, t: 1 }, 'Fblthp, Impossibly Lost')));
+check('supported: Fblthp\'s owner shuffles him into their library', compileEffectText("Fblthp's owner shuffles him into their library.", { sourceName: 'Fblthp, Impossibly Lost' }).supported);
+check('another card\'s name does not read as this card', !compileEffectText("Someone Else's owner shuffles him into their library.", { sourceName: 'Fblthp, Impossibly Lost' }).supported);
+{
+  const dmg = (t, who, victim, src) => ({ type: 'combat-damage-player', sourceId: src.instanceId, definitionId: src.definitionId, controllerId: t.P(who).playerId, playerId: t.P(victim).playerId, amount: 2 });
+  const t = base();
+  t.game.activePlayerId = t.P(0).playerId;
+  const fb = mk(t, 0, 'battlefield', SC('Fblthp, Impossibly Lost', 'Legendary Creature — Homunculus', FBLTHP, { p: 1, t: 1 }));
+  const a1 = mk(t, 0, 'battlefield', SC('Bear A', 'Creature — Bear', '', { p: 2, t: 2 })), a2 = mk(t, 0, 'battlefield', SC('Bear B', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const lib0 = t.P(0).deck.remainingLibrary.length, h0 = handN(t, 0);
+  clear(t);
+  const q1 = queueTriggers(t.game, dmg(t, 0, 1, a1)), q2 = queueTriggers(t.game, dmg(t, 0, 1, a2));
+  check('two attackers hit in one damage step: one trigger', (q1 || []).length === 1 && (q2 || []).length === 0 && t.game.pendingTriggers.length === 1, `${(q1 || []).length} ${(q2 || []).length}`);
+  resolveAll(t);
+  check('it draws two cards and Fblthp goes into the library', handN(t, 0) === h0 + 2 && !alive(t, 0, fb) && t.P(0).deck.remainingLibrary.some(c => c.instanceId === fb.instanceId) && t.P(0).deck.remainingLibrary.length === lib0 - 2 + 1 && t.game.status !== 'complete', `${handN(t, 0)} ${h0} ${t.P(0).deck.remainingLibrary.length}`);
+  // negative: the opponent's turn, damage to me, damage to a planeswalker
+  const t2 = base(); t2.game.activePlayerId = t2.P(1).playerId;
+  const f2 = mk(t2, 0, 'battlefield', SC('Fblthp, Impossibly Lost', 'Legendary Creature — Homunculus', FBLTHP, { p: 1, t: 1 })); const e2 = mk(t2, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  check('combat damage on the opponent\'s turn: nothing', fire(t2, dmg(t2, 1, 0, e2), { resolve: false }).length === 0 && fire(t2, dmg(t2, 1, 1, e2), { resolve: false }).length === 0);
+  const t3 = base(); t3.game.activePlayerId = t3.P(0).playerId;
+  mk(t3, 0, 'battlefield', SC('Fblthp, Impossibly Lost', 'Legendary Creature — Homunculus', FBLTHP, { p: 1, t: 1 })); const a3 = mk(t3, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  check('damage to me on my own turn: nothing', fire(t3, dmg(t3, 0, 0, a3), { resolve: false }).length === 0);
+  check('damage to a planeswalker (not a player): nothing', fire(t3, { type: 'combat-damage-creature', sourceId: a3.instanceId, controllerId: t3.P(0).playerId, targetId: 'pw', amount: 2 }, { resolve: false }).length === 0);
+  // the win: a library with exactly two cards
+  const t4 = base(); t4.game.activePlayerId = t4.P(0).playerId;
+  const f4 = mk(t4, 0, 'battlefield', SC('Fblthp, Impossibly Lost', 'Legendary Creature — Homunculus', FBLTHP, { p: 1, t: 1 })); const a4 = mk(t4, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  t4.P(0).deck.remainingLibrary.splice(2);
+  clear(t4); queueTriggers(t4.game, dmg(t4, 0, 1, a4)); resolveAll(t4); flowSettle(t4.game);
+  check('two cards left: draw both, library empty, I win', t4.game.status === 'complete' && t4.game.winner === t4.P(0).playerId, `${t4.game.status} ${t4.game.winner}`);
 }
 done();
