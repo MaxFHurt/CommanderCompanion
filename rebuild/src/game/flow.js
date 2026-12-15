@@ -508,6 +508,7 @@ export function settle(game) {
     syncAttachments(game);
     if (!f.op && game.status !== 'complete') { stateBasedActions(game); stateTriggersB121C(game, commit, log); stateTriggersB125C(game, commit, log); }   // b121C: "When you control no artifacts, sacrifice this creature."; b125C: "When this creature has flying, sacrifice it." (Floodgate, Student of Elements, Rune-Tail, Immortal Coil)
     if (game.status !== 'complete') evaluateLosses(game);
+    if (game.__lostB127C?.length) for (const ev of game.__lostB127C.splice(0)) queueTriggers(game, ev);   // b127C: "Whenever a player loses the game"
     if (game.status === 'complete') { finishGame(game); return; }
     if (f.stage !== 'play') return;
     if (f.vote || f.proposal || f.correction) return;

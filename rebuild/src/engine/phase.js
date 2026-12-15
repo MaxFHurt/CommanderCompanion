@@ -126,6 +126,7 @@ export function advanceTurn(game) {
       game.roundNumber++;
   }
   game.turnNumber++;
+  game.lifeAtTurnStartB127C = { turn: game.turnNumber, life: Object.fromEntries((game.players || []).map(q => [q.playerId, Number(q.life || 0)])) };   // b127C: Sengir ("that player's life total as the turn began")
   game.extraCombats = 0;
   game.combatNumber = 1;   // "if it's the first combat phase of the turn" (effects-b114.js)
   game.extraBeforeMain2 = 0;

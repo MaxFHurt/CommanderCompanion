@@ -33,6 +33,14 @@ export const DEFAULT_COMMANDER_RULES = Object.freeze({
   undo: false
 });
 export function normalizeRulesConfig(config = {}) { return { ...DEFAULT_COMMANDER_RULES, ...(config || {}) }; }
+/** b127C: remember a player who just lost, with the life total they had as the turn began; flow.js sends the 'player-lost' event. */
+export function lostNowB127C(game, p, reason) {
+  if (!game) return;
+  if (!Object.prototype.hasOwnProperty.call(game, '__lostB127C')) Object.defineProperty(game, '__lostB127C', { value: [], enumerable: false, configurable: true, writable: true });
+  const snap = game.lifeAtTurnStartB127C;
+  const was = snap && snap.turn === game.turnNumber && snap.life?.[p.playerId] != null ? Number(snap.life[p.playerId]) : Number(game.rulesConfig?.startingLife || 40);
+  game.__lostB127C.push({ type: 'player-lost', playerId: p.playerId, controllerId: p.playerId, amount: was, reason });
+}
 export function evaluateLosses(game) {
   const rules = normalizeRulesConfig(game?.rulesConfig);
   const newly = [];
@@ -54,6 +62,7 @@ export function evaluateLosses(game) {
       p.eliminated = true;
       p.eliminationReason = reason;
       newly.push({ playerId: p.playerId, reason });
+      lostNowB127C(game, p, reason);   // b127C: 'player-lost' event (flow.js settle)
     }
   }
   const alive = (game?.players || []).filter(p => !p.eliminated), total = (game?.players || []).length;
