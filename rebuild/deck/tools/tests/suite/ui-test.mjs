@@ -774,7 +774,7 @@ if (RUN('UI-B95-01')) { try { if (SHARD) await RESET();
 // 46. Build 95: buttons that change many cards at once (or make a new deck) ask first; Cancel changes nothing.
 const b95 = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'build'; d.custom = true; render();
   const n0 = S.profile.decks.length, before = JSON.stringify(d.cards), b = document.querySelector('[data-act="deck-regen"]'); if (!b) return {btn:false}; b.click(); const cf = document.querySelector('#modal');   /* 13 Dec: Regenerate whole deck asks in its own warning */
-  const out = {btn:true, asks:!!cf && !cf.hidden && /Regenerate the whole deck\?/.test(cf.textContent), txt:cf ? cf.textContent.slice(0, 160) : ''}; if (cf) cf.querySelector('[data-act="close"]').click(); out.cancelSafe = S.profile.decks.length === n0 && JSON.stringify(d.cards) === before;
+  const out = {btn:true, asks:!!cf && !cf.hidden && /Rebuild the whole deck\?/.test(cf.textContent), txt:cf ? cf.textContent.slice(0, 160) : ''}; if (cf) cf.querySelector('[data-act="close"]').click(); out.cancelSafe = S.profile.decks.length === n0 && JSON.stringify(d.cards) === before;
   out.covered = ['build-gen', 'swap-all', 'fix-top', 'mana-apply', 'cmd-switch', 'an-apply'].every(k => typeof CONFIRM[k] === 'function'); S.tab = 'list'; render(); return out; });
 T('UI-B95-01', 'Generate a build with these settings (and the other many-card buttons: apply a whole tier, top fixes, adjust lands, switch commander, change mechanics) ask first; Cancel changes nothing', b95.btn && b95.asks && b95.cancelSafe && b95.covered, JSON.stringify(b95));
 } catch (e) { QUIET = false; T('UI-B95-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
@@ -1767,8 +1767,8 @@ const us = await page.evaluate(async () => { const out = {}, d = S.profile.decks
   upSetChange(d, 'upset-max', UPSET_PRICES.indexOf(5)); recsFor.k = null; render(); await recsReady(d); render(); const own = ownSet(), R = recsFor(d);
   const picks = R.paths.map((L, i) => (rowCols(d, R, L, i).apex || {}).p).filter(Boolean).map(p => find(p.add)).filter(Boolean); out.picks = picks.length; out.over = picks.filter(c => !own.has(c._n) && !(c.p != null && c.p <= 5)).map(c => c.n + ' $' + c.p).slice(0, 4);
   d.upSet = Object.assign({}, UPSET_DEF); recsFor.k = null; render(); await recsReady(d); render();
-  handleAct('regen'); out.regenWarn = !$('#modal').hidden && /Regenerate upgrades\?/.test($('#modal').textContent) && !!$('#modal [data-act="regen-go"]'); $('#modal').hidden = true;
-  handleAct('deck-regen'); out.deckWarn = !$('#modal').hidden && /Regenerate the whole deck\?/.test($('#modal').textContent) && !!$('#modal [data-act="deck-regen-go"]'); $('#modal').hidden = true; render(); return out; });
+  handleAct('regen'); out.regenWarn = !$('#modal').hidden && /Get new upgrade picks\?/.test($('#modal').textContent) && !!$('#modal [data-act="regen-go"]'); $('#modal').hidden = true;
+  handleAct('deck-regen'); out.deckWarn = !$('#modal').hidden && /Rebuild the whole deck\?/.test($('#modal').textContent) && !!$('#modal [data-act="deck-regen-go"]'); $('#modal').hidden = true; render(); return out; });
 T('UI-UPSET-01', 'Owner, 12 Dec: Upgrade settings sliders (spend, most a new card may cost, stay on theme) in one place; with $5 as the most, every Best pick costs $5 or less (or is owned); Regenerate upgrades and Regenerate whole deck each ask first; no Review tab', us.panel && us.noReview && us.picks > 0 && !us.over.length && us.regenWarn && us.deckWarn, JSON.stringify(us));
 } catch (e) { QUIET = false; T('UI-UPSET-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-GUIDE-01')) { try { if (SHARD) await RESET();

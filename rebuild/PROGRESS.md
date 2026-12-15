@@ -6,6 +6,15 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
 
+## Queued for 1.0.9: deck page labels, upright home screen (15 Dec, branch claude/project-thread-c3v8vy)
+
+Owner 15 Dec: buttons named for what they do instead of explanation sentences (Check my deck, Best cards by role, Fill N empty
+slots, New upgrade picks, Rebuild whole deck, Reset count, All details); slider notes replaced by named ends; the home screen
+works upright (home.css), the rotate gate and the landscape lock only on the other game screens (lock in game/Tracker only,
+src/main.js). Tests (cloud): suites.sh run on origin/main..tip: game suites all pass (flows_ui 33/34 and Deck Builder semantics
+61/2 as on main), devices_ui 704/704 after updating its upright-home check, Deck Builder UI 165/168 then the 3 re-run alone
+pass (two checked the old dialog titles; UI-B103-01 flake).
+
 ## Queued for the next release: simpler deck pages (14 Dec, branch claude/project-thread-c3v8vy)
 
 Owner, 14 Dec ("too many functions jumbled together that don't explain what they do"; picked "All three"; sliders name both
