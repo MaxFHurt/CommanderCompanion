@@ -81,3 +81,5 @@ Phase 14 batch 14 (14 Dec) review checks: an "it becomes …" right after a targ
 Phase 14 batch 15 (14 Dec) review checks: a short-name expansion must not touch token names or prefixes ending in a lowercase word; "double … counters on that creature" binds the target, not the event card; a return after an exile reads the exile zone (fromExile); "its controller" after "enchanted creature is dealt damage" is the wrong player (by hand). Before widening a by-hand rule, sub-audit every automatic card it matches (sw25: a first "that player controls" rule sent 58 good cards back; the fix was to enforce it in requirements.js instead).
 
 Phase 14 batch 16 (15 Dec) review checks: "If that land is …" after a damage target checks the land that entered (eventCard), not the target. Unenforced static lines (Crown of Convergence's colour anthem) stay counted as before, like Vampire Nocturnus. clauses.mjs shard 2 is slow: a few cards (All Will Be One, Sower of Discord) take about 2 minutes each.
+
+Phase 14 batch 17 (15 Dec): no misreads among the 54 new cards. When cl.sh shard 2 lags, run clauses.mjs with parts 2, 6 and 10 of 12 in parallel to see which cards are slow.

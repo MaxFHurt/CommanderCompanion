@@ -5,6 +5,21 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 17 (15 Dec, branch claude/project-thread-049nky, not live)
+
+Three agents in parallel (src/engine/effects-b127A.js, -b127B.js, -b127C.js). Whole catalog: **25,965 → 26,019 automatic** (+54
+newly automatic, every one's compiled effects read; none sent back, none lost). New: damage prevention shields (Endure, Safe Passage,
+Kitsune Palliator, Samite Censer-Bearer, Luminesce, Radiant Kavu, Al-abara's Carpet, Barbed Wire, Lithomancer's Focus, Kry Shield,
+Leap of Faith, Godtoucher, Ethersworn Shieldmage), "until end of combat" (Jade Statue, Murk Dwellers), Disarm, Strip Bare, Treefolk
+Mystic, Counterintelligence, Grip of Desolation, Rag Man, Ethereal Ambush, Eater of Days, Cerebral Vortex, Viashino Heretic, Heed the
+Mists, Sacred Rites, Pyretic Charge, Ertai's Trickery, Meglonoth, Surrak, Imodane, One with the Kami, Tameshi, Kusari-Gama, Bomb Squad,
+cumulative upkeep payoffs (Thought Lash, Heart of Bogardan, Balduvian Fallen), "a player loses the game" (Sengir) and Fblthp,
+Impossibly Lost. Fixes to cards that were already automatic: "Whenever … attacks and isn't blocked" fired as attackers were declared,
+blocked or not (Guiltfeeder, Ophidian, Mindstab Thrull and about 30 more): it now fires once blockers are declared; "target creature
+and target land" / "target artifact and target enchantment" destroyed only one (Fumarole, Spiteful Blow, Stomp and Howl); "X damage
+to target player or planeswalker and each creature that player … controls" skipped the creatures (Flame Wave, Lavalanche, Bonfire of
+the Damned, Chandra Nalaar, Chandra, Pyrogenius). Tests b152-b154.
+
 ## Card rules long tail, Phase 14 batch 16 (15 Dec, branch claude/project-thread-049nky, not live)
 
 Three agents in parallel (src/engine/effects-b126A.js, -b126B.js, -b126C.js). Whole catalog: **25,871 → 25,965 automatic** (+94
@@ -509,7 +524,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 25,965 of 32,309 (about 80%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 16, branch, not live; live 1.0.9 has 25,871). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 26,019 of 32,309 (about 81%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 17, branch, not live; live 1.0.9 has 25,871). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
