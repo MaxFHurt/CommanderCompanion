@@ -368,7 +368,7 @@ export function validatePlay({ game, player, definition, instance, kind = 'cast'
   const stackEmpty = !Array.isArray(game?.stack) || game.stack.length === 0;
   const type = definition?.typeLine || '';
   const hasFlash = /\bFlash\b/i.test(String(definition?.oracleText || '')) || (definition?.keywords || []).some(k => String(k).toLowerCase() === 'flash');
-  const instantSpeed = /\bInstant\b/i.test(type) || hasFlash || (player?.temporaryPermissions || []).some(x => x?.kind === 'flash');
+  const instantSpeed = /\bInstant\b/i.test(type) || hasFlash || (player?.temporaryPermissions || []).some(x => x?.kind === 'flash' && (!x.words || new RegExp(`\\b${x.words}\\b`, 'i').test(type)));   // b124A: "creature spells … as though they had flash" fits a kind of spell
   if (kind !== 'land' && /Cast this spell only during (?:the )?combat\b/i.test(String(definition?.oracleText || '')) && !['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game?.phase))
     reasons.push('This spell can be cast only during combat.');
   if (kind !== 'land' && /Cast this spell only during combat on an opponent'?s turn/i.test(String(definition?.oracleText || '')) && game?.activePlayerId === player?.playerId)

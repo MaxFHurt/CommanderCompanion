@@ -1,3 +1,4 @@
+import { bindingsB124C } from '../engine/effects-b124C.js';   // b124C
 import { foldDieTablesB118C } from '../engine/effects-b118C.js';   // b118C
 import { noteCorrection } from './corrections.js';
 // Multi-step game actions ("ops"): play a card, activate an ability, put a trigger on the stack,
@@ -1289,6 +1290,7 @@ export function triggerBindings(game, trigger) {
   if (ev.type === 'becomes-target' || ev.type === 'player-targeted') { bindings.eventTargetedB122C = ev.type === 'player-targeted' ? ev.targetPlayerId : ev.sourceId; bindings.eventBySourceId = ev.bySourceId || null; bindings.eventByKind = ev.byKind || null; if (ev.byPlayerId) bindings.eventPlayer = ev.byPlayerId; }   // batch 6 review: "that player" / "its controller pays" is whoever targeted (Frost Titan)   // b116A: "counter that spell or ability" (Glyph Keeper)
   bindings.defendingPlayer = ev.defenderId || (game.combatState?.attackers || []).find(a => a.instanceId === (ev.sourceId || trigger.sourceId))?.defenderId || null;
   bindings.thatCard = other || (/damage/.test(ev.type || '') && ev.targetId && ev.targetId !== trigger.sourceId ? ev.targetId : null) || bindings.eventCard;
+  bindingsB124C(ev, trigger.abilityText || trigger.effectText, bindings, game);   // b124C: Termination Facilitator, Liliana's Talent, Tetsuko Umezawa
   return bindings;
 }
 

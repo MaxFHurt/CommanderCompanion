@@ -1,3 +1,4 @@
+import { b124cTriggerMatch, WORDING_B124C, PROBE_EVENTS_FAST_B124C, PROBE_VARIANTS_B124C } from './effects-b124C.js';   // b124C
 import { b123cTriggerMatch, PROBE_EVENTS_B123C, normalizeTriggerB123C } from './effects-b123C.js';   // b123C
 import { b122cTriggerMatch, noteB122C, PROBE_EVENTS_B122C, PROBE_VARIANTS_B122C, WORDING_B122C, PROBE_EVENTS_FAST_B122C } from './effects-b122C.js';   // b122C
 import { b121cTriggerMatch, noteB121C, stateTriggerSpecB121C, PROBE_EVENTS_B121C, PROBE_VARIANTS_B121C, WORDING_B121C, PROBE_EVENTS_FAST_B121C } from './effects-b121C.js';   // b121C
@@ -227,6 +228,7 @@ function generalMatch(game, row, t, event) {
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
   const extra = catalogTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard, selfName: r => escRe(String(r.definition?.name || '').split(',')[0]) });
   if (extra !== undefined) return extra;
+  { const c = b124cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b124C
   { const c = b123cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b123C
   { const c = b122cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b122C
   { const c = b121cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b121C
@@ -887,6 +889,7 @@ export function resolveTrigger(game, trigger, bindings = {}) {
 const PROBE_EVENTS = ['door-unlocked', 'day-night-changed', 'library-searched', 'draw-step', 'damage-permanent', 'combat-damage-creature', 'attackers-declared', 'attacks', 'begin-combat', 'blocks', 'combat-damage-dealt', 'combat-damage-player', 'counter-added', 'damage-player', 'dies', 'discard', 'draw', 'end-combat', 'end-step', 'enters-battlefield', 'leaves-battlefield', 'life-gained', 'life-lost', 'precombat-main-start', 'sacrificed', 'spell-cast', 'tapped', 'token-created', 'upkeep'];
 const PROBE_TYPES = ['Creature — Human', 'Land', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Legendary Planeswalker', 'Artifact Creature — Golem', 'Creature — Elemental Dragon', 'Artifact — Equipment'];
 export function triggerCanFire(definition, ability) {
+  if (WORDING_B124C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B124C, [{}, ...PROBE_VARIANTS_B124C])) return true;   // b124C: a short probe first
   if (WORDING_B122C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B122C, [{}, ...PROBE_VARIANTS_B122C])) return true;   // b122C: a short probe first
   if (WORDING_B121C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B121C, [{}, ...PROBE_VARIANTS_B121C, ...PROBE_VARIANTS_B122C])) return true;   // b121C: a short probe first
   return probeTrigger(definition, ability, PROBE_TYPES, PROBE_EVENTS, [{}]) || probeTrigger(definition, ability, wideProbeTypes(ability), [...PROBE_EVENTS, ...PROBE_EXTRA_EVENTS, ...PROBE_EVENTS_B117C, ...PROBE_EVENTS_B119C, ...PROBE_EVENTS_B120C, ...PROBE_EVENTS_B121C, ...PROBE_EVENTS_B122C, ...PROBE_EVENTS_B123C], [...WIDE_VARIANTS, ...PROBE_VARIANTS_B117C, ...PROBE_VARIANTS_B119C, ...PROBE_VARIANTS_B120C, ...PROBE_VARIANTS_B121C]);
@@ -928,9 +931,10 @@ function wideProbeTypes(ability) {
 function probeTrigger(definition, ability, types, events, variants) {
   const me = { playerId: 'me', displayName: 'Me', deck: { battlefield: [] }, counters: {}, statuses: /\bmonarch\b/i.test(ability?.trigger || '') ? ['monarch'] : [] }, opp = { playerId: 'opp', displayName: 'Opp', deck: { battlefield: [] }, counters: {} };
   // Probe cards: every common type; the Elemental Dragon is big, black and flying, for "with power 4 or greater" and similar.
-  const cardDefinitions = Object.fromEntries(types.map((t, i) => [`probe-${i}`, { definitionId: `probe-${i}`, name: `Probe ${i}`, typeLine: t, manaValue: i >= PROBE_TYPES.length ? probeManaValue(ability) : 3, power: /Dragon|Legendary Creature/.test(t) ? '5' : '1', toughness: i >= PROBE_TYPES.length ? probeToughness(ability) : '1', colors: /Dragon/.test(t) ? ['B'] : (i >= PROBE_TYPES.length ? probeColors(ability) : []), keywords: [.../Dragon/.test(t) ? ['Flying'] : [], ...(i >= PROBE_TYPES.length ? probeKeywords(ability) : [])] }]));
+  const cardDefinitions = Object.fromEntries(types.map((t, i) => [`probe-${i}`, { definitionId: `probe-${i}`, name: `Probe ${i}`, typeLine: t, manaValue: i >= PROBE_TYPES.length ? probeManaValue(ability) : 3, power: /Dragon|Legendary Creature/.test(t) ? '5' : '1', toughness: i >= PROBE_TYPES.length ? probeToughness(ability) : '1', oracleText: /\bmana ability\b/i.test(ability?.trigger || '') ? '{T}: Add {G}.' : '' /* b124C: Raggadragga */, colors: /Dragon/.test(t) ? ['B'] : (i >= PROBE_TYPES.length ? probeColors(ability) : []), keywords: [.../Dragon/.test(t) ? ['Flying'] : [], ...(i >= PROBE_TYPES.length ? probeKeywords(ability) : [])] }]));
   cardDefinitions[definition.definitionId || 'self-def'] = definition;
   me.commanders = types.map((_, i) => ({ cardId: `probe-${i}` }));   // "your commander" (Tome of Legends): the probe cards are this player's commanders
+  opp.commanders = me.commanders;   // b124C: "a commander an opponent controls" (Sauron)
   const game = { players: [me, opp], activePlayerId: 'me', turnNumber: 3, phase: 'precombat-main', cardDefinitions, stack: [], combatState: { attackers: ['self', 'mine', 'theirs'].map(instanceId => ({ instanceId, playerId: 'me', defenderId: 'opp' })), blocks: {} } };   // b115C: "an attacking creature you control dies"
   for (const variant of variants) for (const zone of ['battlefield', 'graveyard', 'hand', 'exile', 'command', ...(/command zone/i.test(`${ability?.trigger || ''} ${ability?.effect || ''}`) ? ['commandZone'] : [])] /* b123C: the real row zone of a commander (Oloro) */) for (const attached of [false, true]) for (const castCount of (/\b(?:third|fourth)\b/i.test(String(ability?.trigger || '')) ? [1, 2, 3, 4] : [1, 2])) {
     game.activePlayerId = variant.oppTurn ? 'opp' : 'me';
@@ -939,9 +943,9 @@ function probeTrigger(definition, ability, types, events, variants) {
     for (const type of events) for (const [sourceId, who] of [['self', me], ['mine', me], ['theirs', opp]]) for (let i = 0; i < types.length; i++) {
       row.card.attachedTo = attached ? sourceId : null;
       for (const p of [me, opp]) p.counters = { castThisTurn: Array.from({ length: castCount }, () => ({ typeLine: types[i], colors: variant.event?.colors || [], manaValue: 3 })) };
-      me.deck.battlefield = sourceId === 'mine' ? [{ instanceId: 'mine', definitionId: `probe-${i}`, controllerId: 'me', counters: variant.noCounters ? {} : { '+1/+1': 1 }, token: !!variant.token, enteredTurn: 3, saddledTurn: 3, ...(variant.faceDown ? { faceDownKind: 'manifest' } : {}) }] : [];
+      me.deck.battlefield = sourceId === 'mine' ? [{ instanceId: 'mine', definitionId: `probe-${i}`, controllerId: 'me', counters: variant.noCounters ? {} : { '+1/+1': 1, ...(variant.counters || {}) /* b124C: bounty */ }, token: !!variant.token, enteredTurn: 3, saddledTurn: 3, ...(variant.faceDown ? { faceDownKind: 'manifest' } : {}) }] : [];
       if (variant.attachedPlayer) row.card.attachedTo = variant.attachedPlayer;
-      opp.deck.battlefield = sourceId === 'theirs' ? [{ instanceId: 'theirs', definitionId: `probe-${i}`, controllerId: 'opp', counters: variant.noCounters ? {} : { '+1/+1': 1 }, enteredTurn: 3, saddledTurn: 3, ...(variant.faceDown ? { faceDownKind: 'manifest' } : {}) }] : [];
+      opp.deck.battlefield = sourceId === 'theirs' ? [{ instanceId: 'theirs', definitionId: `probe-${i}`, controllerId: 'opp', counters: variant.noCounters ? {} : { '+1/+1': 1, ...(variant.counters || {}) /* b124C: bounty */ }, enteredTurn: 3, saddledTurn: 3, ...(variant.faceDown ? { faceDownKind: 'manifest' } : {}) }] : [];
       const victim = variant.victim ? (who === me ? opp : me) : who;
       const event = { type, sourceId, controllerId: who.playerId, playerId: victim.playerId, ownerId: who.playerId, definitionId: sourceId === 'self' ? (definition.definitionId || 'self-def') : `probe-${i}`,
         typeLine: sourceId === 'self' ? definition.typeLine : types[i], attackerId: sourceId, blockerId: sourceId, attackers: [sourceId, 'x1', 'x2', 'x3'], defenders: [victim === who ? (who === me ? 'opp' : 'me') : victim.playerId], defenderId: who === me ? 'opp' : 'me',

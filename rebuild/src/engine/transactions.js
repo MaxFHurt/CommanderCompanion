@@ -417,6 +417,7 @@ function putSpellOnStack(game, player, action, deck) {
   // "The next spell you cast this turn has improvise / cascade": used up by this spell (its cascade was queued as it was cast).
   for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'next-spell-keyword' && !(perms[k].noncreature && /\bCreature\b/.test(castDef?.typeLine || ''))) perms.splice(k, 1);
   for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'next-spell-cost-less') perms.splice(k, 1);   // b119A: "The next spell you cast this turn costs {N} less" is used up by this spell
+  for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'flash' && perms[k].next && new RegExp(`\\b${perms[k].words}\\b`, 'i').test(castDef?.typeLine || '')) perms.splice(k, 1);   // b124A: "The next sorcery spell you cast this turn can be cast as though it had flash" is used up by that spell
   game.stack.push(stackObject);
   // the colours of mana spent on it (Sunburst)
   stackObject.colorsSpent = [...new Set([...Object.entries(action.payment || {}).filter(([k, v]) => /^[WUBRG]$/.test(k) && Number(v) > 0).map(([k]) => k), ...(action.payment?.__sourceAssignments || []).map(a => a.color).filter(c => /^[WUBRG]$/.test(c))])];

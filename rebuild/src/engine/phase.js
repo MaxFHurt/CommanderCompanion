@@ -149,6 +149,7 @@ export function advanceTurn(game) {
   if (next.lifeLocked) delete next.lifeLocked;
   if (next.noMaxHandUntilNext) delete next.noMaxHandUntilNext;   // b117B: "no maximum hand size until your next turn"
   // "Until your next turn" effects (goad, some dungeon rooms) end as that player's turn begins.
+  next.temporaryPermissions = (next.temporaryPermissions || []).filter(e => e?.expires !== `turn-start:${next.playerId}`);   // b124A: "until your next turn, you may cast sorcery spells as though they had flash"
   if (game.goadEach) game.goadEach = game.goadEach.filter(g => g.by !== next.playerId);
   for (const p of game.players || [])
     for (const c of p.deck?.battlefield || [])

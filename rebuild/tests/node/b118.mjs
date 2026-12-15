@@ -213,4 +213,25 @@ section('batch 13 review');
 check('Open the Vaults: Auras would return attached to nothing, so it stays by hand', !comp("Return all artifact and enchantment cards from all graveyards to the battlefield under their owners' control.").supported);
 check('…a return of only creature cards still reads', comp('Return all Zombie creature cards from your graveyard to the battlefield tapped.').supported);
 
+section('batch 14 review');
+{
+  const fx = comp('Put three +1/+1 counters on target artifact you control. If it isn\'t a creature, it becomes a 0/0 Robot creature in addition to its other types.').effects;
+  check('Does Machines: "it becomes a 0/0 Robot" changes the target, not the event card', fx.some(e => e.kind === 'animate' && e.bind === 'target0'), JSON.stringify(fx));
+  for (const land of [true, false]) {
+    const t = base(), me = t.P(0), foe = t.P(1);
+    const top = mk(t, 1, 'library', land ? SC('Mountain', 'Basic Land — Mountain') : SC('Shock', 'Instant', 'Shock deals 2 damage to any target.'));
+    foe.deck.remainingLibrary.splice(foe.deck.remainingLibrary.indexOf(top), 1); foe.deck.remainingLibrary.unshift(top);
+    const life = me.life;
+    applyEffects(t.game, me.playerId, comp("Exile the top card of target player's library. If it's a land card, you gain 1 life.").effects, { sourceId: null, player0: foe.playerId });
+    check(`Scrib Nibblers: ${land ? 'a land' : 'a nonland card'} exiled ${land ? 'gains' : 'gains no'} life`, me.life === life + (land ? 1 : 0), `${life} -> ${me.life}`);
+  }
+}
+
+{
+  const pc = comp('Each player sacrifices a creature or planeswalker of their choice.').requirements.find(q => q.kind === 'card-selection');
+  check('Plaguecrafter: the sacrifice choice names both types', /creature or planeswalker/.test(pc?.label || ''), pc?.label);
+  check('Peregrine Drake: "Untap up to five lands" still lets the player pick the lands', comp('Untap up to five lands.').effects.some(e => e.kind === 'untap-selection'));
+  check('Time Spiral: "You untap up to six lands" reads', comp('You untap up to six lands.').effects.some(e => e.kind === 'b124B-untap-lands'));
+}
+
 done();
