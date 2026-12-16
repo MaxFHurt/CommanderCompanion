@@ -962,7 +962,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125A-')) { applyB125A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b125A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b127A-')) { applyB127A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b127A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b126A-')) { applyB126A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b126A
-    if (effect.kind === 'b128C-dies-watch' && applyB128C(game, controllerId, effect, bindings, notes)) continue;   // b128C
+    if (effect.kind === 'b128C-watch' && applyB128C(game, controllerId, effect, bindings, notes)) continue;   // b128C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b127C-') && applyB127C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings)))) continue;   // b127C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b126C-')) { applyB126C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b126C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125C-')) { applyB125C(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b125C

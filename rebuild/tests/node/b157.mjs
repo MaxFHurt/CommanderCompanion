@@ -221,4 +221,111 @@ function live() { const t = base(); for (let i = 0; i < 4; i++) t.give(0, 'Fores
   check('creature dies later: the Spirit token arrives after the trigger is put on the stack and resolved', names(t, 0).includes('Spirit'), `${names(t, 0)} pending=${(t.game.pendingTriggers || []).length} stack=${(t.game.stack || []).length}`);
 }
 
+section('this-turn watchers: attacks / blocks / casts / enters / life / graveyard (events as the engine sends them)');
+for (const s of [
+  'Whenever a creature attacks this turn, it gains lifelink until end of turn.',
+  'Destroy target creature or planeswalker. Whenever a creature blocks this turn, its controller loses 1 life.',
+  'Creatures you control get +2/+2 until end of turn. Whenever a creature blocks this turn, its controller gets a poison counter.',
+  'Whenever you cast a creature spell this turn, draw a card.',
+  'Whenever a creature or enchantment you control enters this turn, draw a card.',
+  'Whenever you gain life this turn, each opponent loses that much life.',
+  'Whenever a card is put into an opponent\'s graveyard from anywhere this turn, that player loses 1 life.',
+]) check(`supported: ${s.slice(0, 70)}`, comp(s).supported, JSON.stringify(comp(s).unsupported));
+for (const s of [
+  'Mill four cards. Whenever a creature attacks this turn, it gets +1/+0 until end of turn for each creature card put into your graveyard this way.',   // the count is the spell's, not the watcher's
+  'Whenever a creature attacks this turn, you may draw a card.',
+  'Whenever you cast a spell this turn, draw a card.',
+  'Whenever a creature an opponent controls enters this turn, draw a card.',
+]) check(`by hand: ${s.slice(0, 70)}`, !comp(s).supported, JSON.stringify(comp(s).effects));
+{
+  const t = base(); const a = bear(t, 0), b = bear(t, 1), c = bear(t, 1);
+  cast(t, 'Whenever a creature attacks this turn, put a +1/+1 counter on it.', {});
+  queueTriggers(G(t), { type: 'attacks', sourceId: a.instanceId, controllerId: t.P(0).playerId, defenderId: t.P(1).playerId, alone: true });
+  queueTriggers(G(t), { type: 'attacks', sourceId: b.instanceId, controllerId: t.P(1).playerId, defenderId: t.P(0).playerId, alone: true });
+  check('two attackers (either player\'s): two triggers, the watcher stays', pend(t).length === 2 && G(t).delayedTriggers.length === 1);
+  resolveAll(t);
+  check('each attacker got its own counter', Number(a.counters?.['+1/+1'] || 0) === 1 && Number(b.counters?.['+1/+1'] || 0) === 1 && !Number(c.counters?.['+1/+1'] || 0), JSON.stringify([a.counters, b.counters, c.counters]));
+}
+{
+  const t = base(); const a = bear(t, 0), w = bear(t, 1); const life = t.P(1).life;
+  cast(t, 'Whenever a creature blocks this turn, its controller loses 1 life.', {});
+  const e = { type: 'blocks', blockerId: w.instanceId, attackerId: a.instanceId, sourceId: w.instanceId, controllerId: t.P(1).playerId };
+  queueTriggers(G(t), e);
+  const row = G(t).pendingTriggers[0];
+  check('"its controller" is the blocker\'s controller (player 2), not the attacker\'s', triggerBindings(G(t), row).eventPlayer === t.P(1).playerId);
+  resolveAll(t);
+  check('the blocker\'s controller loses 1', t.P(1).life === life - 1 && t.P(0).life === 40);
+}
+{
+  const t = base(); const a = bear(t, 0), w = bear(t, 1);
+  cast(t, 'Whenever a creature blocks this turn, it gets +0/+1 until end of turn.', {});
+  queueTriggers(G(t), { type: 'blocks', blockerId: w.instanceId, attackerId: a.instanceId, sourceId: w.instanceId, controllerId: t.P(1).playerId });
+  queueTriggers(G(t), { type: 'blocks', blockerId: w.instanceId, attackerId: a.instanceId, sourceId: w.instanceId, controllerId: t.P(1).playerId, extraBlock: true });
+  queueTriggers(G(t), { type: 'blocks', attackerId: a.instanceId, blockerId: null, sourceId: a.instanceId, controllerId: null });
+  check('a second block by the same creature, and a "becomes blocked" with no blocker: no extra trigger', pend(t).length === 1, String(pend(t).length));
+  resolveAll(t);
+  const tough = effectiveToughness(w, t.game.cardDefinitions[w.definitionId], t.game), toughA = effectiveToughness(a, t.game.cardDefinitions[a.definitionId], t.game);
+  check('Battle Cry: the BLOCKER gets +0/+1, the attacker does not', tough === 3 && toughA === 2, `${tough} ${toughA}`);
+}
+{
+  const t = base(); const h0 = t.P(0).deck.hand.length; const lib = t.P(0).deck.remainingLibrary.length;
+  cast(t, 'Whenever you cast a creature spell this turn, draw a card.', {});
+  const ev1 = (c, who, tl) => queueTriggers(G(t), { type: 'spell-cast', sourceId: c, controllerId: t.P(who).playerId, typeLine: tl, definitionId: 'x' });
+  ev1('s1', 0, 'Instant'); ev1('s2', 1, 'Creature — Bear'); check('an instant of mine and a creature spell of theirs: nothing', pend(t).length === 0);
+  ev1('s3', 0, 'Creature — Bear'); ev1('s4', 0, 'Artifact Creature — Golem');
+  check('my two creature spells: two triggers', pend(t).length === 2);
+  resolveAll(t);
+  check('drew two', t.P(0).deck.hand.length === h0 + 2, `${h0} -> ${t.P(0).deck.hand.length}`);
+}
+{
+  const t = base(); const h0 = t.P(0).deck.hand.length;
+  cast(t, 'Whenever a creature or enchantment you control enters this turn, draw a card.', {});
+  const en = (who, tl, token) => queueTriggers(G(t), { type: 'enters-battlefield', sourceId: 'e' + Math.random(), controllerId: t.P(who).playerId, typeLine: tl, token: !!token });
+  en(1, 'Creature — Bear'); en(0, 'Artifact'); en(0, 'Land');
+  check('their creature, my artifact, my land: nothing', pend(t).length === 0);
+  en(0, 'Creature — Bear'); en(0, 'Enchantment — Aura'); en(0, 'Token Creature — Rat', true);
+  check('my creature, my enchantment, my token creature: three', pend(t).length === 3, String(pend(t).length));
+  resolveAll(t); check('drew three', t.P(0).deck.hand.length === h0 + 3);
+}
+{
+  const t = base(); const opp = t.P(1).life;
+  cast(t, 'Whenever you gain life this turn, each opponent loses that much life.', {});
+  queueTriggers(G(t), { type: 'life-gained', playerId: t.P(1).playerId, amount: 4, controllerId: t.P(1).playerId });
+  check('the opponent\'s life gain: nothing', pend(t).length === 0);
+  queueTriggers(G(t), { type: 'life-gained', playerId: t.P(0).playerId, amount: 3, controllerId: t.P(0).playerId });
+  check('my life gain: one trigger', pend(t).length === 1);
+  resolveAll(t);
+  check('each opponent loses 3 (that much)', t.P(1).life === opp - 3 && t.P(0).life === 40, `${t.P(0).life} ${t.P(1).life}`);
+}
+{
+  const t = base(); const opp = t.P(1).life;
+  cast(t, 'Whenever a card is put into an opponent\'s graveyard from anywhere this turn, that player loses 1 life.', {});
+  const x = bear(t, 0), y = bear(t, 1);
+  kill(t, x);
+  check('my own graveyard: nothing', pend(t).length === 0);
+  kill(t, y);
+  check('an opponent\'s graveyard: one trigger (not two: one event per card)', pend(t).length === 1, String(pend(t).length));
+  resolveAll(t);
+  check('that opponent loses 1', t.P(1).life === opp - 1 && t.P(0).life === 40, `${t.P(0).life} ${t.P(1).life}`);
+}
+
+section('through the real game: Noxious Assault (blocks) and a counter on each attacker');
+for (const blocked of [true, false]) {
+  const t = live(); const mine = bear(t, 0, 3, 3); const wall = bear(t, 1, 0, 4);
+  const na = mk(t, 0, 'hand', { ...SC('Noxious Assault', 'Sorcery', 'Creatures you control get +2/+2 until end of turn. Whenever a creature blocks this turn, its controller gets a poison counter.'), mana_cost: '{G}' });
+  const r = t.ctl.dispatch({ type: 'play', instanceId: na.instanceId }, t.as(0)); check('cast accepted', r.ok, r.error);
+  settleAll(t);
+  const cm = mk(t, 0, 'hand', { ...SC('Rally', 'Sorcery', 'Whenever a creature attacks this turn, put a +1/+1 counter on it.'), mana_cost: '{G}' });
+  const r2 = t.ctl.dispatch({ type: 'play', instanceId: cm.instanceId }, t.as(0)); check('second cast accepted', r2.ok, r2.error);
+  settleAll(t);
+  t.ctl.dispatch({ type: 'next-phase' }, t.as(0)); settleAll(t);
+  const a = t.ctl.dispatch({ type: 'attack', attacks: [{ instanceId: mine.instanceId, defenderId: t.P(1).playerId }] }, t.as(0)); if (!a.ok) throw new Error(a.error);
+  settleAll(t);
+  if (blocked && (t.game.flow.blocks || t.game.combatState)) t.ctl.dispatch({ type: 'block', assignments: [{ attackerId: mine.instanceId, blockerId: wall.instanceId }] }, t.as(1));
+  settleAll(t);
+  const pois = p => Number(p.poison || p.counters?.poison || 0);
+  check(`${blocked ? 'blocked' : 'unblocked'}: the blocking player's poison counters`, pois(t.P(1)) === (blocked ? 1 : 0) && pois(t.P(0)) === 0, JSON.stringify([t.P(0).poison, t.P(1).poison, t.P(1).counters]));
+  check('the attacker got its +1/+1 counter', Number(mine.counters?.['+1/+1'] || 0) === 1, JSON.stringify(mine.counters));
+}
+
 done();
