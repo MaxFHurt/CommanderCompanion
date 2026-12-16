@@ -34,6 +34,7 @@ import { QUICK_B125A, compileB125A, applyB125A, surveilBeforeB125A } from './eff
 import { QUICK_B126A, compileB126A, applyB126A } from './effects-b126A.js';   // b126A
 import { QUICK_B127A, compileB127A, applyB127A } from './effects-b127A.js';   // b127A
 import { compileSeqB127B, amountB127B, applyB127B } from './effects-b127B.js';   // b127B
+import { compileSeqB128B, applyB128B } from './effects-b128B.js';   // b128B
 import { QUICK_B124A, compileB124A, compileSeqB124A, applyB124A, amountB124A } from './effects-b124A.js';   // b124A
 import { QUICK_B123A, compileB123A, compileSeqB123A, applyB123A } from './effects-b123A.js';   // b123A
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
@@ -967,6 +968,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125B-')) { applyB125B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b125B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b126B-') && applyB126B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b126B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b127B-') && applyB127B(game, controllerId, effect, bindings, notes)) continue;   // b127B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b128B-') && applyB128B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b128B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -1985,11 +1987,11 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       bindings.counteredManaValue = Number(definitionFor(game, obj.card)?.manaValue ?? definitionFor(game, obj.card)?.cmc ?? 0);   // Mana Drain
       if (!bindings.eventManaValue) bindings.eventManaValue = bindings.counteredManaValue;   // b122B: "Counter target spell. Create an X/X token, where X is that spell's mana value" (Mystic Genesis)
       const owner = ownerFor(game, obj.card, game.players.find(p => p.playerId === obj.controllerId));
-      const where = effect.exile || graveyardDestination(game, obj.card) === 'exile' ? 'exile' : 'graveyard';   // Force of Negation exiles it; so do "exile it instead" casts
+      const where = effect.toTop ? 'library' : effect.exile || graveyardDestination(game, obj.card) === 'exile' ? 'exile' : 'graveyard';   // b128B: Memory Lapse ("put it on top of its owner's library instead")   // Force of Negation exiles it; so do "exile it instead" casts
       delete obj.card.exileInsteadOfGraveyard;
       obj.card.zone = where;
       obj.card.controllerId = owner.playerId;
-      owner.deck[where].push(obj.card);
+      if (where === 'library') owner.deck.remainingLibrary.unshift(obj.card); else owner.deck[where].push(obj.card);   // b128B
       notes.push(`${obj.label || cardName(game, obj.card)} is countered.`);
       if (where === 'exile') bindings.lastMoved = [obj.card.instanceId];   // "If it doesn't have suspend, it gains suspend" (Delay)
       if (where === 'exile' && effect.time) {
@@ -3866,6 +3868,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     { const s25b = compileSeqB125B(clauses, clauseIndex, parts, sourceName); if (s25b) { parts.push(s25b.part); skipMore = s25b.consumed - 1; continue; } }   // b125B: Go Blank, Armored Armadillo
     { const s24b = compileSeqB124B(clauses, clauseIndex, parts, sourceName); if (s24b) { parts.push(s24b.part); skipMore = s24b.consumed - 1; continue; } }   // b124B: Sleep, Breathe Your Last
     { const s27b = compileSeqB127B(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s27b) { parts.push(s27b.part); skipMore = s27b.consumed - 1; continue; } }   // b127B: until end of combat, Kry Shield, Inquisition …
+    { const s28b = compileSeqB128B(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s28b) { parts.push(s28b.part); skipMore = s28b.consumed - 1; continue; } }   // b128B: Wormwood, Fa'adiyah Seer …
     { const s23 = compileSeqB123A(clauses, clauseIndex, parts, sourceName); if (s23) { parts.push(s23.part); skipMore = s23.consumed - 1; continue; } }   // b123A: keywords + a quoted ability; "can't be regenerated" after damage
     { const s7 = compileSeqB117A(clauses, clauseIndex); if (s7) { parts.push(s7.part); skipMore = s7.consumed - 1; continue; } }   // b117A: "Untap one or two target creatures. They each get +2/+2 …"
     const seq = compileCatalogSequence(clauses, clauseIndex, { sourceName, parts });
