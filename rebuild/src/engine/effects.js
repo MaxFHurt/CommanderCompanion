@@ -33,6 +33,7 @@ import { compileB122A, condB122A, amountB122A, tokenRiderB122A, applyB122A } fro
 import { QUICK_B125A, compileB125A, applyB125A, surveilBeforeB125A } from './effects-b125A.js';   // b125A
 import { QUICK_B126A, compileB126A, applyB126A } from './effects-b126A.js';   // b126A
 import { QUICK_B127A, compileB127A, applyB127A } from './effects-b127A.js';   // b127A
+import { QUICK_B128A, compileB128A, compileSeqB128A, rewriteB128A, applyB128A } from './effects-b128A.js';   // b128A
 import { compileSeqB127B, amountB127B, applyB127B } from './effects-b127B.js';   // b127B
 import { QUICK_B124A, compileB124A, compileSeqB124A, applyB124A, amountB124A } from './effects-b124A.js';   // b124A
 import { QUICK_B123A, compileB123A, compileSeqB123A, applyB123A } from './effects-b123A.js';   // b123A
@@ -959,6 +960,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b123C-')) { applyB123C(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b123C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b124B-')) { applyB124B(game, controllerId, effect, bindings, notes); continue; }   // b124B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125A-')) { applyB125A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b125A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b128A-')) { applyB128A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings), (pid, fx, b) => { notes.push(...applyEffectsUnsafe(game, pid, fx, b)); }); continue; }   // b128A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b127A-')) { applyB127A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b127A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b126A-')) { applyB126A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b126A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b127C-') && applyB127C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings)))) continue;   // b127C
@@ -2429,6 +2431,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const mb = compileB122A(c, requirements.length, sourceName); if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b122A
   { const xA6 = QUICK_B126A.test(c) ? compileB126A(c, requirements.length, sourceName, compileEffectText) : null; if (xA6) { effects.push(...xA6.effects); requirements.push(...xA6.requirements); return { effects, requirements, unsupported }; } }   // b126A: fallback readers
   { const xA7 = QUICK_B127A.test(c) ? compileB127A(c, requirements.length, sourceName, compileEffectText) : null; if (xA7) { effects.push(...xA7.effects); requirements.push(...xA7.requirements); return { effects, requirements, unsupported }; } }   // b127A
+  { const xA8 = QUICK_B128A.test(c) ? compileB128A(c, requirements.length, sourceName, compileEffectText) : null; if (xA8) { effects.push(...xA8.effects); requirements.push(...xA8.requirements); return { effects, requirements, unsupported }; } }   // b128A
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   { const x26 = QUICK_B126B.test(c) ? compileB126B(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x26) { effects.push(...x26.effects); requirements.push(...x26.requirements); return { effects, requirements, unsupported }; } }   // b126B
   { const mb = /^(?:return (?:all|to their|each creature your opponents)|shuffle your graveyard and hand|attach (?:up to one target|this) equipment)/i.test(c) ? compileMoreB121B(c, requirements.length, sourceName) : null; if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b121B
@@ -3844,7 +3847,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
   { const w7 = compileWholeB117B(cleanOracle(text), sourceName) || compileWholeHandDiffB117B(cleanOracle(text)); if (w7) return { effects: w7.effects, requirements: w7.requirements, unsupported: [], supported: true }; }   // b117B: two sentences that need each other
   { const w21 = compileWholeB121C(cleanOracle(text)); if (w21) return { effects: w21.effects, requirements: [], unsupported: [], supported: true }; }   // b121C: the Hidden enchantments ("it" is this permanent)
   { const whole = compileWholeB116C(cleanOracle(text), t => compileEffectText(t, { sourceName })); if (whole) return { effects: whole.effects, requirements: [], unsupported: [], supported: true }; }   // b116C: whole texts only ("its owner" needs the event's creature)
-  const raw = rewriteB125B(rewriteTextB117B(cleanOracle(text)));   // b117B: "Scry N, then reveal the top card"
+  const raw = rewriteB128A(rewriteB125B(rewriteTextB117B(cleanOracle(text))));   // b128A: ", then reveal cards …" is its own sentence;   // b117B: "Scry N, then reveal the top card"
   // Build 79: wordings that are two sentences in one ("you get {E}{E}, then you may pay eight {E}." — Lightning Runner).
   const raw2 = raw.replace(/, then (you may pay [^.]+\.)/gi, '. Then $1').replace(/, and after this phase, there is an additional combat phase\./gi, '. After this phase, there is an additional combat phase.');
   const clauses = splitSentences(raw2).map(c => c.replace(/^Then if /, 'If ').replace(/^If you pay,/i, 'If you do,')).map(equalToAsX).map((c, k, all) => (/^Sacrifice the creature at the beginning of the next end step\.?$/i.test(c) && /\bonto the battlefield\b/i.test(`${all[k - 2] || ''} ${all[k - 1] || ''}`) ? 'Sacrifice that creature at the beginning of the next end step.' : c));   // b120B: Sneak Attack ("the creature" is the one just put onto the battlefield)
@@ -3870,6 +3873,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     { const s7 = compileSeqB117A(clauses, clauseIndex); if (s7) { parts.push(s7.part); skipMore = s7.consumed - 1; continue; } }   // b117A: "Untap one or two target creatures. They each get +2/+2 …"
     const seq = compileCatalogSequence(clauses, clauseIndex, { sourceName, parts });
     if (seq) { parts.push(seq.part); skipMore = seq.consumed - 1; continue; }
+    { const s28a = compileSeqB128A(clauses, clauseIndex, sourceName, (t, o) => compileEffectText(t, o)); if (s28a) { parts.push(s28a.part); skipMore = s28a.consumed - 1; continue; } }   // b128A: reveal until two lands / basic land, double power
     let dm = clause.match(/^(.+?),? at the beginning of the next turn'?s upkeep\.?$/i);
     if (dm) { delays.push({ from: parts.length, when: { event: 'upkeep', whose: 'any' } }); clause = `${dm[1]}.`; }
     else if ((dm = clause.match(/^At the beginning of (your|the) next (upkeep|main phase|precombat main phase|end step),\s*(.+)$/i))) {
