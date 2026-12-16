@@ -1,3 +1,4 @@
+import { dueB128C } from './effects-b128C.js';   // b128C
 import { b127cTriggerMatch, noteB127C, WORDING_B127C, PROBE_EVENTS_FAST_B127C, PROBE_VARIANTS_B127C } from './effects-b127C.js';   // b127C
 import { b126cTriggerMatch, noteB126C, WORDING_B126C, PROBE_EVENTS_FAST_B126C, PROBE_VARIANTS_B126C } from './effects-b126C.js';   // b126C
 import { b125cTriggerMatch, WORDING_B125C, PROBE_EVENTS_FAST_B125C, PROBE_VARIANTS_B125C, expandShortNameB125C, stateTriggerSpecB125C } from './effects-b125C.js';   // b125C
@@ -720,11 +721,12 @@ function dueDelayedTriggers(game, event) {
   const due = [], keep = [];
   for (const d of game.delayedTriggers || []) {
     const w = d.when || {};
+    { const r = dueB128C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b128C: "When that creature dies this turn, …"
     // spell-cast: "When you next cast an instant or sorcery spell this turn" (the event names its caster as controllerId; w.spell narrows the spell)
     const ready = event.type === w.event && Number(game.turnNumber || 0) > Number(w.afterTurn || 0) && (w.whose !== 'owner' || (event.playerId || event.controllerId) === d.ownerId) && (!w.spell || new RegExp(`\\b(?:${w.spell.replace(/ or /g, '|')})\\b`, 'i').test(String(event.typeLine || '')));
     (ready ? due : keep).push(d);
   }
-  if (!due.length) return [];
+  if (!due.length) { if (keep.length !== (game.delayedTriggers || []).length) game.delayedTriggers = keep; return []; }   // b128C: watchers whose turn is over are dropped
   game.delayedTriggers = keep;
   return due.map(d => ({ id: `trigger:${Date.now()}:${Math.random()}`, controllerId: d.controllerId, sourceId: d.sourceId, sourceDefinitionId: d.sourceDefinitionId, sourceName: d.sourceName, abilityId: d.id, abilityText: `${d.sourceName}: delayed effect`, effectText: '', modal: null, compiled: { supported: true, effects: d.effects, requirements: d.requirements || [], unsupported: [] }, event: structuredClone(event), createdAt: new Date().toISOString() }));
 }
@@ -976,7 +978,7 @@ function probeTrigger(definition, ability, types, events, variants) {
   }
   return false;
 }
-export function auditTriggers(definition) { return parseTriggeredAbilities(definition).filter(a => !(/\b(?:Instant|Sorcery)\b/.test(definition?.typeLine || '') && /^At the beginning of (?:your|the) next\b/i.test(a.trigger))).map(a => {   // a spell's delayed trigger is part of the spell
+export function auditTriggers(definition) { return parseTriggeredAbilities(definition).filter(a => !(/\b(?:Instant|Sorcery)\b/.test(definition?.typeLine || '') && (/^At the beginning of (?:your|the) next\b/i.test(a.trigger) || /^When target creature dies this turn$/i.test(a.trigger)))).map(a => {   // a spell's delayed trigger is part of the spell
   if (MANA_EXTRA_TEXT.some(re => re.test(a.text))) return { ...a, fires: true, supported: true, unsupported: [], effectKinds: ['mana-extra'] };
   if (/^When you control no [A-Z][a-z]+s?$/.test(a.trigger) && /^sacrifice /i.test(a.effect)) return { ...a, fires: true, supported: true, unsupported: [], effectKinds: ['state-sacrifice'] };   // sba.js   // counted by mana-extras.js as the source is tapped
   { const sp = stateTriggerSpecB125C(a.trigger, a.effect, definition); if (sp) return { ...a, fires: true, supported: true, unsupported: [], effectKinds: [`state-${sp.kind}`] }; }   // b125C: flow.js settle (stateTriggersB125C)

@@ -1,0 +1,154 @@
+// Phase 14 batch 18 (agent C): "… this turn" watchers: a delayed trigger that lasts until end of turn.
+//   - "When that creature dies this turn, …" (Make Your Mark, Searing Blood, Virulent Wound, Kelsien, Cryptek, Sandals of Abdallah, Together Forever,
+//     Graceful Reprieve, Adarkar Valkyrie …): fires once, for the one creature the spell or ability targeted.
+//   - "Whenever a [nontoken] creature [you control] dies this turn, …" (Death Frenzy, Gnawing Crescendo, Massacre Girl): repeats until end of turn.
+//   - "Whenever a creature attacks / blocks this turn, …" (Ondu Rising, Basri, Battle Cry, Noxious Assault, Mage Hunters' Onslaught).
+//   - "Whenever you cast a creature spell this turn, …" (Glimpse of Nature), "Whenever a creature or enchantment you control enters this turn, …"
+//     (Rite of Harmony), "Whenever you gain life this turn, …" (Vizkopa Guildmage), "Whenever a card is put into an opponent's graveyard from
+//     anywhere this turn, …" (Duskmantle Guildmage).
+// The watcher is a delayed trigger (game.delayedTriggers) whose `when.b128C` names what it watches and the turn it lasts for.
+// triggers.js dueDelayedTriggers asks dueB128C about each one. Creatures die while the spell is still resolving (damage, counters),
+// before the watcher exists, so applyB128C also looks through the resolution's own event log (bindings.__log) for a death it missed.
+import { locateCardInGame } from './effects.js';
+
+export const QUICK_B128C = /^(?:When|Whenever) .+? this turn, /i;
+
+const FRONT = tl => String(tl || '').split('—')[0];
+const creatureLine = tl => /\bCreature\b/.test(FRONT(tl));
+const WHITELIST = new Set(['life', 'draw', 'create-token', 'player-counter', 'damage', 'return-ids', 'bounce', 'destroy', 'designation', 'pump-each', 'pump', 'counter', 'grant-keyword']);
+const isTargetReq = r => r?.kind === 'target' && typeof r.bind === 'string';
+const SINGLE_CREATURE_SCOPE = s => /\bcreature\b/i.test(s) && !/\b(?:planeswalker|player|permanent|spell|battle|creatures)\b|\bor\b|\bup to\b/i.test(s);
+
+/** The effect text after "this turn, ": the reading, or null when it is not one of the safe, exact ones. `ev` is the event the watcher waits for. */
+function innerB128C(text, sourceName, compileFn, ev) {
+  let s = String(text || '').trim().replace(/\.$/, '');
+  if (!s || /\b(?:may|unless|if|instead|then|where|each opponent's|target|those|them|they|their)\b/i.test(s)) return null;
+  // Massacre Girl: the one creature the effect must leave out is the source itself.
+  const name = String(sourceName || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let m;
+  if ((m = s.match(new RegExp(`^each creature other than (?:this creature${name ? `|${name}` : ''}) gets ([+-]\\d+)/([+-]\\d+) until end of turn$`, 'i'))))
+    return [{ kind: 'pump-each', scope: 'all', filter: 'creature', power: Number(m[1]), toughness: Number(m[2]), expires: 'cleanup', exceptSource: true }];
+  // "its controller" / "the creature's controller" is the player who controlled it (the trigger's player).
+  s = s.replace(/\b(?:its|that creature'?s|the creature'?s) controller\b(?!'s)/gi, 'that player');
+  const r = compileFn(s, { sourceName });
+  if (!r || !r.supported || (r.unsupported || []).length || (r.requirements || []).length || !(r.effects || []).length) return null;
+  if (/"[+-]?X"|"X"|that many|that much/.test(JSON.stringify(r.effects).replace(/"bind":"eventAmount"/g, '')) && !(ev === 'life-gained' && /that much/i.test(s))) return null;   // an X or a count worked out by the spell is not known to the watcher later (Song of Blood)
+  const onCard = ev === 'attacks' || ev === 'blocks' || ev === 'enters-battlefield';   // "it" is the creature that attacked / blocked / entered
+  for (const e of r.effects) {
+    if (!WHITELIST.has(e.kind) || (e.forPlayerBind && e.forPlayerBind !== 'eventPlayer') || e.optionalTarget) return null;
+    if (e.kind === 'damage' && !(e.bind === 'eventPlayer' || e.bind === 'sourceId')) return null;
+    if (e.kind === 'player-counter' && e.playerBind && e.playerBind !== 'eventPlayer') return null;
+    if ((e.kind === 'bounce' || e.kind === 'return-ids') && !(ev === 'dies' && (e.bind === 'thatCard' || e.bind === 'eventCard' || e.fromBind === '__recent'))) return null;
+    if (e.kind === 'destroy' && e.bind !== 'sourceId') return null;
+    if (['pump', 'counter', 'grant-keyword'].includes(e.kind) && !(onCard && e.bind === 'eventCard')) return null;
+    if (e.kind === 'life' && e.amount && typeof e.amount === 'object' && !(ev === 'life-gained' && e.amount.kind === 'binding' && e.amount.bind === 'eventAmount')) return null;
+    if (e.kind === 'draw' && e.amount && typeof e.amount === 'object') return null;
+    if (e.kind === 'create-token' && e.amount && typeof e.amount === 'object') return null;
+  }
+  return r.effects;
+}
+
+/** The thing the watcher watches (not who it is for: that is the ability's controller). null when the wording is not one of these. */
+function parseWatch(who, word, before) {
+  let m;
+  const one = () => {   // "that creature": the one creature this spell or ability targeted (any other target, or a target that is not a single creature, stays by hand)
+    const tg = before.filter(isTargetReq);
+    return tg.length === 1 && before.length === 1 && SINGLE_CREATURE_SCOPE(tg[0].scope || '') ? tg[0].bind : null;
+  };
+  if (word === 'when' && (m = who.match(/^(?:that|the) creature dies$/i))) { const bind = one(); return bind ? { ev: 'dies', bind } : null; }
+  if (word === 'when' && (m = who.match(/^it dies under your control$/i))) { const bind = one(); return bind ? { ev: 'dies', bind, mine: true } : null; }   // Desperate Measures: only if you control it as it dies
+  if (word === 'when' && (m = who.match(/^target creature(?: other than this creature)?\s+dies$/i))) return before.length ? null : { ev: 'dies', bind: 'target0', newTarget: who.replace(/\s+dies$/i, '').toLowerCase() };
+  if (word !== 'whenever') return null;
+  if ((m = who.match(/^an? (nontoken )?creature( you control)? dies$/i))) return { ev: 'dies', repeat: true, nontoken: !!m[1], mine: !!m[2] };
+  if ((m = who.match(/^an? creature attacks$/i))) return { ev: 'attacks', repeat: true };
+  if ((m = who.match(/^an? creature blocks$/i))) return { ev: 'blocks', repeat: true };
+  if ((m = who.match(/^you cast an? (creature|noncreature) spell$/i))) return { ev: 'spell-cast', repeat: true, mine: true, types: [m[1].toLowerCase()] };
+  if ((m = who.match(/^an? (creature|creature or enchantment) you control enters$/i))) return { ev: 'enters-battlefield', repeat: true, mine: true, types: m[1].toLowerCase().split(' or ') };
+  if (/^you gain life$/i.test(who)) return { ev: 'life-gained', repeat: true, mine: true };
+  if (/^an? card is put into an opponent'?s graveyard from anywhere$/i.test(who)) return { ev: 'put-into-graveyard', repeat: true, opp: true };
+  return null;
+}
+
+/** effects.js compileEffectTextUncachedInner: one sentence of a spell / ability, with the parts compiled before it (their targets are what "that creature" means). */
+export function compileSeqB128C(clauses, i, parts, sourceName, compileFn) {
+  const t = String(clauses[i] || '').trim().replace(/\.$/, '');
+  const m = QUICK_B128C.test(t) && t.match(/^(When|Whenever) (.+?) this turn, (.+)$/i);
+  if (!m) return null;
+  const before = (parts || []).flatMap(p => p.requirements || []);
+  if ((parts || []).some(p => (p.unsupported || []).length)) return null;
+  const watch = parseWatch(m[2].trim(), m[1].toLowerCase(), before);
+  if (!watch) return null;
+  const effects = innerB128C(m[3], sourceName, compileFn, watch.ev);
+  if (!effects) return null;
+  const reqs = watch.newTarget ? [{ kind: 'target', bind: 'target0', scope: watch.newTarget, label: watch.newTarget, ...(/other than this creature/.test(watch.newTarget) ? { notSource: true } : {}) }] : [];   // notSource: requirements.js leaves the source itself out
+  const { newTarget, ...spec } = watch;
+  return { part: { effects: [{ kind: 'b128C-watch', ...spec, effects }], requirements: reqs, unsupported: [] }, consumed: 1 };
+}
+
+function fits(w, ev, controllerId, game) {
+  if (ev?.type !== w.ev) return false;
+  switch (w.ev) {
+    case 'dies':
+      if (w.cardId) return ev.sourceId === w.cardId && (!w.mine || ev.controllerId === controllerId);
+      if (!creatureLine(ev.typeLine)) return false;
+      if (w.nontoken && ev.token) return false;
+      if (w.mine && ev.controllerId !== controllerId) return false;
+      return true;
+    case 'attacks': return !!ev.sourceId;
+    case 'blocks': return !!ev.blockerId && ev.sourceId === ev.blockerId && !ev.extraBlock;   // not the "becomes blocked" event with no blocker, and a creature blocking two attackers blocks once
+    case 'spell-cast': {
+      if (ev.controllerId !== controllerId) return false;
+      const isCreature = creatureLine(ev.typeLine);
+      return w.types.includes('creature') ? isCreature : !isCreature;
+    }
+    case 'enters-battlefield':
+      if (ev.controllerId !== controllerId) return false;
+      return w.types.some(x => new RegExp(`\\b${x}\\b`, 'i').test(FRONT(ev.typeLine)));
+    case 'life-gained': return ev.playerId === controllerId && Number(ev.amount || 0) > 0;
+    case 'put-into-graveyard': {
+      const owner = ev.ownerId || ev.playerId;
+      return !!owner && owner !== controllerId && (game?.players || []).some(p => p.playerId === owner && !p.eliminated);
+    }
+    default: return false;
+  }
+}
+
+/** The row the stack takes for a watcher that saw the event (the same shape triggers.js builds for other delayed triggers). */
+function rowB128C(d, event) {
+  return { id: `trigger:${Date.now()}:${Math.random()}`, controllerId: d.controllerId, sourceId: d.sourceId, sourceDefinitionId: d.sourceDefinitionId, sourceName: d.sourceName, abilityId: d.id, abilityText: `${d.sourceName}: delayed effect`, effectText: '', modal: null, compiled: { supported: true, effects: d.effects, requirements: [], unsupported: [] }, event: structuredClone(event), createdAt: new Date().toISOString() };
+}
+
+/** triggers.js dueDelayedTriggers: null when `d` is not one of these watchers; otherwise whether it is due now and whether it stays. */
+export function dueB128C(game, d, event) {
+  const w = d?.when?.b128C;
+  if (!w) return null;
+  if (Number(game.turnNumber || 0) > Number(w.untilTurn || 0)) return { due: false, keep: false };   // "this turn" is over
+  const hit = fits(w, event, d.controllerId, game);
+  return { due: hit, keep: !hit || !!w.repeat };
+}
+
+export function applyB128C(game, controllerId, effect, bindings, notes) {
+  if (effect.kind !== 'b128C-watch') return false;
+  let id = null;
+  if (effect.bind) {
+    const v = bindings[effect.bind];
+    id = Array.isArray(v) ? v[0] : v;
+    if (!id || typeof id !== 'string') { notes.push('No creature to watch.'); return true; }
+  }
+  const { kind, bind, effects, ...spec } = effect;
+  const w = { ...spec, untilTurn: Number(game.turnNumber || 0), ...(id ? { cardId: id } : {}) };
+  const src = locateCardInGame(game, bindings.sourceId)?.card || (game.stack || []).find(x => x.card?.instanceId === bindings.sourceId)?.card || null;
+  const sourceName = (src && game.cardDefinitions?.[src.definitionId]?.name) || 'Delayed effect';
+  const d = { id: `delayed:${Date.now()}:${Math.random()}`, controllerId, ownerId: controllerId, when: { event: w.ev, afterTurn: Number(game.turnNumber || 0) - 1, b128C: w }, effects: structuredClone(effects), requirements: [], sourceId: bindings.sourceId || null, sourceDefinitionId: src?.definitionId || null, sourceName };
+  // Deaths earlier in this same resolution (damage, -X/-X, a counter) already happened: the watcher sees them from the resolution's own log.
+  const missed = w.ev === 'dies' ? (bindings.__log || []).filter(ev => fits(w, ev, controllerId, game)) : [];
+  if (missed.length) {
+    game.pendingTriggers = game.pendingTriggers || [];
+    const batchId = `trigger-batch:${Date.now()}:${Math.random()}`;
+    const rows = (id ? missed.slice(0, 1) : missed).map((ev, i) => { const { __fx, ...clean } = ev; const row = rowB128C(d, clean); row.simultaneousBatchId = batchId; row.simultaneousTriggerId = `${batchId}:${i}`; row.controllerOrderIndex = i; row.stackOrderChosen = false; return row; });
+    game.pendingTriggers.push(...rows);
+  }
+  if (!(id && missed.length)) game.delayedTriggers = [...(game.delayedTriggers || []), d];   // a named creature that already died has nothing left to watch
+  notes.push(`${sourceName} will watch for this until end of turn.`);
+  return true;
+}

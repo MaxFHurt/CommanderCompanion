@@ -26,6 +26,7 @@ import { applyB125C, QUICK_B125C, compileB125C } from './effects-b125C.js';   //
 import { QUICK_B126B, compileB126B, compileThenB126B, amountB126B, applyB126B } from './effects-b126B.js';   // b126B
 import { applyB126C, QUICK_B126C, compileB126C, parseConditionB126C, conditionHoldsB126C } from './effects-b126C.js';   // b126C
 import { applyB127C, QUICK_B127C, compileB127C, wholeB127C } from './effects-b127C.js';   // b127C
+import { applyB128C, compileSeqB128C } from './effects-b128C.js';   // b128C
 import { QUICK_B125B, compileB125B, compileSeqB125B, applyB125B, rewriteB125B, isModifiedB125B } from './effects-b125B.js';   // b125B
 import { QUICK_B121C, compileB121C, compileWholeB121C } from './effects-b121C.js';   // b121C
 import { QUICK_B123B, compileB123B, applyB123B } from './effects-b123B.js';   // b123B
@@ -964,6 +965,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b128A-')) { applyB128A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings), (pid, fx, b) => { notes.push(...applyEffectsUnsafe(game, pid, fx, b)); }); continue; }   // b128A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b127A-')) { applyB127A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b127A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b126A-')) { applyB126A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b126A
+    if (effect.kind === 'b128C-watch' && applyB128C(game, controllerId, effect, bindings, notes)) continue;   // b128C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b127C-') && applyB127C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings)))) continue;   // b127C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b126C-')) { applyB126C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings)); continue; }   // b126C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b125C-')) { applyB125C(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b125C
@@ -1709,7 +1711,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       let n = 0;
       for (const p of players)
         for (const c of p.deck?.battlefield || [])
-          if (cardMatchesFilter(game, c, effect.filter || 'creature') && !(effect.exceptSource && c.instanceId === bindings.sourceId)) {
+          if (cardMatchesFilter(game, c, effect.filter || 'creature') && !(effect.exceptSource && c.instanceId === bindings.sourceId) && !(effect.exceptBind && [].concat(bindings[effect.exceptBind] || []).includes(c.instanceId))) {   // batch 18 review: exceptBind
             c.temporaryEffects = c.temporaryEffects || [];
             c.temporaryEffects.push({ kind: 'pt', power: Number(effect.power || 0), toughness: Number(effect.toughness || 0), expires: effect.expires || 'cleanup' });
             n++;
@@ -3330,8 +3332,9 @@ function compileMoreClauses(c, { sourceName, selfAny, effects, requirements }) {
     const filter = filterFromNoun(m[1]);
     if (!filter) return false;
     const scope = scopeOfPhrase(m[1]);
-    effects.push({ kind: 'pump-each', scope, filter, power: Number(m[2]), toughness: Number(m[3]), expires: 'cleanup' });
-    for (const keyword of KEYWORD_LIST(m[4])) effects.push({ kind: 'grant-keyword-each', scope, filter, keyword, expires: 'cleanup' });
+    const other = /^other\b/i.test(m[1]) ? { exceptSource: true } : {};   // b128C: "Each other creature gets -1/-1" (Massacre Girl) leaves the source out
+    effects.push({ kind: 'pump-each', scope, filter, power: Number(m[2]), toughness: Number(m[3]), expires: 'cleanup', ...other });
+    for (const keyword of KEYWORD_LIST(m[4])) effects.push({ kind: 'grant-keyword-each', scope, filter, keyword, expires: 'cleanup', ...other });
     return true;
   }
   // "Creatures you control gain trample and get +X/+X until end of turn" (Craterhoof; X comes from "where X is …").
@@ -3692,6 +3695,12 @@ export function compileEffectText(text, opts = {}) {
     // attached to nothing. A mass return to the battlefield that can include Auras stays by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'graveyard-zone-each' && e.to === 'battlefield' && /\benchantment|\bpermanent|^(?:b120B:)?card$/i.test(String(e.filter || ''))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 18 review: "Target creature you control gets +2/+1 … Each other creature you control gets +1/+1" (Phalanx Tactics): "other" is other
+    // than the target, so the target is left out of the mass pump instead of the source.
+    if (COMPILE_DEPTH === 0 && hit.supported && /\btarget creature\b[^.]*\.\s*each other creature\b/i.test(String(text))) {
+      const tb = (hit.requirements || []).find(r => r.kind === 'target' && /creature/.test(String(r.scope || '')))?.bind;
+      if (tb) hit = { ...hit, effects: hit.effects.map(e => (e.kind === 'pump-each' && e.exceptSource ? (({ exceptSource, ...rest }) => ({ ...rest, exceptBind: tb }))(e) : e)) };
+    }
     // batch 16 review: "deals 1 damage to any target. If that land is a Mountain, … instead" (Akoum Hellkite): "that land" is the land that
     // entered, not the damage target, so a land check bound to a target whose scope names no land reads the event card.
     if (COMPILE_DEPTH === 0 && hit.supported && /\bif that land is\b/i.test(String(text)) && hit.effects.some(e => e.kind === 'condition' && e.test === 'b113-ref-is' && /^target\d+$/.test(String(e.bind || '')) && !/\bland\b/i.test(String((hit.requirements || []).find(r => r.bind === e.bind)?.scope || ''))))
@@ -3872,6 +3881,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     { const s24b = compileSeqB124B(clauses, clauseIndex, parts, sourceName); if (s24b) { parts.push(s24b.part); skipMore = s24b.consumed - 1; continue; } }   // b124B: Sleep, Breathe Your Last
     { const s27b = compileSeqB127B(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s27b) { parts.push(s27b.part); skipMore = s27b.consumed - 1; continue; } }   // b127B: until end of combat, Kry Shield, Inquisition …
     { const s28b = compileSeqB128B(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s28b) { parts.push(s28b.part); skipMore = s28b.consumed - 1; continue; } }   // b128B: Wormwood, Fa'adiyah Seer …
+    { const s28 = compileSeqB128C(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s28) { parts.push(s28.part); skipMore = s28.consumed - 1; continue; } }   // b128C: "When that creature dies this turn, …"
     { const s23 = compileSeqB123A(clauses, clauseIndex, parts, sourceName); if (s23) { parts.push(s23.part); skipMore = s23.consumed - 1; continue; } }   // b123A: keywords + a quoted ability; "can't be regenerated" after damage
     { const s7 = compileSeqB117A(clauses, clauseIndex); if (s7) { parts.push(s7.part); skipMore = s7.consumed - 1; continue; } }   // b117A: "Untap one or two target creatures. They each get +2/+2 …"
     const seq = compileCatalogSequence(clauses, clauseIndex, { sourceName, parts });

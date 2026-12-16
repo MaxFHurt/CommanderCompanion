@@ -280,4 +280,13 @@ section('batch 16 review');
   check('Burning Hands: "If that permanent is green" still checks the target', fx2.filter(e => e.kind === 'condition').every(e => e.bind === 'target0'), JSON.stringify(fx2));
 }
 
+section('batch 18 review');
+{
+  const t = base(), me = t.P(0);
+  const a = mk(t, 0, 'battlefield', SC('Bear A', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 0, 'battlefield', SC('Bear B', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const c = comp('Target creature you control gets +2/+1 until end of turn. Each other creature you control gets +1/+1 until end of turn.');
+  applyEffects(t.game, me.playerId, c.effects, { sourceId: null, target0: a.instanceId });
+  check('Phalanx Tactics: the target gets +2/+1 only, each other creature +1/+1', effectivePower(a, { power: '2', toughness: '2' }) === 4 && effectivePower(b, { power: '2', toughness: '2' }) === 3, `${effectivePower(a, { power: '2' })} ${effectivePower(b, { power: '2' })}`);
+}
+
 done();
