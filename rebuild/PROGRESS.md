@@ -5,6 +5,12 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+
+## Version 1.0.10 live (16 Dec, build 1.0.0-rebuild.139, Deck Builder 241)
+
+Card batches 16-17 (claude/project-thread-049nky b0d5777, **26,019 automatic**) on 1.0.9, midnight ET release (owner 15 Dec).
+Tests (cloud): node suites all pass (b149-b154 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34 (as since
+1.0.2), devices_ui 704/704, gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring.
 ## Card rules long tail, Phase 14 batch 17 (15 Dec, branch claude/project-thread-049nky, not live)
 
 Three agents in parallel (src/engine/effects-b127A.js, -b127B.js, -b127C.js). Whole catalog: **25,965 → 26,019 automatic** (+54

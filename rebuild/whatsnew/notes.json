@@ -2,6 +2,15 @@
   "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
   "notes": [
     {
+      "id": "1.0.0-rebuild.139",
+      "version": "1.0.10",
+      "date": "2026-12-16",
+      "items": [
+        "About 150 more cards now play their rules automatically (26,019 in all), including Prowl, Freerunning and Impending, and Choose a Background commanders.",
+        "\"Attacks and isn't blocked\" abilities now wait until blockers are declared, and cards like Fumarole, Flame Wave and Bonfire of the Damned hit everything they should."
+      ]
+    },
+    {
       "id": "1.0.0-rebuild.138",
       "version": "1.0.9",
       "date": "2026-12-15",
