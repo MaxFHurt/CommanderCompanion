@@ -56,6 +56,7 @@ function parseWatch(who, word, before) {
     return tg.length === 1 && before.length === 1 && SINGLE_CREATURE_SCOPE(tg[0].scope || '') ? tg[0].bind : null;
   };
   if (word === 'when' && (m = who.match(/^(?:that|the) creature dies$/i))) { const bind = one(); return bind ? { ev: 'dies', bind } : null; }
+  if (word === 'when' && (m = who.match(/^it dies under your control$/i))) { const bind = one(); return bind ? { ev: 'dies', bind, mine: true } : null; }   // Desperate Measures: only if you control it as it dies
   if (word === 'when' && (m = who.match(/^target creature(?: other than this creature)?\s+dies$/i))) return before.length ? null : { ev: 'dies', bind: 'target0', newTarget: who.replace(/\s+dies$/i, '').toLowerCase() };
   if (word !== 'whenever') return null;
   if ((m = who.match(/^an? (nontoken )?creature( you control)? dies$/i))) return { ev: 'dies', repeat: true, nontoken: !!m[1], mine: !!m[2] };
@@ -79,7 +80,7 @@ export function compileSeqB128C(clauses, i, parts, sourceName, compileFn) {
   if (!watch) return null;
   const effects = innerB128C(m[3], sourceName, compileFn, watch.ev);
   if (!effects) return null;
-  const reqs = watch.newTarget ? [{ kind: 'target', bind: 'target0', scope: watch.newTarget, label: watch.newTarget }] : [];
+  const reqs = watch.newTarget ? [{ kind: 'target', bind: 'target0', scope: watch.newTarget, label: watch.newTarget, ...(/other than this creature/.test(watch.newTarget) ? { notSource: true } : {}) }] : [];   // notSource: requirements.js leaves the source itself out
   const { newTarget, ...spec } = watch;
   return { part: { effects: [{ kind: 'b128C-watch', ...spec, effects }], requirements: reqs, unsupported: [] }, consumed: 1 };
 }
@@ -88,7 +89,7 @@ function fits(w, ev, controllerId, game) {
   if (ev?.type !== w.ev) return false;
   switch (w.ev) {
     case 'dies':
-      if (w.cardId) return ev.sourceId === w.cardId;
+      if (w.cardId) return ev.sourceId === w.cardId && (!w.mine || ev.controllerId === controllerId);
       if (!creatureLine(ev.typeLine)) return false;
       if (w.nontoken && ev.token) return false;
       if (w.mine && ev.controllerId !== controllerId) return false;

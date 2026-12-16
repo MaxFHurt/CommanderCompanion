@@ -120,6 +120,7 @@ section('Graceful Reprieve / Adarkar Valkyrie');
 {
   const t = base(); const b = bear(t, 1);
   cast(t, 'When target creature other than this creature dies this turn, return that card to the battlefield under your control.', { target0: b.instanceId });
+  check('Valkyrie: the target may not be the Valkyrie itself (notSource)', comp('When target creature other than this creature dies this turn, return that card to the battlefield under your control.').requirements[0]?.notSource === true);
   kill(t, b); resolveAll(t);
   check('Valkyrie: under the ability\'s controller (player 1)', t.P(0).deck.battlefield.some(c => c.instanceId === b.instanceId) && !t.P(1).deck.battlefield.some(c => c.instanceId === b.instanceId));
 }
@@ -307,6 +308,30 @@ for (const s of [
   check('an opponent\'s graveyard: one trigger (not two: one event per card)', pend(t).length === 1, String(pend(t).length));
   resolveAll(t);
   check('that opponent loses 1', t.P(1).life === opp - 1 && t.P(0).life === 40, `${t.P(0).life} ${t.P(1).life}`);
+}
+
+section('Desperate Measures: only when it dies under YOUR control');
+{
+  const txt = 'Target creature gets +1/-1 until end of turn. When it dies under your control this turn, draw two cards.';
+  check('supported', comp(txt).supported, JSON.stringify(comp(txt).unsupported));
+  check('"When it dies this turn, …" (no control rider) stays by hand', !comp('Target creature gets +3/+0 until end of turn. When it dies this turn, you gain 2 life.').supported);
+  const t = base(); const mine = bear(t, 0, 2, 2); const h0 = t.P(0).deck.hand.length;
+  cast(t, txt, { target0: mine.instanceId }); kill(t, mine); resolveAll(t);
+  check('my creature dies: draw two', t.P(0).deck.hand.length === h0 + 2, `${h0} -> ${t.P(0).deck.hand.length}`);
+  const t2 = base(); const theirs = bear(t2, 1, 2, 2); const h1 = t2.P(0).deck.hand.length;
+  cast(t2, txt, { target0: theirs.instanceId }); kill(t2, theirs); resolveAll(t2);
+  check('their creature dies (under their control): no draw', t2.P(0).deck.hand.length === h1, `${h1} -> ${t2.P(0).deck.hand.length}`);
+}
+
+section('through the real game: Graceful Reprieve');
+{
+  const t = live(); const victim = bear(t, 0, 2, 2);
+  const gr = mk(t, 0, 'hand', { ...SC('Graceful Reprieve', 'Instant', 'When target creature dies this turn, return that card to the battlefield under its owner\'s control.'), mana_cost: '{G}' });
+  const r = t.ctl.dispatch({ type: 'play', instanceId: gr.instanceId }, t.as(0)); check('cast accepted', r.ok, r.error);
+  settleAll(t);
+  check('watching, creature still here', t.P(0).deck.battlefield.some(c => c.instanceId === victim.instanceId) && (t.game.delayedTriggers || []).length === 1);
+  kill(t, victim); settleAll(t);
+  check('it came back to the battlefield', t.P(0).deck.battlefield.some(c => c.instanceId === victim.instanceId) && !t.P(0).deck.graveyard.some(c => c.instanceId === victim.instanceId), `bf=${names(t, 0)} gy=${t.P(0).deck.graveyard.length}`);
 }
 
 section('through the real game: Noxious Assault (blocks) and a counter on each attacker');
