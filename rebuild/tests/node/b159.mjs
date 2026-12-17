@@ -43,6 +43,8 @@ const fire = (t, ev) => {
 };
 // Move a card (dies / leaves) through the engine and let its triggers run.
 const kill = (t, card) => { const evs = []; moveCard(t.game, card.instanceId, 'graveyard', { onEvent: e => evs.push(e) }); for (const e of evs) fire(t, e); };
+import { definitionFor } from '../../src/engine/effects.js';
+const require_def = (t, c) => definitionFor(t.game, c)?.typeLine || '';
 const bf = (t, i) => t.P(i).deck.battlefield, gy = (t, i) => t.P(i).deck.graveyard;
 const cnt = (t, i, name) => bf(t, i).filter(c => t.game.cardDefinitions[c.definitionId]?.name === name).length;
 
@@ -204,6 +206,50 @@ section('Endurance: a player puts their graveyard on the bottom of their library
   check('their library grew by four', t.P(1).deck.remainingLibrary.length === lib1 + 4, `${lib1} -> ${t.P(1).deck.remainingLibrary.length}`);
   check('the cards are at the bottom', t.P(1).deck.remainingLibrary.slice(-4).every(c => /^G\d$/.test(t.game.cardDefinitions[c.definitionId]?.name)));
   check('my graveyard is untouched', gy(t, 0).length === g0);
+}
+
+section("Animist's Awakening: spell mastery untaps the lands it put onto the battlefield");
+{
+  const txt = 'Reveal the top X cards of your library. Put all land cards from among them onto the battlefield tapped and the rest on the bottom of your library in a random order.\nSpell mastery — If there are two or more instant and/or sorcery cards in your graveyard, untap those lands.';
+  const r = comp(txt, "Animist's Awakening"); check('supported', r.supported, JSON.stringify(r.unsupported));
+  for (const [gyCards, untapped] of [[2, true], [1, false]]) {
+    const t = base(); top(t, 0, [SC('Isle', 'Basic Land — Island'), SC('Peak', 'Basic Land — Mountain'), SC('Ponder', 'Sorcery')]);
+    const lib = t.P(0).deck.remainingLibrary; const lands = lib.slice(0, 2).map(c => c.instanceId), rest = [lib[2].instanceId];
+    for (let i = 0; i < gyCards; i++) mk(t, 0, 'graveyard', SC('Spell' + i, i ? 'Instant' : 'Sorcery'));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, X: 3, dig0: { groups: [lands], rest } });
+    const onBf = bf(t, 0).filter(c => lands.includes(c.instanceId));
+    check(`${gyCards} instant/sorcery cards: two lands enter`, onBf.length === 2, String(onBf.length));
+    check(`${gyCards} instant/sorcery cards: lands ${untapped ? 'untapped' : 'tapped'}`, onBf.every(c => !!c.tapped === !untapped), JSON.stringify(onBf.map(c => c.tapped)));
+  }
+}
+
+section('Portal to Phyrexia: the returned creature is also a Phyrexian');
+{
+  const r = comp("Put target creature card from a graveyard onto the battlefield under your control. It's a Phyrexian in addition to its other types.", 'Portal to Phyrexia');
+  check('supported', r.supported, JSON.stringify(r.unsupported));
+  const t = base(); const dead = mk(t, 1, 'graveyard', SC('Dead Elf', 'Creature — Elf Druid', '', { p: 1, t: 1 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: dead.instanceId });
+  const now = bf(t, 0).find(c => c.instanceId === dead.instanceId);
+  check('it enters under my control', !!now);
+  const tl = now && require_def(t, now);
+  check('it is a Phyrexian Elf Druid', /Elf/.test(tl) && /Druid/.test(tl) && /Phyrexian/.test(tl), tl);
+}
+
+section('Triumph of Ferocity / Thickest in the Thicket: the creature with the greatest power (ties count)');
+{
+  const txt = 'Draw a card if you control the creature with the greatest power or tied for the greatest power.';
+  const r = comp(txt, 'Triumph of Ferocity'); check('supported', r.supported, JSON.stringify(r.unsupported));
+  for (const [mine, theirs, draws] of [[3, 2, true], [3, 3, true], [2, 5, false]]) {
+    const t = base(); mk(t, 0, 'battlefield', SC('Mine', 'Creature — Elf', '', { p: mine, t: 3 })); mk(t, 1, 'battlefield', SC('Theirs', 'Creature — Orc', '', { p: theirs, t: 3 }));
+    const h0 = hand(t); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+    check(`my power ${mine} vs ${theirs}: ${draws ? 'draws' : 'no draw'}`, hand(t) === h0 + (draws ? 1 : 0), `${h0} -> ${hand(t)}`);
+  }
+  const t = base(); const h0 = hand(t); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('no creatures at all: no draw', hand(t) === h0);
+  const r2 = comp('Draw two cards if you control the creature with the greatest power or tied for the greatest power.', 'Thickest in the Thicket');
+  const t2 = base(); mk(t2, 0, 'battlefield', SC('Mine', 'Creature — Elf', '', { p: 4, t: 3 })); const g0 = hand(t2);
+  applyEffects(t2.game, t2.P(0).playerId, r2.effects, { sourceId: null });
+  check('Thickest in the Thicket draws two', hand(t2) === g0 + 2, `${g0} -> ${hand(t2)}`);
 }
 
 done();

@@ -14,7 +14,7 @@ const nw = s => (/^\d+$/.test(s) ? Number(s) : NUMW[String(s).toLowerCase()] ?? 
 /** Whole-text reader, called first in compileEffectText. Returns a compiled result, or null. */
 export function wholeB129B(text) {
   let s = String(text || '');
-  if (!/can'?t block|Threshold|you win the game|it'?s not a token|no counters|put that card|up to one target player puts|^if an opponent controls/i.test(s)) return null;
+  if (!/can'?t block|Threshold|you win the game|it'?s not a token|no counters|spell mastery|reveal the top X|put target creature card from a graveyard|put that card|up to one target player puts|^if an opponent controls/i.test(s)) return null;
   const strip = s.replace(/\s*\([^()]*\)/g, '').trim();
   let m;
   // Taunt from the Rampart
@@ -27,6 +27,20 @@ export function wholeB129B(text) {
       const test = { test: 'graveyard-count', min: nw(m[2]) };
       return { effects: [{ kind: 'condition', ...test, negate: true, skip: 1 }, a.effects[0], { kind: 'condition', ...test, skip: 1 }, b.effects[0]], requirements: a.requirements, unsupported: [], supported: true, raw: s, guidedFallbackAvailable: false };
     }
+    return null;
+  }
+  // Animist's Awakening: the lands the dig put onto the battlefield are untapped if spell mastery holds
+  if ((m = strip.match(/^(reveal the top X cards of your library\. put all land cards from among them onto the battlefield tapped and the rest on the bottom of your library in a random order\.)\s*(?:spell mastery\s*[—-]\s*)?if (there are two or more instant and\/or sorcery cards in your graveyard), untap those lands\.?$/i))) {
+    const dig = compileEffectText(m[1], { sourceName: 'x' }), cond = parseCondition(m[2]);
+    if (dig.supported && cond && dig.effects.length === 1 && dig.effects[0].kind === 'dig')
+      return { effects: [dig.effects[0], { kind: 'condition', ...cond, skip: 1 }, { kind: 'b129B-untap-dug' }], requirements: dig.requirements, unsupported: [], supported: true, raw: s, guidedFallbackAvailable: false };
+    return null;
+  }
+  // Portal to Phyrexia: the returned creature is also a Phyrexian
+  if ((m = strip.match(/^(put target creature card from a graveyard onto the battlefield under your control\.)\s*it'?s a (Phyrexian) in addition to its other types\.?$/i))) {
+    const ret = compileEffectText(m[1], { sourceName: 'x' });
+    if (ret.supported && ret.effects.length === 1 && ret.effects[0].kind === 'return-from-graveyard' && ret.effects[0].to === 'battlefield')
+      return { effects: [ret.effects[0], { kind: 'animate', bind: '__lastMade', power: null, toughness: null, addTypes: [], subtypes: ['Phyrexian'], keywords: [], colors: null, expires: null, typeOnly: true, subtypeOnly: true }], requirements: ret.requirements, unsupported: [], supported: true, raw: s, guidedFallbackAvailable: false };
     return null;
   }
   // Vaultborn Tyrant (dies trigger; "it" is the creature that died, a token leaves nothing to copy)
@@ -66,6 +80,8 @@ export function rewriteB129B(text) {
 }
 
 export function parseConditionB129B(t) {
+  // Thickest in the Thicket, Triumph of Ferocity, Summon: Fenrir: some creature with the greatest power is mine (the b114 test counts ties)
+  if (/^you control the creature with the greatest power or tied for the greatest power\.?$/i.test(String(t || '').trim())) return { test: 'b114-greatest-power', each: false, iv: true };
   const m = String(t || '').trim().replace(/\.$/, '').match(/^an opponent controls (\w+) or more (creatures|artifacts|enchantments|lands|planeswalkers)$/i);
   const n = m && nw(m[1]);
   return n ? { test: 'b129B-opp-n', n, filter: m[2].toLowerCase().replace(/s$/, '') } : null;
@@ -132,6 +148,12 @@ export function applyB129B(game, controllerId, effect, bindings, notes, emit) {
       for (let j = ids.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [ids[j], ids[k]] = [ids[k], ids[j]]; }
       for (const id of ids) moveCard(game, id, 'library', { position: 'bottom', onEvent: emit });
       notes.push(`${p.displayName} puts ${ids.length} card${ids.length === 1 ? '' : 's'} from their graveyard on the bottom of their library.`);
+      return true;
+    }
+    case 'b129B-untap-dug': {
+      let n = 0;
+      for (const id of bindings.digMoved || []) { const hit = locateCardInGame(game, id); if (hit?.zone === 'battlefield' && hit.card.tapped) { hit.card.tapped = false; n++; } }
+      notes.push(`${n} land${n === 1 ? '' : 's'} untapped.`);
       return true;
     }
     case 'b129B-win-if': {
