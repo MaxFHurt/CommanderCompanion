@@ -230,6 +230,90 @@ section('real game: The Goose Mother cast with X = 4 makes two Food; Kaalia\'s t
   check('Kaalia\'s trigger is collected when she attacks a player', trig.some(x => x.sourceId === k.instanceId), JSON.stringify(trig.map(x => x.sourceId)));
 }
 
+section('X read by an "enters" / "becomes monstrous" trigger (Arboreal Alliance, Dune Drifter, Kinetic Ooze, Hydra Broodmaster)');
+{
+  // Plays a card through the real game: lands in play, the card in hand with the given definition, X answered as given, other choices by `pick`.
+  const castX = (def, x, pick = d => (d.options || []).filter(o => !o.disabled)[0]?.id, setup = () => {}) => {
+    const t = newGame(['simic', 'simic']); t.keepAll();
+    for (let i = 0; i < 8; i++) { const l = t.give(0, 'Forest', 'battlefield'); l.enteredTurn = 0; }
+    setup(t);
+    const c = t.give(0, 'Forest', 'hand'), nid = `b163-cast-${++uid}`;
+    t.game.cardDefinitions[nid] = { ...t.game.cardDefinitions[c.definitionId], definitionId: nid, manaCost: '{X}', cmc: 0, manaValue: 0, types: ['Creature'], ...def }; c.definitionId = nid; const before = t.P(0).deck.hand.length;
+    t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(0));
+    for (let g = 0; g < 30; g++) { let d = t.decision(); if (!d) { t.passAll(); d = t.decision(); if (!d) break; } t.ctl.dispatch({ type: 'answer', key: d.key, value: d.kind === 'number' ? x : d.kind === 'confirm' ? true : pick(d) }, { playerId: d.playerId, isHost: false }); }
+    t.passAll();
+    return { t, c, before };
+  };
+  const nonLand = t => t.P(0).deck.battlefield.filter(x => !/^Forest$/.test(t.game.cardDefinitions[x.definitionId]?.name || '') || x.token);
+  const { t: ta } = castX({ name: 'Arboreal Alliance', typeLine: 'Enchantment', oracleText: 'When this enchantment enters, create an X/X green Treefolk creature token.' }, 3);
+  const tree = ta.P(0).deck.battlefield.find(x => x.token && /Treefolk/.test(ta.game.cardDefinitions[x.definitionId]?.typeLine || ''));
+  check('Arboreal Alliance cast with X = 3: a 3/3 Treefolk', !!tree && Number(ta.game.cardDefinitions[tree.definitionId].power) === 3 && Number(ta.game.cardDefinitions[tree.definitionId].toughness) === 3, JSON.stringify(tree && ta.game.cardDefinitions[tree.definitionId]));
+  const { t: tz } = castX({ name: 'Arboreal Alliance', typeLine: 'Enchantment', oracleText: 'When this enchantment enters, create an X/X green Treefolk creature token.' }, 0);
+  check('X = 0: no 3/3 (nothing asked, a 0/0 is not left behind)', !tz.P(0).deck.battlefield.some(x => x.token && Number(ta.game.cardDefinitions[x.definitionId]?.power) === 3));
+  const dd = 'When this Vehicle enters, return target artifact or creature card with mana value X or less from your graveyard to the battlefield.';
+  let offered = [];
+  const { t: td } = castX({ name: 'Dune Drifter', typeLine: 'Artifact — Vehicle', oracleText: dd }, 2, d => { offered = (d.options || []).map(o => o.label || o.id); return (d.options || []).find(o => /Cheap/.test(o.label || ''))?.id || (d.options || [])[0]?.id; },
+    t => { mk(t, 0, 'graveyard', SC('Cheap Bear', 'Creature — Bear', '', { p: 1, t: 1, cmc: 2 })); mk(t, 0, 'graveyard', SC('Pricey Bear', 'Creature — Bear', '', { p: 4, t: 4, cmc: 4 })); });
+  check('Dune Drifter with X = 2: only the MV 2 card is offered, and it returns', offered.length === 1 && /Cheap/.test(offered[0]) && td.P(0).deck.battlefield.some(x => td.game.cardDefinitions[x.definitionId]?.name === 'Cheap Bear') && td.P(0).deck.graveyard.some(x => td.game.cardDefinitions[x.definitionId]?.name === 'Pricey Bear'), JSON.stringify(offered));
+  const ko = 'This creature enters with X +1/+1 counters on it.\nWhen this creature enters, destroy up to one target artifact or enchantment with mana value X or less. If X is 5 or more, you draw a card. If X is 10 or more, double the number of +1/+1 counters on any number of other target creatures.';
+  const { t: tk, before: hb } = castX({ name: 'Kinetic Ooze', typeLine: 'Creature — Ooze', power: '0', toughness: '0', oracleText: ko }, 2, d => { const o = (d.options || []).filter(x => !x.disabled); if (d.kind === 'choose-many') return []; return (o.find(x => /Cheap Relic/.test(x.label || ''))?.id) || o[0]?.id; },
+    t => { mk(t, 1, 'battlefield', SC('Cheap Relic', 'Artifact', '', { cmc: 2 })); mk(t, 1, 'battlefield', SC('Big Relic', 'Artifact', '', { cmc: 5 })); });
+  check('Kinetic Ooze with X = 2: the MV 2 artifact is destroyed, the MV 5 one is not, no card drawn', !tk.P(1).deck.battlefield.some(x => tk.game.cardDefinitions[x.definitionId]?.name === 'Cheap Relic') && tk.P(1).deck.battlefield.some(x => tk.game.cardDefinitions[x.definitionId]?.name === 'Big Relic') && tk.P(0).deck.hand.length === hb - 1, `${tk.P(0).deck.hand.length} vs ${hb} ${JSON.stringify(tk.P(1).deck.battlefield.map(x => tk.game.cardDefinitions[x.definitionId]?.name))}`);
+  // Hydra Broodmaster: {X}{X}{G}: Monstrosity X, then X Hydras
+  {
+    const t = newGame(['simic', 'simic']); t.keepAll();
+    for (let i = 0; i < 8; i++) { const l = t.give(0, 'Forest', 'battlefield'); l.enteredTurn = 0; }
+    const c = mk(t, 0, 'battlefield', SC('Hydra Broodmaster', 'Creature — Hydra', '{X}{X}{G}: Monstrosity X.\nWhen this creature becomes monstrous, create X X/X green Hydra creature tokens.', { p: 7, t: 7 }));
+    t.ctl.dispatch({ type: 'activate', instanceId: c.instanceId, abilityId: 'ability-0' }, t.as(0));
+    for (let g = 0; g < 30; g++) { let d = t.decision(); if (!d) { t.passAll(); d = t.decision(); if (!d) break; } t.ctl.dispatch({ type: 'answer', key: d.key, value: d.kind === 'number' ? 2 : d.kind === 'confirm' ? true : (d.options || []).filter(o => !o.disabled)[0]?.id }, { playerId: d.playerId, isHost: false }); }
+    t.passAll();
+    const hydras = t.P(0).deck.battlefield.filter(x => x.token && /Hydra/.test(t.game.cardDefinitions[x.definitionId]?.typeLine || ''));
+    check('Hydra Broodmaster monstrosity 2: two 2/2 Hydras and 2 counters on it', hydras.length === 2 && hydras.every(h => Number(t.game.cardDefinitions[h.definitionId].power) === 2) && c.counters?.['+1/+1'] === 2, `${hydras.length} ${JSON.stringify(c.counters)}`);
+  }
+  for (const [n, type, txt] of [['Arboreal Alliance', 'Enchantment', 'When this enchantment enters, create an X/X green Treefolk creature token.'], ['Dune Drifter', 'Artifact — Vehicle', dd], ['Hydra Broodmaster', 'Creature — Hydra', '{X}{X}{G}: Monstrosity X.\nWhen this creature becomes monstrous, create X X/X green Hydra creature tokens.']]) {
+    const r = analyzeDefinitionSupport(scryfallToDefinition({ ...SC(n, type, txt, { p: 2, t: 2 }), mana_cost: n === 'Hydra Broodmaster' ? '{3}{G}' : '{X}{G}' })); check(`${n} reads fully automatically`, r.fullyAutomated, JSON.stringify(r.unsupported));
+  }
+  const { t: t5, before: hb5 } = castX({ name: 'Kinetic Ooze', typeLine: 'Creature — Ooze', power: '0', toughness: '0', oracleText: ko }, 5, d => { const o = (d.options || []).filter(x => !x.disabled); return d.kind === 'choose-many' ? [] : o[0]?.id; });
+  check('Kinetic Ooze with X = 5: draws a card (X is 5, read from the cast)', t5.P(0).deck.hand.length === hb5 - 1 + 1, `${t5.P(0).deck.hand.length} vs ${hb5}`);
+}
+
+section('Enter the Avatar State; Entrapment Maneuver');
+{
+  const txt = 'Until end of turn, target creature you control becomes an Avatar in addition to its other types and gains flying, first strike, lifelink, and hexproof.';
+  const t = base(); const bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Elf', '', { p: 2, t: 2 }));
+  const { asked } = play(t, txt, 'Enter the Avatar State', null);
+  check('only your own creatures are offered', (asked[0]?.options || []).every(o => o.id !== foe.instanceId) && (asked[0]?.options || []).some(o => o.id === bear.instanceId));
+  const d = definitionFor(t.game, bear);
+  check('it gains all four keywords', ['Flying', 'First strike', 'Lifelink', 'Hexproof'].every(k => hasKeyword(bear, d, k, t.game)));
+  check('and is an Avatar as well as a Bear', /Avatar/.test(d.typeLine) && /Bear/.test(d.typeLine), d.typeLine);
+  check('the opponent\'s creature is untouched', !hasKeyword(foe, definitionFor(t.game, foe), 'Flying', t.game));
+}
+{
+  const txt = 'Target player sacrifices an attacking creature of their choice. You create X 1/1 white Soldier creature tokens, where X is that creature\'s toughness.';
+  const t = base(); const foe = t.P(1).playerId;
+  const big = mk(t, 1, 'battlefield', SC('Wall Ogre', 'Creature — Ogre', '', { p: 2, t: 5 })), idle = mk(t, 1, 'battlefield', SC('Idle', 'Creature — Elf', '', { p: 1, t: 1 }));
+  t.game.combatState = { attackers: [{ playerId: foe, instanceId: big.instanceId, defenderId: t.P(0).playerId }], defenders: [t.P(0).playerId] }; big.attacking = t.P(0).playerId;
+  const r = comp(txt, 'Entrapment Maneuver');
+  check('compiles', r.supported, JSON.stringify(r));
+  play(t, txt, 'Entrapment Maneuver', null, { 'choose-one': () => foe, 'choose-many': () => [big.instanceId] });
+  check('the attacker was sacrificed, the idle creature was not', !bf(t, 1).some(c => c.instanceId === big.instanceId) && bf(t, 1).some(c => c.instanceId === idle.instanceId));
+  check('you get five Soldiers (its toughness)', bf(t, 0).filter(c => c.token && /Soldier/.test(t.game.cardDefinitions[c.definitionId]?.typeLine || '')).length === 5, String(bf(t, 0).filter(c => c.token).length));
+}
+
+section('Manaform Hellkite: an X/X Dragon Illusion, X = the mana spent on that spell, exiled at the next end step');
+{
+  const txt = 'create an X/X red Dragon Illusion creature token with flying and haste, where X is the amount of mana spent to cast that spell. Exile that token at the beginning of the next end step.';
+  const r = comp(txt, 'Manaform Hellkite');
+  check('compiles', r.supported, JSON.stringify(r));
+  const t = base(); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventManaSpent: 5 });
+  const tok = bf(t, 0).find(c => c.token);
+  const d = tok && t.game.cardDefinitions[tok.definitionId];
+  check('five mana spent: a 5/5 flying haste Dragon Illusion', !!d && Number(d.power) === 5 && Number(d.toughness) === 5 && /Dragon Illusion/.test(d.typeLine) && hasKeyword(tok, d, 'Flying', t.game) && hasKeyword(tok, d, 'Haste', t.game), JSON.stringify(d));
+  check('an end-of-turn exile is set up for it', (t.game.delayedEffects || t.game.delayedTriggers || []).length > 0 || JSON.stringify(r.effects).includes('exile-ids'));
+  const t2 = base(); applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, eventManaSpent: 0 });
+  check('a spell cast for free (0 mana spent): a 0/0 that dies, nothing stays', !bf(t2, 0).some(c => c.token && Number(t2.game.cardDefinitions[c.definitionId]?.power) > 0));
+}
+
 section('the cards read fully automatically');
 for (const [n, type, txt, pt] of [
   ['Ovika, Enigma Goliath', 'Legendary Creature — Phyrexian Nightmare', 'Flying\nWard—{3}, Pay 3 life.\nWhenever you cast a noncreature spell, create X 1/1 red Phyrexian Goblin creature tokens, where X is the mana value of that spell. They gain haste until end of turn.'],

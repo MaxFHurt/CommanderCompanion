@@ -173,6 +173,7 @@ export function applyB115B(game, controllerId, effect, bindings, notes, emit) {
         const hit = locateCardInGame(game, id);
         if (!hit || hit.zone !== 'battlefield' || (hit.card.controllerId || hit.player?.playerId) !== pid) continue;
         if (effect.filter && !cardMatchesFilter(game, hit.card, effect.filter)) continue;
+        if (effect.sacrifice) { const sd = definitionFor(game, hit.card); bindings.sacrificedPower = Math.max(0, Number(effectivePower(hit.card, sd, game) || 0)); bindings.sacrificedToughness = Math.max(0, Number(effectiveToughness(hit.card, sd, game) || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); }   // b130C: "the sacrificed creature's toughness" after "sacrifices a creature of their choice" (Entrapment Maneuver)
         moveCard(game, id, effect.to, { onEvent: emit, ...(effect.sacrifice ? { moveReason: 'sacrifice' } : {}) });
         notes.push(`${p?.displayName || 'A player'} ${effect.sacrifice ? 'sacrifices' : effect.to === 'hand' ? 'returns' : 'exiles'} ${nameOf(hit.card)}.`);
         moved++;

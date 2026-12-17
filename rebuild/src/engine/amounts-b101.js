@@ -217,6 +217,7 @@ export function parseAmountB101(phrase) {
   if ((m = p.match(/^(\d+) times (.+)$/))) { const a = parseAmountB101(m[2]); return a == null ? null : { kind: 'b101-math', op: 'times', a, b: Number(m[1]) }; }
   if (/^(?:that spell'?s|its) mana value$/.test(p)) return { kind: 'binding', bind: 'eventManaValue' };
   if (/^the number of instants? and sorcery spells you'?ve cast this turn$/.test(p)) return { kind: 'spells-cast-this-turn', types: ['Instant', 'Sorcery'] };   // b130C: Rionya ("one plus …")
+  if (/^the amount of mana spent to cast that spell$/.test(p)) return { kind: 'binding', bind: 'eventManaSpent' };   // b130C: Manaform Hellkite (the cast event carries it)
   if (/^the mana value of that spell$/.test(p)) return { kind: 'binding', bind: 'eventManaValue' };   // b130C: Ovika
   if (/^the amount of life you gained this turn$/.test(p)) return { kind: 'b116A-life-gained' };   // b130C: Celestine, Blossoming Bogbeast
   // Monstrous Emergence, Close Encounter: the creature chosen (or card revealed) as an additional cost, its power read as it was chosen (ops.js).

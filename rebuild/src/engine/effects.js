@@ -229,6 +229,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
   const fromController = hit.card.controllerId || hit.player?.playerId;
   const wasTapped = !!hit.card.tapped;
   const [card] = hit.array.splice(hit.index, 1);
+  if (from === 'battlefield' && card.castX !== undefined) delete card.castX;   // b130C: the X it was cast with is forgotten when it leaves
   const definition = definitionFor(game, card);
   const owner = ownerFor(game, card, hit.player);
   if (!owner)

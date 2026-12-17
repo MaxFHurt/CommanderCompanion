@@ -20,7 +20,7 @@ const plain = (effects, requirements = []) => ({ effects, requirements, unsuppor
 const KNOWN = new Set((CREATURE_TYPES || []).map(x => String(x).toLowerCase()));
 const mvOf = (game, card) => { const d = definitionFor(game, card); return Number(d?.manaValue ?? d?.cmc ?? 0); };
 
-export const QUICK_B130C = /^(?:put a number of \+1\/\+1 counters equal to |create X tokens that are copies of |put target creature card from a graveyard onto the battlefield under its owner'?s control\.?$|[A-Z][a-z]+s you control have base power and toughness \d+\/\d+ until end of turn\.?$|put an? \+1\/\+1 counter on .+? for each (?:of that spell's colors|color of that spell)\.?$|create half X [A-Za-z]+ tokens, rounded up\.?$|(?:you may )?put an? .+? card from your hand onto the battlefield tapped and attacking that opponent\.?$)/i;
+export const QUICK_B130C = /^(?:put a number of \+1\/\+1 counters equal to |create X tokens that are copies of |put target creature card from a graveyard onto the battlefield under its owner'?s control\.?$|[A-Z][a-z]+s you control have base power and toughness \d+\/\d+ until end of turn\.?$|put an? \+1\/\+1 counter on .+? for each (?:of that spell's colors|color of that spell)\.?$|(?:until end of turn, )?target creature(?: you control)? becomes an? [A-Z][a-z]+ in addition to its other types and gains |create half X [A-Za-z]+ tokens, rounded up\.?$|(?:you may )?put an? .+? card from your hand onto the battlefield tapped and attacking that opponent\.?$)/i;
 
 /** One sentence. */
 export function compileB130C(c, reqCount0 = 0, sourceName = 'This card', compileFn) {
@@ -37,6 +37,14 @@ export function compileB130C(c, reqCount0 = 0, sourceName = 'This card', compile
   if (!reqCount0 && compileFn && (m = t.match(/^put a \+1\/\+1 counter on (.+?) for each (?:of that spell's colors|color of that spell)$/i)) && (m[1] === sourceName || m[1] === String(sourceName).split(',')[0] ) && !/^this /i.test(m[1])) {
     const r = compileFn("Put a +1/+1 counter on this creature for each color of that spell.", { sourceName });
     return ok(r) && r.effects[0]?.kind === 'set-x' && r.effects[0].amount?.kind === 'b101-event-spell-colors' ? { effects: r.effects, requirements: r.requirements } : null;
+  }
+  // Enter the Avatar State: "Until end of turn, target creature you control becomes an Avatar in addition to its other types and gains flying, first strike, lifelink, and hexproof."
+  if (!reqCount0 && compileFn && (m = t.match(/^(?:until end of turn, )?(target creature(?: you control)?) becomes an? ([A-Z][a-z]+) in addition to its other types and gains ([a-z ,]+?)(?: until end of turn)?$/i)) && KNOWN.has(m[2].toLowerCase())) {
+    const a = compileFn(`Until end of turn, ${m[1]} becomes ${/^[AEIOU]/.test(m[2]) ? 'an' : 'a'} ${m[2]} in addition to its other types.`, { sourceName });
+    const b = compileFn(`Until end of turn, ${m[1]} gains ${m[3]}.`, { sourceName });
+    if (!ok(a) || !ok(b) || a.effects.length !== 1 || a.effects[0].kind !== 'animate' || a.requirements.length !== 1 || b.requirements.length !== 1 || a.requirements[0].bind !== b.requirements[0].bind || a.requirements[0].scope !== b.requirements[0].scope
+      || !b.effects.every(e => e.kind === 'grant-keyword' && e.bind === a.requirements[0].bind && e.expires === 'cleanup')) return null;
+    return { effects: [...a.effects, ...b.effects], requirements: a.requirements };
   }
   // Rionya: X copies, counted as the ability resolves.
   if (!reqCount0 && compileFn && (m = t.match(/^create X tokens that are copies of ((?:another )?target creature you control), where X is (.+)$/i))) {
@@ -69,6 +77,12 @@ export function compileB130C(c, reqCount0 = 0, sourceName = 'This card', compile
 export function compileSeqB130C(clauses, i, parts = [], sourceName = 'This card', compileFn) {
   const a = clean(clauses[i]), b = clean(clauses[i + 1]);
   let m, m2;
+  // Entrapment Maneuver: "Target player sacrifices an attacking creature of their choice. You create X … tokens, where X is that creature's toughness."
+  if (compileFn && !parts.some(p => (p.requirements || []).length) && /^target player sacrifices an? (?:attacking )?creature of their choice$/i.test(a) && (m = b.match(/^(.+?), where X is that creature's (power|toughness|mana value)$/i))) {
+    const r = compileFn(`${a}. ${m[1]}, where X is the sacrificed creature's ${m[2]}.`, { sourceName });
+    if (!ok(r) || r.effects[0]?.kind !== 'b115B-chosen-move' || !r.effects[0].sacrifice || r.effects[1]?.kind !== 'set-x') return null;
+    return { part: plain(r.effects, r.requirements), consumed: 2 };
+  }
   // Counterbalance
   if (/^you may reveal the top card of your library$/i.test(a) && /^if you do, counter that spell if it has the same mana value as the revealed card$/i.test(b)) {
     const bind = `cbMay${parts.reduce((n, p) => n + (p.requirements || []).length, 0)}`;
@@ -156,4 +170,14 @@ export function applyB130C(game, controllerId, effect, bindings, notes, emit, ap
     }
     default: return false;
   }
+}
+
+/** "When this enters, … X …" / "When this becomes monstrous, … X …": the X the permanent was cast with (0 if it did not come from a cast) / the monstrosity number.
+ *  Sets bindings.X and returns true when the trigger's own text reads X. */
+export function entryXB130C(game, trigger, bindings) {
+  const ev = trigger.event || {}, text = String(trigger.effectText || trigger.abilityText || '');
+  if (!/\bX\b/.test(text) || /\bwhere X is\b|\{X\}|\bX can't\b/i.test(text) || ev.sourceId !== trigger.sourceId) return false;
+  if (ev.type === 'enters-battlefield') { bindings.X = Math.max(0, Number(locateCardInGame(game, trigger.sourceId)?.card?.castX || 0)); return true; }
+  if (ev.type === 'becomes-monstrous') { bindings.X = Math.max(0, Number(ev.amount || 0)); return true; }
+  return false;
 }
