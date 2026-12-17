@@ -321,6 +321,10 @@ section('batch 22 review');
     applyEffects(t3.game, t3.P(0).playerId, sg.effects, { sourceId: null });
     check('Sea Gate Restoration: draws cards in hand plus one', sg.supported && t3.P(0).deck.hand.length === before * 2 + 1, `${before} -> ${t3.P(0).deck.hand.length}`); }
   check('Reyhan: "if it had counters on it, … that many on target creature" does not check the target', !comp('if it had one or more +1/+1 counters on it, you may put that many +1/+1 counters on target creature.').effects.some(e => e.test === 'b113-ref-counters' && e.bind === 'target0'));
+  check('Ral Zarek: "tap target permanent, then untap another target permanent" stays by hand (one bind for two targets)', !comp('Tap target permanent, then untap another target permanent.').supported);
+  check('Halsin: "becomes a green Bear creature with base power and toughness 4/4 in addition …" stays by hand', !comp('Until end of turn, target token you control becomes a green Bear creature with base power and toughness 4/4 in addition to its other colors and types.').supported);
+  check('Serpentine Ambush still reads', comp('Until end of turn, target creature becomes a blue Serpent with base power and toughness 5/5.').supported);
+  check('two different targets still read', comp('Tap target creature. Untap target land.').supported);
 }
 
 done();

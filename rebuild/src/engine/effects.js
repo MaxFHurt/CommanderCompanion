@@ -3781,7 +3781,11 @@ export function compileEffectText(text, opts = {}) {
     if (COMPILE_DEPTH === 0 && hit.supported && (
       (/\bdeals damage equal to its power to (?:another )?target\b/i.test(String(text)) && hit.effects.some(e => e.kind === 'damage' && e.bind === 'target0') && hit.effects.some(e => e.kind === 'set-x' && e.amount?.kind === 'bound-power' && e.amount?.bind === 'target0'))
       || (/\bcounters? on [^.]* if its power is less than\b/i.test(String(text)) && hit.effects.every(e => e.kind === 'counter'))
-      || (/\bif it had [^.]*counters? on it\b/i.test(String(text)) && hit.effects.some(e => e.kind === 'condition' && e.test === 'b113-ref-counters' && /^target\d+$/.test(String(e.bind || ''))))))
+      || (/\bif it had [^.]*counters? on it\b/i.test(String(text)) && hit.effects.some(e => e.kind === 'condition' && e.test === 'b113-ref-counters' && /^target\d+$/.test(String(e.bind || ''))))
+      // two target requirements sharing one bind (Ral Zarek "tap target permanent, then untap another target permanent" untapped the same one;
+      // Knockout Maneuver, Signature Slam, Diaochan, Cracked Earth Technique); an animate whose keywords swallowed "base power and toughness" (Halsin)
+      || (() => { const b = (hit.requirements || []).filter(r => r.kind === 'target' && r.bind).map(r => r.bind); return new Set(b).size < b.length; })()
+      || hit.effects.some(e => e.kind === 'animate' && (e.keywords || []).some(k => /\b(?:base power|toughness)\b/i.test(String(k))))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 21 review: "a +1/+1 counter on that creature and a lifelink counter on this creature" / "… on it if it's a creature and a loyalty
     // counter on it if it's a planeswalker" (Forge of Heroes) kept only the first half; a draw/life/damage amount that was not understood
