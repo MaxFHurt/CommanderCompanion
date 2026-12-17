@@ -2,8 +2,9 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(23);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, definitionFor } from '../../src/engine/effects.js';
 import { specialRows } from '../../src/game/legal.js';
+import { effectivePower, cardHasKeyword as hasKw } from '../../src/engine/combat.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 
@@ -137,6 +138,61 @@ section('Aveline de Grandpré: that many counters on the creature that dealt the
   check('the damaging creature (not Aveline) gets 3 counters', dt.counters?.['+1/+1'] === 3 && !av.counters?.['+1/+1'], JSON.stringify([dt.counters, av.counters]));
   const none = (queueTriggers(t.game, ev(plain1)) || []).filter(x => (x.sourceId || x.card?.instanceId) === av.instanceId).length;
   check('a creature without deathtouch does not fire it', none === 0);
+}
+
+section('Lita / Mu Yanling: named Vehicle token with a keyword and crew');
+{
+  const r = comp('Create a 5/5 colorless Vehicle artifact token named Zeppelin with flying and crew 3.', 'Lita, Mechanical Engineer');
+  check('supported', r.supported && !r.unsupported.length, JSON.stringify(r));
+  const t = base(); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const v = bf(t, 0).find(c => /Zeppelin/.test(String(c.definitionId))), d = v && t.game.cardDefinitions[v.definitionId];
+  check('5/5 flying Zeppelin Vehicle with crew 3', !!d && d.name === 'Zeppelin' && d.power === 5 && d.toughness === 5 && /Vehicle/.test(d.typeLine) && !/Creature/.test(d.typeLine) && /Flying/i.test((d.keywords || []).join()) && /Crew 3/.test(d.oracleText), JSON.stringify(d));
+}
+
+section('Sight of the Scalelords / Resistance Reunited: sets chosen by toughness and equipment');
+{
+  const r = comp('Creatures you control with toughness 4 or greater get +2/+2 and gain vigilance until end of turn.', 'Sight of the Scalelords');
+  check('supported', r.supported && !r.unsupported.length && r.effects.length === 2, JSON.stringify(r));
+  const t = base(); const big = mk(t, 0, 'battlefield', SC('Big', 'Creature — Wall', '', { p: 0, t: 4 })), small = mk(t, 0, 'battlefield', SC('Small', 'Creature — Bear', '', { p: 2, t: 3 })), theirs = mk(t, 1, 'battlefield', SC('Theirs', 'Creature — Wall', '', { p: 0, t: 5 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const pt = c => (c.temporaryEffects || []).filter(e => e.kind === 'pt' || e.kind === 'pump').length + (c.temporaryEffects || []).filter(e => e.kind === 'keyword').length;
+  check('only my toughness-4 creature is pumped and gains vigilance', pt(big) === 2 && pt(small) === 0 && pt(theirs) === 0, JSON.stringify([big.temporaryEffects, small.temporaryEffects, theirs.temporaryEffects]));
+  const e = comp('Equipped creatures you control gain indestructible until end of turn.');
+  const t2 = base(); const a = mk(t2, 0, 'battlefield', SC('Armed', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t2, 0, 'battlefield', SC('Bare', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const eq = mk(t2, 0, 'battlefield', SC('Sword', 'Artifact — Equipment')); eq.attachedTo = a.instanceId;
+  applyEffects(t2.game, t2.P(0).playerId, e.effects, { sourceId: null });
+  check('only the equipped creature gains indestructible', (a.temporaryEffects || []).some(x => x.keyword === 'indestructible') && !(b.temporaryEffects || []).length, JSON.stringify([a.temporaryEffects, b.temporaryEffects]));
+}
+
+section('Werewolf Pack Leader: base 5/3, trample, Werewolf until end of turn');
+{
+  const r = comp('Until end of turn, this creature has base power and toughness 5/3, gains trample, and is a Werewolf.', 'Werewolf Pack Leader');
+  check('supported', r.supported && r.effects[0]?.kind === 'animate' && r.effects[0].bind === 'sourceId', JSON.stringify(r.effects));
+  const t = base(); const w = mk(t, 0, 'battlefield', SC('Werewolf Pack Leader', 'Creature — Human Werewolf', '', { p: 3, t: 3 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: w.instanceId });
+  const dw = definitionFor(t.game, w); check('it is 5/3 with trample, still a Human Werewolf', effectivePower(w, dw, t.game) === 5 && hasKw(w, dw, 'trample') && /Werewolf/.test(dw.typeLine));
+  check('"is a Werewolf" does not appear for another card name wording', !comp('Until end of turn, this creature has base power and toughness 5/3, gains trample, and is a Goblinoid.').supported);
+}
+
+section('Yorvo: another counter only when the entering creature has more power');
+{
+  const r = comp("Then if that creature's power is greater than Yorvo's power, put another +1/+1 counter on Yorvo.", 'Yorvo, Lord of Garenbrig');
+  check('supported', r.supported && r.effects[0]?.kind === 'b133A-power-more-counter', JSON.stringify(r.effects));
+  for (const [pw, extra] of [[7, 1], [4, 0], [5, 0]]) {
+    const t = base(); const y = mk(t, 0, 'battlefield', SC('Yorvo, Lord of Garenbrig', 'Legendary Creature — Giant Noble', '', { p: 0, t: 0 })); y.counters = { '+1/+1': 5 };
+    const n = mk(t, 0, 'battlefield', SC('Newcomer', 'Creature — Elf', '', { p: pw, t: 2 }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: y.instanceId, eventCard: n.instanceId });
+    check(`power ${pw} vs Yorvo 5: ${extra ? 'one more counter' : 'no counter'}`, (y.counters['+1/+1'] || 0) === 5 + extra);
+  }
+}
+
+section("Krydle of Baldur's Gate: the damaged player loses and mills, you gain and scry");
+{
+  const r = comp('That player loses 1 life and mills a card, then you gain 1 life and scry 1.', "Krydle of Baldur's Gate");
+  check('supported with a scry for you', r.supported && !r.unsupported.length && r.requirements.length === 1 && r.requirements[0].kind === 'scry', JSON.stringify(r));
+  const t = base(); const me = t.P(0), opp = t.P(1); const l0 = me.life, o0 = opp.life, g0 = opp.deck.graveyard.length, mg0 = me.deck.graveyard.length;
+  applyEffects(t.game, me.playerId, r.effects, { sourceId: null, eventPlayer: opp.playerId, scry0: { top: me.deck.remainingLibrary.slice(0, 1).map(c => c.instanceId), bottom: [] } });
+  check('opponent -1 life and mills one; I gain 1 and mill nothing', opp.life === o0 - 1 && opp.deck.graveyard.length === g0 + 1 && me.life === l0 + 1 && me.deck.graveyard.length === mg0, `${opp.life - o0} ${opp.deck.graveyard.length - g0} ${me.life - l0} ${me.deck.graveyard.length - mg0}`);
 }
 
 done();
