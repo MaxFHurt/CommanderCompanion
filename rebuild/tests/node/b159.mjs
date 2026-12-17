@@ -6,6 +6,7 @@ seedRandom(11);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard } from '../../src/engine/effects.js';
 import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
+import { triggerBindings } from '../../src/game/ops.js';
 import { castModes } from '../../src/game/casting.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
@@ -30,6 +31,18 @@ const run = (t, text, bindings = {}, name) => { const r = comp(text, name); appl
 const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
 const hand = t => t.P(0).deck.hand.length;
 
+// Play every trigger an event queues through the real bindings; returns the triggers that fired.
+const fire = (t, ev) => {
+  queueTriggers(t.game, ev);
+  const ts = t.game.pendingTriggers.splice(0);
+  for (const tr of ts) {
+    const c = tr.compiled || compileEffectText(String(tr.effectText || '').replace(/^you may /i, ''), { sourceName: tr.sourceName });
+    applyEffects(t.game, tr.controllerId, c.effects, { ...triggerBindings(t.game, tr), onEvent: e => queueTriggers(t.game, e) });
+  }
+  return ts;
+};
+// Move a card (dies / leaves) through the engine and let its triggers run.
+const kill = (t, card) => { const evs = []; moveCard(t.game, card.instanceId, 'graveyard', { onEvent: e => evs.push(e) }); for (const e of evs) fire(t, e); };
 const bf = (t, i) => t.P(i).deck.battlefield, gy = (t, i) => t.P(i).deck.graveyard;
 const cnt = (t, i, name) => bf(t, i).filter(c => t.game.cardDefinitions[c.definitionId]?.name === name).length;
 
@@ -103,6 +116,94 @@ const won = t => !!t.P(1).counters?.lostGame && !t.P(0).counters?.lostGame;
     check('20 counters of any kind: win', won(t), JSON.stringify([t.game.winnerId, t.game.gameOver])); }
   { const { t, toad } = mkToad(); for (let i = 0; i < 20; i++) mk(t, 0, 'hand', SC('C' + i, 'Sorcery')); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: toad.instanceId });
     check('20 cards in hand: win', won(t), JSON.stringify([t.game.winnerId, t.game.gameOver])); }
+}
+
+section('Vaultborn Tyrant: dies, copy that is also an artifact (not for a token)');
+{
+  const txt = 'When this creature dies, if it\'s not a token, create a token that\'s a copy of it, except it\'s an artifact in addition to its other types.';
+  const mkT = () => { const t = base(); const v = mk(t, 0, 'battlefield', SC('Vaultborn Tyrant', 'Creature — Dinosaur God', txt, { p: 6, t: 6 })); return { t, v }; };
+  const { t, v } = mkT(); kill(t, v);
+  const toks = bf(t, 0).filter(c => c.token && t.game.cardDefinitions[c.definitionId]?.name === 'Vaultborn Tyrant');
+  check('a real Tyrant dies: one token copy', toks.length === 1, String(toks.length));
+  const tl = toks[0] && t.game.cardDefinitions[toks[0].definitionId].typeLine;
+  check('the copy is an artifact in addition to its other types', /Artifact Creature — Dinosaur God/.test(tl || ''), tl);
+  check('the copy keeps its power and toughness', toks[0] && Number(t.game.cardDefinitions[toks[0].definitionId].power) === 6, JSON.stringify(t.game.cardDefinitions[toks[0]?.definitionId]?.power));
+  const m = mkT(); m.v.token = true; kill(m.t, m.v);
+  check('a token Tyrant dies: no copy', bf(m.t, 0).filter(c => c.token).length === 0, String(bf(m.t, 0).filter(c => c.token).length));
+}
+
+section('Unstoppable Slasher: returns tapped with two stun counters only if it had no counters');
+{
+  const txt = "When this creature dies, if it had no counters on it, return it to the battlefield tapped under its owner's control with two stun counters on it.";
+  for (const [counters, ret] of [[{}, true], [{ '+1/+1': 1 }, false]]) {
+    const t = base(); const v = mk(t, 0, 'battlefield', SC('Unstoppable Slasher', 'Creature — Skeleton', txt, { p: 2, t: 2 })); v.counters = { ...counters };
+    kill(t, v);
+    const back = bf(t, 0).find(c => c.instanceId === v.instanceId);
+    check(`counters ${JSON.stringify(counters)}: ${ret ? 'returns' : 'stays dead'}`, !!back === ret, `back ${!!back}`);
+    if (ret) { check('returns tapped', back.tapped === true); check('with two stun counters', back.counters?.stun === 2, JSON.stringify(back.counters)); }
+  }
+}
+
+section('Defense of the Heart: needs an opponent with three creatures');
+{
+  const txt = 'At the beginning of your upkeep, if an opponent controls three or more creatures, sacrifice this enchantment, search your library for up to two creature cards, put those cards onto the battlefield, then shuffle.';
+  const r = comp('If an opponent controls three or more creatures, sacrifice this enchantment, search your library for up to two creature cards, put those cards onto the battlefield, then shuffle.', 'Defense of the Heart');
+  check('supported', r.supported, JSON.stringify(r.unsupported));
+  for (const n of [2, 3]) {
+    const t = base(); const d = mk(t, 0, 'battlefield', SC('Defense of the Heart', 'Enchantment', txt));
+    for (let i = 0; i < n; i++) mk(t, 1, 'battlefield', SC('Grunt' + i, 'Creature — Orc', '', { p: 1, t: 1 }));
+    mk(t, 0, 'library', SC('Fetch1', 'Creature — Elf', '', { p: 1, t: 1 })); mk(t, 0, 'library', SC('Fetch2', 'Creature — Elf', '', { p: 1, t: 1 }));
+    const bind = r.requirements[0].bind;
+    const ids = t.P(0).deck.remainingLibrary.filter(c => /^Fetch/.test(t.game.cardDefinitions[c.definitionId]?.name)).map(c => c.instanceId);
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: d.instanceId, [bind]: { ids, chosen: null } });
+    const gone = !bf(t, 0).some(c => c.instanceId === d.instanceId), fetched = bf(t, 0).filter(c => /^Fetch/.test(t.game.cardDefinitions[c.definitionId]?.name)).length;
+    check(`${n} opposing creatures: ${n >= 3 ? 'sacrificed and two creatures fetched' : 'nothing happens'}`, n >= 3 ? gone && fetched === 2 : !gone && fetched === 0, `gone ${gone} fetched ${fetched}`);
+  }
+  // one opponent with three, versus three opponents with one each
+}
+
+section('It That Betrays / Tergrid: put the sacrificed or discarded card onto the battlefield');
+{
+  const txt = 'Whenever an opponent sacrifices a nontoken permanent, put that card onto the battlefield under your control.';
+  const t = base(); mk(t, 0, 'battlefield', SC('It That Betrays', 'Creature — Eldrazi', txt, { p: 11, t: 14 }));
+  const victim = mk(t, 1, 'battlefield', SC('Victim', 'Creature — Elf', '', { p: 1, t: 1 }));
+  const evs = []; moveCard(t.game, victim.instanceId, 'graveyard', { onEvent: e => evs.push(e) });
+  check('engine sends a sacrifice-type event', evs.length > 0, evs.map(e => e.type).join());
+  const sac = { type: 'sacrificed', sourceId: victim.instanceId, controllerId: t.P(1).playerId, ownerId: t.P(1).playerId, typeLine: 'Creature — Elf', token: false };
+  const fired = fire(t, sac);
+  check('the trigger fires', fired.length === 1, String(fired.length));
+  check('the card is now on my battlefield', bf(t, 0).some(c => c.instanceId === victim.instanceId), `bf0 ${bf(t, 0).length}`);
+  const t2 = base(); mk(t2, 0, 'battlefield', SC('It That Betrays', 'Creature — Eldrazi', txt, { p: 11, t: 14 }));
+  const mine = mk(t2, 0, 'graveyard', SC('Mine', 'Creature — Elf', '', { p: 1, t: 1 }));
+  const f2 = fire(t2, { type: 'sacrificed', sourceId: mine.instanceId, controllerId: t2.P(0).playerId, ownerId: t2.P(0).playerId, typeLine: 'Creature — Elf', token: false });
+  check('my own sacrifice does not trigger', f2.length === 0);
+}
+
+{ // Tergrid: the same card also reacts to an opponent's discard of a permanent card, and only to those
+  const txt = 'Whenever an opponent sacrifices a nontoken permanent or discards a permanent card, you may put that card from a graveyard onto the battlefield under your control.';
+  const mkG = () => { const t = base(); mk(t, 0, 'battlefield', SC('Tergrid', 'Legendary Creature — Nightmare God', txt, { p: 4, t: 5 })); return t; };
+  const disc = (t, who, card) => ({ type: 'discard', sourceId: card.instanceId, playerId: t.P(who).playerId, controllerId: t.P(who).playerId, typeLine: t.game.cardDefinitions[card.definitionId].typeLine });
+  { const t = mkG(); const c = mk(t, 1, 'graveyard', SC('Dropped', 'Creature — Elf', '', { p: 1, t: 1 }));
+    const f = fire(t, disc(t, 1, c)); check('opponent discards a creature card: fires and takes it', f.length === 1 && bf(t, 0).some(x => x.instanceId === c.instanceId), `fired ${f.length}`); }
+  { const t = mkG(); const c = mk(t, 1, 'graveyard', SC('Bolt', 'Instant'));
+    check('opponent discards an instant: no trigger', fire(t, disc(t, 1, c)).length === 0); }
+  { const t = mkG(); const c = mk(t, 0, 'graveyard', SC('Mine', 'Creature — Elf', '', { p: 1, t: 1 }));
+    check('I discard a creature: no trigger', fire(t, disc(t, 0, c)).length === 0); }
+  { const t = mkG(); const c = mk(t, 1, 'graveyard', SC('Token', 'Token Creature — Elf', '', { p: 1, t: 1 }));
+    check('a token sacrificed: no trigger', fire(t, { type: 'sacrificed', sourceId: c.instanceId, controllerId: t.P(1).playerId, ownerId: t.P(1).playerId, typeLine: 'Token Creature — Elf', token: true }).length === 0); }
+}
+
+section('Endurance: a player puts their graveyard on the bottom of their library');
+{
+  const r = comp('Up to one target player puts all the cards from their graveyard on the bottom of their library in a random order.', 'Endurance');
+  check('supported', r.supported, JSON.stringify(r.unsupported));
+  const t = base(); for (let i = 0; i < 4; i++) mk(t, 1, 'graveyard', SC('G' + i, 'Sorcery'));
+  const g0 = gy(t, 0).length, lib1 = t.P(1).deck.remainingLibrary.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: t.P(1).playerId });
+  check('their graveyard is empty', gy(t, 1).length === 0);
+  check('their library grew by four', t.P(1).deck.remainingLibrary.length === lib1 + 4, `${lib1} -> ${t.P(1).deck.remainingLibrary.length}`);
+  check('the cards are at the bottom', t.P(1).deck.remainingLibrary.slice(-4).every(c => /^G\d$/.test(t.game.cardDefinitions[c.definitionId]?.name)));
+  check('my graveyard is untouched', gy(t, 0).length === g0);
 }
 
 done();

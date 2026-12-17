@@ -6,7 +6,7 @@
 //   - Stitch Together: "Return target creature card from your graveyard to your hand. Threshold - Return that card from your graveyard to
 //     the battlefield instead if there are seven or more cards in your graveyard."
 //   - Twenty-Toed Toad: "you win the game if there are twenty or more counters on it or you have twenty or more cards in hand."
-import { compileEffectText, locateCardInGame, cardMatchesFilter, applyEffects, numberFromText } from './effects.js';
+import { compileEffectText, locateCardInGame, cardMatchesFilter, applyEffects, parseCondition, definitionFor, moveCard, makeTokenB116B } from './effects.js';
 
 const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twenty: 20 };
 const nw = s => (/^\d+$/.test(s) ? Number(s) : NUMW[String(s).toLowerCase()] ?? null);
@@ -14,7 +14,7 @@ const nw = s => (/^\d+$/.test(s) ? Number(s) : NUMW[String(s).toLowerCase()] ?? 
 /** Whole-text reader, called first in compileEffectText. Returns a compiled result, or null. */
 export function wholeB129B(text) {
   let s = String(text || '');
-  if (!/can'?t block|Threshold|you win the game/i.test(s)) return null;
+  if (!/can'?t block|Threshold|you win the game|it'?s not a token|no counters|put that card|up to one target player puts|^if an opponent controls/i.test(s)) return null;
   const strip = s.replace(/\s*\([^()]*\)/g, '').trim();
   let m;
   // Taunt from the Rampart
@@ -26,6 +26,27 @@ export function wholeB129B(text) {
     if (a.supported && b.supported && a.effects.length === 1 && b.effects.length === 1 && a.requirements.length === 1 && b.requirements.length === 1 && a.effects[0].bind === b.effects[0].bind) {
       const test = { test: 'graveyard-count', min: nw(m[2]) };
       return { effects: [{ kind: 'condition', ...test, negate: true, skip: 1 }, a.effects[0], { kind: 'condition', ...test, skip: 1 }, b.effects[0]], requirements: a.requirements, unsupported: [], supported: true, raw: s, guidedFallbackAvailable: false };
+    }
+    return null;
+  }
+  // Vaultborn Tyrant (dies trigger; "it" is the creature that died, a token leaves nothing to copy)
+  if (/^if it'?s not a token, create a token that'?s a copy of it, except it'?s an artifact in addition to its other types\.?$/i.test(strip))
+    return { effects: [{ kind: 'b129B-copy-dead', addType: 'Artifact' }], requirements: [], unsupported: [], supported: true, raw: s, guidedFallbackAvailable: false };
+  // Unstoppable Slasher (last-known counters of the creature that died)
+  if (/^if it had no counters on it, return it to the battlefield tapped under its owner'?s control with two stun counters on it\.?$/i.test(strip))
+    return { effects: [{ kind: 'b129B-return-self-stun' }], requirements: [], unsupported: [], supported: true, raw: s, guidedFallbackAvailable: false };
+  // It That Betrays, Tergrid: the card an opponent sacrificed or discarded, now in a graveyard
+  if (/^(?:you may )?put that card (?:from a graveyard )?onto the battlefield under your control\.?$/i.test(strip))
+    return { effects: [{ kind: 'b129B-take-event-card' }], requirements: [], unsupported: [], supported: true, raw: s, guidedFallbackAvailable: false };
+  // Endurance
+  if (/^up to one target player puts all the cards from their graveyard on the bottom of their library in a random order\.?$/i.test(strip))
+    return { effects: [{ kind: 'b129B-gy-bottom', playerBind: 'player0' }], requirements: [{ kind: 'player', bind: 'player0', scope: 'player', label: 'target player' }], unsupported: [], supported: true, raw: s, guidedFallbackAvailable: false };
+  // Defense of the Heart: "If <condition>, sacrifice this enchantment, search ..." (the condition covers both halves)
+  if ((m = strip.match(/^if (an opponent controls .+?), sacrifice (this \w+), (search your library .+)$/i))) {
+    const cond = parseCondition(m[1]), rest = compileEffectText(m[3].charAt(0).toUpperCase() + m[3].slice(1), { sourceName: 'x' });
+    if (cond && rest.supported && !rest.unsupported.length) {
+      const body = [{ kind: 'sacrifice', bind: 'sourceId' }, ...rest.effects];
+      return { effects: [{ kind: 'condition', ...cond, skip: body.length }, ...body], requirements: rest.requirements, unsupported: [], supported: true, raw: s, guidedFallbackAvailable: false };
     }
     return null;
   }
@@ -44,6 +65,16 @@ export function rewriteB129B(text) {
   return t !== s ? t : null;
 }
 
+export function parseConditionB129B(t) {
+  const m = String(t || '').trim().replace(/\.$/, '').match(/^an opponent controls (\w+) or more (creatures|artifacts|enchantments|lands|planeswalkers)$/i);
+  const n = m && nw(m[1]);
+  return n ? { test: 'b129B-opp-n', n, filter: m[2].toLowerCase().replace(/s$/, '') } : null;
+}
+export function conditionHoldsB129B(game, controllerId, effect) {
+  if (effect.test !== 'b129B-opp-n') return undefined;
+  return (game.players || []).some(p => !p.eliminated && p.playerId !== controllerId && (p.deck?.battlefield || []).filter(c => cardMatchesFilter(game, c, effect.filter)).length >= effect.n);
+}
+
 export function applyB129B(game, controllerId, effect, bindings, notes, emit) {
   switch (effect.kind) {
     case 'b129B-cant-block-next': {
@@ -56,6 +87,51 @@ export function applyB129B(game, controllerId, effect, bindings, notes, emit) {
         }
       }
       notes.push(`${n} creature${n === 1 ? '' : 's'} can't block until your next turn.`);
+      return true;
+    }
+    case 'b129B-copy-dead': {
+      const hit = locateCardInGame(game, bindings.eventCard || bindings.sourceId);
+      if (!hit || hit.card.token) { notes.push('There is no card to copy.'); bindings.__notDone = true; return true; }
+      const d = definitionFor(game, hit.card), controller = (game.players || []).find(p => p.playerId === controllerId);
+      const tl = effect.addType && !new RegExp(`\\b${effect.addType}\\b`).test(String(d?.typeLine || '').split('—')[0]) ? String(d?.typeLine || '').replace(/^((?:Legendary |Basic |Snow )*)/, `$1${effect.addType} `) : d?.typeLine;
+      const token = makeTokenB116B(game, controller, { name: d?.name || 'Copy', typeLine: `Token ${String(tl || '').replace(/^Token /, '')}`, oracleText: d?.oracleText || '', power: d?.power, toughness: d?.toughness, keywords: d?.keywords || [], colors: d?.colors || [] }, 0);
+      controller.deck.battlefield.push(token);
+      bindings.lastCreated = [...(bindings.lastCreated || []), token.instanceId];
+      emit({ type: 'token-created', sourceId: token.instanceId, definitionId: token.definitionId, controllerId });
+      emit({ type: 'enters-battlefield', sourceId: token.instanceId, definitionId: token.definitionId, controllerId, typeLine: definitionFor(game, token)?.typeLine || '', token: true });
+      notes.push(`${controller.displayName} creates a token copy of ${d?.name || 'it'}.`);
+      bindings.__notDone = false;
+      return true;
+    }
+    case 'b129B-return-self-stun': {
+      const id = bindings.eventCard || bindings.sourceId, last = bindings.eventLast;
+      if (!last) { notes.push('The creature\u2019s last-known counters are not available.'); return true; }
+      if (Object.values(last.counters || {}).some(v => Number(v) > 0)) { notes.push('It had counters on it, so it does not return.'); return true; }
+      const hit = locateCardInGame(game, id);
+      if (!hit || hit.zone !== 'graveyard') { notes.push('The card is no longer in the graveyard, so it does not return.'); return true; }
+      const moved = moveCard(game, hit.card.instanceId, 'battlefield', { controllerId: hit.card.ownerId, onEvent: emit });
+      moved.card.tapped = true;
+      moved.card.counters = { ...(moved.card.counters || {}), stun: Number(moved.card.counters?.stun || 0) + 2 };
+      notes.push(`${definitionFor(game, moved.card)?.name || 'It'} returns to the battlefield tapped with two stun counters.`);
+      return true;
+    }
+    case 'b129B-take-event-card': {
+      const id = bindings.eventCard;
+      const hit = id ? locateCardInGame(game, id) : null;
+      if (!hit || hit.zone !== 'graveyard') { notes.push('That card is not in a graveyard.'); bindings.__notDone = true; return true; }
+      moveCard(game, hit.card.instanceId, 'battlefield', { controllerId, onEvent: emit });
+      notes.push(`${definitionFor(game, hit.card)?.name || 'The card'} enters the battlefield under your control.`);
+      bindings.__notDone = false;
+      return true;
+    }
+    case 'b129B-gy-bottom': {
+      const pid = bindings[effect.playerBind] || null;
+      const p = (game.players || []).find(q => q.playerId === pid);
+      if (!p) { notes.push('No player was chosen.'); return true; }
+      const ids = (p.deck?.graveyard || []).map(c => c.instanceId);
+      for (let j = ids.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [ids[j], ids[k]] = [ids[k], ids[j]]; }
+      for (const id of ids) moveCard(game, id, 'library', { position: 'bottom', onEvent: emit });
+      notes.push(`${p.displayName} puts ${ids.length} card${ids.length === 1 ? '' : 's'} from their graveyard on the bottom of their library.`);
       return true;
     }
     case 'b129B-win-if': {
