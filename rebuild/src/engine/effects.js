@@ -42,6 +42,7 @@ import { QUICK_B129A, compileB129A, compileSeqB129A, parseConditionB129A, condit
 import { QUICK_B129C, compileB129C, compileSeqB129C, applyB129C, parseConditionB129C, conditionHoldsB129C } from './effects-b129C.js';   // b129C
 import { QUICK_B124A, compileB124A, compileSeqB124A, applyB124A, amountB124A } from './effects-b124A.js';   // b124A
 import { QUICK_B123A, compileB123A, compileSeqB123A, applyB123A } from './effects-b123A.js';   // b123A
+import { QUICK_B130B, compileB130B, QUICK_NUM_B130B, compileNumB130B, parseConditionB130B, conditionHoldsB130B } from './effects-b130B.js';   // b130B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB119A, applyHandBottomB119A } from './effects-b119A.js';   // b119A: batch 9 wordings
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
@@ -1420,7 +1421,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const ids = [];
       for (const p of players)
         for (const c of [...(p.deck?.battlefield || [])])
-          if (cardMatchesFilter(game, c, effect.filter || 'permanent') && zoneEachExtra(game, c, effect, bindings, amount))
+          if (cardMatchesFilter(game, c, effect.xFilter ? String(effect.filter).replace(/(>=|<=)X$/, `$1${Math.max(0, Number(bindings.X) || 0)}`) : (effect.filter || 'permanent')) && zoneEachExtra(game, c, effect, bindings, amount))   /* b130B: the chosen number */
             ids.push(c.instanceId);
       for (const id of ids) {
         const hit = locateCardInGame(game, id);
@@ -2100,7 +2101,7 @@ export function parseCondition(text) {
   if ((m = t.match(/^you have exactly (\w+) cards in (?:your )?hand$/i))) return { test: 'hand-exact', n: counts[m[1].toLowerCase()] ?? numberFromText(m[1]) ?? Number(m[1]) };
   if ((m = t.match(/^you gained (?:life|(\w+) or more life) this turn$/i))) return { test: 'gained-life', min: m[1] ? (counts[m[1].toLowerCase()] ?? Number(m[1])) : 1 };
   if ((m = t.match(/^(an opponent|that player) controls more (creatures|lands|artifacts|enchantments) than you$/i))) return { test: 'more-than-you', who: /that/i.test(m[1]) ? 'event' : 'any', filter: m[2].replace(/s$/, '').toLowerCase() };
-  return parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t) || parseConditionB126C(t) || parseConditionB129A(t) || parseConditionB129B(t) || parseConditionB129C(t);   // b116C; b126C; b129A; b129B; b129C
+  return parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t) || parseConditionB126C(t) || parseConditionB129A(t) || parseConditionB129B(t) || parseConditionB129C(t) || parseConditionB130B(t);   // b116C; b126C; b129A; b129B; b129C; b130B
 }
 /** An intervening "if" (CR 603.4): a trigger whose whole effect is one condition on the game state checks it when it would go on the stack; true when it must be dropped. */
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
@@ -2205,6 +2206,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b129A !== undefined) return b129A;
   const b129C = conditionHoldsB129C(game, controllerId, effect, bindings);   // b129C
   if (b129C !== undefined) return b129C;
+  const b130B = conditionHoldsB130B(game, controllerId, effect, bindings);   // b130B
+  if (b130B !== undefined) return b130B;
   return true;
 }
 export function applyEffects(game, controllerId, effects = [], bindings = {}) {
@@ -2453,6 +2456,8 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const xA9 = QUICK_B129A.test(c) ? compileB129A(c, requirements.length, sourceName, compileEffectText) : null; if (xA9) { effects.push(...xA9.effects); requirements.push(...xA9.requirements); return { effects, requirements, unsupported }; } }   // b129A
   { const xA8 = QUICK_B128A.test(c) ? compileB128A(c, requirements.length, sourceName, compileEffectText) : null; if (xA8) { effects.push(...xA8.effects); requirements.push(...xA8.requirements); return { effects, requirements, unsupported }; } }   // b128A
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
+  { const n30 = QUICK_NUM_B130B.test(c) ? compileNumB130B(c, requirements.length) : null; if (n30) { effects.push(...n30.effects); requirements.push(...n30.requirements); return { effects, requirements, unsupported }; } }   // b130B: Expel the Interlopers
+  { const x30 = QUICK_B130B.test(c) ? compileB130B(c) : null; if (x30) { effects.push(...x30.effects); requirements.push(...x30.requirements); return { effects, requirements, unsupported }; } }   // b130B
   { const x29 = QUICK_B129C.test(c) ? compileB129C(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x29) { effects.push(...x29.effects); requirements.push(...x29.requirements); return { effects, requirements, unsupported }; } }   // b129C
   { const x26 = QUICK_B126B.test(c) ? compileB126B(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x26) { effects.push(...x26.effects); requirements.push(...x26.requirements); return { effects, requirements, unsupported }; } }   // b126B
   { const mb = /^(?:return (?:all|to their|each creature your opponents)|shuffle your graveyard and hand|attach (?:up to one target|this) equipment)/i.test(c) ? compileMoreB121B(c, requirements.length, sourceName) : null; if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b121B
@@ -3928,7 +3933,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
       // The general reader first (owners, zones, lists, "twice", "plus"); then the older readings.
       let expr = parseAmountB101(whereX[2]);
       // "where X is the sacrificed creature's power": what the sacrifice cost remembered (ops.js), not this card's power.
-      const sacM = whereX[2].match(/^the sacrificed (?:creature|permanent|artifact)'s (power|toughness|mana value)$/i);
+      const sacM = whereX[2].match(/^the sacrificed (?:creature|permanent|artifact|enchantment|land)'s (power|toughness|mana value)$/i);
       // "This creature deals damage equal to its toughness to target creature …" (Steadfast Armasaur)
       if (/^its toughness$/i.test(whereX[2].trim()) && /^(?:this [a-z]+|[A-Z][^ ]*(?: [A-Z][^ ]*)*|SELFNAME|he|she|it)\s+deals?\b/i.test(whereX[1])) expr = { kind: 'source-toughness' };
       if (sacM) expr = { kind: 'binding', bind: /power/i.test(sacM[1]) ? 'sacrificedPower' : /toughness/i.test(sacM[1]) ? 'sacrificedToughness' : 'sacrificedManaValue' };
@@ -4189,7 +4194,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     // Conditions: "If you control a creature with power 4 or greater, draw a card." "Metalcraft — If you control three
     // or more artifacts, …" "if this artifact is tapped, it deals 1 damage to you." Checked as it resolves.
     const cond = clause.match(/^(?:[A-Z][a-z]+(?: [a-z]+)? — )?If (you control (another|a|an|no|one or more|two or more|three or more|four or more|five or more|six or more|seven or more|eight or more|nine or more|ten or more|thirteen or more|twenty or more) (.+?)|this (?:artifact|creature|permanent|land) is (?:un)?tapped|it'?s not your turn|it'?s your turn|you control your commander|a creature died this turn),\s*(.+)$/i);
-    const genericIf = !/^If you do\b/i.test(clause) && clause.match(/^(?:[A-Z][a-z]+(?: [a-z]+)? — )?if (.+?), (.+)$/i);
+    const genericIf = !/^If you do\b/i.test(clause) && (clause.match(/^if ((?:it'?s|it is|that creature is) an? [A-Z][a-z]+(?:, [A-Z][a-z]+)*,? or [A-Z][a-z]+), (.+)$/i) || clause.match(/^(?:[A-Z][a-z]+(?: [a-z]+)? — )?if (.+?), (.+)$/i));   // b130B: "If that creature is a Bird, Frog, or Rat, …" keeps its list
     const genericCond0 = genericIf && !/\bwould\b|\binstead\b/i.test(clause) && parseCondition(genericIf[1]);
     const genericCond = genericCond0 && (!cond || genericCond0.test !== 'control') ? genericCond0 : null;
     if (genericCond) {
@@ -4198,7 +4203,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
       { const rm = genericCond.counter && genericCond.counter !== '*' && !genericCond.bind && /^(?:source-counter-count|b113-src-counters)$/.test(genericCond.test) && bodyText.match(/^Remove (?:those counters|them all|all of them)(?:,| and) (.+)$/i);
         if (rm) bodyText = `Remove all ${genericCond.counter} counters from this permanent. ${rm[1].replace(/,? and /, '. ').replace(/(^|\. )([a-z])/g, (x, a, b) => a + b.toUpperCase())}`.replace(/([^.])$/, '$1.'); }
       // "If it's a Spirit, put a +1/+1 counter on it." — "it" is the creature targeted earlier.
-      const bridgedBody = genericCond.test === 'it-is' && bridgePronoun(bodyText, parts, sourceName);
+      const bridgedBody = (genericCond.test === 'it-is' || (genericCond.test === 'b113-ref-is' && genericCond.bind === 'lastTarget' && !genericCond.that)) && bridgePronoun(bodyText, parts, sourceName);   // b130B: Turtle Van "If that creature is a Mutant, …, double the counters on it": it = the earlier target
       let body = bridgedBody && !bridgedBody.unsupported.length ? { ...bridgedBody, supported: true } : compileEffectText(bodyText, { sourceName });
       // Batch 1 (Phase 14): "If you've completed a dungeon, that creature also gets +5/+0 …" — "it" / "that creature" is the earlier target.
       if (!body.supported && /^(?:It|That creature|That permanent) /i.test(bodyText)) { const br = bridgePronoun(bodyText.replace(/^((?:It|That creature|That permanent) )also /i, '$1').replace(/ an additional /i, ' '), parts, sourceName); if (br && !br.unsupported.length) body = { ...br, supported: true }; }
