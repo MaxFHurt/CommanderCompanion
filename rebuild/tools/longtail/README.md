@@ -87,3 +87,4 @@ Phase 14 batch 17 (15 Dec): no misreads among the 54 new cards. When cl.sh shard
 Phase 14 batch 18 (16-17 Dec) review checks: "Exhaust —" abilities must be once per object (ops.js exhaustedB128); "each other creature" after a target means other than the target (exceptBind). From batch 19 on (Aaron, 16 Dec), agents get cards in EDHREC rank order from rN.clauses.txt, not mechanic families.
 
 Phase 14 batch 19 (17 Dec): first popularity batch (top 300 by-hand cards by EDHREC rank, round-robin to agents A/B/C). +53. Agents tend to finish their list in under an hour and skip many: give each agent rest.txt too and expect about 15-20 cards each.
+Phase 14 batch 20 (17 Dec): second popularity batch, +62 (2 back). Review checks: a bare "choose a number" needs "the chosen number" in the same text; a kicker {X} trigger is not the cast X.
