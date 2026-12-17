@@ -3785,12 +3785,7 @@ export function compileEffectText(text, opts = {}) {
       // two target requirements sharing one bind (Ral Zarek "tap target permanent, then untap another target permanent" untapped the same one;
       // Knockout Maneuver, Signature Slam, Diaochan, Cracked Earth Technique); an animate whose keywords swallowed "base power and toughness" (Halsin)
       || (() => { const b = (hit.requirements || []).filter(r => r.kind === 'target' && r.bind).map(r => r.bind); return new Set(b).size < b.length; })()
-      || hit.effects.some(e => e.kind === 'animate' && (e.keywords || []).some(k => /\b(?:base power|toughness)\b/i.test(String(k))))
-      // "target opponent … That player / They …" read "that player" as the trigger's player (a spell or ability has none), so nothing
-      // happened (Stinging Vitriol's discard, Keeper of the Flame's damage)
-      || (/\btarget (?:player|opponent)\b[^]*?\b(?:that player|they|them|their)\b/i.test(String(text)) && !/\b(?:that player|they|them|their)\b[^]*?\btarget (?:player|opponent)\b/i.test(String(text))
-        && (hit.requirements || []).some(r => r.kind === 'player' || (r.kind === 'target' && /\b(?:player|opponent)\b/i.test(String(r.scope || '')) && !/\b(?:controls|graveyard|hand)\b/i.test(String(r.scope || ''))))
-        && /"(?:bind|playerBind|forPlayerBind)":"eventPlayer"/.test(JSON.stringify([hit.effects, hit.requirements])))))
+      || hit.effects.some(e => e.kind === 'animate' && (e.keywords || []).some(k => /\b(?:base power|toughness)\b/i.test(String(k))))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 21 review: "a +1/+1 counter on that creature and a lifelink counter on this creature" / "… on it if it's a creature and a loyalty
     // counter on it if it's a planeswalker" (Forge of Heroes) kept only the first half; a draw/life/damage amount that was not understood
@@ -3821,6 +3816,12 @@ export function compileEffectText(text, opts = {}) {
     { const pq = hit.requirements.filter(q => q.kind === 'player');
       if (COMPILE_DEPTH === 0 && hit.supported && pq.length === 1 && /\btarget (?:player|opponent)\b[\s\S]*\bthat player\b/i.test(String(text)) && hit.effects.some(e => e.forPlayerBind === 'eventPlayer' || e.playerBind === 'eventPlayer'))
         hit = { ...hit, effects: hit.effects.map(e => (e.forPlayerBind === 'eventPlayer' || e.playerBind === 'eventPlayer' ? { ...e, ...(e.forPlayerBind === 'eventPlayer' ? { forPlayerBind: pq[0].bind } : {}), ...(e.playerBind === 'eventPlayer' ? { playerBind: pq[0].bind } : {}) } : e)) }; }
+    // batch 22 review: "target opponent … That player / They …" still read as the trigger's player after the rebind above (a spell or
+    // ability has none), so nothing happened (Stinging Vitriol's discard, Keeper of the Flame's damage): by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && /\btarget (?:player|opponent)\b[^]*?\b(?:that player|they|them|their)\b/i.test(String(text)) && !/\b(?:that player|they|them|their)\b[^]*?\btarget (?:player|opponent)\b/i.test(String(text))
+      && (hit.requirements || []).some(r => r.kind === 'player' || (r.kind === 'target' && /\b(?:player|opponent)\b/i.test(String(r.scope || '')) && !/\b(?:controls|graveyard|hand)\b/i.test(String(r.scope || ''))))
+      && /"(?:bind|playerBind|forPlayerBind)":"eventPlayer"/.test(JSON.stringify([hit.effects, hit.requirements])))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 14 review: "Put three +1/+1 counters on target artifact you control. If it isn't a creature, it becomes a 0/0 Robot creature"
     // (Does Machines): the condition read the target but "it becomes" bound the trigger's event card. The change follows the condition.
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some((e, k) => e.kind === 'animate' && e.bind === 'eventCard' && hit.effects[k - 1]?.kind === 'condition' && hit.effects[k - 1].test === 'b113-ref-is' && /^target\d+$/.test(String(hit.effects[k - 1].bind || ''))))
