@@ -177,6 +177,7 @@ export function clearCastState(card, to) {
 }
 function resetOnZoneChange(card) {
   delete card.temporaryGrants;   // granted abilities end; grantedText stays for last-known information (dies triggers)
+  delete card.exhaustedB128;   // batch 18 review: a new object may use its exhaust abilities again
   delete card.renowned; delete card.echoDone; delete card.tributePaid; delete card.copyOf; delete card.copyDef; delete card.copyUntilTurn; delete card.gySeen;   // a new object
   card.tapped = false;
   card.damageMarked = 0;

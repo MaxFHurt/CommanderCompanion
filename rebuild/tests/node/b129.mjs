@@ -181,4 +181,12 @@ section('"Put a +1/+1 counter on each creature you control and a loyalty counter
   check('my creature gets the +1/+1 counter, the opponent\'s does not', Number(mine.counters?.['+1/+1'] || 0) === 1 && !Number(foe.counters?.['+1/+1'] || 0), JSON.stringify([mine.counters, foe.counters]));
   check('my planeswalker gets a loyalty counter, the opponent\'s does not', pw.counters.loyalty === 4 && pw2.counters.loyalty === 3, `${pw.counters.loyalty} ${pw2.counters.loyalty}`);
 }
+section('batch 18 review: an exhaust ability can be activated only once');
+{
+  const t = setup(); const c = onField(t, 'Grizzly Bears', 'Exhaust — {0}: You gain 1 life. (Activate each exhaust ability only once.)');
+  const life0 = t.P(0).life; activate(t, c);
+  const ab = parseActivatedAbilities(def(t, c)).filter(a => !a.manaAbility)[0];
+  const r2 = t.ctl.dispatch({ type: 'activate', instanceId: c.instanceId, abilityId: ab.id }, t.as(0));
+  check('the first activation works and a second one is refused', t.P(0).life === life0 + 1 && !r2.ok && /Exhaust/.test(String(r2.error)), `${t.P(0).life - life0} ${r2.ok} ${r2.error}`);
+}
 done();
