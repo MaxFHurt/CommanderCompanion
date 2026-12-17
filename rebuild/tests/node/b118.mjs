@@ -345,6 +345,7 @@ section('batch 23 review');
     applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: b.instanceId });
     check('Stall Out: the stun counters go on the tapped target', b.tapped && b.counters?.stun === 3, JSON.stringify(r.effects)); }
   check('"It deals damage equal to its power to target creature" (Heartfire Immolator) still uses the source', comp('It deals damage equal to its power to target creature.').effects.some(e => e.sourceBind === 'eventCard'));
+  check('Blood Spatter Analysis: "sacrifice it if it has five or more … When you do" stays by hand', !comp('mill a card and put a bloodstain counter on this enchantment. Then sacrifice it if it has five or more bloodstain counters on it. When you do, return target creature card from your graveyard to your hand.').supported);
   check('Fleeting Reflection: "it becomes a copy of up to one other target creature" stays by hand', !comp('Target creature you control gains hexproof until end of turn. Untap that creature. Until end of turn, it becomes a copy of up to one other target creature.').supported);
   { const t = base(); const r = comp('If you control no artifacts, create a Treasure token. Otherwise, draw a card.');
     const h0 = t.P(0).deck.hand.length; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });

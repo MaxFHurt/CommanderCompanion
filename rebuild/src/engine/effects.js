@@ -3808,6 +3808,10 @@ export function compileEffectText(text, opts = {}) {
         else hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
       }
     }
+    // batch 23 review: "put a bloodstain counter on this enchantment. Then sacrifice it if it has five or more … When you do, return …"
+    // (Blood Spatter Analysis) sacrificed the creature that died and returned a card every time: by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && /\bsacrifice it if it has\b/i.test(String(text)) && hit.effects.some(e => e.kind === 'sacrifice' && e.bind === 'eventCard'))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 23 review: "it becomes a copy of up to one other target creature" (Fleeting Reflection) came out as an empty animate: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && /\bbecomes? a copy of\b/i.test(String(text)) && !hit.effects.some(e => /copy|clone/i.test(String(e.kind))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
