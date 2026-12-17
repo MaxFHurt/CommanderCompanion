@@ -45,6 +45,7 @@ import { QUICK_B131B, compileB131B, compileSeqB131B, applyB131B, amountB131B } f
 import { QUICK_B132B, compileB132B, compileSeqB132B, parseConditionB132B, conditionHoldsB132B, amountB132B, applyB132B } from './effects-b132B.js';   // b132B
 import { QUICK_B133B, compileB133B, compileSeqB133B, amountB133B, conditionHoldsB133B, applyB133B } from './effects-b133B.js';   // b133B
 import { QUICK_B132C, compileB132C, rewriteB132C, wholeB132C, applyB132C } from './effects-b132C.js';   // b132C
+import { QUICK_B133C, compileB133C, wholeB133C, applyB133C, exceptHitB133C, conditionHoldsB133C } from './effects-b133C.js';   // b133C
 import { QUICK_B131C, compileB131C, rewriteB131C, wholeB131C, parseConditionB131C, conditionHoldsB131C, applyB131C } from './effects-b131C.js';   // b131C
 import { QUICK_B130C, compileB130C, compileSeqB130C, applyB130C, amountB130C } from './effects-b130C.js';   // b130C
 import { QUICK_B129C, compileB129C, compileSeqB129C, applyB129C, parseConditionB129C, conditionHoldsB129C } from './effects-b129C.js';   // b129C
@@ -335,6 +336,7 @@ function zoneEachExtra(game, card, effect, bindings) {
   }
   if (effect.maxManaValue != null && Number(d?.manaValue ?? d?.cmc ?? 0) > effect.maxManaValue) return false;
   if (effect.notSource && card.instanceId === bindings.sourceId) return false;   // "all other creatures" (build 79)
+  if (effect.exceptWords && exceptHitB133C(d, effect.exceptWords)) return false;   // b133C: "except for Giants, Wizards, and lands"
   return true;
 }
 export function cardMatchesFilter(game, card, filter) {
@@ -1006,6 +1008,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b129B-') && applyB129B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b129B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b129C-') && applyB129C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b129C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b130A-') && applyB130A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings), (pid, fx, b) => { notes.push(...applyEffectsUnsafe(game, pid, fx, b)); })) continue;   // b130A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b133C-') && applyB133C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b133C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b132C-') && applyB132C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b132C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b131C-') && applyB131C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b131C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b130C-') && applyB130C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b130C
@@ -2139,7 +2142,7 @@ export function parseCondition(text) {
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
 export function interveningIfFails(game, controllerId, effects, bindings) {
   const fx = (effects || []).filter(e => e.kind !== 'set-x'), first = fx[0];
-  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A)-/.test(first.test || '')))) return false;
+  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C)-/.test(first.test || '')))) return false;
   const holds = conditionHolds(game, controllerId, first, bindings);
   return first.negate ? !!holds : !holds;
 }
@@ -2230,6 +2233,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b114 !== undefined) return b114;
   const b116 = conditionHoldsB116C(game, controllerId, effect, bindings, locateCardInGame);   // b116C
   if (b116 !== undefined) return b116;
+  const b133C = conditionHoldsB133C(game, controllerId, effect, bindings);   // b133C
+  if (b133C !== undefined) return b133C;
   const b119B = conditionHoldsB119B(game, controllerId, effect, bindings);   // b119B
   if (b119B !== undefined) return b119B;
   const b126C = conditionHoldsB126C(game, controllerId, effect, bindings);   // b126C
@@ -2462,6 +2467,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   if (/^Choose (?:one|two|three|four|five|any number|one or more)\s*[—-]/i.test(c))
     return { effects, requirements, unsupported: [c] };
   let m;
+  { const x33 = QUICK_B133C.test(c.replace(/\.$/, "")) ? compileB133C(c, (t, o) => compileEffectText(t, o), sourceName) : null; if (x33) { effects.push(...x33.effects); requirements.push(...x33.requirements); return { effects, requirements, unsupported }; } }   // b133C
   { const x32 = QUICK_B132C.test(c) ? compileB132C(c, (t, o) => compileEffectText(t, o), sourceName) : null; if (x32) { effects.push(...x32.effects); requirements.push(...x32.requirements); return { effects, requirements, unsupported }; } }   // b132C
   { const x31 = QUICK_B131C.test(c) ? compileB131C(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x31) { effects.push(...x31.effects); requirements.push(...x31.requirements); return { effects, requirements, unsupported }; } }   // b131C
   { const x27 = QUICK_B127C.test(c) ? compileB127C(c, requirements.length, sourceName) : null; if (x27) { effects.push(...x27.effects); requirements.push(...x27.requirements); return { effects, requirements, unsupported }; } }   // b127C
@@ -3704,6 +3710,7 @@ const THAT_MANY_SETTERS_B115 = new Set(['discard-hand', 'b101-discard-chosen', '
 const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
+  { const w33 = typeof text === 'string' ? wholeB133C(text, (t, o) => compileEffectText(t, o)) : null; if (w33) return w33; }   // b133C
   { const r32 = typeof text === 'string' ? rewriteB132C(text) : text; if (r32 !== text) return compileEffectText(r32, opts); const w32 = typeof text === 'string' ? wholeB132C(text, (t, o) => compileEffectText(t, o)) : null; if (w32) return w32; }   // b132C
   { const r31 = typeof text === 'string' ? rewriteB131C(text) : text; if (r31 !== text) return compileEffectText(r31, opts); const w31 = typeof text === 'string' ? wholeB131C(text, (t, o) => compileEffectText(t, o)) : null; if (w31) return w31;
     // batch 22 review: "Draw cards equal to the number of cards in your hand plus one" (Sea Gate Restoration): the count plus one.
