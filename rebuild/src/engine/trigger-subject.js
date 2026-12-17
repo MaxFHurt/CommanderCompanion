@@ -6,7 +6,7 @@
 import { effectivePower, effectiveToughness, cardHasKeyword } from './combat.js';
 
 const COLORS = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
-const KEYWORDS = ['flying', 'trample', 'haste', 'vigilance', 'deathtouch', 'lifelink', 'menace', 'reach', 'first strike', 'double strike', 'defender', 'indestructible', 'hexproof', 'flash', 'shadow', 'skulk' /* b120C */];
+const KEYWORDS = ['flying', 'trample', 'haste', 'vigilance', 'deathtouch', 'lifelink', 'menace', 'reach', 'first strike', 'double strike', 'defender', 'indestructible', 'hexproof', 'flash', 'shadow', 'skulk' /* b120C */, 'toxic' /* b132A: Necrogen Rotpriest */];
 const SELF_NOUNS = 'creature|permanent|artifact|enchantment|land|planeswalker|card|aura|equipment|class|vehicle|saga|siege|battle|spell|token|room|case|spacecraft|planet|mount';
 
 function escRe(s) { return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
@@ -45,6 +45,7 @@ export function parseSubject(phrase, definition) {
   const orSelf = s.match(/^(.+?) or (another .+)$/i);
   if (orSelf && isSelfPhrase(orSelf[1], definition)) { out.orSelf = true; s = orSelf[2]; }
   s = s.replace(/^(?:a|an|one or more|each|any|two or more)\s+/i, '');
+  s = s.replace(/\b(non-?[a-z]+),\s+(?=non-?[a-z]+\b)/gi, '$1 ');   // b132A: "a nontoken, non-Angel creature" is one list of exclusions, not two alternatives
   if (/^(?:another|other)\s+/i.test(s)) { out.another = true; s = s.replace(/^(?:another|other)\s+/i, '').replace(/^(?:a|an)\s+/i, ''); }
   if (/^equipped\s+/i.test(s)) { out.equipped = true; s = s.slice(9); }
   else if (/^enchanted\s+/i.test(s)) { out.enchanted = true; s = s.slice(10); }

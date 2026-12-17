@@ -70,6 +70,8 @@ export function compileDieTableB118C(text, compile) {
     const c = compile(ctx, {});
     if (!c.supported || c.effects.some(e => e.kind === 'attach')) return fail();   // "attach this Equipment to it": the new token is not bound (Goblin Morningstar)
     if (!c.supported) return fail();
+    // b132A: "Exile target creature, then roll a d20. … Its controller creates …": the controller is remembered before the exile, so the prefix takes that step too (Contraband Livestock)
+    if (c.effects[0]?.kind === 'remember-controller' && prefix.effects[0]?.kind !== 'remember-controller' && prefix.effects.length && prefix.effects.some(e => e.bind === c.effects[0].bind)) prefix = { ...prefix, effects: [c.effects[0], ...prefix.effects] };
     const same = prefix.effects.every((e, x) => JSON.stringify(e) === JSON.stringify(c.effects[x]));
     if (!same || c.requirements.length !== prefix.requirements.length || c.effects.length <= prefix.effects.length && !(!prefixText && c.effects.length)) return fail();
     rows.push({ lo, hi, effects: c.effects.slice(prefix.effects.length), text: rowText });

@@ -324,8 +324,9 @@ function compileManySearch(clauses, i, sourceName, clean) {
   }
   let maxExpr = max;
   if (max === 'X') {
-    if (!whereX) return null;
-    maxExpr = /^the number of players who control more lands than you$/i.test(whereX) ? { kind: 'b110-more-lands' } : whereXExpr(whereX);
+    // b132A: no "where X is": the X of the spell's / ability's own cost (Nylea's Intervention: "up to X land cards")
+    if (!whereX) maxExpr = 'X';
+    else maxExpr = /^the number of players who control more lands than you$/i.test(whereX) ? { kind: 'b110-more-lands' } : whereXExpr(whereX);
     if (maxExpr == null) return null;
   } else if (whereX) return null;
   const spec = { max: maxExpr, exact, upTo, may, basic, types, subs, notNamed: hm[7] ? hm[7].replace(/^SELFNAME$/, sourceName) : null, distinct, dest: null, tapped: false, reveal: false, shuffle: false, oppChooses: false, rest: null };
