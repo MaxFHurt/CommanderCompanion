@@ -325,6 +325,8 @@ section('batch 22 review');
   check('Halsin: "becomes a green Bear creature with base power and toughness 4/4 in addition …" stays by hand', !comp('Until end of turn, target token you control becomes a green Bear creature with base power and toughness 4/4 in addition to its other colors and types.').supported);
   check('Serpentine Ambush still reads', comp('Until end of turn, target creature becomes a blue Serpent with base power and toughness 5/5.').supported);
   check('two different targets still read', comp('Tap target creature. Untap target land.').supported);
+  check('Stinging Vitriol: "target opponent … They discard that card" stays by hand (no event player in a spell)', !comp('Stinging Vitriol deals 2 damage to target opponent. That player reveals their hand. You choose a nonland card from it. They discard that card.').supported);
+  check('Keeper of the Flame: "Choose target opponent … deals 2 damage to that player" stays by hand', !comp('Choose target opponent who has more life than you do as you activate this ability. This creature deals 2 damage to that player.').supported);
 }
 
 done();

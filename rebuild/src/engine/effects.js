@@ -3785,7 +3785,12 @@ export function compileEffectText(text, opts = {}) {
       // two target requirements sharing one bind (Ral Zarek "tap target permanent, then untap another target permanent" untapped the same one;
       // Knockout Maneuver, Signature Slam, Diaochan, Cracked Earth Technique); an animate whose keywords swallowed "base power and toughness" (Halsin)
       || (() => { const b = (hit.requirements || []).filter(r => r.kind === 'target' && r.bind).map(r => r.bind); return new Set(b).size < b.length; })()
-      || hit.effects.some(e => e.kind === 'animate' && (e.keywords || []).some(k => /\b(?:base power|toughness)\b/i.test(String(k))))))
+      || hit.effects.some(e => e.kind === 'animate' && (e.keywords || []).some(k => /\b(?:base power|toughness)\b/i.test(String(k))))
+      // "target opponent … That player / They …" read "that player" as the trigger's player (a spell or ability has none), so nothing
+      // happened (Stinging Vitriol's discard, Keeper of the Flame's damage)
+      || (/\btarget (?:player|opponent)\b[^]*?\b(?:that player|they|them|their)\b/i.test(String(text)) && !/\b(?:that player|they|them|their)\b[^]*?\btarget (?:player|opponent)\b/i.test(String(text))
+        && (hit.requirements || []).some(r => r.kind === 'player' || (r.kind === 'target' && /\b(?:player|opponent)\b/i.test(String(r.scope || '')) && !/\b(?:controls|graveyard|hand)\b/i.test(String(r.scope || ''))))
+        && /"(?:bind|playerBind|forPlayerBind)":"eventPlayer"/.test(JSON.stringify([hit.effects, hit.requirements])))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 21 review: "a +1/+1 counter on that creature and a lifelink counter on this creature" / "… on it if it's a creature and a loyalty
     // counter on it if it's a planeswalker" (Forge of Heroes) kept only the first half; a draw/life/damage amount that was not understood
