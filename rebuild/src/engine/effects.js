@@ -37,6 +37,7 @@ import { QUICK_B127A, compileB127A, applyB127A } from './effects-b127A.js';   //
 import { QUICK_B128A, compileB128A, compileSeqB128A, rewriteB128A, applyB128A } from './effects-b128A.js';   // b128A
 import { compileSeqB127B, amountB127B, applyB127B } from './effects-b127B.js';   // b127B
 import { compileSeqB128B, applyB128B } from './effects-b128B.js';   // b128B
+import { QUICK_B129A, compileB129A, compileSeqB129A, parseConditionB129A, conditionHoldsB129A, applyB129A } from './effects-b129A.js';   // b129A
 import { QUICK_B124A, compileB124A, compileSeqB124A, applyB124A, amountB124A } from './effects-b124A.js';   // b124A
 import { QUICK_B123A, compileB123A, compileSeqB123A, applyB123A } from './effects-b123A.js';   // b123A
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
@@ -378,6 +379,7 @@ export function cardMatchesFilter(game, card, filter) {
       if (c.startsWith('type:')) return type.includes(c.slice(5));
       if (c.startsWith('non:')) return !type.includes(c.slice(4));
       if (c === 'nontoken') return !card.token;
+      if (c === 'token') return !!card.token;   // b129A: "a creature token of their choice" (Sheoldred's Edict)
       if (c === 'counters') return Object.values(card.counters || {}).some(n => Number(n) > 0);
       if (c === 'nocounters') return !Object.values(card.counters || {}).some(n => Number(n) > 0);
       if (c.startsWith('nocounter:')) return !(Number(card.counters?.[c.slice(10)] || 0) > 0);
@@ -974,6 +976,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b126B-') && applyB126B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b126B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b127B-') && applyB127B(game, controllerId, effect, bindings, notes)) continue;   // b127B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b128B-') && applyB128B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b128B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b129A-') && applyB129A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings), (pid, fx, b) => { notes.push(...applyEffectsUnsafe(game, pid, fx, b)); })) continue;   // b129A
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -2092,7 +2095,7 @@ export function parseCondition(text) {
   if ((m = t.match(/^you have exactly (\w+) cards in (?:your )?hand$/i))) return { test: 'hand-exact', n: counts[m[1].toLowerCase()] ?? numberFromText(m[1]) ?? Number(m[1]) };
   if ((m = t.match(/^you gained (?:life|(\w+) or more life) this turn$/i))) return { test: 'gained-life', min: m[1] ? (counts[m[1].toLowerCase()] ?? Number(m[1])) : 1 };
   if ((m = t.match(/^(an opponent|that player) controls more (creatures|lands|artifacts|enchantments) than you$/i))) return { test: 'more-than-you', who: /that/i.test(m[1]) ? 'event' : 'any', filter: m[2].replace(/s$/, '').toLowerCase() };
-  return parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t) || parseConditionB126C(t);   // b116C; b126C
+  return parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t) || parseConditionB126C(t) || parseConditionB129A(t);   // b116C; b126C; b129A
 }
 /** An intervening "if" (CR 603.4): a trigger whose whole effect is one condition on the game state checks it when it would go on the stack; true when it must be dropped. */
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
@@ -2191,6 +2194,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b119B !== undefined) return b119B;
   const b126C = conditionHoldsB126C(game, controllerId, effect, bindings);   // b126C
   if (b126C !== undefined) return b126C;
+  const b129A = conditionHoldsB129A(game, controllerId, effect, bindings);   // b129A
+  if (b129A !== undefined) return b129A;
   return true;
 }
 export function applyEffects(game, controllerId, effects = [], bindings = {}) {
@@ -2436,6 +2441,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const mb = compileB122A(c, requirements.length, sourceName); if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b122A
   { const xA6 = QUICK_B126A.test(c) ? compileB126A(c, requirements.length, sourceName, compileEffectText) : null; if (xA6) { effects.push(...xA6.effects); requirements.push(...xA6.requirements); return { effects, requirements, unsupported }; } }   // b126A: fallback readers
   { const xA7 = QUICK_B127A.test(c) ? compileB127A(c, requirements.length, sourceName, compileEffectText) : null; if (xA7) { effects.push(...xA7.effects); requirements.push(...xA7.requirements); return { effects, requirements, unsupported }; } }   // b127A
+  { const xA9 = QUICK_B129A.test(c) ? compileB129A(c, requirements.length, sourceName) : null; if (xA9) { effects.push(...xA9.effects); requirements.push(...xA9.requirements); return { effects, requirements, unsupported }; } }   // b129A
   { const xA8 = QUICK_B128A.test(c) ? compileB128A(c, requirements.length, sourceName, compileEffectText) : null; if (xA8) { effects.push(...xA8.effects); requirements.push(...xA8.requirements); return { effects, requirements, unsupported }; } }   // b128A
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   { const x26 = QUICK_B126B.test(c) ? compileB126B(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x26) { effects.push(...x26.effects); requirements.push(...x26.requirements); return { effects, requirements, unsupported }; } }   // b126B
@@ -3201,6 +3207,7 @@ function filterFromNoun(phrase) {
   const conds = [];
   let m;
   s = s.replace(/\s+(?:you control|your opponents control|an opponent controls|you don'?t control|on the battlefield)\b/, '');
+  if (/^creature tokens?$/.test(s)) return 'creature|token';   // b129A
   if ((m = s.match(/\s+with power (\d+) or (greater|less)/))) { conds.push(`power${m[2] === 'greater' ? '>=' : '<='}${m[1]}`); s = s.replace(m[0], ''); }
   if ((m = s.match(/\s+with mana value (\d+) or (greater|less)/))) { conds.push(`mv${m[2] === 'greater' ? '>=' : '<='}${m[1]}`); s = s.replace(m[0], ''); }
   if ((m = s.match(/\s+with (?:a|an|one or more) ([+-]\d+\/[+-]\d+|[a-z]+) counters? on (?:it|them)/))) { conds.push(`counter:${m[1]}`); s = s.replace(m[0], ''); }
@@ -3275,7 +3282,7 @@ function compileMoreClauses(c, { sourceName, selfAny, effects, requirements }) {
     return true;
   }
   // Sacrifice "of their choice", "nontoken creature", "creature or planeswalker", "each other player".
-  if ((m = c.match(/^(You|Each player|Each opponent|Each other player|Target player|Target opponent) sacrifices? (a|an|one|two|three|four|five|six|seven|eight|nine|ten|thirteen|\d+) ((?:nontoken )?(?:creature|artifact|enchantment|land|permanent)s?(?: or planeswalkers?)?)(?: of their choice)?\.?$/i))) {
+  if ((m = c.match(/^(You|Each player|Each opponent|Each other player|Target player|Target opponent) sacrifices? (a|an|one|two|three|four|five|six|seven|eight|nine|ten|thirteen|\d+) ((?:nontoken )?(?:creature|artifact|enchantment|land|permanent)s?(?: or planeswalkers?)?|creature tokens?)(?: of their choice)?\.?$/i))) {
     const scope = /each other player/i.test(m[1]) ? 'each-opponent' : scopeFromSubject(m[1]), amount = numberFromText(m[2]);
     const filter = filterFromNoun(m[3]);
     if (!filter) return false;
@@ -3616,6 +3623,7 @@ function compileAndClause(clause, opts) {
 // "It gains hexproof until end of turn." "Untap it." "Exile that creature." — the same instruction, about the
 // card an earlier sentence targeted (Snakeskin Veil, Dispatch). Returns a compiled part, or null.
 function bridgePronoun(clause, parts, sourceName) {
+  clause = clause.replace(/^(?:Ferocious|Morbid|Raid|Revolt|Formidable|Delirium|Threshold|Metalcraft|Hellbent) — (?=That creature also )/, '').replace(/^(That creature) also (gains? )/i, '$1 $2');   // b129A: Temur Battle Rage "Ferocious — That creature also gains trample … if …"
   if (/\b(?:this|target)\b/i.test(clause)) return null;
   const pronoun = /^(?:It|That (?:creature|permanent|card)) /i.test(clause) ? clause.replace(/^(?:It|That (?:creature|permanent|card)) /i, 'Target creature ')
     : /\b(?:it|that creature|that permanent)\.?$/i.test(clause) && !/^(?:Sacrifice|Return) it\.?$/i.test(clause) ? clause.replace(/\b(?:it|that creature|that permanent)(\.?)$/i, 'target creature$1') : null;
@@ -3881,6 +3889,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     { const s25b = compileSeqB125B(clauses, clauseIndex, parts, sourceName); if (s25b) { parts.push(s25b.part); skipMore = s25b.consumed - 1; continue; } }   // b125B: Go Blank, Armored Armadillo
     { const s24b = compileSeqB124B(clauses, clauseIndex, parts, sourceName); if (s24b) { parts.push(s24b.part); skipMore = s24b.consumed - 1; continue; } }   // b124B: Sleep, Breathe Your Last
     { const s27b = compileSeqB127B(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s27b) { parts.push(s27b.part); skipMore = s27b.consumed - 1; continue; } }   // b127B: until end of combat, Kry Shield, Inquisition …
+    { const s29a = compileSeqB129A(clauses, clauseIndex, parts, sourceName); if (s29a) { parts.push(s29a.part); skipMore = s29a.consumed - 1; continue; } }   // b129A: Consuming Aberration, Phelia
     { const s28b = compileSeqB128B(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s28b) { parts.push(s28b.part); skipMore = s28b.consumed - 1; continue; } }   // b128B: Wormwood, Fa'adiyah Seer …
     { const s28 = compileSeqB128C(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s28) { parts.push(s28.part); skipMore = s28.consumed - 1; continue; } }   // b128C: "When that creature dies this turn, …"
     { const s23 = compileSeqB123A(clauses, clauseIndex, parts, sourceName); if (s23) { parts.push(s23.part); skipMore = s23.consumed - 1; continue; } }   // b123A: keywords + a quoted ability; "can't be regenerated" after damage
@@ -4019,7 +4028,9 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     const trailingIf = clause.match(/^(.+?) if (.+?)\.?$/i);
     const trailingCond = trailingIf && !/\bwould\b/i.test(clause) && (c => (c && c.test === 'b110-card-flag' ? null : c))(parseCondition(trailingIf[2]));   // "Counter target spell if it was kicked": "it" is the target, not this card
     if (trailingCond) {
-      const body = compileEffectText(`${trailingIf[1].charAt(0).toUpperCase()}${trailingIf[1].slice(1)}.`, { sourceName });
+      let body = compileEffectText(`${trailingIf[1].charAt(0).toUpperCase()}${trailingIf[1].slice(1)}.`, { sourceName });
+      // b129A: "That creature also gains trample until end of turn if …": the pronoun is the creature an earlier sentence targeted (Temur Battle Rage), not the event's card.
+      { const brT = /^(?:(?:Ferocious|Morbid|Raid|Revolt|Formidable|Delirium|Threshold|Metalcraft|Hellbent) — )?(?:It|That (?:creature|permanent)) /i.test(trailingIf[1]) && bridgePronoun(`${trailingIf[1]}.`, parts, sourceName); if (brT && !brT.unsupported.length) body = { ...brT, supported: true }; }
       if (body.supported) { parts.push({ effects: [{ kind: 'condition', ...trailingCond, skip: body.effects.length }, ...body.effects], requirements: body.requirements, unsupported: [], cond: trailingCond }); continue; }
     }
     const otherwise = clause.match(/^Otherwise,? (.+)$/i);
