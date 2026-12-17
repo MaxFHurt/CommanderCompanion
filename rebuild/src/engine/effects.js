@@ -3697,6 +3697,13 @@ let NO_PERMIT_B114 = false;   // set while a text is read again without the batc
 export function compileEffectText(text, opts = {}) {
   { const r32 = typeof text === 'string' ? rewriteB132C(text) : text; if (r32 !== text) return compileEffectText(r32, opts); const w32 = typeof text === 'string' ? wholeB132C(text, (t, o) => compileEffectText(t, o)) : null; if (w32) return w32; }   // b132C
   { const r31 = typeof text === 'string' ? rewriteB131C(text) : text; if (r31 !== text) return compileEffectText(r31, opts); const w31 = typeof text === 'string' ? wholeB131C(text, (t, o) => compileEffectText(t, o)) : null; if (w31) return w31;
+    // batch 22 review: "Draw cards equal to the number of cards in your hand plus one" (Sea Gate Restoration): the count plus one.
+    if (typeof text === 'string' && !opts.noPlusOneB132 && /\bequal to the number of [^.]+? plus one\b/i.test(text)) {
+      const base = compileEffectText(text.replace(/(\bequal to the number of [^.]+?) plus one\b/i, '$1'), { ...opts, noPlusOneB132: true });
+      const i = (base.effects || []).findIndex(e => e.amount && typeof e.amount === 'object' && /^(?:count|b101-n)$/.test(String(e.amount.kind || '')));
+      if (base.supported && i >= 0) return { ...base, effects: base.effects.map((e, k) => k === i ? { ...e, amount: { kind: 'b101-math', op: 'plus', a: e.amount, b: 1 } } : e) };
+      return compileEffectText(text, { ...opts, noPlusOneB132: true });
+    }
     // batch 21 review: "Exile target player's graveyard" (Bojuka Bog, Tormod's Crypt, Rakdos Charm …) was read as a permanent target and
     // failed as it resolved; it is the chosen player's whole graveyard.
     if (typeof text === 'string' && !opts.noGyRewriteB131 && /\bexile target player'?s graveyard\b/i.test(text)) {

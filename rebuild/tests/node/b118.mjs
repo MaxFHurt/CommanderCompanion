@@ -316,6 +316,10 @@ section('batch 22 review');
   check('Wing Puncture: "deals damage equal to its power to target creature with flying" stays by hand (it hit itself)', !comp('Target creature you control deals damage equal to its power to target creature with flying.').supported);
   check('Bite Down style still reads', comp('Target creature you control deals damage equal to its power to target creature or planeswalker you don\'t control.').supported);
   check('"counter on that creature if its power is less than …" without a condition stays by hand', !comp("Put a +1/+1 counter on that creature if its power is less than Card's power.").supported || comp("Put a +1/+1 counter on that creature if its power is less than Card's power.").effects.some(e => e.kind === 'condition'));
+  { const t3 = base(); for (let k = 0; k < 3; k++) mk(t3, 0, 'hand', SC('Card' + k, 'Instant', ''));
+    const before = t3.P(0).deck.hand.length; const sg = comp('Draw cards equal to the number of cards in your hand plus one. You have no maximum hand size for the rest of the game.');
+    applyEffects(t3.game, t3.P(0).playerId, sg.effects, { sourceId: null });
+    check('Sea Gate Restoration: draws cards in hand plus one', sg.supported && t3.P(0).deck.hand.length === before * 2 + 1, `${before} -> ${t3.P(0).deck.hand.length}`); }
   check('Reyhan: "if it had counters on it, … that many on target creature" does not check the target', !comp('if it had one or more +1/+1 counters on it, you may put that many +1/+1 counters on target creature.').effects.some(e => e.test === 'b113-ref-counters' && e.bind === 'target0'));
 }
 
