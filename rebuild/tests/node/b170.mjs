@@ -1,0 +1,142 @@
+// Phase 14 batch 23 (agent A): popular by-hand cards (effects-b133A.js).   node tests/node/b170.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(23);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
+import { specialRows } from '../../src/game/legal.js';
+import { queueTriggers } from '../../src/engine/triggers.js';
+import { triggerBindings } from '../../src/game/ops.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b170-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const run = (t, text, bindings = {}, name) => { const r = comp(text, name); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, ...bindings }); return r; };
+const bf = (t, i) => t.P(i).deck.battlefield;
+
+section('Assemble the Entmoot: reach counters on each created token');
+{
+  const text = 'Create three tapped X/X green Treefolk creature tokens, where X is the amount of life you gained this turn. Put a reach counter on each of them.';
+  const r = comp(text); check('supported', r.supported && !r.unsupported.length, JSON.stringify(r));
+  const t = base(); const before = bf(t, 0).length;
+  mk(t, 0, 'battlefield', SC('Bystander', 'Creature — Bear', '', { p: 2, t: 2 }));
+  t.game.gainedLifeTurn = { [t.P(0).playerId]: { turn: t.game.turnNumber, n: 4 } };
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const toks = bf(t, 0).filter(c => /Treefolk/.test(c.definitionId));
+  check('three Treefolk tokens, each with a reach counter, the bystander has none', toks.length === 3 && toks.every(c => c.counters?.reach === 1) && !bf(t, 0).some(c => /Bear|Bystander/.test(String(c.definitionId)) && c.counters?.reach), `${toks.length} ${JSON.stringify(toks.map(c => c.counters))}`);
+  check('tokens enter tapped, 4/4 (life gained this turn)', toks.every(c => c.tapped) && toks.every(c => t.game.cardDefinitions[c.definitionId].power === 4));
+  check('"each of them" after something that makes nothing stays by hand', !comp('Draw a card. Put a reach counter on each of them.').supported);
+}
+
+section('Intellectual Offering');
+{
+  const r = comp('Choose an opponent. You and that player each draw three cards. Choose an opponent. Untap all nonland permanents you control and all nonland permanents that player controls.', 'Intellectual Offering');
+  check('supported with two opponent choices', r.supported && !r.unsupported.length && r.requirements.filter(q => q.kind === 'player').length === 2 && new Set(r.requirements.map(q => q.bind)).size === 2, JSON.stringify(r.requirements));
+  const t = base(); const me = t.P(0), opp = t.P(1);
+  const a = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 1, t: 1 })); a.tapped = true;
+  const l = mk(t, 0, 'battlefield', SC('Mine Land', 'Land')); l.tapped = true;
+  const b = mk(t, 1, 'battlefield', SC('Theirs', 'Creature — Bear', '', { p: 1, t: 1 })); b.tapped = true;
+  const h0 = me.deck.hand.length, h1 = opp.deck.hand.length;
+  applyEffects(t.game, me.playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: opp.playerId, [r.requirements[1].bind]: opp.playerId });
+  check('both players draw three', me.deck.hand.length === h0 + 3 && opp.deck.hand.length === h1 + 3, `${me.deck.hand.length - h0} ${opp.deck.hand.length - h1}`);
+  check('nonland permanents of both untap, lands stay tapped', !a.tapped && !b.tapped && l.tapped);
+  const c = comp('Choose an opponent. You and that player each draw three cards.');
+  check('draw alone: a single opponent requirement', c.supported && c.requirements.length === 1);
+}
+
+section('Killian: tap up to one target creature and goad it');
+{
+  const r = comp('Tap up to one target creature and goad it.', 'Killian');
+  check('supported, one optional target', r.supported && r.requirements.length === 1 && r.requirements[0].optional === true, JSON.stringify(r));
+  const t = base(); const v = mk(t, 1, 'battlefield', SC('Victim', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: v.instanceId });
+  check('target tapped and goaded', v.tapped && (v.temporaryEffects || []).some(e => e.kind === 'goad'), JSON.stringify(v.temporaryEffects));
+  const t2 = base(); const v2 = mk(t2, 1, 'battlefield', SC('Victim', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null });
+  check('no target chosen: nothing happens', !v2.tapped && !(v2.temporaryEffects || []).length);
+  check('plain "tap it and goad that creature" wording not swallowed', !/b133A/.test(JSON.stringify(comp('Tap target creature and goad it.').effects)));
+}
+
+section('Kinscaer Sentry: creature card with mana value X or less from hand, tapped and attacking');
+{
+  const r = comp('You may put a creature card with mana value X or less from your hand onto the battlefield tapped and attacking, where X is the number of attacking creatures you control.', 'Kinscaer Sentry');
+  check('supported', r.supported && !r.unsupported.length && r.requirements[0]?.kind === 'hand-card', JSON.stringify(r));
+  for (const [mv, n, enters] of [[2, 2, true], [3, 2, false], [1, 1, true]]) {
+    const t = base(); const me = t.P(0);
+    const atk = []; for (let i = 0; i < n; i++) { const a = mk(t, 0, 'battlefield', SC('Atk' + i, 'Creature — Bear', '', { p: 1, t: 1 })); atk.push({ playerId: me.playerId, instanceId: a.instanceId, defenderId: t.P(1).playerId }); }
+    t.game.combatState = { attackers: atk, defenders: [t.P(1).playerId], blocks: {} };
+    const big = mk(t, 0, 'hand', SC('Hand Guy', 'Creature — Bear', '', { p: 3, t: 3, cmc: mv }));
+    applyEffects(t.game, me.playerId, r.effects, { sourceId: null, handCard0: big.instanceId });
+    const on = me.deck.battlefield.some(c => c.instanceId === big.instanceId);
+    check(`mana value ${mv} with ${n} attackers: ${enters ? 'enters' : 'stays in hand'}`, on === enters && me.deck.hand.some(c => c.instanceId === big.instanceId) === !enters);
+    if (enters) check('enters tapped', big.tapped === true);
+  }
+  const t = base(); const me = t.P(0); const land = mk(t, 0, 'hand', SC('Hand Land', 'Land'));
+  t.game.combatState = { attackers: [], defenders: [], blocks: {} };
+  applyEffects(t.game, me.playerId, r.effects, { sourceId: null, handCard0: land.instanceId });
+  check('a non-creature card is never put onto the battlefield', !me.deck.battlefield.some(c => c.instanceId === land.instanceId));
+  applyEffects(t.game, me.playerId, r.effects, { sourceId: null, handCard0: null });
+  check('choosing nothing is fine', true);
+}
+
+section('Mu Yanling: a 3/2 Vehicle token with crew 1');
+{
+  const r = comp('Create a 3/2 colorless Vehicle artifact token with crew 1.', 'Mu Yanling, Wind Rider');
+  check('supported', r.supported && !r.unsupported.length, JSON.stringify(r));
+  const t = base(); const me = t.P(0);
+  mk(t, 0, 'battlefield', SC('Crewmate', 'Creature — Bear', '', { p: 1, t: 1 }));
+  applyEffects(t.game, me.playerId, r.effects, { sourceId: null });
+  const v = me.deck.battlefield.find(c => /Vehicle/.test(String(c.definitionId)));
+  const d = v && t.game.cardDefinitions[v.definitionId];
+  check('token is a 3/2 colorless artifact Vehicle, not a creature', !!d && /Artifact — Vehicle/.test(d.typeLine) && !/Creature/.test(d.typeLine) && d.power === 3 && d.toughness === 2 && !(d.colors || []).length, JSON.stringify(d));
+  const rows = v ? specialRows(t.game, me, v) : [];
+  check('it offers a Crew 1 action', rows.some(x => x.ability?.special === 'crew' && x.legal), JSON.stringify(rows).slice(0, 300));
+}
+
+section('Carnage: returned creature must attack and is sacrificed on combat damage to a player');
+{
+  const text = 'Return target creature card with mana value 3 or less from your graveyard to the battlefield. It gains "This creature attacks each combat if able" and "When this creature deals combat damage to a player, sacrifice it."';
+  const r = comp(text, 'Carnage, Crimson Chaos');
+  check('supported', r.supported && !r.unsupported.length && r.requirements.length === 1, JSON.stringify(r));
+  const t = base(); const me = t.P(0);
+  const g = mk(t, 0, 'graveyard', SC('Dead Bear', 'Creature — Bear', '', { p: 2, t: 2, cmc: 2 }));
+  const other = mk(t, 0, 'battlefield', SC('Bystander', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, me.playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: g.instanceId });
+  const now = me.deck.battlefield.find(c => c.instanceId === g.instanceId);
+  check('returned creature is on the battlefield', !!now);
+  check('it must attack each combat', (now?.temporaryEffects || []).some(e => e.kind === 'combat-restriction' && e.restriction === 'must-attack' && e.expires === 'permanent'));
+  check('it has the sacrifice trigger', (now?.grantedText || []).some(x => /deals combat damage to a player, sacrifice it/i.test(x)));
+  check('the bystander gets neither', !(other.temporaryEffects || []).length && !(other.grantedText || []).length);
+  check('a bare "It gains …" with no return before it stays by hand', !comp('It gains "This creature attacks each combat if able" and "When this creature deals combat damage to a player, sacrifice it."').supported);
+}
+
+section('Aveline de Grandpré: that many counters on the creature that dealt the damage');
+{
+  const r = comp('Put that many +1/+1 counters on that creature.', 'Aveline de Grandpré');
+  check('supported, counters on the event card with the event amount', r.supported && r.effects[0].bind === 'eventCard' && r.effects[0].amount?.bind === 'eventAmount', JSON.stringify(r.effects));
+  const t = base(); const me = t.P(0), opp = t.P(1);
+  const av = mk(t, 0, 'battlefield', SC('Aveline de Grandpré', 'Legendary Creature — Human Assassin', 'Deathtouch\nWhenever a creature you control with deathtouch deals combat damage to a player, put that many +1/+1 counters on that creature.', { p: 2, t: 4, keywords: ['Deathtouch'] }));
+  const dt = mk(t, 0, 'battlefield', SC('Snake', 'Creature — Snake', 'Deathtouch', { p: 1, t: 1, keywords: ['Deathtouch'] }));
+  const plain1 = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const ev = c => ({ type: 'combat-damage-player', sourceId: c.instanceId, controllerId: me.playerId, playerId: opp.playerId, amount: 3 });
+  const fired = queueTriggers(t.game, ev(dt)) || [];
+  check('a deathtouch creature hitting a player fires the trigger once', fired.filter(x => (x.sourceId || x.card?.instanceId) === av.instanceId).length === 1);
+  const b = triggerBindings(t.game, { sourceId: av.instanceId, event: ev(dt) });
+  applyEffects(t.game, me.playerId, r.effects, { ...b, sourceId: av.instanceId });
+  check('the damaging creature (not Aveline) gets 3 counters', dt.counters?.['+1/+1'] === 3 && !av.counters?.['+1/+1'], JSON.stringify([dt.counters, av.counters]));
+  const none = (queueTriggers(t.game, ev(plain1)) || []).filter(x => (x.sourceId || x.card?.instanceId) === av.instanceId).length;
+  check('a creature without deathtouch does not fire it', none === 0);
+}
+
+done();
