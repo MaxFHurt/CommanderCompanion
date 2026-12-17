@@ -792,8 +792,12 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (effect.optionalTarget && effect.bind && !bindings[effect.bind]) { notes.push('No target was chosen.'); continue; }
     // "If you control three or more artifacts, …": checked as it resolves; if not, the effects that follow do nothing.
     if (effect.kind === 'condition') {
-      if (bindings.skipEffects > 0) { bindings.skipEffects--; continue; }
-      const holds = conditionHolds(game, controllerId, effect, bindings);
+      if (bindings.skipEffects > 0) { bindings.skipEffects--; bindings.__condMemo = null; continue; }
+      // batch 23 review: "If you control no X, create an X. Otherwise, …" compiles the "Otherwise" as the same test negated; it uses the first
+      // answer, not a fresh check after the first branch changed what is tested.
+      const condKey = JSON.stringify({ ...effect, negate: undefined, skip: undefined, failNote: undefined });
+      const holds = effect.negate && bindings.__condMemo?.key === condKey ? bindings.__condMemo.holds : conditionHolds(game, controllerId, effect, bindings);
+      bindings.__condMemo = effect.negate ? null : { key: condKey, holds };
       if (effect.negate ? holds : !holds) { bindings.skipEffects = effect.skip || 0; if (!effect.negate) notes.push(effect.failNote || 'The condition is not met.'); }
       continue;
     }
@@ -3779,6 +3783,22 @@ export function compileEffectText(text, opts = {}) {
     // batch 13 review: "Return all artifact and enchantment cards from all graveyards to the battlefield" (Open the Vaults): Auras came back
     // attached to nothing. A mass return to the battlefield that can include Auras stays by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'graveyard-zone-each' && e.to === 'battlefield' && /\benchantment|\bpermanent|^(?:b120B:)?card$/i.test(String(e.filter || ''))))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 23 review: "Tap target creature, then put three stun counters on it" / "Gain control of target creature … Put a +1/+1 counter on
+    // it" (Stall Out, Rapier Wit, Mark of Mutiny, Divine Smite, Silver Bolt, Gore Vassal): "it" after the only target was read as the event
+    // card, which in a spell or ability is the source. When "it" / "that creature" first appears after the target, it is that target; with
+    // two or more targets that can't be told apart, so the text stays by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && /"(?:bind|sourceBind|targetBind|single)":"eventCard"/.test(JSON.stringify(hit.effects))) {
+      const tx = String(text), ti = tx.search(/\btarget\b/i), ii = tx.search(/\b(?:it|its|that creature|that permanent)\b/i);
+      const permT = (hit.requirements || []).filter(r => r.kind === 'target' && !/\b(?:player|opponent)\b/i.test(String(r.scope || '')) || (r.kind === 'target' && /\bor planeswalker\b|\bany target\b/i.test(String(r.scope || ''))));
+      if (ti >= 0 && ii > ti && !/\b(?:block|blocks|blocked by|attacks|attacking) it\b/i.test(tx)) {
+        if (permT.length === 1) { const b = permT[0].bind, re = o => (o && typeof o === 'object' ? (Array.isArray(o) ? o.map(re) : Object.fromEntries(Object.entries(o).map(([k, v]) => [k, (['bind', 'sourceBind', 'targetBind', 'single'].includes(k) && v === 'eventCard') ? b : re(v)]))) : o);
+          hit = { ...hit, effects: re(hit.effects) }; }
+        else hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+      }
+    }
+    // batch 23 review: "it becomes a copy of up to one other target creature" (Fleeting Reflection) came out as an empty animate: by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && /\bbecomes? a copy of\b/i.test(String(text)) && !hit.effects.some(e => /copy|clone/i.test(String(e.kind))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 22 review (old readers the batch 22 agents flagged): "Target creature you control deals damage equal to its power to target creature
     // with flying" (Wing Puncture) dealt the damage to the first creature itself; "… counter on that creature if its power is less than …" dropped

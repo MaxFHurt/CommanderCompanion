@@ -339,4 +339,17 @@ section('batch 22 review');
   check('Keeper of the Flame: "Choose target opponent … deals 2 damage to that player" stays by hand', !comp('Choose target opponent who has more life than you do as you activate this ability. This creature deals 2 damage to that player.').supported);
 }
 
+section('batch 23 review');
+{
+  { const t = base(), b = bear(t, 1); const r = comp('Tap target creature or Vehicle, then put three stun counters on it.');
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: b.instanceId });
+    check('Stall Out: the stun counters go on the tapped target', b.tapped && b.counters?.stun === 3, JSON.stringify(r.effects)); }
+  check('"It deals damage equal to its power to target creature" (Heartfire Immolator) still uses the source', comp('It deals damage equal to its power to target creature.').effects.some(e => e.sourceBind === 'eventCard'));
+  check('Fleeting Reflection: "it becomes a copy of up to one other target creature" stays by hand', !comp('Target creature you control gains hexproof until end of turn. Untap that creature. Until end of turn, it becomes a copy of up to one other target creature.').supported);
+  { const t = base(); const r = comp('If you control no artifacts, create a Treasure token. Otherwise, draw a card.');
+    const h0 = t.P(0).deck.hand.length; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+    const tr = t.P(0).deck.battlefield.filter(c => /Treasure/.test(String(c.name || c.tokenName || ''))).length;
+    check('"If you control no X, create X. Otherwise, draw": the Otherwise uses the first answer (no draw after making the Treasure)', t.P(0).deck.hand.length === h0, `hand ${h0} -> ${t.P(0).deck.hand.length}, treasures ${tr}, ${JSON.stringify(r.effects).slice(0, 300)}`); }
+}
+
 done();
