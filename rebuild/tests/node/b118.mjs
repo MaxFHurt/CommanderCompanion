@@ -3,7 +3,7 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(18);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, moveCard, definitionFor } from '../../src/engine/effects.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { gatherRequirements } from '../../src/game/requirements.js';
@@ -322,7 +322,17 @@ section('batch 22 review');
     check('Sea Gate Restoration: draws cards in hand plus one', sg.supported && t3.P(0).deck.hand.length === before * 2 + 1, `${before} -> ${t3.P(0).deck.hand.length}`); }
   check('Reyhan: "if it had counters on it, … that many on target creature" does not check the target', !comp('if it had one or more +1/+1 counters on it, you may put that many +1/+1 counters on target creature.').effects.some(e => e.test === 'b113-ref-counters' && e.bind === 'target0'));
   check('Ral Zarek: "tap target permanent, then untap another target permanent" stays by hand (one bind for two targets)', !comp('Tap target permanent, then untap another target permanent.').supported);
-  check('Halsin: "becomes a green Bear creature with base power and toughness 4/4 in addition …" stays by hand', !comp('Until end of turn, target token you control becomes a green Bear creature with base power and toughness 4/4 in addition to its other colors and types.').supported);
+  { const h = comp('Until end of turn, target token you control becomes a green Bear creature with base power and toughness 4/4 in addition to its other colors and types.').effects;
+    check('Halsin: base 4/4 green Bear, green added to its colours', h.length === 1 && h[0].kind === 'animate' && +h[0].power === 4 && +h[0].toughness === 4 && h[0].addColors?.[0] === 'G' && !h[0].keywords.length, JSON.stringify(h)); }
+  check('"… with base power and toughness 5/5 for as long as this creature remains …" stays by hand (Skilled Animator)', !comp('Target artifact you control becomes an artifact creature with base power and toughness 5/5 for as long as this creature remains on the battlefield.').supported);
+  { const t = base(), rock = mk(t, 0, 'battlefield', { ...SC('Rock', 'Artifact', ''), cmc: 4 });
+    const r = comp('Until end of turn, target artifact or creature becomes an artifact creature with base power and toughness 4/4 and gains flying.');
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: rock.instanceId });
+    check('I Am Iron Man: the artifact is a 4/4 flier', effectivePower(rock, definitionFor(t.game, rock), t.game) === 4 && r.effects[0].keywords.join() === 'Flying', JSON.stringify(r.effects));
+    const t2 = base(), rock2 = mk(t2, 0, 'battlefield', { ...SC('Rock', 'Artifact', ''), cmc: 4 });
+    const k = comp('Target noncreature artifact becomes an artifact creature with power and toughness each equal to its mana value until end of turn.');
+    applyEffects(t2.game, t2.P(0).playerId, k.effects, { sourceId: null, target0: rock2.instanceId });
+    check('Karn, Silver Golem: a mana value 4 artifact becomes a 4/4', effectivePower(rock2, definitionFor(t2.game, rock2), t2.game) === 4 && effectiveToughness(rock2, definitionFor(t2.game, rock2), t2.game) === 4, JSON.stringify(k.effects)); }
   check('Serpentine Ambush still reads', comp('Until end of turn, target creature becomes a blue Serpent with base power and toughness 5/5.').supported);
   check('two different targets still read', comp('Tap target creature. Untap target land.').supported);
   check('Stinging Vitriol: "target opponent … They discard that card" stays by hand (no event player in a spell)', !comp('Stinging Vitriol deals 2 damage to target opponent. That player reveals their hand. You choose a nonland card from it. They discard that card.').supported);

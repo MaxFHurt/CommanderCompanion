@@ -244,15 +244,27 @@ function compileCatalogClauseInner(c, ctx) {
   if ((m = c.match(/^Until (end of turn|your next turn), (.+? becomes? .+?)\.?$/i)) && !/ until /i.test(m[2])) return compileCatalogClauseInner(`${cap(m[2])} until ${m[1]}.`, ctx);
   {
     const SUBJ2 = `(${selfAny}|Target (?:[a-z ]+ )?(?:land|artifact|creature|permanent|enchantment|Vehicle|noncreature artifact)(?: you control)?|It|Enchanted land|Enchanted permanent|Each land you control|All lands you control|Up to one target (?:[a-z ]+ )?(?:land|artifact|creature|permanent)(?: you control)?)`;
-    const am = c.match(rx(`^${SUBJ2} becomes? (?:a|an) (?:(\\d+|X)\\/(\\d+|X) )?([A-Za-z ,-]*?)\\bcreatures?(?: with ([^."]+?))?(?: (?:that's|that is) still (?:a|an) [a-z]+| in addition to its other types)?( until end of turn| until your next turn)?\\.?$`, 'i'));
-    if (am && !/"/.test(c)) {
+    const am = c.match(rx(`^${SUBJ2} becomes? (?:a|an) (?:(\\d+|X)\\/(\\d+|X) )?([A-Za-z ,-]*?)\\bcreatures?(?: with ([^."]+?))?(?: (?:that's|that is) still (?:a|an) [a-z]+| in addition to its other types| in addition to its other colors and types)?( until end of turn| until your next turn)?\\.?$`, 'i'));
+    // b132 review: "… creature with base power and toughness 4/5 [and gains flying]" (Tezzeret, Agent of Bolas, Mimic, I Am Iron Man) sets the
+    // base P/T; anything else after the P/T ("for as long as …", "equal to …") is not read here.
+    const bpt = am && am[5] && am[5].match(/^(?:(.+?) and )?base power and toughness (\d+)\/(\d+)(?: and gains? (.+))?$/i);
+    const bptOk = bpt && [bpt[1], bpt[4]].every(x => !x || H.KEYWORD_LIST(x).length && H.KEYWORD_LIST(x).every(k => /^(?:flying|haste|trample|vigilance|reach|menace|deathtouch|lifelink|first strike|double strike|hexproof|indestructible|defender)$/i.test(k)));
+    // "… becomes an artifact creature with power and toughness each equal to its mana value" (Karn, Silver Golem, Sydri, Toymaker, Karn's Touch)
+    const mvEq = am && am[5] && /^power and toughness each equal to its mana value$/i.test(am[5]) && /^(?:target|up to one target)/i.test(am[1]);
+    if (am && am[5] && /\b(?:base power|power and toughness)\b/i.test(am[5]) && !bptOk && !mvEq) { /* not read: falls through */ }
+    else if (am && !/"/.test(c)) {
+      if (bptOk) { am[2] = bpt[2]; am[3] = bpt[3]; am[5] = [bpt[1], bpt[4]].filter(Boolean).join(', '); }
+      if (mvEq) { am[2] = 'X'; am[3] = 'X'; am[5] = ''; }
+      const alsoColors = /in addition to its other colors and types/i.test(c);
       const words = am[4].trim().split(/[\s,]+/).filter(w => w && !/^(?:and|a|an)$/i.test(w));
       const colors = words.filter(w => /^(white|blue|black|red|green|colorless)$/i.test(w)).map(w => ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G', colorless: null })[w.toLowerCase()]).filter(x => x !== undefined);
       const addTypes = ['Creature', ...words.filter(w => /^(artifact|enchantment|legendary)$/i.test(w)).map(cap)];
       const subtypes = words.filter(w => /^[A-Z]/.test(w) && !/^(White|Blue|Black|Red|Green|Colorless|Artifact|Enchantment|Legendary)$/.test(w));
       const e = { kind: 'animate', power: am[2] ?? null, toughness: am[3] ?? null, addTypes, subtypes, keywords: H.KEYWORD_LIST(am[5] || '').map(cap), colors: words.some(w => /^colorless$/i.test(w)) ? [] : colors.filter(Boolean).length ? colors.filter(Boolean) : null, expires: am[6] ? until(am[6]) : null };
+      if (alsoColors && e.colors?.length) { e.addColors = e.colors; e.colors = null; }
       if (/^(?:each|all) lands? you control$/i.test(am[1])) { effects.push({ ...e, kind: 'animate-each', scope: 'you', filter: 'land' }); return true; }
       const bind = /^(?:target|up to one target)/i.test(am[1]) ? H.targetRequirement(requirements, am[1].toLowerCase().replace(/^up to one /, ''), am[1], /^up to/i.test(am[1]) ? { optional: true } : {}) : subjectBind(am[1]);
+      if (mvEq) effects.push({ kind: 'set-x', amount: { kind: 'b117A-mv', bind } });
       effects.push({ ...e, bind, optionalTarget: /^up to/i.test(am[1]) || undefined });
       return true;
     }
