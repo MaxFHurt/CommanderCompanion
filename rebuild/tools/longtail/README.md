@@ -88,3 +88,4 @@ Phase 14 batch 18 (16-17 Dec) review checks: "Exhaust —" abilities must be onc
 
 Phase 14 batch 19 (17 Dec): first popularity batch (top 300 by-hand cards by EDHREC rank, round-robin to agents A/B/C). +53. Agents tend to finish their list in under an hour and skip many: give each agent rest.txt too and expect about 15-20 cards each.
 Phase 14 batch 20 (17 Dec): second popularity batch, +62 (2 back). Review checks: a bare "choose a number" needs "the chosen number" in the same text; a kicker {X} trigger is not the cast X.
+Phase 14 batch 21 (17 Dec): third popularity batch, +48. Review found three old misreads by probing agents' notes: "Exile target player's graveyard" (permanent target), two different counters on two objects (second half dropped), null amounts. Always probe the "pre-existing bug" notes in agent reports against the automatic list.

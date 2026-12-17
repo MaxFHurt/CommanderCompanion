@@ -7,6 +7,22 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 
 
 
+## Card rules long tail, Phase 14 batch 21 (17 Dec, branch claude/project-thread-049nky, not live)
+
+Third popularity batch: the next 300 most popular by-hand cards (EDHREC ranks about 3,950 to 5,170), three agents
+(src/engine/effects-b131A.js, -b131B.js, -b131C.js). Whole catalog: **26,203 → 26,238 automatic** (+48 newly automatic, every one's
+compiled effects read; 13 older cards sent back, below). New: Remand, Standstill, Collected Company and other "mana value N or less" digs
+(Recruitment Officer, Storm the Festival, United Battlefront, Gavony Dawnguard, Muxus), Tymna the Weaver, Necrodominance, Akroan Horse,
+The Tarrasque, Jolene, Wand of Orcus, Soul of Windgrace, Cavalier of Thorns, Mana Echoes, Highway Robbery, Wakka, Finneas, Szarel and
+Jenova, Felisa, Arwen, Slinn Voda, Old Rutstein, March of the Canonized, Tersa Lightshatter, Bounty Board, the Toph / earthbend X cards,
+Tinybones, Jaws of Defeat, Phyrexian Rebirth, Canoptek Scarab Swarm, Scavenged Brawler, Clown Car, Molten Psyche, Nogi, Liliana's
+Contract, Cloud, Tail Swipe. Fixes to cards that were already automatic: "Exile target player's graveyard" was read as a permanent
+target and failed as it resolved (Bojuka Bog, Tormod's Crypt, Nihil Spellbomb, Rakdos Charm, Jund Charm, Ravenous Trap and about 20
+more): it now exiles the chosen player's graveyard; "Tap it" in an activated ability taps the source (Soul of Windgrace). Sent back (13, they did nothing or only half): Forge of Heroes ("+1/+1 counter if a creature, loyalty counter if a planeswalker" kept only
+the first half), and 12 cards whose amount was not understood and resolved as 0 (Dream Salvage, War Report, Sea Gate Restoration,
+Prophet of the Scarab, Within Range, Recurring Insight, Search Warrant, Mr. Foxglove, Angrath, Deadly Tempest, Study the Classics,
+Moonshae Pixie). Juniper Order Ranger and X-23 now put both counters. Tests b164-b166, b118 "batch 21 review", b131 updated.
+
 ## Card rules long tail, Phase 14 batch 20 (17 Dec, branch claude/project-thread-049nky, not live)
 
 Second popularity batch: the next 300 most popular by-hand cards (EDHREC ranks about 2,650 to 3,940), dealt to three agents
@@ -584,7 +600,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 26,203 of 32,309 (about 81%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 20, branch, not live; live 1.0.11 has 26,088). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 26,238 of 32,309 (about 81%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 21, branch, not live; live 1.0.11 has 26,088). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
