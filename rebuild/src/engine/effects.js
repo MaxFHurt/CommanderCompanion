@@ -25,6 +25,7 @@ import { QUICK_B124B, compileB124B, applyB124B, compileSeqB124B, guardOnB124B } 
 import { applyB125C, QUICK_B125C, compileB125C } from './effects-b125C.js';   // b125C
 import { QUICK_B126B, compileB126B, compileThenB126B, amountB126B, applyB126B } from './effects-b126B.js';   // b126B
 import { applyB126C, QUICK_B126C, compileB126C, parseConditionB126C, conditionHoldsB126C } from './effects-b126C.js';   // b126C
+import { wholeB129B, rewriteB129B, applyB129B, parseConditionB129B, conditionHoldsB129B } from './effects-b129B.js';   // b129B
 import { applyB127C, QUICK_B127C, compileB127C, wholeB127C } from './effects-b127C.js';   // b127C
 import { applyB128C, compileSeqB128C } from './effects-b128C.js';   // b128C
 import { QUICK_B125B, compileB125B, compileSeqB125B, applyB125B, rewriteB125B, isModifiedB125B } from './effects-b125B.js';   // b125B
@@ -978,6 +979,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b127B-') && applyB127B(game, controllerId, effect, bindings, notes)) continue;   // b127B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b128B-') && applyB128B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b128B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b129A-') && applyB129A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings), (pid, fx, b) => { notes.push(...applyEffectsUnsafe(game, pid, fx, b)); })) continue;   // b129A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b129B-') && applyB129B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b129B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -2096,7 +2098,7 @@ export function parseCondition(text) {
   if ((m = t.match(/^you have exactly (\w+) cards in (?:your )?hand$/i))) return { test: 'hand-exact', n: counts[m[1].toLowerCase()] ?? numberFromText(m[1]) ?? Number(m[1]) };
   if ((m = t.match(/^you gained (?:life|(\w+) or more life) this turn$/i))) return { test: 'gained-life', min: m[1] ? (counts[m[1].toLowerCase()] ?? Number(m[1])) : 1 };
   if ((m = t.match(/^(an opponent|that player) controls more (creatures|lands|artifacts|enchantments) than you$/i))) return { test: 'more-than-you', who: /that/i.test(m[1]) ? 'event' : 'any', filter: m[2].replace(/s$/, '').toLowerCase() };
-  return parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t) || parseConditionB126C(t) || parseConditionB129A(t);   // b116C; b126C; b129A
+  return parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t) || parseConditionB126C(t) || parseConditionB129A(t) || parseConditionB129B(t);   // b116C; b126C; b129A; b129B
 }
 /** An intervening "if" (CR 603.4): a trigger whose whole effect is one condition on the game state checks it when it would go on the stack; true when it must be dropped. */
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
@@ -2187,6 +2189,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b113 !== undefined) return b113;
   const b120B = conditionHoldsB120B(game, controllerId, effect, bindings);   // b120B
   if (b120B !== undefined) return b120B;
+  const b129B = conditionHoldsB129B(game, controllerId, effect);   // b129B
+  if (b129B !== undefined) return b129B;
   const b114 = conditionHoldsB114(game, controllerId, effect, bindings);
   if (b114 !== undefined) return b114;
   const b116 = conditionHoldsB116C(game, controllerId, effect, bindings, locateCardInGame);   // b116C
@@ -3643,6 +3647,7 @@ const THAT_MANY_SETTERS_B115 = new Set(['discard-hand', 'b101-discard-chosen', '
 const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
+  { const w = wholeB129B(text); if (w) return w; const rw = rewriteB129B(text); if (rw) return compileEffectText(rw, opts); }   // b129B
   { const w = wholeB127C(text); if (w) return w; }   // b127C: Heart of Bogardan (the generic "where X is" split reads its sum the wrong way round)
   text = stripCycleTriggersB121B(text);   // b121B: "When you cycle this card, …" is read as its own trigger
   if (String(text).includes('¦')) return compileDieTableB118C(String(text), (t, o) => compileEffectText(t, { ...opts, ...o }));   // b118C: die-roll result table

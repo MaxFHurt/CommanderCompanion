@@ -560,7 +560,9 @@ function triggerMatches(game, row, ability, event) {
       return false;
     if (/you discard/i.test(t))
       return event.playerId === row.player.playerId;
-    if (/an opponent discards/i.test(t))
+    if (/discards? an? permanent cards?/i.test(t) && !/\b(?:Land|Creature|Artifact|Enchantment|Planeswalker|Battle)\b/.test(String(dt).split('—')[0]))
+      return false;   // b129B: Tergrid "discards a permanent card" (an instant or sorcery does not count)
+    if (/an opponent [^,]*?discards/i.test(t))   // b129B: also "an opponent sacrifices a nontoken permanent or discards a permanent card" (Tergrid)
       return event.playerId !== row.player.playerId;
     return true;
   }
@@ -604,8 +606,10 @@ function triggerMatches(game, row, ability, event) {
       return false;
     if (/an opponent sacrifices/i.test(t) && event.controllerId === row.player.playerId)
       return false;
-    if (/token/i.test(t) && !event.token)
+    if (/(?<!non)token/i.test(t) && !event.token)
       return false;
+    if (/nontoken/i.test(t) && event.token)
+      return false;   // b129B: "an opponent sacrifices a nontoken permanent" (It That Betrays) used to need a token
     return true;
   }
   if (event.type === 'token-created') {
