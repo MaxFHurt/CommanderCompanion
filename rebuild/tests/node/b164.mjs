@@ -1,0 +1,136 @@
+// Phase 14 batch 21 (agent A): popular by-hand cards (effects-b131A.js).   node tests/node/b164.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(21);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
+import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
+import { triggerBindings } from '../../src/game/ops.js';
+import { effectivePower } from '../../src/engine/combat.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b164-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const run = (t, text, bindings = {}, name) => { const r = comp(text, name); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, ...bindings }); return r; };
+const bf = (t, i) => t.P(i).deck.battlefield, hand = (t, i) => t.P(i).deck.hand, gy = (t, i) => t.P(i).deck.graveyard;
+const bear = (t, i, p = 2, tt = 2, type = 'Creature — Bear', text = '') => mk(t, i, 'battlefield', SC('Bear', type, text, { p, t: tt }));
+
+section('Tail Swipe: +1/+1 only when cast in a main phase');
+{
+  const txt = "Choose target creature you control and target creature you don't control. If you cast this spell during your main phase, the creature you control gets +1/+1 until end of turn. Then those creatures fight each other.";
+  const r = comp(txt);
+  check('supported', r.supported && r.requirements.length === 2, JSON.stringify(r));
+  for (const main of [true, false]) {
+    const t = base(); const a = bear(t, 0, 2, 3), b = bear(t, 1, 2, 3);
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: a.instanceId, target1: b.instanceId, castInMain: main });
+    check(`main phase ${main}: ${main ? 'my creature is 3/4 and survives the 2 damage' : 'stays 2/3'}`, effectivePower(a, scryfallToDefinition(SC('Bear', 'Creature', '', { p: 2, t: 2 })), t.game) === (main ? 3 : 2), `${a.temporaryEffects?.length}`);
+    check(`  their creature took ${main ? 3 : 2} damage`, Number(b.damageMarked || b.damage || 0) === (main ? 3 : 2) || !bf(t, 1).includes(b), `${b.damageMarked}`);
+  }
+  check('the +1/+1 goes on the creature I control, not theirs', (() => { const t = base(); const a = bear(t, 0), b = bear(t, 1, 5, 5); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: a.instanceId, target1: b.instanceId, castInMain: true }); return !(b.temporaryEffects || []).some(e => e.kind === 'pt' || e.kind === 'pump' || e.power); })());
+}
+
+section('Cloud: "Then if it has power 7 or greater, create two Treasure tokens"');
+{
+  const txt = 'Draw a card. Then if Cloud has power 7 or greater, create two Treasure tokens.';
+  const r = comp(txt, 'Cloud, Ex-SOLDIER');
+  check('supported', r.supported, JSON.stringify(r.unsupported));
+  for (const [pwr, n] of [[6, 0], [7, 2], [9, 2]]) {
+    const t = base(); const c = bear(t, 0, pwr, pwr); const h0 = hand(t, 0).length, tk0 = bf(t, 0).filter(x => x.token).length;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: c.instanceId });
+    check(`power ${pwr}: drew, ${n} Treasures`, hand(t, 0).length === h0 + 1 && bf(t, 0).filter(x => x.token).length - tk0 === n, `${bf(t, 0).filter(x => x.token).length - tk0}`);
+  }
+  const t = base(); const c = bear(t, 0, 6, 6); c.counters = { '+1/+1': 1 }; const tk0 = bf(t, 0).filter(x => x.token).length;
+  run(t, 'If Cloud has power 7 or greater, create two Treasure tokens.', { sourceId: c.instanceId }, 'Cloud, Ex-SOLDIER');
+  check('a +1/+1 counter counts (6 -> 7)', bf(t, 0).filter(x => x.token).length - tk0 === 2);
+  const t2 = base(); const g = mk(t2, 0, 'graveyard', SC('Gone', 'Creature — Bear', '', { p: 9, t: 9 })); const k0 = bf(t2, 0).filter(x => x.token).length;
+  run(t2, 'If Cloud has power 7 or greater, create two Treasure tokens.', { sourceId: g.instanceId }, 'Cloud, Ex-SOLDIER');
+  check('not on the battlefield: no Treasures', bf(t2, 0).filter(x => x.token).length === k0);
+  check('toughness wording reads too', comp('If this creature has toughness 5 or greater, draw a card.').supported && comp('If this creature has power 2 or less, draw a card.').supported);
+}
+
+section('Arwen: counters on that creature and on Arwen');
+{
+  const txt = 'Another target creature gains indestructible until end of turn. Put a +1/+1 counter and a lifelink counter on that creature and a +1/+1 counter and a lifelink counter on Arwen.';
+  const r = comp(txt, 'Arwen, Mortal Queen');
+  check('supported, one target', r.supported && r.requirements.length === 1, JSON.stringify(r.unsupported));
+  const t = base(); const arwen = bear(t, 0), other = bear(t, 0), third = bear(t, 0);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: arwen.instanceId, target0: other.instanceId });
+  const n = (c, k) => Number(c.counters?.[k] || 0);
+  check('the target got both counters', n(other, '+1/+1') === 1 && n(other, 'lifelink') === 1, JSON.stringify(other.counters));
+  check('Arwen got both counters', n(arwen, '+1/+1') === 1 && n(arwen, 'lifelink') === 1, JSON.stringify(arwen.counters));
+  check('nobody else', !third.counters || Object.keys(third.counters).length === 0);
+}
+
+section('Felisa: tokens equal to the counters the creature had');
+{
+  const t = base(); const felisa = mk(t, 0, 'battlefield', SC('Felisa, Fang of Silverquill', 'Legendary Creature — Vampire Wizard', 'Flying\nWhenever a nontoken creature you control dies, if it had counters on it, create X tapped 2/1 white and black Inkling creature tokens with flying, where X is the number of counters it had on it.', { p: 3, t: 3 }));
+  const victim = bear(t, 0); victim.counters = { '+1/+1': 2, shield: 1 };
+  const tk0 = bf(t, 0).filter(x => x.token).length;
+  const ev = [];
+  moveCard(t.game, victim.instanceId, 'graveyard', { onEvent: e => { ev.push(e); queueTriggers(t.game, e); } });
+  const rows = (t.game.pendingTriggers || []).filter(r => r.sourceId === felisa.instanceId);
+  check('the dies trigger is queued', rows.length === 1, `${rows.length}`);
+  const dieEv = ev.find(e => e.type === 'dies');
+  const b = triggerBindings(t.game, rows[0]);
+  check('eventCounters hold what it had (3 counters)', Object.values(b.eventCounters || {}).reduce((s, v) => s + v, 0) === 3, JSON.stringify(b.eventCounters));
+  resolveTrigger(t.game, rows[0], b);
+  const made = bf(t, 0).filter(x => x.token);
+  check('three tapped 2/1 flying Inklings', made.length - tk0 === 3 && made.every(x => x.tapped || x.isTapped), JSON.stringify(made.map(x => [x.name, x.tapped])));
+  // no counters: nothing
+  const t2 = base(); const f2 = mk(t2, 0, 'battlefield', SC('Felisa, Fang of Silverquill', 'Legendary Creature — Vampire Wizard', 'Whenever a nontoken creature you control dies, if it had counters on it, create X tapped 2/1 white and black Inkling creature tokens with flying, where X is the number of counters it had on it.', { p: 3, t: 3 }));
+  const plain = bear(t2, 0); moveCard(t2.game, plain.instanceId, 'graveyard', { onEvent: e => queueTriggers(t2.game, e) });
+  const rows2 = (t2.game.pendingTriggers || []).filter(r => r.sourceId === f2.instanceId);
+  check('a creature without counters: no trigger or no tokens', rows2.length === 0 || (() => { const k = bf(t2, 0).filter(x => x.token).length; resolveTrigger(t2.game, rows2[0], triggerBindings(t2.game, rows2[0])); return bf(t2, 0).filter(x => x.token).length === k; })());
+  const t3 = base(); applyEffects(t3.game, t3.P(0).playerId, comp('If it had counters on it, create X tapped 2/1 white and black Inkling creature tokens with flying, where X is the number of counters it had on it.').effects, { sourceId: null, eventCounters: {} });
+  check('empty counters: nothing', bf(t3, 0).filter(x => x.token).length === 0);
+}
+
+section('Slinn Voda: return all creatures except Merfolk, Krakens, Leviathans, Octopuses and Serpents');
+{
+  const txt = "Return all creatures to their owners' hands except for Merfolk, Krakens, Leviathans, Octopuses, and Serpents.";
+  const r = comp(txt, 'Slinn Voda, the Rising Deep');
+  check('supported', r.supported, JSON.stringify(r.unsupported));
+  const t = base();
+  const stay = ['Creature — Merfolk Wizard', 'Creature — Kraken', 'Creature — Leviathan', 'Creature — Octopus', 'Creature — Serpent'].map((ty, k) => mk(t, k % 2, 'battlefield', SC(`Stay${k}`, ty, '', { p: 1, t: 1 })));
+  const go = [bear(t, 0), mk(t, 1, 'battlefield', SC('Elf', 'Creature — Elf Druid', '', { p: 1, t: 1 }))];
+  const land = mk(t, 0, 'battlefield', SC('Wood', 'Land'));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('listed types stay', stay.every(c => bf(t, c.ownerId === t.P(0).playerId ? 0 : 1).includes(c)), '');
+  check('the others return to their owners\' hands', go.every(c => !bf(t, 0).includes(c) && !bf(t, 1).includes(c) && (hand(t, 0).includes(c) || hand(t, 1).includes(c))));
+  check('lands stay', bf(t, 0).includes(land));
+  check('a made-up type is not accepted', !comp("Return all creatures to their owners' hands except for Zorks.").supported);
+}
+
+section('Remand: the countered spell goes to its owner\'s hand');
+{
+  const txt = "Counter target spell. If that spell is countered this way, put it into its owner's hand instead of into that player's graveyard. Draw a card.";
+  const r = comp(txt, 'Remand');
+  check('supported', r.supported && r.requirements[0]?.kind === 'stack-target', JSON.stringify(r.unsupported));
+  const t = base(); const spell = mk(t, 1, 'hand', SC('Bolt', 'Instant', 'Deal 3 damage to any target.'));
+  hand(t, 1).splice(hand(t, 1).indexOf(spell), 1); spell.zone = 'stack';
+  t.game.stack = [{ id: 'st1', kind: 'spell', card: spell, controllerId: t.P(1).playerId, label: 'Bolt' }];
+  const h0 = hand(t, 0).length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, stack0: 'st1' });
+  check('the spell is back in its owner\'s hand, not the graveyard', hand(t, 1).includes(spell) && !gy(t, 1).includes(spell) && spell.zone === 'hand', `${spell.zone}`);
+  check('the stack is empty and Remand drew a card', t.game.stack.length === 0 && hand(t, 0).length === h0 + 1);
+  const plain = comp('Counter target spell.');
+  const t2 = base(); const s2 = mk(t2, 1, 'hand', SC('Bolt', 'Instant')); hand(t2, 1).splice(hand(t2, 1).indexOf(s2), 1);
+  t2.game.stack = [{ id: 'st2', kind: 'spell', card: s2, controllerId: t2.P(1).playerId, label: 'Bolt' }];
+  applyEffects(t2.game, t2.P(0).playerId, plain.effects, { sourceId: null, stack0: 'st2' });
+  check('a plain counter still goes to the graveyard', gy(t2, 1).includes(s2));
+  const ex = comp("Counter target spell. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.");
+  check('the exile wording is unchanged', ex.effects[0]?.exile === true && !ex.effects[0].toHand);
+}
+
+done();

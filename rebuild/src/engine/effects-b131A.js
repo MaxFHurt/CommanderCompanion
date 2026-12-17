@@ -1,0 +1,103 @@
+// Phase 14 batch 21 (agent A): popular by-hand cards, in EDHREC order. All code here; effects.js has only hook lines.
+//  - Tail Swipe: "If you cast this spell during your main phase, the creature you control gets +1/+1 until end of turn." (the one
+//    target creature you control from the "Choose target creature you control and ..." sentence)
+//  - Cloud, Ex-SOLDIER: the condition "if <this creature> has power/toughness N or greater" (battlefield, current value).
+//  - Arwen, Mortal Queen: "Put a +1/+1 counter and a lifelink counter on that creature and a +1/+1 counter and a lifelink counter on <self>."
+//  - Felisa, Fang of Silverquill: "if it had counters on it, create X tapped … tokens, where X is the number of counters it had on it."
+//  - Slinn Voda: "return all creatures to their owners' hands except for Merfolk, Krakens, …" (a list of real creature types).
+//  - Remand: "If that spell is countered this way, put it into its owner's hand instead of into that player's graveyard."
+import { locateCardInGame, definitionFor } from './effects.js';
+import { effectivePower, effectiveToughness } from './combat.js';
+import { normalizeSelfB113 } from './effects-b113.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';
+
+const clean = t => String(t || '').trim().replace(/\.$/, '');
+const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
+const plain = (effects, requirements = []) => ({ effects, requirements, unsupported: [] });
+const KNOWN = new Map((CREATURE_TYPES || []).map(x => [String(x).toLowerCase(), String(x)]));
+const reqCount = parts => parts.reduce((n, p) => n + (p.requirements || []).length, 0);
+
+export const QUICK_B131A = /^(?:put an? [^.]+ counters? on that creature and an? |if it had counters on it, create X tapped |return all creatures to their owners'? hands except for )/i;
+
+/** One sentence. */
+export function compileB131A(c, reqCount0 = 0, sourceName = 'This card', compileFn) {
+  const t = clean(c);
+  let m;
+  // Arwen: counters on the creature chosen earlier ("that creature") and the same counters on this creature.
+  if (!reqCount0 && compileFn && (m = normalizeSelfB113(t).match(/^put (an? [^.]+? counters?(?: and an? [^.]+? counters?)?) on that creature and (an? [^.]+? counters?(?: and an? [^.]+? counters?)?) on this (?:permanent|creature)$/i)) && m[1] === m[2]) {
+    const effects = [];
+    for (const [who, bindName] of [['that creature', 'thatCard'], ['this creature', 'sourceId']]) for (const one of m[1].split(/ and (?=an? )/i)) {
+      const r = compileFn(`Put ${one} on ${who}.`, { sourceName });
+      if (!ok(r) || r.requirements.length || r.effects.length !== 1 || r.effects[0].kind !== 'counter' || r.effects[0].bind !== bindName) return null;
+      effects.push(r.effects[0]);
+    }
+    return plain(effects);
+  }
+  // Felisa: one token for each counter the creature had as it died (bindings.eventCounters, last known information).
+  if (!reqCount0 && compileFn && (m = t.match(/^if it had counters on it, create X (tapped )?(.+? tokens?(?: with [a-z, ]+?)?), where X is the number of counters it had on it$/i))) {
+    const r = compileFn(`Create a ${m[1] ? 'tapped ' : ''}${m[2].replace(/ tokens$/, ' token')}.`, { sourceName });
+    if (!ok(r) || r.requirements.length || r.effects.length !== 1 || r.effects[0].kind !== 'create-token' || r.effects[0].amount !== 1) return null;
+    return plain([{ kind: 'b131A-per-counters', token: r.effects[0] }]);
+  }
+  // Slinn Voda: every creature goes back except those with one of the listed types.
+  if (!reqCount0 && (m = t.match(/^return all creatures to their owners'? hands except for (.+)$/i))) {
+    const names = m[1].split(/,\s*(?:and )?|\s+and\s+/).map(s => s.trim()).filter(Boolean), subs = [];
+    for (const n of names) {
+      const low = n.toLowerCase(), cand = [low, low.replace(/ies$/, 'y'), low.replace(/es$/, ''), low.replace(/s$/, '')].find(x => KNOWN.has(x));
+      if (!cand || !/^[A-Z]/.test(n)) return null;
+      subs.push(KNOWN.get(cand));
+    }
+    if (!subs.length) return null;
+    return plain([{ kind: 'zone-each', scope: 'all', filter: ['creature', ...subs.map(s => `nonsub:${s}`)].join('|'), to: 'hand', destroy: false }]);
+  }
+  return null;
+}
+
+/** Two sentences in a row (parts = what is compiled so far). */
+export function compileSeqB131A(clauses, i, parts = []) {
+  const a = clean(clauses[i]);
+  let m;
+  // Tail Swipe: "the creature you control" is the one target creature you control; the condition skips only the pump.
+  if ((m = a.match(/^if you cast this spell during your main phase, the creature you control gets ([+-]\d+)\/([+-]\d+) until end of turn$/i))) {
+    const reqs = parts.flatMap(p => p.requirements || []).filter(r => r.kind === 'target');
+    if (reqs.length !== 2 || reqs[0].scope !== 'target creature you control' || reqs[1].scope !== "target creature you don't control") return null;
+    return { part: plain([{ kind: 'condition', test: 'b49-cast-in-main', skip: 1 }, { kind: 'pump', bind: reqs[0].bind, power: Number(m[1]), toughness: Number(m[2]), expires: 'cleanup' }]), consumed: 1 };
+  }
+  // Remand: the countered spell goes to its owner's hand (the counter effect just before says so).
+  if (/^if that spell is countered this way, put it into its owner'?s hand instead of into (?:that player'?s|its owner'?s) graveyard$/i.test(a)) {
+    const cs = [...parts].reverse().flatMap(p => p.effects).find(e => e.kind === 'counter-spell');
+    if (!cs || cs.exile || cs.toTop) return null;
+    cs.toHand = true;
+    return { part: plain([]), consumed: 1 };
+  }
+  return null;
+}
+
+// ---- conditions ----
+export function parseConditionB131A(t0) {
+  const t = normalizeSelfB113(String(t0 || '').trim().replace(/\.$/, ''));
+  let m;
+  if ((m = t.match(/^this (?:permanent|creature) has (power|toughness) (\d+) or (greater|less)$/i))) return { test: 'b131A-src-stat', stat: m[1].toLowerCase(), n: Number(m[2]), less: /less/i.test(m[3]) };
+  return null;
+}
+export function conditionHoldsB131A(game, controllerId, effect, bindings = {}) {
+  if (effect.test !== 'b131A-src-stat') return undefined;
+  const hit = bindings.sourceId && locateCardInGame(game, bindings.sourceId);
+  if (!hit || hit.zone !== 'battlefield') return false;
+  const d = definitionFor(game, hit.card);
+  if (!/\bCreature\b/.test(d?.typeLine || '')) return false;
+  const v = effect.stat === 'power' ? effectivePower(hit.card, d, game) : effectiveToughness(hit.card, d, game);
+  return effect.less ? v <= effect.n : v >= effect.n;
+}
+
+// ---- apply ----
+export function applyB131A(game, controllerId, effect, bindings, notes, emit, applyFx) {
+  switch (effect.kind) {
+    case 'b131A-per-counters': {
+      const n = Object.values(bindings.eventCounters || {}).reduce((s, v) => s + Math.max(0, Number(v) || 0), 0);
+      if (n > 0) notes.push(...applyFx([{ ...effect.token, amount: n }]));
+      return true;
+    }
+  }
+  return false;
+}
