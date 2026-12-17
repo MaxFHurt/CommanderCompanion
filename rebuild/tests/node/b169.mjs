@@ -2,7 +2,7 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(69);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText, locateCardInGame } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, locateCardInGame, definitionFor } from '../../src/engine/effects.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
@@ -25,7 +25,7 @@ function base() {
 const comp = text => compileEffectText(text, { sourceName: 'Test Card' });
 const guy = (t, i, name, type = 'Creature — Bear', x = { p: 2, t: 2 }) => mk(t, i, 'battlefield', SC(name, type, '', x));
 const unsupportedOf = (name, type, text, x = {}) => analyzeDefinitionSupport(scryfallToDefinition(SC(name, type, text, x))).unsupported.filter(u => !/^Static:/.test(u));
-const pw = (t, c) => effectivePower(c, t.game.cardDefinitions[c.definitionId], t.game);
+const pw = (t, c) => effectivePower(c, definitionFor(t.game, c), t.game);
 const topOf = (t, i, scry) => { const lib = t.P(i).deck.remainingLibrary; const c = mk(t, i, 'library', scry); lib.splice(lib.indexOf(c), 1); lib.unshift(c); return c; };
 
 section('Kari Zev: the named token enters tapped and attacking, and is exiled at end of combat');
@@ -142,6 +142,60 @@ section('Through the Forest Gate: look at twenty, any number of lands tapped, sh
   const on = x => t.P(0).deck.battlefield.find(c => c.instanceId === x.instanceId);
   check('both lands enter tapped', on(l1)?.tapped && on(l2)?.tapped);
   check('8 life gained', t.P(0).life === life0 + 8);
+}
+
+section('Scale Up: "becomes a green Wurm with base power and toughness 6/4" (and the overloaded "each" form)');
+{
+  const r = comp('Until end of turn, target creature you control becomes a green Wurm with base power and toughness 6/4.');
+  check('target form keeps "you control"', r.supported && r.requirements[0].scope === 'target creature you control' && r.effects[0].replaceSubtypes, JSON.stringify(r));
+  const t = base(), mine = guy(t, 0, 'Bear', 'Creature — Bear', { p: 2, t: 2 }), other = guy(t, 0, 'Cub', 'Creature — Bear', { p: 1, t: 1 }), theirs = guy(t, 1, 'Foe', 'Creature — Bear', { p: 2, t: 2 });
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: mine.instanceId });
+  check('target becomes 6/4 Wurm', pw(t, mine) === 6 && /Wurm/.test(definitionFor(t.game, mine).typeLine) && !/Bear/.test(definitionFor(t.game, mine).typeLine) && pw(t, other) === 1);
+  const r2 = comp('Until end of turn, each creature you control becomes a green Wurm with base power and toughness 6/4.');
+  check('overloaded form compiles', r2.supported && r2.effects[0].kind === 'b132C-animate-each', JSON.stringify(r2));
+  applyEffects(t.game, t.P(0).playerId, r2.effects, { sourceId: null });
+  check('each of mine is 6 power, theirs untouched', pw(t, other) === 6 && pw(t, mine) === 6 && pw(t, theirs) === 2);
+}
+
+section('Mind into Matter: draw X, then may put a permanent card with mana value X or less from hand onto the battlefield tapped');
+{
+  const text = 'Draw X cards. Then you may put a permanent card with mana value X or less from your hand onto the battlefield tapped.';
+  const r = comp(text);
+  check('compiles, offering the cards about to be drawn', r.supported && r.requirements.some(q => q.kind === 'hand-card' && q.plusDrawAmount === 'X'), JSON.stringify(r));
+  const fw = r.requirements.find(q => q.kind === 'hand-card').fitsWords;
+  const t = base(), cheap = mk(t, 0, 'hand', SC('Cheap', 'Artifact', '', { cmc: 2 })), dear = mk(t, 0, 'hand', SC('Dear', 'Artifact', '', { cmc: 5 })), spell = mk(t, 0, 'hand', SC('Bolt', 'Instant', '', { cmc: 1 })), land = mk(t, 0, 'hand', SC('Plains', 'Basic Land — Plains'));
+  const f = (c, x) => cardFitsWords(t.game.cardDefinitions[c.definitionId], fw.replace(/\bX\b/, String(x)));
+  check('fits: permanent cards of mana value 3 or less (a land too), not an instant, not a 5', f(cheap, 3) && f(land, 3) && !f(spell, 3) && !f(dear, 3));
+  const h0 = t.P(0).deck.hand.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, X: 3, handCard1: cheap.instanceId });
+  check('drew 3 and put the chosen card onto the battlefield tapped', t.P(0).deck.hand.length === h0 - 1 + 3 && t.P(0).deck.battlefield.find(c => c.instanceId === cheap.instanceId)?.tapped === true);
+  const t2 = base(), x1 = topOf(t2, 0, SC('Drawn Relic', 'Artifact', '', { cmc: 1 }));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, X: 1, handCard1: x1.instanceId });
+  check('a card drawn by the spell itself can be the one put onto the battlefield', t2.P(0).deck.battlefield.some(c => c.instanceId === x1.instanceId));
+}
+
+section('Nameless Inversion: +3/-3 and loses all creature types (land types stay)');
+{
+  const r = comp('Target creature gets +3/-3 and loses all creature types until end of turn.');
+  check('compiles to the pump and the type loss on one target', r.supported && r.effects.length === 2 && r.effects[0].bind === r.effects[1].bind, JSON.stringify(r.effects));
+  const t = base(), elf = guy(t, 1, 'Elf', 'Creature — Elf Druid', { p: 2, t: 5 }), dryad = guy(t, 1, 'Dryad', 'Land Creature — Forest Dryad', { p: 1, t: 5 });
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: elf.instanceId });
+  check('the Elf is 5/2 with no creature types', pw(t, elf) === 5 && definitionFor(t.game, elf).typeLine === 'Creature', definitionFor(t.game, elf).typeLine);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: dryad.instanceId });
+  check('a Forest Dryad keeps its land type Forest', definitionFor(t.game, dryad).typeLine === 'Land Creature — Forest', definitionFor(t.game, dryad).typeLine);
+}
+
+section('Broadside Bombardiers: damage equal to 2 plus the sacrificed permanent\'s mana value');
+{
+  const r = comp("This creature deals damage equal to 2 plus the sacrificed permanent's mana value to any target.");
+  check('compiles with an any-target', r.supported && r.requirements.length === 1 && r.requirements[0].scope === 'any target', JSON.stringify(r));
+  check('the card reads (its Boast cost sacrifices a creature or artifact)', unsupportedOf('Broadside Bombardiers', 'Creature — Goblin Pirate', "Menace, haste\nBoast — Sacrifice another creature or artifact: This creature deals damage equal to 2 plus the sacrificed permanent's mana value to any target. (Activate only if this creature attacked this turn and only once each turn.)", { p: 3, t: 3 }).every(u => /^Static: Boast/.test(u)));
+  const t = base(), bomb = guy(t, 0, 'Bombardiers', 'Creature — Goblin Pirate', { p: 3, t: 3 }), life0 = t.P(1).life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: bomb.instanceId, sacrificedManaValue: 3, target0: t.P(1).playerId });
+  check('a mana value 3 permanent: 5 damage to the opponent', t.P(1).life === life0 - 5, `${life0} -> ${t.P(1).life}`);
+  const t2 = base(), b2 = guy(t2, 0, 'Bombardiers', 'Creature — Goblin Pirate', { p: 3, t: 3 }), l2 = t2.P(1).life;
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: b2.instanceId, sacrificedManaValue: 0, target0: t2.P(1).playerId });
+  check('a token (mana value 0): still 2 damage', t2.P(1).life === l2 - 2, `${l2} -> ${t2.P(1).life}`);
 }
 
 done();

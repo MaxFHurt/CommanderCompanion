@@ -3,27 +3,47 @@
 //    the second sentence is folded into the first ("… token that's tapped and attacking").
 //  - "Add X mana of any one color, where X is the number of Shrines you control." (Sanctum of Fruitful Harvest): read as "one mana of any color for each …".
 //  - "Look at the top twenty cards of your library, put any number of land cards from among them onto the battlefield tapped, then shuffle." (Through the Forest Gate)
+//  - "Until end of turn, target creature you control becomes a green Wurm with base power and toughness 6/4." and its overloaded "each" form (Scale Up)
+//  - "Draw X cards. Then you may put a permanent card with mana value X or less from your hand onto the battlefield tapped." (Mind into Matter)
+//  - "Target creature gets +3/-3 and loses all creature types until end of turn." (Nameless Inversion)
+//  - "This creature deals damage equal to 2 plus the sacrificed permanent's mana value to any target." (Broadside Bombardiers)
 //  - "Draw a card and reveal it. The creature gets +X/+X until end of turn and you lose X life, where X is that card's mana value." (Pact Weapon)
 //  - "Roll a six-sided die. That creature gets +X/+0 …, where X is the result. Then if it has the greatest power … draw a card." (Strength-Testing Hammer)
 //  - "put a Dragon creature card from your hand onto the battlefield tapped and attacking" (Minion of the Mighty; its pack-tactics condition already reads).
 import { locateCardInGame, definitionFor, moveCard } from './effects.js';
 import { effectivePower } from './combat.js';
 import { numberFromText } from './effects.js';
+import { normalizeSelfB113 } from './effects-b113.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 const TYPES132 = new Set((CREATURE_TYPES || []).map(x => String(x).toLowerCase()));
 
 const clean = t => String(t || '').trim().replace(/\.$/, '');
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 
-export const QUICK_B132C = /^(?:you may )?put an? [A-Za-z]+ creature card from your hand onto the battlefield tapped and attacking\.?$/i;
+export const QUICK_B132C = /^(?:this creature|[A-Z][\w' ,-]*?) deals damage equal to (?:\w+) plus the sacrificed (?:creature|permanent|artifact)'?s mana value to any target\.?$|^(?:until end of turn, )?target creature you control becomes an? (?:white|blue|black|red|green) [A-Z][a-z]+ with base power and toughness \d+\/\d+\.?$|(?:until end of turn, )?each creature you control becomes an? (?:white|blue|black|red|green) [A-Z][a-z]+ with base power and toughness \d+\/\d+\.?$|(?:you may )?put an? [A-Za-z]+ creature card from your hand onto the battlefield tapped and attacking\.?$/i;
 
 /** One sentence. */
-export function compileB132C(c) {
+export function compileB132C(c, compileFn, sourceName = 'This card') {
   const t = clean(c);
   let m;
   // Minion of the Mighty: the creature enters attacking the same player or planeswalker the attacking creature does (as Kaalia's).
   if ((m = t.match(/^(?:you may )?put an? ([A-Za-z]+) creature card from your hand onto the battlefield tapped and attacking$/i)) && TYPES132.has(m[1].toLowerCase()))
     return { effects: [{ kind: 'b130C-hand-attack', bind: 'handCard0' }], requirements: [{ kind: 'hand-card', bind: 'handCard0', filter: '', fitsWords: `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} creature`, label: `${m[1]} creature card to put onto the battlefield tapped and attacking` }] };
+  // Broadside Bombardiers: "2 plus the sacrificed permanent's mana value" (the sacrifice cost remembers it as sacrificedManaValue).
+  if (compileFn && (m = normalizeSelfB113(t).match(/^(?:this (?:creature|permanent)|SELF) deals damage equal to (\w+) plus the sacrificed (?:creature|permanent|artifact)'?s mana value to any target$/i)) && numberFromText(m[1]) != null) {
+    const r = compileFn("This creature deals damage equal to the sacrificed creature's mana value to any target.", { sourceName });
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'set-x' || r.effects[1].kind !== 'damage' || r.requirements.length !== 1) return null;
+    return { effects: [r.effects[0], { kind: 'b132C-x-plus', plus: numberFromText(m[1]) }, r.effects[1]], requirements: r.requirements };
+  }
+  // Scale Up: the older reader takes "target creature"; "you control" is put back on the target.
+  if (compileFn && (m = t.match(/^(?:until end of turn, )?target creature you control becomes an? (white|blue|black|red|green) ([A-Z][a-z]+) with base power and toughness (\d+)\/(\d+)$/i)) && TYPES132.has(m[2].toLowerCase())) {
+    const r = compileFn(`Until end of turn, target creature becomes a ${m[1].toLowerCase()} ${m[2]} with base power and toughness ${m[3]}/${m[4]}.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'animate' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return { effects: r.effects, requirements: [{ ...r.requirements[0], scope: 'target creature you control', label: 'target creature you control' }] };
+  }
+  // Scale Up overloaded ("each" for "target"): every creature you control, now.
+  if ((m = t.match(/^(?:until end of turn, )?each creature you control becomes an? (white|blue|black|red|green) ([A-Z][a-z]+) with base power and toughness (\d+)\/(\d+)$/i)) && TYPES132.has(m[2].toLowerCase()))
+    return { effects: [{ kind: 'b132C-animate-each', power: m[3], toughness: m[4], subtypes: [m[2]], colors: [({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' })[m[1].toLowerCase()]] }], requirements: [] };
   return null;
 }
 
@@ -49,6 +69,15 @@ export function wholeB132C(text, compileFn) {
   // Pact Weapon
   if (/^draw a card and reveal it\. the creature gets \+X\/\+X until end of turn and you lose X life, where X is that card'?s mana value\.?$/i.test(s))
     return { effects: [{ kind: 'b132C-draw-reveal' }, { kind: 'pump', bind: 'thatCard', power: 'X', toughness: 'X', expires: 'cleanup' }, { kind: 'life', scope: 'you', amount: 'X', deltaSign: -1 }], requirements: [], unsupported: [], supported: true };
+  // Mind into Matter: cards drawn by this very spell can be the one put onto the battlefield (the choice is made as it resolves, and is optional).
+  if (/^draw X cards\. then you may put a permanent card with mana value X or less from your hand onto the battlefield tapped\.?$/i.test(s))
+    return { effects: [{ kind: 'draw', scope: 'you', amount: 'X' }, { kind: 'hand-to-battlefield-any', bind: 'handCard1', tapped: true, optionalTarget: true }], requirements: [{ kind: 'number', bind: 'X', label: 'Choose X', min: 0, max: 99 }, { kind: 'hand-card', bind: 'handCard1', filter: '', fitsWords: 'permanent card with mana value X or less', plusDrawAmount: 'X', label: 'a permanent card with mana value X or less to put onto the battlefield tapped' }], unsupported: [], supported: true };
+  // Nameless Inversion: the pump is the ordinary reading; the creature types are taken off the same target.
+  if (compileFn && (m = s.match(/^(target creature gets [+-]\d+\/[+-]\d+) and loses all creature types until end of turn\.?$/i))) {
+    const r = compileFn(`${m[1][0].toUpperCase()}${m[1].slice(1)} until end of turn.`, {});
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'pump' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return { effects: [r.effects[0], { kind: 'b132C-lose-types', bind: r.effects[0].bind }], requirements: r.requirements, unsupported: [], supported: true };
+  }
   // Strength-Testing Hammer
   if ((m = s.match(/^roll a six-sided die\. that creature gets \+X\/\+0 until end of turn, where X is the result\. then if it has the greatest power or is tied for greatest power among creatures on the battlefield, draw a card\.?$/i)))
     return { effects: [{ kind: 'roll-die', sides: 6 }, { kind: 'set-x', amount: { kind: 'binding', bind: 'dieResult' } }, { kind: 'pump', bind: 'thatCard', power: 'X', toughness: 0, expires: 'cleanup' }, { kind: 'b132C-greatest-draw' }], requirements: [], unsupported: [], supported: true };
@@ -78,6 +107,26 @@ export function applyB132C(game, controllerId, effect, bindings, notes, emit, ap
       else notes.push('It does not have the greatest power: no card is drawn.');
       return true;
     }
+    case 'b132C-animate-each': {
+      let n = 0;
+      for (const card of (game.players || []).flatMap(p => p.deck?.battlefield || [])) {
+        const d = definitionFor(game, card);
+        if ((card.controllerId || controllerId) !== controllerId || !/\bCreature\b/.test(String(d?.typeLine || ''))) continue;
+        card.temporaryEffects = [...(card.temporaryEffects || []), { kind: 'animate', addTypes: ['Creature'], subtypes: effect.subtypes, replaceSubtypes: true, keywords: [], colors: effect.colors, power: effect.power, toughness: effect.toughness, expires: 'cleanup' }]; n++;
+      }
+      notes.push(`${n} creature${n === 1 ? '' : 's'} become${n === 1 ? 's' : ''} ${effect.subtypes[0]} with base power and toughness ${effect.power}/${effect.toughness} until end of turn.`);
+      return true;
+    }
+    case 'b132C-lose-types': {
+      const hit = locateCardInGame(game, bindings[effect.bind]);
+      if (!hit || hit.zone !== 'battlefield') { notes.push('That creature is no longer on the battlefield.'); return true; }
+      const right = String(definitionFor(game, hit.card)?.typeLine || '').split(/\s+—\s+/)[1] || '';
+      const keep = right.split(/\s+/).filter(w => w && !TYPES132.has(w.toLowerCase()));   // land types and the like stay
+      hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'animate', addTypes: [], subtypes: keep, replaceSubtypes: true, keywords: [], colors: null, power: null, toughness: null, expires: 'cleanup' }];
+      notes.push(`${definitionFor(game, hit.card)?.name || 'The creature'} loses all creature types until end of turn.`);
+      return true;
+    }
+    case 'b132C-x-plus': bindings.X = Math.max(0, Number(bindings.X || 0)) + effect.plus; return true;
     default: return false;
   }
 }

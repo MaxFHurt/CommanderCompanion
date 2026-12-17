@@ -2448,7 +2448,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   if (/^Choose (?:one|two|three|four|five|any number|one or more)\s*[—-]/i.test(c))
     return { effects, requirements, unsupported: [c] };
   let m;
-  { const x32 = QUICK_B132C.test(c) ? compileB132C(c) : null; if (x32) { effects.push(...x32.effects); requirements.push(...x32.requirements); return { effects, requirements, unsupported }; } }   // b132C
+  { const x32 = QUICK_B132C.test(c) ? compileB132C(c, (t, o) => compileEffectText(t, o), sourceName) : null; if (x32) { effects.push(...x32.effects); requirements.push(...x32.requirements); return { effects, requirements, unsupported }; } }   // b132C
   { const x31 = QUICK_B131C.test(c) ? compileB131C(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x31) { effects.push(...x31.effects); requirements.push(...x31.requirements); return { effects, requirements, unsupported }; } }   // b131C
   { const x27 = QUICK_B127C.test(c) ? compileB127C(c, requirements.length, sourceName) : null; if (x27) { effects.push(...x27.effects); requirements.push(...x27.requirements); return { effects, requirements, unsupported }; } }   // b127C
   { const x26 = QUICK_B126C.test(c) ? compileB126C(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x26) { effects.push(...x26.effects); requirements.push(...x26.requirements); return { effects, requirements, unsupported }; } }   // b126C
