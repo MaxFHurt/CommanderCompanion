@@ -83,3 +83,5 @@ Phase 14 batch 15 (14 Dec) review checks: a short-name expansion must not touch 
 Phase 14 batch 16 (15 Dec) review checks: "If that land is …" after a damage target checks the land that entered (eventCard), not the target. Unenforced static lines (Crown of Convergence's colour anthem) stay counted as before, like Vampire Nocturnus. clauses.mjs shard 2 is slow: a few cards (All Will Be One, Sower of Discord) take about 2 minutes each.
 
 Phase 14 batch 17 (15 Dec): no misreads among the 54 new cards. When cl.sh shard 2 lags, run clauses.mjs with parts 2, 6 and 10 of 12 in parallel to see which cards are slow.
+
+Phase 14 batch 18 (16-17 Dec) review checks: "Exhaust —" abilities must be once per object (ops.js exhaustedB128); "each other creature" after a target means other than the target (exceptBind). From batch 19 on (Aaron, 16 Dec), agents get cards in EDHREC rank order from rN.clauses.txt, not mechanic families.

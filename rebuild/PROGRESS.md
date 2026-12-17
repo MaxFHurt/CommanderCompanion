@@ -11,7 +11,21 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 Card batches 16-17 (claude/project-thread-049nky b0d5777, **26,019 automatic**) on 1.0.9, midnight ET release (owner 15 Dec).
 Tests (cloud): node suites all pass (b149-b154 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34 (as since
 1.0.2), devices_ui 704/704, gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring.
-## Card rules long tail, Phase 14 batch 17 (15 Dec, branch claude/project-thread-049nky, not live)
+## Card rules long tail, Phase 14 batch 18 (16-17 Dec, branch claude/project-thread-049nky, not live)
+
+Three agents in parallel (src/engine/effects-b128A.js, -b128B.js, -b128C.js). Whole catalog: **26,019 → 26,088 automatic** (+69
+newly automatic, every one's compiled effects read; none sent back, none lost). New: reveal-until-a-card readers (Hermit Druid, Sacred
+Guide, Treasure Hunt, Fathom Trawl, U.S.S. Voyager, Nissa, Leyline Tamer and Resurgent Animist, Goblin Charbelcher, Erratic Explosion,
+Balustrade Spy, Undercity Informer, Mirko Vosk), the Polymorph family (Polymorph, Transmogrify, Proteus Staff, Blessed Reincarnation),
+coin flips (Goblin Traprunner, Two-Headed Giant), counters to the top of the library or exile (Memory Lapse, Lapse of Certainty, Faerie
+Trickery), "this turn" watchers (Massacre Girl, Glimpse of Nature, Rite of Harmony, Searing Blood, Graceful Reprieve, Adarkar Valkyrie,
+Vizkopa and Duskmantle Guildmage, Battle Cry, Ondu Rising, Basri), God-Eternal Rhonas, Thundermaw Hellkite, Worldfire, Awaken the
+Erstwhile, Mercy Killing, Arjun and Mindmoil. Fixes to cards that were already automatic: Exhaust abilities could be activated again
+and again (Pacesetter Paragon, Greasewrench Goblin and about 27 more): now once per object (ops.js); "each other creature" after a
+target now leaves out the target (Phalanx Tactics) and on a permanent leaves out the source (Zhang He, Kodama of the South Tree).
+Tests b155-b157, b118 "batch 18 review", b129 exhaust check.
+
+## Card rules long tail, Phase 14 batch 17 (15 Dec, live in 1.0.10)
 
 Three agents in parallel (src/engine/effects-b127A.js, -b127B.js, -b127C.js). Whole catalog: **25,965 → 26,019 automatic** (+54
 newly automatic, every one's compiled effects read; none sent back, none lost). New: damage prevention shields (Endure, Safe Passage,
@@ -26,7 +40,7 @@ and target land" / "target artifact and target enchantment" destroyed only one (
 to target player or planeswalker and each creature that player … controls" skipped the creatures (Flame Wave, Lavalanche, Bonfire of
 the Damned, Chandra Nalaar, Chandra, Pyrogenius). Tests b152-b154.
 
-## Card rules long tail, Phase 14 batch 16 (15 Dec, branch claude/project-thread-049nky, not live)
+## Card rules long tail, Phase 14 batch 16 (15 Dec, live in 1.0.10)
 
 Three agents in parallel (src/engine/effects-b126A.js, -b126B.js, -b126C.js). Whole catalog: **25,871 → 25,965 automatic** (+94
 newly automatic, every one's compiled effects read; one misread fixed, none sent back). New: Prowl (Stinkdrinker Bandit, Latchkey
@@ -530,7 +544,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 26,019 of 32,309 (about 81%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 17, branch, not live; live 1.0.9 has 25,871). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 26,088 of 32,309 (about 81%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 18, branch, not live; live 1.0.10 has 26,019). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
