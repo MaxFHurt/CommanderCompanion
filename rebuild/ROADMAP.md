@@ -401,6 +401,7 @@ size and duplication, with no change in behaviour. Measure first (load time on a
 suite time), change only what the numbers point to, and prove each step with the full suites and the benchmarks unchanged.
 
 ## Done (recent, newest first)
+- **Version 1.0.10 (build 139, Deck Builder 241), 16 Dec:** card batches 16-17 (midnight release).
 - **Version 1.0.9 (build 138, Deck Builder 240), 15 Dec:** simpler deck pages, upright home screen, card batch 15 (first midnight release, owner 15 Dec).
 - **Version 1.0.8 (build 137, Deck Builder 239), 14 Dec:** card batch 14 (open development cycle hotfix).
 - **Version 1.0.7 (build 136, Deck Builder 238), 14 Dec:** card batch 13 (open development cycle hotfix).
