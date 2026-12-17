@@ -70,7 +70,7 @@ section('deals damage equal to its power to each other creature');
   const r2 = comp('Choose target creature you control. It deals damage equal to its power to each other creature. If this spell was cast from a graveyard, discard your hand and draw four cards.');
   check('Nibelheim Aflame compiles', r2.supported, JSON.stringify(r2.unsupported));
   const r3 = comp('Put target creature card from a graveyard onto the battlefield under your control. That creature deals damage equal to its power to each other creature.');
-  check('a creature coming from a graveyard (no target on the battlefield) stays by hand', !r3.supported);
+  check('a creature coming from a graveyard deals the damage itself (Too Greedily, Too Deep, batch 23)', r3.supported && r3.effects.some(e => e.kind === 'b133C-power-each' && e.bind === 'grave0'), JSON.stringify(r3.effects));
 }
 section('target unblocked attacking creature becomes blocked');
 {
