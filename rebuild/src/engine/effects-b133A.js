@@ -13,7 +13,7 @@
 //  - Lita: "Create a 5/5 colorless Vehicle artifact token named Zeppelin with flying and crew 3."
 //  - Mu Yanling: "Create a 3/2 colorless Vehicle artifact token with crew 1."
 //  - Carnage: after a return, 'It gains "This creature attacks each combat if able" and "When this creature deals combat damage to a player, sacrifice it."'
-import { locateCardInGame, definitionFor, resolveAmount, moveCard } from './effects.js';
+import { locateCardInGame, definitionFor, resolveAmount, moveCard, applyEffects } from './effects.js';
 import { effectivePower } from './combat.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
@@ -27,7 +27,7 @@ const isSelfName = (w, sourceName) => { const x = String(w || '').trim().toLower
 const reqCountOf = parts => (parts || []).reduce((n, p) => n + (p.requirements || []).length, 0);
 const lastEffect = parts => [...(parts || [])].reverse().flatMap(p => [...(p.effects || [])].reverse())[0];
 
-export const QUICK_B133A = /^(?:creatures you control with (?:power|toughness) \d+ or (?:less|greater) get [+-]\d+\/[+-]\d+ and gain [a-z, ]+ until end of turn\.?$|until end of turn, this creature has base power and toughness \d+\/\d+, gains [a-z ]+, and is an? [A-Z][a-z]+\.?$|(?:then )?if that creature'?s power is greater than .+?'?s power, put another \+1\/\+1 counter on .+?\.?$|put that many \+1\/\+1 counters on that creature\.?$|tap up to one target creature and goad it\.?$|(?:you may )?put a creature card with mana value X or less from your hand onto the battlefield tapped and attacking, where X is the number of attacking creatures you control\.?$|create an? \d+\/\d+ colorless Vehicle artifact token(?: named [A-Z][A-Za-z' -]+)? with (?:(?:flying|vigilance|reach|trample|haste|lifelink|menace) and )?crew \d+\.?$)/i;
+export const QUICK_B133A = /^(?:(?:then )?you get an amount of \{E\} equal to .+|put a \+1\/\+1 counter on each creature you control other than (?:this creature|SELFNAME)\.?$|each player with fewer cards in hand than the player with the most cards in hand draws cards equal to the difference\.?$|each player who controls the fewest creatures creates an? .+ creature token\.?$|all non[a-z]+ creatures get -X\/-X until end of turn, where X is .+|creatures you control with (?:power|toughness) \d+ or (?:less|greater) get [+-]\d+\/[+-]\d+ and gain [a-z, ]+ until end of turn\.?$|until end of turn, this creature has base power and toughness \d+\/\d+, gains [a-z ]+, and is an? [A-Z][a-z]+\.?$|(?:then )?if that creature'?s power is greater than .+?'?s power, put another \+1\/\+1 counter on .+?\.?$|put that many \+1\/\+1 counters on that creature\.?$|tap up to one target creature and goad it\.?$|(?:you may )?put a creature card with mana value X or less from your hand onto the battlefield tapped and attacking, where X is the number of attacking creatures you control\.?$|create an? \d+\/\d+ colorless Vehicle artifact token(?: named [A-Z][A-Za-z' -]+)? with (?:(?:flying|vigilance|reach|trample|haste|lifelink|menace) and )?crew \d+\.?$)/i;
 
 /** One sentence. */
 export function compileB133A(c, reqCount0 = 0, sourceName = 'This card', compileFn) {
@@ -38,6 +38,30 @@ export function compileB133A(c, reqCount0 = 0, sourceName = 'This card', compile
     const r = compileFn('Tap target creature and goad it.', { sourceName });
     if (!ok(r) || r.effects.length !== 2 || r.requirements.length !== 1 || r.effects[0].kind !== 'tap' || r.effects[1].kind !== 'goad' || r.effects.some(e => e.bind !== r.requirements[0].bind)) return null;
     return plain(r.effects.map(e => ({ ...e, optionalTarget: true })), r.requirements.map(q => ({ ...q, optional: true })));
+  }
+  // Peema Aether-Seer, Scurry of Gremlins: energy equal to a count the life-gain reader already knows.
+  if (!reqCount0 && compileFn && (m = t.match(/^(?:then )?you get an amount of \{E\} equal to (.+)$/i))) {
+    const r = compileFn(`You gain life equal to ${m[1]}.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'life' || r.effects[0].deltaSign !== 1 || r.effects[0].bind || r.requirements.length || !r.effects[0].amount || typeof r.effects[0].amount !== 'object') return null;
+    return plain([{ kind: 'player-counter', counter: 'energy', amount: r.effects[0].amount }]);
+  }
+  // Dawnstrike Vanguard: every other creature you control.
+  if (!reqCount0 && /^put a \+1\/\+1 counter on each creature you control other than (?:this creature|SELFNAME)$/i.test(t))
+    return plain([{ kind: 'counter-each', scope: 'you', filter: 'creature', counter: '+1/+1', amount: 1, other: true }]);
+  // Tales of the Ancestors: everyone with fewer cards than the fullest hand draws up to it.
+  if (!reqCount0 && /^each player with fewer cards in hand than the player with the most cards in hand draws cards equal to the difference$/i.test(t))
+    return plain([{ kind: 'b133A-hand-up-to-most' }]);
+  // Gor Muldrak: each player tied for the fewest creatures gets the token.
+  if (!reqCount0 && compileFn && (m = t.match(/^each player who controls the fewest creatures creates (an? .+ creature token)$/i))) {
+    const r = compileFn(`Create ${m[1]}.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'create-token' || r.requirements.length || r.effects[0].amount !== 1) return null;
+    return plain([{ kind: 'b133A-fewest-creatures-token', token: r.effects[0] }]);
+  }
+  // Battle of Wolf 359, Dead of Winter: the set is the non-X creatures; the count is read as for "all creatures".
+  if (!reqCount0 && compileFn && (m = t.match(/^all (non[a-z]+ creatures) get -X\/-X until end of turn, where X is (.+)$/i))) {
+    const set = compileFn(`${m[1][0].toUpperCase()}${m[1].slice(1)} get -1/-1 until end of turn.`, { sourceName }), r = compileFn(`All creatures get -X/-X until end of turn, where X is ${m[2]}`, { sourceName });
+    if (!ok(set) || set.effects.length !== 1 || set.effects[0].kind !== 'pump-each' || set.effects[0].scope !== 'all' || !ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'set-x' || r.effects[1].kind !== 'pump-each' || r.effects[1].filter !== 'creature') return null;
+    return plain([r.effects[0], { ...r.effects[1], filter: set.effects[0].filter }], r.requirements);
   }
   // Sight of the Scalelords: a set picked by power / toughness gets the pump and the keyword (two readings that each work alone).
   if (!reqCount0 && compileFn && (m = t.match(/^(creatures you control with (?:power|toughness) \d+ or (?:less|greater)) get ([+-]\d+\/[+-]\d+) and gain ([a-z]+(?:(?:, | and |, and )[a-z ]+)*) until end of turn$/i))) {
@@ -81,6 +105,19 @@ export function compileSeqB133A(clauses, i, parts = [], sourceName = 'This card'
     const x = compileFn(`${m[1][0].toUpperCase()}${m[1].slice(1)}.`, { sourceName }), y = compileFn(`${m2[1][0].toUpperCase()}${m2[1].slice(1)}.`, { sourceName });
     if (!ok(x) || !ok(y) || x.requirements.length || x.effects.length !== 2 || x.effects.some(e => e.bind !== 'eventPlayer') || y.effects.length !== 2) return null;
     return { part: plain([...x.effects, ...y.effects], y.requirements), consumed: 1 };
+  }
+  // Anthropological Mission: "Then discard a card unless this enchantment has three or more quest counters on it" after its own counter and draw.
+  if (compileFn && (m = a.match(/^then discard a card unless this enchantment has (two|three|four|five|six|seven|\d+) or more ([a-z]+) counters on it$/i))) {
+    const n = NUM[m[1].toLowerCase()] ?? Number(m[1]);
+    const flat = (parts || []).flatMap(p => p.effects || []);
+    const put = flat.find(e => e.kind === 'counter' && e.bind === 'sourceId' && e.counter === m[2].toLowerCase() && e.amount === 1);
+    const prev = lastEffect(parts);
+    if (!n || !put || !prev || prev.kind !== 'draw' || prev.scope !== 'you' || prev.amount !== 1) return null;
+    const r = compileFn('Draw a card, then discard a card.', { sourceName });
+    if (!ok(r) || r.effects.length !== 2 || r.effects[1].kind !== 'discard' || r.requirements.length !== 1 || r.requirements[0].kind !== 'discard-cards') return null;
+    const cond = { test: 'source-counter-count', counter: m[2].toLowerCase(), min: n };
+    // The discard is asked as the ability starts, before its own counter is added: one fewer.
+    return { part: plain([{ kind: 'condition', ...cond, negate: true, skip: 1 }, r.effects[1]], [{ ...r.requirements[0], onlyIf: { ...cond, min: n - 1, negate: true } }]), consumed: 1 };
   }
   // Intellectual Offering: a chosen opponent and you each draw / the nonland permanents of both untap.
   if (/^choose an opponent$/i.test(a)) {
@@ -180,6 +217,22 @@ export function applyB133A(game, controllerId, effect, bindings, notes, emit, ru
       if (!(effectivePower(that.card, definitionFor(game, that.card), game) > effectivePower(me.card, definitionFor(game, me.card), game))) return true;
       me.card.counters = { ...(me.card.counters || {}), '+1/+1': Number(me.card.counters?.['+1/+1'] || 0) + 1 };
       notes.push(`${definitionFor(game, me.card)?.name || 'The creature'} gets another +1/+1 counter.`);
+      return true;
+    }
+    case 'b133A-hand-up-to-most': {
+      const alive = (game.players || []).filter(p => !p.eliminated);
+      const most = Math.max(0, ...alive.map(p => (p.deck?.hand || []).length));
+      for (const p of alive) {
+        const diff = most - (p.deck?.hand || []).length;
+        if (diff > 0) notes.push(...applyEffects(game, p.playerId, [{ kind: 'draw', scope: 'you', amount: diff }], { ...bindings }));
+      }
+      return true;
+    }
+    case 'b133A-fewest-creatures-token': {
+      const alive = (game.players || []).filter(p => !p.eliminated);
+      const count = p => (p.deck?.battlefield || []).filter(c => /\bCreature\b/.test(String(definitionFor(game, c)?.typeLine || ''))).length;
+      const fewest = Math.min(...alive.map(count));
+      for (const p of alive) if (count(p) === fewest) notes.push(...applyEffects(game, p.playerId, [effect.token], { ...bindings, lastCreated: [] }));
       return true;
     }
     case 'b133A-carnage': {

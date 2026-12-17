@@ -4,7 +4,7 @@ seedRandom(23);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, definitionFor } from '../../src/engine/effects.js';
 import { specialRows } from '../../src/game/legal.js';
-import { effectivePower, cardHasKeyword as hasKw } from '../../src/engine/combat.js';
+import { effectivePower, effectiveToughness, cardHasKeyword as hasKw } from '../../src/engine/combat.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 
@@ -193,6 +193,72 @@ section("Krydle of Baldur's Gate: the damaged player loses and mills, you gain a
   const t = base(); const me = t.P(0), opp = t.P(1); const l0 = me.life, o0 = opp.life, g0 = opp.deck.graveyard.length, mg0 = me.deck.graveyard.length;
   applyEffects(t.game, me.playerId, r.effects, { sourceId: null, eventPlayer: opp.playerId, scry0: { top: me.deck.remainingLibrary.slice(0, 1).map(c => c.instanceId), bottom: [] } });
   check('opponent -1 life and mills one; I gain 1 and mill nothing', opp.life === o0 - 1 && opp.deck.graveyard.length === g0 + 1 && me.life === l0 + 1 && me.deck.graveyard.length === mg0, `${opp.life - o0} ${opp.deck.graveyard.length - g0} ${me.life - l0} ${me.deck.graveyard.length - mg0}`);
+}
+
+section('energy equal to a count (Peema Aether-Seer, Scurry of Gremlins)');
+{
+  const r = comp('You get an amount of {E} equal to the greatest power among creatures you control.', 'Peema Aether-Seer');
+  check('supported', r.supported && r.effects[0]?.kind === 'player-counter' && r.effects[0].counter === 'energy', JSON.stringify(r.effects));
+  const t = base(); mk(t, 0, 'battlefield', SC('Big', 'Creature — Bear', '', { p: 5, t: 5 })); mk(t, 0, 'battlefield', SC('Small', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 1, 'battlefield', SC('Theirs', 'Creature — Bear', '', { p: 9, t: 9 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('5 energy (my greatest power, not the opponent\'s 9)', (t.P(0).energy ?? t.P(0).counters?.energy) === 5, JSON.stringify([t.P(0).energy, t.P(0).counters]));
+  const r2 = comp('Then you get an amount of {E} equal to the number of creatures you control.', 'Scurry of Gremlins');
+  const t2 = base(); mk(t2, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 1, t: 1 })); mk(t2, 0, 'battlefield', SC('B', 'Creature — Bear', '', { p: 1, t: 1 })); mk(t2, 1, 'battlefield', SC('C', 'Creature — Bear', '', { p: 1, t: 1 }));
+  applyEffects(t2.game, t2.P(0).playerId, r2.effects, { sourceId: null });
+  check('2 energy', (t2.P(0).energy ?? t2.P(0).counters?.energy) === 2);
+}
+
+section('Dawnstrike Vanguard / Tales of the Ancestors / Gor Muldrak');
+{
+  const r = comp('Put a +1/+1 counter on each creature you control other than this creature.', 'Dawnstrike Vanguard');
+  const t = base(); const me = mk(t, 0, 'battlefield', SC('Dawnstrike Vanguard', 'Creature — Human Knight', '', { p: 6, t: 6 })), a = mk(t, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 1, t: 1 })), o = mk(t, 1, 'battlefield', SC('Opp', 'Creature — Bear', '', { p: 1, t: 1 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me.instanceId });
+  check('others you control get a counter; the source and the opponent\'s do not', a.counters?.['+1/+1'] === 1 && !me.counters?.['+1/+1'] && !o.counters?.['+1/+1']);
+  const tl = comp('Each player with fewer cards in hand than the player with the most cards in hand draws cards equal to the difference.', 'Tales of the Ancestors');
+  const t2 = base(); const h0 = t2.P(0).deck.hand, h1 = t2.P(1).deck.hand;
+  for (let i = 0; i < 5; i++) mk(t2, 0, 'hand', SC('H' + i, 'Land')); for (let i = 0; i < 2; i++) mk(t2, 1, 'hand', SC('G' + i, 'Land'));
+  const n0 = t2.P(0).deck.hand.length, n1 = t2.P(1).deck.hand.length;
+  applyEffects(t2.game, t2.P(0).playerId, tl.effects, { sourceId: null });
+  check('the smaller hand draws up to the biggest; the biggest draws nothing', t2.P(0).deck.hand.length === n0 && t2.P(1).deck.hand.length === n0, `${n0} ${n1} -> ${t2.P(0).deck.hand.length} ${t2.P(1).deck.hand.length}`);
+  const gm = comp('Each player who controls the fewest creatures creates a 4/3 blue Salamander Warrior creature token.', 'Gor Muldrak, Amphinologist');
+  const t3 = base(); mk(t3, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 1, t: 1 })); mk(t3, 0, 'battlefield', SC('B', 'Creature — Bear', '', { p: 1, t: 1 })); mk(t3, 1, 'battlefield', SC('C', 'Creature — Bear', '', { p: 1, t: 1 }));
+  applyEffects(t3.game, t3.P(0).playerId, gm.effects, { sourceId: null });
+  const sal = i => t3.P(i).deck.battlefield.filter(c => /Salamander/.test(String(t3.game.cardDefinitions[c.definitionId]?.typeLine))).length;
+  check('only the player with fewer creatures gets the token', sal(0) === 0 && sal(1) === 1, `${sal(0)} ${sal(1)}`);
+  const t4 = base(); applyEffects(t4.game, t4.P(0).playerId, gm.effects, { sourceId: null });
+  check('tied (both none): both get one', [0, 1].every(i => t4.P(i).deck.battlefield.some(c => /Salamander/.test(String(t4.game.cardDefinitions[c.definitionId]?.typeLine)))));
+}
+
+section('Battle of Wolf 359 / Dead of Winter: non-X creatures only');
+{
+  const r = comp('All nonartifact creatures get -X/-X until end of turn, where X is the number of artifact creatures you control.', 'Battle of Wolf 359');
+  check('supported', r.supported && r.effects.length === 2, JSON.stringify(r.effects));
+  const t = base(); const art = mk(t, 0, 'battlefield', SC('Golem', 'Artifact Creature — Golem', '', { p: 3, t: 3 })), art2 = mk(t, 0, 'battlefield', SC('Golem2', 'Artifact Creature — Golem', '', { p: 3, t: 3 })), bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), big = mk(t, 1, 'battlefield', SC('Big', 'Creature — Bear', '', { p: 4, t: 4 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const alive = c => [...t.P(0).deck.battlefield, ...t.P(1).deck.battlefield].some(x => x.instanceId === c.instanceId);
+  const d = c => t.game.cardDefinitions[c.definitionId]; check('2 artifact creatures: the 2/2 bear is 0/0 (dies), the 4/4 is 2/2, the artifacts are untouched', (!alive(bear) || effectiveToughness(bear, d(bear), t.game) === 0) && alive(big) && alive(art) && alive(art2) && effectiveToughness(art, d(art), t.game) === 3 && effectivePower(big, t.game.cardDefinitions[big.definitionId], t.game) === 2 && effectivePower(art, t.game.cardDefinitions[art.definitionId], t.game) === 3);
+}
+
+{
+  const r = comp('All nonsnow creatures get -X/-X until end of turn, where X is the number of snow permanents you control.', 'Dead of Winter');
+  const t = base(); mk(t, 0, 'battlefield', SC('Snowy Land', 'Snow Land')); mk(t, 0, 'battlefield', SC('Snowy Land 2', 'Basic Snow Land — Forest'));
+  const sn = mk(t, 1, 'battlefield', SC('Frost', 'Snow Creature — Elemental', '', { p: 3, t: 3 })), pl = mk(t, 1, 'battlefield', SC('Plain', 'Creature — Bear', '', { p: 3, t: 3 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const d = c => t.game.cardDefinitions[c.definitionId];
+  check('two snow permanents: the snow creature stays 3/3, the plain one is 1/1', effectiveToughness(sn, d(sn), t.game) === 3 && effectiveToughness(pl, d(pl), t.game) === 1, `${effectiveToughness(sn, d(sn), t.game)} ${effectiveToughness(pl, d(pl), t.game)}`);
+}
+
+section('Anthropological Mission: discard unless three or more quest counters');
+{
+  const text = 'Put a quest counter on this enchantment. Draw a card. Then discard a card unless this enchantment has three or more quest counters on it.';
+  const r = comp(text, 'Anthropological Mission');
+  check('supported, discard asked only when it will happen', r.supported && r.requirements.length === 1 && r.requirements[0].onlyIf?.negate === true && r.requirements[0].onlyIf.min === 2, JSON.stringify(r.requirements));
+  for (const [have, discards] of [[0, true], [1, true], [2, false], [5, false]]) {
+    const t = base(); const src = mk(t, 0, 'battlefield', SC('Anthropological Mission', 'Enchantment')); src.counters = { quest: have };
+    const h = mk(t, 0, 'hand', SC('Pitch', 'Land')); const n0 = t.P(0).deck.hand.length;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: src.instanceId, discardCards0: discards ? [h.instanceId] : [] });
+    check(`${have} counters before: counter added, ${discards ? 'discards' : 'keeps the card'}`, src.counters.quest === have + 1 && t.P(0).deck.hand.length === (discards ? n0 : n0 + 1), `${t.P(0).deck.hand.length - n0}`);
+  }
 }
 
 done();
