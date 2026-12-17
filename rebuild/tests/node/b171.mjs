@@ -220,4 +220,49 @@ section('Lily Bowen: double up to power 16, otherwise shrink to one counter and 
   check('power exactly 16: doubled to 30', c3.counters['+1/+1'] === 30 && t3.P(0).life === l3, JSON.stringify(c3.counters));
 }
 
+section('General Leo Cristophe / Grizzlegom: "Put a +1/+1 counter on NAME for each …" is this permanent, by its own name only');
+{
+  const txt = 'Put a +1/+1 counter on General Leo Cristophe for each creature you control.';
+  check('own name reads', comp(txt, 'General Leo Cristophe').supported);
+  check('another name stays by hand', !comp(txt, 'Some Other Card').supported);
+  check('short name before the comma reads', comp('Put a +1/+1 counter on Grizzlegom for each Mountain you control.', 'Grizzlegom, Hurloon Hero').supported);
+  check('"on target creature for each" is not touched', !comp('Put a +1/+1 counter on Grizzlegom for each Mountain you control.', 'Another, Card').supported);
+  const t = base(); const leo = bear(t, 0, 3, 3, 'General Leo Cristophe'); bear(t, 0); bear(t, 1);
+  cast(t, txt, { sourceId: leo.instanceId }, 'General Leo Cristophe');
+  check('two creatures of mine: two counters on it (not the opponent\'s)', Number(leo.counters?.['+1/+1'] || 0) === 2, JSON.stringify(leo.counters));
+}
+
+section('Energy Tap: tap my creature, add {C} equal to its mana value');
+{
+  const txt = "Tap target untapped creature you control. If you do, add an amount of {C} equal to that creature's mana value.";
+  const t = base(); const c = mk(t, 0, 'battlefield', SC('Fatty', 'Creature — Giant', '', { p: 4, t: 4, cmc: 5, mc: '{3}{G}{G}' }));
+  cast(t, txt, { target0: c.instanceId });
+  check('tapped, and five colorless mana', c.tapped && JSON.stringify(t.P(0).mana).includes('5'), JSON.stringify(t.P(0).mana));
+  const r = comp(txt);
+  check('the target must be untapped and mine', /untapped creature you control/.test(r.requirements[0].scope));
+}
+
+section('Kaito Shizuki: phases out at the end step only if it entered this turn');
+{
+  const txt = 'If Kaito Shizuki entered this turn, he phases out.';
+  const t = base(); const k = mk(t, 0, 'battlefield', SC('Kaito Shizuki', 'Legendary Planeswalker — Kaito', ''));
+  k.enteredTurn = t.game.turnNumber;
+  cast(t, txt, { sourceId: k.instanceId }, 'Kaito Shizuki');
+  check('entered this turn: phased out', !!k.phasedOut);
+  const t2 = base(); const k2 = mk(t2, 0, 'battlefield', SC('Kaito Shizuki', 'Legendary Planeswalker — Kaito', ''));
+  k2.enteredTurn = t2.game.turnNumber - 1;
+  cast(t2, txt, { sourceId: k2.instanceId }, 'Kaito Shizuki');
+  check('entered earlier: stays', !k2.phasedOut);
+  check('another name stays by hand', !comp(txt, 'Somebody Else').supported);
+}
+
+section("old misread: \"Exile target opponent's graveyard.\" exiles the chosen opponent's whole graveyard");
+{
+  const t = base(); mk(t, 1, 'graveyard', SC('Dead A', 'Creature — Bear', '', { p: 1, t: 1 })); mk(t, 1, 'graveyard', SC('Dead B', 'Sorcery')); mk(t, 0, 'graveyard', SC('Mine', 'Instant'));
+  const r = comp("Exile target opponent's graveyard.");
+  check('asks for an opponent (a player)', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'player' && r.requirements[0].scope === 'opponent');
+  applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: null, onEvent: ev(t), [r.requirements[0].bind]: t.P(1).playerId });
+  check('their graveyard is gone, mine is not', t.P(1).deck.graveyard.length === 0 && t.P(1).deck.exile.length === 2 && t.P(0).deck.graveyard.length === 1);
+}
+
 done();

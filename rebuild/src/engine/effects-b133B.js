@@ -20,9 +20,10 @@ const playerOf = (game, id) => (game.players || []).find(p => p.playerId === id)
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const SELFREF = (sourceName) => { const n = String(sourceName || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), short = String(sourceName || '').split(/[,—]/)[0].trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return `(?:this [a-z]+|${n}${short && short !== n ? `|${short}` : ''})`; };
 const lastTargetReq = parts => [...(parts || [])].reverse().flatMap(p => [...(p.requirements || [])].reverse()).find(r => r.kind === 'target');
+const isSelfName = (w, sourceName) => { const n = String(sourceName || '').trim(), short = n.split(',')[0].trim(); return !!w && (w === n || (!!short && w === short && short.length >= 4)); };
 const reqTotal = parts => (parts || []).reduce((n, p) => n + (p.requirements || []).length, 0);
 
-export const QUICK_B133B = /^(?:attach target equipment to target creature\.?$|.+? deals \d+ damage to each creature except for tokens you control\.?$|sacrifice any number of [a-z]+ you control\.?$|add (?:two|three|four|five|six|seven|eight|nine|ten) \{[WUBRGC]\}\.?$|you can cast only one more spell this turn\.?$)/i;
+export const QUICK_B133B = /^(?:attach target equipment to target creature\.?$|.+? deals \d+ damage to each creature except for tokens you control\.?$|sacrifice any number of [a-z]+ you control\.?$|add (?:two|three|four|five|six|seven|eight|nine|ten) \{[WUBRGC]\}\.?$|exile target opponent'?s graveyard\.?$|you can cast only one more spell this turn\.?$|(?:then )?put (?:a|an|one|two|three|\d+) \+1\/\+1 counters? on .+ for each |if .+ entered this turn, (?:it|he|she) phases out\.?$)/i;
 
 /** One sentence. compileFn(text, opts) is compileEffectText. */
 export function compileB133B(c, reqCount = 0, sourceName = 'This card', compileFn) {
@@ -52,6 +53,19 @@ export function compileB133B(c, reqCount = 0, sourceName = 'This card', compileF
     const n = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }[m[1].toLowerCase()];
     const r = compileFn(`Add ${m[2].repeat(n)}.`, { sourceName });
     return ok(r) && !r.requirements.length && r.effects.length === 1 && r.effects[0].kind === 'add-mana' && r.effects[0].amount === n ? plain(r.effects) : null;
+  }
+  // General Leo Cristophe, Grizzlegom, Brawn, Asmira: "Put a +1/+1 counter on NAME for each …" (the card's own name, or the part of it before the comma)
+  if (compileFn && (m = t.match(/^(?:then )?put (a|an|one|two|three|\d+) (\+1\/\+1) counters? on (.+?) for each (.+)$/i)) && isSelfName(m[3], sourceName)) {
+    const r = compileFn(`Put ${m[1]} ${m[2]} ${/^(a|an|one)$/i.test(m[1]) ? 'counter' : 'counters'} on this creature for each ${m[4]}.`, { sourceName });
+    return ok(r) && !r.requirements.length && r.effects.length && r.effects.filter(e => e.kind === 'counter').every(e => e.bind === 'sourceId') && r.effects.some(e => e.kind === 'counter') ? plain(r.effects) : null;
+  }
+  // Kaito Shizuki: "If Kaito Shizuki entered this turn, he phases out." (this permanent, at its controller's end step)
+  if ((m = t.match(/^if (.+?) entered this turn, (?:it|he|she) phases out$/i)) && (/^this (?:creature|permanent)$/i.test(m[1]) || isSelfName(m[1], sourceName)))
+    return plain([{ kind: 'condition', test: 'b133B-entered-this-turn', skip: 1 }, { kind: 'phase-out', single: 'sourceId' }]);
+  // "Exile target opponent's graveyard." (it was read as one permanent target and failed as it resolved): the chosen opponent's whole graveyard
+  if (/^exile target opponent'?s graveyard$/i.test(t)) {
+    const bind = `player${reqCount}`;
+    return plain([{ kind: 'b101-exile-graveyard', bind, whole: true }], [{ kind: 'player', bind, scope: 'opponent', label: 'target opponent' }]);
   }
   // Irencrag Feat: the next spell is the last one this turn
   if (/^you can cast only one more spell this turn$/i.test(t)) return plain([{ kind: 'b133B-cast-one-more' }]);
@@ -104,6 +118,12 @@ export function compileSeqB133B(clauses, i, parts = [], sourceName = 'This card'
       return { part: plain([{ kind: 'condition', test: 'b133B-saved-cond', negate: true, skip: 2 }, { kind: 'b133B-remove-all-but', counter: m[1], keep: 1 }, { kind: 'life', scope: 'you', amount: { kind: 'b133B-removed' }, deltaSign: 1 }]), consumed: 1 };
     }
   }
+  // Energy Tap: "Tap target untapped creature you control. If you do, add an amount of {C} equal to that creature's mana value."
+  if (compileFn && /^tap target untapped creature you control$/i.test(a) && /^if you do, add an amount of \{C\} equal to that creature'?s mana value$/i.test(b)) {
+    const r = compileFn(`${a}.`, { sourceName });
+    if (ok(r) && r.effects.length === 1 && r.effects[0].kind === 'tap' && r.requirements.length === 1 && r.requirements[0].kind === 'target')
+      return { part: plain([r.effects[0], { kind: 'add-mana', amount: { kind: 'b117A-stat', bind: r.effects[0].bind, stat: 'mana value' }, color: 'C', colorBind: null }], r.requirements), consumed: 2 };
+  }
   // Shredder's Technique: "Destroy target creature or enchantment. If an enchantment was destroyed this way, you lose 2 life."
   if (compileFn && (m = b.match(/^if an? (enchantment|artifact|creature|land|planeswalker) was destroyed this way, (.+)$/i)) && /^destroy target [a-z ]+$/i.test(a)) {
     const first = compileFn(`${a}.`, { sourceName }), then = compileFn(`${cap(m[2])}.`, { sourceName });
@@ -127,6 +147,7 @@ export function amountB133B(game, controllerId, amount, bindings) {
 }
 
 export function conditionHoldsB133B(game, controllerId, effect, bindings) {
+  if (effect.test === 'b133B-entered-this-turn') { const src = locateCardInGame(game, bindings.sourceId); return !!src && src.zone === 'battlefield' && src.card.enteredTurn === game.turnNumber; }
   if (effect.test === 'b133B-saved-cond') return !!bindings.b133BCond;
   if (effect.test === 'b133B-destroyed-type') return countLogB114(game, controllerId, parseCountB114(`${effect.word} destroyed this way`), bindings) > 0;
   return false;

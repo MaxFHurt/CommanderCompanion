@@ -135,7 +135,7 @@ export function staticAbilitySupport(definition) {
 // Phase 14 batch 2 (idea "that many" re-check): an effect reads "that many / that much" from the event that started it (eventAmount;
 // thatMany falls back to it). A spell, an activated ability without a counting cost, and a trigger whose event carries no amount
 // (a spell cast, a creature dying, the beginning of a step) have none: the number would be 0, so the card is not automatic.
-const THAT_MANY_SETTERS = new Set(['discard-hand', 'b101-discard-chosen', 'exchange-life']);
+const THAT_MANY_SETTERS = new Set(['discard-hand', 'b101-discard-chosen', 'exchange-life', 'b133B-sacrifice-any']);   // b133B: Pitiless Carnage
 const NO_AMOUNT_TRIGGER = /^(?:At the beginning of|When(?:ever)? (?:you|a player|an opponent) casts?\b|When(?:ever)? [^,]*\bdies\b|When(?:ever)? [^,]*\bis put into the command zone\b)/i;
 const COUNTING_COST = /\bRemove (?:all|one or more|any number of) [^ ]+ counters?\b/i;
 function readsMissingAmountB114(effects) {
