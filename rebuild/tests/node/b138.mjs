@@ -144,10 +144,12 @@ section('tokens: size and count from an amount');
   const o = tokens(t), d = (t.game.delayedTriggers || []).at(-1);
   check('a 3/1 token and a delayed sacrifice naming it', o.length === 1 && effectivePower(o[0], defOfCard(t, o[0]), t.game) === 3 && JSON.stringify(d?.effects || d || {}).includes(o[0].instanceId), JSON.stringify(d || {}).slice(0, 300));
 }
-{ // a trigger has no X of its own: "When this enters, create an X/X token" stays by hand; "where X is" in a trigger is fine
+{ // batch 20: "When this enters, create an X/X token" reads the X it was cast with (0 if not cast); another permanent's entry has no X, so that stays by hand
   const { analyzeDefinitionSupport } = await import('../../src/engine/abilities.js');
   const sup = (txt, type = 'Enchantment') => analyzeDefinitionSupport(scryfallToDefinition(SC('Probe', type, txt, { mana: '{X}{G}' }))).fullyAutomated;
-  check('ETB "create an X/X" is by hand', !sup('When this enchantment enters, create an X/X green Treefolk creature token.'));
+  check('self ETB "create an X/X" reads the cast X', sup('When this enchantment enters, create an X/X green Treefolk creature token.'));
+  check('"Whenever another creature enters, create an X/X" is by hand', !sup('When another creature you control enters, create an X/X green Treefolk creature token.'));
+  check('"When this or another creature enters, create an X/X" is by hand', !sup('When this creature or another creature you control enters, create an X/X green Treefolk creature token.', 'Creature — Elf'));
   check('"where X is" in a trigger is read', sup('When this enchantment enters, create an X/X green Treefolk creature token, where X is the number of lands you control.'));
 }
 
