@@ -207,5 +207,90 @@ section('Phelia: the counter only if the returned card entered under your contro
   check("an opponent's permanent returns under its owner's control", theirs.exiled && theirs.back, JSON.stringify([theirs.exiled, theirs.back]));
   check('…and Phelia gets no counter', theirs.counters === 0, String(theirs.counters));
 }
+section('Ancient Cellarspawn: lose life equal to mana value minus mana spent, when less was spent');
+{
+  const txt = 'if the amount of mana spent to cast it was less than its mana value, target opponent loses life equal to the difference.';
+  const r = comp(txt);
+  check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  check('card is automatic', auto('Ancient Cellarspawn', 'Creature — Horror', `Whenever you cast a spell, ${txt}`, { p: 3, t: 3 }));
+  const play = (spent, mv, cost = '{3}{R}{R}') => {
+    const t = base(); const spell = mk(t, 0, 'hand', SC('Big Spell', 'Sorcery', '', { cost, cmc: mv })); t.game.cardDefinitions[spell.definitionId].manaValue = mv;
+    t.game.stack = [{ id: 'st1', kind: 'spell', card: spell, controllerId: t.P(0).playerId }];
+    const life = t.P(1).life;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventStackId: 'st1', eventManaSpent: spent, eventManaValue: mv, eventCard: spell.instanceId, [r.requirements[0].bind]: t.P(1).playerId });
+    return life - t.P(1).life;
+  };
+  check('a 5-mana spell cast with 2 mana: the opponent loses 3', play(2, 5) === 3);
+  check('cast with all 5: no life lost', play(5, 5) === 0);
+  check('cast for more than its mana value: no life lost', play(6, 5) === 0);
+  check('a spell with {X} in its cost is left alone (value unknown)', play(1, 3, '{X}{R}') === 0);
+}
+
+section('Battle Angels of Tyr: "if that player has more cards in hand / life than each other player"');
+{
+  const txt = 'Draw a card if that player has more cards in hand than each other player. Then you create a Treasure token if that player controls more lands than each other player. Then you gain 3 life if that player has more life than each other player.';
+  const r = comp(txt);
+  check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  check('card is automatic', auto('Battle Angels of Tyr', 'Creature — Angel', `Flying\nWhenever this creature deals combat damage to a player, ${txt}`, { p: 4, t: 4 }));
+  const t = base(); const me = t.P(0), foe = t.P(1);
+  foe.life = 50; me.life = 40; const h0 = me.deck.hand.length;
+  const filler = mk(t, 1, 'hand', SC('F1', 'Sorcery')); mk(t, 1, 'hand', SC('F2', 'Sorcery'));
+  applyEffects(t.game, me.playerId, r.effects, { sourceId: null, eventPlayer: foe.playerId });
+  check('the damaged player has the most life and cards: draw a card and gain 3', me.deck.hand.length === h0 + 1 && me.life === 43, JSON.stringify([me.deck.hand.length - h0, me.life]));
+  check('…but no Treasure (not more lands)', !me.deck.battlefield.some(c => c.token));
+  foe.life = 43; me.life = 43; const h1 = me.deck.hand.length;
+  applyEffects(t.game, me.playerId, r.effects, { sourceId: null, eventPlayer: foe.playerId });
+  check('equal life: no life gained (strictly more)', me.life === 43);
+  check('…and still more cards in hand: draws', me.deck.hand.length === h1 + 1);
+  mk(t, 0, 'hand', SC('M1', 'Sorcery')); mk(t, 0, 'hand', SC('M2', 'Sorcery')); mk(t, 0, 'hand', SC('M3', 'Sorcery')); mk(t, 0, 'hand', SC('M4', 'Sorcery'));
+  const h2 = me.deck.hand.length;
+  applyEffects(t.game, me.playerId, r.effects, { sourceId: null, eventPlayer: foe.playerId });
+  check('the damaged player has fewer cards than you: no draw', me.deck.hand.length === h2);
+  // a third player with more cards than the damaged one
+  void filler;
+}
+
+section('Black Waltz No. 3, Roiling Vortex, Cosmos Elixir, Sword of War and Peace, Alandra');
+{
+  const bw = compileEffectText('Black Waltz No. 3 deals 2 damage to each opponent.', { sourceName: 'Black Waltz No. 3' });
+  check('a card name with a period reads ("Black Waltz No. 3 deals 2 damage to each opponent")', bw.supported && bw.effects[0].kind === 'damage-each' && bw.effects[0].players === 'opponents', JSON.stringify(bw.unsupported));
+  check('Black Waltz No. 3 is automatic', auto('Black Waltz No. 3', 'Legendary Creature — Human Wizard', 'Flying, deathtouch\nWhenever you cast a noncreature spell, Black Waltz No. 3 deals 2 damage to each opponent.', { p: 3, t: 3 }));
+  const t0 = base(); const l0 = t0.P(1).life; applyEffects(t0.game, t0.P(0).playerId, bw.effects, { sourceId: null });
+  check('…and deals 2 to the opponent', t0.P(1).life === l0 - 2);
+
+  const rv = comp('if no mana was spent to cast that spell, this enchantment deals 5 damage to that player.', 'Roiling Vortex');
+  check('Roiling Vortex compiles and is automatic', rv.supported && auto('Roiling Vortex', 'Enchantment', 'Whenever a player casts a spell, if no mana was spent to cast that spell, this enchantment deals 5 damage to that player.'));
+  const t1 = base(); const l1 = t1.P(1).life;
+  applyEffects(t1.game, t1.P(0).playerId, rv.effects, { sourceId: null, eventPlayer: t1.P(1).playerId, eventManaSpent: 0 });
+  check('a spell cast for no mana: 5 damage to its caster', t1.P(1).life === l1 - 5);
+  applyEffects(t1.game, t1.P(0).playerId, rv.effects, { sourceId: null, eventPlayer: t1.P(1).playerId, eventManaSpent: 2 });
+  check('a spell cast with mana: nothing', t1.P(1).life === l1 - 5);
+
+  const ce = comp('draw a card if your life total is greater than your starting life total. Otherwise, you gain 2 life.');
+  check('Cosmos Elixir compiles and is automatic', ce.supported && auto('Cosmos Elixir', 'Artifact', 'At the beginning of your end step, draw a card if your life total is greater than your starting life total. Otherwise, you gain 2 life.'));
+  const t2 = base(); const me = t2.P(0), start = Number(t2.game.rules?.startingLife || t2.game.rulesConfig?.startingLife || me.life); const h = me.deck.hand.length;
+  me.life = start + 1; applyEffects(t2.game, me.playerId, ce.effects, { sourceId: null });
+  check('life above the starting life: draws, no life gained', me.deck.hand.length === h + 1 && me.life === start + 1);
+  me.life = start; applyEffects(t2.game, me.playerId, ce.effects, { sourceId: null });
+  check('life equal to the starting life: gains 2 instead, no draw', me.deck.hand.length === h + 1 && me.life === start + 2, `${me.life} vs ${start}`);
+
+  const sw = comp('this Equipment deals damage to that player equal to the number of cards in their hand and you gain 1 life for each card in your hand.');
+  check('Sword of War and Peace compiles and is automatic', sw.supported && auto('Sword of War and Peace', 'Artifact — Equipment', 'Equipped creature gets +2/+2 and has protection from red and from white.\nWhenever equipped creature deals combat damage to a player, this Equipment deals damage to that player equal to the number of cards in their hand and you gain 1 life for each card in your hand.\nEquip {2}'));
+  const t3 = base(); const a = t3.P(0), b = t3.P(1); a.deck.hand.length = 0; b.deck.hand.length = 0;
+  for (let i = 0; i < 2; i++) mk(t3, 0, 'hand', SC('Mine' + i, 'Sorcery'));
+  for (let i = 0; i < 5; i++) mk(t3, 1, 'hand', SC('Theirs' + i, 'Sorcery'));
+  const la = a.life, lb = b.life;
+  applyEffects(t3.game, a.playerId, sw.effects, { sourceId: null, eventPlayer: b.playerId });
+  check('5 damage to the damaged player (their hand), 2 life for you (your hand)', b.life === lb - 5 && a.life === la + 2, JSON.stringify([lb - b.life, a.life - la]));
+
+  const al = comp('Alandra and Drakes you control each get +X/+X until end of turn, where X is the number of cards in your hand.', 'Alandra, Sky Dreamer');
+  check('Alandra compiles and is automatic', al.supported && auto('Alandra, Sky Dreamer', 'Legendary Creature — Merfolk Wizard', 'Whenever you draw your second card each turn, create a 2/2 blue Drake creature token with flying.\nWhenever you draw your fifth card each turn, Alandra and Drakes you control each get +X/+X until end of turn, where X is the number of cards in your hand.', { p: 2, t: 4 }));
+  const t4 = base(); const alandra = bear(t4, 0, 'Alandra, Sky Dreamer', 2, 4, 'Legendary Creature — Merfolk Wizard'), drake = bear(t4, 0, 'Drake', 2, 2, 'Token Creature — Drake'), other = bear(t4, 0, 'Other', 3, 3), foeDrake = bear(t4, 1, 'Foe Drake', 2, 2, 'Creature — Drake');
+  t4.P(0).deck.hand.length = 0; for (let i = 0; i < 3; i++) mk(t4, 0, 'hand', SC('H' + i, 'Sorcery'));
+  applyEffects(t4.game, t4.P(0).playerId, al.effects, { sourceId: alandra.instanceId });
+  const pw = c => effectivePower(c, definitionFor(t4.game, c), t4.game);
+  check('Alandra and your Drake get +3/+3', pw(alandra) === 5 && pw(drake) === 5, JSON.stringify([pw(alandra), pw(drake)]));
+  check('…another creature and the opponent\'s Drake do not', pw(other) === 3 && pw(foeDrake) === 2);
+}
 
 done();

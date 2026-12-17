@@ -37,7 +37,7 @@ import { QUICK_B127A, compileB127A, applyB127A } from './effects-b127A.js';   //
 import { QUICK_B128A, compileB128A, compileSeqB128A, rewriteB128A, applyB128A } from './effects-b128A.js';   // b128A
 import { compileSeqB127B, amountB127B, applyB127B } from './effects-b127B.js';   // b127B
 import { compileSeqB128B, applyB128B } from './effects-b128B.js';   // b128B
-import { QUICK_B129A, compileB129A, compileSeqB129A, parseConditionB129A, conditionHoldsB129A, applyB129A } from './effects-b129A.js';   // b129A
+import { QUICK_B129A, compileB129A, compileSeqB129A, parseConditionB129A, conditionHoldsB129A, amountB129A, applyB129A } from './effects-b129A.js';   // b129A
 import { QUICK_B124A, compileB124A, compileSeqB124A, applyB124A, amountB124A } from './effects-b124A.js';   // b124A
 import { QUICK_B123A, compileB123A, compileSeqB123A, applyB123A } from './effects-b123A.js';   // b123A
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
@@ -433,6 +433,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
     return 0;
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b118B-')) return amountB118B(game, controllerId, amount, bindings);   // b118B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b126B-')) return amountB126B(game, controllerId, amount, bindings);   // b126B
+  if (typeof amount.kind === 'string' && amount.kind.startsWith('b129A-')) return amountB129A(game, controllerId, amount, bindings);   // b129A
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b127B-')) return amountB127B(game, controllerId, amount, bindings);   // b127B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b124A-')) return amountB124A(game, controllerId, amount, bindings);   // b124A
   if (amount.kind === 'b117A-mv') return mvB117A(game, bindings[amount.bind]);   // b117A
@@ -2441,7 +2442,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const mb = compileB122A(c, requirements.length, sourceName); if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b122A
   { const xA6 = QUICK_B126A.test(c) ? compileB126A(c, requirements.length, sourceName, compileEffectText) : null; if (xA6) { effects.push(...xA6.effects); requirements.push(...xA6.requirements); return { effects, requirements, unsupported }; } }   // b126A: fallback readers
   { const xA7 = QUICK_B127A.test(c) ? compileB127A(c, requirements.length, sourceName, compileEffectText) : null; if (xA7) { effects.push(...xA7.effects); requirements.push(...xA7.requirements); return { effects, requirements, unsupported }; } }   // b127A
-  { const xA9 = QUICK_B129A.test(c) ? compileB129A(c, requirements.length, sourceName) : null; if (xA9) { effects.push(...xA9.effects); requirements.push(...xA9.requirements); return { effects, requirements, unsupported }; } }   // b129A
+  { const xA9 = QUICK_B129A.test(c) ? compileB129A(c, requirements.length, sourceName, compileEffectText) : null; if (xA9) { effects.push(...xA9.effects); requirements.push(...xA9.requirements); return { effects, requirements, unsupported }; } }   // b129A
   { const xA8 = QUICK_B128A.test(c) ? compileB128A(c, requirements.length, sourceName, compileEffectText) : null; if (xA8) { effects.push(...xA8.effects); requirements.push(...xA8.requirements); return { effects, requirements, unsupported }; } }   // b128A
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   { const x26 = QUICK_B126B.test(c) ? compileB126B(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x26) { effects.push(...x26.effects); requirements.push(...x26.requirements); return { effects, requirements, unsupported }; } }   // b126B
@@ -3137,7 +3138,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
     effects.push({ kind: 'damage-each', amount: numberFromText(m[1]) ?? m[1].toUpperCase(), filter: /planeswalker/i.test(m[2]) ? 'creature or planeswalker' : 'creature', creatures: m[3] ? 'opponents' : 'all', players: m[4] ? (/opponent/i.test(m[4]) ? 'opponents' : 'all') : null, sourceName });
     return { effects, requirements, unsupported };
   }
-  if ((m = c.match(/^(?:This spell|(?!If\b(?![^,]*? this way,))[^.]+?) deals? (one|two|three|four|five|six|seven|eight|nine|ten|\d+|X) damage to each (opponent|player)\.?$/i))) {
+  if ((m = c.match(new RegExp(`^(?:This spell|${String(sourceName || 'This spell').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|(?!If\\b(?![^,]*? this way,))[^.]+?) deals? (one|two|three|four|five|six|seven|eight|nine|ten|\\d+|X) damage to each (opponent|player)\\.?$`, 'i')))) {   // b129A: the card's own name may hold a period ("Black Waltz No. 3")
     effects.push({ kind: 'damage-each', amount: numberFromText(m[1]) ?? m[1].toUpperCase(), creatures: null, players: /opponent/i.test(m[2]) ? 'opponents' : 'all', sourceName });
     return { effects, requirements, unsupported };
   }

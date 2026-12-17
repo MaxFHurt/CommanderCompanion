@@ -304,7 +304,9 @@ export function conditionHoldsB113(game, controllerId, effect, bindings = {}) {
       if (effect.which === 'event' || (!spellObjB113(game, bindings) && bindings.eventManaSpent != null)) return Number(bindings.eventManaSpent ?? 0) >= effect.min;   // "cast it" in a cast trigger is the spell that was cast
       const { o, card } = castInfoB113(game, bindings); return Number(o?.manaSpentCount ?? card?.manaSpentCount ?? 0) >= effect.min;
     }
-    case 'b113-mana-less-than-mv': { const { o, card } = castInfoB113(game, bindings), d = card && definitionFor(game, card); return !!o && !!d && Number(o.manaSpentCount ?? 0) < Number(d.manaValue ?? d.cmc ?? 0); }
+    case 'b113-mana-less-than-mv': { const { o, card } = castInfoB113(game, bindings), d = card && definitionFor(game, card);
+      if (!o && bindings.eventStackId && bindings.eventManaSpent != null) { const sc = (game.stack || []).find(x => x.id === bindings.eventStackId)?.card, sd = sc && definitionFor(game, sc); return !!sd && !/\{X\}/.test(String(sd.manaCost || '')) && Number(bindings.eventManaSpent) < Number(sd.manaValue ?? sd.cmc ?? 0); }   // b129A: "Whenever you cast a spell, if the amount of mana spent to cast it was less than its mana value" (Ancient Cellarspawn): the spell that was cast, not the one resolving (no X spells: their value on the stack isn't known here)
+      return !!o && !!d && Number(o.manaSpentCount ?? 0) < Number(d.manaValue ?? d.cmc ?? 0); }
     case 'b113-ref-is': {
       const hit = refCardB113(game, effect, bindings), id = refIdB113(effect, bindings);
       if (!hit) { if (id && id === bindings.eventCard && bindings.eventTypeLine) { const v = fitsTypeLineB113(bindings.eventTypeLine, !!bindings.eventToken, effect.alts, null); return effect.not ? !v : v; } return !!effect.not; }
