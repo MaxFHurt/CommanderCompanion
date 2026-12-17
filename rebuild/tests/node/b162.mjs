@@ -31,9 +31,9 @@ for (const s of [
   'Create a tapped Planet land token named New Planet with "{T}: Add one mana of any color."',
   "Create a 2/2 white Cat Soldier creature token named Ajani's Pridemate with \"Whenever you gain life, put a +1/+1 counter on this token.\"",
   'Create a colorless artifact token named Scrap.',
+  'Create a 5/5 colorless Vehicle artifact token named Zeppelin with flying and crew 3.',
 ]) check(`supported: ${s.slice(0, 60)}`, comp(s).supported, JSON.stringify(comp(s).effects));
 for (const s of [
-  'Create a 5/5 colorless Vehicle artifact token named Zeppelin with flying and crew 3.',
   'Create a white Aura enchantment token named Contract attached to target creature an opponent controls.',
   'Create a colorless artifact creature token named Twin that\'s attacking.',
 ]) check(`by hand: ${s.slice(0, 60)}`, !comp(s).supported);
