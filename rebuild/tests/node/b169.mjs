@@ -198,4 +198,53 @@ section('Broadside Bombardiers: damage equal to 2 plus the sacrificed permanent\
   check('a token (mana value 0): still 2 damage', t2.P(1).life === l2 - 2, `${l2} -> ${t2.P(1).life}`);
 }
 
+section('Gold Rush: Treasure, then up to one target creature gets +2/+2 for each Treasure you control');
+{
+  const text = 'Create a Treasure token. Until end of turn, up to one target creature gets +2/+2 for each Treasure you control.';
+  const r = comp(text);
+  check('compiles with an optional target', r.supported && r.requirements[0].optional === true && r.effects.some(e => e.kind === 'b132C-x-times'), JSON.stringify(r));
+  const t = base(), bear = guy(t, 0, 'Bear'), old = guy(t, 0, 'Old Treasure', 'Token Artifact — Treasure', {}), theirs = guy(t, 1, 'Their Treasure', 'Token Artifact — Treasure', {});
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: bear.instanceId });
+  check('two Treasures of mine (one new): +4/+4, theirs not counted', pw(t, bear) === 6, `power ${pw(t, bear)}`);
+  const t2 = base(), bear2 = guy(t2, 0, 'Bear');
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null });
+  check('no target chosen: nothing is pumped, the Treasure is still made', pw(t2, bear2) === 2 && t2.P(0).deck.battlefield.filter(c => /Treasure/.test(c.name || t2.game.cardDefinitions[c.definitionId]?.name || '')).length >= 1);
+}
+
+section('Balthor the Defiled: each player returns their black and red creature cards');
+{
+  const r = comp('Each player returns all black and all red creature cards from their graveyard to the battlefield.');
+  check('compiles', r.supported && r.effects[0].kind === 'b132C-each-return' && r.effects[0].colors.join() === 'B,R', JSON.stringify(r.effects));
+  const t = base(), mkg = (i, name, type, colors) => mk(t, i, 'graveyard', SC(name, type, '', { colors, p: 1, t: 1 }));
+  const a = mkg(0, 'Black Mine', 'Creature — Zombie', ['B']), b = mkg(0, 'Green Mine', 'Creature — Elf', ['G']), c = mkg(1, 'Red Theirs', 'Creature — Goblin', ['R']), d = mkg(1, 'Black Aura', 'Enchantment — Aura', ['B']), e = mkg(1, 'Gold Theirs', 'Creature — Human', ['B', 'G']);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const on = (i, x) => t.P(i).deck.battlefield.some(q => q.instanceId === x.instanceId);
+  check('black and red creatures return under their own player; a multicolour one counts', on(0, a) && on(1, c) && on(1, e));
+  check('green creature and the non-creature stay', !on(0, b) && !on(1, d) && t.P(0).deck.graveyard.some(q => q.instanceId === b.instanceId));
+}
+
+section('Resolute Archangel: life total below the starting life total becomes the starting life total');
+{
+  const r = comp('if your life total is less than your starting life total, it becomes equal to your starting life total.');
+  check('compiles with the condition', r.supported && r.effects[0].kind === 'condition' && r.effects[1].kind === 'b132C-start-life', JSON.stringify(r.effects));
+  const t = base(), start = Number(t.game.rules?.startingLife || 40);
+  t.P(0).life = 7; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('7 life becomes the starting life total', t.P(0).life === start, `${t.P(0).life} vs ${start}`);
+  t.P(0).life = start + 15; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('life above the starting total is left alone', t.P(0).life === start + 15);
+}
+
+section('Fathom Fleet Swordjack: damage to the player it attacks equal to the number of artifacts you control');
+{
+  const r = comp("It deals damage to the player or planeswalker it's attacking equal to the number of artifacts you control.");
+  check('compiles', r.supported && r.effects[0].kind === 'b114-attacked-damage' && typeof r.effects[0].amount === 'object', JSON.stringify(r.effects));
+  check('the card reads', unsupportedOf('Fathom Fleet Swordjack', 'Creature — Human Pirate', "Whenever this creature attacks, it deals damage to the player or planeswalker it's attacking equal to the number of artifacts you control.", { p: 3, t: 3 }).length === 0);
+  const t = base(), sj = guy(t, 0, 'Swordjack', 'Creature — Human Pirate', { p: 3, t: 3 }); guy(t, 0, 'Relic A', 'Artifact', {}); guy(t, 0, 'Relic B', 'Artifact', {}); guy(t, 1, 'Their Relic', 'Artifact', {});
+  t.game.phase = 'declare-attackers';
+  t.game.combatState = { attackers: [{ playerId: t.P(0).playerId, instanceId: sj.instanceId, defenderId: t.P(1).playerId }], blocks: {} };
+  const life0 = t.P(1).life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: sj.instanceId, eventCard: sj.instanceId });
+  check('2 artifacts of mine: 2 damage to the defending player', t.P(1).life === life0 - 2, `${life0} -> ${t.P(1).life}`);
+}
+
 done();
