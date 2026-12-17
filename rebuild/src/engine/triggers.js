@@ -65,6 +65,11 @@ function sourceRows(game, event) {
         }
       }
     }
+    // b130B: a token that just left the battlefield is in no zone any more: its own "When this token leaves the battlefield / dies" (Munitions) reads its last-known self.
+    if (event.token && ['leaves-battlefield', 'dies'].includes(event.type) && !rows.some(r => r.card.instanceId === event.sourceId)) {
+      const p = (game.players || []).find(x => x.playerId === event.controllerId) || (game.players || []).find(x => x.playerId === event.ownerId);
+      if (p && game.cardDefinitions?.[event.definitionId]) rows.push({ player: p, card: { instanceId: event.sourceId, definitionId: event.definitionId, ownerId: event.ownerId, controllerId: event.controllerId, token: true, zone: 'graveyard', counters: {}, attachments: [] }, definition: game.cardDefinitions[event.definitionId], zone: 'graveyard', lastKnown: true });
+    }
   }
   return rows;
 }
@@ -95,7 +100,7 @@ export function parseTriggeredAbilities(definition) {
   if (current)
     out.push(current);
   // The trigger ends at the first comma that does not continue a list ("Whenever you cast an Aura, Equipment, or Vehicle spell, …").
-  const triggerComma = line => { const pairs = line.indexOf(', or casts their second spell each turn,'); if (pairs >= 0) return pairs + ', or casts their second spell each turn'.length; let at = line.indexOf(','); /* b118A: a list of exclusions ("a noncreature, nonland card") does not end the trigger */ for (const nm of String(definition?.name || '').split(' // ')) { const ni = nm.includes(',') ? line.indexOf(nm) : -1; if (ni >= 0 && ni < at && ni + nm.length > at) at = line.indexOf(',', ni + nm.length); }   /* build 110: a comma inside the card's own name ("Whenever Cecily, Haunted Mage attacks") does not end the trigger */ while (at >= 0 && !/\b(?:spells?|enters|dies|attacks)$/i.test(line.slice(0, at)) && (/^\s*(?:(?:or|and|and\/or)\s|[A-Za-z-]+,)/.test(line.slice(at + 1)) || (/\bnon[a-z]+$/i.test(line.slice(0, at)) && /^\s*non[a-z]+ /i.test(line.slice(at + 1))))) at = line.indexOf(',', at + 1); return at; };
+  const triggerComma = line => { const pairs = line.indexOf(', or casts their second spell each turn,'); if (pairs >= 0) return pairs + ', or casts their second spell each turn'.length; let at = line.indexOf(','); /* b118A: a list of exclusions ("a noncreature, nonland card") does not end the trigger */ for (const nm of String(definition?.name || '').split(' // ')) { const ni = nm.includes(',') ? line.indexOf(nm) : -1; if (ni >= 0 && ni < at && ni + nm.length > at) at = line.indexOf(',', ni + nm.length); }   /* build 110: a comma inside the card's own name ("Whenever Cecily, Haunted Mage attacks") does not end the trigger */ while (at >= 0 && !/\b(?:spells?|enters|dies|attacks)$/i.test(line.slice(0, at)) && (/^\s*(?:(?:or|and|and\/or)\s|[A-Za-z-]+,)/.test(line.slice(at + 1)) || (/\bnon[a-z]+$/i.test(line.slice(0, at)) && /^\s*non[a-z]+ /i.test(line.slice(at + 1))) || (/\bmana value \d+(?:, \d+)*$/i.test(line.slice(0, at)) && /^\s*\d+(?:,|\s+or\b)/i.test(line.slice(at + 1))))) at = line.indexOf(',', at + 1); return at; };   /* b130B: "mana value 4, 5, or 6," is one list */
   return out.map((line, index) => { const comma = triggerComma(line); const trigger = comma >= 0 ? line.slice(0, comma).trim() : line; const rawEffect = comma >= 0 ? line.slice(comma + 1).trim() : ''; const oncePerTurn = /this ability triggers only once each turn/i.test(rawEffect) || /do this only once each turn/i.test(rawEffect) || /for the first time each turn/i.test(trigger); const effect = rawEffect.replace(/(?:^|\n)this ability triggers only once each turn\.?/ig, '').replace(/\s*Do this only once each turn\.?\s*$/i, '').trim(); const modes = [...effect.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim()); const uniquePerTurn = /choose one that (?:hasn[’']t|has not) been chosen this turn/i.test(effect); return { id: `trigger-${index}`, text: line, trigger, effect, modes, uniquePerTurn, oncePerTurn }; });
 }
 export function availableModalTriggerModes(card, trigger, turnNumber) {
@@ -206,7 +211,10 @@ function spellFits(filter, spell) {
   let f = String(filter || '').trim().replace(/^(?:a|an)(?:\s+|$)/i, '').toLowerCase();
   const type = String(spell?.typeLine || '').toLowerCase(), colors = spell?.colors || [];
   let m;
-  if ((m = f.match(/^(.*?)\s*with mana value (\d+) or (greater|less)$/))) {
+  if ((m = f.match(/^(.*?)\s*with mana value (\d+(?:, \d+)*,? or \d+)$/))) {   // b130B: a list of exact values ("4, 5, or 6")
+    if (!m[2].split(/,? or |, /).map(Number).includes(Number(spell?.manaValue || 0))) return false;
+    f = m[1].trim();
+  } else if ((m = f.match(/^(.*?)\s*with mana value (\d+) or (greater|less)$/))) {
     const v = Number(spell?.manaValue || 0), n = Number(m[2]);
     if (m[3] === 'greater' ? v < n : v > n) return false;
     f = m[1].trim();
@@ -296,7 +304,7 @@ function generalMatch(game, row, t, event) {
       if ((m = t.match(/^(?:When|Whenever) (.+?) (?:is|are) dealt damage/i))) return subjectEvent(game, row, m[1], event, event.targetId);
       return undefined;
     case 'spell-cast': {
-      m = t.match(/^When(?:ever)? (you|an opponent|a player|each opponent|another player|one or more opponents) (?:casts? or cop(?:y|ies)|casts?) (?:(?:their|your|his or her) (first|second|third) )?(?:(.+?) )?spells?( with mana value \d+ or (?:greater|less))?( each turn)?( (?:during|from) .+)?$/i);
+      m = t.match(/^When(?:ever)? (you|an opponent|a player|each opponent|another player|one or more opponents) (?:casts? or cop(?:y|ies)|casts?) (?:(?:their|your|his or her) (first|second|third) )?(?:(.+?) )?spells?( with mana value \d+ or (?:greater|less)| with mana value \d+(?:, \d+)*,? or \d+)?( each turn)?( (?:during|from) .+)?$/i);
       if (!m) return undefined;
       if (m[4] && / with mana value/.test(m[4])) { m[3] = `${m[3] || ''}${m[4]}`.trim(); m.splice(4, 1); }
       if (!whoMatches(m[1], event.controllerId, row)) return false;
@@ -930,7 +938,7 @@ const WIDE_VARIANTS = [
   ...['graveyard', 'battlefield', 'library', 'hand'].map(from => ({ event: { from, to: 'exile', token: false, ownerId: 'me', typeLine: 'Creature — Elf' } })), { event: { from: 'graveyard', to: 'battlefield', token: false, ownerId: 'me' } },   // b115C: cards leave a zone / are put into exile
   { event: { alone: true } },   // b117A: "attacks alone"
   { faceDown: true }, { noCounters: true }, { event: { attackers: ['self', 'mine'] } }, { event: { attackers: ['self', 'mine', 'theirs', 'x1', 'x2', 'x3', 'x4'] } }, { event: { attackers: ['self', 'x'], attacks: [{ id: 'self', defenderId: 'me' }, { id: 'x', defenderId: 'opp' }] } },   // b115C
-  { event: { fromZone: 'exile', byControllerId: 'me', manaValue: 9, colors: [] } }, { event: { manaValue: 3, colors: ['W', 'U'] } },   // b116C: counters a spell, play from exile, colorless / multicolored spells
+  { event: { fromZone: 'exile', byControllerId: 'me', manaValue: 9, colors: [] } }, { event: { manaValue: 3, colors: ['W', 'U'] } }, { event: { manaValue: 5 } },   /* b130B: "mana value 4, 5, or 6" */   // b116C: counters a spell, play from exile, colorless / multicolored spells
   { token: true, event: { token: true } }, { event: { prepared: true } }, { attachedPlayer: 'opp', event: { attacks: [{ id: 'x', defenderId: 'opp' }] } }, { victim: true, event: { attacks: [{ id: 'a', defenderId: 'me' }, { id: 'b', defenderId: 'me' }] } },
   { victim: true, event: { combat: false, byKind: 'ability', fromZone: 'graveyard' } }, { event: { byPlayerId: 'me', byKind: 'spell', firstThisTurn: true } }, { event: { byPlayerId: 'me', byKind: 'ability', firstThisTurn: true } },   // "becomes the target of a spell or ability you control" (Valiant) { oppTurn: true, event: { manaValue: 7, colors: ['W', 'U'], fromZone: 'exile', byPlayerId: 'opp' } }
 ];
@@ -940,7 +948,7 @@ function probeColors(ability) {
   return [...new Set((String(ability?.trigger || '').toLowerCase().match(/\b(?:white|blue|black|red|green)\b/g) || []).map(w => map[w]))];
 }
 /** "mana value 6 or greater" / "toughness 4 or greater" in a trigger: the wide probe's cards meet it (build 110). */
-function probeManaValue(ability) { const m = String(ability?.trigger || '').match(/mana value (\d+) or (greater|less)/i); return m ? Number(m[1]) : 3; }
+function probeManaValue(ability) { const m = String(ability?.trigger || '').match(/mana value (\d+)(?: or (greater|less)|(?:, \d+)*,? or \d+)/i); return m ? Number(m[1]) : 3; }   // b130B: "4, 5, or 6"
 /** b115C: the counter a trigger names ("-1/-1 counters", "bounty counter"); otherwise +1/+1. */
 function probeCounter(ability) { const m = String(ability?.trigger || '').match(/((?:[+-]\d+\/[+-]\d+)|[a-z]+) counters?\b/i); return m && !/^(?:one|or|more|a|an|any|the|of|with|put)$/i.test(m[1]) ? m[1] : '+1/+1'; }
 /** b115C: keywords a trigger asks for ("a creature you control with toxic attacks"): the wide probe's cards have them. */
