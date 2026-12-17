@@ -17,7 +17,7 @@ const plain = (effects, requirements = []) => ({ effects, requirements, unsuppor
 const KNOWN = new Map((CREATURE_TYPES || []).map(x => [String(x).toLowerCase(), String(x)]));
 const reqCount = parts => parts.reduce((n, p) => n + (p.requirements || []).length, 0);
 
-export const QUICK_B131A = /^(?:put an? [^.]+ counters? on that creature and an? |if it had counters on it, create X tapped |return all creatures to their owners'? hands except for )/i;
+export const QUICK_B131A = /^(?:put an? [^.]+ counters? on that creature and an? |if it had counters on it, create X tapped |return all creatures to their owners'? hands except for |(?:then )?earthbend X, where X is )/i;
 
 /** One sentence. */
 export function compileB131A(c, reqCount0 = 0, sourceName = 'This card', compileFn) {
@@ -38,6 +38,17 @@ export function compileB131A(c, reqCount0 = 0, sourceName = 'This card', compile
     const r = compileFn(`Create a ${m[1] ? 'tapped ' : ''}${m[2].replace(/ tokens$/, ' token')}.`, { sourceName });
     if (!ok(r) || r.requirements.length || r.effects.length !== 1 || r.effects[0].kind !== 'create-token' || r.effects[0].amount !== 1) return null;
     return plain([{ kind: 'b131A-per-counters', token: r.effects[0] }]);
+  }
+  // Earthbend X, where X is <an amount the engine can count>: the fixed-number earthbend (animate, counters, return mark) with a counted X.
+  if (!reqCount0 && compileFn && (m = t.match(/^(?:then )?earthbend X, where X is (.+)$/i))) {
+    const expr = m[1].replace(/\bcast (?:her|him|them)$/i, 'cast it');
+    const one = compileFn('Earthbend 1.', { sourceName }), cnt = compileFn(`Put X +1/+1 counters on target land you control, where X is ${expr}.`, { sourceName });
+    if (!ok(one) || !ok(cnt) || one.requirements.length !== 1 || cnt.requirements.length !== 1 || cnt.effects.length !== 2 || cnt.effects[0].kind !== 'set-x' || cnt.effects[1].kind !== 'counter' || cnt.effects[1].amount !== 'X') return null;
+    if (one.effects.map(e => e.kind).join() !== 'animate,counter,earthbend-mark') return null;
+    // "that creature's power" is the creature of the event (Beifong's Bounty Hunters), never the land that is targeted
+    const amount = /^that creature'?s power$/i.test(expr) ? { kind: 'b101-that-power' } : cnt.effects[0].amount;
+    if (!amount || /bound|target/.test(JSON.stringify(amount))) return null;
+    return plain([{ kind: 'set-x', amount }, one.effects[0], { ...one.effects[1], amount: 'X' }, one.effects[2]], one.requirements);
   }
   // Slinn Voda: every creature goes back except those with one of the listed types.
   if (!reqCount0 && (m = t.match(/^return all creatures to their owners'? hands except for (.+)$/i))) {

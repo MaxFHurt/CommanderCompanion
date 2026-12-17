@@ -133,4 +133,42 @@ section('Remand: the countered spell goes to its owner\'s hand');
   check('the exile wording is unchanged', ex.effects[0]?.exile === true && !ex.effects[0].toHand);
 }
 
+section('Earthbend X, where X is counted (Toph, Rockalanche, The Boulder, Bumi\'s Feast Lecture, Beifong\'s Bounty Hunters)');
+{
+  const earth = (t, text, bind = {}, name) => { const land = mk(t, 0, 'battlefield', SC('Wood', 'Land')); const r = run(t, text, { target0: land.instanceId, ...bind }, name); return { land, r }; };
+  const n = (c, k = '+1/+1') => Number(c.counters?.[k] || 0);
+  const t = base(); for (let k = 0; k < 3; k++) mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest'));
+  const { land, r } = earth(t, 'Earthbend X, where X is the number of Forests you control.', {}, 'Rockalanche');
+  check('Rockalanche: supported, one land target', r.supported && r.requirements.length === 1, JSON.stringify(r.unsupported));
+  check('  the land has three +1/+1 counters, is a hasty creature, and is marked to come back', n(land) === 3 && (game => game.earthbent?.includes(land.instanceId))(t.game), JSON.stringify(land.counters));
+  const t2 = base(); mk(t2, 0, 'battlefield', SC('Big', 'Creature — Ogre', '', { p: 4, t: 4 })); mk(t2, 0, 'battlefield', SC('Bigger', 'Creature — Ogre', '', { p: 5, t: 5 })); mk(t2, 0, 'battlefield', SC('Small', 'Creature — Ogre', '', { p: 1, t: 1 })); mk(t2, 1, 'battlefield', SC('Theirs', 'Creature — Ogre', '', { p: 6, t: 6 }));
+  const b = earth(t2, 'Earthbend X, where X is the number of creatures you control with power 4 or greater.', {}, 'The Boulder, Ready to Rumble');
+  check('The Boulder: only my creatures with power 4+ (2)', n(b.land) === 2, JSON.stringify(b.land.counters));
+  const t3 = base(); t3.P(0).counters = { ...(t3.P(0).counters || {}), experience: 4 };
+  const e = earth(t3, 'Earthbend X, where X is the number of experience counters you have.', {}, 'Toph, Earthbending Master');
+  check('Toph, Earthbending Master: four experience counters, four +1/+1 counters', e.r.supported && n(e.land) === 4, JSON.stringify(e.land.counters));
+  const t4 = base(); mk(t4, 0, 'battlefield', SC('Food', 'Artifact — Food')); mk(t4, 0, 'battlefield', SC('Food', 'Artifact — Food'));
+  const f = earth(t4, 'Create a Food token. Then earthbend X, where X is twice the number of Foods you control.', {}, "Bumi's Feast Lecture");
+  check("Bumi's Feast Lecture: three Foods after the new one, so 6 counters", n(f.land) === 6, JSON.stringify(f.land.counters));
+  const t5 = base(); const dead = mk(t5, 0, 'graveyard', SC('Brute', 'Creature — Ogre', '', { p: 3, t: 3 }));
+  const bf5 = earth(t5, "Earthbend X, where X is that creature's power.", { eventCard: dead.instanceId, eventCounters: { '+1/+1': 2 } }, "Beifong's Bounty Hunters");
+  check("Beifong's Bounty Hunters: the dead creature's power (3 + 2 counters), not the land's", n(bf5.land) === 5, JSON.stringify(bf5.land.counters));
+  check('an amount the engine cannot count stays by hand', !comp('Earthbend X, where X is the number of stars in the sky.').supported);
+}
+section('Toph, Greatest Earthbender: earthbend X for the mana spent to cast her (a real cast)');
+{
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (let i = 0; i < 6; i++) { const l = t.give(0, 'Forest', 'battlefield'); l.enteredTurn = 0; }
+  const land = t.give(0, 'Forest', 'battlefield'); land.enteredTurn = 0;
+  const c = t.give(0, 'Forest', 'hand'), nid = `b164-cast-${++uid}`;
+  t.game.cardDefinitions[nid] = { ...t.game.cardDefinitions[c.definitionId], definitionId: nid, name: 'Toph, Greatest Earthbender', typeLine: 'Legendary Creature — Human Warrior Ally', manaCost: '{3}{G}', cmc: 4, manaValue: 4, power: '2', toughness: '2', types: ['Creature'], oracleText: 'When Toph enters, earthbend X, where X is the amount of mana spent to cast her.' };
+  c.definitionId = nid;
+  t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(0));
+  for (let g = 0; g < 30; g++) { let d = t.decision(); if (!d) { t.passAll(); d = t.decision(); if (!d) break; } t.ctl.dispatch({ type: 'answer', key: d.key, value: d.kind === 'confirm' ? true : (d.options || []).filter(o => !o.disabled)[0]?.id }, { playerId: d.playerId, isHost: false }); }
+  t.passAll();
+  const mine = t.P(0).deck.battlefield;
+  const bent = mine.filter(x => Number(x.counters?.['+1/+1'] || 0) > 0);
+  check('a land got counters equal to the mana spent (4)', bent.length === 1 && bent[0].counters['+1/+1'] === 4, JSON.stringify(mine.map(x => x.counters)));
+}
+
 done();
