@@ -6,7 +6,7 @@
 //  - Felisa, Fang of Silverquill: "if it had counters on it, create X tapped … tokens, where X is the number of counters it had on it."
 //  - Slinn Voda: "return all creatures to their owners' hands except for Merfolk, Krakens, …" (a list of real creature types).
 //  - Remand: "If that spell is countered this way, put it into its owner's hand instead of into that player's graveyard."
-import { locateCardInGame, definitionFor, numberFromText } from './effects.js';
+import { locateCardInGame, definitionFor, numberFromText, applyEffects } from './effects.js';
 import { effectivePower, effectiveToughness } from './combat.js';
 import { normalizeSelfB113 } from './effects-b113.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -18,7 +18,7 @@ const KNOWN = new Map((CREATURE_TYPES || []).map(x => [String(x).toLowerCase(), 
 const LETTER = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const reqCount = parts => parts.reduce((n, p) => n + (p.requirements || []).length, 0);
 
-export const QUICK_B131A = /^(?:put an? [^.]+ counters? on that creature and an? |if it had counters on it, create X tapped |return all creatures to their owners'? hands except for |(?:then )?earthbend X, where X is |(?:then )?if [^,]*?\bnon[a-z]+, non[a-z]+ (?:card|permanent|creature|spell)s? )/i;
+export const QUICK_B131A = /^(?:put an? [^.]+ counters? on that creature and an? |if it had counters on it, create X tapped |return all creatures to their owners'? hands except for |(?:then )?earthbend X, where X is |each of (?:that player'?s|its controller'?s) opponents |(?:it|this creature) fights target creature defending player controls\.?$|(?:then )?if [^,]*?\bnon[a-z]+, non[a-z]+ (?:card|permanent|creature|spell)s? )/i;
 
 /** One sentence. */
 export function compileB131A(c, reqCount0 = 0, sourceName = 'This card', compileFn) {
@@ -56,6 +56,21 @@ export function compileB131A(c, reqCount0 = 0, sourceName = 'This card', compile
     const r = compileFn(`${m[1]}${m[2]} ${m[3]}${m[4]}.`, { sourceName });
     if (!ok(r) || r.effects[0]?.kind !== 'condition') return null;
     return { effects: r.effects, requirements: r.requirements };
+  }
+  // The Tarrasque: "Whenever it attacks, it fights target creature defending player controls." (the attacker is this creature)
+  if (!reqCount0 && compileFn && (m = normalizeSelfB113(t).match(/^(?:it|this creature|this permanent) fights (target creature defending player controls)$/i))) {
+    const r = compileFn("This creature fights target creature you don't control.", { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'fight' || r.effects[0].sourceBind !== 'sourceId' || r.requirements.length !== 1) return null;
+    return plain(r.effects, [{ ...r.requirements[0], scope: m[1].toLowerCase(), label: m[1] }]);
+  }
+  // Standstill, Bounty Board: "each of that player's opponents draws three cards" / "each of its controller's opponents draws a card and gains 2 life":
+  // the same instructions for every player but the one of the event, read as "You draw three cards." for each of them.
+  if (!reqCount0 && compileFn && (m = t.match(/^each of (?:that player'?s|its controller'?s) opponents (.+)$/i))) {
+    const one = m[1].replace(/\b(draw|gain|lose)s\b/gi, '$1');
+    const r = compileFn(/^(?:draw|gain|lose)\b/i.test(one) ? `You ${one.replace(/^(draw|gain|lose|create)/i, x => x.toLowerCase())}.` : '', { sourceName });
+    const KINDS = new Set(['draw', 'life']);
+    if (!ok(r) || r.requirements.length || !r.effects.every(e => KINDS.has(e.kind) && (e.kind !== 'draw' && e.kind !== 'life' || (e.scope || 'you') === 'you' && !e.forPlayerBind && !e.bind))) return null;
+    return plain([{ kind: 'b131A-each-opp-of', effects: r.effects }]);
   }
   // Slinn Voda: every creature goes back except those with one of the listed types.
   if (!reqCount0 && (m = t.match(/^return all creatures to their owners'? hands except for (.+)$/i))) {
@@ -122,6 +137,12 @@ export function conditionHoldsB131A(game, controllerId, effect, bindings = {}) {
 // ---- apply ----
 export function applyB131A(game, controllerId, effect, bindings, notes, emit, applyFx) {
   switch (effect.kind) {
+    case 'b131A-each-opp-of': {
+      const of = bindings.eventPlayer;
+      if (!of) { notes.push('No player to take the opponents of.'); return true; }
+      for (const p of (game.players || []).filter(q => !q.eliminated && q.playerId !== of)) notes.push(...applyEffects(game, p.playerId, effect.effects, { ...bindings }));
+      return true;
+    }
     case 'b131A-per-counters': {
       const n = Object.values(bindings.eventCounters || {}).reduce((s, v) => s + Math.max(0, Number(v) || 0), 0);
       if (n > 0) notes.push(...applyFx([{ ...effect.token, amount: n }]));

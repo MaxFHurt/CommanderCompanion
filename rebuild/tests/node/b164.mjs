@@ -227,4 +227,43 @@ section('March of the Canonized: devotion to white and black');
   check('devotion 7: the trigger stands', interveningIfFails(t5.game, t5.P(0).playerId, tr.effects, { sourceId: null }) === false);
 }
 
+section('The Tarrasque: "it fights target creature defending player controls"');
+{
+  const r = comp('it fights target creature defending player controls.', 'The Tarrasque');
+  check('supported; one target restricted to the defending player\'s creatures', r.supported && r.requirements.length === 1 && /defending player controls/.test(r.requirements[0].scope), JSON.stringify(r.requirements));
+  check('the fight is between this creature and the target', r.effects.length === 1 && r.effects[0].kind === 'fight' && r.effects[0].sourceBind === 'sourceId' && r.effects[0].targetBind === r.requirements[0].bind);
+  const t = base(); const big = bear(t, 0, 6, 6), small = bear(t, 1, 2, 2);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: big.instanceId, [r.requirements[0].bind]: small.instanceId });
+  check('the 2/2 died and the 6/6 took 2', !bf(t, 1).includes(small) && Number(big.damageMarked || 0) === 2, `${big.damageMarked}`);
+}
+
+section('Standstill / Bounty Board: each of that player\'s (its controller\'s) opponents');
+{
+  const make3 = () => { const t = newGame(['simic', 'simic', 'simic']); t.keepAll(); t.autoPass = false; return t; };
+  const handN = (t, i) => t.P(i).deck.hand.length;
+  const bounty = comp("Each of its controller's opponents draws a card and gains 2 life.", 'Bounty Board');
+  check('supported', bounty.supported && bounty.effects.length === 1, JSON.stringify(bounty.unsupported));
+  const t = make3(); const board = mk(t, 0, 'battlefield', SC('Bounty Board', 'Artifact', "Whenever a creature with a bounty counter on it dies, each of its controller's opponents draws a card and gains 2 life."));
+  const victim = mk(t, 1, 'battlefield', SC('Marked', 'Creature — Bear', '', { p: 2, t: 2 })); victim.counters = { bounty: 1 };
+  const before = [0, 1, 2].map(i => [handN(t, i), t.P(i).life]);
+  moveCard(t.game, victim.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
+  const rows = (t.game.pendingTriggers || []).filter(r => r.sourceId === board.instanceId);
+  check('Bounty Board triggers once', rows.length === 1, `${rows.length}`);
+  resolveTrigger(t.game, rows[0], triggerBindings(t.game, rows[0]));
+  const after = [0, 1, 2].map(i => [handN(t, i), t.P(i).life]);
+  check("the dead creature's controller (player 1) gets nothing", after[1][0] === before[1][0] && after[1][1] === before[1][1], JSON.stringify([before[1], after[1]]));
+  check('both other players draw a card and gain 2 life', [0, 2].every(i => after[i][0] === before[i][0] + 1 && after[i][1] === before[i][1] + 2), JSON.stringify([before, after]));
+  // Standstill: the caster's opponents draw three; the caster does not
+  const t2 = make3(); const ss = mk(t2, 0, 'battlefield', SC('Standstill', 'Enchantment', "When a player casts a spell, sacrifice this enchantment. If you do, each of that player's opponents draws three cards."));
+  const sp = mk(t2, 1, 'hand', SC('Bolt', 'Instant'));
+  const b2 = [0, 1, 2].map(i => handN(t2, i));
+  queueTriggers(t2.game, { type: 'spell-cast', sourceId: sp.instanceId, definitionId: sp.definitionId, controllerId: t2.P(1).playerId, playerId: t2.P(1).playerId, typeLine: 'Instant', fromZone: 'hand' });
+  const rows2 = (t2.game.pendingTriggers || []).filter(r => r.sourceId === ss.instanceId);
+  check('Standstill triggers on any player\'s spell', rows2.length === 1, `${rows2.length}`);
+  resolveTrigger(t2.game, rows2[0], triggerBindings(t2.game, rows2[0]));
+  const a2 = [0, 1, 2].map(i => handN(t2, i));
+  check('Standstill is sacrificed; the other two players draw three; the caster does not', !t2.P(0).deck.battlefield.includes(ss) && a2[0] === b2[0] + 3 && a2[2] === b2[2] + 3 && a2[1] === b2[1], JSON.stringify([b2, a2]));
+  check("an optional 'may draw' stays by hand", !comp("Each of that player's opponents may draw a card.").supported);
+}
+
 done();
