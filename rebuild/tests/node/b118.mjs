@@ -311,4 +311,12 @@ section('batch 21 review');
   check('an amount that is not understood stays by hand', !comp('Draw cards equal to the number of counters it had on it.').supported);
 }
 
+section('batch 22 review');
+{
+  check('Wing Puncture: "deals damage equal to its power to target creature with flying" stays by hand (it hit itself)', !comp('Target creature you control deals damage equal to its power to target creature with flying.').supported);
+  check('Bite Down style still reads', comp('Target creature you control deals damage equal to its power to target creature or planeswalker you don\'t control.').supported);
+  check('"counter on that creature if its power is less than …" without a condition stays by hand', !comp("Put a +1/+1 counter on that creature if its power is less than Card's power.").supported || comp("Put a +1/+1 counter on that creature if its power is less than Card's power.").effects.some(e => e.kind === 'condition'));
+  check('Reyhan: "if it had counters on it, … that many on target creature" does not check the target', !comp('if it had one or more +1/+1 counters on it, you may put that many +1/+1 counters on target creature.').effects.some(e => e.test === 'b113-ref-counters' && e.bind === 'target0'));
+}
+
 done();

@@ -3768,6 +3768,14 @@ export function compileEffectText(text, opts = {}) {
     // attached to nothing. A mass return to the battlefield that can include Auras stays by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'graveyard-zone-each' && e.to === 'battlefield' && /\benchantment|\bpermanent|^(?:b120B:)?card$/i.test(String(e.filter || ''))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 22 review (old readers the batch 22 agents flagged): "Target creature you control deals damage equal to its power to target creature
+    // with flying" (Wing Puncture) dealt the damage to the first creature itself; "… counter on that creature if its power is less than …" dropped
+    // the "if"; "if it had counters on it, … that many … on target creature" (Reyhan) checked the new target's counters. All stay by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && (
+      (/\bdeals damage equal to its power to (?:another )?target\b/i.test(String(text)) && hit.effects.some(e => e.kind === 'damage' && e.bind === 'target0') && hit.effects.some(e => e.kind === 'set-x' && e.amount?.kind === 'bound-power' && e.amount?.bind === 'target0'))
+      || (/\bcounters? on [^.]* if its power is less than\b/i.test(String(text)) && hit.effects.every(e => e.kind === 'counter'))
+      || (/\bif it had [^.]*counters? on it\b/i.test(String(text)) && hit.effects.some(e => e.kind === 'condition' && e.test === 'b113-ref-counters' && /^target\d+$/.test(String(e.bind || ''))))))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 21 review: "a +1/+1 counter on that creature and a lifelink counter on this creature" / "… on it if it's a creature and a loyalty
     // counter on it if it's a planeswalker" (Forge of Heroes) kept only the first half; a draw/life/damage amount that was not understood
     // ("cards equal to the number of counters it had on it") came out as null. Both stay by hand.
