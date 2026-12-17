@@ -1657,7 +1657,8 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       continue;
     }
     if (effect.kind === 'tap' || effect.kind === 'untap') {
-      const targetId = resolveBoundId(effect, bindings);
+      // batch 21 review: "… gains indestructible until end of turn. Tap it." in an activated ability (Soul of Windgrace) has no event card: "it" is the source.
+      const targetId = resolveBoundId(effect, bindings) || (effect.bind === 'eventCard' && !('eventCard' in bindings) ? bindings.sourceId : null);
       const hit = locateCardInGame(game, targetId);
       if (!hit || hit.zone !== 'battlefield')
         throw new Error('Tap/untap target is no longer legal.');

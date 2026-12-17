@@ -305,6 +305,9 @@ section('batch 21 review');
   check('Forge of Heroes: "+1/+1 counter on it if it\'s a creature and a loyalty counter on it if …" stays by hand', !comp("Put a +1/+1 counter on it if it's a creature and a loyalty counter on it if it's a planeswalker.").supported);
   check('two different counters on two creatures stay by hand', !comp('Put a +1/+1 counter on that creature and a lifelink counter on this creature.').supported);
   check('Juniper Order Ranger still reads', comp('Put a +1/+1 counter on that creature and a +1/+1 counter on this creature.').supported);
+  { const t2 = base(), soul = bear(t2, 0, 'Soul'); const sc = comp('Soul of Windgrace gains indestructible until end of turn. Tap it.');
+    applyEffects(t2.game, t2.P(0).playerId, sc.effects, { sourceId: soul.instanceId });
+    check('Soul of Windgrace: "Tap it" in an activated ability taps the source', !!soul.tapped || !!t2.P(0).deck.battlefield.find(c => c.instanceId === soul.instanceId)?.tapped); }
   check('an amount that is not understood stays by hand', !comp('Draw cards equal to the number of counters it had on it.').supported);
 }
 
