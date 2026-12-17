@@ -6,7 +6,7 @@
 //  - Felisa, Fang of Silverquill: "if it had counters on it, create X tapped … tokens, where X is the number of counters it had on it."
 //  - Slinn Voda: "return all creatures to their owners' hands except for Merfolk, Krakens, …" (a list of real creature types).
 //  - Remand: "If that spell is countered this way, put it into its owner's hand instead of into that player's graveyard."
-import { locateCardInGame, definitionFor } from './effects.js';
+import { locateCardInGame, definitionFor, numberFromText } from './effects.js';
 import { effectivePower, effectiveToughness } from './combat.js';
 import { normalizeSelfB113 } from './effects-b113.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -15,9 +15,10 @@ const clean = t => String(t || '').trim().replace(/\.$/, '');
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const plain = (effects, requirements = []) => ({ effects, requirements, unsupported: [] });
 const KNOWN = new Map((CREATURE_TYPES || []).map(x => [String(x).toLowerCase(), String(x)]));
+const LETTER = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const reqCount = parts => parts.reduce((n, p) => n + (p.requirements || []).length, 0);
 
-export const QUICK_B131A = /^(?:put an? [^.]+ counters? on that creature and an? |if it had counters on it, create X tapped |return all creatures to their owners'? hands except for |(?:then )?earthbend X, where X is )/i;
+export const QUICK_B131A = /^(?:put an? [^.]+ counters? on that creature and an? |if it had counters on it, create X tapped |return all creatures to their owners'? hands except for |(?:then )?earthbend X, where X is |(?:then )?if [^,]*?\bnon[a-z]+, non[a-z]+ (?:card|permanent|creature|spell)s? )/i;
 
 /** One sentence. */
 export function compileB131A(c, reqCount0 = 0, sourceName = 'This card', compileFn) {
@@ -49,6 +50,12 @@ export function compileB131A(c, reqCount0 = 0, sourceName = 'This card', compile
     const amount = /^that creature'?s power$/i.test(expr) ? { kind: 'b101-that-power' } : cnt.effects[0].amount;
     if (!amount || /bound|target/.test(JSON.stringify(amount))) return null;
     return plain([{ kind: 'set-x', amount }, one.effects[0], { ...one.effects[1], amount: 'X' }, one.effects[2]], one.requirements);
+  }
+  // "If a noncreature, nonland card is milled this way, …" (Old Rutstein): the comma inside the descriptor is not the end of the condition.
+  if (compileFn && (m = t.match(/^((?:then )?if [^,]*?\b)(non[a-z]+), (non[a-z]+)( (?:card|permanent|creature|spell)s? .+)$/i))) {
+    const r = compileFn(`${m[1]}${m[2]} ${m[3]}${m[4]}.`, { sourceName });
+    if (!ok(r) || r.effects[0]?.kind !== 'condition') return null;
+    return { effects: r.effects, requirements: r.requirements };
   }
   // Slinn Voda: every creature goes back except those with one of the listed types.
   if (!reqCount0 && (m = t.match(/^return all creatures to their owners'? hands except for (.+)$/i))) {
@@ -89,9 +96,20 @@ export function parseConditionB131A(t0) {
   const t = normalizeSelfB113(String(t0 || '').trim().replace(/\.$/, ''));
   let m;
   if ((m = t.match(/^this (?:permanent|creature) has (power|toughness) (\d+) or (greater|less)$/i))) return { test: 'b131A-src-stat', stat: m[1].toLowerCase(), n: Number(m[2]), less: /less/i.test(m[3]) };
+  // March of the Canonized: "your devotion to white and black is seven or greater" (every mana symbol of those colours counts once)
+  if ((m = t.match(/^your devotion to (white|blue|black|red|green)(?: and (white|blue|black|red|green))? is (\w+) or (greater|more|less|fewer)$/i))) {
+    const n = /^\d+$/.test(m[3]) ? Number(m[3]) : numberFromText(m[3]);
+    if (n == null || !Number.isFinite(n)) return null;
+    return { test: 'b131A-devotion', colors: [m[1], m[2]].filter(Boolean).map(x => LETTER[x.toLowerCase()]), n, less: /less|fewer/i.test(m[4]), iv: true };
+  }
   return null;
 }
 export function conditionHoldsB131A(game, controllerId, effect, bindings = {}) {
+  if (effect.test === 'b131A-devotion') {
+    const me = (game.players || []).find(p => p.playerId === controllerId);
+    const v = (me?.deck?.battlefield || []).reduce((n, c) => n + (String(definitionFor(game, c)?.manaCost || '').match(/\{[^}]+\}/g) || []).filter(sym => effect.colors.some(k => sym.includes(k))).length, 0);
+    return effect.less ? v <= effect.n : v >= effect.n;
+  }
   if (effect.test !== 'b131A-src-stat') return undefined;
   const hit = bindings.sourceId && locateCardInGame(game, bindings.sourceId);
   if (!hit || hit.zone !== 'battlefield') return false;

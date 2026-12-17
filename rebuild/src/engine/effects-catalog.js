@@ -941,7 +941,7 @@ const COUNT = '(up to (?:one|two|three|four|five|\\d+|X)|any number of|all|one|t
 
 function parsePick(s0) {
   // Phase 14 batch 3: "a creature card with power 2 or less from among them" (Militia Bugler): the stat limit joins the filter.
-  const stat = String(s0 || '').match(/ cards? (with (?:power|toughness) \d+ or (?:less|greater))(?= from among)/i);
+  const stat = String(s0 || '').match(/ cards? (with (?:power|toughness|mana value) \d+ or (?:less|greater))(?= from among)/i);
   const s = stat ? s0.replace(stat[0], ' card') : s0;
   const r = parsePickRaw(s);
   if (r && stat) r.pick.filter = `${r.pick.filter || ''} ${stat[1].toLowerCase()}`.trim();

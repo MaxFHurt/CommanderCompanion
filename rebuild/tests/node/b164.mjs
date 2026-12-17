@@ -2,9 +2,10 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(21);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, moveCard, interveningIfFails } from '../../src/engine/effects.js';
 import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { gatherRequirements } from '../../src/game/requirements.js';
 import { effectivePower } from '../../src/engine/combat.js';
 
 let uid = 0;
@@ -169,6 +170,61 @@ section('Toph, Greatest Earthbender: earthbend X for the mana spent to cast her 
   const mine = t.P(0).deck.battlefield;
   const bent = mine.filter(x => Number(x.counters?.['+1/+1'] || 0) > 0);
   check('a land got counters equal to the mana spent (4)', bent.length === 1 && bent[0].counters['+1/+1'] === 4, JSON.stringify(mine.map(x => x.counters)));
+}
+
+section('Muxus: "put all Goblin creature cards with mana value 5 or less from among them onto the battlefield, the rest on the bottom"');
+{
+  const txt = 'Reveal the top six cards of your library. Put all Goblin creature cards with mana value 5 or less from among them onto the battlefield and the rest on the bottom of your library in a random order.';
+  const r = comp(txt, 'Muxus, Goblin Grandee');
+  check('supported', r.supported, JSON.stringify(r.unsupported));
+  const t = base(); const lib = t.P(0).deck.remainingLibrary; const lib0 = lib.length;
+  const mkTop = (name, type, cmc) => { const c = mk(t, 0, 'library', { ...SC(name, type, '', { p: 1, t: 1 }), cmc }); lib.splice(lib.indexOf(c), 1); lib.unshift(c); return c; };
+  const spec = [['Goblin Two', 'Creature — Goblin', 2], ['Goblin Five', 'Creature — Goblin Warrior', 5], ['Huge Goblin', 'Creature — Goblin', 6], ['Elf', 'Creature — Elf', 1], ['Goblin Land', 'Land — Goblin', 0], ['Sorc', 'Sorcery', 1]].reverse().map(([n, ty, cmc]) => mkTop(n, ty, cmc));
+  const named = n => spec.find(c => t.game.cardDefinitions[c.definitionId]?.name === n);
+  const me = t.P(0), b = {};
+  gatherRequirements(t.game, { player: me, sourceName: 'Muxus', cancellable: false }, r.requirements, b, (k, mk2) => { const d = mk2(); return (d.options || [])[0]?.id; });
+  applyEffects(t.game, me.playerId, r.effects, { sourceId: null, ...b });
+  const onBf = n => bf(t, 0).includes(named(n));
+  check('Goblin creatures with mana value 5 or less enter (2 and 5)', onBf('Goblin Two') && onBf('Goblin Five'));
+  check('the 6-drop, the Elf, the Goblin land and the sorcery do not', !onBf('Huge Goblin') && !onBf('Elf') && !onBf('Goblin Land') && !onBf('Sorc'));
+  const tail = me.deck.remainingLibrary.slice(-4).map(c => t.game.cardDefinitions[c.definitionId]?.name).sort();
+  check('the four others are on the bottom of the library', JSON.stringify(tail) === JSON.stringify(['Elf', 'Goblin Land', 'Huge Goblin', 'Sorc']), JSON.stringify(tail));
+  check('nothing lost', me.deck.remainingLibrary.length === lib0 - 2 + 0 || me.deck.remainingLibrary.length === lib0 - 2, `${lib0} -> ${me.deck.remainingLibrary.length}`);
+}
+
+section('Old Rutstein: "If a noncreature, nonland card is milled this way, create a Blood token"');
+{
+  const txt = 'Mill a card. If a land card is milled this way, create a Treasure token. If a creature card is milled this way, create a 1/1 green Insect creature token. If a noncreature, nonland card is milled this way, create a Blood token.';
+  const r = comp(txt, 'Old Rutstein');
+  check('supported', r.supported, JSON.stringify(r.unsupported));
+  const name = c => String(t0 => t0.game.cardDefinitions[c.definitionId]?.name);
+  for (const [ty, want] of [['Basic Land — Forest', 'Treasure'], ['Creature — Bear', 'Insect'], ['Artifact', 'Blood'], ['Instant', 'Blood'], ['Enchantment Creature — Spirit', 'Insect']]) {
+    const t = base(); const lib = t.P(0).deck.remainingLibrary; const c = mk(t, 0, 'library', SC('Milled', ty)); lib.splice(lib.indexOf(c), 1); lib.unshift(c);
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+    const made = bf(t, 0).filter(x => x.token).map(x => t.game.cardDefinitions[x.definitionId]?.name);
+    check(`${ty}: only the ${want}`, made.length === 1 && made[0] === want, JSON.stringify(made));
+  }
+}
+section('March of the Canonized: devotion to white and black');
+{
+  const txt = 'if your devotion to white and black is seven or greater, create a 4/3 white and black Vampire Demon creature token with flying.';
+  const r = comp(txt, 'March of the Canonized');
+  check('supported', r.supported, JSON.stringify(r.unsupported));
+  const permWith = (t, cost) => { const c = mk(t, 0, 'battlefield', { ...SC('P', 'Artifact'), mana_cost: cost }); return c; };
+  for (const [costs, n] of [[['{W}{W}{B}{B}', '{3}{W}{B}', '{2}{G}{G}{G}'], 0], [['{W}{W}{B}{B}', '{3}{W}{B}', '{W/B}{W/B}'], 1], [['{W}{W}{B}{B}', '{3}{W}{B}', '{W/B}'], 1]]) {
+    const t = base(); costs.forEach(c => permWith(t, c)); const k0 = bf(t, 0).filter(x => x.token).length;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+    const symbols = costs.join('').match(/\{[^}]+\}/g).filter(s => /[WB]/.test(s)).length;
+    check(`${symbols} white/black symbols (hybrid counts once): ${symbols >= 7 ? 'token' : 'no token'}`, bf(t, 0).filter(x => x.token).length - k0 === (symbols >= 7 ? 1 : 0), `${symbols}`);
+  }
+  const t = base(); const k0 = bf(t, 0).filter(x => x.token).length; const op = mk(t, 1, 'battlefield', { ...SC('Opp', 'Artifact'), mana_cost: '{W}{W}{W}{W}{W}{W}{W}{W}' });
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check("an opponent's permanents do not count", bf(t, 0).filter(x => x.token).length === k0);
+  // the trigger itself carries an intervening if: it is dropped when it would go on the stack with devotion short
+  const t5 = base(); const tr = compileEffectText(txt, { sourceName: 'March of the Canonized' });
+  check('devotion 0: the intervening if fails (no trigger)', interveningIfFails(t5.game, t5.P(0).playerId, tr.effects, { sourceId: null }) === true);
+  permWith(t5, '{W}{W}{W}{B}{B}{B}{B}');
+  check('devotion 7: the trigger stands', interveningIfFails(t5.game, t5.P(0).playerId, tr.effects, { sourceId: null }) === false);
 }
 
 done();
