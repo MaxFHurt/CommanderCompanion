@@ -155,7 +155,7 @@ const MISREAD_B115 = [[/\bdeals? combat damage to (?:a player|an opponent|one of
   [/^Whenever (?:a|an|another) [^,]*\benters\b/i, /\bhave it fight\b/i]];
 const compiledOf = (text, name) => { try { return compileEffectText(String(text || ''), { sourceName: name || 'Card' }).effects || []; } catch { return []; } };
 // b130C: "When this creature enters, … X …" / "When this creature becomes monstrous, … X …": X is the cast X / the monstrosity X (ops.js entryXB130C sets it).
-const SELF_ENTRY_X_B130C = t => /^when (?:this [a-z]+|(?!(?:an?|another|one|each|target|enchanted|equipped|that)\b)[A-Z][^,]*?) (?:enters|becomes monstrous)\b/i.test(String(t.trigger || '')) && !/\b(?:or|another|other|one or more)\b/i.test(String(t.trigger || '')) /* batch 20 review: only the source's own entry has a cast X */ && !/\{X\}|\bX can't\b|\bpay\b/i.test(String(t.effect || ''));
+const SELF_ENTRY_X_B130C = t => /^when (?:this [a-z]+|(?!(?:an?|another|one|each|target|enchanted|equipped|that)\b)[A-Z][^,]*?) (?:enters|becomes monstrous)\b/i.test(String(t.trigger || '')) && !/\b(?:or|another|other|one or more)\b/i.test(String(t.trigger || '')) /* batch 20 review: only the source's own entry has a cast X */ && !/\{X\}|\bX can't\b|\bpay\b|\bif it was kicked\b/i.test(String(t.effect || ''));   // batch 20 review: a kicker {X} is not the cast X (Thieving Skydiver)
 
 export function analyzeDefinitionSupport(definition) {
   const report = analyzeDefinitionSupportRaw(definition), name = definition?.name;

@@ -289,4 +289,10 @@ section('batch 18 review');
   check('Phalanx Tactics: the target gets +2/+1 only, each other creature +1/+1', effectivePower(a, { power: '2', toughness: '2' }) === 4 && effectivePower(b, { power: '2', toughness: '2' }) === 3, `${effectivePower(a, { power: '2' })} ${effectivePower(b, { power: '2' })}`);
 }
 
+section('batch 20 review');
+{
+  check('Shapeshifter: "choose a number between 0 and 7" alone stays by hand', !comp('Choose a number between 0 and 7.').supported);
+  check('Expel the Interlopers: the chosen number is read', comp('Choose a number between 0 and 10. Destroy all creatures with power greater than or equal to the chosen number.').supported);
+}
+
 done();

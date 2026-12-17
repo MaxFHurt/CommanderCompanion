@@ -3732,6 +3732,10 @@ export function compileEffectText(text, opts = {}) {
     // attached to nothing. A mass return to the battlefield that can include Auras stays by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'graveyard-zone-each' && e.to === 'battlefield' && /\benchantment|\bpermanent|^(?:b120B:)?card$/i.test(String(e.filter || ''))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 20 review: "choose a number between 0 and N" only means something when the same text uses "the chosen number" (Expel the
+    // Interlopers); on its own (Shapeshifter's upkeep choice feeds its power and toughness) it stays by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => r.kind === 'number' && /^Choose a number between/i.test(String(r.label || ''))) && !/\bthe chosen number\b/i.test(String(text)))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 18 review: "Target creature you control gets +2/+1 … Each other creature you control gets +1/+1" (Phalanx Tactics): "other" is other
     // than the target, so the target is left out of the mass pump instead of the source.
     if (COMPILE_DEPTH === 0 && hit.supported && /\btarget creature\b[^.]*\.\s*each other creature\b/i.test(String(text))) {
