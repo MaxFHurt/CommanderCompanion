@@ -129,7 +129,7 @@ export function compileItDamageB120B(c, sourceName) {
 // "creatures with a counter on it", "attacking creatures with flying", "creature that's an Ape or a Monkey".
 // cardMatchesFilter (effects.js) hands any filter that starts with "b120B:" to cardFitsDescB120B.
 import { parseDescB113, fitsTypeLineB113 } from './effects-b113.js';
-import { effectivePower, cardHasKeyword } from './combat.js';
+import { effectivePower, effectiveToughness, cardHasKeyword } from './combat.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 // batch 10 review: a type word must be a real subtype ("Goblinoid" would match nothing and quietly misread the card).
 const KNOWN_SUBS_B120B = new Set([...CREATURE_TYPES, 'Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Cave', 'Town', 'Sphere', 'Mine', 'Tower', 'Power-Plant', 'Equipment', 'Vehicle', 'Aura', 'Saga', 'Shrine', 'Curse', 'Cartouche', 'Food', 'Treasure', 'Clue', 'Blood', 'Map', 'Gold', 'Powerstone', 'Fortification', 'Contraption', 'Attraction', 'Class', 'Case', 'Room', 'Role', 'Background', 'Spacecraft', 'Planet', 'Incubator', 'Junk', 'Lesson', 'Adventure', 'Arcane', 'Trap', 'Omen']);
@@ -152,6 +152,8 @@ export function cardFitsDescB120B(game, card, filter) {
     if ((m = r.match(/^nctrk:(.+)$/))) return !(Number(card.counters?.[m[1]] || 0) > 0);   // b132C: "without a fate counter on it"
     if ((m = r.match(/^nkw:(.+)$/))) return !cardHasKeyword(card, d, m[1]);   // b132C: "creatures without flying"
     if ((m = r.match(/^pw(<=|>=):(\d+)$/))) { const p = Number(effectivePower(card, d, game)); return m[1] === '<=' ? p <= Number(m[2]) : p >= Number(m[2]); }
+    if ((m = r.match(/^tg(<=|>=):(\d+)$/))) { const p = Number(effectiveToughness(card, d, game)); return m[1] === '<=' ? p <= Number(m[2]) : p >= Number(m[2]); }   // b133A: "creatures you control with toughness 4 or greater"
+    if (r === 'equipped') return (game.players || []).some(pl => (pl.deck?.battlefield || []).some(a => a.attachedTo === card.instanceId && /\bEquipment\b/.test(String(definitionFor(game, a)?.typeLine || ''))));   // b133A: "equipped creatures you control"
     if ((m = r.match(/^sub:(.+)$/))) return m[1].split(',').some(w => new RegExp(`\\b${w}s?\\b`, 'i').test(String(d.typeLine || '')) || /changeling/i.test(String(d.oracleText || '')));
     return false;
   });
@@ -165,6 +167,8 @@ export function parseSetB120B(text) {
   if ((m = s.match(/^other\s+(.+)$/i))) { other = true; s = m[1]; }
   const riders = [];
   if ((m = s.match(/^(.+?) with power (\d+) or (less|greater)(.*)$/i))) { riders.push(`pw${/less/i.test(m[3]) ? '<=' : '>='}:${m[2]}`); s = m[1] + m[4]; }
+  if ((m = s.match(/^(.+?) with toughness (\d+) or (less|greater)(.*)$/i))) { riders.push(`tg${/less/i.test(m[3]) ? '<=' : '>='}:${m[2]}`); s = m[1] + m[4]; }   // b133A: Sight of the Scalelords
+  if ((m = s.match(/^equipped (.+)$/i))) { riders.push('equipped'); s = m[1]; }   // b133A: Resistance Reunited
   if ((m = s.match(/^(.+?) with a ([+-]\d+\/[+-]\d+) counter on it(.*)$/i))) { riders.push(`ctrk:${m[2]}`); s = m[1] + m[3]; }
   else if ((m = s.match(/^(.+?) with an? ([a-z]+) counters? on (?:it|them)(.*)$/i)) && !/^(?:one|more)$/i.test(m[2])) { riders.push(`ctrk:${m[2].toLowerCase()}`); s = m[1] + m[3]; }   // b124B: "with a prey counter on it" (Tetzimoc, Eye of Doom)
   else if ((m = s.match(/^(.+?) with (?:a|an|one or more) counters? on (?:it|them)(.*)$/i))) { riders.push('ctr'); s = m[1] + m[2]; }
