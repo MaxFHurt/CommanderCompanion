@@ -266,4 +266,20 @@ section('Standstill / Bounty Board: each of that player\'s (its controller\'s) o
   check("an optional 'may draw' stays by hand", !comp("Each of that player's opponents may draw a card.").supported);
 }
 
+section('Tersa Lightshatter: a random graveyard card is exiled and may be played this turn');
+{
+  const txt = 'If there are seven or more cards in your graveyard, exile a card at random from your graveyard. You may play that card this turn.';
+  const r = comp(txt, 'Tersa Lightshatter');
+  check('supported', r.supported, JSON.stringify(r.unsupported));
+  for (const [n, exiled] of [[6, 0], [7, 1], [9, 1]]) {
+    const t = base(); const g = Array.from({ length: n }, (_, k) => mk(t, 0, 'graveyard', SC('G' + k, k % 2 ? 'Creature — Bear' : 'Land')));
+    const opp = mk(t, 1, 'graveyard', SC('Theirs', 'Instant'));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+    const ex = t.P(0).deck.exile;
+    check(`${n} cards in the graveyard: ${exiled} exiled`, ex.length === exiled && gy(t, 0).length === n - exiled, `${ex.length}/${gy(t, 0).length}`);
+    check('  the opponent\'s graveyard is untouched', gy(t, 1).includes(opp));
+    if (exiled) check('  the exiled card may be played this turn by me', ex[0].playPermission?.playerId === t.P(0).playerId && ex[0].playPermission?.until === 'turn', JSON.stringify(ex[0].playPermission));
+  }
+}
+
 done();

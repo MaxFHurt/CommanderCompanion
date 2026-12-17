@@ -6,7 +6,7 @@
 //  - Felisa, Fang of Silverquill: "if it had counters on it, create X tapped … tokens, where X is the number of counters it had on it."
 //  - Slinn Voda: "return all creatures to their owners' hands except for Merfolk, Krakens, …" (a list of real creature types).
 //  - Remand: "If that spell is countered this way, put it into its owner's hand instead of into that player's graveyard."
-import { locateCardInGame, definitionFor, numberFromText, applyEffects } from './effects.js';
+import { locateCardInGame, definitionFor, numberFromText, applyEffects, moveCard } from './effects.js';
 import { effectivePower, effectiveToughness } from './combat.js';
 import { normalizeSelfB113 } from './effects-b113.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -18,7 +18,7 @@ const KNOWN = new Map((CREATURE_TYPES || []).map(x => [String(x).toLowerCase(), 
 const LETTER = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const reqCount = parts => parts.reduce((n, p) => n + (p.requirements || []).length, 0);
 
-export const QUICK_B131A = /^(?:put an? [^.]+ counters? on that creature and an? |if it had counters on it, create X tapped |return all creatures to their owners'? hands except for |(?:then )?earthbend X, where X is |each of (?:that player'?s|its controller'?s) opponents |(?:it|this creature) fights target creature defending player controls\.?$|(?:then )?if [^,]*?\bnon[a-z]+, non[a-z]+ (?:card|permanent|creature|spell)s? )/i;
+export const QUICK_B131A = /^(?:put an? [^.]+ counters? on that creature and an? |if it had counters on it, create X tapped |return all creatures to their owners'? hands except for |(?:then )?earthbend X, where X is |exile a card at random from your graveyard\.?$|each of (?:that player'?s|its controller'?s) opponents |(?:it|this creature) fights target creature defending player controls\.?$|(?:then )?if [^,]*?\bnon[a-z]+, non[a-z]+ (?:card|permanent|creature|spell)s? )/i;
 
 /** One sentence. */
 export function compileB131A(c, reqCount0 = 0, sourceName = 'This card', compileFn) {
@@ -72,6 +72,8 @@ export function compileB131A(c, reqCount0 = 0, sourceName = 'This card', compile
     if (!ok(r) || r.requirements.length || !r.effects.every(e => KINDS.has(e.kind) && (e.kind !== 'draw' && e.kind !== 'life' || (e.scope || 'you') === 'you' && !e.forPlayerBind && !e.bind))) return null;
     return plain([{ kind: 'b131A-each-opp-of', effects: r.effects }]);
   }
+  // Tersa Lightshatter: one card of the graveyard, picked at random (it is the card "that card" means afterwards).
+  if (!reqCount0 && /^exile a card at random from your graveyard$/i.test(t)) return plain([{ kind: 'b131A-gy-random-exile' }]);
   // Slinn Voda: every creature goes back except those with one of the listed types.
   if (!reqCount0 && (m = t.match(/^return all creatures to their owners'? hands except for (.+)$/i))) {
     const names = m[1].split(/,\s*(?:and )?|\s+and\s+/).map(s => s.trim()).filter(Boolean), subs = [];
@@ -141,6 +143,16 @@ export function applyB131A(game, controllerId, effect, bindings, notes, emit, ap
       const of = bindings.eventPlayer;
       if (!of) { notes.push('No player to take the opponents of.'); return true; }
       for (const p of (game.players || []).filter(q => !q.eliminated && q.playerId !== of)) notes.push(...applyEffects(game, p.playerId, effect.effects, { ...bindings }));
+      return true;
+    }
+    case 'b131A-gy-random-exile': {
+      const me = (game.players || []).find(p => p.playerId === controllerId), pool = me?.deck?.graveyard || [];
+      bindings.__notDone = !pool.length;
+      if (!pool.length) { notes.push('There is no card in the graveyard to exile.'); return true; }
+      const c = pool[Math.floor(Math.random() * pool.length)];
+      moveCard(game, c.instanceId, 'exile', { onEvent: emit });
+      bindings.lastMoved = [c.instanceId];
+      notes.push(`${definitionFor(game, c)?.name || 'A card'} is exiled at random from the graveyard.`);
       return true;
     }
     case 'b131A-per-counters': {
