@@ -168,8 +168,8 @@ check('Arcane Denial still reads (its controller is asked at the upkeep)', comp(
 check('Fecundity: "that creature\'s controller may draw" asks that player', comp("that creature's controller may draw a card.").requirements.some(q => q.kind === 'b49-they-may'));
 check('a made-up creature type is not read as a type ("Goblinoid")', !comp('Destroy all Goblinoid creatures.').supported && comp('Destroy all Goblin creatures.').supported);
 
-check('Tail Swipe: "the creature you control" is not every creature you control', !comp("Choose target creature you control and target creature you don't control. If you cast this spell during your main phase, the creature you control gets +1/+1 until end of turn. Then those creatures fight each other.").supported);
-check('Wand of Orcus: "it and Zombies" stays by hand', !comp('it and Zombies you control gain deathtouch until end of turn.').supported);
+{ const ts = comp("Choose target creature you control and target creature you don't control. If you cast this spell during your main phase, the creature you control gets +1/+1 until end of turn. Then those creatures fight each other."); check('Tail Swipe: "the creature you control" is the creature target only (batch 21)', ts.supported && ts.effects.some(e => e.kind === 'pump' && e.bind === 'target0') && !ts.effects.some(e => e.kind === 'pump-each')); }
+{ const wo = comp('it and Zombies you control gain deathtouch until end of turn.'); check('Wand of Orcus: "it and Zombies" is the event creature plus each Zombie you control (batch 21)', wo.supported && wo.effects.some(e => e.kind === 'grant-keyword' && e.bind === 'eventCard') && wo.effects.some(e => e.kind === 'grant-keyword-each' && /Zombie/.test(e.filter))); }
 check('Jean-Luc Picard: two different counters on two targets stay by hand', !comp('put a +1/+1 counter on up to one other target creature and two charge counters on up to one target Spacecraft.').supported);
 {
   const r = comp("sacrifice another artifact. If you can't, tap this creature and you lose 4 life.");
@@ -293,6 +293,19 @@ section('batch 20 review');
 {
   check('Shapeshifter: "choose a number between 0 and 7" alone stays by hand', !comp('Choose a number between 0 and 7.').supported);
   check('Expel the Interlopers: the chosen number is read', comp('Choose a number between 0 and 10. Destroy all creatures with power greater than or equal to the chosen number.').supported);
+}
+
+section('batch 21 review');
+{
+  const t = base(); const g1 = mk(t, 1, 'graveyard', SC('Old Bear', 'Creature — Bear', '', { p: 2, t: 2 })), g2 = mk(t, 1, 'graveyard', SC('Old Spell', 'Instant', ''));
+  const c = comp("Exile target player's graveyard.");
+  check('Bojuka Bog: "exile target player\'s graveyard" asks for a player', c.supported && c.requirements.length === 1 && c.requirements[0].kind === 'player', JSON.stringify(c.requirements));
+  applyEffects(t.game, t.P(0).playerId, c.effects, { sourceId: null, [c.requirements[0].bind]: t.P(1).playerId });
+  check('… and exiles that player\'s whole graveyard', t.P(1).deck.graveyard.length === 0 && t.P(1).deck.exile.length >= 2, `${t.P(1).deck.graveyard.length}/${t.P(1).deck.exile.length}`);
+  check('Forge of Heroes: "+1/+1 counter on it if it\'s a creature and a loyalty counter on it if …" stays by hand', !comp("Put a +1/+1 counter on it if it's a creature and a loyalty counter on it if it's a planeswalker.").supported);
+  check('two different counters on two creatures stay by hand', !comp('Put a +1/+1 counter on that creature and a lifelink counter on this creature.').supported);
+  check('Juniper Order Ranger still reads', comp('Put a +1/+1 counter on that creature and a +1/+1 counter on this creature.').supported);
+  check('an amount that is not understood stays by hand', !comp('Draw cards equal to the number of counters it had on it.').supported);
 }
 
 done();

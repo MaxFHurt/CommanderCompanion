@@ -3683,7 +3683,14 @@ const THAT_MANY_SETTERS_B115 = new Set(['discard-hand', 'b101-discard-chosen', '
 const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
-  { const r31 = typeof text === 'string' ? rewriteB131C(text) : text; if (r31 !== text) return compileEffectText(r31, opts); const w31 = typeof text === 'string' ? wholeB131C(text, (t, o) => compileEffectText(t, o)) : null; if (w31) return w31; }   // b131C: "…, then create an X/X token", "For each … exiled this way, create"
+  { const r31 = typeof text === 'string' ? rewriteB131C(text) : text; if (r31 !== text) return compileEffectText(r31, opts); const w31 = typeof text === 'string' ? wholeB131C(text, (t, o) => compileEffectText(t, o)) : null; if (w31) return w31;
+    // batch 21 review: "Exile target player's graveyard" (Bojuka Bog, Tormod's Crypt, Rakdos Charm …) was read as a permanent target and
+    // failed as it resolved; it is the chosen player's whole graveyard.
+    if (typeof text === 'string' && !opts.noGyRewriteB131 && /\bexile target player'?s graveyard\b/i.test(text)) {
+      const plain = compileEffectText(text, { ...opts, noGyRewriteB131: true });
+      if (!(plain.requirements || []).some(r => r.kind === 'target' && /\bplayer'?s graveyard\b/i.test(String(r.scope || '')))) return plain;
+      return compileEffectText(text.replace(/\b(exile) target player'?s graveyard\b/gi, "$1 all cards from target player's graveyard"), { ...opts, noGyRewriteB131: true });
+    } }   // b131C: "…, then create an X/X token", "For each … exiled this way, create"
   { const rw = rewriteB130A(text); if (rw) return compileEffectText(rw, opts); }   // b130A: "If it's the second time"
   { const w = wholeB129B(text); if (w) return w; const rw = rewriteB129B(text); if (rw) return compileEffectText(rw, opts); }   // b129B
   { const w = wholeB127C(text); if (w) return w; }   // b127C: Heart of Bogardan (the generic "where X is" split reads its sum the wrong way round)
@@ -3747,6 +3754,13 @@ export function compileEffectText(text, opts = {}) {
     // batch 13 review: "Return all artifact and enchantment cards from all graveyards to the battlefield" (Open the Vaults): Auras came back
     // attached to nothing. A mass return to the battlefield that can include Auras stays by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'graveyard-zone-each' && e.to === 'battlefield' && /\benchantment|\bpermanent|^(?:b120B:)?card$/i.test(String(e.filter || ''))))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 21 review: "a +1/+1 counter on that creature and a lifelink counter on this creature" / "… on it if it's a creature and a loyalty
+    // counter on it if it's a planeswalker" (Forge of Heroes) kept only the first half; a draw/life/damage amount that was not understood
+    // ("cards equal to the number of counters it had on it") came out as null. Both stay by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && /\bput an? [a-z+\/0-9-]+ counters? on [^.]*? and an? [a-z+\/0-9-]+ counters? on\b/i.test(String(text)) && hit.effects.filter(e => /^counter(?:-each)?$/.test(e.kind)).length < 2)
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => /^(?:draw|life|damage|mill|discard)$/.test(e.kind) && 'amount' in e && e.amount === null))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 20 review: "choose a number between 0 and N" only means something when the same text uses "the chosen number" (Expel the
     // Interlopers); on its own (Shapeshifter's upkeep choice feeds its power and toughness) it stays by hand.
