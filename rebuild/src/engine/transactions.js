@@ -401,7 +401,7 @@ function putSpellOnStack(game, player, action, deck) {
   };
   if (card.castCopy) stackObject.isCopy = true;
   // Conduit of Worlds: after that spell, no more spells this turn.
-  if (player.lockAfterNextCast) { delete player.lockAfterNextCast; game.castLocks = [...(game.castLocks || []).filter(x => x.turn === game.turnNumber), { turn: game.turnNumber, playerIds: [player.playerId], noncreature: false, source: 'Conduit of Worlds' }]; }   // a cast copy (Isochron Scepter) ceases to exist as it resolves
+  if (player.lockAfterNextCast && (player.lockAfterNextCast === true || player.lockAfterNextCast.turn === game.turnNumber)) { const lk = player.lockAfterNextCast; delete player.lockAfterNextCast; game.castLocks = [...(game.castLocks || []).filter(x => x.turn === game.turnNumber), { turn: game.turnNumber, playerIds: [player.playerId], noncreature: false, source: lk.source || 'Conduit of Worlds' }]; } else if (player.lockAfterNextCast) delete player.lockAfterNextCast;   // b133B: Irencrag Feat sets {turn, source}; a stale one from an earlier turn is dropped   // a cast copy (Isochron Scepter) ceases to exist as it resolves
   player.counters = player.counters || {};
   player.counters.spellsCastThisTurn = Number(player.counters.spellsCastThisTurn || 0) + 1;
   // What this player cast this turn, for "their first noncreature spell each turn" and similar.
