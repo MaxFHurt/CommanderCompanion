@@ -7,6 +7,22 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 
 
 
+## Card rules long tail, Phase 14 batch 19 (17 Dec, branch claude/project-thread-049nky, not live)
+
+First batch picked by popularity (owner, 16 Dec): the 300 most popular by-hand cards by EDHREC rank, dealt to three agents
+(src/engine/effects-b129A.js, -b129B.js, -b129C.js). Whole catalog: **26,088 → 26,141 automatic** (+53 newly automatic, every one's
+compiled effects read; none sent back, none lost; 37 of them rank in the top 2,500). New: Arcane Lighthouse, Portal to Phyrexia,
+Sheoldred's Edict, Steel Hellkite, Skyclave Apparition and Severance Priest (token for the exiled card's owner), Liberator, Defense of
+the Heart, Alexios, Endurance, Bonehoard Dracosaur, Delayed Blast Fireball, Eldrazi Monument, Miirym, Meren of Clan Nel Toth, Temur
+Battle Rage, It That Betrays, Tergrid and The Reaper, Stitch Together, Phelia, Unstoppable Slasher, Consuming Aberration, Twenty-Toed
+Toad, Replicating Ring, Massacre Girl Known Killer, Blood Money, Vaultborn Tyrant, Battle Angels of Tyr, Taunt from the Rampart,
+Warping Wail, Teferi's Puzzle Box, Sudden Spoiling and Vedalken Humiliator, Ancient Gold Dragon, Sword of Light and Shadow, Sword of
+War and Peace, Swarmyard Massacre, Orthion, Animist's Awakening, Alandra, Ultimate Magic: Holy, Ancient Cellarspawn, Roiling Vortex,
+Cosmos Elixir, Black Waltz No. 3, Canopy Gargantuan, Lifeblood Hydra, Deadbridge Chant, the Triumph cycle and Thickest in the Thicket.
+Fixes on the way: "sacrifices a nontoken permanent" triggers never fired; "discards a permanent card" fired on instants and sorceries;
+"mana spent was less than its mana value" was always false in cast triggers; a reminder-only line stopped "Choose one" from reading.
+Tests b158-b160.
+
 ## Version 1.0.11 live (17 Dec, build 1.0.0-rebuild.140, Deck Builder 242)
 
 Card batch 18 (claude/project-thread-049nky 16ad586, **26,088 automatic**) on 1.0.10, midnight ET release. Tests (cloud): node
@@ -551,7 +567,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 26,088 of 32,309 (about 81%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 18, live in 1.0.11). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 26,141 of 32,309 (about 81%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 19, branch, not live; live 1.0.11 has 26,088). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

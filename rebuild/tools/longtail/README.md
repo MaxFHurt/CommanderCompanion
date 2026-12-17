@@ -85,3 +85,5 @@ Phase 14 batch 16 (15 Dec) review checks: "If that land is …" after a damage t
 Phase 14 batch 17 (15 Dec): no misreads among the 54 new cards. When cl.sh shard 2 lags, run clauses.mjs with parts 2, 6 and 10 of 12 in parallel to see which cards are slow.
 
 Phase 14 batch 18 (16-17 Dec) review checks: "Exhaust —" abilities must be once per object (ops.js exhaustedB128); "each other creature" after a target means other than the target (exceptBind). From batch 19 on (Aaron, 16 Dec), agents get cards in EDHREC rank order from rN.clauses.txt, not mechanic families.
+
+Phase 14 batch 19 (17 Dec): first popularity batch (top 300 by-hand cards by EDHREC rank, round-robin to agents A/B/C). +53. Agents tend to finish their list in under an hour and skip many: give each agent rest.txt too and expect about 15-20 cards each.
