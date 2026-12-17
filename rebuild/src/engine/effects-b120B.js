@@ -149,6 +149,8 @@ export function cardFitsDescB120B(game, card, filter) {
     if (r === 'ctr') return Object.values(card.counters || {}).some(n => Number(n) > 0);
     if ((m = r.match(/^ctrk:(.+)$/))) return Number(card.counters?.[m[1]] || 0) > 0;
     if ((m = r.match(/^kw:(.+)$/))) return cardHasKeyword(card, d, m[1]);
+    if ((m = r.match(/^nctrk:(.+)$/))) return !(Number(card.counters?.[m[1]] || 0) > 0);   // b132C: "without a fate counter on it"
+    if ((m = r.match(/^nkw:(.+)$/))) return !cardHasKeyword(card, d, m[1]);   // b132C: "creatures without flying"
     if ((m = r.match(/^pw(<=|>=):(\d+)$/))) { const p = Number(effectivePower(card, d, game)); return m[1] === '<=' ? p <= Number(m[2]) : p >= Number(m[2]); }
     if ((m = r.match(/^sub:(.+)$/))) return m[1].split(',').some(w => new RegExp(`\\b${w}s?\\b`, 'i').test(String(d.typeLine || '')) || /changeling/i.test(String(d.oracleText || '')));
     return false;
@@ -166,6 +168,8 @@ export function parseSetB120B(text) {
   if ((m = s.match(/^(.+?) with a ([+-]\d+\/[+-]\d+) counter on it(.*)$/i))) { riders.push(`ctrk:${m[2]}`); s = m[1] + m[3]; }
   else if ((m = s.match(/^(.+?) with an? ([a-z]+) counters? on (?:it|them)(.*)$/i)) && !/^(?:one|more)$/i.test(m[2])) { riders.push(`ctrk:${m[2].toLowerCase()}`); s = m[1] + m[3]; }   // b124B: "with a prey counter on it" (Tetzimoc, Eye of Doom)
   else if ((m = s.match(/^(.+?) with (?:a|an|one or more) counters? on (?:it|them)(.*)$/i))) { riders.push('ctr'); s = m[1] + m[2]; }
+  if ((m = s.match(/^(.+?) without an? ([a-z]+) counters? on (?:it|them)(.*)$/i)) && !/^(?:one|more)$/i.test(m[2])) { riders.push(`nctrk:${m[2].toLowerCase()}`); s = m[1] + m[3]; }   // b132C: Oblivion Stone
+  if ((m = s.match(new RegExp(`^(.+?) without (${KEYWORDS})(.*)$`, 'i')))) { riders.push(`nkw:${m[2].toLowerCase()}`); s = m[1] + m[3]; }   // b132C
   if ((m = s.match(new RegExp(`^(.+?) with (${KEYWORDS})(.*)$`, 'i')))) { riders.push(`kw:${m[2].toLowerCase()}`); s = m[1] + m[3]; }
   if ((m = s.match(/^(.+?) that(?:'s| is) (?:an? )?([A-Z][a-z]+)(?: or (?:an? )?([A-Z][a-z]+))?(.*)$/))) { riders.push(`sub:${[m[2], m[3]].filter(Boolean).join(',')}`); s = m[1] + m[4]; }
   let scope = 'all';
