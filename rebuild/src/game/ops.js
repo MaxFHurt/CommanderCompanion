@@ -2,6 +2,7 @@ import { bindingsB124C } from '../engine/effects-b124C.js';   // b124C
 import { bindingsB125C } from '../engine/effects-b125C.js';   // b125C
 import { bindingsB126C, impendingCountB126C } from '../engine/effects-b126C.js';   // b126C
 import { bindingsB127C, colorCountsB127C } from '../engine/effects-b127C.js';   // b127C
+import { entryXB130C } from '../engine/effects-b130C.js';   // b130C
 import { foldDieTablesB118C } from '../engine/effects-b118C.js';   // b118C
 import { noteCorrection } from './corrections.js';
 // Multi-step game actions ("ops"): play a card, activate an ability, put a trigger on the stack,
@@ -1335,6 +1336,8 @@ function runTrigger(game, op, ask) {
   }
 
   const bindings = triggerBindings(game, trigger);
+  // b130C: "When this enters, create an X/X token" / "When this becomes monstrous, create X …": X is known (cast X / monstrosity X), never asked again.
+  if (entryXB130C(game, trigger, bindings) && compiled?.supported) compiled = { ...compiled, requirements: (compiled.requirements || []).filter(r => !(r.kind === 'number' && r.bind === 'X')) };
   let resolve = [], guided = null, search = null;
   // "if an opponent controls more lands than you, you may search your library …" (Land Tax): checked now; if it fails, nothing happens.
   const iffSearch = !compiled?.supported && String(text).replace(/^[^,]*\b(?:When|Whenever|At)\b[^,]*,\s*/i, '').match(/^if (.+?), ((?:you may )?search your library.+)$/i);
@@ -1633,6 +1636,7 @@ function runResolve(game, op, ask) {
     // Epochrasite: "enters with three +1/+1 counters on it if you didn't cast it from your hand" (only when it came from elsewhere).
     const notFromHand = /counters? on it if you didn'?t cast it from your hand/i.test(text) && top.fromZone === 'hand';
     const counters = /for each time it was kicked/i.test(text) || notFromHand ? null : entersWithCountersSpec(cardDef);
+    if (top.effectBindings?.X !== undefined && top.effectBindings?.X !== null) card.castX = Number(top.effectBindings.X) || 0;   // b130C: "create half X Food tokens" (The Goose Mother) reads the X it was cast with
     if (counters) {
       const amount = counters.amount === 'X' ? Number(top.effectBindings?.X || 0) : Number(counters.amount || 0);
       card.counters = card.counters || {};

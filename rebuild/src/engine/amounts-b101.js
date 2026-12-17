@@ -216,6 +216,10 @@ export function parseAmountB101(phrase) {
   if ((m = p.match(/^(twice|two times|three times|four times|five times|ten times) (.+)$/))) { const a = parseAmountB101(m[2]); return a == null ? null : { kind: 'b101-math', op: 'times', a, b: { twice: 2, 'two times': 2, 'three times': 3, 'four times': 4, 'five times': 5, 'ten times': 10 }[m[1]] }; }
   if ((m = p.match(/^(\d+) times (.+)$/))) { const a = parseAmountB101(m[2]); return a == null ? null : { kind: 'b101-math', op: 'times', a, b: Number(m[1]) }; }
   if (/^(?:that spell'?s|its) mana value$/.test(p)) return { kind: 'binding', bind: 'eventManaValue' };
+  if (/^the number of instants? and sorcery spells you'?ve cast this turn$/.test(p)) return { kind: 'spells-cast-this-turn', types: ['Instant', 'Sorcery'] };   // b130C: Rionya ("one plus …")
+  if (/^the amount of mana spent to cast that spell$/.test(p)) return { kind: 'binding', bind: 'eventManaSpent' };   // b130C: Manaform Hellkite (the cast event carries it)
+  if (/^the mana value of that spell$/.test(p)) return { kind: 'binding', bind: 'eventManaValue' };   // b130C: Ovika
+  if (/^the amount of life you gained this turn$/.test(p)) return { kind: 'b116A-life-gained' };   // b130C: Celestine, Blossoming Bogbeast
   // Monstrous Emergence, Close Encounter: the creature chosen (or card revealed) as an additional cost, its power read as it was chosen (ops.js).
   if (/^the power of (?:the creature you chose or the card you revealed|the chosen creature or card)$/.test(p)) return { kind: 'binding', bind: 'costChosenPower' };
   if (/^the greatest amount of damage dealt by a (?:single )?source to a (?:single )?permanent or player this turn$/.test(p)) return { kind: 'b101-tally', what: 'maxDamage' };   // Impact Resonance
