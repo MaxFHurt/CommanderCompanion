@@ -44,7 +44,7 @@ import { QUICK_B131A, compileB131A, compileSeqB131A, parseConditionB131A, condit
 import { QUICK_B131B, compileB131B, compileSeqB131B, applyB131B, amountB131B } from './effects-b131B.js';   // b131B
 import { QUICK_B132B, compileB132B, compileSeqB132B, parseConditionB132B, conditionHoldsB132B, amountB132B, applyB132B } from './effects-b132B.js';   // b132B
 import { QUICK_B132C, compileB132C, rewriteB132C, wholeB132C, applyB132C } from './effects-b132C.js';   // b132C
-import { QUICK_B133C, compileB133C, wholeB133C, applyB133C, exceptHitB133C } from './effects-b133C.js';   // b133C
+import { QUICK_B133C, compileB133C, wholeB133C, applyB133C, exceptHitB133C, conditionHoldsB133C } from './effects-b133C.js';   // b133C
 import { QUICK_B131C, compileB131C, rewriteB131C, wholeB131C, parseConditionB131C, conditionHoldsB131C, applyB131C } from './effects-b131C.js';   // b131C
 import { QUICK_B130C, compileB130C, compileSeqB130C, applyB130C, amountB130C } from './effects-b130C.js';   // b130C
 import { QUICK_B129C, compileB129C, compileSeqB129C, applyB129C, parseConditionB129C, conditionHoldsB129C } from './effects-b129C.js';   // b129C
@@ -2135,7 +2135,7 @@ export function parseCondition(text) {
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
 export function interveningIfFails(game, controllerId, effects, bindings) {
   const fx = (effects || []).filter(e => e.kind !== 'set-x'), first = fx[0];
-  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A)-/.test(first.test || '')))) return false;
+  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C)-/.test(first.test || '')))) return false;
   const holds = conditionHolds(game, controllerId, first, bindings);
   return first.negate ? !!holds : !holds;
 }
@@ -2226,6 +2226,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b114 !== undefined) return b114;
   const b116 = conditionHoldsB116C(game, controllerId, effect, bindings, locateCardInGame);   // b116C
   if (b116 !== undefined) return b116;
+  const b133C = conditionHoldsB133C(game, controllerId, effect, bindings);   // b133C
+  if (b133C !== undefined) return b133C;
   const b119B = conditionHoldsB119B(game, controllerId, effect, bindings);   // b119B
   if (b119B !== undefined) return b119B;
   const b126C = conditionHoldsB126C(game, controllerId, effect, bindings);   // b126C

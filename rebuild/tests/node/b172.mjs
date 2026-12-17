@@ -4,6 +4,7 @@ seedRandom(72);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, locateCardInGame, definitionFor, moveCard } from '../../src/engine/effects.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+import { interveningIfFails } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
@@ -288,6 +289,131 @@ section('Saffi Eriksdotter: when the chosen creature is put into my graveyard th
   const SAFFI = 'Sacrifice Saffi Eriksdotter: When target creature is put into your graveyard this turn, return that card to the battlefield.';
   const u = unsupportedOf('Saffi Eriksdotter', 'Legendary Creature — Human Scout', SAFFI, { p: 2, t: 2 });
   check('Saffi is automatic', u.length === 0, JSON.stringify(u));
+}
+
+section('Wistfulness / Vibrance: "if {G}{G} was spent to cast it" (two mana of that colour)');
+{
+  const r = comp('If {G}{G} was spent to cast it, exile target artifact or enchantment an opponent controls.');
+  check('compiles as an intervening condition before the exile', r.supported && r.effects[0].test === 'b133C-spent' && r.effects[0].iv && r.effects[0].need.G === 2, JSON.stringify(r.effects));
+  const go = (counts) => { const t = base(), me0 = guy(t, 0, 'Wistfulness', 'Creature — Elemental Incarnation'), foe = mk(t, 1, 'battlefield', SC('Rock', 'Artifact')); me0.colorCounts = counts;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me0.instanceId, [r.requirements[0].bind]: foe.instanceId }); return !bf(t, 1).includes(foe); };
+  check('GG spent: the artifact is exiled', go({ G: 2 }));
+  check('only one G spent (and U): nothing happens', !go({ G: 1, U: 1 }));
+  check('GGG spent also counts', go({ G: 3 }));
+  const t = base(), w = guy(t, 0, 'Wist', 'Creature — Elemental Incarnation'); w.colorCounts = { U: 1, G: 1 };
+  const bad = interveningIfFails(t.game, t.P(0).playerId, r.effects, { sourceId: w.instanceId });
+  check('the trigger would not even go on the stack when it was not paid', bad === true);
+  const WIST = 'When this creature enters, if {G}{G} was spent to cast it, exile target artifact or enchantment an opponent controls.\nWhen this creature enters, if {U}{U} was spent to cast it, draw two cards, then discard a card.\nEvoke {G/U}{G/U}';
+  const u = unsupportedOf('Wistfulness', 'Creature — Elemental Incarnation', WIST, { p: 6, t: 5 });
+  check('Wistfulness is automatic', u.length === 0, JSON.stringify(u));
+  const VIB = 'When this creature enters, if {R}{R} was spent to cast it, this creature deals 3 damage to any target.\nWhen this creature enters, if {G}{G} was spent to cast it, search your library for a land card, reveal it, put it into your hand, then shuffle. You gain 2 life.\nEvoke {R/G}{R/G}';
+  const u2 = unsupportedOf('Vibrance', 'Creature — Elemental Incarnation', VIB, { p: 4, t: 4 });
+  check('Vibrance is automatic', u2.length === 0, JSON.stringify(u2));
+}
+
+section('Chevill, Bane of Monsters: a bounty counter only while no opponent has one');
+{
+  const r = comp('If your opponents control no permanents with bounty counters on them, put a bounty counter on target creature or planeswalker an opponent controls.');
+  check('compiles', r.supported && r.effects[0].test === 'b133C-opp-counters', JSON.stringify(r.effects));
+  const t = base(), foe = guy(t, 1, 'Foe'), b = r.requirements[0].bind;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: 'chev', [b]: foe.instanceId });
+  check('no counters yet: it gets a bounty counter', foe.counters?.bounty === 1);
+  const foe2 = guy(t, 1, 'Foe 2');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: 'chev', [b]: foe2.instanceId });
+  check('an opponent already has one: the second gets none', !foe2.counters?.bounty && foe.counters?.bounty === 1);
+  const mine = guy(t, 0, 'Mine'); mine.counters = { bounty: 1 }; foe.counters = {};
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: 'chev', [b]: foe2.instanceId });
+  check('my own permanent with a bounty counter does not stop it', foe2.counters?.bounty === 1);
+  const CH = 'Deathtouch\nAt the beginning of your upkeep, if your opponents control no permanents with bounty counters on them, put a bounty counter on target creature or planeswalker an opponent controls.\nWhenever a permanent an opponent controls with a bounty counter on it dies, you gain 3 life and draw a card.';
+  const u = unsupportedOf('Chevill, Bane of Monsters', 'Legendary Creature — Human Rogue', CH, { p: 2, t: 2 });
+  check('the Chevill upkeep trigger is read', !u.some(x => /bounty counters on them/.test(x)), JSON.stringify(u));
+}
+
+section('Recommission: a creature that returns gets an extra +1/+1 counter, an artifact does not');
+{
+  const r = comp('Return target artifact or creature card with mana value 3 or less from your graveyard to the battlefield. If a creature enters this way, it enters with an additional +1/+1 counter on it.');
+  check('compiles', r.supported && r.effects[1].kind === 'b133C-counter-if-creature', JSON.stringify(r.effects));
+  const t = base(), cr = mk(t, 0, 'graveyard', SC('Dead Bear', 'Creature — Bear', '', { p: 2, t: 2, cmc: 2 })), ar = mk(t, 0, 'graveyard', SC('Dead Rock', 'Artifact', '', { cmc: 1 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: 'rec', [r.requirements[0].bind]: cr.instanceId });
+  check('the creature returned with a +1/+1 counter', bf(t, 0).includes(cr) && cr.counters?.['+1/+1'] === 1, JSON.stringify(cr.counters));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: 'rec', [r.requirements[0].bind]: ar.instanceId });
+  check('the artifact returned without a counter', bf(t, 0).includes(ar) && !ar.counters?.['+1/+1']);
+}
+
+section('Coalstoke Gearhulk: a cheap creature from any graveyard, finality counter, menace/deathtouch/haste, exiled at the end step');
+{
+  const text = 'Put target creature card with mana value 4 or less from a graveyard onto the battlefield under your control with a finality counter on it. That creature gains menace, deathtouch, and haste. At the beginning of your next end step, exile that creature.';
+  const r = comp(text);
+  check('compiles', r.supported && r.requirements.length === 1 && /mana value 4 or less/.test(r.requirements[0].scope), JSON.stringify(r.requirements));
+  const t = base(), cr = mk(t, 1, 'graveyard', SC('Their Dead', 'Creature — Beast', '', { p: 3, t: 3, cmc: 4 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: 'gear', [r.requirements[0].bind]: cr.instanceId });
+  check('it is on my battlefield with a finality counter', bf(t, 0).includes(cr) && cr.counters?.finality === 1);
+  check('it has menace, deathtouch and haste', ['menace', 'deathtouch', 'haste'].every(k => cr.temporaryEffects?.some(e => e.kind === 'keyword' && e.keyword === k)), JSON.stringify(cr.temporaryEffects));
+  check('an exile is waiting for the end step', (t.game.delayedTriggers || []).length === 1 && JSON.stringify(t.game.delayedTriggers[0].effects).includes(cr.instanceId));
+  const GH = 'Menace, deathtouch\nWhen this creature enters, ' + text[0].toLowerCase() + text.slice(1);
+  const u = unsupportedOf('Coalstoke Gearhulk', 'Artifact Creature — Construct', GH, { p: 4, t: 4 });
+  check('Coalstoke Gearhulk is automatic', u.length === 0, JSON.stringify(u));
+}
+
+section('Angelic Renewal: sacrifice it, and the creature that was put into my graveyard returns');
+{
+  const r = comp('You may sacrifice this enchantment. If you do, return that card to the battlefield.');
+  check('compiles', r.supported && r.effects[2].kind === 'b133C-return-event-card', JSON.stringify(r.effects));
+  const t = base(), ench = mk(t, 0, 'battlefield', SC('Angelic Renewal', 'Enchantment')), dead = mk(t, 0, 'graveyard', SC('Dead', 'Creature — Bear', '', { p: 1, t: 1 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: ench.instanceId, eventCard: dead.instanceId, [r.requirements[0].bind]: true });
+  check('yes: the enchantment is sacrificed and the creature is back', !bf(t, 0).includes(ench) && bf(t, 0).includes(dead));
+  const t2 = base(), e2 = mk(t2, 0, 'battlefield', SC('Angelic Renewal', 'Enchantment')), d2 = mk(t2, 0, 'graveyard', SC('Dead', 'Creature — Bear', '', { p: 1, t: 1 }));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: e2.instanceId, eventCard: d2.instanceId, [r.requirements[0].bind]: false });
+  check('no: both stay put', bf(t2, 0).includes(e2) && !bf(t2, 0).includes(d2));
+  const AR = 'Whenever a creature is put into your graveyard from the battlefield, you may sacrifice this enchantment. If you do, return that card to the battlefield.';
+  const u = unsupportedOf('Angelic Renewal', 'Enchantment', AR);
+  check('Angelic Renewal is automatic', u.length === 0, JSON.stringify(u));
+}
+
+section('Tanazir Quandrix: other creatures I control get base power and toughness equal to his');
+{
+  const r = compileEffectText("Have the base power and toughness of other creatures you control become equal to Tanazir Quandrix's power and toughness until end of turn.", { sourceName: 'Tanazir Quandrix' });
+  check('compiles', r.supported && r.effects[0].kind === 'b133C-base-pt-each', JSON.stringify(r));
+  const t = base(), tz = guy(t, 0, 'Tanazir', 'Legendary Creature — Elder Dragon', { p: 4, t: 4 }); tz.counters = { '+1/+1': 2 };
+  const a = guy(t, 0, 'Small', 'Creature — Bear', { p: 1, t: 1 }), b = guy(t, 1, 'Foe', 'Creature — Bear', { p: 1, t: 1 });
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: tz.instanceId });
+  check('my other creature is 6/6', pw(t, a) === 6, String(pw(t, a)));
+  check('Tanazir (6/6 already) and the opponent\'s creature are untouched', pw(t, tz) === 6 && pw(t, b) === 1, `${pw(t, tz)} ${pw(t, b)}`);
+  const TQ = 'Flying, trample\nWhen Tanazir Quandrix enters, double the number of +1/+1 counters on target creature you control.\nWhenever Tanazir Quandrix attacks, you may have the base power and toughness of other creatures you control become equal to Tanazir Quandrix\'s power and toughness until end of turn.';
+  const u = unsupportedOf('Tanazir Quandrix', 'Legendary Creature — Elder Dragon', TQ, { p: 4, t: 4 });
+  check('Tanazir Quandrix is automatic', u.length === 0, JSON.stringify(u));
+}
+
+section('Riders of the Mark: back to hand, then tokens equal to its toughness');
+{
+  const text = 'If this creature attacked this turn, return it to its owner\'s hand. If you do, create a number of 1/1 white Human Soldier creature tokens equal to its toughness.';
+  const r = comp(text);
+  check('compiles', r.supported && r.effects.some(e => e.kind === 'b133C-remember-toughness'), JSON.stringify(r.effects));
+  const t = base(), rm = guy(t, 0, 'Riders', 'Creature — Human Knight', { p: 5, t: 3 }); rm.counters = { '+1/+1': 1 };
+  const t0 = base(), rm0 = guy(t0, 0, 'Riders', 'Creature — Human Knight', { p: 5, t: 3 });
+  applyEffects(t0.game, t0.P(0).playerId, r.effects, { sourceId: rm0.instanceId });
+  check('it did not attack: stays on the battlefield, no tokens', bf(t0, 0).includes(rm0) && !bf(t0, 0).some(c => c.token));
+  rm.attackedTurn = t.game.turnNumber;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: rm.instanceId, eventPlayer: t.P(0).playerId });
+  const toks = bf(t, 0).filter(c => c.token);
+  check('it is in hand', t.P(0).deck.hand.includes(rm) || t.P(0).deck.hand.some(c => c.instanceId === rm.instanceId));
+  check('4 Human Soldier tokens (toughness 3 + counter)', toks.length === 4, String(toks.length));
+  const RM = 'Affinity for Humans\nTrample, haste\nAt the beginning of your end step, if this creature attacked this turn, return it to its owner\'s hand. If you do, create a number of 1/1 white Human Soldier creature tokens equal to its toughness.';
+  const u = unsupportedOf('Riders of the Mark', 'Creature — Human Knight', RM, { p: 5, t: 3 });
+  check('Riders of the Mark is automatic', u.length === 0, JSON.stringify(u));
+}
+
+section('Chevill: the death trigger for a permanent with a bounty counter really fires');
+{
+  const t = base(), ch = mk(t, 0, 'battlefield', SC('Chevill', 'Legendary Creature — Human Rogue', 'Whenever a permanent an opponent controls with a bounty counter on it dies, you gain 3 life and draw a card.', { p: 2, t: 2 }));
+  const foe = guy(t, 1, 'Marked'), plain = guy(t, 1, 'Plain'); foe.counters = { bounty: 1 };
+  t.game.pendingTriggers = [];
+  moveCard(t.game, foe.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
+  const n1 = (t.game.pendingTriggers || []).length;
+  t.game.pendingTriggers = [];
+  moveCard(t.game, plain.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
+  const n2 = (t.game.pendingTriggers || []).length;
+  check('the marked permanent dying triggers it, the plain one does not', n1 === 1 && n2 === 0, `${n1} / ${n2}`);
 }
 
 done();
