@@ -3805,12 +3805,16 @@ export function compileEffectText(text, opts = {}) {
       if (ti >= 0 && ii > ti && !/\b(?:block|blocks|blocked by|attacks|attacking) it\b/i.test(tx)) {
         if (permT.length === 1) { const b = permT[0].bind, re = o => (o && typeof o === 'object' ? (Array.isArray(o) ? o.map(re) : Object.fromEntries(Object.entries(o).map(([k, v]) => [k, (['bind', 'sourceBind', 'targetBind', 'single'].includes(k) && v === 'eventCard') ? b : re(v)]))) : o);
           hit = { ...hit, effects: re(hit.effects) }; }
-        else hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+        else if (permT.length > 1) hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
       }
     }
     // batch 23 review: "put a bloodstain counter on this enchantment. Then sacrifice it if it has five or more … When you do, return …"
     // (Blood Spatter Analysis) sacrificed the creature that died and returned a card every time: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && /\bsacrifice it if it has\b/i.test(String(text)) && hit.effects.some(e => e.kind === 'sacrifice' && e.bind === 'eventCard'))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 23 review: a granted "keyword" that is really another instruction ("becomes a Pirate in addition to its other types", "loses
+    // trample", "becomes blue", "all activated abilities of …", "landwalk of each of the land types …"): by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'grant-keyword' && /\b(?:becomes?|loses?|in addition|activated abilities|land types)\b/i.test(String(e.keyword || ''))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 23 review: "it becomes a copy of up to one other target creature" (Fleeting Reflection) came out as an empty animate: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && /\bbecomes? a copy of\b/i.test(String(text)) && !hit.effects.some(e => /copy|clone/i.test(String(e.kind))))
