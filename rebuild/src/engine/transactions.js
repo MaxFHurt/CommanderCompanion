@@ -857,6 +857,7 @@ export function createTransactionEngine(game) {
             c.tapped = true;
             emit(game, { type: 'tapped', sourceId: c.instanceId, controllerId: player.playerId, forCrew: true });
           }
+          if (!action.saddle) card.crewedBy = { turn: game.turnNumber, ids: [...((card.crewedBy && card.crewedBy.turn === game.turnNumber) ? card.crewedBy.ids : []), ...(action.crewIds || [])] };   // b134A: "each creature that crewed it this turn"
           emit(game, { type: action.saddle ? 'saddled' : 'crewed', sourceId: card.instanceId, controllerId: player.playerId, crewIds: action.crewIds || [] });
         }
         else if (action.kind === 'plot') {

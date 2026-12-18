@@ -93,7 +93,7 @@ function selfScalingPt(game, card, def) {
     toughness += Number(row[2]) * n;
   }
   // "This creature's power and toughness are each equal to the number of lands you control." (Druid Class's land, build 79)
-  if ((m = text.match(/(?:This creature's|its) power and toughness are each equal to the number of (lands|creatures|artifacts|enchantments|permanents) you control/i))) {
+  if ((m = text.match(/(?:This creature's|its) power and toughness are each equal to the number of (lands|creatures|artifacts|enchantments|permanents|Forests|Islands|Swamps|Mountains|Plains) you control/i))) {   // b134B: Kalonian Twingrove's token counts Forests
     const p = controllerOf(game, card), w = m[1].toLowerCase().replace(/s$/, '');
     const n = (p?.deck?.battlefield || []).filter(c => w === 'permanent' || typeHas(definition(game, c), w)).length;
     power += n; toughness += n;
@@ -208,10 +208,18 @@ function otherPtCounters(card, i) {
   for (const [k, v] of Object.entries(card?.counters || {})) { if (k === '+1/+1' || k === '-1/-1') continue; const m = k.match(/^([+-]\d+)\/([+-]\d+)$/); if (m) n += Number(m[i + 1]) * Number(v || 0); }
   return n;
 }
+// b134A: "Each hone counter on an Equipment grants +1/+0 to equipped creature." (Sting, Bilbo's Sword)
+function honeBonus(game, card) {
+  if (!game || !card?.instanceId) return 0;
+  let n = 0;
+  for (const p of game.players || []) for (const e of p.deck?.battlefield || []) if (e.attachedTo === card.instanceId && Number(e.counters?.hone || 0) > 0) n += Number(e.counters.hone);
+  return n;
+}
 function rawPower(card, def, game) {
   pruneWhileTapped(game);
+  const hone = honeBonus(game, card);
   const anthem = continuousPtBonus(game, card), self = selfScalingPt(game, card, def);
-  return numStat(def?.power) + Number(card?.counters?.['+1/+1'] || 0) - Number(card?.counters?.['-1/-1'] || 0) + otherPtCounters(card, 0) + temporaryPt(card, 'power') + anthem.power + self.power + conditionalSelf(game, card, def).power;
+  return hone + numStat(def?.power) + Number(card?.counters?.['+1/+1'] || 0) - Number(card?.counters?.['-1/-1'] || 0) + otherPtCounters(card, 0) + temporaryPt(card, 'power') + anthem.power + self.power + conditionalSelf(game, card, def).power;
 }
 function rawToughness(card, def, game) {
   pruneWhileTapped(game);
@@ -222,6 +230,10 @@ function rawToughness(card, def, game) {
 const switched = card => (card?.temporaryEffects || []).filter(e => e?.kind === 'switch-pt').length % 2 === 1;
 export function effectivePower(card, def, game = null) {
   return Math.max(0, switched(card) ? rawToughness(card, def, game) : rawPower(card, def, game));
+}
+/** b134C: "assigns combat damage equal to its toughness rather than its power" (until end of turn): the toughness is used. */
+export function combatDamagePowerB134C(card, def, game = null) {
+  return (card?.temporaryEffects || []).some(e => e?.kind === 'b134C-damage-by-toughness') ? Math.max(0, effectiveToughness(card, def, game)) : effectivePower(card, def, game);
 }
 export function effectiveToughness(card, def, game = null) {
   return switched(card) ? rawPower(card, def, game) : rawToughness(card, def, game);
@@ -384,7 +396,7 @@ function applyQueue(game, queue, events, onEvent) {
         emit(onEvent, { type: 'life-gained', playerId: sourcePlayer.playerId, amount: gained, sourceId: source.instanceId, controllerId: sourcePlayer.playerId });
       }
       if (amount > 0)
-        emit(onEvent, { type: 'combat-damage-player', sourceId: source.instanceId, definitionId: source.definitionId, controllerId: sourcePlayer.playerId, playerId: target.playerId, amount });
+        emit(onEvent, { type: 'combat-damage-player', sourceId: source.instanceId, definitionId: source.definitionId, controllerId: sourcePlayer.playerId, playerId: target.playerId, amount, power: effectivePower(source, sourceDef, game) });   // b134A: Subira (power 2 or less)
       if (amount > 0)
         noteDealt(dealt, hit, amount, 'player');
     }
@@ -415,7 +427,7 @@ function applyQueue(game, queue, events, onEvent) {
         emit(onEvent, { type: 'life-gained', playerId: sourcePlayer.playerId, amount: gained, sourceId: source.instanceId, controllerId: sourcePlayer.playerId });
       }
       if (amount > 0)
-        emit(onEvent, { type: 'combat-damage-creature', sourceId: source.instanceId, definitionId: source.definitionId, controllerId: sourcePlayer.playerId, targetId: target.instanceId, amount });
+        emit(onEvent, { type: 'combat-damage-creature', sourceId: source.instanceId, definitionId: source.definitionId, controllerId: sourcePlayer.playerId, targetId: target.instanceId, amount, power: effectivePower(source, sourceDef, game) });   // b134A
       if (amount > 0)
         noteDealt(dealt, hit, amount, /Planeswalker/i.test(definition(game, target)?.typeLine || '') ? 'planeswalker' : /Battle/i.test(definition(game, target)?.typeLine || '') ? 'battle' : 'creature');
     }
@@ -489,7 +501,7 @@ function resolveStep(game, cs, step, events, onEvent) {
       if (attacked) queueCreatureDamage(queue, attackerPlayer, attacker, ad, attacked.player, attacked.card, definition(game, attacked.card), amount);
     };
     if (dealsInStep(attacker, ad, step, game)) {
-      const power = effectivePower(attacker, ad, game);
+      const power = combatDamagePowerB134C(attacker, ad, game);   // b134C: Bill the Pony / Plagon: assigns damage equal to its toughness
       if (!blockedEver)
         hitDefender(power);
       else if (blockerRows.length) {
@@ -515,7 +527,7 @@ function resolveStep(game, cs, step, events, onEvent) {
     for (const row of blockerRows) {
       const bd = definition(game, row.card);
       if (dealsInStep(row.card, bd, step, game))
-        queueCreatureDamage(queue, defender, row.card, bd, attackerPlayer, attacker, ad, effectivePower(row.card, bd, game));
+        queueCreatureDamage(queue, defender, row.card, bd, attackerPlayer, attacker, ad, combatDamagePowerB134C(row.card, bd, game));
     }
   }
   applyQueue(game, queue, events, onEvent);

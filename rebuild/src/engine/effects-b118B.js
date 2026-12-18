@@ -42,7 +42,7 @@ export function compileB118B(c, reqCount = 0, sourceName = 'This card') {
     return { effects: [{ kind: 'b118B-mill-half', playerBind: `player${reqCount}` }], requirements: [{ kind: 'player', bind: `player${reqCount}`, scope: 'player', label: 'target player' }] };
   // "create a green and white Elemental creature token with 'This token's power and toughness are each equal to the number of creatures you control.'" (Vernal Sovereign, Voice of Resurgence):
   // a 0/0 whose size combat.js adds from the text (it reads "This creature's …"), so the token is as big as the count, counting itself
-  if ((m = t.replace(/^Create/, 'create').match(/^create (?:a|an|one) ((?:(?:white|blue|black|red|green)(?:,? and | and |, )?)+) ((?:[A-Z][a-z'-]+ )+)creature token with "This (?:token|creature)'s power and toughness are each equal to the number of (creatures|lands|artifacts|enchantments|permanents) you control\.?"$/))) {
+  if ((m = t.replace(/^Create/, 'create').match(/^create (?:a|an|one) ((?:(?:white|blue|black|red|green)(?:,? and | and |, )?)+) ((?:[A-Z][a-z'-]+ )+)creature token with "This (?:token|creature)'s power and toughness are each equal to the number of (creatures|lands|artifacts|enchantments|permanents|Forests|Islands|Swamps|Mountains|Plains) you control\.?"$/))) {   // b134B: basic land types too
     const COL = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }, colors = m[1].match(/white|blue|black|red|green/g).map(w => COL[w]), sub = m[2].trim();
     return { effects: [{ kind: 'create-token', amount: 1, power: 0, toughness: 0, name: sub, typeLine: `Token Creature — ${sub}`, colors, keywords: [], oracleText: `This creature's power and toughness are each equal to the number of ${m[3]} you control.` }], requirements: [] };
   }
