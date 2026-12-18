@@ -22,7 +22,7 @@ function KEYWORDS_OK(s) {
 /** A group of creatures at the start of a sentence: { scope, filter, other, rest }. */
 function massGroup(c) {
   let m;
-  const sub = w => w.replace(/ves$/, 'f').replace(/^Mice$/, 'Mouse').replace(/oes$/, 'o').replace(/s$/, '');
+  const sub = w => w.replace(/^(?:Allies|Armies|Fairies|Harpies|Mercenaries)$/, x => x.slice(0, -3) + 'y').replace(/ves$/, 'f').replace(/^Mice$/, 'Mouse').replace(/oes$/, 'o').replace(/s$/, '');
   // words that start a sentence or describe creatures, not creature types; land types and Vehicles aren't creatures
   const NOT_TYPE = /^(?:Creatures?|Artifacts?|Permanents?|Lands?|Tokens?|Other|Attacking|Blocking|Tapped|Untapped|Each|All|Then|It|They|Those|These|Target|Equipped|Enchanted|Legendary|Nontoken|Modified|Vehicles?|Forests?|Islands?|Plains|Swamps?|Mountains?|Deserts?|Gates?|Caves?|Spacecraft|Planets?)$/;
   if ((m = c.match(/^(Other )?((?:[A-Z][a-z]+(?:folk)?, )*(?:[A-Z][a-z]+ (?:and|or) )?[A-Z][a-z]+) (?:creatures )?you control (gets? .+|gains? .+)$/))) {

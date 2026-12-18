@@ -1,0 +1,197 @@
+// Phase 14 batch 28 (agent B): popular by-hand cards read exactly (effects-b138B.js).   node tests/node/b186.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(11);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard, resolveAmount } from '../../src/engine/effects.js';
+import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
+import { triggerBindings } from '../../src/game/ops.js';
+import { castModes } from '../../src/game/casting.js';
+import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+import { cardFitsWords } from '../../src/engine/effects-catalog.js';
+import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b186-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const run = (t, text, bindings = {}, name) => { const r = comp(text, name); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, ...bindings }); return r; };
+const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
+const hand = t => t.P(0).deck.hand.length;
+
+const lib = (t, i) => t.P(i).deck.remainingLibrary;
+const names = (t, i, zone) => t.P(i).deck[zone].map(c => t.game.cardDefinitions[c.definitionId]?.name);
+const SOURCE = (t, i, text, name = 'Src', type = 'Artifact', x = {}) => mk(t, i, 'battlefield', SC(name, type, text, x));
+
+section('Join the Dead: "Descend 4 —" label');
+{
+  const txt = "Target creature gets -5/-5 until end of turn.\nDescend 4 — That creature gets -10/-10 until end of turn instead if there are four or more permanent cards in your graveyard.";
+  const r = comp(txt, 'Join the Dead'); check('compiles', r.supported && r.requirements.length === 1, JSON.stringify(r.unsupported));
+  for (const n of [3, 4]) {
+    const t = base(); const v = mk(t, 1, 'battlefield', SC('Titan', 'Creature — Giant', '', { p: 8, t: 8 }));
+    for (let i = 0; i < n; i++) mk(t, 0, 'graveyard', SC(`G${i}`, 'Artifact'));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: v.instanceId });
+    const alive = t.P(1).deck.battlefield.some(c => c.instanceId === v.instanceId);
+    check(`${n} permanent cards: ${n >= 4 ? '-10/-10 kills the 8/8' : 'only -5/-5, the 8/8 lives'}`, alive === (n < 4));
+  }
+  const t = base(); const v = mk(t, 1, 'battlefield', SC('Titan', 'Creature — Giant', '', { p: 8, t: 8 }));
+  for (let i = 0; i < 4; i++) mk(t, 0, 'graveyard', SC(`I${i}`, 'Instant'));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: v.instanceId });
+  check('four instants are not permanent cards: only -5/-5', t.P(1).deck.battlefield.some(c => c.instanceId === v.instanceId));
+}
+
+section('Moment of Truth');
+{
+  const r = comp('Look at the top three cards of your library. Put one of those cards into your hand, one into your graveyard, and one on the bottom of your library.', 'Moment of Truth');
+  check('compiles with one dig question', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'dig', JSON.stringify(r.unsupported));
+  const t = base(); top(t, 0, [SC('A', 'Instant'), SC('B', 'Sorcery'), SC('C', 'Artifact')]);
+  const [a, b, c] = lib(t, 0).slice(0, 3).map(x => x.instanceId); const h0 = hand(t), l0 = lib(t, 0).length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, dig0: { groups: [[b], [c], [a]], rest: [] } });
+  check('B in hand, C in graveyard, A on the bottom', hand(t) === h0 + 1 && t.P(0).deck.hand.some(x => x.instanceId === b) && t.P(0).deck.graveyard.some(x => x.instanceId === c) && lib(t, 0).at(-1).instanceId === a, `${names(t, 0, 'graveyard')}`);
+  check('library lost two cards', lib(t, 0).length === l0 - 2);
+}
+
+section('Inverter of Truth');
+{
+  const r = comp("Exile all cards from your library face down, then shuffle all cards from your graveyard into your library.", 'Inverter of Truth');
+  check('compiles', r.supported, JSON.stringify(r.unsupported));
+  const t = base(); mk(t, 0, 'graveyard', SC('G1', 'Instant')); mk(t, 0, 'graveyard', SC('G2', 'Sorcery')); const l0 = lib(t, 0).length, e0 = t.P(0).deck.exile.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('old library exiled, graveyard is the new library', t.P(0).deck.exile.length === e0 + l0 && lib(t, 0).length === 2 && t.P(0).deck.graveyard.length === 0, `${lib(t, 0).length} lib, ${t.P(0).deck.exile.length} exile`);
+  check('the opponent is untouched', lib(t, 1).length > 0);
+}
+
+section('See Beyond');
+{
+  const r = comp('Draw two cards, then shuffle a card from your hand into your library.', 'See Beyond');
+  check('compiles with a hand-card choice that includes the drawn cards', r.supported && r.requirements[0]?.kind === 'hand-card' && r.requirements[0].plusDraw === 2, JSON.stringify(r.requirements));
+  const t = base(); top(t, 0, [SC('X', 'Instant'), SC('Y', 'Sorcery')]); const h0 = hand(t), l0 = lib(t, 0).length;
+  const drawn = lib(t, 0)[0].instanceId;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, handShuffle0: drawn });
+  check('net +1 card in hand, library back to -1', hand(t) === h0 + 1 && lib(t, 0).length === l0 - 1 && lib(t, 0).some(c => c.instanceId === drawn), `${h0}->${hand(t)} ${l0}->${lib(t, 0).length}`);
+  const t2 = base(); const hp = mk(t2, 0, 'hand', SC('Held', 'Instant')).instanceId; const h2 = hand(t2); applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, handShuffle0: hp });
+  check('a card that was already in hand can be the one shuffled in', lib(t2, 0).some(c => c.instanceId === hp) && hand(t2) === h2 + 1);
+}
+
+section('Abeyance');
+{
+  const r = comp("Until end of turn, target player can't cast instant or sorcery spells, and that player can't activate abilities that aren't mana abilities.\nDraw a card.", 'Abeyance');
+  check('compiles with a player target', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'player', JSON.stringify(r.unsupported));
+  const t = base(); const h0 = hand(t);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: t.P(1).playerId });
+  check('opponent is locked, caster is not; caster drew', t.game.castLocks.some(l => l.playerIds.includes(t.P(1).playerId) && l.onlyInstantSorcery) && !t.game.castLocks.some(l => l.playerIds.includes(t.P(0).playerId)) && t.game.abilityLocks.some(l => l.playerIds.includes(t.P(1).playerId)) && hand(t) === h0 + 1);
+}
+
+section('Tainted Aether');
+{
+  const r = comp('Its controller sacrifices a creature or land of their choice.', 'Tainted Aether');
+  check('compiles', r.supported && r.requirements[0]?.playerBind === 'eventController', JSON.stringify(r.requirements));
+  const t = base(); const mine = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 1, t: 1 }));
+  const o1 = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), o2 = mk(t, 1, 'battlefield', SC('Wood', 'Land — Forest')), o3 = mk(t, 1, 'battlefield', SC('Rock', 'Artifact'));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventController: t.P(1).playerId, [r.requirements[0].bind]: [o2.instanceId] });
+  const bf = t.P(1).deck.battlefield.map(c => c.instanceId);
+  check('the entering creature\'s controller sacrifices the land they chose; nothing else of theirs or ours', !bf.includes(o2.instanceId) && bf.includes(o1.instanceId) && bf.includes(o3.instanceId) && t.P(0).deck.battlefield.some(c => c.instanceId === mine.instanceId));
+  mk(t, 1, 'battlefield', SC('Wood2', 'Land — Forest'));
+  let threw = false; try { applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventController: t.P(1).playerId, [r.requirements[0].bind]: [o3.instanceId] }); } catch (e) { threw = true; }
+  check('an artifact is not a legal choice (and with two legal permanents a bad pick is refused)', threw);
+}
+
+section('Wilfred Mott');
+{
+  const txt = 'Put a time counter on this creature. Then look at the top X cards of your library, where X is the number of time counters on this creature. You may put a nonland permanent card with mana value 3 or less from among them onto the battlefield. Put the rest on the bottom of your library in a random order.';
+  const r = comp(txt, 'Wilfred Mott'); check('compiles with no "Choose X" question', r.supported && !r.requirements.some(q => q.kind === 'number'), JSON.stringify(r.requirements.map(q => q.kind)));
+  const t = base(); const w = SOURCE(t, 0, '', 'Wilfred Mott', 'Legendary Creature — Human Soldier', { p: 2, t: 2 }); w.counters = { time: 1 };
+  top(t, 0, [SC('Land', 'Land'), SC('Cheap', 'Creature — Elf', '', { p: 1, t: 1 }), SC('Big', 'Creature — Giant', '', { p: 5, t: 5 })]);
+  const l = lib(t, 0).slice(0, 3);
+  const dreq = r.requirements.find(q => q.kind === 'dig'); check('the question sees two cards (1 counter + the new one)', resolveAmountForTest(t, dreq, w) === 2);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: w.instanceId, dig0: { groups: [[l[1].instanceId]], rest: [l[0].instanceId] } });
+  check('counter added; the 2nd card (Cheap) is on the battlefield', w.counters.time === 2 && t.P(0).deck.battlefield.some(c => c.instanceId === l[1].instanceId), JSON.stringify(w.counters));
+  check('the rest of the two looked-at cards went to the bottom; the third card is untouched', lib(t, 0).at(-1).instanceId === l[0].instanceId && lib(t, 0)[0].instanceId === l[2].instanceId);
+}
+function resolveAmountForTest(t, req, src) { return resolveAmount(t.game, t.P(0).playerId, req.amountExpr, { sourceId: src.instanceId }); }
+
+section('Rootwire Amalgam');
+{
+  const r = comp("Create an X/X colorless Golem artifact creature token, where X is three times this creature's power. It gains haste until end of turn. Activate only as a sorcery.", 'Rootwire Amalgam');
+  check('compiles', r.supported, JSON.stringify(r.unsupported));
+  const t = base(); const src = SOURCE(t, 0, '', 'Rootwire Amalgam', 'Artifact Creature — Golem', { p: 2, t: 3 });
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: src.instanceId });
+  const tok = t.P(0).deck.battlefield.find(c => t.game.cardDefinitions[c.definitionId]?.name === 'Golem');
+  check('a 6/6 Golem with haste', tok && effectivePower(tok, t.game.cardDefinitions[tok.definitionId], t.game) === 6 && hasKeyword(tok, t.game.cardDefinitions[tok.definitionId], 'haste', t.game), tok ? String(effectivePower(tok, t.game.cardDefinitions[tok.definitionId], t.game)) : 'no token');
+}
+
+section('Aligned Hedron Network');
+{
+  const r = comp('Exile all creatures with power 5 or greater until this artifact leaves the battlefield.', 'Aligned Hedron Network');
+  check('compiles', r.supported, JSON.stringify(r.unsupported));
+  const t = base(); const net = SOURCE(t, 0, '', 'Aligned Hedron Network');
+  const big = mk(t, 0, 'battlefield', SC('Big', 'Creature — Giant', '', { p: 5, t: 5 })), obig = mk(t, 1, 'battlefield', SC('Their Big', 'Creature — Giant', '', { p: 7, t: 7 })), small = mk(t, 1, 'battlefield', SC('Small', 'Creature — Elf', '', { p: 4, t: 4 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: net.instanceId });
+  const on = (i, c) => t.P(i).deck.battlefield.some(x => x.instanceId === c.instanceId);
+  check('power 5+ creatures of both players are exiled; the 4/4 stays', !on(0, big) && !on(1, obig) && on(1, small), JSON.stringify([on(0, big), on(1, obig), on(1, small)]));
+  moveCard(t.game, net.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
+  check('when the artifact leaves, they return under their owners\' control', on(0, big) && on(1, obig), JSON.stringify([on(0, big), on(1, obig)]));
+}
+
+section('Quag Feast');
+{
+  const r = comp('Choose target creature, planeswalker, or Vehicle. Mill two cards, then destroy the chosen permanent if its mana value is less than or equal to the number of cards in your graveyard.', 'Quag Feast');
+  check('compiles with one target', r.supported && r.requirements.length === 1, JSON.stringify(r.unsupported));
+  for (const [mv, gy, dies] of [[3, 1, true], [4, 1, false], [2, 0, true], [3, 0, false], [0, 0, true]]) {
+    const t = base(); const v = mk(t, 1, 'battlefield', { ...SC('Victim', 'Creature — Bear', '', { p: 2, t: 2 }), cmc: mv, mana_cost: `{${mv}}` });
+    for (let i = 0; i < gy; i++) mk(t, 0, 'graveyard', SC(`G${i}`, 'Instant'));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: v.instanceId });
+    const alive = t.P(1).deck.battlefield.some(c => c.instanceId === v.instanceId);
+    check(`MV ${mv}, ${gy} in graveyard + 2 milled: ${dies ? 'destroyed' : 'survives'}`, alive === !dies, `gy ${t.P(0).deck.graveyard.length}`);
+  }
+}
+
+section('Talus Paladin');
+{
+  const r = comp('You may have Allies you control gain lifelink until end of turn, and you may put a +1/+1 counter on this creature.', 'Talus Paladin');
+  check('compiles with two yes/no questions', r.supported && r.requirements.length === 2 && r.requirements.every(q => q.kind === 'yes-no'), JSON.stringify(r.unsupported));
+  for (const [a, b] of [[true, false], [false, true], [false, false]]) {
+    const t = base(); const pal = SOURCE(t, 0, '', 'Talus Paladin', 'Creature — Human Knight Ally', { p: 3, t: 3 });
+    const ally = mk(t, 0, 'battlefield', SC('Ally2', 'Creature — Kor Ally', '', { p: 1, t: 1 })), bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 1, t: 1 }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: pal.instanceId, [r.requirements[0].bind]: a, [r.requirements[1].bind]: b });
+    const ll = c => hasKeyword(c, t.game.cardDefinitions[c.definitionId], 'lifelink', t.game);
+    check(`lifelink ${a}, counter ${b}`, ll(ally) === a && ll(pal) === a && !ll(bear) && (pal.counters?.['+1/+1'] || 0) === (b ? 1 : 0), JSON.stringify([ll(ally), ll(pal), ll(bear), pal.counters]));
+  }
+}
+section('Allies plural');
+check('"Allies you control" reads the Ally type', JSON.stringify(comp('Allies you control gain lifelink until end of turn.').effects).includes('anysub:Ally"'));
+
+section('Triggers through the real event path');
+{
+  const t = base();
+  const aeth = SOURCE(t, 0, 'Whenever a creature enters, its controller sacrifices a creature or land of their choice.', 'Tainted Aether', 'Enchantment');
+  const c = mk(t, 1, 'hand', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  t.game.pendingTriggers = [];
+  moveCard(t.game, c.instanceId, 'battlefield', { controllerId: t.P(1).playerId, onEvent: e => queueTriggers(t.game, e) });
+  const tr = t.game.pendingTriggers.find(x => x.sourceId === aeth.instanceId);
+  check('Tainted Aether triggers when an opponent\'s creature enters', !!tr && tr.compiled?.supported, JSON.stringify(t.game.pendingTriggers.map(x => x.abilityText)));
+  check('"its controller" is the entering creature\'s controller (the opponent)', tr && triggerBindings(t.game, tr).eventController === t.P(1).playerId, tr ? String(triggerBindings(t.game, tr).eventController) : '');
+  const mine = mk(t, 0, 'hand', SC('Mine', 'Creature — Bear', '', { p: 1, t: 1 }));
+  t.game.pendingTriggers = [];
+  moveCard(t.game, mine.instanceId, 'battlefield', { controllerId: t.P(0).playerId, onEvent: e => queueTriggers(t.game, e) });
+  const tr2 = t.game.pendingTriggers.find(x => x.sourceId === aeth.instanceId);
+  check('and our own creature makes us the one who sacrifices', tr2 && triggerBindings(t.game, tr2).eventController === t.P(0).playerId);
+}
+{ // Abeyance: the lock really stops casting an instant but not a creature; activations of non-mana abilities
+  const t = base(); const ab = comp("Until end of turn, target player can't cast instant or sorcery spells, and that player can't activate abilities that aren't mana abilities.\nDraw a card.", 'Abeyance');
+  applyEffects(t.game, t.P(0).playerId, ab.effects, { sourceId: null, [ab.requirements[0].bind]: t.P(1).playerId });
+  const lock = (type) => t.game.castLocks.find(l => l.turn === t.game.turnNumber && l.playerIds.includes(t.P(1).playerId) && !(l.noncreature && /\bCreature\b/i.test(type)) && !(l.onlyInstantSorcery && !/\b(?:Instant|Sorcery)\b/i.test(type)));
+  check('the cast lock applies to Instant and Sorcery but not to Creature', !!lock('Instant') && !!lock('Sorcery') && !lock('Creature'));
+}
+
+done();

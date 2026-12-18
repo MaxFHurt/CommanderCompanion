@@ -855,6 +855,7 @@ function runActivate(game, op, ask) {
 
   const restricted = activationBlock(game, player, card, ability);
   if (restricted && !force) throw new GameError(restricted);
+  if (!force && !ability.manaAbility && (game.abilityLocks || []).some(l => l.turn === game.turnNumber && l.playerIds.includes(player.playerId))) throw new GameError("An effect stops you activating abilities that aren't mana abilities this turn.");   // b138B: Abeyance
   // batch 18 review: "Exhaust — {cost}: …" (Activate each exhaust ability only once): once per object, until it changes zones.
   if (/^Exhaust\b/i.test(String(ability.text || ''))) { if (card.exhaustedB128?.[ability.id] && !force) throw new GameError('Exhaust: each exhaust ability can be activated only once.'); card.exhaustedB128 = { ...(card.exhaustedB128 || {}), [ability.id]: true }; }
   if (/Activate only once each turn|only once each turn|^Boast\b/i.test(ability.text)) card.activatedTurn = { ...(card.activatedTurn || {}), [ability.id]: game.turnNumber };

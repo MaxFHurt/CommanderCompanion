@@ -1,0 +1,171 @@
+// Phase 14 batch 28 (agent B): popular by-hand cards in EDHREC order. All code here; effects.js has only hook lines.
+//  - Join the Dead: "Descend 4 —" is an ability word (no rules of its own), so the "instead" sentence reads as it stands.
+//  - Moment of Truth: "Look at the top three cards. Put one into your hand, one into your graveyard, and one on the bottom of your library."
+//  - Inverter of Truth: exile your whole library (face down), then shuffle your graveyard into your library.
+//  - See Beyond: "Draw two cards, then shuffle a card from your hand into your library." (the card may be one just drawn)
+//  - Abeyance: "Until end of turn, target player can't cast instant or sorcery spells, and that player can't activate abilities that aren't mana abilities."
+//  - Tainted Aether: "Its controller sacrifices a creature or land of their choice." (the controller of the creature that entered chooses)
+//  - Wilfred Mott: "Put a time counter on SELF. Then look at the top X cards ..., where X is the number of time counters on SELF. ..."
+//  - Rootwire Amalgam: "Create an X/X ... token, where X is three times this creature's power. It gains haste until end of turn."
+//  - Aligned Hedron Network: "Exile all creatures with power 5 or greater until this artifact leaves the battlefield."
+//  - Quag Feast: "Choose target ... Mill two cards, then destroy the chosen permanent if its mana value is less than or equal to the number of cards in your graveyard."
+//  - Talus Paladin: two separate "you may" choices (Allies gain lifelink / a +1/+1 counter on SELF).
+import { locateCardInGame, definitionFor, moveCard, cardMatchesFilter, resolveAmount } from './effects.js';
+
+const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
+const clean = s => String(s || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
+const playerById = (game, id) => (game.players || []).find(p => p.playerId === id) || null;
+
+// ---- rewrite: "Descend N —" is only a label ----
+export function rewriteB138B(text) {
+  const s = String(text || '');
+  if (/^descend \d+\s+—\s+\S/i.test(s.trim())) return s.trim().replace(/^descend \d+\s+—\s+/i, '');
+  if (/\n\s*descend \d+\s+—\s+\S/i.test(s)) return s.replace(/(^|\n)\s*descend \d+\s+—\s+/gi, '$1');
+  return text;
+}
+
+// ---- amounts: read by resolveAmount for kinds starting 'b138B-' ----
+export function amountB138B(game, controllerId, amount, bindings) {
+  if (amount.kind === 'b138B-plus') return resolveAmount(game, controllerId, amount.of, bindings) + Number(amount.n || 0);   // the counter is put on after the cards are chosen
+  return 0;
+}
+
+// ---- whole-text readers ----
+export function wholeB138B(text, compileFn, opts = {}) {
+  const raw = clean(text);
+  const sn = opts.sourceName ? raw.split(opts.sourceName).join('this creature') : raw;
+  const s = sn;
+  let m;
+  // Moment of Truth.
+  if (/^look at the top three cards of your library\. put one of those cards into your hand, one into your graveyard, and one on the bottom of your library\.?$/i.test(s)) {
+    const picks = [{ min: 1, max: 1, filter: '', to: 'hand' }, { min: 1, max: 1, filter: '', to: 'graveyard' }, { min: 1, max: 1, filter: '', to: 'bottom' }];
+    return { effects: [{ kind: 'dig', bind: 'dig0', amount: 3, picks, rest: { to: 'bottom' } }], requirements: [{ kind: 'dig', bind: 'dig0', amount: 3, picks, rest: { to: 'bottom' }, label: 'the top three cards' }], unsupported: [], supported: true };
+  }
+  // Inverter of Truth.
+  if (/^exile all cards from your library face down, then shuffle all cards from your graveyard into your library\.?$/i.test(s)) {
+    const r = compileFn('Shuffle all cards from your graveyard into your library.', opts);
+    if (!ok(r) || r.requirements.length) return null;
+    return { effects: [{ kind: 'b138B-exile-library' }, ...r.effects], requirements: [], unsupported: [], supported: true };
+  }
+  // See Beyond.
+  if (/^draw two cards, then shuffle a card from your hand into your library\.?$/i.test(s))
+    return { effects: [{ kind: 'draw', scope: 'you', amount: 2 }, { kind: 'b138B-hand-shuffle-in', bind: 'handShuffle0' }], requirements: [{ kind: 'hand-card', bind: 'handShuffle0', filter: '', plusDraw: 2, label: 'a card to shuffle into your library' }], unsupported: [], supported: true };
+  // Abeyance.
+  if ((m = s.match(/^until end of turn, target player can't cast instant or sorcery spells, and that player can't activate abilities that aren't mana abilities\.?(?: (draw a card\.?))?$/i))) {
+    const p = compileFn('Target player gains 1 life.', opts);
+    if (!ok(p) || p.requirements.length !== 1 || p.requirements[0].kind !== 'player') return null;
+    const bind = p.requirements[0].bind;
+    const rest = m[1] ? compileFn('Draw a card.', opts) : null;
+    if (m[1] && !ok(rest)) return null;
+    return { effects: [{ kind: 'b138B-lock', bind }, ...(rest ? rest.effects : [])], requirements: p.requirements, unsupported: [], supported: true };
+  }
+  // Tainted Aether: the controller of the creature that entered (eventController), not the enchantment's controller.
+  if (/^its controller sacrifices a creature or land of their choice\.?$/i.test(s))
+    return { effects: [{ kind: 'b138B-sacrifice-event-controller', bind: 'sacChoice0', filter: 'creature or land' }], requirements: [{ kind: 'card-selection', bind: 'sacChoice0', scope: 'you', playerBind: 'eventController', filter: 'creature or land', amount: 1, label: 'Choose a creature or land to sacrifice' }], unsupported: [], supported: true };
+  // Wilfred Mott.
+  if (/^put a time counter on this creature\. then look at the top X cards of your library, where X is the number of time counters on this creature\. you may put a nonland permanent card with mana value 3 or less from among them onto the battlefield\. put the rest on the bottom of your library in a random order\.?$/i.test(s)) {
+    const c = compileFn('Put a time counter on this creature.', opts);
+    const d = compileFn('Look at the top X cards of your library, where X is the number of time counters on this creature. You may put a nonland permanent card with mana value 3 or less from among them onto the battlefield. Put the rest on the bottom of your library in a random order.', opts);
+    if (!ok(c) || c.effects.length !== 1 || !ok(d) || d.effects.length !== 1 || d.effects[0].kind !== 'dig' || !d.effects[0].amountExpr) return null;
+    const reqs = d.requirements.filter(q => !(q.kind === 'number' && q.bind === 'X')).map(q => q.kind === 'dig' ? { ...q, amountExpr: { kind: 'b138B-plus', of: q.amountExpr, n: 1 } } : q);
+    return { effects: [...c.effects, ...d.effects], requirements: reqs, unsupported: [], supported: true };
+  }
+  // Rootwire Amalgam.
+  if ((m = s.match(/^create an X\/X (colorless golem artifact creature token), where X is (three|twice) (?:times )?this creature's power\. it gains haste until end of turn\.?(?: activate only as a sorcery\.?)?$/i))) {
+    const r = compileFn(`Create an X/X ${m[1]}, where X is this creature's power.`, opts);
+    if (!ok(r) || r.requirements.length || r.effects.length !== 2 || r.effects[0].kind !== 'set-x' || r.effects[1].kind !== 'b122B-token') return null;
+    const n = /^three$/i.test(m[2]) ? 3 : 2;
+    return { effects: [{ ...r.effects[0], amount: { kind: 'times', n, of: r.effects[0].amount } }, { ...r.effects[1], token: { ...r.effects[1].token, tempKeywords: ['haste'] } }], requirements: [], unsupported: [], supported: true };
+  }
+  // Aligned Hedron Network.
+  if ((m = s.match(/^exile all (creatures with power \d+ or greater) until this (?:artifact|enchantment|permanent|creature) leaves the battlefield\.?$/i))) {
+    const r = compileFn(`Exile all ${m[1]}.`, opts);
+    if (!ok(r) || r.requirements.length || r.effects.length !== 1 || r.effects[0].kind !== 'zone-each' || r.effects[0].to !== 'exile') return null;
+    return { effects: [{ kind: 'b138B-exile-all-until', filter: r.effects[0].filter }], requirements: [], unsupported: [], supported: true };
+  }
+  // Quag Feast.
+  if ((m = s.match(/^(choose target [a-z, ]+?)\. mill two cards, then destroy the chosen permanent if its mana value is less than or equal to the number of cards in your graveyard\.?$/i))) {
+    const r = compileFn(`${m[1][0].toUpperCase()}${m[1].slice(1)}. Mill two cards.`, opts);
+    if (!ok(r) || r.requirements.length !== 1 || r.requirements[0].kind !== 'target' || r.effects.length !== 2 || r.effects[1].kind !== 'mill') return null;
+    return { effects: [...r.effects, { kind: 'b138B-destroy-if-mv-le-graveyard', bind: r.requirements[0].bind }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Talus Paladin: each "you may" is its own yes/no question.
+  if ((m = s.match(/^(?:you may )?have (allies) you control gain (lifelink) until end of turn, and you may put a \+1\/\+1 counter on this creature\.?$/i))) {
+    const g = compileFn('Allies you control gain lifelink until end of turn.', opts);
+    if (!ok(g) || g.effects.length !== 1 || g.effects[0].kind !== 'grant-keyword-each' || !/anysub:Ally$/.test(g.effects[0].filter)) return null;
+    return { effects: [{ ...g.effects[0], optional: true, optionalBind: 'yn0' }, { kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: 1, optional: true, optionalBind: 'yn1' }],
+      requirements: [{ kind: 'yes-no', bind: 'yn0', label: 'Have Allies you control gain lifelink until end of turn?' }, { kind: 'yes-no', bind: 'yn1', label: 'Put a +1/+1 counter on this creature?' }], unsupported: [], supported: true };
+  }
+  return null;
+}
+
+// ---- applying ----
+export function applyB138B(game, controllerId, effect, bindings, notes, emit, applyFx) {
+  const me = playerById(game, controllerId);
+  switch (effect.kind) {
+    case 'b138B-exile-library': {
+      const ids = (me?.deck?.remainingLibrary || []).map(c => c.instanceId);
+      for (const id of ids) moveCard(game, id, 'exile', { onEvent: emit });
+      notes.push(`${me?.displayName || 'You'} exile${ids.length === 1 ? 's' : ''} ${ids.length} card${ids.length === 1 ? '' : 's'} from their library face down.`);
+      return true;
+    }
+    case 'b138B-hand-shuffle-in': {
+      const id = bindings[effect.bind];
+      if (!id) {
+        if (me?.deck?.hand?.length) throw new Error('Choose a card from your hand to shuffle into your library.');
+        notes.push('There is no card in hand to shuffle into the library.');
+        return true;
+      }
+      if (!(me.deck.hand || []).some(c => c.instanceId === id)) throw new Error('The chosen card is no longer in your hand.');
+      moveCard(game, id, 'library', { position: 'top', onEvent: emit });
+      applyFx([{ kind: 'shuffle' }]);
+      notes.push(`${me.displayName} shuffles a card from their hand into their library.`);
+      return true;
+    }
+    case 'b138B-lock': {
+      const pid = bindings[effect.bind];
+      const p = playerById(game, pid);
+      if (!p) { notes.push('The target player is gone.'); return true; }
+      game.castLocks = [...(game.castLocks || []).filter(x => x.turn === game.turnNumber), { turn: game.turnNumber, playerIds: [pid], noncreature: false, onlyInstantSorcery: true, source: 'An effect' }];
+      game.abilityLocks = [...(game.abilityLocks || []).filter(x => x.turn === game.turnNumber), { turn: game.turnNumber, playerIds: [pid] }];
+      notes.push(`${p.displayName} can't cast instant or sorcery spells or activate abilities that aren't mana abilities this turn.`);
+      return true;
+    }
+    case 'b138B-sacrifice-event-controller': {
+      const pid = bindings.eventController || bindings.eventPlayer;
+      const p = playerById(game, pid);
+      if (!p) return true;
+      const raw = bindings[effect.bind];
+      const ids = Array.isArray(raw) ? raw : (raw?.[pid] || []);
+      const legal = (p.deck?.battlefield || []).filter(c => cardMatchesFilter(game, c, effect.filter));
+      if (!legal.length) { notes.push(`${p.displayName} has nothing to sacrifice.`); return true; }
+      const pick = ids.find(id => legal.some(c => c.instanceId === id)) || (legal.length === 1 ? legal[0].instanceId : null);
+      if (!pick) throw new Error(`${p.displayName} must choose a creature or land to sacrifice.`);
+      const d = definitionFor(game, locateCardInGame(game, pick).card);
+      moveCard(game, pick, 'graveyard', { moveReason: 'sacrifice', onEvent: emit });
+      notes.push(`${p.displayName} sacrifices ${d?.name || 'a permanent'}.`);
+      return true;
+    }
+    case 'b138B-exile-all-until': {
+      const src = locateCardInGame(game, bindings.sourceId);
+      const ids = (game.players || []).flatMap(p => (p.deck?.battlefield || []).filter(c => cardMatchesFilter(game, c, effect.filter)).map(c => c.instanceId));
+      let n = 0;
+      for (const id of ids) {
+        moveCard(game, id, 'exile', { onEvent: emit }); n++;
+        if (src && src.zone === 'battlefield') src.card.untilLeavesExile = [...(src.card.untilLeavesExile || []), id];
+      }
+      notes.push(`${n} creature${n === 1 ? ' is' : 's are'} exiled until this leaves the battlefield.`);
+      return true;
+    }
+    case 'b138B-destroy-if-mv-le-graveyard': {
+      const hit = locateCardInGame(game, bindings[effect.bind]);
+      if (!hit || hit.zone !== 'battlefield') { notes.push('The chosen permanent is no longer on the battlefield.'); return true; }
+      const d = definitionFor(game, hit.card);
+      const mv = Math.max(0, Number(d?.manaValue ?? d?.cmc ?? 0)), gy = (me?.deck?.graveyard || []).length;
+      if (mv > gy) { notes.push(`${d?.name || 'The permanent'} has mana value ${mv}, more than the ${gy} cards in the graveyard: it is not destroyed.`); return true; }
+      applyFx([{ kind: 'destroy', bind: effect.bind }]);
+      return true;
+    }
+    default: return false;
+  }
+}
