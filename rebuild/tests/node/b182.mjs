@@ -163,4 +163,22 @@ section('Realm-Scorcher Hellkite: four mana only when bargained');
     check(barg ? 'bargained: four mana added' : 'not bargained: no mana', total === (barg ? 4 : 0), JSON.stringify(pool));
   }
 }
+
+section('Kytheon: at end of combat, with two other attackers, exile and return transformed');
+{
+  const txt = "If Kytheon and at least two other creatures attacked this combat, exile Kytheon, then return him to the battlefield transformed under his owner's control.";
+  const r = comp(txt, 'Kytheon, Hero of Akros'); check('supported', r.supported && !r.unsupported.length && r.effects[0].test === 'b137A-attacked-with-others', JSON.stringify(r.unsupported));
+  check('another card name is not Kytheon', !comp(txt, 'Other Card').supported);
+  for (const [n, want] of [[1, false], [2, true], [3, true]]) {
+    const t = base(); const G = t.game; const ky = mk(t, 0, 'battlefield', SC('Kytheon, Hero of Akros', 'Legendary Creature — Human Soldier', '', { p: 2, t: 1 }));
+    const others = Array.from({ length: n }, (_, k) => mk(t, 0, 'battlefield', SC(`Pal ${k}`, 'Creature — Elf', '', { p: 1, t: 1 })));
+    G.combatState = { attackers: [ky, ...others].map(c => ({ playerId: t.P(0).playerId, instanceId: c.instanceId, defenderId: t.P(1).playerId })), defenders: [t.P(1).playerId] };
+    const notes = applyEffects(G, t.P(0).playerId, r.effects, { sourceId: ky.instanceId });
+    check(`Kytheon + ${n} other attacker(s): ${want ? 'exiled and returned' : 'nothing happens'}`, want === notes.some(x => /exile|return/i.test(x)), JSON.stringify(notes));
+  }
+  const t = base(); const G = t.game; const ky = mk(t, 0, 'battlefield', SC('Kytheon, Hero of Akros', 'Legendary Creature — Human Soldier', '', { p: 2, t: 1 })); const a = mk(t, 0, 'battlefield', SC('Pal', 'Creature — Elf')), b = mk(t, 0, 'battlefield', SC('Pal2', 'Creature — Elf'));
+  G.combatState = { attackers: [a, b].map(c => ({ playerId: t.P(0).playerId, instanceId: c.instanceId, defenderId: t.P(1).playerId })), defenders: [] };
+  const notes = applyEffects(G, t.P(0).playerId, r.effects, { sourceId: ky.instanceId });
+  check('two others attacked but Kytheon did not: nothing happens', !notes.some(x => /exile|return/i.test(x)), JSON.stringify(notes));
+}
 done();

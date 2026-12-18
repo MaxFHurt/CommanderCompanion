@@ -59,6 +59,12 @@ export function wholeB137A(text, compileFn, sourceName = 'This card') {
     const reqs = [0, 1, 2, 3].map(k => ({ kind: 'color', bind: `b137AMana${k}`, includeColorless: false, label: `mana color ${k + 1}`, onlyIf: { test: 'b49-bargained' } }));
     return { effects: [{ kind: 'condition', test: 'b49-bargained', iv: true, skip: 4 }, ...reqs.map(q => ({ kind: 'add-mana', amount: 1, color: null, colorBind: q.bind }))], requirements: reqs, unsupported: [], supported: true };
   }
+  // Kytheon: "if Kytheon and at least two other creatures attacked this combat, <something>" (intervening if, read from this combat's attackers).
+  if (compileFn && (m = s.match(/^if (this creature|[A-Z][\w'’-]*(?:,? [A-Za-z'’-]+)*?) and at least (two|three|four) other creatures attacked this combat, (.+)$/i)) && isSelfName(m[1], sourceName)) {
+    const body = compileFn(m[3].replace(/\b(exile|return|sacrifice) ([A-Z][\w'’-]*)\b/g, (x, v, n) => isSelfName(n, sourceName) ? `${v} this creature` : x), { sourceName });
+    if (!ok(body) || body.requirements.length) return null;
+    return { effects: [{ kind: 'condition', test: 'b137A-attacked-with-others', n: NUM[m[2].toLowerCase()], iv: true, skip: body.effects.length }, ...body.effects], requirements: [], unsupported: [], supported: true };
+  }
   return null;
 }
 
@@ -128,6 +134,10 @@ export function conditionHoldsB137A(game, controllerId, effect, bindings) {
     const me = (game.players || []).find(p => p.playerId === controllerId);
     const n = (me?.deck?.battlefield || []).filter(c => new RegExp(`\\b${effect.subtype}\\b`, 'i').test(typesOf(game, c).split('—').slice(1).join(' '))).length;
     return Number(bindings.dieResult) <= n;
+  }
+  if (effect.test === 'b137A-attacked-with-others') {
+    const ids = (game.combatState?.attackers || []).map(a => a.instanceId);
+    return ids.includes(bindings.sourceId) && ids.filter(id => id !== bindings.sourceId).length >= effect.n;
   }
   return undefined;
 }
