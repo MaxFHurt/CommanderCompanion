@@ -138,4 +138,29 @@ section('Territorial Aetherkite: pay energy, that much damage to each other crea
   x = go(0); check('pay 0: nothing paid (3 energy), nothing hurt', x.t.P(0).counters.energy === 3 && bf(x.t, 0).includes(x.s2) && !Number(x.o.damageMarked || 0));
   x = go(9); check('asking for more than you have pays what you have (3)', x.t.P(0).counters.energy === 0 && Number(x.o.damageMarked || 0) === 3 || !bf(x.t, 1).includes(x.o), `${x.t.P(0).counters.energy}`);
 }
+
+section('Winter Soldier: return a creature card with mana value <= his power; a Hero gets an extra counter');
+{
+  const txt = "Return target creature card with mana value less than or equal to Winter Soldier's power from your graveyard to the battlefield. If a Hero enters this way, it enters with an additional +1/+1 counter on it.";
+  const r = comp(txt, 'Winter Soldier, Reborn Avenger'); check('supported', r.supported && !r.unsupported.length && r.effects[1].kind === 'b137A-typed-counter', JSON.stringify(r.unsupported));
+  for (const [ty, want] of [['Creature — Human Hero', 1], ['Creature — Human Soldier', 0]]) {
+    const t = base(); const c = mk(t, 0, 'graveyard', SC('Dead', ty, '', { p: 2, t: 2, cmc: 2 }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, grave0: c.instanceId });
+    const hit = locateCardInGame(t.game, c.instanceId);
+    check(`${ty}: returned with ${want} +1/+1 counter`, hit?.zone === 'battlefield' && Number(hit.card.counters?.['+1/+1'] || 0) === want, JSON.stringify(hit?.card.counters));
+  }
+}
+
+section('Realm-Scorcher Hellkite: four mana only when bargained');
+{
+  const r = comp('If it was bargained, add four mana in any combination of colors.', 'Realm-Scorcher Hellkite');
+  check('supported, four colour questions that are asked only when bargained', r.supported && !r.unsupported.length && r.requirements.length === 4 && r.requirements.every(q => q.onlyIf?.test === 'b49-bargained'), JSON.stringify(r.unsupported));
+  for (const barg of [false, true]) {
+    const t = base(); const src = mk(t, 0, 'battlefield', SC('Realm-Scorcher Hellkite', 'Creature — Dragon', '', { p: 4, t: 6 })); if (barg) src.bargained = true;
+    const before = { ...t.P(0).mana.available };
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: src.instanceId, b137AMana0: 'R', b137AMana1: 'R', b137AMana2: 'G', b137AMana3: 'U' });
+    const pool = t.P(0).mana.available; const total = Object.keys(pool).reduce((a, k) => a + (Number(pool[k]) || 0) - (Number(before[k]) || 0), 0);
+    check(barg ? 'bargained: four mana added' : 'not bargained: no mana', total === (barg ? 4 : 0), JSON.stringify(pool));
+  }
+}
 done();

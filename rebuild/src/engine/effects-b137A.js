@@ -48,6 +48,17 @@ export function wholeB137A(text, compileFn, sourceName = 'This card') {
   // Territorial Aetherkite: two energy, then pay any number (1+) of them, and that much damage goes to each other creature.
   if ((m = s.match(/^you get \{E\}\{E\} \(two energy counters\)\. then you may pay one or more \{E\}\. when you do, (this creature|[A-Z][\w'’-]*(?: [A-Za-z'’-]+)*) deals that much damage to each other creature\.?$/i)) && isSelfName(m[1], sourceName) || (m = s.match(/^you get \{E\}\{E\}\. then you may pay one or more \{E\}\. when you do, (this creature|[A-Z][\w'’-]*(?: [A-Za-z'’-]+)*) deals that much damage to each other creature\.?$/i)) && isSelfName(m[1], sourceName))
     return { effects: [{ kind: 'player-counter', counter: 'energy', amount: 2 }, { kind: 'b137A-pay-energy-damage-others', bind: 'b137AEnergy', sourceName }], requirements: [{ kind: 'number', bind: 'b137AEnergy', label: 'How much {E} to pay? Each other creature is dealt that much damage (0 pays nothing).', min: 0, max: 99 }], unsupported: [], supported: true };
+  // Winter Soldier: the returned card gets an extra +1/+1 counter only when it is of that creature type.
+  if (compileFn && (m = s.match(/^(return target creature card with mana value less than or equal to [^.]*? power from your graveyard to the battlefield\.) if an? ([A-Z][a-z]+) enters this way, it enters with an additional \+1\/\+1 counter on it\.?$/i))) {
+    const r = compileFn(m[1], { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'return-from-graveyard' || r.requirements.length !== 1 || r.requirements[0].kind !== 'graveyard-target') return null;
+    return { effects: [r.effects[0], { kind: 'b137A-typed-counter', bind: '__lastMade', subtype: m[2][0].toUpperCase() + m[2].slice(1).toLowerCase(), counter: '+1/+1' }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Realm-Scorcher Hellkite: four mana, each of a colour chosen as the trigger resolves; nothing is asked unless it was bargained.
+  if (/^if (?:it|this creature) was bargained, add four mana in any combination of colors\.?$/i.test(s)) {
+    const reqs = [0, 1, 2, 3].map(k => ({ kind: 'color', bind: `b137AMana${k}`, includeColorless: false, label: `mana color ${k + 1}`, onlyIf: { test: 'b49-bargained' } }));
+    return { effects: [{ kind: 'condition', test: 'b49-bargained', iv: true, skip: 4 }, ...reqs.map(q => ({ kind: 'add-mana', amount: 1, color: null, colorBind: q.bind }))], requirements: reqs, unsupported: [], supported: true };
+  }
   return null;
 }
 
@@ -99,6 +110,13 @@ export function applyB137A(game, controllerId, effect, bindings, notes, emit, ap
       me.counters.energy = have - n;
       notes.push(`${me.displayName} pays ${n} energy.`);
       notes.push(...applyFx([{ kind: 'b101-damage-others', amount: n, players: null, sourceName: effect.sourceName }]));
+      return true;
+    }
+    case 'b137A-typed-counter': {
+      const hit = bindings[effect.bind] ? locateCardInGame(game, [].concat(bindings[effect.bind])[0]) : null;
+      if (!hit || hit.zone !== 'battlefield') { notes.push('Nothing returned to the battlefield.'); return true; }
+      if (!new RegExp(`\\b${effect.subtype}\\b`).test(typesOf(game, hit.card))) { notes.push(`${definitionFor(game, hit.card)?.name || 'It'} is not a ${effect.subtype}, so no extra counter.`); return true; }
+      notes.push(...applyFx([{ kind: 'counter', bind: '__b137AIt', counter: effect.counter, amount: 1 }].map(e => (bindings.__b137AIt = hit.card.instanceId, e))));
       return true;
     }
     default: return false;
