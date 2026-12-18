@@ -208,10 +208,18 @@ function otherPtCounters(card, i) {
   for (const [k, v] of Object.entries(card?.counters || {})) { if (k === '+1/+1' || k === '-1/-1') continue; const m = k.match(/^([+-]\d+)\/([+-]\d+)$/); if (m) n += Number(m[i + 1]) * Number(v || 0); }
   return n;
 }
+// b134A: "Each hone counter on an Equipment grants +1/+0 to equipped creature." (Sting, Bilbo's Sword)
+function honeBonus(game, card) {
+  if (!game || !card?.instanceId) return 0;
+  let n = 0;
+  for (const p of game.players || []) for (const e of p.deck?.battlefield || []) if (e.attachedTo === card.instanceId && Number(e.counters?.hone || 0) > 0) n += Number(e.counters.hone);
+  return n;
+}
 function rawPower(card, def, game) {
   pruneWhileTapped(game);
+  const hone = honeBonus(game, card);
   const anthem = continuousPtBonus(game, card), self = selfScalingPt(game, card, def);
-  return numStat(def?.power) + Number(card?.counters?.['+1/+1'] || 0) - Number(card?.counters?.['-1/-1'] || 0) + otherPtCounters(card, 0) + temporaryPt(card, 'power') + anthem.power + self.power + conditionalSelf(game, card, def).power;
+  return hone + numStat(def?.power) + Number(card?.counters?.['+1/+1'] || 0) - Number(card?.counters?.['-1/-1'] || 0) + otherPtCounters(card, 0) + temporaryPt(card, 'power') + anthem.power + self.power + conditionalSelf(game, card, def).power;
 }
 function rawToughness(card, def, game) {
   pruneWhileTapped(game);
@@ -388,7 +396,7 @@ function applyQueue(game, queue, events, onEvent) {
         emit(onEvent, { type: 'life-gained', playerId: sourcePlayer.playerId, amount: gained, sourceId: source.instanceId, controllerId: sourcePlayer.playerId });
       }
       if (amount > 0)
-        emit(onEvent, { type: 'combat-damage-player', sourceId: source.instanceId, definitionId: source.definitionId, controllerId: sourcePlayer.playerId, playerId: target.playerId, amount });
+        emit(onEvent, { type: 'combat-damage-player', sourceId: source.instanceId, definitionId: source.definitionId, controllerId: sourcePlayer.playerId, playerId: target.playerId, amount, power: effectivePower(source, sourceDef, game) });   // b134A: Subira (power 2 or less)
       if (amount > 0)
         noteDealt(dealt, hit, amount, 'player');
     }
@@ -419,7 +427,7 @@ function applyQueue(game, queue, events, onEvent) {
         emit(onEvent, { type: 'life-gained', playerId: sourcePlayer.playerId, amount: gained, sourceId: source.instanceId, controllerId: sourcePlayer.playerId });
       }
       if (amount > 0)
-        emit(onEvent, { type: 'combat-damage-creature', sourceId: source.instanceId, definitionId: source.definitionId, controllerId: sourcePlayer.playerId, targetId: target.instanceId, amount });
+        emit(onEvent, { type: 'combat-damage-creature', sourceId: source.instanceId, definitionId: source.definitionId, controllerId: sourcePlayer.playerId, targetId: target.instanceId, amount, power: effectivePower(source, sourceDef, game) });   // b134A
       if (amount > 0)
         noteDealt(dealt, hit, amount, /Planeswalker/i.test(definition(game, target)?.typeLine || '') ? 'planeswalker' : /Battle/i.test(definition(game, target)?.typeLine || '') ? 'battle' : 'creature');
     }
