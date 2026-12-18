@@ -376,6 +376,14 @@ section('batch 25 review');
     const gone = !t.P(0).deck.battlefield.some(c => c.instanceId === me.instanceId);
     check(`"${txt}": a regeneration shield ${dies ? 'does not save' : 'saves'} it`, gone === dies, `gone ${gone}`);
   }
+  { const t = base(), me = bear(t, 0); bear(t, 0); bear(t, 0); bear(t, 1); const l0 = t.P(0).life;
+    applyEffects(t.game, t.P(0).playerId, comp('you gain 2 life for each other creature you control.').effects, { sourceId: me.instanceId });
+    check('"you gain 2 life for each other creature you control" leaves out the source (Goldnight Redeemer)', t.P(0).life - l0 === 4, `gained ${t.P(0).life - l0}`); }
+  { const r = comp('Create a 1/1 red, green, and white Sand Warrior creature token.'); const e = r.effects[0] || {};
+    check('"red, green, and white Sand Warrior" token: clean type line, three colors (Hazezon)', e.typeLine === 'Token Creature — Sand Warrior' && (e.colors || []).length === 3, JSON.stringify(e)); }
+  { const t = base(), me = bear(t, 0), other = bear(t, 0); const r = comp('it gets +1/+1 until end of turn for each other creature you control.');
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventCard: me.instanceId });
+    check('"it gets +1/+1 … for each other creature you control" leaves out the pumped creature (Eagle of the Great Shelf)', effectivePower(me, definitionFor(t.game, me), t.game) === 3, String(effectivePower(me, definitionFor(t.game, me), t.game))); }
 }
 
 section('batch 25 review: half life, Void cost');
