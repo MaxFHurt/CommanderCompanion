@@ -5,6 +5,7 @@
 // convoke (tap creatures) and delve (exile graveyard cards). Kicker, multikicker and buyback
 // are extra costs asked for after the way to cast is chosen.
 
+import { costLessB138B } from '../engine/effects-b138B.js';   // b138B
 import { nextLessB135C } from '../engine/effects-b135C.js';   // b135C
 import { nextSpellLessB119A } from '../engine/effects-b119A.js';   // b119A
 import { altModesB126C } from '../engine/effects-b126C.js';   // b126C
@@ -107,6 +108,7 @@ export function costChanges(game, player, def, card) {
   if ((m = own.match(/This spell costs \{(\d+)\} less to cast if you control (?:an?|two or more) ([^.]+?)\./i))) {
     if (countPhrase(game, player, `${m[2]} you control`) > 0) { delta -= Number(m[1]); notes.push(`${m[1]} less`); }
   }
+  { const n = costLessB138B(game, player, def); if (n) { delta -= n; notes.push(`${n} less (devotion)`); } }   // b138B: Drag to the Underworld "costs {X} less, where X is your devotion to black"
   { const n = costLessIfB117C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b117C: "This spell costs {2} less to cast if there are four or more card types among cards in your graveyard" (Delirium)
   { const n = costLessB123C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b123C: Raid / Morbid "This spell costs {N} less to cast if you attacked this turn / a creature died this turn"
   { const n = costMoreB123C(game, player, def); if (n) { delta += n; notes.push(`${n} more (chosen name)`); } }   // b123C: Curse of Silence

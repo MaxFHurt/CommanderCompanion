@@ -5,7 +5,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard, resolveAmount } from '../../src/engine/effects.js';
 import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
-import { castModes } from '../../src/game/casting.js';
+import { castModes, costChanges } from '../../src/game/casting.js';
 import { analyzeDefinitionSupport, spellSupport } from '../../src/engine/abilities.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
 import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
@@ -271,6 +271,34 @@ section('Garruk Relentless');
   const v = mk(t, 1, 'battlefield', SC('Ogre', 'Creature — Ogre', '', { p: 4, t: 5 }));
   applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: g.instanceId, [r.requirements[0].bind]: v.instanceId });
   check('the Ogre has 3 damage; Garruk lost 4 loyalty (the creature\'s power, not his)', Number(v.damageMarked || 0) === 3 && (g.counters.loyalty ?? 0) <= 0 || t.P(0).deck.graveyard.some(c => c.instanceId === g.instanceId), JSON.stringify([v.damageMarked, g.counters]));
+}
+
+section('Drag to the Underworld');
+{
+  const txt = 'This spell costs {X} less to cast, where X is your devotion to black. (Each {B} in the mana costs of permanents you control counts toward your devotion to black.)\nDestroy target creature.';
+  const def = scryfallToDefinition(SC('Drag to the Underworld', 'Instant', txt));
+  check('the spell reads (the cost line is applied when casting)', spellSupport(def).supported, JSON.stringify(spellSupport(def).reasons));
+  const t = base();
+  check('no permanents: no reduction', costChanges(t.game, t.P(0), def, null).delta === 0);
+  mk(t, 0, 'battlefield', { ...SC('Pitlord', 'Creature — Demon', '', { p: 2, t: 2 }), mana_cost: '{2}{B}{B}' });
+  mk(t, 0, 'battlefield', { ...SC('Dark Ritual', 'Artifact', ''), mana_cost: '{B}' });
+  mk(t, 1, 'battlefield', { ...SC('Theirs', 'Creature — Demon', '', { p: 2, t: 2 }), mana_cost: '{B}{B}{B}' });
+  mk(t, 0, 'battlefield', { ...SC('Green', 'Creature — Elf', '', { p: 2, t: 2 }), mana_cost: '{G}{G}' });
+  check('devotion to black 3 (only your black symbols): costs {3} less', costChanges(t.game, t.P(0), def, null).delta === -3, JSON.stringify(costChanges(t.game, t.P(0), def, null)));
+}
+
+section('Don & Leo, Problem Solvers');
+{
+  const r = comp("Exile up to one target artifact you control and up to one target creature you control. Then return them to the battlefield under their owners' control.", 'Don & Leo');
+  check('compiles with two optional targets on different binds', r.supported && r.requirements.length === 2 && r.requirements[0].bind !== r.requirements[1].bind && r.requirements.every(q => q.optional), JSON.stringify(r.unsupported));
+  const t = base(); const art = mk(t, 0, 'battlefield', SC('Rock', 'Artifact')), cr = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); cr.counters = { '+1/+1': 2 }; art.tapped = true;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: art.instanceId, [r.requirements[1].bind]: cr.instanceId });
+  const bf = t.P(0).deck.battlefield, a2 = bf.find(c => t.game.cardDefinitions[c.definitionId]?.name === 'Rock'), c2 = bf.find(c => t.game.cardDefinitions[c.definitionId]?.name === 'Bear');
+  check('both come back as new objects (counters gone, untapped)', a2 && c2 && !c2.counters?.['+1/+1'] && !a2.tapped, JSON.stringify([a2?.tapped, c2?.counters]));
+  const t2 = base(); const cr2 = mk(t2, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); cr2.counters = { '+1/+1': 2 };
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: null, [r.requirements[1].bind]: cr2.instanceId });
+  const c3 = t2.P(0).deck.battlefield.find(c => t2.game.cardDefinitions[c.definitionId]?.name === 'Bear');
+  check('with no artifact chosen, the creature alone is flickered', c3 && !c3.counters?.['+1/+1']);
 }
 
 done();

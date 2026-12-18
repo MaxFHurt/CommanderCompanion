@@ -45,12 +45,35 @@ export function conditionHoldsB138B(game, controllerId, effect, bindings) {
   return !!hit && (hit.card.enteredFrom === 'graveyard' || hit.card.castFromZone === 'graveyard');
 }
 
+// ---- cost line: "This spell costs {X} less to cast, where X is your devotion to black." (Drag to the Underworld; casting.js applies it) ----
+const COST_DEVOTION = /(?:^|\n)\s*This spell costs \{X\} less to cast, where X is your devotion to (white|blue|black|red|green)\.?(?=\n|$)/i;
+const COLOR_LETTER = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+export function costLessB138B(game, player, def) {
+  const m = String(def?.oracleText || '').replace(/\s*\([^()]*\)/g, '').match(COST_DEVOTION);
+  if (!m || !game || !player) return 0;
+  return Math.max(0, resolveAmount(game, player.playerId, { kind: 'devotion', color: COLOR_LETTER[m[1].toLowerCase()] }, {}));
+}
+
 // ---- whole-text readers ----
 export function wholeB138B(text, compileFn, opts = {}) {
   const raw = clean(text);
   const sn = opts.sourceName ? raw.split(opts.sourceName).join('this creature') : raw;
   const s = sn;
   let m;
+  // Drag to the Underworld: the cost line changes what the spell costs (casting.js), the rest of the spell is read on its own.
+  if (/^this spell costs \{X\} less to cast, where X is your devotion to (?:white|blue|black|red|green)\.?\s*\n\s*\S/i.test(String(text).replace(/\s*\([^()]*\)/g, '').trim())) {
+    const rest = String(text).trim().replace(/^[^\n]*\n/, '');
+    const r = compileFn(rest, opts);
+    return ok(r) ? r : null;
+  }
+  // Don & Leo, Problem Solvers: two optional targets, each exiled and returned (a flicker apiece).
+  if ((m = s.match(/^exile up to one target (artifact|creature) you control and up to one target (artifact|creature) you control\. then return them to the battlefield under their owners' control\.?$/i)) && m[1].toLowerCase() !== m[2].toLowerCase()) {
+    const a = compileFn(`Exile up to one target ${m[1]} you control, then return it to the battlefield under its owner's control.`, opts), b = compileFn(`Exile up to one target ${m[2]} you control, then return it to the battlefield under its owner's control.`, opts);
+    const one = r => ok(r) && r.effects.length === 1 && r.effects[0].kind === 'flicker' && r.requirements.length === 1 && r.requirements[0].optional;
+    if (!one(a) || !one(b)) return null;
+    const bindA = a.requirements[0].bind, bindB = `${b.requirements[0].bind}b`;
+    return { effects: [a.effects[0], { ...b.effects[0], bind: bindB }], requirements: [a.requirements[0], { ...b.requirements[0], bind: bindB }], unsupported: [], supported: true };
+  }
   // Moment of Truth.
   if (/^look at the top three cards of your library\. put one of those cards into your hand, one into your graveyard, and one on the bottom of your library\.?$/i.test(s)) {
     const picks = [{ min: 1, max: 1, filter: '', to: 'hand' }, { min: 1, max: 1, filter: '', to: 'graveyard' }, { min: 1, max: 1, filter: '', to: 'bottom' }];
