@@ -859,6 +859,10 @@ function runActivate(game, op, ask) {
   if (!force && !ability.manaAbility && (game.abilityLocks || []).some(l => l.turn === game.turnNumber && l.playerIds.includes(player.playerId))) throw new GameError("An effect stops you activating abilities that aren't mana abilities this turn.");   // b138B: Abeyance
   // batch 18 review: "Exhaust — {cost}: …" (Activate each exhaust ability only once): once per object, until it changes zones.
   if (/^Exhaust\b/i.test(String(ability.text || ''))) { if (card.exhaustedB128?.[ability.id] && !force) throw new GameError('Exhaust: each exhaust ability can be activated only once.'); card.exhaustedB128 = { ...(card.exhaustedB128 || {}), [ability.id]: true }; }
+  // b139B: "Power-up — {cost}: …" (Activate each power-up ability only once): once per object, until it changes zones (the entered-this-turn cost reduction is not applied).
+  // b139B: "You can't activate this ability during combat." (Djinn of Infinite Deceits)
+  if (/You can['’]t activate this ability during combat\./i.test(String(ability.text || '')) && !force && ['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game.phase)) throw new GameError('You can\u2019t activate this ability during combat.');
+  if (/^Power-up\b/i.test(String(ability.text || ''))) { if (card.exhaustedB128?.[ability.id] && !force) throw new GameError('Power-up: each power-up ability can be activated only once.'); card.exhaustedB128 = { ...(card.exhaustedB128 || {}), [ability.id]: true }; }
   if (/Activate only once each turn|only once each turn|^Boast\b/i.test(ability.text)) card.activatedTurn = { ...(card.activatedTurn || {}), [ability.id]: game.turnNumber };
   if (/Activate (?:this ability )?no more than \w+(?: times)? each turn/i.test(ability.text)) { const was = card.activatedCount?.[ability.id]; card.activatedCount = { ...(card.activatedCount || {}), [ability.id]: { turn: game.turnNumber, n: was?.turn === game.turnNumber ? was.n + 1 : 1 } }; }
   if (/(?:Activate|but) only as a sorcery/i.test(ability.text) && !force
