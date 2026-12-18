@@ -97,7 +97,7 @@ const COLOR_NAMES = Object.freeze({ white: 'W', blue: 'U', black: 'B', red: 'R',
 
 /** "colorless Borg artifact" → { subtype: 'Borg', typeLine: 'Token Artifact Creature — Borg' } (the creature types after the colours, the card types before "creature"). */
 function tokenKind(typeWords) {
-  const words = String(typeWords || '').trim().split(/\s+/).filter(w => w && !/^(?:white|blue|black|red|green|colorless|and|legendary|snow)$/i.test(w));
+  const words = String(typeWords || '').trim().split(/\s+/).map(w => w.replace(/,$/, '')).filter(w => w && !/^(?:white|blue|black|red|green|colorless|and|legendary|snow)$/i.test(w));   // batch 26 review: "red, green, and white" (Hazezon, Sand Scout)
   const cardTypes = words.filter(w => /^(?:artifact|enchantment|land)$/i.test(w)).map(w => w[0].toUpperCase() + w.slice(1).toLowerCase());
   const subs = words.filter(w => !/^(?:artifact|enchantment|land|creature)$/i.test(w));
   const subtype = subs[subs.length - 1] || 'Creature';
@@ -491,6 +491,13 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
   }
   if (amount.kind === 'count' && amount.minus)   // "for each other attacking creature" (Paladin Class): one fewer
     return Math.max(0, resolveAmount(game, controllerId, { ...amount, minus: 0 }, bindings) - Number(amount.minus));
+  if (amount.kind === 'count' && amount.exceptBind) {   // batch 26 review: "for each other creature you control" leaves out the subject itself
+    const n = resolveAmount(game, controllerId, { ...amount, exceptBind: undefined }, bindings);
+    const hit = bindings?.[amount.exceptBind] ? locateCardInGame(game, bindings[amount.exceptBind]) : null;
+    const owner = hit?.card?.controllerId || hit?.player?.playerId;
+    const counted = amount.all || owner === (amount.controllerId || controllerId);
+    return Math.max(0, n - (hit && hit.zone === (amount.zone || 'battlefield') && counted && cardMatchesFilter(game, hit.card, amount.filter || 'card') ? 1 : 0));
+  }
   if (amount.kind === 'count')
     return amount.all ? game.players.filter(p => !p.eliminated).reduce((n, p) => n + countCards(game, p.playerId, amount), 0) : countCards(game, amount.controllerId || controllerId, amount);
   if (amount.kind === 'opponents')
@@ -3875,6 +3882,18 @@ export function compileEffectText(text, opts = {}) {
     // batch 23 review: "Each equipped creature and Equipment you control gains deathtouch" (Hemlock Vial) left the Equipment out: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && /\beach equipped creature and equipment\b/i.test(String(text)))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 26 review: "you gain 2 life for each other creature you control" (Goldnight Redeemer), "it gets +1/+1 … for each other Goblin you
+    // control" (Muxus, Eagle of the Great Shelf, Sigil of Valor) counted the subject itself. The count now leaves out the pumped creature
+    // (or the source); any other shape with a plain count stays by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && /\bfor each other\b/i.test(String(text).replace(/"[^"]*"/g, ''))) {
+      const fx = JSON.parse(JSON.stringify(hit.effects || []));
+      const plain = a => a && typeof a === 'object' && (a.kind === 'count' && !a.other && !a.minus && !a.exceptBind ? a : a.kind === 'times' ? plain(a.of) : null);
+      let bad = false;
+      fx.forEach((e, i) => { const c = plain(e.amount); if (!c) return;
+        const sub = e.kind === 'set-x' ? fx.slice(i + 1).find(x => x.kind === 'pump' && x.bind)?.bind : (['life', 'draw'].includes(e.kind) ? 'sourceId' : null);
+        if (sub) c.exceptBind = sub; else bad = true; });
+      hit = bad ? { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] } : { ...hit, effects: fx };
+    }
     // batch 24 review: "Destroy target creature you control and target creature an opponent controls" read as ONE target whose scope is
     // the whole phrase (only one creature, or none, could be chosen): by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => r.kind === 'target' && /\band target\b/i.test(String(r.scope || ''))))
