@@ -65,6 +65,8 @@ function parseWatch(who, word, before) {
   if ((m = who.match(/^an? creature an opponent controls blocks$/i))) return { ev: 'blocks', repeat: true, oppBlocker: true };   // b133B: Benefactor's Draught
   if ((m = who.match(/^you cast an? (creature|noncreature) spell$/i))) return { ev: 'spell-cast', repeat: true, mine: true, types: [m[1].toLowerCase()] };
   if ((m = who.match(/^an? (creature|creature or enchantment) you control enters$/i))) return { ev: 'enters-battlefield', repeat: true, mine: true, types: m[1].toLowerCase().split(' or ') };
+  // b134A: Subira ("with power 2 or less", to a player) and Flitterwing Nuisance (to a player or planeswalker): one trigger per creature that deals combat damage
+  if ((m = who.match(/^an? creature you control(?: with power (\d+) or less)? deals combat damage to a player( or planeswalker)?$/i))) return { ev: 'combat-damage-player', repeat: true, mine: true, ...(m[1] ? { maxPower: Number(m[1]) } : {}), ...(m[2] ? { pw: true } : {}) };
   if (/^you gain life$/i.test(who)) return { ev: 'life-gained', repeat: true, mine: true };
   if (/^an? card is put into an opponent'?s graveyard from anywhere$/i.test(who)) return { ev: 'put-into-graveyard', repeat: true, opp: true };
   return null;
@@ -87,6 +89,10 @@ export function compileSeqB128C(clauses, i, parts, sourceName, compileFn) {
 }
 
 function fits(w, ev, controllerId, game) {
+  if (w.ev === 'combat-damage-player' && w.pw && ev?.type === 'combat-damage-creature') {   // b134A: combat damage dealt to a planeswalker
+    const t = ev.targetId && locateCardInGame(game, ev.targetId);
+    return !!t && /\bPlaneswalker\b/.test(String(game.cardDefinitions?.[t.card.definitionId]?.typeLine || '')) && ev.controllerId === controllerId && Number(ev.amount || 0) > 0 && (w.maxPower == null || Number(ev.power) <= w.maxPower);
+  }
   if (ev?.type !== w.ev) return false;
   switch (w.ev) {
     case 'dies':
@@ -105,6 +111,7 @@ function fits(w, ev, controllerId, game) {
     case 'enters-battlefield':
       if (ev.controllerId !== controllerId) return false;
       return w.types.some(x => new RegExp(`\\b${x}\\b`, 'i').test(FRONT(ev.typeLine)));
+    case 'combat-damage-player': return ev.controllerId === controllerId && Number(ev.amount || 0) > 0 && (w.maxPower == null || Number(ev.power) <= w.maxPower);   // b134A
     case 'life-gained': return ev.playerId === controllerId && Number(ev.amount || 0) > 0;
     case 'put-into-graveyard': {
       const owner = ev.ownerId || ev.playerId;

@@ -1,0 +1,188 @@
+// Phase 14 batch 24 (agent A): popular by-hand cards (effects-b134A.js).   node tests/node/b173.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(73);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
+import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
+import { triggerBindings } from '../../src/game/ops.js';
+import { effectivePower } from '../../src/engine/combat.js';
+import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b173-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const ev = t => e => queueTriggers(t.game, e);
+const run = (t, text, bindings = {}, name, who = 0) => { const r = comp(text, name); applyEffects(t.game, t.P(who).playerId, r.effects, { sourceId: null, onEvent: ev(t), ...bindings }); return r; };
+const hand = (t, i = 0) => t.P(i).deck.hand.length;
+const bear = (t, i, p = 2, tt = 2, n = 'Bear') => mk(t, i, 'battlefield', SC(n, 'Creature — Bear', '', { p, t: tt }));
+const pend = t => (t.game.pendingTriggers || []).filter(x => x.compiled?.effects?.length);
+const resolveAll = t => { const rows = t.game.pendingTriggers.splice(0); for (const row of rows) resolveTrigger(t.game, row, triggerBindings(t.game, row)); return rows.length; };
+
+section('compile');
+for (const [s, n] of [
+  ['It gets +X/+X until end of turn, where X is the amount of {E} you have.', 'Razorfield Ripper'],
+  ['Target player discards all the cards in their hand, then draws that many cards.'],
+  ["Target player draws X cards plus an additional card for each time they've cast a commander from the command zone this game."],
+  ["Exile up to one target creature you control without flying. Return it to the battlefield under its owner's control with a flying counter on it at the beginning of the next end step."],
+  ['Tap all untapped creatures that player controls that didn\'t attack this turn. This artifact deals damage to the player equal to the number of creatures tapped this way.'],
+  ['Put a hone counter on Sting for each creature target opponent controls. Attach Sting to up to one target creature you control.', "Sting, Bilbo's Sword"],
+  ['Each equipped attacking creature gains double strike until end of turn.'],
+  ['Choose target opponent. You get an amount of {E} equal to the number of nonbasic lands that player controls.'],
+  ['Draw two cards. Then you may discard two cards. When you do, Ill-Timed Explosion deals X damage to each creature, where X is the greatest mana value among cards discarded this way.', 'Ill-Timed Explosion'],
+  ['Until end of turn, whenever a creature you control with power 2 or less deals combat damage to a player, draw a card.'],
+  ['Whenever a creature you control deals combat damage to a player or planeswalker this turn, draw a card.'],
+]) check(`supported: ${s.slice(0, 70)}`, comp(s, n).supported, JSON.stringify(comp(s, n).unsupported));
+check('Sting wording is only read for the card\'s own short name', !comp('Put a hone counter on Sting for each creature target opponent controls.', 'Other Card').supported);
+check('"each equipped creature" with an odd keyword stays by hand', !comp('Each equipped attacking creature gains the chosen quality until end of turn.').supported);
+
+section('Razorfield Ripper: X is the energy counters you have');
+{
+  const t = base(), c = bear(t, 0);
+  t.P(0).counters = { ...(t.P(0).counters || {}), energy: 3 };
+  run(t, 'It gets +X/+X until end of turn, where X is the amount of {E} you have.', { eventCard: c.instanceId });
+  check('2/2 with 3 energy becomes 5/5', effectivePower(c, t.game.cardDefinitions[c.definitionId], t.game) === 5, String(effectivePower(c, t.game.cardDefinitions[c.definitionId], t.game)));
+}
+
+section('Collective Defiance: the chosen player discards the hand and draws that many');
+{
+  const t = base();
+  for (let i = 0; i < 3; i++) mk(t, 1, 'hand', SC(`Card${i}`, 'Instant'));
+  const h1 = hand(t, 1), h0 = hand(t, 0), gy = t.P(1).deck.graveyard.length;
+  const r = comp('Target player discards all the cards in their hand, then draws that many cards.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, player0: t.P(1).playerId });
+  check('the target player has the same number of cards', hand(t, 1) === h1, `${h1} -> ${hand(t, 1)}`);
+  check('they discarded their old hand', t.P(1).deck.graveyard.length === gy + h1);
+  check('the caster is untouched', hand(t, 0) === h0);
+}
+
+section("Commander's Insight");
+{
+  const t = base();
+  t.P(1).commanders = [{ castCount: 2 }, { castCount: 1 }];
+  const h = hand(t, 1);
+  const r = comp("Target player draws X cards plus an additional card for each time they've cast a commander from the command zone this game.");
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, player0: t.P(1).playerId, X: 2 });
+  check('X=2 plus 3 commander casts draws 5 for the target player', hand(t, 1) === h + 5, `${h} -> ${hand(t, 1)}`);
+  const t2 = base(), h2 = hand(t2, 0);
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, player0: t2.P(0).playerId, X: 1 });
+  check('no commander casts: just X', hand(t2, 0) === h2 + 1);
+}
+
+section('Salvation Swan: flickers a creature back at the end step with a flying counter');
+{
+  const t = base(), c = bear(t, 0);
+  const r = comp("Exile up to one target creature you control without flying. Return it to the battlefield under its owner's control with a flying counter on it at the beginning of the next end step.");
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: c.instanceId, onEvent: ev(t) });
+  check('exiled now', t.P(0).deck.exile.some(x => x.instanceId === c.instanceId) && !t.P(0).deck.battlefield.some(x => x.instanceId === c.instanceId));
+  queueTriggers(t.game, { type: 'end-step', playerId: t.P(0).playerId, controllerId: t.P(0).playerId });
+  resolveAll(t);
+  const back = t.P(0).deck.battlefield.find(x => x.instanceId === c.instanceId);
+  check('back on the battlefield', !!back);
+  check('with a flying counter', Number(back?.counters?.flying || 0) === 1, JSON.stringify(back?.counters));
+  const t2 = base();
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, onEvent: ev(t2) });
+  check('"up to one": choosing nothing does nothing', (t2.game.delayedTriggers || []).length === 0);
+}
+
+section("Angel's Trumpet: taps the creatures that did not attack, damage = number tapped");
+{
+  const t = base();
+  const a = bear(t, 1), b = bear(t, 1), c = bear(t, 1); c.tapped = true; a.attackedTurn = t.game.turnNumber;
+  const life = t.P(1).life;
+  const r = comp("Tap all untapped creatures that player controls that didn't attack this turn. This artifact deals damage to the player equal to the number of creatures tapped this way.");
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventPlayer: t.P(1).playerId, onEvent: ev(t) });
+  check('the one idle untapped creature is tapped, the attacker is not', b.tapped && !a.tapped);
+  check('1 damage (the already tapped one does not count)', t.P(1).life === life - 1, `${life} -> ${t.P(1).life}`);
+}
+
+section('Dain Ironfoot: only equipped attacking creatures');
+{
+  const t = base();
+  const a = bear(t, 0), b = bear(t, 0), c = bear(t, 0);
+  const eq = mk(t, 0, 'battlefield', SC('Axe', 'Artifact — Equipment')); eq.attachedTo = a.instanceId;
+  a.attacking = t.P(1).playerId; b.attacking = t.P(1).playerId;
+  run(t, 'Each equipped attacking creature gains double strike until end of turn.');
+  const ds = x => (x.temporaryEffects || []).some(e => e.kind === 'keyword' && e.keyword === 'double strike');
+  check('equipped attacker gets it', ds(a));
+  check('unequipped attacker and non-attacker do not', !ds(b) && !ds(c));
+}
+
+section('The Motherlode: energy for the nonbasic lands that player controls');
+{
+  const t = base();
+  mk(t, 1, 'battlefield', SC('Cave', 'Land')); mk(t, 1, 'battlefield', SC('Forest', 'Basic Land — Forest')); mk(t, 1, 'battlefield', SC('Shrine', 'Land — Shrine'));
+  run(t, 'Choose target opponent. You get an amount of {E} equal to the number of nonbasic lands that player controls.', { player0: t.P(1).playerId });
+  check('2 nonbasic lands give 2 energy', Number(t.P(0).counters?.energy || 0) === 2, JSON.stringify(t.P(0).counters));
+}
+
+section('Ill-Timed Explosion: damage equals the greatest mana value discarded');
+{
+  const t = base();
+  const big = mk(t, 0, 'hand', SC('Big', 'Sorcery', '', { cmc: 5 })), small = mk(t, 0, 'hand', SC('Small', 'Sorcery', '', { cmc: 2 }));
+  const v = bear(t, 1, 2, 4, 'Wall'), w = bear(t, 1, 2, 6, 'Big Wall');
+  const r = comp('Draw two cards. Then you may discard two cards. When you do, Ill-Timed Explosion deals X damage to each creature, where X is the greatest mana value among cards discarded this way.', 'Ill-Timed Explosion');
+  const pick = [big.instanceId, small.instanceId];
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, mayDo1: true, discardCards0: pick, onEvent: ev(t) });
+  check('the 4 toughness creature has 5 damage marked, so it is dead', !t.P(1).deck.battlefield.some(x => x.instanceId === v.instanceId) || Number(v.damageMarked || 0) >= 5, String(v.damageMarked));
+  check('the 6 toughness creature survives with 5 marked', Number(w.damageMarked || 0) === 5, String(w.damageMarked));
+  const t2 = base(); const x = bear(t2, 1, 2, 4);
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, mayDo1: false, onEvent: ev(t2) });
+  check('declining the discard: no damage', Number(x.damageMarked || 0) === 0);
+}
+
+section('Subira / Flitterwing Nuisance: draws once per creature that connects');
+{
+  const t = base();
+  const small = bear(t, 0, 2, 2, 'Small'), big = bear(t, 0, 4, 4, 'Big');
+  run(t, 'Until end of turn, whenever a creature you control with power 2 or less deals combat damage to a player, draw a card.', {}, 'Subira');
+  const h0 = hand(t);
+  const dmg = (c, p) => queueTriggers(t.game, { type: 'combat-damage-player', sourceId: c.instanceId, definitionId: c.definitionId, controllerId: t.P(0).playerId, playerId: t.P(1).playerId, amount: p, power: p });
+  dmg(big, 4); resolveAll(t);
+  check('a power 4 creature does not draw', hand(t) === h0);
+  dmg(small, 2); resolveAll(t);
+  check('a power 2 creature draws', hand(t) === h0 + 1, `${h0} -> ${hand(t)}`);
+  dmg(small, 2); resolveAll(t);
+  check('and again for each hit this turn', hand(t) === h0 + 2);
+  queueTriggers(t.game, { type: 'combat-damage-player', sourceId: bear(t, 1).instanceId, controllerId: t.P(1).playerId, playerId: t.P(0).playerId, amount: 2, power: 2 }); resolveAll(t);
+  check('an opponent\'s creature does not', hand(t) === h0 + 2);
+}
+{
+  const t = base();
+  const c = bear(t, 0, 3, 3), pw = mk(t, 1, 'battlefield', SC('Walker', 'Legendary Planeswalker — Test'));
+  run(t, 'Whenever a creature you control deals combat damage to a player or planeswalker this turn, draw a card.', {}, 'Flitterwing Nuisance');
+  const h0 = hand(t);
+  queueTriggers(t.game, { type: 'combat-damage-creature', sourceId: c.instanceId, controllerId: t.P(0).playerId, targetId: pw.instanceId, amount: 3, power: 3 }); resolveAll(t);
+  check('damage to a planeswalker draws', hand(t) === h0 + 1, `${h0} -> ${hand(t)}`);
+  const other = bear(t, 1);
+  queueTriggers(t.game, { type: 'combat-damage-creature', sourceId: c.instanceId, controllerId: t.P(0).playerId, targetId: other.instanceId, amount: 3, power: 3 }); resolveAll(t);
+  check('damage to a creature does not', hand(t) === h0 + 1);
+  queueTriggers(t.game, { type: 'combat-damage-player', sourceId: c.instanceId, controllerId: t.P(0).playerId, playerId: t.P(1).playerId, amount: 3, power: 3 }); resolveAll(t);
+  check('damage to a player draws', hand(t) === h0 + 2);
+}
+
+section('Sting: hone counters add +1/+0 to the equipped creature');
+{
+  const t = base();
+  const c = bear(t, 0, 2, 2), sting = mk(t, 0, 'battlefield', SC("Sting, Bilbo's Sword", 'Legendary Artifact — Equipment'));
+  bear(t, 1); bear(t, 1);
+  run(t, 'Put a hone counter on Sting for each creature target opponent controls. Attach Sting to up to one target creature you control.', { sourceId: sting.instanceId, player31: t.P(1).playerId, target0: c.instanceId }, "Sting, Bilbo's Sword");
+  check('two hone counters', Number(sting.counters?.hone || 0) === 2, JSON.stringify(sting.counters));
+  check('equipped creature is 4/2', effectivePower(c, t.game.cardDefinitions[c.definitionId], t.game) === 4);
+}
+
+section('cards read as automatic');
+const auto = (name, type, text, x = {}) => analyzeDefinitionSupport(scryfallToDefinition(SC(name, type, text, x))).fullyAutomated;
+check('Collective Defiance mode text compiles', comp('Target player discards all the cards in their hand, then draws that many cards.').supported);
+done();
