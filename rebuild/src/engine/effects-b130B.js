@@ -27,7 +27,7 @@ export function compileB130B(c) {
   const words = m[5].trim().split(/\s+/);
   const types = [], subs = [];
   for (const w of words) {
-    if (COLOR_WORDS.test(w)) continue;
+    if (COLOR_WORDS.test(w) || (/^and$/i.test(w) && /\b(?:white|blue|black|red|green)\b/i.test(m[5]))) continue;   // b136C: "blue and red" (Pink Horror)
     if (CARD_TYPES.test(w)) types.push(w[0].toUpperCase() + w.slice(1).toLowerCase());
     else if (/^[A-Z][a-z]+$/.test(w) && w !== 'Legendary' && w !== 'Snow') subs.push(w);
     else return null;
