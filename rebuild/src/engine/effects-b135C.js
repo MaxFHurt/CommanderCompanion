@@ -14,8 +14,13 @@
 //  - "Gain control of all creatures target opponent controls." (Ashiok, Sculptor of Fears): the b134C artifact reader with the creature filter
 //  - "Count the number of cards in your library. Your life total becomes that number." (Invincible Hymn)
 //  - "creatures you control gain flying until end of turn if a creature card in your graveyard has flying. The same is true for first strike, … vigilance." (Bleeding Effect)
+//  - "Each opponent creates X minus one 2/2 … tokens." (Eiganjo Uprising)
+//  - "Each player who controls the most creatures investigates. Then destroy all creatures." (No Witnesses)
+//  - "If no colored mana was spent to cast it, counter that spell." (Void Mirror)
+//  - "Structural Assault deals damage to each creature equal to the number of artifacts that were put into graveyards from the battlefield this turn."
+//  - Void (Tragic Trajectory, Plasma Bolt, Insatiable Skittermaw …): "a nonland permanent left the battlefield this turn or a spell was warped this turn". Warp is not in the engine, so only the first half can hold.
 //  - "Sacrifice two Foods." (Giant Opportunity): a number of artifact tokens of one subtype.
-import { locateCardInGame, definitionFor, moveCard } from './effects.js';
+import { locateCardInGame, definitionFor, moveCard, catalogHelpers } from './effects.js';
 import { normalizeSelfB113 } from './effects-b113.js';
 import { effectiveToughness, cardHasKeyword } from './combat.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -28,10 +33,11 @@ const mvOf = d => Number(d?.manaValue ?? d?.cmc ?? 0) || 0;
 const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const SUBS = 'Food|Clue|Treasure|Blood|Map|Powerstone|Gold|Junk|Shard|Incubator';
 
-export const QUICK_B135C = /^return to your hand all (?:creature )?cards in your graveyard that (?:were put there from anywhere this turn|you cycled or discarded this turn)$|^double the toughness of each creature you control until end of turn$|^destroy target [a-z]+\. .+ gets \+x\/\+0 until end of turn, where x is that [a-z]+'s mana value$|^the next (?:instant or sorcery |creature |noncreature )?spell you cast this turn costs \{\d+\} less to cast(?:, where x is .+)?$|^the next instant or sorcery spell you cast this turn costs \{x\} less|^prevent all damage that would be dealt to you and creatures you control this turn by creatures$|^exile all other spells and counter all abilities$|^put \w+ [+\-\d\/a-z]+ counters on each [a-z ]+ you control and \w+ loyalty counters on each other planeswalker you control$|^.{1,40}? deals \d+ damage to each creature and each non-bolas planeswalker$|^sacrifice (?:two|three|four) (?:foods|clues|treasures)$/i;
+export const QUICK_B135C = /^return to your hand all (?:creature )?cards in your graveyard that (?:were put there from anywhere this turn|you cycled or discarded this turn)$|^double the toughness of each creature you control until end of turn$|^destroy target [a-z]+\. .+ gets \+x\/\+0 until end of turn, where x is that [a-z]+'s mana value$|^the next (?:instant or sorcery |creature |noncreature )?spell you cast this turn costs \{\d+\} less to cast(?:, where x is .+)?$|^the next instant or sorcery spell you cast this turn costs \{x\} less|^prevent all damage that would be dealt to you and creatures you control this turn by creatures$|^exile all other spells and counter all abilities$|^if no colored mana was spent to cast (?:it|that spell), counter that spell$|^.{1,40}? deals damage to each creature equal to the number of artifacts that were put into graveyards from the battlefield this turn$|^each opponent creates x minus one |^each player who controls the most creatures investigates$|^put \w+ [+\-\d\/a-z]+ counters on each [a-z ]+ you control and \w+ loyalty counters on each other planeswalker you control$|^.{1,40}? deals \d+ damage to each creature and each non-bolas planeswalker$|^sacrifice (?:two|three|four) (?:foods|clues|treasures)$/i;
 
 /** Tally of what went to a graveyard this turn (called from triggers.js for every event): game.b135C = { turn, gy: {cardId: {from, discarded}} } */
 export function tallyB135C(game, event) {
+  tallyLeft(game, event);
   const type = event?.type;
   if (type !== 'zone-change' && type !== 'discard' && type !== 'cycled') return;
   if (type === 'zone-change' && event.to !== 'graveyard') return;
@@ -42,10 +48,26 @@ export function tallyB135C(game, event) {
   if (type === 'zone-change') row.from = event.from || null;
   else { row.discarded = true; if (!row.from) row.from = 'hand'; }
 }
+function tallyLeft(game, event) {
+  if (event?.type !== 'zone-change' || event.from !== 'battlefield') return;
+  if (/\bLand\b/.test(String(event.typeLine || '').split('—')[0])) return;
+  const turn = Number(game.turnNumber || 0);
+  if (!game.b135C || game.b135C.turn !== turn) game.b135C = { turn, gy: {} };
+  game.b135C.left = true;
+}
+
+/** Void: a nonland permanent left the battlefield this turn (or a spell was warped: warp is not in the engine). */
+export function parseConditionB135C(t) {
+  return /^a nonland permanent left the battlefield this turn or a spell was warped this turn$/i.test(String(t || '').trim().replace(/\.$/, '')) ? { test: 'b135C-void', iv: true } : null;
+}
+export function conditionHoldsB135C(game, controllerId, effect, bindings) {
+  if (effect.test !== 'b135C-void') return undefined;
+  return game.b135C?.turn === Number(game.turnNumber || 0) && !!game.b135C.left;
+}
 
 /** Rewrites to wordings the "milled this way" counts (effects-b114.js) already read. */
 export function rewriteB135C(text) {
-  let t = String(text || '');
+  let t = String(text || '').replace(/(^|[.\n]\s*)Void — /g, '$1');   // an ability word
   t = t.replace(/\b(mills? [a-z0-9]+ cards?), then (you draw an? cards? for each [a-z ]+? cards?) put into (?:their|your) graveyard this way\b/i, (_, a, b) => `${a}. ${b[0].toUpperCase()}${b.slice(1)} milled this way`);   // Patient Rebuilding
   t = t.replace(/\b(Mill [a-z0-9]+ cards?\.) For each ([a-z ]+? cards?) milled this way, (create .+?)(\.|$)/i, (_, a, b, c, d) => `${a} ${c[0].toUpperCase()}${c.slice(1)} for each ${b} milled this way${d}`);   // Necron Monolith
   return t;
@@ -79,6 +101,22 @@ export function compileB135C(c, compileFn, sourceName = 'This card') {
     const n = NUM[m[1].toLowerCase()], sub = m[2][0].toUpperCase() + m[2].slice(1).toLowerCase(), bind = 'cards0', filter = `permanent|subtype:${sub}`;
     return { effects: [{ kind: 'sacrifice-many', scope: 'you', amount: n, filter, bind }], requirements: [{ kind: 'card-selection', bind, scope: 'you', filter, amount: n, label: `Choose ${n === 2 ? 'two' : n === 3 ? 'three' : 'four'} ${sub}s to sacrifice` }] };
   }
+  // Eiganjo Uprising: X minus one tokens each (never below 0).
+  if (compileFn && (m = t.match(/^each opponent creates X minus one (.+)$/i))) {
+    const r = compileFn(`Each opponent creates X ${m[1]}.`, { sourceName });
+    const f = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || f.kind !== 'for-each-player' || f.effects.length !== 1 || f.effects[0].kind !== 'create-token' || f.effects[0].amount !== 'X') return null;
+    return { effects: [{ ...f, effects: [{ ...f.effects[0], amount: { kind: 'b101-math', op: 'minus', a: 'X', b: 1 } }] }], requirements: r.requirements };
+  }
+  // No Witnesses (the first sentence; "Then destroy all creatures." is read on its own): everyone tied for the most creatures investigates.
+  if (/^each player who controls the most creatures investigates$/i.test(t))
+    return { effects: [{ kind: 'b135C-most-creatures-clue' }], requirements: [] };
+  // Void Mirror
+  if (/^if no colored mana was spent to cast (?:it|that spell), counter that spell$/i.test(t))
+    return { effects: [{ kind: 'b135C-counter-no-colored' }], requirements: [] };
+  // Structural Assault
+  if ((m = t.match(/^(.{1,40}?) deals damage to each creature equal to the number of artifacts that were put into graveyards from the battlefield this turn$/i)) && (m[1] === sourceName || normalizeSelfB113(m[1]) === 'SELFNAME'))
+    return { effects: [{ kind: 'b135C-artifacts-died-damage', sourceName }], requirements: [] };
   // Kaza: one-shot cost reduction for the next spell of a kind. X = a fixed number, or the number of <subtype> permanents you control.
   if ((m = t.match(/^the next (instant or sorcery|creature|noncreature) spell you cast this turn costs \{(\d+|x)\} less to cast(?:, where x is the number of ([a-z]+)s you control(?: as this ability resolves)?)?$/i))) {
     const x = m[2].toLowerCase() === 'x';
@@ -267,6 +305,27 @@ export function applyB135C(game, controllerId, effect, bindings, notes, emit, ap
         for (const c of mine) c.temporaryEffects = [...(c.temporaryEffects || []), { kind: 'keyword', keyword: kw.replace(/\b\w/g, x => x.toUpperCase()), enabled: true, expires: 'cleanup' }];
       }
       notes.push(given.length ? `Your creatures gain ${given.join(', ')} until end of turn.` : 'No creature card in your graveyard has any of those keywords.');
+      return true;
+    }
+    case 'b135C-most-creatures-clue': {
+      const live = (game.players || []).filter(p => !p.eliminated);
+      const count = p => (p.deck?.battlefield || []).filter(c => isCreature(definitionFor(game, c))).length;
+      const most = Math.max(0, ...live.map(count));
+      for (const p of live.filter(q => count(q) === most)) notes.push(...catalogHelpers.applyEffectsUnsafe(game, p.playerId, [{ kind: 'create-token', amount: 1, name: 'Clue', typeLine: 'Token Artifact — Clue', oracleText: '{2}, Sacrifice this artifact: Draw a card.' }], bindings));
+      return true;
+    }
+    case 'b135C-counter-no-colored': {
+      const obj = (game.stack || []).find(x => x.id === bindings.eventStackId);
+      if (!obj) { notes.push('That spell is no longer on the stack.'); return true; }
+      if ((obj.colorsSpent || []).length) { notes.push('Colored mana was spent to cast it: it is not countered.'); return true; }
+      notes.push(...applyFx([{ kind: 'counter-event-spell' }]));
+      return true;
+    }
+    case 'b135C-artifacts-died-damage': {
+      const T = game.b114Tally?.turn === Number(game.turnNumber || 0) ? game.b114Tally : {};
+      const n = (T.toGraveyard || []).filter(r => r.from === 'battlefield' && /\bArtifact\b/.test(String(r.typeLine || '').split('—')[0])).length;
+      notes.push(`${n} artifact${n === 1 ? ' was' : 's were'} put into graveyards from the battlefield this turn.`);
+      if (n > 0) notes.push(...applyFx([{ kind: 'damage-each', amount: n, filter: 'creature', creatures: 'all', players: null, sourceName: effect.sourceName }]));
       return true;
     }
     case 'b135C-multi-damage': {

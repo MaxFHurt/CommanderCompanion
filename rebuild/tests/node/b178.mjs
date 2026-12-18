@@ -301,4 +301,67 @@ section('Bleeding Effect: creatures gain each keyword a creature card in my grav
   check('flying only (not the instant\'s lifelink, not their trample)', has(bear, 'flying') && !has(bear, 'lifelink') && !has(bear, 'trample'), JSON.stringify(bear.temporaryEffects));
   check("an opponent's creature gains nothing", !(foe.temporaryEffects || []).length);
 }
+
+section('No Witnesses / Eiganjo Uprising');
+{
+  const r = comp('Each player who controls the most creatures investigates. Then destroy all creatures.', 'No Witnesses');
+  check('No Witnesses reads', r.supported && r.effects[0].kind === 'b135C-most-creatures-clue', JSON.stringify(r));
+  const t = base(); mk(t, 0, 'battlefield', CRE('A')); mk(t, 0, 'battlefield', CRE('B')); mk(t, 1, 'battlefield', CRE('C'));
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, onEvent: e => queueTriggers(t.game, e) });
+  const clues = i => t.P(i).deck.battlefield.filter(c => /Clue/.test(def(t, c)?.typeLine || '')).length;
+  check('only the player with the most creatures gets a Clue', clues(0) === 1 && clues(1) === 0, `${clues(0)} ${clues(1)}`);
+  check('then every creature is destroyed', !t.game.players.some(p => p.deck.battlefield.some(c => /\bCreature\b/.test(def(t, c)?.typeLine || '') && !/Clue/.test(def(t, c)?.typeLine || ''))));
+  const t2 = base(); mk(t2, 0, 'battlefield', CRE('A')); mk(t2, 1, 'battlefield', CRE('B'));
+  applyEffects(t2.game, PID(t2, 0), r.effects.slice(0, 1), { sourceId: null });
+  const cl2 = i => t2.P(i).deck.battlefield.filter(c => /Clue/.test(def(t2, c)?.typeLine || '')).length;
+  check('a tie: both investigate', cl2(0) === 1 && cl2(1) === 1);
+}
+{
+  const r = comp('Each opponent creates X minus one 2/2 white Samurai creature tokens with vigilance.', 'Eiganjo Uprising');
+  check('reads', r.supported, JSON.stringify(r));
+  const run3 = x => { const t = base(); applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, X: x, x }); return t.P(1).deck.battlefield.filter(c => c.token).length; };
+  check('X = 3: two tokens for the opponent', run3(3) === 2, String(run3(3)));
+  check('X = 0: none (never below zero)', run3(0) === 0, String(run3(0)));
+}
+
+section('Void Mirror / Structural Assault');
+{
+  const r = comp('If no colored mana was spent to cast it, counter that spell.', 'Void Mirror');
+  check('Void Mirror reads', r.supported && r.effects[0].kind === 'b135C-counter-no-colored', JSON.stringify(r));
+  for (const [colors, countered] of [[[], true], [['R'], false]]) {
+    const t = base(); const sp = mk(t, 1, 'hand', SC('Spell', 'Sorcery')); t.P(1).deck.hand.splice(t.P(1).deck.hand.indexOf(sp), 1); sp.zone = 'stack';
+    t.game.stack = [{ id: 'sp1', kind: 'spell', card: sp, controllerId: PID(t, 1), colorsSpent: colors, label: 'Spell' }];
+    applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, eventStackId: 'sp1' });
+    check(`colors spent ${JSON.stringify(colors)}: ${countered ? 'countered' : 'stays on the stack'}`, countered ? inZone(t, 1, 'graveyard', sp) && !t.game.stack.length : t.game.stack.length === 1);
+  }
+}
+{
+  const r = comp('Structural Assault deals damage to each creature equal to the number of artifacts that were put into graveyards from the battlefield this turn.', 'Structural Assault');
+  check('Structural Assault reads', r.supported, JSON.stringify(r));
+  const t = base(); const a1 = mk(t, 0, 'battlefield', SC('Rock', 'Artifact')), a2 = mk(t, 1, 'battlefield', SC('Gem', 'Artifact Creature — Golem', '', { p: 1, t: 1 })), c = mk(t, 0, 'battlefield', CRE('Bear', 2, 4)), c2 = mk(t, 1, 'battlefield', CRE('Cub', 2, 2));
+  run(t, 'Destroy target artifact.', { target0: a1.instanceId }); run(t, 'Destroy target creature.', { target0: a2.instanceId });
+  run(t, 'Structural Assault deals damage to each creature equal to the number of artifacts that were put into graveyards from the battlefield this turn.', {}, 'Structural Assault');
+  check('two artifacts died: 2 damage to each creature (the cub dies, the bear survives)', inZone(t, 1, 'graveyard', c2) && inZone(t, 0, 'battlefield', c) && c.damageMarked === 2, `${c.damageMarked}`);
+  const t2 = base(); const c3 = mk(t2, 0, 'battlefield', CRE('Bear', 2, 2));
+  run(t2, 'Structural Assault deals damage to each creature equal to the number of artifacts that were put into graveyards from the battlefield this turn.', {}, 'Structural Assault');
+  check('none died: no damage', !c3.damageMarked);
+}
+
+section('Void: a nonland permanent left the battlefield this turn');
+{
+  const txt = 'Target creature gets -2/-2 until end of turn. Void — That creature gets -10/-10 until end of turn instead if a nonland permanent left the battlefield this turn or a spell was warped this turn.';
+  const r = comp(txt, 'Tragic Trajectory');
+  check('reads', r.supported, JSON.stringify(r));
+  const go = (leaver) => {
+    const t = base(); const big = mk(t, 1, 'battlefield', CRE('Big', 5, 5));
+    if (leaver) { const x = mk(t, 0, 'battlefield', leaver); run(t, x.definitionId && /Land/.test(def(t, x).typeLine) ? 'Return target land to its owner\'s hand.' : 'Destroy target permanent.', { target0: x.instanceId }); }
+    applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, target0: big.instanceId, [r.requirements[0].bind]: big.instanceId });
+    return inZone(t, 1, 'graveyard', big) ? 'dead' : effectiveToughness(big, def(t, big), t.game);
+  };
+  check('nothing left: -2/-2 (toughness 3)', go(null) === 3, String(go(null)));
+  check('an artifact was destroyed: -10/-10 (the 5/5 dies)', go(SC('Rock', 'Artifact')) === 'dead', String(go(SC('Rock', 'Artifact'))));
+  check('only a land left: still -2/-2', go(SC('Forest', 'Basic Land — Forest')) === 3, String(go(SC('Forest', 'Basic Land — Forest'))));
+  const c = comp('If a nonland permanent left the battlefield this turn or a spell was warped this turn, put a +1/+1 counter on this creature.', 'Insatiable Skittermaw');
+  check('the trigger body reads too', c.supported, JSON.stringify(c.unsupported));
+}
 done();
