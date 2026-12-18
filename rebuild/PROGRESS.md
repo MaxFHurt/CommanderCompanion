@@ -5,7 +5,11 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.12 live (18 Dec, build 1.0.0-rebuild.141, Deck Builder 243)
 
+Card batches 19-24 (claude/project-thread-049nky 0c98987, **26,421 automatic**, picked by popularity) on 1.0.11, midnight ET
+release. Tests (cloud): node suites all pass (b158-b175 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34
+(as since 1.0.2), devices_ui 704/704, gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring.
 
 ## Card rules long tail, Phase 14 batch 24 (18 Dec, branch claude/project-thread-049nky, not live)
 
@@ -648,7 +652,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 26,421 of 32,309 (about 82%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 24, branch, not live; live 1.0.11 has 26,088). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 26,421 of 32,309 (about 82%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 24, live in 1.0.12). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

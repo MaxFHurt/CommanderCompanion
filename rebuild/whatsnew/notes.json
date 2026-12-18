@@ -2,6 +2,17 @@
   "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
   "notes": [
     {
+      "id": "1.0.0-rebuild.141",
+      "version": "1.0.12",
+      "date": "2026-12-18",
+      "items": [
+        "About 330 more popular cards now play their rules automatically (26,421 in all), including Skyclave Apparition, Steel Hellkite, Tergrid, Meren, Goblin Guide and Temur Battle Rage.",
+        "\"Exile target player's graveyard\" works again: Bojuka Bog, Tormod's Crypt, Nihil Spellbomb, Rakdos Charm and others now ask for a player and exile that graveyard.",
+        "Cards that turn into creatures, like Tezzeret, Agent of Bolas, Mimic and Karn, Silver Golem, now get the right power and toughness instead of 0/0, and about 20 Equipment no longer attach to themselves.",
+        "Tokens now trigger their own \"dies\" and \"leaves the battlefield\" abilities, and permanents cast with X remember it for their enter abilities."
+      ]
+    },
+    {
       "id": "1.0.0-rebuild.140",
       "version": "1.0.11",
       "date": "2026-12-17",
