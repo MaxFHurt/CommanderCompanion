@@ -273,7 +273,12 @@ function generalMatch(game, row, t, event) {
       return undefined;
     case 'leaves-battlefield':
       if ((m = t.match(/^(?:When|Whenever) (.+?) (?:leaves|leave) the battlefield/i))) return subjectEvent(game, row, m[1], event);
-      if ((m = t.match(/^(?:When|Whenever) (.+?) (?:enters or )?(?:is|are) put into (?:a|your|an opponent'?s|its owner'?s) graveyard from the battlefield/i)))
+      if ((m = t.match(/^(?:When|Whenever) (.+?) (?:enters or )?(?:is|are) put into (?:a|your|an opponent'?s|its owner'?s) graveyard from the battlefield/i))) {
+        // b136A: "into YOUR graveyard" / "an opponent's graveyard": the card's owner (Mortuary); it used to ignore whose graveyard
+        const whose = (t.match(/ put into (your|an opponent'?s) graveyard from the battlefield/i) || [])[1];
+        if (whose && event.ownerId && (/^your$/i.test(whose) ? event.ownerId !== row.player.playerId : event.ownerId === row.player.playerId)) return false;
+      }
+      if (m)
         return event.destination === 'graveyard' ? subjectEvent(game, row, m[1].replace(/^.+? dies or /i, ''), event) : false;
       if ((m = t.match(/^(?:When|Whenever) (.+?) dies or is put into exile/i)))
         return event.destination === 'exile' ? subjectEvent(game, row, m[1], event) : undefined;

@@ -163,6 +163,80 @@ section('Goblin Kaboomist: the Land Mine token, then the coin flip');
   check('a won flip deals no damage and a lost flip deals 2 to the Goblin (or it died)', sawWin || sawLoss);
 }
 
+section('Besmirch, Mogg Infestation, Retrofitted Transmogrant');
+{
+  const r = comp('Until end of turn, gain control of target creature and it gains haste. Untap and goad that creature.');
+  check('Besmirch: control lasts only until end of turn', r.supported && r.effects[0].kind === 'gain-control' && r.effects[0].untilEndOfTurn === true && r.effects.some(e => e.kind === 'goad') && r.effects.some(e => e.kind === 'untap'), JSON.stringify(r.effects));
+  const r2 = comp('Until end of turn, gain control of target creature and it gains haste.');
+  check('the same sentence alone: no untap or goad added, control still temporary', r2.effects.length === 2 && r2.effects[0].untilEndOfTurn === true, JSON.stringify(r2.effects));
+  const t = base(); const foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Ox', '', { p: 2, t: 2 })); foe.tapped = true;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: foe.instanceId });
+  check('Besmirch: I control it, it is untapped, goaded, hasty', t.P(0).deck.battlefield.some(c => c.instanceId === foe.instanceId) && !foe.tapped && JSON.stringify(foe).includes('goad') );
+}
+{
+  const txt = 'Destroy all creatures target player controls. For each creature that died this way, that player creates two 1/1 red Goblin creature tokens.';
+  const r = comp(txt);
+  check('Mogg Infestation compiles', r.supported && r.effects.length === 3, JSON.stringify(r.effects.map(e => e.kind)));
+  const t = base();
+  for (const n of ['A', 'B', 'C']) mk(t, 1, 'battlefield', SC(n, 'Creature — Ox', '', { p: 1, t: 1 }));
+  mk(t, 1, 'battlefield', SC('Rock', 'Artifact')); const mineBefore = t.P(0).deck.battlefield.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: t.P(1).playerId });
+  const goblins = t.P(1).deck.battlefield.filter(c => c.token && /Goblin/.test(c.name || t.game.cardDefinitions[c.definitionId]?.name || ''));
+  check('three creatures destroyed: six Goblins for that player', goblins.length === 6, String(goblins.length));
+  check('the artifact stays and I get nothing', t.P(1).deck.battlefield.some(c => (c.name || t.game.cardDefinitions[c.definitionId]?.name) === 'Rock') && t.P(0).deck.battlefield.length === mineBefore);
+  const t2 = base(); const b = t2.P(1).deck.battlefield.length;
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: t2.P(1).playerId });
+  check('no creatures: no Goblins', t2.P(1).deck.battlefield.length === b);
+}
+{
+  const r = comp('Return this card from your graveyard to the battlefield tapped with two +1/+1 counters on it.');
+  check('Transmogrant compiles', r.supported && r.effects[0].kind === 'b136A-return-self-counters');
+  const t = base(); const c = mk(t, 0, 'graveyard', SC('Retrofitted Transmogrant', 'Artifact Creature — Zombie', '', { p: 0, t: 0 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: c.instanceId });
+  const on = t.P(0).deck.battlefield.find(x => x.instanceId === c.instanceId);
+  check('it returns tapped with two +1/+1 counters', !!on && on.tapped && on.counters['+1/+1'] === 2);
+  const t2 = base(); const c2 = mk(t2, 0, 'hand', SC('Elsewhere', 'Artifact Creature — Zombie', '', { p: 0, t: 0 }));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: c2.instanceId });
+  check('not in the graveyard: nothing happens', !t2.P(0).deck.battlefield.some(x => x.instanceId === c2.instanceId));
+}
+
+section('Monkey Cage, Mortuary, Fruit of the First Tree (through the real events)');
+{ // fire a card's trigger from the events a move emits and play its effect text with the engine's own bindings
+  const fire = (t, evs, srcId, effText, extra = {}) => {
+    const hits = evs.flatMap(e => collectTriggers(t.game, e)).filter(x => x.sourceId === srcId);
+    for (const h of hits) { const r = comp(effText); applyEffects(t.game, t.P(0).playerId, r.effects, { ...triggerBindings(t.game, h), ...extra }); }
+    return hits.length;
+  };
+  const cageText = "When a creature enters, sacrifice this artifact and create X 2/2 green Monkey creature tokens, where X is that creature's mana value.";
+  const r = comp("Sacrifice this artifact and create X 2/2 green Monkey creature tokens, where X is that creature's mana value.");
+  check('Monkey Cage compiles', r.supported && r.effects[0].kind === 'b136A-sac-tokens-event-mv', JSON.stringify(r.effects));
+  const t = base();
+  const cage = mk(t, 0, 'battlefield', SC('Monkey Cage', 'Artifact', cageText));
+  const big = mk(t, 1, 'hand', SC('Big Ox', 'Creature — Ox', '', { p: 4, t: 4, cmc: 4 }));
+  const evs = []; moveCard(t.game, big.instanceId, 'battlefield', { controllerId: t.P(1).playerId, onEvent: e => evs.push(e) });
+  const n = fire(t, evs, cage.instanceId, "Sacrifice this artifact and create X 2/2 green Monkey creature tokens, where X is that creature's mana value.");
+  const monkeys = t.P(0).deck.battlefield.filter(c => c.token && /Monkey/.test(c.name || t.game.cardDefinitions[c.definitionId]?.name || ''));
+  check('an opponent\'s mana value 4 creature enters: the Cage is sacrificed and I get four Monkeys', n === 1 && monkeys.length === 4 && !t.P(0).deck.battlefield.some(c => c.instanceId === cage.instanceId), `${n} ${monkeys.length}`);
+  const morText = 'Whenever a creature is put into your graveyard from the battlefield, put that card on top of your library.';
+  const t2 = base();
+  const mor = mk(t2, 0, 'battlefield', SC('Mortuary', 'Enchantment', morText));
+  const mine = mk(t2, 0, 'battlefield', SC('Mine', 'Creature — Ox', '', { p: 1, t: 1 })), theirs = mk(t2, 1, 'battlefield', SC('Theirs', 'Creature — Ox', '', { p: 1, t: 1 }));
+  const e2 = []; moveCard(t2.game, mine.instanceId, 'graveyard', { onEvent: e => e2.push(e) });
+  fire(t2, e2, mor.instanceId, 'Put that card on top of your library.');
+  check('my creature dies: it is on top of my library, not in the graveyard', t2.P(0).deck.remainingLibrary[0]?.instanceId === mine.instanceId && !t2.P(0).deck.graveyard.some(c => c.instanceId === mine.instanceId));
+  const e3 = []; moveCard(t2.game, theirs.instanceId, 'graveyard', { onEvent: e => e3.push(e) });
+  const n3 = fire(t2, e3, mor.instanceId, 'Put that card on top of your library.');
+  check('their creature dying does not trigger it', n3 === 0 && t2.P(1).deck.graveyard.some(c => c.instanceId === theirs.instanceId));
+  const fruitText = 'Enchant creature\nWhen enchanted creature dies, you gain X life and draw X cards, where X is its toughness.';
+  const t3 = base();
+  const host = mk(t3, 0, 'battlefield', SC('Host', 'Creature — Ox', '', { p: 1, t: 3 }));
+  const fr = mk(t3, 0, 'battlefield', SC('Fruit of the First Tree', 'Enchantment — Aura', fruitText)); fr.attachedTo = host.instanceId;
+  const life = t3.P(0).life, hand = t3.P(0).deck.hand.length;
+  const e4 = []; moveCard(t3.game, host.instanceId, 'graveyard', { onEvent: e => e4.push(e) });
+  const n4 = fire(t3, e4, fr.instanceId, 'You gain X life and draw X cards, where X is its toughness.');
+  check('the enchanted creature (toughness 3) dies: gain 3 and draw 3', n4 === 1 && t3.P(0).life === life + 3 && t3.P(0).deck.hand.length === hand + 3, `${n4} ${t3.P(0).life - life} ${t3.P(0).deck.hand.length - hand}`);
+}
+
 section('Sarulf, Realm Eater: remove all counters (optional), exile by mana value');
 {
   const txt = 'If Sarulf has one or more +1/+1 counters on it, you may remove all of them. If you do, exile each other nonland permanent with mana value less than or equal to the number of counters removed this way.';

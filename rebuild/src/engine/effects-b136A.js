@@ -6,6 +6,9 @@
 //  - "You gain 3 life and that creature fights up to one target creature you don't control." (Tolsimir): that creature = the one that entered.
 //  - "If a Pirate and a Vehicle attacked this combat, draw three cards, then discard two cards." (Fearless Swashbuckler): intervening if.
 //  - "If SELF has one or more +1/+1 counters on it, you may remove all of them. If you do, exile each other nonland permanent with mana value less than or equal to the number of counters removed this way." (Sarulf)
+//  - "Until end of turn, gain control of target creature and it gains haste. Untap and goad that creature." (Besmirch; the older reading kept control for good)
+//  - Mogg Infestation (two Goblins per creature destroyed, for that player); Retrofitted Transmogrant (return tapped with +1/+1 counters)
+//  - Monkey Cage (sacrifice + X tokens, X = mana value of the creature that entered); Mortuary (that card on top of the library); Fruit of the First Tree (toughness as it died)
 //  - 'Create a colorless artifact token named Land Mine with "...". Then flip a coin. If you lose the flip, this creature deals 2 damage to itself.' (Goblin Kaboomist)
 import { locateCardInGame, definitionFor, moveCard } from './effects.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -57,6 +60,32 @@ export function wholeB136A(text, compileFn, sourceName = 'This card') {
     return { effects: [{ kind: 'condition', test: 'b136A-src-counters', counter: '+1/+1', iv: true, skip: 2 }, { kind: 'condition', test: 'chosen', bind: 'mayB136A0', skip: 1 }, { kind: 'b136A-remove-all-exile' }],
       requirements: [{ kind: 'yes-no', bind: 'mayB136A0', label: `Remove all +1/+1 counters from ${short || 'this creature'}? If you do, exile each other nonland permanent with that mana value or less.` }], unsupported: [], supported: true };
   }
+  // Besmirch: gain control until end of turn, haste, untap, goad (the older single-sentence reading of "Until end of turn, gain control of … and it gains haste" kept the control for good).
+  if (compileFn && (m = s.match(/^until end of turn, gain control of (target creature) and it gains haste\.(?: untap and goad that creature\.)?$/i))) {
+    const r = compileFn('Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn.', { sourceName });
+    const b = r.requirements?.[0]?.bind;
+    if (!ok(r) || r.requirements.length !== 1 || r.effects.length !== 3 || r.effects[0].kind !== 'gain-control' || r.effects[0].untilEndOfTurn !== true || r.effects.some(e => e.bind !== b)) return null;
+    return { effects: [...r.effects.filter(e => e.kind !== 'untap' || /untap/i.test(s)), ...(/goad/i.test(s) ? [{ kind: 'goad', bind: b }] : [])], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Mogg Infestation: the player's creatures are destroyed; that player gets two Goblins for each one that was destroyed.
+  if (compileFn && (m = s.match(/^destroy all creatures target player controls\. for each creature that died this way, that player creates two (1\/1 red Goblin creature tokens?)\.?$/i))) {
+    const r = compileFn('Destroy all creatures target player controls. That player creates a 1/1 red Goblin creature token for each creature destroyed this way.', { sourceName });
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'zone-each' || r.effects[1].kind !== 'create-token' || r.effects[1].forPlayerBind !== r.requirements[0]?.bind || r.requirements.length !== 1) return null;
+    return { effects: [r.effects[0], r.effects[1], { ...r.effects[1] }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Retrofitted Transmogrant: back from the graveyard tapped, with counters.
+  if ((m = s.match(/^return this card from your graveyard to the battlefield tapped with (a|one|two|three|\d+) (\+1\/\+1) counters? on it\.?$/i)))
+    return { effects: [{ kind: 'b136A-return-self-counters', counter: m[2], amount: /^\d+$/.test(m[1]) ? Number(m[1]) : NUM[m[1].toLowerCase()] }], requirements: [], unsupported: [], supported: true };
+  // Monkey Cage: "sacrifice this artifact and create X … tokens, where X is that creature's mana value" (the creature that entered).
+  if (compileFn && (m = s.match(/^sacrifice this (artifact|enchantment) and (create) x ([^.]+? tokens?), where x is that creature'?s mana value\.?$/i))) {
+    const tok = compileFn(`Create a ${m[3].replace(/\btokens\b/i, 'token')}.`, { sourceName });
+    if (!ok(tok) || tok.requirements.length || tok.effects.length !== 1 || tok.effects[0].kind !== 'create-token' || tok.effects[0].forPlayerBind || Number(tok.effects[0].amount) !== 1) return null;
+    return { effects: [{ kind: 'b136A-sac-tokens-event-mv', tokenFx: tok.effects[0] }], requirements: [], unsupported: [], supported: true };
+  }
+  // Mortuary: the creature card that was just put into your graveyard goes on top of your library instead of staying there.
+  if (/^put that card on top of your library\.?$/i.test(s)) return { effects: [{ kind: 'b136A-event-to-top' }], requirements: [], unsupported: [], supported: true };
+  // Fruit of the First Tree: the toughness the creature had as it died.
+  if (/^you gain x life and draw x cards, where x is its toughness\.?$/i.test(s)) return { effects: [{ kind: 'b136A-gain-draw-last-toughness' }], requirements: [], unsupported: [], supported: true };
   // Tariel: a random creature card from the chosen opponent's graveyard, under your control.
   if ((m = s.match(/^choose a creature card at random from target opponent'?s graveyard\. put that card onto the battlefield under your control\.?$/i)))
     return { effects: [{ kind: 'b136A-steal-random', playerBind: 'player0' }], requirements: [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'target opponent' }], unsupported: [], supported: true };
@@ -66,7 +95,7 @@ export function wholeB136A(text, compileFn, sourceName = 'This card') {
   return null;
 }
 
-export function applyB136A(game, controllerId, effect, bindings, notes, emit) {
+export function applyB136A(game, controllerId, effect, bindings, notes, emit, applyFx) {
   switch (effect.kind) {
     case 'b136A-steal-random': {
       const owner = (game.players || []).find(p => p.playerId === bindings[effect.playerBind]);
@@ -93,6 +122,37 @@ export function applyB136A(game, controllerId, effect, bindings, notes, emit) {
         }
       }
       notes.push(`${n} permanent${n === 1 ? ' is' : 's are'} detained until your next turn.`);
+      return true;
+    }
+    case 'b136A-sac-tokens-event-mv': {
+      const hit = bindings.eventCard ? locateCardInGame(game, bindings.eventCard) : null;
+      const n = hit ? Math.max(0, Number(definitionFor(game, hit.card)?.manaValue ?? definitionFor(game, hit.card)?.cmc ?? 0)) : 0;
+      const me = locateCardInGame(game, bindings.sourceId);
+      if (me && me.zone === 'battlefield') notes.push(...applyFx([{ kind: 'sacrifice', bind: 'sourceId' }]));
+      if (n > 0) notes.push(...applyFx([{ ...effect.tokenFx, amount: n }]));
+      else notes.push('That creature has mana value 0, so no tokens are created.');
+      return true;
+    }
+    case 'b136A-event-to-top': {
+      const hit = bindings.eventCard ? locateCardInGame(game, bindings.eventCard) : null;
+      if (!hit || hit.zone !== 'graveyard') { notes.push('That card is no longer in the graveyard.'); return true; }
+      moveCard(game, hit.card.instanceId, 'library', { position: 'top', onEvent: emit });
+      notes.push(`${definitionFor(game, hit.card)?.name || 'The card'} goes on top of its owner's library.`);
+      return true;
+    }
+    case 'b136A-gain-draw-last-toughness': {
+      const n = Number(bindings.eventLast?.toughness);
+      if (!Number.isFinite(n)) { notes.push('The creature\u2019s toughness as it died is not known.'); return true; }
+      notes.push(...applyFx([{ kind: 'life', scope: 'you', amount: Math.max(0, n), deltaSign: 1 }, { kind: 'draw', scope: 'you', amount: Math.max(0, n) }]));
+      return true;
+    }
+    case 'b136A-return-self-counters': {
+      const hit = locateCardInGame(game, bindings.sourceId);
+      if (!hit || hit.zone !== 'graveyard') { notes.push('This card is no longer in the graveyard.'); return true; }
+      const moved = moveCard(game, hit.card.instanceId, 'battlefield', { controllerId, tapped: true, onEvent: emit });
+      moved.card.tapped = true;
+      moved.card.counters = { ...(moved.card.counters || {}), [effect.counter]: Number(moved.card.counters?.[effect.counter] || 0) + effect.amount };
+      notes.push(`${definitionFor(game, moved.card)?.name || 'It'} returns to the battlefield tapped with ${effect.amount} ${effect.counter} counters.`);
       return true;
     }
     case 'b136A-remove-all-exile': {
