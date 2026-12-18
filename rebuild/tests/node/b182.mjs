@@ -4,7 +4,7 @@ seedRandom(27);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, locateCardInGame, definitionFor, moveCard } from '../../src/engine/effects.js';
 import { castModes } from '../../src/game/casting.js';
-import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+import { castText } from '../../src/game/ops.js';
 import { effectivePower } from '../../src/engine/combat.js';
 import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
@@ -206,7 +206,17 @@ section('Massacre: free when an opponent controls a Plains and you control a Swa
   check('only the opponent has a Plains: no free mode', !mkm('Plains', null).includes('free-condition'));
   check('only I have a Swamp: no free mode', !mkm(null, 'Swamp').includes('free-condition'));
   check('my own Plains and a Swamp: not free', !mkm(null, 'Swamp').includes('free-condition') && mkm('Plains', 'Swamp').includes('normal'));
-  const an = analyzeDefinitionSupport(scryfallToDefinition({ ...SC('Massacre', 'Sorcery', txt), mana_cost: '{2}{B}{B}' }));
-  check('the card reads fully (the cast permission is not an effect)', an.fullyAutomated === true, JSON.stringify(an.unsupported || an.spell));
+  check('the cast permission is not part of the spell as it resolves', castText(txt).trim() === 'Creatures your opponents control get -2/-2 until end of turn.', castText(txt));
+}
+
+section('All-Seeing Arbiter: -X/-0 with X different mana values in your graveyard');
+{
+  const r = comp('Target creature an opponent controls gets -X/-0 until your next turn, where X is the number of different mana values among cards in your graveyard.', 'All-Seeing Arbiter');
+  check('supported', r.supported && !r.unsupported.length && r.requirements.length === 1, JSON.stringify(r.unsupported));
+  const t = base(); const o = mk(t, 1, 'battlefield', SC('Ogre', 'Creature — Ogre', '', { p: 5, t: 5 }));
+  for (const cmc of [0, 2, 2, 5]) mk(t, 0, 'graveyard', SC(`C${cmc}`, 'Instant', '', { cmc })); mk(t, 1, 'graveyard', SC('Theirs', 'Instant', '', { cmc: 9 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: o.instanceId });
+  check('three different values (0, 2, 5): -3/-0', effectivePower(o, t.game.cardDefinitions[o.definitionId], t.game) === 2, `${effectivePower(o, t.game.cardDefinitions[o.definitionId], t.game)}`);
+  check('lasts until my next turn, not end of turn', (o.temporaryEffects || []).every(e => /^turn-start:/.test(e.expires)), JSON.stringify(o.temporaryEffects));
 }
 done();

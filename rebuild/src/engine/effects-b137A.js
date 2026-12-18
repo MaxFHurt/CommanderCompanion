@@ -65,6 +65,12 @@ export function wholeB137A(text, compileFn, sourceName = 'This card') {
     if (!ok(body) || body.requirements.length) return null;
     return { effects: [{ kind: 'condition', test: 'b137A-attacked-with-others', n: NUM[m[2].toLowerCase()], iv: true, skip: body.effects.length }, ...body.effects], requirements: [], unsupported: [], supported: true };
   }
+  // All-Seeing Arbiter: -X/-0 where X is the number of different mana values among the cards in your graveyard (counted as it resolves).
+  if (compileFn && /^target creature an opponent controls gets -x\/-0 until your next turn, where x is the number of different mana values among cards in your graveyard\.?$/i.test(s)) {
+    const r = compileFn('Target creature an opponent controls gets -1/-0 until your next turn.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'pump' || r.requirements.length !== 1 || r.effects[0].expires !== 'your-next-turn') return null;
+    return { effects: [{ kind: 'b137A-pump-distinct-mv', pumpFx: r.effects[0] }], requirements: r.requirements, unsupported: [], supported: true };
+  }
   return null;
 }
 
@@ -123,6 +129,15 @@ export function applyB137A(game, controllerId, effect, bindings, notes, emit, ap
       if (!hit || hit.zone !== 'battlefield') { notes.push('Nothing returned to the battlefield.'); return true; }
       if (!new RegExp(`\\b${effect.subtype}\\b`).test(typesOf(game, hit.card))) { notes.push(`${definitionFor(game, hit.card)?.name || 'It'} is not a ${effect.subtype}, so no extra counter.`); return true; }
       notes.push(...applyFx([{ kind: 'counter', bind: '__b137AIt', counter: effect.counter, amount: 1 }].map(e => (bindings.__b137AIt = hit.card.instanceId, e))));
+      return true;
+    }
+    case 'b137A-pump-distinct-mv': {
+      const me = (game.players || []).find(p => p.playerId === controllerId);
+      const n = new Set((me?.deck?.graveyard || []).map(c => Number(definitionFor(game, c)?.manaValue ?? definitionFor(game, c)?.cmc ?? 0))).size;
+      const hit = locateCardInGame(game, bindings[effect.pumpFx.bind]);
+      if (!hit || hit.zone !== 'battlefield') { notes.push('The target is no longer on the battlefield.'); return true; }
+      notes.push(`${n} different mana value${n === 1 ? '' : 's'} in your graveyard.`);
+      if (n > 0) notes.push(...applyFx([{ ...effect.pumpFx, power: -n, toughness: 0 }]));
       return true;
     }
     default: return false;
