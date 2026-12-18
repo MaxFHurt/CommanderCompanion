@@ -1307,6 +1307,7 @@ export function triggerBindings(game, trigger) {
   if (ev.type === 'becomes-target' || ev.type === 'player-targeted') { bindings.eventTargetedB122C = ev.type === 'player-targeted' ? ev.targetPlayerId : ev.sourceId; bindings.eventBySourceId = ev.bySourceId || null; bindings.eventByKind = ev.byKind || null; if (ev.byPlayerId) bindings.eventPlayer = ev.byPlayerId; }   // batch 6 review: "that player" / "its controller pays" is whoever targeted (Frost Titan)   // b116A: "counter that spell or ability" (Glyph Keeper)
   bindings.defendingPlayer = ev.defenderId || (game.combatState?.attackers || []).find(a => a.instanceId === (ev.sourceId || trigger.sourceId))?.defenderId || null;
   bindings.thatCard = other || (/damage/.test(ev.type || '') && ev.targetId && ev.targetId !== trigger.sourceId ? ev.targetId : null) || bindings.eventCard;
+  if (ev.type === 'blocks' && ev.attackerId && /^(?:When|Whenever) (?:a|an|another|each) .+? becomes blocked\b(?! by)/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventCard = bindings.thatCard = ev.attackerId;   // b136B: She-Hulk "that Hero" is the creature that became blocked
   bindingsB124C(ev, trigger.abilityText || trigger.effectText, bindings, game);   // b124C: Termination Facilitator, Liliana's Talent, Tetsuko Umezawa
   bindingsB125C(ev, trigger.abilityText || trigger.effectText, bindings, trigger);   // b125C: Bloodfeather Phoenix
   bindingsB126C(ev, trigger.abilityText || trigger.effectText, bindings);   // b126C: Ghyrson Starn "that permanent or player"
