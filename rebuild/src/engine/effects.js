@@ -2321,8 +2321,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b135C !== undefined) return b135C;
   const b134C = conditionHoldsB134C(game, controllerId, effect, bindings);   // b134C
   if (b134C !== undefined) return b134C;
-  const b138 = conditionHoldsB138A(game, controllerId, effect);   // b138A
-  if (b138 !== undefined) return b138;
+  const b138A = conditionHoldsB138A(game, controllerId, effect);   // b138A
+  if (b138A !== undefined) return b138A;
   const b137 = conditionHoldsB137A(game, controllerId, effect, bindings);   // b137A
   if (b137 !== undefined) return b137;
   const b136 = conditionHoldsB136A(game, controllerId, effect, bindings);   // b136A
