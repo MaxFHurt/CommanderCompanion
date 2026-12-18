@@ -11,6 +11,7 @@
 //  - Monkey Cage (sacrifice + X tokens, X = mana value of the creature that entered); Mortuary (that card on top of the library); Fruit of the First Tree (toughness as it died)
 //  - 'Create a colorless artifact token named Land Mine with "...". Then flip a coin. If you lose the flip, this creature deals 2 damage to itself.' (Goblin Kaboomist)
 import { locateCardInGame, definitionFor, moveCard } from './effects.js';
+import { effectivePower } from './combat.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const TYPES136 = new Set((CREATURE_TYPES || []).map(x => String(x).toLowerCase()));
@@ -86,6 +87,54 @@ export function wholeB136A(text, compileFn, sourceName = 'This card') {
   if (/^put that card on top of your library\.?$/i.test(s)) return { effects: [{ kind: 'b136A-event-to-top' }], requirements: [], unsupported: [], supported: true };
   // Fruit of the First Tree: the toughness the creature had as it died.
   if (/^you gain x life and draw x cards, where x is its toughness\.?$/i.test(s)) return { effects: [{ kind: 'b136A-gain-draw-last-toughness' }], requirements: [], unsupported: [], supported: true };
+  // Mangara of Corondor: "Exile <its own name> and target permanent" (the short-name rewrite misses "… of Corondor").
+  if (compileFn && (m = s.match(/^exile (.+?) and target permanent\.?$/i)) && sourceName && m[1].toLowerCase() === String(sourceName).toLowerCase()) {
+    const r = compileFn('Exile this creature and target permanent.', { sourceName });
+    if (ok(r) && r.effects.length === 2 && r.requirements.length === 1 && r.effects.some(e => e.kind === 'exile' && e.bind === 'sourceId')) return { effects: r.effects, requirements: r.requirements, unsupported: [], supported: true };
+    return null;
+  }
+  // Bearer of the Heavens: the same delayed trigger as "At the beginning of the next end step, destroy all permanents."
+  if (compileFn && /^destroy all permanents at the beginning of the next end step\.?$/i.test(s)) {
+    const r = compileFn('At the beginning of the next end step, destroy all permanents.', { sourceName });
+    return ok(r) && r.effects.length === 1 && r.effects[0].kind === 'delay' ? r : null;
+  }
+  // Godsire: the engine reads "red, green, and white Beast" as a type line of "red, green, Beast": build the colours by hand.
+  if (compileFn && (m = s.match(/^create an? (\d+)\/(\d+) beast creature token that'?s red, green, and white\.?$/i))) {
+    const r = compileFn(`Create a ${m[1]}/${m[2]} red Beast creature token.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'create-token' || r.requirements.length) return null;
+    return { effects: [{ ...r.effects[0], colors: ['R', 'G', 'W'], typeLine: 'Token Creature — Beast' }], requirements: [], unsupported: [], supported: true };
+  }
+  // Decimator Web: one target opponent for all three results, in order.
+  if (compileFn && /^target opponent loses 2 life, gets a poison counter, then mills six cards\.?$/i.test(s)) {
+    const a = compileFn('Target opponent loses 2 life.', { sourceName }), b = compileFn('Target opponent gets a poison counter.', { sourceName }), c = compileFn('Target opponent mills six cards.', { sourceName });
+    if (![a, b, c].every(ok) || [a, b, c].some(x => x.effects.length !== 1 || x.requirements.length !== 1 || x.requirements[0].bind !== 'player0' || x.effects[0].bind !== 'player0' && x.effects[0].playerBind !== 'player0')) return null;
+    return { effects: [a.effects[0], b.effects[0], c.effects[0]], requirements: a.requirements, unsupported: [], supported: true };
+  }
+  // Flying Crane Technique: "They" are the creatures just untapped (all creatures you control).
+  if (compileFn && /^untap all creatures you control\. they gain flying and double strike until end of turn\.?$/i.test(s)) {
+    const r = compileFn('Untap all creatures you control. Creatures you control gain flying and double strike until end of turn.', { sourceName });
+    return ok(r) && r.effects.length === 3 && !r.requirements.length ? r : null;
+  }
+  // Might of the Nephilim: +2/+2 for each colour the target has (counted as it resolves).
+  if (compileFn && /^target creature gets \+2\/\+2 until end of turn for each of its colors\.?$/i.test(s)) {
+    const r = compileFn('Target creature gets +2/+2 until end of turn.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'pump' || r.requirements.length !== 1) return null;
+    return { effects: [{ kind: 'b136A-pump-per-color', pumpFx: r.effects[0] }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Kratos, Stoic Father: as many +1/+1 counters as experience counters.
+  if (compileFn && /^put a number of \+1\/\+1 counters on target creature equal to the number of experience counters you have\.?$/i.test(s)) {
+    const r = compileFn('Put three +1/+1 counters on target creature.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'counter' || r.requirements.length !== 1) return null;
+    return { effects: [{ ...r.effects[0], amount: { kind: 'b101-player-counter', counter: 'experience' } }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Duggan: twice its power (read as it resolves) to another target creature.
+  if (compileFn && (m = s.match(/^(this creature|[A-Z][\w'’-]*(?: [A-Za-z'’-]+)*) deals damage equal to twice its power to another target creature\.?$/i))) {
+    const full = String(sourceName || ''), short = full.split(',')[0].trim().split(' ')[0];
+    if (!/^this creature$/i.test(m[1]) && m[1] !== full && m[1] !== short) return null;
+    const r = compileFn('This creature deals 2 damage to another target creature.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'damage' || r.requirements.length !== 1 || !r.requirements[0].notSource) return null;
+    return { effects: [{ kind: 'b136A-damage-twice-power', bind: r.effects[0].bind, sourceName }], requirements: r.requirements, unsupported: [], supported: true };
+  }
   // Tariel: a random creature card from the chosen opponent's graveyard, under your control.
   if ((m = s.match(/^choose a creature card at random from target opponent'?s graveyard\. put that card onto the battlefield under your control\.?$/i)))
     return { effects: [{ kind: 'b136A-steal-random', playerBind: 'player0' }], requirements: [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'target opponent' }], unsupported: [], supported: true };
@@ -144,6 +193,20 @@ export function applyB136A(game, controllerId, effect, bindings, notes, emit, ap
       const n = Number(bindings.eventLast?.toughness);
       if (!Number.isFinite(n)) { notes.push('The creature\u2019s toughness as it died is not known.'); return true; }
       notes.push(...applyFx([{ kind: 'life', scope: 'you', amount: Math.max(0, n), deltaSign: 1 }, { kind: 'draw', scope: 'you', amount: Math.max(0, n) }]));
+      return true;
+    }
+    case 'b136A-pump-per-color': {
+      const hit = locateCardInGame(game, bindings[effect.pumpFx.bind]);
+      if (!hit || hit.zone !== 'battlefield') { notes.push('The target is no longer on the battlefield.'); return true; }
+      const n = 2 * (definitionFor(game, hit.card)?.colors || []).length;
+      notes.push(...applyFx([{ ...effect.pumpFx, power: n, toughness: n }]));
+      return true;
+    }
+    case 'b136A-damage-twice-power': {
+      const me = locateCardInGame(game, bindings.sourceId);
+      if (!me || me.zone !== 'battlefield') { notes.push('The source is no longer on the battlefield, so it deals no damage.'); return true; }
+      const n = Math.max(0, 2 * effectivePower(me.card, definitionFor(game, me.card), game));
+      notes.push(...applyFx([{ kind: 'damage', amount: n, bind: effect.bind, sourceName: effect.sourceName }]));
       return true;
     }
     case 'b136A-return-self-counters': {

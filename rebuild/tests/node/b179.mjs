@@ -7,6 +7,7 @@ import { applyEffects, compileEffectText, interveningIfFails } from '../../src/e
 import { collectTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { moveCard } from '../../src/engine/effects.js';
+import { effectivePower } from '../../src/engine/combat.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 
 let uid = 0;
@@ -235,6 +236,66 @@ section('Monkey Cage, Mortuary, Fruit of the First Tree (through the real events
   const e4 = []; moveCard(t3.game, host.instanceId, 'graveyard', { onEvent: e => e4.push(e) });
   const n4 = fire(t3, e4, fr.instanceId, 'You gain X life and draw X cards, where X is its toughness.');
   check('the enchanted creature (toughness 3) dies: gain 3 and draw 3', n4 === 1 && t3.P(0).life === life + 3 && t3.P(0).deck.hand.length === hand + 3, `${n4} ${t3.P(0).life - life} ${t3.P(0).deck.hand.length - hand}`);
+}
+
+section('Mangara of Corondor, Bearer of the Heavens');
+{
+  const r = compileEffectText('Exile Mangara of Corondor and target permanent.', { sourceName: 'Mangara of Corondor' });
+  check('Mangara compiles', r.supported && r.requirements.length === 1, JSON.stringify(r));
+  check('another card with the same words stays by hand', !compileEffectText('Exile Somebody Else and target permanent.', { sourceName: 'Mangara of Corondor' }).supported);
+  const t = base();
+  const man = mk(t, 0, 'battlefield', SC('Mangara of Corondor', 'Legendary Creature — Human Wizard', '', { p: 1, t: 1 })), foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Ox', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: man.instanceId, [r.requirements[0].bind]: foe.instanceId });
+  const gone = c => ![...t.P(0).deck.battlefield, ...t.P(1).deck.battlefield].some(x => x.instanceId === c.instanceId);
+  check('both Mangara and the target are exiled', gone(man) && gone(foe) && t.P(0).deck.exile.some(c => c.instanceId === man.instanceId) && t.P(1).deck.exile.some(c => c.instanceId === foe.instanceId));
+  const b = comp('Destroy all permanents at the beginning of the next end step.');
+  check('Bearer: a delayed end-step trigger, nothing destroyed now', b.supported && b.effects[0].kind === 'delay');
+  const t2 = base(); const x = mk(t2, 1, 'battlefield', SC('Foe', 'Creature — Ox', '', { p: 2, t: 2 }));
+  applyEffects(t2.game, t2.P(0).playerId, b.effects, { sourceId: null });
+  check('Bearer: the permanent is still there right after', t2.P(1).deck.battlefield.some(c => c.instanceId === x.instanceId));
+}
+
+section('Godsire, Decimator Web, Flying Crane Technique, Might of the Nephilim, Kratos, Duggan');
+{
+  const r = comp("Create an 8/8 Beast creature token that's red, green, and white.");
+  check('Godsire: an 8/8 Beast, three colours, clean type line', r.supported && r.effects[0].typeLine === 'Token Creature — Beast' && r.effects[0].colors.join('') === 'RGW' && r.effects[0].power === 8, JSON.stringify(r.effects));
+  const t = base(); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('Godsire: one token appears', t.P(0).deck.battlefield.filter(c => c.token).length === 1);
+}
+{
+  const r = comp('Target opponent loses 2 life, gets a poison counter, then mills six cards.');
+  check('Decimator Web: one target, three results', r.supported && r.requirements.length === 1 && r.effects.length === 3, JSON.stringify(r));
+  const t = base(); const lib = t.P(1).deck.remainingLibrary.length, life = t.P(1).life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: t.P(1).playerId });
+  check('opponent: -2 life, 1 poison, 6 milled; me untouched', t.P(1).life === life - 2 && Number(t.P(1).poison || 0) === 1 && t.P(1).deck.remainingLibrary.length === lib - 6 && t.P(0).life === 40 && !Number(t.P(0).poison || 0), `${t.P(1).life} ${JSON.stringify(t.P(1).counters)} ${t.P(1).deck.remainingLibrary.length}/${lib}`);
+}
+{
+  const r = comp('Untap all creatures you control. They gain flying and double strike until end of turn.');
+  check('Flying Crane compiles', r.supported && r.effects.length === 3);
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('A', 'Creature — Ox', '', { p: 1, t: 1 })), o = mk(t, 1, 'battlefield', SC('Opp', 'Creature — Ox', '', { p: 1, t: 1 })); a.tapped = true; o.tapped = true;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('mine untapped and keyworded; theirs untouched', !a.tapped && o.tapped && JSON.stringify(a.temporaryEffects || []).includes('double strike') && !JSON.stringify(o.temporaryEffects || []).includes('flying'));
+}
+{
+  const r = comp('Target creature gets +2/+2 until end of turn for each of its colors.');
+  check('Might of the Nephilim compiles', r.supported && r.effects[0].kind === 'b136A-pump-per-color');
+  const run = (colors, n) => { const t = base(); const c = mk(t, 0, 'battlefield', SC('X', 'Creature — Ox', '', { p: 1, t: 1, colors })); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: c.instanceId }); return effectivePower(c, t.game.cardDefinitions[c.definitionId], t.game); };
+  check('two colours: +4; colourless: +0; one colour: +2', run(['R', 'G']) === 5 && run([]) === 1 && run(['U']) === 3, `${run(['R', 'G'])} ${run([])} ${run(['U'])}`);
+}
+{
+  const r = comp('Put a number of +1/+1 counters on target creature equal to the number of experience counters you have.');
+  check('Kratos compiles', r.supported);
+  const t = base(); t.P(0).counters = { ...(t.P(0).counters || {}), experience: 3 }; t.P(1).counters = { ...(t.P(1).counters || {}), experience: 5 };
+  const c = mk(t, 1, 'battlefield', SC('X', 'Creature — Ox', '', { p: 1, t: 1 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: c.instanceId });
+  check('my 3 experience counters give 3 counters (not the target\'s controller\'s 5)', c.counters['+1/+1'] === 3, JSON.stringify(c.counters));
+}
+{
+  const r = compileEffectText('Duggan deals damage equal to twice its power to another target creature.', { sourceName: 'Duggan, Private Detective' });
+  check('Duggan compiles', r.supported && r.requirements[0].notSource, JSON.stringify(r));
+  const t = base(); const d = mk(t, 0, 'battlefield', SC('Duggan, Private Detective', 'Legendary Creature — Human', '', { p: 3, t: 3 })), f = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Ox', '', { p: 1, t: 20 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: d.instanceId, [r.requirements[0].bind]: f.instanceId });
+  check('6 damage (twice 3 power)', Number(f.damageMarked || 0) === 6, String(f.damageMarked));
 }
 
 section('Sarulf, Realm Eater: remove all counters (optional), exile by mana value');
