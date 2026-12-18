@@ -3968,6 +3968,11 @@ export function compileEffectText(text, opts = {}) {
         if (sub) c.exceptBind = sub; else bad = true; });
       hit = bad ? { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] } : { ...hit, effects: fx };
     }
+    // batch 28 review: a condition swallowed into a target's scope ("Destroy target artifact or enchantment if its mana value is less than or
+    // equal to the number of cards in your hand", Rending Vines, Wretched Banquet, Winnow): the target filter ignored it, so any target was
+    // destroyed. By hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => /^(?:target|multi-target)$/.test(String(r.kind)) && /\bif\b/i.test(String(r.scope || ''))))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 27 review: any other path that dropped a copy's ", except …" rider, "Remove all … counters …, and it deals that much damage" with no
     // counters removed (and eventAmount for "that much"), and "up to one target player" asked as a required player: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && (

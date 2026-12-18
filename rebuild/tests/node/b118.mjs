@@ -424,4 +424,10 @@ section('batch 28 review: sacrificed source power');
   check('Rootwire Amalgam: the Golem uses the power it had when sacrificed (4 -> 12/12)', g && effectivePower(g, definitionFor(t.game, g), t.game) === 12, g ? String(effectivePower(g, definitionFor(t.game, g), t.game)) : 'no token');
 }
 
+section('batch 28 review: conditions inside a target');
+{
+  check('Rending Vines: "Destroy target artifact or enchantment if its mana value is less than or equal to …" stays by hand', !comp('Destroy target artifact or enchantment if its mana value is less than or equal to the number of cards in your hand. Draw a card.').supported);
+  check('Prismatic Ending: the Converge exile keeps its mana value test', JSON.stringify(comp('Exile target nonland permanent if its mana value is less than or equal to the number of colors of mana spent to cast this spell.').effects).includes('converge'));
+}
+
 done();
