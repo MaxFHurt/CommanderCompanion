@@ -58,6 +58,25 @@ export function wholeB134B(text, compileFn, opts = {}) {
     if (!one(a) || !one(b)) return null;
     return out([a.effects[0], { ...b.effects[0], bind: 'target1' }], [a.requirements[0], { ...b.requirements[0], bind: 'target1' }]);
   }
+  // Peel from Reality: two different targets, each returned on its own.
+  if (compileFn && (m = s.match(/^return (target creature you control) and (target creature you don'?t control) to their owners'? hands$/i))) {
+    const a = compileFn(`Return ${m[1]} to its owner's hand.`, {}), b = compileFn(`Return ${m[2].replace("dont", "don't")} to its owner's hand.`, {});
+    const one = r => r && r.supported && !(r.unsupported || []).length && r.effects.length === 1 && r.effects[0].kind === 'bounce' && r.requirements.length === 1 && r.requirements[0].kind === 'target' && r.effects[0].bind === r.requirements[0].bind;
+    if (!one(a) || !one(b)) return null;
+    return out([a.effects[0], { ...b.effects[0], bind: 'target1' }], [a.requirements[0], { ...b.requirements[0], bind: 'target1' }]);
+  }
+  // Doomskar Warrior: "look at that many cards" = the damage dealt (the trigger's amount).
+  // Only for the two cards whose trigger is combat damage (the amount is the damage); Choco's "that many" is the number of attackers, which has no amount.
+  if (compileFn && /^(?:Doomskar Warrior|Garruk's Harbinger)$/.test(String(opts.sourceName || '')) && /^look at that many cards from the top of your library\. /i.test(s)) {
+    const r = compileFn(s.replace(/^look at that many cards/i, 'Look at the top four cards').replace(/from the top of your library/i, 'of your library'), {});
+    const d = r?.effects?.[0], q = r?.requirements?.[0];
+    if (!r || !r.supported || (r.unsupported || []).length || r.effects.length !== 1 || r.requirements.length !== 1 || d.kind !== 'dig' || q.kind !== 'dig' || d.amount !== 4) return null;
+    const amountExpr = { kind: 'binding', bind: 'eventAmount' };
+    return out([{ ...d, amount: 'X', amountExpr }], [{ ...q, amount: 'X', amountExpr, label: 'the top cards' }]);
+  }
+  // Goblin Guide: the defending player reveals their top card; a land goes to their hand.
+  if (/^defending player reveals the top card of their library\. if it'?s a land card, that player puts it into their hand$/i.test(s))
+    return out([{ kind: 'b134B-defender-reveal-land' }], []);
   // Parley (Storm Fleet Negotiator, Phabine): each player reveals the top card, then the land / nonland cards are counted.
   if (compileFn && /^each player reveals the top card of their library(?:, then draws a card)?\. /i.test(s)) {
     const sents = s.split(/\.\s+/).slice(1), effects = [{ kind: 'b134B-reveal-each-top' }, ...(/^each player reveals the top card of their library, then draws a card/i.test(s) ? [{ kind: 'draw', scope: 'each-player', amount: 1 }] : [])];
@@ -153,6 +172,15 @@ export function applyB134B(game, controllerId, effect, bindings, notes, emit, ap
       b.card.counters = { ...(b.card.counters || {}), [effect.counter]: old + 1 };
       notes.push(`A ${effect.counter} counter moves from ${definitionFor(game, a.card)?.name || 'one permanent'} onto ${definitionFor(game, b.card)?.name || 'another'}.`);
       emit({ type: 'counter-added', targetId: b.card.instanceId, controllerId: b.card.controllerId, sourceId: bindings.sourceId || null, counter: effect.counter, amount: 1, oldValue: old, newValue: old + 1 });
+      return true;
+    }
+    case 'b134B-defender-reveal-land': {
+      const who = (game.players || []).find(p => p.playerId === bindings.defendingPlayer);
+      const c = who?.deck?.remainingLibrary?.[0];
+      if (!who || !c) { notes.push('There is no card to reveal.'); return true; }
+      const d = definitionFor(game, c);
+      notes.push(`${who.displayName} reveals ${d?.name || 'a card'}.`);
+      if (/\bLand\b/.test(d?.typeLine || '')) { moveCard(game, c.instanceId, 'hand', { onEvent: emit }); notes.push(`${who.displayName} puts it into their hand.`); }
       return true;
     }
     case 'b134B-reveal-each-top': {

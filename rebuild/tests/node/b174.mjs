@@ -218,4 +218,43 @@ section('Parley label and "then draws a card" (Rousing of Souls, Ambassador K\'E
   applyEffects(t.game, t.P(0).playerId, k.effects, { sourceId: amb.instanceId });
   check('one nonland: one counter on K\'Ehleyr; both drew', amb.counters?.['+1/+1'] === 1 && t.P(0).deck.hand.length === h0 + 1 && t.P(1).deck.hand.length === h1 + 1, JSON.stringify(amb.counters));
 }
+section('Doomskar Warrior: look at as many cards as the damage dealt');
+{
+  const r = comp('Look at that many cards from the top of your library. You may reveal a creature or land card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.', 'Doomskar Warrior');
+  check('supported for Doomskar Warrior', r.supported && !r.unsupported.length && r.requirements[0]?.amountExpr?.bind === 'eventAmount', JSON.stringify(r.unsupported));
+  const c = comp('Look at that many cards from the top of your library. You may put one of them into your hand. Then put any number of land cards from among them onto the battlefield tapped and the rest into your graveyard.', 'Choco, Seeker of Paradise');
+  check('Choco (attackers, not damage) stays unread by this reader', !c.supported || c.requirements[0]?.amountExpr?.bind !== 'eventAmount');
+  const t = base(); const cards = top(t, 0, [SC('A', 'Instant'), SC('Bear', 'Creature — Bear'), SC('B', 'Instant'), SC('C', 'Sorcery'), SC('Far Land', 'Land')]);
+  const dw = mk(t, 0, 'battlefield', SC('Doomskar Warrior', 'Creature — Human Warrior', '', { p: 3, t: 3 }));
+  const b = triggerBindings(t.game, { sourceId: dw.instanceId, event: { type: 'combat-damage-player', sourceId: dw.instanceId, controllerId: t.P(0).playerId, playerId: t.P(1).playerId, amount: 3 } });
+  check('the trigger amount is the damage', b.eventAmount === 3, String(b.eventAmount));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { ...b, dig0: { groups: [[cards[1].instanceId]], rest: [] } });
+  const lib = t.P(0).deck.remainingLibrary;
+  check('Bear in hand; the other two looked-at cards on the bottom; cards 4 and 5 untouched on top', inZone(t, 0, 'hand', cards[1]) && lib.indexOf(cards[3]) < 2 && lib.indexOf(cards[0]) >= lib.length - 2 && lib.indexOf(cards[2]) >= lib.length - 2, JSON.stringify(lib.slice(0, 3).map(x => x.instanceId)));
+}
+
+section('Goblin Guide: the defending player reveals; a land goes to their hand');
+{
+  const r = comp("Defending player reveals the top card of their library. If it's a land card, that player puts it into their hand.");
+  check('supported', r.supported && !r.unsupported.length);
+  const t = base(); const [land] = top(t, 1, [SC('Hill', 'Land')]); const gg = mk(t, 0, 'battlefield', SC('Goblin Guide', 'Creature — Goblin Scout', '', { p: 2, t: 2 }));
+  t.game.combatState = { attackers: [{ instanceId: gg.instanceId, defenderId: t.P(1).playerId }] };
+  const b = triggerBindings(t.game, { sourceId: gg.instanceId, event: { type: 'attacks', sourceId: gg.instanceId, controllerId: t.P(0).playerId } });
+  check('defendingPlayer is the attacked player', b.defendingPlayer === t.P(1).playerId, String(b.defendingPlayer));
+  const h1 = t.P(1).deck.hand.length, h0 = t.P(0).deck.hand.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, b);
+  check('their land is in THEIR hand (not mine)', inZone(t, 1, 'hand', land) && t.P(1).deck.hand.length === h1 + 1 && t.P(0).deck.hand.length === h0);
+  const t2 = base(); const [spell] = top(t2, 1, [SC('Bolt', 'Instant')]); const gg2 = mk(t2, 0, 'battlefield', SC('Goblin Guide', 'Creature — Goblin Scout', '', { p: 2, t: 2 }));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: gg2.instanceId, defendingPlayer: t2.P(1).playerId });
+  check('a nonland stays on top', t2.P(1).deck.remainingLibrary[0].instanceId === spell.instanceId);
+}
+
+section('Peel from Reality: bounce my creature and one I do not control');
+{
+  const r = comp("Return target creature you control and target creature you don't control to their owners' hands.");
+  check('supported, two targets', r.supported && r.requirements.length === 2 && r.effects.length === 2 && r.requirements[0].bind !== r.requirements[1].bind, JSON.stringify(r.requirements));
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 1, 'battlefield', SC('Theirs', 'Creature — Ogre', '', { p: 5, t: 5 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: a.instanceId, [r.requirements[1].bind]: b.instanceId });
+  check('both returned to their owners\' hands', inZone(t, 0, 'hand', a) && inZone(t, 1, 'hand', b));
+}
 done();
