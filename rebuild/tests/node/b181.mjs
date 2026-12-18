@@ -203,6 +203,93 @@ section('Pink Horror: two blue-and-red tokens named Blue Horror with a quoted tr
   check('two tokens, 2/2, blue and red, with the rules text', toks.length === 2 && Number(d.power) === 2 && [...d.colors].sort().join() === 'R,U' && /deals 1 damage to any target/.test(d.oracleText), JSON.stringify({ n: toks.length, c: d?.colors, o: d?.oracleText }));
 }
 
+section('Arcbound Overseer, Bounding Felidar, Besmirch, Manabond');
+{
+  const r = comp('Put a +1/+1 counter on each creature you control with modular.', 'Arcbound Overseer');
+  check('Overseer supported', r.supported, JSON.stringify(r));
+  const t = base(); const m1 = bear(t, 0, 'Mod', { keywords: ['Modular'] }), m2 = bear(t, 0, 'Plain'), m3 = bear(t, 1, 'TheirMod', { keywords: ['Modular'] });
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('only my creature with modular got a counter', ctr(m1) === 1 && ctr(m2) === 0 && ctr(m3) === 0, `${ctr(m1)} ${ctr(m2)} ${ctr(m3)}`);
+
+  const f = comp('Put a +1/+1 counter on each other creature you control. You gain 1 life for each of those creatures.', 'Bounding Felidar');
+  const t2 = base(); t2.P(0).life = 30; const self = bear(t2, 0, 'Bounding Felidar'); const o1 = bear(t2, 0, 'O1'), o2 = bear(t2, 0, 'O2'); bear(t2, 1, 'Theirs');
+  applyEffects(t2.game, t2.P(0).playerId, f.effects, { sourceId: self.instanceId });
+  check('Felidar: each other creature gets a counter and I gain 2 (not itself, not theirs)', ctr(o1) === 1 && ctr(o2) === 1 && ctr(self) === 0 && t2.P(0).life === 32, `${ctr(o1)} ${ctr(self)} ${t2.P(0).life}`);
+
+  const b = comp('Until end of turn, gain control of target creature and it gains haste. Untap and goad that creature.', 'Besmirch');
+  const t3 = base(); const v = bear(t3, 1, 'Victim'); v.tapped = true;
+  applyEffects(t3.game, t3.P(0).playerId, b.effects, { sourceId: null, [b.requirements[0].bind]: v.instanceId });
+  check('Besmirch: now mine, untapped, hasty, goaded', locateCardInGame(t3.game, v.instanceId)?.card.controllerId === t3.P(0).playerId && !v.tapped && JSON.stringify(v).includes('haste') && JSON.stringify(v).toLowerCase().includes('goad'), JSON.stringify(v).slice(0, 300));
+
+  const mb = comp('You may reveal your hand and put all land cards from it onto the battlefield. If you do, discard your hand.', 'Manabond');
+  const yn = mb.requirements[0];
+  check('Manabond supported with a yes/no', mb.supported && yn?.kind === 'yes-no', JSON.stringify(mb));
+  const go = ans => { const t = base(); const l = mk(t, 0, 'hand', SC('Plains', 'Basic Land — Plains')), s1 = mk(t, 0, 'hand', SC('Spell', 'Sorcery')); applyEffects(t.game, t.P(0).playerId, mb.effects, { sourceId: null, [yn.bind]: ans }); return { t, l, s1 }; };
+  let o = go(true);
+  check('yes: land on the battlefield, the rest of the hand discarded', locateCardInGame(o.t.game, o.l.instanceId)?.zone === 'battlefield' && locateCardInGame(o.t.game, o.s1.instanceId)?.zone === 'graveyard' && o.t.P(0).deck.hand.length === 0);
+  o = go(false);
+  check('no: nothing happens', locateCardInGame(o.t.game, o.l.instanceId)?.zone === 'hand' && locateCardInGame(o.t.game, o.s1.instanceId)?.zone === 'hand');
+}
+
+section('Gather the Townsfolk, Anoint with Affliction, Greasefang');
+{
+  const g = comp('Create two 1/1 white Human creature tokens.\nFateful hour — If you have 5 or less life, create five of those tokens instead.', 'Gather the Townsfolk');
+  check('Gather supported', g.supported, JSON.stringify(g));
+  const humans = t => t.P(0).deck.battlefield.filter(c => t.game.cardDefinitions[c.definitionId]?.name === 'Human').length;
+  const go = life => { const t = base(); t.P(0).life = life; applyEffects(t.game, t.P(0).playerId, g.effects, { sourceId: null }); return humans(t); };
+  check('life 6: two tokens', go(6) === 2); check('life 5: five tokens, not seven', go(5) === 5);
+
+  const a = comp('Exile target creature if it has mana value 3 or less.\nCorrupted — Exile that creature instead if its controller has three or more poison counters.', 'Anoint with Affliction');
+  check('Anoint supported', a.supported && a.effects[0]?.kind === 'b136C-anoint', JSON.stringify(a));
+  const ex = (cmc, poison) => { const t = base(); const v = bear(t, 1, 'V', { cmc }); t.P(1).poison = poison; applyEffects(t.game, t.P(0).playerId, a.effects, { sourceId: null, [a.requirements[0].bind]: v.instanceId }); return locateCardInGame(t.game, v.instanceId)?.zone; };
+  check('mana value 3, no poison: exiled', ex(3, 0) === 'exile');
+  check('mana value 5, no poison: stays', ex(5, 0) === 'battlefield');
+  check('mana value 5, three poison counters: exiled', ex(5, 3) === 'exile');
+  check('mana value 5, two poison counters: stays', ex(5, 2) === 'battlefield');
+
+  const gf = comp("Return target Vehicle card from your graveyard to the battlefield. It gains haste. Return it to its owner's hand at the beginning of your next end step.", 'Greasefang, Okiba Boss');
+  check('Greasefang supported', gf.supported, JSON.stringify(gf));
+  const t = base(); const veh = mk(t, 0, 'graveyard', SC('Wagon', 'Artifact — Vehicle', '', { p: 3, t: 3 }));
+  applyEffects(t.game, t.P(0).playerId, gf.effects, { sourceId: null, [gf.requirements[0].bind]: veh.instanceId });
+  check('the Vehicle is on the battlefield', locateCardInGame(t.game, veh.instanceId)?.zone === 'battlefield');
+  const fired = queueTriggers(t.game, { type: 'end-step', playerId: t.P(0).playerId, controllerId: t.P(0).playerId });
+  check('the end step fires the delayed return', fired.length === 1, String(fired.length));
+  if (fired[0]) resolveTrigger(t.game, fired[0]);
+  check('and it goes back to its owner\'s hand', locateCardInGame(t.game, veh.instanceId)?.zone === 'hand');
+}
+
+section('Shaile, Political Triumph, Wisecrack, Back for More');
+{
+  const sh = comp('Put a +1/+1 counter on each creature that entered the battlefield under your control this turn.', 'Shaile');
+  const t = base(); const fresh = bear(t, 0, 'Fresh'); fresh.enteredTurn = t.game.turnNumber; const old = bear(t, 0, 'Old'); const theirs = bear(t, 1, 'Theirs'); theirs.enteredTurn = t.game.turnNumber;
+  applyEffects(t.game, t.P(0).playerId, sh.effects, { sourceId: null });
+  check('Shaile: only my creature that entered this turn', sh.supported && ctr(fresh) === 1 && ctr(old) === 0 && ctr(theirs) === 0);
+
+  const pt = comp('Sacrifice it, draw a card, and put a +1/+1 counter on each creature you control.', 'Political Triumph');
+  const t2 = base(); const ench = mk(t2, 0, 'battlefield', SC('Political Triumph', 'Enchantment')); const c1 = bear(t2, 0, 'C1'); const h0 = t2.P(0).deck.hand.length;
+  applyEffects(t2.game, t2.P(0).playerId, pt.effects, { sourceId: ench.instanceId });
+  check('Triumph: sacrificed, drew, counter on each creature', locateCardInGame(t2.game, ench.instanceId)?.zone === 'graveyard' && t2.P(0).deck.hand.length === h0 + 1 && ctr(c1) === 1, `${locateCardInGame(t2.game, ench.instanceId)?.zone} ${ctr(c1)}`);
+
+  const wc = comp("Target creature deals damage equal to its power to itself. If that creature is attacking, Wisecrack deals 2 damage to that creature's controller.", 'Wisecrack');
+  check('Wisecrack supported', wc.supported && wc.requirements.length === 1, JSON.stringify(wc));
+  const t3 = base(); t3.P(1).life = 30; const big = bear(t3, 1, 'Big', { p: 3, t: 5 });
+  applyEffects(t3.game, t3.P(0).playerId, wc.effects, { sourceId: null, [wc.requirements[0].bind]: big.instanceId });
+  check('not attacking: 3 damage to itself, no 2 to its controller', Number(big.damageMarked || 0) === 3 && t3.P(1).life === 30, `${big.damageMarked} ${t3.P(1).life}`);
+  const t4 = base(); t4.P(1).life = 30; const big2 = bear(t4, 1, 'Big', { p: 3, t: 5 });
+  t4.game.combatState = { attackers: [{ playerId: t4.P(1).playerId, instanceId: big2.instanceId, defenderId: t4.P(0).playerId }] };
+  applyEffects(t4.game, t4.P(0).playerId, wc.effects, { sourceId: null, [wc.requirements[0].bind]: big2.instanceId });
+  check('attacking and surviving: also 2 to its controller', Number(big2.damageMarked || 0) === 3 && t4.P(1).life === 28, `${big2.damageMarked} ${t4.P(1).life}`);
+
+  const bf = comp("Return target creature card from your graveyard to the battlefield. When you do, it fights up to one target creature you don't control.", 'Back for More');
+  check('Back for More supported', bf.supported && bf.requirements.length === 2, JSON.stringify(bf));
+  const t5 = base(); const dead = mk(t5, 0, 'graveyard', SC('Dead', 'Creature — Elf', '', { p: 3, t: 3 })); const foe = bear(t5, 1, 'Foe', { t: 5 });
+  applyEffects(t5.game, t5.P(0).playerId, bf.effects, { sourceId: null, [bf.requirements[0].bind]: dead.instanceId, [bf.requirements[1].bind]: foe.instanceId });
+  check('returned and fought: 3 to the foe, 2 back', locateCardInGame(t5.game, dead.instanceId)?.zone === 'battlefield' && Number(foe.damageMarked || 0) === 3 && Number(dead.damageMarked || 0) === 2, `${foe.damageMarked} ${dead.damageMarked}`);
+  const t6 = base(); const dead6 = mk(t6, 0, 'graveyard', SC('Dead', 'Creature — Elf', '', { p: 3, t: 3 })); const foe6 = bear(t6, 1, 'Foe', { t: 5 });
+  applyEffects(t6.game, t6.P(0).playerId, bf.effects, { sourceId: null, [bf.requirements[0].bind]: dead6.instanceId, [bf.requirements[1].bind]: null });
+  check('no fight target: it still returns, nobody fights', locateCardInGame(t6.game, dead6.instanceId)?.zone === 'battlefield' && !Number(foe6.damageMarked || 0));
+}
+
 section('Avengers Assemble!: attacked with a Hero, or a Hero entered, this turn');
 {
   const txt = 'If you attacked with a Hero this turn or a Hero entered the battlefield under your control this turn, draw a card.';

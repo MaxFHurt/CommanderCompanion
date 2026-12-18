@@ -9,6 +9,9 @@
 //  - Jyoti: "Land creatures you control get +X/+X until end of turn, where X is Jyoti's power."
 //  - Kadena's Silencer: "counter all abilities your opponents control".
 //  - Foul-Tongue Shriek / Psychic Spiral: "that much" / "that many" after a count made by an earlier sentence.
+//  - Arcbound Overseer, Bounding Felidar, Besmirch, Manabond.
+//  - Gather the Townsfolk, Anoint with Affliction, Greasefang.
+//  - Shaile (entered-this-turn counters), Political Triumph, Wisecrack, Back for More.
 //  - Avengers Assemble!: "if you attacked with a Hero this turn or a Hero entered the battlefield under your control this turn" (attackers are tallied per turn from the 'attacks' event).
 //  - Tivash: "if you gained life this turn, you may pay X life, where X is the amount of life you gained this turn. If you do, create an X/X … token with flying."
 import { locateCardInGame, definitionFor, moveCard } from './effects.js';
@@ -96,6 +99,62 @@ export function wholeB136C(text, compileFn, opts = {}) {
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'mill' || r.requirements.length !== 1) return null;
     return { supported: true, unsupported: [], requirements: r.requirements, effects: [{ kind: 'b136C-count-gy' }, { kind: 'b114-gy-move', words: '', to: 'library' }, { ...r.effects[0], amount: { kind: 'binding', bind: '__b136n' } }] };
   }
+  // Arcbound Overseer: "each creature you control with modular" is the keyword filter ("with flying")
+  if (compileFn && (m = s.match(/^Put a \+1\/\+1 counter on each creature you control with (modular)\.?$/i))) {
+    const r = compileFn('Put a +1/+1 counter on each creature you control with flying.', opts);
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'counter-each' || !/kw:flying$/.test(r.effects[0].filter)) return null;
+    return { ...r, effects: [{ ...r.effects[0], filter: r.effects[0].filter.replace(/kw:flying$/, 'kw:modular') }] };
+  }
+  // Bounding Felidar: a counter on each other creature you control, then one life for each of them
+  if (/^Put a \+1\/\+1 counter on each other creature you control\. You gain 1 life for each of those creatures\.?$/i.test(s))
+    return { supported: true, unsupported: [], requirements: [], effects: [{ kind: 'b136C-counters-life' }] };
+  // Besmirch
+  if (compileFn && /^Until end of turn, gain control of target creature and it gains haste\. Untap and goad that creature\.?$/i.test(s)) {
+    const r = compileFn('Gain control of target creature until end of turn. It gains haste until end of turn. Untap that creature. Goad that creature.', opts);
+    if (!ok(r) || r.requirements.length !== 1 || r.effects.map(e => e.kind).join() !== 'gain-control,grant-keyword,untap,goad' || r.effects.some(e => e.bind !== r.requirements[0].bind)) return null;
+    return r;
+  }
+  // Manabond: reveal the hand, every land card onto the battlefield, then (if you did) discard what is left
+  if (/^(?:you may )?reveal your hand and put all land cards from it onto the battlefield\. If you do, discard your hand\.?$/i.test(s)) {
+    const optional = /^you may/i.test(s), bind = 'manabond0';
+    return { supported: true, unsupported: [], requirements: optional ? [{ kind: 'yes-no', bind, label: 'Reveal your hand, put all land cards from it onto the battlefield, then discard your hand?' }] : [], effects: [...(optional ? [{ kind: 'condition', test: 'chosen', bind, skip: 1 }] : []), { kind: 'b136C-manabond' }] };
+  }
+  // Gather the Townsfolk: "Fateful hour — If you have 5 or less life, create five of those tokens instead."
+  if (compileFn && (m = s.match(/^Create (a|an|one|two|three|four|five|six) ([^.]+? tokens?)\.\s*Fateful hour — If you have (\d+) or less life, create (one|two|three|four|five|six|seven|eight) of those tokens instead\.?$/i))) {
+    const r = compileFn(`Create ${m[1]} ${m[2]}. If you have ${m[3]} or less life, create ${m[4]} ${m[2].replace(/tokens?$/i, 'tokens')} instead.`, opts);
+    if (!ok(r) || r.requirements.length || r.effects.filter(e => e.kind === 'create-token').length !== 2 || r.effects.length !== 4) return null;
+    return r;
+  }
+  // Anoint with Affliction: exile if mana value 3 or less; with corrupted (three or more poison counters on its controller) exile regardless
+  if (compileFn && /^Exile target creature if it has mana value 3 or less\.\s+Corrupted — Exile that creature instead if its controller has three or more poison counters\.?$/i.test(s)) {
+    const r = compileFn('Exile target creature.', opts);
+    if (!ok(r) || r.effects.length !== 1 || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return { supported: true, unsupported: [], requirements: r.requirements, effects: [{ kind: 'b136C-anoint', bind: r.requirements[0].bind, inner: r.effects[0] }] };
+  }
+  // Greasefang, Okiba Boss: back to hand at the beginning of your next end step (this turn's)
+  if (compileFn && /^Return target Vehicle card from your graveyard to the battlefield\. It gains haste\. Return it to its owner's hand at the beginning of your next end step\.?$/i.test(s)) {
+    const r = compileFn('Return target Vehicle card from your graveyard to the battlefield. It gains haste.', opts);
+    if (!ok(r) || r.requirements.length !== 1 || r.effects.length !== 2 || r.effects[0].kind !== 'return-from-graveyard') return null;
+    return { ...r, effects: [...r.effects, { kind: 'delay', when: { event: 'end-step', whose: 'owner', sameTurn: true }, effects: [{ kind: 'bounce-ids', fromBind: '__recent' }], requirements: [] }] };
+  }
+  // Shaile, Dean of Radiance: every creature that entered under your control this turn
+  if (/^Put a \+1\/\+1 counter on each creature that entered the battlefield under your control this turn\.?$/i.test(s))
+    return { supported: true, unsupported: [], requirements: [], effects: [{ kind: 'b136C-entered-counters' }] };
+  // Political Triumph: the fourth plan counter
+  if (/^Sacrifice it, draw a card, and put a \+1\/\+1 counter on each creature you control\.?$/i.test(s))
+    return { supported: true, unsupported: [], requirements: [], effects: [{ kind: 'sacrifice', bind: 'sourceId' }, { kind: 'draw', scope: 'you', amount: 1 }, { kind: 'counter-each', scope: 'you', filter: 'creature', counter: '+1/+1', amount: 1 }] };
+  // Wisecrack
+  if (compileFn && /^Target creature deals damage equal to its power to itself\. If that creature is attacking, (?:Wisecrack|this spell) deals 2 damage to that creature's controller\.?$/i.test(s)) {
+    const r = compileFn('Destroy target creature.', opts);
+    if (!ok(r) || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return { supported: true, unsupported: [], requirements: r.requirements, effects: [{ kind: 'b136C-wisecrack', bind: r.requirements[0].bind }] };
+  }
+  // Back for More: "When you do" (a creature came back) it fights up to one target creature you don't control
+  if (compileFn && /^Return target creature card from your graveyard to the battlefield\. When you do, it fights up to one target creature you don'?t control\.?$/i.test(s)) {
+    const a = compileFn('Return target creature card from your graveyard to the battlefield.', opts), b = compileFn("Destroy up to one target creature you don't control.", opts);
+    if (!ok(a) || !ok(b) || a.requirements.length !== 1 || b.requirements.length !== 1 || a.effects[0].kind !== 'return-from-graveyard' || b.requirements[0].kind !== 'target' || !b.requirements[0].optional) return null;
+    return { supported: true, unsupported: [], requirements: [a.requirements[0], { ...b.requirements[0], bind: 'backFight0' }], effects: [...a.effects, { kind: 'b136C-fight-returned', returnBind: a.requirements[0].bind, bind: 'backFight0' }] };
+  }
   // Tivash, Gloom Summoner
   if (compileFn && (m = s.match(/^(?:If you gained life this turn, )?you may pay X life, where X is the amount of life you gained this turn\. If you do, create an X\/X ([a-z ,]+?) (creature token(?: with [a-z ]+)?)\.?$/i))) {
     const r = compileFn(`Create a 1/1 ${m[1]} ${m[2]}.`, opts);
@@ -145,6 +204,53 @@ export function applyB136C(game, controllerId, effect, bindings, notes, emit, ap
       for (const c of rest) c.zone = 'library';
       if (casting) { game.flow = game.flow || {}; game.flow.freeCast = { playerId: controllerId, instanceId: casting.instanceId }; }
       notes.push(`${me?.displayName || 'You'} reveal${revealed.length === 1 ? 's' : ''} ${revealed.length} card${revealed.length === 1 ? '' : 's'}${casting ? ` and cast${''} ${definitionFor(game, casting)?.name || 'the card'} for free` : ''}; the rest go to the bottom of the library.`);
+      return true;
+    }
+    case 'b136C-manabond': {
+      for (const c of (me?.deck?.hand || []).slice()) {
+        if (/\bLand\b/.test(String(definitionFor(game, c)?.typeLine || '').split('—')[0])) moveCard(game, c.instanceId, 'battlefield', { controllerId, onEvent: emit });
+      }
+      notes.push(...applyFx([{ kind: 'discard-hand', scope: 'you' }]));
+      return true;
+    }
+    case 'b136C-counters-life': {
+      const ids = (me?.deck?.battlefield || []).filter(c => c.instanceId !== bindings.sourceId && (c.controllerId || controllerId) === controllerId && isCreature(definitionFor(game, c))).map(c => c.instanceId);
+      for (const id of ids) notes.push(...applyFx([{ kind: 'counter', targetId: id, counter: '+1/+1', amount: 1 }]));
+      if (ids.length) notes.push(...applyFx([{ kind: 'life', scope: 'you', amount: ids.length, deltaSign: 1 }]));
+      return true;
+    }
+    case 'b136C-anoint': {
+      const hit = bindings[effect.bind] ? locateCardInGame(game, bindings[effect.bind]) : null;
+      if (!hit || hit.zone !== 'battlefield') { notes.push('The creature is no longer on the battlefield.'); return true; }
+      const d = definitionFor(game, hit.card), mv = Number(d?.manaValue ?? d?.cmc ?? 0);
+      const owner = (game.players || []).find(p => p.playerId === (hit.card.controllerId || hit.player?.playerId));
+      if (mv <= 3 || Number(owner?.poison || 0) >= 3) notes.push(...applyFx([effect.inner]));
+      else notes.push(`${d?.name || 'The creature'} has mana value ${mv} and its controller has fewer than three poison counters, so nothing happens.`);
+      return true;
+    }
+    case 'b136C-entered-counters': {
+      const turn = Number(game.turnNumber || 0);
+      const ids = (me?.deck?.battlefield || []).filter(c => Number(c.enteredTurn) === turn && (c.controllerId || controllerId) === controllerId && isCreature(definitionFor(game, c))).map(c => c.instanceId);
+      for (const id of ids) notes.push(...applyFx([{ kind: 'counter', targetId: id, counter: '+1/+1', amount: 1 }]));
+      if (!ids.length) notes.push('No creature entered this turn.');
+      return true;
+    }
+    case 'b136C-wisecrack': {
+      const id = bindings[effect.bind], hit = id ? locateCardInGame(game, id) : null;
+      if (!hit || hit.zone !== 'battlefield') { notes.push('The creature is no longer on the battlefield.'); return true; }
+      const owner = hit.card.controllerId || hit.player?.playerId;
+      notes.push(...applyFx([{ kind: 'damage-from-selected-creature', sourceId: id, targetId: id }]));
+      const after = locateCardInGame(game, id);
+      if (after && after.zone === 'battlefield' && (game.combatState?.attackers || []).some(a => a.instanceId === id) && owner)
+        notes.push(...applyFx([{ kind: 'damage', amount: 2, playerId: owner, sourceName: bindings.sourceName || 'Wisecrack' }]));
+      return true;
+    }
+    case 'b136C-fight-returned': {
+      const id = bindings[effect.returnBind], b = bindings[effect.bind];
+      const a = id ? locateCardInGame(game, id) : null, hb = b ? locateCardInGame(game, b) : null;
+      if (!a || a.zone !== 'battlefield') { notes.push('Nothing came back, so there is no fight.'); bindings.__notDone = true; return true; }
+      if (!hb || hb.zone !== 'battlefield') { notes.push('No creature was chosen to fight.'); return true; }
+      notes.push(...applyFx([{ kind: 'fight', sourceId: id, targetId: b }]));
       return true;
     }
     case 'b136C-count-gy': { bindings.__b136n = (me?.deck?.graveyard || []).length; return true; }
