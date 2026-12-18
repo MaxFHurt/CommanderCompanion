@@ -2100,11 +2100,12 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       bindings.counteredManaValue = Number(definitionFor(game, obj.card)?.manaValue ?? definitionFor(game, obj.card)?.cmc ?? 0);   // Mana Drain
       if (!bindings.eventManaValue) bindings.eventManaValue = bindings.counteredManaValue;   // b122B: "Counter target spell. Create an X/X token, where X is that spell's mana value" (Mystic Genesis)
       const owner = ownerFor(game, obj.card, game.players.find(p => p.playerId === obj.controllerId));
-      const where = effect.toHand && graveyardDestination(game, obj.card) !== 'exile' && !effect.exile ? 'hand' : effect.toTop ? 'library' : effect.exile || graveyardDestination(game, obj.card) === 'exile' ? 'exile' : 'graveyard';   // b128B: Memory Lapse ("put it on top of its owner's library instead")   // Force of Negation exiles it; so do "exile it instead" casts
+      const where = effect.toHand && graveyardDestination(game, obj.card) !== 'exile' && !effect.exile ? 'hand' : effect.toTop || effect.toBottom ? 'library' : effect.exile || graveyardDestination(game, obj.card) === 'exile' ? 'exile' : 'graveyard';   // b128B: Memory Lapse ("put it on top of its owner's library instead")   // Force of Negation exiles it; so do "exile it instead" casts
       delete obj.card.exileInsteadOfGraveyard;
       obj.card.zone = where;
       obj.card.controllerId = owner.playerId;
-      if (where === 'library') owner.deck.remainingLibrary.unshift(obj.card); else owner.deck[where].push(obj.card);   // b128B
+      if (where === 'library') { if (effect.toBottom) owner.deck.remainingLibrary.push(obj.card); else owner.deck.remainingLibrary.unshift(obj.card); } else   // b138A: toBottom (Spell Crumple)
+ owner.deck[where].push(obj.card);   // b128B
       notes.push(`${obj.label || cardName(game, obj.card)} is countered.`);
       if (where === 'exile') bindings.lastMoved = [obj.card.instanceId];   // "If it doesn't have suspend, it gains suspend" (Delay)
       if (where === 'exile' && effect.time) {

@@ -6,7 +6,7 @@ import { applyEffects, compileEffectText, locateCardInGame, definitionFor, moveC
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { castModes } from '../../src/game/casting.js';
 import { castText } from '../../src/game/ops.js';
-import { effectivePower } from '../../src/engine/combat.js';
+import { effectivePower, cardHasKeyword } from '../../src/engine/combat.js';
 import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 
@@ -215,6 +215,31 @@ section('Infested Thrinax: until end of turn, a nontoken creature of mine dying 
   const tok = bf(t, 0).find(c => c.token);
   moveCard(G, tok.instanceId, 'graveyard', { onEvent: e => queueTriggers(G, e) });
   check('a token dying does not trigger it', !(G.pendingTriggers || []).length);
+}
+
+section('Run for Your Life: haste, and blockable only by creatures with haste');
+{
+  const r = comp('One or two target creatures each gain haste until end of turn. They can\'t be blocked this turn except by creatures with haste.', 'Run for Your Life');
+  check('supported', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 0, 'battlefield', SC('B', 'Creature — Bear', '', { p: 2, t: 2 })), c = mk(t, 0, 'battlefield', SC('C', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, multi0: [a.instanceId, b.instanceId] });
+  const rs = x => (x.temporaryEffects || []).some(e => e.kind === 'combat-restriction' && e.restriction === 'cant-be-blocked-except-haste');
+  check('both targets are restricted, a third creature is not', rs(a) && rs(b) && !rs(c));
+  check('both targets have haste', cardHasKeyword(a, definitionFor(t.game, a), 'haste', t.game) && cardHasKeyword(b, definitionFor(t.game, b), 'haste', t.game));
+}
+
+section('Spell Crumple: the countered spell and Spell Crumple go to the bottom of their owners\' libraries');
+{
+  const r = comp('Counter target spell. If that spell is countered this way, put it on the bottom of its owner\'s library instead of into that player\'s graveyard. Put Spell Crumple on the bottom of its owner\'s library.', 'Spell Crumple');
+  check('supported', r.supported && !r.unsupported.length && r.effects[0].toBottom, JSON.stringify(r.unsupported));
+  const t = base(); const G = t.game;
+  const victim = mk(t, 1, 'hand', SC('Bolt', 'Instant', 'Deal 3 damage to any target.')); t.P(1).deck.hand.splice(t.P(1).deck.hand.indexOf(victim), 1);
+  const crumple = mk(t, 0, 'hand', SC('Spell Crumple', 'Instant')); t.P(0).deck.hand.splice(t.P(0).deck.hand.indexOf(crumple), 1);
+  G.stack = [{ id: 's-victim', kind: 'spell', card: victim, controllerId: t.P(1).playerId }, { id: 's-crumple', kind: 'spell', card: crumple, controllerId: t.P(0).playerId }];
+  const gy1 = gy(t, 1).length;
+  applyEffects(G, t.P(0).playerId, r.effects, { sourceId: crumple.instanceId, selfStackId: 's-crumple', stack0: 's-victim' });
+  check('the countered spell is the last card of its owner\'s library, not in the graveyard', lib(t, 1)[lib(t, 1).length - 1] === victim && gy(t, 1).length === gy1, `${lib(t, 1).indexOf(victim)} of ${lib(t, 1).length}`);
+  check('it is off the stack', !G.stack.some(x => x.id === 's-victim'));
 }
 
 done();

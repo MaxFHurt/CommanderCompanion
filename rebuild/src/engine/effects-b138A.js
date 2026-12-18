@@ -76,6 +76,19 @@ export function wholeB138A(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.requirements.length || r.effects.length !== 1 || r.effects[0].kind !== 'create-token' || r.effects[0].amount !== 1) return null;
     return { effects: [{ kind: 'b128C-watch', ev: 'dies', repeat: true, nontoken: true, mine: true, effects: [{ kind: 'b138A-tokens-dead-power', token: r.effects[0] }] }], requirements: [], unsupported: [], supported: true };
   }
+  // Run for Your Life: the same one or two creatures gain haste and can be blocked only by creatures with haste (rules.js: cant-be-blocked-except-haste).
+  if (compileFn && /^one or two target creatures each gain haste until end of turn\. they can'?t be blocked this turn except by creatures with haste\.?$/i.test(s)) {
+    const r = compileFn('One or two target creatures each gain haste until end of turn.', { sourceName });
+    const e = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'b101-each-bound' || e.effects?.length !== 1 || e.effects[0].kind !== 'grant-keyword' || e.effects[0].keyword !== 'haste' || r.requirements.length !== 1 || r.requirements[0].kind !== 'multi-target') return null;
+    return { effects: [{ ...e, effects: [...e.effects, { kind: 'combat-restriction', bind: '__each', restriction: 'cant-be-blocked-except-haste', expires: 'cleanup' }] }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Spell Crumple: the countered spell goes to the bottom of its owner's library (instead of the graveyard), and so does Spell Crumple itself.
+  if (compileFn && (m = s.match(/^counter target spell\. if that spell is countered this way, put it on the bottom of its owner'?s library instead of into that player'?s graveyard\. put (this spell|[A-Z][\w'’,-]*(?: [A-Za-z'’,-]+)*) on the bottom of its owner'?s library\.?$/i)) && (/^this spell$/i.test(m[1]) || isSelfName(m[1], sourceName))) {
+    const r = compileFn('Counter target spell.', { sourceName }), me = compileFn('Put Test Card on the bottom of its owner\'s library.', { sourceName: 'Test Card' });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'counter-spell' || !ok(me) || me.effects.length !== 1 || me.effects[0].kind !== 'self-library-nth') return null;
+    return { effects: [{ ...r.effects[0], toBottom: true }, me.effects[0]], requirements: r.requirements, unsupported: [], supported: true };
+  }
   // Galvanoth: look at the top card; it is cast free only if it is an instant or sorcery (otherwise it stays on top).
   if (compileFn && /^you may look at the top card of your library\. you may cast it without paying its mana cost if it'?s an instant or sorcery spell\.?$/i.test(s)) {
     const r = compileFn('Look at the top card of your library. You may cast an instant or sorcery card from among them without paying its mana cost.', { sourceName });
