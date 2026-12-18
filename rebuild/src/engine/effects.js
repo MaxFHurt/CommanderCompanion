@@ -47,6 +47,7 @@ import { QUICK_B132B, compileB132B, compileSeqB132B, parseConditionB132B, condit
 import { QUICK_B133B, compileB133B, compileSeqB133B, amountB133B, conditionHoldsB133B, applyB133B } from './effects-b133B.js';   // b133B
 import { QUICK_B132C, compileB132C, rewriteB132C, wholeB132C, applyB132C } from './effects-b132C.js';   // b132C
 import { wholeB134B, applyB134B } from './effects-b134B.js';   // b134B
+import { QUICK_B134C, compileB134C, wholeB134C, rewriteB134C, applyB134C, conditionHoldsB134C } from './effects-b134C.js';   // b134C
 import { QUICK_B133C, compileB133C, wholeB133C, applyB133C, exceptHitB133C, conditionHoldsB133C } from './effects-b133C.js';   // b133C
 import { QUICK_B131C, compileB131C, rewriteB131C, wholeB131C, parseConditionB131C, conditionHoldsB131C, applyB131C } from './effects-b131C.js';   // b131C
 import { QUICK_B130C, compileB130C, compileSeqB130C, applyB130C, amountB130C } from './effects-b130C.js';   // b130C
@@ -1011,6 +1012,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b129C-') && applyB129C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b129C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b130A-') && applyB130A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings), (pid, fx, b) => { notes.push(...applyEffectsUnsafe(game, pid, fx, b)); })) continue;   // b130A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b134B-') && applyB134B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b134B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b134C-') && applyB134C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b134C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b133C-') && applyB133C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b133C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b132C-') && applyB132C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b132C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b131C-') && applyB131C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b131C
@@ -2237,6 +2239,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b114 !== undefined) return b114;
   const b116 = conditionHoldsB116C(game, controllerId, effect, bindings, locateCardInGame);   // b116C
   if (b116 !== undefined) return b116;
+  const b134C = conditionHoldsB134C(game, controllerId, effect, bindings);   // b134C
+  if (b134C !== undefined) return b134C;
   const b133C = conditionHoldsB133C(game, controllerId, effect, bindings);   // b133C
   if (b133C !== undefined) return b133C;
   const b119B = conditionHoldsB119B(game, controllerId, effect, bindings);   // b119B
@@ -2472,6 +2476,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   if (/^Choose (?:one|two|three|four|five|any number|one or more)\s*[—-]/i.test(c))
     return { effects, requirements, unsupported: [c] };
   let m;
+  { const x34 = QUICK_B134C.test(c.replace(/\.$/, "")) ? compileB134C(c, (t, o) => compileEffectText(t, o), sourceName) : null; if (x34) { effects.push(...x34.effects); requirements.push(...x34.requirements); return { effects, requirements, unsupported }; } }   // b134C
   { const x33 = QUICK_B133C.test(c.replace(/\.$/, "")) ? compileB133C(c, (t, o) => compileEffectText(t, o), sourceName) : null; if (x33) { effects.push(...x33.effects); requirements.push(...x33.requirements); return { effects, requirements, unsupported }; } }   // b133C
   { const x32 = QUICK_B132C.test(c) ? compileB132C(c, (t, o) => compileEffectText(t, o), sourceName) : null; if (x32) { effects.push(...x32.effects); requirements.push(...x32.requirements); return { effects, requirements, unsupported }; } }   // b132C
   { const x31 = QUICK_B131C.test(c) ? compileB131C(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x31) { effects.push(...x31.effects); requirements.push(...x31.requirements); return { effects, requirements, unsupported }; } }   // b131C
@@ -3717,6 +3722,7 @@ const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
   { const w34 = typeof text === 'string' ? wholeB134B(text, (t, o) => compileEffectText(t, o), opts) : null; if (w34) return w34; }   // b134B
+  { const r34 = typeof text === 'string' ? rewriteB134C(text) : text; if (r34 !== text) return compileEffectText(r34, opts); const w34 = typeof text === 'string' ? wholeB134C(text, (t, o) => compileEffectText(t, o)) : null; if (w34) return w34; }   // b134C
   { const w33 = typeof text === 'string' ? wholeB133C(text, (t, o) => compileEffectText(t, o)) : null; if (w33) return w33; }   // b133C
   { const r32 = typeof text === 'string' ? rewriteB132C(text) : text; if (r32 !== text) return compileEffectText(r32, opts); const w32 = typeof text === 'string' ? wholeB132C(text, (t, o) => compileEffectText(t, o)) : null; if (w32) return w32; }   // b132C
   { const r31 = typeof text === 'string' ? rewriteB131C(text) : text; if (r31 !== text) return compileEffectText(r31, opts); const w31 = typeof text === 'string' ? wholeB131C(text, (t, o) => compileEffectText(t, o)) : null; if (w31) return w31;
