@@ -349,6 +349,7 @@ section('batch 23 review');
   check('Coercive Recruiter: "… gains haste and becomes a Pirate in addition to its other types" stays by hand', !comp('Gain control of target creature until end of turn. Untap that creature. Until end of turn, it gains haste and becomes a Pirate in addition to its other types.').supported);
   check('Canopy Dragon: "gains flying and loses trample" stays by hand', !comp('This creature gains flying and loses trample until end of turn.').supported);
   check('Sleeper Agent: "target opponent gains control of it" still reads (no permanent target, "it" is the source)', comp('Target opponent gains control of it.').supported);
+  check('Hemlock Vial: "Each equipped creature and Equipment you control gains deathtouch" stays by hand', !comp('Each equipped creature and Equipment you control gains deathtouch until end of turn.').supported);
   check('Fleeting Reflection: "it becomes a copy of up to one other target creature" stays by hand', !comp('Target creature you control gains hexproof until end of turn. Untap that creature. Until end of turn, it becomes a copy of up to one other target creature.').supported);
   { const t = base(); const r = comp('If you control no artifacts, create a Treasure token. Otherwise, draw a card.');
     const h0 = t.P(0).deck.hand.length; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });

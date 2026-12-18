@@ -3816,6 +3816,9 @@ export function compileEffectText(text, opts = {}) {
     // trample", "becomes blue", "all activated abilities of …", "landwalk of each of the land types …"): by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => e.kind === 'grant-keyword' && /\b(?:becomes?|loses?|in addition|activated abilities|land types)\b/i.test(String(e.keyword || ''))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 23 review: "Each equipped creature and Equipment you control gains deathtouch" (Hemlock Vial) left the Equipment out: by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && /\beach equipped creature and equipment\b/i.test(String(text)))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 23 review: "it becomes a copy of up to one other target creature" (Fleeting Reflection) came out as an empty animate: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && /\bbecomes? a copy of\b/i.test(String(text)) && !hit.effects.some(e => /copy|clone/i.test(String(e.kind))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
