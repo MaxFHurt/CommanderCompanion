@@ -1,0 +1,109 @@
+// Phase 14 batch 28 (agent A): popular by-hand cards in EDHREC order. All code here; effects.js has only hook lines.
+//  - Haunt the Network ("Choose target opponent … the chosen player loses X life and you gain X life")
+//  - Dark Dabbling (spell mastery: also regenerate each other creature you control)
+//  - Gutless Plunderer (look at three, may put one back on top, the rest into the graveyard)
+//  - Anticognition (counter unless pays {2}; with eight or more cards in an opponent's graveyard, counter and scry 2 instead)
+//  - Lyra, Tolarian Archangel ("Until end of turn, whenever SELF deals combat damage to a player, …")
+import { definitionFor, locateCardInGame } from './effects.js';
+
+const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
+const isSelfName = (name, sourceName) => { const full = String(sourceName || ''), short = full.split(',')[0].trim(); return !!name && (/^this creature$/i.test(name) || name === full || name === short || name === short.split(' ')[0]); };
+
+/** Cards in the graveyard of any opponent of `controllerId` that has at least `n`. */
+export function oppGraveAtLeastB138A(game, controllerId, n) {
+  return (game.players || []).some(p => p.playerId !== controllerId && !p.eliminated && (p.deck?.graveyard || []).length >= n);
+}
+
+export function wholeB138A(text, compileFn, sourceName = 'This card') {
+  const s = String(text || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ');
+  let m;
+  // Haunt the Network: the chosen opponent is the one target; X counts artifacts after the Thopters are made.
+  if (compileFn && (m = s.match(/^choose target opponent\. (create [^.]*? tokens? [^.]*?)\. then the chosen player loses x life and you gain x life, where x is the number of artifacts you control\.?$/i))) {
+    const r = compileFn(`${m[1]}. Target opponent loses X life and you gain X life, where X is the number of artifacts you control.`, { sourceName });
+    if (!ok(r) || r.requirements.length !== 1 || r.requirements[0].kind !== 'player' || r.effects.length !== 4 || r.effects[0].kind !== 'create-token' || r.effects[1].kind !== 'set-x' || r.effects[2].kind !== 'life' || r.effects[3].kind !== 'life') return null;
+    return r;
+  }
+  // Dark Dabbling: spell mastery adds every OTHER creature you control (not the target a second time).
+  if (compileFn && /^regenerate target creature\. draw a card\. spell mastery — if there are two or more instant and\/or sorcery cards in your graveyard, also regenerate each other creature you control\.?$/i.test(s)) {
+    const r = compileFn('Regenerate target creature. Draw a card.', { sourceName });
+    if (!ok(r) || r.requirements.length !== 1 || r.requirements[0].kind !== 'target' || r.effects.length !== 2 || r.effects[0].kind !== 'regenerate') return null;
+    return { effects: [...r.effects, { kind: 'condition', test: 'grave-instants', min: 2, skip: 1 }, { kind: 'b138A-regen-others', bind: r.effects[0].bind }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Gutless Plunderer: "may put one of those cards back on top" = up to one on top; all the rest go to the graveyard.
+  if (compileFn && (m = s.match(/^look at the top (three|two|four|five) cards of your library\. you may put one of those cards back on top of your library\. put the rest into your graveyard\.?$/i))) {
+    const r = compileFn(`Look at the top ${m[1]} cards of your library. Put up to one of them on top of your library and the rest into your graveyard.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'dig' || r.effects[0].picks?.[0]?.min !== 0 || r.effects[0].picks[0].to !== 'top' || r.effects[0].rest?.to !== 'graveyard') return null;
+    return r;
+  }
+  // Anticognition: the payment is asked only when the condition does not hold (ops.js skips the ask with b138AoppGy); the scry follows the counter only then.
+  if (compileFn && /^counter target creature or planeswalker spell unless its controller pays \{2\}\. if an opponent has eight or more cards in their graveyard, instead counter that spell, then scry 2\.?$/i.test(s)) {
+    const r = compileFn('Counter target creature or planeswalker spell unless its controller pays {2}. Scry 2.', { sourceName });
+    const [u, c, sc] = r?.effects || [];
+    if (!ok(r) || r.effects.length !== 3 || u.kind !== 'unless-pays' || c.kind !== 'counter-spell' || sc.kind !== 'scry') return null;
+    const gate = { test: 'b138A-opp-grave', min: 8 };
+    return { effects: [{ ...u, skip: 3, b138AoppGy: 8 }, c, { kind: 'condition', ...gate, skip: 1 }, sc],
+      requirements: r.requirements.map(q => q.kind === 'scry' ? { ...q, onlyIf: gate } : q), unsupported: [], supported: true };
+  }
+  // Lyra: a watcher until end of turn on THIS creature's combat damage to a player (the source is the creature that activated it).
+  if (compileFn && (m = s.match(/^until end of turn, whenever (this creature|[A-Z][\w'’-]*(?:,? [A-Za-z'’-]+)*?) deals combat damage to a player, (draw (?:a|one|two|three) cards?|you gain \d+ life|draw a card)\.?$/i)) && isSelfName(m[1], sourceName)) {
+    const r = compileFn(`${m[2][0].toUpperCase()}${m[2].slice(1)}.`, { sourceName });
+    if (!ok(r) || r.requirements.length || r.effects.length !== 1 || !['draw', 'life'].includes(r.effects[0].kind) || (r.effects[0].amount && typeof r.effects[0].amount === 'object') || r.effects[0].scope !== 'you') return null;
+    return { effects: [{ kind: 'b128C-watch', ev: 'combat-damage-player', repeat: true, mine: true, self: true, effects: r.effects }], requirements: [], unsupported: [], supported: true };
+  }
+  // Perigee Beckoner: the granted "When this creature dies, return it …" lasts until end of turn, which is what a this-turn watcher on that creature does.
+  if (compileFn && (m = s.match(/^until end of turn, (another target creature you control|target creature you control) gets ([+-]\d+)\/([+-]\d+) and gains "when this creature dies, return it to the battlefield tapped under its owner['’]s control\.?"\.?$/i))) {
+    const r = compileFn(`${m[1][0].toUpperCase()}${m[1].slice(1)} gets ${m[2]}/${m[3]} until end of turn. When that creature dies this turn, return it to the battlefield tapped under its owner's control.`, { sourceName });
+    if (!ok(r) || r.requirements.length !== 1 || r.requirements[0].kind !== 'target' || r.effects.length !== 2 || r.effects[0].kind !== 'pump' || r.effects[1].kind !== 'b128C-watch' || r.effects[1].ev !== 'dies' || r.effects[1].bind !== r.effects[0].bind) return null;
+    return r;
+  }
+  // Bounty of the Luxa: the flood counters are counted as they are removed ("no counters were removed this way").
+  if (compileFn && /^remove all flood counters from (?:this enchantment|this permanent)\. if no counters were removed this way, put a flood counter on (?:this enchantment|this permanent) and draw a card\. otherwise, add \{C\}\{G\}\{U\}\.?$/i.test(s))
+    return { effects: [{ kind: 'b138A-flood-cycle' }], requirements: [], unsupported: [], supported: true };
+  // Desculpting Blast: "was attacking" is read before the bounce takes it out of combat.
+  if (compileFn && (m = s.match(/^return target nonland permanent to its owner'?s hand\. if it was attacking, (create a 1\/1 colorless Drone artifact creature token with flying and "This token can block only creatures with flying\.")\.?$/i))) {
+    const r = compileFn('Return target nonland permanent to its owner\'s hand.', { sourceName }), tk = compileFn(m[1] + '.', { sourceName });
+    if (!ok(r) || !ok(tk) || r.effects.length !== 1 || r.effects[0].kind !== 'bounce' || r.requirements.length !== 1 || tk.effects.length !== 1 || tk.effects[0].kind !== 'create-token' || tk.requirements.length) return null;
+    return { effects: [{ kind: 'b138A-bounce-then-token-if-attacking', bind: r.effects[0].bind, token: tk.effects[0] }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  return null;
+}
+
+export function applyB138A(game, controllerId, effect, bindings, notes, emit, applyFx) {
+  switch (effect.kind) {
+    case 'b138A-flood-cycle': {
+      const src = bindings.sourceId ? locateCardInGame(game, bindings.sourceId) : null;
+      if (!src || src.zone !== 'battlefield') { notes.push('The source is no longer on the battlefield.'); return true; }
+      const n = Number(src.card.counters?.flood || 0);
+      if (n > 0) {
+        notes.push(...applyFx([{ kind: 'remove-counter', bind: 'sourceId', counter: 'flood', amount: n }]));
+        notes.push(...applyFx([{ kind: 'add-mana', amount: 1, color: 'C' }, { kind: 'add-mana', amount: 1, color: 'G' }, { kind: 'add-mana', amount: 1, color: 'U' }]));
+      } else notes.push(...applyFx([{ kind: 'counter', bind: 'sourceId', counter: 'flood', amount: 1 }, { kind: 'draw', scope: 'you', amount: 1 }]));
+      return true;
+    }
+    case 'b138A-bounce-then-token-if-attacking': {
+      const id = [].concat(bindings[effect.bind] || [])[0];
+      const hit = id ? locateCardInGame(game, id) : null;
+      const was = !!hit && hit.zone === 'battlefield' && (game.combatState?.attackers || []).some(a => a.instanceId === id);
+      notes.push(...applyFx([{ kind: 'bounce', bind: effect.bind }]));
+      if (was) notes.push(...applyFx([effect.token]));
+      return true;
+    }
+    case 'b138A-regen-others': {
+      const me = (game.players || []).find(p => p.playerId === controllerId);
+      const keep = [].concat(bindings[effect.bind] || [])[0];
+      let n = 0;
+      for (const c of me?.deck?.battlefield || []) {
+        if (c.instanceId === keep || !/\bCreature\b/.test(String(definitionFor(game, c)?.typeLine || '').split('—')[0])) continue;
+        c.temporaryEffects = c.temporaryEffects || []; c.temporaryEffects.push({ kind: 'regen-shield', expires: 'cleanup' }); n++;
+      }
+      notes.push(`${n} other creature${n === 1 ? '' : 's'} get a regeneration shield.`);
+      return true;
+    }
+    default: return false;
+  }
+}
+
+export function conditionHoldsB138A(game, controllerId, effect) {
+  if (effect.test === 'b138A-opp-grave') return oppGraveAtLeastB138A(game, controllerId, effect.min || 8);
+  return undefined;
+}
