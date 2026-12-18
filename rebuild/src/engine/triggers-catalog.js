@@ -182,6 +182,7 @@ export function catalogTriggerMatch(game, row, t, event, H) {
       }
       return undefined;
     case 'blocks':
+      if ((m = t.match(/^Whenever (.+?) becomes blocked\b/i)) && !/^this creature$|^~$/i.test(m[1]) && event.attackerAgain && !/becomes blocked by (?:a|an|each)\b/i.test(t)) return false;   // b136B: once per attacker, however many creatures block it
       if ((m = t.match(/^Whenever (.+?) becomes blocked\b/i)) && !/^this creature$|^~$/i.test(m[1])) return H.subjectEvent(game, row, m[1], event, event.attackerId);
       return undefined;
     case 'zone-change':
