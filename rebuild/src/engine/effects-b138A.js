@@ -89,6 +89,28 @@ export function wholeB138A(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'counter-spell' || !ok(me) || me.effects.length !== 1 || me.effects[0].kind !== 'self-library-nth') return null;
     return { effects: [{ ...r.effects[0], toBottom: true }, me.effects[0]], requirements: r.requirements, unsupported: [], supported: true };
   }
+  // Ennis, Debate Moderator: "if one or more cards were put into exile this turn, <effect>" (counted from this turn's zone-change events).
+  if (compileFn && (m = s.match(/^if (?:one or more cards were|a card was) put into exile this turn, (put a \+1\/\+1 counter on (?:this creature|[A-Z][\w'’,-]*(?: [A-Za-z'’,-]+)*?))\.?$/i)) && (/this creature$/i.test(m[1]) || isSelfName(m[1].replace(/^put a \+1\/\+1 counter on /i, ''), sourceName))) {
+    const r = compileFn(m[1].replace(/ on [A-Z][\w'’,-]*(?: [A-Za-z'’,-]+)*?$/, ' on this creature') + '.', { sourceName });
+    if (!ok(r) || r.requirements.length || r.effects.length !== 1 || r.effects[0].kind !== 'counter' || r.effects[0].bind !== 'sourceId') return null;
+    return { effects: [{ kind: 'condition', test: 'b138A-exiled-this-turn', iv: true, skip: 1 }, r.effects[0]], requirements: [], unsupported: [], supported: true };
+  }
+  // Azula, Ruthless Firebender: counted as the abilities resolve (experience counters you have; players who discarded this turn).
+  if ((m = s.match(/^until end of turn, (this creature|[A-Z][\w'’-]*(?:,? [A-Za-z'’-]+)*?) gets \+1\/\+1 for each experience counter you have and gains menace\.?$/i)) && isSelfName(m[1], sourceName))
+    return { effects: [{ kind: 'b138A-pump-per-experience', keyword: 'menace' }], requirements: [], unsupported: [], supported: true };
+  if (/^then you get an experience counter for each player who discarded a card this turn\.?$/i.test(s))
+    return { effects: [{ kind: 'b138A-experience-per-discarder' }], requirements: [], unsupported: [], supported: true };
+  if (/^you may discard a card\. then you get an experience counter for each player who discarded a card this turn\.?$/i.test(s))   // Azula: "may discard" = up to one card
+    return { effects: [{ kind: 'b101-discard-chosen', bind: 'discardUpTo0' }, { kind: 'b138A-experience-per-discarder' }], requirements: [{ kind: 'b101-hand-cards', bind: 'discardUpTo0', min: 0, max: 1, label: 'a card to discard (or none)' }], unsupported: [], supported: true };
+  // Fight for the Throne: the creature an opponent controls is the fight's second target; if it dies this turn and I control my commander, I become the monarch.
+  if (compileFn && /^put a \+1\/\+1 counter on target creature you control\. then it fights target creature an opponent controls\. when the creature an opponent controls dies this turn, if you control your commander, you become the monarch\.?$/i.test(s)) {
+    const r = compileFn('Put a +1/+1 counter on target creature you control. Then it fights target creature an opponent controls.', { sourceName });
+    const f = r?.effects?.[1];
+    if (!ok(r) || r.effects.length !== 2 || f.kind !== 'fight' || r.requirements.length !== 2 || f.targetBind !== r.requirements[1].bind) return null;
+    const mon = compileFn('If you control your commander, you become the monarch.', { sourceName });
+    if (!ok(mon) || mon.effects.length !== 2 || mon.effects[0].test !== 'control-commander' || mon.effects[1].kind !== 'designation') return null;
+    return { effects: [...r.effects, { kind: 'b128C-watch', ev: 'dies', bind: f.targetBind, effects: mon.effects }], requirements: r.requirements, unsupported: [], supported: true };
+  }
   // Galvanoth: look at the top card; it is cast free only if it is an instant or sorcery (otherwise it stays on top).
   if (compileFn && /^you may look at the top card of your library\. you may cast it without paying its mana cost if it'?s an instant or sorcery spell\.?$/i.test(s)) {
     const r = compileFn('Look at the top card of your library. You may cast an instant or sorcery card from among them without paying its mana cost.', { sourceName });
@@ -114,6 +136,18 @@ export function applyB138A(game, controllerId, effect, bindings, notes, emit, ap
         notes.push(...applyFx([{ kind: 'remove-counter', bind: 'sourceId', counter: 'flood', amount: n }]));
         notes.push(...applyFx([{ kind: 'add-mana', amount: 1, color: 'C' }, { kind: 'add-mana', amount: 1, color: 'G' }, { kind: 'add-mana', amount: 1, color: 'U' }]));
       } else notes.push(...applyFx([{ kind: 'counter', bind: 'sourceId', counter: 'flood', amount: 1 }, { kind: 'draw', scope: 'you', amount: 1 }]));
+      return true;
+    }
+    case 'b138A-pump-per-experience': {
+      const me = (game.players || []).find(p => p.playerId === controllerId), n = Math.max(0, Number(me?.counters?.experience || 0));
+      notes.push(...applyFx([{ kind: 'pump', bind: 'sourceId', power: n, toughness: n, expires: 'cleanup' }, { kind: 'grant-keyword', bind: 'sourceId', keyword: effect.keyword, enabled: true, expires: 'cleanup' }]));
+      return true;
+    }
+    case 'b138A-experience-per-discarder': {
+      const t = game.turnTally?.turn === Number(game.turnNumber || 0) ? game.turnTally.discards || {} : {};
+      const n = (game.players || []).filter(p => Number(t[p.playerId] || 0) > 0).length;
+      if (n > 0) notes.push(...applyFx([{ kind: 'player-counter', counter: 'experience', amount: n }]));
+      else notes.push('No player discarded a card this turn, so no experience counters are gained.');
       return true;
     }
     case 'b138A-tokens-dead-power': {
@@ -145,6 +179,13 @@ export function applyB138A(game, controllerId, effect, bindings, notes, emit, ap
   }
 }
 
+/** triggers.js tallyTurn: how many cards (not tokens) were put into exile this turn. */
+export function tallyB138A(game, event) {
+  if (event?.type !== 'zone-change' || event.to !== 'exile' || event.token) return;
+  const turn = Number(game.turnNumber || 0), t = game.exileTallyB138A;
+  game.exileTallyB138A = t?.turn === turn ? { turn, n: t.n + 1 } : { turn, n: 1 };
+}
+
 export function conditionHoldsB138A(game, controllerId, effect) {
   if (effect.test === 'b138A-initiative-attack') {
     const has = p => !!p && !p.eliminated && (p.statuses || []).some(x => String(x).toLowerCase() === 'initiative');
@@ -157,6 +198,7 @@ export function conditionHoldsB138A(game, controllerId, effect) {
     }
     return false;
   }
+  if (effect.test === 'b138A-exiled-this-turn') return game.exileTallyB138A?.turn === Number(game.turnNumber || 0) && game.exileTallyB138A.n > 0;
   if (effect.test === 'b138A-opp-grave') return oppGraveAtLeastB138A(game, controllerId, effect.min || 8);
   return undefined;
 }

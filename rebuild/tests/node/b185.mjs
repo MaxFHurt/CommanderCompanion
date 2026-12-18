@@ -242,4 +242,65 @@ section('Spell Crumple: the countered spell and Spell Crumple go to the bottom o
   check('it is off the stack', !G.stack.some(x => x.id === 's-victim'));
 }
 
+section('Ennis, Debate Moderator: +1/+1 counter at end step only if a card was put into exile this turn');
+{
+  const r = comp('If one or more cards were put into exile this turn, put a +1/+1 counter on Ennis, Debate Moderator.', 'Ennis, Debate Moderator');
+  check('supported', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  const t = base(); const G = t.game; G.turnNumber = 5;
+  const e = mk(t, 0, 'battlefield', SC('Ennis, Debate Moderator', 'Legendary Creature — Human Cleric', '', { p: 1, t: 3 })), other = mk(t, 1, 'graveyard', SC('Old Card', 'Sorcery'));
+  applyEffects(G, t.P(0).playerId, r.effects, { sourceId: e.instanceId });
+  check('nothing exiled yet: no counter', !e.counters?.['+1/+1']);
+  moveCard(G, other.instanceId, 'exile', { onEvent: ev => queueTriggers(G, ev) });
+  applyEffects(G, t.P(0).playerId, r.effects, { sourceId: e.instanceId });
+  check('a card exiled this turn (from a graveyard): counter', e.counters?.['+1/+1'] === 1, JSON.stringify(e.counters));
+  G.turnNumber = 6;
+  applyEffects(G, t.P(0).playerId, r.effects, { sourceId: e.instanceId });
+  check('next turn: no new counter', e.counters?.['+1/+1'] === 1, JSON.stringify(e.counters));
+}
+
+section('Azula, Ruthless Firebender: experience per player who discarded this turn; pump per experience counter');
+{
+  const r1 = comp('Then you get an experience counter for each player who discarded a card this turn.', 'Azula, Ruthless Firebender');
+  const r2 = comp('Until end of turn, Azula gets +1/+1 for each experience counter you have and gains menace.', 'Azula, Ruthless Firebender');
+  check('both supported', r1.supported && r2.supported && !r1.unsupported.length && !r2.unsupported.length, JSON.stringify([r1.unsupported, r2.unsupported]));
+  const t = base(); const G = t.game; G.turnNumber = 7;
+  const az = mk(t, 0, 'battlefield', SC('Azula, Ruthless Firebender', 'Legendary Creature — Human Noble', '', { p: 2, t: 2 }));
+  const c0 = mk(t, 0, 'hand', SC('Spare', 'Instant')), c1 = mk(t, 1, 'hand', SC('Spare Two', 'Instant'));
+  const xp = () => Number(t.P(0).counters?.experience || 0);
+  applyEffects(G, t.P(0).playerId, r1.effects, { sourceId: az.instanceId });
+  check('nobody discarded: no counter', xp() === 0, `${xp()}`);
+  applyEffects(G, t.P(0).playerId, comp('Discard a card.').effects, { sourceId: az.instanceId, discardCards0: [c0.instanceId], onEvent: e => queueTriggers(G, e) });
+  applyEffects(G, t.P(0).playerId, r1.effects, { sourceId: az.instanceId });
+  check('one player discarded: one counter', xp() === 1, `${xp()}`);
+  applyEffects(G, t.P(1).playerId, comp('Discard a card.').effects, { sourceId: null, discardCards0: [c1.instanceId], onEvent: e => queueTriggers(G, e) });
+  applyEffects(G, t.P(0).playerId, r1.effects, { sourceId: az.instanceId });
+  check('two players discarded: two more counters (three in all)', xp() === 3, `${xp()}`);
+  const rt = comp('You may discard a card. Then you get an experience counter for each player who discarded a card this turn.', 'Azula, Ruthless Firebender');
+  check('the whole trigger reads, asking for up to one card', rt.supported && !rt.unsupported.length && rt.requirements[0].max === 1 && rt.requirements[0].min === 0, JSON.stringify(rt.unsupported));
+  { const t2 = base(); const G2 = t2.game; G2.turnNumber = 3; const h = mk(t2, 0, 'hand', SC('Spare', 'Instant'));
+    applyEffects(G2, t2.P(0).playerId, rt.effects, { sourceId: null, discardUpTo0: [], onEvent: e => queueTriggers(G2, e) });
+    check('discarding nothing: no counter', !t2.P(0).counters?.experience, JSON.stringify(t2.P(0).counters));
+    applyEffects(G2, t2.P(0).playerId, rt.effects, { sourceId: null, discardUpTo0: [h.instanceId], onEvent: e => queueTriggers(G2, e) });
+    check('discarding one: the card is gone and one counter', t2.P(0).counters?.experience === 1 && !t2.P(0).deck.hand.some(c => c.instanceId === h.instanceId), JSON.stringify(t2.P(0).counters)); }
+  const p0 = effectivePower(az, definitionFor(G, az), G);
+  applyEffects(G, t.P(0).playerId, r2.effects, { sourceId: az.instanceId });
+  check('pumped by one per experience counter (+3/+3) and gains menace', effectivePower(az, definitionFor(G, az), G) === p0 + 3 && cardHasKeyword(az, definitionFor(G, az), 'menace', G), `${p0} -> ${effectivePower(az, definitionFor(G, az), G)}`);
+}
+
+section('Fight for the Throne: the fought creature dying makes me the monarch only with my commander');
+{
+  const txt = 'Put a +1/+1 counter on target creature you control. Then it fights target creature an opponent controls. When the creature an opponent controls dies this turn, if you control your commander, you become the monarch.';
+  const r = comp(txt, 'Fight for the Throne'); check('supported', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  for (const cmdr of [true, false]) {
+    const t = base(); const G = t.game;
+    const mine = mk(t, 0, 'battlefield', SC('Champion', 'Creature — Human', '', { p: 3, t: 3 })), foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Bear', '', { p: 2, t: 2 }));
+    if (cmdr) t.P(0).commanders = [{ cardId: mine.definitionId }];
+    applyEffects(G, t.P(0).playerId, r.effects, { sourceId: null, target0: mine.instanceId, target0_p1: foe.instanceId, onEvent: e => queueTriggers(G, e) });
+    for (const row of (G.pendingTriggers || []).splice(0)) resolveTrigger(G, row, triggerBindings(G, row));
+    const dead = !bf(t, 1).some(c => c.instanceId === foe.instanceId);
+    const mon = (t.P(0).statuses || []).some(x => /monarch/i.test(x));
+    check(`the fought creature died${cmdr ? ', commander controlled: monarch' : ', no commander: not monarch'}`, dead && mon === cmdr, `dead ${dead} monarch ${mon}`);
+  }
+}
+
 done();
