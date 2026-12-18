@@ -357,4 +357,13 @@ section('batch 23 review');
     check('"If you control no X, create X. Otherwise, draw": the Otherwise uses the first answer (no draw after making the Treasure)', t.P(0).deck.hand.length === h0, `hand ${h0} -> ${t.P(0).deck.hand.length}, treasures ${tr}, ${JSON.stringify(r.effects).slice(0, 300)}`); }
 }
 
+section('batch 24 review');
+{
+  check('"Destroy target creature you control and target creature an opponent controls" stays by hand (one combined target)', !comp('Destroy target creature you control and target creature an opponent controls.').supported);
+  check('Decimate stays by hand', !comp('Destroy target artifact, target creature, target enchantment, and target land.').supported);
+  { const t = base(), me = bear(t, 0); const r = comp('Attach up to one target Equipment you control to this creature.');
+    let err = null; try { applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me.instanceId }); } catch (e) { err = e.message; }
+    check('"Attach up to one target Equipment …" with none chosen does nothing (no error)', !err, err); }
+}
+
 done();

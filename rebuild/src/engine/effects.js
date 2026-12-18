@@ -1904,6 +1904,8 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (effect.kind === 'attach') {
       const eid = effect.equipmentId || bindings[effect.equipmentBind], cid = effect.creatureId || bindings[effect.creatureBind], eq = locateCardInGame(game, eid), cr = locateCardInGame(game, cid);
       if (eq && eq.zone !== 'battlefield' && effect.equipmentBind === 'sourceId' && cr?.zone === 'battlefield') { notes.push('The Equipment is not on the battlefield, so it is not attached.'); continue; }   // b120C: "you may return this card …, then attach it" (Sword of the Meek) declined
+      // batch 24 review: "Attach up to one target Equipment you control to this creature" with no Equipment chosen does nothing.
+      if ((!eid && effect.equipmentBind !== 'sourceId') || (!cid && effect.creatureBind !== 'sourceId')) { notes.push('Nothing was chosen to attach.'); continue; }
       if (!eq || eq.zone !== 'battlefield' || !cr || cr.zone !== 'battlefield')
         throw new Error('Attachment target is unavailable.');
       const was = eq.card.attachedTo && eq.card.attachedTo !== cid ? locateCardInGame(game, eq.card.attachedTo) : null;
@@ -3827,6 +3829,10 @@ export function compileEffectText(text, opts = {}) {
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 23 review: "Each equipped creature and Equipment you control gains deathtouch" (Hemlock Vial) left the Equipment out: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && /\beach equipped creature and equipment\b/i.test(String(text)))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 24 review: "Destroy target creature you control and target creature an opponent controls" read as ONE target whose scope is
+    // the whole phrase (only one creature, or none, could be chosen): by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => r.kind === 'target' && /\band target\b/i.test(String(r.scope || ''))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 23 review: "it becomes a copy of up to one other target creature" (Fleeting Reflection) came out as an empty animate: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && /\bbecomes? a copy of\b/i.test(String(text)) && !hit.effects.some(e => /copy|clone/i.test(String(e.kind))))
