@@ -38,6 +38,7 @@ import { cardFitsWords } from '../engine/effects-catalog.js';
 import { effectivePower } from '../engine/combat.js';
 import { DUNGEONS } from '../data/dungeons.js';
 import { stripAltPay, altPayChoose } from './alt-costs.js';
+import { oppGraveAtLeastB138A } from '../engine/effects-b138A.js';   // b138A
 
 /** Source qualities targeting checks need (protection, hexproof from a color). */
 const sourceOf = def => ({ colors: def?.colors || [], typeLine: def?.typeLine || '', name: def?.name || '' });
@@ -1485,7 +1486,7 @@ function runResolve(game, op, ask) {
   const bindings = { ...(top.effectBindings || {}), selfStackId: top.id, selfFromZone: top.fromZone || null };
   gatherRequirements(game, { player, sourceName: name, cancellable: false }, top.resolveReqs || [], bindings, ask, 'resolve');
   // "… unless that player pays {1}": ask them; if they pay, the effect does not happen.
-  const unless = (top.effects || []).find(e => e.kind === 'unless-pays');
+  const unless = (top.effects || []).find(e => e.kind === 'unless-pays' && !(e.b138AoppGy && oppGraveAtLeastB138A(game, player.playerId, e.b138AoppGy)));   // b138A: Anticognition asks no payment once an opponent has eight cards in the graveyard
   const payer = unless ? playerById(game, bindings[unless.payerBind]) : null;
   if (unless && payer && !payer.eliminated) {
     let cost = unless.cost;

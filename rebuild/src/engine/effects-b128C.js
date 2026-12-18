@@ -112,7 +112,7 @@ function fits(w, ev, controllerId, game) {
     case 'enters-battlefield':
       if (ev.controllerId !== controllerId) return false;
       return w.types.some(x => new RegExp(`\\b${x}\\b`, 'i').test(FRONT(ev.typeLine)));
-    case 'combat-damage-player': return ev.controllerId === controllerId && Number(ev.amount || 0) > 0 && (w.maxPower == null || Number(ev.power) <= w.maxPower);   // b134A
+    case 'combat-damage-player': return (!w.self || (!!w.selfId && ev.sourceId === w.selfId)) && ev.controllerId === controllerId && Number(ev.amount || 0) > 0 && (w.maxPower == null || Number(ev.power) <= w.maxPower);   // b134A
     case 'life-gained': return ev.playerId === controllerId && Number(ev.amount || 0) > 0;
     case 'put-into-graveyard': {
       const owner = ev.ownerId || ev.playerId;
@@ -145,7 +145,7 @@ export function applyB128C(game, controllerId, effect, bindings, notes) {
     if (!id || typeof id !== 'string') { notes.push('No creature to watch.'); return true; }
   }
   const { kind, bind, effects, ...spec } = effect;
-  const w = { ...spec, untilTurn: Number(game.turnNumber || 0), ...(id ? { cardId: id } : {}) };
+  const w = { ...spec, untilTurn: Number(game.turnNumber || 0), ...(id ? { cardId: id } : {}), ...(spec.self && bindings.sourceId ? { selfId: bindings.sourceId } : {}) };   // b138A: Lyra (self combat damage)
   const src = locateCardInGame(game, bindings.sourceId)?.card || (game.stack || []).find(x => x.card?.instanceId === bindings.sourceId)?.card || null;
   const sourceName = (src && game.cardDefinitions?.[src.definitionId]?.name) || 'Delayed effect';
   const d = { id: `delayed:${Date.now()}:${Math.random()}`, controllerId, ownerId: controllerId, when: { event: w.ev, afterTurn: Number(game.turnNumber || 0) - 1, b128C: w }, effects: structuredClone(effects), requirements: [], sourceId: bindings.sourceId || null, sourceDefinitionId: src?.definitionId || null, sourceName };
