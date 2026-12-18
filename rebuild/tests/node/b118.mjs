@@ -413,4 +413,15 @@ section('batch 27 review: copy riders');
     check('Incubator: "Transform this artifact" makes a 2/2 Phyrexian artifact creature (Incubate 2)', effectivePower(inc, definitionFor(t.game, inc), t.game) === 2 && effectiveToughness(inc, definitionFor(t.game, inc), t.game) === 2, `${effectivePower(inc, definitionFor(t.game, inc), t.game)}`); }
 }
 
+section('batch 28 review: sacrificed source power');
+{
+  const t = base(), me = bear(t, 0); me.counters = { '+1/+1': 2 };
+  const r = comp("Create an X/X colorless Golem artifact creature token, where X is three times this creature's power. It gains haste until end of turn.");
+  const pw = effectivePower(me, definitionFor(t.game, me), t.game);
+  moveCard(t.game, me.instanceId, 'graveyard', {});
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me.instanceId, sacrificedId: me.instanceId, sacrificedPower: pw });
+  const g = t.P(0).deck.battlefield.find(c => /Golem/.test(definitionFor(t.game, c)?.typeLine || ''));
+  check('Rootwire Amalgam: the Golem uses the power it had when sacrificed (4 -> 12/12)', g && effectivePower(g, definitionFor(t.game, g), t.game) === 12, g ? String(effectivePower(g, definitionFor(t.game, g), t.game)) : 'no token');
+}
+
 done();

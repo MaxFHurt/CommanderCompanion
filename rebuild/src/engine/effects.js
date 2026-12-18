@@ -551,6 +551,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
       const p = Number(bindings.eventLastPower ?? definitionFor(game, hit.card)?.power), c = bindings.eventCounters;
       return Math.max(0, (Number.isFinite(p) ? p : 0) + Number(c['+1/+1'] || 0) - Number(c['-1/-1'] || 0));
     }
+    if (hit && hit.zone !== 'battlefield' && bindings.sacrificedId && bindings.sacrificedId === hit.card.instanceId && bindings.sacrificedPower != null) return Math.max(0, Number(bindings.sacrificedPower));   // batch 28 review: "Sacrifice this creature: … X is three times this creature's power" (Rootwire Amalgam): its power as it was sacrificed
     return hit ? effectivePower(hit.card, definitionFor(game, hit.card), game) : 0;
   }
   if (amount.kind === 'source-toughness') {
