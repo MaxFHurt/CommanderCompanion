@@ -2,7 +2,7 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(27);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText, locateCardInGame, definitionFor } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, locateCardInGame, definitionFor, moveCard } from '../../src/engine/effects.js';
 import { effectivePower } from '../../src/engine/combat.js';
 import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
@@ -180,5 +180,19 @@ section('Kytheon: at end of combat, with two other attackers, exile and return t
   G.combatState = { attackers: [a, b].map(c => ({ playerId: t.P(0).playerId, instanceId: c.instanceId, defenderId: t.P(1).playerId })), defenders: [] };
   const notes = applyEffects(G, t.P(0).playerId, r.effects, { sourceId: ky.instanceId });
   check('two others attacked but Kytheon did not: nothing happens', !notes.some(x => /exile|return/i.test(x)), JSON.stringify(notes));
+}
+
+section('Trove Warden: cards exiled with it come back to their owners when it dies');
+{
+  const land = comp('Exile target permanent card with mana value 3 or less from your graveyard.', 'Trove Warden'), dies = comp("Put each permanent card exiled with this creature onto the battlefield under the control of that card's owner.", 'Trove Warden');
+  check('both read', land.supported && dies.supported && !dies.unsupported.length && dies.effects[0].kind === 'linked-move' && dies.effects[0].owner === true, JSON.stringify([land.unsupported, dies.unsupported]));
+  const t = base(); const G = t.game; const w = mk(t, 0, 'battlefield', SC('Trove Warden', 'Creature — Cat Beast', 'When this creature dies, put each permanent card exiled with it onto the battlefield under the control of that card\'s owner.', { p: 3, t: 4 }));
+  const a = mk(t, 0, 'graveyard', SC('Old Bear', 'Creature — Bear', '', { p: 2, t: 2, cmc: 2 })), b = mk(t, 0, 'graveyard', SC('Old Rock', 'Artifact', '', { cmc: 1 })), c = mk(t, 0, 'graveyard', SC('Old Spell', 'Instant', '', { cmc: 1 }));
+  for (const x of [a, b]) applyEffects(G, t.P(0).playerId, land.effects, { sourceId: w.instanceId, grave0: x.instanceId });
+  check('both are exiled', locateCardInGame(G, a.instanceId)?.zone === 'exile' && locateCardInGame(G, b.instanceId)?.zone === 'exile');
+  moveCard(G, w.instanceId, 'graveyard', { onEvent: e => queueTriggers(G, e), moveReason: 'destroy' });
+  check('the death trigger is queued', G.pendingTriggers.length === 1);
+  for (const x of G.pendingTriggers.splice(0)) resolveTrigger(G, x, triggerBindings(G, x));
+  check('both come back to the battlefield (under their owner)', locateCardInGame(G, a.instanceId)?.zone === 'battlefield' && locateCardInGame(G, b.instanceId)?.zone === 'battlefield' && locateCardInGame(G, c.instanceId)?.zone === 'graveyard');
 }
 done();
