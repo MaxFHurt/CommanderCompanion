@@ -3,6 +3,7 @@ import { moveRollOutOfCostB137C } from './effects-b137C.js';   // b137C
 import { manaExtras, ANY_COLORS } from './mana-extras.js';
 import { withOverlay } from './overlay.js';
 import { isCardDefinitionComplete } from './schema.js';
+import { typeBlockedB137B } from './effects-b137B.js';   // b137B: "can't be blocked by Walls"
 import { powerBlockedB116A } from './effects-b116A.js';   // b116A: "can't be blocked by creatures with power N or less"
 import { foldDieTablesB118C } from './effects-b118C.js';   // b118C
 import { expandShortNameB125C } from './effects-b125C.js';   // b125C
@@ -526,6 +527,7 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   if (combatRestriction(attacker, 'cant-be-blocked-except-haste') && !instanceKeyword(blocker, definition, 'Haste'))   // b115B: Gingerbrute
     reasons.push('This attacker can be blocked only by creatures with haste.');
   { const why = blockExceptReasonB135B(attacker, attackerDefinition, definition); if (why) reasons.push(why); }   // b135B: "can't be blocked except by Spirits"
+  { const why = typeBlockedB137B(attacker, definition); if (why) reasons.push(why); }   // b137B: Kick in the Door
   if (powerBlockedB116A(attacker, blocker, definition, game))   // b116A: Cavern Stomper, Verdant Outrider
     reasons.push('This attacker cannot be blocked by a creature with that little power.');
   const flying = instanceKeyword(attacker, attackerDefinition, 'Flying'), reach = instanceKeyword(blocker, definition, 'Reach'), blockerFlying = instanceKeyword(blocker, definition, 'Flying');
