@@ -1,0 +1,93 @@
+// Phase 14 batch 27 (agent A): popular by-hand cards in EDHREC order. All code here; effects.js has only hook lines.
+//  - Cut Propulsion (twice the power if it has flying)
+//  - Grenzo, Dungeon Warden ({2}: bottom card to the graveyard, a creature with power <= Grenzo's power enters); Clowning Around (d6 vs Robots)
+//  - Sorin, Solemn Visitor (+1: until your next turn)
+import { locateCardInGame, definitionFor, moveCard } from './effects.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';
+import { effectivePower, cardHasKeyword } from './combat.js';
+
+const TYPES137 = new Set((CREATURE_TYPES || []).map(x => String(x).toLowerCase()));
+const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
+const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 };
+const typesOf = (game, card) => String(definitionFor(game, card)?.typeLine || '');
+const isSelfName = (name, sourceName) => { const full = String(sourceName || ''), short = full.split(',')[0].trim(); return !!name && (/^this creature$/i.test(name) || name === full || name === short || name === short.split(' ')[0]); };
+
+export function wholeB137A(text, compileFn, sourceName = 'This card') {
+  const s = String(text || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ');
+  let m;
+  // Cut Propulsion: damage to itself equal to its power, twice that much if it has flying (power and flying read as it resolves).
+  if (compileFn && /^target creature deals damage to itself equal to its power\. if that creature has flying, it deals twice that much damage to itself instead\.?$/i.test(s)) {
+    const r = compileFn('Target creature deals damage to itself equal to its power.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'damage' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return { effects: [{ kind: 'b137A-self-damage', bind: r.effects[0].bind, twiceFlying: true }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Grenzo: the bottom card of YOUR library; "its" power is Grenzo's current power.
+  if ((m = s.match(/^put the bottom card of your library into your graveyard\. if it'?s a creature card with power less than or equal to (this creature|[A-Z][\w'’,-]*(?: [A-Za-z'’,-]+)*?)['’]s power, put it onto the battlefield\.?$/i)) && isSelfName(m[1], sourceName))
+    return { effects: [{ kind: 'b137A-bottom-mill-put' }], requirements: [], unsupported: [], supported: true };
+  // Clowning Around: two tokens, then a d6 compared with the number of Robots you control (the new ones count).
+  if (compileFn && (m = s.match(/^(create two 1\/1 white Clown Robot artifact creature tokens), then roll a six-sided die\. if the result is equal to or less than the number of robots you control, (create a 1\/1 white Clown Robot artifact creature token)\.?$/i))) {
+    const a = compileFn(`${m[1]}.`, { sourceName }), b = compileFn(`${m[2]}.`, { sourceName });
+    if (![a, b].every(ok) || a.effects.length !== 1 || b.effects.length !== 1 || a.effects[0].kind !== 'create-token' || b.effects[0].kind !== 'create-token' || a.requirements.length || b.requirements.length) return null;
+    return { effects: [a.effects[0], { kind: 'roll-die', sides: 6 }, { kind: 'condition', test: 'b137A-die-le-subtype', subtype: 'Robot', skip: 1 }, b.effects[0]], requirements: [], unsupported: [], supported: true };
+  }
+  // Sorin, Solemn Visitor: "Until your next turn, creatures you control get +1/+0 and gain lifelink."
+  if (compileFn && (m = s.match(/^until your next turn, creatures you control get \+(\d)\/\+(\d) and gain (lifelink|flying|vigilance|haste|first strike|deathtouch|trample)\.?$/i))) {
+    const r = compileFn(`Creatures you control get +${m[1]}/+${m[2]} until end of turn. Creatures you control gain ${m[3]} until end of turn.`, { sourceName });
+    if (!ok(r) || r.requirements.length || r.effects.length !== 2 || r.effects[0].kind !== 'pump-each' || r.effects[1].kind !== 'grant-keyword-each' || r.effects.some(e => e.scope !== 'you' || e.filter !== 'creature')) return null;
+    return { effects: [{ kind: 'b122B-until-next', effects: r.effects }], requirements: [], unsupported: [], supported: true };
+  }
+  // Call a Surprise Witness: "It's a Spirit in addition to its other types" after returning ONE card: it = the card that came back.
+  if (compileFn && (m = s.match(/^(return target creature card [^.]*? from your graveyard to the battlefield\.(?: put an? (?:flying|\+1\/\+1) counter on it\.)?) it(?:'s| becomes) an? ([A-Z][a-z]+) in addition to its other types\.?$/i)) && TYPES137.has(m[2].toLowerCase())) {
+    const r = compileFn(m[1], { sourceName });
+    if (!ok(r) || r.effects[0].kind !== 'return-from-graveyard' || r.requirements.length !== 1 || r.effects.length > 2) return null;
+    return { effects: [...r.effects, { kind: 'b137A-add-subtype', bind: '__lastMade', subtype: m[2][0].toUpperCase() + m[2].slice(1).toLowerCase() }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  return null;
+}
+
+export function applyB137A(game, controllerId, effect, bindings, notes, emit, applyFx) {
+  switch (effect.kind) {
+    case 'b137A-self-damage': {
+      const hit = locateCardInGame(game, bindings[effect.bind]);
+      if (!hit || hit.zone !== 'battlefield') { notes.push('The target is no longer on the battlefield.'); return true; }
+      const d = definitionFor(game, hit.card);
+      let n = Math.max(0, effectivePower(hit.card, d, game));
+      if (effect.twiceFlying && cardHasKeyword(hit.card, d, 'flying', game)) n *= 2;
+      notes.push(...applyFx([{ kind: 'damage', amount: n, bind: effect.bind, sourceName: d?.name || 'That creature', fromTarget: true }]));
+      return true;
+    }
+    case 'b137A-bottom-mill-put': {
+      const me = (game.players || []).find(p => p.playerId === controllerId), lib = me?.deck?.remainingLibrary || [];
+      bindings.__notDone = false;
+      if (!lib.length) { notes.push('Your library is empty.'); bindings.__notDone = true; return true; }
+      const card = lib[lib.length - 1], def = definitionFor(game, card);
+      moveCard(game, card.instanceId, 'graveyard', { onEvent: emit });
+      notes.push(`${def?.name || 'The bottom card'} is put into your graveyard.`);
+      const src = bindings.sourceId ? locateCardInGame(game, bindings.sourceId) : null;
+      if (!/\bCreature\b/.test(String(def?.typeLine || '').split('—')[0])) return true;
+      if (!src || src.zone !== 'battlefield') { notes.push('The source is no longer on the battlefield, so its power is not known.'); return true; }
+      const p = Number(def?.power);
+      if (Number.isFinite(p) && p <= effectivePower(src.card, definitionFor(game, src.card), game)) {
+        moveCard(game, card.instanceId, 'battlefield', { controllerId, onEvent: emit });
+        notes.push(`${def?.name} has power ${p} or less and enters the battlefield.`);
+      } else notes.push(`${def?.name} stays in the graveyard.`);
+      return true;
+    }
+    case 'b137A-add-subtype': {
+      const hit = bindings[effect.bind] ? locateCardInGame(game, [].concat(bindings[effect.bind])[0]) : null;
+      if (!hit || hit.zone !== 'battlefield') { notes.push('That card did not return to the battlefield.'); return true; }
+      notes.push(...applyFx([{ kind: 'animate', bind: '__b137AIt', power: null, toughness: null, addTypes: [], subtypes: [effect.subtype], keywords: [], colors: null, expires: null, typeOnly: true, subtypeOnly: true }].map(e => (bindings.__b137AIt = hit.card.instanceId, e))));
+      return true;
+    }
+    default: return false;
+  }
+}
+
+export function conditionHoldsB137A(game, controllerId, effect, bindings) {
+  if (effect.test === 'b137A-die-le-subtype') {
+    const me = (game.players || []).find(p => p.playerId === controllerId);
+    const n = (me?.deck?.battlefield || []).filter(c => new RegExp(`\\b${effect.subtype}\\b`, 'i').test(typesOf(game, c).split('—').slice(1).join(' '))).length;
+    return Number(bindings.dieResult) <= n;
+  }
+  return undefined;
+}

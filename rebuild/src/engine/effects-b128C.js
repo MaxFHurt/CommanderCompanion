@@ -61,6 +61,7 @@ function parseWatch(who, word, before) {
   if (word !== 'whenever') return null;
   if ((m = who.match(/^an? (nontoken )?creature( you control)? dies$/i))) return { ev: 'dies', repeat: true, nontoken: !!m[1], mine: !!m[2] };
   if ((m = who.match(/^an? creature attacks$/i))) return { ev: 'attacks', repeat: true };
+  if ((m = who.match(/^an? creature you control attacks$/i))) return { ev: 'attacks', repeat: true, mine: true };   // b137A: Indulge
   if ((m = who.match(/^an? creature blocks$/i))) return { ev: 'blocks', repeat: true };
   if ((m = who.match(/^an? creature an opponent controls blocks$/i))) return { ev: 'blocks', repeat: true, oppBlocker: true };   // b133B: Benefactor's Draught
   if ((m = who.match(/^you cast an? (creature|noncreature) spell$/i))) return { ev: 'spell-cast', repeat: true, mine: true, types: [m[1].toLowerCase()] };
@@ -101,7 +102,7 @@ function fits(w, ev, controllerId, game) {
       if (w.nontoken && ev.token) return false;
       if (w.mine && ev.controllerId !== controllerId) return false;
       return true;
-    case 'attacks': return !!ev.sourceId;
+    case 'attacks': return !!ev.sourceId && (!w.mine || ev.controllerId === controllerId);   // b137A: "a creature you control attacks"
     case 'blocks': return (!w.oppBlocker || (!!ev.controllerId && ev.controllerId !== controllerId)) && !!ev.blockerId && ev.sourceId === ev.blockerId && !ev.extraBlock;   // not the "becomes blocked" event with no blocker, and a creature blocking two attackers blocks once
     case 'spell-cast': {
       if (ev.controllerId !== controllerId) return false;
