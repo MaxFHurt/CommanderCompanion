@@ -228,7 +228,7 @@ export function applyB135A(game, controllerId, effect, bindings, notes, emit, ap
     }
     case 'b135A-note-attacker': {
       const hit = locateCardInGame(game, bindings[effect.bind]);
-      bindings.__b135ctl = hit && hit.zone === 'battlefield' && hit.card.attacking ? (hit.card.controllerId || hit.player?.playerId || null) : null;
+      bindings.__b135ctl = hit && hit.zone === 'battlefield' && (hit.card.attacking || (game.combatState?.attackers || []).some(x => x.instanceId === hit.card.instanceId)) ? (hit.card.controllerId || hit.player?.playerId || null) : null;
       return true;
     }
     case 'b135A-controller-damage': {

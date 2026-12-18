@@ -108,12 +108,7 @@ export function wholeB136C(text, compileFn, opts = {}) {
   // Bounding Felidar: a counter on each other creature you control, then one life for each of them
   if (/^Put a \+1\/\+1 counter on each other creature you control\. You gain 1 life for each of those creatures\.?$/i.test(s))
     return { supported: true, unsupported: [], requirements: [], effects: [{ kind: 'b136C-counters-life' }] };
-  // Besmirch
-  if (compileFn && /^Until end of turn, gain control of target creature and it gains haste\. Untap and goad that creature\.?$/i.test(s)) {
-    const r = compileFn('Gain control of target creature until end of turn. It gains haste until end of turn. Untap that creature. Goad that creature.', opts);
-    if (!ok(r) || r.requirements.length !== 1 || r.effects.map(e => e.kind).join() !== 'gain-control,grant-keyword,untap,goad' || r.effects.some(e => e.bind !== r.requirements[0].bind)) return null;
-    return r;
-  }
+  // Besmirch: read by effects-b136A.js / effects-b135A.js (merge: duplicate removed)
   // Manabond: reveal the hand, every land card onto the battlefield, then (if you did) discard what is left
   if (/^(?:you may )?reveal your hand and put all land cards from it onto the battlefield\. If you do, discard your hand\.?$/i.test(s)) {
     const optional = /^you may/i.test(s), bind = 'manabond0';
@@ -143,12 +138,7 @@ export function wholeB136C(text, compileFn, opts = {}) {
   // Political Triumph: the fourth plan counter
   if (/^Sacrifice it, draw a card, and put a \+1\/\+1 counter on each creature you control\.?$/i.test(s))
     return { supported: true, unsupported: [], requirements: [], effects: [{ kind: 'sacrifice', bind: 'sourceId' }, { kind: 'draw', scope: 'you', amount: 1 }, { kind: 'counter-each', scope: 'you', filter: 'creature', counter: '+1/+1', amount: 1 }] };
-  // Wisecrack
-  if (compileFn && /^Target creature deals damage equal to its power to itself\. If that creature is attacking, (?:Wisecrack|this spell) deals 2 damage to that creature's controller\.?$/i.test(s)) {
-    const r = compileFn('Destroy target creature.', opts);
-    if (!ok(r) || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
-    return { supported: true, unsupported: [], requirements: r.requirements, effects: [{ kind: 'b136C-wisecrack', bind: r.requirements[0].bind }] };
-  }
+  // Wisecrack: read by effects-b136A.js / effects-b135A.js (merge: duplicate removed)
   // Back for More: "When you do" (a creature came back) it fights up to one target creature you don't control
   if (compileFn && /^Return target creature card from your graveyard to the battlefield\. When you do, it fights up to one target creature you don'?t control\.?$/i.test(s)) {
     const a = compileFn('Return target creature card from your graveyard to the battlefield.', opts), b = compileFn("Destroy up to one target creature you don't control.", opts);
