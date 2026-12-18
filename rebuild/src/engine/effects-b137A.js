@@ -78,6 +78,15 @@ export function wholeB137A(text, compileFn, sourceName = 'This card') {
   // Icingdeath, Frost Tyrant: the legendary white Equipment token (its own abilities are read from its text when it is on the battlefield).
   if (/^create icingdeath, frost tongue, a legendary white equipment artifact token with "equipped creature gets \+2\/\+0,?" "whenever equipped creature attacks, tap target creature defending player controls,?" and equip \{2\}\.?$/i.test(s))
     return { effects: [{ kind: 'create-token', amount: 1, name: 'Icingdeath, Frost Tongue', typeLine: 'Token Legendary Artifact — Equipment', colors: ['W'], keywords: [], oracleText: 'Equipped creature gets +2/+0.\nWhenever equipped creature attacks, tap target creature defending player controls.\nEquip {2}' }], requirements: [], unsupported: [], supported: true };
+  // Garland, Knight of Cornelia: back from the graveyard on its other face.
+  if (/^return this card from your graveyard to the battlefield transformed\.?(?: activate only as a sorcery\.?)?$/i.test(s)) return { effects: [{ kind: 'return-self-graveyard', tapped: false, transformed: true }], requirements: [], unsupported: [], supported: true };
+  // The Destined Thief: loot, or just draw three with a full party (the discard is asked only when it will happen).
+  if (compileFn && /^draw a card, then discard a card\. if you have a full party, instead draw three cards\.?$/i.test(s)) {
+    const a = compileFn('Draw a card, then discard a card.', { sourceName });
+    if (!ok(a) || a.effects.length !== 2 || a.effects[0].kind !== 'draw' || a.effects[1].kind !== 'discard' || a.requirements.length !== 1 || a.requirements[0].kind !== 'discard-cards' || a.effects[0].scope !== 'you' || a.effects[1].scope !== 'you') return null;
+    return { effects: [{ kind: 'condition', test: 'b114-full-party', negate: true, skip: 2 }, ...a.effects, { kind: 'condition', test: 'b114-full-party', skip: 1 }, { kind: 'draw', scope: 'you', amount: 3 }],
+      requirements: [{ ...a.requirements[0], onlyIf: { test: 'b114-full-party', negate: true } }], unsupported: [], supported: true };
+  }
   return null;
 }
 

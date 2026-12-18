@@ -2,7 +2,7 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(27);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText, locateCardInGame, definitionFor, moveCard } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, locateCardInGame, definitionFor, moveCard, conditionHolds } from '../../src/engine/effects.js';
 import { castModes } from '../../src/game/casting.js';
 import { castText } from '../../src/game/ops.js';
 import { effectivePower } from '../../src/engine/combat.js';
@@ -256,5 +256,34 @@ section('Icingdeath, Frost Tyrant: the Equipment token it leaves behind');
   check('a white legendary Equipment artifact token named Icingdeath, Frost Tongue', !!d && d.name === 'Icingdeath, Frost Tongue' && /Legendary/.test(d.typeLine) && /Equipment/.test(d.typeLine) && /Artifact/.test(d.typeLine) && (d.colors || []).join() === 'W', JSON.stringify(d));
   check('its text holds all three abilities', /\+2\/\+0/.test(d?.oracleText) && /tap target creature defending player controls/.test(d?.oracleText) && /Equip \{2\}/.test(d?.oracleText), d?.oracleText);
   check('a near-miss (+3/+0) stays by hand', !comp(txt.replace('+2/+0', '+3/+0'), 'Icingdeath, Frost Tyrant').supported);
+}
+
+section('Garland: return this card from the graveyard transformed');
+{
+  const r = comp('Return this card from your graveyard to the battlefield transformed. Activate only as a sorcery.', 'Garland, Knight of Cornelia');
+  check('supported as a transformed return', r.supported && !r.unsupported.length && r.effects[0].kind === 'return-self-graveyard' && r.effects[0].transformed === true, JSON.stringify(r));
+  const t = base(); const g = mk(t, 0, 'graveyard', SC('Garland', 'Legendary Creature — Human Knight', '', { p: 3, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: g.instanceId });
+  check('it is on the battlefield', locateCardInGame(t.game, g.instanceId)?.zone === 'battlefield');
+  const t2 = base(); const g2 = mk(t2, 0, 'exile', SC('Garland', 'Legendary Creature — Human Knight', '', { p: 3, t: 2 }));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: g2.instanceId });
+  check('from exile it does not return', locateCardInGame(t2.game, g2.instanceId)?.zone === 'exile');
+}
+
+section('The Destined Thief: loot, or draw three with a full party');
+{
+  const r = comp('Draw a card, then discard a card. If you have a full party, instead draw three cards.', 'The Destined Thief');
+  check('supported; the discard question is asked only without a full party', r.supported && !r.unsupported.length && r.requirements[0]?.onlyIf?.negate === true, JSON.stringify(r.unsupported));
+  const party = t => { for (const k of ['Cleric', 'Rogue', 'Warrior', 'Wizard']) mk(t, 0, 'battlefield', SC(k, `Creature — Human ${k}`, '', { p: 1, t: 1 })); };
+  { const t = base(); check('the question\'s own condition reads the party (as requirements.js asks it)', conditionHolds(t.game, t.P(0).playerId, r.requirements[0].onlyIf.test ? { test: r.requirements[0].onlyIf.test } : null, {}) === false); party(t); check('...and is true with a full party', conditionHolds(t.game, t.P(0).playerId, { test: r.requirements[0].onlyIf.test }, {}) === true); }
+  { const t = base(); const h0 = t.P(0).deck.hand.length; const first = t.P(0).deck.remainingLibrary[0].instanceId;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, discardCards0: [first] });
+    check('no party: draw one, discard the chosen card (net 0)', t.P(0).deck.hand.length === h0 && locateCardInGame(t.game, first)?.zone === 'graveyard', `${h0} -> ${t.P(0).deck.hand.length}`); }
+  { const t = base(); party(t); const h0 = t.P(0).deck.hand.length;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+    check('full party: draw three, no discard', t.P(0).deck.hand.length === h0 + 3 && !t.P(0).deck.graveyard.length, `${h0} -> ${t.P(0).deck.hand.length}`); }
+  { const t = base(); for (const k of ['Cleric', 'Rogue', 'Warrior']) mk(t, 0, 'battlefield', SC(k, `Creature — Human ${k}`, '', { p: 1, t: 1 })); const h0 = t.P(0).deck.hand.length; const first = t.P(0).deck.remainingLibrary[0].instanceId;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, discardCards0: [first] });
+    check('three of four roles: still loots', t.P(0).deck.hand.length === h0, `${h0} -> ${t.P(0).deck.hand.length}`); }
 }
 done();
