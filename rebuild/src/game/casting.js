@@ -182,7 +182,7 @@ export function delveCards(player, card) {
 
 const MODE_LABEL = {
   normal: 'Cast', flashback: 'Flashback', escape: 'Escape', evoke: 'Evoke', dash: 'Dash', blitz: 'Blitz', overload: 'Overload', cleave: 'Cleave',
-  'jump-start': 'Jump-start', mayhem: 'Mayhem', harmonize: 'Harmonize', retrace: 'Retrace', 'commander-free': 'Cast free (you control a commander)', 'free-exile': 'Cast without paying its mana cost', 'force-exile': 'Exile a blue card instead of paying', morph: 'Cast face down (morph)', megamorph: 'Cast face down (megamorph)', disguise: 'Cast face down (disguise)', foretell: 'Cast foretold', adventure: 'Cast from adventure', plot: 'Cast plotted (free)', emerge: 'Emerge (sacrifice a creature)', spectacle: 'Spectacle', disturb: 'Disturb (back face)', prototype: 'Prototype', surge: 'Surge', awaken: 'Awaken', bestow: 'Bestow (as an Aura)', mutate: 'Mutate', converted: 'More Than Meets the Eye (converted)'
+  'jump-start': 'Jump-start', mayhem: 'Mayhem', harmonize: 'Harmonize', retrace: 'Retrace', 'commander-free': 'Cast free (you control a commander)', 'free-exile': 'Cast without paying its mana cost', 'free-condition': 'Cast without paying its mana cost (condition met)', 'force-exile': 'Exile a blue card instead of paying', morph: 'Cast face down (morph)', megamorph: 'Cast face down (megamorph)', disguise: 'Cast face down (disguise)', foretell: 'Cast foretold', adventure: 'Cast from adventure', plot: 'Cast plotted (free)', emerge: 'Emerge (sacrifice a creature)', spectacle: 'Spectacle', disturb: 'Disturb (back face)', prototype: 'Prototype', surge: 'Surge', awaken: 'Awaken', bestow: 'Bestow (as an Aura)', mutate: 'Mutate', converted: 'More Than Meets the Eye (converted)'
 };
 
 /** Does this player control a commander on the battlefield? (Fierce Guardianship, Deadly Rollick …) */
@@ -253,6 +253,10 @@ export function castModes(game, player, card, def, base = null) {
   }
   if ((zone === 'hand' || zone === 'command') && /If you control a commander, you may cast this spell without paying its mana cost/i.test(text) && controlsACommander(game, player))
     modes.push({ id: 'commander-free', cost: '' });
+  // b137A: Massacre: "If an opponent controls a Plains and you control a Swamp, you may cast this spell without paying its mana cost."
+  { const fm = (zone === 'hand' || zone === 'command') && String(text || '').match(/(?:^|\n)\s*If an opponent controls an? (Plains|Island|Swamp|Mountain|Forest)(?: and you control an? (Plains|Island|Swamp|Mountain|Forest))?, you may cast this spell without paying its mana cost\./i);
+    const holds = (p, ty) => (p.deck?.battlefield || []).some(c => new RegExp(`\\b${ty}\\b`, 'i').test(String(defOf(game, c)?.typeLine || '').split('—').slice(1).join(' ')));
+    if (fm && (game.players || []).some(p => p.playerId !== player.playerId && !p.eliminated && holds(p, fm[1])) && (!fm[2] || holds(player, fm[2]))) modes.push({ id: 'free-condition', cost: '' }); }
   // Force of Will ("pay 1 life and exile a blue card"), Force of Negation ("if it's not your turn").
   const forceCost = text.match(/(If it'?s not your turn, )?You may (?:pay (\d+) life and )?exile an? (white|blue|black|red|green) card from your hand rather than pay this spell'?s mana cost/i);
   if (zone === 'hand' && forceCost && !(forceCost[1] && game.activePlayerId === player.playerId)) {

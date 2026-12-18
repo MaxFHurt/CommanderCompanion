@@ -3,6 +3,8 @@ import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(27);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, locateCardInGame, definitionFor, moveCard } from '../../src/engine/effects.js';
+import { castModes } from '../../src/game/casting.js';
+import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { effectivePower } from '../../src/engine/combat.js';
 import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
@@ -194,5 +196,17 @@ section('Trove Warden: cards exiled with it come back to their owners when it di
   check('the death trigger is queued', G.pendingTriggers.length === 1);
   for (const x of G.pendingTriggers.splice(0)) resolveTrigger(G, x, triggerBindings(G, x));
   check('both come back to the battlefield (under their owner)', locateCardInGame(G, a.instanceId)?.zone === 'battlefield' && locateCardInGame(G, b.instanceId)?.zone === 'battlefield' && locateCardInGame(G, c.instanceId)?.zone === 'graveyard');
+}
+
+section('Massacre: free when an opponent controls a Plains and you control a Swamp');
+{
+  const txt = 'If an opponent controls a Plains and you control a Swamp, you may cast this spell without paying its mana cost.\nCreatures your opponents control get -2/-2 until end of turn.';
+  const mkm = (oppLand, myLand) => { const t = base(); const h = mk(t, 0, 'hand', { ...SC('Massacre', 'Sorcery', txt), mana_cost: '{2}{B}{B}', cmc: 4 }); if (oppLand) mk(t, 1, 'battlefield', SC('Plains', `Basic Land — ${oppLand}`)); if (myLand) mk(t, 0, 'battlefield', SC('Swamp', `Basic Land — ${myLand}`)); return castModes(t.game, t.P(0), h, t.game.cardDefinitions[h.definitionId]).map(m => m.id); };
+  check('both lands: a free mode', mkm('Plains', 'Swamp').includes('free-condition'), JSON.stringify(mkm('Plains', 'Swamp')));
+  check('only the opponent has a Plains: no free mode', !mkm('Plains', null).includes('free-condition'));
+  check('only I have a Swamp: no free mode', !mkm(null, 'Swamp').includes('free-condition'));
+  check('my own Plains and a Swamp: not free', !mkm(null, 'Swamp').includes('free-condition') && mkm('Plains', 'Swamp').includes('normal'));
+  const an = analyzeDefinitionSupport(scryfallToDefinition({ ...SC('Massacre', 'Sorcery', txt), mana_cost: '{2}{B}{B}' }));
+  check('the card reads fully (the cast permission is not an effect)', an.fullyAutomated === true, JSON.stringify(an.unsupported || an.spell));
 }
 done();
