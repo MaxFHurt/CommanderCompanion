@@ -11,6 +11,19 @@ Card batches 19-24 (claude/project-thread-049nky 0c98987, **26,421 automatic**, 
 release. Tests (cloud): node suites all pass (b158-b175 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34
 (as since 1.0.2), devices_ui 704/704, gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring.
 
+## Card rules long tail, Phase 14 batch 25 (18 Dec, branch claude/project-thread-049nky, not live)
+
+Seventh popularity batch: the next 300 most popular by-hand cards (EDHREC ranks about 8,900 to 10,200), three agents
+(src/engine/effects-b135A.js, -b135B.js, -b135C.js). Whole catalog: **26,421 → 26,503 automatic** (82 newly automatic, every one's
+compiled effects read). New: Emrakul the World Anew, Extinction Event, Hour of Devastation, Kaza, Rasaad yn Bashir, Hoard-Smelter Dragon,
+Sentinel Tower, Pharika, Ajani Unyielding, The Nipton Lottery, Summary Dismissal, Release to the Wind, Spreading Plague, Reiver Demon,
+Garna, Shadow of the Grave, No Witnesses, Wisecrack, Crater's Claws, the Void cards (Tragic Trajectory, Plasma Bolt, Alpharael, Voidforged
+Titan …) and more. Fixes to cards that were already automatic: "enters with your choice of a flying counter or a first strike counter"
+(Helica Glider, Denry Klin, Grimdancer, Boot Nipper …) never got a counter: it is now asked as it enters; "They can't be regenerated" after
+a destroy-all (Wrath of God, Damnation, Jokulhaups …) was ignored; a creature with an activated "can't be blocked" ability was always
+unblockable (Gingerbrute); "Whenever an instant or sorcery spell is cast during your turn" fired on any turn. Tests b176-b178, b118
+"batch 25 review", catalog round 5.
+
 ## Card rules long tail, Phase 14 batch 24 (18 Dec, branch claude/project-thread-049nky, not live)
 
 Sixth popularity batch: the next 300 most popular by-hand cards (EDHREC ranks about 7,760 to 9,000), three agents
@@ -652,7 +665,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 26,421 of 32,309 (about 82%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 24, live in 1.0.12). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 26,503 of 32,309 (about 82%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 25, branch; live 1.0.12 has 26,421). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
