@@ -9,10 +9,15 @@
 //  - "Choose target creature you don't control. Each creature you control that's a Wolf or a Werewolf deals damage equal to its power to that creature." (Moonlight Hunt)
 //  - "1 plus the number of spells you've cast from anywhere other than your hand this turn" (Impending Flux: amounts-b101.js, castThisTurn.fromZone)
 //  - "Hour of Devastation deals 5 damage to each creature and each non-Bolas planeswalker." (damage-each for creatures; one damage per other planeswalker)
+//  - "Choose a creature at random. You gain control of that creature until end of turn. Untap it. It gains haste until end of turn. Then destroy all other creatures." (The Nipton Lottery)
+//  - "Mill three cards, then you draw a card for each land card put into their graveyard this way." / "For each creature card milled this way, create …" (rewrite to the b114 "milled this way" count)
+//  - "Gain control of all creatures target opponent controls." (Ashiok, Sculptor of Fears): the b134C artifact reader with the creature filter
+//  - "Count the number of cards in your library. Your life total becomes that number." (Invincible Hymn)
+//  - "creatures you control gain flying until end of turn if a creature card in your graveyard has flying. The same is true for first strike, … vigilance." (Bleeding Effect)
 //  - "Sacrifice two Foods." (Giant Opportunity): a number of artifact tokens of one subtype.
 import { locateCardInGame, definitionFor, moveCard } from './effects.js';
 import { normalizeSelfB113 } from './effects-b113.js';
-import { effectiveToughness } from './combat.js';
+import { effectiveToughness, cardHasKeyword } from './combat.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 const TYPES135 = new Set((CREATURE_TYPES || []).map(x => String(x).toLowerCase()));
 
@@ -36,6 +41,14 @@ export function tallyB135C(game, event) {
   const row = game.b135C.gy[id] || (game.b135C.gy[id] = { from: null, discarded: false });
   if (type === 'zone-change') row.from = event.from || null;
   else { row.discarded = true; if (!row.from) row.from = 'hand'; }
+}
+
+/** Rewrites to wordings the "milled this way" counts (effects-b114.js) already read. */
+export function rewriteB135C(text) {
+  let t = String(text || '');
+  t = t.replace(/\b(mills? [a-z0-9]+ cards?), then (you draw an? cards? for each [a-z ]+? cards?) put into (?:their|your) graveyard this way\b/i, (_, a, b) => `${a}. ${b[0].toUpperCase()}${b.slice(1)} milled this way`);   // Patient Rebuilding
+  t = t.replace(/\b(Mill [a-z0-9]+ cards?\.) For each ([a-z ]+? cards?) milled this way, (create .+?)(\.|$)/i, (_, a, b, c, d) => `${a} ${c[0].toUpperCase()}${c.slice(1)} for each ${b} milled this way${d}`);   // Necron Monolith
+  return t;
 }
 
 /** One sentence. */
@@ -83,6 +96,25 @@ export function wholeB135C(text, compileFn, opts = {}) {
   let m;
   // "Paradox — …" (Impending Flux) is an ability word: the sentence after it is the effect.
   if (compileFn && (m = s.match(/^Paradox — (.+)$/s))) { const r = compileFn(m[1], opts); return r && r.supported ? r : null; }
+  // Ashiok, Sculptor of Fears
+  if (compileFn && /^gain control of all creatures target (?:opponent|player) controls\.?$/i.test(s)) {
+    const r = compileFn(`Gain control of all artifacts target ${/player/i.test(s) ? 'player' : 'opponent'} controls.`, opts);
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'b134C-steal-all' || r.requirements.length !== 1) return null;
+    return { effects: [{ ...r.effects[0], filter: 'creature' }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Invincible Hymn
+  if (/^count the number of cards in your library\. your life total becomes that number\.?$/i.test(s))
+    return { effects: [{ kind: 'set-life', scope: 'you', amount: { kind: 'count', zone: 'library', filter: 'card' } }], requirements: [], unsupported: [], supported: true };
+  // Bleeding Effect: each keyword on its own — all my creatures gain it if some creature card in my graveyard has it.
+  if ((m = s.match(/^creatures you control gain (flying|first strike|double strike|deathtouch|hexproof|indestructible|lifelink|menace|reach|trample|vigilance) until end of turn if a creature card in your graveyard has \1\. the same is true for ([a-z, ]+)\.?$/i))) {
+    const rest = m[2].split(/,\s*(?:and\s+)?|\s+and\s+/).map(x => x.trim().toLowerCase()).filter(Boolean), first = m[1].toLowerCase();
+    const OK = ['flying', 'first strike', 'double strike', 'deathtouch', 'hexproof', 'indestructible', 'lifelink', 'menace', 'reach', 'trample', 'vigilance'];
+    if (rest.some(x => !OK.includes(x)) || first !== 'flying') return null;
+    return { effects: [{ kind: 'b135C-share-keywords', keywords: [first, ...rest] }], requirements: [], unsupported: [], supported: true };
+  }
+  // The Nipton Lottery: one creature (any controller's) at random, then everything else dies.
+  if (/^choose a creature at random\. you gain control of that creature until end of turn\. untap it\. it gains haste until end of turn\. then destroy all other creatures\.?$/i.test(s))
+    return { effects: [{ kind: 'b135C-lottery' }], requirements: [], unsupported: [], supported: true };
   // Hoard-Smelter Dragon: the artifact's mana value is read before it is destroyed.
   if (compileFn && (m = normalizeSelfB113(s).replace(/\bSELFNAME\b/g, 'this creature').match(/^destroy target (artifact|creature|enchantment|land)\. this (?:creature|permanent) gets \+x\/\+0 until end of turn, where x is that (artifact|creature|enchantment|land)'s mana value\.?$/i)) && m[1].toLowerCase() === m[2].toLowerCase()) {
     const r = compileFn(`Destroy target ${m[1]}.`, {});
@@ -208,6 +240,33 @@ export function applyB135C(game, controllerId, effect, bindings, notes, emit, ap
     case 'b135C-damage-pw-nonbolas': {
       const ids = (game.players || []).flatMap(p => (p.deck?.battlefield || []).filter(c => { const tl = String(definitionFor(game, c)?.typeLine || ''); return /\bPlaneswalker\b/.test(tl.split('—')[0]) && !/\bBolas\b/.test(tl.split('—')[1] || ''); }).map(c => c.instanceId));
       for (const id of ids) { bindings.__b135Cpw = id; notes.push(...applyFx([{ kind: 'damage', amount: effect.amount, bind: '__b135Cpw', sourceName: effect.sourceName }])); }
+      return true;
+    }
+    case 'b135C-lottery': {
+      const all = (game.players || []).flatMap(p => (p.deck?.battlefield || []).filter(c => isCreature(definitionFor(game, c))).map(c => c.instanceId));
+      if (!all.length) { notes.push('There are no creatures.'); return true; }
+      const pick = all[Math.floor(Math.random() * all.length)];
+      bindings.__b135Cl = pick;
+      notes.push(`${definitionFor(game, locateCardInGame(game, pick)?.card)?.name || 'A creature'} is chosen at random.`);
+      notes.push(...applyFx([{ kind: 'gain-control', bind: '__b135Cl', untilEndOfTurn: true }, { kind: 'untap', bind: '__b135Cl' }, { kind: 'grant-keyword', bind: '__b135Cl', keyword: 'haste', enabled: true, expires: 'cleanup' }]));
+      for (const id of all.filter(x => x !== pick)) {
+        const hit = locateCardInGame(game, id);
+        if (!hit || hit.zone !== 'battlefield') continue;
+        bindings.__b135Cd = id;
+        notes.push(...applyFx([{ kind: 'destroy', bind: '__b135Cd' }]));
+      }
+      return true;
+    }
+    case 'b135C-share-keywords': {
+      const gy = (me?.deck?.graveyard || []).filter(c => isCreature(definitionFor(game, c)));
+      const mine = (me?.deck?.battlefield || []).filter(c => isCreature(definitionFor(game, c)));
+      const given = [];
+      for (const kw of effect.keywords) {
+        if (!gy.some(c => cardHasKeyword(c, definitionFor(game, c), kw, game))) continue;
+        given.push(kw);
+        for (const c of mine) c.temporaryEffects = [...(c.temporaryEffects || []), { kind: 'keyword', keyword: kw.replace(/\b\w/g, x => x.toUpperCase()), enabled: true, expires: 'cleanup' }];
+      }
+      notes.push(given.length ? `Your creatures gain ${given.join(', ')} until end of turn.` : 'No creature card in your graveyard has any of those keywords.');
       return true;
     }
     case 'b135C-multi-damage': {

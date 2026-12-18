@@ -26,6 +26,7 @@ function base() {
 const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
 const PID = (t, i = 0) => t.P(i).playerId;
 const run = (t, text, bindings = {}, name, who = 0) => { const r = comp(text, name); applyEffects(t.game, PID(t, who), r.effects, { sourceId: null, onEvent: e => queueTriggers(t.game, e), ...bindings }); return r; };
+const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
 const inZone = (t, i, zone, c) => t.P(i).deck[zone].some(x => x.instanceId === c.instanceId);
 const CRE = (n, p = 2, tt = 2) => SC(n, 'Creature — Bear', '', { p, t: tt });
 const def = (t, c) => t.game.cardDefinitions[c.definitionId];
@@ -231,5 +232,73 @@ section('Ajani Unyielding: five +1/+1 counters on each creature, five loyalty co
   applyEffects(t.game, PID(t, 0), r.effects, { sourceId: aj.instanceId });
   check('my creature gets 5, theirs none', Number(bear.counters?.['+1/+1']) === 5 && !theirs.counters?.['+1/+1'], JSON.stringify(bear.counters));
   check('the other planeswalker gets 5 loyalty, Ajani none', Number(other.counters.loyalty) === 8 && Number(aj.counters.loyalty) === 1, `${other.counters.loyalty} ${aj.counters.loyalty}`);
+}
+
+section('The Nipton Lottery: a random creature is mine until end of turn, the rest die');
+{
+  const txt = 'Choose a creature at random. You gain control of that creature until end of turn. Untap it. It gains haste until end of turn. Then destroy all other creatures.';
+  const r = comp(txt, 'The Nipton Lottery');
+  check('reads', r.supported && r.effects[0].kind === 'b135C-lottery', JSON.stringify(r));
+  const t = base(); const cs = [mk(t, 0, 'battlefield', CRE('A')), mk(t, 0, 'battlefield', CRE('B')), mk(t, 1, 'battlefield', CRE('C')), mk(t, 1, 'battlefield', CRE('D'))];
+  const art = mk(t, 1, 'battlefield', SC('Gem', 'Artifact'));
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, onEvent: e => queueTriggers(t.game, e) });
+  const alive = cs.filter(c => t.game.players.some(p => p.deck.battlefield.some(x => x.instanceId === c.instanceId)));
+  check('exactly one creature survives and I control it', alive.length === 1 && t.P(0).deck.battlefield.some(x => x.instanceId === alive[0].instanceId), `${alive.length}`);
+  check('the artifact is untouched', inZone(t, 1, 'battlefield', art));
+}
+
+section('Fated Return / Patient Rebuilding / Necron Monolith');
+{
+  const r = comp('Put target creature card from a graveyard onto the battlefield under your control. It gains indestructible. If it\'s your turn, scry 2.', 'Fated Return');
+  check('Fated Return reads', r.supported, JSON.stringify(r.unsupported));
+  const t = base(); const dead = mk(t, 1, 'graveyard', CRE('Dead'));
+  const g = r.requirements.find(q => q.kind === 'graveyard-target').bind;
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, [g]: dead.instanceId, onEvent: e => queueTriggers(t.game, e) });
+  check('it returns under my control with indestructible for good', inZone(t, 0, 'battlefield', dead) && (dead.temporaryEffects || []).some(e => e.kind === 'keyword' && /indestructible/i.test(e.keyword) && !e.expires), JSON.stringify(dead.temporaryEffects));
+}
+{
+  const txt = 'Target opponent mills three cards, then you draw a card for each land card put into their graveyard this way.';
+  const r = comp(txt, 'Patient Rebuilding'); check('reads', r.supported, JSON.stringify(r));
+  const t = base(); top(t, 1, [SC('L1', 'Land'), SC('X', 'Instant'), SC('L2', 'Land')]); const h0 = t.P(0).deck.hand.length;
+  const pb = r.requirements.find(q => q.kind === 'player')?.bind;
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, ...(pb ? { [pb]: PID(t, 1) } : {}), onEvent: e => queueTriggers(t.game, e) });
+  check('two lands milled: I draw two', t.P(0).deck.hand.length === h0 + 2, `${h0} -> ${t.P(0).deck.hand.length}`);
+}
+{
+  const txt = 'Mill three cards. For each creature card milled this way, create a 2/2 black Necron Warrior artifact creature token.';
+  const r = comp(txt, 'Necron Monolith'); check('reads', r.supported, JSON.stringify(r));
+  const t = base(); top(t, 0, [CRE('M1'), SC('Rock', 'Artifact'), CRE('M2')]);
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, onEvent: e => queueTriggers(t.game, e) });
+  check('two creature cards milled: two tokens', t.P(0).deck.battlefield.filter(c => c.token).length === 2, `${t.P(0).deck.battlefield.filter(c => c.token).length}`);
+}
+
+section('Ashiok: gain control of all creatures target opponent controls');
+{
+  const r = comp('Gain control of all creatures target opponent controls.', 'Ashiok, Sculptor of Fears');
+  check('reads', r.supported && r.requirements.length === 1, JSON.stringify(r));
+  const t = base(); const a = mk(t, 1, 'battlefield', CRE('A')), b = mk(t, 1, 'battlefield', CRE('B')), l = mk(t, 1, 'battlefield', SC('Rock', 'Artifact')), mine = mk(t, 0, 'battlefield', CRE('Mine'));
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, [r.requirements[0].bind]: PID(t, 1) });
+  check('both their creatures are mine; the artifact is not', inZone(t, 0, 'battlefield', a) && inZone(t, 0, 'battlefield', b) && inZone(t, 1, 'battlefield', l));
+}
+
+section('Invincible Hymn: life total becomes the cards in my library');
+{
+  const r = comp('Count the number of cards in your library. Your life total becomes that number.', 'Invincible Hymn');
+  check('reads', r.supported, JSON.stringify(r));
+  const t = base(); applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null });
+  check('life = library size', t.P(0).life === t.P(0).deck.remainingLibrary.length && t.P(0).life > 0, `${t.P(0).life} vs ${t.P(0).deck.remainingLibrary.length}`);
+}
+
+section('Bleeding Effect: creatures gain each keyword a creature card in my graveyard has');
+{
+  const txt = 'Creatures you control gain flying until end of turn if a creature card in your graveyard has flying. The same is true for first strike, double strike, deathtouch, hexproof, indestructible, lifelink, menace, reach, trample, and vigilance.';
+  const r = comp(txt, 'Bleeding Effect');
+  check('reads', r.supported && r.effects[0].kind === 'b135C-share-keywords', JSON.stringify(r));
+  const t = base(); mk(t, 0, 'graveyard', SC('Bird', 'Creature — Bird', 'Flying', { p: 1, t: 1, keywords: ['Flying'] })); mk(t, 0, 'graveyard', SC('Spell', 'Instant', 'Lifelink', { keywords: ['Lifelink'] })); mk(t, 1, 'graveyard', SC('Theirs', 'Creature — Cat', 'Trample', { p: 1, t: 1, keywords: ['Trample'] }));
+  const bear = mk(t, 0, 'battlefield', CRE('Bear')), foe = mk(t, 1, 'battlefield', CRE('Foe'));
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null });
+  const has = (c, k) => (c.temporaryEffects || []).some(e => e.kind === 'keyword' && e.keyword.toLowerCase() === k && e.enabled);
+  check('flying only (not the instant\'s lifelink, not their trample)', has(bear, 'flying') && !has(bear, 'lifelink') && !has(bear, 'trample'), JSON.stringify(bear.temporaryEffects));
+  check("an opponent's creature gains nothing", !(foe.temporaryEffects || []).length);
 }
 done();

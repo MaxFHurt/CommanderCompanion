@@ -47,7 +47,7 @@ import { QUICK_B132B, compileB132B, compileSeqB132B, parseConditionB132B, condit
 import { QUICK_B133B, compileB133B, compileSeqB133B, amountB133B, conditionHoldsB133B, applyB133B } from './effects-b133B.js';   // b133B
 import { QUICK_B132C, compileB132C, rewriteB132C, wholeB132C, applyB132C } from './effects-b132C.js';   // b132C
 import { wholeB134B, applyB134B } from './effects-b134B.js';   // b134B
-import { QUICK_B135C, compileB135C, wholeB135C, applyB135C } from './effects-b135C.js';   // b135C
+import { QUICK_B135C, compileB135C, wholeB135C, applyB135C, rewriteB135C } from './effects-b135C.js';   // b135C
 import { QUICK_B134C, compileB134C, wholeB134C, rewriteB134C, applyB134C, conditionHoldsB134C } from './effects-b134C.js';   // b134C
 import { QUICK_B134A, compileB134A, wholeB134A, applyB134A, amountB134A, conditionHoldsB134A } from './effects-b134A.js';   // b134A
 import { QUICK_B133C, compileB133C, wholeB133C, applyB133C, exceptHitB133C, conditionHoldsB133C } from './effects-b133C.js';   // b133C
@@ -3733,6 +3733,7 @@ const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
   { const w34 = typeof text === 'string' ? wholeB134B(text, (t, o) => compileEffectText(t, o), opts) : null; if (w34) return w34; }   // b134B
+  { const r35 = typeof text === 'string' ? rewriteB135C(text) : text; if (r35 !== text) return compileEffectText(r35, opts); }   // b135C
   { const w35 = typeof text === 'string' ? wholeB135C(text, (t, o) => compileEffectText(t, o), opts) : null; if (w35) return w35; }   // b135C
   { const r34 = typeof text === 'string' ? rewriteB134C(text) : text; if (r34 !== text) return compileEffectText(r34, opts); const w34 = typeof text === 'string' ? wholeB134C(text, (t, o) => compileEffectText(t, o)) : null; if (w34) return w34; }   // b134C
   { const w34 = typeof text === 'string' ? wholeB134A(text, (t, o) => compileEffectText(t, o)) : null; if (w34) return w34; }   // b134A
