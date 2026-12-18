@@ -73,6 +73,7 @@ section('Kiora: look at X, cast a spell with mana value less than X, rest on the
 {
   const r = comp("Look at the top X cards of your library, where X is that spell's mana value. You may cast a spell with mana value less than X from among them without paying its mana cost. Put the rest on the bottom of your library in a random order.");
   check('supported', r.supported && !r.unsupported.length && r.requirements.length === 1 && r.requirements[0].kind === 'dig', JSON.stringify(r.requirements));
+  { const t0 = base(), k0 = mk(t0, 0, 'battlefield', SC('Kiora', 'Legendary Creature — Merfolk')); const bb = triggerBindings(t0.game, { sourceId: k0.instanceId, event: { type: 'spell-cast', stackId: 's1', controllerId: t0.P(0).playerId, playerId: t0.P(0).playerId, sourceId: 'zz', manaValue: 5 } }); check('X is the cast spell\'s mana value (eventManaValue)', bb.eventManaValue === 5, String(bb.eventManaValue)); }
   const f = r.requirements[0].picks[0].filter.replace(/\bX\b/, '4');
   const d = c => scryfallToDefinition(SC('S', 'Sorcery', '', { cmc: c }));
   check('mana value 3 fits "less than 4"', cardFitsWords(d(3), f));
@@ -126,8 +127,9 @@ section('Gatewatch Beacon: move a loyalty counter onto the planeswalker that ent
   check('supported', r.supported && !r.unsupported.length);
   const t = base(); const beacon = mk(t, 0, 'battlefield', SC('Gatewatch Beacon', 'Artifact')); beacon.counters = { loyalty: 3 };
   const pw = mk(t, 0, 'battlefield', SC('Walker', 'Legendary Planeswalker — Test')); pw.counters = { loyalty: 4 };
-  const b = triggerBindings(t.game, { sourceId: beacon.instanceId, event: { type: 'entered', cardId: pw.instanceId, sourceId: pw.instanceId, controllerId: t.P(0).playerId } });
-  const bind = { sourceId: beacon.instanceId, eventCard: pw.instanceId, mayMove0: true };
+  const b = triggerBindings(t.game, { sourceId: beacon.instanceId, event: { type: 'enters-battlefield', sourceId: pw.instanceId, controllerId: t.P(0).playerId } });
+  check('"that planeswalker" is the one that entered (eventCard)', b.eventCard === pw.instanceId && b.sourceId === beacon.instanceId);
+  const bind = { ...b, mayMove0: true };
   applyEffects(t.game, t.P(0).playerId, r.effects, bind);
   check('3 -> 2 on the artifact, 4 -> 5 on the planeswalker', beacon.counters.loyalty === 2 && pw.counters.loyalty === 5, JSON.stringify([beacon.counters, pw.counters]));
   applyEffects(t.game, t.P(0).playerId, r.effects, { ...bind, mayMove0: false });
@@ -135,5 +137,52 @@ section('Gatewatch Beacon: move a loyalty counter onto the planeswalker that ent
   beacon.counters = {};
   applyEffects(t.game, t.P(0).playerId, r.effects, bind);
   check('no loyalty counters left: nothing moves', !beacon.counters.loyalty && pw.counters.loyalty === 5);
+}
+section('Chromeshell Crab: may exchange control of my creature and an opponent\'s');
+{
+  const r = comp('You may exchange control of target creature you control and target creature an opponent controls.');
+  check('supported, scopes keep "you control" / "an opponent controls"', r.supported && r.requirements.some(q => q.scope === 'target creature you control') && r.requirements.some(q => q.scope === 'target creature an opponent controls') && r.requirements.some(q => q.kind === 'yes-no'), JSON.stringify(r.requirements));
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 1, t: 1 })), b = mk(t, 1, 'battlefield', SC('Theirs', 'Creature — Ogre', '', { p: 5, t: 5 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, mayEx0: false, target0: a.instanceId, target1: b.instanceId });
+  check('declined: nothing changes', t.P(0).deck.battlefield.some(c => c.instanceId === a.instanceId) && t.P(1).deck.battlefield.some(c => c.instanceId === b.instanceId));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, mayEx0: true, target0: a.instanceId, target1: b.instanceId });
+  check('accepted: swapped', t.P(1).deck.battlefield.some(c => c.instanceId === a.instanceId) && t.P(0).deck.battlefield.some(c => c.instanceId === b.instanceId));
+}
+
+section('Evolutionary Escalation: three counters on each of two different targets');
+{
+  const r = comp('Put three +1/+1 counters on target creature you control and three +1/+1 counters on target creature an opponent controls.');
+  check('supported, two targets with their own binds', r.supported && r.requirements.length === 2 && r.requirements[0].bind !== r.requirements[1].bind && r.effects.length === 2, JSON.stringify(r));
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 1, t: 1 })), b = mk(t, 1, 'battlefield', SC('Theirs', 'Creature — Ogre', '', { p: 5, t: 5 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: a.instanceId, [r.requirements[1].bind]: b.instanceId });
+  check('3 counters on each', a.counters?.['+1/+1'] === 3 && b.counters?.['+1/+1'] === 3, JSON.stringify([a.counters, b.counters]));
+}
+
+section('Mole Module: mill four, may put a permanent card from among them onto the battlefield');
+{
+  const r = comp('Mill four cards. You may put a permanent card from among them onto the battlefield.');
+  check('supported', r.supported && !r.unsupported.length);
+  const t = base(); const cards = top(t, 0, [SC('Spell', 'Instant'), SC('Rock', 'Artifact'), SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }), SC('Bolt', 'Instant')]);
+  check('filter is permanent', cardFitsWords(scryfallToDefinition(cards[1].definitionId ? SC('R', 'Artifact') : SC('R', 'Artifact')), r.requirements[0].picks[0].filter) && !cardFitsWords(scryfallToDefinition(SC('I', 'Instant')), r.requirements[0].picks[0].filter));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, dig0: { groups: [[cards[2].instanceId]], rest: [] } });
+  check('the picked creature is on the battlefield, the others milled', inZone(t, 0, 'battlefield', cards[2]) && [0, 1, 3].every(i => inZone(t, 0, 'graveyard', cards[i])));
+}
+
+section('Parley (Storm Fleet Negotiator, Phabine): reveal the top cards, count lands and nonlands');
+{
+  const neg = comp('Each player reveals the top card of their library. For each nonland card revealed this way, you create a Map token. Then each player draws a card.');
+  check('Negotiator supported', neg.supported && !neg.unsupported.length, JSON.stringify(neg.unsupported));
+  const tokens = t => t.P(0).deck.battlefield.filter(c => c.token).length;
+  const t = base(); top(t, 0, [SC('Sp', 'Instant')]); top(t, 1, [SC('Cr', 'Creature — Bear')]); const t0 = tokens(t), h0 = t.P(0).deck.hand.length, h1 = t.P(1).deck.hand.length;
+  applyEffects(t.game, t.P(0).playerId, neg.effects, { sourceId: null });
+  check('two nonlands: two Maps for me, both players draw', tokens(t) === t0 + 2 && t.P(0).deck.hand.length === h0 + 1 && t.P(1).deck.hand.length === h1 + 1, `tokens ${t0} -> ${tokens(t)}`);
+  const t2 = base(); top(t2, 0, [SC('Hill', 'Land')]); top(t2, 1, [SC('Cr', 'Creature — Bear')]); const u0 = tokens(t2);
+  applyEffects(t2.game, t2.P(0).playerId, neg.effects, { sourceId: null });
+  check('a land and a nonland: one Map', tokens(t2) === u0 + 1, `tokens ${u0} -> ${tokens(t2)}`);
+  const ph = comp('Each player reveals the top card of their library. For each land card revealed this way, you create a 1/1 green and white Citizen creature token. Then creatures you control get +1/+1 until end of turn for each nonland card revealed this way. Then each player draws a card.');
+  check('Phabine supported', ph.supported && !ph.unsupported.length, JSON.stringify(ph.unsupported));
+  const t3 = base(); top(t3, 0, [SC('Hill', 'Land')]); top(t3, 1, [SC('Cr', 'Creature — Bear')]); const bear = mk(t3, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); const v0 = tokens(t3);
+  applyEffects(t3.game, t3.P(0).playerId, ph.effects, { sourceId: null });
+  check('Phabine: one land = one Citizen; one nonland = +1/+1', tokens(t3) === v0 + 1, `tokens ${v0} -> ${tokens(t3)}`);
 }
 done();

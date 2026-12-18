@@ -14,7 +14,7 @@ const num = w => NUM[String(w).toLowerCase()] ?? Number(w);
 const dig = (bind, amount, picks, rest, extra = {}) => ({ kind: 'dig', bind, amount, amountExpr: null, picks, rest, playerBind: null, ...extra });
 const digReq = (bind, amount, picks, rest, label, extra = {}) => ({ kind: 'dig', bind, amount, amountExpr: null, offset: 0, reveal: false, picks, rest, playerBind: null, label, ...extra });
 
-export function wholeB134B(text) {
+export function wholeB134B(text, compileFn) {
   const s = clean(text);
   let m;
   const out = (effects, requirements) => ({ effects, requirements, unsupported: [], supported: true });
@@ -43,12 +43,38 @@ export function wholeB134B(text) {
     const amountExpr = { kind: 'binding', bind: 'eventManaValue' };
     return out([dig('dig0', 'X', picks, rest, { amountExpr })], [digReq('dig0', 'X', picks, rest, 'the top X cards', { amountExpr })]);
   }
-  // Lluwen, Imperfect Naturalist
-  if ((m = s.match(/^mill (\w+) cards?, then you may put an? (creature|land|artifact|enchantment|permanent) (?:or (creature|land|artifact|enchantment) )?card from among the milled cards on top of your library$/i))) {
+  // Lluwen, Imperfect Naturalist / Mole Module: mill, then may put one card of a kind from among the milled cards on top of the library / onto the battlefield.
+  if ((m = s.match(/^mill (\w+) cards?(?:\.|,) ?(?:then )?you may put an? (creature|land|artifact|enchantment|permanent) (?:or (creature|land|artifact|enchantment) )?card from among (?:them|the milled cards) (on top of your library|onto the battlefield)$/i))) {
     const n = num(m[1]);
     if (!(n > 0)) return null;
-    const picks = [{ min: 0, max: 1, filter: m[3] ? `${m[2].toLowerCase()} or ${m[3].toLowerCase()}` : m[2].toLowerCase(), all: false, to: 'top', order: 'any' }], rest = { to: 'graveyard', mill: true };
+    const to = /battlefield/i.test(m[4]) ? { to: 'battlefield', tapped: false } : { to: 'top', order: 'any' };
+    const picks = [{ min: 0, max: 1, filter: m[3] ? `${m[2].toLowerCase()} or ${m[3].toLowerCase()}` : m[2].toLowerCase(), all: false, ...to }], rest = { to: 'graveyard', mill: true };
     return out([dig('dig0', n, picks, rest)], [digReq('dig0', n, picks, rest, `the ${n} cards you mill`, { reveal: true })]);
+  }
+  // Evolutionary Escalation: counters on each of two targets (each part is read on its own, the second target gets its own bind).
+  if (compileFn && (m = s.match(/^(put (?:a|an|one|two|three|four|five|\d+) \+1\/\+1 counters? on target creature you control) and ((?:a|an|one|two|three|four|five|\d+) \+1\/\+1 counters? on target creature an opponent controls)$/i))) {
+    const a = compileFn(`${m[1]}.`, {}), b = compileFn(`Put ${m[2]}.`, {});
+    const one = r => r && r.supported && !(r.unsupported || []).length && r.effects.length === 1 && r.requirements.length === 1 && r.requirements[0].kind === 'target' && r.effects[0].bind === r.requirements[0].bind;
+    if (!one(a) || !one(b)) return null;
+    return out([a.effects[0], { ...b.effects[0], bind: 'target1' }], [a.requirements[0], { ...b.requirements[0], bind: 'target1' }]);
+  }
+  // Parley (Storm Fleet Negotiator, Phabine): each player reveals the top card, then the land / nonland cards are counted.
+  if (compileFn && /^each player reveals the top card of their library\. /i.test(s)) {
+    const sents = s.split(/\.\s+/).slice(1), effects = [{ kind: 'b134B-reveal-each-top' }];
+    const requirements = [];
+    for (const x of sents) {
+      let mm = x.match(/^for each (land|nonland) card revealed this way, (.+)$/i), kind, body, r;
+      if (mm) { kind = mm[1].toLowerCase(); body = mm[2]; }
+      else if ((mm = x.match(/^(?:then )?(.+?) for each (land|nonland) card revealed this way$/i))) { kind = mm[2].toLowerCase(); body = mm[1]; }
+      if (kind) {
+        r = compileFn(`${body.charAt(0).toUpperCase()}${body.slice(1)}.`, {});
+        if (!r || !r.supported || (r.unsupported || []).length || !r.effects.length || r.requirements.length) return null;
+        effects.push({ kind: 'b134B-repeat-revealed', which: kind, then: r.effects });
+      } else if (/^then each player draws a card$/i.test(x)) effects.push({ kind: 'draw', scope: 'each-player', amount: 1 });
+      else return null;
+    }
+    if (effects.length < 2) return null;
+    return out(effects, requirements);
   }
   // Modify Memory
   if ((m = s.match(/^exchange control of two target creatures controlled by different players(?:\. if you control neither creature, draw (a|one|two|three) cards?)?$/i))) {
@@ -56,6 +82,10 @@ export function wholeB134B(text) {
     if (m[1]) fx.push({ kind: 'b134B-if-neither', a: 'target0', b: 'target1', draw: num(m[1]) });
     return out(fx, [{ kind: 'target', bind: 'target0', scope: 'target creature', label: 'target creature' }, { kind: 'target', bind: 'target1', scope: 'target creature', label: 'another target creature (controlled by a different player)', notSource: true }]);
   }
+  // Chromeshell Crab: "you may exchange control of target creature you control and target creature an opponent controls"
+  if (/^you may exchange control of target creature you control and target creature an opponent controls$/i.test(s))
+    return out([{ kind: 'condition', test: 'chosen', bind: 'mayEx0', skip: 1 }, { kind: 'b134B-exchange-control', a: 'target0', b: 'target1' }],
+      [{ kind: 'yes-no', bind: 'mayEx0', label: 'Exchange control of the two creatures?' }, { kind: 'target', bind: 'target0', scope: 'target creature you control', label: 'target creature you control' }, { kind: 'target', bind: 'target1', scope: 'target creature an opponent controls', label: 'target creature an opponent controls' }]);
   // Gatewatch Beacon
   if (/^(?:if this (?:artifact|permanent) has loyalty counters on it, )?you may move a loyalty counter from this (?:artifact|permanent) onto that planeswalker$/i.test(s))
     return out([{ kind: 'condition', test: 'chosen', bind: 'mayMove0', skip: 1 }, { kind: 'b134B-move-counter', counter: 'loyalty', from: 'sourceId', to: 'eventCard' }], [{ kind: 'yes-no', bind: 'mayMove0', label: 'Move a loyalty counter onto that planeswalker?' }]);
@@ -120,6 +150,23 @@ export function applyB134B(game, controllerId, effect, bindings, notes, emit, ap
       b.card.counters = { ...(b.card.counters || {}), [effect.counter]: old + 1 };
       notes.push(`A ${effect.counter} counter moves from ${definitionFor(game, a.card)?.name || 'one permanent'} onto ${definitionFor(game, b.card)?.name || 'another'}.`);
       emit({ type: 'counter-added', targetId: b.card.instanceId, controllerId: b.card.controllerId, sourceId: bindings.sourceId || null, counter: effect.counter, amount: 1, oldValue: old, newValue: old + 1 });
+      return true;
+    }
+    case 'b134B-reveal-each-top': {
+      let lands = 0, nonlands = 0;
+      for (const p of game.players || []) {
+        const c = p.deck.remainingLibrary[0];
+        if (!c) { notes.push(`${p.displayName} has no card to reveal.`); continue; }
+        const isLand = /\bLand\b/.test(definitionFor(game, c)?.typeLine || '');
+        if (isLand) lands++; else nonlands++;
+        notes.push(`${p.displayName} reveals ${definitionFor(game, c)?.name || 'a card'}.`);
+      }
+      bindings.__b134BLands = lands; bindings.__b134BNonlands = nonlands;
+      return true;
+    }
+    case 'b134B-repeat-revealed': {
+      const n = effect.which === 'land' ? bindings.__b134BLands : bindings.__b134BNonlands;
+      for (let i = 0; i < (n || 0); i++) notes.push(...applyFx(effect.then));
       return true;
     }
     default: return false;
