@@ -105,6 +105,7 @@ export function withOverlay(card, def) {
     if (e.power !== undefined && e.power !== null) out.power = String(e.power);
     if (e.toughness !== undefined && e.toughness !== null) out.toughness = String(e.toughness);
     if (e.loseAbilities) { out.oracleText = ''; out.keywords = []; }   // "loses all abilities" (Warkite Marauder)
+    if (e.loseLandwalk) { out.oracleText = String(out.oracleText || '').replace(/\b(?:Plains|Island|Swamp|Mountain|Forest|Desert|Snow|Nonbasic|Legendary)walk\b/gi, ''); out.keywords = (out.keywords || []).filter(k => !/walk$/i.test(String(k))); }   // b135B: "loses all landwalk abilities" (Hammerheim)
     if (e.keywords?.length) out.keywords = [...new Set([...(out.keywords || []), ...e.keywords])];
     if (e.colors) out.colors = [...e.colors];
     if (e.addColors?.length) out.colors = [...new Set([...(out.colors || []), ...e.addColors])];

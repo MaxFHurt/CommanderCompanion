@@ -407,6 +407,7 @@ function putSpellOnStack(game, player, action, deck) {
   // What this player cast this turn, for "their first noncreature spell each turn" and similar.
   const castDef = defFor(game, card);
   player.castNamesGame = [...(player.castNamesGame || []), { name: castDef?.name || '', fromZone: from }];   // Approach of the Second Sun
+  const priorIsB135B = (game.players || []).reduce((n, q) => n + (q.counters?.castThisTurn || []).filter(x => /\b(?:Instant|Sorcery)\b/.test(String(x.typeLine || ''))).length, 0);   // b135B: instants and sorceries cast earlier this turn (Sentinel Tower)
   player.counters.castThisTurn = [...(player.counters.castThisTurn || []), { typeLine: castDef?.typeLine || '', colors: castDef?.colors || [], manaValue: Number(castDef?.manaValue ?? castDef?.cmc ?? 0) }];
   game.spellsCastThisTurn = Number(game.spellsCastThisTurn || 0) + 1;
   // Mistrise Village ("the next spell you cast this turn can't be countered"), Veil of Summer.
@@ -427,7 +428,7 @@ function putSpellOnStack(game, player, action, deck) {
   const manaSpent = Object.entries(action.payment || {}).filter(([k]) => !k.startsWith('__')).reduce((n, [, v]) => n + Math.max(0, Number(v || 0)), 0) + (action.payment?.__sourceAssignments || []).length;
   stackObject.manaFrom = [...new Set(player.mana.spentTags || [])];   // the kinds of source the mana came from (Treasure)
   stackObject.manaSpentCount = manaSpent;   // "the amount of mana spent to cast this spell"
-  emit(game, { type: 'spell-cast', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, fromZone: from, ...(card.preparedOf ? { prepared: true } : {}), stackId: stackObject.id, castMode: stackObject.castMode, kicked: !!action.kicked, manaSpent, manaFrom: stackObject.manaFrom, typeLine: defFor(game, card)?.typeLine || '', manaValue: Number(defFor(game, card)?.manaValue ?? defFor(game, card)?.cmc ?? 0) });
+  emit(game, { type: 'spell-cast', priorCastB135B: priorIsB135B, sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, fromZone: from, ...(card.preparedOf ? { prepared: true } : {}), stackId: stackObject.id, castMode: stackObject.castMode, kicked: !!action.kicked, manaSpent, manaFrom: stackObject.manaFrom, typeLine: defFor(game, card)?.typeLine || '', manaValue: Number(defFor(game, card)?.manaValue ?? defFor(game, card)?.cmc ?? 0) });
   return stackObject;
 }
 function payAbilityCosts(game, player, action, deck) {
