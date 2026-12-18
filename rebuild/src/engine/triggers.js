@@ -16,6 +16,7 @@ import { catalogTriggerMatch, PROBE_EXTRA_EVENTS } from './triggers-catalog.js';
 // Trigger detection is event driven; resolution uses the same shared effect engine as spells/activated abilities.
 import { compileEffectText, applyEffects, moveCard } from './effects.js';
 import { tallyB114 } from './effects-b114.js';
+import { tallyB135C } from './effects-b135C.js';   // b135C
 import { foldDieTablesB118C } from './effects-b118C.js';   // b118C
 import { b115cTriggerMatch } from './effects-b115C.js';   // b115C: trigger wordings that never fired
 import { b116cTriggerMatch, speedHookB116C } from './effects-b116C.js';   // b116C: more trigger wordings that never fired
@@ -750,6 +751,7 @@ function dueDelayedTriggers(game, event) {
 function tallyTurn(game, event) {
   const type = event?.type;
   tallyB114(game, event);
+  tallyB135C(game, event);   // b135C
   if (!['dies', 'draw', 'discard', 'token-created', 'enters-battlefield', 'attacks', 'sacrificed', 'put-into-graveyard', 'counter-added', 'zone-change', 'mill', 'combat-damage-player', 'combat-damage-creature', 'damage-player', 'damage-permanent', 'spell-cast', 'leaves-battlefield'].includes(type)) return;
   if (type === 'zone-change' && !(event.to === 'exile' && event.from === 'battlefield')) return;
   const turn = Number(game.turnNumber || 0);

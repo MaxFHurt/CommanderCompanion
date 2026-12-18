@@ -1510,8 +1510,8 @@ function compileRound3(c, ctx, subjectBind) {
     effects.push({ kind: 'delay', when: { event: /end of combat/i.test(c) ? 'end-combat' : 'end-step', whose: /your next/i.test(c) ? 'owner' : 'any', sameTurn: true }, effects: [{ kind, fromBind: '__recent' }], requirements: [] });
     return true;
   }
-  if ((m = c.match(/^(?:It|They|That token|Those tokens|That creature) gains? (haste|flying|trample|vigilance|lifelink)(?: and (haste|flying|trample|vigilance|lifelink))?\.?$/i))) {
-    for (const k of [m[1], m[2]].filter(Boolean)) effects.push({ kind: 'grant-keyword-recent', keyword: cap(k.toLowerCase()), expires: null });
+  if ((m = c.match(/^(?:It|They|That token|Those tokens|That creature) gains? (haste|flying|trample|vigilance|lifelink|indestructible|deathtouch|menace|reach|hexproof)(?: and (haste|flying|trample|vigilance|lifelink|indestructible|deathtouch|menace|reach|hexproof))?\.?$/i))) {
+    for (const k of [m[1], m[2]].filter(Boolean)) effects.push({ kind: 'grant-keyword-recent', keyword: cap(k.toLowerCase()), expires: null });   // b135C: also indestructible, deathtouch, menace, reach, hexproof (Fated Return)
     return true;
   }
   if ((m = c.match(/^(?:They|Those creatures|Those tokens) gain (haste|flying|trample)(?: and (haste|flying|trample))? until end of turn\.?$/i))) {
