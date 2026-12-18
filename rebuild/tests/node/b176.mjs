@@ -29,6 +29,9 @@ const run = (t, text, bindings = {}, name) => { const r = comp(text, name); appl
 const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
 const hand = t => t.P(0).deck.hand.length;
 import { triggerBindings } from '../../src/game/ops.js';
+import { pruneWhileTapped } from '../../src/engine/combat.js';
+import { validateBlock } from '../../src/engine/rules.js';
+import { powerBlockedB116A } from '../../src/engine/effects-b116A.js';
 const PID = t => t.P(0).playerId;
 const bf = (t, i) => t.P(i).deck.battlefield;
 const pw = (t, c) => effectivePower(c, t.game.cardDefinitions[c.definitionId], t.game);
@@ -142,6 +145,72 @@ section("Denry Klin: the creature that entered gets the same counters");
   d.counters = { '+1/+1': 2, 'first strike': 1 };
   applyEffects(t.game, PID(t), r.effects, { sourceId: d.instanceId, eventCard: n.instanceId });
   check('Denry has a +1/+1 counter ×2 and a first strike counter: the same go on the new creature', n.counters?.['+1/+1'] === 2 && n.counters?.['first strike'] === 1 && d.counters['+1/+1'] === 2, JSON.stringify(n.counters));
+}
+
+section('Warbriar Blessing / Cartouche / Novel Nunchaku: the attached creature fights');
+{
+  const r = comp("Enchanted creature fights up to one target creature you don't control.", 'Warbriar Blessing'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  check('the target is optional ("up to one")', r.requirements.length === 1 && r.requirements[0].optional === true);
+  const c2 = comp('Have enchanted creature fight target creature an opponent controls.', 'Cartouche of Strength'); check('Cartouche compiles with a required target', c2.supported && c2.requirements.length === 1 && !c2.requirements[0].optional);
+  check('"Target creature you control fights" is not this reading', comp('Target creature you control fights target creature you don\'t control.').effects[0]?.kind === 'fight');
+  const t = base(); const mine = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 3, t: 4 })), foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Bear', '', { p: 2, t: 2 })), aura = mk(t, 0, 'battlefield', SC('Warbriar', 'Enchantment — Aura')), bystander = mk(t, 0, 'battlefield', SC('Bystander', 'Creature — Bear', '', { p: 5, t: 5 }));
+  aura.attachedTo = mine.instanceId;
+  applyEffects(t.game, PID(t), r.effects, { sourceId: aura.instanceId, [r.requirements[0].bind]: foe.instanceId });
+  check('the enchanted creature and the target fight (3 and 2 damage); a bystander is untouched', Number(mine.damageMarked || 0) === 2 && !bf(t, 1).includes(foe) && Number(bystander.damageMarked || 0) === 0, `${mine.damageMarked} ${bf(t, 1).includes(foe)}`);
+  const t2 = base(); const m2 = mk(t2, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 3, t: 4 })), a2 = mk(t2, 0, 'battlefield', SC('Warbriar', 'Enchantment — Aura')); a2.attachedTo = m2.instanceId;
+  applyEffects(t2.game, PID(t2), r.effects, { sourceId: a2.instanceId });
+  check('"up to one" with no target chosen: no fight, no error', Number(m2.damageMarked || 0) === 0);
+}
+
+section('Ghirapur Guide / Bright-Palm: can\'t be blocked by creatures with power 2 or less');
+{
+  const r = comp("Target creature you control can't be blocked by creatures with power 2 or less this turn.", 'Ghirapur Guide'); check('Guide compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  const r2 = comp("Double the number of +1/+1 counters on target creature. That creature can't be blocked by creatures with power 2 or less this turn.", 'Bright-Palm, Soul Awakener'); check('Bright-Palm compiles with one target', r2.supported && r2.requirements.length === 1 && r2.effects[1].bind === r2.requirements[0].bind, JSON.stringify(r2));
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Attacker', 'Creature — Bear', '', { p: 2, t: 2 })), other = mk(t, 0, 'battlefield', SC('Other', 'Creature — Bear', '', { p: 2, t: 2 })), small = mk(t, 1, 'battlefield', SC('Small', 'Creature — Bear', '', { p: 2, t: 2 })), big = mk(t, 1, 'battlefield', SC('Big', 'Creature — Bear', '', { p: 3, t: 3 }));
+  a.counters = { '+1/+1': 1 };
+  applyEffects(t.game, PID(t), r2.effects, { sourceId: null, [r2.requirements[0].bind]: a.instanceId });
+  const def = c => t.game.cardDefinitions[c.definitionId];
+  check('the target\'s counters doubled (1 -> 2)', a.counters['+1/+1'] === 2);
+  check('a power 2 creature can\'t block the target, a power 3 one can', powerBlockedB116A(a, small, def(small), t.game) && !powerBlockedB116A(a, big, def(big), t.game));
+  check('another attacker is not affected', !powerBlockedB116A(other, small, def(small), t.game));
+}
+
+section("Possession Engine: control, and can't attack or block, only while the Vehicle is controlled");
+{
+  const txt = "Gain control of target creature an opponent controls for as long as you control this Vehicle. That creature can't attack or block for as long as you control this Vehicle.";
+  const r = comp(txt, 'Possession Engine'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  const t = base(); const eng = mk(t, 0, 'battlefield', SC('Possession Engine', 'Artifact — Vehicle')), foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Bear', '', { p: 2, t: 2 })), atk = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: eng.instanceId, [r.requirements[0].bind]: foe.instanceId });
+  const def = c => t.game.cardDefinitions[c.definitionId];
+  check('I control the creature now', bf(t, 0).includes(foe) && foe.controllerId === PID(t));
+  check('it can\'t block', !validateBlock({ blocker: foe, definition: def(foe), attackerDefinition: def(atk), attacker: atk, game: t.game }).legal);
+  moveCard(t.game, eng.instanceId, 'graveyard', {});
+  pruneWhileTapped(t.game);
+  check('the Vehicle left: the creature goes back to the opponent', bf(t, 1).includes(foe) && !bf(t, 0).includes(foe));
+  check('and the restriction is gone', validateBlock({ blocker: foe, definition: def(foe), attackerDefinition: def(atk), attacker: atk, game: t.game }).legal);
+}
+
+section("Captain America: other Heroes get +X/+X, X = its toughness");
+{
+  const r = comp("Each other Hero you control gets +X/+X until end of turn, where X is Captain America's toughness.", 'Captain America, Wings of Freedom'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  const t = base(); const cap = mk(t, 0, 'battlefield', SC('Captain America', 'Legendary Creature — Human Soldier Hero', '', { p: 3, t: 4 })), h = mk(t, 0, 'battlefield', SC('Other Hero', 'Creature — Human Hero', '', { p: 1, t: 1 })), n = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 1, t: 1 })), oh = mk(t, 1, 'battlefield', SC('Their Hero', 'Creature — Human Hero', '', { p: 1, t: 1 }));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: cap.instanceId });
+  check('my other Hero 5/5, Captain America, the Bear and their Hero unchanged', pw(t, h) === 5 && pw(t, cap) === 3 && pw(t, n) === 1 && pw(t, oh) === 1, `${pw(t, h)} ${pw(t, cap)} ${pw(t, n)} ${pw(t, oh)}`);
+  check('another card\'s name is not read', !comp("Each other Hero you control gets +X/+X until end of turn, where X is Captain America's toughness.", 'Somebody').supported);
+}
+
+section('Wisecrack / Asmoranomardicadaistinaculdacar: the creature damages itself');
+{
+  const r = comp('Target creature deals damage equal to its power to itself. If that creature is attacking, Wisecrack deals 2 damage to that creature\'s controller.', 'Wisecrack'); check('Wisecrack compiles', r.supported && !r.unsupported.length && r.requirements.length === 1, JSON.stringify(r));
+  const go = (attacking) => { const t = base(); const c = mk(t, 1, 'battlefield', SC('Big', 'Creature — Bear', '', { p: 3, t: 5 })); c.attacking = attacking; const l = t.P(1).life, l0 = t.P(0).life;
+    applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: c.instanceId }); return { dmg: Number(c.damageMarked || 0), life1: l - t.P(1).life, life0: l0 - t.P(0).life }; };
+  const a = go(true), n = go(false);
+  check('attacking: 3 to itself and 2 to its controller (not to me)', a.dmg === 3 && a.life1 === 2 && a.life0 === 0, JSON.stringify(a));
+  check('not attacking: 3 to itself only', n.dmg === 3 && n.life1 === 0, JSON.stringify(n));
+  const r2 = comp('Target creature deals 6 damage to itself.', 'Asmoranomardicadaistinaculdacar'); check('fixed amount compiles', r2.supported && r2.requirements.length === 1, JSON.stringify(r2));
+  const t = base(); const c = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 9, t: 7 }));
+  applyEffects(t.game, PID(t), r2.effects, { sourceId: null, [r2.requirements[0].bind]: c.instanceId });
+  check('6 damage to itself (not its power 9)', Number(c.damageMarked || 0) === 6, String(c.damageMarked));
 }
 
 section('Aetherwind Basker: {E} for each creature you control');

@@ -181,6 +181,7 @@ function restoreControlWhileInner(game) {
     // Old Man of the Sea: "... and that creature's power remains less than or equal to this creature's power"
     if (holds && r.powerLimit) holds = effectivePower(tgt.c, definition(game, tgt.c), game) <= effectivePower(src.c, definition(game, src.c), game);
     if (holds) { keep.push(r); continue; }
+    tgt.c.temporaryEffects = (tgt.c.temporaryEffects || []).filter(e => !(e?.whileSource && e.whileSource === r.sourceId));   // b135A: Possession Engine "can't attack or block for as long as you control this Vehicle"
     const to = game.players.find(p => p.playerId === r.previousControllerId);
     if (to && tgt.p.playerId !== to.playerId) {
       tgt.p.deck.battlefield.splice(tgt.p.deck.battlefield.indexOf(tgt.c), 1);

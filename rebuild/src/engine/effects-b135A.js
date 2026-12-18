@@ -8,19 +8,25 @@
 //  - "This creature deals 1 damage to itself." / "Have SELF deal 1 damage to itself." (Vrondiss)
 //  - "Prevent all combat damage that other creatures would deal this turn." (Haze Frog)
 //  - "Put a +1/+1 counter on SELF and a +1/+1 counter on each Golem you control." (Ich-Tekik)
+//  - "Enchanted creature fights up to one target creature you don't control." (Warbriar Blessing, Cartouche of Strength): the creature this Aura/Equipment is attached to.
+//  - "Target creature you control can't be blocked by creatures with power 2 or less this turn." (Ghirapur Guide); "... target creature. That creature can't be blocked by creatures with power 2 or less this turn." (Bright-Palm)
+//  - "Gain control of target creature an opponent controls for as long as you control this Vehicle. That creature can't attack or block for as long as you control this Vehicle." (Possession Engine)
+//  - "Each other Hero you control gets +X/+X until end of turn, where X is Captain America's toughness." (Captain America, Wings of Freedom)
+//  - "Target creature deals 6 damage to itself." (Asmoranomardicadaistinaculdacar); "Target creature deals damage equal to its power to itself. If that creature is attacking, SELF deals 2 damage to that creature's controller." (Wisecrack)
 //  - "Flip a coin for each opponent you have. For each flip you win, draw a card. For each flip you lose, SELF deals 3 damage to that player." (Mutalith Vortex Beast)
 //  - "If SELF has counters on it, put the same number of each kind of counter on that creature." (Denry Klin)
 import { locateCardInGame, definitionFor } from './effects.js';
+import { effectiveToughness } from './combat.js';
 import { parseDescB113, fitsTypeLineB113 } from './effects-b113.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
-const TYPES135 = new Set((CREATURE_TYPES || []).map(x => String(x).toLowerCase()));
+const TYPES135 = new Set([...(CREATURE_TYPES || []).map(x => String(x).toLowerCase()), 'hero']);   // Hero (Marvel) is a real subtype the data file lacks
 
 const clean = t => String(t || '').trim().replace(/\.$/, '');
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const KW = new Set(['double strike', 'first strike', 'deathtouch', 'lifelink', 'trample', 'vigilance', 'haste', 'flying', 'menace', 'reach', 'indestructible', 'hexproof']);
 
-export const QUICK_B135A = /, where X is the greatest mana value among [a-z ,]+ spells you've cast this turn$|^(?:(?:this spell|this card|SELFNAME|[A-Z][^.]*?) )?deals X plus (?:\d+|one|two|three) damage to each creature that didn'?t enter this turn$|^return it to the battlefield tapped under its owner's control at the beginning of their next upkeep$|^if it had an? [+\-\d\/]+ counter on it, put an? [+\-\d\/]+ counter on each creature you control that has an? [+\-\d\/]+ counter on it$|^you get \{E\} for each [a-z ]+ you control$|^(?:have )?(?:this creature|[A-Z][\w'’-]*(?: [A-Za-z'’-]+)*) deals? \d+ damage to itself$|^prevent all combat damage that other creatures would deal this turn$|^put an? [+\-\d\/]+ counter on (?:this creature|[A-Z][\w'’-]*(?: [A-Za-z'’-]+)*) and an? [+\-\d\/]+ counter on each [A-Za-z]+ you control$|^if [A-Z][\w'’,-]*(?: [A-Za-z'’-]+)* has counters on it, put the same number of each kind of counter on that creature$/i;
+export const QUICK_B135A = /, where X is the greatest mana value among [a-z ,]+ spells you've cast this turn$|^(?:(?:this spell|this card|SELFNAME|[A-Z][^.]*?) )?deals X plus (?:\d+|one|two|three) damage to each creature that didn'?t enter this turn$|^return it to the battlefield tapped under its owner's control at the beginning of their next upkeep$|^if it had an? [+\-\d\/]+ counter on it, put an? [+\-\d\/]+ counter on each creature you control that has an? [+\-\d\/]+ counter on it$|^(?:have )?(?:enchanted|equipped) creature fights? (?:up to one )?target creature (?:you don'?t control|an opponent controls)$|^target creature(?: you control)? can'?t be blocked by creatures with power \d+ or less this turn$|^each other [A-Za-z]+ you control gets \+X\/\+X until end of turn, where X is (?:this creature|[A-Z][\w'’-]*(?: [A-Za-z'’-]+)*)'s (?:power|toughness)$|^target creature deals \d+ damage to itself$|^you get \{E\} for each [a-z ]+ you control$|^(?:have )?(?:this creature|[A-Z][\w'’-]*(?: [A-Za-z'’-]+)*) deals? \d+ damage to itself$|^prevent all combat damage that other creatures would deal this turn$|^put an? [+\-\d\/]+ counter on (?:this creature|[A-Z][\w'’-]*(?: [A-Za-z'’-]+)*) and an? [+\-\d\/]+ counter on each [A-Za-z]+ you control$|^if [A-Z][\w'’,-]*(?: [A-Za-z'’-]+)* has counters on it, put the same number of each kind of counter on that creature$/i;
 
 /** One sentence. */
 export function compileB135A(c, compileFn, sourceName = 'This card') {
@@ -46,6 +52,32 @@ export function compileB135A(c, compileFn, sourceName = 'This card') {
   // Phytotitan: back from the graveyard, tapped, for its owner at that player's next upkeep (even if someone else controlled it).
   if (/^return it to the battlefield tapped under its owner's control at the beginning of their next upkeep$/i.test(t))
     return { effects: [{ kind: 'b135A-return-upkeep', tapped: true }], requirements: [] };
+  // Warbriar Blessing / Cartouche of Strength: the creature this Aura is attached to fights a target (no target chosen: no fight).
+  if (compileFn && (m = t.match(/^(?:have )?(enchanted|equipped) creature fights? (up to one )?(target creature (?:you don'?t control|an opponent controls))$/i))) {
+    const r = compileFn(`Destroy ${m[2] || ''}${m[3]}.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'destroy' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target' || !!r.requirements[0].optional !== !!m[2]) return null;
+    return { effects: [{ kind: 'b135A-fight-attached', bind: r.requirements[0].bind }], requirements: r.requirements };
+  }
+  // Ghirapur Guide: the restriction the engine already has for Cavern Stomper (b116A-power-le), on a chosen creature.
+  if (compileFn && (m = t.match(/^(target creature(?: you control)?) can'?t be blocked by creatures with power (\d+) or less this turn$/i))) {
+    const r = compileFn(`${cap(m[1])} can't be blocked this turn.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'combat-restriction' || r.effects[0].restriction !== 'cant-be-blocked' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return { effects: [{ ...r.effects[0], restriction: `b116A-power-le:${m[2]}` }], requirements: r.requirements };
+  }
+  // Captain America: the other creatures of one type get as much as this creature's own toughness (read as the pump resolves).
+  if (compileFn && (m = t.match(/^each other ([A-Za-z]+) you control gets \+X\/\+X until end of turn, where X is (this creature|[A-Z][\w'’-]*(?: [A-Za-z'’-]+)*)'s (power|toughness)$/i)) && TYPES135.has(m[1].toLowerCase())) {
+    const full = String(sourceName || ''), short = full.split(',')[0].trim();
+    if (!/^this creature$/i.test(m[2]) && m[2] !== short && m[2] !== full) return null;
+    const r = compileFn(`Each other ${m[1]} you control gets +1/+1 until end of turn.`, { sourceName });
+    if (!ok(r) || r.requirements.length || r.effects.length !== 1 || r.effects[0].kind !== 'pump-each' || !r.effects[0].exceptSource) return null;
+    return { effects: [{ kind: 'set-x', amount: { kind: m[3].toLowerCase() === 'power' ? 'source-power' : 'b135A-src-toughness' } }, { ...r.effects[0], power: 'X', toughness: 'X' }], requirements: [] };
+  }
+  // Asmoranomardicadaistinaculdacar: the chosen creature is the source AND the target (the Justice Strike reading with a fixed amount).
+  if (compileFn && (m = t.match(/^target creature deals (\d+) damage to itself$/i))) {
+    const r = compileFn('Target creature deals damage to itself equal to its power.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'damage' || !r.effects[0].fromTarget || r.requirements.length !== 1) return null;
+    return { effects: [{ ...r.effects[0], amount: Number(m[1]) }], requirements: r.requirements };
+  }
   // Aetherwind Basker: "{E} for each X you control" is the older "an amount of {E} equal to the number of Xs you control".
   if (compileFn && (m = t.match(/^you get \{E\} for each ([a-z ]+?) you control$/i))) {
     const words = m[1].toLowerCase().split(' '), last = words.pop();
@@ -97,6 +129,26 @@ export function wholeB135A(text, compileFn) {
     if (!ok(r) || r.effects.length !== 3 || r.effects[0].kind !== 'pump' || r.effects[1].kind !== 'grant-keyword' || r.effects[2].kind !== 'grant-keyword' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
     return { effects: [r.effects[0], { kind: 'condition', test: 'b135A-enchanted', bind: r.requirements[0].bind, skip: 2 }, r.effects[1], r.effects[2]], requirements: r.requirements, unsupported: [], supported: true };
   }
+  // Bright-Palm: "That creature" is the one target of the sentence before.
+  if (compileFn && (m = s.match(/^(.+?\.) that creature can'?t be blocked by creatures with power (\d+) or less this turn\.?$/i))) {
+    const r = compileFn(m[1], {});
+    const tg = (r.requirements || []).filter(q => q.kind === 'target');
+    if (!ok(r) || tg.length !== 1 || r.requirements.length !== 1 || r.effects.length !== 1 || r.effects[0].bind !== tg[0].bind) return null;
+    return { effects: [...r.effects, { kind: 'combat-restriction', bind: tg[0].bind, restriction: `b116A-power-le:${m[2]}`, expires: 'cleanup' }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Possession Engine: the creature taken can't attack or block while the control lasts (the same condition as the control).
+  if (compileFn && (m = s.match(/^(gain control of target creature an opponent controls for as long as you control (this (?:Vehicle|artifact|creature|permanent)|[A-Z][^.]*?))\. that creature can'?t attack or block for as long as you control \2\.?$/i))) {
+    const r = compileFn(`${m[1]}.`, {});
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'b110-gain-control-while' || r.effects[0].mode !== 'control' || r.requirements.length !== 1) return null;
+    return { effects: [r.effects[0], { kind: 'b135A-restrict-while', bind: r.effects[0].bind }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Wisecrack: itself for its power; if it was attacking (as it stood before the damage), 2 to its controller.
+  if (compileFn && (m = s.match(/^target creature deals damage equal to its power to itself\. if that creature is attacking, (?:this spell|[A-Z][^.]*?) deals (\d+) damage to that creature'?s controller\.?$/i))) {
+    const r = compileFn('Target creature deals damage to itself equal to its power.', {});
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'damage' || !r.effects[0].fromTarget || r.requirements.length !== 1) return null;
+    const bind = r.requirements[0].bind;
+    return { effects: [{ kind: 'b135A-note-attacker', bind }, r.effects[0], { kind: 'b135A-controller-damage', amount: Number(m[1]) }], requirements: r.requirements, unsupported: [], supported: true };
+  }
   // Mutalith Vortex Beast: one flip for each opponent; a won flip draws a card, a lost flip is 3 damage to THAT opponent.
   if (/^flip a coin for each opponent you have\. for each flip you win, draw a card\. for each flip you lose, (?:this creature|[A-Z][^.]*?) deals 3 damage to that player\.?$/i.test(s))
     return { effects: [{ kind: 'b135A-flip-opponents', win: 1, damage: 3 }], requirements: [], unsupported: [], supported: true };
@@ -130,6 +182,31 @@ export function applyB135A(game, controllerId, effect, bindings, notes, emit, ap
       for (const [k, n] of have) notes.push(...applyFx([{ kind: 'counter', bind: '__b135At', counter: k, amount: Number(n) }]));
       return true;
     }
+    case 'b135A-fight-attached': {
+      const a = locateCardInGame(game, bindings.sourceId)?.card?.attachedTo || bindings.__attached, b = bindings[effect.bind];
+      const ha = a ? locateCardInGame(game, a) : null, hb = b ? locateCardInGame(game, b) : null;
+      if (!ha || ha.zone !== 'battlefield') { notes.push('Nothing is attached to a creature, so nothing fights.'); return true; }
+      if (!hb || hb.zone !== 'battlefield') { notes.push('There is no creature to fight.'); return true; }
+      notes.push(...applyFx([{ kind: 'fight', sourceId: a, targetId: b }]));
+      return true;
+    }
+    case 'b135A-restrict-while': {
+      const tgt = locateCardInGame(game, bindings[effect.bind]), src = locateCardInGame(game, bindings.sourceId);
+      if (!tgt || tgt.zone !== 'battlefield' || !src || src.zone !== 'battlefield') { notes.push('The creature is not restricted.'); return true; }
+      tgt.card.temporaryEffects = [...(tgt.card.temporaryEffects || []), { kind: 'combat-restriction', restriction: 'cant-attack-or-block', expires: 'while-source', whileSource: src.card.instanceId }];
+      notes.push(`${definitionFor(game, tgt.card)?.name || 'The creature'} can't attack or block for as long as you control ${definitionFor(game, src.card)?.name || 'the source'}.`);
+      return true;
+    }
+    case 'b135A-note-attacker': {
+      const hit = locateCardInGame(game, bindings[effect.bind]);
+      bindings.__b135ctl = hit && hit.zone === 'battlefield' && hit.card.attacking ? (hit.card.controllerId || hit.player?.playerId || null) : null;
+      return true;
+    }
+    case 'b135A-controller-damage': {
+      if (!bindings.__b135ctl) { notes.push('That creature was not attacking, so no damage is dealt to its controller.'); return true; }
+      notes.push(...applyFx([{ kind: 'damage', amount: effect.amount, bind: '__b135ctl', sourceName: definitionFor(game, locateCardInGame(game, bindings.sourceId)?.card)?.name || 'This spell' }]));
+      return true;
+    }
     case 'b135A-prevent-others': {
       game.combatPrevention = (game.combatPrevention || []).filter(x => x.turn === game.turnNumber);
       game.combatPrevention.push({ turn: game.turnNumber, scope: 'not-card', cardId: bindings.sourceId || null });
@@ -154,6 +231,10 @@ export function applyB135A(game, controllerId, effect, bindings, notes, emit, ap
 /** Amounts. */
 export function amountB135A(game, controllerId, amount, bindings) {
   if (amount.kind === 'b135A-x-plus') return Math.max(0, Number(bindings.X ?? bindings.x ?? 0)) + Number(amount.n || 0);
+  if (amount.kind === 'b135A-src-toughness') {
+    const hit = locateCardInGame(game, bindings.sourceId);
+    return hit && hit.zone === 'battlefield' ? Math.max(0, effectiveToughness(hit.card, definitionFor(game, hit.card), game)) : 0;
+  }
   if (amount.kind === 'b135A-cast-greatest') {
     const me = (game.players || []).find(p => p.playerId === controllerId);
     return (me?.counters?.castThisTurn || []).filter(s => fitsTypeLineB113(s.typeLine, false, amount.alts, s.colors || [])).reduce((a, s) => Math.max(a, Number(s.manaValue || 0)), 0);
