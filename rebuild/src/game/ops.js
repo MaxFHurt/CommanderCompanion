@@ -190,6 +190,13 @@ function askAsEnters(game, player, def, ask, source) {
     return { creatureType: ask('enters:type', () => ({ ...base, kind: 'text', prompt: spec.prompt, suggestions: CREATURE_TYPES, mustMatchSuggestion: true })) };
   }
   if (spec.kind === 'card-name') return { cardName: ask('enters:name', () => ({ ...base, kind: 'text', prompt: spec.prompt })) };
+  if (spec.kind === 'counter-choice') {   // batch 25 review: Helica Glider, Denry Klin, Grimdancer
+    const label = o => (o === '+1/+1' ? 'A +1/+1 counter' : `A ${o} counter`);
+    const pick = ask('enters:counter', () => ({ ...base, kind: 'choose-one', prompt: spec.prompt, options: spec.options.map(o => ({ id: o, label: spec.pick === 2 ? `No ${o} counter` : label(o) })) }));
+    const chosen = spec.options.includes(pick) ? pick : spec.options[0];
+    const got = spec.pick === 2 ? spec.options.filter(o => o !== chosen) : [chosen];
+    return { extraCounters: Object.fromEntries(got.map(o => [o, 1])) };
+  }
   return null;
 }
 

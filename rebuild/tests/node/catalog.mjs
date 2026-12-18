@@ -411,6 +411,10 @@ section('round 5: keyword mechanics — riot, unleash, afterlife, unearth, scave
   check('Riot: the player chose haste', has(t, t.bf(0, 'Grizzly Bears'), 'Haste'));
   cast(t, 'Llanowar Elves', 'Riot', [['riot', 'counter']]);
   check('Riot: …or a +1/+1 counter', Number(t.bf(0, 'Llanowar Elves').counters?.['+1/+1'] || 0) === 1);
+  cast(t, 'Fog Bank', 'This creature enters with your choice of a flying counter or a first strike counter on it.', [['counter', 'flying']]);
+  check('"enters with your choice of a flying counter or a first strike counter": the chosen counter (Helica Glider)', Number(t.bf(0, 'Fog Bank').counters?.flying || 0) === 1 && !t.bf(0, 'Fog Bank').counters?.['first strike'] && has(t, t.bf(0, 'Fog Bank'), 'Flying'), JSON.stringify(t.bf(0, 'Fog Bank').counters));
+  cast(t, 'Colossal Dreadmaw', 'This creature enters with your choice of two different counters on it from among +1/+1, flying, and lifelink.', [['counter', 'flying']], { manaCost: '{0}' });
+  check('"two different counters … from among": the two not left out (Denry-style)', Number(t.bf(0, 'Colossal Dreadmaw').counters?.['+1/+1'] || 0) === 1 && Number(t.bf(0, 'Colossal Dreadmaw').counters?.lifelink || 0) === 1 && !t.bf(0, 'Colossal Dreadmaw').counters?.flying, JSON.stringify(t.bf(0, 'Colossal Dreadmaw').counters));
 }
 {
   const t = setup();

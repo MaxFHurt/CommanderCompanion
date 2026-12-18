@@ -22,12 +22,22 @@ export function asEntersChoiceSpec(definition) {
     return { kind: 'card-name', prompt: 'Choose a card name.' };
   if (/As (?:~|this [^,]+|[^,]+) enters(?: the battlefield)?, choose an opponent\.?/i.test(text))
     return { kind: 'opponent', prompt: 'Choose an opponent.' };
+  // batch 25 review: "enters with your choice of a flying counter or a first strike counter on it" (Helica Glider, Boot Nipper), "… of a
+  // +1/+1, first strike, or vigilance counter" (Denry Klin), "… of two different counters on it from among menace, deathtouch, and lifelink"
+  // (Grimdancer): asked as it enters (ops.js), the counters are put on in transactions.js.
+  const KC = '(?:\\+1\\/\\+1|flying|first strike|double strike|deathtouch|lifelink|menace|trample|vigilance|reach|hexproof|indestructible|haste)';
+  if ((m = text.match(new RegExp(`enters(?: the battlefield)? with your choice of two different counters on it from among (${KC}), (${KC}),? and (${KC})\\.`, 'i'))))
+    return { kind: 'counter-choice', options: [m[1], m[2], m[3]].map(x => x.toLowerCase()), pick: 2, prompt: 'Choose the counter it does NOT get (it gets the other two).' };
+  if ((m = text.match(new RegExp(`enters(?: the battlefield)? with your choice of an? (${KC})(?: counter)?, (?:an? )?(${KC})(?: counter)?,? or (?:an? )?(${KC}) counter on it\\.`, 'i'))))
+    return { kind: 'counter-choice', options: [m[1], m[2], m[3]].map(x => x.toLowerCase()), pick: 1, prompt: 'Choose the counter it enters with.' };
+  if ((m = text.match(new RegExp(`enters(?: the battlefield)? with your choice of an? (${KC}) counter or an? (${KC}) counter on it\\.`, 'i'))))
+    return { kind: 'counter-choice', options: [m[1], m[2]].map(x => x.toLowerCase()), pick: 1, prompt: 'Choose the counter it enters with.' };
   return null;
 }
 export function entersWithCountersSpec(definition) {
   const text = oracle(definition);
   const m = text.match(/enters(?: the battlefield)? with (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|X) ([A-Za-z0-9+\-/ ]+) counters? on it/i);
-  if (!m)
+  if (!m || /^different\b/i.test(m[2]))   // "two different counters on it from among …" is a counter-choice (asEntersChoiceSpec)
     return null;
   const words = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
   return { counter: m[2].trim(), amount: /^\d+$/.test(m[1]) ? Number(m[1]) : (words[m[1].toLowerCase()] ?? m[1].toUpperCase()) };

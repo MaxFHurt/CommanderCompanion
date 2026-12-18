@@ -638,6 +638,10 @@ function resolveStackTop(game) {
       if (obj.asEntersChoices?.protectorId)
         card.protectorId = obj.asEntersChoices.protectorId;
       if (obj.asEntersChoices && 'tributePaid' in obj.asEntersChoices) card.tributePaid = !!obj.asEntersChoices.tributePaid;
+      if (obj.asEntersChoices?.extraCounters) {   // batch 25 review: "enters with your choice of a flying counter or …"
+        card.counters = card.counters || {};
+        for (const [k, n] of Object.entries(obj.asEntersChoices.extraCounters)) card.counters[k] = Number(card.counters[k] || 0) + Number(n || 0);
+      }
       if (obj.asEntersChoices?.plusCounters) {
         card.counters = card.counters || {};
         card.counters['+1/+1'] = Number(card.counters['+1/+1'] || 0) + Number(obj.asEntersChoices.plusCounters);
