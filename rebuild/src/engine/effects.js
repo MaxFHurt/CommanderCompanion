@@ -3841,6 +3841,13 @@ export function compileEffectText(text, opts = {}) {
     // the whole phrase (only one creature, or none, could be chosen): by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => r.kind === 'target' && /\band target\b/i.test(String(r.scope || ''))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 24 review: "create … Equipment artifact token named Axe … When you do, attach it to target creature" (Dáin Ironfoot) attached the
+    // source instead of the new Equipment; "draw a card for each creature you control with toughness greater than its power" (Plagon) read
+    // the source's power. Both stay by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && (
+      (/\bcreate [^.]*\bEquipment\b[^.]*\btoken\b[^]*\battach it to\b/i.test(String(text)) && hit.effects.some(e => e.kind === 'attach' && e.equipmentBind === 'sourceId'))
+      || (/\bwith toughness greater than its power\b/i.test(String(text)) && JSON.stringify(hit.effects).includes('"source-power"'))))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 23 review: "it becomes a copy of up to one other target creature" (Fleeting Reflection) came out as an empty animate: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && /\bbecomes? a copy of\b/i.test(String(text)) && !hit.effects.some(e => /copy|clone/i.test(String(e.kind))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
