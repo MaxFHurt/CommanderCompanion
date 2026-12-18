@@ -96,6 +96,43 @@ export function wholeB138B(text, compileFn, opts = {}) {
     return { effects: [{ ...g.effects[0], optional: true, optionalBind: 'yn0' }, { kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: 1, optional: true, optionalBind: 'yn1' }],
       requirements: [{ kind: 'yes-no', bind: 'yn0', label: 'Have Allies you control gain lifelink until end of turn?' }, { kind: 'yes-no', bind: 'yn1', label: 'Put a +1/+1 counter on this creature?' }], unsupported: [], supported: true };
   }
+  // Nessian Wilds Ravager: "if tribute wasn't paid, you may have this creature fight another target creature" (the older readers had no "you may have ... fight").
+  if (/^if tribute wasn't paid, you may have this creature fight another target creature\.?$/i.test(s)) {
+    const r = compileFn("If tribute wasn't paid, this creature fights another target creature.", opts);
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].test !== 'b49-tribute-unpaid' || r.effects[1].kind !== 'fight' || r.requirements.length !== 1) return null;
+    return { effects: [{ ...r.effects[0], skip: 2 }, { kind: 'condition', test: 'chosen', bind: 'mayFight0', skip: 1, negate: false }, r.effects[1]], requirements: [{ kind: 'yes-no', bind: 'mayFight0', label: 'Have this creature fight another target creature?' }, ...r.requirements], unsupported: [], supported: true };
+  }
+  // Blight N (put N -1/-1 counters on a creature you control): "You may blight 2. If you do, <rest>" / "When you do, <rest>".
+  if ((m = s.match(/^(you may )?blight (\d+)\. (?:if you do|when you do), (.+)$/i))) {
+    const inner = compileFn(m[3], opts);
+    if (!ok(inner)) return null;
+    const may = !!m[1], n = Number(m[2]);
+    const sel = { kind: 'card-selection', bind: 'blightSel0', scope: 'you', filter: 'creature', amount: 1, label: `a creature you control to put ${n === 1 ? 'a -1/-1 counter' : `${n} -1/-1 counters`} on (blight ${n})`, ...(may ? { onlyIf: { test: 'chosen', bind: 'mayBlight0' } } : {}) };
+    return { effects: [...(may ? [{ kind: 'condition', test: 'chosen', bind: 'mayBlight0', skip: 2 + inner.effects.length }] : []), { kind: 'b138B-blight', bind: 'blightSel0', amount: n }, { kind: 'condition', test: 'done', skip: inner.effects.length }, ...inner.effects],
+      requirements: [...(may ? [{ kind: 'yes-no', bind: 'mayBlight0', label: `Blight ${n}?` }] : []), sel, ...inner.requirements], unsupported: [], supported: true };
+  }
+  // Skull Storm: each opponent who has no creature to sacrifice (when the instruction starts) loses half their life, rounded up.
+  if (/^each opponent sacrifices a creature of their choice\. each opponent who can't loses half their life, rounded up\.?$/i.test(s)) {
+    const r = compileFn('Each opponent sacrifices a creature of their choice.', opts);
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'sacrifice-many' || r.effects[0].scope !== 'each-opponent') return null;
+    return { effects: [{ kind: 'b138B-note-cant-sacrifice', filter: r.effects[0].filter }, r.effects[0], { kind: 'b138B-lose-half-cant' }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Spiteful Repossession.
+  if (/^(?:this spell|spiteful repossession) deals damage to each opponent who controls more lands than you equal to the difference\. then create a number of treasure tokens equal to the damage dealt this way\.?$/i.test(raw.replace(/^spiteful repossession/i, 'this spell')) || /^spiteful repossession deals damage to each opponent who controls more lands than you equal to the difference\. then create a number of treasure tokens equal to the damage dealt this way\.?$/i.test(raw)) {
+    const t = compileFn('Create a Treasure token.', opts);
+    if (!ok(t) || t.effects.length !== 1 || t.effects[0].kind !== 'create-token') return null;
+    return { effects: [{ kind: 'b138B-land-difference-damage', sourceName: opts.sourceName || 'This spell', token: t.effects[0] }], requirements: [], unsupported: [], supported: true };
+  }
+  return null;
+}
+
+// ---- sequence reader: the sentences of a spell arrive one at a time when the spell has other abilities (Skull Storm) ----
+export function compileSeqB138B(clauses, i, parts = [], sourceName = 'This card', compileFn) {
+  const a = String(clauses[i] || '').trim(), b = String(clauses[i + 1] || '').trim();
+  if (/^each opponent sacrifices a creature of their choice\.?$/i.test(a) && /^each opponent who can't loses half their life, rounded up\.?$/i.test(b) && !parts.some(p => (p.requirements || []).length)) {
+    const r = wholeB138B(`${a.replace(/\.?$/, '.')} ${b.replace(/\.?$/, '.')}`, compileFn, { sourceName });
+    if (r) return { part: { effects: r.effects, requirements: r.requirements, unsupported: [] }, consumed: 2 };
+  }
   return null;
 }
 
@@ -164,6 +201,43 @@ export function applyB138B(game, controllerId, effect, bindings, notes, emit, ap
       const mv = Math.max(0, Number(d?.manaValue ?? d?.cmc ?? 0)), gy = (me?.deck?.graveyard || []).length;
       if (mv > gy) { notes.push(`${d?.name || 'The permanent'} has mana value ${mv}, more than the ${gy} cards in the graveyard: it is not destroyed.`); return true; }
       applyFx([{ kind: 'destroy', bind: effect.bind }]);
+      return true;
+    }
+    case 'b138B-blight': {
+      const ids = [].concat(bindings[effect.bind] || []);
+      const mine = (me?.deck?.battlefield || []).filter(c => /\bCreature\b/.test(definitionFor(game, c)?.typeLine || ''));
+      if (!mine.length) { bindings.__notDone = true; notes.push('There is no creature to put -1/-1 counters on.'); return true; }
+      const pick = ids.find(id => mine.some(c => c.instanceId === id)) || (mine.length === 1 ? mine[0].instanceId : null);
+      if (!pick) throw new Error('Choose a creature you control to put -1/-1 counters on (blight).');
+      applyFx([{ kind: 'counter', bind: '__blightB138', counter: '-1/-1', amount: effect.amount }], { __blightB138: pick });
+      bindings.__notDone = false;
+      return true;
+    }
+    case 'b138B-note-cant-sacrifice': {
+      bindings.__cantSacB138 = (game.players || []).filter(p => !p.eliminated && p.playerId !== controllerId && !(p.deck?.battlefield || []).some(c => cardMatchesFilter(game, c, effect.filter))).map(p => p.playerId);
+      return true;
+    }
+    case 'b138B-lose-half-cant': {
+      for (const pid of bindings.__cantSacB138 || []) {
+        const p = playerById(game, pid);
+        const n = Math.ceil(Math.max(0, Number(p?.life || 0)) / 2);
+        if (p && n > 0) applyFx([{ kind: 'life', scope: 'you', playerId: pid, amount: n, deltaSign: -1 }]);
+      }
+      return true;
+    }
+    case 'b138B-land-difference-damage': {
+      const lands = p => (p.deck?.battlefield || []).filter(c => /\bLand\b/.test(definitionFor(game, c)?.typeLine || '')).length;
+      const mineLands = me ? lands(me) : 0;
+      let total = 0;
+      for (const p of (game.players || []).filter(q => !q.eliminated && q.playerId !== controllerId)) {
+        const diff = lands(p) - mineLands;
+        if (diff <= 0) continue;
+        bindings.damageDealt = 0;
+        applyFx([{ kind: 'damage', amount: diff, bind: '__oppB138', sourceName: effect.sourceName }], { __oppB138: p.playerId });
+        total += Number(bindings.damageDealt || 0);
+      }
+      if (total > 0) applyFx([{ ...effect.token, amount: total }]);
+      else notes.push('No damage was dealt, so no Treasure tokens are created.');
       return true;
     }
     default: return false;

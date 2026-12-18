@@ -49,7 +49,7 @@ import { QUICK_B132C, compileB132C, rewriteB132C, wholeB132C, applyB132C } from 
 import { wholeB134B, applyB134B } from './effects-b134B.js';   // b134B
 import { rewriteB137B, wholeB137B, QUICK_B137B, compileB137B, parseConditionB137B, conditionHoldsB137B, applyB137B } from './effects-b137B.js';   // b137B
 import { QUICK_B136C, compileB136C, wholeB136C, applyB136C, parseConditionB136C, conditionHoldsB136C } from './effects-b136C.js';   // b136C
-import { rewriteB138B, wholeB138B, applyB138B, amountB138B } from './effects-b138B.js';   // b138B
+import { rewriteB138B, wholeB138B, compileSeqB138B, applyB138B, amountB138B } from './effects-b138B.js';   // b138B
 import { QUICK_B137C, compileB137C, wholeB137C, applyB137C, conditionHoldsB137C } from './effects-b137C.js';   // b137C
 import { QUICK_B136B, compileB136B, wholeB136B, amountB136B, applyB136B, rewriteB136B } from './effects-b136B.js';   // b136B
 import { QUICK_B135C, compileB135C, wholeB135C, applyB135C, rewriteB135C, parseConditionB135C, conditionHoldsB135C } from './effects-b135C.js';   // b135C
@@ -1047,7 +1047,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b129C-') && applyB129C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b129C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b130A-') && applyB130A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings), (pid, fx, b) => { notes.push(...applyEffectsUnsafe(game, pid, fx, b)); })) continue;   // b130A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b134B-') && applyB134B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b134B
-    if (typeof effect.kind === 'string' && effect.kind.startsWith('b138B-') && applyB138B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b138B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b138B-') && applyB138B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, b) => applyEffectsUnsafe(game, controllerId, fx, b ? Object.assign(bindings, b) : bindings))) continue;   // b138B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b137C-') && applyB137C(game, controllerId, effect, bindings, notes)) continue;   // b137C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b137B-') && applyB137B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings), (pid, fx, b) => applyEffectsUnsafe(game, pid, fx, b || bindings))) continue;   // b137B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b136C-') && applyB136C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b136C
@@ -4194,6 +4194,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     { const s27b = compileSeqB127B(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s27b) { parts.push(s27b.part); skipMore = s27b.consumed - 1; continue; } }   // b127B: until end of combat, Kry Shield, Inquisition …
     { const s29a = compileSeqB129A(clauses, clauseIndex, parts, sourceName); if (s29a) { parts.push(s29a.part); skipMore = s29a.consumed - 1; continue; } }   // b129A: Consuming Aberration, Phelia
     { const s30a = compileSeqB130A(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s30a) { parts.push(s30a.part); skipMore = s30a.consumed - 1; continue; } }   // b130A: Moon-Circuit Hacker
+    { const s38 = compileSeqB138B(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s38) { parts.push(s38.part); skipMore = s38.consumed - 1; continue; } }   // b138B: Skull Storm
     { const s28b = compileSeqB128B(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s28b) { parts.push(s28b.part); skipMore = s28b.consumed - 1; continue; } }   // b128B: Wormwood, Fa'adiyah Seer …
     { const s31 = compileSeqB131A(clauses, clauseIndex, parts); if (s31) { if (s31.part.effects.length || s31.part.requirements.length) parts.push(s31.part); skipMore = s31.consumed - 1; continue; } }   // b131A: Tail Swipe, Remand
     { const s31 = compileSeqB131B(clauses, clauseIndex, parts); if (s31) { parts.push(s31.part); skipMore = s31.consumed - 1; continue; } }   // b131B: Tymna, Necrodominance

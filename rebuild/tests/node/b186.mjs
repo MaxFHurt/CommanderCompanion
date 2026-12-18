@@ -6,7 +6,7 @@ import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCa
 import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { castModes } from '../../src/game/casting.js';
-import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+import { analyzeDefinitionSupport, spellSupport } from '../../src/engine/abilities.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
 import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
 
@@ -192,6 +192,58 @@ section('Triggers through the real event path');
   applyEffects(t.game, t.P(0).playerId, ab.effects, { sourceId: null, [ab.requirements[0].bind]: t.P(1).playerId });
   const lock = (type) => t.game.castLocks.find(l => l.turn === t.game.turnNumber && l.playerIds.includes(t.P(1).playerId) && !(l.noncreature && /\bCreature\b/i.test(type)) && !(l.onlyInstantSorcery && !/\b(?:Instant|Sorcery)\b/i.test(type)));
   check('the cast lock applies to Instant and Sorcery but not to Creature', !!lock('Instant') && !!lock('Sorcery') && !lock('Creature'));
+}
+
+const cnt = (t, i, name) => t.P(i).deck.battlefield.filter(c => t.game.cardDefinitions[c.definitionId]?.name === name).length;
+section('Blight (Sourbread Auntie, Warren Torchmaster)');
+{
+  const r = comp('You may blight 2. If you do, create two 1/1 black and red Goblin creature tokens.', 'Sourbread Auntie');
+  check('compiles with a yes/no and a creature choice', r.supported && r.requirements[0]?.kind === 'yes-no' && r.requirements[1]?.kind === 'card-selection', JSON.stringify(r.unsupported));
+  for (const yes of [true, false]) {
+    const t = base(); const src = SOURCE(t, 0, '', 'Sourbread Auntie', 'Creature — Goblin', { p: 3, t: 4 }); const other = mk(t, 0, 'battlefield', SC('Ox', 'Creature — Ox', '', { p: 4, t: 4 }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: src.instanceId, [r.requirements[0].bind]: yes, [r.requirements[1].bind]: yes ? [other.instanceId] : [] });
+    check(yes ? 'yes: two -1/-1 counters on the chosen creature, two Goblins' : 'no: nothing happens', yes ? other.counters?.['-1/-1'] === 2 && !src.counters?.['-1/-1'] && cnt(t, 0, 'Goblin') === 2 : !other.counters?.['-1/-1'] && cnt(t, 0, 'Goblin') === 0, JSON.stringify(other.counters));
+  }
+  const rt = comp('You may blight 1. When you do, target creature gains haste until end of turn.', 'Warren Torchmaster');
+  check('Torchmaster compiles with a target', rt.supported && rt.requirements.some(q => q.kind === 'target'), JSON.stringify(rt.unsupported));
+  const t = base(); const src = SOURCE(t, 0, '', 'Warren Torchmaster', 'Creature — Goblin', { p: 3, t: 3 }); const foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Ox', '', { p: 1, t: 1 }));
+  const tq = rt.requirements.find(q => q.kind === 'target');
+  applyEffects(t.game, t.P(0).playerId, rt.effects, { sourceId: src.instanceId, [rt.requirements[0].bind]: true, [rt.requirements[1].bind]: [src.instanceId], [tq.bind]: foe.instanceId });
+  check('one -1/-1 counter on the chosen creature, then the target gains haste', src.counters?.['-1/-1'] === 1 && hasKeyword(foe, t.game.cardDefinitions[foe.definitionId], 'haste', t.game));
+}
+section('Nessian Wilds Ravager');
+{
+  const r = comp("If tribute wasn't paid, you may have this creature fight another target creature.", 'Nessian Wilds Ravager');
+  check('compiles', r.supported && r.requirements[0]?.kind === 'yes-no', JSON.stringify(r.unsupported));
+  for (const [paid, yes, fights] of [[false, true, true], [true, true, false], [false, false, false]]) {
+    const t = base(); const src = SOURCE(t, 0, '', 'Ravager', 'Creature — Hydra', { p: 6, t: 6 }); src.tributePaid = paid; const foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Ox', '', { p: 1, t: 1 }));
+    const tq = r.requirements.find(q => q.kind === 'target');
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: src.instanceId, [r.requirements[0].bind]: yes, [tq.bind]: foe.instanceId });
+    check(`tribute paid ${paid}, answer ${yes}: ${fights ? 'fights' : 'no fight'}`, (Number(foe.damageMarked || 0) === 6 || !t.P(1).deck.battlefield.some(c => c.instanceId === foe.instanceId)) === fights, String(foe.damageMarked));
+  }
+}
+section('Skull Storm');
+{
+  const full = "When you cast this spell, copy it for each time you've cast your commander from the command zone this game.\nEach opponent sacrifices a creature of their choice. Each opponent who can't loses half their life, rounded up.";
+  const def = scryfallToDefinition(SC('Skull Storm', 'Sorcery', full));
+  check('the spell is automatic (the sentences arrive one at a time)', spellSupport(def).supported, JSON.stringify(spellSupport(def).reasons));
+  const r = comp('Each opponent sacrifices a creature of their choice. Each opponent who can\'t loses half their life, rounded up.', 'Skull Storm');
+  const t = base(); const v = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); t.P(1).life = 41;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: { [t.P(1).playerId]: [v.instanceId] } });
+  check('an opponent with a creature sacrifices it and keeps their life', !t.P(1).deck.battlefield.some(c => c.instanceId === v.instanceId) && t.P(1).life === 41);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: {} });
+  check('the opponent who now cannot loses half of 41, rounded up (21)', t.P(1).life === 20, String(t.P(1).life));
+}
+section('Spiteful Repossession');
+{
+  const r = comp('Spiteful Repossession deals damage to each opponent who controls more lands than you equal to the difference. Then create a number of Treasure tokens equal to the damage dealt this way.', 'Spiteful Repossession');
+  check('compiles', r.supported, JSON.stringify(r.unsupported));
+  const t = base(); for (let i = 0; i < 5; i++) mk(t, 1, 'battlefield', SC(`L${i}`, 'Land')); for (let i = 0; i < 2; i++) mk(t, 0, 'battlefield', SC(`M${i}`, 'Land'));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('3 damage to the opponent with 3 more lands, and 3 Treasures', t.P(1).life === 37 && cnt(t, 0, 'Treasure') === 3, `${t.P(1).life} life, ${cnt(t, 0, 'Treasure')} treasures`);
+  const t2 = base(); for (let i = 0; i < 2; i++) { mk(t2, 1, 'battlefield', SC(`L${i}`, 'Land')); mk(t2, 0, 'battlefield', SC(`M${i}`, 'Land')); }
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null });
+  check('equal lands: no damage, no Treasure', t2.P(1).life === 40 && cnt(t2, 0, 'Treasure') === 0);
 }
 
 done();
