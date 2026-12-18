@@ -368,4 +368,14 @@ section('batch 24 review');
     check('"Attach up to one target Equipment …" with none chosen does nothing (no error)', !err, err); }
 }
 
+section('batch 25 review');
+{
+  for (const [txt, dies] of [['Destroy all creatures. They can\'t be regenerated.', true], ['Destroy all creatures.', false]]) {
+    const t = base(), me = bear(t, 0); me.temporaryEffects = [{ kind: 'regen-shield' }];
+    applyEffects(t.game, t.P(0).playerId, comp(txt).effects, { sourceId: null });
+    const gone = !t.P(0).deck.battlefield.some(c => c.instanceId === me.instanceId);
+    check(`"${txt}": a regeneration shield ${dies ? 'does not save' : 'saves'} it`, gone === dies, `gone ${gone}`);
+  }
+}
+
 done();

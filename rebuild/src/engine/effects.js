@@ -1141,7 +1141,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         if (!hit || (hit.zone !== 'battlefield' && !(effect.kind === 'exile-many' && hit.zone === 'graveyard'))) continue;   // batch 10 review: "Exile four target cards from a single graveyard" (Pestilent Cauldron)
         const d = definitionFor(game, hit.card), n = cardName(game, hit.card);
         if (effect.kind === 'destroy-many' && isIndestructible(hit.card, d)) { notes.push(`${n} is indestructible.`); continue; }
-        if (effect.kind === 'destroy-many' && regenerates(game, hit.card, notes)) continue;
+        if (effect.kind === 'destroy-many' && regenerates(game, hit.card, notes, !!effect.noRegen)) continue;
         const was = { id, controllerId: hit.card.controllerId || hit.player?.playerId, definitionId: hit.card.definitionId, typeLine: definitionFor(game, hit.card)?.typeLine || '', token: !!hit.card.token };
         moveCard(game, id, effect.kind === 'exile-many' ? 'exile' : 'graveyard', { onEvent: e => emit(bindings, e) });
         bindings.movedThisWayCards = [...(bindings.movedThisWayCards || []), was];   // "for each creature exiled this way, its controller …"
@@ -1477,7 +1477,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         if (!hit || hit.zone !== 'battlefield')
           continue;
         const d = definitionFor(game, hit.card);
-        if (effect.to === 'graveyard' && effect.destroy && (isIndestructible(hit.card, d) || regenerates(game, hit.card, notes)))
+        if (effect.to === 'graveyard' && effect.destroy && (isIndestructible(hit.card, d) || (regenerates(game, hit.card, notes, !!effect.noRegen))))
           continue;
         const was = { id, controllerId: hit.card.controllerId || hit.player?.playerId, definitionId: hit.card.definitionId, typeLine: definitionFor(game, hit.card)?.typeLine || '', token: !!hit.card.token };
         moveCard(game, id, effect.to, { onEvent: e => emit(bindings, e), ...(effect.sacrifice ? { moveReason: 'sacrifice' } : {}) });
@@ -1555,7 +1555,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
           notes.push(`${d?.name || 'Permanent'} is indestructible and is not destroyed.`);
           continue;
         }
-        if (regenerates(game, hit.card, notes)) continue;
+        if (regenerates(game, hit.card, notes, !!effect.noRegen)) continue;
         moveCard(game, id, 'graveyard', { onEvent: e => emit(bindings, e) });
         moved++;
       }
@@ -1596,7 +1596,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         continue;
       }
       const to = effect.kind === 'exile' ? 'exile' : effect.kind === 'bounce' ? 'hand' : 'graveyard';
-      if (effect.kind === 'destroy' && !effect.noRegen && regenerates(game, hit.card, notes)) continue;
+      if (effect.kind === 'destroy' && regenerates(game, hit.card, notes, !!effect.noRegen)) continue;
       if (effect.kind === 'destroy' && Number(hit.card?.counters?.shield || 0) > 0) {
         hit.card.counters.shield = Math.max(0, Number(hit.card.counters.shield) - 1);
         notes.push(`${name}'s shield counter prevents the destruction.`);

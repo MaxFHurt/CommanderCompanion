@@ -592,8 +592,9 @@ export function compileB101Sequence(clauses, i, { sourceName, parts = [] }) {
     }
   }
   // "A creature destroyed this way can't be regenerated." (Essence Vortex): the destroy before it can't be stopped by a regeneration shield.
-  if (/^(?:It|That creature|A creature destroyed this way|Creatures destroyed this way) can'?t be regenerated\.?$/i.test(c0)) {
-    const d = [...parts].reverse().flatMap(p => [...(p.effects || [])].reverse()).find(e => e.kind === 'destroy');
+  // batch 25 review: also "They can't be regenerated." after "Destroy all …" (Wrath of God, Reiver Demon) and destroy-many/selected.
+  if (/^(?:It|They|That creature|Those creatures|A creature destroyed this way|Creatures destroyed this way) can'?t be regenerated\.?$/i.test(c0)) {
+    const d = [...parts].reverse().flatMap(p => [...(p.effects || [])].reverse()).find(e => e.kind === 'destroy' || e.kind === 'destroy-many' || e.kind === 'destroy-selected-many' || (e.kind === 'zone-each' && e.destroy));
     if (d) { d.noRegen = true; return { part: { effects: [], requirements: [], unsupported: [] }, consumed: 1 }; }
   }
   // "~ deals 2 damage to that land's controller." — the controller of what was targeted before, or of the trigger's card.
