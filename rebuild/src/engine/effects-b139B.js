@@ -7,6 +7,9 @@
 //  - Infernal Genesis (that player mills a card, then makes X tokens, X = the milled card's mana value)
 //  - Contested War Zone ("that creature's controller gains control of this land")
 //  - Djinn of Infinite Deceits, Switcheroo ("Exchange control of two target [nonlegendary] creatures")
+//  - Buzzard-Wasp Colony ("if it had counters on it, put its counters on this creature")
+//  - Avacyn, Guardian Angel ("prevent all damage … by sources of the color of your choice")
+//  - Frodo, Determined Hero (attach target Equipment with mana value 2 or 3)
 //  - Break the Spell ("If a permanent you controlled or a token was destroyed this way, draw a card")
 //  - Act of Authority ("you may exile target …. If you do, its controller gains control of this enchantment")
 import { definitionFor, locateCardInGame, changeControl } from './effects.js';
@@ -67,8 +70,25 @@ export function wholeB139B(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'condition' || r.effects[1].kind !== 'exile' || !r.effects[1].bind) return null;
     return { effects: [r.effects[0], { kind: 'b139B-exile-give', bind: r.effects[1].bind }], requirements: r.requirements, unsupported: [], supported: true };
   }
+  // Buzzard-Wasp Colony: the counters the dead creature had (last known information, bindings.eventCounters) all go on this creature.
+  if ((m = s.match(/^if it had counters on it, put its counters on ([A-Z][\w'’-]*(?:,? [A-Za-z'’-]+)*?|this creature)\.?$/i)) && isSelfName(m[1], sourceName))
+    return { effects: [{ kind: 'condition', test: 'b132B-had-counters', skip: 1 }, { kind: 'b132B-move-its-counters', bind: 'sourceId' }], requirements: [], unsupported: [], supported: true };
+  // Avacyn, Guardian Angel: a shield for the chosen target only, covering damage from sources of the colour picked as it resolves.
+  if (compileFn && (m = s.match(/^prevent all damage that would be dealt to (another target creature|target creature|target player or planeswalker|target planeswalker|target player) this turn by sources of the colou?r of your choice\.?$/i))) {
+    const r = /creature|planeswalker$/i.test(m[1]) && !/player/i.test(m[1]) ? compileFn(`Tap ${m[1]}.`, { sourceName }) : compileFn(`Test Card deals 1 damage to ${m[1]}.`, { sourceName: 'Test Card' });
+    const q = r?.requirements?.[0];
+    if (!ok(r) || r.requirements.length !== 1 || q.kind !== 'target' || r.effects.length !== 1 || r.effects[0].bind !== q.bind) return null;
+    return { effects: [{ kind: 'b139B-prevent-color', bind: q.bind, colorBind: 'b139Bcolor' }], requirements: [q, { kind: 'color', bind: 'b139Bcolor', includeColorless: false, label: 'Prevent damage from sources of which color?' }], unsupported: [], supported: true };
+  }
+  // Frodo, Determined Hero: "mana value 2 or 3" is picked as "3 or less" and checked again as it resolves (a pick outside it does nothing).
+  if (compileFn && (m = s.match(/^you may attach target equipment you control with mana value (\d+) or (\d+) to ([A-Z][\w'’-]*(?:,? [A-Za-z'’-]+)*?|this creature)\.?$/i)) && isSelfName(m[3], sourceName) && Number(m[2]) === Number(m[1]) + 1) {
+    const r = compileFn('You may attach target Equipment you control to this creature.', { sourceName });
+    const at = r?.effects?.[1];
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'condition' || at.kind !== 'attach' || at.creatureBind !== 'sourceId' || r.requirements.length !== 2 || r.requirements[1].kind !== 'target' || !/^target equipment you control$/.test(r.requirements[1].scope || '')) return null;
+    return { effects: [r.effects[0], { kind: 'b139B-attach-mv', equipmentBind: at.equipmentBind, creatureBind: 'sourceId', min: Number(m[1]), max: Number(m[2]) }], requirements: [r.requirements[0], { ...r.requirements[1], scope: `${r.requirements[1].scope} with mana value ${m[2]} or less`, label: `Equipment you control with mana value ${m[1]} or ${m[2]}` }], unsupported: [], supported: true };
+  }
   // Exchange control of two target permanents (the multi-target pick asks for exactly two different ones).
-  if (compileFn && (m = s.match(/^exchange control of two (target (?:non[a-z]+ )?(?:creatures|artifacts|enchantments|lands)(?: you don['’]t control)?)\.?$/i))) {
+  if (compileFn && (m = s.match(/^exchange control of two (target (?:non[a-z]+ )?(?:creatures|artifacts|enchantments|lands)(?: you don['’]t control)?)\.?(?: you can['’]t activate this ability during combat\.)?$/i))) {   // (ops.js refuses the activation during combat)
     const r = compileFn(`Tap two ${m[1]}.`, { sourceName });
     const q = r?.requirements?.[0];
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'tap-many' || r.requirements.length !== 1 || q.kind !== 'multi-target' || q.min !== 2 || q.max !== 2) return null;
@@ -149,6 +169,22 @@ export function applyB139B(game, controllerId, effect, bindings, notes, emit, ap
       const after = locateCardInGame(game, id);
       const gone = !after || after.zone !== 'battlefield';
       if (gone && (mine || token)) notes.push(...applyFx([{ kind: 'draw', scope: 'you', amount: 1 }]));
+      return true;
+    }
+    case 'b139B-attach-mv': {
+      const id = [].concat(bindings[effect.equipmentBind] || [])[0], hit = id ? locateCardInGame(game, id) : null;
+      const mv = hit ? Number(definitionFor(game, hit.card)?.manaValue ?? definitionFor(game, hit.card)?.cmc ?? 0) : -1;
+      if (!hit || hit.zone !== 'battlefield' || mv < effect.min || mv > effect.max) { notes.push(`That is not an Equipment with mana value ${effect.min} or ${effect.max}, so nothing is attached.`); return true; }
+      notes.push(...applyFx([{ kind: 'attach', equipmentBind: effect.equipmentBind, creatureBind: effect.creatureBind }]));
+      return true;
+    }
+    case 'b139B-prevent-color': {
+      const id = [].concat(bindings[effect.bind] || [])[0], col = bindings[effect.colorBind];
+      if (!id || !['W', 'U', 'B', 'R', 'G'].includes(col)) { notes.push('No target or color was chosen, so no damage is prevented.'); return true; }
+      if (!locateCardInGame(game, id) && !(game.players || []).some(p => p.playerId === id)) { notes.push('The target is gone, so nothing is prevented.'); return true; }
+      game.damagePrevention = game.damagePrevention || [];
+      game.damagePrevention.push({ expires: 'cleanup', targetId: id, amount: 99999, b127A: { fromColors: [col] } });   // b127A: damage only from sources of that color
+      notes.push(`All damage that would be dealt to the target this turn by sources of the chosen color is prevented.`);
       return true;
     }
     default: return false;

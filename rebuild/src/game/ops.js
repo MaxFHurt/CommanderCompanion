@@ -248,6 +248,8 @@ export function castText(text, { kicked = false, overload = false, cleave = fals
   t = t.replace(/(?:If it'?s not your turn, )?You may (?:pay \d+ life and )?exile an? \w+ card from your hand rather than pay this spell'?s mana cost\.\s*/gi, '');
   t = t.replace(/(?:If [^,.]+, )?you may (?:pay (?:\{[^}]+\})+|pay \d+ life|sacrifice an? [a-z ]+?) rather than pay this spell'?s mana cost(?: if [^.]+)?\.\s*/gi, '');
   t = stripAltPay(t);
+  // b139B: "Choose one. If this spell was kicked, choose any number instead." (Inscription of Insight): kicked it is "choose one or more", otherwise "choose one".
+  t = t.replace(/\bChoose one\.\s*If (?:this spell|it) was kicked, choose any number instead\./i, kicked ? 'Choose one or more \u2014' : 'Choose one \u2014');
   t = t.replace(/\s*If (?:this spell|it) was kicked, ([^.]+)\./gi, (all, clause) => {
     if (!kicked) return '';
     const dmg = clause.match(/^it deals (\w+) damage instead$/i);

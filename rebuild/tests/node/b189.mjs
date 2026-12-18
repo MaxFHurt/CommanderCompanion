@@ -7,7 +7,9 @@ import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
 import { castModes } from '../../src/game/casting.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
-import { triggerBindings } from '../../src/game/ops.js';
+import { triggerBindings, castText } from '../../src/game/ops.js';
+import { modalSpellSpec } from '../../src/engine/abilities.js';
+import { parseActivatedAbilities } from '../../src/engine/rules.js';
 import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
 
 let uid = 0;
@@ -173,6 +175,95 @@ section('Break the Spell: draw if a permanent you controlled or a token was dest
     check('their token: destroyed, draw', !bf(t, 1).some(x => x.instanceId === e.instanceId) && hand(t) === h0 + 1); }
   { const t = base(), e = mk(t, 0, 'battlefield', SC('Shielded', 'Enchantment')), h0 = hand(t); e.temporaryEffects = [{ kind: 'indestructible', expires: 'cleanup' }, { kind: 'keyword', keyword: 'Indestructible', enabled: true, expires: 'cleanup' }]; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [bind]: e.instanceId });
     check('mine but indestructible: not destroyed, no card', bf(t, 0).some(x => x.instanceId === e.instanceId) && hand(t) === h0); }
+}
+
+section('Buzzard-Wasp Colony: if the dead creature had counters, they all go on this creature');
+{
+  const r = comp('If it had counters on it, put its counters on this creature.', 'Buzzard-Wasp Colony');
+  check('compiles', r.supported, JSON.stringify(r.unsupported));
+  const t = base(), w = mk(t, 0, 'battlefield', SC('Buzzard-Wasp Colony', 'Creature — Bird Insect', '', { p: 4, t: 4 }));
+  const dead = mk(t, 0, 'graveyard', SC('Dead Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const b = triggerBindings(t.game, { sourceId: w.instanceId, event: { type: 'zone-change', from: 'battlefield', to: 'graveyard', sourceId: dead.instanceId, controllerId: t.P(0).playerId, last: { counters: { '+1/+1': 2, flying: 1 } } } });
+  applyEffects(t.game, t.P(0).playerId, r.effects, { ...b });
+  check('both kinds of counters moved over', cnt(w, '+1/+1') === 2 && cnt(w, 'flying') === 1, JSON.stringify(w.counters));
+  const t2 = base(), w2 = mk(t2, 0, 'battlefield', SC('Buzzard-Wasp Colony', 'Creature — Bird Insect', '', { p: 4, t: 4 }));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: w2.instanceId, eventCounters: {} });
+  check('a creature with no counters: nothing', Object.values(w2.counters || {}).every(n => !n));
+}
+
+section('Inscription of Insight / Ruin / Abundance: kicked, choose any number instead');
+{
+  const o = "Kicker {2}{U}{U}\nChoose one. If this spell was kicked, choose any number instead.\n• Return up to two target creatures to their owners' hands.\n• Scry 2, then draw two cards.\n• Target player creates an X/X blue Illusion creature token, where X is the number of cards in their hand.";
+  const plain = modalSpellSpec({ name: 'Inscription of Insight', oracleText: castText(o), typeLine: 'Sorcery' }), kicked = modalSpellSpec({ name: 'Inscription of Insight', oracleText: castText(o, { kicked: true }), typeLine: 'Sorcery' });
+  check('not kicked: choose exactly one of three modes', plain && plain.count === 1 && !plain.oneOrMore && plain.modes.length === 3, JSON.stringify(plain && { c: plain.count, o: plain.oneOrMore }));
+  check('kicked: one or more of the three modes', kicked && kicked.oneOrMore && kicked.modes.length === 3);
+  check('every mode compiles', kicked.compiledModes.every(x => x.supported));
+  const t = base(), tok = kicked.compiledModes[2], h = t.P(0).deck.hand.length;
+  applyEffects(t.game, t.P(0).playerId, tok.effects, { sourceId: null, [tok.requirements[0].bind]: t.P(0).playerId });
+  const made = t.P(0).deck.battlefield.find(c => c.token);
+  check('mode 3 makes an X/X token, X = my hand size', !!made && /Illusion/.test(definitionFor(t.game, made)?.typeLine || '') && Number(definitionFor(t.game, made)?.power) === h, `${h} ${made && JSON.stringify(definitionFor(t.game, made)?.power)}`);
+}
+
+section('Djinn of Infinite Deceits: the ability can\'t be activated during combat; Power-up once only');
+{
+  const t = base();
+  const dj = mk(t, 0, 'battlefield', SC('Djinn of Infinite Deceits', 'Creature — Djinn', '{T}: Exchange control of two target nonlegendary creatures. You can\'t activate this ability during combat.', { p: 3, t: 4 }));
+  const a = mk(t, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 1, 'battlefield', SC('B', 'Creature — Ogre', '', { p: 4, t: 4 }));
+  const ab = parseActivatedAbilities(t.game.cardDefinitions[dj.definitionId])[0];
+  const go = phase => { t.game.phase = phase; t.game.activePlayerId = t.P(0).playerId; dj.tapped = false; dj.summoningSick = false; dj.enteredTurn = 0; const r = t.ctl.dispatch({ type: 'activate', instanceId: dj.instanceId, abilityId: ab.id, choices: { [ab.effect ? 'multi0' : 'x']: [a.instanceId, b.instanceId] } }, t.as(0)); return r; };
+  const r1 = go('declare-attackers');
+  check('refused in the declare attackers step', !r1.ok && /combat/i.test(String(r1.error || '')), JSON.stringify(r1).slice(0, 200));
+  const r2 = go('precombat-main');
+  check('not refused in the main phase (any refusal is not about combat)', r2.ok || !/combat/i.test(String(r2.error || '')), JSON.stringify(r2).slice(0, 200));
+}
+{
+  const t = base();
+  const cm = mk(t, 0, 'battlefield', SC('Power Creature', 'Creature — Human', 'Power-up — {0}: Put a +1/+1 counter on this creature. (Activate each power-up ability only once.)', { p: 2, t: 2 }));
+  const ab = parseActivatedAbilities(t.game.cardDefinitions[cm.definitionId])[0];
+  const go = () => { t.game.phase = 'precombat-main'; t.game.activePlayerId = t.P(0).playerId; return t.ctl.dispatch({ type: 'activate', instanceId: cm.instanceId, abilityId: ab.id }, t.as(0)); };
+  const a1 = go(), a2 = go();
+  check('first activation works, the second is refused (once per object)', a1.ok && !a2.ok && /once/i.test(String(a2.error || '')), JSON.stringify([a1, a2]).slice(0, 300));
+}
+
+section('Avacyn, Guardian Angel: prevent damage to a target by sources of a chosen color');
+{
+  const r = comp('Prevent all damage that would be dealt to another target creature this turn by sources of the color of your choice.', 'Avacyn, Guardian Angel');
+  check('compiles with a target and a color pick', r.supported && r.requirements.length === 2 && r.requirements[1].kind === 'color', JSON.stringify(r.unsupported));
+  const t = base(), av = mk(t, 0, 'battlefield', SC('Avacyn, Guardian Angel', 'Creature — Angel', '', { p: 4, t: 4 })), bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 6 }));
+  const red = mk(t, 1, 'battlefield', SC('Red Source', 'Creature — Goblin', '', { p: 2, t: 2, colors: ['R'] })), green = mk(t, 1, 'battlefield', SC('Green Source', 'Creature — Elf', '', { p: 2, t: 2, colors: ['G'] })), grey = mk(t, 1, 'battlefield', SC('Grey Source', 'Artifact Creature — Golem', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: av.instanceId, [r.requirements[0].bind]: bear.instanceId, [r.requirements[1].bind]: 'R' });
+  const hit = src => applyEffects(t.game, t.P(1).playerId, comp('Test Card deals 1 damage to target creature.').effects.map(e => ({ ...e, bind: 'tg' })), { sourceId: src.instanceId, tg: bear.instanceId });
+  hit(red); check('red source: prevented', Number(bear.damageMarked || 0) === 0, String(bear.damageMarked));
+  hit(green); check('green source: 1 damage goes through', Number(bear.damageMarked || 0) === 1);
+  hit(grey); check('a colorless source is not red: damage goes through', Number(bear.damageMarked || 0) === 2);
+  const other = mk(t, 0, 'battlefield', SC('Other', 'Creature — Bear', '', { p: 2, t: 6 }));
+  applyEffects(t.game, t.P(1).playerId, comp('Test Card deals 1 damage to target creature.').effects.map(e => ({ ...e, bind: 'tg' })), { sourceId: red.instanceId, tg: other.instanceId });
+  check('another creature is not covered', Number(other.damageMarked || 0) === 1);
+  const rp = comp('Prevent all damage that would be dealt to target player or planeswalker this turn by sources of the color of your choice.', 'Avacyn, Guardian Angel');
+  check('the player/planeswalker ability compiles', rp.supported && rp.requirements.length === 2, JSON.stringify(rp.unsupported));
+  const me = t.P(0), life0 = me.life;
+  applyEffects(t.game, me.playerId, rp.effects, { sourceId: av.instanceId, [rp.requirements[0].bind]: me.playerId, [rp.requirements[1].bind]: 'G' });
+  applyEffects(t.game, t.P(1).playerId, comp('Test Card deals 3 damage to target player.').effects.map(e => ({ ...e, bind: 'tg' })), { sourceId: green.instanceId, tg: me.playerId });
+  check('green damage to me is prevented', me.life === life0, `${life0} -> ${me.life}`);
+  applyEffects(t.game, t.P(1).playerId, comp('Test Card deals 3 damage to target player.').effects.map(e => ({ ...e, bind: 'tg' })), { sourceId: red.instanceId, tg: me.playerId });
+  check('red damage to me still hits', me.life === life0 - 3, `${life0} -> ${me.life}`);
+}
+
+section('Frodo, Determined Hero: attach target Equipment with mana value 2 or 3');
+{
+  const r = comp('You may attach target Equipment you control with mana value 2 or 3 to Frodo.', 'Frodo, Determined Hero');
+  check('compiles (yes/no and a target)', r.supported && r.requirements.length === 2, JSON.stringify(r.unsupported));
+  const [yn, tg] = r.requirements;
+  const mkEq = (t, mv) => { const e = mk(t, 0, 'battlefield', SC(`Blade ${mv}`, 'Artifact — Equipment')); const d = t.game.cardDefinitions[e.definitionId]; d.manaValue = mv; d.cmc = mv; return e; };
+  const t = base(), fr = mk(t, 0, 'battlefield', SC('Frodo, Determined Hero', 'Legendary Creature — Halfling Warrior', '', { p: 1, t: 3 }));
+  const e2 = mkEq(t, 2), e3 = mkEq(t, 3), e1 = mkEq(t, 1), e4 = mkEq(t, 4);
+  const go = (eq, yes = true) => applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: fr.instanceId, [yn.bind]: yes, [tg.bind]: eq.instanceId });
+  go(e2, false); check('declined: not attached', !e2.attachedTo);
+  go(e2); check('mana value 2: attached to Frodo', e2.attachedTo === fr.instanceId);
+  go(e3); check('mana value 3: attached', e3.attachedTo === fr.instanceId);
+  go(e1); check('mana value 1: nothing happens', !e1.attachedTo);
+  go(e4); check('mana value 4: nothing happens', !e4.attachedTo);
+  check('the target scope the game asks with is "3 or less"', /mana value 3 or less/.test(tg.scope));
 }
 
 done();
