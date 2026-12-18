@@ -1,4 +1,5 @@
 import { manaExtras } from './mana-extras.js';
+import { useNextLessB135C } from './effects-b135C.js';   // b135C
 import { withOverlay } from './overlay.js';
 import { evaluateLosses, lostNowB127C, basicLandManaColor, tapManaAbilities, effectiveManaOptionsForSource } from './rules.js';
 import { sync } from './deck.js';
@@ -407,7 +408,7 @@ function putSpellOnStack(game, player, action, deck) {
   // What this player cast this turn, for "their first noncreature spell each turn" and similar.
   const castDef = defFor(game, card);
   player.castNamesGame = [...(player.castNamesGame || []), { name: castDef?.name || '', fromZone: from }];   // Approach of the Second Sun
-  player.counters.castThisTurn = [...(player.counters.castThisTurn || []), { typeLine: castDef?.typeLine || '', colors: castDef?.colors || [], manaValue: Number(castDef?.manaValue ?? castDef?.cmc ?? 0) }];
+  player.counters.castThisTurn = [...(player.counters.castThisTurn || []), { typeLine: castDef?.typeLine || '', colors: castDef?.colors || [], manaValue: Number(castDef?.manaValue ?? castDef?.cmc ?? 0), fromZone: from /* b135C */ }];
   game.spellsCastThisTurn = Number(game.spellsCastThisTurn || 0) + 1;
   // Mistrise Village ("the next spell you cast this turn can't be countered"), Veil of Summer.
   const perms = player.temporaryPermissions || [];
@@ -416,6 +417,7 @@ function putSpellOnStack(game, player, action, deck) {
   if (next >= 0) perms.splice(next, 1);
   // "The next spell you cast this turn has improvise / cascade": used up by this spell (its cascade was queued as it was cast).
   for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'next-spell-keyword' && !(perms[k].noncreature && /\bCreature\b/.test(castDef?.typeLine || ''))) perms.splice(k, 1);
+  useNextLessB135C(perms, castDef);   // b135C
   for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'next-spell-cost-less') perms.splice(k, 1);   // b119A: "The next spell you cast this turn costs {N} less" is used up by this spell
   for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'flash' && perms[k].next && new RegExp(`\\b${perms[k].words}\\b`, 'i').test(castDef?.typeLine || '')) perms.splice(k, 1);   // b124A: "The next sorcery spell you cast this turn can be cast as though it had flash" is used up by that spell
   game.stack.push(stackObject);

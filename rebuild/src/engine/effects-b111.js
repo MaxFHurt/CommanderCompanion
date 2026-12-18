@@ -2,6 +2,7 @@
 // tried last (from compileB110Clause), compileB111Sequence from compileB110Sequence, applyB111 runs the effect kinds made here
 // (from applyB110) and gatherB111 asks the requirement kinds made here (from gatherB110). Most wordings are read as an instruction
 // the game already runs; every choice stays with the player who makes it.
+import { shieldFitsB135C } from './effects-b135C.js';   // b135C
 import { shieldFitsB118A } from './effects-b118A.js';   // b118A
 import { numberFromText, locateCardInGame, definitionFor, moveCard, catalogHelpers as H } from './effects.js';
 import { compileB112Clause, compileB112Sequence, applyB112, gatherB112 } from './effects-b112.js';
@@ -23,6 +24,7 @@ export function shieldFitsB111(game, shield, targetId, sourceId, combat = false)
   if (shield.b127A && !shieldFitsB127A(game, shield, targetId, sourceId, combat)) return false;   // b127A: combat only / by colours / you and your permanents
   if (shield.b115B && !shieldFitsB115B(game, shield, targetId, sourceId)) return false;   // b115B: limits on who/what the shield covers
   if (shield.b127B && !shieldFitsB127B(game, shield, targetId, sourceId)) return false;   // b127B: artifact creatures only; sources without colour
+  if (shield.b135C && !shieldFitsB135C(game, shield, targetId, sourceId)) return false;   // b135C: damage by creatures to you and your creatures
   if (shield.b118A && !shieldFitsB118A(game, shield, targetId, sourceId)) return false;   // b118A: "damage dealt by creatures"
   if (shield.toCreatures) {
     const hit = locateCardInGame(game, targetId);

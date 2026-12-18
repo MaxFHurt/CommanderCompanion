@@ -1,0 +1,235 @@
+// Phase 14 batch 25 (agent C, effects-b135C.js): Garna / Shadow of the Grave, Rasaad yn Bashir, Hoard-Smelter Dragon, Kaza, Eerie Interference,
+// Summary Dismissal, Giant Opportunity. Each wording is played through the real engine, with a negative case where it matters.
+//   node tests/node/b178.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(11);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
+import { queueTriggers } from '../../src/engine/triggers.js';
+import { effectivePower, effectiveToughness, combatDamagePowerB134C } from '../../src/engine/combat.js';
+import { costChanges } from '../../src/game/casting.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.mv ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b178-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const PID = (t, i = 0) => t.P(i).playerId;
+const run = (t, text, bindings = {}, name, who = 0) => { const r = comp(text, name); applyEffects(t.game, PID(t, who), r.effects, { sourceId: null, onEvent: e => queueTriggers(t.game, e), ...bindings }); return r; };
+const inZone = (t, i, zone, c) => t.P(i).deck[zone].some(x => x.instanceId === c.instanceId);
+const CRE = (n, p = 2, tt = 2) => SC(n, 'Creature — Bear', '', { p, t: tt });
+const def = (t, c) => t.game.cardDefinitions[c.definitionId];
+
+section('Garna: creature cards put into the graveyard from anywhere this turn');
+{
+  const txt = 'Return to your hand all creature cards in your graveyard that were put there from anywhere this turn.';
+  const r = comp(txt, 'Garna, the Bloodflame');
+  check('reads', r.supported && r.effects[0].kind === 'b135C-return-tally', JSON.stringify(r));
+  const t = base();
+  const died = mk(t, 0, 'battlefield', CRE('Died')), old = mk(t, 0, 'graveyard', CRE('Old')), art = mk(t, 0, 'battlefield', SC('Gem', 'Artifact')), hnd = mk(t, 0, 'hand', CRE('Discarded')), milled = mk(t, 0, 'library', CRE('Milled'));
+  run(t, 'Destroy target creature.', { target0: died.instanceId });
+  run(t, 'Destroy target artifact.', { target0: art.instanceId });
+  moveCard(t.game, hnd.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
+  moveCard(t.game, milled.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
+  run(t, txt, {}, 'Garna, the Bloodflame');
+  check('died, discarded and milled creatures come back', inZone(t, 0, 'hand', died) && inZone(t, 0, 'hand', hnd) && inZone(t, 0, 'hand', milled));
+  check('an older creature and a non-creature stay', inZone(t, 0, 'graveyard', old) && inZone(t, 0, 'graveyard', art));
+}
+{ // a discard that moves the card without a zone-change event (direct splice) still counts through its discard event
+  const t = base(); const c = mk(t, 0, 'hand', CRE('Direct'));
+  const p = t.P(0); p.deck.hand.splice(p.deck.hand.indexOf(c), 1); c.zone = 'graveyard'; p.deck.graveyard.push(c);
+  queueTriggers(t.game, { type: 'discard', playerId: PID(t, 0), sourceId: c.instanceId, definitionId: c.definitionId });
+  run(t, 'Return to your hand all creature cards in your graveyard that were put there from anywhere this turn.');
+  check('a discarded creature comes back', inZone(t, 0, 'hand', c));
+}
+{ // another turn: nothing counts
+  const t = base(); const c = mk(t, 0, 'battlefield', CRE('Died'));
+  run(t, 'Destroy target creature.', { target0: c.instanceId }); t.game.turnNumber = Number(t.game.turnNumber || 0) + 1;
+  run(t, 'Return to your hand all creature cards in your graveyard that were put there from anywhere this turn.');
+  check('died on an earlier turn: stays', inZone(t, 0, 'graveyard', c));
+}
+
+section('Shadow of the Grave: cards cycled or discarded this turn');
+{
+  const txt = 'Return to your hand all cards in your graveyard that you cycled or discarded this turn.';
+  check('reads', comp(txt, 'Shadow of the Grave').supported);
+  const t = base();
+  const disc = mk(t, 0, 'hand', SC('Spell', 'Instant')), dies = mk(t, 0, 'battlefield', CRE('Dies')), cyc = mk(t, 0, 'hand', SC('Cycler', 'Sorcery'));
+  const p = t.P(0);
+  moveCard(t.game, disc.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
+  queueTriggers(t.game, { type: 'discard', playerId: PID(t, 0), sourceId: disc.instanceId, definitionId: disc.definitionId });
+  p.deck.hand.splice(p.deck.hand.indexOf(cyc), 1); cyc.zone = 'graveyard'; p.deck.graveyard.push(cyc);
+  queueTriggers(t.game, { type: 'discard', playerId: PID(t, 0), sourceId: cyc.instanceId, definitionId: cyc.definitionId, cost: true });
+  queueTriggers(t.game, { type: 'cycled', playerId: PID(t, 0), sourceId: cyc.instanceId, definitionId: cyc.definitionId });
+  run(t, 'Destroy target creature.', { target0: dies.instanceId });
+  run(t, txt, {}, 'Shadow of the Grave');
+  check('the discarded and the cycled card return', inZone(t, 0, 'hand', disc) && inZone(t, 0, 'hand', cyc));
+  check('a creature that died stays', inZone(t, 0, 'graveyard', dies));
+}
+
+section('Rasaad yn Bashir: double the toughness of each creature you control');
+{
+  const txt = 'Double the toughness of each creature you control until end of turn.';
+  check('reads', comp(txt, 'Rasaad yn Bashir').supported);
+  const t = base(); const a = mk(t, 0, 'battlefield', CRE('A', 1, 3)), b = mk(t, 1, 'battlefield', CRE('B', 1, 4));
+  run(t, txt, {}, 'Rasaad yn Bashir');
+  check('mine: 1/3 becomes 1/6, power unchanged', effectiveToughness(a, def(t, a), t.game) === 6 && effectivePower(a, def(t, a), t.game) === 1, `${effectivePower(a, def(t, a), t.game)}/${effectiveToughness(a, def(t, a), t.game)}`);
+  check("an opponent's creature is untouched", effectiveToughness(b, def(t, b), t.game) === 4);
+  const ri = comp('If you have the initiative, double the toughness of each creature you control until end of turn.', 'Rasaad yn Bashir');
+  check('the initiative condition rides along', ri.supported && ri.effects.some(e => e.kind === 'b135C-double-toughness') && ri.effects.some(e => e.test === 'b113-designation'), JSON.stringify(ri.effects));
+}
+
+{ // the static line: my creatures assign combat damage by toughness while Rasaad is on my battlefield
+  const t = base(); const wall = mk(t, 0, 'battlefield', CRE('Wall', 0, 5)), foe = mk(t, 1, 'battlefield', CRE('Foe', 0, 5));
+  check('no Rasaad: power', combatDamagePowerB134C(wall, def(t, wall), t.game) === 0);
+  mk(t, 0, 'battlefield', SC('Rasaad yn Bashir', 'Legendary Creature — Human Monk', 'Each creature you control assigns combat damage equal to its toughness rather than its power.', { p: 1, t: 4 }));
+  check('with Rasaad: my wall assigns 5', combatDamagePowerB134C(wall, def(t, wall), t.game) === 5, String(combatDamagePowerB134C(wall, def(t, wall), t.game)));
+  check("an opponent's creature is unchanged", combatDamagePowerB134C(foe, def(t, foe), t.game) === 0);
+}
+
+section('Hoard-Smelter Dragon: destroy an artifact, +X/+0 for its mana value');
+{
+  const txt = "Destroy target artifact. This creature gets +X/+0 until end of turn, where X is that artifact's mana value.";
+  const r = comp(txt, 'Hoard-Smelter Dragon');
+  check('reads', r.supported && r.requirements.length === 1, JSON.stringify(r));
+  const t = base(); const dr = mk(t, 0, 'battlefield', SC('Dragon', 'Creature — Dragon', '', { p: 6, t: 6 })), art = mk(t, 1, 'battlefield', SC('Big Rock', 'Artifact', '', { mv: 4 }));
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: dr.instanceId, [r.requirements[0].bind]: art.instanceId });
+  check('the artifact is destroyed', inZone(t, 1, 'graveyard', art));
+  check('the dragon gets +4/+0', effectivePower(dr, def(t, dr), t.game) === 10 && effectiveToughness(dr, def(t, dr), t.game) === 6, `${effectivePower(dr, def(t, dr), t.game)}`);
+  const t2 = base(); const dr2 = mk(t2, 0, 'battlefield', SC('Dragon', 'Creature — Dragon', '', { p: 6, t: 6 })), tok = mk(t2, 1, 'battlefield', SC('Rock', 'Artifact', '', { mv: 0 }));
+  applyEffects(t2.game, PID(t2, 0), r.effects, { sourceId: dr2.instanceId, [r.requirements[0].bind]: tok.instanceId });
+  check('a mana value 0 artifact: no bonus', effectivePower(dr2, def(t2, dr2), t2.game) === 6);
+}
+
+section('Kaza: the next instant or sorcery costs {X} less, X = Wizards');
+{
+  const txt = 'The next instant or sorcery spell you cast this turn costs {X} less to cast, where X is the number of Wizards you control as this ability resolves.';
+  const r = comp(txt, 'Kaza, Roil Chaser');
+  check('reads', r.supported && r.effects[0].kind === 'b135C-next-less', JSON.stringify(r));
+  const t = base();
+  mk(t, 0, 'battlefield', SC('Wiz1', 'Creature — Human Wizard', '', { p: 1, t: 1 })); mk(t, 0, 'battlefield', SC('Wiz2', 'Creature — Elf Wizard', '', { p: 1, t: 1 })); mk(t, 1, 'battlefield', SC('Wiz3', 'Creature — Human Wizard', '', { p: 1, t: 1 })); mk(t, 0, 'battlefield', CRE('Bear'));
+  run(t, txt, {}, 'Kaza, Roil Chaser');
+  const perm = t.P(0).temporaryPermissions.find(x => x.kind === 'b135C-next-less');
+  check('two Wizards of mine: 2 less', perm && perm.amount === 2, JSON.stringify(perm));
+  const bolt = mk(t, 0, 'hand', SC('Bolt', 'Instant', '', { cost: '{3}{R}', mv: 4 })), bear = mk(t, 0, 'hand', SC('Cub', 'Creature — Bear', '', { cost: '{3}{G}', mv: 4, p: 2, t: 2 }));
+  const ch = c => costChanges(t.game, t.P(0), def(t, c), c);
+  const d1 = JSON.stringify(ch(bolt)), d2 = JSON.stringify(ch(bear));
+  check('an instant is cheaper by 2', /-2/.test(d1) || /"delta":-2/.test(d1), d1);
+  check('a creature spell is not', !/-2/.test(d2), d2);
+}
+
+section('Eerie Interference: prevent damage dealt by creatures to you and your creatures');
+{
+  const txt = 'Prevent all damage that would be dealt to you and creatures you control this turn by creatures.';
+  check('reads', comp(txt, 'Eerie Interference').supported);
+  const t = base(); const mine = mk(t, 0, 'battlefield', CRE('Mine', 2, 2)), theirs = mk(t, 1, 'battlefield', CRE('Theirs', 3, 3)), theirs2 = mk(t, 1, 'battlefield', CRE('Theirs2', 3, 3)), wall = mk(t, 0, 'battlefield', SC('Walker', 'Planeswalker', '', {}));
+  run(t, txt, {}, 'Eerie Interference');
+  const life0 = t.P(0).life;
+  run(t, 'Test Card deals 3 damage to target player.', { sourceId: theirs.instanceId, target0: PID(t, 0) }, 'Test Card', 1);
+  const dmg = run(t, 'Test Card deals 3 damage to target creature.', { sourceId: theirs.instanceId, target0: mine.instanceId }, 'Test Card', 1);
+  check('a creature hitting me and my creature does nothing', t.P(0).life === life0 && inZone(t, 0, 'battlefield', mine), `${life0} -> ${t.P(0).life}`);
+  run(t, 'Test Card deals 3 damage to target creature.', { sourceId: mine.instanceId, target0: theirs2.instanceId }, 'Test Card', 0);
+  check("my creature still kills theirs (damage to their creatures isn't prevented)", inZone(t, 1, 'graveyard', theirs2));
+  run(t, 'Test Card deals 3 damage to target player.', { sourceId: null, target0: PID(t, 0) }, 'Test Card', 1);
+  check('a non-creature source (a spell) still hurts me', t.P(0).life === life0 - 3, `${life0} -> ${t.P(0).life}`);
+}
+
+section('Summary Dismissal: exile all other spells, counter all abilities');
+{
+  const txt = 'Exile all other spells and counter all abilities.';
+  const r = comp(txt, 'Summary Dismissal');
+  check('reads', r.supported && r.effects[0].kind === 'b135C-summary-dismissal');
+  const t = base(); const sp = mk(t, 1, 'hand', SC('Bolt', 'Instant')), me = mk(t, 0, 'hand', SC('Summary Dismissal', 'Instant'));
+  t.game.stack = [
+    { id: 's1', kind: 'spell', card: sp, controllerId: PID(t, 1), label: 'Bolt' },
+    { id: 'a1', kind: 'ability', controllerId: PID(t, 1), label: 'An ability' },
+    { id: 's2', kind: 'spell', card: me, controllerId: PID(t, 0), label: 'Summary Dismissal' },
+  ];
+  sp.zone = 'stack'; t.P(1).deck.hand.splice(t.P(1).deck.hand.indexOf(sp), 1); t.P(0).deck.hand.splice(t.P(0).deck.hand.indexOf(me), 1);
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: me.instanceId, stackId: 's2' });
+  check('the other spell is exiled', inZone(t, 1, 'exile', sp));
+  check('the ability is gone, Summary Dismissal itself stays', t.game.stack.length === 1 && t.game.stack[0].id === 's2', JSON.stringify(t.game.stack.map(x => x.id)));
+}
+
+section('Giant Opportunity: sacrifice two Foods');
+{
+  const txt = 'You may sacrifice two Foods. If you do, create a 7/7 green Giant creature token. Otherwise, create three Food tokens.';
+  const r = comp(txt, 'Giant Opportunity');
+  check('reads', r.supported && r.requirements.some(q => q.kind === 'card-selection' && q.amount === 2), JSON.stringify(r.requirements));
+  const food = () => SC('Food', 'Artifact — Food');
+  const t = base(); const f1 = mk(t, 0, 'battlefield', food()), f2 = mk(t, 0, 'battlefield', food());
+  const yn = r.requirements.find(q => q.kind === 'yes-no').bind, sel = r.requirements.find(q => q.kind === 'card-selection').bind;
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, [yn]: true, [sel]: [f1.instanceId, f2.instanceId] });
+  const names = t.P(0).deck.battlefield.map(c => def(t, c)?.name);
+  check('yes: two Foods gone and a Giant', inZone(t, 0, 'graveyard', f1) && inZone(t, 0, 'graveyard', f2) && names.includes('Giant'), names.join());
+  const t2 = base(); const g1 = mk(t2, 0, 'battlefield', food());
+  applyEffects(t2.game, PID(t2, 0), r.effects, { sourceId: null, [yn]: false, [sel]: [] });
+  const n2 = t2.P(0).deck.battlefield.map(c => def(t2, c)?.name);
+  check('no: three more Foods, no Giant', n2.filter(x => x === 'Food').length === 4 && !n2.includes('Giant'), n2.join());
+  check('a single Food is still read the old way', comp('Sacrifice a Food.').supported && comp('Sacrifice two Foods.').supported);
+}
+
+section('Moonlight Hunt: each Wolf or Werewolf of mine deals damage equal to its power');
+{
+  const txt = "Choose target creature you don't control. Each creature you control that's a Wolf or a Werewolf deals damage equal to its power to that creature.";
+  const r = comp(txt, 'Moonlight Hunt');
+  check('reads', r.supported && r.effects[0].kind === 'b135C-multi-damage' && r.requirements.length === 1, JSON.stringify(r));
+  const t = base();
+  mk(t, 0, 'battlefield', SC('Wolf A', 'Creature — Wolf', '', { p: 2, t: 2 })); mk(t, 0, 'battlefield', SC('Were B', 'Creature — Human Werewolf', '', { p: 3, t: 3 })); const bear = mk(t, 0, 'battlefield', CRE('Bear', 9, 9));
+  const big = mk(t, 1, 'battlefield', CRE('Big', 5, 5)), huge = mk(t, 1, 'battlefield', CRE('Huge', 5, 6));
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, onEvent: e => queueTriggers(t.game, e), [r.requirements[0].bind]: big.instanceId });
+  check('2 + 3 = 5 damage kills a 5/5; the Bear (not a Wolf) adds nothing', inZone(t, 1, 'graveyard', big));
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, onEvent: e => queueTriggers(t.game, e), [r.requirements[0].bind]: huge.instanceId });
+  check('5 damage does not kill a 5/6', inZone(t, 1, 'battlefield', huge) && huge.damageMarked === 5, `${huge.damageMarked}`);
+  const t2 = base(); const lone = mk(t2, 0, 'battlefield', CRE('Bear', 9, 9)), foe = mk(t2, 1, 'battlefield', CRE('Foe', 1, 1));
+  applyEffects(t2.game, PID(t2, 0), r.effects, { sourceId: null, [r.requirements[0].bind]: foe.instanceId });
+  check('no Wolf: nothing happens', inZone(t2, 1, 'battlefield', foe));
+}
+
+section('Impending Flux: X = 1 + spells cast from anywhere other than your hand');
+{
+  const txt = "Impending Flux deals X damage to each opponent and each creature they control, where X is 1 plus the number of spells you've cast from anywhere other than your hand this turn.";
+  const r = comp(txt, 'Impending Flux');
+  check('reads', r.supported, JSON.stringify(r));
+  const t = base(); const foe = mk(t, 1, 'battlefield', CRE('Foe', 1, 5));
+  t.P(0).counters = { ...(t.P(0).counters || {}), castThisTurn: [{ typeLine: 'Sorcery', fromZone: 'hand' }, { typeLine: 'Creature', fromZone: 'graveyard' }, { typeLine: 'Instant', fromZone: 'exile' }] };
+  const l0 = t.P(1).life;
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, onEvent: e => queueTriggers(t.game, e) });
+  check('two casts from other zones: 3 damage to the opponent and the creature', t.P(1).life === l0 - 3 && foe.damageMarked === 3, `${l0 - t.P(1).life} ${foe.damageMarked}`);
+}
+
+section('Hour of Devastation: damage to each creature and each non-Bolas planeswalker');
+{
+  const txt = 'All creatures lose indestructible until end of turn. Hour of Devastation deals 5 damage to each creature and each non-Bolas planeswalker.';
+  const r = comp(txt, 'Hour of Devastation');
+  check('reads', r.supported, JSON.stringify(r));
+  const t = base();
+  const god = mk(t, 1, 'battlefield', SC('God', 'Creature — God', 'Indestructible', { p: 3, t: 3, keywords: ['Indestructible'] })), pw = mk(t, 0, 'battlefield', SC('Jace', 'Legendary Planeswalker — Jace')), bolas = mk(t, 1, 'battlefield', SC('Nicol Bolas', 'Legendary Planeswalker — Bolas'));
+  pw.counters = { loyalty: 7 }; bolas.counters = { loyalty: 7 };
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, onEvent: e => queueTriggers(t.game, e) });
+  check('the indestructible creature dies', inZone(t, 1, 'graveyard', god));
+  check('a planeswalker takes 5 (7 -> 2), a Bolas takes none', Number(pw.counters.loyalty) === 2 && Number(bolas.counters.loyalty) === 7, `${pw.counters.loyalty} ${bolas.counters.loyalty}`);
+}
+
+section('Ajani Unyielding: five +1/+1 counters on each creature, five loyalty counters on each other planeswalker');
+{
+  const txt = 'Put five +1/+1 counters on each creature you control and five loyalty counters on each other planeswalker you control.';
+  const r = comp(txt, 'Ajani Unyielding');
+  check('reads', r.supported && r.effects.length === 2, JSON.stringify(r));
+  const t = base(); const bear = mk(t, 0, 'battlefield', CRE('Bear')), theirs = mk(t, 1, 'battlefield', CRE('Theirs')), aj = mk(t, 0, 'battlefield', SC('Ajani', 'Legendary Planeswalker — Ajani')), other = mk(t, 0, 'battlefield', SC('Other', 'Planeswalker — Gideon'));
+  aj.counters = { loyalty: 1 }; other.counters = { loyalty: 3 };
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: aj.instanceId });
+  check('my creature gets 5, theirs none', Number(bear.counters?.['+1/+1']) === 5 && !theirs.counters?.['+1/+1'], JSON.stringify(bear.counters));
+  check('the other planeswalker gets 5 loyalty, Ajani none', Number(other.counters.loyalty) === 8 && Number(aj.counters.loyalty) === 1, `${other.counters.loyalty} ${aj.counters.loyalty}`);
+}
+done();

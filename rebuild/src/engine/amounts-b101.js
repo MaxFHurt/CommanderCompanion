@@ -102,6 +102,7 @@ function parseCountB101Core(phrase) {
   if (/^opponents? you have$/.test(p)) return { kind: 'opponents' };
   if (/^players?(?: in the game)?$/.test(p)) return { kind: 'b101-players' };
   if ((m = p.match(/^(experience|energy|poison|rad|ticket) counters? you have$/))) return { kind: 'b101-player-counter', counter: m[1] };
+  if (/^spells? you'?ve cast from anywhere other than your hand this turn$/.test(p)) return { kind: 'spells-cast-this-turn', notFromHand: true };   // b135C: Impending Flux
   if (/^(?:other )?spells? you'?ve cast this turn$/.test(p)) return /^other/.test(p) ? { kind: 'b101-math', op: 'minus', a: { kind: 'spells-cast-this-turn' }, b: 1 } : { kind: 'spells-cast-this-turn' };
   if ((m = p.match(/^(other )?(instant and sorcery|instant|sorcery|creature|noncreature|artifact|enchantment) spells? you'?ve cast this turn$/)) && m[2] !== 'noncreature') {
     const x = { kind: 'spells-cast-this-turn', types: m[2] === 'instant and sorcery' ? ['Instant', 'Sorcery'] : [m[2].charAt(0).toUpperCase() + m[2].slice(1)] };
