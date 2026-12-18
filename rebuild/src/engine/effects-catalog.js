@@ -2648,7 +2648,7 @@ export function gatherRound3(game, ctx, req, bindings, ask, key, title, base, ut
     return true;
   }
   if (req.kind === 'exile-until-cast') {
-    const hit = (player.deck.remainingLibrary || []).find(c => !/\bLand\b/.test(util.defOf(game, c)?.typeLine || ''));
+    const hit = (player.deck.remainingLibrary || []).find(c => !/\bLand\b/.test(util.defOf(game, c)?.typeLine || '') && (req.findMaxMv == null || Number(util.defOf(game, c)?.manaValue ?? util.defOf(game, c)?.cmc ?? 0) <= req.findMaxMv));   // b136C: Treasure Keeper "a nonland card with mana value 3 or less"
     const mv = hit ? Number(util.defOf(game, hit)?.manaValue ?? util.defOf(game, hit)?.cmc ?? 0) : 0;
     const allowed = hit && (req.maxMv == null || mv <= req.maxMv);
     const nm = hit ? util.defOf(game, hit)?.name : '';
