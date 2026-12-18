@@ -30,10 +30,15 @@ export function wholeB138A(text, compileFn, sourceName = 'This card') {
     return { effects: [...r.effects, { kind: 'condition', test: 'grave-instants', min: 2, skip: 1 }, { kind: 'b138A-regen-others', bind: r.effects[0].bind }], requirements: r.requirements, unsupported: [], supported: true };
   }
   // Gutless Plunderer: "may put one of those cards back on top" = up to one on top; all the rest go to the graveyard.
-  if (compileFn && (m = s.match(/^look at the top (three|two|four|five) cards of your library\. you may put one of those cards back on top of your library\. put the rest into your graveyard\.?$/i))) {
-    const r = compileFn(`Look at the top ${m[1]} cards of your library. Put up to one of them on top of your library and the rest into your graveyard.`, { sourceName });
+  if (compileFn && (m = s.match(/^(if you attacked this turn, )?look at the top (three|two|four|five) cards of your library\. you may put one of those cards back on top of your library\. put the rest into your graveyard\.?$/i))) {
+    const r = compileFn(`Look at the top ${m[2]} cards of your library. Put up to one of them on top of your library and the rest into your graveyard.`, { sourceName });
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'dig' || r.effects[0].picks?.[0]?.min !== 0 || r.effects[0].picks[0].to !== 'top' || r.effects[0].rest?.to !== 'graveyard') return null;
-    return r;
+    if (!m[1]) return r;
+    // Raid (Gutless Plunderer): nothing is looked at, so nothing is asked, unless you attacked this turn.
+    const cond = compileFn('If you attacked this turn, draw a card.', { sourceName }).effects[0];
+    if (cond?.kind !== 'condition') return null;
+    const { kind, skip, ...gate } = cond;
+    return { effects: [{ ...cond, skip: 1 }, r.effects[0]], requirements: r.requirements.map(q => ({ ...q, onlyIf: gate })), unsupported: [], supported: true };
   }
   // Anticognition: the payment is asked only when the condition does not hold (ops.js skips the ask with b138AoppGy); the scry follows the counter only then.
   if (compileFn && /^counter target creature or planeswalker spell unless its controller pays \{2\}\. if an opponent has eight or more cards in their graveyard, instead counter that spell, then scry 2\.?$/i.test(s)) {
@@ -65,6 +70,24 @@ export function wholeB138A(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || !ok(tk) || r.effects.length !== 1 || r.effects[0].kind !== 'bounce' || r.requirements.length !== 1 || tk.effects.length !== 1 || tk.effects[0].kind !== 'create-token' || tk.requirements.length) return null;
     return { effects: [{ kind: 'b138A-bounce-then-token-if-attacking', bind: r.effects[0].bind, token: tk.effects[0] }], requirements: r.requirements, unsupported: [], supported: true };
   }
+  // Infested Thrinax: a watcher until end of turn; the tokens are as many as the dead creature's last known power.
+  if (compileFn && (m = s.match(/^until end of turn, whenever a nontoken creature you control dies, create a number of (1\/1 [a-z]+ [a-z]+ creature) tokens equal to that creature['’]s power\.?$/i))) {
+    const r = compileFn(`Create a ${m[1]} token.`, { sourceName });
+    if (!ok(r) || r.requirements.length || r.effects.length !== 1 || r.effects[0].kind !== 'create-token' || r.effects[0].amount !== 1) return null;
+    return { effects: [{ kind: 'b128C-watch', ev: 'dies', repeat: true, nontoken: true, mine: true, effects: [{ kind: 'b138A-tokens-dead-power', token: r.effects[0] }] }], requirements: [], unsupported: [], supported: true };
+  }
+  // Galvanoth: look at the top card; it is cast free only if it is an instant or sorcery (otherwise it stays on top).
+  if (compileFn && /^you may look at the top card of your library\. you may cast it without paying its mana cost if it'?s an instant or sorcery spell\.?$/i.test(s)) {
+    const r = compileFn('Look at the top card of your library. You may cast an instant or sorcery card from among them without paying its mana cost.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'dig' || r.effects[0].picks?.[0]?.to !== 'cast-free' || r.effects[0].rest?.to !== 'top') return null;
+    return r;
+  }
+  // Undercellar Sweep: "you or a player you're attacking has the initiative" (read from this combat's attackers).
+  if (compileFn && (m = s.match(/^if you or a player you['’]re attacking has the initiative, (?:you )?(create two 1\/1 white Soldier creature tokens that are tapped and attacking)\.?$/i))) {
+    const r = compileFn(`${m[1][0].toUpperCase()}${m[1].slice(1)}.`, { sourceName });
+    if (!ok(r) || r.requirements.length || r.effects.length !== 1 || r.effects[0].kind !== 'create-token') return null;
+    return { effects: [{ kind: 'condition', test: 'b138A-initiative-attack', iv: true, skip: 1 }, r.effects[0]], requirements: [], unsupported: [], supported: true };
+  }
   return null;
 }
 
@@ -78,6 +101,12 @@ export function applyB138A(game, controllerId, effect, bindings, notes, emit, ap
         notes.push(...applyFx([{ kind: 'remove-counter', bind: 'sourceId', counter: 'flood', amount: n }]));
         notes.push(...applyFx([{ kind: 'add-mana', amount: 1, color: 'C' }, { kind: 'add-mana', amount: 1, color: 'G' }, { kind: 'add-mana', amount: 1, color: 'U' }]));
       } else notes.push(...applyFx([{ kind: 'counter', bind: 'sourceId', counter: 'flood', amount: 1 }, { kind: 'draw', scope: 'you', amount: 1 }]));
+      return true;
+    }
+    case 'b138A-tokens-dead-power': {
+      const n = Math.max(0, Number(bindings.eventLast?.power ?? 0));
+      if (n > 0) notes.push(...applyFx([{ ...effect.token, amount: n }]));
+      else notes.push('The creature had no power, so no tokens are made.');
       return true;
     }
     case 'b138A-bounce-then-token-if-attacking': {
@@ -104,6 +133,17 @@ export function applyB138A(game, controllerId, effect, bindings, notes, emit, ap
 }
 
 export function conditionHoldsB138A(game, controllerId, effect) {
+  if (effect.test === 'b138A-initiative-attack') {
+    const has = p => !!p && !p.eliminated && (p.statuses || []).some(x => String(x).toLowerCase() === 'initiative');
+    const me = (game.players || []).find(p => p.playerId === controllerId);
+    if (has(me)) return true;
+    for (const a of (game.combatState?.attackers || [])) {
+      if (a.playerId !== controllerId || !a.defenderId) continue;
+      const owner = (game.players || []).find(p => p.playerId === a.defenderId) || locateCardInGame(game, a.defenderId)?.player;   // a player, or a planeswalker / battle (its controller is being attacked)
+      if (has((game.players || []).find(p => p.playerId === (owner?.playerId))) ) return true;
+    }
+    return false;
+  }
   if (effect.test === 'b138A-opp-grave') return oppGraveAtLeastB138A(game, controllerId, effect.min || 8);
   return undefined;
 }

@@ -72,6 +72,16 @@ section('Gutless Plunderer: up to one of the top three back on top, the rest to 
   }
 }
 
+section('Gutless Plunderer (Raid): nothing happens unless I attacked this turn');
+{
+  const r = comp('If you attacked this turn, look at the top three cards of your library. You may put one of those cards back on top of your library. Put the rest into your graveyard.', 'Gutless Plunderer');
+  check('supported, the pick question carries the Raid gate', r.supported && !r.unsupported.length && r.requirements[0]?.onlyIf?.test, JSON.stringify(r.unsupported));
+  const t = base(); top(t, 0, [SC('One', 'Instant'), SC('Two', 'Instant'), SC('Three', 'Instant')]); const g0 = gy(t, 0).length;
+  const ids = lib(t, 0).slice(0, 3).map(c => c.instanceId);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, dig0: { groups: [[]], rest: ids } });
+  check('did not attack: nothing is milled', gy(t, 0).length === g0);
+}
+
 section('Anticognition: pay {2}, unless an opponent has eight cards in the graveyard (then counter and scry 2)');
 {
   const txt = 'Counter target creature or planeswalker spell unless its controller pays {2}. If an opponent has eight or more cards in their graveyard, instead counter that spell, then scry 2.';
@@ -161,6 +171,50 @@ section('You Find a Cursed Idol: "Lift the Curse —" labels read like the other
   const d = scryfallToDefinition(SC('You Find a Cursed Idol', 'Sorcery', 'Choose one —\n• Smash It — Destroy target artifact.\n• Lift the Curse — Destroy target enchantment.\n• Steal Its Eyes — Create a Treasure token and venture into the dungeon.'));
   const sup = analyzeDefinitionSupport({ ...d, definitionId: 'idol' });
   check('all three modes are supported', sup.spell?.supported && sup.spell.modal.compiledModes.length === 3, JSON.stringify(sup.spell?.reasons));
+}
+
+section('Galvanoth: look at the top card, cast it free only if it is an instant or sorcery');
+{
+  const r = comp('You may look at the top card of your library. You may cast it without paying its mana cost if it\'s an instant or sorcery spell.', 'Galvanoth');
+  check('supported as a one-card look with a free cast of instants and sorceries', r.supported && !r.unsupported.length && r.effects.length === 1 && r.effects[0].kind === 'dig' && r.effects[0].picks[0].to === 'cast-free' && r.effects[0].picks[0].filter === 'instant or sorcery' && r.effects[0].rest.to === 'top', JSON.stringify(r));
+  const t = base(); top(t, 0, [SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })]); const c = lib(t, 0)[0];
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, dig0: { groups: [[]], rest: [c.instanceId] } });
+  check('not cast: still on top of the library', lib(t, 0)[0] === c);
+}
+
+section('Undercellar Sweep: tokens only when I or a player I attack has the initiative');
+{
+  const r = comp('If you or a player you\'re attacking has the initiative, you create two 1/1 white Soldier creature tokens that are tapped and attacking.', 'Undercellar Sweep');
+  check('supported', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  for (const [who, expect] of [[null, 0], ['me', 2], ['defender', 2], ['third', 0]]) {
+    const t = newGame(['simic', 'simic', 'simic']); t.keepAll(); t.autoPass = false; const G = t.game;
+    const a = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+    G.combatState = { attackers: [{ playerId: t.P(0).playerId, instanceId: a.instanceId, defenderId: t.P(1).playerId }], defenders: [t.P(1).playerId] };
+    const holder = who === 'me' ? t.P(0) : who === 'defender' ? t.P(1) : who === 'third' ? t.P(2) : null;
+    if (holder) holder.statuses = [...(holder.statuses || []), 'initiative'];
+    applyEffects(G, t.P(0).playerId, r.effects, { sourceId: null });
+    check(`initiative held by ${who || 'nobody'}: ${expect} tokens`, t.P(0).deck.battlefield.filter(c => c.token).length === expect, `${t.P(0).deck.battlefield.filter(c => c.token).length}`);
+  }
+}
+
+section('Infested Thrinax: until end of turn, a nontoken creature of mine dying makes Saprolings equal to its power');
+{
+  const r = comp('Until end of turn, whenever a nontoken creature you control dies, create a number of 1/1 green Saproling creature tokens equal to that creature\'s power.', 'Infested Thrinax');
+  check('supported', r.supported && !r.unsupported.length && r.effects[0].kind === 'b128C-watch', JSON.stringify(r.unsupported));
+  const t = base(); const G = t.game;
+  const big = mk(t, 0, 'battlefield', SC('Ogre', 'Creature — Ogre', '', { p: 3, t: 3 })), small = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), opp = mk(t, 1, 'battlefield', SC('Opp Ogre', 'Creature — Ogre', '', { p: 4, t: 4 }));
+  applyEffects(G, t.P(0).playerId, r.effects, { sourceId: null, onEvent: e => queueTriggers(G, e) });
+  moveCard(G, opp.instanceId, 'graveyard', { onEvent: e => queueTriggers(G, e) });
+  check('an opponent creature dying does nothing', !(G.pendingTriggers || []).length);
+  moveCard(G, big.instanceId, 'graveyard', { onEvent: e => queueTriggers(G, e) });
+  for (const row of G.pendingTriggers.splice(0)) resolveTrigger(G, row, triggerBindings(G, row));
+  check('power 3: three Saprolings', bf(t, 0).filter(c => c.token).length === 3, `${bf(t, 0).filter(c => c.token).length}`);
+  moveCard(G, small.instanceId, 'graveyard', { onEvent: e => queueTriggers(G, e) });
+  for (const row of G.pendingTriggers.splice(0)) resolveTrigger(G, row, triggerBindings(G, row));
+  check('the watcher stays: power 2 adds two more', bf(t, 0).filter(c => c.token).length === 5, `${bf(t, 0).filter(c => c.token).length}`);
+  const tok = bf(t, 0).find(c => c.token);
+  moveCard(G, tok.instanceId, 'graveyard', { onEvent: e => queueTriggers(G, e) });
+  check('a token dying does not trigger it', !(G.pendingTriggers || []).length);
 }
 
 done();
