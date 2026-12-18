@@ -10,6 +10,8 @@
 //  - Buzzard-Wasp Colony ("if it had counters on it, put its counters on this creature")
 //  - Avacyn, Guardian Angel ("prevent all damage … by sources of the color of your choice")
 //  - Frodo, Determined Hero (attach target Equipment with mana value 2 or 3)
+//  - Saw ("sacrifice a permanent other than that creature or this Equipment. If you do, draw a card")
+//  - Memorial Vault ("exile the top X cards, where X is one plus the mana value of the sacrificed artifact")
 //  - Break the Spell ("If a permanent you controlled or a token was destroyed this way, draw a card")
 //  - Act of Authority ("you may exile target …. If you do, its controller gains control of this enchantment")
 import { definitionFor, locateCardInGame, changeControl } from './effects.js';
@@ -86,6 +88,20 @@ export function wholeB139B(text, compileFn, sourceName = 'This card') {
     const at = r?.effects?.[1];
     if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'condition' || at.kind !== 'attach' || at.creatureBind !== 'sourceId' || r.requirements.length !== 2 || r.requirements[1].kind !== 'target' || !/^target equipment you control$/.test(r.requirements[1].scope || '')) return null;
     return { effects: [r.effects[0], { kind: 'b139B-attach-mv', equipmentBind: at.equipmentBind, creatureBind: 'sourceId', min: Number(m[1]), max: Number(m[2]) }], requirements: [r.requirements[0], { ...r.requirements[1], scope: `${r.requirements[1].scope} with mana value ${m[2]} or less`, label: `Equipment you control with mana value ${m[1]} or ${m[2]}` }], unsupported: [], supported: true };
+  }
+  // Saw: "a permanent other than that creature or this Equipment": the pick may not be the equipped creature (eventCard) or the Equipment (notSource).
+  if (compileFn && /^you may sacrifice a permanent other than that creature or this (?:equipment|permanent)\. if you do, draw a card\.?$/i.test(s)) {
+    const r = compileFn('You may sacrifice a permanent. If you do, draw a card.', { sourceName });
+    const sac = r?.effects?.[1], rq = r?.requirements?.[1];
+    if (!ok(r) || r.effects.length !== 4 || r.effects[0].kind !== 'condition' || sac.kind !== 'sacrifice-many' || r.effects[2].test !== 'done' || r.effects[3].kind !== 'draw' || rq?.kind !== 'card-selection' || rq.bind !== sac.bind) return null;
+    return { effects: [r.effects[0], { kind: 'b139B-sacrifice-not', inner: { ...sac, notSource: true }, notBind: 'eventCard' }, r.effects[2], r.effects[3]], requirements: [r.requirements[0], { ...rq, notSource: true, label: 'permanent other than the equipped creature and this Equipment to sacrifice' }], unsupported: [], supported: true };
+  }
+  // Memorial Vault: X is read from the sacrifice cost (bindings.sacrificedManaValue), then the exiled cards may be played this turn.
+  if (compileFn && (m = s.match(/^exile the top x cards of your library, where x is (?:(one|two|three|\d+) plus )?the mana value of the sacrificed (?:artifact|creature|permanent)\. you may play those cards this turn\.?$/i))) {
+    const r = compileFn('Exile the top three cards of your library. You may play those cards this turn.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'impulse' || r.requirements.length) return null;
+    const plus = m[1] ? (NUMW[m[1].toLowerCase()] ?? Number(m[1])) : 0;
+    return { effects: [{ ...r.effects[0], amount: { kind: 'sum', parts: [plus, { kind: 'binding', bind: 'sacrificedManaValue' }] } }], requirements: [], unsupported: [], supported: true };
   }
   // Exchange control of two target permanents (the multi-target pick asks for exactly two different ones).
   if (compileFn && (m = s.match(/^exchange control of two (target (?:non[a-z]+ )?(?:creatures|artifacts|enchantments|lands)(?: you don['’]t control)?)\.?(?: you can['’]t activate this ability during combat\.)?$/i))) {   // (ops.js refuses the activation during combat)
@@ -176,6 +192,14 @@ export function applyB139B(game, controllerId, effect, bindings, notes, emit, ap
       const mv = hit ? Number(definitionFor(game, hit.card)?.manaValue ?? definitionFor(game, hit.card)?.cmc ?? 0) : -1;
       if (!hit || hit.zone !== 'battlefield' || mv < effect.min || mv > effect.max) { notes.push(`That is not an Equipment with mana value ${effect.min} or ${effect.max}, so nothing is attached.`); return true; }
       notes.push(...applyFx([{ kind: 'attach', equipmentBind: effect.equipmentBind, creatureBind: effect.creatureBind }]));
+      return true;
+    }
+    case 'b139B-sacrifice-not': {
+      const ids = [].concat(bindings[effect.inner.bind] || []).flat();
+      const bad = bindings[effect.notBind];
+      if (!ids.length || ids.some(id => id === bad || id === bindings.sourceId)) { bindings.__notDone = true; notes.push('That permanent can not be sacrificed this way, so nothing is sacrificed.'); return true; }
+      bindings.__notDone = false;
+      notes.push(...applyFx([effect.inner]));
       return true;
     }
     case 'b139B-prevent-color': {

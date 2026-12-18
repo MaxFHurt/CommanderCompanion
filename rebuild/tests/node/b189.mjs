@@ -266,4 +266,27 @@ section('Frodo, Determined Hero: attach target Equipment with mana value 2 or 3'
   check('the target scope the game asks with is "3 or less"', /mana value 3 or less/.test(tg.scope));
 }
 
+section('Saw: sacrifice a permanent other than that creature or this Equipment; if you do, draw');
+{
+  const r = comp('You may sacrifice a permanent other than that creature or this Equipment. If you do, draw a card.', 'Saw');
+  check('compiles (yes/no and a pick)', r.supported && r.requirements.length === 2, JSON.stringify(r.unsupported));
+  const [yn, pick] = r.requirements;
+  const setup = () => { const t = base(); const saw = mk(t, 0, 'battlefield', SC('Saw', 'Artifact — Equipment')), att = mk(t, 0, 'battlefield', SC('Attacker', 'Creature — Bear', '', { p: 2, t: 2 })), food = mk(t, 0, 'battlefield', SC('Food', 'Artifact — Food')); return { t, saw, att, food }; };
+  const go = (x, id, yes = true) => applyEffects(x.t.game, x.t.P(0).playerId, r.effects, { sourceId: x.saw.instanceId, eventCard: x.att.instanceId, [yn.bind]: yes, [pick.bind]: id ? [id] : [] });
+  { const x = setup(), h0 = hand(x.t); go(x, x.food.instanceId); check('sacrifice the Food: gone, draw a card', !bf(x.t, 0).some(c => c.instanceId === x.food.instanceId) && hand(x.t) === h0 + 1); }
+  { const x = setup(), h0 = hand(x.t); go(x, x.att.instanceId); check('the equipped creature is refused: nothing happens, no draw', bf(x.t, 0).some(c => c.instanceId === x.att.instanceId) && hand(x.t) === h0); }
+  { const x = setup(), h0 = hand(x.t); go(x, x.saw.instanceId); check('the Equipment itself is refused', bf(x.t, 0).some(c => c.instanceId === x.saw.instanceId) && hand(x.t) === h0); }
+  { const x = setup(), h0 = hand(x.t); go(x, x.food.instanceId, false); check('declined: nothing', bf(x.t, 0).some(c => c.instanceId === x.food.instanceId) && hand(x.t) === h0); }
+}
+
+section('Memorial Vault: exile the top X cards, X = one plus the sacrificed artifact\'s mana value');
+{
+  const r = comp('Exile the top X cards of your library, where X is one plus the mana value of the sacrificed artifact. You may play those cards this turn.', 'Memorial Vault');
+  check('compiles', r.supported && r.effects.length === 1, JSON.stringify(r.unsupported));
+  const play = (mv) => { const t = base(); const lib0 = t.P(0).deck.remainingLibrary.length, ex0 = t.P(0).deck.exile.length; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, sacrificedManaValue: mv }); return { n: t.P(0).deck.exile.length - ex0, used: lib0 - t.P(0).deck.remainingLibrary.length, perm: t.P(0).deck.exile.filter(c => c.playPermission).length }; };
+  const a = play(3), b = play(0);
+  check('mana value 3: four cards exiled, all playable this turn', a.n === 4 && a.used === 4 && a.perm === 4, JSON.stringify(a));
+  check('a token (mana value 0): one card', b.n === 1 && b.perm === 1, JSON.stringify(b));
+}
+
 done();
