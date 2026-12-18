@@ -923,6 +923,7 @@ export function cardFitsWords(def, words) {
   if (list) return [...list[1].split(', ').filter(Boolean), list[2]].some(x => cardFitsWords(def, `${x}${list[3]}`));
   return w.replace(/(\d+) or (less|greater|more|fewer)/g, '$1 or_$2').split(/\s+or\s+|,\s*or\s+|\s*\/\s*/).some(alt => {
     let a = alt.trim().replace(/ or_/g, ' or '), ok = true, m;
+    if ((m = a.match(/\s*with mana value less than (\d+)/))) { ok = mv < Number(m[1]); a = a.replace(m[0], ''); }   // b134B: Kiora, "mana value less than X"
     if ((m = a.match(/\s*with mana value (\d+) or (less|greater)/))) { ok = m[2] === 'less' ? mv <= Number(m[1]) : mv >= Number(m[1]); a = a.replace(m[0], ''); }
     if ((m = a.match(/\s*with mana value (\d+)/))) { ok = ok && mv === Number(m[1]); a = a.replace(m[0], ''); }
     if ((m = a.match(/\s*with (power|toughness) (\d+) or (less|greater)/))) { const v = Number(def?.[m[1]]); ok = ok && Number.isFinite(v) && (m[3] === 'less' ? v <= Number(m[2]) : v >= Number(m[2])); a = a.replace(m[0], ''); }   // printed power (a card in a library)
