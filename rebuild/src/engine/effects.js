@@ -107,6 +107,18 @@ function tokenKind(typeWords) {
   const landText = cardTypes.includes('Land') ? subs.filter(w => BASIC[w]).map(w => `{T}: Add {${BASIC[w]}}.`).join('\n') : '';
   return { subtype, landText, typeLine: `Token ${cardTypes.length ? `${cardTypes.join(' ')} ` : ''}Creature${subs.length ? ` — ${subs.join(' ')}` : ''}` };
 }
+/** batch 27 review: copy riders "except it has haste", "except the token isn't legendary", "except it's an artifact in addition to its other types". */
+export function copyExceptB137(text) {
+  const out = {};
+  for (const part of String(text || '').trim().replace(/\.$/, '').split(/,? and (?=(?:it|the token|its?)\b)/i)) {
+    const p = part.trim();
+    if (/^(?:it|the token) has haste$/i.test(p)) out.haste = true;
+    else if (/^(?:it|the token) (?:isn'?t|is not) legendary$/i.test(p)) out.nonlegendary = true;
+    else if (/^(?:it'?s|the token is) an artifact in addition to its other types$/i.test(p)) out.artifact = true;
+    else return null;
+  }
+  return Object.keys(out).length ? out : null;
+}
 export function tokenColors(words) {
   const W = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
   return [...new Set((String(words || '').toLowerCase().match(/\b(?:white|blue|black|red|green)\b/g) || []).map(w => W[w]))];
@@ -1383,6 +1395,17 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (effect.kind === 'transform') {
       const hit = locateCardInGame(game, resolveBoundId(effect, bindings));
       const base = hit ? game.cardDefinitions?.[hit.card.definitionId] : null;
+      // batch 27 review: an Incubator token has no card faces; "{2}: Transform this artifact" makes it the 0/0 Phyrexian artifact creature
+      // (its +1/+1 counters stay). Transforming it again does nothing.
+      if (hit && hit.zone === 'battlefield' && hit.card.token && /\bIncubator\b/.test(base?.typeLine || '') && (base?.cardFaces || []).length < 2) {
+        if (!hit.card.incubatorTransformed) {
+          hit.card.incubatorTransformed = true;
+          applyEffectsUnsafe(game, controllerId, [{ kind: 'animate', bind: '__incB137', power: '0', toughness: '0', addTypes: ['Creature'], subtypes: ['Phyrexian'], replaceSubtypes: true, keywords: [], colors: null, expires: null }], { ...bindings, __incB137: hit.card.instanceId });
+          notes.push('The Incubator transforms into a Phyrexian artifact creature.');
+          emit(bindings, { type: 'transformed', sourceId: hit.card.instanceId, definitionId: hit.card.definitionId, controllerId: hit.card.controllerId, faceName: 'Phyrexian Token' });
+        }
+        continue;
+      }
       if (!hit || hit.zone !== 'battlefield' || (base?.cardFaces || []).length < 2) {
         notes.push('It cannot transform.');
         continue;
@@ -2092,7 +2115,12 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       if (!hit || hit.zone !== 'battlefield')
         throw new Error('Copy target is no longer on the battlefield.');
       const d = definitionFor(game, hit.card);
-      const token = makeToken(game, controller, { name: d?.name || 'Copy', typeLine: d?.typeLine || 'Token', oracleText: d?.oracleText || '', power: effect.setPower !== undefined ? String(effect.setPower) : d?.power, toughness: effect.setToughness !== undefined ? String(effect.setToughness) : d?.toughness, keywords: d?.keywords || [], colors: d?.colors || [], tapped: !!effect.tapped }, 0);
+      const ex = effect.except || {};   // batch 27 review: copy riders
+      let tl = d?.typeLine || 'Token';
+      if (ex.nonlegendary) tl = tl.replace(/\bLegendary\s+/i, '');
+      if (ex.artifact && !/\bArtifact\b/.test(tl)) tl = tl.replace(/^((?:Legendary\s+|Snow\s+)*)/i, '$1Artifact ');
+      const kw = [...(d?.keywords || [])]; if (ex.haste && !kw.some(k => /^haste$/i.test(k))) kw.push('Haste');
+      const token = makeToken(game, controller, { name: d?.name || 'Copy', typeLine: tl, oracleText: d?.oracleText || '', power: effect.setPower !== undefined ? String(effect.setPower) : d?.power, toughness: effect.setToughness !== undefined ? String(effect.setToughness) : d?.toughness, keywords: kw, colors: d?.colors || [], tapped: !!effect.tapped }, 0);
       controller.deck.battlefield.push(token);
       bindings.lastCreated = [...(bindings.lastCreated || []), token.instanceId];
       emit(bindings, { type: 'token-created', sourceId: token.instanceId, definitionId: token.definitionId, controllerId });
@@ -3077,9 +3105,13 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
     effects.push({ kind: 'create-token', amount: 1, name: 'Clue', typeLine: 'Token Artifact — Clue', oracleText: '{2}, Sacrifice this artifact: Draw a card.' });
     return { effects, requirements, unsupported };
   }
-  if ((m = c.match(/^Create a token that'?s a copy of (target .+?)(?:, except .+)?\.?$/i))) {
+  if ((m = c.match(/^Create a token that'?s a copy of (target .+?)(?:, except (.+?))?\.?$/i))) {
+    // batch 27 review: the ", except …" rider was dropped (Kiki-Jiki's haste, Helm of the Host's nonlegendary token). The riders the
+    // copy can apply are read; any other rider leaves the card by hand.
+    const except = m[2] ? copyExceptB137(m[2]) : null;
+    if (m[2] && !except) { unsupported.push(c); return { effects, requirements, unsupported }; }
     const bind = targetRequirement(requirements, m[1].toLowerCase(), m[1]);
-    effects.push({ kind: 'copy-token', bind });
+    effects.push({ kind: 'copy-token', bind, ...(except ? { except } : {}) });
     return { effects, requirements, unsupported };
   }
   if ((m = c.match(/^Double (target creature)'?s power until end of turn\.?$/i))) {
@@ -3904,6 +3936,14 @@ export function compileEffectText(text, opts = {}) {
         if (sub) c.exceptBind = sub; else bad = true; });
       hit = bad ? { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] } : { ...hit, effects: fx };
     }
+    // batch 27 review: any other path that dropped a copy's ", except …" rider, "Remove all … counters …, and it deals that much damage" with no
+    // counters removed (and eventAmount for "that much"), and "up to one target player" asked as a required player: by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && (
+      (/\bcopy of [^.]*, except\b/i.test(String(text)) && (hit.effects || []).some(e => e.kind === 'copy-token' && !e.except))
+      || (/\bremove all [^.]*counters[^.]*that much damage/i.test(String(text)) && JSON.stringify(hit.effects || []).includes('"eventAmount"'))
+      || (/\bup to one target player\b/i.test(String(text)) && (hit.requirements || []).some(r => r.kind === 'player' && !r.optional))
+      || (hit.effects || []).some(e => /^grant-keyword/.test(String(e.kind)) && / until /i.test(String(e.keyword || '')))))   // "gain lifelink until your next turn" ended at end of turn
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 24 review: "Destroy target creature you control and target creature an opponent controls" read as ONE target whose scope is
     // the whole phrase (only one creature, or none, could be chosen): by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => r.kind === 'target' && /\band target\b/i.test(String(r.scope || ''))))
