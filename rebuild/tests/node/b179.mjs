@@ -298,6 +298,42 @@ section('Godsire, Decimator Web, Flying Crane Technique, Might of the Nephilim, 
   check('6 damage (twice 3 power)', Number(f.damageMarked || 0) === 6, String(f.damageMarked));
 }
 
+section('Enslave, Barren Glory, Korvold');
+{
+  const r = comp('Enchanted creature deals 1 damage to its owner.');
+  check('Enslave compiles', r.supported && r.effects[0].kind === 'b136A-attached-damage-owner');
+  const t = base();
+  const host = mk(t, 0, 'battlefield', SC('Stolen Ox', 'Creature — Ox', '', { p: 2, t: 2 })); host.ownerId = t.P(1).playerId;
+  const aura = mk(t, 0, 'battlefield', SC('Enslave', 'Enchantment — Aura')); aura.attachedTo = host.instanceId;
+  const l0 = t.P(0).life, l1 = t.P(1).life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: aura.instanceId });
+  check('its owner (the other player) loses 1; I do not', t.P(1).life === l1 - 1 && t.P(0).life === l0, `${t.P(0).life} ${t.P(1).life}`);
+  const t2 = base(); const a2 = mk(t2, 0, 'battlefield', SC('Enslave', 'Enchantment — Aura')); const lf = t2.P(1).life + t2.P(0).life;
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: a2.instanceId });
+  check('not attached: no damage', t2.P(1).life + t2.P(0).life === lf);
+}
+{
+  const r = comp('If you control no permanents other than this enchantment and have no cards in hand, you win the game.', 'Barren Glory');
+  check('Barren Glory compiles as an intervening if', r.supported && r.effects[0].iv && r.effects[0].skip === 1, JSON.stringify(r.effects));
+  const mkT = (extraPerm, handCard) => { const t = base(); const bg = mk(t, 0, 'battlefield', SC('Barren Glory', 'Enchantment')); if (extraPerm) mk(t, 0, 'battlefield', SC('Ox', 'Creature — Ox')); t.P(0).deck.hand.splice(0); if (handCard) mk(t, 0, 'hand', SC('Card', 'Instant')); return { t, bg }; };
+  const holds = ({ t, bg }) => !interveningIfFails(t.game, t.P(0).playerId, r.effects, { sourceId: bg.instanceId });
+  check('alone with an empty hand: it triggers', holds(mkT(false, false)));
+  check('another permanent: it does not', !holds(mkT(true, false)));
+  check('a card in hand: it does not', !holds(mkT(false, true)));
+  const x = mkT(false, false); mk(x.t, 1, 'battlefield', SC('Their Ox', 'Creature — Ox')); mk(x.t, 1, 'hand', SC('Their Card', 'Instant'));
+  check('only MY permanents and hand count (an opponent\'s do not)', holds(x));
+}
+{
+  const r = compileEffectText('Put X +1/+1 counters on Korvold and draw X cards, where X is the number of permanent types among cards in your graveyard.', { sourceName: 'Korvold, Gleeful Glutton' });
+  check('Korvold compiles', r.supported && r.effects[0].kind === 'b136A-counters-draw-permtypes', JSON.stringify(r));
+  const t = base(); const k = mk(t, 0, 'battlefield', SC('Korvold, Gleeful Glutton', 'Legendary Creature — Dragon', '', { p: 4, t: 4 }));
+  mk(t, 0, 'graveyard', SC('Ox', 'Creature — Ox')); mk(t, 0, 'graveyard', SC('Ox2', 'Creature — Ox')); mk(t, 0, 'graveyard', SC('Forest', 'Basic Land — Forest')); mk(t, 0, 'graveyard', SC('Bolt', 'Instant')); mk(t, 0, 'graveyard', SC('Relic', 'Artifact Creature — Golem'));
+  mk(t, 1, 'graveyard', SC('Wall', 'Enchantment'));
+  const h = t.P(0).deck.hand.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: k.instanceId });
+  check('Creature, Land, Artifact = 3 types (instant and their graveyard ignored): 3 counters and 3 cards', k.counters['+1/+1'] === 3 && t.P(0).deck.hand.length === h + 3, `${JSON.stringify(k.counters)} ${t.P(0).deck.hand.length - h}`);
+}
+
 section('Sarulf, Realm Eater: remove all counters (optional), exile by mana value');
 {
   const txt = 'If Sarulf has one or more +1/+1 counters on it, you may remove all of them. If you do, exile each other nonland permanent with mana value less than or equal to the number of counters removed this way.';

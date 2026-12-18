@@ -135,6 +135,21 @@ export function wholeB136A(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'damage' || r.requirements.length !== 1 || !r.requirements[0].notSource) return null;
     return { effects: [{ kind: 'b136A-damage-twice-power', bind: r.effects[0].bind, sourceName }], requirements: r.requirements, unsupported: [], supported: true };
   }
+  // Enslave: the enchanted creature is the damage source and its OWNER (not its controller) takes it.
+  if ((m = s.match(/^enchanted creature deals (a|one|two|three|\d+) damage to its owner\.?$/i)))
+    return { effects: [{ kind: 'b136A-attached-damage-owner', amount: /^\d+$/.test(m[1]) ? Number(m[1]) : NUM[m[1].toLowerCase()], sourceName }], requirements: [], unsupported: [], supported: true };
+  // Barren Glory: win only if this is the only permanent you control and your hand is empty (intervening if).
+  if (compileFn && (m = s.match(/^if you control no permanents other than (this enchantment|[A-Z][\w'’-]*(?: [A-Za-z'’-]+)*) and have no cards in hand, you win the game\.?$/i)) && (/^this enchantment$/i.test(m[1]) || m[1] === sourceName)) {
+    const r = compileFn('You win the game.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'game-result' || r.effects[0].win !== true) return null;
+    return { effects: [{ kind: 'condition', test: 'b136A-only-permanent', iv: true, skip: 1 }, r.effects[0]], requirements: [], unsupported: [], supported: true };
+  }
+  // Korvold, Gleeful Glutton: X counters on itself and X cards, X = permanent types among cards in your graveyard.
+  if ((m = s.match(/^put x \+1\/\+1 counters on (this creature|[A-Z][\w'’-]*(?: [A-Za-z'’-]+)*) and draw x cards, where x is the number of permanent types among cards in your graveyard\.?$/i))) {
+    const full = String(sourceName || ''), short = full.split(',')[0].trim();
+    if (!/^this creature$/i.test(m[1]) && m[1] !== full && m[1] !== short) return null;
+    return { effects: [{ kind: 'b136A-counters-draw-permtypes' }], requirements: [], unsupported: [], supported: true };
+  }
   // Tariel: a random creature card from the chosen opponent's graveyard, under your control.
   if ((m = s.match(/^choose a creature card at random from target opponent'?s graveyard\. put that card onto the battlefield under your control\.?$/i)))
     return { effects: [{ kind: 'b136A-steal-random', playerBind: 'player0' }], requirements: [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'target opponent' }], unsupported: [], supported: true };
@@ -209,6 +224,24 @@ export function applyB136A(game, controllerId, effect, bindings, notes, emit, ap
       notes.push(...applyFx([{ kind: 'damage', amount: n, bind: effect.bind, sourceName: effect.sourceName }]));
       return true;
     }
+    case 'b136A-attached-damage-owner': {
+      const me = locateCardInGame(game, bindings.sourceId), host = me?.card?.attachedTo ? locateCardInGame(game, me.card.attachedTo) : null;
+      if (!host || host.zone !== 'battlefield') { notes.push('It is not attached to a creature, so nothing is dealt.'); return true; }
+      bindings.b136Owner = host.card.ownerId;
+      notes.push(...applyFx([{ kind: 'damage', amount: effect.amount, bind: 'b136Owner', sourceName: definitionFor(game, host.card)?.name || effect.sourceName }]));
+      return true;
+    }
+    case 'b136A-counters-draw-permtypes': {
+      const me = (game.players || []).find(p => p.playerId === controllerId), types = new Set();
+      for (const c of me?.deck?.graveyard || []) for (const w of String(definitionFor(game, c)?.typeLine || '').split('—')[0].split(/\s+/)) if (['Artifact', 'Battle', 'Creature', 'Enchantment', 'Land', 'Planeswalker'].includes(w)) types.add(w);
+      const n = types.size;
+      if (n > 0) {
+        const src = locateCardInGame(game, bindings.sourceId);
+        if (src && src.zone === 'battlefield') notes.push(...applyFx([{ kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: n }]));
+        notes.push(...applyFx([{ kind: 'draw', scope: 'you', amount: n }]));
+      } else notes.push('There are no permanent types in the graveyard.');
+      return true;
+    }
     case 'b136A-return-self-counters': {
       const hit = locateCardInGame(game, bindings.sourceId);
       if (!hit || hit.zone !== 'graveyard') { notes.push('This card is no longer in the graveyard.'); return true; }
@@ -239,6 +272,7 @@ export function applyB136A(game, controllerId, effect, bindings, notes, emit, ap
 
 export function conditionHoldsB136A(game, controllerId, effect, bindings) {
   if (effect.test === 'b136A-src-counters') { const c = locateCardInGame(game, bindings.sourceId); return !!c && c.zone === 'battlefield' && Number(c.card.counters?.[effect.counter] || 0) > 0; }
+  if (effect.test === 'b136A-only-permanent') { const me = (game.players || []).find(p => p.playerId === controllerId); return !!me && !(me.deck?.hand || []).length && (me.deck?.battlefield || []).every(c => c.instanceId === bindings.sourceId); }
   if (effect.test !== 'b136A-attacked-pair') return undefined;
   const mine = (game.combatState?.attackers || []).filter(a => a.playerId === controllerId).map(a => locateCardInGame(game, a.instanceId)).filter(Boolean);
   return effect.kinds.every(k => mine.some(h => new RegExp(`\\b${k}\\b`, 'i').test(typesOf(game, h.card))));
