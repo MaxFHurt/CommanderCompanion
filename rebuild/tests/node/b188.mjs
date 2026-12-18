@@ -37,15 +37,16 @@ const PID = (t, i) => t.P(i).playerId;
 section('Switcheroo');
 {
   const r = comp('Exchange control of two target creatures.');
-  check('compiles', r.supported && r.requirements.length === 2, JSON.stringify(r));
+  check('compiles', r.supported && r.requirements.length === 1 && r.requirements[0].max === 2, JSON.stringify(r));
+  const B = (x, y) => ({ sourceId: null, [r.requirements[0].bind]: [x, y] });
   const t = base(); const a = creature(t, 0, 'Mine'), b = creature(t, 1, 'Theirs');
-  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, target0: a.instanceId, target1: b.instanceId });
+  applyEffects(t.game, PID(t, 0), r.effects, B(a.instanceId, b.instanceId));
   check('exchanged', bf(t, 0).includes(b) && bf(t, 1).includes(a) && b.controllerId === PID(t, 0), `${bf(t, 0).map(c => c.instanceId)}`);
   const t2 = base(); const c = creature(t2, 1, 'X'), d = creature(t2, 1, 'Y');
-  applyEffects(t2.game, PID(t2, 0), r.effects, { sourceId: null, target0: c.instanceId, target1: d.instanceId });
+  applyEffects(t2.game, PID(t2, 0), r.effects, B(c.instanceId, d.instanceId));
   check('same controller: nothing', bf(t2, 1).includes(c) && bf(t2, 1).includes(d) && !bf(t2, 0).length);
   const t3 = base(); const e = creature(t3, 1, 'Z');
-  applyEffects(t3.game, PID(t3, 0), r.effects, { sourceId: null, target0: e.instanceId, target1: e.instanceId });
+  applyEffects(t3.game, PID(t3, 0), r.effects, B(e.instanceId, e.instanceId));
   check('same creature twice: nothing', bf(t3, 1).includes(e) && !bf(t3, 0).length);
 }
 

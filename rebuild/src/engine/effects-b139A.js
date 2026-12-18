@@ -14,9 +14,7 @@ const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 export function wholeB139A(text, compileFn, sourceName = 'This card') {
   const s = String(text || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ');
   let m;
-  // Switcheroo: both creatures are plain targets; the exchange does nothing when one is gone or both have the same controller.
-  if (/^exchange control of two target creatures\.?$/i.test(s))
-    return { effects: [{ kind: 'b134B-exchange-control', a: 'target0', b: 'target1' }], requirements: [{ kind: 'target', bind: 'target0', scope: 'target creature', label: 'target creature' }, { kind: 'target', bind: 'target1', scope: 'target creature', label: 'another target creature', notSource: true }], unsupported: [], supported: true };
+  // Switcheroo: read by the generic exchange in effects-b139B.js.
   // Corrupted Resolve: the target spell's controller is checked as this resolves.
   if (compileFn && /^counter target spell if its controller is poisoned\.?$/i.test(s)) {
     const r = compileFn('Counter target spell.', { sourceName });
