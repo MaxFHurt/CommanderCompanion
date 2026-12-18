@@ -7,6 +7,23 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 
 
 
+## Card rules long tail, Phase 14 batch 23 (18 Dec, branch claude/project-thread-049nky, not live)
+
+Fifth popularity batch: the next 300 most popular by-hand cards (EDHREC ranks about 6,520 to 7,750), three agents
+(src/engine/effects-b133A.js, -b133B.js, -b133C.js). Whole catalog: **26,286 → 26,341 automatic** (69 newly automatic, every one's
+compiled effects read; 14 older cards sent back, below). New: Assemble the Entmoot, Irencrag Feat, Pitiless Carnage, Niv-Mizzet Ghost
+Counsel, Coalstoke Gearhulk, Kaito Shizuki, Ajani Unrelenting, Magnetic Theft, Furnace Reins, Celestial Mantle, Cyclone Summoner,
+Haldir, Tanazir Quandrix, Demonlord Belzenlok, Kinscaer Sentry, Mu Yanling Wind Rider, Lita, Carnage, Intellectual Offering, Planar
+Chaos, Excise the Imperfect, Release to Memory, Grizzlegom, Brawn, Asmira, the Wistfulness / Vibrance / Emptiness / Catharsis cycle and
+more. Fixes to cards that were already automatic: about 20 Equipment that "create a token, then attach this Equipment to it" attached to
+themselves (Ancestral Blade, Goblin Morningstar, Hero's Blade, Cryptic Coat, Barbed Spike, Midnight Angel Armor); "it" after a spell's or
+ability's only target was the source instead of that target (Stall Out, Rapier Wit, Mark of Mutiny, Divine Smite, Silver Bolt, Gore
+Vassal, Burn from Within, Provoke the Trolls, Orcish Captain); "Otherwise" now uses the first answer instead of checking again after the
+first branch ran; "Exile target opponent's graveyard" exiles that player's graveyard. Sent back (they did the wrong thing): "becomes a copy"
+read as nothing (Fleeting Reflection, True Polymorph, Identity Thief, Tilonalli's Skinshifter, The Flood of Mars, Volrath); granted
+"keywords" that were other instructions (Coercive Recruiter, Canopy Dragon, Disciple of Kangee, Quicksilver Elemental, Excavator); Blood
+Spatter Analysis, Throw from the Saddle, Hemlock Vial. Tests b170-b172, b118 "batch 23 review", b115 and b162 updated.
+
 ## Card rules long tail, Phase 14 batch 22 (17 Dec, branch claude/project-thread-049nky, not live)
 
 Fourth popularity batch: the next 300 most popular by-hand cards (EDHREC ranks about 5,170 to 6,520), three agents
@@ -618,7 +635,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 26,286 of 32,309 (about 81%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 22, branch, not live; live 1.0.11 has 26,088). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 26,341 of 32,309 (about 82%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 23, branch, not live; live 1.0.11 has 26,088). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
