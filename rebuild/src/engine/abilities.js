@@ -56,7 +56,16 @@ export function modalSpellSpec(definition) {
     const tail = m[2].split(/\s*[;•]\s*/).map(x => x.trim()).filter(Boolean);
     modes.push(...tail);
   }
-  return { count, oneOrMore, repeat, commanderBoth: !!m[2] && !oneOrMore && /choose both/i.test(text), modes, compiledModes: modes.map(mode => compileEffectText(mode, { sourceName: definition?.name || 'Modal spell' })) };
+  return { count, oneOrMore, repeat, commanderBoth: !!m[2] && !oneOrMore && /choose both/i.test(text), modes, compiledModes: modes.map(mode => compileModeB134C(mode, definition?.name || 'Modal spell')) };
+}
+// b134C: a mode with a name before its text ("Attack — Create a 2/2 white Knight creature token.", Battle Menu): read the text after the name when the whole line is not understood.
+function compileModeB134C(mode, name) {
+  const whole = compileEffectText(mode, { sourceName: name });
+  if (whole.supported) return whole;
+  const m = mode.match(/^[A-Z][A-Za-z']*(?: [A-Z][A-Za-z']*){0,2} — ([A-Z].+)$/);
+  if (!m) return whole;
+  const inner = compileEffectText(m[1], { sourceName: name });
+  return inner.supported ? inner : whole;
 }
 export function activatedAbilitySupport(definition, ability) {
   if (!ability)

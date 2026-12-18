@@ -223,6 +223,10 @@ const switched = card => (card?.temporaryEffects || []).filter(e => e?.kind === 
 export function effectivePower(card, def, game = null) {
   return Math.max(0, switched(card) ? rawToughness(card, def, game) : rawPower(card, def, game));
 }
+/** b134C: "assigns combat damage equal to its toughness rather than its power" (until end of turn): the toughness is used. */
+export function combatDamagePowerB134C(card, def, game = null) {
+  return (card?.temporaryEffects || []).some(e => e?.kind === 'b134C-damage-by-toughness') ? Math.max(0, effectiveToughness(card, def, game)) : effectivePower(card, def, game);
+}
 export function effectiveToughness(card, def, game = null) {
   return switched(card) ? rawPower(card, def, game) : rawToughness(card, def, game);
 }
@@ -489,7 +493,7 @@ function resolveStep(game, cs, step, events, onEvent) {
       if (attacked) queueCreatureDamage(queue, attackerPlayer, attacker, ad, attacked.player, attacked.card, definition(game, attacked.card), amount);
     };
     if (dealsInStep(attacker, ad, step, game)) {
-      const power = effectivePower(attacker, ad, game);
+      const power = combatDamagePowerB134C(attacker, ad, game);   // b134C: Bill the Pony / Plagon: assigns damage equal to its toughness
       if (!blockedEver)
         hitDefender(power);
       else if (blockerRows.length) {
@@ -515,7 +519,7 @@ function resolveStep(game, cs, step, events, onEvent) {
     for (const row of blockerRows) {
       const bd = definition(game, row.card);
       if (dealsInStep(row.card, bd, step, game))
-        queueCreatureDamage(queue, defender, row.card, bd, attackerPlayer, attacker, ad, effectivePower(row.card, bd, game));
+        queueCreatureDamage(queue, defender, row.card, bd, attackerPlayer, attacker, ad, combatDamagePowerB134C(row.card, bd, game));
     }
   }
   applyQueue(game, queue, events, onEvent);
