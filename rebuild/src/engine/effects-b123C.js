@@ -4,8 +4,8 @@
 //     (Molderhulk) was already read by casting.js; staticAutoB123C tells the rules audit these lines are applied.
 import { parseConditionB113, conditionHoldsB113 } from './effects-b113.js';
 
-const PREFIX = '(?:(?:Raid|Morbid|Undergrowth) — )?';
-const reCostLess = new RegExp(`^${PREFIX}This spell costs \\{(\\d+)\\} less to cast if (you attacked this turn|a creature died this turn)\\.?$`, 'i');
+const PREFIX = '(?:(?:Raid|Morbid|Undergrowth|Void) — )?';
+const reCostLess = new RegExp(`^${PREFIX}This spell costs \\{(\\d+)\\} less to cast if (you attacked this turn|a creature died this turn|a nonland permanent left the battlefield this turn or a spell was warped this turn)\\.?$`, 'i');   // batch 25 review: Void (Temporal Intervention; warp is not in the engine)
 const reUndergrowth = /^Undergrowth — This spell costs \{\d+\} less to cast for each creature card in your graveyard\.?$/i;
 const bare = line => String(line || '').replace(/\([^()]*\)/g, '').trim();
 
@@ -15,7 +15,9 @@ export function costLessB123C(game, player, card, def) {
   for (const l of String(def?.oracleText || '').split('\n')) {
     const m = bare(l).match(reCostLess);
     if (!m) continue;
-    if (/attacked/i.test(m[2])) {
+    if (/nonland permanent left/i.test(m[2])) {
+      if (game.b135C?.turn === Number(game.turnNumber || 0) && game.b135C.left) n += Number(m[1]);
+    } else if (/attacked/i.test(m[2])) {
       const a = game.attackedWithTurn?.[player.playerId];
       if (a && a.turn === game.turnNumber && a.n > 0) n += Number(m[1]);
     } else {
@@ -41,7 +43,7 @@ export function costMoreB123C(game, player, def) {
 export function staticAutoB123C(line) {
   const t = bare(line);
   if (reChosenMore.test(t)) return true;
-  return reCostLess.test(t) && /^(?:Raid|Morbid) — /.test(t) || reUndergrowth.test(t);
+  return reCostLess.test(t) && /^(?:Raid|Morbid|Void) — /.test(t) || reUndergrowth.test(t);
 }
 
 // ── effect wordings ─────────────────────────────────────────────────────────────────────────────────────────────────

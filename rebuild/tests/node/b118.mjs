@@ -8,7 +8,7 @@ import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { gatherRequirements } from '../../src/game/requirements.js';
 import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
-import { anyTypeCost, castModes } from '../../src/game/casting.js';
+import { anyTypeCost, castModes, costChanges } from '../../src/game/casting.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `c${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: [], color_identity: [], keywords: [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -376,6 +376,18 @@ section('batch 25 review');
     const gone = !t.P(0).deck.battlefield.some(c => c.instanceId === me.instanceId);
     check(`"${txt}": a regeneration shield ${dies ? 'does not save' : 'saves'} it`, gone === dies, `gone ${gone}`);
   }
+}
+
+section('batch 25 review: half life, Void cost');
+{
+  const r = comp('defending player loses half their life, rounded up.');
+  const t = base(); t.P(1).life = 31; const l0 = t.P(0).life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, defendingPlayer: t.P(1).playerId });
+  check('Alpharael: "defending player loses half their life, rounded up" uses THEIR life', t.P(1).life === 15 && t.P(0).life === l0, `${t.P(1).life} ${t.P(0).life}`);
+  const def = { name: 'Temporal Intervention', typeLine: 'Sorcery', manaCost: '{2}{B}{B}', oracleText: 'Void — This spell costs {2} less to cast if a nonland permanent left the battlefield this turn or a spell was warped this turn.\nTarget opponent reveals their hand. You choose a nonland card from it. That player discards that card.' };
+  const t2 = base(); const d = x => JSON.stringify(costChanges(t2.game, t2.P(0), def, null));
+  const before = d(); t2.game.b135C = { turn: Number(t2.game.turnNumber || 0), left: 1 }; const after = d();
+  check('Temporal Intervention: {2} less only after a nonland permanent left this turn', before !== after && /2 less/.test(after) && !/2 less/.test(before), `${before} | ${after}`);
 }
 
 done();

@@ -3858,6 +3858,10 @@ export function compileEffectText(text, opts = {}) {
     // batch 23 review: "Each equipped creature and Equipment you control gains deathtouch" (Hemlock Vial) left the Equipment out: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && /\beach equipped creature and equipment\b/i.test(String(text)))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 25 review: "defending player loses half their life, rounded up" (Alpharael) kept the half-life count on an unbound player (so it
+    // used YOUR life): the count follows the player who loses it.
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.effects || []).some(e => e.kind === 'life' && e.amount?.kind === 'half-life' && e.forPlayerBind && e.amount.playerBind !== e.forPlayerBind && !(hit.requirements || []).some(r => r.bind === e.amount.playerBind)))
+      hit = { ...hit, effects: hit.effects.map(e => e.kind === 'life' && e.amount?.kind === 'half-life' && e.forPlayerBind && !(hit.requirements || []).some(r => r.bind === e.amount.playerBind) ? { ...e, amount: { ...e.amount, playerBind: e.forPlayerBind } } : e) };
     // batch 24 review: "Destroy target creature you control and target creature an opponent controls" read as ONE target whose scope is
     // the whole phrase (only one creature, or none, could be chosen): by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => r.kind === 'target' && /\band target\b/i.test(String(r.scope || ''))))
