@@ -71,6 +71,10 @@ export function wholeB137A(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'pump' || r.requirements.length !== 1 || r.effects[0].expires !== 'your-next-turn') return null;
     return { effects: [{ kind: 'b137A-pump-distinct-mv', pumpFx: r.effects[0] }], requirements: r.requirements, unsupported: [], supported: true };
   }
+  // Teferi's Veil: the attacking creature (the trigger's creature) phases out when this combat ends.
+  if (/^it phases out at (?:the )?end of combat\.?$/i.test(s)) return { effects: [{ kind: 'b137A-phase-out-at-eoc' }], requirements: [], unsupported: [], supported: true };
+  // Walker of Secret Ways: the player the creature just dealt combat damage to.
+  if (/^look at that player'?s hand\.?$/i.test(s)) return { effects: [{ kind: 'reveal-hand', playerBind: 'eventPlayer' }], requirements: [], unsupported: [], supported: true };
   return null;
 }
 
@@ -138,6 +142,19 @@ export function applyB137A(game, controllerId, effect, bindings, notes, emit, ap
       if (!hit || hit.zone !== 'battlefield') { notes.push('The target is no longer on the battlefield.'); return true; }
       notes.push(`${n} different mana value${n === 1 ? '' : 's'} in your graveyard.`);
       if (n > 0) notes.push(...applyFx([{ ...effect.pumpFx, power: -n, toughness: 0 }]));
+      return true;
+    }
+    case 'b137A-phase-out-at-eoc': {
+      const id = bindings.eventCard;
+      if (!id || !locateCardInGame(game, id)) { notes.push('No attacking creature is known.'); return true; }
+      notes.push(...applyFx([{ kind: 'delay', when: { event: 'end-combat' }, effects: [{ kind: 'b137A-phase-out-ids', ids: [id] }], requirements: [] }]));
+      return true;
+    }
+    case 'b137A-phase-out-ids': {
+      const ids = (effect.ids || []).filter(id => locateCardInGame(game, id)?.zone === 'battlefield');
+      if (!ids.length) { notes.push('It has already left the battlefield.'); return true; }
+      bindings.b137AIds = ids;
+      notes.push(...applyFx([{ kind: 'phase-out', bind: 'b137AIds' }]));
       return true;
     }
     default: return false;

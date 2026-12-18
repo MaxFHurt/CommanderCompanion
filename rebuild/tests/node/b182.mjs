@@ -219,4 +219,30 @@ section('All-Seeing Arbiter: -X/-0 with X different mana values in your graveyar
   check('three different values (0, 2, 5): -3/-0', effectivePower(o, t.game.cardDefinitions[o.definitionId], t.game) === 2, `${effectivePower(o, t.game.cardDefinitions[o.definitionId], t.game)}`);
   check('lasts until my next turn, not end of turn', (o.temporaryEffects || []).every(e => /^turn-start:/.test(e.expires)), JSON.stringify(o.temporaryEffects));
 }
+
+section("Teferi's Veil: an attacker phases out at end of combat");
+{
+  const t = base(); const G = t.game; mk(t, 0, 'battlefield', SC("Teferi's Veil", 'Enchantment', 'Whenever a creature you control attacks, it phases out at end of combat.'));
+  const a = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 0, 'battlefield', SC('Home Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  G.phase = 'combat'; G.combatState = { attackers: [{ playerId: t.P(0).playerId, instanceId: a.instanceId, defenderId: t.P(1).playerId }], defenders: [t.P(1).playerId] };
+  queueTriggers(G, { type: 'attacks', sourceId: a.instanceId, controllerId: t.P(0).playerId, defenderId: t.P(1).playerId });
+  check('the attack triggers it once', G.pendingTriggers.length === 1);
+  for (const x of G.pendingTriggers.splice(0)) resolveTrigger(G, x, triggerBindings(G, x));
+  check('the attacker is still on the battlefield during combat', locateCardInGame(G, a.instanceId)?.zone === 'battlefield');
+  queueTriggers(G, { type: 'end-combat', playerId: t.P(0).playerId, controllerId: t.P(0).playerId });
+  for (const x of G.pendingTriggers.splice(0)) resolveTrigger(G, x, triggerBindings(G, x));
+  check('after end of combat it is phased out', !bf(t, 0).includes(a) && (t.P(0).deck.phasedOut || []).includes(a), JSON.stringify((t.P(0).deck.phasedOut || []).map(c => c.instanceId)));
+  check('the creature that did not attack stays', bf(t, 0).includes(b));
+}
+section('Walker of Secret Ways: look at the hand of the player that was dealt combat damage');
+{
+  const r = comp("Look at that player's hand.", 'Walker of Secret Ways'); check('supported', r.supported && r.effects[0].playerBind === 'eventPlayer');
+  const t = base(); const G = t.game; const w = mk(t, 0, 'battlefield', SC('Walker of Secret Ways', 'Creature — Human Ninja', "Whenever this creature deals combat damage to a player, look at that player's hand.", { p: 1, t: 1 })); mk(t, 1, 'hand', SC('Secret Card', 'Sorcery'));
+  queueTriggers(G, { type: 'combat-damage-player', sourceId: w.instanceId, controllerId: t.P(0).playerId, playerId: t.P(1).playerId, amount: 1 });
+  check('the combat damage queues the trigger', G.pendingTriggers.length === 1);
+  const row = G.pendingTriggers[0];
+  check('"that player" is the damaged player', triggerBindings(G, row).eventPlayer === t.P(1).playerId, `${triggerBindings(G, row).eventPlayer}`);
+  const notes = applyEffects(G, t.P(0).playerId, r.effects, { sourceId: w.instanceId, ...triggerBindings(G, row) });
+  check('the hand that is shown is the opponent\'s', notes.some(x => /Secret Card/.test(x)) && !notes.some(x => new RegExp(t.P(0).displayName).test(x) && /reveals/.test(x)), JSON.stringify(notes));
+}
 done();
