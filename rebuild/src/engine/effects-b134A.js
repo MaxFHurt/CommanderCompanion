@@ -10,7 +10,8 @@
 //  - "Draw two cards. Then you may discard two cards. When you do, … deals X damage to each creature, where X is the greatest mana value among cards discarded this way." (Ill-Timed Explosion)
 //  - "Until end of turn, whenever a creature you control [with power N or less] deals combat damage to a player, draw a card." (Subira), and the
 //    "… to a player or planeswalker this turn" form (Flitterwing Nuisance): read by the b128C watcher (effects-b128C.js, parseWatch).
-import { locateCardInGame, definitionFor, cardMatchesFilter, setTapped } from './effects.js';
+import { locateCardInGame, definitionFor, cardMatchesFilter, setTapped, moveCard } from './effects.js';
+import { cardFitsWords } from './effects-catalog.js';
 import { commanderCastsB116A } from './effects-b116A.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 const TYPES134 = new Set((CREATURE_TYPES || []).map(x => String(x).toLowerCase()));
@@ -20,7 +21,7 @@ const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects 
 const esc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const KEYWORDS = new Set(['double strike', 'first strike', 'deathtouch', 'lifelink', 'trample', 'vigilance', 'haste', 'flying', 'menace', 'reach', 'indestructible', 'hexproof']);
 
-export const QUICK_B134A = /the amount of \{E\} you have|^put (?:an?|\w+) [a-z]+ counters? on [A-Z][\w'’-]* for each |^until end of turn, whenever an? creature you control (?:with power \d+ or less )?deals combat damage to a player, |^each equipped attacking creature gains [a-z ]+ until end of turn$|^create an? [a-z ]+ tokens? for each creature that crewed it this turn$/i;
+export const QUICK_B134A = /the amount of \{E\} you have|^put (?:an?|\w+) [a-z]+ counters? on [A-Z][\w'’-]* for each |^until end of turn, whenever an? creature you control (?:with power \d+ or less )?deals combat damage to a player, |^each equipped attacking creature gains [a-z ]+ until end of turn$|^create an? [a-z ]+ tokens? for each creature that crewed it this turn$|^if they attacked you and\/or a planeswalker you control, |^put it into (?:your|its owner's) library (?:second|third|fourth|fifth|sixth|seventh) from the top$|^each opponent sacrifices an? nonland permanent(?: of their choice)?$/i;
 
 /** One sentence. */
 export function compileB134A(c, compileFn, sourceName = 'This card') {
@@ -49,6 +50,21 @@ export function compileB134A(c, compileFn, sourceName = 'This card') {
     const r = compileFn(`${m[1][0].toUpperCase()}${m[1].slice(1)}.`, { sourceName });
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'create-token' || r.requirements.length || r.effects[0].amount !== 1) return null;
     return { effects: [{ ...r.effects[0], amount: { kind: 'b134A-crewed' } }], requirements: [] };
+  }
+  // Ever-Watching Threshold: some attacker went at me or a planeswalker I control (an attack's defender is its player).
+  if (compileFn && (m = t.match(/^if they attacked you and\/or a planeswalker you control, (.+)$/i))) {
+    const r = compileFn(`${m[1][0].toUpperCase()}${m[1].slice(1)}.`, { sourceName });
+    if (!ok(r) || r.effects.some(e => e.kind === 'condition')) return null;
+    return { effects: [{ kind: 'condition', test: 'b134A-attacked-me', iv: true, skip: r.effects.length }, ...r.effects], requirements: r.requirements };
+  }
+  // Enigma Sphinx, Gandalf the White Rider: the card itself (it is in the graveyard when this resolves) goes back, a set number of cards down.
+  if ((m = t.match(/^put it into (?:your|its owner's) library (second|third|fourth|fifth|sixth|seventh) from the top$/i)))
+    return { effects: [{ kind: 'to-library', bind: 'eventCard', position: 'nth', nth: { second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7 }[m[1].toLowerCase()] }], requirements: [] };
+  // Shard of the Void Dragon: the older sacrifice reading with a "nonland permanent" filter (the filter exists in cardMatchesFilter).
+  if (compileFn && /^each opponent sacrifices an? nonland permanent(?: of their choice)?$/i.test(t)) {
+    const r = compileFn('Each opponent sacrifices a permanent.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'sacrifice-many' || r.requirements.length !== 1 || r.requirements[0].kind !== 'card-selection') return null;
+    return { effects: [{ ...r.effects[0], filter: 'nonland permanent' }], requirements: [{ ...r.requirements[0], filter: 'nonland permanent', label: 'Choose a nonland permanent to sacrifice' }] };
   }
   // Dain Ironfoot: the attacking creatures that have an Equipment attached.
   if ((m = t.match(/^each equipped attacking creature gains ([a-z ]+) until end of turn$/i)) && KEYWORDS.has(m[1].toLowerCase()))
@@ -128,6 +144,31 @@ export function wholeB134A(text, compileFn) {
     if (!tail.supported || (tail.unsupported || []).length || (tail.requirements || []).length) return null;
     const tb = dmg.requirements[0].bind;
     return { effects: [dmg.effects[0], { ...dd.effects[0], bind: tb }, { ...dd.effects[1], bind: tb }, ...tail.effects], requirements: [dmg.requirements[0], { ...dd.requirements[1], playerBind: tb }], unsupported: [], supported: true };
+  }
+  // Syphon Flesh: "You create …" after the other players sacrificed (the Voracious Fell Beast reading).
+  if (compileFn && (m = s.match(/^each (?:other player|opponent) sacrifices an? (creature|artifact|land|permanent)(?: of their choice)?\. you (create an? [A-Za-z0-9\/ ,-]+? tokens?) for each \1 sacrificed this way\.?$/i))) {
+    const r = compileFn(`Each opponent sacrifices a ${m[1].toLowerCase()}. ${m[2][0].toUpperCase()}${m[2].slice(1)} for each ${m[1].toLowerCase()} sacrificed this way.`, {});
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'sacrifice-many' || r.effects[1].kind !== 'create-token') return null;
+    return { effects: r.effects, requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Mists of Lorien: the chosen permanent and every other nonland permanent with its mana value (any controller) go back to their owners' hands.
+  if (compileFn && /^return target nonland permanent and each other nonland permanent with the same mana value as that permanent to their owners' hands\.?$/i.test(s)) {
+    const r = compileFn('Return target nonland permanent to its owner\'s hand.', {});
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'bounce' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return { effects: [{ kind: 'b134A-bounce-same-mv', bind: r.effects[0].bind }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Cauldron Haze: "any number of target creatures" gain the keyword.
+  if (compileFn && (m = s.match(/^choose any number of target (creatures)\. each of those creatures gains? ([a-z]+(?: [a-z]+)?) until end of turn\.?$/i)) && KEYWORDS.has(m[2].toLowerCase()) || (m && /^persist$/i.test(m?.[2] || ''))) {
+    const r = compileFn(`Any number of target creatures gain ${m[2].toLowerCase()} until end of turn.`, {});
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'each-id' || r.requirements.length !== 1 || r.requirements[0].kind !== 'multi-target') return null;
+    return { effects: r.effects, requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Mind Funeral: reveal until the Nth card of a kind, then they all go to the graveyard.
+  if (compileFn && (m = s.match(/^target (opponent|player) reveals cards from the top of their library until (two|three|four|five|six|seven|a|an) (land|nonland|creature|artifact|enchantment|instant|sorcery|planeswalker) cards? (?:is|are) revealed\. that player puts all cards revealed this way into their graveyard\.?$/i))) {
+    const r = compileFn(`Target ${m[1].toLowerCase()} loses 1 life.`, {});
+    if (!ok(r) || r.effects.length !== 1 || r.requirements.length !== 1 || r.requirements[0].kind !== 'player') return null;
+    const n = { a: 1, an: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 }[m[2].toLowerCase()];
+    return { effects: [{ kind: 'b134A-mill-until-n', bind: r.effects[0].bind, filter: m[3].toLowerCase(), n }], requirements: r.requirements, unsupported: [], supported: true };
   }
   // Kabira Evangel: the same "choose a color … protection from the chosen color" reading, for the creatures of one type.
   if (compileFn && (m = s.match(/^you may choose a color\. if you do, ([A-Za-z]+) you control gain protection from the chosen color until end of turn\.?$/i)) && /^allies$/i.test(m[1])) {
@@ -218,6 +259,29 @@ export function applyB134A(game, controllerId, effect, bindings, notes, emit, ap
       if (x > 0) notes.push(...applyFx([{ kind: 'set-x', amount: x }, { kind: 'damage-each', amount: 'X', filter: 'creature', creatures: 'all', players: null, sourceName: definitionFor(game, locateCardInGame(game, bindings.sourceId)?.card)?.name || 'This spell' }]));
       return true;
     }
+    case 'b134A-bounce-same-mv': {
+      const id = [].concat(bindings[effect.bind] || [])[0], hit = id ? locateCardInGame(game, id) : null;
+      if (!hit || hit.zone !== 'battlefield') { notes.push('The target is no longer on the battlefield.'); return true; }
+      const mv = mvOf(game, hit.card);
+      const ids = [];
+      for (const p of game.players || []) for (const c of p.deck?.battlefield || []) {
+        const d = definitionFor(game, c);
+        if (/\bLand\b/.test(String(d?.typeLine || '').split('—')[0])) continue;
+        if (c.instanceId === hit.card.instanceId || mvOf(game, c) === mv) ids.push(c.instanceId);
+      }
+      bindings.__b134Amv = ids;
+      notes.push(...applyFx([{ kind: 'bounce-ids', ids }]));
+      return true;
+    }
+    case 'b134A-mill-until-n': {
+      const p = (game.players || []).find(q => q.playerId === bindings[effect.bind] && !q.eliminated);
+      if (!p) { notes.push('No player was chosen.'); return true; }
+      const mill = []; let seen = 0;
+      for (const c of p.deck?.remainingLibrary || []) { mill.push(c); if (cardFitsWords(definitionFor(game, c), effect.filter) && ++seen >= effect.n) break; }
+      for (const c of mill) moveCard(game, c.instanceId, 'graveyard', { onEvent: emit });
+      notes.push(`${p.displayName} reveals ${mill.length} card${mill.length === 1 ? '' : 's'} (${seen} of them ${effect.filter}) and puts them into their graveyard.`);
+      return true;
+    }
     case 'b134A-choice-counter': {
       const word = String(bindings[effect.choiceBind] || '').toLowerCase();
       if (!word) { notes.push('No counter was chosen.'); return true; }
@@ -244,6 +308,7 @@ export function amountB134A(game, controllerId, amount, bindings) {
 
 /** Truth of a b134A condition, or undefined when the test is not ours (effects.js conditionHolds). */
 export function conditionHoldsB134A(game, controllerId, effect, bindings) {
+  if (effect.test === 'b134A-attacked-me') return (bindings.eventAttacks || []).some(a => a.defenderId === controllerId);
   if (effect.test !== 'b134A-crewed-type') return undefined;
   return crewIds(game, bindings).some(id => {
     const h = locateCardInGame(game, id);

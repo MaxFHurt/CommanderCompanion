@@ -286,6 +286,100 @@ section('Memory Worm: the player who took the damage discards then draws');
   check('a +1/+1 counter on the Worm', Number(worm.counters?.['+1/+1'] || 0) === 1);
 }
 
+section('Ever-Watching Threshold / Syphon Flesh / Mists of Lorien');
+{
+  const txt = "If they attacked you and/or a planeswalker you control, draw a card.";
+  check('supported', comp(txt).supported);
+  const t = base(), h0 = hand(t);
+  run(t, txt, { eventAttacks: [{ id: 'x', defenderId: t.P(1).playerId }] });
+  check('they attacked someone else: no card', hand(t) === h0);
+  run(t, txt, { eventAttacks: [{ id: 'x', defenderId: t.P(1).playerId }, { id: 'y', defenderId: t.P(0).playerId, targetId: 'pw' }] });
+  check('one attacker at me or my planeswalker: a card', hand(t) === h0 + 1, `${h0} -> ${hand(t)}`);
+  // the trigger carries the attacks
+  const bb = triggerBindings(t.game, { sourceId: null, event: { type: 'attackers-declared', controllerId: t.P(1).playerId, attacks: [{ id: 'x', defenderId: t.P(0).playerId }] } });
+  check('trigger bindings carry the attacks', (bb.eventAttacks || []).length === 1);
+}
+{
+  const t = base(); const fod = bear(t, 1, 1, 1, 'Fodder'); bear(t, 1, 1, 1, 'Fodder2');
+  const r = comp('Each other player sacrifices a creature of their choice. You create a 2/2 black Zombie creature token for each creature sacrificed this way.', 'Syphon Flesh');
+  check('Syphon Flesh text compiles', r.supported, JSON.stringify(r.unsupported));
+  const n0 = t.P(0).deck.battlefield.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, cards0: { [t.P(1).playerId]: [fod.instanceId] }, onEvent: ev(t) });
+  check('they lost one creature', t.P(1).deck.battlefield.length === 1);
+  check('I got exactly one Zombie', t.P(0).deck.battlefield.length === n0 + 1);
+  const t2 = base(), m0 = t2.P(0).deck.battlefield.length;
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, onEvent: ev(t2) });
+  check('nothing to sacrifice: no Zombie', t2.P(0).deck.battlefield.length === m0);
+}
+{
+  const t = base();
+  const a = mk(t, 0, 'battlefield', SC('Two A', 'Artifact', '', { cmc: 2 })), b = mk(t, 1, 'battlefield', SC('Two B', 'Creature — Bear', '', { p: 1, t: 1, cmc: 2 })), c = mk(t, 1, 'battlefield', SC('Three', 'Creature — Bear', '', { p: 1, t: 1, cmc: 3 }));
+  const land = mk(t, 1, 'battlefield', SC('Two Land', 'Land', '', { cmc: 2 }));
+  const r = comp("Return target nonland permanent and each other nonland permanent with the same mana value as that permanent to their owners' hands.", 'Mists of Lorien');
+  check('Mists compiles', r.supported);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: a.instanceId, onEvent: ev(t) });
+  const inHand = (i, x) => t.P(i).deck.hand.some(h => h.instanceId === x.instanceId);
+  check('the target and the other mana value 2 permanent return, each to its owner', inHand(0, a) && inHand(1, b));
+  check('a different mana value and a land stay', t.P(1).deck.battlefield.includes(c) && t.P(1).deck.battlefield.includes(land));
+}
+
+section('Enigma Sphinx / Gandalf: back into the library, N down');
+{
+  const t = base(), c = bear(t, 0, 2, 2, 'Sphinx');
+  moveCard(t.game, c.instanceId, 'graveyard', { moveReason: 'destroy' });
+  run(t, 'Put it into your library third from the top.', { eventCard: c.instanceId });
+  const lib = t.P(0).deck.remainingLibrary;
+  check('third from the top', lib.findIndex(x => x.instanceId === c.instanceId) === 2, String(lib.findIndex(x => x.instanceId === c.instanceId)));
+  check('no longer in the graveyard', !t.P(0).deck.graveyard.some(x => x.instanceId === c.instanceId));
+  const t2 = base(), g = bear(t2, 0, 3, 3, 'Gandalf'); moveCard(t2.game, g.instanceId, 'graveyard', { moveReason: 'destroy' });
+  run(t2, "Put it into its owner's library fifth from the top.", { eventCard: g.instanceId });
+  check('fifth from the top', t2.P(0).deck.remainingLibrary.findIndex(x => x.instanceId === g.instanceId) === 4);
+}
+
+section('Enigma Sphinx / Gandalf: the real triggers fire and bring the card back');
+for (const [name, text] of [['Enigma Sphinx', 'When this creature is put into your graveyard from the battlefield, put it into your library third from the top.'], ['Gandalf, White Rider', 'When Gandalf dies, you may put it into its owner\'s library fifth from the top.']]) {
+  const t = base(), c = mk(t, 0, 'battlefield', SC(name, 'Legendary Creature — Avatar Wizard', text, { p: 2, t: 2 }));
+  moveCard(t.game, c.instanceId, 'graveyard', { onEvent: ev(t), moveReason: 'destroy' });
+  const rows = pend(t);
+  check(`${name}: the trigger is queued`, rows.length === 1, String(rows.length));
+  if (rows.length) {
+    const row = t.game.pendingTriggers.splice(0).find(x => x.compiled?.effects?.length);
+    resolveTrigger(t.game, row, { ...triggerBindings(t.game, row), mayDo0: true });
+    const at = t.P(0).deck.remainingLibrary.findIndex(x => x.instanceId === c.instanceId);
+    check(`${name}: it is back in the library at the right depth`, at === (name === 'Enigma Sphinx' ? 2 : 4), String(at));
+  }
+}
+
+section('Shard of the Void Dragon / Cauldron Haze / Mind Funeral');
+{
+  const t = base(); const land = mk(t, 1, 'battlefield', SC('Swamp', 'Basic Land — Swamp')), art = mk(t, 1, 'battlefield', SC('Rock', 'Artifact'));
+  const r = comp('Each opponent sacrifices a nonland permanent of their choice.', 'Shard of the Void Dragon');
+  check('Shard compiles', r.supported && r.requirements[0].filter === 'nonland permanent');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, cards0: { [t.P(1).playerId]: [art.instanceId] }, onEvent: ev(t) });
+  check('the artifact is sacrificed, the land stays', !t.P(1).deck.battlefield.includes(art) && t.P(1).deck.battlefield.includes(land));
+}
+{
+  const t = base(), a = bear(t, 0), b = bear(t, 0), c = bear(t, 0);
+  run(t, 'Choose any number of target creatures. Each of those creatures gains persist until end of turn.', { anyNumber0: [a.instanceId, b.instanceId] }, 'Cauldron Haze');
+  const has = x => (x.temporaryEffects || []).some(e => e.kind === 'keyword' && e.keyword === 'persist');
+  check('the two chosen creatures gain persist, the third does not', has(a) && has(b) && !has(c), JSON.stringify([a, b, c].map(has)));
+}
+{
+  const t = base(), lib = t.P(1).deck.remainingLibrary;
+  const kinds = ['Land', 'Creature — Bear', 'Land', 'Land', 'Instant', 'Land', 'Land'];
+  const made = kinds.map((k, i) => mk(t, 1, 'library', SC(`Lib${i}`, k)));
+  lib.splice(0, lib.length, ...made);
+  const gy0 = t.P(1).deck.graveyard.length;
+  run(t, 'Target opponent reveals cards from the top of their library until four land cards are revealed. That player puts all cards revealed this way into their graveyard.', { player0: t.P(1).playerId }, 'Mind Funeral');
+  check('milled up to and including the fourth land (6 cards)', t.P(1).deck.graveyard.length === gy0 + 6 && lib.length === 1, `${t.P(1).deck.graveyard.length - gy0} / ${lib.length}`);
+  const t2 = base(), l2 = t2.P(1).deck.remainingLibrary;
+  const made2 = [0, 1, 2].map(i => mk(t2, 1, 'library', SC(`Lib${i}`, 'Instant')));
+  l2.splice(0, l2.length, ...made2);
+  const g2 = t2.P(1).deck.graveyard.length;
+  run(t2, 'Target opponent reveals cards from the top of their library until four land cards are revealed. That player puts all cards revealed this way into their graveyard.', { player0: t2.P(1).playerId }, 'Mind Funeral');
+  check('no lands: the whole library goes', t2.P(1).deck.graveyard.length === g2 + 3 && l2.length === 0);
+}
+
 section('cards read as automatic');
 const auto = (name, type, text, x = {}) => analyzeDefinitionSupport(scryfallToDefinition(SC(name, type, text, x))).fullyAutomated;
 check('Collective Defiance mode text compiles', comp('Target player discards all the cards in their hand, then draws that many cards.').supported);
