@@ -42,6 +42,12 @@ export function wholeB137A(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects[0].kind !== 'return-from-graveyard' || r.requirements.length !== 1 || r.effects.length > 2) return null;
     return { effects: [...r.effects, { kind: 'b137A-add-subtype', bind: '__lastMade', subtype: m[2][0].toUpperCase() + m[2].slice(1).toLowerCase() }], requirements: r.requirements, unsupported: [], supported: true };
   }
+  // Duskana, the Rage Mother: a card for each creature you control whose printed (base) power and toughness are N/N.
+  if ((m = s.match(/^draw a card for each creature you control with base power and toughness (\d+)\/(\d+)\.?$/i)))
+    return { effects: [{ kind: 'b137A-draw-per-base-pt', power: Number(m[1]), toughness: Number(m[2]) }], requirements: [], unsupported: [], supported: true };
+  // Territorial Aetherkite: two energy, then pay any number (1+) of them, and that much damage goes to each other creature.
+  if ((m = s.match(/^you get \{E\}\{E\} \(two energy counters\)\. then you may pay one or more \{E\}\. when you do, (this creature|[A-Z][\w'’-]*(?: [A-Za-z'’-]+)*) deals that much damage to each other creature\.?$/i)) && isSelfName(m[1], sourceName) || (m = s.match(/^you get \{E\}\{E\}\. then you may pay one or more \{E\}\. when you do, (this creature|[A-Z][\w'’-]*(?: [A-Za-z'’-]+)*) deals that much damage to each other creature\.?$/i)) && isSelfName(m[1], sourceName))
+    return { effects: [{ kind: 'player-counter', counter: 'energy', amount: 2 }, { kind: 'b137A-pay-energy-damage-others', bind: 'b137AEnergy', sourceName }], requirements: [{ kind: 'number', bind: 'b137AEnergy', label: 'How much {E} to pay? Each other creature is dealt that much damage (0 pays nothing).', min: 0, max: 99 }], unsupported: [], supported: true };
   return null;
 }
 
@@ -77,6 +83,22 @@ export function applyB137A(game, controllerId, effect, bindings, notes, emit, ap
       const hit = bindings[effect.bind] ? locateCardInGame(game, [].concat(bindings[effect.bind])[0]) : null;
       if (!hit || hit.zone !== 'battlefield') { notes.push('That card did not return to the battlefield.'); return true; }
       notes.push(...applyFx([{ kind: 'animate', bind: '__b137AIt', power: null, toughness: null, addTypes: [], subtypes: [effect.subtype], keywords: [], colors: null, expires: null, typeOnly: true, subtypeOnly: true }].map(e => (bindings.__b137AIt = hit.card.instanceId, e))));
+      return true;
+    }
+    case 'b137A-draw-per-base-pt': {
+      const me = (game.players || []).find(p => p.playerId === controllerId);
+      const n = (me?.deck?.battlefield || []).filter(c => { const d = definitionFor(game, c); return /\bCreature\b/.test(String(d?.typeLine || '').split('—')[0]) && Number(d?.power) === effect.power && Number(d?.toughness) === effect.toughness; }).length;
+      if (n > 0) notes.push(...applyFx([{ kind: 'draw', scope: 'you', amount: n }])); else notes.push('You control no such creature, so you draw nothing.');
+      return true;
+    }
+    case 'b137A-pay-energy-damage-others': {
+      const me = (game.players || []).find(p => p.playerId === controllerId);
+      const have = Math.max(0, Number(me?.counters?.energy || 0)), want = Math.max(0, Math.floor(Number(bindings[effect.bind] || 0)));
+      const n = Math.min(want, have);
+      if (n < 1) { notes.push('No energy is paid.'); return true; }
+      me.counters.energy = have - n;
+      notes.push(`${me.displayName} pays ${n} energy.`);
+      notes.push(...applyFx([{ kind: 'b101-damage-others', amount: n, players: null, sourceName: effect.sourceName }]));
       return true;
     }
     default: return false;

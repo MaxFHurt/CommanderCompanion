@@ -106,4 +106,36 @@ section('Indulge: a creature you control attacks this turn -> a tapped and attac
   check('one Citizen token, tapped and attacking the same player', cit.length === 1 && cit[0].tapped && G.combatState.attackers.some(x => x.instanceId === cit[0].instanceId && x.defenderId === t.P(1).playerId), JSON.stringify(cit.map(c => [c.tapped, c.attacking])));
   check('the watcher stays for more attackers', G.delayedTriggers.length === 1);
 }
+
+section('Duskana, the Rage Mother: draw per 2/2, and +3/+3 for each 2/2 that attacks');
+{
+  const r = comp('Draw a card for each creature you control with base power and toughness 2/2.', 'Duskana, the Rage Mother'); check('supported', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  const t = base(); mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 0, 'battlefield', SC('Cub', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 0, 'battlefield', SC('Ogre', 'Creature — Ogre', '', { p: 2, t: 3 })); mk(t, 1, 'battlefield', SC('Opp Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const h0 = t.P(0).deck.hand.length; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('two 2/2s of mine: two cards (not the 2/3, not the opponent\'s)', t.P(0).deck.hand.length === h0 + 2, `${h0} -> ${t.P(0).deck.hand.length}`);
+  const G = t.game, dk = mk(t, 0, 'battlefield', SC('Duskana, the Rage Mother', 'Legendary Creature — Bear', 'Whenever a creature you control with base power and toughness 2/2 attacks, it gets +3/+3 until end of turn.', { p: 5, t: 5 }));
+  const [bear, , ogre] = bf(t, 0);
+  const row = () => G.pendingTriggers.splice(0);
+  queueTriggers(G, { type: 'attacks', sourceId: ogre.instanceId, controllerId: t.P(0).playerId, defenderId: t.P(1).playerId });
+  check('a 2/3 attacking does not trigger it', !G.pendingTriggers.length);
+  queueTriggers(G, { type: 'attacks', sourceId: bf(t, 1)[0].instanceId, controllerId: t.P(1).playerId, defenderId: t.P(0).playerId });
+  check('an opponent 2/2 does not trigger it', !G.pendingTriggers.length);
+  queueTriggers(G, { type: 'attacks', sourceId: bear.instanceId, controllerId: t.P(0).playerId, defenderId: t.P(1).playerId });
+  check('my 2/2 triggers it', G.pendingTriggers.length === 1);
+  for (const x of row()) resolveTrigger(G, x, triggerBindings(G, x));
+  check('the attacker gets +3/+3', effectivePower(bear, G.cardDefinitions[bear.definitionId], G) === 5);
+}
+
+section('Territorial Aetherkite: pay energy, that much damage to each other creature');
+{
+  const txt = 'You get {E}{E}. Then you may pay one or more {E}. When you do, this creature deals that much damage to each other creature.';
+  const r = comp(txt, 'Territorial Aetherkite'); check('supported with one number question', r.supported && !r.unsupported.length && r.requirements.length === 1 && r.requirements[0].kind === 'number', JSON.stringify(r.unsupported));
+  const go = (pay, have = 1) => { const t = base(); t.P(0).counters = { ...(t.P(0).counters || {}), energy: have };
+    const src = mk(t, 0, 'battlefield', SC('Territorial Aetherkite', 'Creature — Cat Dragon', '', { p: 6, t: 5 })), s2 = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), o = mk(t, 1, 'battlefield', SC('Opp Ogre', 'Creature — Ogre', '', { p: 3, t: 3 }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: src.instanceId, b137AEnergy: pay }); return { t, src, s2, o }; };
+  let x = go(2); check('pay 2 of 3: 1 energy left', x.t.P(0).counters.energy === 1, `${x.t.P(0).counters.energy}`);
+  check('the 2/2 dies, the 3/3 takes 2, the source takes none', !bf(x.t, 0).some(c => c === x.s2) && Number(x.o.damageMarked || 0) === 2 && !Number(x.src.damageMarked || 0));
+  x = go(0); check('pay 0: nothing paid (3 energy), nothing hurt', x.t.P(0).counters.energy === 3 && bf(x.t, 0).includes(x.s2) && !Number(x.o.damageMarked || 0));
+  x = go(9); check('asking for more than you have pays what you have (3)', x.t.P(0).counters.energy === 0 && Number(x.o.damageMarked || 0) === 3 || !bf(x.t, 1).includes(x.o), `${x.t.P(0).counters.energy}`);
+}
 done();
