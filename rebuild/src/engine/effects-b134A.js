@@ -12,13 +12,15 @@
 //    "… to a player or planeswalker this turn" form (Flitterwing Nuisance): read by the b128C watcher (effects-b128C.js, parseWatch).
 import { locateCardInGame, definitionFor, cardMatchesFilter, setTapped } from './effects.js';
 import { commanderCastsB116A } from './effects-b116A.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';
+const TYPES134 = new Set((CREATURE_TYPES || []).map(x => String(x).toLowerCase()));
 
 const clean = t => String(t || '').trim().replace(/\.$/, '');
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const esc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const KEYWORDS = new Set(['double strike', 'first strike', 'deathtouch', 'lifelink', 'trample', 'vigilance', 'haste', 'flying', 'menace', 'reach', 'indestructible', 'hexproof']);
 
-export const QUICK_B134A = /the amount of \{E\} you have|^put (?:an?|\w+) [a-z]+ counters? on [A-Z][\w'’-]* for each |^until end of turn, whenever an? creature you control (?:with power \d+ or less )?deals combat damage to a player, |^each equipped attacking creature gains [a-z ]+ until end of turn$/i;
+export const QUICK_B134A = /the amount of \{E\} you have|^put (?:an?|\w+) [a-z]+ counters? on [A-Z][\w'’-]* for each |^until end of turn, whenever an? creature you control (?:with power \d+ or less )?deals combat damage to a player, |^each equipped attacking creature gains [a-z ]+ until end of turn$|^create an? [a-z ]+ tokens? for each creature that crewed it this turn$/i;
 
 /** One sentence. */
 export function compileB134A(c, compileFn, sourceName = 'This card') {
@@ -41,6 +43,12 @@ export function compileB134A(c, compileFn, sourceName = 'This card') {
     const r = compileFn(`Whenever ${m[1]} this turn, ${m[2]}.`, { sourceName });
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'b128C-watch') return null;
     return { effects: r.effects, requirements: r.requirements };
+  }
+  // Luxurious Locomotive: one token for each creature that crewed this Vehicle this turn.
+  if (compileFn && (m = t.match(/^(create an? [a-z ]+? tokens?) for each creature that crewed it this turn$/i))) {
+    const r = compileFn(`${m[1][0].toUpperCase()}${m[1].slice(1)}.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'create-token' || r.requirements.length || r.effects[0].amount !== 1) return null;
+    return { effects: [{ ...r.effects[0], amount: { kind: 'b134A-crewed' } }], requirements: [] };
   }
   // Dain Ironfoot: the attacking creatures that have an Equipment attached.
   if ((m = t.match(/^each equipped attacking creature gains ([a-z ]+) until end of turn$/i)) && KEYWORDS.has(m[1].toLowerCase()))
@@ -81,6 +89,59 @@ export function wholeB134A(text, compileFn) {
     const r = compileFn('Draw two cards. Then you may discard two cards. If you do, draw a card.', {});
     if (!ok(r) || r.effects.length !== 5 || r.effects[4].kind !== 'draw' || r.effects[3].test !== 'done') return null;
     return { effects: [...r.effects.slice(0, 4), { kind: 'b134A-damage-greatest-discarded' }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Visions of Ruin: the same instruction as Voracious Fell Beast, worded "For each artifact sacrificed this way, you create a Treasure token."
+  if (compileFn && (m = s.match(/^(each opponent sacrifices an? (?:creature|artifact|land|permanent))\. for each (creature|artifact|land|permanent) sacrificed this way, you (create an? [A-Za-z0-9\/ ,-]+? tokens?)\.?$/i))) {
+    const r = compileFn(`${m[1]}. ${m[3][0].toUpperCase()}${m[3].slice(1)} for each ${m[2].toLowerCase()} sacrificed this way.`, {});
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'sacrifice-many' || r.effects[1].kind !== 'create-token') return null;
+    return { effects: r.effects, requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Adrestia: "if an Assassin crewed it this turn" covers the whole trigger, both sentences.
+  if (compileFn && (m = s.match(/^if an? ([A-Za-z]+) crewed it this turn, draw a card\. (?:this vehicle|SELFNAME|[A-Z][^.]*?) becomes an? ([A-Za-z]+) in addition to its other types until end of turn\.?$/i)) && TYPES134.has(m[1].toLowerCase()) && m[1].toLowerCase() === m[2].toLowerCase()) {
+    const r = compileFn(`This Vehicle becomes ${/^[aeiou]/i.test(m[2]) ? 'an' : 'a'} ${m[2]} in addition to its other types until end of turn.`, {});
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'animate' || r.requirements.length) return null;
+    return { effects: [{ kind: 'condition', test: 'b134A-crewed-type', type: m[1].toLowerCase(), iv: true, skip: 2 }, { kind: 'draw', scope: 'you', amount: 1 }, r.effects[0]], requirements: [], unsupported: [], supported: true };
+  }
+  // Katsumasa, the Animator: the chosen artifact becomes a creature with flying; only if it is not a Vehicle does it get base 1/1.
+  if (compileFn && /^until end of turn, target noncreature artifact you control becomes an artifact creature and gains flying\. if it'?s not a vehicle, it has base power and toughness 1\/1 until end of turn\.?$/i.test(s)) {
+    const tgt = compileFn('Target noncreature artifact you control becomes a 1/1 artifact creature until end of turn.', {});
+    const base = compileFn("If it's not a Vehicle, it has base power and toughness 1/1 until end of turn.", {});
+    if (!ok(tgt) || tgt.effects.length !== 1 || tgt.effects[0].kind !== 'animate' || tgt.requirements.length !== 1 || tgt.requirements[0].kind !== 'target' || tgt.effects[0].bind !== tgt.requirements[0].bind) return null;
+    if (!ok(base) || base.effects.length !== 2 || base.effects[0].kind !== 'condition' || base.effects[0].test !== 'b113-ref-is' || !base.effects[0].not || base.effects[1].kind !== 'animate' || base.requirements.length) return null;
+    const bind = tgt.requirements[0].bind;
+    return { effects: [{ ...tgt.effects[0], power: null, toughness: null, addTypes: ['Creature'], keywords: ['Flying'] }, { ...base.effects[0], bind }, { ...base.effects[1], bind, addTypes: [] }], requirements: tgt.requirements, unsupported: [], supported: true };
+  }
+  // T-45 Power Armor: the keyword counter is the player's choice of three; it only goes on if the energy was paid.
+  if (compileFn && (m = s.match(/^(?:you may )?pay \{E\}\. if you do, untap equipped creature, then put your choice of an? (menace|trample|lifelink|flying|vigilance|reach|haste|deathtouch|first strike|double strike|hexproof|indestructible), (?:an? )?(menace|trample|lifelink|flying|vigilance|reach|haste|deathtouch|first strike|double strike|hexproof|indestructible),? or (?:an? )?(menace|trample|lifelink|flying|vigilance|reach|haste|deathtouch|first strike|double strike|hexproof|indestructible) counter on it\.?$/i))) {
+    const r = compileFn('You may pay {E}. If you do, untap equipped creature.', {});
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'may-pay' || r.effects[0].skip !== 1 || r.effects[1].kind !== 'untap' || r.effects[1].bind !== '__attached') return null;
+    const opts = [m[1], m[2], m[3]].map(x => x.toLowerCase());
+    return { effects: [{ ...r.effects[0], skip: 2 }, r.effects[1], { kind: 'b134A-choice-counter', bind: '__attached', choiceBind: 'kwB134A' }], requirements: [...r.requirements, { kind: 'choose-text', bind: 'kwB134A', options: opts.map(x => x[0].toUpperCase() + x.slice(1)), label: `Choose a counter: ${opts.slice(0, -1).join(', ')} or ${opts[2]}` }], unsupported: [], supported: true };
+  }
+  // Memory Worm: "that player" is the player the damage went to.
+  if (compileFn && (m = s.match(/^((?:this creature|[A-Z][A-Za-z',-]*(?: [A-Za-z',-]+)*?) deals \d+ damage to target player)\. that player discards a card, then draws a card\.(?: ((?:put|create) [^.]+)\.?)?$/i))) {
+    const dmg = compileFn(`${m[1]}.`, { sourceName: m[1].replace(/ deals .*$/i, '') });
+    const dd = compileFn('Target player discards a card, then draws a card.', {});
+    const tail = m[2] ? compileFn(`${m[2][0].toUpperCase()}${m[2].slice(1)}.`, { sourceName: m[1].replace(/ deals .*$/i, '') }) : { supported: true, effects: [], requirements: [], unsupported: [] };
+    if (!ok(dmg) || dmg.effects.length !== 1 || dmg.effects[0].kind !== 'damage' || dmg.requirements.length !== 1 || dmg.requirements[0].scope !== 'target player') return null;
+    if (!ok(dd) || dd.effects.length !== 2 || dd.effects[0].kind !== 'discard' || dd.effects[1].kind !== 'draw' || dd.requirements.length !== 2 || dd.requirements[1].kind !== 'discard-cards') return null;
+    if (!tail.supported || (tail.unsupported || []).length || (tail.requirements || []).length) return null;
+    const tb = dmg.requirements[0].bind;
+    return { effects: [dmg.effects[0], { ...dd.effects[0], bind: tb }, { ...dd.effects[1], bind: tb }, ...tail.effects], requirements: [dmg.requirements[0], { ...dd.requirements[1], playerBind: tb }], unsupported: [], supported: true };
+  }
+  // Kabira Evangel: the same "choose a color … protection from the chosen color" reading, for the creatures of one type.
+  if (compileFn && (m = s.match(/^you may choose a color\. if you do, ([A-Za-z]+) you control gain protection from the chosen color until end of turn\.?$/i)) && /^allies$/i.test(m[1])) {
+    const r = compileFn('You may choose a color. If you do, creatures you control gain protection from the chosen color until end of turn.', {});
+    if (!ok(r) || r.effects.length !== 3 || r.effects[2].kind !== 'grant-keyword-each' || r.effects[2].filter !== 'creature') return null;
+    return { effects: [r.effects[0], r.effects[1], { ...r.effects[2], filter: 'creature|anysub:Ally' }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Prismari Pianist: one token, or more when the spell's mana value is high enough.
+  if (compileFn && (m = s.match(/^(create an? [^.]+? creature token)\. if that spell'?s mana value is (\d+) or greater, create (two|three|four|five) of those tokens instead\.?$/i))) {
+    const one = compileFn(`${m[1][0].toUpperCase()}${m[1].slice(1)}.`, {});
+    const lo = compileFn(`If that spell's mana value is ${Number(m[2]) - 1} or less, draw a card.`, {}), hi = compileFn(`If that spell's mana value is ${m[2]} or greater, draw a card.`, {});
+    if (!ok(one) || one.effects.length !== 1 || one.effects[0].kind !== 'create-token' || one.requirements.length || !ok(lo) || lo.effects[0].kind !== 'condition' || lo.effects[0].test !== 'b113-ref-mv' || !ok(hi) || hi.effects[0].test !== 'b113-ref-mv') return null;
+    const n = { two: 2, three: 3, four: 4, five: 5 }[m[3].toLowerCase()], tok = one.effects[0];
+    return { effects: [lo.effects[0], tok, hi.effects[0], { ...tok, amount: n }], requirements: [], unsupported: [], supported: true };
   }
   return null;
 }
@@ -157,6 +218,36 @@ export function applyB134A(game, controllerId, effect, bindings, notes, emit, ap
       if (x > 0) notes.push(...applyFx([{ kind: 'set-x', amount: x }, { kind: 'damage-each', amount: 'X', filter: 'creature', creatures: 'all', players: null, sourceName: definitionFor(game, locateCardInGame(game, bindings.sourceId)?.card)?.name || 'This spell' }]));
       return true;
     }
+    case 'b134A-choice-counter': {
+      const word = String(bindings[effect.choiceBind] || '').toLowerCase();
+      if (!word) { notes.push('No counter was chosen.'); return true; }
+      const id = [].concat(bindings[effect.bind] || locateCardInGame(game, bindings.sourceId)?.card?.attachedTo || [])[0], hit = id ? locateCardInGame(game, id) : null;
+      if (!hit || hit.zone !== 'battlefield') { notes.push('There is no equipped creature to put the counter on.'); return true; }
+      bindings.__b134Ac = id;
+      notes.push(...applyFx([{ kind: 'counter', bind: '__b134Ac', counter: word, amount: 1 }]));
+      return true;
+    }
     default: return false;
   }
+}
+
+const crewIds = (game, bindings) => {
+  const c = locateCardInGame(game, bindings.sourceId)?.card;
+  return c?.crewedBy && c.crewedBy.turn === game.turnNumber ? c.crewedBy.ids || [] : [];
+};
+
+/** Amounts: the creatures that crewed this Vehicle this turn. */
+export function amountB134A(game, controllerId, amount, bindings) {
+  if (amount.kind === 'b134A-crewed') return crewIds(game, bindings).length;
+  return 0;
+}
+
+/** Truth of a b134A condition, or undefined when the test is not ours (effects.js conditionHolds). */
+export function conditionHoldsB134A(game, controllerId, effect, bindings) {
+  if (effect.test !== 'b134A-crewed-type') return undefined;
+  return crewIds(game, bindings).some(id => {
+    const h = locateCardInGame(game, id);
+    const tl = String(definitionFor(game, h?.card)?.typeLine || '');
+    return !!h && (new RegExp(`\\b${effect.type}\\b`, 'i').test(tl) || (/\bChangeling\b/i.test(definitionFor(game, h.card)?.oracleText || '') && /\bCreature\b/.test(tl)));
+  });
 }

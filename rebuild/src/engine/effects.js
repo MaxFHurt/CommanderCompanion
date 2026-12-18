@@ -46,7 +46,7 @@ import { QUICK_B131B, compileB131B, compileSeqB131B, applyB131B, amountB131B } f
 import { QUICK_B132B, compileB132B, compileSeqB132B, parseConditionB132B, conditionHoldsB132B, amountB132B, applyB132B } from './effects-b132B.js';   // b132B
 import { QUICK_B133B, compileB133B, compileSeqB133B, amountB133B, conditionHoldsB133B, applyB133B } from './effects-b133B.js';   // b133B
 import { QUICK_B132C, compileB132C, rewriteB132C, wholeB132C, applyB132C } from './effects-b132C.js';   // b132C
-import { QUICK_B134A, compileB134A, wholeB134A, applyB134A } from './effects-b134A.js';   // b134A
+import { QUICK_B134A, compileB134A, wholeB134A, applyB134A, amountB134A, conditionHoldsB134A } from './effects-b134A.js';   // b134A
 import { QUICK_B133C, compileB133C, wholeB133C, applyB133C, exceptHitB133C, conditionHoldsB133C } from './effects-b133C.js';   // b133C
 import { QUICK_B131C, compileB131C, rewriteB131C, wholeB131C, parseConditionB131C, conditionHoldsB131C, applyB131C } from './effects-b131C.js';   // b131C
 import { QUICK_B130C, compileB130C, compileSeqB130C, applyB130C, amountB130C } from './effects-b130C.js';   // b130C
@@ -392,7 +392,7 @@ export function cardMatchesFilter(game, card, filter) {
       if (c.startsWith('keyword:')) return hasKeyword(card, d, c.slice(8));
       if (c.startsWith('nokeyword:')) return !hasKeyword(card, d, c.slice(10));
       if (c.startsWith('anycolor:')) return c.slice(9).toUpperCase().split(',').some(x => (d?.colors || []).includes(x));
-      if (c.startsWith('anysub:')) return /changeling/i.test(text) || c.slice(7).split(',').some(w => rx(`\\b${w}s?\\b`, 'i').test(d?.typeLine || ''));
+      if (c.startsWith('anysub:')) return /changeling/i.test(text) || c.slice(7).split(',').some(w => rx(`\\b${w}s?\\b`, 'i').test(d?.typeLine || '') || (/[a-z]ie$/i.test(w) && rx(`\\b${w.slice(0, -2)}y\\b`, 'i').test(d?.typeLine || '')));   // b134A: "Allies" is the type Ally
       if (c.startsWith('subtype:')) return rx(`\\b${c.slice(8)}s?\\b`, 'i').test(d?.typeLine || '') || /changeling/i.test(text);
       if (c.startsWith('not-id:')) return card.instanceId !== c.slice(7);
       if (c.startsWith('type:')) return type.includes(c.slice(5));
@@ -462,6 +462,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b130C-')) return amountB130C(game, controllerId, amount, bindings);   // b130C
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b131B-')) return amountB131B(game, controllerId, amount, bindings);   // b131B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b132B-')) return amountB132B(game, controllerId, amount, bindings);   // b132B
+  if (typeof amount.kind === 'string' && amount.kind.startsWith('b134A-')) return amountB134A(game, controllerId, amount, bindings);   // b134A
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b133B-')) return amountB133B(game, controllerId, amount, bindings);   // b133B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b122A-')) return amountB122A(game, controllerId, amount, bindings);   // b122A
   if (amount.kind === 'b114-log') return countLogB114(game, controllerId, amount, bindings);
@@ -2237,6 +2238,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b114 !== undefined) return b114;
   const b116 = conditionHoldsB116C(game, controllerId, effect, bindings, locateCardInGame);   // b116C
   if (b116 !== undefined) return b116;
+  const b134 = conditionHoldsB134A(game, controllerId, effect, bindings);   // b134A
+  if (b134 !== undefined) return b134;
   const b133C = conditionHoldsB133C(game, controllerId, effect, bindings);   // b133C
   if (b133C !== undefined) return b133C;
   const b119B = conditionHoldsB119B(game, controllerId, effect, bindings);   // b119B

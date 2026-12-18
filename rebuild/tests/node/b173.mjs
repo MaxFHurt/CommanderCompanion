@@ -2,7 +2,7 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(73);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, moveCard, definitionFor } from '../../src/engine/effects.js';
 import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { effectivePower } from '../../src/engine/combat.js';
@@ -180,6 +180,110 @@ section('Sting: hone counters add +1/+0 to the equipped creature');
   run(t, 'Put a hone counter on Sting for each creature target opponent controls. Attach Sting to up to one target creature you control.', { sourceId: sting.instanceId, player31: t.P(1).playerId, target0: c.instanceId }, "Sting, Bilbo's Sword");
   check('two hone counters', Number(sting.counters?.hone || 0) === 2, JSON.stringify(sting.counters));
   check('equipped creature is 4/2', effectivePower(c, t.game.cardDefinitions[c.definitionId], t.game) === 4);
+}
+
+section('Prismari Pianist: three tokens for a spell with mana value 5 or more');
+{
+  const txt = "Create a 1/1 blue and red Elemental creature token. If that spell's mana value is 5 or greater, create three of those tokens instead.";
+  const count = (t, cmc) => { const sp = mk(t, 0, 'hand', SC('Spell', 'Sorcery', '', { cmc })); const n0 = t.P(0).deck.battlefield.length; run(t, txt, { eventCard: sp.instanceId }); return t.P(0).deck.battlefield.length - n0; };
+  check('mana value 3: one token', count(base(), 3) === 1);
+  check('mana value 4: one token', count(base(), 4) === 1);
+  check('mana value 5: three tokens', count(base(), 5) === 3);
+  check('mana value 7: three tokens', count(base(), 7) === 3);
+}
+
+section('Visions of Ruin: a Treasure for each artifact the opponents sacrificed');
+{
+  const t = base(); mk(t, 1, 'battlefield', SC('Rock', 'Artifact')); mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 1, t: 1 }));
+  const r = comp('Each opponent sacrifices an artifact. For each artifact sacrificed this way, you create a Treasure token.', 'Visions of Ruin');
+  check('supported', r.supported, JSON.stringify(r.unsupported));
+  const rock = t.P(1).deck.battlefield.find(c => t.game.cardDefinitions[c.definitionId].name === 'Rock');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, cards0: { [t.P(1).playerId]: [rock.instanceId] }, onEvent: ev(t) });
+  const treasures = t.P(0).deck.battlefield.filter(c => /Treasure/.test(t.game.cardDefinitions[c.definitionId]?.typeLine || '') || c.name === 'Treasure').length;
+  check('the artifact was sacrificed', !t.P(1).deck.battlefield.some(c => c.instanceId === rock.instanceId));
+  check('one Treasure', treasures === 1, String(treasures));
+  const t2 = base(), n0 = t2.P(0).deck.battlefield.length;
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, onEvent: ev(t2) });
+  check('no artifact to sacrifice: no Treasure', t2.P(0).deck.battlefield.length === n0);
+}
+
+section('Adrestia / Luxurious Locomotive: what crewed the Vehicle this turn');
+{
+  const txt = 'If an Assassin crewed it this turn, draw a card. Adrestia becomes an Assassin in addition to its other types until end of turn.';
+  const mkv = (t, crewTypes) => {
+    const v = mk(t, 0, 'battlefield', SC('Adrestia', 'Legendary Artifact — Vehicle', '', { p: 4, t: 3 }));
+    const ids = crewTypes.map(tp => mk(t, 0, 'battlefield', SC('Crew', `Creature — ${tp}`, '', { p: 1, t: 1 })).instanceId);
+    v.crewedBy = { turn: t.game.turnNumber, ids };
+    return v;
+  };
+  const t = base(), v = mkv(t, ['Human Assassin', 'Elf']), h0 = hand(t);
+  run(t, txt, { sourceId: v.instanceId }, 'Adrestia');
+  check('an Assassin crewed it: draws a card', hand(t) === h0 + 1, `${h0} -> ${hand(t)}`);
+  check('and it becomes an Assassin', (v.temporaryEffects || []).some(e => (e.subtypes || []).includes('Assassin')));
+  const t2 = base(), v2 = mkv(t2, ['Elf']), h2 = hand(t2);
+  run(t2, txt, { sourceId: v2.instanceId }, 'Adrestia');
+  check('no Assassin crewed it: no card and no new type (the whole trigger is conditional)', hand(t2) === h2 && !(v2.temporaryEffects || []).length);
+  const t3 = base(), v3 = mkv(t3, ['Elf']); v3.crewedBy.turn = t3.game.turnNumber - 1;
+  run(t3, txt, { sourceId: v3.instanceId }, 'Adrestia');
+  check('a crew from an earlier turn does not count', !(v3.temporaryEffects || []).length);
+  const t4 = base(), v4 = mkv(t4, ['Elf', 'Elf', 'Goblin']), n0 = t4.P(0).deck.battlefield.length;
+  run(t4, 'Create a Treasure token for each creature that crewed it this turn.', { sourceId: v4.instanceId }, 'Luxurious Locomotive');
+  check('three creatures crewed: three Treasures', t4.P(0).deck.battlefield.length === n0 + 3, String(t4.P(0).deck.battlefield.length - n0));
+}
+
+section('Kabira Evangel: Allies (the type Ally) get protection from the chosen color');
+{
+  const t = base();
+  const ally = mk(t, 0, 'battlefield', SC('Ally', 'Creature — Human Cleric Ally', '', { p: 1, t: 1 })), other = bear(t, 0), theirs = mk(t, 1, 'battlefield', SC('Ally', 'Creature — Human Ally', '', { p: 1, t: 1 }));
+  run(t, 'You may choose a color. If you do, Allies you control gain protection from the chosen color until end of turn.', { mayDo0: true, color0: 'R', sourceId: mk(t, 0, 'battlefield', SC('Kabira Evangel', 'Creature — Human Cleric Ally', '', { p: 2, t: 2 })).instanceId }, 'Kabira Evangel');
+  const prot = c => (c.temporaryEffects || []).some(e => e.kind === 'keyword' && /protection/i.test(e.keyword));
+  check('my Ally gets protection', prot(ally), JSON.stringify(ally.temporaryEffects));
+  check('my non-Ally and their Ally do not', !prot(other) && !prot(theirs));
+  const t2 = base(), a2 = mk(t2, 0, 'battlefield', SC('Ally', 'Creature — Human Ally', '', { p: 1, t: 1 }));
+  run(t2, 'You may choose a color. If you do, Allies you control gain protection from the chosen color until end of turn.', { mayDo0: false, sourceId: mk(t2, 0, 'battlefield', SC('Kabira Evangel', 'Creature — Human Cleric Ally', '', { p: 2, t: 2 })).instanceId }, 'Kabira Evangel');
+  check('declining: nothing', !prot(a2));
+  const t3 = base(), a3 = mk(t3, 0, 'battlefield', SC('Ally', 'Creature — Human Ally', '', { p: 1, t: 1 }));
+  run(t3, 'Allies you control get +1/+1 until end of turn.');
+  check('"Allies you control get +1/+1" finds the type Ally (it used to match nothing)', effectivePower(a3, t3.game.cardDefinitions[a3.definitionId], t3.game) === 2);
+}
+
+section('Katsumasa, the Animator: a creature with flying; base 1/1 only if it is not a Vehicle');
+{
+  const txt = "Until end of turn, target noncreature artifact you control becomes an artifact creature and gains flying. If it's not a Vehicle, it has base power and toughness 1/1 until end of turn.";
+  const pw = (t, c) => effectivePower(c, definitionFor(t.game, c), t.game);
+  const t = base(), rock = mk(t, 0, 'battlefield', SC('Rock', 'Artifact'));
+  run(t, txt, { target0: rock.instanceId }, 'Katsumasa, the Animator');
+  check('a plain artifact is now a 1/1', pw(t, rock) === 1, String(pw(t, rock)));
+  check('with flying', (rock.temporaryEffects || []).some(e => e.kind === 'animate' && (e.keywords || []).includes('Flying')));
+  const t2 = base(), car = mk(t2, 0, 'battlefield', SC('Car', 'Artifact — Vehicle', '', { p: 3, t: 3 }));
+  run(t2, txt, { target0: car.instanceId }, 'Katsumasa, the Animator');
+  check('a 3/3 Vehicle stays 3/3', pw(t2, car) === 3, String(pw(t2, car)));
+}
+
+section('T-45 Power Armor: pay {E}, untap the equipped creature, a counter of your choice');
+{
+  const txt = 'You may pay {E}. If you do, untap equipped creature, then put your choice of a menace, trample, or lifelink counter on it.';
+  const mkt = () => { const t = base(); const c = bear(t, 0); c.tapped = true; const eq = mk(t, 0, 'battlefield', SC('T-45 Power Armor', 'Artifact — Equipment')); eq.attachedTo = c.instanceId; t.P(0).counters = { ...(t.P(0).counters || {}), energy: 2 }; return { t, c, eq }; };
+  const { t, c, eq } = mkt();
+  run(t, txt, { sourceId: eq.instanceId, mayPaid: true, kwB134A: 'Trample' }, 'T-45 Power Armor');
+  check('untapped', !c.tapped);
+  check('trample counter', Number(c.counters?.trample || 0) === 1 && !c.counters?.menace, JSON.stringify(c.counters));
+  check('one energy paid', Number(t.P(0).counters.energy) === 1);
+  const m2 = mkt();
+  run(m2.t, txt, { sourceId: m2.eq.instanceId, mayPaid: false, kwB134A: 'Trample' }, 'T-45 Power Armor');
+  check('not paid: stays tapped, no counter, energy kept', m2.c.tapped && !Object.keys(m2.c.counters || {}).length && Number(m2.t.P(0).counters.energy) === 2, JSON.stringify(m2.c.counters));
+}
+
+section('Memory Worm: the player who took the damage discards then draws');
+{
+  const t = base(), worm = mk(t, 0, 'battlefield', SC('Memory Worm', 'Creature — Alien Worm', '', { p: 2, t: 2 }));
+  const pick = mk(t, 1, 'hand', SC('Pick', 'Instant'));
+  const h1 = hand(t, 1), h0 = hand(t, 0), life = t.P(1).life, g1 = t.P(1).deck.graveyard.length;
+  run(t, 'Memory Worm deals 2 damage to target player. That player discards a card, then draws a card. Put a +1/+1 counter on this creature.', { sourceId: worm.instanceId, target0: t.P(1).playerId, discardCards1: [pick.instanceId] }, 'Memory Worm');
+  check('2 damage to the target player', t.P(1).life === life - 2, `${life} -> ${t.P(1).life}`);
+  check('they discarded the chosen card and drew one', t.P(1).deck.graveyard.length === g1 + 1 && hand(t, 1) === h1, `${h1} -> ${hand(t, 1)}`);
+  check('the caster did not draw or discard', hand(t, 0) === h0);
+  check('a +1/+1 counter on the Worm', Number(worm.counters?.['+1/+1'] || 0) === 1);
 }
 
 section('cards read as automatic');
