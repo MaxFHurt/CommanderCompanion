@@ -93,7 +93,7 @@ function selfScalingPt(game, card, def) {
     toughness += Number(row[2]) * n;
   }
   // "This creature's power and toughness are each equal to the number of lands you control." (Druid Class's land, build 79)
-  if ((m = text.match(/(?:This creature's|its) power and toughness are each equal to the number of (lands|creatures|artifacts|enchantments|permanents) you control/i))) {
+  if ((m = text.match(/(?:This creature's|its) power and toughness are each equal to the number of (lands|creatures|artifacts|enchantments|permanents|Forests|Islands|Swamps|Mountains|Plains) you control/i))) {   // b134B: Kalonian Twingrove's token counts Forests
     const p = controllerOf(game, card), w = m[1].toLowerCase().replace(/s$/, '');
     const n = (p?.deck?.battlefield || []).filter(c => w === 'permanent' || typeHas(definition(game, c), w)).length;
     power += n; toughness += n;

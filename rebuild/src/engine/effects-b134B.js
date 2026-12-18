@@ -14,8 +14,8 @@ const num = w => NUM[String(w).toLowerCase()] ?? Number(w);
 const dig = (bind, amount, picks, rest, extra = {}) => ({ kind: 'dig', bind, amount, amountExpr: null, picks, rest, playerBind: null, ...extra });
 const digReq = (bind, amount, picks, rest, label, extra = {}) => ({ kind: 'dig', bind, amount, amountExpr: null, offset: 0, reveal: false, picks, rest, playerBind: null, label, ...extra });
 
-export function wholeB134B(text, compileFn) {
-  const s = clean(text);
+export function wholeB134B(text, compileFn, opts = {}) {
+  const s = clean(text).replace(/^parley\s*[—-]\s*/i, '');   // "Parley — " is only a label
   let m;
   const out = (effects, requirements) => ({ effects, requirements, unsupported: [], supported: true });
   // Sorin the Mirthless: the card is looked at, and only if it is put into the hand do you lose life.
@@ -59,21 +59,21 @@ export function wholeB134B(text, compileFn) {
     return out([a.effects[0], { ...b.effects[0], bind: 'target1' }], [a.requirements[0], { ...b.requirements[0], bind: 'target1' }]);
   }
   // Parley (Storm Fleet Negotiator, Phabine): each player reveals the top card, then the land / nonland cards are counted.
-  if (compileFn && /^each player reveals the top card of their library\. /i.test(s)) {
-    const sents = s.split(/\.\s+/).slice(1), effects = [{ kind: 'b134B-reveal-each-top' }];
+  if (compileFn && /^each player reveals the top card of their library(?:, then draws a card)?\. /i.test(s)) {
+    const sents = s.split(/\.\s+/).slice(1), effects = [{ kind: 'b134B-reveal-each-top' }, ...(/^each player reveals the top card of their library, then draws a card/i.test(s) ? [{ kind: 'draw', scope: 'each-player', amount: 1 }] : [])];
     const requirements = [];
     for (const x of sents) {
       let mm = x.match(/^for each (land|nonland) card revealed this way, (.+)$/i), kind, body, r;
       if (mm) { kind = mm[1].toLowerCase(); body = mm[2]; }
       else if ((mm = x.match(/^(?:then )?(.+?) for each (land|nonland) card revealed this way$/i))) { kind = mm[2].toLowerCase(); body = mm[1]; }
       if (kind) {
-        r = compileFn(`${body.charAt(0).toUpperCase()}${body.slice(1)}.`, {});
+        r = compileFn(`${body.charAt(0).toUpperCase()}${body.slice(1)}.`, { sourceName: opts.sourceName });
         if (!r || !r.supported || (r.unsupported || []).length || !r.effects.length || r.requirements.length) return null;
         effects.push({ kind: 'b134B-repeat-revealed', which: kind, then: r.effects });
       } else if (/^then each player draws a card$/i.test(x)) effects.push({ kind: 'draw', scope: 'each-player', amount: 1 });
       else return null;
     }
-    if (effects.length < 2) return null;
+    if (!effects.some(e => e.kind === 'b134B-repeat-revealed')) return null;
     return out(effects, requirements);
   }
   // Modify Memory
@@ -86,6 +86,9 @@ export function wholeB134B(text, compileFn) {
   if (/^you may exchange control of target creature you control and target creature an opponent controls$/i.test(s))
     return out([{ kind: 'condition', test: 'chosen', bind: 'mayEx0', skip: 1 }, { kind: 'b134B-exchange-control', a: 'target0', b: 'target1' }],
       [{ kind: 'yes-no', bind: 'mayEx0', label: 'Exchange control of the two creatures?' }, { kind: 'target', bind: 'target0', scope: 'target creature you control', label: 'target creature you control' }, { kind: 'target', bind: 'target1', scope: 'target creature an opponent controls', label: 'target creature an opponent controls' }]);
+  // Eyes Everywhere: "Exchange control of this enchantment and target nonland permanent." (the sorcery-speed limit is checked where abilities are activated)
+  if ((m = s.match(/^exchange control of this (enchantment|artifact|creature|permanent) and target ((?:nonland |nonartifact )?(?:permanent|creature|artifact|enchantment|land))(?:\. activate only as a sorcery)?$/i)))
+    return out([{ kind: 'b134B-exchange-control', a: 'sourceId', b: 'target0' }], [{ kind: 'target', bind: 'target0', scope: `target ${m[2].toLowerCase()}`, label: `target ${m[2].toLowerCase()}`, notSource: true }]);
   // Gatewatch Beacon
   if (/^(?:if this (?:artifact|permanent) has loyalty counters on it, )?you may move a loyalty counter from this (?:artifact|permanent) onto that planeswalker$/i.test(s))
     return out([{ kind: 'condition', test: 'chosen', bind: 'mayMove0', skip: 1 }, { kind: 'b134B-move-counter', counter: 'loyalty', from: 'sourceId', to: 'eventCard' }], [{ kind: 'yes-no', bind: 'mayMove0', label: 'Move a loyalty counter onto that planeswalker?' }]);

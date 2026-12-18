@@ -5,6 +5,8 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
+import { definitionFor } from '../../src/engine/effects.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `z${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -184,5 +186,36 @@ section('Parley (Storm Fleet Negotiator, Phabine): reveal the top cards, count l
   const t3 = base(); top(t3, 0, [SC('Hill', 'Land')]); top(t3, 1, [SC('Cr', 'Creature — Bear')]); const bear = mk(t3, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); const v0 = tokens(t3);
   applyEffects(t3.game, t3.P(0).playerId, ph.effects, { sourceId: null });
   check('Phabine: one land = one Citizen; one nonland = +1/+1', tokens(t3) === v0 + 1, `tokens ${v0} -> ${tokens(t3)}`);
+}
+section('Eyes Everywhere: exchange control of this enchantment and a target nonland permanent');
+{
+  const r = comp('Exchange control of this enchantment and target nonland permanent. Activate only as a sorcery.');
+  check('supported', r.supported && !r.unsupported.length && r.requirements.length === 1, JSON.stringify(r));
+  const t = base(); const eyes = mk(t, 0, 'battlefield', SC('Eyes Everywhere', 'Enchantment')), foe = mk(t, 1, 'battlefield', SC('Their Rock', 'Artifact'));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: eyes.instanceId, target0: foe.instanceId });
+  check('swapped', t.P(1).deck.battlefield.some(c => c.instanceId === eyes.instanceId) && t.P(0).deck.battlefield.some(c => c.instanceId === foe.instanceId));
+  const mine = mk(t, 0, 'battlefield', SC('My Rock', 'Artifact'));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: foe.instanceId, target0: mine.instanceId });
+  check('two permanents with one controller: nothing', t.P(0).deck.battlefield.some(c => c.instanceId === foe.instanceId) && t.P(0).deck.battlefield.some(c => c.instanceId === mine.instanceId));
+}
+
+section('Kalonian Twingrove: the token is as big as the number of Forests you control');
+{
+  const r = comp('Create a green Treefolk Warrior creature token with "This token\'s power and toughness are each equal to the number of Forests you control."');
+  check('supported', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  const t = base(); for (let i = 0; i < 3; i++) mk(t, 0, 'battlefield', SC(`Forest ${i}`, 'Basic Land — Forest')); mk(t, 0, 'battlefield', SC('Hill', 'Basic Land — Mountain')); mk(t, 1, 'battlefield', SC('Their Forest', 'Basic Land — Forest'));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const tok = t.P(0).deck.battlefield.find(c => c.token && /Treefolk/.test(definitionFor(t.game, c)?.typeLine || ''));
+  check('3/3 (my Forests only)', !!tok && effectivePower(tok, definitionFor(t.game, tok), t.game) === 3 && effectiveToughness(tok, definitionFor(t.game, tok), t.game) === 3, tok ? `${effectivePower(tok, definitionFor(t.game, tok), t.game)}` : 'no token');
+}
+section('Parley label and "then draws a card" (Rousing of Souls, Ambassador K\'Ehleyr)');
+{
+  const r = comp('Parley — Each player reveals the top card of their library. For each nonland card revealed this way, you create a 1/1 white Spirit creature token with flying.');
+  check('Rousing of Souls: the label is dropped, supported', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  const k = comp("Each player reveals the top card of their library, then draws a card. For each nonland card revealed this way, put a +1/+1 counter on Ambassador K\'Ehleyr.", 'Ambassador K\'Ehleyr');
+  check('K\'Ehleyr supported', k.supported && !k.unsupported.length, JSON.stringify(k.unsupported));
+  const t = base(); top(t, 0, [SC('Sp', 'Instant')]); top(t, 1, [SC('Hill', 'Land')]); const amb = mk(t, 0, 'battlefield', SC("Ambassador K'Ehleyr", 'Creature — Klingon', '', { p: 2, t: 3 })); const h0 = t.P(0).deck.hand.length, h1 = t.P(1).deck.hand.length;
+  applyEffects(t.game, t.P(0).playerId, k.effects, { sourceId: amb.instanceId });
+  check('one nonland: one counter on K\'Ehleyr; both drew', amb.counters?.['+1/+1'] === 1 && t.P(0).deck.hand.length === h0 + 1 && t.P(1).deck.hand.length === h1 + 1, JSON.stringify(amb.counters));
 }
 done();
