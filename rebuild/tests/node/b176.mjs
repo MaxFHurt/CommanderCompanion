@@ -1,0 +1,201 @@
+// Phase 14 batch 25 (agent A): popular by-hand cards. Each wording is played through the real engine.   node tests/node/b176.mjs
+// condition true and false (or with a known count) and checks the outcome.   node tests/node/b114.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(11);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard } from '../../src/engine/effects.js';
+import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
+import { castModes } from '../../src/game/casting.js';
+import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+import { cardFitsWords } from '../../src/engine/effects-catalog.js';
+import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b114-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const run = (t, text, bindings = {}, name) => { const r = comp(text, name); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, ...bindings }); return r; };
+const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
+const hand = t => t.P(0).deck.hand.length;
+import { triggerBindings } from '../../src/game/ops.js';
+const PID = t => t.P(0).playerId;
+const bf = (t, i) => t.P(i).deck.battlefield;
+const pw = (t, c) => effectivePower(c, t.game.cardDefinitions[c.definitionId], t.game);
+
+section('Rootha: greatest mana value among instant and sorcery spells cast this turn');
+{
+  const txt = "if you've cast an instant or sorcery spell this turn, create an X/X blue and red Elemental creature token with flying and haste, where X is the greatest mana value among instant and sorcery spells you've cast this turn.";
+  const r = comp(txt, 'Rootha, Mastering the Moment'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  const t = base(); const n0 = bf(t, 0).length;
+  t.P(0).counters = t.P(0).counters || {}; t.P(0).counters.castThisTurn = [{ typeLine: 'Creature — Bear', colors: [], manaValue: 6 }];
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null });
+  check('only a creature spell cast: no token', bf(t, 0).length === n0);
+  t.P(0).counters.castThisTurn = [{ typeLine: 'Creature — Bear', colors: [], manaValue: 6 }, { typeLine: 'Instant', colors: ['U'], manaValue: 2 }, { typeLine: 'Sorcery', colors: ['R'], manaValue: 4 }];
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null });
+  const tok = bf(t, 0).find(c => c.token);
+  check('instant 2 and sorcery 4 (creature 6 ignored): one 4/4 token', bf(t, 0).length === n0 + 1 && tok && pw(t, tok) === 4, `${bf(t, 0).length - n0} ${tok && pw(t, tok)}`);
+}
+
+section('Let the Galaxy Burn: X plus 2 to each creature that did not enter this turn');
+{
+  const r = comp("Let the Galaxy Burn deals X plus 2 damage to each creature that didn't enter this turn.", 'Let the Galaxy Burn'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  const t = base(); t.game.turnNumber = 5;
+  const old = mk(t, 0, 'battlefield', SC('Old Bear', 'Creature — Bear', '', { p: 2, t: 5 })), fresh = mk(t, 1, 'battlefield', SC('New Bear', 'Creature — Bear', '', { p: 2, t: 5 }));
+  old.enteredTurn = 3; fresh.enteredTurn = 5;
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, X: 1 });
+  check('X=1: the old creature takes 3, the one that entered this turn takes none', Number(old.damageMarked || 0) === 3 && Number(fresh.damageMarked || 0) === 0, `${old.damageMarked} ${fresh.damageMarked}`);
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, X: 0 });
+  check('X=0: 2 more damage (5 total, so it dies)', !bf(t, 0).includes(old) || Number(old.damageMarked || 0) >= 5, `${old.damageMarked}`);
+}
+
+section("Karametra's Blessing: the extra keywords only for an enchanted or enchantment creature");
+{
+  const txt = "Target creature gets +2/+2 until end of turn. If it's an enchanted creature or enchantment creature, it also gains hexproof and indestructible until end of turn.";
+  const r = comp(txt, "Karametra's Blessing"); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  const kw = (t, c, k) => hasKeyword(c, t.game.cardDefinitions[c.definitionId], k, t.game);
+  { const t = base(); const c = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+    applyEffects(t.game, PID(t), r.effects, { sourceId: null, target0: c.instanceId });
+    check('plain creature: +2/+2 only', pw(t, c) === 4 && !kw(t, c, 'hexproof') && !kw(t, c, 'indestructible')); }
+  { const t = base(); const c = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), a = mk(t, 1, 'battlefield', SC('Pacifism', 'Enchantment — Aura'));
+    a.attachedTo = c.instanceId;
+    applyEffects(t.game, PID(t), r.effects, { sourceId: null, target0: c.instanceId });
+    check('enchanted creature (any controller\'s Aura): hexproof and indestructible too', pw(t, c) === 4 && kw(t, c, 'hexproof') && kw(t, c, 'indestructible')); }
+  { const t = base(); const c = mk(t, 0, 'battlefield', SC('Nyx Bear', 'Enchantment Creature — Bear', '', { p: 2, t: 2 }));
+    applyEffects(t.game, PID(t), r.effects, { sourceId: null, target0: c.instanceId });
+    check('enchantment creature: hexproof and indestructible too', kw(t, c, 'hexproof') && kw(t, c, 'indestructible')); }
+  { const t = base(); const c = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), q = mk(t, 0, 'battlefield', SC('Rod', 'Artifact — Equipment'));
+    q.attachedTo = c.instanceId;
+    applyEffects(t.game, PID(t), r.effects, { sourceId: null, target0: c.instanceId });
+    check('an Equipment is not an Aura: no keywords', !kw(t, c, 'hexproof')); }
+}
+
+section("Phytotitan: back tapped at its OWNER's next upkeep");
+{
+  const r = comp("Return it to the battlefield tapped under its owner's control at the beginning of their next upkeep.", 'Phytotitan'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  const t = base(); t.game.turnNumber = 4;
+  const g = mk(t, 0, 'graveyard', SC('Phytotitan', 'Creature — Plant Elemental', '', { p: 7, t: 7 }));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: g.instanceId, eventCard: g.instanceId });
+  check('a delayed trigger is left, the card stays in the graveyard', (t.game.delayedTriggers || []).length === 1 && t.P(0).deck.graveyard.includes(g));
+  check('not at this turn\'s upkeep', queueTriggers(t.game, { type: 'upkeep', playerId: PID(t) }).length === 0);
+  check('not at the opponent\'s upkeep', queueTriggers(t.game, { type: 'upkeep', playerId: t.P(1).playerId }).length === 0);
+  t.game.turnNumber = 6;
+  const rows = queueTriggers(t.game, { type: 'upkeep', playerId: PID(t) });
+  check('its owner\'s next upkeep fires it', rows.length === 1, String(rows.length));
+  if (rows[0]) applyEffects(t.game, rows[0].controllerId, rows[0].compiled.effects, { sourceId: null });
+  check('it is back on the battlefield, tapped', bf(t, 0).includes(g) && !!g.tapped);
+}
+{ // stolen and killed: it goes back for the OWNER, at the owner's upkeep
+  const r = comp("Return it to the battlefield tapped under its owner's control at the beginning of their next upkeep.", 'Phytotitan');
+  const t = base(); t.game.turnNumber = 4;
+  const g = mk(t, 0, 'graveyard', SC('Phytotitan', 'Creature — Plant Elemental', '', { p: 7, t: 7 }));
+  applyEffects(t.game, t.P(1).playerId, r.effects, { sourceId: g.instanceId, eventCard: g.instanceId });
+  t.game.turnNumber = 5;
+  check('the thief\'s upkeep does not fire it', queueTriggers(t.game, { type: 'upkeep', playerId: t.P(1).playerId }).length === 0);
+  const rows = queueTriggers(t.game, { type: 'upkeep', playerId: PID(t) });
+  check('the owner\'s upkeep does', rows.length === 1, String(rows.length));
+}
+
+section('Slurrk: only if the creature that died had a +1/+1 counter');
+{
+  const txt = "if it had a +1/+1 counter on it, put a +1/+1 counter on each creature you control that has a +1/+1 counter on it.";
+  const r = comp(txt, 'Slurrk, All-Ingesting'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  for (const [had, label] of [[true, 'had a counter'], [false, 'had none']]) {
+    const t = base();
+    const dead = mk(t, 0, 'graveyard', SC('Dead', 'Creature — Ooze', '', { p: 1, t: 1 }));
+    const a = mk(t, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 1, t: 1 })), b = mk(t, 0, 'battlefield', SC('B', 'Creature — Bear', '', { p: 1, t: 1 })), o = mk(t, 1, 'battlefield', SC('O', 'Creature — Bear', '', { p: 1, t: 1 }));
+    a.counters = { '+1/+1': 1 }; o.counters = { '+1/+1': 1 };
+    applyEffects(t.game, PID(t), r.effects, { sourceId: null, eventCard: dead.instanceId, eventCounters: had ? { '+1/+1': 2 } : {} });
+    const n = c => Number(c.counters?.['+1/+1'] || 0);
+    if (had) check(`${label}: my creature with a counter gets one more, mine without and the opponent's do not`, n(a) === 2 && n(b) === 0 && n(o) === 1, `${n(a)} ${n(b)} ${n(o)}`);
+    else check(`${label}: nothing changes`, n(a) === 1 && n(b) === 0 && n(o) === 1, `${n(a)} ${n(b)} ${n(o)}`);
+  }
+  // end to end: the engine's own death event
+  const t = base();
+  const s = mk(t, 0, 'battlefield', SC('Slurrk, All-Ingesting', 'Legendary Creature — Ooze', 'Whenever Slurrk or another creature you control dies, if it had a +1/+1 counter on it, put a +1/+1 counter on each creature you control that has a +1/+1 counter on it.', { p: 3, t: 3 }));
+  const v = mk(t, 0, 'battlefield', SC('Victim', 'Creature — Bear', '', { p: 1, t: 1 }));
+  s.counters = { '+1/+1': 1 }; v.counters = { '+1/+1': 1 };
+  const rows = [];
+  moveCard(t.game, v.instanceId, 'graveyard', { onEvent: e => rows.push(...queueTriggers(t.game, e)) });
+  check('Slurrk triggers when a creature with a counter dies', rows.length === 1, String(rows.length));
+  if (rows[0]) { applyEffects(t.game, rows[0].controllerId, rows[0].compiled.effects, { ...triggerBindings(t.game, rows[0]), sourceId: s.instanceId }); check('and Slurrk gets the counter', Number(s.counters['+1/+1']) === 2, JSON.stringify(s.counters)); }
+}
+
+section("Denry Klin: the creature that entered gets the same counters");
+{
+  const txt = "if Denry Klin has counters on it, put the same number of each kind of counter on that creature.";
+  const r = comp(txt, 'Denry Klin, Editor in Chief'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  const wrong = comp(txt, 'Other Card'); check('another card\'s name is not read', !wrong.supported);
+  const t = base(); const d = mk(t, 0, 'battlefield', SC('Denry Klin, Editor in Chief', 'Legendary Creature — Cat Advisor', '', { p: 2, t: 2 })), n = mk(t, 0, 'battlefield', SC('Newcomer', 'Creature — Bear', '', { p: 1, t: 1 }));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: d.instanceId, eventCard: n.instanceId });
+  check('no counters on Denry: nothing is copied', !Object.values(n.counters || {}).some(x => x > 0));
+  d.counters = { '+1/+1': 2, 'first strike': 1 };
+  applyEffects(t.game, PID(t), r.effects, { sourceId: d.instanceId, eventCard: n.instanceId });
+  check('Denry has a +1/+1 counter ×2 and a first strike counter: the same go on the new creature', n.counters?.['+1/+1'] === 2 && n.counters?.['first strike'] === 1 && d.counters['+1/+1'] === 2, JSON.stringify(n.counters));
+}
+
+section('Aetherwind Basker: {E} for each creature you control');
+{
+  const r = comp('You get {E} for each creature you control.', 'Aetherwind Basker'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  const t = base(); mk(t, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 1, t: 1 })); mk(t, 0, 'battlefield', SC('B', 'Creature — Bear', '', { p: 1, t: 1 })); mk(t, 1, 'battlefield', SC('C', 'Creature — Bear', '', { p: 1, t: 1 })); mk(t, 0, 'battlefield', SC('Rock', 'Artifact'));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null });
+  check('two of my creatures: 2 energy (not the opponent\'s, not the artifact)', Number(t.P(0).counters?.energy || 0) === 2, String(t.P(0).counters?.energy));
+  check('"for each X" with no plural stays exact: a plural word is left alone', !comp('You get {E} for each creatures you control.').supported);
+}
+
+section('Vrondiss: the creature deals damage to itself (own name only)');
+{
+  const r = comp('Have Vrondiss deal 1 damage to itself.', 'Vrondiss, Rage of Ancients'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  const t = base(); const v = mk(t, 0, 'battlefield', SC('Vrondiss', 'Creature — Dragon', '', { p: 5, t: 5 })), o = mk(t, 1, 'battlefield', SC('Other', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: v.instanceId });
+  check('Vrondiss has 1 damage, the other creature none', Number(v.damageMarked || 0) === 1 && Number(o.damageMarked || 0) === 0);
+  check('another card\'s name is not read', !comp('Have Vrondiss deal 1 damage to itself.', 'Somebody Else').supported);
+}
+
+section('Haze Frog: other creatures deal no combat damage this turn');
+{
+  const r = comp('Prevent all combat damage that other creatures would deal this turn.', 'Haze Frog'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  const t = base(); const f = mk(t, 0, 'battlefield', SC('Haze Frog', 'Creature — Frog', '', { p: 3, t: 3 }));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: f.instanceId });
+  const pv = t.game.combatPrevention || [];
+  check('a prevention for every creature except the Frog is recorded for this turn', pv.length === 1 && pv[0].scope === 'not-card' && pv[0].cardId === f.instanceId && pv[0].turn === t.game.turnNumber);
+}
+
+section('Ich-Tekik: a counter on itself and one on each Golem');
+{
+  const txt = 'Put a +1/+1 counter on Ich-Tekik and a +1/+1 counter on each Golem you control.';
+  const r = comp(txt, 'Ich-Tekik, Salvage Splicer'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  const t = base(); const i = mk(t, 0, 'battlefield', SC('Ich-Tekik', 'Legendary Creature — Phyrexian Human', '', { p: 2, t: 2 })), g = mk(t, 0, 'battlefield', SC('Golem', 'Token Artifact Creature — Phyrexian Golem', '', { p: 3, t: 3 })), x = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), og = mk(t, 1, 'battlefield', SC('Their Golem', 'Artifact Creature — Golem', '', { p: 3, t: 3 }));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: i.instanceId });
+  const n = c => Number(c.counters?.['+1/+1'] || 0);
+  check('Ich-Tekik 1, my Golem 1, my Bear 0, their Golem 0', n(i) === 1 && n(g) === 1 && n(x) === 0 && n(og) === 0, `${n(i)} ${n(g)} ${n(x)} ${n(og)}`);
+  check('another card\'s name is not read', !comp(txt, 'Somebody Else').supported);
+}
+
+section('Mutalith Vortex Beast: a coin for each opponent');
+{
+  const r = comp('Flip a coin for each opponent you have. For each flip you win, draw a card. For each flip you lose, this creature deals 3 damage to that player.', 'Mutalith Vortex Beast'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  let drew = 0, hit = 0, both = 0;
+  for (let k = 0; k < 40; k++) {
+    const t = base(); t.game.players.push(JSON.parse(JSON.stringify(t.game.players[1]))); t.game.players[2].playerId = 'third'; // a third player
+    const h0 = hand(t), l1 = t.P(1).life, l2 = t.game.players[2].life; const src = mk(t, 0, 'battlefield', SC('Mutalith', 'Creature — Mutant Beast', '', { p: 6, t: 6 }));
+    applyEffects(t.game, PID(t), r.effects, { sourceId: src.instanceId });
+    const won = hand(t) - h0, lost1 = l1 - t.P(1).life, lost2 = l2 - t.game.players[2].life;
+    const lostN = (lost1 ? 1 : 0) + (lost2 ? 1 : 0);
+    if (won + lostN !== 2 || ![0, 3].includes(lost1) || ![0, 3].includes(lost2)) { check('each opponent: one flip, a win draws, a loss is 3 to THAT opponent', false, `${won} ${lost1} ${lost2}`); break; }
+    drew += won; hit += lostN; if (won && lostN) both++;
+    if (k === 39) check('over 40 games every flip drew or hurt, both outcomes happened', drew > 0 && hit > 0 && both > 0, `${drew} ${hit} ${both}`);
+  }
+}
+
+done();
