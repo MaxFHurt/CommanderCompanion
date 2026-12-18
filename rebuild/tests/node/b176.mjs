@@ -8,7 +8,7 @@ import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
 import { castModes } from '../../src/game/casting.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
-import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
+import { effectivePower, effectiveToughness, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -29,12 +29,13 @@ const run = (t, text, bindings = {}, name) => { const r = comp(text, name); appl
 const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
 const hand = t => t.P(0).deck.hand.length;
 import { triggerBindings } from '../../src/game/ops.js';
+import { withOverlay } from '../../src/engine/overlay.js';
 import { pruneWhileTapped } from '../../src/engine/combat.js';
 import { validateBlock } from '../../src/engine/rules.js';
 import { powerBlockedB116A } from '../../src/engine/effects-b116A.js';
 const PID = t => t.P(0).playerId;
 const bf = (t, i) => t.P(i).deck.battlefield;
-const pw = (t, c) => effectivePower(c, t.game.cardDefinitions[c.definitionId], t.game);
+const pw = (t, c) => effectivePower(c, withOverlay(c, t.game.cardDefinitions[c.definitionId]), t.game);
 
 section('Rootha: greatest mana value among instant and sorcery spells cast this turn');
 {
@@ -211,6 +212,23 @@ section('Wisecrack / Asmoranomardicadaistinaculdacar: the creature damages itsel
   const t = base(); const c = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 9, t: 7 }));
   applyEffects(t.game, PID(t), r2.effects, { sourceId: null, [r2.requirements[0].bind]: c.instanceId });
   check('6 damage to itself (not its power 9)', Number(c.damageMarked || 0) === 6, String(c.damageMarked));
+}
+
+section('Belligerent Yearling / Eldrazi Mimic: base power (and toughness) become that creature\'s');
+{
+  const r = comp("Have this creature's base power become equal to that creature's power until end of turn.", 'Belligerent Yearling'); check('Yearling compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  const r2 = comp("Have this creature's base power and toughness become equal to that creature's power and toughness until end of turn.", 'Eldrazi Mimic'); check('Mimic compiles', r2.supported && !r2.unsupported.length, JSON.stringify(r2));
+  const t = base(); const y = mk(t, 0, 'battlefield', SC('Yearling', 'Creature — Dinosaur', '', { p: 2, t: 2 })), d = mk(t, 0, 'battlefield', SC('Rex', 'Creature — Dinosaur', '', { p: 5, t: 4 })); y.counters = { '+1/+1': 1 }; d.counters = { '+1/+1': 1 };
+  const tou = c => effectiveToughness(c, withOverlay(c, t.game.cardDefinitions[c.definitionId]), t.game);
+  applyEffects(t.game, PID(t), r.effects, { sourceId: y.instanceId, eventCard: d.instanceId });
+  check('Yearling: base power 6 (Rex with its counter) + its own counter = 7; toughness untouched (2+1)', pw(t, y) === 7 && tou(y) === 3, `${pw(t, y)}/${tou(y)}`);
+  const t2 = base(); const m = mk(t2, 0, 'battlefield', SC('Mimic', 'Creature — Eldrazi', '', { p: 1, t: 1 })), c = mk(t2, 0, 'battlefield', SC('Big', 'Creature — Eldrazi', '', { p: 6, t: 7 }));
+  applyEffects(t2.game, PID(t2), r2.effects, { sourceId: m.instanceId, eventCard: c.instanceId });
+  check('Mimic: 6/7', pw(t2, m) === 6 && effectiveToughness(m, withOverlay(m, t2.game.cardDefinitions[m.definitionId]), t2.game) === 7);
+  moveCard(t2.game, c.instanceId, 'graveyard', {});
+  const t3 = base(); const m3 = mk(t3, 0, 'battlefield', SC('Mimic', 'Creature — Eldrazi', '', { p: 1, t: 1 }));
+  applyEffects(t3.game, PID(t3), r2.effects, { sourceId: m3.instanceId, eventCard: 'gone' });
+  check('the creature that entered is gone: no change', pw(t3, m3) === 1);
 }
 
 section('Aetherwind Basker: {E} for each creature you control');
