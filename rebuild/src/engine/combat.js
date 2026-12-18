@@ -190,9 +190,22 @@ function restoreControlWhileInner(game) {
   }
   game.controlWhile = keep;
 }
+// b135A: temporary effects tagged { whileSource, whileController } ("can't attack or block for as long as you control this creature", Extraction Specialist, Possession Engine) end when that source leaves or changes controller.
+function pruneWhileSourceB135A(game) {
+  const rows = (game?.players || []).flatMap(p => (p.deck?.battlefield || []).map(c => ({ c, owner: p.playerId })));
+  for (const { c } of rows) {
+    if (!(c.temporaryEffects || []).some(e => e?.whileSource)) continue;
+    c.temporaryEffects = c.temporaryEffects.filter(e => {
+      if (!e?.whileSource) return true;
+      const s = rows.find(x => x.c.instanceId === e.whileSource);
+      return !!s && (!e.whileController || (s.c.controllerId || s.owner) === e.whileController);
+    });
+  }
+}
 /** "… for as long as ~ remains tapped" (build 110): effects registered in game.whileTapped end when their source untaps or leaves. */
 export function pruneWhileTapped(game) {
   restoreControlWhile(game);
+  pruneWhileSourceB135A(game);
   const regs = game?.whileTapped;
   if (!regs?.length) return;
   const keep = [];

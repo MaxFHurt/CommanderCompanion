@@ -14,6 +14,7 @@
 //  - "Each other Hero you control gets +X/+X until end of turn, where X is Captain America's toughness." (Captain America, Wings of Freedom)
 //  - "Target creature deals 6 damage to itself." (Asmoranomardicadaistinaculdacar); "Target creature deals damage equal to its power to itself. If that creature is attacking, SELF deals 2 damage to that creature's controller." (Wisecrack)
 //  - "Have this creature's base power (and toughness) become equal to that creature's power (and toughness) until end of turn." (Belligerent Yearling, Eldrazi Mimic)
+//  - "Target creature gets +2/+2 until end of turn. If it's a Human, instead it gets +3/+3 and gains indestructible until end of turn." (Flare of Faith)
 //  - "Flip a coin for each opponent you have. For each flip you win, draw a card. For each flip you lose, SELF deals 3 damage to that player." (Mutalith Vortex Beast)
 //  - "If SELF has counters on it, put the same number of each kind of counter on that creature." (Denry Klin)
 import { locateCardInGame, definitionFor } from './effects.js';
@@ -141,6 +142,22 @@ export function wholeB135A(text, compileFn) {
     if (!ok(r) || tg.length !== 1 || r.requirements.length !== 1 || r.effects.length !== 1 || r.effects[0].bind !== tg[0].bind) return null;
     return { effects: [...r.effects, { kind: 'combat-restriction', bind: tg[0].bind, restriction: `b116A-power-le:${m[2]}`, expires: 'cleanup' }], requirements: r.requirements, unsupported: [], supported: true };
   }
+  // Flare of Faith: a Human gets the bigger bonus INSTEAD of the smaller one (never both).
+  if (compileFn && (m = s.match(/^target creature gets ([+\-]\d+\/[+\-]\d+) until end of turn\. if it'?s an? ([A-Za-z]+), instead it gets ([+\-]\d+\/[+\-]\d+) and gains ([a-z ]+) until end of turn\.?$/i)) && TYPES135.has(m[2].toLowerCase()) && KW.has(m[4].toLowerCase())) {
+    const base = compileFn(`Target creature gets ${m[1]} until end of turn.`, {}), big = compileFn(`Target creature gets ${m[3]} and gains ${m[4]} until end of turn.`, {});
+    const no = compileFn(`If it's not a ${cap(m[2])}, draw a card.`, {});
+    if (!ok(base) || base.effects.length !== 1 || base.effects[0].kind !== 'pump' || base.requirements.length !== 1 || base.requirements[0].kind !== 'target') return null;
+    if (!ok(big) || big.effects.length !== 2 || big.effects[0].kind !== 'pump' || big.effects[1].kind !== 'grant-keyword' || big.requirements.length !== 1) return null;
+    if (!ok(no) || no.effects[0].kind !== 'condition' || no.effects[0].test !== 'b113-ref-is' || !no.effects[0].not) return null;
+    const bind = base.requirements[0].bind;
+    return { effects: [{ ...no.effects[0], bind, skip: 1 }, base.effects[0], { ...no.effects[0], bind, not: false, skip: 2 }, { ...big.effects[0], bind }, { ...big.effects[1], bind }], requirements: base.requirements, unsupported: [], supported: true };
+  }
+  // Extraction Specialist: the creature brought back can't attack or block while this creature is controlled.
+  if (compileFn && (m = s.match(/^(return target creature card with mana value \d+ or less from your graveyard to the battlefield)\. that creature can'?t attack or block for as long as you control (this creature|[A-Z][^.]*?)\.?$/i))) {
+    const r = compileFn(`${cap(m[1])}.`, {});
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'return-from-graveyard' || r.effects[0].to !== 'battlefield' || r.effects[0].tapped || r.requirements.length !== 1) return null;
+    return { effects: [r.effects[0], { kind: 'b135A-restrict-while', bind: r.effects[0].bind }], requirements: r.requirements, unsupported: [], supported: true };
+  }
   // Possession Engine: the creature taken can't attack or block while the control lasts (the same condition as the control).
   if (compileFn && (m = s.match(/^(gain control of target creature an opponent controls for as long as you control (this (?:Vehicle|artifact|creature|permanent)|[A-Z][^.]*?))\. that creature can'?t attack or block for as long as you control \2\.?$/i))) {
     const r = compileFn(`${m[1]}.`, {});
@@ -198,7 +215,7 @@ export function applyB135A(game, controllerId, effect, bindings, notes, emit, ap
     case 'b135A-restrict-while': {
       const tgt = locateCardInGame(game, bindings[effect.bind]), src = locateCardInGame(game, bindings.sourceId);
       if (!tgt || tgt.zone !== 'battlefield' || !src || src.zone !== 'battlefield') { notes.push('The creature is not restricted.'); return true; }
-      tgt.card.temporaryEffects = [...(tgt.card.temporaryEffects || []), { kind: 'combat-restriction', restriction: 'cant-attack-or-block', expires: 'while-source', whileSource: src.card.instanceId }];
+      tgt.card.temporaryEffects = [...(tgt.card.temporaryEffects || []), { kind: 'combat-restriction', restriction: 'cant-attack-or-block', expires: 'while-source', whileSource: src.card.instanceId, whileController: controllerId }];
       notes.push(`${definitionFor(game, tgt.card)?.name || 'The creature'} can't attack or block for as long as you control ${definitionFor(game, src.card)?.name || 'the source'}.`);
       return true;
     }

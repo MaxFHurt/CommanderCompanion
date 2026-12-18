@@ -231,6 +231,34 @@ section('Belligerent Yearling / Eldrazi Mimic: base power (and toughness) become
   check('the creature that entered is gone: no change', pw(t3, m3) === 1);
 }
 
+section('Extraction Specialist: the creature brought back can\'t attack or block while this creature is controlled');
+{
+  const txt = "Return target creature card with mana value 2 or less from your graveyard to the battlefield. That creature can't attack or block for as long as you control this creature.";
+  const r = comp(txt, 'Extraction Specialist'); check('compiles', r.supported && !r.unsupported.length && r.requirements.length === 1, JSON.stringify(r));
+  const t = base(); const spec = mk(t, 0, 'battlefield', SC('Extraction Specialist', 'Creature — Human Rogue', '', { p: 2, t: 2 })), dead = mk(t, 0, 'graveyard', SC('Cheap', 'Creature — Bear', '', { p: 2, t: 2 })), atk = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: spec.instanceId, [r.requirements[0].bind]: dead.instanceId });
+  const def = c => t.game.cardDefinitions[c.definitionId];
+  const canBlock = () => validateBlock({ blocker: dead, definition: def(dead), attackerDefinition: def(atk), attacker: atk, game: t.game }).legal;
+  check('it is back on the battlefield and can\'t block', bf(t, 0).includes(dead) && !canBlock());
+  pruneWhileTapped(t.game);
+  check('still restricted while Extraction Specialist stays', !canBlock());
+  moveCard(t.game, spec.instanceId, 'graveyard', {});
+  pruneWhileTapped(t.game);
+  check('Specialist gone: it can block again, and stays on the battlefield', canBlock() && bf(t, 0).includes(dead));
+}
+
+section('Flare of Faith: a Human gets the bigger bonus INSTEAD');
+{
+  const r = comp("Target creature gets +2/+2 until end of turn. If it's a Human, instead it gets +3/+3 and gains indestructible until end of turn.", 'Flare of Faith'); check('compiles', r.supported && !r.unsupported.length && r.requirements.length === 1, JSON.stringify(r));
+  const kw = (t, c, k) => hasKeyword(c, t.game.cardDefinitions[c.definitionId], k, t.game);
+  { const t = base(); const c = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+    applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: c.instanceId });
+    check('a Bear: +2/+2 only (4/4), no indestructible', pw(t, c) === 4 && !kw(t, c, 'indestructible'), String(pw(t, c))); }
+  { const t = base(); const c = mk(t, 0, 'battlefield', SC('Cleric', 'Creature — Human Cleric', '', { p: 2, t: 2 }));
+    applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: c.instanceId });
+    check('a Human: +3/+3 (5/5, not 7/7) and indestructible', pw(t, c) === 5 && kw(t, c, 'indestructible'), String(pw(t, c))); }
+}
+
 section('Aetherwind Basker: {E} for each creature you control');
 {
   const r = comp('You get {E} for each creature you control.', 'Aetherwind Basker'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
