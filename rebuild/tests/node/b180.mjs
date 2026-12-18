@@ -177,4 +177,136 @@ section('Increasing Savagery: ten counters when cast from a graveyard');
   check('cast from the graveyard: ten counters', go('graveyard') === 10, String(go('graveyard')));
 }
 
+section('Batch 26 part 2: Ich-Tekik, Arcbound Overseer, Shaile');
+{
+  const r = comp('Put a +1/+1 counter on Ich-Tekik and a +1/+1 counter on each Golem you control.', 'Ich-Tekik, Salvage Splicer');
+  check('Ich-Tekik compiles', r.supported && r.effects.length === 2, JSON.stringify(r));
+  const t = base(), me = hero(t, 0, 'Ich-Tekik, Salvage Splicer'), g = mk(t, 0, 'battlefield', SC('Golem', 'Token Artifact Creature — Phyrexian Golem', '', { p: 3, t: 3 })), b = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), og = mk(t, 1, 'battlefield', SC('Foe Golem', 'Artifact Creature — Golem', '', { p: 3, t: 3 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me.instanceId });
+  check('Ich-Tekik and your Golem get one each; a Bear and the opponent\'s Golem none', cnt(me) === 1 && cnt(g) === 1 && cnt(b) === 0 && cnt(og) === 0, `${cnt(me)} ${cnt(g)} ${cnt(b)} ${cnt(og)}`);
+  check('a counter on a different named permanent stays by hand', !comp('Put a +1/+1 counter on Someone Else and a +1/+1 counter on each Golem you control.', 'Ich-Tekik').supported);
+}
+{
+  const r = comp('Put a +1/+1 counter on each creature you control with modular.');
+  const t = base(), m1 = mk(t, 0, 'battlefield', SC('Modular Bot', 'Artifact Creature — Construct', 'Modular 1', { p: 1, t: 1, keywords: ['Modular'] })), m2 = mk(t, 1, 'battlefield', SC('Foe Modular', 'Artifact Creature — Construct', 'Modular 1', { p: 1, t: 1, keywords: ['Modular'] })), b = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('Arcbound Overseer: only your creatures with modular', cnt(m1) === 1 && cnt(m2) === 0 && cnt(b) === 0, `${cnt(m1)} ${cnt(m2)} ${cnt(b)}`);
+}
+{
+  const r = comp('Put a +1/+1 counter on each creature that entered the battlefield under your control this turn.');
+  check('Shaile compiles', r.supported, JSON.stringify(r));
+  const t = base(), old = hero(t, 0, 'Old'), fresh = hero(t, 0, 'Fresh'), foe = hero(t, 1, 'Foe');
+  t.game.turnTally = null;
+  for (const c of [fresh, foe]) { const own = c === fresh ? t.P(0) : t.P(1); own.deck.battlefield.splice(own.deck.battlefield.indexOf(c), 1); own.deck.hand.push(c); moveCard(t.game, c.instanceId, 'battlefield', { controllerId: own.playerId, onEvent: e => queueTriggers(t.game, e) }); }
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('Shaile: only the creature that entered under your control this turn', cnt(fresh) === 1 && cnt(old) === 0 && cnt(foe) === 0, `${cnt(fresh)} ${cnt(old)} ${cnt(foe)}`);
+}
+
+section('Batch 26 part 2: Gather the Townsfolk, The Final Days');
+{
+  const txt = 'Create two 1/1 white Human creature tokens. Fateful hour — If you have 5 or less life, create five of those tokens instead.';
+  const r = comp(txt);
+  const go = life => { const t = base(); t.P(0).life = life; const n = t.P(0).deck.battlefield.length; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null }); return t.P(0).deck.battlefield.length - n; };
+  check('Gather the Townsfolk: 6 life: two tokens', go(6) === 2, String(go(6)));
+  check('5 life: five tokens', go(5) === 5, String(go(5)));
+  check('1 life: five tokens', go(1) === 5);
+  const f = comp('Create two tapped 2/2 black Horror creature tokens. If this spell was cast from a graveyard, instead create X of those tokens, where X is the number of creature cards in your graveyard.');
+  check('The Final Days compiles', f.supported, JSON.stringify(f));
+  const run2 = from => { const t = base(); for (let i = 0; i < 3; i++) mk(t, 0, 'graveyard', SC('Dead' + i, 'Creature — Bear', '', { p: 1, t: 1 })); t.game.__resolvingFull = { kind: 'spell', card: { instanceId: 'sc' }, fromZone: from }; const n = t.P(0).deck.battlefield.length; applyEffects(t.game, t.P(0).playerId, f.effects, { sourceId: 'sc' }); return t.P(0).deck.battlefield.length - n; };
+  check('from hand: two tokens', run2('hand') === 2, String(run2('hand')));
+  check('from the graveyard: one per creature card in the graveyard (3)', run2('graveyard') === 3, String(run2('graveyard')));
+}
+
+section('Batch 26 part 2: Malanthrope / Grey Host Reinforcements');
+{
+  const r = comp("Exile target player's graveyard. Put a +1/+1 counter on this creature for each creature card exiled this way.", 'Malanthrope');
+  check('compiles with a player choice', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'player', JSON.stringify(r));
+  const t = base(), me = hero(t, 0, 'Malanthrope');
+  mk(t, 1, 'graveyard', SC('A', 'Creature — Bear', '', { p: 1, t: 1 })); mk(t, 1, 'graveyard', SC('B', 'Creature — Bear', '', { p: 1, t: 1 })); mk(t, 1, 'graveyard', SC('Spell', 'Sorcery')); mk(t, 0, 'graveyard', SC('Mine', 'Creature — Bear', '', { p: 1, t: 1 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me.instanceId, [r.requirements[0].bind]: t.P(1).playerId });
+  check('their graveyard is exiled; two creature cards: two counters', t.P(1).deck.graveyard.length === 0 && cnt(me) === 2, `${t.P(1).deck.graveyard.length} ${cnt(me)}`);
+  check('your own graveyard is untouched', t.P(0).deck.graveyard.length === 1);
+  check('a counter on a target creature stays by hand', !comp("Exile target player's graveyard. Put a +1/+1 counter on target creature for each creature card exiled this way.").supported);
+  check('Grey Host wording reads', comp("Exile target player's graveyard. Put a number of +1/+1 counters on this creature equal to the number of creature cards exiled this way.").supported);
+}
+
+section('Batch 26 part 2: Hansk (Walker tokens)');
+{
+  const r = comp('target opponent creates three Walker tokens.');
+  const t = base(), n = t.P(1).deck.battlefield.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: t.P(1).playerId });
+  const w = t.P(1).deck.battlefield.filter(c => definitionFor(t.game, c)?.name === 'Walker');
+  check('the opponent gets three 2/2 Zombie Walker tokens', w.length === 3 && t.P(1).deck.battlefield.length === n + 3 && /Zombie/.test(definitionFor(t.game, w[0]).typeLine) && String(definitionFor(t.game, w[0]).power) === '2', JSON.stringify(w.map(c => definitionFor(t.game, c)?.name)));
+  check('you get nothing', t.P(0).deck.battlefield.every(c => definitionFor(t.game, c)?.name !== 'Walker'));
+}
+
+section('Batch 26 part 2: Tallyman of Nurgle, Savage Punch, Wisecrack, Reaper of Sheoldred');
+{
+  const txt = 'you draw a card and you lose 1 life. If seven or more creatures died this turn, instead you draw seven cards and you lose 7 life.';
+  const r = comp(txt, 'Tallyman of Nurgle');
+  check('Tallyman compiles', r.supported, JSON.stringify(r));
+  const go = died => { const t = base(); for (let i = 0; i < 12; i++) mk(t, 0, 'library', SC('L' + i, 'Sorcery')); t.game.creaturesDied = { turn: t.game.turnNumber, n: died }; const h = t.P(0).deck.hand.length, l = t.P(0).life; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null }); return [t.P(0).deck.hand.length - h, l - t.P(0).life]; };
+  check('3 died: one card, 1 life', JSON.stringify(go(3)) === '[1,1]', JSON.stringify(go(3)));
+  check('7 died: seven cards, 7 life', JSON.stringify(go(7)) === '[7,7]', JSON.stringify(go(7)));
+}
+{
+  const r = comp("Target creature you control fights target creature you don't control. Ferocious — The creature you control gets +2/+2 until end of turn before it fights if you control a creature with power 4 or greater.", 'Savage Punch');
+  check('Savage Punch compiles with two targets', r.supported && r.requirements.length === 2, JSON.stringify(r));
+  const go = big => { const t = base(), mine = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: big ? 4 : 2, t: 2 })), foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Bear', '', { p: 2, t: 9 })); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: mine.instanceId, [r.requirements[1].bind]: foe.instanceId }); return Number(foe.damageMarked || 0); };
+  check('no power-4 creature: no pump (2 damage)', go(false) === 2, String(go(false)));
+  check('ferocious: +2 power before fighting (6 damage)', go(true) === 6, String(go(true)));
+}
+{
+  const txt = "Target creature deals damage equal to its power to itself. If that creature is attacking, Wisecrack deals 2 damage to that creature's controller.";
+  const r = comp(txt, 'Wisecrack');
+  check('Wisecrack compiles', r.supported && r.requirements.length === 1, JSON.stringify(r));
+  const go = (attacking, toughness) => { const t = base(), c = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Bear', '', { p: 3, t: toughness })); if (attacking) { c.attacking = true; t.game.combatState = { attackers: [{ instanceId: c.instanceId, defenderId: t.P(0).playerId }] }; } const life = t.P(1).life; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: c.instanceId, onEvent: e => queueTriggers(t.game, e) }); return [Number(c.damageMarked || 0), life - t.P(1).life, t.P(1).deck.battlefield.some(x => x.instanceId === c.instanceId)]; };
+  check('not attacking: only its own damage, no damage to its controller', JSON.stringify(go(false, 9)) === '[3,0,true]', JSON.stringify(go(false, 9)));
+  check('attacking and survives: its controller takes 2', JSON.stringify(go(true, 9)) === '[3,2,true]', JSON.stringify(go(true, 9)));
+  const dies = go(true, 3);
+  check('attacking but destroyed by its own damage: no damage to its controller', dies[1] === 0, JSON.stringify(dies));
+}
+{
+  const r = comp("that source's controller gets a poison counter.", 'Reaper of Sheoldred');
+  check('Reaper compiles', r.supported, JSON.stringify(r));
+  const txt = "Whenever a source deals damage to this creature, that source's controller gets a poison counter.";
+  const t = base(), reaper = mk(t, 0, 'battlefield', SC('Reaper of Sheoldred', 'Creature — Phyrexian Horror', txt, { p: 3, t: 5 })), foeBear = mk(t, 1, 'battlefield', SC('Foe Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const dmg = comp('Test Card deals 2 damage to target creature.');
+  applyEffects(t.game, t.P(1).playerId, dmg.effects, { sourceId: foeBear.instanceId, [dmg.requirements[0].bind]: reaper.instanceId, onEvent: e => queueTriggers(t.game, e) });
+  const tr = pending(t, reaper.instanceId);
+  check('triggers once', tr.length === 1, String(tr.length));
+  if (tr[0]) applyEffects(t.game, t.P(0).playerId, r.effects, triggerBindings(t.game, tr[0]));
+  check('the damage source\'s controller (not the Reaper\'s) gets the poison counter', Number(t.P(1).poison || 0) === 1 && !Number(t.P(0).poison || 0), `${t.P(1).poison} ${t.P(0).poison}`);
+}
+
+section('Batch 26 part 3: Brood Birthing, Deliver from Chaos, Dispersal Shield');
+{
+  const r = comp('If you control an Eldrazi Spawn, create three 0/1 colorless Eldrazi Spawn creature tokens. They have "Sacrifice this token: Add {C}." Otherwise, create one of those tokens.');
+  check('Brood Birthing compiles', r.supported, JSON.stringify(r));
+  const go = has => { const t = base(); if (has) mk(t, 0, 'battlefield', SC('Spawn', 'Token Creature — Eldrazi Spawn', '', { p: 0, t: 1 })); const n = t.P(0).deck.battlefield.length; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null }); return t.P(0).deck.battlefield.length - n; };
+  check('no Spawn: one token', go(false) === 1, String(go(false)));
+  check('with a Spawn: three tokens', go(true) === 3, String(go(true)));
+}
+{
+  const r = comp("Exile target artifact or creature. Create X 1/1 colorless Borg artifact creature tokens, where X is that permanent's mana value.", 'Deliver from Chaos');
+  check('Deliver from Chaos compiles with one target', r.supported && r.requirements.length === 1, JSON.stringify(r));
+  const t = base(), foe = mk(t, 1, 'battlefield', SC('Big Foe', 'Creature — Giant', '', { p: 5, t: 5, cmc: 5 })), n = t.P(0).deck.battlefield.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: foe.instanceId });
+  check('the target is exiled and you get five Borg tokens', t.P(1).deck.exile?.some(c => c.instanceId === foe.instanceId) && t.P(0).deck.battlefield.filter(c => definitionFor(t.game, c)?.name === 'Borg').length === 5 && t.P(0).deck.battlefield.length === n + 5, `${t.P(0).deck.battlefield.length - n}`);
+}
+{
+  const r = comp('Counter target spell if its mana value is less than or equal to the greatest mana value among permanents you control.', 'Dispersal Shield');
+  check('Dispersal Shield compiles with a spell target', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'stack-target', JSON.stringify(r));
+  const go = (spellMv, bestMv) => {
+    const t = base(); mk(t, 0, 'battlefield', SC('Big', 'Creature — Giant', '', { p: 1, t: 1, cmc: bestMv }));
+    const c = mk(t, 1, 'hand', SC('Spell', 'Sorcery', '', { cmc: spellMv })); t.P(1).deck.hand.splice(t.P(1).deck.hand.indexOf(c), 1);
+    const obj = { id: 'st1', kind: 'spell', card: c, controllerId: t.P(1).playerId, label: 'Spell' }; t.game.stack = [obj];
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: 'st1' });
+    return t.game.stack.length === 0;
+  };
+  check('MV 3 vs greatest 5: countered', go(3, 5) === true);
+  check('MV 5 vs greatest 5: countered', go(5, 5) === true);
+  check('MV 6 vs greatest 5: not countered', go(6, 5) === false);
+}
+
 done();
