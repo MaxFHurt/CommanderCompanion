@@ -94,6 +94,14 @@ function fits(w, ev, controllerId, game) {
     const t = ev.targetId && locateCardInGame(game, ev.targetId);
     return !!t && /\bPlaneswalker\b/.test(String(game.cardDefinitions?.[t.card.definitionId]?.typeLine || '')) && ev.controllerId === controllerId && Number(ev.amount || 0) > 0 && (w.maxPower == null || Number(ev.power) <= w.maxPower);
   }
+  if (w.ev === 'b139A-deals') {   // b139A: Niko Aris "whenever that creature deals damage this turn" (any damage, to anything; the creature is the event's source)
+    return ['damage-permanent', 'combat-damage-creature', 'combat-damage-player', 'damage-player'].includes(ev?.type) && !!w.cardId && ev.sourceId === w.cardId && Number(ev.amount || 0) > 0;
+  }
+  if (w.ev === 'b139A-dealt') {   // b139A: Green Dragon "whenever a creature an opponent controls is dealt damage" (combat or not; the damaged creature is the event's targetId)
+    if (!['damage-permanent', 'combat-damage-creature'].includes(ev?.type) || !(Number(ev.amount || 0) > 0) || !ev.targetId) return false;
+    const hit = locateCardInGame(game, ev.targetId);
+    return !!hit && hit.zone === 'battlefield' && creatureLine(game.cardDefinitions?.[hit.card.definitionId]?.typeLine) && (hit.card.controllerId || hit.player.playerId) !== controllerId;
+  }
   if (ev?.type !== w.ev) return false;
   switch (w.ev) {
     case 'dies':

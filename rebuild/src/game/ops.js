@@ -35,7 +35,7 @@ import { targetRequirementsFromText } from './guided.js';
 import { adjustGeneric, additionalCost, choosePowerRows, controlsACommander, delveCards, extraCosts, faceDownDefinition, genericOf, isAdventure, modeCost } from './casting.js';
 import { castTriggers, sagaFinalChapter } from '../engine/keyword-triggers.js';
 import { cardFitsWords } from '../engine/effects-catalog.js';
-import { effectivePower } from '../engine/combat.js';
+import { effectivePower, effectiveToughness } from '../engine/combat.js';   // b139A: effectiveToughness (Profaner of the Dead)
 import { DUNGEONS } from '../data/dungeons.js';
 import { stripAltPay, altPayChoose } from './alt-costs.js';
 import { oppGraveAtLeastB138A } from '../engine/effects-b138A.js';   // b138A
@@ -1937,6 +1937,7 @@ function runSpecial(game, top, player, ask) {
     const pick = rows.length ? ask('exploit', () => ({ ...base, kind: 'choose-one', title: `${top.name} — exploit`, prompt: 'You may sacrifice a creature.', options: rows, allowNone: true, noneLabel: 'Don\u2019t sacrifice' })) : null;
     after = () => {
       if (!pick || !player.deck.battlefield.some(c => c.instanceId === pick)) return;
+      { const sac = player.deck.battlefield.find(c => c.instanceId === pick); game.b139AExploit = { sourceId: top.sourceId, toughness: effectiveToughness(sac, defOf(game, sac), game) }; }   // b139A: the exploited creature's toughness as it left (Profaner of the Dead)
       commit(game, { type: 'move-card', playerId: player.playerId, instanceId: pick, to: 'graveyard', moveReason: 'sacrifice', label: `${player.displayName} exploits ${defOf(game, player.deck.battlefield.find(c => c.instanceId === pick))?.name || 'a creature'}.` });
       queueTriggers(game, { type: 'exploited', sourceId: top.sourceId, controllerId: player.playerId, playerId: player.playerId, sacrificedId: pick });
     };
