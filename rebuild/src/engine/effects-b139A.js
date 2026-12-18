@@ -4,7 +4,7 @@
 //  - Phthisis ("Destroy target creature. Its controller loses life equal to its power plus its toughness.")
 //  - Twilight Shepherd ("return to your hand all cards in your graveyard that were put there from the battlefield this turn")
 //  - Careful Consideration (the discard is two instead of three when cast in a main phase)
-import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, applyEffects } from './effects.js';
 import { effectivePower, effectiveToughness } from './combat.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
@@ -99,6 +99,26 @@ export function wholeB139A(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || e.length !== 4 || e[0].kind !== 'condition' || e[0].skip !== 3 || e[1].kind !== 'sacrifice-many' || e[2].kind !== 'condition' || e[2].test !== 'done' || e[3].kind !== 'designation') return null;
     return { effects: [{ ...e[0], skip: 4 }, e[1], { ...e[2], skip: 2 }, { kind: 'b139A-return-sacrificed', bind: e[1].bind, counter: '+1/+1', amount: 3 }, e[3]], requirements: r.requirements, unsupported: [], supported: true };
   }
+  // Acorn Catapult: the controller of the damaged permanent (read before the damage) or the damaged player makes the token.
+  if (compileFn && (m = s.match(/^(this artifact|[A-Z][\w'’ ,-]*?) deals 1 damage to any target\. that permanent'?s controller or that player creates (a 1\/1 green squirrel creature token)\.?$/i)) && isSelfName(m[1].replace(/^this artifact$/i, 'this creature'), sourceName)) {
+    const d = compileFn('This artifact deals 1 damage to any target.', { sourceName }), tk = compileFn(`Create ${m[2]}.`, { sourceName });
+    if (!ok(d) || !ok(tk) || d.effects.length !== 1 || d.effects[0].kind !== 'damage' || d.requirements.length !== 1 || tk.effects.length !== 1 || tk.effects[0].kind !== 'create-token' || tk.requirements.length) return null;
+    return { effects: [{ kind: 'b139A-damage-then-token', bind: d.effects[0].bind, damage: d.effects[0], token: tk.effects[0] }], requirements: d.requirements, unsupported: [], supported: true };
+  }
+  // Monoxa: the die result is the trigger's amount (die-rolled event); each higher roll adds one more keyword.
+  if (compileFn && (m = s.match(/^([A-Z][\w'’-]*(?:,? [A-Za-z'’-]+)*?|this creature) gains first strike until end of turn\. if the roll was (\d) or higher, it gains menace until end of turn\. if the roll was (\d) or higher, it gains lifelink until end of turn\.?$/i)) && isSelfName(m[1], sourceName)) {
+    const g = k => { const r = compileFn(`This creature gains ${k} until end of turn.`, { sourceName }); return ok(r) && r.requirements.length === 0 && r.effects.length === 1 && r.effects[0].kind === 'grant-keyword' ? r.effects[0] : null; };
+    const [a, b, c] = [g('first strike'), g('menace'), g('lifelink')];
+    if (!a || !b || !c) return null;
+    return { effects: [a, { kind: 'condition', test: 'b139A-event-amount-min', min: Number(m[2]), skip: 1 }, b, { kind: 'condition', test: 'b139A-event-amount-min', min: Number(m[3]), skip: 1 }, c], requirements: [], unsupported: [], supported: true };
+  }
+  // Imagecrafter: the type is asked as a free choice; "other than Wall" is enforced as it resolves (Wall changes nothing).
+  if (compileFn && /^choose a creature type other than wall\. target creature becomes that type until end of turn\.?$/i.test(s)) {
+    const r = compileFn('Target creature becomes the creature type of your choice until end of turn.', { sourceName });
+    const a = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || a.kind !== 'animate' || !a.subtypeBind || r.requirements.length !== 2) return null;
+    return { effects: [{ kind: 'condition', test: 'b139A-type-not-wall', bind: a.subtypeBind, skip: 1, failNote: 'Wall is not a legal choice, so nothing happens.' }, a], requirements: r.requirements, unsupported: [], supported: true };
+  }
   // Conquest Mission: the counter goes on first, then one token, or two when the enchantment now has six or more counters.
   if (compileFn && (m = s.match(/^put a quest counter on this enchantment\. (create a 1\/1 colorless borg artifact creature token)\. if this enchantment has six or more quest counters on it, create two of those tokens instead\.?$/i))) {
     const r = compileFn(`Put a quest counter on this enchantment. ${cap(m[1])}.`, { sourceName });
@@ -174,6 +194,15 @@ export function applyB139A(game, controllerId, effect, bindings, notes, emit, ap
       }
       return true;
     }
+    case 'b139A-damage-then-token': {
+      const id = [].concat(bindings[effect.bind] || [])[0];
+      const hit = id ? locateCardInGame(game, id) : null;
+      const maker = hit ? (hit.card.controllerId || hit.player.playerId) : (game.players || []).find(p => p.playerId === id && !p.eliminated)?.playerId;
+      notes.push(...applyFx([effect.damage]));
+      if (maker) notes.push(...applyEffects(game, maker, [effect.token], { sourceId: bindings.sourceId || null }));
+      else notes.push('The target is gone, so no token is made.');
+      return true;
+    }
     case 'b139A-counters-from-last': {
       const id = [...(bindings.lastCreated || [])].pop();
       const cs = bindings.eventLast?.counters || {};
@@ -201,6 +230,8 @@ export function conditionHoldsB139A(game, controllerId, effect, bindings) {
   }
   if (effect.test === 'b139A-other-lost-life') return (game.players || []).some(p => p.playerId !== controllerId && !p.eliminated && game.lostLifeTurn?.[p.playerId] === game.turnNumber);
   if (effect.test === 'b139A-sacrificed-giant') return /\bGiant\b/.test(String(bindings.sacrificedTypeLine || '').split('—').slice(1).join(' '));
+  if (effect.test === 'b139A-event-amount-min') return Number(bindings.eventAmount || 0) >= effect.min;
+  if (effect.test === 'b139A-type-not-wall') return !/^\s*wall\s*$/i.test(String(bindings[effect.bind] || ''));
   if (effect.test === 'b139A-last-has-counters') return Object.values(bindings.eventLast?.counters || {}).some(n => Number(n) > 0);
   return undefined;
 }

@@ -316,4 +316,50 @@ section('Heart-Shaped Herb');
     check('a card owned by an opponent returns to its owner', bf(t, 1).includes(v) && v.counters?.['+1/+1'] === 3, JSON.stringify([bf(t, 0).includes(v), v.ownerId === PID(t, 1)])); }
 }
 
+section('Acorn Catapult');
+{
+  const r = comp("This artifact deals 1 damage to any target. That permanent's controller or that player creates a 1/1 green Squirrel creature token.", 'Acorn Catapult');
+  check('compiles', r.supported, JSON.stringify(r.unsupported));
+  const sq = (t, i) => bf(t, i).filter(c => c.token && definitionFor(t.game, c)?.name === 'Squirrel').length;
+  { const t = base(); const foe = creature(t, 1, 'Foe', 1, 1);
+    applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, target0: foe.instanceId });
+    check('a creature that dies still gives its controller a Squirrel', gy(t, 1).includes(foe) && sq(t, 1) === 1 && sq(t, 0) === 0); }
+  { const t = base(); const life = t.P(1).life;
+    applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, target0: PID(t, 1) });
+    check('a player: takes 1 and creates the Squirrel', t.P(1).life === life - 1 && sq(t, 1) === 1 && sq(t, 0) === 0); }
+  { const t = base(); const mine = creature(t, 0, 'Mine', 3, 3);
+    applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, target0: mine.instanceId });
+    check('my own creature: I get the Squirrel', sq(t, 0) === 1 && sq(t, 1) === 0 && Number(mine.damageMarked || 0) === 1); }
+}
+
+section('Monoxa, Midway Manager');
+{
+  const text = "Whenever you roll a 3 or higher, Monoxa gains first strike until end of turn. If the roll was 4 or higher, it gains menace until end of turn. If the roll was 5 or higher, it gains lifelink until end of turn.\n{6}: Roll a six-sided die.";
+  for (const [roll, fs, mn, ll] of [[2, 0, 0, 0], [3, 1, 0, 0], [4, 1, 1, 0], [6, 1, 1, 1]]) {
+    const t = base(); const G = t.game;
+    const mo = mk(t, 0, 'battlefield', SC('Monoxa, Midway Manager', 'Legendary Creature — Vampire Employee', text, { p: 3, t: 3 }));
+    queueTriggers(G, { type: 'die-rolled', playerId: PID(t, 0), controllerId: PID(t, 0), result: roll, amount: roll, sides: 6 });
+    for (const row of G.pendingTriggers.splice(0)) resolveTrigger(G, row, triggerBindings(G, row));
+    const has = k => (mo.temporaryEffects || []).some(e => e.kind === 'keyword' && String(e.keyword).toLowerCase() === k && e.enabled !== false);
+    check(`roll ${roll}: first strike ${fs}, menace ${mn}, lifelink ${ll}`, has('first strike') === !!fs && has('menace') === !!mn && has('lifelink') === !!ll, `${has('first strike')} ${has('menace')} ${has('lifelink')}`);
+  }
+  const t = base(); const G = t.game;
+  const mo = mk(t, 0, 'battlefield', SC('Monoxa, Midway Manager', 'Legendary Creature — Vampire Employee', text, { p: 3, t: 3 }));
+  queueTriggers(G, { type: 'die-rolled', playerId: PID(t, 1), controllerId: PID(t, 1), result: 6, amount: 6, sides: 6 });
+  check('an opponent rolling does not trigger it', !(G.pendingTriggers || []).length);
+}
+
+section('Imagecrafter');
+{
+  const r = comp('Choose a creature type other than Wall. Target creature becomes that type until end of turn.', 'Imagecrafter');
+  check('compiles', r.supported && r.requirements.length === 2, JSON.stringify(r.unsupported));
+  const tb = r.requirements.find(q => q.kind === 'target').bind, cb = r.requirements.find(q => q.kind === 'creature-type-choice').bind;
+  for (const [type, becomes] of [['Zombie', true], ['Wall', false]]) {
+    const t = base(); const c = creature(t, 1, 'Bear', 2, 2);
+    applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, [tb]: c.instanceId, [cb]: type });
+    const d = definitionFor(t.game, c);
+    check(`${type}: ${becomes ? 'becomes it' : 'nothing'}`, /Zombie/.test(d.typeLine) === becomes && !/Bear/.test(d.typeLine) === becomes, d.typeLine);
+  }
+}
+
 done();
