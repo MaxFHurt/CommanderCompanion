@@ -1,11 +1,12 @@
 // Phase 14 batch 28 (agent C): popular by-hand cards. All code here; effects.js has only hook lines.
 import { locateCardInGame, definitionFor, parseCondition, moveCard } from './effects.js';
 import { normalizeSelfB113 } from './effects-b113.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const clean = t => String(t || '').trim().replace(/\.$/, '');
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 
-export const QUICK_B138C = /^(?:put a loyalty counter on .+ for each |attach (?:up to one )?target equipment you control to |(?:until end of turn, )?target creature becomes an artifact in addition to its other types and gains indestructible(?: until end of turn)?$|create [A-Z][A-Za-z' -]+, an? (?:legendary )?\d+\/\d+ )/i;
+export const QUICK_B138C = /^(?:skip your next turn$|transform (?:up to one )?target incubator token you control$|put a loyalty counter on .+ for each |attach (?:up to one )?target equipment you control to |(?:until end of turn, )?target creature becomes an artifact in addition to its other types and gains indestructible(?: until end of turn)?$|create [A-Z][A-Za-z' -]+, an? (?:legendary )?\d+\/\d+ )/i;
 
 const selfRe = (sourceName, nameOnly = false) => {
   const full = String(sourceName || '').trim(), short = full.split(',')[0].trim();
@@ -29,6 +30,11 @@ export function compileB138C(c, compileFn, sourceName = 'This card') {
     const r = compileFn(`Attach ${m[1] ? 'up to one ' : ''}target Equipment you control to this creature.`, { sourceName });
     return ok(r) && r.effects.length === 1 && r.effects[0].kind === 'attach' && r.effects[0].creatureBind === 'sourceId' ? { effects: r.effects, requirements: r.requirements } : null;
   }
+  // Magosi, the Waterveil: "Skip your next turn." is "You skip your next turn."
+  if (compileFn && /^skip your next turn$/i.test(t)) { const r = compileFn('You skip your next turn.', { sourceName }); return ok(r) && r.effects.length === 1 && r.effects[0].kind === 'b101-skip-turn' && !r.effects[0].forPlayerBind ? { effects: r.effects, requirements: [] } : null; }
+  // Attentive Skywarden: the Incubator token you control (batch 27 made a token Incubator transform into its Phyrexian creature)
+  if ((m = t.match(/^transform (up to one )?target incubator token you control$/i)))
+    return { effects: [{ kind: 'b138C-transform-incubator', bind: 'target0' }], requirements: [{ kind: 'target', bind: 'target0', scope: 'target artifact token you control', label: `${m[1] ? 'up to one ' : ''}target Incubator token you control`, ...(m[1] ? { optional: true } : {}) }] };
   // Stone by Sunlight (second mode): both riders on the same target
   if (compileFn && /^(?:until end of turn, )?target creature becomes an artifact in addition to its other types and gains indestructible(?: until end of turn)?$/i.test(t)) {
     const a = compileFn('Target creature becomes an artifact in addition to its other types until end of turn.', { sourceName }), b = compileFn('Target creature gains indestructible until end of turn.', { sourceName });
@@ -83,6 +89,18 @@ export function wholeB138C(text, compileFn, opts = {}) {
   // Unexpectedly Absent: just beneath the top X cards (X = the number paid)
   if (/^put target nonland permanent into its owner'?s library just beneath the top x cards of that library\.?$/i.test(s))
     return res([{ kind: 'b138C-beneath-top', bind: 'target0' }], [{ kind: 'target', bind: 'target0', scope: 'target nonland permanent', label: 'target nonland permanent' }]);
+  // Ashling, the Extinguisher: the chosen creature (one the damaged player controls) is sacrificed by that player
+  if (/^choose target creature that player controls\. the player sacrifices that creature\.?$/i.test(s))
+    return res([{ kind: 'sacrifice', bind: 'target0' }], [{ kind: 'target', bind: 'target0', scope: 'target creature that player controls', label: 'target creature that player controls' }]);
+  // Shizuko, Caller of Autumn: the player whose upkeep it is adds the mana and keeps it until end of turn
+  if ((m = s.match(/^(that player adds (?:\{[WUBRGC]\})+)\. until end of turn, they don'?t lose this mana as steps and phases end\.?$/i))) {
+    const a = compileFn(m[1].charAt(0).toUpperCase() + m[1].slice(1) + '.', opts);
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'add-mana' || a.effects[0].forPlayerBind !== 'eventPlayer' || a.requirements.length) return null;
+    return res([a.effects[0], { kind: 'b138C-keep-mana', playerBind: 'eventPlayer' }], []);
+  }
+  // Supplant Form: the copy is of the creature as it was on the battlefield (a bounced token or card has left by then)
+  if (/^return target creature to its owner'?s hand\. you create a token that'?s a copy of that creature\.?$/i.test(s))
+    return res([{ kind: 'b138C-bounce-copy', bind: 'target0' }], [{ kind: 'target', bind: 'target0', scope: 'target creature', label: 'target creature' }]);
   // Duskmantle Seer
   if (/^each player reveals the top card of their library, loses life equal to that card'?s mana value, then puts it into their hand\.?$/i.test(s))
     return res([{ kind: 'b138C-seer' }], []);
@@ -99,6 +117,25 @@ export function applyB138C(game, controllerId, effect, bindings, notes, emit, ap
     const xs = (String(d?.manaCost || '').match(/\{X\}/g) || []).length;
     const mv = Math.max(0, Number(d?.manaValue ?? d?.cmc ?? 0)) + xs * Math.max(0, Number(obj?.effectBindings?.X ?? 0));
     bindings.__b138C_spentLessThanMv = !!obj && Number(obj.manaSpentCount ?? 0) < mv;
+    return true;
+  }
+  if (effect.kind === 'b138C-transform-incubator') {
+    // the target requirement can only say "artifact token you control" (requirements.js has no subtype test): only an Incubator transforms
+    const id = [].concat(bindings[effect.bind] || [])[0], hit = id && locateCardInGame(game, id);
+    if (hit && hit.zone === 'battlefield' && hit.card.token && /\bIncubator\b/.test(definitionFor(game, hit.card)?.typeLine || '')) applyFx([{ kind: 'transform', bind: effect.bind }]);
+    return true;
+  }
+  if (effect.kind === 'b138C-keep-mana') {
+    const p = (game.players || []).find(x => x.playerId === bindings[effect.playerBind]);
+    if (p) { p.keepManaTurn = game.turnNumber; notes.push(`${p.displayName} keeps this mana until end of turn.`); }
+    return true;
+  }
+  if (effect.kind === 'b138C-bounce-copy') {
+    const id = [].concat(bindings[effect.bind] || [])[0], hit = id && locateCardInGame(game, id);
+    if (!hit || hit.zone !== 'battlefield') throw new Error('The selected permanent is no longer on the battlefield.');
+    const d = definitionFor(game, hit.card);
+    applyFx([{ kind: 'bounce', bind: effect.bind }]);
+    applyFx([{ kind: 'create-token', amount: 1, name: d?.name || 'Copy', typeLine: d?.typeLine || 'Token Creature', oracleText: d?.oracleText || '', power: d?.power, toughness: d?.toughness, keywords: [...(d?.keywords || [])], colors: d?.colors || [] }]);
     return true;
   }
   if (effect.kind === 'b138C-set-mv') {
@@ -150,4 +187,11 @@ export function conditionHoldsB138C(game, controllerId, effect, bindings) {
     return mvOf(game, hit.card) <= (onStack?.colorsSpent || card?.colorsSpent || []).length;
   }
   return undefined;
+}
+
+/** Vrestin: "Whenever you attack with one or more Insects, put a +1/+1 counter on each of them." "Them" are the attacking Insects you control. */
+export function rewriteTriggerEffectB138C(trigger, effect) {
+  const m = String(trigger || '').match(/^Whenever you attack with one or more ([A-Z][a-z]+)s$/);
+  if (m && CREATURE_TYPES.includes(m[1]) && /^put a \+1\/\+1 counter on each of them\.?$/i.test(effect)) return `Put a +1/+1 counter on each attacking ${m[1]} you control.`;
+  return effect;
 }

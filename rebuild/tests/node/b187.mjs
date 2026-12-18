@@ -3,7 +3,9 @@ import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(11);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
-import { queueTriggers } from '../../src/engine/triggers.js';
+import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
+import { triggerBindings } from '../../src/game/ops.js';
+import { candidatesFor } from '../../src/game/requirements.js';
 import { effectivePower } from '../../src/engine/combat.js';
 
 let uid = 0;
@@ -158,6 +160,86 @@ section('Ka-Zar: a named legendary token with its own landfall ability');
   const d = z && t.game.cardDefinitions[z.definitionId];
   check('Zabu is a legendary 2/2 Cat token', d?.name === 'Zabu' && /Legendary/.test(d.typeLine) && /Cat/.test(d.typeLine) && effectivePower(z, d, t.game) === 2, JSON.stringify(d));
   check('its text names itself as this creature', /put a \+1\/\+1 counter on this creature/.test(d?.oracleText || ''), d?.oracleText);
+}
+
+section('Vrestin: a +1/+1 counter on each attacking Insect');
+{
+  const t = base(); const v = mk(t, 0, 'battlefield', SC('Vrestin', 'Legendary Creature — Alien Insect Scout', 'Whenever you attack with one or more Insects, put a +1/+1 counter on each of them.', { p: 2, t: 2 }));
+  const bug = mk(t, 0, 'battlefield', SC('Bug', 'Creature — Insect', '', { p: 1, t: 1 })), cat = mk(t, 0, 'battlefield', SC('Cat', 'Creature — Cat', '', { p: 1, t: 1 })), idle = mk(t, 0, 'battlefield', SC('Idle Bug', 'Creature — Insect', '', { p: 1, t: 1 }));
+  queueTriggers(t.game, { type: 'attackers-declared', controllerId: t.P(0).playerId, attackers: [v.instanceId, bug.instanceId, cat.instanceId] });
+  t.game.combatState = { attackers: [v, bug, cat].map(c => ({ instanceId: c.instanceId, defenderId: t.P(1).playerId })) };
+  const rows = (t.game.pendingTriggers || []).filter(r => r.sourceId === v.instanceId); t.game.pendingTriggers = [];
+  check('fires once', rows.length === 1, String(rows.length));
+  resolveTrigger(t.game, rows[0], triggerBindings(t.game, rows[0]));
+  const n = c => c.counters?.['+1/+1'] || 0;
+  check('attacking Insects get a counter', n(v) === 1 && n(bug) === 1, `${n(v)} ${n(bug)}`);
+  check('a non-Insect attacker and a non-attacking Insect get none', n(cat) === 0 && n(idle) === 0, `${n(cat)} ${n(idle)}`);
+}
+
+section('Ashling: the damaged player sacrifices the chosen creature');
+{
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Ashling, the Extinguisher', 'Legendary Creature — Elemental Shaman', 'Whenever Ashling deals combat damage to a player, choose target creature that player controls. The player sacrifices that creature.', { p: 3, t: 3 }));
+  const v1 = mk(t, 1, 'battlefield', SC('Victim', 'Creature — Elf', '', { p: 1, t: 1 })), mine = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Elf', '', { p: 1, t: 1 }));
+  const r = comp('Choose target creature that player controls. The player sacrifices that creature.', 'Ashling, the Extinguisher');
+  check('compiles with a target creature that player controls', r.supported && r.requirements.length === 1 && /that player controls/.test(r.requirements[0].scope), JSON.stringify(r.requirements));
+  go(t, r, { sourceId: a.instanceId, target0: v1.instanceId });
+  check('the chosen creature goes to its owner graveyard', names(t, 1, 'graveyard').includes('Victim') && !names(t, 1, 'battlefield').includes('Victim') && names(t, 0, 'battlefield').includes('Mine'));
+}
+
+section('Attentive Skywarden: transform up to one target Incubator token you control');
+{
+  const r = comp('Transform up to one target Incubator token you control.', 'Attentive Skywarden');
+  check('compiles with an optional target', r.supported && r.requirements[0]?.optional === true, JSON.stringify(r.requirements));
+  const t = base(); const inc = mk(t, 0, 'battlefield', SC('Incubator', 'Token Artifact — Incubator', '{2}: Transform this artifact.')); inc.token = true;
+  const other = mk(t, 0, 'battlefield', SC('Treasure', 'Token Artifact — Treasure')); other.token = true;
+  const theirs = mk(t, 1, 'battlefield', SC('Incubator', 'Token Artifact — Incubator')); theirs.token = true;
+  const ids = candidatesFor(t.game, r.requirements[0], t.P(0), null).map(o => o.id);
+  check('my artifact tokens can be chosen, an opponent\'s cannot', ids.includes(inc.instanceId) && !ids.includes(theirs.instanceId), JSON.stringify(ids));
+  go(t, r, { target0: other.instanceId });
+  check('a Treasure token does not transform', !other.incubatorTransformed && !inc.incubatorTransformed);
+  go(t, r, { target0: inc.instanceId });
+  check('it transformed', inc.incubatorTransformed === true);
+  const t2 = base(); const inc2 = mk(t2, 0, 'battlefield', SC('Incubator', 'Token Artifact — Incubator')); inc2.token = true;
+  go(t2, r);
+  check('no target: nothing transforms', !inc2.incubatorTransformed);
+  const sk = SC('Attentive Skywarden', 'Creature — Phyrexian Kor', 'Flying\nWhenever this creature deals combat damage to a player or battle, transform up to one target Incubator token you control.', { p: 3, t: 3 });
+  const t3 = base(); const w = mk(t3, 0, 'battlefield', sk);
+  queueTriggers(t3.game, { type: 'combat-damage-player', sourceId: w.instanceId, controllerId: t3.P(0).playerId, playerId: t3.P(1).playerId, amount: 3 });
+  check('fires on combat damage to a player', (t3.game.pendingTriggers || []).some(x => x.sourceId === w.instanceId));
+}
+
+section('Shizuko: the player whose upkeep it is adds the mana and keeps it');
+{
+  const t = base(); const z = mk(t, 0, 'battlefield', SC('Shizuko, Caller of Autumn', 'Legendary Creature — Snake Shaman', "At the beginning of each player's upkeep, that player adds {G}{G}{G}. Until end of turn, they don't lose this mana as steps and phases end.", { p: 2, t: 2 }));
+  queueTriggers(t.game, { type: 'upkeep', playerId: t.P(1).playerId });
+  const rows = (t.game.pendingTriggers || []).filter(r => r.sourceId === z.instanceId); t.game.pendingTriggers = [];
+  check('fires on an opponent\'s upkeep', rows.length === 1);
+  resolveTrigger(t.game, rows[0], triggerBindings(t.game, rows[0]));
+  check('the opponent got GGG and keeps it, I get nothing', t.P(1).mana.floating.G === 3 && t.P(1).keepManaTurn === t.game.turnNumber && !t.P(0).mana.floating.G && t.P(0).keepManaTurn !== t.game.turnNumber, JSON.stringify([t.P(1).mana.floating, t.P(0).mana.floating]));
+}
+
+section('Supplant Form: bounce, then a token copy of that creature');
+{
+  const r = comp("Return target creature to its owner's hand. You create a token that's a copy of that creature.", 'Supplant Form');
+  check('compiles', r.supported && !r.unsupported.length);
+  const t = base(); const c = mk(t, 1, 'battlefield', SC('Big Elf', 'Legendary Creature — Elf Druid', 'Vigilance', { p: 3, t: 4, keywords: ['Vigilance'], colors: ['G'] }));
+  go(t, r, { target0: c.instanceId });
+  check('the creature returned to its owner hand', names(t, 1, 'hand').includes('Big Elf') && !names(t, 1, 'battlefield').includes('Big Elf'));
+  const tok = t.P(0).deck.battlefield.find(x => x.token);
+  const d = tok && t.game.cardDefinitions[tok.definitionId];
+  check('I control a token copy with its name, types and stats', d?.name === 'Big Elf' && /Elf Druid/.test(d.typeLine) && Number(d.power) === 3 && Number(d.toughness) === 4, JSON.stringify(d));
+  const t2 = base(); const tk = mk(t2, 1, 'battlefield', SC('Soldier', 'Token Creature — Soldier', '', { p: 1, t: 1 })); tk.token = true;
+  go(t2, r, { target0: tk.instanceId });
+  check('a bounced token still leaves a copy', t2.P(0).deck.battlefield.some(x => x.token && t2.game.cardDefinitions[x.definitionId]?.name === 'Soldier'));
+}
+
+section('Magosi: skip your next turn');
+{
+  const r = comp('Put an eon counter on this land. Skip your next turn.', 'Magosi, the Waterveil');
+  check('compiles', r.supported && !r.unsupported.length);
+  const t = base(); const l = mk(t, 0, 'battlefield', SC('Magosi, the Waterveil', 'Land'));
+  go(t, r, { sourceId: l.instanceId });
+  check('an eon counter and one skipped turn', l.counters?.eon === 1 && t.P(0).skipTurns === 1 && !t.P(1).skipTurns, JSON.stringify([l.counters, t.P(0).skipTurns]));
 }
 
 done();
