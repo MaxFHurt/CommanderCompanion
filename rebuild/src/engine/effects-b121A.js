@@ -130,6 +130,8 @@ export function combatPreventsB121A(x, hit) {
     if (!/\bCreature\b/.test(String(def?.typeLine || ''))) return false;
   }
   if (x.playerId && owner !== x.playerId) return false;
+  if (x.notPlayerId && owner === x.notPlayerId) return false;
+  if (x.noP1P1 && Number(hit.source?.counters?.['+1/+1'] || 0) > 0) return false;   // b135B: Hindervines   // b135B: "creatures your opponents control" (Winds of Qal Sisma)
   if (x.sub?.length && !x.sub.some(s => hasType(def, s))) return false;
   if (x.notSub?.length && x.notSub.some(s => hasType(def, s))) return false;
   if (x.notColor?.length && x.notColor.some(col => (def?.colors || []).includes(col))) return false;

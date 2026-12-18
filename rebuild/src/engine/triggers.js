@@ -305,6 +305,8 @@ function generalMatch(game, row, t, event) {
       if ((m = t.match(/^(?:When|Whenever) (.+?) (?:is|are) dealt damage/i))) return subjectEvent(game, row, m[1], event, event.targetId);
       return undefined;
     case 'spell-cast': {
+      // b135B: Sentinel Tower "Whenever an instant or sorcery spell is cast during your turn" (any caster)
+      if (/^Whenever an instant or sorcery spell is cast during your turn\b/i.test(t)) return game.activePlayerId === row.player.playerId && /\b(?:Instant|Sorcery)\b/.test(String(event.typeLine || eventSpellDef(game, event)?.typeLine || ''));
       m = t.match(/^When(?:ever)? (you|an opponent|a player|each opponent|another player|one or more opponents) (?:casts? or cop(?:y|ies)|casts?) (?:(?:their|your|his or her) (first|second|third) )?(?:(.+?) )?spells?( with mana value \d+ or (?:greater|less)| with mana value \d+(?:, \d+)*,? or \d+)?( each turn)?( (?:during|from) .+)?$/i);
       if (!m) return undefined;
       if (m[4] && / with mana value/.test(m[4])) { m[3] = `${m[3] || ''}${m[4]}`.trim(); m.splice(4, 1); }

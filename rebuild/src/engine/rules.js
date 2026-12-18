@@ -1,3 +1,4 @@
+import { blockExceptReasonB135B, withoutExceptLinesB135B } from './effects-b135B.js';   // b135B
 import { manaExtras, ANY_COLORS } from './mana-extras.js';
 import { withOverlay } from './overlay.js';
 import { isCardDefinitionComplete } from './schema.js';
@@ -519,10 +520,11 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   { const why = restrictedUnlessB117C(game, blocker, definition, 'block'); if (why) reasons.push(why); if (attacker && cantBeBlockedNowB117C(game, attacker, attackerDefinition)) reasons.push('This attacker cannot be blocked (its condition holds).'); }   // b117C
   if (/can'?t block/i.test(bt) || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')))
     reasons.push('This creature cannot block.');
-  if (/can'?t be blocked/i.test(at) || combatRestriction(attacker, 'cant-be-blocked'))
+  if (/can'?t be blocked/i.test(withoutExceptLinesB135B(at)) || combatRestriction(attacker, 'cant-be-blocked'))
     reasons.push('This attacker cannot be blocked.');
   if (combatRestriction(attacker, 'cant-be-blocked-except-haste') && !instanceKeyword(blocker, definition, 'Haste'))   // b115B: Gingerbrute
     reasons.push('This attacker can be blocked only by creatures with haste.');
+  { const why = blockExceptReasonB135B(attacker, attackerDefinition, definition); if (why) reasons.push(why); }   // b135B: "can't be blocked except by Spirits"
   if (powerBlockedB116A(attacker, blocker, definition, game))   // b116A: Cavern Stomper, Verdant Outrider
     reasons.push('This attacker cannot be blocked by a creature with that little power.');
   const flying = instanceKeyword(attacker, attackerDefinition, 'Flying'), reach = instanceKeyword(blocker, definition, 'Reach'), blockerFlying = instanceKeyword(blocker, definition, 'Flying');
