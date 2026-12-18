@@ -49,7 +49,7 @@ import { QUICK_B132C, compileB132C, rewriteB132C, wholeB132C, applyB132C } from 
 import { wholeB134B, applyB134B } from './effects-b134B.js';   // b134B
 import { rewriteB137B, wholeB137B, QUICK_B137B, compileB137B, parseConditionB137B, conditionHoldsB137B, applyB137B } from './effects-b137B.js';   // b137B
 import { QUICK_B136C, compileB136C, wholeB136C, applyB136C, parseConditionB136C, conditionHoldsB136C } from './effects-b136C.js';   // b136C
-import { rewriteB138B, wholeB138B, compileSeqB138B, applyB138B, amountB138B } from './effects-b138B.js';   // b138B
+import { rewriteB138B, wholeB138B, compileSeqB138B, parseConditionB138B, conditionHoldsB138B, applyB138B, amountB138B } from './effects-b138B.js';   // b138B
 import { QUICK_B137C, compileB137C, wholeB137C, applyB137C, conditionHoldsB137C } from './effects-b137C.js';   // b137C
 import { QUICK_B136B, compileB136B, wholeB136B, amountB136B, applyB136B, rewriteB136B } from './effects-b136B.js';   // b136B
 import { QUICK_B135C, compileB135C, wholeB135C, applyB135C, rewriteB135C, parseConditionB135C, conditionHoldsB135C } from './effects-b135C.js';   // b135C
@@ -2206,7 +2206,7 @@ export function parseCondition(text) {
   if ((m = t.match(/^you have exactly (\w+) cards in (?:your )?hand$/i))) return { test: 'hand-exact', n: counts[m[1].toLowerCase()] ?? numberFromText(m[1]) ?? Number(m[1]) };
   if ((m = t.match(/^you gained (?:life|(\w+) or more life) this turn$/i))) return { test: 'gained-life', min: m[1] ? (counts[m[1].toLowerCase()] ?? Number(m[1])) : 1 };
   if ((m = t.match(/^(an opponent|that player) controls more (creatures|lands|artifacts|enchantments) than you$/i))) return { test: 'more-than-you', who: /that/i.test(m[1]) ? 'event' : 'any', filter: m[2].replace(/s$/, '').toLowerCase() };
-  return parseConditionB137B(t) || parseConditionB136C(t) || parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t) || parseConditionB126C(t) || parseConditionB129A(t) || parseConditionB129B(t) || parseConditionB129C(t) || parseConditionB130A(t) || parseConditionB130B(t) || parseConditionB131A(t) || parseConditionB131C(t) || parseConditionB132B(t) || parseConditionB135C(t);   // b135C; b132B; b131A; b131C; b116C; b126C; b129A; b129B; b129C; b130A; b130B
+  return parseConditionB138B(t) || parseConditionB137B(t) || parseConditionB136C(t) || parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t) || parseConditionB126C(t) || parseConditionB129A(t) || parseConditionB129B(t) || parseConditionB129C(t) || parseConditionB130A(t) || parseConditionB130B(t) || parseConditionB131A(t) || parseConditionB131C(t) || parseConditionB132B(t) || parseConditionB135C(t);   // b135C; b132B; b131A; b131C; b116C; b126C; b129A; b129B; b129C; b130A; b130B
 }
 /** An intervening "if" (CR 603.4): a trigger whose whole effect is one condition on the game state checks it when it would go on the stack; true when it must be dropped. */
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
@@ -2305,6 +2305,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b116 !== undefined) return b116;
   const b135B = conditionHoldsB135B(game, controllerId, effect, bindings);   // b135B
   if (b135B !== undefined) return b135B;
+  const b138 = conditionHoldsB138B(game, controllerId, effect, bindings);   // b138B
+  if (b138 !== undefined) return b138;
   const b137C = conditionHoldsB137C(game, controllerId, effect, bindings);   // b137C
   if (b137C !== undefined) return b137C;
   const b137B = conditionHoldsB137B(game, controllerId, effect, bindings);   // b137B

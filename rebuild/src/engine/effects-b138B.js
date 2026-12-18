@@ -21,6 +21,8 @@ export function rewriteB138B(text) {
   const s = String(text || '');
   if (/^descend \d+\s+—\s+\S/i.test(s.trim())) return s.trim().replace(/^descend \d+\s+—\s+/i, '');
   if (/\n\s*descend \d+\s+—\s+\S/i.test(s)) return s.replace(/(^|\n)\s*descend \d+\s+—\s+/gi, '$1');
+  // Garruk Relentless: "That creature deals damage equal to its power to him." (him = the planeswalker itself)
+  if (/(?:^|\. )That creature deals damage equal to its power to him\.?$/.test(s.trim())) return s.trim().replace(/to him\.?$/, 'to this planeswalker.');
   return text;
 }
 
@@ -28,6 +30,19 @@ export function rewriteB138B(text) {
 export function amountB138B(game, controllerId, amount, bindings) {
   if (amount.kind === 'b138B-plus') return resolveAmount(game, controllerId, amount.of, bindings) + Number(amount.n || 0);   // the counter is put on after the cards are chosen
   return 0;
+}
+
+// ---- conditions ----
+// Breathless Knight: "if that creature entered from a graveyard or you cast it from a graveyard" (the creature that entered is the event's card).
+export function parseConditionB138B(t0) {
+  const t = String(t0 || '').trim().replace(/\.$/, '');
+  if (/^(?:that creature|it) entered from a graveyard or you cast it from a graveyard$/i.test(t)) return { test: 'b138B-from-graveyard' };
+  return null;
+}
+export function conditionHoldsB138B(game, controllerId, effect, bindings) {
+  if (effect.test !== 'b138B-from-graveyard') return undefined;
+  const hit = locateCardInGame(game, bindings.eventCard);
+  return !!hit && (hit.card.enteredFrom === 'graveyard' || hit.card.castFromZone === 'graveyard');
 }
 
 // ---- whole-text readers ----

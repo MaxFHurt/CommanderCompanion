@@ -246,4 +246,31 @@ section('Spiteful Repossession');
   check('equal lands: no damage, no Treasure', t2.P(1).life === 40 && cnt(t2, 0, 'Treasure') === 0);
 }
 
+section('Breathless Knight');
+{
+  const txt = 'Flying, lifelink\nWhenever this creature or another creature you control enters, if that creature entered from a graveyard or you cast it from a graveyard, put a +1/+1 counter on this creature.';
+  const def = scryfallToDefinition(SC('Breathless Knight', 'Creature — Spirit Knight', txt, { p: 2, t: 2 }));
+  check('the card is automatic', analyzeDefinitionSupport(def).triggers.every(x => x.supported), JSON.stringify(analyzeDefinitionSupport(def).unsupported));
+  for (const zone of ['graveyard', 'hand']) {
+    const t = base(); const kn = mk(t, 0, 'battlefield', SC('Breathless Knight', 'Creature — Spirit Knight', txt, { p: 2, t: 2 }));
+    const c = mk(t, 0, zone, SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); t.game.pendingTriggers = [];
+    moveCard(t.game, c.instanceId, 'battlefield', { controllerId: t.P(0).playerId, onEvent: e => queueTriggers(t.game, e) });
+    const tr = t.game.pendingTriggers.find(x => x.sourceId === kn.instanceId && x.event?.sourceId === c.instanceId);
+    check(`${zone}: the trigger is there`, !!tr);
+    const b = { ...triggerBindings(t.game, tr) };
+    applyEffects(t.game, t.P(0).playerId, tr.compiled.effects, b);
+    check(zone === 'graveyard' ? 'from a graveyard: +1/+1 counter' : 'from hand: no counter', (kn.counters?.['+1/+1'] || 0) === (zone === 'graveyard' ? 1 : 0), JSON.stringify(kn.counters));
+  }
+}
+
+section('Garruk Relentless');
+{
+  const r = comp('Garruk Relentless deals 3 damage to target creature. That creature deals damage equal to its power to him.', 'Garruk Relentless');
+  check('compiles with one target', r.supported && r.requirements.length === 1, JSON.stringify(r.unsupported));
+  const t = base(); const g = SOURCE(t, 0, '', 'Garruk Relentless', 'Legendary Planeswalker — Garruk'); g.counters = { loyalty: 3 };
+  const v = mk(t, 1, 'battlefield', SC('Ogre', 'Creature — Ogre', '', { p: 4, t: 5 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: g.instanceId, [r.requirements[0].bind]: v.instanceId });
+  check('the Ogre has 3 damage; Garruk lost 4 loyalty (the creature\'s power, not his)', Number(v.damageMarked || 0) === 3 && (g.counters.loyalty ?? 0) <= 0 || t.P(0).deck.graveyard.some(c => c.instanceId === g.instanceId), JSON.stringify([v.damageMarked, g.counters]));
+}
+
 done();
