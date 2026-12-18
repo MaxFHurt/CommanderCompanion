@@ -75,6 +75,9 @@ export function wholeB137A(text, compileFn, sourceName = 'This card') {
   if (/^it phases out at (?:the )?end of combat\.?$/i.test(s)) return { effects: [{ kind: 'b137A-phase-out-at-eoc' }], requirements: [], unsupported: [], supported: true };
   // Walker of Secret Ways: the player the creature just dealt combat damage to.
   if (/^look at that player'?s hand\.?$/i.test(s)) return { effects: [{ kind: 'reveal-hand', playerBind: 'eventPlayer' }], requirements: [], unsupported: [], supported: true };
+  // Icingdeath, Frost Tyrant: the legendary white Equipment token (its own abilities are read from its text when it is on the battlefield).
+  if (/^create icingdeath, frost tongue, a legendary white equipment artifact token with "equipped creature gets \+2\/\+0,?" "whenever equipped creature attacks, tap target creature defending player controls,?" and equip \{2\}\.?$/i.test(s))
+    return { effects: [{ kind: 'create-token', amount: 1, name: 'Icingdeath, Frost Tongue', typeLine: 'Token Legendary Artifact — Equipment', colors: ['W'], keywords: [], oracleText: 'Equipped creature gets +2/+0.\nWhenever equipped creature attacks, tap target creature defending player controls.\nEquip {2}' }], requirements: [], unsupported: [], supported: true };
   return null;
 }
 

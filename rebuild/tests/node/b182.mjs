@@ -245,4 +245,16 @@ section('Walker of Secret Ways: look at the hand of the player that was dealt co
   const notes = applyEffects(G, t.P(0).playerId, r.effects, { sourceId: w.instanceId, ...triggerBindings(G, row) });
   check('the hand that is shown is the opponent\'s', notes.some(x => /Secret Card/.test(x)) && !notes.some(x => new RegExp(t.P(0).displayName).test(x) && /reveals/.test(x)), JSON.stringify(notes));
 }
+
+section('Icingdeath, Frost Tyrant: the Equipment token it leaves behind');
+{
+  const txt = 'Create Icingdeath, Frost Tongue, a legendary white Equipment artifact token with "Equipped creature gets +2/+0," "Whenever equipped creature attacks, tap target creature defending player controls," and equip {2}.';
+  const r = comp(txt, 'Icingdeath, Frost Tyrant'); check('supported', r.supported && !r.unsupported.length && r.effects[0].kind === 'create-token', JSON.stringify(r.unsupported));
+  const t = base(); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const tok = bf(t, 0).find(c => c.token);
+  const d = tok && definitionFor(t.game, tok);
+  check('a white legendary Equipment artifact token named Icingdeath, Frost Tongue', !!d && d.name === 'Icingdeath, Frost Tongue' && /Legendary/.test(d.typeLine) && /Equipment/.test(d.typeLine) && /Artifact/.test(d.typeLine) && (d.colors || []).join() === 'W', JSON.stringify(d));
+  check('its text holds all three abilities', /\+2\/\+0/.test(d?.oracleText) && /tap target creature defending player controls/.test(d?.oracleText) && /Equip \{2\}/.test(d?.oracleText), d?.oracleText);
+  check('a near-miss (+3/+0) stays by hand', !comp(txt.replace('+2/+0', '+3/+0'), 'Icingdeath, Frost Tyrant').supported);
+}
 done();
