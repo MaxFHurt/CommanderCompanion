@@ -213,4 +213,13 @@ section('Fractalize: base X+1 / X+1, green and blue Fractal only, until end of t
   check('green and blue Fractal, other types replaced', te && te.colors?.join() === 'G,U' && te.subtypes?.join() === 'Fractal' && te.replaceSubtypes, JSON.stringify(te));
 }
 
+section("Starke of Rath: the destroyed permanent's controller gains control of Starke");
+{
+  const w = "Destroy target artifact or creature. That permanent's controller gains control of Starke of Rath.";
+  const r = comp(w, 'Starke of Rath'); check('reads', r.supported, JSON.stringify(r.unsupported));
+  const t = base(); const st = cr(t, 0, 'Starke of Rath', 2, 2), v = cr(t, 1, 'Victim', 1, 1);
+  run(t, w, { sourceId: st.instanceId, target0: v.instanceId }, 'Starke of Rath');
+  check('victim destroyed, Starke now under the opponent', !bf(t, 1).some(c => c.instanceId === v.instanceId) && bf(t, 1).some(c => c.instanceId === st.instanceId) && !bf(t, 0).some(c => c.instanceId === st.instanceId), `${bf(t, 0).length}/${bf(t, 1).length}`);
+}
+
 done();

@@ -11,6 +11,7 @@ import { effectivePower, effectiveToughness } from './combat.js';
 import { definitionFor, locateCardInGame } from './effects.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
+const isSelfName = (name, sourceName) => { const full = String(sourceName || ''), short = full.split(',')[0].trim(); return !!name && (/^this (?:creature|permanent|artifact|enchantment|card)$/i.test(name) || name === full || name === short); };
 const playerOf = (game, id) => (game.players || []).find(p => p.playerId === id);
 
 export function wholeB141B(text, compileFn, sourceName = 'This card') {
@@ -85,6 +86,12 @@ export function wholeB141B(text, compileFn, sourceName = 'This card') {
     const r = compileFn('Until end of turn, target creature becomes a 3/3 green and blue Fractal creature.', { sourceName }), x = compileFn('Draw X cards.', { sourceName });
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'animate' || r.requirements.length !== 1 || !ok(x) || x.requirements.length !== 1) return null;
     return { effects: [{ kind: 'b141B-fractalize', bind: r.effects[0].bind }], requirements: [...x.requirements, ...r.requirements], unsupported: [], supported: true };
+  }
+  // Starke of Rath: whoever controlled the destroyed permanent (looked at before the destroy) gets Starke, even if it was not destroyed.
+  if (compileFn && (m = s.match(/^destroy target artifact or creature\. that permanent'?s controller gains control of (this creature|[A-Z][\w'’ ,-]*?)\.?$/i)) && isSelfName(m[1], sourceName)) {
+    const r = compileFn('Destroy target artifact or creature.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'destroy' || r.requirements.length !== 1) return null;
+    return { effects: [{ kind: 'remember-controller', bind: r.effects[0].bind, as: 'b141BctrlOf' }, r.effects[0], { kind: 'b139B-give-self', who: 'b141BctrlOf' }], requirements: r.requirements, unsupported: [], supported: true };
   }
   // Wanderwine Farewell: one token for each permanent that really went back to a hand; the Merfolk check is made after the returning.
   if (compileFn && (m = s.match(/^return one or two target nonland permanents to their owners'? hands\. then if you control an? ([A-Z][a-z]+), create an? 1\/1 white and blue ([A-Z][a-z]+) (?:creature )?token for each permanent returned to its owner'?s hand this way\.?$/i)) && m[1] === m[2]) {
