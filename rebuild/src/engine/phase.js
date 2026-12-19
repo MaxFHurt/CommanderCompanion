@@ -145,6 +145,7 @@ export function advanceTurn(game) {
       p.counters.castThisTurn = [];
     }
   game.activePlayerId = next.playerId;
+  if (next.skipCombatPending) { next.skipCombatPending = false; game.skipCombatTurn = game.turnNumber; }   // b142C: False Peace — all combat phases of this turn are skipped (flow.js)
   // "you gain protection from everything until your next turn" ends as that player's turn begins.
   if (next.protectionFromEverything) delete next.protectionFromEverything;
   if (next.lifeLocked) delete next.lifeLocked;

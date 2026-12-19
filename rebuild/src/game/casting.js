@@ -7,6 +7,7 @@
 
 import { costLessB138B } from '../engine/effects-b138B.js';   // b138B
 import { nextLessB135C } from '../engine/effects-b135C.js';   // b135C
+import { lessAllB142A } from '../engine/effects-b142A.js';   // b142A
 import { nextSpellLessB119A } from '../engine/effects-b119A.js';   // b119A
 import { altModesB126C } from '../engine/effects-b126C.js';   // b126C
 import { exilePlayPermission } from '../engine/effects-catalog.js';
@@ -119,6 +120,7 @@ export function costChanges(game, player, def, card) {
   { const n = costLessB123C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b123C: Raid / Morbid "This spell costs {N} less to cast if you attacked this turn / a creature died this turn"
   { const n = costMoreB123C(game, player, def); if (n) { delta += n; notes.push(`${n} more (chosen name)`); } }   // b123C: Curse of Silence
   { const n = nextLessB135C(player, def); if (n) { delta -= n; notes.push(`${n} less (next spell this turn)`); } }   // b135C: "The next instant or sorcery spell you cast this turn costs {N} less" (Kaza)
+  { const n = lessAllB142A(player, def); if (n) { delta -= n; notes.push(`${n} less (this turn)`); } }   // b142A: "Instant and sorcery spells you cast this turn cost {1} less to cast" (Spellbinding Soprano)
   { const n = nextSpellLessB119A(player); if (n) { delta -= n; notes.push(`${n} less (next spell this turn)`); } }   // b119A: "The next spell you cast this turn costs {1} less to cast" (Hardened Berserker)
   if ((m = own.match(/(?:^|\n)\s*Affinity for (\w+)/i))) {
     const n = countPhrase(game, player, `${m[1]} you control`);
