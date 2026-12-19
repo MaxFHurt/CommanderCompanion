@@ -74,6 +74,36 @@ export function wholeB140A(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'copy-token' || r.requirements.length !== 1) return null;
     return { effects: [{ kind: 'b140A-copy-tapped', bind: r.effects[0].bind }], requirements: r.requirements, unsupported: [], supported: true };
   }
+  // Soulgorger Orgg: the life lost is remembered per source (game.b140ALost) and gained back when it leaves.
+  if (/^you lose all but 1 life\.?$/i.test(s)) return { effects: [{ kind: 'b140A-lose-all-but-one' }], requirements: [], unsupported: [], supported: true };
+  if (/^you gain life equal to the life you lost when it entered\.?$/i.test(s)) return { effects: [{ kind: 'b140A-regain-lost' }], requirements: [], unsupported: [], supported: true };
+  // Hallowed Respite: the creature returns under its owner's control; a counter if that is you, otherwise it is tapped.
+  if ((m = s.match(/^(exile target nonlegendary creature), then return it to the battlefield under its owner'?s control\. if it entered under your control, put a \+1\/\+1 counter on it\. otherwise, tap it\.?$/i))) {
+    const r = compileFn(`${cap(m[1])}, then return it to the battlefield under its owner's control.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'flicker' || r.effects[0].yours || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return { effects: [{ kind: 'b140A-respite', flicker: r.effects[0] }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Heroic Return: the returned card gets two +1/+1 counters if it is a Hero.
+  if ((m = s.match(/^(return target creature card from your graveyard to the battlefield)\. if a hero enters this way, it enters with two additional \+1\/\+1 counters on it\.?$/i))) {
+    const r = compileFn(`${cap(m[1])}.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'return-from-graveyard' || r.requirements.length !== 1) return null;
+    return { effects: [r.effects[0], { kind: 'b140A-hero-counters', bind: r.effects[0].bind }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Kate Stewart: pay, then X is counted when the bonus is given (time counters among permanents you control).
+  if ((m = s.match(/^you may pay (\{\d+\})\. if you do, (attacking creatures|creatures you control) get \+x\/\+x until end of turn, where x is the number of ([a-z]+) counters among permanents you control\.?$/i))) {
+    const r = compileFn(`You may pay ${m[1]}. If you do, ${m[2]} get +1/+1 until end of turn.`, { sourceName });
+    const e = r?.effects || [];
+    if (!ok(r) || e.length !== 2 || e[0].kind !== 'may-pay' || e[0].skip !== 1 || e[1].kind !== 'pump-each' || r.requirements.length) return null;
+    return { effects: [{ ...e[0], skip: 2 }, { kind: 'b140A-set-x-counters', counter: m[3].toLowerCase() }, { ...e[1], power: '+X', toughness: '+X' }], requirements: [], unsupported: [], supported: true };
+  }
+  // Delver of Secrets: look at the top card; if you reveal it (a yes/no) and it is an instant or sorcery, transform this creature.
+  if ((m = s.match(/^look at the top card of your library\. you may reveal that card\. if an instant or sorcery card is revealed this way, transform (.+?)\.?$/i))) {
+    const full = String(sourceName || ''), front = full.split(' // ')[0].trim(), short = front.split(',')[0].trim();
+    if (!(m[1] === front || m[1] === short || /^this creature$/i.test(m[1]))) return null;
+    const r = compileFn('Look at the top card of your library.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'dig' || r.requirements.length !== 1 || r.requirements[0].kind !== 'dig' || !r.requirements[0].peek) return null;
+    return { effects: [r.effects[0], { kind: 'condition', test: 'chosen', bind: 'b140Areveal', skip: 1 }, { kind: 'b140A-reveal-transform' }], requirements: [...r.requirements, { kind: 'yes-no', bind: 'b140Areveal', label: 'Reveal the top card of your library?' }], unsupported: [], supported: true };
+  }
   return null;
 }
 
@@ -92,6 +122,50 @@ export function applyB140A(game, controllerId, effect, bindings, notes, emit, ap
       const before = (bindings.lastCreated || []).length;
       notes.push(...applyFx([{ kind: 'copy-token', bind: effect.bind }]));
       for (const id of (bindings.lastCreated || []).slice(before)) { const h = locateCardInGame(game, id); if (h) h.card.tapped = true; }
+      return true;
+    }
+    case 'b140A-lose-all-but-one': {
+      const me = game.players.find(p => p.playerId === controllerId), n = Math.max(0, Number(me?.life || 0) - 1);
+      game.b140ALost = game.b140ALost || {};
+      if (bindings.sourceId) game.b140ALost[bindings.sourceId] = n;
+      if (n > 0) notes.push(...applyFx([{ kind: 'life', scope: 'you', amount: n, deltaSign: -1 }]));
+      else notes.push('Life is already 1 or less: nothing is lost.');
+      return true;
+    }
+    case 'b140A-regain-lost': {
+      const n = Number((game.b140ALost || {})[bindings.sourceId] || 0);
+      if (game.b140ALost) delete game.b140ALost[bindings.sourceId];
+      if (n > 0) notes.push(...applyFx([{ kind: 'life', scope: 'you', amount: n, deltaSign: 1 }]));
+      return true;
+    }
+    case 'b140A-respite': {
+      const id = [].concat(bindings[effect.flicker.bind] || [])[0], was = id ? locateCardInGame(game, id) : null;
+      if (!was || was.zone !== 'battlefield') { notes.push('The creature is no longer there.'); return true; }
+      notes.push(...applyFx([effect.flicker]));
+      const now = locateCardInGame(game, id);
+      if (!now || now.zone !== 'battlefield') return true;
+      if ((now.card.controllerId || now.player.playerId) === controllerId) { now.card.counters = now.card.counters || {}; now.card.counters['+1/+1'] = Number(now.card.counters['+1/+1'] || 0) + 1; notes.push('It entered under your control: a +1/+1 counter is put on it.'); }
+      else { now.card.tapped = true; notes.push('It entered under another player\'s control: it is tapped.'); }
+      return true;
+    }
+    case 'b140A-hero-counters': {
+      const id = [].concat(bindings[effect.bind] || [])[0], now = id ? locateCardInGame(game, id) : null;
+      if (!now || now.zone !== 'battlefield' || !/\bHero\b/.test(String(definitionFor(game, now.card)?.typeLine || '').split('—')[1] || '')) return true;
+      now.card.counters = now.card.counters || {}; now.card.counters['+1/+1'] = Number(now.card.counters['+1/+1'] || 0) + 2;
+      notes.push('A Hero entered: it gets two additional +1/+1 counters.');
+      return true;
+    }
+    case 'b140A-set-x-counters': {
+      const me = game.players.find(p => p.playerId === controllerId);
+      bindings.X = (me?.deck?.battlefield || []).reduce((n, c) => n + Number(c.counters?.[effect.counter] || 0), 0);
+      return true;
+    }
+    case 'b140A-reveal-transform': {
+      const me = game.players.find(p => p.playerId === controllerId), top = (me?.deck?.remainingLibrary || [])[0];
+      const tl = top ? String(definitionFor(game, top)?.typeLine || '') : '';
+      if (!top) { notes.push('The library is empty: nothing is revealed.'); return true; }
+      notes.push(`${definitionFor(game, top)?.name || 'The top card'} is revealed.`);
+      if (/\b(?:Instant|Sorcery)\b/.test(tl)) { notes.push('An instant or sorcery card was revealed: it transforms.'); notes.push(...applyFx([{ kind: 'transform', bind: 'sourceId' }])); }
       return true;
     }
     default: return false;

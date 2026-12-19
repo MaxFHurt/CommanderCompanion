@@ -25,6 +25,7 @@ function base() {
 }
 const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
 const run = (t, text, bindings = {}, name) => { const r = comp(text, name); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, ...bindings }); return r; };
+const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
 const hand = t => t.P(0).deck.hand.length;
 const pid = i => t => t.P(i).playerId;
 const ctrl = (t, c) => c.controllerId || t.game.players.find(p => (p.deck.battlefield || []).includes(c))?.playerId;
@@ -105,5 +106,61 @@ section('Replicator');
   run(t, "Create a tapped token that's a copy of target token you control.", { target0: tok.instanceId });
   const bf = t.P(0).deck.battlefield;
   check('a new tapped token', bf.length === n0 + 1 && bf[bf.length - 1].tapped === true && bf[bf.length - 1] !== tok);
+}
+section('Soulgorger Orgg');
+{
+  const t = base(); t.P(0).life = 17;
+  run(t, 'You lose all but 1 life.', { sourceId: 'orgg1' });
+  check('life is 1', t.P(0).life === 1, String(t.P(0).life));
+  run(t, 'You gain life equal to the life you lost when it entered.', { sourceId: 'orgg1' });
+  check('gains the 16 lost', t.P(0).life === 17, String(t.P(0).life));
+  run(t, 'You gain life equal to the life you lost when it entered.', { sourceId: 'orgg1' });
+  check('a second leave gains nothing', t.P(0).life === 17);
+  const t2 = base(); t2.P(0).life = 1; run(t2, 'You lose all but 1 life.', { sourceId: 'o2' });
+  check('at 1 life nothing is lost', t2.P(0).life === 1);
+}
+section('Hallowed Respite');
+{
+  const txt = "Exile target nonlegendary creature, then return it to the battlefield under its owner's control. If it entered under your control, put a +1/+1 counter on it. Otherwise, tap it.";
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 1, 'battlefield', SC('Theirs', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const r = comp(txt); const bind = r.requirements[0].bind;
+  run(t, txt, { [bind]: a.instanceId });
+  const na = t.P(0).deck.battlefield.find(c => c.instanceId === a.instanceId);
+  check('own creature returns with a counter', na && na.counters?.['+1/+1'] === 1 && !na.tapped);
+  run(t, txt, { [bind]: b.instanceId });
+  const nb = t.P(1).deck.battlefield.find(c => c.instanceId === b.instanceId);
+  check('opponent creature returns tapped, no counter', nb && nb.tapped && !nb.counters?.['+1/+1']);
+}
+section('Heroic Return');
+{
+  const txt = 'Return target creature card from your graveyard to the battlefield. If a Hero enters this way, it enters with two additional +1/+1 counters on it.';
+  const r = comp(txt), bind = r.requirements[0].bind;
+  const t = base(); const h = mk(t, 0, 'graveyard', SC('Hero Guy', 'Creature — Human Hero', '', { p: 1, t: 1 })), n = mk(t, 0, 'graveyard', SC('Plain Guy', 'Creature — Human Soldier', '', { p: 1, t: 1 }));
+  run(t, txt, { [bind]: h.instanceId }); run(t, txt, { [bind]: n.instanceId });
+  const bf = id => t.P(0).deck.battlefield.find(c => c.instanceId === id);
+  check('Hero gets two counters', bf(h.instanceId)?.counters?.['+1/+1'] === 2, JSON.stringify(bf(h.instanceId)?.counters));
+  check('non-Hero gets none', bf(n.instanceId) && !bf(n.instanceId).counters?.['+1/+1']);
+}
+section('Kate Stewart');
+{
+  const txt = 'You may pay {8}. If you do, attacking creatures get +X/+X until end of turn, where X is the number of time counters among permanents you control.';
+  for (const paid of [true, false]) {
+    const t = base(); const a = mk(t, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 2, t: 2 })); a.counters = { time: 2 };
+    const o = mk(t, 0, 'battlefield', SC('O', 'Artifact')); o.counters = { time: 1 };
+    t.game.combatState = { attackers: [{ playerId: t.P(0).playerId, instanceId: a.instanceId, defenderId: t.P(1).playerId }], blocks: {}, defenders: [t.P(1).playerId] }; t.game.phase = 'declare-attackers';
+    run(t, txt, { mayPaid: paid });
+    check(paid ? 'paid: attacker gets +3/+3' : 'not paid: no bonus', effectivePower(a, definitionFor(t.game, a), t.game) === (paid ? 5 : 2), String(effectivePower(a, definitionFor(t.game, a), t.game)));
+  }
+}
+section('Delver of Secrets');
+{
+  const txt = 'Look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform Delver of Secrets.';
+  const nm = 'Delver of Secrets // Insectile Aberration';
+  const go = (type, yes) => { const t = base(); top(t, 0, [SC('Top', type)]); const r = comp(txt, nm); const notes = applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, b140Areveal: yes, dig0: { picks: [] } }); return notes.join(' '); };
+  check('supported with a yes/no', comp(txt, nm).supported && comp(txt, nm).requirements.some(q => q.kind === 'yes-no'));
+  check('instant revealed: transforms', /transforms/.test(go('Instant', true)));
+  check('sorcery revealed: transforms', /transforms/.test(go('Sorcery', true)));
+  check('land revealed: no transform', !/transforms/.test(go('Land', true)));
+  check('not revealed: no transform', !/transforms|revealed/.test(go('Instant', false)));
 }
 done();
