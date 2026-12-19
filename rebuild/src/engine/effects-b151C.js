@@ -11,6 +11,7 @@ import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
+const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20 };
 const norm = t => { const x = String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' '); return x.charAt(0).toUpperCase() + x.slice(1); };   // a trigger's effect starts lowercase
 
 export function wholeB151C(text, compileFn, sourceName = 'This card') {
@@ -56,6 +57,45 @@ export function wholeB151C(text, compileFn, sourceName = 'This card') {
     if (!ok(a) || a.effects.length !== 2 || a.effects[0].kind !== 'condition' || a.effects[0].test !== 'chosen' || a.effects[0].skip !== 1 || a.effects[1].kind !== 'exile-event-card' || a.requirements.length !== 1 || a.requirements[0].kind !== 'yes-no') return null;
     return done([{ ...a.effects[0], skip: 2 }, a.effects[1], { kind: 'b151C-exiled-copy', power: m[2], toughness: m[3], subtype: m[4] }], a.requirements);
   }
+
+  // --- Kaya, Geist Hunter -2
+  if (/^Until end of turn, if one or more tokens would be created under your control, twice that many of those tokens are created instead\.?$/i.test(s))
+    return done([{ kind: 'b151C-token-double' }]);
+
+  // --- Jeska, Thrice Reborn 0: "Choose target creature. Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead."
+  if (/^Choose target creature\. Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead\.?$/i.test(s)) {
+    const a = compileFn('Target creature gains flying until end of turn.', { sourceName });
+    if (!ok(a) || a.requirements.length !== 1 || a.requirements[0].kind !== 'target' || a.requirements[0].scope !== 'target creature') return null;
+    return done([{ kind: 'b151C-temp-damage', bind: a.requirements[0].bind, effect: 'b151C-triple-damage', until: 'your-next-turn' }], a.requirements);
+  }
+
+  // --- Sokrates, Athenian Teacher: the creature's combat damage to a player is prevented and the two players draw half that many cards.
+  if ((m = s.match(/^Until end of turn, target creature gains "If this creature would deal combat damage to a player, prevent that damage\. This creature'?s controller and that player each draw half that many cards, rounded down\."$/i))) {
+    const a = compileFn('Target creature gains flying until end of turn.', { sourceName });
+    if (!ok(a) || a.requirements.length !== 1 || a.requirements[0].kind !== 'target' || a.requirements[0].scope !== 'target creature') return null;
+    return done([{ kind: 'b151C-temp-damage', bind: a.requirements[0].bind, effect: 'b151C-sokrates', until: 'end-of-turn' }], a.requirements);
+  }
+
+  // --- Gilraen, Dúnedain Protector: blink; if you don't return it now, it returns at the next end step with a vigilance and a lifelink counter.
+  if ((m = s.match(/^(Exile another target creature you control)\. You may return that card to the battlefield under its owner'?s control\. If you don'?t, at the beginning of the next end step, return that card to the battlefield under its owner'?s control with an? ([a-z]+) counter and an? ([a-z]+) counter on it\.?(?: Activate only [a-z ]+\.)?$/i))) {
+    const a = compileFn(`${m[1]}. You may return that card to the battlefield under its owner's control.`, { sourceName });
+    const d = compileFn(`${m[1]}. At the beginning of the next end step, return that card to the battlefield under its owner's control.`, { sourceName });
+    if (!ok(a) || a.effects.length !== 3 || a.effects[0].kind !== 'exile' || a.effects[1].kind !== 'condition' || a.effects[1].test !== 'chosen' || a.effects[1].skip !== 1 || a.effects[2].kind !== 'return-ids' || a.requirements.length !== 2 || a.requirements[1].kind !== 'yes-no') return null;
+    const delay = d?.effects?.[1];
+    if (!ok(d) || d.effects.length !== 2 || delay.kind !== 'delay' || delay.effects?.length !== 1 || delay.effects[0].kind !== 'return-ids' || delay.effects[0].yours || delay.effects[0].tapped) return null;
+    const counters = [m[2], m[3]].map(x => ({ kind: 'counter', bind: '__returned', counter: x.toLowerCase(), amount: 1 }));
+    if (!['vigilance', 'lifelink', 'flying', 'deathtouch', 'trample', 'menace', 'reach', 'haste', 'first strike', 'double strike', 'hexproof', 'indestructible'].includes(m[2].toLowerCase()) || !['vigilance', 'lifelink', 'flying', 'deathtouch', 'trample', 'menace', 'reach', 'haste', 'hexproof', 'indestructible'].includes(m[3].toLowerCase())) return null;
+    return done([...a.effects, { kind: 'condition', test: 'chosen', bind: a.requirements[1].bind, negate: true, skip: 1 }, { ...delay, effects: [delay.effects[0], ...counters] }], a.requirements);
+  }
+
+  // --- Strixhaven Stadium: "Put a point counter on this artifact. Then if it has ten or more point counters on it, remove them all and that player loses the game."
+  if ((m = s.match(/^(Put an? ([a-z]+) counter on this (?:artifact|enchantment|creature|permanent|land))\. Then if it has (\w+) or more \2 counters on it, remove them all and (that player|they) loses? the game\.?$/i)) && (NUMW[m[3].toLowerCase()] || /^\d+$/.test(m[3]))) {
+    const a = compileFn(`${m[1]}.`, { sourceName });
+    const l = compileFn('That player loses the game.', { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'counter' || a.effects[0].bind !== 'sourceId' || a.effects[0].amount !== 1 || a.requirements.length) return null;
+    if (!ok(l) || l.effects.length !== 1 || l.effects[0].kind !== 'game-result' || l.effects[0].win !== false || l.effects[0].forPlayerBind !== 'eventPlayer') return null;
+    return done([a.effects[0], { kind: 'condition', test: 'b151C-source-counters', counter: m[2].toLowerCase(), min: NUMW[m[3].toLowerCase()] || Number(m[3]), skip: 2 }, { kind: 'b151C-remove-all-counters', counter: m[2].toLowerCase() }, l.effects[0]]);
+  }
   return null;
 }
 
@@ -70,6 +110,7 @@ export function rewriteTriggerEffectB151C(trigger, effect) {
 
 export function conditionHoldsB151C(game, controllerId, effect, bindings) {
   if (typeof effect.test !== 'string' || !effect.test.startsWith('b151C-')) return undefined;
+  if (effect.test === 'b151C-source-counters') { const c = locateCardInGame(game, bindings.sourceId)?.card; return !!c && Number(c.counters?.[effect.counter] || 0) >= effect.min; }
   return undefined;
 }
 
@@ -88,6 +129,28 @@ export function applyB151C(game, controllerId, effect, bindings, notes, emit, ru
       notes.push(`${definitionFor(game, hit.card)?.name || 'It'} enters attacking${effect.indestructible ? ' and gains indestructible until end of turn' : ''}.`);
     }
     if (!ids.length) notes.push('No card was put onto the battlefield.');
+    return true;
+  }
+
+  if (k === 'b151C-remove-all-counters') {
+    const c = locateCardInGame(game, bindings.sourceId)?.card;
+    const n = Number(c?.counters?.[effect.counter] || 0);
+    if (c && n) { delete c.counters[effect.counter]; notes.push(`All ${n} ${effect.counter} counters are removed.`); }
+    return true;
+  }
+
+  if (k === 'b151C-token-double') {
+    const prev = game.b151CTokenDouble?.[controllerId];
+    game.b151CTokenDouble = { ...(game.b151CTokenDouble || {}), [controllerId]: { turn: game.turnNumber, times: prev && prev.turn === game.turnNumber ? prev.times + 1 : 1 } };
+    notes.push('Until end of turn, tokens created under your control are created twice over.');
+    return true;
+  }
+
+  if (k === 'b151C-temp-damage') {
+    const hit = locateCardInGame(game, bindings[effect.bind]);
+    if (!hit || hit.zone !== 'battlefield') { notes.push('The creature is no longer on the battlefield.'); return true; }
+    hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: effect.effect, ownerId: controllerId, expires: effect.until === 'your-next-turn' ? `turn-start:${controllerId}` : 'cleanup' }];
+    notes.push(`${definitionFor(game, hit.card)?.name || 'The creature'} ${effect.effect === 'b151C-sokrates' ? 'will have its combat damage to players prevented (both players draw half that many cards) this turn' : 'will deal triple combat damage to your opponents until your next turn'}.`);
     return true;
   }
 

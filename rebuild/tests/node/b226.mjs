@@ -6,7 +6,7 @@ seedRandom(11);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, cardMatchesFilter, locateCardInGame, definitionFor } from '../../src/engine/effects.js';
 import { queueTriggers, parseTriggeredAbilities } from '../../src/engine/triggers.js';
-import { effectivePower } from '../../src/engine/combat.js';
+import { effectivePower, resolveCombat } from '../../src/engine/combat.js';
 import { triggerBindings } from '../../src/game/ops.js';
 
 let uid = 0;
@@ -179,6 +179,117 @@ section('Winota, Nightmare Shepherd, Angelic Skirmisher: the triggers fire for t
   applyEffects(t.game, PID(t, 0), r.effects, { sourceId: sk.instanceId, onEvent: e => queueTriggers(t.game, e) });
   check('lifelink: my creatures gain it, the opponent\'s do not', hasKw(bear, 'lifelink') && hasKw(sk, 'lifelink') && !hasKw(foe, 'lifelink'));
   check('another list of words is not rewritten', !comp('choose first strike, vigilance, or lifelink.').supported);
+}
+
+section('Strixhaven Stadium: the tenth point counter makes that player lose');
+{
+  const txt = 'Put a point counter on this artifact. Then if it has ten or more point counters on it, remove them all and that player loses the game.';
+  const r = comp(txt, 'Strixhaven Stadium');
+  check('reads whole', r.supported && r.effects.some(e => e.kind === 'b151C-remove-all-counters') && r.effects.at(-1).forPlayerBind === 'eventPlayer', JSON.stringify(r.effects));
+  const t = base();
+  const st = mk(t, 0, 'battlefield', SC('Strixhaven Stadium', 'Artifact', txt));
+  st.counters = { point: 3 };
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: st.instanceId, eventPlayer: PID(t, 1), onEvent: e => queueTriggers(t.game, e) });
+  check('3 counters: one more (4), nobody loses', st.counters.point === 4 && !t.P(1).counters?.lostGame && !t.P(0).counters?.lostGame, JSON.stringify(st.counters));
+  st.counters = { point: 9 };
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: st.instanceId, eventPlayer: PID(t, 1), onEvent: e => queueTriggers(t.game, e) });
+  check('the tenth counter: all removed', !st.counters.point, JSON.stringify(st.counters));
+  check('the damaged player (not the controller) loses the game', !!t.P(1).counters?.lostGame && !t.P(0).counters?.lostGame, JSON.stringify([t.P(1).counters, t.P(0).counters]));
+}
+
+section('Gilraen: blink; if you do not return it now, it returns at the next end step with two counters');
+{
+  const txt = "Exile another target creature you control. You may return that card to the battlefield under its owner's control. If you don't, at the beginning of the next end step, return that card to the battlefield under its owner's control with a vigilance counter and a lifelink counter on it.";
+  const r = comp(txt, 'Gilraen, Dúnedain Protector');
+  check('reads whole', r.supported && r.requirements.length === 2 && r.requirements[0].notSource && r.requirements[1].kind === 'yes-no', JSON.stringify(r.effects));
+  for (const now of [true, false]) {
+    const t = base();
+    const g = mk(t, 0, 'battlefield', CRE('Gilraen')), bear = mk(t, 0, 'battlefield', CRE('Bear', 3, 3));
+    applyEffects(t.game, PID(t, 0), r.effects, { sourceId: g.instanceId, [r.requirements[0].bind]: bear.instanceId, [r.requirements[1].bind]: now, onEvent: e => queueTriggers(t.game, e) });
+    const back = () => t.P(0).deck.battlefield.find(c => c.instanceId === bear.instanceId);
+    if (now) {
+      check('yes: it is back at once, without counters, and nothing is waiting', !!back() && !back().counters?.vigilance && (t.game.delayedTriggers || []).length === 0, JSON.stringify([back()?.counters, t.game.delayedTriggers?.length]));
+    } else {
+      check('no: it stays exiled for now, a delayed return is waiting', inZone(t, 0, 'exile', bear) && (t.game.delayedTriggers || []).length === 1);
+      const rows = queueTriggers(t.game, { type: 'end-step', playerId: PID(t, 0) });
+      check('at the end step the delayed trigger comes due', rows.length === 1, String(rows.length));
+      applyEffects(t.game, PID(t, 0), rows[0].compiled.effects, { sourceId: g.instanceId, ...(rows[0].bindings || {}) });
+      check('it returns with a vigilance counter and a lifelink counter', !!back() && back().counters?.vigilance === 1 && back().counters?.lifelink === 1, JSON.stringify([back()?.zone, back()?.counters]));
+    }
+  }
+}
+
+// P(att) attacks P(dfd) with the given creatures, unblocked, and combat damage is dealt.
+function combat(t, attackers, att = 1, dfd = 0) {
+  t.game.combatState = { attackers: attackers.map(a => ({ instanceId: a.instanceId, playerId: PID(t, att), defenderId: PID(t, dfd), targetId: null })), blocks: {}, defenders: [PID(t, dfd)] };
+  t.game.activePlayerId = PID(t, att); t.game.phase = 'combat-damage';
+  for (const a of attackers) a.attacking = PID(t, dfd);
+  return resolveCombat(t.game, { attackerPlayerId: PID(t, att) });
+}
+
+section('Kaya, Geist Hunter -2: twice as many tokens until end of turn');
+{
+  const r = comp('Until end of turn, if one or more tokens would be created under your control, twice that many of those tokens are created instead.', 'Kaya, Geist Hunter');
+  check('reads', r.supported && r.effects[0].kind === 'b151C-token-double', JSON.stringify(r.effects));
+  const t = base(); const tokens = i => t.P(i).deck.battlefield.filter(c => c.token).length;
+  run(t, 'Create two 1/1 white Soldier creature tokens.');
+  check('before the ability: 2 tokens', tokens(0) === 2);
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null });
+  run(t, 'Create two 1/1 white Soldier creature tokens.');
+  check('after it: two more become four (6 in all)', tokens(0) === 6, String(tokens(0)));
+  run(t, 'Create a Treasure token.');
+  check('a Treasure is doubled too (any token)', tokens(0) === 8, String(tokens(0)));
+  run(t, 'Create a 1/1 white Soldier creature token.', {}, 'Foe', 1);
+  check('the opponent\'s tokens are not doubled', tokens(1) === 1, String(tokens(1)));
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null });
+  run(t, 'Create a 1/1 white Soldier creature token.');
+  check('activated twice: four times as many', tokens(0) === 12, String(tokens(0)));
+  t.game.turnNumber += 1;
+  run(t, 'Create a 1/1 white Soldier creature token.');
+  check('next turn it is over', tokens(0) === 13, String(tokens(0)));
+}
+
+section('Jeska, Thrice Reborn 0: triple combat damage to my opponents until my next turn');
+{
+  const r = comp('Choose target creature. Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead.', 'Jeska, Thrice Reborn');
+  check('reads with one creature target', r.supported && r.requirements.length === 1 && r.effects[0].kind === 'b151C-temp-damage', JSON.stringify(r));
+  const t = base(); const mine = mk(t, 0, 'battlefield', CRE('My Bear', 2, 2)), theirs = mk(t, 1, 'battlefield', CRE('Their Bear', 2, 2)), other = mk(t, 0, 'battlefield', CRE('Other Bear', 2, 2));
+  t.P(0).life = 40; t.P(1).life = 40;
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, [r.requirements[0].bind]: mine.instanceId });
+  combat(t, [mine, other], 0, 1);
+  check('my chosen creature hits an opponent for 3 x 2 = 6, the other for 2 (8 in all)', t.P(1).life === 32, String(t.P(1).life));
+  const t2 = base(); const foe = mk(t2, 1, 'battlefield', CRE('Their Bear', 2, 2));
+  t2.P(0).life = 40; t2.P(1).life = 40;
+  applyEffects(t2.game, PID(t2, 0), r.effects, { sourceId: null, [r.requirements[0].bind]: foe.instanceId });
+  combat(t2, [foe], 1, 0);
+  check('an opponent\'s creature chosen: its damage to ME (not one of my opponents) is not tripled', t2.P(0).life === 38, String(t2.P(0).life));
+  const t3 = base(); const mine3 = mk(t3, 0, 'battlefield', CRE('My Bear', 2, 2));
+  t3.P(1).life = 40;
+  applyEffects(t3.game, PID(t3, 0), r.effects, { sourceId: null, [r.requirements[0].bind]: mine3.instanceId });
+  check('it is marked to end when my next turn starts (phase.js removes turn-start markers)', mine3.temporaryEffects.some(e => e.kind === 'b151C-triple-damage' && e.expires === `turn-start:${PID(t3, 0)}`));
+}
+
+section('Sokrates: prevent the damage, both players draw half that many cards');
+{
+  const txt = 'Until end of turn, target creature gains "If this creature would deal combat damage to a player, prevent that damage. This creature\'s controller and that player each draw half that many cards, rounded down."';
+  const r = comp(txt, 'Sokrates, Athenian Teacher');
+  check('reads with one creature target', r.supported && r.requirements.length === 1 && r.effects[0].effect === 'b151C-sokrates', JSON.stringify(r));
+  const t = base(); const att = mk(t, 1, 'battlefield', CRE('Big Bear', 5, 5));
+  for (let i = 0; i < 6; i++) { mk(t, 0, 'library', SC('Filler' + i, 'Basic Land — Forest')); mk(t, 1, 'library', SC('Filler' + i, 'Basic Land — Forest')); }
+  t.P(0).life = 40;
+  const h0 = t.P(0).deck.hand.length, h1 = t.P(1).deck.hand.length;
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, [r.requirements[0].bind]: att.instanceId });
+  combat(t, [att], 1, 0);
+  check('5 damage is prevented: no life lost', t.P(0).life === 40, String(t.P(0).life));
+  check('each of them draws half of 5, rounded down = 2', t.P(0).deck.hand.length === h0 + 2 && t.P(1).deck.hand.length === h1 + 2, `${t.P(0).deck.hand.length - h0} ${t.P(1).deck.hand.length - h1}`);
+  const t2 = base(); const att2 = mk(t2, 1, 'battlefield', CRE('Big Bear', 5, 5));
+  t2.P(0).life = 40; combat(t2, [att2], 1, 0);
+  check('without the ability the damage is dealt as usual', t2.P(0).life === 35, String(t2.P(0).life));
+  const t3 = base(); const att3 = mk(t3, 1, 'battlefield', CRE('Big Bear', 5, 5)), other3 = mk(t3, 1, 'battlefield', CRE('Other Bear', 3, 3));
+  t3.P(0).life = 40;
+  applyEffects(t3.game, PID(t3, 0), r.effects, { sourceId: null, [r.requirements[0].bind]: att3.instanceId });
+  combat(t3, [att3, other3], 1, 0);
+  check('only the chosen creature is stopped: the other still deals 3', t3.P(0).life === 37, String(t3.P(0).life));
 }
 
 done();
