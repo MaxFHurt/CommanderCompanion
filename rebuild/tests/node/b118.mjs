@@ -531,4 +531,10 @@ section('batch 38 review: names after "named" keep their letters');
   check('Keeper of Kookus keeps its s', JSON.stringify(r.effects).includes('"named":"Keeper of Kookus"'), JSON.stringify(r.effects).slice(0, 300));
 }
 
+{
+  // batch 40 review: "copy of target creature … It gains haste" gives haste to the new token, not the target
+  const r = compileEffectText("Create a token that's a copy of target creature token you control. It gains haste until end of turn. Sacrifice it at the beginning of the next end step.", { sourceName: 'Test Card' });
+  check('copy then "It gains haste": haste on the token just made', r.supported && r.effects[1]?.kind === 'grant-keyword-recent', JSON.stringify(r.effects).slice(0, 300));
+}
+
 done();
