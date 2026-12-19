@@ -245,6 +245,7 @@ export function castText(text, { kicked = false, overload = false, cleave = fals
   // Casting permissions and costs, not things the spell does as it resolves.
   t = t.replace(/If you control a commander, you may cast this spell without paying its mana cost\.\s*/gi, '');
   t = t.replace(/If an opponent controls an? (?:Plains|Island|Swamp|Mountain|Forest)(?: and you control an? (?:Plains|Island|Swamp|Mountain|Forest))?, you may cast this spell without paying its mana cost\.\s*/gi, '');   // b137A: Massacre
+  t = t.replace(/If you'?ve cast another (?:white|blue|black|red|green) spell this turn, you may cast this spell without paying its mana cost\.\s*/gi, '');   // b141B: Patrician's Scorn
   t = t.replace(/As an additional cost to cast this spell, [^.]+\.\s*/gi, '');
   t = t.replace(/(?:If it'?s not your turn, )?You may (?:pay \d+ life and )?exile an? \w+ card from your hand rather than pay this spell'?s mana cost\.\s*/gi, '');
   t = t.replace(/(?:If [^,.]+, )?you may (?:pay (?:\{[^}]+\})+|pay \d+ life|sacrifice an? [a-z ]+?) rather than pay this spell'?s mana cost(?: if [^.]+)?\.\s*/gi, '');

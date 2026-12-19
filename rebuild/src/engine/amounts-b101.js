@@ -137,7 +137,7 @@ function parseCountB101Core(phrase) {
   if (/^cards? with a cycling ability in your graveyard$/.test(p)) return { kind: 'b101-n', who: 'you', zone: 'graveyard', alts: [{ types: [], subs: [] }], adj: [], oracle: 'cycling' };
   if ((m = p.match(/^permanents you control that are ([a-z]+)s(?: and\/or| or) ([a-z]+)s$/))) return parseCountB101(`${m[1]}s and/or ${m[2]}s you control`);
   if ((m = p.match(/^(auras?|equipment|auras? and equipment) attached to (?:it|this creature|[a-z' ,-]+)$/))) return { kind: 'b101-attached', auras: /aura/.test(m[1]), equipment: /equipment/.test(m[1]) };
-  if (/^counters? on that creature$/.test(p)) return { kind: 'b101-source-counters', counter: '*', it: true, that: true };
+  if ((m = p.match(/^(?:([+-]\d+\/[+-]\d+|[a-z]+) )?counters? on that creature$/))) return { kind: 'b101-source-counters', counter: m[1] || '*', it: true, that: true };   // b141B: a named counter ("for each fungus counter on that creature", Sporogenesis)
   if (/^times? (?:it|this creature) has mutated$/.test(p)) return { kind: 'b101-mutations' };
   if ((m = p.match(/^creatures? blocking it( beyond the first)?$/))) return m[1] ? { kind: 'b101-math', op: 'minus', a: { kind: 'b101-blockers' }, b: 1 } : { kind: 'b101-blockers' };
   if ((m = p.match(/^(white|blue|black|red|green) mana symbols? in the mana costs of permanents you control$/))) return { kind: 'devotion', color: COLORS[m[1]] };

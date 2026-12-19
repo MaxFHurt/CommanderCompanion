@@ -268,6 +268,10 @@ export function castModes(game, player, card, def, base = null) {
   { const fm = (zone === 'hand' || zone === 'command') && String(text || '').match(/(?:^|\n)\s*If an opponent controls an? (Plains|Island|Swamp|Mountain|Forest)(?: and you control an? (Plains|Island|Swamp|Mountain|Forest))?, you may cast this spell without paying its mana cost\./i);
     const holds = (p, ty) => (p.deck?.battlefield || []).some(c => new RegExp(`\\b${ty}\\b`, 'i').test(String(defOf(game, c)?.typeLine || '').split('—').slice(1).join(' ')));
     if (fm && (game.players || []).some(p => p.playerId !== player.playerId && !p.eliminated && holds(p, fm[1])) && (!fm[2] || holds(player, fm[2]))) modes.push({ id: 'free-condition', cost: '' }); }
+  // b141B: Patrician's Scorn: "If you've cast another white spell this turn, you may cast this spell without paying its mana cost." (this spell is not yet in the list, so any white spell there is "another")
+  { const fm = (zone === 'hand' || zone === 'command') && String(text || '').match(/(?:^|\n)\s*If you'?ve cast another (white|blue|black|red|green) spell this turn, you may cast this spell without paying its mana cost\./i);
+    const col = fm && { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[fm[1].toLowerCase()];
+    if (fm && (player.counters?.castThisTurn || []).some(x => (x.colors || []).includes(col))) modes.push({ id: 'free-condition', cost: '' }); }
   // Force of Will ("pay 1 life and exile a blue card"), Force of Negation ("if it's not your turn").
   const forceCost = text.match(/(If it'?s not your turn, )?You may (?:pay (\d+) life and )?exile an? (white|blue|black|red|green) card from your hand rather than pay this spell'?s mana cost/i);
   if (zone === 'hand' && forceCost && !(forceCost[1] && game.activePlayerId === player.playerId)) {
