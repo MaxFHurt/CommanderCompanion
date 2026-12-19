@@ -80,6 +80,28 @@ export function wholeB142C(text, compileFn, sourceName = 'This card') {
     return { effects: [{ kind: 'condition', ...kicked, skip: 2 }, { kind: 'condition', test: 'chosen', bind: 'mayDo0', skip: 1 }, { kind: 'b142C-reveal-creature' }],
       requirements: [{ kind: 'yes-no', bind: 'mayDo0', label: 'Reveal cards until you reveal a creature card and put it onto the battlefield?', onlyIf: kicked }], unsupported: [], supported: true };
   }
+  // Elektra: "have her deal 2 damage to you. When you do, she deals 4 damage to target creature." — the pronoun is this creature.
+  if (compileFn && (m = s.match(/^you may have (?:her|him|them) deal (\w+) damage to you\. when you do, (?:she|he|they) deals? (\w+) damage to target creature\.?$/i)) && num(m[1]) != null && num(m[2]) != null) {
+    const r = compileFn(`You may have this creature deal ${m[1]} damage to you. When you do, it deals ${m[2]} damage to target creature.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 3 || r.effects[0].test !== 'chosen' || r.effects[1].toController !== true || r.effects[2].kind !== 'damage' || r.effects[2].bind !== 'target0' || r.requirements.length !== 2) return null;
+    return r;
+  }
+  // Leave No Trace / Radiance: the target and every other permanent of that type that shares a colour with it.
+  if ((m = s.match(/^(?:radiance — )?destroy target (enchantment|artifact|creature|land) and each other \1 that shares a color with it\.?$/i)))
+    return { effects: [{ kind: 'b142C-radiance-destroy', bind: 'target0', type: m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() }], requirements: [{ kind: 'target', bind: 'target0', scope: `target ${m[1].toLowerCase()}`, label: `target ${m[1].toLowerCase()}` }], unsupported: [], supported: true };
+  // Heated Argument: the extra damage goes to the controller of the creature that was hit, and only if a graveyard card was exiled.
+  if (compileFn && (m = s.match(/^([A-Z][\w'’ ,-]*?) deals (\w+) damage to target creature\. you may exile a card from your graveyard\. if you do, \1 also deals (\w+) damage to that creature'?s controller\.?$/i)) && isSelfName(m[1], sourceName) && num(m[2]) != null && num(m[3]) != null) {
+    const d = compileFn(`${m[1]} deals ${m[2]} damage to target creature.`, { sourceName }), x = compileFn('You may exile a card from your graveyard. If you do, draw a card.', { sourceName });
+    if (!ok(d) || d.effects.length !== 1 || d.effects[0].kind !== 'damage' || d.effects[0].bind !== 'target0' || d.requirements.length !== 1) return null;
+    if (!ok(x) || x.effects.length !== 5 || x.effects[4].kind !== 'draw' || x.effects[3].test !== 'done') return null;
+    return { effects: [{ kind: 'remember-controller', bind: 'target0', as: 'controllerOftarget0' }, ...d.effects, ...x.effects.slice(0, 4), { kind: 'damage', amount: num(m[3]), bind: 'controllerOftarget0', sourceName: m[1] }], requirements: [...d.requirements, ...x.requirements], unsupported: [], supported: true };
+  }
+  // False Peace: the chosen player's next turn has no combat (phase.js sets the turn, flow.js skips the phases).
+  if (compileFn && /^target (?:player|opponent) skips all combat phases of their next turn\.?$/i.test(s)) {
+    const t = compileFn(/opponent/i.test(s) ? 'Target opponent loses 1 life.' : 'Target player gains 1 life.', { sourceName });
+    if (!ok(t) || t.requirements.length !== 1 || t.requirements[0].kind !== 'player') return null;
+    return { effects: [{ kind: 'b142C-skip-combat', bind: t.requirements[0].bind }], requirements: t.requirements, unsupported: [], supported: true };
+  }
   return null;
 }
 
@@ -131,6 +153,24 @@ export function applyB142C(game, controllerId, effect, bindings, notes, emit, ap
       else notes.push(`${me.displayName} reveals their whole library and finds no creature card.`);
       for (let j = lib.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [lib[j], lib[k]] = [lib[k], lib[j]]; }
       emit({ type: 'library-shuffled', playerId: controllerId, controllerId });
+      return true;
+    }
+    case 'b142C-radiance-destroy': {
+      const hit = locateCardInGame(game, bindings[effect.bind]);
+      if (!hit || hit.zone !== 'battlefield') { notes.push('The target is no longer on the battlefield.'); return true; }
+      const typeOf = c => String(definitionFor(game, c)?.typeLine || '').split('—')[0];
+      const colorsOf = c => definitionFor(game, c)?.colors || [];
+      const mine = colorsOf(hit.card);
+      // Everything is chosen before anything is destroyed (the colours are read first).
+      const ids = [hit.card.instanceId, ...(game.players || []).flatMap(p => p.deck?.battlefield || []).filter(c => c.instanceId !== hit.card.instanceId && new RegExp(`\\b${effect.type}\\b`).test(typeOf(c)) && colorsOf(c).some(k => mine.includes(k))).map(c => c.instanceId)];
+      for (const id of ids) { bindings.__b142Cone = id; applyFx([{ kind: 'destroy', bind: '__b142Cone' }]); }
+      return true;
+    }
+    case 'b142C-skip-combat': {
+      const p = (game.players || []).find(x => x.playerId === bindings[effect.bind]);
+      if (!p) { notes.push('No player was chosen.'); return true; }
+      p.skipCombatPending = true;
+      notes.push(`${p.displayName} skips all combat phases of their next turn.`);
       return true;
     }
     default: return false;

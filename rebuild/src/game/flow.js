@@ -254,7 +254,10 @@ export function nextPhase(game, playerId, { override = false, endTurn: toEnd = f
     return toEndStep();
   }
   switch (game.phase) {
-    case 'precombat-main': return setPhase(game, 'combat');
+    case 'precombat-main':
+      // b142C: "skips all combat phases of their next turn" (False Peace): the turn goes from the first main phase to the second.
+      if (combatSkippedB142C(game)) { log(game, `${p.displayName} skips combat this turn.`); return setPhase(game, 'postcombat-main', { noAttackCombat: true }); }
+      return setPhase(game, 'combat');
     case 'combat':
     case 'begin-combat': {
       const required = validateRequiredAttackers({ game, player: p, draft: [] });
@@ -264,7 +267,7 @@ export function nextPhase(game, playerId, { override = false, endTurn: toEnd = f
     }
     case 'postcombat-main':
       // "After this phase, there is an additional combat phase" (Aurelia, Relentless Assault).
-      if (Number(game.extraCombats || 0) > 0) {
+      if (Number(game.extraCombats || 0) > 0 && !combatSkippedB142C(game)) {
         game.extraCombats -= 1;
         game.combatNumber = Number(game.combatNumber || 1) + 1;
         p.confirmations = { ...(p.confirmations || {}), attackers: false };
@@ -419,8 +422,10 @@ function runStep(game, step) {
 }
 
 /** After a combat: an extra combat granted before the second main phase (Moraug) comes first, else the second main phase. */
+// b142C: a turn whose combat phases are all skipped (set by phase.js advanceTurn from player.skipCombatPending).
+function combatSkippedB142C(game) { return game.skipCombatTurn != null && game.skipCombatTurn === game.turnNumber; }
 function toAfterCombat(game, opts) {
-  if (Number(game.extraBeforeMain2 || 0) > 0) {
+  if (Number(game.extraBeforeMain2 || 0) > 0 && !combatSkippedB142C(game)) {
     const p = activePlayer(game);
     game.extraBeforeMain2 -= 1;
     p.confirmations = { ...(p.confirmations || {}), attackers: false };

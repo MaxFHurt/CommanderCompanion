@@ -172,4 +172,71 @@ section('Thicket Elemental: kicked only, reveal to a creature, the rest shuffled
   }
 }
 
+import { advanceTurn } from '../../src/engine/phase.js';
+import { nextPhase as flowNextPhase } from '../../src/game/flow.js';
+
+section('Elektra: pay 2 life of damage to get 4 damage on a creature');
+{
+  const r = comp('You may have her deal 2 damage to you. When you do, she deals 4 damage to target creature.', 'Elektra, Femme Fatale');
+  check('compiles (yes/no and a target)', r.supported && r.requirements.length === 2 && r.requirements[0].kind === 'yes-no', JSON.stringify(r));
+  for (const yes of [true, false]) {
+    const t = base(); const me = mk(t, 0, 'battlefield', SC('Elektra, Femme Fatale', 'Legendary Creature — Human', '', { p: 3, t: 3 })), vic = mk(t, 1, 'battlefield', BEAR('Victim', 2, 5));
+    const l0 = lifeOf(t, 0);
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me.instanceId, [bind(r, 0)]: yes, [bind(r, 1)]: vic.instanceId });
+    const dmg = Number(P(t, 1, 'battlefield').find(x => x.instanceId === vic.instanceId)?.damageMarked || 0);
+    check(yes ? 'yes: I take 2 and the creature takes 4' : 'no: nothing happens', yes ? lifeOf(t, 0) === l0 - 2 && dmg === 4 : lifeOf(t, 0) === l0 && dmg === 0, `${l0}->${lifeOf(t, 0)}, dmg ${dmg}`);
+  }
+}
+
+section('Leave No Trace (Radiance): target and every other enchantment sharing a colour');
+{
+  const r = comp('Radiance — Destroy target enchantment and each other enchantment that shares a color with it.', 'Leave No Trace');
+  check('compiles with one target', r.supported && r.requirements.length === 1 && r.effects[0].kind === 'b142C-radiance-destroy', JSON.stringify(r));
+  const t = base();
+  const tgt = mk(t, 1, 'battlefield', SC('Target', 'Enchantment', '', { colors: ['W', 'U'] })), shareW = mk(t, 0, 'battlefield', SC('ShareW', 'Enchantment', '', { colors: ['W'] })), shareU = mk(t, 1, 'battlefield', SC('ShareU', 'Enchantment', '', { colors: ['U', 'B'] }));
+  const other = mk(t, 1, 'battlefield', SC('Other', 'Enchantment', '', { colors: ['R'] })), colorless = mk(t, 0, 'battlefield', SC('None', 'Enchantment')), whiteArt = mk(t, 0, 'battlefield', SC('WhiteCreature', 'Creature — Bear', '', { colors: ['W'], p: 1, t: 1 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [bind(r)]: tgt.instanceId });
+  check('target and both colour-sharing enchantments are destroyed (either player\'s)', !onBf(t, 1, tgt) && !onBf(t, 0, shareW) && !onBf(t, 1, shareU));
+  check('a red enchantment, a colourless one and a white CREATURE stay', onBf(t, 1, other) && onBf(t, 0, colorless) && onBf(t, 0, whiteArt));
+  const t2 = base(); const c1 = mk(t2, 1, 'battlefield', SC('Colourless', 'Enchantment')), c2 = mk(t2, 0, 'battlefield', SC('Colourless2', 'Enchantment'));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, [bind(r)]: c1.instanceId });
+  check('a colourless target shares no colour: only it is destroyed', !onBf(t2, 1, c1) && onBf(t2, 0, c2));
+}
+
+section('Heated Argument: the extra 2 only when a graveyard card is exiled');
+{
+  const txt = "Heated Argument deals 6 damage to target creature. You may exile a card from your graveyard. If you do, Heated Argument also deals 2 damage to that creature's controller.";
+  const r = comp(txt, 'Heated Argument');
+  check('compiles (target, yes/no, pick)', r.supported && r.requirements.length === 3, JSON.stringify(r.requirements));
+  for (const yes of [true, false]) {
+    const t = base(); const vic = mk(t, 1, 'battlefield', BEAR('Victim', 2, 9)), gy = mk(t, 0, 'graveyard', BEAR('Fodder')); const l1 = lifeOf(t, 1), l0 = lifeOf(t, 0);
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [bind(r, 0)]: vic.instanceId, [bind(r, 1)]: yes, [bind(r, 2)]: yes ? [gy.instanceId] : [] });
+    check(yes ? 'exiled: the creature\'s controller takes 2, my life is untouched' : 'declined: no extra damage', lifeOf(t, 1) === (yes ? l1 - 2 : l1) && lifeOf(t, 0) === l0 && (inZone(t, 0, 'exile', gy) === yes), `${l1}->${lifeOf(t, 1)}`);
+    check('the creature always takes 6', Number(P(t, 1, 'battlefield').find(x => x.instanceId === vic.instanceId)?.damageMarked || 0) === 6);
+  }
+  const t = base(); const vic = mk(t, 1, 'battlefield', BEAR('Victim', 2, 9)); const l1 = lifeOf(t, 1);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [bind(r, 0)]: vic.instanceId, [bind(r, 1)]: true, [bind(r, 2)]: [] });
+  check('says yes but has no graveyard card to exile: no extra damage', lifeOf(t, 1) === l1);
+}
+
+section('False Peace: no combat phases in the target player\'s next turn');
+{
+  const r = comp('Target player skips all combat phases of their next turn.', 'False Peace');
+  check('compiles', r.supported && r.requirements.length === 1 && r.effects[0].kind === 'b142C-skip-combat', JSON.stringify(r));
+  const t = base(); const g = t.game, opp = t.P(1);
+  applyEffects(g, t.P(0).playerId, r.effects, { sourceId: null, [bind(r)]: opp.playerId });
+  check('the player is marked, their current turn is unaffected', opp.skipCombatPending === true && g.skipCombatTurn == null);
+  advanceTurn(g);   // to the opponent
+  check('their turn: combat is skipped', g.activePlayerId === opp.playerId && g.skipCombatTurn === g.turnNumber && opp.skipCombatPending === false);
+  g.phase = 'precombat-main'; g.flow.queue = []; g.flow.op = null; g.flow.priority = null; g.stack = []; g.pendingTriggers = [];
+  flowNextPhase(g, opp.playerId);
+  check('from the first main phase straight to the second', g.phase === 'postcombat-main', g.phase);
+  g.extraCombats = 1; flowNextPhase(g, opp.playerId);
+  check('an extra combat does not happen either', g.phase === 'end-step', g.phase);
+  advanceTurn(g); advanceTurn(g);   // back around to the opponent
+  g.phase = 'precombat-main'; g.flow.queue = []; g.flow.op = null; g.flow.priority = null; g.stack = []; g.pendingTriggers = [];
+  flowNextPhase(g, g.activePlayerId);
+  check('the following turn has combat again', g.phase === 'combat', g.phase);
+}
+
 done();
