@@ -491,4 +491,10 @@ section('batch 33 review: "differently named lands" counts distinct names');
   check('Christine Chapel: Forest, Forest, Island = 2 life', me.life - life === 2, String(me.life - life));
 }
 
+section('batch 34 review: a second damage clause inside a target scope goes to by hand');
+{
+  check('Radiating Lightning: by hand', !compileEffectText('Radiating Lightning deals 3 damage to target player and 1 damage to each creature that player controls.', { sourceName: 'Radiating Lightning' }).supported);
+  check('Lightning Bolt: still automatic', compileEffectText('Lightning Bolt deals 3 damage to any target.', { sourceName: 'Lightning Bolt' }).supported);
+}
+
 done();
