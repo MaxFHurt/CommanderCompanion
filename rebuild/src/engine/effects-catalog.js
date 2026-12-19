@@ -2413,7 +2413,7 @@ export function applyRound3(game, controllerId, effect, bindings, notes) {
       for (const id of list) {
         const hit = permanentAt(game, id);
         if (!hit) continue;
-        hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'skip-next-untap' }];
+        hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'skip-next-untap', ...(effect.steps > 1 ? { steps: effect.steps } : {}) }];   // b147B: Telekinesis "next two untap steps"
         notes.push(`${name(hit.card)} doesn't untap during its controller's next untap step.`);
       }
       return true;

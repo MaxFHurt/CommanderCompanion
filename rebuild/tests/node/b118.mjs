@@ -109,7 +109,7 @@ check('Feather ("exile that card instead of putting it into your graveyard as it
   check('two keywords stay on the token', two.supported && ['flying', 'deathtouch'].every(k => two.effects[0].keywords.includes(k)));
 }
 check('Synapse Sliver ("its controller may draw" after combat damage to a player) is automatic since b131', auto('Synapse', 'Creature — Sliver', 'Whenever a Sliver deals combat damage to a player, its controller may draw a card.', { p: 3, t: 3 }));
-check('Gremlin Infestation ("enchanted artifact\'s controller")', !auto('Gremlins', 'Enchantment — Aura', 'At the beginning of your end step, this Aura deals 2 damage to enchanted artifact\'s controller.'));
+check('Gremlin Infestation ("enchanted artifact\'s controller") is automatic since batch 37', auto('Gremlins', 'Enchantment — Aura', 'At the beginning of your end step, this Aura deals 2 damage to enchanted artifact\'s controller.'));
 check('Frontier Siege (Khans or Dragons is not tracked)', !auto('Siege', 'Enchantment', 'As this enchantment enters, choose Khans or Dragons.\n• Khans — At the beginning of each of your main phases, add {G}{G}.\n• Dragons — Whenever a creature you control with flying enters, you may have it fight target creature you don\'t control.'));
 const neheb = comp('you may discard any number of cards. If you do, draw that many cards and add that much {R}.');
 check('Neheb: "add that much {R}" after a discard adds the discarded count', neheb.supported && neheb.effects.some(e => e.kind === 'add-mana' && e.amount?.bind === 'thatMany'), JSON.stringify(neheb.effects));
@@ -514,6 +514,15 @@ section('batches 32-36 review');
 {
   check('Moonring Mirror: the hand swap stays by hand', !compileEffectText('you may exile all cards from your hand face down. If you do, put all other cards you own exiled with this artifact into your hand.', { sourceName: 'Moonring Mirror' }).supported);
   check('Once Upon a Time: the free first-spell cast is not a resolution effect', !compileEffectText("If this spell is the first spell you've cast this game, you may cast it without paying its mana cost.", { sourceName: 'Once Upon a Time' }).supported);
+}
+
+section('batch 37 review: who picks and who pays');
+{
+  const r = compileEffectText('Target player sacrifices a creature unless that player pays {2}.', { sourceName: 'Card' });
+  check('"Target player … unless that player pays": the target player pays', r.effects.find(e => e.kind === 'unless-pays')?.payerBind === 'player0', JSON.stringify(r.effects));
+  const d = compileEffectText('that player discards a card.', { sourceName: 'Card' });
+  const e = d.effects.find(x => x.kind === 'discard'), q = d.requirements.find(x => x.kind === 'discard-cards');
+  check('"that player discards a card": the discarding player picks', !!e && !!q && (q.playerBind === (e.forPlayerBind || e.bind)), JSON.stringify(d));
 }
 
 done();
