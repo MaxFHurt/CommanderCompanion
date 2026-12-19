@@ -11,6 +11,7 @@
 //  - Urgoros, the Empty One (random discard, "If the player can't, you draw a card")
 //  - Moon Girl and Devil Dinosaur (base power and toughness 6/6 and trample, by name)
 //  - Seeds of Innocence (destroy all artifacts; each destroyed artifact's controller gains life equal to its mana value)
+import { effectivePower, effectiveToughness } from './combat.js';
 import { locateCardInGame, definitionFor, moveCard, parseCondition } from './effects.js';
 import { parseDescB113 } from './effects-b113.js';
 import { faceDownDefinition, FACE_DOWN_ID } from './face-down.js';
@@ -41,6 +42,20 @@ export function wholeB142A(text, compileFn, sourceName = 'This card') {
     if (rest && rest.supported && !rest.requirements.length) return { ...rest, effects: [{ kind: 'condition', ...cond, skip: rest.effects.length }, ...rest.effects] };
     return null;
   }
+  // Spellbinding Soprano: every spell of those kinds this turn (not a one-shot: it is not used up).
+  if ((m = s.match(/^((?:instant|sorcery|creature|artifact|enchantment|noncreature)(?: and (?:instant|sorcery|creature|artifact|enchantment|noncreature))?) spells you cast this turn cost \{(\d+)\} less to cast\.?$/i))) {
+    const kinds = m[1].toLowerCase().split(' and ');
+    if (kinds.includes('noncreature') && kinds.length > 1) return null;
+    return { effects: [{ kind: 'b142A-cost-less-turn', amount: Number(m[2]), types: kinds.includes('noncreature') ? '' : kinds.map(k => k[0].toUpperCase() + k.slice(1)).join('|'), noncreature: kinds.includes('noncreature') }], requirements: [], unsupported: [], supported: true };
+  }
+  // Galion, Elvenking's Butler: the base power and toughness are the source's values when the ability resolves.
+  if ((m = s.match(/^choose up to one other target creature you control\. its base power and toughness become equal to ([^.]+?)'s power and toughness until end of turn\.?$/i)) && isSelf(m[1], sourceName))
+    return { effects: [{ kind: 'b142A-copy-pt', bind: 'target0' }], unsupported: [], supported: true, requirements: [
+      { kind: 'target', bind: 'target0', scope: 'target creature you control', label: 'target creature you control', optional: true, notSource: true }] };
+  // Telemin Performance: the opponent's library is revealed until the card is found; the rest go to their graveyard.
+  if ((m = s.match(/^target opponent reveals cards from the top of their library until they reveal an? (creature|artifact|enchantment|land|planeswalker) card\. that player puts all non\1 cards revealed this way into their graveyard, then you put the \1 card onto the battlefield under your control\.?$/i)))
+    return { effects: [{ kind: 'b142A-reveal-steal', word: m[1].toLowerCase(), playerBind: 'player0' }], unsupported: [], supported: true, requirements: [
+      { kind: 'player', bind: 'player0', scope: 'opponent', label: 'target opponent' }] };
   // Aether Tradewinds: two separate targets, each returned to its own owner's hand.
   if ((m = s.match(/^return target (permanent|creature|artifact|nonland permanent) you control and target \1 you don't control to their owners' hands\.?$/i))) {
     const w = m[1].toLowerCase();
@@ -157,8 +172,44 @@ function manifestInto(game, who, id, emit, bindings) {
   real.castFlags = { turnUpCost: /\bCreature\b/.test(d?.typeLine || '') ? d?.manaCost || null : null };
 }
 
+/** casting.js: generic mana taken off every spell of the kinds named by "<kind> spells you cast this turn cost {N} less". */
+export function lessAllB142A(player, def) {
+  let n = 0;
+  const tl = String(def?.typeLine || '').split('—')[0];
+  for (const x of player?.temporaryPermissions || []) {
+    if (x?.kind !== 'b142A-cost-less-turn') continue;
+    if (x.noncreature ? /\bCreature\b/.test(tl) : x.types && !new RegExp(`\\b(?:${x.types})\\b`).test(tl)) continue;
+    n += Number(x.amount || 0);
+  }
+  return n;
+}
+
 export function applyB142A(game, controllerId, effect, bindings, notes, emit, applyFn) {
   const who = (game.players || []).find(p => p.playerId === controllerId);
+  if (effect.kind === 'b142A-cost-less-turn') {
+    if (who) who.temporaryPermissions = [...(who.temporaryPermissions || []), { kind: 'b142A-cost-less-turn', amount: effect.amount, types: effect.types || '', noncreature: !!effect.noncreature, expires: 'cleanup' }];
+    notes.push(`Those spells cost {${effect.amount}} less this turn.`);
+    return true;
+  }
+  if (effect.kind === 'b142A-copy-pt') {
+    const id = bindings[effect.bind], src = bindings.sourceId && locateCardInGame(game, bindings.sourceId);
+    if (!id || !src || src.zone !== 'battlefield' || !locateCardInGame(game, id)) return true;
+    const d = definitionFor(game, src.card);
+    applyFn([{ kind: 'animate', bind: effect.bind, power: String(effectivePower(src.card, d, game)), toughness: String(effectiveToughness(src.card, d, game)), addTypes: [], subtypes: [], keywords: [], colors: null, expires: 'cleanup' }]);
+    return true;
+  }
+  if (effect.kind === 'b142A-reveal-steal') {
+    const opp = (game.players || []).find(p => p.playerId === bindings[effect.playerBind]);
+    if (!opp || !who) return true;
+    const re = new RegExp(`\\b${effect.word}\\b`, 'i');
+    const lib = opp.deck.remainingLibrary || [], revealed = [];
+    let found = null;
+    for (const c of lib.slice()) { revealed.push(c); if (re.test(String(definitionFor(game, c)?.typeLine || '').split('—')[0])) { found = c; break; } }
+    for (const c of revealed) if (c !== found) moveCard(game, c.instanceId, 'graveyard', { onEvent: emit });
+    if (found) moveCard(game, found.instanceId, 'battlefield', { controllerId, onEvent: emit });
+    notes.push(`${opp.displayName} reveals ${revealed.length} card${revealed.length === 1 ? '' : 's'}${found ? `; ${who.displayName} puts the ${effect.word} onto the battlefield` : ' (none was found)'}.`);
+    return true;
+  }
   if (effect.kind === 'b142A-shrink-last') {
     const n = Number(bindings.__lastToughness || 0), id = bindings[effect.bind];
     if (id && n > 0) applyFn([{ kind: 'pump', bind: effect.bind, power: -n, toughness: -n, expires: 'cleanup' }]);

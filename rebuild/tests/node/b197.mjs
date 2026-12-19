@@ -4,6 +4,7 @@ import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(11);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, definitionFor } from '../../src/engine/effects.js';
+import { costChanges } from '../../src/game/casting.js';
 import { effectivePower, effectiveToughness, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
 
 let uid = 0;
@@ -157,6 +158,56 @@ section('Moon Girl and Devil Dinosaur');
   run(t, txt, { sourceId: c.instanceId }, name);
   const dd = definitionFor(t.game, c);   // the overlay applies the "until end of turn" change
   check('6/6 with trample', effectivePower(c, dd, t.game) === 6 && effectiveToughness(c, dd, t.game) === 6 && hasKeyword(c, dd, 'trample', t.game), `${effectivePower(c, dd, t.game)}`);
+}
+
+section('Spellbinding Soprano (instant and sorcery spells cost {1} less this turn)');
+{
+  const txt = 'Instant and sorcery spells you cast this turn cost {1} less to cast.';
+  const r = comp(txt, 'Spellbinding Soprano');
+  check('reads', r.supported && r.effects[0].kind === 'b142A-cost-less-turn', JSON.stringify(r));
+  const t = base();
+  const cs = (name, type) => mk(t, 0, 'hand', { ...SC(name, type, '', { p: 2, t: 2 }), mana_cost: '{3}{R}', cmc: 4 });
+  const bolt = cs('Bolt', 'Instant'), rit = cs('Rite', 'Sorcery'), bear = cs('Cub', 'Creature — Bear');
+  const ch = c => JSON.stringify(costChanges(t.game, t.P(0), def(t, c), c));
+  const before = ch(bolt);
+  run(t, txt, {}, 'Spellbinding Soprano');
+  check('an instant and a sorcery are each {1} cheaper', ch(bolt) !== before && /-1/.test(ch(bolt)) && /-1/.test(ch(rit)), `${before} -> ${ch(bolt)}`);
+  check('a creature spell is not', !/-1/.test(ch(bear)), ch(bear));
+  check('not used up by looking: the same {1} less again', ch(bolt) === ch(bolt) && /-1/.test(ch(rit)));
+}
+
+section("Galion, Elvenking's Butler");
+{
+  const txt = "Choose up to one other target creature you control. Its base power and toughness become equal to Galion's power and toughness until end of turn.";
+  const r = comp(txt, "Galion, Elvenking's Butler");
+  check('reads with an optional other target', r.supported && r.requirements[0].optional && r.requirements[0].notSource, JSON.stringify(r));
+  const t = base(); const g = mk(t, 0, 'battlefield', SC("Galion, Elvenking's Butler", 'Legendary Creature — Elf Advisor', '', { p: 4, t: 5 })), o = mk(t, 0, 'battlefield', SC('Squirrel', 'Creature — Squirrel', '', { p: 1, t: 1 }));
+  run(t, txt, { sourceId: g.instanceId, target0: o.instanceId }, "Galion, Elvenking's Butler");
+  const dd = definitionFor(t.game, o);
+  check('the other creature becomes 4/5', effectivePower(o, dd, t.game) === 4 && effectiveToughness(o, dd, t.game) === 5, `${effectivePower(o, dd, t.game)}/${effectiveToughness(o, dd, t.game)}`);
+  const t2 = base(); const g2 = mk(t2, 0, 'battlefield', SC("Galion, Elvenking's Butler", 'Legendary Creature — Elf Advisor', '', { p: 4, t: 5 })), o2 = mk(t2, 0, 'battlefield', SC('Squirrel', 'Creature — Squirrel', '', { p: 1, t: 1 }));
+  run(t2, txt, { sourceId: g2.instanceId, target0: null }, "Galion, Elvenking's Butler");
+  check('no target chosen: nothing changes', effectivePower(o2, definitionFor(t2.game, o2), t2.game) === 1);
+}
+
+section('Telemin Performance');
+{
+  const txt = 'Target opponent reveals cards from the top of their library until they reveal a creature card. That player puts all noncreature cards revealed this way into their graveyard, then you put the creature card onto the battlefield under your control.';
+  const r = comp(txt, 'Telemin Performance');
+  check('reads with a target opponent', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'player', JSON.stringify(r));
+  const t = base(); const lib = t.P(1).deck.remainingLibrary;
+  const a = mk(t, 1, 'library', SC('Rock', 'Artifact')), b = mk(t, 1, 'library', SC('Island', 'Land')), c = mk(t, 1, 'library', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), d = mk(t, 1, 'library', SC('Next', 'Creature — Elf', '', { p: 1, t: 1 }));
+  for (const x of [a, b, c, d]) lib.splice(lib.indexOf(x), 1);
+  lib.unshift(a, b, c, d);
+  run(t, txt, { player0: t.P(1).playerId }, 'Telemin Performance');
+  check('the noncreature cards go to their graveyard', inZone(t, 1, 'graveyard', a) && inZone(t, 1, 'graveyard', b));
+  check('the creature enters under my control', inZone(t, 0, 'battlefield', c) && !inZone(t, 1, 'battlefield', c));
+  check('the next card stays on top of their library', t.P(1).deck.remainingLibrary[0]?.instanceId === d.instanceId);
+  const t2 = base(); const lib2 = t2.P(1).deck.remainingLibrary; const e = mk(t2, 1, 'library', SC('Rock', 'Artifact')); lib2.splice(lib2.indexOf(e), 1); lib2.unshift(e);
+  // keep only non-creature cards in this library so no creature is ever found
+  for (const x of lib2.slice(1)) if (/Creature/.test(t2.game.cardDefinitions[x.definitionId]?.typeLine || '')) lib2.splice(lib2.indexOf(x), 1);
+  run(t2, txt, { player0: t2.P(1).playerId }, 'Telemin Performance');
+  check('no creature: all revealed cards go to the graveyard, nothing enters', inZone(t2, 1, 'graveyard', e) && t2.P(0).deck.battlefield.length === 0);
 }
 
 section('Seeds of Innocence');
