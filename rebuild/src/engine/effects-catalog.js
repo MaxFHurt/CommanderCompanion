@@ -923,7 +923,8 @@ export function cardFitsWords(def, words) {
   const list = w.match(/^((?:[a-z-]+, )+)(?:or|and\/or) ([a-z-]+)((?: [a-z-]+)*)$/);
   if (list) return [...list[1].split(', ').filter(Boolean), list[2]].some(x => cardFitsWords(def, `${x}${list[3]}`));
   return w.replace(/(\d+) or (less|greater|more|fewer)/g, '$1 or_$2').split(/\s+or\s+|,\s*or\s+|\s*\/\s*/).some(alt => {
-    let a = alt.trim().replace(/ or_/g, ' or '), ok = true, m;
+    let a = alt.trim().replace(/ or_/g, ' or ').replace(/^(?:an?|the) /, ''), ok = true, m;   // b142C: "a land card or a creature card": the article of the second alternative is not a type
+    if ((m = a.match(/\s*with \{x\} in (?:its|their) mana costs?/))) { ok = /\{X\}/i.test(String(def?.manaCost || '')); a = a.replace(m[0], ''); }   // b142C: Paradox Surveyor
     if ((m = a.match(/\s*with mana value less than (\d+)/))) { ok = mv < Number(m[1]); a = a.replace(m[0], ''); }   // b134B: Kiora, "mana value less than X"
     if ((m = a.match(/\s*with mana value (\d+) or (less|greater)/))) { ok = m[2] === 'less' ? mv <= Number(m[1]) : mv >= Number(m[1]); a = a.replace(m[0], ''); }
     if ((m = a.match(/\s*with mana value (\d+)/))) { ok = ok && mv === Number(m[1]); a = a.replace(m[0], ''); }
