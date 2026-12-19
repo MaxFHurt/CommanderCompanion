@@ -1511,7 +1511,7 @@ function runResolve(game, op, ask) {
     }
     const plan = planMana(playerManaAvailability(payer, game), cost, 0, { lifeAvailable: 0 });
     const pay = cost === '{0}' ? 'pay' : ask('unless-pays', () => ({ playerId: payer.playerId, cancellable: false, kind: 'choose-one', source: name, title: `${name} — pay ${cost}?`,
-      prompt: `${top.text || name}\n\nPay ${cost} to stop it?`,
+      prompt: `${top.text || name}\n\n${unless.b145Bdo ? `Pay ${cost} to ${unless.b145Bdo === 'draw' ? 'draw a card' : 'draw a card at the next end step'}?` : `Pay ${cost} to stop it?`}`,   // b145B: Unifying Theory / Horn of Plenty
       options: [{ id: 'pay', label: `Pay ${cost}`, disabled: !plan.ok }, { id: 'no', label: 'Don\u2019t pay' }] }));
     if (pay === 'pay' && plan.ok) {
       if (cost !== '{0}') commit(game, { type: 'pay-mana', playerId: payer.playerId, payment: plan.chosen, label: `${payer.displayName} pays ${cost}.` });

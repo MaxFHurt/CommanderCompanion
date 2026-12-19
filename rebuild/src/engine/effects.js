@@ -990,6 +990,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       continue;
     }
     if (effect.kind === 'unless-pays') {
+      if (effect.b145Bdo) { if (!bindings.unlessPaid) { bindings.skipEffects = effect.skip || 0; notes.push('Nothing was paid.'); } else notes.push('It was paid for.'); continue; }   // b145B: "may pay … if they do" (Unifying Theory): the effect follows only when paid
       // Kept on the bindings: the stack resolves its effects one call at a time.
       if (bindings.unlessPaid) { notes.push(`${game.players.find(p => p.playerId === bindings[effect.payerBind])?.displayName || 'The player'} paid ${effect.cost}.`); bindings.skipEffects = effect.skip || 0; }
       continue;
