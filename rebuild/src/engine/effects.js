@@ -62,6 +62,7 @@ import { wholeB137A, applyB137A, conditionHoldsB137A } from './effects-b137A.js'
 import { wholeB138A, applyB138A, conditionHoldsB138A } from './effects-b138A.js';   // b138A
 import { wholeB139A, applyB139A, conditionHoldsB139A } from './effects-b139A.js';   // b139A
 import { wholeB141C, applyB141C, conditionHoldsB141C } from './effects-b141C.js';   // b141C
+import { wholeB142B, applyB142B } from './effects-b142B.js';   // b142B
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
 import { wholeB142A, applyB142A, rewriteB142A, parseConditionB142A, conditionHoldsB142A, amountB142A } from './effects-b142A.js';   // b142A
@@ -1101,6 +1102,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b131B-') && applyB131B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, extra) => applyEffectsUnsafe(game, controllerId, fx, extra ? Object.assign(bindings, extra) : bindings))) continue;   // b131B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b132B-') && applyB132B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, extra) => applyEffectsUnsafe(game, controllerId, fx, extra ? Object.assign(bindings, extra) : bindings))) continue;   // b132B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b133B-') && applyB133B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b133B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b142B-') && applyB142B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b142B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -1480,6 +1482,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         if (!hit || hit.zone !== 'battlefield') continue;
         const dealt = preventDamage(game, id, damageAmount(game, { sourceControllerId: controllerId, colors: sourceColors(game, bindings), targetControllerId: hit.card.controllerId }, amount), dmgSrc);
         markDamage(game, hit.card, dealt);
+        if (effect.noRegenDealt && dealt) hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'cant-regenerate', expires: 'cleanup' }];   // b142B: Flamebreak
         if (effect.exileIfDies) hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'exile-if-dies', expires: 'cleanup' }];
         if (dealt) emit(bindings, { type: 'damage-permanent', targetId: id, amount: dealt, sourceId: dmgSrc || null, controllerId });
       }
@@ -1532,7 +1535,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const a = locateCardInGame(game, aId), b = locateCardInGame(game, bId);
       if (!a || !b || a.zone !== 'battlefield' || b.zone !== 'battlefield')
         throw new Error('Both creatures must still be on the battlefield to fight.');
-      const ad = definitionFor(game, a.card), bd = definitionFor(game, b.card), ap = effectivePower(a.card, ad, game), bp = effectivePower(b.card, bd, game), toA = preventDamage(game, aId, bp, bId), toB = preventDamage(game, bId, ap, aId);
+      const ad = definitionFor(game, a.card), bd = definitionFor(game, b.card), ap = effect.useToughness ? effectiveToughness(a.card, ad, game) : effectivePower(a.card, ad, game), bp = effect.useToughness ? effectiveToughness(b.card, bd, game) : effectivePower(b.card, bd, game),   /* b142B: Grim Contest */ toA = preventDamage(game, aId, bp, bId), toB = preventDamage(game, bId, ap, aId);
       a.card.damageMarked = Number(a.card.damageMarked || 0) + toA;
       b.card.damageMarked = Number(b.card.damageMarked || 0) + toB;
       // Each creature dealt its damage as a source: the damage tallies (Rith, Impact Resonance, Blazing Effigy) see both.
@@ -3866,6 +3869,7 @@ const THAT_MANY_SETTERS_B115 = new Set(['discard-hand', 'b101-discard-chosen', '
 const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
+  { const w42 = typeof text === 'string' ? wholeB142B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w42) return w42; }   // b142B
   { const w41 = typeof text === 'string' ? wholeB141B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w41) return w41; }   // b141B
   { const w40 = typeof text === 'string' ? wholeB140B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w40) return w40; }   // b140B
   { const w39 = typeof text === 'string' ? wholeB139B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w39) return w39; }   // b139B
