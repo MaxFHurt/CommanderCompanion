@@ -1967,7 +1967,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       continue;
     }
     if (effect.kind === 'double-counter') {
-      const id = resolveBoundId(effect, bindings), hit = locateCardInGame(game, id);
+      const id = resolveBoundId(effect, bindings) || (effect.bind === 'eventCard' ? bindings.sourceId : null), hit = locateCardInGame(game, id);
       if (!hit || hit.zone !== 'battlefield')
         throw new Error('Counter-doubling target is unavailable.');
       // "Double the number of each kind of counter on target creature." (Ferrafor): every kind it has.
@@ -3545,8 +3545,10 @@ function compileMoreClauses(c, { sourceName, selfAny, effects, requirements }) {
     effects.push({ kind: 'fight', sourceBind: 'sourceId', targetBind });
     return true;
   }
-  if ((m = c.match(rx(`^Double the number of ([+-]\\d+\\/[+-]\\d+|[a-z]+) counters on (?:${selfAny}|it)\\.?$`, 'i')))) {
-    effects.push({ kind: 'double-counter', bind: 'sourceId', counter: m[1] });
+  if ((m = c.match(rx(`^Double the number of ([+-]\\d+\\/[+-]\\d+|[a-z]+) counters on (${selfAny}|it)\\.?$`, 'i')))) {
+    // batch 31 review: "Whenever equipped / enchanted / a creature you control … attacks, double the number of +1/+1 counters on it" (Fractal
+    // Harness, Seismic Tutelage, Byrke): "it" is the event's creature (the source itself when there is no event).
+    effects.push({ kind: 'double-counter', bind: /^it$/i.test(m[2]) ? 'eventCard' : 'sourceId', counter: m[1] });
     return true;
   }
   if ((m = c.match(/^Double the number of ([+-]\d+\/[+-]\d+|[a-z]+) counters on each (creature|permanent) you control\.?$/i))) {
@@ -4041,6 +4043,13 @@ export function compileEffectText(text, opts = {}) {
       || (/\bremove all [^.]*counters[^.]*that much damage/i.test(String(text)) && JSON.stringify(hit.effects || []).includes('"eventAmount"'))
       || (/\bup to one target player\b/i.test(String(text)) && (hit.requirements || []).some(r => r.kind === 'player' && !r.optional))
       || (hit.effects || []).some(e => /^grant-keyword/.test(String(e.kind)) && / until /i.test(String(e.keyword || '')))))   // "gain lifelink until your next turn" ended at end of turn
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 31 review: "deals 2 damage to target creature and each other creature that shares a color with it" (Radiance: Cleansing Beam,
+    // Brightflame, Wojek Embermage) hit only the target; "Put a +1/+1 counter on target creature, then double the number of +1/+1 counters
+    // on it. You gain life equal to the number of +1/+1 counters on that creature" (Study the Classics) counted the spell's own counters. By hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && ((hit.requirements || []).some(r => /\band each other\b/i.test(String(r.scope || '')))
+      || (/\btarget\b/i.test(String(text)) && /\bcounters on (?:it|that creature)\b/i.test(String(text)) && !/\b(?:this|that) (?:creature|permanent) (?:you control )?(?:deals|gets|has)\b/i.test(String(text)) && !/\bdeals? damage equal to the number of [^.]*counters on it\b/i.test(String(text))
+        && JSON.stringify(hit.effects || []).includes('"kind":"b101-source-counters"') && /"it":true|"that":true/.test(JSON.stringify(hit.effects || [])) && (hit.requirements || []).some(r => r.kind === 'target'))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 31 review: "Destroy target blocking creature at end of combat" (Silent Assassin) destroyed at once, with "at end of combat" left
     // in the target's scope: by hand.
