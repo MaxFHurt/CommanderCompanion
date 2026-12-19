@@ -61,8 +61,9 @@ export function wholeB142C(text, compileFn, sourceName = 'This card') {
   // Hallar: the counter lands first, then the damage counts the counters (the plain reader reads the count before the counter).
   if (compileFn && (m = s.match(/^(?:whenever you cast a spell, )?if that spell was kicked, put a \+1\/\+1 counter on ([A-Z][\w'’ ,-]*?), then ([A-Z][\w'’ ,-]*?) deals damage equal to the number of \+1\/\+1 counters on it to each opponent\.?$/i)) && isSelfName(m[1], sourceName) && m[1] === m[2]) {
     const c = compileFn('Put a +1/+1 counter on this creature.', { sourceName }), d = compileFn(`${m[1]} deals damage equal to the number of +1/+1 counters on it to each opponent.`, { sourceName });
-    if (!ok(c) || c.effects.length !== 1 || c.effects[0].kind !== 'counter' || !ok(d) || d.effects.length !== 2 || d.effects[0].kind !== 'set-x' || d.effects[1].kind !== 'damage-each' || d.requirements.length) return null;
-    return { effects: [{ kind: 'condition', test: 'b142C-spell-kicked', skip: 3 }, c.effects[0], d.effects[0], d.effects[1]], requirements: [], unsupported: [], supported: true };
+    if (!ok(c) || c.effects.length !== 1 || c.effects[0].kind !== 'counter' || !ok(d) || d.effects.length !== 2 || d.effects[0].kind !== 'set-x' || d.effects[0].amount?.kind !== 'b101-source-counters' || d.effects[1].kind !== 'damage-each' || d.requirements.length) return null;
+    // "on it" would read the event card (the SPELL here); the counters are on this creature itself (the source).
+    return { effects: [{ kind: 'condition', test: 'b142C-spell-kicked', skip: 3 }, c.effects[0], { ...d.effects[0], amount: { ...d.effects[0].amount, it: false } }, d.effects[1]], requirements: [], unsupported: [], supported: true };
   }
   // Paradox Surveyor: the pick filter "{X} in its mana cost" is read by cardFitsWords (effects-catalog.js); parsePick only knows type words.
   if (compileFn && (m = s.match(/^(look at the top (\w+) cards of your library\. you may reveal a land card or a card with \{x\} in its mana cost from among them and put it into your hand\. put the rest on the bottom of your library in a random order\.?)$/i)) && num(m[2]) != null) {
