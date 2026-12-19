@@ -3898,6 +3898,10 @@ export function compileEffectText(text, opts = {}) {
         if (sub) c.exceptBind = sub; else bad = true; });
       hit = bad ? { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] } : { ...hit, effects: fx };
     }
+    // batch 26 review: "Create a 1/1 green Snake creature token, a 2/2 green Wolf creature token, and a 3/3 green Elephant creature token"
+    // (Bestial Menace, Somberwald Beastmaster) made ONE token with the other tokens in its type line: by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.effects || []).some(e => e.kind === 'create-token' && /\btoken\b|\d+\/\d+/i.test(String(e.typeLine || '').replace(/^Token\b/, ''))))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 24 review: "Destroy target creature you control and target creature an opponent controls" read as ONE target whose scope is
     // the whole phrase (only one creature, or none, could be chosen): by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => r.kind === 'target' && /\band target\b/i.test(String(r.scope || ''))))

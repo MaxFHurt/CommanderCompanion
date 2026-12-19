@@ -398,4 +398,12 @@ section('batch 25 review: half life, Void cost');
   check('Temporal Intervention: {2} less only after a nonland permanent left this turn', before !== after && /2 less/.test(after) && !/2 less/.test(before), `${before} | ${after}`);
 }
 
+section('batch 26 review: several different tokens in one sentence');
+{
+  const r = compileEffectText('Create a 1/1 green Snake creature token, a 2/2 green Wolf creature token, and a 3/3 green Elephant creature token.', { sourceName: 'Bestial Menace' });
+  check('Bestial Menace stays by hand (one token read with the others in its type line)', !r.supported, JSON.stringify(r.effects));
+  const h = compileEffectText('Create two 1/1 red, green, and white Sand Warrior creature tokens.', { sourceName: 'Hazezon, Shaper of Sand' });
+  check('Hazezon still makes its tokens', h.supported && h.effects[0].kind === 'create-token');
+}
+
 done();
