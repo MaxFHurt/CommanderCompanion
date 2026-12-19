@@ -247,4 +247,40 @@ section('Seven of Nine: draw, then discard unless five differently named lands')
   }
 }
 
+section('Wall of Mourning / Loxodon Lifechanter / Invasion of Ulgrotha / Essence Backlash');
+{
+  const r = comp('Exile a card from the top of your library face down for each opponent you have.', 'Wall of Mourning');
+  check('Wall of Mourning compiles', r.supported, JSON.stringify(r));
+  const t = base(); top(t, 0, [SC('A', 'Sorcery'), SC('B', 'Sorcery')]); const n0 = P(t, 0, 'remainingLibrary').length, ex0 = P(t, 0, 'exile').length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('one opponent: exactly one card leaves the library into exile', P(t, 0, 'remainingLibrary').length === n0 - 1 && P(t, 0, 'exile').length === ex0 + 1, `${n0} -> ${P(t, 0, 'remainingLibrary').length}`);
+}
+{
+  const r = comp('Have your life total become the total toughness of creatures you control.', 'Loxodon Lifechanter');
+  check('Lifechanter compiles', r.supported && !r.requirements.length, JSON.stringify(r));
+  const rm = comp('You may have your life total become the total toughness of creatures you control.', 'Loxodon Lifechanter');
+  check('with "you may" it asks yes/no', rm.supported && rm.requirements[0]?.kind === 'yes-no', JSON.stringify(rm));
+  const t = base(); mk(t, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 1, t: 4 })); mk(t, 0, 'battlefield', SC('B', 'Creature — Bear', '', { p: 5, t: 6 })); mk(t, 1, 'battlefield', SC('Opp', 'Creature — Bear', '', { p: 1, t: 9 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('life total becomes 10 (own creatures only)', t.P(0).life === 10, `${t.P(0).life}`);
+  const t2 = base(); const l = t2.P(0).life; applyEffects(t2.game, t2.P(0).playerId, rm.effects, { sourceId: null, [rm.requirements[0].bind]: false });
+  check('declined: life unchanged', t2.P(0).life === l);
+}
+{
+  const r = comp('It deals 3 damage to any other target and you gain 3 life.', 'Invasion of Ulgrotha // Grandmother Ravi Sengir');
+  check('Invasion compiles for its own card only', r.supported && r.requirements.length === 1 && !comp('It deals 3 damage to any other target and you gain 3 life.', 'Other Card').supported, JSON.stringify(r));
+  const t = base(); const l0 = t.P(0).life, o0 = t.P(1).life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [bind(r)]: t.P(1).playerId });
+  check('3 damage to the target and 3 life for me', t.P(1).life === o0 - 3 && t.P(0).life === l0 + 3, `${o0} -> ${t.P(1).life}, ${l0} -> ${t.P(0).life}`);
+}
+{
+  const r = comp("Counter target creature spell. Essence Backlash deals damage equal to that spell's power to its controller.", 'Essence Backlash');
+  check('Essence Backlash compiles', r.supported && r.requirements.length === 1, JSON.stringify(r));
+  const t = base(); const l1 = t.P(1).life;
+  const c = mk(t, 1, 'hand', SC('Big Bear', 'Creature — Bear', '', { p: 4, t: 4 }));
+  t.game.stack = [{ id: 'stkB', kind: 'spell', card: c, controllerId: t.P(1).playerId }];
+  let err = null; try { applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [bind(r)]: 'stkB' }); } catch (e) { err = e; }
+  check('the spell is countered and its controller takes 4', !err && !(t.game.stack || []).some(x => x.id === 'stkB') && t.P(1).life === l1 - 4, `${err?.message} ${l1} -> ${t.P(1).life}`);
+}
+
 done();

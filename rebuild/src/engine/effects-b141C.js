@@ -10,7 +10,7 @@
 //  - Cruel Grimnarch ("each opponent discards a card. For each opponent who can't, you gain 4 life")
 //  - Wreck Hunter (a tapped Powerstone for each nonland card put into the chosen player's graveyard from the battlefield this turn)
 import { definitionFor, locateCardInGame, moveCard, resolveAmount } from './effects.js';
-import { effectiveToughness } from './combat.js';
+import { effectiveToughness, effectivePower } from './combat.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
@@ -110,6 +110,27 @@ export function wholeB141C(text, compileFn, sourceName = 'This card') {
     const gate = { test: 'b141C-differently-named-lands', min: num(m[1]) };
     return { effects: [r.effects[0], { kind: 'condition', ...gate, negate: true, skip: 1 }, r.effects[1]], requirements: [{ ...r.requirements[0], onlyIf: { ...gate, negate: true } }], unsupported: [], supported: true };
   }
+  // Wall of Mourning: the cards go face down into the same linked exile the Coven line reads ("exiled with this creature").
+  if (/^exile a card from the top of your library face down for each opponent you have\.?$/i.test(s))
+    return { effects: [{ kind: 'impulse', amount: { kind: 'opponents' }, until: 'none', noPermission: true, libPlayer: null }], requirements: [], unsupported: [], supported: true };
+  // Loxodon Lifechanter: the optional "you may" is the ability's own (or a yes/no question when the words still lead the text).
+  if ((m = s.match(/^(you may )?have your life total become the total toughness of creatures you control\.?$/i))) {
+    const fx = { kind: 'b141C-life-total-toughness' };
+    return m[1] ? { effects: [{ kind: 'condition', test: 'chosen', bind: 'mayDo0', skip: 1 }, fx], requirements: [{ kind: 'yes-no', bind: 'mayDo0', label: 'Have your life total become the total toughness of creatures you control?' }], unsupported: [], supported: true }
+      : { effects: [fx], requirements: [], unsupported: [], supported: true };
+  }
+  // Invasion of Ulgrotha: "it" is the Siege itself (the first face of the card).
+  if (compileFn && /^Invasion of /.test(String(sourceName || '')) && (m = s.match(/^it deals (\w+) damage to any other target and you gain (\w+) life\.?$/i)) && num(m[1]) != null && num(m[2]) != null) {
+    const first = String(sourceName).split(' // ')[0];
+    const r = compileFn(`${first} deals ${m[1]} damage to any other target and you gain ${m[2]} life.`, { sourceName: first });
+    return ok(r) && r.effects[0].kind === 'b115B-damage-other' && r.requirements.length === 1 ? r : null;
+  }
+  // Essence Backlash: the spell's power is read while it is still a spell on the stack (before it is countered).
+  if (compileFn && (m = s.match(/^counter target creature spell\. ([A-Z][\w'’ ,-]*?) deals damage equal to that spell'?s power to its controller\.?$/i)) && isSelfName(m[1], sourceName)) {
+    const r = compileFn('Counter target creature spell.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'counter-spell' || r.requirements.length !== 1) return null;
+    return { effects: [{ kind: 'b141C-counter-then-damage', bind: r.effects[0].bind, counter: r.effects[0], sourceName: m[1] }], requirements: r.requirements, unsupported: [], supported: true };
+  }
   // Magnetic Snuffler: the Equipment comes back and is attached to this creature (unattached if this creature has left).
   if (compileFn && (m = s.match(/^return target equipment card from your graveyard to the battlefield attached to (this creature|[A-Z][\w'’ ,-]*?)\.?$/i)) && isSelfName(m[1], sourceName)) {
     const r = compileFn('Return target Equipment card from your graveyard to the battlefield.', { sourceName });
@@ -191,6 +212,22 @@ export function applyB141C(game, controllerId, effect, bindings, notes, emit, ap
         if (src && src.zone === 'battlefield') src.card.untilLeavesExile = [...(src.card.untilLeavesExile || []), id];
       }
       notes.push(`${ids.length} permanent${ids.length === 1 ? ' is' : 's are'} exiled until this leaves the battlefield.`);
+      return true;
+    }
+    case 'b141C-life-total-toughness': {
+      const me = (game.players || []).find(p => p.playerId === controllerId);
+      const n = (me?.deck?.battlefield || []).filter(c => (c.controllerId || controllerId) === controllerId && /\bCreature\b/.test(String(definitionFor(game, c)?.typeLine || '').split('—')[0])).reduce((a, c) => a + effectiveToughness(c, definitionFor(game, c), game), 0);
+      applyFx([{ kind: 'set-life', scope: 'you', amount: n }]);
+      return true;
+    }
+    case 'b141C-counter-then-damage': {
+      const obj = (game.stack || []).find(x => x.id === bindings[effect.bind]);
+      if (!obj) { notes.push('That spell is no longer on the stack.'); return true; }
+      const card = obj.card, d = card && definitionFor(game, card), who = obj.controllerId;
+      const power = d ? effectivePower(card, d, game) : 0;
+      applyFx([effect.counter]);
+      bindings.__b141Cwho = who;
+      if (who) applyFx([{ kind: 'damage', amount: power, bind: '__b141Cwho', sourceName: effect.sourceName }]);
       return true;
     }
     case 'b141C-return-attached': {
