@@ -1477,6 +1477,10 @@ function runResolve(game, op, ask) {
     if (theirSearch.each) {
       const order = game.players.filter(p => !p.eliminated), at = Math.max(0, order.findIndex(p => p.playerId === game.activePlayerId));
       who = [...order.slice(at), ...order.slice(0, at)];
+    } else if (theirSearch.eachExiled) {
+      // b150A: Winds of Abandon overloaded: one search for each creature that will be exiled, by that creature's controller.
+      const order = game.players.filter(p => !p.eliminated), at = Math.max(0, order.findIndex(p => p.playerId === game.activePlayerId));
+      for (const p of [...order.slice(at), ...order.slice(0, at)]) if (p.playerId !== player.playerId) for (const c of p.deck.battlefield || []) if (/\bCreature\b/.test(defOf(game, c)?.typeLine || '')) who.push(p);
     } else {
       const targetId = (top.effectBindings || {})[theirSearch.bind];
       const hit = (game.players || []).map(p => ({ p, c: (p.deck.battlefield || []).find(c => c.instanceId === targetId) })).find(x => x.c);
@@ -1484,11 +1488,13 @@ function runResolve(game, op, ask) {
       if (one) who = [one];
     }
     const fits = theirSearch.filter === 'basic-type land' ? (t => /\bLand\b/.test(t) && /\b(?:Plains|Island|Swamp|Mountain|Forest)\b/.test(t)) : (t => /\bbasic\b/i.test(t) && /\bland\b/i.test(t));
+    let nth = 0;
     for (const searcher of who) {
-      const rows = searcher.deck.remainingLibrary.filter(c => fits(defOf(game, c)?.typeLine || ''))
+      const taken = new Set(searches.map(x => x.pick));   // b150A: two searches by one player never take the same card
+      const rows = searcher.deck.remainingLibrary.filter(c => !taken.has(c.instanceId) && fits(defOf(game, c)?.typeLine || ''))
         .map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Land', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }));
-      const pick = ask(theirSearch.each ? `their-search:${searcher.playerId}` : 'their-search', () => ({ playerId: searcher.playerId, cancellable: false, private: true, kind: 'choose-many', source: name, title: `${name} — search your library`,
-        prompt: rows.length ? `You may put a basic land card onto the battlefield${theirSearch.tapped ? ' tapped' : ''}. Your library is shuffled after.` : 'Your library has no basic land card. It is shuffled.', options: rows, min: 0, max: Math.min(1, rows.length), searchable: true }))[0] || null;
+      const pick = ask(theirSearch.each ? `their-search:${searcher.playerId}` : theirSearch.eachExiled ? `their-search:${searcher.playerId}:${nth++}` : 'their-search', () => ({ playerId: searcher.playerId, cancellable: false, private: true, kind: 'choose-many', source: name, title: `${name} — search your library`,
+        prompt: rows.length ? `${theirSearch.optional === false ? 'Put' : 'You may put'} a basic land card onto the battlefield${theirSearch.tapped ? ' tapped' : ''}. Your library is shuffled after.` : 'Your library has no basic land card. It is shuffled.', options: rows, min: theirSearch.optional === false ? Math.min(1, rows.length) : 0, max: Math.min(1, rows.length), searchable: true }))[0] || null;
       searches.push({ searcher, pick });
     }
   }

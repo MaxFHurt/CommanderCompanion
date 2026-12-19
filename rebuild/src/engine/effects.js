@@ -78,6 +78,7 @@ import { wholeB146C, applyB146C, condB146C } from './effects-b146C.js';   // b14
 import { wholeB147C, applyB147C, conditionHoldsB147C } from './effects-b147C.js';   // b147C
 import { wholeB148B, applyB148B } from './effects-b148B.js';   // b148B
 import { wholeB149C, applyB149C, conditionHoldsB149C } from './effects-b149C.js';   // b149C
+import { wholeB150A, applyB150A } from './effects-b150A.js';   // b150A
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
 import { wholeB142A, applyB142A, rewriteB142A, parseConditionB142A, conditionHoldsB142A, amountB142A } from './effects-b142A.js';   // b142A
@@ -1154,6 +1155,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b148C-') && applyB148C(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b148C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b149B-') && applyB149B(game, controllerId, effect, bindings, notes)) continue;   // b149B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b149C-') && applyB149C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b149C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b150A-') && applyB150A(game, controllerId, effect, bindings, notes)) continue;   // b150A
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -3943,6 +3945,7 @@ const THAT_MANY_SETTERS_B115 = new Set(['discard-hand', 'b101-discard-chosen', '
 const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
+  { const w50 = typeof text === 'string' ? wholeB150A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w50) return w50; }   // b150A
   { const w49 = typeof text === 'string' ? wholeB149A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w49) return w49; }   // b149A
   { const w48 = typeof text === 'string' ? wholeB148A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w48) return w48; }   // b148A
   { const w47 = typeof text === 'string' ? wholeB147B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w47) return w47; }   // b147B
