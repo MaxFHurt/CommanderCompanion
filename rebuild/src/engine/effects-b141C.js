@@ -94,6 +94,22 @@ export function wholeB141C(text, compileFn, sourceName = 'This card') {
     if (!t || t.requirements?.length !== 1 || t.requirements[0].kind !== 'target' || !ok(k) || k.effects[0].kind !== 'create-token') return null;
     return { effects: [{ kind: 'b141C-tokens-from-bf-gy', bind: t.requirements[0].bind, token: k.effects[0] }], requirements: t.requirements, unsupported: [], supported: true };
   }
+  // Tokka & Rahzar: a plural name takes "deal"; the ordinary reader knows "deals".
+  { const short = String(sourceName || '').split(',')[0].trim();
+    if (compileFn && short && / (?:&|and) /.test(short) && s.includes(`, ${short} deal `)) {
+      const r = compileFn(s.replace(`, ${short} deal `, `, ${short} deals `), { sourceName });
+      return ok(r) ? r : null;
+    } }
+  // Temporary Lockdown: every nonland permanent (of any player) with low mana value; they come back when this leaves (untilLeavesExile, triggers.js).
+  if ((m = s.match(/^exile (?:each|all) nonland permanents? with mana value (\w+) or less until this (?:enchantment|artifact|creature|permanent) leaves the battlefield\.?$/i)) && num(m[1]) != null)
+    return { effects: [{ kind: 'b141C-exile-all-mv-until', max: num(m[1]) }], requirements: [], unsupported: [], supported: true };
+  // Seven of Nine (first ability only; the second needs legal.js): "Draw a card. Then discard a card unless you control five or more differently named lands."
+  if (compileFn && (m = s.match(/^draw a card\. then discard a card unless you control (\w+) or more differently named lands\.?$/i)) && num(m[1]) != null) {
+    const r = compileFn('Draw a card. Then discard a card.', { sourceName });
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'draw' || r.effects[1].kind !== 'discard' || r.requirements.length !== 1 || r.requirements[0].kind !== 'discard-cards') return null;
+    const gate = { test: 'b141C-differently-named-lands', min: num(m[1]) };
+    return { effects: [r.effects[0], { kind: 'condition', ...gate, negate: true, skip: 1 }, r.effects[1]], requirements: [{ ...r.requirements[0], onlyIf: { ...gate, negate: true } }], unsupported: [], supported: true };
+  }
   // Magnetic Snuffler: the Equipment comes back and is attached to this creature (unattached if this creature has left).
   if (compileFn && (m = s.match(/^return target equipment card from your graveyard to the battlefield attached to (this creature|[A-Z][\w'’ ,-]*?)\.?$/i)) && isSelfName(m[1], sourceName)) {
     const r = compileFn('Return target Equipment card from your graveyard to the battlefield.', { sourceName });
@@ -114,6 +130,11 @@ export function conditionHoldsB141C(game, controllerId, effect, bindings) {
     const me = (game.players || []).find(p => p.playerId === controllerId);
     const mine = (me?.deck?.battlefield || []).filter(c => (c.controllerId || controllerId) === controllerId);
     return effect.names.every(n => mine.some(c => { const d = definitionFor(game, c); return d?.name === n && new RegExp(`\\b${effect.type}\\b`).test(String(d.typeLine || '').split('—')[0]); }));
+  }
+  if (effect.test === 'b141C-differently-named-lands') {
+    const me = (game.players || []).find(p => p.playerId === controllerId);
+    const names = new Set((me?.deck?.battlefield || []).filter(c => (c.controllerId || controllerId) === controllerId && /\bLand\b/.test(String(definitionFor(game, c)?.typeLine || '').split('—')[0])).map(c => definitionFor(game, c)?.name));
+    return names.size >= effect.min;
   }
   return undefined;
 }
@@ -160,6 +181,16 @@ export function applyB141C(game, controllerId, effect, bindings, notes, emit, ap
       const n = (p?.deck?.graveyard || []).filter(c => ids.includes(c.instanceId) && !/\bLand\b/.test(String(definitionFor(game, c)?.typeLine || '').split('—')[0])).length;
       if (n) applyFx([{ ...effect.token, amount: n }]);
       else notes.push('No nonland card was put into that graveyard from the battlefield this turn.');
+      return true;
+    }
+    case 'b141C-exile-all-mv-until': {
+      const src = locateCardInGame(game, bindings.sourceId);
+      const ids = (game.players || []).flatMap(p => (p.deck?.battlefield || []).filter(c => { const d = definitionFor(game, c); return !/\bLand\b/.test(String(d?.typeLine || '').split('—')[0]) && Number(d?.manaValue ?? d?.cmc ?? 0) <= effect.max; }).map(c => c.instanceId));
+      for (const id of ids) {
+        moveCard(game, id, 'exile', { onEvent: emit });
+        if (src && src.zone === 'battlefield') src.card.untilLeavesExile = [...(src.card.untilLeavesExile || []), id];
+      }
+      notes.push(`${ids.length} permanent${ids.length === 1 ? ' is' : 's are'} exiled until this leaves the battlefield.`);
       return true;
     }
     case 'b141C-return-attached': {

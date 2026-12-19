@@ -206,4 +206,45 @@ section('Zar Ojanen');
   check('third time: Small (toughness 3) still gets one, Big does not', ctr(t, 0, b, '+1/+1') === 1 && ctr(t, 0, a, '+1/+1') === 3);
 }
 
+section('Temporary Lockdown');
+{
+  const r = comp('Exile each nonland permanent with mana value 2 or less until this enchantment leaves the battlefield.', 'Temporary Lockdown');
+  check('compiles', r.supported && !r.requirements.length, JSON.stringify(r));
+  const t = base();
+  const me = mk(t, 0, 'battlefield', { ...SC('Temporary Lockdown', 'Enchantment'), cmc: 3, mana_cost: '{1}{W}{W}' });
+  const mkMv = (i, name, type, mv, x = {}) => { return mk(t, i, 'battlefield', { ...SC(name, type, '', x), cmc: mv, mana_cost: mv ? `{${mv}}` : '' }); };
+  const small = mkMv(0, 'Small', 'Artifact', 1), small2 = mkMv(1, 'Small2', 'Creature — Bear', 2, { p: 1, t: 1 }), big = mkMv(1, 'Big', 'Creature — Bear', 3, { p: 1, t: 1 }), land = mkMv(0, 'Forest', 'Basic Land — Forest', 0);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me.instanceId });
+  check('MV 1 and 2 nonland permanents of both players are exiled; MV 3 and the land stay', !onBf(t, 0, small) && !onBf(t, 1, small2) && onBf(t, 1, big) && onBf(t, 0, land));
+  moveCard(t.game, me.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
+  check('when the enchantment leaves, they come back', onBf(t, 0, small) && onBf(t, 1, small2));
+}
+
+section('Tokka & Rahzar');
+{
+  const r = comp('If the amount of mana spent to cast it was less than its mana value, Tokka & Rahzar deal 3 damage to that player.', 'Tokka & Rahzar, Terrible Twos');
+  check('compiles (plural "deal")', r.supported && r.effects.some(e => e.kind === 'damage' && e.bind === 'eventPlayer'), JSON.stringify(r));
+  for (const spent of [1, 3]) {
+    const t = base(); const l1 = t.P(1).life, card = mk(t, 1, 'hand', { ...SC('Big Spell', 'Sorcery'), cmc: 3, mana_cost: '{3}' });
+    t.game.stack = [{ id: 'stk9', kind: 'spell', card, controllerId: t.P(1).playerId }];
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventPlayer: t.P(1).playerId, eventStackId: 'stk9', eventManaSpent: spent });
+    check(spent < 3 ? 'spent 1 on a 3-value spell: 3 damage to the caster' : 'paid in full: no damage', t.P(1).life === l1 - (spent < 3 ? 3 : 0), `${l1} -> ${t.P(1).life}`);
+  }
+}
+
+section('Seven of Nine: draw, then discard unless five differently named lands');
+{
+  const r = comp('Draw a card. Then discard a card unless you control five or more differently named lands.', 'Seven of Nine, Unassimilated');
+  check('compiles with a gated discard', r.supported && r.requirements.length === 1 && r.requirements[0].onlyIf, JSON.stringify(r));
+  for (const names of [['Forest', 'Forest', 'Island', 'Plains', 'Swamp', 'Swamp'], ['Forest', 'Island', 'Plains', 'Swamp', 'Mountain']]) {
+    const t = base(); for (const n of names) mk(t, 0, 'battlefield', SC(n, `Basic Land — ${n}`));
+    const l = mk(t, 0, 'library', SC('Top', 'Sorcery')); P(t, 0, 'remainingLibrary').splice(P(t, 0, 'remainingLibrary').indexOf(l), 1); P(t, 0, 'remainingLibrary').unshift(l);
+    const h0 = P(t, 0, 'hand').length; const dis = mk(t, 0, 'hand', SC('Junk', 'Sorcery'));
+    const five = new Set(names).size >= 5;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: five ? [] : [dis.instanceId] });
+    check(five ? 'five different names: nothing discarded, drawn card kept' : 'four different names: one card discarded after the draw', P(t, 0, 'hand').length === h0 + (five ? 2 : 1), `${P(t, 0, 'hand').length} (start ${h0})`);
+    check(five ? 'Junk still in hand' : 'Junk discarded', five ? inZone(t, 0, 'hand', dis) : inZone(t, 0, 'graveyard', dis));
+  }
+}
+
 done();
