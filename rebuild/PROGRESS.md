@@ -11,6 +11,22 @@ Card batches 19-24 (claude/project-thread-049nky 0c98987, **26,421 automatic**, 
 release. Tests (cloud): node suites all pass (b158-b175 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34
 (as since 1.0.2), devices_ui 704/704, gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring.
 
+## Card rules long tail, Phase 14 batches 27-30 (19 Dec, branch claude/project-thread-049nky, not live)
+
+Popularity batches 9-12: the next 1,200 most popular by-hand cards (median EDHREC rank of the new cards about 14,400), three agents each
+(src/engine/effects-b137A/B/C.js … effects-b140A/B/C.js). Whole catalog: **26,566 → 26,773 automatic** (237 newly automatic, every one's
+compiled effects read; 30 older misreads sent back). New: Parallax Wave, Delver of Secrets, Kalitas, Figure of Destiny, Surgical Extraction,
+Prismatic Ending, Jace Ingenious Mind-Mage, Displacement Wave, Spell Crumple, Unravel, Skull Storm, Chandra Flame's Catalyst, Black Panther,
+Siege Dragon, Trade the Helm, Switcheroo, Phthisis, Massacre, Kytheon, Garruk Relentless, Moment of Truth, Twilight Shepherd and more.
+Fixes to cards that were already automatic: copy tokens now keep their ", except …" riders (Kiki-Jiki and Twinflame haste, Helm of the Host
+nonlegendary, Saheeli Rai and Molten Duplication artifact; any other rider goes to by hand); "if defending player / your opponents control no X"
+was read as "control an X" (Kezzerdrix, Fear of the Dark); a failed "If you do" no longer schedules its delayed effect; Namor's attack
+trigger checks the life totals; "Sacrifice this creature: … its power" uses the power it had when sacrificed (Rootwire Amalgam); "Whenever
+you roll N or higher" no longer means exactly N. Sent back to by hand (30): a condition swallowed into a target's scope (Rending Vines,
+Wretched Banquet, Winnow, Ghastly Demise, Mythos of Nethroi, Titan's Presence, Unified Strike, Tsabo's Assassin, Vizier of Deferment) and copy
+tokens with riders we can't apply (Mishra, Endless Evil, Heat Shimmer, Kindle the Inner Flame, Electroduplicate, Urza Prince of Kroog …).
+Tests b182-b193, b118 "batch 27/28 review", catalog "batches 27-30 review".
+
 ## Card rules long tail, Phase 14 batch 26 (19 Dec, branch claude/project-thread-049nky, not live)
 
 Eighth popularity batch: the next 300 most popular by-hand cards (EDHREC ranks about 10,200 to 11,500), three agents
@@ -677,7 +693,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 26,566 of 32,309 (about 82%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 26, branch; live 1.0.12 has 26,421). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 26,773 of 32,309 (about 83%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 30, branch; live 1.0.12 has 26,421). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
