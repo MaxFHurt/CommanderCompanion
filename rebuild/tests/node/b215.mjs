@@ -9,6 +9,7 @@ import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
 import { effectivePower, effectiveToughness, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { validateBlock } from '../../src/engine/rules.js';
 import { settle } from '../../src/game/flow.js';
 
 let uid = 0;
@@ -262,6 +263,18 @@ section('Fungal Shambler / Erg Raiders / Ghazbán Ogre / Fulgent Distraction / C
     }
   }
   check('Cocoon upkeep trigger is automatic', supportedCard('Enchantment — Aura', 'Enchant creature you control\nAt the beginning of your upkeep, remove a pupa counter from this Aura. If you can\'t, sacrifice it, put a +1/+1 counter on enchanted creature, and that creature gains flying.', 'Cocoon').r.triggers.every(x => x.supported));
+}
+
+section('Sabertooth Alley Cat: creatures without defender can\'t block it');
+{
+  const r = comp("Creatures without defender can't block this creature this turn.");
+  check('reads', r.supported, JSON.stringify(r));
+  const t = base(); const cat = mk(t, 0, 'battlefield', SC('Cat', 'Creature — Cat', '', { p: 3, t: 2 }));
+  const wall = mk(t, 1, 'battlefield', SC('Wall', 'Creature — Wall', 'Defender', { p: 0, t: 4, keywords: ['Defender'] })), guy = mk(t, 1, 'battlefield', SC('Guy', 'Creature — Human', '', { p: 2, t: 2 }));
+  const can = b => validateBlock({ blocker: b, definition: def(t, b), attackerDefinition: def(t, cat), attacker: cat, game: t.game }).legal;
+  check('before: anyone can block', can(guy) && can(wall));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: cat.instanceId });
+  check('after: only the creature with defender can block', can(wall) && !can(guy));
 }
 
 done();
