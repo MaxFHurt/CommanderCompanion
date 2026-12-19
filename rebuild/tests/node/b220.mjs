@@ -102,4 +102,47 @@ section('Valakut Exploration: exiled cards to graveyards, that much damage to ea
   check('no cards: no damage', t.P(1).life === l2);
 }
 
+section('Hedge Shredder / Colossal Grave-Reaver: the cards of a milled batch');
+{
+  const { triggerBindings } = await import('../../src/game/ops.js');
+  const { gatherB149C } = await import('../../src/engine/effects-b149C.js');
+  const lib = (t, i, cards) => { for (const c of cards) { const x = mk(t, i, 'library', c); const L = t.P(i).deck.remainingLibrary; L.splice(L.indexOf(x), 1); L.unshift(x); } };
+  const rig = (txt, x = 'Creature — Dragon') => { const t = base(); const src = mk(t, 0, 'battlefield', SC('Src', x, txt, { p: 2, t: 2 })); return { t, src }; };
+  const millThree = r => { lib(r.t, 0, [SC('L1', 'Land'), SC('E1', 'Creature — Elf', '', { p: 1, t: 1 }), SC('L2', 'Land')]); applyEffects(r.t.game, P0(r.t), compileEffectText('Mill three cards.', { sourceName: 'X' }).effects, { sourceId: null, onEvent: e => queueTriggers(r.t.game, e) }); return (r.t.game.pendingTriggers || []).filter(x => x.sourceId === r.src.instanceId); };
+  var P0 = t => t.P(0).playerId;
+  { // Hedge Shredder
+    const r = rig('Whenever one or more land cards are put into your graveyard from your library, put them onto the battlefield tapped.');
+    const trg = millThree(r);
+    check('one trigger for the batch, with both lands', trg.length === 1 && (trg[0].event.cardIds || []).length === 2, JSON.stringify(trg.map(x => x.event)));
+    const b = triggerBindings(r.t.game, trg[0]);
+    const eff = compileEffectText(trg[0].effectText, { sourceName: 'Src' });
+    check('effect compiles', eff.supported && eff.effects[0].kind === 'b149C-batch-put', JSON.stringify(eff));
+    applyEffects(r.t.game, P0(r.t), eff.effects, { ...b });
+    const bf = r.t.P(0).deck.battlefield.filter(c => c.tapped && /^L[12]$/.test(r.t.game.cardDefinitions[c.definitionId]?.name));
+    check('both lands entered tapped', bf.length === 2, `${bf.length}`);
+    check('the creature stays in the graveyard', r.t.P(0).deck.graveyard.some(c => r.t.game.cardDefinitions[c.definitionId]?.name === 'E1'));
+  }
+  { // Colossal Grave-Reaver
+    const r = rig('Whenever one or more creature cards are put into your graveyard from your library, put one of them onto the battlefield.');
+    lib(r.t, 0, [SC('E1', 'Creature — Elf', '', { p: 1, t: 1 }), SC('E2', 'Creature — Elf', '', { p: 2, t: 2 }), SC('L1', 'Land')]);
+    applyEffects(r.t.game, P0(r.t), compileEffectText('Mill three cards.', { sourceName: 'X' }).effects, { sourceId: null, onEvent: e => queueTriggers(r.t.game, e) });
+    const trg = (r.t.game.pendingTriggers || []).filter(x => x.sourceId === r.src.instanceId);
+    check('one trigger with both creatures', trg.length === 1 && (trg[0].event.cardIds || []).length === 2, JSON.stringify(trg.map(x => x.event)));
+    const eff = compileEffectText(trg[0].effectText, { sourceName: 'Src' });
+    check('effect asks for one card', eff.supported && eff.requirements[0]?.kind === 'b149C-event-pick', JSON.stringify(eff));
+    const b = triggerBindings(r.t.game, trg[0]);
+    let asked = null;
+    gatherB149C(r.t.game, {}, eff.requirements[0], b, (key, fn) => { asked = fn(); return asked.options[1].id ?? asked.options[1].value ?? asked.options[1].instanceId; }, 'k', 't', {}, { cardOption: (g, c) => ({ id: c.instanceId, label: r.t.game.cardDefinitions[c.definitionId]?.name }) });
+    check('player is asked to pick between the two', asked && asked.options.length === 2, JSON.stringify(asked));
+    const pickedId = b.b149Cpick;
+    applyEffects(r.t.game, P0(r.t), eff.effects, { ...b });
+    check('only the picked creature entered', r.t.P(0).deck.battlefield.filter(c => c.instanceId === pickedId).length === 1 && r.t.P(0).deck.graveyard.filter(c => /^E[12]$/.test(r.t.game.cardDefinitions[c.definitionId]?.name)).length === 1);
+  }
+  { // other wording still fires per card
+    const r = rig('Whenever one or more creature cards are put into your graveyard from your library, create a 2/2 black Zombie creature token.');
+    const trg = millThree(r);
+    check('Sidisi-style effect: still one trigger, no card ids needed', trg.length === 1 && !(trg[0].event.cardIds));
+  }
+}
+
 done();

@@ -12,6 +12,7 @@ import { effectiveToughness, effectivePower } from './combat.js';
 const effectivePowerOf = (game, card) => effectivePower(card, definitionFor(game, card), game);
 import { librarySearchSpec, searchFilter } from '../game/library-search.js';
 import { compileLinkedClause, applyLinked, gatherLinked } from './effects-linked.js';
+import { gatherB149C } from './effects-b149C.js';   // b149C
 import { compileB49Clause, compileB49Sequence, applyB49, gatherB49 } from './effects-b49.js';
 import { gatherB123A } from './effects-b123A.js';   // b123A
 import { compileB101Clause, compileB101Sequence, applyB101, gatherB101 } from './effects-b101.js';
@@ -888,6 +889,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB110(game, ctx, req, bindings, ask, key, title, base, util)) return true;
   if (gatherB123A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b123A
   if (gatherLinked(game, ctx, req, bindings, ask, key, title, base, util)) return true;
+  if (gatherB149C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b149C: Colossal Grave-Reaver
   if (req.kind === 'forage') {
     const gy = player.deck.graveyard || [], foods = (player.deck.battlefield || []).filter(c => /\bFood\b/.test(util.defOf(game, c)?.typeLine || ''));
     const opts = [...(gy.length >= 3 ? [{ id: 'exile', label: 'Exile three cards from your graveyard' }] : []), ...foods.map(c => ({ id: c.instanceId, label: `Sacrifice ${util.defOf(game, c)?.name || 'a Food'}` }))];

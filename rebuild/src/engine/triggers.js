@@ -1,4 +1,5 @@
 import { partnerFitsB147B } from './effects-b147B.js';   // b147B
+import { batchPutB149C } from './effects-b149C.js';   // b149C
 import { blockerFitsB146A } from './effects-b146A.js';   // b146A
 import { dueB128C } from './effects-b128C.js';   // b128C
 import { rewriteTriggerEffectB137C } from './effects-b137C.js';   // b137C
@@ -727,11 +728,12 @@ export function collectTriggers(game, event) {
       // the stack (its event.amount counts them: "that many") instead of triggering again.
       // Only where the effect counts them ("that many") or doesn't name them (Inti: "exile the top card of your library"): a trigger
       // about each card ("put a +1/+1 counter on it", "return those cards") still fires per card.
+      const batchIdsB149C = BATCH_TYPES.has(event.type) && /\bone or more\b/i.test(String(ability.trigger || ability.text || '').split(',')[0]) && batchPutB149C(ability.effect);   // b149C: "put them / one of them onto the battlefield" (Hedge Shredder, Colossal Grave-Reaver) need the cards of the batch
       const oneOrMore = BATCH_TYPES.has(event.type) && /\bone or more\b/i.test(String(ability.trigger || ability.text || '').split(',')[0])
-        && (/\bthat (?:many|much)\b/i.test(String(ability.effect || '')) || !/"(?:bind|[a-zA-Z]+Bind)":"(?:eventCard|thatCard|eventLast|eventLinked)"|"eventCard"/.test(JSON.stringify((ability.compiled || compileEffectText(ability.effect, { sourceName: row.definition?.name || 'Triggered ability' })).effects || [])));
+        && (batchIdsB149C || /\bthat (?:many|much)\b/i.test(String(ability.effect || '')) || !/"(?:bind|[a-zA-Z]+Bind)":"(?:eventCard|thatCard|eventLast|eventLinked)"|"eventCard"/.test(JSON.stringify((ability.compiled || compileEffectText(ability.effect, { sourceName: row.definition?.name || 'Triggered ability' })).effects || [])));
       if (oneOrMore) {
         const waiting = (game.pendingTriggers || []).find(r => r.sourceId === row.card.instanceId && r.abilityId === ability.id && r.event?.type === event.type && !r.onStack);
-        if (waiting) { waiting.event.amount = Number(waiting.event.amount || 1) + 1; continue; }
+        if (waiting) { waiting.event.amount = Number(waiting.event.amount || 1) + 1; if (batchIdsB149C && event.sourceId) waiting.event.cardIds = [...(waiting.event.cardIds || [waiting.event.sourceId]), event.sourceId]; continue; }   // b149C: remember each card of the batch
       }
       const turnKey = `${ability.id}:${Number(game.turnNumber || 0)}`;
       row.card.triggerFireLedger = row.card.triggerFireLedger || {};

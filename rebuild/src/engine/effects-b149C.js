@@ -3,8 +3,10 @@
 //  - Allosaurus Shepherd: "Until end of turn, each Elf creature you control has base power and toughness 5/5 and becomes a Dinosaur in addition to its other creature types."
 //  - Tezzeret the Seeker: "Artifacts you control become artifact creatures with base power and toughness 5/5 until end of turn."
 //  - Valakut Exploration: "put them into their owner's graveyard, then this enchantment deals that much damage to each opponent." (that much = cards actually moved)
+//  - Hedge Shredder / Colossal Grave-Reaver: "Whenever one or more [land/creature] cards are put into your graveyard from your library, put them onto the battlefield tapped / put one of them onto the battlefield."
+//    triggers.js collects the batch's card ids (event.cardIds), ops.js binds them as eventCardIds.
 //    The exiled card's copiable values (name, cost, abilities) are kept; power/toughness 4/4, colour black, creature types replaced by Zombie.
-import { locateCardInGame, definitionFor, makeTokenB116B } from './effects.js';
+import { locateCardInGame, definitionFor, makeTokenB116B, moveCard } from './effects.js';
 import { parseSetB120B } from './effects-b120B.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
@@ -41,7 +43,27 @@ export function wholeB149C(text, compileFn, sourceName = 'This card') {
     if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'linked-move' || a.effects[0].to !== 'graveyard' || a.requirements.length) return null;
     return done([a.effects[0], { kind: 'b149C-moved-damage', sourceName }]);
   }
+
+  // --- Hedge Shredder: every card of the batch (still in the graveyard) goes onto the battlefield tapped.
+  if (/^put them onto the battlefield tapped\.?$/i.test(s)) return done([{ kind: 'b149C-batch-put', tapped: true }]);
+  // --- Colossal Grave-Reaver: choose one card of the batch (still in the graveyard) and put it onto the battlefield.
+  if (/^put one of them onto the battlefield\.?$/i.test(s))
+    return done([{ kind: 'b149C-batch-put', bind: 'b149Cpick', one: true }], [{ kind: 'b149C-event-pick', bind: 'b149Cpick', label: 'one of those cards' }]);
   return null;
+}
+
+/** triggers.js: an effect that needs the cards of a "one or more cards …" batch. */
+export const batchPutB149C = effectText => /^put (?:them onto the battlefield tapped|one of them onto the battlefield)\.?$/i.test(norm(effectText));
+
+/** requirements gathering (effects-catalog.js): which card of the batch. */
+export function gatherB149C(game, ctx, req, bindings, ask, key, title, base, util) {
+  if (req.kind !== 'b149C-event-pick') return false;
+  const rows = (bindings.eventCardIds || []).map(id => locateCardInGame(game, id)).filter(h => h && h.zone === 'graveyard');
+  if (!rows.length) { bindings[req.bind] = null; return true; }
+  if (rows.length === 1) { bindings[req.bind] = rows[0].card.instanceId; return true; }
+  const options = rows.map(h => util.cardOption(game, h.card, h.player, 'Put into the graveyard from the library'));
+  bindings[req.bind] = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title, prompt: 'Choose one of the cards to put onto the battlefield.', options }));
+  return true;
 }
 
 export function applyB149C(game, controllerId, effect, bindings, notes, emit, run) {
@@ -70,6 +92,18 @@ export function applyB149C(game, controllerId, effect, bindings, notes, emit, ru
     const n = (bindings.lastLinkedMoved || []).length;
     if (!n) { notes.push('No cards were put into a graveyard, so no damage is dealt.'); return true; }
     notes.push(...run([{ kind: 'damage-each', amount: n, creatures: null, players: 'opponents', sourceName: effect.sourceName || 'Source' }]));
+    return true;
+  }
+  if (k === 'b149C-batch-put') {
+    const ids = effect.one ? [bindings[effect.bind]].filter(Boolean) : [...new Set(bindings.eventCardIds || [])];
+    let n = 0;
+    for (const id of ids) {
+      const hit = locateCardInGame(game, id);
+      if (!hit || hit.zone !== 'graveyard') continue;   // gone from the graveyard meanwhile: it stays where it is
+      moveCard(game, id, 'battlefield', { controllerId, tapped: !!effect.tapped, onEvent: emit });
+      n++;
+    }
+    notes.push(n ? `${me?.displayName || 'You'} put ${n} card${n === 1 ? '' : 's'} from the graveyard onto the battlefield${effect.tapped ? ' tapped' : ''}.` : 'No card was put onto the battlefield.');
     return true;
   }
   return false;
