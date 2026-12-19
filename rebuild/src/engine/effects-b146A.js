@@ -89,13 +89,20 @@ function selfSubject(subject, sourceName) {
 }
 
 /** Several sentences read as one: Withering Gaze, Game Preserve, Rumbling Ruin. */
-export function compileSeqB146A(clauses, i, parts = [], sourceName = 'This card') {
-  const a = clean(clauses[i]), b = clean(clauses[i + 1] || '');
+export function compileSeqB146A(clauses, i, parts = [], sourceName = 'This card', compileFn) {
+  const a = clean(clauses[i]), b = clean(clauses[i + 1] || ''); let m;
   // Withering Gaze: needs the player the previous sentence made reveal their hand.
   if (/^you draw a card for each forest and green card in it$/i.test(a)) {
     const prev = parts[parts.length - 1], rev = (prev?.effects || []).find(e => e.kind === 'reveal-hand' && e.playerBind);
     if (!rev) return null;
     return { part: { effects: [{ kind: 'b146A-set-x', mode: 'forest-or-green-in-hand', playerBind: rev.playerBind }, { kind: 'draw', scope: 'you', amount: { kind: 'binding', bind: 'b146Agaze' } }], requirements: [], unsupported: [] }, consumed: 1 };
+  }
+  // Forget: "Target player discards two cards, then draws as many cards as they discarded this way." The target player draws as many as
+  // they actually discarded (fewer if their hand was short). Read here, before the clause is split at "then".
+  if (compileFn && (m = a.match(/^(target player discards (?:a|one|two|three|\d+) cards?), then draws as many cards as they discarded this way$/i))) {
+    const r = compileFn(`${m[1]}.`, { sourceName }), d = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || d.kind !== 'discard' || d.bind !== 'player0' || r.requirements.length !== 2 || r.requirements[0].kind !== 'player') return null;
+    return { part: { effects: [d, { kind: 'draw', scope: 'you', amount: { kind: 'binding', bind: 'discardedThisWay' }, bind: d.bind }], requirements: r.requirements, unsupported: [] }, consumed: 1 };
   }
   // Wellspring: "Untap enchanted land. You gain control of that land until end of turn." ("that land" is the enchanted land just untapped)
   if (/^you gain control of that land until end of turn$/i.test(a)) {

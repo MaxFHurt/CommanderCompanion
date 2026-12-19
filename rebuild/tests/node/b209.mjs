@@ -252,4 +252,21 @@ section('Hammer of Bogardan: the spell reads without the graveyard ability line'
   check('compiles to the damage alone', r.supported && r.effects.length === 1 && r.effects[0].kind === 'damage', JSON.stringify(r.unsupported));
   check('the Raid wording (an attack condition nothing enforces) stays by hand', !comp('Repeating Barrage deals 3 damage to any target. Raid — {3}{R}{R}: Return this card from your graveyard to your hand. Activate only if you attacked this turn.', 'Repeating Barrage').supported);
 }
+
+section('Forget: the target player discards, then draws as many as they discarded');
+{
+  const T = 'Target player discards two cards, then draws as many cards as they discarded this way.';
+  const r = comp(T, 'Forget');
+  check('compiles', r.supported, JSON.stringify(r.unsupported));
+  const discBind = r.requirements.find(q => q.kind === 'discard-cards').bind;
+  for (const [n, want] of [[4, 2], [1, 1]]) {
+    const t = base(); t.P(1).deck.hand.splice(0);
+    const cards = []; for (let i = 0; i < n; i++) cards.push(mk(t, 1, 'hand', SC(`F${i}`, 'Instant')));
+    const mine = t.P(0).deck.hand.length, lib = t.P(1).deck.remainingLibrary.length;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, player0: t.P(1).playerId, [discBind]: cards.slice(0, want).map(c => c.instanceId) });
+    check(`${n} cards in their hand: they discard ${want} and draw ${want} (hand ${n}->${t.P(1).deck.hand.length})`, t.P(1).deck.hand.length === n - want + want && t.P(1).deck.remainingLibrary.length === lib - want, `${t.P(1).deck.hand.length}, lib ${lib} -> ${t.P(1).deck.remainingLibrary.length}`);
+    check('you draw nothing', t.P(0).deck.hand.length === mine);
+    check('the discards went to their graveyard', cards.slice(0, want).every(c => t.P(1).deck.graveyard.some(g => g.instanceId === c.instanceId)));
+  }
+}
 done();
