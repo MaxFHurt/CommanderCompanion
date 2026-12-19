@@ -4098,6 +4098,10 @@ export function compileEffectText(text, opts = {}) {
       || (/\btarget\b/i.test(String(text)) && /\bcounters on (?:it|that creature)\b/i.test(String(text)) && !/\b(?:this|that) (?:creature|permanent) (?:you control )?(?:deals|gets|has)\b/i.test(String(text)) && !/\bdeals? damage equal to the number of [^.]*counters on it\b/i.test(String(text))
         && JSON.stringify(hit.effects || []).includes('"kind":"b101-source-counters"') && /"it":true|"that":true/.test(JSON.stringify(hit.effects || [])) && (hit.requirements || []).some(r => r.kind === 'target'))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batches 32-36 review: "exile all cards from your hand face down. If you do, put all OTHER cards you own exiled with this artifact into
+    // your hand" (Moonring Mirror) returned the cards it had just exiled too: by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && /\ball other cards you own exiled with\b/i.test(String(text)))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 34 review: "deals 4 damage to target creature and 2 damage to that creature's controller" (Chandra's Outrage, Lunge, Forge Devil,
     // Radiating Lightning and ~30 more) kept the second damage inside the target's scope and dropped it. Read it as two sentences
     // ("… deals 4 damage to target creature. … deals 2 damage to that creature's controller."); anything else stays by hand.

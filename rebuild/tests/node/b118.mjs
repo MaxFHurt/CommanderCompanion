@@ -510,4 +510,10 @@ section('batch 34 review: "N damage to target A and M damage to B" reads both da
   check('Shocker ("he deals … and 2 damage to that creature\'s controller") stays by hand', !compileEffectText("he deals 2 damage to target creature and 2 damage to that creature's controller.", { sourceName: 'Shocker, Unshakable' }).supported);
 }
 
+section('batches 32-36 review');
+{
+  check('Moonring Mirror: the hand swap stays by hand', !compileEffectText('you may exile all cards from your hand face down. If you do, put all other cards you own exiled with this artifact into your hand.', { sourceName: 'Moonring Mirror' }).supported);
+  check('Once Upon a Time: the free first-spell cast is not a resolution effect', !compileEffectText("If this spell is the first spell you've cast this game, you may cast it without paying its mana cost.", { sourceName: 'Once Upon a Time' }).supported);
+}
+
 done();

@@ -11,6 +11,20 @@ Card batches 19-24 (claude/project-thread-049nky 0c98987, **26,421 automatic**, 
 release. Tests (cloud): node suites all pass (b158-b175 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34
 (as since 1.0.2), devices_ui 704/704, gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring.
 
+## Card rules long tail, Phase 14 batches 32-36 (19 Dec, branch claude/project-thread-049nky, not live)
+
+Popularity batches 14-18: the next 1,500 most popular by-hand cards, three agents each (src/engine/effects-b142A/B/C.js …
+effects-b146A/B/C.js, tests b197-b211). Whole catalog: **26,818 → 27,053 automatic** (255 newly automatic, every one's compiled effects
+read; 20 older misreads sent back, 17 older misreads fixed). New: Nicol Bolas God-Pharaoh, Azor the Lawbringer, Raph & Leo, Vraska Regal
+Gorgon, Tezzeret Master of Metal, Memoricide, Cranial Extraction, Slaughter Games, Counterbore, Devour Flesh, Aether Tradewinds, Hubris,
+Plow Under, Sudden Disappearance, Kinship (Wolf-Skull Shaman and ten more), Spectacle (Rafter Demon, Rix Maadi Reveler), Hazezon Tamar,
+Defiler of Souls, Firespout, Hecatomb and more. Fixes to cards that were already automatic: "N damage to target A and M damage to B"
+dropped the second damage (now read as two: Chandra's Outrage, Lunge, Cunning Strike, Hungry Flames, Unleash Shell, Burn the Accursed
+and more; the rest, such as Searing Blaze, Forge Devil and Chandra's Fury, are by hand); "the number of differently named lands" counted 0
+(Strange new worlds cards, All-Fates Scroll, Pah-Wraith); Crown of Empires always stole the creature; Heliophial and Shrine of Burning
+Rage count the counters the source had when sacrificed. Sent back to by hand also: Moonring Mirror (returned the cards it had just
+exiled), Once Upon a Time (its free cast is a casting option). Tests: b118 154/154.
+
 ## Card rules long tail, Phase 14 batch 31 (19 Dec, branch claude/project-thread-049nky, not live)
 
 Popularity batch 13: the next 300 most popular by-hand cards, three agents (src/engine/effects-b141A/B/C.js, tests b194-b196). Whole
@@ -706,7 +720,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 26,818 of 32,309 (about 83%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 31, branch; live 1.0.12 has 26,421). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 27,053 of 32,309 (about 84%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 36, branch; live 1.0.12 has 26,421). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

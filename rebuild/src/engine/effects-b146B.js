@@ -40,7 +40,7 @@ export function compileB146B(c, reqCount = 0, sourceName = 'This card', compileF
   // --- First Contact
   if ((m = t.match(/^if this spell is the first spell you've cast this game, (.+)$/i)) && compileFn) {
     const r = compileFn(m[1].charAt(0).toUpperCase() + m[1].slice(1) + '.', { sourceName });
-    if (!ok(r) || r.requirements.length || r.effects.some(e => e.kind === 'condition' || e.kind === 'delay')) return null;
+    if (!ok(r) || r.requirements.length || r.effects.some(e => e.kind === 'condition' || e.kind === 'delay' || e.kind === 'b114-permit')) return null;   // batch 36 review: Once Upon a Time's free cast is a casting option, not a resolution effect
     return { effects: [{ kind: 'b146B-if-first-spell', then: r.effects }], requirements: [] };
   }
   // --- Time Elemental ("it" is this creature, the one whose trigger this is)
