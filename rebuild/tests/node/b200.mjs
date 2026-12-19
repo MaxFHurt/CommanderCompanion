@@ -38,6 +38,10 @@ const TEXTS = [
   ['Hulkling, Burgeoning Bruiser', 'If it has greater power or toughness than Hulkling, put a +1/+1 counter on Hulkling.'],
   ['Elven Warhounds', 'Put that creature on top of its owner\'s library.'],
   ['Renounce', 'Sacrifice any number of permanents. You gain 2 life for each permanent sacrificed this way.'],
+  ['Lorehold Apprentice', 'Until end of turn, Spirit creatures you control gain "{T}: This creature deals 1 damage to each opponent."'],
+  ['Ace, Fearless Rebel', 'You may sacrifice an artifact. When you do, put a +1/+1 counter on Ace, then it fights up to one target creature defending player controls.'],
+  ['Branching Timeline', 'Reveal the top X cards of your library, where X is the number of differently named lands you control. Put all permanent cards revealed this way onto the battlefield tapped and the rest on the bottom of your library in a random order.'],
+  ['Gruesome Menagerie', 'Choose a creature card with mana value 1 in your graveyard, then do the same for creature cards with mana value 2 and 3. Return those cards to the battlefield.'],
   ['Sphere of Annihilation', 'Exile this artifact, all creatures and planeswalkers with mana value less than or equal to the number of void counters on it, and all creature and planeswalker cards in graveyards with mana value less than or equal to the number of void counters on it.'],
 ];
 for (const [n, s] of TEXTS) check(`supported: ${n}`, comp(s, n).supported, JSON.stringify(comp(s, n)));
@@ -168,11 +172,55 @@ section('Sphere of Annihilation');
   const sp = mk(t, 0, 'battlefield', SC('Sphere of Annihilation', 'Artifact')); sp.counters = { void: 2 };
   const lo = mk(t, 1, 'battlefield', SC('Low', 'Creature — Elf', '', { p: 1, t: 1, cmc: 2 })), hi = mk(t, 1, 'battlefield', SC('High', 'Creature — Elf', '', { p: 1, t: 1, cmc: 3 })), land = mk(t, 1, 'battlefield', SC('Rock', 'Artifact', '', { cmc: 0 }));
   const glo = mk(t, 1, 'graveyard', SC('GLow', 'Creature — Elf', '', { p: 1, t: 1, cmc: 1 })), ghi = mk(t, 1, 'graveyard', SC('GHigh', 'Creature — Elf', '', { p: 1, t: 1, cmc: 5 })), gs = mk(t, 0, 'graveyard', SC('Bolt', 'Instant', '', { cmc: 0 }));
-  run(t, TEXTS[11][1], { sourceId: sp.instanceId }, 'Sphere of Annihilation');
+  run(t, TEXTS[15][1], { sourceId: sp.instanceId }, 'Sphere of Annihilation');
   const inEx = c => t.P(1).deck.exile.some(x => x.instanceId === c.instanceId);
   check('creatures up to MV 2 exiled (battlefield and graveyard)', inEx(lo) && inEx(glo));
   check('higher MV and non-creatures stay', t.P(1).deck.battlefield.some(x => x.instanceId === hi.instanceId) && t.P(1).deck.battlefield.some(x => x.instanceId === land.instanceId) && t.P(1).deck.graveyard.some(x => x.instanceId === ghi.instanceId) && t.P(0).deck.graveyard.some(x => x.instanceId === gs.instanceId));
   check('the Sphere itself is exiled', t.P(0).deck.exile.some(x => x.instanceId === sp.instanceId));
+}
+
+section('Lorehold Apprentice');
+{
+  const t = base();
+  const sp = mk(t, 0, 'battlefield', SC('Ghost', 'Creature — Spirit', '', { p: 1, t: 1 })), el = mk(t, 0, 'battlefield', SC('Elf', 'Creature — Elf', '', { p: 1, t: 1 })), osp = mk(t, 1, 'battlefield', SC('Their Ghost', 'Creature — Spirit', '', { p: 1, t: 1 }));
+  run(t, TEXTS[11][1], {}, 'Lorehold Apprentice');
+  check('only my Spirit gains the ability', (sp.temporaryGrants || []).length === 1 && !(el.temporaryGrants || []).length && !(osp.temporaryGrants || []).length, JSON.stringify([sp.temporaryGrants, el.temporaryGrants, osp.temporaryGrants]));
+}
+
+section('Ace, Fearless Rebel');
+{
+  const mkAce = () => { const t = base(); const ace = mk(t, 0, 'battlefield', SC('Ace, Fearless Rebel', 'Legendary Creature — Human Rebel', '', { p: 3, t: 3 })); const art = mk(t, 0, 'battlefield', SC('Gem', 'Artifact')); const foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Elf', '', { p: 1, t: 6 })); return { t, ace, art, foe }; };
+  { const { t, ace, art, foe } = mkAce();
+    run(t, TEXTS[12][1], { sourceId: ace.instanceId, mayDo0: true, cards0: [art.instanceId], target0: foe.instanceId }, 'Ace, Fearless Rebel');
+    check('sacrificed: counter, then fight', !t.P(0).deck.battlefield.some(c => c.instanceId === art.instanceId) && Number(ace.counters?.['+1/+1'] || 0) === 1 && Number(foe.damageMarked || 0) === 4 && Number(ace.damageMarked || 0) === 1, JSON.stringify({ c: ace.counters, d: foe.damageMarked, a: ace.damageMarked })); }
+  { const { t, ace, art, foe } = mkAce();
+    run(t, TEXTS[12][1], { sourceId: ace.instanceId, mayDo0: false, target0: foe.instanceId }, 'Ace, Fearless Rebel');
+    check('declined: nothing happens', t.P(0).deck.battlefield.some(c => c.instanceId === art.instanceId) && !Number(ace.counters?.['+1/+1'] || 0) && !Number(foe.damageMarked || 0)); }
+  { const { t, ace, art } = mkAce();
+    run(t, TEXTS[12][1], { sourceId: ace.instanceId, mayDo0: true, cards0: [art.instanceId], target0: null }, 'Ace, Fearless Rebel');
+    check('sacrificed, no fight target: still the counter', Number(ace.counters?.['+1/+1'] || 0) === 1 && !Number(ace.damageMarked || 0)); }
+}
+
+section('Branching Timeline');
+{
+  const t = base();
+  mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest')); mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest')); mk(t, 0, 'battlefield', SC('Island', 'Basic Land — Island')); mk(t, 1, 'battlefield', SC('Swamp', 'Basic Land — Swamp'));
+  const lib = t.P(0).deck.remainingLibrary; const n0 = lib.length;
+  const a = mk(t, 0, 'library', SC('Perm A', 'Creature — Elf', '', { p: 1, t: 1 })), b = mk(t, 0, 'library', SC('Spell B', 'Instant')); lib.splice(lib.indexOf(a), 1); lib.splice(lib.indexOf(b), 1); lib.unshift(b); lib.unshift(a);
+  run(t, TEXTS[13][1], {}, 'Branching Timeline');
+  const onBf = t.P(0).deck.battlefield.find(c => c.instanceId === a.instanceId);
+  check('two differently named lands: two cards revealed, the permanent enters tapped', !!onBf && onBf.tapped === true);
+  check('the instant goes to the bottom, not the graveyard', lib[lib.length - 1]?.instanceId === b.instanceId && !t.P(0).deck.graveyard.some(c => c.instanceId === b.instanceId));
+  check('library lost one card net of the bottomed one', lib.length === n0 - 1, `${n0} -> ${lib.length}`);
+}
+
+section('Gruesome Menagerie');
+{
+  const t = base();
+  const c1 = mk(t, 0, 'graveyard', SC('One', 'Creature — Elf', '', { p: 1, t: 1, cmc: 1 })), c2 = mk(t, 0, 'graveyard', SC('Two', 'Creature — Elf', '', { p: 1, t: 1, cmc: 2 })), c3 = mk(t, 0, 'graveyard', SC('Three', 'Creature — Elf', '', { p: 1, t: 1, cmc: 3 }));
+  run(t, TEXTS[14][1], { grave0: c1.instanceId, grave1: c2.instanceId, grave2: null }, 'Gruesome Menagerie');
+  const on = c => t.P(0).deck.battlefield.some(x => x.instanceId === c.instanceId);
+  check('chosen cards return, a missing choice is skipped', on(c1) && on(c2) && !on(c3));
 }
 
 done();

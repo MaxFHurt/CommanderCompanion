@@ -13,6 +13,7 @@
 //  - Sphere of Annihilation (exile it and everything with mana value up to its void counters)
 import { effectivePower, effectiveToughness } from './combat.js';
 import { locateCardInGame, definitionFor, moveCard } from './effects.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const norm = text => String(text || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
@@ -104,6 +105,44 @@ export function wholeB143A(text, compileFn, sourceName = 'This card') {
   // Sphere of Annihilation: "exile this artifact, all creatures and planeswalkers with mana value less than or equal to the number of void counters on it, and all creature and planeswalker cards in graveyards with mana value less than or equal to the number of void counters on it."
   if (/^exile this artifact, all creatures and planeswalkers with mana value less than or equal to the number of void counters on it, and all creature and planeswalker cards in graveyards with mana value less than or equal to the number of void counters on it\.?$/i.test(s))
     return { effects: [{ kind: 'b143A-sphere' }], requirements: [], unsupported: [], supported: true };
+
+  // Lorehold Apprentice: "Until end of turn, Spirit creatures you control gain "{T}: …"" (the creatures there now).
+  if ((m = s.match(/^[Uu]ntil end of turn, ([A-Z][a-z]+) creatures you control gain ("[^"]+")\.?$/)) && CREATURE_TYPES.includes(m[1])) {
+    const r = compileFn(`Until end of turn, creatures you control gain ${m[2]}`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'grant-text-each' || r.effects[0].filter !== 'creature' || r.requirements.length) return null;
+    return { effects: [{ ...r.effects[0], filter: `${m[1].toLowerCase()} creature` }], requirements: [], unsupported: [], supported: true };
+  }
+
+  // Ace, Fearless Rebel: "You may sacrifice an artifact. When you do, put a +1/+1 counter on Ace, then it fights up to one target creature defending player controls."
+  {
+    const t = short ? s.split(short).join('this creature') : s;
+    if ((m = t.match(/^you may sacrifice an? (artifact|creature|land|enchantment)\. when you do, put a \+1\/\+1 counter on this creature, then (?:it|this creature) fights up to one target creature defending player controls\.?$/i))) {
+      const r = compileFn(`You may sacrifice ${/^[aeiou]/i.test(m[1]) ? 'an' : 'a'} ${m[1]}. When you do, this creature fights up to one target creature defending player controls.`, { sourceName });
+      const at = (r.effects || []).findIndex(e => e.kind === 'fight'), c = (r.effects || [])[at - 1];
+      if (!ok(r) || at < 1 || !c || c.kind !== 'condition' || c.test !== 'done' || c.skip !== 1 || r.effects.filter(e => e.kind === 'fight').length !== 1) return null;
+      const effects = [...r.effects]; effects.splice(at - 1, 2, { ...c, skip: 2 }, { kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: 1 }, { ...r.effects[at], bind: r.effects[at].targetBind, optionalTarget: true });   // "up to one": no target, no fight
+      const gate = effects.findIndex(e => e.kind === 'condition' && e.test === 'chosen');
+      if (gate < 0 || effects[gate].skip !== 3) return null;
+      effects[gate] = { ...effects[gate], skip: 4 };   // the counter joins the "if you do" part
+      return { effects, requirements: r.requirements, unsupported: [], supported: true };
+    }
+  }
+
+  // Branching Timeline: reveal the top X (X = differently named lands you control); permanents enter tapped, the rest go to the bottom in a random order.
+  if (/^reveal the top x cards of your library, where x is the number of differently named lands you control\. put all permanent cards revealed this way onto the battlefield tapped and the rest on the bottom of your library in a random order\.?$/i.test(s))
+    return { effects: [{ kind: 'b143A-branching-timeline' }], requirements: [], unsupported: [], supported: true };
+
+  // Gruesome Menagerie: "Choose a creature card with mana value 1 in your graveyard, then do the same for creature cards with mana value 2 and 3. Return those cards to the battlefield."
+  if ((m = s.match(/^choose a creature card with mana value (\d+) in your graveyard, then do the same for creature cards with mana value (\d+) and (\d+)\. return those cards to the battlefield\.?$/i))) {
+    const effects = [], requirements = [];
+    for (const [i, v] of [m[1], m[2], m[3]].entries()) {
+      const r = compileFn(`Return target creature card with mana value ${v} from your graveyard to the battlefield.`, { sourceName });
+      if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'return-from-graveyard' || r.requirements.length !== 1 || r.requirements[0].kind !== 'graveyard-target') return null;
+      const bind = `grave${i}`;
+      effects.push({ ...r.effects[0], bind, optionalTarget: true }); requirements.push({ ...r.requirements[0], bind, optional: true, label: `a creature card with mana value ${v} in your graveyard` });
+    }
+    return { effects, requirements, unsupported: [], supported: true };
+  }
 
   return null;
 }
@@ -208,6 +247,20 @@ export function applyB143A(game, controllerId, effect, bindings, notes, emit, ap
       }
       for (const id of ids) { const h = locateCardInGame(game, id); if (h) { moveCard(game, id, 'exile', { onEvent: emit }); n++; } }
       notes.push(`${n} card${n === 1 ? ' is' : 's are'} exiled (mana value ${x} or less).`);
+      return true;
+    }
+    case 'b143A-branching-timeline': {
+      const names = new Set();
+      for (const c of me?.deck?.battlefield || []) { const d = definitionFor(game, c); if (/\bLand\b/.test(cardType(d))) names.add(d?.name); }
+      const lib = me?.deck?.remainingLibrary || [];
+      const top = lib.slice(0, names.size);
+      if (!top.length) { notes.push('No cards are revealed.'); return true; }
+      notes.push(`${me.displayName} reveals ${top.map(c => definitionFor(game, c)?.name || 'a card').join(', ')}.`);
+      const perm = top.filter(c => !/\b(?:Instant|Sorcery)\b/.test(cardType(definitionFor(game, c))));
+      const rest = top.filter(c => !perm.includes(c)).map(c => c.instanceId);
+      for (const c of perm) moveCard(game, c.instanceId, 'battlefield', { controllerId, tapped: true, onEvent: emit });
+      for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+      for (const id of rest) moveCard(game, id, 'library', { position: 'bottom', onEvent: emit });
       return true;
     }
     default: return false;
