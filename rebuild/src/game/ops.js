@@ -35,9 +35,10 @@ import { targetRequirementsFromText } from './guided.js';
 import { adjustGeneric, additionalCost, choosePowerRows, controlsACommander, delveCards, extraCosts, faceDownDefinition, genericOf, isAdventure, modeCost } from './casting.js';
 import { castTriggers, sagaFinalChapter } from '../engine/keyword-triggers.js';
 import { cardFitsWords } from '../engine/effects-catalog.js';
-import { effectivePower } from '../engine/combat.js';
+import { effectivePower, effectiveToughness } from '../engine/combat.js';   // b139A: effectiveToughness (Profaner of the Dead)
 import { DUNGEONS } from '../data/dungeons.js';
 import { stripAltPay, altPayChoose } from './alt-costs.js';
+import { oppGraveAtLeastB138A } from '../engine/effects-b138A.js';   // b138A
 
 /** Source qualities targeting checks need (protection, hexproof from a color). */
 const sourceOf = def => ({ colors: def?.colors || [], typeLine: def?.typeLine || '', name: def?.name || '' });
@@ -239,13 +240,17 @@ const cap = s => String(s || '').charAt(0).toUpperCase() + String(s || '').slice
 export function castText(text, { kicked = false, overload = false, cleave = false, gift = false, bargained = false, surged = false, awaken = 0, altPaid = '' } = {}) {
   let t = foldDieTablesB118C(String(text || '')).split('\n').filter(line => !/^\s*\([^()]*\)\s*$/.test(line) /* b129A: a line of pure reminder text ("({C} represents colorless mana.)" before "Choose one —") */ && !/^\s*(?:Awaken \d|Gift an? |Splice onto |Dredge \d|Surge|Transmute|Ascend\s*(?:\(|$)|Entwine|Escalate|Replicate|Casualty|Conspire|Bargain|Offspring|Squad|Spree|Kicker|Multikicker|Buyback|Flashback|Escape|Evoke|Dash|Blitz|Overload|Cleave|Foretell|Morph|Megamorph|Disguise|Convoke|Improvise|Emerge|Spectacle|Delve|Affinity for \w+|Undaunted|Cascade|Storm|Prowess|Undying|Persist|Cycling|(?:Basic )?[A-Za-z]+cycling|Retrace|Harmonize|Jump-start|Mayhem(?=\s*\{)|Split second|Rebound|Madness|Miracle|Suspend|Plot|Fuse|Reinforce \d|Prowl(?=\s*\{)|Freerunning(?=\s*\{)|Impending \d)\b/i.test(line)).join('\n');   // b126C: Prowl / Freerunning / Impending lines
   t = t.replace(/This spell costs \{\d+\} (?:less|more) to cast[^.]*\.\s*/gi, '');
+  t = t.replace(/It also costs \{\d+\} less to cast if you control [^.]*\.\s*/gi, '');   // b140B: Geistlight Snare (casting.js costChanges applies it)
   t = t.replace(/(?:Strive — )?This spell costs (?:\{[^}]+\})+ more to cast for each target beyond the first\.\s*/gi, '');
   // Casting permissions and costs, not things the spell does as it resolves.
   t = t.replace(/If you control a commander, you may cast this spell without paying its mana cost\.\s*/gi, '');
+  t = t.replace(/If an opponent controls an? (?:Plains|Island|Swamp|Mountain|Forest)(?: and you control an? (?:Plains|Island|Swamp|Mountain|Forest))?, you may cast this spell without paying its mana cost\.\s*/gi, '');   // b137A: Massacre
   t = t.replace(/As an additional cost to cast this spell, [^.]+\.\s*/gi, '');
   t = t.replace(/(?:If it'?s not your turn, )?You may (?:pay \d+ life and )?exile an? \w+ card from your hand rather than pay this spell'?s mana cost\.\s*/gi, '');
   t = t.replace(/(?:If [^,.]+, )?you may (?:pay (?:\{[^}]+\})+|pay \d+ life|sacrifice an? [a-z ]+?) rather than pay this spell'?s mana cost(?: if [^.]+)?\.\s*/gi, '');
   t = stripAltPay(t);
+  // b139B: "Choose one. If this spell was kicked, choose any number instead." (Inscription of Insight): kicked it is "choose one or more", otherwise "choose one".
+  t = t.replace(/\bChoose one\.\s*If (?:this spell|it) was kicked, choose any number instead\./i, kicked ? 'Choose one or more \u2014' : 'Choose one \u2014');
   t = t.replace(/\s*If (?:this spell|it) was kicked, ([^.]+)\./gi, (all, clause) => {
     if (!kicked) return '';
     const dmg = clause.match(/^it deals (\w+) damage instead$/i);
@@ -724,7 +729,7 @@ function runPlay(game, op, ask) {
   if (rebound) to = 'exile';
   const fixed = permanent && !faceDown ? [...new Set(tapManaAbilities(def).flatMap(a => a.options))] : [];
   // Fling, Bone Splinters (build 77): "the sacrificed creature's power" for a spell's sacrifice cost, remembered before it leaves.
-  if (sacrificeForCost) { const sac = player.deck.battlefield.find(c => c.instanceId === sacrificeForCost); if (sac) { const sd = defOf(game, sac); bindings.sacrificedPower = Math.max(0, effectivePower(sac, sd, game)); bindings.sacrificedToughness = Math.max(0, Number(sd?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!sac.token; bindings.sacrificedColors = sd?.colors || []; } }
+  if (sacrificeForCost) { const sac = player.deck.battlefield.find(c => c.instanceId === sacrificeForCost); if (sac) { const sd = defOf(game, sac); bindings.sacrificedId = sac.instanceId; bindings.sacrificedPower = Math.max(0, effectivePower(sac, sd, game)); bindings.sacrificedToughness = Math.max(0, Number(sd?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!sac.token; bindings.sacrificedColors = sd?.colors || []; } }
   if (costChosenPower !== null) bindings.costChosenPower = costChosenPower;   // Monstrous Emergence: the chosen creature's (or revealed card's) power
   const stackId = newId('stack');
   const where = commander ? ' from the command zone' : card.zone === 'graveyard' ? ' from the graveyard' : card.zone === 'exile' ? ' from exile' : '';
@@ -860,8 +865,13 @@ function runActivate(game, op, ask) {
 
   const restricted = activationBlock(game, player, card, ability);
   if (restricted && !force) throw new GameError(restricted);
+  if (!force && !ability.manaAbility && (game.abilityLocks || []).some(l => l.turn === game.turnNumber && l.playerIds.includes(player.playerId))) throw new GameError("An effect stops you activating abilities that aren't mana abilities this turn.");   // b138B: Abeyance
   // batch 18 review: "Exhaust — {cost}: …" (Activate each exhaust ability only once): once per object, until it changes zones.
   if (/^Exhaust\b/i.test(String(ability.text || ''))) { if (card.exhaustedB128?.[ability.id] && !force) throw new GameError('Exhaust: each exhaust ability can be activated only once.'); card.exhaustedB128 = { ...(card.exhaustedB128 || {}), [ability.id]: true }; }
+  // b139B: "Power-up — {cost}: …" (Activate each power-up ability only once): once per object, until it changes zones (the entered-this-turn cost reduction is not applied).
+  // b139B: "You can't activate this ability during combat." (Djinn of Infinite Deceits)
+  if (/You can['’]t activate this ability during combat\./i.test(String(ability.text || '')) && !force && ['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game.phase)) throw new GameError('You can\u2019t activate this ability during combat.');
+  if (/^Power-up\b/i.test(String(ability.text || ''))) { if (card.exhaustedB128?.[ability.id] && !force) throw new GameError('Power-up: each power-up ability can be activated only once.'); card.exhaustedB128 = { ...(card.exhaustedB128 || {}), [ability.id]: true }; }
   if (/Activate only once each turn|only once each turn|^Boast\b/i.test(ability.text)) card.activatedTurn = { ...(card.activatedTurn || {}), [ability.id]: game.turnNumber };
   if (/Activate (?:this ability )?no more than \w+(?: times)? each turn/i.test(ability.text)) { const was = card.activatedCount?.[ability.id]; card.activatedCount = { ...(card.activatedCount || {}), [ability.id]: { turn: game.turnNumber, n: was?.turn === game.turnNumber ? was.n + 1 : 1 } }; }
   if (/(?:Activate|but) only as a sorcery/i.test(ability.text) && !force
@@ -1092,7 +1102,7 @@ function runActivate(game, op, ask) {
     if (pay === 'pay') wardPay.push(w); else abilityWardCountered = true;
   }
   const stackId = newId('stack');
-  commit(game, { ...common, type: 'activate-ability-stack', stackId, effects: compiled.effects, effectBindings: bindings, guidedResolution: guided, label: `${player.displayName} activates ${def.name}: ${short}` });
+  commit(game, { ...common, type: 'activate-ability-stack', stackId, exhaust: /^Exhaust\b/i.test(String(ability.text || '')) /* b139C: Adrenaline Jockey */, effects: compiled.effects, effectBindings: bindings, guidedResolution: guided, label: `${player.displayName} activates ${def.name}: ${short}` });
   for (const w of wardPay) {
     if (w.cost) { const wp = planMana(playerManaAvailability(player, game), w.cost, 0, { lifeAvailable: 0 }); if (wp.ok) commit(game, { type: 'pay-mana', playerId: player.playerId, payment: wp.chosen, label: `${player.displayName} pays ward ${w.cost}.` }); }
     else commit(game, { type: 'pay-mana', playerId: player.playerId, payment: {}, lifeCost: Number(w.life || 0), label: `${player.displayName} pays ward (${w.life} life).` });
@@ -1298,6 +1308,7 @@ export function triggerBindings(game, trigger) {
   // Who caused this trigger and by how much: "that player", "that much life".
   const bindings = { sourceId: trigger.sourceId, eventPlayer: ev.playerId || ev.controllerId || null, eventAmount: Number(ev.amount || 0), eventLast: ev.last || null, eventCard: ev.sourceId || trigger.sourceId, eventLinked: ev.sourceId && ev.sourceId === trigger.sourceId ? (ev.last?.linkedExile || null) : null, eventStackId: ev.stackId || null, eventManaValue: Number(ev.manaValue || 0), eventCounters: ev.last?.counters || null, eventDamage: Number(ev.last?.damage || 0), eventManaSpent: ev.manaSpent ?? null, eventManaFrom: ev.manaFrom || [], eventDefender: ev.defenderId || null, eventAttacks: ev.attacks || null, eventAuraControllers: ev.auraControllers || [], eventTypeLine: ev.typeLine || '', eventToken: !!ev.token };
   if (ev.priorCastB135B != null) bindings.priorCastB135B = ev.priorCastB135B;   // b135B: Sentinel Tower "cast before that spell this turn"
+  if (ev.type === 'leaves-battlefield') bindings.eventDestinationB137C = ev.destination || null;   // b137C: Taeko "if it didn't die"
   bindings.eventController = ev.controllerId || null;   // b120A: "its controller" / "that creature's controller" (not the damaged player)
   if (ev.type === 'leaves-battlefield' && ev.destination === 'graveyard' && ev.ownerId && /put into (?:a player's|an opponent's) graveyard/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventPlayer = ev.ownerId;   // b120C: Liability, Patron of the Nezumi: "that player" owns the graveyard
   if (ev.type === 'zone-change' && ev.to === 'hand' && ev.ownerId && /returned to a player's hand/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventPlayer = ev.ownerId;   // b121C: Warped Devotion "that player" is whose hand it went to
@@ -1488,7 +1499,7 @@ function runResolve(game, op, ask) {
   const bindings = { ...(top.effectBindings || {}), selfStackId: top.id, selfFromZone: top.fromZone || null };
   gatherRequirements(game, { player, sourceName: name, cancellable: false }, top.resolveReqs || [], bindings, ask, 'resolve');
   // "… unless that player pays {1}": ask them; if they pay, the effect does not happen.
-  const unless = (top.effects || []).find(e => e.kind === 'unless-pays');
+  const unless = (top.effects || []).find(e => e.kind === 'unless-pays' && !(e.b138AoppGy && oppGraveAtLeastB138A(game, player.playerId, e.b138AoppGy)));   // b138A: Anticognition asks no payment once an opponent has eight cards in the graveyard
   const payer = unless ? playerById(game, bindings[unless.payerBind]) : null;
   if (unless && payer && !payer.eliminated) {
     let cost = unless.cost;
@@ -1939,6 +1950,7 @@ function runSpecial(game, top, player, ask) {
     const pick = rows.length ? ask('exploit', () => ({ ...base, kind: 'choose-one', title: `${top.name} — exploit`, prompt: 'You may sacrifice a creature.', options: rows, allowNone: true, noneLabel: 'Don\u2019t sacrifice' })) : null;
     after = () => {
       if (!pick || !player.deck.battlefield.some(c => c.instanceId === pick)) return;
+      { const sac = player.deck.battlefield.find(c => c.instanceId === pick); game.b139AExploit = { sourceId: top.sourceId, toughness: effectiveToughness(sac, defOf(game, sac), game) }; }   // b139A: the exploited creature's toughness as it left (Profaner of the Dead)
       commit(game, { type: 'move-card', playerId: player.playerId, instanceId: pick, to: 'graveyard', moveReason: 'sacrifice', label: `${player.displayName} exploits ${defOf(game, player.deck.battlefield.find(c => c.instanceId === pick))?.name || 'a creature'}.` });
       queueTriggers(game, { type: 'exploited', sourceId: top.sourceId, controllerId: player.playerId, playerId: player.playerId, sacrificedId: pick });
     };

@@ -532,7 +532,7 @@ function putAbilityOnStack(game, player, action, deck) {
   if (globalThis.__dbg) console.log('ABIL', obj.sourceDefinitionId, JSON.stringify(obj.effectBindings), JSON.stringify(obj.effects));   // mana this ability adds remembers what made it (Treasure)
   if (action.sacLastCounters) { obj.effectBindings = { ...(obj.effectBindings || {}), eventCounters: action.sacLastCounters }; delete action.sacLastCounters; }
   game.stack.push(obj);
-  emit(game, { type: 'ability-activated', sourceId: action.instanceId, definitionId: obj.sourceDefinitionId, controllerId: player.playerId, stackId: obj.id });
+  emit(game, { type: 'ability-activated', sourceId: action.instanceId, definitionId: obj.sourceDefinitionId, controllerId: player.playerId, stackId: obj.id, ...(action.exhaust ? { exhaust: true } : {}) });   // b139C: exhaust abilities
   return obj;
 }
 function applySearchResult(game, player, obj) {

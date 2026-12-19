@@ -1,4 +1,7 @@
 import { dueB128C } from './effects-b128C.js';   // b128C
+import { rewriteTriggerEffectB137C } from './effects-b137C.js';   // b137C
+import { rewriteTriggerEffectB138C } from './effects-b138C.js';   // b138C
+import { rewriteTriggerEffectB139C, b139cTriggerMatch, WORDING_B139C, PROBE_EVENTS_FAST_B139C, PROBE_VARIANTS_B139C } from './effects-b139C.js';   // b139C
 import { dueB133C } from './effects-b133C.js';   // b133C
 import { b127cTriggerMatch, noteB127C, WORDING_B127C, PROBE_EVENTS_FAST_B127C, PROBE_VARIANTS_B127C } from './effects-b127C.js';   // b127C
 import { b126cTriggerMatch, noteB126C, WORDING_B126C, PROBE_EVENTS_FAST_B126C, PROBE_VARIANTS_B126C } from './effects-b126C.js';   // b126C
@@ -21,6 +24,8 @@ import { tallyB136C } from './effects-b136C.js';   // b136C
 import { foldDieTablesB118C } from './effects-b118C.js';   // b118C
 import { b115cTriggerMatch } from './effects-b115C.js';   // b115C: trigger wordings that never fired
 import { b116cTriggerMatch, speedHookB116C } from './effects-b116C.js';   // b116C: more trigger wordings that never fired
+import { tallyB138A } from './effects-b138A.js';   // b138A
+import { tallyB139A } from './effects-b139A.js';   // b139A
 import { b117cTriggerMatch, PROBE_EVENTS_B117C, PROBE_VARIANTS_B117C, probeAmountB117C } from './effects-b117C.js';   // b117C: phasing, enchanted/equipped attacks, exiled creatures, monarch attacks, big damage
 import { keywordTriggers, designationTriggers } from './keyword-triggers.js';
 import { recordStat } from '../game/stats.js';
@@ -104,7 +109,7 @@ export function parseTriggeredAbilities(definition) {
     out.push(current);
   // The trigger ends at the first comma that does not continue a list ("Whenever you cast an Aura, Equipment, or Vehicle spell, …").
   const triggerComma = line => { const pairs = line.indexOf(', or casts their second spell each turn,'); if (pairs >= 0) return pairs + ', or casts their second spell each turn'.length; let at = line.indexOf(','); /* b118A: a list of exclusions ("a noncreature, nonland card") does not end the trigger */ for (const nm of String(definition?.name || '').split(' // ')) { const ni = nm.includes(',') ? line.indexOf(nm) : -1; if (ni >= 0 && ni < at && ni + nm.length > at) at = line.indexOf(',', ni + nm.length); }   /* build 110: a comma inside the card's own name ("Whenever Cecily, Haunted Mage attacks") does not end the trigger */ while (at >= 0 && !/\b(?:spells?|enters|dies|attacks)$/i.test(line.slice(0, at)) && (/^\s*(?:(?:or|and|and\/or)\s|[A-Za-z-]+,)/.test(line.slice(at + 1)) || (/\bnon[a-z]+$/i.test(line.slice(0, at)) && /^\s*non-?[a-z]+ /i.test(line.slice(at + 1))) || (/\bmana value \d+(?:, \d+)*$/i.test(line.slice(0, at)) && /^\s*\d+(?:,|\s+or\b)/i.test(line.slice(at + 1))))) at = line.indexOf(',', at + 1); return at; };   /* b130B: "mana value 4, 5, or 6," is one list */
-  return out.map((line, index) => { const comma = triggerComma(line); const trigger = comma >= 0 ? line.slice(0, comma).trim() : line; const rawEffect = comma >= 0 ? line.slice(comma + 1).trim() : ''; const oncePerTurn = /this ability triggers only once each turn/i.test(rawEffect) || /do this only once each turn/i.test(rawEffect) || /for the first time each turn/i.test(trigger); const effect = rawEffect.replace(/(?:^|\n)this ability triggers only once each turn\.?/ig, '').replace(/\s*Do this only once each turn\.?\s*$/i, '').trim(); const modes = [...effect.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim()); const uniquePerTurn = /choose one that (?:hasn[’']t|has not) been chosen this turn/i.test(effect); return { id: `trigger-${index}`, text: line, trigger, effect, modes, uniquePerTurn, oncePerTurn }; });
+  return out.map((line, index) => { const comma = triggerComma(line); const trigger = comma >= 0 ? line.slice(0, comma).trim() : line; const rawEffect = comma >= 0 ? line.slice(comma + 1).trim() : ''; const oncePerTurn = /this ability triggers only once each turn/i.test(rawEffect) || /do this only once each turn/i.test(rawEffect) || /for the first time each turn/i.test(trigger); const effect = rewriteTriggerEffectB139C(trigger, rewriteTriggerEffectB138C(trigger, rewriteTriggerEffectB137C(trigger, rawEffect.replace(/(?:^|\n)this ability triggers only once each turn\.?/ig, '').replace(/\s*Do this only once each turn\.?\s*$/i, '')    .trim())));  /* b139C */ /* b138C: Vrestin "each of them" */ /* b137C: "they" after "one or more creatures you control attack" */ const modes = [...effect.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim()); const uniquePerTurn = /choose one that (?:hasn[’']t|has not) been chosen this turn/i.test(effect); return { id: `trigger-${index}`, text: line, trigger, effect, modes, uniquePerTurn, oncePerTurn }; });
 }
 export function availableModalTriggerModes(card, trigger, turnNumber) {
   const ledger = card?.triggerModeChoices || {};
@@ -243,6 +248,7 @@ function generalMatch(game, row, t, event) {
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
   const extra = catalogTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard, selfName: r => escRe(String(r.definition?.name || '').split(',')[0]) });
   if (extra !== undefined) return extra;
+  { const c = b139cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b139C
   { const c = b127cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b127C
   { const c = b126cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b126C
   { const c = b125cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b125C
@@ -383,6 +389,11 @@ function triggerMatches(game, row, ability, event) {
   if (!row.card?.harnessed && String(d?.oracleText || '').split('\n').some(l => /^∞\s*[—-]/.test(l) && l.includes(String(ability.text || '').slice(0, 40))))
     return false;
   if (/^(?:When|Whenever) .*\battacks alone\b/i.test(t) && !(event.type === 'attacks' && event.alone)) return false;   // b117A: "attacks alone" = the only creature declared as an attacker (flow.js sets event.alone)
+  // b140B: Namor "Whenever this creature attacks a player who has more life than you": the defending player (not a planeswalker) must have more life than the trigger's controller.
+  if (/\battacks a player who has more life than you\b/i.test(t) && event.type === 'attacks') {
+    const def = (game.players || []).find(q => q.playerId === event.defenderId);
+    if (!def || (def.life != null && row.player?.life != null && Number(def.life) <= Number(row.player.life))) return false;   // (the audit's probe players have no life: they only show the trigger can fire)
+  }
   if (/^Whenever day becomes night or night becomes day$/i.test(t)) return event.type === 'day-night-changed';   // day and night (game/daynight.js)
   if (/^Whenever you cast a prepared spell$/i.test(t)) return event.type === 'spell-cast' && isYourEvent(row, event) && !!event.prepared;   // Codie, Ravenous Codex: a copy cast from a prepared creature (prepare.js)
   // b119C: Haunt's "When this creature enters or the creature it haunts dies": the "dies" half is the haunted creature (keywordTriggersB119C), not this card.
@@ -759,6 +770,8 @@ function tallyTurn(game, event) {
   tallyB114(game, event);
   tallyB135C(game, event);   // b135C
   tallyB136C(game, event);   // b136C
+  tallyB138A(game, event);   // b138A: Ennis
+  tallyB139A(game, event);   // b139A: Twilight Shepherd
   if (!['dies', 'draw', 'discard', 'token-created', 'enters-battlefield', 'attacks', 'sacrificed', 'put-into-graveyard', 'counter-added', 'zone-change', 'mill', 'combat-damage-player', 'combat-damage-creature', 'damage-player', 'damage-permanent', 'spell-cast', 'leaves-battlefield'].includes(type)) return;
   if (type === 'zone-change' && !(event.to === 'exile' && event.from === 'battlefield')) return;
   const turn = Number(game.turnNumber || 0);
@@ -931,6 +944,7 @@ const PROBE_EVENTS = ['door-unlocked', 'day-night-changed', 'library-searched', 
 const PROBE_TYPES = ['Creature — Human', 'Land', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Legendary Planeswalker', 'Artifact Creature — Golem', 'Creature — Elemental Dragon', 'Artifact — Equipment'];
 export function triggerCanFire(definition, ability) {
   if (WORDING_B127C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B127C, [{}, ...PROBE_VARIANTS_B127C])) return true;   // b127C: a short probe first
+  if (WORDING_B139C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B139C, [{}, ...PROBE_VARIANTS_B139C])) return true;   // b139C
   if (WORDING_B126C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B126C, [{}, ...PROBE_VARIANTS_B126C])) return true;   // b126C: a short probe first
   if (WORDING_B125C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B125C, [{}, ...PROBE_VARIANTS_B125C])) return true;   // b125C: a short probe first
   if (WORDING_B124C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B124C, [{}, ...PROBE_VARIANTS_B124C])) return true;   // b124C: a short probe first
@@ -966,6 +980,8 @@ function probeManaValue(ability) { const m = String(ability?.trigger || '').matc
 function probeCounter(ability) { const m = String(ability?.trigger || '').match(/((?:[+-]\d+\/[+-]\d+)|[a-z]+) counters?\b/i); return m && !/^(?:one|or|more|a|an|any|the|of|with|put)$/i.test(m[1]) ? m[1] : '+1/+1'; }
 /** b115C: keywords a trigger asks for ("a creature you control with toxic attacks"): the wide probe's cards have them. */
 function probeKeywords(ability) { return [...String(ability?.trigger || '').matchAll(/\bwith (toxic|infect|menace|haste|trample|reach|vigilance|deathtouch|lifelink|first strike|double strike|defender|indestructible|hexproof|shadow|skulk)\b/gi)].map(m => m[1][0].toUpperCase() + m[1].slice(1)); }
+/** b137A: "with base power and toughness 2/2" (Duskana): the wide probe's cards have that size. */
+function probeBasePT(ability) { const m = String(ability?.trigger || '').match(/base power and toughness (\d+)\/(\d+)/i); return m ? [m[1], m[2]] : null; }
 function probeToughness(ability) { const m = String(ability?.trigger || '').match(/toughness (\d+) or (greater|less)/i); return m ? String(m[1]) : '1'; }
 function wideProbeTypes(ability) {
   const words = [...new Set((String(ability?.trigger || '').match(/\b[A-Z][a-z]+\b/g) || []).filter(w => !/^(?:When|Whenever|At|If|You|Your|This|That|Another|The|Each|One|Enchanted|Equipped)$/.test(w))), ...(/\boutlaws?\b/i.test(String(ability?.trigger || '')) ? ['Rogue'] : [])].join(' ');   // outlaws: Assassins, Mercenaries, Pirates, Rogues, Warlocks
@@ -975,7 +991,7 @@ function wideProbeTypes(ability) {
 function probeTrigger(definition, ability, types, events, variants) {
   const me = { playerId: 'me', displayName: 'Me', deck: { battlefield: [] }, counters: {}, statuses: /\bmonarch\b/i.test(ability?.trigger || '') ? ['monarch'] : [] }, opp = { playerId: 'opp', displayName: 'Opp', deck: { battlefield: [] }, counters: {} };
   // Probe cards: every common type; the Elemental Dragon is big, black and flying, for "with power 4 or greater" and similar.
-  const cardDefinitions = Object.fromEntries(types.map((t, i) => [`probe-${i}`, { definitionId: `probe-${i}`, name: `Probe ${i}`, typeLine: t, manaValue: i >= PROBE_TYPES.length ? probeManaValue(ability) : 3, power: /Dragon|Legendary Creature/.test(t) ? '5' : '1', toughness: i >= PROBE_TYPES.length ? probeToughness(ability) : '1', oracleText: /\bmana ability\b/i.test(ability?.trigger || '') ? '{T}: Add {G}.' : '' /* b124C: Raggadragga */, colors: /Dragon/.test(t) ? ['B'] : (i >= PROBE_TYPES.length ? probeColors(ability) : []), keywords: [.../Dragon/.test(t) ? ['Flying'] : [], ...(i >= PROBE_TYPES.length ? probeKeywords(ability) : [])] }]));
+  const cardDefinitions = Object.fromEntries(types.map((t, i) => [`probe-${i}`, { definitionId: `probe-${i}`, name: `Probe ${i}`, typeLine: t, manaValue: i >= PROBE_TYPES.length ? probeManaValue(ability) : 3, power: i >= PROBE_TYPES.length && probeBasePT(ability) ? probeBasePT(ability)[0] : /Dragon|Legendary Creature/.test(t) ? '5' : '1', toughness: i >= PROBE_TYPES.length ? (probeBasePT(ability) ? probeBasePT(ability)[1] : probeToughness(ability)) : '1', oracleText: /\bmana ability\b/i.test(ability?.trigger || '') ? '{T}: Add {G}.' : '' /* b124C: Raggadragga */, colors: /Dragon/.test(t) ? ['B'] : (i >= PROBE_TYPES.length ? probeColors(ability) : []), keywords: [.../Dragon/.test(t) ? ['Flying'] : [], ...(i >= PROBE_TYPES.length ? probeKeywords(ability) : [])] }]));
   cardDefinitions[definition.definitionId || 'self-def'] = definition;
   me.commanders = types.map((_, i) => ({ cardId: `probe-${i}` }));   // "your commander" (Tome of Legends): the probe cards are this player's commanders
   opp.commanders = me.commanders;   // b124C: "a commander an opponent controls" (Sauron)

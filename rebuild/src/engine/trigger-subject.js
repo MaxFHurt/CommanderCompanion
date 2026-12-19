@@ -54,6 +54,7 @@ export function parseSubject(phrase, definition) {
   if ((m = s.match(/\s+(?:you control|under your control|your team controls)$/i))) { out.controller = 'you'; s = s.slice(0, m.index); }   // b120C: your team is only you here
   else if ((m = s.match(/\s+(?:an opponent controls|your opponents control|you don'?t control|under an opponent'?s control)$/i))) { out.controller = 'opp'; s = s.slice(0, m.index); }
   if ((m = s.match(/\s+with base power (\d+)$/i))) { out.basePower = Number(m[1]); s = s.slice(0, m.index); }   // b120C: Rapid Augmenter
+  else if ((m = s.match(/\s+with base power and toughness (\d+)\/(\d+)$/i))) { out.basePower = Number(m[1]); out.baseToughness = Number(m[2]); s = s.slice(0, m.index); }   // b137A: Duskana
   else if ((m = s.match(/\s+with power equal to its toughness$/i))) { out.powerIsToughness = true; s = s.slice(0, m.index); }   // b120C: Symmetry Matrix
   else if ((m = s.match(/\s+with power (\d+) or (greater|less)$/i))) { out.power = { n: Number(m[1]), op: m[2].toLowerCase() }; s = s.slice(0, m.index); }
   else if ((m = s.match(/\s+with toughness (\d+) or (greater|less)$/i))) { out.toughness = { n: Number(m[1]), op: m[2].toLowerCase() }; s = s.slice(0, m.index); }
@@ -129,6 +130,7 @@ export function subjectMatches(game, row, subject, card, def, controllerId) {
   if (subject.historic && !/\b(?:Legendary|Artifact|Saga)\b/.test(typeLine)) return false;   // b120C
   if (subject.outlaw && !/\b(?:Assassin|Mercenary|Pirate|Rogue|Warlock)s?\b/.test(typeLine) && !changeling) return false;   // b120C
   if (subject.basePower != null && Number(def?.power) !== subject.basePower) return false;   // b120C
+  if (subject.baseToughness != null && Number(def?.toughness) !== subject.baseToughness) return false;   // b137A
   if (subject.pt && (Number(effectivePower(card, def, game)) !== subject.pt[0] || Number(effectiveToughness(card, def, game)) !== subject.pt[1])) return false;   // b120C
   if (subject.powerIsToughness && Number(effectivePower(card, def, game)) !== Number(effectiveToughness(card, def, game))) return false;   // b120C
   if (subject.colorless && (def?.colors || []).length) return false;

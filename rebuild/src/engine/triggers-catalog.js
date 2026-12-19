@@ -108,6 +108,7 @@ export function catalogTriggerMatch(game, row, t, event, H) {
       return undefined;
     case 'die-rolled':
       if (/^Whenever you roll (?:one or more dice|a die)/i.test(t)) return event.playerId === me;
+      if ((m = t.match(/^Whenever you roll (?:a|an) (\d+) or (higher|lower)\b/i))) return event.playerId === me && (/higher/i.test(m[2]) ? Number(event.result) >= Number(m[1]) : Number(event.result) <= Number(m[1]));   // b139A: "a 3 or higher" was read as exactly 3 (Monoxa)
       if ((m = t.match(/^Whenever you roll (?:a|an) (\d+)(?: or (?:a |an )?(\d+))?/i))) return event.playerId === me && (Number(event.result) === Number(m[1]) || (m[2] != null && Number(event.result) === Number(m[2])));   // batch 7 review: "a 1 or 2" (Atomwheel Acrobats)
       return undefined;
     case 'scry':

@@ -33,6 +33,7 @@ const fits = (game, id, filter) => { const h = locateCardInGame(game, id); retur
 function parseDest(s) {
   let m;
   const t = String(s || '').trim().replace(/\.$/, '');
+  if (/^(?:to|onto) the battlefield under the control of that card'?s owner$/i.test(t)) return { to: 'battlefield', tapped: false, owner: true, counter: null };   // b137A: Trove Warden
   if ((m = t.match(/^(?:to|onto) the battlefield( tapped)? under (?:its owner'?s?|their owners?'?s?|the control of (?:that card's|their) owners?) control(?: with (?:an?|one) ([a-z+\/0-9-]+) counter on (?:it|them))?$/i))) return { to: 'battlefield', tapped: !!m[1], owner: true, counter: m[2] || null };
   if ((m = t.match(/^onto the battlefield( tapped)? under your control with (two|three|an?|one) additional (\+1\/\+1) counters? on (?:it|them)$/i))) return { to: 'battlefield', tapped: !!m[1], owner: false, counter: m[3], counterN: { two: 2, three: 3, a: 1, an: 1, one: 1 }[m[2].toLowerCase()] };
   if ((m = t.match(/^(?:to|onto) the battlefield( tapped)? under your control(?: with (?:an?|one) ([a-z+\/0-9-]+) counter on (?:it|them))?$/i))) return { to: 'battlefield', tapped: !!m[1], owner: false, counter: m[2] || null };
