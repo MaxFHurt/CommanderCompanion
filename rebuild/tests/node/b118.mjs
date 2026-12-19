@@ -376,6 +376,14 @@ section('batch 25 review');
     const gone = !t.P(0).deck.battlefield.some(c => c.instanceId === me.instanceId);
     check(`"${txt}": a regeneration shield ${dies ? 'does not save' : 'saves'} it`, gone === dies, `gone ${gone}`);
   }
+  { const t = base(), me = bear(t, 0); bear(t, 0); bear(t, 0); bear(t, 1); const l0 = t.P(0).life;
+    applyEffects(t.game, t.P(0).playerId, comp('you gain 2 life for each other creature you control.').effects, { sourceId: me.instanceId });
+    check('"you gain 2 life for each other creature you control" leaves out the source (Goldnight Redeemer)', t.P(0).life - l0 === 4, `gained ${t.P(0).life - l0}`); }
+  { const r = comp('Create a 1/1 red, green, and white Sand Warrior creature token.'); const e = r.effects[0] || {};
+    check('"red, green, and white Sand Warrior" token: clean type line, three colors (Hazezon)', e.typeLine === 'Token Creature — Sand Warrior' && (e.colors || []).length === 3, JSON.stringify(e)); }
+  { const t = base(), me = bear(t, 0), other = bear(t, 0); const r = comp('it gets +1/+1 until end of turn for each other creature you control.');
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventCard: me.instanceId });
+    check('"it gets +1/+1 … for each other creature you control" leaves out the pumped creature (Eagle of the Great Shelf)', effectivePower(me, definitionFor(t.game, me), t.game) === 3, String(effectivePower(me, definitionFor(t.game, me), t.game))); }
 }
 
 section('batch 25 review: half life, Void cost');
@@ -388,6 +396,15 @@ section('batch 25 review: half life, Void cost');
   const t2 = base(); const d = x => JSON.stringify(costChanges(t2.game, t2.P(0), def, null));
   const before = d(); t2.game.b135C = { turn: Number(t2.game.turnNumber || 0), left: 1 }; const after = d();
   check('Temporal Intervention: {2} less only after a nonland permanent left this turn', before !== after && /2 less/.test(after) && !/2 less/.test(before), `${before} | ${after}`);
+}
+
+section('batch 26 review: several different tokens in one sentence');
+{
+  const r = compileEffectText('Create a 1/1 green Snake creature token, a 2/2 green Wolf creature token, and a 3/3 green Elephant creature token.', { sourceName: 'Bestial Menace' });
+  check('Bestial Menace stays by hand (one token read with the others in its type line)', !r.supported, JSON.stringify(r.effects));
+  const h = compileEffectText('Create two 1/1 red, green, and white Sand Warrior creature tokens.', { sourceName: 'Hazezon, Shaper of Sand' });
+  check('Tolsimir still makes Voja (a legendary token)', compileEffectText('Create Voja, Friend to Elves, a legendary 3/3 green and white Wolf creature token.', { sourceName: 'Tolsimir, Friend to Wolves' }).supported);
+  check('Hazezon still makes its tokens', h.supported && h.effects[0].kind === 'create-token');
 }
 
 done();

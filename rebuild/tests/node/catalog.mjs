@@ -1813,6 +1813,13 @@ section('round 49: entwine, escalate, spree, replicate, casualty, bargain, offsp
   check('Entwine: paying it chooses both modes', t.P(0).deck.hand.length === hand + 1 && t.P(0).life === life + 3, JSON.stringify([t.P(0).deck.hand.length - hand, t.P(0).life - life]));
 }
 {
+  // batch 26 review: entwined Tooth and Nail can put the creatures it just searched for onto the battlefield
+  const t = setup();
+  const dm = t.give(0, 'Colossal Dreadmaw', 'library');
+  const seen = cast(t, 'Opt', 'Choose one —\n• Search your library for up to two creature cards, reveal them, put them into your hand, then shuffle.\n• Put up to two creature cards from your hand onto the battlefield.\nEntwine {2}', [['entwine', 'pay'], [d => /search your library/.test(d.title || ''), [dm.instanceId]], [d => /onto the battlefield/.test(d.title || '') && (d.options || []).some(o => o.id === dm.instanceId), dm.instanceId]], { manaCost: '{0}' });
+  check('Entwine (Tooth and Nail): the searched creature can be put onto the battlefield', !!t.bf(0, 'Colossal Dreadmaw'), JSON.stringify(seen.map(d => d.title)));
+}
+{
   const t = setup();
   const hand = t.P(0).deck.hand.length, life = t.P(0).life;
   const before = t.P(0).deck.battlefield.filter(c => !c.tapped).length;

@@ -538,7 +538,13 @@ function runPlay(game, op, ask) {
       // The same mode twice gets its own targets each time.
       const chosen = picked.map((i, n) => { const c = modal.compiledModes[i]; if (!modal.repeat || !c) return c; let json = JSON.stringify(c); for (const r of c.requirements || []) json = json.split(`"${r.bind}"`).join(`"${r.bind}_m${n}"`); return JSON.parse(json); });
       if (chosen.some(x => !x?.supported)) guided = guidedSpec(title, picked.map(i => modal.modes[i]).join('\n'), chosen.flatMap(x => x?.unsupported || []));
-      else compiled = { effects: chosen.flatMap(x => x.effects), requirements: chosen.flatMap(x => x.requirements) };
+      else {
+        compiled = { effects: chosen.flatMap(x => x.effects), requirements: chosen.flatMap(x => x.requirements) };
+        // Phase 14 batch 26 review: entwined Tooth and Nail: a later mode's "from your hand" choice also offers the cards an earlier
+        // mode searches for into your hand (they are in hand by the time that effect applies).
+        let found = null;
+        compiled.requirements = compiled.requirements.map(r => { if (r.kind === 'b110-search-many' && r.spec?.dest === 'hand') { found = r.bind; return r; } return r.kind === 'hand-card' && found ? { ...r, plusSearchBind: found } : r; });
+      }
     } else if (support.kind === 'search-spell') {
       search = librarySearchSpec(castDef.oracleText);
       if (!search) guided = guidedSpec(title, castDef.oracleText, [castDef.oracleText]);
@@ -1307,6 +1313,7 @@ export function triggerBindings(game, trigger) {
   if (ev.type === 'becomes-target' || ev.type === 'player-targeted') { bindings.eventTargetedB122C = ev.type === 'player-targeted' ? ev.targetPlayerId : ev.sourceId; bindings.eventBySourceId = ev.bySourceId || null; bindings.eventByKind = ev.byKind || null; if (ev.byPlayerId) bindings.eventPlayer = ev.byPlayerId; }   // batch 6 review: "that player" / "its controller pays" is whoever targeted (Frost Titan)   // b116A: "counter that spell or ability" (Glyph Keeper)
   bindings.defendingPlayer = ev.defenderId || (game.combatState?.attackers || []).find(a => a.instanceId === (ev.sourceId || trigger.sourceId))?.defenderId || null;
   bindings.thatCard = other || (/damage/.test(ev.type || '') && ev.targetId && ev.targetId !== trigger.sourceId ? ev.targetId : null) || bindings.eventCard;
+  if (ev.type === 'blocks' && ev.attackerId && /^(?:When|Whenever) (?:a|an|another|each) .+? becomes blocked\b(?! by)/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventCard = bindings.thatCard = ev.attackerId;   // b136B: She-Hulk "that Hero" is the creature that became blocked
   bindingsB124C(ev, trigger.abilityText || trigger.effectText, bindings, game);   // b124C: Termination Facilitator, Liliana's Talent, Tetsuko Umezawa
   bindingsB125C(ev, trigger.abilityText || trigger.effectText, bindings, trigger);   // b125C: Bloodfeather Phoenix
   bindingsB126C(ev, trigger.abilityText || trigger.effectText, bindings);   // b126C: Ghyrson Starn "that permanent or player"

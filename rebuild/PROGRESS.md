@@ -7,8 +7,8 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 
 ## Version 1.0.13 live (21 Dec, build 1.0.0-rebuild.142, Deck Builder 244)
 
-Card batch 25 (claude/project-thread-049nky 26a853d, **26,503 automatic**) on 1.0.12, midnight ET release. Tests (cloud): node suites all
-pass (b176-b178 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34 (as since 1.0.2), devices_ui 704/704, gameplay
+Card batches 25-26 (claude/project-thread-049nky 8f5bb99, **26,566 automatic**) on 1.0.12, midnight ET release. Tests (cloud): node suites all
+pass (b176-b181 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34 (as since 1.0.2), devices_ui 704/704, gameplay
 gate 7/0; generated decks 24/24 healthy with Sol Ring.
 
 ## Version 1.0.12 live (18 Dec, build 1.0.0-rebuild.141, Deck Builder 243)
@@ -16,6 +16,18 @@ gate 7/0; generated decks 24/24 healthy with Sol Ring.
 Card batches 19-24 (claude/project-thread-049nky 0c98987, **26,421 automatic**, picked by popularity) on 1.0.11, midnight ET
 release. Tests (cloud): node suites all pass (b158-b175 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34
 (as since 1.0.2), devices_ui 704/704, gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring.
+
+## Card rules long tail, Phase 14 batch 26 (19 Dec, branch claude/project-thread-049nky, not live)
+
+Eighth popularity batch: the next 300 most popular by-hand cards (EDHREC ranks about 10,200 to 11,500), three agents
+(src/engine/effects-b136A.js, -b136B.js, -b136C.js). Whole catalog: **26,503 → 26,566 automatic** (65 newly automatic, every one's
+compiled effects read; 2 older misreads sent back). New: Tooth and Nail, Seasoned Pyromancer, Lavinia of the Tenth, Tolsimir, Sarulf,
+Tariel, Korvold Gleeful Glutton, Greasefang, Kadena's Silencer, Rally the Ancestors, Treasure Keeper, Mogg Infestation, Besmirch,
+Barren Glory, Captain America Team Leader and more. Fixes: "for each other creature you control" counted the creature itself (Goldnight
+Redeemer, Muxus, Eagle of the Great Shelf, Sigil of Valor, Speakeasy Server, Aragorn and Arwen); three-colour tokens kept the colours in
+the type line (Hazezon, Sand Scout); entwined Tooth and Nail can now put the creatures it searched for onto the battlefield (ops.js,
+requirements.js plusSearchBind). Sent back to by hand: Bestial Menace and Somberwald Beastmaster (three different tokens read as one).
+Tests b179-b181, b118 "batch 26 review", catalog round 49 (Tooth and Nail).
 
 ## Card rules long tail, Phase 14 batch 25 (18 Dec, branch claude/project-thread-049nky, not live)
 
@@ -671,7 +683,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 26,503 of 32,309 (about 82%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 25, live in 1.0.13). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 26,566 of 32,309 (about 82%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 26, live in 1.0.13). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
