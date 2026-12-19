@@ -23,7 +23,7 @@ const mvOf = d => Number(d?.manaValue ?? d?.cmc ?? 0) || 0;
 const reqCopy = (r, i) => (r.requirements || [])[i];
 
 export function wholeB143A(text, compileFn, sourceName = 'This card') {
-  const s = norm(text);
+  const s = norm(text).replace(/^Strange new worlds — /, '');   // Branching Timeline's ability word
   let m;
   if (!compileFn || !s) return null;
   const short = String(sourceName || '').split(',')[0].trim();
