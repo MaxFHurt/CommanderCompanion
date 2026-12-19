@@ -57,6 +57,12 @@ export function wholeB141A(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || e.length !== 1 || w.kind !== 'b128C-watch' || !w.exceptSelf || w.ev !== 'dies' || w.effects.length !== 1 || w.effects[0].kind !== 'damage-each' || r.requirements.length) return null;
     return r;
   }
+  // Doomed Artisan: the token's power and toughness come from its own text (combat.js counts Sculptures), so it starts at 0/0.
+  if ((m = s.match(/^create a colorless sculpture artifact creature token with "(this token's power and toughness are each equal to the number of sculptures you control\.)"$/i))) {
+    const r = compileFn(`Create a 0/0 colorless Sculpture artifact creature token with "This token's power and toughness are each equal to the number of Sculptures you control."`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'create-token' || r.requirements.length) return null;
+    return r;
+  }
   // Frostweb Spider: the counter is put on it when combat ends (a delayed effect; it does nothing if the creature is gone).
   if ((m = s.match(/^put a \+1\/\+1 counter on (this creature|it) at end of combat\.?$/i)))
     return { effects: [{ kind: 'delay', when: { event: 'end-combat', whose: 'any' }, effects: [{ kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: 1, soft: true }], requirements: [] }], requirements: [], unsupported: [], supported: true };
@@ -112,4 +118,26 @@ export function applyB141A(game, controllerId, effect, bindings, notes, emit, ap
     }
     default: return false;
   }
+}
+
+// Doomed Artisan: "Sculptures you control can't attack or block." A line of a permanent on the battlefield stops the creatures of that subtype its controller has.
+const CANT_TYPE_LINE = /^([A-Z][a-z]+)s you control can['’]t attack or block\.?$/;
+export function staticAutoB141A(line) {
+  return CANT_TYPE_LINE.test(String(line || '').trim().replace(/\s*\([^()]*\)/g, ''));
+}
+export function cantAttackBlockB141A(game, card, definition, verb) {
+  if (!game || !card) return null;
+  const typeLine = String(definition?.typeLine || '').split('—').slice(1).join(' ');
+  if (!typeLine) return null;
+  const owner = (game.players || []).find(p => (p.deck?.battlefield || []).some(c => c.instanceId === card.instanceId));
+  if (!owner) return null;
+  const me = card.controllerId || owner.playerId;
+  for (const p of game.players || []) for (const c of p.deck?.battlefield || []) {
+    if ((c.controllerId || p.playerId) !== me) continue;
+    for (const line of String(game.cardDefinitions?.[c.definitionId]?.oracleText || '').split('\n')) {
+      const m = line.trim().replace(/\s*\([^()]*\)/g, '').match(CANT_TYPE_LINE);
+      if (m && new RegExp(`\\b${m[1]}\\b`, 'i').test(typeLine)) return `${m[1]}s you control can't ${verb}.`;
+    }
+  }
+  return null;
 }

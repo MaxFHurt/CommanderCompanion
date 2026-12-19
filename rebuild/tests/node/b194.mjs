@@ -6,6 +6,8 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
 import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
+import { validateAttack, validateBlock } from '../../src/engine/rules.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -193,5 +195,26 @@ section('Electric Seaweed: until end of turn, whenever ANOTHER creature dies, 1 
   check('another creature dying does', pend.length === 1 && (t.game.delayedTriggers || []).length === 1, `${pend.length}`);
   applyEffects(t.game, t.P(0).playerId, pend[0].compiled.effects, { ...triggerBindings(t.game, pend[0]) });
   check('each non-Wall creature takes 1, the Wall does not', Number(b1.damageMarked || 0) === 1 && Number(b2.damageMarked || 0) === 1 && !Number(sw.damageMarked || 0), `${b1.damageMarked} ${b2.damageMarked} ${sw.damageMarked}`);
+}
+
+section('Doomed Artisan: Sculpture tokens that count Sculptures, and cannot attack or block');
+{
+  const r = comp('Create a colorless Sculpture artifact creature token with "This token\'s power and toughness are each equal to the number of Sculptures you control."', 'Doomed Artisan');
+  check('compiles', r.supported && !r.unsupported.length && r.effects[0].kind === 'create-token', JSON.stringify(r.unsupported));
+  const t = base();
+  const art = mk(t, 0, 'battlefield', SC('Doomed Artisan', 'Creature — Human Artificer', 'Sculptures you control can\'t attack or block.', { p: 2, t: 2 }));
+  const bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: art.instanceId });
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: art.instanceId });
+  const toks = t.P(0).deck.battlefield.filter(c => c.token && /Sculpture/.test(t.game.cardDefinitions[c.definitionId]?.typeLine || ''));
+  check('two Sculpture tokens', toks.length === 2, String(toks.length));
+  const def = c => t.game.cardDefinitions[c.definitionId];
+  check('each is 2/2 (the number of Sculptures)', effectivePower(toks[0], def(toks[0]), t.game) === 2 && effectiveToughness(toks[0], def(toks[0]), t.game) === 2, `${effectivePower(toks[0], def(toks[0]), t.game)}`);
+  t.game.phase = 'declare-attackers'; toks.forEach(c => { c.controlSinceTurn = 0; c.enteredTurn = 0; }); bear.controlSinceTurn = 0;
+  const va = c => validateAttack({ game: t.game, attackerId: t.P(0).playerId, defenderId: t.P(1).playerId, instance: c, definition: def(c) });
+  check('a Sculpture cannot attack', !va(toks[0]).legal && va(toks[0]).reasons.some(x => /Sculptures you control can't attack/.test(x)), JSON.stringify(va(toks[0]).reasons));
+  check('a Bear can', va(bear).legal, JSON.stringify(va(bear).reasons));
+  const vb = c => validateBlock({ blocker: c, definition: def(c), attackerDefinition: def(bear), attacker: bear, game: t.game });
+  check('a Sculpture cannot block, a Bear can', !vb(toks[0]).legal && vb(art).legal !== false && vb(bear).legal, JSON.stringify([vb(toks[0]).reasons, vb(bear).reasons]));
 }
 done();
