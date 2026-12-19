@@ -82,6 +82,7 @@ import { QUICK_B135A, compileB135A, wholeB135A, applyB135A, amountB135A, conditi
 import { QUICK_B135B, compileB135B, wholeB135B, applyB135B, conditionHoldsB135B } from './effects-b135B.js';   // b135B
 import { QUICK_B134A, compileB134A, wholeB134A, applyB134A, amountB134A, conditionHoldsB134A } from './effects-b134A.js';   // b134A
 import { QUICK_B145A, compileB145A, applyB145A, compileSeqB145A, conditionHoldsB145A } from './effects-b145A.js';   // b145A
+import { QUICK_B146A, compileB146A, applyB146A, compileSeqB146A } from './effects-b146A.js';   // b146A
 import { QUICK_B133C, compileB133C, wholeB133C, applyB133C, exceptHitB133C, conditionHoldsB133C } from './effects-b133C.js';   // b133C
 import { QUICK_B131C, compileB131C, rewriteB131C, wholeB131C, parseConditionB131C, conditionHoldsB131C, applyB131C } from './effects-b131C.js';   // b131C
 import { QUICK_B130C, compileB130C, compileSeqB130C, applyB130C, amountB130C } from './effects-b130C.js';   // b130C
@@ -1126,6 +1127,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b143B-') && applyB143B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b143B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b142B-') && applyB142B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b142B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b145A-') && applyB145A(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b145A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b146A-') && applyB146A(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b146A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b145C-') && applyB145C(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b145C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
@@ -2688,6 +2690,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const x30 = QUICK_B130A.test(c) ? compileB130A(c, requirements.length, sourceName, compileEffectText) : null; if (x30) { effects.push(...x30.effects); requirements.push(...x30.requirements); return { effects, requirements, unsupported }; } }   // b130A
   { const xA8 = QUICK_B128A.test(c) ? compileB128A(c, requirements.length, sourceName, compileEffectText) : null; if (xA8) { effects.push(...xA8.effects); requirements.push(...xA8.requirements); return { effects, requirements, unsupported }; } }   // b128A
   { const x45 = QUICK_B145A.test(c.replace(/\.$/, '')) ? compileB145A(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x45) { effects.push(...x45.effects); requirements.push(...x45.requirements); return { effects, requirements, unsupported }; } }   // b145A
+  { const x46 = QUICK_B146A.test(c.replace(/\.$/, '')) ? compileB146A(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x46) { effects.push(...x46.effects); requirements.push(...x46.requirements); return { effects, requirements, unsupported }; } }   // b146A
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   { const n30 = QUICK_NUM_B130B.test(c) ? compileNumB130B(c, requirements.length) : null; if (n30) { effects.push(...n30.effects); requirements.push(...n30.requirements); return { effects, requirements, unsupported }; } }   // b130B: Expel the Interlopers
   { const x30 = QUICK_B130B.test(c) ? compileB130B(c) : null; if (x30) { effects.push(...x30.effects); requirements.push(...x30.requirements); return { effects, requirements, unsupported }; } }   // b130B
@@ -4319,6 +4322,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     if (skipMore > 0) { skipMore--; continue; }
     // Several sentences that are one instruction ("Look at the top four cards … Put the rest …").
     { const s45 = compileSeqB145A(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s45) { parts.push(s45.part); skipMore = s45.consumed - 1; continue; } }   // b145A: Desert's Due
+    { const s46 = compileSeqB146A(clauses, clauseIndex, parts, sourceName); if (s46) { parts.push(s46.part); skipMore = s46.consumed - 1; continue; } }   // b146A: Withering Gaze, Game Preserve, Rumbling Ruin
     { const s33 = compileSeqB133B(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s33) { parts.push(s33.part); skipMore = s33.consumed - 1; continue; } }   // b133B: Furnace Reins, Fell Beast, Release to Memory, Benefactor's Draught, Shredder's Technique, Sapling of Colfenor
     { const s32 = compileSeqB132A(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s32) { if (s32.part.effects.length || s32.part.requirements.length) parts.push(s32.part); skipMore = s32.consumed - 1; continue; } }   // b132A: See the Truth, Day of Black Sun, Storm of Souls, Shelinda, Elven Farsight
     { const s33 = compileSeqB133A(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s33) { parts.push(s33.part); skipMore = s33.consumed - 1; continue; } }   // b133A: Assemble the Entmoot, Intellectual Offering, Carnage

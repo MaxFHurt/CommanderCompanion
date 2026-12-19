@@ -114,6 +114,7 @@ function parseCountB101Core(phrase) {
   if (/^creatures? that died this turn$/.test(p)) return { kind: 'died-this-turn' };
   // This turn's tally (triggers.js tallyTurn).
   if ((m = p.match(/^(nontoken )?([a-z]+?)s? that died (under your control )?this turn$/)) && m[2] !== 'permanent') return { kind: 'b101-tally', what: 'died', nontoken: !!m[1], sub: m[2] === 'creature' ? null : singularB101(m[2]), mine: !!m[3] };
+  if ((m = p.match(/^(nontoken )?creatures? you controlled that died this turn$/))) return { kind: 'b101-tally', what: 'died', nontoken: !!m[1], sub: null, mine: true };   // b146A: Tobias, Doomed Conqueror
   if ((m = p.match(/^(nontoken )?creatures? (?:cards? )?put into your graveyard from the battlefield this turn$/))) return { kind: 'b101-tally', what: 'died', nontoken: !!m[1], sub: null, owned: true };
   if (/^cards? you'?ve drawn this turn$/.test(p)) return { kind: 'b101-tally', what: 'draws' };
   if (/^cards? you'?ve discarded this turn$/.test(p)) return { kind: 'b101-tally', what: 'discards' };

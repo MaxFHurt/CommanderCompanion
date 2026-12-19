@@ -1,3 +1,4 @@
+import { blockerFitsB146A } from './effects-b146A.js';   // b146A
 import { dueB128C } from './effects-b128C.js';   // b128C
 import { rewriteTriggerEffectB137C } from './effects-b137C.js';   // b137C
 import { rewriteTriggerEffectB138C } from './effects-b138C.js';   // b138C
@@ -525,7 +526,7 @@ function triggerMatches(game, row, ability, event) {
     if (/\bblocks or becomes blocked\b/i.test(t) && self)
       return (row.card.instanceId === event.attackerId && onceB114) || (row.card.instanceId === event.blockerId && !event.extraBlock);
     if (/becomes blocked/i.test(t) && self)
-      return row.card.instanceId === event.attackerId && onceB114;
+      return row.card.instanceId === event.attackerId && onceB114 && blockerFitsB146A(game, t, event.blockerId);   // b146A: Catacomb Dragon "by a nonartifact, non-Dragon creature"
     if (/^(?:When|Whenever) (?:equipped|enchanted) creature becomes blocked\b/i.test(t))   // Trailblazer's Torch
       return !!row.card.attachedTo && row.card.attachedTo === event.attackerId && onceB114;
     if (/blocks/i.test(t) && self)
