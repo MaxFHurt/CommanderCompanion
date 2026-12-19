@@ -76,7 +76,7 @@ import { wholeB145C, applyB145C } from './effects-b145C.js';   // b145C
 import { wholeB146C, applyB146C, condB146C } from './effects-b146C.js';   // b146C
 import { wholeB147C, applyB147C, conditionHoldsB147C } from './effects-b147C.js';   // b147C
 import { wholeB148B, applyB148B } from './effects-b148B.js';   // b148B
-import { wholeB149C, applyB149C } from './effects-b149C.js';   // b149C
+import { wholeB149C, applyB149C, conditionHoldsB149C } from './effects-b149C.js';   // b149C
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
 import { wholeB142A, applyB142A, rewriteB142A, parseConditionB142A, conditionHoldsB142A, amountB142A } from './effects-b142A.js';   // b142A
@@ -2409,6 +2409,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b143B !== undefined) return b143B;
   const b142A = conditionHoldsB142A(game, controllerId, effect);   // b142A
   if (b142A !== undefined) return b142A;
+  const b149C = conditionHoldsB149C(game, controllerId, effect, bindings);   // b149C
+  if (b149C !== undefined) return b149C;
   const b147C = conditionHoldsB147C(game, controllerId, effect, bindings);   // b147C
   if (b147C !== undefined) return b147C;
   const b143C = conditionHoldsB143C(game, controllerId, effect, bindings);   // b143C

@@ -5,6 +5,7 @@
 //  - Valakut Exploration: "put them into their owner's graveyard, then this enchantment deals that much damage to each opponent." (that much = cards actually moved)
 //  - Hedge Shredder / Colossal Grave-Reaver: "Whenever one or more [land/creature] cards are put into your graveyard from your library, put them onto the battlefield tapped / put one of them onto the battlefield."
 //    triggers.js collects the batch's card ids (event.cardIds), ops.js binds them as eventCardIds.
+//  - Firemane Commando: "they draw a card if none of those creatures attacked you" (the attackers-declared event's attacks; attacking your planeswalker is not attacking you).
 //    The exiled card's copiable values (name, cost, abilities) are kept; power/toughness 4/4, colour black, creature types replaced by Zombie.
 import { locateCardInGame, definitionFor, makeTokenB116B, moveCard } from './effects.js';
 import { parseSetB120B } from './effects-b120B.js';
@@ -49,6 +50,10 @@ export function wholeB149C(text, compileFn, sourceName = 'This card') {
   // --- Colossal Grave-Reaver: choose one card of the batch (still in the graveyard) and put it onto the battlefield.
   if (/^put one of them onto the battlefield\.?$/i.test(s))
     return done([{ kind: 'b149C-batch-put', bind: 'b149Cpick', one: true }], [{ kind: 'b149C-event-pick', bind: 'b149Cpick', label: 'one of those cards' }]);
+
+  // --- Firemane Commando: the attacking player (eventPlayer) draws unless one of the attackers was attacking you (the trigger's controller).
+  if (/^(?:they|that player) draws? a card if none of those creatures attacked you\.?$/i.test(s))
+    return done([{ kind: 'condition', test: 'b149C-none-attacked-you', skip: 1 }, { kind: 'draw', scope: 'you', amount: 1, forPlayerBind: 'eventPlayer' }]);
   return null;
 }
 
@@ -64,6 +69,12 @@ export function gatherB149C(game, ctx, req, bindings, ask, key, title, base, uti
   const options = rows.map(h => util.cardOption(game, h.card, h.player, 'Put into the graveyard from the library'));
   bindings[req.bind] = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title, prompt: 'Choose one of the cards to put onto the battlefield.', options }));
   return true;
+}
+
+export function conditionHoldsB149C(game, controllerId, effect, bindings) {
+  if (typeof effect.test !== 'string' || !effect.test.startsWith('b149C-')) return undefined;
+  if (effect.test === 'b149C-none-attacked-you') return !(bindings.eventAttacksB149C || []).some(a => a.defenderId === controllerId && !a.targetId);
+  return undefined;
 }
 
 export function applyB149C(game, controllerId, effect, bindings, notes, emit, run) {

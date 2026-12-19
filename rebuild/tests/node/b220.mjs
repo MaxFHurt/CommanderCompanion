@@ -145,4 +145,31 @@ section('Hedge Shredder / Colossal Grave-Reaver: the cards of a milled batch');
   }
 }
 
+section('Firemane Commando: another player attacks with two or more, draws if none attacked you');
+{
+  const { triggerBindings } = await import('../../src/game/ops.js');
+  const text = 'Whenever another player attacks with two or more creatures, they draw a card if none of those creatures attacked you.';
+  const go = mkAttacks => {
+    const t = base(); const attacks = mkAttacks(t.P(0).playerId); const src = mk(t, 0, 'battlefield', SC('Commando', 'Creature — Angel', text, { p: 2, t: 2 }));
+    const opp = t.P(1).playerId;
+    queueTriggers(t.game, { type: 'attackers-declared', controllerId: opp, attackers: attacks.map(a => a.id), defenders: [...new Set(attacks.map(a => a.defenderId))], attacks });
+    const trg = (t.game.pendingTriggers || []).filter(x => x.sourceId === src.instanceId);
+    if (!trg.length) return { fired: 0 };
+    const eff = compileEffectText(trg[0].effectText, { sourceName: 'Commando' });
+    const h0 = t.P(1).deck.hand.length, m0 = t.P(0).deck.hand.length;
+    applyEffects(t.game, t.P(0).playerId, eff.effects, { ...triggerBindings(t.game, trg[0]) });
+    return { fired: trg.length, supported: eff.supported, theirs: t.P(1).deck.hand.length - h0, mine: t.P(0).deck.hand.length - m0, me: t.P(0).playerId };
+  };
+  let r = go(me => [{ id: 'a1', defenderId: me, targetId: null }, { id: 'a2', defenderId: me, targetId: null }]);
+  check('both attack me: no draw', r.fired === 1 && r.supported && r.theirs === 0 && r.mine === 0, JSON.stringify(r));
+  r = go(me => [{ id: 'a1', defenderId: 'some-third-player', targetId: null }, { id: 'a2', defenderId: 'some-third-player', targetId: null }]);
+  check('both attack someone else: the attacker draws, not me', r.theirs === 1 && r.mine === 0, JSON.stringify(r));
+  r = go(me => [{ id: 'a1', defenderId: 'some-third-player', targetId: null }, { id: 'a2', defenderId: me, targetId: null }]);
+  check('one of them attacks me: no draw', r.theirs === 0, JSON.stringify(r));
+  r = go(me => [{ id: 'a1', defenderId: me, targetId: 'my-planeswalker' }, { id: 'a2', defenderId: me, targetId: 'my-planeswalker' }]);
+  check('attacking only my planeswalker is not attacking me: draw', r.theirs === 1, JSON.stringify(r));
+  r = go(me => [{ id: 'a1', defenderId: 'some-third-player', targetId: null }]);
+  check('a single attacker: no trigger', r.fired === 0, JSON.stringify(r));
+}
+
 done();
