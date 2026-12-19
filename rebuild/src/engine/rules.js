@@ -1,7 +1,9 @@
 import { blockExceptReasonB135B, withoutExceptLinesB135B } from './effects-b135B.js';   // b135B
+import { moveRollOutOfCostB137C } from './effects-b137C.js';   // b137C
 import { manaExtras, ANY_COLORS } from './mana-extras.js';
 import { withOverlay } from './overlay.js';
 import { isCardDefinitionComplete } from './schema.js';
+import { typeBlockedB137B } from './effects-b137B.js';   // b137B: "can't be blocked by Walls"
 import { powerBlockedB116A } from './effects-b116A.js';   // b116A: "can't be blocked by creatures with power N or less"
 import { foldDieTablesB118C } from './effects-b118C.js';   // b118C
 import { expandShortNameB125C } from './effects-b125C.js';   // b125C
@@ -525,6 +527,7 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   if (combatRestriction(attacker, 'cant-be-blocked-except-haste') && !instanceKeyword(blocker, definition, 'Haste'))   // b115B: Gingerbrute
     reasons.push('This attacker can be blocked only by creatures with haste.');
   { const why = blockExceptReasonB135B(attacker, attackerDefinition, definition); if (why) reasons.push(why); }   // b135B: "can't be blocked except by Spirits"
+  { const why = typeBlockedB137B(attacker, definition); if (why) reasons.push(why); }   // b137B: Kick in the Door
   if (powerBlockedB116A(attacker, blocker, definition, game))   // b116A: Cavern Stomper, Verdant Outrider
     reasons.push('This attacker cannot be blocked by a creature with that little power.');
   const flying = instanceKeyword(attacker, attackerDefinition, 'Flying'), reach = instanceKeyword(blocker, definition, 'Reach'), blockerFlying = instanceKeyword(blocker, definition, 'Flying');
@@ -751,10 +754,11 @@ export function parseActivatedAbilities(definition) {
   return abilities.map((a, index) => {
     const full = [a.text, ...a.continuations].join('\n');
     const m = a.text.match(/^(.+?):\s*(.*)$/s);
-    const cost = (m?.[1] || '').trim();
+    let cost = (m?.[1] || '').trim();
     // "…, where X is the number of cards exiled this way" after a cost that exiled, sacrificed or removed them: the cost's count
     // (ops.js remembers it as costCount), written "as a cost" so the amount reader can tell it from an effect's own "this way".
     let effect = [m?.[2] || '', ...a.continuations].filter(Boolean).join('\n').trim();
+    [cost, effect] = moveRollOutOfCostB137C(cost, effect);   // b137C: "{6}, Roll a d8: Monstrosity X, where X is the result." (Clay Golem)
     if (/\b(?:Exile|Sacrifice|Remove)\b/.test(cost) && /\b(?:exiled|sacrificed|removed) this way\b/i.test(effect)) effect = effect.replace(/\b(exiled|sacrificed|removed) this way\b/gi, '$1 as a cost');
     const modes = [...effect.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());
     const chooseMatch = effect.match(/Choose\s+(one|two|three|one or more)\s*[—-]/i);

@@ -61,6 +61,7 @@ function parseWatch(who, word, before) {
   if (word !== 'whenever') return null;
   if ((m = who.match(/^an? (nontoken )?creature( you control)? dies$/i))) return { ev: 'dies', repeat: true, nontoken: !!m[1], mine: !!m[2] };
   if ((m = who.match(/^an? creature attacks$/i))) return { ev: 'attacks', repeat: true };
+  if ((m = who.match(/^an? creature you control attacks$/i))) return { ev: 'attacks', repeat: true, mine: true };   // b137A: Indulge
   if ((m = who.match(/^an? creature blocks$/i))) return { ev: 'blocks', repeat: true };
   if ((m = who.match(/^an? creature an opponent controls blocks$/i))) return { ev: 'blocks', repeat: true, oppBlocker: true };   // b133B: Benefactor's Draught
   if ((m = who.match(/^you cast an? (creature|noncreature) spell$/i))) return { ev: 'spell-cast', repeat: true, mine: true, types: [m[1].toLowerCase()] };
@@ -93,6 +94,15 @@ function fits(w, ev, controllerId, game) {
     const t = ev.targetId && locateCardInGame(game, ev.targetId);
     return !!t && /\bPlaneswalker\b/.test(String(game.cardDefinitions?.[t.card.definitionId]?.typeLine || '')) && ev.controllerId === controllerId && Number(ev.amount || 0) > 0 && (w.maxPower == null || Number(ev.power) <= w.maxPower);
   }
+  if (w.ev === 'b140B-life-gained-any') return ev?.type === 'life-gained' && Number(ev.amount || 0) > 0 && !!ev.playerId;   // b140B: False Cure (any player's life gain; eventPlayer is that player)
+  if (w.ev === 'b139A-deals') {   // b139A: Niko Aris "whenever that creature deals damage this turn" (any damage, to anything; the creature is the event's source)
+    return ['damage-permanent', 'combat-damage-creature', 'combat-damage-player', 'damage-player'].includes(ev?.type) && !!w.cardId && ev.sourceId === w.cardId && Number(ev.amount || 0) > 0;
+  }
+  if (w.ev === 'b139A-dealt') {   // b139A: Green Dragon "whenever a creature an opponent controls is dealt damage" (combat or not; the damaged creature is the event's targetId)
+    if (!['damage-permanent', 'combat-damage-creature'].includes(ev?.type) || !(Number(ev.amount || 0) > 0) || !ev.targetId) return false;
+    const hit = locateCardInGame(game, ev.targetId);
+    return !!hit && hit.zone === 'battlefield' && creatureLine(game.cardDefinitions?.[hit.card.definitionId]?.typeLine) && (hit.card.controllerId || hit.player.playerId) !== controllerId;
+  }
   if (ev?.type !== w.ev) return false;
   switch (w.ev) {
     case 'dies':
@@ -101,7 +111,7 @@ function fits(w, ev, controllerId, game) {
       if (w.nontoken && ev.token) return false;
       if (w.mine && ev.controllerId !== controllerId) return false;
       return true;
-    case 'attacks': return !!ev.sourceId;
+    case 'attacks': return !!ev.sourceId && (!w.mine || ev.controllerId === controllerId);   // b137A: "a creature you control attacks"
     case 'blocks': return (!w.oppBlocker || (!!ev.controllerId && ev.controllerId !== controllerId)) && !!ev.blockerId && ev.sourceId === ev.blockerId && !ev.extraBlock;   // not the "becomes blocked" event with no blocker, and a creature blocking two attackers blocks once
     case 'spell-cast': {
       if (ev.controllerId !== controllerId) return false;
@@ -111,7 +121,7 @@ function fits(w, ev, controllerId, game) {
     case 'enters-battlefield':
       if (ev.controllerId !== controllerId) return false;
       return w.types.some(x => new RegExp(`\\b${x}\\b`, 'i').test(FRONT(ev.typeLine)));
-    case 'combat-damage-player': return ev.controllerId === controllerId && Number(ev.amount || 0) > 0 && (w.maxPower == null || Number(ev.power) <= w.maxPower);   // b134A
+    case 'combat-damage-player': return (!w.self || (!!w.selfId && ev.sourceId === w.selfId)) && ev.controllerId === controllerId && Number(ev.amount || 0) > 0 && (w.maxPower == null || Number(ev.power) <= w.maxPower);   // b134A
     case 'life-gained': return ev.playerId === controllerId && Number(ev.amount || 0) > 0;
     case 'put-into-graveyard': {
       const owner = ev.ownerId || ev.playerId;
@@ -144,7 +154,7 @@ export function applyB128C(game, controllerId, effect, bindings, notes) {
     if (!id || typeof id !== 'string') { notes.push('No creature to watch.'); return true; }
   }
   const { kind, bind, effects, ...spec } = effect;
-  const w = { ...spec, untilTurn: Number(game.turnNumber || 0), ...(id ? { cardId: id } : {}) };
+  const w = { ...spec, untilTurn: Number(game.turnNumber || 0), ...(id ? { cardId: id } : {}), ...(spec.self && bindings.sourceId ? { selfId: bindings.sourceId } : {}) };   // b138A: Lyra (self combat damage)
   const src = locateCardInGame(game, bindings.sourceId)?.card || (game.stack || []).find(x => x.card?.instanceId === bindings.sourceId)?.card || null;
   const sourceName = (src && game.cardDefinitions?.[src.definitionId]?.name) || 'Delayed effect';
   const d = { id: `delayed:${Date.now()}:${Math.random()}`, controllerId, ownerId: controllerId, when: { event: w.ev, afterTurn: Number(game.turnNumber || 0) - 1, b128C: w }, effects: structuredClone(effects), requirements: [], sourceId: bindings.sourceId || null, sourceDefinitionId: src?.definitionId || null, sourceName };

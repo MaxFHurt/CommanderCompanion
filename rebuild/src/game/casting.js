@@ -5,6 +5,7 @@
 // convoke (tap creatures) and delve (exile graveyard cards). Kicker, multikicker and buyback
 // are extra costs asked for after the way to cast is chosen.
 
+import { costLessB138B } from '../engine/effects-b138B.js';   // b138B
 import { nextLessB135C } from '../engine/effects-b135C.js';   // b135C
 import { nextSpellLessB119A } from '../engine/effects-b119A.js';   // b119A
 import { altModesB126C } from '../engine/effects-b126C.js';   // b126C
@@ -107,6 +108,11 @@ export function costChanges(game, player, def, card) {
   if ((m = own.match(/This spell costs \{(\d+)\} less to cast if you control (?:an?|two or more) ([^.]+?)\./i))) {
     if (countPhrase(game, player, `${m[2]} you control`) > 0) { delta -= Number(m[1]); notes.push(`${m[1]} less`); }
   }
+  // b140B: "It also costs {1} less to cast if you control an enchantment." (Geistlight Snare): a second, separate reduction.
+  if ((m = own.match(/\bIt also costs \{(\d+)\} less to cast if you control (?:an?|two or more) ([^.]+?)\./i))) {
+    if (countPhrase(game, player, `${m[2]} you control`) > 0) { delta -= Number(m[1]); notes.push(`${m[1]} less`); }
+  }
+  { const n = costLessB138B(game, player, def); if (n) { delta -= n; notes.push(`${n} less (devotion)`); } }   // b138B: Drag to the Underworld "costs {X} less, where X is your devotion to black"
   { const n = costLessIfB117C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b117C: "This spell costs {2} less to cast if there are four or more card types among cards in your graveyard" (Delirium)
   { const n = costLessB123C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b123C: Raid / Morbid "This spell costs {N} less to cast if you attacked this turn / a creature died this turn"
   { const n = costMoreB123C(game, player, def); if (n) { delta += n; notes.push(`${n} more (chosen name)`); } }   // b123C: Curse of Silence
@@ -182,7 +188,7 @@ export function delveCards(player, card) {
 
 const MODE_LABEL = {
   normal: 'Cast', flashback: 'Flashback', escape: 'Escape', evoke: 'Evoke', dash: 'Dash', blitz: 'Blitz', overload: 'Overload', cleave: 'Cleave',
-  'jump-start': 'Jump-start', mayhem: 'Mayhem', harmonize: 'Harmonize', retrace: 'Retrace', 'commander-free': 'Cast free (you control a commander)', 'free-exile': 'Cast without paying its mana cost', 'force-exile': 'Exile a blue card instead of paying', morph: 'Cast face down (morph)', megamorph: 'Cast face down (megamorph)', disguise: 'Cast face down (disguise)', foretell: 'Cast foretold', adventure: 'Cast from adventure', plot: 'Cast plotted (free)', emerge: 'Emerge (sacrifice a creature)', spectacle: 'Spectacle', disturb: 'Disturb (back face)', prototype: 'Prototype', surge: 'Surge', awaken: 'Awaken', bestow: 'Bestow (as an Aura)', mutate: 'Mutate', converted: 'More Than Meets the Eye (converted)'
+  'jump-start': 'Jump-start', mayhem: 'Mayhem', harmonize: 'Harmonize', retrace: 'Retrace', 'commander-free': 'Cast free (you control a commander)', 'free-hand': 'Cast without paying its mana cost (this turn)', 'free-condition': 'Cast without paying its mana cost (condition met)', 'free-exile': 'Cast without paying its mana cost', 'force-exile': 'Exile a blue card instead of paying', morph: 'Cast face down (morph)', megamorph: 'Cast face down (megamorph)', disguise: 'Cast face down (disguise)', foretell: 'Cast foretold', adventure: 'Cast from adventure', plot: 'Cast plotted (free)', emerge: 'Emerge (sacrifice a creature)', spectacle: 'Spectacle', disturb: 'Disturb (back face)', prototype: 'Prototype', surge: 'Surge', awaken: 'Awaken', bestow: 'Bestow (as an Aura)', mutate: 'Mutate', converted: 'More Than Meets the Eye (converted)'
 };
 
 /** Does this player control a commander on the battlefield? (Fierce Guardianship, Deadly Rollick …) */
@@ -253,6 +259,13 @@ export function castModes(game, player, card, def, base = null) {
   }
   if ((zone === 'hand' || zone === 'command') && /If you control a commander, you may cast this spell without paying its mana cost/i.test(text) && controlsACommander(game, player))
     modes.push({ id: 'commander-free', cost: '' });
+  // b137C: "Until end of turn, you may cast spells from your hand without paying their mana costs." (Chandra, Flame's Catalyst)
+  if (zone === 'hand' && !isLand(def) && def?.manaCost && (player.temporaryPermissions || []).some(x => x?.kind === 'free-cast-hand'))
+    modes.push({ id: 'free-hand', cost: '' });
+  // b137A: Massacre: "If an opponent controls a Plains and you control a Swamp, you may cast this spell without paying its mana cost."
+  { const fm = (zone === 'hand' || zone === 'command') && String(text || '').match(/(?:^|\n)\s*If an opponent controls an? (Plains|Island|Swamp|Mountain|Forest)(?: and you control an? (Plains|Island|Swamp|Mountain|Forest))?, you may cast this spell without paying its mana cost\./i);
+    const holds = (p, ty) => (p.deck?.battlefield || []).some(c => new RegExp(`\\b${ty}\\b`, 'i').test(String(defOf(game, c)?.typeLine || '').split('—').slice(1).join(' ')));
+    if (fm && (game.players || []).some(p => p.playerId !== player.playerId && !p.eliminated && holds(p, fm[1])) && (!fm[2] || holds(player, fm[2]))) modes.push({ id: 'free-condition', cost: '' }); }
   // Force of Will ("pay 1 life and exile a blue card"), Force of Negation ("if it's not your turn").
   const forceCost = text.match(/(If it'?s not your turn, )?You may (?:pay (\d+) life and )?exile an? (white|blue|black|red|green) card from your hand rather than pay this spell'?s mana cost/i);
   if (zone === 'hand' && forceCost && !(forceCost[1] && game.activePlayerId === player.playerId)) {
@@ -395,7 +408,7 @@ export function castOptions(game, player, card, def, { commander = null } = {}) 
     if (mode.faceDown) result.reasons = result.reasons.filter(r => !/color identity/i.test(r));
     if (mode.sorceryOnly && !(game.activePlayerId === player.playerId && ['precombat-main', 'postcombat-main'].includes(game.phase) && !(game.stack || []).length)) { result.legal = false; result.reasons = ['A plotted card can be cast only as a sorcery.', ...(result.reasons || [])]; }
     // Silence, Ranger-Captain of Eos: "Your opponents can't cast (noncreature) spells this turn."
-    const lock = (game.castLocks || []).find(l => l.turn === game.turnNumber && l.playerIds.includes(player.playerId) && !(l.noncreature && /\bCreature\b/i.test(def?.typeLine || '')));
+    const lock = (game.castLocks || []).find(l => l.turn === game.turnNumber && l.playerIds.includes(player.playerId) && !(l.noncreature && /\bCreature\b/i.test(def?.typeLine || '')) && !(l.onlyInstantSorcery && !/\b(?:Instant|Sorcery)\b/i.test(def?.typeLine || '')));   // b138B: Abeyance
     if (lock) { result.legal = false; result.reasons = [`${lock.source || 'An effect'} stops you casting ${lock.noncreature ? 'noncreature ' : ''}spells this turn.`, ...(result.reasons || [])]; }
     { const why = mode.faceDown ? null : castRestrictionB117C(game, player, card, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b117C: Threshold "You can't cast this spell unless …"
     const extra = mode.faceDown ? null : additionalCost(def);

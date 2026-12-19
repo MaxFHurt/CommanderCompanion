@@ -47,11 +47,23 @@ import { QUICK_B132B, compileB132B, compileSeqB132B, parseConditionB132B, condit
 import { QUICK_B133B, compileB133B, compileSeqB133B, amountB133B, conditionHoldsB133B, applyB133B } from './effects-b133B.js';   // b133B
 import { QUICK_B132C, compileB132C, rewriteB132C, wholeB132C, applyB132C } from './effects-b132C.js';   // b132C
 import { wholeB134B, applyB134B } from './effects-b134B.js';   // b134B
+import { rewriteB137B, wholeB137B, QUICK_B137B, compileB137B, parseConditionB137B, conditionHoldsB137B, applyB137B } from './effects-b137B.js';   // b137B
 import { QUICK_B136C, compileB136C, wholeB136C, applyB136C, parseConditionB136C, conditionHoldsB136C } from './effects-b136C.js';   // b136C
+import { rewriteB138B, wholeB138B, compileSeqB138B, parseConditionB138B, conditionHoldsB138B, applyB138B, amountB138B } from './effects-b138B.js';   // b138B
+import { QUICK_B137C, compileB137C, wholeB137C, applyB137C, conditionHoldsB137C } from './effects-b137C.js';   // b137C
+import { wholeB140C, applyB140C } from './effects-b140C.js';   // b140C
+import { QUICK_B139C, compileB139C, wholeB139C, applyB139C, conditionHoldsB139C } from './effects-b139C.js';   // b139C
+import { QUICK_B138C, compileB138C, wholeB138C, applyB138C, conditionHoldsB138C } from './effects-b138C.js';   // b138C
 import { QUICK_B136B, compileB136B, wholeB136B, amountB136B, applyB136B, rewriteB136B } from './effects-b136B.js';   // b136B
 import { QUICK_B135C, compileB135C, wholeB135C, applyB135C, rewriteB135C, parseConditionB135C, conditionHoldsB135C } from './effects-b135C.js';   // b135C
 import { QUICK_B134C, compileB134C, wholeB134C, rewriteB134C, applyB134C, conditionHoldsB134C } from './effects-b134C.js';   // b134C
 import { wholeB136A, applyB136A, conditionHoldsB136A } from './effects-b136A.js';   // b136A
+import { wholeB137A, applyB137A, conditionHoldsB137A } from './effects-b137A.js';   // b137A
+import { wholeB138A, applyB138A, conditionHoldsB138A } from './effects-b138A.js';   // b138A
+import { wholeB139A, applyB139A, conditionHoldsB139A } from './effects-b139A.js';   // b139A
+import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
+import { wholeB139B, applyB139B } from './effects-b139B.js';   // b139B
+import { wholeB140B, applyB140B, conditionHoldsB140B } from './effects-b140B.js';   // b140B
 import { QUICK_B135A, compileB135A, wholeB135A, applyB135A, amountB135A, conditionHoldsB135A } from './effects-b135A.js';   // b135A
 import { QUICK_B135B, compileB135B, wholeB135B, applyB135B, conditionHoldsB135B } from './effects-b135B.js';   // b135B
 import { QUICK_B134A, compileB134A, wholeB134A, applyB134A, amountB134A, conditionHoldsB134A } from './effects-b134A.js';   // b134A
@@ -105,6 +117,18 @@ function tokenKind(typeWords) {
   const BASIC = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G' };
   const landText = cardTypes.includes('Land') ? subs.filter(w => BASIC[w]).map(w => `{T}: Add {${BASIC[w]}}.`).join('\n') : '';
   return { subtype, landText, typeLine: `Token ${cardTypes.length ? `${cardTypes.join(' ')} ` : ''}Creature${subs.length ? ` — ${subs.join(' ')}` : ''}` };
+}
+/** batch 27 review: copy riders "except it has haste", "except the token isn't legendary", "except it's an artifact in addition to its other types". */
+export function copyExceptB137(text) {
+  const out = {};
+  for (const part of String(text || '').trim().replace(/\.$/, '').split(/,? and (?=(?:it|the token|its?)\b)/i)) {
+    const p = part.trim();
+    if (/^(?:it|the token) has haste$/i.test(p)) out.haste = true;
+    else if (/^(?:it|the token) (?:isn'?t|is not) legendary$/i.test(p)) out.nonlegendary = true;
+    else if (/^(?:it'?s|the token is) an artifact in addition to its other types$/i.test(p)) out.artifact = true;
+    else return null;
+  }
+  return Object.keys(out).length ? out : null;
 }
 export function tokenColors(words) {
   const W = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
@@ -459,6 +483,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
     return amount;
   if (amount == null)
     return 0;
+  if (typeof amount.kind === 'string' && amount.kind.startsWith('b138B-')) return amountB138B(game, controllerId, amount, bindings);   // b138B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b136B-')) return amountB136B(game, controllerId, amount, bindings);   // b136B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b118B-')) return amountB118B(game, controllerId, amount, bindings);   // b118B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b126B-')) return amountB126B(game, controllerId, amount, bindings);   // b126B
@@ -534,6 +559,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
       const p = Number(bindings.eventLastPower ?? definitionFor(game, hit.card)?.power), c = bindings.eventCounters;
       return Math.max(0, (Number.isFinite(p) ? p : 0) + Number(c['+1/+1'] || 0) - Number(c['-1/-1'] || 0));
     }
+    if (hit && hit.zone !== 'battlefield' && bindings.sacrificedId && bindings.sacrificedId === hit.card.instanceId && bindings.sacrificedPower != null) return Math.max(0, Number(bindings.sacrificedPower));   // batch 28 review: "Sacrifice this creature: … X is three times this creature's power" (Rootwire Amalgam): its power as it was sacrificed
     return hit ? effectivePower(hit.card, definitionFor(game, hit.card), game) : 0;
   }
   if (amount.kind === 'source-toughness') {
@@ -909,6 +935,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       continue;
     }
     if (effect.kind === 'delay') {
+      if (bindings.skipEffects > 0) { bindings.skipEffects--; continue; }   // b140B: a failed "If …" condition before a delayed trigger skips it too (the skip check below is never reached)
       // Leave a delayed trigger. Amounts known now are fixed now; "its controller …" decides who it belongs to.
       const owner = effect.effects.find(e => e.forPlayerBind) ? bindings[effect.effects.find(e => e.forPlayerBind).forPlayerBind] : controllerId;
       const fixed = effect.effects.map(e => {
@@ -1030,10 +1057,22 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b129C-') && applyB129C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b129C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b130A-') && applyB130A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings), (pid, fx, b) => { notes.push(...applyEffectsUnsafe(game, pid, fx, b)); })) continue;   // b130A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b134B-') && applyB134B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b134B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b140B-') && applyB140B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b140B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b139B-') && applyB139B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b139B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b138B-') && applyB138B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, b) => applyEffectsUnsafe(game, controllerId, fx, b ? Object.assign(bindings, b) : bindings))) continue;   // b138B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b137C-') && applyB137C(game, controllerId, effect, bindings, notes)) continue;   // b137C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b140C-') && applyB140C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b140C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b139C-') && applyB139C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b139C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b138C-') && applyB138C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b138C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b137B-') && applyB137B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings), (pid, fx, b) => applyEffectsUnsafe(game, pid, fx, b || bindings))) continue;   // b137B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b136C-') && applyB136C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b136C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b136B-') && applyB136B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b136B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b135C-') && applyB135C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b135C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b134C-') && applyB134C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b134C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b140A-') && applyB140A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b140A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b139A-') && applyB139A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b139A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b138A-') && applyB138A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b138A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b137A-') && applyB137A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b137A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b136A-') && applyB136A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b136A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b135A-') && applyB135A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b135A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b135B-') && applyB135B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b135B
@@ -1381,6 +1420,17 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (effect.kind === 'transform') {
       const hit = locateCardInGame(game, resolveBoundId(effect, bindings));
       const base = hit ? game.cardDefinitions?.[hit.card.definitionId] : null;
+      // batch 27 review: an Incubator token has no card faces; "{2}: Transform this artifact" makes it the 0/0 Phyrexian artifact creature
+      // (its +1/+1 counters stay). Transforming it again does nothing.
+      if (hit && hit.zone === 'battlefield' && hit.card.token && /\bIncubator\b/.test(base?.typeLine || '') && (base?.cardFaces || []).length < 2) {
+        if (!hit.card.incubatorTransformed) {
+          hit.card.incubatorTransformed = true;
+          applyEffectsUnsafe(game, controllerId, [{ kind: 'animate', bind: '__incB137', power: '0', toughness: '0', addTypes: ['Creature'], subtypes: ['Phyrexian'], replaceSubtypes: true, keywords: [], colors: null, expires: null }], { ...bindings, __incB137: hit.card.instanceId });
+          notes.push('The Incubator transforms into a Phyrexian artifact creature.');
+          emit(bindings, { type: 'transformed', sourceId: hit.card.instanceId, definitionId: hit.card.definitionId, controllerId: hit.card.controllerId, faceName: 'Phyrexian Token' });
+        }
+        continue;
+      }
       if (!hit || hit.zone !== 'battlefield' || (base?.cardFaces || []).length < 2) {
         notes.push('It cannot transform.');
         continue;
@@ -2069,11 +2119,12 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       bindings.counteredManaValue = Number(definitionFor(game, obj.card)?.manaValue ?? definitionFor(game, obj.card)?.cmc ?? 0);   // Mana Drain
       if (!bindings.eventManaValue) bindings.eventManaValue = bindings.counteredManaValue;   // b122B: "Counter target spell. Create an X/X token, where X is that spell's mana value" (Mystic Genesis)
       const owner = ownerFor(game, obj.card, game.players.find(p => p.playerId === obj.controllerId));
-      const where = effect.toHand && graveyardDestination(game, obj.card) !== 'exile' && !effect.exile ? 'hand' : effect.toTop ? 'library' : effect.exile || graveyardDestination(game, obj.card) === 'exile' ? 'exile' : 'graveyard';   // b128B: Memory Lapse ("put it on top of its owner's library instead")   // Force of Negation exiles it; so do "exile it instead" casts
+      const where = effect.toHand && graveyardDestination(game, obj.card) !== 'exile' && !effect.exile ? 'hand' : effect.toTop || effect.toBottom ? 'library' : effect.exile || graveyardDestination(game, obj.card) === 'exile' ? 'exile' : 'graveyard';   // b128B: Memory Lapse ("put it on top of its owner's library instead")   // Force of Negation exiles it; so do "exile it instead" casts
       delete obj.card.exileInsteadOfGraveyard;
       obj.card.zone = where;
       obj.card.controllerId = owner.playerId;
-      if (where === 'library') owner.deck.remainingLibrary.unshift(obj.card); else owner.deck[where].push(obj.card);   // b128B
+      if (where === 'library') { if (effect.toBottom) owner.deck.remainingLibrary.push(obj.card); else owner.deck.remainingLibrary.unshift(obj.card); } else   // b138A: toBottom (Spell Crumple)
+ owner.deck[where].push(obj.card);   // b128B
       notes.push(`${obj.label || cardName(game, obj.card)} is countered.`);
       if (where === 'exile') bindings.lastMoved = [obj.card.instanceId];   // "If it doesn't have suspend, it gains suspend" (Delay)
       if (where === 'exile' && effect.time) {
@@ -2090,7 +2141,12 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       if (!hit || hit.zone !== 'battlefield')
         throw new Error('Copy target is no longer on the battlefield.');
       const d = definitionFor(game, hit.card);
-      const token = makeToken(game, controller, { name: d?.name || 'Copy', typeLine: d?.typeLine || 'Token', oracleText: d?.oracleText || '', power: effect.setPower !== undefined ? String(effect.setPower) : d?.power, toughness: effect.setToughness !== undefined ? String(effect.setToughness) : d?.toughness, keywords: d?.keywords || [], colors: d?.colors || [], tapped: !!effect.tapped }, 0);
+      const ex = effect.except || {};   // batch 27 review: copy riders
+      let tl = d?.typeLine || 'Token';
+      if (ex.nonlegendary) tl = tl.replace(/\bLegendary\s+/i, '');
+      if (ex.artifact && !/\bArtifact\b/.test(tl)) tl = tl.replace(/^((?:Legendary\s+|Snow\s+)*)/i, '$1Artifact ');
+      const kw = [...(d?.keywords || [])]; if (ex.haste && !kw.some(k => /^haste$/i.test(k))) kw.push('Haste');
+      const token = makeToken(game, controller, { name: d?.name || 'Copy', typeLine: tl, oracleText: d?.oracleText || '', power: effect.setPower !== undefined ? String(effect.setPower) : d?.power, toughness: effect.setToughness !== undefined ? String(effect.setToughness) : d?.toughness, keywords: kw, colors: d?.colors || [], tapped: !!effect.tapped }, 0);
       controller.deck.battlefield.push(token);
       bindings.lastCreated = [...(bindings.lastCreated || []), token.instanceId];
       emit(bindings, { type: 'token-created', sourceId: token.instanceId, definitionId: token.definitionId, controllerId });
@@ -2169,13 +2225,13 @@ export function parseCondition(text) {
   if ((m = t.match(/^you have exactly (\w+) cards in (?:your )?hand$/i))) return { test: 'hand-exact', n: counts[m[1].toLowerCase()] ?? numberFromText(m[1]) ?? Number(m[1]) };
   if ((m = t.match(/^you gained (?:life|(\w+) or more life) this turn$/i))) return { test: 'gained-life', min: m[1] ? (counts[m[1].toLowerCase()] ?? Number(m[1])) : 1 };
   if ((m = t.match(/^(an opponent|that player) controls more (creatures|lands|artifacts|enchantments) than you$/i))) return { test: 'more-than-you', who: /that/i.test(m[1]) ? 'event' : 'any', filter: m[2].replace(/s$/, '').toLowerCase() };
-  return parseConditionB136C(t) || parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t) || parseConditionB126C(t) || parseConditionB129A(t) || parseConditionB129B(t) || parseConditionB129C(t) || parseConditionB130A(t) || parseConditionB130B(t) || parseConditionB131A(t) || parseConditionB131C(t) || parseConditionB132B(t) || parseConditionB135C(t);   // b135C; b132B; b131A; b131C; b116C; b126C; b129A; b129B; b129C; b130A; b130B
+  return parseConditionB138B(t) || parseConditionB137B(t) || parseConditionB136C(t) || parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t) || parseConditionB126C(t) || parseConditionB129A(t) || parseConditionB129B(t) || parseConditionB129C(t) || parseConditionB130A(t) || parseConditionB130B(t) || parseConditionB131A(t) || parseConditionB131C(t) || parseConditionB132B(t) || parseConditionB135C(t);   // b135C; b132B; b131A; b131C; b116C; b126C; b129A; b129B; b129C; b130A; b130B
 }
 /** An intervening "if" (CR 603.4): a trigger whose whole effect is one condition on the game state checks it when it would go on the stack; true when it must be dropped. */
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
 export function interveningIfFails(game, controllerId, effects, bindings) {
   const fx = (effects || []).filter(e => e.kind !== 'set-x'), first = fx[0];
-  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A)-/.test(first.test || '')))) return false;
+  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A|137B|140B)-/.test(first.test || '')))) return false;
   const holds = conditionHolds(game, controllerId, first, bindings);
   return first.negate ? !!holds : !holds;
 }
@@ -2268,12 +2324,30 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b116 !== undefined) return b116;
   const b135B = conditionHoldsB135B(game, controllerId, effect, bindings);   // b135B
   if (b135B !== undefined) return b135B;
+  const b138 = conditionHoldsB138B(game, controllerId, effect, bindings);   // b138B
+  if (b138 !== undefined) return b138;
+  const b137C = conditionHoldsB137C(game, controllerId, effect, bindings);   // b137C
+  if (b137C !== undefined) return b137C;
+  const b139C = conditionHoldsB139C(game, controllerId, effect, bindings);   // b139C
+  if (b139C !== undefined) return b139C;
+  const b138C = conditionHoldsB138C(game, controllerId, effect, bindings);   // b138C
+  if (b138C !== undefined) return b138C;
+  const b137B = conditionHoldsB137B(game, controllerId, effect, bindings);   // b137B
+  if (b137B !== undefined) return b137B;
   const b136C = conditionHoldsB136C(game, controllerId, effect, bindings);   // b136C
   if (b136C !== undefined) return b136C;
   const b135C = conditionHoldsB135C(game, controllerId, effect, bindings);   // b135C
   if (b135C !== undefined) return b135C;
   const b134C = conditionHoldsB134C(game, controllerId, effect, bindings);   // b134C
   if (b134C !== undefined) return b134C;
+  const b140B = conditionHoldsB140B(game, controllerId, effect, bindings);   // b140B
+  if (b140B !== undefined) return b140B;
+  const b139A = conditionHoldsB139A(game, controllerId, effect, bindings);   // b139A
+  if (b139A !== undefined) return b139A;
+  const b138A = conditionHoldsB138A(game, controllerId, effect);   // b138A
+  if (b138A !== undefined) return b138A;
+  const b137 = conditionHoldsB137A(game, controllerId, effect, bindings);   // b137A
+  if (b137 !== undefined) return b137;
   const b136 = conditionHoldsB136A(game, controllerId, effect, bindings);   // b136A
   if (b136 !== undefined) return b136;
   const b135 = conditionHoldsB135A(game, controllerId, effect, bindings);   // b135A
@@ -2515,8 +2589,12 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   if (/^Choose (?:one|two|three|four|five|any number|one or more)\s*[—-]/i.test(c))
     return { effects, requirements, unsupported: [c] };
   let m;
+  { const x37 = QUICK_B137B.test(c.replace(/\.$/, "")) ? compileB137B(c, (t, o) => compileEffectText(t, o), sourceName, requirements.length) : null; if (x37) { effects.push(...x37.effects); requirements.push(...x37.requirements); return { effects, requirements, unsupported }; } }   // b137B
   { const x36 = QUICK_B136B.test(c.replace(/\.$/, "")) ? compileB136B(c, (t, o) => compileEffectText(t, o), sourceName, requirements.length) : null; if (x36) { effects.push(...x36.effects); requirements.push(...x36.requirements); return { effects, requirements, unsupported }; } }   // b136B
   { const x35 = QUICK_B135B.test(c.replace(/\.$/, "")) ? compileB135B(c, (t, o) => compileEffectText(t, o), sourceName, requirements.length) : null; if (x35) { effects.push(...x35.effects); requirements.push(...x35.requirements); return { effects, requirements, unsupported }; } }   // b135B
+  { const x37 = QUICK_B137C.test(c.replace(/\.$/, "")) ? compileB137C(c, (t, o) => compileEffectText(t, o), sourceName) : null; if (x37) { effects.push(...x37.effects); requirements.push(...x37.requirements); return { effects, requirements, unsupported }; } }   // b137C
+  { const x39 = QUICK_B139C.test(c.replace(/\.$/, "")) ? compileB139C(c, (t, o) => compileEffectText(t, o), sourceName) : null; if (x39) { effects.push(...x39.effects); requirements.push(...x39.requirements); return { effects, requirements, unsupported }; } }   // b139C
+  { const x38 = QUICK_B138C.test(c.replace(/\.$/, "")) ? compileB138C(c, (t, o) => compileEffectText(t, o), sourceName) : null; if (x38) { effects.push(...x38.effects); requirements.push(...x38.requirements); return { effects, requirements, unsupported }; } }   // b137C
   { const x36 = QUICK_B136C.test(c.replace(/\.$/, "")) ? compileB136C(c, (t, o) => compileEffectText(t, o), sourceName, requirements.length) : null; if (x36) { effects.push(...x36.effects); requirements.push(...x36.requirements); return { effects, requirements, unsupported }; } }   // b136C
   { const x35 = QUICK_B135C.test(c.replace(/\.$/, "")) ? compileB135C(c, (t, o) => compileEffectText(t, o), sourceName) : null; if (x35) { effects.push(...x35.effects); requirements.push(...x35.requirements); return { effects, requirements, unsupported }; } }   // b135C
   { const x34 = QUICK_B134C.test(c.replace(/\.$/, "")) ? compileB134C(c, (t, o) => compileEffectText(t, o), sourceName) : null; if (x34) { effects.push(...x34.effects); requirements.push(...x34.requirements); return { effects, requirements, unsupported }; } }   // b134C
@@ -2855,19 +2933,19 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   // Every way a card's text names itself: full name, the short name before a comma ("Mondrak"), "this artifact" …
   const shortName = String(sourceName || '').split(',')[0].trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const selfAny = `(?:${selfName}|${shortName}|this (?:creature|permanent|artifact|enchantment|land|Equipment|Aura|Saga|Vehicle|Spacecraft|planeswalker))`;
-  const selfCounterRe = rx(`^Put (a|an|one|two|three|four|five|\\d+) ([+-]\\d+\\/[+-]\\d+|\\+1\\/\\+1|-1\\/-1|[A-Za-z][A-Za-z -]+) counters? on (?:${selfAny}|it)\\.?$`, 'i');
+  const selfCounterRe = rx(`^Put (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d+) ([+-]\\d+\\/[+-]\\d+|\\+1\\/\\+1|-1\\/-1|[A-Za-z][A-Za-z -]+) counters? on (?:${selfAny}|it)\\.?$`, 'i');
   if ((m = c.match(selfCounterRe))) {
     // "on it" in a trigger is the event's creature (the one that entered); for its own abilities that is the source.
     effects.push({ kind: 'counter', bind: / on it\.?$/i.test(c) ? 'eventCard' : 'sourceId', counter: m[2].trim(), amount: numberFromText(m[1]) });
     return { effects, requirements, unsupported };
   }
-  if ((m = c.match(/^Put (a|an|one|two|three|four|five|\d+) ([+-]\d+\/[+-]\d+|\+1\/\+1|-1\/-1|[A-Za-z][A-Za-z -]+) counters? on (target .+?)\.?$/i))) {
+  if ((m = c.match(/^Put (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) ([+-]\d+\/[+-]\d+|\+1\/\+1|-1\/-1|[A-Za-z][A-Za-z -]+) counters? on (target .+?)\.?$/i))) {
     const bind = targetRequirement(requirements, m[3].toLowerCase(), m[3]);
     effects.push({ kind: 'counter', bind, counter: m[2].trim(), amount: numberFromText(m[1]) });
     return { effects, requirements, unsupported };
   }
   // "another target creature", "up to one target creature": the player picks (or, for "up to one", may pick none).
-  if ((m = c.match(/^Put (a|an|one|two|three|four|five|\d+) ([+-]\d+\/[+-]\d+|\+1\/\+1|-1\/-1|[A-Za-z][A-Za-z -]+) counters? on (another target|up to one (?:other )?target) (.+?)\.?$/i))) {
+  if ((m = c.match(/^Put (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) ([+-]\d+\/[+-]\d+|\+1\/\+1|-1\/-1|[A-Za-z][A-Za-z -]+) counters? on (another target|up to one (?:other )?target) (.+?)\.?$/i))) {
     const upTo = /^up to one/i.test(m[3]), other = /another|other/i.test(m[3]);
     const bind = targetRequirement(requirements, `target ${m[4].toLowerCase()}`, `${m[3].toLowerCase()} ${m[4]}`, { optional: upTo, notSource: other });
     effects.push({ kind: 'counter', bind, counter: m[2].trim(), amount: numberFromText(m[1]), optional: upTo });
@@ -3072,9 +3150,13 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
     effects.push({ kind: 'create-token', amount: 1, name: 'Clue', typeLine: 'Token Artifact — Clue', oracleText: '{2}, Sacrifice this artifact: Draw a card.' });
     return { effects, requirements, unsupported };
   }
-  if ((m = c.match(/^Create a token that'?s a copy of (target .+?)(?:, except .+)?\.?$/i))) {
+  if ((m = c.match(/^Create a token that'?s a copy of (target .+?)(?:, except (.+?))?\.?$/i))) {
+    // batch 27 review: the ", except …" rider was dropped (Kiki-Jiki's haste, Helm of the Host's nonlegendary token). The riders the
+    // copy can apply are read; any other rider leaves the card by hand.
+    const except = m[2] ? copyExceptB137(m[2]) : null;
+    if (m[2] && !except) { unsupported.push(c); return { effects, requirements, unsupported }; }
     const bind = targetRequirement(requirements, m[1].toLowerCase(), m[1]);
-    effects.push({ kind: 'copy-token', bind });
+    effects.push({ kind: 'copy-token', bind, ...(except ? { except } : {}) });
     return { effects, requirements, unsupported };
   }
   if ((m = c.match(/^Double (target creature)'?s power until end of turn\.?$/i))) {
@@ -3766,7 +3848,17 @@ const THAT_MANY_SETTERS_B115 = new Set(['discard-hand', 'b101-discard-chosen', '
 const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
+  { const w40 = typeof text === 'string' ? wholeB140B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w40) return w40; }   // b140B
+  { const w39 = typeof text === 'string' ? wholeB139B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w39) return w39; }   // b139B
+  { const r38 = typeof text === 'string' ? rewriteB138B(text) : text; if (r38 !== text) return compileEffectText(r38, opts); }   // b138B
+  { const w38 = typeof text === 'string' ? wholeB138B(text, (t, o) => compileEffectText(t, o), opts) : null; if (w38) return w38; }   // b138B
+  { const r37 = typeof text === 'string' ? rewriteB137B(text) : text; if (r37 !== text) return compileEffectText(r37, opts); }   // b137B
+  { const w37 = typeof text === 'string' ? wholeB137B(text, (t, o) => compileEffectText(t, o), opts) : null; if (w37) return w37; }   // b137B
   { const r36 = typeof text === 'string' ? rewriteB136B(text) : text; if (r36 !== text) return compileEffectText(r36, opts); }   // b136B
+  { const w37 = typeof text === 'string' ? wholeB137C(text, (t, o) => compileEffectText(t, o), opts) : null; if (w37) return w37; }   // b137C
+  { const w40 = typeof text === 'string' ? wholeB140C(text, (t, o) => compileEffectText(t, o), opts) : null; if (w40) return w40; }   // b140C
+  { const w39 = typeof text === 'string' ? wholeB139C(text, (t, o) => compileEffectText(t, o), opts) : null; if (w39) return w39; }   // b139C
+  { const w38 = typeof text === 'string' ? wholeB138C(text, (t, o) => compileEffectText(t, o), opts) : null; if (w38) return w38; }   // b137C
   { const w36 = typeof text === 'string' ? wholeB136B(text, (t, o) => compileEffectText(t, o), opts) : null; if (w36) return w36; }   // b136B
   { const w35 = typeof text === 'string' ? wholeB135B(text, (t, o) => compileEffectText(t, o), opts) : null; if (w35) return w35; }   // b135B
   { const w34 = typeof text === 'string' ? wholeB134B(text, (t, o) => compileEffectText(t, o), opts) : null; if (w34) return w34; }   // b134B
@@ -3774,6 +3866,10 @@ export function compileEffectText(text, opts = {}) {
   { const w36 = typeof text === 'string' ? wholeB136C(text, (t, o) => compileEffectText(t, o), opts) : null; if (w36) return w36; }   // b136C
   { const w35 = typeof text === 'string' ? wholeB135C(text, (t, o) => compileEffectText(t, o), opts) : null; if (w35) return w35; }   // b135C
   { const r34 = typeof text === 'string' ? rewriteB134C(text) : text; if (r34 !== text) return compileEffectText(r34, opts); const w34 = typeof text === 'string' ? wholeB134C(text, (t, o) => compileEffectText(t, o)) : null; if (w34) return w34; }   // b134C
+  { const w40 = typeof text === 'string' ? wholeB140A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w40) return w40; }   // b140A
+  { const w39 = typeof text === 'string' ? wholeB139A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w39) return w39; }   // b139A
+  { const w38 = typeof text === 'string' ? wholeB138A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w38) return w38; }   // b138A
+  { const w37 = typeof text === 'string' ? wholeB137A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w37) return w37; }   // b137A
   { const w36 = typeof text === 'string' ? wholeB136A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w36) return w36; }   // b136A
   { const w35 = typeof text === 'string' ? wholeB135A(text, (t, o) => compileEffectText(t, o)) : null; if (w35) return w35; }   // b135A
   { const w34 = typeof text === 'string' ? wholeB134A(text, (t, o) => compileEffectText(t, o)) : null; if (w34) return w34; }   // b134A
@@ -3901,6 +3997,19 @@ export function compileEffectText(text, opts = {}) {
     // batch 26 review: "Create a 1/1 green Snake creature token, a 2/2 green Wolf creature token, and a 3/3 green Elephant creature token"
     // (Bestial Menace, Somberwald Beastmaster) made ONE token with the other tokens in its type line: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && (hit.effects || []).some(e => e.kind === 'create-token' && /\btoken\b|\d+\/\d+/i.test(String(e.typeLine || '').replace(/^(?:Legendary |Snow )*Token\b/, ''))))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 28 review: a condition swallowed into a target's scope ("Destroy target artifact or enchantment if its mana value is less than or
+    // equal to the number of cards in your hand", Rending Vines, Wretched Banquet, Winnow): the target filter ignored it, so any target was
+    // destroyed. By hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => /^(?:target|multi-target)$/.test(String(r.kind)) && /\bif\b/i.test(String(r.scope || ''))))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 27 review: any other path that dropped a copy's ", except …" rider, "Remove all … counters …, and it deals that much damage" with no
+    // counters removed (and eventAmount for "that much"), and "up to one target player" asked as a required player: by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && (
+      (/\bcopy of [^.]*, except\b/i.test(String(text)) && (hit.effects || []).some(e => e.kind === 'copy-token' && !e.except))
+      || (/\bremove all [^.]*counters[^.]*that much damage/i.test(String(text)) && JSON.stringify(hit.effects || []).includes('"eventAmount"'))
+      || (/\bup to one target player\b/i.test(String(text)) && (hit.requirements || []).some(r => r.kind === 'player' && !r.optional))
+      || (hit.effects || []).some(e => /^grant-keyword/.test(String(e.kind)) && / until /i.test(String(e.keyword || '')))))   // "gain lifelink until your next turn" ended at end of turn
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 24 review: "Destroy target creature you control and target creature an opponent controls" read as ONE target whose scope is
     // the whole phrase (only one creature, or none, could be chosen): by hand.
@@ -4135,6 +4244,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     { const s27b = compileSeqB127B(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s27b) { parts.push(s27b.part); skipMore = s27b.consumed - 1; continue; } }   // b127B: until end of combat, Kry Shield, Inquisition …
     { const s29a = compileSeqB129A(clauses, clauseIndex, parts, sourceName); if (s29a) { parts.push(s29a.part); skipMore = s29a.consumed - 1; continue; } }   // b129A: Consuming Aberration, Phelia
     { const s30a = compileSeqB130A(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s30a) { parts.push(s30a.part); skipMore = s30a.consumed - 1; continue; } }   // b130A: Moon-Circuit Hacker
+    { const s38 = compileSeqB138B(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s38) { parts.push(s38.part); skipMore = s38.consumed - 1; continue; } }   // b138B: Skull Storm
     { const s28b = compileSeqB128B(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s28b) { parts.push(s28b.part); skipMore = s28b.consumed - 1; continue; } }   // b128B: Wormwood, Fa'adiyah Seer …
     { const s31 = compileSeqB131A(clauses, clauseIndex, parts); if (s31) { if (s31.part.effects.length || s31.part.requirements.length) parts.push(s31.part); skipMore = s31.consumed - 1; continue; } }   // b131A: Tail Swipe, Remand
     { const s31 = compileSeqB131B(clauses, clauseIndex, parts); if (s31) { parts.push(s31.part); skipMore = s31.consumed - 1; continue; } }   // b131B: Tymna, Necrodominance

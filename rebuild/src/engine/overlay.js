@@ -102,6 +102,7 @@ export function withOverlay(card, def) {
   for (const e of fx) {
     if (e.kind === 'land-type') { applyLandType(out, e); continue; }
     out.typeLine = addTypes(out.typeLine, e.addTypes || [], e.subtypes || [], { replaceSubtypes: !!e.replaceSubtypes || (e.removeTypes || []).includes('Creature'), remove: e.removeTypes || [] });
+    if (e.setName) out.name = e.setName;   // b137B: "named Vitu-Ghazi"
     if (e.power !== undefined && e.power !== null) out.power = String(e.power);
     if (e.toughness !== undefined && e.toughness !== null) out.toughness = String(e.toughness);
     if (e.loseAbilities) { out.oracleText = ''; out.keywords = []; }   // "loses all abilities" (Warkite Marauder)

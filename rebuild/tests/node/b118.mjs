@@ -407,4 +407,46 @@ section('batch 26 review: several different tokens in one sentence');
   check('Hazezon still makes its tokens', h.supported && h.effects[0].kind === 'create-token');
 }
 
+section('batch 27 review: copy riders');
+{
+  const t = base(), me = bear(t, 0); const r = comp("Create a token that's a copy of target nonlegendary creature you control, except it has haste.");
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: me.instanceId });
+  const tok = t.P(0).deck.battlefield.find(c => c.token && c.instanceId !== me.instanceId), kw = definitionFor(t.game, tok)?.keywords || [];
+  check('Kiki-Jiki: the copy has haste', kw.some(k => /haste/i.test(k)), JSON.stringify(kw));
+  check('"copy …, except it\'s a 1/1" stays by hand', !comp("Create a token that's a copy of target creature you control, except it's a 1/1.").supported);
+  check('"Up to one target player draws a card" stays by hand (the player could not be left out)', !comp('Up to one target player draws a card.').supported);
+  check('"get +1/+1 and gain lifelink until your next turn" stays by hand (it ended at end of turn)', !comp('Creatures you control get +1/+1 and gain lifelink until your next turn.').supported);
+  { const t = base(); applyEffects(t.game, t.P(0).playerId, comp('Incubate 2.').effects, { sourceId: null });
+    const inc = t.P(0).deck.battlefield.find(c => /Incubator/.test(definitionFor(t.game, c)?.typeLine || ''));
+    applyEffects(t.game, t.P(0).playerId, comp('Transform this artifact.').effects, { sourceId: inc.instanceId });
+    check('Incubator: "Transform this artifact" makes a 2/2 Phyrexian artifact creature (Incubate 2)', effectivePower(inc, definitionFor(t.game, inc), t.game) === 2 && effectiveToughness(inc, definitionFor(t.game, inc), t.game) === 2, `${effectivePower(inc, definitionFor(t.game, inc), t.game)}`); }
+}
+
+section('batch 28 review: sacrificed source power');
+{
+  const t = base(), me = bear(t, 0); me.counters = { '+1/+1': 2 };
+  const r = comp("Create an X/X colorless Golem artifact creature token, where X is three times this creature's power. It gains haste until end of turn.");
+  const pw = effectivePower(me, definitionFor(t.game, me), t.game);
+  moveCard(t.game, me.instanceId, 'graveyard', {});
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me.instanceId, sacrificedId: me.instanceId, sacrificedPower: pw });
+  const g = t.P(0).deck.battlefield.find(c => /Golem/.test(definitionFor(t.game, c)?.typeLine || ''));
+  check('Rootwire Amalgam: the Golem uses the power it had when sacrificed (4 -> 12/12)', g && effectivePower(g, definitionFor(t.game, g), t.game) === 12, g ? String(effectivePower(g, definitionFor(t.game, g), t.game)) : 'no token');
+}
+
+section('batch 28 review: conditions inside a target');
+{
+  check('Rending Vines: "Destroy target artifact or enchantment if its mana value is less than or equal to …" stays by hand', !comp('Destroy target artifact or enchantment if its mana value is less than or equal to the number of cards in your hand. Draw a card.').supported);
+  check('Prismatic Ending: the Converge exile keeps its mana value test', JSON.stringify(comp('Exile target nonland permanent if its mana value is less than or equal to the number of colors of mana spent to cast this spell.').effects).includes('converge'));
+}
+
+section('batches 27-30 review: "it" in an activated ability (no event card) is the source');
+{
+  const t = base(), me = bear(t, 0, 'Haunted Screen', 'Artifact');
+  applyEffects(t.game, t.P(0).playerId, comp('Put seven +1/+1 counters on this artifact. It becomes a 0/0 Spirit creature in addition to its other types.').effects, { sourceId: me.instanceId });
+  check('Haunted Screen: the source becomes a creature', /Creature/.test(definitionFor(t.game, me)?.typeLine || '') || /Creature/.test(JSON.stringify(me)), JSON.stringify(me).slice(0, 300));
+  const t2 = base(), ball = bear(t2, 0, 'Contested Game Ball', 'Artifact'); ball.counters = { point: 4 };
+  applyEffects(t2.game, t2.P(0).playerId, compileEffectText('Draw a card and put a point counter on this artifact. Then if it has five or more point counters on it, sacrifice it and create a Treasure token.', { sourceName: 'Contested Game Ball' }).effects, { sourceId: ball.instanceId });
+  check('Contested Game Ball: the fifth counter sacrifices it', !t2.P(0).deck.battlefield.includes(ball), JSON.stringify(ball.counters));
+}
+
 done();
