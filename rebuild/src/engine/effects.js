@@ -2209,7 +2209,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       if (ex.nonlegendary) tl = tl.replace(/\bLegendary\s+/i, '');
       if (ex.artifact && !/\bArtifact\b/.test(tl)) tl = tl.replace(/^((?:Legendary\s+|Snow\s+)*)/i, '$1Artifact ');
       const kw = [...(d?.keywords || [])]; if (ex.haste && !kw.some(k => /^haste$/i.test(k))) kw.push('Haste');
-      const token = makeToken(game, controller, { name: d?.name || 'Copy', typeLine: tl, oracleText: d?.oracleText || '', power: effect.setPower !== undefined ? String(effect.setPower) : d?.power, toughness: effect.setToughness !== undefined ? String(effect.setToughness) : d?.toughness, keywords: kw, colors: d?.colors || [], tapped: !!effect.tapped }, 0);
+      const token = makeToken(game, controller, { name: d?.name || 'Copy', typeLine: tl, oracleText: `${d?.oracleText || ''}${ex.extraText ? `\n${ex.extraText}` : ''}`, power: effect.setPower !== undefined ? String(effect.setPower) : d?.power, toughness: effect.setToughness !== undefined ? String(effect.setToughness) : d?.toughness, keywords: kw, colors: d?.colors || [], tapped: !!effect.tapped }, 0);
       controller.deck.battlefield.push(token);
       bindings.lastCreated = [...(bindings.lastCreated || []), token.instanceId];
       emit(bindings, { type: 'token-created', sourceId: token.instanceId, definitionId: token.definitionId, controllerId });

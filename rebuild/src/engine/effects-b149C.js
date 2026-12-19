@@ -6,6 +6,7 @@
 //  - Hedge Shredder / Colossal Grave-Reaver: "Whenever one or more [land/creature] cards are put into your graveyard from your library, put them onto the battlefield tapped / put one of them onto the battlefield."
 //    triggers.js collects the batch's card ids (event.cardIds), ops.js binds them as eventCardIds.
 //  - Firemane Commando: "they draw a card if none of those creatures attacked you" (the attackers-declared event's attacks; attacking your planeswalker is not attacking you).
+//  - Jaxis, the Troublemaker: "Create a token that's a copy of another target creature you control. It gains haste and \"When this token dies, draw a card.\" Sacrifice it at the beginning of the next end step." (haste and the dies trigger are part of the copy as it enters: copy-token except.extraText)
 //    The exiled card's copiable values (name, cost, abilities) are kept; power/toughness 4/4, colour black, creature types replaced by Zombie.
 import { locateCardInGame, definitionFor, makeTokenB116B, moveCard } from './effects.js';
 import { parseSetB120B } from './effects-b120B.js';
@@ -54,6 +55,13 @@ export function wholeB149C(text, compileFn, sourceName = 'This card') {
   // --- Firemane Commando: the attacking player (eventPlayer) draws unless one of the attackers was attacking you (the trigger's controller).
   if (/^(?:they|that player) draws? a card if none of those creatures attacked you\.?$/i.test(s))
     return done([{ kind: 'condition', test: 'b149C-none-attacked-you', skip: 1 }, { kind: 'draw', scope: 'you', amount: 1, forPlayerBind: 'eventPlayer' }]);
+
+  // --- Jaxis, the Troublemaker
+  if ((m = s.match(/^(Create a token that'?s a copy of another target creature you control)\. It gains haste and "(When this token dies, draw a card\.)" (Sacrifice it at the beginning of the next end step)\.?(?: Activate only as a sorcery\.)?$/))) {
+    const a = compileFn(`${m[1]}, except it has haste. ${m[3]}.`, { sourceName });
+    if (!ok(a) || a.effects.length !== 2 || a.effects[0].kind !== 'copy-token' || !a.effects[0].except?.haste || a.requirements.length !== 1 || a.effects[1].kind !== 'delay') return null;
+    return done([{ ...a.effects[0], except: { ...a.effects[0].except, extraText: m[2] } }, a.effects[1]], a.requirements);
+  }
   return null;
 }
 

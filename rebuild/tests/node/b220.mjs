@@ -172,4 +172,22 @@ section('Firemane Commando: another player attacks with two or more, draws if no
   check('a single attacker: no trigger', r.fired === 0, JSON.stringify(r));
 }
 
+section('Jaxis, the Troublemaker: token copy with haste and a dies trigger, sacrificed at the next end step');
+{
+  const txt = 'Create a token that\'s a copy of another target creature you control. It gains haste and "When this token dies, draw a card." Sacrifice it at the beginning of the next end step. Activate only as a sorcery.';
+  const r = comp(txt, 'Jaxis, the Troublemaker');
+  check('compiles', r.supported && r.effects[0].kind === 'copy-token' && r.effects[0].except.haste && /draw a card/.test(r.effects[0].except.extraText) && r.effects[1].kind === 'delay', JSON.stringify(r));
+  const t = base();
+  const bear = mk(t, 0, 'battlefield', SC('Bear Test', 'Creature — Bear', 'Vigilance', { p: 2, t: 2, keywords: ['Vigilance'] }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: bear.instanceId });
+  const tok = t.P(0).deck.battlefield[t.P(0).deck.battlefield.length - 1];
+  const d = t.game.cardDefinitions[tok.definitionId];
+  check('token copy has haste and the dies trigger text, and the original text', tok.token && /When this token dies, draw a card\./.test(d.oracleText) && /Vigilance/.test(d.oracleText) && d.keywords.some(k => /haste/i.test(k)), JSON.stringify(d));
+  check('the original is not changed', !/draw a card/.test(t.game.cardDefinitions[bear.definitionId].oracleText));
+  check('a delayed sacrifice is waiting', (t.game.delayedTriggers || []).length >= 1);
+  moveCard(t.game, tok.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
+  const pend = (t.game.pendingTriggers || []).filter(x => x.sourceId === tok.instanceId);
+  check('when the token dies its trigger goes on the waiting list, and it draws', pend.length === 1 && /draw a card/i.test(pend[0].effectText), JSON.stringify(pend.map(x => x.effectText)));
+}
+
 done();
