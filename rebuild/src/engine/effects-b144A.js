@@ -12,6 +12,8 @@
 //  - Restore the Peace: "Return each creature that dealt damage this turn to its owner's hand." (noteB144A keeps the list)
 //  - Petals of Insight: "Look at the top three cards of your library. You may put those cards on the bottom of your library in any order. If you do, return this spell to its owner's hand. Otherwise, draw three cards."
 //  - Hazezon Tamar: "Create X 1/1 … tokens at the beginning of your next upkeep, where X is the number of lands you control at that time."
+//  - Holistic Wisdom: "Return target card from your graveyard to your hand if it shares a card type with the card exiled as a cost." (ops.js keeps costExiledTypeLine)
+//  - Eliminate the Impossible: "… If any of them are suspected, they're no longer suspected."
 //  - Morgue Burst: "Return target creature card from your graveyard to your hand. SELF deals damage to any target equal to the power of the card returned this way."
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { effectivePower, effectiveToughness } from './combat.js';
@@ -129,6 +131,20 @@ export function wholeB144A(text, compileFn, sourceName = 'This card') {
     return { effects: [{ ...d, effects: [d.effects[0], { ...d.effects[1], name: m[2] }] }], requirements: [], unsupported: [], supported: true };
   }
 
+  // Holistic Wisdom: "Return target card from your graveyard to your hand if it shares a card type with the card exiled as a cost."
+  if ((m = s.match(/^(return target card from your graveyard to your hand) if it shares a card type with the card exiled (?:as a cost|this way)\.?$/i))) {
+    const r = compileFn(`${m[1]}.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'return-from-graveyard' || r.requirements.length !== 1) return null;
+    return { effects: [{ kind: 'b144A-return-if-shares-type', bind: r.effects[0].bind, then: r.effects }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+
+  // Eliminate the Impossible: "Investigate. Creatures your opponents control get -2/-0 until end of turn. If any of them are suspected, they're no longer suspected."
+  if ((m = s.match(/^(investigate\. creatures your opponents control get [+-]\d+\/[+-]\d+ until end of turn)\. if any of them are suspected, they're no longer suspected\.?$/i))) {
+    const r = compileFn(`${m[1]}.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'create-token' || r.effects[1].kind !== 'pump-each' || r.effects[1].scope !== 'opponents' || r.requirements.length) return null;
+    return { effects: [...r.effects, { kind: 'b144A-unsuspect-opponents' }], requirements: [], unsupported: [], supported: true };
+  }
+
   return null;
 }
 
@@ -238,6 +254,25 @@ export function applyB144A(game, controllerId, effect, bindings, notes, emit, ap
       for (const id of top) moveCard(game, id, 'library', { position: 'bottom', onEvent: emit });
       notes.push(`${me?.displayName || 'You'} put${top.length === 1 ? 's' : ''} ${top.length} card${top.length === 1 ? '' : 's'} on the bottom of the library.`);
       notes.push(...applyFx([{ kind: 'bounce', bind: 'sourceId' }]));
+      return true;
+    }
+    case 'b144A-return-if-shares-type': {
+      const TYPES = ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Kindred', 'Tribal', 'Instant', 'Land', 'Planeswalker', 'Sorcery'];
+      const exiled = String(bindings.costExiledTypeLine || '').split('—')[0];
+      const hit = locateCardInGame(game, bindings[effect.bind]);
+      if (!hit || hit.zone !== 'graveyard') { notes.push('The target is no longer in the graveyard.'); return true; }
+      const mine = String(definitionFor(game, hit.card)?.typeLine || '').split('—')[0];
+      const shares = TYPES.some(t => new RegExp(`\\b${t}\\b`).test(exiled) && new RegExp(`\\b${t}\\b`).test(mine));
+      if (!shares) { notes.push('It shares no card type with the exiled card, so it stays in the graveyard.'); return true; }
+      notes.push(...applyFx(effect.then));
+      return true;
+    }
+    case 'b144A-unsuspect-opponents': {
+      let n = 0;
+      for (const p of (game.players || []).filter(q => q.playerId !== controllerId)) for (const c of p.deck?.battlefield || []) {
+        if (c.suspected && /\bCreature\b/.test(String(definitionFor(game, c)?.typeLine || '').split('—')[0])) { delete c.suspected; n++; }
+      }
+      if (n) notes.push(`${n} creature${n === 1 ? ' is' : 's are'} no longer suspected.`);
       return true;
     }
     default: return false;

@@ -5,6 +5,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard } from '../../src/engine/effects.js';
 import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { readFileSync } from 'node:fs';
 import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
 
 
@@ -251,6 +252,32 @@ section('Hazezon Tamar: X Sand Warriors at the beginning of your next upkeep, X 
   applyEffects(t.game, id0(t), d.effects, { sourceId: haz.instanceId });
   const toks = bf(t, 0).filter(c => c.token && /Sand Warrior/.test(t.game.cardDefinitions[c.definitionId]?.typeLine || ''));
   check('five lands at that time: five 1/1 Sand Warriors named Sand Warrior', toks.length === 5 && toks.every(c => t.game.cardDefinitions[c.definitionId]?.name === 'Sand Warrior'), String(toks.length));
+}
+
+section('Holistic Wisdom: return the card only if it shares a card type with the card exiled as a cost');
+{
+  const txt = 'Return target card from your graveyard to your hand if it shares a card type with the card exiled as a cost.';
+  check('compiles', comp(txt).supported);
+  check('the activation remembers the type line of the card it exiled from the hand', /costExiledTypeLine/.test(readFileSync('src/game/ops.js', 'utf8')));
+  for (const [exiled, back, name] of [['Artifact Creature — Golem', 'Creature — Elf', true], ['Instant', 'Sorcery', false], ['Land', 'Basic Land — Forest', true], ['Kindred Instant — Elf', 'Creature — Elf', false]]) {
+    const t = base(); const g = mk(t, 0, 'graveyard', SC('Target', back));
+    run(t, txt, { grave0: g.instanceId, costExiledTypeLine: exiled });
+    check(`exiled ${exiled}, target ${back}: ${name ? 'returns' : 'stays'}`, hand(t).some(c => c.instanceId === g.instanceId) === name);
+  }
+}
+
+section('Eliminate the Impossible: Clue, -2/-0 to opposing creatures, and they stop being suspected');
+{
+  const txt = "Investigate. Creatures your opponents control get -2/-0 until end of turn. If any of them are suspected, they're no longer suspected.";
+  check('compiles', comp(txt).supported);
+  const t = base(); const a = mk(t, 1, 'battlefield', SC('Suspect', 'Creature — Rogue', '', { p: 3, t: 3 })), b = mk(t, 0, 'battlefield', SC('MySuspect', 'Creature — Rogue', '', { p: 3, t: 3 }));
+  a.suspected = true; b.suspected = true;
+  const n0 = bf(t, 0).length;
+  run(t, txt, {});
+  const d = c => t.game.cardDefinitions[c.definitionId];
+  check('the opposing creature is no longer suspected and has -2 power', !a.suspected && effectivePower(a, d(a), t.game) === 1);
+  check('my own suspected creature stays suspected and unshrunk', b.suspected === true && effectivePower(b, d(b), t.game) === 3);
+  check('I made a Clue', bf(t, 0).length === n0 + 1 && bf(t, 0).some(c => c.token && /Clue/.test(t.game.cardDefinitions[c.definitionId]?.typeLine || '')));
 }
 
 done();

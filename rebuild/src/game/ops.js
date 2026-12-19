@@ -925,6 +925,7 @@ function runActivate(game, op, ask) {
     if (rows.length) {
       const id = ask('cost:exile-hand', () => ({ ...base, private: true, kind: 'choose-one', title: `${def.name} — pay cost`, prompt: `Choose a ${words ? `${words} ` : ''}card in your hand to exile.`, options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId })) }));
       costExileIds.push(id); bindings.lastMoved = [id];
+      { const gone = rows.find(c => c.instanceId === id); if (gone) bindings.costExiledTypeLine = defOf(game, gone)?.typeLine || ''; }   // b144A: Holistic Wisdom "shares a card type with the card exiled as a cost"
     }
   }
   // Forage: "exile three cards from your graveyard or sacrifice a Food" (the player chooses which, and which cards).
