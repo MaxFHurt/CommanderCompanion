@@ -196,4 +196,31 @@ section('Tower of Coireall / Dawnglow Infusion / Snarl Song / Daghatar');
   check('no counter on the first: nothing moves', b.counters['+1/+1'] === 1 && !c.counters?.['+1/+1']);
 }
 
+section('Monstrous Step');
+{
+  const r = comp('Target creature gets +7/+7 until end of turn. Up to one other target creature blocks it this turn if able.', 'Monstrous Step');
+  check('reads with an optional second target', r.supported && r.requirements.length === 2 && r.requirements[1].optional, JSON.stringify(r.requirements));
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Runner', 'Creature — Elf', '', { p: 2, t: 2 })), b = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, P0(t), r.effects, { sourceId: null, target0: a.instanceId, target1: b.instanceId });
+  check('+7/+7 and the other creature is forced to block it', effectivePower(a, t.game.cardDefinitions[a.definitionId], t.game) === 9 && (b.temporaryEffects || []).some(e => e.kind === 'forced-block' && e.attackerId === a.instanceId), JSON.stringify(b.temporaryEffects));
+  const t2 = base(); const a2 = mk(t2, 0, 'battlefield', SC('Runner', 'Creature — Elf', '', { p: 2, t: 2 })), b2 = mk(t2, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t2.game, P0(t2), r.effects, { sourceId: null, target0: a2.instanceId });
+  check('no second target: only the pump', effectivePower(a2, t2.game.cardDefinitions[a2.definitionId], t2.game) === 9 && !(b2.temporaryEffects || []).length);
+}
+
+section('Graft Surgeon');
+{
+  const r = comp('Put its counters on up to one target creature you control.', 'Graft Surgeon');
+  check('reads with an optional target', r.supported && r.requirements.length === 1 && r.requirements[0].optional, JSON.stringify(r));
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Friend', 'Creature — Elf', '', { p: 1, t: 1 }));
+  applyEffects(t.game, P0(t), r.effects, { sourceId: null, eventCounters: { '+1/+1': 2, shield: 1 }, [r.requirements[0].bind]: a.instanceId });
+  check('its counters (all kinds) land on the target', a.counters?.['+1/+1'] === 2 && a.counters?.shield === 1, JSON.stringify(a.counters));
+  const t2 = base(); const b = mk(t2, 0, 'battlefield', SC('Friend', 'Creature — Elf', '', { p: 1, t: 1 }));
+  applyEffects(t2.game, P0(t2), r.effects, { sourceId: null, eventCounters: { '+1/+1': 2 } });
+  check('no target chosen: nothing happens', !Object.keys(b.counters || {}).length);
+  const gs = mk(t2, 0, 'battlefield', SC('Graft Surgeon', 'Creature — Human Cleric', 'This creature enters with a +1/+1 counter on it.\nWhen this creature dies, put its counters on up to one target creature you control.', { p: 2, t: 2 }));
+  const trig = collectTriggers(t2.game, { type: 'dies', sourceId: gs.instanceId, definitionId: gs.definitionId, controllerId: P0(t2), eventCard: gs.instanceId });
+  check('its dies trigger is read', trig.some(x => x.compiled?.supported && x.compiled.effects.some(e => e.kind === 'counters-from-event')), JSON.stringify(trig.map(x => x.compiled?.effects)));
+}
+
 done();

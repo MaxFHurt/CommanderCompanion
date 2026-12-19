@@ -7,6 +7,8 @@
 //  - Mark of Eviction (return enchanted creature and all Auras attached to it)
 //  - Samite Elder (creatures you control gain protection from each of that permanent's colors)
 //  - Tower of Coireall (can't be blocked by Walls), Dawnglow Infusion (X life per colour spent), Snarl Song (converge tokens), Daghatar (move a +1/+1 counter)
+//  - Monstrous Step (up to one other target creature must block it)
+//  - Graft Surgeon (put its counters on up to one target creature you control)
 //  - Doctor Jane Foster ("If you gained life this turn, return that card to the battlefield instead.")
 import { definitionFor, locateCardInGame } from './effects.js';
 
@@ -95,6 +97,20 @@ export function wholeB144C(text, compileFn, sourceName = 'This card') {
   if (/^move a \+1\/\+1 counter from target creature onto a second target creature\.?$/i.test(s))
     return done([{ kind: 'b144C-move-counter', fromBind: 'target0', bind: 'target1', counter: '+1/+1' }],
       [{ kind: 'target', bind: 'target0', scope: 'target creature', label: 'target creature' }, { kind: 'target', bind: 'target1', scope: 'target creature', label: 'a second target creature', excludeBind: 'target0' }]);
+  // Monstrous Step: the pump, then up to one OTHER target creature must block that creature this turn if able.
+  if ((m = s.match(/^(target creature gets [+-]\d+\/[+-]\d+ until end of turn)\. up to one other target creature blocks it this turn if able\.?$/i))) {
+    const r = compileFn(`${cap(m[1])}.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'pump' || r.requirements.length !== 1 || r.requirements[0].bind !== r.effects[0].bind) return null;
+    const first = r.requirements[0].bind;
+    return done([r.effects[0], { kind: 'b144C-force-block', blockerBind: 'target1', attackerBind: first }],
+      [...r.requirements, { kind: 'target', bind: 'target1', scope: 'target creature', label: 'up to one other target creature', optional: true, excludeBind: first }]);
+  }
+  // Graft Surgeon: the same "put its counters on target creature you control", but the target is optional.
+  if (/^put its counters on up to one target creature you control\.?$/i.test(s)) {
+    const r = compileFn('Put its counters on target creature you control.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'counters-from-event' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return done([{ ...r.effects[0], optionalTarget: true }], [{ ...r.requirements[0], optional: true }]);
+  }
   return null;
 }
 
@@ -102,6 +118,7 @@ const typeOf = (game, c) => String(definitionFor(game, c)?.typeLine || '');
 const holderOf = (game, id) => (game.players || []).find(p => (p.deck?.battlefield || []).some(c => c.instanceId === id));
 
 export function applyB144C(game, controllerId, effect, bindings, notes, emit, applyFx) {
+  const nm = c => definitionFor(game, c)?.name || 'It';
   switch (effect.kind) {
     case 'b144C-discard-hand-filter': {
       const p = (game.players || []).find(x => x.playerId === bindings[effect.bind]);
@@ -175,6 +192,14 @@ export function applyB144C(game, controllerId, effect, bindings, notes, emit, ap
       to.card.counters[effect.counter] = Number(to.card.counters[effect.counter] || 0) + 1;
       emit({ type: 'counter-added', sourceId: to.card.instanceId, controllerId: to.card.controllerId, counter: effect.counter, amount: 1 });
       notes.push(`A ${effect.counter} counter moves from ${definitionFor(game, from.card)?.name} to ${definitionFor(game, to.card)?.name}.`);
+      return true;
+    }
+    case 'b144C-force-block': {
+      const hit = locateCardInGame(game, bindings[effect.blockerBind]);
+      if (!bindings[effect.blockerBind]) { notes.push('No creature was chosen to block.'); return true; }
+      if (!hit || hit.zone !== 'battlefield') { notes.push('The creature that must block is no longer on the battlefield.'); return true; }
+      hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'forced-block', attackerId: bindings[effect.attackerBind], expires: 'cleanup' }];
+      notes.push(`${nm(hit.card)} must block the chosen creature this turn if able.`);
       return true;
     }
     default: return false;
