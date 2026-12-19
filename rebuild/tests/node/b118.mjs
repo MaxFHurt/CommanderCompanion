@@ -439,4 +439,14 @@ section('batch 28 review: conditions inside a target');
   check('Prismatic Ending: the Converge exile keeps its mana value test', JSON.stringify(comp('Exile target nonland permanent if its mana value is less than or equal to the number of colors of mana spent to cast this spell.').effects).includes('converge'));
 }
 
+section('batches 27-30 review: "it" in an activated ability (no event card) is the source');
+{
+  const t = base(), me = bear(t, 0, 'Haunted Screen', 'Artifact');
+  applyEffects(t.game, t.P(0).playerId, comp('Put seven +1/+1 counters on this artifact. It becomes a 0/0 Spirit creature in addition to its other types.').effects, { sourceId: me.instanceId });
+  check('Haunted Screen: the source becomes a creature', /Creature/.test(definitionFor(t.game, me)?.typeLine || '') || /Creature/.test(JSON.stringify(me)), JSON.stringify(me).slice(0, 300));
+  const t2 = base(), ball = bear(t2, 0, 'Contested Game Ball', 'Artifact'); ball.counters = { point: 4 };
+  applyEffects(t2.game, t2.P(0).playerId, compileEffectText('Draw a card and put a point counter on this artifact. Then if it has five or more point counters on it, sacrifice it and create a Treasure token.', { sourceName: 'Contested Game Ball' }).effects, { sourceId: ball.instanceId });
+  check('Contested Game Ball: the fifth counter sacrifices it', !t2.P(0).deck.battlefield.includes(ball), JSON.stringify(ball.counters));
+}
+
 done();

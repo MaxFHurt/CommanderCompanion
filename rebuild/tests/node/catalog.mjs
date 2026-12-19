@@ -1805,6 +1805,17 @@ section('round 49: abilities granted until end of turn');
   check('…the returned creature is a new object: it does not come back again', t.names(0, 'graveyard').includes('Grizzly Bears') && !t.bf(0, 'Grizzly Bears'));
 }
 
+section('batches 27-30 review: "it" in an activated ability is the source (falls back to the source)');
+{
+  const t = setup();
+  const s = onField(t, 'Grizzly Bears', '{3}: Tap Grizzly Bears. It gains indestructible until end of turn.');
+  activate(t, s, 0);
+  check('Drudge Sentinel: "It gains indestructible" lands on the source', has(t, s, 'Indestructible') && s.tapped);
+  const a = onField(t, 'Fog Bank', '{1}: Untap Fog Bank. Put a +1/+1 counter on it.');
+  a.tapped = true; activate(t, a, 0);
+  check('Axgard Braggart: the counter goes on the source', (a.counters || {})['+1/+1'] === 1, JSON.stringify(a.counters));
+}
+
 section('round 49: entwine, escalate, spree, replicate, casualty, bargain, offspring, squad');
 {
   const t = setup();
