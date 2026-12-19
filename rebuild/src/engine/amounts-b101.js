@@ -52,6 +52,9 @@ function parseCountB101Core(phrase) {
   if (!p) return null;
   const e = { kind: 'b101-n', who: null, zone: 'battlefield', alts: [], adj: [] };
   let m;
+  // batch 33 review: "the number of differently named lands you control" (Strange new worlds, Christine Chapel, All-Fates Scroll) was read
+  // as lands of the subtype "differently" and counted 0: count distinct names.
+  if ((m = p.match(/^(.*?)differently named (.+)$/))) { const of = parseCountB101Core(m[1] + m[2]); return of && of.kind === 'b101-n' && !of.greatest ? { ...of, distinctNames: true } : null; }
   // Rith, the Awakener: "for each permanent of that color" (the color just chosen; effects.js keeps it as bindings.chosenColor).
   if (/^(?:the number of )?permanents? of (?:that|the chosen) color$/.test(p)) return { kind: 'b101-n', who: 'all', zone: 'battlefield', alts: [{ types: [], subs: [], permanent: true }], adj: [], chosenColor: true };
   // "for each creature sacrificed this way" after a cost that sacrificed them (rules.js writes "as a cost"; ops.js counts it).
@@ -338,6 +341,7 @@ export function evalAmountB101(game, controllerId, expr, bindings, H) {
   switch (expr.kind) {
     case 'b101-n': {
       const cards = listCardsB101(game, controllerId, expr, bindings, H);
+      if (expr.distinctNames) return new Set(cards.map(c => String(H.definitionFor(game, c)?.name || c.name || c.instanceId))).size;
       if (!expr.greatest) return cards.length;
       const stat = c => { const d = H.definitionFor(game, c); return expr.greatest === 'power' ? Number(H.effectivePower(c, d, game) || 0) : expr.greatest === 'toughness' ? Number(H.effectiveToughness(c, d, game) || 0) : Number(d?.manaValue ?? d?.cmc ?? 0); };
       return cards.reduce((n, c) => Math.max(n, stat(c)), 0);

@@ -481,4 +481,14 @@ section('batch 31 review: "double the number of +1/+1 counters on it" in a trigg
   check('…with no event card, the source doubles (2 -> 4)', me.counters['+1/+1'] === 4, JSON.stringify(me.counters));
 }
 
+section('batch 33 review: "differently named lands" counts distinct names');
+{
+  const t = base(), me = t.P(0);
+  me.deck.battlefield = me.deck.battlefield.filter(c => !/\bLand\b/.test(definitionFor(t.game, c)?.typeLine || ''));
+  mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest')); mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest')); mk(t, 0, 'battlefield', SC('Island', 'Basic Land — Island'));
+  const life = me.life;
+  applyEffects(t.game, me.playerId, comp('You gain life equal to the number of differently named lands you control.').effects, { sourceId: null });
+  check('Christine Chapel: Forest, Forest, Island = 2 life', me.life - life === 2, String(me.life - life));
+}
+
 done();
