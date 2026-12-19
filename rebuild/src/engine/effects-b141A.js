@@ -63,6 +63,14 @@ export function wholeB141A(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'create-token' || r.requirements.length) return null;
     return r;
   }
+  // Raphael, Most Attitude: "you may play a card exiled with it" until end of turn is the permit to play the cards exiled with it this turn.
+  if ((m = s.match(/^until end of turn, you may play a card exiled with (this creature|[A-Z][^,.]*?)\.?$/i))) {
+    const full = String(sourceName || ''), short = full.split(',')[0].trim();
+    if (!(/^this creature$/i.test(m[1]) || m[1] === full || m[1] === short)) return null;
+    const r = compileFn('You may play cards exiled with this creature this turn.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'linked-permit' || r.requirements.length) return null;
+    return r;
+  }
   // Frostweb Spider: the counter is put on it when combat ends (a delayed effect; it does nothing if the creature is gone).
   if ((m = s.match(/^put a \+1\/\+1 counter on (this creature|it) at end of combat\.?$/i)))
     return { effects: [{ kind: 'delay', when: { event: 'end-combat', whose: 'any' }, effects: [{ kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: 1, soft: true }], requirements: [] }], requirements: [], unsupported: [], supported: true };

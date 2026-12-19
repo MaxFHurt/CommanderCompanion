@@ -24,6 +24,7 @@ function base() {
   return t;
 }
 const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
 const hand = (t, i = 0) => t.P(i).deck.hand.length;
 const ctrl = (t, c) => t.game.players.find(p => (p.deck.battlefield || []).includes(c))?.playerId;
 
@@ -216,5 +217,20 @@ section('Doomed Artisan: Sculpture tokens that count Sculptures, and cannot atta
   check('a Bear can', va(bear).legal, JSON.stringify(va(bear).reasons));
   const vb = c => validateBlock({ blocker: c, definition: def(c), attackerDefinition: def(bear), attacker: bear, game: t.game });
   check('a Sculpture cannot block, a Bear can', !vb(toks[0]).legal && vb(art).legal !== false && vb(bear).legal, JSON.stringify([vb(toks[0]).reasons, vb(bear).reasons]));
+}
+
+section('Raphael: play a card exiled with it until end of turn');
+{
+  const r = comp('Until end of turn, you may play a card exiled with Raphael.', 'Raphael, Most Attitude');
+  check('compiles to the linked permit', r.supported && r.effects.length === 1 && r.effects[0].kind === 'linked-permit' && !r.effects[0].castOnly, JSON.stringify(r.effects));
+  check('a different name is not accepted', !comp('Until end of turn, you may play a card exiled with Somebody.', 'Raphael, Most Attitude').supported);
+  const t = base(); const rp = mk(t, 0, 'battlefield', SC('Raphael, Most Attitude', 'Legendary Creature — Mutant Ninja Turtle', '', { p: 3, t: 3 })), other = mk(t, 0, 'battlefield', SC('Other Exiler', 'Creature — Bear', '', { p: 1, t: 1 }));
+  top(t, 0, [SC('Top A', 'Sorcery'), SC('Top B', 'Sorcery')]);
+  const ex = (src) => applyEffects(t.game, t.P(0).playerId, comp('Exile the top card of your library.', 'X').effects, { sourceId: src.instanceId });
+  ex(rp); ex(other);
+  const exiled = t.P(0).deck.exile || [];
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: rp.instanceId });
+  const mine = exiled.find(c => c.exiledBy === rp.instanceId), theirs = exiled.find(c => c.exiledBy === other.instanceId);
+  check('only the card exiled with Raphael may be played this turn', mine && mine.playPermission?.playerId === t.P(0).playerId && theirs && !theirs.playPermission, JSON.stringify([mine?.playPermission, theirs?.playPermission]));
 }
 done();
