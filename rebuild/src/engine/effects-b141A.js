@@ -80,6 +80,18 @@ export function wholeB141A(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || e.length !== 2 || e[0].kind !== 'counter' || e[0].bind !== 'sourceId' || e[0].amount !== 'X' || e[1].kind !== 'draw' || e[1].amount !== 'X' || r.requirements.length !== 1 || r.requirements[0].bind !== 'X') return null;
     return { effects: [{ kind: 'b141A-set-x-types' }, ...e], requirements: [], unsupported: [], supported: true };
   }
+  // Insist: only a creature spell uses up the permission (transactions.js checks the type), and the draw follows.
+  if ((m = s.match(/^the next creature spell you cast this turn can'?t be countered\.(?: (draw a card)\.?)?$/i))) {
+    let rest = { effects: [] };
+    if (m[1]) { rest = compileFn('Draw a card.', { sourceName }); if (!ok(rest)) return null; }
+    return { effects: [{ kind: 'b141A-next-creature-uncounterable' }, ...rest.effects], requirements: [], unsupported: [], supported: true };
+  }
+  // Conduit of Storms: attacking happens in combat, so the next main phase is this turn's second one.
+  if ((m = s.match(/^add (\{[WUBRGC]\}) at the beginning of your next main phase this turn\.?$/i))) {
+    const r = compileFn(`Add ${m[1]}.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'add-mana' || r.requirements.length) return null;
+    return { effects: [{ kind: 'delay', when: { event: 'postcombat-main-start', whose: 'owner', sameTurn: true }, effects: r.effects, requirements: [] }], requirements: [], unsupported: [], supported: true };
+  }
   // Frostweb Spider: the counter is put on it when combat ends (a delayed effect; it does nothing if the creature is gone).
   if ((m = s.match(/^put a \+1\/\+1 counter on (this creature|it) at end of combat\.?$/i)))
     return { effects: [{ kind: 'delay', when: { event: 'end-combat', whose: 'any' }, effects: [{ kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: 1, soft: true }], requirements: [] }], requirements: [], unsupported: [], supported: true };
@@ -91,6 +103,14 @@ export function wholeB141A(text, compileFn, sourceName = 'This card') {
 
 export function applyB141A(game, controllerId, effect, bindings, notes, emit, applyFx) {
   switch (effect.kind) {
+    case 'b141A-next-creature-uncounterable': {
+      const me = game.players.find(p => p.playerId === controllerId);
+      if (!me) return true;
+      me.temporaryPermissions = me.temporaryPermissions || [];
+      me.temporaryPermissions.push({ kind: 'next-uncounterable', types: 'Creature', expires: 'cleanup' });
+      notes.push('The next creature spell you cast this turn can\u2019t be countered.');
+      return true;
+    }
     case 'b141A-pay-energy-or-return': {
       const me = game.players.find(p => p.playerId === controllerId);
       if (!me) return true;

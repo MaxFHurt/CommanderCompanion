@@ -266,4 +266,34 @@ section('Korvold: costs {1} less for each card type among permanents you\'ve sac
   sac(t.P(1).playerId, 'Land');
   check('an opponent\'s sacrifice does not count', cc() === -2, String(cc()));
 }
+
+section('Insist: the next CREATURE spell is uncounterable, then draw a card');
+{
+  const r = comp("The next creature spell you cast this turn can't be countered. Draw a card.", 'Insist');
+  check('compiles', r.supported && !r.unsupported.length && r.effects.length === 2, JSON.stringify(r.effects));
+  const t = base(); const h0 = hand(t);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const perm = (t.P(0).temporaryPermissions || []).filter(x => x.kind === 'next-uncounterable');
+  check('draws a card and leaves one permission for creature spells only', hand(t) === h0 + 1 && perm.length === 1 && /Creature/.test(perm[0].types) && !/Instant|Sorcery/.test(perm[0].types), JSON.stringify(perm));
+  check('the permission matches a creature spell and not a sorcery', new RegExp(`\\b(?:${perm[0].types})\\b`, 'i').test('Creature — Bear') && !new RegExp(`\\b(?:${perm[0].types})\\b`, 'i').test('Sorcery'));
+}
+
+section('Conduit of Storms: {R} at the beginning of your next main phase this turn (the second main phase)');
+{
+  const r = comp('Add {R} at the beginning of your next main phase this turn.', 'Conduit of Storms');
+  check('compiles to a delayed effect', r.supported && r.effects.length === 1 && r.effects[0].kind === 'delay' && r.effects[0].when.event === 'postcombat-main-start', JSON.stringify(r.effects));
+  const t = base(); const red = () => Number(t.P(0).mana.available.R || 0);
+  const r0 = red();
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('no mana yet', red() === r0 && (t.game.delayedTriggers || []).length === 1);
+  queueTriggers(t.game, { type: 'precombat-main-start', playerId: t.P(0).playerId, controllerId: t.P(0).playerId });
+  check('the first main phase does not release it', (t.game.pendingTriggers || []).length === 0 && (t.game.delayedTriggers || []).length === 1);
+  queueTriggers(t.game, { type: 'postcombat-main-start', playerId: t.P(1).playerId, controllerId: t.P(1).playerId });
+  check('another player\'s second main phase does not either', (t.game.pendingTriggers || []).length === 0);
+  queueTriggers(t.game, { type: 'postcombat-main-start', playerId: t.P(0).playerId, controllerId: t.P(0).playerId });
+  const pend = (t.game.pendingTriggers || []).filter(x => x.compiled?.effects?.[0]?.kind === 'add-mana');
+  check('your second main phase releases it', pend.length === 1);
+  applyEffects(t.game, t.P(0).playerId, pend[0].compiled.effects, { ...triggerBindings(t.game, pend[0]) });
+  check('you get {R}', red() === r0 + 1, `${r0} -> ${red()}`);
+}
 done();
