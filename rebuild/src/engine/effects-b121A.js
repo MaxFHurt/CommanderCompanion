@@ -13,6 +13,7 @@
 import { numberFromText, locateCardInGame, definitionFor, moveCard, resolveAmount, compileEffectText } from './effects.js';
 import { parseDescB113, fitsTypeLineB113, normalizeSelfB113 } from './effects-b113.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
+import { cardHasKeyword } from './combat.js';   // b143B
 
 export const QUICK_B121A = /^prevent all combat damage that would be dealt (?:this turn )?(?:by|to) |^target spell can'?t be countered|^counter target spell you don'?t control|must be blocked each combat this turn if able|^until your next turn, creatures target player controls have base power and toughness \d+\/\d+\.?$|^creatures (?:you control|your opponents control) have base power and toughness [\dX]+\/[\dX]+ until end of turn|^return all [a-z ]+ cards with mana value (?:\d+|X) or less from your graveyard to the battlefield|deals \w+ damage to that creature at end of combat/i;
 
@@ -131,6 +132,7 @@ export function combatPreventsB121A(x, hit) {
   }
   if (x.playerId && owner !== x.playerId) return false;
   if (x.notPlayerId && owner === x.notPlayerId) return false;
+  if (x.noKw && cardHasKeyword(hit.source, def, x.noKw, null)) return false;   // b143B: Tanglesap "by creatures without trample"
   if (x.noP1P1 && Number(hit.source?.counters?.['+1/+1'] || 0) > 0) return false;   // b135B: Hindervines   // b135B: "creatures your opponents control" (Winds of Qal Sisma)
   if (x.sub?.length && !x.sub.some(s => hasType(def, s))) return false;
   if (x.notSub?.length && x.notSub.some(s => hasType(def, s))) return false;
@@ -144,7 +146,7 @@ export function applyB121A(game, controllerId, effect, bindings, notes, emit) {
     case 'b121A-prevent-combat': {
       const playerId = effect.playerBind ? bindings[effect.playerBind] : effect.side === 'you' ? controllerId : null;
       game.combatPrevention = (game.combatPrevention || []).filter(x => x.turn === game.turnNumber);
-      game.combatPrevention.push({ turn: game.turnNumber, scope: 'b121A', dir: effect.dir, playerId: playerId || null, sub: effect.sub || null, notSub: effect.notSub || null, notColor: effect.notColor || null });
+      game.combatPrevention.push({ turn: game.turnNumber, scope: 'b121A', dir: effect.dir, playerId: playerId || null, noKw: effect.noKw || null, sub: effect.sub || null, notSub: effect.notSub || null, notColor: effect.notColor || null });
       notes.push('Some combat damage is prevented this turn.');
       return true;
     }
