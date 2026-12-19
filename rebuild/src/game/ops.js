@@ -723,7 +723,7 @@ function runPlay(game, op, ask) {
   // Where it goes as it resolves.
   const adventure = !permanent && isAdventure(base) && /Adventure/i.test(def.typeLine || '');
   let to = permanent ? 'battlefield' : 'graveyard';
-  if (!permanent && (mode.exileAfter || adventure)) to = 'exile';
+  if (!permanent && (mode.exileAfter || adventure || card.playPermission?.exileInstead)) to = 'exile';   // b151A: exileInstead (Dire Fleet Daredevil)
   if (!permanent && buyback) to = 'hand';
   // Rebound: cast from hand, it is exiled as it resolves; at your next upkeep you may cast it free from exile.
   const rebound = !permanent && card.zone === 'hand' && /(?:^|\n)\s*Rebound\b/i.test(String(def.oracleText || '')) && to === 'graveyard';
@@ -740,7 +740,7 @@ function runPlay(game, op, ask) {
     effectBindings: { ...bindings, sourceId: card.instanceId }, asEntersChoices: asEnters, guidedResolution: guided,
     manaCapacityColor: fixed.length === 1 ? fixed[0] : null,
     castMode: free ? 'free' : mode.id, kicked: kickCount > 0, kickCount, faceDown, turnUpCost: mode.turnUpCost || null, megamorph: !!mode.megamorph,
-    exileFromGraveyard, discardForCost: discardForCost || addDiscard, sacrificeForCost, lifeForCost, exileFromHandForCost, altPayOps, exileOnLeave: !!mode.exileAfter, adventure,
+    exileFromGraveyard, discardForCost: discardForCost || addDiscard, sacrificeForCost, lifeForCost, exileFromHandForCost, altPayOps, exileOnLeave: !!mode.exileAfter || !!card.playPermission?.exileInstead /* b151A: "If that spell would be put into a graveyard, exile it instead" (Dire Fleet Daredevil) */, adventure,
     offspring, squadCount, bargained: !!bargainId, disturbed: mode.id === 'disturb',
     bestowed: mode.id === 'bestow',
     prototype: mode.prototype ? { ...mode.prototype, manaValue: Object.entries(parseManaCost(mode.prototype.cost)).reduce((n, [k, v]) => n + (k === 'generic' ? Number(v) : ['W', 'U', 'B', 'R', 'G', 'C'].includes(k) ? Number(v) : 0), 0), colors: [...new Set((mode.prototype.cost.match(/\{([WUBRG])\}/g) || []).map(x => x[1]))] } : null,

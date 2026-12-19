@@ -629,7 +629,7 @@ export function applyPermitB114(game, controllerId, effect, bindings, notes) {
       game.flow = game.flow || {}; game.flow.freeCastQueue = game.flow.freeCastQueue || [];
       game.flow.freeCastQueue.push({ playerId: controllerId, instanceId: id });
     } else {
-      h.card.playPermission = { playerId: controllerId, until: effect.until, grantedTurn: game.turnNumber, castOnly: !!effect.castOnly, free: !!effect.free, anyMana: !!effect.anyMana };
+      h.card.playPermission = { playerId: controllerId, until: effect.until, grantedTurn: game.turnNumber, castOnly: !!effect.castOnly, free: !!effect.free, anyMana: !!effect.anyMana, ...(effect.exileInstead ? { exileInstead: true } : {}) };   // b151A: exileInstead
       // Another player's card: kept with your exiled cards so you can cast it (it still belongs to its owner).
       if (h.player && h.player.playerId !== controllerId) {
         const at = h.player.deck.exile.indexOf(h.card);
