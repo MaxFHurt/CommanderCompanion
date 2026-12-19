@@ -3,7 +3,7 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(11);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard, definitionFor } from '../../src/engine/effects.js';
 import { collectTriggers, queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { castModes } from '../../src/game/casting.js';
@@ -199,6 +199,18 @@ section("Devouring Tendrils: life only if the permanent I don't control dies thi
     for (const row of (G.pendingTriggers || []).splice(0)) resolveTrigger(G, row, triggerBindings(G, row));
     check(`foe toughness ${tough}: ${want ? 'dies, gain 2' : 'survives, no life'}`, P(t, 0).life === l0 + want, `${l0} -> ${P(t, 0).life}`);
   }
+}
+
+section('Fractalize: base X+1 / X+1, green and blue Fractal only, until end of turn');
+{
+  const w = 'Until end of turn, target creature becomes a green and blue Fractal with base power and toughness each equal to X plus 1.';
+  const r = comp(w, 'Fractalize'); check('reads', r.supported && r.requirements.some(q => q.kind === 'number'), JSON.stringify(r.unsupported));
+  const t = base(); const v = cr(t, 1, 'Giant', 7, 7);
+  applyEffects(t.game, P(t, 0).playerId, r.effects, { sourceId: null, X: 3, target0: v.instanceId });
+  const d = definitionFor(t.game, v);
+  check('now 4/4', effectivePower(v, d, t.game) === 4, String(effectivePower(v, d, t.game)));
+  const te = (v.temporaryEffects || []).find(e => e.kind === 'animate');
+  check('green and blue Fractal, other types replaced', te && te.colors?.join() === 'G,U' && te.subtypes?.join() === 'Fractal' && te.replaceSubtypes, JSON.stringify(te));
 }
 
 done();

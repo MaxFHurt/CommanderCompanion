@@ -80,6 +80,12 @@ export function wholeB141B(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || f.kind !== 'damage-from-selected-creature' || r.requirements.length !== 2 || f.targetBind !== r.requirements[1].bind || !ok(g) || g.effects.length !== 1 || g.effects[0].kind !== 'life') return null;
     return { effects: [f, { kind: 'b128C-watch', ev: 'dies', bind: f.targetBind, effects: g.effects }], requirements: r.requirements, unsupported: [], supported: true };
   }
+  // Fractalize: base power and toughness X+1, green and blue, and only the Fractal creature type (it "loses all other colors and creature types").
+  if (compileFn && /^until end of turn, target creature becomes a green and blue Fractal with base power and toughness each equal to X plus 1\.?$/i.test(s)) {
+    const r = compileFn('Until end of turn, target creature becomes a 3/3 green and blue Fractal creature.', { sourceName }), x = compileFn('Draw X cards.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'animate' || r.requirements.length !== 1 || !ok(x) || x.requirements.length !== 1) return null;
+    return { effects: [{ kind: 'b141B-fractalize', bind: r.effects[0].bind }], requirements: [...x.requirements, ...r.requirements], unsupported: [], supported: true };
+  }
   // Wanderwine Farewell: one token for each permanent that really went back to a hand; the Merfolk check is made after the returning.
   if (compileFn && (m = s.match(/^return one or two target nonland permanents to their owners'? hands\. then if you control an? ([A-Z][a-z]+), create an? 1\/1 white and blue ([A-Z][a-z]+) (?:creature )?token for each permanent returned to its owner'?s hand this way\.?$/i)) && m[1] === m[2]) {
     const b = compileFn("Return up to two target nonland permanents to their owners' hands.", { sourceName }), tk = compileFn(`Create a 1/1 white and blue ${m[2]} creature token.`, { sourceName });
@@ -154,6 +160,11 @@ export function applyB141B(game, controllerId, effect, bindings, notes, emit, ap
       bindings.__b141Bp = owner;
       notes.push(...applyFx([{ kind: 'draw', scope: 'you', amount: 1, bind: '__b141Bp' }]));
       delete bindings.__b141Bp;
+      return true;
+    }
+    case 'b141B-fractalize': {
+      const n = Math.max(0, Number(bindings.X ?? 0) || 0) + 1;
+      notes.push(...applyFx([{ kind: 'animate', bind: effect.bind, power: String(n), toughness: String(n), addTypes: [], subtypes: ['Fractal'], replaceSubtypes: true, keywords: [], colors: ['G', 'U'], expires: 'cleanup' }]));
       return true;
     }
     case 'b141B-damage-if-colour': {
