@@ -199,4 +199,28 @@ section('Spectral Bears: defending player with no black permanents');
   check('only a black TOKEN: still will not untap', flagged(withTok));
 }
 
+section('Sudden Disappearance: exile then return at the next end step');
+{
+  const r = comp("Exile all nonland permanents target player controls. Return the exiled cards to the battlefield under their owner's control at the beginning of the next end step.");
+  check('supported', r.supported && r.effects.length === 2 && r.effects[1].kind === 'delay', JSON.stringify(r.unsupported));
+  const t = base(); const a = mk(t, 1, 'battlefield', SC('Rock', 'Artifact')), b = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), l = mk(t, 1, 'battlefield', SC('Forest', 'Basic Land — Forest')), mine = mk(t, 0, 'battlefield', SC('Mine', 'Artifact'));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: t.P(1).playerId });
+  check('the target player\'s nonland permanents are exiled; their land and my artifact stay', !bf(t, 1).includes(a) && !bf(t, 1).includes(b) && bf(t, 1).includes(l) && bf(t, 0).includes(mine));
+  const ids = (t.game.delayedTriggers || []).flatMap(d => d.effects.flatMap(e => e.ids || []));
+  check('the delayed return remembers exactly those two cards', ids.length === 2 && ids.includes(a.instanceId) && ids.includes(b.instanceId), JSON.stringify(ids));
+}
+
+section('Lightning Coils: remove all counters, that many tokens, exiled at end step');
+{
+  const r = comp('If this artifact has five or more charge counters on it, remove all of them from it and create that many 3/1 red Elemental creature tokens with haste. Exile them at the beginning of the next end step.');
+  check('supported', r.supported, JSON.stringify(r.unsupported));
+  for (const n of [4, 5, 7]) {
+    const t = base(); const src = mk(t, 0, 'battlefield', SC('Coils', 'Artifact')); src.counters = { charge: n };
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: src.instanceId });
+    const toks = tokens(t, 0);
+    check(`${n} counters: ${n >= 5 ? n + ' tokens, counters gone' : 'nothing happens'}`, n >= 5 ? toks.length === n && !(Number(src.counters?.charge) > 0) : toks.length === 0 && src.counters.charge === n, `${toks.length} ${JSON.stringify(src.counters)}`);
+    if (n >= 5) { const ids = (t.game.delayedTriggers || []).flatMap(d => d.effects.flatMap(e => e.ids || [])); check('the delayed exile covers exactly the new tokens', ids.length === n && toks.every(c => ids.includes(c.instanceId)), JSON.stringify(ids.length)); }
+  }
+}
+
 done();

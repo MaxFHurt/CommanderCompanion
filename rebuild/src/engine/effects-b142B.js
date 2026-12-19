@@ -108,6 +108,20 @@ export function wholeB142B(text, compileFn, sourceName = 'This card') {
     if (!ok(g) || g.effects.length !== 2 || g.effects[0].test !== 'b114-opp-control' || g.effects[0].who !== 'defending') return null;
     return { effects: [{ ...g.effects[0], skip: 1 }, { kind: 'skip-untap', bind: 'sourceId' }], requirements: [], unsupported: [], supported: true };
   }
+  // Sudden Disappearance: "Exile all nonland permanents target player controls. Return the exiled cards to the battlefield under their owner's control at the beginning of the next end step."
+  if ((m = s.match(/^(exile (?:all|each) [^.]+)\. return the exiled cards to the battlefield under their owner'?s? control at the beginning of the next end step\.?$/i))) {
+    const r = compileFn(`${m[1]}. Return those cards to the battlefield under their owner's control at the beginning of the next end step.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'zone-each' || r.effects[0].to !== 'exile' || r.effects[1].kind !== 'delay') return null;
+    return r;
+  }
+  // Lightning Coils: "if this artifact has five or more charge counters on it, remove all of them from it and create that many … tokens. Exile them at the beginning of the next end step."
+  if ((m = s.match(/^if this (artifact|creature|enchantment|permanent) has (\w+) or more ([a-z]+) counters on it, remove all of them from it and create that many ([^.]+? tokens?(?: with [a-z, ]+)?)\. exile them at the beginning of the next end step\.?$/i)) && num(m[2]) != null) {
+    const g = compileFn(`If this ${m[1]} has ${m[2]} or more ${m[3]} counters on it, draw a card.`, { sourceName });
+    const r = compileFn(`Remove all ${m[3]} counters from this ${m[1]}. Create that many ${m[4]}. Exile them at the beginning of the next end step.`, { sourceName });
+    if (!ok(g) || g.effects.length !== 2 || g.effects[0].test !== 'b49-self-counters') return null;
+    if (!ok(r) || r.requirements.length || r.effects.length !== 4 || r.effects[0].kind !== 'remove-counter' || r.effects[1].kind !== 'set-x' || r.effects[2].kind !== 'create-token' || r.effects[2].amount !== 'X' || r.effects[3].kind !== 'delay') return null;
+    return { effects: [{ ...g.effects[0], skip: r.effects.length }, ...r.effects], requirements: [], unsupported: [], supported: true };
+  }
   return null;
 }
 
