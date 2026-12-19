@@ -75,7 +75,9 @@ function qty(m, base) {
   return null;
 }
 const cmp = (v, q) => q.op === 'ge' ? v >= q.n : q.op === 'le' ? v <= q.n : v === q.n;
-const pluralFix = s => String(s).replace(/\bcreatures\b/gi, 'creature').replace(/\bpermanents\b/gi, 'permanent').replace(/\blands\b/gi, 'land').replace(/\bartifacts\b/gi, 'artifact').replace(/\benchantments\b/gi, 'enchantment').replace(/\b([A-Z][a-z]+)s\b/g, '$1');
+// batch 38 review: a card name after "named" keeps its letters ("creature named Keeper of Kookus" lost its s).
+const pluralFix = s => { const i = String(s).search(/ named /); return i < 0 ? pluralFixHead(s) : pluralFixHead(String(s).slice(0, i)) + String(s).slice(i); };
+const pluralFixHead = s => String(s).replace(/\bcreatures\b/gi, 'creature').replace(/\bpermanents\b/gi, 'permanent').replace(/\blands\b/gi, 'land').replace(/\bartifacts\b/gi, 'artifact').replace(/\benchantments\b/gi, 'enchantment').replace(/\b([A-Z][a-z]+)s\b/g, '$1');
 
 // ---- the event log of the effect being resolved ----
 const logOf = bindings => (bindings && bindings.__log) || [];

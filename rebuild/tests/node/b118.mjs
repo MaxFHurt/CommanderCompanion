@@ -525,4 +525,10 @@ section('batch 37 review: who picks and who pays');
   check('"that player discards a card": the discarding player picks', !!e && !!q && (q.playerBind === (e.forPlayerBind || e.bind)), JSON.stringify(d));
 }
 
+section('batch 38 review: names after "named" keep their letters');
+{
+  const r = compileEffectText('if you control a creature named Keeper of Kookus, draw a card.', { sourceName: 'Card' });
+  check('Keeper of Kookus keeps its s', JSON.stringify(r.effects).includes('"named":"Keeper of Kookus"'), JSON.stringify(r.effects).slice(0, 300));
+}
+
 done();
