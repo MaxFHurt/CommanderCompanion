@@ -684,6 +684,8 @@ function triggerMatches(game, row, ability, event) {
       return event.playerId === row.player.playerId;
     if (/^At the beginning of each end step/i.test(t))
       return true;
+    if (/^At the beginning of each player'?s end step/i.test(t))
+      return true;   // b141A: Crimson Honor Guard
     if (/^At the beginning of (?:an|each) opponent'?s end step/i.test(t))
       return event.playerId !== row.player.playerId;
   }

@@ -1,0 +1,148 @@
+// Phase 14 batch 31 (agent A): Trade Route Envoy, Greenbelt Rampager, Visions of Duplicity, Crimson Honor Guard / Skullcage, Moment of Glory.
+//   node tests/node/b194.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(31);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
+import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
+import { triggerBindings } from '../../src/game/ops.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b194-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const hand = (t, i = 0) => t.P(i).deck.hand.length;
+const ctrl = (t, c) => t.game.players.find(p => (p.deck.battlefield || []).includes(c))?.playerId;
+
+section('Trade Route Envoy');
+{
+  const txt = "Draw a card if you control a creature with a counter on it. If you don't draw a card this way, put a +1/+1 counter on this creature.";
+  const r = comp(txt, 'Trade Route Envoy');
+  check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  const t = base(); const me = mk(t, 0, 'battlefield', SC('Envoy', 'Creature — Dog Soldier', '', { p: 3, t: 3 })); const h0 = hand(t);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me.instanceId });
+  check('no creature with a counter: no draw, +1/+1 counter on the Envoy', hand(t) === h0 && Number(me.counters?.['+1/+1'] || 0) === 1, `${h0}->${hand(t)} ${JSON.stringify(me.counters)}`);
+  const t2 = base(); const me2 = mk(t2, 0, 'battlefield', SC('Envoy', 'Creature — Dog Soldier', '', { p: 3, t: 3 })); const o = mk(t2, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  o.counters = { '+1/+1': 1 }; const h2 = hand(t2);
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: me2.instanceId });
+  check('a creature with a counter: draws, no counter on the Envoy', hand(t2) === h2 + 1 && !Number(me2.counters?.['+1/+1'] || 0), `${h2}->${hand(t2)} ${JSON.stringify(me2.counters)}`);
+  const t3 = base(); const me3 = mk(t3, 0, 'battlefield', SC('Envoy', 'Creature — Dog Soldier', '', { p: 3, t: 3 })); const o3 = mk(t3, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  o3.counters = { '+1/+1': 1 }; const h3 = hand(t3);
+  applyEffects(t3.game, t3.P(0).playerId, r.effects, { sourceId: me3.instanceId });
+  check('only an opponent\'s creature has a counter: not "you control", so no draw and a counter', hand(t3) === h3 && Number(me3.counters?.['+1/+1'] || 0) === 1);
+}
+
+section('Greenbelt Rampager');
+{
+  const r = comp("Pay {E}{E}. If you can't, return this creature to its owner's hand and you get {E}.", 'Greenbelt Rampager');
+  check('compiles', r.supported && !r.unsupported.length);
+  const t = base(); const me = mk(t, 0, 'battlefield', SC('Rampager', 'Creature — Elephant', '', { p: 3, t: 3 })); t.P(0).counters = { energy: 3 };
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me.instanceId });
+  check('3 energy: pays 2, stays on the battlefield', t.P(0).counters.energy === 1 && t.P(0).deck.battlefield.includes(me), JSON.stringify(t.P(0).counters));
+  const t2 = base(); const m2 = mk(t2, 0, 'battlefield', SC('Rampager', 'Creature — Elephant', '', { p: 3, t: 3 })); t2.P(0).counters = { energy: 1 };
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: m2.instanceId });
+  check('1 energy: cannot pay, returns to hand and gets 1 energy (nothing paid)', !t2.P(0).deck.battlefield.includes(m2) && t2.P(0).deck.hand.some(c => c.instanceId === m2.instanceId) && t2.P(0).counters.energy === 2, JSON.stringify(t2.P(0).counters));
+  const t3 = base(); const m3 = mk(t3, 0, 'battlefield', SC('Rampager', 'Creature — Elephant', '', { p: 3, t: 3 }));
+  applyEffects(t3.game, t3.P(0).playerId, r.effects, { sourceId: m3.instanceId });
+  check('no energy at all: returns and gets 1', t3.P(0).deck.hand.some(c => c.instanceId === m3.instanceId) && t3.P(0).counters?.energy === 1, JSON.stringify(t3.P(0).counters));
+}
+
+section('Visions of Duplicity');
+{
+  const r = comp("Exchange control of two target creatures you don't control.", 'Visions of Duplicity');
+  check('compiles with a two-target pick', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'multi-target' && /don't control/.test(r.requirements[0].scope), JSON.stringify(r.requirements));
+  const t = base();
+  const a = mk(t, 1, 'battlefield', SC('A', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 1, 'battlefield', SC('B', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const x = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 2, t: 2 }));
+  // controller of each before: both opponent's
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: [a.instanceId, b.instanceId] });
+  check('both belong to the same opponent: nothing changes', t.P(1).deck.battlefield.includes(a) && t.P(1).deck.battlefield.includes(b));
+}
+{ // three players: two different opponents' creatures swap
+  const t = newGame(['simic', 'simic', 'simic']); t.keepAll(); t.autoPass = false;
+  const r = comp("Exchange control of two target creatures you don't control.", 'Visions of Duplicity');
+  const a = mk(t, 1, 'battlefield', SC('A', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 2, 'battlefield', SC('B', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: [a.instanceId, b.instanceId] });
+  const owner = c => t.game.players.find(p => (p.deck.battlefield || []).some(z => z.instanceId === c.instanceId))?.playerId;
+  check('creatures of two different opponents swap controllers', owner(a) === t.P(2).playerId && owner(b) === t.P(1).playerId, `${owner(a)} ${owner(b)}`);
+}
+
+section('Crimson Honor Guard: end step of each player');
+{
+  const txt = "At the beginning of each player's end step, this creature deals 4 damage to that player unless they control a commander.";
+  const t = base();
+  const g = mk(t, 0, 'battlefield', SC('Crimson Honor Guard', 'Creature — Vampire Knight', txt, { p: 4, t: 4 }));
+  const fire = pid => { const ev = { type: 'end-step', playerId: pid }; const trs = collectTriggers(t.game, ev); return { n: trs.length, trs }; };
+  const f1 = fire(t.P(1).playerId), f0 = fire(t.P(0).playerId);
+  check('triggers at the opponent\'s end step and at your own', f1.n === 1 && f0.n === 1, `${f1.n} ${f0.n}`);
+  const cmp = comp('This creature deals 4 damage to that player unless they control a commander.', 'Crimson Honor Guard');
+  check('the effect compiles', cmp.supported && !cmp.unsupported.length);
+  const run = (trig, pid) => applyEffects(t.game, t.P(0).playerId, cmp.effects, { ...triggerBindings(t.game, { ...trig, sourceId: g.instanceId }) });
+  t.P(1).life = 40; t.P(0).life = 40;
+  run(f1.trs[0], t.P(1).playerId);
+  check('opponent without a commander on the battlefield takes 4', t.P(1).life === 36 && t.P(0).life === 40, `${t.P(1).life} ${t.P(0).life}`);
+  run(f0.trs[0], t.P(0).playerId);
+  check('you take 4 as well at your own end step', t.P(0).life === 36, String(t.P(0).life));
+  // a commander on the opponent's battlefield spares them
+  const cmdr = mk(t, 1, 'battlefield', SC('Cmdr', 'Legendary Creature — Bear', '', { p: 2, t: 2 }));
+  t.P(1).commanders = [{ cardId: cmdr.definitionId }];
+  t.P(1).life = 40; run(f1.trs[0], t.P(1).playerId);
+  check('opponent controlling their commander takes nothing', t.P(1).life === 40, String(t.P(1).life));
+  // the commander in the command zone (not on the battlefield) does not spare
+  t.P(1).deck.battlefield.splice(t.P(1).deck.battlefield.indexOf(cmdr), 1);
+  run(f1.trs[0], t.P(1).playerId);
+  check('commander not on the battlefield: takes 4', t.P(1).life === 36, String(t.P(1).life));
+}
+
+section('Skullcage: opponents\' upkeep');
+{
+  const t = base();
+  const txt = "At the beginning of each opponent's upkeep, this artifact deals 2 damage to that player unless they have exactly three or exactly four cards in hand.";
+  const c = mk(t, 0, 'battlefield', SC('Skullcage', 'Artifact', txt));
+  const trs = collectTriggers(t.game, { type: 'upkeep', playerId: t.P(1).playerId });
+  check('triggers on the opponent\'s upkeep only', trs.length === 1 && collectTriggers(t.game, { type: 'upkeep', playerId: t.P(0).playerId }).length === 0);
+  const cmp = comp('This artifact deals 2 damage to that player unless they have exactly three or exactly four cards in hand.', 'Skullcage');
+  check('the effect compiles', cmp.supported && !cmp.unsupported.length);
+  const hold = n => { const h = t.P(1).deck.hand; while (h.length > n) { const x = h.pop(); x.zone = 'library'; t.P(1).deck.remainingLibrary.push(x); } while (h.length < n) { const x = t.P(1).deck.remainingLibrary.shift(); x.zone = 'hand'; h.push(x); } };
+  for (const [n, hits] of [[0, 1], [2, 1], [3, 0], [4, 0], [5, 1]]) {
+    hold(n); t.P(1).life = 40;
+    applyEffects(t.game, t.P(0).playerId, cmp.effects, { ...triggerBindings(t.game, { ...trs[0], sourceId: c.instanceId }) });
+    check(`${n} cards in hand: ${hits ? 'takes 2' : 'spared'}`, t.P(1).life === (hits ? 38 : 40), String(t.P(1).life));
+  }
+}
+
+section('Moment of Glory: counters on the other creatures only when cast from a graveyard');
+{
+  const txt = 'Put a +1/+1 counter on target creature you control. If this spell was cast from a graveyard, also put a +1/+1 counter on each other creature you control.';
+  const r = comp(txt, 'Moment of Glory');
+  check('compiles', r.supported && !r.unsupported.length && r.requirements.length === 1);
+  const go = zone => {
+    const t = base(); const tg = mk(t, 0, 'battlefield', SC('Target', 'Creature — Bear', '', { p: 2, t: 2 })), o1 = mk(t, 0, 'battlefield', SC('Other', 'Creature — Bear', '', { p: 2, t: 2 })), opp = mk(t, 1, 'battlefield', SC('Opp', 'Creature — Bear', '', { p: 2, t: 2 }));
+    t.game.__resolvingFull = { kind: 'spell', card: { instanceId: 'spell-x' }, fromZone: zone };
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: 'spell-x', [r.requirements[0].bind]: tg.instanceId });
+    t.game.__resolvingFull = null;
+    const n = c => Number(c.counters?.['+1/+1'] || 0);
+    return [n(tg), n(o1), n(opp)].join(',');
+  };
+  check('cast from hand: only the target gets a counter', go('hand') === '1,0,0', go('hand'));
+  check('cast from the graveyard: the target gets exactly one, the other creature one, an opponent\'s none', go('graveyard') === '1,1,0', go('graveyard'));
+}
+section('older reading: "Put a counter on target creature you control. Put a counter on each other creature you control." leaves the target out of "each other"');
+{
+  const r = comp('Put a +1/+1 counter on target creature you control. Put a +1/+1 counter on each other creature you control.');
+  const t = base(); const tg = mk(t, 0, 'battlefield', SC('Target', 'Creature — Bear', '', { p: 2, t: 2 })), o1 = mk(t, 0, 'battlefield', SC('Other', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: tg.instanceId });
+  check('target 1 counter, other 1 counter', Number(tg.counters?.['+1/+1'] || 0) === 1 && Number(o1.counters?.['+1/+1'] || 0) === 1, JSON.stringify([tg.counters, o1.counters]));
+}
+done();

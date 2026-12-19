@@ -1,0 +1,89 @@
+// Phase 14 batch 31 (agent A): popular by-hand cards in EDHREC order. All code here; effects.js has only hook lines.
+//  - Trade Route Envoy ("Draw a card if you control a creature with a counter on it. If you don't draw a card this way, put a +1/+1 counter on this creature.")
+//  - Greenbelt Rampager ("Pay {E}{E}. If you can't, return this creature to its owner's hand and you get {E}.")
+//  - Visions of Duplicity ("Exchange control of two target creatures you don't control.")
+//  - Crimson Honor Guard / Skullcage ("… deals N damage to that player unless they control a commander / have exactly three or exactly four cards in hand.")
+//  - Moment of Glory ("… If this spell was cast from a graveyard, also put a +1/+1 counter on each other creature you control.")
+import { locateCardInGame, definitionFor } from './effects.js';
+
+const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
+const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const num = w => NUMW[String(w).toLowerCase()] ?? (/^\d+$/.test(w) ? Number(w) : null);
+
+export function wholeB141A(text, compileFn, sourceName = 'This card') {
+  const s = String(text || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ');
+  let m;
+  if (!compileFn) return null;
+  // Trade Route Envoy: the second sentence is the "Otherwise" of the first (nothing between them changes the condition).
+  if ((m = s.match(/^(draw (?:a|one) cards? if .+?)\. if you don'?t draw a card this way, (put a \+1\/\+1 counter on (?:this creature|it))\.?$/i))) {
+    const r = compileFn(`${m[1]}. Otherwise, ${m[2]}.`, { sourceName });
+    const e = r?.effects || [];
+    if (!ok(r) || e.length !== 4 || e[0].kind !== 'condition' || e[0].negate || e[1].kind !== 'draw' || e[2].kind !== 'condition' || !e[2].negate || e[3].kind !== 'counter' || e[3].bind !== 'sourceId' || r.requirements.length) return null;
+    return r;
+  }
+  // Greenbelt Rampager: pay the energy if you have it; if you can't, it returns to hand and you get {E}.
+  if ((m = s.match(/^pay ((?:\{E\}\s*)+)\. if you can'?t, return (?:this creature|this permanent|it) to its owner'?s hand and you get ((?:\{E\}\s*)+)\.?$/i))) {
+    const pay = (m[1].match(/\{E\}/gi) || []).length, get = (m[2].match(/\{E\}/gi) || []).length;
+    if (!pay || !get) return null;
+    return { effects: [{ kind: 'b141A-pay-energy-or-return', pay, get }], requirements: [], unsupported: [], supported: true };
+  }
+  // Visions of Duplicity: two different creatures, neither of them yours (the multi-target pick asks for exactly two).
+  if ((m = s.match(/^exchange control of two target creatures you don['’]t control\.?$/i))) {
+    const r = compileFn('Tap two target creatures an opponent controls.', { sourceName });
+    const q = r?.requirements?.[0];
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'tap-many' || r.requirements.length !== 1 || q.kind !== 'multi-target' || q.min !== 2 || q.max !== 2) return null;
+    return { effects: [{ kind: 'b139B-exchange-control', bind: r.effects[0].bind }], requirements: [{ ...q, scope: 'target creatures you don\'t control', label: 'Exchange control of two creatures you don\'t control' }], unsupported: [], supported: true };
+  }
+  // Crimson Honor Guard / Skullcage: that player (the one whose step it is) takes the damage unless the exception holds for them.
+  if ((m = s.match(/^(?:this (?:creature|artifact|permanent|enchantment)|[A-Z][^.]*?) deals (\w+) damage to that player unless they (control a commander|have exactly three or exactly four cards in hand)\.?$/))) {
+    const n = num(m[1]);
+    if (!n) return null;
+    const r = compileFn(`This creature deals ${n} damage to that player.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'damage' || r.effects[0].bind !== 'eventPlayer' || r.requirements.length) return null;
+    return { effects: [{ kind: 'b141A-damage-unless', damage: r.effects[0], unless: /commander/.test(m[2]) ? 'commander' : 'hand34' }], requirements: [], unsupported: [], supported: true };
+  }
+  // Moment of Glory: "also" the counters go on each creature other than the chosen one (not other than the spell).
+  if ((m = s.match(/^(put a \+1\/\+1 counter on target creature you control)\. if this spell was cast from a graveyard, also (put a \+1\/\+1 counter on each other creature you control)\.?$/i))) {
+    const r = compileFn(`${m[1]}. If this spell was cast from a graveyard, ${m[2]}.`, { sourceName });
+    const e = r?.effects || [];
+    if (!ok(r) || e.length !== 3 || e[0].kind !== 'counter' || e[1].kind !== 'condition' || e[1].test !== 'b113-cast-from' || e[2].kind !== 'counter-each' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    const { other, ...rest } = e[2];
+    return { ...r, effects: [e[0], e[1], { ...rest, exceptBind: e[0].bind }] };
+  }
+  return null;
+}
+
+export function applyB141A(game, controllerId, effect, bindings, notes, emit, applyFx) {
+  switch (effect.kind) {
+    case 'b141A-pay-energy-or-return': {
+      const me = game.players.find(p => p.playerId === controllerId);
+      if (!me) return true;
+      me.counters = me.counters || {};
+      if (Number(me.counters.energy || 0) >= effect.pay) {
+        me.counters.energy = Number(me.counters.energy || 0) - effect.pay;
+        notes.push(`${me.displayName || 'You'} pay ${effect.pay} energy.`);
+        return true;
+      }
+      notes.push(`${me.displayName || 'You'} can't pay ${effect.pay} energy.`);
+      const hit = bindings.sourceId ? locateCardInGame(game, bindings.sourceId) : null;
+      if (hit && hit.zone === 'battlefield') notes.push(...applyFx([{ kind: 'bounce', bind: 'sourceId' }]));
+      notes.push(...applyFx([{ kind: 'player-counter', counter: 'energy', amount: effect.get }]));
+      return true;
+    }
+    case 'b141A-damage-unless': {
+      const pid = bindings.eventPlayer, p = game.players.find(x => x.playerId === pid);
+      if (!p) { notes.push('No player to deal damage to.'); return true; }
+      let spared;
+      if (effect.unless === 'commander') {
+        spared = game.players.some(q => (q.deck?.battlefield || []).some(c => !c.token && (c.controllerId || q.playerId) === pid && (q.commanders || []).some(k => k.cardId === c.definitionId)));
+      } else {
+        const n = (p.deck?.hand || []).length;
+        spared = n === 3 || n === 4;
+      }
+      if (spared) { notes.push(`${p.displayName || 'That player'} is spared.`); return true; }
+      notes.push(...applyFx([effect.damage]));
+      return true;
+    }
+    default: return false;
+  }
+}

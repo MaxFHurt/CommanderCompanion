@@ -62,6 +62,7 @@ import { wholeB137A, applyB137A, conditionHoldsB137A } from './effects-b137A.js'
 import { wholeB138A, applyB138A, conditionHoldsB138A } from './effects-b138A.js';   // b138A
 import { wholeB139A, applyB139A, conditionHoldsB139A } from './effects-b139A.js';   // b139A
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
+import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
 import { wholeB139B, applyB139B } from './effects-b139B.js';   // b139B
 import { wholeB140B, applyB140B, conditionHoldsB140B } from './effects-b140B.js';   // b140B
 import { QUICK_B135A, compileB135A, wholeB135A, applyB135A, amountB135A, conditionHoldsB135A } from './effects-b135A.js';   // b135A
@@ -1069,6 +1070,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b136B-') && applyB136B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b136B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b135C-') && applyB135C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b135C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b134C-') && applyB134C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b134C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b141A-') && applyB141A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b141A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b140A-') && applyB140A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b140A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b139A-') && applyB139A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b139A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b138A-') && applyB138A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b138A
@@ -1724,7 +1726,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const rows = [];
       for (const p of (player ? [player] : game.players.filter(x => !x.eliminated && (effect.scope === 'all' || x.playerId !== controllerId))))
         for (const c of p.deck?.battlefield || [])
-          if (cardMatchesFilter(game, c, effect.filter || 'creature') && !(effect.other && c.instanceId === bindings.sourceId))
+          if (cardMatchesFilter(game, c, effect.filter || 'creature') && !(effect.other && c.instanceId === bindings.sourceId) && !(effect.exceptBind && [].concat(bindings[effect.exceptBind] || []).includes(c.instanceId)))   // b141A: "each other creature" after a target leaves the target out
             rows.push(c);
       for (const c of rows) {
         addCounter(c, effect.counter || '+1/+1', counterCount(game, c.controllerId, effect.counter || '+1/+1', amount, { creature: isCreature(definitionFor(game, c)) }));
@@ -3866,6 +3868,7 @@ export function compileEffectText(text, opts = {}) {
   { const w36 = typeof text === 'string' ? wholeB136C(text, (t, o) => compileEffectText(t, o), opts) : null; if (w36) return w36; }   // b136C
   { const w35 = typeof text === 'string' ? wholeB135C(text, (t, o) => compileEffectText(t, o), opts) : null; if (w35) return w35; }   // b135C
   { const r34 = typeof text === 'string' ? rewriteB134C(text) : text; if (r34 !== text) return compileEffectText(r34, opts); const w34 = typeof text === 'string' ? wholeB134C(text, (t, o) => compileEffectText(t, o)) : null; if (w34) return w34; }   // b134C
+  { const w41 = typeof text === 'string' ? wholeB141A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w41) return w41; }   // b141A
   { const w40 = typeof text === 'string' ? wholeB140A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w40) return w40; }   // b140A
   { const w39 = typeof text === 'string' ? wholeB139A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w39) return w39; }   // b139A
   { const w38 = typeof text === 'string' ? wholeB138A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w38) return w38; }   // b138A
@@ -4050,9 +4053,9 @@ export function compileEffectText(text, opts = {}) {
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 18 review: "Target creature you control gets +2/+1 … Each other creature you control gets +1/+1" (Phalanx Tactics): "other" is other
     // than the target, so the target is left out of the mass pump instead of the source.
-    if (COMPILE_DEPTH === 0 && hit.supported && /\btarget creature\b[^.]*\.\s*each other creature\b/i.test(String(text))) {
+    if (COMPILE_DEPTH === 0 && hit.supported && /\btarget creature\b[^.]*\.\s*(?:each other creature\b|put [^.]*? counters? on each other creature\b)/i.test(String(text))) {   // b141A: counters too
       const tb = (hit.requirements || []).find(r => r.kind === 'target' && /creature/.test(String(r.scope || '')))?.bind;
-      if (tb) hit = { ...hit, effects: hit.effects.map(e => (e.kind === 'pump-each' && e.exceptSource ? (({ exceptSource, ...rest }) => ({ ...rest, exceptBind: tb }))(e) : e)) };
+      if (tb) hit = { ...hit, effects: hit.effects.map(e => (e.kind === 'pump-each' && e.exceptSource ? (({ exceptSource, ...rest }) => ({ ...rest, exceptBind: tb }))(e) : e.kind === 'counter-each' && e.other ? (({ other, ...rest }) => ({ ...rest, exceptBind: tb }))(e) : e)) };
     }
     // batch 16 review: "deals 1 damage to any target. If that land is a Mountain, … instead" (Akoum Hellkite): "that land" is the land that
     // entered, not the damage target, so a land check bound to a target whose scope names no land reads the event card.
