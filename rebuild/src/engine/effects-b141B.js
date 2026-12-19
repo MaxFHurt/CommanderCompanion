@@ -73,6 +73,13 @@ export function wholeB141B(text, compileFn, sourceName = 'This card') {
     const L = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
     return { effects: [{ kind: 'b141B-damage-if-colour', damage: r.effects[0], big: Number(m[3]), colors: [L[m[4].toLowerCase()], ...(m[5] ? [L[m[5].toLowerCase()]] : [])] }], requirements: r.requirements, unsupported: [], supported: true };
   }
+  // Devouring Tendrils: the permanent you don't control is the damage's second target; if it dies this turn (even from this damage) you gain the life.
+  if (compileFn && (m = s.match(/^(target creature you control deals damage equal to its power to target creature or planeswalker you don'?t control)\. when the permanent you don'?t control dies this turn, you gain (\d+) life\.?$/i))) {
+    const r = compileFn(`${m[1]}.`, { sourceName }), g = compileFn(`You gain ${m[2]} life.`, { sourceName });
+    const f = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || f.kind !== 'damage-from-selected-creature' || r.requirements.length !== 2 || f.targetBind !== r.requirements[1].bind || !ok(g) || g.effects.length !== 1 || g.effects[0].kind !== 'life') return null;
+    return { effects: [f, { kind: 'b128C-watch', ev: 'dies', bind: f.targetBind, effects: g.effects }], requirements: r.requirements, unsupported: [], supported: true };
+  }
   // Wanderwine Farewell: one token for each permanent that really went back to a hand; the Merfolk check is made after the returning.
   if (compileFn && (m = s.match(/^return one or two target nonland permanents to their owners'? hands\. then if you control an? ([A-Z][a-z]+), create an? 1\/1 white and blue ([A-Z][a-z]+) (?:creature )?token for each permanent returned to its owner'?s hand this way\.?$/i)) && m[1] === m[2]) {
     const b = compileFn("Return up to two target nonland permanents to their owners' hands.", { sourceName }), tk = compileFn(`Create a 1/1 white and blue ${m[2]} creature token.`, { sourceName });

@@ -4,7 +4,8 @@ import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(11);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard } from '../../src/engine/effects.js';
-import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
+import { collectTriggers, queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
+import { triggerBindings } from '../../src/game/ops.js';
 import { castModes } from '../../src/game/casting.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
@@ -185,6 +186,19 @@ section('Wanderwine Farewell: a token per permanent really returned, if you cont
   const t3 = base(); cr(t3, 0, 'Merman', 1, 1); const m3 = bf(t3, 0)[0]; t3.game.cardDefinitions[m3.definitionId].typeLine = 'Creature — Merfolk';
   run(t3, w, { [r.requirements[0].bind]: [m3.instanceId] });
   check('the only Merfolk is the one returned: no token', bf(t3, 0).length === 0, String(bf(t3, 0).length));
+}
+
+section("Devouring Tendrils: life only if the permanent I don't control dies this turn");
+{
+  const w = "Target creature you control deals damage equal to its power to target creature or planeswalker you don't control. When the permanent you don't control dies this turn, you gain 2 life.";
+  const r = comp(w, 'Devouring Tendrils'); check('reads', r.supported, JSON.stringify(r.unsupported));
+  for (const [tough, want] of [[2, 2], [9, 0]]) {
+    const t = base(); const G = t.game;
+    const mine = cr(t, 0, 'Champion', 3, 3), foe = cr(t, 1, 'Foe', 1, tough); const l0 = P(t, 0).life;
+    applyEffects(G, P(t, 0).playerId, r.effects, { sourceId: null, target0: mine.instanceId, target1: foe.instanceId, onEvent: e => queueTriggers(G, e) });
+    for (const row of (G.pendingTriggers || []).splice(0)) resolveTrigger(G, row, triggerBindings(G, row));
+    check(`foe toughness ${tough}: ${want ? 'dies, gain 2' : 'survives, no life'}`, P(t, 0).life === l0 + want, `${l0} -> ${P(t, 0).life}`);
+  }
 }
 
 done();
