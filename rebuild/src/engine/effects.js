@@ -1148,7 +1148,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b147C-') && applyB147C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b147C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b146C-') && applyB146C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, pid) => applyEffectsUnsafe(game, pid || controllerId, fx, bindings))) continue;   // b146C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b148C-') && applyB148C(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b148C
-    if (typeof effect.kind === 'string' && effect.kind.startsWith('b149C-') && applyB149C(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b149C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b149C-') && applyB149C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b149C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }

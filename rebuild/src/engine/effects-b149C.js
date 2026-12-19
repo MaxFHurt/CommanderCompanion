@@ -2,6 +2,7 @@
 //  - The Scarab God / Lazotep Quarry: "Exile target creature card from a graveyard. Create a token that's a copy of it, except it's a 4/4 black Zombie."
 //  - Allosaurus Shepherd: "Until end of turn, each Elf creature you control has base power and toughness 5/5 and becomes a Dinosaur in addition to its other creature types."
 //  - Tezzeret the Seeker: "Artifacts you control become artifact creatures with base power and toughness 5/5 until end of turn."
+//  - Valakut Exploration: "put them into their owner's graveyard, then this enchantment deals that much damage to each opponent." (that much = cards actually moved)
 //    The exiled card's copiable values (name, cost, abilities) are kept; power/toughness 4/4, colour black, creature types replaced by Zombie.
 import { locateCardInGame, definitionFor, makeTokenB116B } from './effects.js';
 import { parseSetB120B } from './effects-b120B.js';
@@ -33,10 +34,17 @@ export function wholeB149C(text, compileFn, sourceName = 'This card') {
   // --- Tezzeret the Seeker: every artifact you control becomes an artifact creature with base P/T until end of turn.
   if ((m = s.match(/^Artifacts you control become artifact creatures with base power and toughness (\d+)\/(\d+) until end of turn\.?$/i)))
     return done([{ kind: 'animate-each', scope: 'you', filter: 'artifact', power: m[1], toughness: m[2], addTypes: ['Creature', 'Artifact'], subtypes: [], keywords: [], colors: null, expires: 'cleanup' }]);
+
+  // --- Valakut Exploration: the cards exiled with this go to their owners' graveyards; damage to each opponent equals how many went.
+  if (new RegExp(`^put them into their owner(?:'s|s')? graveyards?, then (?:this (?:enchantment|permanent)|${sourceName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|SELFNAME) deals that much damage to each opponent\\.?$`, 'i').test(s)) {
+    const a = compileFn("Put all cards exiled with this enchantment into their owners' graveyards.", { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'linked-move' || a.effects[0].to !== 'graveyard' || a.requirements.length) return null;
+    return done([a.effects[0], { kind: 'b149C-moved-damage', sourceName }]);
+  }
   return null;
 }
 
-export function applyB149C(game, controllerId, effect, bindings, notes, emit) {
+export function applyB149C(game, controllerId, effect, bindings, notes, emit, run) {
   const k = effect.kind;
   if (typeof k !== 'string' || !k.startsWith('b149C-')) return false;
   const me = (game.players || []).find(p => p.playerId === controllerId);
@@ -56,6 +64,12 @@ export function applyB149C(game, controllerId, effect, bindings, notes, emit) {
     emit({ type: 'token-created', sourceId: token.instanceId, definitionId: token.definitionId, controllerId });
     emit({ type: 'enters-battlefield', sourceId: token.instanceId, definitionId: token.definitionId, controllerId, typeLine: definitionFor(game, token)?.typeLine || '', token: true });
     notes.push(`${me.displayName} creates a 4/4 black Zombie token that's a copy of ${d.name}.`);
+    return true;
+  }
+  if (k === 'b149C-moved-damage') {
+    const n = (bindings.lastLinkedMoved || []).length;
+    if (!n) { notes.push('No cards were put into a graveyard, so no damage is dealt.'); return true; }
+    notes.push(...run([{ kind: 'damage-each', amount: n, creatures: null, players: 'opponents', sourceName: effect.sourceName || 'Source' }]));
     return true;
   }
   return false;

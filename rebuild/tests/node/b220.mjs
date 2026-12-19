@@ -82,4 +82,24 @@ section('Tezzeret the Seeker: artifacts become 5/5 artifact creatures');
   check('enchantment and opponent artifact unchanged', !/Creature/.test(ty(ench)) && !/Creature/.test(ty(oart)));
 }
 
+section('Valakut Exploration: exiled cards to graveyards, that much damage to each opponent');
+{
+  const txt = "put them into their owner's graveyard, then this enchantment deals that much damage to each opponent.";
+  const r = comp(txt, 'Valakut Exploration');
+  check('compiles', r.supported && r.effects.length === 2, JSON.stringify(r));
+  const t = base();
+  const src = mk(t, 0, 'battlefield', SC('Valakut Exploration', 'Enchantment', ''));
+  const a = mk(t, 0, 'exile', SC('Card A', 'Instant', '')), b = mk(t, 0, 'exile', SC('Card B', 'Creature — Bear', '', { p: 1, t: 1 }));
+  for (const c of [a, b]) c.exiledBy = src.instanceId;
+  src.linkedExile = [a.instanceId, b.instanceId];
+  const life = t.P(1).life, mine = t.P(0).life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: src.instanceId });
+  check('both cards went to their owner graveyard', t.P(0).deck.graveyard.filter(c => [a.instanceId, b.instanceId].includes(c.instanceId)).length === 2);
+  check('opponent lost 2, you lost nothing', t.P(1).life === life - 2 && t.P(0).life === mine, `${life} -> ${t.P(1).life}`);
+  // negative: nothing exiled with it -> no damage
+  const l2 = t.P(1).life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: src.instanceId });
+  check('no cards: no damage', t.P(1).life === l2);
+}
+
 done();
