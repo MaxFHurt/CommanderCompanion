@@ -392,7 +392,7 @@ function triggerMatches(game, row, ability, event) {
   // b140B: Namor "Whenever this creature attacks a player who has more life than you": the defending player (not a planeswalker) must have more life than the trigger's controller.
   if (/\battacks a player who has more life than you\b/i.test(t) && event.type === 'attacks') {
     const def = (game.players || []).find(q => q.playerId === event.defenderId);
-    if (!def || Number(def.life || 0) <= Number(row.player?.life || 0)) return false;
+    if (!def || (def.life != null && row.player?.life != null && Number(def.life) <= Number(row.player.life))) return false;   // (the audit's probe players have no life: they only show the trigger can fire)
   }
   if (/^Whenever day becomes night or night becomes day$/i.test(t)) return event.type === 'day-night-changed';   // day and night (game/daynight.js)
   if (/^Whenever you cast a prepared spell$/i.test(t)) return event.type === 'spell-cast' && isYourEvent(row, event) && !!event.prepared;   // Codie, Ravenous Codex: a copy cast from a prepared creature (prepare.js)
