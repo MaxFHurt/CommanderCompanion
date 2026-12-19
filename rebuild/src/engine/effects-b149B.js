@@ -45,7 +45,7 @@ export function wholeB149B(text, compileFn, sourceName = 'This card') {
     return { effects: [{ kind: 'b149B-radiance', amount: d.amount, bind: d.bind, mode: /color/.test(m[2]) ? 'color' : 'name', gain: !!m[3], sourceName: d.sourceName || src }], requirements: r.requirements, unsupported: [], supported: true };
   }
   // --- "Destroy/Exile target … if its <stat> is <cmp> the number of …" (+ an unconditional rest)
-  if ((m = s.match(/^((?:destroy|exile) target [^.]*?) if its (power|toughness|mana value) is (less than or equal to|less than|greater than or equal to|greater than) (the number of [^.]+?)\.(?: (.+))?$/i))) {
+  if (!/mana spent to cast/i.test(s) && (m = s.match(/^((?:destroy|exile) target [^.]*?) if its (power|toughness|mana value) is (less than or equal to|less than|greater than or equal to|greater than) (the number of [^.]+?)\.(?: (.+))?$/i))) {
     const base = compileFn(`${m[1]}.`, { sourceName });
     const b = base?.effects?.[0];
     const amount = countAmount(m[4], compileFn, sourceName);
