@@ -50,6 +50,12 @@ export function wholeB141A(text, compileFn, sourceName = 'This card') {
     const { other, ...rest } = e[2];
     return { ...r, effects: [e[0], e[1], { ...rest, exceptBind: e[0].bind }] };
   }
+  // Frostweb Spider: the counter is put on it when combat ends (a delayed effect; it does nothing if the creature is gone).
+  if ((m = s.match(/^put a \+1\/\+1 counter on (this creature|it) at end of combat\.?$/i)))
+    return { effects: [{ kind: 'delay', when: { event: 'end-combat', whose: 'any' }, effects: [{ kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: 1, soft: true }], requirements: [] }], requirements: [], unsupported: [], supported: true };
+  // Heat Stroke: every creature that blocked, or was blocked, this turn (flow.js remembers the blocks of the turn).
+  if (/^destroy each creature that blocked or was blocked this turn\.?$/i.test(s))
+    return { effects: [{ kind: 'b141A-destroy-blocked' }], requirements: [], unsupported: [], supported: true };
   return null;
 }
 
@@ -82,6 +88,19 @@ export function applyB141A(game, controllerId, effect, bindings, notes, emit, ap
       }
       if (spared) { notes.push(`${p.displayName || 'That player'} is spared.`); return true; }
       notes.push(...applyFx([effect.damage]));
+      return true;
+    }
+    case 'b141A-destroy-blocked': {
+      const rec = game.b141ABlocked;
+      const ids = rec && rec.turn === game.turnNumber ? [...new Set(rec.ids)] : [];
+      let n = 0;
+      for (const id of ids) {
+        const hit = locateCardInGame(game, id);
+        if (!hit || hit.zone !== 'battlefield' || !/\bCreature\b/.test(String(definitionFor(game, hit.card)?.typeLine || '').split('—')[0])) continue;
+        bindings.__b141id = id; n++;
+        notes.push(...applyFx([{ kind: 'destroy', bind: '__b141id' }]));
+      }
+      if (!n) notes.push('No creature blocked or was blocked this turn.');
       return true;
     }
     default: return false;

@@ -145,4 +145,35 @@ section('older reading: "Put a counter on target creature you control. Put a cou
   applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: tg.instanceId });
   check('target 1 counter, other 1 counter', Number(tg.counters?.['+1/+1'] || 0) === 1 && Number(o1.counters?.['+1/+1'] || 0) === 1, JSON.stringify([tg.counters, o1.counters]));
 }
+
+section('Frostweb Spider: the counter comes at end of combat, not at once');
+{
+  const r = comp('Put a +1/+1 counter on this creature at end of combat.', 'Frostweb Spider');
+  check('compiles', r.supported && !r.unsupported.length);
+  const t = base(); const sp = mk(t, 0, 'battlefield', SC('Frostweb Spider', 'Snow Creature — Spider', '', { p: 1, t: 3 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: sp.instanceId });
+  check('no counter yet, a delayed effect waits', !Number(sp.counters?.['+1/+1'] || 0) && (t.game.delayedTriggers || []).length === 1, JSON.stringify(t.game.delayedTriggers));
+  queueTriggers(t.game, { type: 'end-combat', playerId: t.P(0).playerId, controllerId: t.P(0).playerId });
+  const pend = (t.game.pendingTriggers || []).filter(x => x.compiled?.effects?.[0]?.kind === 'counter');
+  check('at end of combat the delayed counter comes up', pend.length === 1 && (t.game.delayedTriggers || []).length === 0);
+  applyEffects(t.game, t.P(0).playerId, pend[0].compiled.effects, { ...triggerBindings(t.game, pend[0]) });
+  check('then the Spider gets the +1/+1 counter', Number(sp.counters?.['+1/+1'] || 0) === 1, JSON.stringify(sp.counters));
+}
+section('Heat Stroke: every creature that blocked or was blocked this turn');
+{
+  const r = comp('Destroy each creature that blocked or was blocked this turn.', 'Heat Stroke');
+  check('compiles', r.supported && !r.unsupported.length);
+  const t = base();
+  const a = mk(t, 0, 'battlefield', SC('Attacker', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 1, 'battlefield', SC('Blocker', 'Creature — Bear', '', { p: 2, t: 2 })), c = mk(t, 1, 'battlefield', SC('Bystander', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const gy = p => t.P(p).deck.graveyard.map(x => x.instanceId);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('nothing blocked: nothing is destroyed', !gy(0).includes(a.instanceId) && !gy(1).includes(b.instanceId));
+  t.game.b141ABlocked = { turn: t.game.turnNumber, ids: [a.instanceId, b.instanceId] };
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('the attacker and the blocker are destroyed, the bystander is not', gy(0).includes(a.instanceId) && gy(1).includes(b.instanceId) && !gy(1).includes(c.instanceId), `${gy(0)} ${gy(1)}`);
+  const t2 = base(); const a2 = mk(t2, 0, 'battlefield', SC('Old', 'Creature — Bear', '', { p: 2, t: 2 }));
+  t2.game.b141ABlocked = { turn: t2.game.turnNumber - 1, ids: [a2.instanceId] };
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null });
+  check('blocks of an earlier turn do not count', t2.P(0).deck.battlefield.includes(a2));
+}
 done();

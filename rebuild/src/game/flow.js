@@ -370,6 +370,7 @@ export function declareBlocks(game, playerId, assignments = [], { override = fal
   const legality = validateBlockAssignments({ game, defender, assignments: clean });
   if (!legality.legal && game.mode !== 'freeplay' && !override) throw new GameError(legality.reasons[0] || 'Those blocks are not legal.');
   cs.blocks[playerId] = { confirmed: true, assignments: clean };
+  game.b141ABlocked = { turn: game.turnNumber, ids: [...(game.b141ABlocked?.turn === game.turnNumber ? game.b141ABlocked.ids : []), ...clean.flatMap(a => [a.attackerId, a.blockerId])] };   // b141A: Heat Stroke "blocked or was blocked this turn"
   for (const a of cs.attackers.filter(x => x.defenderId === playerId)) a.blocksConfirmed = true;
   const blockedBefore = new Set(), attackedBefore = new Set();   // attackerAgain: "becomes blocked" triggers once however many creatures block it (CR 509.3c)
   for (const x of clean) {
