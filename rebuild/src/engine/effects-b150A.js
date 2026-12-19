@@ -5,6 +5,8 @@
 //    damage that would be dealt to those permanents this turn. Proliferate." (the set is fixed as the spell resolves)
 //  - For the Common Good: "Create X tokens that are copies of target token you control. Then tokens you control gain indestructible
 //    until your next turn. You gain 1 life for each token you control."
+//  - Overpowering Attack: "Untap all creatures you control that attacked this turn. If it's your main phase, there is an additional combat phase …"
+//  - Varragoth: "Target player searches their library for a card, then shuffles and puts that card on top." (their-search with playerBind/toTop; ops.js asks that player)
 //  - PuPu UFO: "Until end of turn, this creature's base power becomes equal to the number of Towns you control."
 import { definitionFor, locateCardInGame, resolveAmount } from './effects.js';
 
@@ -41,12 +43,25 @@ export function wholeB150A(text, compileFn, sourceName = 'This card') {
     if (!ok(cp) || cp.effects.length !== 1 || c.kind !== 'copy-token' || cp.requirements.length !== 1 || !xr || !ok(life) || life.effects.length !== 1 || life.requirements.length || !ok(kw) || kw.effects.length !== 1 || k.kind !== 'grant-keyword-each' || k.keyword !== 'indestructible') return null;
     return { effects: [{ kind: 'b130C-copy-x', bind: c.bind }, { ...k, expires: 'your-next-turn' }, ...life.effects], requirements: [xr, ...cp.requirements], unsupported: [], supported: true };
   }
+  // --- Varragoth: the target player chooses (that player's own library)
+  if (/^target player searches their library for a card, then shuffles and puts that card on top\.?$/i.test(s)) {
+    const r = compileFn('Target player draws a card.', { sourceName });
+    const q = r?.requirements?.[0];
+    if (!ok(r) || r.requirements.length !== 1 || q.kind !== 'player') return null;
+    return { effects: [{ kind: 'their-search', playerBind: q.bind, filter: 'any card', toTop: true, optional: false }], requirements: [q], unsupported: [], supported: true };
+  }
   // --- PuPu UFO
   if ((m = s.match(/^until end of turn, (?:this creature|this permanent)'s base power becomes equal to (the number of [A-Za-z ]+? you control)\.?$/i))) {
     const r = compileFn(`Draw cards equal to ${m[1]}.`, { sourceName });
     const d = r?.effects?.[0];
     if (!ok(r) || r.effects.length !== 1 || d.kind !== 'draw' || !d.amount || typeof d.amount !== 'object' || (r.requirements || []).length) return null;
     return { effects: [{ kind: 'b150A-base-power', amount: d.amount }], requirements: [], unsupported: [], supported: true };
+  }
+  // --- Overpowering Attack: "Untap all creatures you control that attacked this turn. [If it's your main phase, there is an additional combat phase after this phase, followed by an additional main phase.]"
+  if ((m = s.match(/^untap all creatures you control that attacked this turn\.(?: (if it's your main phase, there is an additional combat phase after this phase(?:, followed by an additional main phase)?)\.?)?$/i))) {
+    const effects = [{ kind: 'untap-each', scope: 'you', filter: 'creature|attacked' }];
+    if (m[1]) effects.push({ kind: 'condition', test: 'b49-your-main', skip: 1 }, { kind: 'extra-combat' });
+    return { effects, requirements: [], unsupported: [], supported: true };
   }
   return null;
 }

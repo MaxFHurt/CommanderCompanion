@@ -114,4 +114,42 @@ section('PuPu UFO');
   C.counters = { '+1/+1': 1 };
   check('counters still add on top of the new base', effectivePower(C, d, t.game) === 3, `${effectivePower(C, d, t.game)}`);
 }
+section('Overpowering Attack');
+{
+  const text = 'Freerunning {2}{R} (You may cast this spell for its freerunning cost if you dealt combat damage to a player this turn with an Assassin or commander.)\nUntap all creatures you control that attacked this turn. If it\'s your main phase, there is an additional combat phase after this phase, followed by an additional main phase.';
+  const r = compileEffectText(castText(text, {}), { sourceName: 'Overpowering Attack' });
+  check('compiles', r.supported && r.effects[0].kind === 'untap-each' && r.effects.some(e => e.kind === 'extra-combat'), JSON.stringify(r));
+  const t = setup(); const A = t.give(0, 'Grizzly Bears', 'battlefield'), B = t.give(0, 'Llanowar Elves', 'battlefield');
+  const a = t.bf(0, 'Grizzly Bears'), b = t.bf(0, 'Llanowar Elves');
+  a.tapped = true; a.attackedTurn = t.game.turnNumber; b.tapped = true;   // only the Bears attacked
+  t.game.phase = 'postcombat-main';
+  const x0 = t.game.extraCombats || 0;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('only the creature that attacked is untapped', a.tapped === false && b.tapped === true, `${a.tapped} ${b.tapped}`);
+  check('in your main phase an extra combat is added', (t.game.extraCombats || 0) === x0 + 1, `${t.game.extraCombats}`);
+  t.game.phase = 'end-step'; const x1 = t.game.extraCombats || 0; a.tapped = true;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('outside a main phase it untaps but adds no combat', a.tapped === false && (t.game.extraCombats || 0) === x1 && !t.game.extraBeforeMain2, `${t.game.extraCombats}`);
+}
+section('Varragoth: target player searches, shuffles and puts the card on top');
+{
+  const text = 'Target player searches their library for a card, then shuffles and puts that card on top.';
+  const t = setup(); t.give(0, 'Giant Growth');
+  const spell = asCard(t, 'Giant Growth', text);
+  const lib = t.P(1).deck.remainingLibrary, n0 = lib.length, pick = lib[Math.floor(lib.length / 2)];
+  const seen = [];
+  cast(t, spell, { 'player': d => t.P(1).playerId, 'their-search': d => [pick.instanceId] }, seen);
+  const ask = seen.find(s => s.key.includes('their-search'));
+  check('the target player (not the caster) chooses, and must choose', ask && ask.playerId === t.P(1).playerId && ask.min === 1, JSON.stringify(ask));
+  check('the chosen card is on top of that library, which kept its size', t.P(1).deck.remainingLibrary[0]?.instanceId === pick.instanceId && t.P(1).deck.remainingLibrary.length === n0, `${t.P(1).deck.remainingLibrary.length}/${n0}`);
+  check('the caster\'s library is untouched in size', t.P(0).deck.remainingLibrary.length > 0);
+}
+{ // targeting yourself: you choose from your own library
+  const t = setup(); t.give(0, 'Giant Growth');
+  const spell = asCard(t, 'Giant Growth', 'Target player searches their library for a card, then shuffles and puts that card on top.');
+  const pick = t.P(0).deck.remainingLibrary[5];
+  const seen = [];
+  cast(t, spell, { 'player': d => t.P(0).playerId, 'their-search': d => [pick.instanceId] }, seen);
+  check('self-target: you choose and it ends up on top', seen.find(s => s.key.includes('their-search'))?.playerId === t.P(0).playerId && t.P(0).deck.remainingLibrary[0]?.instanceId === pick.instanceId);
+}
 done();

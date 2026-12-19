@@ -1477,6 +1477,10 @@ function runResolve(game, op, ask) {
     if (theirSearch.each) {
       const order = game.players.filter(p => !p.eliminated), at = Math.max(0, order.findIndex(p => p.playerId === game.activePlayerId));
       who = [...order.slice(at), ...order.slice(0, at)];
+    } else if (theirSearch.playerBind) {
+      // b150A: Varragoth: "Target player searches their library for a card, then shuffles and puts that card on top."
+      const one = playerById(game, (top.effectBindings || {})[theirSearch.playerBind]);
+      if (one && !one.eliminated) who = [one];
     } else if (theirSearch.eachExiled) {
       // b150A: Winds of Abandon overloaded: one search for each creature that will be exiled, by that creature's controller.
       const order = game.players.filter(p => !p.eliminated), at = Math.max(0, order.findIndex(p => p.playerId === game.activePlayerId));
@@ -1487,14 +1491,14 @@ function runResolve(game, op, ask) {
       const one = hit ? playerById(game, hit.c.controllerId || hit.p.playerId) : null;
       if (one) who = [one];
     }
-    const fits = theirSearch.filter === 'basic-type land' ? (t => /\bLand\b/.test(t) && /\b(?:Plains|Island|Swamp|Mountain|Forest)\b/.test(t)) : (t => /\bbasic\b/i.test(t) && /\bland\b/i.test(t));
+    const fits = theirSearch.filter === 'any card' ? (() => true) : theirSearch.filter === 'basic-type land' ? (t => /\bLand\b/.test(t) && /\b(?:Plains|Island|Swamp|Mountain|Forest)\b/.test(t)) : (t => /\bbasic\b/i.test(t) && /\bland\b/i.test(t));
     let nth = 0;
     for (const searcher of who) {
       const taken = new Set(searches.map(x => x.pick));   // b150A: two searches by one player never take the same card
       const rows = searcher.deck.remainingLibrary.filter(c => !taken.has(c.instanceId) && fits(defOf(game, c)?.typeLine || ''))
         .map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Land', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }));
       const pick = ask(theirSearch.each ? `their-search:${searcher.playerId}` : theirSearch.eachExiled ? `their-search:${searcher.playerId}:${nth++}` : 'their-search', () => ({ playerId: searcher.playerId, cancellable: false, private: true, kind: 'choose-many', source: name, title: `${name} — search your library`,
-        prompt: rows.length ? `${theirSearch.optional === false ? 'Put' : 'You may put'} a basic land card onto the battlefield${theirSearch.tapped ? ' tapped' : ''}. Your library is shuffled after.` : 'Your library has no basic land card. It is shuffled.', options: rows, min: theirSearch.optional === false ? Math.min(1, rows.length) : 0, max: Math.min(1, rows.length), searchable: true }))[0] || null;
+        prompt: theirSearch.toTop ? (rows.length ? 'Choose a card. Your library is shuffled and that card is put on top.' : 'Your library is empty.') : rows.length ? `${theirSearch.optional === false ? 'Put' : 'You may put'} a basic land card onto the battlefield${theirSearch.tapped ? ' tapped' : ''}. Your library is shuffled after.` : 'Your library has no basic land card. It is shuffled.', options: rows, min: theirSearch.optional === false ? Math.min(1, rows.length) : 0, max: Math.min(1, rows.length), searchable: true }))[0] || null;
       searches.push({ searcher, pick });
     }
   }
@@ -1620,6 +1624,13 @@ function runResolve(game, op, ask) {
   for (const { searcher, pick: theirPick } of searches) {
     const lib = searcher.deck.remainingLibrary;
     const i = theirPick ? lib.findIndex(c => c.instanceId === theirPick) : -1;
+    if (theirSearch.toTop) {   // b150A: shuffle, then the found card goes on top
+      const [found] = i >= 0 ? lib.splice(i, 1) : [];
+      for (let j = lib.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [lib[j], lib[k]] = [lib[k], lib[j]]; }
+      if (found) { lib.unshift(found); log(game, `${searcher.displayName} puts a card on top of their library.`); }
+      queueTriggers(game, { type: 'library-searched', playerId: searcher.playerId, controllerId: searcher.playerId });
+      continue;
+    }
     if (i >= 0) {
       const [land] = lib.splice(i, 1);
       Object.assign(land, { zone: 'battlefield', tapped: !!theirSearch.tapped, controllerId: searcher.playerId, enteredTurn: game.turnNumber, controlSinceTurn: game.turnNumber });
