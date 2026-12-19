@@ -4098,10 +4098,18 @@ export function compileEffectText(text, opts = {}) {
       || (/\btarget\b/i.test(String(text)) && /\bcounters on (?:it|that creature)\b/i.test(String(text)) && !/\b(?:this|that) (?:creature|permanent) (?:you control )?(?:deals|gets|has)\b/i.test(String(text)) && !/\bdeals? damage equal to the number of [^.]*counters on it\b/i.test(String(text))
         && JSON.stringify(hit.effects || []).includes('"kind":"b101-source-counters"') && /"it":true|"that":true/.test(JSON.stringify(hit.effects || [])) && (hit.requirements || []).some(r => r.kind === 'target'))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
-    // batch 34 review: "deals 3 damage to target player and 1 damage to each creature that player controls" (Radiating Lightning, Chandra's
-    // Fury, Fear, Fire, Foes!) kept the second damage inside the target's scope and dropped it: by hand.
-    if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => /\bdamage to\b/i.test(String(r.scope || ''))))
-      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 34 review: "deals 4 damage to target creature and 2 damage to that creature's controller" (Chandra's Outrage, Lunge, Forge Devil,
+    // Radiating Lightning and ~30 more) kept the second damage inside the target's scope and dropped it. Read it as two sentences
+    // ("… deals 4 damage to target creature. … deals 2 damage to that creature's controller."); anything else stays by hand.
+    // ("target creature that dealt damage to you this turn" is a real scope: Spear of Heliod.)
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => /\band (?:\d+|x|that much) damage to\b|\bunless\b.*\bdamage to\b/i.test(String(r.scope || '')))) {
+      const src = String(text);
+      const rw = src.replace(/(^|\.\s+|\n)([^.\n]*?) deals (\d+|X) damage to (target [^.,\n]*?) and (\d+|X) damage to (that creature's controller|its controller|that permanent's controller|you|target [^.,\n]+)\./i,
+        (all, pre, subj, a, t1, b, t2) => `${pre}${subj} deals ${a} damage to ${t1}. ${subj} deals ${b} damage to ${/^(?:its|that permanent's) controller$/i.test(t2) ? "that creature's controller" : t2}.`);
+      const r2 = rw !== src ? compileEffectText(rw, opts) : null;
+      hit = r2 && r2.supported && (r2.effects || []).filter(e => e.kind === 'damage').length >= 2 && (r2.requirements || []).some(r => r.kind === 'target' && r.bind === 'target0')
+        && !(r2.requirements || []).some(r => /\bdamage to\b|\band\b|\bthat (?:player|planeswalker)\b/i.test(String(r.scope || ''))) ? r2 : { ...hit, supported: false, effects: [], requirements: [], unsupported: [src] };
+    }
     // batch 31 review: "Destroy target blocking creature at end of combat" (Silent Assassin) destroyed at once, with "at end of combat" left
     // in the target's scope: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => /\bat end of combat\b/i.test(String(r.scope || ''))))
