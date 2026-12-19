@@ -452,6 +452,11 @@ section('batches 27-30 review: "it" in an activated ability (no event card) is t
 section('batch 31 review: end of combat target, next main phase');
 {
   check('Silent Assassin: "Destroy target blocking creature at end of combat" stays by hand', !comp('Destroy target blocking creature at end of combat.').supported);
+  check('Radiance (Cleansing Beam): "target creature and each other creature that shares a color with it" stays by hand', !compileEffectText('Radiance — Cleansing Beam deals 2 damage to target creature and each other creature that shares a color with it.', { sourceName: 'Cleansing Beam' }).supported);
+  check('Visions of Dominance: "double the number of +1/+1 counters on it" after a target doubles the target', JSON.stringify(compileEffectText('Put a +1/+1 counter on target creature, then double the number of +1/+1 counters on it.', { sourceName: 'Visions of Dominance' }).effects).includes('"kind":"double-counter","bind":"target0"'));
+  check('Study the Classics: life equal to the counters "on that creature" after a target stays by hand', !compileEffectText('Put a +1/+1 counter on target creature, then double the number of +1/+1 counters on it. You gain life equal to the number of +1/+1 counters on that creature.', { sourceName: 'Study the Classics' }).supported);
+  check('Shrine of Burning Rage: damage equal to the counters on it (the source) stays automatic', compileEffectText('It deals damage equal to the number of charge counters on it to any target.', { sourceName: 'Shrine of Burning Rage' }).supported);
+  check('Parting Thoughts: counters on the destroyed target stay by hand', !compileEffectText('Destroy target creature. You draw X cards and you lose X life, where X is the number of counters on that creature.', { sourceName: 'Parting Thoughts' }).supported);
   const r = compileEffectText('Counter target spell. At the beginning of your next main phase, add an amount of {C} equal to that spell\'s mana value.', { sourceName: 'Mana Drain' });
   const dl = r.effects.find(e => e.kind === 'delay');
   for (const [phase, want] of [['precombat-main', 'postcombat-main-start'], ['upkeep', 'precombat-main-start']]) {
@@ -463,6 +468,17 @@ section('batch 31 review: end of combat target, next main phase');
   const t = base(); t.game.activePlayerId = t.P(1).playerId; t.game.phase = 'precombat-main';
   applyEffects(t.game, t.P(0).playerId, [dl], { sourceId: null });
   check('Mana Drain on an opponent\'s turn: your next precombat main', (t.game.delayedTriggers || []).at(-1)?.when?.event === 'precombat-main-start');
+}
+
+section('batch 31 review: "double the number of +1/+1 counters on it" in a trigger is the event creature');
+{
+  const r = comp('Double the number of +1/+1 counters on it.');
+  const t = base(), src = bear(t, 0, 'Fractal Harness', 'Artifact — Equipment'), c = bear(t, 0); c.counters = { '+1/+1': 3 }; src.counters = {};
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: src.instanceId, eventCard: c.instanceId });
+  check('Fractal Harness: the attacking creature doubles (3 -> 6)', c.counters['+1/+1'] === 6, JSON.stringify(c.counters));
+  const t2 = base(), me = bear(t2, 0); me.counters = { '+1/+1': 2 };
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: me.instanceId });
+  check('…with no event card, the source doubles (2 -> 4)', me.counters['+1/+1'] === 4, JSON.stringify(me.counters));
 }
 
 done();
