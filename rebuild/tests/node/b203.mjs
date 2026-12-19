@@ -24,6 +24,7 @@ function base() {
 }
 const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
 const run = (t, text, bindings = {}, name) => { const r = comp(text, name); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, onEvent: e => queueTriggers(t.game, e), ...bindings }); return r; };
+const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
 const bf = (t, i) => t.P(i).deck.battlefield;
 const hand = (t, i = 0) => t.P(i).deck.hand;
 const gy = (t, i = 0) => t.P(i).deck.graveyard;
@@ -116,6 +117,140 @@ section('Morgue Burst: damage equal to the power of the returned card');
   run(t, txt, { grave0: big.instanceId, target0: id1(t) }, 'Morgue Burst');
   check('the card is in my hand', hand(t, 0).some(c => c.instanceId === big.instanceId));
   check('the opponent takes 5', t.P(1).life === l1 - 5, `${l1} -> ${t.P(1).life}`);
+}
+
+section('Banewasp Affliction: the controller of the creature that died loses life equal to its toughness');
+{
+  const t = base();
+  const bear = mk(t, 1, 'battlefield', SC('Wall', 'Creature — Wall', '', { p: 0, t: 4 }));
+  const aura = mk(t, 0, 'battlefield', SC('Banewasp Affliction', 'Enchantment — Aura', 'Enchant creature\nWhen enchanted creature dies, that creature\'s controller loses life equal to its toughness.'));
+  aura.attachedTo = bear.instanceId;
+  check('compiles', comp("that creature's controller loses life equal to its toughness.").supported);
+  const l1 = t.P(1).life, l0 = t.P(0).life;
+  t.game.pendingTriggers = [];
+  moveCard(t.game, bear.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
+  const tr = (t.game.pendingTriggers || []).find(x => x.sourceId === aura.instanceId);
+  check('the Aura triggers when the enchanted creature dies', !!tr);
+  const b = triggerBindings(t.game, tr);
+  applyEffects(t.game, id0(t), comp("that creature's controller loses life equal to its toughness.").effects, { sourceId: aura.instanceId, ...b });
+  check("the creature's controller (the opponent) loses 4, not the Aura's controller", t.P(1).life === l1 - 4 && t.P(0).life === l0, `${l1}/${l0} -> ${t.P(1).life}/${t.P(0).life}`);
+}
+
+section('Ravenous Necrotitan: sacrifice a creature unless an opponent has three or more poison counters');
+{
+  const txt = 'Sacrifice a creature unless an opponent has three or more poison counters.';
+  check('compiles', comp(txt).supported);
+  for (const [poison, sacrificed] of [[0, true], [2, true], [3, false], [5, false]]) {
+    const t = base(); const a = mk(t, 0, 'battlefield', SC('Fodder', 'Creature — Bear', '', { p: 1, t: 1 }));
+    t.P(1).poison = poison;
+    run(t, txt, { cards0: [a.instanceId] });
+    check(`opponent poison ${poison}: ${sacrificed ? 'sacrificed' : 'kept'}`, bf(t, 0).some(c => c.instanceId === a.instanceId) === !sacrificed);
+  }
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Fodder', 'Creature — Bear', '', { p: 1, t: 1 })); t.P(0).poison = 9;
+  run(t, txt, { cards0: [a.instanceId] });
+  check('my own poison does not count', !bf(t, 0).some(c => c.instanceId === a.instanceId));
+}
+
+section('Arms Race: the artifact put onto the battlefield gains haste, then is sacrificed at the next end step');
+{
+  const txt = 'You may put an artifact card from your hand onto the battlefield. That artifact gains haste. Sacrifice it at the beginning of the next end step.';
+  check('compiles', comp(txt).supported);
+  const t = base(); const golem = mk(t, 0, 'hand', SC('Golem', 'Artifact Creature — Golem', '', { p: 3, t: 3 }));
+  run(t, txt, { handCard0: golem.instanceId });
+  const g = bf(t, 0).find(c => c.instanceId === golem.instanceId);
+  check('the artifact is on the battlefield', !!g);
+  check('and has haste', !!g && hasKeyword(g, t.game.cardDefinitions[g.definitionId], 'haste', t.game));
+  check('a sacrifice is waiting for the end step', (t.game.delayedTriggers || []).some(d => d.effects.some(e => e.kind === 'sacrifice-ids' && (e.ids || []).includes(golem.instanceId))));
+  const t2 = base(); const h2 = hand(t2).length;
+  run(t2, txt, {});
+  check('choosing nothing does nothing', bf(t2, 0).length === bf(base(), 0).length && hand(t2).length === h2);
+}
+
+section('Bone Dancer: take the top creature card of the defending player\'s graveyard; then no combat damage');
+{
+  const txt = "you may put the top creature card of defending player's graveyard onto the battlefield under your control. If you do, this creature assigns no combat damage this turn.";
+  check('compiles', comp(txt).supported);
+  const t = base(); const dancer = mk(t, 0, 'battlefield', SC('Bone Dancer', 'Creature — Zombie', "Whenever this creature attacks and isn't blocked, " + txt, { p: 2, t: 2 }));
+  const old = mk(t, 1, 'graveyard', SC('Old Elf', 'Creature — Elf', '', { p: 1, t: 1 }));
+  const spell = mk(t, 1, 'graveyard', SC('Bolt', 'Instant'));
+  const fresh = mk(t, 1, 'graveyard', SC('Fresh Ogre', 'Creature — Ogre', '', { p: 3, t: 3 }));
+  const spell2 = mk(t, 1, 'graveyard', SC('Bolt 2', 'Instant'));
+  const got = trig(t, dancer, { type: 'unblocked', sourceId: dancer.instanceId, controllerId: id0(t), defenderId: id1(t) });
+  check("it triggers when unblocked and the defending player is the opponent", !!got && got.b.defendingPlayer === id1(t), JSON.stringify(got?.b?.defendingPlayer));
+  applyEffects(t.game, id0(t), comp(txt).effects, { sourceId: dancer.instanceId, ...got.b, mayDo0: true });
+  check('the TOP creature card (the most recent) comes back under my control', bf(t, 0).some(c => c.instanceId === fresh.instanceId) && gy(t, 1).some(c => c.instanceId === old.instanceId));
+  check('Bone Dancer assigns no combat damage', (dancer.temporaryEffects || []).some(e => e.kind === 'no-combat-damage'));
+  const t2 = base(); const d2 = mk(t2, 0, 'battlefield', SC('Bone Dancer', 'Creature — Zombie', '', { p: 2, t: 2 })); mk(t2, 1, 'graveyard', SC('Old Elf', 'Creature — Elf', '', { p: 1, t: 1 }));
+  applyEffects(t2.game, id0(t2), comp(txt).effects, { sourceId: d2.instanceId, defendingPlayer: id1(t2), mayDo0: false });
+  check('declined: nothing returns and damage is still dealt', gy(t2, 1).length === 1 && !(d2.temporaryEffects || []).some(e => e.kind === 'no-combat-damage'));
+  const t3 = base(); const d3 = mk(t3, 0, 'battlefield', SC('Bone Dancer', 'Creature — Zombie', '', { p: 2, t: 2 })); mk(t3, 1, 'graveyard', SC('Bolt', 'Instant'));
+  applyEffects(t3.game, id0(t3), comp(txt).effects, { sourceId: d3.instanceId, defendingPlayer: id1(t3), mayDo0: true });
+  check('no creature card there: nothing happens, damage is still dealt ("if you do")', !(d3.temporaryEffects || []).some(e => e.kind === 'no-combat-damage'));
+}
+
+section('Ego Erasure: creatures target player controls get -2/-0 and lose all creature types');
+{
+  const txt = 'Creatures target player controls get -2/-0 and lose all creature types until end of turn.';
+  check('compiles', comp(txt).supported);
+  check('compiles under the Changeling line too', comp('Changeling\n' + txt, 'Ego Erasure').supported);
+  const t = base(); const a = mk(t, 1, 'battlefield', SC('Elf', 'Creature — Elf Warrior', '', { p: 3, t: 3 })), b = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Elf Warrior', '', { p: 3, t: 3 }));
+  run(t, txt, { player0: id1(t) });
+  const d = c => t.game.cardDefinitions[c.definitionId];
+  check("the target player's creature gets -2/-0", effectivePower(a, d(a), t.game) === 1);
+  check('and has no creature types left (Creature stays)', (a.temporaryEffects || []).some(e => e.kind === 'animate' && e.replaceSubtypes && !(e.subtypes || []).length));
+  check('my own creature is untouched', effectivePower(b, d(b), t.game) === 3 && !(b.temporaryEffects || []).length);
+}
+
+section('Restore the Peace: return each creature that dealt damage this turn to its owner\'s hand');
+{
+  const txt = "Return each creature that dealt damage this turn to its owner's hand.";
+  check('compiles', comp(txt).supported);
+  const t = base();
+  const a = mk(t, 0, 'battlefield', SC('Hitter', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 1, 'battlefield', SC('Victim', 'Creature — Bear', '', { p: 2, t: 4 })), c = mk(t, 1, 'battlefield', SC('Bystander', 'Creature — Bear', '', { p: 2, t: 2 })), d = mk(t, 0, 'battlefield', SC('Pinger', 'Creature — Bear', '', { p: 1, t: 1 }));
+  queueTriggers(t.game, { type: 'combat-damage-creature', sourceId: a.instanceId, targetId: b.instanceId, controllerId: id0(t), amount: 2 });
+  queueTriggers(t.game, { type: 'combat-damage-player', sourceId: d.instanceId, playerId: id1(t), controllerId: id0(t), amount: 1 });
+  queueTriggers(t.game, { type: 'damage-permanent', sourceId: c.instanceId, targetId: a.instanceId, controllerId: id1(t), amount: 0 });
+  run(t, txt, {});
+  const inHand = (i, x) => hand(t, i).some(h => h.instanceId === x.instanceId);
+  check('the creature that hit a creature returns (to its owner)', inHand(0, a) && !bf(t, 0).includes(a));
+  check('the creature that hit a player returns', inHand(0, d));
+  check('a creature that was only damaged stays', bf(t, 1).some(x => x.instanceId === b.instanceId));
+  check('a creature that dealt 0 damage stays', bf(t, 1).some(x => x.instanceId === c.instanceId));
+  const t2 = base(); const e = mk(t2, 0, 'battlefield', SC('Old', 'Creature — Bear', '', { p: 2, t: 2 }));
+  t2.game.b144Dealt = { turn: t2.game.turnNumber - 1, ids: [e.instanceId] };
+  run(t2, txt, {});
+  check('damage dealt on an earlier turn does not count', bf(t2, 0).some(x => x.instanceId === e.instanceId));
+}
+
+section('Petals of Insight: bottom the three cards and get the spell back, or draw them');
+{
+  const txt = 'Look at the top three cards of your library. You may put those cards on the bottom of your library in any order. If you do, return this spell to its owner\'s hand. Otherwise, draw three cards.';
+  check('compiles', comp(txt).supported);
+  const src = 'spell-src';
+  for (const yes of [true, false]) {
+    const t = base(); top(t, 0, [SC('A', 'Instant'), SC('B', 'Sorcery'), SC('C', 'Artifact'), SC('D', 'Land')]);
+    const lib = t.P(0).deck.remainingLibrary, h0 = hand(t).length, n0 = lib.length, a = lib[0].instanceId;
+    t.game.resolvingSpellId = src; t.game.spellToHand = null;
+    run(t, txt, { sourceId: src, mayDo0: yes });
+    if (yes) check('yes: the top three go to the bottom, nothing drawn, spell returns to hand', lib.length === n0 && lib[lib.length - 3].instanceId === a && hand(t).length === h0 && t.game.spellToHand === src, `${lib[0] && lib[0].instanceId} ${t.game.spellToHand}`);
+    else check('no: draws three, the spell is not returned', hand(t).length === h0 + 3 && t.game.spellToHand !== src);
+  }
+}
+
+section('Hazezon Tamar: X Sand Warriors at the beginning of your next upkeep, X = lands then');
+{
+  const txt = 'Create X 1/1 Sand Warrior creature tokens that are red, green, and white at the beginning of your next upkeep, where X is the number of lands you control at that time.';
+  const r = comp(txt); check('compiles, no X question', r.supported && !(r.requirements || []).length, JSON.stringify(r.requirements));
+  const t = base(); const haz = mk(t, 0, 'battlefield', SC('Hazezon Tamar', 'Legendary Creature — Human Warrior', '', { p: 2, t: 4 }));
+  for (let i = 0; i < 2; i++) mk(t, 0, 'battlefield', SC('Plains' + i, 'Basic Land — Plains'));
+  run(t, txt, { sourceId: haz.instanceId });
+  check('nothing is created yet', !bf(t, 0).some(c => /Sand Warrior/.test(c.definitionId && t.game.cardDefinitions[c.definitionId]?.typeLine || '')));
+  const d = (t.game.delayedTriggers || [])[0];
+  check('a delayed trigger waits for my upkeep', !!d && d.when.event === 'upkeep' && d.when.whose === 'owner');
+  for (let i = 2; i < 5; i++) mk(t, 0, 'battlefield', SC('Plains' + i, 'Basic Land — Plains'));   // lands arrive before the upkeep
+  applyEffects(t.game, id0(t), d.effects, { sourceId: haz.instanceId });
+  const toks = bf(t, 0).filter(c => c.token && /Sand Warrior/.test(t.game.cardDefinitions[c.definitionId]?.typeLine || ''));
+  check('five lands at that time: five 1/1 Sand Warriors named Sand Warrior', toks.length === 5 && toks.every(c => t.game.cardDefinitions[c.definitionId]?.name === 'Sand Warrior'), String(toks.length));
 }
 
 done();
