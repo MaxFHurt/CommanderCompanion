@@ -9,6 +9,7 @@ import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
 import { effectivePower, effectiveToughness, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { settle } from '../../src/game/flow.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -203,6 +204,64 @@ section('Elder Land Wurm / Noggle Hedge-Mage / Woodwraith Corrupter');
   check('the Forest is now a 4/4 creature and still a land', effectivePower(f, def(t, f), t.game) === 4 && /Creature/.test(JSON.stringify(f.temporaryEffects || [])), JSON.stringify(f.temporaryEffects));
   applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: i.instanceId });
   check('an Island chosen: no change', !(i.temporaryEffects || []).length, JSON.stringify(i.temporaryEffects));
+}
+
+section('Fungal Shambler / Erg Raiders / Ghazbán Ogre / Fulgent Distraction / Cocoon');
+{
+  const r = comp('You draw a card and that opponent discards a card.');
+  check('Fungal Shambler reads: a draw and a discard by that opponent', r.supported && r.effects[0].kind === 'draw' && r.effects[1].kind === 'discard' && r.effects[1].forPlayerBind === 'eventPlayer', JSON.stringify(r.effects));
+  const t = base(); const s0 = mk(t, 0, 'battlefield', SC('Shambler', 'Creature — Fungus', '', { p: 2, t: 2 }));
+  const b = triggerBindings(t.game, { sourceId: s0.instanceId, event: { type: 'combat-damage-player', sourceId: s0.instanceId, controllerId: t.P(0).playerId, playerId: t.P(1).playerId, amount: 2 } });
+  check('Fungal Shambler: eventPlayer is the damaged opponent', b.eventPlayer === t.P(1).playerId, JSON.stringify(b));
+  const oh = [mk(t, 1, 'hand', SC('O1', 'Creature')), mk(t, 1, 'hand', SC('O2', 'Creature'))], h0 = hand(t), o0 = t.P(1).deck.hand.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: s0.instanceId, eventPlayer: t.P(1).playerId, [r.requirements[0].bind]: [oh[0].instanceId] });
+  check('I draw one, the opponent discards the chosen card', hand(t) === h0 + 1 && t.P(1).deck.hand.length === o0 - 1 && t.P(1).deck.graveyard.some(c => c.instanceId === oh[0].instanceId));
+  { const t2 = base(); const sh = mk(t2, 0, 'battlefield', SC('Fungal Shambler', 'Creature — Fungus Beast', 'Whenever this creature deals damage to an opponent, you draw a card and that opponent discards a card.', { p: 2, t: 2 }));
+    const fired = (queueTriggers(t2.game, { type: 'combat-damage-player', sourceId: sh.instanceId, controllerId: t2.P(0).playerId, playerId: t2.P(1).playerId, amount: 2 }) || []).filter(x => x.sourceId === sh.instanceId || x.card?.instanceId === sh.instanceId);
+    check('combat damage to an opponent fires it', fired.length === 1, String(fired.length));
+    const none = (queueTriggers(t2.game, { type: 'combat-damage-player', sourceId: sh.instanceId, controllerId: t2.P(0).playerId, playerId: t2.P(0).playerId, amount: 2 }) || []).filter(x => x.sourceId === sh.instanceId || x.card?.instanceId === sh.instanceId);
+    check('damage to myself does not', none.length === 0, String(none.length)); }
+  check('Fungal Shambler is automatic', fullyAuto('Creature — Fungus', 'Whenever this creature deals damage to an opponent, you draw a card and that opponent discards a card.', 'Fungal Shambler', { p: 2, t: 2 }));
+}
+{
+  const txt = "If this creature didn't attack this turn, it deals 2 damage to you unless it came under your control this turn.";
+  const mkE = () => { const t = base(); const e = mk(t, 0, 'battlefield', SC('Erg Raiders', 'Creature — Zombie', '', { p: 2, t: 3 })); t.game.turnNumber = 5; e.controlSinceTurn = 2; return { t, e }; };
+  { const { t, e } = mkE(); const l = t.P(0).life; run(t, txt, { sourceId: e.instanceId }); check('did not attack: 2 damage to me', t.P(0).life === l - 2, String(t.P(0).life)); }
+  { const { t, e } = mkE(); e.attackedTurn = 5; const l = t.P(0).life; run(t, txt, { sourceId: e.instanceId }); check('attacked: no damage', t.P(0).life === l); }
+  { const { t, e } = mkE(); e.controlSinceTurn = 5; const l = t.P(0).life; run(t, txt, { sourceId: e.instanceId }); check('came under my control this turn: no damage', t.P(0).life === l); }
+  check('Erg Raiders is automatic', fullyAuto('Creature — Zombie Shade', "At the beginning of your end step, if this creature didn't attack this turn, it deals 2 damage to you unless it came under your control this turn.", 'Erg Raiders', { p: 2, t: 3 }));
+}
+{
+  const txt = 'If a player has more life than each other player, the player with the most life gains control of this creature.';
+  const mkO = lives => { const t = base(); lives.forEach((l, i) => { t.P(i).life = l; }); const o = mk(t, 0, 'battlefield', SC('Ghazban Ogre', 'Creature — Ogre', '', { p: 2, t: 2 })); return { t, o }; };
+  { const { t, o } = mkO([20, 30]); run(t, txt, { sourceId: o.instanceId }); check('the opponent leads: they gain control', t.P(1).deck.battlefield.some(c => c.instanceId === o.instanceId) && !inBf(t, 0, o)); }
+  { const { t, o } = mkO([30, 20]); run(t, txt, { sourceId: o.instanceId }); check('I lead: I keep it', inBf(t, 0, o)); }
+  { const { t, o } = mkO([30, 30]); run(t, txt, { sourceId: o.instanceId }); check('a tie for most life: nothing changes', inBf(t, 0, o)); }
+}
+{
+  const txt = 'Choose two target creatures. Tap those creatures, then unattach all Equipment from them.';
+  const r = comp(txt);
+  check('Fulgent Distraction reads (two creatures)', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'multi-target', JSON.stringify(r));
+  const t = base(); const a = mk(t, 1, 'battlefield', SC('A', 'Creature — Bear', '', { p: 1, t: 1 })), b = mk(t, 1, 'battlefield', SC('B', 'Creature — Bear', '', { p: 1, t: 1 })), c = mk(t, 1, 'battlefield', SC('C', 'Creature — Bear', '', { p: 1, t: 1 }));
+  const e1 = mk(t, 1, 'battlefield', SC('Sword', 'Artifact — Equipment')), e2 = mk(t, 1, 'battlefield', SC('Axe', 'Artifact — Equipment')), e3 = mk(t, 1, 'battlefield', SC('Bow', 'Artifact — Equipment'));
+  for (const [e, h] of [[e1, a], [e2, b], [e3, c]]) { e.attachedTo = h.instanceId; h.attachments = [e.instanceId]; }
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: [a.instanceId, b.instanceId] });
+  check('both chosen creatures are tapped and lost their Equipment; the third is untouched', a.tapped && b.tapped && !c.tapped && !e1.attachedTo && !e2.attachedTo && e3.attachedTo === c.instanceId);
+}
+{
+  const txt = "Remove a pupa counter from this Aura. If you can't, sacrifice it, put a +1/+1 counter on enchanted creature, and that creature gains flying.";
+  const mkC = n => { const t = base(); const host = mk(t, 0, 'battlefield', SC('Host', 'Creature — Bear', '', { p: 2, t: 2 })); const a = mk(t, 0, 'battlefield', SC('Cocoon', 'Enchantment — Aura')); a.attachedTo = host.instanceId; host.attachments = [a.instanceId]; a.counters = n ? { pupa: n } : {}; return { t, host, a }; };
+  { const { t, host, a } = mkC(2); run(t, txt, { sourceId: a.instanceId }); check('with counters: one removed, Aura stays, creature unchanged', a.counters.pupa === 1 && inBf(t, 0, a) && !host.counters?.['+1/+1'] && !hasKeyword(host, def(t, host), 'Flying', t.game)); }
+  { const { t, host, a } = mkC(0); run(t, txt, { sourceId: a.instanceId }); check('no counters: Aura sacrificed, creature gets +1/+1 counter and flying', !inBf(t, 0, a) && host.counters['+1/+1'] === 1 && hasKeyword(host, def(t, host), 'Flying', t.game)); }
+  { // the lock: the enchanted creature stays tapped through my untap step while the Aura has a pupa counter
+    for (const [n, stays] of [[1, true], [0, false]]) {
+      const { t, host, a } = mkC(n); a.definitionId = mk(t, 0, 'hand', SC('Cocoon', 'Enchantment — Aura', "Enchanted creature doesn't untap during your untap step if this Aura has a pupa counter on it.")).definitionId;
+      const other = mk(t, 0, 'battlefield', SC('Other', 'Creature — Bear', '', { p: 1, t: 1 })); host.tapped = true; other.tapped = true;
+      t.game.activePlayerId = t.P(0).playerId; t.game.phase = 'untap'; settle(t.game);
+      check(`${n} pupa counter(s): the enchanted creature ${stays ? 'stays tapped' : 'untaps'}, another creature untaps`, host.tapped === stays && other.tapped === false, `${host.tapped} ${other.tapped} ${t.game.phase}`);
+    }
+  }
+  check('Cocoon upkeep trigger is automatic', supportedCard('Enchantment — Aura', 'Enchant creature you control\nAt the beginning of your upkeep, remove a pupa counter from this Aura. If you can\'t, sacrifice it, put a +1/+1 counter on enchanted creature, and that creature gains flying.', 'Cocoon').r.triggers.every(x => x.supported));
 }
 
 done();

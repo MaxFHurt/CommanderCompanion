@@ -17,7 +17,7 @@ const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, s
 const num = w => (/^\d+$/.test(w) ? Number(w) : NUM[String(w).toLowerCase()] ?? null);
 const BASIC = new Set(['plains', 'island', 'swamp', 'mountain', 'forest']);
 
-export const QUICK_B148A = /^(?:(?:destroy all creatures|put an? [+-]0\/[+-]\d+ counter on each creature) blocking or blocked by this creature$|attacking creatures with flying get -\d+\/-\d+ and lose flying until end of turn$|put \w+ [+-]\d+\/[+-]\d+ counters? on target creature and \w+ [+-]\d+\/[+-]\d+ counters? on another target creature$|if that player controls an? \w+, they gain \w+ life$|look at the top \w+ cards of your library, put one of them into your hand, and exile the rest$|sacrifice (?:it|this creature) unless you return \w+ \w+s you control to their owner's hand$|unless you sacrifice an? \w+, sacrifice (?:it|this creature) and it deals \w+ damage to you$|it loses defender$|you may tap two target permanents$|target forest becomes a 4\/4 black and green elemental horror creature)/i;
+export const QUICK_B148A = /^(?:(?:destroy all creatures|put an? [+-]0\/[+-]\d+ counter on each creature) blocking or blocked by this creature$|attacking creatures with flying get -\d+\/-\d+ and lose flying until end of turn$|put \w+ [+-]\d+\/[+-]\d+ counters? on target creature and \w+ [+-]\d+\/[+-]\d+ counters? on another target creature$|if that player controls an? \w+, they gain \w+ life$|look at the top \w+ cards of your library, put one of them into your hand, and exile the rest$|sacrifice (?:it|this creature) unless you return \w+ \w+s you control to their owner's hand$|unless you sacrifice an? \w+, sacrifice (?:it|this creature) and it deals \w+ damage to you$|it loses defender$|you may tap two target permanents$|target forest becomes a 4\/4 black and green elemental horror creature|you draw (?:a card|\w+ cards) and that opponent discards (?:a card|\w+ cards)$|if a player has more life than each other player, the player with the most life gains control of this creature$|if this creature didn't attack this turn, it deals \w+ damage to you unless it came under your control this turn$)/i;
 
 /** One clause (compileSingleClauseRaw hook). reqCount numbers the binds of new requirements. */
 export function compileB148A(c, reqCount = 0, sourceName = 'This card', compileFn = null) {
@@ -68,6 +68,18 @@ export function compileB148A(c, reqCount = 0, sourceName = 'This card', compileF
     // The scope stays "target land" (a subtype scope is rewritten into "forest creature"); a target that is not a Forest does nothing.
     return { effects: [{ kind: 'b148A-animate-if', type: 'Forest', bind, inner: { ...r.effects[0], bind } }], requirements: [{ ...r.requirements[0], bind, scope: 'target land', label: 'target land (Forest)' }] };
   }
+  // --- Fungal Shambler: "you draw a card and that opponent discards a card" (that opponent = the player the creature damaged)
+  if (compileFn && (m = t.match(/^you draw (a card|\w+ cards) and that opponent discards (a card|\w+ cards)$/i))) {
+    const a = compileFn(`Draw ${m[1]}.`, { sourceName }), b = compileFn(`That opponent discards ${m[2]}.`, { sourceName });
+    if (!ok(a) || !ok(b) || a.effects.length !== 1 || b.effects.length !== 1 || a.requirements.length || b.requirements.length !== 1) return null;
+    return { effects: [...a.effects, ...b.effects], requirements: [...b.requirements] };
+  }
+  // --- Ghazbán Ogre
+  if (/^if a player has more life than each other player, the player with the most life gains control of this creature$/i.test(t))
+    return { effects: [{ kind: 'b148A-life-leader-control' }], requirements: [] };
+  // --- Erg Raiders
+  if ((m = t.match(/^if this creature didn't attack this turn, it deals (\w+) damage to you unless it came under your control this turn$/i)) && num(m[1]) > 0)
+    return { effects: [{ kind: 'b148A-quiet-damage', amount: num(m[1]), sourceName }], requirements: [] };
   return null;
 }
 
@@ -87,6 +99,15 @@ export function wholeB148A(text, compileFn, sourceName = 'This card') {
     const r = compileFn(`${m[1]} ${m[3]} for each ${m[2]}.`, { sourceName });
     return ok(r) ? r : null;
   }
+  // --- Fulgent Distraction: tap the two chosen creatures, then unattach every Equipment from them
+  if (/^choose two target creatures\. tap those creatures, then unattach all equipment from them\.?$/i.test(s)) {
+    const r = compileFn('Tap two target creatures.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'tap-many' || r.requirements.length !== 1) return null;
+    return { effects: [r.effects[0], { kind: 'b148A-unattach-many', bind: r.effects[0].bind }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // --- Cocoon: "Remove a pupa counter from this Aura. If you can't, sacrifice it, put a +1/+1 counter on enchanted creature, and that creature gains flying."
+  if (/^remove a pupa counter from this aura\. if you can't, sacrifice it, put a \+1\/\+1 counter on enchanted creature, and that creature gains flying\.?$/i.test(s))
+    return { effects: [{ kind: 'b148A-cocoon' }], requirements: [], unsupported: [], supported: true };
   return null;
 }
 
@@ -130,6 +151,40 @@ export function applyB148A(game, controllerId, effect, bindings, notes, emit, ru
     const has = p && (p.deck.battlefield || []).some(c => (c.controllerId || p.playerId) === pid && cardMatchesFilter(game, c, effect.subject));
     if (!has) { notes.push(`That player controls no ${effect.subject}.`); return true; }
     run([{ kind: 'life', scope: 'you', amount: effect.amount, deltaSign: 1, forPlayerBind: 'eventPlayer' }]);
+    return true;
+  }
+  if (effect.kind === 'b148A-unattach-many') {
+    for (const id of [].concat(bindings[effect.bind] || [])) { bindings.__b148Aone = id; run([{ kind: 'b127A-unattach', bind: '__b148Aone' }]); }
+    return true;
+  }
+  if (effect.kind === 'b148A-cocoon') {
+    const h = locateCardInGame(game, bindings.sourceId);
+    if (!h || h.zone !== 'battlefield') return true;
+    if (Number(h.card.counters?.pupa || 0) > 0) { run([{ kind: 'remove-counter', bind: 'sourceId', counter: 'pupa', amount: 1 }]); return true; }
+    const host = h.card.attachedTo;
+    moveCard(game, h.card.instanceId, 'graveyard', { moveReason: 'sacrifice', onEvent: emit });
+    if (host && locateCardInGame(game, host)?.zone === 'battlefield') {
+      bindings.__b148Ahost = host;
+      run([{ kind: 'counter', bind: '__b148Ahost', counter: '+1/+1', amount: 1 }, { kind: 'grant-keyword', bind: '__b148Ahost', keyword: 'flying', enabled: true, expires: 'permanent' }]);
+    }
+    return true;
+  }
+  if (effect.kind === 'b148A-life-leader-control') {
+    const ps = (game.players || []).filter(p => !p.eliminated && !p.hasLost);
+    const top = Math.max(...ps.map(p => Number(p.life)));
+    const leaders = ps.filter(p => Number(p.life) === top);
+    if (leaders.length !== 1 || ps.length < 2) { notes.push('No player has more life than each other player.'); return true; }
+    const h = locateCardInGame(game, bindings.sourceId);
+    if (!h || h.zone !== 'battlefield' || (h.card.controllerId || h.player?.playerId) === leaders[0].playerId) return true;
+    bindings.__b148Aleader = leaders[0].playerId;
+    run([{ kind: 'b101-give-control', playerBind: '__b148Aleader' }]);
+    return true;
+  }
+  if (effect.kind === 'b148A-quiet-damage') {
+    const h = locateCardInGame(game, bindings.sourceId);
+    if (!h || h.zone !== 'battlefield') return true;
+    if (h.card.attackedTurn === game.turnNumber || h.card.controlSinceTurn === game.turnNumber) { notes.push('It attacked or came under your control this turn: no damage.'); return true; }
+    run([{ kind: 'damage', amount: effect.amount, toController: true, sourceName: effect.sourceName }]);
     return true;
   }
   if (effect.kind === 'b148A-animate-if') {

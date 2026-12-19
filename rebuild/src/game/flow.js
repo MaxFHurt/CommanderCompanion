@@ -148,6 +148,8 @@ function untapStep(game) {
     if (!c.tapped) continue;
     if (/doesn['’]t untap during your untap step/i.test(defOf(game, c)?.oracleText || '')) continue;
     if ((c.temporaryEffects || []).some(e => e?.kind === 'combat-restriction' && e?.restriction === 'no-untap')) continue;
+    // b148A: Cocoon: "Enchanted creature doesn't untap during your untap step if this Aura has a pupa counter on it."
+    if (c.attachments?.length && game.players.some(q => (q.deck.battlefield || []).some(a => a.attachedTo === c.instanceId && (() => { const m = /Enchanted creature doesn['’]t untap during your untap step if this Aura has an? ([a-z]+) counter on it/i.exec(defOf(game, a)?.oracleText || ''); return !!m && Number(a.counters?.[m[1].toLowerCase()] || 0) > 0; })()))) continue;
     // "Lands you control don't untap during your next untap step" (Bontu's Last Reckoning): this is that step.
     if ((p.skipNextUntap || []).some(f => f === 'permanent' || new RegExp(`\\b${f}\\b`, 'i').test(defOf(game, c)?.typeLine || ''))) continue;
     // "… doesn't untap during its controller's next untap step": this is that step; it stays tapped once.
