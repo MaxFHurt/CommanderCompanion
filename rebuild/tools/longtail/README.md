@@ -95,3 +95,5 @@ Phase 14 batches 27-30 (19 Dec): four popularity batches audited together, 237 n
 Phase 14 batch 26 (19 Dec): eighth popularity batch, 65 new, 2 older back (several different tokens in one sentence read as one token). Probe modal cards for choices that depend on an earlier mode (entwined Tooth and Nail).
 Phase 14 batch 25 (18 Dec): seventh popularity batch, 82 new, none back. Agents' "old bug" notes found the counter-choice and can't-be-regenerated misreads; probe them every batch.
 Phase 14 batch 24 (18 Dec): sixth popularity batch, 86 new, 6 older back ("target A and target B" read as one target: Decimate). Check the fxbase dump for requirement scopes containing " and target ".
+
+Phase 14 batch 31 (19 Dec): 53 new, 8 older back. Before a post-check guard goes in, list every automatic card it would hit and probe them: the first "counters on it after a target" guard also hit Shrine of Burning Rage, Heliophial, Aria of Flame and Goblin Razerunners (good reads of the source's counters).

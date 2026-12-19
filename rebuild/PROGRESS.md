@@ -11,6 +11,19 @@ Card batches 19-24 (claude/project-thread-049nky 0c98987, **26,421 automatic**, 
 release. Tests (cloud): node suites all pass (b158-b175 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34
 (as since 1.0.2), devices_ui 704/704, gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring.
 
+## Card rules long tail, Phase 14 batch 31 (19 Dec, branch claude/project-thread-049nky, not live)
+
+Popularity batch 13: the next 300 most popular by-hand cards, three agents (src/engine/effects-b141A/B/C.js, tests b194-b196). Whole
+catalog: **26,773 → 26,818 automatic** (53 newly automatic, every one's compiled effects read; 8 back to by hand). New: Greenbelt
+Rampager, Spiny Starfish, Visions of Duplicity, Trade Route Envoy, Raphael Most Attitude, Electric Seaweed, Getaway Barrel, Crimson Honor
+Guard, Moment of Glory, Skullcage, Frostweb Spider, Heat Stroke, Insist, Nissa's Revelation, Devouring Tendrils, Prophesied End and more.
+Fixes to cards that were already automatic: "double the number of +1/+1 counters on it" after an attack trigger now doubles the attacking
+creature, not the source (Fractal Harness, Seismic Tutelage, Byrke); "until your next main phase" made during your own turn waits for
+your postcombat main phase (Mana Drain); "At the beginning of each player's end step" now fires. Sent back to by hand (8): Radiance
+(Brightflame, Cleansing Beam, Wojek Embermage) and "each other creature with the same name" (Homing Lightning, Izzet Staticaster) hit only
+the target; amounts counting the counters on a spell's target (Study the Classics, Parting Thoughts, Flay Essence) counted the spell's
+own; "Destroy target blocking creature at end of combat" (Silent Assassin) destroyed at once. Tests: b118 145/145.
+
 ## Card rules long tail, Phase 14 batches 27-30 (19 Dec, branch claude/project-thread-049nky, not live)
 
 Popularity batches 9-12: the next 1,200 most popular by-hand cards (median EDHREC rank of the new cards about 14,400), three agents each
@@ -693,7 +706,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 26,773 of 32,309 (about 83%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 30, branch; live 1.0.12 has 26,421). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 26,818 of 32,309 (about 83%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 31, branch; live 1.0.12 has 26,421). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
