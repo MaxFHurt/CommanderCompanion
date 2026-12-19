@@ -6,6 +6,7 @@
 //  - Wicker Warcrawler ("put a -1/-1 counter on it at end of combat")
 //  - Mark of Eviction (return enchanted creature and all Auras attached to it)
 //  - Samite Elder (creatures you control gain protection from each of that permanent's colors)
+//  - Tower of Coireall (can't be blocked by Walls), Dawnglow Infusion (X life per colour spent), Snarl Song (converge tokens), Daghatar (move a +1/+1 counter)
 //  - Doctor Jane Foster ("If you gained life this turn, return that card to the battlefield instead.")
 import { definitionFor, locateCardInGame } from './effects.js';
 
@@ -72,6 +73,28 @@ export function wholeB144C(text, compileFn, sourceName = 'This card') {
       || JSON.stringify(a.requirements) !== JSON.stringify(b.requirements)) return null;
     return done([{ kind: 'condition', test: 'gained-life', min: 1, negate: true, skip: 1 }, a.effects[0], { kind: 'condition', test: 'gained-life', min: 1, skip: 1 }, b.effects[0]], a.requirements);
   }
+  // Tower of Coireall: the Wall restriction rules.js already reads (effects-b137B.js).
+  if (/^target creature can'?t be blocked by walls this turn\.?$/i.test(s)) {
+    const r = compileFn('Tap target creature.', { sourceName });
+    if (!ok(r) || r.requirements.length !== 1 || r.requirements[0].kind !== 'target' || r.requirements[0].scope !== 'target creature') return null;
+    return done([{ kind: 'combat-restriction', bind: r.requirements[0].bind, restriction: 'b137B-not-blocked-by:Wall', expires: 'cleanup' }], r.requirements);
+  }
+  // Dawnglow Infusion: each colour is its own condition, both may hold.
+  if ((m = s.match(/^you gain x life if \{([WUBRG])\} was spent to cast this spell and x life if \{([WUBRG])\} was spent to cast this spell\.?$/i)) && m[1].toUpperCase() !== m[2].toUpperCase()) {
+    const a = compileFn(`You gain X life if {${m[1].toUpperCase()}} was spent to cast this spell.`, { sourceName }), b = compileFn(`You gain X life if {${m[2].toUpperCase()}} was spent to cast this spell.`, { sourceName });
+    if (!ok(a) || !ok(b) || a.effects.length !== 2 || b.effects.length !== 2 || a.effects[0].test !== 'b49-color-spent' || b.effects[0].test !== 'b49-color-spent' || JSON.stringify(a.requirements) !== JSON.stringify(b.requirements)) return null;
+    return done([...a.effects, ...b.effects], a.requirements);
+  }
+  // Snarl Song: tokens, X +1/+1 counters on EACH of them and X life (X = colours of mana spent).
+  if ((m = s.match(/^(?:converge \u2014 )?(create (?:one|two|three|four|a|an|\d+) [^.]+? tokens?)\. put x \+1\/\+1 counters on each of them and you gain x life, where x is the number of colou?rs of mana spent to cast this spell\.?$/i))) {
+    const a = compileFn(`${cap(m[1])}.`, { sourceName }), b = compileFn('You gain X life, where X is the number of colors of mana spent to cast this spell.', { sourceName });
+    if (!ok(a) || !ok(b) || a.requirements.length || a.effects.length !== 1 || a.effects[0].kind !== 'create-token' || b.effects.length !== 2 || b.effects[0].kind !== 'set-x' || b.effects[1].kind !== 'life') return null;
+    return done([a.effects[0], b.effects[0], { kind: 'b144C-counters-on-created', counter: '+1/+1', amount: 'X' }, b.effects[1]]);
+  }
+  // Daghatar the Adamant: one +1/+1 counter from the first target creature to the second.
+  if (/^move a \+1\/\+1 counter from target creature onto a second target creature\.?$/i.test(s))
+    return done([{ kind: 'b144C-move-counter', fromBind: 'target0', bind: 'target1', counter: '+1/+1' }],
+      [{ kind: 'target', bind: 'target0', scope: 'target creature', label: 'target creature' }, { kind: 'target', bind: 'target1', scope: 'target creature', label: 'a second target creature', excludeBind: 'target0' }]);
   return null;
 }
 
@@ -128,6 +151,30 @@ export function applyB144C(game, controllerId, effect, bindings, notes, emit, ap
       const cols = (definitionFor(game, hit.card)?.colors || []).filter(c => COLN[c]);
       for (const c of cols) applyFx([{ kind: 'grant-keyword-each', scope: 'you', filter: 'creature', keyword: `protection from ${COLN[c]}`, expires: 'cleanup' }]);
       if (!cols.length) notes.push('The chosen permanent is colorless: nothing happens.');
+      return true;
+    }
+    case 'b144C-counters-on-created': {
+      const ids = [...(bindings.lastCreated || [])];
+      const n = Math.max(0, Number(effect.amount === 'X' ? bindings.X : effect.amount) || 0);
+      for (const id of ids) {
+        const hit = locateCardInGame(game, id);
+        if (!hit || hit.zone !== 'battlefield' || !n) continue;
+        hit.card.counters = hit.card.counters || {};
+        hit.card.counters[effect.counter] = Number(hit.card.counters[effect.counter] || 0) + n;
+        emit({ type: 'counter-added', sourceId: id, controllerId: hit.card.controllerId, counter: effect.counter, amount: n });
+      }
+      notes.push(`${n} ${effect.counter} counter${n === 1 ? '' : 's'} on each of ${ids.length} token${ids.length === 1 ? '' : 's'}.`);
+      return true;
+    }
+    case 'b144C-move-counter': {
+      const from = locateCardInGame(game, bindings[effect.fromBind]), to = locateCardInGame(game, bindings[effect.bind]);
+      if (!from || !to || from.zone !== 'battlefield' || to.zone !== 'battlefield' || from.card.instanceId === to.card.instanceId || !(Number(from.card.counters?.[effect.counter] || 0) > 0)) { notes.push('No counter is moved.'); return true; }
+      from.card.counters[effect.counter] -= 1;
+      if (!from.card.counters[effect.counter]) delete from.card.counters[effect.counter];
+      to.card.counters = to.card.counters || {};
+      to.card.counters[effect.counter] = Number(to.card.counters[effect.counter] || 0) + 1;
+      emit({ type: 'counter-added', sourceId: to.card.instanceId, controllerId: to.card.controllerId, counter: effect.counter, amount: 1 });
+      notes.push(`A ${effect.counter} counter moves from ${definitionFor(game, from.card)?.name} to ${definitionFor(game, to.card)?.name}.`);
       return true;
     }
     default: return false;

@@ -4,6 +4,7 @@ seedRandom(11);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard } from '../../src/engine/effects.js';
 import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
+import { typeBlockedB137B } from '../../src/engine/effects-b137B.js';
 import { castOptions } from '../../src/game/casting.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
@@ -152,6 +153,47 @@ section('Doctor Jane Foster');
     const onBf = t.P(0).deck.battlefield.some(c => c.instanceId === g.instanceId), inHand = t.P(0).deck.hand.some(c => c.instanceId === g.instanceId);
     check(gained ? 'life gained: it enters the battlefield, not the hand' : 'no life gained: it goes to hand', gained ? onBf && !inHand : inHand && !onBf && hand(t) === h0 + 1, `bf ${onBf} hand ${inHand}`);
   }
+}
+
+section('Tower of Coireall / Dawnglow Infusion / Snarl Song / Daghatar');
+{
+  const t = base(); const att = mk(t, 0, 'battlefield', SC('Runner', 'Creature — Elf', '', { p: 2, t: 2 }));
+  const r = comp("Target creature can't be blocked by Walls this turn.", 'Tower of Coireall');
+  check('Tower reads', r.supported && r.requirements.length === 1, JSON.stringify(r));
+  applyEffects(t.game, P0(t), r.effects, { sourceId: null, [r.requirements[0].bind]: att.instanceId });
+  const wall = mk(t, 1, 'battlefield', SC('Wall of Stone', 'Creature — Wall', '', { p: 0, t: 8 })), bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  check('a Wall cannot block it, a Bear can', !!typeBlockedB137B(att, t.game.cardDefinitions[wall.definitionId]) && !typeBlockedB137B(att, t.game.cardDefinitions[bear.definitionId]));
+}
+{
+  const txt = 'You gain X life if {G} was spent to cast this spell and X life if {W} was spent to cast this spell.';
+  const r = comp(txt, 'Dawnglow Infusion');
+  check('Dawnglow reads with one X', r.supported && r.requirements.length === 1 && r.requirements[0].bind === 'X', JSON.stringify(r.requirements));
+  for (const [spent, gain] of [[['G', 'W'], 8], [['G'], 4], [['W'], 4], [['R'], 0]]) {
+    const t = base(); const src = mk(t, 0, 'battlefield', SC('Dawnglow Infusion', 'Sorcery')); src.colorsSpent = spent;
+    applyEffects(t.game, P0(t), r.effects, { sourceId: src.instanceId, X: 4 });
+    check(`spent ${spent.join('')}: gain ${gain}`, t.P(0).life === 40 + gain, String(t.P(0).life));
+  }
+}
+{
+  const txt = 'Converge \u2014 Create two 0/0 green and blue Fractal creature tokens. Put X +1/+1 counters on each of them and you gain X life, where X is the number of colors of mana spent to cast this spell.';
+  const r = comp(txt, 'Snarl Song');
+  check('Snarl Song reads', r.supported && !r.unsupported.length, JSON.stringify(r));
+  const t = base(); const src = mk(t, 0, 'battlefield', SC('Snarl Song', 'Sorcery')); src.colorsSpent = ['G', 'U', 'W'];
+  const before = t.P(0).deck.battlefield.length;
+  applyEffects(t.game, P0(t), r.effects, { sourceId: src.instanceId });
+  const toks = t.P(0).deck.battlefield.filter(c => c.token);
+  check('two tokens, each with three counters; three life', toks.length === 2 && toks.every(c => Number(c.counters?.['+1/+1']) === 3) && t.P(0).life === 43, `${toks.length} ${JSON.stringify(toks.map(c => c.counters))} ${t.P(0).life}`);
+}
+{
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Big', 'Creature — Elf', '', { p: 2, t: 2 })), b = mk(t, 0, 'battlefield', SC('Small', 'Creature — Elf', '', { p: 1, t: 1 }));
+  a.counters = { '+1/+1': 2 };
+  const r = comp('Move a +1/+1 counter from target creature onto a second target creature.', 'Daghatar the Adamant');
+  check('Daghatar reads with two targets', r.supported && r.requirements.length === 2 && r.requirements[1].excludeBind === r.requirements[0].bind, JSON.stringify(r.requirements));
+  applyEffects(t.game, P0(t), r.effects, { sourceId: null, target0: a.instanceId, target1: b.instanceId });
+  check('one counter moved', a.counters['+1/+1'] === 1 && b.counters?.['+1/+1'] === 1, JSON.stringify([a.counters, b.counters]));
+  const c = mk(t, 0, 'battlefield', SC('Bare', 'Creature — Elf', '', { p: 1, t: 1 }));
+  applyEffects(t.game, P0(t), r.effects, { sourceId: null, target0: c.instanceId, target1: b.instanceId });
+  check('no counter on the first: nothing moves', b.counters['+1/+1'] === 1 && !c.counters?.['+1/+1']);
 }
 
 done();
