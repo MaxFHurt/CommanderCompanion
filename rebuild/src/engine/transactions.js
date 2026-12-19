@@ -7,6 +7,7 @@ import { advanceTurn, configurePhaseGates, cleanupEndCombatEffects } from './pha
 import { effectivePower, effectiveToughness } from './combat.js';
 import { applyEffects as applyGenericEffects, locateCardInGame, definitionFor, moveCard, snapshotGame, restoreGameSnapshot, clearCastState, refreshMutated } from './effects.js';
 import { queueTriggers } from './triggers.js';
+import { takeDrawReplaceB149A } from './effects-b149A.js';   // b149A
 import { FACE_DOWN_ID, faceDownDefinition } from './face-down.js';
 import { castPreparedCopy } from '../game/prepare.js';
 import { graveyardDestination } from './replacements.js';
@@ -963,6 +964,7 @@ export function createTransactionEngine(game) {
         card.zone = 'hand'; deck.hand.push(card);
         emit(game, { type: 'zone-change', sourceId: card.instanceId, definitionId: card.definitionId, from: 'graveyard', to: 'hand', controllerId: player.playerId, ownerId: card.ownerId });
       }
+      else if (action.type === 'draw' && takeDrawReplaceB149A(game, player.playerId, (fx, cid, src) => applyGenericEffects(game, cid, fx, { sourceId: src }))) { /* b149A: Words of Wilding … the draw was replaced */ }
       else if (action.type === 'draw') {
         const card = deck.remainingLibrary.shift();
         if (!card)

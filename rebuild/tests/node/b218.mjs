@@ -6,6 +6,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard, definitionFor } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { effectivePower, effectiveToughness, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
+import { commit } from '../../src/game/ops.js';
 import { withOverlay } from '../../src/engine/overlay.js';
 
 let uid = 0;
@@ -221,5 +222,100 @@ section('two-part damage and destroy sentences, earthbend twice');
   const t = base(); const v = mk(t, 1, 'battlefield', SC('Ox', 'Creature — Ox', '', { p: 1, t: 9 })); mk(t, 0, 'battlefield', SC('Sword', 'Artifact — Equipment')); mk(t, 0, 'battlefield', SC('Axe', 'Artifact — Equipment')); mk(t, 1, 'battlefield', SC('Their Sword', 'Artifact — Equipment'));
   const l1 = t.P(1).life; applyEffects(t.game, PID(t), r.effects, { sourceId: null, target0: v.instanceId });
   check('5 to the creature, 2 (my Equipment) to its controller', Number(v.damageMarked || v.damage || 0) === 5 && t.P(1).life === l1 - 2, `${l1} -> ${t.P(1).life}`);
+}
+section('Deadly Tempest, Within Range, Lightmine Field, Mythos of Nethroi');
+{
+  const r = comp('Destroy all creatures. Each player loses life equal to the number of creatures they controlled that were destroyed this way.', 'Deadly Tempest');
+  check('Deadly Tempest compiles', r.supported && !r.unsupported.length);
+  const t = base();
+  mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 0, 'battlefield', SC('Rock', 'Artifact'));
+  mk(t, 1, 'battlefield', SC('Ox', 'Creature — Ox', '', { p: 2, t: 2 })); mk(t, 1, 'battlefield', SC('Cow', 'Creature — Ox', '', { p: 2, t: 2 })); mk(t, 1, 'battlefield', SC('Phoenix', 'Creature — Phoenix', 'Indestructible', { p: 2, t: 2, keywords: ['Indestructible'] }));
+  const l0 = t.P(0).life, l1 = t.P(1).life;
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null });
+  check('everyone loses life for their own destroyed creatures; the indestructible one is not counted', t.P(0).life === l0 - 1 && t.P(1).life === l1 - 2 && bf(t, 1).length === 1 && bf(t, 0).length === 1, `${l0}->${t.P(0).life}, ${l1}->${t.P(1).life}`);
+}
+{
+  const r = comp('Each opponent loses life equal to the number of creatures attacking them.', 'Within Range');
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 1, t: 1 })), b = mk(t, 0, 'battlefield', SC('B', 'Creature — Bear', '', { p: 1, t: 1 })), pw = mk(t, 1, 'battlefield', SC('Jace', 'Planeswalker — Jace'));
+  t.game.combatState = { attackers: [{ instanceId: a.instanceId, playerId: PID(t), defenderId: PID(t, 1), targetId: null }, { instanceId: b.instanceId, playerId: PID(t), defenderId: PID(t, 1), targetId: pw.instanceId }] };
+  const l1 = t.P(1).life; applyEffects(t.game, PID(t), r.effects, { sourceId: null });
+  check('only the creature attacking the player counts, not the one attacking a planeswalker', t.P(1).life === l1 - 1 && t.P(0).life === 40, `${l1} -> ${t.P(1).life}`);
+}
+{
+  const r = comp('This enchantment deals damage to each of those creatures equal to the number of attacking creatures.', 'Lightmine Field');
+  const t = base(); const a = mk(t, 1, 'battlefield', SC('A', 'Creature — Ox', '', { p: 1, t: 5 })), b = mk(t, 1, 'battlefield', SC('B', 'Creature — Ox', '', { p: 1, t: 5 })), c = mk(t, 1, 'battlefield', SC('C', 'Creature — Ox', '', { p: 1, t: 5 })), idle = mk(t, 1, 'battlefield', SC('Idle', 'Creature — Ox', '', { p: 1, t: 5 }));
+  t.game.combatState = { attackers: [a, b, c].map(x => ({ instanceId: x.instanceId, playerId: PID(t, 1), defenderId: PID(t), targetId: null })) };
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null });
+  const dm = x => Number(x.damageMarked || x.damage || 0);
+  check('each of three attackers takes 3; a creature that did not attack takes none', [a, b, c].every(x => dm(x) === 3) && dm(idle) === 0);
+}
+{
+  const r = comp("Destroy target nonland permanent if it's a creature or if {G}{W} was spent to cast this spell.", 'Mythos of Nethroi');
+  check('Mythos compiles', r.supported && !r.unsupported.length);
+  const t = base(); const cr = mk(t, 1, 'battlefield', SC('Ox', 'Creature — Ox', '', { p: 1, t: 5 })), ar = mk(t, 1, 'battlefield', SC('Rock', 'Artifact'));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, target0: cr.instanceId });
+  check('a creature is destroyed with no mana spent', !bf(t, 1).includes(cr));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, target0: ar.instanceId });
+  check('an artifact is not destroyed without {G}{W}', bf(t, 1).includes(ar));
+  const sp = mk(t, 0, 'battlefield', SC('Mythos', 'Sorcery')); sp.colorCounts = { G: 1, W: 1 };
+  applyEffects(t.game, PID(t), r.effects, { sourceId: sp.instanceId, target0: ar.instanceId });
+  check('an artifact is destroyed when {G}{W} was spent to cast the spell', !bf(t, 1).includes(ar));
+  const t2 = base(); const ar2 = mk(t2, 1, 'battlefield', SC('Rock', 'Artifact')); const sp2 = mk(t2, 0, 'battlefield', SC('Mythos', 'Sorcery')); sp2.colorCounts = { G: 2 };
+  applyEffects(t2.game, PID(t2), r.effects, { sourceId: sp2.instanceId, target0: ar2.instanceId });
+  check('only {G} spent: the artifact stays', bf(t2, 1).includes(ar2));
+}
+section('Together as One, Study the Classics, Words of Wilding / Worship, Felhide Spiritbinder, Endless Evil');
+{
+  const r = comp('Target player draws X cards, Together as One deals X damage to any target, and you gain X life, where X is the number of colors of mana spent to cast this spell.', 'Together as One');
+  check('Together as One compiles with a player and an any-target', r.supported && r.requirements.length === 2 && r.requirements[0].kind === 'player' && r.requirements[1].scope === 'any target' && r.effects[0].kind === 'set-x');
+  check('a different split ("Together as One" naming another number) stays by hand', !comp('Target player draws two cards, Together as One deals X damage to any target, and you gain X life, where X is the number of colors of mana spent to cast this spell.').supported);
+}
+{
+  const r = comp('Put a +1/+1 counter on target creature, then double the number of +1/+1 counters on it. You gain life equal to the number of +1/+1 counters on that creature.', 'Study the Classics');
+  const t = base(); const b = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); b.counters = { '+1/+1': 2 };
+  const l0 = t.P(0).life; applyEffects(t.game, PID(t), r.effects, { sourceId: null, target0: b.instanceId });
+  check('2 counters + 1 = 3, doubled = 6, 6 life gained', b.counters['+1/+1'] === 6 && t.P(0).life === l0 + 6, JSON.stringify(b.counters) + ' ' + (t.P(0).life - l0));
+}
+{
+  const r = comp('The next time you would draw a card this turn, create a 2/2 green Bear creature token instead.', 'Words of Wilding');
+  check('Words of Wilding compiles', r.supported && !r.unsupported.length);
+  const t = base(); applyEffects(t.game, PID(t), r.effects, { sourceId: null });
+  const h0 = hand(t), lib = t.P(0).deck.remainingLibrary.length;
+  applyEffects(t.game, PID(t), comp('Draw two cards.').effects, { sourceId: null });
+  check('draw two: the first draw is a Bear token, the second draws a card', tokens(t).length === 1 && hand(t) === h0 + 1 && t.P(0).deck.remainingLibrary.length === lib - 1, `${tokens(t).length} ${h0}->${hand(t)}`);
+  applyEffects(t.game, PID(t), comp('Draw a card.').effects, { sourceId: null });
+  check('only the next draw is replaced', tokens(t).length === 1 && hand(t) === h0 + 2);
+  const t2 = base(); applyEffects(t2.game, PID(t2), r.effects, { sourceId: null }); const h2 = hand(t2);
+  commit(t2.game, { type: 'draw', playerId: PID(t2), label: 'draw step' });
+  check('the draw step / a turn-based draw is replaced too', tokens(t2).length === 1 && hand(t2) === h2);
+  const t3 = base(); applyEffects(t3.game, PID(t3), r.effects, { sourceId: null }); t3.game.turnNumber += 1; const h3 = hand(t3);
+  applyEffects(t3.game, PID(t3), comp('Draw a card.').effects, { sourceId: null });
+  check('"this turn": it is gone the next turn', tokens(t3).length === 0 && hand(t3) === h3 + 1);
+  const t4 = base(); applyEffects(t4.game, PID(t4), r.effects, { sourceId: null }); const h4 = t4.P(1).deck.hand.length;
+  applyEffects(t4.game, PID(t4, 1), comp('Draw a card.').effects, { sourceId: null });
+  check('only my draws: the opponent draws normally', tokens(t4).length === 0 && t4.P(1).deck.hand.length === h4 + 1);
+  const rw = comp('The next time you would draw a card this turn, you gain 5 life instead.', 'Words of Worship');
+  const t5 = base(); applyEffects(t5.game, PID(t5), rw.effects, { sourceId: null }); const l5 = t5.P(0).life; applyEffects(t5.game, PID(t5), comp('Draw a card.').effects, { sourceId: null });
+  check('Words of Worship: 5 life instead of the card', t5.P(0).life === l5 + 5);
+  for (const s of ['The next time you would draw a card this turn, each opponent discards a card instead.', 'The next time you would draw a card this turn, this enchantment deals 2 damage to any target instead.', 'The next time you would draw a card this turn, each player returns a permanent they control to its owner\'s hand instead.'])
+    check(`a replacement that needs a choice or target stays by hand: ${s.slice(55, 100)}`, !comp(s).supported);
+}
+{
+  const r = comp('You may pay {1}{R}. If you do, create a token that\'s a copy of another target creature, except it\'s an enchantment in addition to its other types. It gains haste. Exile it at the beginning of the next end step.', 'Felhide Spiritbinder');
+  check('Felhide compiles: may-pay first, then copy, haste, exile', r.supported && r.effects[0].kind === 'may-pay' && r.effects[0].skip === r.effects.length - 1 && r.requirements.length === 1);
+  const t = base(); const b = mk(t, 1, 'battlefield', LEG());
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, target0: b.instanceId, mayPaid: true });
+  const tok = tokens(t)[0];
+  check('with the payment: an Enchantment Creature copy with haste', tok && /Enchantment/.test(df(t, tok).typeLine) && /Creature/.test(df(t, tok).typeLine) && hasKeyword(tok, df(t, tok), 'Haste', t.game), tok && df(t, tok).typeLine);
+  endStep(t);
+  check('exiled at the end step', tokens(t).length === 0);
+}
+{
+  const r = comp('Create a token that\'s a copy of enchanted creature, except the token is 1/1.', 'Endless Evil');
+  check('Endless Evil compiles with no target', r.supported && r.requirements.length === 0);
+  const t = base(); const b = mk(t, 0, 'battlefield', LEG()); const aura = mk(t, 0, 'battlefield', SC('Endless Evil', 'Enchantment — Aura')); aura.attachedTo = b.instanceId;
+  applyEffects(t.game, PID(t), r.effects, { sourceId: aura.instanceId });
+  const tok = tokens(t)[0], d = tok && df(t, tok);
+  check('the copy of the enchanted creature is 1/1', tok && d.name === 'Bearlord' && effectivePower(tok, d, t.game) === 1 && effectiveToughness(tok, d, t.game) === 1);
 }
 done();

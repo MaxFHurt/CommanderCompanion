@@ -87,7 +87,7 @@ import { QUICK_B135B, compileB135B, wholeB135B, applyB135B, conditionHoldsB135B 
 import { QUICK_B134A, compileB134A, wholeB134A, applyB134A, amountB134A, conditionHoldsB134A } from './effects-b134A.js';   // b134A
 import { QUICK_B147B, compileB147B, wholeB147B, applyB147B } from './effects-b147B.js';   // b147B
 import { QUICK_B148A, compileB148A, wholeB148A, applyB148A } from './effects-b148A.js';   // b148A
-import { QUICK_B149A, compileB149A, wholeB149A, applyB149A } from './effects-b149A.js';   // b149A
+import { QUICK_B149A, compileB149A, wholeB149A, applyB149A, takeDrawReplaceB149A } from './effects-b149A.js';   // b149A
 import { QUICK_B146B, compileB146B, wholeB146B, applyB146B } from './effects-b146B.js';   // b146B
 import { QUICK_B145A, compileB145A, applyB145A, compileSeqB145A, conditionHoldsB145A } from './effects-b145A.js';   // b145A
 import { stripGraveyardReturnB146A, QUICK_B146A, compileB146A, applyB146A, compileSeqB146A } from './effects-b146A.js';   // b146A
@@ -1287,6 +1287,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
             notes.push(`${p.displayName} dredges ${cardName(game, dc)} (mills ${pick.n}) instead of drawing.`);
             continue;
           }
+          if (takeDrawReplaceB149A(game, p.playerId, (fx, cid, src) => applyEffectsUnsafe(game, cid || controllerId, fx, { sourceId: src }), notes)) continue;   // b149A: Words of Wilding … (the next draw this turn is replaced)
           const card = p.deck.remainingLibrary.shift();
           if (!card) {
             p.counters = p.counters || {};

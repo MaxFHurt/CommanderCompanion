@@ -34,6 +34,8 @@ function readRiders(text) {
     if ((m = p.match(new RegExp(`^(?:it|the token) has (${KWRX}(?:(?:, | and |, and )${KWRX})*)$`, 'i')))) {
       const l = kwList(m[1]); if (!kwOk(l)) return null; out.keywords.push(...l.map(kwCap));
     } else if (/^(?:it|the token) (?:isn'?t|is not) legendary$|^it'?s not legendary$/i.test(p)) out.nonlegendary = true;
+    else if ((m = p.match(/^it'?s an? (artifact|enchantment) in addition to its other types$/i))) out.addTypes.push(cap(m[1].toLowerCase()));
+    else if ((m = p.match(/^the token is (\d+)\/(\d+)$/i))) { out.power = m[1]; out.toughness = m[2]; }
     else if ((m = p.match(/^its name is ([A-Z][A-Za-z' -]*[A-Za-z])$/))) out.name = m[1];
     else if ((m = p.match(/^it enters with an additional \+1\/\+1 counter on it$/i))) out.counters += 1;
     else if ((m = p.match(new RegExp(`^(?:it'?s|the token is) an? (\\d+)\\/(\\d+) ((?:(?:white|blue|black|red|green) )*)([A-Z][a-z]+)((?: artifact| enchantment)*)( creature)?(?: with (${KWRX}(?:(?:, | and |, and )${KWRX})*))? in addition to its other (colors and )?types$`, 'i'))))
@@ -58,7 +60,7 @@ function rider3(out, m) {
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // One clause (compileSingleClauseRaw hook). reqCount numbers the binds of new requirements.
-export const QUICK_B149A = /^(?:destroy target artifact, target creature, target enchantment, and target land$|return up to two target instant and\/or sorcery cards from your graveyard to your hand$|for each opponent, (?:you )?create |draw a card for each creature you control with (?:toughness greater than its power|power greater than its toughness)$|you gain life equal to the number of \w+ on the battlefield plus the number of \w+ on the battlefield$|tap all lands target player controls and that player loses all unspent mana$|draw cards equal to the number of cards in target opponent's hand$|put a \+1\/\+1 counter on target creature you control, then it deals damage equal to its power to target |(?:it|this creature|[A-Z][\w' ,-]*?) deals \w+ damage to target [^,]+? and \w+ damage to (?:up to one )?target |destroy up to one target creature and target player mills \w+ cards?$|earthbend \w+, then earthbend \w+$|(?:it|this creature|[A-Z][\w' ,-]*?) deals \w+ damage to target creature and X damage to that creature's controller, where X is the number of \w+ you control$)/i;
+export const QUICK_B149A = /^(?:destroy target artifact, target creature, target enchantment, and target land$|return up to two target instant and\/or sorcery cards from your graveyard to your hand$|for each opponent, (?:you )?create |draw a card for each creature you control with (?:toughness greater than its power|power greater than its toughness)$|you gain life equal to the number of \w+ on the battlefield plus the number of \w+ on the battlefield$|tap all lands target player controls and that player loses all unspent mana$|draw cards equal to the number of cards in target opponent's hand$|put a \+1\/\+1 counter on target creature you control, then it deals damage equal to its power to target |(?:it|this creature|[A-Z][\w' ,-]*?) deals \w+ damage to target [^,]+? and \w+ damage to (?:up to one )?target |destroy up to one target creature and target player mills \w+ cards?$|each opponent loses life equal to the number of creatures attacking them$|(?:this \w+|[A-Z][\w' ,-]*?) deals damage to each of those creatures equal to the number of attacking creatures$|destroy target nonland permanent if it's a creature or if \{[WUBRG]\}\{[WUBRG]\} was spent to cast this spell$|earthbend \w+, then earthbend \w+$|(?:it|this creature|[A-Z][\w' ,-]*?) deals \w+ damage to target creature and X damage to that creature's controller, where X is the number of \w+ you control$)/i;
 
 const COMMA_B149A = /^(?:for each opponent, (?:you )?create |put a \+1\/\+1 counter on target creature you control, then it deals damage equal to its power to target |earthbend \w+, then earthbend \w+$|destroy up to one target creature and target player mills |(?:it|this creature|[A-Z][\w' ,-]*?) deals \w+ damage to target creature and X damage to that creature's controller, where X is )/i;
 const shift = (r, off) => {
@@ -79,6 +81,15 @@ function mergeTwo(compileFn, sourceName, reqCount, a, b) {
 export function compileB149A(c, reqCount = 0, sourceName = 'This card', compileFn = null) {
   const t = norm(c).replace(/\.$/, '');
   let m;
+  // --- Within Range: each opponent's own count of creatures attacking them
+  if (/^each opponent loses life equal to the number of creatures attacking them$/i.test(t)) return { effects: [{ kind: 'b149A-attackers-drain' }], requirements: [] };
+  // --- Lightmine Field: each creature that attacked takes damage equal to the number of attackers
+  if (/^(?:this \w+|[A-Z][\w' ,-]*?) deals damage to each of those creatures equal to the number of attacking creatures$/i.test(t)) return { effects: [{ kind: 'b149A-lightmine', sourceName }], requirements: [] };
+  // --- Mythos of Nethroi: a creature, or any nonland permanent when both colours were spent
+  if ((m = t.match(/^destroy target nonland permanent if it's a creature or if \{([WUBRG])\}\{([WUBRG])\} was spent to cast this spell$/i))) {
+    const a = m[1].toUpperCase(), b = m[2].toUpperCase(), need = a === b ? { [a]: 2 } : { [a]: 1, [b]: 1 };
+    return { effects: [{ kind: 'b149A-destroy-or-spent', bind: `target${reqCount}`, need }], requirements: [{ kind: 'target', bind: `target${reqCount}`, scope: 'target nonland permanent', label: 'target nonland permanent' }] };
+  }
   // --- Decimate: four separate targets, each destroyed (a missing one does not stop the others)
   if (/^destroy target artifact, target creature, target enchantment, and target land$/i.test(t)) {
     const kinds = ['artifact', 'creature', 'enchantment', 'land'];
@@ -152,14 +163,16 @@ export function wholeB149A(text, compileFn, sourceName = 'This card') {
   let m;
   if (!compileFn || !s) return null;
   // --- Token copies with riders
-  if ((m = s.match(new RegExp(`^create a token that's a copy of (target [^,.]+?|another target [^,.]+?), except (.+?)\\.?((?: it gains haste until end of turn\\.)?)((?: sacrifice it at the beginning of the next end step\\.?)?)${SORC}$`, 'i')))) {
-    const rid = readRiders(m[2].replace(/\.$/, ''));
+  if ((m = s.match(new RegExp(`^(?:you may pay ((?:\\{[^}]+\\})+)\\. if you do, )?create a token that's a copy of (target [^,.]+?|another target [^,.]+?|enchanted creature), except ((?:[^."]|"[^"]*")+?)\\.?((?: it gains haste(?: until end of turn)?\\.)?)((?: (?:sacrifice|exile) it at the beginning of the next end step\\.)?)${SORC}$`, 'i')))) {
+    const rid = readRiders(m[3]);
     if (!rid) return null;
-    const gainsHaste = !!m[3], afterSac = /sacrifice it/i.test(m[4] || '');
-    if (afterSac && rid.end) return null;
-    if (!rid.end && !rid.power && !rid.name && !rid.counters && !rid.colors && !rid.addColors.length && !rid.subtypes.length && rid.keywords.every(k => k === 'Haste') && !gainsHaste) return null;   // haste / not legendary alone: the older reading (Kiki-Jiki) stays
-    const base = compileFn(`Create a token that's a copy of ${m[1]}.`, { sourceName });
-    if (!ok(base) || base.effects.length !== 1 || base.effects[0].kind !== 'copy-token' || base.requirements.length !== 1 || base.requirements[0].kind !== 'target') return null;
+    const hasteWord = (m[4] || '').trim(), hasteForever = !!hasteWord && !/until end of turn/i.test(hasteWord), hasteTurn = !!hasteWord && !hasteForever;
+    const afterEnd = (m[5] || '').trim().match(/^(sacrifice|exile)/i)?.[1].toLowerCase() || null;
+    if (afterEnd && rid.end) return null;
+    if (hasteForever) rid.keywords.push('Haste');
+    if (!m[1] && !rid.end && !rid.power && !rid.name && !rid.counters && !rid.colors && !rid.addColors.length && !rid.subtypes.length && !rid.addTypes.length && rid.keywords.every(k => k === 'Haste') && !hasteTurn) return null;   // haste / not legendary alone: the older reading (Kiki-Jiki) stays
+    const base = compileFn(`Create a token that's a copy of ${m[2]}.`, { sourceName });
+    if (!ok(base) || base.effects.length !== 1 || base.effects[0].kind !== 'copy-token' || base.requirements.length > 1 || (base.requirements[0] && base.requirements[0].kind !== 'target')) return null;
     const copy = { ...base.effects[0] };
     const ex = {};
     if (rid.nonlegendary) ex.nonlegendary = true;
@@ -169,13 +182,42 @@ export function wholeB149A(text, compileFn, sourceName = 'This card') {
     if (rid.power != null || rid.keywords.length || rid.addTypes.length || rid.subtypes.length || rid.addColors.length || rid.colors)
       fx.push({ kind: 'animate', bind: '__lastMade', power: rid.power, toughness: rid.toughness, addTypes: rid.addTypes, subtypes: rid.subtypes, ...(rid.replaceSubtypes ? { replaceSubtypes: true } : {}), keywords: rid.keywords, colors: rid.colors, ...(rid.addColors.length ? { addColors: rid.addColors } : {}), expires: null });
     if (rid.name) fx.push({ kind: 'b149A-set-name', bind: '__lastMade', name: rid.name });
-    if (gainsHaste) fx.push({ kind: 'grant-keyword', bind: '__lastMade', keyword: 'haste', enabled: true, expires: 'cleanup' });
+    if (hasteTurn) fx.push({ kind: 'grant-keyword', bind: '__lastMade', keyword: 'haste', enabled: true, expires: 'cleanup' });
     if (rid.counters) fx.push({ kind: 'counter', bind: '__lastMade', counter: '+1/+1', amount: rid.counters });
-    const end = rid.end || (afterSac ? 'sacrifice' : null);
+    const end = rid.end || afterEnd;
     if (end) fx.push({ ...END_STEP, effects: [{ kind: end === 'sacrifice' ? 'sacrifice-ids' : 'exile-ids', fromBind: '__recent' }], requirements: [] });
+    if (m[1]) {
+      const pay = compileFn(`You may pay ${m[1]}. If you do, draw a card.`, { sourceName });
+      if (!ok(pay) || pay.effects.length !== 2 || pay.effects[0].kind !== 'may-pay' || pay.requirements.length) return null;
+      return { effects: [{ ...pay.effects[0], skip: fx.length }, ...fx], requirements: base.requirements, unsupported: [], supported: true };
+    }
     return { effects: fx, requirements: base.requirements, unsupported: [], supported: true };
   }
-
+  // --- Deadly Tempest
+  if (/^destroy all creatures\. each player loses life equal to the number of creatures they controlled that were destroyed this way\.?$/i.test(s))
+    return { effects: [{ kind: 'b149A-tempest' }], requirements: [], unsupported: [], supported: true };
+  // --- Together as One (Converge): X is the number of colours of mana spent
+  if ((m = s.match(/^(target player draws x cards), (.+?) deals x damage to (any target), and you gain x life, where x is the number of colors of mana spent to cast this spell\.?$/i))) {
+    const nm = m[2];
+    const a = compileFn('Target player draws X cards, where X is the number of colors of mana spent to cast this spell.', { sourceName });
+    const b = compileFn(`${nm} deals X damage to any target, where X is the number of colors of mana spent to cast this spell.`, { sourceName });
+    const c = compileFn('You gain X life, where X is the number of colors of mana spent to cast this spell.', { sourceName });
+    if (![a, b, c].every(ok) || a.effects.length !== 2 || b.effects.length !== 2 || c.effects.length !== 2 || a.requirements.length !== 1 || b.requirements.length !== 1 || c.requirements.length) return null;
+    const b2 = shift(b, 1);
+    return { effects: [...a.effects, b2.effects[1], c.effects[1]], requirements: [...a.requirements, ...b2.requirements], unsupported: [], supported: true };
+  }
+  // --- Study the Classics: the counters on that creature, counted after the doubling
+  if ((m = s.match(/^(put a \+1\/\+1 counter on target creature), then double the number of \+1\/\+1 counters on it\. you gain life equal to the number of \+1\/\+1 counters on that creature\.?$/i))) {
+    const r = compileFn(`${cap(m[1])}, then double the number of +1/+1 counters on it.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'counter' || r.effects[1].kind !== 'double-counter' || r.requirements.length !== 1) return null;
+    return { effects: [...r.effects, { kind: 'b149A-life-counters', bind: r.effects[0].bind, counter: '+1/+1' }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // --- Words of Wilding / Waste / Worship: the next draw this turn is replaced (a replacement with no choice or target in it)
+  if ((m = s.match(/^the next time you would draw a card this turn, (.+?) instead\.?$/i)) && !/\btarget\b/i.test(m[1])) {
+    const r = compileFn(`${cap(m[1])}.`, { sourceName });
+    if (!ok(r) || r.requirements.length || r.effects.some(e => /^(?:may-pay|unless-pays|condition|delay)$/.test(e.kind))) return null;
+    return { effects: [{ kind: 'b149A-draw-replace', effects: r.effects, sourceName }], requirements: [], unsupported: [], supported: true };
+  }
   // --- Clauses with a comma ("For each opponent, …", "…, then …", "…, where X is …") are cut apart before the clause readers see them: read here as the first sentence.
   if (!/"/.test(s) && (m = s.match(/^(.+?\.)(?: (.+))?$/)) && COMMA_B149A.test(m[1].replace(/\.$/, ''))) {
     const first = compileB149A(m[1], 0, sourceName, compileFn);
@@ -226,6 +268,59 @@ export function applyB149A(game, controllerId, effect, bindings, notes, emit, ru
     notes.push(`${p.displayName} loses all unspent mana.`);
     return true;
   }
+  if (effect.kind === 'b149A-attackers-drain') {
+    const at = (game.combatState?.attackers || []);
+    let any = 0;
+    for (const p of (game.players || []).filter(x => !x.eliminated && x.playerId !== controllerId)) {
+      const n = at.filter(a => a.defenderId === p.playerId && !a.targetId).length;
+      if (!n) continue;
+      bindings.__b149Ap = p.playerId; any += n;
+      run([{ kind: 'life', scope: 'you', amount: n, deltaSign: -1, forPlayerBind: '__b149Ap' }]);
+    }
+    if (!any) notes.push('No creature is attacking an opponent.');
+    return true;
+  }
+  if (effect.kind === 'b149A-lightmine') {
+    const at = (game.combatState?.attackers || []).map(a => a.instanceId);
+    const ids = at.filter(id => locateCardInGame(game, id)?.zone === 'battlefield');
+    const n = at.length;
+    for (const id of ids) { bindings.__b149Aone = id; run([{ kind: 'damage', amount: n, bind: '__b149Aone', sourceName: effect.sourceName }]); }
+    notes.push(`${ids.length} attacking creature${ids.length === 1 ? '' : 's'} take${ids.length === 1 ? 's' : ''} ${n} damage.`);
+    return true;
+  }
+  if (effect.kind === 'b149A-destroy-or-spent') {
+    const h = locateCardInGame(game, bindings[effect.bind]);
+    if (!h || h.zone !== 'battlefield') { notes.push('The target is no longer on the battlefield.'); return true; }
+    if (/\bCreature\b/.test(String(withOverlay(h.card, definitionFor(game, h.card))?.typeLine || ''))) run([{ kind: 'destroy', bind: effect.bind }]);
+    else run([{ kind: 'condition', test: 'b133C-spent', need: effect.need, iv: true, skip: 1 }, { kind: 'destroy', bind: effect.bind }]);
+    return true;
+  }
+  if (effect.kind === 'b149A-tempest') {
+    const rows = onBattlefield(game).filter(({ c }) => /\bCreature\b/.test(String(withOverlay(c, definitionFor(game, c))?.typeLine || '')));
+    bindings.__b149Aids = rows.map(r => r.c.instanceId);
+    run([{ kind: 'destroy-many', bind: '__b149Aids' }]);
+    const lost = new Map();
+    for (const { c, pid } of rows) if (locateCardInGame(game, c.instanceId)?.zone !== 'battlefield') lost.set(pid, (lost.get(pid) || 0) + 1);
+    for (const p of (game.players || []).filter(x => !x.eliminated)) {
+      const n = lost.get(p.playerId) || 0;
+      if (!n) continue;
+      bindings.__b149Ap = p.playerId;
+      run([{ kind: 'life', scope: 'you', amount: n, deltaSign: -1, forPlayerBind: '__b149Ap' }]);
+    }
+    return true;
+  }
+  if (effect.kind === 'b149A-life-counters') {
+    const h = locateCardInGame(game, bindings[effect.bind]);
+    const n = h && h.zone === 'battlefield' ? Number(h.card.counters?.[effect.counter] || 0) : 0;
+    if (n > 0) run([{ kind: 'life', scope: 'you', amount: n, deltaSign: 1 }]);
+    notes.push(`That creature has ${n} ${effect.counter} counter${n === 1 ? '' : 's'}.`);
+    return true;
+  }
+  if (effect.kind === 'b149A-draw-replace') {
+    game.drawReplacementsB149A = [...(game.drawReplacementsB149A || []), { playerId: controllerId, turn: game.turnNumber, effects: effect.effects, sourceId: bindings.sourceId || null, sourceName: effect.sourceName }];
+    notes.push('The next time you would draw a card this turn, something else happens instead.');
+    return true;
+  }
   if (effect.kind === 'b149A-set-name') {
     const h = locateCardInGame(game, bindings[effect.bind]);
     if (!h || h.zone !== 'battlefield') return true;
@@ -233,4 +328,17 @@ export function applyB149A(game, controllerId, effect, bindings, notes, emit, ru
     return true;
   }
   return false;
+}
+
+/** A draw replacement waiting for this player this turn (Words of Wilding …): used up, its effects run instead of the draw. Returns true when the draw was replaced. */
+export function takeDrawReplaceB149A(game, playerId, run, notes = []) {
+  const all = game.drawReplacementsB149A;
+  if (!all?.length) return false;
+  game.drawReplacementsB149A = all.filter(x => x.turn === game.turnNumber);   // last turn's are gone
+  const i = game.drawReplacementsB149A.findIndex(x => x.playerId === playerId);
+  if (i < 0) return false;
+  const [rep] = game.drawReplacementsB149A.splice(i, 1);
+  notes.push('The draw is replaced.');
+  run(rep.effects, rep.playerId, rep.sourceId);
+  return true;
 }
