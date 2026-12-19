@@ -79,6 +79,7 @@ import { wholeB141B, applyB141B } from './effects-b141B.js';   // b141B
 import { QUICK_B135A, compileB135A, wholeB135A, applyB135A, amountB135A, conditionHoldsB135A } from './effects-b135A.js';   // b135A
 import { QUICK_B135B, compileB135B, wholeB135B, applyB135B, conditionHoldsB135B } from './effects-b135B.js';   // b135B
 import { QUICK_B134A, compileB134A, wholeB134A, applyB134A, amountB134A, conditionHoldsB134A } from './effects-b134A.js';   // b134A
+import { QUICK_B145A, compileB145A, applyB145A } from './effects-b145A.js';   // b145A
 import { QUICK_B133C, compileB133C, wholeB133C, applyB133C, exceptHitB133C, conditionHoldsB133C } from './effects-b133C.js';   // b133C
 import { QUICK_B131C, compileB131C, rewriteB131C, wholeB131C, parseConditionB131C, conditionHoldsB131C, applyB131C } from './effects-b131C.js';   // b131C
 import { QUICK_B130C, compileB130C, compileSeqB130C, applyB130C, amountB130C } from './effects-b130C.js';   // b130C
@@ -1119,6 +1120,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b144B-') && applyB144B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b144B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b143B-') && applyB143B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b143B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b142B-') && applyB142B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b142B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b145A-') && applyB145A(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b145A
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -2678,6 +2680,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const xA9 = QUICK_B129A.test(c) ? compileB129A(c, requirements.length, sourceName, compileEffectText) : null; if (xA9) { effects.push(...xA9.effects); requirements.push(...xA9.requirements); return { effects, requirements, unsupported }; } }   // b129A
   { const x30 = QUICK_B130A.test(c) ? compileB130A(c, requirements.length, sourceName, compileEffectText) : null; if (x30) { effects.push(...x30.effects); requirements.push(...x30.requirements); return { effects, requirements, unsupported }; } }   // b130A
   { const xA8 = QUICK_B128A.test(c) ? compileB128A(c, requirements.length, sourceName, compileEffectText) : null; if (xA8) { effects.push(...xA8.effects); requirements.push(...xA8.requirements); return { effects, requirements, unsupported }; } }   // b128A
+  { const x45 = QUICK_B145A.test(c.replace(/\.$/, '')) ? compileB145A(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x45) { effects.push(...x45.effects); requirements.push(...x45.requirements); return { effects, requirements, unsupported }; } }   // b145A
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   { const n30 = QUICK_NUM_B130B.test(c) ? compileNumB130B(c, requirements.length) : null; if (n30) { effects.push(...n30.effects); requirements.push(...n30.requirements); return { effects, requirements, unsupported }; } }   // b130B: Expel the Interlopers
   { const x30 = QUICK_B130B.test(c) ? compileB130B(c) : null; if (x30) { effects.push(...x30.effects); requirements.push(...x30.requirements); return { effects, requirements, unsupported }; } }   // b130B
