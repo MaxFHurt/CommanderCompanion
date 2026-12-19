@@ -217,4 +217,45 @@ section('Scarab of the Unseen');
   applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: lnd.instanceId });
   check('both Auras go to their owners\' hands; the Equipment stays; the draw waits', inZone(t, 0, 'hand', a1) && inZone(t, 1, 'hand', a2) && onBf(t, eq) && onBf(t, lnd) && hand(t) === h0 + 1 && (t.game.delayedTriggers || []).length === 1, `${hand(t) - h0}`);
 }
+section('Memoricide / Counterbore / Deicide / Renewing Touch');
+{
+  const txt = "Choose a nonland card name. Search target player's graveyard, hand, and library for any number of cards with that name and exile them. Then that player shuffles.";
+  const r = comp(txt, 'Memoricide'); check('Memoricide reads (a name and a player are asked)', r.supported && r.requirements.map(q => q.kind).join() === 'text-choice,player', JSON.stringify(r.unsupported));
+  const t = base(); const bolt = () => SC('Lightning Bolt', 'Instant'); const g = mk(t, 1, 'graveyard', bolt()), h = mk(t, 1, 'hand', bolt()), l = mk(t, 1, 'library', bolt()), other = mk(t, 1, 'hand', SC('Shock', 'Instant')), mineBolt = mk(t, 0, 'hand', bolt());
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, b146Name: 'lightning bolt', player0: t.P(1).playerId });
+  check('all three Bolts of that player exiled; another card and my own Bolt stay', [g, h, l].every(c => inZone(t, 1, 'exile', c)) && inZone(t, 1, 'hand', other) && inZone(t, 0, 'hand', mineBolt));
+  const t2 = base(); const f = mk(t2, 1, 'hand', SC('Forest', 'Basic Land — Forest'));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, b146Name: 'Forest', player0: t2.P(1).playerId });
+  check('naming a land does nothing for a "nonland" name', inZone(t2, 1, 'hand', f));
+  const ro = comp("Choose a creature card name. Search target opponent's graveyard, hand, and library for any number of cards with that name and exile them. Then that player shuffles.", 'Infinite Obliteration');
+  check('Infinite Obliteration reads (opponent only)', ro.supported && ro.requirements[1].scope === 'opponent');
+  const t3 = base(); const bear = mk(t3, 1, 'hand', SC('Bear', 'Creature — Bear')), sorc = mk(t3, 1, 'hand', SC('Bear', 'Sorcery'));
+  applyEffects(t3.game, t3.P(0).playerId, ro.effects, { sourceId: null, b146Name: 'Bear', player0: t3.P(1).playerId });
+  check('creature-name version exiles only the creature card', inZone(t3, 1, 'exile', bear) && inZone(t3, 1, 'hand', sorc));
+}
+{
+  const r = comp("Counter target spell. Search its controller's graveyard, hand, and library for all cards with the same name as that spell and exile them. Then that player shuffles.", 'Counterbore'); check('Counterbore reads', r.supported, JSON.stringify(r.unsupported));
+  const t = base(); const spell = mk(t, 1, 'hand', SC('Lightning Bolt', 'Instant')); t.P(1).deck.hand.splice(t.P(1).deck.hand.indexOf(spell), 1);
+  const g = mk(t, 1, 'graveyard', SC('Lightning Bolt', 'Instant')), lib = mk(t, 1, 'library', SC('Lightning Bolt', 'Instant')), mine = mk(t, 0, 'graveyard', SC('Lightning Bolt', 'Instant'));
+  t.game.stack = [{ id: 's1', kind: 'spell', card: spell, controllerId: t.P(1).playerId }];
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, stack0: 's1' });
+  check('the countered spell itself is exiled too (it is a card with that name)', inZone(t, 1, 'exile', spell) && inZone(t, 1, 'exile', g) && inZone(t, 1, 'exile', lib) && inZone(t, 0, 'graveyard', mine));
+}
+{
+  const txt = "Exile target enchantment. If the exiled card is a God card, search its controller's graveyard, hand, and library for any number of cards with the same name as that card and exile them. Then that player shuffles.";
+  const r = comp(txt, 'Deicide'); check('Deicide reads', r.supported, JSON.stringify(r.unsupported));
+  for (const god of [true, false]) {
+    const t = base(); const e = mk(t, 1, 'battlefield', SC(god ? 'Heliod' : 'Pacifism', god ? 'Legendary Enchantment Creature — God' : 'Enchantment — Aura', '', god ? { p: 3, t: 3 } : {})); const copy = mk(t, 1, 'hand', SC(god ? 'Heliod' : 'Pacifism', god ? 'Legendary Enchantment Creature — God' : 'Enchantment — Aura'));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: e.instanceId });
+    check(god ? 'a God: the enchantment and the copy in hand are exiled' : 'not a God: only the target is exiled', inZone(t, 1, 'exile', e) && inZone(t, 1, 'exile', copy) === god && inZone(t, 1, 'hand', copy) === !god, `${inZone(t, 1, 'exile', copy)}`);
+  }
+}
+{
+  const r = comp('Shuffle any number of target creature cards from your graveyard into your library.', 'Renewing Touch'); check('Renewing Touch reads', r.supported && r.requirements[0].min === 0, JSON.stringify(r.unsupported));
+  const t = base(); const a = mk(t, 0, 'graveyard', SC('A', 'Creature — Bear')), b = mk(t, 0, 'graveyard', SC('B', 'Creature — Bear')), c = mk(t, 0, 'graveyard', SC('C', 'Creature — Bear')); const n0 = t.P(0).deck.remainingLibrary.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, graveMulti0: [a.instanceId, b.instanceId] });
+  check('the two chosen go into the library, the third stays', inZone(t, 0, 'remainingLibrary', a) && inZone(t, 0, 'remainingLibrary', b) && inZone(t, 0, 'graveyard', c) && t.P(0).deck.remainingLibrary.length === n0 + 2);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, graveMulti0: [] });
+  check('choosing none is fine', inZone(t, 0, 'graveyard', c));
+}
 done();

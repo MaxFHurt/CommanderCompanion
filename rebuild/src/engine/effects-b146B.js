@@ -119,6 +119,28 @@ export function wholeB146B(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || e.kind !== 'destroy' || !e.noRegen || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
     return { effects: [{ kind: 'b146B-note-equipment', bind: e.bind }, e, { kind: 'b146B-take-equipment' }], requirements: r.requirements, unsupported: [], supported: true };
   }
+  // --- Memoricide / Infinite Obliteration (and the other "choose a card name, search …, exile them" cards): every copy found is exiled ("any number" = all of them)
+  if ((m = s.match(/^(?:this spell can't be countered\. )?choose an? (nonland|creature) card name\. search target (player|opponent)'s graveyard, hand, and library for (?:any number of|all) cards with that name and exile them\. then that player shuffles\.?$/i))) {
+    return { effects: [{ kind: 'b146B-exile-named', nameBind: 'b146Name', playerBind: 'player0', only: m[1].toLowerCase() }],
+      requirements: [{ kind: 'text-choice', bind: 'b146Name', label: `Name a ${m[1].toLowerCase()} card` }, { kind: 'player', bind: 'player0', scope: m[2].toLowerCase() === 'opponent' ? 'opponent' : 'player', label: `Target ${m[2].toLowerCase()}` }], unsupported: [], supported: true };
+  }
+  // --- Counterbore
+  if (/^counter target spell\. search its controller's graveyard, hand, and library for all cards with the same name as that spell and exile them\. then that player shuffles\.?$/i.test(s)) {
+    const r = compileFn('Counter target spell.', { sourceName });
+    const e = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'counter-spell' || r.requirements.length !== 1 || r.requirements[0].kind !== 'stack-target') return null;
+    return { effects: [{ kind: 'b146B-note-spell', bind: e.bind }, e, { kind: 'b146B-exile-named', nameBind: 'b146Name', playerBind: 'b146Who' }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // --- Deicide: only a God card sets the search off; the cards searched belong to the exiled card's controller
+  if (/^exile target enchantment\. if the exiled card is a God card, search its controller's graveyard, hand, and library for any number of cards with the same name as that card and exile them\. then that player shuffles\.?$/i.test(s)) {
+    const r = compileFn('Exile target enchantment.', { sourceName });
+    const e = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'exile' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return { effects: [{ kind: 'b146B-note-permanent', bind: e.bind }, e, { kind: 'b146B-exile-named', nameBind: 'b146Name', playerBind: 'b146Who', needBind: 'b146God' }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // --- Renewing Touch
+  if (/^shuffle any number of target creature cards from your graveyard into your library\.?$/i.test(s))
+    return { effects: [{ kind: 'b146B-gy-shuffle-in', bind: 'graveMulti0' }], requirements: [{ kind: 'graveyard-multi', bind: 'graveMulti0', filter: 'creature', max: 99, min: 0, label: 'any number of creature cards in your graveyard' }], unsupported: [], supported: true };
   // --- Word of Undoing
   if ((m = s.match(/^return target creature and all (white) Auras you own attached to it to their owners' hands\.?$/i))) {
     const r = compileFn("Return target creature to its owner's hand.", { sourceName });
@@ -172,6 +194,39 @@ export function applyB146B(game, controllerId, effect, bindings, notes, emit) {
       for (const p of alive(game)) for (const c of p.deck?.battlefield || []) if (c.attachedTo === id && /\bAura\b/.test(tl(game, c))) ids.push(c.instanceId);
       for (const a of ids) moveCard(game, a, 'hand', { onEvent: emit });
       notes.push(`${ids.length} Aura${ids.length === 1 ? '' : 's'} return to their owners' hands.`);
+      return true;
+    }
+    case 'b146B-note-spell': {
+      const obj = (game.stack || []).find(x => x.id === bindings[effect.bind]);
+      bindings.b146Name = obj ? definitionFor(game, obj.card)?.name || null : null; bindings.b146Who = obj ? obj.controllerId : null;
+      return true;
+    }
+    case 'b146B-note-permanent': {
+      const hit = locateCardInGame(game, bindings[effect.bind]);
+      bindings.b146Name = hit ? definitionFor(game, hit.card)?.name || null : null;
+      bindings.b146Who = hit ? (hit.card.controllerId || hit.player?.playerId || null) : null;
+      bindings.b146God = !!hit && !hit.card.token && /\bGod\b/.test(tl(game, hit.card));
+      return true;
+    }
+    case 'b146B-exile-named': {
+      if (effect.needBind && !bindings[effect.needBind]) { notes.push('It is not a God card, so nothing is searched for.'); return true; }
+      const p = playerById(game, bindings[effect.playerBind]), name = String(bindings[effect.nameBind] || '').trim().toLowerCase();
+      if (!p || !name) { notes.push('No card name or no player: nothing is exiled.'); return true; }
+      const faces = d => [String(d?.name || ''), ...String(d?.name || '').split(' // ')].map(x => x.trim().toLowerCase());
+      const fits = c => { const d = definitionFor(game, c); if (!d || !faces(d).includes(name)) return false; return effect.only === 'nonland' ? !/\bLand\b/.test(String(d.typeLine || '')) : effect.only === 'creature' ? /\bCreature\b/.test(String(d.typeLine || '')) : true; };
+      let n = 0;
+      for (const z of ['graveyard', 'hand', 'remainingLibrary']) for (const c of [...(p.deck?.[z] || [])]) if (fits(c)) { moveCard(game, c.instanceId, 'exile', { onEvent: emit }); n++; }
+      const lib = p.deck.remainingLibrary; for (let j = lib.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [lib[j], lib[k]] = [lib[k], lib[j]]; }
+      notes.push(`${n} card${n === 1 ? '' : 's'} named ${bindings[effect.nameBind]} exiled from ${p.displayName}'s graveyard, hand and library. The library is shuffled.`);
+      return true;
+    }
+    case 'b146B-gy-shuffle-in': {
+      const me = playerById(game, controllerId);
+      const ids = [].concat(bindings[effect.bind] || []);
+      let n = 0;
+      for (const id of [...new Set(ids)]) { if (!(me?.deck?.graveyard || []).some(c => c.instanceId === id)) continue; moveCard(game, id, 'library', { onEvent: emit }); n++; }
+      if (me) { const lib = me.deck.remainingLibrary; for (let j = lib.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [lib[j], lib[k]] = [lib[k], lib[j]]; } }
+      notes.push(`${n} creature card${n === 1 ? '' : 's'} shuffled into the library.`);
       return true;
     }
     case 'b146B-return-event-card': {
