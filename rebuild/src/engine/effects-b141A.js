@@ -50,6 +50,13 @@ export function wholeB141A(text, compileFn, sourceName = 'This card') {
     const { other, ...rest } = e[2];
     return { ...r, effects: [e[0], e[1], { ...rest, exceptBind: e[0].bind }] };
   }
+  // Electric Seaweed: "until end of turn, whenever another creature dies, …" is the "this turn" watcher that skips the creature itself.
+  if ((m = s.match(/^until end of turn, whenever another creature dies, (this creature deals \d+ damage to each non-[a-z]+ creature)\.?$/i))) {
+    const r = compileFn(`Whenever another creature dies this turn, ${m[1]}.`, { sourceName });
+    const e = r?.effects || [], w = e[0];
+    if (!ok(r) || e.length !== 1 || w.kind !== 'b128C-watch' || !w.exceptSelf || w.ev !== 'dies' || w.effects.length !== 1 || w.effects[0].kind !== 'damage-each' || r.requirements.length) return null;
+    return r;
+  }
   // Frostweb Spider: the counter is put on it when combat ends (a delayed effect; it does nothing if the creature is gone).
   if ((m = s.match(/^put a \+1\/\+1 counter on (this creature|it) at end of combat\.?$/i)))
     return { effects: [{ kind: 'delay', when: { event: 'end-combat', whose: 'any' }, effects: [{ kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: 1, soft: true }], requirements: [] }], requirements: [], unsupported: [], supported: true };

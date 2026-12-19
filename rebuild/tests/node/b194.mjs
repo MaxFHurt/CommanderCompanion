@@ -176,4 +176,22 @@ section('Heat Stroke: every creature that blocked or was blocked this turn');
   applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null });
   check('blocks of an earlier turn do not count', t2.P(0).deck.battlefield.includes(a2));
 }
+
+section('Electric Seaweed: until end of turn, whenever ANOTHER creature dies, 1 damage to each non-Wall creature');
+{
+  const r = comp('Until end of turn, whenever another creature dies, this creature deals 1 damage to each non-Wall creature.', 'Electric Seaweed');
+  check('compiles to a watcher', r.supported && r.effects.length === 1 && r.effects[0].kind === 'b128C-watch' && r.effects[0].exceptSelf, JSON.stringify(r.effects));
+  const t = base();
+  const sw = mk(t, 0, 'battlefield', SC('Electric Seaweed', 'Creature — Plant Wall', '', { p: 2, t: 3 })), b1 = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 4 })), b2 = mk(t, 1, 'battlefield', SC('Bear2', 'Creature — Bear', '', { p: 2, t: 4 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: sw.instanceId });
+  check('the watcher waits', (t.game.delayedTriggers || []).length === 1);
+  const die = (id, ctrl) => queueTriggers(t.game, { type: 'dies', sourceId: id, controllerId: ctrl, typeLine: 'Creature — Bear', token: false });
+  die(sw.instanceId, t.P(0).playerId);
+  check('the Seaweed itself dying does not set it off', (t.game.pendingTriggers || []).length === 0);
+  die('some-other-creature', t.P(1).playerId);
+  const pend = (t.game.pendingTriggers || []).filter(x => x.compiled?.effects?.[0]?.kind === 'damage-each');
+  check('another creature dying does', pend.length === 1 && (t.game.delayedTriggers || []).length === 1, `${pend.length}`);
+  applyEffects(t.game, t.P(0).playerId, pend[0].compiled.effects, { ...triggerBindings(t.game, pend[0]) });
+  check('each non-Wall creature takes 1, the Wall does not', Number(b1.damageMarked || 0) === 1 && Number(b2.damageMarked || 0) === 1 && !Number(sw.damageMarked || 0), `${b1.damageMarked} ${b2.damageMarked} ${sw.damageMarked}`);
+}
 done();
