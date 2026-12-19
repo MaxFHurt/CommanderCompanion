@@ -1,0 +1,134 @@
+// Phase 14 batch 31 (agent B): popular by-hand cards in EDHREC order. All code here; effects.js has only hook lines.
+//  - Freelance Muscle ("it gets +X/+X until end of turn, where X is the greatest power and/or toughness among other creatures you control")
+//  - Generous Revival ("… to the battlefield with an additional +1/+1 counter on it")
+//  - Culmination of Studies (exile the top X; per land / blue / red card exiled)
+//  - Nissa's Revelation (scry 5, reveal the top card; a creature draws its power and gains its toughness)
+//  - Hog-Monkey Rampage (a +1/+1 counter if the creature you control has power 4 or greater, then they fight)
+//  - Scuttling Sentinel (counter, then that creature becomes a blue Crab and gains hexproof until end of turn)
+//  - Prophesied End (destroy; if it wasn't attacking, its controller draws a card)
+import { effectivePower, effectiveToughness } from './combat.js';
+import { definitionFor, locateCardInGame } from './effects.js';
+
+const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
+const playerOf = (game, id) => (game.players || []).find(p => p.playerId === id);
+
+export function wholeB141B(text, compileFn, sourceName = 'This card') {
+  const s = String(text || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ');
+  let m;
+  // Freelance Muscle: one number, the greatest of every power AND every toughness among the OTHER creatures you control.
+  if (/^(?:it|this creature) gets \+X\/\+X until end of turn, where X is the greatest power and\/or toughness among other creatures you control\.?$/i.test(s))
+    return { effects: [{ kind: 'b141B-greatest-pump' }], requirements: [], unsupported: [], supported: true };
+  // Generous Revival: the counter is put on the creature as it enters, so the ordinary "with a +1/+1 counter on it" reading is the same thing.
+  if (compileFn && (m = s.match(/^(return target creature card [^.]*? from your graveyard to the battlefield) with an additional (\+1\/\+1) counter on it\.?$/i))) {
+    const r = compileFn(`${m[1]} with a ${m[2]} counter on it.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'return-from-graveyard' || r.effects[1].kind !== 'counter' || r.effects[1].bind !== r.effects[0].bind || r.requirements.length !== 1) return null;
+    return r;
+  }
+  // Culmination of Studies: the cards that were really exiled are the ones counted.
+  if (compileFn && /^exile the top X cards of your library\. for each land card exiled this way, create a Treasure token\. for each blue card exiled this way, draw a card\. for each red card exiled this way, (?:this spell|[A-Z][\w'’ ,-]*?) deals 1 damage to each opponent\.?$/i.test(s)) {
+    const ex = compileFn('Exile the top X cards of your library.', { sourceName }), tr = compileFn('Create a Treasure token.', { sourceName }), dm = compileFn('This spell deals 1 damage to each opponent.', { sourceName });
+    if (!ok(ex) || ex.effects.length !== 1 || ex.effects[0].kind !== 'impulse' || ex.requirements.length !== 1 || !ok(tr) || tr.effects.length !== 1 || !ok(dm) || dm.effects.length !== 1 || dm.effects[0].kind !== 'damage-each') return null;
+    return { effects: [{ kind: 'b141B-culmination', exile: ex.effects[0], treasure: tr.effects[0], damage: dm.effects[0] }], requirements: ex.requirements, unsupported: [], supported: true };
+  }
+  // Nissa's Revelation: scry first (the player's own question), then the new top card is revealed (it stays on top).
+  if (compileFn && /^scry 5, then reveal the top card of your library\. if it'?s a creature card, you draw cards equal to its power and you gain life equal to its toughness\.?$/i.test(s)) {
+    const r = compileFn('Scry 5.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'scry') return null;
+    return { effects: [r.effects[0], { kind: 'b141B-reveal-top-creature' }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Hog-Monkey Rampage: the power is looked at before the fight; the counter only goes on the creature you control.
+  if (compileFn && /^choose target creature you control and target creature an opponent controls\. put a \+1\/\+1 counter on the creature you control if it has power 4 or greater\. then those creatures fight each other\.?$/i.test(s)) {
+    const r = compileFn('Choose target creature you control and target creature an opponent controls. Then those creatures fight each other.', { sourceName });
+    const fi = r?.effects?.findIndex(e => e.kind === 'fight');
+    if (!ok(r) || fi < 0 || r.requirements.length !== 2 || r.requirements[0].bind !== r.effects[fi].sourceBind || !/you control$/.test(r.requirements[0].scope)) return null;
+    return { effects: [...r.effects.slice(0, fi), { kind: 'b141B-counter-if-power', bind: r.effects[fi].sourceBind, min: 4 }, ...r.effects.slice(fi)], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Scuttling Sentinel: the colour changes to blue (a colour word before the type), the type is added; both until end of turn.
+  if (compileFn && /^put a \+1\/\+1 counter on another target creature you control\. until end of turn, that creature becomes a blue Crab in addition to its other types and gains hexproof\.?$/i.test(s)) {
+    const r = compileFn('Put a +1/+1 counter on another target creature you control. That creature gains hexproof until end of turn.', { sourceName });
+    const t = r?.requirements?.[0];
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'counter' || r.effects[1].kind !== 'grant-keyword' || r.requirements.length !== 1 || t.kind !== 'target' || !t.notSource || r.effects.some(e => e.bind !== t.bind)) return null;
+    return { effects: [r.effects[0],
+      { kind: 'animate', bind: t.bind, power: null, toughness: null, addTypes: [], subtypes: [], keywords: [], colors: ['U'], expires: 'cleanup', typeOnly: false, colorOnly: true },
+      { kind: 'animate', bind: t.bind, power: null, toughness: null, addTypes: [], subtypes: ['Crab'], keywords: [], colors: null, expires: 'cleanup', typeOnly: true, subtypeOnly: true },
+      r.effects[1]], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Prophesied End: whether it was attacking is read BEFORE it is destroyed; the draw is for its controller either way.
+  if (compileFn && /^destroy target creature\. if it wasn'?t attacking, its controller draws a card\.?$/i.test(s)) {
+    const r = compileFn('Destroy target creature.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'destroy' || r.requirements.length !== 1) return null;
+    return { effects: [{ kind: 'b141B-destroy-draw-unless-attacking', destroy: r.effects[0] }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  return null;
+}
+
+export function applyB141B(game, controllerId, effect, bindings, notes, emit, applyFx) {
+  switch (effect.kind) {
+    case 'b141B-greatest-pump': {
+      const src = bindings.sourceId ? locateCardInGame(game, bindings.sourceId) : null;
+      if (!src || src.zone !== 'battlefield') { notes.push('This creature is no longer on the battlefield.'); return true; }
+      const me = playerOf(game, src.card.controllerId || controllerId);
+      let x = 0;
+      for (const c of me?.deck?.battlefield || []) {
+        if (c.instanceId === src.card.instanceId) continue;
+        const d = definitionFor(game, c);
+        if (!/\bCreature\b/.test(d?.typeLine || '')) continue;
+        x = Math.max(x, effectivePower(c, d, game), effectiveToughness(c, d, game));
+      }
+      notes.push(`The greatest power or toughness among your other creatures is ${x}.`);
+      if (x > 0) notes.push(...applyFx([{ kind: 'pump', bind: 'sourceId', power: `+${x}`, toughness: `+${x}`, expires: 'cleanup' }]));
+      return true;
+    }
+    case 'b141B-culmination': {
+      const me = playerOf(game, controllerId), x = Math.max(0, Number(bindings.X ?? 0) || 0);
+      const ids = (me?.deck?.remainingLibrary || []).slice(0, x).map(c => c.instanceId);
+      notes.push(...applyFx([{ ...effect.exile, amount: x }]));
+      let lands = 0, blue = 0, red = 0;
+      for (const id of ids) {
+        const hit = locateCardInGame(game, id);
+        if (!hit || hit.zone !== 'exile') continue;
+        const d = definitionFor(game, hit.card), colors = d?.colors || [];
+        if (/\bLand\b/.test(d?.typeLine || '')) lands++;
+        if (colors.includes('U')) blue++;
+        if (colors.includes('R')) red++;
+      }
+      notes.push(`Exiled: ${lands} land card${lands === 1 ? '' : 's'}, ${blue} blue, ${red} red.`);
+      for (let i = 0; i < lands; i++) notes.push(...applyFx([effect.treasure]));
+      if (blue) notes.push(...applyFx([{ kind: 'draw', scope: 'you', amount: blue }]));
+      if (red) notes.push(...applyFx([{ ...effect.damage, amount: red }]));
+      return true;
+    }
+    case 'b141B-reveal-top-creature': {
+      const me = playerOf(game, controllerId), top = me?.deck?.remainingLibrary?.[0];
+      if (!top) { notes.push('Your library is empty: nothing is revealed.'); return true; }
+      const d = definitionFor(game, top);
+      notes.push(`${me.displayName} reveals ${d?.name || 'the top card'}.`);
+      if (!/\bCreature\b/.test(d?.typeLine || '')) { notes.push('It is not a creature card.'); return true; }
+      const power = Math.max(0, parseInt(d.power, 10) || 0), toughness = Math.max(0, parseInt(d.toughness, 10) || 0);
+      if (power) notes.push(...applyFx([{ kind: 'draw', scope: 'you', amount: power }]));
+      if (toughness) notes.push(...applyFx([{ kind: 'life', scope: 'you', amount: toughness, deltaSign: 1 }]));
+      return true;
+    }
+    case 'b141B-counter-if-power': {
+      const id = [].concat(bindings[effect.bind] || [])[0], hit = id ? locateCardInGame(game, id) : null;
+      if (!hit || hit.zone !== 'battlefield') { notes.push('The creature is gone: no counter.'); return true; }
+      const p = effectivePower(hit.card, definitionFor(game, hit.card), game);
+      if (p < effect.min) { notes.push(`Its power is ${p}: no counter.`); return true; }
+      notes.push(...applyFx([{ kind: 'counter', bind: effect.bind, counter: '+1/+1', amount: 1 }]));
+      return true;
+    }
+    case 'b141B-destroy-draw-unless-attacking': {
+      const id = [].concat(bindings[effect.destroy.bind] || [])[0], hit = id ? locateCardInGame(game, id) : null;
+      if (!hit || hit.zone !== 'battlefield') { notes.push('The target is gone, so nothing happens.'); return true; }
+      const owner = hit.card.controllerId || hit.player?.playerId;
+      const attacking = !!(hit.card.attacking || (game.combatState?.attackers || []).some(a => a.instanceId === id));
+      notes.push(...applyFx([effect.destroy]));
+      if (attacking) { notes.push('It was attacking: no card is drawn.'); return true; }
+      bindings.__b141Bp = owner;
+      notes.push(...applyFx([{ kind: 'draw', scope: 'you', amount: 1, bind: '__b141Bp' }]));
+      delete bindings.__b141Bp;
+      return true;
+    }
+    default: return false;
+  }
+}
