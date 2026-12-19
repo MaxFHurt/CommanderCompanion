@@ -5,6 +5,7 @@
 //  - Nissa's Revelation (scry 5, reveal the top card; a creature draws its power and gains its toughness)
 //  - Hog-Monkey Rampage (a +1/+1 counter if the creature you control has power 4 or greater, then they fight)
 //  - Scuttling Sentinel (counter, then that creature becomes a blue Crab and gains hexproof until end of turn)
+//  - U.S.S. Stargazer ("Create a tapped and attacking 4/3 … token"), Lithomantic Barrage (5 damage instead if the target is white and/or blue)
 //  - Prophesied End (destroy; if it wasn't attacking, its controller draws a card)
 import { effectivePower, effectiveToughness } from './combat.js';
 import { definitionFor, locateCardInGame } from './effects.js';
@@ -58,6 +59,19 @@ export function wholeB141B(text, compileFn, sourceName = 'This card') {
     const r = compileFn('Destroy target creature.', { sourceName });
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'destroy' || r.requirements.length !== 1) return null;
     return { effects: [{ kind: 'b141B-destroy-draw-unless-attacking', destroy: r.effects[0] }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // U.S.S. Stargazer: "Create a tapped and attacking 4/3 … token with flying." is the ordinary "… that's tapped and attacking" reading.
+  if (compileFn && (m = s.match(/^(create an? )tapped and attacking (\d+\/\d+ [^.]*? token)( with [a-z, ]+)?\.( exile that token at end of combat\.?)?$/i))) {
+    const r = compileFn(`${m[1]}${m[2]}${m[3] || ''} that's tapped and attacking.${m[4] || ''}`, { sourceName });
+    if (!ok(r) || r.effects[0].kind !== 'create-token' || !r.effects[0].attacking || !r.effects[0].tapped || r.effects[0].amount !== 1 || r.unsupported.length) return null;
+    return r;
+  }
+  // Lithomantic Barrage: the bigger number is used when the target is one of the named colours (a colourless planeswalker never is).
+  if (compileFn && (m = s.match(/^(?:this spell can'?t be countered\. )?(?:this spell|[A-Z][\w'’ ,-]*?) deals (\d+) damage to (target creature(?: or planeswalker)?)\. it deals (\d+) damage instead if that target is (white|blue|black|red|green)(?: (?:and\/or|or) (white|blue|black|red|green))?\.?$/i))) {
+    const r = compileFn(`This spell deals ${m[1]} damage to ${m[2]}.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'damage' || r.requirements.length !== 1) return null;
+    const L = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+    return { effects: [{ kind: 'b141B-damage-if-colour', damage: r.effects[0], big: Number(m[3]), colors: [L[m[4].toLowerCase()], ...(m[5] ? [L[m[5].toLowerCase()]] : [])] }], requirements: r.requirements, unsupported: [], supported: true };
   }
   return null;
 }
@@ -127,6 +141,14 @@ export function applyB141B(game, controllerId, effect, bindings, notes, emit, ap
       bindings.__b141Bp = owner;
       notes.push(...applyFx([{ kind: 'draw', scope: 'you', amount: 1, bind: '__b141Bp' }]));
       delete bindings.__b141Bp;
+      return true;
+    }
+    case 'b141B-damage-if-colour': {
+      const id = [].concat(bindings[effect.damage.bind] || [])[0], hit = id ? locateCardInGame(game, id) : null;
+      if (!hit || hit.zone !== 'battlefield') { notes.push('The target is gone, so no damage is dealt.'); return true; }
+      const cols = definitionFor(game, hit.card)?.colors || [];
+      const big = effect.colors.some(c => cols.includes(c));
+      notes.push(...applyFx([{ ...effect.damage, amount: big ? effect.big : effect.damage.amount }]));
       return true;
     }
     default: return false;

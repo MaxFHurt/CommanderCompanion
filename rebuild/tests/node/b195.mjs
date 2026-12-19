@@ -151,4 +151,22 @@ section("Patrician's Scorn: free only after another white spell this turn");
   check('the sentence is not left as an unread effect', !(an.gaps || []).some(g => /cast this spell/.test(JSON.stringify(g))), JSON.stringify(an.gaps));
 }
 
+section('Lithomantic Barrage: 5 damage instead if the target is white and/or blue');
+{
+  const w = 'Lithomantic Barrage deals 1 damage to target creature or planeswalker. It deals 5 damage instead if that target is white and/or blue.';
+  check('reads', comp(w, 'Lithomantic Barrage').supported);
+  for (const [colors, want, label] of [[['W'], 5, 'white'], [['U'], 5, 'blue'], [['W', 'U'], 5, 'white and blue'], [['R'], 1, 'red'], [[], 1, 'colourless']]) {
+    const t = base(); const v = mk(t, 1, 'battlefield', SC('Target', 'Creature — Test', '', { p: 1, t: 9, colors })); 
+    run(t, w, { target0: v.instanceId }, 'Lithomantic Barrage');
+    check(`${label} target takes ${want}`, v.damageMarked === want, String(v.damageMarked));
+  }
+}
+
+section('U.S.S. Stargazer: a tapped and attacking token, exiled at end of combat');
+{
+  const w = 'Create a tapped and attacking 4/3 colorless Spacecraft Illusion artifact creature token with flying. Exile that token at end of combat.';
+  const r = comp(w); check('reads', r.supported && r.effects[0].tapped && r.effects[0].attacking && r.effects.some(e => e.kind === 'delay'), JSON.stringify(r.unsupported));
+  check('a plural wording still stays by hand', !comp('Create two tapped and attacking 4/3 colorless Illusion creature tokens with flying.').supported);
+}
+
 done();
