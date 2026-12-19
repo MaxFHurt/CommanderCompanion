@@ -116,6 +116,18 @@ export function wholeB143B(text, compileFn, sourceName = 'This card') {
     return { effects: [{ kind: 'b143B-bounce-unless-remove', bind: 'payB143B', counter: m[3].toLowerCase(), amount: n }], requirements: [
       { kind: 'yes-no', bind: 'payB143B', label: `Remove ${n} ${m[3].toLowerCase()} counter${n === 1 ? '' : 's'} from this permanent? (If not, it returns to its owner's hand.)` }], unsupported: [], supported: true };
   }
+  // --- Dissatisfied Customer: "Roll a six-sided die. If the result is 3 or less, you lose that much life."
+  if ((m = s.match(/^(roll an? (?:four|six|eight|ten|twelve|twenty)-sided die)\. if the result is (\d+) or (less|higher|greater), you (lose|gain) that much life\.?$/i))) {
+    const roll = compileFn(m[1] + '.', { sourceName });
+    if (!ok(roll) || roll.effects.length !== 1 || roll.effects[0].kind !== 'roll-die' || roll.requirements.length) return null;
+    return { effects: [roll.effects[0], { kind: 'condition', test: 'b143B-die-vs', n: Number(m[2]), low: /less/i.test(m[3]), skip: 1 }, { kind: 'life', scope: 'you', amount: { kind: 'binding', bind: 'dieResult' }, deltaSign: /lose/i.test(m[4]) ? -1 : 1 }], requirements: [], unsupported: [], supported: true };
+  }
+  // --- Induce Paranoia: the countered spell's controller mills its mana value if {B} was spent
+  if ((m = s.match(/^counter target spell\. if \{([WUBRG])\} was spent to cast this spell, that spell'?s controller mills x cards, where x is (?:that|the) spell'?s mana value\.?$/i))) {
+    const c = compileFn('Counter target spell.', { sourceName });
+    if (!ok(c) || c.effects.length !== 1 || c.effects[0].kind !== 'counter-spell' || c.requirements.length !== 1) return null;
+    return { effects: [{ kind: 'b143B-remember-spell', bind: c.effects[0].bind }, c.effects[0], { kind: 'condition', test: 'b49-color-spent', color: m[1].toUpperCase(), skip: 1 }, { kind: 'b143B-mill-remembered' }], requirements: c.requirements, unsupported: [], supported: true };
+  }
   return null;
 }
 
@@ -135,6 +147,7 @@ export function conditionHoldsB143B(game, controllerId, effect, bindings) {
       const me = alive(game).find(x => x.playerId === controllerId);
       return (me?.deck?.battlefield || []).some(c => (c.controllerId || controllerId) === controllerId && isCreature(game, c) && (definitionFor(game, c)?.colors || []).some(k => cols.includes(k)));
     }
+    case 'b143B-die-vs': return effect.low ? Number(bindings.dieResult) <= effect.n : Number(bindings.dieResult) >= effect.n;
     default: return undefined;
   }
 }
@@ -189,6 +202,25 @@ export function applyB143B(game, controllerId, effect, bindings, notes, emit) {
       }
       moveCard(game, hit.card.instanceId, 'hand', { onEvent: emit });
       notes.push(`${nm(hit.card)} returns to its owner's hand.`);
+      return true;
+    }
+    case 'b143B-remember-spell': {   // before the counter: who controls the spell and what its mana value is
+      const obj = (game.stack || []).find(x => x.id === bindings[effect.bind]);
+      bindings.spellControllerB143B = obj?.controllerId || null;
+      bindings.spellValueB143B = Number(definitionFor(game, obj?.card)?.manaValue ?? definitionFor(game, obj?.card)?.cmc ?? 0);
+      return true;
+    }
+    case 'b143B-mill-remembered': {
+      const p = alive(game).find(x => x.playerId === bindings.spellControllerB143B), n = Number(bindings.spellValueB143B || 0);
+      if (!p || n <= 0) { notes.push('Nothing is milled.'); return true; }
+      let moved = 0;
+      for (let i = 0; i < n; i++) {   // the same steps as the ordinary mill
+        const c = p.deck.remainingLibrary.shift();
+        if (!c) break;
+        c.zone = 'graveyard'; p.deck.graveyard.push(c); moved++;
+        emit({ type: 'mill', playerId: p.playerId, sourceId: c.instanceId, definitionId: c.definitionId, amount: 1 });
+      }
+      notes.push(`${p.displayName || 'That player'} mills ${moved} card${moved === 1 ? '' : 's'}.`);
       return true;
     }
     default: return false;

@@ -202,4 +202,43 @@ section('Magmatic Sprinter: return unless you remove two oil counters');
     check('no answer given: returns', !bf(t, 0).includes(c)); }
 }
 
+section('Dissatisfied Customer: lose life equal to a low die result');
+{
+  const r = comp('Roll a six-sided die. If the result is 3 or less, you lose that much life.', 'Dissatisfied Customer');
+  check('compiles (roll, condition, life)', r.supported && r.effects.length === 3 && r.effects[0].kind === 'roll-die', JSON.stringify(r.effects));
+  for (const [roll, lose] of [[1, 1], [3, 3], [4, 0], [6, 0]]) {
+    const t = base(); const l0 = t.P(0).life;
+    applyEffects(t.game, t.P(0).playerId, r.effects.slice(1), { sourceId: null, dieResult: roll });
+    check(`a ${roll}: loses ${lose}`, t.P(0).life === l0 - lose, `${l0} -> ${t.P(0).life}`);
+  }
+  const t = base(); const l0 = t.P(0).life, o0 = t.P(1).life; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('the real roll: only ever lose 0-3, and the opponent is untouched', l0 - t.P(0).life >= 0 && l0 - t.P(0).life <= 3 && t.P(1).life === o0);
+}
+
+section('Induce Paranoia: the countered spell\'s controller mills its mana value if {B} was spent');
+{
+  const r = comp("Counter target spell. If {B} was spent to cast this spell, that spell's controller mills X cards, where X is the spell's mana value.", 'Induce Paranoia');
+  check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  for (const [spent, mills] of [[['B'], true], [['U'], false]]) {
+    const t = base(); const me = mk(t, 0, 'hand', SC('Induce Paranoia', 'Instant', '')); me.colorsSpent = spent;
+    const sp = mk(t, 1, 'hand', SC('Big Spell', 'Sorcery', '')); sp.zone = 'stack'; definitionFor(t.game, sp).manaValue = 3;
+    const o = { id: `stk${++uid}`, kind: 'spell', card: sp, controllerId: t.P(1).playerId, label: 'Big Spell' };
+    t.game.stack = [o];
+    const mine0 = t.P(0).deck.graveyard.length, theirs0 = t.P(1).deck.graveyard.length;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me.instanceId, stack0: o.id });
+    check(`{${spent}} spent: spell countered`, t.game.stack.length === 0);
+    check(`{${spent}} spent: its controller ${mills ? 'mills 3' : 'mills nothing'}`, t.P(1).deck.graveyard.length - theirs0 - 1 === (mills ? 3 : 0), `${theirs0} -> ${t.P(1).deck.graveyard.length}`);
+    check('the caster mills nothing', t.P(0).deck.graveyard.length === mine0);
+  }
+}
+
+section('Custodi Soulcaller: X is the number of players you attacked this combat');
+{
+  const t = base(); const cs = mk(t, 0, 'battlefield', SC('Custodi Soulcaller', 'Creature — Human Cleric', '', { p: 2, t: 2 }));
+  const r = comp('Return target creature card with mana value X or less from your graveyard to the battlefield, where X is the number of players you attacked this combat.', 'Custodi Soulcaller');
+  check('the target is limited by the counted X', r.supported && r.requirements.some(q => q.kind === 'graveyard-target' && q.xExpr), JSON.stringify(r.requirements));
+  check('Custodi Soulcaller is fully automatic', auto('Custodi Soulcaller', 'Creature — Human Cleric', 'Whenever this creature attacks, return target creature card with mana value X or less from your graveyard to the battlefield, where X is the number of players you attacked this combat.', { p: 2, t: 2 }));
+  check('another trigger with a different X still stays by hand', !auto('Foo', 'Creature — Human', 'Whenever this creature attacks, return target creature card with mana value X or less from your graveyard to the battlefield, where X is the number of lands you control.', { p: 2, t: 2 }));
+}
+
 done();
