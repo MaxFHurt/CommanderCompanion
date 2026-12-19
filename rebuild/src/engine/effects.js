@@ -4110,6 +4110,24 @@ export function compileEffectText(text, opts = {}) {
       || (/\btarget\b/i.test(String(text)) && /\bcounters on (?:it|that creature)\b/i.test(String(text)) && !/\b(?:this|that) (?:creature|permanent) (?:you control )?(?:deals|gets|has)\b/i.test(String(text)) && !/\bdeals? damage equal to the number of [^.]*counters on it\b/i.test(String(text))
         && JSON.stringify(hit.effects || []).includes('"kind":"b101-source-counters"') && /"it":true|"that":true/.test(JSON.stringify(hit.effects || [])) && (hit.requirements || []).some(r => r.kind === 'target'))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 37 review: (1) "that player discards a card" in a trigger asked the CONTROLLER to pick from their own hand while the discard
+    // happened for the event player (the pick was not in their hand): the pick now belongs to the discarding player. (2) "Target player …
+    // unless that player pays {N}" bound the payer to eventPlayer, which a spell has none of, so nobody was asked: the payer is the target player.
+    if (COMPILE_DEPTH === 0 && hit.supported) {
+      const reqs = hit.requirements || [];
+      let changed = false;
+      const fixedReqs = reqs.map(r => {
+        const e = (hit.effects || []).find(x => x.kind === 'discard' && x.forPlayerBind && x.cardsBind === r.bind);
+        if (e && r.kind === 'discard-cards' && !r.playerBind && (r.scope || 'you') === 'you') { changed = true; return { ...r, playerBind: e.forPlayerBind }; }
+        return r;
+      });
+      const players = reqs.filter(r => r.kind === 'player');
+      const fixedFx = (hit.effects || []).map(e => {
+        if (e.kind === 'unless-pays' && e.payerBind === 'eventPlayer' && players.length === 1 && /\btarget (?:player|opponent)\b[^.]*\bunless (?:that player|they) pays?\b/i.test(String(text))) { changed = true; return { ...e, payerBind: players[0].bind }; }
+        return e;
+      });
+      if (changed) hit = { ...hit, effects: fixedFx, requirements: fixedReqs };
+    }
     // batches 32-36 review: "exile all cards from your hand face down. If you do, put all OTHER cards you own exiled with this artifact into
     // your hand" (Moonring Mirror) returned the cards it had just exiled too: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && /\ball other cards you own exiled with\b/i.test(String(text)))
