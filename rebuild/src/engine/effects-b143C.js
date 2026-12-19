@@ -84,6 +84,17 @@ export function wholeB143C(text, compileFn, sourceName = 'This card') {
   // Guardian of the Ages: a defender loses defender for good and gains trample.
   if (/^if this creature has defender, it loses defender and gains trample\.?$/i.test(s))
     return { effects: [{ kind: 'condition', test: 'b143C-source-defender', iv: true, skip: 1 }, { kind: 'b143C-lose-defender-gain-trample' }], requirements: [], unsupported: [], supported: true };
+  // Rafter Demon / Rix Maadi Reveler: "if its / this creature's spectacle cost was paid" (the cast mode it entered with).
+  if ((m = s.match(/^if (?:its|this creature'?s) spectacle cost was paid, (each opponent discards a card)\.?$/i))) {
+    const r = compileFn(`${m[1][0].toUpperCase()}${m[1].slice(1)}.`, { sourceName });
+    if (!ok(r) || r.requirements.length > 1) return null;
+    return { effects: [{ kind: 'condition', test: 'b143C-cast-mode', mode: 'spectacle', iv: true, skip: r.effects.length }, ...r.effects], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  if ((m = s.match(/^discard a card, then draw a card\. if this creature'?s spectacle cost was paid, instead discard your hand, then draw three cards\.?$/i))) {
+    const a = compileFn('Discard a card, then draw a card.', { sourceName }), b = compileFn('Discard your hand, then draw three cards.', { sourceName });
+    if (!ok(a) || !ok(b) || a.effects.length !== 2 || b.effects.length !== 2 || a.requirements.length !== 1 || b.requirements.length) return null;
+    return { effects: [{ kind: 'condition', test: 'b143C-cast-mode', mode: 'spectacle', negate: true, skip: 2 }, ...a.effects, { kind: 'condition', test: 'b143C-cast-mode', mode: 'spectacle', skip: 2 }, ...b.effects], requirements: a.requirements, unsupported: [], supported: true };
+  }
   // Celestial Kirin: every permanent whose mana value equals the cast spell's (X counted while it is on the stack).
   if (/^destroy all permanents with that spell'?s mana value\.?$/i.test(s))
     return { effects: [{ kind: 'b143C-destroy-event-mv' }], requirements: [], unsupported: [], supported: true };
@@ -92,6 +103,7 @@ export function wholeB143C(text, compileFn, sourceName = 'This card') {
 
 export function conditionHoldsB143C(game, controllerId, effect, bindings) {
   if (effect.test === 'b143C-control-any') return effect.parts.some(p => conditionHolds(game, controllerId, p, bindings));
+  if (effect.test === 'b143C-cast-mode') return locateCardInGame(game, bindings.sourceId)?.card?.castModeB143C === effect.mode;
   if (effect.test === 'b143C-source-defender') { const me = locateCardInGame(game, bindings.sourceId); return !!me && me.zone === 'battlefield' && cardHasKeyword(me.card, withOverlay(me.card, definitionFor(game, me.card)), 'defender', game); }
   if (effect.test === 'b143C-greater-power') {
     const ev = locateCardInGame(game, bindings.eventCard), me = locateCardInGame(game, bindings.sourceId);

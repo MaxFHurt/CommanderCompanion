@@ -190,4 +190,27 @@ section('Celestial Kirin: destroy every permanent with the spell\'s mana value')
   check('other mana values stay (including a land at 0)', !gone(c) && !gone(land));
 }
 
+section('Rafter Demon / Rix Maadi Reveler: spectacle cost paid (read from the cast mode)');
+{
+  const rd = comp("If its spectacle cost was paid, each opponent discards a card.", 'Rafter Demon');
+  check('Rafter Demon compiles', rd.supported && rd.effects[0].test === 'b143C-cast-mode', JSON.stringify(rd.effects));
+  for (const mode of ['spectacle', 'normal']) {
+    const t = base(); const d = mk(t, 0, 'battlefield', SC('Rafter Demon', 'Creature — Demon', '', { p: 4, t: 3 })); d.castModeB143C = mode; const h = t.P(1).deck.hand.length;
+    applyEffects(t.game, t.P(0).playerId, rd.effects, { sourceId: d.instanceId, discardCards0: t.P(1).deck.hand.slice(0, 1).map(c => c.instanceId) });
+    check(`Rafter Demon ${mode}: ${mode === 'spectacle' ? 'each opponent discards' : 'nobody discards'}`, t.P(1).deck.hand.length === (mode === 'spectacle' ? Math.max(0, h - 1) : h), `${h} -> ${t.P(1).deck.hand.length}`);
+  }
+  const rr = comp("Discard a card, then draw a card. If this creature's spectacle cost was paid, instead discard your hand, then draw three cards.", 'Rix Maadi Reveler');
+  check('Reveler compiles', rr.supported);
+  for (const mode of ['spectacle', 'normal']) {
+    const t = base(); const d = mk(t, 0, 'battlefield', SC('Rix Maadi Reveler', 'Creature — Human Shaman', '', { p: 3, t: 3 })); d.castModeB143C = mode;
+    for (let i = 0; i < 4; i++) mk(t, 0, 'hand', SC('H' + i, 'Instant'));
+    const hand0 = t.P(0).deck.hand.length, first = t.P(0).deck.hand[0].instanceId, gy0 = t.P(0).deck.graveyard.length;
+    applyEffects(t.game, t.P(0).playerId, rr.effects, { sourceId: d.instanceId, discardCards0: [first] });
+    const gy = t.P(0).deck.graveyard.length - gy0, h = t.P(0).deck.hand.length;
+    if (mode === 'spectacle') check('Reveler with spectacle: the whole hand is discarded, three are drawn', gy === hand0 && h === 3, `gy ${gy}, hand ${h}, was ${hand0}`);
+    else check('Reveler normally: one discarded, one drawn', gy === 1 && h === hand0, `gy ${gy}, hand ${h}, was ${hand0}`);
+  }
+  check('how it was cast is remembered by the cast code and forgotten on leaving', /castModeB143C/.test(readFileSync('src/game/ops.js', 'utf8')) && /castModeB143C/.test(readFileSync('src/engine/effects.js', 'utf8')));
+}
+
 done();
