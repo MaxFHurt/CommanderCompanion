@@ -184,4 +184,37 @@ section('Word of Undoing');
   applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: cr.instanceId });
   check('creature to its owner\'s hand, my white Aura to mine; black Aura and their white Aura are not returned by the spell', inZone(t, 1, 'hand', cr) && inZone(t, 0, 'hand', wa) && !inZone(t, 0, 'hand', ba) && !inZone(t, 1, 'hand', fa), `${inZone(t, 1, 'hand', cr)} ${inZone(t, 0, 'hand', wa)} ${inZone(t, 0, 'hand', ba)} ${inZone(t, 1, 'hand', fa)}`);
 }
+section('Walking Sponge');
+{
+  const r = comp('Target creature loses your choice of flying, first strike, or trample until end of turn.', 'Walking Sponge'); check('Walking Sponge reads, with a choice', r.supported && r.requirements.some(q => q.kind === 'choose-text' && q.options.length === 3), JSON.stringify(r.unsupported));
+  const t = base(); const c = mk(t, 1, 'battlefield', SC('Drake', 'Creature — Drake', 'Flying, trample', { p: 2, t: 2, keywords: ['Flying', 'Trample'] }));
+  const d = () => t.game.cardDefinitions[c.definitionId];
+  check('starts with flying and trample', hasKeyword(c, d(), 'flying', t.game) && hasKeyword(c, d(), 'trample', t.game));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: c.instanceId, kwLose0: 'Flying' });
+  check('chose flying: loses flying, keeps trample', !hasKeyword(c, d(), 'flying', t.game) && hasKeyword(c, d(), 'trample', t.game));
+  const t2 = base(); const c2 = mk(t2, 1, 'battlefield', SC('Drake', 'Creature — Drake', 'Flying', { p: 2, t: 2, keywords: ['Flying'] }));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, target0: c2.instanceId, kwLose0: 'Trample' });
+  check('chose trample: keeps flying', hasKeyword(c2, t2.game.cardDefinitions[c2.definitionId], 'flying', t2.game));
+}
+
+section('Monsoon');
+{
+  const r = comp('Tap all untapped Islands that player controls and this enchantment deals X damage to the player, where X is the number of Islands tapped this way.', 'Monsoon'); check('Monsoon reads', r.supported, JSON.stringify(r.unsupported));
+  const t = base(); const i1 = mk(t, 1, 'battlefield', SC('Island', 'Basic Land — Island')), i2 = mk(t, 1, 'battlefield', SC('Island', 'Basic Land — Island')), i3 = mk(t, 1, 'battlefield', SC('Island', 'Basic Land — Island')), f = mk(t, 1, 'battlefield', SC('Forest', 'Basic Land — Forest')), mine = mk(t, 0, 'battlefield', SC('Island', 'Basic Land — Island'));
+  i3.tapped = true; const l1 = t.P(1).life, l0 = t.P(0).life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventPlayer: t.P(1).playerId });
+  check('two untapped Islands tapped, the tapped one and the Forest not counted: 2 damage to that player only', i1.tapped && i2.tapped && !f.tapped && !mine.tapped && t.P(1).life === l1 - 2 && t.P(0).life === l0, `${l1} -> ${t.P(1).life}`);
+  const t2 = base(); const l2 = t2.P(1).life;
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, eventPlayer: t2.P(1).playerId });
+  check('no Islands: no damage', t2.P(1).life === l2);
+}
+
+section('Scarab of the Unseen');
+{
+  const r = comp("Return all Auras attached to target permanent you own to their owners' hands. Draw a card at the beginning of the next turn's upkeep.", 'Scarab of the Unseen'); check('Scarab reads', r.supported && r.effects.length === 2, JSON.stringify(r.unsupported));
+  const t = base(); const lnd = mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest')); const a1 = mk(t, 0, 'battlefield', SC('Aura A', 'Enchantment — Aura')), a2 = mk(t, 1, 'battlefield', SC('Aura B', 'Enchantment — Aura')), eq = mk(t, 0, 'battlefield', SC('Sword', 'Artifact — Equipment'));
+  a1.attachedTo = lnd.instanceId; a2.attachedTo = lnd.instanceId; eq.attachedTo = lnd.instanceId; const h0 = hand(t);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: lnd.instanceId });
+  check('both Auras go to their owners\' hands; the Equipment stays; the draw waits', inZone(t, 0, 'hand', a1) && inZone(t, 1, 'hand', a2) && onBf(t, eq) && onBf(t, lnd) && hand(t) === h0 + 1 && (t.game.delayedTriggers || []).length === 1, `${hand(t) - h0}`);
+}
 done();

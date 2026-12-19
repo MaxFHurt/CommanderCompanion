@@ -20,9 +20,11 @@ const playerById = (game, id) => alive(game).find(p => p.playerId === id) || nul
 const isSelf = (w, sourceName) => /^(?:this (?:creature|card|permanent|artifact|enchantment|spell|equipment|aura))$/i.test(w) || (!!sourceName && (w === sourceName || w === String(sourceName).split(',')[0].trim()));
 const tl = (game, c) => String(definitionFor(game, c)?.typeLine || '');
 const isCreature = (game, c) => /\bCreature\b/.test(tl(game, c));
+const KW = new Set(['flying', 'first strike', 'trample', 'haste', 'vigilance', 'reach', 'lifelink', 'deathtouch', 'menace', 'double strike', 'hexproof', 'indestructible']);
+const BASIC_TYPES = new Set(['Forest', 'Island', 'Swamp', 'Mountain', 'Plains']);
 const controls = (c, p) => (c.controllerId || p.playerId) === p.playerId;
 
-export const QUICK_B146B = /^(?:.+ deals X damage divided evenly, rounded down, among all creatures target opponent controls|return the discarded card from your graveyard to your hand|if this spell is the first spell you've cast this game, .+|at end of combat, sacrifice it and it deals \d+ damage to you|return it and this aura to their owners' hands at end of combat|target opponent gains control of this creature if the number of permanents is even)\.?$/i;
+export const QUICK_B146B = /^(?:.+ deals X damage divided evenly, rounded down, among all creatures target opponent controls|return the discarded card from your graveyard to your hand|if this spell is the first spell you've cast this game, .+|at end of combat, sacrifice it and it deals \d+ damage to you|return it and this aura to their owners' hands at end of combat|target opponent gains control of this creature if the number of permanents is even|target creature loses your choice of [a-z, ]+ until end of turn|tap all untapped [A-Za-z]+ that player controls and .+ deals X damage to the player, where X is the number of [A-Za-z]+ tapped this way|return all auras attached to target permanent you own to their owners' hands)\.?$/i;
 
 /** One clause (compileSingleClauseRaw hook). reqCount numbers the binds of new requirements. */
 export function compileB146B(c, reqCount = 0, sourceName = 'This card', compileFn = null) {
@@ -51,6 +53,30 @@ export function compileB146B(c, reqCount = 0, sourceName = 'This card', compileF
   if (/^target opponent gains control of this creature if the number of permanents is even$/i.test(t)) {
     const bind = `player${reqCount}`;
     return { effects: [{ kind: 'b146B-chaos-lord', playerBind: bind }], requirements: [{ kind: 'player', bind, scope: 'opponent', label: 'Target opponent' }] };
+  }
+  // --- Walking Sponge: one of the listed keywords is lost, picked as it resolves
+  if ((m = t.match(/^target creature loses your choice of ([a-z ,]+?) until end of turn$/i)) && compileFn) {
+    const opts = m[1].split(/,\s*(?:or\s+)?|\s+or\s+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+    if (opts.length < 2 || !opts.every(k => KW.has(k))) return null;
+    const r = compileFn('Target creature loses flying until end of turn.', { sourceName });
+    const e = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'grant-keyword' || e.enabled !== false || r.requirements.length !== 1) return null;
+    const pick = `kwLose${reqCount}`, cap = w => w.charAt(0).toUpperCase() + w.slice(1);
+    const bind = `target${reqCount}`;
+    return { effects: [{ kind: 'b146B-lose-choice', bind, pick }], requirements: [{ ...r.requirements[0], bind }, { kind: 'choose-text', bind: pick, options: opts.map(cap), label: `Choose one: ${opts.join(', ')}` }] };
+  }
+  // --- Monsoon: "that player" is the player whose step it is (the step event's player)
+  if ((m = t.match(/^tap all untapped ([A-Za-z]+) that player controls and (.+?) deals X damage to the player, where X is the number of ([A-Za-z]+) tapped this way$/i)) && isSelf(m[2], sourceName) && m[1].toLowerCase() === m[3].toLowerCase()) {
+    const type = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase().replace(/s$/, '');
+    if (!BASIC_TYPES.has(type)) return null;
+    return { effects: [{ kind: 'b146B-tap-lands-damage', subtype: type, sourceName }], requirements: [] };
+  }
+  // --- Scarab of the Unseen
+  if (/^return all auras attached to target permanent you own to their owners' hands$/i.test(t) && compileFn) {
+    const r = compileFn('Tap target permanent you own.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'tap' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    const bind = `target${reqCount}`;
+    return { effects: [{ kind: 'b146B-bounce-auras', bind }], requirements: [{ ...r.requirements[0], bind }] };
   }
   return null;
 }
@@ -119,6 +145,33 @@ export function applyB146B(game, controllerId, effect, bindings, notes, emit) {
       const n = Math.max(0, Number(bindings.eventAmount || 0));
       if (!n) { notes.push('No poison counters were removed, so no damage is dealt.'); return true; }
       notes.push(...fx([{ kind: 'damage', amount: n, bind: 'b146Hit', sourceName: effect.sourceName }], { b146Hit: bindings[effect.playerBind] }));
+      return true;
+    }
+    case 'b146B-lose-choice': {
+      const keyword = String(bindings[effect.pick] || '').toLowerCase();
+      if (!keyword) { notes.push('No ability was chosen.'); return true; }
+      notes.push(...fx([{ kind: 'grant-keyword', bind: effect.bind, keyword, enabled: false, expires: 'cleanup' }]));
+      return true;
+    }
+    case 'b146B-tap-lands-damage': {
+      const p = playerById(game, bindings.eventPlayer);
+      if (!p) { notes.push('That player is gone.'); return true; }
+      let n = 0;
+      for (const c of p.deck?.battlefield || []) {
+        if (!controls(c, p) || c.tapped || !/\bLand\b/.test(tl(game, c)) || !new RegExp(`\\b${effect.subtype}\\b`).test(tl(game, c).split('—')[1] || '')) continue;
+        if (H.setTapped(c, true)) n++;
+      }
+      notes.push(`${n} untapped ${effect.subtype}${n === 1 ? '' : 's'} tapped.`);
+      if (n) notes.push(...fx([{ kind: 'damage', amount: n, bind: 'b146Hit', sourceName: effect.sourceName }], { b146Hit: p.playerId }));
+      return true;
+    }
+    case 'b146B-bounce-auras': {
+      const id = bindings[effect.bind], hit = locateCardInGame(game, id);
+      if (!hit || hit.zone !== 'battlefield') { notes.push('The permanent is no longer on the battlefield.'); return true; }
+      const ids = [];
+      for (const p of alive(game)) for (const c of p.deck?.battlefield || []) if (c.attachedTo === id && /\bAura\b/.test(tl(game, c))) ids.push(c.instanceId);
+      for (const a of ids) moveCard(game, a, 'hand', { onEvent: emit });
+      notes.push(`${ids.length} Aura${ids.length === 1 ? '' : 's'} return to their owners' hands.`);
       return true;
     }
     case 'b146B-return-event-card': {
