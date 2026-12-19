@@ -169,4 +169,22 @@ section('U.S.S. Stargazer: a tapped and attacking token, exiled at end of combat
   check('a plural wording still stays by hand', !comp('Create two tapped and attacking 4/3 colorless Illusion creature tokens with flying.').supported);
 }
 
+section('Wanderwine Farewell: a token per permanent really returned, if you control a Merfolk');
+{
+  const w = "Return one or two target nonland permanents to their owners' hands. Then if you control a Merfolk, create a 1/1 white and blue Merfolk creature token for each permanent returned to its owner's hand this way.";
+  const r = comp(w); check('reads', r.supported && r.requirements[0].min === 1 && r.requirements[0].max === 2, JSON.stringify(r.unsupported));
+  const mer = t => bf(t, 0).filter(c => t.game.cardDefinitions[c.definitionId]?.name === 'Merfolk Token' || /Merfolk/.test(t.game.cardDefinitions[c.definitionId]?.typeLine || '')).length;
+  const t = base(); cr(t, 0, 'Merman', 1, 1).definitionId && 0;
+  const m = bf(t, 0).find(c => c.name === 'Merman' || true); t.game.cardDefinitions[m.definitionId].typeLine = 'Creature — Merfolk';
+  const a = cr(t, 1, 'A', 1, 1), b = cr(t, 1, 'B', 1, 1), n0 = bf(t, 0).length;
+  run(t, w, { [r.requirements[0].bind]: [a.instanceId, b.instanceId] });
+  check('Merfolk in play, two returned: two tokens', bf(t, 0).length === n0 + 2 && bf(t, 1).length === 0, `${bf(t, 0).length - n0} tokens`);
+  const t2 = base(); const c = cr(t2, 1, 'C', 1, 1), n2 = bf(t2, 0).length;
+  run(t2, w, { [r.requirements[0].bind]: [c.instanceId] });
+  check('no Merfolk: nothing created', bf(t2, 0).length === n2);
+  const t3 = base(); cr(t3, 0, 'Merman', 1, 1); const m3 = bf(t3, 0)[0]; t3.game.cardDefinitions[m3.definitionId].typeLine = 'Creature — Merfolk';
+  run(t3, w, { [r.requirements[0].bind]: [m3.instanceId] });
+  check('the only Merfolk is the one returned: no token', bf(t3, 0).length === 0, String(bf(t3, 0).length));
+}
+
 done();

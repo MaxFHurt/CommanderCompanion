@@ -73,6 +73,12 @@ export function wholeB141B(text, compileFn, sourceName = 'This card') {
     const L = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
     return { effects: [{ kind: 'b141B-damage-if-colour', damage: r.effects[0], big: Number(m[3]), colors: [L[m[4].toLowerCase()], ...(m[5] ? [L[m[5].toLowerCase()]] : [])] }], requirements: r.requirements, unsupported: [], supported: true };
   }
+  // Wanderwine Farewell: one token for each permanent that really went back to a hand; the Merfolk check is made after the returning.
+  if (compileFn && (m = s.match(/^return one or two target nonland permanents to their owners'? hands\. then if you control an? ([A-Z][a-z]+), create an? 1\/1 white and blue ([A-Z][a-z]+) (?:creature )?token for each permanent returned to its owner'?s hand this way\.?$/i)) && m[1] === m[2]) {
+    const b = compileFn("Return up to two target nonland permanents to their owners' hands.", { sourceName }), tk = compileFn(`Create a 1/1 white and blue ${m[2]} creature token.`, { sourceName });
+    if (!ok(b) || b.effects.length !== 1 || b.effects[0].kind !== 'bounce-many' || b.requirements.length !== 1 || !ok(tk) || tk.effects.length !== 1 || tk.effects[0].kind !== 'create-token') return null;
+    return { effects: [{ kind: 'b141B-bounce-count-tokens', bind: b.effects[0].bind, bounce: b.effects[0], token: tk.effects[0], subtype: m[1] }], requirements: [{ ...b.requirements[0], min: 1, label: 'Choose one or two nonland permanents' }], unsupported: [], supported: true };
+  }
   return null;
 }
 
@@ -149,6 +155,19 @@ export function applyB141B(game, controllerId, effect, bindings, notes, emit, ap
       const cols = definitionFor(game, hit.card)?.colors || [];
       const big = effect.colors.some(c => cols.includes(c));
       notes.push(...applyFx([{ ...effect.damage, amount: big ? effect.big : effect.damage.amount }]));
+      return true;
+    }
+    case 'b141B-bounce-count-tokens': {
+      const ids = [].concat(bindings[effect.bind] || []).filter(x => typeof x === 'string');
+      const was = ids.filter(id => locateCardInGame(game, id)?.zone === 'battlefield');
+      notes.push(...applyFx([effect.bounce]));
+      const n = was.filter(id => locateCardInGame(game, id)?.zone !== 'battlefield').length;
+      const me = playerOf(game, controllerId);
+      const re = new RegExp(`\\b${effect.subtype}\\b`);
+      const has = (me?.deck?.battlefield || []).some(c => { const d = definitionFor(game, c); return re.test(String(d?.typeLine || '').split('—').slice(1).join(' ')) || (/\bCreature\b/.test(d?.typeLine || '') && /\bchangeling\b/i.test(d?.oracleText || '')); });
+      if (!has) { notes.push(`You control no ${effect.subtype}: no tokens.`); return true; }
+      if (n) notes.push(...applyFx([{ ...effect.token, amount: n }]));
+      else notes.push('No permanent was returned: no tokens.');
       return true;
     }
     default: return false;
