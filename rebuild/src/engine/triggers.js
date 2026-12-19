@@ -593,6 +593,8 @@ function triggerMatches(game, row, ability, event) {
       return false;
     if (/nonland cards?/i.test(t) && typeMatches(dt, 'Land'))
       return false;
+    if (/\bdiscards? an? creature cards?\b/i.test(t.split(',')[0]) && !typeMatches(dt, 'Creature'))   // b150C: Hashaton "Whenever you discard a creature card"
+      return false;
     if (/noncreature(?:,| card)/i.test(t) && typeMatches(dt, 'Creature'))   // b118A: "a noncreature, nonland card" (Bone Miser, Waste Not)
       return false;
     if (/you discard/i.test(t))
