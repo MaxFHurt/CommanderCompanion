@@ -402,6 +402,7 @@ function putSpellOnStack(game, player, action, deck) {
     castMode: action.castMode || 'normal', exileOnLeave: !!action.exileOnLeave, adventure: !!action.adventure, kicked: !!action.kicked, kickCount: Number(action.kickCount || 0)
   };
   if (card.castCopy) stackObject.isCopy = true;
+  if (Number(stackObject.effectBindings?.X || 0) >= 5 && /If X is 5 or more, this spell can'?t be countered/i.test(spellDef?.oracleText || '')) stackObject.cantBeCountered = true;   // b151B: Banefire
   // Conduit of Worlds: after that spell, no more spells this turn.
   if (player.lockAfterNextCast && (player.lockAfterNextCast === true || player.lockAfterNextCast.turn === game.turnNumber)) { const lk = player.lockAfterNextCast; delete player.lockAfterNextCast; game.castLocks = [...(game.castLocks || []).filter(x => x.turn === game.turnNumber), { turn: game.turnNumber, playerIds: [player.playerId], noncreature: false, source: lk.source || 'Conduit of Worlds' }]; } else if (player.lockAfterNextCast) delete player.lockAfterNextCast;   // b133B: Irencrag Feat sets {turn, source}; a stale one from an earlier turn is dropped   // a cast copy (Isochron Scepter) ceases to exist as it resolves
   player.counters = player.counters || {};
