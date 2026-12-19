@@ -2,7 +2,10 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(11);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
+import { queueTriggers } from '../../src/engine/triggers.js';
+import { shieldFitsB111 } from '../../src/engine/effects-b111.js';
+import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -123,5 +126,72 @@ section('remove -1/-1 counters');
   run(t, 'Remove a -1/-1 counter from each creature you control.');
   check('one counter is removed from each of my creatures', cnt(a, '-1/-1') === 1 && cnt(b, '-1/-1') === 0 && cnt(b) === 1 && cnt(c, '-1/-1') === 0);
   check("an opponent's creature is untouched", cnt(o, '-1/-1') === 1);
+}
+
+section('Soul Parry / Scarecrow shields');
+{
+  const r = comp('Prevent all damage one or two target creatures would deal this turn.');
+  check('Soul Parry: one or two targets', r.supported && r.requirements[0].min === 1 && r.requirements[0].max === 2, JSON.stringify(r));
+  const t = base(), a = bear(t, 1, 'A'), b = bear(t, 1, 'B'), c = bear(t, 1, 'C');
+  run(t, 'Prevent all damage one or two target creatures would deal this turn.', { multi0: [a.instanceId, b.instanceId] });
+  const sh = t.game.damagePrevention || [];
+  const covers = id => sh.some(s => s.anyTarget && Number(s.amount) > 0 && shieldFitsB111(t.game, s, t.P(0).playerId, id, true));
+  check('both chosen creatures are covered, the third is not', covers(a.instanceId) && covers(b.instanceId) && !covers(c.instanceId));
+}
+{
+  const t = base(), fl = mk(t, 1, 'battlefield', SC('Bird', 'Creature — Bird', '', { p: 2, t: 2, keywords: ['Flying'] })), gr = bear(t, 1, 'Bear');
+  const r = run(t, 'Prevent all damage that would be dealt to you this turn by creatures with flying.');
+  const sh = t.game.damagePrevention || [];
+  const fits = (tid, sid) => sh.some(s => shieldFitsB111(t.game, s, tid, sid, true));
+  check('Scarecrow: damage to me from a flier is covered', r.supported && fits(t.P(0).playerId, fl.instanceId));
+  check('…not from a ground creature', !fits(t.P(0).playerId, gr.instanceId));
+  check('…not damage to the opponent', sh.every(s => s.targetId === t.P(0).playerId));
+}
+
+section('Afiya Grove, Landscaper Colos, Desert\'s Due, Guan Yu');
+{
+  const r = comp('Move a +1/+1 counter from this enchantment onto target creature.', 'Afiya Grove');
+  check('Afiya Grove reads as the shared move-counter', r.supported && r.effects[0].kind === 'b114-move-counter' && r.effects[0].from === 'self' && r.effects[0].to === r.requirements[0].bind, JSON.stringify(r));
+  const t = base(), g = mk(t, 0, 'battlefield', SC('Afiya Grove', 'Enchantment')), a = bear(t, 0, 'A');
+  g.counters = { '+1/+1': 3 };
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: g.instanceId, [r.requirements[0].bind]: a.instanceId });
+  check('one counter moves from the Grove to the creature', cnt(g) === 2 && cnt(a) === 1, `${cnt(g)} ${cnt(a)}`);
+}
+{
+  const r = comp("Put target card from an opponent's graveyard on the bottom of their library.", 'Landscaper Colos');
+  check('Colos: graveyard target restricted to opponents', r.supported && /opponent's graveyard/.test(r.requirements[0].scope), JSON.stringify(r));
+  const t = base(), card = mk(t, 1, 'graveyard', SC('Gone', 'Sorcery'));
+  const n = t.P(1).deck.remainingLibrary.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: card.instanceId });
+  const lib = t.P(1).deck.remainingLibrary;
+  check("it goes to the bottom of its owner's library", lib.length === n + 1 && lib[lib.length - 1].instanceId === card.instanceId && !t.P(1).deck.graveyard.some(c => c.instanceId === card.instanceId));
+}
+{
+  const txt = "Target creature gets -2/-2 until end of turn. It gets an additional -1/-1 until end of turn for each Desert you control.";
+  const r = comp(txt, "Desert's Due");
+  check("Desert's Due: one target, three effects", r.supported && r.requirements.length === 1 && r.effects.filter(e => e.kind === 'pump').length === 2 && r.effects.every(e => !e.bind || e.bind === r.requirements[0].bind), JSON.stringify(r));
+  const t = base(); mk(t, 0, 'battlefield', SC('Dune', 'Land — Desert')); mk(t, 0, 'battlefield', SC('Dune 2', 'Land — Desert')); mk(t, 1, 'battlefield', SC('Their Dune', 'Land — Desert'));
+  const big = mk(t, 1, 'battlefield', SC('Big', 'Creature — Giant', '', { p: 6, t: 6 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: big.instanceId });
+  const d = t.game.cardDefinitions[big.definitionId];
+  check('two Deserts of mine: -4/-4 in all (their Desert does not count)', effectivePower(big, d, t.game) === 2 && effectiveToughness(big, d, t.game) === 2, `${effectivePower(big, d, t.game)}/${effectiveToughness(big, d, t.game)}`);
+  const t0 = base(), big0 = mk(t0, 1, 'battlefield', SC('Big', 'Creature — Giant', '', { p: 6, t: 6 }));
+  applyEffects(t0.game, t0.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: big0.instanceId });
+  const d0 = t0.game.cardDefinitions[big0.definitionId];
+  check('no Desert: just -2/-2', effectivePower(big0, d0, t0.game) === 4 && effectiveToughness(big0, d0, t0.game) === 4);
+}
+{
+  const txt = 'When Guan Yu is put into your graveyard from the battlefield, you may shuffle Guan Yu into your library.';
+  const r = comp('You may shuffle Guan Yu into your library.', 'Guan Yu, Sainted Warrior');
+  check('Guan Yu: asks yes/no first', r.supported && r.requirements[0]?.kind === 'yes-no' && r.effects[0].kind === 'condition', JSON.stringify(r));
+  const t = base(), g = mk(t, 0, 'battlefield', SC('Guan Yu, Sainted Warrior', 'Legendary Creature — Human Soldier', txt, { p: 5, t: 5 }));
+  moveCard(t.game, g.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
+  check('the graveyard trigger is queued', (t.game.pendingTriggers || []).some(x => x.sourceId === g.instanceId));
+  const n = t.P(0).deck.remainingLibrary.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: g.instanceId, [r.requirements[0].bind]: true });
+  check('yes: Guan Yu is in the library', t.P(0).deck.remainingLibrary.some(c => c.instanceId === g.instanceId) && t.P(0).deck.remainingLibrary.length === n + 1);
+  const t2 = base(), g2 = mk(t2, 0, 'graveyard', SC('Guan Yu, Sainted Warrior', 'Legendary Creature — Human Soldier', txt, { p: 5, t: 5 }));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: g2.instanceId, [r.requirements[0].bind]: false });
+  check('no: stays in the graveyard', t2.P(0).deck.graveyard.some(c => c.instanceId === g2.instanceId));
 }
 done();

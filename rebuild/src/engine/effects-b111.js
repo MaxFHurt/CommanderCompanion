@@ -7,6 +7,7 @@ import { shieldFitsB118A } from './effects-b118A.js';   // b118A
 import { numberFromText, locateCardInGame, definitionFor, moveCard, catalogHelpers as H } from './effects.js';
 import { compileB112Clause, compileB112Sequence, applyB112, gatherB112 } from './effects-b112.js';
 import { shieldFitsB115B } from './effects-b115B.js';   // b115B
+import { shieldFitsB145A } from './effects-b145A.js';   // b145A
 import { shieldFitsB127A } from './effects-b127A.js';   // b127A
 import { shieldFitsB127B } from './effects-b127B.js';   // b127B
 
@@ -23,6 +24,7 @@ const SELF = '(?:SELFNAME|this (?:creature|permanent|artifact|enchantment|land|E
 export function shieldFitsB111(game, shield, targetId, sourceId, combat = false) {
   if (shield.b127A && !shieldFitsB127A(game, shield, targetId, sourceId, combat)) return false;   // b127A: combat only / by colours / you and your permanents
   if (shield.b115B && !shieldFitsB115B(game, shield, targetId, sourceId)) return false;   // b115B: limits on who/what the shield covers
+  if (shield.b145A && !shieldFitsB145A(game, shield, targetId, sourceId)) return false;   // b145A: creatures with flying
   if (shield.b127B && !shieldFitsB127B(game, shield, targetId, sourceId)) return false;   // b127B: artifact creatures only; sources without colour
   if (shield.b135C && !shieldFitsB135C(game, shield, targetId, sourceId)) return false;   // b135C: damage by creatures to you and your creatures
   if (shield.b118A && !shieldFitsB118A(game, shield, targetId, sourceId)) return false;   // b118A: "damage dealt by creatures"

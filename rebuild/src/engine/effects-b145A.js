@@ -8,14 +8,24 @@
 //    two separate targets.
 //  - "Remove a -1/-1 counter from each creature you control." (Heartmender)
 import { locateCardInGame, definitionFor, moveCard } from './effects.js';
+import { cardHasKeyword } from './combat.js';
 
 const clean = t => String(t || '').trim().replace(/\.$/, '');
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 };
 
-export const QUICK_B145A = /^(?:.*\bone or two target\b.*|each (?:player|opponent) exiles (?:a|an|one|two|three|\d+) cards? from their hand|shuffle target [a-z ]+ you control into its owner's library|(?:this creature|this artifact|[A-Z][\w'-]+) doesn't untap during your next untap step|[A-Z][\w'-]+ deals \w+ damage to .+ and doesn't untap during your next untap step|return target nonland permanent you control and target nonland permanent you don't control to their owners' hands|remove (?:a|one) -1\/-1 counter from each creature you control)$/i;
+export const QUICK_B145A = /^(?:.*\bone or two target\b.*|each (?:player|opponent) exiles (?:a|an|one|two|three|\d+) cards? from their hand|shuffle target [a-z ]+ you control into its owner's library|(?:this creature|this artifact|[A-Z][\w'-]+) doesn't untap during your next untap step|[A-Z][\w'-]+ deals \w+ damage to .+ and doesn't untap during your next untap step|return target nonland permanent you control and target nonland permanent you don't control to their owners' hands|remove (?:a|one) -1\/-1 counter from each creature you control|prevent all damage one or two target creatures would deal this turn|prevent all damage that would be dealt to you this turn by creatures with flying|move a \+1\/\+1 counter from this enchantment onto target creature|put target card from an opponent's graveyard on the bottom of their library|(?:you may )?shuffle (?:this creature|[A-Z][\w',-]+(?: [A-Za-z',-]+)*) into your library)$/i;
 
 const shiftBinds = (obj, from, to) => JSON.parse(JSON.stringify(obj).split(`"${from}"`).join(`"${to}"`));
+
+
+function oneOrTwo(r, reqCount) {
+  const bind = `multi${reqCount}`, old = r.requirements[0].bind;
+  const fx = shiftBinds(r.effects, old, bind), rq = shiftBinds(r.requirements, old, bind);
+  rq[0].min = 1; rq[0].label = String(rq[0].label || '').replace(/^Choose up to /, 'Choose one or ');
+  if (/^Choose one or two\b/.test(rq[0].label) === false) rq[0].label = 'Choose one or two targets';
+  return { effects: fx, requirements: rq };
+}
 
 export function compileB145A(c, reqCount = 0, sourceName = 'This card', compileFn) {
   const t = clean(c);
@@ -23,12 +33,7 @@ export function compileB145A(c, reqCount = 0, sourceName = 'This card', compileF
   // "one or two target X": the same reader as "up to two target X", but at least one target must be chosen.
   if (compileFn && /\bone or two target\b/i.test(t) && !/\band\/or\b|\bwithout\b|\beach of one or two targets\b/i.test(t)) {
     const r = compileFn(t.replace(/\bone or two target\b/i, 'up to two target').replace(/ to their owner's hand$/i, " to their owners' hands"), { sourceName });
-    if (!ok(r) || r.requirements.length !== 1 || r.requirements[0].kind !== 'multi-target' || r.requirements[0].max !== 2 || r.requirements[0].min !== 0) return null;
-    const bind = `multi${reqCount}`, old = r.requirements[0].bind;
-    const fx = shiftBinds(r.effects, old, bind), rq = shiftBinds(r.requirements, old, bind);
-    rq[0].min = 1; rq[0].label = String(rq[0].label || '').replace(/^Choose up to /, 'Choose one or ');
-    if (/^Choose one or two\b/.test(rq[0].label) === false) rq[0].label = 'Choose one or two targets';
-    return { effects: fx, requirements: rq };
+    if (ok(r) && r.requirements.length === 1 && r.requirements[0].kind === 'multi-target' && r.requirements[0].max === 2 && r.requirements[0].min === 0) return oneOrTwo(r, reqCount);
   }
   // "Each player exiles two cards from their hand."
   if ((m = t.match(/^each (player|opponent) exiles (a|an|one|two|three|\d+) cards? from their hand$/i))) {
@@ -58,6 +63,31 @@ export function compileB145A(c, reqCount = 0, sourceName = 'This card', compileF
       { kind: 'target', bind: a, scope: 'target nonland permanent you control', label: 'target nonland permanent you control' },
       { kind: 'target', bind: b, scope: "target nonland permanent you don't control", label: "target nonland permanent you don't control" }] };
   }
+  // Soul Parry: one shield per chosen creature (at least one, at most two).
+  if (/^prevent all damage one or two target creatures would deal this turn$/i.test(t)) {
+    const bind = `multi${reqCount}`;
+    return { effects: [{ kind: 'b145A-shield-multi', bind }], requirements: [{ kind: 'multi-target', bind, scope: 'target creature', min: 1, max: 2, label: 'Choose one or two creatures' }] };
+  }
+  // Scarecrow: damage to you from creatures that have flying (checked as each source deals damage).
+  if (/^prevent all damage that would be dealt to you this turn by creatures with flying$/i.test(t))
+    return { effects: [{ kind: 'b145A-shield-flying' }], requirements: [] };
+  // Afiya Grove: the Enchantment reads like the Artifact wording of the shared reader.
+  if (compileFn && /^move a \+1\/\+1 counter from this enchantment onto target creature$/i.test(t)) {
+    const r = compileFn(t.replace(/this enchantment/i, 'this artifact'), { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'b114-move-counter' || r.effects[0].from !== 'self') return null;
+    return { effects: shiftBinds(r.effects, 'target0', `target${reqCount}`), requirements: shiftBinds(r.requirements, 'target0', `target${reqCount}`) };
+  }
+  // Landscaper Colos: the card goes to the bottom of ITS OWNER'S library (the opponent's).
+  if (/^put target card from an opponent's graveyard on the bottom of their library$/i.test(t)) {
+    const bind = `grave${reqCount}`;
+    return { effects: [{ kind: 'move-zone', bind, to: 'library', position: 'bottom' }], requirements: [{ kind: 'graveyard-target', bind, scope: "target card from an opponent's graveyard", label: "target card from an opponent's graveyard" }] };
+  }
+  // "shuffle Guan Yu into your library" (a dies-style trigger: the card is in the graveyard by then; the shared reader handles every zone)
+  if ((m = t.match(/^(you may )?shuffle (this creature|.+?) into your library$/i)) && selfSubject(m[2], sourceName)) {
+    if (!m[1]) return { effects: [{ kind: 'self-shuffle-into-library' }], requirements: [] };
+    const bind = `mayDo${reqCount}`;
+    return { effects: [{ kind: 'condition', test: 'chosen', bind, skip: 1 }, { kind: 'self-shuffle-into-library' }], requirements: [{ kind: 'yes-no', bind, label: `Shuffle ${m[2]} into your library?` }] };
+  }
   if (/^remove (?:a|one) -1\/-1 counter from each creature you control$/i.test(t))
     return { effects: [{ kind: 'b145A-remove-counter-each', counter: '-1/-1' }], requirements: [] };
   return null;
@@ -69,6 +99,32 @@ function selfSubject(subject, sourceName) {
   if (/^this (?:creature|artifact)$/.test(s)) return true;
   if (!s || !full) return false;
   return s === full || s === full.split(',')[0].trim();
+}
+
+const sameCount = (parts) => (parts || []).reduce((n, p) => n + (p.requirements || []).length, 0);
+/** Two sentences: "Target creature gets -2/-2 until end of turn. It gets an additional -1/-1 until end of turn for each Desert you control." (Desert's Due) */
+export function compileSeqB145A(clauses, i, parts = [], sourceName = 'This card', compileFn) {
+  const a = clean(clauses[i]), b = clean(clauses[i + 1] || ''); let m;
+  if (!compileFn || !(m = b.match(/^it gets an additional ([+-]\d+)\/([+-]\d+) until end of turn for each ([A-Za-z ]+? you control)$/i))) return null;
+  if (!/^target creature gets [+-]\d+\/[+-]\d+ until end of turn$/i.test(a)) return null;
+  const x = compileFn(`${a}.`, { sourceName }), y = compileFn(`Target creature gets ${m[1]}/${m[2]} until end of turn for each ${m[3]}.`, { sourceName });
+  if (!ok(x) || !ok(y) || x.effects.length !== 1 || x.effects[0].kind !== 'pump' || x.requirements.length !== 1 || y.requirements.length !== 1 || y.effects.length !== 2 || y.effects[0].kind !== 'set-x' || y.effects[1].kind !== 'pump') return null;
+  const bind = `target${sameCount(parts)}`;
+  const fx = shiftBinds([...x.effects, ...y.effects.map(e => ({ ...e }))], 'target0', bind);
+  return { part: { effects: fx, requirements: shiftBinds(x.requirements, 'target0', bind), unsupported: [] }, consumed: 2 };
+}
+
+/** Does a damage shield made here cover this source? (effects-b111.js shieldFitsB111) */
+export function shieldFitsB145A(game, shield, targetId, sourceId) {
+  const lim = shield.b145A;
+  if (!lim) return true;
+  if (lim.fromFlying) {
+    const hit = sourceId ? locateCardInGame(game, sourceId) : null;
+    if (!hit || hit.zone !== 'battlefield') return false;
+    const d = definitionFor(game, hit.card);
+    if (!/\bCreature\b/.test(String(d?.typeLine || '')) || !cardHasKeyword(hit.card, d, 'Flying', game)) return false;
+  }
+  return true;
 }
 
 export function applyB145A(game, controllerId, effect, bindings, notes, emit) {
@@ -88,6 +144,23 @@ export function applyB145A(game, controllerId, effect, bindings, notes, emit) {
       }
       notes.push(`${p.displayName} exiles ${n} card${n === 1 ? '' : 's'} from their hand.`);
     }
+    return true;
+  }
+  if (effect.kind === 'b145A-shield-multi') {
+    game.damagePrevention = game.damagePrevention || [];
+    let n = 0;
+    for (const id of [].concat(bindings[effect.bind] || [])) {
+      const hit = locateCardInGame(game, id);
+      if (!hit || hit.zone !== 'battlefield') continue;
+      game.damagePrevention.push({ anyTarget: true, amount: 99999, expires: 'cleanup', b115B: { fromId: id } }); n++;
+    }
+    notes.push(n ? 'Damage from the chosen creatures is prevented this turn.' : 'No chosen creature is still a legal target.');
+    return true;
+  }
+  if (effect.kind === 'b145A-shield-flying') {
+    game.damagePrevention = game.damagePrevention || [];
+    game.damagePrevention.push({ targetId: controllerId, amount: 99999, expires: 'cleanup', b145A: { fromFlying: true } });
+    notes.push('Damage to you from creatures with flying is prevented this turn.');
     return true;
   }
   if (effect.kind === 'b145A-remove-counter-each') {
