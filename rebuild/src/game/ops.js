@@ -1031,7 +1031,8 @@ function runActivate(game, op, ask) {
     lifeCostNow = withLife ? life : 0;
     manaText = withLife ? '' : adjustGeneric(mana, -activationReduction(game, player, ability));
   }
-  const plan = planMana(pool, manaText, xInCost ? Number(bindings.X || 0) : 0, { lifeAvailable: Math.max(0, Number(player.life || 0) - lifeCostNow) });
+  const plan = planMana(pool, manaText, xInCost ? Number(bindings.X || 0) * Math.max(1, (String(ability.cost || '').match(/\{X\}/gi) || []).length) : 0, {   // b151C: {X}{X} costs twice X (Dauntless Dismantler)
+    lifeAvailable: Math.max(0, Number(player.life || 0) - lifeCostNow) });
   if (!plan.ok && !force) throw new GameError(plan.reason || 'The cost cannot be paid.');
   const common = {
     playerId: player.playerId, instanceId: card.instanceId, requiresTap: ability.requiresTap && !(force && card.tapped), requiresUntap: ability.requiresUntap,
