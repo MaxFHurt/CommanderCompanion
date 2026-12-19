@@ -194,4 +194,18 @@ section('Afiya Grove, Landscaper Colos, Desert\'s Due, Guan Yu');
   applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: g2.instanceId, [r.requirements[0].bind]: false });
   check('no: stays in the graveyard', t2.P(0).deck.graveyard.some(c => c.instanceId === g2.instanceId));
 }
+
+section('Sage-Eye Avengers');
+{
+  const txt = "you may return target creature to its owner's hand if its power is less than this creature's power.";
+  const r = comp(txt, 'Sage-Eye Avengers');
+  check('supported with a target and a yes/no', r.supported && r.requirements.some(q => q.kind === 'target') && r.requirements.some(q => q.kind === 'yes-no'), JSON.stringify(r));
+  const tb = r.requirements.find(q => q.kind === 'target').bind, yb = r.requirements.find(q => q.kind === 'yes-no').bind;
+  for (const [pw, may, back] of [[1, true, true], [2, true, false], [3, true, false], [1, false, false]]) {
+    const t = base(), me = mk(t, 0, 'battlefield', SC('Sage-Eye Avengers', 'Creature — Djinn', '', { p: 2, t: 2 })), o = mk(t, 1, 'battlefield', SC('Other', 'Creature — Bear', '', { p: pw, t: 5 }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me.instanceId, [tb]: o.instanceId, [yb]: may });
+    const returned = t.P(1).deck.hand.some(c => c.instanceId === o.instanceId);
+    check(`power ${pw} vs 2, ${may ? 'yes' : 'no'}: ${back ? 'returned' : 'stays'}`, returned === back);
+  }
+}
 done();

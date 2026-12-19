@@ -8,13 +8,13 @@
 //    two separate targets.
 //  - "Remove a -1/-1 counter from each creature you control." (Heartmender)
 import { locateCardInGame, definitionFor, moveCard } from './effects.js';
-import { cardHasKeyword } from './combat.js';
+import { cardHasKeyword, effectivePower } from './combat.js';
 
 const clean = t => String(t || '').trim().replace(/\.$/, '');
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 };
 
-export const QUICK_B145A = /^(?:.*\bone or two target\b.*|each (?:player|opponent) exiles (?:a|an|one|two|three|\d+) cards? from their hand|shuffle target [a-z ]+ you control into its owner's library|(?:this creature|this artifact|[A-Z][\w'-]+) doesn't untap during your next untap step|[A-Z][\w'-]+ deals \w+ damage to .+ and doesn't untap during your next untap step|return target nonland permanent you control and target nonland permanent you don't control to their owners' hands|remove (?:a|one) -1\/-1 counter from each creature you control|prevent all damage one or two target creatures would deal this turn|prevent all damage that would be dealt to you this turn by creatures with flying|move a \+1\/\+1 counter from this enchantment onto target creature|put target card from an opponent's graveyard on the bottom of their library|(?:you may )?shuffle (?:this creature|[A-Z][\w',-]+(?: [A-Za-z',-]+)*) into your library)$/i;
+export const QUICK_B145A = /^(?:.*\bone or two target\b.*|each (?:player|opponent) exiles (?:a|an|one|two|three|\d+) cards? from their hand|shuffle target [a-z ]+ you control into its owner's library|(?:this creature|this artifact|[A-Z][\w'-]+) doesn't untap during your next untap step|[A-Z][\w'-]+ deals \w+ damage to .+ and doesn't untap during your next untap step|return target nonland permanent you control and target nonland permanent you don't control to their owners' hands|remove (?:a|one) -1\/-1 counter from each creature you control|prevent all damage one or two target creatures would deal this turn|prevent all damage that would be dealt to you this turn by creatures with flying|move a \+1\/\+1 counter from this enchantment onto target creature|put target card from an opponent's graveyard on the bottom of their library|(?:you may )?return target creature to its owner's hand if its power is less than this creature's power|(?:you may )?shuffle (?:this creature|[A-Z][\w',-]+(?: [A-Za-z',-]+)*) into your library)$/i;
 
 const shiftBinds = (obj, from, to) => JSON.parse(JSON.stringify(obj).split(`"${from}"`).join(`"${to}"`));
 
@@ -82,6 +82,14 @@ export function compileB145A(c, reqCount = 0, sourceName = 'This card', compileF
     const bind = `grave${reqCount}`;
     return { effects: [{ kind: 'move-zone', bind, to: 'library', position: 'bottom' }], requirements: [{ kind: 'graveyard-target', bind, scope: "target card from an opponent's graveyard", label: "target card from an opponent's graveyard" }] };
   }
+  // Sage-Eye Avengers: the target is chosen when the ability goes on the stack; the comparison is made as it resolves.
+  if ((m = t.match(/^(you may )?return target creature to its owner's hand if its power is less than this creature's power$/i))) {
+    const bind = `target${reqCount}`, yn = `mayDo${reqCount + 1}`;
+    const body = [{ kind: 'condition', test: 'b145A-power-less', bind, skip: 1 }, { kind: 'bounce', bind }];
+    const rq = [{ kind: 'target', bind, scope: 'target creature', label: 'target creature' }];
+    if (!m[1]) return { effects: body, requirements: rq };
+    return { effects: [{ kind: 'condition', test: 'chosen', bind: yn, skip: 2 }, ...body], requirements: [...rq, { kind: 'yes-no', bind: yn, label: "Return the creature if its power is less than this creature's power?" }] };
+  }
   // "shuffle Guan Yu into your library" (a dies-style trigger: the card is in the graveyard by then; the shared reader handles every zone)
   if ((m = t.match(/^(you may )?shuffle (this creature|.+?) into your library$/i)) && selfSubject(m[2], sourceName)) {
     if (!m[1]) return { effects: [{ kind: 'self-shuffle-into-library' }], requirements: [] };
@@ -112,6 +120,14 @@ export function compileSeqB145A(clauses, i, parts = [], sourceName = 'This card'
   const bind = `target${sameCount(parts)}`;
   const fx = shiftBinds([...x.effects, ...y.effects.map(e => ({ ...e }))], 'target0', bind);
   return { part: { effects: fx, requirements: shiftBinds(x.requirements, 'target0', bind), unsupported: [] }, consumed: 2 };
+}
+
+/** "if its power is less than this creature's power": the target's power now against the source's (its last power if the source is gone is not known: then no). */
+export function conditionHoldsB145A(game, controllerId, effect, bindings) {
+  if (effect.test !== 'b145A-power-less') return undefined;
+  const a = locateCardInGame(game, bindings[effect.bind]), b = locateCardInGame(game, bindings.sourceId);
+  if (!a || !b || a.zone !== 'battlefield' || b.zone !== 'battlefield') return false;
+  return Number(effectivePower(a.card, definitionFor(game, a.card), game)) < Number(effectivePower(b.card, definitionFor(game, b.card), game));
 }
 
 /** Does a damage shield made here cover this source? (effects-b111.js shieldFitsB111) */
