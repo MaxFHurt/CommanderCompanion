@@ -131,6 +131,9 @@ export function wholeB141C(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'counter-spell' || r.requirements.length !== 1) return null;
     return { effects: [{ kind: 'b141C-counter-then-damage', bind: r.effects[0].bind, counter: r.effects[0], sourceName: m[1] }], requirements: r.requirements, unsupported: [], supported: true };
   }
+  // Gomazoa: this creature and the attackers it blocks go on top of their owners' libraries, then each of those owners shuffles.
+  if (/^put this creature and each creature it'?s blocking on top of their owners'? libraries,? then those players shuffle\.?$/i.test(s))
+    return { effects: [{ kind: 'b141C-top-self-and-blocked' }], requirements: [], unsupported: [], supported: true };
   // Magnetic Snuffler: the Equipment comes back and is attached to this creature (unattached if this creature has left).
   if (compileFn && (m = s.match(/^return target equipment card from your graveyard to the battlefield attached to (this creature|[A-Z][\w'’ ,-]*?)\.?$/i)) && isSelfName(m[1], sourceName)) {
     const r = compileFn('Return target Equipment card from your graveyard to the battlefield.', { sourceName });
@@ -228,6 +231,22 @@ export function applyB141C(game, controllerId, effect, bindings, notes, emit, ap
       applyFx([effect.counter]);
       bindings.__b141Cwho = who;
       if (who) applyFx([{ kind: 'damage', amount: power, bind: '__b141Cwho', sourceName: effect.sourceName }]);
+      return true;
+    }
+    case 'b141C-top-self-and-blocked': {
+      const me = locateCardInGame(game, bindings.sourceId);
+      if (!me || me.zone !== 'battlefield') { notes.push('This creature is no longer on the battlefield.'); return true; }
+      const blocked = Object.values(game.combatState?.blocks || {}).flatMap(b => b?.assignments || []).filter(a => a.blockerId === me.card.instanceId).map(a => a.attackerId);
+      const ids = [me.card.instanceId, ...new Set(blocked)].filter(id => locateCardInGame(game, id)?.zone === 'battlefield');
+      const owners = new Set();
+      for (const id of ids) { const c = locateCardInGame(game, id)?.card; if (c?.ownerId) owners.add(c.ownerId); moveCard(game, id, 'library', { position: 'top', onEvent: emit }); }
+      for (const p of game.players || []) {
+        if (!owners.has(p.playerId)) continue;
+        const lib = p.deck.remainingLibrary;
+        for (let i = lib.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [lib[i], lib[j]] = [lib[j], lib[i]]; }
+        emit({ type: 'library-shuffled', playerId: p.playerId, controllerId: p.playerId });
+      }
+      notes.push(`${ids.length} creature${ids.length === 1 ? ' goes' : 's go'} on top of their owners' libraries, then those libraries are shuffled.`);
       return true;
     }
     case 'b141C-return-attached': {

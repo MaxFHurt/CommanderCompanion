@@ -283,4 +283,15 @@ section('Wall of Mourning / Loxodon Lifechanter / Invasion of Ulgrotha / Essence
   check('the spell is countered and its controller takes 4', !err && !(t.game.stack || []).some(x => x.id === 'stkB') && t.P(1).life === l1 - 4, `${err?.message} ${l1} -> ${t.P(1).life}`);
 }
 
+section('Gomazoa');
+{
+  const r = comp("Put this creature and each creature it's blocking on top of their owners' libraries, then those players shuffle.", 'Gomazoa');
+  check('compiles', r.supported && !r.requirements.length, JSON.stringify(r));
+  const t = base(); const g = mk(t, 0, 'battlefield', SC('Gomazoa', 'Creature — Jellyfish', '', { p: 0, t: 1 })), a = mk(t, 1, 'battlefield', SC('Attacker', 'Creature — Bear', '', { p: 3, t: 3 })), b = mk(t, 1, 'battlefield', SC('Other', 'Creature — Bear', '', { p: 3, t: 3 }));
+  t.game.combatState = { attackers: [{ instanceId: a.instanceId }, { instanceId: b.instanceId }], blocks: { [t.P(0).playerId]: { confirmed: true, assignments: [{ blockerId: g.instanceId, attackerId: a.instanceId }] } } };
+  const l0 = P(t, 0, 'remainingLibrary').length, l1 = P(t, 1, 'remainingLibrary').length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: g.instanceId });
+  check('Gomazoa goes to its owner\'s library, the blocked attacker to its owner\'s; the unblocked one stays', inZone(t, 0, 'remainingLibrary', g) && inZone(t, 1, 'remainingLibrary', a) && onBf(t, 1, b) && P(t, 0, 'remainingLibrary').length === l0 + 1 && P(t, 1, 'remainingLibrary').length === l1 + 1);
+}
+
 done();
