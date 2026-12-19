@@ -5,6 +5,7 @@
 //  - Calibrated Blast (reveal until a nonland card, all revealed cards to the bottom in random order, damage = its mana value)
 //  - Dragonbroods' Relic (a named all-colour Dragon token with keywords and its own enters trigger)
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { cardFitsWords } from './effects-catalog.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const NUM = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, twenty: 20 };
@@ -128,6 +129,9 @@ export function wholeB142C(text, compileFn, sourceName = 'This card') {
     if (!ok(c) || c.effects[0].test !== 'b114-sacrificed-is' || !ok(k) || k.effects.length !== 1 || k.effects[0].kind !== 'create-token' || k.effects[0].forPlayerBind !== 'player0') return null;
     return { effects: [a.effects[0], { ...c.effects[0], skip: 1 }, { ...k.effects[0], forPlayerBind: a.requirements[0].bind }], requirements: a.requirements, unsupported: [], supported: true };
   }
+  // Lost in the Woods: the revealed card goes to the bottom whatever it is; "that creature" is the attacker (the event card), not the revealed card.
+  if ((m = s.match(/^reveal the top card of your library\. if it'?s an? ([A-Za-z]+) card, remove that creature from combat\. then put the revealed card on the bottom of your library\.?$/i)) && /^(?:Forest|Island|Swamp|Mountain|Plains|land|creature|artifact|enchantment|instant|sorcery)$/i.test(m[1]))
+    return { effects: [{ kind: 'b142C-reveal-remove-attacker', words: m[1].toLowerCase() }], requirements: [], unsupported: [], supported: true };
   return null;
 }
 
@@ -203,6 +207,16 @@ export function applyB142C(game, controllerId, effect, bindings, notes, emit, ap
       const ids = (game.players || []).flatMap(p => p.deck?.battlefield || []).filter(c => definitionFor(game, c)?.name === effect.name).map(c => c.instanceId);
       for (const id of ids) { bindings.__b142Cone = id; applyFx([{ kind: 'destroy', bind: '__b142Cone' }]); }
       notes.push(ids.length ? `${ids.length} permanent${ids.length === 1 ? '' : 's'} named ${effect.name} ${ids.length === 1 ? 'is' : 'are'} destroyed.` : `No permanent is named ${effect.name}.`);
+      return true;
+    }
+    case 'b142C-reveal-remove-attacker': {
+      const me = (game.players || []).find(p => p.playerId === controllerId);
+      const top = (me?.deck?.remainingLibrary || [])[0];
+      if (!top) { notes.push('The library is empty: nothing is revealed.'); return true; }
+      const fits = cardFitsWords(definitionFor(game, top), effect.words);
+      notes.push(`${me.displayName} reveals ${nm(top)}${fits ? ` (a ${effect.words}): the attacker is removed from combat` : ''}.`);
+      if (fits && bindings.eventCard) applyFx([{ kind: 'remove-from-combat', bind: 'eventCard', untap: false }]);
+      moveCard(game, top.instanceId, 'library', { position: 'bottom', onEvent: emit });
       return true;
     }
     default: return false;

@@ -286,4 +286,21 @@ section('Warren Weirding: a sacrificed Goblin gives that player two Goblin Rogue
   check('no creature to sacrifice: no tokens', P(t, 1, 'battlefield').length === theirs && P(t, 0, 'battlefield').length === mine);
 }
 
+section('Lost in the Woods: a revealed Forest removes the ATTACKER; the card goes to the bottom either way');
+{
+  const txt = "Reveal the top card of your library. If it's a Forest card, remove that creature from combat. Then put the revealed card on the bottom of your library.";
+  const r = comp(txt, 'Lost in the Woods');
+  check('compiles', r.supported && r.effects[0].kind === 'b142C-reveal-remove-attacker', JSON.stringify(r));
+  for (const forest of [true, false]) {
+    const t = base(); const atk = mk(t, 1, 'battlefield', BEAR('Attacker'));
+    t.game.combatState = { attackers: [{ instanceId: atk.instanceId, defenderId: t.P(0).playerId }], defenders: [], blocks: {}, damage: [], waitingFor: null, resolved: false };
+    stack(t, 0, [forest ? SC('Forest', 'Basic Land — Forest') : SC('Island', 'Basic Land — Island')]);
+    const lib = P(t, 0, 'remainingLibrary'), id = lib[0].instanceId, n = lib.length;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventCard: atk.instanceId });
+    const lib2 = P(t, 0, 'remainingLibrary');
+    check(forest ? 'Forest: the attacker leaves combat' : 'Island: the attacker stays in combat', t.game.combatState.attackers.some(a => a.instanceId === atk.instanceId) === !forest);
+    check('the revealed card is now the bottom card, library size unchanged', lib2.length === n && lib2[n - 1].instanceId === id && lib2[0].instanceId !== id);
+  }
+}
+
 done();
