@@ -15,7 +15,7 @@ export const QUICK_B128C = /^(?:When|Whenever) .+? this turn, /i;
 
 const FRONT = tl => String(tl || '').split('—')[0];
 const creatureLine = tl => /\bCreature\b/.test(FRONT(tl));
-const WHITELIST = new Set(['life', 'draw', 'create-token', 'player-counter', 'damage', 'return-ids', 'bounce', 'destroy', 'designation', 'pump-each', 'pump', 'counter', 'grant-keyword']);
+const WHITELIST = new Set(['life', 'draw', 'create-token', 'player-counter', 'damage', 'return-ids', 'bounce', 'destroy', 'designation', 'pump-each', 'pump', 'counter', 'grant-keyword', 'damage-each']);   // b141A: damage-each (Electric Seaweed)
 const isTargetReq = r => r?.kind === 'target' && typeof r.bind === 'string';
 const SINGLE_CREATURE_SCOPE = s => /\bcreature\b/i.test(s) && !/\b(?:planeswalker|player|permanent|spell|battle|creatures)\b|\bor\b|\bup to\b/i.test(s);
 
@@ -37,6 +37,7 @@ function innerB128C(text, sourceName, compileFn, ev) {
   for (const e of r.effects) {
     if (!WHITELIST.has(e.kind) || (e.forPlayerBind && e.forPlayerBind !== 'eventPlayer') || e.optionalTarget) return null;
     if (e.kind === 'damage' && !(e.bind === 'eventPlayer' || e.bind === 'sourceId')) return null;
+    if (e.kind === 'damage-each' && typeof e.amount !== 'number') return null;   // b141A
     if (e.kind === 'player-counter' && e.playerBind && e.playerBind !== 'eventPlayer') return null;
     if ((e.kind === 'bounce' || e.kind === 'return-ids') && !(ev === 'dies' && (e.bind === 'thatCard' || e.bind === 'eventCard' || e.fromBind === '__recent'))) return null;
     if (e.kind === 'destroy' && e.bind !== 'sourceId') return null;
@@ -60,6 +61,7 @@ function parseWatch(who, word, before) {
   if (word === 'when' && (m = who.match(/^target creature(?: other than this creature)?\s+dies$/i))) return before.length ? null : { ev: 'dies', bind: 'target0', newTarget: who.replace(/\s+dies$/i, '').toLowerCase() };
   if (word !== 'whenever') return null;
   if ((m = who.match(/^an? (nontoken )?creature( you control)? dies$/i))) return { ev: 'dies', repeat: true, nontoken: !!m[1], mine: !!m[2] };
+  if (/^another creature dies$/i.test(who)) return { ev: 'dies', repeat: true, exceptSelf: true };   // b141A: Electric Seaweed (not the creature that made the watcher)
   if ((m = who.match(/^an? creature attacks$/i))) return { ev: 'attacks', repeat: true };
   if ((m = who.match(/^an? creature you control attacks$/i))) return { ev: 'attacks', repeat: true, mine: true };   // b137A: Indulge
   if ((m = who.match(/^an? creature blocks$/i))) return { ev: 'blocks', repeat: true };
@@ -106,6 +108,7 @@ function fits(w, ev, controllerId, game) {
   if (ev?.type !== w.ev) return false;
   switch (w.ev) {
     case 'dies':
+      if (w.exceptSelf && w.selfId && ev.sourceId === w.selfId) return false;   // b141A: "another creature"
       if (w.cardId) return ev.sourceId === w.cardId && (!w.mine || ev.controllerId === controllerId);
       if (!creatureLine(ev.typeLine)) return false;
       if (w.nontoken && ev.token) return false;
@@ -154,7 +157,7 @@ export function applyB128C(game, controllerId, effect, bindings, notes) {
     if (!id || typeof id !== 'string') { notes.push('No creature to watch.'); return true; }
   }
   const { kind, bind, effects, ...spec } = effect;
-  const w = { ...spec, untilTurn: Number(game.turnNumber || 0), ...(id ? { cardId: id } : {}), ...(spec.self && bindings.sourceId ? { selfId: bindings.sourceId } : {}) };   // b138A: Lyra (self combat damage)
+  const w = { ...spec, untilTurn: Number(game.turnNumber || 0), ...(id ? { cardId: id } : {}), ...((spec.self || spec.exceptSelf) && bindings.sourceId ? { selfId: bindings.sourceId } : {}) };   // b138A: Lyra (self combat damage)
   const src = locateCardInGame(game, bindings.sourceId)?.card || (game.stack || []).find(x => x.card?.instanceId === bindings.sourceId)?.card || null;
   const sourceName = (src && game.cardDefinitions?.[src.definitionId]?.name) || 'Delayed effect';
   const d = { id: `delayed:${Date.now()}:${Math.random()}`, controllerId, ownerId: controllerId, when: { event: w.ev, afterTurn: Number(game.turnNumber || 0) - 1, b128C: w }, effects: structuredClone(effects), requirements: [], sourceId: bindings.sourceId || null, sourceDefinitionId: src?.definitionId || null, sourceName };

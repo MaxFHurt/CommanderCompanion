@@ -77,6 +77,8 @@ export function spellMatches(def, phrase) {
 
 function countPhrase(game, player, phrase) {
   const s = String(phrase || '').toLowerCase();
+  // b141A: Korvold, Gleeful Glutton "for each card type among permanents you've sacrificed this turn" (triggers.js keeps the types)
+  if (/^card types? among permanents you(?:['’]ve| have) sacrificed this turn$/.test(s.trim())) return game.turnTally?.turn === Number(game.turnNumber || 0) ? (game.turnTally.sacTypesB141A?.[player.playerId] || []).length : 0;
   // Domain: "for each basic land type among lands you control"
   if (/^basic land types? among lands you control$/.test(s.trim())) {
     const kinds = new Set();

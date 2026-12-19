@@ -8,6 +8,7 @@ import { powerBlockedB116A } from './effects-b116A.js';   // b116A: "can't be bl
 import { foldDieTablesB118C } from './effects-b118C.js';   // b118C
 import { expandShortNameB125C } from './effects-b125C.js';   // b125C
 import { cardHasKeyword, staticConditionHolds } from './combat.js';   // b116C
+import { cantAttackBlockB141A } from './effects-b141A.js';   // b141A: "Sculptures you control can't attack or block"
 import { withoutConditionalLinesB117C, cantBeBlockedNowB117C, restrictedUnlessB117C } from './effects-b117C.js';   // b117C: Threshold / Delirium / Descend statics
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 export const DEFAULT_COMMANDER_RULES = Object.freeze({
@@ -502,6 +503,7 @@ export function validateAttack({ game, attackerId, defenderId, instance, definit
   const goaders = goadersOf(game, instance, attackerId);
   if (goaders.has(defenderId) && (game.players || []).some(p => !p.eliminated && p.playerId !== attackerId && !goaders.has(p.playerId)))
     reasons.push('This creature is goaded: it must attack a player who did not goad it.');
+  { const why = cantAttackBlockB141A(game, instance, definition, 'attack'); if (why) reasons.push(why); }   // b141A
   { const why = restrictedUnlessB117C(game, instance, definition, 'attack'); if (why) reasons.push(why); }   // b117C: "can't attack (or block) unless there are four or more card types among cards in your graveyard"
   const haste = instanceKeyword(instance, definition, 'Haste') || cardHasKeyword(instance, definition, 'Haste', game);   // b116C: haste from a Max speed line
   if (!haste && Number(instance?.controlSinceTurn ?? instance?.enteredTurn ?? -1) >= Number(game.turnNumber))
@@ -519,6 +521,7 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   if (combatRestriction(blocker, 'cant-block') || combatRestriction(blocker, 'cant-attack-or-block'))
     reasons.push('This creature cannot block this turn.');
   const bt = withoutConditionalLinesB117C(definition), at = withoutConditionalLinesB117C(attackerDefinition);   // b117C: the conditional lines are checked below
+  { const why = cantAttackBlockB141A(game, blocker, definition, 'block'); if (why) reasons.push(why); }   // b141A
   { const why = restrictedUnlessB117C(game, blocker, definition, 'block'); if (why) reasons.push(why); if (attacker && cantBeBlockedNowB117C(game, attacker, attackerDefinition)) reasons.push('This attacker cannot be blocked (its condition holds).'); }   // b117C
   if (/can'?t block/i.test(bt) || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')))
     reasons.push('This creature cannot block.');
