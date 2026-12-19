@@ -87,7 +87,7 @@ import { QUICK_B135B, compileB135B, wholeB135B, applyB135B, conditionHoldsB135B 
 import { QUICK_B134A, compileB134A, wholeB134A, applyB134A, amountB134A, conditionHoldsB134A } from './effects-b134A.js';   // b134A
 import { QUICK_B147B, compileB147B, wholeB147B, applyB147B } from './effects-b147B.js';   // b147B
 import { QUICK_B148A, compileB148A, wholeB148A, applyB148A } from './effects-b148A.js';   // b148A
-import { wholeB149A, applyB149A } from './effects-b149A.js';   // b149A
+import { QUICK_B149A, compileB149A, wholeB149A, applyB149A } from './effects-b149A.js';   // b149A
 import { QUICK_B146B, compileB146B, wholeB146B, applyB146B } from './effects-b146B.js';   // b146B
 import { QUICK_B145A, compileB145A, applyB145A, compileSeqB145A, conditionHoldsB145A } from './effects-b145A.js';   // b145A
 import { stripGraveyardReturnB146A, QUICK_B146A, compileB146A, applyB146A, compileSeqB146A } from './effects-b146A.js';   // b146A
@@ -2711,6 +2711,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const xA9 = QUICK_B129A.test(c) ? compileB129A(c, requirements.length, sourceName, compileEffectText) : null; if (xA9) { effects.push(...xA9.effects); requirements.push(...xA9.requirements); return { effects, requirements, unsupported }; } }   // b129A
   { const x30 = QUICK_B130A.test(c) ? compileB130A(c, requirements.length, sourceName, compileEffectText) : null; if (x30) { effects.push(...x30.effects); requirements.push(...x30.requirements); return { effects, requirements, unsupported }; } }   // b130A
   { const xA8 = QUICK_B128A.test(c) ? compileB128A(c, requirements.length, sourceName, compileEffectText) : null; if (xA8) { effects.push(...xA8.effects); requirements.push(...xA8.requirements); return { effects, requirements, unsupported }; } }   // b128A
+  { const x49 = QUICK_B149A.test(c.replace(/\.$/, '')) ? compileB149A(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x49) { effects.push(...x49.effects); requirements.push(...x49.requirements); return { effects, requirements, unsupported }; } }   // b149A
   { const x48 = QUICK_B148A.test(c.replace(/\.$/, '')) ? compileB148A(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x48) { effects.push(...x48.effects); requirements.push(...x48.requirements); return { effects, requirements, unsupported }; } }   // b148A
   { const x47 = QUICK_B147B.test(c.replace(/\.$/, '')) ? compileB147B(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x47) { effects.push(...x47.effects); requirements.push(...x47.requirements); return { effects, requirements, unsupported }; } }   // b147B
   { const x46 = QUICK_B146B.test(c.replace(/\.$/, '')) ? compileB146B(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x46) { effects.push(...x46.effects); requirements.push(...x46.requirements); return { effects, requirements, unsupported }; } }   // b146B
@@ -4778,7 +4779,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
       continue;
     }
     // "up to one target …": the same instruction, and choosing nothing is allowed.
-    if (/\bup to one target\b/i.test(clause) && !/counters? on up to one/i.test(clause) && !(/ gets [+-][\dX]+\/[+-][\dX]+ until end of turn and up to one target\b/i.test(clause) && (clause.match(/\btarget\b/gi) || []).length > (clause.match(/\bup to one (?:other )?target\b/gi) || []).length)) {   // (not when another target in the sentence is not optional)
+    if (/\bup to one target\b/i.test(clause) && !/counters? on up to one/i.test(clause) && !/ deals? \w+ damage to target [^,]+? and \w+ damage to up to one target\b/i.test(clause) && !(/ gets [+-][\dX]+\/[+-][\dX]+ until end of turn and up to one target\b/i.test(clause) && (clause.match(/\btarget\b/gi) || []).length > (clause.match(/\bup to one (?:other )?target\b/gi) || []).length)) {   // (not when another target in the sentence is not optional)
       const c = compileSingleClause(clause.replace(/\bup to one target\b/i, 'target'), { sourceName });
       if (!c.unsupported.length && c.effects.length) {
         const binds = new Set(c.requirements.filter(r => r.kind === 'target').map(r => r.bind));

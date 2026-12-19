@@ -24,6 +24,7 @@ function base() {
 }
 const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
 const run = (t, text, bindings = {}, name) => { const r = comp(text, name); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, ...bindings }); return r; };
+const hand = t => t.P(0).deck.hand.length;
 const PID = (t, i = 0) => t.P(i).playerId;
 const bf = (t, i = 0) => t.P(i).deck.battlefield;
 const df = (t, c) => withOverlay(c, definitionFor(t.game, c));
@@ -125,5 +126,100 @@ section('base power and toughness and all creature types');
   const r2 = comp('Choose up to one other target creature. Until end of turn, that creature has base power and toughness 4/4 and gains all creature types.', 'Glamer Gifter');
   check('Glamer Gifter compiles with an optional "other" target', r2.supported && r2.requirements.length === 1 && r2.requirements[0].optional && r2.requirements[0].notSource, JSON.stringify(r2));
   check('an unknown extra (loses flying) stays by hand', !comp('Until end of turn, target creature has base power and toughness 4/4, gains all creature types, and loses flying.').supported);
+}
+section('Decimate, Scholar of the Ages, Endless Ranks of HYDRA');
+{
+  const r = comp('Destroy target artifact, target creature, target enchantment, and target land.', 'Decimate');
+  check('Decimate compiles with four targets', r.supported && r.requirements.length === 4 && r.requirements.map(q => q.scope).join() === 'target artifact,target creature,target enchantment,target land', JSON.stringify(r.requirements));
+  const t = base();
+  const a = mk(t, 1, 'battlefield', SC('Rock', 'Artifact')), c = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), e = mk(t, 1, 'battlefield', SC('Aura', 'Enchantment')), l = mk(t, 1, 'battlefield', SC('Field', 'Land')), keep = mk(t, 1, 'battlefield', SC('Other Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, target0: a.instanceId, target1: c.instanceId, target2: e.instanceId, target3: l.instanceId });
+  check('all four go to the graveyard, the bystander stays', t.P(1).deck.graveyard.length === 4 && bf(t, 1).includes(keep) && bf(t, 1).length === 1);
+}
+{
+  const r = comp('Return up to two target instant and/or sorcery cards from your graveyard to your hand.', 'Scholar of the Ages');
+  check('Scholar compiles', r.supported && r.requirements[0]?.kind === 'graveyard-multi' && r.requirements[0].max === 2, JSON.stringify(r.requirements));
+  const t = base(); const i = mk(t, 0, 'graveyard', SC('Bolt', 'Instant')), s2 = mk(t, 0, 'graveyard', SC('Wrath', 'Sorcery')), cr = mk(t, 0, 'graveyard', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const h0 = hand(t);
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: [i.instanceId, s2.instanceId] });
+  check('both the instant and the sorcery come back, the creature stays', hand(t) === h0 + 2 && t.P(0).deck.graveyard.includes(cr) && t.P(0).deck.hand.includes(i) && t.P(0).deck.hand.includes(s2));
+}
+{
+  const r = comp('For each opponent, you create a 2/1 black Villain creature token with menace.', 'Endless Ranks of HYDRA');
+  check('HYDRA compiles', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  const t = base(); applyEffects(t.game, PID(t), r.effects, { sourceId: null });
+  const tok = tokens(t, 0);
+  check('one Villain per opponent (one opponent here), mine, 2/1 menace', tok.length === 1 && tokens(t, 1).length === 0 && hasKeyword(tok[0], df(t, tok[0]), 'Menace', t.game) && /Villain/.test(df(t, tok[0]).typeLine));
+  const t3 = newGame(['simic', 'simic', 'simic']); t3.keepAll(); applyEffects(t3.game, PID(t3), r.effects, { sourceId: null });
+  check('three players: two tokens', tokens(t3, 0).length === 2, String(tokens(t3, 0).length));
+  check('"for each opponent, create ... unless" stays by hand', !comp('For each opponent, you create a 2/2 black Zombie creature token unless that player sacrifices a creature of their choice.').supported);
+}
+section('Plagon, War Report, Mana Short, Recurring Insight');
+{
+  const r = comp('Draw a card for each creature you control with toughness greater than its power.', 'Plagon');
+  check('Plagon compiles', r.supported && !r.unsupported.length);
+  const t = base();
+  mk(t, 0, 'battlefield', SC('Wall', 'Creature — Wall', '', { p: 0, t: 4 })); mk(t, 0, 'battlefield', SC('Turtle', 'Creature — Turtle', '', { p: 1, t: 3 })); mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 0, 'battlefield', SC('Brute', 'Creature — Ogre', '', { p: 5, t: 1 })); mk(t, 1, 'battlefield', SC('Their Wall', 'Creature — Wall', '', { p: 0, t: 5 }));
+  const h0 = hand(t); applyEffects(t.game, PID(t), r.effects, { sourceId: null });
+  check('draws for the two creatures of mine with toughness > power (not equal, not theirs)', hand(t) === h0 + 2, `${h0} -> ${hand(t)}`);
+}
+{
+  const r = comp('You gain life equal to the number of creatures on the battlefield plus the number of artifacts on the battlefield.', 'War Report');
+  const t = base(); mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 1, 'battlefield', SC('Rock', 'Artifact')); mk(t, 1, 'battlefield', SC('Golem', 'Artifact Creature — Golem', '', { p: 1, t: 1 })); mk(t, 0, 'battlefield', SC('Field', 'Land'));
+  const l0 = t.P(0).life; applyEffects(t.game, PID(t), r.effects, { sourceId: null });
+  check('3 creatures + 2 artifacts (the artifact creature counts twice) = 5', t.P(0).life === l0 + 5 && t.P(1).life === 40, `${l0} -> ${t.P(0).life}`);
+}
+{
+  const r = comp('Tap all lands target player controls and that player loses all unspent mana.', 'Mana Short');
+  check('Mana Short compiles', r.supported && !r.unsupported.length);
+  const t = base(); const l1 = mk(t, 1, 'battlefield', SC('Island', 'Basic Land — Island')), l0 = mk(t, 0, 'battlefield', SC('Island', 'Basic Land — Island'));
+  t.P(1).mana = { floating: { W: 0, U: 2, B: 0, R: 0, G: 1, C: 0 } }; t.P(0).mana = { floating: { W: 0, U: 3, B: 0, R: 0, G: 0, C: 0 } };
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: PID(t, 1) });
+  check('their lands are tapped and their pool is empty; mine is untouched', !!l1.tapped && !l0.tapped && Object.values(t.P(1).mana.floating).every(v => v === 0) && t.P(0).mana.floating.U === 3);
+}
+{
+  const r = comp("Draw cards equal to the number of cards in target opponent's hand.", 'Recurring Insight');
+  check('Recurring Insight compiles with an opponent target', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'player');
+  const t = base(); for (let k = 0; k < 4; k++) mk(t, 1, 'hand', SC('Spare ' + k, 'Sorcery'));
+  const n1 = t.P(1).deck.hand.length, h0 = hand(t);
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: PID(t, 1) });
+  check('I draw as many cards as they hold, they keep theirs', hand(t) === h0 + n1 && t.P(1).deck.hand.length === n1, `${h0} -> ${hand(t)} (their hand ${n1})`);
+}
+section('two-part damage and destroy sentences, earthbend twice');
+{
+  const r = comp('Put a +1/+1 counter on target creature you control, then it deals damage equal to its power to target creature an opponent controls.', 'Knockout Maneuver');
+  check('Knockout Maneuver compiles with two targets', r.supported && r.requirements.length === 2);
+  const t = base(); const mine = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), theirs = mk(t, 1, 'battlefield', SC('Ox', 'Creature — Ox', '', { p: 1, t: 5 }));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, target0: mine.instanceId, target1: theirs.instanceId });
+  check('the counter lands first: 3 damage, not 2', mine.counters?.['+1/+1'] === 1 && Number(theirs.damageMarked || theirs.damage || 0) === 3, JSON.stringify([mine.counters, theirs.damageMarked, theirs.damage]));
+}
+{
+  const r = comp('It deals 3 damage to target opponent or planeswalker and 3 damage to up to one target creature.', 'Burning Sun\'s Avatar');
+  check('the first target is required, the second optional', r.supported && r.requirements.length === 2 && !r.requirements[0].optional && r.requirements[1].optional, JSON.stringify(r.requirements));
+  const t = base(); const v = mk(t, 1, 'battlefield', SC('Ox', 'Creature — Ox', '', { p: 1, t: 5 })); const src = mk(t, 0, 'battlefield', SC('Avatar', 'Creature — Avatar', '', { p: 6, t: 6 }));
+  const l1 = t.P(1).life; applyEffects(t.game, PID(t), r.effects, { sourceId: src.instanceId, target0: PID(t, 1) });
+  check('with no creature chosen the opponent still takes 3', t.P(1).life === l1 - 3);
+  applyEffects(t.game, PID(t), r.effects, { sourceId: src.instanceId, target0: PID(t, 1), target1: v.instanceId });
+  check('with a creature chosen both take 3', t.P(1).life === l1 - 6 && Number(v.damageMarked || v.damage || 0) === 3);
+}
+{
+  const r = comp('Destroy up to one target creature and target player mills three cards.', 'Necron Deathmark');
+  const t = base(); const v = mk(t, 1, 'battlefield', SC('Ox', 'Creature — Ox', '', { p: 1, t: 5 })); const g0 = t.P(1).deck.graveyard.length, lib = t.P(1).deck.remainingLibrary.length;
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, target0: v.instanceId, [r.requirements[1].bind]: PID(t, 1) });
+  check('the creature dies and that player mills three', !bf(t, 1).includes(v) && t.P(1).deck.graveyard.length === g0 + 4 && t.P(1).deck.remainingLibrary.length === lib - 3, `${g0} -> ${t.P(1).deck.graveyard.length}`);
+}
+{
+  const r = comp('Earthbend 3, then earthbend 3. You gain 3 life.', 'Cracked Earth Technique');
+  check('two earthbend targets and the life', r.supported && r.requirements.length === 2 && r.effects.some(e => e.kind === 'life'));
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest')), b = mk(t, 0, 'battlefield', SC('Island', 'Basic Land — Island')); const l0 = t.P(0).life;
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, target0: a.instanceId, target1: b.instanceId });
+  check('both lands are 3/3 haste creatures, 3 life gained', a.counters?.['+1/+1'] === 3 && b.counters?.['+1/+1'] === 3 && /Creature/.test(df(t, a).typeLine) && /Creature/.test(df(t, b).typeLine) && t.P(0).life === l0 + 3);
+}
+{
+  const r = comp("Judgment Bolt deals 5 damage to target creature and X damage to that creature's controller, where X is the number of Equipment you control.", 'Judgment Bolt');
+  check('Judgment Bolt compiles', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  const t = base(); const v = mk(t, 1, 'battlefield', SC('Ox', 'Creature — Ox', '', { p: 1, t: 9 })); mk(t, 0, 'battlefield', SC('Sword', 'Artifact — Equipment')); mk(t, 0, 'battlefield', SC('Axe', 'Artifact — Equipment')); mk(t, 1, 'battlefield', SC('Their Sword', 'Artifact — Equipment'));
+  const l1 = t.P(1).life; applyEffects(t.game, PID(t), r.effects, { sourceId: null, target0: v.instanceId });
+  check('5 to the creature, 2 (my Equipment) to its controller', Number(v.damageMarked || v.damage || 0) === 5 && t.P(1).life === l1 - 2, `${l1} -> ${t.P(1).life}`);
 }
 done();
