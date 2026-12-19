@@ -1,0 +1,85 @@
+// Batch 149 (agent C): new readers, each played through the real engine.   node tests/node/b220.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(11);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard } from '../../src/engine/effects.js';
+import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
+import { castModes } from '../../src/game/casting.js';
+import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+import { cardFitsWords } from '../../src/engine/effects-catalog.js';
+import { definitionFor } from '../../src/engine/effects.js';
+import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b220-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const run = (t, text, bindings = {}, name) => { const r = comp(text, name); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, ...bindings }); return r; };
+const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
+
+section('Scarab God / Lazotep Quarry: exile a creature card, token copy that is a 4/4 black Zombie');
+{
+  const txt = "Exile target creature card from a graveyard. Create a token that's a copy of it, except it's a 4/4 black Zombie.";
+  const r = comp(txt, 'The Scarab God');
+  check('compiles', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'graveyard-target', JSON.stringify(r));
+  const t = base();
+  const card = mk(t, 1, 'graveyard', SC('Grizzly Test', 'Creature — Bear', 'Trample', { p: 2, t: 2, colors: ['G'], keywords: ['Trample'] }));
+  const n0 = t.P(0).deck.battlefield.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: card.instanceId });
+  const tok = t.P(0).deck.battlefield[t.P(0).deck.battlefield.length - 1];
+  const d = t.game.cardDefinitions[tok.definitionId];
+  check('one token for the activator', t.P(0).deck.battlefield.length === n0 + 1 && tok.token === true);
+  check('card was exiled from the graveyard', !t.P(1).deck.graveyard.some(c => c.instanceId === card.instanceId) && (t.P(1).deck.exile || []).some(c => c.instanceId === card.instanceId));
+  check('copy keeps the name and rules text', d.name === 'Grizzly Test' && /Trample/.test(d.oracleText), JSON.stringify(d));
+  check('4/4 black Zombie', d.power === '4' && d.toughness === '4' && d.colors.join() === 'B' && /Creature — Zombie$/.test(d.typeLine) && !/Bear/.test(d.typeLine), JSON.stringify(d));
+  // negative: target gone -> no token
+  const n1 = t.P(0).deck.battlefield.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects.slice(1), { sourceId: null, [r.requirements[0].bind]: 'nonexistent' });
+  check('no card exiled: no token', t.P(0).deck.battlefield.length === n1);
+}
+{
+  const r = comp("Exile target creature card with mana value X from your graveyard. Create a token that's a copy of it, except it's a 4/4 black Zombie. Activate only as a sorcery.", 'Lazotep Quarry');
+  check('Lazotep Quarry wording compiles', r.supported && r.effects.length === 2, JSON.stringify(r));
+}
+
+section('Allosaurus Shepherd: Elves get base 5/5 and become Dinosaurs');
+{
+  const txt = 'Until end of turn, each Elf creature you control has base power and toughness 5/5 and becomes a Dinosaur in addition to its other creature types.';
+  const r = comp(txt, 'Allosaurus Shepherd');
+  check('compiles', r.supported && r.effects.length === 1, JSON.stringify(r));
+  const t = base();
+  const elf = mk(t, 0, 'battlefield', SC('Elf Test', 'Creature — Elf Shaman', '', { p: 1, t: 1 }));
+  const gob = mk(t, 0, 'battlefield', SC('Goblin Test', 'Creature — Goblin', '', { p: 2, t: 2 }));
+  const oelf = mk(t, 1, 'battlefield', SC('Their Elf', 'Creature — Elf', '', { p: 1, t: 1 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const dp = c => effectivePower(c, definitionFor(t.game, c), t.game);
+  check('your Elf is 5/5 Dinosaur Elf', dp(elf) === 5 && /Dinosaur/.test(definitionFor(t.game, elf).typeLine) && /Elf/.test(definitionFor(t.game, elf).typeLine), definitionFor(t.game, elf).typeLine + ' ' + dp(elf));
+  check('your Goblin is unchanged', dp(gob) === 2 && !/Dinosaur/.test(definitionFor(t.game, gob).typeLine));
+  check("opponent's Elf is unchanged", dp(oelf) === 1 && !/Dinosaur/.test(definitionFor(t.game, oelf).typeLine));
+}
+section('Tezzeret the Seeker: artifacts become 5/5 artifact creatures');
+{
+  const r = comp('Artifacts you control become artifact creatures with base power and toughness 5/5 until end of turn.', 'Tezzeret the Seeker');
+  check('compiles', r.supported && r.effects.length === 1, JSON.stringify(r));
+  const t = base();
+  const art = mk(t, 0, 'battlefield', SC('Rock', 'Artifact', ''));
+  const ench = mk(t, 0, 'battlefield', SC('Charm', 'Enchantment', ''));
+  const oart = mk(t, 1, 'battlefield', SC('Their Rock', 'Artifact', ''));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const ty = c => definitionFor(t.game, c).typeLine;
+  check('your artifact is an artifact creature 5/5', /Artifact Creature|Creature Artifact/.test(ty(art)) && effectivePower(art, definitionFor(t.game, art), t.game) === 5, ty(art));
+  check('enchantment and opponent artifact unchanged', !/Creature/.test(ty(ench)) && !/Creature/.test(ty(oart)));
+}
+
+done();
