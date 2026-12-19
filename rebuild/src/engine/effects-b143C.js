@@ -9,6 +9,7 @@
 //  - Mirkwood Meditator (base power and toughness become N/M)
 import { definitionFor, locateCardInGame, conditionHolds } from './effects.js';
 import { cardHasKeyword, effectivePower } from './combat.js';
+import { withOverlay } from './overlay.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const KW = ['flying', 'first strike', 'double strike', 'deathtouch', 'indestructible', 'lifelink', 'menace', 'trample', 'reach', 'haste', 'vigilance', 'hexproof', 'shadow', 'fear', 'intimidate', 'defender'];
@@ -69,11 +70,29 @@ export function wholeB143C(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'animate' || r.effects[0].bind !== 'sourceId') return null;
     return { effects: r.effects, requirements: [], unsupported: [], supported: true };
   }
+  // Organ Hoarder: "look at the top three cards …, then put one of them into your hand and the rest into your graveyard" (the same dig).
+  if ((m = s.match(/^(look at the top (?:two|three|four|five|\d+) cards of your library), then (put one of them into your hand and the rest into your graveyard)\.?$/i))) {
+    const r = compileFn(`${m[1]}. ${m[2][0].toUpperCase()}${m[2].slice(1)}.`, { sourceName });
+    return ok(r) && r.effects.length === 1 && r.effects[0].kind === 'dig' && !r.unsupported.length ? r : null;
+  }
+  // Neurok Transmuter: the target stops being an artifact and becomes blue (its other colours are replaced).
+  if (/^until end of turn, target artifact creature becomes blue and isn'?t an artifact\.?$/i.test(s)) {
+    const t = compileFn('Tap target artifact creature.', { sourceName });
+    if (!ok(t) || t.requirements.length !== 1 || t.requirements[0].kind !== 'target') return null;
+    return { effects: [{ kind: 'b143C-blue-not-artifact', bind: t.requirements[0].bind }], requirements: t.requirements, unsupported: [], supported: true };
+  }
+  // Guardian of the Ages: a defender loses defender for good and gains trample.
+  if (/^if this creature has defender, it loses defender and gains trample\.?$/i.test(s))
+    return { effects: [{ kind: 'condition', test: 'b143C-source-defender', iv: true, skip: 1 }, { kind: 'b143C-lose-defender-gain-trample' }], requirements: [], unsupported: [], supported: true };
+  // Celestial Kirin: every permanent whose mana value equals the cast spell's (X counted while it is on the stack).
+  if (/^destroy all permanents with that spell'?s mana value\.?$/i.test(s))
+    return { effects: [{ kind: 'b143C-destroy-event-mv' }], requirements: [], unsupported: [], supported: true };
   return null;
 }
 
 export function conditionHoldsB143C(game, controllerId, effect, bindings) {
   if (effect.test === 'b143C-control-any') return effect.parts.some(p => conditionHolds(game, controllerId, p, bindings));
+  if (effect.test === 'b143C-source-defender') { const me = locateCardInGame(game, bindings.sourceId); return !!me && me.zone === 'battlefield' && cardHasKeyword(me.card, withOverlay(me.card, definitionFor(game, me.card)), 'defender', game); }
   if (effect.test === 'b143C-greater-power') {
     const ev = locateCardInGame(game, bindings.eventCard), me = locateCardInGame(game, bindings.sourceId);
     if (!ev || !me || ev.zone !== 'battlefield' || me.zone !== 'battlefield') return false;
@@ -124,6 +143,30 @@ export function applyB143C(game, controllerId, effect, bindings, notes, emit, ap
         n++;
       }
       notes.push(`${n} creature${n === 1 ? '' : 's'} must be blocked this turn if able.`);
+      return true;
+    }
+    case 'b143C-blue-not-artifact': {
+      const hit = locateCardInGame(game, bindings[effect.bind]);
+      if (!hit || hit.zone !== 'battlefield') { notes.push('The target is no longer on the battlefield.'); return true; }
+      hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'animate', removeTypes: ['Artifact'], addTypes: [], subtypes: [], keywords: [], colors: ['U'], expires: 'cleanup' }];
+      notes.push(`${nm(hit.card)} becomes blue and is not an artifact until end of turn.`);
+      return true;
+    }
+    case 'b143C-lose-defender-gain-trample': {
+      const hit = locateCardInGame(game, bindings.sourceId);
+      if (!hit || hit.zone !== 'battlefield') return true;
+      hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'keyword', keyword: 'defender', enabled: false, expires: 'permanent' }, { kind: 'keyword', keyword: 'trample', enabled: true, expires: 'permanent' }];
+      notes.push(`${nm(hit.card)} loses defender and gains trample.`);
+      return true;
+    }
+    case 'b143C-destroy-event-mv': {
+      // The spell's mana value: printed value plus X for each {X} in its cost (the spell is still on the stack, above which this resolves).
+      const sp = (game.stack || []).find(x => bindings.eventStackId && x.id === bindings.eventStackId);
+      const xs = (String(definitionFor(game, sp?.card)?.manaCost || '').match(/\{X\}/g) || []).length;
+      const mv = Number(bindings.eventManaValue || 0) + xs * Math.max(0, Number(sp?.effectBindings?.X || 0));
+      const ids = (game.players || []).flatMap(p => p.deck?.battlefield || []).filter(c => Number(definitionFor(game, c)?.manaValue ?? definitionFor(game, c)?.cmc ?? 0) === mv).map(c => c.instanceId);
+      for (const id of ids) { bindings.__b143Cone = id; applyFx([{ kind: 'destroy', bind: '__b143Cone' }]); }
+      notes.push(ids.length ? `${ids.length} permanent${ids.length === 1 ? ' is' : 's are'} destroyed (mana value ${mv}).` : `No permanent has mana value ${mv}.`);
       return true;
     }
     default: return false;

@@ -142,4 +142,52 @@ section('Mirkwood Meditator: base power and toughness become 4/2');
   check('it is now 4 power', effectivePower(m, withOverlay(m, def), t.game) === 4, String(effectivePower(m, withOverlay(m, def), t.game)));
 }
 
+section('Organ Hoarder: look at three, one to hand, the rest to the graveyard');
+{
+  const r = comp('Look at the top three cards of your library, then put one of them into your hand and the rest into your graveyard.', 'Organ Hoarder');
+  check('compiles to one dig with a graveyard rest', r.supported && r.effects.length === 1 && r.effects[0].kind === 'dig' && r.effects[0].amount === 3 && r.effects[0].rest.to === 'graveyard' && r.effects[0].picks[0].to === 'hand', JSON.stringify(r.effects));
+  check('"bottom" and other rests are not read by this reader', !comp('Look at the top three cards of your library, then put one of them into your hand and the rest on the bottom of your library in any order.').effects.some(e => e.rest?.to === 'graveyard'));
+}
+
+section('Neurok Transmuter: blue and not an artifact until end of turn');
+{
+  const r = comp("Until end of turn, target artifact creature becomes blue and isn't an artifact.", 'Neurok Transmuter');
+  check('compiles with an artifact-creature target', r.supported && /artifact creature/.test(r.requirements[0].scope), JSON.stringify(r.requirements));
+  const t = base(); const g = mk(t, 1, 'battlefield', SC('Golem', 'Artifact Creature — Golem', '', { p: 3, t: 3, colors: ['R'] }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: g.instanceId });
+  const d = withOverlay(g, t.game.cardDefinitions[g.definitionId]);
+  check('now a creature, not an artifact, and blue', /Creature/.test(d.typeLine) && !/Artifact/.test(d.typeLine) && d.colors.join() === 'U', `${d.typeLine} ${d.colors}`);
+}
+
+section('Guardian of the Ages: a defender loses defender for good and gains trample');
+{
+  const r = comp('If this creature has defender, it loses defender and gains trample.', 'Guardian of the Ages');
+  check('compiles', r.supported);
+  const t = base(); const g = mk(t, 0, 'battlefield', SC('Guardian', 'Artifact Creature — Golem', 'Defender', { p: 7, t: 7, keywords: ['Defender'] }));
+  const def = () => withOverlay(g, t.game.cardDefinitions[g.definitionId]);
+  check('starts with defender', hasKeyword(g, def(), 'defender', t.game));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: g.instanceId });
+  check('loses defender', !hasKeyword(g, def(), 'defender', t.game));
+  check('gains trample', hasKeyword(g, def(), 'trample', t.game));
+  const again = comp('If this creature has defender, it loses defender and gains trample.').effects;
+  applyEffects(t.game, t.P(0).playerId, again, { sourceId: g.instanceId });
+  check('a second attack changes nothing more', !hasKeyword(g, def(), 'defender', t.game) && hasKeyword(g, def(), 'trample', t.game));
+  const t2 = base(); const n = mk(t2, 0, 'battlefield', SC('Walker', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t2.game, t2.P(0).playerId, again, { sourceId: n.instanceId });
+  check('a creature without defender gains no trample', !hasKeyword(n, withOverlay(n, t2.game.cardDefinitions[n.definitionId]), 'trample', t2.game));
+}
+
+section('Celestial Kirin: destroy every permanent with the spell\'s mana value');
+{
+  const r = comp("Destroy all permanents with that spell's mana value.", 'Celestial Kirin');
+  check('compiles', r.supported);
+  const t = base();
+  const mkmv = (i, name, type, mv) => { const c = mk(t, i, 'battlefield', SC(name, type, '', { p: 1, t: 1 })); t.game.cardDefinitions[c.definitionId].manaValue = mv; t.game.cardDefinitions[c.definitionId].cmc = mv; return c; };
+  const a = mkmv(0, 'Three A', 'Creature — Bear', 3), b = mkmv(1, 'Three B', 'Artifact', 3), c = mkmv(1, 'Two', 'Creature — Bear', 2), land = mkmv(0, 'Swamp', 'Basic Land — Swamp', 0);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventManaValue: 3 });
+  const gone = x => !t.P(0).deck.battlefield.includes(x) && !t.P(1).deck.battlefield.includes(x);
+  check('both mana-value-3 permanents (either player) are destroyed', gone(a) && gone(b));
+  check('other mana values stay (including a land at 0)', !gone(c) && !gone(land));
+}
+
 done();
