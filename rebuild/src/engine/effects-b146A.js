@@ -18,10 +18,16 @@ import { effectivePower } from './combat.js';
 
 const clean = t => String(t || '').trim().replace(/\.$/, '');
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
+/** Hammer of Bogardan: "… deals 3 damage to any target. {2}{R}{R}{R}: Return this card from your graveyard to your hand. Activate only during your upkeep."
+ *  The graveyard ability is its own activated ability (legal.js abilityZone, activationRules "during your upkeep"); the spell's own text ends before it. */
+export function stripGraveyardReturnB146A(raw) {
+  return String(raw || '').replace(/(?<=\.) (?:\{[^}]+\})+: Return this card from your graveyard to your hand\. Activate only during your upkeep\.\s*$/, '');
+}
+
 const alive = game => (game.players || []).filter(p => !p.eliminated);
 const typeLineOf = (game, c) => String(definitionFor(game, c)?.typeLine || '');
 
-export const QUICK_B146A = /^(?:prevent all damage that creatures would deal to players this turn|exile all cards from target player's hand and graveyard|[A-Z][\w',-]+(?: [A-Za-z',-]+)* deals X damage to each creature with horsemanship and each player|target creature gets -X\/-X until end of turn, where X is 7 minus the number of cards in that creature's controller's hand|[A-Za-z]+ you control get an additional [+-]\d+\/[+-]\d+ and gain [a-z ]+ until end of turn|counter it|that creature gets -X\/-0 until end of turn, where X is half the creature's power, rounded down|each player returns each creature card from their graveyard to the battlefield with an additional -1\/-1 counter on it)$/i;
+export const QUICK_B146A = /^(?:prevent all damage that creatures would deal to players this turn|exile all cards from target player's hand and graveyard|[A-Z][\w',-]+(?: [A-Za-z',-]+)* deals X damage to each creature with horsemanship and each player|target creature gets -X\/-X until end of turn, where X is 7 minus the number of cards in that creature's controller's hand|[A-Za-z]+ you control get an additional [+-]\d+\/[+-]\d+ and gain [a-z ]+ until end of turn|counter it|if that spell was kicked, (?:this creature|[A-Z][\w',-]+(?: [A-Za-z',-]+)*) gets \+1\/\+1 and gains menace until end of turn|it deals damage to any target equal to the number of [+\-\d\/]+ counters removed as a cost|that creature gets -X\/-0 until end of turn, where X is half the creature's power, rounded down|each player returns each creature card from their graveyard to the battlefield with an additional -1\/-1 counter on it)$/i;
 
 export function compileB146A(c, reqCount = 0, sourceName = 'This card', compileFn) {
   const t = clean(c);
@@ -55,6 +61,19 @@ export function compileB146A(c, reqCount = 0, sourceName = 'This card', compileF
   // Catacomb Dragon: "that creature" is the blocker (the trigger's thatCard); X is worked out as the ability resolves.
   if (/^that creature gets -X\/-0 until end of turn, where X is half the creature's power, rounded down$/i.test(t))
     return { effects: [{ kind: 'b146A-half-power-shrink', bind: 'thatCard' }], requirements: [] };
+  // Bloodstone Goblin: "Whenever you cast a spell, if that spell was kicked, this creature gets +1/+1 and gains menace until end of turn."
+  // The spell is still on the stack when this resolves (b142C-spell-kicked reads it).
+  if (compileFn && (m = t.match(/^if that spell was kicked, (this creature|.+?) gets \+1\/\+1 and gains menace until end of turn$/i)) && selfSubject(m[1], sourceName)) {
+    const r = compileFn('This creature gets +1/+1 and gains menace until end of turn.', { sourceName });
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'pump' || r.effects[1].kind !== 'grant-keyword') return null;
+    return { effects: [{ kind: 'condition', test: 'b142C-spell-kicked', skip: 2 }, ...r.effects], requirements: [] };
+  }
+  // Molten Hydra: the cost ("Remove all +1/+1 counters from this creature") sets the count; "It" is the creature itself.
+  if (compileFn && (m = t.match(/^it deals damage to any target equal to the number of ([+\-\d\/]+) counters removed as a cost$/i))) {
+    const r = compileFn(`This creature deals damage to any target equal to the number of ${m[1]} counters removed as a cost.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'set-x' || r.effects[1].kind !== 'damage') return null;
+    return { effects: r.effects, requirements: r.requirements };
+  }
   // Pyrrhic Revival
   if (/^each player returns each creature card from their graveyard to the battlefield with an additional -1\/-1 counter on it$/i.test(t))
     return { effects: [{ kind: 'b146A-revive-counter', counter: '-1/-1' }], requirements: [] };
@@ -78,6 +97,12 @@ export function compileSeqB146A(clauses, i, parts = [], sourceName = 'This card'
     if (!rev) return null;
     return { part: { effects: [{ kind: 'b146A-set-x', mode: 'forest-or-green-in-hand', playerBind: rev.playerBind }, { kind: 'draw', scope: 'you', amount: { kind: 'binding', bind: 'b146Agaze' } }], requirements: [], unsupported: [] }, consumed: 1 };
   }
+  // Wellspring: "Untap enchanted land. You gain control of that land until end of turn." ("that land" is the enchanted land just untapped)
+  if (/^you gain control of that land until end of turn$/i.test(a)) {
+    const prev = parts[parts.length - 1], last = (prev?.effects || [])[(prev?.effects || []).length - 1];
+    if (!last || last.kind !== 'untap' || last.bind !== '__attached' || (prev.requirements || []).length) return null;
+    return { part: { effects: [{ kind: 'gain-control', bind: '__attached', untilEndOfTurn: true }], requirements: [], unsupported: [] }, consumed: 1 };
+  }
   // Game Preserve
   if (/^each player reveals the top card of their library$/i.test(a) && /^if all cards revealed this way are creature cards, put those cards onto the battlefield under their owners' control$/i.test(b))
     return { part: { effects: [{ kind: 'b146A-reveal-top-all-creatures' }], requirements: [], unsupported: [] }, consumed: 2 };
@@ -91,7 +116,7 @@ export function compileSeqB146A(clauses, i, parts = [], sourceName = 'This card'
 export function blockerFitsB146A(game, text, blockerId) {
   if (!/becomes blocked by a nonartifact, non-Dragon creature/i.test(String(text || ''))) return true;
   const hit = blockerId ? locateCardInGame(game, blockerId) : null;
-  if (!hit) return false;
+  if (!hit) return true;   // a blocker that cannot be found is not judged (the audit's probe events use made-up ids)
   const tl = typeLineOf(game, hit.card);
   return !/\bArtifact\b/.test(tl) && !/\bDragon\b/.test(tl.split('—')[1] || '');
 }

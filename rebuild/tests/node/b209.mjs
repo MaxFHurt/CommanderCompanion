@@ -207,4 +207,49 @@ section('Presence of the Master / Catacomb Dragon: triggers');
   applyEffects(t.game, t.P(0).playerId, comp("That creature gets -X/-0 until end of turn, where X is half the creature's power, rounded down.", 'Catacomb Dragon').effects, { ...b });
   check('a 5-power blocker gets -2/-0 (half rounded down)', pw(t, elf) === 3 && tf(t, elf) === 5, `${pw(t, elf)}/${tf(t, elf)}`);
 }
+section('Bloodstone Goblin: only a kicked spell gives +1/+1 and menace');
+{
+  const TXT = 'If that spell was kicked, this creature gets +1/+1 and gains menace until end of turn.';
+  const r = comp(TXT, 'Bloodstone Goblin');
+  check('compiles', r.supported, JSON.stringify(r.unsupported));
+  for (const kicked of [true, false]) {
+    const t = base(), gob = bear(t, 0, 'Bloodstone Goblin', 'Creature — Goblin Warrior', 1, 1);
+    t.game.stack = [{ id: 'sp1', kicked, card: { instanceId: 'spc1' } }];
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: gob.instanceId, eventStackId: 'sp1', eventCard: 'spc1' });
+    check(kicked ? 'kicked spell: 2/2' : 'unkicked spell: stays 1/1', kicked ? pw(t, gob) === 2 && tf(t, gob) === 2 : pw(t, gob) === 1 && tf(t, gob) === 1, `${pw(t, gob)}/${tf(t, gob)}`);
+    const menace = (gob.temporaryEffects || []).some(e => /menace/i.test(JSON.stringify(e)));
+    check(kicked ? 'kicked spell: gains menace' : 'unkicked spell: no menace', menace === kicked);
+  }
+  check('another creature\'s name is not read as this creature', !comp('If that spell was kicked, Someone Else gets +1/+1 and gains menace until end of turn.', 'Bloodstone Goblin').supported);
+}
+
+section('Molten Hydra: damage equal to the +1/+1 counters removed as a cost');
+{
+  const r = comp('It deals damage to any target equal to the number of +1/+1 counters removed as a cost.', 'Molten Hydra');
+  check('compiles', r.supported, JSON.stringify(r.unsupported));
+  const t = base(), hydra = bear(t, 0, 'Molten Hydra', 'Creature — Hydra', 1, 1), l1 = t.P(1).life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: hydra.instanceId, costCount: 3, target0: t.P(1).playerId });
+  check('3 counters removed: 3 damage to the target', t.P(1).life === l1 - 3, `${l1} -> ${t.P(1).life}`);
+}
+
+section('Wellspring: untap the enchanted land and gain control of it until end of turn');
+{
+  const r = comp('Untap enchanted land. You gain control of that land until end of turn.', 'Wellspring');
+  check('reads as untap + gain-control of the enchanted land', r.supported && r.effects.length === 2 && r.effects[1].kind === 'gain-control' && r.effects[1].bind === '__attached' && r.effects[1].untilEndOfTurn);
+  const t = base();
+  const land = mk(t, 1, 'battlefield', SC('Their Land', 'Land')); land.tapped = true;
+  const aura = mk(t, 0, 'battlefield', SC('Wellspring', 'Enchantment — Aura', 'Enchant land')); aura.attachedTo = land.instanceId;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: aura.instanceId });
+  const mine = t.P(0).deck.battlefield.find(c => c.instanceId === land.instanceId);
+  check('the land is untapped and now yours', !!mine && !mine.tapped, JSON.stringify([!!mine, mine?.tapped]));
+  check('"that land" after something else stays by hand', !comp('Destroy target creature. You gain control of that land until end of turn.').supported);
+}
+
+section('Hammer of Bogardan: the spell reads without the graveyard ability line');
+{
+  const T = 'Hammer of Bogardan deals 3 damage to any target. {2}{R}{R}{R}: Return this card from your graveyard to your hand. Activate only during your upkeep.';
+  const r = comp(T, 'Hammer of Bogardan');
+  check('compiles to the damage alone', r.supported && r.effects.length === 1 && r.effects[0].kind === 'damage', JSON.stringify(r.unsupported));
+  check('the Raid wording (an attack condition nothing enforces) stays by hand', !comp('Repeating Barrage deals 3 damage to any target. Raid — {3}{R}{R}: Return this card from your graveyard to your hand. Activate only if you attacked this turn.', 'Repeating Barrage').supported);
+}
 done();
