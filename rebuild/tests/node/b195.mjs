@@ -127,4 +127,28 @@ section('Prophesied End: draw only if it was not attacking');
   check('attacking: destroyed, no draw', P(t2, 1).deck.hand.length === g1 && !bf(t2, 1).some(c => c.instanceId === v2.instanceId));
 }
 
+section('Sporogenesis: a Saproling for each FUNGUS counter on the creature that died (not other counters)');
+{
+  const w = 'Create a 1/1 green Saproling creature token for each fungus counter on that creature.';
+  check('reads', comp(w).supported);
+  const t = base(); const d = mk(t, 0, 'graveyard', SC('Mushroom', 'Creature — Fungus', '', { p: 1, t: 1 })), src = mk(t, 0, 'battlefield', SC('Sporogenesis', 'Enchantment'));
+  const n0 = bf(t, 0).length;
+  run(t, w, { sourceId: src.instanceId, eventCard: d.instanceId, eventCounters: { fungus: 2, '+1/+1': 3 } });
+  check('2 fungus counters: 2 Saprolings', bf(t, 0).length === n0 + 2, String(bf(t, 0).length - n0));
+}
+
+section("Patrician's Scorn: free only after another white spell this turn");
+{
+  const text = "If you've cast another white spell this turn, you may cast this spell without paying its mana cost.\nDestroy all enchantments.";
+  const t = base(); const h = mk(t, 0, 'hand', SC("Patrician's Scorn", 'Sorcery', text, { colors: ['W'] })); t.game.cardDefinitions[h.definitionId].manaCost = '{3}{W}{W}';
+  const modes = () => castModes(t.game, t.P(0), h, t.game.cardDefinitions[h.definitionId]).map(m => m.id);
+  check('no spell cast yet: no free mode', !modes().includes('free-condition'), modes().join());
+  t.P(0).counters.castThisTurn = [{ typeLine: 'Creature', colors: ['G'], manaValue: 2 }];
+  check('only a green spell cast: still no free mode', !modes().includes('free-condition'));
+  t.P(0).counters.castThisTurn.push({ typeLine: 'Instant', colors: ['W'], manaValue: 1 });
+  check('a white spell cast: free mode', modes().includes('free-condition') && modes().includes('normal'), modes().join());
+  const an = analyzeDefinitionSupport({ ...scryfallToDefinition(SC("Patrician's Scorn", 'Sorcery', text, { colors: ['W'] })), definitionId: `an-${++uid}` });
+  check('the sentence is not left as an unread effect', !(an.gaps || []).some(g => /cast this spell/.test(JSON.stringify(g))), JSON.stringify(an.gaps));
+}
+
 done();
