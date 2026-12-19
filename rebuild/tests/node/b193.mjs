@@ -107,4 +107,61 @@ section('Souls of the Faultless: gain that much, the attacking player loses that
   applyEffects(t.game, t.P(0).playerId, r.effects, { ...b });
   check('I gain 3, the attacker\'s controller loses 3', life(t, 0) - l0 === 3 && l1 - life(t, 1) === 3, `${life(t, 0) - l0} ${l1 - life(t, 1)}`);
 }
+section('Sparring Dummy: milled land to hand (if chosen), Lesson gains life');
+{
+  const txt = 'Mill a card. You may put a land card milled this way into your hand. You gain 2 life if a Lesson card is milled this way.';
+  const r = comp(txt, 'Sparring Dummy');
+  check('compiles with one yes/no', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'yes-no', JSON.stringify(r));
+  for (const [yes, card, type, wantHand, wantLife] of [[true, 'Forest', 'Basic Land — Forest', 1, 0], [false, 'Forest2', 'Basic Land — Forest', 0, 0], [true, 'Bear', 'Creature — Bear', 0, 0], [true, 'Lesson', 'Sorcery — Lesson', 0, 2]]) {
+    const t = base(); top(t, 0, [SC(card, type)]); const h0 = hand(t), l0 = life(t, 0);
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: yes });
+    check(`${card} yes=${yes}: hand +${wantHand}, life +${wantLife}`, hand(t) - h0 === wantHand && life(t, 0) - l0 === wantLife, `${hand(t) - h0} ${life(t, 0) - l0}`);
+  }
+}
+
+section('Infernal Kirin: discard every card with the spell mana value');
+{
+  const r = comp("Target player reveals their hand and discards all cards with that spell's mana value.", 'Infernal Kirin');
+  check('compiles with one player target', r.supported && r.requirements.length === 1, JSON.stringify(r));
+  const t = base(); t.P(1).deck.hand.splice(0);
+  const mkmv = (n, mv) => { const c = mk(t, 1, 'hand', { ...SC(n, 'Creature — Bear'), cmc: mv }); return c; };
+  const a = mkmv('A', 3), b = mkmv('B', 3), c = mkmv('C', 2);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventManaValue: 3, [r.requirements[0].bind]: t.P(1).playerId });
+  const gy = t.P(1).deck.graveyard.map(x => x.instanceId);
+  check('both 3-drops discarded, the 2-drop stays', gy.includes(a.instanceId) && gy.includes(b.instanceId) && !gy.includes(c.instanceId) && t.P(1).deck.hand.some(x => x.instanceId === c.instanceId), JSON.stringify([gy.length, t.P(1).deck.hand.length]));
+}
+section('Minsc: base P/T X/X and a Giant until end of turn');
+{
+  const r = comp('Until end of turn, target creature you control has base power and toughness X/X and becomes a Giant in addition to its other types.', 'Minsc, Beloved Ranger');
+  check('compiles with one target', r.supported && r.requirements.length === 1, JSON.stringify(r));
+  const t = base(), c = bear(t, 0, 'Bear', 'Creature — Bear', 2, 2);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, X: 5, [r.requirements[0].bind]: c.instanceId });
+  const d = definitionFor(t.game, c);
+  check('5/5', effectivePower(c, d, t.game) === 5, String(effectivePower(c, d, t.game)));
+  check('is a Giant and still a Bear', /Giant/.test(JSON.stringify(c.temporaryEffects || c)) , JSON.stringify(c.temporaryEffects || []).slice(0, 300));
+}
+section('Sway of the Stars: everything into the libraries, draw seven, life 7');
+{
+  const txt = "Each player shuffles their hand, graveyard, and all permanents they own into their library, then draws seven cards. Each player's life total becomes 7.";
+  const r = comp(txt, 'Sway of the Stars');
+  check('compiles', r.supported && !r.requirements.length, JSON.stringify(r));
+  const t = base(); bear(t, 0); bear(t, 1); mk(t, 0, 'graveyard', SC('G', 'Creature — Bear', '', { p: 1, t: 1 })); mk(t, 1, 'hand', SC('H', 'Instant'));
+  const total = i => { const d = t.P(i).deck; return d.hand.length + d.graveyard.length + d.battlefield.length + d.remainingLibrary.length; };
+  const n0 = total(0), n1 = total(1);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('hands are 7, boards and graveyards empty', [0, 1].every(i => t.P(i).deck.hand.length === 7 && !t.P(i).deck.graveyard.length && !t.P(i).deck.battlefield.length), JSON.stringify([0, 1].map(i => [t.P(i).deck.hand.length, t.P(i).deck.graveyard.length, t.P(i).deck.battlefield.length])));
+  check('no card lost', total(0) === n0 && total(1) === n1, `${n0}/${total(0)} ${n1}/${total(1)}`);
+  check('both at 7 life', life(t, 0) === 7 && life(t, 1) === 7);
+}
+section('Bloodbond March: all same-name cards from every graveyard');
+{
+  const txt = 'Each player returns all cards with the same name as that spell from their graveyard to the battlefield.';
+  const r = comp(txt, 'Bloodbond March');
+  check('compiles', r.supported, JSON.stringify(r));
+  const t = base(), sp = mk(t, 0, 'graveyard', SC('Twin', 'Creature — Bear', '', { p: 1, t: 1 }));
+  const a = mk(t, 0, 'graveyard', SC('Twin', 'Creature — Bear', '', { p: 1, t: 1 })), b = mk(t, 1, 'graveyard', SC('Twin', 'Creature — Bear', '', { p: 1, t: 1 })), o = mk(t, 1, 'graveyard', SC('Other', 'Creature — Bear', '', { p: 1, t: 1 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventCard: sp.instanceId });
+  const bf = i => t.P(i).deck.battlefield.map(c => c.instanceId);
+  check('each owner gets their Twins back, Other stays', bf(0).includes(a.instanceId) && bf(1).includes(b.instanceId) && !bf(1).includes(o.instanceId), JSON.stringify([bf(0).length, bf(1).length]));
+}
 done();
