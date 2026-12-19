@@ -18,7 +18,7 @@ const isSelf = (w, sourceName) => /^(?:this (?:creature|card|permanent|artifact|
 const BASIC = { island: 'Island', swamp: 'Swamp', plains: 'Plains', mountain: 'Mountain', forest: 'Forest' };
 const REAL_TYPES = new Set(['Human', 'Dragon', 'Merfolk', 'Elf', 'Goblin', 'Zombie', 'Wizard', 'Soldier', 'Warrior', 'Angel', 'Demon', 'Vampire', 'Spirit', 'Beast', 'Bird', 'Cat', 'Elemental', 'Giant', 'Knight']);
 
-export const QUICK_B147B = /^(?:target land(?: an opponent controls)? becomes an? \w+ until |until end of turn, .+? becomes an? [A-Z][a-z]+, gets [+-]\d+\/[+-]\d+, and gains |.+? loses defender and becomes an? [A-Z][a-z]+ until end of turn$|.+?'s base (?:power|toughness) becomes equal to |.+? deals X damage to any target and X damage to itself, where X is |this aura deals \d+ damage to enchanted artifact's controller$|if that player controls an? nonblack, nonland permanent, |return all cards named .+? from your graveyard to the battlefield$|it fights target creature an opponent controls chosen at random$|.+? deals half X damage, rounded down, to any target, and half X damage, rounded up, to you$|destroy .+? at end of combat$|target (?:player|opponent) reveals the top card of their library$)/i;
+export const QUICK_B147B = /^(?:target land(?: an opponent controls)? becomes an? \w+ until |until end of turn, .+? becomes an? [A-Z][a-z]+, gets [+-]\d+\/[+-]\d+, and gains |.+? loses defender and becomes an? [A-Z][a-z]+ until end of turn$|.+?'s base (?:power|toughness) becomes equal to |.+? deals X damage to any target and X damage to itself, where X is |this aura deals \d+ damage to enchanted artifact's controller$|if that player controls an? nonblack, nonland permanent, |return all cards named .+? from your graveyard to the battlefield$|it fights target creature an opponent controls chosen at random$|.+? deals half X damage, rounded down, to any target, and half X damage, rounded up, to you$|destroy .+? at end of combat$|target (?:player|opponent) reveals the top card of their library$|if you control an? (?:island|swamp|plains|mountain|forest), you may have that player discard a card$)/i;
 
 /** One clause (compileSingleClauseRaw hook). reqCount numbers the binds of new requirements. */
 export function compileB147B(c, reqCount = 0, sourceName = 'This card', compileFn = null) {
@@ -99,6 +99,15 @@ export function compileB147B(c, reqCount = 0, sourceName = 'This card', compileF
     const bind = `player${reqCount}`;
     return { effects: [{ kind: 'b147B-reveal-top', playerBind: bind }], requirements: [{ kind: 'player', bind, scope: m[1].toLowerCase(), label: `Target ${m[1].toLowerCase()}` }] };
   }
+  // --- Slavering Nulls: "if you control a Swamp" then a choice; the player who dealt with it chooses what to discard
+  if ((m = t.match(/^if you control an? (island|swamp|plains|mountain|forest), you may have that player discard a card$/i))) {
+    const type = BASIC[m[1].toLowerCase()];
+    const r = compileFn(`If you control ${/^[aeiou]/i.test(type) ? 'an' : 'a'} ${type}, that player discards a card.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'condition' || r.effects[0].test !== 'control' || r.effects[1].kind !== 'discard' || r.requirements.length !== 1 || r.requirements[0].kind !== 'discard-cards') return null;
+    const mayBind = `b147Mays${reqCount}`;
+    const { skip, ...cond } = r.effects[0];
+    return { effects: [{ ...r.effects[0], skip: 2 }, { kind: 'condition', test: 'chosen', bind: mayBind, skip: 1 }, r.effects[1]], requirements: [{ kind: 'yes-no', bind: mayBind, label: 'Have that player discard a card?', onlyIf: cond }, { ...r.requirements[0], onlyIf: { test: 'chosen', bind: mayBind } }] };
+  }
   return null;
 }
 
@@ -140,6 +149,20 @@ export function wholeB147B(text, compileFn, sourceName = 'This card') {
     const r = compileFn('Tap target attacking creature.', { sourceName });
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'tap' || r.requirements.length !== 1) return null;
     return { effects: [{ kind: 'b147B-feint', bind: r.effects[0].bind }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // --- Crash Landing: the damage goes to the same creature
+  if ((m = s.match(/^(target creature with flying loses flying until end of turn\.) (.+?) deals damage to that creature equal to the number of (Forests|Islands|Swamps|Mountains|Plains) you control\.?$/i)) && isSelf(m[2], sourceName)) {
+    const a = compileFn(m[1].charAt(0).toUpperCase() + m[1].slice(1), { sourceName });
+    const b = compileFn(`This spell deals X damage to any target, where X is the number of ${m[3]} you control.`, { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'grant-keyword' || a.effects[0].enabled !== false || a.requirements.length !== 1) return null;
+    if (!ok(b) || b.effects.length !== 2 || b.effects[0].kind !== 'set-x' || b.effects[1].kind !== 'damage' || b.effects[1].amount !== 'X') return null;
+    return { effects: [a.effects[0], b.effects[0], { ...b.effects[1], bind: a.effects[0].bind }], requirements: a.requirements, unsupported: [], supported: true };
+  }
+  // --- Ritual of the Returned: the Zombie's size is the exiled card's printed size
+  if ((m = s.match(/^exile target creature card from your graveyard\. create a black zombie creature token\. its power is equal to that card's power and its toughness is equal to that card's toughness\.?$/i))) {
+    const r = compileFn('Exile target creature card from your graveyard.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'move-zone' || r.effects[0].to !== 'exile' || r.requirements.length !== 1) return null;
+    return { effects: [{ kind: 'b147B-exile-zombie', bind: r.effects[0].bind }], requirements: r.requirements, unsupported: [], supported: true };
   }
   return null;
 }
@@ -259,6 +282,15 @@ export function applyB147B(game, controllerId, effect, bindings, notes, emit, ru
     const ids = [...new Set(blockers)].filter(id => locateCardInGame(game, id)?.zone === 'battlefield');
     for (const id of ids) { bindings.__b147Pick = id; notes.push(...run([{ kind: 'tap', bind: '__b147Pick' }])); }
     for (const id of [target.card.instanceId, ...ids]) { bindings.__b147Pick = id; notes.push(...run([{ kind: 'prevent-combat', scope: 'by-card', bind: '__b147Pick' }])); }
+    return true;
+  }
+  if (effect.kind === 'b147B-exile-zombie') {
+    const hit = locateCardInGame(game, [].concat(bindings[effect.bind] || [])[0]);
+    if (!hit || hit.zone !== 'graveyard') { notes.push('The card is no longer in the graveyard.'); return true; }
+    const d = definitionFor(game, hit.card);
+    const power = Math.max(0, Number(effectivePower(hit.card, d, game) || 0)), toughness = Math.max(0, Number(d?.toughness) || 0);
+    notes.push(...run([{ kind: 'move-zone', bind: effect.bind, to: 'exile' }]));
+    notes.push(...run([{ kind: 'create-token', amount: 1, name: 'Zombie', typeLine: 'Token Creature — Zombie', oracleText: '', power: String(power), toughness: String(toughness), colors: ['B'] }]));
     return true;
   }
   return false;

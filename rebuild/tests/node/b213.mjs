@@ -290,4 +290,39 @@ section('Feint: blockers tapped, combat damage prevented both ways');
   check('damage by the attacker and both blockers prevented, not by the idle one', JSON.stringify(pv) === JSON.stringify([att.instanceId, b1.instanceId, b2.instanceId].sort()), JSON.stringify(pv));
 }
 
+section('Crash Landing / Ritual of the Returned / Slavering Nulls');
+{
+  const r = comp('Target creature with flying loses flying until end of turn. Crash Landing deals damage to that creature equal to the number of Forests you control.', 'Crash Landing');
+  check('Crash Landing compiles with one target', r.supported && !r.unsupported.length && r.requirements.length === 1, JSON.stringify(r.unsupported));
+  const t = base(); const bird = mk(t, 1, 'battlefield', SC('Bird', 'Creature — Bird', 'Flying', { p: 2, t: 9, keywords: ['Flying'] }));
+  for (let i = 0; i < 3; i++) mk(t, 0, 'battlefield', SC(`Forest ${i}`, 'Basic Land — Forest'));
+  mk(t, 0, 'battlefield', SC('Island', 'Basic Land — Island')); mk(t, 1, 'battlefield', SC('Their Forest', 'Basic Land — Forest'));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { [r.requirements[0].bind]: bird.instanceId });
+  check('loses flying and takes 3 (my Forests only)', !hasKeyword(t.game, bird, 'flying') && Number(bird.damageMarked || 0) === 3, `${bird.damageMarked}`);
+}
+{
+  const r = comp("Exile target creature card from your graveyard. Create a black Zombie creature token. Its power is equal to that card's power and its toughness is equal to that card's toughness.", 'Ritual of the Returned');
+  check('Ritual compiles', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  const t = base(); const dead = mk(t, 0, 'graveyard', SC('Big Dead', 'Creature — Ogre', '', { p: 5, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { [r.requirements[0].bind]: dead.instanceId });
+  const z = bf(t, 0).find(c => c.token);
+  check('card exiled, a black 5/2 Zombie token', !t.P(0).deck.graveyard.includes(dead) && z && /Zombie/.test(tl(t, z)) && effectivePower(z, definitionFor(t.game, z), t.game) === 5 && effectiveToughness(z, definitionFor(t.game, z), t.game) === 2 && (definitionFor(t.game, z).colors || []).join('') === 'B', z && `${tl(t, z)} ${definitionFor(t.game, z).power}/${definitionFor(t.game, z).toughness}`);
+}
+{
+  const txt = 'If you control a Swamp, you may have that player discard a card.';
+  const r = comp(txt, 'Slavering Nulls');
+  check('Slavering Nulls compiles with a yes-no and a discard', r.supported && !r.unsupported.length && r.requirements.some(q => q.kind === 'yes-no') && r.requirements.some(q => q.kind === 'discard-cards'), JSON.stringify(r.requirements));
+  const go = (swamp, say) => {
+    const t = base(); if (swamp) mk(t, 0, 'battlefield', SC('Swamp', 'Basic Land — Swamp'));
+    const victim = t.P(1); const card = mk(t, 1, 'hand', SC('Spare', 'Sorcery')); const n = victim.deck.hand.length;
+    const yn = r.requirements.find(q => q.kind === 'yes-no'), dc = r.requirements.find(q => q.kind === 'discard-cards');
+    const bind = { sourceId: null, eventPlayer: victim.playerId, [yn.bind]: say, [dc.bind]: [card.instanceId] };
+    applyEffects(t.game, t.P(0).playerId, r.effects, bind);
+    return n - victim.deck.hand.length;
+  };
+  check('Swamp + yes: discards one', go(true, true) === 1);
+  check('Swamp + no: nothing', go(true, false) === 0);
+  check('no Swamp + yes: nothing', go(false, true) === 0);
+}
+
 done();
