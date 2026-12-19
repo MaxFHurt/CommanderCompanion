@@ -1,0 +1,200 @@
+// Phase 14 batch 36 (agent B): popular by-hand cards in EDHREC order. All code here; effects.js has only hook lines.
+//  - Leeches: "Target player loses all poison counters. SELF deals that much damage to that player."
+//  - Break of Day: "Creatures you control get +1/+1 until end of turn. Fateful hour — If you have 5 or less life, those creatures gain indestructible …"
+//  - Dwarven Catapult: "SELF deals X damage divided evenly, rounded down, among all creatures target opponent controls."
+//  - Pitchstone Wall: "… If you do, return the discarded card from your graveyard to your hand." (discard trigger: eventCard is the discarded card)
+//  - First Contact: "If this spell is the first spell you've cast this game, <effect>."
+//  - Landslide: "Sacrifice any number of Mountains. SELF deals that much damage to target player or planeswalker."
+//  - Plow Under: "Put two target lands on top of their owners' libraries."
+//  - Murderous Spoils: "Destroy target nonblack creature. It can't be regenerated. You gain control of all Equipment that were attached to it."
+//  - Contempt: "When enchanted creature attacks, return it and this Aura to their owners' hands at end of combat."
+//  - Time Elemental: "At end of combat, sacrifice it and it deals 5 damage to you."
+//  - Chaos Lord: "Target opponent gains control of this creature if the number of permanents is even."
+//  - Word of Undoing: "Return target creature and all white Auras you own attached to it to their owners' hands."
+import { definitionFor, locateCardInGame, moveCard, catalogHelpers as H } from './effects.js';
+
+const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
+const norm = text => String(text || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
+const alive = game => (game.players || []).filter(p => !p.eliminated);
+const playerById = (game, id) => alive(game).find(p => p.playerId === id) || null;
+const isSelf = (w, sourceName) => /^(?:this (?:creature|card|permanent|artifact|enchantment|spell|equipment|aura))$/i.test(w) || (!!sourceName && (w === sourceName || w === String(sourceName).split(',')[0].trim()));
+const tl = (game, c) => String(definitionFor(game, c)?.typeLine || '');
+const isCreature = (game, c) => /\bCreature\b/.test(tl(game, c));
+const controls = (c, p) => (c.controllerId || p.playerId) === p.playerId;
+
+export const QUICK_B146B = /^(?:.+ deals X damage divided evenly, rounded down, among all creatures target opponent controls|return the discarded card from your graveyard to your hand|if this spell is the first spell you've cast this game, .+|at end of combat, sacrifice it and it deals \d+ damage to you|return it and this aura to their owners' hands at end of combat|target opponent gains control of this creature if the number of permanents is even)\.?$/i;
+
+/** One clause (compileSingleClauseRaw hook). reqCount numbers the binds of new requirements. */
+export function compileB146B(c, reqCount = 0, sourceName = 'This card', compileFn = null) {
+  const t = norm(c).replace(/\.$/, '');
+  let m;
+  // --- Dwarven Catapult
+  if ((m = t.match(/^(.+?) deals X damage divided evenly, rounded down, among all creatures target opponent controls$/i)) && isSelf(m[1], sourceName)) {
+    const bind = `player${reqCount}`;
+    return { effects: [{ kind: 'b146B-split-damage', amount: 'X', playerBind: bind, sourceName }], requirements: [{ kind: 'player', bind, scope: 'opponent', label: 'Target opponent' }] };
+  }
+  // --- Pitchstone Wall: the discard trigger's event card is the discarded card
+  if (/^return the discarded card from your graveyard to your hand$/i.test(t)) return { effects: [{ kind: 'b146B-return-event-card' }], requirements: [] };
+  // --- First Contact
+  if ((m = t.match(/^if this spell is the first spell you've cast this game, (.+)$/i)) && compileFn) {
+    const r = compileFn(m[1].charAt(0).toUpperCase() + m[1].slice(1) + '.', { sourceName });
+    if (!ok(r) || r.requirements.length || r.effects.some(e => e.kind === 'condition' || e.kind === 'delay')) return null;
+    return { effects: [{ kind: 'b146B-if-first-spell', then: r.effects }], requirements: [] };
+  }
+  // --- Time Elemental ("it" is this creature, the one whose trigger this is)
+  if ((m = t.match(/^at end of combat, sacrifice it and it deals (\d+) damage to you$/i)) && sourceName === 'Time Elemental')
+    return { effects: [{ kind: 'delay', when: { event: 'end-combat', whose: 'any' }, effects: [{ kind: 'sacrifice', bind: 'sourceId', soft: true }, { kind: 'damage', amount: Number(m[1]), toController: true, sourceName }], requirements: [] }], requirements: [] };
+  // --- Contempt ("it" is the attacking enchanted creature, this Aura the trigger's source)
+  if (/^return it and this aura to their owners' hands at end of combat$/i.test(t) && sourceName === 'Contempt')
+    return { effects: [{ kind: 'delay', when: { event: 'end-combat', whose: 'any' }, effects: [{ kind: 'bounce', bind: 'eventCard', soft: true }, { kind: 'bounce', bind: 'sourceId', soft: true }], requirements: [] }], requirements: [] };
+  // --- Chaos Lord
+  if (/^target opponent gains control of this creature if the number of permanents is even$/i.test(t)) {
+    const bind = `player${reqCount}`;
+    return { effects: [{ kind: 'b146B-chaos-lord', playerBind: bind }], requirements: [{ kind: 'player', bind, scope: 'opponent', label: 'Target opponent' }] };
+  }
+  return null;
+}
+
+/** Whole texts (compileEffectText hook): several sentences read together. */
+export function wholeB146B(text, compileFn, sourceName = 'This card') {
+  const s = norm(text);
+  let m;
+  if (!compileFn || !s) return null;
+  // --- Leeches
+  if ((m = s.match(/^target player loses all poison counters\. (.+?) deals that much damage to that player\.?$/i)) && isSelf(m[1], sourceName)) {
+    const r = compileFn('Target player loses all poison counters.', { sourceName });
+    const e = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'b127A-lose-poison' || r.requirements.length !== 1) return null;
+    return { effects: [e, { kind: 'b146B-poison-damage', playerBind: e.playerBind, sourceName }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // --- Break of Day: "those creatures" are the creatures you control that just got +1/+1
+  if ((m = s.match(/^(creatures you control get [+-]\d+\/[+-]\d+ until end of turn\.) fateful hour — if you have (\d+) or less life, those creatures gain ([a-z ]+) until end of turn\.?$/i))) {
+    const a = compileFn(m[1].charAt(0).toUpperCase() + m[1].slice(1), { sourceName });
+    const b = compileFn(`If you have ${m[2]} or less life, creatures you control gain ${m[3]} until end of turn.`, { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'pump-each' || a.effects[0].scope !== 'you' || a.effects[0].filter !== 'creature' || a.requirements.length) return null;
+    if (!ok(b) || b.effects.length !== 2 || b.effects[0].kind !== 'condition' || b.effects[0].test !== 'b113-life' || b.effects[0].op !== 'le' || b.effects[1].kind !== 'grant-keyword-each' || b.effects[1].scope !== 'you' || b.effects[1].filter !== 'creature' || b.requirements.length) return null;
+    return { effects: [a.effects[0], ...b.effects], requirements: [], unsupported: [], supported: true };
+  }
+  // --- Landslide
+  if ((m = s.match(/^sacrifice any number of (Mountains|Forests|Islands|Swamps|Plains)\. (.+?) deals that much damage to target player or planeswalker\.?$/i)) && isSelf(m[2], sourceName)) {
+    const r = compileFn('This spell deals 3 damage to target player or planeswalker.', { sourceName });
+    const d = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || d.kind !== 'damage' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    const filter = `permanent|subtype:${m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase().replace(/s$/, '')}`;
+    return { effects: [{ kind: 'b146B-sacrifice-any', bind: 'cards0' }, { ...d, amount: { kind: 'binding', bind: 'b146Count' }, sourceName }], requirements: [{ kind: 'card-selection', bind: 'cards0', scope: 'you', filter, amount: 99, upTo: true, label: `Choose any number of ${m[1]} to sacrifice` }, ...r.requirements.map(q => ({ ...q, bind: d.bind }))], unsupported: [], supported: true };
+  }
+  // --- Plow Under
+  if (/^put two target lands on top of their owners' libraries\.?$/i.test(s))
+    return { effects: [{ kind: 'b146B-top-many', bind: 'multi0' }], requirements: [{ kind: 'multi-target', bind: 'multi0', scope: 'target land', min: 2, max: 2, label: 'Choose two lands' }], unsupported: [], supported: true };
+  // --- Murderous Spoils: the Equipment is read before the creature dies (it falls off then)
+  if ((m = s.match(/^(destroy target nonblack creature\. it can't be regenerated\.) you gain control of all Equipment that were attached to it\.?$/i))) {
+    const r = compileFn(m[1], { sourceName });
+    const e = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'destroy' || !e.noRegen || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return { effects: [{ kind: 'b146B-note-equipment', bind: e.bind }, e, { kind: 'b146B-take-equipment' }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // --- Word of Undoing
+  if ((m = s.match(/^return target creature and all (white) Auras you own attached to it to their owners' hands\.?$/i))) {
+    const r = compileFn("Return target creature to its owner's hand.", { sourceName });
+    const e = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'bounce' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return { effects: [{ kind: 'b146B-bounce-with-auras', bind: e.bind, color: 'W' }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  return null;
+}
+
+export function applyB146B(game, controllerId, effect, bindings, notes, emit) {
+  const fx = (list, extra = {}) => H.applyEffectsUnsafe(game, controllerId, list, { ...bindings, ...extra });
+  switch (effect.kind) {
+    case 'b146B-split-damage': {
+      const foe = playerById(game, bindings[effect.playerBind]);
+      const x = Math.max(0, Number(bindings.X || 0));
+      const ids = foe ? (foe.deck?.battlefield || []).filter(c => controls(c, foe) && isCreature(game, c)).map(c => c.instanceId) : [];
+      const each = ids.length ? Math.floor(x / ids.length) : 0;
+      if (!ids.length || !each) { notes.push(`${x} damage divided among ${ids.length} creature${ids.length === 1 ? '' : 's'}: none of them is dealt damage.`); return true; }
+      for (const id of ids) notes.push(...fx([{ kind: 'damage', amount: each, bind: 'b146Hit', sourceName: effect.sourceName }], { b146Hit: id }));
+      return true;
+    }
+    case 'b146B-poison-damage': {   // Leeches: b127A-lose-poison leaves the number of counters removed in bindings.eventAmount
+      const n = Math.max(0, Number(bindings.eventAmount || 0));
+      if (!n) { notes.push('No poison counters were removed, so no damage is dealt.'); return true; }
+      notes.push(...fx([{ kind: 'damage', amount: n, bind: 'b146Hit', sourceName: effect.sourceName }], { b146Hit: bindings[effect.playerBind] }));
+      return true;
+    }
+    case 'b146B-return-event-card': {
+      const hit = locateCardInGame(game, bindings.eventCard);
+      if (!hit || hit.zone !== 'graveyard') { notes.push('The discarded card is no longer in the graveyard.'); return true; }
+      moveCard(game, hit.card.instanceId, 'hand', { onEvent: emit });
+      notes.push(`${definitionFor(game, hit.card)?.name || 'The discarded card'} returns to its owner's hand.`);
+      return true;
+    }
+    case 'b146B-if-first-spell': {
+      const me = playerById(game, controllerId);
+      if ((me?.castNamesGame || []).length !== 1) { notes.push("This isn't the first spell you've cast this game."); return true; }
+      notes.push(...fx(effect.then));
+      return true;
+    }
+    case 'b146B-sacrifice-any': {
+      const me = playerById(game, controllerId);
+      const raw = bindings[effect.bind];
+      const ids = Array.isArray(raw) ? raw : (raw?.[controllerId] || []);
+      let n = 0;
+      for (const id of [...new Set(ids)]) {
+        const hit = locateCardInGame(game, id);
+        if (!hit || hit.zone !== 'battlefield' || !me || !controls(hit.card, me)) continue;
+        moveCard(game, id, 'graveyard', { moveReason: 'sacrifice', onEvent: emit });
+        notes.push(`${me.displayName} sacrifices ${definitionFor(game, hit.card)?.name || 'a permanent'}.`); n++;
+      }
+      bindings.b146Count = n;
+      return true;
+    }
+    case 'b146B-top-many': {
+      const ids = [].concat(bindings[effect.bind] || []);
+      let n = 0;
+      for (const id of [...new Set(ids)]) {
+        const hit = locateCardInGame(game, id);
+        if (!hit || hit.zone !== 'battlefield') continue;
+        notes.push(...fx([{ kind: 'to-library', bind: 'b146Hit', position: 'top' }], { b146Hit: id })); n++;
+      }
+      if (!n) notes.push('Neither land is on the battlefield any more.');
+      return true;
+    }
+    case 'b146B-note-equipment': {
+      const id = bindings[effect.bind];
+      const ids = [];
+      for (const p of alive(game)) for (const c of p.deck?.battlefield || []) if (c.attachedTo === id && /\bEquipment\b/.test(tl(game, c))) ids.push(c.instanceId);
+      bindings.b146Equip = ids;
+      return true;
+    }
+    case 'b146B-take-equipment': {
+      const ids = bindings.b146Equip || [];
+      let n = 0;
+      for (const id of ids) {
+        const hit = locateCardInGame(game, id);
+        if (!hit || hit.zone !== 'battlefield') continue;
+        notes.push(...fx([{ kind: 'gain-control', bind: 'b146Hit', untilEndOfTurn: false }], { b146Hit: id })); n++;
+      }
+      notes.push(`You gain control of ${n} Equipment.`);
+      return true;
+    }
+    case 'b146B-chaos-lord': {
+      const to = playerById(game, bindings[effect.playerBind]);
+      const n = alive(game).reduce((a, p) => a + (p.deck?.battlefield || []).length, 0);
+      if (n % 2 !== 0) { notes.push(`There are ${n} permanents: an odd number, so nothing happens.`); return true; }
+      if (!to) { notes.push('The target opponent is gone.'); return true; }
+      notes.push(...fx([{ kind: 'b101-give-control', playerBind: effect.playerBind }]));
+      return true;
+    }
+    case 'b146B-bounce-with-auras': {
+      const id = bindings[effect.bind], hit = locateCardInGame(game, id);
+      if (!hit || hit.zone !== 'battlefield') { notes.push('The creature is no longer on the battlefield.'); return true; }
+      const me = playerById(game, controllerId);
+      const auras = (me?.deck?.battlefield || []).filter(c => c.attachedTo === id && /\bAura\b/.test(tl(game, c)) && (definitionFor(game, c)?.colors || []).includes(effect.color)).map(c => c.instanceId);
+      for (const a of auras) moveCard(game, a, 'hand', { onEvent: emit });
+      moveCard(game, id, 'hand', { onEvent: emit });
+      notes.push(`The creature${auras.length ? ` and ${auras.length} white Aura${auras.length === 1 ? '' : 's'}` : ''} return${auras.length ? '' : 's'} to their owners' hands.`);
+      return true;
+    }
+    default: return false;
+  }
+}
