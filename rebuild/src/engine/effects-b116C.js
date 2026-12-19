@@ -4,6 +4,7 @@
 // New events sent by the game (each one line, where the thing happens):
 //   'energy-gained' (playerId, amount), 'library-shuffled' (playerId), 'evolved' (sourceId, controllerId),
 //   'dungeon-completed' (playerId, controllerId); 'spell-countered' now carries byControllerId.
+import { staticAutoB141A } from './effects-b141A.js';   // b141A
 import { staticAutoB119C } from './effects-b119C.js';
 import { findAnyCard, refersToSelf } from './trigger-subject.js';
 import { staticAutoB117C } from './effects-b117C.js';   // b117C
@@ -196,6 +197,7 @@ export function staticAutoB116C(line) {
   if (staticAutoB125C(t)) return true;   // b125C: "Battle Squadron's power and toughness are each equal to the number of creatures you control" (combat.js)
   if (staticAutoB123C(t)) return true;   // b123C: Raid / Morbid / Undergrowth cost lines (casting.js)
   if (staticAutoB119C(t)) return true;   // b119C: Aura "Threshold — Enchanted creature gets an additional …"
+  if (staticAutoB141A(t)) return true;   // b141A: "Sculptures you control can't attack or block" (rules.js)
   if (staticAutoB117C(t)) return true;   // b117C: can't be blocked / can't attack or block unless / costs less if / can't cast unless / plain colour anthems
   if (new RegExp(`^Max speed — (?:This creature|~|[A-Z][^ ]*(?: [A-Z][^ ]*)*) (?:gets [+-]\\d+\\/[+-]\\d+(?: and has ${KWS})?|has ${KWS})\\.?$`).test(t)) return true;
   let m = t.match(/^(?:[A-Z][a-z]+(?: [a-z]+| \d+)? — )?(?:(?:All|Other) )?[A-Z][A-Za-z-]+?(?: creatures)?(?: you control)? get (?:an additional )?[+-]\d+\/[+-]\d+ as long as (.+?)\.?$/);

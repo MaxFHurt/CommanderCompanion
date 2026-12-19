@@ -325,7 +325,7 @@ section('Enslave, Barren Glory, Korvold');
 }
 {
   const r = compileEffectText('Put X +1/+1 counters on Korvold and draw X cards, where X is the number of permanent types among cards in your graveyard.', { sourceName: 'Korvold, Gleeful Glutton' });
-  check('Korvold compiles', r.supported && r.effects[0].kind === 'b136A-counters-draw-permtypes', JSON.stringify(r));
+  check('Korvold compiles', r.supported && ['b136A-counters-draw-permtypes', 'b141A-set-x-types'].includes(r.effects[0].kind), JSON.stringify(r));
   const t = base(); const k = mk(t, 0, 'battlefield', SC('Korvold, Gleeful Glutton', 'Legendary Creature — Dragon', '', { p: 4, t: 4 }));
   mk(t, 0, 'graveyard', SC('Ox', 'Creature — Ox')); mk(t, 0, 'graveyard', SC('Ox2', 'Creature — Ox')); mk(t, 0, 'graveyard', SC('Forest', 'Basic Land — Forest')); mk(t, 0, 'graveyard', SC('Bolt', 'Instant')); mk(t, 0, 'graveyard', SC('Relic', 'Artifact Creature — Golem'));
   mk(t, 1, 'graveyard', SC('Wall', 'Enchantment'));

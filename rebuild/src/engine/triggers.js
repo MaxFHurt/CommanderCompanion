@@ -684,6 +684,8 @@ function triggerMatches(game, row, ability, event) {
       return event.playerId === row.player.playerId;
     if (/^At the beginning of each end step/i.test(t))
       return true;
+    if (/^At the beginning of each player'?s end step/i.test(t))
+      return true;   // b141A: Crimson Honor Guard
     if (/^At the beginning of (?:an|each) opponent'?s end step/i.test(t))
       return event.playerId !== row.player.playerId;
   }
@@ -789,6 +791,7 @@ function tallyTurn(game, event) {
   if (type === 'enters-battlefield') t.entered.push({ id: event.sourceId || null, controllerId: event.controllerId || null, token: !!event.token, typeLine: String(event.typeLine || '') });
   if (type === 'attacks' && event.controllerId && event.defenderId) t.attacked[event.controllerId] = [...new Set([...(t.attacked[event.controllerId] || []), event.defenderId])];
   if (type === 'sacrificed') bump(t.sacrificed, event.controllerId);
+  if (type === 'sacrificed' && event.controllerId) { const w = String(event.typeLine || '').split('—')[0].split(/\s+/).filter(x => /^(?:Artifact|Battle|Creature|Enchantment|Land|Planeswalker)$/.test(x)); t.sacTypesB141A = t.sacTypesB141A || {}; t.sacTypesB141A[event.controllerId] = [...new Set([...(t.sacTypesB141A[event.controllerId] || []), ...w])]; }   // b141A: Korvold "card types among permanents you've sacrificed this turn"
   // Spider-Man 2099: "cast a spell this turn from anywhere other than your hand" (lands are only played from the hand here)
   if (type === 'spell-cast' && event.fromZone && event.fromZone !== 'hand') bump(t.nonHandPlays, event.controllerId);
   // Lasting Tarfire: "you put a counter on a creature this turn" (any kind; the one who put it: the source's controller, else the creature's)
