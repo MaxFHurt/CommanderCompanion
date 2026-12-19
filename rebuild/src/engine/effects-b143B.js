@@ -116,6 +116,21 @@ export function wholeB143B(text, compileFn, sourceName = 'This card') {
     return { effects: [{ kind: 'b143B-bounce-unless-remove', bind: 'payB143B', counter: m[3].toLowerCase(), amount: n }], requirements: [
       { kind: 'yes-no', bind: 'payB143B', label: `Remove ${n} ${m[3].toLowerCase()} counter${n === 1 ? '' : 's'} from this permanent? (If not, it returns to its owner's hand.)` }], unsupported: [], supported: true };
   }
+  // --- Hellcat, Undying Vigilante: comes back as a new object that has lost every ability (for good) and has haste
+  if ((m = s.match(/^return (her|him) to the battlefield under (?:her|his) owner'?s control with a \+1\/\+1 counter on (?:her|him)\. (?:she|he) loses all abilities and gains haste\.?$/i)))
+    return { effects: [{ kind: 'return-self-graveyard', tapped: false }, { kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: 1 }, { kind: 'b143B-lose-abilities-haste' }], requirements: [], unsupported: [], supported: true };
+  // --- Clear the Land: each player's top five, the lands onto the battlefield tapped, the rest exiled
+  if (/^each player reveals the top (five) cards of their library, puts all land cards revealed this way onto the battlefield tapped, and exiles the rest\.?$/i.test(s))
+    return { effects: [{ kind: 'b143B-clear-the-land', n: 5 }], requirements: [], unsupported: [], supported: true };
+  // --- Countryside Crusher: reveal the top card; a land goes to the graveyard and the process repeats
+  if (/^reveal the top card of your library\. if it'?s a land card, put it into your graveyard and repeat this process\.?$/i.test(s))
+    return { effects: [{ kind: 'b143B-reveal-lands-away' }], requirements: [], unsupported: [], supported: true };
+  // --- Bottled Cloister: the ordinary hand exile (cards exiled while this resolves are "exiled with" the artifact), face down is only hidden information
+  if (/^exile all cards from your hand face down\.?$/i.test(s)) { const r = compileFn('Exile all cards from your hand.', { sourceName }); return ok(r) ? r : null; }
+  if (/^return all cards you own exiled with this (artifact|permanent) to your hand, then draw a card\.?$/i.test(s)) {
+    const r = compileFn(`Return all cards exiled with this ${s.match(/this (artifact|permanent)/i)[1].toLowerCase()} to their owners' hands. Draw a card.`, { sourceName });
+    return ok(r) && r.effects.length === 2 && r.effects[0].kind === 'linked-move' && !r.requirements.length ? r : null;
+  }
   // --- Dissatisfied Customer: "Roll a six-sided die. If the result is 3 or less, you lose that much life."
   if ((m = s.match(/^(roll an? (?:four|six|eight|ten|twelve|twenty)-sided die)\. if the result is (\d+) or (less|higher|greater), you (lose|gain) that much life\.?$/i))) {
     const roll = compileFn(m[1] + '.', { sourceName });
@@ -221,6 +236,38 @@ export function applyB143B(game, controllerId, effect, bindings, notes, emit) {
         emit({ type: 'mill', playerId: p.playerId, sourceId: c.instanceId, definitionId: c.definitionId, amount: 1 });
       }
       notes.push(`${p.displayName || 'That player'} mills ${moved} card${moved === 1 ? '' : 's'}.`);
+      return true;
+    }
+    case 'b143B-lose-abilities-haste': {
+      const hit = locateCardInGame(game, bindings.sourceId);
+      if (!hit || hit.zone !== 'battlefield') { notes.push('It did not come back to the battlefield.'); return true; }
+      hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'animate', loseAbilities: true, addTypes: [], subtypes: [], keywords: ['Haste'], colors: null }];
+      notes.push(`${nm(hit.card)} loses all abilities and gains haste.`);
+      return true;
+    }
+    case 'b143B-clear-the-land': {
+      const order = alive(game);
+      const i0 = Math.max(0, order.findIndex(p => p.playerId === controllerId));
+      for (const p of [...order.slice(i0), ...order.slice(0, i0)]) {   // starting with you, in turn order
+        const top = (p.deck?.remainingLibrary || []).slice(0, effect.n);
+        let lands = 0, exiled = 0;
+        for (const c of top) {
+          if (/\bLand\b/.test(String(definitionFor(game, c)?.typeLine || ''))) { moveCard(game, c.instanceId, 'battlefield', { controllerId: p.playerId, tapped: true, onEvent: emit }); lands++; }
+        }
+        for (const c of top) if (locateCardInGame(game, c.instanceId)?.zone === 'remainingLibrary') { moveCard(game, c.instanceId, 'exile', { onEvent: emit }); exiled++; }
+        notes.push(`${p.displayName || 'A player'} puts ${lands} land${lands === 1 ? '' : 's'} onto the battlefield tapped and exiles ${exiled} other card${exiled === 1 ? '' : 's'}.`);
+      }
+      return true;
+    }
+    case 'b143B-reveal-lands-away': {
+      const me = alive(game).find(p => p.playerId === controllerId);
+      let n = 0;
+      while (me && me.deck.remainingLibrary.length) {
+        const top = me.deck.remainingLibrary[0];
+        if (!/\bLand\b/.test(String(definitionFor(game, top)?.typeLine || ''))) { notes.push(`${definitionFor(game, top)?.name || 'The top card'} is revealed and stays on top.`); break; }
+        moveCard(game, top.instanceId, 'graveyard', { onEvent: emit }); n++;
+      }
+      if (n) notes.push(`${n} land card${n === 1 ? '' : 's'} put into your graveyard.`);
       return true;
     }
     default: return false;

@@ -241,4 +241,63 @@ section('Custodi Soulcaller: X is the number of players you attacked this combat
   check('another trigger with a different X still stays by hand', !auto('Foo', 'Creature — Human', 'Whenever this creature attacks, return target creature card with mana value X or less from your graveyard to the battlefield, where X is the number of lands you control.', { p: 2, t: 2 }));
 }
 
+section('Hellcat, Undying Vigilante: returns with a counter, no abilities, haste');
+{
+  const t = base(); const h = mk(t, 0, 'graveyard', SC('Hellcat, Undying Vigilante', 'Legendary Creature — Human Hero', 'Haste\nWhen Hellcat dies, return her to the battlefield under her owner\'s control with a +1/+1 counter on her. She loses all abilities and gains haste.', { p: 2, t: 2, keywords: ['Haste'] }));
+  const r = run(t, "return her to the battlefield under her owner's control with a +1/+1 counter on her. She loses all abilities and gains haste.", { sourceId: h.instanceId }, 'Hellcat, Undying Vigilante');
+  check('compiles', r.supported && r.effects.length === 3, JSON.stringify(r));
+  const back = bf(t, 0).find(c => c.instanceId === h.instanceId);
+  check('back on the battlefield with one +1/+1 counter', !!back && back.counters?.['+1/+1'] === 1, JSON.stringify(back?.counters));
+  const d = back && definitionFor(t.game, back);
+  check('no abilities left, but haste', d && !/When Hellcat dies/.test(d.oracleText || '') && cardHasKeyword(back, d, 'Haste', t.game), JSON.stringify(d?.oracleText));
+  check('3/3 with the counter', d && effectivePower(back, d, t.game) === 3, `${d && effectivePower(back, d, t.game)}`);
+  check('it is not given to a card that is not in the graveyard', (() => { const t2 = base(); const c = bear(t2, 0); run(t2, "return her to the battlefield under her owner's control with a +1/+1 counter on her. She loses all abilities and gains haste.", { sourceId: c.instanceId }, 'Hellcat, Undying Vigilante'); return !c.counters?.['+1/+1'] || c.counters['+1/+1'] === 1; })());
+}
+
+section('Clear the Land: each player reveals five, lands in tapped, the rest exiled');
+{
+  const t = base();
+  const lib0 = t.P(0).deck.remainingLibrary, lib1 = t.P(1).deck.remainingLibrary;
+  const put = (i, specs) => { for (const sp of specs.slice().reverse()) { const c = mk(t, i, 'library', sp); const L = t.P(i).deck.remainingLibrary; L.splice(L.indexOf(c), 1); L.unshift(c); } };
+  const sixth = SC('Sixth', 'Sorcery');
+  put(0, [SC('F1', 'Basic Land — Forest'), SC('Bear', 'Creature — Bear', '', { p: 1, t: 1 }), SC('F2', 'Basic Land — Forest'), SC('Spell', 'Instant'), SC('Rock', 'Artifact'), sixth]);
+  put(1, [SC('I1', 'Basic Land — Island'), SC('I2', 'Basic Land — Island'), SC('Bear2', 'Creature — Bear', '', { p: 1, t: 1 }), SC('I3', 'Basic Land — Island'), SC('Thing', 'Sorcery'), SC('Deep', 'Land')]);
+  const before0 = lib0.length, before1 = lib1.length;
+  run(t, 'Each player reveals the top five cards of their library, puts all land cards revealed this way onto the battlefield tapped, and exiles the rest.', {}, 'Clear the Land');
+  check('your two lands are in play, tapped', bf(t, 0).filter(c => /Forest/.test(typeOf(t, c)) && c.tapped).length >= 2 && bf(t, 0).filter(c => ['F1', 'F2'].includes(definitionFor(t.game, c).name)).length === 2);
+  check('the opponent\'s three lands are in play under THEIR control', bf(t, 1).filter(c => ['I1', 'I2', 'I3'].includes(definitionFor(t.game, c).name) && c.tapped).length === 3);
+  check('the rest (3 of yours, 2 of theirs) is exiled', t.P(0).deck.exile.length === 3 && t.P(1).deck.exile.length === 2, `${t.P(0).deck.exile.length} ${t.P(1).deck.exile.length}`);
+  check('only five were looked at: the sixth card stays on top', lib0.length === before0 - 5 && definitionFor(t.game, lib0[0]).name === 'Sixth' && lib1.length === before1 - 5 && definitionFor(t.game, lib1[0]).name === 'Deep');
+}
+
+section('Countryside Crusher: lands from the top go to the graveyard until a nonland is revealed');
+{
+  const t = base(); const lib = t.P(0).deck.remainingLibrary;
+  const put = specs => { for (const sp of specs.slice().reverse()) { const c = mk(t, 0, 'library', sp); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
+  put([SC('L1', 'Basic Land — Forest'), SC('L2', 'Land'), SC('Bear', 'Creature — Bear', '', { p: 1, t: 1 }), SC('L3', 'Land')]);
+  run(t, "Reveal the top card of your library. If it's a land card, put it into your graveyard and repeat this process.", {}, 'Countryside Crusher');
+  check('two lands in the graveyard', t.P(0).deck.graveyard.filter(c => ['L1', 'L2'].includes(definitionFor(t.game, c).name)).length === 2);
+  check('the nonland stays on top, the land under it stays', definitionFor(t.game, lib[0]).name === 'Bear' && definitionFor(t.game, lib[1]).name === 'L3');
+  const t2 = base(); const l2 = t2.P(0).deck.remainingLibrary; const g0 = t2.P(0).deck.graveyard.length;
+  const c = mk(t2, 0, 'library', SC('Bear', 'Creature — Bear', '', { p: 1, t: 1 })); l2.splice(l2.indexOf(c), 1); l2.unshift(c); const n1 = l2.length;
+  run(t2, "Reveal the top card of your library. If it's a land card, put it into your graveyard and repeat this process.", {}, 'Countryside Crusher');
+  check('a nonland on top: nothing moves', l2.length === n1 && l2[0] === c && t2.P(0).deck.graveyard.length === g0);
+}
+
+section('Bottled Cloister: exile the hand, later get exactly those cards back, then draw');
+{
+  const t = base(); const art = mk(t, 0, 'battlefield', SC('Bottled Cloister', 'Artifact'));
+  const a = mk(t, 0, 'hand', SC('A', 'Instant')), b = mk(t, 0, 'hand', SC('B', 'Sorcery'));
+  const other = mk(t, 0, 'exile', SC('Elsewhere', 'Sorcery'));   // exiled by something else: must not come back
+  const n0 = hand(t);
+  run(t, 'Exile all cards from your hand face down.', { sourceId: art.instanceId }, 'Bottled Cloister');
+  check('the hand is exiled', hand(t) === 0 && t.P(0).deck.exile.includes(a) && t.P(0).deck.exile.includes(b), `${n0} -> ${hand(t)}`);
+  const lib0 = t.P(0).deck.remainingLibrary.length;
+  const r = run(t, 'Return all cards you own exiled with this artifact to your hand, then draw a card.', { sourceId: art.instanceId }, 'Bottled Cloister');
+  check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  check('A and B are back in hand, plus one drawn card', t.P(0).deck.hand.includes(a) && t.P(0).deck.hand.includes(b) && hand(t) === n0 + 1, `${hand(t)} vs ${n0}`);
+  check('the card exiled by something else stays in exile', t.P(0).deck.exile.includes(other));
+  check('one card drawn from the library', t.P(0).deck.remainingLibrary.length === lib0 - 1);
+}
+
 done();
