@@ -671,6 +671,7 @@ export function regenerates(game, card, notes = [], noRegen = false) {   // noRe
   const shields = (card?.temporaryEffects || []).filter(e => e?.kind === 'regen-shield');
   if (noRegen || !shields.length || card.cantRegenerate || (card.temporaryEffects || []).some(e => e?.kind === 'cant-regenerate')) return false;
   card.temporaryEffects.splice(card.temporaryEffects.indexOf(shields[0]), 1);
+  card.regenTurnB141A = { turn: game.turnNumber, n: (card.regenTurnB141A?.turn === game.turnNumber ? card.regenTurnB141A.n : 0) + 1 };   // b141A: Spiny Starfish "for each time it regenerated this turn"
   card.tapped = true;
   card.damageMarked = 0;
   card.deathtouchDamage = false;

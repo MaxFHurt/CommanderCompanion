@@ -98,6 +98,12 @@ export function wholeB141A(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'counter' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target' || !r.requirements[0].optional) return null;
     return { effects: [{ kind: 'b132A-move-event-counters', bind: r.effects[0].bind }], requirements: r.requirements, unsupported: [], supported: true };
   }
+  // Spiny Starfish: one token for each regeneration this turn (effects-catalog.js counts them on the creature); none if it did not regenerate.
+  if ((m = s.match(/^if (?:this creature|it) regenerated this turn, (create a 0\/1 blue starfish creature token) for each time it regenerated this turn\.?$/i))) {
+    const r = compileFn(`${m[1][0].toUpperCase()}${m[1].slice(1)}.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'create-token' || r.requirements.length) return null;
+    return { effects: [{ kind: 'b141A-per-regeneration', token: r.effects[0] }], requirements: [], unsupported: [], supported: true };
+  }
   // Frostweb Spider: the counter is put on it when combat ends (a delayed effect; it does nothing if the creature is gone).
   if ((m = s.match(/^put a \+1\/\+1 counter on (this creature|it) at end of combat\.?$/i)))
     return { effects: [{ kind: 'delay', when: { event: 'end-combat', whose: 'any' }, effects: [{ kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: 1, soft: true }], requirements: [] }], requirements: [], unsupported: [], supported: true };
@@ -115,6 +121,13 @@ export function applyB141A(game, controllerId, effect, bindings, notes, emit, ap
       me.temporaryPermissions = me.temporaryPermissions || [];
       me.temporaryPermissions.push({ kind: 'next-uncounterable', types: 'Creature', expires: 'cleanup' });
       notes.push('The next creature spell you cast this turn can\u2019t be countered.');
+      return true;
+    }
+    case 'b141A-per-regeneration': {
+      const hit = bindings.sourceId ? locateCardInGame(game, bindings.sourceId) : null, r = hit?.card?.regenTurnB141A;
+      const n = hit && hit.zone === 'battlefield' && r && r.turn === game.turnNumber ? r.n : 0;
+      if (!n) { notes.push('It did not regenerate this turn: no tokens.'); return true; }
+      notes.push(...applyFx([{ ...effect.token, amount: n }]));
       return true;
     }
     case 'b141A-pay-energy-or-return': {

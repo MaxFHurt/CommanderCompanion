@@ -312,4 +312,23 @@ section('Scolding Administrator: the counters it died with go on up to one targe
   applyEffects(t3.game, t3.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: b3.instanceId, eventCounters: {} });
   check('it had no counters: nothing', !Object.keys(b3.counters || {}).length);
 }
+
+section('Spiny Starfish: a token for each time it regenerated this turn');
+{
+  const txt = 'If this creature regenerated this turn, create a 0/1 blue Starfish creature token for each time it regenerated this turn.';
+  const r = comp(txt, 'Spiny Starfish');
+  check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  const stars = t => t.P(0).deck.battlefield.filter(c => c.token && /Starfish/.test(t.game.cardDefinitions[c.definitionId]?.typeLine || '')).length;
+  const t = base(); const sf = mk(t, 0, 'battlefield', SC('Spiny Starfish', 'Creature — Starfish', '', { p: 1, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: sf.instanceId });
+  check('never regenerated: no tokens', stars(t) === 0);
+  const shield = () => { sf.temporaryEffects = sf.temporaryEffects || []; sf.temporaryEffects.push({ kind: 'regen-shield', expires: 'cleanup' }); };
+  for (let i = 0; i < 2; i++) { shield(); applyEffects(t.game, t.P(0).playerId, comp('Destroy target creature.').effects, { sourceId: null, target0: sf.instanceId }); }
+  check('it regenerated twice and is still there', t.P(0).deck.battlefield.includes(sf) && sf.regenTurnB141A?.n === 2, JSON.stringify(sf.regenTurnB141A));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: sf.instanceId });
+  check('two Starfish tokens', stars(t) === 2, String(stars(t)));
+  t.game.turnNumber += 1;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: sf.instanceId });
+  check('next turn it has not regenerated yet: no more tokens', stars(t) === 2, String(stars(t)));
+}
 done();
