@@ -4069,6 +4069,10 @@ export function compileEffectText(text, opts = {}) {
       || (/\btarget\b/i.test(String(text)) && /\bcounters on (?:it|that creature)\b/i.test(String(text)) && !/\b(?:this|that) (?:creature|permanent) (?:you control )?(?:deals|gets|has)\b/i.test(String(text)) && !/\bdeals? damage equal to the number of [^.]*counters on it\b/i.test(String(text))
         && JSON.stringify(hit.effects || []).includes('"kind":"b101-source-counters"') && /"it":true|"that":true/.test(JSON.stringify(hit.effects || [])) && (hit.requirements || []).some(r => r.kind === 'target'))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 34 review: "deals 3 damage to target player and 1 damage to each creature that player controls" (Radiating Lightning, Chandra's
+    // Fury, Fear, Fire, Foes!) kept the second damage inside the target's scope and dropped it: by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => /\bdamage to\b/i.test(String(r.scope || ''))))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 31 review: "Destroy target blocking creature at end of combat" (Silent Assassin) destroyed at once, with "at end of combat" left
     // in the target's scope: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => /\bat end of combat\b/i.test(String(r.scope || ''))))
