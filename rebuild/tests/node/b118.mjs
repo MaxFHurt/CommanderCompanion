@@ -403,6 +403,7 @@ section('batch 26 review: several different tokens in one sentence');
   const r = compileEffectText('Create a 1/1 green Snake creature token, a 2/2 green Wolf creature token, and a 3/3 green Elephant creature token.', { sourceName: 'Bestial Menace' });
   check('Bestial Menace stays by hand (one token read with the others in its type line)', !r.supported, JSON.stringify(r.effects));
   const h = compileEffectText('Create two 1/1 red, green, and white Sand Warrior creature tokens.', { sourceName: 'Hazezon, Shaper of Sand' });
+  check('Tolsimir still makes Voja (a legendary token)', compileEffectText('Create Voja, Friend to Elves, a legendary 3/3 green and white Wolf creature token.', { sourceName: 'Tolsimir, Friend to Wolves' }).supported);
   check('Hazezon still makes its tokens', h.supported && h.effects[0].kind === 'create-token');
 }
 
