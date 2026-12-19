@@ -296,4 +296,20 @@ section('Conduit of Storms: {R} at the beginning of your next main phase this tu
   applyEffects(t.game, t.P(0).playerId, pend[0].compiled.effects, { ...triggerBindings(t.game, pend[0]) });
   check('you get {R}', red() === r0 + 1, `${r0} -> ${red()}`);
 }
+
+section('Scolding Administrator: the counters it died with go on up to one target creature');
+{
+  const txt = 'If it had counters on it, put those counters on up to one target creature.';
+  const r = comp(txt, 'Scolding Administrator');
+  check('compiles with one optional target', r.supported && r.requirements.length === 1 && r.requirements[0].optional, JSON.stringify(r.requirements));
+  const t = base(); const bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: bear.instanceId, eventCounters: { '+1/+1': 2, shield: 1 } });
+  check('both kinds of counters move', bear.counters?.['+1/+1'] === 2 && bear.counters?.shield === 1, JSON.stringify(bear.counters));
+  const t2 = base(); const b2 = mk(t2, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, eventCounters: { '+1/+1': 2 } });
+  check('no creature chosen: nothing moves, no error', !Object.keys(b2.counters || {}).length);
+  const t3 = base(); const b3 = mk(t3, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t3.game, t3.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: b3.instanceId, eventCounters: {} });
+  check('it had no counters: nothing', !Object.keys(b3.counters || {}).length);
+}
 done();

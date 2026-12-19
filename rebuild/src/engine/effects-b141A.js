@@ -92,6 +92,12 @@ export function wholeB141A(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'add-mana' || r.requirements.length) return null;
     return { effects: [{ kind: 'delay', when: { event: 'postcombat-main-start', whose: 'owner', sameTurn: true }, effects: r.effects, requirements: [] }], requirements: [], unsupported: [], supported: true };
   }
+  // Scolding Administrator: as Iron Apprentice (b132A), but the creature is optional ("up to one"): no creature chosen, nothing moves.
+  if (/^if it had counters on it, put those counters on up to one target creature\.?$/i.test(s)) {
+    const r = compileFn('Put a +1/+1 counter on up to one target creature.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'counter' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target' || !r.requirements[0].optional) return null;
+    return { effects: [{ kind: 'b132A-move-event-counters', bind: r.effects[0].bind }], requirements: r.requirements, unsupported: [], supported: true };
+  }
   // Frostweb Spider: the counter is put on it when combat ends (a delayed effect; it does nothing if the creature is gone).
   if ((m = s.match(/^put a \+1\/\+1 counter on (this creature|it) at end of combat\.?$/i)))
     return { effects: [{ kind: 'delay', when: { event: 'end-combat', whose: 'any' }, effects: [{ kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: 1, soft: true }], requirements: [] }], requirements: [], unsupported: [], supported: true };
