@@ -318,4 +318,39 @@ section('Together as One, Study the Classics, Words of Wilding / Worship, Felhid
   const tok = tokens(t)[0], d = tok && df(t, tok);
   check('the copy of the enchanted creature is 1/1', tok && d.name === 'Bearlord' && effectivePower(tok, d, t.game) === 1 && effectiveToughness(tok, d, t.game) === 1);
 }
+section('Eccentric Apprentice, Prophet of the Scarab, Eye of Jace');
+{
+  const r = comp('Up to one target creature becomes a Bird with base power and toughness 1/1 and flying until end of turn.', 'Eccentric Apprentice');
+  check('Bird: optional creature target, base 1/1, flying, replaces the creature types', r.supported && r.requirements.length === 1 && r.requirements[0].optional && r.effects[0].kind === 'animate' && r.effects[0].replaceSubtypes && r.effects[0].keywords.includes('Flying'), JSON.stringify(r));
+  const t = base(); const b = mk(t, 1, 'battlefield', SC('Ox', 'Creature — Ox Warrior', '', { p: 4, t: 4, colors: ['G'] }));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, target0: b.instanceId });
+  const d = df(t, b);
+  check('Ox Warrior is now a 1/1 flying Bird (green still), not an Ox', effectivePower(b, d, t.game) === 1 && hasKeyword(b, d, 'Flying', t.game) && /Bird/.test(d.typeLine) && !/Ox/.test(d.typeLine.split('—')[1] || '') && d.colors.includes('G'), d.typeLine);
+  const other = mk(t, 1, 'battlefield', SC('Ogre', 'Creature — Ogre', '', { p: 3, t: 3 }));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null });
+  check('choosing no creature does nothing', effectivePower(other, df(t, other), t.game) === 3 && /Ogre/.test(df(t, other).typeLine));
+}
+{
+  const r = comp('Draw cards equal to the number of Zombies you control or the number of Zombie cards in your graveyard, whichever is greater.', 'Prophet of the Scarab');
+  check('Prophet compiles', r.supported && !r.unsupported.length);
+  const t = base(); mk(t, 0, 'battlefield', SC('Z1', 'Creature — Zombie', '', { p: 1, t: 1 })); mk(t, 0, 'battlefield', SC('Z2', 'Creature — Zombie', '', { p: 1, t: 1 })); mk(t, 1, 'battlefield', SC('Their Z', 'Creature — Zombie', '', { p: 1, t: 1 }));
+  for (let k = 0; k < 3; k++) mk(t, 0, 'graveyard', SC('Dead Z' + k, 'Creature — Zombie', '', { p: 1, t: 1 }));
+  mk(t, 0, 'graveyard', SC('Dead Bear', 'Creature — Bear', '', { p: 1, t: 1 }));
+  const h0 = hand(t); applyEffects(t.game, PID(t), r.effects, { sourceId: null });
+  check('3 Zombie cards in the graveyard beat 2 on the battlefield: draws 3 (not 5, not the opponent\'s)', hand(t) === h0 + 3, `${h0} -> ${hand(t)}`);
+  const t2 = base(); for (let k = 0; k < 4; k++) mk(t2, 0, 'battlefield', SC('Z' + k, 'Creature — Zombie', '', { p: 1, t: 1 })); mk(t2, 0, 'graveyard', SC('Dead Z', 'Creature — Zombie', '', { p: 1, t: 1 }));
+  const h2 = hand(t2); applyEffects(t2.game, PID(t2), r.effects, { sourceId: null });
+  check('4 on the battlefield beat 1 in the graveyard: draws 4', hand(t2) === h2 + 4);
+}
+{
+  const r = comp('Surveil 1. Then if there are seven or more cards in your graveyard, sacrifice this artifact, it deals 2 damage to each opponent, and you gain 2 life.', 'Eye of Jace');
+  check('Eye of Jace compiles with the surveil choice', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'surveil', JSON.stringify(r.unsupported));
+  const mkRun = n => { const t = base(); const eye = mk(t, 0, 'battlefield', SC('Eye of Jace', 'Artifact')); for (let k = 0; k < n; k++) mk(t, 0, 'graveyard', SC('G' + k, 'Sorcery')); return { t, eye }; };
+  const a = mkRun(6); const l0 = a.t.P(0).life, o0 = a.t.P(1).life;
+  applyEffects(a.t.game, PID(a.t), r.effects, { sourceId: a.eye.instanceId, [r.requirements[0].bind]: { toGraveyard: [] } });
+  check('six cards: nothing happens', bf(a.t).includes(a.eye) && a.t.P(0).life === l0 && a.t.P(1).life === o0);
+  const b = mkRun(7); const lb = b.t.P(0).life, ob = b.t.P(1).life;
+  applyEffects(b.t.game, PID(b.t), r.effects, { sourceId: b.eye.instanceId, [r.requirements[0].bind]: { toGraveyard: [] } });
+  check('seven cards: sacrificed, 2 damage to the opponent, 2 life', !bf(b.t).includes(b.eye) && b.t.P(0).life === lb + 2 && b.t.P(1).life === ob - 2, `${lb}->${b.t.P(0).life}, ${ob}->${b.t.P(1).life}`);
+}
 done();

@@ -60,7 +60,7 @@ function rider3(out, m) {
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // One clause (compileSingleClauseRaw hook). reqCount numbers the binds of new requirements.
-export const QUICK_B149A = /^(?:destroy target artifact, target creature, target enchantment, and target land$|return up to two target instant and\/or sorcery cards from your graveyard to your hand$|for each opponent, (?:you )?create |draw a card for each creature you control with (?:toughness greater than its power|power greater than its toughness)$|you gain life equal to the number of \w+ on the battlefield plus the number of \w+ on the battlefield$|tap all lands target player controls and that player loses all unspent mana$|draw cards equal to the number of cards in target opponent's hand$|put a \+1\/\+1 counter on target creature you control, then it deals damage equal to its power to target |(?:it|this creature|[A-Z][\w' ,-]*?) deals \w+ damage to target [^,]+? and \w+ damage to (?:up to one )?target |destroy up to one target creature and target player mills \w+ cards?$|each opponent loses life equal to the number of creatures attacking them$|(?:this \w+|[A-Z][\w' ,-]*?) deals damage to each of those creatures equal to the number of attacking creatures$|destroy target nonland permanent if it's a creature or if \{[WUBRG]\}\{[WUBRG]\} was spent to cast this spell$|earthbend \w+, then earthbend \w+$|(?:it|this creature|[A-Z][\w' ,-]*?) deals \w+ damage to target creature and X damage to that creature's controller, where X is the number of \w+ you control$)/i;
+export const QUICK_B149A = /^(?:destroy target artifact, target creature, target enchantment, and target land$|return up to two target instant and\/or sorcery cards from your graveyard to your hand$|for each opponent, (?:you )?create |draw a card for each creature you control with (?:toughness greater than its power|power greater than its toughness)$|you gain life equal to the number of \w+ on the battlefield plus the number of \w+ on the battlefield$|tap all lands target player controls and that player loses all unspent mana$|draw cards equal to the number of cards in target opponent's hand$|put a \+1\/\+1 counter on target creature you control, then it deals damage equal to its power to target |(?:it|this creature|[A-Z][\w' ,-]*?) deals \w+ damage to target [^,]+? and \w+ damage to (?:up to one )?target |destroy up to one target creature and target player mills \w+ cards?$|each opponent loses life equal to the number of creatures attacking them$|(?:until end of turn, )?(?:up to one )?target creature becomes an? [A-Z][a-z]+ with base power and toughness \d+\/\d+ and [a-z ]+?(?: until end of turn)?$|draw cards equal to the number of [A-Z][a-z]+s you control or the number of [A-Z][a-z]+ cards in your graveyard, whichever is greater$|(?:this \w+|[A-Z][\w' ,-]*?) deals damage to each of those creatures equal to the number of attacking creatures$|destroy target nonland permanent if it's a creature or if \{[WUBRG]\}\{[WUBRG]\} was spent to cast this spell$|earthbend \w+, then earthbend \w+$|(?:it|this creature|[A-Z][\w' ,-]*?) deals \w+ damage to target creature and X damage to that creature's controller, where X is the number of \w+ you control$)/i;
 
 const COMMA_B149A = /^(?:for each opponent, (?:you )?create |put a \+1\/\+1 counter on target creature you control, then it deals damage equal to its power to target |earthbend \w+, then earthbend \w+$|destroy up to one target creature and target player mills |(?:it|this creature|[A-Z][\w' ,-]*?) deals \w+ damage to target creature and X damage to that creature's controller, where X is )/i;
 const shift = (r, off) => {
@@ -81,6 +81,16 @@ function mergeTwo(compileFn, sourceName, reqCount, a, b) {
 export function compileB149A(c, reqCount = 0, sourceName = 'This card', compileFn = null) {
   const t = norm(c).replace(/\.$/, '');
   let m;
+  // --- Eccentric Apprentice: "becomes a Bird with base power and toughness 1/1 and flying until end of turn" (it stops being its old creature types; its colours stay)
+  if (compileFn && (m = t.match(new RegExp(`^(?:until end of turn, )?(up to one target creature|target creature) becomes an? ([A-Z][a-z]+) with base power and toughness (\\d+)\\/(\\d+) and (${KWRX}(?:(?:, | and |, and )${KWRX})*)(?: until end of turn)?$`, 'i'))) && kwOk(kwList(m[5]))) {
+    const r = compileFn(`Until end of turn, ${m[1].toLowerCase()} becomes a ${m[3]}/${m[4]} ${m[2]} creature with ${m[5]}.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'animate' || r.requirements.length !== 1) return null;
+    const s1 = shift(r, reqCount);
+    return { effects: [{ ...s1.effects[0], replaceSubtypes: true }], requirements: s1.requirements };
+  }
+  // --- Prophet of the Scarab: the greater of two counts
+  if ((m = t.match(/^draw cards equal to the number of ([A-Z][a-z]+)s you control or the number of ([A-Z][a-z]+) cards in your graveyard, whichever is greater$/i)) && m[1] === m[2] && /^[A-Z][a-z]+$/.test(m[1]))
+    return { effects: [{ kind: 'b149A-draw-greater', subtype: m[1].toLowerCase() }], requirements: [] };
   // --- Within Range: each opponent's own count of creatures attacking them
   if (/^each opponent loses life equal to the number of creatures attacking them$/i.test(t)) return { effects: [{ kind: 'b149A-attackers-drain' }], requirements: [] };
   // --- Lightmine Field: each creature that attacked takes damage equal to the number of attackers
@@ -192,6 +202,13 @@ export function wholeB149A(text, compileFn, sourceName = 'This card') {
       return { effects: [{ ...pay.effects[0], skip: fx.length }, ...fx], requirements: base.requirements, unsupported: [], supported: true };
     }
     return { effects: fx, requirements: base.requirements, unsupported: [], supported: true };
+  }
+  // --- Eye of Jace: the surveil first, then the check on the graveyard it just changed
+  if (compileFn && (m = s.match(/^surveil 1\. then if there are (\w+) or more cards in your graveyard, sacrifice this (artifact|creature|enchantment|permanent), it deals (\w+) damage to each opponent, and you gain (\w+) life\.?$/i))) {
+    const sv = compileFn('Surveil 1.', { sourceName }), cond = compileFn(`If there are ${m[1]} or more cards in your graveyard, you gain ${m[4]} life.`, { sourceName });
+    const sac = compileFn(`Sacrifice this ${m[2]}.`, { sourceName }), dmg = compileFn(`This ${m[2]} deals ${m[3]} damage to each opponent.`, { sourceName });
+    if (![sv, cond, sac, dmg].every(ok) || sv.effects.length !== 1 || cond.effects.length !== 2 || cond.effects[0].kind !== 'condition' || sac.effects.length !== 1 || dmg.effects.length !== 1 || dmg.effects[0].kind !== 'damage-each') return null;
+    return { effects: [...sv.effects, { ...cond.effects[0], skip: 3 }, sac.effects[0], dmg.effects[0], cond.effects[1]], requirements: sv.requirements, unsupported: [], supported: true };
   }
   // --- Deadly Tempest
   if (/^destroy all creatures\. each player loses life equal to the number of creatures they controlled that were destroyed this way\.?$/i.test(s))
@@ -319,6 +336,16 @@ export function applyB149A(game, controllerId, effect, bindings, notes, emit, ru
   if (effect.kind === 'b149A-draw-replace') {
     game.drawReplacementsB149A = [...(game.drawReplacementsB149A || []), { playerId: controllerId, turn: game.turnNumber, effects: effect.effects, sourceId: bindings.sourceId || null, sourceName: effect.sourceName }];
     notes.push('The next time you would draw a card this turn, something else happens instead.');
+    return true;
+  }
+  if (effect.kind === 'b149A-draw-greater') {
+    const me = (game.players || []).find(p => p.playerId === controllerId);
+    const f = `card|subtype:${effect.subtype}`;
+    const onField = onBattlefield(game).filter(({ c, pid }) => pid === controllerId && cardMatchesFilter(game, c, f)).length;
+    const inYard = (me?.deck?.graveyard || []).filter(c => cardMatchesFilter(game, c, f)).length;
+    const n = Math.max(onField, inYard);
+    notes.push(`${onField} on the battlefield, ${inYard} in the graveyard: draws ${n}.`);
+    if (n > 0) run([{ kind: 'draw', scope: 'you', amount: n }]);
     return true;
   }
   if (effect.kind === 'b149A-set-name') {
