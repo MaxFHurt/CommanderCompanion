@@ -11,6 +11,8 @@
 //    target opponent's hand." (Descendant of Masumaro)
 //  - "If you control two or more nonland, nontoken permanents with the same name as one another, create a 4/4 … token." (Chrome Replicator)
 //  - "If an opponent has no cards in hand, you may return this card from your graveyard to your hand." (Rekindled Flame)
+//  - "You gain 2 life unless that creature's controller pays {2}." (Soul Charmer): the controller of the creature it dealt combat damage to.
+//  - "Target land becomes a Plains or an Island until end of turn." (Tundra Kavu): one of the two, chosen on resolution.
 //  - "Return enchanted creature and this Aura to their owners' hands." (Disappear)
 //  - "Put a number of +1/+1 counters equal to that artifact's mana value on SELF." (Joven and Chandler): the artifact put into the graveyard.
 //  - "Sacrifice this artifact. If you do, discard your hand, then put all cards exiled with this artifact into their owner's hand." (Knowledge Vault)
@@ -94,6 +96,23 @@ export function wholeB147C(text, compileFn, sourceName = 'This card') {
     const inner = compileFn('You may return this card from your graveyard to your hand.', { sourceName });
     if (!ok(inner)) return null;
     return done([{ kind: 'condition', test: 'b147C-opp-hand-empty', iv: true, skip: inner.effects.length }, ...inner.effects], inner.requirements);
+  }
+
+  // --- Soul Charmer: "you gain 2 life unless that creature's controller pays {2}." The creature that was dealt combat damage (its controller as it was dealt).
+  if ((m = s.match(/^You gain (\d+) life unless that creature's controller pays ((?:\{[^}]+\})+)\.?$/i))) {
+    const g = compileFn(`You gain ${m[1]} life.`, { sourceName });
+    if (!ok(g) || g.effects.length !== 1 || g.requirements.length) return null;
+    return done([{ kind: 'unless-pays', cost: m[2], xFromPower: false, payerBind: 'b147cTargetController', skip: 1 }, g.effects[0]]);
+  }
+
+  // --- Tundra Kavu: "Target land becomes a Plains or an Island until end of turn." (the controller picks one of the two)
+  if ((m = s.match(/^(Target land) becomes an? (Plains|Island|Swamp|Mountain|Forest) or an? (Plains|Island|Swamp|Mountain|Forest) until end of turn\.?$/i)) && m[2].toLowerCase() !== m[3].toLowerCase()) {
+    const base = compileFn(`Target land becomes a ${m[2]} until end of turn.`, { sourceName });
+    const e = base?.effects?.[0];
+    if (!ok(base) || base.effects.length !== 1 || e.kind !== 'b110-land-type' || !e.until || e.add || base.requirements.length !== 1) return null;
+    const cap = w => w[0].toUpperCase() + w.slice(1).toLowerCase();
+    const { types, ...rest } = e;
+    return done([{ ...rest, choiceBind: 'b147cLandType' }], [...base.requirements, { kind: 'choose-text', bind: 'b147cLandType', options: [cap(m[2]), cap(m[3])], label: `Choose one: ${cap(m[2])} or ${cap(m[3])}` }]);
   }
 
   // --- Disappear

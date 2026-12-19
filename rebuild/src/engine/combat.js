@@ -448,7 +448,7 @@ function applyQueue(game, queue, events, onEvent) {
         emit(onEvent, { type: 'life-gained', playerId: sourcePlayer.playerId, amount: gained, sourceId: source.instanceId, controllerId: sourcePlayer.playerId });
       }
       if (amount > 0)
-        emit(onEvent, { type: 'combat-damage-creature', sourceId: source.instanceId, definitionId: source.definitionId, controllerId: sourcePlayer.playerId, targetId: target.instanceId, amount, power: effectivePower(source, sourceDef, game) });   // b134A
+        emit(onEvent, { type: 'combat-damage-creature', sourceId: source.instanceId, definitionId: source.definitionId, controllerId: sourcePlayer.playerId, targetId: target.instanceId, amount, targetControllerId: target.controllerId || null /* b147C: Soul Charmer "that creature's controller" */, power: effectivePower(source, sourceDef, game) });   // b134A
       if (amount > 0)
         noteDealt(dealt, hit, amount, /Planeswalker/i.test(definition(game, target)?.typeLine || '') ? 'planeswalker' : /Battle/i.test(definition(game, target)?.typeLine || '') ? 'battle' : 'creature');
     }

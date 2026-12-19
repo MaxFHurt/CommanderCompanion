@@ -1331,6 +1331,7 @@ export function triggerBindings(game, trigger) {
   bindingsB125C(ev, trigger.abilityText || trigger.effectText, bindings, trigger);   // b125C: Bloodfeather Phoenix
   bindingsB126C(ev, trigger.abilityText || trigger.effectText, bindings);   // b126C: Ghyrson Starn "that permanent or player"
   bindingsB127C(ev, bindings);   // b127C: the colours of mana spent on a cumulative upkeep (Balduvian Fallen)
+  if (ev.type === 'combat-damage-creature' && ev.targetControllerId) bindings.b147cTargetController = ev.targetControllerId;   // b147C: Soul Charmer "unless that creature's controller pays"
   return bindings;
 }
 

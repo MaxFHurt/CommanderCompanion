@@ -247,4 +247,36 @@ section('Cloak and Phaser: costs {X} less, X = differently named lands you contr
   check('another card has no reduction', costLessB147C(t.game, t.P(0), { ...def, oracleText: 'Draw a card.' }) === 0);
 }
 
+section('Soul Charmer: the damaged creature\'s controller is asked to pay {2}');
+{
+  const txt = 'Whenever this creature deals combat damage to a creature, you gain 2 life unless that creature\'s controller pays {2}.';
+  check('Soul Charmer is fully automatic', auto('Soul Charmer', 'Creature — Human Rebel', txt, { p: 2, t: 2 }));
+  const t = base(); const sc = mk(t, 0, 'battlefield', SC('Soul Charmer', 'Creature — Human Rebel', txt, { p: 2, t: 2 }));
+  const foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Bear', '', { p: 2, t: 2 })); foe.controllerId = t.P(1).playerId;
+  const ev = { type: 'combat-damage-creature', sourceId: sc.instanceId, definitionId: sc.definitionId, controllerId: t.P(0).playerId, targetId: foe.instanceId, targetControllerId: t.P(1).playerId, amount: 2 };
+  check('triggers on combat damage to a creature', collectTriggers(t.game, ev).some(x => x.sourceId === sc.instanceId));
+  const bind = triggerBindings(t.game, { sourceId: sc.instanceId, event: ev });
+  const r = comp("You gain 2 life unless that creature's controller pays {2}.", 'Soul Charmer');
+  check('the payer is the damaged creature\'s controller (not the damaged creature\'s damager, not eventPlayer)', bind[r.effects[0].payerBind] === t.P(1).playerId, JSON.stringify([r.effects[0].payerBind, bind[r.effects[0].payerBind]]));
+  const l0 = life(t, 0);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { ...bind });
+  check('not paid: gain 2', life(t, 0) === l0 + 2);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { ...bind, unlessPaid: true });
+  check('paid: no life', life(t, 0) === l0 + 2);
+}
+
+section('Tundra Kavu: target land becomes a Plains or an Island (the player picks)');
+{
+  const r = comp('Target land becomes a Plains or an Island until end of turn.');
+  const tq = r.requirements.find(q => q.kind === 'target'), cq = r.requirements.find(q => q.kind === 'choose-text');
+  check('asks for a land and for one of the two types', !!tq && !!cq && cq.options.join() === 'Plains,Island', JSON.stringify(r.requirements));
+  for (const pick of ['Plains', 'Island']) {
+    const t = base(); const land = mk(t, 1, 'battlefield', SC('Swamp', 'Basic Land — Swamp'));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [tq.bind]: land.instanceId, [cq.bind]: pick });
+    const te = (land.temporaryEffects || []).find(x => x.kind === 'land-type');
+    check(`${pick}: the land loses its old type until end of turn`, !!te && te.types.join() === pick && te.set === true && te.expires === 'cleanup', JSON.stringify(te));
+  }
+  check('a different pair of types reads too, the same type twice does not', comp('Target land becomes a Forest or a Mountain until end of turn.').supported && !comp('Target land becomes a Forest or a Forest until end of turn.').supported);
+}
+
 done();
