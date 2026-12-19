@@ -950,6 +950,11 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         if (e.amount && typeof e.amount === 'object' && e.amount.kind === 'b101-prevented') out.amount = { ...e.amount, targetId: bindings[e.amount.bind] };   // Sacred Boon: the damage prevented this turn for that creature
         return out;
       });
+      // batch 31 review: "at the beginning of your next main phase" (Mana Drain) during your own precombat main or combat is this turn's
+      // postcombat main, not next turn's first one.
+      if (effect.when?.event === 'precombat-main-start' && effect.when.whose === 'owner' && !effect.when.sameTurn && game.activePlayerId === (owner || controllerId)
+        && ['precombat-main', 'begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat', 'combat'].includes(game.phase))
+        effect = { ...effect, when: { ...effect.when, event: 'postcombat-main-start', sameTurn: true } };
       const src = locateCardInGame(game, bindings.sourceId)?.card || (game.stack || []).find(x => x.card?.instanceId === bindings.sourceId)?.card;
       game.delayedTriggers = [...(game.delayedTriggers || []), { id: `delayed:${Date.now()}:${Math.random()}`, controllerId: owner || controllerId, ownerId: controllerId, when: { ...effect.when, afterTurn: effect.when.sameTurn || effect.when.event === 'end-combat' ? game.turnNumber - 1 : game.turnNumber }, effects: fixed, requirements: effect.requirements || [], sourceId: bindings.sourceId || null, sourceDefinitionId: src?.definitionId || null, sourceName: (src && cardName(game, src)) || 'Delayed effect' }];
       notes.push(`${cardName(game, src) || 'It'} will do the rest ${effect.when.event === 'upkeep' ? "at the next turn's upkeep" : effect.when.event === 'end-step' ? 'at the next end step' : 'at the next main phase'}.`);
@@ -4021,6 +4026,10 @@ export function compileEffectText(text, opts = {}) {
       || (/\bremove all [^.]*counters[^.]*that much damage/i.test(String(text)) && JSON.stringify(hit.effects || []).includes('"eventAmount"'))
       || (/\bup to one target player\b/i.test(String(text)) && (hit.requirements || []).some(r => r.kind === 'player' && !r.optional))
       || (hit.effects || []).some(e => /^grant-keyword/.test(String(e.kind)) && / until /i.test(String(e.keyword || '')))))   // "gain lifelink until your next turn" ended at end of turn
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 31 review: "Destroy target blocking creature at end of combat" (Silent Assassin) destroyed at once, with "at end of combat" left
+    // in the target's scope: by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => /\bat end of combat\b/i.test(String(r.scope || ''))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 24 review: "Destroy target creature you control and target creature an opponent controls" read as ONE target whose scope is
     // the whole phrase (only one creature, or none, could be chosen): by hand.

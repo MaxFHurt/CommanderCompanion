@@ -449,4 +449,20 @@ section('batches 27-30 review: "it" in an activated ability (no event card) is t
   check('Contested Game Ball: the fifth counter sacrifices it', !t2.P(0).deck.battlefield.includes(ball), JSON.stringify(ball.counters));
 }
 
+section('batch 31 review: end of combat target, next main phase');
+{
+  check('Silent Assassin: "Destroy target blocking creature at end of combat" stays by hand', !comp('Destroy target blocking creature at end of combat.').supported);
+  const r = compileEffectText('Counter target spell. At the beginning of your next main phase, add an amount of {C} equal to that spell\'s mana value.', { sourceName: 'Mana Drain' });
+  const dl = r.effects.find(e => e.kind === 'delay');
+  for (const [phase, want] of [['precombat-main', 'postcombat-main-start'], ['upkeep', 'precombat-main-start']]) {
+    const t = base(); t.game.activePlayerId = t.P(0).playerId; t.game.phase = phase;
+    applyEffects(t.game, t.P(0).playerId, [dl], { sourceId: null });
+    const d = (t.game.delayedTriggers || []).at(-1);
+    check(`Mana Drain in your ${phase}: the mana comes at ${want}`, d?.when?.event === want, JSON.stringify(d?.when));
+  }
+  const t = base(); t.game.activePlayerId = t.P(1).playerId; t.game.phase = 'precombat-main';
+  applyEffects(t.game, t.P(0).playerId, [dl], { sourceId: null });
+  check('Mana Drain on an opponent\'s turn: your next precombat main', (t.game.delayedTriggers || []).at(-1)?.when?.event === 'precombat-main-start');
+}
+
 done();
