@@ -8,7 +8,8 @@
 //  - Touch of the Eternal: "Count the number of permanents you control. Your life total becomes that number."
 //  - Telekinesis: "… It doesn't untap during its controller's next two untap steps."
 import { definitionFor, locateCardInGame, resolveAmount } from './effects.js';
-import { effectivePower } from './combat.js';
+import { effectivePower, cardHasKeyword } from './combat.js';
+import { moveCard } from './effects.js';
 import { resyncManaSource } from './transactions.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
@@ -17,7 +18,7 @@ const isSelf = (w, sourceName) => /^(?:this (?:creature|card|permanent|artifact|
 const BASIC = { island: 'Island', swamp: 'Swamp', plains: 'Plains', mountain: 'Mountain', forest: 'Forest' };
 const REAL_TYPES = new Set(['Human', 'Dragon', 'Merfolk', 'Elf', 'Goblin', 'Zombie', 'Wizard', 'Soldier', 'Warrior', 'Angel', 'Demon', 'Vampire', 'Spirit', 'Beast', 'Bird', 'Cat', 'Elemental', 'Giant', 'Knight']);
 
-export const QUICK_B147B = /^(?:target land(?: an opponent controls)? becomes an? \w+ until |until end of turn, .+? becomes an? [A-Z][a-z]+, gets [+-]\d+\/[+-]\d+, and gains |.+? loses defender and becomes an? [A-Z][a-z]+ until end of turn$|.+?'s base (?:power|toughness) becomes equal to |.+? deals X damage to any target and X damage to itself, where X is )/i;
+export const QUICK_B147B = /^(?:target land(?: an opponent controls)? becomes an? \w+ until |until end of turn, .+? becomes an? [A-Z][a-z]+, gets [+-]\d+\/[+-]\d+, and gains |.+? loses defender and becomes an? [A-Z][a-z]+ until end of turn$|.+?'s base (?:power|toughness) becomes equal to |.+? deals X damage to any target and X damage to itself, where X is |this aura deals \d+ damage to enchanted artifact's controller$|if that player controls an? nonblack, nonland permanent, |return all cards named .+? from your graveyard to the battlefield$|it fights target creature an opponent controls chosen at random$|.+? deals half X damage, rounded down, to any target, and half X damage, rounded up, to you$|destroy .+? at end of combat$|target (?:player|opponent) reveals the top card of their library$)/i;
 
 /** One clause (compileSingleClauseRaw hook). reqCount numbers the binds of new requirements. */
 export function compileB147B(c, reqCount = 0, sourceName = 'This card', compileFn = null) {
@@ -71,6 +72,33 @@ export function compileB147B(c, reqCount = 0, sourceName = 'This card', compileF
     if (!ok(r) || r.requirements.length !== 1 || r.effects.length !== 2 || r.effects[0].kind !== 'set-x' || r.effects[1].kind !== 'damage' || r.effects[1].amount !== 'X') return null;
     return { effects: [r.effects[0], r.effects[1], { ...r.effects[1], bind: 'sourceId' }], requirements: r.requirements };
   }
+  // --- Gremlin Infestation: the damage goes to the controller of what this Aura is attached to
+  if ((m = t.match(/^this aura deals (\d+) damage to enchanted artifact's controller$/i)))
+    return { effects: [{ kind: 'b147B-damage-host-controller', amount: Number(m[1]), sourceName }], requirements: [] };
+  // --- Urborg Stalker: checked for the player whose upkeep it is (the trigger's player), not for the card's controller
+  if ((m = t.match(/^if that player controls an? nonblack, nonland permanent, (.+?) deals (\d+) damage to that player$/i)) && isSelf(m[1], sourceName))
+    return { effects: [{ kind: 'b147B-stalker', amount: Number(m[2]), sourceName }], requirements: [] };
+  // --- Demigod of Revenge: the cards named like this one
+  if ((m = t.match(/^return all cards named (.+?) from your graveyard to the battlefield$/i)) && m[1].toLowerCase() === String(sourceName).toLowerCase())
+    return { effects: [{ kind: 'b147B-return-named', name: sourceName }], requirements: [] };
+  // --- Scab-Clan Giant: "it" is the Giant that just entered; the creature is picked at random as the ability resolves
+  if (/^it fights target creature an opponent controls chosen at random$/i.test(t) && /^Scab-Clan Giant$/i.test(sourceName))
+    return { effects: [{ kind: 'b147B-fight-random' }], requirements: [] };
+  // --- Banshee: X is paid, half of it (rounded down) hits the target and half (rounded up) hits you
+  if ((m = t.match(/^(.+?) deals half X damage, rounded down, to any target, and half X damage, rounded up, to you$/i)) && isSelf(m[1], sourceName)) {
+    const r = compileFn('This creature deals X damage to any target.', { sourceName });
+    const d = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || d.kind !== 'damage' || d.amount !== 'X' || r.requirements.length !== 2 || r.requirements[0].kind !== 'number') return null;
+    return { effects: [{ ...d, amount: { kind: 'half', of: 'X', round: 'down' } }, { kind: 'damage', amount: { kind: 'half', of: 'X', round: 'up' }, toController: true, sourceName }], requirements: r.requirements };
+  }
+  // --- Arrogant Bloodlord: destroyed at the end of this combat
+  if ((m = t.match(/^destroy (.+?) at end of combat$/i)) && isSelf(m[1], sourceName) && /^Arrogant Bloodlord$/i.test(sourceName))
+    return { effects: [{ kind: 'delay', when: { event: 'end-combat', whose: 'any' }, effects: [{ kind: 'destroy', bind: 'sourceId', soft: true }], requirements: [] }], requirements: [] };
+  // --- Aven Windreader: the reveal is for show; nothing else happens
+  if ((m = t.match(/^target (player|opponent) reveals the top card of their library$/i))) {
+    const bind = `player${reqCount}`;
+    return { effects: [{ kind: 'b147B-reveal-top', playerBind: bind }], requirements: [{ kind: 'player', bind, scope: m[1].toLowerCase(), label: `Target ${m[1].toLowerCase()}` }] };
+  }
   return null;
 }
 
@@ -89,10 +117,34 @@ export function wholeB147B(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || k.length !== 1 || r.requirements.length !== 1) return null;
     return { ...r, effects: r.effects.map(e => (e.kind === 'skip-untap' ? { ...e, steps: 2 } : e)) };
   }
+  // --- Mind Whip: "that player" is the controller of the enchanted creature, whose upkeep it is; "that creature" is the enchanted creature
+  if ((m = s.match(/^that player may pay \{(\d+)\}\. if they don't, this aura deals (\d+) damage to that player and you tap that creature\.?$/i)) && /^Mind Whip$/i.test(sourceName))
+    return { effects: [{ kind: 'unless-pays', cost: `{${m[1]}}`, payerBind: 'eventPlayer', skip: 2 }, { kind: 'damage', amount: Number(m[2]), bind: 'eventPlayer', sourceName }, { kind: 'tap', bind: '__attached' }], requirements: [], unsupported: [], supported: true };
+  // --- Dead Ringers: both die only when they have exactly the same colors
+  if ((m = s.match(/^destroy two target nonblack creatures unless either one is a color the other isn't\. they can't be regenerated\.?$/i))) {
+    const r = compileFn("Destroy two target nonblack creatures. They can't be regenerated.", { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'destroy-many' || r.requirements.length !== 1 || r.requirements[0].kind !== 'multi-target') return null;
+    return { effects: [{ kind: 'b147B-destroy-same-colors', bind: r.effects[0].bind }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // --- Endemic Plague: the sacrificed creature's types were remembered as the spell was cast
+  if (/^destroy all creatures that share a creature type with the sacrificed creature\. they can't be regenerated\.?$/i.test(s))
+    return { effects: [{ kind: 'b147B-destroy-share-type' }], requirements: [], unsupported: [], supported: true };
+  // --- Ether Well
+  if ((m = s.match(/^put target creature on top of its owner's library\. if that creature is red, you may put it on the bottom of its owner's library instead\.?$/i))) {
+    const r = compileFn("Put target creature on top of its owner's library.", { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'to-library' || r.requirements.length !== 1) return null;
+    return { effects: [{ kind: 'b147B-ether-well', bind: r.effects[0].bind, mayBind: 'b147Bottom' }], requirements: [...r.requirements, { kind: 'yes-no', bind: 'b147Bottom', label: "If that creature is red, put it on the bottom of its owner's library instead?" }], unsupported: [], supported: true };
+  }
+  // --- Feint: the blockers of the target attacker are tapped; neither side deals combat damage
+  if (/^tap all creatures blocking target attacking creature\. prevent all combat damage that would be dealt this turn by that creature and each creature blocking it\.?$/i.test(s)) {
+    const r = compileFn('Tap target attacking creature.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'tap' || r.requirements.length !== 1) return null;
+    return { effects: [{ kind: 'b147B-feint', bind: r.effects[0].bind }], requirements: r.requirements, unsupported: [], supported: true };
+  }
   return null;
 }
 
-export function applyB147B(game, controllerId, effect, bindings, notes, emit) {
+export function applyB147B(game, controllerId, effect, bindings, notes, emit, run) {
   if (effect.kind === 'b147B-land-until-untap') {
     const hit = locateCardInGame(game, bindings[effect.bind]);
     if (!hit || hit.zone !== 'battlefield' || !/\bLand\b/.test(definitionFor(game, hit.card)?.typeLine || '')) { notes.push('That land is no longer there.'); return true; }
@@ -116,5 +168,109 @@ export function applyB147B(game, controllerId, effect, bindings, notes, emit) {
     notes.push(`${definitionFor(game, hit.card)?.name || 'It'}'s base ${effect.stat} becomes ${n}.`);
     return true;
   }
+  if (effect.kind === 'b147B-damage-host-controller') {
+    const src = locateCardInGame(game, bindings.sourceId), host = src?.card?.attachedTo && locateCardInGame(game, src.card.attachedTo);
+    if (!host || host.zone !== 'battlefield') { notes.push('It is not attached to anything.'); return true; }
+    bindings.__b147Pl = host.card.controllerId || host.player.playerId;
+    notes.push(...run([{ kind: 'damage', amount: effect.amount, bind: '__b147Pl', sourceName: effect.sourceName }]));
+    return true;
+  }
+  if (effect.kind === 'b147B-stalker') {
+    const p = (game.players || []).find(x => x.playerId === bindings.eventPlayer);
+    if (!p) { notes.push('No player.'); return true; }
+    const hit = (p.deck?.battlefield || []).some(c => (c.controllerId || p.playerId) === p.playerId && !/\bLand\b/.test(definitionFor(game, c)?.typeLine || '') && !(definitionFor(game, c)?.colors || []).some(k => /^(?:B|black)$/i.test(k)));
+    if (!hit) { notes.push(`${p.displayName} controls no nonblack, nonland permanent.`); return true; }
+    bindings.__b147Pl = p.playerId;
+    notes.push(...run([{ kind: 'damage', amount: effect.amount, bind: '__b147Pl', sourceName: effect.sourceName }]));
+    return true;
+  }
+  if (effect.kind === 'b147B-return-named') {
+    const me = (game.players || []).find(p => p.playerId === controllerId);
+    const ids = (me?.deck?.graveyard || []).filter(c => String(definitionFor(game, c)?.name || '').toLowerCase() === String(effect.name).toLowerCase()).map(c => c.instanceId);
+    for (const id of ids) moveCard(game, id, 'battlefield', { controllerId, onEvent: emit });
+    notes.push(ids.length ? `${ids.length} card${ids.length === 1 ? '' : 's'} named ${effect.name} return${ids.length === 1 ? 's' : ''} to the battlefield.` : `No card named ${effect.name} in the graveyard.`);
+    return true;
+  }
+  if (effect.kind === 'b147B-fight-random') {
+    const src = locateCardInGame(game, bindings.sourceId);
+    if (!src || src.zone !== 'battlefield') { notes.push('It is no longer on the battlefield.'); return true; }
+    const srcDef = definitionFor(game, src.card), srcColors = (srcDef?.colors || []).map(k => String(k).toUpperCase());
+    const COLOR_WORD = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+    const pool = [];
+    for (const p of game.players || []) {
+      if (p.eliminated || p.playerId === controllerId) continue;
+      for (const c of p.deck?.battlefield || []) {
+        if ((c.controllerId || p.playerId) !== p.playerId) continue;
+        const d = definitionFor(game, c);
+        if (!/\bCreature\b/.test(d?.typeLine || '')) continue;
+        if (cardHasKeyword(c, d, 'hexproof', game) || cardHasKeyword(c, d, 'shroud', game)) continue;   // it can't be the target
+        const prot = String(d?.oracleText || '').match(/protection from ([a-z, and]+)/i);
+        if (prot && (/everything|creatures/i.test(prot[1]) || srcColors.some(k => prot[1].toLowerCase().includes(COLOR_WORD[k])))) continue;
+        pool.push(c);
+      }
+    }
+    if (!pool.length) { notes.push('No creature an opponent controls can be chosen.'); return true; }
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    bindings.__b147Rand = pick.instanceId;
+    notes.push(`${definitionFor(game, pick)?.name || 'A creature'} is chosen at random.`);
+    notes.push(...run([{ kind: 'fight', sourceBind: 'sourceId', targetBind: '__b147Rand', bind: '__b147Rand' }]));
+    return true;
+  }
+  if (effect.kind === 'b147B-reveal-top') {
+    const p = (game.players || []).find(x => x.playerId === bindings[effect.playerBind]);
+    const top = p?.deck?.remainingLibrary?.[0];
+    notes.push(top ? `${p.displayName} reveals ${definitionFor(game, top)?.name || 'a card'} from the top of their library.` : `${p?.displayName || 'The player'} has no cards in their library.`);
+    return true;
+  }
+  if (effect.kind === 'b147B-destroy-same-colors') {
+    const ids = [].concat(bindings[effect.bind] || []);
+    const cs = ids.map(id => locateCardInGame(game, id)).filter(h => h && h.zone === 'battlefield');
+    if (cs.length !== 2 || ids.length !== 2) { notes.push('Not both targets are still there, so nothing is destroyed.'); return true; }
+    const col = h => [...new Set((definitionFor(game, h.card)?.colors || []).map(k => String(k).toUpperCase()))].sort().join('');
+    if (col(cs[0]) !== col(cs[1])) { notes.push('One is a color the other isn\'t, so nothing is destroyed.'); return true; }
+    notes.push(...run([{ kind: 'destroy-many', bind: effect.bind, noRegen: true }]));
+    return true;
+  }
+  if (effect.kind === 'b147B-destroy-share-type') {
+    const subs = tl => String(tl || '').split('—').slice(1).join(' ').split(/\s+/).filter(Boolean);
+    const mine = subs(bindings.sacrificedTypeLine);
+    if (!mine.length) { notes.push('The sacrificed creature had no creature types, so nothing shares one with it.'); return true; }
+    const ids = [];
+    for (const p of game.players || []) for (const c of p.deck?.battlefield || []) {
+      const d = definitionFor(game, c);
+      if (!/\bCreature\b/.test(d?.typeLine || '')) continue;
+      if (cardHasKeyword(c, d, 'changeling', game) || subs(d.typeLine).some(x => mine.includes(x))) ids.push(c.instanceId);
+    }
+    bindings.__b147Many = ids;
+    notes.push(...run([{ kind: 'destroy-many', bind: '__b147Many', noRegen: true }]));
+    return true;
+  }
+  if (effect.kind === 'b147B-ether-well') {
+    const hit = locateCardInGame(game, bindings[effect.bind]);
+    if (!hit || hit.zone !== 'battlefield') { notes.push('It is no longer on the battlefield.'); return true; }
+    const red = (definitionFor(game, hit.card)?.colors || []).some(k => /^(?:R|red)$/i.test(k));
+    notes.push(...run([{ kind: 'to-library', bind: effect.bind, position: red && bindings[effect.mayBind] === true ? 'bottom' : 'top' }]));
+    return true;
+  }
+  if (effect.kind === 'b147B-feint') {
+    const target = locateCardInGame(game, bindings[effect.bind]);
+    if (!target || target.zone !== 'battlefield') { notes.push('The attacking creature is gone.'); return true; }
+    const blockers = Object.values(game.combatState?.blocks || {}).flatMap(b => (b.assignments || []).filter(a => a.attackerId === target.card.instanceId).map(a => a.blockerId));
+    const ids = [...new Set(blockers)].filter(id => locateCardInGame(game, id)?.zone === 'battlefield');
+    for (const id of ids) { bindings.__b147Pick = id; notes.push(...run([{ kind: 'tap', bind: '__b147Pick' }])); }
+    for (const id of [target.card.instanceId, ...ids]) { bindings.__b147Pick = id; notes.push(...run([{ kind: 'prevent-combat', scope: 'by-card', bind: '__b147Pick' }])); }
+    return true;
+  }
   return false;
+}
+
+/** triggers.js: "Whenever this creature blocks or becomes blocked by a creature with power 1 or less" (Arrogant Bloodlord): the other creature's power is checked. */
+export function partnerFitsB147B(game, text, row, event) {
+  const m = String(text || '').match(/blocks or becomes blocked by a creature with power (\d+) or (less|greater)\b/i);
+  if (!m) return true;
+  const partnerId = row.card.instanceId === event.attackerId ? event.blockerId : event.attackerId;
+  const hit = partnerId ? locateCardInGame(game, partnerId) : null;
+  if (!hit) return true;   // a creature that cannot be found is not judged (the audit's probe events use made-up ids)
+  const power = Number(effectivePower(hit.card, definitionFor(game, hit.card), game) || 0);
+  return /less/i.test(m[2]) ? power <= Number(m[1]) : power >= Number(m[1]);
 }

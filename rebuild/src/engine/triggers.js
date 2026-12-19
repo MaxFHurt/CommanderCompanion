@@ -1,3 +1,4 @@
+import { partnerFitsB147B } from './effects-b147B.js';   // b147B
 import { blockerFitsB146A } from './effects-b146A.js';   // b146A
 import { dueB128C } from './effects-b128C.js';   // b128C
 import { rewriteTriggerEffectB137C } from './effects-b137C.js';   // b137C
@@ -524,7 +525,7 @@ function triggerMatches(game, row, ability, event) {
     const onceB114 = !(event.attackerAgain && !/becomes blocked by (?:a|an|each)\b/i.test(t));
     // b121A: "Whenever this creature blocks or becomes blocked by a creature, …" (Sawtooth Ogre, Ashmouth Hound): as the blocker too, once per blocker
     if (/\bblocks or becomes blocked\b/i.test(t) && self)
-      return (row.card.instanceId === event.attackerId && onceB114) || (row.card.instanceId === event.blockerId && !event.extraBlock);
+      return ((row.card.instanceId === event.attackerId && onceB114) || (row.card.instanceId === event.blockerId && !event.extraBlock)) && partnerFitsB147B(game, t, row, event);   // b147B: "… by a creature with power 1 or less" (Arrogant Bloodlord)
     if (/becomes blocked/i.test(t) && self)
       return row.card.instanceId === event.attackerId && onceB114 && blockerFitsB146A(game, t, event.blockerId);   // b146A: Catacomb Dragon "by a nonartifact, non-Dragon creature"
     if (/^(?:When|Whenever) (?:equipped|enchanted) creature becomes blocked\b/i.test(t))   // Trailblazer's Torch
