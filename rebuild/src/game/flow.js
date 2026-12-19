@@ -151,7 +151,8 @@ function untapStep(game) {
     // "Lands you control don't untap during your next untap step" (Bontu's Last Reckoning): this is that step.
     if ((p.skipNextUntap || []).some(f => f === 'permanent' || new RegExp(`\\b${f}\\b`, 'i').test(defOf(game, c)?.typeLine || ''))) continue;
     // "… doesn't untap during its controller's next untap step": this is that step; it stays tapped once.
-    if ((c.temporaryEffects || []).some(e => e?.kind === 'skip-next-untap')) { c.temporaryEffects = c.temporaryEffects.filter(e => e?.kind !== 'skip-next-untap'); continue; }
+    // b147B: Telekinesis "next two untap steps" is one effect with steps: 2; every such effect counts this step once.
+    if ((c.temporaryEffects || []).some(e => e?.kind === 'skip-next-untap')) { c.temporaryEffects = c.temporaryEffects.flatMap(e => (e?.kind !== 'skip-next-untap' ? [e] : Number(e.steps || 1) > 1 ? [{ ...e, steps: Number(e.steps) - 1 }] : [])); continue; }
     // "… doesn't untap during its controller's untap step for as long as ~ remains tapped / you control ~" (build 110): the lock ends with its condition.
     if ((c.temporaryEffects || []).some(e => e?.kind === 'no-untap-while')) {
       const live = c.temporaryEffects.filter(e => e?.kind !== 'no-untap-while' || noUntapHolds(game, e));
