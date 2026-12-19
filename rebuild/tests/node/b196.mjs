@@ -167,4 +167,43 @@ section('Wreck Hunter');
   check('one tapped Powerstone (the creature only; not the land, not the older card)', toks.length === 1 && t.game.cardDefinitions[toks[0].definitionId]?.name === 'Powerstone' && toks[0].tapped, JSON.stringify(toks.map(x => [x.name, x.tapped])));
 }
 
+section('Magnetic Snuffler');
+{
+  const r = comp('Return target Equipment card from your graveyard to the battlefield attached to this creature.', 'Magnetic Snuffler');
+  check('compiles with one graveyard target', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'graveyard-target', JSON.stringify(r));
+  for (const here of [true, false]) {
+    const t = base(); const me = mk(t, 0, 'battlefield', SC('Magnetic Snuffler', 'Artifact Creature — Construct', '', { p: 2, t: 2 })), sw = mk(t, 0, 'graveyard', SC('Sword', 'Artifact — Equipment'));
+    if (!here) moveCard(t.game, me.instanceId, 'graveyard', {});
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me.instanceId, [bind(r)]: sw.instanceId });
+    const eq = P(t, 0, 'battlefield').find(x => x.instanceId === sw.instanceId);
+    check(here ? 'Sword returns attached to the Snuffler' : 'Snuffler gone: Sword returns unattached, no crash', !!eq && (here ? eq.attachedTo === me.instanceId : !eq.attachedTo), JSON.stringify(eq?.attachedTo));
+  }
+}
+
+section('Magmablood Archaic');
+{
+  const r = comp('Creatures you control get +1/+0 until end of turn for each color of mana spent to cast that spell.', 'Magmablood Archaic');
+  check('compiles', r.supported, JSON.stringify(r));
+  for (const colors of [['R', 'U'], []]) {
+    const t = base(); const c = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), o = mk(t, 1, 'battlefield', SC('Opp', 'Creature — Bear', '', { p: 2, t: 2 }));
+    t.game.stack = [{ id: 'stk1', kind: 'spell', card: mk(t, 0, 'hand', SC('Bolt', 'Instant')), controllerId: t.P(0).playerId, colorsSpent: colors }];
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, eventStackId: 'stk1' });
+    check(`${colors.length} colors spent: my Bear is ${2 + colors.length}/2, the opponent's stays 2/2`, effectivePower(c, t.game.cardDefinitions[c.definitionId], t.game) === 2 + colors.length && effectivePower(o, t.game.cardDefinitions[o.definitionId], t.game) === 2);
+  }
+}
+
+section('Zar Ojanen');
+{
+  const r = comp('Put a +1/+1 counter on each creature you control with toughness less than the number of basic land types among lands you control.', 'Zar Ojanen, Scion of Efrava');
+  check('compiles', r.supported, JSON.stringify(r));
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Small', 'Creature — Bear', '', { p: 1, t: 1 })), b = mk(t, 0, 'battlefield', SC('Big', 'Creature — Bear', '', { p: 3, t: 3 })), o = mk(t, 1, 'battlefield', SC('Opp', 'Creature — Bear', '', { p: 1, t: 1 }));
+  mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest')); mk(t, 0, 'battlefield', SC('Island', 'Basic Land — Island')); mk(t, 0, 'battlefield', SC('Plains', 'Basic Land — Plains')); mk(t, 0, 'battlefield', SC('Swamp', 'Basic Land — Swamp'));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('4 basic land types: toughness 1 gets a counter, toughness 3 gets one (3 < 4), the opponent\'s does not', ctr(t, 0, a, '+1/+1') === 1 && ctr(t, 0, b, '+1/+1') === 1 && ctr(t, 1, o, '+1/+1') === 0, `${ctr(t, 0, a, '+1/+1')} ${ctr(t, 0, b, '+1/+1')}`);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('second time: Big is now toughness 4 (not less than 4): no counter; Small (toughness 2) gets one', ctr(t, 0, a, '+1/+1') === 2 && ctr(t, 0, b, '+1/+1') === 1);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('third time: Small (toughness 3) still gets one, Big does not', ctr(t, 0, b, '+1/+1') === 1 && ctr(t, 0, a, '+1/+1') === 3);
+}
+
 done();

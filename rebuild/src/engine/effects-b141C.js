@@ -9,7 +9,8 @@
 //  - Mine Worker / Throne of Empires ("… instead if you control creatures/artifacts named A and B")
 //  - Cruel Grimnarch ("each opponent discards a card. For each opponent who can't, you gain 4 life")
 //  - Wreck Hunter (a tapped Powerstone for each nonland card put into the chosen player's graveyard from the battlefield this turn)
-import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, resolveAmount } from './effects.js';
+import { effectiveToughness } from './combat.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
@@ -93,6 +94,18 @@ export function wholeB141C(text, compileFn, sourceName = 'This card') {
     if (!t || t.requirements?.length !== 1 || t.requirements[0].kind !== 'target' || !ok(k) || k.effects[0].kind !== 'create-token') return null;
     return { effects: [{ kind: 'b141C-tokens-from-bf-gy', bind: t.requirements[0].bind, token: k.effects[0] }], requirements: t.requirements, unsupported: [], supported: true };
   }
+  // Magnetic Snuffler: the Equipment comes back and is attached to this creature (unattached if this creature has left).
+  if (compileFn && (m = s.match(/^return target equipment card from your graveyard to the battlefield attached to (this creature|[A-Z][\w'’ ,-]*?)\.?$/i)) && isSelfName(m[1], sourceName)) {
+    const r = compileFn('Return target Equipment card from your graveyard to the battlefield.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'return-from-graveyard' || r.requirements.length !== 1) return null;
+    return { effects: [{ kind: 'b141C-return-attached', ret: r.effects[0] }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Magmablood Archaic: the colours of mana spent on the spell that was cast (the trigger's own spell, still on the stack).
+  if ((m = s.match(/^creatures you control get ([+-]\d+)\/([+-]\d+) until end of turn for each color of mana spent to cast that spell\.?$/i)))
+    return { effects: [{ kind: 'b141C-pump-event-colors', power: Number(m[1]), toughness: Number(m[2]) }], requirements: [], unsupported: [], supported: true };
+  // Zar Ojanen: all the creatures are picked before any counter lands (a counter would raise a toughness).
+  if (/^put a \+1\/\+1 counter on each creature you control with toughness less than the number of basic land types among lands you control\.?$/i.test(s))
+    return { effects: [{ kind: 'b141C-counters-low-toughness', amount: { kind: 'b101-domain' } }], requirements: [], unsupported: [], supported: true };
   return null;
 }
 
@@ -147,6 +160,31 @@ export function applyB141C(game, controllerId, effect, bindings, notes, emit, ap
       const n = (p?.deck?.graveyard || []).filter(c => ids.includes(c.instanceId) && !/\bLand\b/.test(String(definitionFor(game, c)?.typeLine || '').split('—')[0])).length;
       if (n) applyFx([{ ...effect.token, amount: n }]);
       else notes.push('No nonland card was put into that graveyard from the battlefield this turn.');
+      return true;
+    }
+    case 'b141C-return-attached': {
+      applyFx([effect.ret]);
+      const eqId = bindings[effect.ret.bind], eq = eqId && locateCardInGame(game, eqId), me = locateCardInGame(game, bindings.sourceId);
+      if (!eq || eq.zone !== 'battlefield') { notes.push('The Equipment did not return.'); return true; }
+      if (!me || me.zone !== 'battlefield') { notes.push('This creature is gone, so the Equipment stays unattached.'); return true; }
+      bindings.__b141Ceq = eqId;
+      applyFx([{ kind: 'attach', equipmentBind: '__b141Ceq', creatureBind: 'sourceId' }]);
+      return true;
+    }
+    case 'b141C-pump-event-colors': {
+      const obj = (game.stack || []).find(x => x.id === bindings.eventStackId || (bindings.eventCard && x.card?.instanceId === bindings.eventCard));
+      const n = (obj?.colorsSpent || []).length;
+      if (!obj) { notes.push('That spell is no longer on the stack to read.'); return true; }
+      if (!n) { notes.push('No colored mana was spent to cast that spell.'); return true; }
+      applyFx([{ kind: 'pump-each', scope: 'you', filter: 'creature', expires: 'cleanup', power: effect.power * n, toughness: effect.toughness * n }]);
+      return true;
+    }
+    case 'b141C-counters-low-toughness': {
+      const n = Number(resolveAmount(game, controllerId, effect.amount, bindings)) || 0;
+      const me = (game.players || []).find(p => p.playerId === controllerId);
+      const ids = (me?.deck?.battlefield || []).filter(c => (c.controllerId || controllerId) === controllerId && /\bCreature\b/.test(String(definitionFor(game, c)?.typeLine || '').split('—')[0]) && effectiveToughness(c, definitionFor(game, c), game) < n).map(c => c.instanceId);
+      for (const id of ids) { bindings.__b141Cone = id; applyFx([{ kind: 'counter', bind: '__b141Cone', counter: '+1/+1', amount: 1 }]); }
+      notes.push(ids.length ? `${ids.length} creature${ids.length === 1 ? '' : 's'} get a +1/+1 counter.` : 'No creature has toughness less than that number.');
       return true;
     }
     default: return false;
