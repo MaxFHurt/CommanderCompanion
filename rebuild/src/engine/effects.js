@@ -67,6 +67,7 @@ import { wholeB143A, applyB143A } from './effects-b143A.js';   // b143A
 import { wholeB144A, applyB144A } from './effects-b144A.js';   // b144A
 import { wholeB143B, applyB143B, conditionHoldsB143B } from './effects-b143B.js';   // b143B
 import { wholeB144B, applyB144B, condB144B } from './effects-b144B.js';   // b144B
+import { wholeB145B, applyB145B, condB145B } from './effects-b145B.js';   // b145B
 import { wholeB142C, applyB142C, conditionHoldsB142C } from './effects-b142C.js';   // b142C
 import { wholeB143C, applyB143C, conditionHoldsB143C } from './effects-b143C.js';   // b143C
 import { wholeB144C, applyB144C } from './effects-b144C.js';   // b144C
@@ -445,6 +446,7 @@ export function cardMatchesFilter(game, card, filter) {
       if (c.startsWith('non:')) return !type.includes(c.slice(4));
       if (c === 'nontoken') return !card.token;
       if (c.startsWith('b144b-')) return condB144B(game, card, d, c);   // b144B: monocolored
+      if (c.startsWith('b145b-')) return condB145B(game, card, d, c);   // b145B: colorless
       if (c === 'token') return !!card.token;   // b129A: "a creature token of their choice" (Sheoldred's Edict)
       if (c === 'counters') return Object.values(card.counters || {}).some(n => Number(n) > 0);
       if (c === 'nocounters') return !Object.values(card.counters || {}).some(n => Number(n) > 0);
@@ -1116,6 +1118,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b133B-') && applyB133B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b133B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b144A-') && applyB144A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b144A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b143A-') && applyB143A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, pid) => applyEffectsUnsafe(game, pid || controllerId, fx, bindings))) continue;   // b143A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b145B-') && applyB145B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b145B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b144B-') && applyB144B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b144B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b143B-') && applyB143B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b143B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b142B-') && applyB142B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b142B
@@ -3895,6 +3898,7 @@ let NO_PERMIT_B114 = false;   // set while a text is read again without the batc
 export function compileEffectText(text, opts = {}) {
   { const w44 = typeof text === 'string' ? wholeB144A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w44) return w44; }   // b144A
   { const w43 = typeof text === 'string' ? wholeB143A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w43) return w43; }   // b143A
+  { const w45 = typeof text === 'string' ? wholeB145B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w45) return w45; }   // b145B
   { const w44 = typeof text === 'string' ? wholeB144B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w44) return w44; }   // b144B
   { const w43 = typeof text === 'string' ? wholeB143B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w43) return w43; }   // b143B
   { const w44 = typeof text === 'string' ? wholeB144C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w44) return w44; }   // b144C
