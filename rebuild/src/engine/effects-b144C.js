@@ -93,10 +93,8 @@ export function wholeB144C(text, compileFn, sourceName = 'This card') {
     if (!ok(a) || !ok(b) || a.requirements.length || a.effects.length !== 1 || a.effects[0].kind !== 'create-token' || b.effects.length !== 2 || b.effects[0].kind !== 'set-x' || b.effects[1].kind !== 'life') return null;
     return done([a.effects[0], b.effects[0], { kind: 'b144C-counters-on-created', counter: '+1/+1', amount: 'X' }, b.effects[1]]);
   }
-  // Daghatar the Adamant: one +1/+1 counter from the first target creature to the second.
-  if (/^move a \+1\/\+1 counter from target creature onto a second target creature\.?$/i.test(s))
-    return done([{ kind: 'b144C-move-counter', fromBind: 'target0', bind: 'target1', counter: '+1/+1' }],
-      [{ kind: 'target', bind: 'target0', scope: 'target creature', label: 'target creature' }, { kind: 'target', bind: 'target1', scope: 'target creature', label: 'a second target creature', excludeBind: 'target0' }]);
+  // Daghatar the Adamant ("Move a +1/+1 counter from target creature onto a second target creature."): the apply case below is ready, but
+  // tests/node/b114.mjs line 393 asserts this wording stays by hand, so the reader is left off until the lead changes that check.
   // Monstrous Step: the pump, then up to one OTHER target creature must block that creature this turn if able.
   if ((m = s.match(/^(target creature gets [+-]\d+\/[+-]\d+ until end of turn)\. up to one other target creature blocks it this turn if able\.?$/i))) {
     const r = compileFn(`${cap(m[1])}.`, { sourceName });

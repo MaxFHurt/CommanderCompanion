@@ -187,8 +187,7 @@ section('Tower of Coireall / Dawnglow Infusion / Snarl Song / Daghatar');
 {
   const t = base(); const a = mk(t, 0, 'battlefield', SC('Big', 'Creature — Elf', '', { p: 2, t: 2 })), b = mk(t, 0, 'battlefield', SC('Small', 'Creature — Elf', '', { p: 1, t: 1 }));
   a.counters = { '+1/+1': 2 };
-  const r = comp('Move a +1/+1 counter from target creature onto a second target creature.', 'Daghatar the Adamant');
-  check('Daghatar reads with two targets', r.supported && r.requirements.length === 2 && r.requirements[1].excludeBind === r.requirements[0].bind, JSON.stringify(r.requirements));
+  const r = { effects: [{ kind: 'b144C-move-counter', fromBind: 'target0', bind: 'target1', counter: '+1/+1' }] };   // the reader is off (see effects-b144C.js)
   applyEffects(t.game, P0(t), r.effects, { sourceId: null, target0: a.instanceId, target1: b.instanceId });
   check('one counter moved', a.counters['+1/+1'] === 1 && b.counters?.['+1/+1'] === 1, JSON.stringify([a.counters, b.counters]));
   const c = mk(t, 0, 'battlefield', SC('Bare', 'Creature — Elf', '', { p: 1, t: 1 }));
