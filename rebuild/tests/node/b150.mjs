@@ -243,7 +243,8 @@ section('Converge: the label is dropped, the colors of mana spent are counted');
   applyEffects(t3.game, PID(t3, 0), us.effects, { sourceId: c3.instanceId });
   check('Unified Front: two colors, two Kor Ally tokens', t3.P(0).deck.battlefield.filter(x => t3.game.cardDefinitions[x.definitionId]?.name === 'Ally').length === 2);
   check('Arcane Omens reads (target player discards X)', comp('Converge — Target player discards X cards, where X is the number of colors of mana spent to cast this spell.', 'Arcane Omens').supported);
-  check('Prismatic Ending stays by hand (the target would swallow the "if")', !comp('Converge — Exile target nonland permanent if its mana value is less than or equal to the number of colors of mana spent to cast this spell.', 'Prismatic Ending').supported);
+  { const pe = comp('Converge — Exile target nonland permanent if its mana value is less than or equal to the number of colors of mana spent to cast this spell.', 'Prismatic Ending');   // batch 28: read with its converge test (b138C)
+    check('Prismatic Ending keeps its mana value test (the target does not swallow the "if")', pe.supported && pe.effects.some(e => e.test === 'b138C-converge') && !pe.requirements.some(r => /\bif\b/.test(String(r.scope || ''))), JSON.stringify(pe.effects)); }
   check('Exert Influence stays by hand', !comp('Converge — Gain control of target creature if its power is less than or equal to the number of colors of mana spent to cast this spell.', 'Exert Influence').supported);
   check('Brilliant Spectrum stays by hand (the discard is chosen before the draw)', !comp('Converge — Draw X cards, where X is the number of colors of mana spent to cast this spell. Then discard two cards.', 'Brilliant Spectrum').supported);
 }
