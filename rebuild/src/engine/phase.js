@@ -156,7 +156,7 @@ export function advanceTurn(game) {
   for (const p of game.players || [])
     for (const c of p.deck?.battlefield || [])
       if ((c.temporaryEffects || []).some(e => e?.expires === `turn-start:${next.playerId}`))
-        c.temporaryEffects = c.temporaryEffects.filter(e => e?.expires !== `turn-start:${next.playerId}`);
+        { c.temporaryEffects = c.temporaryEffects.filter(e => e?.expires !== `turn-start:${next.playerId}`); if (c.landTypeChanged && !c.temporaryEffects.some(e => e?.kind === 'land-type')) { delete c.landTypeChanged; resyncManaSource(game, p, c); } }   // b147B: Orcish Farmer — the land types change back with the mana
   // Power Surge: "the number of untapped lands they controlled at the beginning of this turn" (before the untap step).
   next.turnStartUntappedLands = (next.deck?.battlefield || []).filter(c => !c.tapped && /\bLand\b/.test(game.cardDefinitions?.[c.definitionId]?.typeLine || '')).length;
   game.phase = 'untap';
