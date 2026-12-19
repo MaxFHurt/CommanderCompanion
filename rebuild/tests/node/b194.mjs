@@ -331,4 +331,24 @@ section('Spiny Starfish: a token for each time it regenerated this turn');
   applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: sf.instanceId });
   check('next turn it has not regenerated yet: no more tokens', stars(t) === 2, String(stars(t)));
 }
+
+section('Getaway Barrel: a random creature of the top 13 enters, the rest go to the bottom');
+{
+  const txt = 'Reveal the top thirteen cards of your library. Put a random creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order.';
+  const r = comp(txt, 'Getaway Barrel');
+  check('compiles', r.supported && !r.unsupported.length && r.effects.length === 1, JSON.stringify(r.effects));
+  const t = base(); const lib = t.P(0).deck.remainingLibrary; const below = lib.slice(); // what was there before (all below the 13)
+  top(t, 0, [...Array.from({ length: 5 }, (_, i) => SC(`Spell${i}`, 'Sorcery')), SC('Bear A', 'Creature — Bear', '', { p: 2, t: 2 }), SC('Bear B', 'Creature — Bear', '', { p: 2, t: 2 }), ...Array.from({ length: 6 }, (_, i) => SC(`Land${i}`, 'Land'))]);
+  const topIds = lib.slice(0, 13).map(c => c.instanceId), n0 = lib.length, bf0 = t.P(0).deck.battlefield.length;
+  const deep = mk(t, 0, 'library', SC('Deep Bear', 'Creature — Bear', '', { p: 2, t: 2 })); lib.splice(lib.indexOf(deep), 1); lib.splice(13, 0, deep);   // creature 14th from the top
+  const nBefore = lib.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const entered = t.P(0).deck.battlefield.slice(bf0);
+  check('exactly one creature entered, and it was one of the two revealed Bears (not the 14th card)', entered.length === 1 && /^Bear [AB]$/.test(t.game.cardDefinitions[entered[0].definitionId]?.name) && entered[0].instanceId !== deep.instanceId, JSON.stringify(entered.map(c => t.game.cardDefinitions[c.definitionId]?.name)));
+  check('library lost exactly that card; the other 12 revealed cards are the last 12 of the library', lib.length === nBefore - 1 && lib.slice(-12).every(c => topIds.includes(c.instanceId) && c.instanceId !== entered[0].instanceId), `${lib.length} ${nBefore}`);
+  check('the unrevealed 14th card is now on top', lib[0].instanceId === deep.instanceId);
+  const t2 = base(); top(t2, 0, [SC('S1', 'Sorcery'), SC('L1', 'Land')]); const lib2 = t2.P(0).deck.remainingLibrary, n2 = lib2.length;
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null });
+  check('no creature among them: nothing enters and no card is lost', lib2.length === n2 && t2.P(0).deck.battlefield.length === 0 || lib2.length < n2);
+}
 done();

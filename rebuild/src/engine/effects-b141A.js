@@ -4,10 +4,10 @@
 //  - Visions of Duplicity ("Exchange control of two target creatures you don't control.")
 //  - Crimson Honor Guard / Skullcage ("… deals N damage to that player unless they control a commander / have exactly three or exactly four cards in hand.")
 //  - Moment of Glory ("… If this spell was cast from a graveyard, also put a +1/+1 counter on each other creature you control.")
-import { locateCardInGame, definitionFor } from './effects.js';
+import { locateCardInGame, definitionFor, moveCard } from './effects.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
-const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15 };
 const num = w => NUMW[String(w).toLowerCase()] ?? (/^\d+$/.test(w) ? Number(w) : null);
 
 export function wholeB141A(text, compileFn, sourceName = 'This card') {
@@ -104,6 +104,9 @@ export function wholeB141A(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'create-token' || r.requirements.length) return null;
     return { effects: [{ kind: 'b141A-per-regeneration', token: r.effects[0] }], requirements: [], unsupported: [], supported: true };
   }
+  // Getaway Barrel: reveal N, one creature card among them at random enters, the rest go to the bottom at random.
+  if ((m = s.match(/^reveal the top (\w+) cards of your library\. put a random creature card from among them onto the battlefield\. put the rest on the bottom of your library in a random order\.?$/i)) && num(m[1]) > 0)
+    return { effects: [{ kind: 'b141A-reveal-random-creature', amount: num(m[1]) }], requirements: [], unsupported: [], supported: true };
   // Frostweb Spider: the counter is put on it when combat ends (a delayed effect; it does nothing if the creature is gone).
   if ((m = s.match(/^put a \+1\/\+1 counter on (this creature|it) at end of combat\.?$/i)))
     return { effects: [{ kind: 'delay', when: { event: 'end-combat', whose: 'any' }, effects: [{ kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: 1, soft: true }], requirements: [] }], requirements: [], unsupported: [], supported: true };
@@ -128,6 +131,23 @@ export function applyB141A(game, controllerId, effect, bindings, notes, emit, ap
       const n = hit && hit.zone === 'battlefield' && r && r.turn === game.turnNumber ? r.n : 0;
       if (!n) { notes.push('It did not regenerate this turn: no tokens.'); return true; }
       notes.push(...applyFx([{ ...effect.token, amount: n }]));
+      return true;
+    }
+    case 'b141A-reveal-random-creature': {
+      const me = game.players.find(p => p.playerId === controllerId), lib = me?.deck?.remainingLibrary;
+      if (!lib) return true;
+      const rows = lib.slice(0, effect.amount);
+      const names = rows.map(c => definitionFor(game, c)?.name || 'a card');
+      notes.push(`Revealed: ${names.join(', ') || 'nothing'}.`);
+      const creatures = rows.filter(c => /\bCreature\b/.test(String(definitionFor(game, c)?.typeLine || '').split('—')[0]));
+      const pick = creatures.length ? creatures[Math.floor(Math.random() * creatures.length)] : null;
+      if (pick) { moveCard(game, pick.instanceId, 'battlefield', { controllerId, onEvent: emit }); notes.push(`${definitionFor(game, pick)?.name || 'A creature'} is put onto the battlefield at random.`); }
+      else notes.push('No creature card was revealed.');
+      const rest = rows.filter(c => c !== pick && lib.includes(c));
+      for (const c of rest) lib.splice(lib.indexOf(c), 1);
+      for (let j = rest.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [rest[j], rest[k]] = [rest[k], rest[j]]; }
+      lib.push(...rest);
+      notes.push(`${rest.length} card${rest.length === 1 ? '' : 's'} go to the bottom of the library in a random order.`);
       return true;
     }
     case 'b141A-pay-energy-or-return': {
