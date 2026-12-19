@@ -1,0 +1,170 @@
+// Phase 14 batch 31 (agent C): popular by-hand cards (effects-b141C.js). Each wording is played through the real engine.   node tests/node/b196.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(196);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard } from '../../src/engine/effects.js';
+import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
+import { castModes } from '../../src/game/casting.js';
+import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+import { cardFitsWords } from '../../src/engine/effects-catalog.js';
+import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b114-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const run = (t, text, bindings = {}, name) => { const r = comp(text, name); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, ...bindings }); return r; };
+const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
+const hand = t => t.P(0).deck.hand.length;
+
+section('compile: new wordings are supported, old near-misses stay by hand');
+
+const P = (t, i, z) => t.P(i).deck[z];
+const onBf = (t, i, c) => P(t, i, 'battlefield').some(x => x.instanceId === c.instanceId);
+const inZone = (t, i, z, c) => P(t, i, z).some(x => x.instanceId === c.instanceId);
+const ctr = (t, i, c, k) => Number((P(t, i, 'battlefield').find(x => x.instanceId === c.instanceId)?.counters || {})[k] || 0);
+const bind = (r, i = 0) => r.requirements[i].bind;
+
+section('Thallid Omnivore: "If a Saproling was sacrificed this way"');
+{
+  const txt = 'This creature gets +2/+2 until end of turn. If a Saproling was sacrificed this way, you gain 2 life.';
+  const r = comp(txt, 'Thallid Omnivore');
+  check('compiles', r.supported && r.effects.some(e => e.test === 'b114-sacrificed-is'), JSON.stringify(r));
+  check('a Human is not a real word for this reader (not a Saproling): near-miss stays by hand', !comp('If a Zork was sacrificed this way, you gain 2 life.').supported);
+  for (const sap of [true, false]) {
+    const t = base(); const l0 = t.P(0).life; const me = mk(t, 0, 'battlefield', SC('Thallid Omnivore', 'Creature — Fungus', '', { p: 2, t: 2 }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me.instanceId, sacrificedTypeLine: sap ? 'Creature — Saproling' : 'Creature — Goblin', sacrificedToken: true });
+    check(sap ? 'Saproling sacrificed: gain 2' : 'Goblin sacrificed: no life', t.P(0).life === l0 + (sap ? 2 : 0), `${l0} -> ${t.P(0).life}`);
+  }
+}
+
+section('Vigor Mortis / Necromantic Summons');
+{
+  const vm = comp('Return target creature card from your graveyard to the battlefield. If {G} was spent to cast this spell, that creature enters with an additional +1/+1 counter on it.', 'Vigor Mortis');
+  check('Vigor Mortis compiles with one graveyard target', vm.supported && vm.requirements.length === 1 && vm.requirements[0].kind === 'graveyard-target', JSON.stringify(vm));
+  for (const g of [true, false]) {
+    const t = base(); const bear = mk(t, 0, 'graveyard', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+    const spell = mk(t, 0, 'hand', SC('Vigor Mortis', 'Sorcery')); spell.colorsSpent = g ? ['B', 'G'] : ['B'];
+    applyEffects(t.game, t.P(0).playerId, vm.effects, { sourceId: spell.instanceId, [bind(vm)]: bear.instanceId });
+    check(`G ${g ? 'spent' : 'not spent'}: Bear returns with ${g ? 1 : 0} counter`, onBf(t, 0, bear) && ctr(t, 0, bear, '+1/+1') === (g ? 1 : 0), JSON.stringify(P(t, 0, 'battlefield').find(x => x.instanceId === bear.instanceId)?.counters));
+  }
+  const ns = comp('Put target creature card from a graveyard onto the battlefield under your control. Spell mastery — If there are two or more instant and/or sorcery cards in your graveyard, that creature enters with two additional +1/+1 counters on it.', 'Necromantic Summons');
+  check('Necromantic Summons compiles', ns.supported && ns.requirements.length === 1, JSON.stringify(ns));
+  for (const n of [1, 2]) {
+    const t = base(); const bear = mk(t, 1, 'graveyard', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+    for (let i = 0; i < n; i++) mk(t, 0, 'graveyard', SC('Bolt' + i, i ? 'Sorcery' : 'Instant'));
+    applyEffects(t.game, t.P(0).playerId, ns.effects, { sourceId: null, [bind(ns)]: bear.instanceId });
+    check(`${n} instant/sorcery in graveyard: ${n >= 2 ? 'two counters' : 'no counters'}, creature under my control`, onBf(t, 0, bear) && ctr(t, 0, bear, '+1/+1') === (n >= 2 ? 2 : 0), JSON.stringify(P(t, 0, 'battlefield').find(x => x.instanceId === bear.instanceId)?.counters));
+  }
+}
+
+section('Shields Up!');
+{
+  const r = comp("Target artifact or creature you control gains hexproof and indestructible until end of turn. If it's a creature, put a +1/+1 counter on it.", 'Shields Up!');
+  check('compiles', r.supported && r.requirements.length === 1, JSON.stringify(r));
+  for (const creature of [true, false]) {
+    const t = base(); const x = mk(t, 0, 'battlefield', SC('Thing', creature ? 'Creature — Bear' : 'Artifact', '', { p: 2, t: 2 }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: x.instanceId });
+    check(creature ? 'creature gets +1/+1 counter' : 'artifact gets no counter', ctr(t, 0, x, '+1/+1') === (creature ? 1 : 0));
+  }
+}
+
+section('Light Up the Night');
+{
+  const r = comp('Light Up the Night deals X damage to any target. It deals X plus 1 damage instead if that target is a creature or planeswalker.', 'Light Up the Night');
+  check('compiles with X and a target', r.supported && r.requirements.length === 2, JSON.stringify(r));
+  const xb = r.requirements.find(q => q.kind === 'number').bind, tb = r.requirements.find(q => q.kind === 'target').bind;
+  { const t = base(); const l0 = t.P(1).life; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [xb]: 3, X: 3, [tb]: t.P(1).playerId }); check('player takes exactly X', t.P(1).life === l0 - 3, `${l0} -> ${t.P(1).life}`); }
+  { const t = base(); const v = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 3, t: 4 })); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [xb]: 3, X: 3, [tb]: v.instanceId }); check('X=3 on a 3/4: X plus 1 kills it', !onBf(t, 1, v)); }
+  { const t = base(); const v = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 3, t: 5 })); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [xb]: 3, X: 3, [tb]: v.instanceId }); check('X=3 on a 3/5 survives (4 damage, not 7)', onBf(t, 1, v)); }
+}
+
+section('Spoils of Evil');
+{
+  const r = comp("For each artifact or creature card in target opponent's graveyard, add {C} and you gain 1 life.", 'Spoils of Evil');
+  check('compiles with ONE player target', r.supported && r.requirements.length === 1, JSON.stringify(r));
+  const t = base(); const l0 = t.P(0).life;
+  mk(t, 1, 'graveyard', SC('A', 'Artifact')); mk(t, 1, 'graveyard', SC('B', 'Creature — Bear', '', { p: 1, t: 1 })); mk(t, 1, 'graveyard', SC('C', 'Sorcery')); mk(t, 0, 'graveyard', SC('D', 'Creature — Bear', '', { p: 1, t: 1 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [bind(r)]: t.P(1).playerId });
+  check('two cards in their graveyard: gain 2 life', t.P(0).life === l0 + 2, `${l0} -> ${t.P(0).life}`);
+  check('and 2 colorless mana in the pool', JSON.stringify(t.P(0).manaPool || t.P(0).mana || {}).includes('2'), JSON.stringify(t.P(0).manaPool || t.P(0).mana));
+}
+
+section('Fate Transfer');
+{
+  const r = comp('Move all counters from target creature onto another target creature.', 'Fate Transfer');
+  check('compiles with two targets', r.supported && r.requirements.length === 2 && r.requirements[0].bind !== r.requirements[1].bind, JSON.stringify(r));
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 1, t: 1 })), b = mk(t, 1, 'battlefield', SC('B', 'Creature — Bear', '', { p: 1, t: 1 }));
+  a.counters = { '+1/+1': 3, charge: 2 }; b.counters = { '+1/+1': 1 };
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [bind(r, 0)]: a.instanceId, [bind(r, 1)]: b.instanceId });
+  check('every counter moved, kinds kept, totals added', ctr(t, 1, b, '+1/+1') === 4 && ctr(t, 1, b, 'charge') === 2 && ctr(t, 0, a, '+1/+1') === 0 && ctr(t, 0, a, 'charge') === 0);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [bind(r, 0)]: b.instanceId, [bind(r, 1)]: b.instanceId });
+  check('same creature twice changes nothing', ctr(t, 1, b, '+1/+1') === 4);
+}
+
+section('Portal of Sanctuary');
+{
+  const r = comp("Return target creature you control and each Aura attached to it to their owners' hands. Activate only during your turn.", 'Portal of Sanctuary');
+  check('compiles', r.supported && r.requirements.length === 1, JSON.stringify(r));
+  const t = base(); const c = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const a1 = mk(t, 0, 'battlefield', SC('Pacifism', 'Enchantment — Aura')), a2 = mk(t, 1, 'battlefield', SC('Curse', 'Enchantment — Aura')), eq = mk(t, 0, 'battlefield', SC('Sword', 'Artifact — Equipment')), other = mk(t, 0, 'battlefield', SC('Aura2', 'Enchantment — Aura'));
+  a1.attachedTo = c.instanceId; a2.attachedTo = c.instanceId; eq.attachedTo = c.instanceId;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [bind(r)]: c.instanceId });
+  check('creature and both Auras (even an opponent\'s) return to their owners\' hands', inZone(t, 0, 'hand', c) && inZone(t, 0, 'hand', a1) && inZone(t, 1, 'hand', a2), `hand0 ${P(t, 0, 'hand').length} hand1 ${P(t, 1, 'hand').length} bf ${P(t, 0, 'battlefield').length} ${a1.zone}`);
+  check('Equipment and unattached Aura stay', onBf(t, 0, eq) && onBf(t, 0, other));
+}
+
+section('Mine Worker / Throne of Empires');
+{
+  const r = comp('You gain 1 life. If you control creatures named Power Plant Worker and Tower Worker, you gain 3 life instead.', 'Mine Worker');
+  check('Mine Worker compiles', r.supported, JSON.stringify(r));
+  for (const [names, want] of [[[], 1], [['Power Plant Worker'], 1], [['Power Plant Worker', 'Tower Worker'], 3]]) {
+    const t = base(); const l0 = t.P(0).life; for (const n of names) mk(t, 0, 'battlefield', SC(n, 'Artifact Creature — Assembly-Worker', '', { p: 2, t: 2 }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+    check(`${names.length} of the two named creatures: gain ${want}`, t.P(0).life === l0 + want, `${l0} -> ${t.P(0).life}`);
+  }
+  { const t = base(); const l0 = t.P(0).life; mk(t, 1, 'battlefield', SC('Power Plant Worker', 'Artifact Creature — Assembly-Worker', '', { p: 2, t: 2 })); mk(t, 1, 'battlefield', SC('Tower Worker', 'Artifact Creature — Assembly-Worker', '', { p: 2, t: 2 })); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null }); check('named creatures an opponent controls do not count', t.P(0).life === l0 + 1); }
+  const th = comp('Create a 1/1 white Soldier creature token. Create five of those tokens instead if you control artifacts named Crown of Empires and Scepter of Empires.', 'Throne of Empires');
+  check('Throne compiles', th.supported, JSON.stringify(th));
+  for (const full of [false, true]) {
+    const t = base(); if (full) { mk(t, 0, 'battlefield', SC('Crown of Empires', 'Artifact')); mk(t, 0, 'battlefield', SC('Scepter of Empires', 'Artifact')); }
+    const n0 = P(t, 0, 'battlefield').length; applyEffects(t.game, t.P(0).playerId, th.effects, { sourceId: null });
+    check(full ? 'both artifacts: five Soldiers' : 'neither: one Soldier', P(t, 0, 'battlefield').length - n0 === (full ? 5 : 1), `${P(t, 0, 'battlefield').length - n0}`);
+  }
+}
+
+section('Cruel Grimnarch');
+{
+  const r = comp("Each opponent discards a card. For each opponent who can't, you gain 4 life.", 'Cruel Grimnarch');
+  check('compiles', r.supported, JSON.stringify(r));
+  for (const hasCard of [true, false]) {
+    const t = base(); const l0 = t.P(0).life; P(t, 1, 'hand').splice(0); if (hasCard) mk(t, 1, 'hand', SC('Card', 'Sorcery'));
+    const rq = r.requirements[0]; const sel = hasCard ? { [rq.bind]: [P(t, 1, 'hand')[0].instanceId] } : {};
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, ...sel });
+    check(hasCard ? 'opponent discards, no life' : 'opponent has no card: gain 4', t.P(0).life === l0 + (hasCard ? 0 : 4) && (!hasCard || P(t, 1, 'hand').length === 0), `${l0} -> ${t.P(0).life}, hand ${P(t, 1, 'hand').length}`);
+  }
+}
+
+section('Wreck Hunter');
+{
+  const r = comp("Choose target player. You create a tapped Powerstone token for each nonland card in that player's graveyard that was put there from the battlefield this turn.", 'Wreck Hunter');
+  check('compiles with a player target', r.supported && r.requirements.length === 1, JSON.stringify(r));
+  const t = base(); const a = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 1, t: 1 })), l = mk(t, 1, 'battlefield', SC('Wasteland', 'Land')), old = mk(t, 1, 'graveyard', SC('Old', 'Creature — Bear', '', { p: 1, t: 1 }));
+  const ev = e => queueTriggers(t.game, e); moveCard(t.game, a.instanceId, 'graveyard', { onEvent: ev }); moveCard(t.game, l.instanceId, 'graveyard', { onEvent: ev });
+  const n0 = P(t, 0, 'battlefield').length; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [bind(r)]: t.P(1).playerId });
+  const toks = P(t, 0, 'battlefield').slice(n0);
+  check('one tapped Powerstone (the creature only; not the land, not the older card)', toks.length === 1 && t.game.cardDefinitions[toks[0].definitionId]?.name === 'Powerstone' && toks[0].tapped, JSON.stringify(toks.map(x => [x.name, x.tapped])));
+}
+
+done();
