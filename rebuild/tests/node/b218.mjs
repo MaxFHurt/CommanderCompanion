@@ -353,4 +353,30 @@ section('Eccentric Apprentice, Prophet of the Scarab, Eye of Jace');
   applyEffects(b.t.game, PID(b.t), r.effects, { sourceId: b.eye.instanceId, [r.requirements[0].bind]: { toGraveyard: [] } });
   check('seven cards: sacrificed, 2 damage to the opponent, 2 life', !bf(b.t).includes(b.eye) && b.t.P(0).life === lb + 2 && b.t.P(1).life === ob - 2, `${lb}->${b.t.P(0).life}, ${ob}->${b.t.P(1).life}`);
 }
+section('Signature Slam, Fear Fire Foes, Glamer Gifter at runtime');
+{
+  const r = comp("Put a +1/+1 counter on target creature you control, then each modified creature you control deals damage equal to its power to target creature you don't control.", 'Signature Slam');
+  check('Signature Slam compiles with two targets', r.supported && r.requirements.length === 2);
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Modified', 'Creature — Bear', '', { p: 2, t: 2 })); a.counters = { '+1/+1': 1 };
+  const b = mk(t, 0, 'battlefield', SC('Plain', 'Creature — Bear', '', { p: 1, t: 1 })); const c = mk(t, 0, 'battlefield', SC('Bystander', 'Creature — Bear', '', { p: 4, t: 4 }));
+  const ox = mk(t, 1, 'battlefield', SC('Ox', 'Creature — Ox', '', { p: 1, t: 9 }));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, target0: b.instanceId, target1: ox.instanceId });
+  check('the counter makes the plain one modified: 3 + 2 = 5 damage; the unmodified 4-power one does not hit', b.counters?.['+1/+1'] === 1 && Number(ox.damageMarked || ox.damage || 0) === 5, String(ox.damageMarked ?? ox.damage));
+}
+{
+  const r = comp("Damage can't be prevented this turn. Fear, Fire, Foes! deals X damage to target creature and 1 damage to each other creature with the same controller.", 'Fear, Fire, Foes!');
+  check('FFF compiles with X and a target', r.supported && r.requirements.length === 2 && r.effects[0].kind === 'unpreventable');
+  const t = base(); const tg = mk(t, 1, 'battlefield', SC('Big', 'Creature — Ox', '', { p: 1, t: 9 })), o1 = mk(t, 1, 'battlefield', SC('Small 1', 'Creature — Ox', '', { p: 1, t: 4 })), o2 = mk(t, 1, 'battlefield', SC('Small 2', 'Creature — Ox', '', { p: 1, t: 4 })), mine = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Ox', '', { p: 1, t: 4 }));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, X: 3, target0: tg.instanceId });
+  const dm = x => Number(x.damageMarked || x.damage || 0);
+  check('3 to the target, 1 to each other creature of its controller, none to mine', dm(tg) === 3 && dm(o1) === 1 && dm(o2) === 1 && dm(mine) === 0, [tg, o1, o2, mine].map(dm).join());
+}
+{
+  const r = comp('Choose up to one other target creature. Until end of turn, that creature has base power and toughness 4/4 and gains all creature types.', 'Glamer Gifter');
+  const t = base(); const gifter = mk(t, 0, 'battlefield', SC('Gifter', 'Creature — Faerie', 'Flying', { p: 2, t: 2 })), b = mk(t, 1, 'battlefield', SC('Squire', 'Creature — Human', '', { p: 1, t: 1 }));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: gifter.instanceId, target0: b.instanceId });
+  check('the chosen creature (not Gifter) is 4/4 with every type', effectivePower(b, df(t, b), t.game) === 4 && hasKeyword(b, df(t, b), 'Changeling', t.game) && effectivePower(gifter, df(t, gifter), t.game) === 2);
+  applyEffects(t.game, PID(t), r.effects, { sourceId: gifter.instanceId });
+  check('no creature chosen: Gifter itself is unchanged', effectivePower(gifter, df(t, gifter), t.game) === 2 && !hasKeyword(gifter, df(t, gifter), 'Changeling', t.game));
+}
 done();

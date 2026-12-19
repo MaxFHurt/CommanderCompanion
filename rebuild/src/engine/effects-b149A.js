@@ -62,7 +62,7 @@ function rider3(out, m) {
 // One clause (compileSingleClauseRaw hook). reqCount numbers the binds of new requirements.
 export const QUICK_B149A = /^(?:destroy target artifact, target creature, target enchantment, and target land$|return up to two target instant and\/or sorcery cards from your graveyard to your hand$|for each opponent, (?:you )?create |draw a card for each creature you control with (?:toughness greater than its power|power greater than its toughness)$|you gain life equal to the number of \w+ on the battlefield plus the number of \w+ on the battlefield$|tap all lands target player controls and that player loses all unspent mana$|draw cards equal to the number of cards in target opponent's hand$|put a \+1\/\+1 counter on target creature you control, then it deals damage equal to its power to target |(?:it|this creature|[A-Z][\w' ,-]*?) deals \w+ damage to target [^,]+? and \w+ damage to (?:up to one )?target |destroy up to one target creature and target player mills \w+ cards?$|each opponent loses life equal to the number of creatures attacking them$|(?:until end of turn, )?(?:up to one )?target creature becomes an? [A-Z][a-z]+ with base power and toughness \d+\/\d+ and [a-z ]+?(?: until end of turn)?$|draw cards equal to the number of [A-Z][a-z]+s you control or the number of [A-Z][a-z]+ cards in your graveyard, whichever is greater$|(?:this \w+|[A-Z][\w' ,-]*?) deals damage to each of those creatures equal to the number of attacking creatures$|destroy target nonland permanent if it's a creature or if \{[WUBRG]\}\{[WUBRG]\} was spent to cast this spell$|earthbend \w+, then earthbend \w+$|(?:it|this creature|[A-Z][\w' ,-]*?) deals \w+ damage to target creature and X damage to that creature's controller, where X is the number of \w+ you control$)/i;
 
-const COMMA_B149A = /^(?:for each opponent, (?:you )?create |put a \+1\/\+1 counter on target creature you control, then it deals damage equal to its power to target |earthbend \w+, then earthbend \w+$|destroy up to one target creature and target player mills |(?:it|this creature|[A-Z][\w' ,-]*?) deals \w+ damage to target creature and X damage to that creature's controller, where X is )/i;
+const COMMA_B149A = /^(?:put a \+1\/\+1 counter on target creature you control, then each modified creature you control deals damage equal to its power to target creature you don't control$|for each opponent, (?:you )?create |put a \+1\/\+1 counter on target creature you control, then it deals damage equal to its power to target |earthbend \w+, then earthbend \w+$|destroy up to one target creature and target player mills |(?:it|this creature|[A-Z][\w' ,-]*?) deals \w+ damage to target creature and X damage to that creature's controller, where X is )/i;
 const shift = (r, off) => {
   if (!off) return r;
   const bump = b => b.replace(/\d+$/, n => String(Number(n) + off));
@@ -137,6 +137,13 @@ export function compileB149A(c, reqCount = 0, sourceName = 'This card', compileF
     const s = shift(r, reqCount);
     return { effects: [s.effects[0], { kind: 'draw', scope: 'you', amount: 'X' }], requirements: s.requirements };
   }
+  // --- Signature Slam: the counter first (it may make a creature modified), then every modified creature of mine deals its own damage to the target
+  if (compileFn && /^put a \+1\/\+1 counter on target creature you control, then each modified creature you control deals damage equal to its power to target creature you don't control$/i.test(t)) {
+    const a = compileFn('Put a +1/+1 counter on target creature you control.', { sourceName }), b = compileFn("Test deals 1 damage to target creature you don't control.", { sourceName });
+    if (!ok(a) || !ok(b) || a.effects.length !== 1 || a.effects[0].kind !== 'counter' || a.requirements.length !== 1 || b.requirements.length !== 1 || b.effects.length !== 1) return null;
+    const s1 = shift(a, reqCount), s2 = shift(b, reqCount + 1);
+    return { effects: [s1.effects[0], { kind: 'b149A-modified-damage', targetBind: s2.requirements[0].bind }], requirements: [...s1.requirements, ...s2.requirements] };
+  }
   // --- Knockout Maneuver: the +1/+1 counter first, then its (new) power is the damage
   if (compileFn && (m = t.match(/^(put a \+1\/\+1 counter on target creature you control), then it deals damage equal to its power to (target creature an opponent controls)$/i))) {
     const a = compileFn(`${m[1]}.`, { sourceName }), b = compileFn(`It deals damage equal to its power to ${m[2]}.`, { sourceName });
@@ -203,6 +210,13 @@ export function wholeB149A(text, compileFn, sourceName = 'This card') {
     }
     return { effects: fx, requirements: base.requirements, unsupported: [], supported: true };
   }
+  // --- Fear, Fire, Foes!: X to the target, 1 to each other creature its controller has (the controller is read before the damage)
+  if (compileFn && (m = s.match(/^damage can't be prevented this turn\. (.+?) deals x damage to target creature and (one|\d+) damage to each other creature with the same controller\.?$/i)) && num(m[2])) {
+    const u = compileFn("Damage can't be prevented this turn.", { sourceName }), d = compileFn(`${m[1]} deals X damage to target creature.`, { sourceName });
+    if (!ok(u) || !ok(d) || u.effects.length !== 1 || u.effects[0].kind !== 'unpreventable' || d.effects.length !== 1 || d.effects[0].kind !== 'damage' || d.requirements.length !== 2) return null;
+    const tb = d.effects[0].bind;
+    return { effects: [u.effects[0], { kind: 'remember-controller', bind: tb, as: '__b149Actl' }, d.effects[0], { kind: 'b149A-splash', bind: tb, controllerKey: '__b149Actl', amount: num(m[2]), sourceName }], requirements: d.requirements, unsupported: [], supported: true };
+  }
   // --- Eye of Jace: the surveil first, then the check on the graveyard it just changed
   if (compileFn && (m = s.match(/^surveil 1\. then if there are (\w+) or more cards in your graveyard, sacrifice this (artifact|creature|enchantment|permanent), it deals (\w+) damage to each opponent, and you gain (\w+) life\.?$/i))) {
     const sv = compileFn('Surveil 1.', { sourceName }), cond = compileFn(`If there are ${m[1]} or more cards in your graveyard, you gain ${m[4]} life.`, { sourceName });
@@ -236,7 +250,7 @@ export function wholeB149A(text, compileFn, sourceName = 'This card') {
     return { effects: [{ kind: 'b149A-draw-replace', effects: r.effects, sourceName }], requirements: [], unsupported: [], supported: true };
   }
   // --- Clauses with a comma ("For each opponent, …", "…, then …", "…, where X is …") are cut apart before the clause readers see them: read here as the first sentence.
-  if (!/"/.test(s) && (m = s.match(/^(.+?\.)(?: (.+))?$/)) && COMMA_B149A.test(m[1].replace(/\.$/, ''))) {
+  if (!/"/.test(s) && (m = (/\.$/.test(s) ? s : `${s}.`).match(/^(.+?\.)(?: (.+))?$/)) && COMMA_B149A.test(m[1].replace(/\.$/, ''))) {
     const first = compileB149A(m[1], 0, sourceName, compileFn);
     if (!first) return null;
     if (!m[2]) return { ...first, unsupported: [], supported: true };
@@ -346,6 +360,25 @@ export function applyB149A(game, controllerId, effect, bindings, notes, emit, ru
     const n = Math.max(onField, inYard);
     notes.push(`${onField} on the battlefield, ${inYard} in the graveyard: draws ${n}.`);
     if (n > 0) run([{ kind: 'draw', scope: 'you', amount: n }]);
+    return true;
+  }
+  if (effect.kind === 'b149A-modified-damage') {
+    const ids = onBattlefield(game).filter(({ c, pid }) => pid === controllerId && cardMatchesFilter(game, c, 'creature|modified')).map(x => x.c.instanceId);
+    let n = 0;
+    for (const id of ids) {
+      if (locateCardInGame(game, id)?.zone !== 'battlefield' || locateCardInGame(game, bindings[effect.targetBind])?.zone !== 'battlefield') continue;
+      bindings.__b149Asrc = id; n++;
+      run([{ kind: 'damage-from-selected-creature', sourceBind: '__b149Asrc', targetBind: effect.targetBind, bind: effect.targetBind }]);
+    }
+    notes.push(`${n} modified creature${n === 1 ? '' : 's'} deal${n === 1 ? 's' : ''} damage.`);
+    return true;
+  }
+  if (effect.kind === 'b149A-splash') {
+    const ctl = bindings[effect.controllerKey];
+    if (!ctl) { notes.push('The target had no controller.'); return true; }
+    const ids = onBattlefield(game).filter(({ c, pid }) => pid === ctl && c.instanceId !== bindings[effect.bind] && cardMatchesFilter(game, c, 'creature')).map(x => x.c.instanceId);
+    for (const id of ids) { bindings.__b149Aone = id; run([{ kind: 'damage', amount: effect.amount, bind: '__b149Aone', sourceName: effect.sourceName }]); }
+    notes.push(`${ids.length} other creature${ids.length === 1 ? '' : 's'} take ${effect.amount} damage.`);
     return true;
   }
   if (effect.kind === 'b149A-set-name') {
