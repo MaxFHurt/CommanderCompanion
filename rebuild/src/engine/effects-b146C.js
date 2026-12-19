@@ -107,6 +107,41 @@ export function wholeB146C(text, compileFn, sourceName = 'This card') {
     if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'destroy' || a.requirements.filter(r => r.kind === 'target').length !== 1) return null;
     return done([{ kind: 'b146C-destroy-power', bind: a.effects[0].bind, sourceName }], a.requirements);
   }
+
+  // --- Essence Filter: "Destroy all enchantments or all nonwhite enchantments." (the player picks which)
+  if ((m = s.match(/^Destroy all (enchantments|artifacts|creatures) or all non(white|blue|black|red|green) \1\.$/i))) {
+    const a = compileFn(`Destroy all ${m[1]}.`, { sourceName });
+    const e = a?.effects?.[0];
+    if (!ok(a) || a.effects.length !== 1 || e.kind !== 'zone-each' || !e.destroy || !e.filter || a.requirements.length) return null;
+    const code = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[m[2].toLowerCase()];
+    return done([{ kind: 'b146C-either', bind: 'b146Cwhich', all: e, some: { ...e, filter: `${e.filter}|noncolor:${code}` } }],
+      [{ kind: 'yes-no', bind: 'b146Cwhich', label: `Destroy ALL ${m[1]}? (No: only the non${m[2].toLowerCase()} ones)` }]);
+  }
+
+  // --- Magma Mine / Heliophial / Shrine of Burning Rage: "It deals damage equal to the number of <kind> counters on it to any target." (an ability of the permanent that sacrificed itself)
+  if ((m = s.match(/^It deals damage equal to the number of ([a-z+\/0-9-]+) counters on it to any target\.$/i)) && !/^[+-]/.test(m[1])) {
+    const a = compileFn(`This artifact deals damage equal to the number of ${m[1]} counters on it to any target.`, { sourceName });
+    if (ok(a) && a.effects.length === 2 && a.effects[0].kind === 'set-x' && a.effects[0].amount?.kind === 'b101-source-counters' && a.effects[1].kind === 'damage') return a;
+    return null;
+  }
+
+  // --- Pah-Wraith: "Creatures you control get +X/+0 until end of turn, where X is the number of differently named lands you control."
+  if ((m = s.match(/^Creatures you control get \+X\/\+0 until end of turn, where X is the number of (differently named lands you control)\.$/i))) {
+    const a = compileFn('Creatures you control get +X/+0 until end of turn, where X is the number of Forests you control.', { sourceName });
+    const b = compileFn(`Draw X cards, where X is the number of ${m[1]}.`, { sourceName });
+    if (!ok(a) || !ok(b) || a.effects.length !== 2 || a.effects[0].kind !== 'set-x' || a.effects[1].kind !== 'pump-each' || b.effects[0]?.kind !== 'set-x' || !b.effects[0].amount?.distinctNames) return null;
+    return done([b.effects[0], a.effects[1]]);
+  }
+
+  // --- Auriok Survivors: "[You may ]return target Equipment card from your graveyard to the battlefield. If you do, you may attach it to this creature."
+  if ((m = s.match(/^((?:You may r|R)eturn target Equipment card from your graveyard to the battlefield\.) If you do, you may attach it to (?:this creature|SELFNAME|this permanent)\.$/i))) {
+    const a = compileFn(cap(m[1]), { sourceName });
+    const ret = a?.effects?.find(e => e.kind === 'return-from-graveyard');
+    if (!ok(a) || !ret || ret.to !== 'battlefield' || a.effects.some(e => !['condition', 'return-from-graveyard'].includes(e.kind))) return null;
+    const mayBind = a.effects.find(e => e.kind === 'condition' && e.test === 'chosen')?.bind || null;
+    return done([...a.effects, { kind: 'b146C-attach-returned', bind: ret.bind, mayBind, askBind: 'b146Cattach' }],
+      [...a.requirements, { kind: 'yes-no', bind: 'b146Cattach', label: `Attach the returned Equipment to ${sourceName}?` }]);
+  }
   return null;
 }
 
@@ -117,6 +152,23 @@ const creatureNow = (game, c) => /\bCreature\b/.test(definitionFor(game, c)?.typ
 export function applyB146C(game, controllerId, effect, bindings, notes, emit, run) {
   const k = effect.kind;
   if (typeof k !== 'string' || !k.startsWith('b146C-')) return false;
+
+  if (k === 'b146C-either') {
+    notes.push(...run([bindings[effect.bind] ? effect.all : effect.some]));
+    return true;
+  }
+
+  if (k === 'b146C-attach-returned') {
+    const id = bindings[effect.bind];
+    const hit = id ? locateCardInGame(game, id) : null;
+    const src = bindings.sourceId ? locateCardInGame(game, bindings.sourceId) : null;
+    const returned = (effect.mayBind ? !!bindings[effect.mayBind] : true) && hit && hit.zone === 'battlefield' && /\bEquipment\b/.test(definitionFor(game, hit.card)?.typeLine || '');
+    if (!returned) { bindings.__notDone = true; notes.push('No Equipment came back, so nothing is attached.'); return true; }
+    if (!bindings[effect.askBind]) return true;
+    if (!src || src.zone !== 'battlefield') { notes.push('The creature is no longer on the battlefield, so the Equipment is not attached.'); return true; }
+    notes.push(...run([{ kind: 'attach', equipmentId: hit.card.instanceId, creatureId: src.card.instanceId }]));
+    return true;
+  }
 
   if (k === 'b146C-cant') {
     let n = 0;

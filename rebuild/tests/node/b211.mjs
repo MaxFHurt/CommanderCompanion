@@ -164,4 +164,55 @@ section('Kaervek\'s Purge');
   check('an indestructible creature does not die: no damage', inBf(t2, 1, ind) && t2.P(1).life === l2, `${l2 - t2.P(1).life}`);
 }
 
+section('Essence Filter: the player picks all, or only the nonwhite ones');
+{
+  const r = comp('Destroy all enchantments or all nonwhite enchantments.', 'Essence Filter');
+  check('compiles with one yes/no', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'yes-no', JSON.stringify(r));
+  for (const all of [true, false]) {
+    const t = base(); const w = mk(t, 1, 'battlefield', SC('White Aura', 'Enchantment', '', { colors: ['W'] })), g = mk(t, 1, 'battlefield', SC('Green Ench', 'Enchantment', '', { colors: ['G'] })), cl = mk(t, 0, 'battlefield', SC('Colorless Ench', 'Enchantment')), a = mk(t, 0, 'battlefield', SC('Rock', 'Artifact'));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: all });
+    check(all ? 'all: every enchantment goes, the artifact stays' : 'nonwhite: the white one stays; green and colorless go; the artifact stays', all ? !inBf(t, 1, w) && !inBf(t, 1, g) && !inBf(t, 0, cl) && inBf(t, 0, a) : inBf(t, 1, w) && !inBf(t, 1, g) && !inBf(t, 0, cl) && inBf(t, 0, a));
+  }
+}
+
+section('Magma Mine: counters it had when it was sacrificed');
+{
+  const r = comp('It deals damage equal to the number of pressure counters on it to any target.', 'Magma Mine');
+  check('compiles', r.supported && r.requirements.length === 1, JSON.stringify(r));
+  const t = base(); const m = mk(t, 0, 'graveyard', SC('Magma Mine', 'Artifact')); m.counters = { pressure: 3 };
+  const l0 = t.P(1).life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: m.instanceId, target0: t.P(1).playerId });
+  check('3 pressure counters: 3 damage', t.P(1).life === l0 - 3, `${l0 - t.P(1).life}`);
+  check('a "+1/+1 counters on it" wording is not taken by this reader', !comp('It deals damage equal to the number of +1/+1 counters on it to any target.').effects.some(e => e.kind === 'b146C-x'));
+}
+
+section('Pah-Wraith: differently named lands');
+{
+  const r = comp('Creatures you control get +X/+0 until end of turn, where X is the number of differently named lands you control.', 'Pah-Wraith');
+  check('compiles', r.supported, JSON.stringify(r));
+  const t = base(); for (const n of ['Forest', 'Forest', 'Mountain']) mk(t, 0, 'battlefield', SC(n, 'Basic Land — ' + n));
+  mk(t, 1, 'battlefield', SC('Swamp', 'Basic Land — Swamp'));
+  const c = mk(t, 0, 'battlefield', SC('Guy', 'Creature — Elf', '', { p: 1, t: 1 })), o = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Elf', '', { p: 1, t: 1 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const pw = x => effectivePower(x, t.game.cardDefinitions[x.definitionId], t.game);
+  check('2 differently named lands (Forest, Mountain): my creature +2, theirs untouched', pw(c) === 3 && pw(o) === 1, `${pw(c)} ${pw(o)}`);
+}
+
+section('Auriok Survivors: return an Equipment, then may attach it');
+{
+  const r = comp('You may return target Equipment card from your graveyard to the battlefield. If you do, you may attach it to this creature.', 'Auriok Survivors');
+  check('compiles with the may, the target and the attach question', r.supported && r.requirements.length === 3, JSON.stringify(r.requirements));
+  const mkRun = (may, attach) => {
+    const t = base(); const eq = mk(t, 0, 'graveyard', SC('Sword', 'Artifact — Equipment')), me = mk(t, 0, 'battlefield', SC('Survivor', 'Creature — Human', '', { p: 2, t: 2 }));
+    const b = { sourceId: me.instanceId }; for (const q of r.requirements) b[q.bind] = q.kind === 'graveyard-target' ? eq.instanceId : q.bind === 'b146Cattach' ? attach : may;
+    applyEffects(t.game, t.P(0).playerId, r.effects, b); return { t, eq, me };
+  };
+  let x = mkRun(true, true);
+  check('yes, yes: the Sword is on the battlefield attached to the creature', inBf(x.t, 0, x.eq) && (x.eq.attachedTo === x.me.instanceId || x.eq.attachedToId === x.me.instanceId || JSON.stringify(x.eq).includes(x.me.instanceId)), JSON.stringify(x.eq).slice(0, 200));
+  x = mkRun(true, false);
+  check('yes, no: returned but unattached', inBf(x.t, 0, x.eq) && !JSON.stringify(x.eq).includes(x.me.instanceId));
+  x = mkRun(false, true);
+  check('no: the Sword stays in the graveyard', !inBf(x.t, 0, x.eq) && grave(x.t, 0).some(c => c.instanceId === x.eq.instanceId));
+}
+
 done();
