@@ -389,6 +389,11 @@ function triggerMatches(game, row, ability, event) {
   if (!row.card?.harnessed && String(d?.oracleText || '').split('\n').some(l => /^∞\s*[—-]/.test(l) && l.includes(String(ability.text || '').slice(0, 40))))
     return false;
   if (/^(?:When|Whenever) .*\battacks alone\b/i.test(t) && !(event.type === 'attacks' && event.alone)) return false;   // b117A: "attacks alone" = the only creature declared as an attacker (flow.js sets event.alone)
+  // b140B: Namor "Whenever this creature attacks a player who has more life than you": the defending player (not a planeswalker) must have more life than the trigger's controller.
+  if (/\battacks a player who has more life than you\b/i.test(t) && event.type === 'attacks') {
+    const def = (game.players || []).find(q => q.playerId === event.defenderId);
+    if (!def || Number(def.life || 0) <= Number(row.player?.life || 0)) return false;
+  }
   if (/^Whenever day becomes night or night becomes day$/i.test(t)) return event.type === 'day-night-changed';   // day and night (game/daynight.js)
   if (/^Whenever you cast a prepared spell$/i.test(t)) return event.type === 'spell-cast' && isYourEvent(row, event) && !!event.prepared;   // Codie, Ravenous Codex: a copy cast from a prepared creature (prepare.js)
   // b119C: Haunt's "When this creature enters or the creature it haunts dies": the "dies" half is the haunted creature (keywordTriggersB119C), not this card.

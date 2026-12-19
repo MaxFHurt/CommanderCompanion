@@ -8,7 +8,15 @@
 //  - Awaken the Sleeper ("If it's equipped, you may destroy all Equipment attached to that creature")
 //  - Epicenter (Threshold: every player sacrifices all lands instead of one chosen player sacrificing a land)
 //  - Witchbane Orb ("destroy all Curses attached to you")
+//  - Kalitas, Bloodchief of Ghet ("If that creature dies this way, create a black Vampire token with that creature's power and toughness")
+//  - Evolved Sleeper (the conditional "If this creature is a Cleric/Phyrexian, …" abilities)
+//  - Black Panther, Most Dangerous ("he deals that much damage to any other target")
+//  - Ian the Reckless ("If it's modified, you may have it deal damage equal to its power to you and any target")
+//  - Boneyard Desecrator ("If an outlaw was sacrificed this way, create a Treasure token")
+//  - Contested Game Ball ("the attacking player gains control of this artifact and untaps it"), Namor ("other creatures you control attacking that player get +2/+0")
+//  - First Responder ("return another creature you control to its owner's hand, then put a number of +1/+1 counters equal to that creature's power on SELF")
 //  - Lat-Nam's Legacy ("Shuffle a card from your hand into your library. If you do, draw two cards at the beginning of the next turn's upkeep.")
+import { effectivePower, effectiveToughness } from './combat.js';
 import { definitionFor, locateCardInGame, cardMatchesFilter, setTapped } from './effects.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
@@ -19,6 +27,23 @@ const num = w => (/^\d+$/.test(w) ? Number(w) : NUMS[String(w).toLowerCase()] ??
 export function wholeB140B(text, compileFn, sourceName = 'This card') {
   const s = String(text || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ');
   let m;
+  // Boneyard Desecrator: outlaws are Assassins, Mercenaries, Pirates, Rogues and Warlocks; read by the ordinary "the sacrificed creature was a …" test.
+  if (compileFn && /\bif an outlaw was sacrificed (?:this way|as a cost),/i.test(s)) {
+    const r = compileFn(s.replace(/\b([Ii])f an outlaw was sacrificed (?:this way|as a cost),/, '$1f the sacrificed creature was an Assassin or Mercenary or Pirate or Rogue or Warlock,'), { sourceName });
+    return ok(r) && r.effects.some(e => e.test === 'b114-sacrificed-is') ? r : null;
+  }
+  // Contested Game Ball: "the attacking player" is the controller of the creature that dealt the combat damage to you.
+  if (/^the attacking player gains control of this (?:artifact|permanent) and untaps it\.?$/i.test(s))
+    return { effects: [{ kind: 'b139B-give-self', who: 'eventController' }, { kind: 'untap', bind: 'sourceId' }], requirements: [], unsupported: [], supported: true };
+  // Namor: the other creatures you control that are attacking the player Namor attacked (not that player's planeswalkers).
+  if ((m = s.match(/^other creatures you control attacking that player get ([+-]\d+)\/([+-]\d+) until end of turn\.?$/i)))
+    return { effects: [{ kind: 'b140B-pump-attackers', power: Number(m[1]), toughness: Number(m[2]) }], requirements: [], unsupported: [], supported: true };
+  // First Responder: the creature's power as it was on the battlefield, counters only if it really left (the optional "you may" is the trigger's own).
+  if (compileFn && (m = s.match(/^return another creature you control to its owner'?s hand, then put a number of \+1\/\+1 counters equal to that creature'?s power on (this creature|[A-Z][\w'’ ,-]*?)\.?$/i)) && isSelfName(m[1], sourceName)) {
+    const r = compileFn('Return another creature you control to its owner\'s hand.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'bounce' || r.requirements.length !== 1 || r.requirements[0].kind !== 'choose-permanent') return null;
+    return { effects: [{ kind: 'b140B-bounce-power-counters', bind: r.effects[0].bind, bounce: r.effects[0] }], requirements: r.requirements, unsupported: [], supported: true };
+  }
   // Siege Dragon: the condition is the ordinary "defending player controls no X"; "that player" is the defending player named in it.
   if (compileFn && (m = s.match(/^(if defending player controls [^,]+), it deals (\w+) damage to each creature without flying that player controls\.?$/i)) && num(m[2]) !== null) {
     const r = compileFn(`${m[1]}, it deals ${m[2]} damage to each creature defending player controls.`, { sourceName });
@@ -64,6 +89,37 @@ export function wholeB140B(text, compileFn, sourceName = 'This card') {
   // Witchbane Orb: Curses are Auras attached to a player (attachedTo is that player's id).
   if (/^destroy all curses attached to you\.?$/i.test(s))
     return { effects: [{ kind: 'b140B-destroy-curses' }], requirements: [], unsupported: [], supported: true };
+  // Kalitas: the creature's power and toughness as it was (read before the destroy); the token only if it actually died (not exiled, not saved).
+  if (compileFn && (m = s.match(/^[Dd]estroy target creature\. [Ii]f that creature dies this way, [Cc]reate an? ((?:[a-z]+ )+[A-Z][a-z]+ creature) token\. [Ii]ts power is equal to that creature'?s power and its toughness is equal to that creature'?s toughness\.?$/))) {
+    const d = compileFn('Destroy target creature.', { sourceName }), tk = compileFn(`Create a 1/1 ${m[1]} token.`, { sourceName });
+    if (!ok(d) || !ok(tk) || d.effects.length !== 1 || d.effects[0].kind !== 'destroy' || d.requirements.length !== 1 || tk.effects.length !== 1 || tk.effects[0].kind !== 'create-token' || tk.effects[0].amount !== 1) return null;
+    return { effects: [{ kind: 'b140B-destroy-copy-pt', bind: d.effects[0].bind, destroy: d.effects[0], token: tk.effects[0] }], requirements: d.requirements, unsupported: [], supported: true };
+  }
+  // Evolved Sleeper: "If this creature is a Cleric, put a deathtouch counter on it and it becomes a Phyrexian Human Cleric with base power and toughness 3/3."
+  if (compileFn && (m = s.match(/^[Ii]f this creature is an? ([A-Z][a-z]+), put an? ([a-z ]+) counter on it and it becomes an? ([A-Z][A-Za-z ]+) with base power and toughness (\d+)\/(\d+)\.?$/))) {
+    const c = compileFn(`If this creature is a ${m[1]}, draw a card.`, { sourceName }), k = compileFn(`Put a ${m[2]} counter on this creature.`, { sourceName }), b = compileFn(`This creature becomes a ${m[3]} with base power and toughness ${m[4]}/${m[5]}.`, { sourceName });
+    if (!ok(c) || c.effects[0]?.kind !== 'condition' || c.effects.length !== 2 || !ok(k) || k.effects.length !== 1 || k.effects[0].bind !== 'sourceId' || !ok(b) || b.effects.length !== 1 || b.effects[0].kind !== 'animate' || b.effects[0].bind !== 'sourceId' || k.requirements.length || b.requirements.length) return null;
+    return { effects: [{ ...c.effects[0], skip: 2 }, k.effects[0], b.effects[0]], requirements: [], unsupported: [], supported: true };
+  }
+  // Evolved Sleeper: "If this creature is a Phyrexian, put a +1/+1 counter on it, then you draw a card and you lose 1 life."
+  if (compileFn && (m = s.match(/^[Ii]f this creature is an? ([A-Z][a-z]+), put a \+1\/\+1 counter on it, then you draw a card and you lose (\w+) life\.?$/)) && num(m[2]) !== null) {
+    const c = compileFn(`If this creature is a ${m[1]}, draw a card.`, { sourceName }), k = compileFn('Put a +1/+1 counter on this creature.', { sourceName }), l = compileFn(`You lose ${m[2]} life.`, { sourceName });
+    if (!ok(c) || c.effects[0]?.kind !== 'condition' || c.effects.length !== 2 || c.effects[1].kind !== 'draw' || !ok(k) || k.effects.length !== 1 || k.effects[0].bind !== 'sourceId' || !ok(l) || l.effects.length !== 1 || l.effects[0].kind !== 'life') return null;
+    return { effects: [{ ...c.effects[0], skip: 3 }, k.effects[0], c.effects[1], l.effects[0]], requirements: [], unsupported: [], supported: true };
+  }
+  // Black Panther: the damage this creature was just dealt (eventAmount) goes to any target but itself.
+  if (compileFn && (m = s.match(/^(he|she|this creature|[A-Z][\w'’ ,-]*?) deals that much damage to any other target\.?$/i)) && (/^(?:he|she)$/i.test(m[1]) || isSelfName(m[1], sourceName))) {
+    const r = compileFn('This creature deals 1 damage to any other target.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'b115B-damage-other' || r.requirements.length !== 1) return null;
+    return { effects: [{ ...r.effects[0], amount: { kind: 'binding', bind: 'eventAmount' } }], requirements: r.requirements, unsupported: [], supported: true };
+  }
+  // Ian the Reckless: a modified creature has a counter, Equipment, or an Aura you control on it.
+  if (compileFn && /^if it'?s modified, you may have it deal damage equal to its power to you and any target\.?$/i.test(s)) {
+    const r = compileFn('This creature deals 1 damage to any target.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'damage' || r.requirements.length !== 1) return null;
+    return { effects: [{ kind: 'condition', test: 'b140B-source-modified', iv: true, skip: 1 }, { kind: 'b140B-deal-power-you-and', bind: r.effects[0].bind, mayBind: 'b140Bmay', sourceName }],
+      requirements: [...r.requirements, { kind: 'yes-no', bind: 'b140Bmay', label: 'Have it deal damage equal to its power to you and the target?' }], unsupported: [], supported: true };
+  }
   // Lat-Nam's Legacy: the card is chosen from your hand; the delayed draw only follows if one was shuffled in.
   if (compileFn && (m = s.match(/^shuffle a card from your hand into your library\. if you do, (draw (?:a|one|two|three) cards? at the beginning of the next turn'?s upkeep)\.?$/i))) {
     const r = compileFn(`${m[1][0].toUpperCase()}${m[1].slice(1)}.`, { sourceName });
@@ -78,6 +134,13 @@ export function conditionHoldsB140B(game, controllerId, effect, bindings) {
   if (effect.test === 'b140B-bound-equipped') {
     const id = [].concat(bindings[effect.bind] || [])[0];
     return !!id && (game.players || []).some(p => (p.deck.battlefield || []).some(c => c.attachedTo === id && /\bEquipment\b/.test(definitionFor(game, c)?.typeLine || '')));
+  }
+  if (effect.test === 'b140B-source-modified') {
+    const hit = bindings.sourceId ? locateCardInGame(game, bindings.sourceId) : null;
+    if (!hit || hit.zone !== 'battlefield') return false;
+    const mine = hit.card.controllerId || hit.player.playerId;
+    if (Object.values(hit.card.counters || {}).some(n => Number(n) > 0)) return true;
+    return (game.players || []).some(p => (p.deck.battlefield || []).some(c => c.attachedTo === hit.card.instanceId && (/\bEquipment\b/.test(definitionFor(game, c)?.typeLine || '') || (/\bAura\b/.test(definitionFor(game, c)?.typeLine || '') && (c.controllerId || p.playerId) === mine))));
   }
   if (effect.test === 'b140B-your-graveyard-min') return Number(playerOf(game, controllerId)?.deck?.graveyard?.length || 0) >= effect.min;
   return undefined;
@@ -149,6 +212,44 @@ export function applyB140B(game, controllerId, effect, bindings, notes, emit, ap
       notes.push(...applyFx([{ kind: 'shuffle' }]));
       bindings.__notDone = false;
       notes.push(`${me.displayName} shuffles a card from their hand into their library.`);
+      return true;
+    }
+    case 'b140B-destroy-copy-pt': {
+      const id = [].concat(bindings[effect.bind] || [])[0], hit = id ? locateCardInGame(game, id) : null;
+      if (!hit || hit.zone !== 'battlefield') { notes.push('The target is gone, so nothing is destroyed.'); return true; }
+      const d = definitionFor(game, hit.card), power = effectivePower(hit.card, d, game), toughness = effectiveToughness(hit.card, d, game);
+      notes.push(...applyFx([effect.destroy]));
+      const now = locateCardInGame(game, id);
+      if (now && now.zone !== 'graveyard') { notes.push('It did not die, so no token is made.'); return true; }
+      notes.push(...applyFx([{ ...effect.token, power, toughness }]));
+      return true;
+    }
+    case 'b140B-deal-power-you-and': {
+      const yes = [true, 'yes', 'true'].includes(bindings[effect.mayBind]);
+      const hit = bindings.sourceId ? locateCardInGame(game, bindings.sourceId) : null;
+      if (!yes || !hit || hit.zone !== 'battlefield') { notes.push('No damage is dealt.'); return true; }
+      const n = Math.max(0, Number(effectivePower(hit.card, definitionFor(game, hit.card), game) || 0));
+      bindings.__b140me = controllerId;
+      notes.push(...applyFx([{ kind: 'damage', amount: n, bind: '__b140me', sourceName: effect.sourceName }, { kind: 'damage', amount: n, bind: effect.bind, sourceName: effect.sourceName }]));
+      delete bindings.__b140me;
+      return true;
+    }
+    case 'b140B-pump-attackers': {
+      const who = bindings.defendingPlayer;
+      const ids = (game.combatState?.attackers || []).filter(a => who && a.defenderId === who && a.playerId === controllerId && a.instanceId !== bindings.sourceId).map(a => a.instanceId);
+      for (const id of ids) { bindings.__b140id = id; notes.push(...applyFx([{ kind: 'pump', bind: '__b140id', power: effect.power, toughness: effect.toughness, expires: 'cleanup' }])); }
+      delete bindings.__b140id;
+      if (!ids.length) notes.push('No other creatures are attacking that player.');
+      return true;
+    }
+    case 'b140B-bounce-power-counters': {
+      const id = [].concat(bindings[effect.bind] || [])[0], hit = id ? locateCardInGame(game, id) : null;
+      if (!hit || hit.zone !== 'battlefield') { notes.push('There is no creature to return.'); return true; }
+      const power = Math.max(0, Number(effectivePower(hit.card, definitionFor(game, hit.card), game) || 0));
+      notes.push(...applyFx([effect.bounce]));
+      const now = locateCardInGame(game, id);
+      if (now && now.zone === 'battlefield') { notes.push('It was not returned, so no counters are put on this creature.'); return true; }
+      if (power) notes.push(...applyFx([{ kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: power }]));
       return true;
     }
     default: return false;

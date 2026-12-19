@@ -5,6 +5,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard } from '../../src/engine/effects.js';
 import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { costChanges } from '../../src/game/casting.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
 import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
@@ -192,6 +193,140 @@ section("Lat-Nam's Legacy");
   check('a delayed draw of two waits for the next upkeep', (t.game.delayedTriggers || []).length === 1 && JSON.stringify(t.game.delayedTriggers[0].effects).includes('"amount":2'), JSON.stringify(t.game.delayedTriggers));
   const t2 = base(); apply(t2, r, { [r.requirements[0].bind]: [] });
   check('no pick: no delayed draw', (t2.game.delayedTriggers || []).length === 0);
+}
+
+section('Kalitas');
+{
+  const txt = "Destroy target creature. If that creature dies this way, create a black Vampire creature token. Its power is equal to that creature's power and its toughness is equal to that creature's toughness.";
+  const r = comp(txt, 'Kalitas, Bloodchief of Ghet');
+  check('compiles', r.supported && r.requirements.length === 1);
+  const tgt = r.requirements[0].bind;
+  const t = base(); const kal = mk(t, 0, 'battlefield', SC('Kalitas', 'Legendary Creature — Vampire', '', { p: 5, t: 5 }));
+  const ogre = mk(t, 1, 'battlefield', SC('Ogre', 'Creature — Ogre', '', { p: 4, t: 3 }));
+  apply(t, r, { sourceId: kal.instanceId, [tgt]: ogre.instanceId });
+  check('the creature is destroyed', !bf(t, 1).some(c => c.instanceId === ogre.instanceId));
+  const vamp = bf(t, 0).find(c => /Vampire/.test(t.game.cardDefinitions[c.definitionId]?.typeLine || '') && c.instanceId !== kal.instanceId);
+  const vd = vamp && t.game.cardDefinitions[vamp.definitionId];
+  check('a Vampire token with the same 4/3 is made for you', !!vamp && Number(vd.power) === 4 && Number(vd.toughness) === 3, JSON.stringify(vd && [vd.power, vd.toughness]));
+  const t2 = base(); const kal2 = mk(t2, 0, 'battlefield', SC('Kalitas', 'Legendary Creature — Vampire', '', { p: 5, t: 5 }));
+  const ind = mk(t2, 1, 'battlefield', SC('Rock', 'Creature — Golem', 'Indestructible', { p: 2, t: 2, keywords: ['Indestructible'] }));
+  apply(t2, r, { sourceId: kal2.instanceId, [tgt]: ind.instanceId });
+  check('an indestructible creature does not die: no token', bf(t2, 0).length === 1 && bf(t2, 1).some(c => c.instanceId === ind.instanceId));
+}
+
+section('Evolved Sleeper');
+{
+  const r2 = comp('If this creature is a Cleric, put a deathtouch counter on it and it becomes a Phyrexian Human Cleric with base power and toughness 3/3.', 'Evolved Sleeper');
+  const r3 = comp('If this creature is a Phyrexian, put a +1/+1 counter on it, then you draw a card and you lose 1 life.', 'Evolved Sleeper');
+  check('both compile', r2.supported && r3.supported);
+  const mkS = ty => { const t = base(); const s = mk(t, 0, 'battlefield', SC('Evolved Sleeper', `Creature — ${ty}`, '', { p: 1, t: 1 })); return { t, s }; };
+  { const { t, s } = mkS('Human'); apply(t, r2, { sourceId: s.instanceId }); check('not a Cleric: nothing', !s.counters?.deathtouch); }
+  { const { t, s } = mkS('Human Cleric'); apply(t, r2, { sourceId: s.instanceId }); check('a Cleric: deathtouch counter', s.counters?.deathtouch === 1, JSON.stringify(s.counters)); }
+  { const { t, s } = mkS('Human Cleric'); const h = hand => hand.length; const h0 = t.P(0).deck.hand.length, l0 = t.P(0).life; apply(t, r3, { sourceId: s.instanceId }); check('not a Phyrexian: no draw, no life loss, no counter', t.P(0).deck.hand.length === h0 && t.P(0).life === l0 && !s.counters?.['+1/+1']); }
+  { const { t, s } = mkS('Phyrexian Human Cleric'); const h0 = t.P(0).deck.hand.length + t.P(0).deck.remainingLibrary.length, l0 = t.P(0).life; apply(t, r3, { sourceId: s.instanceId });
+    check('a Phyrexian: +1/+1 counter, draw, lose 1', s.counters?.['+1/+1'] === 1 && t.P(0).deck.hand.length === 1 && t.P(0).life === l0 - 1, JSON.stringify([s.counters, t.P(0).deck.hand.length, t.P(0).life - l0])); }
+}
+
+section('Black Panther');
+{
+  const r = comp('He deals that much damage to any other target.', 'Black Panther, Most Dangerous');
+  check('compiles with a target', r.supported && r.requirements.length === 1);
+  const t = base(); const bp = mk(t, 0, 'battlefield', SC('Black Panther', 'Legendary Creature — Human', '', { p: 3, t: 5 }));
+  const l1 = t.P(1).life;
+  applyEffects(t.game, P0(t), r.effects, { sourceId: bp.instanceId, eventAmount: 4, [r.requirements[0].bind]: P1(t) });
+  check('that much damage (4) goes to the target', l1 - t.P(1).life === 4, `${l1} -> ${t.P(1).life}`);
+  const l0 = t.P(0).life; applyEffects(t.game, P0(t), r.effects, { sourceId: bp.instanceId, eventAmount: 4, [r.requirements[0].bind]: bp.instanceId });
+  check('itself is not a legal target: nothing happens', bf(t, 0).some(c => c.instanceId === bp.instanceId) && t.P(0).life === l0);
+}
+
+section('Ian the Reckless');
+{
+  const r = comp("If it's modified, you may have it deal damage equal to its power to you and any target.", 'Ian the Reckless');
+  check('compiles with a target and a question', r.supported && r.requirements.length === 2 && r.effects[0].iv);
+  const tgt = r.requirements[0].bind, may = r.requirements[1].bind;
+  const mkI = f => { const t = base(); const i = mk(t, 0, 'battlefield', SC('Ian', 'Legendary Creature — Human Warrior', '', { p: 3, t: 2 })); f?.(t, i); return { t, i }; };
+  { const { t, i } = mkI(); const l1 = t.P(1).life, l0 = t.P(0).life; apply(t, r, { sourceId: i.instanceId, [tgt]: P1(t), [may]: true });
+    check('unmodified: nothing', t.P(1).life === l1 && t.P(0).life === l0); }
+  { const { t, i } = mkI((t, i) => { i.counters = { '+1/+1': 1 }; }); const l1 = t.P(1).life, l0 = t.P(0).life; apply(t, r, { sourceId: i.instanceId, [tgt]: P1(t), [may]: true });
+    check('with a counter and yes: power (4) to you and to the target', l1 - t.P(1).life === 4 && l0 - t.P(0).life === 4, `${l1 - t.P(1).life} / ${l0 - t.P(0).life}`); }
+  { const { t, i } = mkI((t, i) => { i.counters = { '+1/+1': 1 }; }); const l1 = t.P(1).life; apply(t, r, { sourceId: i.instanceId, [tgt]: P1(t), [may]: false });
+    check('declined: nothing', t.P(1).life === l1); }
+  { const { t, i } = mkI((t, i) => { const sw = mk(t, 0, 'battlefield', SC('Sword', 'Artifact — Equipment')); sw.attachedTo = i.instanceId; }); const l1 = t.P(1).life; apply(t, r, { sourceId: i.instanceId, [tgt]: P1(t), [may]: true });
+    check('an Equipment makes it modified: 3 damage', l1 - t.P(1).life === 3, `${l1 - t.P(1).life}`); }
+  { const { t, i } = mkI((t, i) => { const au = mk(t, 1, 'battlefield', SC('Pacifism', 'Enchantment — Aura')); au.attachedTo = i.instanceId; }); const l1 = t.P(1).life; apply(t, r, { sourceId: i.instanceId, [tgt]: P1(t), [may]: true });
+    check("an opponent's Aura does not make it modified", l1 === t.P(1).life); }
+}
+
+section('Boneyard Desecrator');
+{
+  const r = comp('Put a +1/+1 counter on this creature. If an outlaw was sacrificed this way, create a Treasure token.', 'Boneyard Desecrator');
+  check('compiles', r.supported && !r.unsupported.length);
+  const treasures = t => bf(t, 0).filter(c => /Treasure/.test(t.game.cardDefinitions[c.definitionId]?.typeLine || '')).length;
+  for (const [ty, want] of [['Creature — Human Rogue', 1], ['Creature — Zombie Warlock', 1], ['Creature — Human Soldier', 0], ['Creature — Bear', 0]]) {
+    const t = base(); const d = mk(t, 0, 'battlefield', SC('Boneyard Desecrator', 'Creature — Zombie Mercenary', '', { p: 3, t: 3 }));
+    apply(t, r, { sourceId: d.instanceId, sacrificedTypeLine: ty });
+    check(`sacrificed ${ty}: ${want} Treasure, always the counter`, treasures(t) === want && d.counters?.['+1/+1'] === 1, `${treasures(t)} ${JSON.stringify(d.counters)}`);
+  }
+}
+
+section('Namor and Contested Game Ball');
+{
+  const r = comp('Other creatures you control attacking that player get +2/+0 until end of turn.', 'Namor, Atlantean King');
+  check('Namor compiles', r.supported);
+  const t = base();
+  const namor = mk(t, 0, 'battlefield', SC('Namor, Atlantean King', 'Legendary Creature — Mutant', 'Flying', { p: 4, t: 4 }));
+  const a1 = mk(t, 0, 'battlefield', SC('Merfolk', 'Creature — Merfolk', '', { p: 1, t: 1 }));
+  const a2 = mk(t, 0, 'battlefield', SC('Other Merfolk', 'Creature — Merfolk', '', { p: 1, t: 1 }));
+  t.game.combatState = { attackers: [{ instanceId: namor.instanceId, playerId: P0(t), defenderId: P1(t) }, { instanceId: a1.instanceId, playerId: P0(t), defenderId: P1(t) }, { instanceId: a2.instanceId, playerId: P0(t), defenderId: 'some-planeswalker' }] };
+  apply(t, r, { sourceId: namor.instanceId, defendingPlayer: P1(t) });
+  check('the other attacker of that player gets +2/+0', effectivePower(a1, t.game.cardDefinitions[a1.definitionId], t.game) === 3);
+  check('Namor himself and an attacker of a planeswalker do not', effectivePower(namor, t.game.cardDefinitions[namor.definitionId], t.game) === 4 && effectivePower(a2, t.game.cardDefinitions[a2.definitionId], t.game) === 1);
+  // the trigger line: it must only fire when the defending player has more life than you
+  const txt = 'Whenever Namor attacks a player who has more life than you, other creatures you control attack...';
+  void txt;
+  const rb = comp('The attacking player gains control of this artifact and untaps it.', 'Contested Game Ball');
+  check('Game Ball compiles', rb.supported);
+  const t2 = base(); const ball = mk(t2, 0, 'battlefield', SC('Contested Game Ball', 'Artifact')); ball.tapped = true;
+  applyEffects(t2.game, P0(t2), rb.effects, { sourceId: ball.instanceId, eventController: P1(t2) });
+  check('control moves to the attacker and it untaps', bf(t2, 1).some(c => c.instanceId === ball.instanceId) && !ball.tapped);
+}
+
+section('Namor: the attack trigger needs a defending player with more life');
+{
+  const t = base();
+  const o = SC('Namor, Atlantean King', 'Legendary Creature — Mutant Merfolk', 'Flying\nWhenever Namor attacks a player who has more life than you, other creatures you control attacking that player get +2/+0 until end of turn.', { p: 4, t: 4, keywords: ['Flying'] });
+  const namor = mk(t, 0, 'battlefield', o);
+  for (const [mine, theirs, want] of [[40, 30, 0], [40, 40, 0], [40, 50, 1]]) {
+    t.P(0).life = mine; t.P(1).life = theirs; t.game.pendingTriggers = [];
+    queueTriggers(t.game, { type: 'attacks', sourceId: namor.instanceId, controllerId: P0(t), defenderId: P1(t), attackers: [{ id: namor.instanceId, defenderId: P1(t) }] });
+    check(`life ${mine} vs ${theirs}: ${want} trigger(s)`, (t.game.pendingTriggers || []).length === want, `${(t.game.pendingTriggers || []).length}`);
+  }
+}
+
+section('First Responder');
+{
+  const r = comp("Return another creature you control to its owner's hand, then put a number of +1/+1 counters equal to that creature's power on this creature.", 'First Responder');
+  check('compiles with the creature choice', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'choose-permanent');
+  const t = base(); const fr = mk(t, 0, 'battlefield', SC('First Responder', 'Creature — Ogre Citizen', '', { p: 4, t: 4 }));
+  const big = mk(t, 0, 'battlefield', SC('Big Guy', 'Creature — Ogre', '', { p: 5, t: 5 }));
+  apply(t, r, { sourceId: fr.instanceId, [r.requirements[0].bind]: big.instanceId });
+  check('the creature is back in hand', t.P(0).deck.hand.some(c => c.instanceId === big.instanceId) && !bf(t, 0).some(c => c.instanceId === big.instanceId));
+  check('5 counters on First Responder', fr.counters?.['+1/+1'] === 5, JSON.stringify(fr.counters));
+  const t2 = base(); const fr2 = mk(t2, 0, 'battlefield', SC('First Responder', 'Creature — Ogre Citizen', '', { p: 4, t: 4 }));
+  apply(t2, r, { sourceId: fr2.instanceId });
+  check('no creature chosen: no counters', !fr2.counters?.['+1/+1']);
+}
+
+section('Geistlight Snare');
+{
+  const txt = 'This spell costs {1} less to cast if you control a Spirit. It also costs {1} less to cast if you control an enchantment.\nCounter target spell unless its controller pays {3}.';
+  const mkS = (...perm) => { const t = base(); const snare = mk(t, 0, 'hand', SC('Geistlight Snare', 'Instant', txt)); for (const [n, ty] of perm) mk(t, 0, 'battlefield', SC(n, ty, '', { p: 1, t: 1 })); return { t, snare }; };
+  const delta = ({ t, snare }) => { return costChanges(t.game, t.P(0), t.game.cardDefinitions[snare.definitionId], snare).delta; };
+  check('nothing: no change', delta(mkS()) === 0);
+  check('a Spirit: 1 less', delta(mkS(['Ghost', 'Creature — Spirit'])) === -1);
+  check('an enchantment: 1 less', delta(mkS(['Aura', 'Enchantment'])) === -1);
+  check('both: 2 less', delta(mkS(['Ghost', 'Creature — Spirit'], ['Aura', 'Enchantment'])) === -2);
+  check('an opponent\'s enchantment does not count', (() => { const x = mkS(); mk(x.t, 1, 'battlefield', SC('Aura', 'Enchantment')); return delta(x) === 0; })());
 }
 
 done();
