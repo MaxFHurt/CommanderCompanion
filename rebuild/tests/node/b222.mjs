@@ -30,6 +30,7 @@ const def = (t, c) => definitionFor(t.game, c);
 const pw = (t, c) => effectivePower(c, def(t, c), t.game);
 const cnt = (c, k = '+1/+1') => Number(c.counters?.[k] || 0);
 const tokens = t => bf(t, 0).filter(c => c.token);
+const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
 const autoOf = (name, oracle, type = 'Creature — Test', extra = {}) => analyzeDefinitionSupport(scryfallToDefinition({ ...SC(name, type, oracle, { p: 2, t: 2 }), ...extra })).fullyAutomated;
 function play(t, text, name, src, answers = {}, pre = {}) {
   const r = comp(text, name), bindings = { sourceId: src ? src.instanceId : null, onEvent: e => queueTriggers(t.game, e), ...pre };
@@ -209,6 +210,114 @@ section('Sovereign Okinec Ahau: counters equal to the power above base power');
   check('A (power 4, base 2): +2 counters', cnt(a) === 4, String(cnt(a)));
   check('B (pumped +3): +3 counters', cnt(b) === 3, String(cnt(b)) + ' ' + pw(t, b));
   check('C at base power: no counters; an opponent creature: none', cnt(c) === 0 && cnt(f) === 5);
+}
+
+section('Raging Ravine: until end of turn a 3/3 creature that grows when it attacks');
+{
+  const txt = 'Until end of turn, this land becomes a 3/3 red and green Elemental creature with "Whenever this creature attacks, put a +1/+1 counter on it." It\'s still a land.';
+  const t = base(); const foe = t.P(1).playerId;
+  const rav = mk(t, 0, 'battlefield', SC('Raging Ravine', 'Land', ''));
+  play(t, txt, 'Raging Ravine', rav);
+  const d = def(t, rav);
+  check('it is a 3/3 Elemental creature land', /Creature/.test(d.typeLine) && /Land/.test(d.typeLine) && /Elemental/.test(d.typeLine) && pw(t, rav) === 3, JSON.stringify(d.typeLine));
+  queueTriggers(t.game, { type: 'attacks', sourceId: rav.instanceId, controllerId: t.P(0).playerId, defenderId: foe });
+  const rows = (t.game.pendingTriggers || []).filter(r => r.sourceId === rav.instanceId);
+  check('the granted attack trigger fires', rows.length === 1, String(rows.length));
+  if (rows[0]) { applyEffects(t.game, t.P(0).playerId, comp('Put a +1/+1 counter on it.').effects, triggerBindings(t.game, rows[0])); check('and puts a +1/+1 counter on the Ravine', cnt(rav) === 1, String(cnt(rav))); }
+  // a different land never triggered
+  const t2 = base(); const other = mk(t2, 0, 'battlefield', SC('Plains', 'Land', '')); const rav2 = mk(t2, 0, 'battlefield', SC('Raging Ravine', 'Land', ''));
+  play(t2, txt, 'Raging Ravine', rav2);
+  check('only the animated land has the ability', !(def(t2, other).oracleText || '').includes('Whenever'), JSON.stringify(def(t2, other).oracleText));
+}
+
+section('Vorpal Sword: the Equipment gains the lose-the-game trigger until end of turn');
+{
+  const txt = 'Until end of turn, this Equipment gains "Whenever equipped creature deals combat damage to a player, that player loses the game."';
+  const t = base(); const foe = t.P(1).playerId;
+  const sw = mk(t, 0, 'battlefield', SC('Vorpal Sword', 'Artifact — Equipment', 'Equipped creature gets +2/+0 and has deathtouch.'));
+  const cr = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); sw.attachedTo = cr.instanceId;
+  const ev = { type: 'combat-damage-player', sourceId: cr.instanceId, controllerId: t.P(0).playerId, playerId: foe, targetPlayerId: foe, amount: 2 };
+  queueTriggers(t.game, ev);
+  check('before the ability: the Sword has no trigger', !(t.game.pendingTriggers || []).some(r => r.sourceId === sw.instanceId));
+  t.game.pendingTriggers = [];
+  play(t, txt, 'Vorpal Sword', sw);
+  queueTriggers(t.game, ev);
+  const rows = (t.game.pendingTriggers || []).filter(r => r.sourceId === sw.instanceId);
+  check('after it: one trigger when the equipped creature hits a player', rows.length === 1, String(rows.length));
+  if (rows[0]) { const b = triggerBindings(t.game, rows[0]); check('"that player" is the damaged player', b.eventPlayer === foe, JSON.stringify(b.eventPlayer)); }
+}
+
+section('Kogla and Yidaro: destroy up to one, shuffle itself in from the graveyard, draw');
+{
+  const txt = 'Destroy up to one target artifact or enchantment. Shuffle this card into your library from your graveyard, then draw a card.';
+  const t = base(); top(t, 0, [SC('Top', 'Land')]);
+  const art = mk(t, 1, 'battlefield', SC('Relic', 'Artifact', ''));
+  const kogla = mk(t, 0, 'graveyard', SC('Kogla and Yidaro', 'Legendary Creature — Dog Elemental', '', { p: 6, t: 6 }));
+  const h0 = t.P(0).deck.hand.length;
+  play(t, txt, 'Kogla and Yidaro', kogla, { target: () => art.instanceId });
+  check('the artifact is destroyed', !bf(t, 1).some(c => c.instanceId === art.instanceId));
+  check('Kogla left the graveyard for the library (or the hand if drawn)', !t.P(0).deck.graveyard.some(c => c.instanceId === kogla.instanceId) && (t.P(0).deck.remainingLibrary.some(c => c.instanceId === kogla.instanceId) || t.P(0).deck.hand.some(c => c.instanceId === kogla.instanceId)));
+  check('one card drawn', t.P(0).deck.hand.length === h0 + 1, `${h0} -> ${t.P(0).deck.hand.length}`);
+  // Kogla not in the graveyard (already gone): still destroys and draws, nothing shuffled
+  const t2 = base(); const kog2 = mk(t2, 0, 'exile', SC('Kogla and Yidaro', 'Legendary Creature — Dog Elemental', '', { p: 6, t: 6 }));
+  const libN = t2.P(0).deck.remainingLibrary.length;
+  play(t2, txt, 'Kogla and Yidaro', kog2, { target: () => null });
+  check('card elsewhere: not pulled into the library', t2.P(0).deck.exile.some(c => c.instanceId === kog2.instanceId));
+}
+
+section('Gisa, Glorious Resurrector: the creature cards exiled with it return with decayed');
+{
+  const txt = 'Put all creature cards exiled with Gisa onto the battlefield under your control. They gain decayed.';
+  const t = base();
+  const gisa = mk(t, 0, 'battlefield', SC('Gisa, Glorious Resurrector', 'Legendary Creature — Human Cleric', '', { p: 4, t: 4 }));
+  const c1 = mk(t, 1, 'exile', SC('Dead Bear', 'Creature — Bear', '', { p: 2, t: 2 })), l1 = mk(t, 1, 'exile', SC('Dead Land', 'Land')), other = mk(t, 1, 'exile', SC('Other Exile', 'Creature — Bear', '', { p: 2, t: 2 }));
+  for (const c of [c1, l1]) c.exiledBy = gisa.instanceId; gisa.linkedExile = [c1.instanceId, l1.instanceId];
+  check('compiles', comp(txt, 'Gisa, Glorious Resurrector').supported, JSON.stringify(comp(txt, 'Gisa, Glorious Resurrector')));
+  play(t, txt, 'Gisa, Glorious Resurrector', gisa);
+  const back = bf(t, 0).find(c => c.instanceId === c1.instanceId);
+  check('the exiled creature card returns under my control with decayed', !!back && /Decayed/.test(def(t, back).oracleText || ''), JSON.stringify(def(t, c1)?.oracleText));
+  check('the land and the unlinked creature stay in exile', t.P(1).deck.exile.some(c => c.instanceId === l1.instanceId) && t.P(1).deck.exile.some(c => c.instanceId === other.instanceId));
+  check('without the second sentence the creature would not have decayed (other cards untouched)', !/Decayed/.test(def(t, gisa).oracleText || ''));
+}
+
+section('Howlsquad Heavy: the new Goblin token attacks this combat if able');
+{
+  const t = base();
+  { applyEffects(t.game, t.P(0).playerId, comp('Create a 1/1 red Goblin creature token. That token attacks this combat if able.').effects, { sourceId: null }); }
+  const g = tokens(t)[0];
+  check('one token with the must-attack restriction (no haste of its own)', tokens(t).length === 1 && (g.temporaryEffects || []).some(e => e.kind === 'combat-restriction' && e.restriction === 'must-attack') && !hasKeyword(g, def(t, g), 'Haste', t.game), JSON.stringify(g.temporaryEffects));
+}
+
+section('Wrenn and Seven: the Treefolk the size of the lands, and the no-maximum-hand-size emblem');
+{
+  const tf = "Create a green Treefolk creature token with reach and \"This token's power and toughness are each equal to the number of lands you control.\"";
+  const t = base();
+  mk(t, 0, 'battlefield', SC('Forest', 'Land')); mk(t, 0, 'battlefield', SC('Forest', 'Land')); mk(t, 0, 'battlefield', SC('Forest', 'Land'));
+  play(t, tf, 'Wrenn and Seven', null);
+  const tk = tokens(t)[0];
+  check('one green Treefolk with reach, power = lands (3)', !!tk && /Treefolk/.test(def(t, tk).typeLine) && hasKeyword(tk, def(t, tk), 'Reach', t.game) && pw(t, tk) === 3, tk && String(pw(t, tk)));
+  mk(t, 0, 'battlefield', SC('Forest', 'Land'));
+  check('and it grows with the lands (4)', pw(t, tk) === 4, String(pw(t, tk)));
+  const em = 'Return all permanent cards from your graveyard to your hand. You get an emblem with "You have no maximum hand size."';
+  const t2 = base(); const g1 = mk(t2, 0, 'graveyard', SC('Relic', 'Artifact')), g2 = mk(t2, 0, 'graveyard', SC('Bolt', 'Instant'));
+  play(t2, em, 'Wrenn and Seven', null);
+  check('-8: the permanent card returns to hand, the instant stays', t2.P(0).deck.hand.some(c => c.instanceId === g1.instanceId) && t2.P(0).deck.graveyard.some(c => c.instanceId === g2.instanceId));
+  check('and I have no maximum hand size, with an emblem', !!t2.P(0).noMaxHandSize && (t2.P(0).emblems || []).length === 1);
+  check('the opponent does not', !t2.P(1).noMaxHandSize);
+  check('another emblem text is not read here', !comp('You get an emblem with "You may play lands and cast permanent spells from your graveyard."').supported);
+}
+
+section('Toph, Hardheaded Teacher: earthbend 1, +1 more counter if the spell is a Lesson');
+{
+  const txt = 'Earthbend 1. If that spell is a Lesson, put an additional +1/+1 counter on that land.';
+  const go = typeLine => {
+    const t = base(); const land = mk(t, 0, 'battlefield', SC('Forest', 'Land')), sp = mk(t, 0, 'hand', SC('Spell', typeLine));
+    play(t, txt, 'Toph, Hardheaded Teacher', null, { target: () => land.instanceId }, { eventCard: sp.instanceId, eventTypeLine: typeLine });
+    return cnt(land);
+  };
+  check('a Lesson: two counters', go('Sorcery — Lesson') === 2, String(go('Sorcery — Lesson')));
+  check('a Lesson that is also an instant: two counters', go('Instant — Lesson') === 2);
+  check('any other spell: one counter', go('Sorcery') === 1 && go('Creature — Bear') === 1);
 }
 
 section('whole cards read automatically');

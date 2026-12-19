@@ -93,6 +93,46 @@ export function wholeB150B(text, compileFn, sourceName = 'This card') {
     return done([{ kind: 'b130C-hand-attack', bind: 'handCard0' }, { kind: 'b150B-return-moved-delay' }],
       [{ kind: 'hand-card', bind: 'handCard0', filter: '', fitsWords: 'Creature', label: 'creature card to put onto the battlefield tapped and attacking' }]);
   }
+  // --- Raging Ravine: the animation (read through the plain "with haste" wording) plus a quoted ability the land has until end of turn
+  if ((m = s.match(/^(until end of turn, this (?:land|creature|artifact|permanent|enchantment|vehicle) becomes an? [^"]*?) with "([^"]+)"( it'?s still an? [a-z]+\.?)?\.?$/i))) {
+    const a = compileFn(`${m[1]} with haste.${m[3] ? ` ${m[3].trim()}` : ''}`.replace(/\.\.$/, '.'), { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'animate' || a.effects[0].bind !== 'sourceId' || a.requirements.length || a.effects[0].keywords?.length !== 1) return null;
+    return done([{ ...a.effects[0], keywords: [] }, { kind: 'grant-text', bind: 'sourceId', texts: [m[2]], until: 'turn' }]);
+  }
+  // --- Vorpal Sword: the Equipment itself gains a quoted triggered ability until end of turn
+  if ((m = s.match(/^until end of turn, this equipment gains "(whenever equipped creature deals combat damage to a player, [^"]+)"\.?$/i)) && ok(compileFn(m[1].replace(/^whenever [^,]+, /i, ''), { sourceName })))
+    return done([{ kind: 'grant-text', bind: 'sourceId', texts: [m[1][0].toUpperCase() + m[1].slice(1)], until: 'turn' }]);
+  // --- Kogla and Yidaro: "Destroy up to one target …. Shuffle this card into your library from your graveyard, then draw a card."
+  if ((m = s.match(/^(destroy up to one target [^.]+)\. shuffle this card into your library from your graveyard, then draw a card\.?$/i))) {
+    const a = compileFn(`${m[1]}.`, { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'destroy') return null;
+    return done([a.effects[0], { kind: 'b150B-shuffle-self-in' }, { kind: 'draw', scope: 'you', amount: 1 }], a.requirements);
+  }
+  // --- Gisa, Glorious Resurrector: the creature cards exiled with it come back, and they have decayed
+  if ((m = s.match(/^(put all creature cards exiled with [^.]+? onto the battlefield under your control)\. they gain decayed\.?$/i))) {
+    const a = compileFn(`${m[1]}.`, { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'linked-move' || a.effects[0].to !== 'battlefield' || a.requirements.length) return null;
+    return done([a.effects[0], { kind: 'b150B-gain-decayed' }]);
+  }
+  // --- Wrenn and Seven: "You get an emblem with "You have no maximum hand size."" (alone, or after the mass return of the -8)
+  if ((m = s.match(/^(?:(return all permanent cards from your graveyard to your hand)\. )?you get an emblem with "you have no maximum hand size\."$/i))) {
+    let pre = [];
+    if (m[1]) { const a = compileFn(`${m[1]}.`, { sourceName }); if (!ok(a) || a.effects.length !== 1 || a.requirements.length) return null; pre = a.effects; }
+    return done([...pre, { kind: 'no-max-hand-size' }, { kind: 'emblem', text: 'You have no maximum hand size.' }]);
+  }
+  // --- Wrenn and Seven: the Treefolk whose size is the number of lands ("This token's power and toughness are each equal to …" is read as the older "creature's" wording)
+  if ((m = s.match(/^(create an? (?:white |blue |black |red |green )[A-Z][a-z]+ creature token with [a-z, ]+) and "this token'?s power and toughness are each equal to (the number of [a-z ]+ you control)\."$/i))) {
+    const a = compileFn(m[1].replace(/^create an? /i, 'Create a 0/0 ') + ` and "This creature's power and toughness are each equal to ${m[2]}."`, { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'create-token' || a.requirements.length) return null;
+    return done(a.effects);
+  }
+  // --- Toph, Hardheaded Teacher: "Earthbend 1. If that spell is a Lesson, put an additional +1/+1 counter on that land." ("that spell" is the spell that was cast, "that land" the earthbent one)
+  if ((m = s.match(/^(earthbend 1)\. (if that spell is an? ([A-Z][a-z]+)), put an additional \+1\/\+1 counter on that land\.?$/i))) {
+    const a = compileFn(`${m[1]}.`, { sourceName }), c = compileFn(`${m[2]}, draw a card.`, { sourceName });
+    const cond = c?.effects?.[0];
+    if (!ok(a) || a.effects.map(e => e.kind).join() !== 'animate,counter,earthbend-mark' || a.requirements.length !== 1 || !ok(c) || cond.kind !== 'condition' || cond.test !== 'b113-ref-is' || c.effects.length !== 2) return null;
+    return done([...a.effects, { ...cond, bind: 'eventCard', skip: 1 }, { kind: 'counter', bind: a.requirements[0].bind, counter: '+1/+1', amount: 1 }], a.requirements);
+  }
   // --- Sovereign Okinec Ahau
   if (sl === "for each creature you control with power greater than that creature's base power, put a number of +1/+1 counters on that creature equal to the difference." || sl === "for each creature you control with power greater than that creature's base power, put a number of +1/+1 counters on that creature equal to the difference")
     return done([{ kind: 'b150B-okinec' }]);
@@ -143,6 +183,28 @@ export function applyB150B(game, controllerId, effect, bindings, notes, emit, ap
       // "Return that creature to your hand at the beginning of the next end step": only the creature just put onto the battlefield (nothing if none was).
       if (bindings.__notDone || !bindings.lastMoved?.length) return true;
       applyFx([{ kind: 'delay', when: { event: 'end-step', whose: 'any', sameTurn: true }, effects: [{ kind: 'bounce-ids', ids: [...bindings.lastMoved] }], requirements: [] }]);
+      return true;
+    }
+    case 'b150B-shuffle-self-in': {
+      // "Shuffle this card into your library from your graveyard" (it was discarded as a cost): only if it is still there.
+      const hit = locateCardInGame(game, bindings.sourceId);
+      if (!hit || hit.zone !== 'graveyard') { notes.push('The card is no longer in the graveyard.'); return true; }
+      moveCard(game, hit.card.instanceId, 'library', { controllerId: hit.card.ownerId || controllerId, position: 'top', onEvent: emit });
+      const owner = (game.players || []).find(p => (p.deck?.remainingLibrary || []).some(c => c.instanceId === hit.card.instanceId));
+      if (owner) H.shuffle(owner.deck.remainingLibrary);
+      notes.push(`${definitionFor(game, hit.card)?.name || 'The card'} is shuffled into its owner's library.`);
+      return true;
+    }
+    case 'b150B-gain-decayed': {
+      // The cards the previous linked move put onto the battlefield keep decayed (can't block; sacrificed at end of combat after attacking).
+      let n = 0;
+      for (const id of bindings.lastLinkedMoved || []) {
+        const hit = locateCardInGame(game, id);
+        if (!hit || hit.zone !== 'battlefield') continue;
+        hit.card.temporaryGrants = [...(hit.card.temporaryGrants || []), { text: 'Decayed', until: 'permanent', turn: game.turnNumber }];
+        hit.card.grantedText = [...(hit.card.grantedText || []), 'Decayed']; n++;
+      }
+      notes.push(`${n} creature${n === 1 ? '' : 's'} gain decayed.`);
       return true;
     }
     case 'b150B-okinec': {
