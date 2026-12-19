@@ -62,14 +62,29 @@ import { wholeB137A, applyB137A, conditionHoldsB137A } from './effects-b137A.js'
 import { wholeB138A, applyB138A, conditionHoldsB138A } from './effects-b138A.js';   // b138A
 import { wholeB139A, applyB139A, conditionHoldsB139A } from './effects-b139A.js';   // b139A
 import { wholeB141C, applyB141C, conditionHoldsB141C } from './effects-b141C.js';   // b141C
+import { wholeB142B, applyB142B } from './effects-b142B.js';   // b142B
+import { wholeB143A, applyB143A } from './effects-b143A.js';   // b143A
+import { wholeB144A, applyB144A } from './effects-b144A.js';   // b144A
+import { wholeB143B, applyB143B, conditionHoldsB143B } from './effects-b143B.js';   // b143B
+import { wholeB144B, applyB144B, condB144B } from './effects-b144B.js';   // b144B
+import { wholeB145B, applyB145B, condB145B } from './effects-b145B.js';   // b145B
+import { wholeB142C, applyB142C, conditionHoldsB142C } from './effects-b142C.js';   // b142C
+import { wholeB143C, applyB143C, conditionHoldsB143C } from './effects-b143C.js';   // b143C
+import { wholeB144C, applyB144C } from './effects-b144C.js';   // b144C
+import { wholeB145C, applyB145C } from './effects-b145C.js';   // b145C
+import { wholeB146C, applyB146C, condB146C } from './effects-b146C.js';   // b146C
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
+import { wholeB142A, applyB142A, rewriteB142A, parseConditionB142A, conditionHoldsB142A, amountB142A } from './effects-b142A.js';   // b142A
 import { wholeB139B, applyB139B } from './effects-b139B.js';   // b139B
 import { wholeB140B, applyB140B, conditionHoldsB140B } from './effects-b140B.js';   // b140B
 import { wholeB141B, applyB141B } from './effects-b141B.js';   // b141B
 import { QUICK_B135A, compileB135A, wholeB135A, applyB135A, amountB135A, conditionHoldsB135A } from './effects-b135A.js';   // b135A
 import { QUICK_B135B, compileB135B, wholeB135B, applyB135B, conditionHoldsB135B } from './effects-b135B.js';   // b135B
 import { QUICK_B134A, compileB134A, wholeB134A, applyB134A, amountB134A, conditionHoldsB134A } from './effects-b134A.js';   // b134A
+import { QUICK_B146B, compileB146B, wholeB146B, applyB146B } from './effects-b146B.js';   // b146B
+import { QUICK_B145A, compileB145A, applyB145A, compileSeqB145A, conditionHoldsB145A } from './effects-b145A.js';   // b145A
+import { stripGraveyardReturnB146A, QUICK_B146A, compileB146A, applyB146A, compileSeqB146A } from './effects-b146A.js';   // b146A
 import { QUICK_B133C, compileB133C, wholeB133C, applyB133C, exceptHitB133C, conditionHoldsB133C } from './effects-b133C.js';   // b133C
 import { QUICK_B131C, compileB131C, rewriteB131C, wholeB131C, parseConditionB131C, conditionHoldsB131C, applyB131C } from './effects-b131C.js';   // b131C
 import { QUICK_B130C, compileB130C, compileSeqB130C, applyB130C, amountB130C } from './effects-b130C.js';   // b130C
@@ -277,6 +292,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
   const wasTapped = !!hit.card.tapped;
   const [card] = hit.array.splice(hit.index, 1);
   if (from === 'battlefield' && card.castX !== undefined) delete card.castX;
+  if (from === 'battlefield' && card.castModeB143C !== undefined) delete card.castModeB143C;   // b143C: so is how it was cast
   // b130C: the X it was cast with is forgotten when it leaves
   if (from === 'battlefield' && card.manaSpentCount !== undefined) delete card.manaSpentCount;   // b131A: so is the mana spent to cast it
   const definition = definitionFor(game, card);
@@ -434,6 +450,9 @@ export function cardMatchesFilter(game, card, filter) {
       if (c.startsWith('type:')) return type.includes(c.slice(5));
       if (c.startsWith('non:')) return !type.includes(c.slice(4));
       if (c === 'nontoken') return !card.token;
+      if (c.startsWith('b144b-')) return condB144B(game, card, d, c);   // b144B: monocolored
+      if (c.startsWith('b145b-')) return condB145B(game, card, d, c);   // b145B: colorless
+      if (c.startsWith('b146c-')) return condB146C(game, card, d, c);   // b146C: colored permanent
       if (c === 'token') return !!card.token;   // b129A: "a creature token of their choice" (Sheoldred's Edict)
       if (c === 'counters') return Object.values(card.counters || {}).some(n => Number(n) > 0);
       if (c === 'nocounters') return !Object.values(card.counters || {}).some(n => Number(n) > 0);
@@ -486,6 +505,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
     return amount;
   if (amount == null)
     return 0;
+  if (typeof amount.kind === 'string' && amount.kind.startsWith('b142A-')) return amountB142A(game, controllerId, amount);   // b142A
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b138B-')) return amountB138B(game, controllerId, amount, bindings);   // b138B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b136B-')) return amountB136B(game, controllerId, amount, bindings);   // b136B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b118B-')) return amountB118B(game, controllerId, amount, bindings);   // b118B
@@ -976,6 +996,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       continue;
     }
     if (effect.kind === 'unless-pays') {
+      if (effect.b145Bdo) { if (!bindings.unlessPaid) { bindings.skipEffects = effect.skip || 0; notes.push('Nothing was paid.'); } else notes.push('It was paid for.'); continue; }   // b145B: "may pay … if they do" (Unifying Theory): the effect follows only when paid
       // Kept on the bindings: the stack resolves its effects one call at a time.
       if (bindings.unlessPaid) { notes.push(`${game.players.find(p => p.playerId === bindings[effect.payerBind])?.displayName || 'The player'} paid ${effect.cost}.`); bindings.skipEffects = effect.skip || 0; }
       continue;
@@ -1078,8 +1099,12 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b136B-') && applyB136B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b136B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b135C-') && applyB135C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b135C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b134C-') && applyB134C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b134C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b142A-') && applyB142A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b142A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b141A-') && applyB141A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b141A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b140A-') && applyB140A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b140A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b143C-') && applyB143C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b143C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b144C-') && applyB144C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b144C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b142C-') && applyB142C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b142C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b141C-') && applyB141C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b141C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b139A-') && applyB139A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b139A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b138A-') && applyB138A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b138A
@@ -1098,6 +1123,17 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b131B-') && applyB131B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, extra) => applyEffectsUnsafe(game, controllerId, fx, extra ? Object.assign(bindings, extra) : bindings))) continue;   // b131B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b132B-') && applyB132B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, extra) => applyEffectsUnsafe(game, controllerId, fx, extra ? Object.assign(bindings, extra) : bindings))) continue;   // b132B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b133B-') && applyB133B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b133B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b144A-') && applyB144A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b144A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b143A-') && applyB143A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, pid) => applyEffectsUnsafe(game, pid || controllerId, fx, bindings))) continue;   // b143A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b145B-') && applyB145B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b145B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b144B-') && applyB144B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b144B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b143B-') && applyB143B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b143B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b142B-') && applyB142B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b142B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b146B-') && applyB146B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b146B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b145A-') && applyB145A(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b145A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b146A-') && applyB146A(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b146A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b145C-') && applyB145C(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b145C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b146C-') && applyB146C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, pid) => applyEffectsUnsafe(game, pid || controllerId, fx, bindings))) continue;   // b146C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -1477,6 +1513,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         if (!hit || hit.zone !== 'battlefield') continue;
         const dealt = preventDamage(game, id, damageAmount(game, { sourceControllerId: controllerId, colors: sourceColors(game, bindings), targetControllerId: hit.card.controllerId }, amount), dmgSrc);
         markDamage(game, hit.card, dealt);
+        if (effect.noRegenDealt && dealt) hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'cant-regenerate', expires: 'cleanup' }];   // b142B: Flamebreak
         if (effect.exileIfDies) hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'exile-if-dies', expires: 'cleanup' }];
         if (dealt) emit(bindings, { type: 'damage-permanent', targetId: id, amount: dealt, sourceId: dmgSrc || null, controllerId });
       }
@@ -1529,7 +1566,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const a = locateCardInGame(game, aId), b = locateCardInGame(game, bId);
       if (!a || !b || a.zone !== 'battlefield' || b.zone !== 'battlefield')
         throw new Error('Both creatures must still be on the battlefield to fight.');
-      const ad = definitionFor(game, a.card), bd = definitionFor(game, b.card), ap = effectivePower(a.card, ad, game), bp = effectivePower(b.card, bd, game), toA = preventDamage(game, aId, bp, bId), toB = preventDamage(game, bId, ap, aId);
+      const ad = definitionFor(game, a.card), bd = definitionFor(game, b.card), ap = effect.useToughness ? effectiveToughness(a.card, ad, game) : effectivePower(a.card, ad, game), bp = effect.useToughness ? effectiveToughness(b.card, bd, game) : effectivePower(b.card, bd, game),   /* b142B: Grim Contest */ toA = preventDamage(game, aId, bp, bId), toB = preventDamage(game, bId, ap, aId);
       a.card.damageMarked = Number(a.card.damageMarked || 0) + toA;
       b.card.damageMarked = Number(b.card.damageMarked || 0) + toB;
       // Each creature dealt its damage as a source: the damage tallies (Rith, Impact Resonance, Blazing Effigy) see both.
@@ -2236,13 +2273,13 @@ export function parseCondition(text) {
   if ((m = t.match(/^you have exactly (\w+) cards in (?:your )?hand$/i))) return { test: 'hand-exact', n: counts[m[1].toLowerCase()] ?? numberFromText(m[1]) ?? Number(m[1]) };
   if ((m = t.match(/^you gained (?:life|(\w+) or more life) this turn$/i))) return { test: 'gained-life', min: m[1] ? (counts[m[1].toLowerCase()] ?? Number(m[1])) : 1 };
   if ((m = t.match(/^(an opponent|that player) controls more (creatures|lands|artifacts|enchantments) than you$/i))) return { test: 'more-than-you', who: /that/i.test(m[1]) ? 'event' : 'any', filter: m[2].replace(/s$/, '').toLowerCase() };
-  return parseConditionB138B(t) || parseConditionB137B(t) || parseConditionB136C(t) || parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t) || parseConditionB126C(t) || parseConditionB129A(t) || parseConditionB129B(t) || parseConditionB129C(t) || parseConditionB130A(t) || parseConditionB130B(t) || parseConditionB131A(t) || parseConditionB131C(t) || parseConditionB132B(t) || parseConditionB135C(t);   // b135C; b132B; b131A; b131C; b116C; b126C; b129A; b129B; b129C; b130A; b130B
+  return parseConditionB142A(t) || parseConditionB138B(t) || parseConditionB137B(t) || parseConditionB136C(t) || parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t) || parseConditionB126C(t) || parseConditionB129A(t) || parseConditionB129B(t) || parseConditionB129C(t) || parseConditionB130A(t) || parseConditionB130B(t) || parseConditionB131A(t) || parseConditionB131C(t) || parseConditionB132B(t) || parseConditionB135C(t);   // b135C; b132B; b131A; b131C; b116C; b126C; b129A; b129B; b129C; b130A; b130B
 }
 /** An intervening "if" (CR 603.4): a trigger whose whole effect is one condition on the game state checks it when it would go on the stack; true when it must be dropped. */
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
 export function interveningIfFails(game, controllerId, effects, bindings) {
   const fx = (effects || []).filter(e => e.kind !== 'set-x'), first = fx[0];
-  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A|137B|140B)-/.test(first.test || '')))) return false;
+  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A|137B|140B|143C)-/.test(first.test || '')))) return false;
   const holds = conditionHolds(game, controllerId, first, bindings);
   return first.negate ? !!holds : !holds;
 }
@@ -2353,6 +2390,14 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b134C !== undefined) return b134C;
   const b140B = conditionHoldsB140B(game, controllerId, effect, bindings);   // b140B
   if (b140B !== undefined) return b140B;
+  const b143B = conditionHoldsB143B(game, controllerId, effect, bindings);   // b143B
+  if (b143B !== undefined) return b143B;
+  const b142A = conditionHoldsB142A(game, controllerId, effect);   // b142A
+  if (b142A !== undefined) return b142A;
+  const b143C = conditionHoldsB143C(game, controllerId, effect, bindings);   // b143C
+  if (b143C !== undefined) return b143C;
+  const b142C = conditionHoldsB142C(game, controllerId, effect, bindings);   // b142C
+  if (b142C !== undefined) return b142C;
   const b141C = conditionHoldsB141C(game, controllerId, effect, bindings);   // b141C
   if (b141C !== undefined) return b141C;
   const b139A = conditionHoldsB139A(game, controllerId, effect, bindings);   // b139A
@@ -2367,6 +2412,7 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b135 !== undefined) return b135;
   const b134 = conditionHoldsB134A(game, controllerId, effect, bindings);   // b134A
   if (b134 !== undefined) return b134;
+  if (effect.test === 'b145A-power-less') return conditionHoldsB145A(game, controllerId, effect, bindings);   // b145A
   const b133C = conditionHoldsB133C(game, controllerId, effect, bindings);   // b133C
   if (b133C !== undefined) return b133C;
   const b119B = conditionHoldsB119B(game, controllerId, effect, bindings);   // b119B
@@ -2648,6 +2694,9 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const xA9 = QUICK_B129A.test(c) ? compileB129A(c, requirements.length, sourceName, compileEffectText) : null; if (xA9) { effects.push(...xA9.effects); requirements.push(...xA9.requirements); return { effects, requirements, unsupported }; } }   // b129A
   { const x30 = QUICK_B130A.test(c) ? compileB130A(c, requirements.length, sourceName, compileEffectText) : null; if (x30) { effects.push(...x30.effects); requirements.push(...x30.requirements); return { effects, requirements, unsupported }; } }   // b130A
   { const xA8 = QUICK_B128A.test(c) ? compileB128A(c, requirements.length, sourceName, compileEffectText) : null; if (xA8) { effects.push(...xA8.effects); requirements.push(...xA8.requirements); return { effects, requirements, unsupported }; } }   // b128A
+  { const x46 = QUICK_B146B.test(c.replace(/\.$/, '')) ? compileB146B(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x46) { effects.push(...x46.effects); requirements.push(...x46.requirements); return { effects, requirements, unsupported }; } }   // b146B
+  { const x45 = QUICK_B145A.test(c.replace(/\.$/, '')) ? compileB145A(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x45) { effects.push(...x45.effects); requirements.push(...x45.requirements); return { effects, requirements, unsupported }; } }   // b145A
+  { const x46 = QUICK_B146A.test(c.replace(/\.$/, '')) ? compileB146A(c, requirements.length, sourceName, (t, o) => compileEffectText(t, o)) : null; if (x46) { effects.push(...x46.effects); requirements.push(...x46.requirements); return { effects, requirements, unsupported }; } }   // b146A
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   { const n30 = QUICK_NUM_B130B.test(c) ? compileNumB130B(c, requirements.length) : null; if (n30) { effects.push(...n30.effects); requirements.push(...n30.requirements); return { effects, requirements, unsupported }; } }   // b130B: Expel the Interlopers
   { const x30 = QUICK_B130B.test(c) ? compileB130B(c) : null; if (x30) { effects.push(...x30.effects); requirements.push(...x30.requirements); return { effects, requirements, unsupported }; } }   // b130B
@@ -3863,6 +3912,17 @@ const THAT_MANY_SETTERS_B115 = new Set(['discard-hand', 'b101-discard-chosen', '
 const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
+  { const w46 = typeof text === 'string' ? wholeB146B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w46) return w46; }   // b146B
+  { const w45 = typeof text === 'string' ? wholeB145C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w45) return w45; }   // b145C
+  { const w46 = typeof text === 'string' ? wholeB146C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w46) return w46; }   // b146C
+  { const w44 = typeof text === 'string' ? wholeB144A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w44) return w44; }   // b144A
+  { const w43 = typeof text === 'string' ? wholeB143A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w43) return w43; }   // b143A
+  { const w45 = typeof text === 'string' ? wholeB145B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w45) return w45; }   // b145B
+  { const w44 = typeof text === 'string' ? wholeB144B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w44) return w44; }   // b144B
+  { const w43 = typeof text === 'string' ? wholeB143B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w43) return w43; }   // b143B
+  { const w44 = typeof text === 'string' ? wholeB144C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w44) return w44; }   // b144C
+  { const w43 = typeof text === 'string' ? wholeB143C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w43) return w43; }   // b143C
+  { const w42 = typeof text === 'string' ? wholeB142B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w42) return w42; }   // b142B
   { const w41 = typeof text === 'string' ? wholeB141B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w41) return w41; }   // b141B
   { const w40 = typeof text === 'string' ? wholeB140B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w40) return w40; }   // b140B
   { const w39 = typeof text === 'string' ? wholeB139B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w39) return w39; }   // b139B
@@ -3882,8 +3942,10 @@ export function compileEffectText(text, opts = {}) {
   { const w36 = typeof text === 'string' ? wholeB136C(text, (t, o) => compileEffectText(t, o), opts) : null; if (w36) return w36; }   // b136C
   { const w35 = typeof text === 'string' ? wholeB135C(text, (t, o) => compileEffectText(t, o), opts) : null; if (w35) return w35; }   // b135C
   { const r34 = typeof text === 'string' ? rewriteB134C(text) : text; if (r34 !== text) return compileEffectText(r34, opts); const w34 = typeof text === 'string' ? wholeB134C(text, (t, o) => compileEffectText(t, o)) : null; if (w34) return w34; }   // b134C
+  { const r42 = typeof text === 'string' ? rewriteB142A(text) : text; if (r42 !== text) return compileEffectText(r42, opts); const w42 = typeof text === 'string' ? wholeB142A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w42) return w42; }   // b142A
   { const w41 = typeof text === 'string' ? wholeB141A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w41) return w41; }   // b141A
   { const w40 = typeof text === 'string' ? wholeB140A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w40) return w40; }   // b140A
+  { const w42 = typeof text === 'string' ? wholeB142C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w42) return w42; }   // b142C
   { const w41 = typeof text === 'string' ? wholeB141C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w41) return w41; }   // b141C
   { const w39 = typeof text === 'string' ? wholeB139A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w39) return w39; }   // b139A
   { const w38 = typeof text === 'string' ? wholeB138A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w38) return w38; }   // b138A
@@ -4036,6 +4098,22 @@ export function compileEffectText(text, opts = {}) {
       || (/\btarget\b/i.test(String(text)) && /\bcounters on (?:it|that creature)\b/i.test(String(text)) && !/\b(?:this|that) (?:creature|permanent) (?:you control )?(?:deals|gets|has)\b/i.test(String(text)) && !/\bdeals? damage equal to the number of [^.]*counters on it\b/i.test(String(text))
         && JSON.stringify(hit.effects || []).includes('"kind":"b101-source-counters"') && /"it":true|"that":true/.test(JSON.stringify(hit.effects || [])) && (hit.requirements || []).some(r => r.kind === 'target'))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batches 32-36 review: "exile all cards from your hand face down. If you do, put all OTHER cards you own exiled with this artifact into
+    // your hand" (Moonring Mirror) returned the cards it had just exiled too: by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && /\ball other cards you own exiled with\b/i.test(String(text)))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 34 review: "deals 4 damage to target creature and 2 damage to that creature's controller" (Chandra's Outrage, Lunge, Forge Devil,
+    // Radiating Lightning and ~30 more) kept the second damage inside the target's scope and dropped it. Read it as two sentences
+    // ("… deals 4 damage to target creature. … deals 2 damage to that creature's controller."); anything else stays by hand.
+    // ("target creature that dealt damage to you this turn" is a real scope: Spear of Heliod.)
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => /\band (?:\d+|x|that much) damage to\b|\bunless\b.*\bdamage to\b/i.test(String(r.scope || '')))) {
+      const src = String(text);
+      const rw = src.replace(/(^|\.\s+|\n)([^.\n]*?) deals (\d+|X) damage to (target [^.,\n]*?) and (\d+|X) damage to (that creature's controller|its controller|that permanent's controller|you|target [^.,\n]+)\./i,
+        (all, pre, subj, a, t1, b, t2) => `${pre}${subj} deals ${a} damage to ${t1}. ${subj} deals ${b} damage to ${/^(?:its|that permanent's) controller$/i.test(t2) ? "that creature's controller" : t2}.`);
+      const r2 = rw !== src ? compileEffectText(rw, opts) : null;
+      hit = r2 && r2.supported && (r2.effects || []).filter(e => e.kind === 'damage').length >= 2 && (r2.requirements || []).some(r => r.kind === 'target' && r.bind === 'target0')
+        && !(r2.requirements || []).some(r => /\bdamage to\b|\band\b|\bthat (?:player|planeswalker)\b/i.test(String(r.scope || ''))) ? r2 : { ...hit, supported: false, effects: [], requirements: [], unsupported: [src] };
+    }
     // batch 31 review: "Destroy target blocking creature at end of combat" (Silent Assassin) destroyed at once, with "at end of combat" left
     // in the target's scope: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => /\bat end of combat\b/i.test(String(r.scope || ''))))
@@ -4246,7 +4324,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
   { const w7 = compileWholeB117B(cleanOracle(text), sourceName) || compileWholeHandDiffB117B(cleanOracle(text)); if (w7) return { effects: w7.effects, requirements: w7.requirements, unsupported: [], supported: true }; }   // b117B: two sentences that need each other
   { const w21 = compileWholeB121C(cleanOracle(text)); if (w21) return { effects: w21.effects, requirements: [], unsupported: [], supported: true }; }   // b121C: the Hidden enchantments ("it" is this permanent)
   { const whole = compileWholeB116C(cleanOracle(text), t => compileEffectText(t, { sourceName })); if (whole) return { effects: whole.effects, requirements: [], unsupported: [], supported: true }; }   // b116C: whole texts only ("its owner" needs the event's creature)
-  const raw = rewriteB128A(rewriteB125B(rewriteTextB117B(cleanOracle(text))));   // b128A: ", then reveal cards …" is its own sentence;   // b117B: "Scry N, then reveal the top card"
+  const raw = stripGraveyardReturnB146A(rewriteB128A(rewriteB125B(rewriteTextB117B(cleanOracle(text)))));   // b146A: Hammer of Bogardan;   // b128A: ", then reveal cards …" is its own sentence;   // b117B: "Scry N, then reveal the top card"
   // Build 79: wordings that are two sentences in one ("you get {E}{E}, then you may pay eight {E}." — Lightning Runner).
   const raw2 = raw.replace(/, then (you may pay [^.]+\.)/gi, '. Then $1').replace(/, and after this phase, there is an additional combat phase\./gi, '. After this phase, there is an additional combat phase.');
   const clauses = splitSentences(raw2).map(c => c.replace(/^Then if /, 'If ').replace(/^If you pay,/i, 'If you do,')).map(equalToAsX).map((c, k, all) => (/^Sacrifice the creature at the beginning of the next end step\.?$/i.test(c) && /\bonto the battlefield\b/i.test(`${all[k - 2] || ''} ${all[k - 1] || ''}`) ? 'Sacrifice that creature at the beginning of the next end step.' : c));   // b120B: Sneak Attack ("the creature" is the one just put onto the battlefield)
@@ -4263,6 +4341,8 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
     if (skipNextClause) { skipNextClause = false; continue; }
     if (skipMore > 0) { skipMore--; continue; }
     // Several sentences that are one instruction ("Look at the top four cards … Put the rest …").
+    { const s45 = compileSeqB145A(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s45) { parts.push(s45.part); skipMore = s45.consumed - 1; continue; } }   // b145A: Desert's Due
+    { const s46 = compileSeqB146A(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s46) { parts.push(s46.part); skipMore = s46.consumed - 1; continue; } }   // b146A: Withering Gaze, Game Preserve, Rumbling Ruin
     { const s33 = compileSeqB133B(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s33) { parts.push(s33.part); skipMore = s33.consumed - 1; continue; } }   // b133B: Furnace Reins, Fell Beast, Release to Memory, Benefactor's Draught, Shredder's Technique, Sapling of Colfenor
     { const s32 = compileSeqB132A(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s32) { if (s32.part.effects.length || s32.part.requirements.length) parts.push(s32.part); skipMore = s32.consumed - 1; continue; } }   // b132A: See the Truth, Day of Black Sun, Storm of Souls, Shelinda, Elven Farsight
     { const s33 = compileSeqB133A(clauses, clauseIndex, parts, sourceName, (t, o) => compileEffectText(t, o)); if (s33) { parts.push(s33.part); skipMore = s33.consumed - 1; continue; } }   // b133A: Assemble the Entmoot, Intellectual Offering, Carnage

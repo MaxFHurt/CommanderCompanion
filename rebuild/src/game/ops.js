@@ -925,6 +925,7 @@ function runActivate(game, op, ask) {
     if (rows.length) {
       const id = ask('cost:exile-hand', () => ({ ...base, private: true, kind: 'choose-one', title: `${def.name} — pay cost`, prompt: `Choose a ${words ? `${words} ` : ''}card in your hand to exile.`, options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId })) }));
       costExileIds.push(id); bindings.lastMoved = [id];
+      { const gone = rows.find(c => c.instanceId === id); if (gone) bindings.costExiledTypeLine = defOf(game, gone)?.typeLine || ''; }   // b144A: Holistic Wisdom "shares a card type with the card exiled as a cost"
     }
   }
   // Forage: "exile three cards from your graveyard or sacrifice a Food" (the player chooses which, and which cards).
@@ -1510,7 +1511,7 @@ function runResolve(game, op, ask) {
     }
     const plan = planMana(playerManaAvailability(payer, game), cost, 0, { lifeAvailable: 0 });
     const pay = cost === '{0}' ? 'pay' : ask('unless-pays', () => ({ playerId: payer.playerId, cancellable: false, kind: 'choose-one', source: name, title: `${name} — pay ${cost}?`,
-      prompt: `${top.text || name}\n\nPay ${cost} to stop it?`,
+      prompt: `${top.text || name}\n\n${unless.b145Bdo ? `Pay ${cost} to ${unless.b145Bdo === 'draw' ? 'draw a card' : 'draw a card at the next end step'}?` : `Pay ${cost} to stop it?`}`,   // b145B: Unifying Theory / Horn of Plenty
       options: [{ id: 'pay', label: `Pay ${cost}`, disabled: !plan.ok }, { id: 'no', label: 'Don\u2019t pay' }] }));
     if (pay === 'pay' && plan.ok) {
       if (cost !== '{0}') commit(game, { type: 'pay-mana', playerId: payer.playerId, payment: plan.chosen, label: `${payer.displayName} pays ${cost}.` });
@@ -1664,6 +1665,7 @@ function runResolve(game, op, ask) {
     const notFromHand = /counters? on it if you didn'?t cast it from your hand/i.test(text) && top.fromZone === 'hand';
     const counters = /for each time it was kicked/i.test(text) || notFromHand ? null : entersWithCountersSpec(cardDef);
     if (top.manaSpentCount != null) card.manaSpentCount = Number(top.manaSpentCount) || 0;   // b131A: "earthbend X, where X is the amount of mana spent to cast her" (Toph) reads it when it enters
+    card.castModeB143C = top.castMode || 'normal';   // b143C: "if its spectacle cost was paid" (Rafter Demon, Rix Maadi Reveler) reads how it was cast as it enters
     if (top.effectBindings?.X !== undefined && top.effectBindings?.X !== null) card.castX = Number(top.effectBindings.X) || 0;   // b130C: "create half X Food tokens" (The Goose Mother) reads the X it was cast with
     if (counters) {
       const amount = counters.amount === 'X' ? Number(top.effectBindings?.X || 0) : Number(counters.amount || 0);

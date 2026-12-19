@@ -147,7 +147,7 @@ section('Through the Forest Gate: look at twenty, any number of lands tapped, sh
 section('Scale Up: "becomes a green Wurm with base power and toughness 6/4" (and the overloaded "each" form)');
 {
   const r = comp('Until end of turn, target creature you control becomes a green Wurm with base power and toughness 6/4.');
-  check('target form keeps "you control"', r.supported && r.requirements[0].scope === 'target creature you control' && r.effects[0].replaceSubtypes, JSON.stringify(r));
+  check('target form keeps "you control"', r.supported && r.requirements[0].scope === 'target creature you control' && (r.effects[0].replaceSubtypes || r.effects[0].kind === 'b143B-becomes' /* batch 33: creature types replaced there */), JSON.stringify(r));
   const t = base(), mine = guy(t, 0, 'Bear', 'Creature — Bear', { p: 2, t: 2 }), other = guy(t, 0, 'Cub', 'Creature — Bear', { p: 1, t: 1 }), theirs = guy(t, 1, 'Foe', 'Creature — Bear', { p: 2, t: 2 });
   applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: mine.instanceId });
   check('target becomes 6/4 Wurm', pw(t, mine) === 6 && /Wurm/.test(definitionFor(t.game, mine).typeLine) && !/Bear/.test(definitionFor(t.game, mine).typeLine) && pw(t, other) === 1);

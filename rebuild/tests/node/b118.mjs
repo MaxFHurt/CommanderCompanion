@@ -481,4 +481,39 @@ section('batch 31 review: "double the number of +1/+1 counters on it" in a trigg
   check('…with no event card, the source doubles (2 -> 4)', me.counters['+1/+1'] === 4, JSON.stringify(me.counters));
 }
 
+section('batch 33 review: "differently named lands" counts distinct names');
+{
+  const t = base(), me = t.P(0);
+  me.deck.battlefield = me.deck.battlefield.filter(c => !/\bLand\b/.test(definitionFor(t.game, c)?.typeLine || ''));
+  mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest')); mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest')); mk(t, 0, 'battlefield', SC('Island', 'Basic Land — Island'));
+  const life = me.life;
+  applyEffects(t.game, me.playerId, comp('You gain life equal to the number of differently named lands you control.').effects, { sourceId: null });
+  check('Christine Chapel: Forest, Forest, Island = 2 life', me.life - life === 2, String(me.life - life));
+}
+
+section('batch 34 review: a second damage clause inside a target scope goes to by hand');
+{
+  check('Radiating Lightning: by hand', !compileEffectText('Radiating Lightning deals 3 damage to target player and 1 damage to each creature that player controls.', { sourceName: 'Radiating Lightning' }).supported);
+  check('Lightning Bolt: still automatic', compileEffectText('Lightning Bolt deals 3 damage to any target.', { sourceName: 'Lightning Bolt' }).supported);
+}
+
+section('batch 34 review: "N damage to target A and M damage to B" reads both damages');
+{
+  const r = compileEffectText("Chandra's Outrage deals 4 damage to target creature and 2 damage to that creature's controller.", { sourceName: "Chandra's Outrage" });
+  const t = base(), foe = bear(t, 1, 'Foe'); foe.damageMarked = 0;
+  const life = t.P(1).life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: foe.instanceId });
+  check("Chandra's Outrage: the creature dies and its controller takes 2", !t.P(1).deck.battlefield.some(c => c.instanceId === foe.instanceId) && t.P(1).life === life - 2, String(life - t.P(1).life));
+  const l = compileEffectText('Lunge deals 2 damage to target creature and 2 damage to target player or planeswalker.', { sourceName: 'Lunge' });
+  check('Lunge: two targets, two damages', l.supported && l.requirements.filter(q => q.kind === 'target').length === 2 && l.effects.filter(e => e.kind === 'damage').length === 2);
+  check('Spear of Heliod scope ("that dealt damage to you this turn") stays automatic', compileEffectText('Destroy target creature that dealt damage to you this turn.', { sourceName: 'Spear of Heliod' }).supported);
+  check('Shocker ("he deals … and 2 damage to that creature\'s controller") stays by hand', !compileEffectText("he deals 2 damage to target creature and 2 damage to that creature's controller.", { sourceName: 'Shocker, Unshakable' }).supported);
+}
+
+section('batches 32-36 review');
+{
+  check('Moonring Mirror: the hand swap stays by hand', !compileEffectText('you may exile all cards from your hand face down. If you do, put all other cards you own exiled with this artifact into your hand.', { sourceName: 'Moonring Mirror' }).supported);
+  check('Once Upon a Time: the free first-spell cast is not a resolution effect', !compileEffectText("If this spell is the first spell you've cast this game, you may cast it without paying its mana cost.", { sourceName: 'Once Upon a Time' }).supported);
+}
+
 done();

@@ -97,3 +97,5 @@ Phase 14 batch 25 (18 Dec): seventh popularity batch, 82 new, none back. Agents'
 Phase 14 batch 24 (18 Dec): sixth popularity batch, 86 new, 6 older back ("target A and target B" read as one target: Decimate). Check the fxbase dump for requirement scopes containing " and target ".
 
 Phase 14 batch 31 (19 Dec): 53 new, 8 older back. Before a post-check guard goes in, list every automatic card it would hit and probe them: the first "counters on it after a target" guard also hit Shrine of Burning Rage, Heliophial, Aria of Flame and Goblin Razerunners (good reads of the source's counters).
+
+Phase 14 batches 32-36 (19 Dec): one audit for five batches (r39), 255 new, 20 older back, 17 older fixed. An agent note about one card ("deals 3 damage to target opponent and 1 damage to each creature") led to 34 older misreads: scan the fx dump for the same structure (here a target scope containing "and N damage to") whenever one turns up.

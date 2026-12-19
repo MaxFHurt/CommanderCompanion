@@ -1,3 +1,4 @@
+import { blockerFitsB146A } from './effects-b146A.js';   // b146A
 import { dueB128C } from './effects-b128C.js';   // b128C
 import { rewriteTriggerEffectB137C } from './effects-b137C.js';   // b137C
 import { rewriteTriggerEffectB138C } from './effects-b138C.js';   // b138C
@@ -10,6 +11,7 @@ import { b124cTriggerMatch, WORDING_B124C, PROBE_EVENTS_FAST_B124C, PROBE_VARIAN
 import { b123cTriggerMatch, PROBE_EVENTS_B123C, normalizeTriggerB123C } from './effects-b123C.js';   // b123C
 import { b122cTriggerMatch, noteB122C, PROBE_EVENTS_B122C, PROBE_VARIANTS_B122C, WORDING_B122C, PROBE_EVENTS_FAST_B122C } from './effects-b122C.js';   // b122C
 import { b121cTriggerMatch, noteB121C, stateTriggerSpecB121C, PROBE_EVENTS_B121C, PROBE_VARIANTS_B121C, WORDING_B121C, PROBE_EVENTS_FAST_B121C } from './effects-b121C.js';   // b121C
+import { noteB144A } from './effects-b144A.js';   // b144A
 import { b120cTriggerMatch, noteB120C, PROBE_VARIANTS_B120C, PROBE_EVENTS_B120C } from './effects-b120C.js';   // b120C
 import { b119cTriggerMatch, PROBE_VARIANTS_B119C, PROBE_EVENTS_B119C, sagaFinalTriggersB119C } from './effects-b119C.js';
 import { withOverlay } from './overlay.js';
@@ -363,6 +365,10 @@ function generalMatch(game, row, t, event) {
       m = t.match(/^At (?:the beginning of )?(?:(your|each|each player's|each opponent's|an opponent's|the|each other player's|that player's|enchanted player's|enchanted creature's controller's|equipped creature's controller's|chosen player's) )?(next )?(upkeep|draw step|precombat main phase|first main phase|combat on your turn|combat|end step|end of combat)\b/i);
       if (!m) return undefined;
       if (m[2]) return undefined;   // "your next upkeep": a delayed trigger, made by the spell itself
+      if (/^At the beginning of the end step of enchanted creature's controller\b/i.test(t)) {   // b145B: Lingering Death
+        const host = (game.players || []).flatMap(p => p.deck?.battlefield || []).find(c => c.instanceId === row.card.attachedTo);
+        return event.type === 'end-step' && !!host && event.playerId === host.controllerId;
+      }
       if (STEP_EVENTS[m[3].toLowerCase()] !== event.type) return false;
       const whose = String(m[1] || '').toLowerCase();
       if (whose === "enchanted player's") return event.playerId === row.card.attachedTo;
@@ -520,7 +526,7 @@ function triggerMatches(game, row, ability, event) {
     if (/\bblocks or becomes blocked\b/i.test(t) && self)
       return (row.card.instanceId === event.attackerId && onceB114) || (row.card.instanceId === event.blockerId && !event.extraBlock);
     if (/becomes blocked/i.test(t) && self)
-      return row.card.instanceId === event.attackerId && onceB114;
+      return row.card.instanceId === event.attackerId && onceB114 && blockerFitsB146A(game, t, event.blockerId);   // b146A: Catacomb Dragon "by a nonartifact, non-Dragon creature"
     if (/^(?:When|Whenever) (?:equipped|enchanted) creature becomes blocked\b/i.test(t))   // Trailblazer's Torch
       return !!row.card.attachedTo && row.card.attachedTo === event.attackerId && onceB114;
     if (/blocks/i.test(t) && self)
@@ -849,6 +855,7 @@ export function queueTriggers(game, event) {
   recordStat(game, event);
   tallyTurn(game, event);
   noteB120C(game, event);   // b120C: who damaged whom this turn (stamps 'dies' events)
+  noteB144A(game, event);   // b144A: which permanents dealt damage this turn (Restore the Peace)
   noteB121C(game, event);   // b121C: the owner of a spell cast
   noteB122C(game, event);   // b122C: the owner of a spell cast (Don Andres)
   noteB127C(game, event);   // b127C: Equipment on a dying creature (One with the Kami)

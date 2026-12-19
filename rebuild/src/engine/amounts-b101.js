@@ -52,6 +52,9 @@ function parseCountB101Core(phrase) {
   if (!p) return null;
   const e = { kind: 'b101-n', who: null, zone: 'battlefield', alts: [], adj: [] };
   let m;
+  // batch 33 review: "the number of differently named lands you control" (Strange new worlds, Christine Chapel, All-Fates Scroll) was read
+  // as lands of the subtype "differently" and counted 0: count distinct names.
+  if ((m = p.match(/^(.*?)differently named (.+)$/))) { const of = parseCountB101Core(m[1] + m[2]); return of && of.kind === 'b101-n' && !of.greatest ? { ...of, distinctNames: true } : null; }
   // Rith, the Awakener: "for each permanent of that color" (the color just chosen; effects.js keeps it as bindings.chosenColor).
   if (/^(?:the number of )?permanents? of (?:that|the chosen) color$/.test(p)) return { kind: 'b101-n', who: 'all', zone: 'battlefield', alts: [{ types: [], subs: [], permanent: true }], adj: [], chosenColor: true };
   // "for each creature sacrificed this way" after a cost that sacrificed them (rules.js writes "as a cost"; ops.js counts it).
@@ -111,6 +114,7 @@ function parseCountB101Core(phrase) {
   if (/^creatures? that died this turn$/.test(p)) return { kind: 'died-this-turn' };
   // This turn's tally (triggers.js tallyTurn).
   if ((m = p.match(/^(nontoken )?([a-z]+?)s? that died (under your control )?this turn$/)) && m[2] !== 'permanent') return { kind: 'b101-tally', what: 'died', nontoken: !!m[1], sub: m[2] === 'creature' ? null : singularB101(m[2]), mine: !!m[3] };
+  if ((m = p.match(/^(nontoken )?creatures? you controlled that died this turn$/))) return { kind: 'b101-tally', what: 'died', nontoken: !!m[1], sub: null, mine: true };   // b146A: Tobias, Doomed Conqueror
   if ((m = p.match(/^(nontoken )?creatures? (?:cards? )?put into your graveyard from the battlefield this turn$/))) return { kind: 'b101-tally', what: 'died', nontoken: !!m[1], sub: null, owned: true };
   if (/^cards? you'?ve drawn this turn$/.test(p)) return { kind: 'b101-tally', what: 'draws' };
   if (/^cards? you'?ve discarded this turn$/.test(p)) return { kind: 'b101-tally', what: 'discards' };
@@ -338,6 +342,7 @@ export function evalAmountB101(game, controllerId, expr, bindings, H) {
   switch (expr.kind) {
     case 'b101-n': {
       const cards = listCardsB101(game, controllerId, expr, bindings, H);
+      if (expr.distinctNames) return new Set(cards.map(c => String(H.definitionFor(game, c)?.name || c.name || c.instanceId))).size;
       if (!expr.greatest) return cards.length;
       const stat = c => { const d = H.definitionFor(game, c); return expr.greatest === 'power' ? Number(H.effectivePower(c, d, game) || 0) : expr.greatest === 'toughness' ? Number(H.effectiveToughness(c, d, game) || 0) : Number(d?.manaValue ?? d?.cmc ?? 0); };
       return cards.reduce((n, c) => Math.max(n, stat(c)), 0);

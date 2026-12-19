@@ -5,8 +5,10 @@
 // convoke (tap creatures) and delve (exile graveyard cards). Kicker, multikicker and buyback
 // are extra costs asked for after the way to cast is chosen.
 
+import { castLockB144B } from '../engine/effects-b144B.js';   // b144B
 import { costLessB138B } from '../engine/effects-b138B.js';   // b138B
 import { nextLessB135C } from '../engine/effects-b135C.js';   // b135C
+import { lessAllB142A } from '../engine/effects-b142A.js';   // b142A
 import { nextSpellLessB119A } from '../engine/effects-b119A.js';   // b119A
 import { altModesB126C } from '../engine/effects-b126C.js';   // b126C
 import { exilePlayPermission } from '../engine/effects-catalog.js';
@@ -119,6 +121,7 @@ export function costChanges(game, player, def, card) {
   { const n = costLessB123C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b123C: Raid / Morbid "This spell costs {N} less to cast if you attacked this turn / a creature died this turn"
   { const n = costMoreB123C(game, player, def); if (n) { delta += n; notes.push(`${n} more (chosen name)`); } }   // b123C: Curse of Silence
   { const n = nextLessB135C(player, def); if (n) { delta -= n; notes.push(`${n} less (next spell this turn)`); } }   // b135C: "The next instant or sorcery spell you cast this turn costs {N} less" (Kaza)
+  { const n = lessAllB142A(player, def); if (n) { delta -= n; notes.push(`${n} less (this turn)`); } }   // b142A: "Instant and sorcery spells you cast this turn cost {1} less to cast" (Spellbinding Soprano)
   { const n = nextSpellLessB119A(player); if (n) { delta -= n; notes.push(`${n} less (next spell this turn)`); } }   // b119A: "The next spell you cast this turn costs {1} less to cast" (Hardened Berserker)
   if ((m = own.match(/(?:^|\n)\s*Affinity for (\w+)/i))) {
     const n = countPhrase(game, player, `${m[1]} you control`);
@@ -414,8 +417,9 @@ export function castOptions(game, player, card, def, { commander = null } = {}) 
     if (mode.faceDown) result.reasons = result.reasons.filter(r => !/color identity/i.test(r));
     if (mode.sorceryOnly && !(game.activePlayerId === player.playerId && ['precombat-main', 'postcombat-main'].includes(game.phase) && !(game.stack || []).length)) { result.legal = false; result.reasons = ['A plotted card can be cast only as a sorcery.', ...(result.reasons || [])]; }
     // Silence, Ranger-Captain of Eos: "Your opponents can't cast (noncreature) spells this turn."
-    const lock = (game.castLocks || []).find(l => l.turn === game.turnNumber && l.playerIds.includes(player.playerId) && !(l.noncreature && /\bCreature\b/i.test(def?.typeLine || '')) && !(l.onlyInstantSorcery && !/\b(?:Instant|Sorcery)\b/i.test(def?.typeLine || '')));   // b138B: Abeyance
-    if (lock) { result.legal = false; result.reasons = [`${lock.source || 'An effect'} stops you casting ${lock.noncreature ? 'noncreature ' : ''}spells this turn.`, ...(result.reasons || [])]; }
+    { const why = castLockB144B(game, player, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b144B: Moonhold, Sphinx's Decree
+    const lock = (game.castLocks || []).find(l => l.turn === game.turnNumber && l.playerIds.includes(player.playerId) && !(l.noncreature && /\bCreature\b/i.test(def?.typeLine || '')) && !(l.onlyInstantSorcery && !/\b(?:Instant|Sorcery)\b/i.test(def?.typeLine || '')) && !(l.onlyCreature && !/\bCreature\b/i.test(def?.typeLine || '')));   // b138B: Abeyance   // b144C: Cease-Fire (creature spells only)
+    if (lock) { result.legal = false; result.reasons = [`${lock.source || 'An effect'} stops you casting ${lock.noncreature ? 'noncreature ' : lock.onlyCreature ? 'creature ' : ''}spells this turn.`, ...(result.reasons || [])]; }
     { const why = mode.faceDown ? null : castRestrictionB117C(game, player, card, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b117C: Threshold "You can't cast this spell unless …"
     const extra = mode.faceDown ? null : additionalCost(def);
     if (extra?.kind === 'sacrifice' && !(player.deck?.battlefield || []).some(c => extra.filters.some(f => String(defOf(game, c)?.typeLine || '').toLowerCase().includes(f)))) { result.legal = false; result.reasons = [...(result.reasons || []), `You need a ${extra.filters.join(' or ')} to sacrifice.`]; }
