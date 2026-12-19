@@ -71,6 +71,15 @@ export function wholeB141A(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'linked-permit' || r.requirements.length) return null;
     return r;
   }
+  // Korvold, Gleeful Glutton: X is counted when it resolves (the permanent types among the cards in your graveyard).
+  if ((m = s.match(/^put x \+1\/\+1 counters on (this creature|[A-Z][^,.]*?) and draw x cards, where x is the number of permanent types among cards in your graveyard\.?$/i))) {
+    const full = String(sourceName || ''), short = full.split(',')[0].trim();
+    if (!(/^this creature$/i.test(m[1]) || m[1] === full || m[1] === short)) return null;
+    const r = compileFn('Put X +1/+1 counters on this creature and draw X cards.', { sourceName });
+    const e = r?.effects || [];
+    if (!ok(r) || e.length !== 2 || e[0].kind !== 'counter' || e[0].bind !== 'sourceId' || e[0].amount !== 'X' || e[1].kind !== 'draw' || e[1].amount !== 'X' || r.requirements.length !== 1 || r.requirements[0].bind !== 'X') return null;
+    return { effects: [{ kind: 'b141A-set-x-types' }, ...e], requirements: [], unsupported: [], supported: true };
+  }
   // Frostweb Spider: the counter is put on it when combat ends (a delayed effect; it does nothing if the creature is gone).
   if ((m = s.match(/^put a \+1\/\+1 counter on (this creature|it) at end of combat\.?$/i)))
     return { effects: [{ kind: 'delay', when: { event: 'end-combat', whose: 'any' }, effects: [{ kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: 1, soft: true }], requirements: [] }], requirements: [], unsupported: [], supported: true };
@@ -124,6 +133,17 @@ export function applyB141A(game, controllerId, effect, bindings, notes, emit, ap
       if (!n) notes.push('No creature blocked or was blocked this turn.');
       return true;
     }
+    case 'b141A-set-x-types': {
+      const me = game.players.find(p => p.playerId === controllerId), seen = new Set();
+      for (const c of me?.deck?.graveyard || []) {
+        const d = definitionFor(game, c), faces = String(d?.typeLine || '').split(' // ');
+        for (const f of d?.layout === 'split' ? faces : faces.slice(0, 1))
+          for (const w of String(f).split('—')[0].split(/\s+/)) if (/^(?:Artifact|Battle|Creature|Enchantment|Land|Planeswalker)$/i.test(w)) seen.add(w.toLowerCase());
+      }
+      bindings.X = seen.size;
+      notes.push(`X is ${seen.size} (permanent types among cards in the graveyard).`);
+      return true;
+    }
     default: return false;
   }
 }
@@ -131,7 +151,8 @@ export function applyB141A(game, controllerId, effect, bindings, notes, emit, ap
 // Doomed Artisan: "Sculptures you control can't attack or block." A line of a permanent on the battlefield stops the creatures of that subtype its controller has.
 const CANT_TYPE_LINE = /^([A-Z][a-z]+)s you control can['’]t attack or block\.?$/;
 export function staticAutoB141A(line) {
-  return CANT_TYPE_LINE.test(String(line || '').trim().replace(/\s*\([^()]*\)/g, ''));
+  const t = String(line || '').trim().replace(/\s*\([^()]*\)/g, '');
+  return CANT_TYPE_LINE.test(t) || /^This spell costs \{\d+\} less to cast for each card type among permanents you['’]ve sacrificed this turn\.?$/i.test(t);   // (casting.js countPhrase)
 }
 export function cantAttackBlockB141A(game, card, definition, verb) {
   if (!game || !card) return null;

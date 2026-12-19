@@ -6,6 +6,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
 import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { costChanges } from '../../src/game/casting.js';
 import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
 import { validateAttack, validateBlock } from '../../src/engine/rules.js';
 
@@ -232,5 +233,37 @@ section('Raphael: play a card exiled with it until end of turn');
   applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: rp.instanceId });
   const mine = exiled.find(c => c.exiledBy === rp.instanceId), theirs = exiled.find(c => c.exiledBy === other.instanceId);
   check('only the card exiled with Raphael may be played this turn', mine && mine.playPermission?.playerId === t.P(0).playerId && theirs && !theirs.playPermission, JSON.stringify([mine?.playPermission, theirs?.playPermission]));
+}
+
+section('Korvold: X permanent types among cards in your graveyard');
+{
+  const r = comp('Put X +1/+1 counters on Korvold and draw X cards, where X is the number of permanent types among cards in your graveyard.', 'Korvold, Gleeful Glutton');
+  check('compiles with no question for X', r.supported && !r.unsupported.length && !r.requirements.length, JSON.stringify(r.requirements));
+  const t = base(); const k = mk(t, 0, 'battlefield', SC('Korvold, Gleeful Glutton', 'Legendary Creature — Dragon Noble', '', { p: 4, t: 4 }));
+  for (const [n, ty] of [['A', 'Artifact Creature — Golem'], ['B', 'Creature — Bear'], ['C', 'Instant'], ['D', 'Land'], ['E', 'Legendary Enchantment — Saga'], ['F', 'Sorcery']]) mk(t, 0, 'graveyard', SC(n, ty));
+  mk(t, 1, 'graveyard', SC('Opp planeswalker', 'Legendary Planeswalker — Jace'));
+  const h0 = hand(t);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: k.instanceId });
+  check('artifact, creature, land, enchantment = 4 (instants, sorceries and an opponent\'s graveyard do not count): 4 counters, 4 cards', Number(k.counters?.['+1/+1'] || 0) === 4 && hand(t) === h0 + 4, `${JSON.stringify(k.counters)} ${hand(t) - h0}`);
+  const t2 = base(); const k2 = mk(t2, 0, 'battlefield', SC('Korvold, Gleeful Glutton', 'Legendary Creature — Dragon Noble', '', { p: 4, t: 4 })); const h2 = hand(t2);
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: k2.instanceId });
+  check('empty graveyard: nothing', !Number(k2.counters?.['+1/+1'] || 0) && hand(t2) === h2);
+}
+
+section('Korvold: costs {1} less for each card type among permanents you\'ve sacrificed this turn');
+{
+  const text = "This spell costs {1} less to cast for each card type among permanents you've sacrificed this turn.\nFlying, trample, haste";
+  const t = base(); const d = scryfallToDefinition(SC('Korvold, Gleeful Glutton', 'Legendary Creature — Dragon Noble', text, { p: 4, t: 4 }));
+  const cc = () => costChanges(t.game, t.P(0), d, null).delta;
+  check('nothing sacrificed: no reduction', cc() === 0, String(cc()));
+  const sac = (pid, typeLine, token = false) => queueTriggers(t.game, { type: 'sacrificed', sourceId: `s${++uid}`, controllerId: pid, typeLine, token });
+  sac(t.P(0).playerId, 'Token Artifact — Treasure', true);
+  check('a Treasure token: one type', cc() === -1, String(cc()));
+  sac(t.P(0).playerId, 'Token Artifact — Clue', true);
+  check('a second artifact: still one type', cc() === -1, String(cc()));
+  sac(t.P(0).playerId, 'Artifact Creature — Golem');
+  check('an artifact creature adds creature: two types', cc() === -2, String(cc()));
+  sac(t.P(1).playerId, 'Land');
+  check('an opponent\'s sacrifice does not count', cc() === -2, String(cc()));
 }
 done();
