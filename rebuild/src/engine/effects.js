@@ -87,6 +87,7 @@ import { QUICK_B135B, compileB135B, wholeB135B, applyB135B, conditionHoldsB135B 
 import { QUICK_B134A, compileB134A, wholeB134A, applyB134A, amountB134A, conditionHoldsB134A } from './effects-b134A.js';   // b134A
 import { QUICK_B147B, compileB147B, wholeB147B, applyB147B } from './effects-b147B.js';   // b147B
 import { QUICK_B148A, compileB148A, wholeB148A, applyB148A } from './effects-b148A.js';   // b148A
+import { wholeB149A, applyB149A } from './effects-b149A.js';   // b149A
 import { QUICK_B146B, compileB146B, wholeB146B, applyB146B } from './effects-b146B.js';   // b146B
 import { QUICK_B145A, compileB145A, applyB145A, compileSeqB145A, conditionHoldsB145A } from './effects-b145A.js';   // b145A
 import { stripGraveyardReturnB146A, QUICK_B146A, compileB146A, applyB146A, compileSeqB146A } from './effects-b146A.js';   // b146A
@@ -1136,6 +1137,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b144B-') && applyB144B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b144B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b143B-') && applyB143B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b143B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b142B-') && applyB142B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b142B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b149A-') && applyB149A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, pid) => applyEffectsUnsafe(game, pid || controllerId, fx, bindings))) continue;   // b149A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b148A-') && applyB148A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, pid) => applyEffectsUnsafe(game, pid || controllerId, fx, bindings))) continue;   // b148A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b147B-') && applyB147B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, pid) => applyEffectsUnsafe(game, pid || controllerId, fx, bindings))) continue;   // b147B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b146B-') && applyB146B(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b146B
@@ -3930,6 +3932,7 @@ const THAT_MANY_SETTERS_B115 = new Set(['discard-hand', 'b101-discard-chosen', '
 const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
+  { const w49 = typeof text === 'string' ? wholeB149A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w49) return w49; }   // b149A
   { const w48 = typeof text === 'string' ? wholeB148A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w48) return w48; }   // b148A
   { const w47 = typeof text === 'string' ? wholeB147B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w47) return w47; }   // b147B
   { const w46 = typeof text === 'string' ? wholeB146B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w46) return w46; }   // b146B
