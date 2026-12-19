@@ -6,6 +6,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard, definitionFor } from '../../src/engine/effects.js';
 import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+import { triggerBindings } from '../../src/game/ops.js';
 import { effectivePower, effectiveToughness, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
 
 let uid = 0;
@@ -231,6 +232,38 @@ section('Wild Mammoth / Thoughtbound Primoc: the player with the most gains cont
   const t2 = base(), p2 = crit(t2, 0, 'Thoughtbound Primoc', 'Creature — Bird Beast', ''); crit(t2, 1, 'Bear', 'Creature — Bear', '');
   fire(t2, rw, { sourceId: p2.instanceId });
   check('no Wizards anywhere: it stays', inBf(t2, 0, p2));
+}
+
+section('Drekavac / Port Inspector / Retromancer');
+{
+  const r = comp('Sacrifice it unless you discard a noncreature card.', 'Drekavac');
+  check('Drekavac: asks for a noncreature card', r.supported && r.requirements[0]?.kind === 'b101-hand-cards' && r.requirements[0].filter === 'noncreature', JSON.stringify(r.requirements));
+  const t = base(); t.P(0).deck.hand.splice(0);
+  const d = crit(t, 0, 'Drekavac', 'Creature — Beast', ''), spell = mk(t, 0, 'hand', SC('Shock', 'Instant')), ox = mk(t, 0, 'hand', SC('Ox', 'Creature — Ox', '', { p: 1, t: 1 }));
+  fire(t, r, { sourceId: d.instanceId, [r.requirements[0].bind]: [spell.instanceId] });
+  check('discarding the noncreature card keeps it', inBf(t, 0, d) && t.P(0).deck.graveyard.includes(spell) && t.P(0).deck.hand.includes(ox));
+  const t2 = base(), d2 = crit(t2, 0, 'Drekavac', 'Creature — Beast', '');
+  fire(t2, r, { sourceId: d2.instanceId, [r.requirements[0].bind]: [] });
+  check('discarding nothing: it is sacrificed', !inBf(t2, 0, d2));
+}
+{
+  const r = comp('You may look at defending player\'s hand.', 'Port Inspector');
+  check('Port Inspector supported and bound to the defending player', r.supported && r.effects[0]?.playerBind === 'defendingPlayer', JSON.stringify(r.effects));
+  const t = base(), pi = crit(t, 0, 'Port Inspector', 'Creature — Human', '');
+  const b = triggerBindings(t.game, { sourceId: pi.instanceId, event: { type: 'blocks', sourceId: pi.instanceId, attackerId: pi.instanceId, blockerId: 'x', defenderId: t.P(1).playerId, controllerId: t.P(0).playerId } });
+  check('the defending player is the opponent being attacked', b.defendingPlayer === t.P(1).playerId, String(b.defendingPlayer));
+  const t2 = base();
+  fire(t2, r, { defendingPlayer: t2.P(1).playerId });
+  check('applies without error', true);
+}
+{
+  const r = comp('This creature deals 3 damage to that spell or ability\'s controller.', 'Retromancer');
+  check('Retromancer supported', r.supported && r.effects[0]?.bind === 'eventPlayer', JSON.stringify(r.effects));
+  const t = base(), ret = crit(t, 0, 'Retromancer', 'Creature — Lizard Shaman', '', { p: 2, t: 2 });
+  const b = triggerBindings(t.game, { sourceId: ret.instanceId, event: { type: 'becomes-target', sourceId: ret.instanceId, controllerId: t.P(0).playerId, byPlayerId: t.P(1).playerId, bySourceId: 'spell', byKind: 'spell' } });
+  const l0 = t.P(0).life, l1 = t.P(1).life;
+  fire(t, r, { sourceId: ret.instanceId, ...b });
+  check('the player who targeted it takes 3, its controller does not', t.P(1).life === l1 - 3 && t.P(0).life === l0, `${t.P(0).life}/${t.P(1).life}`);
 }
 
 done();

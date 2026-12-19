@@ -230,7 +230,7 @@ export function compileB101Clause(c, ctx) {
     return true;
   }
   // --- "Sacrifice this creature unless you discard a card." (asked as it resolves; "at random": the game picks)
-  if ((m = c.match(rx(`^sacrifice (${SELF}|it) unless you discard (a|an) (land |creature |)card( at random)?\\.?$`)))) {
+  if ((m = c.match(rx(`^sacrifice (${SELF}|it) unless you discard (a|an) (land |creature |noncreature |nonland |)card( at random)?\\.?$`)))) {
     const bind = `keepBy${requirements.length}`;
     requirements.push(m[4] ? { kind: 'yes-no', bind, label: `Discard a card at random to keep ${sourceName}?` } : { kind: 'b101-hand-cards', bind, min: 0, max: 1, filter: m[3].trim().toLowerCase() || null, label: `a ${m[3]}card to discard to keep ${sourceName} (choose none to sacrifice it)` });
     effects.push({ kind: 'b101-sac-unless-discard', bind, random: !!m[4] });
@@ -876,7 +876,7 @@ export function gatherB101(game, ctx, req, bindings, ask, key, title, base, util
   }
   if (req.kind === 'b101-hand-cards') {
     // The player's own cards: private, chosen by them as the effect resolves.
-    const rows = (player.deck.hand || []).filter(card => !req.filter || new RegExp(`\\b${req.filter}\\b`, 'i').test(util.defOf(game, card)?.typeLine || ''));
+    const rows = (player.deck.hand || []).filter(card => !req.filter || (/^non/i.test(req.filter) ? !new RegExp(`\\b${req.filter.slice(3)}\\b`, 'i').test(util.defOf(game, card)?.typeLine || '') : new RegExp(`\\b${req.filter}\\b`, 'i').test(util.defOf(game, card)?.typeLine || '')));   // b148B: "noncreature"/"nonland" cards
     bindings[req.bind] = rows.length ? ask(key, () => ({ ...base, cancellable: false, kind: 'choose-many', private: true, title, prompt: `Choose ${req.label}.`, options: rows.map(card => util.cardOption(game, card, player, 'Your hand')), min: Math.min(req.min || 0, rows.length), max: Math.min(req.max ?? 1, rows.length) })) : [];
     return true;
   }

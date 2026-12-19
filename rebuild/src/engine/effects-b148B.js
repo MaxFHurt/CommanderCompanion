@@ -135,6 +135,17 @@ export function wholeB148B(text, compileFn, sourceName = 'This card') {
     const word = m[1].toLowerCase() === 'creatures' ? 'creature' : m[1].replace(/s$/i, '');
     return done([{ kind: 'b148B-control-most', filter: word === 'creature' ? 'creature' : `b120B:${cap(word)}` }]);
   }
+
+  // --- Port Inspector: "you may look at defending player's hand." (information only: the hand is shown in the log)
+  if (/^(?:You may )?look at defending player'?s hand\.?$/i.test(s))
+    return done([{ kind: 'reveal-hand', playerBind: 'defendingPlayer', scope: null }]);
+
+  // --- Retromancer: "this creature deals 3 damage to that spell or ability's controller." (becomes-target trigger: eventPlayer is who targeted it)
+  if ((m = s.match(new RegExp(`^(${self}) deals (\\d+) damage to that (?:spell or ability|spell|ability)'s controller\\.?$`, 'i')))) {
+    const a = compileFn(`${m[1]} deals ${m[2]} damage to that player.`, { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'damage' || a.effects[0].bind !== 'eventPlayer') return null;
+    return done(a.effects);
+  }
   return null;
 }
 
