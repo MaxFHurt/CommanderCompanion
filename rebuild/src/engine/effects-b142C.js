@@ -102,6 +102,32 @@ export function wholeB142C(text, compileFn, sourceName = 'This card') {
     if (!ok(t) || t.requirements.length !== 1 || t.requirements[0].kind !== 'player') return null;
     return { effects: [{ kind: 'b142C-skip-combat', bind: t.requirements[0].bind }], requirements: t.requirements, unsupported: [], supported: true };
   }
+  // Thunderous Orator: each keyword on its own is "if you control a creature with K, this creature gains K until end of turn".
+  if (compileFn && (m = s.match(/^it gains ([a-z ]+?) until end of turn if you control a creature with \1\. the same is true for ([a-z, ]+?),? and ([a-z ]+)\.?$/i))) {
+    const kws = [m[1], ...m[2].split(/,\s*/), m[3]].map(k => k.trim().toLowerCase());
+    const KW = ['flying', 'first strike', 'double strike', 'deathtouch', 'indestructible', 'lifelink', 'menace', 'trample', 'reach', 'haste', 'vigilance', 'hexproof'];
+    if (kws.length < 2 || kws.some(k => !KW.includes(k)) || new Set(kws).size !== kws.length) return null;
+    const effects = [];
+    for (const k of kws) {
+      const r = compileFn(`If you control a creature with ${k}, this creature gains ${k} until end of turn.`, { sourceName });
+      if (!ok(r) || r.effects.length !== 2 || r.effects[0].test !== 'control' || r.effects[1].kind !== 'grant-keyword' || r.effects[1].keyword !== k || r.effects[1].bind !== 'sourceId') return null;
+      effects.push(...r.effects);
+    }
+    return { effects, requirements: [], unsupported: [], supported: true };
+  }
+  // Wirefly Hive: the loser's half destroys every permanent with that token's name (the Hive itself has another name).
+  if (compileFn && (m = s.match(/^flip a coin\. if you win the flip, (create [^.]*? named ([A-Z][\w'’ -]*?))\. if you lose the flip, destroy all permanents named \2\.?$/i))) {
+    const r = compileFn(`Flip a coin. If you win the flip, ${m[1]}.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 3 || r.effects[0].kind !== 'flip-coin' || r.effects[1].test !== 'coin' || r.effects[2].kind !== 'create-token' || r.effects[2].name !== m[2]) return null;
+    return { effects: [...r.effects, { kind: 'condition', test: 'coin', won: false, skip: 1 }, { kind: 'b142C-destroy-named', name: m[2] }], requirements: [], unsupported: [], supported: true };
+  }
+  // Warren Weirding: the Goblin check reads what was actually sacrificed; the tokens go to that player (who may have sacrificed nothing).
+  if (compileFn && /^target player sacrifices a creature of their choice\. if a goblin is sacrificed this way, that player creates two 1\/1 black goblin rogue creature tokens, and those tokens gain haste until end of turn\.?$/i.test(s)) {
+    const a = compileFn('Target player sacrifices a creature of their choice.', { sourceName }), c = compileFn('If the sacrificed creature was a Goblin, you gain 2 life.', { sourceName }), k = compileFn('Target player creates two 1/1 black Goblin Rogue creature tokens with haste.', { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'sacrifice-many' || a.requirements.length !== 2 || a.requirements[0].kind !== 'player') return null;
+    if (!ok(c) || c.effects[0].test !== 'b114-sacrificed-is' || !ok(k) || k.effects.length !== 1 || k.effects[0].kind !== 'create-token' || k.effects[0].forPlayerBind !== 'player0') return null;
+    return { effects: [a.effects[0], { ...c.effects[0], skip: 1 }, { ...k.effects[0], forPlayerBind: a.requirements[0].bind }], requirements: a.requirements, unsupported: [], supported: true };
+  }
   return null;
 }
 
@@ -171,6 +197,12 @@ export function applyB142C(game, controllerId, effect, bindings, notes, emit, ap
       if (!p) { notes.push('No player was chosen.'); return true; }
       p.skipCombatPending = true;
       notes.push(`${p.displayName} skips all combat phases of their next turn.`);
+      return true;
+    }
+    case 'b142C-destroy-named': {
+      const ids = (game.players || []).flatMap(p => p.deck?.battlefield || []).filter(c => definitionFor(game, c)?.name === effect.name).map(c => c.instanceId);
+      for (const id of ids) { bindings.__b142Cone = id; applyFx([{ kind: 'destroy', bind: '__b142Cone' }]); }
+      notes.push(ids.length ? `${ids.length} permanent${ids.length === 1 ? '' : 's'} named ${effect.name} ${ids.length === 1 ? 'is' : 'are'} destroyed.` : `No permanent is named ${effect.name}.`);
       return true;
     }
     default: return false;

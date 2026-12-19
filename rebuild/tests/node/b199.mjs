@@ -239,4 +239,51 @@ section('False Peace: no combat phases in the target player\'s next turn');
   check('the following turn has combat again', g.phase === 'combat', g.phase);
 }
 
+section('Thunderous Orator: only the keywords you already control on a creature');
+{
+  const r = comp('it gains flying until end of turn if you control a creature with flying. The same is true for first strike, double strike, deathtouch, indestructible, lifelink, menace, and trample.', 'Thunderous Orator');
+  check('compiles (eight checks)', r.supported && r.effects.filter(e => e.kind === 'grant-keyword').length === 8, JSON.stringify(r.effects.length));
+  const t = base(); const me = mk(t, 0, 'battlefield', SC('Thunderous Orator', 'Creature — Kor Wizard', '', { p: 1, t: 1, keywords: ['Vigilance'] }));
+  mk(t, 0, 'battlefield', SC('Flyer', 'Creature — Bird', 'Flying', { p: 1, t: 1, keywords: ['Flying'] })); mk(t, 0, 'battlefield', SC('Lifer', 'Creature — Bear', 'Lifelink', { p: 1, t: 1, keywords: ['Lifelink'] }));
+  mk(t, 1, 'battlefield', SC('OppTrampler', 'Creature — Bear', 'Trample', { p: 1, t: 1, keywords: ['Trample'] }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me.instanceId, eventCard: me.instanceId });
+  const d = t.game.cardDefinitions[me.definitionId];
+  check('gains flying and lifelink (my creatures have them)', hasKeyword(me, d, 'flying') && hasKeyword(me, d, 'lifelink'));
+  check('does not gain trample (only an opponent has it) nor first strike/menace/…', !hasKeyword(me, d, 'trample') && !hasKeyword(me, d, 'first strike') && !hasKeyword(me, d, 'menace') && !hasKeyword(me, d, 'deathtouch') && !hasKeyword(me, d, 'double strike') && !hasKeyword(me, d, 'indestructible'));
+}
+
+section('Wirefly Hive: win = a Wirefly, lose = every Wirefly destroyed');
+{
+  const txt = 'Flip a coin. If you win the flip, create a 2/2 colorless Insect artifact creature token with flying named Wirefly. If you lose the flip, destroy all permanents named Wirefly.';
+  const r = comp(txt, 'Wirefly Hive');
+  check('compiles', r.supported, JSON.stringify(r));
+  let won = 0, lost = 0;
+  for (let i = 0; i < 24 && (!won || !lost); i++) {
+    const t = base(); const mkW = k => { for (let j = 0; j < k; j++) applyEffects(t.game, t.P(k === 2 ? 1 : 0).playerId, comp('Create a 2/2 colorless Insect artifact creature token with flying named Wirefly.').effects, { sourceId: null }); };
+    mkW(1); mkW(2);
+    const named = () => [...P(t, 0, 'battlefield'), ...P(t, 1, 'battlefield')].filter(c => t.game.cardDefinitions[c.definitionId]?.name === 'Wirefly').length, n0 = named();
+    const b = { sourceId: null }; applyEffects(t.game, t.P(0).playerId, r.effects, b);
+    const n1 = named();
+    if (b.coinWon === true || n1 === n0 + 1) { won++; if (n1 !== n0 + 1) check('win: one more Wirefly', false, `${n0}->${n1}`); }
+    else { lost++; if (n1 !== 0) check('lose: all Wireflies destroyed (both players\')', false, `${n0}->${n1}`); }
+  }
+  check('both outcomes seen and right', won > 0 && lost > 0, `${won}/${lost}`);
+}
+
+section('Warren Weirding: a sacrificed Goblin gives that player two Goblin Rogues');
+{
+  const txt = 'Target player sacrifices a creature of their choice. If a Goblin is sacrificed this way, that player creates two 1/1 black Goblin Rogue creature tokens, and those tokens gain haste until end of turn.';
+  const r = comp(txt, 'Warren Weirding');
+  check('compiles', r.supported && r.requirements.length === 2, JSON.stringify(r));
+  for (const [type, label] of [['Creature — Goblin Warrior', 'Goblin'], ['Creature — Bear', 'Bear']]) {
+    const t = base(); const v = mk(t, 1, 'battlefield', SC(label, type, '', { p: 1, t: 1 })); const mine = P(t, 0, 'battlefield').length, theirs = P(t, 1, 'battlefield').length;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [bind(r, 0)]: t.P(1).playerId, [bind(r, 1)]: [v.instanceId] });
+    check(`${label} sacrificed: ${label === 'Goblin' ? 'the target player (not me) gets 2 hasty tokens' : 'no tokens'}`, P(t, 0, 'battlefield').length === mine && P(t, 1, 'battlefield').length === theirs - 1 + (label === 'Goblin' ? 2 : 0), `${theirs}->${P(t, 1, 'battlefield').length}`);
+    if (label === 'Goblin') { const tk = P(t, 1, 'battlefield').filter(c => c.token); check('tokens are 1/1 Goblin Rogues with haste', tk.length === 2 && tk.every(c => { const d = t.game.cardDefinitions[c.definitionId]; return /Goblin Rogue/.test(d.typeLine) && hasKeyword(c, d, 'haste'); })); }
+  }
+  const t = base(); const mine = P(t, 0, 'battlefield').length, theirs = P(t, 1, 'battlefield').length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [bind(r, 0)]: t.P(1).playerId, [bind(r, 1)]: [] });
+  check('no creature to sacrifice: no tokens', P(t, 1, 'battlefield').length === theirs && P(t, 0, 'battlefield').length === mine);
+}
+
 done();
