@@ -31,6 +31,7 @@ const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (co
 const hand = t => t.P(0).deck.hand.length;
 
 import { triggerBindings } from '../../src/game/ops.js';
+import { costLessB147C } from '../../src/engine/effects-b147C.js';
 const auto = (name, type, text, x = {}) => analyzeDefinitionSupport(scryfallToDefinition(SC(name, type, text, x))).fullyAutomated;
 const life = (t, i) => t.P(i).life;
 const bf = (t, i) => t.P(i).deck.battlefield;
@@ -187,6 +188,63 @@ section('Rekindled Flame: returns from the graveyard only while an opponent has 
   check('opponent hand empty, no: stays', go(true, false) === false);
   check('opponent has a card: stays even if asked yes', go(false, true) === false);
   { const t = base(); mk(t, 1, 'hand', SC('Card', 'Sorcery')); check('the trigger is dropped while an opponent holds a card', interveningIfFails(t.game, t.P(0).playerId, r.effects, {}) === true); }
+}
+
+section('Disappear: the enchanted creature and the Aura both return to their owners\' hands');
+{
+  const r = comp("Return enchanted creature and this Aura to their owners' hands.");
+  const t = base(); const bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); const aura = mk(t, 0, 'battlefield', SC('Disappear', 'Enchantment — Aura', 'Enchant creature'));
+  aura.attachedTo = bear.instanceId;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: aura.instanceId });
+  check('creature back in its owner\'s hand', t.P(1).deck.hand.includes(bear) && !bf(t, 1).includes(bear));
+  check('Aura back in its owner\'s hand', t.P(0).deck.hand.includes(aura) && !bf(t, 0).includes(aura));
+  const t2 = base(); const aura2 = mk(t2, 0, 'battlefield', SC('Disappear', 'Enchantment — Aura', 'Enchant creature')); const rock = mk(t2, 1, 'battlefield', SC('Rock', 'Artifact'));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: aura2.instanceId });
+  check('an Aura attached to nothing: only the Aura returns', t2.P(1).deck.battlefield.includes(rock) && t2.P(0).deck.hand.includes(aura2));
+}
+
+section('Joven and Chandler: counters equal to the mana value of the artifact that went to the graveyard');
+{
+  const txt = 'Whenever an artifact is put into a graveyard from the battlefield, put a number of +1/+1 counters equal to that artifact\'s mana value on Joven and Chandler.\n{R}{R}{R}, {T}: Gain control of target artifact until end of turn. Untap it. It gains haste until end of turn.';
+  const t = base(); const jc = mk(t, 0, 'battlefield', SC('Joven and Chandler', 'Legendary Creature — Human Rogue', txt, { p: 3, t: 3 }));
+  const art = mk(t, 1, 'graveyard', SC('Big Rock', 'Artifact', '')); t.game.cardDefinitions[art.definitionId].manaValue = 4; t.game.cardDefinitions[art.definitionId].cmc = 4;
+  const ev = { type: 'leaves-battlefield', sourceId: art.instanceId, definitionId: art.definitionId, ownerId: t.P(1).playerId, controllerId: t.P(1).playerId, typeLine: 'Artifact', destination: 'graveyard' };
+  check('triggers for an artifact from the battlefield', collectTriggers(t.game, ev).some(x => x.sourceId === jc.instanceId));
+  check('not for an artifact that was exiled instead', !collectTriggers(t.game, { ...ev, destination: 'exile' }).some(x => x.sourceId === jc.instanceId));
+  const cr = mk(t, 1, 'graveyard', SC('Dead Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  check('not for a creature that is not an artifact', !collectTriggers(t.game, { ...ev, sourceId: cr.instanceId, definitionId: cr.definitionId, typeLine: 'Creature — Bear' }).some(x => x.sourceId === jc.instanceId));
+  const r = comp('Put a number of +1/+1 counters equal to that artifact\'s mana value on Joven and Chandler.', 'Joven and Chandler');
+  const bind = triggerBindings(t.game, { sourceId: jc.instanceId, event: ev });
+  applyEffects(t.game, t.P(0).playerId, r.effects, bind);
+  check('four counters', jc.counters?.['+1/+1'] === 4, JSON.stringify(jc.counters));
+}
+
+section('Knowledge Vault: sacrifice, discard the hand, then every card exiled with it goes to its owner\'s hand');
+{
+  const r = comp("Sacrifice this artifact. If you do, discard your hand, then put all cards exiled with this artifact into their owner's hand.");
+  const t = base(); const kv = mk(t, 0, 'battlefield', SC('Knowledge Vault', 'Artifact'));
+  const x1 = mk(t, 0, 'exile', SC('Exiled One', 'Sorcery')), x2 = mk(t, 0, 'exile', SC('Exiled Two', 'Sorcery'));
+  x1.exiledBy = kv.instanceId; x2.exiledBy = kv.instanceId; kv.linkedExile = [x1.instanceId, x2.instanceId];
+  const h1 = mk(t, 0, 'hand', SC('Old Hand', 'Sorcery'));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: kv.instanceId });
+  check('the Vault is sacrificed', !bf(t, 0).includes(kv) && gy(t, 0).includes(kv));
+  check('the old hand was discarded', gy(t, 0).includes(h1) && !t.P(0).deck.hand.includes(h1));
+  check('both exiled cards are in hand', t.P(0).deck.hand.includes(x1) && t.P(0).deck.hand.includes(x2) && t.P(0).deck.hand.length === 2, String(t.P(0).deck.hand.length));
+  const t2 = base(); const x3 = mk(t2, 0, 'exile', SC('Not Mine', 'Sorcery')); const kv2 = mk(t2, 0, 'battlefield', SC('Knowledge Vault', 'Artifact'));
+  kv2.linkedExile = []; const n0 = t2.P(0).deck.hand.length;
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: kv2.instanceId });
+  check('a card exiled by something else stays exiled', t2.P(0).deck.exile.includes(x3) && t2.P(0).deck.hand.length === 0 && n0 >= 0);
+}
+
+section('Cloak and Phaser: costs {X} less, X = differently named lands you control');
+{
+  const txt = 'Strange new worlds — This spell costs {X} less to cast, where X is the number of differently named lands you control.\nCreate two 2/2 black Romulan creature tokens. Draw two cards, then discard a card.';
+  const r = comp(txt, 'Cloak and Phaser');
+  check('the spell part compiles', r.supported && r.effects.some(e => e.kind === 'create-token'), JSON.stringify(r.unsupported));
+  const t = base(); mk(t, 0, 'battlefield', SC('Island', 'Basic Land — Island')); mk(t, 0, 'battlefield', SC('Island', 'Basic Land — Island')); mk(t, 0, 'battlefield', SC('Swamp', 'Basic Land — Swamp')); mk(t, 1, 'battlefield', SC('Mountain', 'Basic Land — Mountain'));
+  const def = { name: 'Cloak and Phaser', oracleText: txt, typeLine: 'Instant', manaCost: '{8}{U}' };
+  check('two different names among my lands: {2} less', costLessB147C(t.game, t.P(0), def) === 2, String(costLessB147C(t.game, t.P(0), def)));
+  check('another card has no reduction', costLessB147C(t.game, t.P(0), { ...def, oracleText: 'Draw a card.' }) === 0);
 }
 
 done();

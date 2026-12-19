@@ -11,7 +11,12 @@
 //    target opponent's hand." (Descendant of Masumaro)
 //  - "If you control two or more nonland, nontoken permanents with the same name as one another, create a 4/4 … token." (Chrome Replicator)
 //  - "If an opponent has no cards in hand, you may return this card from your graveyard to your hand." (Rekindled Flame)
-import { locateCardInGame, definitionFor, moveCard } from './effects.js';
+//  - "Return enchanted creature and this Aura to their owners' hands." (Disappear)
+//  - "Put a number of +1/+1 counters equal to that artifact's mana value on SELF." (Joven and Chandler): the artifact put into the graveyard.
+//  - "Sacrifice this artifact. If you do, discard your hand, then put all cards exiled with this artifact into their owner's hand." (Knowledge Vault)
+//  - "Strange new worlds — This spell costs {X} less to cast, where X is the number of differently named lands you control." (Cloak and Phaser):
+//    the cost line is applied by casting.js (costLessB147C); the rest of the spell is read on its own.
+import { locateCardInGame, definitionFor, moveCard, exiledWith } from './effects.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
@@ -90,6 +95,23 @@ export function wholeB147C(text, compileFn, sourceName = 'This card') {
     if (!ok(inner)) return null;
     return done([{ kind: 'condition', test: 'b147C-opp-hand-empty', iv: true, skip: inner.effects.length }, ...inner.effects], inner.requirements);
   }
+
+  // --- Disappear
+  if (/^Return enchanted creature and this Aura to their owners' hands\.?$/i.test(s)) return done([{ kind: 'b147C-bounce-host-and-self' }]);
+
+  // --- Joven and Chandler (the artifact that was put into the graveyard is the event card; a token never reaches the graveyard)
+  if ((m = s.match(new RegExp(`^Put a number of (\\+1/\\+1) counters equal to that artifact's mana value on (?:${esc(sourceName)}|this (?:creature|artifact|permanent)|SELFNAME)\\.?$`, 'i'))))
+    return done([{ kind: 'b147C-counters-event-mv', counter: m[1] }]);
+
+  // --- Knowledge Vault
+  if (new RegExp(`^Sacrifice (?:this artifact|${esc(sourceName)}|SELFNAME)\\. If you do, discard your hand, then put all cards exiled with (?:this artifact|it|${esc(sourceName)}|SELFNAME) into their owner's hand\\.?$`, 'i').test(s))
+    return done([{ kind: 'b147C-vault' }]);
+
+  // --- Cloak and Phaser: "<Flavor> — This spell costs {X} less to cast, where X is the number of differently named lands you control.\n<rest>"
+  if (/^[A-Za-z' ]+ — This spell costs \{X\} less to cast, where X is the number of differently named lands you control\.\s*\n/.test(String(text).replace(/\s*\([^()]*\)/g, '').trim())) {
+    const rest = compileFn(String(text).trim().replace(/^[^\n]*\n/, ''), { sourceName });
+    return ok(rest) ? rest : null;
+  }
   return null;
 }
 
@@ -109,6 +131,13 @@ export function conditionHoldsB147C(game, controllerId, effect, bindings) {
     return [...seen.values()].some(n => n >= 2);
   }
   return false;
+}
+
+const COST_LANDS = /(?:^|\n)\s*(?:[A-Za-z' ]+ — )?This spell costs \{X\} less to cast, where X is the number of differently named lands you control\.?(?=\n|$)/i;
+/** casting.js: how much less this spell costs (Cloak and Phaser): the differently named lands you control. */
+export function costLessB147C(game, player, def) {
+  if (!game || !player || !COST_LANDS.test(String(def?.oracleText || '').replace(/\s*\([^()]*\)/g, ''))) return 0;
+  return new Set((player.deck?.battlefield || []).filter(c => (c.controllerId || player.playerId) === player.playerId && /\bLand\b/.test(definitionFor(game, c)?.typeLine || '')).map(c => definitionFor(game, c)?.name)).size;
 }
 
 const typeOf = (game, c) => definitionFor(game, c)?.typeLine || '';
@@ -150,6 +179,37 @@ export function applyB147C(game, controllerId, effect, bindings, notes, emit, ru
     const name = definitionFor(game, hit.card)?.name || 'A creature';
     moveCard(game, id, 'library', { position: 'top', onEvent: emit });
     notes.push(`${name} is put on top of its owner's library.`);
+    return true;
+  }
+
+
+  if (k === 'b147C-bounce-host-and-self') {
+    const aura = bindings.sourceId ? locateCardInGame(game, bindings.sourceId) : null;
+    if (!aura || aura.zone !== 'battlefield') return true;
+    const hostId = aura.card.attachedTo, host = hostId ? locateCardInGame(game, hostId) : null;
+    if (host && host.zone === 'battlefield') { moveCard(game, hostId, 'hand', { onEvent: emit }); notes.push(`${definitionFor(game, host.card)?.name || 'The creature'} returns to its owner's hand.`); }
+    if (locateCardInGame(game, bindings.sourceId)?.zone === 'battlefield') { moveCard(game, bindings.sourceId, 'hand', { onEvent: emit }); notes.push('The Aura returns to its owner\'s hand.'); }
+    return true;
+  }
+
+  if (k === 'b147C-counters-event-mv') {
+    const src = bindings.sourceId ? locateCardInGame(game, bindings.sourceId) : null;
+    const ev = bindings.eventCard ? locateCardInGame(game, bindings.eventCard) : null;
+    if (!src || src.zone !== 'battlefield' || !ev || ev.card.token) return true;
+    const d = definitionFor(game, ev.card);
+    const n = Math.max(0, Number(d?.manaValue ?? d?.cmc ?? 0));
+    if (n) notes.push(...run([{ kind: 'counter', bind: 'sourceId', counter: effect.counter, amount: n }]));
+    return true;
+  }
+
+  if (k === 'b147C-vault') {
+    const src = bindings.sourceId ? locateCardInGame(game, bindings.sourceId) : null;
+    if (!src || src.zone !== 'battlefield') { bindings.__notDone = true; notes.push('It is no longer on the battlefield, so nothing is sacrificed.'); return true; }
+    const exiled = exiledWith(game, bindings.sourceId).map(c => c.instanceId);   // read before the sacrifice: it forgets them
+    notes.push(...run([{ kind: 'sacrifice', bind: 'sourceId' }]));
+    notes.push(...run([{ kind: 'discard-hand', scope: 'you', countBind: 'thatMany' }]));
+    for (const id of exiled) { if (locateCardInGame(game, id)?.zone === 'exile') moveCard(game, id, 'hand', { onEvent: emit }); }
+    notes.push(`${exiled.length} exiled card${exiled.length === 1 ? '' : 's'} go to their owners' hands.`);
     return true;
   }
 
