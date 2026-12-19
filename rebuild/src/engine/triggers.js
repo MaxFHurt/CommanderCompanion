@@ -364,6 +364,10 @@ function generalMatch(game, row, t, event) {
       m = t.match(/^At (?:the beginning of )?(?:(your|each|each player's|each opponent's|an opponent's|the|each other player's|that player's|enchanted player's|enchanted creature's controller's|equipped creature's controller's|chosen player's) )?(next )?(upkeep|draw step|precombat main phase|first main phase|combat on your turn|combat|end step|end of combat)\b/i);
       if (!m) return undefined;
       if (m[2]) return undefined;   // "your next upkeep": a delayed trigger, made by the spell itself
+      if (/^At the beginning of the end step of enchanted creature's controller\b/i.test(t)) {   // b145B: Lingering Death
+        const host = (game.players || []).flatMap(p => p.deck?.battlefield || []).find(c => c.instanceId === row.card.attachedTo);
+        return event.type === 'end-step' && !!host && event.playerId === host.controllerId;
+      }
       if (STEP_EVENTS[m[3].toLowerCase()] !== event.type) return false;
       const whose = String(m[1] || '').toLowerCase();
       if (whose === "enchanted player's") return event.playerId === row.card.attachedTo;
