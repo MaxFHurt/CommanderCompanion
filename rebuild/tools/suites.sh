@@ -28,7 +28,7 @@ for f in $FILES; do
     *) DK=all; GN=all; GP=all ;;
   esac
 done
-NODE_ALL="game mechanics smoke rewards catalog tracker practice rules-server b113 b114 b115 b116 b117 b118 b119 b120 b121 b122 b123 b124 b125 b126 b127 b128 b129 b130 b131 b132 b133 b134 b135 b136 b137 b138 b139 b140 b141 b142 b143 b144 b145 b146 b147 b148 b149 b150 b151 b152 b153 b154 b155 b156 b157 b158 b159 b160 b161 b162 b163 b164 b165 b166 b167 b168 b169 b170 b171 b172 b173 b174 b175 b176 b177 b178 b179 b180 b181 b182 b183 b184 b185 b186 b187 b188 b189 b190 b191 b192 b193 b194 b195 b196 b197 b198 b199"
+NODE_ALL="game mechanics smoke rewards catalog tracker practice rules-server b113 b114 b115 b116 b117 b118 b119 b120 b121 b122 b123 b124 b125 b126 b127 b128 b129 b130 b131 b132 b133 b134 b135 b136 b137 b138 b139 b140 b141 b142 b143 b144 b145 b146 b147 b148 b149 b150 b151 b152 b153 b154 b155 b156 b157 b158 b159 b160 b161 b162 b163 b164 b165 b166 b167 b168 b169 b170 b171 b172 b173 b174 b175 b176 b177 b178 b179 b180 b181 b182 b183 b184 b185 b186 b187 b188 b189 b190 b191 b192 b193 b194 b195 b196 b197 b198 b199 b200 b201 b202"
 case "$GN" in all) NODE="$NODE_ALL"; SOAK=1;; game) NODE="game mechanics smoke rewards tracker practice"; SOAK=1;; *) NODE=""; SOAK="";; esac
 [ -n "$GP" ] && NODE="${NODE:-smoke}"
 PY="align_check game_ui flows_ui bot_ui mats_ui net_ui online_ui accounts_ui offline_ui pair_ui challenge_ui tracker_test tracker_net_ui"
