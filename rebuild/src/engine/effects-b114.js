@@ -143,7 +143,7 @@ function parseConditionB114One(t0) {
     if (q && spec) return { test: 'b114-control', q: m[1] ? { op: 'eq', n: 0 } : q, spec, other: !!q.another, iv: true };
   }
   if ((m = t.match(/^(your opponents control|no opponent controls|an opponent controls|defending player controls) (no|a|an|one or more) (.+)$/i)) && (d = parseRichDesc(pluralFix(m[3])))) {
-    const none = /^no /i.test(m[2]) || /^no opponent/i.test(m[1]);
+    const none = /^no$/i.test(m[2]) || /^no opponent/i.test(m[1]);   // b140B: was /^no /, never true (m[2] is just "no"), so "controls no X" read as "controls an X"
     return { test: 'b114-opp-control', spec: d, none, who: /defending/i.test(m[1]) ? 'defending' : 'opps', iv: true };
   }
   if (/^you control a commander$/i.test(t)) return { test: 'b114-control', q: { op: 'ge', n: 1 }, spec: parseRichDesc('commander'), iv: true };

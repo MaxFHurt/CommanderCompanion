@@ -151,5 +151,6 @@ export function staticAutoB117C(line) {
   return new RegExp(`^${PREFIX}${NAME} can'?t be blocked as long as ${COND}\\.?$`, 'i').test(t)
     || new RegExp(`^${PREFIX}${NAME} can'?t (?:attack or block|attack|block) unless ${COND}\\.?$`, 'i').test(t)
     || reNoCast.test(t) || reCostLess.test(t)
+    || /^This spell costs \{\d+\} less to cast if you control (?:an?|two or more) [^.]+?\. It also costs \{\d+\} less to cast if you control (?:an?|two or more) [^.]+?\.?$/i.test(t)   // b140B: Geistlight Snare (casting.js costChanges reads both sentences)
     || /^(?:White|Blue|Black|Red|Green) creatures get [+-]\d+\/[+-]\d+\.?$/.test(t);
 }

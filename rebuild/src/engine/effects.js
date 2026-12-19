@@ -62,6 +62,7 @@ import { wholeB138A, applyB138A, conditionHoldsB138A } from './effects-b138A.js'
 import { wholeB139A, applyB139A, conditionHoldsB139A } from './effects-b139A.js';   // b139A
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB139B, applyB139B } from './effects-b139B.js';   // b139B
+import { wholeB140B, applyB140B, conditionHoldsB140B } from './effects-b140B.js';   // b140B
 import { QUICK_B135A, compileB135A, wholeB135A, applyB135A, amountB135A, conditionHoldsB135A } from './effects-b135A.js';   // b135A
 import { QUICK_B135B, compileB135B, wholeB135B, applyB135B, conditionHoldsB135B } from './effects-b135B.js';   // b135B
 import { QUICK_B134A, compileB134A, wholeB134A, applyB134A, amountB134A, conditionHoldsB134A } from './effects-b134A.js';   // b134A
@@ -933,6 +934,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       continue;
     }
     if (effect.kind === 'delay') {
+      if (bindings.skipEffects > 0) { bindings.skipEffects--; continue; }   // b140B: a failed "If …" condition before a delayed trigger skips it too (the skip check below is never reached)
       // Leave a delayed trigger. Amounts known now are fixed now; "its controller …" decides who it belongs to.
       const owner = effect.effects.find(e => e.forPlayerBind) ? bindings[effect.effects.find(e => e.forPlayerBind).forPlayerBind] : controllerId;
       const fixed = effect.effects.map(e => {
@@ -1054,6 +1056,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b129C-') && applyB129C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b129C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b130A-') && applyB130A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings), (pid, fx, b) => { notes.push(...applyEffectsUnsafe(game, pid, fx, b)); })) continue;   // b130A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b134B-') && applyB134B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b134B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b140B-') && applyB140B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b140B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b139B-') && applyB139B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b139B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b138B-') && applyB138B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, b) => applyEffectsUnsafe(game, controllerId, fx, b ? Object.assign(bindings, b) : bindings))) continue;   // b138B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b137C-') && applyB137C(game, controllerId, effect, bindings, notes)) continue;   // b137C
@@ -2226,7 +2229,7 @@ export function parseCondition(text) {
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
 export function interveningIfFails(game, controllerId, effects, bindings) {
   const fx = (effects || []).filter(e => e.kind !== 'set-x'), first = fx[0];
-  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A|137B)-/.test(first.test || '')))) return false;
+  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A|137B|140B)-/.test(first.test || '')))) return false;
   const holds = conditionHolds(game, controllerId, first, bindings);
   return first.negate ? !!holds : !holds;
 }
@@ -2335,6 +2338,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b135C !== undefined) return b135C;
   const b134C = conditionHoldsB134C(game, controllerId, effect, bindings);   // b134C
   if (b134C !== undefined) return b134C;
+  const b140B = conditionHoldsB140B(game, controllerId, effect, bindings);   // b140B
+  if (b140B !== undefined) return b140B;
   const b139A = conditionHoldsB139A(game, controllerId, effect, bindings);   // b139A
   if (b139A !== undefined) return b139A;
   const b138A = conditionHoldsB138A(game, controllerId, effect);   // b138A
@@ -3841,6 +3846,7 @@ const THAT_MANY_SETTERS_B115 = new Set(['discard-hand', 'b101-discard-chosen', '
 const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
+  { const w40 = typeof text === 'string' ? wholeB140B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w40) return w40; }   // b140B
   { const w39 = typeof text === 'string' ? wholeB139B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w39) return w39; }   // b139B
   { const r38 = typeof text === 'string' ? rewriteB138B(text) : text; if (r38 !== text) return compileEffectText(r38, opts); }   // b138B
   { const w38 = typeof text === 'string' ? wholeB138B(text, (t, o) => compileEffectText(t, o), opts) : null; if (w38) return w38; }   // b138B

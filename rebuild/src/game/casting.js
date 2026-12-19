@@ -108,6 +108,10 @@ export function costChanges(game, player, def, card) {
   if ((m = own.match(/This spell costs \{(\d+)\} less to cast if you control (?:an?|two or more) ([^.]+?)\./i))) {
     if (countPhrase(game, player, `${m[2]} you control`) > 0) { delta -= Number(m[1]); notes.push(`${m[1]} less`); }
   }
+  // b140B: "It also costs {1} less to cast if you control an enchantment." (Geistlight Snare): a second, separate reduction.
+  if ((m = own.match(/\bIt also costs \{(\d+)\} less to cast if you control (?:an?|two or more) ([^.]+?)\./i))) {
+    if (countPhrase(game, player, `${m[2]} you control`) > 0) { delta -= Number(m[1]); notes.push(`${m[1]} less`); }
+  }
   { const n = costLessB138B(game, player, def); if (n) { delta -= n; notes.push(`${n} less (devotion)`); } }   // b138B: Drag to the Underworld "costs {X} less, where X is your devotion to black"
   { const n = costLessIfB117C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b117C: "This spell costs {2} less to cast if there are four or more card types among cards in your graveyard" (Delirium)
   { const n = costLessB123C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b123C: Raid / Morbid "This spell costs {N} less to cast if you attacked this turn / a creature died this turn"

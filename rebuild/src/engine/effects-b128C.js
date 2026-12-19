@@ -94,6 +94,7 @@ function fits(w, ev, controllerId, game) {
     const t = ev.targetId && locateCardInGame(game, ev.targetId);
     return !!t && /\bPlaneswalker\b/.test(String(game.cardDefinitions?.[t.card.definitionId]?.typeLine || '')) && ev.controllerId === controllerId && Number(ev.amount || 0) > 0 && (w.maxPower == null || Number(ev.power) <= w.maxPower);
   }
+  if (w.ev === 'b140B-life-gained-any') return ev?.type === 'life-gained' && Number(ev.amount || 0) > 0 && !!ev.playerId;   // b140B: False Cure (any player's life gain; eventPlayer is that player)
   if (w.ev === 'b139A-deals') {   // b139A: Niko Aris "whenever that creature deals damage this turn" (any damage, to anything; the creature is the event's source)
     return ['damage-permanent', 'combat-damage-creature', 'combat-damage-player', 'damage-player'].includes(ev?.type) && !!w.cardId && ev.sourceId === w.cardId && Number(ev.amount || 0) > 0;
   }
