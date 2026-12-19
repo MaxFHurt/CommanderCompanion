@@ -68,6 +68,7 @@ import { wholeB144A, applyB144A } from './effects-b144A.js';   // b144A
 import { wholeB143B, applyB143B, conditionHoldsB143B } from './effects-b143B.js';   // b143B
 import { wholeB144B, applyB144B, condB144B } from './effects-b144B.js';   // b144B
 import { wholeB145B, applyB145B, condB145B } from './effects-b145B.js';   // b145B
+import { wholeB148C, applyB148C, amountB148C } from './effects-b148C.js';   // b148C
 import { wholeB142C, applyB142C, conditionHoldsB142C } from './effects-b142C.js';   // b142C
 import { wholeB143C, applyB143C, conditionHoldsB143C } from './effects-b143C.js';   // b143C
 import { wholeB144C, applyB144C } from './effects-b144C.js';   // b144C
@@ -510,6 +511,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
     return amount;
   if (amount == null)
     return 0;
+  if (typeof amount.kind === 'string' && amount.kind.startsWith('b148C-')) return amountB148C(game, controllerId, amount, bindings);   // b148C
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b142A-')) return amountB142A(game, controllerId, amount);   // b142A
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b138B-')) return amountB138B(game, controllerId, amount, bindings);   // b138B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b136B-')) return amountB136B(game, controllerId, amount, bindings);   // b136B
@@ -1144,6 +1146,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b148B-') && applyB148B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b148B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b147C-') && applyB147C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b147C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b146C-') && applyB146C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, pid) => applyEffectsUnsafe(game, pid || controllerId, fx, bindings))) continue;   // b146C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b148C-') && applyB148C(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b148C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-rest-bottom') { applyRestBottomB114(game, controllerId, bindings, notes); continue; }
@@ -3936,6 +3939,7 @@ export function compileEffectText(text, opts = {}) {
   { const w46 = typeof text === 'string' ? wholeB146C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w46) return w46; }   // b146C
   { const w44 = typeof text === 'string' ? wholeB144A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w44) return w44; }   // b144A
   { const w43 = typeof text === 'string' ? wholeB143A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w43) return w43; }   // b143A
+  { const w48 = typeof text === 'string' ? wholeB148C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w48) return w48; }   // b148C
   { const w45 = typeof text === 'string' ? wholeB145B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w45) return w45; }   // b145B
   { const w44 = typeof text === 'string' ? wholeB144B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w44) return w44; }   // b144B
   { const w43 = typeof text === 'string' ? wholeB143B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w43) return w43; }   // b143B
@@ -4047,7 +4051,7 @@ export function compileEffectText(text, opts = {}) {
       if (COMPILE_DEPTH === 0 && hit.supported && hit.effects.some(e => /\banysub:(?:White|Blue|Black|Red|Green)\b/i.test(String(e.filter || ''))))
         hit = { ...hit, effects: hit.effects.map(e => (/\banysub:(?:White|Blue|Black|Red|Green)\b/i.test(String(e.filter || '')) ? { ...e, filter: String(e.filter).replace(/\banysub:(White|Blue|Black|Red|Green)\b/ig, (_, w) => `color:${COLW[w.toLowerCase()]}`) } : e)) };
       if (COMPILE_DEPTH === 0 && hit.supported && (hit.effects.some(e => /\banysub:(?:Colorless|Multicolored|Monocolored)\b/i.test(String(e.filter || '')))
-        || (/\bunless (?:you|they|that player|its controller) pays? (?:\{[^}]+\})+ for each\b/i.test(String(text)) && hit.effects.some(e => e.kind === 'may-pay' || e.kind === 'unless-pays'))))
+        || (/\bunless (?:you|they|that player|its controller) pays? (?:\{[^}]+\})+ for each\b/i.test(String(text)) && hit.effects.some(e => (e.kind === 'may-pay' || e.kind === 'unless-pays') && !e.b148ChandCost))))   // b148C: {1} per card in hand is paid once in full (ops.js)
         hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] }; }
     // batch 13 review: "Return all artifact and enchantment cards from all graveyards to the battlefield" (Open the Vaults): Auras came back
     // attached to nothing. A mass return to the battlefield that can include Auras stays by hand.

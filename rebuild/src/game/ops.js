@@ -1512,7 +1512,7 @@ function runResolve(game, op, ask) {
     }
     const plan = planMana(playerManaAvailability(payer, game), cost, 0, { lifeAvailable: 0 });
     const pay = cost === '{0}' ? 'pay' : ask('unless-pays', () => ({ playerId: payer.playerId, cancellable: false, kind: 'choose-one', source: name, title: `${name} — pay ${cost}?`,
-      prompt: `${top.text || name}\n\n${unless.b145Bdo ? `Pay ${cost} to ${unless.b145Bdo === 'draw' ? 'draw a card' : 'draw a card at the next end step'}?` : `Pay ${cost} to stop it?`}`,   // b145B: Unifying Theory / Horn of Plenty
+      prompt: `${top.text || name}\n\n${unless.b145Bdo ? `Pay ${cost} to ${unless.b145Bdo === 'draw' ? 'draw a card' : unless.b145Bdo === 'b148C-prevent' ? 'prevent all combat damage it would deal this turn' : 'draw a card at the next end step'}?` : `Pay ${cost} to stop it?`}`,   // b145B: Unifying Theory / Horn of Plenty
       options: [{ id: 'pay', label: `Pay ${cost}`, disabled: !plan.ok }, { id: 'no', label: 'Don\u2019t pay' }] }));
     if (pay === 'pay' && plan.ok) {
       if (cost !== '{0}') commit(game, { type: 'pay-mana', playerId: payer.playerId, payment: plan.chosen, label: `${payer.displayName} pays ${cost}.` });
@@ -1521,7 +1521,9 @@ function runResolve(game, op, ask) {
   }
 
   // "You may pay {4}. If you do, …": the controller chooses, and pays now.
-  const mayPay = (top.effects || []).find(e => e.kind === 'may-pay');
+  const mayPay0 = (top.effects || []).find(e => e.kind === 'may-pay');
+  const mayPay = mayPay0?.b148ChandCost ? ((player.deck.hand || []).length ? { ...mayPay0, cost: `{${(player.deck.hand || []).length}}` } : null) : mayPay0;
+  if (mayPay0?.b148ChandCost && !(player.deck.hand || []).length) bindings.mayPaid = true;   // b148C: an empty hand costs {0}: nothing to ask
   // Springheart Nantuko: "you may pay {1}{G} if this permanent is attached to a creature you control" — not asked otherwise.
   const attachedOk = !mayPay?.onlyIfAttached || (() => { const src = (game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === bindings.sourceId); const host = src?.attachedTo && player.deck.battlefield.find(c => c.instanceId === src.attachedTo); return !!host && /\bCreature\b/.test(defOf(game, host)?.typeLine || ''); })();
   if (mayPay && attachedOk && mayPay.doText) {
