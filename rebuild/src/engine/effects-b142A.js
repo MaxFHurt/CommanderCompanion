@@ -42,6 +42,12 @@ export function wholeB142A(text, compileFn, sourceName = 'This card') {
     if (rest && rest.supported && !rest.requirements.length) return { ...rest, effects: [{ kind: 'condition', ...cond, skip: rest.effects.length }, ...rest.effects] };
     return null;
   }
+  // Leyline Dowser: one card is milled, so there is nothing to choose between: a yes/no for "you may", then the card (if it fits) goes to hand.
+  if ((m = s.match(/^mill (?:a|one) card\. you may put an? ((?:instant|sorcery|land|creature|artifact|enchantment)(?: or (?:instant|sorcery|land|creature|artifact|enchantment))*) card milled this way into your hand\.?$/i))) {
+    const words = m[1].toLowerCase().split(' or ');
+    return { effects: [{ kind: 'mill', scope: 'you', amount: 1 }, { kind: 'b142A-milled-to-hand', bind: 'mayB142A', words }], unsupported: [], supported: true, requirements: [
+      { kind: 'yes-no', bind: 'mayB142A', label: `Put the milled card into your hand if it is ${words.length > 1 ? 'an' : /^[aeiou]/.test(words[0]) ? 'an' : 'a'} ${words.join(' or ')} card?` }] };
+  }
   // Spellbinding Soprano: every spell of those kinds this turn (not a one-shot: it is not used up).
   if ((m = s.match(/^((?:instant|sorcery|creature|artifact|enchantment|noncreature)(?: and (?:instant|sorcery|creature|artifact|enchantment|noncreature))?) spells you cast this turn cost \{(\d+)\} less to cast\.?$/i))) {
     const kinds = m[1].toLowerCase().split(' and ');
@@ -189,6 +195,17 @@ export function applyB142A(game, controllerId, effect, bindings, notes, emit, ap
   if (effect.kind === 'b142A-cost-less-turn') {
     if (who) who.temporaryPermissions = [...(who.temporaryPermissions || []), { kind: 'b142A-cost-less-turn', amount: effect.amount, types: effect.types || '', noncreature: !!effect.noncreature, expires: 'cleanup' }];
     notes.push(`Those spells cost {${effect.amount}} less this turn.`);
+    return true;
+  }
+  if (effect.kind === 'b142A-milled-to-hand') {
+    if (bindings[effect.bind] !== true) return true;
+    const log = (bindings.__log || []).filter(e => e.type === 'mill' && e.playerId === controllerId && e.sourceId);
+    for (const e of log) {
+      const hit = locateCardInGame(game, e.sourceId);
+      if (!hit || hit.zone !== 'graveyard') continue;
+      const tl = String(definitionFor(game, hit.card)?.typeLine || '').split('—')[0];
+      if (effect.words.some(w => new RegExp(`\\b${w}\\b`, 'i').test(tl))) { moveCard(game, e.sourceId, 'hand', { onEvent: emit }); notes.push('The milled card is put into hand.'); }
+    }
     return true;
   }
   if (effect.kind === 'b142A-copy-pt') {

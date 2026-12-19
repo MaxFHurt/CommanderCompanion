@@ -210,6 +210,18 @@ section('Telemin Performance');
   check('no creature: all revealed cards go to the graveyard, nothing enters', inZone(t2, 1, 'graveyard', e) && t2.P(0).deck.battlefield.length === 0);
 }
 
+section('Leyline Dowser (mill a card, may put an instant or sorcery into hand)');
+{
+  const txt = 'Mill a card. You may put an instant or sorcery card milled this way into your hand.';
+  const r = comp(txt, 'Leyline Dowser');
+  check('reads with a yes/no', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'yes-no', JSON.stringify(r));
+  for (const [type, yes, want] of [['Instant', true, true], ['Instant', false, false], ['Land', true, false]]) {
+    const t = base(); const c = mk(t, 0, 'library', SC('Top', type)); const lib = t.P(0).deck.remainingLibrary; lib.splice(lib.indexOf(c), 1); lib.unshift(c);
+    run(t, txt, { mayB142A: yes }, 'Leyline Dowser');
+    check(`${type}, answer ${yes ? 'yes' : 'no'}: ${want ? 'in hand' : 'stays in the graveyard'}`, want ? inZone(t, 0, 'hand', c) : inZone(t, 0, 'graveyard', c));
+  }
+}
+
 section('Seeds of Innocence');
 {
   const txt = "Destroy all artifacts. They can't be regenerated. The controller of each of those artifacts gains life equal to its mana value.";
