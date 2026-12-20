@@ -148,4 +148,36 @@ section("Sin, Spira's Punishment");
     check('repeats on a land and stops at a nonland: copies = exiled cards', exiled >= 1 && bf(t).length === n0 + exiled && t.P(0).deck.graveyard.length === 4 - exiled, `exiled ${exiled}, bf ${n0} -> ${bf(t).length}`); }
 }
 
+section('Convert to Slime / Urgent Necropsy / Boom Box: a list of "up to one target" parts is one target each');
+{
+  const slime = 'Destroy up to one target artifact, up to one target creature, and up to one target enchantment. Delirium — Then if there are four or more card types among cards in your graveyard, create an X/X green Ooze creature token, where X is the total mana value of permanents destroyed this way.';
+  const r0 = comp(slime);
+  check('Convert to Slime compiles with three optional targets', r0.supported && r0.requirements.length === 3 && r0.requirements.every(r => r.optional && r.kind === 'target'), JSON.stringify(r0.requirements));
+  const ooze = t => bf(t).filter(c => /Ooze/.test(t.game.cardDefinitions[c.definitionId]?.name || c.name || ''));
+  const setup = (t, gyTypes) => {
+    const a = mk(t, 1, 'battlefield', SC('Relic', 'Artifact', '', { cmc: 2 })), c = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2, cmc: 3 })), e = mk(t, 1, 'battlefield', SC('Aura', 'Enchantment', '', { cmc: 4 }));
+    for (const ty of gyTypes) mk(t, 0, 'graveyard', SC('G' + ty, ty));
+    return [a, c, e];
+  };
+  { const t = base(); const [a, c, e] = setup(t, ['Land', 'Instant', 'Sorcery', 'Artifact']);   // four types in MY graveyard (the destroyed cards go to their owner's)
+    applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null, [r0.requirements[0].bind]: a.instanceId, [r0.requirements[1].bind]: c.instanceId, [r0.requirements[2].bind]: e.instanceId });
+    const o = ooze(t)[0];
+    check('delirium: all three destroyed, a 9/9 Ooze (2+3+4)', !bf(t, 1).includes(a) && !bf(t, 1).includes(c) && !bf(t, 1).includes(e) && !!o && String(o.power ?? t.game.cardDefinitions[o.definitionId]?.power) === '9', `ooze ${ooze(t).length} ${o && JSON.stringify([o.power, t.game.cardDefinitions[o.definitionId]?.power])}`); }
+  { const t = base(); const [a, c, e] = setup(t, ['Land', 'Instant', 'Sorcery']);   // only three card types in my graveyard
+    applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null, [r0.requirements[0].bind]: a.instanceId, [r0.requirements[1].bind]: c.instanceId, [r0.requirements[2].bind]: e.instanceId });
+    check('no delirium (3 types): destroyed, no Ooze', !bf(t, 1).length && ooze(t).length === 0, `${bf(t, 1).length} ${ooze(t).length}`); }
+  { const t = base(); const [, c] = setup(t, ['Land', 'Instant', 'Sorcery', 'Artifact']);
+    applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null, [r0.requirements[1].bind]: c.instanceId });
+    const o = ooze(t)[0];
+    check('only the creature chosen: just it dies and the Ooze is 3/3', bf(t, 1).length === 2 && !!o && String(o.power ?? t.game.cardDefinitions[o.definitionId]?.power) === '3'); }
+  const nec = comp('Destroy up to one target artifact, up to one target creature, up to one target enchantment, and up to one target planeswalker.');
+  check('four separate optional targets', nec.supported && nec.requirements.length === 4 && nec.effects.length === 4 && new Set(nec.requirements.map(r => r.bind)).size === 4 && nec.requirements.every(r => r.optional), JSON.stringify(nec.requirements.map(r => r.scope)));
+  { const t = base(); const a = mk(t, 1, 'battlefield', SC('Relic', 'Artifact')), c = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+    applyEffects(t.game, t.P(0).playerId, nec.effects, { sourceId: null, [nec.requirements[0].bind]: a.instanceId, [nec.requirements[1].bind]: c.instanceId });
+    check('Urgent Necropsy: both chosen permanents die', bf(t, 1).length === 0); }
+  const rh = comp('Return up to one target artifact card, up to one target enchantment card, up to one target instant card, up to one target sorcery card, and up to one target planeswalker card from your graveyard to your hand.');
+  check('graveyard list with "up to one" stays by hand (it used to return one card)', !rh.supported);
+  check('a repeated type stays by hand', !comp('Destroy up to one target creature, up to one target creature, and up to one target land.').supported);
+}
+
 done();

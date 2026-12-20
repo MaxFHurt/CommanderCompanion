@@ -93,7 +93,7 @@ import { wholeB153C, applyB153C } from './effects-b153C.js';   // b153C
 import { rewriteB154A, wholeB154A, applyB154A } from './effects-b154A.js';   // b154A
 import { wholeB154B, applyB154B } from './effects-b154B.js';   // b154B
 import { wholeB154C, applyB154C, conditionHoldsB154C } from './effects-b154C.js';   // b154C
-import { wholeB155A, applyB155A, conditionHoldsB155A } from './effects-b155A.js';   // b155A
+import { rewriteB155A, wholeB155A, applyB155A, conditionHoldsB155A } from './effects-b155A.js';   // b155A
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
 import { wholeB142A, applyB142A, rewriteB142A, parseConditionB142A, conditionHoldsB142A, amountB142A } from './effects-b142A.js';   // b142A
@@ -3999,6 +3999,7 @@ const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
   { const r54 = typeof text === 'string' ? rewriteB154A(text) : text; if (r54 !== text) return compileEffectText(r54, opts); }   // b154A: "{E}{E} ." left by a reminder
+  { const r55 = typeof text === 'string' ? rewriteB155A(text) : text; if (r55 !== text) return compileEffectText(r55, opts); }   // b155A: "up to one target A, up to one target B, and …" is one sentence per target
   { const w54 = typeof text === 'string' ? wholeB154A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w54) return w54; }   // b154A
   { const w54B = typeof text === 'string' ? wholeB154B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w54B) return w54B; }   // b154B
   { const w53 = typeof text === 'string' ? wholeB153A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w53) return w53; }   // b153A

@@ -6,6 +6,8 @@
 //  - Squee's Revenge: "Choose a number. Flip a coin that many times or until you lose a flip, whichever comes first. If you win all the flips, draw two cards for each flip."
 //  - Azog, Moria's Ruin: "Destroy up to one other target creature. Its controller amasses Goblins X, where X is that creature's power. If you controlled that creature, draw a card."
 //  - Sin, Spira's Punishment: "Exile a permanent card from your graveyard at random, then create a tapped token that's a copy of that card. If the exiled card is a land card, repeat this process."
+//  - Convert to Slime / Urgent Necropsy: "Destroy up to one target artifact, up to one target creature, and up to one target enchantment" is N separate optional targets
+//    (read as one target before). The same list of graveyard returns (Reconstruct History, Rise from the Wreck) goes back to by hand: "up to one" can't be declined there.
 import { definitionFor, locateCardInGame, moveCard, applyEffects } from './effects.js';
 import { effectivePower } from './combat.js';
 
@@ -17,11 +19,45 @@ const typeOf = (game, c) => String(definitionFor(game, c)?.typeLine || '').split
 const isPermanentCard = (game, c) => !/\b(?:Instant|Sorcery)\b/.test(typeOf(game, c));
 const playerOf = (game, id) => (game.players || []).find(p => p.playerId === id);
 
+const MULTI_UP_TO = /\bup to one target [^.,;]+?, (?:and )?up to one target /i;
+const SIMPLE_TYPES = ['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'instant', 'sorcery'];
+/** "Destroy up to one target A, up to one target B, and up to one target C." becomes one sentence per target (each gets its own optional target).
+ *  Only simple, distinct card/permanent types; anything else is left for the guard in wholeB155A. */
+export function rewriteB155A(text) {
+  const t = String(text || '');
+  if (!MULTI_UP_TO.test(t)) return text;
+  return t.replace(/\b(Destroy) (up to one target [^.]+?)(?: (from your graveyard to (?:your hand|the battlefield)))?\.(?=\s|$)/g, (all, verb, list, tail) => {
+    if (!MULTI_UP_TO.test(all)) return all;
+    if (tail) return all;   // graveyard returns: "up to one" can't be declined in the graveyard question (requirements.js), so those lists stay by hand
+    const parts = list.split(/,\s*(?:and\s+)?|\s+and\s+/).map(x => x.trim()).filter(Boolean);
+    const types = parts.map(x => (x.match(/^up to one target ([a-z]+?)(?: cards?)?$/i) || [])[1]?.toLowerCase());
+    if (parts.length < 2 || types.some(x => !SIMPLE_TYPES.includes(x)) || new Set(types).size !== types.length) return all;
+    if (verb === 'Destroy' && parts.some(x => /\bcards?$/i.test(x))) return all;
+    return parts.map(x => `${verb} ${x}${tail ? ' ' + tail : ''}.`).join(' ');
+  });
+}
+
 /** Whole-text reader: returns a compiled result or null. */
 export function wholeB155A(text, compileFn, sourceName = 'This card') {
   const s = norm(text);
   let m;
   if (!compileFn || !s) return null;
+
+  // --- Convert to Slime: three optional destroys, then (delirium) an Ooze as big as the total mana value of what was destroyed
+  if (/^Destroy up to one target artifact\. Destroy up to one target creature\. Destroy up to one target enchantment\. Delirium — Then if there are four or more card types among cards in your graveyard, create an X\/X green Ooze creature token, where X is the total mana value of permanents destroyed this way\.?$/i.test(s)) {
+    const parts = ['artifact', 'creature', 'enchantment'].map(w => compileFn(`Destroy up to one target ${w}.`, { sourceName }));
+    const dg = compileFn('If there are four or more card types among cards in your graveyard, draw a card.', { sourceName });
+    const oz = compileFn('Create a 1/1 green Ooze creature token.', { sourceName });
+    if (!parts.every(p => ok(p) && p.effects.length === 1 && p.effects[0].kind === 'destroy' && p.requirements.length === 1 && p.requirements[0].bind === p.effects[0].bind) || !ok(dg) || dg.effects[0].kind !== 'condition' || !ok(oz) || oz.effects[0].kind !== 'create-token') return null;
+    const binds = parts.map((p, i) => `b155Aslime${i}`);
+    return done([{ kind: 'b155A-snap-mv', binds, as: '__b155Amv' },
+      ...parts.map((p, i) => ({ ...p.effects[0], bind: binds[i] })),
+      { ...dg.effects[0], skip: 1 }, { kind: 'b155A-ooze', as: '__b155Amv', token: oz.effects[0] }],
+    parts.map((p, i) => ({ ...p.requirements[0], bind: binds[i] })));
+  }
+
+  // --- a list of "up to one target" parts that rewriteB155A could not split stays by hand (it used to read as ONE target)
+  if (MULTI_UP_TO.test(s) && /^(?:Destroy|Return|Exile|Tap|Untap) /i.test(s)) return { effects: [], requirements: [], unsupported: [s], supported: false };
 
   // --- Tainted Indulgence: the discard happens only while the graveyard has fewer than N different mana values
   if ((m = s.match(/^(Draw (?:a|one|two|three) cards?)\.? Then discard a card unless there are (one|two|three|four|five|six|seven|eight|nine|ten) or more mana values among cards in your graveyard\.?$/i))) {
@@ -163,6 +199,23 @@ export function applyB155A(game, controllerId, effect, bindings, notes, emit, ap
     const snap = bindings[effect.as];
     if (!snap) { notes.push('No creature was chosen.'); return true; }
     applyEffects(game, snap.controllerId, [{ kind: 'amass', type: effect.type, amount: snap.power }], {});
+    return true;
+  }
+  if (k === 'b155A-snap-mv') {
+    const seen = [];
+    for (const b of effect.binds) {
+      const id = [].concat(bindings[b] || [])[0];
+      const hit = typeof id === 'string' && locateCardInGame(game, id);
+      if (hit && hit.zone === 'battlefield') { const d = definitionFor(game, hit.card); seen.push({ id, mv: Math.max(0, Number(d?.manaValue ?? d?.cmc ?? 0)) }); }
+    }
+    bindings[effect.as] = seen;
+    return true;
+  }
+  if (k === 'b155A-ooze') {
+    // only what really left the battlefield counts as destroyed (an indestructible or regenerated permanent stays)
+    const x = (bindings[effect.as] || []).filter(r => locateCardInGame(game, r.id)?.zone !== 'battlefield').reduce((n, r) => n + r.mv, 0);
+    notes.push(`X is ${x} (total mana value of the permanents destroyed this way).`);
+    applyFx([{ ...effect.token, name: 'Ooze', power: x, toughness: x }]);
     return true;
   }
   if (k === 'b155A-sin') {
