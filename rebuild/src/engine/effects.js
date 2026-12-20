@@ -1671,7 +1671,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     }
     if (effect.kind === 'grant-cast-zone') {
       controller.temporaryPermissions = controller.temporaryPermissions || [];
-      controller.temporaryPermissions.push({ kind: 'cast-from-zone', zone: effect.zone || 'graveyard', expires: effect.expires || 'cleanup' });
+      controller.temporaryPermissions.push({ kind: 'cast-from-zone', zone: effect.zone || 'graveyard', expires: effect.expires || 'cleanup', ...(effect.subtype ? { subtype: effect.subtype } : {}) });   // b153B: Liliana, Untouched by Death "Zombie spells"
       notes.push(`${controller.displayName} may cast cards from their ${effect.zone || 'graveyard'} this turn.`);
       continue;
     }

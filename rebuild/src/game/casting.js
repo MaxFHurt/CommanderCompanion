@@ -236,7 +236,7 @@ export function castModes(game, player, card, def, base = null) {
   const text = def?.oracleText || '';
   const zone = card.zone;
   const modes = [];
-  const graveyardPermission = (player.temporaryPermissions || []).some(x => x?.kind === 'cast-from-zone' && x?.zone === 'graveyard');
+  const graveyardPermission = (player.temporaryPermissions || []).some(x => x?.kind === 'cast-from-zone' && x?.zone === 'graveyard' && (!x.subtype || new RegExp(`\\b${x.subtype}\\b`).test(String(def?.typeLine || '').split('—')[1] || '')));   // b153B: "Zombie spells" only
   if (zone === 'hand' || (zone === 'command' && !card.companion) || (zone === 'graveyard' && graveyardPermission)) {   // a companion is put into hand first
     if (def?.manaCost || isLand(def)) modes.push({ id: 'normal', cost: def.manaCost || '' });
   }

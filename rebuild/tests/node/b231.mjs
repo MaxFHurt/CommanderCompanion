@@ -6,6 +6,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, definitionFor, moveCard } from '../../src/engine/effects.js';
 import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { castModes } from '../../src/game/casting.js';
 import { effectivePower } from '../../src/engine/combat.js';
 
 let uid = 0;
@@ -322,6 +323,24 @@ section('Magmatic Hellkite: destroy a nonbasic land, its controller fetches a ba
     const l2 = t2.P(1).deck.battlefield.filter(c => /Land/.test(t2.game.cardDefinitions[c.definitionId]?.typeLine || ''));
     check('trigger: same result (destroyed, one tapped stunned basic for its controller)', t2.P(1).deck.graveyard.some(c => c.instanceId === o2.instanceId) && l2.length === 1 && l2[0].tapped && l2[0].counters?.stun === 1, JSON.stringify([l2.map(l => [l.tapped, l.counters]), seen2.map(x => x.key)]));
   }
+}
+
+section('Liliana, Untouched by Death -3: cast Zombie spells from your graveyard this turn');
+{
+  const r = comp('You may cast Zombie spells from your graveyard this turn.', 'Liliana');
+  check('reads with the Zombie type', r.supported && r.effects[0].kind === 'grant-cast-zone' && r.effects[0].subtype === 'Zombie', JSON.stringify(r.effects));
+  check('"creature spells" and a made-up type stay by hand', !comp('You may cast creature spells from your graveyard this turn.').supported && !comp('You may cast Blorp spells from your graveyard this turn.').supported);
+  const t = base(); const me = t.P(0);
+  const mkG = (name, type) => { const c = mk(t, 0, 'graveyard', SC(name, type, '', { p: 2, t: 2, cost: '{1}{B}' })); c.zone = 'graveyard'; return c; };
+  const z = mkG('Rotting Zombie', 'Creature — Zombie'), b = mkG('Plain Bear', 'Creature — Bear'), zi = mkG('Zombify', 'Sorcery'), zk = mkG('Zombie Knight', 'Creature — Zombie Knight');
+  const modes = c => castModes(t.game, me, c, D(t, c)).length;
+  check('before: nothing can be cast from the graveyard', modes(z) === 0 && modes(b) === 0);
+  applyEffects(t.game, me.playerId, r.effects, { sourceId: null });
+  check('Zombie creature cards can be cast, Bear and a sorcery cannot', modes(z) > 0 && modes(zk) > 0 && modes(b) === 0 && modes(zi) === 0, `${modes(z)} ${modes(zk)} ${modes(b)} ${modes(zi)}`);
+  check('the opponent gets no permission', castModes(t.game, t.P(1), z, D(t, z)).length === 0);
+  const t2 = base(); const g2 = mk(t2, 0, 'graveyard', SC('Any Spell', 'Sorcery', '', { cost: '{B}' })); g2.zone = 'graveyard';
+  applyEffects(t2.game, t2.P(0).playerId, comp('You may cast spells from your graveyard this turn.').effects, { sourceId: null });
+  check('the old "cast spells from your graveyard" permission still allows any spell', castModes(t2.game, t2.P(0), g2, D(t2, g2)).length > 0);
 }
 
 done();

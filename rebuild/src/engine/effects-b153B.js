@@ -7,6 +7,7 @@
 //  - Surge of Brilliance: "Draw a card for each spell you've cast this turn from anywhere other than your hand."
 //  - Molten-Core Maestro: "add an amount of {R} equal to this creature's power." (the mana-spent condition was already read)
 //  - Slime Against Humanity: "Put X +1/+1 counters on it, where X is two plus the total number of cards you own in exile and in your graveyard that are Oozes or are named …"
+import { CREATURE_TYPES } from '../data/creature-types.js';
 import { definitionFor, locateCardInGame, moveCard, cardMatchesFilter, compileEffectText } from './effects.js';
 import { effectivePower } from './combat.js';
 
@@ -96,6 +97,9 @@ export function compileClauseB153B(clause, reqCount, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 3 || r.effects[2].kind !== 'connive-counters' || r.effects[2].bind !== 'eventCard') return null;
     return { effects: r.effects, requirements: r.requirements };
   }
+  // --- Liliana, Untouched by Death (-3): graveyard casting this turn, only spells of one real creature type (casting.js reads the permission's subtype)
+  if ((m = c.match(/^you may cast ([A-Z][a-z]+) spells from your graveyard this turn\.?$/i)) && CREATURE_TYPES.includes(m[1][0].toUpperCase() + m[1].slice(1)) && m[1][0] === m[1][0].toUpperCase())
+    return { effects: [{ kind: 'grant-cast-zone', zone: 'graveyard', expires: 'cleanup', subtype: m[1] }], requirements: [] };
   // --- Surge of Brilliance
   if (/^draw a card for each spell you'?ve cast this turn from anywhere other than your hand\.?$/i.test(c))
     return { effects: [{ kind: 'draw', scope: 'you', amount: { kind: 'spells-cast-this-turn', notFromHand: true } }], requirements: [] };
