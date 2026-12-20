@@ -305,4 +305,31 @@ section("Curse of Unbinding: at the enchanted player's upkeep I get the first cr
     trigger(t, upkeep(t, 1));
     check('no creature in their library: everything revealed goes to the graveyard, nothing enters', gy(t, 1).length === 2 && t.P(1).deck.remainingLibrary.length === 0 && t.P(0).deck.battlefield.length === 1, `${gy(t, 1)} ${bf(t, 0)}`); }
 }
+section("Legion's Initiative: exile my creatures; at the beginning of the next combat they return under their owners' control with haste");
+{
+  const TXT = "Exile all creatures you control. At the beginning of the next combat, return those cards to the battlefield under their owner's control and those creatures gain haste until end of turn.";
+  const r = comp(TXT, "Legion's Initiative");
+  check('reads', r.supported && r.effects.map(e => e.kind).join() === 'zone-each,delay' && r.effects[1].when.event === 'begin-combat', JSON.stringify(r.effects));
+  check('"return … and those creatures gain haste" at the end step stays as it was (no new reading)', !comp(TXT.replace('next combat', 'next upkeep').replace(', return those cards', ', return those cards')).effects.some(e => e.kind === 'delay' && e.effects.some(f => f.kind === 'b153C-return-haste')));
+  const t = base();
+  const a = mk(t, 0, 'battlefield', SC('Alpha', 'Creature — Elf', '', { p: 2, t: 2 })), b = mk(t, 0, 'battlefield', SC('Beta', 'Creature — Elf', '', { p: 1, t: 1 }));
+  const tok = mk(t, 0, 'battlefield', SC('Token Guy', 'Token Creature — Elf', '', { p: 1, t: 1 })); tok.token = true;
+  const foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Elf', '', { p: 1, t: 1 }));
+  const stolen = mk(t, 1, 'battlefield', SC('Stolen', 'Creature — Elf', '', { p: 3, t: 3 })); t.P(1).deck.battlefield.splice(t.P(1).deck.battlefield.indexOf(stolen), 1); stolen.controllerId = PID(t, 0); stolen.ownerId = PID(t, 1); t.P(0).deck.battlefield.push(stolen);
+  t.game.phase = 'precombat-main';
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, onEvent: ON(t) });
+  check('all my creatures are exiled (the stolen one too); the opponent\'s own is not', ['Alpha', 'Beta', 'Stolen'].every(n => !bf(t, 0).includes(n)) && bf(t, 1).includes('Foe'), `${bf(t, 0)} / ${bf(t, 1)}`);
+  check('a delayed trigger waits', (t.game.delayedTriggers || []).length === 1);
+  const none = trigger(t, { type: 'upkeep', playerId: PID(t, 0), controllerId: PID(t, 0) });
+  check('nothing comes back before combat', !none.tr && !bf(t, 0).includes('Alpha'));
+  const x = trigger(t, { type: 'begin-combat', playerId: PID(t, 0) });
+  const hasHaste = c => (c.temporaryEffects || []).some(e => e.kind === 'keyword' && /haste/i.test(e.keyword) && e.enabled !== false);
+  const A = t.P(0).deck.battlefield.find(c => c.instanceId === a.instanceId), B = t.P(0).deck.battlefield.find(c => c.instanceId === b.instanceId);
+  check('at the beginning of combat Alpha and Beta return under my control with haste', !!A && !!B && A.controllerId === PID(t, 0) && hasHaste(A) && hasHaste(B), `${bf(t, 0)}`);
+  check('the stolen creature returns under its OWNER\'s control (the opponent)', bf(t, 1).includes('Stolen') && !bf(t, 0).includes('Stolen'), `${bf(t, 0)} / ${bf(t, 1)}`);
+  check('the token is gone for good', !bf(t, 0).includes('Token Guy') && !t.P(0).deck.exile.some(c => c.instanceId === tok.instanceId));
+  check('the opponent\'s own creature has no haste grant', !hasHaste(t.P(1).deck.battlefield.find(c => c.instanceId === foe.instanceId)));
+  const again = trigger(t, { type: 'begin-combat', playerId: PID(t, 1) });
+  check('it happens once only', !again.tr);
+}
 done();

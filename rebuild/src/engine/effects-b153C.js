@@ -5,6 +5,7 @@
 //    attacking, where X is <this creature>'s power." (the power is read as the ability resolves; the card drawn first may be picked)
 //  - Strefan, Maurer Progenitor: "You may sacrifice two Blood tokens. If you do, you may put a Vampire card from your hand onto the battlefield tapped and
 //    attacking. It gains indestructible until end of turn." ("It" is the card that entered, never the attacker that triggered this)
+//  - Legion's Initiative: "Exile all creatures you control. At the beginning of the next combat, return those cards … and those creatures gain haste until end of turn."
 //  - Curse of Unbinding: "That player reveals cards … until they reveal a creature card. Put that card onto the battlefield under your control. That player puts the rest … into their graveyard."
 //  - Fear of Burning Alive: "… this creature deals that amount of damage to target creature that player controls" (= "that much damage": the damage the trigger saw)
 //  - Icy Blast, Send to Sleep: "Tap X target creatures. Ferocious — If you control a creature with power 4 or greater, those creatures don't untap during
@@ -57,6 +58,12 @@ export function wholeB153C(text, compileFn, sourceName = 'This card') {
     if (!ok(cond) || cond.requirements.length || cond.effects.length !== 2 || cond.effects[0].kind !== 'condition' || cond.effects[1].kind !== 'draw') return null;
     return done([tap.effects[0], { ...cond.effects[0], skip: 1 }, { kind: 'b121A-skip-untap', bind: tap.effects[0].bind }], tap.requirements);
   }
+  // Legion's Initiative: "Exile all creatures you control. At the beginning of the next combat, return those cards to the battlefield under their owner's control and those creatures gain haste until end of turn."
+  if (compileFn && /^exile all creatures you control\. at the beginning of the next combat, return those cards to the battlefield under their owner's control and those creatures gain haste until end of turn\.?$/i.test(s)) {
+    const a = compileFn('Exile all creatures you control.', { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'zone-each' || a.effects[0].to !== 'exile' || a.requirements.length) return null;
+    return done([a.effects[0], { kind: 'delay', when: { event: 'begin-combat', whose: 'any', sameTurn: true }, effects: [{ kind: 'b153C-return-haste', fromBind: '__recent' }], requirements: [] }]);
+  }
   // Curse of Unbinding: that player (enchanted player at their upkeep) reveals until a creature card; I put it onto the battlefield under MY control; the rest go to their graveyard.
   if (/^that player reveals cards from the top of their library until they reveal a creature card\. put that card onto the battlefield under your control\. that player puts the rest of the revealed cards into their graveyard\.?$/i.test(s))
     return done([{ kind: 'b128B-reveal-until', who: 'bind:eventPlayer', words: 'creature', count: 1, hit: 'battlefield', hitControl: 'you', rest: 'graveyard', rider: null }]);
@@ -91,6 +98,19 @@ export function applyB153C(game, controllerId, effect, bindings, notes, emit, ap
     bindings.lastMoved = [obj.card.instanceId];
     notes.push(`${obj.label || d?.name || 'The spell'} is countered and enters the battlefield under ${me?.displayName || 'your'} control.`);
     emit({ type: 'spell-countered', sourceId: obj.card.instanceId, definitionId: obj.card.definitionId, controllerId: obj.controllerId, byControllerId: controllerId });
+    return true;
+  }
+  if (k === 'b153C-return-haste') {
+    // The cards this delayed trigger was made for come back under their OWNERS' control (still in exile; tokens are gone) and gain haste until end of turn.
+    const back = [];
+    for (const id of effect.ids || []) {
+      const hit = locateCardInGame(game, id);
+      if (!hit || hit.zone !== 'exile') continue;
+      moveCard(game, id, 'battlefield', { controllerId: hit.card.ownerId || hit.player?.playerId || controllerId, onEvent: emit });
+      if (locateCardInGame(game, id)?.zone === 'battlefield') back.push(id);
+    }
+    for (const id of back) { bindings.__b153C = id; applyFx([{ kind: 'grant-keyword', bind: '__b153C', keyword: 'Haste', enabled: true, expires: 'cleanup' }]); }
+    notes.push(back.length ? `${back.length} card${back.length === 1 ? '' : 's'} return${back.length === 1 ? 's' : ''} to the battlefield with haste.` : 'No card returns.');
     return true;
   }
   if (k === 'b153C-hand-attack-x' || k === 'b153C-hand-attack-gain') {
