@@ -11,6 +11,7 @@ import { effectivePower } from '../../src/engine/combat.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { castModes } from '../../src/game/casting.js';
 import { castText } from '../../src/game/ops.js';
+import { exilePlayPermission } from '../../src/engine/effects-catalog.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, rarity: 'common', set: 'tst', collector_number: String(uid), layout: 'normal' });
@@ -63,6 +64,10 @@ const CARDS = {
   'Dyadrine, Synthesis Amalgam': ['Legendary Artifact Creature — Construct', 'Trample\nDyadrine enters with a number of +1/+1 counters on it equal to the amount of mana spent to cast it.\nWhenever you attack, you may remove a +1/+1 counter from each of two creatures you control. If you do, draw a card and create a 2/2 colorless Robot artifact creature token.', { cost: '{X}{G}{W}', colors: ['G', 'W'], p: 0, t: 0 }],
   'Shipbreaker Kraken': ['Creature — Kraken', "{6}{U}{U}: Monstrosity 4. (If this creature isn't monstrous, put four +1/+1 counters on it and it becomes monstrous.)\nWhen this creature becomes monstrous, tap up to four target creatures. Those creatures don't untap during their controllers' untap steps for as long as you control this creature.", { cost: '{4}{U}{U}', colors: ['U'], p: 6, t: 6 }],
   'Omarthis, Ghostfire Initiate': ['Legendary Creature — Spirit Snake', 'Omarthis enters with X +1/+1 counters on it.\nWhenever you put one or more +1/+1 counters on another colorless creature, you may put a +1/+1 counter on Omarthis.\nWhen Omarthis dies, manifest a number of cards from the top of your library equal to the number of counters on it.', { cost: '{X}{X}', colors: [], p: 0, t: 0 }],
+  'Headliner Scarlett': ['Legendary Creature — Human Warlock', "Haste\nWhen Headliner Scarlett enters, creatures target player controls can't block this turn.\nAt the beginning of your upkeep, exile the top card of your library face down. You may look at and play that card this turn.", { cost: '{3}{R}', colors: ['R'], p: 3, t: 3 }],
+  'Nightveil Specter': ['Creature — Specter', 'Flying\nWhenever this creature deals combat damage to a player, that player exiles the top card of their library.\nYou may play lands and cast spells from among cards exiled with this creature.', { cost: '{U/B}{U/B}{U/B}', colors: ['U', 'B'], keywords: ['Flying'], p: 2, t: 3 }],
+  'Azra Oddsmaker': ['Creature — Azra Warrior', 'At the beginning of combat on your turn, you may discard a card. If you do, choose a creature. Whenever that creature deals combat damage to a player this turn, you draw two cards.', { cost: '{1}{B}{R}', colors: ['B', 'R'], p: 3, t: 3 }],
+  'O-Kagachi, Vengeful Kami': ['Legendary Creature — Dragon Spirit', 'Flying, trample\nWhenever O-Kagachi deals combat damage to a player, if that player attacked you during their last turn, exile target nonland permanent that player controls.', { cost: '{1}{W}{U}{B}{R}{G}', colors: ['W', 'U', 'B', 'R', 'G'], keywords: ['Flying', 'Trample'], p: 7, t: 7 }],
   'Savor the Moment': ['Sorcery', 'Take an extra turn after this one. Skip the untap step of that turn.', { cost: '{1}{U}{U}', colors: ['U'] }],
 };
 const SCR = name => { const [ty, tx, x] = CARDS[name]; return SC(name, ty, tx, x); };
@@ -245,5 +250,89 @@ section('Omarthis: manifest as many cards as the counters it had when it died');
   const t2 = base(); const o2 = cardOf(t2, 0, 'graveyard', 'Omarthis, Ghostfire Initiate');
   trigger(t2, { type: 'dies', sourceId: o2.instanceId, definitionId: o2.definitionId, controllerId: PID(t2, 0), ownerId: PID(t2, 0), typeLine: 'Legendary Creature — Spirit Snake', last: { power: 0, counters: {} } });
   check('no counters: nothing is manifested', !t2.P(0).deck.battlefield.some(c => c.faceDownKind === 'manifest'));
+}
+
+section('Headliner Scarlett: target player\'s creatures can\'t block; upkeep: exile the top card face down and play it this turn');
+{
+  const t = base(); const h = cardOf(t, 0, 'battlefield', 'Headliner Scarlett');
+  const mine = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Elf', '', { p: 1, t: 1 })), theirs = mk(t, 1, 'battlefield', SC('Theirs', 'Creature — Elf', '', { p: 1, t: 1 })), land = mk(t, 1, 'battlefield', SC('Their Land', 'Land'));
+  const x = trigger(t, { type: 'enters-battlefield', sourceId: h.instanceId, definitionId: h.definitionId, controllerId: PID(t, 0), typeLine: 'Legendary Creature — Human Warlock' }, { player: PID(t, 1) });
+  const cant = c => (c.temporaryEffects || []).some(e => e.kind === 'combat-restriction' && e.restriction === 'cant-block');
+  check('the enter trigger fires and asks for a player', !!x.tr && x.asked.some(a => a.kind === 'choose-one' || /player/i.test(a.title || a.prompt || '')), JSON.stringify(x.asked.map(a => a.kind)));
+  check("their creature can't block, mine can, their land is untouched", cant(theirs) && !cant(mine) && !cant(land), JSON.stringify([cant(theirs), cant(mine), cant(land)]));
+  check('the restriction ends at cleanup', (theirs.temporaryEffects || []).find(e => e.restriction === 'cant-block')?.expires === 'cleanup');
+  // upkeep
+  const top0 = t.P(0).deck.remainingLibrary[0];
+  trigger(t, { type: 'upkeep', playerId: PID(t, 0), turnNumber: 3 });
+  const ex = t.P(0).deck.exile.find(c => c.instanceId === top0.instanceId);
+  check('the top card is exiled and I may play it this turn', !!ex && ex.playPermission?.playerId === PID(t, 0) && ex.playPermission.until === 'turn', JSON.stringify([!!ex, ex?.playPermission]));
+  const t2 = base(); const h2 = cardOf(t2, 0, 'battlefield', 'Headliner Scarlett'); const top1 = t2.P(0).deck.remainingLibrary[0];
+  trigger(t2, { type: 'upkeep', playerId: PID(t2, 1), turnNumber: 3 });
+  check("not on an opponent's upkeep", t2.P(0).deck.remainingLibrary[0] === top1);
+}
+
+section('Nightveil Specter: the static play permission is its own line, not part of the trigger');
+{
+  const t = base(); const s = cardOf(t, 0, 'battlefield', 'Nightveil Specter');
+  const top = t.P(1).deck.remainingLibrary[0];
+  const x = trigger(t, { type: 'combat-damage-player', sourceId: s.instanceId, playerId: PID(t, 1), controllerId: PID(t, 0), amount: 2 });
+  check('the trigger fires', !!x.tr, JSON.stringify(x.q));
+  check("the opponent's top card is exiled", !!t.P(1).deck.exile.find(c => c.instanceId === top.instanceId), JSON.stringify(t.P(1).deck.exile.map(c => c.instanceId)));
+  const ex = t.P(1).deck.exile.find(c => c.instanceId === top.instanceId);
+  check('I may play it (static permission), the opponent may not', !!exilePlayPermission(t.game, t.P(0), ex) && !exilePlayPermission(t.game, t.P(1), ex));
+  check('the trigger text is only the exile', x.tr && !/may play/i.test(x.tr.effectText), x.tr?.effectText);
+}
+
+section('Azra Oddsmaker: discard to choose a creature; it draws me two cards each time it connects this turn');
+{
+  const setup = () => { const t = base(); const az = cardOf(t, 0, 'battlefield', 'Azra Oddsmaker'); const c = mk(t, 1, 'battlefield', SC('Chosen', 'Creature — Elf', '', { p: 2, t: 2 })); const other = mk(t, 0, 'battlefield', SC('Other', 'Creature — Elf', '', { p: 2, t: 2 })); mk(t, 0, 'hand', SC('Spare', 'Sorcery')); return { t, az, c, other }; };
+  const hit = (t, src) => ({ type: 'combat-damage-player', sourceId: src.instanceId, definitionId: src.definitionId, controllerId: src.controllerId || PID(t, 0), playerId: PID(t, 1), amount: 2 });
+  { const { t, az, c, other } = setup();
+    const x = trigger(t, { type: 'begin-combat', playerId: PID(t, 0), controllerId: PID(t, 0), turnNumber: 3 }, { 'yes-no': true, 'choose-one': c.instanceId });
+    check('the combat trigger fires and watches the chosen creature', !!x.tr && (t.game.delayedTriggers || []).some(d => d.when?.b154C?.cardId === c.instanceId), JSON.stringify([x.q?.length, t.game.delayedTriggers]));
+    const h0 = handN(t, 0);
+    const y = trigger(t, hit(t, other));
+    check('another creature connecting draws nothing', !y.tr && handN(t, 0) === h0, `${handN(t, 0)} vs ${h0}`);
+    const z = trigger(t, hit(t, c));
+    check('the chosen creature connecting draws two', !!z.tr && handN(t, 0) === h0 + 2, `${h0} -> ${handN(t, 0)}`);
+    const z2 = trigger(t, hit(t, c));
+    check('and again on a second hit the same turn', handN(t, 0) === h0 + 4, `${handN(t, 0)}`);
+    t.game.turnNumber += 1;
+    const w = trigger(t, hit(t, c));
+    check('next turn the watcher is gone', !w.tr && handN(t, 0) === h0 + 4 && !(t.game.delayedTriggers || []).length, `${handN(t, 0)} ${JSON.stringify(t.game.delayedTriggers)}`); }
+  { const { t, az, c } = setup(); const h0 = handN(t, 0);
+    trigger(t, { type: 'begin-combat', playerId: PID(t, 0), controllerId: PID(t, 0), turnNumber: 3 }, { 'yes-no': false, 'choose-one': c.instanceId });
+    check('declining the discard: nothing is watched and nothing is discarded', !(t.game.delayedTriggers || []).length && handN(t, 0) === h0, JSON.stringify(t.game.delayedTriggers)); }
+}
+
+section('O-Kagachi: exile a permanent only if the damaged player attacked me during their last turn');
+{
+  const setup = attack => {
+    const t = newGame(['simic', 'simic']); t.keepAll();
+    const k = mk(t, 0, 'battlefield', SCR('O-Kagachi, Vengeful Kami')); const pg = mk(t, 1, 'battlefield', SC('Their Idol', 'Artifact')); const ld = mk(t, 1, 'battlefield', SC('Their Swamp', 'Land'));
+    const atkr = mk(t, 1, 'battlefield', SC('Raider', 'Creature — Elf', '', { p: 1, t: 1 }));
+    t.end(0);   // their turn (2)
+    if (attack) queueTriggers(t.game, { type: 'attackers-declared', controllerId: PID(t, 1), attackers: [atkr.instanceId], defenders: [PID(t, 0)], attacks: [{ id: atkr.instanceId, defenderId: PID(t, 0) }] });
+    t.end(1);   // back to my turn (3)
+    return { t, k, pg, ld };
+  };
+  const hit = (t, k) => ({ type: 'combat-damage-player', sourceId: k.instanceId, definitionId: k.definitionId, controllerId: PID(t, 0), playerId: PID(t, 1), amount: 7 });
+  { const { t, k, pg, ld } = setup(true);
+    check('their attack on me is remembered after their turn', (t.P(1).attackedLastTurnB154C || []).includes(PID(t, 0)), JSON.stringify(t.P(1).attackedLastTurnB154C));
+    const x = trigger(t, hit(t, k), { target: pg.instanceId });
+    check('the trigger fires and exiles the chosen nonland permanent', !!x.tr && !bf(t, 1).includes('Their Idol') && bf(t, 1).includes('Their Swamp'), JSON.stringify([bf(t, 1), x.q?.length])); }
+  { const { t, k, pg } = setup(false);
+    const x = trigger(t, hit(t, k), { target: pg.instanceId });
+    check('they did not attack me last turn: nothing is exiled', bf(t, 1).includes('Their Idol'), JSON.stringify(bf(t, 1))); }
+  { // they attacked someone else (3 players): not me
+    const t = newGame(['simic', 'simic', 'simic']); t.keepAll();
+    const k = mk(t, 0, 'battlefield', SCR('O-Kagachi, Vengeful Kami')); const pg = mk(t, 1, 'battlefield', SC('Their Idol', 'Artifact')); const atkr = mk(t, 1, 'battlefield', SC('Raider', 'Creature — Elf', '', { p: 1, t: 1 }));
+    t.end(0);
+    queueTriggers(t.game, { type: 'attackers-declared', controllerId: PID(t, 1), attackers: [atkr.instanceId], defenders: [PID(t, 2)], attacks: [{ id: atkr.instanceId, defenderId: PID(t, 2) }] });
+    t.end(1); t.end(2);
+    trigger(t, hit(t, k), { target: pg.instanceId });
+    check('they attacked a third player, not me: nothing is exiled', bf(t, 1).includes('Their Idol'), JSON.stringify(bf(t, 1))); }
+  { const { t } = setup(true); t.end(0); t.end(1);
+    check('a turn later their record is replaced (they did not attack in it)', !(t.P(1).attackedLastTurnB154C || []).includes(PID(t, 0)), JSON.stringify(t.P(1).attackedLastTurnB154C)); }
 }
 done();

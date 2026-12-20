@@ -97,6 +97,7 @@ export function cleanupEndCombatEffects(game) { for (const p of game.players || 
   if (p.deck?.battlefield) p.deck.battlefield = p.deck.battlefield.filter(c => !(c.token && c.exileEndCombat));
 } }
 export function advanceTurn(game) {
+  { const ended = (game.players || []).find(p => p.playerId === game.activePlayerId); if (ended) ended.attackedLastTurnB154C = game.attackedDefB154C?.turn === game.turnNumber && game.attackedDefB154C.playerId === ended.playerId ? [...game.attackedDefB154C.defenders] : []; }   // b154C: who this player attacked during the turn that is ending (O-Kagachi)
   cleanupTemporaryEffects(game);
   expirePlayPermissions(game);
   const i = game.players.findIndex(p => p.playerId === game.activePlayerId);

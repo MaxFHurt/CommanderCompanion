@@ -9,6 +9,10 @@
 //  - Dyadrine, Synthesis Amalgam: "you may remove a +1/+1 counter from each of two creatures you control. If you do, draw a card and create a 2/2 …"
 //  - Shipbreaker Kraken: "Tap up to four target creatures. Those creatures don't untap during their controllers' untap steps for as long as you
 //    control this creature."
+//  - Headliner Scarlett: "Creatures target player controls can't block this turn."; upkeep: "exile the top card of your library face down. You may look at and play that card this turn."
+//  - Azra Oddsmaker: "you may discard a card. If you do, choose a creature. Whenever that creature deals combat damage to a player this turn, you draw two cards."
+//  - O-Kagachi, Vengeful Kami: "if that player attacked you during their last turn, exile target nonland permanent that player controls" (triggers.js records the
+//    defenders of the turn's attack, phase.js stores them on the player when the turn ends)
 //  - Omarthis, Ghostfire Initiate: "manifest a number of cards from the top of your library equal to the number of counters on it" (last known counters)
 import { definitionFor, locateCardInGame, resolveAmount } from './effects.js';
 
@@ -72,6 +76,30 @@ export function wholeB154C(text, compileFn, sourceName = 'This card') {
     if (!ok(t) || t.effects.length !== 1 || t.effects[0].kind !== 'tap-many') return null;
     return done([t.effects[0], { kind: 'b154C-lock-many', bind: t.effects[0].bind }], t.requirements);
   }
+  // Headliner Scarlett: "exile the top card of your library face down. You may look at and play that card this turn." (the owner of a face-down exiled card may look at it)
+  if (compileFn && /^exile the top card of your library face down\.\s*you may look at and play that card this turn\.?$/i.test(s)) {
+    const r = compileFn('Exile the top card of your library face down. You may play that card this turn.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'impulse' || r.effects[0].until !== 'turn' || r.requirements.length) return null;
+    return r;
+  }
+  // Headliner Scarlett: "Creatures target player controls can't block this turn." (only the creatures that player controls as it resolves)
+  if (/^creatures target player controls can't block this turn\.?$/i.test(s))
+    return done([{ kind: 'b154C-cant-block-player', playerBind: 'player0' }], [{ kind: 'player', bind: 'player0', scope: 'player', label: 'Target player' }]);
+  // Azra Oddsmaker: "you may discard a card. If you do, choose a creature. Whenever that creature deals combat damage to a player this turn, you draw N cards."
+  if (compileFn && (m = s.match(/^you may discard a card\.\s*if you do, choose a creature\.\s*whenever that creature deals combat damage to a player this turn, you draw (a|two|three) cards?\.?$/i))) {
+    const n = { a: 1, two: 2, three: 3 }[m[1].toLowerCase()];
+    const r = compileFn('You may discard a card. If you do, draw a card.', { sourceName });
+    const fx = r?.effects || [];
+    if (!ok(r) || fx.length !== 4 || fx[0].kind !== 'condition' || fx[1].kind !== 'discard' || fx[2].kind !== 'condition' || fx[3].kind !== 'draw' || r.requirements.length !== 2) return null;
+    return done([fx[0], fx[1], fx[2], { kind: 'b154C-watch-damage', bind: 'creature154C', draw: n }],
+      [...r.requirements, { kind: 'choose-permanent', bind: 'creature154C', scope: 'creature', label: 'creature to watch' }]);
+  }
+  // O-Kagachi: "if that player attacked you during their last turn, exile target nonland permanent that player controls" (an intervening if)
+  if (compileFn && /^if that player attacked you during their last turn, exile target nonland permanent that player controls\.?$/i.test(s)) {
+    const r = compileFn('Exile target nonland permanent that player controls.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'exile' || r.requirements.length !== 1) return null;
+    return done([{ kind: 'condition', test: 'b154C-attacked-me-last-turn', iv: true, skip: 1 }, r.effects[0]], r.requirements);
+  }
   // Omarthis: manifest as many cards as the counters it had.
   if ((m = s.match(/^manifest a number of cards from the top of your library equal to the number of counters on (it|this creature)\.?$/i)))
     return done([{ kind: 'b154C-manifest-n', amount: { kind: 'b101-source-counters', counter: '*', it: true } }]);
@@ -79,6 +107,24 @@ export function wholeB154C(text, compileFn, sourceName = 'This card') {
 }
 
 const idsOf = v => [].concat(v ?? []).filter(x => typeof x === 'string');
+
+/** effects.js conditionHolds: undefined when `effect` is not one of these tests. */
+export function conditionHoldsB154C(game, controllerId, effect, bindings) {
+  if (effect.test === 'b154C-attacked-me-last-turn') {   // the player in the event attacked me (the ability's controller) during their previous turn
+    const p = (game.players || []).find(q => q.playerId === bindings.eventPlayer);
+    return !!p && (p.attackedLastTurnB154C || []).includes(controllerId);
+  }
+  return undefined;
+}
+
+/** triggers.js dueDelayedTriggers: null when `d` is not one of these; otherwise whether it is due now and whether it stays (Azra Oddsmaker: until the turn ends). */
+export function dueB154C(game, d, event) {
+  const w = d?.when?.b154C;
+  if (!w) return null;
+  if (Number(game.turnNumber || 0) > Number(w.untilTurn || 0)) return { due: false, keep: false };   // "this turn" is over
+  const hit = event?.type === 'combat-damage-player' && !!w.cardId && event.sourceId === w.cardId && Number(event.amount || 0) > 0;
+  return { due: hit, keep: true };
+}
 
 /** Apply. Returns true when it handled the effect. */
 export function applyB154C(game, controllerId, effect, bindings, notes, emit, applyFx) {
@@ -129,6 +175,26 @@ export function applyB154C(game, controllerId, effect, bindings, notes, emit, ap
       n++;
     }
     notes.push(n ? `${n} creature${n === 1 ? '' : 's'} won't untap for as long as ${definitionFor(game, src.card)?.name || 'the source'} is controlled by you.` : 'No creature is locked.');
+    return true;
+  }
+  if (k === 'b154C-cant-block-player') {
+    const q = (game.players || []).find(p => p.playerId === bindings[effect.playerBind]);
+    if (!q) { notes.push('There is no player: nothing changes.'); return true; }
+    let n = 0;
+    for (const c of q.deck?.battlefield || []) {
+      if (!/\bCreature\b/.test(definitionFor(game, c)?.typeLine || '')) continue;
+      c.temporaryEffects = [...(c.temporaryEffects || []), { kind: 'combat-restriction', restriction: 'cant-block', expires: 'cleanup' }]; n++;
+    }
+    notes.push(`${n} creature${n === 1 ? '' : 's'} ${q.displayName || 'that player'} controls can't block this turn.`);
+    return true;
+  }
+  if (k === 'b154C-watch-damage') {
+    const id = [].concat(bindings[effect.bind] || [])[0];
+    const hit = id && locateCardInGame(game, id);
+    if (!hit || hit.zone !== 'battlefield') { notes.push('No creature is chosen.'); return true; }
+    const src = locateCardInGame(game, bindings.sourceId)?.card || null;
+    game.delayedTriggers = [...(game.delayedTriggers || []), { id: `delayed:${Date.now()}:${Math.random()}`, controllerId, ownerId: controllerId, when: { event: 'combat-damage-player', afterTurn: Number(game.turnNumber || 0) - 1, b154C: { cardId: id, untilTurn: Number(game.turnNumber || 0) } }, effects: [{ kind: 'draw', scope: 'you', amount: effect.draw || 1 }], requirements: [], sourceId: bindings.sourceId || null, sourceDefinitionId: src?.definitionId || null, sourceName: (src && definitionFor(game, src)?.name) || 'Delayed effect' }];
+    notes.push(`${definitionFor(game, hit.card)?.name || 'The creature'} is watched this turn: each time it deals combat damage to a player, you draw ${effect.draw || 1} card${(effect.draw || 1) === 1 ? '' : 's'}.`);
     return true;
   }
   if (k === 'b154C-manifest-n') {

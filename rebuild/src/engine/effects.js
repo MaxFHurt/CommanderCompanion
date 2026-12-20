@@ -90,7 +90,7 @@ import { wholeB152C, amountB152C, applyB152C } from './effects-b152C.js';   // b
 import { wholeB153A, applyB153A, conditionHoldsB153A } from './effects-b153A.js';   // b153A
 import { wholeB153B, compileClauseB153B, amountB153B, conditionHoldsB153B, applyB153B } from './effects-b153B.js';   // b153B
 import { wholeB153C, applyB153C } from './effects-b153C.js';   // b153C
-import { wholeB154C, applyB154C } from './effects-b154C.js';   // b154C
+import { wholeB154C, applyB154C, conditionHoldsB154C } from './effects-b154C.js';   // b154C
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
 import { wholeB142A, applyB142A, rewriteB142A, parseConditionB142A, conditionHoldsB142A, amountB142A } from './effects-b142A.js';   // b142A
@@ -2334,7 +2334,7 @@ export function parseCondition(text) {
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
 export function interveningIfFails(game, controllerId, effects, bindings) {
   const fx = (effects || []).filter(e => e.kind !== 'set-x'), first = fx[0];
-  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A|137B|140B|143C|147C)-/.test(first.test || '')))) return false;
+  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A|137B|140B|143C|147C|154C)-/.test(first.test || '')))) return false;
   const holds = conditionHolds(game, controllerId, first, bindings);
   return first.negate ? !!holds : !holds;
 }
@@ -2451,6 +2451,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b143B !== undefined) return b143B;
   const b142A = conditionHoldsB142A(game, controllerId, effect);   // b142A
   if (b142A !== undefined) return b142A;
+  const b154C = conditionHoldsB154C(game, controllerId, effect, bindings);   // b154C
+  if (b154C !== undefined) return b154C;
   const b153A = conditionHoldsB153A(game, controllerId, effect, bindings);   // b153A
   if (b153A !== undefined) return b153A;
   const b151A = conditionHoldsB151A(game, controllerId, effect, bindings);   // b151A
