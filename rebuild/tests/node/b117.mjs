@@ -232,7 +232,7 @@ section('Nether Void: counter it unless that player pays');
 section('tap unless you pay {3} / {E}; Conch Horn; Liesa; Wing Shards');
 {
   for (const [txt, cost] of [['tap this creature unless you pay {3}.', '{3}'], ['tap this creature unless you pay {E}.', '{E}']]) {
-    const r = comp(txt); check(`${cost}: may-pay (inverted) then tap`, r.supported && r.effects[0].kind === 'may-pay' && r.effects[0].cost === cost && r.effects[0].invert && r.effects[1].kind === 'tap', JSON.stringify(r.effects));
+    const r = comp(txt); check(`${cost}: may-pay (inverted) then tap`, r.supported && r.effects[0].kind === 'may-pay' && (cost === '{E}' ? r.effects[0].energy === 1 && !r.effects[0].cost : r.effects[0].cost === cost) && r.effects[0].invert && r.effects[1].kind === 'tap', JSON.stringify(r.effects));
   }
   const r = comp('Draw two cards, then put a card from your hand on top of your library.');
   check('draw two then put one back (brainstorm choice, one card)', r.supported && r.requirements[0]?.kind === 'brainstorm' && r.requirements[0].put === 1 && r.requirements[0].draw === 2, JSON.stringify(r.requirements));
