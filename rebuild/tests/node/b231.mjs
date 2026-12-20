@@ -256,4 +256,30 @@ section('Aggressive Biomancy: X token copies, each with "When this token enters,
   check('"up to one": with no target chosen nothing happens and nothing breaks', Number(toks[1].damageMarked || 0) === 0 && t.P(0).deck.battlefield.includes(toks[1]));
 }
 
+section('Baron Strucker: another Villain enters, you may have it connive; only once each turn');
+{
+  const TXT = 'Whenever another Villain you control enters, you may have it connive. Do this only once each turn.';
+  const r = comp('You may have it connive.', 'Baron Strucker');
+  check('reads: draw, discard, counter on the creature that entered', r.supported && r.effects[2].kind === 'connive-counters' && r.effects[2].bind === 'eventCard', JSON.stringify(r.effects));
+  check('"have that creature connive" is not touched (still by hand unless read elsewhere)', !comp('Have the enchanted creature connive.').supported);
+  const t = base();
+  const baron = mk(t, 0, 'battlefield', SC('Baron Strucker', 'Legendary Creature — Human Villain', TXT, { p: 2, t: 2 }));
+  const enter = c => ({ type: 'enters-battlefield', sourceId: c.instanceId, definitionId: c.definitionId, controllerId: t.P(0).playerId, typeLine: D(t, c).typeLine });
+  const v1 = mk(t, 0, 'battlefield', SC('Villain One', 'Creature — Human Villain', '', { p: 1, t: 1 })), v2 = mk(t, 0, 'battlefield', SC('Villain Two', 'Creature — Human Villain', '', { p: 1, t: 1 }));
+  const hero = mk(t, 0, 'battlefield', SC('Hero', 'Creature — Human Hero', '', { p: 1, t: 1 }));
+  const spell = mk(t, 0, 'hand', SC('Big Spell', 'Sorcery', ''));
+  const spell2 = mk(t, 0, 'hand', SC('Second Spell', 'Sorcery', ''));
+  const q = queueTriggers(t.game, enter(hero)) || []; t.game.pendingTriggers = [];
+  check('a non-Villain entering: no trigger', q.length === 0, String(q.length));
+  const h0 = t.P(0).deck.hand.length;
+  fire(t, enter(v1), { discardCards0: [spell.instanceId] });
+  check('first Villain: draws, discards the nonland card, gets a +1/+1 counter', v1.counters?.['+1/+1'] === 1 && t.P(0).deck.graveyard.some(c => c.instanceId === spell.instanceId), JSON.stringify(v1.counters));
+  const g = t.P(0).deck.graveyard.length;
+  fire(t, enter(v2), { discardCards0: [spell2.instanceId] });
+  check('second Villain the same turn: nothing happens (no counter, no discard)', !(v2.counters?.['+1/+1'] > 0) && t.P(0).deck.graveyard.length === g, JSON.stringify(v2.counters));
+  t.game.turnNumber += 1;
+  fire(t, enter(v2), { discardCards0: [spell2.instanceId] });
+  check('next turn it works again', v2.counters?.['+1/+1'] === 1, JSON.stringify(v2.counters));
+}
+
 done();

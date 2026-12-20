@@ -7,7 +7,7 @@
 //  - Surge of Brilliance: "Draw a card for each spell you've cast this turn from anywhere other than your hand."
 //  - Molten-Core Maestro: "add an amount of {R} equal to this creature's power." (the mana-spent condition was already read)
 //  - Slime Against Humanity: "Put X +1/+1 counters on it, where X is two plus the total number of cards you own in exile and in your graveyard that are Oozes or are named …"
-import { definitionFor, locateCardInGame, moveCard, cardMatchesFilter } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, cardMatchesFilter, compileEffectText } from './effects.js';
 import { effectivePower } from './combat.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
@@ -83,6 +83,12 @@ export function compileClauseB153B(clause, reqCount, sourceName = 'This card') {
   let m;
   // --- deck-building reminder (Slime Against Humanity): no game effect
   if (/^a deck can have any number of cards named [^.]+\.?$/i.test(c)) return { effects: [], requirements: [] };
+  // --- Baron Strucker: "you may have it connive" = the creature that entered connives ("Do this only once each turn" is the trigger's once-per-turn limit, read in triggers.js)
+  if (reqCount === 0 && /^(?:you may )?have it connive\.?$/i.test(c)) {   // with an earlier target in the same text, "it" could be that target: left by hand
+    const r = compileEffectText('It connives.', { sourceName });
+    if (!ok(r) || r.effects.length !== 3 || r.effects[2].kind !== 'connive-counters' || r.effects[2].bind !== 'eventCard') return null;
+    return { effects: r.effects, requirements: r.requirements };
+  }
   // --- Surge of Brilliance
   if (/^draw a card for each spell you'?ve cast this turn from anywhere other than your hand\.?$/i.test(c))
     return { effects: [{ kind: 'draw', scope: 'you', amount: { kind: 'spells-cast-this-turn', notFromHand: true } }], requirements: [] };
