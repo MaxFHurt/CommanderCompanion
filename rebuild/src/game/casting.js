@@ -8,6 +8,7 @@
 import { castLockB144B } from '../engine/effects-b144B.js';   // b144B
 import { costLessB138B } from '../engine/effects-b138B.js';   // b138B
 import { costLessB147C } from '../engine/effects-b147C.js';   // b147C
+import { costLessB154B } from '../engine/effects-b154B.js';   // b154B
 import { nextLessB135C } from '../engine/effects-b135C.js';   // b135C
 import { lessAllB142A } from '../engine/effects-b142A.js';   // b142A
 import { nextSpellLessB119A } from '../engine/effects-b119A.js';   // b119A
@@ -118,6 +119,7 @@ export function costChanges(game, player, def, card) {
     if (countPhrase(game, player, `${m[2]} you control`) > 0) { delta -= Number(m[1]); notes.push(`${m[1]} less`); }
   }
   { const n = costLessB138B(game, player, def); if (n) { delta -= n; notes.push(`${n} less (devotion)`); } }   // b138B: Drag to the Underworld "costs {X} less, where X is your devotion to black"
+  { const n = costLessB154B(game, player, def); if (n) { delta -= n; notes.push(`${n} less (total power)`); } }   // b154B: Volcanic Salvo "costs {X} less, where X is the total power of creatures you control"
   { const n = costLessB147C(game, player, def); if (n) { delta -= n; notes.push(`${n} less (differently named lands)`); } }   // b147C: Cloak and Phaser
   { const n = costLessIfB117C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b117C: "This spell costs {2} less to cast if there are four or more card types among cards in your graveyard" (Delirium)
   { const n = costLessB123C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b123C: Raid / Morbid "This spell costs {N} less to cast if you attacked this turn / a creature died this turn"

@@ -215,4 +215,96 @@ section('Gonti, Canny Acquisitor: spells you cast but do not own cost {1} less')
   check("another player's Gonti does not help me", d3 === 0, `${d3}`);
   check('the audit counts the static line as automatic', staticAutoB116C(TXT));
 }
+section('Tellah, Great Sage: Hero token; draw at 4 mana spent; at 8 sacrifice and deal the mana spent');
+{
+  const TXT = 'Whenever you cast a noncreature spell, create a 1/1 colorless Hero creature token. If four or more mana was spent to cast that spell, draw two cards. If eight or more mana was spent to cast that spell, sacrifice Tellah and it deals that much damage to each opponent.';
+  const E = 'Create a 1/1 colorless Hero creature token. If four or more mana was spent to cast that spell, draw two cards. If eight or more mana was spent to cast that spell, sacrifice Tellah and it deals that much damage to each opponent.';
+  const r = comp(E, 'Tellah, Great Sage');
+  check('reads: token, draw gate, sacrifice and damage gate', r.supported && r.effects.length === 6 && r.effects[4].kind === 'sacrifice' && r.effects[5].kind === 'damage-each' && r.effects[5].amount.bind === 'eventManaSpent', JSON.stringify(r.effects));
+  const go = (spent, type = 'Sorcery') => {
+    const t = base(); const tel = mk(t, 0, 'battlefield', SC('Tellah, Great Sage', 'Legendary Creature — Human Wizard', TXT, { p: 3, t: 5 }));
+    const sp = mk(t, 0, 'hand', SC('Spell', type));
+    const hand0 = t.P(0).deck.hand.length, life0 = t.P(1).life;
+    const x = trigger(t, { type: 'spell-cast', sourceId: sp.instanceId, definitionId: sp.definitionId, controllerId: PID(t, 0), typeLine: type, manaSpent: spent });
+    return { t, tel, x, hand0, life0 }; };
+  { const { t, tel, x, hand0, life0 } = go(2); check('2 mana: only the Hero token', x.tr && t.P(0).deck.battlefield.some(c => definitionFor(t.game, c).name === 'Hero') && t.P(0).deck.hand.length === hand0 && inZone(t, 0, 'battlefield', tel) && t.P(1).life === life0); }
+  { const { t, tel, x, hand0, life0 } = go(4); check('4 mana: Hero and two cards drawn, Tellah stays', t.P(0).deck.hand.length === hand0 + 2 && inZone(t, 0, 'battlefield', tel) && t.P(1).life === life0, `${t.P(0).deck.hand.length - hand0}`); }
+  { const { t, tel, x, hand0, life0 } = go(9); check('9 mana: drew two, Tellah is sacrificed, each opponent takes 9', t.P(0).deck.hand.length === hand0 + 2 && inZone(t, 0, 'graveyard', tel) && t.P(1).life === life0 - 9, `${t.P(1).life} / ${life0}`); }
+  { const { t, x } = go(3, 'Creature — Bear'); check('a creature spell does not trigger it', !x.tr); }
+}
+
+section("Yuna's Whistle: reveal until a creature, then counters equal to its mana value");
+{
+  const E = 'Reveal cards from the top of your library until you reveal a creature card. Put that card into your hand and the rest on the bottom of your library in a random order. When you reveal a creature card this way, put X +1/+1 counters on target creature you control, where X is the mana value of that card.';
+  const r = comp(E, "Yuna's Whistle");
+  check('reads: reveal, then counters by its mana value; the target is optional', r.supported && r.effects[0].kind === 'reveal-until' && r.effects[1].kind === 'b154B-counters-by-revealed-mv' && r.requirements[0].optional === true, JSON.stringify(r));
+  const t = base(); const pal = mk(t, 0, 'battlefield', CRE('Pal', 1, 1));
+  top(t, 0, [SC('Island', 'Basic Land — Island'), SC('Bolt', 'Instant', '', { cost: '{R}', cmc: 1 }), CRE('Big Guy', 4, 4, { cost: '{3}{G}', cmc: 4 }), CRE('Later', 2, 2, { cost: '{1}{G}', cmc: 2 })]);
+  const hand0 = t.P(0).deck.hand.length;
+  play(t, E, "Yuna's Whistle", null, { target: pickByName(t, 'Pal') });
+  const names = t.P(0).deck.hand.map(c => definitionFor(t.game, c).name);
+  check('the first creature card (Big Guy) is in hand, others are not', names.includes('Big Guy') && !names.includes('Island') && !names.includes('Later') && t.P(0).deck.hand.length === hand0 + 1, JSON.stringify(names));
+  check('Pal gets four +1/+1 counters', pal.counters?.['+1/+1'] === 4, JSON.stringify(pal.counters));
+  const lib = t.P(0).deck.remainingLibrary.map(c => definitionFor(t.game, c).name);
+  check('the revealed rest is on the bottom of the library, the unrevealed card is still on top', lib[0] !== 'Island' && lib.slice(-2).sort().join() === 'Bolt,Island', JSON.stringify(lib.slice(0, 3)) + JSON.stringify(lib.slice(-2)));
+  // no creature to put them on / no target chosen
+  const t2 = base(); top(t2, 0, [CRE('Solo', 2, 2, { cost: '{1}{G}', cmc: 2 })]); const h2 = t2.P(0).deck.hand.length;
+  play(t2, E, "Yuna's Whistle", null, { target: () => null });
+  check('no creature chosen: the card still goes to hand, nothing breaks', t2.P(0).deck.hand.length === h2 + 1);
+}
+
+section('Winding Way: choose creature or land; the top four are sorted');
+{
+  const E = 'Choose creature or land. Reveal the top four cards of your library. Put all cards of the chosen type revealed this way into your hand and the rest into your graveyard.';
+  const r = comp(E, 'Winding Way');
+  check('reads: a creature-or-land choice and the sort', r.supported && r.requirements[0].kind === 'choose-text' && r.requirements[0].options.join() === 'Creature,Land' && r.effects[0].kind === 'b154B-sort-top', JSON.stringify(r));
+  const go = pick => { const t = base(); top(t, 0, [CRE('C1'), SC('L1', 'Basic Land — Forest'), CRE('C2'), SC('S1', 'Sorcery'), CRE('C5th')]); const hand0 = t.P(0).deck.hand.length; play(t, E, 'Winding Way', null, { ':0:choose-text': pick }); return { t, hand0 }; };
+  const nm = (t, z) => t.P(0).deck[z].map(c => definitionFor(t.game, c).name);
+  { const { t, hand0 } = go('Creature'); check('creature: C1 and C2 to hand; the land and sorcery to the graveyard; the fifth card untouched', nm(t, 'hand').filter(n => /^C/.test(n)).sort().join() === 'C1,C2' && nm(t, 'graveyard').includes('L1') && nm(t, 'graveyard').includes('S1') && !nm(t, 'hand').includes('C5th') && t.P(0).deck.remainingLibrary[0] && definitionFor(t.game, t.P(0).deck.remainingLibrary[0]).name === 'C5th' && t.P(0).deck.hand.length === hand0 + 2, JSON.stringify([nm(t, 'hand'), nm(t, 'graveyard')])); }
+  { const { t, hand0 } = go('Land'); check('land: only L1 to hand; the creatures and sorcery to the graveyard', nm(t, 'hand').includes('L1') && t.P(0).deck.hand.length === hand0 + 1 && ['C1', 'C2', 'S1'].every(n => nm(t, 'graveyard').includes(n)), JSON.stringify([nm(t, 'hand'), nm(t, 'graveyard')])); }
+}
+
+section("Zimone's Hypothesis: a counter on a creature (may), then bounce odd or even power");
+{
+  const E = "You may put a +1/+1 counter on a creature. Then choose odd or even. Return each creature with power of the chosen quality to its owner's hand. (Zero is even.)";
+  const r = comp(E, "Zimone's Hypothesis");
+  check('reads: an optional creature choice and an odd-or-even choice', r.supported && r.requirements[0].kind === 'choose-permanent' && r.requirements[0].optional && r.requirements[1].kind === 'choose-text' && r.requirements[1].options.join() === 'Odd,Even', JSON.stringify(r.requirements));
+  const setup = () => { const t = base(); const a = mk(t, 0, 'battlefield', CRE('P1', 1, 1)), b = mk(t, 0, 'battlefield', CRE('P2', 2, 2)), z = mk(t, 0, 'battlefield', CRE('P0', 0, 3)), c = mk(t, 1, 'battlefield', CRE('Their3', 3, 3)), d = mk(t, 1, 'battlefield', CRE('Their4', 4, 4)); return { t, a, b, z, c, d }; };
+  { const { t, a, b, z, c, d } = setup(); play(t, E, "Zimone's Hypothesis", null, { ':0:choose-permanent': null, ':1:choose-text': 'Odd' });
+    check('odd, no counter: power 1 and 3 return (mine and theirs), 0/2/4 stay', inZone(t, 0, 'hand', a) && inZone(t, 1, 'hand', c) && inZone(t, 0, 'battlefield', b) && inZone(t, 0, 'battlefield', z) && inZone(t, 1, 'battlefield', d), `${a.zone} ${c.zone}`); }
+  { const { t, a, b, z, c, d } = setup(); play(t, E, "Zimone's Hypothesis", null, { ':0:choose-permanent': null, ':1:choose-text': 'Even' });
+    check('even (zero is even): power 0, 2 and 4 return, 1 and 3 stay', inZone(t, 0, 'hand', b) && inZone(t, 0, 'hand', z) && inZone(t, 1, 'hand', d) && inZone(t, 0, 'battlefield', a) && inZone(t, 1, 'battlefield', c)); }
+  { const { t, a, b, z, c, d } = setup(); play(t, E, "Zimone's Hypothesis", null, { ':0:choose-permanent': a.instanceId, ':1:choose-text': 'Even' });
+    check('the counter first: the 1/1 becomes a 2/2 and returns with the evens', inZone(t, 0, 'hand', a) && inZone(t, 0, 'hand', b) && inZone(t, 1, 'battlefield', c), JSON.stringify(a.counters)); }
+}
+
+section('Volcanic Salvo: costs {X} less, X = the total power of creatures you control');
+{
+  const TXT = 'This spell costs {X} less to cast, where X is the total power of creatures you control.\nVolcanic Salvo deals 6 damage to each of up to two target creatures and/or planeswalkers.';
+  const r = comp(TXT, 'Volcanic Salvo');
+  check('the damage line reads on its own', r.supported && r.effects[0].kind === 'b101-each-bound', JSON.stringify(r.effects));
+  const t = base(); const salvo = mk(t, 0, 'hand', SC('Volcanic Salvo', 'Sorcery', TXT, { cost: '{10}{R}{R}', cmc: 12 }));
+  const d0 = costChanges(t.game, t.P(0), definitionFor(t.game, salvo), salvo).delta;
+  mk(t, 0, 'battlefield', CRE('A', 3, 3)); mk(t, 0, 'battlefield', CRE('B', 4, 4)); mk(t, 1, 'battlefield', CRE('Theirs', 9, 9)); mk(t, 0, 'battlefield', SC('Rock', 'Artifact'));
+  const d1 = costChanges(t.game, t.P(0), definitionFor(t.game, salvo), salvo).delta;
+  check('no creatures: no change', d0 === 0, `${d0}`);
+  check('creatures with power 3 and 4 (theirs and the artifact do not count): {7} less', d1 === -7, `${d1}`);
+}
+
+section('Ran and Shaw: "if you cast them" and three Dragon and/or Lesson cards in the graveyard -> a non-legendary copy');
+{
+  const TXT = 'When Ran and Shaw enter, if you cast them and there are three or more Dragon and/or Lesson cards in your graveyard, create a token that\'s a copy of Ran and Shaw, except it\'s not legendary.';
+  const r = comp("If you cast them and there are three or more Dragon and/or Lesson cards in your graveyard, create a token that's a copy of Ran and Shaw, except it's not legendary.", 'Ran and Shaw');
+  check('reads: cast + graveyard count, then the non-legendary copy', r.supported && r.effects[0].test === 'b114-and' && r.effects[1].kind === 'copy-of' && r.effects[1].nonlegendary === true, JSON.stringify(r.effects));
+  check('another card with "them" is not caught', !comp("If you cast them and there are three or more Dragon cards in your graveyard, draw a card.", 'Some Card').supported);
+  const go = (nDragons, cast) => { const t = base(); const rs = mk(t, 0, 'battlefield', SC('Ran and Shaw', 'Legendary Creature — Dragon', TXT, { p: 4, t: 4 }));
+    for (let i = 0; i < nDragons; i++) mk(t, 0, 'graveyard', SC(`Drake ${i}`, i === 2 ? 'Sorcery — Lesson' : 'Creature — Dragon', '', { p: 1, t: 1 }));
+    if (cast) rs.wasCast = true;
+    const x = trigger(t, { type: 'enters-battlefield', sourceId: rs.instanceId, definitionId: rs.definitionId, controllerId: PID(t, 0) });
+    return { t, x, n: t.P(0).deck.battlefield.filter(c => definitionFor(t.game, c).name === 'Ran and Shaw').length }; };
+  { const { n, x } = go(3, true); check('cast, three Dragon/Lesson cards: a second Ran and Shaw (the copy)', x.tr && n === 2, `${n}`); }
+  { const { n } = go(2, true); check('only two: no copy', n === 1, `${n}`); }
+  { const { n } = go(3, false); check('not cast (put in by an effect): no copy', n === 1, `${n}`); }
+}
+
 done();

@@ -14,6 +14,7 @@ const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects 
 const norm = text => { const x = String(text || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'"); return x.charAt(0).toUpperCase() + x.slice(1); };
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const PERMANENT = /\b(?:Artifact|Creature|Enchantment|Land|Planeswalker|Battle)\b/;
+const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const SUPERTYPES = new Set(['Legendary', 'Basic', 'Snow', 'World', 'Ongoing', 'Elite', 'Host']);
 const cardTypesOf = typeLine => new Set(String(typeLine || '').split('—')[0].split(/\s+/).filter(w => w && !SUPERTYPES.has(w)));
 
@@ -22,6 +23,11 @@ export function wholeB154B(text, compileFn, sourceName = 'This card') {
   const s = norm(text);
   let m;
   if (!compileFn || !s) return null;
+  // Volcanic Salvo: the cost line changes what the spell costs (casting.js); the rest of the spell is read on its own.
+  if (/^this spell costs \{X\} less to cast, where X is the total power of creatures you control\.?\s*\n\s*\S/i.test(String(text).replace(/\s*\([^()]*\)/g, '').trim())) {
+    const r = compileFn(String(text).trim().replace(/^[^\n]*\n/, ''), { sourceName });
+    return ok(r) ? r : null;
+  }
   const SELF = String(sourceName || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   // --- Matter Reshaper: reveal; a cheap permanent may enter (declining or anything else: into your hand)
@@ -83,6 +89,46 @@ export function wholeB154B(text, compileFn, sourceName = 'This card') {
   if ((m = s.match(/^(Return target noncreature, nonland permanent card with mana value X or less from your graveyard to the battlefield), where X is the amount of mana spent to cast this creature\.?$/i))) {
     return xLimit(compileFn, sourceName, m[1], { kind: 'b101-mana-spent' }, 'the mana spent to cast it');
   }
+
+  // --- Tellah, Great Sage: Hero token; draw at four mana spent; at eight, sacrifice it and it deals the mana spent to each opponent
+  if ((m = s.match(/^(Create a 1\/1 colorless Hero creature token)\. If (\w+) or more mana was spent to cast that spell, draw two cards\. If (\w+) or more mana was spent to cast that spell, sacrifice (?:this creature|SELFNAME|[A-Z][\w'-]*) and it deals that much damage to each opponent\.?$/i)) && NUM[m[2].toLowerCase()] && NUM[m[3].toLowerCase()]) {
+    const t = compileFn(`${m[1]}.`, { sourceName });
+    const d = compileFn(`If ${m[2]} or more mana was spent to cast that spell, draw two cards.`, { sourceName });
+    const c = d?.effects?.[0];
+    if (!ok(t) || t.effects.length !== 1 || t.effects[0].kind !== 'create-token' || !ok(d) || d.effects.length !== 2 || c.kind !== 'condition' || c.test !== 'b113-mana-spent' || c.which !== 'event' || d.effects[1].kind !== 'draw') return null;
+    return done([t.effects[0], c, d.effects[1], { ...c, min: NUM[m[3].toLowerCase()], skip: 2 }, { kind: 'sacrifice', bind: 'sourceId' },
+      { kind: 'damage-each', amount: { kind: 'binding', bind: 'eventManaSpent' }, creatures: null, players: 'opponents', sourceName }]);
+  }
+
+  // --- Yuna's Whistle: reveal until a creature card (to hand, rest on the bottom at random); +1/+1 counters equal to its mana value on a creature you control
+  if (/^Reveal cards from the top of your library until you reveal a creature card\. Put that card into your hand and the rest on the bottom of your library in a random order\. When you reveal a creature card this way, put X \+1\/\+1 counters on target creature you control, where X is the mana value of that card\.?$/i.test(s)) {
+    const r = compileFn('Reveal cards from the top of your library until you reveal a creature card. Put that card into your hand and the rest on the bottom of your library in a random order.', { sourceName });
+    const c = compileFn('Put a +1/+1 counter on up to one target creature you control.', { sourceName });
+    const ce = c?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'reveal-until' || r.effects[0].filter !== 'creature' || r.effects[0].dest?.to !== 'hand' || r.effects[0].rest !== 'bottom' || r.requirements.length
+      || !ok(c) || c.effects.length !== 1 || ce.kind !== 'counter' || !ce.optional || c.requirements.length !== 1 || c.requirements[0].bind !== ce.bind) return null;
+    return done([r.effects[0], { kind: 'b154B-counters-by-revealed-mv', bind: ce.bind }], c.requirements);
+  }
+
+  // --- Winding Way: choose creature or land; of the top four, those cards go to hand and the rest to the graveyard
+  if (/^Choose creature or land\. Reveal the top four cards of your library\. Put all cards of the chosen type revealed this way into your hand and the rest into your graveyard\.?$/i.test(s)) {
+    return done([{ kind: 'b154B-sort-top', amount: 4, bind: 'b154Btype' }], [{ kind: 'choose-text', bind: 'b154Btype', options: ['Creature', 'Land'], label: 'Choose creature or land' }]);
+  }
+
+  // --- Zimone's Hypothesis: a counter on a creature (may), then bounce every creature whose power is odd (or even; zero is even)
+  if (/^You may put a \+1\/\+1 counter on a creature\. Then choose odd or even\. Return each creature with power of the chosen quality to its owner'?s hand\.?$/i.test(s)) {
+    return done([{ kind: 'b154B-odd-even-bounce', pick: 'b154Bpick', bind: 'b154Bparity' }],
+      [{ kind: 'choose-permanent', bind: 'b154Bpick', scope: 'creature', label: 'a creature to put a +1/+1 counter on (or none)', optional: true },
+        { kind: 'choose-text', bind: 'b154Bparity', options: ['Odd', 'Even'], label: 'Choose odd or even (zero is even): each creature with power of that quality returns to its owner\'s hand' }]);
+  }
+
+  // --- Ran and Shaw: "if you cast them and there are three or more … cards in your graveyard, create a token that's a copy of Ran and Shaw, except it's not legendary"
+  if ((m = s.match(/^If you cast them and (there are [^,]+? in your graveyard, create a token that'?s a copy of [^,]+, except it'?s not legendary)\.?$/i)) && / and /.test(sourceName)) {
+    const r = compileFn(`If you cast it and ${m[1]}.`, { sourceName });
+    const c = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 2 || c.kind !== 'condition' || c.test !== 'b114-and' || !(c.parts || []).some(q => q.test === 'source-cast') || !(c.parts || []).some(q => q.test === 'b113-gy-desc') || r.effects[1].kind !== 'copy-of' || r.effects[1].bind !== 'sourceId' || !r.effects[1].nonlegendary) return null;
+    return done(r.effects, r.requirements);
+  }
   return null;
 }
 
@@ -93,6 +139,18 @@ function xLimit(compileFn, sourceName, base, expr, what) {
   if (!ok(r) || !g || g.kind !== 'graveyard-target' || !/mana value x or less/i.test(g.scope || '') || !r.effects.some(e => e.kind === 'return-from-graveyard' && e.to === 'battlefield')) return null;
   g.xExpr = expr; g.label = `${g.label} (X: ${what})`;
   return done([{ kind: 'set-x', amount: expr }, ...r.effects], r.requirements);
+}
+
+// ---- cost line: "This spell costs {X} less to cast, where X is the total power of creatures you control." (Volcanic Salvo; casting.js applies it) ----
+const COST_POWER = /(?:^|\n)\s*This spell costs \{X\} less to cast, where X is the total power of creatures you control\.?(?=\n|$)/i;
+export function costLessB154B(game, player, def) {
+  if (!COST_POWER.test(String(def?.oracleText || '').replace(/\s*\([^()]*\)/g, '')) || !game || !player) return 0;
+  let n = 0;
+  for (const c of player.deck?.battlefield || []) {
+    const d = definitionFor(game, c);
+    if (/\bCreature\b/.test(d?.typeLine || '') && (c.controllerId || player.playerId) === player.playerId) n += Math.max(0, Number(effectivePower(c, d, game)) || 0);
+  }
+  return n;
 }
 
 const playerOf = (game, id) => (game.players || []).find(p => p.playerId === id);
@@ -110,6 +168,50 @@ export function applyB154B(game, controllerId, effect, bindings, notes, emit, ap
     notes.push(`${me.displayName} reveals ${name}.`);
     if (PERMANENT.test(d?.typeLine || '') && mv <= effect.maxMv && bindings[effect.bind]) { moveCard(game, top.instanceId, 'battlefield', { controllerId, onEvent: emit }); notes.push(`${name} enters the battlefield.`); }
     else { moveCard(game, top.instanceId, 'hand', { onEvent: emit }); notes.push(`${name} goes to ${me.displayName}'s hand.`); }
+    return true;
+  }
+
+
+  if (k === 'b154B-counters-by-revealed-mv') {
+    const id = [].concat(bindings.lastMoved || [])[0], hit = id && locateCardInGame(game, id);
+    if (!hit) { notes.push('No creature card was revealed: no counters.'); return true; }
+    const d = definitionFor(game, hit.card), mv = Math.max(0, Number(d?.manaValue ?? d?.cmc ?? 0));
+    const tid = [].concat(bindings[effect.bind] || [])[0], target = tid && locateCardInGame(game, tid);
+    if (!target || target.zone !== 'battlefield') { notes.push('No creature was chosen: no counters.'); return true; }
+    notes.push(`${d?.name || 'The creature card'} has mana value ${mv}.`);
+    if (mv > 0) applyFx([{ kind: 'counter', bind: effect.bind, counter: '+1/+1', amount: mv }]);
+    return true;
+  }
+
+
+  if (k === 'b154B-sort-top') {
+    const chosen = String(bindings[effect.bind] || '').toLowerCase();
+    if (!me || !/^(?:creature|land)$/.test(chosen)) { notes.push('No type was chosen.'); return true; }
+    const cards = (me.deck?.remainingLibrary || []).slice(0, effect.amount);
+    const rx = chosen === 'creature' ? /\bCreature\b/ : /\bLand\b/;
+    let hand = 0, yard = 0;
+    for (const c of cards) {
+      const d = definitionFor(game, c);
+      if (rx.test(d?.typeLine || '')) { moveCard(game, c.instanceId, 'hand', { onEvent: emit }); hand++; } else { moveCard(game, c.instanceId, 'graveyard', { onEvent: emit }); yard++; }
+    }
+    notes.push(`${me.displayName} reveals ${cards.length} card${cards.length === 1 ? '' : 's'}: ${hand} ${chosen} card${hand === 1 ? '' : 's'} go to hand, ${yard} to the graveyard.`);
+    return true;
+  }
+
+  if (k === 'b154B-odd-even-bounce') {
+    const pid = bindings[effect.pick], hit = pid && locateCardInGame(game, pid);
+    if (hit && hit.zone === 'battlefield' && /\bCreature\b/.test(definitionFor(game, hit.card)?.typeLine || '')) applyFx([{ kind: 'counter', bind: effect.pick, counter: '+1/+1', amount: 1 }]);
+    const parity = String(bindings[effect.bind] || '').toLowerCase();
+    if (parity !== 'odd' && parity !== 'even') { notes.push('Neither odd nor even was chosen.'); return true; }
+    const ids = [];
+    for (const p of game.players || []) for (const c of p.deck?.battlefield || []) {
+      const d = definitionFor(game, c);
+      if (!/\bCreature\b/.test(d?.typeLine || '')) continue;
+      const pw = Math.floor(Number(effectivePower(c, d, game)) || 0);
+      if ((Math.abs(pw) % 2 === 1) === (parity === 'odd')) ids.push(c.instanceId);
+    }
+    for (const id of ids) { const h = locateCardInGame(game, id); if (h && h.zone === 'battlefield') moveCard(game, id, 'hand', { onEvent: emit }); }
+    notes.push(`${ids.length} creature${ids.length === 1 ? '' : 's'} with ${parity} power return${ids.length === 1 ? 's' : ''} to ${ids.length === 1 ? 'its' : 'their'} owner${ids.length === 1 ? "'s" : "s'"} hand.`);
     return true;
   }
 
