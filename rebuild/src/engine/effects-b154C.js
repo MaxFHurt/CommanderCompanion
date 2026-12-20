@@ -13,8 +13,10 @@
 //  - Azra Oddsmaker: "you may discard a card. If you do, choose a creature. Whenever that creature deals combat damage to a player this turn, you draw two cards."
 //  - O-Kagachi, Vengeful Kami: "if that player attacked you during their last turn, exile target nonland permanent that player controls" (triggers.js records the
 //    defenders of the turn's attack, phase.js stores them on the player when the turn ends)
+//  - Bristlebud Farmer: "you may sacrifice a Food. If you do, mill three cards. You may put a permanent card from among them into your hand."
+//  - Furious Rise: "if you control a creature with power 4 or greater, exile the top card of your library. You may play that card until you exile another card with this enchantment."
 //  - Omarthis, Ghostfire Initiate: "manifest a number of cards from the top of your library equal to the number of counters on it" (last known counters)
-import { definitionFor, locateCardInGame, resolveAmount } from './effects.js';
+import { definitionFor, locateCardInGame, resolveAmount, conditionHolds, moveCard } from './effects.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
@@ -100,6 +102,25 @@ export function wholeB154C(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'exile' || r.requirements.length !== 1) return null;
     return done([{ kind: 'condition', test: 'b154C-attacked-me-last-turn', iv: true, skip: 1 }, r.effects[0]], r.requirements);
   }
+  // Bristlebud Farmer: "you may sacrifice a Food. If you do, mill three cards. You may put a permanent card from among them into your hand."
+  // The mill-and-pick question is only asked when the Food was agreed to and exists (it shows the top cards, so it must not be asked otherwise).
+  if (compileFn && (m = s.match(/^you may sacrifice an? ([A-Z][a-z]+)\. if you do, mill (two|three|four|five) cards\. you may put (an? [a-z]+) card from among them into your hand\.?$/i))) {
+    const a = compileFn(`You may sacrifice a ${m[1]}. If you do, mill ${m[2].toLowerCase()} cards.`, { sourceName });
+    const b = compileFn(`Mill ${m[2].toLowerCase()} cards. You may put ${m[3].toLowerCase()} card from among them into your hand.`, { sourceName });
+    const c = compileFn(`If you control a ${m[1]}, draw a card.`, { sourceName });
+    const fx = a?.effects || [];
+    if (!ok(a) || fx.length !== 4 || fx[0].kind !== 'condition' || fx[0].test !== 'chosen' || fx[1].kind !== 'sacrifice-many' || fx[2].kind !== 'condition' || fx[2].test !== 'done' || fx[3].kind !== 'mill'
+      || !ok(b) || b.effects.length !== 1 || b.effects[0].kind !== 'dig' || b.requirements.length !== 1 || b.requirements[0].kind !== 'dig' || !ok(c) || c.effects[0]?.kind !== 'condition' || c.requirements.length) return null;
+    const { skip: _s, ...ctl } = c.effects[0];
+    return done([fx[0], fx[1], fx[2], b.effects[0]],
+      [...a.requirements, { ...b.requirements[0], onlyIf: { test: 'b154C-all', parts: [{ test: 'chosen', bind: fx[0].bind }, ctl] } }]);
+  }
+  // Furious Rise: "if you control a creature with power 4 or greater, exile the top card of your library. You may play that card until you exile another card with this enchantment."
+  if (compileFn && (m = s.match(/^(if you control a creature with power (\d+) or greater), exile the top card of your library\. you may play that card until you exile another card with (?:this enchantment|this permanent|SELFNAME)\.?$/i))) {
+    const c = compileFn(`${m[1]}, draw a card.`, { sourceName });
+    if (!ok(c) || c.requirements.length || c.effects.length !== 2 || c.effects[0].kind !== 'condition') return null;
+    return done([{ ...c.effects[0], skip: 1 }, { kind: 'b154C-furious-exile' }]);
+  }
   // Omarthis: manifest as many cards as the counters it had.
   if ((m = s.match(/^manifest a number of cards from the top of your library equal to the number of counters on (it|this creature)\.?$/i)))
     return done([{ kind: 'b154C-manifest-n', amount: { kind: 'b101-source-counters', counter: '*', it: true } }]);
@@ -110,6 +131,7 @@ const idsOf = v => [].concat(v ?? []).filter(x => typeof x === 'string');
 
 /** effects.js conditionHolds: undefined when `effect` is not one of these tests. */
 export function conditionHoldsB154C(game, controllerId, effect, bindings) {
+  if (effect.test === 'b154C-all') return (effect.parts || []).every(p => { const h = conditionHolds(game, controllerId, p, bindings); return p.negate ? !h : !!h; });
   if (effect.test === 'b154C-attacked-me-last-turn') {   // the player in the event attacked me (the ability's controller) during their previous turn
     const p = (game.players || []).find(q => q.playerId === bindings.eventPlayer);
     return !!p && (p.attackedLastTurnB154C || []).includes(controllerId);
@@ -195,6 +217,19 @@ export function applyB154C(game, controllerId, effect, bindings, notes, emit, ap
     const src = locateCardInGame(game, bindings.sourceId)?.card || null;
     game.delayedTriggers = [...(game.delayedTriggers || []), { id: `delayed:${Date.now()}:${Math.random()}`, controllerId, ownerId: controllerId, when: { event: 'combat-damage-player', afterTurn: Number(game.turnNumber || 0) - 1, b154C: { cardId: id, untilTurn: Number(game.turnNumber || 0) } }, effects: [{ kind: 'draw', scope: 'you', amount: effect.draw || 1 }], requirements: [], sourceId: bindings.sourceId || null, sourceDefinitionId: src?.definitionId || null, sourceName: (src && definitionFor(game, src)?.name) || 'Delayed effect' }];
     notes.push(`${definitionFor(game, hit.card)?.name || 'The creature'} is watched this turn: each time it deals combat damage to a player, you draw ${effect.draw || 1} card${(effect.draw || 1) === 1 ? '' : 's'}.`);
+    return true;
+  }
+  if (k === 'b154C-furious-exile') {
+    // The card exiled before loses its permission (it was "until you exile another card with this enchantment"); the new one may be played for as long as it stays exiled.
+    const srcId = bindings.sourceId || null;
+    for (const p of game.players || []) for (const c of p.deck?.exile || []) if (c.b154CFuriousBy === srcId && c.playPermission) { delete c.playPermission; delete c.b154CFuriousBy; }
+    const top = me?.deck?.remainingLibrary?.[0];
+    if (!top) { notes.push('The library is empty: nothing is exiled.'); return true; }
+    const moved = moveCard(game, top.instanceId, 'exile', { onEvent: emit });
+    moved.card.playPermission = { playerId: controllerId, until: 'forever', grantedTurn: game.turnNumber, castOnly: false, free: false };
+    moved.card.b154CFuriousBy = srcId;
+    bindings.lastMoved = [top.instanceId];
+    notes.push(`${me.displayName} exiles ${definitionFor(game, moved.card)?.name || 'a card'} and may play it until another card is exiled with this enchantment.`);
     return true;
   }
   if (k === 'b154C-manifest-n') {

@@ -68,6 +68,8 @@ const CARDS = {
   'Nightveil Specter': ['Creature — Specter', 'Flying\nWhenever this creature deals combat damage to a player, that player exiles the top card of their library.\nYou may play lands and cast spells from among cards exiled with this creature.', { cost: '{U/B}{U/B}{U/B}', colors: ['U', 'B'], keywords: ['Flying'], p: 2, t: 3 }],
   'Azra Oddsmaker': ['Creature — Azra Warrior', 'At the beginning of combat on your turn, you may discard a card. If you do, choose a creature. Whenever that creature deals combat damage to a player this turn, you draw two cards.', { cost: '{1}{B}{R}', colors: ['B', 'R'], p: 3, t: 3 }],
   'O-Kagachi, Vengeful Kami': ['Legendary Creature — Dragon Spirit', 'Flying, trample\nWhenever O-Kagachi deals combat damage to a player, if that player attacked you during their last turn, exile target nonland permanent that player controls.', { cost: '{1}{W}{U}{B}{R}{G}', colors: ['W', 'U', 'B', 'R', 'G'], keywords: ['Flying', 'Trample'], p: 7, t: 7 }],
+  'Bristlebud Farmer': ['Creature — Plant Druid', "Trample\nWhen this creature enters, create two Food tokens. (They're artifacts with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nWhenever this creature attacks, you may sacrifice a Food. If you do, mill three cards. You may put a permanent card from among them into your hand.", { cost: '{2}{G}{G}', colors: ['G'], keywords: ['Trample'], p: 5, t: 4 }],
+  'Furious Rise': ['Enchantment', 'At the beginning of your end step, if you control a creature with power 4 or greater, exile the top card of your library. You may play that card until you exile another card with this enchantment.', { cost: '{2}{R}', colors: ['R'] }],
   'Savor the Moment': ['Sorcery', 'Take an extra turn after this one. Skip the untap step of that turn.', { cost: '{1}{U}{U}', colors: ['U'] }],
 };
 const SCR = name => { const [ty, tx, x] = CARDS[name]; return SC(name, ty, tx, x); };
@@ -334,5 +336,46 @@ section('O-Kagachi: exile a permanent only if the damaged player attacked me dur
     check('they attacked a third player, not me: nothing is exiled', bf(t, 1).includes('Their Idol'), JSON.stringify(bf(t, 1))); }
   { const { t } = setup(true); t.end(0); t.end(1);
     check('a turn later their record is replaced (they did not attack in it)', !(t.P(1).attackedLastTurnB154C || []).includes(PID(t, 0)), JSON.stringify(t.P(1).attackedLastTurnB154C)); }
+}
+
+section('Bristlebud Farmer: sacrifice a Food, mill three, take a permanent card from among them');
+{
+  const setup = food => {
+    const t = base(); const f = cardOf(t, 0, 'battlefield', 'Bristlebud Farmer'); const fd = food ? mk(t, 0, 'battlefield', SC('Food', 'Token Artifact — Food')) : null;
+    const lib = t.P(0).deck.remainingLibrary; lib.splice(0, 3, ...[SC('Mill Land', 'Land'), SC('Mill Bear', 'Creature — Bear', '', { p: 2, t: 2 }), SC('Mill Spell', 'Sorcery')].map(s => { const c = mk(t, 0, 'library', s); lib.splice(lib.indexOf(c), 1); return c; }));
+    return { t, f, fd, lib };
+  };
+  const atk = (t, f) => ({ type: 'attacks', sourceId: f.instanceId, definitionId: f.definitionId, controllerId: PID(t, 0), defenderId: PID(t, 1) });
+  const names = (t, z) => t.P(0).deck[z].map(c => definitionFor(t.game, c).name);
+  { const { t, f, fd, lib } = setup(true); const bear = lib[1];
+    const x = trigger(t, atk(t, f), { 'yes-no': true, confirm: true, 'choose-many': b => [bear.instanceId] });
+    check('the attack trigger fires', !!x.tr, JSON.stringify(x.q?.length));
+    check('the Food was sacrificed', !names(t, 'battlefield').includes('Food'), JSON.stringify(names(t, 'battlefield')));
+    check('the three cards were milled and the picked permanent is in my hand', names(t, 'hand').includes('Mill Bear') && names(t, 'graveyard').includes('Mill Land') && names(t, 'graveyard').includes('Mill Spell') && !names(t, 'graveyard').includes('Mill Bear'), JSON.stringify([names(t, 'hand'), names(t, 'graveyard')])); }
+  { const { t, f, lib } = setup(true); const top = lib[0].instanceId;
+    const x = trigger(t, atk(t, f), { 'yes-no': false, confirm: false });
+    check('declined: nothing milled, the Food stays, and the top cards were never shown', t.P(0).deck.remainingLibrary[0].instanceId === top && names(t, 'battlefield').includes('Food') && !(x.asked || []).some(a => /mill/i.test(a.title || a.prompt || '')), JSON.stringify((x.asked || []).map(a => [a.kind, a.title]))); }
+  { const { t, f, lib } = setup(false); const top = lib[0].instanceId;
+    const x = trigger(t, atk(t, f), { 'yes-no': true, confirm: true });
+    check('no Food: nothing milled and the top cards were never shown', t.P(0).deck.remainingLibrary[0].instanceId === top && !(x.asked || []).some(a => /mill/i.test(a.title || a.prompt || '')), JSON.stringify((x.asked || []).map(a => [a.kind, a.title]))); }
+}
+
+section('Furious Rise: exile the top card at my end step (with a power 4+ creature); only the latest exiled card stays playable');
+{
+  const setup = big => { const t = base(); const fr = cardOf(t, 0, 'battlefield', 'Furious Rise'); mk(t, 0, 'battlefield', SC(big ? 'Big' : 'Small', 'Creature — Giant', '', { p: big ? 4 : 3, t: 4 })); return { t, fr }; };
+  const end = (t, who = 0) => ({ type: 'end-step', playerId: PID(t, who) });
+  { const { t, fr } = setup(true);
+    const c1 = t.P(0).deck.remainingLibrary[0], c2 = t.P(0).deck.remainingLibrary[1];
+    const x = trigger(t, end(t));
+    check('the trigger fires and exiles the top card, playable', !!x.tr && t.P(0).deck.exile.some(c => c.instanceId === c1.instanceId && c.playPermission?.playerId === PID(t, 0)), JSON.stringify(t.P(0).deck.exile.map(c => [c.instanceId, c.playPermission])));
+    check('I may play it (permission offered)', !!exilePlayPermission(t.game, t.P(0), t.P(0).deck.exile.find(c => c.instanceId === c1.instanceId)));
+    trigger(t, end(t));
+    const e1 = t.P(0).deck.exile.find(c => c.instanceId === c1.instanceId), e2 = t.P(0).deck.exile.find(c => c.instanceId === c2.instanceId);
+    check('the next exile takes the permission from the first card and gives it to the second', !!e1 && !e1.playPermission && !!e2?.playPermission, JSON.stringify([e1?.playPermission, e2?.playPermission])); }
+  { const { t } = setup(false); const top = t.P(0).deck.remainingLibrary[0];
+    const x = trigger(t, end(t));
+    check('no creature with power 4 or greater: nothing exiled', t.P(0).deck.remainingLibrary[0] === top && !t.P(0).deck.exile.length, `${t.P(0).deck.exile.length}`); }
+  { const { t } = setup(true); const x = trigger(t, end(t, 1));
+    check("not at an opponent's end step", !x.tr); }
 }
 done();
