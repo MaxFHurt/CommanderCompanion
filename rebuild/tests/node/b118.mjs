@@ -568,4 +568,12 @@ section('batch 38 review: names after "named" keep their letters');
   check('"unless you pay {E}{E}": energy 2, no mana cost', r.effects.some(e => e.kind === 'may-pay' && e.energy === 2 && !e.cost), JSON.stringify(r.effects));
 }
 
+{
+  // batch 42-44 review: a one-card dig "If it's a creature card with mana value 3 or less" dropped the limit (Kellan, Grenzo, Nissa)
+  const k = comp("Look at the top card of your library. If it's a creature card with mana value 3 or less, put it into your hand.");
+  check('one-card dig keeps a fixed "with mana value N or less" limit', k.supported && k.effects[0]?.picks?.[0]?.filter === 'creature card with mana value 3 or less', JSON.stringify(k.effects));
+  const n = comp("Look at the top card of your library. If it's a land card or a creature card with mana value less than or equal to the number of loyalty counters on Nissa, you may put that card onto the battlefield.");
+  check('one-card dig with a limit it cannot read stays by hand', !n.supported, JSON.stringify(n.effects));
+}
+
 done();

@@ -1077,8 +1077,10 @@ export function compileCatalogSequence(clauses, i, { sourceName, parts = [] }) {
       const p = parsePick(s);
       if (p) { picks.push(p.pick); if (p.rest) { rest = p.rest; k++; break; } continue; }
       // One card: "If it's a creature card, you may reveal it and put it into your hand." / "If it's a land card, put it onto the battlefield."
-      const one = amount === 1 && s.match(rx(`^If (?:it'?s|that card is) (?:a|an) ([a-z ,/'-]+?) card( of the chosen type)?(?: with [^,]+)?, (you may )?(?:reveal it and )?(?:put|return) (?:it|that card) ${DEST_RE}\\.?$`, 'i'));
-      if (one) { const d = DEST(one[4]); if (!d) break; picks.push({ min: one[3] ? 0 : 1, max: 1, filter: `${one[1]}${one[2] || ''}`, ...d }); continue; }
+      const one = amount === 1 && s.match(rx(`^If (?:it'?s|that card is) (?:a|an) ([a-z ,/'-]+?) card( of the chosen type)?( with [^,]+)?, (you may )?(?:reveal it and )?(?:put|return) (?:it|that card) ${DEST_RE}\\.?$`, 'i'));
+      // A "with …" limit stays in the filter (cardFitsWords reads fixed mana value / power / toughness limits); a limit it can't read is not dropped.
+      if (one && one[3] && !/^ with (?:mana value|power|toughness) \d+ or (?:less|greater)$/i.test(one[3])) break;
+      if (one) { const d = DEST(one[5]); if (!d) break; picks.push({ min: one[4] ? 0 : 1, max: 1, filter: `${one[1]}${one[2] || ''}${one[3] ? ` card${one[3]}` : ''}`, ...d }); continue; }
       // Gathering Stone: "If you don't put the card into your hand, you may put it into your graveyard." — a second, optional pick.
       if (amount === 1 && picks.length === 1 && picks[0].to === 'hand' && /^If you don'?t put (?:it|the card|that card) into your hand, you may put (?:it|that card) into your graveyard\.?$/i.test(s)) { picks.push({ min: 0, max: 1, filter: '', to: 'graveyard' }); continue; }
       const jace = amount === 1 && !picks.length && s.match(/^You may put (?:that card|it) on the bottom of (?:that player's|your|its owner's) library\.?$/i);
