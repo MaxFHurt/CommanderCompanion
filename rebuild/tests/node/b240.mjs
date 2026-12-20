@@ -254,4 +254,23 @@ section('Shiko: exile a card from my graveyard, copy it, maybe cast the copy for
   check('declined: exiled, nothing is cast', t2.P(0).deck.exile.some(c => c.instanceId === bolt2.instanceId) && !t2.game.flow?.freeCast);
 }
 
+section('Sinister Concierge: it and up to one target creature are exiled with three time counters and suspend');
+{
+  const SC1 = "You may exile it and put three time counters on it. If you do, exile up to one target creature and put three time counters on it. Each card exiled this way that doesn't have suspend gains suspend.";
+  const r = comp(SC1, 'Sinister Concierge'); check('compiles with a yes/no and an optional creature target', r.supported && r.requirements.length === 2 && r.requirements[1].optional, JSON.stringify(r.unsupported));
+  const setup = () => { const t = base(); const sc = mk(t, 0, 'battlefield', SC('Sinister Concierge', 'Creature — Human Wizard', '', { p: 1, t: 1 })); moveCard(t.game, sc.instanceId, 'graveyard', {}); const foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Ogre', '', { p: 3, t: 3 })); return { t, sc, foe }; };
+  const inEx = (t, i, c) => t.P(i).deck.exile.find(x => x.instanceId === c.instanceId);
+  { const { t, sc, foe } = setup();
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: sc.instanceId, b156Bmay: true, target0: foe.instanceId });
+    const a = inEx(t, 0, sc), b = inEx(t, 1, foe);
+    check('Concierge is exiled with 3 time counters and suspend', a && a.counters?.time === 3 && a.suspended, JSON.stringify(a?.counters));
+    check('the creature is exiled (to its owner\'s exile) with 3 time counters and suspend', b && b.counters?.time === 3 && b.suspended, JSON.stringify(b?.counters)); }
+  { const { t, sc, foe } = setup();
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: sc.instanceId, b156Bmay: false, target0: foe.instanceId });
+    check('declined: nothing is exiled, the target stays', t.P(0).deck.graveyard.some(c => c.instanceId === sc.instanceId) && t.P(1).deck.battlefield.some(c => c.instanceId === foe.instanceId)); }
+  { const { t, sc } = setup();
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: sc.instanceId, b156Bmay: true });
+    check('no target: only Concierge goes', !!inEx(t, 0, sc)); }
+}
+
 done();

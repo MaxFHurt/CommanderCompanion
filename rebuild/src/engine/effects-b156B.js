@@ -10,6 +10,7 @@
 //  - Petty Larceny: "Look at the top two cards of target opponent's library and exile those cards face down. You may play those cards …"
 //  - River Song: "Put a +1/+1 counter on River Song. Then River Song deals damage to that player equal to its power." (the full name, not "this creature")
 //  - Shiko, Paragon of the Way: "Exile target nonland card … from your graveyard. Copy it, then you may cast the copy without paying its mana cost." (the Mizzix's Mastery reading; the older "Copy it" reading copied a stack object)
+//  - Sinister Concierge: dies -> may exile it with three time counters; if you do, exile up to one target creature the same way; each gains suspend
 //  - Retraced Image: "Reveal a card in your hand, then put that card onto the battlefield if it has the same name as a permanent."
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -121,6 +122,12 @@ export function wholeB156B(text, compileFn, sourceName = 'This card') {
     return done(r.effects, r.requirements.map(q => (q.kind === 'yes-no' ? { ...q, label: 'Cast the copy without paying its mana cost?' } : q)));
   }
 
+  // --- Sinister Concierge: both cards leave with three time counters and are suspended (their owners count them down: keyword-triggers.js)
+  if (/^You may exile it and put three time counters on it\. If you do, exile up to one target creature and put three time counters on it\. Each card exiled this way that doesn'?t have suspend gains suspend\.?$/i.test(s))
+    return done([{ kind: 'b156B-concierge', mayBind: 'b156Bmay', bind: 'target0' }], [
+      { kind: 'yes-no', bind: 'b156Bmay', label: 'Exile it with three time counters on it?' },
+      { kind: 'target', bind: 'target0', scope: 'target creature', label: 'up to one target creature to exile with three time counters', optional: true }]);
+
   // --- Retraced Image: reveal a card in your hand; it enters if a permanent has its name
   if (/^Reveal a card in your hand, then put that card onto the battlefield if it has the same name as a permanent\.?$/i.test(s))
     return done([{ kind: 'b156B-retrace', bind: 'b156Bcard' }], [{ kind: 'hand-card', bind: 'b156Bcard', filter: '', label: 'a card in your hand to reveal' }]);
@@ -178,6 +185,20 @@ export function applyB156B(game, controllerId, effect, bindings, notes, emit, ap
     if (!a || !b || a.zone !== 'battlefield' || b.zone !== 'battlefield') { notes.push('A creature is no longer on the battlefield: nothing moves.'); return true; }
     if (!ctl(a.card.instanceId) || ctl(a.card.instanceId) !== ctl(b.card.instanceId)) { notes.push('The creatures have different controllers: nothing moves.'); return true; }
     applyFx([{ kind: 'b154C-move-counters', counter: '+1/+1', fromBind: effect.fromBind, toBind: effect.toBind, numBind: 'b154CN', all: false }]);
+    return true;
+  }
+
+  if (k === 'b156B-concierge') {
+    // "it" is the card that died (the trigger's source, now in the graveyard); declining exiles nothing, and the target is only exiled "if you do".
+    const suspend = id => { const h = locateCardInGame(game, id); if (h && h.zone === 'exile') { h.card.counters = { ...(h.card.counters || {}), time: Number(h.card.counters?.time || 0) + 3 }; h.card.suspended = true; notes.push(`${definitionFor(game, h.card)?.name || 'A card'} is exiled with three time counters and has suspend.`); } };
+    if (!bindings[effect.mayBind]) { notes.push('It is not exiled.'); return true; }
+    const self = locateCardInGame(game, bindings.sourceId);
+    if (!self || self.zone !== 'graveyard') { notes.push('It is no longer in the graveyard: nothing happens.'); return true; }
+    moveCard(game, bindings.sourceId, 'exile', { onEvent: emit });
+    suspend(bindings.sourceId);
+    const tid = bindings[effect.bind], tgt = tid && locateCardInGame(game, tid);
+    if (tgt && tgt.zone === 'battlefield' && /\bCreature\b/.test(typeLineOf(game, tgt.card))) { moveCard(game, tid, 'exile', { onEvent: emit }); suspend(tid); }
+    else if (tid) notes.push('The target creature is no longer there.');
     return true;
   }
 
