@@ -6,8 +6,11 @@
 //    mana value of the permanent exiled this way."
 //  - Anikthea: exile up to one target non-Aura enchantment card from your graveyard; a token copy that is a 3/3 black Zombie creature
 //  - Glamdring: "you may cast an instant or sorcery spell from your hand with mana value ≤ that damage without paying its mana cost"
+//  - Sarkhan the Masterless: "each planeswalker you control becomes a 4/4 red Dragon creature and gains flying" until end of turn;
+//    "each Dragon you control deals 1 damage to that creature" (every Dragon is the damage source)
 //  - Brood Sliver: "its controller may create a … token" (the controller of the creature that dealt the damage, not the damaged player)
-import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, cardMatchesFilter } from './effects.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const norm = text => String(text || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
@@ -55,6 +58,15 @@ export function wholeB152B(text, compileFn, sourceName = 'This card') {
     const req = { ...a.requirements[0], fitsWords: 'instant or sorcery with mana value EVENTAMOUNT or less', label: 'an instant or sorcery card with mana value up to the damage dealt, to cast free' };
     return done(a.effects, [req]);
   }
+  // --- Sarkhan the Masterless +1
+  if ((m = s.match(/^until end of turn, each planeswalker you control becomes an? (\d+)\/(\d+) (white|blue|black|red|green) ([A-Z][a-z]+) creature and gains (flying)\.?$/i)) && CREATURE_TYPES.includes(m[4])) {
+    const a = compileFn(`Until end of turn, each land you control becomes a ${m[1]}/${m[2]} ${m[3]} ${m[4]} creature with ${m[5]}.`, { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'animate-each' || a.effects[0].filter !== 'land' || a.effects[0].scope !== 'you' || a.effects[0].expires !== 'cleanup' || a.requirements.length) return null;
+    return done([{ ...a.effects[0], filter: 'planeswalker' }]);
+  }
+  // --- Sarkhan the Masterless: each Dragon deals damage to the attacking creature (eventCard)
+  if ((m = s.match(/^each ([A-Z][a-z]+) you control deals (\d+) damage to that creature\.?$/)) && CREATURE_TYPES.includes(m[1]))
+    return done([{ kind: 'b152B-each-deal', filter: m[1].toLowerCase(), amount: Number(m[2]), sourceName }]);
   // --- Brood Sliver: "its controller may create a … token" (Edric-style: the creature's controller decides and gets the token)
   if ((m = s.match(/^(?:its|that creature'?s) controller may (create [^.]+? tokens?)\.?$/i))) {
     const a = compileFn(`Its controller ${m[1].replace(/^create/i, 'creates')}.`, { sourceName });
@@ -108,6 +120,19 @@ export function applyB152B(game, controllerId, effect, bindings, notes, emit, ap
       if (!made) return true;
       bindings.__b152Bmade = made;
       notes.push(...applyFx([{ kind: 'animate', bind: '__b152Bmade', power: effect.power, toughness: effect.toughness, addTypes: ['Creature'], subtypes: [effect.subtype], keywords: [], colors: ['B'], expires: null }]));
+      return true;
+    }
+    case 'b152B-each-deal': {
+      const victim = bindings.eventCard ? locateCardInGame(game, bindings.eventCard) : null;
+      if (!victim || victim.zone !== 'battlefield') { notes.push('The creature is gone.'); return true; }
+      const srcs = (controller?.deck?.battlefield || []).filter(c => cardMatchesFilter(game, c, effect.filter));
+      const keep = bindings.sourceId;
+      for (const c of srcs) {
+        bindings.sourceId = c.instanceId;
+        notes.push(...applyFx([{ kind: 'damage', targetId: victim.card.instanceId, amount: effect.amount, sourceName: definitionFor(game, c)?.name || 'A Dragon' }]));
+      }
+      bindings.sourceId = keep;
+      if (!srcs.length) notes.push('No creature of that type to deal damage.');
       return true;
     }
     default: return false;

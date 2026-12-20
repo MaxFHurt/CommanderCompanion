@@ -170,4 +170,30 @@ section('Brood Sliver: the Sliver\'s controller may create the token');
   fire(t, hit(bear, 0), { b152Bmay0: true });
   check('a non-Sliver hits: nothing', slivers(0) === 1 && slivers(1) === 1);
 }
+
+section('Sarkhan the Masterless: attackers take 1 from each Dragon; +1 makes planeswalkers 4/4 Dragons');
+{
+  const SK = SC('Sarkhan the Masterless', 'Legendary Planeswalker — Sarkhan', 'Whenever a creature attacks you or a planeswalker you control, each Dragon you control deals 1 damage to that creature.\n+1: Until end of turn, each planeswalker you control becomes a 4/4 red Dragon creature and gains flying.\n−3: Create a 4/4 red Dragon creature token with flying.', { cost: '{3}{R}{R}', colors: ['R'] });
+  check('whole card is automatic', supported(SK));
+  const t = base(); mk(t, 0, 'battlefield', SK);
+  mk(t, 0, 'battlefield', SC('Whelp', 'Creature — Dragon', '', { p: 2, t: 3 })); mk(t, 0, 'battlefield', SC('Wyrmling', 'Creature — Dragon', '', { p: 2, t: 3 }));
+  mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const atk = mk(t, 1, 'battlefield', SC('Raider', 'Creature — Goblin', '', { p: 2, t: 5 }));
+  fire(t, { type: 'attacks', sourceId: atk.instanceId, controllerId: t.P(1).playerId, defenderId: t.P(0).playerId, targetId: t.P(0).playerId, alone: true });
+  check('two Dragons: 2 damage on the attacker (the Bear does not)', Number(atk.damageMarked || 0) === 2, String(atk.damageMarked));
+  const mine = mk(t, 0, 'battlefield', SC('Lone Goblin', 'Creature — Goblin', '', { p: 2, t: 5 }));
+  fire(t, { type: 'attacks', sourceId: mine.instanceId, controllerId: t.P(0).playerId, defenderId: t.P(1).playerId, targetId: t.P(1).playerId, alone: true });
+  check('my own creature attacking: no damage', Number(mine.damageMarked || 0) === 0);
+  const r = comp('Until end of turn, each planeswalker you control becomes a 4/4 red Dragon creature and gains flying.');
+  check('+1 compiles to animate-each on planeswalkers', r.supported && r.effects[0].kind === 'animate-each' && r.effects[0].filter === 'planeswalker', JSON.stringify(r.effects));
+  const sk = bf(t, 0).find(c => definitionFor(t.game, c)?.name === 'Sarkhan the Masterless');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: sk.instanceId, onEvent: ON(t) });
+  const d = definitionFor(t.game, sk);
+  check('Sarkhan is a 4/4 red Dragon creature', /Creature/.test(d.typeLine) && /Dragon/.test(d.typeLine) && Number(d.power) === 4 && Number(d.toughness) === 4 && (d.colors || []).join() === 'R', JSON.stringify([d.typeLine, d.power, d.toughness, d.colors]));
+  const bear = bf(t, 0).find(c => definitionFor(t.game, c)?.name === 'Bear');
+  check('the Bear (not a planeswalker) is unchanged', definitionFor(t.game, bear).typeLine === 'Creature — Bear');
+  const atk2 = mk(t, 1, 'battlefield', SC('Raider2', 'Creature — Goblin', '', { p: 2, t: 5 }));
+  fire(t, { type: 'attacks', sourceId: atk2.instanceId, controllerId: t.P(1).playerId, defenderId: t.P(0).playerId, targetId: t.P(0).playerId, alone: true });
+  check('now Sarkhan is a Dragon too: 3 damage', Number(atk2.damageMarked || 0) === 3, String(atk2.damageMarked));
+}
 done();
