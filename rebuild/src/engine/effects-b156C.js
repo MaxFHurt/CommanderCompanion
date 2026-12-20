@@ -3,10 +3,13 @@
 //  - Grub's Command (mode): "Target player mills five cards, then puts each Goblin card milled this way into their hand." (b156C-milled-to-hand, the milled player's own cards)
 //  - Jinxed Choker: "Target opponent gains control of this artifact and puts a charge counter on it." / "This artifact deals damage to you equal to the number of
 //    charge counters on it." / "Put a charge counter on this artifact or remove one from it." (the player chooses which)
+//  - Pyxis of Pandemonium: "Each player exiles the top card of their library face down." / "Each player turns face up all cards they own exiled with this artifact, then puts all
+//    permanent cards among them onto the battlefield." (exiled with the source: the cards stay linked after the cost sacrifices it)
 //  - Intet, the Dreamer: "You may pay {2}{U}. If you do, exile the top card of your library face down. You may look at that card … You may play that card without paying
 //    its mana cost for as long as Intet remains on the battlefield." (face-down exile, free play permission that ends when the source leaves)
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { parseDescB113, fitsTypeLineB113 } from './effects-b113.js';
+import { linkedIds } from './effects-linked.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
@@ -59,6 +62,9 @@ export function wholeB156C(text, compileFn, sourceName = 'This card') {
       { kind: 'condition', test: 'chosen', bind, negate: true, skip: 1 }, { kind: 'remove-counter', bind: 'sourceId', counter: c, amount: 1 }],
     [{ kind: 'yes-no', bind, label: `Put a ${c} counter on it? (No: remove one instead)` }]);
   }
+  // --- Pyxis of Pandemonium
+  if (/^each player exiles the top card of their library face down\.?$/i.test(s)) return done([{ kind: 'b156C-each-exile-top' }]);
+  if (/^each player turns face up all cards they own exiled with (?:this artifact|this permanent|selfname),? then puts all permanent cards among them onto the battlefield\.?$/i.test(s)) return done([{ kind: 'b156C-linked-to-battlefield' }]);
   // --- Intet, the Dreamer
   if ((m = s.match(/^you may pay ((?:\{[^}]+\})+)\. if you do, exile the top card of your library face down\. you may look at that card for as long as it remains exiled\. you may play that card without paying its mana cost for as long as ([^.]+?) remains on the battlefield\.?$/i)) && isSelf(m[2], sourceName))
     return done([{ kind: 'may-pay', cost: m[1], lifeCost: 0, skip: 1 }, { kind: 'b156C-exile-free-while' }]);
@@ -86,6 +92,33 @@ export function applyB156C(game, controllerId, effect, bindings, notes, emit) {
       n++;
     }
     notes.push(`${n} milled card${n === 1 ? '' : 's'} put into hand.`);
+    return true;
+  }
+  if (k === 'b156C-each-exile-top') {
+    for (const p of game.players || []) {
+      if (p.eliminated) continue;
+      const top = p.deck?.remainingLibrary?.[0];
+      if (!top) { notes.push(`${p.displayName}'s library is empty.`); continue; }
+      const moved = moveCard(game, top.instanceId, 'exile', { onEvent: emit });
+      moved.card.hiddenExile = true;
+      notes.push(`${p.displayName} exiles the top card of their library face down.`);
+    }
+    return true;
+  }
+  if (k === 'b156C-linked-to-battlefield') {
+    // every player's own cards exiled with the source, all at once: permanent cards come in under their owner's control, the rest stay (face up)
+    const ids = linkedIds(game, bindings);
+    let n = 0;
+    for (const id of ids) {
+      const hit = locateCardInGame(game, id);
+      if (!hit || hit.zone !== 'exile') continue;
+      delete hit.card.hiddenExile;
+      const d = definitionFor(game, hit.card), owner = hit.card.ownerId || hit.player?.playerId;
+      if (/\b(?:Instant|Sorcery)\b/.test(d?.typeLine || '')) { notes.push(`${d?.name || 'A card'} is turned face up.`); continue; }
+      moveCard(game, id, 'battlefield', { controllerId: owner, onEvent: emit });
+      n++;
+    }
+    notes.push(`${n} permanent card${n === 1 ? '' : 's'} put onto the battlefield.`);
     return true;
   }
   if (k === 'b156C-exile-free-while') {

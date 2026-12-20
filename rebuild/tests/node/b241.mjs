@@ -5,6 +5,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { parseActivatedAbilities } from '../../src/engine/rules.js';
 import { exilePlayPermission } from '../../src/engine/effects-catalog.js';
 
 let uid = 0;
@@ -122,6 +123,57 @@ section('Intet, the Dreamer');
   const n = t2.P(0).deck.exile.length;
   applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: i2.instanceId, mayPaid: false });
   check('not paid: nothing is exiled', t2.P(0).deck.exile.length === n);
+}
+
+section('Pyxis of Pandemonium');
+{
+  const T1 = '{T}: Each player exiles the top card of their library face down.', T2 = '{7}, {T}, Sacrifice this artifact: Each player turns face up all cards they own exiled with this artifact, then puts all permanent cards among them onto the battlefield.';
+  const a = comp('Each player exiles the top card of their library face down.', 'Pyxis of Pandemonium'), b = comp('Each player turns face up all cards they own exiled with this artifact, then puts all permanent cards among them onto the battlefield.', 'Pyxis of Pandemonium');
+  check('both abilities compile', a.supported && b.supported, JSON.stringify([a.effects, b.effects]));
+  const t = base(); const pyx = mk(t, 0, 'battlefield', SC('Pyxis of Pandemonium', 'Artifact', `${T1}\n${T2}`));
+  const L0 = t.P(0).deck.remainingLibrary, L1 = t.P(1).deck.remainingLibrary;
+  const c0 = mk(t, 0, 'library', SC('Mine Creature', 'Creature — Bear', '', { p: 2, t: 2 })), c1 = mk(t, 1, 'library', SC('Theirs Spell', 'Instant')), c1b = mk(t, 1, 'library', SC('Theirs Land', 'Land'));
+  L0.splice(L0.indexOf(c0), 1); L0.unshift(c0); L1.splice(L1.indexOf(c1), 1); L1.unshift(c1);
+  applyEffects(t.game, t.P(0).playerId, a.effects, { sourceId: pyx.instanceId });
+  const ex0 = t.P(0).deck.exile.find(c => c.instanceId === c0.instanceId), ex1 = t.P(1).deck.exile.find(c => c.instanceId === c1.instanceId);
+  check('each player exiled their own top card face down', !!ex0 && !!ex1 && ex0.hiddenExile && ex1.hiddenExile);
+  check('…and both are exiled with the artifact', ex0.exiledBy === pyx.instanceId && ex1.exiledBy === pyx.instanceId, JSON.stringify([ex0.exiledBy, ex1.exiledBy]));
+  // a second round (the artifact untaps), the opponent's next card is a land
+  L1.splice(L1.indexOf(c1b), 1); L1.unshift(c1b);
+  applyEffects(t.game, t.P(0).playerId, a.effects, { sourceId: pyx.instanceId });
+  // another artifact's exile must not be turned over
+  const other = mk(t, 1, 'battlefield', SC('Other Pyxis', 'Artifact'));
+  const stray = mk(t, 1, 'library', SC('Stray Creature', 'Creature — Bear', '', { p: 1, t: 1 })); { const L = t.P(1).deck.remainingLibrary; L.splice(L.indexOf(stray), 1); L.unshift(stray); }
+  applyEffects(t.game, t.P(1).playerId, a.effects, { sourceId: other.instanceId });
+  const own1 = t.P(1).deck.exile.find(c => c.instanceId === stray.instanceId);
+  // the cost sacrifices the artifact first
+  t.P(0).deck.battlefield.splice(t.P(0).deck.battlefield.indexOf(pyx), 1); t.P(0).deck.graveyard.push(pyx); pyx.zone = 'graveyard';
+  applyEffects(t.game, t.P(0).playerId, b.effects, { sourceId: pyx.instanceId, eventLinked: [] });
+  const inBf = (i, c) => t.P(i).deck.battlefield.some(x => x.instanceId === c.instanceId);
+  check('permanent cards go onto the battlefield, each under its owner', inBf(0, c0) && inBf(1, c1b), JSON.stringify([inBf(0, c0), inBf(1, c1b)]));
+  check('an instant stays in exile (turned face up)', t.P(1).deck.exile.some(c => c.instanceId === c1.instanceId && !c.hiddenExile));
+  check('cards exiled with another source are untouched', t.P(1).deck.exile.some(c => c.instanceId === stray.instanceId) && !inBf(1, stray) && own1?.hiddenExile === true);
+}
+
+{ // the real activation: {7}, {T}, Sacrifice runs the sacrifice as a cost before the ability resolves
+  const t = base();
+  const pyx = mk(t, 0, 'battlefield', SC('Pyxis of Pandemonium', 'Artifact', `{T}: Each player exiles the top card of their library face down.\n{7}, {T}, Sacrifice this artifact: Each player turns face up all cards they own exiled with this artifact, then puts all permanent cards among them onto the battlefield.`));
+  let lands = 0; for (let i = 0; i < 12 && lands < 7; i++) { try { t.give(0, i % 2 ? 'Island' : 'Forest', 'battlefield'); lands++; } catch { break; } }
+  for (const c of t.P(0).deck.battlefield) { c.enteredTurn = 0; c.controlSinceTurn = 0; }
+  t.game.phase = 'precombat-main'; t.game.activePlayerId = t.P(0).playerId;
+  const abs = parseActivatedAbilities(t.game.cardDefinitions[pyx.definitionId]).filter(a => !a.manaAbility);
+  const c0 = mk(t, 0, 'library', SC('Mine Creature', 'Creature — Bear', '', { p: 2, t: 2 })), c1 = mk(t, 1, 'library', SC('Theirs Artifact', 'Artifact'));
+  { const L = t.P(0).deck.remainingLibrary; L.splice(L.indexOf(c0), 1); L.unshift(c0); const M = t.P(1).deck.remainingLibrary; M.splice(M.indexOf(c1), 1); M.unshift(c1); }
+  let r = t.ctl.dispatch({ type: 'activate', instanceId: pyx.instanceId, abilityId: abs[0].id }, t.as(0));
+  check('first ability activates', r.ok, r.error);
+  t.passAll();
+  check('the exile ran through the real stack: both cards exiled with the artifact', t.P(0).deck.exile.some(c => c.instanceId === c0.instanceId && c.exiledBy === pyx.instanceId) && t.P(1).deck.exile.some(c => c.instanceId === c1.instanceId), JSON.stringify(t.P(0).deck.exile.map(c => [c.instanceId === c0.instanceId, c.exiledBy])));
+  pyx.tapped = false;
+  r = t.ctl.dispatch({ type: 'activate', instanceId: pyx.instanceId, abilityId: abs[1].id }, t.as(0));
+  check('second ability activates (7 lands, tap, sacrifice)', r.ok, r.error);
+  t.passAll();
+  const on = (i, c) => t.P(i).deck.battlefield.some(x => x.instanceId === c.instanceId);
+  check('after the sacrifice cost both permanent cards are on the battlefield under their owners', on(0, c0) && on(1, c1) && !on(0, pyx), JSON.stringify([on(0, c0), on(1, c1), on(0, pyx)]));
 }
 
 done();
