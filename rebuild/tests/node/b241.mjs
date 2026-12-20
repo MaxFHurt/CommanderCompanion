@@ -238,4 +238,25 @@ section("Wernog, Rider's Chaplain: each opponent may investigate, those who don'
   check('each opponent is asked, on their own device', asked.length === 1 && asked[0] === t.P(1).playerId, JSON.stringify(asked));
 }
 
+section('Dakra Mystic: reveal the top cards; you may put them into graveyards; if not, each player draws');
+{
+  const txt = "Each player reveals the top card of their library. You may put the revealed cards into their owners' graveyards. If you don't, each player draws a card.";
+  const r = comp(txt, 'Dakra Mystic');
+  check('compiles with one question', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'b156C-reveal-tops-choice', JSON.stringify(r));
+  const play = ans => {
+    const t = base(); const a = mk(t, 0, 'library', SC('Top A', 'Land')), b = mk(t, 1, 'library', SC('Top B', 'Creature — Bear', '', { p: 1, t: 1 }));
+    { const L = t.P(0).deck.remainingLibrary; L.splice(L.indexOf(a), 1); L.unshift(a); const M = t.P(1).deck.remainingLibrary; M.splice(M.indexOf(b), 1); M.unshift(b); }
+    const bind = {}, shown = [];
+    gatherB156C(t.game, { player: t.P(0), sourceName: 'Dakra Mystic' }, r.requirements[0], bind, (k, f) => { shown.push(f().prompt); return ans; }, 'k', 't', {}, { defOf: (g, c) => g.cardDefinitions[c.definitionId] });
+    const h0 = [t.P(0).deck.hand.length, t.P(1).deck.hand.length];
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, ...bind });
+    return { t, a, b, bind, shown, h0 };
+  };
+  const y = play('yes');
+  check('the question names the revealed cards', /Top A/.test(y.shown[0]) && /Top B/.test(y.shown[0]), y.shown[0]);
+  check('yes: each revealed card goes to its OWNER\'s graveyard, nobody draws', y.t.P(0).deck.graveyard.includes(y.a) && y.t.P(1).deck.graveyard.includes(y.b) && y.t.P(0).deck.hand.length === y.h0[0] && y.t.P(1).deck.hand.length === y.h0[1]);
+  const n = play('no');
+  check('no: the cards stay on top and each player draws one (the revealed card)', n.t.P(0).deck.hand.includes(n.a) && n.t.P(1).deck.hand.includes(n.b) && n.t.P(0).deck.graveyard.length === 0);
+}
+
 done();

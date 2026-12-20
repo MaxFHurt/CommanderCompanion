@@ -10,6 +10,8 @@
 //  - Vexing Devil: "any opponent may have it deal 4 damage to them. If a player does, sacrifice this creature." (each opponent in turn order is asked on their own device until one agrees)
 //  - Wernog, Rider's Chaplain: "each opponent may investigate. Each opponent who doesn't loses 1 life. You investigate X times, where X is one plus the number of opponents who
 //    investigated this way." (each opponent is asked on their own device)
+//  - Dakra Mystic: "Each player reveals the top card of their library. You may put the revealed cards into their owners' graveyards. If you don't, each player draws a card."
+//    (the revealed cards are shown in the question; yes = all of them go to their owners' graveyards, no = each player draws)
 //  - Intet, the Dreamer: "You may pay {2}{U}. If you do, exile the top card of your library face down. You may look at that card … You may play that card without paying
 //    its mana cost for as long as Intet remains on the battlefield." (face-down exile, free play permission that ends when the source leaves)
 import { definitionFor, locateCardInGame, moveCard, applyEffects } from './effects.js';
@@ -80,6 +82,12 @@ export function wholeB156C(text, compileFn, sourceName = 'This card') {
   // --- Wernog, Rider's Chaplain
   if (/^each opponent may investigate\. each opponent who doesn't loses 1 life\. you investigate x times, where x is one plus the number of opponents who investigated this way\.?$/i.test(s))
     return done([{ kind: 'b156C-wernog', bind: 'wernogB156C' }], [{ kind: 'b156C-each-opponent-yes-no', bind: 'wernogB156C', label: 'Investigate? (If you don\u2019t, you lose 1 life.)' }]);
+  // --- Dakra Mystic
+  if (/^each player reveals the top card of their library\. you may put the revealed cards into their owners' graveyards\. if you don't, each player draws a card\.?$/i.test(s)) {
+    const d = compileFn('Each player draws a card.', { sourceName });
+    if (!ok(d) || d.effects.length !== 1 || d.effects[0].kind !== 'draw' || d.effects[0].scope !== 'each-player' || d.requirements.length) return null;
+    return done([{ kind: 'b156C-reveal-tops', bind: 'revealB156C' }, { kind: 'condition', test: 'chosen', bind: 'revealB156C', negate: true, skip: 1 }, d.effects[0]], [{ kind: 'b156C-reveal-tops-choice', bind: 'revealB156C' }]);
+  }
   // --- Intet, the Dreamer
   if ((m = s.match(/^you may pay ((?:\{[^}]+\})+)\. if you do, exile the top card of your library face down\. you may look at that card for as long as it remains exiled\. you may play that card without paying its mana cost for as long as ([^.]+?) remains on the battlefield\.?$/i)) && isSelf(m[2], sourceName))
     return done([{ kind: 'may-pay', cost: m[1], lifeCost: 0, skip: 1 }, { kind: 'b156C-exile-free-while' }]);
@@ -143,6 +151,15 @@ export function applyB156C(game, controllerId, effect, bindings, notes, emit, ru
     run([{ ...CLUE, amount: 1 + n }]);
     return true;
   }
+  if (k === 'b156C-reveal-tops') {
+    // the cards revealed (and shown in the question): each player's top card. Yes = they go to their owners' graveyards.
+    const ids = [].concat(bindings.__b156Crevealed || []);
+    if (bindings[effect.bind] === true || bindings[effect.bind] === 'yes') {
+      for (const id of ids) { const h = locateCardInGame(game, id); if (h && h.zone === 'remainingLibrary') moveCard(game, id, 'graveyard', { onEvent: emit }); }
+      notes.push('The revealed cards are put into their owners\u2019 graveyards.');
+    } else notes.push('The revealed cards stay on top.');
+    return true;
+  }
   if (k === 'b156C-each-exile-top') {
     for (const p of game.players || []) {
       if (p.eliminated) continue;
@@ -192,6 +209,14 @@ export function gatherB156C(game, ctx, req, bindings, ask, key, title, base, uti
     const out = {};
     for (const q of opps) out[q.playerId] = ask(`${key}:${q.playerId}`, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'choose-one', title: `${ctx?.sourceName || 'Effect'} — ${q.displayName}`, prompt: req.label, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }] })) === 'yes' ? 'yes' : 'no';
     bindings[req.bind] = out;
+    return true;
+  }
+  if (req.kind === 'b156C-reveal-tops-choice') {
+    const tops = (game.players || []).filter(p => !p.eliminated).map(p => ({ p, c: p.deck?.remainingLibrary?.[0] })).filter(x => x.c);
+    bindings.__b156Crevealed = tops.map(x => x.c.instanceId);
+    const shown = tops.map(x => `${x.p.displayName}: ${util.defOf(game, x.c)?.name || 'a card'}`).join('; ') || 'no cards';
+    const yes = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title, prompt: `Revealed — ${shown}. Put the revealed cards into their owners\u2019 graveyards? (If you don\u2019t, each player draws a card.)`, options: [{ id: 'yes', label: 'Put them into graveyards' }, { id: 'no', label: 'Don\u2019t (each player draws)' }] }));
+    bindings[req.bind] = yes === 'yes';
     return true;
   }
   if (req.kind !== 'b156C-any-opponent-takes') return false;
