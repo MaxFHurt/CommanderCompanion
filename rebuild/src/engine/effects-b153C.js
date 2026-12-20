@@ -1,0 +1,105 @@
+// Phase 15 batch 43 (agent C, second pass): by-hand cards from the popularity list. All code here; effects.js has only hook lines.
+//  - Desertion: "Counter target spell. If an artifact or creature spell is countered this way, put that card onto the battlefield under your control
+//    instead of into its owner's graveyard."
+//  - Paladin Elizabeth Taggerdy: "Draw a card, then you may put a creature card with mana value X or less from your hand onto the battlefield tapped and
+//    attacking, where X is <this creature>'s power." (the power is read as the ability resolves; the card drawn first may be picked)
+//  - Strefan, Maurer Progenitor: "You may sacrifice two Blood tokens. If you do, you may put a Vampire card from your hand onto the battlefield tapped and
+//    attacking. It gains indestructible until end of turn." ("It" is the card that entered, never the attacker that triggered this)
+//  - Icy Blast, Send to Sleep: "Tap X target creatures. Ferocious — If you control a creature with power 4 or greater, those creatures don't untap during
+//    their controllers' next untap steps." (the condition is read by the normal condition reader; the tapped creatures are the ones held)
+import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { effectivePower } from './combat.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';
+
+const REAL_TYPES = new Set((CREATURE_TYPES || []).map(x => String(x).toLowerCase()));
+const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
+const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
+const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
+const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 };
+const TOKEN_SUBS = new Set(['Blood', 'Food', 'Treasure', 'Clue', 'Map', 'Powerstone', 'Gold', 'Junk']);
+const KEYWORDS = new Set(['indestructible', 'haste', 'lifelink', 'deathtouch', 'vigilance', 'trample', 'flying', 'menace', 'first strike', 'double strike', 'hexproof']);
+const isSelf = (w, sourceName) => /^(?:this creature|this permanent|SELFNAME)$/i.test(w) || (!!sourceName && String(w).toLowerCase() === String(sourceName).toLowerCase());
+
+/** Whole-text reader: returns a compiled result or null. */
+export function wholeB153C(text, compileFn, sourceName = 'This card') {
+  const s = norm(text);
+  let m;
+  if (!s) return null;
+  // Desertion
+  if (/^counter target spell\. if an artifact or creature spell is countered this way, put that card onto the battlefield under your control instead of into its owner's graveyard\.?$/i.test(s))
+    return done([{ kind: 'b153C-counter-steal', bind: 'stack0' }], [{ kind: 'stack-target', bind: 'stack0', scope: 'spell', label: 'target spell', spellFilter: null }]);
+  // Paladin Elizabeth Taggerdy (the card drawn first may be picked: plusDraw 1)
+  if ((m = s.match(/^draw a card, then you may put a creature card with mana value X or less from your hand onto the battlefield tapped and attacking, where X is (.+?)'s power\.?$/i)) && isSelf(m[1], sourceName))
+    return done([{ kind: 'draw', scope: 'you', amount: 1 }, { kind: 'b153C-hand-attack-x', bind: 'handCard0' }],
+      [{ kind: 'hand-card', bind: 'handCard0', filter: '', fitsWords: 'creature', plusDraw: 1, label: 'creature card with mana value X or less (X = this creature\'s power) to put onto the battlefield tapped and attacking' }]);
+  // Strefan, Maurer Progenitor
+  if ((m = s.match(/^you may sacrifice (two|three|four) ([A-Z][a-z]+) tokens\. if you do, you may put an? ([A-Z][a-z]+) (?:creature )?card from your hand onto the battlefield tapped and attacking\. it gains ([a-z ]+?) until end of turn\.?$/i))
+    && TOKEN_SUBS.has(m[2]) && REAL_TYPES.has(m[3].toLowerCase()) && KEYWORDS.has(m[4].toLowerCase())) {
+    const n = NUM[m[1].toLowerCase()], filter = `permanent|token|subtype:${m[2]}`;
+    return done([
+      { kind: 'condition', test: 'chosen', bind: 'mayDo0', skip: 3 },
+      { kind: 'sacrifice-many', scope: 'you', amount: n, filter, bind: 'cards0', requireDone: true },
+      { kind: 'condition', test: 'done', skip: 1 },
+      { kind: 'b153C-hand-attack-gain', bind: 'handCard0', keyword: m[4].toLowerCase() },
+    ], [
+      { kind: 'yes-no', bind: 'mayDo0', label: `sacrifice ${m[1].toLowerCase()} ${m[2]} tokens?` },
+      { kind: 'card-selection', bind: 'cards0', scope: 'you', filter, amount: n, label: `Choose ${m[1].toLowerCase()} ${m[2]} tokens to sacrifice` },
+      { kind: 'hand-card', bind: 'handCard0', filter: '', fitsWords: `${m[3]} creature`, label: `${m[3]} card to put onto the battlefield tapped and attacking` },
+    ]);
+  }
+  // Icy Blast, Send to Sleep: tap, then (if the condition holds) those creatures stay tapped through their controllers' next untap steps.
+  if (compileFn && (m = s.match(/^tap (X|up to (?:one|two|three|four)|one|two|three|four|\d+) target creatures?\. (?:[A-Z][a-z]+(?: [a-z]+)? — )?if (.+?), those creatures don't untap during their controllers' next untap steps\.?$/i))) {
+    const tap = compileFn(`Tap ${m[1]} target creatures.`, { sourceName });
+    const cond = compileFn(`If ${m[2]}, draw a card.`, { sourceName });
+    if (!ok(tap) || tap.effects.length !== 1 || tap.effects[0].kind !== 'tap-many') return null;
+    if (!ok(cond) || cond.requirements.length || cond.effects.length !== 2 || cond.effects[0].kind !== 'condition' || cond.effects[1].kind !== 'draw') return null;
+    return done([tap.effects[0], { ...cond.effects[0], skip: 1 }, { kind: 'b121A-skip-untap', bind: tap.effects[0].bind }], tap.requirements);
+  }
+  return null;
+}
+
+/** Apply. Returns true when it handled the effect. */
+export function applyB153C(game, controllerId, effect, bindings, notes, emit, applyFx) {
+  const k = effect.kind;
+  if (typeof k !== 'string' || !k.startsWith('b153C-')) return false;
+  const me = (game.players || []).find(p => p.playerId === controllerId);
+  if (k === 'b153C-counter-steal') {
+    const i = (game.stack || []).findIndex(x => x.id === bindings[effect.bind]);
+    if (i < 0) throw new Error('The targeted spell is no longer on the stack.');
+    const obj = game.stack[i];
+    const d = definitionFor(game, obj.card);
+    const fits = obj.kind === 'spell' && !obj.isCopy && !obj.card?.castCopy && /\b(?:Artifact|Creature)\b/.test(String(d?.typeLine || '').split('—')[0]);
+    const uncounterable = obj.cantBeCountered || /This spell can'?t be countered/i.test(d?.oracleText || '');
+    if (!fits || uncounterable) { applyFx([{ kind: 'counter-spell', bind: effect.bind }]); return true; }   // any other spell is simply countered
+    game.stack.splice(i, 1);
+    const holder = (game.players || []).find(p => p.playerId === obj.controllerId) || me;
+    holder.deck.exile = holder.deck.exile || [];
+    obj.card.zone = 'exile';
+    holder.deck.exile.push(obj.card);   // a stop on the way: moveCard needs the card in a zone
+    bindings.counteredManaValue = Number(d?.manaValue ?? d?.cmc ?? 0);
+    moveCard(game, obj.card.instanceId, 'battlefield', { controllerId, onEvent: emit });
+    bindings.lastMoved = [obj.card.instanceId];
+    notes.push(`${obj.label || d?.name || 'The spell'} is countered and enters the battlefield under ${me?.displayName || 'your'} control.`);
+    emit({ type: 'spell-countered', sourceId: obj.card.instanceId, definitionId: obj.card.definitionId, controllerId: obj.controllerId, byControllerId: controllerId });
+    return true;
+  }
+  if (k === 'b153C-hand-attack-x' || k === 'b153C-hand-attack-gain') {
+    const id = [].concat(bindings[effect.bind] || [])[0];
+    const card = id && me?.deck?.hand?.find(c => c.instanceId === id);
+    if (!card) { notes.push('Nothing was put onto the battlefield.'); bindings.__notDone = true; return true; }
+    const d = definitionFor(game, card);
+    if (k === 'b153C-hand-attack-x') {
+      const src = locateCardInGame(game, bindings.sourceId);
+      if (!src || src.zone !== 'battlefield') { notes.push('The creature is no longer on the battlefield: nothing is put onto the battlefield.'); bindings.__notDone = true; return true; }
+      const x = Math.max(0, Number(effectivePower(src.card, definitionFor(game, src.card), game) || 0));
+      if (!/\bCreature\b/.test(String(d?.typeLine || '')) || Number(d?.manaValue ?? d?.cmc ?? 0) > x) { notes.push(`${d?.name || 'That card'} has a mana value above ${x}: it stays in hand.`); bindings.__notDone = true; return true; }
+    } else if (!/\bCreature\b/.test(String(d?.typeLine || ''))) { notes.push(`${d?.name || 'That card'} is not a creature card: it stays in hand.`); bindings.__notDone = true; return true; }
+    applyFx([{ kind: 'b130C-hand-attack', bind: effect.bind }]);
+    if (k === 'b153C-hand-attack-gain' && locateCardInGame(game, id)?.zone === 'battlefield') {
+      bindings.__b153C = id;
+      applyFx([{ kind: 'grant-keyword', bind: '__b153C', keyword: effect.keyword, enabled: true, expires: 'cleanup' }]);
+    }
+    return true;
+  }
+  return false;
+}

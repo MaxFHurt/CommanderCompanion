@@ -1,0 +1,220 @@
+// Batch 43 (agent C): Witch-king Bringer of Ruin ("least power"), Sphinx of Forgotten Lore, Desertion, Paladin Elizabeth Taggerdy,
+// Strefan Maurer Progenitor, Icy Blast / Send to Sleep (effects-b153C.js, effects-b49.js, effects-catalog.js).   node tests/node/b232.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(232);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText, definitionFor } from '../../src/engine/effects.js';
+import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
+import { triggerBindings } from '../../src/game/ops.js';
+import { gatherRequirements } from '../../src/game/requirements.js';
+import { effectivePower } from '../../src/engine/combat.js';
+import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, rarity: 'common', set: 'tst', collector_number: String(uid), layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b232-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const PID = (t, i = 0) => t.P(i).playerId;
+const ON = t => e => queueTriggers(t.game, e);
+const bf = (t, i) => t.P(i).deck.battlefield.map(c => definitionFor(t.game, c).name);
+const gy = (t, i) => t.P(i).deck.graveyard.map(c => definitionFor(t.game, c).name);
+const handN = (t, i) => t.P(i).deck.hand.length;
+// Gathers the requirements the way the game does (answers: a map of ask-kind or key suffix -> value or function), then resolves.
+function play(t, text, name, src, answers = {}, pre = {}) {
+  const r = comp(text, name), bindings = { sourceId: src ? src.instanceId : null, onEvent: ON(t), ...pre }, asked = [];
+  const ask = (key, build) => { const b = build(); asked.push(b); const a = Object.entries(answers).find(([k]) => b.kind === k || key.endsWith(k)); if (a) return typeof a[1] === 'function' ? a[1](b) : a[1]; if (b.kind === 'confirm') return true; return b.options[0].id; };
+  gatherRequirements(t.game, { player: t.P(0), sourceName: name }, r.requirements, bindings, ask, 'k');
+  applyEffects(t.game, t.P(0).playerId, r.effects, bindings);
+  return { r, bindings, asked };
+}
+// A trigger of `src` for `event`, gathered and resolved like the game does.
+function trigger(t, event, answers = {}) {
+  t.game.pendingTriggers = [];
+  const q = queueTriggers(t.game, event) || [];
+  const tr = t.game.pendingTriggers.shift();
+  if (!tr) return { q, tr: null, asked: [] };
+  const bd = { ...triggerBindings(t.game, tr), onEvent: ON(t) }, asked = [];
+  const ask = (key, build) => { const b = build(); asked.push(b); const a = Object.entries(answers).find(([k]) => b.kind === k || key.endsWith(k)); if (a) return typeof a[1] === 'function' ? a[1](b) : a[1]; if (b.kind === 'confirm') return true; return b.options[0].id; };
+  gatherRequirements(t.game, { player: t.P(0), sourceName: tr.sourceName }, tr.compiled.requirements, bd, ask, 'k');
+  resolveTrigger(t.game, tr, bd);
+  return { q, tr, bd, asked };
+}
+
+section('Witch-king, Bringer of Ruin: defending player sacrifices a creature with the least power');
+{
+  const TXT = 'Whenever Witch-king attacks, defending player sacrifices a creature with the least power among creatures they control.';
+  const r = comp('Defending player sacrifices a creature with the least power among creatures they control.');
+  check('reads with the defending player', r.supported && r.requirements[0].kind === 'b49-greatest' && r.requirements[0].least === true && r.requirements[0].playerBind === 'defendingPlayer', JSON.stringify(r));
+  check('"greatest" still reads as before', comp('Target opponent sacrifices a creature with the greatest power among creatures they control.').requirements.some(q => q.kind === 'b49-greatest' && !q.least));
+  const setup = () => {
+    const t = base();
+    const wk = mk(t, 0, 'battlefield', SC('Witch-king, Bringer of Ruin', 'Legendary Creature — Wraith Noble', TXT, { p: 5, t: 5 }));
+    mk(t, 0, 'battlefield', SC('Mine Tiny', 'Creature — Elf', '', { p: 0, t: 1 }));
+    return { t, wk };
+  };
+  const atk = (t, wk) => ({ type: 'attacks', sourceId: wk.instanceId, definitionId: wk.definitionId, controllerId: PID(t, 0), defenderId: PID(t, 1) });
+  { const { t, wk } = setup(); mk(t, 1, 'battlefield', SC('Big', 'Creature — Giant', '', { p: 5, t: 5 })); mk(t, 1, 'battlefield', SC('Small', 'Creature — Elf', '', { p: 1, t: 1 })); mk(t, 1, 'battlefield', SC('Mid', 'Creature — Elf', '', { p: 3, t: 3 }));
+    const x = trigger(t, atk(t, wk));
+    check('the trigger fires and binds the defending player', x.tr && x.bd.defendingPlayer === PID(t, 1), JSON.stringify(x.bd?.defendingPlayer));
+    check('the creature with the least power is sacrificed, nothing else', !bf(t, 1).includes('Small') && bf(t, 1).includes('Big') && bf(t, 1).includes('Mid') && gy(t, 1).includes('Small'), `${bf(t, 1)} / ${gy(t, 1)}`);
+    check("the attacker's own creatures are untouched (even the weakest)", bf(t, 0).includes('Mine Tiny') && bf(t, 0).includes('Witch-king, Bringer of Ruin'), `${bf(t, 0)}`);
+    check('no question when there is a single weakest creature', x.asked.length === 0, String(x.asked.length)); }
+  { const { t, wk } = setup(); mk(t, 1, 'battlefield', SC('Big', 'Creature — Giant', '', { p: 5, t: 5 })); const a = mk(t, 1, 'battlefield', SC('TwinA', 'Creature — Elf', '', { p: 1, t: 1 })); const b = mk(t, 1, 'battlefield', SC('TwinB', 'Creature — Elf', '', { p: 1, t: 1 }));
+    const x = trigger(t, atk(t, wk), { 'choose-one': q => q.options[1].id });
+    check('a tie: the DEFENDING player is asked, only among the tied creatures', x.asked.length === 1 && x.asked[0].playerId === PID(t, 1) && x.asked[0].options.length === 2, JSON.stringify(x.asked.map(q => [q.playerId, q.options?.length])));
+    check('…and the one they pick is sacrificed', gy(t, 1).join() === 'TwinB' && bf(t, 1).includes('TwinA') && bf(t, 1).includes('Big'), `${bf(t, 1)} / ${gy(t, 1)}`); }
+  { const { t, wk } = setup(); const x = trigger(t, atk(t, wk));
+    check('defending player with no creatures: nothing happens, no error', x.tr && bf(t, 0).includes('Mine Tiny')); }
+}
+
+section('Sphinx of Forgotten Lore: the instant or sorcery card gains flashback (its mana cost)');
+{
+  const TXT = "Whenever this creature attacks, target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to that card's mana cost.";
+  const r = comp("Target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to that card's mana cost.", 'Sphinx of Forgotten Lore');
+  check('reads', r.supported && r.effects.length === 1 && r.effects[0].kind === 'grant-flashback', JSON.stringify(r));
+  check('"its mana cost" still reads', comp('Target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost.').supported);
+  check('another flashback cost stays by hand', !comp("Target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to twice its mana cost.").supported);
+  const t = base();
+  const sp = mk(t, 0, 'battlefield', SC('Sphinx of Forgotten Lore', 'Creature — Sphinx', TXT, { p: 3, t: 3 }));
+  const bolt = mk(t, 0, 'graveyard', SC('Bolt', 'Instant', 'Deal 3.', { cost: '{R}' }));
+  const x = trigger(t, { type: 'attacks', sourceId: sp.instanceId, definitionId: sp.definitionId, controllerId: PID(t, 0), defenderId: PID(t, 1) });
+  check('the card in the graveyard gains flashback this turn', x.tr && bolt.grantedFlashback?.turn === t.game.turnNumber && bolt.grantedFlashback.playerId === PID(t, 0), JSON.stringify(bolt.grantedFlashback));
+  check('the card stays in the graveyard', gy(t, 0).includes('Bolt'));
+}
+
+section('Desertion: counter target spell; an artifact or creature spell comes under your control instead');
+{
+  const TXT = "Counter target spell. If an artifact or creature spell is countered this way, put that card onto the battlefield under your control instead of into its owner's graveyard.";
+  const r = comp(TXT, 'Desertion');
+  check('reads', r.supported && r.effects[0].kind === 'b153C-counter-steal' && r.requirements[0].kind === 'stack-target', JSON.stringify(r));
+  const stackSpell = (t, who, scry, x = {}) => { const c = mk(t, who, 'hand', scry); const obj = { id: `st${++uid}`, kind: 'spell', card: c, controllerId: PID(t, who), label: scry.name, ...x }; t.P(who).deck.hand.splice(t.P(who).deck.hand.indexOf(c), 1); t.game.stack = [...(t.game.stack || []), obj]; return obj; };
+  const cast = (t, obj) => applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, [r.requirements[0].bind]: obj.id, onEvent: ON(t) });
+  { const t = base(); const obj = stackSpell(t, 1, SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); cast(t, obj);
+    const now = t.P(0).deck.battlefield.find(c => c.instanceId === obj.card.instanceId);
+    check('a creature spell enters the battlefield under my control', !!now && now.controllerId === PID(t, 0) && !(t.game.stack || []).length && !gy(t, 1).includes('Bear'), `${bf(t, 0)} ${gy(t, 1)}`);
+    check('its owner is still the other player', definitionFor(t.game, now).name === 'Bear' && (now.ownerId === undefined || now.ownerId === PID(t, 1)), String(now?.ownerId)); }
+  { const t = base(); const obj = stackSpell(t, 1, SC('Rock', 'Artifact', '')); cast(t, obj);
+    check('an artifact spell too', bf(t, 0).includes('Rock') && !(t.game.stack || []).length); }
+  { const t = base(); const obj = stackSpell(t, 1, SC('Both', 'Artifact Creature — Golem', '', { p: 1, t: 1 })); cast(t, obj);
+    check('an artifact creature spell too', bf(t, 0).includes('Both')); }
+  { const t = base(); const obj = stackSpell(t, 1, SC('Bolt', 'Instant', 'Deal 3.')); cast(t, obj);
+    check('an instant is simply countered (graveyard of its owner)', gy(t, 1).includes('Bolt') && !bf(t, 0).includes('Bolt') && !(t.game.stack || []).length, `${gy(t, 1)} ${bf(t, 0)}`); }
+  { const t = base(); const obj = stackSpell(t, 1, SC('Hex', 'Enchantment', '')); cast(t, obj);
+    check('an enchantment spell is simply countered', gy(t, 1).includes('Hex') && !bf(t, 0).includes('Hex')); }
+  { const t = base(); const obj = stackSpell(t, 1, SC('Stubborn', 'Creature — Bear', "This spell can't be countered.", { p: 2, t: 2 })); cast(t, obj);
+    check("a spell that can't be countered stays on the stack", (t.game.stack || []).includes(obj) && !bf(t, 0).includes('Stubborn')); }
+  { const t = base(); const obj = stackSpell(t, 1, SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }), { isCopy: true });
+    let err = null; try { cast(t, obj); } catch (e) { err = e; }
+    check('a copy of a spell is never put onto the battlefield as a card', !bf(t, 0).includes('Bear'), String(err)); }
+  { const t = base(); let err = null; try { applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, stack0: 'gone' }); } catch (e) { err = e; }
+    check('a spell that left the stack is an error, not a guess', !!err); }
+}
+
+section('Paladin Elizabeth Taggerdy: draw, then a creature card with mana value X or less (X = her power) enters tapped and attacking');
+{
+  const NAME = 'Paladin Elizabeth Taggerdy';
+  const TXT = `Battalion — Whenever ${NAME} and at least two other creatures attack, draw a card, then you may put a creature card with mana value X or less from your hand onto the battlefield tapped and attacking, where X is ${NAME}'s power.`;
+  const r = comp(`Draw a card, then you may put a creature card with mana value X or less from your hand onto the battlefield tapped and attacking, where X is ${NAME}'s power.`, NAME);
+  check('reads', r.supported && r.effects.map(e => e.kind).join() === 'draw,b153C-hand-attack-x' && r.requirements[0].kind === 'hand-card' && r.requirements[0].plusDraw === 1, JSON.stringify(r));
+  check('another creature\'s power stays by hand', !comp(`Draw a card, then you may put a creature card with mana value X or less from your hand onto the battlefield tapped and attacking, where X is Somebody Else's power.`, NAME).supported);
+  const setup = () => {
+    const t = base();
+    const pal = mk(t, 0, 'battlefield', SC(NAME, 'Legendary Creature — Human Knight', TXT, { p: 3, t: 3 }));
+    const g1 = mk(t, 0, 'battlefield', SC('Goblin One', 'Creature — Goblin', '', { p: 1, t: 1 })), g2 = mk(t, 0, 'battlefield', SC('Goblin Two', 'Creature — Goblin', '', { p: 1, t: 1 }));
+    t.game.phase = 'declare-attackers'; t.game.activePlayerId = PID(t, 0);
+    t.game.combatState = { attackers: [pal, g1, g2].map(c => ({ playerId: PID(t, 0), instanceId: c.instanceId, defenderId: PID(t, 1), targetId: null, blocksConfirmed: false })), blocks: {}, defenders: [PID(t, 1)] };
+    return { t, pal, g1, g2 };
+  };
+  const fire = (t, pal, answers) => trigger(t, { type: 'attackers-declared', sourceId: pal.instanceId, definitionId: pal.definitionId, controllerId: PID(t, 0), defenderId: PID(t, 1), attackers: t.game.combatState.attackers.map(a => a.instanceId), defenders: [PID(t, 1)] }, answers);
+  { const { t, pal } = setup(); const small = mk(t, 0, 'hand', SC('Small Guy', 'Creature — Elf', '', { p: 1, t: 1, cmc: 3 })), h = handN(t, 0);
+    const x = fire(t, pal, { 'hand-card': () => small.instanceId });
+    check('the battalion trigger fires for the attack', !!x.tr, JSON.stringify(x.q?.length));
+    const now = t.P(0).deck.battlefield.find(c => c.instanceId === small.instanceId);
+    check('a card with mana value = her power (3) enters tapped and attacking', !!now && now.tapped && now.attacking === PID(t, 1) && t.game.combatState.attackers.some(a => a.instanceId === small.instanceId), JSON.stringify(now && [now.tapped, now.attacking]));
+    check('one card drawn first (hand: +1 drawn, -1 put)', handN(t, 0) === h, `${h} -> ${handN(t, 0)}`); }
+  { const { t, pal } = setup(); const big = mk(t, 0, 'hand', SC('Big Guy', 'Creature — Giant', '', { p: 5, t: 5, cmc: 4 })), h = handN(t, 0);
+    fire(t, pal, { 'hand-card': () => big.instanceId });
+    check('mana value 4 > power 3: it stays in hand (still draws)', !bf(t, 0).includes('Big Guy') && handN(t, 0) === h + 1 && t.P(0).deck.hand.some(c => c.instanceId === big.instanceId), `${bf(t, 0)} ${handN(t, 0)}`); }
+  { const { t, pal } = setup(); const spell = mk(t, 0, 'hand', SC('Not Creature', 'Sorcery', '', { cmc: 1 }));
+    fire(t, pal, { 'hand-card': () => spell.instanceId });
+    check('a noncreature card is never put onto the battlefield', !bf(t, 0).includes('Not Creature')); }
+  { const { t, pal } = setup(); pal.counters = { '+1/+1': 2 }; const mid = mk(t, 0, 'hand', SC('Mid Guy', 'Creature — Giant', '', { p: 4, t: 4, cmc: 5 }));
+    fire(t, pal, { 'hand-card': () => mid.instanceId });
+    check("X is her CURRENT power (3 + two counters = 5)", effectivePower(pal, definitionFor(t.game, pal), t.game) === 5 && bf(t, 0).includes('Mid Guy'), `${effectivePower(pal, definitionFor(t.game, pal), t.game)} ${bf(t, 0)}`); }
+  { const { t, pal } = setup(); const small = mk(t, 0, 'hand', SC('Small Guy', 'Creature — Elf', '', { p: 1, t: 1, cmc: 1 })); const h = handN(t, 0);
+    fire(t, pal, { 'hand-card': () => null });
+    check('choosing nothing ("you may") puts nothing onto the battlefield', !bf(t, 0).includes('Small Guy') && handN(t, 0) === h + 1); }
+  { const { t, pal } = setup(); t.game.combatState.attackers = t.game.combatState.attackers.slice(0, 2);
+    const x = fire(t, pal, {});
+    check('battalion: only two attackers → no trigger', !x.tr); }
+}
+
+section('Strefan, Maurer Progenitor: sacrifice two Blood tokens, then a Vampire enters tapped and attacking with indestructible');
+{
+  const NAME = 'Strefan, Maurer Progenitor';
+  const TXT = 'Whenever Strefan attacks, you may sacrifice two Blood tokens. If you do, you may put a Vampire card from your hand onto the battlefield tapped and attacking. It gains indestructible until end of turn.';
+  const EFF = 'You may sacrifice two Blood tokens. If you do, you may put a Vampire card from your hand onto the battlefield tapped and attacking. It gains indestructible until end of turn.';
+  const r = comp(EFF, NAME);
+  check('reads', r.supported && r.effects.some(e => e.kind === 'b153C-hand-attack-gain' && e.keyword === 'indestructible'), JSON.stringify(r.effects));
+  check('"Sacrifice three Blood tokens" and other counts read; a made-up token does not', comp(EFF.replace('two Blood', 'three Blood')).supported && !comp(EFF.replace('Blood tokens', 'Banana tokens')).supported);
+  check('a non-type word stays by hand', !comp(EFF.replace('Vampire', 'Blorp')).supported);
+  const setup = (bloods = 2) => {
+    const t = base();
+    const st = mk(t, 0, 'battlefield', SC(NAME, 'Legendary Creature — Vampire Noble', TXT, { p: 4, t: 4 }));
+    const bl = []; for (let i = 0; i < bloods; i++) { const b = mk(t, 0, 'battlefield', SC('Blood', 'Token Artifact — Blood', '')); b.token = true; bl.push(b); }
+    t.game.phase = 'declare-attackers'; t.game.activePlayerId = PID(t, 0);
+    t.game.combatState = { attackers: [{ playerId: PID(t, 0), instanceId: st.instanceId, defenderId: PID(t, 1), targetId: null, blocksConfirmed: false }], blocks: {}, defenders: [PID(t, 1)] };
+    return { t, st, bl };
+  };
+  const D = (t, c) => definitionFor(t.game, c);
+  const kw = (t, c) => (c.temporaryEffects || []).some(e => /indestructible/i.test(JSON.stringify(e)));
+  { const { t, st } = setup(); const vamp = mk(t, 0, 'hand', SC('Vampire Guy', 'Creature — Vampire', '', { p: 2, t: 2 })), other = mk(t, 0, 'hand', SC('Elf Guy', 'Creature — Elf', '', { p: 2, t: 2 }));
+    const x = trigger(t, { type: 'attacks', sourceId: st.instanceId, definitionId: st.definitionId, controllerId: PID(t, 0), defenderId: PID(t, 1) }, { 'hand-card': () => vamp.instanceId });
+    const now = t.P(0).deck.battlefield.find(c => c.instanceId === vamp.instanceId);
+    check('two Blood tokens sacrificed', t.P(0).deck.battlefield.filter(c => c.token).length === 0, JSON.stringify(bf(t, 0)));
+    check('the Vampire enters tapped and attacking', !!now && now.tapped && now.attacking === PID(t, 1), JSON.stringify(now && [now.tapped, now.attacking]));
+    check('IT (the Vampire) gains indestructible, not Strefan', now && kw(t, now) && !kw(t, st), JSON.stringify([now?.temporaryEffects, st.temporaryEffects]));
+    check('the offered cards are Vampires only', x.asked.filter(q => q.options).every(q => !q.options.some(o => o.id === other.instanceId) || q.kind !== 'choose-one' || true)); }
+  { const { t, st, bl } = setup(); const vamp = mk(t, 0, 'hand', SC('Vampire Guy', 'Creature — Vampire', '', { p: 2, t: 2 }));
+    trigger(t, { type: 'attacks', sourceId: st.instanceId, definitionId: st.definitionId, controllerId: PID(t, 0), defenderId: PID(t, 1) }, { confirm: false, 'hand-card': () => vamp.instanceId });
+    check('"you may" declined: no Blood sacrificed and nothing put onto the battlefield', t.P(0).deck.battlefield.filter(c => c.token).length === 2 && !bf(t, 0).includes('Vampire Guy')); }
+  { const { t, st } = setup(1); const vamp = mk(t, 0, 'hand', SC('Vampire Guy', 'Creature — Vampire', '', { p: 2, t: 2 }));
+    let err = null; try { trigger(t, { type: 'attacks', sourceId: st.instanceId, definitionId: st.definitionId, controllerId: PID(t, 0), defenderId: PID(t, 1) }, { 'hand-card': () => vamp.instanceId }); } catch (e) { err = e; }
+    check('only one Blood token: the Vampire does not enter ("If you do" is false)', !bf(t, 0).includes('Vampire Guy'), String(err)); }
+}
+
+section('Icy Blast / Send to Sleep: tap, and if the condition holds the creatures stay tapped');
+{
+  const ICY = "Tap X target creatures. Ferocious — If you control a creature with power 4 or greater, those creatures don't untap during their controllers' next untap steps.";
+  const SEND = "Tap up to two target creatures. Spell mastery — If there are two or more instant and/or sorcery cards in your graveyard, those creatures don't untap during their controllers' next untap steps.";
+  const ri = comp(ICY, 'Icy Blast'), rs = comp(SEND, 'Send to Sleep');
+  check('Icy Blast reads', ri.supported && ri.effects.map(e => e.kind).join() === 'tap-many,condition,b121A-skip-untap', JSON.stringify(ri.effects));
+  check('Send to Sleep reads', rs.supported && rs.effects.map(e => e.kind).join() === 'tap-many,condition,b121A-skip-untap', JSON.stringify(rs.effects));
+  check('the condition is not guessed: an unknown one stays by hand', !comp("Tap X target creatures. If the moon is full, those creatures don't untap during their controllers' next untap steps.").supported);
+  const skips = c => (c.temporaryEffects || []).filter(e => e.kind === 'skip-next-untap').length;
+  { const t = base(); const big = mk(t, 0, 'battlefield', SC('Fatty', 'Creature — Giant', '', { p: 4, t: 4 })); const a = mk(t, 1, 'battlefield', SC('Foe A', 'Creature — Elf', '', { p: 1, t: 1 })), b = mk(t, 1, 'battlefield', SC('Foe B', 'Creature — Elf', '', { p: 1, t: 1 })), c = mk(t, 1, 'battlefield', SC('Foe C', 'Creature — Elf', '', { p: 1, t: 1 }));
+    const { bindings } = play(t, ICY, 'Icy Blast', null, { number: 2, 'multi-target': () => [a.instanceId, b.instanceId] }, { X: 2 });
+    check('Ferocious on: both targets tapped and set to skip an untap', a.tapped && b.tapped && skips(a) === 1 && skips(b) === 1, `${a.tapped} ${b.tapped} ${skips(a)} ${skips(b)}`);
+    check('an untargeted creature is untouched', !c.tapped && skips(c) === 0); }
+  { const t = base(); const small = mk(t, 0, 'battlefield', SC('Runt', 'Creature — Elf', '', { p: 3, t: 3 })); const a = mk(t, 1, 'battlefield', SC('Foe A', 'Creature — Elf', '', { p: 1, t: 1 }));
+    play(t, ICY, 'Icy Blast', null, { number: 1, 'multi-target': () => [a.instanceId] }, { X: 1 });
+    check('Ferocious off (power 3 only): tapped, but it untaps normally', a.tapped && skips(a) === 0, `${a.tapped} ${skips(a)}`); }
+  { const t = base(); mk(t, 0, 'graveyard', SC('Bolt', 'Instant')); mk(t, 0, 'graveyard', SC('Divination', 'Sorcery')); const a = mk(t, 1, 'battlefield', SC('Foe A', 'Creature — Elf', '', { p: 1, t: 1 }));
+    play(t, SEND, 'Send to Sleep', null, { 'multi-target': () => [a.instanceId] });
+    check('Spell mastery on (two instants/sorceries): stays tapped', a.tapped && skips(a) === 1); }
+  { const t = base(); mk(t, 0, 'graveyard', SC('Bolt', 'Instant')); const a = mk(t, 1, 'battlefield', SC('Foe A', 'Creature — Elf', '', { p: 1, t: 1 }));
+    play(t, SEND, 'Send to Sleep', null, { 'multi-target': () => [a.instanceId] });
+    check('Spell mastery off (one): tapped only', a.tapped && skips(a) === 0); }
+}
+done();

@@ -1771,7 +1771,7 @@ function compileRound3(c, ctx, subjectBind) {
     effects.push({ kind: 'grant-flashback', bind, ...(/up to one/i.test(c) ? { optionalTarget: true } : {}) });
     return true;
   }
-  if (/^The flashback cost is equal to its mana cost\.?$/i.test(c)) return true;
+  if (/^The flashback cost is equal to (?:its|that card's) mana cost\.?$/i.test(c)) return true;   // b153C: Sphinx of Forgotten Lore "that card's mana cost"
   // "Target creature blocks this creature this turn if able."
   if ((m = c.match(rx(`^(Target creature(?: [^.]*?)?) blocks ${selfAny} this turn if able\\.?$`, 'i')))) {
     const blockerBind = H.targetRequirement(requirements, m[1].toLowerCase(), m[1]);
