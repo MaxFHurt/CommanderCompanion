@@ -11,6 +11,7 @@
 //  - River Song: "Put a +1/+1 counter on River Song. Then River Song deals damage to that player equal to its power." (the full name, not "this creature")
 //  - Shiko, Paragon of the Way: "Exile target nonland card … from your graveyard. Copy it, then you may cast the copy without paying its mana cost." (the Mizzix's Mastery reading; the older "Copy it" reading copied a stack object)
 //  - Sinister Concierge: dies -> may exile it with three time counters; if you do, exile up to one target creature the same way; each gains suspend
+//  - Jhoira, Weatherlight Corsair: the opponent reveals until a historic permanent; I get it and lose life equal to its mana value; the rest go to the bottom at random
 //  - Retraced Image: "Reveal a card in your hand, then put that card onto the battlefield if it has the same name as a permanent."
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -128,6 +129,10 @@ export function wholeB156B(text, compileFn, sourceName = 'This card') {
       { kind: 'yes-no', bind: 'b156Bmay', label: 'Exile it with three time counters on it?' },
       { kind: 'target', bind: 'target0', scope: 'target creature', label: 'up to one target creature to exile with three time counters', optional: true }]);
 
+  // --- Jhoira, Weatherlight Corsair: historic = artifact, legendary or Saga
+  if (/^Target opponent reveals cards from the top of their library until they reveal a historic permanent card\. You put that card onto the battlefield under your control and lose life equal to that permanent'?s mana value\. That player puts the rest of the revealed cards on the bottom of their library in a random order\.?$/i.test(s))
+    return done([{ kind: 'b156B-jhoira', playerBind: 'player0' }], [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'Target opponent' }]);
+
   // --- Retraced Image: reveal a card in your hand; it enters if a permanent has its name
   if (/^Reveal a card in your hand, then put that card onto the battlefield if it has the same name as a permanent\.?$/i.test(s))
     return done([{ kind: 'b156B-retrace', bind: 'b156Bcard' }], [{ kind: 'hand-card', bind: 'b156Bcard', filter: '', label: 'a card in your hand to reveal' }]);
@@ -199,6 +204,24 @@ export function applyB156B(game, controllerId, effect, bindings, notes, emit, ap
     const tid = bindings[effect.bind], tgt = tid && locateCardInGame(game, tid);
     if (tgt && tgt.zone === 'battlefield' && /\bCreature\b/.test(typeLineOf(game, tgt.card))) { moveCard(game, tid, 'exile', { onEvent: emit }); suspend(tid); }
     else if (tid) notes.push('The target creature is no longer there.');
+    return true;
+  }
+
+  if (k === 'b156B-jhoira') {
+    const p = playerOf(game, bindings[effect.playerBind]);
+    if (!p || p.eliminated) { notes.push('There is no such player.'); return true; }
+    const historic = c => { const tl = typeLineOf(game, c); return /\b(?:Artifact|Creature|Enchantment|Land|Planeswalker|Battle)\b/.test(tl) && (/\bArtifact\b/.test(tl) || /\bLegendary\b/.test(tl) || /\bSaga\b/.test(tl)); };
+    const rest = []; let found = null;
+    for (const c of [...(p.deck?.remainingLibrary || [])]) { if (historic(c)) { found = c; break; } rest.push(c); }
+    const name = found ? definitionFor(game, found)?.name : null;
+    const mv = found ? Math.max(0, Number(definitionFor(game, found)?.manaValue ?? definitionFor(game, found)?.cmc ?? 0)) : 0;
+    if (found) moveCard(game, found.instanceId, 'battlefield', { controllerId, onEvent: emit });
+    const order = rest.map(c => c.instanceId);
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    for (const id of order) moveCard(game, id, 'library', { position: 'bottom', onEvent: emit });
+    notes.push(`${p.displayName} reveals ${rest.length + (found ? 1 : 0)} card${rest.length + (found ? 1 : 0) === 1 ? '' : 's'}${found ? `; ${name} enters under your control` : ' and has no historic permanent'}; the rest go to the bottom of their library at random.`);
+    bindings.lastMoved = found ? [found.instanceId] : [];
+    if (found && mv > 0) applyFx([{ kind: 'life', scope: 'you', amount: mv, deltaSign: -1 }]);
     return true;
   }
 

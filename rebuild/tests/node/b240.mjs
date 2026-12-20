@@ -273,4 +273,28 @@ section('Sinister Concierge: it and up to one target creature are exiled with th
     check('no target: only Concierge goes', !!inEx(t, 0, sc)); }
 }
 
+section('Jhoira, Weatherlight Corsair: reveal until a historic permanent; I get it and lose life equal to its mana value');
+{
+  const J = "Target opponent reveals cards from the top of their library until they reveal a historic permanent card. You put that card onto the battlefield under your control and lose life equal to that permanent's mana value. That player puts the rest of the revealed cards on the bottom of their library in a random order.";
+  const r = comp(J, 'Jhoira, Weatherlight Corsair'); check('compiles with a target opponent', r.supported && r.requirements[0].scope === 'opponent', JSON.stringify(r.unsupported));
+  const mkc = (name, type, mv) => { const s = SC(name, type); s.cmc = mv; return s; };
+  const t = base(); top(t, 1, [mkc('Bear', 'Creature — Bear', 2), mkc('Giant', 'Creature — Giant', 4), mkc('Relic', 'Artifact', 3), mkc('Deep', 'Creature — Fish', 1)]);
+  const [a, b, c, d] = t.P(1).deck.remainingLibrary.slice(0, 4).map(x => x.instanceId), lenBefore = t.P(1).deck.remainingLibrary.length;
+  const l0 = t.P(0).life ?? t.P(0).counters?.life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, player0: t.P(1).playerId });
+  check('the Artifact (3rd card) enters under MY control', t.P(0).deck.battlefield.some(x => x.instanceId === c));
+  const lib = t.P(1).deck.remainingLibrary;
+  check('the cards above it go to the bottom, the one below it stays on top', lib[0].instanceId === d && lib.length === lenBefore - 1 && [a, b].every(id => lib.slice(-2).some(x => x.instanceId === id)));
+  const l1 = t.P(0).life ?? t.P(0).counters?.life;
+  check('I lose 3 life (its mana value)', l1 === l0 - 3, `${l0} -> ${l1}`);
+  const t2 = base(); top(t2, 1, [mkc('Bear', 'Creature — Bear', 2), mkc('Sir', 'Legendary Creature — Human', 5)]);
+  const sir = t2.P(1).deck.remainingLibrary[1].instanceId;
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, player0: t2.P(1).playerId });
+  check('a legendary creature is historic', t2.P(0).deck.battlefield.some(x => x.instanceId === sir));
+  const t3 = base(); top(t3, 1, [mkc('Bear', 'Creature — Bear', 2), mkc('Saga', 'Enchantment — Saga', 2)]);
+  const saga = t3.P(1).deck.remainingLibrary[1].instanceId;
+  applyEffects(t3.game, t3.P(0).playerId, r.effects, { sourceId: null, player0: t3.P(1).playerId });
+  check('a Saga is historic', t3.P(0).deck.battlefield.some(x => x.instanceId === saga));
+}
+
 done();
