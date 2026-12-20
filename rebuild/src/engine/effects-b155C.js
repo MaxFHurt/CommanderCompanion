@@ -12,6 +12,9 @@
 //  - Vesuvan Drifter: "reveal the top card of your library. If you reveal a creature card this way, this creature becomes a copy of that card until end of
 //    turn, except it has flying."   Deceiver of Form: "reveal the top card … If a creature card is revealed this way, you may have creatures you control other
 //    than this creature become copies of that card until end of turn. You may put that card on the bottom of your library."
+//  - "Max speed — Whenever / At the beginning of …" triggers (Zahur, Embalmed Ascendant, Risen Necroregent …): fire only while the controller's speed is 4 (maxSpeedBlockedB155C, triggers.js collectTriggers)
+//  - Imoen, Mystic Trickster: "if you have the initiative, draw a card. Draw another card if you've completed a dungeon."
+//  - Dimir Charm: "Look at the top three cards of target player's library. Put one back and the rest into that player's graveyard." (dig: one pick goes back on top, the rest to the graveyard)
 //  - Deepfathom Echo: "this creature explores. Then you may have it become a copy of another creature you control until end of turn."
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 
@@ -91,6 +94,20 @@ export function wholeB155C(text, compileFn, sourceName = 'This card') {
   if ((m = s.match(/^reveal the top card of your library\. if a creature card is revealed this way, you may have creatures you control other than ([^.]+?) become copies of that card until end of turn\. you may put that card on the bottom of your library\.?$/i)) && isSelf(m[1], sourceName))
     return done([{ kind: 'b155C-reveal-copy', mode: 'others', copyBind: 'copyB155C', bottomBind: 'bottomB155C' }],
       [{ kind: 'yes-no', bind: 'copyB155C', label: 'If a creature card is revealed: have your other creatures become copies of it until end of turn?' }, { kind: 'yes-no', bind: 'bottomB155C', label: 'Put the revealed card on the bottom of your library?' }]);
+  // --- Imoen, Mystic Trickster: "if you have the initiative, draw a card. Draw another card if you've completed a dungeon." (both draws need the initiative)
+  if (/^if you have the initiative, draw a card\. draw another card if you'?ve completed a dungeon\.?$/i.test(s)) {
+    const A = compileFn('If you have the initiative, draw a card.', { sourceName }), B = compileFn("Draw a card if you've completed a dungeon.", { sourceName });
+    if (!ok(A) || A.effects.length !== 2 || A.effects[0].kind !== 'condition' || A.effects[1].kind !== 'draw' || !ok(B) || B.effects.length !== 2 || B.effects[0].kind !== 'condition' || B.effects[1].kind !== 'draw' || A.requirements.length || B.requirements.length) return null;
+    return done([{ ...A.effects[0], skip: 3 }, A.effects[1], { ...B.effects[0], iv: false }, B.effects[1]]);
+  }
+  // --- Dimir Charm: "Look at the top three cards of target player's library. Put one back and the rest into that player's graveyard."
+  if ((m = s.match(/^look at the top (two|three|four|five|\d+) cards of (target player's|your) library\. put one (?:of them )?back and the rest into (that player's|your) graveyard\.?$/i)) && (/^target/i.test(m[2]) === /^that/i.test(m[3]))) {
+    const r = compileFn(`Look at the top ${m[1]} cards of ${m[2]} library.`, { sourceName });
+    const e = r?.effects?.[0], q = (r?.requirements || []).find(x => x.kind === 'dig');
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'dig' || !q || (r.requirements || []).length !== (/^target/i.test(m[2]) ? 2 : 1)) return null;
+    const picks = [{ min: 1, max: 1, filter: '', to: 'top' }], rest = { to: 'graveyard' };
+    return done([{ ...e, picks, rest }], r.requirements.map(x => x.kind === 'dig' ? { ...x, peek: false, picks, rest, reveal: false } : x));
+  }
   // --- Deepfathom Echo
   if ((m = s.match(/^(this creature|selfname|[^,.]+?) explores\. then you may have it become a copy of another creature you control until end of turn\.?$/i)) && isSelf(m[1], sourceName)) {
     const r = compileFn('This creature explores.', { sourceName });
@@ -164,4 +181,13 @@ export function applyB155C(game, controllerId, effect, bindings, notes, emit) {
     return true;
   }
   return false;
+}
+
+/** b155C: a trigger written "Max speed — Whenever …" works only at max speed (speed 4). True when `ability` is such a trigger and its controller is below 4. */
+export function maxSpeedBlockedB155C(game, row, ability) {
+  const oracle = String(row?.definition?.oracleText || '');
+  if (!/Max speed\s*[—-]/.test(oracle)) return false;
+  const first = String(ability?.text || '').split('\n')[0];
+  if (!first || !oracle.split('\n').some(l => /^Max speed\s*[—-]\s*/.test(l) && (l.replace(/^Max speed\s*[—-]\s*/, '').startsWith(first) || first.startsWith(l.replace(/^Max speed\s*[—-]\s*/, ''))))) return false;
+  return Number(row?.player?.speed || 0) < 4;
 }

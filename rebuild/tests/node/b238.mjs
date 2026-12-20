@@ -287,4 +287,64 @@ section('Maralen of the Mornsong: nobody draws; each draw step loses 3 life and 
   const d2 = t2.P(0).deck.hand.length; run(t2, 'Draw a card.');
   check('...nor a plain draw', t2.P(0).deck.hand.length === d2 + 1);
 }
+
+section('Max speed triggers (Zahur, Risen Necroregent): fire only at speed 4');
+{
+  const ZAHUR = "Start your engines!\nSacrifice another creature: Surveil 1. Activate only once each turn.\nMax speed — Whenever a nontoken creature you control dies, create a tapped 2/2 black Zombie creature token.";
+  for (const [speed, expect] of [[0, 0], [3, 0], [4, 1]]) {
+    const t = base(); t.P(0).speed = speed;
+    mk(t, 0, 'battlefield', SC("Zahur, Glory's Past", 'Legendary Creature — Zombie Cat Warrior', ZAHUR, { p: 3, t: 3 }));
+    const victim = mk(t, 0, 'battlefield', SC(...BEAR));
+    t.game.pendingTriggers = [];
+    moveCard(t.game, victim.instanceId, 'graveyard', { onEvent: ON(t) });
+    const mine = (t.game.pendingTriggers || []).filter(tr => /Zombie/.test(String(tr.effectText || tr.effect || tr.abilityText || JSON.stringify(tr))));
+    check(`speed ${speed}: ${expect ? 'the trigger fires' : 'no trigger'}`, mine.length === expect, `${mine.length}`);
+    if (expect) {
+      const tr = mine[0]; t.game.pendingTriggers = t.game.pendingTriggers.filter(x => x !== tr);
+      resolveTrigger(t.game, tr, { ...triggerBindings(t.game, tr), onEvent: ON(t) });
+      const z = t.P(0).deck.battlefield.filter(c => definitionFor(t.game, c)?.name === 'Zombie');
+      check('a tapped 2/2 black Zombie token is created', z.length === 1 && z[0].tapped === true && Number(definitionFor(t.game, z[0]).power) === 2 && Number(definitionFor(t.game, z[0]).toughness) === 2, String(z.length));
+    }
+  }
+  // the opponent's speed does not count, and a card without a Max speed prefix is unaffected
+  const t = base(); t.P(1).speed = 4; t.P(0).speed = 1;
+  mk(t, 0, 'battlefield', SC('Risen Necroregent', 'Creature — Zombie Cat Knight', "Start your engines!\nMax speed — At the beginning of your end step, create a 2/2 black Zombie creature token.", { p: 4, t: 4 }));
+  t.game.pendingTriggers = []; queueTriggers(t.game, { type: 'end-step', playerId: t.P(0).playerId });
+  check("an opponent's speed 4 does not enable my Max speed trigger", t.game.pendingTriggers.length === 0);
+  t.P(0).speed = 4; t.game.pendingTriggers = []; queueTriggers(t.game, { type: 'end-step', playerId: t.P(0).playerId });
+  check('at speed 4 the end-step trigger fires', t.game.pendingTriggers.length === 1, String(t.game.pendingTriggers.length));
+  const t2 = base(); t2.P(0).speed = 0;
+  mk(t2, 0, 'battlefield', SC('Plain Maker', 'Creature — Zombie', "At the beginning of your end step, create a 2/2 black Zombie creature token.", { p: 1, t: 1 }));
+  t2.game.pendingTriggers = []; queueTriggers(t2.game, { type: 'end-step', playerId: t2.P(0).playerId });
+  check('an ordinary end-step trigger is not held back', t2.game.pendingTriggers.length === 1);
+}
+
+section('Imoen: both draws need the initiative; the second needs a completed dungeon');
+{
+  const IM = "If you have the initiative, draw a card. Draw another card if you've completed a dungeon.";
+  const cases = [[false, 0, 0], [false, 1, 0], [true, 0, 1], [true, 1, 2]];
+  for (const [init, dung, want] of cases) {
+    const t = base(); const me = t.P(0); me.statuses = init ? ['initiative'] : []; me.dungeonsCompleted = dung;
+    const h0 = handN(t, 0); run(t, IM, {}, 'Imoen, Mystic Trickster');
+    check(`initiative ${init}, dungeons ${dung}: draws ${want}`, handN(t, 0) === h0 + want, `${h0} -> ${handN(t, 0)}`);
+  }
+}
+
+section('Dimir Charm (third mode): look at three, put one back, the rest into that graveyard');
+{
+  const TXT = "Look at the top three cards of target player's library. Put one back and the rest into that player's graveyard.";
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (let i = 0; i < 2; i++) t.give(0, 'Forest', 'battlefield');
+  t.give(0, 'Giant Growth');
+  const spell = asCard(t, 'Giant Growth', TXT);
+  const lib = t.P(1).deck.remainingLibrary, [c0, c1, c2, c3] = lib.slice(0, 4);
+  const g0 = t.P(1).deck.graveyard.length, ownLib = t.P(0).deck.remainingLibrary.length, ownGy = t.P(0).deck.graveyard.length;
+  const seen = []; t.autoPass = false;
+  const r = t.ctl.dispatch({ type: 'play', instanceId: spell.instanceId }, t.as(0)); if (!r.ok) throw new Error(r.error);
+  settle(t, { 'player': () => t.P(1).playerId, 'dig': () => [c1.instanceId] }, seen);
+  check('the chosen card of the top three is on top of that library', t.P(1).deck.remainingLibrary[0]?.instanceId === c1.instanceId, JSON.stringify(seen.map(x => x.key)));
+  check('the other two go to that player\'s graveyard; the fourth card is untouched', t.P(1).deck.graveyard.length === g0 + 2 && [c0, c2].every(c => t.P(1).deck.graveyard.some(x => x.instanceId === c.instanceId)) && t.P(1).deck.remainingLibrary[1]?.instanceId === c3.instanceId);
+  check('the caster\'s own library and graveyard are untouched', t.P(0).deck.remainingLibrary.length === ownLib && t.P(0).deck.graveyard.length === ownGy + 1 /* the spell itself */, `${ownLib}/${ownGy}`);
+  check('"put one back and the rest on the bottom" is not this reader', !comp("Look at the top three cards of target player's library. Put one back and the rest on the bottom of that library.").effects.some(e => e.rest?.to === 'graveyard'));
+}
 done();
