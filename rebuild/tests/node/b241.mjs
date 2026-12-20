@@ -2,7 +2,7 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(46);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, cardMatchesFilter } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { parseActivatedAbilities } from '../../src/engine/rules.js';
@@ -280,6 +280,24 @@ section('Kyodai: another target permanent gains indestructible for as long as yo
   check('Kyodai gone: no longer indestructible', !hasKeyword(tgt, d(), 'Indestructible', t.game));
   applyEffects(t.game, t.P(1).playerId, dr.effects, { sourceId: null, [dr.requirements[0].bind]: tgt.instanceId });
   check('…and it can be destroyed', t.P(0).deck.graveyard.includes(tgt));
+}
+
+section('Rent Is Due: tap two untapped creatures and/or Treasures; if you do draw, otherwise sacrifice');
+{
+  const txt = 'You may tap two untapped creatures and/or Treasures you control. If you do, draw a card. Otherwise, sacrifice this enchantment.';
+  const r = comp(txt, 'Rent Is Due');
+  const pickReq = r.requirements.find(q => q.kind === 'card-selection');
+  check('compiles; the pick is creature or Treasure, untapped', r.supported && /creature or treasure\|untapped/.test(pickReq?.filter || ''), JSON.stringify(r.requirements));
+  const setup = () => { const t = base(); const rent = mk(t, 0, 'battlefield', SC('Rent Is Due', 'Enchantment')), bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), tre = mk(t, 0, 'battlefield', SC('Treasure', 'Token Artifact — Treasure')), rock = mk(t, 0, 'battlefield', SC('Rock', 'Artifact')); return { t, rent, bear, tre, rock }; };
+  const mayBind = r.requirements[0].bind;
+  { const { t, rent, bear, tre } = setup(); const h = t.P(0).deck.hand.length;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: rent.instanceId, [mayBind]: true, [pickReq.bind]: [bear.instanceId, tre.instanceId] });
+    check('a creature and a Treasure tapped: they are tapped, you draw, it stays', bear.tapped && tre.tapped && t.P(0).deck.hand.length === h + 1 && t.P(0).deck.battlefield.includes(rent), `${bear.tapped} ${tre.tapped} ${h} -> ${t.P(0).deck.hand.length}`); }
+  { const { t, rent, bear, tre } = setup(); const h = t.P(0).deck.hand.length;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: rent.instanceId, [mayBind]: false });
+    check('declined: nothing tapped, no draw, the enchantment is sacrificed', !bear.tapped && !tre.tapped && t.P(0).deck.hand.length === h && !t.P(0).deck.battlefield.includes(rent)); }
+  { const { t, rock, tre, bear } = setup();
+    check('the filter takes a Treasure and a creature but not a plain artifact', cardMatchesFilter(t.game, tre, pickReq.filter) && cardMatchesFilter(t.game, bear, pickReq.filter) && !cardMatchesFilter(t.game, rock, pickReq.filter)); }
 }
 
 done();
