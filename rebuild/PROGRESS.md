@@ -17,6 +17,18 @@ Card batches 19-24 (claude/project-thread-049nky 0c98987, **26,421 automatic**, 
 release. Tests (cloud): node suites all pass (b158-b175 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34
 (as since 1.0.2), devices_ui 704/704, gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring.
 
+## Card rules long tail, Phase 14 batches 42-44 (20 Dec, branch claude/project-thread-049nky, not live)
+
+Popularity batches 24-26, second pass over the by-hand cards, three agents each (src/engine/effects-b152A/B/C.js …
+effects-b154A/B/C.js, tests b227-b235). Whole catalog: **27,314 → 27,426 automatic** (113 newly automatic, every one's compiled effects
+read; 1 sent back). New: Aether Vial, Dreadhorde Arcanist, Alesha Who Smiles at Death, Chainer Dementia Master, Vraska the Unseen,
+Sarkhan the Masterless, Glamdring, Gonti Canny Acquisitor, Desertion, Witch-king Bringer of Ruin, Liliana Untouched by Death, Kalamax,
+The Twelfth Doctor, Magmatic Hellkite, Confiscation Coup, Savor the Moment, Matter Reshaper, Mask of the Schemer, Black Panther and more.
+Engine: "Whenever you copy a spell" event, extra turns that skip the untap step, "attach any number of Equipment", energy payments
+("unless you pay {E}{E}" pays energy, not mana). Older readings fixed: graveyard targets with a creature type ("target Pirate creature
+card") offered any creature card; a one-card look "If it's a creature card with mana value 3 or less" dropped the limit (Kellan Daring
+Traveler). Sent back: Nissa, Steward of Elements (+1 limit by loyalty). Tests: b118 166/166.
+
 ## Card rules long tail, Phase 14 batches 37-41 (20 Dec, branch claude/project-thread-049nky, not live)
 
 Popularity batches 19-23: batches 37-38 finished the first pass over every by-hand card; batches 39-41 are the second pass (cards sent
@@ -742,7 +754,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 27,314 of 32,309 (about 85%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 41, live in 1.0.13). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 27,426 of 32,309 (about 85%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 44, branch; live 1.0.13 has 27,314). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
