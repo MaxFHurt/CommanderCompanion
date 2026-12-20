@@ -55,6 +55,12 @@ export function wholeB153B(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || e.kind !== 'destroy' || r.requirements.length !== 1 || r.requirements[0].bind !== e.bind) return null;
     return done([e, { kind: 'their-search', bind: e.bind, filter: 'basic land', tapped: true, optional: false, stun: true }], r.requirements);
   }
+  // --- Rendmaw, Creaking Nest: the tokens made by this very resolution are goaded by you, with no end
+  if ((m = s.match(/^(each player creates .+?)\. the tokens are goaded for the rest of the game\.?$/i))) {
+    const r = compileFn(`${m[1]}.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.requirements.length || !/^(?:for-each-player|create-token)$/.test(r.effects[0].kind)) return null;
+    return done([{ kind: 'b153B-mark-created' }, r.effects[0], { kind: 'b153B-goad-created' }]);
+  }
   // --- Oversimplify: exile all creatures; each player's Fractal gets counters equal to the power of their creatures exiled
   if (/^exile all creatures\. each player creates a 0\/0 green and blue fractal creature token and puts a number of \+1\/\+1 counters on it equal to the total power of creatures they controlled that were exiled this way\.?$/i.test(s))
     return done([{ kind: 'b153B-oversimplify' }]);
@@ -186,6 +192,19 @@ export function applyB153B(game, controllerId, effect, bindings, notes, emit, ru
         moveCard(game, card.instanceId, 'graveyard', { moveReason: 'sacrifice', onEvent: emit });
       }
     }
+    return true;
+  }
+
+  if (k === 'b153B-mark-created') { bindings.b153BMark = (bindings.lastCreated || []).length; return true; }
+  if (k === 'b153B-goad-created') {
+    let n = 0;
+    for (const id of (bindings.lastCreated || []).slice(Number(bindings.b153BMark || 0))) {
+      const hit = locateCardInGame(game, id);
+      if (!hit || hit.zone !== 'battlefield') continue;
+      hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'goad', by: controllerId, expires: 'forever' }];
+      n++;
+    }
+    notes.push(`${n} token${n === 1 ? ' is' : 's are'} goaded for the rest of the game.`);
     return true;
   }
 

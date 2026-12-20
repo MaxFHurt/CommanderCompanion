@@ -7,6 +7,7 @@ import { applyEffects, compileEffectText, definitionFor, moveCard } from '../../
 import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { castModes } from '../../src/game/casting.js';
+import { goadersOf } from '../../src/engine/rules.js';
 import { effectivePower } from '../../src/engine/combat.js';
 
 let uid = 0;
@@ -341,6 +342,28 @@ section('Liliana, Untouched by Death -3: cast Zombie spells from your graveyard 
   const t2 = base(); const g2 = mk(t2, 0, 'graveyard', SC('Any Spell', 'Sorcery', '', { cost: '{B}' })); g2.zone = 'graveyard';
   applyEffects(t2.game, t2.P(0).playerId, comp('You may cast spells from your graveyard this turn.').effects, { sourceId: null });
   check('the old "cast spells from your graveyard" permission still allows any spell', castModes(t2.game, t2.P(0), g2, D(t2, g2)).length > 0);
+}
+
+section('Rendmaw, Creaking Nest: each player makes a tapped Bird; the tokens are goaded for the rest of the game');
+{
+  const TXT = 'Each player creates a tapped 2/2 black Bird creature token with flying. The tokens are goaded for the rest of the game.';
+  const r = comp(TXT, 'Rendmaw');
+  check('reads', r.supported && r.effects[0].kind === 'b153B-mark-created' && r.effects[2].kind === 'b153B-goad-created', JSON.stringify(r.effects));
+  check('"goaded for the rest of the game" after anything else stays by hand', !comp('Draw a card. The tokens are goaded for the rest of the game.').supported);
+  const t = base(); const me = t.P(0).playerId, op = t.P(1).playerId;
+  const old = mk(t, 0, 'battlefield', SC('Old Token', 'Token Creature — Bird', '', { p: 1, t: 1 })); old.token = true;
+  const src = mk(t, 0, 'battlefield', SC('Rendmaw', 'Legendary Artifact Creature — Scarecrow', '', { p: 3, t: 3 }));
+  applyEffects(t.game, me, r.effects, { sourceId: src.instanceId });
+  const birds = i => t.P(i).deck.battlefield.filter(c => D(t, c).name === 'Bird');
+  check('one tapped Bird each', birds(0).length === 1 && birds(1).length === 1 && birds(0)[0].tapped && birds(1)[0].tapped, `${birds(0).length} ${birds(1).length}`);
+  check('both are goaded by me', [birds(0)[0], birds(1)[0]].every(c => goadersOf(t.game, c, c.controllerId).has(me)));
+  check('my earlier token and Rendmaw are not goaded', !goadersOf(t.game, old, me).has(me) && !goadersOf(t.game, src, me).has(me));
+  // the goad does not run out at my next turn (only "turn-start:" effects do)
+  const e = birds(1)[0].temporaryEffects.find(x => x.kind === 'goad');
+  check('the goad has no turn-start expiry', e.expires === 'forever' && e.by === me, JSON.stringify(e));
+  // a second resolution goads only its own new tokens (the first pair keeps its single goad)
+  applyEffects(t.game, me, r.effects, { sourceId: src.instanceId });
+  check('second resolution: 2 Birds each, still 1 goad entry on the first pair', birds(1).length === 2 && birds(1)[0].temporaryEffects.filter(x => x.kind === 'goad').length === 1);
 }
 
 done();
