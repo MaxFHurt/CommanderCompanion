@@ -185,6 +185,7 @@ function tapFilterB123A(r) {
   if (/^creatures?$/i.test(r)) return 'creature|untapped';
   if (/^artifacts?$/i.test(r)) return 'artifact|untapped';   // b155B: Saheeli, Filigree Master
   if (/^artifacts and\/or creatures$/i.test(r)) return 'artifact or creature|untapped';
+  if (/^creatures (?:and\/or|or) Treasures$/i.test(r)) return 'creature or treasure|untapped';   // b156C: Rent Is Due
   if (/^Gates?$/.test(r)) return 'land|subtype:Gate|untapped';
   if ((m = r.match(/^non-([A-Za-z]+) creatures?$/))) return realType(m[1]) ? `creature|nonsub:${m[1].toLowerCase()}|untapped` : null;
   if ((m = r.match(/^([A-Z][A-Za-z]+) creatures?$/))) { const t = one(m[1]); return t ? `creature|subtype:${t}|untapped` : null; }
