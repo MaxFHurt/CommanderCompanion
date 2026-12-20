@@ -2,7 +2,7 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(11);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, moveCard, definitionFor } from '../../src/engine/effects.js';
 import { collectTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { effectivePower } from '../../src/engine/combat.js';
@@ -219,6 +219,44 @@ section('Celeborn the Wise');
   let r = go2(10, 2); check('scry 2 with a full library: +2/+2 (5 power)', r.trg && r.power === 5, JSON.stringify(r));
   r = go2(1, 3); check('scry 3 with one card left: only one card looked at, +1/+1', r.trg && r.power === 4, JSON.stringify(r));
   r = go2(10, 1); check('scry 1: +1/+1', r.power === 4, JSON.stringify(r));
+}
+
+section('Jason Bright, Glowing Prophet');
+{
+  const oracle = 'Whenever a Zombie or Mutant you control dies, if its power was different from its base power, draw a card.\n{2}, Sacrifice a creature: Put a +1/+1 counter on target creature you control. It gains flying until end of turn.';
+  const dies = (type, mod, owner = 0) => {
+    const t = base(); const jb = mk(t, 0, 'battlefield', SC('Jason Bright, Glowing Prophet', 'Legendary Creature — Zombie Mutant Advisor', oracle, { p: 2, t: 2 }));
+    const z = mk(t, owner, 'battlefield', SC('Victim', type, '', { p: 2, t: 2 }));
+    mod(z);
+    const events = []; moveCard(t.game, z.instanceId, 'graveyard', { onEvent: e => events.push(e) });
+    const ev = events.find(e => e.type === 'dies');
+    const trg = ev && collectTriggers(t.game, ev).find(x => x.sourceId === jb.instanceId && /base power/.test(x.abilityText));
+    const h0 = hand(t);
+    if (trg) applyEffects(t.game, t.P(0).playerId, trg.compiled.effects, { ...triggerBindings(t.game, { ...trg, event: ev }) });
+    return { fired: !!trg, drew: hand(t) - h0 };
+  };
+  let r = dies('Creature — Zombie', c => { c.counters = { '+1/+1': 1 }; }); check('Zombie with a +1/+1 counter dies: draw', r.fired && r.drew === 1, JSON.stringify(r));
+  r = dies('Creature — Zombie', () => {}); check('plain Zombie dies: no draw', r.drew === 0, JSON.stringify(r));
+  r = dies('Creature — Mutant', c => { c.counters = { '-1/-1': 1 }; }); check('Mutant with a -1/-1 counter dies: draw', r.drew === 1, JSON.stringify(r));
+  r = dies('Creature — Bear', c => { c.counters = { '+1/+1': 1 }; }); check('a Bear with a counter: not a Zombie or Mutant, no trigger', !r.fired && r.drew === 0, JSON.stringify(r));
+  r = dies('Creature — Zombie', c => { c.counters = { '+1/+1': 1 }; }, 1); check("an opponent's Zombie: no trigger", !r.fired && r.drew === 0, JSON.stringify(r));
+}
+
+section('Tom, Bert, and William');
+{
+  const oracle = "When Tom, Bert, and William die, if they were a creature, return them to the battlefield. They're an artifact. (They're no longer a creature.)";
+  const t = base(); const tom = mk(t, 0, 'battlefield', SC('Tom, Bert, and William', 'Legendary Creature — Troll', oracle, { p: 4, t: 4 }));
+  const die = () => {
+    const events = []; moveCard(t.game, tom.instanceId, 'graveyard', { onEvent: e => events.push(e) });
+    const ev = events.find(e => e.type === 'dies');
+    const trg = ev && collectTriggers(t.game, ev).find(x => x.sourceId === tom.instanceId);
+    if (trg) applyEffects(t.game, t.P(0).playerId, trg.compiled.effects, { ...triggerBindings(t.game, { ...trg, event: ev }) });
+    return !!trg;
+  };
+  const tl = () => String(definitionFor(t.game, tom)?.typeLine || '');
+  check('first death: returns to the battlefield as an artifact, not a creature', die() && t.P(0).deck.battlefield.includes(tom) && /Artifact/.test(tl()) && !/Creature/.test(tl()), tl());
+  die();
+  check('second death (it was not a creature): stays in the graveyard', !t.P(0).deck.battlefield.includes(tom) && t.P(0).deck.graveyard.some(c => c.instanceId === tom.instanceId));
 }
 
 done();

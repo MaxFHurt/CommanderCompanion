@@ -108,6 +108,18 @@ export function wholeB155A(text, compileFn, sourceName = 'This card') {
     return done([{ ...a.effects[0], amount: { kind: 'b155A-looked' } }, a.effects[1]]);
   }
 
+  // --- Jason Bright: the power it had when it died (last known) against its printed (base) power
+  if (/^If its power was different from its base power, draw a card\.?$/i.test(s)) {
+    const d = compileFn('Draw a card.', { sourceName });
+    if (!ok(d) || d.effects.length !== 1 || d.effects[0].kind !== 'draw' || d.requirements.length) return null;
+    return done([{ kind: 'condition', test: 'b155A-power-differs', skip: 1 }, d.effects[0]]);
+  }
+
+  // --- Tom, Bert, and William: "When they die, if they were a creature, return them to the battlefield. They're an artifact." (no longer a creature)
+  if (/^If (?:they|it) (?:were|was) a creature, return (?:them|it) to the battlefield\. (?:They'?re|It'?s) an artifact\.?$/i.test(s)) {
+    return done([{ kind: 'condition', test: 'b155A-was-creature', skip: 2 }, { kind: 'return-from-graveyard', bind: 'eventCard', to: 'battlefield', tapped: false }, { kind: 'b155A-become-artifact', bind: 'eventCard' }]);
+  }
+
   // --- Squee's Revenge
   if (/^Choose a number\. Flip a coin that many times or until you lose a flip, whichever comes first\. If you win all the flips, draw two cards for each flip\.?$/i.test(s)) {
     return done([{ kind: 'b155A-flip-draw', bind: 'b155Anum' }], [{ kind: 'number', bind: 'b155Anum', min: 0, max: 20, label: 'Choose a number (coin flips)' }]);
@@ -136,6 +148,14 @@ export function conditionHoldsB155A(game, controllerId, effect, bindings) {
     const mvs = new Set((me?.deck?.graveyard || []).map(c => Math.max(0, Number(definitionFor(game, c)?.manaValue ?? definitionFor(game, c)?.cmc ?? 0))));
     return mvs.size < effect.n;   // true: fewer than N different mana values, so the discard happens
   }
+  if (effect.test === 'b155A-power-differs') {
+    // last known power (counters, pumps and all) against the printed power; a "*" power can't be compared, so it never counts as different
+    const last = bindings.eventLast?.power;
+    const hit = bindings.eventCard && locateCardInGame(game, bindings.eventCard);
+    const base = hit ? Number(definitionFor(game, hit.card)?.power) : NaN;
+    return last != null && Number.isFinite(Number(last)) && Number.isFinite(base) && Number(last) !== base;
+  }
+  if (effect.test === 'b155A-was-creature') return bindings.eventLast?.power != null;   // the dies event keeps the last-known power only for a creature
   if (effect.test === 'b155A-snap-mine') return !!bindings[effect.as] && bindings[effect.as].controllerId === controllerId;
   return undefined;
 }
@@ -237,6 +257,13 @@ export function applyB155A(game, controllerId, effect, bindings, notes, emit, ap
       n++;
     }
     if (!n) notes.push('No card goes to the hand.');
+    return true;
+  }
+  if (k === 'b155A-become-artifact') {
+    const hit = locateCardInGame(game, bindings[effect.bind]);
+    if (!hit || hit.zone !== 'battlefield') { notes.push('It did not return, so it does not become an artifact.'); return true; }
+    hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'animate', removeTypes: ['Creature'], addTypes: ['Artifact'], subtypes: [], keywords: [], expires: null }];
+    notes.push(`${definitionFor(game, hit.card)?.name || 'It'} is an artifact, not a creature.`);
     return true;
   }
   if (k === 'b155A-snap-mv') {
