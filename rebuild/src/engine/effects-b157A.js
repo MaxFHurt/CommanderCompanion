@@ -5,8 +5,10 @@
 //  - Dead Before Sunrise: "Until end of turn, outlaw creatures you control get +1/+0 and gain "{T}: This creature deals damage equal to its power to target creature.""
 //  - Bolg of the North: "you may sacrifice another creature. When you do, Bolg deals damage equal to that creature's power to another target creature. If excess damage was dealt this way, amass Goblins X, where X is that excess damage." (the sacrificed creature's last power; excess from the damage event)
 //  - Terrific Team-Up: "One or two target creatures you control each get +1/+0 until end of turn. They each deal damage equal to their power to target creature an opponent controls." (+ casting.js: "costs {2} less if you control a permanent with mana value 4 or greater")
+//  - Forum Filibuster: "Create a 2/1 white and black Inkling creature token with flying. When you do, return up to one target Aura or Equipment card from your graveyard to the battlefield attached to that token." (a yes/no, then the card; the card is attached to the new token)
+//  - Reckless Crew: "Create X 2/1 … tokens, where X is …. For each of those tokens, you may attach an Equipment you control to it." (one question per token before resolution: which Equipment, or none; gatherB157A)
 //  - Dollhouse of Horrors: "Create a token that's a copy of the exiled card, except it's a 0/0 Construct artifact in addition to its other types and it has "This token gets +1/+1 for each Construct you control." It gains haste until end of turn."
-import { definitionFor, locateCardInGame, moveCard, applyEffects, cardMatchesFilter } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, applyEffects, cardMatchesFilter, resolveAmount } from './effects.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
@@ -45,6 +47,24 @@ export function wholeB157A(text, compileFn, sourceName = 'This card') {
     const [c1, sac, c2, dmg] = a.effects;
     if (c1.kind !== 'condition' || sac.kind !== 'sacrifice-many' || c2.kind !== 'condition' || dmg.kind !== 'damage' || dmg.amount?.kind !== 'event-card-power' || !dmg.bind) return null;
     return { ...a, effects: [c1, sac, c2, { ...dmg, amount: { kind: 'binding', bind: 'sacrificedPower' } }, { kind: 'condition', test: 'b114-way-excess', skip: 1 }, { kind: 'amass', type: 'Goblins', amount: { kind: 'b114-excess' } }] };
+  }
+
+  // --- Forum Filibuster
+  if ((m = s.match(/^(create an? .+? creature token(?: with [a-z, ]+)?)\. when you do, return up to one target (Aura or Equipment|Aura|Equipment) card from your graveyard to the battlefield attached to that token\.?$/i))) {
+    const a = compileFn(`${m[1]}.`, { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'create-token' || a.effects[0].amount !== 1 || a.requirements.length) return null;
+    const g = compileFn(`Return target ${m[2]} card from your graveyard to the battlefield.`, { sourceName });
+    if (!ok(g) || g.effects.length !== 1 || g.effects[0].kind !== 'return-from-graveyard' || g.requirements.length !== 1 || g.requirements[0].kind !== 'graveyard-target') return null;
+    const gb = g.requirements[0].bind, yb = 'b157Ayes0';
+    return done([a.effects[0], { kind: 'condition', test: 'chosen', bind: yb, skip: 1 }, { kind: 'b157A-return-attached', ret: g.effects[0] }],
+      [{ kind: 'yes-no', bind: yb, label: `Return an ${m[2]} card from your graveyard attached to the new token?` }, { ...g.requirements[0], optional: true, onlyIf: { test: 'chosen', bind: yb } }]);
+  }
+
+  // --- Reckless Crew
+  if ((m = s.match(/^(create x .+? tokens, where x is .+?)\. for each of those tokens, you may attach an Equipment you control to it\.?$/i))) {
+    const a = compileFn(`${m[1]}.`, { sourceName });
+    if (!ok(a) || a.effects.length !== 2 || a.effects[0].kind !== 'set-x' || a.effects[1].kind !== 'create-token' || a.effects[1].amount !== 'X' || a.requirements.length) return null;
+    return done([...a.effects, { kind: 'b157A-attach-each-new', bind: 'b157Apicks0' }], [{ kind: 'b157A-attach-each', bind: 'b157Apicks0', amount: a.effects[0].amount }]);
   }
 
   // --- Terrific Team-Up
@@ -92,6 +112,34 @@ export function applyB157A(game, controllerId, effect, bindings, notes, emit, ru
     notes.push('The next instant or sorcery spell you cast from your hand this turn returns to your hand as it resolves.');
     return true;
   }
+  if (k === 'b157A-return-attached') {
+    const gid = bindings[effect.ret.bind];
+    if (!gid) { notes.push('Nothing was returned.'); return true; }
+    const tok = [].concat(bindings.lastCreated || []).slice(-1)[0];
+    run([effect.ret]);
+    const back = locateCardInGame(game, gid), host = tok && locateCardInGame(game, tok);
+    if (!back || back.zone !== 'battlefield') { notes.push('The card did not return.'); return true; }
+    if (!host || host.zone !== 'battlefield') { notes.push('The token is gone, so it stays unattached.'); return true; }
+    bindings.__b157Aatt = gid; bindings.__b157Ahost = tok;
+    run([{ kind: 'attach', equipmentBind: '__b157Aatt', creatureBind: '__b157Ahost' }]);
+    return true;
+  }
+  if (k === 'b157A-attach-each-new') {
+    // the tokens just made, in order, each with the Equipment its controller picked for it (none: nothing)
+    const toks = [].concat(bindings.lastCreated || []).slice(-Math.max(0, Number(bindings.X) || 0) || undefined), picks = [].concat(bindings[effect.bind] || []);
+    let n = 0;
+    for (let i = 0; i < toks.length; i++) {
+      const eq = picks[i];
+      if (!eq || eq === 'none') continue;
+      const e = locateCardInGame(game, eq), t = locateCardInGame(game, toks[i]);
+      if (!e || e.zone !== 'battlefield' || !t || t.zone !== 'battlefield') continue;
+      bindings.__b157Aeq = eq; bindings.__b157Atk = toks[i];
+      run([{ kind: 'attach', equipmentBind: '__b157Aeq', creatureBind: '__b157Atk' }]);
+      n++;
+    }
+    notes.push(n ? `${n} Equipment attached to the new tokens.` : 'No Equipment was attached.');
+    return true;
+  }
   if (k === 'b157A-each-deal') {
     // each chosen creature that is still on the battlefield deals damage equal to its power to the one target (the target already gone: nothing more)
     const raw = bindings[effect.bind], ids = Array.isArray(raw) ? raw : raw ? [raw] : [], targetId = bindings[effect.targetBind];
@@ -115,4 +163,19 @@ export function applyB157A(game, controllerId, effect, bindings, notes, emit, ru
     return true;
   }
   return false;
+}
+
+/** Questions asked before the effect resolves (effects-catalog.js passes unknown requirement kinds here). */
+export function gatherB157A(game, ctx, req, bindings, ask, key, title, base, util) {
+  if (req.kind !== 'b157A-attach-each') return false;
+  const me = ctx?.player;
+  const n = Math.max(0, Number(resolveAmount(game, me.playerId, req.amount, { ...bindings, sourceId: bindings.sourceId })) || 0);
+  const eqs = (me?.deck?.battlefield || []).filter(c => /\bEquipment\b/.test(String(util.defOf(game, c)?.typeLine || '')));
+  const picks = [];
+  if (eqs.length) for (let i = 0; i < n; i++) {
+    const pick = ask(`${key}:${i}`, () => ({ ...base, cancellable: false, kind: 'choose-one', title: `${ctx?.sourceName || 'Effect'} — token ${i + 1} of ${n}`, prompt: `Attach an Equipment you control to token ${i + 1}?`, options: [{ id: 'none', label: 'Don\u2019t attach' }, ...eqs.map(c => util.cardOption(game, c, me))] }));
+    picks.push(pick === 'none' ? null : pick);
+  }
+  bindings[req.bind] = picks;
+  return true;
 }

@@ -5,6 +5,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, cardMatchesFilter } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { gatherB157A } from '../../src/engine/effects-b157A.js';
 import { costChanges } from '../../src/game/casting.js';
 import { effectivePower, effectiveToughness, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
 
@@ -180,6 +181,46 @@ section('Terrific Team-Up: costs {2} less with a permanent of mana value 4 or gr
   check('only a mana value 2 permanent: no reduction', costChanges(t.game, t.P(0), TT, {}).delta === 0, JSON.stringify(costChanges(t.game, t.P(0), TT, {})));
   mk(t, 0, 'battlefield', SC('Big', 'Creature — Giant', '', { p: 5, t: 5, cmc: 4 }));
   check('a mana value 4 permanent: {2} less', costChanges(t.game, t.P(0), TT, {}).delta === -2, JSON.stringify(costChanges(t.game, t.P(0), TT, {})));
+}
+
+section('Forum Filibuster: an Inkling token, then an Aura or Equipment from the graveyard attached to it');
+{
+  const txt = 'Create a 2/1 white and black Inkling creature token with flying. When you do, return up to one target Aura or Equipment card from your graveyard to the battlefield attached to that token.';
+  const r = comp(txt, 'Forum Filibuster');
+  check('compiles with a question and an optional graveyard pick', r.supported && r.requirements.length === 2 && r.requirements[1].optional && r.requirements[1].onlyIf, JSON.stringify(r.requirements));
+  const yn = r.requirements[0].bind, gb = r.requirements[1].bind;
+  const mkF = () => { const t = base(); const sword = mk(t, 0, 'graveyard', SC('Sword', 'Artifact — Equipment', 'Equipped creature gets +2/+0.', { cmc: 2 })); const bear = mk(t, 0, 'graveyard', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); return { t, sword, bear }; };
+  { const { t, sword } = mkF();
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [yn]: true, [gb]: sword.instanceId });
+    const tok = bf(t, 0).find(c => c.token && /Inkling/.test(defOf(t, c).typeLine || ''));
+    check('the token and the Equipment are on the battlefield', !!tok && bf(t, 0).includes(sword));
+    check('the Equipment is attached to the NEW token', sword.attachedTo === tok?.instanceId && (tok.attachments || []).includes(sword.instanceId), String(sword.attachedTo)); }
+  { const { t, sword } = mkF();
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [yn]: false, [gb]: null });
+    check('declined: only the token; the Equipment stays in the graveyard', bf(t, 0).some(c => c.token) && gy(t, 0).includes(sword)); }
+  { const t = base();
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [yn]: true, [gb]: null });
+    check('nothing to return: just the token', bf(t, 0).some(c => c.token)); }
+}
+
+section('Reckless Crew: X Dwarf Berserkers, each may get an Equipment');
+{
+  const txt = 'Create X 2/1 red Dwarf Berserker creature tokens, where X is the number of Vehicles you control plus the number of Equipment you control. For each of those tokens, you may attach an Equipment you control to it.';
+  const r = comp(txt, 'Reckless Crew');
+  check('compiles', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'b157A-attach-each', JSON.stringify(r));
+  const util = { defOf: (g, c) => g.cardDefinitions[c.definitionId], cardOption: (g, c) => ({ id: c.instanceId, label: g.cardDefinitions[c.definitionId]?.name }) };
+  const mkR = () => { const t = base(); const e1 = mk(t, 0, 'battlefield', SC('Sword', 'Artifact — Equipment', 'Equipped creature gets +2/+0.')), e2 = mk(t, 0, 'battlefield', SC('Shield', 'Artifact — Equipment', 'Equipped creature gets +0/+2.')); mk(t, 0, 'battlefield', SC('Cart', 'Artifact — Vehicle', '', { p: 3, t: 3 })); return { t, e1, e2 }; };
+  { const { t, e1, e2 } = mkR(); const bind = {}, asked = [];
+    gatherB157A(t.game, { player: t.P(0), sourceName: 'Reckless Crew' }, r.requirements[0], bind, (k, f) => { const d = f(); asked.push(d.prompt); return asked.length === 1 ? e1.instanceId : asked.length === 2 ? 'none' : e2.instanceId; }, 'k', 't', {}, util);
+    check('three tokens (2 Equipment + 1 Vehicle): one question each', asked.length === 3 && bind[r.requirements[0].bind].length === 3, JSON.stringify(asked));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, ...bind });
+    const toks = bf(t, 0).filter(c => c.token && /Berserker/.test(defOf(t, c).typeLine || ''));
+    check('three 2/1 Dwarf Berserkers', toks.length === 3);
+    check('token 1 got the Sword, token 2 nothing, token 3 the Shield', e1.attachedTo === toks[0].instanceId && e2.attachedTo === toks[2].instanceId && !(toks[1].attachments || []).length, `${e1.attachedTo} ${e2.attachedTo}`); }
+  { const t = base(); mk(t, 0, 'battlefield', SC('Cart', 'Artifact — Vehicle', '', { p: 3, t: 3 })); const bind = {}; let asked = 0;
+    gatherB157A(t.game, { player: t.P(0), sourceName: 'Reckless Crew' }, r.requirements[0], bind, () => { asked++; return 'none'; }, 'k', 't', {}, util);
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, ...bind });
+    check('no Equipment: no questions, one token', asked === 0 && bf(t, 0).filter(c => c.token).length === 1); }
 }
 
 done();
