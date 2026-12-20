@@ -4156,6 +4156,17 @@ export function compileEffectText(text, opts = {}) {
       || (/\btarget\b/i.test(String(text)) && /\bcounters on (?:it|that creature)\b/i.test(String(text)) && !/\b(?:this|that) (?:creature|permanent) (?:you control )?(?:deals|gets|has)\b/i.test(String(text)) && !/\bdeals? damage equal to the number of [^.]*counters on it\b/i.test(String(text))
         && JSON.stringify(hit.effects || []).includes('"kind":"b101-source-counters"') && /"it":true|"that":true/.test(JSON.stringify(hit.effects || [])) && (hit.requirements || []).some(r => r.kind === 'target'))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 40 review: "Create a token that's a copy of target creature … It gains haste until end of turn" gave haste to the TARGET, not
+    // the new token (the copy-token bind was reused for "it"): "it" right after a copy-token is the token just made.
+    if (COMPILE_DEPTH === 0 && hit.supported && /\bcopy of target [^.]*\.\s+it gains\b/i.test(String(text))) {
+      const fx = hit.effects || [];
+      const ci = fx.findIndex(e => e.kind === 'copy-token' && e.bind);
+      if (ci >= 0 && fx[ci + 1]?.kind === 'grant-keyword' && fx[ci + 1].bind === fx[ci].bind) {
+        const g = fx[ci + 1];
+        const kw = String(g.keyword || '');
+        hit = { ...hit, effects: fx.map((e, i) => i === ci + 1 ? { kind: 'grant-keyword-recent', keyword: kw.charAt(0).toUpperCase() + kw.slice(1), expires: g.expires || null } : e) };
+      }
+    }
     // batch 37 review: (1) "that player discards a card" in a trigger asked the CONTROLLER to pick from their own hand while the discard
     // happened for the event player (the pick was not in their hand): the pick now belongs to the discarding player. (2) "Target player …
     // unless that player pays {N}" bound the payer to eventPlayer, which a spell has none of, so nobody was asked: the payer is the target player.
