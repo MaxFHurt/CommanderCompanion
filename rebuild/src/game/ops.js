@@ -1321,6 +1321,7 @@ export function triggerBindings(game, trigger) {
   if (ev.last && ev.last.power != null && /\b(?:its|that creature'?s) power\b/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.__lastPower = Math.max(0, Number(ev.last.power));   // b122C: Captain Marvel "gain life equal to its power": the creature as it left the battlefield
   if (ev.type === 'combat-damage-player' && /\b(?:surveil|scry|connives?) X, where X is the amount of damage it dealt to that player/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.X = Math.max(0, Number(ev.amount || 0));   // b152C: Desmond Miles, Mask of the Schemer
   if (ev.type === 'dies' && ev.last && ev.last.power != null && /mana value less than or equal to that creature'?s power/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventAmount = Math.max(0, Number(ev.last.power));   // b151B: Minn, "mana value … ≤ that creature's power" (hand-card fitsWords reads eventAmount)
+  if (ev.type === 'scry') bindings.eventLooked = Number(ev.looked ?? ev.amount ?? 0);   // b155A: Celeborn "for each card looked at while scrying this way"
   bindings.eventWon = ev.won === true; bindings.eventOwner = ev.ownerId || null;   // b116C: "if you won" (clash), "its owner" (the creature that died)
   // b115: counters put on a card: "it"/"that creature" is the card that got them, not whoever put them.
   if (ev.type === 'counter-added' && ev.targetId) bindings.eventCard = ev.targetId;

@@ -3,6 +3,9 @@ import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(11);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
+import { collectTriggers } from '../../src/engine/triggers.js';
+import { triggerBindings } from '../../src/game/ops.js';
+import { effectivePower } from '../../src/engine/combat.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `z${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -178,6 +181,44 @@ section('Convert to Slime / Urgent Necropsy / Boom Box: a list of "up to one tar
   const rh = comp('Return up to one target artifact card, up to one target enchantment card, up to one target instant card, up to one target sorcery card, and up to one target planeswalker card from your graveyard to your hand.');
   check('graveyard list with "up to one" stays by hand (it used to return one card)', !rh.supported);
   check('a repeated type stays by hand', !comp('Destroy up to one target creature, up to one target creature, and up to one target land.').supported);
+}
+
+section('Enlightened Confidant');
+{
+  const txt = 'If you gained life this turn, surveil 1. If you put a card with mana value less than or equal to the amount of life you gained this turn into your graveyard this way, put that card into your hand.';
+  const r0 = comp(txt); const q = r0.requirements[0]?.bind;
+  check('compiles', r0.supported && r0.requirements.length === 1 && r0.requirements[0].kind === 'surveil', JSON.stringify(r0));
+  const trial = (cmc, gained, toGy) => {
+    const t = base(); top(t, 0, [SC('Top', 'Creature — Bear', '', { cmc, p: 1, t: 1 })]);
+    if (gained) t.game.gainedLifeTurn = { [t.P(0).playerId]: { turn: t.game.turnNumber, n: gained } };
+    const id = t.P(0).deck.remainingLibrary[0].instanceId, h0 = hand(t);
+    applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null, [q]: toGy ? { top: [], graveyard: [id] } : { top: [id], graveyard: [] } });
+    return { inHand: t.P(0).deck.hand.some(c => c.instanceId === id), inGy: t.P(0).deck.graveyard.some(c => c.instanceId === id), onTop: t.P(0).deck.remainingLibrary[0]?.instanceId === id, h0, h: hand(t) };
+  };
+  let r = trial(2, 3, true); check('mana value 2, gained 3, milled: goes to hand', r.inHand && !r.inGy, JSON.stringify(r));
+  r = trial(3, 3, true); check('mana value 3, gained 3 (equal): goes to hand', r.inHand);
+  r = trial(4, 3, true); check('mana value 4, gained 3: stays in the graveyard', !r.inHand && r.inGy, JSON.stringify(r));
+  r = trial(1, 3, false); check('kept on top: not put into the graveyard, so not taken', !r.inHand && r.onTop, JSON.stringify(r));
+  r = trial(1, 0, true); check('no life gained: nothing is surveiled at all', !r.inHand && !r.inGy, JSON.stringify(r));
+}
+
+section('Celeborn the Wise');
+{
+  const oracle = 'Whenever you attack with one or more Elves, scry 1.\nWhenever you scry, Celeborn the Wise gets +1/+1 until end of turn for each card looked at while scrying this way.';
+  const go2 = (libSize, amount) => {
+    const t = base(); const cel = mk(t, 0, 'battlefield', SC('Celeborn the Wise', 'Legendary Creature — Elf Noble', oracle, { p: 3, t: 3 }));
+    const lib = t.P(0).deck.remainingLibrary; lib.splice(libSize);
+    const events = [];
+    const r = comp(`Scry ${amount}.`);
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: { top: lib.slice(0, amount).map(c => c.instanceId), bottom: [] }, onEvent: e => events.push(e) });
+    const ev = events.find(e => e.type === 'scry');
+    const trg = ev && collectTriggers(t.game, ev).find(x => x.sourceId === cel.instanceId && /looked at/.test(x.abilityText));
+    if (trg) applyEffects(t.game, t.P(0).playerId, trg.compiled.effects, { ...triggerBindings(t.game, { ...trg, event: ev }) });
+    return { trg: !!trg, power: effectivePower(cel, t.game.cardDefinitions[cel.definitionId], t.game) };
+  };
+  let r = go2(10, 2); check('scry 2 with a full library: +2/+2 (5 power)', r.trg && r.power === 5, JSON.stringify(r));
+  r = go2(1, 3); check('scry 3 with one card left: only one card looked at, +1/+1', r.trg && r.power === 4, JSON.stringify(r));
+  r = go2(10, 1); check('scry 1: +1/+1', r.power === 4, JSON.stringify(r));
 }
 
 done();

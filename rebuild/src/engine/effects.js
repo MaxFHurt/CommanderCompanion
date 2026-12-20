@@ -93,7 +93,7 @@ import { wholeB153C, applyB153C } from './effects-b153C.js';   // b153C
 import { rewriteB154A, wholeB154A, applyB154A } from './effects-b154A.js';   // b154A
 import { wholeB154B, applyB154B } from './effects-b154B.js';   // b154B
 import { wholeB154C, applyB154C, conditionHoldsB154C } from './effects-b154C.js';   // b154C
-import { rewriteB155A, wholeB155A, applyB155A, conditionHoldsB155A } from './effects-b155A.js';   // b155A
+import { rewriteB155A, wholeB155A, applyB155A, amountB155A, conditionHoldsB155A } from './effects-b155A.js';   // b155A
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
 import { wholeB142A, applyB142A, rewriteB142A, parseConditionB142A, conditionHoldsB142A, amountB142A } from './effects-b142A.js';   // b142A
@@ -532,6 +532,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
     return 0;
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b152C-')) return amountB152C(game, controllerId, amount);   // b152C
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b153B-')) return amountB153B(game, controllerId, amount, bindings);   // b153B
+  if (typeof amount.kind === 'string' && amount.kind.startsWith('b155A-')) return amountB155A(game, controllerId, amount, bindings);   // b155A
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b148C-')) return amountB148C(game, controllerId, amount, bindings);   // b148C
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b150C-')) return amountB150C(game, controllerId, amount, bindings);   // b150C
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b149B-')) return amountB149B(game, controllerId, amount, bindings);   // b149B
@@ -796,7 +797,7 @@ function applyScry(game, player, effect, bindings, notes) {
   player.deck.remainingLibrary.unshift(...topIds.map(id => byId.get(id)));
   player.deck.remainingLibrary.push(...bottomIds.map(id => byId.get(id)));
   notes.push(`${player.displayName} scries ${amount}.`);
-  emit(bindings, { type: 'scry', playerId: player.playerId, controllerId: player.playerId, amount });
+  emit(bindings, { type: 'scry', playerId: player.playerId, controllerId: player.playerId, amount, looked: top.length });   // b155A: looked = the cards really looked at
 }
 function applySurveil(game, player, effect, bindings, notes) {
   const amount = Math.max(0, resolveAmount(game, player.playerId, effect.amount, bindings));

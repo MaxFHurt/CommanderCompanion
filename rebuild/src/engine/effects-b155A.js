@@ -10,6 +10,7 @@
 //    (read as one target before). The same list of graveyard returns (Reconstruct History, Rise from the Wreck) goes back to by hand: "up to one" can't be declined there.
 import { definitionFor, locateCardInGame, moveCard, applyEffects } from './effects.js';
 import { effectivePower } from './combat.js';
+import { lifeGainedB116A } from './effects-b116A.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const norm = text => { const x = String(text || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'"); return x.charAt(0).toUpperCase() + x.slice(1); };
@@ -91,6 +92,22 @@ export function wholeB155A(text, compileFn, sourceName = 'This card') {
       [{ kind: 'yes-no', bind: 'b155Arev', label: "Reveal the top card of your library if it's a land card? (You get a Fish if you do.)" }]);
   }
 
+  // --- Enlightened Confidant: surveil 1, and the card put into the graveyard comes to my hand if its mana value is at most the life I gained this turn
+  if ((m = s.match(/^(If you gained life this turn, )?surveil 1\. If you put a card with mana value less than or equal to the amount of life you gained this turn into your graveyard this way, put that card into your hand\.?$/i))) {
+    const a = compileFn(`${m[1] || ''}${m[1] ? 'surveil' : 'Surveil'} 1.`, { sourceName });
+    const sv = a?.effects?.[a.effects.length - 1], cond = m[1] ? a?.effects?.[0] : null;
+    if (!ok(a) || a.effects.length !== (m[1] ? 2 : 1) || sv.kind !== 'surveil' || !sv.bind || a.requirements.length !== 1 || a.requirements[0].kind !== 'surveil') return null;
+    if (m[1] && (cond.kind !== 'condition' || cond.skip !== 1)) return null;
+    return done([...(m[1] ? [{ ...cond, skip: 2 }] : []), sv, { kind: 'b155A-surveil-take', bind: sv.bind }], a.requirements);
+  }
+
+  // --- Celeborn the Wise: "Whenever you scry, SELF gets +1/+1 until end of turn for each card looked at while scrying this way."
+  if (/^(?:This creature|SELFNAME|[A-Z][A-Za-z',-]*(?: [A-Za-z',-]+){0,4}) gets \+1\/\+1 until end of turn for each card looked at while scrying this way\.?$/i.test(s)) {
+    const a = compileFn('This creature gets +1/+1 until end of turn for each card in your hand.', { sourceName });
+    if (!ok(a) || a.effects.length !== 2 || a.effects[0].kind !== 'set-x' || a.effects[1].kind !== 'pump' || a.effects[1].bind !== 'sourceId' || a.requirements.length) return null;
+    return done([{ ...a.effects[0], amount: { kind: 'b155A-looked' } }, a.effects[1]]);
+  }
+
   // --- Squee's Revenge
   if (/^Choose a number\. Flip a coin that many times or until you lose a flip, whichever comes first\. If you win all the flips, draw two cards for each flip\.?$/i.test(s)) {
     return done([{ kind: 'b155A-flip-draw', bind: 'b155Anum' }], [{ kind: 'number', bind: 'b155Anum', min: 0, max: 20, label: 'Choose a number (coin flips)' }]);
@@ -121,6 +138,12 @@ export function conditionHoldsB155A(game, controllerId, effect, bindings) {
   }
   if (effect.test === 'b155A-snap-mine') return !!bindings[effect.as] && bindings[effect.as].controllerId === controllerId;
   return undefined;
+}
+
+/** Amounts. */
+export function amountB155A(game, controllerId, amount, bindings = {}) {
+  if (amount.kind === 'b155A-looked') return Math.max(0, Number(bindings.eventLooked ?? bindings.eventAmount ?? 0));   // the cards a scry really looked at
+  return 0;
 }
 
 /** Effects. Returns true when handled. */
@@ -199,6 +222,21 @@ export function applyB155A(game, controllerId, effect, bindings, notes, emit, ap
     const snap = bindings[effect.as];
     if (!snap) { notes.push('No creature was chosen.'); return true; }
     applyEffects(game, snap.controllerId, [{ kind: 'amass', type: effect.type, amount: snap.power }], {});
+    return true;
+  }
+  if (k === 'b155A-surveil-take') {
+    const gained = Math.max(0, Number(lifeGainedB116A(game, controllerId) || 0));
+    let n = 0;
+    for (const id of [].concat(bindings[effect.bind]?.graveyard || [])) {
+      const hit = locateCardInGame(game, id);
+      if (!hit || hit.zone !== 'graveyard') continue;
+      const d = definitionFor(game, hit.card), mv = Math.max(0, Number(d?.manaValue ?? d?.cmc ?? 0));
+      if (mv > gained) continue;
+      moveCard(game, id, 'hand', { onEvent: emit });
+      notes.push(`${d?.name || 'The card'} (mana value ${mv}) goes to ${me.displayName}'s hand (life gained this turn: ${gained}).`);
+      n++;
+    }
+    if (!n) notes.push('No card goes to the hand.');
     return true;
   }
   if (k === 'b155A-snap-mv') {
