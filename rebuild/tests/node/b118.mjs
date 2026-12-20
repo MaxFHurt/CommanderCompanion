@@ -6,7 +6,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard, definitionFor } from '../../src/engine/effects.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { triggerBindings } from '../../src/game/ops.js';
-import { gatherRequirements } from '../../src/game/requirements.js';
+import { gatherRequirements, candidatesFor } from '../../src/game/requirements.js';
 import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
 import { anyTypeCost, castModes, costChanges } from '../../src/game/casting.js';
 
@@ -548,6 +548,17 @@ section('batch 38 review: names after "named" keep their letters');
   check('copy of it, "It gains haste": haste on the token', a.effects[1]?.kind === 'grant-keyword-recent', JSON.stringify(a.effects).slice(0, 300));
   const b = compileEffectText("Create a token that's a copy of target creature you control. At the beginning of your next end step, sacrifice it unless you pay {2}.", { sourceName: 'Test Card' });
   check('copy then delayed "sacrifice it unless you pay": the token is sacrificed, not the source', JSON.stringify(b.effects).includes('"sacrifice-ids"') && !JSON.stringify(b.effects).includes('"bind":"sourceId"'), JSON.stringify(b.effects).slice(0, 300));
+}
+
+{
+  // batch 44 review: "target Pirate creature card in your graveyard" offered any creature card
+  const t = base();
+  const pirate = mk(t, 0, 'graveyard', SC('P', 'Creature — Human Pirate')), bear = mk(t, 0, 'graveyard', SC('B', 'Creature — Bear')), shape = mk(t, 0, 'graveyard', SC('S', 'Creature — Shapeshifter', 'Changeling (This card is every creature type.)'));
+  const r = comp('Return target Pirate creature card from your graveyard to your hand.');
+  const ids = candidatesFor(t.game, r.requirements[0], t.P(0), null).map(o => o.id);
+  check('graveyard target with a creature type: only that type (and changelings)', ids.includes(pirate.instanceId) && ids.includes(shape.instanceId) && !ids.includes(bear.instanceId), JSON.stringify(ids));
+  const all = candidatesFor(t.game, comp('Return target creature card from your graveyard to your hand.').requirements[0], t.P(0), null).map(o => o.id);
+  check('plain "target creature card" still offers every creature card', all.length === 3, JSON.stringify(all));
 }
 
 done();
