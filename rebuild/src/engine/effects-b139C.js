@@ -1,4 +1,5 @@
 // Phase 14 batch 29 (agent C): popular by-hand cards. All code here; effects.js has only hook lines.
+import { rewriteTriggerEffectB151C } from './effects-b151C.js';   // b151C
 import { locateCardInGame, definitionFor, parseCondition, moveCard } from './effects.js';
 import { parseDescB113, fitsTypeLineB113, normalizeSelfB113 } from './effects-b113.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -201,6 +202,7 @@ export function conditionHoldsB139C(game, controllerId, effect, bindings) {
 
 /** Narcomoeba: "When this card is put into your graveyard from your library, you may put it onto the battlefield." The milled card is the source, in your graveyard. */
 export function rewriteTriggerEffectB139C(trigger, effect) {
+  effect = rewriteTriggerEffectB151C(trigger, effect);   // b151C: Angelic Skirmisher "choose first strike, vigilance, or lifelink"
   if (/^When (?:this card|.+?) is put into your graveyard from your library$/i.test(String(trigger || '')) && /^you may put it onto the battlefield\.?$/i.test(String(effect || '').trim()))
     return 'You may return this card from your graveyard to the battlefield.';
   // Selfless Police Captain: "When this creature leaves the battlefield, put its +1/+1 counters on target creature you control." (its counters as it left)

@@ -28,6 +28,8 @@ export function tokenCount(game, controllerId, count, { creature = true } = {}) 
     else if (mine && creature && /If an effect would create one or more creature tokens under your control, it creates twice that many/i.test(text)) n *= 2;
     else if (/If an effect would create one or more creature tokens under a player'?s control, it creates twice that many/i.test(text) && creature) n *= 2;
   }
+  const td = game?.b151CTokenDouble?.[controllerId];   // b151C: Kaya, Geist Hunter -2 "until end of turn, twice that many tokens" (once per activation)
+  if (td && td.turn === game.turnNumber) n *= 2 ** td.times;
   return n;
 }
 

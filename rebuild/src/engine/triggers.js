@@ -1,5 +1,6 @@
 import { partnerFitsB147B } from './effects-b147B.js';   // b147B
 import { batchPutB149C } from './effects-b149C.js';   // b149C
+import { batchIdsB151C, batchDamageB151C } from './effects-b151C.js';   // b151C
 import { blockerFitsB146A } from './effects-b146A.js';   // b146A
 import { dueB128C } from './effects-b128C.js';   // b128C
 import { rewriteTriggerEffectB137C } from './effects-b137C.js';   // b137C
@@ -738,12 +739,13 @@ export function collectTriggers(game, event) {
         && !/"(?:bind|[a-zA-Z]+Bind)":"(?:eventCard|thatCard|eventLast|eventLinked)"|"eventCard"|eventAmount/.test(JSON.stringify((ability.compiled || compileEffectText(ability.effect, { sourceName: row.definition?.name || 'Triggered ability' })).effects || []))
         && (game.pendingTriggers || []).some(r => r.sourceId === row.card.instanceId && r.abilityId === ability.id && r.event?.type === event.type && !r.onStack && r.event?.playerId === event.playerId && r.event?.controllerId === event.controllerId))
         continue;
-      const batchIdsB149C = BATCH_TYPES.has(event.type) && /\bone or more\b/i.test(String(ability.trigger || ability.text || '').split(',')[0]) && batchPutB149C(ability.effect);   // b149C: "put them / one of them onto the battlefield" (Hedge Shredder, Colossal Grave-Reaver) need the cards of the batch
+      const batchIdsB149C = BATCH_TYPES.has(event.type) && /\bone or more\b/i.test(String(ability.trigger || ability.text || '').split(',')[0]) && (batchPutB149C(ability.effect) || batchIdsB151C(ability.effect));   // b149C   // b151C: Celes needs the cards of the batch: "put them / one of them onto the battlefield" (Hedge Shredder, Colossal Grave-Reaver) need the cards of the batch
       const oneOrMore = BATCH_TYPES.has(event.type) && /\bone or more\b/i.test(String(ability.trigger || ability.text || '').split(',')[0])
         && (batchIdsB149C || /\bthat (?:many|much)\b/i.test(String(ability.effect || '')) || !/"(?:bind|[a-zA-Z]+Bind)":"(?:eventCard|thatCard|eventLast|eventLinked)"|"eventCard"/.test(JSON.stringify((ability.compiled || compileEffectText(ability.effect, { sourceName: row.definition?.name || 'Triggered ability' })).effects || [])));
-      if (oneOrMore) {
-        const waiting = (game.pendingTriggers || []).find(r => r.sourceId === row.card.instanceId && r.abilityId === ability.id && r.event?.type === event.type && !r.onStack);
-        if (waiting) { waiting.event.amount = Number(waiting.event.amount || 1) + 1; if (batchIdsB149C && event.sourceId) waiting.event.cardIds = [...(waiting.event.cardIds || [waiting.event.sourceId]), event.sourceId]; continue; }   // b149C: remember each card of the batch
+      const dmgBatchB151C = event.type === 'combat-damage-player' && /\bone or more\b/i.test(String(ability.trigger || ability.text || '').split(',')[0]) && batchDamageB151C(ability.effect);   // b151C: Descendants' Fury needs the creatures that dealt the damage (once per damaged player)
+      if (oneOrMore || dmgBatchB151C) {
+        const waiting = (game.pendingTriggers || []).find(r => r.sourceId === row.card.instanceId && r.abilityId === ability.id && r.event?.type === event.type && !r.onStack && (!dmgBatchB151C || r.event.playerId === event.playerId));
+        if (waiting) { if (!dmgBatchB151C) waiting.event.amount = Number(waiting.event.amount || 1) + 1; if ((batchIdsB149C || dmgBatchB151C) && event.sourceId) waiting.event.cardIds = [...(waiting.event.cardIds || [waiting.event.sourceId]), event.sourceId]; continue; }   // b149C: remember each card of the batch
       }
       const turnKey = `${ability.id}:${Number(game.turnNumber || 0)}`;
       row.card.triggerFireLedger = row.card.triggerFireLedger || {};
