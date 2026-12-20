@@ -5,6 +5,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, cardMatchesFilter } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { gatherRequirements } from '../../src/game/requirements.js';
 import { gatherB157A } from '../../src/engine/effects-b157A.js';
 import { costChanges } from '../../src/game/casting.js';
 import { effectivePower, effectiveToughness, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
@@ -244,6 +245,46 @@ section('See the Unwritten: one creature, or two with ferocious');
   const b = play(true);
   check('with a power 4 creature: asked once, for up to 2, two enter', b.prompts.length === 1 && /up to 2 creature/.test(b.prompts[0]) && b.gained === 2 + 0, `${b.prompts.join(' | ')} / ${b.gained}`);
   check('the rest of the eight cards went to the graveyard', a.t.P(0).deck.graveyard.length >= 8);
+}
+
+section('Genesis Storm: reveal until a nonland permanent card; you may put it onto the battlefield; the rest on the bottom');
+{
+  const txt = "Reveal cards from the top of your library until you reveal a nonland permanent card. You may put that card onto the battlefield. Then put all cards revealed this way that weren't put onto the battlefield on the bottom of your library in a random order.";
+  const r = comp(txt, 'Genesis Storm');
+  check('compiles', r.supported && r.effects[0].kind === 'b157A-reveal-until-may' && r.requirements[0].kind === 'b157A-reveal-until-ask', JSON.stringify(r));
+  const util = { defOf: (g, c) => g.cardDefinitions[c.definitionId] };
+  const mkG = () => { const t = base(); const L = t.P(0).deck.remainingLibrary; const put = (c) => { L.splice(L.indexOf(c), 1); return c; };
+    const cards = [mk(t, 0, 'library', SC('Sorcery A', 'Sorcery')), mk(t, 0, 'library', SC('Forest X', 'Basic Land — Forest')), mk(t, 0, 'library', SC('Wanted Bear', 'Creature — Bear', '', { p: 2, t: 2 })), mk(t, 0, 'library', SC('Below', 'Creature — Elk', '', { p: 1, t: 1 }))];
+    for (const c of cards) put(c); L.unshift(...cards); return { t, cards }; };
+  const play = ans => { const { t, cards } = mkG(); const bind = {}, prompts = []; const n0 = t.P(0).deck.remainingLibrary.length;
+    gatherB157A(t.game, { player: t.P(0), sourceName: 'Genesis Storm' }, r.requirements[0], bind, (k, f) => { const d = f(); prompts.push(d.prompt); return ans; }, 'k', 't', {}, util);
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, ...bind }); return { t, cards, prompts, n0, bind }; };
+  const y = play('yes');
+  check('the question names the revealed cards, ending with the bear', /Sorcery A, Forest X, Wanted Bear/.test(y.prompts[0]) && /Put Wanted Bear onto/.test(y.prompts[0]), y.prompts[0]);
+  check('yes: the bear enters, the other three revealed cards go to the bottom of the library', bf(y.t, 0).includes(y.cards[2]) && y.t.P(0).deck.remainingLibrary.slice(-3).includes(y.cards[0]) && y.t.P(0).deck.remainingLibrary.slice(-3).includes(y.cards[1]) && y.t.P(0).deck.remainingLibrary[0] === y.cards[3], y.t.P(0).deck.remainingLibrary.slice(0, 2).map(c => c.instanceId).join());
+  const n = play('no');
+  check('no: nothing enters; all three revealed cards (the bear too) go to the bottom', !bf(n.t, 0).includes(n.cards[2]) && n.t.P(0).deck.remainingLibrary.slice(-3).includes(n.cards[2]) && n.t.P(0).deck.remainingLibrary.length === n.n0);
+  const none = base(); const b2 = {}; let asked = 0;
+  { const L = none.P(0).deck.remainingLibrary; const only = mk(none, 0, 'library', SC('Only Land', 'Basic Land — Forest')); L.length = 0; L.push(only); }
+  gatherB157A(none.game, { player: none.P(0), sourceName: 'Genesis Storm' }, r.requirements[0], b2, () => { asked++; return 'yes'; }, 'k', 't', {}, util);
+  applyEffects(none.game, none.P(0).playerId, r.effects, { sourceId: null, ...b2 });
+  check('no nonland permanent in the library: no question, the library is just re-ordered', asked === 0 && none.P(0).deck.remainingLibrary.length === 1);
+}
+
+section('Owen Grady: your choice of a reach, menace, trample, or haste counter on target Dinosaur');
+{
+  const txt = 'Put your choice of a reach, menace, trample, or haste counter on target Dinosaur. Activate only as a sorcery.';
+  const r = comp(txt, 'Owen Grady, Raptor Trainer');
+  check('compiles with a Dinosaur target and a choice of four', r.supported && r.requirements.length === 2 && r.requirements[1].options.length === 4, JSON.stringify(r.requirements));
+  const t = base(); const rex = mk(t, 0, 'battlefield', SC('Rex', 'Creature — Dinosaur', '', { p: 6, t: 6 })), bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), foeRaptor = mk(t, 1, 'battlefield', SC('Raptor', 'Creature — Dinosaur', '', { p: 2, t: 2 }));
+  const asked = []; const bind = { sourceId: null };
+  gatherRequirements(t.game, { player: t.P(0), sourceName: 'Owen Grady', cancellable: false }, r.requirements, bind, (k, f) => { const d = f(); asked.push(d); return d.options.find(o => o.id === 'menace' || o.id === rex.instanceId)?.id ?? d.options[0].id; }, 'k');
+  const targetOpts = (asked[0]?.options || []).map(o => o.id);
+  check('Dinosaurs are offered (either player\'s), a Bear is not', targetOpts.includes(rex.instanceId) && targetOpts.includes(foeRaptor.instanceId) && !targetOpts.includes(bear.instanceId), JSON.stringify(targetOpts));
+  check('the counter kind is asked as one of four', asked[1]?.options?.map(o => o.id).join() === 'reach,menace,trample,haste', JSON.stringify(asked[1]?.options));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { ...bind, sourceId: null });
+  check('Rex gets a menace counter and has menace', Number(rex.counters?.menace || 0) === 1 && KW(t, rex, 'menace'), JSON.stringify(rex.counters));
+  check('and nothing else changes: no reach counter', !Number(rex.counters?.reach || 0));
 }
 
 done();

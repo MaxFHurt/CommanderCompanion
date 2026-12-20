@@ -8,8 +8,11 @@
 //  - Forum Filibuster: "Create a 2/1 white and black Inkling creature token with flying. When you do, return up to one target Aura or Equipment card from your graveyard to the battlefield attached to that token." (a yes/no, then the card; the card is attached to the new token)
 //  - Reckless Crew: "Create X 2/1 … tokens, where X is …. For each of those tokens, you may attach an Equipment you control to it." (one question per token before resolution: which Equipment, or none; gatherB157A)
 //  - See the Unwritten: "Reveal the top eight cards of your library. You may put a creature card from among them onto the battlefield. Put the rest into your graveyard. Ferocious — If you control a creature with power 4 or greater, you may put two creature cards onto the battlefield instead of one." (two dig readings, each asked only when its condition says so)
+//  - Genesis Storm: "Reveal cards from the top of your library until you reveal a nonland permanent card. You may put that card onto the battlefield. Then put all cards revealed this way that weren't put onto the battlefield on the bottom of your library in a random order." (the question shows the revealed card first: gatherB157A)
+//  - Owen Grady, Raptor Trainer: "Put your choice of a reach, menace, trample, or haste counter on target Dinosaur." (a question for the counter kind before resolution)
 //  - Dollhouse of Horrors: "Create a token that's a copy of the exiled card, except it's a 0/0 Construct artifact in addition to its other types and it has "This token gets +1/+1 for each Construct you control." It gains haste until end of turn."
 import { definitionFor, locateCardInGame, moveCard, applyEffects, cardMatchesFilter, resolveAmount, parseCondition } from './effects.js';
+import { cardFitsWords } from './effects-catalog.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
@@ -48,6 +51,22 @@ export function wholeB157A(text, compileFn, sourceName = 'This card') {
     const [c1, sac, c2, dmg] = a.effects;
     if (c1.kind !== 'condition' || sac.kind !== 'sacrifice-many' || c2.kind !== 'condition' || dmg.kind !== 'damage' || dmg.amount?.kind !== 'event-card-power' || !dmg.bind) return null;
     return { ...a, effects: [c1, sac, c2, { ...dmg, amount: { kind: 'binding', bind: 'sacrificedPower' } }, { kind: 'condition', test: 'b114-way-excess', skip: 1 }, { kind: 'amass', type: 'Goblins', amount: { kind: 'b114-excess' } }] };
+  }
+
+  // --- Genesis Storm
+  if ((m = s.replace(/^when you cast this spell, copy it for each time you've cast your commander from the command zone this game\.(?: you may choose new targets for the copies\.)? /i, '').match(/^reveal cards from the top of your library until you reveal an? ([a-z ]+?) card\. you may put that card onto the battlefield\. then put all cards revealed this way that weren'?t put onto the battlefield on the bottom of your library in a random order\.?$/i))) {
+    const probe = compileFn(`Reveal cards from the top of your library until you reveal a ${m[1]} card. Put that card onto the battlefield and the rest on the bottom of your library in a random order.`, { sourceName });
+    if (!ok(probe) || probe.effects.length !== 1 || probe.effects[0].kind !== 'reveal-until' || probe.effects[0].dest?.to !== 'battlefield' || probe.effects[0].rest !== 'bottom') return null;
+    return done([{ kind: 'b157A-reveal-until-may', filter: probe.effects[0].filter, bind: 'b157Aput0' }], [{ kind: 'b157A-reveal-until-ask', bind: 'b157Aput0', filter: probe.effects[0].filter }]);
+  }
+
+  // --- Owen Grady, Raptor Trainer
+  if ((m = s.match(/^put your choice of an? ([a-z]+(?:, (?:or )?[a-z]+)+|[a-z]+ or [a-z]+) counter on (target [A-Z][a-z]+(?: you control)?)\.(?: activate only as a sorcery\.?)?$/i))) {
+    const kinds = m[1].split(/,\s*(?:or\s+)?|\s+or\s+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+    if (kinds.length < 2 || !kinds.every(k => /^(?:flying|first strike|double strike|deathtouch|haste|hexproof|indestructible|lifelink|menace|reach|shadow|trample|vigilance)$/.test(k))) return null;
+    const a = compileFn(`Put a ${kinds[0]} counter on ${m[2]}.`, { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'counter' || a.effects[0].amount !== 1 || a.requirements.length !== 1 || a.requirements[0].kind !== 'target' || a.requirements[0].bind !== a.effects[0].bind) return null;
+    return done([{ ...a.effects[0], counter: null, counterBind: 'b157Akind0', kind: 'b157A-counter-choice' }], [...a.requirements, { kind: 'b157A-choose-from', bind: 'b157Akind0', options: kinds, label: `Choose a counter: ${kinds.join(', ')}` }]);
   }
 
   // --- See the Unwritten
@@ -152,6 +171,26 @@ export function applyB157A(game, controllerId, effect, bindings, notes, emit, ru
     notes.push(n ? `${n} Equipment attached to the new tokens.` : 'No Equipment was attached.');
     return true;
   }
+  if (k === 'b157A-reveal-until-may') {
+    const lib = me?.deck?.remainingLibrary || [];
+    const at = lib.findIndex(c => cardFitsWords(definitionFor(game, c), effect.filter));
+    const revealed = at < 0 ? [...lib] : lib.slice(0, at + 1), hit = at < 0 ? null : lib[at];
+    const put = !!hit && bindings[effect.bind] === 'yes';
+    if (put) moveCard(game, hit.instanceId, 'battlefield', { controllerId, onEvent: emit });
+    const rest = revealed.filter(c => !(put && c === hit));
+    for (const c of rest) { const i = lib.indexOf(c); if (i >= 0) lib.splice(i, 1); }
+    for (let j = rest.length - 1; j > 0; j--) { const i = Math.floor(Math.random() * (j + 1)); [rest[j], rest[i]] = [rest[i], rest[j]]; }
+    lib.push(...rest);
+    bindings.lastMoved = put ? [hit.instanceId] : [];
+    notes.push(hit ? `${me.displayName} reveals ${revealed.length} card${revealed.length === 1 ? '' : 's'}, ending with ${definitionFor(game, hit)?.name}${put ? ', and puts it onto the battlefield' : ''}.` : `${me.displayName} reveals their whole library and finds no ${effect.filter} card.`);
+    return true;
+  }
+  if (k === 'b157A-counter-choice') {
+    const kind = bindings[effect.counterBind];
+    if (!kind) { notes.push('No counter was chosen.'); return true; }
+    run([{ kind: 'counter', bind: effect.bind, counter: kind, amount: effect.amount }]);
+    return true;
+  }
   if (k === 'b157A-each-deal') {
     // each chosen creature that is still on the battlefield deals damage equal to its power to the one target (the target already gone: nothing more)
     const raw = bindings[effect.bind], ids = Array.isArray(raw) ? raw : raw ? [raw] : [], targetId = bindings[effect.targetBind];
@@ -179,6 +218,18 @@ export function applyB157A(game, controllerId, effect, bindings, notes, emit, ru
 
 /** Questions asked before the effect resolves (effects-catalog.js passes unknown requirement kinds here). */
 export function gatherB157A(game, ctx, req, bindings, ask, key, title, base, util) {
+  if (req.kind === 'b157A-choose-from') {
+    bindings[req.bind] = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title, prompt: req.label, options: req.options.map(o => ({ id: o, label: `${o[0].toUpperCase()}${o.slice(1)}` })) }));
+    return true;
+  }
+  if (req.kind === 'b157A-reveal-until-ask') {
+    const me = ctx?.player, lib = me?.deck?.remainingLibrary || [];
+    const at = lib.findIndex(c => cardFitsWords(util.defOf(game, c), req.filter));
+    if (at < 0) { bindings[req.bind] = 'no'; return true; }
+    const shown = lib.slice(0, at + 1).map(c => util.defOf(game, c)?.name || 'a card');
+    bindings[req.bind] = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', private: false, title, prompt: `You reveal ${shown.length} card${shown.length === 1 ? '' : 's'}: ${shown.join(', ')}. Put ${shown[shown.length - 1]} onto the battlefield?`, options: [{ id: 'yes', label: 'Put it onto the battlefield' }, { id: 'no', label: 'Don\u2019t' }] })) === 'yes' ? 'yes' : 'no';
+    return true;
+  }
   if (req.kind !== 'b157A-attach-each') return false;
   const me = ctx?.player;
   const n = Math.max(0, Number(resolveAmount(game, me.playerId, req.amount, { ...bindings, sourceId: bindings.sourceId })) || 0);
