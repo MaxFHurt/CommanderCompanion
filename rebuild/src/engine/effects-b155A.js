@@ -120,6 +120,15 @@ export function wholeB155A(text, compileFn, sourceName = 'This card') {
     return done([{ kind: 'condition', test: 'b155A-was-creature', skip: 2 }, { kind: 'return-from-graveyard', bind: 'eventCard', to: 'battlefield', tapped: false }, { kind: 'b155A-become-artifact', bind: 'eventCard' }]);
   }
 
+  // --- Cecil, Dark Knight: "You lose that much life. Then if your life total is at most half your starting life total, untap Cecil and transform it."
+  if ((m = s.match(/^(.+?\.) Then if your life total is less than or equal to half your starting life total, untap (this creature|[A-Z][A-Za-z']*) and transform it\.?$/))) {
+    if (m[2] !== 'this creature' && !String(sourceName).toLowerCase().startsWith(m[2].toLowerCase())) return null;
+    const a = compileFn(m[1], { sourceName });
+    const b = compileFn('Untap this creature and transform it.', { sourceName });
+    if (!ok(a) || a.unsupported.length || !ok(b) || b.effects.length !== 2 || b.effects[0].kind !== 'untap' || b.effects[1].kind !== 'transform' || b.requirements.length || a.effects.some(e => e.kind === 'condition' && e.skip > 0)) return null;
+    return done([...a.effects, { kind: 'condition', test: 'b155A-life-half-start', skip: 2 }, ...b.effects], a.requirements);
+  }
+
   // --- Squee's Revenge
   if (/^Choose a number\. Flip a coin that many times or until you lose a flip, whichever comes first\. If you win all the flips, draw two cards for each flip\.?$/i.test(s)) {
     return done([{ kind: 'b155A-flip-draw', bind: 'b155Anum' }], [{ kind: 'number', bind: 'b155Anum', min: 0, max: 20, label: 'Choose a number (coin flips)' }]);
@@ -154,6 +163,11 @@ export function conditionHoldsB155A(game, controllerId, effect, bindings) {
     const hit = bindings.eventCard && locateCardInGame(game, bindings.eventCard);
     const base = hit ? Number(definitionFor(game, hit.card)?.power) : NaN;
     return last != null && Number.isFinite(Number(last)) && Number.isFinite(base) && Number(last) !== base;
+  }
+  if (effect.test === 'b155A-life-half-start') {
+    const me = playerOf(game, controllerId);
+    const start = Number(game.rules?.startingLife || me?.startingLife || 40);
+    return !!me && Number(me.life) <= start / 2;
   }
   if (effect.test === 'b155A-was-creature') return bindings.eventLast?.power != null;   // the dies event keeps the last-known power only for a creature
   if (effect.test === 'b155A-snap-mine') return !!bindings[effect.as] && bindings[effect.as].controllerId === controllerId;

@@ -259,4 +259,22 @@ section('Tom, Bert, and William');
   check('second death (it was not a creature): stays in the graveyard', !t.P(0).deck.battlefield.includes(tom) && t.P(0).deck.graveyard.some(c => c.instanceId === tom.instanceId));
 }
 
+section('Cecil, Dark Knight');
+{
+  const txt = 'You lose that much life. Then if your life total is less than or equal to half your starting life total, untap Cecil and transform it.';
+  const r0 = comp(txt, 'Cecil, Dark Knight');
+  check('compiles', r0.supported, JSON.stringify(r0));
+  const trial = (life, amount) => {
+    const t = base(); const c = mk(t, 0, 'battlefield', SC('Cecil, Dark Knight', 'Legendary Creature — Human Knight', '', { p: 3, t: 3 }));
+    t.game.cardDefinitions[c.definitionId].cardFaces = [{ name: 'Cecil, Dark Knight' }, { name: 'Cecil, Redeemed Paladin' }];
+    c.tapped = true; t.P(0).life = life;
+    applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: c.instanceId, eventAmount: amount });
+    return { life: t.P(0).life, tapped: !!c.tapped, face: Number(c.activeFaceIndex || 0) };
+  };
+  let r = trial(22, 4); check('22 life, loses 4 -> 18 (at most 20): untaps and transforms', r.life === 18 && !r.tapped && r.face === 1, JSON.stringify(r));
+  r = trial(24, 4); check('24 life, loses 4 -> exactly 20: transforms (equal counts)', r.life === 20 && r.face === 1, JSON.stringify(r));
+  r = trial(40, 3); check('40 life, loses 3 -> 37: nothing else happens (stays tapped, not transformed)', r.life === 37 && r.tapped && r.face === 0, JSON.stringify(r));
+  r = trial(25, 4); check('25 life, loses 4 -> 21: not yet', r.life === 21 && r.tapped && r.face === 0, JSON.stringify(r));
+}
+
 done();
