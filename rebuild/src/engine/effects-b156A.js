@@ -8,6 +8,7 @@
 //  - Strategic Betrayal: "Target opponent exiles a creature they control and their graveyard."
 //  - Norin, Swift Survivalist: "You may exile it. You may play that card from exile this turn." (read as the older "play that card this turn")
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const norm = text => { const x = String(text || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'"); return x.charAt(0).toUpperCase() + x.slice(1); };
@@ -112,6 +113,31 @@ export function wholeB156A(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 3 || r.effects[1].kind !== 'exile-event-card' || r.effects[2].kind !== 'b114-permit' || r.effects[2].until !== 'turn') return null;
     return { ...r, effects: [{ ...r.effects[0], skip: 2 }, r.effects[1], r.effects[2]] };   // declining the exile also means there is nothing to play
   }
+
+  // --- Contested Cliffs: "Target Beast creature you control fights target creature an opponent controls." (the first target is limited to that creature type)
+  if ((m = s.match(/^Target ([A-Z][a-z]+) creature you control fights (target creature an opponent controls|target creature you don't control)\.?$/)) && CREATURE_TYPES.includes(m[1])) {
+    const a = compileFn(`Target creature you control fights ${m[2]}.`, { sourceName });
+    const f = a?.effects?.[0];
+    if (!ok(a) || a.effects.length !== 1 || f.kind !== 'fight' || a.requirements.length !== 2 || a.requirements[0].bind !== f.sourceBind) return null;
+    const first = { ...a.requirements[0], scope: `target ${m[1].toLowerCase()} creature you control`, label: `Target ${m[1]} creature you control` };
+    return done([f], [first, a.requirements[1]]);
+  }
+
+  // --- Sentry Bot: one energy counter for each creature attacking me (not a planeswalker of mine)
+  if (/^You get \{E\} for each creature attacking you\.?$/i.test(s)) {
+    const a = compileFn('You gain 1 life for each creature attacking you.', { sourceName });
+    const l = a?.effects?.[0];
+    if (!ok(a) || a.effects.length !== 1 || l.kind !== 'life' || l.amount?.of?.kind !== 'b124A-attackers-me') return null;
+    return done([{ kind: 'player-counter', counter: 'energy', amount: l.amount }]);
+  }
+
+  // --- Ride Down: the creatures the destroyed blocker was blocking (found before it dies) gain trample until end of turn
+  if (/^Destroy target blocking creature\. Creatures that were blocked by that creature this combat gain trample until end of turn\.?$/i.test(s)) {
+    const a = compileFn('Destroy target blocking creature.', { sourceName });
+    const d = a?.effects?.[0];
+    if (!ok(a) || a.effects.length !== 1 || d.kind !== 'destroy' || a.requirements.length !== 1 || a.requirements[0].bind !== d.bind) return null;
+    return done([{ kind: 'b156A-snap-blocked', bind: d.bind, as: '__b156Ablocked' }, d, { kind: 'b156A-grant-snap', as: '__b156Ablocked', keyword: 'Trample' }], a.requirements);
+  }
   return null;
 }
 
@@ -159,6 +185,23 @@ export function applyB156A(game, controllerId, effect, bindings, notes, emit, ap
       n++;
     }
     if (!n) notes.push('No land was returned.');
+    return true;
+  }
+  if (k === 'b156A-snap-blocked') {
+    const id = [].concat(bindings[effect.bind] || [])[0];
+    const cs = game.combatState;
+    bindings[effect.as] = id && cs ? Object.values(cs.blocks || {}).flatMap(b => (b?.assignments || []).filter(x => x.blockerId === id).map(x => x.attackerId)) : [];
+    return true;
+  }
+  if (k === 'b156A-grant-snap') {
+    let n = 0;
+    for (const id of [...new Set(bindings[effect.as] || [])]) {
+      const hit = locateCardInGame(game, id);
+      if (!hit || hit.zone !== 'battlefield') continue;
+      hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'keyword', keyword: effect.keyword, enabled: true, expires: 'cleanup' }];
+      n++;
+    }
+    notes.push(n ? `${n} creature${n === 1 ? '' : 's'} gain${n === 1 ? 's' : ''} ${effect.keyword.toLowerCase()} until end of turn.` : 'No creature was blocked by it.');
     return true;
   }
   if (k === 'b156A-attack-copies') {

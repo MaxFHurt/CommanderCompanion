@@ -6,6 +6,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { candidatesFor } from '../../src/game/requirements.js';
 import { cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
 
 let uid = 0;
@@ -35,11 +36,16 @@ const SHOVEL = 'Defending player sacrifices a creature of their choice. If they 
 const NACATL = 'Create X tokens that are copies of it and that are tapped and attacking, where X is the number of creatures defending player controls. Exile the tokens at the beginning of the next end step.';
 const BREACH = "that player returns a land they control to its owner's hand.";
 const BETRAY = 'Target opponent exiles a creature they control and their graveyard.';
+const RIDE = 'Destroy target blocking creature. Creatures that were blocked by that creature this combat gain trample until end of turn.';
+const CLIFFS = 'Target Beast creature you control fights target creature an opponent controls.';
+const BOT = 'You get {E} for each creature attacking you.';
 const NORIN = 'you may exile it. You may play that card from exile this turn.';
 
 section('compile: new wordings are supported, near-misses stay by hand');
-for (const s of [WAKE, SATCHEL, RAV, SHOVEL, NACATL, BREACH, BETRAY, NORIN]) check(`supported: ${s.slice(0, 60)}`, comp(s).supported && !comp(s).unsupported.length, JSON.stringify(comp(s).unsupported));
+for (const s of [CLIFFS, BOT, RIDE, WAKE, SATCHEL, RAV, SHOVEL, NACATL, BREACH, BETRAY, NORIN]) check(`supported: ${s.slice(0, 60)}`, comp(s).supported && !comp(s).unsupported.length, JSON.stringify(comp(s).unsupported));
 for (const s of [
+  'Target Banana creature you control fights target creature an opponent controls.',
+  'You get {E} for each creature that attacked you this turn.',
   "Creatures you control with flying can attack this turn as though they didn't have flying.",
   'it deals X damage to any target, where X is the greatest number of creatures you control that have a creature type in common with it.',
   'Create X tokens that are copies of it and that are tapped and attacking, where X is the number of creatures you control.',
@@ -195,6 +201,42 @@ section('Norin: exile it, then it can be played from exile this turn');
   const t2 = base(); const c2 = mk(t2, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
   applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, eventCard: c2.instanceId, [mayBind]: false });
   check('declined: stays on the battlefield, no permission', names(t2, 0).includes('Bear') && !c2.playPermission);
+}
+
+section('Ride Down: what the destroyed blocker was blocking gains trample');
+{
+  const t = base(); const a1 = mk(t, 0, 'battlefield', SC('A1', 'Creature — Bear', '', { p: 2, t: 2 })), a2 = mk(t, 0, 'battlefield', SC('A2', 'Creature — Bear', '', { p: 2, t: 2 })), a3 = mk(t, 0, 'battlefield', SC('A3', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const b1 = mk(t, 1, 'battlefield', SC('B1', 'Creature — Ox', '', { p: 1, t: 4 })), b2 = mk(t, 1, 'battlefield', SC('B2', 'Creature — Ox', '', { p: 1, t: 4 }));
+  const p0 = t.P(0).playerId, p1 = t.P(1).playerId;
+  t.game.combatState = { attackers: [a1, a2, a3].map(c => ({ playerId: p0, instanceId: c.instanceId, defenderId: p1, targetId: null })), defenders: [p1], blocks: { [p1]: { confirmed: true, assignments: [{ attackerId: a1.instanceId, blockerId: b1.instanceId }, { attackerId: a2.instanceId, blockerId: b1.instanceId }, { attackerId: a3.instanceId, blockerId: b2.instanceId }] } } };
+  const r = comp(RIDE);
+  applyEffects(t.game, p0, r.effects, { sourceId: null, [r.requirements[0].bind]: b1.instanceId });
+  const tr = c => hasKeyword(c, t.game.cardDefinitions[c.definitionId], 'Trample', t.game);
+  check('the blocker is destroyed', !names(t, 1).includes('B1') && names(t, 1).includes('B2'));
+  check('both creatures it blocked have trample', tr(a1) && tr(a2));
+  check('the creature blocked by another creature does not', !tr(a3));
+}
+
+section('Contested Cliffs: only a Beast of mine can be the first target');
+{
+  const t = base(); const beast = mk(t, 0, 'battlefield', SC('Wolf Beast', 'Creature — Beast', '', { p: 3, t: 3 })), elf = mk(t, 0, 'battlefield', SC('Elf', 'Creature — Elf', '', { p: 1, t: 1 }));
+  const theirs = mk(t, 1, 'battlefield', SC('Ox', 'Creature — Ox', '', { p: 1, t: 2 })), theirBeast = mk(t, 1, 'battlefield', SC('Their Beast', 'Creature — Beast', '', { p: 1, t: 1 }));
+  const r = comp(CLIFFS);
+  const first = candidatesFor(t.game, r.requirements[0], t.P(0), null).map(o => o.id), second = candidatesFor(t.game, r.requirements[1], t.P(0), null).map(o => o.id);
+  check('first target: my Beast only (not my Elf, not their Beast)', first.includes(beast.instanceId) && !first.includes(elf.instanceId) && !first.includes(theirBeast.instanceId), JSON.stringify(first));
+  check("second target: an opponent's creature, not mine", second.includes(theirs.instanceId) && !second.includes(beast.instanceId));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: beast.instanceId, [r.requirements[1].bind]: theirs.instanceId });
+  check('they fight: the Ox (toughness 2) dies to 3 damage, the Beast (toughness 3) survives 1', !names(t, 1).includes('Ox') && names(t, 0).includes('Wolf Beast'));
+}
+
+section('Sentry Bot: one energy for each creature attacking me (not my planeswalker)');
+{
+  const t = base(); const p0 = t.P(0).playerId, p1 = t.P(1).playerId;
+  t.game.combatState = { attackers: [{ playerId: p1, instanceId: 'a1', defenderId: p0, targetId: null }, { playerId: p1, instanceId: 'a2', defenderId: p0, targetId: null }, { playerId: p1, instanceId: 'a3', defenderId: p0, targetId: 'some-planeswalker' }], defenders: [p0] };
+  run(t, BOT);
+  check('two attack me, one attacks a planeswalker: 2 energy', Number(t.P(0).counters?.energy || 0) === 2, JSON.stringify(t.P(0).counters));
+  const t2 = base(); run(t2, BOT);
+  check('no combat: no energy', Number(t2.P(0).counters?.energy || 0) === 0);
 }
 
 done();
