@@ -8,6 +8,7 @@ import { castModes } from '../../src/game/casting.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
 import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
+import { triggerBindings } from '../../src/game/ops.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -217,6 +218,26 @@ section('Petty Larceny: look at the top two of an opponent\'s library and exile 
   check('the top two are exiled, the third stays', ex.every(Boolean) && t.P(1).deck.remainingLibrary[0].instanceId === ids[2]);
   check('both may be played by me with any mana', ex.every(c => c?.playPermission?.playerId === t.P(0).playerId && c.playPermission.anyMana), JSON.stringify(ex.map(c => c?.playPermission)));
   check('a Treasure is made', bfNamed(t, 0, 'Treasure').length === 1);
+}
+
+section('River Song: a counter, then damage equal to its power to the player who scried / surveilled / searched');
+{
+  const RS = 'Put a +1/+1 counter on River Song. Then River Song deals damage to that player equal to its power.';
+  const r = comp(RS, 'River Song'); check('compiles with the full name', r.supported, JSON.stringify(r.unsupported));
+  const TXT = 'Whenever an opponent scries, surveils, or searches their library, ' + RS[0].toLowerCase() + RS.slice(1);
+  for (const evType of ['scry', 'surveil', 'library-searched']) {
+    const t = base(); const rs = mk(t, 0, 'battlefield', SC('River Song', 'Legendary Creature — Human Time Lord Rogue', TXT, { p: 2, t: 2 }));
+    const opp = t.P(1), l0 = opp.life ?? opp.counters?.life;
+    const rows = queueTriggers(t.game, { type: evType, playerId: opp.playerId, controllerId: opp.playerId, amount: 1 });
+    check(`${evType} by an opponent triggers`, rows.length === 1, String(rows.length));
+    if (!rows.length) continue;
+    const b = triggerBindings(t.game, { sourceId: rs.instanceId, event: { type: evType, playerId: opp.playerId, controllerId: opp.playerId, amount: 1 } });
+    applyEffects(t.game, rows[0].controllerId, rows[0].compiled.effects, b);
+    const l1 = opp.life ?? opp.counters?.life;
+    check(`${evType}: the opponent takes 3 (2 + the new counter), River Song is 3/3`, l1 === l0 - 3 && rs.counters['+1/+1'] === 1, `${l0} -> ${l1}`);
+  }
+  { const t = base(); mk(t, 0, 'battlefield', SC('River Song', 'Legendary Creature — Human Time Lord Rogue', TXT, { p: 2, t: 2 }));
+    check('my own scry does not trigger it', queueTriggers(t.game, { type: 'scry', playerId: t.P(0).playerId, controllerId: t.P(0).playerId, amount: 1 }).length === 0); }
 }
 
 done();

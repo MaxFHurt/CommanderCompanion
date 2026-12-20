@@ -8,6 +8,7 @@
 //  - Bioshift: "Move any number of +1/+1 counters from target creature onto another target creature with the same controller."
 //  - Niv-Mizzet, Guildpact: X damage / X cards / X life, X = the number of different colour pairs among your exactly-two-colour permanents
 //  - Petty Larceny: "Look at the top two cards of target opponent's library and exile those cards face down. You may play those cards …"
+//  - River Song: "Put a +1/+1 counter on River Song. Then River Song deals damage to that player equal to its power." (the full name, not "this creature")
 //  - Retraced Image: "Reveal a card in your hand, then put that card onto the battlefield if it has the same name as a permanent."
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -99,6 +100,16 @@ export function wholeB156B(text, compileFn, sourceName = 'This card') {
     const r = compileFn(`Exile the top ${m[1].toLowerCase()} cards of target opponent's library face down. ${m[2]}`, { sourceName });
     if (!ok(r) || r.effects[0].kind !== 'impulse' || Number(r.effects[0].amount) !== NUM[m[1].toLowerCase()] || r.effects[1]?.kind !== 'b114-permit' || r.effects[1].one || !r.effects[1].anyMana) return null;
     return done(r.effects, r.requirements);
+  }
+
+  // --- River Song (effects-b115C.js knows the trigger): the counter first, then damage equal to its (new) power to the player who scried / surveilled / searched
+  {
+    const SELF = String(sourceName || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (SELF && new RegExp(`^Put a \\+1/\\+1 counter on ${SELF}\\. Then ${SELF} deals damage to that player equal to its power\\.?$`).test(s)) {
+      const r = compileFn('Put a +1/+1 counter on this creature. Then this creature deals damage to that player equal to its power.', { sourceName });
+      if (!ok(r) || r.effects.length !== 3 || r.effects[0].kind !== 'counter' || r.effects[0].bind !== 'sourceId' || r.effects[1].kind !== 'set-x' || r.effects[2].kind !== 'damage' || r.effects[2].bind !== 'eventPlayer' || r.requirements.length) return null;
+      return done(r.effects);
+    }
   }
 
   // --- Retraced Image: reveal a card in your hand; it enters if a permanent has its name
