@@ -4178,14 +4178,22 @@ export function compileEffectText(text, opts = {}) {
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 40 review: "Create a token that's a copy of target creature … It gains haste until end of turn" gave haste to the TARGET, not
     // the new token (the copy-token bind was reused for "it"): "it" right after a copy-token is the token just made.
-    if (COMPILE_DEPTH === 0 && hit.supported && /\bcopy of target [^.]*\.\s+it gains\b/i.test(String(text))) {
+    // batch 42 review: also "a copy of it / that creature" (copy-of), and a delayed "sacrifice it [unless you pay …]" after the copy, which
+    // sacrificed the ability's SOURCE (bind sourceId) instead of the token just made.
+    if (COMPILE_DEPTH === 0 && hit.supported && /\bcopy of [^.]*\.\s+it gains\b/i.test(String(text))) {
       const fx = hit.effects || [];
-      const ci = fx.findIndex(e => e.kind === 'copy-token' && e.bind);
+      const ci = fx.findIndex(e => (e.kind === 'copy-token' || e.kind === 'copy-of') && e.bind);
       if (ci >= 0 && fx[ci + 1]?.kind === 'grant-keyword' && fx[ci + 1].bind === fx[ci].bind) {
         const g = fx[ci + 1];
         const kw = String(g.keyword || '');
         hit = { ...hit, effects: fx.map((e, i) => i === ci + 1 ? { kind: 'grant-keyword-recent', keyword: kw.charAt(0).toUpperCase() + kw.slice(1), expires: g.expires || null } : e) };
       }
+    }
+    if (COMPILE_DEPTH === 0 && hit.supported && /\bcopy of [^"]*?\bsacrifice it\b/i.test(String(text))) {
+      const fx = hit.effects || [];
+      const ci = fx.findIndex(e => e.kind === 'copy-token' || e.kind === 'copy-of');
+      if (ci >= 0) hit = { ...hit, effects: fx.map((e, i) => (i > ci && e.kind === 'delay' && (e.effects || []).some(x => x.kind === 'sacrifice' && x.bind === 'sourceId'))
+        ? { ...e, effects: e.effects.map(x => x.kind === 'sacrifice' && x.bind === 'sourceId' ? { kind: 'sacrifice-ids', fromBind: '__recent' } : x) } : e) };
     }
     // batch 37 review: (1) "that player discards a card" in a trigger asked the CONTROLLER to pick from their own hand while the discard
     // happened for the event player (the pick was not in their hand): the pick now belongs to the discarding player. (2) "Target player …

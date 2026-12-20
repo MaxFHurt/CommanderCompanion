@@ -537,4 +537,12 @@ section('batch 38 review: names after "named" keep their letters');
   check('copy then "It gains haste": haste on the token just made', r.supported && r.effects[1]?.kind === 'grant-keyword-recent', JSON.stringify(r.effects).slice(0, 300));
 }
 
+{
+  // batch 42 review: "copy of it. It gains haste" and a delayed "sacrifice it unless you pay" after a copy point at the token
+  const a = compileEffectText("Create a token that's a copy of it. It gains haste until end of turn.", { sourceName: 'Test Card' });
+  check('copy of it, "It gains haste": haste on the token', a.effects[1]?.kind === 'grant-keyword-recent', JSON.stringify(a.effects).slice(0, 300));
+  const b = compileEffectText("Create a token that's a copy of target creature you control. At the beginning of your next end step, sacrifice it unless you pay {2}.", { sourceName: 'Test Card' });
+  check('copy then delayed "sacrifice it unless you pay": the token is sacrificed, not the source', JSON.stringify(b.effects).includes('"sacrifice-ids"') && !JSON.stringify(b.effects).includes('"bind":"sourceId"'), JSON.stringify(b.effects).slice(0, 300));
+}
+
 done();
