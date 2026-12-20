@@ -4255,6 +4255,20 @@ export function compileEffectText(text, opts = {}) {
     // cost nobody can pay, so the permanent was always sacrificed: the energy is the payment.
     if (COMPILE_DEPTH === 0 && hit.supported && (hit.effects || []).some(e => e.kind === 'may-pay' && /^(?:\{E\})+$/i.test(String(e.cost || '')) && !e.energy))
       hit = { ...hit, effects: hit.effects.map(e => e.kind === 'may-pay' && /^(?:\{E\})+$/i.test(String(e.cost || '')) && !e.energy ? { ...e, cost: '', energy: (String(e.cost).match(/\{E\}/gi) || []).length } : e) };
+    // batch 46 review: (1) "create a token that's a copy of another target attacking creature and that's tapped and attacking" / "…, tapped
+    // and attacking" (Flamerush Rider) left "tapped and attacking" inside the target scope and made an untapped, non-attacking copy: the
+    // token enters tapped and attacking (as "The token enters tapped and attacking" reads). (2) "Exile target … card from your graveyard.
+    // Copy it. You may cast the copy." (Founding the Third Path III) read "Copy it" as a copy of a stack object: by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported) {
+      const TA = /,? (?:and that's )?tapped and attacking$/i;
+      const fx = hit.effects || [], ci = fx.findIndex(e => e.kind === 'copy-token' && e.bind);
+      const rq = ci >= 0 ? (hit.requirements || []).find(r => r.bind === fx[ci].bind && TA.test(String(r.scope || ''))) : null;
+      if (rq && fx[ci + 1]?.kind !== 'b150B-attack-last')
+        hit = { ...hit, effects: [...fx.slice(0, ci), { ...fx[ci], tapped: true }, { kind: 'b150B-attack-last' }, ...fx.slice(ci + 1)],
+          requirements: hit.requirements.map(r => r === rq ? { ...r, scope: String(r.scope).replace(TA, ''), label: String(r.label || r.scope).replace(TA, '') } : r) };
+      if (/\bfrom (?:your|a) graveyard\. copy it\. you may cast the copy\b/i.test(String(text)) && (hit.effects || []).some(e => e.kind === 'copy-stack'))
+        hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    }
     // batch 37 review: (1) "that player discards a card" in a trigger asked the CONTROLLER to pick from their own hand while the discard
     // happened for the event player (the pick was not in their hand): the pick now belongs to the discarding player. (2) "Target player …
     // unless that player pays {N}" bound the payer to eventPlayer, which a spell has none of, so nobody was asked: the payer is the target player.
