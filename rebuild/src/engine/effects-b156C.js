@@ -1,0 +1,103 @@
+// Phase 15 batch 46 (agent C): by-hand cards from the popularity list. All code here; effects.js has only hook lines.
+//  - Wasitora, Nekoru Queen: "That player sacrifices a creature of their choice. If the player can't, you create a 3/3 … token." (sacrifice with requireDone, then the "could not" branch)
+//  - Grub's Command (mode): "Target player mills five cards, then puts each Goblin card milled this way into their hand." (b156C-milled-to-hand, the milled player's own cards)
+//  - Jinxed Choker: "Target opponent gains control of this artifact and puts a charge counter on it." / "This artifact deals damage to you equal to the number of
+//    charge counters on it." / "Put a charge counter on this artifact or remove one from it." (the player chooses which)
+//  - Intet, the Dreamer: "You may pay {2}{U}. If you do, exile the top card of your library face down. You may look at that card … You may play that card without paying
+//    its mana cost for as long as Intet remains on the battlefield." (face-down exile, free play permission that ends when the source leaves)
+import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { parseDescB113, fitsTypeLineB113 } from './effects-b113.js';
+
+const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
+const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
+const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
+const cap = x => x[0].toUpperCase() + x.slice(1);
+const isSelf = (w, sourceName) => {
+  const s = String(w || '').toLowerCase(), n = String(sourceName || '').toLowerCase();
+  if (/^(?:this (?:creature|permanent|artifact|enchantment|land)|selfname)$/.test(s)) return true;
+  return !!n && (s === n || s === n.split(',')[0].trim() || s === n.split(' // ')[0].trim());
+};
+const NUMW = { a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const TYPEWORDS = /^(?:creature|land|artifact|enchantment|instant|sorcery|planeswalker)$/i;
+
+/** Whole-text reader: returns a compiled result or null. */
+export function wholeB156C(text, compileFn, sourceName = 'This card') {
+  const s = norm(text);
+  let m;
+  if (!compileFn || !s) return null;
+  // --- Wasitora: the damaged player sacrifices a creature of their choice; if they can't, the rest happens
+  if ((m = s.match(/^that player sacrifices a creature of their choice\. if the player can't, (you create [^.]+)\.?$/i))) {
+    const a = compileFn('That player sacrifices a creature of their choice.', { sourceName }), b = compileFn(`${cap(m[1])}.`, { sourceName });
+    const sac = a?.effects?.[0];
+    if (!ok(a) || a.effects.length !== 1 || sac.kind !== 'sacrifice-many' || sac.playerBind !== 'eventPlayer' || Number(sac.amount) !== 1 || a.requirements.length !== 1) return null;
+    if (!ok(b) || b.requirements.length || b.effects.some(e => e.kind === 'condition')) return null;
+    return done([{ kind: 'b156C-reset-done' }, { ...sac, requireDone: true }, { kind: 'condition', test: 'b120B-notdone', skip: b.effects.length }, ...b.effects], a.requirements);
+  }
+  // --- Grub's Command (fourth mode)
+  if ((m = s.match(/^target player mills (a|one|two|three|four|five|six|seven|eight|nine|ten|\d+) cards?, then puts each ([A-Za-z]+) cards? milled this way into their hand\.?$/i))) {
+    const n = NUMW[m[1].toLowerCase()] || Number(m[1]);
+    const a = compileFn(`Target player mills ${n === 1 ? 'a card' : `${n} cards`}.`, { sourceName });
+    const mill = a?.effects?.[0];
+    if (!ok(a) || a.effects.length !== 1 || mill.kind !== 'mill' || !mill.bind || a.requirements.length !== 1 || a.requirements[0].kind !== 'player' || a.requirements[0].bind !== mill.bind) return null;
+    const alts = parseDescB113(TYPEWORDS.test(m[2]) ? m[2].toLowerCase() : m[2]);
+    if (!alts) return null;
+    return done([mill, { kind: 'b156C-milled-to-hand', alts, playerBind: mill.bind }], a.requirements);
+  }
+  // --- Jinxed Choker: "Target opponent gains control of this artifact and puts a charge counter on it."
+  if ((m = s.match(/^target opponent gains control of (this artifact|this creature|selfname|[^.,]+?) and puts an? ([a-z]+) counter on it\.?$/i)) && isSelf(m[1], sourceName)) {
+    const a = compileFn('Target opponent gains control of this artifact.', { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'b101-give-control' || a.requirements.length !== 1) return null;
+    return done([a.effects[0], { kind: 'counter', bind: 'sourceId', counter: m[2].toLowerCase(), amount: 1 }], a.requirements);
+  }
+  // --- Jinxed Choker: damage to you equal to the counters on this permanent
+  if ((m = s.match(/^(this artifact|this creature|this enchantment|selfname|[^.,]+?) deals damage to you equal to the number of ([a-z]+) counters on (?:it|this (?:artifact|creature|enchantment))\.?$/i)) && isSelf(m[1], sourceName))
+    return done([{ kind: 'damage', amount: { kind: 'b101-source-counters', counter: m[2].toLowerCase() }, toController: true, sourceName }]);
+  // --- Jinxed Choker: "Put a charge counter on this artifact or remove one from it." (the player chooses)
+  if ((m = s.match(/^put an? ([a-z]+) counter on (this artifact|this creature|this enchantment|selfname|[^.,]+?) or remove one from it\.?$/i)) && isSelf(m[2], sourceName)) {
+    const c = m[1].toLowerCase(), bind = 'putCounterB156C';
+    return done([{ kind: 'condition', test: 'chosen', bind, skip: 1 }, { kind: 'counter', bind: 'sourceId', counter: c, amount: 1 },
+      { kind: 'condition', test: 'chosen', bind, negate: true, skip: 1 }, { kind: 'remove-counter', bind: 'sourceId', counter: c, amount: 1 }],
+    [{ kind: 'yes-no', bind, label: `Put a ${c} counter on it? (No: remove one instead)` }]);
+  }
+  // --- Intet, the Dreamer
+  if ((m = s.match(/^you may pay ((?:\{[^}]+\})+)\. if you do, exile the top card of your library face down\. you may look at that card for as long as it remains exiled\. you may play that card without paying its mana cost for as long as ([^.]+?) remains on the battlefield\.?$/i)) && isSelf(m[2], sourceName))
+    return done([{ kind: 'may-pay', cost: m[1], lifeCost: 0, skip: 1 }, { kind: 'b156C-exile-free-while' }]);
+  return null;
+}
+
+/** Applies a b156C-* effect. Returns true if handled. */
+export function applyB156C(game, controllerId, effect, bindings, notes, emit) {
+  const k = effect.kind;
+  if (typeof k !== 'string' || !k.startsWith('b156C-')) return false;
+  const me = (game.players || []).find(p => p.playerId === controllerId);
+  const nm = c => definitionFor(game, c)?.name || 'a card';
+  if (k === 'b156C-reset-done') { bindings.__notDone = false; return true; }
+  if (k === 'b156C-milled-to-hand') {
+    const who = bindings[effect.playerBind];
+    const pid = [].concat(who || controllerId)[0];
+    const ids = [...new Set((bindings.__log || []).filter(e => e.type === 'mill' && e.playerId === pid && e.sourceId).map(e => e.sourceId))];
+    let n = 0;
+    for (const id of ids) {
+      const hit = locateCardInGame(game, id);
+      if (!hit || hit.zone !== 'graveyard' || hit.card.token) continue;
+      const d = definitionFor(game, hit.card);
+      if (!fitsTypeLineB113(d?.typeLine || '', false, effect.alts, d?.colors || [])) continue;
+      moveCard(game, id, 'hand', { onEvent: emit });
+      n++;
+    }
+    notes.push(`${n} milled card${n === 1 ? '' : 's'} put into hand.`);
+    return true;
+  }
+  if (k === 'b156C-exile-free-while') {
+    const top = me?.deck?.remainingLibrary?.[0];
+    if (!top) { notes.push('The library is empty: nothing is exiled.'); return true; }
+    const moved = moveCard(game, top.instanceId, 'exile', { onEvent: emit });
+    moved.card.hiddenExile = true;   // face down: its owner may look at it
+    // playable without paying its mana cost only while the source is still on the battlefield (exilePlayPermission checks whileSourceId)
+    moved.card.playPermission = { playerId: controllerId, until: 'forever', grantedTurn: game.turnNumber, castOnly: false, free: true, whileSourceId: bindings.sourceId || null };
+    bindings.lastMoved = [top.instanceId];
+    notes.push(`${me.displayName} exiles ${nm(moved.card)} face down and may play it without paying its mana cost while the source stays on the battlefield.`);
+    return true;
+  }
+  return false;
+}

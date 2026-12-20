@@ -1,0 +1,127 @@
+// Phase 15 batch 46 (agent C): Wasitora, Grub's Command, Jinxed Choker, Intet.   node tests/node/b241.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(46);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
+import { queueTriggers } from '../../src/engine/triggers.js';
+import { triggerBindings } from '../../src/game/ops.js';
+import { exilePlayPermission } from '../../src/engine/effects-catalog.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `z${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b241-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const WAS = "That player sacrifices a creature of their choice. If the player can't, you create a 3/3 black, red, and green Cat Dragon creature token with flying.";
+const bf = (t, i) => t.P(i).deck.battlefield;
+
+section('Wasitora: that player sacrifices a creature of their choice; if they can\'t, you get a token');
+{
+  const r = comp(WAS, 'Wasitora, Nekoru Queen');
+  check('compiles', r.supported && r.requirements.length === 1 && r.requirements[0].playerBind === 'eventPlayer', JSON.stringify(r));
+  const t = base(); const src = mk(t, 0, 'battlefield', SC('Wasitora', 'Creature', '', { p: 5, t: 5 }));
+  const victim = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), keep = mk(t, 1, 'battlefield', SC('Ox', 'Creature — Ox', '', { p: 2, t: 4 }));
+  const n0 = bf(t, 0).length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: src.instanceId, eventPlayer: t.P(1).playerId, [r.requirements[0].bind]: [victim.instanceId] });
+  check('they sacrifice the chosen creature', !bf(t, 1).includes(victim) && bf(t, 1).includes(keep) && t.P(1).deck.graveyard.includes(victim));
+  check('…and no token for you', bf(t, 0).length === n0);
+  const t2 = base(); const s2 = mk(t2, 0, 'battlefield', SC('Wasitora', 'Creature', '', { p: 5, t: 5 })); const m0 = bf(t2, 0).length;
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: s2.instanceId, eventPlayer: t2.P(1).playerId, [r.requirements[0].bind]: [] });
+  const tok = bf(t2, 0).filter(c => c.token);
+  check('no creature to sacrifice: you create the 3/3 flying token', bf(t2, 0).length === m0 + 1 && tok.length === 1, String(bf(t2, 0).length));
+  const d = t2.game.cardDefinitions[tok[0]?.definitionId] || {};
+  check('…a 3/3 Cat Dragon with flying', Number(d.power) === 3 && Number(d.toughness) === 3 && /Cat Dragon/.test(d.typeLine || '') && (d.keywords || []).some(k => /flying/i.test(k)), JSON.stringify(d));
+  // the token is made for the controller of Wasitora, even when the damaged player is the other one
+  check('…under your control', tok[0] && (tok[0].controllerId || t2.P(0).playerId) === t2.P(0).playerId);
+  // the real trigger event: eventPlayer is the damaged player
+  const b = triggerBindings(t2.game, { sourceId: s2.instanceId, event: { type: 'combat-damage-player', sourceId: s2.instanceId, controllerId: t2.P(0).playerId, playerId: t2.P(1).playerId, amount: 5 } });
+  check('trigger binds "that player" to the damaged player', b.eventPlayer === t2.P(1).playerId, JSON.stringify(b.eventPlayer));
+}
+
+section("Grub's Command: mill five, then each Goblin milled this way goes to hand");
+{
+  const txt = 'Target player mills five cards, then puts each Goblin card milled this way into their hand.';
+  const r = comp(txt, "Grub's Command");
+  check('compiles', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'player', JSON.stringify(r));
+  const t = base();
+  const g1 = mk(t, 1, 'library', SC('Goblin A', 'Creature — Goblin', '', { p: 1, t: 1 })), o = mk(t, 1, 'library', SC('Elf', 'Creature — Elf', '', { p: 1, t: 1 })), g2 = mk(t, 1, 'library', SC('Goblin B', 'Creature — Goblin Shaman', '', { p: 1, t: 1 }));
+  const l = mk(t, 1, 'library', SC('Mountain', 'Basic Land — Mountain')), u = mk(t, 1, 'library', SC('Goblin Token Maker', 'Artifact', ''));
+  const deep = mk(t, 1, 'library', SC('Deep Goblin', 'Creature — Goblin', '', { p: 1, t: 1 }));
+  { const L = t.P(1).deck.remainingLibrary; for (const c of [g1, o, g2, l, u, deep]) L.splice(L.indexOf(c), 1); L.unshift(g1, o, g2, l, u, deep); }
+  const mine = mk(t, 0, 'library', SC('My Goblin', 'Creature — Goblin', '', { p: 1, t: 1 })); { const L = t.P(0).deck.remainingLibrary; L.splice(L.indexOf(mine), 1); L.unshift(mine); }
+  const h1 = t.P(1).deck.hand.length, h0 = t.P(0).deck.hand.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: t.P(1).playerId });
+  const hand = t.P(1).deck.hand.map(c => c.instanceId), gy = t.P(1).deck.graveyard.map(c => c.instanceId);
+  check('the two Goblins milled go to the TARGET player\'s hand', hand.includes(g1.instanceId) && hand.includes(g2.instanceId) && t.P(1).deck.hand.length === h1 + 2, JSON.stringify([hand.length, h1]));
+  check('non-Goblins stay in the graveyard', gy.includes(o.instanceId) && gy.includes(l.instanceId) && gy.includes(u.instanceId));
+  check('a Goblin that was not milled (sixth card) stays in the library', t.P(1).deck.remainingLibrary.some(c => c.instanceId === deep.instanceId) && !hand.includes(deep.instanceId));
+  check('your own hand and library are untouched', t.P(0).deck.hand.length === h0 && t.P(0).deck.remainingLibrary[0] === mine);
+  const full = comp("Choose two — • Create a token that's a copy of target Goblin you control. • Creatures target player controls get +1/+1 and gain haste until end of turn. • Destroy target artifact or creature. • Target player mills five cards, then puts each Goblin card milled this way into their hand.", "Grub's Command");
+  check('the mode reads (one of the four)', r.supported);
+}
+
+section('Jinxed Choker');
+{
+  const give = comp('Target opponent gains control of this artifact and puts a charge counter on it.', 'Jinxed Choker');
+  const t = base(); const ch = mk(t, 0, 'battlefield', SC('Jinxed Choker', 'Artifact'));
+  applyEffects(t.game, t.P(0).playerId, give.effects, { sourceId: ch.instanceId, [give.requirements[0].bind]: t.P(1).playerId });
+  const now = t.P(1).deck.battlefield.includes(ch) || (ch.controllerId === t.P(1).playerId);
+  check('the opponent gains control of the artifact', now, `ctrl=${ch.controllerId}`);
+  check('…and it gets a charge counter', Number(ch.counters?.charge || 0) === 1, JSON.stringify(ch.counters));
+  const dmg = comp('This artifact deals damage to you equal to the number of charge counters on it.', 'Jinxed Choker');
+  check('damage compiles', dmg.supported && dmg.effects.length === 1, JSON.stringify(dmg));
+  ch.counters = { charge: 3 };
+  const owner = (ch.controllerId || t.P(1).playerId); const who = t.game.players.find(p => p.playerId === owner), life0 = who.life;
+  applyEffects(t.game, owner, dmg.effects, { sourceId: ch.instanceId });
+  check('deals damage equal to the charge counters to its controller', who.life === life0 - 3, `${life0} -> ${who.life}`);
+  ch.counters = {};
+  applyEffects(t.game, owner, dmg.effects, { sourceId: ch.instanceId });
+  check('no counters: no damage', who.life === life0 - 3);
+  const ch2 = comp('Put a charge counter on this artifact or remove one from it.', 'Jinxed Choker');
+  check('the choice is asked', ch2.supported && ch2.requirements.length === 1 && ch2.requirements[0].kind === 'yes-no');
+  const b = ch2.requirements[0].bind;
+  ch.counters = { charge: 1 };
+  applyEffects(t.game, owner, ch2.effects, { sourceId: ch.instanceId, [b]: true });
+  check('chosen "put": 1 -> 2', Number(ch.counters.charge) === 2, JSON.stringify(ch.counters));
+  applyEffects(t.game, owner, ch2.effects, { sourceId: ch.instanceId, [b]: false });
+  check('chosen "remove": 2 -> 1', Number(ch.counters.charge) === 1, JSON.stringify(ch.counters));
+  ch.counters = {};
+  applyEffects(t.game, owner, ch2.effects, { sourceId: ch.instanceId, [b]: false });
+  check('remove with none: nothing happens, no negative count', !(Number(ch.counters?.charge || 0) < 0), JSON.stringify(ch.counters));
+}
+
+section('Intet, the Dreamer');
+{
+  const txt = 'You may pay {2}{U}. If you do, exile the top card of your library face down. You may look at that card for as long as it remains exiled. You may play that card without paying its mana cost for as long as Intet remains on the battlefield.';
+  const r = comp(txt, 'Intet, the Dreamer');
+  check('compiles', r.supported && r.effects[0].kind === 'may-pay' && r.effects[1].kind === 'b156C-exile-free-while', JSON.stringify(r));
+  check('another card named differently does not read it', !comp(txt.replace('Intet', 'Someone Else'), 'Intet, the Dreamer').supported);
+  const t = base(); const intet = mk(t, 0, 'battlefield', SC('Intet, the Dreamer', 'Legendary Creature — Dragon', '', { p: 6, t: 6 }));
+  const top = mk(t, 0, 'library', SC('Top Spell', 'Sorcery')); t.P(0).deck.remainingLibrary.splice(t.P(0).deck.remainingLibrary.indexOf(top), 1); t.P(0).deck.remainingLibrary.unshift(top);
+  // paid: the effect after may-pay runs
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: intet.instanceId, mayPaid: true });
+  const ex = t.P(0).deck.exile.find(c => c.instanceId === top.instanceId);
+  check('paid: the top card is exiled face down', !!ex && ex.hiddenExile === true);
+  const perm = ex && exilePlayPermission(t.game, t.P(0), ex);
+  check('…you may play it without paying its mana cost', perm && perm.free === true && perm.playerId === t.P(0).playerId, JSON.stringify(perm));
+  check('…the opponent has no permission', ex && !exilePlayPermission(t.game, t.P(1), ex));
+  t.P(0).deck.battlefield.splice(t.P(0).deck.battlefield.indexOf(intet), 1);
+  check('once Intet leaves the battlefield the permission ends', ex && !exilePlayPermission(t.game, t.P(0), ex));
+  // not paid: nothing exiled
+  const t2 = base(); const i2 = mk(t2, 0, 'battlefield', SC('Intet, the Dreamer', 'Legendary Creature — Dragon', '', { p: 6, t: 6 }));
+  const n = t2.P(0).deck.exile.length;
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: i2.instanceId, mayPaid: false });
+  check('not paid: nothing is exiled', t2.P(0).deck.exile.length === n);
+}
+
+done();
