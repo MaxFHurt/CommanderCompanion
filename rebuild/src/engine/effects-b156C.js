@@ -12,6 +12,8 @@
 //    investigated this way." (each opponent is asked on their own device)
 //  - Dakra Mystic: "Each player reveals the top card of their library. You may put the revealed cards into their owners' graveyards. If you don't, each player draws a card."
 //    (the revealed cards are shown in the question; yes = all of them go to their owners' graveyards, no = each player draws)
+//  - Kyodai, Soul of Kamigawa: "another target permanent gains indestructible for as long as you control Kyodai." (a keyword that ends when the source leaves or changes controller:
+//    temporaryEffects.whileSource, pruned in combat.js)
 //  - Intet, the Dreamer: "You may pay {2}{U}. If you do, exile the top card of your library face down. You may look at that card … You may play that card without paying
 //    its mana cost for as long as Intet remains on the battlefield." (face-down exile, free play permission that ends when the source leaves)
 import { definitionFor, locateCardInGame, moveCard, applyEffects } from './effects.js';
@@ -88,6 +90,13 @@ export function wholeB156C(text, compileFn, sourceName = 'This card') {
     if (!ok(d) || d.effects.length !== 1 || d.effects[0].kind !== 'draw' || d.effects[0].scope !== 'each-player' || d.requirements.length) return null;
     return done([{ kind: 'b156C-reveal-tops', bind: 'revealB156C' }, { kind: 'condition', test: 'chosen', bind: 'revealB156C', negate: true, skip: 1 }, d.effects[0]], [{ kind: 'b156C-reveal-tops-choice', bind: 'revealB156C' }]);
   }
+  // --- Kyodai, Soul of Kamigawa
+  if ((m = s.match(/^another target (permanent|creature|artifact|enchantment|land) gains (indestructible|hexproof|lifelink|vigilance|flying|reach|trample|haste|deathtouch|first strike|menace) for as long as you control ([^.]+?)\.?$/i)) && isSelf(m[3], sourceName)) {
+    const a = compileFn(`Another target ${m[1]} gains ${m[2]} until end of turn.`, { sourceName });
+    const g = a?.effects?.[0];
+    if (!ok(a) || a.effects.length !== 1 || g.kind !== 'grant-keyword' || g.expires !== 'cleanup' || a.requirements.length !== 1 || a.requirements[0].kind !== 'target' || !a.requirements[0].notSource) return null;
+    return done([{ kind: 'b156C-grant-while', bind: g.bind, keyword: g.keyword }], a.requirements);
+  }
   // --- Intet, the Dreamer
   if ((m = s.match(/^you may pay ((?:\{[^}]+\})+)\. if you do, exile the top card of your library face down\. you may look at that card for as long as it remains exiled\. you may play that card without paying its mana cost for as long as ([^.]+?) remains on the battlefield\.?$/i)) && isSelf(m[2], sourceName))
     return done([{ kind: 'may-pay', cost: m[1], lifeCost: 0, skip: 1 }, { kind: 'b156C-exile-free-while' }]);
@@ -158,6 +167,13 @@ export function applyB156C(game, controllerId, effect, bindings, notes, emit, ru
       for (const id of ids) { const h = locateCardInGame(game, id); if (h && h.zone === 'remainingLibrary') moveCard(game, id, 'graveyard', { onEvent: emit }); }
       notes.push('The revealed cards are put into their owners\u2019 graveyards.');
     } else notes.push('The revealed cards stay on top.');
+    return true;
+  }
+  if (k === 'b156C-grant-while') {
+    const tgt = locateCardInGame(game, bindings[effect.bind]), src = locateCardInGame(game, bindings.sourceId);
+    if (!tgt || tgt.zone !== 'battlefield' || !src || src.zone !== 'battlefield' || (src.card.controllerId || src.player?.playerId) !== controllerId) { notes.push('Nothing gains the ability.'); return true; }
+    tgt.card.temporaryEffects = [...(tgt.card.temporaryEffects || []), { kind: 'keyword', keyword: effect.keyword, enabled: true, expires: 'while-source', whileSource: src.card.instanceId, whileController: controllerId }];
+    notes.push(`${definitionFor(game, tgt.card)?.name || 'It'} gains ${effect.keyword} for as long as you control ${definitionFor(game, src.card)?.name || 'the source'}.`);
     return true;
   }
   if (k === 'b156C-each-exile-top') {

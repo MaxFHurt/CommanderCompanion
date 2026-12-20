@@ -7,6 +7,7 @@ import { queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { parseActivatedAbilities } from '../../src/engine/rules.js';
 import { gatherB156C } from '../../src/engine/effects-b156C.js';
+import { cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
 import { exilePlayPermission } from '../../src/engine/effects-catalog.js';
 
 let uid = 0;
@@ -257,6 +258,28 @@ section('Dakra Mystic: reveal the top cards; you may put them into graveyards; i
   check('yes: each revealed card goes to its OWNER\'s graveyard, nobody draws', y.t.P(0).deck.graveyard.includes(y.a) && y.t.P(1).deck.graveyard.includes(y.b) && y.t.P(0).deck.hand.length === y.h0[0] && y.t.P(1).deck.hand.length === y.h0[1]);
   const n = play('no');
   check('no: the cards stay on top and each player draws one (the revealed card)', n.t.P(0).deck.hand.includes(n.a) && n.t.P(1).deck.hand.includes(n.b) && n.t.P(0).deck.graveyard.length === 0);
+}
+
+section('Kyodai: another target permanent gains indestructible for as long as you control Kyodai');
+{
+  const r = comp('Another target permanent gains indestructible for as long as you control Kyodai.', 'Kyodai, Soul of Kamigawa');
+  check('compiles', r.supported && r.effects[0].kind === 'b156C-grant-while' && r.requirements[0].notSource, JSON.stringify(r));
+  check('for as long as you control a different permanent stays by hand', !comp('Another target permanent gains indestructible for as long as you control Someone Else.', 'Kyodai, Soul of Kamigawa').supported);
+  const t = base(); const ky = mk(t, 0, 'battlefield', SC('Kyodai, Soul of Kamigawa', 'Legendary Creature — Dragon Spirit', '', { p: 4, t: 4 })), tgt = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: ky.instanceId, [r.requirements[0].bind]: tgt.instanceId });
+  const d = () => t.game.cardDefinitions[tgt.definitionId];
+  check('the target is indestructible', hasKeyword(tgt, d(), 'Indestructible', t.game));
+  const dr = comp('Destroy target creature.');
+  applyEffects(t.game, t.P(1).playerId, dr.effects, { sourceId: null, [dr.requirements[0].bind]: tgt.instanceId });
+  check('a destroy effect does not kill it', t.P(0).deck.battlefield.includes(tgt));
+  // it survives the end of turn cleanup (not "until end of turn")
+  tgt.temporaryEffects = tgt.temporaryEffects.filter(e => e.expires !== 'cleanup');
+  check('…and is still indestructible after cleanup', hasKeyword(tgt, d(), 'Indestructible', t.game));
+  // Kyodai leaves: the keyword ends
+  t.P(0).deck.battlefield.splice(t.P(0).deck.battlefield.indexOf(ky), 1); t.P(0).deck.graveyard.push(ky); ky.zone = 'graveyard';
+  check('Kyodai gone: no longer indestructible', !hasKeyword(tgt, d(), 'Indestructible', t.game));
+  applyEffects(t.game, t.P(1).playerId, dr.effects, { sourceId: null, [dr.requirements[0].bind]: tgt.instanceId });
+  check('…and it can be destroyed', t.P(0).deck.graveyard.includes(tgt));
 }
 
 done();
