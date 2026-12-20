@@ -8,9 +8,11 @@
 //  - Luminate Primordial: "for each opponent, exile up to one target creature that player controls and that player gains life equal to its power." (per-opponent-up-to-one picks;
 //    each controller gains the power the creature had)
 //  - Vexing Devil: "any opponent may have it deal 4 damage to them. If a player does, sacrifice this creature." (each opponent in turn order is asked on their own device until one agrees)
+//  - Wernog, Rider's Chaplain: "each opponent may investigate. Each opponent who doesn't loses 1 life. You investigate X times, where X is one plus the number of opponents who
+//    investigated this way." (each opponent is asked on their own device)
 //  - Intet, the Dreamer: "You may pay {2}{U}. If you do, exile the top card of your library face down. You may look at that card … You may play that card without paying
 //    its mana cost for as long as Intet remains on the battlefield." (face-down exile, free play permission that ends when the source leaves)
-import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, applyEffects } from './effects.js';
 import { parseDescB113, fitsTypeLineB113 } from './effects-b113.js';
 import { linkedIds } from './effects-linked.js';
 import { effectivePower, cardHasKeyword } from './combat.js';
@@ -75,6 +77,9 @@ export function wholeB156C(text, compileFn, sourceName = 'This card') {
   // --- Vexing Devil
   if ((m = s.match(/^any opponent may have (it|this creature|selfname|[^.,]+?) deal (\d+) damage to them\. if a player does, sacrifice (it|this creature|selfname|[^.,]+?)\.?$/i)) && (/^(?:it|this creature)$/i.test(m[1]) || isSelf(m[1], sourceName)) && (/^(?:it|this creature)$/i.test(m[3]) || isSelf(m[3], sourceName)))
     return done([{ kind: 'b156C-opponent-damage-or-sac', bind: 'devilB156C', amount: Number(m[2]), sourceName }], [{ kind: 'b156C-any-opponent-takes', bind: 'devilB156C', amount: Number(m[2]) }]);
+  // --- Wernog, Rider's Chaplain
+  if (/^each opponent may investigate\. each opponent who doesn't loses 1 life\. you investigate x times, where x is one plus the number of opponents who investigated this way\.?$/i.test(s))
+    return done([{ kind: 'b156C-wernog', bind: 'wernogB156C' }], [{ kind: 'b156C-each-opponent-yes-no', bind: 'wernogB156C', label: 'Investigate? (If you don\u2019t, you lose 1 life.)' }]);
   // --- Intet, the Dreamer
   if ((m = s.match(/^you may pay ((?:\{[^}]+\})+)\. if you do, exile the top card of your library face down\. you may look at that card for as long as it remains exiled\. you may play that card without paying its mana cost for as long as ([^.]+?) remains on the battlefield\.?$/i)) && isSelf(m[2], sourceName))
     return done([{ kind: 'may-pay', cost: m[1], lifeCost: 0, skip: 1 }, { kind: 'b156C-exile-free-while' }]);
@@ -126,6 +131,18 @@ export function applyB156C(game, controllerId, effect, bindings, notes, emit, ru
     run([{ kind: 'sacrifice', bind: 'sourceId' }]);
     return true;
   }
+  if (k === 'b156C-wernog') {
+    const answers = bindings[effect.bind] || {};
+    const CLUE = { kind: 'create-token', amount: 1, name: 'Clue', typeLine: 'Token Artifact — Clue', oracleText: '{2}, Sacrifice this artifact: Draw a card.' };
+    let n = 0;
+    for (const p of game.players || []) {
+      if (p.playerId === controllerId || p.eliminated || !(p.playerId in answers)) continue;
+      if (answers[p.playerId] === 'yes') { applyEffects(game, p.playerId, [CLUE], { sourceId: bindings.sourceId || null, onEvent: bindings.onEvent }); n++; notes.push(`${p.displayName} investigates.`); }
+      else { bindings.__b156Cwho = p.playerId; run([{ kind: 'life', scope: 'you', amount: 1, deltaSign: -1, forPlayerBind: '__b156Cwho' }]); notes.push(`${p.displayName} doesn't investigate and loses 1 life.`); }
+    }
+    run([{ ...CLUE, amount: 1 + n }]);
+    return true;
+  }
   if (k === 'b156C-each-exile-top') {
     for (const p of game.players || []) {
       if (p.eliminated) continue;
@@ -169,6 +186,14 @@ export function applyB156C(game, controllerId, effect, bindings, notes, emit, ru
 
 /** Questions asked while the effect resolves (effects-catalog.js passes every unknown requirement kind through here). */
 export function gatherB156C(game, ctx, req, bindings, ask, key, title, base, util) {
+  if (req.kind === 'b156C-each-opponent-yes-no') {
+    const me = ctx?.player, order = game.players || [], at = order.findIndex(p => p.playerId === me?.playerId);
+    const opps = order.map((_, i) => order[(at + 1 + i) % order.length]).filter(p => p && p.playerId !== me?.playerId && !p.eliminated);
+    const out = {};
+    for (const q of opps) out[q.playerId] = ask(`${key}:${q.playerId}`, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'choose-one', title: `${ctx?.sourceName || 'Effect'} — ${q.displayName}`, prompt: req.label, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }] })) === 'yes' ? 'yes' : 'no';
+    bindings[req.bind] = out;
+    return true;
+  }
   if (req.kind !== 'b156C-any-opponent-takes') return false;
   const me = ctx?.player, src = ctx?.source;
   const order = game.players || [], at = order.findIndex(p => p.playerId === me?.playerId);

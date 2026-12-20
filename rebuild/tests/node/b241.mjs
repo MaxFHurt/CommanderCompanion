@@ -6,6 +6,7 @@ import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { parseActivatedAbilities } from '../../src/engine/rules.js';
+import { gatherB156C } from '../../src/engine/effects-b156C.js';
 import { exilePlayPermission } from '../../src/engine/effects-catalog.js';
 
 let uid = 0;
@@ -218,6 +219,23 @@ section('Vexing Devil: any opponent may have it deal 4 damage to them; if one do
   check('…and the Devil is sacrificed', !a.t.P(0).deck.battlefield.includes(a.dev) && a.t.P(0).deck.graveyard.includes(a.dev));
   const b = answer('no');
   check('opponent declines: no damage, the Devil stays', b.t.P(1).life === b.life && b.t.P(0).deck.battlefield.includes(b.dev), `${b.life} -> ${b.t.P(1).life}`);
+}
+
+section("Wernog, Rider's Chaplain: each opponent may investigate, those who don't lose 1 life; you investigate 1 + (those who did)");
+{
+  const txt = "Each opponent may investigate. Each opponent who doesn't loses 1 life. You investigate X times, where X is one plus the number of opponents who investigated this way.";
+  const r = comp(txt, "Wernog, Rider's Chaplain");
+  check('compiles with a question per opponent', r.supported && r.requirements[0]?.kind === 'b156C-each-opponent-yes-no', JSON.stringify(r));
+  const clues = (t, i) => t.P(i).deck.battlefield.filter(c => c.token && /Clue/.test(t.game.cardDefinitions[c.definitionId]?.name || '')).length;
+  for (const [ans, mine, theirs, loss] of [['yes', 2, 1, 0], ['no', 1, 0, 1]]) {
+    const t = base(); const w = mk(t, 0, 'battlefield', SC('Wernog', 'Legendary Creature — Human', '', { p: 2, t: 2 })); const l = t.P(1).life;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: w.instanceId, [r.requirements[0].bind]: { [t.P(1).playerId]: ans } });
+    check(`opponent says ${ans}: you get ${mine} Clue(s), they get ${theirs}, they lose ${loss}`, clues(t, 0) === mine && clues(t, 1) === theirs && t.P(1).life === l - loss, `${clues(t, 0)} ${clues(t, 1)} ${l} -> ${t.P(1).life}`);
+  }
+  // the question goes to each opponent, not to you
+  const t = base(); const asked = [];
+  gatherB156C(t.game, { player: t.P(0), sourceName: 'Wernog' }, r.requirements[0], {}, (k, f) => { const d = f(); asked.push(d.playerId); return 'yes'; }, 'k', 't', {}, {});
+  check('each opponent is asked, on their own device', asked.length === 1 && asked[0] === t.P(1).playerId, JSON.stringify(asked));
 }
 
 done();
