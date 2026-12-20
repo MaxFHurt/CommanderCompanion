@@ -47,6 +47,27 @@ export function wholeB153B(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || e.kind !== 'create-token' || e.amount !== 1 || r.requirements.length) return null;
     return done([{ ...e, amount: { kind: 'b153B-last-power-ge', n: Number(m[2]), yes: 2, no: 1 } }]);
   }
+  // --- Oversimplify: exile all creatures; each player's Fractal gets counters equal to the power of their creatures exiled
+  if (/^exile all creatures\. each player creates a 0\/0 green and blue fractal creature token and puts a number of \+1\/\+1 counters on it equal to the total power of creatures they controlled that were exiled this way\.?$/i.test(s))
+    return done([{ kind: 'b153B-oversimplify' }]);
+  // --- Nissa, Steward of Elements (-6): untap up to N target lands, they become N/N creatures until end of turn (still lands)
+  if ((m = s.match(/^untap up to (one|two|three) target lands you control\. they become (\d+)\/(\d+) ([A-Z][a-z]+) creatures with ((?:[a-z]+)(?:(?:, | and |, and )[a-z]+)*) until end of turn\. they'?re still lands\.?$/i))) {
+    const u = compileFn(`Untap up to ${m[1]} target lands you control.`, { sourceName });
+    const a = compileFn(`Target land you control becomes a ${m[2]}/${m[3]} ${m[4]} creature with ${m[5]} until end of turn. It's still a land.`, { sourceName });
+    const ue = u?.effects?.[0], ae = a?.effects?.[0];
+    if (!ok(u) || !ok(a) || u.effects.length !== 1 || ue.kind !== 'untap-many' || u.requirements.length !== 1 || u.requirements[0].kind !== 'multi-target'
+      || a.effects.length !== 1 || ae.kind !== 'animate' || ae.expires !== 'cleanup' || !ae.keywords?.length || ae.keywords.some(k => !/^(?:Flying|Haste|Trample|Vigilance|Reach|Menace|Lifelink|Deathtouch|First strike|Double strike|Indestructible)$/i.test(k))) return null;
+    return done([ue, { kind: 'b153B-animate-each', bind: ue.bind, animate: ae }], u.requirements);
+  }
+  // --- Aggressive Biomancy: X token copies that each have a quoted "When this token enters, …" trigger
+  if ((m = s.match(/^create (x|one|two|three|a|an) tokens? that are copies of (target creature you control), except (?:they|it) ha(?:ve|s) "(when this token enters, it fights up to one target creature you don'?t control\.?)"\.?$/i))) {
+    const r = compileFn(`Create ${m[1]} ${/^(x|two|three)$/i.test(m[1]) ? 'tokens' : 'token'} that ${/^(x|two|three)$/i.test(m[1]) ? 'are copies' : 'is a copy'} of ${m[2]}.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1) return null;
+    const e = r.effects[0], inner = e.kind === 'b150C-times' ? e.fx : [e];
+    if (!inner || inner.length !== 1 || inner[0].kind !== 'copy-token' || inner[0].except) return null;
+    const patched = { ...inner[0], except: { extraText: m[3].replace(/\.?$/, '.') } };
+    return done([e.kind === 'b150C-times' ? { ...e, fx: [patched] } : patched], r.requirements);
+  }
   // --- Tomik: the attackers of one declaration (event attacks), counted when the trigger resolves
   if ((m = s.match(/^if (two|three) or more of those creatures are attacking you and\/or planeswalkers you control, (that opponent|that player) (loses \d+ life(?: and you draw a card)?)\.?$/i))) {
     const r = compileFn(`That player ${m[3]}.`, { sourceName });
@@ -147,6 +168,38 @@ export function applyB153B(game, controllerId, effect, bindings, notes, emit, ru
         notes.push(`${p.displayName} sacrifices ${definitionFor(game, card)?.name || 'a permanent'}.`);
         moveCard(game, card.instanceId, 'graveyard', { moveReason: 'sacrifice', onEvent: emit });
       }
+    }
+    return true;
+  }
+
+  if (k === 'b153B-animate-each') {
+    for (const id of (Array.isArray(bindings[effect.bind]) ? bindings[effect.bind] : [bindings[effect.bind]].filter(Boolean))) {
+      const hit = locateCardInGame(game, id);
+      if (!hit || hit.zone !== 'battlefield') continue;
+      bindings.b153Btmp = id;
+      run([{ ...effect.animate, bind: 'b153Btmp' }]);
+    }
+    return true;
+  }
+
+  if (k === 'b153B-oversimplify') {
+    const list = game.players || [], start = Math.max(0, list.findIndex(p => p.playerId === controllerId));
+    const order = [];
+    for (let i = 0; i < list.length; i++) { const p = list[(start + i) % list.length]; if (!p.eliminated) order.push(p); }
+    const power = new Map(order.map(p => [p.playerId, 0]));
+    let n = 0;
+    for (const p of order) for (const c of [...(p.deck?.battlefield || [])]) {
+      const d = definitionFor(game, c);
+      if (!/\bCreature\b/.test(String(d?.typeLine || '').split('—')[0])) continue;
+      const who = c.controllerId || p.playerId;
+      power.set(who, (power.get(who) || 0) + Math.max(0, Number(effectivePower(c, d, game) || 0)));
+      moveCard(game, c.instanceId, 'exile', { onEvent: emit });
+      n++;
+    }
+    notes.push(`${n} creature${n === 1 ? ' is' : 's are'} exiled.`);
+    for (const p of order) {
+      const amt = power.get(p.playerId) || 0;
+      run([{ kind: 'create-token', amount: 1, power: 0, toughness: 0, name: 'Fractal', typeLine: 'Token Creature — Fractal', keywords: [], colors: ['G', 'U'] }, ...(amt ? [{ kind: 'counter', bind: '__lastMade', counter: '+1/+1', amount: amt }] : [])], p.playerId);
     }
     return true;
   }

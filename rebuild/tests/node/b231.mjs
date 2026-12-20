@@ -193,4 +193,67 @@ section('Slime Against Humanity: X is two plus Oozes and copies of itself in you
   check('the Ooze token has 2 + 2 = 4 counters (not the Bear, token or their Ooze)', tok && tok.counters?.['+1/+1'] === 4, String(tok?.counters?.['+1/+1']));
 }
 
+section('Oversimplify: exile all creatures; each player gets a Fractal with counters equal to the power they lost');
+{
+  const r = comp('Exile all creatures. Each player creates a 0/0 green and blue Fractal creature token and puts a number of +1/+1 counters on it equal to the total power of creatures they controlled that were exiled this way.', 'Oversimplify');
+  check('reads', r.supported && r.effects[0].kind === 'b153B-oversimplify', JSON.stringify(r));
+  const t = base();
+  mk(t, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 3, t: 3 })); const big = mk(t, 0, 'battlefield', SC('B', 'Creature — Bear', '', { p: 2, t: 2 })); big.counters = { '+1/+1': 2 };
+  mk(t, 1, 'battlefield', SC('C', 'Creature — Wolf', '', { p: 5, t: 5 })); mk(t, 1, 'battlefield', SC('Rock', 'Artifact', ''));
+  const tk = mk(t, 1, 'battlefield', SC('Tok', 'Token Creature — Goblin', '', { p: 1, t: 1 })); tk.token = true;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const f0 = t.P(0).deck.battlefield.filter(c => D(t, c).name === 'Fractal'), f1 = t.P(1).deck.battlefield.filter(c => D(t, c).name === 'Fractal');
+  check('each player has one Fractal', f0.length === 1 && f1.length === 1, `${f0.length} ${f1.length}`);
+  check('I lost 3 + 4 = 7 power: 7 counters', f0[0]?.counters?.['+1/+1'] === 7, String(f0[0]?.counters?.['+1/+1']));
+  check('they lost 5 + 1 (token) = 6: 6 counters', f1[0]?.counters?.['+1/+1'] === 6, String(f1[0]?.counters?.['+1/+1']));
+  check('all other creatures are gone, the artifact stays', !names(t, 0).some(n => n === 'A' || n === 'B') && !names(t, 1).includes('C') && names(t, 1).includes('Rock'), `${names(t, 0)} | ${names(t, 1)}`);
+  check('the Fractal is green and blue', D(t, f0[0]).colors.includes('G') && D(t, f0[0]).colors.includes('U'), JSON.stringify(D(t, f0[0]).colors));
+  const t2 = base(); applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null });
+  check('empty board: a 0/0 Fractal for each player with no counters', [0, 1].every(i => { const f = t2.P(i).deck.battlefield.filter(c => D(t2, c).name === 'Fractal'); return f.length === 1 && !(f[0].counters?.['+1/+1'] > 0); }));
+}
+
+section('Nissa, Steward of Elements -6: untap up to two lands, they become 5/5 flying haste Elementals until end of turn');
+{
+  const TXT = "Untap up to two target lands you control. They become 5/5 Elemental creatures with flying and haste until end of turn. They're still lands.";
+  const r = comp(TXT, 'Nissa');
+  check('reads: untap + animate each', r.supported && r.effects.length === 2 && r.effects[1].kind === 'b153B-animate-each' && r.requirements[0].kind === 'multi-target', JSON.stringify(r.effects));
+  check('a single-keyword 3/3 form reads too', comp("Untap up to two target lands you control. They become 3/3 Elemental creatures with trample until end of turn. They're still lands.").supported);
+  check('without "still lands" stays by hand', !comp('Untap up to two target lands you control. They become 5/5 Elemental creatures with flying and haste until end of turn.').supported);
+  const t = base(); const l1 = mk(t, 0, 'battlefield', SC('Forest A', 'Basic Land — Forest')), l2 = mk(t, 0, 'battlefield', SC('Forest B', 'Basic Land — Forest')), l3 = mk(t, 0, 'battlefield', SC('Forest C', 'Basic Land — Forest'));
+  l1.tapped = true; l2.tapped = true; l3.tapped = true;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, multi0: [l1.instanceId, l2.instanceId] });
+  check('both chosen lands untap, the third stays tapped', !l1.tapped && !l2.tapped && l3.tapped);
+  check('both are 5/5 Elemental creatures that are still lands, with flying and haste',
+    [l1, l2].every(c => /Creature/.test(D(t, c).typeLine) && /Land/.test(D(t, c).typeLine) && /Elemental/.test(D(t, c).typeLine) && pw(t, c) === 5 && /flying/i.test(JSON.stringify(c.temporaryEffects)) && /haste/i.test(JSON.stringify(c.temporaryEffects))), JSON.stringify(D(t, l1).typeLine));
+  check('the third land is an ordinary land', !/Creature/.test(D(t, l3).typeLine));
+  const t2 = base(); const m = mk(t2, 0, 'battlefield', SC('Forest A', 'Basic Land — Forest'));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, multi0: [] });
+  check('choosing no land does nothing', !/Creature/.test(D(t2, m).typeLine));
+}
+
+section('Aggressive Biomancy: X token copies, each with "When this token enters, it fights up to one target creature you don\'t control"');
+{
+  const TXT = 'Create X tokens that are copies of target creature you control, except they have "When this token enters, it fights up to one target creature you don\'t control."';
+  const r = comp(TXT, 'Aggressive Biomancy');
+  check('reads with the target and X', r.supported && r.requirements.length === 2, JSON.stringify(r));
+  check('a different quoted ability stays by hand', !comp('Create X tokens that are copies of target creature you control, except they have "When this token enters, draw a card."').effects.some(e => JSON.stringify(e).includes('extraText')));
+  const t = base();
+  const src = mk(t, 0, 'battlefield', SC('Hydra', 'Creature — Hydra', '', { p: 3, t: 3 }));
+  mk(t, 1, 'battlefield', SC('Victim', 'Creature — Bear', '', { p: 1, t: 1 }));
+  t.game.pendingTriggers = [];
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: src.instanceId, X: 2, onEvent: ON(t) });
+  const toks = t.P(0).deck.battlefield.filter(c => c !== src && D(t, c).name === 'Hydra');
+  check('two token copies', toks.length === 2, String(toks.length));
+  check('each token carries the fight trigger text', toks.every(c => /fights up to one target creature you don't control/i.test(D(t, c).oracleText || '')), D(t, toks[0])?.oracleText);
+  const trig = (t.game.pendingTriggers || []).filter(x => /fights/i.test(x.abilityText || x.effectText || ''));
+  check('two enters triggers wait, one per token', trig.length === 2, `${(t.game.pendingTriggers || []).length} pending, ${trig.length} fight`);
+  const victim = t.P(1).deck.battlefield.find(c => D(t, c).name === 'Victim');
+  const one = trig.find(x => x.sourceId === toks[0].instanceId);
+  resolveTrigger(t.game, one, { ...triggerBindings(t.game, one), target0: victim.instanceId, onEvent: ON(t) });
+  check('the token fights the chosen creature: the 1/1 dies, the 3/3 token has 1 damage', !t.P(1).deck.battlefield.includes(victim) && Number(toks[0].damageMarked || 0) === 1, `${toks[0].damageMarked}`);
+  const two = trig.find(x => x.sourceId === toks[1].instanceId);
+  resolveTrigger(t.game, two, { ...triggerBindings(t.game, two), onEvent: ON(t) });
+  check('"up to one": with no target chosen nothing happens and nothing breaks', Number(toks[1].damageMarked || 0) === 0 && t.P(0).deck.battlefield.includes(toks[1]));
+}
+
 done();
