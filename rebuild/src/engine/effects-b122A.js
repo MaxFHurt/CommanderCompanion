@@ -174,6 +174,11 @@ export function tokenRiderB122A(clause, parts) {
     last.tempExtraB122A = [...(last.tempExtraB122A || []), { kind: 'combat-restriction', restriction: 'must-attack', expires: 'cleanup' }];
     return true;
   }
+  // b150B: Howlsquad Heavy: "That token attacks this combat if able." (no haste of its own: a new token stays summoning sick unless something gives it haste)
+  if (/^that token attacks this combat if able\.?$/i.test(clause)) {
+    last.tempExtraB122A = [...(last.tempExtraB122A || []), { kind: 'combat-restriction', restriction: 'must-attack', expires: 'cleanup' }];
+    return true;
+  }
   // Sparkspitter, Rite of the Raging Storm: 'It has trample, haste, and "At the beginning of the end step, sacrifice this token."'
   if ((m = clause.match(/^it has ((?:[a-z]+, )*[a-z]+,? and) "(at the beginning of the end step, sacrifice this token\.?)"$/i)) && !last.oracleText) {
     const kws = m[1].replace(/,? and$/i, '').split(/,\s*/).map(x => x.trim().toLowerCase());

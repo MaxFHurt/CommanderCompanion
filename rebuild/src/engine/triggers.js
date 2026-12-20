@@ -1,3 +1,6 @@
+import { partnerFitsB147B } from './effects-b147B.js';   // b147B
+import { batchPutB149C } from './effects-b149C.js';   // b149C
+import { batchIdsB151C, batchDamageB151C } from './effects-b151C.js';   // b151C
 import { blockerFitsB146A } from './effects-b146A.js';   // b146A
 import { dueB128C } from './effects-b128C.js';   // b128C
 import { rewriteTriggerEffectB137C } from './effects-b137C.js';   // b137C
@@ -524,7 +527,7 @@ function triggerMatches(game, row, ability, event) {
     const onceB114 = !(event.attackerAgain && !/becomes blocked by (?:a|an|each)\b/i.test(t));
     // b121A: "Whenever this creature blocks or becomes blocked by a creature, …" (Sawtooth Ogre, Ashmouth Hound): as the blocker too, once per blocker
     if (/\bblocks or becomes blocked\b/i.test(t) && self)
-      return (row.card.instanceId === event.attackerId && onceB114) || (row.card.instanceId === event.blockerId && !event.extraBlock);
+      return ((row.card.instanceId === event.attackerId && onceB114) || (row.card.instanceId === event.blockerId && !event.extraBlock)) && partnerFitsB147B(game, t, row, event);   // b147B: "… by a creature with power 1 or less" (Arrogant Bloodlord)
     if (/becomes blocked/i.test(t) && self)
       return row.card.instanceId === event.attackerId && onceB114 && blockerFitsB146A(game, t, event.blockerId);   // b146A: Catacomb Dragon "by a nonartifact, non-Dragon creature"
     if (/^(?:When|Whenever) (?:equipped|enchanted) creature becomes blocked\b/i.test(t))   // Trailblazer's Torch
@@ -590,6 +593,8 @@ function triggerMatches(game, row, ability, event) {
     if (/(?<!non)land cards?/i.test(t) && !typeMatches(dt, 'Land'))   // (build 111: "nonland card" used to need a land)
       return false;
     if (/nonland cards?/i.test(t) && typeMatches(dt, 'Land'))
+      return false;
+    if (/\bdiscards? an? creature cards?\b/i.test(t.split(',')[0]) && !typeMatches(dt, 'Creature'))   // b150C: Hashaton "Whenever you discard a creature card"
       return false;
     if (/noncreature(?:,| card)/i.test(t) && typeMatches(dt, 'Creature'))   // b118A: "a noncreature, nonland card" (Bone Miser, Waste Not)
       return false;
@@ -726,11 +731,21 @@ export function collectTriggers(game, event) {
       // the stack (its event.amount counts them: "that many") instead of triggering again.
       // Only where the effect counts them ("that many") or doesn't name them (Inti: "exile the top card of your library"): a trigger
       // about each card ("put a +1/+1 counter on it", "return those cards") still fires per card.
+      // b151B: "Whenever one or more creatures you control deal combat damage to a player": the game sends one event per creature, but the
+      // creatures hitting the same player in one damage step make ONE trigger (a later event joins the trigger still waiting). Only where the
+      // effect does not name the creatures or the damage (Professional Face-Breaker, Tadeas, Orochi Soul-Reaver); Kaito-style "one of them" keeps firing per creature.
+      if (event.type === 'combat-damage-player' && /^(?:When|Whenever) one or more creatures you control deal combat damage to (?:a player|an opponent)\b/i.test(String(ability.trigger || ability.text || '').split(',')[0])
+        && !/\b(?:that (?:much|many)|one of them|those creatures|them|their|it|its)\b/i.test(String(ability.effect || ''))
+        && !/"(?:bind|[a-zA-Z]+Bind)":"(?:eventCard|thatCard|eventLast|eventLinked)"|"eventCard"|eventAmount/.test(JSON.stringify((ability.compiled || compileEffectText(ability.effect, { sourceName: row.definition?.name || 'Triggered ability' })).effects || []))
+        && (game.pendingTriggers || []).some(r => r.sourceId === row.card.instanceId && r.abilityId === ability.id && r.event?.type === event.type && !r.onStack && r.event?.playerId === event.playerId && r.event?.controllerId === event.controllerId))
+        continue;
+      const batchIdsB149C = BATCH_TYPES.has(event.type) && /\bone or more\b/i.test(String(ability.trigger || ability.text || '').split(',')[0]) && (batchPutB149C(ability.effect) || batchIdsB151C(ability.effect));   // b149C   // b151C: Celes needs the cards of the batch: "put them / one of them onto the battlefield" (Hedge Shredder, Colossal Grave-Reaver) need the cards of the batch
       const oneOrMore = BATCH_TYPES.has(event.type) && /\bone or more\b/i.test(String(ability.trigger || ability.text || '').split(',')[0])
-        && (/\bthat (?:many|much)\b/i.test(String(ability.effect || '')) || !/"(?:bind|[a-zA-Z]+Bind)":"(?:eventCard|thatCard|eventLast|eventLinked)"|"eventCard"/.test(JSON.stringify((ability.compiled || compileEffectText(ability.effect, { sourceName: row.definition?.name || 'Triggered ability' })).effects || [])));
-      if (oneOrMore) {
-        const waiting = (game.pendingTriggers || []).find(r => r.sourceId === row.card.instanceId && r.abilityId === ability.id && r.event?.type === event.type && !r.onStack);
-        if (waiting) { waiting.event.amount = Number(waiting.event.amount || 1) + 1; continue; }
+        && (batchIdsB149C || /\bthat (?:many|much)\b/i.test(String(ability.effect || '')) || !/"(?:bind|[a-zA-Z]+Bind)":"(?:eventCard|thatCard|eventLast|eventLinked)"|"eventCard"/.test(JSON.stringify((ability.compiled || compileEffectText(ability.effect, { sourceName: row.definition?.name || 'Triggered ability' })).effects || [])));
+      const dmgBatchB151C = event.type === 'combat-damage-player' && /\bone or more\b/i.test(String(ability.trigger || ability.text || '').split(',')[0]) && batchDamageB151C(ability.effect);   // b151C: Descendants' Fury needs the creatures that dealt the damage (once per damaged player)
+      if (oneOrMore || dmgBatchB151C) {
+        const waiting = (game.pendingTriggers || []).find(r => r.sourceId === row.card.instanceId && r.abilityId === ability.id && r.event?.type === event.type && !r.onStack && (!dmgBatchB151C || r.event.playerId === event.playerId));
+        if (waiting) { if (!dmgBatchB151C) waiting.event.amount = Number(waiting.event.amount || 1) + 1; if ((batchIdsB149C || dmgBatchB151C) && event.sourceId) waiting.event.cardIds = [...(waiting.event.cardIds || [waiting.event.sourceId]), event.sourceId]; continue; }   // b149C: remember each card of the batch
       }
       const turnKey = `${ability.id}:${Number(game.turnNumber || 0)}`;
       row.card.triggerFireLedger = row.card.triggerFireLedger || {};

@@ -7,6 +7,7 @@ import { advanceTurn, configurePhaseGates, cleanupEndCombatEffects } from './pha
 import { effectivePower, effectiveToughness } from './combat.js';
 import { applyEffects as applyGenericEffects, locateCardInGame, definitionFor, moveCard, snapshotGame, restoreGameSnapshot, clearCastState, refreshMutated } from './effects.js';
 import { queueTriggers } from './triggers.js';
+import { takeDrawReplaceB149A } from './effects-b149A.js';   // b149A
 import { FACE_DOWN_ID, faceDownDefinition } from './face-down.js';
 import { castPreparedCopy } from '../game/prepare.js';
 import { graveyardDestination } from './replacements.js';
@@ -401,6 +402,7 @@ function putSpellOnStack(game, player, action, deck) {
     castMode: action.castMode || 'normal', exileOnLeave: !!action.exileOnLeave, adventure: !!action.adventure, kicked: !!action.kicked, kickCount: Number(action.kickCount || 0)
   };
   if (card.castCopy) stackObject.isCopy = true;
+  if (Number(stackObject.effectBindings?.X || 0) >= 5 && /If X is 5 or more, this spell can'?t be countered/i.test(spellDef?.oracleText || '')) stackObject.cantBeCountered = true;   // b151B: Banefire
   // Conduit of Worlds: after that spell, no more spells this turn.
   if (player.lockAfterNextCast && (player.lockAfterNextCast === true || player.lockAfterNextCast.turn === game.turnNumber)) { const lk = player.lockAfterNextCast; delete player.lockAfterNextCast; game.castLocks = [...(game.castLocks || []).filter(x => x.turn === game.turnNumber), { turn: game.turnNumber, playerIds: [player.playerId], noncreature: false, source: lk.source || 'Conduit of Worlds' }]; } else if (player.lockAfterNextCast) delete player.lockAfterNextCast;   // b133B: Irencrag Feat sets {turn, source}; a stale one from an earlier turn is dropped   // a cast copy (Isochron Scepter) ceases to exist as it resolves
   player.counters = player.counters || {};
@@ -963,6 +965,7 @@ export function createTransactionEngine(game) {
         card.zone = 'hand'; deck.hand.push(card);
         emit(game, { type: 'zone-change', sourceId: card.instanceId, definitionId: card.definitionId, from: 'graveyard', to: 'hand', controllerId: player.playerId, ownerId: card.ownerId });
       }
+      else if (action.type === 'draw' && takeDrawReplaceB149A(game, player.playerId, (fx, cid, src) => applyGenericEffects(game, cid, fx, { sourceId: src }))) { /* b149A: Words of Wilding … the draw was replaced */ }
       else if (action.type === 'draw') {
         const card = deck.remainingLibrary.shift();
         if (!card)

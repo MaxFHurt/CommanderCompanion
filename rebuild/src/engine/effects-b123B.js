@@ -143,6 +143,10 @@ function fitsMass(game, card, e, bindings, controllerId) {
     const lim = e.mvAtMost === 'X' ? Math.max(0, Number(resolveAmount(game, controllerId, 'X', bindings)) || 0) : e.mvAtMost;
     if (Number(d.manaValue ?? d.cmc ?? 0) > lim) return false;
   }
+  if (e.mvEquals != null) {   // b151C: "each artifact with mana value X" (Dauntless Dismantler): exactly X
+    const eq = e.mvEquals === 'X' ? Math.max(0, Number(resolveAmount(game, controllerId, 'X', bindings)) || 0) : e.mvEquals;
+    if (Number(d.manaValue ?? d.cmc ?? 0) !== eq) return false;
+  }
   return true;
 }
 

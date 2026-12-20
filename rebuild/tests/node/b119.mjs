@@ -226,7 +226,7 @@ section('graveyard triggers on instants and sorceries (Reach of Branches, Spit F
   check('the spell compiles to its token only (the graveyard line is a trigger, not a spell sentence)', rs.supported && rs.effects.length === 1 && rs.effects[0].kind === 'create-token', JSON.stringify(rs.effects));
   const trig = (name, text) => analyzeDefinitionSupport(scryfallToDefinition(SC(name, 'Instant', text))).triggers;
   check('Spit Flame: the trigger is read (pay {R}, return)', trig('Spit Flame', 'Spit Flame deals 4 damage to target creature.\nWhenever a Dragon you control enters, you may pay {R}. If you do, return this card from your graveyard to your hand.').every(x => x.supported));
-  check('a trigger the game cannot read still shows as unsupported (the card stays by hand)', trig('Rekindled Flame', 'Rekindled Flame deals 4 damage to any target.\nAt the beginning of your upkeep, if an opponent has no cards in hand, you may return this card from your graveyard to your hand.').some(x => !x.supported));
+  check('Rekindled Flame: the upkeep trigger is now read (batch 37)', trig('Rekindled Flame', 'Rekindled Flame deals 4 damage to any target.\nAt the beginning of your upkeep, if an opponent has no cards in hand, you may return this card from your graveyard to your hand.').every(x => x.supported));
   const t = base(), reach = mk(t, 0, 'graveyard', SC('Reach of Branches', 'Tribal Instant — Treefolk', txt, { colors: ['G'] }));
   const forest = mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest'));
   const before = (t.game.pendingTriggers || []).length;

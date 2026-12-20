@@ -723,7 +723,7 @@ function runPlay(game, op, ask) {
   // Where it goes as it resolves.
   const adventure = !permanent && isAdventure(base) && /Adventure/i.test(def.typeLine || '');
   let to = permanent ? 'battlefield' : 'graveyard';
-  if (!permanent && (mode.exileAfter || adventure)) to = 'exile';
+  if (!permanent && (mode.exileAfter || adventure || card.playPermission?.exileInstead)) to = 'exile';   // b151A: exileInstead (Dire Fleet Daredevil)
   if (!permanent && buyback) to = 'hand';
   // Rebound: cast from hand, it is exiled as it resolves; at your next upkeep you may cast it free from exile.
   const rebound = !permanent && card.zone === 'hand' && /(?:^|\n)\s*Rebound\b/i.test(String(def.oracleText || '')) && to === 'graveyard';
@@ -740,7 +740,7 @@ function runPlay(game, op, ask) {
     effectBindings: { ...bindings, sourceId: card.instanceId }, asEntersChoices: asEnters, guidedResolution: guided,
     manaCapacityColor: fixed.length === 1 ? fixed[0] : null,
     castMode: free ? 'free' : mode.id, kicked: kickCount > 0, kickCount, faceDown, turnUpCost: mode.turnUpCost || null, megamorph: !!mode.megamorph,
-    exileFromGraveyard, discardForCost: discardForCost || addDiscard, sacrificeForCost, lifeForCost, exileFromHandForCost, altPayOps, exileOnLeave: !!mode.exileAfter, adventure,
+    exileFromGraveyard, discardForCost: discardForCost || addDiscard, sacrificeForCost, lifeForCost, exileFromHandForCost, altPayOps, exileOnLeave: !!mode.exileAfter || !!card.playPermission?.exileInstead /* b151A: "If that spell would be put into a graveyard, exile it instead" (Dire Fleet Daredevil) */, adventure,
     offspring, squadCount, bargained: !!bargainId, disturbed: mode.id === 'disturb',
     bestowed: mode.id === 'bestow',
     prototype: mode.prototype ? { ...mode.prototype, manaValue: Object.entries(parseManaCost(mode.prototype.cost)).reduce((n, [k, v]) => n + (k === 'generic' ? Number(v) : ['W', 'U', 'B', 'R', 'G', 'C'].includes(k) ? Number(v) : 0), 0), colors: [...new Set((mode.prototype.cost.match(/\{([WUBRG])\}/g) || []).map(x => x[1]))] } : null,
@@ -1031,7 +1031,8 @@ function runActivate(game, op, ask) {
     lifeCostNow = withLife ? life : 0;
     manaText = withLife ? '' : adjustGeneric(mana, -activationReduction(game, player, ability));
   }
-  const plan = planMana(pool, manaText, xInCost ? Number(bindings.X || 0) : 0, { lifeAvailable: Math.max(0, Number(player.life || 0) - lifeCostNow) });
+  const plan = planMana(pool, manaText, xInCost ? Number(bindings.X || 0) * Math.max(1, (String(ability.cost || '').match(/\{X\}/gi) || []).length) : 0, {   // b151C: {X}{X} costs twice X (Dauntless Dismantler)
+    lifeAvailable: Math.max(0, Number(player.life || 0) - lifeCostNow) });
   if (!plan.ok && !force) throw new GameError(plan.reason || 'The cost cannot be paid.');
   const common = {
     playerId: player.playerId, instanceId: card.instanceId, requiresTap: ability.requiresTap && !(force && card.tapped), requiresUntap: ability.requiresUntap,
@@ -1316,6 +1317,7 @@ export function triggerBindings(game, trigger) {
   if (ev.type === 'zone-change' && ev.to === 'hand' && ev.ownerId && /returned to a player's hand/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventPlayer = ev.ownerId;   // b121C: Warped Devotion "that player" is whose hand it went to
   if (ev.type === 'spell-cast' && ev.symbolsB121C && /\b(white|blue|black|red|green) mana symbols? in its mana cost/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventAmount = Number(ev.symbolsB121C[{ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[String(trigger.abilityText || trigger.effectText).match(/\b(white|blue|black|red|green) mana symbols? in its mana cost/i)[1].toLowerCase()]] || 0);   // b121C: Namor: "that many"
   if (ev.last && ev.last.power != null && /\b(?:its|that creature'?s) power\b/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.__lastPower = Math.max(0, Number(ev.last.power));   // b122C: Captain Marvel "gain life equal to its power": the creature as it left the battlefield
+  if (ev.type === 'dies' && ev.last && ev.last.power != null && /mana value less than or equal to that creature'?s power/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventAmount = Math.max(0, Number(ev.last.power));   // b151B: Minn, "mana value … ≤ that creature's power" (hand-card fitsWords reads eventAmount)
   bindings.eventWon = ev.won === true; bindings.eventOwner = ev.ownerId || null;   // b116C: "if you won" (clash), "its owner" (the creature that died)
   // b115: counters put on a card: "it"/"that creature" is the card that got them, not whoever put them.
   if (ev.type === 'counter-added' && ev.targetId) bindings.eventCard = ev.targetId;
@@ -1330,7 +1332,10 @@ export function triggerBindings(game, trigger) {
   bindingsB124C(ev, trigger.abilityText || trigger.effectText, bindings, game);   // b124C: Termination Facilitator, Liliana's Talent, Tetsuko Umezawa
   bindingsB125C(ev, trigger.abilityText || trigger.effectText, bindings, trigger);   // b125C: Bloodfeather Phoenix
   bindingsB126C(ev, trigger.abilityText || trigger.effectText, bindings);   // b126C: Ghyrson Starn "that permanent or player"
+  if (ev.type === 'attackers-declared') bindings.eventAttacksB149C = ev.attacks || [];   // b149C: Firemane Commando "none of those creatures attacked you"
+  if (ev.type === 'put-into-graveyard' || ev.type === 'enters-battlefield' || (ev.type === 'combat-damage-player' && ev.cardIds)) bindings.eventCardIds = ev.cardIds || (ev.sourceId ? [ev.sourceId] : []);   // b149C: every card of a "one or more cards are put into your graveyard" batch; b151C: also the creatures of an "enter" batch (Celes) and of a combat-damage batch (Descendants' Fury)
   bindingsB127C(ev, bindings);   // b127C: the colours of mana spent on a cumulative upkeep (Balduvian Fallen)
+  if (ev.type === 'combat-damage-creature' && ev.targetControllerId) bindings.b147cTargetController = ev.targetControllerId;   // b147C: Soul Charmer "unless that creature's controller pays"
   return bindings;
 }
 
@@ -1474,18 +1479,28 @@ function runResolve(game, op, ask) {
     if (theirSearch.each) {
       const order = game.players.filter(p => !p.eliminated), at = Math.max(0, order.findIndex(p => p.playerId === game.activePlayerId));
       who = [...order.slice(at), ...order.slice(0, at)];
+    } else if (theirSearch.playerBind) {
+      // b150A: Varragoth: "Target player searches their library for a card, then shuffles and puts that card on top."
+      const one = playerById(game, (top.effectBindings || {})[theirSearch.playerBind]);
+      if (one && !one.eliminated) who = [one];
+    } else if (theirSearch.eachExiled) {
+      // b150A: Winds of Abandon overloaded: one search for each creature that will be exiled, by that creature's controller.
+      const order = game.players.filter(p => !p.eliminated), at = Math.max(0, order.findIndex(p => p.playerId === game.activePlayerId));
+      for (const p of [...order.slice(at), ...order.slice(0, at)]) if (p.playerId !== player.playerId) for (const c of p.deck.battlefield || []) if (/\bCreature\b/.test(defOf(game, c)?.typeLine || '')) who.push(p);
     } else {
       const targetId = (top.effectBindings || {})[theirSearch.bind];
       const hit = (game.players || []).map(p => ({ p, c: (p.deck.battlefield || []).find(c => c.instanceId === targetId) })).find(x => x.c);
       const one = hit ? playerById(game, hit.c.controllerId || hit.p.playerId) : null;
       if (one) who = [one];
     }
-    const fits = theirSearch.filter === 'basic-type land' ? (t => /\bLand\b/.test(t) && /\b(?:Plains|Island|Swamp|Mountain|Forest)\b/.test(t)) : (t => /\bbasic\b/i.test(t) && /\bland\b/i.test(t));
+    const fits = theirSearch.filter === 'any card' ? (() => true) : theirSearch.filter === 'basic-type land' ? (t => /\bLand\b/.test(t) && /\b(?:Plains|Island|Swamp|Mountain|Forest)\b/.test(t)) : (t => /\bbasic\b/i.test(t) && /\bland\b/i.test(t));
+    let nth = 0;
     for (const searcher of who) {
-      const rows = searcher.deck.remainingLibrary.filter(c => fits(defOf(game, c)?.typeLine || ''))
+      const taken = new Set(searches.map(x => x.pick));   // b150A: two searches by one player never take the same card
+      const rows = searcher.deck.remainingLibrary.filter(c => !taken.has(c.instanceId) && fits(defOf(game, c)?.typeLine || ''))
         .map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Land', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }));
-      const pick = ask(theirSearch.each ? `their-search:${searcher.playerId}` : 'their-search', () => ({ playerId: searcher.playerId, cancellable: false, private: true, kind: 'choose-many', source: name, title: `${name} — search your library`,
-        prompt: rows.length ? `You may put a basic land card onto the battlefield${theirSearch.tapped ? ' tapped' : ''}. Your library is shuffled after.` : 'Your library has no basic land card. It is shuffled.', options: rows, min: 0, max: Math.min(1, rows.length), searchable: true }))[0] || null;
+      const pick = ask(theirSearch.each ? `their-search:${searcher.playerId}` : theirSearch.eachExiled ? `their-search:${searcher.playerId}:${nth++}` : 'their-search', () => ({ playerId: searcher.playerId, cancellable: false, private: true, kind: 'choose-many', source: name, title: `${name} — search your library`,
+        prompt: theirSearch.toTop ? (rows.length ? 'Choose a card. Your library is shuffled and that card is put on top.' : 'Your library is empty.') : rows.length ? `${theirSearch.optional === false ? 'Put' : 'You may put'} a basic land card onto the battlefield${theirSearch.tapped ? ' tapped' : ''}. Your library is shuffled after.` : 'Your library has no basic land card. It is shuffled.', options: rows, min: theirSearch.optional === false ? Math.min(1, rows.length) : 0, max: Math.min(1, rows.length), searchable: true }))[0] || null;
       searches.push({ searcher, pick });
     }
   }
@@ -1511,7 +1526,7 @@ function runResolve(game, op, ask) {
     }
     const plan = planMana(playerManaAvailability(payer, game), cost, 0, { lifeAvailable: 0 });
     const pay = cost === '{0}' ? 'pay' : ask('unless-pays', () => ({ playerId: payer.playerId, cancellable: false, kind: 'choose-one', source: name, title: `${name} — pay ${cost}?`,
-      prompt: `${top.text || name}\n\n${unless.b145Bdo ? `Pay ${cost} to ${unless.b145Bdo === 'draw' ? 'draw a card' : 'draw a card at the next end step'}?` : `Pay ${cost} to stop it?`}`,   // b145B: Unifying Theory / Horn of Plenty
+      prompt: `${top.text || name}\n\n${unless.b145Bdo ? `Pay ${cost} to ${unless.b145Bdo === 'draw' ? 'draw a card' : unless.b145Bdo === 'b148C-prevent' ? 'prevent all combat damage it would deal this turn' : 'draw a card at the next end step'}?` : `Pay ${cost} to stop it?`}`,   // b145B: Unifying Theory / Horn of Plenty
       options: [{ id: 'pay', label: `Pay ${cost}`, disabled: !plan.ok }, { id: 'no', label: 'Don\u2019t pay' }] }));
     if (pay === 'pay' && plan.ok) {
       if (cost !== '{0}') commit(game, { type: 'pay-mana', playerId: payer.playerId, payment: plan.chosen, label: `${payer.displayName} pays ${cost}.` });
@@ -1520,7 +1535,9 @@ function runResolve(game, op, ask) {
   }
 
   // "You may pay {4}. If you do, …": the controller chooses, and pays now.
-  const mayPay = (top.effects || []).find(e => e.kind === 'may-pay');
+  const mayPay0 = (top.effects || []).find(e => e.kind === 'may-pay');
+  const mayPay = mayPay0?.b148ChandCost ? ((player.deck.hand || []).length ? { ...mayPay0, cost: `{${(player.deck.hand || []).length}}` } : null) : mayPay0;
+  if (mayPay0?.b148ChandCost && !(player.deck.hand || []).length) bindings.mayPaid = true;   // b148C: an empty hand costs {0}: nothing to ask
   // Springheart Nantuko: "you may pay {1}{G} if this permanent is attached to a creature you control" — not asked otherwise.
   const attachedOk = !mayPay?.onlyIfAttached || (() => { const src = (game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === bindings.sourceId); const host = src?.attachedTo && player.deck.battlefield.find(c => c.instanceId === src.attachedTo); return !!host && /\bCreature\b/.test(defOf(game, host)?.typeLine || ''); })();
   if (mayPay && attachedOk && mayPay.doText) {
@@ -1609,6 +1626,13 @@ function runResolve(game, op, ask) {
   for (const { searcher, pick: theirPick } of searches) {
     const lib = searcher.deck.remainingLibrary;
     const i = theirPick ? lib.findIndex(c => c.instanceId === theirPick) : -1;
+    if (theirSearch.toTop) {   // b150A: shuffle, then the found card goes on top
+      const [found] = i >= 0 ? lib.splice(i, 1) : [];
+      for (let j = lib.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [lib[j], lib[k]] = [lib[k], lib[j]]; }
+      if (found) { lib.unshift(found); log(game, `${searcher.displayName} puts a card on top of their library.`); }
+      queueTriggers(game, { type: 'library-searched', playerId: searcher.playerId, controllerId: searcher.playerId });
+      continue;
+    }
     if (i >= 0) {
       const [land] = lib.splice(i, 1);
       Object.assign(land, { zone: 'battlefield', tapped: !!theirSearch.tapped, controllerId: searcher.playerId, enteredTurn: game.turnNumber, controlSinceTurn: game.turnNumber });

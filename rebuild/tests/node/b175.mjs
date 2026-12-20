@@ -200,7 +200,7 @@ section('Bill the Pony / Plagon: a creature of mine assigns combat damage equal 
   };
   check('with the effect: a 1/4 deals 4', play(true) === 4, String(play(true)));
   check('without it: a 1/4 deals 1', play(false) === 1, String(play(false)));
-  check('Plagon stays by hand (its ETB count read the source power; batch 24 review)', !!unsupportedOf('Plagon, Lord of the Beach', 'Legendary Creature — Starfish Wizard', 'When Plagon enters, draw a card for each creature you control with toughness greater than its power.\n{W/U}: Target creature you control assigns combat damage equal to its toughness rather than its power this turn.', { p: 1, t: 4 }).length > 0);
+  check('Plagon is now read: the count compares each creature (batch 39, b149A)', !unsupportedOf('Plagon, Lord of the Beach', 'Legendary Creature — Starfish Wizard', 'When Plagon enters, draw a card for each creature you control with toughness greater than its power.\n{W/U}: Target creature you control assigns combat damage equal to its toughness rather than its power this turn.', { p: 1, t: 4 }).length);
 }
 
 section('Genasi Enforcers: my creatures with that name get +1/+0');

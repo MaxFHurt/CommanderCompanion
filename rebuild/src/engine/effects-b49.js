@@ -221,10 +221,11 @@ export function compileB49Clause(c, ctx) {
   }
   // The Soul Stone: "Harness The Soul Stone." — its ∞ abilities work from now on.
   if (/^Harness (?:SELFNAME|this (?:artifact|permanent))\.?$/i.test(c)) { effects.push({ kind: 'harness' }); return true; }
+  // b147B: Vapor Snare ("this Aura")
   // The Gitrog Monster: "sacrifice The Gitrog Monster unless you sacrifice a land."
   // Lairs, Visions karoos, Quickling, Mistbind Clique: "sacrifice it unless you return a non-Lair land you control to its owner's
   // hand" / "… an untapped Island you control …" / "… unless you exile another Faerie you control".
-  if ((m = c.match(/^sacrifice (?:SELFNAME|it|this (?:creature|permanent|enchantment|artifact|land)) unless you (sacrifice|return|exile) (?:a|an|another) ([A-Za-z -]+?)(?: you control)?( to its owner'?s hand)?\.?$/i)) && (m[1].toLowerCase() === 'return') === !!m[3]) {
+  if ((m = c.match(/^sacrifice (?:SELFNAME|it|this (?:creature|permanent|enchantment|artifact|land|aura)) unless you (sacrifice|return|exile) (?:a|an|another) ([A-Za-z -]+?)(?: you control)?( to its owner'?s hand)?\.?$/i)) && (m[1].toLowerCase() === 'return') === !!m[3]) {
     const untapped = /\buntapped\b/i.test(m[2]);
     requirements.push({ kind: 'b49-sac-or-self', bind: 'sacOrSelf', filter: m[2].replace(/\buntapped\b/i, '').trim().toLowerCase(), untapped, verb: m[1].toLowerCase() });
     effects.push({ kind: 'sac-or-self', bind: 'sacOrSelf', verb: m[1].toLowerCase() });

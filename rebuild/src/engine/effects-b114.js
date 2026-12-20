@@ -75,7 +75,9 @@ function qty(m, base) {
   return null;
 }
 const cmp = (v, q) => q.op === 'ge' ? v >= q.n : q.op === 'le' ? v <= q.n : v === q.n;
-const pluralFix = s => String(s).replace(/\bcreatures\b/gi, 'creature').replace(/\bpermanents\b/gi, 'permanent').replace(/\blands\b/gi, 'land').replace(/\bartifacts\b/gi, 'artifact').replace(/\benchantments\b/gi, 'enchantment').replace(/\b([A-Z][a-z]+)s\b/g, '$1');
+// batch 38 review: a card name after "named" keeps its letters ("creature named Keeper of Kookus" lost its s).
+const pluralFix = s => { const i = String(s).search(/ named /); return i < 0 ? pluralFixHead(s) : pluralFixHead(String(s).slice(0, i)) + String(s).slice(i); };
+const pluralFixHead = s => String(s).replace(/\bcreatures\b/gi, 'creature').replace(/\bpermanents\b/gi, 'permanent').replace(/\blands\b/gi, 'land').replace(/\bartifacts\b/gi, 'artifact').replace(/\benchantments\b/gi, 'enchantment').replace(/\b([A-Z][a-z]+)s\b/g, '$1');
 
 // ---- the event log of the effect being resolved ----
 const logOf = bindings => (bindings && bindings.__log) || [];
@@ -627,7 +629,7 @@ export function applyPermitB114(game, controllerId, effect, bindings, notes) {
       game.flow = game.flow || {}; game.flow.freeCastQueue = game.flow.freeCastQueue || [];
       game.flow.freeCastQueue.push({ playerId: controllerId, instanceId: id });
     } else {
-      h.card.playPermission = { playerId: controllerId, until: effect.until, grantedTurn: game.turnNumber, castOnly: !!effect.castOnly, free: !!effect.free, anyMana: !!effect.anyMana };
+      h.card.playPermission = { playerId: controllerId, until: effect.until, grantedTurn: game.turnNumber, castOnly: !!effect.castOnly, free: !!effect.free, anyMana: !!effect.anyMana, ...(effect.exileInstead ? { exileInstead: true } : {}) };   // b151A: exileInstead
       // Another player's card: kept with your exiled cards so you can cast it (it still belongs to its owner).
       if (h.player && h.player.playerId !== controllerId) {
         const at = h.player.deck.exile.indexOf(h.card);

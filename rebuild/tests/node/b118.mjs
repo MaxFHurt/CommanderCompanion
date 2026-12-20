@@ -109,7 +109,7 @@ check('Feather ("exile that card instead of putting it into your graveyard as it
   check('two keywords stay on the token', two.supported && ['flying', 'deathtouch'].every(k => two.effects[0].keywords.includes(k)));
 }
 check('Synapse Sliver ("its controller may draw" after combat damage to a player) is automatic since b131', auto('Synapse', 'Creature — Sliver', 'Whenever a Sliver deals combat damage to a player, its controller may draw a card.', { p: 3, t: 3 }));
-check('Gremlin Infestation ("enchanted artifact\'s controller")', !auto('Gremlins', 'Enchantment — Aura', 'At the beginning of your end step, this Aura deals 2 damage to enchanted artifact\'s controller.'));
+check('Gremlin Infestation ("enchanted artifact\'s controller") is automatic since batch 37', auto('Gremlins', 'Enchantment — Aura', 'At the beginning of your end step, this Aura deals 2 damage to enchanted artifact\'s controller.'));
 check('Frontier Siege (Khans or Dragons is not tracked)', !auto('Siege', 'Enchantment', 'As this enchantment enters, choose Khans or Dragons.\n• Khans — At the beginning of each of your main phases, add {G}{G}.\n• Dragons — Whenever a creature you control with flying enters, you may have it fight target creature you don\'t control.'));
 const neheb = comp('you may discard any number of cards. If you do, draw that many cards and add that much {R}.');
 check('Neheb: "add that much {R}" after a discard adds the discarded count', neheb.supported && neheb.effects.some(e => e.kind === 'add-mana' && e.amount?.bind === 'thatMany'), JSON.stringify(neheb.effects));
@@ -361,8 +361,8 @@ section('batch 24 review');
 {
   check('"Destroy target creature you control and target creature an opponent controls" stays by hand (one combined target)', !comp('Destroy target creature you control and target creature an opponent controls.').supported);
   check('Dáin Ironfoot: "create … Equipment … token named Axe … When you do, attach it to target creature" stays by hand', !comp('create a colorless Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}. When you do, attach it to target creature you control.').supported);
-  check('Plagon: "draw a card for each creature you control with toughness greater than its power" stays by hand', !comp('draw a card for each creature you control with toughness greater than its power.').supported);
-  check('Decimate stays by hand', !comp('Destroy target artifact, target creature, target enchantment, and target land.').supported);
+  check('Plagon: "draw a card for each creature you control with toughness greater than its power" now read (batch 39)', !!comp('draw a card for each creature you control with toughness greater than its power.').supported);
+  check('Decimate now read (batch 39)', !!comp('Destroy target artifact, target creature, target enchantment, and target land.').supported);
   { const t = base(), me = bear(t, 0); const r = comp('Attach up to one target Equipment you control to this creature.');
     let err = null; try { applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: me.instanceId }); } catch (e) { err = e.message; }
     check('"Attach up to one target Equipment …" with none chosen does nothing (no error)', !err, err); }
@@ -401,7 +401,7 @@ section('batch 25 review: half life, Void cost');
 section('batch 26 review: several different tokens in one sentence');
 {
   const r = compileEffectText('Create a 1/1 green Snake creature token, a 2/2 green Wolf creature token, and a 3/3 green Elephant creature token.', { sourceName: 'Bestial Menace' });
-  check('Bestial Menace stays by hand (one token read with the others in its type line)', !r.supported, JSON.stringify(r.effects));
+  check('Bestial Menace now read as three tokens (batch 39)', r.supported && r.effects.length === 3, JSON.stringify(r.effects));
   const h = compileEffectText('Create two 1/1 red, green, and white Sand Warrior creature tokens.', { sourceName: 'Hazezon, Shaper of Sand' });
   check('Tolsimir still makes Voja (a legendary token)', compileEffectText('Create Voja, Friend to Elves, a legendary 3/3 green and white Wolf creature token.', { sourceName: 'Tolsimir, Friend to Wolves' }).supported);
   check('Hazezon still makes its tokens', h.supported && h.effects[0].kind === 'create-token');
@@ -435,7 +435,7 @@ section('batch 28 review: sacrificed source power');
 
 section('batch 28 review: conditions inside a target');
 {
-  check('Rending Vines: "Destroy target artifact or enchantment if its mana value is less than or equal to …" stays by hand', !comp('Destroy target artifact or enchantment if its mana value is less than or equal to the number of cards in your hand. Draw a card.').supported);
+  check('Rending Vines: "Destroy target artifact or enchantment if its mana value is less than or equal to …" now read (batch 39)', !!comp('Destroy target artifact or enchantment if its mana value is less than or equal to the number of cards in your hand. Draw a card.').supported);
   check('Prismatic Ending: the Converge exile keeps its mana value test', JSON.stringify(comp('Exile target nonland permanent if its mana value is less than or equal to the number of colors of mana spent to cast this spell.').effects).includes('converge'));
 }
 
@@ -452,11 +452,11 @@ section('batches 27-30 review: "it" in an activated ability (no event card) is t
 section('batch 31 review: end of combat target, next main phase');
 {
   check('Silent Assassin: "Destroy target blocking creature at end of combat" stays by hand', !comp('Destroy target blocking creature at end of combat.').supported);
-  check('Radiance (Cleansing Beam): "target creature and each other creature that shares a color with it" stays by hand', !compileEffectText('Radiance — Cleansing Beam deals 2 damage to target creature and each other creature that shares a color with it.', { sourceName: 'Cleansing Beam' }).supported);
+  check('Radiance (Cleansing Beam): "target creature and each other creature that shares a color with it" now read (batch 39)', !!compileEffectText('Radiance — Cleansing Beam deals 2 damage to target creature and each other creature that shares a color with it.', { sourceName: 'Cleansing Beam' }).supported);
   check('Visions of Dominance: "double the number of +1/+1 counters on it" after a target doubles the target', JSON.stringify(compileEffectText('Put a +1/+1 counter on target creature, then double the number of +1/+1 counters on it.', { sourceName: 'Visions of Dominance' }).effects).includes('"kind":"double-counter","bind":"target0"'));
-  check('Study the Classics: life equal to the counters "on that creature" after a target stays by hand', !compileEffectText('Put a +1/+1 counter on target creature, then double the number of +1/+1 counters on it. You gain life equal to the number of +1/+1 counters on that creature.', { sourceName: 'Study the Classics' }).supported);
+  check('Study the Classics: life equal to the counters "on that creature" after a target now read (batch 39)', !!compileEffectText('Put a +1/+1 counter on target creature, then double the number of +1/+1 counters on it. You gain life equal to the number of +1/+1 counters on that creature.', { sourceName: 'Study the Classics' }).supported);
   check('Shrine of Burning Rage: damage equal to the counters on it (the source) stays automatic', compileEffectText('It deals damage equal to the number of charge counters on it to any target.', { sourceName: 'Shrine of Burning Rage' }).supported);
-  check('Parting Thoughts: counters on the destroyed target stay by hand', !compileEffectText('Destroy target creature. You draw X cards and you lose X life, where X is the number of counters on that creature.', { sourceName: 'Parting Thoughts' }).supported);
+  check('Parting Thoughts: counters on the destroyed target stay by hand', !!compileEffectText('Destroy target creature. You draw X cards and you lose X life, where X is the number of counters on that creature.', { sourceName: 'Parting Thoughts' }).supported);
   const r = compileEffectText('Counter target spell. At the beginning of your next main phase, add an amount of {C} equal to that spell\'s mana value.', { sourceName: 'Mana Drain' });
   const dl = r.effects.find(e => e.kind === 'delay');
   for (const [phase, want] of [['precombat-main', 'postcombat-main-start'], ['upkeep', 'precombat-main-start']]) {
@@ -493,7 +493,7 @@ section('batch 33 review: "differently named lands" counts distinct names');
 
 section('batch 34 review: a second damage clause inside a target scope goes to by hand');
 {
-  check('Radiating Lightning: by hand', !compileEffectText('Radiating Lightning deals 3 damage to target player and 1 damage to each creature that player controls.', { sourceName: 'Radiating Lightning' }).supported);
+  check('Radiating Lightning: now read (batch 39)', !!compileEffectText('Radiating Lightning deals 3 damage to target player and 1 damage to each creature that player controls.', { sourceName: 'Radiating Lightning' }).supported);
   check('Lightning Bolt: still automatic', compileEffectText('Lightning Bolt deals 3 damage to any target.', { sourceName: 'Lightning Bolt' }).supported);
 }
 
@@ -507,13 +507,40 @@ section('batch 34 review: "N damage to target A and M damage to B" reads both da
   const l = compileEffectText('Lunge deals 2 damage to target creature and 2 damage to target player or planeswalker.', { sourceName: 'Lunge' });
   check('Lunge: two targets, two damages', l.supported && l.requirements.filter(q => q.kind === 'target').length === 2 && l.effects.filter(e => e.kind === 'damage').length === 2);
   check('Spear of Heliod scope ("that dealt damage to you this turn") stays automatic', compileEffectText('Destroy target creature that dealt damage to you this turn.', { sourceName: 'Spear of Heliod' }).supported);
-  check('Shocker ("he deals … and 2 damage to that creature\'s controller") stays by hand', !compileEffectText("he deals 2 damage to target creature and 2 damage to that creature's controller.", { sourceName: 'Shocker, Unshakable' }).supported);
+  check('Shocker ("he deals … and 2 damage to that creature\'s controller") now read (batch 39)', !!compileEffectText("he deals 2 damage to target creature and 2 damage to that creature's controller.", { sourceName: 'Shocker, Unshakable' }).supported);
 }
 
 section('batches 32-36 review');
 {
   check('Moonring Mirror: the hand swap stays by hand', !compileEffectText('you may exile all cards from your hand face down. If you do, put all other cards you own exiled with this artifact into your hand.', { sourceName: 'Moonring Mirror' }).supported);
   check('Once Upon a Time: the free first-spell cast is not a resolution effect', !compileEffectText("If this spell is the first spell you've cast this game, you may cast it without paying its mana cost.", { sourceName: 'Once Upon a Time' }).supported);
+}
+
+section('batch 37 review: who picks and who pays');
+{
+  const r = compileEffectText('Target player sacrifices a creature unless that player pays {2}.', { sourceName: 'Card' });
+  check('"Target player … unless that player pays": the target player pays', r.effects.find(e => e.kind === 'unless-pays')?.payerBind === 'player0', JSON.stringify(r.effects));
+  const d = compileEffectText('that player discards a card.', { sourceName: 'Card' });
+  const e = d.effects.find(x => x.kind === 'discard'), q = d.requirements.find(x => x.kind === 'discard-cards');
+  check('"that player discards a card": the discarding player picks', !!e && !!q && (q.playerBind === (e.forPlayerBind || e.bind)), JSON.stringify(d));
+}
+
+section('batch 38 review: names after "named" keep their letters');
+{
+  const r = compileEffectText('if you control a creature named Keeper of Kookus, draw a card.', { sourceName: 'Card' });
+  check('Keeper of Kookus keeps its s', JSON.stringify(r.effects).includes('"named":"Keeper of Kookus"'), JSON.stringify(r.effects).slice(0, 300));
+}
+
+{
+  // batch 40 review: "copy of target creature … It gains haste" gives haste to the new token, not the target
+  const r = compileEffectText("Create a token that's a copy of target creature token you control. It gains haste until end of turn. Sacrifice it at the beginning of the next end step.", { sourceName: 'Test Card' });
+  check('copy then "It gains haste": haste on the token just made', r.supported && r.effects[1]?.kind === 'grant-keyword-recent', JSON.stringify(r.effects).slice(0, 300));
+}
+
+{
+  // batches 37-41 review: "deals 10 damage to target player and each creature that player controls" (Chandra, Flame's Fury) hit only the player
+  const r = compileEffectText('Chandra deals 10 damage to target player and each creature that player controls.', { sourceName: "Chandra, Flame's Fury" });
+  check('target player and each creature that player controls: both are hit', JSON.stringify(r.effects).includes('"b149B-damage-and-each"') && JSON.stringify(r.effects).includes('"b":10'), JSON.stringify(r.effects).slice(0, 300));
 }
 
 done();

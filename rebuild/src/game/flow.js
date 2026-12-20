@@ -148,10 +148,13 @@ function untapStep(game) {
     if (!c.tapped) continue;
     if (/doesn['’]t untap during your untap step/i.test(defOf(game, c)?.oracleText || '')) continue;
     if ((c.temporaryEffects || []).some(e => e?.kind === 'combat-restriction' && e?.restriction === 'no-untap')) continue;
+    // b148A: Cocoon: "Enchanted creature doesn't untap during your untap step if this Aura has a pupa counter on it."
+    if (c.attachments?.length && game.players.some(q => (q.deck.battlefield || []).some(a => a.attachedTo === c.instanceId && (() => { const m = /Enchanted creature doesn['’]t untap during your untap step if this Aura has an? ([a-z]+) counter on it/i.exec(defOf(game, a)?.oracleText || ''); return !!m && Number(a.counters?.[m[1].toLowerCase()] || 0) > 0; })()))) continue;
     // "Lands you control don't untap during your next untap step" (Bontu's Last Reckoning): this is that step.
     if ((p.skipNextUntap || []).some(f => f === 'permanent' || new RegExp(`\\b${f}\\b`, 'i').test(defOf(game, c)?.typeLine || ''))) continue;
     // "… doesn't untap during its controller's next untap step": this is that step; it stays tapped once.
-    if ((c.temporaryEffects || []).some(e => e?.kind === 'skip-next-untap')) { c.temporaryEffects = c.temporaryEffects.filter(e => e?.kind !== 'skip-next-untap'); continue; }
+    // b147B: Telekinesis "next two untap steps" is one effect with steps: 2; every such effect counts this step once.
+    if ((c.temporaryEffects || []).some(e => e?.kind === 'skip-next-untap')) { c.temporaryEffects = c.temporaryEffects.flatMap(e => (e?.kind !== 'skip-next-untap' ? [e] : Number(e.steps || 1) > 1 ? [{ ...e, steps: Number(e.steps) - 1 }] : [])); continue; }
     // "… doesn't untap during its controller's untap step for as long as ~ remains tapped / you control ~" (build 110): the lock ends with its condition.
     if ((c.temporaryEffects || []).some(e => e?.kind === 'no-untap-while')) {
       const live = c.temporaryEffects.filter(e => e?.kind !== 'no-untap-while' || noUntapHolds(game, e));
