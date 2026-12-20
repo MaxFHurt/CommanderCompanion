@@ -76,6 +76,7 @@ export function wholeB149B(text, compileFn, sourceName = 'This card') {
   // --- Radiating Lightning / Chandra's Fury
   if ((m = sl.match(new RegExp(`^${SELF} deals (\\d+) damage to target player( or planeswalker)? and (?:(\\d+) damage to )?each creature that (?:player|player or that planeswalker's controller) controls\\.?$`, 'i')))) {
     if (!!m[2] !== /planeswalker's controller/.test(sl)) return null;
+    if (!m[3] && m[2]) return null;   // "… target player or planeswalker and each creature …" (one amount) stays with b127C-burn-all
     const r = compileFn(`This spell deals ${m[1]} damage to target player${m[2] || ''}.`, { sourceName });
     const d = r?.effects?.[0];
     if (!ok(r) || r.effects.length !== 1 || d.kind !== 'damage' || r.requirements.length !== 1 || r.requirements[0].bind !== d.bind) return null;

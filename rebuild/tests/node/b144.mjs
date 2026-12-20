@@ -198,7 +198,7 @@ section('base power and toughness with keywords, additional counters, "also"');
   check('the creature is 4/4 with flying and hexproof until end of turn', effectivePower(bear, d, t.game) === 4 && effectiveToughness(bear, d, t.game) === 4 && cardHasKeyword(bear, d, 'flying') && cardHasKeyword(bear, d, 'hexproof'), `${effectivePower(bear, d, t.game)}/${effectiveToughness(bear, d, t.game)}`);
   const r2 = comp('Until end of turn, that creature has base power and toughness 4/4 and gains indestructible.');
   check('"that creature" reading is supported with one binding', r2.supported && new Set(r2.effects.map(e => e.bind)).size === 1, JSON.stringify(r2.effects));
-  check('"gains all creature types" or a quoted ability stays by hand', !comp('Until end of turn, that creature has base power and toughness 4/4 and gains all creature types.').supported);
+  check('"gains all creature types" is now read (batch 39, b149A)', !!comp('Until end of turn, that creature has base power and toughness 4/4 and gains all creature types.').supported);
   const t2 = base(), big = creature(t2, 0, 'Big', 'Creature — Giant', 6, 6), vic = creature(t2, 0, 'Ally', 'Creature — Bear', 1, 1);
   const r3 = comp('Untap another target creature you control. Until end of turn, that creature has base power and toughness 4/4 and gains indestructible.');
   check('Taranika text as a whole compiles, both effects on the one target', r3.supported && new Set(r3.effects.map(e => e.bind)).size === 1 && r3.effects.length === 3, JSON.stringify(r3.effects));
