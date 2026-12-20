@@ -376,4 +376,34 @@ section('Bre of Clan Stoutarm: exile until a nonland card; cast it free if its m
   { const { t } = setup(0, 1); const x = trigger(t, ev(t), {});
     check('no life gained this turn: nothing is exiled and nothing is asked', x.asked.length === 0 && !inExile(t, 'Spell Y') && !inExile(t, 'Plains X'), JSON.stringify([x.asked.length, t.P(0).deck.exile.length])); }
 }
+section('Vraska the Unseen: until my next turn, a creature that deals combat damage to her is destroyed');
+{
+  const NAME = 'Vraska the Unseen';
+  const r = comp('Until your next turn, whenever a creature deals combat damage to Vraska the Unseen, destroy that creature.', NAME);
+  check('reads', r.supported && r.effects.length === 1 && r.effects[0].kind === 'b153C-pw-guard', JSON.stringify(r));
+  check('damage to another permanent stays by hand', !comp('Until your next turn, whenever a creature deals combat damage to target player, destroy that creature.', NAME).supported);
+  const setup = () => {
+    const t = base();
+    const v = mk(t, 0, 'battlefield', SC(NAME, 'Legendary Planeswalker — Vraska', '', {})); v.counters = { loyalty: 6 };
+    const other = mk(t, 0, 'battlefield', SC('Other Walker', 'Legendary Planeswalker — Jace', '', {})); other.counters = { loyalty: 4 };
+    const a = mk(t, 1, 'battlefield', SC('Attacker A', 'Creature — Ogre', '', { p: 3, t: 3 })), b = mk(t, 1, 'battlefield', SC('Attacker B', 'Creature — Ogre', '', { p: 2, t: 2 }));
+    applyEffects(t.game, PID(t, 0), r.effects, { sourceId: v.instanceId, onEvent: ON(t) });
+    return { t, v, other, a, b };
+  };
+  const hit = (t, atk, target, amount = 3) => trigger(t, { type: 'combat-damage-creature', sourceId: atk.instanceId, definitionId: atk.definitionId, controllerId: PID(t, 1), targetId: target.instanceId, amount, targetControllerId: PID(t, 0) });
+  { const { t, v, a } = setup(); const x = hit(t, a, v);
+    check('a creature that damages Vraska is destroyed', x.tr && gy(t, 1).includes('Attacker A') && !bf(t, 1).includes('Attacker A'), `${bf(t, 1)} / ${gy(t, 1)}`); }
+  { const { t, v, a, b } = setup(); hit(t, a, v); hit(t, b, v);
+    check('it lasts: a second creature is destroyed too', gy(t, 1).includes('Attacker B'), `${gy(t, 1)}`); }
+  { const { t, other, a } = setup(); const x = hit(t, a, other);
+    check('damage to a different planeswalker does nothing', !x.tr && bf(t, 1).includes('Attacker A')); }
+  { const { t, v, a } = setup(); const x = hit(t, a, v, 0);
+    check('no damage dealt (0): nothing', !x.tr && bf(t, 1).includes('Attacker A')); }
+  { const { t, v, a } = setup(); t.game.turnNumber += 1; t.game.activePlayerId = PID(t, 1); const x1 = hit(t, a, v);
+    check("on an opponent's next turn it still works (it is not my turn yet)", x1.tr && gy(t, 1).includes('Attacker A')); }
+  { const { t, v, a, b } = setup(); t.game.turnNumber += 2; t.game.activePlayerId = PID(t, 0);
+    const none = trigger(t, { type: 'upkeep', playerId: PID(t, 0), controllerId: PID(t, 0) });
+    const x = hit(t, b, v);
+    check('once MY next turn has begun it is over', !x.tr && bf(t, 1).includes('Attacker B') && (t.game.delayedTriggers || []).length === 0, `${bf(t, 1)} ${(t.game.delayedTriggers || []).length}`); }
+}
 done();

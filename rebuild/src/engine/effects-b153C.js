@@ -5,6 +5,7 @@
 //    attacking, where X is <this creature>'s power." (the power is read as the ability resolves; the card drawn first may be picked)
 //  - Strefan, Maurer Progenitor: "You may sacrifice two Blood tokens. If you do, you may put a Vampire card from your hand onto the battlefield tapped and
 //    attacking. It gains indestructible until end of turn." ("It" is the card that entered, never the attacker that triggered this)
+//  - Vraska the Unseen: "Until your next turn, whenever a creature deals combat damage to Vraska the Unseen, destroy that creature." (a delayed watcher, ends when my next turn begins)
 //  - Bre of Clan Stoutarm: "Exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost if the spell's
 //    mana value is less than or equal to the amount of life you gained this turn. Otherwise, put it into your hand." (declining to cast it leaves it in exile)
 //  - Widespread Brutality: "Amass Zombies 2, then the Army you amassed deals damage equal to its power to each non-Army creature."
@@ -61,6 +62,9 @@ export function wholeB153C(text, compileFn, sourceName = 'This card') {
     if (!ok(cond) || cond.requirements.length || cond.effects.length !== 2 || cond.effects[0].kind !== 'condition' || cond.effects[1].kind !== 'draw') return null;
     return done([tap.effects[0], { ...cond.effects[0], skip: 1 }, { kind: 'b121A-skip-untap', bind: tap.effects[0].bind }], tap.requirements);
   }
+  // Vraska the Unseen: "Until your next turn, whenever a creature deals combat damage to Vraska the Unseen, destroy that creature."
+  if ((m = s.match(/^until your next turn, whenever a creature deals combat damage to (this planeswalker|.+?), destroy that creature\.?$/i)) && (/^this planeswalker$/i.test(m[1]) || isSelf(m[1], sourceName)))
+    return done([{ kind: 'b153C-pw-guard' }]);
   // Bre of Clan Stoutarm: exile until a nonland card; cast it free if its mana value <= the life gained this turn; otherwise (too big) it goes to hand.
   if (compileFn && (m = s.match(/^(?:if you gained life this turn, )?exile cards from the top of your library until you exile a nonland card\. you may cast that card without paying its mana cost if the spell's mana value is less than or equal to the amount of life you gained this turn\. otherwise, put it into your hand\.?$/i))) {
     const cond = /^if you gained/i.test(s) ? compileFn('If you gained life this turn, draw a card.', { sourceName }) : null;
@@ -93,6 +97,16 @@ export function wholeB153C(text, compileFn, sourceName = 'This card') {
   return null;
 }
 
+/** triggers.js dueDelayedTriggers: null when `d` is not one of these; otherwise whether it is due now and whether it stays. */
+export function dueB153C(game, d, event) {
+  const w = d?.when?.b153C;
+  if (!w) return null;
+  // "Until your next turn": it ends as soon as the controller's next turn has begun (any event during it is later than its start).
+  if (Number(game.turnNumber || 0) > Number(w.startTurn || 0) && game.activePlayerId === d.controllerId) return { due: false, keep: false };
+  const hit = event?.type === 'combat-damage-creature' && !!w.selfId && event.targetId === w.selfId && Number(event.amount || 0) > 0;
+  return { due: hit, keep: true };
+}
+
 /** Apply. Returns true when it handled the effect. */
 export function applyB153C(game, controllerId, effect, bindings, notes, emit, applyFx) {
   const k = effect.kind;
@@ -116,6 +130,13 @@ export function applyB153C(game, controllerId, effect, bindings, notes, emit, ap
     bindings.lastMoved = [obj.card.instanceId];
     notes.push(`${obj.label || d?.name || 'The spell'} is countered and enters the battlefield under ${me?.displayName || 'your'} control.`);
     emit({ type: 'spell-countered', sourceId: obj.card.instanceId, definitionId: obj.card.definitionId, controllerId: obj.controllerId, byControllerId: controllerId });
+    return true;
+  }
+  if (k === 'b153C-pw-guard') {
+    // A watcher that lasts until the controller's next turn; each creature that deals combat damage to this planeswalker is destroyed.
+    const src = locateCardInGame(game, bindings.sourceId)?.card || null;
+    game.delayedTriggers = [...(game.delayedTriggers || []), { id: `delayed:${Date.now()}:${Math.random()}`, controllerId, ownerId: controllerId, when: { event: 'combat-damage-creature', afterTurn: Number(game.turnNumber || 0) - 1, b153C: { selfId: bindings.sourceId, startTurn: Number(game.turnNumber || 0) } }, effects: [{ kind: 'destroy', bind: 'eventCard' }], requirements: [], sourceId: bindings.sourceId || null, sourceDefinitionId: src?.definitionId || null, sourceName: (src && definitionFor(game, src)?.name) || 'Delayed effect' }];
+    notes.push('Until your next turn, any creature that deals combat damage to it is destroyed.');
     return true;
   }
   if (k === 'b153C-army-damage') {
