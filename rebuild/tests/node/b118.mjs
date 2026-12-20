@@ -561,4 +561,10 @@ section('batch 38 review: names after "named" keep their letters');
   check('plain "target creature card" still offers every creature card', all.length === 3, JSON.stringify(all));
 }
 
+{
+  // batch 44 review: "unless you pay {E}{E}" is an energy payment
+  const r = comp('Sacrifice this creature unless you pay {E}{E}.');
+  check('"unless you pay {E}{E}": energy 2, no mana cost', r.effects.some(e => e.kind === 'may-pay' && e.energy === 2 && !e.cost), JSON.stringify(r.effects));
+}
+
 done();

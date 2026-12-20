@@ -4211,6 +4211,10 @@ export function compileEffectText(text, opts = {}) {
       if (ci >= 0) hit = { ...hit, effects: fx.map((e, i) => (i > ci && e.kind === 'delay' && (e.effects || []).some(x => x.kind === 'sacrifice' && x.bind === 'sourceId'))
         ? { ...e, effects: e.effects.map(x => x.kind === 'sacrifice' && x.bind === 'sourceId' ? { kind: 'sacrifice-ids', fromBind: '__recent' } : x) } : e) };
     }
+    // batch 44 review: "sacrifice / tap this creature unless you pay {E}{E}" (Lathnu Hellion, Electrozoa, Static Prison) read {E} as a mana
+    // cost nobody can pay, so the permanent was always sacrificed: the energy is the payment.
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.effects || []).some(e => e.kind === 'may-pay' && /^(?:\{E\})+$/i.test(String(e.cost || '')) && !e.energy))
+      hit = { ...hit, effects: hit.effects.map(e => e.kind === 'may-pay' && /^(?:\{E\})+$/i.test(String(e.cost || '')) && !e.energy ? { ...e, cost: '', energy: (String(e.cost).match(/\{E\}/gi) || []).length } : e) };
     // batch 37 review: (1) "that player discards a card" in a trigger asked the CONTROLLER to pick from their own hand while the discard
     // happened for the event player (the pick was not in their hand): the pick now belongs to the discarding player. (2) "Target player …
     // unless that player pays {N}" bound the payer to eventPlayer, which a spell has none of, so nobody was asked: the payer is the target player.
