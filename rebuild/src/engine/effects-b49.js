@@ -37,11 +37,11 @@ export function compileB49Clause(c, ctx) {
     return true;
   }
   // Consumed by Greed: "Target opponent sacrifices a creature with the greatest power among creatures they control."
-  if ((m = c.match(/^(Target opponent|Target player|Each opponent) sacrifices an? (creature or planeswalker|creature|[a-z]+ creature) with the greatest (power|toughness|mana value) among (?:creatures and planeswalkers|creatures|[a-z]+ creatures) (?:they control|that player controls)\.?$/i))) {   // Soul Shatter, Crackling Doom (build 77)
+  if ((m = c.match(/^(Target opponent|Target player|Each opponent|Defending player) sacrifices an? (creature or planeswalker|creature|[a-z]+ creature) with the (greatest|least) (power|toughness|mana value) among (?:creatures and planeswalkers|creatures|[a-z]+ creatures) (?:they control|that player controls)\.?$/i))) {   // Soul Shatter, Crackling Doom (build 77)
     const each = /^each/i.test(m[1]);
-    const pb = each ? null : H.playerRequirement(requirements, /opponent/i.test(m[1]) ? 'opponent' : 'player', m[1]);
+    const pb = each ? null : /^defending/i.test(m[1]) ? 'defendingPlayer' : H.playerRequirement(requirements, /opponent/i.test(m[1]) ? 'opponent' : 'player', m[1]);   // b153C: Defending player, "least"
     const bind = `greatest${requirements.length}`;
-    requirements.push({ kind: 'b49-greatest', bind, playerBind: pb, each, filter: m[2].toLowerCase(), stat: m[3].toLowerCase(), label: `${m[2]} with the greatest ${m[3]}` });
+    requirements.push({ kind: 'b49-greatest', bind, playerBind: pb, each, filter: m[2].toLowerCase(), stat: m[4].toLowerCase(), least: /^least/i.test(m[3]), label: `${m[2]} with the ${m[3]} ${m[4]}` });
     effects.push({ kind: 'sacrifice-chosen', bind });
     return true;
   }
@@ -686,6 +686,7 @@ export function applyB49(game, controllerId, effect, bindings, notes) {
       // The copy can't copy itself again: its "cast from a graveyard" check fails (it wasn't cast).
       copy.fromZone = null;
       game.stack.push(copy);
+      if (copy.card) H.emit(bindings, { type: 'spell-copied', sourceId: copy.card.instanceId, definitionId: copy.card.definitionId, controllerId, typeLine: definitionFor(game, obj.card)?.typeLine || '' });   // b153C: "Whenever you copy a spell"
       notes.push(`${controller.displayName} copies ${obj.label || 'the spell'}.`);
       return true;
     }
@@ -1165,8 +1166,8 @@ export function gatherB49(game, ctx, req, bindings, ask, key, title, base, util)
     for (const p of who) {
       const rows = (p.deck.battlefield || []).filter(c => cardFitsWords(util.defOf(game, c), req.filter));
       if (!rows.length) continue;
-      const top = Math.max(...rows.map(stat)), tied = rows.filter(c => stat(c) === top);
-      picked.push(tied.length === 1 ? tied[0].instanceId : ask(`${key}:${p.playerId}`, () => ({ ...base, playerId: p.playerId, cancellable: false, kind: 'choose-one', title, prompt: `Sacrifice a ${req.filter} with the greatest ${req.stat} (${top}).`, options: tied.map(c => util.cardOption(game, c, p)) })));
+      const top = (req.least ? Math.min : Math.max)(...rows.map(stat)), tied = rows.filter(c => stat(c) === top);
+      picked.push(tied.length === 1 ? tied[0].instanceId : ask(`${key}:${p.playerId}`, () => ({ ...base, playerId: p.playerId, cancellable: false, kind: 'choose-one', title, prompt: `Sacrifice a ${req.filter} with the ${req.least ? 'least' : 'greatest'} ${req.stat} (${top}).`, options: tied.map(c => util.cardOption(game, c, p)) })));
     }
     bindings[req.bind] = picked;
     return true;

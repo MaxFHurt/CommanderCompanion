@@ -256,7 +256,7 @@ export function applyB128B(game, controllerId, effect, bindings, notes, emit, fx
       if (effect.rider?.kind === 'pump') { const out = fx([{ kind: 'pump', bind: effect.rider.bind, power: mv * effect.rider.power, toughness: mv * effect.rider.toughness, expires: 'cleanup' }]); if (Array.isArray(out)) notes.push(...out); }
       const keep = effect.hit === 'all-hand' ? revealed : ['hand', 'battlefield-tapped', 'battlefield'].includes(effect.hit) ? matches : [];
       const rest = effect.rest === 'graveyard-all' ? [] : revealed.filter(c => !keep.includes(c));
-      if (effect.hit === 'battlefield') for (const c of matches) moveCard(game, c.instanceId, 'battlefield', { controllerId: subject.playerId, onEvent: emit });
+      if (effect.hit === 'battlefield') for (const c of matches) moveCard(game, c.instanceId, 'battlefield', { controllerId: effect.hitControl === 'you' ? controllerId : subject.playerId, onEvent: emit });   // b153C: hitControl 'you' (Curse of Unbinding)
       else if (effect.hit === 'battlefield-tapped') for (const c of matches) moveCard(game, c.instanceId, 'battlefield', { controllerId: subject.playerId, tapped: true, onEvent: emit });
       else for (const c of keep) moveCard(game, c.instanceId, 'hand', { onEvent: emit });
       if (effect.rest === 'graveyard-all') for (const c of revealed) moveCard(game, c.instanceId, 'graveyard', { onEvent: emit });
