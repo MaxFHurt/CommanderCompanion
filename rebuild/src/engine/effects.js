@@ -96,7 +96,7 @@ import { wholeB155B, applyB155B } from './effects-b155B.js';   // b155B
 import { wholeB154C, applyB154C, conditionHoldsB154C } from './effects-b154C.js';   // b154C
 import { rewriteB155A, wholeB155A, applyB155A, amountB155A, conditionHoldsB155A } from './effects-b155A.js';   // b155A
 import { wholeB155C, applyB155C } from './effects-b155C.js';   // b155C
-import { wholeB156B, applyB156B } from './effects-b156B.js';   // b156B
+import { wholeB156B, applyB156B, amountB156B } from './effects-b156B.js';   // b156B
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
 import { wholeB142A, applyB142A, rewriteB142A, parseConditionB142A, conditionHoldsB142A, amountB142A } from './effects-b142A.js';   // b142A
@@ -537,6 +537,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b152C-')) return amountB152C(game, controllerId, amount);   // b152C
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b153B-')) return amountB153B(game, controllerId, amount, bindings);   // b153B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b155A-')) return amountB155A(game, controllerId, amount, bindings);   // b155A
+  if (typeof amount.kind === 'string' && amount.kind.startsWith('b156B-')) return amountB156B(game, controllerId, amount);   // b156B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b148C-')) return amountB148C(game, controllerId, amount, bindings);   // b148C
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b150C-')) return amountB150C(game, controllerId, amount, bindings);   // b150C
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b149B-')) return amountB149B(game, controllerId, amount, bindings);   // b149B

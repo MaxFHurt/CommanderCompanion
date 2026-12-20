@@ -166,4 +166,57 @@ section('Retraced Image: reveal a card in hand, it enters if a permanent has its
   check('nothing chosen: nothing happens', true);
 }
 
+section('Bioshift: move any number of +1/+1 counters onto ANOTHER creature with the same controller');
+{
+  const B = 'Move any number of +1/+1 counters from target creature onto another target creature with the same controller.';
+  const r = comp(B, 'Bioshift'); check('compiles: number + two different targets', r.supported && r.requirements.length === 3 && r.requirements[2].excludeBind === 'target0', JSON.stringify(r.requirements));
+  const mkc = (t, i, n) => { const c = mk(t, i, 'battlefield', SC('Cub' + n, 'Creature — Bear', '', { p: 1, t: 1 })); return c; };
+  const t = base(); const a = mkc(t, 1, 'A'), b = mkc(t, 1, 'B'); a.counters = { '+1/+1': 4 };
+  run(t, B, { b156Bn: 3, target0: a.instanceId, target1: b.instanceId }, 'Bioshift');
+  check('3 of 4 counters move (even from an opponent\'s creature to its controller\'s other creature)', a.counters['+1/+1'] === 1 && b.counters['+1/+1'] === 3, JSON.stringify([a.counters, b.counters]));
+  const t2 = base(); const a2 = mkc(t2, 1, 'A'), b2 = mkc(t2, 1, 'B'); a2.counters = { '+1/+1': 2 };
+  run(t2, B, { b156Bn: 9, target0: a2.instanceId, target1: b2.instanceId }, 'Bioshift');
+  check('asking for more than there are moves them all', !(a2.counters || {})['+1/+1'] && b2.counters['+1/+1'] === 2);
+  const t3 = base(); const a3 = mkc(t3, 0, 'A'), b3 = mkc(t3, 1, 'B'); a3.counters = { '+1/+1': 2 };
+  run(t3, B, { b156Bn: 2, target0: a3.instanceId, target1: b3.instanceId }, 'Bioshift');
+  check('different controllers: nothing moves', a3.counters['+1/+1'] === 2 && !(b3.counters || {})['+1/+1']);
+  const t4 = base(); const a4 = mkc(t4, 0, 'A'); a4.counters = { '+1/+1': 2 };
+  run(t4, B, { b156Bn: 2, target0: a4.instanceId, target1: a4.instanceId }, 'Bioshift');
+  check('the same creature twice: nothing moves', a4.counters['+1/+1'] === 2);
+}
+
+section('Niv-Mizzet, Guildpact: X = different colour pairs among exactly-two-colour permanents');
+{
+  const N = 'It deals X damage to any target, target player draws X cards, and you gain X life, where X is the number of different color pairs among permanents you control that are exactly two colors.';
+  const r = comp(N, 'Niv-Mizzet, Guildpact'); check('compiles with two targets', r.supported && r.requirements.length === 2, JSON.stringify(r.unsupported));
+  const t = base();
+  const src = mk(t, 0, 'battlefield', SC('Niv-Mizzet, Guildpact', 'Legendary Creature — Dragon Avatar', '', { p: 6, t: 6, colors: ['W', 'U', 'B', 'R', 'G'] }));
+  mk(t, 0, 'battlefield', SC('UR 1', 'Creature — Wizard', '', { p: 1, t: 1, colors: ['U', 'R'] }));
+  mk(t, 0, 'battlefield', SC('RU 2', 'Creature — Wizard', '', { p: 1, t: 1, colors: ['R', 'U'] }));   // same pair, counted once
+  mk(t, 0, 'battlefield', SC('WB', 'Artifact Creature — Cleric', '', { p: 1, t: 1, colors: ['W', 'B'] }));
+  mk(t, 0, 'battlefield', SC('Mono', 'Creature — Elf', '', { p: 1, t: 1, colors: ['G'] }));
+  mk(t, 0, 'battlefield', SC('Tri', 'Creature — Elf', '', { p: 1, t: 1, colors: ['G', 'W', 'U'] }));
+  mk(t, 1, 'battlefield', SC('Opp GU', 'Creature — Elf', '', { p: 1, t: 1, colors: ['G', 'U'] }));   // not mine
+  const h0 = hand(t), life0 = t.P(0).life ?? t.P(0).counters?.life, oh0 = t.P(1).deck.hand.length, ol0 = t.P(1).life ?? t.P(1).counters?.life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: src.instanceId, eventCard: src.instanceId, target0: t.P(1).playerId, player0: t.P(0).playerId });
+  const life1 = t.P(0).life ?? t.P(0).counters?.life, ol1 = t.P(1).life ?? t.P(1).counters?.life;
+  check('two pairs (U/R and W/B): I draw 2', hand(t) === h0 + 2, `${h0} -> ${hand(t)}`);
+  check('I gain 2 life', life1 === life0 + 2, `${life0} -> ${life1}`);
+  check('the opponent takes 2', ol1 === ol0 - 2, `${ol0} -> ${ol1}`);
+}
+
+section('Petty Larceny: look at the top two of an opponent\'s library and exile them face down; play them with any mana');
+{
+  const P = "Look at the top two cards of target opponent's library and exile those cards face down. You may play those cards for as long as they remain exiled, and mana of any type can be spent to cast them. Create a Treasure token.";
+  const r = comp(P, 'Petty Larceny'); check('compiles', r.supported, JSON.stringify(r.unsupported));
+  const t = base(); top(t, 1, [SC('A', 'Sorcery'), SC('B', 'Sorcery'), SC('C', 'Sorcery')]);
+  const ids = t.P(1).deck.remainingLibrary.slice(0, 3).map(x => x.instanceId);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, impulsePlayer0: t.P(1).playerId });
+  const all = [...t.P(0).deck.exile, ...t.P(1).deck.exile];
+  const ex = ids.slice(0, 2).map(id => all.find(c => c.instanceId === id));
+  check('the top two are exiled, the third stays', ex.every(Boolean) && t.P(1).deck.remainingLibrary[0].instanceId === ids[2]);
+  check('both may be played by me with any mana', ex.every(c => c?.playPermission?.playerId === t.P(0).playerId && c.playPermission.anyMana), JSON.stringify(ex.map(c => c?.playPermission)));
+  check('a Treasure is made', bfNamed(t, 0, 'Treasure').length === 1);
+}
+
 done();

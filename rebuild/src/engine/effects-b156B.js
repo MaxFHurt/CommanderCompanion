@@ -5,6 +5,9 @@
 //  - Dimir Machinations: "Look at the top three cards of target player's library. Exile any number of those cards, then put the rest back in any order."
 //  - Tilonalli's Summoner: "you may pay {X}{R}. If you do, create X … tokens that are tapped and attacking. At the beginning of the next end step, exile those tokens unless you have the city's blessing."
 //  - Kurbis: "Prevent all damage that would be dealt this turn to another target creature with a +1/+1 counter on it."
+//  - Bioshift: "Move any number of +1/+1 counters from target creature onto another target creature with the same controller."
+//  - Niv-Mizzet, Guildpact: X damage / X cards / X life, X = the number of different colour pairs among your exactly-two-colour permanents
+//  - Petty Larceny: "Look at the top two cards of target opponent's library and exile those cards face down. You may play those cards …"
 //  - Retraced Image: "Reveal a card in your hand, then put that card onto the battlefield if it has the same name as a permanent."
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -75,6 +78,29 @@ export function wholeB156B(text, compileFn, sourceName = 'This card') {
     return done([e], [{ ...q, scope: 'target creature with a +1/+1 counter on it', label: 'target creature with a +1/+1 counter on it' }]);
   }
 
+  // --- Bioshift: any number of +1/+1 counters from one creature to ANOTHER (different) creature with the same controller
+  if (/^Move any number of \+1\/\+1 counters from target creature onto another target creature with the same controller\.?$/i.test(s))
+    return done([{ kind: 'b156B-move-counters', fromBind: 'target0', toBind: 'target1', numBind: 'b156Bn' }], [
+      { kind: 'number', bind: 'b156Bn', label: 'How many +1/+1 counters do you move? (0 = none)', min: 0, max: 99 },
+      { kind: 'target', bind: 'target0', scope: 'target creature', label: 'creature to take the counters from' },
+      { kind: 'target', bind: 'target1', scope: 'target creature', label: 'another creature with the same controller', excludeBind: 'target0' }]);
+
+  // --- Niv-Mizzet, Guildpact: one X for the damage, the cards and the life
+  if (/^(?:It|This creature) deals X damage to any target, target player draws X cards, and you gain X life, where X is the number of different color pairs among permanents you control that are exactly two colors\.?$/i.test(s)) {
+    const d = compileFn('It deals 2 damage to any target.', { sourceName }), w = compileFn('Target player draws two cards.', { sourceName }), g = compileFn('You gain 2 life.', { sourceName });
+    if (!ok(d) || !ok(w) || !ok(g) || d.effects.length !== 1 || w.effects.length !== 1 || g.effects.length !== 1 || d.effects[0].kind !== 'damage' || w.effects[0].kind !== 'draw' || g.effects[0].kind !== 'life') return null;
+    if (d.requirements.length !== 1 || w.requirements.length !== 1 || d.requirements[0].scope !== 'any target' || w.requirements[0].kind !== 'player') return null;
+    const X = { kind: 'b156B-color-pairs' };
+    return done([{ ...d.effects[0], amount: X }, { ...w.effects[0], amount: X }, { ...g.effects[0], amount: X }], [...d.requirements, ...w.requirements]);
+  }
+
+  // --- Petty Larceny: the top cards of an opponent's library are exiled face down and may be played with any mana
+  if ((m = s.match(/^Look at the top (\w+) cards of target opponent's library and exile those cards face down\. (You may play those cards for as long as they remain exiled, and mana of any type can be spent to cast them\.(?: Create a Treasure token\.)?)$/i)) && NUM[m[1].toLowerCase()]) {
+    const r = compileFn(`Exile the top ${m[1].toLowerCase()} cards of target opponent's library face down. ${m[2]}`, { sourceName });
+    if (!ok(r) || r.effects[0].kind !== 'impulse' || Number(r.effects[0].amount) !== NUM[m[1].toLowerCase()] || r.effects[1]?.kind !== 'b114-permit' || r.effects[1].one || !r.effects[1].anyMana) return null;
+    return done(r.effects, r.requirements);
+  }
+
   // --- Retraced Image: reveal a card in your hand; it enters if a permanent has its name
   if (/^Reveal a card in your hand, then put that card onto the battlefield if it has the same name as a permanent\.?$/i.test(s))
     return done([{ kind: 'b156B-retrace', bind: 'b156Bcard' }], [{ kind: 'hand-card', bind: 'b156Bcard', filter: '', label: 'a card in your hand to reveal' }]);
@@ -89,6 +115,7 @@ export function applyB156B(game, controllerId, effect, bindings, notes, emit, ap
   const k = effect.kind;
   if (typeof k !== 'string' || !k.startsWith('b156B-')) return false;
   const me = playerOf(game, controllerId);
+  const ctl = id => (game.players || []).find(p => (p.deck?.battlefield || []).some(c => c.instanceId === id))?.playerId || null;
 
   // One Equipment (chosen as the ability was put on the stack) onto one creature; nothing chosen, or either one gone, does nothing.
   const attachTo = (eid, hostId, ifType) => {
@@ -125,6 +152,15 @@ export function applyB156B(game, controllerId, effect, bindings, notes, emit, ap
     return true;
   }
 
+  if (k === 'b156B-move-counters') {
+    bindings.b154CN = Math.max(0, Math.floor(Number(bindings[effect.numBind]) || 0));
+    const a = locateCardInGame(game, bindings[effect.fromBind]), b = locateCardInGame(game, bindings[effect.toBind]);
+    if (!a || !b || a.zone !== 'battlefield' || b.zone !== 'battlefield') { notes.push('A creature is no longer on the battlefield: nothing moves.'); return true; }
+    if (!ctl(a.card.instanceId) || ctl(a.card.instanceId) !== ctl(b.card.instanceId)) { notes.push('The creatures have different controllers: nothing moves.'); return true; }
+    applyFx([{ kind: 'b154C-move-counters', counter: '+1/+1', fromBind: effect.fromBind, toBind: effect.toBind, numBind: 'b154CN', all: false }]);
+    return true;
+  }
+
   if (k === 'b156B-retrace') {
     const id = bindings[effect.bind], hit = id && locateCardInGame(game, id);
     if (!hit || hit.zone !== 'hand' || !me?.deck?.hand?.some(c => c.instanceId === id)) { notes.push('No card was revealed.'); return true; }
@@ -139,4 +175,15 @@ export function applyB156B(game, controllerId, effect, bindings, notes, emit, ap
     return true;
   }
   return false;
+}
+
+/** Amounts: the number of different pairs of colours among the permanents `controllerId` controls that are exactly two colours (Niv-Mizzet, Guildpact). */
+export function amountB156B(game, controllerId, amount) {
+  if (amount.kind !== 'b156B-color-pairs') return 0;
+  const me = playerOf(game, controllerId), pairs = new Set();
+  for (const c of me?.deck?.battlefield || []) {
+    const cols = [...new Set(definitionFor(game, c)?.colors || [])].sort();
+    if (cols.length === 2) pairs.add(cols.join(''));
+  }
+  return pairs.size;
 }
