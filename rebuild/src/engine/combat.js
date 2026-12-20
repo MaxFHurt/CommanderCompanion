@@ -5,6 +5,7 @@ import { regenerates } from './effects-catalog.js';
 import { damageAmount, lifeGainAmount, graveyardDestination } from './replacements.js';
 import { shieldFitsB111 } from './effects-b111.js';
 import { plainColorAnthemB117C } from './effects-b117C.js';   // b117C
+import { allAnthemB152B } from './effects-b152B.js';   // b152B: "All Nightmares get +1/+1"
 import { cdaCountB125C } from './effects-b125C.js';   // b125C
 import { combatPreventsB121A } from './effects-b121A.js';   // b121A
 const numStat = v => { const m = String(v ?? '').match(/-?\d+/); return m ? Number(m[0]) : 0; };
@@ -57,7 +58,8 @@ function continuousPtBonus(game, card) {
     }
   // b116C: "Threshold — All Squirrels get +2/+2 as long as …", "Delirium — Crabs you control get +1/+1 as long as …", "White creatures get an additional +1/+1 as long as …"
   const extra = conditionalAnthem(game, card), plain = plainColorAnthemB117C(game, card);   // b117C: "White creatures get +1/+1." (Divine Sacrament)
-  return { power: power + extra.power + plain.power, toughness: toughness + extra.toughness + plain.toughness };
+  const allA = allAnthemB152B(game, card);   // b152B
+  return { power: power + extra.power + plain.power + allA.power, toughness: toughness + extra.toughness + plain.toughness + allA.toughness };
 }
 function conditionalAnthem(game, card) {
   const out = { power: 0, toughness: 0 }, cdef = definition(game, card);

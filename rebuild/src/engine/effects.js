@@ -81,9 +81,12 @@ import { wholeB149C, applyB149C, conditionHoldsB149C } from './effects-b149C.js'
 import { wholeB150A, applyB150A } from './effects-b150A.js';   // b150A
 import { wholeB150B, applyB150B, copyRidersB150B } from './effects-b150B.js';   // b150B
 import { wholeB151B, applyB151B } from './effects-b151B.js';   // b151B
+import { wholeB152B, applyB152B } from './effects-b152B.js';   // b152B
 import { wholeB150C, applyB150C, amountB150C, conditionHoldsB150C } from './effects-b150C.js';   // b150C
 import { wholeB151A, applyB151A, conditionHoldsB151A } from './effects-b151A.js';   // b151A
 import { wholeB151C, applyB151C, conditionHoldsB151C } from './effects-b151C.js';   // b151C
+import { wholeB152A, applyB152A, amountB152A } from './effects-b152A.js';   // b152A
+import { wholeB152C, amountB152C, applyB152C } from './effects-b152C.js';   // b152C
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
 import { wholeB142A, applyB142A, rewriteB142A, parseConditionB142A, conditionHoldsB142A, amountB142A } from './effects-b142A.js';   // b142A
@@ -520,6 +523,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
     return amount;
   if (amount == null)
     return 0;
+  if (typeof amount.kind === 'string' && amount.kind.startsWith('b152C-')) return amountB152C(game, controllerId, amount);   // b152C
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b148C-')) return amountB148C(game, controllerId, amount, bindings);   // b148C
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b150C-')) return amountB150C(game, controllerId, amount, bindings);   // b150C
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b149B-')) return amountB149B(game, controllerId, amount, bindings);   // b149B
@@ -527,6 +531,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b138B-')) return amountB138B(game, controllerId, amount, bindings);   // b138B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b136B-')) return amountB136B(game, controllerId, amount, bindings);   // b136B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b118B-')) return amountB118B(game, controllerId, amount, bindings);   // b118B
+  if (typeof amount.kind === 'string' && amount.kind.startsWith('b152A-')) return amountB152A(game, controllerId, amount, bindings);   // b152A
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b126B-')) return amountB126B(game, controllerId, amount, bindings);   // b126B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b130A-')) return amountB130A(game, controllerId, amount, bindings);   // b130A
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b129A-')) return amountB129A(game, controllerId, amount, bindings);   // b129A
@@ -1161,11 +1166,14 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b148C-') && applyB148C(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b148C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b149B-') && applyB149B(game, controllerId, effect, bindings, notes)) continue;   // b149B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b150C-') && applyB150C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b150C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b152A-') && applyB152A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b152A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b152C-') && applyB152C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b152C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b151C-') && applyB151C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b151C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b149C-') && applyB149C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b149C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b151A-') && applyB151A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b151A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b150A-') && applyB150A(game, controllerId, effect, bindings, notes)) continue;   // b150A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b150B-') && applyB150B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b150B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b152B-') && applyB152B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b152B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b151B-') && applyB151B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b151B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
@@ -1581,8 +1589,9 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         const th = locateCardInGame(game, targetId);
         if (!th || th.zone !== 'battlefield')
           throw new Error('The chosen damage target is no longer legal.');
+        const thd = definitionFor(game, th.card), lethalBefore = /\bCreature\b/.test(thd?.typeLine || '') ? Math.max(0, effectiveToughness(th.card, thd, game) - Number(th.card.damageMarked || 0)) : /\bPlaneswalker\b/.test(thd?.typeLine || '') ? Math.max(0, Number(th.card.counters?.loyalty || 0)) : null;   // b152A: "excess damage was dealt this way" (Contest of Claws) needs what was lethal before
         markDamage(game, th.card, dealt);
-        if (dealt) emit(bindings, { type: 'damage-permanent', targetId, amount: dealt, sourceId, definitionId: src.card.definitionId, controllerId: src.card.controllerId || controllerId });   // the damage tallies (Rith, Impact Resonance, Blazing Effigy)
+        if (dealt) emit(bindings, { type: 'damage-permanent', targetId, amount: dealt, sourceId, definitionId: src.card.definitionId, controllerId: src.card.controllerId || controllerId, ...(lethalBefore != null ? { lethal: lethalBefore } : {}) });   // the damage tallies (Rith, Impact Resonance, Blazing Effigy)
         notes.push(`${sd?.name || 'Creature'} deals ${dealt} damage to ${cardName(game, th.card)}${prevented ? ` (${prevented} prevented)` : ''}.`);
         checkLethal(game, targetId, notes, bindings);
       }
@@ -3964,6 +3973,8 @@ const THAT_MANY_SETTERS_B115 = new Set(['discard-hand', 'b101-discard-chosen', '
 const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
+  { const w52 = typeof text === 'string' ? wholeB152A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w52) return w52; }   // b152A
+  { const w52B = typeof text === 'string' ? wholeB152B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w52B) return w52B; }   // b152B
   { const w51 = typeof text === 'string' ? wholeB151A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w51) return w51; }   // b151A
   { const w50 = typeof text === 'string' ? wholeB150A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w50) return w50; }   // b150A
   { const w49 = typeof text === 'string' ? wholeB149A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w49) return w49; }   // b149A
@@ -3972,6 +3983,7 @@ export function compileEffectText(text, opts = {}) {
   { const w46 = typeof text === 'string' ? wholeB146B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w46) return w46; }   // b146B
   { const w45 = typeof text === 'string' ? wholeB145C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w45) return w45; }   // b145C
   { const w50C = typeof text === 'string' ? wholeB150C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w50C) return w50C; }   // b150C
+  { const w52C = typeof text === 'string' ? wholeB152C(text) : null; if (w52C) return w52C; }   // b152C
   { const w51C = typeof text === 'string' ? wholeB151C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w51C) return w51C; }   // b151C
   { const w49C = typeof text === 'string' ? wholeB149C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w49C) return w49C; }   // b149C
   { const w48B = typeof text === 'string' ? wholeB148B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w48B) return w48B; }   // b148B
@@ -4166,14 +4178,22 @@ export function compileEffectText(text, opts = {}) {
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 40 review: "Create a token that's a copy of target creature … It gains haste until end of turn" gave haste to the TARGET, not
     // the new token (the copy-token bind was reused for "it"): "it" right after a copy-token is the token just made.
-    if (COMPILE_DEPTH === 0 && hit.supported && /\bcopy of target [^.]*\.\s+it gains\b/i.test(String(text))) {
+    // batch 42 review: also "a copy of it / that creature" (copy-of), and a delayed "sacrifice it [unless you pay …]" after the copy, which
+    // sacrificed the ability's SOURCE (bind sourceId) instead of the token just made.
+    if (COMPILE_DEPTH === 0 && hit.supported && /\bcopy of [^.]*\.\s+it gains\b/i.test(String(text))) {
       const fx = hit.effects || [];
-      const ci = fx.findIndex(e => e.kind === 'copy-token' && e.bind);
+      const ci = fx.findIndex(e => (e.kind === 'copy-token' || e.kind === 'copy-of') && e.bind);
       if (ci >= 0 && fx[ci + 1]?.kind === 'grant-keyword' && fx[ci + 1].bind === fx[ci].bind) {
         const g = fx[ci + 1];
         const kw = String(g.keyword || '');
         hit = { ...hit, effects: fx.map((e, i) => i === ci + 1 ? { kind: 'grant-keyword-recent', keyword: kw.charAt(0).toUpperCase() + kw.slice(1), expires: g.expires || null } : e) };
       }
+    }
+    if (COMPILE_DEPTH === 0 && hit.supported && /\bcopy of [^"]*?\bsacrifice it\b/i.test(String(text))) {
+      const fx = hit.effects || [];
+      const ci = fx.findIndex(e => e.kind === 'copy-token' || e.kind === 'copy-of');
+      if (ci >= 0) hit = { ...hit, effects: fx.map((e, i) => (i > ci && e.kind === 'delay' && (e.effects || []).some(x => x.kind === 'sacrifice' && x.bind === 'sourceId'))
+        ? { ...e, effects: e.effects.map(x => x.kind === 'sacrifice' && x.bind === 'sourceId' ? { kind: 'sacrifice-ids', fromBind: '__recent' } : x) } : e) };
     }
     // batch 37 review: (1) "that player discards a card" in a trigger asked the CONTROLLER to pick from their own hand while the discard
     // happened for the event player (the pick was not in their hand): the pick now belongs to the discarding player. (2) "Target player …
