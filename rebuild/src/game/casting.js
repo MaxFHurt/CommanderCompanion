@@ -328,6 +328,8 @@ export function castModes(game, player, card, def, base = null) {
   if (zone === 'hand') for (const spec of altPaySpecs(text)) if (altPayAvailable(game, player, card, spec)) modes.push({ id: 'alt-cost', cost: '', altPay: spec, altLabel: spec.label });
   if (zone === 'graveyard' && card.graveyardCastPermission?.turn === game.turnNumber && card.graveyardCastPermission.playerId === player.playerId && !isLand(def))
     modes.push({ id: card.graveyardCastPermission.free ? 'free-exile' : 'normal', cost: card.graveyardCastPermission.free ? '' : (def?.manaCost || '') });
+  // b154C: "You may cast this card from your graveyard." (Their Number Is Legion): from its owner's graveyard, for its mana cost.
+  if (zone === 'graveyard' && card.ownerId === player.playerId && /(?:^|\n)\s*You may cast this card from your graveyard\.?\s*(?:\n|$)/i.test(strip(text)) && /Instant|Sorcery/i.test(def?.typeLine || '') && def?.manaCost && !modes.some(x => x.id === 'normal')) modes.push({ id: 'normal', cost: def.manaCost });   // instants and sorceries only: Skaab Ruinator / Hogaak (creatures with extra casting rules) stay as they were
   // b122C: "Max speed — You may cast this card from your graveyard." (Lightwheel Enhancements): at speed 4, for its mana cost.
   if (zone === 'graveyard' && Number(player.speed || 0) >= 4 && card.ownerId === player.playerId && /(?:^|\n)\s*Max speed\s*[—-]\s*You may cast this card from your graveyard\.?\s*(?:\n|$)/i.test(strip(text)) && !isLand(def) && def?.manaCost) modes.push({ id: 'normal', cost: def.manaCost });
   if (zone === 'graveyard') {
