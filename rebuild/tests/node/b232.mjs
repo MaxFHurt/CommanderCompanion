@@ -217,4 +217,34 @@ section('Icy Blast / Send to Sleep: tap, and if the condition holds the creature
     play(t, SEND, 'Send to Sleep', null, { 'multi-target': () => [a.instanceId] });
     check('Spell mastery off (one): tapped only', a.tapped && skips(a) === 0); }
 }
+section('The Twelfth Doctor / Kalamax: "Whenever you copy a spell" puts a +1/+1 counter (new spell-copied event)');
+{
+  const DOC = 'Whenever you copy a spell, put a +1/+1 counter on The Twelfth Doctor.';
+  const KAL = 'Whenever you copy an instant spell, put a +1/+1 counter on Kalamax.';
+  const stackSpell = (t, who, scry) => { const c = mk(t, who, 'hand', scry); const obj = { id: `st${++uid}`, kind: 'spell', card: c, controllerId: PID(t, who), label: scry.name }; t.P(who).deck.hand.splice(t.P(who).deck.hand.indexOf(c), 1); t.game.stack = [...(t.game.stack || []), obj]; return obj; };
+  const copyIt = (t, who, obj) => {   // `who` copies the spell with the real copy-stack effect; the triggers it queues are then resolved
+    const r = comp('Copy target instant or sorcery spell. You may choose new targets for the copy.');
+    t.game.pendingTriggers = [];
+    applyEffects(t.game, PID(t, who), r.effects, { sourceId: null, [r.requirements[0].bind]: obj.id, onEvent: ON(t) });
+    for (let tr; (tr = t.game.pendingTriggers.shift());) resolveTrigger(t.game, tr, { ...triggerBindings(t.game, tr), onEvent: ON(t) });
+  };
+  const counters = c => Number(c.counters?.['+1/+1'] || 0);
+  { const t = base(); const doc = mk(t, 0, 'battlefield', SC('The Twelfth Doctor', 'Legendary Creature — Time Lord Doctor', DOC, { p: 4, t: 4 }));
+    const sorc = stackSpell(t, 1, SC('Divination', 'Sorcery', 'Draw two cards.'));
+    copyIt(t, 0, sorc);
+    check('I copy a spell: a +1/+1 counter on the Doctor', counters(doc) === 1, JSON.stringify(doc.counters));
+    check('the copy is on the stack', (t.game.stack || []).filter(x => x.kind === 'spell-copy').length === 1);
+    copyIt(t, 0, sorc);
+    check('copying again: a second counter', counters(doc) === 2);
+    copyIt(t, 1, sorc);
+    check("an opponent's copy gives me nothing", counters(doc) === 2, JSON.stringify(doc.counters)); }
+  { const t = base(); const kal = mk(t, 0, 'battlefield', SC('Kalamax, the Stormsire', 'Legendary Creature — Elemental Dinosaur', KAL, { p: 4, t: 4 }));
+    copyIt(t, 0, stackSpell(t, 1, SC('Bolt', 'Instant', 'Deal 3.')));
+    check('Kalamax: copying an instant spell gives a counter', counters(kal) === 1);
+    copyIt(t, 0, stackSpell(t, 1, SC('Divination', 'Sorcery', 'Draw two cards.')));
+    check('…copying a sorcery spell does not', counters(kal) === 1, JSON.stringify(kal.counters)); }
+  { const def = scryfallToDefinition(SC('The Twelfth Doctor', 'Legendary Creature — Time Lord Doctor', DOC, { p: 4, t: 4 }));
+    const a = analyzeDefinitionSupport(def);
+    check('the audit now sees the trigger fire', a.triggers.every(x => x.fires !== false), JSON.stringify(a.triggers.map(x => x.fires))); }
+}
 done();

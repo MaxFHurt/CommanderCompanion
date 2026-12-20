@@ -2104,6 +2104,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         copy.retarget = !!effect.retarget;
         if (copy.card) copy.card = { ...copy.card, instanceId: `copy:${copy.card.instanceId}:${Date.now()}:${n}`, token: true, zone: 'stack' };
         game.stack.push(copy);
+        if (copy.kind === 'spell-copy' && copy.card) emit(bindings, { type: 'spell-copied', sourceId: copy.card.instanceId, definitionId: copy.card.definitionId, controllerId, typeLine: definitionFor(game, obj.card)?.typeLine || '' });   // b153C: "Whenever you copy a spell"
       }
       notes.push(`${obj.label || 'Spell'} is copied${times > 1 ? ` ${times} times` : ''}.`);
       continue;

@@ -686,6 +686,7 @@ export function applyB49(game, controllerId, effect, bindings, notes) {
       // The copy can't copy itself again: its "cast from a graveyard" check fails (it wasn't cast).
       copy.fromZone = null;
       game.stack.push(copy);
+      if (copy.card) H.emit(bindings, { type: 'spell-copied', sourceId: copy.card.instanceId, definitionId: copy.card.definitionId, controllerId, typeLine: definitionFor(game, obj.card)?.typeLine || '' });   // b153C: "Whenever you copy a spell"
       notes.push(`${controller.displayName} copies ${obj.label || 'the spell'}.`);
       return true;
     }
