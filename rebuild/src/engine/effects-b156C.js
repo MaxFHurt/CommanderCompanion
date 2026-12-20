@@ -5,11 +5,14 @@
 //    charge counters on it." / "Put a charge counter on this artifact or remove one from it." (the player chooses which)
 //  - Pyxis of Pandemonium: "Each player exiles the top card of their library face down." / "Each player turns face up all cards they own exiled with this artifact, then puts all
 //    permanent cards among them onto the battlefield." (exiled with the source: the cards stay linked after the cost sacrifices it)
+//  - Luminate Primordial: "for each opponent, exile up to one target creature that player controls and that player gains life equal to its power." (per-opponent-up-to-one picks;
+//    each controller gains the power the creature had)
 //  - Intet, the Dreamer: "You may pay {2}{U}. If you do, exile the top card of your library face down. You may look at that card … You may play that card without paying
 //    its mana cost for as long as Intet remains on the battlefield." (face-down exile, free play permission that ends when the source leaves)
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { parseDescB113, fitsTypeLineB113 } from './effects-b113.js';
 import { linkedIds } from './effects-linked.js';
+import { effectivePower, cardHasKeyword } from './combat.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
@@ -65,6 +68,9 @@ export function wholeB156C(text, compileFn, sourceName = 'This card') {
   // --- Pyxis of Pandemonium
   if (/^each player exiles the top card of their library face down\.?$/i.test(s)) return done([{ kind: 'b156C-each-exile-top' }]);
   if (/^each player turns face up all cards they own exiled with (?:this artifact|this permanent|selfname),? then puts all permanent cards among them onto the battlefield\.?$/i.test(s)) return done([{ kind: 'b156C-linked-to-battlefield' }]);
+  // --- Luminate Primordial
+  if (/^for each opponent, exile up to one target creature that player controls and that player gains life equal to its power\.?$/i.test(s))
+    return done([{ kind: 'b156C-exile-gain-power', bind: 'perOpponentB156C' }], [{ kind: 'per-opponent-up-to-one', bind: 'perOpponentB156C', filter: 'creature', label: 'Up to one creature for each opponent' }]);
   // --- Intet, the Dreamer
   if ((m = s.match(/^you may pay ((?:\{[^}]+\})+)\. if you do, exile the top card of your library face down\. you may look at that card for as long as it remains exiled\. you may play that card without paying its mana cost for as long as ([^.]+?) remains on the battlefield\.?$/i)) && isSelf(m[2], sourceName))
     return done([{ kind: 'may-pay', cost: m[1], lifeCost: 0, skip: 1 }, { kind: 'b156C-exile-free-while' }]);
@@ -72,7 +78,7 @@ export function wholeB156C(text, compileFn, sourceName = 'This card') {
 }
 
 /** Applies a b156C-* effect. Returns true if handled. */
-export function applyB156C(game, controllerId, effect, bindings, notes, emit) {
+export function applyB156C(game, controllerId, effect, bindings, notes, emit, run) {
   const k = effect.kind;
   if (typeof k !== 'string' || !k.startsWith('b156C-')) return false;
   const me = (game.players || []).find(p => p.playerId === controllerId);
@@ -92,6 +98,20 @@ export function applyB156C(game, controllerId, effect, bindings, notes, emit) {
       n++;
     }
     notes.push(`${n} milled card${n === 1 ? '' : 's'} put into hand.`);
+    return true;
+  }
+  if (k === 'b156C-exile-gain-power') {
+    const raw = bindings[effect.bind], ids = (raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.values(raw) : [].concat(raw || [])).filter(Boolean);
+    for (const cid of ids) {
+      const h = locateCardInGame(game, cid);
+      if (!h || h.zone !== 'battlefield') continue;
+      const d = definitionFor(game, h.card);
+      if (cardHasKeyword(h.card, d, 'hexproof', game) || cardHasKeyword(h.card, d, 'shroud', game)) { notes.push(`${d?.name || 'That creature'} can't be targeted.`); continue; }
+      const power = Math.max(0, Number(effectivePower(h.card, d, game) || 0)), who = h.card.controllerId || h.player?.playerId;
+      moveCard(game, cid, 'exile', { onEvent: emit });
+      notes.push(`${d?.name || 'A creature'} is exiled.`);
+      if (power > 0 && who) { bindings.__b156Cwho = who; run([{ kind: 'life', scope: 'you', amount: power, deltaSign: 1, forPlayerBind: '__b156Cwho' }]); }
+    }
     return true;
   }
   if (k === 'b156C-each-exile-top') {

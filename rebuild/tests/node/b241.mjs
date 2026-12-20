@@ -176,4 +176,23 @@ section('Pyxis of Pandemonium');
   check('after the sacrifice cost both permanent cards are on the battlefield under their owners', on(0, c0) && on(1, c1) && !on(0, pyx), JSON.stringify([on(0, c0), on(1, c1), on(0, pyx)]));
 }
 
+section('Luminate Primordial: each opponent loses up to one creature and gains life equal to its power');
+{
+  const r = comp('For each opponent, exile up to one target creature that player controls and that player gains life equal to its power.', 'Luminate Primordial');
+  check('compiles with a per-opponent pick', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'per-opponent-up-to-one', JSON.stringify(r));
+  const t = base(); const src = mk(t, 0, 'battlefield', SC('Luminate Primordial', 'Creature — Avatar', '', { p: 4, t: 4 }));
+  const big = mk(t, 1, 'battlefield', SC('Big', 'Creature — Giant', '', { p: 5, t: 5 })), small = mk(t, 1, 'battlefield', SC('Small', 'Creature — Bear', '', { p: 1, t: 1 }));
+  const life1 = t.P(1).life, life0 = t.P(0).life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: src.instanceId, [r.requirements[0].bind]: { [t.P(1).playerId]: big.instanceId } });
+  check('the chosen creature is exiled, the other stays', t.P(1).deck.exile.includes(big) && t.P(1).deck.battlefield.includes(small));
+  check('its controller (the opponent) gains life equal to its power, you gain nothing', t.P(1).life === life1 + 5 && t.P(0).life === life0, `${life1} -> ${t.P(1).life}; ${life0} -> ${t.P(0).life}`);
+  const t2 = base(); const s2 = mk(t2, 0, 'battlefield', SC('Luminate Primordial', 'Creature — Avatar', '', { p: 4, t: 4 }));
+  const l2 = t2.P(1).life;
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: s2.instanceId, [r.requirements[0].bind]: { [t2.P(1).playerId]: null } });
+  check('no creature chosen: nothing happens', t2.P(1).life === l2);
+  const t3 = base(); const s3 = mk(t3, 0, 'battlefield', SC('Luminate Primordial', 'Creature — Avatar', '', { p: 4, t: 4 })), hx = mk(t3, 1, 'battlefield', SC('Hexy', 'Creature — Bear', 'Hexproof', { p: 3, t: 3, keywords: ['Hexproof'] }));
+  applyEffects(t3.game, t3.P(0).playerId, r.effects, { sourceId: s3.instanceId, [r.requirements[0].bind]: { [t3.P(1).playerId]: hx.instanceId } });
+  check('a hexproof creature can not be targeted: left alone', t3.P(1).deck.battlefield.includes(hx));
+}
+
 done();
