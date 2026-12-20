@@ -315,6 +315,146 @@ section('Unexpected Request: attach an Equipment, unattach it at the next end st
   check('no Equipment chosen: nothing delayed', !JSON.stringify(t2.game).includes('b157B-unattach-id'));
 }
 
+const toTop = (t, i, card) => { const lib = t.P(i).deck.remainingLibrary; lib.splice(lib.indexOf(card), 1); lib.unshift(card); };
+
+section('Whirlpool Whelm: the clash is known first; winning lets you put the creature on top instead of returning it');
+{
+  const text = "Clash with an opponent, then return target creature to its owner's hand. If you win, you may put that creature on top of its owner's library instead.";
+  const run1 = (mine, theirs, answer) => {
+    const t = base(); const v = mk(t, 1, 'battlefield', SC('Victim', 'Creature — Bear', '', { p: 2, t: 2 }));
+    toTop(t, 0, mk(t, 0, 'library', SC('Mine', 'Creature', '', { cmc: mine }))); toTop(t, 1, mk(t, 1, 'library', SC('Theirs', 'Creature', '', { cmc: theirs })));
+    const b = { sourceId: null };
+    const g = gather(t, 0, text, b, q => (/top or on the bottom/i.test(q.prompt || '') ? 'top' : /creature/i.test(q.label || q.prompt || '') && q.options?.some(o => o.id === v.instanceId) ? v.instanceId : answer), 'Whirlpool Whelm');
+    apply(t, 0, g.r, b);
+    return { t, v, asked: g.asked };
+  };
+  let o = run1(5, 1, 'yes');
+  check('won and chose yes: the creature is on top of its owner\'s library', o.t.P(1).deck.remainingLibrary[0]?.instanceId === o.v.instanceId && !o.t.P(1).deck.hand.some(c => c.instanceId === o.v.instanceId));
+  o = run1(5, 1, 'no');
+  check('won and chose no: it returns to hand', o.t.P(1).deck.hand.some(c => c.instanceId === o.v.instanceId));
+  o = run1(1, 5, 'yes');
+  check('lost the clash: no question about the library, it returns to hand', o.t.P(1).deck.hand.some(c => c.instanceId === o.v.instanceId) && !o.asked.some(q => /on top of its owner/i.test(q.prompt || '')), JSON.stringify(o.asked.map(q => q.prompt)));
+}
+
+section('Broken Ambitions: the countered spell\'s controller mills only if the clash is won');
+{
+  const text = "Counter target spell unless its controller pays {X}. Clash with an opponent. If you win, that spell's controller mills four cards.";
+  const r = comp(text, 'Broken Ambitions');
+  check('reads as remember, counter, clash, conditional mill', r.supported && r.effects[0].kind === 'remember-controller' && r.effects.some(e => e.kind === 'mill' && e.amount === 4) && r.effects.some(e => e.kind === 'condition' && e.test === 'clash-won'), JSON.stringify(r.effects.map(e => e.kind)));
+  for (const won of [true, false]) {
+    const t = base(); const foe = t.P(1); const sp = mk(t, 1, 'hand', SC('Foe Spell', 'Sorcery', '', {}));
+    foe.deck.hand.splice(foe.deck.hand.indexOf(sp), 1);
+    t.game.stack = [{ id: 'stk-1', kind: 'spell', card: sp, controllerId: foe.playerId, label: 'Foe Spell' }];
+    const lib0 = foe.deck.remainingLibrary.length;
+    const stackBind = r.requirements.find(q => q.kind === 'stack-target').bind, clashBind = r.requirements.find(q => q.kind === 'clash').bind;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, X: 0, [stackBind]: 'stk-1', [clashBind]: { opponent: foe.playerId, mine: null, theirs: null, won, myBottom: false, theirBottom: false }, unlessPaid: false });
+    check(`${won ? 'won' : 'lost'}: the spell is countered`, t.game.stack.length === 0 && inGy(t, 1, sp.instanceId));
+    check(`${won ? 'won: its controller mills four' : 'lost: nobody mills'}`, foe.deck.remainingLibrary.length === (won ? lib0 - 4 : lib0), `${lib0} -> ${foe.deck.remainingLibrary.length}`);
+    check(`${won ? 'the controller of the spell, not you, mills' : 'your library is untouched'}`, t.P(0).deck.remainingLibrary.length === base().P(0).deck.remainingLibrary.length);
+  }
+}
+
+section('Frenzied Gorespawn: one creature goaded per opponent; attackers gain menace');
+{
+  const t = newGame(['simic', 'simic', 'simic']); t.keepAll(); t.autoPass = false;
+  const a = mk(t, 1, 'battlefield', SC('Foe A', 'Creature — Bear', '', { p: 2, t: 2 })), a2 = mk(t, 1, 'battlefield', SC('Foe A2', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const c = mk(t, 2, 'battlefield', SC('Foe C', 'Creature — Bear', '', { p: 2, t: 2 })), mine = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const b = { sourceId: null };
+  const g = gather(t, 0, 'For each opponent, goad target creature that player controls.', b, q => q.options.find(o => o.id === a2.instanceId)?.id || q.options[0].id, 'Frenzied Gorespawn');
+  check('only the opponent with a choice is asked (the other has one creature)', g.asked.length === 1 && g.asked[0].options.every(o => o.id !== c.instanceId && o.id !== mine.instanceId));
+  apply(t, 0, g.r, b);
+  const goaded = x => (x.temporaryEffects || []).some(e => e.kind === 'goad' && e.by === t.P(0).playerId);
+  check('the chosen creature of opponent 1 is goaded, the other is not', goaded(a2) && !goaded(a), JSON.stringify(Object.keys(a2)));
+  check('the lone creature of opponent 2 is goaded', goaded(c));
+  check('your own creature is not goaded', !goaded(mine));
+  // the menace trigger
+  const GORE = 'Whenever one or more creatures attack one of your opponents, those creatures gain menace until end of turn.';
+  const gore = mk(t, 0, 'battlefield', SC('Frenzied Gorespawn', 'Creature — Dinosaur', GORE, { p: 5, t: 5 }));
+  const atk = [mine.instanceId];
+  const ev = { type: 'attacked-player', controllerId: t.P(0).playerId, defenderId: t.P(1).playerId, attackers: atk, directAttackers: atk, attacks: [{ id: mine.instanceId, defenderId: t.P(1).playerId, targetId: null }] };
+  const trg = collectTriggers(t.game, ev).filter(x => x.sourceId === gore.instanceId);
+  check('attacking one of your opponents triggers it', trg.length === 1);
+  const r = comp('Those creatures gain menace until end of turn.', 'Frenzied Gorespawn');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { ...triggerBindings(t.game, trg[0]) });
+  check('the attacker gains menace', (t.P(0).deck.battlefield.find(x => x.instanceId === mine.instanceId).temporaryEffects || []).some(e => e.keyword === 'menace'), JSON.stringify(mine.temporaryEffects));
+  check('another creature does not', !(gore.temporaryEffects || []).some(e => e.keyword === 'menace'));
+  // an opponent attacking another opponent (not you) also counts; attacking you does not
+  const ev2 = { ...ev, controllerId: t.P(1).playerId, defenderId: t.P(2).playerId, attackers: [a.instanceId], directAttackers: [a.instanceId] };
+  check('an opponent attacking another opponent triggers it', collectTriggers(t.game, ev2).filter(x => x.sourceId === gore.instanceId).length === 1);
+  const ev3 = { ...ev, controllerId: t.P(1).playerId, defenderId: t.P(0).playerId, attackers: [a.instanceId], directAttackers: [a.instanceId] };
+  check('attacking you does not trigger it', collectTriggers(t.game, ev3).filter(x => x.sourceId === gore.instanceId).length === 0);
+  const ev4 = { ...ev, directAttackers: [] };
+  check('only a planeswalker attacked: no trigger', collectTriggers(t.game, ev4).filter(x => x.sourceId === gore.instanceId).length === 0);
+  const r5 = comp('Those creatures gain menace until end of turn.', 'Some Other Card');
+  check('the "those creatures gain menace" clause stays by hand on other cards', !r5.supported);
+}
+
+section('Arbiter of the Ideal: a revealed artifact, creature or land may enter with a manifestation counter, as an enchantment too');
+{
+  const text = "Reveal the top card of your library. If it's an artifact, creature, or land card, you may put it onto the battlefield with a manifestation counter on it. That permanent is an enchantment in addition to its other types.";
+  const go = (cardSc, answer) => {
+    const t = base(); const c = mk(t, 0, 'library', cardSc); toTop(t, 0, c);
+    const b = { sourceId: null }; const g = gather(t, 0, text, b, q => answer, 'Arbiter of the Ideal');
+    apply(t, 0, g.r, b); return { t, c, g };
+  };
+  let o = go(SC('Big Beast', 'Creature — Beast', '', { p: 4, t: 4 }), 'yes');
+  check('creature + yes: it is on the battlefield with a manifestation counter', onBf(o.t, 0, o.c.instanceId) && o.c.counters?.manifestation === 1, JSON.stringify(o.c.counters));
+  check('it is an enchantment as well as a creature', /Enchantment/.test(JSON.stringify(o.c.animated || o.c.overlays || o.c.temporaryEffects || o.c.typeAdds || o.c)) || /Enchantment/.test(definitionFor(o.t.game, o.c)?.typeLine || ''), JSON.stringify(o.c).slice(0, 300));
+  o = go(SC('Big Beast', 'Creature — Beast', '', { p: 4, t: 4 }), 'no');
+  check('creature + no: it stays on top', o.t.P(0).deck.remainingLibrary[0].instanceId === o.c.instanceId && !onBf(o.t, 0, o.c.instanceId));
+  o = go(SC('Charm', 'Instant', '', {}), 'yes');
+  check('an instant is only revealed (no question, stays on top)', o.g.asked.length === 0 && o.t.P(0).deck.remainingLibrary[0].instanceId === o.c.instanceId);
+  o = go(SC('Forest', 'Basic Land — Forest', '', {}), 'yes');
+  check('a land can be put onto the battlefield', onBf(o.t, 0, o.c.instanceId));
+  o = go(SC('Charm', 'Enchantment', '', {}), 'yes');
+  check('an enchantment card is not an option', o.g.asked.length === 0 && !onBf(o.t, 0, o.c.instanceId));
+}
+
+section('Reverent Mantra: every creature gets protection from the chosen color until end of turn');
+{
+  const t = base(); const mine = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 2, t: 2 })), theirs = mk(t, 1, 'battlefield', SC('Theirs', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const b = { sourceId: null }; const g = gather(t, 0, 'Choose a color. All creatures gain protection from the chosen color until end of turn.', b, q => 'R', 'Reverent Mantra');
+  check('a color is asked', g.asked.length === 1 && g.asked[0].options.length === 5);
+  apply(t, 0, g.r, b);
+  const has = c => (c.temporaryEffects || []).some(e => /protection from red/i.test(e.keyword || ''));
+  check('your creature has protection from red', has(mine), JSON.stringify(mine.temporaryEffects));
+  check('their creature has protection from red', has(theirs));
+  const late = mk(t, 0, 'battlefield', SC('Late', 'Creature — Bear', '', { p: 2, t: 2 }));
+  check('a creature that enters later does not', !has(late));
+}
+
+section('Helm of Kaldra: Kaldra is made and all three Equipment attach to it');
+{
+  const text = 'If you control Equipment named Helm of Kaldra, Sword of Kaldra, and Shield of Kaldra, create Kaldra, a legendary 4/4 colorless Avatar creature token. Attach those Equipment to it.';
+  const t = base();
+  const helm = mk(t, 0, 'battlefield', SC('Helm of Kaldra', 'Legendary Artifact — Equipment', 'Equip {2}', {})), sword = mk(t, 0, 'battlefield', SC('Sword of Kaldra', 'Legendary Artifact — Equipment', 'Equip {4}', {}));
+  const r = comp(text, 'Helm of Kaldra');
+  check('reads', r.supported && r.effects[0].kind === 'b157B-assemble', JSON.stringify(r.unsupported));
+  apply(t, 0, r, { sourceId: helm.instanceId });
+  check('missing the Shield: nothing is made and nothing attached', !t.P(0).deck.battlefield.some(c => c.token) && !helm.attachedTo && !sword.attachedTo);
+  const shield = mk(t, 0, 'battlefield', SC('Shield of Kaldra', 'Legendary Artifact — Equipment', 'Equip {4}', {}));
+  apply(t, 0, r, { sourceId: helm.instanceId });
+  const kal = t.P(0).deck.battlefield.find(c => c.token);
+  check('Kaldra, a 4/4 token, is made', !!kal && definitionFor(t.game, kal).name === 'Kaldra' && definitionFor(t.game, kal).power === 4, JSON.stringify(definitionFor(t.game, kal)?.name));
+  check('Helm, Sword and Shield are attached to it', [helm, sword, shield].every(c => c.attachedTo === kal?.instanceId), JSON.stringify([helm, sword, shield].map(c => c.attachedTo)));
+  // an opponent's Shield does not count
+  const t2 = base(); const h2 = mk(t2, 0, 'battlefield', SC('Helm of Kaldra', 'Legendary Artifact — Equipment', '', {})); mk(t2, 0, 'battlefield', SC('Sword of Kaldra', 'Legendary Artifact — Equipment', '', {})); mk(t2, 1, 'battlefield', SC('Shield of Kaldra', 'Legendary Artifact — Equipment', '', {}));
+  apply(t2, 0, r, { sourceId: h2.instanceId });
+  check('Equipment you do not control does not count', !t2.P(0).deck.battlefield.some(c => c.token));
+}
+
+section('Frontier Warmonger (same clause, planeswalker wording): attackers of a planeswalker gain menace too');
+{
+  const t = base(); const mine = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const wm = mk(t, 0, 'battlefield', SC('Frontier Warmonger', 'Creature — Human Warrior', 'Whenever one or more creatures attack one of your opponents or a planeswalker they control, those creatures gain menace until end of turn.', { p: 3, t: 3 }));
+  const ev = { type: 'attacked-player', controllerId: t.P(0).playerId, defenderId: t.P(1).playerId, attackers: [mine.instanceId], directAttackers: [], attacks: [{ id: mine.instanceId, defenderId: t.P(1).playerId, targetId: 'pw' }] };
+  const trg = collectTriggers(t.game, ev).filter(x => x.sourceId === wm.instanceId);
+  check('attacking a planeswalker an opponent controls triggers it', trg.length === 1);
+  const r = comp('Those creatures gain menace until end of turn.', 'Frontier Warmonger');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { ...triggerBindings(t.game, trg[0]) });
+  check('the planeswalker\'s attacker gains menace', (mine.temporaryEffects || []).some(e => e.keyword === 'menace'));
+}
+
 section('whole cards read as automatic');
 for (const [name, type, text, x] of [
   ['Fight to the Death', 'Instant', 'Destroy all blocking creatures and all blocked creatures.', {}],

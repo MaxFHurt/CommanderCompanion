@@ -8,6 +8,12 @@
 //  - Pia Nalaar: "you may pay one or more {E}. If you do, create an X/X … Vehicle token …, where X is the amount of {E} paid this way."
 //  - Donatello, Mutant Mechanic: "if it had counters on it, put those counters on up to one target artifact or creature you control." (counters it had, last known)
 //  - Ghired, Conclave Exile: "Populate. The token enters tapped and attacking."
+//  - Whirlpool Whelm: "Clash with an opponent, then return target creature to its owner's hand. If you win, you may put that creature on top of its owner's library instead."
+//  - Broken Ambitions: "Counter target spell unless its controller pays {X}. Clash with an opponent. If you win, that spell's controller mills four cards."
+//  - Frenzied Gorespawn: "for each opponent, goad target creature that player controls." / "Whenever one or more creatures attack one of your opponents, those creatures gain menace until end of turn."
+//  - Arbiter of the Ideal: "Reveal the top card of your library. If it's an artifact, creature, or land card, you may put it onto the battlefield with a manifestation counter on it. That permanent is an enchantment in addition to its other types."
+//  - Reverent Mantra: "Choose a color. All creatures gain protection from the chosen color until end of turn." (the color is asked as it is cast)
+//  - Helm of Kaldra: "If you control Equipment named Helm of Kaldra, Sword of Kaldra, and Shield of Kaldra, create Kaldra, a legendary 4/4 … Avatar creature token. Attach those Equipment to it."
 //  - Unexpected Request: "… You may attach an Equipment you control to that creature. If you do, unattach it at the beginning of the next end step."
 import { definitionFor, locateCardInGame, moveCard, applyEffects } from './effects.js';
 
@@ -71,6 +77,42 @@ export function wholeB157B(text, compileFn, sourceName = 'This card') {
     const bind = 'target0';
     return done([{ kind: 'condition', test: 'b132B-had-counters', skip: 1 }, { kind: 'b132B-move-its-counters', bind }], r.requirements.map(q => ({ ...q, bind })));
   }
+  // --- Whirlpool Whelm: the clash is known before the player decides (it is gathered first)
+  if ((m = s.match(/^(clash with an opponent, then return target creature to its owner's hand\.) if you win, you may put that creature on top of its owner's library instead\.?$/i))) {
+    const r = compileFn(cap(m[1]), { sourceName });
+    const c = r?.effects?.[0], b = r?.effects?.[1];
+    if (!ok(r) || r.effects.length !== 2 || c.kind !== 'clash' || b.kind !== 'bounce' || r.requirements.length !== 2 || r.requirements[0].kind !== 'clash' || r.requirements[1].kind !== 'target' || r.requirements[1].bind !== b.bind) return null;
+    return done([c, { kind: 'b157B-bounce-or-top', bind: b.bind, choice: 'topB157B' }], [...r.requirements, { kind: 'b157B-won-yes-no', bind: 'topB157B', clashBind: c.bind, label: 'You won the clash: put that creature on top of its owner\'s library instead of returning it to hand?' }]);
+  }
+  // --- Broken Ambitions: remember the countered spell's controller, then they mill if the clash is won
+  if ((m = s.match(/^(counter target spell unless its controller pays \{X\}\. clash with an opponent\.) if you win, that spell'?s controller mills (a|one|two|three|four|five|six|seven|eight|nine|ten|\d+) cards?\.?$/i))) {
+    const r = compileFn(cap(m[1]), { sourceName });
+    const un = r?.effects?.[0], ct = r?.effects?.[1], cl = r?.effects?.[2];
+    if (!ok(r) || r.effects.length !== 3 || un.kind !== 'unless-pays' || ct.kind !== 'counter-spell' || cl.kind !== 'clash' || !r.requirements.some(q => q.kind === 'stack-target' && q.bind === ct.bind)) return null;
+    const n = NUMW[m[2].toLowerCase()] || Number(m[2]);
+    return done([{ kind: 'remember-controller', bind: ct.bind, as: 'spellCtlB157B' }, un, ct, cl, { kind: 'condition', test: 'clash-won', skip: 1 }, { kind: 'mill', scope: 'you', amount: n, bind: 'spellCtlB157B' }], r.requirements);
+  }
+  // --- Frenzied Gorespawn: each opponent has one creature goaded (chosen now)
+  if (/^for each opponent, goad target creature that player controls\.?$/i.test(s))
+    return done([{ kind: 'b157B-goad-each', bind: 'goadB157B' }], [{ kind: 'b157B-per-opponent-creature', bind: 'goadB157B', label: 'a creature to goad' }]);
+  // (only these two cards: "those creatures" means the attackers of the trigger's event, which only their own triggers carry)
+  if (/^those creatures gain menace until end of turn\.?$/i.test(s) && /^(?:frenzied gorespawn|frontier warmonger)$/i.test(String(sourceName).trim())) return done([{ kind: 'b157B-menace-attackers' }]);
+  // --- Reverent Mantra
+  if (/^choose a colou?r\. all creatures gain protection from the chosen colou?r until end of turn\.?$/i.test(s)) {
+    const c = compileFn('Choose a color.', { sourceName });
+    if (!ok(c) || c.effects.length !== 1 || c.effects[0].kind !== 'choose-color' || c.requirements.length !== 1 || c.requirements[0].kind !== 'color') return null;
+    return done([{ kind: 'b157B-protect-all', colorBind: c.effects[0].colorBind }], c.requirements);
+  }
+  // --- Helm of Kaldra
+  if ((m = s.match(/^if you control equipment named ([^,.]+), ([^,.]+), and ([^,.]+), (create [^.]*\btoken\b[^.]*)\. attach those equipment to it\.?$/i))) {
+    const r = compileFn(cap(m[4]) + '.', { sourceName });
+    const tok = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || tok.kind !== 'create-token' || tok.amount !== 1 || r.requirements.length) return null;
+    return done([{ kind: 'b157B-assemble', names: [m[1], m[2], m[3]].map(x => x.trim()), token: tok }]);
+  }
+  // --- Arbiter of the Ideal
+  if (/^reveal the top card of your library\. if it'?s an artifact, creature, or land card, you may put it onto the battlefield with a manifestation counter on it\. that permanent is an enchantment in addition to its other types\.?$/i.test(s))
+    return done([{ kind: 'b157B-arbiter', bind: 'arbiterB157B' }], [{ kind: 'b157B-arbiter-choice', bind: 'arbiterB157B' }]);
   // --- Unexpected Request: the head is read as usual; the Equipment is attached, and unattached at the next end step
   if ((m = s.match(/^(.+?\.) you may attach an equipment you control to that creature\. if you do, unattach it at the beginning of the next end step\.?$/i))) {
     const r = compileFn(m[1], { sourceName });
@@ -87,6 +129,9 @@ export function triggerMatchB157B(game, row, t, event) {
   // Donatello, Mutant Mechanic: an artifact you control goes from the battlefield to a graveyard (tokens too; the event carries its last counters)
   if (/^Whenever an artifact you control is put into a graveyard from the battlefield$/i.test(t))
     return event.type === 'leaves-battlefield' && event.destination === 'graveyard' && event.controllerId === row.player.playerId && /\bArtifact\b/.test(String(event.typeLine || ''));
+  // Frenzied Gorespawn: creatures (anyone's) attack a player who is not you (a planeswalker or battle attacked does not count)
+  if (/^Whenever one or more creatures attack one of your opponents$/i.test(t))
+    return event.type === 'attacked-player' && event.defenderId && event.defenderId !== row.player.playerId && (event.directAttackers || []).length > 0;
   return undefined;
 }
 
@@ -184,6 +229,70 @@ export function applyB157B(game, controllerId, effect, bindings, notes, emit, ru
     run([{ kind: 'delay', when: { event: 'end-step', whose: 'any', sameTurn: true }, effects: [{ kind: 'b157B-unattach-id', eid, hostId }], requirements: [] }]);
     return true;
   }
+  if (k === 'b157B-bounce-or-top') {
+    const id = bindings[effect.bind];
+    if (bindings[effect.choice] === true) { notes.push(...(run([{ kind: 'to-library', bind: effect.bind, position: 'top' }]) || [])); }
+    else notes.push(...(run([{ kind: 'bounce', bind: effect.bind }]) || []));
+    return true;
+  }
+  if (k === 'b157B-goad-each') {
+    const picks = bindings[effect.bind] || {};
+    for (const p of players) {
+      if (p.playerId === controllerId || p.eliminated) continue;
+      const id = picks[p.playerId];
+      if (!id || !onField(game, id)) continue;
+      bindings.__b157Bg = id;
+      notes.push(...(run([{ kind: 'goad', bind: '__b157Bg' }]) || []));
+    }
+    return true;
+  }
+  if (k === 'b157B-menace-attackers') {
+    let n = 0;
+    for (const id of [].concat(bindings.eventAttackersB157B || [])) {
+      if (!onField(game, id)) continue;
+      bindings.__b157Bm = id; n++;
+      run([{ kind: 'grant-keyword', bind: '__b157Bm', keyword: 'menace', enabled: true, expires: 'cleanup' }]);
+    }
+    notes.push(`${n} attacking creature${n === 1 ? '' : 's'} gain${n === 1 ? 's' : ''} menace until end of turn.`);
+    return true;
+  }
+  if (k === 'b157B-arbiter') {
+    const me = players.find(p => p.playerId === controllerId);
+    const top = me?.deck?.remainingLibrary?.[0];
+    if (!top) { notes.push('The library is empty.'); return true; }
+    const tl = typeLineOf(game, top);
+    notes.push(`${me.displayName} reveals ${nm(top)}.`);
+    if (!/\b(?:Artifact|Creature|Land)\b/.test(tl) || bindings[effect.bind] !== true) return true;
+    const moved = moveCard(game, top.instanceId, 'battlefield', { controllerId, onEvent: emit });
+    const card = moved?.card || top;
+    card.counters = { ...(card.counters || {}), manifestation: Number(card.counters?.manifestation || 0) + 1 };
+    bindings.__b157Barb = card.instanceId;
+    run([{ kind: 'animate', bind: '__b157Barb', power: null, toughness: null, addTypes: ['Enchantment'], subtypes: [], keywords: [], colors: null, expires: null, typeOnly: true }]);
+    bindings.lastMoved = [card.instanceId];
+    notes.push(`${nm(card)} enters with a manifestation counter and is an enchantment in addition to its other types.`);
+    return true;
+  }
+  if (k === 'b157B-protect-all') {
+    const col = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' }[String(bindings[effect.colorBind] || '').toUpperCase()];
+    if (!col) { notes.push('No color was chosen.'); return true; }
+    notes.push(...(run([{ kind: 'grant-keyword-each', scope: 'all', filter: 'creature', keyword: `protection from ${col}`, expires: 'cleanup' }]) || []));
+    return true;
+  }
+  if (k === 'b157B-assemble') {
+    // all the named Equipment must be on the battlefield under your control (one of each name)
+    const mine = (players.find(p => p.playerId === controllerId)?.deck?.battlefield || []).filter(c => /\bEquipment\b/.test(typeLineOf(game, c)));
+    const picks = effect.names.map(n => mine.find(c => String(nm(c)).toLowerCase() === n.toLowerCase()));
+    if (picks.some(c => !c) || new Set(picks.map(c => c.instanceId)).size !== picks.length) { notes.push(`You don't control all of: ${effect.names.join(', ')}.`); return true; }
+    run([{ ...effect.token }]);
+    const made = [].concat(bindings.lastCreated || []).pop();
+    if (!made || !onField(game, made)) { notes.push('The token was not created.'); return true; }
+    bindings.__b157Bt = made;
+    for (const c of picks) {
+      bindings.__b157Be = c.instanceId;
+      notes.push(...(run([{ kind: 'attach', equipmentBind: '__b157Be', creatureBind: '__b157Bt' }]) || []));
+    }
+    return true;
+  }
   if (k === 'b157B-unattach-id') {
     const eq = onField(game, effect.eid);
     if (!eq || eq.card.attachedTo !== effect.hostId) return true;
@@ -220,6 +329,29 @@ export function gatherB157B(game, ctx, req, bindings, ask, key, title, base, uti
     if (!chooser || !rows.length) { bindings[req.bind] = null; return true; }
     bindings[req.bind] = rows.length === 1 ? rows[0].instanceId
       : ask(key, () => ({ ...base, playerId: chooser.playerId, cancellable: false, kind: 'choose-one', title: `${name} — ${chooser.displayName}`, prompt: `${chooser.displayName}: choose a creature to sacrifice${req.from === 'blocking-it' ? ' (one that is blocking it)' : ''}.`, options: rows.map(c => util.cardOption(game, c, chooser)) }));
+    return true;
+  }
+  if (req.kind === 'b157B-won-yes-no') {
+    const won = !!bindings[req.clashBind]?.won;
+    bindings[req.bind] = won ? ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title: `${name} — clash`, prompt: req.label, options: [{ id: 'yes', label: 'Put it on top of the library' }, { id: 'no', label: 'Return it to hand' }] })) === 'yes' : false;
+    return true;
+  }
+  if (req.kind === 'b157B-per-opponent-creature') {
+    const order = players, at = order.findIndex(p => p.playerId === me?.playerId);
+    const opps = order.map((_, i) => order[(at + 1 + i) % order.length]).filter(p => p && p.playerId !== me?.playerId && !p.eliminated);
+    const legal = util.candidatesFor(game, { kind: 'target', scope: 'target creature' }, me, ctx.source || null);
+    const out = {};
+    for (const q of opps) {
+      const rows = legal.filter(r => (locateCardInGame(game, r.id)?.card?.controllerId || locateCardInGame(game, r.id)?.player?.playerId) === q.playerId);
+      out[q.playerId] = !rows.length ? null : rows.length === 1 ? rows[0].id : ask(`${key}:${q.playerId}`, () => ({ ...base, kind: 'choose-one', title: `${name} — ${q.displayName}`, prompt: `Choose ${req.label} controlled by ${q.displayName}.`, options: rows }));
+    }
+    bindings[req.bind] = out;
+    return true;
+  }
+  if (req.kind === 'b157B-arbiter-choice') {
+    const top = me?.deck?.remainingLibrary?.[0];
+    if (!top || !/\b(?:Artifact|Creature|Land)\b/.test(typeLineOf(game, top))) { bindings[req.bind] = false; return true; }
+    bindings[req.bind] = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title: `${name} — ${util.defOf(game, top)?.name || 'the top card'}`, definitionId: top.definitionId, prompt: `You reveal ${util.defOf(game, top)?.name || 'a card'}. Put it onto the battlefield with a manifestation counter on it? (It is an enchantment in addition to its other types.)`, options: [{ id: 'yes', label: 'Put it onto the battlefield' }, { id: 'no', label: 'Leave it on top' }] })) === 'yes';
     return true;
   }
   if (req.kind === 'b157B-opp-unless-choice') {
