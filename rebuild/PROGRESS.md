@@ -11,6 +11,8 @@ Card batches 42-45 (claude/project-thread-049nky e46a6a7, **27,470 automatic**) 
 suites all pass (b227-b238 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34 (as since 1.0.2), devices_ui 704/704,
 gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring. tests/devices_ui.py now keeps at most 6 route.fetch calls in flight: with
 ~250 module files per page, the burst overflowed http.server's listen backlog and a page load (iPad pass) stalled past the goto timeout.
+Full run with batch 45 (Deck Builder part included): UI 167/1 (UI-B103-01, passes alone), semantics 61/2 as before; mechanics was
+100/102 once while that run shared the machine, then 102/102 in 6 reruns alone.
 
 ## Version 1.0.13 live (20 Dec, build 1.0.0-rebuild.142, Deck Builder 244)
 
