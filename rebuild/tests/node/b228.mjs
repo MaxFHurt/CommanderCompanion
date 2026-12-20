@@ -8,6 +8,7 @@ import { applyEffects, compileEffectText, definitionFor } from '../../src/engine
 import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -195,5 +196,21 @@ section('Sarkhan the Masterless: attackers take 1 from each Dragon; +1 makes pla
   const atk2 = mk(t, 1, 'battlefield', SC('Raider2', 'Creature — Goblin', '', { p: 2, t: 5 }));
   fire(t, { type: 'attacks', sourceId: atk2.instanceId, controllerId: t.P(1).playerId, defenderId: t.P(0).playerId, targetId: t.P(0).playerId, alone: true });
   check('now Sarkhan is a Dragon too: 3 damage', Number(atk2.damageMarked || 0) === 3, String(atk2.damageMarked));
+}
+
+section('Chainer, Dementia Master: the returned creature is black and a Nightmare; Nightmares get +1/+1');
+{
+  const CH = SC('Chainer, Dementia Master', 'Legendary Creature — Human Minion', 'All Nightmares get +1/+1.\n{B}{B}{B}, Pay 3 life: Put target creature card from a graveyard onto the battlefield under your control. That creature is black and is a Nightmare in addition to its other creature types.\nWhen Chainer leaves the battlefield, exile all Nightmares.', { p: 3, t: 3, cost: '{3}{B}{B}', colors: ['B'] });
+  const r = comp('Put target creature card from a graveyard onto the battlefield under your control. That creature is black and is a Nightmare in addition to its other creature types.');
+  check('compiles with a graveyard target', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'graveyard-target', JSON.stringify(r));
+  const t = base(); const ch = mk(t, 0, 'battlefield', CH);
+  const elf = mk(t, 1, 'graveyard', SC('Dead Elf', 'Creature — Elf Warrior', '', { p: 2, t: 2, colors: ['G'] }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: ch.instanceId, [r.requirements[0].bind]: elf.instanceId, onEvent: ON(t) });
+  const back = bf(t, 0).find(c => c.instanceId === elf.instanceId), d = back && definitionFor(t.game, back);
+  check('the Elf is on MY battlefield', !!back);
+  check('it is black, an Elf Warrior Nightmare', !!d && (d.colors || []).join() === 'B' && /Elf/.test(d.typeLine) && /Nightmare/.test(d.typeLine), JSON.stringify([d?.typeLine, d?.colors]));
+  check('Chainer\'s +1/+1 for Nightmares applies (3/3)', !!d && effectivePower(back, d, t.game) === 3 && effectiveToughness(back, d, t.game) === 3, `${d && effectivePower(back, d, t.game)}`);
+  fire(t, { type: 'leaves-battlefield', sourceId: ch.instanceId, definitionId: ch.definitionId, controllerId: t.P(0).playerId, destination: 'graveyard', typeLine: 'Legendary Creature — Human Minion' });
+  check('Chainer leaving exiles all Nightmares (the Elf Nightmare)', !bf(t, 0).some(c => c.instanceId === elf.instanceId), names(t, 0).join());
 }
 done();

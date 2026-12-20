@@ -8,6 +8,8 @@
 //  - Glamdring: "you may cast an instant or sorcery spell from your hand with mana value ≤ that damage without paying its mana cost"
 //  - Sarkhan the Masterless: "each planeswalker you control becomes a 4/4 red Dragon creature and gains flying" until end of turn;
 //    "each Dragon you control deals 1 damage to that creature" (every Dragon is the damage source)
+//  - Chainer, Dementia Master: "Put target creature card from a graveyard onto the battlefield under your control. That creature is black and is a Nightmare in addition to its other creature types."
+//  - Chainer's static "All Nightmares get +1/+1" (allAnthemB152B, read by combat.js; staticAutoB152B tells the audit)
 //  - Brood Sliver: "its controller may create a … token" (the controller of the creature that dealt the damage, not the damaged player)
 import { definitionFor, locateCardInGame, moveCard, cardMatchesFilter } from './effects.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -67,6 +69,13 @@ export function wholeB152B(text, compileFn, sourceName = 'This card') {
   // --- Sarkhan the Masterless: each Dragon deals damage to the attacking creature (eventCard)
   if ((m = s.match(/^each ([A-Z][a-z]+) you control deals (\d+) damage to that creature\.?$/)) && CREATURE_TYPES.includes(m[1]))
     return done([{ kind: 'b152B-each-deal', filter: m[1].toLowerCase(), amount: Number(m[2]), sourceName }]);
+  // --- Chainer, Dementia Master: the returned creature becomes black (its colours are replaced) and gains a subtype (permanently)
+  if ((m = s.match(/^put target creature card from a graveyard onto the battlefield under your control\. that creature is (white|blue|black|red|green) and is an? ([A-Z][a-z]+) in addition to its other creature types\.?$/i)) && CREATURE_TYPES.includes(m[2])) {
+    const a = compileFn('Put target creature card from a graveyard onto the battlefield under your control.', { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'return-from-graveyard' || a.effects[0].to !== 'battlefield' || a.requirements.length !== 1) return null;
+    const COL = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+    return done([a.effects[0], { kind: 'animate', bind: '__lastMade', power: null, toughness: null, addTypes: [], subtypes: [m[2]], keywords: [], colors: [COL[m[1].toLowerCase()]], expires: null, typeOnly: true, subtypeOnly: true }], a.requirements);
+  }
   // --- Brood Sliver: "its controller may create a … token" (Edric-style: the creature's controller decides and gets the token)
   if ((m = s.match(/^(?:its|that creature'?s) controller may (create [^.]+? tokens?)\.?$/i))) {
     const a = compileFn(`Its controller ${m[1].replace(/^create/i, 'creates')}.`, { sourceName });
@@ -137,4 +146,30 @@ export function applyB152B(game, controllerId, effect, bindings, notes, emit, ap
     }
     default: return false;
   }
+}
+
+// --- "All Nightmares get +1/+1": every creature of that type, whoever controls it (combat.js adds this to its anthems)
+const ANTHEM_ALL = /^All ([A-Z][a-z]+) get ([+-]\d+)\/([+-]\d+)\.?$/;
+function singularB152B(w) {
+  for (const c of [w.replace(/ves$/, 'f'), w.replace(/ves$/, 'fe'), w.replace(/ies$/, 'y'), w.replace(/es$/, ''), w.replace(/s$/, '')]) if (c !== w && CREATURE_TYPES.includes(c)) return c;
+  return null;
+}
+export function staticAutoB152B(line) {
+  const m = String(line || '').replace(/\([^()]*\)/g, '').trim().match(ANTHEM_ALL);
+  return !!(m && singularB152B(m[1]));
+}
+export function allAnthemB152B(game, card) {
+  const out = { power: 0, toughness: 0 };
+  const d = game && card ? definitionFor(game, card) : null;
+  if (!d || !/\bCreature\b/.test(String(d.typeLine || '').split('—')[0])) return out;
+  const subs = String(d.typeLine || '').split('—')[1] || '', changeling = /\bChangeling\b/.test(String(d.oracleText || '')) || (d.keywords || []).some(k => /^changeling$/i.test(k));
+  for (const p of game.players || []) for (const source of p.deck?.battlefield || []) {
+    const text = String(definitionFor(game, source)?.oracleText || '');
+    if (!/^All [A-Z]/m.test(text)) continue;
+    for (const l of text.split('\n')) {
+      const m = l.replace(/\([^()]*\)/g, '').trim().match(ANTHEM_ALL), one = m && singularB152B(m[1]);
+      if (one && (changeling || new RegExp(`\\b${one}\\b`).test(subs))) { out.power += Number(m[2]); out.toughness += Number(m[3]); }
+    }
+  }
+  return out;
 }
