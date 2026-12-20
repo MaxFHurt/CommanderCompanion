@@ -1660,7 +1660,7 @@ const b158 = await page.evaluate(async () => { const out = {}; const sy = S.sync
   S.view = 'decks'; S.open = true; S.tab = 'up'; S.upView = 'list'; recsFor.k = null; render(); await full();
   const TC = themeCtx(d), ctx = ctxOf(d), on = c => !!themeOf(c, TC) || d.aims.some(a => matchAim(c, a, ctx.tribe) >= 0.7);
   const share = () => { const R = recsFor(d), A = R.paths.map(L => tierPick(L, 'apex')).filter(Boolean); return A.filter(p => on(find(p.add))).length / Math.max(1, A.length); };
-  out.off = +share().toFixed(2); const b = document.querySelector('#upset-theme'); out.btn = !!b; if (b) { b.value = '4'; b.dispatchEvent(new Event('change', {bubbles:true})); } await new Promise(r => setTimeout(r, 100)); recsFor.k = null; render(); await full();   /* 13 Dec: the Stay on theme slider's last position */
+  out.off = +share().toFixed(2); const b = document.querySelector('#upset-theme'); out.btn = !!b; const ba = document.querySelector('[data-act="theme-all"]'); out.btn = out.btn && !!ba; if (ba) ba.click(); await new Promise(r => setTimeout(r, 100)); recsFor.k = null; render(); await full();   /* 13 Dec: the Stay on theme slider's last position */
   out.stick = !!d.stick; out.on = +share().toFixed(2); out.label = /theme/i.test(((document.querySelector('#upset-theme') || {}).closest ? document.querySelector('#upset-theme').closest('.grp, div').textContent : '') || '');
   d.upSet = Object.assign({}, UPSET_DEF); d.stick = false;
   out.raise = recsFor(d).paths.every(L => { const p = tierPick(L, 'apex'); return !p || p.dScore == null || p.dScore >= 0.05; });
@@ -1886,7 +1886,7 @@ const t3 = await page.evaluate(async () => { const out = {};
   S.view = 'decks'; S.open = true; S.tab = 'up'; render();
   const T = themeCtx(d), picks = () => { const R = recsFor(d); return R.paths.map(L => tierPick(L, 'apex')).filter(Boolean).map(p => find(p.add)).filter(Boolean); };
   const isCre = c => /\bCreature\b/.test(frontType(c)), ok = c => !!themeOf(c, T) || tags(c).land || CORE.has(norm(c.n));
-  out.slider = (document.querySelector('#upset-theme') || {}).max === '4';
+  out.slider = !!document.querySelector('#upset-theme[data-act="theme-on"]') && !!document.querySelector('[data-act="theme-all"]');
   for (const lv of [2, 4]) { upSetChange(d, 'upset-theme', lv); recsFor.k = null; render(); await recsReady(d); render(); const P = picks();
     out['n' + lv] = P.length; out['bad' + lv] = (lv === 2 ? P.filter(isCre) : P).filter(c => !ok(c)).map(c => c.n).slice(0, 5); }
   S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
@@ -2637,15 +2637,23 @@ const ln = await page.evaluate(async () => { const out = {}, up0 = UP.aimLean; U
     S.view = 'decks'; S.open = true; S.tab = 'up'; render();
     const q = s => document.querySelector(s), picks = () => { const R = recsFor(d); return R.paths.map(L => tierPick(L, 'apex')).filter(Boolean).map(p => find(p.add)).filter(Boolean); };
     const art = P => P.filter(c => /\bArtifact\b/.test(frontType(c)) && !tags(c).land).length;
-    out.sliders = ['Creature', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Planeswalker'].every(t => !!q('[data-act="lean"][data-vals*="t|' + t + '|0"]'));
-    out.aimSl = !!q('[data-act="lean"][data-vals*="aim|' + d.aims[0] + '|"]');
+    out.sliders = ['Creature', 'Artifact', 'Enchantment', 'Spell'].every(t => !!q('[data-act="lean-more"][data-v="' + t + '"]')) && !!q('[data-act="lean-lowcurve"]') && !q('[data-act="lean"]'); // toggles only (owner approved 20 Dec, Basic mode proposal)
+    out.aimSl = !q('[data-act="lean"][data-vals*="aim|"]');
     recsFor.k = null; render(); await recsReady(d); render(); out.a2 = art(picks());
-    handleAct('lean', 't|Artifact|4'); out.set = d.lean.t.Artifact === 4;
+    handleAct('lean-more', 'Artifact'); out.set = d.lean.t.Artifact === 3 && q('[data-act="lean-more"][data-v="Artifact"]').classList.contains('on');
+    handleAct('lean-more', 'Spell'); out.spell = d.lean.t.Instant === 3 && d.lean.t.Sorcery === 3; handleAct('lean-more', 'Spell'); out.spellOff = d.lean.t.Instant == null && d.lean.t.Sorcery == null;
+    d.lean.t.Creature = 4; render(); out.old = q('[data-act="lean-more"][data-v="Creature"]').classList.contains('on'); handleAct('lean-more', 'Creature'); out.oldOff = d.lean.t.Creature == null;
     recsFor.k = null; render(); await recsReady(d); render(); out.a4 = art(picks());
     out.sol = d.cards.some(e => e.n === 'Sol Ring') || picks().some(c => c.n === 'Sol Ring') || !find('Sol Ring');
-    d.types = ['Human']; render(); handleAct('lean', 'ty||4'); out.must = d.typesMust === true; handleAct('lean', 'ty||3'); out.strong = !d.typesMust && d.lean.ty === 3;
-    handleAct('lean', 'aim|' + d.aims[0] + '|0'); out.aim = aimLeanMul(d, d.aims[0]) < 1;
-    handleAct('lean', 'cv||0'); out.curve = d.lean.cv === 0 && leanCurveMul(find('Sol Ring'), d.lean) > 1 && leanCurveMul(find('Blightsteel Colossus'), d.lean) < 1;
+    d.types = ['Human']; d.keys = ['flying']; render(); handleAct('types-must'); out.must = d.typesMust === true; handleAct('types-must'); out.strong = !d.typesMust && !(d.lean && d.lean.ty);
+    handleAct('keys-must'); out.keyMust = d.keysMust === true; handleAct('keys-must'); out.keyOff = !d.keysMust;
+    d.types = []; d.keys = []; d.typesMust = d.keysMust = false;
+    d.lean.aim = {[d.aims[0]]: 0}; out.aim = aimLeanMul(d, d.aims[0]) < 1; delete d.lean.aim; // old saves keep their aim lean
+    handleAct('lean-lowcurve'); out.curve = d.lean.cv === 1 && leanCurveMul(find('Sol Ring'), d.lean) > 1 && leanCurveMul(find('Blightsteel Colossus'), d.lean) < 1;
+    handleAct('lean-lowcurve'); out.curveOff = d.lean.cv == null;
+    d.lean.cv = 3; render(); out.cv3 = !q('[data-act="lean-lowcurve"]').classList.contains('on') && d.lean.cv === 3;
+    delete d.lean.cv; d.upSet = Object.assign({}, UPSET_DEF); handleAct('theme-all'); out.th4 = d.upSet.theme === 4 && !!d.stick && !!q('[data-act="theme-on"].on'); handleAct('theme-all'); out.th2 = d.upSet.theme === 2;
+    handleAct('theme-on'); out.th1 = d.upSet.theme === 1 && !d.stick; handleAct('theme-on'); out.th2b = d.upSet.theme === 2; d.upSet.theme = 3; render(); out.th3 = q('[data-act="theme-on"]').classList.contains('on') && !q('[data-act="theme-all"]').classList.contains('on'); upSetChange(d, 'upset-theme', 1);
     const cuts = () => recsFor(d).paths.map(L => L.cut).filter(Boolean), cut0 = cuts()[0];
     out.sigBox = !!q('#sig-q'); handleAct('lean-sig-add', '', cut0); handleAct('lean-sig-add', '', 'Demonic Tutor');
     out.sig = d.lean.sig.join() === cut0;
@@ -2656,7 +2664,7 @@ const ln = await page.evaluate(async () => { const out = {}, up0 = UP.aimLean; U
     S.profile.decks = S.profile.decks.filter(x => x !== d);
   } finally { UP.aimLean = up0; S.view = 'home'; render(); }
   return out; });
-T('UI-V4-LEAN-01', 'Aiming filters: card-type, creature-type/keyword, mechanic and curve leans and signature cards on the Build panel; Artifacts at Lots brings more artifact picks; a signature card is never cut and one not in the deck opens its card window to add it; off-colour ones are refused; Must is the old rule; off = as before', ln.sliders && ln.aimSl && ln.set && ln.a4 > ln.a2 && ln.sol && ln.must && ln.strong && ln.aim && ln.curve && ln.sigBox && ln.sig && ln.sigKept && ln.sigWin && ln.scale && ln.off, JSON.stringify(ln));
+T('UI-V4-LEAN-01', 'Aiming filters: card-type, creature-type/keyword, mechanic and curve leans and signature cards on the Build panel; Artifacts at Lots brings more artifact picks; a signature card is never cut and one not in the deck opens its card window to add it; off-colour ones are refused; Must is the old rule; off = as before', ln.sliders && ln.aimSl && ln.set && ln.spell && ln.spellOff && ln.old && ln.oldOff && ln.a4 > ln.a2 && ln.sol && ln.must && ln.strong && ln.keyMust && ln.keyOff && ln.aim && ln.curve && ln.curveOff && ln.cv3 && ln.th4 && ln.th2 && ln.th1 && ln.th2b && ln.th3 && ln.sigBox && ln.sig && ln.sigKept && ln.sigWin && ln.scale && ln.off, JSON.stringify(ln));
 } catch (e) { QUIET = false; T('UI-V4-LEAN-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-ARCH-04')) { try { if (SHARD) await RESET();
 // V4 Deck Architect presets of the player's own: save the settings under a name, start from them again, rename, duplicate,
