@@ -190,12 +190,16 @@ def insets(dev):
     if not NOTCH(dev): return dict(top=0, bottom=0, left=0, right=0)
     return dict(top=0, bottom=21, left=59, right=59) if 'landscape' in dev else dict(top=59, bottom=34, left=0, right=0)
 
+# route.fetch bypasses Chromium's 6-connections-per-host limit. A page now loads ~250 module files, and that many
+# connections at once overflow python's http.server listen backlog (5): dropped connects back off past the 30 s
+# goto timeout (seen 19-20 Dec on the iPad pass). Keep at most 6 fetches in flight, like the browser itself.
+FETCH_SLOTS = asyncio.Semaphore(6)
 def inset_route(dev):
     ins = insets(dev)
     async def handler(route):
         url = route.request.url
         if not re.search(r'\.(css|html|js)(\?|$)|/$', url): return await route.continue_()
-        resp = await route.fetch(); body = await resp.text()
+        async with FETCH_SLOTS: resp = await route.fetch(); body = await resp.text()
         body = re.sub(r'env\(\s*safe-area-inset-(top|bottom|left|right)\s*(?:,\s*[^)]*)?\)', lambda m: f'{ins[m[1]]}px', body)
         await route.fulfill(response=resp, body=body)
     return handler

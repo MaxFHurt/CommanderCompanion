@@ -5,6 +5,13 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.14 live (21 Dec, build 1.0.0-rebuild.143, Deck Builder 245)
+
+Card batches 42-44 (claude/project-thread-049nky 0c651ee, **27,426 automatic**) on 1.0.13, midnight ET release. Tests (cloud): node
+suites all pass (b227-b235 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34 (as since 1.0.2), devices_ui 704/704,
+gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring. tests/devices_ui.py now keeps at most 6 route.fetch calls in flight: with
+~250 module files per page, the burst overflowed http.server's listen backlog and a page load (iPad pass) stalled past the goto timeout.
+
 ## Version 1.0.13 live (20 Dec, build 1.0.0-rebuild.142, Deck Builder 244)
 
 Card batches 25-41 (claude/project-thread-049nky 758c249, **27,314 automatic**) on 1.0.12, shipped as soon as tested (Aaron 19 Dec). Tests (cloud): node suites all
@@ -754,7 +761,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 27,426 of 32,309 (about 85%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 44, branch; live 1.0.13 has 27,314). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 27,426 of 32,309 (about 85%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 44, live in 1.0.14). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
