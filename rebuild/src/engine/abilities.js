@@ -142,6 +142,7 @@ export function staticAbilitySupport(definition) {
       rows.push({ text: line, supported: true, family: 'continuous' });
       continue;
     }
+    if (/^Players can't draw cards(?: or gain life)?\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'prohibition' }); continue; }   // b155C: replacements.js playersCantDraw / lifeGainAmount
     if (/can be your commander|Partner|Friends forever|Choose a Background|Doctor's companion/i.test(line)) {
       rows.push({ text: line, supported: true, family: 'commander-deck-rule' });
       continue;
@@ -196,7 +197,7 @@ export function analyzeDefinitionSupport(definition) {
   // "Max speed — At the beginning … / {T}: …": works only at max speed, which these abilities don't check (by hand). Self statics are read by effects-b116C.js.
   const maxLines = String(definition?.oracleText || '').split('\n').filter(l => /^Max speed\s*[—-]/.test(l)).map(l => l.replace(/^Max speed\s*[—-]\s*/, ''));
   if (maxLines.length) {
-    for (const t of report.triggers) if (t.supported && maxLines.some(l => l.startsWith(String(t.text || '').split('\n')[0]) || String(t.text || '').startsWith(l))) { t.supported = false; t.noAmount = true; t.misread = true; report.unsupported.push(`Trigger: ${t.text}`); }
+    // b155C: triggers are now gated on speed 4 (triggers.js maxSpeedBlockedB155C), so they are no longer flagged here; activated abilities still are
     for (const a of report.activated) if (a.supported && maxLines.some(l => l.startsWith(String(a.ability?.text || '')) || String(a.ability?.text || '').startsWith(l))) { a.supported = false; a.noAmount = true; a.misread = true; report.unsupported.push(`Activated: ${a.ability.text}`); }
   }
   for (const t of report.triggers) if (t.supported && MISREAD_B115.some(([tr, fx]) => tr.test(t.trigger || '') && fx.test(t.effect || '') && !/"eventController"/.test(JSON.stringify(compiledOf(t.effect, name))))   /* b120A: "its controller" read as the creature's controller (eventController) is right */) { t.supported = false; t.noAmount = true; t.misread = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }

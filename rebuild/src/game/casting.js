@@ -140,27 +140,29 @@ export function costChanges(game, player, def, card) {
     if (p.eliminated) continue;
     for (const c of p.deck?.battlefield || []) sources.push({ p, c, zone: 'battlefield' });
     for (const c of p.deck?.commandZone || []) sources.push({ p, c, zone: 'command' });
+    for (const e of p.emblems || []) sources.push({ p, c: { instanceId: e.id, emblemText: String(e.text || '') }, zone: 'emblem' });   // b155B: emblem "Artifact spells you cast cost {1} less to cast." (Saheeli, Filigree Master)
   }
   for (const { p, c, zone } of sources) {
     if (card && c.instanceId === card.instanceId) continue;
-    const text = strip(defOf(game, c)?.oracleText);
+    const text = zone === 'emblem' ? c.emblemText : strip(defOf(game, c)?.oracleText);
+    const srcName = zone === 'emblem' ? 'Emblem' : defOf(game, c)?.name;   // b155B
     for (let line of text.split('\n')) {
       const eminence = /^\s*Eminence\b/i.test(line);
       if (zone === 'command' && !eminence) continue;
       let r;
       if (/^\s*Max speed\s*[—-]/i.test(line)) { if (Number(p.speed || 0) < 4) continue; line = line.replace(/^\s*Max speed\s*[—-]\s*/i, ''); }   // b122C: "Max speed — Spells you cast cost {1} less to cast." (Racers' Scoreboard) only at max speed
       if ((r = line.match(/^\s*Spells you cast but don'?t own cost \{(\d+)\} less to cast\.?\s*$/i))) {   // b154B: Gonti, Canny Acquisitor
-        if (p.playerId === player.playerId && card && card.ownerId && card.ownerId !== player.playerId) { delta -= Number(r[1]); notes.push(`${defOf(game, c)?.name}: ${r[1]} less (not yours)`); }
+        if (p.playerId === player.playerId && card && card.ownerId && card.ownerId !== player.playerId) { delta -= Number(r[1]); notes.push(`${srcName}: ${r[1]} less (not yours)`); }
         continue;
       }
       if ((r = line.match(/(other )?([^.,]*?)spells you cast cost \{(\d+)\} less to cast/i)) && p.playerId === player.playerId) {
         if (r[1] && card && c.definitionId === card.definitionId) continue;
-        if (spellMatches(def, r[2].replace(/^.*\b(?:other)\s+/i, ''))) { delta -= Number(r[3]); notes.push(`${defOf(game, c)?.name}: ${r[3]} less`); }
+        if (spellMatches(def, r[2].replace(/^.*\b(?:other)\s+/i, ''))) { delta -= Number(r[3]); notes.push(`${srcName}: ${r[3]} less`); }
       } else if ((r = line.match(/([^.,]*?)spells (your opponents cast |you cast )?cost \{(\d+)\} more to cast/i))) {
         const who = r[2] || '';
         if (/opponents/i.test(who) && p.playerId === player.playerId) continue;
         if (/you cast/i.test(who) && p.playerId !== player.playerId) continue;
-        if (spellMatches(def, r[1])) { delta += Number(r[3]); notes.push(`${defOf(game, c)?.name}: ${r[3]} more`); }
+        if (spellMatches(def, r[1])) { delta += Number(r[3]); notes.push(`${srcName}: ${r[3]} more`); }
       }
     }
   }
@@ -359,8 +361,8 @@ export function castModes(game, player, card, def, base = null) {
   if (zone === 'exile' && card.preparedOf && card.controllerId === player.playerId && def?.manaCost !== undefined) modes.push({ id: 'normal', cost: def.manaCost || '' });
   if (zone === 'exile' && card.ownerId === player.playerId) {
     if (card.foretold && card.foretoldTurn !== game.turnNumber) {
-      const cost = keywordCost(base?.oracleText || text, 'Foretell');
-      if (cost) modes.push({ id: 'foretell', cost });
+      const cost = card.foretellCost != null ? card.foretellCost : keywordCost(base?.oracleText || text, 'Foretell');   // b155A: Ethereal Valkyrie sets its own foretell cost
+      if (cost || card.foretellCost === '') modes.push({ id: 'foretell', cost });
     }
     if (card.onAdventure && !/Adventure/i.test(def?.typeLine || '')) modes.push({ id: 'adventure', cost: def?.manaCost || '' });
     // Plot: cast it on a later turn without paying its mana cost, only as a sorcery.

@@ -1321,6 +1321,7 @@ export function triggerBindings(game, trigger) {
   if (ev.last && ev.last.power != null && /\b(?:its|that creature'?s) power\b/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.__lastPower = Math.max(0, Number(ev.last.power));   // b122C: Captain Marvel "gain life equal to its power": the creature as it left the battlefield
   if (ev.type === 'combat-damage-player' && /\b(?:surveil|scry|connives?) X, where X is the amount of damage it dealt to that player/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.X = Math.max(0, Number(ev.amount || 0));   // b152C: Desmond Miles, Mask of the Schemer
   if (ev.type === 'dies' && ev.last && ev.last.power != null && /mana value less than or equal to that creature'?s power/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventAmount = Math.max(0, Number(ev.last.power));   // b151B: Minn, "mana value … ≤ that creature's power" (hand-card fitsWords reads eventAmount)
+  if (ev.type === 'scry') bindings.eventLooked = Number(ev.looked ?? ev.amount ?? 0);   // b155A: Celeborn "for each card looked at while scrying this way"
   bindings.eventWon = ev.won === true; bindings.eventOwner = ev.ownerId || null;   // b116C: "if you won" (clash), "its owner" (the creature that died)
   // b115: counters put on a card: "it"/"that creature" is the card that got them, not whoever put them.
   if (ev.type === 'counter-added' && ev.targetId) bindings.eventCard = ev.targetId;
@@ -1503,7 +1504,7 @@ function runResolve(game, op, ask) {
       const rows = searcher.deck.remainingLibrary.filter(c => !taken.has(c.instanceId) && fits(defOf(game, c)?.typeLine || ''))
         .map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Land', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }));
       const pick = ask(theirSearch.each ? `their-search:${searcher.playerId}` : theirSearch.eachExiled ? `their-search:${searcher.playerId}:${nth++}` : 'their-search', () => ({ playerId: searcher.playerId, cancellable: false, private: true, kind: 'choose-many', source: name, title: `${name} — search your library`,
-        prompt: theirSearch.toTop ? (rows.length ? 'Choose a card. Your library is shuffled and that card is put on top.' : 'Your library is empty.') : rows.length ? `${theirSearch.optional === false ? 'Put' : 'You may put'} a basic land card onto the battlefield${theirSearch.tapped ? ' tapped' : ''}. Your library is shuffled after.` : 'Your library has no basic land card. It is shuffled.', options: rows, min: theirSearch.optional === false ? Math.min(1, rows.length) : 0, max: Math.min(1, rows.length), searchable: true }))[0] || null;
+        prompt: theirSearch.toHand ? (rows.length ? 'Choose a card to put into your hand (or none). Your library is shuffled after.' : 'Your library is empty.') /* b155C: Maralen / Mornsong Aria */ : theirSearch.toTop ? (rows.length ? 'Choose a card. Your library is shuffled and that card is put on top.' : 'Your library is empty.') : rows.length ? `${theirSearch.optional === false ? 'Put' : 'You may put'} a basic land card onto the battlefield${theirSearch.tapped ? ' tapped' : ''}. Your library is shuffled after.` : 'Your library has no basic land card. It is shuffled.', options: rows, min: theirSearch.optional === false ? Math.min(1, rows.length) : 0, max: Math.min(1, rows.length), searchable: true }))[0] || null;
       searches.push({ searcher, pick });
     }
   }
@@ -1520,10 +1521,13 @@ function runResolve(game, op, ask) {
   gatherRequirements(game, { player, sourceName: name, cancellable: false }, top.resolveReqs || [], bindings, ask, 'resolve');
   // "… unless that player pays {1}": ask them; if they pay, the effect does not happen.
   const unless = (top.effects || []).find(e => e.kind === 'unless-pays' && !(e.b138AoppGy && oppGraveAtLeastB138A(game, player.playerId, e.b138AoppGy)));   // b138A: Anticognition asks no payment once an opponent has eight cards in the graveyard
+  // b155B: "Counter target spell unless its controller pays {N}" (Mana Leak, Power Sink): a spell has no event player, so the payer is the controller of the targeted spell.
+  if (unless && unless.payerBind === 'eventPlayer' && !bindings.eventPlayer) { const cs = (top.effects || []).find(e => e.kind === 'counter-spell' && e.bind), tgt = cs && (game.stack || []).find(x => x.id === bindings[cs.bind]); if (tgt?.controllerId) bindings.eventPlayer = tgt.controllerId; }
   const payer = unless ? playerById(game, bindings[unless.payerBind]) : null;
   if (unless && payer && !payer.eliminated) {
     let cost = unless.cost;
-    if (unless.xFromPower) {
+    if (unless.xFromPower && top.kind === 'spell' && bindings.X != null) cost = `{${Math.max(0, Number(bindings.X) || 0)}}`;   // b155B: Power Sink's {X} is the X paid for the spell, not a power
+    else if (unless.xFromPower) {
       const src = (game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === bindings.sourceId);
       cost = `{${Math.max(0, Number(src ? effectivePower(src, defOf(game, src), game) : 0))}}`;
     }
@@ -1629,6 +1633,12 @@ function runResolve(game, op, ask) {
   for (const { searcher, pick: theirPick } of searches) {
     const lib = searcher.deck.remainingLibrary;
     const i = theirPick ? lib.findIndex(c => c.instanceId === theirPick) : -1;
+    if (theirSearch.toHand) {   // b155C: "searches their library for a card, puts it into their hand, then shuffles" (that player's own hand)
+      if (i >= 0) { const [found] = lib.splice(i, 1); found.zone = 'hand'; searcher.deck.hand.push(found); log(game, `${searcher.displayName} puts a card from their library into their hand.`); }
+      for (let j = lib.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [lib[j], lib[k]] = [lib[k], lib[j]]; }
+      queueTriggers(game, { type: 'library-searched', playerId: searcher.playerId, controllerId: searcher.playerId });
+      continue;
+    }
     if (theirSearch.toTop) {   // b150A: shuffle, then the found card goes on top
       const [found] = i >= 0 ? lib.splice(i, 1) : [];
       for (let j = lib.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [lib[j], lib[k]] = [lib[k], lib[j]]; }

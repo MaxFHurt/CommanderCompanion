@@ -31,6 +31,7 @@ import { tallyB136C } from './effects-b136C.js';   // b136C
 import { foldDieTablesB118C } from './effects-b118C.js';   // b118C
 import { b115cTriggerMatch } from './effects-b115C.js';   // b115C: trigger wordings that never fired
 import { b116cTriggerMatch, speedHookB116C } from './effects-b116C.js';   // b116C: more trigger wordings that never fired
+import { maxSpeedBlockedB155C } from './effects-b155C.js';   // b155C: "Max speed — Whenever …"
 import { tallyB138A } from './effects-b138A.js';   // b138A
 import { tallyB139A } from './effects-b139A.js';   // b139A
 import { b117cTriggerMatch, PROBE_EVENTS_B117C, PROBE_VARIANTS_B117C, probeAmountB117C } from './effects-b117C.js';   // b117C: phasing, enchanted/equipped attacks, exiled creatures, monarch attacks, big damage
@@ -728,6 +729,8 @@ export function collectTriggers(game, event) {
     for (const ability of [...(row.zone === 'exile' && (row.card.suspended || row.card.haunting) && !row.lastKnown ? [] : parseTriggeredAbilities(row.definition)), ...keywordTriggers(game, row, event)]) {
       if (!ability.builtin && !triggerMatches(game, row, ability, event))
         continue;
+      if (!ability.builtin && maxSpeedBlockedB155C(game, row, ability))
+        continue;   // b155C: a "Max speed — …" trigger works only at speed 4
       // Phase 14 batch 2: "Whenever you discard one or more cards / one or more tokens you control enter / one or more creature cards are
       // put into your graveyard": the game sends one event per card, so the cards of one action join the trigger still waiting to go on
       // the stack (its event.amount counts them: "that many") instead of triggering again.

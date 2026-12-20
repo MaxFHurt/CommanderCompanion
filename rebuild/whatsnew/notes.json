@@ -6,8 +6,9 @@
       "version": "1.0.14",
       "date": "2026-12-21",
       "items": [
-        "About 110 more popular cards now play their rules automatically (27,426 in all), including Aether Vial, Dreadhorde Arcanist, Alesha, Chainer, Vraska the Unseen and Confiscation Coup.",
-        "Cards that target a creature card of a given type in a graveyard, energy \"unless you pay\" choices and \"look at the top card\" mana value limits now work as printed."
+        "About 155 more popular cards now play their rules automatically (27,470 in all), including Aether Vial, Dreadhorde Arcanist, Alesha, Chainer, Vraska the Unseen and Confiscation Coup.",
+        "Cards that target a creature card of a given type in a graveyard, energy \"unless you pay\" choices and \"look at the top card\" mana value limits now work as printed.",
+        "Mana Leak and other \"unless its controller pays\" counters now let the spell's controller pay instead of always countering."
       ]
     },
     {
