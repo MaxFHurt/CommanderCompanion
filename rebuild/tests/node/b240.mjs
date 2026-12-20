@@ -240,4 +240,18 @@ section('River Song: a counter, then damage equal to its power to the player who
     check('my own scry does not trigger it', queueTriggers(t.game, { type: 'scry', playerId: t.P(0).playerId, controllerId: t.P(0).playerId, amount: 1 }).length === 0); }
 }
 
+section('Shiko: exile a card from my graveyard, copy it, maybe cast the copy for free');
+{
+  const SH = 'Exile target nonland card with mana value 3 or less from your graveyard. Copy it, then you may cast the copy without paying its mana cost.';
+  const r = comp(SH, 'Shiko, Paragon of the Way'); check('compiles as exile + optional cast of a copy of the card', r.supported && r.effects.map(e => e.kind).join() === 'move-zone,condition,cast-copy', JSON.stringify(r.effects));
+  const t = base(); const bolt = mk(t, 0, 'graveyard', SC('Bolt', 'Instant', 'Bolt deals 3 damage to any target.'));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, grave0: bolt.instanceId, castCopies1: true });
+  check('the card is exiled', t.P(0).deck.exile.some(c => c.instanceId === bolt.instanceId));
+  const fc = t.game.flow?.freeCast;
+  check('a COPY (not the exiled card) waits to be cast for free', fc && fc.playerId === t.P(0).playerId && fc.instanceId !== bolt.instanceId && /^copy:/.test(fc.instanceId), JSON.stringify(fc));
+  const t2 = base(); const bolt2 = mk(t2, 0, 'graveyard', SC('Bolt', 'Instant', 'Bolt deals 3 damage to any target.'));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, grave0: bolt2.instanceId, castCopies1: false });
+  check('declined: exiled, nothing is cast', t2.P(0).deck.exile.some(c => c.instanceId === bolt2.instanceId) && !t2.game.flow?.freeCast);
+}
+
 done();

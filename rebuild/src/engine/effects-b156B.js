@@ -9,6 +9,7 @@
 //  - Niv-Mizzet, Guildpact: X damage / X cards / X life, X = the number of different colour pairs among your exactly-two-colour permanents
 //  - Petty Larceny: "Look at the top two cards of target opponent's library and exile those cards face down. You may play those cards …"
 //  - River Song: "Put a +1/+1 counter on River Song. Then River Song deals damage to that player equal to its power." (the full name, not "this creature")
+//  - Shiko, Paragon of the Way: "Exile target nonland card … from your graveyard. Copy it, then you may cast the copy without paying its mana cost." (the Mizzix's Mastery reading; the older "Copy it" reading copied a stack object)
 //  - Retraced Image: "Reveal a card in your hand, then put that card onto the battlefield if it has the same name as a permanent."
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -110,6 +111,14 @@ export function wholeB156B(text, compileFn, sourceName = 'This card') {
       if (!ok(r) || r.effects.length !== 3 || r.effects[0].kind !== 'counter' || r.effects[0].bind !== 'sourceId' || r.effects[1].kind !== 'set-x' || r.effects[2].kind !== 'damage' || r.effects[2].bind !== 'eventPlayer' || r.requirements.length) return null;
       return done(r.effects);
     }
+  }
+
+  // --- Shiko: exile a card from my graveyard, then copy THAT CARD and maybe cast the copy free (cast-copy, effects-b49.js)
+  if ((m = s.match(/^(Exile target [^.]*? from your graveyard)\. Copy it, then you may cast the copy without paying its mana cost\.?$/i)) && !/\b(?:up to|X|any number)\b/i.test(m[1])) {
+    const r = compileFn(`${m[1]}. For each card exiled this way, copy it, and you may cast the copy without paying its mana cost.`, { sourceName });
+    const [mv, cond, cc] = r?.effects || [];
+    if (!ok(r) || r.effects.length !== 3 || mv.kind !== 'move-zone' || mv.to !== 'exile' || cond.kind !== 'condition' || cc.kind !== 'cast-copy' || cc.bind !== mv.bind) return null;
+    return done(r.effects, r.requirements.map(q => (q.kind === 'yes-no' ? { ...q, label: 'Cast the copy without paying its mana cost?' } : q)));
   }
 
   // --- Retraced Image: reveal a card in your hand; it enters if a permanent has its name
