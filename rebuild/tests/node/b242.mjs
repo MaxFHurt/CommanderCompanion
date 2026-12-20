@@ -223,4 +223,27 @@ section('Reckless Crew: X Dwarf Berserkers, each may get an Equipment');
     check('no Equipment: no questions, one token', asked === 0 && bf(t, 0).filter(c => c.token).length === 1); }
 }
 
+section('See the Unwritten: one creature, or two with ferocious');
+{
+  const TXT = 'Reveal the top eight cards of your library. You may put a creature card from among them onto the battlefield. Put the rest into your graveyard.\nFerocious — If you control a creature with power 4 or greater, you may put two creature cards onto the battlefield instead of one.';
+  const r = comp(TXT, 'See the Unwritten');
+  check('compiles to two conditional digs', r.supported && r.requirements.length === 2 && r.requirements.every(q => q.kind === 'dig' && q.onlyIf), JSON.stringify(r.requirements.map(q => q.onlyIf)));
+  const play = ferocious => {
+    const { t, cast } = castT();
+    for (let i = 0; i < 3; i++) { const b = mk(t, 0, 'library', SC(`Library Bear ${i}`, 'Creature — Bear', '', { p: 2, t: 2 })); const L = t.P(0).deck.remainingLibrary; L.splice(L.indexOf(b), 1); L.unshift(b); }
+    if (ferocious) mk(t, 0, 'battlefield', SC('Big', 'Creature — Giant', '', { p: 4, t: 4 }));
+    const c = t.give(0, 'Island', 'hand');
+    t.game.cardDefinitions[c.definitionId] = { ...t.game.cardDefinitions[c.definitionId], name: 'See the Unwritten', typeLine: 'Sorcery', manaCost: '{G}', manaValue: 1, cmc: 1, oracleText: TXT };
+    const prompts = []; const n0 = bf(t, 0).length;
+    t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(0));
+    for (let g = 0; g < 10; g++) { const d = t.decision(); if (!d) break; prompts.push(d.prompt); const open = (d.options || []).filter(o => !o.disabled); const v = d.kind === 'choose-many' ? open.slice(0, d.max).map(o => o.id) : open[0]?.id; const x = t.ctl.dispatch({ type: 'answer', key: d.key, value: v }, { playerId: d.playerId, isHost: false }); if (!x.ok) throw new Error(x.error); }
+    return { t, prompts, gained: bf(t, 0).length - n0 };
+  };
+  const a = play(false);
+  check('no big creature: asked for up to 1, one creature enters', a.prompts.length === 1 && /up to 1 creature/.test(a.prompts[0]) && a.gained === 1, `${a.prompts.join(' | ')} / ${a.gained}`);
+  const b = play(true);
+  check('with a power 4 creature: asked once, for up to 2, two enter', b.prompts.length === 1 && /up to 2 creature/.test(b.prompts[0]) && b.gained === 2 + 0, `${b.prompts.join(' | ')} / ${b.gained}`);
+  check('the rest of the eight cards went to the graveyard', a.t.P(0).deck.graveyard.length >= 8);
+}
+
 done();

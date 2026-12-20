@@ -7,8 +7,9 @@
 //  - Terrific Team-Up: "One or two target creatures you control each get +1/+0 until end of turn. They each deal damage equal to their power to target creature an opponent controls." (+ casting.js: "costs {2} less if you control a permanent with mana value 4 or greater")
 //  - Forum Filibuster: "Create a 2/1 white and black Inkling creature token with flying. When you do, return up to one target Aura or Equipment card from your graveyard to the battlefield attached to that token." (a yes/no, then the card; the card is attached to the new token)
 //  - Reckless Crew: "Create X 2/1 … tokens, where X is …. For each of those tokens, you may attach an Equipment you control to it." (one question per token before resolution: which Equipment, or none; gatherB157A)
+//  - See the Unwritten: "Reveal the top eight cards of your library. You may put a creature card from among them onto the battlefield. Put the rest into your graveyard. Ferocious — If you control a creature with power 4 or greater, you may put two creature cards onto the battlefield instead of one." (two dig readings, each asked only when its condition says so)
 //  - Dollhouse of Horrors: "Create a token that's a copy of the exiled card, except it's a 0/0 Construct artifact in addition to its other types and it has "This token gets +1/+1 for each Construct you control." It gains haste until end of turn."
-import { definitionFor, locateCardInGame, moveCard, applyEffects, cardMatchesFilter, resolveAmount } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, applyEffects, cardMatchesFilter, resolveAmount, parseCondition } from './effects.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
@@ -47,6 +48,17 @@ export function wholeB157A(text, compileFn, sourceName = 'This card') {
     const [c1, sac, c2, dmg] = a.effects;
     if (c1.kind !== 'condition' || sac.kind !== 'sacrifice-many' || c2.kind !== 'condition' || dmg.kind !== 'damage' || dmg.amount?.kind !== 'event-card-power' || !dmg.bind) return null;
     return { ...a, effects: [c1, sac, c2, { ...dmg, amount: { kind: 'binding', bind: 'sacrificedPower' } }, { kind: 'condition', test: 'b114-way-excess', skip: 1 }, { kind: 'amass', type: 'Goblins', amount: { kind: 'b114-excess' } }] };
+  }
+
+  // --- See the Unwritten
+  if ((m = s.match(/^(reveal the top (\w+) cards of your library)\. you may put a creature card from among them onto the battlefield\. put the rest into your graveyard\. (?:ferocious [—-] )?if you control (a creature with power 4 or greater), you may put two creature cards onto the battlefield instead of one\.?$/i))) {
+    const a = compileFn(`${m[1]}. You may put a creature card from among them onto the battlefield. Put the rest into your graveyard.`, { sourceName });
+    const b = compileFn(`${m[1]}. You may put two creature cards from among them onto the battlefield. Put the rest into your graveyard.`, { sourceName });
+    const cond = parseCondition(`you control ${m[3]}`);
+    if (!ok(a) || !ok(b) || !cond || a.effects.length !== 1 || b.effects.length !== 1 || a.effects[0].kind !== 'dig' || b.effects[0].kind !== 'dig' || a.requirements.length !== 1 || b.requirements.length !== 1) return null;
+    if (a.effects[0].picks?.length !== 1 || a.effects[0].picks[0].max !== 1 || b.effects[0].picks?.length !== 1 || b.effects[0].picks[0].max !== 2) return null;
+    const b2 = 'b157Adig1', d2 = { ...b.effects[0], bind: b2 }, q2 = { ...b.requirements[0], bind: b2, onlyIf: cond };
+    return done([{ kind: 'condition', ...cond, negate: true, skip: 1 }, a.effects[0], { kind: 'condition', ...cond, skip: 1 }, d2], [{ ...a.requirements[0], onlyIf: { ...cond, negate: true } }, q2]);
   }
 
   // --- Forum Filibuster
