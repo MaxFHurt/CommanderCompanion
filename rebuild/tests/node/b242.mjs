@@ -5,6 +5,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, cardMatchesFilter } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { costChanges } from '../../src/game/casting.js';
 import { effectivePower, effectiveToughness, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
 
 let uid = 0;
@@ -129,6 +130,56 @@ section('Dead Before Sunrise: outlaws get +1/+0 and a tap-to-damage ability');
   check('a changeling is an outlaw too', PW(t, ling) === 2);
   check('a Bear and an opponent\'s Rogue are not', PW(t, bear) === 2 && PW(t, foeRogue) === 2);
   check('outlaws gain the ability, others do not', (rogue.grantedText || []).some(x => /deals damage equal to its power/.test(x)) && (pirate.grantedText || []).length === 1 && !(bear.grantedText || []).length && !(foeRogue.grantedText || []).length);
+}
+
+section('Bolg of the North: sacrifice, damage equal to its power, amass for the excess');
+{
+  const txt = "you may sacrifice another creature. When you do, Bolg deals damage equal to that creature's power to another target creature. If excess damage was dealt this way, amass Goblins X, where X is that excess damage.";
+  const r = comp(txt, 'Bolg of the North');
+  check('compiles', r.supported && r.effects.some(e => e.kind === 'amass' && e.amount?.kind === 'b114-excess') && r.effects.some(e => e.kind === 'damage' && e.amount?.bind === 'sacrificedPower'), JSON.stringify(r.effects));
+  const yn = r.requirements.find(q => q.kind === 'yes-no').bind, pick = r.requirements.find(q => q.kind === 'card-selection').bind, tg = r.requirements.find(q => q.kind === 'target').bind;
+  const mkB = (pw, tough) => { const t = base(); const src = mk(t, 0, 'battlefield', SC('Bolg', 'Legendary Creature — Goblin Soldier', '', { p: 4, t: 4 })); const fodder = mk(t, 0, 'battlefield', SC('Fodder', 'Creature — Goblin', '', { p: pw, t: 1 })); const foe = mk(t, 1, 'battlefield', SC('Ox', 'Creature — Ox', '', { p: 2, t: tough })); return { t, src, fodder, foe }; };
+  const army = (t) => bf(t, 0).filter(c => /Army/.test(defOf(t, c).typeLine || ''));
+  { const { t, src, fodder, foe } = mkB(5, 2);
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: src.instanceId, [yn]: true, [pick]: [fodder.instanceId], [tg]: foe.instanceId });
+    check('the fodder is sacrificed and the target dies', gy(t, 0).includes(fodder) && gy(t, 1).includes(foe));
+    const a = army(t); const n = a[0] ? Number(a[0].counters?.['+1/+1'] || 0) : -1;
+    check('5 damage to a 2/2: 3 excess, an Army with three +1/+1 counters', a.length === 1 && n === 3, `${a.length} army, ${n} counters`); }
+  { const { t, src, fodder, foe } = mkB(2, 4);
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: src.instanceId, [yn]: true, [pick]: [fodder.instanceId], [tg]: foe.instanceId });
+    check('2 damage to a 2/4: it lives and there is no excess, no Army', bf(t, 1).includes(foe) && army(t).length === 0); }
+  { const { t, src, fodder, foe } = mkB(5, 2);
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: src.instanceId, [yn]: false, [pick]: [], [tg]: foe.instanceId });
+    check('declined: nothing is sacrificed, nothing is hit, no Army', bf(t, 0).includes(fodder) && bf(t, 1).includes(foe) && army(t).length === 0); }
+}
+
+section('Terrific Team-Up: +1/+0, then each chosen creature deals damage equal to its power');
+{
+  const txt = 'One or two target creatures you control each get +1/+0 until end of turn. They each deal damage equal to their power to target creature an opponent controls.';
+  const r = comp(txt, 'Terrific Team-Up');
+  check('compiles with a multi-target and an opposing target', r.supported && r.requirements.length === 2 && r.requirements[0].kind === 'multi-target' && r.requirements[1].scope === 'target creature an opponent controls', JSON.stringify(r.requirements));
+  const mb = r.requirements[0].bind, tg = r.requirements[1].bind;
+  const mkTT = () => { const t = base(); const a = mk(t, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 0, 'battlefield', SC('B', 'Creature — Bear', '', { p: 1, t: 3 })); const foe = mk(t, 1, 'battlefield', SC('Wall', 'Creature — Wall', '', { p: 0, t: 6 })); return { t, a, b, foe }; };
+  { const { t, a, b, foe } = mkTT();
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [mb]: [a.instanceId, b.instanceId], [tg]: foe.instanceId });
+    check('both get +1/+0', PW(t, a) === 3 && PW(t, b) === 2);
+    check('both deal damage equal to their (new) power: 3 + 2 = 5', Number(foe.damageMarked || 0) === 5, String(foe.damageMarked)); }
+  { const { t, a, b, foe } = mkTT();
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [mb]: [a.instanceId], [tg]: foe.instanceId });
+    check('one creature: 3 damage only', Number(foe.damageMarked || 0) === 3 && PW(t, b) === 1, String(foe.damageMarked)); }
+  { const { t, a, b } = mkTT(); const small = mk(t, 1, 'battlefield', SC('Mouse', 'Creature — Mouse', '', { p: 1, t: 1 }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [mb]: [a.instanceId, b.instanceId], [tg]: small.instanceId });
+    check('the target dies from the first creature: no error, the second deals nothing more', gy(t, 1).includes(small)); }
+}
+
+section('Terrific Team-Up: costs {2} less with a permanent of mana value 4 or greater');
+{
+  const TT = { name: 'Terrific Team-Up', typeLine: 'Instant', manaCost: '{3}{G}', manaValue: 4, oracleText: 'This spell costs {2} less to cast if you control a permanent with mana value 4 or greater.\nOne or two target creatures you control each get +1/+0 until end of turn. They each deal damage equal to their power to target creature an opponent controls.' };
+  const t = base();
+  mk(t, 0, 'battlefield', SC('Cheap', 'Creature — Bear', '', { p: 1, t: 1, cmc: 2 }));
+  check('only a mana value 2 permanent: no reduction', costChanges(t.game, t.P(0), TT, {}).delta === 0, JSON.stringify(costChanges(t.game, t.P(0), TT, {})));
+  mk(t, 0, 'battlefield', SC('Big', 'Creature — Giant', '', { p: 5, t: 5, cmc: 4 }));
+  check('a mana value 4 permanent: {2} less', costChanges(t.game, t.P(0), TT, {}).delta === -2, JSON.stringify(costChanges(t.game, t.P(0), TT, {})));
 }
 
 done();

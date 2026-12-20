@@ -3,6 +3,8 @@
 //  - Flamehold Grappler: "copy the next spell you cast this turn when you cast it. You may choose new targets for the copy." (a player permission; transactions.js marks the spell, keyword-triggers.js queues one storm-style copy)
 //  - Soulfire Grand Master: "The next time you cast an instant or sorcery spell from your hand this turn, put that card into your hand instead of into your graveyard as it resolves." (a player permission read in ops.js when the spell is cast)
 //  - Dead Before Sunrise: "Until end of turn, outlaw creatures you control get +1/+0 and gain "{T}: This creature deals damage equal to its power to target creature.""
+//  - Bolg of the North: "you may sacrifice another creature. When you do, Bolg deals damage equal to that creature's power to another target creature. If excess damage was dealt this way, amass Goblins X, where X is that excess damage." (the sacrificed creature's last power; excess from the damage event)
+//  - Terrific Team-Up: "One or two target creatures you control each get +1/+0 until end of turn. They each deal damage equal to their power to target creature an opponent controls." (+ casting.js: "costs {2} less if you control a permanent with mana value 4 or greater")
 //  - Dollhouse of Horrors: "Create a token that's a copy of the exiled card, except it's a 0/0 Construct artifact in addition to its other types and it has "This token gets +1/+1 for each Construct you control." It gains haste until end of turn."
 import { definitionFor, locateCardInGame, moveCard, applyEffects, cardMatchesFilter } from './effects.js';
 
@@ -34,6 +36,22 @@ export function wholeB157A(text, compileFn, sourceName = 'This card') {
   // --- Dollhouse of Horrors: copy of the card exiled as the cost, a 0/0 Construct artifact that counts Constructs, with haste this turn
   if (/^create a token that'?s a copy of the exiled card, except it'?s a 0\/0 construct artifact in addition to its other types and it has "this token gets \+1\/\+1 for each construct you control\."? it gains haste until end of turn\.?(?: activate only as a sorcery\.?)?$/i.test(s)) {
     return done([{ kind: 'b157A-construct-copy' }]);
+  }
+
+  // --- Bolg of the North
+  if ((m = s.match(/^you may sacrifice another creature\. when you do, (.+?) deals damage equal to that creature'?s power to another target creature\. if excess damage was dealt this way, amass goblins x, where x is that excess damage\.?$/i))) {
+    const a = compileFn(`you may sacrifice another creature. When you do, ${m[1]} deals damage equal to that creature's power to another target creature.`, { sourceName });
+    if (!ok(a) || a.effects.length !== 4) return null;
+    const [c1, sac, c2, dmg] = a.effects;
+    if (c1.kind !== 'condition' || sac.kind !== 'sacrifice-many' || c2.kind !== 'condition' || dmg.kind !== 'damage' || dmg.amount?.kind !== 'event-card-power' || !dmg.bind) return null;
+    return { ...a, effects: [c1, sac, c2, { ...dmg, amount: { kind: 'binding', bind: 'sacrificedPower' } }, { kind: 'condition', test: 'b114-way-excess', skip: 1 }, { kind: 'amass', type: 'Goblins', amount: { kind: 'b114-excess' } }] };
+  }
+
+  // --- Terrific Team-Up
+  if (/^one or two target creatures you control each get \+1\/\+0 until end of turn\. they each deal damage equal to their power to target creature an opponent controls\.?$/i.test(s)) {
+    const a = compileFn('One or two target creatures you control each get +1/+0 until end of turn.', { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'b101-each-bound' || a.requirements.length !== 1 || a.requirements[0].kind !== 'multi-target' || a.requirements[0].min !== 1 || a.requirements[0].max !== 2) return null;
+    return done([...a.effects, { kind: 'b157A-each-deal', bind: a.requirements[0].bind, targetBind: 'target1' }], [...a.requirements, { kind: 'target', bind: 'target1', scope: 'target creature an opponent controls', label: 'target creature an opponent controls' }]);
   }
 
   // --- Flamehold Grappler
@@ -72,6 +90,19 @@ export function applyB157A(game, controllerId, effect, bindings, notes, emit, ru
   if (k === 'b157A-next-return') {
     if (me) me.temporaryPermissions = [...(me.temporaryPermissions || []), { kind: 'b157A-next-return', expires: 'cleanup' }];
     notes.push('The next instant or sorcery spell you cast from your hand this turn returns to your hand as it resolves.');
+    return true;
+  }
+  if (k === 'b157A-each-deal') {
+    // each chosen creature that is still on the battlefield deals damage equal to its power to the one target (the target already gone: nothing more)
+    const raw = bindings[effect.bind], ids = Array.isArray(raw) ? raw : raw ? [raw] : [], targetId = bindings[effect.targetBind];
+    let n = 0;
+    for (const id of ids) {
+      const src = locateCardInGame(game, id), tgt = locateCardInGame(game, targetId);
+      if (!src || src.zone !== 'battlefield' || !tgt || tgt.zone !== 'battlefield') continue;
+      run([{ kind: 'damage-from-selected-creature', sourceId: id, targetId }]);
+      n++;
+    }
+    if (!n) notes.push('No creature could deal damage.');
     return true;
   }
   if (k === 'b157A-grant-each') {
