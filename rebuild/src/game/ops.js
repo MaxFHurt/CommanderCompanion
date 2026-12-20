@@ -729,6 +729,7 @@ function runPlay(game, op, ask) {
   // Rebound: cast from hand, it is exiled as it resolves; at your next upkeep you may cast it free from exile.
   const rebound = !permanent && card.zone === 'hand' && /(?:^|\n)\s*Rebound\b/i.test(String(def.oracleText || '')) && to === 'graveyard';
   if (rebound) to = 'exile';
+  { const ri = !permanent && card.zone === 'hand' ? (player.temporaryPermissions || []).findIndex(x => x?.kind === 'b157A-next-return') : -1; if (ri >= 0) { player.temporaryPermissions.splice(ri, 1); if (to === 'graveyard') to = 'hand'; } }   // b157A: Soulfire Grand Master, the next instant or sorcery cast from hand returns to hand as it resolves
   const fixed = permanent && !faceDown ? [...new Set(tapManaAbilities(def).flatMap(a => a.options))] : [];
   // Fling, Bone Splinters (build 77): "the sacrificed creature's power" for a spell's sacrifice cost, remembered before it leaves.
   if (sacrificeForCost) { const sac = player.deck.battlefield.find(c => c.instanceId === sacrificeForCost); if (sac) { const sd = defOf(game, sac); bindings.sacrificedId = sac.instanceId; bindings.sacrificedPower = Math.max(0, effectivePower(sac, sd, game)); bindings.sacrificedToughness = Math.max(0, Number(sd?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!sac.token; bindings.sacrificedColors = sd?.colors || []; } }
@@ -825,7 +826,8 @@ export function queueSpecialTrigger(game, player, card, def, t, stackId = null) 
   game.pendingTriggers.push({
     id: newId('trigger'), controllerId: player.playerId, sourceId: card?.instanceId || null, sourceDefinitionId: card?.definitionId || null,
     sourceName: def?.name || t.label, abilityId: `special-${t.special}`, abilityText: t.text, effectText: t.text, special: t.special, amount: t.amount ?? null,
-    spellStackId: stackId, manaValue: Number(def?.manaValue ?? def?.cmc ?? 0), stormCount: t.special === 'storm' ? Math.max(0, Number(game.spellsCastThisTurn || 1) - 1) : null,
+    spellStackId: stackId, manaValue: Number(def?.manaValue ?? def?.cmc ?? 0), stormCount: t.special === 'storm' ? (t.stormCount ?? Math.max(0, Number(game.spellsCastThisTurn || 1) - 1)) : null,   // b157A: a fixed count (Flamehold Grappler)
+   
     modal: null, compiled: { supported: true, effects: [], requirements: [], unsupported: [] }, event: null, createdAt: new Date().toISOString()
   });
 }

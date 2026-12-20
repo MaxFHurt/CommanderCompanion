@@ -74,4 +74,61 @@ section('Dollhouse of Horrors: token copy of the exiled card, a 0/0 Construct ar
   check('two Constructs: each is 2/2', toks.length === 2 && toks.every(c => PW(t, c) === 2 && TG(t, c) === 2), toks.map(c => `${PW(t, c)}/${TG(t, c)}`).join());
 }
 
+const castT = () => {
+  const t = newGame(['simic', 'simic']); t.keepAll(); t.autoPass = false;
+  const settle = () => { for (let g = 0; g < 30; g++) { const d = t.decision(); if (!d) break; const open = (d.options || []).filter(o => !o.disabled); const v = d.kind === 'choose-many' ? open.slice(0, d.min || 0).map(o => o.id) : d.kind === 'confirm' ? true : open[0]?.id; const x = t.ctl.dispatch({ type: 'answer', key: d.key, value: v }, { playerId: d.playerId, isHost: false }); if (!x.ok) throw new Error(x.error); } };
+  for (let i = 0; i < 6; i++) t.give(0, 'Forest', 'battlefield');
+  const spell = (name, type, text, cost = '{G}', mv = 1) => { const c = t.give(0, 'Island', 'hand'); t.game.cardDefinitions[c.definitionId] = { ...t.game.cardDefinitions[c.definitionId], name, typeLine: type, manaCost: cost, manaValue: mv, cmc: mv, oracleText: text }; return c; };
+  return { t, settle, spell, cast: c => { t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(0)); settle(); } };
+};
+
+section('Flamehold Grappler: copy the next spell you cast this turn');
+{
+  const r = comp('copy the next spell you cast this turn when you cast it. You may choose new targets for the copy.', 'Flamehold Grappler');
+  check('compiles', r.supported && r.effects.length === 1 && r.effects[0].kind === 'b157A-next-copy', JSON.stringify(r));
+  const { t, spell, cast } = castT();
+  const a = spell('Cantrip A', 'Instant', 'Draw a card.'), b = spell('Cantrip B', 'Instant', 'Draw a card.');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const h0 = t.P(0).deck.hand.length;
+  cast(a);
+  check('the next spell is copied: two draws', t.P(0).deck.hand.length - (h0 - 1) === 2, `${h0} -> ${t.P(0).deck.hand.length}`);
+  check('the permission is used up', !(t.P(0).temporaryPermissions || []).some(x => x.kind === 'b157A-next-copy'));
+  const h1 = t.P(0).deck.hand.length;
+  cast(b);
+  check('the spell after that is not copied: one draw', t.P(0).deck.hand.length - (h1 - 1) === 1, `${h1} -> ${t.P(0).deck.hand.length}`);
+}
+
+section('Soulfire Grand Master: the next instant or sorcery cast from hand returns to hand');
+{
+  const r = comp('The next time you cast an instant or sorcery spell from your hand this turn, put that card into your hand instead of into your graveyard as it resolves.', 'Soulfire Grand Master');
+  check('compiles', r.supported && r.effects.length === 1 && r.effects[0].kind === 'b157A-next-return', JSON.stringify(r));
+  const { t, spell, cast } = castT();
+  const a = spell('Cantrip A', 'Instant', 'Draw a card.'), b = spell('Cantrip B', 'Instant', 'Draw a card.');
+  const bear = t.give(0, 'Grizzly Bears', 'hand');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  cast(bear);
+  check('a creature spell does not use it up', (t.P(0).temporaryPermissions || []).some(x => x.kind === 'b157A-next-return'));
+  cast(a);
+  check('the instant is back in hand, not in the graveyard', t.P(0).deck.hand.includes(a) && !t.P(0).deck.graveyard.includes(a), `${t.P(0).deck.hand.includes(a)} ${t.P(0).deck.graveyard.includes(a)}`);
+  check('it was used up', !(t.P(0).temporaryPermissions || []).some(x => x.kind === 'b157A-next-return'));
+  cast(b);
+  check('the next instant goes to the graveyard as usual', t.P(0).deck.graveyard.includes(b) && !t.P(0).deck.hand.includes(b));
+}
+
+section('Dead Before Sunrise: outlaws get +1/+0 and a tap-to-damage ability');
+{
+  const txt = 'Until end of turn, outlaw creatures you control get +1/+0 and gain "{T}: This creature deals damage equal to its power to target creature."';
+  const r = comp(txt, 'Dead Before Sunrise');
+  check('compiles', r.supported && r.effects.length === 2, JSON.stringify(r));
+  const t = base();
+  const rogue = mk(t, 0, 'battlefield', SC('Cutpurse', 'Creature — Human Rogue', '', { p: 2, t: 2 })), pirate = mk(t, 0, 'battlefield', SC('Buccaneer', 'Creature — Human Pirate', '', { p: 3, t: 1 }));
+  const bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), foeRogue = mk(t, 1, 'battlefield', SC('Foe Rogue', 'Creature — Elf Rogue', '', { p: 2, t: 2 }));
+  const ling = mk(t, 0, 'battlefield', SC('Shapeshifter', 'Creature — Shapeshifter', 'Changeling', { p: 1, t: 1, keywords: ['Changeling'] }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('Rogue and Pirate get +1/+0', PW(t, rogue) === 3 && PW(t, pirate) === 4, `${PW(t, rogue)} ${PW(t, pirate)}`);
+  check('a changeling is an outlaw too', PW(t, ling) === 2);
+  check('a Bear and an opponent\'s Rogue are not', PW(t, bear) === 2 && PW(t, foeRogue) === 2);
+  check('outlaws gain the ability, others do not', (rogue.grantedText || []).some(x => /deals damage equal to its power/.test(x)) && (pirate.grantedText || []).length === 1 && !(bear.grantedText || []).length && !(foeRogue.grantedText || []).length);
+}
+
 done();
