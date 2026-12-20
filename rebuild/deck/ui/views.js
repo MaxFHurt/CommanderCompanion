@@ -622,6 +622,23 @@ function leanSet(d, v) {
     if (lv < 4) L[kind] = Math.max(1, lv);
   }
 }
+// owner approved 20 Dec, Basic mode proposal: the lean sliders became on/off chips (on = level 3, off = neutral 2)
+const chkBtn = (act, v, on, label) =>
+  '<button class="chk' + (on ? ' on' : '') + '" data-act="' + act + '"' + (v != null ? ' data-v="' + esc(v) + '"' : '') + ' role="checkbox" aria-checked="' + !!on + '"><i></i>' + label + '</button>';
+const LEAN_MORE = [['Creature', 'More creatures', ['Creature']], ['Artifact', 'More artifacts', ['Artifact']], ['Enchantment', 'More enchantments', ['Enchantment']], ['Spell', 'More instants and sorceries', ['Instant', 'Sorcery']]];
+const leanMoreOn = (d, ts) => ts.some(t => d.lean && d.lean.t && d.lean.t[t] > 2);
+function leanMoreSet(d, key) {
+  const e = LEAN_MORE.find(x => x[0] === key);
+  if (!e) return;
+  const L = (d.lean = d.lean || {}), on = !leanMoreOn(d, e[2]);
+  L.t = L.t || {};
+  e[2].forEach(t => { if (on) L.t[t] = 3; else delete L.t[t]; });
+}
+function leanLowCurveSet(d) {
+  const L = (d.lean = d.lean || {});
+  if (L.cv != null && L.cv < 2) delete L.cv; else L.cv = 1;
+}
+function leanPullOff(d, kind) { if (d.lean) delete d.lean[kind]; } // Normal pull
 function bsec(key, lab, sum, def) {
   const S0 = S.bsec || (S.bsec = {}),
     op = key in S0 ? S0[key] : def;
@@ -806,7 +823,7 @@ function aimPanel(d, ctx) {
             i +
             '" title="Remove">×</button>') +
         '</span></div>' +
-        (UP.aimLean && !lock ? leanScale('aim', a, (d.lean && d.lean.aim && d.lean.aim[a] != null) ? d.lean.aim[a] : 2, LEAN_AIM_LABS, 'How hard to lean on ' + aimLabel(a, ctx.tribe)) : '')
+        '' // no per-mechanic slider (owner approved 20 Dec, Basic mode proposal); d.lean.aim is still read by the engine
     )
     .join('');
   {
@@ -865,18 +882,17 @@ function aimPanel(d, ctx) {
         : '',
       (d.sets || []).length ? 'Sets: ' + d.sets.map(x => esc(setName(x))).join(', ') + (d.setsMust ? ' (rule)' : '') : ''
     ].filter(Boolean);
-    const tl = UP.aimLean && d.lean && d.lean.t ? LEAN_TYPES.filter(t => d.lean.t[t] != null && d.lean.t[t] !== 2) : [];
     if (UP.aimLean && d.lean && (d.lean.sig || []).length) fs.unshift('Built around ' + d.lean.sig.map(esc).join(', '));
-    if (UP.aimLean && d.lean && d.lean.cv != null && d.lean.cv !== 2) fs.unshift(LEAN_CURVE_LABS[d.lean.cv] + ' curve');
-    if (tl.length) fs.unshift(tl.map(t => LEAN_TYPE_LABS[d.lean.t[t]] + ' ' + leanPl(t).toLowerCase()).join(', '));
+    if (UP.aimLean && d.lean && d.lean.cv != null && d.lean.cv < 2) fs.unshift('Low curve');
+    if (UP.aimLean && d.lean)
+      fs.unshift(...LEAN_MORE.filter(e => leanMoreOn(d, e[2])).map(e => e[1]));
     h +=
       bsec('filt', 'Filters · optional', fs.length ? fs.join(' · ') : 'None', false) +
       (UP.aimLean && !lock
         ? '<span class="lab">Card types</span>' +
-          LEAN_TYPES.map(t => '<div class="row"><span class="note">' + leanPl(t) + '</span></div>' + leanScale('t', t, (d.lean && d.lean.t && d.lean.t[t] != null) ? d.lean.t[t] : 2, LEAN_TYPE_LABS, leanPl(t))).join('') +
-          '<p class="note" style="margin:0">More pushes cards of that type up the list, fewer pushes them down. Lands, ramp and the staples are chosen as usual.</p>' +
+          '<div class="row">' + LEAN_MORE.map(e => chkBtn('lean-more', e[0], leanMoreOn(d, e[2]), e[1])).join('') + '</div>' +
           '<span class="lab">Mana curve</span>' +
-          leanScale('cv', '', d.lean && d.lean.cv != null ? d.lean.cv : 2, LEAN_CURVE_LABS, 'Mana curve') +
+          '<div class="row">' + chkBtn('lean-lowcurve', null, d.lean && d.lean.cv != null && d.lean.cv < 2, 'Low curve (faster deck)') + '</div>' +
           '<span class="lab">Signature cards</span>' +
           '<div class="row">' +
           ((d.lean && d.lean.sig) || []).map(n => '<button class="chip gold" data-act="lean-sig-rm" data-n="' + esc(n) + '">' + esc(n) + ' ×</button>').join('') +
@@ -899,7 +915,7 @@ function aimPanel(d, ctx) {
             .map(t => '<option value="' + esc(t) + '">' + esc(t) + '</option>')
             .join('') +
           '</select>') +
-      (ty.length ? (UP.aimLean ? leanScale('ty', '', d.typesMust ? 4 : (d.lean && d.lean.ty) || 2, LEAN_PULL_LABS, 'How hard your creature types pull') : tog('types-must', d.typesMust, 'Preferred', 'Creatures must match')) : '') +
+      (ty.length ? (tog('types-must', d.typesMust, 'Preferred', 'Creatures must match')) : '') +
       '</div>' +
       '<div class="row">' +
       ky
@@ -922,7 +938,7 @@ function aimPanel(d, ctx) {
             .map(k => '<option value="' + k + '">' + KEYWORDS[k].label + '</option>')
             .join('') +
           '</select>') +
-      (ky.length ? (UP.aimLean ? leanScale('ky', '', d.keysMust ? 4 : (d.lean && d.lean.ky) || 2, LEAN_PULL_LABS, 'How hard your keywords pull') : tog('keys-must', d.keysMust, 'Preferred', 'Theme cards must match')) : '') +
+      (ky.length ? (tog('keys-must', d.keysMust, 'Preferred', 'Theme cards must match')) : '') +
       '</div>' +
       setFilterHtml(d.sets || [], d.setsMust, 'dset', lock ? dis : '') +
       '<p class="note" style="margin:0">' +
@@ -935,9 +951,7 @@ function aimPanel(d, ctx) {
           (d.typesMust && d.keysMust ? ', and ' : '') +
           (d.keysMust ? 'every theme card must have one of your keywords' : '') +
           '. Lands, ramp, card draw and removal are still chosen freely.'
-        : UP.aimLean
-          ? 'Your creature types and keywords push matching cards up the list, harder at Strong. Must allows only matching cards.'
-          : 'Preferred filters push matching cards up the list. Switch one to a rule to allow only matching cards.') +
+        : 'Preferred filters push matching cards up the list. Switch one to a rule to allow only matching cards.') +
       '</p></details>';
   }
   const pool = d.format === 'commander' ? ctx.ident : ['W', 'U', 'B', 'R', 'G'];
@@ -2000,7 +2014,7 @@ function upSetHtml(d, part) {
     return (
       '<div class="grp upset" id="upset-build" role="group" aria-label="Stay on theme">' +
       (themeCtx(d).fam.size || themeCtx(d).types.size
-        ? slider('upset-theme', 'Stay on theme', themeStop(u.theme), 4, THEME_STOPS[themeStop(u.theme)][1], '', ['Best build', 'All on theme']) // the ends and the notch's name say it (owner, 15 Dec: no sentences)
+        ? '<div class="row">' + chkBtn('theme-on', null, u.theme >= 2, 'Stay on theme').replace('<button ', '<button id="upset-theme" ') + chkBtn('theme-all', null, u.theme >= 4, 'Every card on theme') + '</div>' // owner approved 20 Dec, Basic mode proposal: two toggles; 2 = creatures on theme, 4 = all on theme
         : '<p class="note" style="margin:0">Stay on theme: no theme for this commander</p>') +
       '</div>'
     );
