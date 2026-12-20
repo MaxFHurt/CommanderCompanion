@@ -1,0 +1,12 @@
+import { newGame } from './harness.mjs';
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
+import { effectivePower } from '../../src/engine/combat.js';
+const t = newGame(['simic','simic']); t.keepAll(); t.autoPass=false;
+const r = compileEffectText('Create a token that\'s a copy of the exiled card, except it\'s a 0/0 Construct artifact in addition to its other types and it has "This token gets +1/+1 for each Construct you control." It gains haste until end of turn.', {sourceName:'D'});
+const c = t.give(0,'Forest','exile');
+applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, lastMoved: [c.instanceId] });
+const tok = t.P(0).deck.battlefield.filter(x=>x.token);
+console.log(tok.length, JSON.stringify(t.game.cardDefinitions[tok[0].definitionId]).slice(0,600), effectivePower(tok[0], t.game.cardDefinitions[tok[0].definitionId], t.game));
+const tk = tok[0];
+console.log('controller', tk.controllerId, t.P(0).playerId, t.P(0).deck.battlefield.includes(tk), tk.zone);
