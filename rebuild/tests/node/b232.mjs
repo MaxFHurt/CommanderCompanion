@@ -247,4 +247,62 @@ section('The Twelfth Doctor / Kalamax: "Whenever you copy a spell" puts a +1/+1 
     const a = analyzeDefinitionSupport(def);
     check('the audit now sees the trigger fire', a.triggers.every(x => x.fires !== false), JSON.stringify(a.triggers.map(x => x.fires))); }
 }
+section('Fear of Burning Alive: delirium — noncombat damage to an opponent is dealt again (that amount) to one of that player\'s creatures');
+{
+  const NAME = 'Fear of Burning Alive';
+  const TXT = 'Delirium — Whenever a source you control deals noncombat damage to an opponent, if there are four or more card types among cards in your graveyard, this creature deals that amount of damage to target creature that player controls.';
+  const r = comp('If there are four or more card types among cards in your graveyard, this creature deals that amount of damage to target creature that player controls.', NAME);
+  check('reads (that amount = the damage the trigger saw)', r.supported && r.effects.some(e => e.kind === 'damage' && e.amount?.bind === 'eventAmount'), JSON.stringify(r));
+  check('"that much damage" still reads', comp('This creature deals that much damage to target creature that player controls.').supported);
+  const setup = types => {
+    const t = base();
+    const f = mk(t, 0, 'battlefield', SC(NAME, 'Enchantment Creature — Nightmare', TXT, { p: 6, t: 6 }));
+    const mine = mk(t, 0, 'battlefield', SC('My Bear', 'Creature — Bear', '', { p: 2, t: 9 }));
+    const bear = mk(t, 1, 'battlefield', SC('Foe Bear', 'Creature — Bear', '', { p: 2, t: 9 })), other = mk(t, 1, 'battlefield', SC('Foe Elf', 'Creature — Elf', '', { p: 1, t: 9 }));
+    const gyTypes = [['Land', 'Land'], ['Creature', 'Creature — Elf'], ['Instant', 'Instant'], ['Artifact', 'Artifact'], ['Sorcery', 'Sorcery']].slice(0, types);
+    for (const [n, tl] of gyTypes) mk(t, 0, 'graveyard', SC(`G ${n}`, tl));
+    return { t, f, mine, bear, other };
+  };
+  const dmg = (t, who, amount, extra = {}) => ({ type: 'damage-player', playerId: PID(t, 1), amount, sourceId: null, controllerId: PID(t, who), combat: false, ...extra });
+  { const { t, f, bear, other } = setup(4);
+    const x = trigger(t, dmg(t, 0, 3, { sourceId: f.instanceId }), { target: () => bear.instanceId });
+    check('four card types, my source dealt 3: the chosen creature takes 3', x.tr && Number(bear.damageMarked || 0) === 3 && Number(other.damageMarked || 0) === 0, `${bear.damageMarked} ${other.damageMarked}`); }
+  { const { t, f, bear } = setup(4);
+    trigger(t, dmg(t, 0, 5, { sourceId: f.instanceId }), { target: () => bear.instanceId });
+    check('the amount follows the damage (5)', Number(bear.damageMarked || 0) === 5, `${bear.damageMarked}`); }
+  { const { t, f, bear } = setup(3);
+    trigger(t, dmg(t, 0, 3, { sourceId: f.instanceId }), { target: () => bear.instanceId });
+    check('only three card types: nothing happens', Number(bear.damageMarked || 0) === 0, `${bear.damageMarked}`); }
+  { const { t, f, bear } = setup(4);
+    const x = trigger(t, dmg(t, 1, 3), { target: () => bear.instanceId });
+    check("damage from the OPPONENT's source: no trigger", !x.tr && Number(bear.damageMarked || 0) === 0); }
+  { const { t, f, mine } = setup(4);
+    const x = trigger(t, dmg(t, 0, 3, { sourceId: f.instanceId, combat: true }), { target: () => mine.instanceId });
+    check('combat damage does not trigger it', !x.tr); }
+}
+section("Curse of Unbinding: at the enchanted player's upkeep I get the first creature they reveal; the rest go to their graveyard");
+{
+  const NAME = 'Curse of Unbinding';
+  const TXT = "At the beginning of enchanted player's upkeep, that player reveals cards from the top of their library until they reveal a creature card. Put that card onto the battlefield under your control. That player puts the rest of the revealed cards into their graveyard.";
+  const r = comp("That player reveals cards from the top of their library until they reveal a creature card. Put that card onto the battlefield under your control. That player puts the rest of the revealed cards into their graveyard.", NAME);
+  check('reads', r.supported && r.effects.length === 1 && r.effects[0].hitControl === 'you', JSON.stringify(r));
+  check('the old Polymorph-style reading (controller = revealer) is unchanged', comp('Destroy target creature. Its controller reveals cards from the top of their library until they reveal a creature card. The player puts that card onto the battlefield, then shuffles all other cards revealed this way into their library.').effects.some(e => e.kind === 'b128B-reveal-until' && !e.hitControl));
+  const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
+  const upkeep = (t, who) => ({ type: 'upkeep', playerId: PID(t, who), controllerId: PID(t, who) });
+  { const t = base(); const cu = mk(t, 0, 'battlefield', SC(NAME, 'Enchantment — Aura Curse', TXT)); cu.attachedTo = PID(t, 1);
+    top(t, 1, [SC('Forest A', 'Basic Land — Forest'), SC('Bolt X', 'Instant'), SC('Giant', 'Creature — Giant', '', { p: 4, t: 4 }), SC('Below', 'Sorcery')]);
+    const x = trigger(t, upkeep(t, 1));
+    const g = t.P(0).deck.battlefield.find(c => definitionFor(t.game, c).name === 'Giant');
+    check('the enchanted player\'s upkeep: the trigger fires', !!x.tr);
+    check('the creature enters under MY control, not theirs', !!g && g.controllerId === PID(t, 0) && !bf(t, 1).includes('Giant'), `${bf(t, 0)} / ${bf(t, 1)}`);
+    check('the revealed cards before it go to THEIR graveyard', gy(t, 1).sort().join() === 'Bolt X,Forest A', gy(t, 1).join());
+    check('the card below stays on top of their library', definitionFor(t.game, t.P(1).deck.remainingLibrary[0]).name === 'Below'); }
+  { const t = base(); const cu = mk(t, 0, 'battlefield', SC(NAME, 'Enchantment — Aura Curse', TXT)); cu.attachedTo = PID(t, 1);
+    const x = trigger(t, upkeep(t, 0));
+    check("my own upkeep: nothing happens (it is the enchanted player's upkeep)", !x.tr); }
+  { const t = base(); const cu = mk(t, 0, 'battlefield', SC(NAME, 'Enchantment — Aura Curse', TXT)); cu.attachedTo = PID(t, 1);
+    top(t, 1, [SC('Land B', 'Basic Land — Forest'), SC('Spell B', 'Instant')]); t.P(1).deck.remainingLibrary.splice(2);
+    trigger(t, upkeep(t, 1));
+    check('no creature in their library: everything revealed goes to the graveyard, nothing enters', gy(t, 1).length === 2 && t.P(1).deck.remainingLibrary.length === 0 && t.P(0).deck.battlefield.length === 1, `${gy(t, 1)} ${bf(t, 0)}`); }
+}
 done();

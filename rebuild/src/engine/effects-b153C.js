@@ -5,6 +5,8 @@
 //    attacking, where X is <this creature>'s power." (the power is read as the ability resolves; the card drawn first may be picked)
 //  - Strefan, Maurer Progenitor: "You may sacrifice two Blood tokens. If you do, you may put a Vampire card from your hand onto the battlefield tapped and
 //    attacking. It gains indestructible until end of turn." ("It" is the card that entered, never the attacker that triggered this)
+//  - Curse of Unbinding: "That player reveals cards … until they reveal a creature card. Put that card onto the battlefield under your control. That player puts the rest … into their graveyard."
+//  - Fear of Burning Alive: "… this creature deals that amount of damage to target creature that player controls" (= "that much damage": the damage the trigger saw)
 //  - Icy Blast, Send to Sleep: "Tap X target creatures. Ferocious — If you control a creature with power 4 or greater, those creatures don't untap during
 //    their controllers' next untap steps." (the condition is read by the normal condition reader; the tapped creatures are the ones held)
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
@@ -54,6 +56,14 @@ export function wholeB153C(text, compileFn, sourceName = 'This card') {
     if (!ok(tap) || tap.effects.length !== 1 || tap.effects[0].kind !== 'tap-many') return null;
     if (!ok(cond) || cond.requirements.length || cond.effects.length !== 2 || cond.effects[0].kind !== 'condition' || cond.effects[1].kind !== 'draw') return null;
     return done([tap.effects[0], { ...cond.effects[0], skip: 1 }, { kind: 'b121A-skip-untap', bind: tap.effects[0].bind }], tap.requirements);
+  }
+  // Curse of Unbinding: that player (enchanted player at their upkeep) reveals until a creature card; I put it onto the battlefield under MY control; the rest go to their graveyard.
+  if (/^that player reveals cards from the top of their library until they reveal a creature card\. put that card onto the battlefield under your control\. that player puts the rest of the revealed cards into their graveyard\.?$/i.test(s))
+    return done([{ kind: 'b128B-reveal-until', who: 'bind:eventPlayer', words: 'creature', count: 1, hit: 'battlefield', hitControl: 'you', rest: 'graveyard', rider: null }]);
+  // Fear of Burning Alive: "this creature deals that amount of damage to target creature that player controls" = "that much damage" (the damage the trigger saw)
+  if (compileFn && /\bdeals that amount of damage to\b/i.test(s) && !/\bthat much\b/i.test(s)) {
+    const r = compileFn(s.replace(/\bdeals that amount of damage to\b/i, 'deals that much damage to'), { sourceName });
+    if (ok(r) && r.effects.some(e => e.kind === 'damage' && e.amount?.bind === 'eventAmount')) return r;
   }
   return null;
 }
