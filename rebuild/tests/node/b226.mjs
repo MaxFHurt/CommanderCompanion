@@ -4,10 +4,11 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(11);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText, cardMatchesFilter, locateCardInGame, definitionFor } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, cardMatchesFilter, locateCardInGame, definitionFor, moveCard } from '../../src/engine/effects.js';
 import { queueTriggers, parseTriggeredAbilities } from '../../src/engine/triggers.js';
-import { effectivePower, resolveCombat } from '../../src/engine/combat.js';
+import { effectivePower, resolveCombat, cardHasKeyword } from '../../src/engine/combat.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { gatherB151C } from '../../src/engine/effects-b151C.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.mv ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -224,7 +225,7 @@ function combat(t, attackers, att = 1, dfd = 0) {
   t.game.combatState = { attackers: attackers.map(a => ({ instanceId: a.instanceId, playerId: PID(t, att), defenderId: PID(t, dfd), targetId: null })), blocks: {}, defenders: [PID(t, dfd)] };
   t.game.activePlayerId = PID(t, att); t.game.phase = 'combat-damage';
   for (const a of attackers) a.attacking = PID(t, dfd);
-  return resolveCombat(t.game, { attackerPlayerId: PID(t, att) });
+  return resolveCombat(t.game, { attackerPlayerId: PID(t, att), onEvent: e => queueTriggers(t.game, e) });
 }
 
 section('Kaya, Geist Hunter -2: twice as many tokens until end of turn');
@@ -290,6 +291,179 @@ section('Sokrates: prevent the damage, both players draw half that many cards');
   applyEffects(t3.game, PID(t3, 0), r.effects, { sourceId: null, [r.requirements[0].bind]: att3.instanceId });
   combat(t3, [att3, other3], 1, 0);
   check('only the chosen creature is stopped: the other still deals 3', t3.P(0).life === 37, String(t3.P(0).life));
+}
+
+section('Celes, Rune Knight: a +1/+1 counter on each creature when one of the entering creatures came from a graveyard');
+{
+  const trigText = 'Whenever one or more other creatures you control enter, if one or more of them entered from a graveyard or was cast from a graveyard, put a +1/+1 counter on each creature you control.';
+  const r = comp('if one or more of them entered from a graveyard or was cast from a graveyard, put a +1/+1 counter on each creature you control.', 'Celes, Rune Knight');
+  check('reads', r.supported && r.effects[0].test === 'b151C-batch-from-graveyard', JSON.stringify(r.effects));
+  const setup = () => {
+    const t = base();
+    const celes = mk(t, 0, 'battlefield', SC('Celes, Rune Knight', 'Legendary Creature — Human Wizard Knight', trigText, { p: 3, t: 3 }));
+    const a = mk(t, 0, 'battlefield', CRE('Old Friend', 1, 1));
+    return { t, celes, a };
+  };
+  const enter = (t, id, from, extra = {}) => {
+    const c = t.P(0).deck.hand.find(x => x.instanceId === id) || t.P(0).deck.graveyard.find(x => x.instanceId === id);
+    moveCard(t.game, id, 'battlefield', { onEvent: e => queueTriggers(t.game, e) });
+    return c;
+  };
+  const resolveAll = t => {
+    const rows = t.game.pendingTriggers || [];
+    for (const row of rows.splice(0)) {
+      const eff = row.compiled.effects, ev = row.event;
+      applyEffects(t.game, row.controllerId, eff, { ...triggerBindings(t.game, row), onEvent: e => queueTriggers(t.game, e) });   // the real bindings of the trigger
+    }
+    return rows.length;
+  };
+  const counters = (c) => c.counters?.['+1/+1'] || 0;
+  { // a creature returns from the graveyard: everyone grows
+    const { t, celes, a } = setup(); const n0 = (t.game.pendingTriggers || []).length;
+    const x = mk(t, 0, 'graveyard', CRE('Risen', 2, 2));
+    moveCard(t.game, x.instanceId, 'battlefield', { onEvent: e => queueTriggers(t.game, e) });
+    check('one trigger', (t.game.pendingTriggers || []).length === n0 + 1, String((t.game.pendingTriggers || []).length));
+    resolveAll(t);
+    check('every creature I control (also Celes and the one that came back) has a +1/+1 counter', [celes, a, x].every(c => counters(c) === 1), JSON.stringify([celes, a, x].map(counters)));
+  }
+  { // a creature comes from the hand: nothing
+    const { t, celes, a } = setup();
+    const x = mk(t, 0, 'hand', CRE('Fresh', 2, 2));
+    moveCard(t.game, x.instanceId, 'battlefield', { onEvent: e => queueTriggers(t.game, e) });
+    resolveAll(t);
+    check('from the hand: no counters', [celes, a, x].every(c => counters(c) === 0));
+  }
+  { // two creatures enter together, only one from the graveyard: ONE trigger, counters once
+    const { t, celes, a } = setup(); const n0 = (t.game.pendingTriggers || []).length;
+    const h = mk(t, 0, 'hand', CRE('Fresh', 2, 2)), g = mk(t, 0, 'graveyard', CRE('Risen', 2, 2));
+    moveCard(t.game, h.instanceId, 'battlefield', { onEvent: e => queueTriggers(t.game, e) });
+    moveCard(t.game, g.instanceId, 'battlefield', { onEvent: e => queueTriggers(t.game, e) });
+    check('a batch of two makes one trigger', (t.game.pendingTriggers || []).length === n0 + 1, String((t.game.pendingTriggers || []).length - n0));
+    resolveAll(t);
+    check('+1/+1 once on each creature', [celes, a, h, g].every(c => counters(c) === 1), JSON.stringify([celes, a, h, g].map(counters)));
+  }
+  { // Celes herself entering does not count ("other")
+    const t = base(); const n0 = (t.game.pendingTriggers || []).length;
+    const celes = mk(t, 0, 'graveyard', SC('Celes, Rune Knight', 'Legendary Creature — Human Wizard Knight', trigText, { p: 3, t: 3 }));
+    moveCard(t.game, celes.instanceId, 'battlefield', { onEvent: e => queueTriggers(t.game, e) });
+    check('Celes entering from the graveyard does not trigger herself', (t.game.pendingTriggers || []).length === n0);
+  }
+  { // an opponent's creature does not count
+    const { t, celes } = setup(); const n0 = (t.game.pendingTriggers || []).length;
+    const x = mk(t, 1, 'graveyard', CRE('Their Risen', 2, 2));
+    moveCard(t.game, x.instanceId, 'battlefield', { onEvent: e => queueTriggers(t.game, e) });
+    check('a creature entering under the opponent\'s control does not trigger it', (t.game.pendingTriggers || []).length === n0);
+  }
+}
+
+section("Descendants' Fury: sacrifice one of the creatures that dealt damage, find one that shares a type");
+{
+  const trigText = 'Whenever one or more creatures you control deal combat damage to a player, you may sacrifice one of them. If you do, reveal cards from the top of your library until you reveal a creature card that shares a creature type with the sacrificed creature. Put that card onto the battlefield and the rest on the bottom of your library in a random order.';
+  const effText = trigText.slice(trigText.indexOf(',') + 1).trim();
+  const r = comp(effText, "Descendants' Fury");
+  check('reads', r.supported && r.effects[0].kind === 'b151C-sac-reveal-share' && r.requirements[0].kind === 'b151C-batch-sacrifice', JSON.stringify(r));
+  const mkT = () => {
+    const t = base();
+    const fury = mk(t, 0, 'battlefield', SC("Descendants' Fury", 'Enchantment', trigText));
+    const elf = mk(t, 0, 'battlefield', SC('Elf Scout', 'Creature — Elf Scout', '', { p: 2, t: 2 })), goblin = mk(t, 0, 'battlefield', SC('Goblin Raider', 'Creature — Goblin Warrior', '', { p: 3, t: 3 }));
+    return { t, fury, elf, goblin };
+  };
+  { // one trigger for two creatures that hit the same player
+    const { t, elf, goblin } = mkT(); const n0 = (t.game.pendingTriggers || []).length;
+    combat(t, [elf, goblin], 0, 1);
+    const rows = (t.game.pendingTriggers || []).slice(n0);
+    check('two creatures hitting one player: ONE trigger, remembering both creatures', rows.length === 1 && (rows[0].event.cardIds || []).length === 2 && rows[0].event.cardIds.includes(elf.instanceId) && rows[0].event.cardIds.includes(goblin.instanceId), JSON.stringify(rows.map(x => x.event)));
+    check('the bindings list both creatures', triggerBindings(t.game, rows[0]).eventCardIds?.length === 2);
+  }
+  { // the choice offers the creatures that dealt damage and "none"
+    const { t, elf, goblin } = mkT(); const n0 = (t.game.pendingTriggers || []).length;
+    const bystander = mk(t, 0, 'battlefield', CRE('Bystander'));
+    combat(t, [elf, goblin], 0, 1);
+    const row = (t.game.pendingTriggers || [])[n0]; const b = triggerBindings(t.game, row);
+    let asked = null;
+    gatherB151C(t.game, { player: t.P(0) }, r.requirements[0], b, (k, fn) => { asked = fn(); return 'none'; }, 'k', 'T', {}, { cardOption: (g, c) => ({ id: c.instanceId, label: definitionFor(g, c).name }) });
+    check('options: the two attackers and "none" (not the bystander)', asked.options.length === 3 && asked.options.some(o => o.id === 'none') && !asked.options.some(o => o.id === bystander.instanceId), JSON.stringify(asked.options.map(o => o.label)));
+  }
+  { // a single creature: its own trigger, the choice offers just it
+    const { t, elf } = mkT(); const n0 = (t.game.pendingTriggers || []).length;
+    combat(t, [elf], 0, 1);
+    const row = (t.game.pendingTriggers || [])[n0]; const b = triggerBindings(t.game, row);
+    let asked = null;
+    gatherB151C(t.game, { player: t.P(0) }, r.requirements[0], b, (k, fn) => { asked = fn(); return elf.instanceId; }, 'k', 'T', {}, { cardOption: (g, c) => ({ id: c.instanceId, label: definitionFor(g, c).name }) });
+    check('one creature: one trigger, the choice is that creature or none', (t.game.pendingTriggers || []).length === n0 + 1 && asked.options.length === 2 && asked.options[0].id === elf.instanceId, JSON.stringify(asked?.options));
+  }
+  { // sacrifice the Elf: find the Elf Warrior, the non-sharing cards go to the bottom
+    const { t, elf } = mkT();
+    const lib = t.P(0).deck.remainingLibrary;
+    const land = mk(t, 0, 'library', SC('A Land', 'Basic Land — Forest')), gob = mk(t, 0, 'library', CRE('Wrong Type', 2, 2)), target = mk(t, 0, 'library', SC('Elf Warrior', 'Creature — Elf Warrior', '', { p: 2, t: 2 })), after = mk(t, 0, 'library', SC('Elf After', 'Creature — Elf', '', { p: 1, t: 1 }));
+    for (const c of [after, target, gob, land]) { lib.splice(lib.indexOf(c), 1); lib.unshift(c); }
+    const before = lib.length;
+    applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, [r.requirements[0].bind]: elf.instanceId, onEvent: e => queueTriggers(t.game, e) });
+    check('the Elf is sacrificed', inZone(t, 0, 'graveyard', elf));
+    check('the Elf Warrior (shares Elf) enters; the later Elf stays in the library', inZone(t, 0, 'battlefield', target) && lib.includes(after));
+    check('the revealed land and the Bear go to the bottom, the rest keeps its place', lib.length === before - 1 && lib.slice(-2).includes(land) && lib.slice(-2).includes(gob) && lib[0] === after, lib.slice(0, 2).map(c => definitionFor(t.game, c).name).join());
+  }
+  { // none chosen: nothing happens
+    const { t, elf } = mkT(); const lib = t.P(0).deck.remainingLibrary; const n = lib.length;
+    applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, [r.requirements[0].bind]: 'none', onEvent: e => queueTriggers(t.game, e) });
+    check('no sacrifice, no reveal', inZone(t, 0, 'battlefield', elf) && lib.length === n);
+  }
+  { // nothing shares a type: the whole library is revealed and put back on the bottom, nothing enters
+    const { t, goblin } = mkT(); const lib = t.P(0).deck.remainingLibrary; const n = lib.length; const bf0 = t.P(0).deck.battlefield.length;
+    applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, [r.requirements[0].bind]: goblin.instanceId, onEvent: e => queueTriggers(t.game, e) });
+    check('sacrificed, nothing shares Goblin or Warrior: nothing enters, library intact', inZone(t, 0, 'graveyard', goblin) && t.P(0).deck.battlefield.length === bf0 - 1 && lib.length === n);
+  }
+  { // a creature with changeling is found for any sacrificed creature
+    const { t, elf } = mkT(); const lib = t.P(0).deck.remainingLibrary;
+    const cl = mk(t, 0, 'library', SC('Shapeshifter', 'Creature — Shapeshifter', 'Changeling', { p: 1, t: 1, keywords: ['Changeling'] })); lib.splice(lib.indexOf(cl), 1); lib.unshift(cl);
+    applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, [r.requirements[0].bind]: elf.instanceId, onEvent: e => queueTriggers(t.game, e) });
+    check('a changeling shares every creature type', inZone(t, 0, 'battlefield', cl));
+  }
+}
+
+section('Garnet, Princess of Alexandria: remove lore counters from Sagas, +1/+1 counters on Garnet');
+{
+  const txt = 'You may remove a lore counter from each of any number of Sagas you control. Put a +1/+1 counter on Garnet for each lore counter removed this way.';
+  const r = comp(txt, 'Garnet, Princess of Alexandria');
+  check('reads', r.supported && r.effects[0].kind === 'b151C-saga-lore-to-counters' && r.requirements[0].kind === 'b151C-choose-sagas', JSON.stringify(r));
+  const t = base();
+  const garnet = mk(t, 0, 'battlefield', SC('Garnet, Princess of Alexandria', 'Legendary Creature — Human Noble Cleric', 'Lifelink', { p: 2, t: 2 }));
+  const s1 = mk(t, 0, 'battlefield', SC('Saga One', 'Enchantment — Saga', 'I — Draw a card.\nII — Draw a card.\nIII — Draw a card.')), s2 = mk(t, 0, 'battlefield', SC('Saga Two', 'Enchantment — Saga', 'I — Draw a card.\nII — Draw a card.')), s3 = mk(t, 1, 'battlefield', SC('Their Saga', 'Enchantment — Saga', 'I — Draw a card.\nII — Draw a card.'));
+  s1.counters = { lore: 2 }; s2.counters = { lore: 1 }; s3.counters = { lore: 2 };
+  let asked = null;
+  const b = {};
+  gatherB151C(t.game, { player: t.P(0) }, r.requirements[0], b, (k, fn) => { asked = fn(); return [s1.instanceId, s2.instanceId]; }, 'k', 'T', {}, { defOf: (g, c) => definitionFor(g, c), cardOption: (g, c, p, sub) => ({ id: c.instanceId, label: definitionFor(g, c).name, sub }) });
+  check('the choice lists my Sagas with lore counters (not theirs)', asked.options.length === 2 && !asked.options.some(o => o.id === s3.instanceId) && asked.min === 0, JSON.stringify(asked.options.map(o => o.label)));
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: garnet.instanceId, ...b, onEvent: e => queueTriggers(t.game, e) });
+  check('one lore counter off each chosen Saga', s1.counters.lore === 1 && !s2.counters.lore && s3.counters.lore === 2, JSON.stringify([s1.counters, s2.counters, s3.counters]));
+  check('Garnet gets one +1/+1 counter for each (2)', garnet.counters['+1/+1'] === 2, JSON.stringify(garnet.counters));
+  const t2 = base(); const g2 = mk(t2, 0, 'battlefield', SC('Garnet, Princess of Alexandria', 'Legendary Creature — Human Noble Cleric', 'Lifelink', { p: 2, t: 2 })), sg = mk(t2, 0, 'battlefield', SC('Saga One', 'Enchantment — Saga', 'I — Draw a card.\nII — Draw a card.\nIII — Draw a card.'));
+  sg.counters = { lore: 2 };
+  applyEffects(t2.game, PID(t2, 0), r.effects, { sourceId: g2.instanceId, b151Csagas: [], onEvent: e => queueTriggers(t2.game, e) });
+  check('choosing none: nothing changes', sg.counters.lore === 2 && !g2.counters?.['+1/+1']);
+  let none = false;
+  const b3 = {}; gatherB151C(t2.game, { player: t2.P(1) }, r.requirements[0], b3, () => { none = true; return []; }, 'k', 'T', {}, { defOf: (g, c) => definitionFor(g, c), cardOption: () => ({}) });
+  check('with no Sagas of mine the player is not asked', !none && b3.b151Csagas.length === 0);
+}
+
+section('Walking Bulwark: a defender attacks with haste and deals damage equal to its toughness');
+{
+  const txt = "Until end of turn, target creature with defender gains haste, can attack as though it didn't have defender, and assigns combat damage equal to its toughness rather than its power. Activate only as a sorcery.";
+  const r = comp(txt, 'Walking Bulwark');
+  check('reads with one target "creature with defender"', r.supported && r.requirements.length === 1 && /with defender/.test(r.requirements[0].scope), JSON.stringify(r.requirements));
+  const t = base();
+  const wall = mk(t, 0, 'battlefield', SC('Stone Wall', 'Creature — Wall', 'Defender', { p: 0, t: 5, keywords: ['Defender'] }));
+  wall.enteredTurn = t.game.turnNumber;   // summoning sick
+  const d = () => definitionFor(t.game, wall);
+  check('before: it has defender', cardHasKeyword(wall, d(), 'Defender', t.game));
+  applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, [r.requirements[0].bind]: wall.instanceId, onEvent: e => queueTriggers(t.game, e) });
+  check('after: no defender, haste', !cardHasKeyword(wall, d(), 'Defender', t.game) && cardHasKeyword(wall, d(), 'Haste', t.game));
+  t.P(1).life = 40; combat(t, [wall], 0, 1);
+  check('it deals 5 (its toughness) to the opponent', t.P(1).life === 35, String(t.P(1).life));
+  const t2 = base(); const wall2 = mk(t2, 0, 'battlefield', SC('Stone Wall', 'Creature — Wall', 'Defender', { p: 0, t: 5, keywords: ['Defender'] }));
+  t2.P(1).life = 40; combat(t2, [wall2], 0, 1);
+  check('without it the 0-power wall deals nothing', t2.P(1).life === 40);
+  check('a target without defender is not a legal choice (scope says so)', /defender/.test(r.requirements[0].scope));
 }
 
 done();

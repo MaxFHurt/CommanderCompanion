@@ -6,9 +6,18 @@
 //  - Dauntless Dismantler: "Destroy each artifact with mana value X." (b123B-mass with mvEquals, edit in effects-b123B.js)
 //  - Nightmare Shepherd: "You may exile it. If you do, create a token that's a copy of that creature, except it's 1/1 and it's a Nightmare in addition to its other types."
 //  - Angelic Skirmisher: "Choose first strike, vigilance, or lifelink. Creatures you control gain that ability until end of turn." (rewritten to a modal trigger)
-import { locateCardInGame, definitionFor, makeTokenB116B, enterAttackingB130C } from './effects.js';
+import { locateCardInGame, definitionFor, makeTokenB116B, enterAttackingB130C, moveCard } from './effects.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
+const typeSubs = d => String(d?.typeLine || '').split('—').slice(1).join(' ').trim().split(/\s+/).filter(Boolean).filter(w => w !== '//');   // creature types (after the dash)
+const isChangeling = d => /\bchangeling\b/i.test(String(d?.oracleText || '')) || (d?.keywords || []).some(k => /changeling/i.test(k));
+const esc = x => String(x || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Every way the card's text can name itself (full name, either face, the short name before a comma). */
+function selfNames(sourceName) {
+  const out = new Set();
+  for (const n of String(sourceName || '').split(' // ')) { const f = n.trim(); if (f) { out.add(f); out.add(f.split(',')[0].trim()); } }
+  return [...out].filter(Boolean).map(esc);
+}
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20 };
@@ -58,6 +67,29 @@ export function wholeB151C(text, compileFn, sourceName = 'This card') {
     return done([{ ...a.effects[0], skip: 2 }, a.effects[1], { kind: 'b151C-exiled-copy', power: m[2], toughness: m[3], subtype: m[4] }], a.requirements);
   }
 
+  // --- Walking Bulwark: haste, may attack despite defender, and its toughness is its combat damage (the same target for all three).
+  if (/^Until end of turn, target creature with defender gains haste, can attack as though it didn'?t have defender, and assigns combat damage equal to its toughness rather than its power\.?(?: Activate only as a sorcery\.)?$/i.test(s)) {
+    const a = compileFn('Target creature with defender gains haste until end of turn.', { sourceName });
+    const g = a?.effects?.[0];
+    if (!ok(a) || a.effects.length !== 1 || g.kind !== 'grant-keyword' || !/^haste$/i.test(g.keyword) || g.enabled === false || a.requirements.length !== 1 || a.requirements[0].kind !== 'target' || !/with defender/.test(a.requirements[0].scope)) return null;
+    return done([g, { kind: 'grant-keyword', bind: g.bind, keyword: 'defender', enabled: false, expires: 'cleanup' }, { kind: 'b134C-by-toughness', bind: g.bind }], a.requirements);
+  }
+
+  // --- Garnet, Princess of Alexandria: remove a lore counter from each of any number of Sagas you control; a +1/+1 counter on this creature for each.
+  if (new RegExp(`^(?:You may )?remove a lore counter from each of any number of Sagas you control\\. Put a \\+1/\\+1 counter on (?:this creature|${selfNames(sourceName).join('|') || 'SELFNAME'}|SELFNAME) for each lore counter removed this way\\.?$`, 'i').test(s))
+    return done([{ kind: 'b151C-saga-lore-to-counters', bind: 'b151Csagas' }], [{ kind: 'b151C-choose-sagas', bind: 'b151Csagas', label: 'any number of Sagas you control' }]);
+
+  // --- Descendants' Fury: "You may sacrifice one of them. If you do, reveal cards from the top of your library until you reveal a creature card that shares a creature type with the sacrificed creature. Put that card onto the battlefield and the rest on the bottom of your library in a random order."
+  if (DAMAGE_BATCH_RX.test(s)) return done([{ kind: 'b151C-sac-reveal-share', bind: 'b151Csac' }], [{ kind: 'b151C-batch-sacrifice', bind: 'b151Csac', label: 'one of the creatures that dealt combat damage' }]);
+
+  // --- Celes, Rune Knight: "(Whenever one or more other creatures you control enter,) if one or more of them entered from a graveyard or was cast from a graveyard, <effect>."
+  // The batch's creatures are collected by triggers.js (batchIdsB151C); the condition looks at all of them.
+  if ((m = s.match(/^If one or more of them entered from a graveyard or was cast from a graveyard, (.+)$/))) {
+    const a = compileFn(m[1].charAt(0).toUpperCase() + m[1].slice(1), { sourceName });
+    if (!ok(a) || a.effects.some(e => e.kind === 'condition') || a.effects.some(e => /eventCard|thatCard/.test(JSON.stringify(e)))) return null;
+    return done([{ kind: 'condition', test: 'b151C-batch-from-graveyard', skip: a.effects.length }, ...a.effects], a.requirements);
+  }
+
   // --- Kaya, Geist Hunter -2
   if (/^Until end of turn, if one or more tokens would be created under your control, twice that many of those tokens are created instead\.?$/i.test(s))
     return done([{ kind: 'b151C-token-double' }]);
@@ -99,6 +131,32 @@ export function wholeB151C(text, compileFn, sourceName = 'This card') {
   return null;
 }
 
+const DAMAGE_BATCH_RX = /^You may sacrifice one of them\. If you do, reveal cards from the top of your library until you reveal a creature card that shares a creature type with the sacrificed creature\. Put that card onto the battlefield and the rest on the bottom of your library in a random order\.?$/;
+/** triggers.js: an effect that needs the creatures of a "one or more creatures you control deal combat damage to a player" batch (Descendants' Fury). */
+export const batchDamageB151C = effectText => DAMAGE_BATCH_RX.test(norm(effectText));
+
+/** requirements gathering (effects-catalog.js): which creature of the damage batch to sacrifice (or none). */
+export function gatherB151C(game, ctx, req, bindings, ask, key, title, base, util) {
+  if (req.kind === 'b151C-choose-sagas') {
+    const me = ctx?.player;
+    const rows = (me?.deck?.battlefield || []).filter(c => (c.controllerId || me.playerId) === me.playerId && /\bSaga\b/.test(String(util.defOf(game, c)?.typeLine || '')) && Number(c.counters?.lore || 0) > 0);
+    if (!rows.length) { bindings[req.bind] = []; return true; }
+    bindings[req.bind] = [].concat(ask(key, () => ({ ...base, cancellable: false, kind: 'choose-many', title, prompt: 'Choose any number of Sagas to remove a lore counter from.', options: rows.map(c => util.cardOption(game, c, me, `${c.counters.lore} lore counter${c.counters.lore === 1 ? '' : 's'}`)), min: 0, max: rows.length })) || []);
+    return true;
+  }
+  if (req.kind !== 'b151C-batch-sacrifice') return false;
+  const me = ctx?.player?.playerId;
+  const ids = [...new Set(bindings.eventCardIds || (bindings.eventCard ? [bindings.eventCard] : []))];
+  const rows = ids.map(id => locateCardInGame(game, id)).filter(h => h && h.zone === 'battlefield' && (h.card.controllerId || h.player?.playerId) === me);
+  if (!rows.length) { bindings[req.bind] = 'none'; return true; }
+  const options = [...rows.map(h => util.cardOption(game, h.card, h.player, 'Sacrifice it')), { id: 'none', label: 'Do not sacrifice a creature' }];
+  bindings[req.bind] = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title, prompt: 'You may sacrifice one of the creatures that dealt combat damage.', options }));
+  return true;
+}
+
+/** triggers.js: an effect that needs every creature of a "one or more creatures enter" batch (Celes). */
+export const batchIdsB151C = effectText => /^if one or more of them entered from a graveyard or was cast from a graveyard, /i.test(norm(effectText));
+
 /** triggers.js: "At the beginning of each combat, choose first strike, vigilance, or lifelink. Creatures you control gain that ability until end of turn." */
 export function rewriteTriggerEffectB151C(trigger, effect) {
   const m = String(effect || '').trim().match(/^choose ([a-z ]+?), ([a-z ]+?), or ([a-z ]+?)\. Creatures you control gain that ability until end of turn\.?$/i);
@@ -110,6 +168,10 @@ export function rewriteTriggerEffectB151C(trigger, effect) {
 
 export function conditionHoldsB151C(game, controllerId, effect, bindings) {
   if (typeof effect.test !== 'string' || !effect.test.startsWith('b151C-')) return undefined;
+  if (effect.test === 'b151C-batch-from-graveyard') {
+    const ids = (bindings.eventCardIds && bindings.eventCardIds.length ? bindings.eventCardIds : [bindings.eventCard]).filter(Boolean);
+    return ids.some(id => { const c = locateCardInGame(game, id)?.card; return !!c && (c.enteredFrom === 'graveyard' || c.castFromZone === 'graveyard'); });
+  }
   if (effect.test === 'b151C-source-counters') { const c = locateCardInGame(game, bindings.sourceId)?.card; return !!c && Number(c.counters?.[effect.counter] || 0) >= effect.min; }
   return undefined;
 }
@@ -151,6 +213,42 @@ export function applyB151C(game, controllerId, effect, bindings, notes, emit, ru
     if (!hit || hit.zone !== 'battlefield') { notes.push('The creature is no longer on the battlefield.'); return true; }
     hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: effect.effect, ownerId: controllerId, expires: effect.until === 'your-next-turn' ? `turn-start:${controllerId}` : 'cleanup' }];
     notes.push(`${definitionFor(game, hit.card)?.name || 'The creature'} ${effect.effect === 'b151C-sokrates' ? 'will have its combat damage to players prevented (both players draw half that many cards) this turn' : 'will deal triple combat damage to your opponents until your next turn'}.`);
+    return true;
+  }
+
+  if (k === 'b151C-sac-reveal-share') {
+    const id = bindings[effect.bind];
+    const hit = id && id !== 'none' ? locateCardInGame(game, id) : null;
+    if (!hit || hit.zone !== 'battlefield' || (hit.card.controllerId || hit.player?.playerId) !== controllerId) { bindings.__notDone = true; notes.push('No creature is sacrificed.'); return true; }
+    bindings.__notDone = false;
+    const d = definitionFor(game, hit.card);
+    const subs = typeSubs(d), changeling = isChangeling(d);
+    const nm = d?.name || 'The creature';
+    moveCard(game, id, 'graveyard', { moveReason: 'sacrifice', onEvent: emit });
+    notes.push(`${nm} is sacrificed.`);
+    const lib = me?.deck?.remainingLibrary || [];
+    const at = lib.findIndex(c => { const cd = definitionFor(game, c); return /\bCreature\b/.test(String(cd?.typeLine || '').split('—')[0]) && (changeling || isChangeling(cd) || typeSubs(cd).some(x => subs.includes(x))); });
+    const revealed = at < 0 ? [...lib] : lib.slice(0, at + 1), found = at < 0 ? null : lib[at];
+    if (found) moveCard(game, found.instanceId, 'battlefield', { controllerId, onEvent: emit });
+    const rest = revealed.filter(c => c !== found);
+    for (const c of rest) { const k2 = lib.indexOf(c); if (k2 >= 0) lib.splice(k2, 1); }
+    for (let j = rest.length - 1; j > 0; j--) { const k2 = Math.floor(Math.random() * (j + 1)); [rest[j], rest[k2]] = [rest[k2], rest[j]]; }
+    lib.push(...rest);
+    bindings.lastMoved = found ? [found.instanceId] : [];
+    notes.push(found ? `${me.displayName} reveals ${revealed.length} card${revealed.length === 1 ? '' : 's'} and puts ${definitionFor(game, found)?.name || 'a creature'} onto the battlefield.` : `${me?.displayName || 'You'} reveal${me ? 's' : ''} the whole library and find${me ? 's' : ''} no creature that shares a type with ${nm}.`);
+    return true;
+  }
+
+  if (k === 'b151C-saga-lore-to-counters') {
+    let n = 0;
+    for (const id of [...new Set([].concat(bindings[effect.bind] || []))]) {
+      const hit = locateCardInGame(game, id);
+      if (!hit || hit.zone !== 'battlefield' || (hit.card.controllerId || hit.player?.playerId) !== controllerId || !/\bSaga\b/.test(String(definitionFor(game, hit.card)?.typeLine || '')) || Number(hit.card.counters?.lore || 0) < 1) continue;
+      hit.card.counters.lore -= 1; if (hit.card.counters.lore <= 0) delete hit.card.counters.lore;
+      n++;
+    }
+    notes.push(n ? `${n} lore counter${n === 1 ? ' is' : 's are'} removed.` : 'No lore counters are removed.');
+    if (n) run([{ kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: n }]);
     return true;
   }
 
