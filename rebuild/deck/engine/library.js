@@ -1116,6 +1116,8 @@ function themeLockOk(c, d) {
   // staples stay (owner approved 20 Dec, Basic mode proposal: theme rules lost Lightning Greaves in 6 of 10 test decks, Birds of
   // Paradise and Llanowar Elves in 3-4): below All on theme, mana creatures and protection come from any set
   if (UP.themeKeep && L !== 'all' && (R.has('protect') || (cre && R.has('ramp')))) return true;
+  // and a creature that is a piece of the deck's lead plan (Sai's artifact creatures: Master of Etherium, Sharding Sphinx)
+  if (UP.themeKeep && L !== 'all' && cre && (d.aims || []).length && matchAim(c, d.aims[0], themeLockCtx(d).tribe) >= 0.7) return true;
   return !!themeOf(c, L === 'all' || !UP.themeKeep ? themeCtxC(d) : themeLockCtx(d));
 }
 // The theme a lock reads below All on theme: the commander's set family and creature types, plus the deck's own tribe (its Build by
@@ -1131,7 +1133,7 @@ function themeLockCtx(d) {
   if (tr) types.add(tr);
   if (ed.length) creatureTypes().forEach(t => ed.includes(tribeSlug(t)) && types.add(t));
   themeLockCtx.k = k;
-  return (themeLockCtx.v = {fam: T.fam, types});
+  return (themeLockCtx.v = {fam: T.fam, types, tribe: tr || ''});
 }
 function mustOk(c, d) {
   if (!themeLockOk(c, d)) return false;

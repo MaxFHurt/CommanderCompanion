@@ -1719,6 +1719,7 @@ function buyHtml(d) {
       (typeof prtBuyNote === 'function' ? prtBuyNote(d) : '') + // V4 printing choice (ui/printing.js)
       (typeof pwListNote === 'function' ? pwListNote(d.want) : '') + // price change since added (ui/pricewatch.js)
       '</span>' +
+      (typeof prtPrefHtml === 'function' ? prtPrefHtml(d) : '') + // On-theme printings switch (moved here from Build a Deck, owner approved 20 Dec)
       B.want
         .map(
           (x, i) =>

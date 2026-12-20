@@ -197,9 +197,23 @@ function prtListHead(P) {
     '<br><small class="note">Prices are daily market estimates (TCGplayer via Scryfall).</small></p>'
   );
 }
+// On-theme printings (owner approved 20 Dec, Basic mode proposal: Printings left Build a Deck for the Buy List, where it changes
+// only which printing you buy, never which card is in the deck)
+function prtPrefHtml(d) {
+  if (!d || !prtThemeOf(d)) return '';
+  const on = prtPrefer(d) === 'theme';
+  return '<div class="row"><button class="chk' + (on ? ' on' : '') + '" data-act="prt-pref" role="checkbox" aria-checked="' + on + '"><i></i>On-theme printings</button></div>';
+}
 // prt-* actions (ui/events.js handleAct passes them here first)
 function prtAct(act, v) {
   const d = cur();
+  if (act === 'prt-pref' && d) {
+    d.contract = Object.assign({}, d.contract || {}, {printing: prtPrefer(d) === 'theme' ? 'cheapest' : 'theme'});
+    if (typeof touch === 'function') touch();
+    prtEnsure(d);
+    render();
+    return true;
+  }
   if (act === 'prt-buy' && d) {
     const [i, mode] = String(v).split('|'),
       w = (d.want || [])[+i],
