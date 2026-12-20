@@ -730,6 +730,14 @@ export function collectTriggers(game, event) {
       // the stack (its event.amount counts them: "that many") instead of triggering again.
       // Only where the effect counts them ("that many") or doesn't name them (Inti: "exile the top card of your library"): a trigger
       // about each card ("put a +1/+1 counter on it", "return those cards") still fires per card.
+      // b151B: "Whenever one or more creatures you control deal combat damage to a player": the game sends one event per creature, but the
+      // creatures hitting the same player in one damage step make ONE trigger (a later event joins the trigger still waiting). Only where the
+      // effect does not name the creatures or the damage (Professional Face-Breaker, Tadeas, Orochi Soul-Reaver); Kaito-style "one of them" keeps firing per creature.
+      if (event.type === 'combat-damage-player' && /^(?:When|Whenever) one or more creatures you control deal combat damage to (?:a player|an opponent)\b/i.test(String(ability.trigger || ability.text || '').split(',')[0])
+        && !/\b(?:that (?:much|many)|one of them|those creatures|them|their|it|its)\b/i.test(String(ability.effect || ''))
+        && !/"(?:bind|[a-zA-Z]+Bind)":"(?:eventCard|thatCard|eventLast|eventLinked)"|"eventCard"|eventAmount/.test(JSON.stringify((ability.compiled || compileEffectText(ability.effect, { sourceName: row.definition?.name || 'Triggered ability' })).effects || []))
+        && (game.pendingTriggers || []).some(r => r.sourceId === row.card.instanceId && r.abilityId === ability.id && r.event?.type === event.type && !r.onStack && r.event?.playerId === event.playerId && r.event?.controllerId === event.controllerId))
+        continue;
       const batchIdsB149C = BATCH_TYPES.has(event.type) && /\bone or more\b/i.test(String(ability.trigger || ability.text || '').split(',')[0]) && batchPutB149C(ability.effect);   // b149C: "put them / one of them onto the battlefield" (Hedge Shredder, Colossal Grave-Reaver) need the cards of the batch
       const oneOrMore = BATCH_TYPES.has(event.type) && /\bone or more\b/i.test(String(ability.trigger || ability.text || '').split(',')[0])
         && (batchIdsB149C || /\bthat (?:many|much)\b/i.test(String(ability.effect || '')) || !/"(?:bind|[a-zA-Z]+Bind)":"(?:eventCard|thatCard|eventLast|eventLinked)"|"eventCard"/.test(JSON.stringify((ability.compiled || compileEffectText(ability.effect, { sourceName: row.definition?.name || 'Triggered ability' })).effects || [])));

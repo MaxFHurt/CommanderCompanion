@@ -166,6 +166,34 @@ section('Azure Beastbinder: loses all abilities until your next turn, a creature
   check('no target chosen: nothing changes', !(c2.temporaryEffects || []).length);
 }
 
+section('Orochi Soul-Reaver: one trigger per damaged player; Treasure + manifest their top card');
+{
+  const txt = "Whenever one or more creatures you control deal combat damage to a player, create a Treasure token and manifest the top card of that player's library.";
+  const r = comp("create a Treasure token and manifest the top card of that player's library.", 'Orochi Soul-Reaver');
+  check('compiles to Treasure + manifest of the trigger player\'s library', r.supported && r.effects.map(e => e.kind).join() === 'create-token,b151B-manifest-theirs', JSON.stringify(r.effects));
+  const hits = (t, list) => { t.game.pendingTriggers = []; for (const [att, who] of list) queueTriggers(t.game, { type: 'combat-damage-player', sourceId: att.instanceId, controllerId: t.P(0).playerId, playerId: t.P(who).playerId, amount: 2 }); const n = t.game.pendingTriggers.length; for (let tr; (tr = t.game.pendingTriggers.shift());) resolveTrigger(t.game, tr, { ...triggerBindings(t.game, tr), onEvent: ON(t) }); return n; };
+  const treasures = t => t.P(0).deck.battlefield.filter(c => c.token && /Treasure/.test(t.game.cardDefinitions[c.definitionId]?.name || '')).length;
+  const t = base(3); mk(t, 0, 'battlefield', SC('Orochi Soul-Reaver', 'Creature — Snake Ninja Rogue', txt, { p: 6, t: 6 }));
+  const a = mk(t, 0, 'battlefield', SC('A', 'Creature — Elf', '', { p: 2, t: 2 })), b = mk(t, 0, 'battlefield', SC('B', 'Creature — Elf', '', { p: 2, t: 2 }));
+  top(t, 1, [SC('Victim Top', 'Creature — Bear', '', { p: 2, t: 2, cost: '{1}{G}' })]);
+  const lib1 = t.P(1).deck.remainingLibrary.length, bf0 = t.P(0).deck.battlefield.length;
+  const n = hits(t, [[a, 1], [b, 1]]);
+  check('two creatures hit the same player: ONE trigger, one Treasure', n === 1 && treasures(t) === 1, `${n} triggers, ${treasures(t)} Treasures`);
+  const man = t.P(0).deck.battlefield.find(c => c.faceDownKind === 'manifest');
+  check('their top card was manifested under my control (owner stays them)', man && man.ownerId === t.P(1).playerId && t.P(1).deck.remainingLibrary.length === lib1 - 1 && t.game.cardDefinitions[man.realDefinitionId]?.name === 'Victim Top', `${man && man.ownerId} ${t.P(1).deck.remainingLibrary.length}/${lib1}`);
+  const n2 = hits(t, [[a, 1], [b, 2]]);
+  check('creatures hitting two different players: two triggers, two more Treasures', n2 === 2 && treasures(t) === 3, `${n2} triggers, ${treasures(t)} Treasures`);
+  // older cards with the same wording are fixed by the same rule; "one of them" wordings keep firing per creature
+  const t2 = base(3); mk(t2, 0, 'battlefield', SC('Professional Face-Breaker', 'Creature — Human Pirate', 'Whenever one or more creatures you control deal combat damage to a player, create a Treasure token.', { p: 2, t: 2 }));
+  const c1 = mk(t2, 0, 'battlefield', SC('C1', 'Creature — Elf', '', { p: 2, t: 2 })), c2 = mk(t2, 0, 'battlefield', SC('C2', 'Creature — Elf', '', { p: 2, t: 2 }));
+  const n3 = hits(t2, [[c1, 1], [c2, 1]]);
+  check('Professional Face-Breaker: two creatures, one player: one Treasure', n3 === 1 && treasures(t2) === 1, `${n3} ${treasures(t2)}`);
+  const t3 = base(3); mk(t3, 0, 'battlefield', SC('Single', 'Creature — Human', 'Whenever Single deals combat damage to a player, create a Treasure token.', { p: 2, t: 2 }));
+  const d1 = mk(t3, 0, 'battlefield', SC('D1', 'Creature — Elf', '', { p: 2, t: 2 }));
+  const n4 = hits(t3, [[t3.P(0).deck.battlefield[0], 1], [d1, 1]]);
+  check('a "this creature deals combat damage" trigger is untouched (only its own hit)', n4 === 1, String(n4));
+}
+
 section('Scroll of Fate: manifest a card from your hand');
 {
   const r = comp('Manifest a card from your hand.', 'Scroll of Fate');

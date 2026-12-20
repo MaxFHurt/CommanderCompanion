@@ -7,6 +7,7 @@
 //    (transactions.js marks the spell uncounterable; the damage is unpreventable only when X is 5 or more)
 //  - Minn, Wily Illusionist: put a permanent card (not an Aura) with mana value ≤ the dead creature's power from hand onto the battlefield
 //  - Azure Beastbinder: up to one target artifact/creature/planeswalker loses all abilities until your next turn; a creature also has base 2/2
+//  - Orochi Soul-Reaver: "create a Treasure token and manifest the top card of that player's library" (+ triggers.js: one trigger per damaged player)
 //  - Scroll of Fate: "Manifest a card from your hand."
 import { definitionFor, locateCardInGame, moveCard, catalogHelpers as H } from './effects.js';
 import { effectivePower } from './combat.js';
@@ -63,6 +64,12 @@ export function wholeB151B(text, compileFn, sourceName = 'This card') {
     if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'destroy' || a.requirements.length !== 1 || a.requirements[0].bind !== a.effects[0].bind || !a.requirements[0].optional) return null;
     return done([{ kind: 'b151B-lose-abilities', bind: a.effects[0].bind, power: Number(m[2]), toughness: Number(m[3]) }], a.requirements);
   }
+  // --- Orochi Soul-Reaver: the player dealt combat damage is the trigger's player; I manifest the top card of THEIR library
+  if (/^create a treasure token and manifest the top card of that player'?s library\.?$/i.test(s)) {
+    const a = compileFn('Create a Treasure token.', { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'create-token' || a.requirements.length) return null;
+    return done([a.effects[0], { kind: 'b151B-manifest-theirs' }]);
+  }
   // --- Scroll of Fate
   if (/^manifest a card from your hand\.?$/i.test(s))
     return done([{ kind: 'b151B-manifest-hand', bind: 'b151Bhand0' }], [{ kind: 'hand-card', bind: 'b151Bhand0', label: 'a card from your hand to manifest' }]);
@@ -117,6 +124,20 @@ export function applyB151B(game, controllerId, effect, bindings, notes, emit, ap
       hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'animate', loseAbilities: true, addTypes: [], subtypes: [], keywords: [], colors: null, expires }];
       if (/\bCreature\b/.test(String(d?.typeLine || ''))) hit.card.temporaryEffects.push({ kind: 'animate', addTypes: [], subtypes: [], keywords: [], colors: null, power: effect.power, toughness: effect.toughness, expires });
       notes.push(`${d?.name || 'The permanent'} loses all abilities until your next turn${/\bCreature\b/.test(String(d?.typeLine || '')) ? ` and has base power and toughness ${effect.power}/${effect.toughness}` : ''}.`);
+      return true;
+    }
+    case 'b151B-manifest-theirs': {
+      const victim = (game.players || []).find(p => p.playerId === bindings.eventPlayer);
+      const pick = victim?.deck?.remainingLibrary?.[0];
+      if (!victim || !pick) { notes.push('There is no card to manifest.'); return true; }
+      const d = definitionFor(game, pick);
+      moveCard(game, pick.instanceId, 'battlefield', { controllerId, onEvent: emit });
+      const now = locateCardInGame(game, pick.instanceId)?.card || pick;
+      bindings.lastCreated = [...(bindings.lastCreated || []), pick.instanceId];
+      game.cardDefinitions['face-down-2-2'] = game.cardDefinitions['face-down-2-2'] || H.faceDown();
+      now.realDefinitionId = now.definitionId; now.definitionId = 'face-down-2-2'; now.faceDownKind = 'manifest';
+      now.castFlags = { turnUpCost: /\bCreature\b/.test(d?.typeLine || '') ? d?.manaCost || null : null };
+      notes.push(`${controller?.displayName || 'A player'} manifests the top card of ${victim.displayName}'s library.`);
       return true;
     }
     case 'b151B-manifest-hand': {
