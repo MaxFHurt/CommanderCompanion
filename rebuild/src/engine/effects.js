@@ -84,6 +84,7 @@ import { wholeB151B, applyB151B } from './effects-b151B.js';   // b151B
 import { wholeB150C, applyB150C, amountB150C, conditionHoldsB150C } from './effects-b150C.js';   // b150C
 import { wholeB151A, applyB151A, conditionHoldsB151A } from './effects-b151A.js';   // b151A
 import { wholeB151C, applyB151C, conditionHoldsB151C } from './effects-b151C.js';   // b151C
+import { wholeB152A, applyB152A, amountB152A } from './effects-b152A.js';   // b152A
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
 import { wholeB142A, applyB142A, rewriteB142A, parseConditionB142A, conditionHoldsB142A, amountB142A } from './effects-b142A.js';   // b142A
@@ -527,6 +528,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b138B-')) return amountB138B(game, controllerId, amount, bindings);   // b138B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b136B-')) return amountB136B(game, controllerId, amount, bindings);   // b136B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b118B-')) return amountB118B(game, controllerId, amount, bindings);   // b118B
+  if (typeof amount.kind === 'string' && amount.kind.startsWith('b152A-')) return amountB152A(game, controllerId, amount, bindings);   // b152A
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b126B-')) return amountB126B(game, controllerId, amount, bindings);   // b126B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b130A-')) return amountB130A(game, controllerId, amount, bindings);   // b130A
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b129A-')) return amountB129A(game, controllerId, amount, bindings);   // b129A
@@ -1161,6 +1163,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b148C-') && applyB148C(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b148C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b149B-') && applyB149B(game, controllerId, effect, bindings, notes)) continue;   // b149B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b150C-') && applyB150C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b150C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b152A-') && applyB152A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b152A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b151C-') && applyB151C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b151C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b149C-') && applyB149C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b149C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b151A-') && applyB151A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b151A
@@ -1581,8 +1584,9 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         const th = locateCardInGame(game, targetId);
         if (!th || th.zone !== 'battlefield')
           throw new Error('The chosen damage target is no longer legal.');
+        const thd = definitionFor(game, th.card), lethalBefore = /\bCreature\b/.test(thd?.typeLine || '') ? Math.max(0, effectiveToughness(th.card, thd, game) - Number(th.card.damageMarked || 0)) : /\bPlaneswalker\b/.test(thd?.typeLine || '') ? Math.max(0, Number(th.card.counters?.loyalty || 0)) : null;   // b152A: "excess damage was dealt this way" (Contest of Claws) needs what was lethal before
         markDamage(game, th.card, dealt);
-        if (dealt) emit(bindings, { type: 'damage-permanent', targetId, amount: dealt, sourceId, definitionId: src.card.definitionId, controllerId: src.card.controllerId || controllerId });   // the damage tallies (Rith, Impact Resonance, Blazing Effigy)
+        if (dealt) emit(bindings, { type: 'damage-permanent', targetId, amount: dealt, sourceId, definitionId: src.card.definitionId, controllerId: src.card.controllerId || controllerId, ...(lethalBefore != null ? { lethal: lethalBefore } : {}) });   // the damage tallies (Rith, Impact Resonance, Blazing Effigy)
         notes.push(`${sd?.name || 'Creature'} deals ${dealt} damage to ${cardName(game, th.card)}${prevented ? ` (${prevented} prevented)` : ''}.`);
         checkLethal(game, targetId, notes, bindings);
       }
@@ -3964,6 +3968,7 @@ const THAT_MANY_SETTERS_B115 = new Set(['discard-hand', 'b101-discard-chosen', '
 const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
 export function compileEffectText(text, opts = {}) {
+  { const w52 = typeof text === 'string' ? wholeB152A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w52) return w52; }   // b152A
   { const w51 = typeof text === 'string' ? wholeB151A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w51) return w51; }   // b151A
   { const w50 = typeof text === 'string' ? wholeB150A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w50) return w50; }   // b150A
   { const w49 = typeof text === 'string' ? wholeB149A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w49) return w49; }   // b149A

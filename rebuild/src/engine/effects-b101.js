@@ -6,6 +6,7 @@
 import { numberFromText, locateCardInGame, definitionFor, resolveAmount, parseCondition, catalogHelpers as H } from './effects.js';
 import { effectivePower, effectiveToughness } from './combat.js';
 import { parseCountB101, bindTargetControllerB101, amountNeedsPlayerB101, bindAmountPlayerB101, singularB101, listCardsB101 } from './amounts-b101.js';
+import { gatherB152A } from './effects-b152A.js';   // b152A
 
 const N = '(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d+|X)';
 const num = s => numberFromText(s) ?? (/^x$/i.test(String(s)) ? 'X' : null);
@@ -849,6 +850,7 @@ function unlessDecider(game, req, bindings) {
 export function gatherB101(game, ctx, req, bindings, ask, key, title, base, util) {
   const { player } = ctx;
   if (req.kind === 'b101-gy-cards') {
+    if (req.b152A) return gatherB152A(game, ctx, req, bindings, ask, key, title, base, util, resolveAmount);   // b152A: filtered / counted graveyard picks (Brought Back, Marshal's Anthem)
     // "Up to two target cards from a single graveyard": which graveyard (when more than one has cards), then the cards.
     const owners = (game.players || []).filter(p => !p.eliminated && (p.deck.graveyard || []).length);
     if (!owners.length) { bindings[req.bind] = []; return true; }
