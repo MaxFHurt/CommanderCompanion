@@ -888,6 +888,7 @@ function runActivate(game, op, ask) {
     effectText = picked.map(i => ability.modes[i]).join('\n');
   }
   const bindings = { sourceId: card.instanceId };
+  if (/mana value equal to the number of charge counters on (?:this artifact|this permanent)/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.charge || 0));   // b152C: Aether Vial (the hand-card requirement reads X)
   const xInCost = /\{X\}/i.test(ability.cost);
   const xIsSacrificed = /Sacrifice an? [a-z ]+? with mana value X\b/i.test(ability.cost || '');   // Scrap Welder: X is the sacrificed card's mana value, not chosen
   const xIsDiscarded = /Discard an? [a-z ]*?card with mana value X\b/i.test(ability.cost || '');   // Kozilek, the Great Distortion: X is the discarded card's mana value (build 111)
@@ -1317,6 +1318,7 @@ export function triggerBindings(game, trigger) {
   if (ev.type === 'zone-change' && ev.to === 'hand' && ev.ownerId && /returned to a player's hand/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventPlayer = ev.ownerId;   // b121C: Warped Devotion "that player" is whose hand it went to
   if (ev.type === 'spell-cast' && ev.symbolsB121C && /\b(white|blue|black|red|green) mana symbols? in its mana cost/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventAmount = Number(ev.symbolsB121C[{ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[String(trigger.abilityText || trigger.effectText).match(/\b(white|blue|black|red|green) mana symbols? in its mana cost/i)[1].toLowerCase()]] || 0);   // b121C: Namor: "that many"
   if (ev.last && ev.last.power != null && /\b(?:its|that creature'?s) power\b/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.__lastPower = Math.max(0, Number(ev.last.power));   // b122C: Captain Marvel "gain life equal to its power": the creature as it left the battlefield
+  if (ev.type === 'combat-damage-player' && /\b(?:surveil|scry|connives?) X, where X is the amount of damage it dealt to that player/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.X = Math.max(0, Number(ev.amount || 0));   // b152C: Desmond Miles, Mask of the Schemer
   if (ev.type === 'dies' && ev.last && ev.last.power != null && /mana value less than or equal to that creature'?s power/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventAmount = Math.max(0, Number(ev.last.power));   // b151B: Minn, "mana value … ≤ that creature's power" (hand-card fitsWords reads eventAmount)
   bindings.eventWon = ev.won === true; bindings.eventOwner = ev.ownerId || null;   // b116C: "if you won" (clash), "its owner" (the creature that died)
   // b115: counters put on a card: "it"/"that creature" is the card that got them, not whoever put them.
