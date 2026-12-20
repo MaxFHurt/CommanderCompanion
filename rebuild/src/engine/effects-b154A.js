@@ -8,9 +8,14 @@
 //  - Great Hall of the Biblioplex: "If this land isn't a creature, it becomes a 2/4 Wizard creature with "<ability>" It's still a land." (no duration)
 //  - Pumpkin Bombs: "Draw three cards, then put a fuse counter on this artifact. It deals damage equal to the number of fuse counters on it to
 //    target opponent. They gain control of this artifact." ("they" is the opponent that was targeted)
+//  - Beatrix, Loyal General / Battlefield Improvisation: "(you may) attach any number of Equipment you control to target creature you control" /
+//    "Target creature gets +2/+2 until end of turn. If that creature is attacking, you may attach any number of Equipment you control to it."
+//    (the Equipment are chosen as it resolves; the choice is only asked when the creature is attacking, for the second card)
+//  - Confiscation Coup: "Choose target artifact or creature. You get {E}{E}{E}{E}, then you may pay an amount of {E} equal to that permanent's mana value.
+//    If you do, gain control of it." (asked as it resolves: the four new energy counts, the mana value is the target's as it resolves)
 //  - Yennett, Cryptic Sovereign: "Reveal the top card of your library. You may cast it without paying its mana cost if its mana value is odd.
 //    If you don't cast it, draw a card." (the choice is asked at resolution, after the card is shown)
-import { locateCardInGame, definitionFor, moveCard } from './effects.js';
+import { locateCardInGame, definitionFor, moveCard, cardMatchesFilter } from './effects.js';
 import { applyReturnAttachedB114 } from './effects-b114.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
@@ -63,6 +68,26 @@ export function wholeB154A(text, compileFn, sourceName = 'This card') {
     if (!ok(a) || a.effects.length !== 4 || a.effects[0].kind !== 'draw' || a.effects[1].kind !== 'counter' || dmg.kind !== 'damage' || a.requirements.length !== 1 || a.requirements[0].scope !== 'target opponent') return null;
     return done([...a.effects, { kind: 'b101-give-control', playerBind: dmg.bind }], a.requirements);
   }
+  // Confiscation Coup
+  if ((m = s.match(/^choose target (artifact or creature)\. you get ((?:\{E\})+), then you may pay an amount of \{E\} equal to that permanent's mana value\. if you do, gain control of it\.?$/i))) {
+    const n = (m[2].match(/\{E\}/gi) || []).length;
+    return done([{ kind: 'player-counter', counter: 'energy', amount: n }, { kind: 'b154A-energy-control', bind: 'target0', pay: 'energyPay0' }], [
+      { kind: 'target', bind: 'target0', scope: 'target artifact or creature', label: 'target artifact or creature' },
+      { kind: 'b154A-energy-pay', bind: 'energyPay0', targetBind: 'target0', gain: n },
+    ]);
+  }
+  // Beatrix, Loyal General
+  if (/^(?:you may )?attach any number of equipment you control to target creature you control\.?$/i.test(s))
+    return done([{ kind: 'b154A-attach-many', bind: 'target0', pick: 'equipPick0' }], [
+      { kind: 'target', bind: 'target0', scope: 'target creature you control', label: 'target creature you control' },
+      { kind: 'b154A-pick-equipment', bind: 'equipPick0' },
+    ]);
+  // Battlefield Improvisation
+  if (compileFn && (m = s.match(/^(target creature gets [+-]\d+\/[+-]\d+ until end of turn\.) if that creature is attacking, you may attach any number of equipment you control to it\.?$/i))) {
+    const a = compileFn(m[1], { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'pump' || a.requirements.length !== 1 || a.requirements[0].kind !== 'target' || a.requirements[0].bind !== a.effects[0].bind) return null;
+    return done([a.effects[0], { kind: 'b154A-attach-many', bind: a.effects[0].bind, pick: 'equipPick0', onlyAttacking: true }], [...a.requirements, { kind: 'b154A-pick-equipment', bind: 'equipPick0', onlyAttackingBind: a.effects[0].bind }]);
+  }
   // Yennett, Cryptic Sovereign
   if (/^reveal the top card of your library\. you may cast it without paying its mana cost if its mana value is odd\. if you don't cast it, draw a card\.?$/i.test(s))
     return done([{ kind: 'b154A-reveal-cast', bind: 'revealCast0' }], [{ kind: 'b154A-reveal-cast', bind: 'revealCast0', parity: 'odd' }]);
@@ -76,6 +101,30 @@ export function applyB154A(game, controllerId, effect, bindings, notes, emit, ap
   const me = (game.players || []).find(p => p.playerId === controllerId);
   if (k === 'b154A-return-attached') {
     applyReturnAttachedB114(game, controllerId, { ...bindings, eventCard: bindings[effect.bind] }, notes, emit);
+    return true;
+  }
+  if (k === 'b154A-attach-many') {
+    const host = locateCardInGame(game, bindings[effect.bind]);
+    const ids = [].concat(bindings[effect.pick] || []);
+    if (!host || host.zone !== 'battlefield' || !cardMatchesFilter(game, host.card, 'creature')) { if (ids.length) notes.push('That creature is no longer on the battlefield, so nothing is attached.'); return true; }
+    if (effect.onlyAttacking && !(game.combatState?.attackers || []).some(a => a.instanceId === host.card.instanceId)) { notes.push('That creature is not attacking, so nothing is attached.'); return true; }
+    for (const id of ids) {
+      const eq = locateCardInGame(game, id);
+      if (!eq || eq.zone !== 'battlefield' || !cardMatchesFilter(game, eq.card, 'equipment') || (eq.card.controllerId || eq.player?.playerId) !== controllerId || eq.card.instanceId === host.card.instanceId) continue;
+      applyFx([{ kind: 'attach', equipmentId: eq.card.instanceId, creatureId: host.card.instanceId }]);
+    }
+    return true;
+  }
+  if (k === 'b154A-energy-control') {
+    const hit = locateCardInGame(game, bindings[effect.bind]);
+    if (bindings[effect.pay] !== 'pay') { notes.push('No energy was paid.'); return true; }
+    if (!hit || hit.zone !== 'battlefield') { notes.push('That permanent is gone, so nothing is paid.'); return true; }
+    const mv = mvOf(game, hit.card);
+    me.counters = me.counters || {};
+    if (Number(me.counters.energy || 0) < mv) { notes.push('Not enough energy to pay.'); return true; }
+    me.counters.energy = Number(me.counters.energy || 0) - mv;
+    notes.push(`${me.displayName} pays ${mv} energy.`);
+    applyFx([{ kind: 'gain-control', bind: effect.bind, untilEndOfTurn: false }]);
     return true;
   }
   if (k === 'b154A-reveal-cast') {
@@ -100,6 +149,23 @@ export function applyB154A(game, controllerId, effect, bindings, notes, emit, ap
 
 /** Questions asked while the effect resolves (effects-catalog.js passes every unknown requirement kind through here). */
 export function gatherB154A(game, ctx, req, bindings, ask, key, title, base, util) {
+  if (req.kind === 'b154A-pick-equipment') {
+    const me = ctx?.player;
+    if (req.onlyAttackingBind && !(game.combatState?.attackers || []).some(a => a.instanceId === bindings[req.onlyAttackingBind])) { bindings[req.bind] = []; return true; }   // "if that creature is attacking": nothing to ask
+    const hostId = bindings[req.onlyAttackingBind] || bindings.target0;
+    const rows = (me?.deck?.battlefield || []).filter(c => (c.controllerId || me.playerId) === me.playerId && c.instanceId !== hostId && /\bEquipment\b/.test(String(util.defOf(game, c)?.typeLine || '')));
+    if (!rows.length) { bindings[req.bind] = []; return true; }
+    bindings[req.bind] = [].concat(ask(key, () => ({ ...base, cancellable: false, kind: 'choose-many', title, prompt: 'Choose any number of Equipment you control to attach (or none).', options: rows.map(c => util.cardOption(game, c, me, 'Equipment you control')), min: 0, max: rows.length })) || []);
+    return true;
+  }
+  if (req.kind === 'b154A-energy-pay') {
+    const me = ctx?.player, hit = locateCardInGame(game, bindings[req.targetBind]);
+    if (!hit || hit.zone !== 'battlefield') { bindings[req.bind] = 'no'; return true; }
+    const d = util.defOf(game, hit.card), mv = Number(d?.manaValue ?? d?.cmc ?? 0), have = Number(me?.counters?.energy || 0) + Number(req.gain || 0);
+    if (mv > have) { bindings[req.bind] = 'no'; return true; }   // cannot pay: nothing to ask
+    bindings[req.bind] = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title: `${ctx.sourceName} — ${d?.name}`, prompt: `Pay ${mv} energy (you will have ${have}) to gain control of ${d?.name}?`, options: [{ id: 'pay', label: `Pay ${mv} energy` }, { id: 'no', label: 'Don\u2019t pay' }] })) === 'pay' ? 'pay' : 'no';
+    return true;
+  }
   if (req.kind !== 'b154A-reveal-cast') return false;
   const player = ctx?.player;
   const top = (player?.deck?.remainingLibrary || [])[0];

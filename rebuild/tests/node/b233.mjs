@@ -192,4 +192,39 @@ section('Yennett, Cryptic Sovereign: reveal the top card; cast it free if its ma
     check('a land can never be cast: not asked, I draw it', x.asked.length === 0 && !t.game.flow?.freeCast && inHand(t, c)); }
 }
 
+section('Beatrix / Battlefield Improvisation: attach any number of my Equipment to the creature (only those chosen, only creatures)');
+{
+  const eff1 = 'you may attach any number of Equipment you control to target creature you control.';
+  const eff2 = 'Target creature gets +2/+2 until end of turn. If that creature is attacking, you may attach any number of Equipment you control to it.';
+  const r1 = comp(eff1, 'Beatrix, Loyal General'), r2 = comp(eff2, 'Battlefield Improvisation');
+  check('both read, the Equipment are picked as it resolves', r1.supported && r2.supported && r1.requirements[1].kind === 'b154A-pick-equipment' && r2.effects[0].kind === 'pump' && r2.effects[1].onlyAttacking, JSON.stringify([r1.effects, r2.effects]));
+  check('"attach target Equipment" (one) is untouched: still the older reading', !/b154A/.test(JSON.stringify(comp('Attach target Equipment you control to target creature you control.').effects)));
+  const setup = () => { const t = base(); const bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), e1 = mk(t, 0, 'battlefield', SC('Sword One', 'Artifact — Equipment', 'Equip {1}')), e2 = mk(t, 0, 'battlefield', SC('Sword Two', 'Artifact — Equipment', 'Equip {1}')), e3 = mk(t, 0, 'battlefield', SC('Sword Three', 'Artifact — Equipment', 'Equip {1}')), rock = mk(t, 0, 'battlefield', SC('Rock', 'Artifact'));
+    const theirs = mk(t, 1, 'battlefield', SC('Their Sword', 'Artifact — Equipment', 'Equip {1}')); return { t, bear, e1, e2, e3, rock, theirs }; };
+  { const { t, bear, e1, e2, e3, rock, theirs } = setup(); let opts = null;
+    play(t, eff1, 'Beatrix, Loyal General', null, { 'choose-one': () => bear.instanceId, 'choose-many': q => { opts = q.options.map(o => o.id); return [e1.instanceId, e3.instanceId]; } });
+    check('only my Equipment are offered (not the Rock, not theirs)', opts && opts.length === 3 && !opts.includes(rock.instanceId) && !opts.includes(theirs.instanceId), JSON.stringify(opts));
+    check('the two chosen are attached to the Bear, the third is not', e1.attachedTo === bear.instanceId && e3.attachedTo === bear.instanceId && !e2.attachedTo, JSON.stringify([e1.attachedTo, e2.attachedTo, e3.attachedTo])); }
+  { const { t, bear, e1 } = setup(); play(t, eff1, 'Beatrix, Loyal General', null, { 'choose-one': () => bear.instanceId, 'choose-many': () => [] });
+    check('"any number": choosing none attaches nothing', !e1.attachedTo); }
+  { const { t, bear, e1, e2 } = setup(); t.game.combatState = { attackers: [{ playerId: PID(t, 0), instanceId: bear.instanceId, defenderId: PID(t, 1), targetId: null, blocksConfirmed: false }], blocks: {}, defenders: [PID(t, 1)] };
+    const x = play(t, eff2, 'Battlefield Improvisation', null, { 'choose-one': () => bear.instanceId, 'choose-many': () => [e1.instanceId, e2.instanceId] });
+    check('attacking: +2/+2 and both Equipment attached', effectivePower(bear, definitionFor(t.game, bear), t.game) === 4 && e1.attachedTo === bear.instanceId && e2.attachedTo === bear.instanceId, JSON.stringify([e1.attachedTo, e2.attachedTo])); }
+  { const { t, bear, e1 } = setup(); const x = play(t, eff2, 'Battlefield Improvisation', null, { 'choose-one': () => bear.instanceId, 'choose-many': () => [e1.instanceId] });
+    check('NOT attacking: +2/+2 only, nothing asked, nothing attached', effectivePower(bear, definitionFor(t.game, bear), t.game) === 4 && !e1.attachedTo && !x.asked.some(q => q.kind === 'choose-many'), JSON.stringify(x.asked.map(q => q.kind))); }
+}
+section('Confiscation Coup: get four energy, then I may pay energy equal to its mana value; if I do, I gain control');
+{
+  const NAME = 'Confiscation Coup';
+  const eff = 'Choose target artifact or creature. You get {E}{E}{E}{E} (four energy counters), then you may pay an amount of {E} equal to that permanent\'s mana value. If you do, gain control of it.';
+  const r = comp(eff, NAME);
+  check('reads (target, +4 energy, a pay question as it resolves, then the control change)', r.supported && r.effects.map(e => e.kind).join() === 'player-counter,b154A-energy-control' && r.requirements.length === 2, JSON.stringify(r));
+  const setup = (e0, mv) => { const t = base(); t.P(0).counters = { ...(t.P(0).counters || {}), energy: e0 }; const big = mk(t, 1, 'battlefield', SC('Their Golem', 'Artifact Creature — Golem', '', { p: 3, t: 3, cmc: mv })); return { t, big }; };
+  { const { t, big } = setup(2, 5); const x = play(t, eff, NAME, null, { 'choose-one': q => q.options.some(o => o.id === 'pay') ? 'pay' : big.instanceId });
+    check('2 + 4 = 6 energy, pay 5: I control it and have 1 left', bf(t, 0).includes('Their Golem') && energy(t, 0) === 1, `${bf(t, 0)} ${energy(t, 0)}`); }
+  { const { t, big } = setup(0, 5); const x = play(t, eff, NAME, null, { 'choose-one': q => q.options.some(o => o.id === 'pay') ? 'pay' : big.instanceId });
+    check('4 energy < mana value 5: not asked, no control, I keep the 4', !bf(t, 0).includes('Their Golem') && energy(t, 0) === 4 && !x.asked.some(q => q.options.some(o => o.id === 'pay')), `${bf(t, 0)} ${energy(t, 0)}`); }
+  { const { t, big } = setup(2, 5); play(t, eff, NAME, null, { 'choose-one': q => q.options.some(o => o.id === 'pay') ? 'no' : big.instanceId });
+    check('I decline: no control, all 6 energy kept', !bf(t, 0).includes('Their Golem') && energy(t, 0) === 6, `${energy(t, 0)}`); }
+}
 done();
