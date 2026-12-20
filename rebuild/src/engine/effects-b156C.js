@@ -7,6 +7,7 @@
 //    permanent cards among them onto the battlefield." (exiled with the source: the cards stay linked after the cost sacrifices it)
 //  - Luminate Primordial: "for each opponent, exile up to one target creature that player controls and that player gains life equal to its power." (per-opponent-up-to-one picks;
 //    each controller gains the power the creature had)
+//  - Vexing Devil: "any opponent may have it deal 4 damage to them. If a player does, sacrifice this creature." (each opponent in turn order is asked on their own device until one agrees)
 //  - Intet, the Dreamer: "You may pay {2}{U}. If you do, exile the top card of your library face down. You may look at that card … You may play that card without paying
 //    its mana cost for as long as Intet remains on the battlefield." (face-down exile, free play permission that ends when the source leaves)
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
@@ -71,6 +72,9 @@ export function wholeB156C(text, compileFn, sourceName = 'This card') {
   // --- Luminate Primordial
   if (/^for each opponent, exile up to one target creature that player controls and that player gains life equal to its power\.?$/i.test(s))
     return done([{ kind: 'b156C-exile-gain-power', bind: 'perOpponentB156C' }], [{ kind: 'per-opponent-up-to-one', bind: 'perOpponentB156C', filter: 'creature', label: 'Up to one creature for each opponent' }]);
+  // --- Vexing Devil
+  if ((m = s.match(/^any opponent may have (it|this creature|selfname|[^.,]+?) deal (\d+) damage to them\. if a player does, sacrifice (it|this creature|selfname|[^.,]+?)\.?$/i)) && (/^(?:it|this creature)$/i.test(m[1]) || isSelf(m[1], sourceName)) && (/^(?:it|this creature)$/i.test(m[3]) || isSelf(m[3], sourceName)))
+    return done([{ kind: 'b156C-opponent-damage-or-sac', bind: 'devilB156C', amount: Number(m[2]), sourceName }], [{ kind: 'b156C-any-opponent-takes', bind: 'devilB156C', amount: Number(m[2]) }]);
   // --- Intet, the Dreamer
   if ((m = s.match(/^you may pay ((?:\{[^}]+\})+)\. if you do, exile the top card of your library face down\. you may look at that card for as long as it remains exiled\. you may play that card without paying its mana cost for as long as ([^.]+?) remains on the battlefield\.?$/i)) && isSelf(m[2], sourceName))
     return done([{ kind: 'may-pay', cost: m[1], lifeCost: 0, skip: 1 }, { kind: 'b156C-exile-free-while' }]);
@@ -114,6 +118,14 @@ export function applyB156C(game, controllerId, effect, bindings, notes, emit, ru
     }
     return true;
   }
+  if (k === 'b156C-opponent-damage-or-sac') {
+    const who = bindings[effect.bind];
+    if (!who || who === 'none') { notes.push('No opponent took the damage.'); return true; }
+    bindings.__b156Cvictim = who;
+    run([{ kind: 'damage', amount: effect.amount, bind: '__b156Cvictim', sourceName: effect.sourceName }]);
+    run([{ kind: 'sacrifice', bind: 'sourceId' }]);
+    return true;
+  }
   if (k === 'b156C-each-exile-top') {
     for (const p of game.players || []) {
       if (p.eliminated) continue;
@@ -153,4 +165,19 @@ export function applyB156C(game, controllerId, effect, bindings, notes, emit, ru
     return true;
   }
   return false;
+}
+
+/** Questions asked while the effect resolves (effects-catalog.js passes every unknown requirement kind through here). */
+export function gatherB156C(game, ctx, req, bindings, ask, key, title, base, util) {
+  if (req.kind !== 'b156C-any-opponent-takes') return false;
+  const me = ctx?.player, src = ctx?.source;
+  const order = game.players || [], at = order.findIndex(p => p.playerId === me?.playerId);
+  const opps = order.map((_, i) => order[(at + 1 + i) % order.length]).filter(p => p && p.playerId !== me?.playerId && !p.eliminated);   // turn order, starting after you
+  const name = (src && util.defOf(game, src)?.name) || ctx?.sourceName || 'the creature';
+  bindings[req.bind] = 'none';
+  for (const q of opps) {
+    const pick = ask(`${key}:${q.playerId}`, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'choose-one', title: `${ctx?.sourceName || name} — ${q.displayName}`, prompt: `Have ${name} deal ${req.amount} damage to you? If so, it is sacrificed.`, options: [{ id: 'do', label: `Take ${req.amount} damage (${name} is sacrificed)` }, { id: 'no', label: 'Don\u2019t' }] }));
+    if (pick === 'do') { bindings[req.bind] = q.playerId; break; }
+  }
+  return true;
 }

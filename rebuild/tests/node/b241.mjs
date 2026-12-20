@@ -195,4 +195,29 @@ section('Luminate Primordial: each opponent loses up to one creature and gains l
   check('a hexproof creature can not be targeted: left alone', t3.P(1).deck.battlefield.includes(hx));
 }
 
+section('Vexing Devil: any opponent may have it deal 4 damage to them; if one does, sacrifice it');
+{
+  const txt = 'When this creature enters, any opponent may have it deal 4 damage to them. If a player does, sacrifice this creature.';
+  const r = comp('Any opponent may have it deal 4 damage to them. If a player does, sacrifice this creature.', 'Vexing Devil');
+  check('compiles with an opponent question', r.supported && r.requirements[0]?.kind === 'b156C-any-opponent-takes', JSON.stringify(r));
+  check('a different wording stays by hand ("each opponent", "3 damage to you")', !comp('Each opponent may have it deal 4 damage to them. If a player does, sacrifice this creature.', 'Vexing Devil').supported);
+  const answer = ans => {   // cast the Devil (real stack), answer the opponent's question with ans, return the table
+    const t = base();
+    const land = t.give(0, 'Forest', 'battlefield'); land.enteredTurn = 0;
+    const dev = mk(t, 0, 'hand', { ...SC('Vexing Devil', 'Creature — Devil', txt, { p: 4, t: 3 }), mana_cost: '{G}', cmc: 1 });
+    const life = t.P(1).life;
+    const rr = t.ctl.dispatch({ type: 'play', instanceId: dev.instanceId }, t.as(0));
+    const seen = [];
+    for (let g = 0; g < 30; g++) { t.passAll(); const d = t.decision(); if (!d) break; seen.push([d.playerId === t.P(1).playerId, d.key]); const open = (d.options || []).filter(o => !o.disabled); const v = /b156C|opponent|damage/i.test(d.prompt || '') || d.options?.some(o => o.id === 'do') ? ans : open[0]?.id; const x = t.ctl.dispatch({ type: 'answer', key: d.key, value: v }, { playerId: d.playerId, isHost: false }); if (!x.ok) throw new Error(x.error); }
+    return { t, dev, life, ok: rr.ok, err: rr.error, seen };
+  };
+  const a = answer('do');
+  check('cast works', a.ok, a.err);
+  check('the OPPONENT was asked (not you)', a.seen.some(x => x[0]), JSON.stringify(a.seen));
+  check('opponent agrees: takes 4 damage', a.t.P(1).life === a.life - 4, `${a.life} -> ${a.t.P(1).life}`);
+  check('…and the Devil is sacrificed', !a.t.P(0).deck.battlefield.includes(a.dev) && a.t.P(0).deck.graveyard.includes(a.dev));
+  const b = answer('no');
+  check('opponent declines: no damage, the Devil stays', b.t.P(1).life === b.life && b.t.P(0).deck.battlefield.includes(b.dev), `${b.life} -> ${b.t.P(1).life}`);
+}
+
 done();
