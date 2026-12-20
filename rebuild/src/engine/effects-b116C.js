@@ -194,6 +194,7 @@ const KW = '(?:flying|first strike|double strike|deathtouch|haste|hexproof|indes
 export function staticAutoB116C(line) {
   const t = String(line || '').replace(/\([^()]*\)/g, '').trim();
   if (/^Max speed\s*[—-]\s*(?:Spells you cast cost \{1\} less to cast|You may cast this card from your graveyard)\.?$/i.test(t)) return true;   // b122C: casting.js (cost reduction at speed 4, graveyard cast permission at speed 4)
+  if (/^Spells you cast but don'?t own cost \{1\} less to cast\.?$/i.test(t)) return true;   // b154B: Gonti, Canny Acquisitor (casting.js)
   if (staticAutoB126C(t)) return true;   // b126C: Prowl / Freerunning / Impending (casting.js)
   if (staticAutoB125C(t)) return true;   // b125C: "Battle Squadron's power and toughness are each equal to the number of creatures you control" (combat.js)
   if (staticAutoB123C(t)) return true;   // b123C: Raid / Morbid / Undergrowth cost lines (casting.js)

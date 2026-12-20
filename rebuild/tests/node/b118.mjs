@@ -360,7 +360,8 @@ section('batch 23 review');
 section('batch 24 review');
 {
   check('"Destroy target creature you control and target creature an opponent controls" stays by hand (one combined target)', !comp('Destroy target creature you control and target creature an opponent controls.').supported);
-  check('Dáin Ironfoot: "create … Equipment … token named Axe … When you do, attach it to target creature" stays by hand', !comp('create a colorless Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}. When you do, attach it to target creature you control.').supported);
+  { const r = comp('create a colorless Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}. When you do, attach it to target creature you control.');   // b154B: read again, with the NEW token attached (effects-b154B.js; tests/node/b234.mjs)
+    check('Dáin Ironfoot: the new Axe (not the source) is what gets attached (b154B)', r.supported && r.effects.some(e => e.kind === 'b154B-attach-new-token') && !r.effects.some(e => e.kind === 'attach' && e.equipmentBind === 'sourceId')); }
   check('Plagon: "draw a card for each creature you control with toughness greater than its power" now read (batch 39)', !!comp('draw a card for each creature you control with toughness greater than its power.').supported);
   check('Decimate now read (batch 39)', !!comp('Destroy target artifact, target creature, target enchantment, and target land.').supported);
   { const t = base(), me = bear(t, 0); const r = comp('Attach up to one target Equipment you control to this creature.');
