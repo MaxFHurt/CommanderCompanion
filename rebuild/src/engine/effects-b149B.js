@@ -74,12 +74,12 @@ export function wholeB149B(text, compileFn, sourceName = 'This card') {
     return { effects: [{ kind: 'b149B-remember-counters', bind: b.bind }, b, ...after], requirements: base.requirements, unsupported: [], supported: true };
   }
   // --- Radiating Lightning / Chandra's Fury
-  if ((m = sl.match(new RegExp(`^${SELF} deals (\\d+) damage to target player( or planeswalker)? and (\\d+) damage to each creature that (?:player|player or that planeswalker's controller) controls\\.?$`, 'i')))) {
+  if ((m = sl.match(new RegExp(`^${SELF} deals (\\d+) damage to target player( or planeswalker)? and (?:(\\d+) damage to )?each creature that (?:player|player or that planeswalker's controller) controls\\.?$`, 'i')))) {
     if (!!m[2] !== /planeswalker's controller/.test(sl)) return null;
     const r = compileFn(`This spell deals ${m[1]} damage to target player${m[2] || ''}.`, { sourceName });
     const d = r?.effects?.[0];
     if (!ok(r) || r.effects.length !== 1 || d.kind !== 'damage' || r.requirements.length !== 1 || r.requirements[0].bind !== d.bind) return null;
-    return { effects: [{ kind: 'b149B-damage-and-each', a: Number(m[1]), b: Number(m[3]), bind: d.bind, sourceName: d.sourceName || src }], requirements: r.requirements, unsupported: [], supported: true };
+    return { effects: [{ kind: 'b149B-damage-and-each', a: Number(m[1]), b: Number(m[3] ?? m[1]), bind: d.bind, sourceName: d.sourceName || src }], requirements: r.requirements, unsupported: [], supported: true };
   }
   // --- Forge Devil / Shocker / Sparksmith
   if ((m = sl.match(new RegExp(`^(?:it|he|she|${SELF}) deals (\\d+|x) damage to target creature and (\\d+|x) damage to (you|that creature's controller|its controller)(?:, where x is (the number of [^.]+?))?\\.?$`, 'i')))) {

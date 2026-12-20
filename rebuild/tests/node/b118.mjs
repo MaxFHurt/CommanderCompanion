@@ -537,4 +537,10 @@ section('batch 38 review: names after "named" keep their letters');
   check('copy then "It gains haste": haste on the token just made', r.supported && r.effects[1]?.kind === 'grant-keyword-recent', JSON.stringify(r.effects).slice(0, 300));
 }
 
+{
+  // batches 37-41 review: "deals 10 damage to target player and each creature that player controls" (Chandra, Flame's Fury) hit only the player
+  const r = compileEffectText('Chandra deals 10 damage to target player and each creature that player controls.', { sourceName: "Chandra, Flame's Fury" });
+  check('target player and each creature that player controls: both are hit', JSON.stringify(r.effects).includes('"b149B-damage-and-each"') && JSON.stringify(r.effects).includes('"b":10'), JSON.stringify(r.effects).slice(0, 300));
+}
+
 done();

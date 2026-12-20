@@ -11,6 +11,22 @@ Card batches 19-24 (claude/project-thread-049nky 0c98987, **26,421 automatic**, 
 release. Tests (cloud): node suites all pass (b158-b175 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34
 (as since 1.0.2), devices_ui 704/704, gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring.
 
+## Card rules long tail, Phase 14 batches 37-41 (20 Dec, branch claude/project-thread-049nky, not live)
+
+Popularity batches 19-23: batches 37-38 finished the first pass over every by-hand card; batches 39-41 are the second pass (cards sent
+back by earlier reviews first, then by rank), three agents each (src/engine/effects-b147A/B/C.js … effects-b151A/B/C.js, tests
+b212-b226). Whole catalog: **27,053 → 27,314 automatic** (278 newly automatic, every one's compiled effects read; 2 older cards sent
+back, about 30 older readings fixed). New: The Scarab God, Jace the Mind Sculptor, Winota, Court of Ardenvale, Brimaz, Ajani Strength
+of the Pride, Wrenn and Seven, Tezzeret the Seeker, Deadly Tempest, Decimate, Banefire, Apex of Power, Mind's Desire, Dire Fleet
+Daredevil, Gisa Glorious Resurrector, Valakut Exploration, Strixhaven Stadium, Doubling Cube, Raging Ravine and the other creature
+lands, Radiance (Cleansing Beam, Brightflame), Words of Wilding and Worship, and more. Engine: "one or more creatures you control deal
+combat damage to a player" now triggers once per player (Professional Face-Breaker, Tadeas and about 30 more fired per creature);
+abilities with {X}{X} charge X per symbol; batch card lists for "put them onto the battlefield". Older readings fixed: "that player
+discards" in triggers asked the controller to pick from the wrong hand (Abyssal Specter, Okiba-Gang Shinobi and about 20 more);
+"copy of … It gains haste" gave haste to the original (Molten Duplication, Gray and Adira); "N damage to target player and each
+creature that player controls" hit only the player (Chandra, Flame's Fury). Sent back: Moonring Mirror, Once Upon a Time. Tests:
+b118 159/159.
+
 ## Card rules long tail, Phase 14 batches 32-36 (19 Dec, branch claude/project-thread-049nky, not live)
 
 Popularity batches 14-18: the next 1,500 most popular by-hand cards, three agents each (src/engine/effects-b142A/B/C.js …
@@ -720,7 +736,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 27,053 of 32,309 (about 84%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 36, branch; live 1.0.12 has 26,421). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 27,314 of 32,309 (about 85%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 41, branch; live 1.0.12 has 26,421). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
