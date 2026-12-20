@@ -1521,10 +1521,13 @@ function runResolve(game, op, ask) {
   gatherRequirements(game, { player, sourceName: name, cancellable: false }, top.resolveReqs || [], bindings, ask, 'resolve');
   // "… unless that player pays {1}": ask them; if they pay, the effect does not happen.
   const unless = (top.effects || []).find(e => e.kind === 'unless-pays' && !(e.b138AoppGy && oppGraveAtLeastB138A(game, player.playerId, e.b138AoppGy)));   // b138A: Anticognition asks no payment once an opponent has eight cards in the graveyard
+  // b155B: "Counter target spell unless its controller pays {N}" (Mana Leak, Power Sink): a spell has no event player, so the payer is the controller of the targeted spell.
+  if (unless && unless.payerBind === 'eventPlayer' && !bindings.eventPlayer) { const cs = (top.effects || []).find(e => e.kind === 'counter-spell' && e.bind), tgt = cs && (game.stack || []).find(x => x.id === bindings[cs.bind]); if (tgt?.controllerId) bindings.eventPlayer = tgt.controllerId; }
   const payer = unless ? playerById(game, bindings[unless.payerBind]) : null;
   if (unless && payer && !payer.eliminated) {
     let cost = unless.cost;
-    if (unless.xFromPower) {
+    if (unless.xFromPower && top.kind === 'spell' && bindings.X != null) cost = `{${Math.max(0, Number(bindings.X) || 0)}}`;   // b155B: Power Sink's {X} is the X paid for the spell, not a power
+    else if (unless.xFromPower) {
       const src = (game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === bindings.sourceId);
       cost = `{${Math.max(0, Number(src ? effectivePower(src, defOf(game, src), game) : 0))}}`;
     }

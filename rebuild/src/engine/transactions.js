@@ -419,7 +419,7 @@ function putSpellOnStack(game, player, action, deck) {
   if (next >= 0 || perms.some(x => x?.kind === 'uncounterable-turn')) stackObject.cantBeCountered = true;
   if (next >= 0) perms.splice(next, 1);
   // "The next spell you cast this turn has improvise / cascade": used up by this spell (its cascade was queued as it was cast).
-  for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'next-spell-keyword' && !(perms[k].noncreature && /\bCreature\b/.test(castDef?.typeLine || ''))) perms.splice(k, 1);
+  for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'next-spell-keyword' && !(perms[k].noncreature && /\bCreature\b/.test(castDef?.typeLine || '')) && (!perms[k].types || new RegExp(`\\b(?:${perms[k].types})\\b`, 'i').test(castDef?.typeLine || ''))) { if (perms[k].keyword === 'storm') stackObject.grantedStormB155B = true; perms.splice(k, 1); }   // b155B: a typed grant (storm on the next instant or sorcery) waits for a spell of that type; the spell remembers it (castTriggers runs after this)
   useNextLessB135C(perms, castDef);   // b135C
   for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'next-spell-cost-less') perms.splice(k, 1);   // b119A: "The next spell you cast this turn costs {N} less" is used up by this spell
   for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'flash' && perms[k].next && new RegExp(`\\b${perms[k].words}\\b`, 'i').test(castDef?.typeLine || '')) perms.splice(k, 1);   // b124A: "The next sorcery spell you cast this turn can be cast as though it had flash" is used up by that spell

@@ -183,6 +183,7 @@ function tapFilterB123A(r) {
   let m;
   const one = w => { const x = w[0].toUpperCase() + w.slice(1); return realType(x) ? x : realType(x.replace(/s$/, '')) ? x.replace(/s$/, '') : null; };
   if (/^creatures?$/i.test(r)) return 'creature|untapped';
+  if (/^artifacts?$/i.test(r)) return 'artifact|untapped';   // b155B: Saheeli, Filigree Master
   if (/^artifacts and\/or creatures$/i.test(r)) return 'artifact or creature|untapped';
   if (/^Gates?$/.test(r)) return 'land|subtype:Gate|untapped';
   if ((m = r.match(/^non-([A-Za-z]+) creatures?$/))) return realType(m[1]) ? `creature|nonsub:${m[1].toLowerCase()}|untapped` : null;
