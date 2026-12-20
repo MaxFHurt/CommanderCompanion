@@ -1390,7 +1390,7 @@ function runTrigger(game, op, ask) {
     const split = splitRequirements(compiled.requirements || []);
     resolve = split.resolve;
     try {
-      gatherRequirements(game, { player, sourceName: name, cancellable: false, source: sourceOf(game.cardDefinitions[trigger.sourceDefinitionId]) }, split.cast, bindings, ask, 'cast');
+      gatherRequirements(game, { player, sourceName: name, cancellable: false, source: { ...(findCard(game, trigger.sourceId)?.card || {}), ...sourceOf(game.cardDefinitions[trigger.sourceDefinitionId]) } }, split.cast, bindings, ask, 'cast');   // b154A: the real card too, so "mana value less than or equal to this creature's power" reads its power (Dreadhorde Arcanist)
     } catch (error) {
       if (!(error instanceof NoLegalChoice)) throw error;
       log(game, `${name} triggers, but there is no legal target, so it does nothing.`);
