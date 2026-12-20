@@ -7,6 +7,7 @@
 
 import { gatherCatalogRequirement, cardFitsWords } from '../engine/effects-catalog.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
+const GY_SUBTYPES = new Set(CREATURE_TYPES.map(x => x.toLowerCase()));   // batch 44 review
 import { COLOR_NAMES, defOf, opponentsOf, alivePlayers, playerById, plural, turnOrderFrom } from './helpers.js';
 import { cardHasKeyword, effectivePower, effectiveToughness } from '../engine/combat.js';
 import { cardMatchesFilter, resolveAmount, limitOf, conditionHolds, exiledWith, locateCardInGame } from '../engine/effects.js';
@@ -263,7 +264,12 @@ export function candidatesFor(game, req, player, source = null) {
       const def = defOf(game, c), t = String(def?.typeLine || '');
       if (!typesFit(t, scope.replace(/\bin (?:your|a|target player'?s) graveyard\b/, '').replace(/\s*\bwith (?:mana value|power|toughness) (?:less|greater) than.*$/, '')) || !manaValueFits(def, scope)) continue;
       if (!sourceLimitFits(game, c, def, scope, source, player) || !descriptorFits(game, c, def, scope)) continue;
-      if (/\banother\b/.test(scope) && c.instanceId === (LIMIT_BINDINGS?.eventCard || source?.instanceId)) continue;   // "another target card": not the card that triggered this (a creature that just died)
+      if (/\banother\b/.test(scope) && c.instanceId === (LIMIT_BINDINGS?.eventCard || source?.instanceId)) continue;
+      // batch 44 review: "target Pirate creature card in your graveyard" (Admiral Brass, Grim Captain's Call …) offered any creature card:
+      // a creature type before "creature card" (or "or" between two) must be among the card's subtypes, or it has changeling.
+      { const gs = scope.match(/target (?:another |other )?([a-z-]+)(?: or ([a-z-]+))? (?:creature |permanent )?cards?\b/);
+        const want = gs ? [gs[1], gs[2]].filter(w => w && GY_SUBTYPES.has(w)) : [];
+        if (want.length && !want.some(w => new RegExp(`\\b${w}s?\\b`, 'i').test(t.split('—')[1] || '')) && !/\bChangeling\b/.test(def?.oracleText || '')) continue; }   // "another target card": not the card that triggered this (a creature that just died)
       out.push(cardOption(game, c, q, `${q.displayName}'s graveyard — ${t}`));
     }
     return out;

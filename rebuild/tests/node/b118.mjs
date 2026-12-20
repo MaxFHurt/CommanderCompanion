@@ -6,7 +6,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard, definitionFor } from '../../src/engine/effects.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { triggerBindings } from '../../src/game/ops.js';
-import { gatherRequirements } from '../../src/game/requirements.js';
+import { gatherRequirements, candidatesFor } from '../../src/game/requirements.js';
 import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
 import { anyTypeCost, castModes, costChanges } from '../../src/game/casting.js';
 
@@ -360,7 +360,8 @@ section('batch 23 review');
 section('batch 24 review');
 {
   check('"Destroy target creature you control and target creature an opponent controls" stays by hand (one combined target)', !comp('Destroy target creature you control and target creature an opponent controls.').supported);
-  check('Dáin Ironfoot: "create … Equipment … token named Axe … When you do, attach it to target creature" stays by hand', !comp('create a colorless Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}. When you do, attach it to target creature you control.').supported);
+  { const r = comp('create a colorless Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}. When you do, attach it to target creature you control.');   // b154B: read again, with the NEW token attached (effects-b154B.js; tests/node/b234.mjs)
+    check('Dáin Ironfoot: the new Axe (not the source) is what gets attached (b154B)', r.supported && r.effects.some(e => e.kind === 'b154B-attach-new-token') && !r.effects.some(e => e.kind === 'attach' && e.equipmentBind === 'sourceId')); }
   check('Plagon: "draw a card for each creature you control with toughness greater than its power" now read (batch 39)', !!comp('draw a card for each creature you control with toughness greater than its power.').supported);
   check('Decimate now read (batch 39)', !!comp('Destroy target artifact, target creature, target enchantment, and target land.').supported);
   { const t = base(), me = bear(t, 0); const r = comp('Attach up to one target Equipment you control to this creature.');
@@ -548,6 +549,23 @@ section('batch 38 review: names after "named" keep their letters');
   check('copy of it, "It gains haste": haste on the token', a.effects[1]?.kind === 'grant-keyword-recent', JSON.stringify(a.effects).slice(0, 300));
   const b = compileEffectText("Create a token that's a copy of target creature you control. At the beginning of your next end step, sacrifice it unless you pay {2}.", { sourceName: 'Test Card' });
   check('copy then delayed "sacrifice it unless you pay": the token is sacrificed, not the source', JSON.stringify(b.effects).includes('"sacrifice-ids"') && !JSON.stringify(b.effects).includes('"bind":"sourceId"'), JSON.stringify(b.effects).slice(0, 300));
+}
+
+{
+  // batch 44 review: "target Pirate creature card in your graveyard" offered any creature card
+  const t = base();
+  const pirate = mk(t, 0, 'graveyard', SC('P', 'Creature — Human Pirate')), bear = mk(t, 0, 'graveyard', SC('B', 'Creature — Bear')), shape = mk(t, 0, 'graveyard', SC('S', 'Creature — Shapeshifter', 'Changeling (This card is every creature type.)'));
+  const r = comp('Return target Pirate creature card from your graveyard to your hand.');
+  const ids = candidatesFor(t.game, r.requirements[0], t.P(0), null).map(o => o.id);
+  check('graveyard target with a creature type: only that type (and changelings)', ids.includes(pirate.instanceId) && ids.includes(shape.instanceId) && !ids.includes(bear.instanceId), JSON.stringify(ids));
+  const all = candidatesFor(t.game, comp('Return target creature card from your graveyard to your hand.').requirements[0], t.P(0), null).map(o => o.id);
+  check('plain "target creature card" still offers every creature card', all.length === 3, JSON.stringify(all));
+}
+
+{
+  // batch 44 review: "unless you pay {E}{E}" is an energy payment
+  const r = comp('Sacrifice this creature unless you pay {E}{E}.');
+  check('"unless you pay {E}{E}": energy 2, no mana cost', r.effects.some(e => e.kind === 'may-pay' && e.energy === 2 && !e.cost), JSON.stringify(r.effects));
 }
 
 done();

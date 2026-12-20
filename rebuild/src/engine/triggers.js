@@ -7,6 +7,8 @@ import { rewriteTriggerEffectB137C } from './effects-b137C.js';   // b137C
 import { rewriteTriggerEffectB138C } from './effects-b138C.js';   // b138C
 import { rewriteTriggerEffectB139C, b139cTriggerMatch, WORDING_B139C, PROBE_EVENTS_FAST_B139C, PROBE_VARIANTS_B139C } from './effects-b139C.js';   // b139C
 import { dueB133C } from './effects-b133C.js';   // b133C
+import { dueB153C } from './effects-b153C.js';   // b153C
+import { dueB154C } from './effects-b154C.js';   // b154C
 import { b127cTriggerMatch, noteB127C, WORDING_B127C, PROBE_EVENTS_FAST_B127C, PROBE_VARIANTS_B127C } from './effects-b127C.js';   // b127C
 import { b126cTriggerMatch, noteB126C, WORDING_B126C, PROBE_EVENTS_FAST_B126C, PROBE_VARIANTS_B126C } from './effects-b126C.js';   // b126C
 import { b125cTriggerMatch, WORDING_B125C, PROBE_EVENTS_FAST_B125C, PROBE_VARIANTS_B125C, expandShortNameB125C, stateTriggerSpecB125C } from './effects-b125C.js';   // b125C
@@ -102,7 +104,7 @@ export function parseTriggeredAbilities(definition) {
         out.push(current);
       current = start;
     }
-    else if (current && (/^[•—-]/.test(line) || (/^if\b/i.test(line) && !/\bwould\b|triggers? an additional time|causes? a triggered ability/i.test(line)) || (/^you may\b/i.test(line) && !/^You may play an additional land\b/i.test(line)) || /^this ability triggers only once each turn\.?$/i.test(line))) {
+    else if (current && (/^[•—-]/.test(line) || (/^if\b/i.test(line) && !/\bwould\b|triggers? an additional time|causes? a triggered ability/i.test(line)) || (/^you may\b/i.test(line) && !/^You may play an additional land\b/i.test(line) && !/^You may play lands and cast spells from among cards exiled with\b/i.test(line) /* b154C: Nightveil Specter's static line is not part of the trigger */) || /^this ability triggers only once each turn\.?$/i.test(line))) {
       current += `\n${line}`;
     }
     else if (current) {
@@ -777,6 +779,8 @@ function dueDelayedTriggers(game, event) {
   const due = [], keep = [];
   for (const d of game.delayedTriggers || []) {
     const w = d.when || {};
+    { const r = dueB153C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b153C: Vraska the Unseen (until your next turn)
+    { const r = dueB154C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b154C: Azra Oddsmaker
     { const r = dueB133C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b133C: Saffi Eriksdotter
     { const r = dueB128C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b128C: "When that creature dies this turn, …"
     // spell-cast: "When you next cast an instant or sorcery spell this turn" (the event names its caster as controllerId; w.spell narrows the spell)
@@ -901,6 +905,7 @@ function queueTriggersInner(game, event) {
   if (event?.type === 'life-gained' && Number(event.amount || 0) > 0 && event.playerId) { const was = game.gainedLifeTurn?.[event.playerId]; game.gainedLifeTurn = { ...(game.gainedLifeTurn || {}), [event.playerId]: { turn: game.turnNumber, n: (was?.turn === game.turnNumber ? was.n : 0) + Number(event.amount) } }; }
   // Damage each player was dealt this turn (Spinerock Knoll) and how many creatures each player attacked with (Windbrisk Heights).
   if (['damage-player', 'combat-damage-player'].includes(event?.type) && Number(event.amount || 0) > 0 && event.playerId) { const was = game.damageTakenTurn?.[event.playerId]; game.damageTakenTurn = { ...(game.damageTakenTurn || {}), [event.playerId]: { turn: game.turnNumber, n: (was?.turn === game.turnNumber ? was.n : 0) + Number(event.amount) } }; }
+  if (event?.type === 'attackers-declared' && event.controllerId) { const wasB = game.attackedDefB154C; game.attackedDefB154C = { turn: game.turnNumber, playerId: event.controllerId, defenders: [...new Set([...(wasB?.turn === game.turnNumber && wasB.playerId === event.controllerId ? wasB.defenders : []), ...(event.defenders || [])])] }; }   // b154C: "if that player attacked you during their last turn" (phase.js keeps it at turn end)
   if (event?.type === 'attackers-declared' && event.controllerId) { const was = game.attackedWithTurn?.[event.controllerId]; game.attackedWithTurn = { ...(game.attackedWithTurn || {}), [event.controllerId]: { turn: game.turnNumber, n: (was?.turn === game.turnNumber ? was.n : 0) + (event.attackers || []).length } }; }
   // "venture into the dungeon" in the middle of an ability: its own step with the room choice (ops.js runSpecial).
   if (event?.type === 'special-request') {

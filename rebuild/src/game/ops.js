@@ -247,6 +247,7 @@ export function castText(text, { kicked = false, overload = false, cleave = fals
   t = t.replace(/If an opponent controls an? (?:Plains|Island|Swamp|Mountain|Forest)(?: and you control an? (?:Plains|Island|Swamp|Mountain|Forest))?, you may cast this spell without paying its mana cost\.\s*/gi, '');   // b137A: Massacre
   t = t.replace(/If you'?ve cast another (?:white|blue|black|red|green) spell this turn, you may cast this spell without paying its mana cost\.\s*/gi, '');   // b141B: Patrician's Scorn
   t = t.replace(/As an additional cost to cast this spell, [^.]+\.\s*/gi, '');
+  t = t.replace(/(?:^|\n)You may cast this card from your graveyard\.?[ \t]*(?=\n|$)/gi, '');   // b154C: Their Number Is Legion (casting.js adds the graveyard cast)
   t = t.replace(/(?:If it'?s not your turn, )?You may (?:pay \d+ life and )?exile an? \w+ card from your hand rather than pay this spell'?s mana cost\.\s*/gi, '');
   t = t.replace(/(?:If [^,.]+, )?you may (?:pay (?:\{[^}]+\})+|pay \d+ life|sacrifice an? [a-z ]+?) rather than pay this spell'?s mana cost(?: if [^.]+)?\.\s*/gi, '');
   t = stripAltPay(t);
@@ -1390,7 +1391,7 @@ function runTrigger(game, op, ask) {
     const split = splitRequirements(compiled.requirements || []);
     resolve = split.resolve;
     try {
-      gatherRequirements(game, { player, sourceName: name, cancellable: false, source: sourceOf(game.cardDefinitions[trigger.sourceDefinitionId]) }, split.cast, bindings, ask, 'cast');
+      gatherRequirements(game, { player, sourceName: name, cancellable: false, source: { ...(findCard(game, trigger.sourceId)?.card || {}), ...sourceOf(game.cardDefinitions[trigger.sourceDefinitionId]) } }, split.cast, bindings, ask, 'cast');   // b154A: the real card too, so "mana value less than or equal to this creature's power" reads its power (Dreadhorde Arcanist)
     } catch (error) {
       if (!(error instanceof NoLegalChoice)) throw error;
       log(game, `${name} triggers, but there is no legal target, so it does nothing.`);
@@ -1638,6 +1639,7 @@ function runResolve(game, op, ask) {
     if (i >= 0) {
       const [land] = lib.splice(i, 1);
       Object.assign(land, { zone: 'battlefield', tapped: !!theirSearch.tapped, controllerId: searcher.playerId, enteredTurn: game.turnNumber, controlSinceTurn: game.turnNumber });
+      if (theirSearch.stun) land.counters = { ...(land.counters || {}), stun: Number(land.counters?.stun || 0) + 1 };   // b153B: Magmatic Hellkite "… tapped with a stun counter on it"
       searcher.deck.battlefield.push(land);
       log(game, `${searcher.displayName} puts ${defOf(game, land)?.name || 'a basic land'} onto the battlefield${theirSearch.tapped ? ' tapped' : ''}.`);
       queueTriggers(game, { type: 'enters-battlefield', sourceId: land.instanceId, definitionId: land.definitionId, controllerId: searcher.playerId, ownerId: land.ownerId, typeLine: defOf(game, land)?.typeLine || '' });
@@ -1711,6 +1713,7 @@ function runResolve(game, op, ask) {
     kc(/(?:^|\n)\s*Modular (\d+)/i, '+1/+1');
     // "sacrifice it unless {G} was spent to cast it" (Plaxmanta): the colours spent stay with the permanent while it stays.
     if (top.colorsSpent) card.colorsSpent = [...top.colorsSpent];
+    if (top.b153AcSpent) card.b153AcSpent = true;   // b153A
     if (top.colorCounts) card.colorCounts = { ...top.colorCounts };   // b119B: Adamant
     // Sunburst: a +1/+1 counter (a creature) or a charge counter for each colour of mana spent to cast it.
     if (/(?:^|\n)\s*Sunburst\b/i.test(kw) && (top.colorsSpent || []).length) { card.counters = card.counters || {}; const k = /\bCreature\b/.test(cardDef.typeLine || '') ? '+1/+1' : 'charge'; card.counters[k] = Number(card.counters[k] || 0) + top.colorsSpent.length; }

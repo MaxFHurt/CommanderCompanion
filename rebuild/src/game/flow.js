@@ -128,6 +128,8 @@ function setPhase(game, phase, extra = {}) {
 
 function untapStep(game) {
   const p = activePlayer(game);
+  // b154C: Savor the Moment: this turn's untap step is skipped (nothing untaps, nothing phases).
+  if (game.skipUntapTurn && game.skipUntapTurn === game.turnNumber) { log(game, `Turn ${game.turnNumber} — ${p.displayName} skips the untap step.`, { type: 'turn', playerId: p.playerId }); setPhase(game, 'upkeep'); return; }
   let count = 0;
   // Phasing: permanents with phasing phase out (with what's attached to them) as the ones that phased out phase in (502.1).
   const phasers = (p.deck.battlefield || []).filter(c => /(?:^|\n|,\s*)\s*Phasing\b/i.test(String(defOf(game, c)?.oracleText || '').replace(/\([^()]*\)/g, '')));

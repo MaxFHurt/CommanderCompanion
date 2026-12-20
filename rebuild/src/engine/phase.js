@@ -97,15 +97,18 @@ export function cleanupEndCombatEffects(game) { for (const p of game.players || 
   if (p.deck?.battlefield) p.deck.battlefield = p.deck.battlefield.filter(c => !(c.token && c.exileEndCombat));
 } }
 export function advanceTurn(game) {
+  { const ended = (game.players || []).find(p => p.playerId === game.activePlayerId); if (ended) ended.attackedLastTurnB154C = game.attackedDefB154C?.turn === game.turnNumber && game.attackedDefB154C.playerId === ended.playerId ? [...game.attackedDefB154C.defenders] : []; }   // b154C: who this player attacked during the turn that is ending (O-Kagachi)
   cleanupTemporaryEffects(game);
   expirePlayPermissions(game);
   const i = game.players.findIndex(p => p.playerId === game.activePlayerId);
-  let step = 1, next = null;
+  let step = 1, next = null, skipUntapNext = false;
   game.extraTurnQueue = game.extraTurnQueue || [];
   while (game.extraTurnQueue.length && !next) {
-    const id = game.extraTurnQueue.shift(), candidate = game.players.find(p => p.playerId === id);
-    if (candidate && !candidate.eliminated)
+    const ent = game.extraTurnQueue.shift(), id = ent && typeof ent === 'object' ? ent.id : ent, candidate = game.players.find(p => p.playerId === id);   // b154C: an entry may be { id, skipUntap } (Savor the Moment)
+    if (candidate && !candidate.eliminated) {
       next = candidate;
+      if (ent && typeof ent === 'object' && ent.skipUntap) skipUntapNext = true;
+    }
   }
   if (!next) {
     next = game.players[(i + step) % game.players.length];
@@ -126,6 +129,7 @@ export function advanceTurn(game) {
       game.roundNumber++;
   }
   game.turnNumber++;
+  game.skipUntapTurn = skipUntapNext ? game.turnNumber : null;   // b154C: "Skip the untap step of that turn" (flow.js untapStep)
   game.lifeAtTurnStartB127C = { turn: game.turnNumber, life: Object.fromEntries((game.players || []).map(q => [q.playerId, Number(q.life || 0)])) };   // b127C: Sengir ("that player's life total as the turn began")
   game.extraCombats = 0;
   game.combatNumber = 1;   // "if it's the first combat phase of the turn" (effects-b114.js)

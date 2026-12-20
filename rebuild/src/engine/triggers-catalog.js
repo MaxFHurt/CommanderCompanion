@@ -4,6 +4,8 @@ import { effectivePower } from './combat.js';
 export function catalogTriggerMatch(game, row, t, event, H) {
   let m;
   const me = row.player.playerId, self = row.card.instanceId;
+  // b153C: "Whenever you copy a spell" (The Twelfth Doctor, Kalamax): the 'spell-copied' event from copy-stack / copy-self.
+  if ((m = t.match(/^Whenever you copy an? (instant or sorcery |instant |sorcery |creature |noncreature )?spell\b/i))) return event.type === 'spell-copied' && event.controllerId === me && (!m[1] || (/^noncreature/i.test(m[1]) ? !/\bCreature\b/.test(event.typeLine || '') : m[1].trim().split(' or ').some(w => new RegExp(`\\b${w}\\b`, 'i').test(event.typeLine || ''))));
   // The spell's own cast trigger is put on the stack by ops.js as the spell is cast (castTriggers); never from here.
   if (/^When you cast this spell\b/i.test(t)) return event.type === 'spell-cast' && event.sourceId === self && row.zone === 'stack';
   // Exploit: "When this creature exploits a creature, …"
@@ -234,4 +236,4 @@ export function catalogTriggerMatch(game, row, t, event, H) {
 }
 
 /** Extra probe settings for the audit: tried only when the usual probe never fires the trigger. */
-export const PROBE_EXTRA_EVENTS = ['ability-activated', 'becomes-monarch', 'ring-tempts', 'proliferated', 'clash', 'energy-gained', 'library-shuffled', 'evolved', 'spell-countered', 'dungeon-completed', /* b116C */ 'attacked-player', 'attached', 'unattached', 'dilemma', 'loyalty-activated', 'plotted', 'mutated', 'put-into-graveyard', 'expend', 'exploited', 'coin-flipped', 'saddled', 'proliferated', 'die-rolled', 'transformed', 'crewed', 'tapped-for-mana', 'class-level', 'turned-face-up', 'cycled', 'becomes-monstrous', 'untapped', 'postcombat-main-start', 'scry', 'surveil', 'ring-tempts', 'crime', 'explores', 'connives', 'forage', 'becomes-target', 'zone-change'];
+export const PROBE_EXTRA_EVENTS = ['ability-activated', 'becomes-monarch', 'ring-tempts', 'proliferated', 'clash', 'energy-gained', 'library-shuffled', 'evolved', 'spell-countered', 'dungeon-completed', /* b116C */ 'attacked-player', 'attached', 'unattached', 'dilemma', 'loyalty-activated', 'plotted', 'mutated', 'put-into-graveyard', 'expend', 'exploited', 'coin-flipped', 'saddled', 'proliferated', 'die-rolled', 'transformed', 'crewed', 'tapped-for-mana', 'class-level', 'turned-face-up', 'cycled', 'becomes-monstrous', 'untapped', 'postcombat-main-start', 'scry', 'surveil', 'ring-tempts', 'crime', 'explores', 'connives', 'forage', 'becomes-target', 'zone-change', /* b153C */ 'spell-copied'];
