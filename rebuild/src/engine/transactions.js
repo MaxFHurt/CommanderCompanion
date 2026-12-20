@@ -426,6 +426,7 @@ function putSpellOnStack(game, player, action, deck) {
   game.stack.push(stackObject);
   // the colours of mana spent on it (Sunburst)
   stackObject.colorsSpent = [...new Set([...Object.entries(action.payment || {}).filter(([k, v]) => /^[WUBRG]$/.test(k) && Number(v) > 0).map(([k]) => k), ...(action.payment?.__sourceAssignments || []).map(a => a.color).filter(c => /^[WUBRG]$/.test(c))])];
+  stackObject.b153AcSpent = Number(action.payment?.C || 0) > 0 || (action.payment?.__sourceAssignments || []).some(a => a.color === 'C');   // b153A: "if {C} was spent to cast it" (Drowner of Truth)
   { const cc = {}; for (const [k, v] of Object.entries(action.payment || {})) if (/^[WUBRG]$/.test(k) && Number(v) > 0) cc[k] = (cc[k] || 0) + Number(v);   // b119B: how much of each colour was spent (Adamant)
     for (const a of (action.payment?.__sourceAssignments || [])) if (/^[WUBRG]$/.test(a.color)) cc[a.color] = (cc[a.color] || 0) + 1;
     stackObject.colorCounts = cc; }

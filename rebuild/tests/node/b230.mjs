@@ -1,0 +1,158 @@
+// Phase 15 batch 43 (agent A): Stiltzkin, Skyfisher Spider, Alesha, Hunter's Bow, Theoretical Duplication, Lost in the Maze,
+// Bane's Contingency, Drowner of Truth.   node tests/node/b230.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(43);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText, definitionFor } from '../../src/engine/effects.js';
+import { queueTriggers } from '../../src/engine/triggers.js';
+import { triggerBindings } from '../../src/game/ops.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b230-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controllerSinceTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const PID = (t, i = 0) => t.P(i).playerId;
+const inZone = (t, i, z, c) => t.P(i).deck[z].some(x => x.instanceId === c.instanceId);
+const hand = (t, i = 0) => t.P(i).deck.hand.length;
+
+section('Stiltzkin: the opponent gets the permanent, and only then do you draw');
+{
+  const text = 'Target opponent gains control of another target permanent you control. If they do, you draw a card.';
+  const r = comp(text, 'Stiltzkin, Moogle Merchant');
+  check('reads', r.supported && r.effects.length === 3 && r.requirements.length === 2, JSON.stringify(r));
+  const t = base(); const src = mk(t, 0, 'battlefield', SC('Stiltzkin', 'Legendary Creature — Moogle')), rock = mk(t, 0, 'battlefield', SC('Rock', 'Artifact'));
+  const h0 = hand(t);
+  applyEffects(t.game, PID(t), r.effects, { sourceId: src.instanceId, player0: PID(t, 1), target0: rock.instanceId });
+  check('the opponent now controls the permanent', (rock.controllerId || '') === PID(t, 1) || inZone(t, 1, 'battlefield', rock), String(rock.controllerId));
+  check('and I drew a card', hand(t) === h0 + 1, `${h0} -> ${hand(t)}`);
+  // the target left the battlefield before resolving: nothing changes hands, no draw
+  const t2 = base(); const src2 = mk(t2, 0, 'battlefield', SC('Stiltzkin', 'Legendary Creature — Moogle')), gone = mk(t2, 0, 'graveyard', SC('Rock', 'Artifact'));
+  const h2 = hand(t2);
+  try { applyEffects(t2.game, PID(t2), r.effects, { sourceId: src2.instanceId, player0: PID(t2, 1), target0: gone.instanceId }); } catch (e) { /* illegal target */ }
+  check('no change of control, no draw', hand(t2) === h2 && !inZone(t2, 1, 'battlefield', gone), `${h2} -> ${hand(t2)}`);
+}
+
+section('Skyfisher Spider: gain life, then exile itself only if the life was taken');
+{
+  const text = 'You may gain 1 life for each creature card in your graveyard. If you do, exile this card from your graveyard.';
+  const r = comp(text, 'Skyfisher Spider');
+  check('reads', r.supported && r.effects.some(e => e.kind === 'b153A-exile-self-from-graveyard'), JSON.stringify(r));
+  const yes = r.requirements.find(q => q.kind === 'yes-no');
+  for (const choose of [true, false]) {
+    const t = base(); const sp = mk(t, 0, 'graveyard', SC('Skyfisher Spider', 'Creature — Spider', '', { p: 2, t: 3 }));
+    mk(t, 0, 'graveyard', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+    const life0 = t.P(0).life;
+    applyEffects(t.game, PID(t), r.effects, { sourceId: sp.instanceId, [yes.bind]: choose });
+    check(`${choose ? 'yes' : 'no'}: life ${choose ? '+2 (the Spider counts itself)' : 'unchanged'}`, t.P(0).life === life0 + (choose ? 2 : 0), `${life0} -> ${t.P(0).life}`);
+    check(`${choose ? 'yes: the Spider is exiled' : 'no: the Spider stays in the graveyard'}`, choose ? (t.P(0).deck.exile || []).some(c => c.instanceId === sp.instanceId) && !inZone(t, 0, 'graveyard', sp) : inZone(t, 0, 'graveyard', sp));
+  }
+}
+
+section('Alesha: pay, then a small creature returns tapped and attacking');
+{
+  const r = comp("You may pay {W/B}{W/B}. If you do, return target creature card with power 2 or less from your graveyard to the battlefield tapped and attacking.", 'Alesha, Who Smiles at Death');
+  check('reads', r.supported && r.effects[0].kind === 'may-pay' && r.effects[0].cost === '{W/B}{W/B}' && r.effects[1].tapped === true, JSON.stringify(r.effects));
+  check('"power 3 or less" is not the same reading', JSON.stringify(comp("You may pay {W/B}{W/B}. If you do, return target creature card with power 3 or less from your graveyard to the battlefield tapped and attacking.").requirements) !== JSON.stringify(r.requirements));
+  const t = base(); const alesha = mk(t, 0, 'battlefield', SC('Alesha', 'Legendary Creature — Human Warrior', '', { p: 3, t: 2 })), bear = mk(t, 0, 'graveyard', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  t.game.phase = 'combat'; t.game.combatState = { attackers: [{ playerId: PID(t), instanceId: alesha.instanceId, defenderId: PID(t, 1) }], blockers: [], defenders: [PID(t, 1)] };
+  const bind = r.requirements[0].bind;
+  applyEffects(t.game, PID(t), r.effects, { sourceId: alesha.instanceId, mayPaid: true, [bind]: bear.instanceId });
+  check('the creature is on the battlefield tapped', inZone(t, 0, 'battlefield', bear) && bear.tapped === true);
+  check('and attacking the same player', t.game.combatState.attackers.some(a => a.instanceId === bear.instanceId && a.defenderId === PID(t, 1)) && bear.attacking === PID(t, 1), JSON.stringify(t.game.combatState));
+  const t2 = base(); const al2 = mk(t2, 0, 'battlefield', SC('Alesha', 'Legendary Creature — Human Warrior', '', { p: 3, t: 2 })), b2 = mk(t2, 0, 'graveyard', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t2.game, PID(t2), r.effects, { sourceId: al2.instanceId, mayPaid: false, [bind]: b2.instanceId });
+  check('not paid: it stays in the graveyard', inZone(t2, 0, 'graveyard', b2));
+}
+
+section("Hunter's Bow: attach, then the creature deals damage equal to its power");
+{
+  const r = comp("Attach it to target creature you control. That creature deals damage equal to its power to up to one target creature you don't control.", "Hunter's Bow");
+  check('reads with the attach target as the damage source', r.supported && r.effects.length === 3 && r.effects[2].sourceBind === r.effects[0].creatureBind && r.requirements.length === 2 && r.requirements[1].optional === true, JSON.stringify(r));
+  const t = base(); const bow = mk(t, 0, 'battlefield', SC("Hunter's Bow", 'Artifact — Equipment')), mine = mk(t, 0, 'battlefield', SC('Bruiser', 'Creature — Ogre', '', { p: 4, t: 4 })), foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Bear', '', { p: 2, t: 6 }));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: bow.instanceId, target0: mine.instanceId, target1: foe.instanceId });
+  check('attached to my creature', bow.attachedTo === mine.instanceId, String(bow.attachedTo));
+  check('4 damage to the foe, none to mine', Number(foe.damageMarked || 0) === 4 && Number(mine.damageMarked || 0) === 0, `${foe.damageMarked} / ${mine.damageMarked}`);
+  const t2 = base(); const bow2 = mk(t2, 0, 'battlefield', SC("Hunter's Bow", 'Artifact — Equipment')), mine2 = mk(t2, 0, 'battlefield', SC('Bruiser', 'Creature — Ogre', '', { p: 4, t: 4 }));
+  applyEffects(t2.game, PID(t2), r.effects, { sourceId: bow2.instanceId, target0: mine2.instanceId });
+  check('no second target: attach only, no damage', bow2.attachedTo === mine2.instanceId && Number(mine2.damageMarked || 0) === 0);
+}
+
+section('Theoretical Duplication: copies of nontoken creatures opponents put onto the battlefield this turn');
+{
+  const r = comp("Whenever a nontoken creature an opponent controls enters this turn, create a token that's a copy of that creature.", 'Theoretical Duplication');
+  check('reads', r.supported && r.effects.length === 1 && r.effects[0].kind === 'b128C-watch', JSON.stringify(r));
+  const t = base(); const spell = mk(t, 0, 'graveyard', SC('Theoretical Duplication', 'Instant'));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: spell.instanceId });
+  const enter = (i, c, token = false) => queueTriggers(t.game, { type: 'enters-battlefield', sourceId: c.instanceId, definitionId: c.definitionId, controllerId: PID(t, i), ownerId: PID(t, i), typeLine: definitionFor(t.game, c)?.typeLine || '', ...(token ? { token: true } : {}) });
+  const drain = () => { const out = []; for (const row of [...(t.game.pendingTriggers || [])]) { if (!/delayed effect/.test(row.abilityText || '')) continue; applyEffects(t.game, row.controllerId, row.compiled.effects, { ...triggerBindings(t.game, row), sourceId: row.sourceId }); out.push(row); } t.game.pendingTriggers = (t.game.pendingTriggers || []).filter(x => !/delayed effect/.test(x.abilityText || '')); return out; };
+  const mine0 = t.P(0).deck.battlefield.length;
+  const ogre = mk(t, 1, 'battlefield', SC('Ogre', 'Creature — Ogre', '', { p: 3, t: 3 }));
+  enter(1, ogre); drain();
+  const copies = t.P(0).deck.battlefield.filter(c => c.token && definitionFor(t.game, c)?.name === 'Ogre');
+  check("an opponent's creature entering gives me a token copy", copies.length === 1 && t.P(0).deck.battlefield.length === mine0 + 1, `${copies.length}`);
+  const myBear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); const n1 = t.P(0).deck.battlefield.length;
+  enter(0, myBear); drain();
+  check('my own creature entering gives nothing', t.P(0).deck.battlefield.length === n1);
+  const tok = mk(t, 1, 'battlefield', SC('Goblin', 'Token Creature — Goblin', '', { p: 1, t: 1 }));
+  enter(1, tok, true); drain();
+  check('an opponent\'s token entering gives nothing', t.P(0).deck.battlefield.length === n1);
+  const land = mk(t, 1, 'battlefield', SC('Wastes', 'Land')); enter(1, land); drain();
+  check('a land entering gives nothing', t.P(0).deck.battlefield.length === n1);
+}
+
+section('Lost in the Maze: tap X creatures; stun counters only on the ones I do not control');
+{
+  const r = comp('Tap X target creatures. Put a stun counter on each of those creatures you don\'t control.', 'Lost in the Maze');
+  check('reads', r.supported && r.effects[1].kind === 'b153A-stun-not-mine', JSON.stringify(r.effects));
+  const t = base(); const mine = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 2, t: 2 })), foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Bear', '', { p: 2, t: 2 })), other = mk(t, 1, 'battlefield', SC('Other', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const multi = r.requirements.find(q => q.kind === 'multi-target');
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, X: 2, [multi.bind]: [mine.instanceId, foe.instanceId] });
+  check('both tapped', mine.tapped === true && foe.tapped === true);
+  check('stun on the opponent\'s creature only', Number(foe.counters?.stun || 0) === 1 && !mine.counters?.stun && !other.counters?.stun, JSON.stringify([foe.counters, mine.counters, other.counters]));
+}
+
+section("Bane's Contingency: scry 2 and draw only when the spell targeted my commander");
+{
+  const r = comp("Counter target spell. If that spell targets a commander you control, instead counter that spell, scry 2, then draw a card.", "Bane's Contingency");
+  check('reads', r.supported && r.effects.length === 5, JSON.stringify(r.effects));
+  const stackBind = r.requirements.find(q => q.kind === 'stack-target').bind;
+  const scryReq = r.requirements.find(q => q.kind === 'scry');
+  for (const hitsCommander of [true, false]) {
+    const t = base();
+    const me = t.P(0);
+    const cmd = mk(t, 0, 'battlefield', SC('Commander', 'Legendary Creature — Human', '', { p: 2, t: 2 }));
+    me.commanders = [{ cardId: hitsCommander ? cmd.definitionId : 'something-else' }];
+    const bolt = mk(t, 1, 'hand', SC('Bolt', 'Instant', 'Bolt deals 3 damage to any target.'));
+    t.game.stack.push({ id: 'st1', kind: 'spell', controllerId: PID(t, 1), ownerId: PID(t, 1), card: bolt, effects: [], effectBindings: { target0: cmd.instanceId } });
+    const h0 = hand(t);
+    applyEffects(t.game, PID(t), r.effects, { sourceId: null, [stackBind]: 'st1', [scryReq.bind]: { top: me.deck.remainingLibrary.slice(0, 2).map(c => c.instanceId), bottom: [] } });
+    check(`${hitsCommander ? 'targets my commander' : 'targets another card'}: the spell is countered`, !t.game.stack.some(x => x.id === 'st1'));
+    check(`${hitsCommander ? 'targeting my commander: I draw' : 'not my commander: no draw'}`, hand(t) === h0 + (hitsCommander ? 1 : 0), `${h0} -> ${hand(t)}`);
+  }
+}
+
+section('Drowner of Truth: Eldrazi Spawn tokens only if {C} was spent');
+{
+  const r = comp('If {C} was spent to cast it, create two 0/1 colorless Eldrazi Spawn creature tokens with "Sacrifice this token: Add {C}."', 'Drowner of Truth');
+  check('reads', r.supported && r.effects[0].test === 'b153A-colorless-spent', JSON.stringify(r.effects));
+  for (const spent of [true, false]) {
+    const t = base(); const d = mk(t, 0, 'hand', SC('Drowner of Truth', 'Creature — Eldrazi'));
+    t.game.stack.push({ id: 'st2', kind: 'spell', controllerId: PID(t), ownerId: PID(t), card: d, effects: [], effectBindings: {}, b153AcSpent: spent });
+    const n0 = t.P(0).deck.battlefield.length;
+    applyEffects(t.game, PID(t), r.effects, { sourceId: d.instanceId });
+    check(`${spent ? 'colorless spent: two Spawn' : 'no colorless: none'}`, t.P(0).deck.battlefield.length === n0 + (spent ? 2 : 0), `${n0} -> ${t.P(0).deck.battlefield.length}`);
+  }
+}
+
+done();
