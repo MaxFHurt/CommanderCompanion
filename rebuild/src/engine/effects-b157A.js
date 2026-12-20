@@ -10,6 +10,9 @@
 //  - See the Unwritten: "Reveal the top eight cards of your library. You may put a creature card from among them onto the battlefield. Put the rest into your graveyard. Ferocious — If you control a creature with power 4 or greater, you may put two creature cards onto the battlefield instead of one." (two dig readings, each asked only when its condition says so)
 //  - Genesis Storm: "Reveal cards from the top of your library until you reveal a nonland permanent card. You may put that card onto the battlefield. Then put all cards revealed this way that weren't put onto the battlefield on the bottom of your library in a random order." (the question shows the revealed card first: gatherB157A)
 //  - Owen Grady, Raptor Trainer: "Put your choice of a reach, menace, trample, or haste counter on target Dinosaur." (a question for the counter kind before resolution)
+//  - Return from Extinction (mode 2): "Return two target creature cards that share a creature type from your graveyard to your hand." (two questions: the first card, then one that shares a type with it)
+//  - Loaming Shaman: "target player shuffles any number of target cards from their graveyard into their library." (a player, then any number of cards from that player's graveyard)
+//  - Aid the Fallen, Season of Renewal: "Choose one or both —" (abilities.js modalSpellSpec; ops.js keeps two modes' clashing target binds apart)
 //  - Dollhouse of Horrors: "Create a token that's a copy of the exiled card, except it's a 0/0 Construct artifact in addition to its other types and it has "This token gets +1/+1 for each Construct you control." It gains haste until end of turn."
 import { definitionFor, locateCardInGame, moveCard, applyEffects, cardMatchesFilter, resolveAmount, parseCondition } from './effects.js';
 import { cardFitsWords } from './effects-catalog.js';
@@ -51,6 +54,16 @@ export function wholeB157A(text, compileFn, sourceName = 'This card') {
     const [c1, sac, c2, dmg] = a.effects;
     if (c1.kind !== 'condition' || sac.kind !== 'sacrifice-many' || c2.kind !== 'condition' || dmg.kind !== 'damage' || dmg.amount?.kind !== 'event-card-power' || !dmg.bind) return null;
     return { ...a, effects: [c1, sac, c2, { ...dmg, amount: { kind: 'binding', bind: 'sacrificedPower' } }, { kind: 'condition', test: 'b114-way-excess', skip: 1 }, { kind: 'amass', type: 'Goblins', amount: { kind: 'b114-excess' } }] };
+  }
+
+  // --- Return from Extinction (mode 2)
+  if (/^return two target creature cards that share a creature type from your graveyard to your hand\.?$/i.test(s)) {
+    return done([{ kind: 'b157A-return-pair', bind: 'b157Apair0' }], [{ kind: 'b157A-pair-share-type', bind: 'b157Apair0', label: 'two creature cards that share a creature type' }]);
+  }
+
+  // --- Loaming Shaman
+  if (/^target player shuffles any number of target cards from their graveyard into their library\.?$/i.test(s)) {
+    return done([{ kind: 'b157A-shuffle-gy-cards', playerBind: 'player0', bind: 'b157Agy0' }], [{ kind: 'player', bind: 'player0', scope: 'player', label: 'target player' }, { kind: 'b157A-gy-of-player', bind: 'b157Agy0', playerBind: 'player0', label: 'any number of cards from their graveyard' }]);
   }
 
   // --- Genesis Storm
@@ -191,6 +204,22 @@ export function applyB157A(game, controllerId, effect, bindings, notes, emit, ru
     run([{ kind: 'counter', bind: effect.bind, counter: kind, amount: effect.amount }]);
     return true;
   }
+  if (k === 'b157A-return-pair') {
+    const ids = [].concat(bindings[effect.bind] || []).filter(Boolean);
+    let n = 0;
+    for (const id of ids) { const h = locateCardInGame(game, id); if (h && h.zone === 'graveyard') { moveCard(game, id, 'hand', { onEvent: emit }); n++; } }
+    notes.push(n ? `${n} creature card${n === 1 ? '' : 's'} return to hand.` : 'No creature cards were returned.');
+    return true;
+  }
+  if (k === 'b157A-shuffle-gy-cards') {
+    const pid = [].concat(bindings[effect.playerBind] || [])[0], owner = (game.players || []).find(p => p.playerId === pid);
+    const ids = [].concat(bindings[effect.bind] || []).filter(Boolean);
+    let n = 0;
+    for (const id of ids) { const h = locateCardInGame(game, id); if (h && h.zone === 'graveyard' && owner && h.player?.playerId === owner.playerId) { moveCard(game, id, 'library', { onEvent: emit }); n++; } }
+    if (owner) { const lib = owner.deck.remainingLibrary; for (let j = lib.length - 1; j > 0; j--) { const i = Math.floor(Math.random() * (j + 1)); [lib[j], lib[i]] = [lib[i], lib[j]]; } }
+    notes.push(`${n} card${n === 1 ? '' : 's'} shuffled from ${owner?.displayName || 'the'} graveyard into the library.`);
+    return true;
+  }
   if (k === 'b157A-each-deal') {
     // each chosen creature that is still on the battlefield deals damage equal to its power to the one target (the target already gone: nothing more)
     const raw = bindings[effect.bind], ids = Array.isArray(raw) ? raw : raw ? [raw] : [], targetId = bindings[effect.targetBind];
@@ -220,6 +249,23 @@ export function applyB157A(game, controllerId, effect, bindings, notes, emit, ru
 export function gatherB157A(game, ctx, req, bindings, ask, key, title, base, util) {
   if (req.kind === 'b157A-choose-from') {
     bindings[req.bind] = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title, prompt: req.label, options: req.options.map(o => ({ id: o, label: `${o[0].toUpperCase()}${o.slice(1)}` })) }));
+    return true;
+  }
+  if (req.kind === 'b157A-pair-share-type') {
+    const me = ctx?.player, gy = (me?.deck?.graveyard || []).filter(c => /\bCreature\b/.test(String(util.defOf(game, c)?.typeLine || '').split('\u2014')[0]));
+    const typesOf = c => { const d = util.defOf(game, c); return { ling: /\bchangeling\b/i.test(`${d?.oracleText || ''} ${(d?.keywords || []).join(' ')}`), set: new Set(String(d?.typeLine || '').split('\u2014')[1]?.trim().split(/\s+/).filter(Boolean) || []) }; };
+    const shares = (a, b) => { const x = typesOf(a), y = typesOf(b); if (x.ling && (y.ling || y.set.size)) return true; if (y.ling && x.set.size) return true; return [...x.set].some(t => y.set.has(t)); };
+    const firsts = gy.filter(a => gy.some(b => b !== a && shares(a, b)));
+    if (!firsts.length) { bindings[req.bind] = []; return true; }
+    const first = ask(`${key}:1`, () => ({ ...base, kind: 'choose-one', title, prompt: 'Choose the first creature card (the second must share a creature type with it).', options: firsts.map(c => util.cardOption(game, c, me, 'Graveyard')) }));
+    const seconds = gy.filter(b => b.instanceId !== first && shares(gy.find(c => c.instanceId === first), b));
+    const second = ask(`${key}:2`, () => ({ ...base, kind: 'choose-one', title, prompt: 'Choose the second creature card, sharing a creature type with the first.', options: seconds.map(c => util.cardOption(game, c, me, 'Graveyard')) }));
+    bindings[req.bind] = [first, second];
+    return true;
+  }
+  if (req.kind === 'b157A-gy-of-player') {
+    const q = (game.players || []).find(p => p.playerId === [].concat(bindings[req.playerBind] || [])[0]), rows = q?.deck?.graveyard || [];
+    bindings[req.bind] = !rows.length ? [] : ask(key, () => ({ ...base, kind: 'choose-many', title, prompt: `Choose any number of cards from ${q.displayName}'s graveyard to shuffle into their library.`, min: 0, max: rows.length, options: rows.map(c => util.cardOption(game, c, q, 'Graveyard')) }));
     return true;
   }
   if (req.kind === 'b157A-reveal-until-ask') {

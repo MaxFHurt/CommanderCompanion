@@ -312,4 +312,41 @@ section('Choose one or both (Aid the Fallen); two modes with targets keep their 
     check('Destroy target artifact and 2 damage to any target: the Rock is destroyed AND the Ox takes the damage (separate answers)', !bf(t, 1).includes(art) && gy(t, 1).includes(art) && gy(t, 1).includes(ox), `art on bf: ${bf(t, 1).includes(art)}, ox dmg ${ox.damageMarked}, ox gy ${gy(t, 1).includes(ox)}`); }
 }
 
+section('Return from Extinction (mode 2): two creature cards that share a creature type');
+{
+  const r = comp('Return two target creature cards that share a creature type from your graveyard to your hand.', 'Return from Extinction');
+  check('compiles', r.supported && r.requirements[0].kind === 'b157A-pair-share-type', JSON.stringify(r));
+  const util = { defOf: (g, c) => g.cardDefinitions[c.definitionId], cardOption: (g, c) => ({ id: c.instanceId, label: g.cardDefinitions[c.definitionId]?.name }) };
+  const t = base();
+  const elf1 = mk(t, 0, 'graveyard', SC('Elf One', 'Creature — Elf Druid', '', { p: 1, t: 1 })), elf2 = mk(t, 0, 'graveyard', SC('Elf Two', 'Creature — Elf Warrior', '', { p: 1, t: 1 })), bear = mk(t, 0, 'graveyard', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), ling = mk(t, 0, 'graveyard', SC('Shifter', 'Creature — Shapeshifter', 'Changeling', { p: 1, t: 1, keywords: ['Changeling'] }));
+  const offered = []; const bind = {};
+  gatherB157A(t.game, { player: t.P(0), sourceName: 'Return from Extinction' }, r.requirements[0], bind, (k, f) => { const d = f(); offered.push(d.options.map(o => o.id)); return k.endsWith(':1') ? elf1.instanceId : elf2.instanceId; }, 'k', 't', {}, util);
+  check('the first pick offers a card that has a partner (the lone Bear included only via the changeling)', offered[0].includes(elf1.instanceId) && offered[0].includes(bear.instanceId), JSON.stringify(offered[0]));
+  check('the second pick offers only cards sharing a type with the first (Elf Two and the changeling, not the Bear)', offered[1].includes(elf2.instanceId) && offered[1].includes(ling.instanceId) && !offered[1].includes(bear.instanceId), JSON.stringify(offered[1]));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, ...bind });
+  check('both chosen cards return to hand, the others stay', t.P(0).deck.hand.includes(elf1) && t.P(0).deck.hand.includes(elf2) && gy(t, 0).includes(bear) && gy(t, 0).includes(ling));
+  const t2 = base(); const a = mk(t2, 0, 'graveyard', SC('Cat', 'Creature — Cat', '', { p: 1, t: 1 })), b = mk(t2, 0, 'graveyard', SC('Dog', 'Creature — Dog', '', { p: 1, t: 1 })); let asked = 0; const b2 = {};
+  gatherB157A(t2.game, { player: t2.P(0), sourceName: 'Return from Extinction' }, r.requirements[0], b2, () => { asked++; return a.instanceId; }, 'k', 't', {}, util);
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, ...b2 });
+  check('no two cards share a type: no question, nothing returns', asked === 0 && gy(t2, 0).includes(a) && gy(t2, 0).includes(b));
+}
+
+section('Loaming Shaman: target player shuffles any number of target cards from their graveyard into their library');
+{
+  const r = comp('target player shuffles any number of target cards from their graveyard into their library.', 'Loaming Shaman');
+  check('compiles with a player and a card choice', r.supported && r.requirements.length === 2, JSON.stringify(r));
+  const util = { defOf: (g, c) => g.cardDefinitions[c.definitionId], cardOption: (g, c) => ({ id: c.instanceId, label: g.cardDefinitions[c.definitionId]?.name }) };
+  const t = base(); const c1 = mk(t, 1, 'graveyard', SC('Opp One', 'Sorcery')), c2 = mk(t, 1, 'graveyard', SC('Opp Two', 'Instant')), c3 = mk(t, 1, 'graveyard', SC('Opp Three', 'Land')), mine = mk(t, 0, 'graveyard', SC('Mine', 'Sorcery'));
+  const bind = { player0: t.P(1).playerId }; const asked = [];
+  gatherB157A(t.game, { player: t.P(0), sourceName: 'Loaming Shaman' }, r.requirements[1], bind, (k, f) => { const d = f(); asked.push(d); return [c1.instanceId, c3.instanceId]; }, 'k', 't', {}, util);
+  check('the cards offered are the TARGET player\'s graveyard, any number (0 to all)', asked[0].min === 0 && asked[0].max === 3 && asked[0].options.length === 3 && !asked[0].options.some(o => o.id === mine.instanceId));
+  const lib0 = t.P(1).deck.remainingLibrary.length;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, ...bind });
+  check('the chosen two go into their library; the third and my own card stay', t.P(1).deck.remainingLibrary.length === lib0 + 2 && gy(t, 1).length === 1 && gy(t, 1).includes(c2) && gy(t, 0).includes(mine) && !gy(t, 1).includes(c1));
+  const t2 = base(); const bind2 = { player0: t2.P(1).playerId }; let n = 0;
+  gatherB157A(t2.game, { player: t2.P(0), sourceName: 'Loaming Shaman' }, r.requirements[1], bind2, () => { n++; return []; }, 'k', 't', {}, util);
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, ...bind2 });
+  check('an empty graveyard: no question, nothing happens', n === 0);
+}
+
 done();
