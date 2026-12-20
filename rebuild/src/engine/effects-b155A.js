@@ -129,6 +129,13 @@ export function wholeB155A(text, compileFn, sourceName = 'This card') {
     return done([...a.effects, { kind: 'condition', test: 'b155A-life-half-start', skip: 2 }, ...b.effects], a.requirements);
   }
 
+  // --- Ethereal Valkyrie: draw, then exile a card from my hand face down; it becomes foretold, with a foretell cost of its mana cost reduced by {2}
+  if (/^Draw a card, then exile a card from your hand face down\. It becomes foretold\. Its foretell cost is its mana cost reduced by \{2\}\.?$/i.test(s)) {
+    const d = compileFn('Draw a card.', { sourceName });
+    if (!ok(d) || d.effects.length !== 1 || d.effects[0].kind !== 'draw') return null;
+    return done([d.effects[0], { kind: 'b155A-foretell-hand', bind: 'b155Afor', reduce: 2 }], [{ kind: 'hand-card', bind: 'b155Afor', filter: '', plusDraw: 1, label: 'a card to exile face down (it becomes foretold)' }]);
+  }
+
   // --- Squee's Revenge
   if (/^Choose a number\. Flip a coin that many times or until you lose a flip, whichever comes first\. If you win all the flips, draw two cards for each flip\.?$/i.test(s)) {
     return done([{ kind: 'b155A-flip-draw', bind: 'b155Anum' }], [{ kind: 'number', bind: 'b155Anum', min: 0, max: 20, label: 'Choose a number (coin flips)' }]);
@@ -271,6 +278,31 @@ export function applyB155A(game, controllerId, effect, bindings, notes, emit, ap
       n++;
     }
     if (!n) notes.push('No card goes to the hand.');
+    return true;
+  }
+  if (k === 'b155A-foretell-hand') {
+    const id = bindings[effect.bind];
+    const hit = id && locateCardInGame(game, id);
+    if (!id) {
+      if (me.deck.hand.length) throw new Error('Choose a card from your hand to exile face down.');
+      notes.push('There is no card in your hand to exile.');
+      return true;
+    }
+    if (!hit || hit.zone !== 'hand' || !me.deck.hand.some(c => c.instanceId === id)) throw new Error('The chosen card is no longer in your hand.');
+    const d = definitionFor(game, hit.card);
+    const cost = String(d?.manaCost || '');
+    // "its mana cost reduced by {2}": only the generic part shrinks (never below 0); coloured, hybrid and X symbols stay
+    const g = cost.match(/\{(\d+)\}/);
+    const left = g ? Math.max(0, Number(g[1]) - Number(effect.reduce || 0)) : 0;
+    const reduced = g ? cost.replace(g[0], left > 0 ? `{${left}}` : '') : cost;
+    const card = hit.card;
+    me.deck.hand.splice(me.deck.hand.indexOf(card), 1);
+    card.zone = 'exile';
+    card.foretold = true;
+    card.foretoldTurn = game.turnNumber;   // a later turn is needed to cast it
+    card.foretellCost = reduced;
+    me.deck.exile.push(card);
+    notes.push(`${me.displayName} exiles a card from their hand face down; it becomes foretold (foretell cost ${reduced || '{0}'}).`);
     return true;
   }
   if (k === 'b155A-become-artifact') {

@@ -3,6 +3,7 @@ import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(11);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard, definitionFor } from '../../src/engine/effects.js';
+import { castModes } from '../../src/game/casting.js';
 import { collectTriggers } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { effectivePower } from '../../src/engine/combat.js';
@@ -275,6 +276,31 @@ section('Cecil, Dark Knight');
   r = trial(24, 4); check('24 life, loses 4 -> exactly 20: transforms (equal counts)', r.life === 20 && r.face === 1, JSON.stringify(r));
   r = trial(40, 3); check('40 life, loses 3 -> 37: nothing else happens (stays tapped, not transformed)', r.life === 37 && r.tapped && r.face === 0, JSON.stringify(r));
   r = trial(25, 4); check('25 life, loses 4 -> 21: not yet', r.life === 21 && r.tapped && r.face === 0, JSON.stringify(r));
+}
+
+section('Ethereal Valkyrie');
+{
+  const txt = 'Draw a card, then exile a card from your hand face down. It becomes foretold. Its foretell cost is its mana cost reduced by {2}.';
+  const r0 = comp(txt, 'Ethereal Valkyrie'); const q = r0.requirements[0]?.bind;
+  check('compiles with a hand-card question', r0.supported && r0.requirements[0]?.kind === 'hand-card', JSON.stringify(r0));
+  const trial = (cost, type = 'Creature — Bear') => {
+    const t = base(); top(t, 0, [SC('Drawn', 'Instant')]);
+    const h = mk(t, 0, 'hand', { ...SC('Pick', type, '', { p: 2, t: 2 }), mana_cost: cost });
+    applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null, [q]: h.instanceId });
+    const ex = t.P(0).deck.exile.find(c => c.instanceId === h.instanceId);
+    const modesNow = ex ? castModes(t.game, t.P(0), ex, t.game.cardDefinitions[ex.definitionId]) : [];
+    t.game.turnNumber += 1;
+    const modesLater = ex ? castModes(t.game, t.P(0), ex, t.game.cardDefinitions[ex.definitionId]) : [];
+    return { ex, drew: hand(t), modesNow, modesLater };
+  };
+  let r = trial('{4}{W}{U}');
+  check('the chosen card is exiled foretold, and the draw happened', !!r.ex && r.ex.foretold === true && r.drew === 1, JSON.stringify([!!r.ex, r.drew]));
+  check('it cannot be cast the turn it was foretold', !r.modesNow.some(m => m.id === 'foretell'), JSON.stringify(r.modesNow));
+  check('a later turn: foretell mode costs {2}{W}{U}', r.modesLater.some(m => m.id === 'foretell' && m.cost === '{2}{W}{U}'), JSON.stringify(r.modesLater));
+  r = trial('{1}{R}');
+  check('{1}{R}: the generic part shrinks to nothing, {R} stays', r.modesLater.some(m => m.id === 'foretell' && m.cost === '{R}'), JSON.stringify(r.modesLater));
+  r = trial('{G}{G}');
+  check('no generic part: cost unchanged', r.modesLater.some(m => m.id === 'foretell' && m.cost === '{G}{G}'), JSON.stringify(r.modesLater));
 }
 
 done();

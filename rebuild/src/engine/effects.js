@@ -263,6 +263,7 @@ export function clearCastState(card, to) {
     delete card.onAdventure;
     delete card.foretold;
     delete card.foretoldTurn;
+    delete card.foretellCost;   // b155A
   }
   delete card.hiddenExile;
 }

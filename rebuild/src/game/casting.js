@@ -359,8 +359,8 @@ export function castModes(game, player, card, def, base = null) {
   if (zone === 'exile' && card.preparedOf && card.controllerId === player.playerId && def?.manaCost !== undefined) modes.push({ id: 'normal', cost: def.manaCost || '' });
   if (zone === 'exile' && card.ownerId === player.playerId) {
     if (card.foretold && card.foretoldTurn !== game.turnNumber) {
-      const cost = keywordCost(base?.oracleText || text, 'Foretell');
-      if (cost) modes.push({ id: 'foretell', cost });
+      const cost = card.foretellCost != null ? card.foretellCost : keywordCost(base?.oracleText || text, 'Foretell');   // b155A: Ethereal Valkyrie sets its own foretell cost
+      if (cost || card.foretellCost === '') modes.push({ id: 'foretell', cost });
     }
     if (card.onAdventure && !/Adventure/i.test(def?.typeLine || '')) modes.push({ id: 'adventure', cost: def?.manaCost || '' });
     // Plot: cast it on a later turn without paying its mana cost, only as a sorcery.
