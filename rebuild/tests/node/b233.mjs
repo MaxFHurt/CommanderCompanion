@@ -62,7 +62,7 @@ section('Liberty Prime: "sacrifice it unless you pay {E}{E} (reminder)" reads as
   const TXT = 'Vigilance, trample, haste\nWhenever Liberty Prime attacks or blocks, sacrifice it unless you pay {E}{E} (two energy counters).\n{2}, {T}, Sacrifice an artifact: You get {E}{E} and draw a card.';
   const r = compileEffectText('sacrifice it unless you pay {E}{E} (two energy counters).', { sourceName: NAME });
   check('reads as may-pay energy 2 (no mana cost) + sacrifice self', r.supported && r.effects[0].kind === 'may-pay' && r.effects[0].energy === 2 && !r.effects[0].cost && r.effects[1].kind === 'sacrifice' && r.effects[1].bind === 'sourceId', JSON.stringify(r.effects));
-  check('"it" is only read for this card: another card keeps its older reading', compileEffectText('Sacrifice it unless you pay {E}{E}.', { sourceName: 'Other Card' }).effects[0]?.energy === undefined);
+  check('another card\'s "unless you pay {E}{E}" is an energy payment too (batch 44 review)', compileEffectText('Sacrifice it unless you pay {E}{E}.', { sourceName: 'Other Card' }).effects[0]?.energy === 2);
   const setup = e => { const t = base(); const lp = mk(t, 0, 'battlefield', SC(NAME, 'Legendary Artifact Creature — Robot', TXT, { p: 8, t: 8 })); t.P(0).counters = { ...(t.P(0).counters || {}), energy: e }; return { t, lp }; };
   const atk = (t, lp) => ({ type: 'attacks', sourceId: lp.instanceId, definitionId: lp.definitionId, controllerId: PID(t, 0), defenderId: PID(t, 1) });
   { const { t, lp } = setup(3); t.game.pendingTriggers = []; queueTriggers(t.game, atk(t, lp));
