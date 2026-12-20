@@ -287,4 +287,29 @@ section('Owen Grady: your choice of a reach, menace, trample, or haste counter o
   check('and nothing else changes: no reach counter', !Number(rex.counters?.reach || 0));
 }
 
+section('Choose one or both (Aid the Fallen); two modes with targets keep their own answers (Kolaghan\'s Command)');
+{
+  const modal = (t, name, type, text) => { const c = t.give(0, 'Island', 'hand'); t.game.cardDefinitions[c.definitionId] = { ...t.game.cardDefinitions[c.definitionId], name, typeLine: type, manaCost: '{G}', manaValue: 1, cmc: 1, oracleText: text }; return c; };
+  const drive = (t, c, modes, pick) => { const log = []; const pr = t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(0)); if (!pr.ok) log.push('ERR ' + pr.error);
+    for (let g = 0; g < 12; g++) { const d = t.decision(); if (!d) break; log.push(d.prompt); const open = (d.options || []).filter(o => !o.disabled); let v;
+      if (/mode/i.test(d.prompt) && d.kind === 'choose-many') v = modes; else if (d.kind === 'choose-many') v = open.slice(0, 1).map(o => o.id); else v = pick(d, open);
+      const x = t.ctl.dispatch({ type: 'answer', key: d.key, value: v }, { playerId: d.playerId, isHost: false }); if (!x.ok) throw new Error(x.error); }
+    return log; };
+  { const t = base(); for (let i = 0; i < 6; i++) t.give(0, 'Forest', 'battlefield');
+    const bear = mk(t, 0, 'graveyard', SC('Dead Bear', 'Creature — Bear', '', { p: 2, t: 2 })), jace = mk(t, 0, 'graveyard', SC('Dead Jace', 'Legendary Planeswalker — Jace'));
+    const c = modal(t, 'Aid the Fallen', 'Sorcery', 'Choose one or both —\n• Return target creature card from your graveyard to your hand.\n• Return target planeswalker card from your graveyard to your hand.');
+    const log = drive(t, c, [0, 1], (d, open) => open[0]?.id);
+    check('"one or both": offered as a choice of 1 to 2 modes, and both modes ran', t.P(0).deck.hand.includes(bear) && t.P(0).deck.hand.includes(jace), log.join(' | '));
+    const t2 = base(); for (let i = 0; i < 6; i++) t2.give(0, 'Forest', 'battlefield');
+    const bear2 = mk(t2, 0, 'graveyard', SC('Dead Bear', 'Creature — Bear', '', { p: 2, t: 2 })), jace2 = mk(t2, 0, 'graveyard', SC('Dead Jace', 'Legendary Planeswalker — Jace'));
+    const c2 = modal(t2, 'Aid the Fallen', 'Sorcery', 'Choose one or both —\n• Return target creature card from your graveyard to your hand.\n• Return target planeswalker card from your graveyard to your hand.');
+    drive(t2, c2, [1], (d, open) => open[0]?.id);
+    check('one mode only: just the planeswalker comes back', t2.P(0).deck.hand.includes(jace2) && !t2.P(0).deck.hand.includes(bear2)); }
+  { const t = base(); for (let i = 0; i < 6; i++) t.give(0, 'Forest', 'battlefield');
+    mk(t, 0, 'graveyard', SC('Spare Bear', 'Creature — Bear', '', { p: 1, t: 1 })); const art = mk(t, 1, 'battlefield', SC('Foe Rock', 'Artifact')), ox = mk(t, 1, 'battlefield', SC('Foe Ox', 'Creature — Ox', '', { p: 2, t: 2 }));
+    const c = modal(t, "Kolaghan's Command", 'Instant', "Choose two —\n• Return target creature card from your graveyard to your hand.\n• Target player discards a card.\n• Destroy target artifact.\n• Kolaghan's Command deals 2 damage to any target.");
+    drive(t, c, [2, 3], (d, open) => (/artifact/i.test(d.prompt) ? art.instanceId : ox.instanceId));
+    check('Destroy target artifact and 2 damage to any target: the Rock is destroyed AND the Ox takes the damage (separate answers)', !bf(t, 1).includes(art) && gy(t, 1).includes(art) && gy(t, 1).includes(ox), `art on bf: ${bf(t, 1).includes(art)}, ox dmg ${ox.damageMarked}, ox gy ${gy(t, 1).includes(ox)}`); }
+}
+
 done();

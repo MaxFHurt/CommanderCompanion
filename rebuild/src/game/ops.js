@@ -543,7 +543,9 @@ function runPlay(game, op, ask) {
       if (modal.spreeCosts) for (const i of picked) extraCost += modal.spreeCosts[i] || '';
       if ((extras.escalate || modal.spreeCosts) && !affordable(extraCost)) throw new GameError('You can’t pay for all of those modes.');
       // The same mode twice gets its own targets each time.
-      const chosen = picked.map((i, n) => { const c = modal.compiledModes[i]; if (!modal.repeat || !c) return c; let json = JSON.stringify(c); for (const r of c.requirements || []) json = json.split(`"${r.bind}"`).join(`"${r.bind}_m${n}"`); return JSON.parse(json); });
+      let chosen = picked.map((i, n) => { const c = modal.compiledModes[i]; if (!modal.repeat || !c) return c; let json = JSON.stringify(c); for (const r of c.requirements || []) json = json.split(`"${r.bind}"`).join(`"${r.bind}_m${n}"`); return JSON.parse(json); });
+      // b157A: two chosen modes that each make a "target0" / "grave0" must not share one answer (Kolaghan's Command: destroy target artifact + 2 damage to any target): a later mode's clashing bind is renamed.
+      if (!modal.repeat && picked.length > 1) { const seen = new Set(); chosen = chosen.map((c, n) => { if (!c) return c; let json = JSON.stringify(c); const mine = []; for (const r of c.requirements || []) { if (!r.bind) continue; if (seen.has(r.bind) && r.bind !== 'X') { json = json.split(`"${r.bind}"`).join(`"${r.bind}_m${n}"`); mine.push(`${r.bind}_m${n}`); } else mine.push(r.bind); } for (const b of mine) seen.add(b); return JSON.parse(json); }); }
       if (chosen.some(x => !x?.supported)) guided = guidedSpec(title, picked.map(i => modal.modes[i]).join('\n'), chosen.flatMap(x => x?.unsupported || []));
       else {
         compiled = { effects: chosen.flatMap(x => x.effects), requirements: chosen.flatMap(x => x.requirements) };
