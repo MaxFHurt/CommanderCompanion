@@ -2003,6 +2003,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     }
     if (effect.kind === 'return-from-graveyard') {
       const targetId = resolveBoundId(effect, bindings);
+      if ((targetId === null || targetId === undefined) && bindings[effect.bind] === null) continue;   // batch 47 review: an optional ("up to one") graveyard target left unchosen
       const hit = locateCardInGame(game, targetId);
       if (!hit || hit.zone !== 'graveyard')
         throw new Error('The selected graveyard card is no longer legal.');
@@ -4265,6 +4266,18 @@ export function compileEffectText(text, opts = {}) {
     // cost nobody can pay, so the permanent was always sacrificed: the energy is the payment.
     if (COMPILE_DEPTH === 0 && hit.supported && (hit.effects || []).some(e => e.kind === 'may-pay' && /^(?:\{E\})+$/i.test(String(e.cost || '')) && !e.energy))
       hit = { ...hit, effects: hit.effects.map(e => e.kind === 'may-pay' && /^(?:\{E\})+$/i.test(String(e.cost || '')) && !e.energy ? { ...e, cost: '', energy: (String(e.cost).match(/\{E\}/gi) || []).length } : e) };
+    // batch 47 review: "return up to one target … card from your graveyard" was a required pick whenever a card qualified: the graveyard
+    // target is optional (requirements.js offers "none" for it), and an unanswered pick does nothing.
+    if (COMPILE_DEPTH === 0 && hit.supported && /\bup to one target [^.]*?\bcards? (?:from|in) (?:your|a|an opponent's|target player's) graveyard\b/i.test(String(text))) {
+      const g = (hit.requirements || []).filter(r => r.kind === 'graveyard-target');
+      if (g.length === 1 && !g[0].optional && (text.match(/\btarget\b/gi) || []).length === 1 && hit.effects.length === 1 && hit.effects[0].kind === 'return-from-graveyard' && hit.effects[0].bind === g[0].bind)
+        hit = { ...hit, requirements: hit.requirements.map(r => r === g[0] ? { ...r, optional: true } : r) };
+    }
+    // batch 47 review: a graveyard target with a real creature type that the frozen creature-type list lacks ("target Villain card",
+    // "target Faerie card": Decoy Ploy) is not filtered by requirements.js, so any card was offered: by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => r.kind === 'graveyard-target' || r.kind === 'graveyard-multi')
+      && /\btarget (?:another |other )?(?:Hero|Villain|Faerie|Sorcerer|Officer|Spy|Tiefling|Lord|Toy|Symbiote|Astartes|Klingon|Borg|Vulcan|Time Lord)(?: or [A-Z][a-z]+)? (?:creature |permanent )?cards?\b/.test(String(text)))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 46 review: (1) "create a token that's a copy of another target attacking creature and that's tapped and attacking" / "…, tapped
     // and attacking" (Flamerush Rider) left "tapped and attacking" inside the target scope and made an untapped, non-attacking copy: the
     // token enters tapped and attacking (as "The token enters tapped and attacking" reads). (2) "Exile target … card from your graveyard.

@@ -54,11 +54,6 @@ export function modalSpellSpec(definition) {
   // spell, you may choose both instead." (Jeska's Will, Akroma's Will).
   // "Choose three. You may choose the same mode more than once." (the Confluences)
   const repeat = /^Choose\s+\w+\.\s*You may choose the same mode more than once\./i.test(text);
-  const m = repeat ? text.match(/^Choose\s+(one|two|three|four|five)\.\s*You may choose the same mode more than once\.()\s*([\s\S]+)$/i) : text.match(/^Choose\s+(one or more|one or both|one|two|three|four|five|\d+)\s*(?:[—-]|\.\s*(If you control a commander as you cast this spell, you may choose both instead\.))\s*([\s\S]+)$/i);
-  if (!m)
-    return null;
-  const words = { one: 1, two: 2, three: 3, four: 4, five: 5 };
-  const oneOrMore = /one or (?:more|both)/i.test(m[1]);   // b157A: "Choose one or both —" (Aid the Fallen)
   const m = repeat ? text.match(/^Choose\s+(one|two|three|four|five)\.\s*You may choose the same mode more than once\.()\s*([\s\S]+)$/i) : text.match(/^Choose\s+(one or more|one or both|one|two|three|four|five|\d+)\s*(?:[—-]|\.\s*(If (?:you control a commander|you control an artifact and an enchantment|an opponent has eight or more cards in their graveyard) as you cast this spell, you may choose both instead\.))\s*([\s\S]+)$/i);
   if (!m)
     return null;

@@ -828,9 +828,7 @@ export function queueSpecialTrigger(game, player, card, def, t, stackId = null) 
   game.pendingTriggers.push({
     id: newId('trigger'), controllerId: player.playerId, sourceId: card?.instanceId || null, sourceDefinitionId: card?.definitionId || null,
     sourceName: def?.name || t.label, abilityId: `special-${t.special}`, abilityText: t.text, effectText: t.text, special: t.special, amount: t.amount ?? null,
-    spellStackId: stackId, manaValue: Number(def?.manaValue ?? def?.cmc ?? 0), stormCount: t.special === 'storm' ? (t.stormCount ?? Math.max(0, Number(game.spellsCastThisTurn || 1) - 1)) : null,   // b157A: a fixed count (Flamehold Grappler)
-   
-    spellStackId: stackId, manaValue: Number(def?.manaValue ?? def?.cmc ?? 0), stormCount: t.special === 'storm' ? (t.gravestorm ? (game.gravestormB157C?.turn === game.turnNumber ? game.gravestormB157C.n : 0) /* b157C */ : Math.max(0, Number(game.spellsCastThisTurn || 1) - 1)) : null,
+    spellStackId: stackId, manaValue: Number(def?.manaValue ?? def?.cmc ?? 0), stormCount: t.special === 'storm' ? (t.stormCount ?? (t.gravestorm ? (game.gravestormB157C?.turn === game.turnNumber ? game.gravestormB157C.n : 0) /* b157C */ : Math.max(0, Number(game.spellsCastThisTurn || 1) - 1))) : null,   // b157A: a fixed count (Flamehold Grappler)
     modal: null, compiled: { supported: true, effects: [], requirements: [], unsupported: [] }, event: null, createdAt: new Date().toISOString()
   });
 }
