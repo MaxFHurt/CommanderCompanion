@@ -349,4 +349,31 @@ section('Widespread Brutality: amass 2, then the Army deals damage equal to its 
     applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, onEvent: ON(t) });
     check('with an Army already (power 1+3, +2): damage equals its NEW power (6)', army0.counters['+1/+1'] === 5 && D(t, f) === 6, `${army0.counters['+1/+1']} ${D(t, f)}`); }
 }
+section('Bre of Clan Stoutarm: exile until a nonland card; cast it free if its mana value <= life gained this turn, otherwise it goes to hand');
+{
+  const NAME = 'Bre of Clan Stoutarm';
+  const TXT = "At the beginning of your end step, if you gained life this turn, exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost if the spell's mana value is less than or equal to the amount of life you gained this turn. Otherwise, put it into your hand.";
+  const r = comp("Exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost if the spell's mana value is less than or equal to the amount of life you gained this turn. Otherwise, put it into your hand.", NAME);
+  check('reads', r.supported && r.effects[0].kind === 'exile-until-cast' && r.effects[0].toHandIfTooBig && r.requirements[0].maxMvLife, JSON.stringify(r));
+  check('"If you don\'t, put it into your hand" (the older reading) is unchanged', comp("Exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost. If you don't, put that card into your hand.").effects.some(e => e.kind === 'exile-until-cast' && e.toHand && !e.toHandIfTooBig));
+  const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
+  const setup = (life, mv) => {
+    const t = base(); const bre = mk(t, 0, 'battlefield', SC(NAME, 'Legendary Creature — Giant Warrior', TXT, { p: 4, t: 4 }));
+    top(t, 0, [SC('Plains X', 'Basic Land — Plains'), SC('Spell Y', 'Sorcery', 'Draw.', { cmc: mv }), SC('Below Z', 'Instant')]);
+    if (life) t.game.gainedLifeTurn = { [PID(t, 0)]: { turn: t.game.turnNumber, n: life } };
+    return { t, bre };
+  };
+  const ev = t => ({ type: 'end-step', playerId: PID(t, 0), controllerId: PID(t, 0) });
+  const inExile = (t, n) => t.P(0).deck.exile.some(c => definitionFor(t.game, c).name === n), inHand = (t, n) => t.P(0).deck.hand.some(c => definitionFor(t.game, c).name === n);
+  { const { t } = setup(4, 3); const x = trigger(t, ev(t), { 'choose-one': () => 'cast' });
+    check('life 4, mana value 3: I am asked, and may cast it free', x.tr && x.asked.length === 1 && t.game.flow?.freeCast?.playerId === PID(t, 0) && inExile(t, 'Spell Y') && inExile(t, 'Plains X'), JSON.stringify([x.asked.length, t.game.flow?.freeCast])); }
+  { const { t } = setup(4, 3); trigger(t, ev(t), { 'choose-one': () => 'no' });
+    check('…declining leaves it in exile (NOT in my hand)', inExile(t, 'Spell Y') && !inHand(t, 'Spell Y') && !t.game.flow?.freeCast); }
+  { const { t } = setup(2, 3); const x = trigger(t, ev(t), {});
+    check('life 2, mana value 3 (too big): no question, it goes to my hand', x.asked.length === 0 && inHand(t, 'Spell Y') && !inExile(t, 'Spell Y') && inExile(t, 'Plains X'), JSON.stringify([x.asked.length])); }
+  { const { t } = setup(3, 3); trigger(t, ev(t), { 'choose-one': () => 'cast' });
+    check('life 3, mana value 3 (equal) may be cast', t.game.flow?.freeCast?.playerId === PID(t, 0)); }
+  { const { t } = setup(0, 1); const x = trigger(t, ev(t), {});
+    check('no life gained this turn: nothing is exiled and nothing is asked', x.asked.length === 0 && !inExile(t, 'Spell Y') && !inExile(t, 'Plains X'), JSON.stringify([x.asked.length, t.P(0).deck.exile.length])); }
+}
 done();

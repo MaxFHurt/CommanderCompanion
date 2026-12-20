@@ -1248,7 +1248,7 @@ export function applyCatalogSequenceEffect(game, controllerId, effect, bindings,
     for (const id of exiled) moveCard(game, id, 'exile', { onEvent: emit });
     bindings.lastMoved = r.hit ? [r.hit] : [];
     if (r.hit && r.cast) { game.flow = game.flow || {}; game.flow.freeCast = { playerId: controllerId, instanceId: r.hit }; notes.push(`${controller.displayName} exiles ${exiled.length} card${exiled.length === 1 ? '' : 's'} and casts ${nameOf(r.hit)} without paying its mana cost.`); }
-    else if (r.hit && effect.toHand) { moveCard(game, r.hit, 'hand', { onEvent: emit }); notes.push(`${nameOf(r.hit)} goes to ${controller.displayName}'s hand.`); }
+    else if (r.hit && (effect.toHand || (effect.toHandIfTooBig && !r.allowed))) { /* b153C: Bre — "Otherwise, put it into your hand" only when its mana value was too high */ moveCard(game, r.hit, 'hand', { onEvent: emit }); notes.push(`${nameOf(r.hit)} goes to ${controller.displayName}'s hand.`); }
     else notes.push(r.hit ? `${controller.displayName} exiles ${nameOf(r.hit)} and doesn't cast it.` : `${controller.displayName} finds no nonland card.`);
     return true;
   }
@@ -2656,10 +2656,11 @@ export function gatherRound3(game, ctx, req, bindings, ask, key, title, base, ut
   if (req.kind === 'exile-until-cast') {
     const hit = (player.deck.remainingLibrary || []).find(c => !/\bLand\b/.test(util.defOf(game, c)?.typeLine || '') && (req.findMaxMv == null || Number(util.defOf(game, c)?.manaValue ?? util.defOf(game, c)?.cmc ?? 0) <= req.findMaxMv));   // b136C: Treasure Keeper "a nonland card with mana value 3 or less"
     const mv = hit ? Number(util.defOf(game, hit)?.manaValue ?? util.defOf(game, hit)?.cmc ?? 0) : 0;
-    const allowed = hit && (req.maxMv == null || mv <= req.maxMv);
+    const lifeGained = (() => { const g = game.gainedLifeTurn?.[player.playerId]; return g && g.turn === game.turnNumber ? Number(g.n || 0) : 0; })();   // b153C: Bre of Clan Stoutarm (mana value <= the life gained this turn)
+    const allowed = hit && (req.maxMvLife ? mv <= lifeGained : (req.maxMv == null || mv <= req.maxMv));
     const nm = hit ? util.defOf(game, hit)?.name : '';
     const cast = allowed ? ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title: `${ctx.sourceName} — ${nm}`, definitionId: hit.definitionId, prompt: `You exile ${nm}. Cast it without paying its mana cost?`, options: [{ id: 'cast', label: `Cast ${nm} free` }, { id: 'no', label: 'Don\u2019t cast it' }] })) === 'cast' : false;
-    bindings[req.bind] = { hit: hit?.instanceId || null, cast };
+    bindings[req.bind] = { hit: hit?.instanceId || null, cast, allowed: !!allowed };   // b153C: allowed
     return true;
   }
   if (req.kind === 'their-graveyard-pick') {

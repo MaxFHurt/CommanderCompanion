@@ -5,6 +5,8 @@
 //    attacking, where X is <this creature>'s power." (the power is read as the ability resolves; the card drawn first may be picked)
 //  - Strefan, Maurer Progenitor: "You may sacrifice two Blood tokens. If you do, you may put a Vampire card from your hand onto the battlefield tapped and
 //    attacking. It gains indestructible until end of turn." ("It" is the card that entered, never the attacker that triggered this)
+//  - Bre of Clan Stoutarm: "Exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost if the spell's
+//    mana value is less than or equal to the amount of life you gained this turn. Otherwise, put it into your hand." (declining to cast it leaves it in exile)
 //  - Widespread Brutality: "Amass Zombies 2, then the Army you amassed deals damage equal to its power to each non-Army creature."
 //  - Legion's Initiative: "Exile all creatures you control. At the beginning of the next combat, return those cards … and those creatures gain haste until end of turn."
 //  - Curse of Unbinding: "That player reveals cards … until they reveal a creature card. Put that card onto the battlefield under your control. That player puts the rest … into their graveyard."
@@ -58,6 +60,15 @@ export function wholeB153C(text, compileFn, sourceName = 'This card') {
     if (!ok(tap) || tap.effects.length !== 1 || tap.effects[0].kind !== 'tap-many') return null;
     if (!ok(cond) || cond.requirements.length || cond.effects.length !== 2 || cond.effects[0].kind !== 'condition' || cond.effects[1].kind !== 'draw') return null;
     return done([tap.effects[0], { ...cond.effects[0], skip: 1 }, { kind: 'b121A-skip-untap', bind: tap.effects[0].bind }], tap.requirements);
+  }
+  // Bre of Clan Stoutarm: exile until a nonland card; cast it free if its mana value <= the life gained this turn; otherwise (too big) it goes to hand.
+  if (compileFn && (m = s.match(/^(?:if you gained life this turn, )?exile cards from the top of your library until you exile a nonland card\. you may cast that card without paying its mana cost if the spell's mana value is less than or equal to the amount of life you gained this turn\. otherwise, put it into your hand\.?$/i))) {
+    const cond = /^if you gained/i.test(s) ? compileFn('If you gained life this turn, draw a card.', { sourceName }) : null;
+    const c0 = cond && ok(cond) ? cond.effects[0] : null;
+    if (/^if you gained/i.test(s) && (!c0 || c0.kind !== 'condition')) return null;
+    const { skip, ...test } = c0 || {};
+    return done([...(c0 ? [{ ...c0, skip: 1 }] : []), { kind: 'exile-until-cast', bind: 'exileUntil0', toHand: false, toHandIfTooBig: true }],
+      [{ kind: 'exile-until-cast', bind: 'exileUntil0', maxMv: null, maxMvLife: true, ...(c0 ? { onlyIf: test } : {}) }]);
   }
   // Widespread Brutality: amass, then the Army that was amassed deals damage equal to its power to each non-Army creature.
   if (compileFn && (m = s.match(/^amass ([A-Z][a-z]+ )?(\d+), then the army you amassed deals damage equal to its power to each non-army creature\.?$/i))) {
