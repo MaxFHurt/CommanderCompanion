@@ -105,6 +105,27 @@ section('Power Sink');
   }
 }
 
+section('Power Sink / Mana Leak through the real stack (ops.js asks the spell\'s controller to pay)');
+for (const [label, kind, answer] of [['Power Sink, paid', 'ps', 'pay'], ['Power Sink, not paid', 'ps', 'no'], ['Mana Leak, not paid', 'ml', 'no']]) {
+  const t = newGame(['simic', 'simic']); t.keepAll(); t.autoPass = false;
+  const settle = (picks = {}, seen = []) => { for (let g = 0; g < 30; g++) { const d = t.decision(); if (!d) break; seen.push(d);
+    const key = Object.keys(picks).find(k => d.key.includes(k)); let v = key !== undefined ? picks[key] : undefined; if (typeof v === 'function') v = v(d);
+    if (v === undefined) { const open = (d.options || []).filter(o => !o.disabled); v = d.kind === 'choose-many' ? open.slice(0, d.min || 0).map(o => o.id) : d.kind === 'confirm' ? true : open[0]?.id; }
+    const r = t.ctl.dispatch({ type: 'answer', key: d.key, value: v }, { playerId: d.playerId, isHost: false }); if (!r.ok) throw new Error(`answer ${d.key}: ${r.error}`); } return seen; };
+  const bear = t.give(0, 'Grizzly Bears', 'hand'); for (let i = 0; i < 4; i++) t.give(0, 'Forest', 'battlefield');
+  const sp = t.give(1, 'Island', 'hand'); for (let i = 0; i < 4; i++) t.give(1, 'Island', 'battlefield');
+  t.game.cardDefinitions[sp.definitionId] = { ...t.game.cardDefinitions[sp.definitionId], name: kind === 'ps' ? 'Power Sink' : 'Mana Leak', typeLine: 'Instant', manaCost: kind === 'ps' ? '{X}{U}' : '{1}{U}', manaValue: kind === 'ps' ? 1 : 2, cmc: kind === 'ps' ? 1 : 2,
+    oracleText: kind === 'ps' ? "Counter target spell unless its controller pays {X}. If that player doesn't, they tap all lands with mana abilities they control and lose all unspent mana." : 'Counter target spell unless its controller pays {3}.' };
+  t.ctl.dispatch({ type: 'play', instanceId: bear.instanceId }, t.as(0)); settle();
+  t.ctl.dispatch({ type: 'play', instanceId: sp.instanceId }, t.as(1));
+  const seen = settle({ x: 2, target: () => t.game.stack[0].id, stack: () => t.game.stack[0].id, 'unless-pays': answer });
+  const asked = seen.find(d => d.key.includes('unless-pays'));
+  check(`${label}: the countered spell's controller is asked to pay`, asked?.playerId === t.P(0).playerId && (kind === 'ml' ? /\{3\}/ : /\{2\}/).test(asked.title), JSON.stringify(asked && [asked.playerId, asked.title]));
+  const alive = t.P(0).deck.battlefield.some(c => t.game.cardDefinitions[c.definitionId]?.name === 'Grizzly Bears');
+  check(`${label}: ${answer === 'pay' ? 'the spell resolves' : 'the spell is countered'}`, answer === 'pay' ? alive : !alive);
+  if (kind === 'ps' && answer === 'no') check('…and their lands are tapped', t.P(0).deck.battlefield.every(c => c.tapped));
+}
+
 section('Fateful Handoff');
 {
   const txt = 'Draw cards equal to the mana value of target artifact or creature you control. An opponent gains control of that permanent.';
