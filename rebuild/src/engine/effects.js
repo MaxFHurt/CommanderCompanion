@@ -99,6 +99,7 @@ import { wholeB155C, applyB155C } from './effects-b155C.js';   // b155C
 import { wholeB156A, applyB156A, amountB156A, conditionHoldsB156A } from './effects-b156A.js';   // b156A
 import { wholeB156B, applyB156B, amountB156B } from './effects-b156B.js';   // b156B
 import { wholeB156C, applyB156C } from './effects-b156C.js';   // b156C
+import { wholeB157C, applyB157C } from './effects-b157C.js';   // b157C
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
 import { wholeB142A, applyB142A, rewriteB142A, parseConditionB142A, conditionHoldsB142A, amountB142A } from './effects-b142A.js';   // b142A
@@ -345,6 +346,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
   clearCastState(card, to);
   card.zone = to;
   if (card.fromBattlefieldTurn !== undefined) delete card.fromBattlefieldTurn;
+  if (from === 'battlefield' && to === 'graveyard') game.gravestormB157C = { turn: game.turnNumber, n: (game.gravestormB157C?.turn === game.turnNumber ? game.gravestormB157C.n : 0) + 1 };   // b157C: Gravestorm counts every permanent (tokens too) put into a graveyard this turn
   if (from === 'battlefield' && to === 'graveyard' && !card.token) card.fromBattlefieldTurn = game.turnNumber;   // Gerrard, Weatherlight Hero: "put there from the battlefield this turn"
   if (to === 'exile') rememberExiled(game, card, to, from);
   if (to === 'battlefield') {
@@ -1192,6 +1194,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b154C-') && applyB154C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b154C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b155A-') && applyB155A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b155A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b156C-') && applyB156C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b156C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b157C-') && applyB157C(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b157C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b155C-') && applyB155C(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b155C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b156A-') && applyB156A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b156A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b156B-') && applyB156B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b156B
@@ -4036,6 +4039,7 @@ export function compileEffectText(text, opts = {}) {
   { const w54C = typeof text === 'string' ? wholeB154C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w54C) return w54C; }   // b154C
   { const w55A = typeof text === 'string' ? wholeB155A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w55A) return w55A; }   // b155A
   { const w56C = typeof text === 'string' ? wholeB156C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w56C) return w56C; }   // b156C
+  { const w57C = typeof text === 'string' ? wholeB157C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w57C) return w57C; }   // b157C
   { const w55C = typeof text === 'string' ? wholeB155C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w55C) return w55C; }   // b155C
   { const w56A = typeof text === 'string' ? wholeB156A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w56A) return w56A; }   // b156A
   { const w56B = typeof text === 'string' ? wholeB156B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w56B) return w56B; }   // b156B
