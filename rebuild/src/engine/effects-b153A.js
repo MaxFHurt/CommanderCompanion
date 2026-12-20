@@ -7,7 +7,8 @@
 //  - Lost in the Maze: "Tap X target creatures. Put a stun counter on each of those creatures you don't control."
 //  - Bane's Contingency: "Counter target spell. If that spell targets a commander you control, instead counter that spell, scry 2, then draw a card."
 //  - Drowner of Truth: "If {C} was spent to cast it, create two 0/1 colorless Eldrazi Spawn creature tokens with "Sacrifice this token: Add {C}.""
-import { definitionFor, locateCardInGame, enterAttackingB130C } from './effects.js';
+import { definitionFor, locateCardInGame, enterAttackingB130C, moveCard } from './effects.js';
+import { cardFitsWords } from './effects-catalog.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const norm = text => { const x = String(text || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'"); return x.charAt(0).toUpperCase() + x.slice(1); };
@@ -88,6 +89,19 @@ export function wholeB153A(text, compileFn, sourceName = 'This card') {
     if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'create-token' || a.requirements.length) return null;
     return done([{ kind: 'condition', test: 'b153A-colorless-spent', skip: 1 }, a.effects[0]]);
   }
+
+  // --- Dream-Thief's Bandana / Blightwing Bandit / Gonti, Canny Acquisitor / Klaw / Edward Kenway: the top card of the damaged player's (or the opponent's whose turn it is) library, face down
+  if ((m = s.match(/^Look at the top card of (?:their|that player's) library, then exile it face down\. (?:For as long as it remains exiled, you may play it|You may play (?:that card|it) for as long as it remains exiled)(, and mana of any type can be spent to cast (?:that spell|it)|\. Mana of any type can be spent to cast a spell this way)?\.?$/i))) {
+    const c = compileFn(`Exile the top card of that player's library face down. You may play that card for as long as it remains exiled${m[1] ? ', and mana of any type can be spent to cast it' : ''}.`, { sourceName });
+    const im = c?.effects?.[0], pm = c?.effects?.[1];
+    if (!ok(c) || c.effects.length !== 2 || im.kind !== 'impulse' || im.libPlayer !== 'eventPlayer' || pm.kind !== 'b114-permit' || c.requirements.length) return null;
+    return done([{ kind: 'b153A-bind-lib', as: 'b153Alib' }, { ...im, libPlayer: 'b153Alib' }, pm]);
+  }
+
+  // --- Sméagol, Helpful Guide: the opponent reveals until a land; I get it tapped, the rest go to their graveyard
+  if ((m = s.match(/^Target opponent reveals cards from the top of their library until they reveal an? (land|creature|artifact|enchantment) card\. Put that card onto the battlefield (tapped )?under your control and the rest into their graveyard\.?$/i))) {
+    return done([{ kind: 'b153A-reveal-steal', playerBind: 'player0', filter: m[1].toLowerCase(), tapped: !!m[2] }], [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'Target opponent' }]);
+  }
   return null;
 }
 
@@ -125,6 +139,26 @@ export function applyB153A(game, controllerId, effect, bindings, notes, emit, ap
     const hit = bindings.sourceId && locateCardInGame(game, bindings.sourceId);
     if (!hit || hit.zone !== 'graveyard') { notes.push('The card is no longer in the graveyard.'); return true; }
     applyFx([{ kind: 'move-zone', bind: 'sourceId', fromZone: 'graveyard', to: 'exile' }]);
+    return true;
+  }
+  if (k === 'b153A-bind-lib') {
+    // "that player": the player my creature just damaged (never me), else the opponent whose turn it is (Blightwing Bandit)
+    const alive = id => (game.players || []).find(p => p.playerId === id && !p.eliminated && p.playerId !== controllerId);
+    const ep = alive(bindings.eventPlayer) || alive(game.activePlayerId);
+    bindings[effect.as] = ep ? ep.playerId : null;
+    if (!ep) notes.push('There is no such player.');
+    return true;
+  }
+  if (k === 'b153A-reveal-steal') {
+    const p = (game.players || []).find(x => x.playerId === bindings[effect.playerBind] && !x.eliminated);
+    if (!p) { notes.push('There is no such player.'); return true; }
+    const lib = [...(p.deck?.remainingLibrary || [])], rest = [];
+    let found = null;
+    for (const c of lib) { if (cardFitsWords(definitionFor(game, c), effect.filter)) { found = c; break; } rest.push(c); }
+    for (const c of rest) moveCard(game, c.instanceId, 'graveyard', { onEvent: emit });
+    if (found) moveCard(game, found.instanceId, 'battlefield', { controllerId, tapped: !!effect.tapped, onEvent: emit });
+    notes.push(`${p.displayName} reveals ${rest.length + (found ? 1 : 0)} card${rest.length + (found ? 1 : 0) === 1 ? '' : 's'}${found ? `; ${definitionFor(game, found)?.name || 'a card'} enters under your control${effect.tapped ? ' tapped' : ''}` : ' and has no such card'}, and the rest go to their graveyard.`);
+    bindings.lastMoved = found ? [found.instanceId] : [];
     return true;
   }
   if (k === 'b153A-attack-returned') {

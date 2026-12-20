@@ -15,6 +15,11 @@ function mk(t, i, zone, scry) {
   const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controllerSinceTurn = 0; c.controlSinceTurn = 0;
   return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
 }
+function stock(t, i, list) {   // the top of player i's library becomes exactly these cards
+  const lib = t.P(i).deck.remainingLibrary, out = [];
+  list.forEach((scry, k) => { const d = scryfallToDefinition(scry), id = `b230-def-${++uid}`; t.game.cardDefinitions[id] = { ...d, definitionId: id }; const c = lib[k]; c.definitionId = id; out.push(c); });
+  return out;
+}
 function base() {
   const t = newGame(['simic', 'simic']); t.keepAll();
   for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
@@ -153,6 +158,56 @@ section('Drowner of Truth: Eldrazi Spawn tokens only if {C} was spent');
     applyEffects(t.game, PID(t), r.effects, { sourceId: d.instanceId });
     check(`${spent ? 'colorless spent: two Spawn' : 'no colorless: none'}`, t.P(0).deck.battlefield.length === n0 + (spent ? 2 : 0), `${n0} -> ${t.P(0).deck.battlefield.length}`);
   }
+}
+
+section("Dream-Thief's Bandana / Blightwing Bandit / Klaw / Gonti: exile the top card of that player's library face down, play it with any mana");
+{
+  const wordings = [
+    "Look at the top card of their library, then exile it face down. For as long as it remains exiled, you may play it, and mana of any type can be spent to cast that spell.",
+    "Look at the top card of that player's library, then exile it face down. You may play that card for as long as it remains exiled, and mana of any type can be spent to cast it.",
+    "Look at the top card of that player's library, then exile it face down. You may play it for as long as it remains exiled. Mana of any type can be spent to cast a spell this way.",
+  ];
+  for (const w of wordings) {
+    const r = comp(w, 'Test');
+    check(`reads: ${w.slice(0, 60)}…`, r.supported && r.effects.length === 3 && r.effects[0].kind === 'b153A-bind-lib' && r.effects[1].kind === 'impulse' && r.effects[2].anyMana === true, JSON.stringify(r.effects));
+  }
+  const r = comp(wordings[0], 'Dream-Thief\'s Bandana');
+  // combat damage to player 1: their top card is exiled and I may play it with any mana
+  const t = base(); const bandana = mk(t, 0, 'battlefield', SC("Dream-Thief's Bandana", 'Artifact — Equipment'));
+  const topCard = mk(t, 1, 'library', SC('Top Spell', 'Sorcery')); t.P(1).deck.remainingLibrary.splice(t.P(1).deck.remainingLibrary.indexOf(topCard), 1); t.P(1).deck.remainingLibrary.unshift(topCard);
+  const mine0 = t.P(0).deck.remainingLibrary.length, theirs0 = t.P(1).deck.remainingLibrary.length;
+  applyEffects(t.game, PID(t), r.effects, { sourceId: bandana.instanceId, eventPlayer: PID(t, 1) });
+  const ex = [...t.P(0).deck.exile, ...t.P(1).deck.exile].find(c => c.instanceId === topCard.instanceId);
+  check("the damaged player's top card left their library", t.P(1).deck.remainingLibrary.length === theirs0 - 1 && t.P(0).deck.remainingLibrary.length === mine0);
+  check('it is exiled with my permission, any mana', !!ex && ex.playElseOnly !== true && ex.playPermission?.playerId === PID(t) && ex.playPermission.anyMana === true && ex.playPermission.until === 'forever', JSON.stringify(ex?.playPermission));
+  // Blightwing Bandit: the trigger's player is me; the opponent whose turn it is gives the card
+  const t2 = base(); const bandit = mk(t2, 0, 'battlefield', SC('Blightwing Bandit', 'Creature — Faerie Rogue'));
+  t2.game.activePlayerId = PID(t2, 1);
+  const top2 = mk(t2, 1, 'library', SC('Top Land', 'Land')); t2.P(1).deck.remainingLibrary.splice(t2.P(1).deck.remainingLibrary.indexOf(top2), 1); t2.P(1).deck.remainingLibrary.unshift(top2);
+  applyEffects(t2.game, PID(t2), comp(wordings[1], 'Blightwing Bandit').effects, { sourceId: bandit.instanceId, eventPlayer: PID(t2) });
+  check("Bandit: the active opponent's top card is exiled with my permission", [...t2.P(0).deck.exile, ...t2.P(1).deck.exile].some(c => c.instanceId === top2.instanceId && c.playPermission?.playerId === PID(t2)));
+  // never my own library
+  const t3 = base(); t3.game.activePlayerId = PID(t3, 0);
+  const my3 = t3.P(0).deck.remainingLibrary.length;
+  applyEffects(t3.game, PID(t3), comp(wordings[1], 'Blightwing Bandit').effects, { sourceId: null, eventPlayer: PID(t3) });
+  check('with no opponent in the picture my library is untouched', t3.P(0).deck.remainingLibrary.length === my3);
+}
+
+section('Sméagol: reveal until a land, I get it tapped, the rest go to their graveyard');
+{
+  const r = comp('Target opponent reveals cards from the top of their library until they reveal a land card. Put that card onto the battlefield tapped under your control and the rest into their graveyard.', 'Sméagol, Helpful Guide');
+  check('reads with a target opponent', r.supported && r.requirements[0].kind === 'player' && r.requirements[0].scope === 'opponent', JSON.stringify(r));
+  const t = base();
+  const cards = stock(t, 1, [SC('Bear A', 'Creature — Bear', '', { p: 2, t: 2 }), SC('Bear B', 'Creature — Bear', '', { p: 2, t: 2 }), SC('Wastes', 'Land'), SC('Later', 'Sorcery')]);
+  t.P(1).deck.remainingLibrary.splice(4);
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, player0: PID(t, 1) });
+  const land = t.P(1).deck.battlefield.find(c => c.instanceId === cards[2].instanceId) || t.P(0).deck.battlefield.find(c => c.instanceId === cards[2].instanceId);
+  check('the land is on the battlefield, tapped, under my control', !!land && land.tapped === true && land.controllerId === PID(t), JSON.stringify([land?.tapped, land?.controllerId]));
+  check('the two cards before it are in their graveyard', t.P(1).deck.graveyard.filter(c => cards.slice(0, 2).some(x => x.instanceId === c.instanceId)).length === 2);
+  check('the card after it stays on top of their library', t.P(1).deck.remainingLibrary[0]?.instanceId === cards[3].instanceId && t.P(1).deck.remainingLibrary.length === 1);
+  const t2 = base(); const cs = stock(t2, 1, [SC('X1', 'Sorcery'), SC('X2', 'Instant')]); t2.P(1).deck.remainingLibrary.splice(2);
+  applyEffects(t2.game, PID(t2), r.effects, { sourceId: null, player0: PID(t2, 1) });
+  check('no land: everything goes to their graveyard, nothing to me', t2.P(1).deck.remainingLibrary.length === 0 && t2.P(1).deck.graveyard.length >= 2 && t2.P(0).deck.battlefield.every(c => !cs.some(x => x.instanceId === c.instanceId)));
 }
 
 done();
