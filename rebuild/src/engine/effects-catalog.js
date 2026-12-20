@@ -1458,7 +1458,11 @@ export const STATIC_LINKED_PLAY = /(?:^|\n)(?:[A-Z][A-Za-z ]+ — )?You may play
 /** Can this player play this exiled card now because an effect allowed it (impulse draw)? */
 export function exilePlayPermission(game, player, card) {
   const p = card?.playPermission;
-  if (p && card.zone === 'exile' && p.playerId === player.playerId) return p;
+  if (p && card.zone === 'exile' && p.playerId === player.playerId) {
+    // b155C: "for as long as you control <source>" (Lightning, Security Sergeant): the permission ends once the source is gone
+    if (p.whileSourceId && !(player.deck?.battlefield || []).some(x => x.instanceId === p.whileSourceId)) return null;
+    return p;
+  }
   // Static "You may play lands and cast spells from among cards exiled with this creature." (Nightveil Specter, Body Thief):
   // the permanent that exiled it, while its controller controls it on the battlefield (607.2a).
   if (card?.zone === 'exile' && card.exiledBy) {
