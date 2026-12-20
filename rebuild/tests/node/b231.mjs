@@ -282,4 +282,46 @@ section('Baron Strucker: another Villain enters, you may have it connive; only o
   check('next turn it works again', v2.counters?.['+1/+1'] === 1, JSON.stringify(v2.counters));
 }
 
+section('Magmatic Hellkite: destroy a nonbasic land, its controller fetches a basic tapped with a stun counter (played through the stack)');
+{
+  const HK = 'Destroy target nonbasic land an opponent controls. Its controller searches their library for a basic land card, puts it onto the battlefield tapped with a stun counter on it, then shuffles.';
+  const asCard = (t, name, text) => { const c = t.hand(0, name); t.game.cardDefinitions[c.definitionId] = { ...t.game.cardDefinitions[c.definitionId], oracleText: text }; return c; };
+  const settle = (t, picks = {}, seen = []) => {
+    for (let guard = 0; guard < 30 && t.decision(); guard++) {
+      const d = t.decision(), key = Object.keys(picks).find(k => d.key.includes(k));
+      let v = key !== undefined ? picks[key] : undefined;
+      if (typeof v === 'function') v = v(d);
+      seen.push({ key: d.key, playerId: d.playerId, min: d.min });
+      if (v === undefined) { const open = (d.options || []).filter(o => !o.disabled); v = d.kind === 'choose-many' ? open.slice(0, Math.max(d.min || 0, 1)).map(o => o.id) : d.kind === 'confirm' ? true : d.kind === 'number' ? (d.min || 0) : open[0]?.id; }
+      const r = t.ctl.dispatch({ type: 'answer', key: d.key, value: v }, { playerId: d.playerId, isHost: false });
+      if (!r.ok) throw new Error(`answer ${d.key}: ${r.error}`);
+    }
+    t.passAll();
+  };
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (let i = 0; i < 4; i++) t.give(0, 'Forest', 'battlefield');
+  for (let i = 0; i < 2; i++) t.give(0, 'Island', 'battlefield');
+  t.give(0, 'Giant Growth'); const odd = t.give(1, 'Forest', 'battlefield'); t.game.cardDefinitions[odd.definitionId] = { ...t.game.cardDefinitions[odd.definitionId], typeLine: 'Land', name: 'Odd Land' };
+  const spell = asCard(t, 'Giant Growth', HK), seen = [];
+  t.autoPass = false;
+  const r = t.ctl.dispatch({ type: 'play', instanceId: spell.instanceId }, t.as(0)); if (!r.ok) throw new Error(r.error);
+  settle(t, { target: odd.instanceId }, seen);
+  const ask = seen.find(x => x.key.includes('their-search'));
+  check('the land\'s controller (the opponent) chooses, and must', ask && ask.playerId === t.P(1).playerId && ask.min === 1, JSON.stringify(ask));
+  const lands = t.P(1).deck.battlefield.filter(c => /Land/.test(t.game.cardDefinitions[c.definitionId]?.typeLine || ''));
+  check('the nonbasic land is destroyed; one tapped basic land with a stun counter arrives', t.P(1).deck.graveyard.some(c => c.instanceId === odd.instanceId) && lands.length === 1 && lands[0].tapped === true && lands[0].counters?.stun === 1, JSON.stringify(lands.map(l => [l.tapped, l.counters])));
+  check('the caster gets nothing', t.P(0).deck.battlefield.filter(c => /Land/.test(t.game.cardDefinitions[c.definitionId]?.typeLine || '')).length === 6);
+  { // as an enters trigger (the real card)
+    const t2 = newGame(['simic', 'simic']); t2.keepAll();
+    for (let i = 0; i < 4; i++) t2.give(0, 'Forest', 'battlefield');
+    t2.give(0, 'Grizzly Bears'); const o2 = t2.give(1, 'Forest', 'battlefield'); t2.game.cardDefinitions[o2.definitionId] = { ...t2.game.cardDefinitions[o2.definitionId], typeLine: 'Land', name: 'Odd Land' };
+    const dragon = asCard(t2, 'Grizzly Bears', 'When this creature enters, ' + HK.charAt(0).toLowerCase() + HK.slice(1)); const seen2 = [];
+    t2.autoPass = false;
+    const r2 = t2.ctl.dispatch({ type: 'play', instanceId: dragon.instanceId }, t2.as(0)); if (!r2.ok) throw new Error(r2.error);
+    settle(t2, { target: o2.instanceId }, seen2);
+    const l2 = t2.P(1).deck.battlefield.filter(c => /Land/.test(t2.game.cardDefinitions[c.definitionId]?.typeLine || ''));
+    check('trigger: same result (destroyed, one tapped stunned basic for its controller)', t2.P(1).deck.graveyard.some(c => c.instanceId === o2.instanceId) && l2.length === 1 && l2[0].tapped && l2[0].counters?.stun === 1, JSON.stringify([l2.map(l => [l.tapped, l.counters]), seen2.map(x => x.key)]));
+  }
+}
+
 done();

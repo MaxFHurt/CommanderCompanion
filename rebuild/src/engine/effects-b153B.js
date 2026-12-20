@@ -47,6 +47,13 @@ export function wholeB153B(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || e.kind !== 'create-token' || e.amount !== 1 || r.requirements.length) return null;
     return done([{ ...e, amount: { kind: 'b153B-last-power-ge', n: Number(m[2]), yes: 2, no: 1 } }]);
   }
+  // --- Magmatic Hellkite: the destroyed land's controller fetches a basic land, tapped and stunned (mandatory search, like Winds of Abandon)
+  if (/^destroy target nonbasic land an opponent controls\. its controller searches their library for a basic land card, puts it onto the battlefield tapped with a stun counter on it, then shuffles\.?$/i.test(s)) {
+    const r = compileFn('Destroy target nonbasic land an opponent controls.', { sourceName });
+    const e = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'destroy' || r.requirements.length !== 1 || r.requirements[0].bind !== e.bind) return null;
+    return done([e, { kind: 'their-search', bind: e.bind, filter: 'basic land', tapped: true, optional: false, stun: true }], r.requirements);
+  }
   // --- Oversimplify: exile all creatures; each player's Fractal gets counters equal to the power of their creatures exiled
   if (/^exile all creatures\. each player creates a 0\/0 green and blue fractal creature token and puts a number of \+1\/\+1 counters on it equal to the total power of creatures they controlled that were exiled this way\.?$/i.test(s))
     return done([{ kind: 'b153B-oversimplify' }]);

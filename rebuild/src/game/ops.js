@@ -1638,6 +1638,7 @@ function runResolve(game, op, ask) {
     if (i >= 0) {
       const [land] = lib.splice(i, 1);
       Object.assign(land, { zone: 'battlefield', tapped: !!theirSearch.tapped, controllerId: searcher.playerId, enteredTurn: game.turnNumber, controlSinceTurn: game.turnNumber });
+      if (theirSearch.stun) land.counters = { ...(land.counters || {}), stun: Number(land.counters?.stun || 0) + 1 };   // b153B: Magmatic Hellkite "… tapped with a stun counter on it"
       searcher.deck.battlefield.push(land);
       log(game, `${searcher.displayName} puts ${defOf(game, land)?.name || 'a basic land'} onto the battlefield${theirSearch.tapped ? ' tapped' : ''}.`);
       queueTriggers(game, { type: 'enters-battlefield', sourceId: land.instanceId, definitionId: land.definitionId, controllerId: searcher.playerId, ownerId: land.ownerId, typeLine: defOf(game, land)?.typeLine || '' });
