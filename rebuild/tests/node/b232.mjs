@@ -332,4 +332,21 @@ section("Legion's Initiative: exile my creatures; at the beginning of the next c
   const again = trigger(t, { type: 'begin-combat', playerId: PID(t, 1) });
   check('it happens once only', !again.tr);
 }
+section('Widespread Brutality: amass 2, then the Army deals damage equal to its power to each non-Army creature');
+{
+  const TXT = 'Amass Zombies 2, then the Army you amassed deals damage equal to its power to each non-Army creature.';
+  const r = comp(TXT, 'Widespread Brutality');
+  check('reads', r.supported && r.effects.map(e => e.kind).join() === 'amass,b153C-army-damage', JSON.stringify(r.effects));
+  check('a different follow-up stays by hand', !comp('Amass Zombies 2, then the Army you amassed deals damage equal to its toughness to each non-Army creature.').supported);
+  const D = (t, c) => Number(c.damageMarked || 0);
+  { const t = base(); const a = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Elf', '', { p: 2, t: 9 })), f = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Elf', '', { p: 2, t: 9 })), farmy = mk(t, 1, 'battlefield', SC('Foe Army', 'Creature — Zombie Army', '', { p: 1, t: 9 }));
+    applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, onEvent: ON(t) });
+    const army = t.P(0).deck.battlefield.find(c => /Army/.test(definitionFor(t.game, c).typeLine) && c.token);
+    check('a new 0/0 Army is made and gets two +1/+1 counters', !!army && army.counters?.['+1/+1'] === 2, JSON.stringify(army?.counters));
+    check('every non-Army creature takes damage equal to its power (2)', D(t, a) === 2 && D(t, f) === 2, `${D(t, a)} ${D(t, f)}`);
+    check('Armies (mine and the opponent\'s) take none', D(t, army) === 0 && D(t, farmy) === 0, `${D(t, army)} ${D(t, farmy)}`); }
+  { const t = base(); const army0 = mk(t, 0, 'battlefield', SC('Old Army', 'Creature — Zombie Army', '', { p: 1, t: 1 })); army0.counters = { '+1/+1': 3 }; const f = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Elf', '', { p: 2, t: 9 }));
+    applyEffects(t.game, PID(t, 0), r.effects, { sourceId: null, onEvent: ON(t) });
+    check('with an Army already (power 1+3, +2): damage equals its NEW power (6)', army0.counters['+1/+1'] === 5 && D(t, f) === 6, `${army0.counters['+1/+1']} ${D(t, f)}`); }
+}
 done();

@@ -5,6 +5,7 @@
 //    attacking, where X is <this creature>'s power." (the power is read as the ability resolves; the card drawn first may be picked)
 //  - Strefan, Maurer Progenitor: "You may sacrifice two Blood tokens. If you do, you may put a Vampire card from your hand onto the battlefield tapped and
 //    attacking. It gains indestructible until end of turn." ("It" is the card that entered, never the attacker that triggered this)
+//  - Widespread Brutality: "Amass Zombies 2, then the Army you amassed deals damage equal to its power to each non-Army creature."
 //  - Legion's Initiative: "Exile all creatures you control. At the beginning of the next combat, return those cards … and those creatures gain haste until end of turn."
 //  - Curse of Unbinding: "That player reveals cards … until they reveal a creature card. Put that card onto the battlefield under your control. That player puts the rest … into their graveyard."
 //  - Fear of Burning Alive: "… this creature deals that amount of damage to target creature that player controls" (= "that much damage": the damage the trigger saw)
@@ -58,6 +59,12 @@ export function wholeB153C(text, compileFn, sourceName = 'This card') {
     if (!ok(cond) || cond.requirements.length || cond.effects.length !== 2 || cond.effects[0].kind !== 'condition' || cond.effects[1].kind !== 'draw') return null;
     return done([tap.effects[0], { ...cond.effects[0], skip: 1 }, { kind: 'b121A-skip-untap', bind: tap.effects[0].bind }], tap.requirements);
   }
+  // Widespread Brutality: amass, then the Army that was amassed deals damage equal to its power to each non-Army creature.
+  if (compileFn && (m = s.match(/^amass ([A-Z][a-z]+ )?(\d+), then the army you amassed deals damage equal to its power to each non-army creature\.?$/i))) {
+    const a = compileFn(`Amass ${m[1] || ''}${m[2]}.`, { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'amass' || a.requirements.length) return null;
+    return done([a.effects[0], { kind: 'b153C-army-damage', sourceName }]);
+  }
   // Legion's Initiative: "Exile all creatures you control. At the beginning of the next combat, return those cards to the battlefield under their owner's control and those creatures gain haste until end of turn."
   if (compileFn && /^exile all creatures you control\. at the beginning of the next combat, return those cards to the battlefield under their owner's control and those creatures gain haste until end of turn\.?$/i.test(s)) {
     const a = compileFn('Exile all creatures you control.', { sourceName });
@@ -98,6 +105,14 @@ export function applyB153C(game, controllerId, effect, bindings, notes, emit, ap
     bindings.lastMoved = [obj.card.instanceId];
     notes.push(`${obj.label || d?.name || 'The spell'} is countered and enters the battlefield under ${me?.displayName || 'your'} control.`);
     emit({ type: 'spell-countered', sourceId: obj.card.instanceId, definitionId: obj.card.definitionId, controllerId: obj.controllerId, byControllerId: controllerId });
+    return true;
+  }
+  if (k === 'b153C-army-damage') {
+    const hit = locateCardInGame(game, bindings.amassedArmy);
+    if (!hit || hit.zone !== 'battlefield') { notes.push('There is no Army to deal damage.'); return true; }
+    const power = Math.max(0, Number(effectivePower(hit.card, definitionFor(game, hit.card), game) || 0));
+    notes.push(`The Army has power ${power}.`);
+    if (power > 0) applyFx([{ kind: 'damage-each', amount: power, filter: 'creature|nonsub:army', creatures: 'all', players: null, sourceName: definitionFor(game, hit.card)?.name || effect.sourceName }]);
     return true;
   }
   if (k === 'b153C-return-haste') {
