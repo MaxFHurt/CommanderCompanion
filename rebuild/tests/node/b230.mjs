@@ -210,4 +210,74 @@ section('Sméagol: reveal until a land, I get it tapped, the rest go to their gr
   check('no land: everything goes to their graveyard, nothing to me', t2.P(1).deck.remainingLibrary.length === 0 && t2.P(1).deck.graveyard.length >= 2 && t2.P(0).deck.battlefield.every(c => !cs.some(x => x.instanceId === c.instanceId)));
 }
 
+section('Red Death: "You add {R}." closes the ability');
+{
+  const r = comp("Goad target creature an opponent controls. That player draws a card. You add {R}.", 'Red Death, Shipwrecker');
+  check('reads: goad, their draw, my mana', r.supported && r.effects.map(e => e.kind).join() === 'remember-controller,goad,draw,add-mana' && r.effects[2].forPlayerBind === 'controllerOftarget0', JSON.stringify(r.effects));
+  const t = base(); const rd = mk(t, 0, 'battlefield', SC('Red Death', 'Legendary Creature — Crab Mutant')), foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const h0 = hand(t, 0), h1 = hand(t, 1), r0 = Number(t.P(0).mana?.total?.R || 0);
+  applyEffects(t.game, PID(t), r.effects, { sourceId: rd.instanceId, target0: foe.instanceId });
+  check('the opponent drew, I did not', hand(t, 1) === h1 + 1 && hand(t, 0) === h0, `${h0}/${h1} -> ${hand(t, 0)}/${hand(t, 1)}`);
+  check('I have {R}', Number(t.P(0).mana?.total?.R || 0) === r0 + 1 || Number(t.P(0).mana?.floating?.R || 0) >= 1, JSON.stringify(t.P(0).mana));
+}
+
+section('The Ring Goes South: reveal until X lands, X = legendary creatures I control');
+{
+  const r = comp('The Ring tempts you. Then reveal cards from the top of your library until you reveal X land cards, where X is the number of legendary creatures you control. Put those land cards onto the battlefield tapped and the rest on the bottom of your library in a random order.', 'The Ring Goes South');
+  check('reads', r.supported && r.effects.length === 2 && r.effects[1].kind === 'b153A-reveal-x-legendary', JSON.stringify(r.effects));
+  const t = base();
+  mk(t, 0, 'battlefield', SC('Legend A', 'Legendary Creature — Elf', '', { p: 2, t: 2 })); mk(t, 0, 'battlefield', SC('Legend B', 'Legendary Creature — Elf', '', { p: 2, t: 2 })); mk(t, 0, 'battlefield', SC('Plain', 'Creature — Elf', '', { p: 2, t: 2 }));
+  const cards = stock(t, 0, [SC('S1', 'Sorcery'), SC('L1', 'Land'), SC('S2', 'Sorcery'), SC('L2', 'Land'), SC('L3', 'Land')]);
+  const bf0 = t.P(0).deck.battlefield.length;
+  const ringBind = r.requirements.map(q => q.bind);
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, ...Object.fromEntries(ringBind.map(b => [b, null])) });
+  const lands = t.P(0).deck.battlefield.filter(c => [cards[1], cards[3], cards[4]].some(x => x.instanceId === c.instanceId));
+  check('two legendary creatures: the first two lands arrive tapped', lands.length === 2 && lands.every(c => c.tapped) && lands.some(c => c.instanceId === cards[1].instanceId) && lands.some(c => c.instanceId === cards[3].instanceId), `${lands.length} / ${t.P(0).deck.battlefield.length - bf0}`);
+  const lib = t.P(0).deck.remainingLibrary;
+  check('the third land was not reached; the sorceries went to the bottom', lib[0]?.instanceId === cards[4].instanceId && lib.slice(-2).every(c => [cards[0], cards[2]].some(x => x.instanceId === c.instanceId)), lib.slice(0, 1).map(c => c.instanceId).join());
+  const t2 = base(); const c2 = stock(t2, 0, [SC('L1', 'Land')]); const n0 = t2.P(0).deck.battlefield.length;
+  applyEffects(t2.game, PID(t2), r.effects, { sourceId: null });
+  check('no legendary creature: nothing is revealed', t2.P(0).deck.battlefield.length === n0 && t2.P(0).deck.remainingLibrary[0].instanceId === c2[0].instanceId);
+}
+
+section('Dino DNA: a token copy of the creature card it exiled, as a 6/6 green Dinosaur with trample');
+{
+  const r = comp("Create a token that's a copy of target creature card exiled with this artifact, except it's a 6/6 green Dinosaur creature with trample.", 'Dino DNA');
+  check('reads with a linked target', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'linked-target' && r.effects[0].kind === 'copy-of', JSON.stringify(r));
+  check('a different subtype word is not read', !comp("Create a token that's a copy of target creature card exiled with this artifact, except it's a 6/6 green Banana creature with trample.").supported);
+  const t = base(); const dna = mk(t, 0, 'battlefield', SC('Dino DNA', 'Artifact'));
+  const bear = mk(t, 1, 'graveyard', SC('Elf Warrior', 'Creature — Elf Warrior', 'Whenever this creature attacks, draw a card.', { p: 2, t: 2, colors: ['G'] }));
+  applyEffects(t.game, PID(t), comp('Exile target creature card from a graveyard.').effects, { sourceId: dna.instanceId, grave0: bear.instanceId });
+  const linked = (dna.linkedExile || []).includes(bear.instanceId);
+  applyEffects(t.game, PID(t), r.effects, { sourceId: dna.instanceId, [r.requirements[0].bind]: bear.instanceId });
+  const tok = t.P(0).deck.battlefield.find(c => c.token && definitionFor(t.game, c)?.name === 'Elf Warrior');
+  const d = tok && definitionFor(t.game, tok);
+  check('the exile was linked to Dino DNA', linked, JSON.stringify(dna.linkedExile));
+  check('a token copy exists', !!tok);
+  check('it is a 6/6 Dinosaur with trample', !!d && String(d.power) === '6' && String(d.toughness) === '6' && /Dinosaur/.test(d.typeLine) && !/Elf/.test(d.typeLine.split('—')[1] || ''), JSON.stringify([d?.power, d?.toughness, d?.typeLine]));
+  check('the original card stays exiled', (t.P(0).deck.exile.concat(t.P(1).deck.exile)).some(c => c.instanceId === bear.instanceId));
+}
+
+section('Jolted Awake: two energy, then pay energy equal to its mana value to return it');
+{
+  const r = comp("Choose up to one target artifact or creature card in your graveyard. You get {E}{E}. Then you may pay an amount of {E} equal to that card's mana value. If you do, return it from your graveyard to the battlefield.", 'Jolted Awake');
+  check('reads: optional target, a yes/no for the payment', r.supported && r.requirements[0].optional === true && r.requirements[1].kind === 'yes-no', JSON.stringify(r.requirements));
+  const mkRun = (energy, cmc, pay, pick = true) => {
+    const t = base(); t.P(0).counters = { ...(t.P(0).counters || {}), energy };
+    const c = mk(t, 0, 'graveyard', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2, cmc }));
+    applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: pick ? c.instanceId : null, [r.requirements[1].bind]: pay });
+    return { t, c, e: Number(t.P(0).counters.energy || 0) };
+  };
+  let o = mkRun(0, 2, true);
+  check('0 + 2 energy, a 2-drop: paid, returned, 0 energy left', inZone(o.t, 0, 'battlefield', o.c) && o.e === 0, `${o.e}`);
+  o = mkRun(0, 3, true);
+  check('a 3-drop with only 2 energy: stays, energy kept', inZone(o.t, 0, 'graveyard', o.c) && o.e === 2, `${o.e}`);
+  o = mkRun(3, 3, true);
+  check('3 + 2 energy, a 3-drop: returned, 2 left', inZone(o.t, 0, 'battlefield', o.c) && o.e === 2, `${o.e}`);
+  o = mkRun(3, 1, false);
+  check('declined: stays, energy kept (5)', inZone(o.t, 0, 'graveyard', o.c) && o.e === 5, `${o.e}`);
+  o = mkRun(0, 1, true, false);
+  check('no target chosen: only the energy', o.e === 2 && inZone(o.t, 0, 'graveyard', o.c));
+}
+
 done();

@@ -9,7 +9,9 @@
 //  - Drowner of Truth: "If {C} was spent to cast it, create two 0/1 colorless Eldrazi Spawn creature tokens with "Sacrifice this token: Add {C}.""
 import { definitionFor, locateCardInGame, enterAttackingB130C, moveCard } from './effects.js';
 import { cardFitsWords } from './effects-catalog.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';
 
+const isCreatureType = w => CREATURE_TYPES.includes(w);   // a capitalised word is a type only if it is a real subtype
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const norm = text => { const x = String(text || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'"); return x.charAt(0).toUpperCase() + x.slice(1); };
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
@@ -102,6 +104,39 @@ export function wholeB153A(text, compileFn, sourceName = 'This card') {
   if ((m = s.match(/^Target opponent reveals cards from the top of their library until they reveal an? (land|creature|artifact|enchantment) card\. Put that card onto the battlefield (tapped )?under your control and the rest into their graveyard\.?$/i))) {
     return done([{ kind: 'b153A-reveal-steal', playerBind: 'player0', filter: m[1].toLowerCase(), tapped: !!m[2] }], [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'Target opponent' }]);
   }
+
+  // --- Red Death, Shipwrecker: "You add {R}." closing an ability (the older reader knows "Add {R}.")
+  if ((m = s.match(/^(.+\.) You add ((?:\{[WUBRGC]\})+)\.?$/))) {
+    const a = compileFn(`${m[1]} Add ${m[2]}.`, { sourceName });
+    if (!ok(a) || a.effects[a.effects.length - 1].kind !== 'add-mana') return null;
+    return a;
+  }
+
+  // --- The Ring Goes South: reveal until X land cards, X = legendary creatures I control (counted after the Ring tempts me)
+  if ((m = s.match(/^The Ring tempts you\. Then reveal cards from the top of your library until you reveal X (land) cards, where X is the number of legendary creatures you control\. Put those land cards onto the battlefield tapped and the rest on the bottom of your library in a random order\.?$/i))) {
+    const ring = compileFn('The Ring tempts you.', { sourceName });
+    const rv = compileFn('Reveal cards from the top of your library until you reveal two land cards. Put those land cards onto the battlefield tapped and the rest on the bottom of your library in a random order.', { sourceName });
+    if (!ok(ring) || !ok(rv) || ring.effects.length !== 1 || ring.effects[0].kind !== 'ring-tempts' || rv.effects.length !== 1 || rv.effects[0].kind !== 'b128B-reveal-until' || rv.effects[0].count !== 2 || rv.requirements.length) return null;
+    return done([ring.effects[0], { kind: 'b153A-reveal-x-legendary', inner: rv.effects[0] }], ring.requirements);
+  }
+
+  // --- Dino DNA: a token copy of a creature card this artifact exiled, except it is a 6/6 green Dinosaur with trample
+  if ((m = s.match(/^Create a token that'?s a copy of target creature card exiled with (?:this (?:artifact|permanent)|[A-Z][A-Za-z', -]*?), except it'?s an? (\d+)\/(\d+) (white|blue|black|red|green) ([A-Z][a-z]+) creature(?: with (flying|trample|vigilance|haste|lifelink|deathtouch|menace|reach|first strike))?\.?(?: Activate only as a sorcery\.?)?$/i)) && isCreatureType(m[4])) {
+    const color = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[m[3].toLowerCase()];
+    const kw = m[5] ? m[5].replace(/\b[a-z]/g, c => c.toUpperCase()) : null;
+    return done([{ kind: 'copy-of', bind: 'linkedTarget0', amount: 1 }, { kind: 'animate', bind: '__lastMade', power: m[1], toughness: m[2], addTypes: [], subtypes: [m[4]], replaceSubtypes: true, keywords: kw ? [kw] : [], colors: [color], expires: null }],
+      [{ kind: 'linked-target', bind: 'linkedTarget0', filter: 'creature', label: `creature card exiled with ${sourceName}` }]);
+  }
+
+  // --- Jolted Awake: energy, then (if I pay energy equal to its mana value) the chosen card returns
+  if (/^Choose up to one target artifact or creature card in your graveyard\. You get \{E\}\{E\} \(two energy counters\)?\.? ?Then you may pay an amount of \{E\} equal to that card'?s mana value\. If you do, return it from your graveyard to the battlefield\.?$/i.test(s) || /^Choose up to one target artifact or creature card in your graveyard\. You get \{E\}\{E\}\. Then you may pay an amount of \{E\} equal to that card'?s mana value\. If you do, return it from your graveyard to the battlefield\.?$/i.test(s)) {
+    const g = compileFn('Return up to one target artifact or creature card from your graveyard to the battlefield.', { sourceName });
+    const en = compileFn('You get {E}{E}.', { sourceName });
+    const e = g?.effects?.[0];
+    if (!ok(g) || !ok(en) || g.effects.length !== 1 || e.kind !== 'return-from-graveyard' || e.to !== 'battlefield' || g.requirements.length !== 1 || g.requirements[0].kind !== 'graveyard-target' || en.effects.length !== 1 || en.effects[0].kind !== 'player-counter' || en.effects[0].counter !== 'energy') return null;
+    return done([en.effects[0], { kind: 'b153A-pay-energy-return', bind: e.bind, payBind: 'b153Apay' }],
+      [{ ...g.requirements[0], optional: true, label: 'up to one target artifact or creature card in your graveyard' }, { kind: 'yes-no', bind: 'b153Apay', label: "Pay {E} equal to that card's mana value to return it?" }]);
+  }
   return null;
 }
 
@@ -159,6 +194,25 @@ export function applyB153A(game, controllerId, effect, bindings, notes, emit, ap
     if (found) moveCard(game, found.instanceId, 'battlefield', { controllerId, tapped: !!effect.tapped, onEvent: emit });
     notes.push(`${p.displayName} reveals ${rest.length + (found ? 1 : 0)} card${rest.length + (found ? 1 : 0) === 1 ? '' : 's'}${found ? `; ${definitionFor(game, found)?.name || 'a card'} enters under your control${effect.tapped ? ' tapped' : ''}` : ' and has no such card'}, and the rest go to their graveyard.`);
     bindings.lastMoved = found ? [found.instanceId] : [];
+    return true;
+  }
+  if (k === 'b153A-reveal-x-legendary') {
+    const me = (game.players || []).find(p => p.playerId === controllerId);
+    const n = (me?.deck?.battlefield || []).filter(c => (c.controllerId || me.playerId) === controllerId && /\bLegendary\b/.test(definitionFor(game, c)?.typeLine || '') && /\bCreature\b/.test(definitionFor(game, c)?.typeLine || '')).length;
+    notes.push(`X is ${n} (legendary creatures you control).`);
+    if (n > 0) applyFx([{ ...effect.inner, count: n }]);
+    return true;
+  }
+  if (k === 'b153A-pay-energy-return') {
+    const id = bindings[effect.bind], hit = id && locateCardInGame(game, id);
+    const me = (game.players || []).find(p => p.playerId === controllerId);
+    if (!bindings[effect.payBind] || !hit || hit.zone !== 'graveyard' || !me) { notes.push('No card is returned.'); return true; }
+    const d = definitionFor(game, hit.card), mv = Math.max(0, Number(d?.manaValue ?? d?.cmc ?? 0));
+    me.counters = me.counters || {};
+    if (Number(me.counters.energy || 0) < mv) { notes.push(`Not enough energy to pay ${mv}.`); return true; }
+    me.counters.energy = Number(me.counters.energy || 0) - mv;
+    notes.push(`${me.displayName} pays ${mv} energy.`);
+    applyFx([{ kind: 'return-from-graveyard', bind: effect.bind, to: 'battlefield', tapped: false }]);
     return true;
   }
   if (k === 'b153A-attack-returned') {
