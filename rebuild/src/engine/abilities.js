@@ -59,14 +59,20 @@ export function modalSpellSpec(definition) {
     return null;
   const words = { one: 1, two: 2, three: 3, four: 4, five: 5 };
   const oneOrMore = /one or (?:more|both)/i.test(m[1]);   // b157A: "Choose one or both —" (Aid the Fallen)
+  const m = repeat ? text.match(/^Choose\s+(one|two|three|four|five)\.\s*You may choose the same mode more than once\.()\s*([\s\S]+)$/i) : text.match(/^Choose\s+(one or more|one or both|one|two|three|four|five|\d+)\s*(?:[—-]|\.\s*(If (?:you control a commander|you control an artifact and an enchantment|an opponent has eight or more cards in their graveyard) as you cast this spell, you may choose both instead\.))\s*([\s\S]+)$/i);
+  if (!m)
+    return null;
+  const words = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+  const oneOrMore = /one or (?:more|both)/i.test(m[1]);   // b157C: "one or both" is one or more of two modes
   const count = oneOrMore ? 1 : Number(m[1]) || words[m[1].toLowerCase()] || 1;
+  const bothCondB157C = m[2] && !/you control a commander/i.test(m[2]) ? m[2].match(/^If (.+?) as you cast/i)?.[1] || null : null;   // b157C: the condition for "you may choose both instead"
   m[2] = m[3];
   const modes = [...text.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());
   if (!modes.length) {
     const tail = m[2].split(/\s*[;•]\s*/).map(x => x.trim()).filter(Boolean);
     modes.push(...tail);
   }
-  return { count, oneOrMore, repeat, commanderBoth: !!m[2] && !oneOrMore && /choose both/i.test(text), modes, compiledModes: modes.map(mode => compileModeB134C(mode, definition?.name || 'Modal spell')) };
+  return { count, oneOrMore, repeat, commanderBoth: !!m[2] && !oneOrMore && !bothCondB157C && /choose both/i.test(text), ...(bothCondB157C ? { bothCond: bothCondB157C } : {}), modes, compiledModes: modes.map(mode => compileModeB134C(mode, definition?.name || 'Modal spell')) };
 }
 // b134C: a mode with a name before its text ("Attack — Create a 2/2 white Knight creature token.", Battle Menu): read the text after the name when the whole line is not understood.
 function compileModeB134C(mode, name) {

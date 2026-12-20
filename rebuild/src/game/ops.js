@@ -85,7 +85,7 @@ export function effectRunsByItself(text, sourceName = 'Card') {
   if (/Activate (?:this ability )?only (?:if|during|once)/i.test(t) && !activationRules(t)) return false;
   if (specialFromText(t)) return true;
   // A modal ability ("Choose one — • Destroy target artifact. • Proliferate."): the player picks; each mode must run.
-  const modes = /^Choose (?:one|two|three|one or more) —/i.test(t) ? [...t.matchAll(/(?:^|\n|\s)•\s*([^\n•]+)/g)].map(x => x[1].trim()) : [];
+  const modes = /^Choose (?:one|two|three|one or more|one or both) —/i.test(t) ? [...t.matchAll(/(?:^|\n|\s)•\s*([^\n•]+)/g)].map(x => x[1].trim()) : [];
   if (modes.length) return modes.every(x => effectRunsByItself(x, sourceName));
   if (compileFor(t, sourceName).compiled.supported) return true;
   const iff = t.match(/^if (.+?), ((?:you may )?search your library.+)$/i);
@@ -238,7 +238,7 @@ function giftText(t, gift) {
 const cap = s => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
 // b116A: "Reinforce N" (not X) is a hand ability read from the card text by legal.js / transactions.js, so the spell never resolves it.
 export function castText(text, { kicked = false, overload = false, cleave = false, gift = false, bargained = false, surged = false, awaken = 0, altPaid = '' } = {}) {
-  let t = foldDieTablesB118C(String(text || '')).split('\n').filter(line => !/^\s*\([^()]*\)\s*$/.test(line) /* b129A: a line of pure reminder text ("({C} represents colorless mana.)" before "Choose one —") */ && !/^\s*(?:Awaken \d|Gift an? |Splice onto |Dredge \d|Surge|Transmute|Ascend\s*(?:\(|$)|Entwine|Escalate|Replicate|Casualty|Conspire|Bargain|Offspring|Squad|Spree|Kicker|Multikicker|Buyback|Flashback|Escape|Evoke|Dash|Blitz|Overload|Cleave|Foretell|Morph|Megamorph|Disguise|Convoke|Improvise|Emerge|Spectacle|Delve|Affinity for \w+|Undaunted|Cascade|Storm|Prowess|Undying|Persist|Cycling|(?:Basic )?[A-Za-z]+cycling|Retrace|Harmonize|Jump-start|Mayhem(?=\s*\{)|Split second|Rebound|Madness|Miracle|Suspend|Plot|Fuse|Reinforce \d|Prowl(?=\s*\{)|Freerunning(?=\s*\{)|Impending \d)\b/i.test(line)).join('\n');   // b126C: Prowl / Freerunning / Impending lines
+  let t = foldDieTablesB118C(String(text || '')).split('\n').filter(line => !/^\s*\([^()]*\)\s*$/.test(line) /* b129A: a line of pure reminder text ("({C} represents colorless mana.)" before "Choose one —") */ && !/^\s*(?:Awaken \d|Gift an? |Splice onto |Dredge \d|Surge|Transmute|Ascend\s*(?:\(|$)|Entwine|Escalate|Replicate|Casualty|Conspire|Bargain|Offspring|Squad|Spree|Kicker|Multikicker|Buyback|Flashback|Escape|Evoke|Dash|Blitz|Overload|Cleave|Foretell|Morph|Megamorph|Disguise|Convoke|Improvise|Emerge|Spectacle|Delve|Affinity for \w+|Undaunted|Cascade|Storm|Gravestorm|Prowess|Undying|Persist|Cycling|(?:Basic )?[A-Za-z]+cycling|Retrace|Harmonize|Jump-start|Mayhem(?=\s*\{)|Split second|Rebound|Madness|Miracle|Suspend|Plot|Fuse|Reinforce \d|Prowl(?=\s*\{)|Freerunning(?=\s*\{)|Impending \d)\b/i.test(line)).join('\n');   // b126C: Prowl / Freerunning / Impending lines
   t = t.replace(/This spell costs \{\d+\} (?:less|more) to cast[^.]*\.\s*/gi, '');
   t = t.replace(/It also costs \{\d+\} less to cast if you control [^.]*\.\s*/gi, '');   // b140B: Geistlight Snare (casting.js costChanges applies it)
   t = t.replace(/(?:Strive — )?This spell costs (?:\{[^}]+\})+ more to cast for each target beyond the first\.\s*/gi, '');
@@ -518,7 +518,7 @@ function runPlay(game, op, ask) {
     if (support.kind === 'modal' && support.modal) {
       const modal = support.modal, count = modal.repeat ? modal.count : Math.min(modal.count, modal.modes.length);
       // "one or more" (Farewell): any number; "choose both" with a commander (Jeska's Will, Akroma's Will).
-      const both = modal.commanderBoth && controlsACommander(game, player);
+      const both = (modal.commanderBoth && controlsACommander(game, player)) || (!!modal.bothCond && checkCondition(game, player.playerId, modal.bothCond, {}) === true /* b157C: Soul Transfer, See Double */);
       const min = count;
       let max = modal.oneOrMore ? modal.modes.length : both ? Math.min(2, modal.modes.length) : count;
       // Entwine: pay the entwine cost to choose all modes.
@@ -830,6 +830,7 @@ export function queueSpecialTrigger(game, player, card, def, t, stackId = null) 
     sourceName: def?.name || t.label, abilityId: `special-${t.special}`, abilityText: t.text, effectText: t.text, special: t.special, amount: t.amount ?? null,
     spellStackId: stackId, manaValue: Number(def?.manaValue ?? def?.cmc ?? 0), stormCount: t.special === 'storm' ? (t.stormCount ?? Math.max(0, Number(game.spellsCastThisTurn || 1) - 1)) : null,   // b157A: a fixed count (Flamehold Grappler)
    
+    spellStackId: stackId, manaValue: Number(def?.manaValue ?? def?.cmc ?? 0), stormCount: t.special === 'storm' ? (t.gravestorm ? (game.gravestormB157C?.turn === game.turnNumber ? game.gravestormB157C.n : 0) /* b157C */ : Math.max(0, Number(game.spellsCastThisTurn || 1) - 1)) : null,
     modal: null, compiled: { supported: true, effects: [], requirements: [], unsupported: [] }, event: null, createdAt: new Date().toISOString()
   });
 }
