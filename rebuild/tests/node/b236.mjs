@@ -303,4 +303,20 @@ section('Ethereal Valkyrie');
   check('no generic part: cost unchanged', r.modesLater.some(m => m.id === 'foretell' && m.cost === '{G}{G}'), JSON.stringify(r.modesLater));
 }
 
+section('Scholar of the Lost Trove');
+{
+  const txt = 'You may cast target instant, sorcery, or artifact card from your graveyard without paying its mana cost. If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead.';
+  const r0 = comp(txt); const q = r0.requirements[0]?.bind;
+  check('compiles (the plain "cast" wording too)', r0.supported && comp(txt.replace(/^You may c/, 'C')).supported, JSON.stringify(r0));
+  const trial = type => {
+    const t = base(); const g = mk(t, 0, 'graveyard', SC('Target', type));
+    applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null, [q]: [g.instanceId] });
+    return { exileInstead: !!g.exileInsteadOfGraveyard, free: t.game.flow?.freeCast?.instanceId === g.instanceId };
+  };
+  let r = trial('Instant'); check('an instant: free cast, and exiled instead of the graveyard', r.free && r.exileInstead, JSON.stringify(r));
+  r = trial('Sorcery'); check('a sorcery: same', r.free && r.exileInstead, JSON.stringify(r));
+  r = trial('Artifact'); check('an artifact: free cast, but never exiled instead (it is a permanent)', r.free && !r.exileInstead, JSON.stringify(r));
+  { const t = base(); applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null, [q]: [] }); check('no card chosen: nothing is cast', !t.game.flow?.freeCast); }
+}
+
 done();

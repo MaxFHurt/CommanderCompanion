@@ -136,6 +136,14 @@ export function wholeB155A(text, compileFn, sourceName = 'This card') {
     return done([d.effects[0], { kind: 'b155A-foretell-hand', bind: 'b155Afor', reduce: 2 }], [{ kind: 'hand-card', bind: 'b155Afor', filter: '', plusDraw: 1, label: 'a card to exile face down (it becomes foretold)' }]);
   }
 
+  // --- Scholar of the Lost Trove: free cast from the graveyard; only an instant or sorcery is exiled instead of going to the graveyard (an artifact stays a permanent)
+  if (/^(?:You may )?cast target instant, sorcery, or artifact card from your graveyard without paying its mana cost\. If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead\.?$/i.test(s)) {
+    const a = compileFn('You may cast target instant, sorcery, or artifact card from your graveyard without paying its mana cost.', { sourceName });
+    const e = a?.effects?.[0];
+    if (!ok(a) || a.effects.length !== 1 || e.kind !== 'cast-from-graveyard' || !e.free || e.exileInstead || a.requirements.length !== 1 || a.requirements[0].kind !== 'graveyard-multi' || a.requirements[0].bind !== e.bind) return null;
+    return done([{ kind: 'b155A-cast-gy-exile-spells', inner: e }], a.requirements);
+  }
+
   // --- Squee's Revenge
   if (/^Choose a number\. Flip a coin that many times or until you lose a flip, whichever comes first\. If you win all the flips, draw two cards for each flip\.?$/i.test(s)) {
     return done([{ kind: 'b155A-flip-draw', bind: 'b155Anum' }], [{ kind: 'number', bind: 'b155Anum', min: 0, max: 20, label: 'Choose a number (coin flips)' }]);
@@ -303,6 +311,13 @@ export function applyB155A(game, controllerId, effect, bindings, notes, emit, ap
     card.foretellCost = reduced;
     me.deck.exile.push(card);
     notes.push(`${me.displayName} exiles a card from their hand face down; it becomes foretold (foretell cost ${reduced || '{0}'}).`);
+    return true;
+  }
+  if (k === 'b155A-cast-gy-exile-spells') {
+    const id = [].concat(bindings[effect.inner.bind] || [])[0];
+    const hit = id && locateCardInGame(game, id);
+    const isSpell = hit && hit.zone === 'graveyard' && /\b(?:Instant|Sorcery)\b/.test(typeOf(game, hit.card));
+    applyFx([isSpell ? { ...effect.inner, exileInstead: true } : effect.inner]);
     return true;
   }
   if (k === 'b155A-become-artifact') {
