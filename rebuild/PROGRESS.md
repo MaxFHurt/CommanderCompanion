@@ -7,8 +7,8 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 
 ## Version 1.0.14 live (21 Dec, build 1.0.0-rebuild.143, Deck Builder 245)
 
-Card batches 42-45 (claude/project-thread-049nky e46a6a7, **27,470 automatic**) on 1.0.13, midnight ET release. Tests (cloud): node
-suites all pass (b227-b238 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34 (as since 1.0.2), devices_ui 704/704,
+Card batches 42-46 (claude/project-thread-049nky 502d178, **27,508 automatic**) on 1.0.13, midnight ET release. Tests (cloud): node
+suites all pass (b227-b241 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34 (as since 1.0.2), devices_ui 704/704,
 gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring. tests/devices_ui.py now keeps at most 6 route.fetch calls in flight: with
 ~250 module files per page, the burst overflowed http.server's listen backlog and a page load (iPad pass) stalled past the goto timeout.
 Full run with batch 45 (Deck Builder part included): UI 167/1 (UI-B103-01, passes alone), semantics 61/2 as before; mechanics was
@@ -25,6 +25,16 @@ gate 7/0; generated decks 24/24 healthy with Sol Ring.
 Card batches 19-24 (claude/project-thread-049nky 0c98987, **26,421 automatic**, picked by popularity) on 1.0.11, midnight ET
 release. Tests (cloud): node suites all pass (b158-b175 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34
 (as since 1.0.2), devices_ui 704/704, gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring.
+
+## Card rules long tail, Phase 14 batch 46 (20 Dec, branch claude/project-thread-049nky, not live)
+
+Popularity batch 28 (second pass), three agents (src/engine/effects-b156A/B/C.js, tests b239-b241). Whole catalog: **27,470 → 27,508
+automatic** (38 newly automatic, every one's compiled effects read; none sent back). New: Aegis Angel, Kyodai Soul of Kamigawa, Vexing
+Devil, Longhorn Firebeast, Luminate Primordial, Wasitora Nekoru Queen, Niv-Mizzet Guildpact, Nahiri Heir of the Ancients, Jhoira
+Weatherlight Corsair, Shiko Paragon of the Way, Mana Breach, Nacatl War-Pride, Pyxis of Pandemonium, Jinxed Choker, Sentry Bot, Druidic
+Satchel, Goldwardens' Gambit and more. Older reading fixed: "create a token that's a copy of another target attacking creature and that's
+tapped and attacking" (Flamerush Rider) made a plain, untapped copy. River Song stays by hand ("draw from the bottom" is not applied).
+Tests: b118 167/167.
 
 ## Card rules long tail, Phase 14 batch 45 (20 Dec, branch claude/project-thread-049nky, not live)
 
@@ -775,7 +785,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 27,470 of 32,309 (about 85%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 45, live in 1.0.14). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 27,508 of 32,309 (about 85%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 46, live in 1.0.14). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

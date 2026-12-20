@@ -576,4 +576,10 @@ section('batch 38 review: names after "named" keep their letters');
   check('one-card dig with a limit it cannot read stays by hand', !n.supported, JSON.stringify(n.effects));
 }
 
+{
+  // batch 46 review: "copy of another target attacking creature and that's tapped and attacking" (Flamerush Rider) made a plain copy
+  const r = comp("Create a token that's a copy of another target attacking creature and that's tapped and attacking. Exile the token at end of combat.");
+  check('copy "and that\'s tapped and attacking": tapped, attacking, clean target scope', r.supported && r.effects[0]?.tapped === true && r.effects[1]?.kind === 'b150B-attack-last' && r.requirements[0]?.scope === 'target attacking creature', JSON.stringify(r));
+}
+
 done();
