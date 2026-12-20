@@ -1,0 +1,151 @@
+// Phase 15 batch 45 (agent A): Tainted Indulgence, Dream Cache, Fishing Gear, Fisher's Talent, Squee's Revenge, Azog, Sin.   node tests/node/b236.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(11);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `z${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b236-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const go = (t, text, bindings = {}, who = 0) => { const r = comp(text); applyEffects(t.game, t.P(who).playerId, r.effects, { sourceId: null, ...bindings }); return r; };
+const top = (t, i, cards) => { const lib = t.P(i).deck.remainingLibrary; for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } };
+const hand = (t, i = 0) => t.P(i).deck.hand.length;
+const bf = (t, i = 0) => t.P(i).deck.battlefield;
+const names = arr => arr.map(c => t0defName(c));
+const t0defName = c => c.name || c.definitionId;
+
+section('Tainted Indulgence');
+{
+  const txt = 'Draw two cards. Then discard a card unless there are five or more mana values among cards in your graveyard.';
+  check('compiles', comp(txt).supported, JSON.stringify(comp(txt)));
+  const t = base(); top(t, 0, [SC('A', 'Instant'), SC('B', 'Instant')]);
+  for (const n of [0, 1, 2, 3]) mk(t, 0, 'graveyard', SC('G' + n, 'Creature', '', { cmc: n }));
+  const r = comp(txt); const h0 = hand(t);
+  const pick = t.P(0).deck.remainingLibrary[0].instanceId;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: [pick] });
+  check('4 mana values: draws two and discards one', hand(t) === h0 + 1 && t.P(0).deck.graveyard.length === 5, `${h0} -> ${hand(t)} gy ${t.P(0).deck.graveyard.length}`);
+  const t2 = base(); top(t2, 0, [SC('A', 'Instant'), SC('B', 'Instant')]);
+  for (const n of [0, 1, 2, 3, 4]) mk(t2, 0, 'graveyard', SC('G' + n, 'Creature', '', { cmc: n }));
+  const r2 = comp(txt); const h2 = hand(t2);
+  applyEffects(t2.game, t2.P(0).playerId, r2.effects, { sourceId: null, [r2.requirements[0].bind]: [] });
+  check('5 mana values: draws two, keeps both', hand(t2) === h2 + 2 && t2.P(0).deck.graveyard.length === 5, `${h2} -> ${hand(t2)}`);
+  const t3 = base(); top(t3, 0, [SC('A', 'Instant'), SC('B', 'Instant')]);
+  for (const n of [0, 0, 0, 0, 0, 1]) mk(t3, 0, 'graveyard', SC('G' + n, 'Creature', '', { cmc: n }));
+  const r3 = comp(txt); const h3 = hand(t3);
+  applyEffects(t3.game, t3.P(0).playerId, r3.effects, { sourceId: null, [r3.requirements[0].bind]: [t3.P(0).deck.remainingLibrary[0].instanceId] });
+  check('6 cards but only 2 different values: discards', hand(t3) === h3 + 1, `${h3} -> ${hand(t3)}`);
+}
+
+section('Dream Cache');
+{
+  const txt = 'Draw three cards, then put two cards from your hand both on top of your library or both on the bottom of your library.';
+  const r0 = comp(txt);
+  check('compiles with a pick and a top/bottom question', r0.supported && r0.requirements.length === 2, JSON.stringify(r0.requirements));
+  for (const topWanted of [true, false]) {
+    const t = base(); top(t, 0, [SC('A', 'Instant'), SC('B', 'Instant'), SC('C', 'Instant')]);
+    const r = comp(txt); const h0 = hand(t); const libN = t.P(0).deck.remainingLibrary.length;
+    const hid = t.P(0).deck.remainingLibrary.slice(0, 2).map(c => c.instanceId);
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: { top: hid }, [r.requirements[1].bind]: topWanted });
+    const lib = t.P(0).deck.remainingLibrary;
+    check(`${topWanted ? 'top' : 'bottom'}: hand is +1, library is -1`, hand(t) === h0 + 1 && lib.length === libN - 3 + 2, `${h0} -> ${hand(t)}, lib ${libN} -> ${lib.length}`);
+    const at = topWanted ? lib.slice(0, 2) : lib.slice(-2);
+    check(`${topWanted ? 'top' : 'bottom'}: the two chosen cards are there`, hid.every(id => at.some(c => c.instanceId === id)));
+  }
+}
+
+section("Fishing Gear");
+{
+  const txt = "Exile the top card of that player's library. If it's a permanent card, you may put it onto the battlefield under your control. If you don't, create a 1/1 blue Fish creature token.";
+  const r0 = comp(txt);
+  check('compiles', r0.supported && r0.requirements.length === 1, JSON.stringify(r0));
+  const q = r0.requirements[0].bind;
+  const fish = t => bf(t).filter(c => /Fish/.test(t.game.cardDefinitions[c.definitionId]?.name || c.name || '') || c.tokenName === 'Fish').length;
+  { const t = base(); top(t, 1, [SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })]); const n0 = bf(t).length;
+    applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null, eventPlayer: t.P(1).playerId, [q]: true });
+    check('permanent, accepted: it enters under my control, no Fish', bf(t).length === n0 + 1 && bf(t).some(c => /Bear/.test(t.game.cardDefinitions[c.definitionId]?.name || '')) && t.P(1).deck.exile.length === 0, `${n0} -> ${bf(t).length}`); }
+  { const t = base(); top(t, 1, [SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })]); const n0 = bf(t).length;
+    applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null, eventPlayer: t.P(1).playerId, [q]: false });
+    check('permanent, declined: a Fish and the card stays exiled', bf(t).length === n0 + 1 && !bf(t).some(c => /Bear/.test(t.game.cardDefinitions[c.definitionId]?.name || '')) && t.P(1).deck.exile.length === 1, `${n0} -> ${bf(t).length}`); }
+  { const t = base(); top(t, 1, [SC('Bolt', 'Instant')]); const n0 = bf(t).length;
+    applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null, eventPlayer: t.P(1).playerId, [q]: true });
+    check('instant: never enters, a Fish', bf(t).length === n0 + 1 && t.P(1).deck.exile.length === 1 && !bf(t).some(c => /Bolt/.test(t.game.cardDefinitions[c.definitionId]?.name || '')), `${n0} -> ${bf(t).length}`); }
+}
+
+section("Fisher's Talent");
+{
+  const txt = "Look at the top card of your library. You may reveal it if it's a land card. Create a 1/1 blue Fish creature token if you revealed it this way. Then draw a card.";
+  const r0 = comp(txt); const q = r0.requirements[0]?.bind;
+  check('compiles', r0.supported && r0.requirements.length === 1, JSON.stringify(r0));
+  for (const [label, card, yes, fish] of [['land, revealed', SC('Isle', 'Land'), true, 1], ['land, not revealed', SC('Isle', 'Land'), false, 0], ['nonland, "yes" does nothing', SC('Bear', 'Creature — Bear'), true, 0]]) {
+    const t = base(); top(t, 0, [card]); const n0 = bf(t).length, h0 = hand(t);
+    applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null, [q]: yes });
+    check(`${label}: ${fish} Fish, then a draw`, bf(t).length === n0 + fish && hand(t) === h0 + 1, `bf ${n0} -> ${bf(t).length}, hand ${h0} -> ${hand(t)}`);
+  }
+}
+
+section("Squee's Revenge");
+{
+  const txt = "Choose a number. Flip a coin that many times or until you lose a flip, whichever comes first. If you win all the flips, draw two cards for each flip.";
+  const r0 = comp(txt); const q = r0.requirements[0]?.bind;
+  check('compiles', r0.supported && r0.requirements[0]?.kind === 'number', JSON.stringify(r0));
+  let drew = new Set(), all = 0;
+  for (let i = 0; i < 40; i++) {
+    const t = base(); const h0 = hand(t);
+    applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null, [q]: 3 });
+    drew.add(hand(t) - h0); all++;
+  }
+  check('with 3 flips you draw 0 or 6 cards, never anything else', [...drew].every(n => n === 0 || n === 6) && drew.size >= 1, [...drew].join(','));
+  { const t = base(); const h0 = hand(t); applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null, [q]: 0 }); check('0 flips: no cards', hand(t) === h0); }
+  let sixes = 0;
+  for (let i = 0; i < 60; i++) { const t = base(); const h0 = hand(t); applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null, [q]: 1 }); const d = hand(t) - h0; if (d !== 0 && d !== 2) sixes = -999; else if (d === 2) sixes++; }
+  check('1 flip: 0 or 2 cards, both happen', sixes > 0, String(sixes));
+}
+
+section("Azog, Moria's Ruin");
+{
+  const txt = "Destroy up to one other target creature. Its controller amasses Goblins X, where X is that creature's power. If you controlled that creature, draw a card.";
+  const r0 = comp(txt); const q = r0.requirements[0]?.bind;
+  check('compiles', r0.supported && r0.requirements.length === 1, JSON.stringify(r0));
+  const army = (t, i) => bf(t, i).filter(c => /\bArmy\b/.test(t.game.cardDefinitions[c.definitionId]?.typeLine || c.typeLine || ''));
+  const counters = c => Number(c.counters?.['+1/+1'] || 0);
+  { const t = base(); const v = mk(t, 1, 'battlefield', SC('Ogre', 'Creature — Ogre', '', { p: 3, t: 3 })); const h0 = hand(t);
+    applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null, [q]: v.instanceId });
+    check('opponent creature: destroyed, opponent amasses 3, I do not draw', !bf(t, 1).includes(v) && army(t, 1).length === 1 && counters(army(t, 1)[0]) === 3 && army(t, 0).length === 0 && hand(t) === h0, `army ${army(t, 1).length} counters ${army(t, 1)[0] ? counters(army(t, 1)[0]) : '-'} hand ${h0} -> ${hand(t)}`); }
+  { const t = base(); const v = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Elf', '', { p: 2, t: 2 })); const h0 = hand(t);
+    applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null, [q]: v.instanceId });
+    check('my own creature: I amass 2 and draw', army(t, 0).length === 1 && counters(army(t, 0)[0]) === 2 && hand(t) === h0 + 1, `army ${army(t, 0).length} hand ${h0} -> ${hand(t)}`); }
+  { const t = base(); const h0 = hand(t); applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null });
+    check('no target chosen: nothing happens', army(t, 0).length === 0 && army(t, 1).length === 0 && hand(t) === h0); }
+}
+
+section("Sin, Spira's Punishment");
+{
+  const txt = "Exile a permanent card from your graveyard at random, then create a tapped token that's a copy of that card. If the exiled card is a land card, repeat this process.";
+  const r0 = comp(txt);
+  check('compiles', r0.supported, JSON.stringify(r0));
+  { const t = base(); mk(t, 0, 'graveyard', SC('Bolt', 'Instant')); const n0 = bf(t).length;
+    applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null });
+    check('only an instant in the graveyard: nothing happens', bf(t).length === n0 && t.P(0).deck.graveyard.length === 1); }
+  { const t = base(); mk(t, 0, 'graveyard', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 0, 'graveyard', SC('Bolt', 'Instant')); const n0 = bf(t).length;
+    applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null });
+    const tok = bf(t)[bf(t).length - 1];
+    check('a creature: exiled, a tapped token copy, no repeat', bf(t).length === n0 + 1 && !!tok.tapped && t.P(0).deck.exile.length === 1 && t.P(0).deck.graveyard.length === 1, `${n0} -> ${bf(t).length} tapped ${tok?.tapped}`); }
+  { const t = base(); mk(t, 0, 'graveyard', SC('Isle', 'Land')); mk(t, 0, 'graveyard', SC('Hill', 'Land')); mk(t, 0, 'graveyard', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 0, 'graveyard', SC('Rock', 'Artifact')); const n0 = bf(t).length;
+    applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: null });
+    const exiled = t.P(0).deck.exile.length;
+    check('repeats on a land and stops at a nonland: copies = exiled cards', exiled >= 1 && bf(t).length === n0 + exiled && t.P(0).deck.graveyard.length === 4 - exiled, `exiled ${exiled}, bf ${n0} -> ${bf(t).length}`); }
+}
+
+done();

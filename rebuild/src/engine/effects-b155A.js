@@ -1,0 +1,183 @@
+// Phase 15 batch 45 (agent A, second pass): by-hand cards from the popularity list. All code here; effects.js has only hook lines.
+//  - Tainted Indulgence: "Draw two cards. Then discard a card unless there are five or more mana values among cards in your graveyard."
+//  - Dream Cache: "Draw three cards, then put two cards from your hand both on top of your library or both on the bottom of your library."
+//  - Fishing Gear: "Exile the top card of that player's library. If it's a permanent card, you may put it onto the battlefield under your control. If you don't, create a 1/1 blue Fish creature token."
+//  - Fisher's Talent: "Look at the top card of your library. You may reveal it if it's a land card. Create a 1/1 blue Fish creature token if you revealed it this way. Then draw a card."
+//  - Squee's Revenge: "Choose a number. Flip a coin that many times or until you lose a flip, whichever comes first. If you win all the flips, draw two cards for each flip."
+//  - Azog, Moria's Ruin: "Destroy up to one other target creature. Its controller amasses Goblins X, where X is that creature's power. If you controlled that creature, draw a card."
+//  - Sin, Spira's Punishment: "Exile a permanent card from your graveyard at random, then create a tapped token that's a copy of that card. If the exiled card is a land card, repeat this process."
+import { definitionFor, locateCardInGame, moveCard, applyEffects } from './effects.js';
+import { effectivePower } from './combat.js';
+
+const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
+const norm = text => { const x = String(text || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'"); return x.charAt(0).toUpperCase() + x.slice(1); };
+const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
+const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const typeOf = (game, c) => String(definitionFor(game, c)?.typeLine || '').split('—')[0];
+const isPermanentCard = (game, c) => !/\b(?:Instant|Sorcery)\b/.test(typeOf(game, c));
+const playerOf = (game, id) => (game.players || []).find(p => p.playerId === id);
+
+/** Whole-text reader: returns a compiled result or null. */
+export function wholeB155A(text, compileFn, sourceName = 'This card') {
+  const s = norm(text);
+  let m;
+  if (!compileFn || !s) return null;
+
+  // --- Tainted Indulgence: the discard happens only while the graveyard has fewer than N different mana values
+  if ((m = s.match(/^(Draw (?:a|one|two|three) cards?)\.? Then discard a card unless there are (one|two|three|four|five|six|seven|eight|nine|ten) or more mana values among cards in your graveyard\.?$/i))) {
+    const a = compileFn(`${m[1]}, then discard a card.`, { sourceName });
+    if (!ok(a) || a.effects.length !== 2 || a.effects[0].kind !== 'draw' || a.effects[1].kind !== 'discard' || a.requirements.length !== 1 || a.requirements[0].kind !== 'discard-cards') return null;
+    return done([a.effects[0], { kind: 'condition', test: 'b155A-gy-mv-lt', n: NUM[m[2].toLowerCase()], skip: 1 }, a.effects[1]], a.requirements);
+  }
+
+  // --- Dream Cache: pick two cards (the Brainstorm question), then ask top or bottom
+  if ((m = s.match(/^Draw (a|one|two|three|four) cards?, then put two cards from your hand both on top of your library or both on the bottom of your library\.?$/i))) {
+    const a = compileFn(`Draw ${m[1]} cards, then put two cards from your hand on top of your library in any order.`, { sourceName });
+    if (!ok(a) || a.effects.length !== 2 || a.effects[0].kind !== 'draw' || a.effects[1].kind !== 'hand-to-top' || a.requirements.length !== 1 || a.requirements[0].kind !== 'brainstorm' || a.requirements[0].put !== 2) return null;
+    return done([a.effects[0], { kind: 'b155A-hand-to-library', bind: a.effects[1].bind, topBind: 'b155Atop' }],
+      [a.requirements[0], { kind: 'yes-no', bind: 'b155Atop', label: 'Put both cards on top of your library? (No: both on the bottom)' }]);
+  }
+
+  // --- Fishing Gear: exile the damaged player's top card; a permanent may come to me, otherwise (or if I decline) a Fish
+  if ((m = s.match(/^Exile the top card of that player's library\. If it's a permanent card, you may put it onto the battlefield under your control\. If you don't, (create a 1\/1 blue Fish creature token)\.?$/i))) {
+    const t = compileFn(`${m[1][0].toUpperCase()}${m[1].slice(1)}.`, { sourceName });
+    if (!ok(t) || t.effects.length !== 1 || t.effects[0].kind !== 'create-token' || t.requirements.length) return null;
+    return done([{ kind: 'b155A-exile-top-steal', bind: 'b155Aput', token: t.effects[0] }],
+      [{ kind: 'yes-no', bind: 'b155Aput', label: "If it's a permanent card, put it onto the battlefield under your control? (If not, you get a Fish.)" }]);
+  }
+
+  // --- Fisher's Talent: look at my top card; reveal a land for a token; then draw
+  if ((m = s.match(/^Look at the top card of your library\. You may reveal it if it's a land card\. (Create a 1\/1 blue Fish creature token) if you revealed it this way\. Then draw a card\.?$/i))) {
+    const t = compileFn(`${m[1]}.`, { sourceName });
+    const d = compileFn('Draw a card.', { sourceName });
+    if (!ok(t) || !ok(d) || t.effects.length !== 1 || t.effects[0].kind !== 'create-token' || t.requirements.length || d.effects.length !== 1 || d.effects[0].kind !== 'draw') return null;
+    return done([{ kind: 'b155A-reveal-land-token', bind: 'b155Arev', token: t.effects[0] }, d.effects[0]],
+      [{ kind: 'yes-no', bind: 'b155Arev', label: "Reveal the top card of your library if it's a land card? (You get a Fish if you do.)" }]);
+  }
+
+  // --- Squee's Revenge
+  if (/^Choose a number\. Flip a coin that many times or until you lose a flip, whichever comes first\. If you win all the flips, draw two cards for each flip\.?$/i.test(s)) {
+    return done([{ kind: 'b155A-flip-draw', bind: 'b155Anum' }], [{ kind: 'number', bind: 'b155Anum', min: 0, max: 20, label: 'Choose a number (coin flips)' }]);
+  }
+
+  // --- Azog, Moria's Ruin: what the creature was (power, controller) is read before it is destroyed
+  if ((m = s.match(/^Destroy up to one other target creature\. Its controller amasses Goblins X, where X is that creature'?s power\. If you controlled that creature, draw a card\.?$/i))) {
+    const a = compileFn('Destroy up to one other target creature.', { sourceName });
+    const d = compileFn('Draw a card.', { sourceName });
+    const e = a?.effects?.[0];
+    if (!ok(a) || !ok(d) || a.effects.length !== 1 || e.kind !== 'destroy' || !e.bind || a.requirements.length !== 1 || a.requirements[0].bind !== e.bind || d.effects.length !== 1 || d.effects[0].kind !== 'draw') return null;
+    return done([{ kind: 'b155A-snap', bind: e.bind, as: '__b155Asnap' }, e, { kind: 'b155A-amass-snap', as: '__b155Asnap', type: 'Goblins' }, { kind: 'condition', test: 'b155A-snap-mine', as: '__b155Asnap', skip: 1 }, d.effects[0]], a.requirements);
+  }
+
+  // --- Sin, Spira's Punishment
+  if (/^Exile a permanent card from your graveyard at random, then create a tapped token that'?s a copy of that card\. If the exiled card is a land card, repeat this process\.?$/i.test(s)) {
+    return done([{ kind: 'b155A-sin' }]);
+  }
+  return null;
+}
+
+/** Conditions. Returns true/false, or undefined when the test is not ours. */
+export function conditionHoldsB155A(game, controllerId, effect, bindings) {
+  if (effect.test === 'b155A-gy-mv-lt') {
+    const me = playerOf(game, controllerId);
+    const mvs = new Set((me?.deck?.graveyard || []).map(c => Math.max(0, Number(definitionFor(game, c)?.manaValue ?? definitionFor(game, c)?.cmc ?? 0))));
+    return mvs.size < effect.n;   // true: fewer than N different mana values, so the discard happens
+  }
+  if (effect.test === 'b155A-snap-mine') return !!bindings[effect.as] && bindings[effect.as].controllerId === controllerId;
+  return undefined;
+}
+
+/** Effects. Returns true when handled. */
+export function applyB155A(game, controllerId, effect, bindings, notes, emit, applyFx) {
+  const k = effect.kind;
+  if (typeof k !== 'string' || !k.startsWith('b155A-')) return false;
+  const me = playerOf(game, controllerId);
+  if (k === 'b155A-hand-to-library') {
+    const ids = [...(bindings[effect.bind]?.top || [])];
+    const onTop = !!bindings[effect.topBind];
+    let n = 0;
+    if (onTop) {
+      for (const id of ids.slice().reverse()) {
+        const i = me.deck.hand.findIndex(c => c.instanceId === id);
+        if (i < 0) continue;
+        const [card] = me.deck.hand.splice(i, 1);
+        card.zone = 'library';
+        me.deck.remainingLibrary.unshift(card);
+        n++;
+      }
+    } else {
+      for (const id of ids) {
+        if (!me.deck.hand.some(c => c.instanceId === id)) continue;
+        moveCard(game, id, 'library', { position: 'bottom', onEvent: emit });
+        n++;
+      }
+    }
+    notes.push(`${me.displayName} puts ${n} card${n === 1 ? '' : 's'} from their hand on the ${onTop ? 'top' : 'bottom'} of their library.`);
+    return true;
+  }
+  if (k === 'b155A-exile-top-steal') {
+    const p = playerOf(game, bindings.eventPlayer);
+    const card = p && !p.eliminated ? (p.deck?.remainingLibrary || [])[0] : null;
+    let took = false;
+    if (card) {
+      const id = card.instanceId, perm = isPermanentCard(game, card);
+      moveCard(game, id, 'exile', { onEvent: emit });
+      notes.push(`${definitionFor(game, card)?.name || 'A card'} is exiled from the top of ${p.displayName}'s library.`);
+      if (perm && bindings[effect.bind]) {
+        moveCard(game, id, 'battlefield', { controllerId, onEvent: emit });
+        took = true;
+        notes.push(`${me.displayName} puts it onto the battlefield under their control.`);
+      }
+    } else notes.push('There is no card to exile.');
+    if (!took) applyFx([effect.token]);
+    return true;
+  }
+  if (k === 'b155A-reveal-land-token') {
+    const card = (me?.deck?.remainingLibrary || [])[0];
+    const land = card && /\bLand\b/.test(typeOf(game, card));
+    if (land && bindings[effect.bind]) { notes.push(`${me.displayName} reveals ${definitionFor(game, card)?.name || 'a land card'}.`); applyFx([effect.token]); }
+    else notes.push(card ? 'The top card is not revealed.' : 'There is no top card.');
+    return true;
+  }
+  if (k === 'b155A-flip-draw') {
+    const n = Math.max(0, Math.floor(Number(bindings[effect.bind]) || 0));
+    let flips = 0, lost = false;
+    while (flips < n && !lost) {
+      const won = Math.random() < 0.5;
+      flips++;
+      bindings.coinWon = won;
+      emit({ type: 'coin-flipped', playerId: controllerId, controllerId, won });
+      if (!won) lost = true;
+    }
+    notes.push(`${me.displayName} chose ${n} and flipped ${flips} coin${flips === 1 ? '' : 's'}${lost ? ' and lost a flip' : ''}.`);
+    if (!lost && n > 0) applyFx([{ kind: 'draw', scope: 'you', amount: 2 * n }]);
+    return true;
+  }
+  if (k === 'b155A-snap') {
+    const id = [].concat(bindings[effect.bind] || [])[0];
+    const hit = typeof id === 'string' && locateCardInGame(game, id);
+    bindings[effect.as] = hit && hit.zone === 'battlefield' ? { power: Math.max(0, Number(effectivePower(hit.card, definitionFor(game, hit.card), game)) || 0), controllerId: hit.card.controllerId || hit.player.playerId } : null;
+    return true;
+  }
+  if (k === 'b155A-amass-snap') {
+    const snap = bindings[effect.as];
+    if (!snap) { notes.push('No creature was chosen.'); return true; }
+    applyEffects(game, snap.controllerId, [{ kind: 'amass', type: effect.type, amount: snap.power }], {});
+    return true;
+  }
+  if (k === 'b155A-sin') {
+    for (let guard = 0; guard < 60 && me; guard++) {
+      const pool = (me.deck.graveyard || []).filter(c => isPermanentCard(game, c));
+      if (!pool.length) { notes.push('There is no permanent card in the graveyard.'); break; }
+      const card = pool[Math.floor(Math.random() * pool.length)];
+      const land = /\bLand\b/.test(typeOf(game, card));
+      moveCard(game, card.instanceId, 'exile', { onEvent: emit });
+      notes.push(`${definitionFor(game, card)?.name || 'A card'} is exiled from the graveyard at random.`);
+      bindings.__b155Asin = card.instanceId;
+      applyFx([{ kind: 'copy-of', bind: '__b155Asin', amount: 1, tapped: true }]);
+      if (!land) break;
+    }
+    return true;
+  }
+  return false;
+}
