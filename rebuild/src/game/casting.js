@@ -147,6 +147,10 @@ export function costChanges(game, player, def, card) {
       if (zone === 'command' && !eminence) continue;
       let r;
       if (/^\s*Max speed\s*[—-]/i.test(line)) { if (Number(p.speed || 0) < 4) continue; line = line.replace(/^\s*Max speed\s*[—-]\s*/i, ''); }   // b122C: "Max speed — Spells you cast cost {1} less to cast." (Racers' Scoreboard) only at max speed
+      if ((r = line.match(/^\s*Spells you cast but don'?t own cost \{(\d+)\} less to cast\.?\s*$/i))) {   // b154B: Gonti, Canny Acquisitor
+        if (p.playerId === player.playerId && card && card.ownerId && card.ownerId !== player.playerId) { delta -= Number(r[1]); notes.push(`${defOf(game, c)?.name}: ${r[1]} less (not yours)`); }
+        continue;
+      }
       if ((r = line.match(/(other )?([^.,]*?)spells you cast cost \{(\d+)\} less to cast/i)) && p.playerId === player.playerId) {
         if (r[1] && card && c.definitionId === card.definitionId) continue;
         if (spellMatches(def, r[2].replace(/^.*\b(?:other)\s+/i, ''))) { delta -= Number(r[3]); notes.push(`${defOf(game, c)?.name}: ${r[3]} less`); }

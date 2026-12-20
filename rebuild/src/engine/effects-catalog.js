@@ -924,6 +924,9 @@ export function cardFitsWords(def, words) {
   const t = String(def?.typeLine || '').toLowerCase();
   const mv = Number(def?.manaValue ?? def?.cmc ?? 0);
   // "Kraken, Leviathan, Octopus, or Serpent creature" (Kenessos): a list joined by ", or" shares the words after its last item.
+  // b154B: "instant or sorcery with mana value 4 or less" (Diviner of Mist): the limit belongs to BOTH words (it was only on "sorcery").
+  { const lim = w.match(/^([a-z-]+(?:(?:, | or |, or )[a-z-]+(?: [a-z-]+)?)+) (with (?:mana value (?:less than )?\d+(?: or (?:less|greater))?|(?:power|toughness) \d+ or (?:less|greater)))$/);
+    if (lim && !/\b(?:with|an?)\b/.test(lim[1])) return lim[1].split(/, or | or |, /).filter(Boolean).some(x => cardFitsWords(def, `${x} ${lim[2]}`)); }
   const list = w.match(/^((?:[a-z-]+, )+)(?:or|and\/or) ([a-z-]+)((?: [a-z-]+)*)$/);
   if (list) return [...list[1].split(', ').filter(Boolean), list[2]].some(x => cardFitsWords(def, `${x}${list[3]}`));
   return w.replace(/(\d+) or (less|greater|more|fewer)/g, '$1 or_$2').split(/\s+or\s+|,\s*or\s+|\s*\/\s*/).some(alt => {
