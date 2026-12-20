@@ -1,6 +1,7 @@
 // Phase 14 batch 18 (agent B): readers for single wordings the long-tail audit still left by hand. Effect kinds are named b128B-….
 import { definitionFor, locateCardInGame, applyEffects, moveCard } from './effects.js';
 import { cardHasKeyword } from './combat.js';
+import { playersCantDraw } from './replacements.js';   // b155C
 
 const reqCount = parts => parts.reduce((n, p) => n + (p.requirements || []).length, 0);
 const plain = (effects, requirements = []) => ({ effects, requirements, unsupported: [] });
@@ -180,6 +181,7 @@ export function applyB128B(game, controllerId, effect, bindings, notes, emit, fx
   const player = game.players.find(p => p.playerId === controllerId);
   switch (effect.kind) {
     case 'b128B-draw-reveal-discard': {
+      if (playersCantDraw(game)) { notes.push(`${player?.displayName || 'The player'} can't draw cards.`); return true; }   // b155C
       const card = player?.deck.remainingLibrary.shift();
       if (!card) { player.counters = player.counters || {}; player.counters.failedDraws = Number(player.counters.failedDraws || 0) + 1; emit({ type: 'failed-draw', playerId: controllerId }); return true; }
       card.zone = 'hand'; card.drawnTurn = game.turnNumber; player.deck.hand.push(card);

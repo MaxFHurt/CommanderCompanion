@@ -1503,7 +1503,7 @@ function runResolve(game, op, ask) {
       const rows = searcher.deck.remainingLibrary.filter(c => !taken.has(c.instanceId) && fits(defOf(game, c)?.typeLine || ''))
         .map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Land', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }));
       const pick = ask(theirSearch.each ? `their-search:${searcher.playerId}` : theirSearch.eachExiled ? `their-search:${searcher.playerId}:${nth++}` : 'their-search', () => ({ playerId: searcher.playerId, cancellable: false, private: true, kind: 'choose-many', source: name, title: `${name} — search your library`,
-        prompt: theirSearch.toTop ? (rows.length ? 'Choose a card. Your library is shuffled and that card is put on top.' : 'Your library is empty.') : rows.length ? `${theirSearch.optional === false ? 'Put' : 'You may put'} a basic land card onto the battlefield${theirSearch.tapped ? ' tapped' : ''}. Your library is shuffled after.` : 'Your library has no basic land card. It is shuffled.', options: rows, min: theirSearch.optional === false ? Math.min(1, rows.length) : 0, max: Math.min(1, rows.length), searchable: true }))[0] || null;
+        prompt: theirSearch.toHand ? (rows.length ? 'Choose a card to put into your hand (or none). Your library is shuffled after.' : 'Your library is empty.') /* b155C: Maralen / Mornsong Aria */ : theirSearch.toTop ? (rows.length ? 'Choose a card. Your library is shuffled and that card is put on top.' : 'Your library is empty.') : rows.length ? `${theirSearch.optional === false ? 'Put' : 'You may put'} a basic land card onto the battlefield${theirSearch.tapped ? ' tapped' : ''}. Your library is shuffled after.` : 'Your library has no basic land card. It is shuffled.', options: rows, min: theirSearch.optional === false ? Math.min(1, rows.length) : 0, max: Math.min(1, rows.length), searchable: true }))[0] || null;
       searches.push({ searcher, pick });
     }
   }
@@ -1629,6 +1629,12 @@ function runResolve(game, op, ask) {
   for (const { searcher, pick: theirPick } of searches) {
     const lib = searcher.deck.remainingLibrary;
     const i = theirPick ? lib.findIndex(c => c.instanceId === theirPick) : -1;
+    if (theirSearch.toHand) {   // b155C: "searches their library for a card, puts it into their hand, then shuffles" (that player's own hand)
+      if (i >= 0) { const [found] = lib.splice(i, 1); found.zone = 'hand'; searcher.deck.hand.push(found); log(game, `${searcher.displayName} puts a card from their library into their hand.`); }
+      for (let j = lib.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [lib[j], lib[k]] = [lib[k], lib[j]]; }
+      queueTriggers(game, { type: 'library-searched', playerId: searcher.playerId, controllerId: searcher.playerId });
+      continue;
+    }
     if (theirSearch.toTop) {   // b150A: shuffle, then the found card goes on top
       const [found] = i >= 0 ? lib.splice(i, 1) : [];
       for (let j = lib.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [lib[j], lib[k]] = [lib[k], lib[j]]; }

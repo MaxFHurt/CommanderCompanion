@@ -10,7 +10,7 @@ import { queueTriggers } from './triggers.js';
 import { takeDrawReplaceB149A } from './effects-b149A.js';   // b149A
 import { FACE_DOWN_ID, faceDownDefinition } from './face-down.js';
 import { castPreparedCopy } from '../game/prepare.js';
-import { graveyardDestination } from './replacements.js';
+import { graveyardDestination, playersCantDraw } from './replacements.js';   // b155C: playersCantDraw
 const ZONES = ['remainingLibrary', 'hand', 'battlefield', 'graveyard', 'exile', 'tokens', 'attachments', 'commandZone'];
 function locate(deck, id) { for (const z of ZONES) {
   const a = deck[z] || [];
@@ -966,6 +966,7 @@ export function createTransactionEngine(game) {
         card.zone = 'hand'; deck.hand.push(card);
         emit(game, { type: 'zone-change', sourceId: card.instanceId, definitionId: card.definitionId, from: 'graveyard', to: 'hand', controllerId: player.playerId, ownerId: card.ownerId });
       }
+      else if (action.type === 'draw' && !action.silent && playersCantDraw(game)) { /* b155C: "Players can't draw cards": the draw does not happen */ }
       else if (action.type === 'draw' && takeDrawReplaceB149A(game, player.playerId, (fx, cid, src) => applyGenericEffects(game, cid, fx, { sourceId: src }))) { /* b149A: Words of Wilding … the draw was replaced */ }
       else if (action.type === 'draw') {
         const card = deck.remainingLibrary.shift();

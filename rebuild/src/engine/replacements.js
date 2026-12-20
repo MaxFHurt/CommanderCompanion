@@ -49,9 +49,15 @@ export function counterCount(game, controllerId, counter, count, { creature = tr
   return n;
 }
 
+/** b155C: "Players can't draw cards." (Maralen of the Mornsong, Mornsong Aria, Omen Machine): true while such a permanent is on the battlefield. */
+export function playersCantDraw(game) {
+  return permanents(game).some(({ text }) => /(?:^|\n)Players can't draw cards(?: or gain life)?\./i.test(text));
+}
+
 /** Life actually gained. */
 export function lifeGainAmount(game, playerId, amount) {
   if (amount <= 0) return amount;
+  if (permanents(game).some(({ text }) => /(?:^|\n)Players can't draw cards or gain life\./i.test(text))) return 0;   // b155C: Mornsong Aria
   if (game.noLifeGain?.turn === game.turnNumber) return 0;   // "Players can't gain life this turn" (build 110)
   if ((game.noLifeGainOpp || []).some(x => x.turn === game.turnNumber && x.by !== playerId)) return 0;   // b117B: "Your opponents can't gain life this turn"
   let n = amount;

@@ -142,6 +142,7 @@ export function staticAbilitySupport(definition) {
       rows.push({ text: line, supported: true, family: 'continuous' });
       continue;
     }
+    if (/^Players can't draw cards(?: or gain life)?\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'prohibition' }); continue; }   // b155C: replacements.js playersCantDraw / lifeGainAmount
     if (/can be your commander|Partner|Friends forever|Choose a Background|Doctor's companion/i.test(line)) {
       rows.push({ text: line, supported: true, family: 'commander-deck-rule' });
       continue;
