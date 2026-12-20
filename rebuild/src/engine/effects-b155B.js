@@ -5,8 +5,11 @@
 //  - Power Sink: counter unless its controller pays {X} (the X paid for the spell); if they don't, they tap their mana lands and lose unspent mana
 //  - Fateful Handoff: draw cards equal to the mana value of target artifact or creature you control; an opponent gains control of it
 //  - Planar Atlas: "you may look at the top four cards … reveal up to one land card from among them, put it on top and the rest on the bottom in a random order"
+//  - Crackling Spellslinger: "If you cast it, the next instant or sorcery spell you cast this turn has storm." (a typed next-spell-keyword grant: keyword-triggers.js, transactions.js)
+//  - Trepanation Blade: defending player reveals until a land card, the attacker gets +1/+0 for each card revealed, they all go to that player's graveyard
+//  - Daxos the Returned: a 0/0 Spirit that counts your experience counters (combat.js)
 //  - Saheeli (+1) tap an untapped artifact: b123A-tap-pick (tapFilterB123A knows artifacts)
-import { definitionFor, locateCardInGame } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const norm = text => { const x = String(text || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'"); return x.charAt(0).toUpperCase() + x.slice(1); };
@@ -69,6 +72,24 @@ export function wholeB155B(text, compileFn, sourceName = 'This card') {
     return done([{ kind: 'condition', test: 'chosen', bind: 'b155Blook', skip: 1 }, dg],
       [{ kind: 'yes-no', bind: 'b155Blook', label: 'look at the top four cards of your library?' }, { ...dq, onlyIf: { test: 'chosen', bind: 'b155Blook' } }]);
   }
+
+  // --- Daxos the Returned: a 0/0 Spirit whose power and toughness count the experience counters you have (combat.js)
+  if ((m = s.match(/^Create a (white and black) Spirit enchantment creature token\. It has ("This creature's power and toughness are each equal to the number of experience counters you have\.")$/i))) {
+    const r = compileFn(`Create a 0/0 ${m[1]} Spirit enchantment creature token with ${m[2]}`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'create-token' || r.effects[0].power !== 0 || r.requirements.length) return null;
+    return done(r.effects);
+  }
+
+  // --- Trepanation Blade: "Whenever equipped creature attacks, defending player reveals … until they reveal a land card. The creature gets +1/+0 … for each card revealed this way."
+  if (/^Defending player reveals cards from the top of their library until they reveal a land card\. The creature gets \+1\/\+0 until end of turn for each card revealed this way\. That player puts the revealed cards into their graveyard\.?$/i.test(s) && /^Trepanation Blade$/i.test(sourceName)) {
+    return done([{ kind: 'b155B-trepanation' }]);
+  }
+
+  // --- Crackling Spellslinger: storm for the next instant or sorcery spell (a creature spell cast first does not use it up)
+  if ((m = s.match(/^(If you cast it, )?the next instant or sorcery spell you cast this turn has storm\.?$/i))) {
+    const fx = { kind: 'b155B-next-storm' };
+    return done(m[1] ? [{ kind: 'condition', test: 'source-cast', skip: 1 }, fx] : [fx]);
+  }
   return null;
 }
 
@@ -76,6 +97,24 @@ export function applyB155B(game, controllerId, effect, bindings, notes, emit, ap
   const k = effect.kind;
   if (typeof k !== 'string' || !k.startsWith('b155B-')) return false;
   const me = playerOf(game, controllerId);
+
+  if (k === 'b155B-next-storm') {
+    if (me) me.temporaryPermissions = [...(me.temporaryPermissions || []), { kind: 'next-spell-keyword', keyword: 'storm', types: 'Instant|Sorcery', expires: 'cleanup' }];
+    notes.push('The next instant or sorcery spell you cast this turn has storm.');
+    return true;
+  }
+
+  if (k === 'b155B-trepanation') {
+    // The attacking creature (eventCard) and the player it attacks (defendingPlayer) come from the trigger; with either missing nothing is revealed.
+    const def = playerOf(game, bindings.defendingPlayer), att = locateCardInGame(game, bindings.eventCard);
+    if (!def || !att || att.zone !== 'battlefield') { notes.push('There is no defending player or attacking creature.'); return true; }
+    const mill = [];
+    for (const c of def.deck?.remainingLibrary || []) { mill.push(c); if (/\bLand\b/.test(definitionFor(game, c)?.typeLine || '')) break; }
+    for (const c of mill) moveCard(game, c.instanceId, 'graveyard', { onEvent: emit });
+    notes.push(`${def.displayName} reveals ${mill.length} card${mill.length === 1 ? '' : 's'} and puts them into their graveyard.`);
+    if (mill.length) applyFx([{ kind: 'pump', bind: 'eventCard', power: `+${mill.length}`, toughness: '+0', expires: 'cleanup' }]);
+    return true;
+  }
 
   if (k === 'b155B-power-sink') {
     // The spell's controller was the payer (ops.js); a payment skips this effect. The spell is countered by now: its controller is kept in eventPlayer.

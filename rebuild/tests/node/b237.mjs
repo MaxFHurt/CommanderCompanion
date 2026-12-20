@@ -5,6 +5,8 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText } from '../../src/engine/effects.js';
 import { costChanges } from '../../src/game/casting.js';
 import { effectivePower } from '../../src/engine/combat.js';
+import { triggerBindings } from '../../src/game/ops.js';
+import { castTriggers } from '../../src/engine/keyword-triggers.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -154,4 +156,61 @@ section('Planar Atlas');
     const lib = t.P(0).deck.remainingLibrary;
     check('the land goes on top, the other three to the bottom', lib[0] === cs[2] && lib.length === n && new Set(lib.slice(-3)).size === 3 && [cs[0], cs[1], cs[3]].every(c => lib.slice(-3).includes(c)), lib.slice(0, 2).map(c => nameOf(t, c)).join() + ' | ' + lib.slice(-3).map(c => nameOf(t, c)).join()); }
 }
+
+section('Crackling Spellslinger: the next instant or sorcery has storm');
+{
+  const txt = 'If you cast it, the next instant or sorcery spell you cast this turn has storm.';
+  const r = comp(txt, 'Crackling Spellslinger');
+  check('compiles with the cast condition', r.supported && r.effects[0].test === 'source-cast' && r.effects[1].kind === 'b155B-next-storm', JSON.stringify(r.effects));
+  const t = newGame(['simic', 'simic']); t.keepAll(); t.autoPass = false;
+  const settle = () => { for (let g = 0; g < 30; g++) { const d = t.decision(); if (!d) break; const open = (d.options || []).filter(o => !o.disabled); const v = d.kind === 'choose-many' ? open.slice(0, d.min || 0).map(o => o.id) : d.kind === 'confirm' ? true : open[0]?.id; const x = t.ctl.dispatch({ type: 'answer', key: d.key, value: v }, { playerId: d.playerId, isHost: false }); if (!x.ok) throw new Error(x.error); } };
+  for (let i = 0; i < 5; i++) t.give(0, 'Forest', 'battlefield');
+  const bear = t.give(0, 'Grizzly Bears', 'hand'), sp = t.give(0, 'Island', 'hand'), sp2 = t.give(0, 'Island', 'hand');
+  t.game.cardDefinitions[sp.definitionId] = { ...t.game.cardDefinitions[sp.definitionId], name: 'Cantrip', typeLine: 'Instant', manaCost: '{G}', manaValue: 1, cmc: 1, oracleText: 'Draw a card.' };
+  applyEffects(t.game, t.P(0).playerId, r.effects.slice(1), { sourceId: null });
+  t.ctl.dispatch({ type: 'play', instanceId: bear.instanceId }, t.as(0)); settle();
+  check('a creature spell cast first does not use it up', (t.P(0).temporaryPermissions || []).some(x => x.keyword === 'storm'));
+  const h0 = t.P(0).deck.hand.length;
+  t.ctl.dispatch({ type: 'play', instanceId: sp.instanceId }, t.as(0)); settle();
+  check('the instant is copied once (one spell was cast before it): two draws', t.P(0).deck.hand.length - (h0 - 1) === 2, `${h0} -> ${t.P(0).deck.hand.length}`);
+  check('…and the grant is used up', !(t.P(0).temporaryPermissions || []).some(x => x.keyword === 'storm'));
+  const h1 = t.P(0).deck.hand.length;
+  t.ctl.dispatch({ type: 'play', instanceId: sp2.instanceId }, t.as(0)); settle();
+  check('the next instant has no storm: one draw', t.P(0).deck.hand.length - (h1 - 1) === 1, `${h1} -> ${t.P(0).deck.hand.length}`);
+}
+
+section('Daxos the Returned: Spirit token counts experience counters');
+{
+  const r = comp('Create a white and black Spirit enchantment creature token. It has "This creature\'s power and toughness are each equal to the number of experience counters you have."', 'Daxos the Returned');
+  check('compiles to one 0/0 token', r.supported && r.effects.length === 1 && r.effects[0].kind === 'create-token' && r.effects[0].power === 0 && r.effects[0].colors.join() === 'W,B', JSON.stringify(r.effects));
+  const t = base(); t.P(0).counters = { ...(t.P(0).counters || {}), experience: 3 };
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const tok = bf(t).find(c => c.token), d = tok && t.game.cardDefinitions[tok.definitionId];
+  check('with 3 experience counters it is 3/3', tok && effectivePower(tok, d, t.game) === 3, tok && String(effectivePower(tok, d, t.game)));
+  t.P(0).counters.experience = 5;
+  check('it grows with more counters', effectivePower(tok, d, t.game) === 5);
+  t.P(1).counters = { ...(t.P(1).counters || {}), experience: 9 };
+  check("the opponent's counters do not count", effectivePower(tok, d, t.game) === 5);
+}
+
+section('Trepanation Blade');
+{
+  const txt = 'Defending player reveals cards from the top of their library until they reveal a land card. The creature gets +1/+0 until end of turn for each card revealed this way. That player puts the revealed cards into their graveyard.';
+  const r = comp(txt, 'Trepanation Blade');
+  check('compiles', r.supported && r.effects.length === 1 && r.effects[0].kind === 'b155B-trepanation', JSON.stringify(r.effects));
+  check('another card with these words stays by hand', !comp(txt, 'Other Blade').supported);
+  const t = base();
+  const blade = mk(t, 0, 'battlefield', SC('Trepanation Blade', 'Artifact — Equipment')), me = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const lib = t.P(1).deck.remainingLibrary, cs = [['A', 'Creature — Bear'], ['B', 'Instant'], ['Field', 'Basic Land — Forest'], ['D', 'Creature — Bear']].map(([n, ty]) => mk(t, 1, 'library', SC(n, ty, '', { p: 1, t: 1 })));
+  for (const c of cs) lib.splice(lib.indexOf(c), 1); lib.unshift(...cs);
+  const gy0 = t.P(1).deck.graveyard.length, def = t.game.cardDefinitions[me.definitionId];
+  t.game.combatState = { attackers: [{ instanceId: me.instanceId, defenderId: t.P(1).playerId }] };
+  const b = triggerBindings(t.game, { sourceId: blade.instanceId, event: { type: 'attacks', sourceId: me.instanceId, controllerId: t.P(0).playerId, defenderId: t.P(1).playerId } });
+  check('the trigger binds the attacker and the defending player', b.eventCard === me.instanceId && b.defendingPlayer === t.P(1).playerId, JSON.stringify([b.eventCard, b.defendingPlayer]));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { ...b });
+  check('three cards (to and including the land) go to their graveyard, the fourth stays', t.P(1).deck.graveyard.length === gy0 + 3 && t.P(1).deck.remainingLibrary[0] === cs[3], `${gy0} -> ${t.P(1).deck.graveyard.length}`);
+  check('the attacker gets +3/+0', effectivePower(me, def, t.game) === 5, String(effectivePower(me, def, t.game)));
+  check('my own library is untouched', t.P(0).deck.remainingLibrary.length > 0 && !t.P(0).deck.graveyard.length);
+}
+
 done();

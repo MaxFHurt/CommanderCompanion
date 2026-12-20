@@ -94,6 +94,11 @@ function selfScalingPt(game, card, def) {
     power += Number(row[1]) * n;
     toughness += Number(row[2]) * n;
   }
+  // b155B: "This creature's power and toughness are each equal to the number of experience counters you have." (Daxos the Returned's Spirit)
+  if (/(?:This creature's|This token's) power and toughness are each equal to the number of experience counters you have/i.test(text)) {
+    const n = Math.max(0, Number(controllerOf(game, card)?.counters?.experience || 0));
+    power += n; toughness += n;
+  }
   // "This creature's power and toughness are each equal to the number of lands you control." (Druid Class's land, build 79)
   if ((m = text.match(/(?:This creature's|This token's|its) power and toughness are each equal to the number of (lands|creatures|artifacts|enchantments|permanents|Forests|Islands|Swamps|Mountains|Plains|Sculptures) you control/i))) {   // b134B: Kalonian Twingrove's token counts Forests
     const p = controllerOf(game, card), w = m[1].toLowerCase().replace(/s$/, '');

@@ -117,7 +117,8 @@ export function castTriggers(game, player, card, def) {
   for (let i = 0; i < (m?.length || 0); i++) out.push({ special: 'cascade', label: 'Cascade', text: 'Cascade — exile cards from the top of your library until you exile a nonland card with lesser mana value. You may cast it without paying its mana cost.' });
   const disc = text.match(/When you cast this spell, discover (\d+)/i);
   if (disc) out.push({ special: 'discover', amount: Number(disc[1]), label: `Discover ${disc[1]}`, text: `Discover ${disc[1]} — exile cards from the top of your library until you exile a nonland card with mana value ${disc[1]} or less. Cast it free or put it into your hand.` });
-  if (/(?:^|\n)\s*Storm\b/i.test(text)) out.push({ special: 'storm', label: 'Storm', text: 'Storm — copy this spell for each spell cast before it this turn.' });
+  const stormNext = (game?.stack || []).some(x => x?.kind === 'spell' && x.card === card && x.grantedStormB155B);   // b155B: Crackling Spellslinger "the next instant or sorcery spell you cast this turn has storm" (transactions.js marks the spell)
+  if (/(?:^|\n)\s*Storm\b/i.test(text) || stormNext) out.push({ special: 'storm', label: 'Storm', text: 'Storm — copy this spell for each spell cast before it this turn.' });
   // "When you cast this spell, draw four cards." (Kozilek, Ulamog, Emrakul …): an ordinary trigger of the spell.
   for (const m of text.matchAll(/(?:^|\n)\s*When you cast this spell, (?!discover)([^\n]+)/gi)) out.push({ special: null, label: 'Cast trigger', text: `When you cast this spell, ${m[1].trim()}`, effect: m[1].trim() });
   return out;
