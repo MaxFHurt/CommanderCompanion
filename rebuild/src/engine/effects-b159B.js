@@ -8,8 +8,11 @@
 //  - Võx, Child of the Collective: "The next artifact creature spell and the next Spacecraft spell you cast this turn have undaunted."
 //  - U.S.S. Defiant: "SELF and up to one target creature you control phase out."
 //  - Arni Brokenbrow: "You may have SELF's base power become 1 plus the greatest power among other creatures you control until end of turn."
+//  - Tempt with Glory: "Tempting offer — Put a +1/+1 counter on each creature you control. Each opponent may … on each creature they control. For each opponent who does, …" (b156C's each-opponent yes/no question)
+//  - Rakdos the Defiler: "sacrifice half the non-Demon permanents you control, rounded up" / "that player sacrifices half the non-Demon permanents they control of their choice, rounded up"
 //  - Dimir Strandcatcher: "Surveil X, where X is the number of opponents being attacked." and "If three or more cards were put into your graveyard from anywhere other than the battlefield this turn, draw a card."
-import { definitionFor, locateCardInGame, moveCard, resolveAmount } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, resolveAmount, cardMatchesFilter, applyEffects } from './effects.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
@@ -91,6 +94,21 @@ export function wholeB159B(text, compileFn, sourceName = 'This card') {
     if (!ok(d) || d.effects.length !== 1) return null;
     return done([{ kind: 'condition', test: 'b159B-gy-not-from-battlefield', n, iv: true, skip: 1 }, d.effects[0]]);
   }
+
+  // --- Tempt with Glory
+  if (/^(?:tempting offer [—-] )?put a \+1\/\+1 counter on each creature you control\. each opponent may put a \+1\/\+1 counter on each creature they control\. for each opponent who does, put a \+1\/\+1 counter on each creature you control\.?$/i.test(s))
+    return done([{ kind: 'counter-each', scope: 'you', filter: 'creature', counter: '+1/+1', amount: 1 }, { kind: 'b159B-tempt-counters', bind: 'temptB159B' }],
+      [{ kind: 'b156C-each-opponent-yes-no', bind: 'temptB159B', label: 'Put a +1/+1 counter on each creature you control? (The caster then gets another one on each of theirs.)' }]);
+
+  // --- Rakdos the Defiler: half the non-<Type> permanents, rounded up (the player picks which)
+  if ((m = s.match(/^(?:sacrifice half the non-([a-z]+) permanents you control|(that player) sacrifices half the non-([a-z]+) permanents they control of their choice), rounded up\.?$/i))) {
+    const word = m[1] || m[3], type = word[0].toUpperCase() + word.slice(1).toLowerCase();
+    if (!CREATURE_TYPES.includes(type)) return null;
+    const filter = `permanent|nonsub:${type}`, theirs = !!m[2];
+    const xExpr = { kind: 'b159B-half-count', filter, ...(theirs ? { whoBind: 'eventPlayer' } : {}) };
+    return done([{ kind: 'b159B-sacrifice-chosen', bind: 'halfB159B', filter, ...(theirs ? { playerBind: 'eventPlayer' } : {}) }],
+      [{ kind: 'card-selection', bind: 'halfB159B', scope: 'you', ...(theirs ? { playerBind: 'eventPlayer' } : {}), filter, amount: 'X', xExpr, label: `half the non-${type} permanents ${theirs ? 'they control' : 'you control'}, rounded up (to sacrifice)` }]);
+  }
   return null;
 }
 
@@ -101,6 +119,13 @@ export function amountB159B(game, controllerId, amount, bindings = {}) {
     const ids = new Set();
     for (const a of bindings.eventAttacksB149C || []) if (a?.defenderId && a.defenderId !== controllerId) ids.add(a.defenderId);
     return [...ids].filter(id => (game.players || []).some(p => p.playerId === id && !p.eliminated)).length;
+  }
+  if (amount.kind === 'b159B-half-count') {
+    // half (rounded up) of the battlefield cards a player controls that fit the filter
+    const pid = amount.whoBind ? bindings[amount.whoBind] : controllerId;
+    const p = (game.players || []).find(x => x.playerId === pid);
+    const n = p ? (p.deck?.battlefield || []).filter(c => cardMatchesFilter(game, c, amount.filter)).length : 0;
+    return Math.ceil(n / 2);
   }
   return 0;
 }
@@ -187,6 +212,38 @@ export function applyB159B(game, controllerId, effect, bindings, notes, emit, ap
     const kinds = Object.entries(hit.card.counters || {}).filter(([, n]) => Number(n) > 0).map(([name]) => name);   // the kinds are fixed first
     for (const name of kinds) applyFx([{ kind: 'counter', bind: effect.bind, counter: name, amount: 1 }]);
     notes.push(kinds.length ? `${nameOf(hit.card)} gets another ${kinds.join(', ')} counter.` : `${nameOf(hit.card)} has no counters.`);
+    return true;
+  }
+
+  if (k === 'b159B-tempt-counters') {
+    // each opponent (in turn order) answered yes/no; every yes puts counters on their creatures and earns the caster another round
+    const answers = bindings[effect.bind] || {};
+    let n = 0;
+    for (const p of game.players || []) {
+      if (p.playerId === controllerId || p.eliminated || answers[p.playerId] !== 'yes') continue;
+      applyEffects(game, p.playerId, [{ kind: 'counter-each', scope: 'you', filter: 'creature', counter: '+1/+1', amount: 1 }], { sourceId: bindings.sourceId || null, onEvent: bindings.onEvent });
+      notes.push(`${p.displayName} accepts.`);
+      n++;
+    }
+    for (let i = 0; i < n; i++) applyFx([{ kind: 'counter-each', scope: 'you', filter: 'creature', counter: '+1/+1', amount: 1 }]);
+    if (!n) notes.push('No opponent accepted.');
+    return true;
+  }
+
+  if (k === 'b159B-sacrifice-chosen') {
+    // the permanents the player chose (before resolving); anything that is no longer theirs or no longer fits the filter is left alone
+    const pid = effect.playerBind ? bindings[effect.playerBind] : controllerId;
+    const p = (game.players || []).find(x => x.playerId === pid);
+    const ids = [].concat(bindings[effect.bind] || []).filter(Boolean);
+    let n = 0;
+    for (const id of ids) {
+      const hit = locateCardInGame(game, id);
+      if (!p || !hit || hit.zone !== 'battlefield' || hit.player?.playerId !== p.playerId || !cardMatchesFilter(game, hit.card, effect.filter)) continue;
+      moveCard(game, id, 'graveyard', { moveReason: 'sacrifice', onEvent: emit });
+      notes.push(`${p.displayName} sacrifices ${nameOf(hit.card)}.`);
+      n++;
+    }
+    if (!n) notes.push('Nothing is sacrificed.');
     return true;
   }
 

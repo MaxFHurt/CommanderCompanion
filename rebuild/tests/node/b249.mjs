@@ -5,6 +5,7 @@ seedRandom(249);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard, exiledWith, resolveAmount } from '../../src/engine/effects.js';
 import { queueTriggers, collectTriggers, resolveTrigger } from '../../src/engine/triggers.js';
+import { settle } from '../../src/game/flow.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { advanceTurn } from '../../src/engine/phase.js';
 import { specialRows } from '../../src/game/legal.js';
@@ -290,6 +291,58 @@ section('Dimir Strandcatcher (end step): three or more cards put into your grave
   for (let i = 0; i < 3; i++) { const x = mk(t2, 1, 'hand', SC('Opp' + i, 'Instant')); moveCard(G(t2), x.instanceId, 'graveyard', { onEvent: ev(t2), moveReason: 'discard' }); }
   run(t2, D, { sourceId: null }, 'Dimir Strandcatcher');
   check("the opponent's graveyard does not count", hand(t2) === h2, `${h2} -> ${hand(t2)}`);
+}
+
+
+section('Tempt with Glory: opponents may match; each opponent who does gives you another round');
+{
+  const TXT = 'Tempting offer — Put a +1/+1 counter on each creature you control. Each opponent may put a +1/+1 counter on each creature they control. For each opponent who does, put a +1/+1 counter on each creature you control.';
+  const r = comp(TXT, 'Tempt with Glory');
+  check('compiles with one yes/no question per opponent', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'b156C-each-opponent-yes-no', JSON.stringify(r));
+  const setup = () => { const t = newGame(['simic', 'simic', 'simic']); t.keepAll(); t.autoPass = false; const a = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 2, t: 2 })), a2 = mk(t, 0, 'battlefield', SC('Mine Too', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 1, 'battlefield', SC('Theirs', 'Creature — Bear', '', { p: 2, t: 2 })), c = mk(t, 2, 'battlefield', SC('Theirs Too', 'Creature — Bear', '', { p: 2, t: 2 })); return { t, a, a2, b, c }; };
+  const n = c => Number(c.counters?.['+1/+1'] || 0);
+  { const { t, a, a2, b, c } = setup(); run(t, TXT, { temptB159B: { [PID(t, 1)]: 'yes', [PID(t, 2)]: 'no' }, sourceId: null }, 'Tempt with Glory');
+    check('one opponent accepts: they get 1 each, you get 1 + 1 = 2 each, the other opponent none', n(a) === 2 && n(a2) === 2 && n(b) === 1 && n(c) === 0, JSON.stringify([n(a), n(a2), n(b), n(c)])); }
+  { const { t, a, b, c } = setup(); run(t, TXT, { temptB159B: { [PID(t, 1)]: 'yes', [PID(t, 2)]: 'yes' }, sourceId: null }, 'Tempt with Glory');
+    check('both accept: you get 3 each', n(a) === 3 && n(b) === 1 && n(c) === 1, JSON.stringify([n(a), n(b), n(c)])); }
+  { const { t, a, b, c } = setup(); run(t, TXT, { temptB159B: { [PID(t, 1)]: 'no', [PID(t, 2)]: 'no' }, sourceId: null }, 'Tempt with Glory');
+    check('nobody accepts: you get just the one', n(a) === 1 && n(b) === 0 && n(c) === 0, JSON.stringify([n(a), n(b), n(c)])); }
+}
+
+section('Rakdos the Defiler: half the non-Demon permanents, rounded up, chosen by the player who sacrifices');
+{
+  const ORACLE = 'Flying, trample\nWhenever Rakdos attacks, sacrifice half the non-Demon permanents you control, rounded up.\nWhenever Rakdos deals combat damage to a player, that player sacrifices half the non-Demon permanents they control of their choice, rounded up.';
+  const rep = analyzeDefinitionSupport(scryfallToDefinition(SC('Rakdos the Defiler', 'Legendary Creature — Demon', ORACLE, { p: 7, t: 7 })));
+  check('the whole card reads', !(rep.unsupported || []).length && (rep.triggers || []).length === 2 && rep.triggers.every(x => x.supported), JSON.stringify(rep.unsupported));
+  check('an unknown type word stays by hand', !comp('Sacrifice half the non-Foo permanents you control, rounded up.').supported);
+  const answer = (t, pick) => { const d = t.decision(); const ids = d.options.map(o => o.id); const v = pick(ids); const x = t.ctl.dispatch({ type: 'answer', key: d.key, value: v }, { playerId: d.playerId, isHost: false }); if (!x.ok) throw new Error(x.error); return { d, ids, v }; };
+  // attack trigger: Rakdos (a Demon, not counted) + 5 other permanents -> 3 are sacrificed, the ones chosen
+  const t = newGame(['simic', 'simic']); t.keepAll(); t.autoPass = false;
+  const rk = mk(t, 0, 'battlefield', SC('Rakdos the Defiler', 'Legendary Creature — Demon', ORACLE, { p: 7, t: 7 }));
+  const imp = mk(t, 0, 'battlefield', SC('Little Demon', 'Creature — Demon', '', { p: 1, t: 1 }));
+  const others = [1, 2, 3, 4, 5].map(i => mk(t, 0, 'battlefield', SC('Thing ' + i, 'Creature — Bear', '', { p: 1, t: 1 })));
+  queueTriggers(G(t), { type: 'attacks', sourceId: rk.instanceId, controllerId: PID(t, 0), defenderId: PID(t, 1) });
+  settle(G(t));
+  const got = answer(t, ids => ids.slice(0, 3));
+  check('the question lists only the non-Demon permanents (5), and asks for 3', got.ids.length === 5 && !got.ids.includes(rk.instanceId) && !got.ids.includes(imp.instanceId) && got.d.max === 3 && got.d.min === 3, JSON.stringify({ n: got.ids.length, min: got.d.min, max: got.d.max }));
+  settle(G(t));
+  const left = bf(t, 0).map(c => c.instanceId);
+  check('the 3 chosen are sacrificed; Rakdos, the other Demon and 2 others stay', left.length === 4 && left.includes(rk.instanceId) && left.includes(imp.instanceId) && others.slice(3).every(c => left.includes(c.instanceId)) && others.slice(0, 3).every(c => !left.includes(c.instanceId)), JSON.stringify(left.length));
+  // combat damage trigger: the damaged player chooses, 3 non-Demon permanents -> 2 sacrificed
+  const t2 = newGame(['simic', 'simic']); t2.keepAll(); t2.autoPass = false;
+  const rk2 = mk(t2, 0, 'battlefield', SC('Rakdos the Defiler', 'Legendary Creature — Demon', ORACLE, { p: 7, t: 7 }));
+  const vic = [1, 2, 3].map(i => mk(t2, 1, 'battlefield', SC('Victim ' + i, 'Creature — Bear', '', { p: 1, t: 1 })));
+  const dem = mk(t2, 1, 'battlefield', SC('Their Demon', 'Creature — Demon', '', { p: 1, t: 1 }));
+  queueTriggers(G(t2), { type: 'combat-damage-player', sourceId: rk2.instanceId, controllerId: PID(t2, 0), playerId: PID(t2, 1), amount: 7 });
+  settle(G(t2));
+  const d2 = t2.decision();
+  check('the damaged player (not Rakdos\'s controller) is asked', d2 && d2.playerId === PID(t2, 1), JSON.stringify(d2 && d2.playerId));
+  const got2 = answer(t2, ids => ids.slice(1, 3));
+  check('they pick 2 of their 3 non-Demon permanents', got2.ids.length === 3 && !got2.ids.includes(dem.instanceId) && got2.d.max === 2, JSON.stringify({ n: got2.ids.length, max: got2.d.max }));
+  settle(G(t2));
+  const left2 = bf(t2, 1).map(c => c.instanceId);
+  check('their chosen 2 are sacrificed; the Demon and the unchosen one stay', left2.length === 2 && left2.includes(dem.instanceId) && left2.includes(got2.ids[0]) , JSON.stringify(left2.length));
+  check("your own permanents are untouched by the second trigger", bf(t2, 0).length === 1);
 }
 
 done();
