@@ -203,6 +203,67 @@ section('Heirloom Mirror: a ritual counter each time; at three, remove them and 
   }
 }
 
+// ---------------- Torment of Venom ----------------
+section("Torment of Venom: -1/-1 counters on a creature; its controller loses 3 life unless they sacrifice another nonland permanent or discard");
+{
+  const TXT = 'Put three -1/-1 counters on target creature. Its controller loses 3 life unless they sacrifice another nonland permanent of their choice or discard a card.';
+  const t0 = base(); const c0 = mk(t0, 0, 'hand', SC('Torment of Venom', 'Instant', TXT, { mc: '{2}{B}{B}' }));
+  check('Torment of Venom is fully automatic', auto(t0, c0).fullyAutomated, JSON.stringify(auto(t0, c0).unsupported));
+  const r = comp(TXT, 'Torment of Venom');
+  check('asks the target, then the unless choice', r.requirements.map(q => q.kind).join() === 'target,b174C-unless', JSON.stringify(r.requirements.map(q => q.kind)));
+  for (const mode of ['life', 'sacrifice', 'discard']) for (const tgtOwner of [1, 0]) {
+    const t = base(); const me = t.P(0), foe = t.P(1), owner = t.P(tgtOwner);
+    owner.deck.hand.splice(0); const card = mk(t, tgtOwner, 'hand', SC('Spare Card', 'Sorcery'));
+    const tgt = cr(t, tgtOwner, 'Victim', '', 3, 'Creature — Bear'), bystander = mk(t, tgtOwner, 'battlefield', SC('Bystander', 'Artifact')), land = mk(t, tgtOwner, 'battlefield', SC('Plains', 'Basic Land — Plains'));
+    const other = mk(t, 1 - tgtOwner, 'battlefield', SC('Their Artifact', 'Artifact'));
+    const b = { sourceId: null }; const reqT = r.requirements[0];
+    const asked = gather(t, 0, r, b, q => { if (q.kind === 'choose-one' && q.options?.some(o => o.id === 'life')) return mode; if (q.options?.some(o => o.id === bystander.instanceId)) return bystander.instanceId; return q.options?.find(o => o.id === tgt.instanceId)?.id || q.options?.[0]?.id; }, 'Torment of Venom');
+    // the target pick above may have chosen differently: force it
+    b[reqT.bind] = tgt.instanceId;
+    const questions = asked.filter(q => q.playerId === owner.playerId);
+    check(`target of player ${tgtOwner}, ${mode}: the creature's controller is the one asked`, questions.length >= 1 && questions.every(q => q.playerId === owner.playerId), JSON.stringify(asked.map(q => [q.playerId, q.prompt])));
+    if (mode === 'sacrifice') check('the sacrifice list excludes the target creature and lands', (asked.find(q => (q.options || []).some(o => o.id === bystander.instanceId))?.options || []).every(o => o.id !== tgt.instanceId && o.id !== land.instanceId), '');
+    const l0 = owner.life, lo = t.P(1 - tgtOwner).life, lm = me.life;
+    apply(t, 0, r, b);
+
+    if (mode === 'life') check(`${mode}: they lose 3 life, keep everything`, owner.life === l0 - 3 && has(owner.deck.battlefield, bystander) && has(owner.deck.hand, card), `${l0}->${owner.life}`);
+    if (mode === 'sacrifice') check(`${mode}: sacrifice the other permanent, no life lost`, owner.life === l0 && !has(owner.deck.battlefield, bystander) && has(owner.deck.hand, card), `${owner.life}`);
+    if (mode === 'discard') check(`${mode}: discard the card, no life lost`, owner.life === l0 && has(owner.deck.battlefield, bystander) && !has(owner.deck.hand, card), `${owner.life}`);
+    check(`${mode}: the other player is untouched`, t.P(1 - tgtOwner).life === lo && has(t.P(1 - tgtOwner).deck.battlefield, other) && (tgtOwner === 0 ? true : me.life === lm), '');
+  }
+}
+{ // the creature dies to the counters: its (remembered) controller still pays
+  const r = comp('Put three -1/-1 counters on target creature. Its controller loses 3 life unless they sacrifice another nonland permanent of their choice or discard a card.', 'Torment of Venom');
+  const t = base(); const foe = t.P(1);
+  const tgt = mk(t, 1, 'battlefield', SC('Small Victim', 'Creature — Bear', '', { p: 2, t: 3 })); foe.deck.hand.splice(0);
+  const b = {};
+  const asked = gather(t, 0, r, b, q => (q.targeting ? tgt.instanceId : 'life'), 'Torment of Venom'); const l0 = foe.life; apply(t, 0, r, b);
+  check('a 3-toughness target dies, and its controller (no other permanent, no hand) loses 3 life', !has(foe.deck.battlefield, tgt) && has(foe.deck.graveyard, tgt) && foe.life === l0 - 3 && asked.filter(q => !q.targeting).length === 0, `${l0}->${foe.life}`);
+}
+
+// ---------------- Bellowing Mauler ----------------
+section('Bellowing Mauler: each player loses 4 life unless they sacrifice a nontoken creature');
+{
+  const TXT = 'At the beginning of your end step, each player loses 4 life unless they sacrifice a nontoken creature of their choice.';
+  const t0 = base(); const c0 = mk(t0, 0, 'battlefield', SC('Bellowing Mauler', 'Creature — Ogre Warrior', TXT, { p: 5, t: 5 }));
+  check('Bellowing Mauler is fully automatic', auto(t0, c0).fullyAutomated, JSON.stringify(auto(t0, c0).unsupported));
+  const r = comp('Each player loses 4 life unless they sacrifice a nontoken creature of their choice.', 'Bellowing Mauler');
+  const t = base(); const me = t.P(0), foe = t.P(1);
+  const mine = cr(t, 0, 'Mine', '', 2), myTok = cr(t, 0, 'Tok', '', 1); myTok.token = true;
+  const theirTok = cr(t, 1, 'TheirTok', '', 1); theirTok.token = true;   // only a token: cannot sacrifice
+  const foe2 = cr(t, 1, 'Foe Real', '', 3);
+  const b = {};
+  const asked = gather(t, 0, r, b, q => (q.options.some(o => o.id === 'sacrifice') ? (q.playerId === me.playerId ? 'sacrifice' : 'life') : q.options.find(o => o.id === mine.instanceId)?.id || q.options[0].id), 'Bellowing Mauler');
+  check('both players are asked, and only nontoken creatures are offered', asked.some(q => q.playerId === me.playerId) && asked.some(q => q.playerId === foe.playerId) && asked.every(q => (q.options || []).every(o => o.id !== myTok.instanceId && o.id !== theirTok.instanceId)), JSON.stringify(asked.map(q => (q.options || []).map(o => o.id))));
+  const lm = me.life, lf = foe.life; apply(t, 0, r, b);
+  check('I sacrificed my nontoken creature (no life lost); the opponent chose to lose 4', !has(me.deck.battlefield, mine) && me.life === lm && foe.life === lf - 4 && has(foe.deck.battlefield, foe2) && has(me.deck.battlefield, myTok), `${lm}->${me.life}, ${lf}->${foe.life}`);
+  { // a player with only tokens just loses life (is not asked)
+    const t2 = base(); const a = cr(t2, 0, 'OnlyTok', '', 1); a.token = true; const l0 = t2.P(0).life, f0 = t2.P(1).life;
+    const b2 = {}; const q2 = gather(t2, 0, r, b2, q => q.options[0].id, 'Bellowing Mauler'); apply(t2, 0, r, b2);
+    check('with no nontoken creature nobody is asked and both lose 4', !q2.length && t2.P(0).life === l0 - 4 && t2.P(1).life === f0 - 4, JSON.stringify(q2.length));
+  }
+}
+
 // ---------------- Peace in Our Time ----------------
 section('Peace in Our Time: at each player\'s combat, that player may draw; if so they can\'t attack this turn and it gets a peace counter');
 {

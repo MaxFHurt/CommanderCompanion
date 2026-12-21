@@ -34,6 +34,7 @@ import { gatherB171C } from './effects-b171C.js';   // b171C
 import { gatherB171A } from './effects-b171A.js';   // b171A
 import { gatherB173A } from './effects-b173A.js';   // b173A
 import { gatherB171B } from './effects-b171B.js';   // b171B
+import { gatherB174C } from './effects-b174C.js';   // b174C
 import { gatherB159A } from './effects-b159A.js';   // b159A
 import { gatherB157B } from './effects-b157B.js';   // b157B
 import { compileB49Clause, compileB49Sequence, applyB49, gatherB49 } from './effects-b49.js';
@@ -932,6 +933,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB169A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b169A: Ob Nixilis the Adversary
   if (gatherB171C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b171C: each player may search
   if (gatherB171B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b171B: Thornplate Intimidator
+  if (gatherB174C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b174C: Torment of Venom, Bellowing Mauler
   if (gatherB168A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b168A: Veteran Explorer
   if (gatherB159A(game, ctx, req, bindings, ask, key, title, base)) return true;   // b159A: Corrupted Grafstone
   if (gatherB159B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b159B: Weird Harvest

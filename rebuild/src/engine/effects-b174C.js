@@ -8,9 +8,12 @@
 //  - Peace in Our Time: "That player may draw a card. If they do, they can't attack this turn and you put a peace counter on this enchantment."
 //    (game.b174CNoAttack[playerId] = turn, read by validateAttack in rules.js; "twelve" is now a number word in effects-b49.js)
 //  - Heirloom Mirror: "<steps ending with a counter on this>. Then if it has N or more X counters on it, remove them and transform it."
+//  - Torment of Venom: "<one effect on target creature>. Its controller loses N life unless they sacrifice another nonland permanent of their choice or
+//    discard a card." (the target's controller is remembered before the effect; asked through the b174C-unless gather hook in effects-catalog.js)
+//  - Bellowing Mauler: "each player loses N life unless they sacrifice a nontoken creature of their choice." (each player is asked)
 //  - Renegade Doppelganger: "You may have this creature become a copy of that creature until end of turn." ("that creature" = the creature the
 //    trigger is about, the event card)
-import { cardMatchesFilter, definitionFor, locateCardInGame } from './effects.js';
+import { cardMatchesFilter, definitionFor, locateCardInGame, moveCard } from './effects.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/\u2019/g, "'");
@@ -69,7 +72,7 @@ export function wholeB174C(text, compileFn, sourceName) {
   }
 
   // ---- Heirloom Mirror: "<steps>, then put a ritual counter on this artifact. Then if it has three or more ritual counters on it, remove them and transform it."
-  if ((m = s.match(/^(.+?\. )?(.+?)\. then if it has (\w+) or more ([a-z]+) counters on it, remove them and transform it\.?$/i)) || (m = s.match(/^()(.+?)\. then if it has (\w+) or more ([a-z]+) counters on it, remove them and transform it\.?$/i))) {
+  if ((m = s.match(/^(.+?\. )?(.+?)\. then if it has (\w+) or more ([a-z]+) counters on it, remove them and transform it\.?(?: activate only as a sorcery\.?)?$/i)) || (m = s.match(/^()(.+?)\. then if it has (\w+) or more ([a-z]+) counters on it, remove them and transform it\.?(?: activate only as a sorcery\.?)?$/i))) {
     const first = ((m[1] || '') + m[2]).trim(), kind = m[4].toLowerCase(), n = num(m[3]);
     if (!(n >= 2) || /\b(?:target|that|each|all|another|opponent|any number)\b/i.test(first)) return null;
     const a = compileFn(`${first.replace(/\.?$/, '.')}`, { sourceName });
@@ -82,6 +85,21 @@ export function wholeB174C(text, compileFn, sourceName) {
     return done([...a.effects, ...b.effects]);
   }
 
+  // ---- Torment of Venom: the target's controller (remembered before it dies) loses life unless they sacrifice another nonland permanent or discard.
+  if ((m = s.match(/^(.+?\.) its controller loses (\d+) life unless they sacrifice another nonland permanent of their choice or discard a card\.?$/i))) {
+    const a = compileFn(m[1], { sourceName });
+    const q = a?.requirements?.[0];
+    if (!ok(a) || a.effects.length !== 1 || a.requirements.length !== 1 || q.kind !== 'target' || !/creature/i.test(q.scope || '') || /\b(?:planeswalker|player|opponent|any)\b/i.test(q.scope || '') || a.effects[0].bind !== q.bind) return null;
+    const req = { kind: 'b174C-unless', mode: 'controller', bind: 'unlessC', targetBind: q.bind, amount: Number(m[2]) };
+    return done([{ kind: 'b174C-note-controller', targetBind: q.bind }, a.effects[0], { kind: 'b174C-unless', mode: 'controller', bind: 'unlessC', targetBind: q.bind, amount: Number(m[2]) }], [q, req]);
+  }
+
+  // ---- Bellowing Mauler: each player loses life unless they sacrifice a nontoken creature of their choice.
+  if ((m = s.match(/^each player loses (\d+) life unless they sacrifice a nontoken creature of their choice\.?$/i))) {
+    const req = { kind: 'b174C-unless', mode: 'each', bind: 'unlessC', amount: Number(m[1]) };
+    return done([{ kind: 'b174C-unless', mode: 'each', bind: 'unlessC', amount: Number(m[1]) }], [req]);
+  }
+
   // ---- Renegade Doppelganger: "You may have this creature become a copy of that creature until end of turn."
   if (/^you may have (?:this creature|selfname) become a copy of that creature until end of turn\.?$/i.test(s) || (sourceName && s.toLowerCase() === `you may have ${String(sourceName).toLowerCase()} become a copy of that creature until end of turn.`)) {
     return done([{ kind: 'condition', test: 'chosen', bind: 'mayCopyC', skip: 1 }, { kind: 'b174C-become-copy-event' }],
@@ -90,12 +108,48 @@ export function wholeB174C(text, compileFn, sourceName) {
   return null;
 }
 
+const turnOrder = (game, firstId) => { const ps = game.players || [], at = Math.max(0, ps.findIndex(p => p.playerId === firstId)); return ps.map((_, i) => ps[(at + i) % ps.length]).filter(p => p && !p.eliminated); };
+const typeHead = (game, c) => String(definitionFor(game, c)?.typeLine || '').split('—')[0];
+/** The permanents a player may sacrifice for the "unless" choice: Torment of Venom: another nonland permanent (not the target); Bellowing Mauler: a nontoken creature. */
+function unlessCanSac(game, req, bindings, c) {
+  if (req.mode === 'each') return /\bCreature\b/.test(typeHead(game, c)) && !c.token;
+  return !/\bLand\b/.test(typeHead(game, c)) && c.instanceId !== [].concat(bindings[req.targetBind] || [])[0];
+}
+
 /** Apply a b174C-* effect; returns true when handled. */
 export function applyB174C(game, controllerId, effect, bindings, notes, run, emit) {
   const k = effect.kind;
   if (typeof k !== 'string' || !k.startsWith('b174C-')) return false;
   const me = (game.players || []).find(p => p.playerId === controllerId);
   const nm = c => definitionFor(game, c)?.name || 'a card';
+
+  if (k === 'b174C-note-controller') {
+    const hit = locateCardInGame(game, [].concat(bindings[effect.targetBind] || [])[0]);
+    if (hit && hit.zone === 'battlefield') bindings.__ctrlC = hit.card.controllerId || hit.player?.playerId;
+    return true;
+  }
+
+  if (k === 'b174C-unless') {
+    const raw = bindings[effect.bind] || {};
+    const who = effect.mode === 'each' ? turnOrder(game, controllerId) : [(game.players || []).find(p => p.playerId === bindings.__ctrlC)].filter(Boolean);
+    if (!who.length) notes.push('There is no player to choose.');
+    for (const p of who) {
+      const a = raw[p.playerId] || { mode: 'life' };
+      const bf = p.deck.battlefield || [];
+      if (a.mode === 'sacrifice' && bf.some(c => c.instanceId === a.id && unlessCanSac(game, effect, bindings, c))) {
+        const n = definitionFor(game, bf.find(c => c.instanceId === a.id))?.name || 'a permanent';
+        moveCard(game, a.id, 'graveyard', { moveReason: 'sacrifice', onEvent: emit });
+        notes.push(`${p.displayName} sacrifices ${n}.`);
+      } else if (a.mode === 'discard' && effect.mode !== 'each' && p.deck.hand.some(c => c.instanceId === a.id)) {
+        run([{ kind: 'discard', playerId: p.playerId, amount: 1, cardIds: [a.id] }]);
+      } else {
+        bindings.__b174Cw = p.playerId;
+        run([{ kind: 'life', scope: 'you', amount: effect.amount, deltaSign: -1, forPlayerBind: '__b174Cw' }]);
+        notes.push(`${p.displayName} loses ${effect.amount} life.`);
+      }
+    }
+    return true;
+  }
 
   if (k === 'b174C-no-attack') {
     const p = (game.players || []).find(x => x.playerId === bindings[effect.playerBind]);
@@ -154,4 +208,36 @@ export function applyB174C(game, controllerId, effect, bindings, notes, run, emi
     return true;
   }
   return false;
+}
+
+/** Questions asked while the effect resolves (hooked from effects-catalog.js gatherRequirement). */
+export function gatherB174C(game, ctx, req, bindings, ask, key, title, base, util) {
+  if (req.kind !== 'b174C-unless') return false;
+  const name = ctx?.sourceName || 'Effect';
+  const each = req.mode === 'each';
+  let askers;
+  if (each) askers = turnOrder(game, ctx?.player?.playerId);
+  else {
+    const hit = locateCardInGame(game, [].concat(bindings[req.targetBind] || [])[0]);
+    const ctrl = hit && hit.zone === 'battlefield' ? (hit.card.controllerId || hit.player?.playerId) : null;
+    if (ctrl) bindings.__ctrlC = ctrl;
+    askers = [(game.players || []).find(p => p.playerId === bindings.__ctrlC)].filter(Boolean);
+  }
+  const out = {};
+  for (const q of askers) {
+    const perms = (q.deck.battlefield || []).filter(c => unlessCanSac(game, req, bindings, c));
+    const hand = each ? [] : (q.deck.hand || []);
+    const options = [{ id: 'life', label: `Lose ${req.amount} life` }];
+    if (perms.length) options.push({ id: 'sacrifice', label: each ? 'Sacrifice a nontoken creature' : 'Sacrifice another nonland permanent' });
+    if (hand.length) options.push({ id: 'discard', label: 'Discard a card' });
+    let mode = 'life', id = null;
+    const what = each ? 'sacrifice a nontoken creature' : 'sacrifice another nonland permanent or discard a card';
+    if (options.length > 1) mode = ask(`${key}:${q.playerId}`, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'choose-one', title: `${name} — ${q.displayName}`, prompt: `${q.displayName}: you lose ${req.amount} life unless you ${what}.`, options }));
+    if (mode === 'sacrifice') id = ask(`${key}:${q.playerId}:sac`, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'choose-one', title: `${name} — ${q.displayName}`, prompt: each ? 'Choose a nontoken creature to sacrifice.' : 'Choose another nonland permanent to sacrifice.', options: perms.map(c => util.cardOption(game, c, q, 'Your battlefield')) }));
+    else if (mode === 'discard') id = hand.length === 1 ? hand[0].instanceId : ask(`${key}:${q.playerId}:disc`, () => ({ ...base, playerId: q.playerId, cancellable: false, private: true, kind: 'choose-one', title: `${name} — ${q.displayName}`, prompt: 'Choose a card to discard.', options: hand.map(c => util.cardOption(game, c, q, 'Your hand')) }));
+    else mode = 'life';
+    out[q.playerId] = { mode, id };
+  }
+  bindings[req.bind] = out;
+  return true;
 }
