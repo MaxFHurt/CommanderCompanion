@@ -58,7 +58,7 @@ function sourceRows(game, event) {
     // graveyards/hands/exile into active trigger-source zones.
     for (const c of p.deck?.graveyard || []) {
       const d = defFor(game, c);
-      if (/(?:when|whenever|at)[\s\S]*if this card is in your graveyard/i.test(String(d?.oracleText || '')) || selfZoneWords(d).has('graveyard') || (event?.type === 'put-into-graveyard' && event.sourceId === c.instanceId && /\bis put into your graveyard from your library\b/i.test(String(d?.oracleText || ''))))   // b123C: Creeping Chill listens from the graveyard for its own milling
+      if (/(?:when|whenever|at)[\s\S]*if this card is (?:the only creature card )?in your graveyard/i.test(String(d?.oracleText || '')) || selfZoneWords(d).has('graveyard') || (event?.type === 'put-into-graveyard' && event.sourceId === c.instanceId && /\bis put into your graveyard from your library\b/i.test(String(d?.oracleText || ''))))   // b123C: Creeping Chill listens from the graveyard for its own milling
         rows.push({ player: p, card: c, definition: d, zone: 'graveyard', lastKnown: false });
     }
     // Phase 14 (b114): "if <this card> is in the command zone" abilities (Oloro, Arahbo) work from the command zone.
@@ -158,7 +158,7 @@ function selfText(definition, text) {
   return t;
 }
 /** b114: zones a triggered ability says it works from, by its intervening "if this card is in ..." or "return this card from your graveyard". */
-const ZONE_RX = /if this card is (in your graveyard|in the command zone|on the battlefield)(?: or (in your graveyard|in the command zone|on the battlefield))?/i;
+const ZONE_RX = /if this card is (?:the only creature card )?(in your graveyard|in the command zone|on the battlefield)(?: or (in your graveyard|in the command zone|on the battlefield))?/i;   // b163B: Nether Spirit "if this card is the only creature card in your graveyard"
 const ZONE_OF = w => /graveyard/i.test(w) ? 'graveyard' : /command/i.test(w) ? 'commandZone' : 'battlefield';
 function abilityZones(definition, ability) {
   let t = selfText(definition, `${ability?.trigger || ''}, ${ability?.effect || ''}`);   // b116C: joined with a comma, as the card says it ("When the Ring tempts you, return this card from your graveyard …")
@@ -174,6 +174,7 @@ function selfZoneWords(definition) {
   const out = new Set();
   const text = String(definition?.oracleText || '');
   if (!definition || !/ is in (?:your graveyard|the command zone)| return this card from your graveyard/i.test(selfText(definition, text))) return out;   // b163A: Akuta says "return Akuta from your graveyard" (the card's own name)
+  if (!definition || !/ is (?:the only creature card )?in (?:your graveyard|the command zone)| return this card from your graveyard/i.test(text)) return out;
   const key = `${definition.name}|${text}`;
   if (ZONE_WORDS.has(key)) return ZONE_WORDS.get(key);
   for (const a of parseTriggeredAbilities(definition)) for (const z of abilityZones(definition, a) || []) out.add(z);
@@ -334,6 +335,9 @@ function generalMatch(game, row, t, event) {
     case 'spell-cast': {
       // b135B: Sentinel Tower "Whenever an instant or sorcery spell is cast during your turn" (any caster)
       if (/^Whenever an instant or sorcery spell is cast during your turn\b/i.test(t)) return game.activePlayerId === row.player.playerId && /\b(?:Instant|Sorcery)\b/.test(String(event.typeLine || eventSpellDef(game, event)?.typeLine || ''));
+      // b163B: Imminent Doom "Whenever you cast a spell with mana value equal to the number of doom counters on this enchantment"
+      if ((m = t.match(/^Whenever you cast a spell with mana value equal to the number of ([a-z+\/0-9-]+) counters on this (?:enchantment|artifact|creature|permanent)$/i)))
+        return whoMatches('you', event.controllerId, row) && Number(event.manaValue ?? eventSpellDef(game, event)?.manaValue ?? 0) === Number(row.card.counters?.[m[1].toLowerCase()] || 0);
       m = t.match(/^When(?:ever)? (you|an opponent|a player|each opponent|another player|one or more opponents) (?:casts? or cop(?:y|ies)|casts?) (?:(?:their|your|his or her) (first|second|third) )?(?:(.+?) )?spells?( with mana value \d+ or (?:greater|less)| with mana value \d+(?:, \d+)*,? or \d+)?( each turn)?( (?:during|from) .+)?$/i);
       if (!m) return undefined;
       if (m[4] && / with mana value/.test(m[4])) { m[3] = `${m[3] || ''}${m[4]}`.trim(); m.splice(4, 1); }
