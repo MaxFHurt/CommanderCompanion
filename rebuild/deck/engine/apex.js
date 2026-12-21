@@ -362,7 +362,7 @@ function apexSigK(d) {
 function apexWanted(d) {
   const k = d && d.contract;
   if (!UP.apexSearch || !k || k.v !== 2 || d.format !== 'commander' || d.archRef || d.apexCand) return false;
-  return !!(k.maximize || (ARCH_PRESETS[k.preset] && ARCH_PRESETS[k.preset].build === 'apex'));
+  return !!(k.maximize || k.search || (ARCH_PRESETS[k.preset] && ARCH_PRESETS[k.preset].build === 'apex')); // k.search: Advanced "Try other strategies" (Maximize All and the presets left the window, owner approved 20 Dec)
 }
 // The strategies worth a deck: the deck's own (the player's picks, or the lead the app chose), then each strong option of the
 // commander's (Phase 03 strategyOptions, strength 3+) and each top theme its players build, leading the same deck, then the

@@ -968,13 +968,29 @@ function handleAct(act, v, n, pArg, cutArg) {
       break;
     case 'types-must':
       d.typesMust = !d.typesMust;
+      if (!d.typesMust) leanPullOff(d, 'ty'); // off = Normal pull (owner approved 20 Dec, Basic mode proposal)
       break;
     case 'keys-must':
       d.keysMust = !d.keysMust;
+      if (!d.keysMust) leanPullOff(d, 'ky');
       break;
     case 'lean':
       leanSet(d, v); // aiming filter sliders (ui/views.js leanScale)
       break;
+    case 'lean-more': // owner approved 20 Dec, Basic mode proposal: on/off chips replace the sliders
+      leanMoreSet(d, v);
+      break;
+    case 'lean-lowcurve':
+      leanLowCurveSet(d);
+      break;
+    case 'theme-on': { // Stay on theme: on = theme 2, off = 1
+      const t = (upSetOf(d) || UPSET_DEF).theme;
+      return upSetChange(d, 'upset-theme', t >= 2 ? 1 : 2);
+    }
+    case 'theme-all': { // Every card on theme: on = theme 4, off = back to Stay on theme (2)
+      const t = (upSetOf(d) || UPSET_DEF).theme;
+      return upSetChange(d, 'upset-theme', t >= 4 ? 2 : 4);
+    }
     case 'lean-sig-add': {
       // a signature card: legal here and in the deck's colours, at most LEAN_SIG_MAX
       const c = find(n),

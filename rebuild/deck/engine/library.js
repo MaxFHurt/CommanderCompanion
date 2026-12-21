@@ -1108,11 +1108,32 @@ function themeLockOk(c, d) {
   if (THEME_RELAX || isBasic(c.n) || tags(c).land || CORE.has(norm(c.n))) return true;
   const L = themeLockOf(d);
   if (!L) return true;
-  const cre = /\bCreature\b/.test(frontType(c));
+  const cre = /\bCreature\b/.test(frontType(c)),
+    R = tags(c).roles;
   if (L === 'creatures' && !cre) return true;
   // Mostly on theme: ramp, card draw, removal and board wipes may come from any set
-  if (L === 'most' && !cre && ['ramp', 'draw', 'removal', 'wipe'].some(j => tags(c).roles.has(j))) return true;
-  return !!themeOf(c, themeCtxC(d));
+  if (L === 'most' && !cre && ['ramp', 'draw', 'removal', 'wipe'].some(j => R.has(j))) return true;
+  // staples stay (owner approved 20 Dec, Basic mode proposal: theme rules lost Lightning Greaves in 6 of 10 test decks, Birds of
+  // Paradise and Llanowar Elves in 3-4): below All on theme, mana creatures and protection come from any set
+  if (UP.themeKeep && L !== 'all' && (R.has('protect') || (cre && R.has('ramp')))) return true;
+  // and a creature that is a piece of the deck's lead plan (Sai's artifact creatures: Master of Etherium, Sharding Sphinx)
+  if (UP.themeKeep && L !== 'all' && cre && (d.aims || []).length && matchAim(c, d.aims[0], themeLockCtx(d).tribe) >= 0.7) return true;
+  return !!themeOf(c, L === 'all' || !UP.themeKeep ? themeCtxC(d) : themeLockCtx(d));
+}
+// The theme a lock reads below All on theme: the commander's set family and creature types, plus the deck's own tribe (its Build by
+// theme type, the commander's detected tribe, or a creature-type plan such as edh:zombies), so a Zombies deck keeps its Zombies
+// (Ghoulcaller Gisa lost Cemetery Reaper and Headless Rider before)
+function themeLockCtx(d) {
+  const k = [d.commander, d.partner || '', d.tribe || '', (d.aims || []).join(',')].join('|');
+  if (themeLockCtx.k === k) return themeLockCtx.v;
+  const T = themeCtxC(d),
+    types = new Set(T.types),
+    tr = ctxOf(d).tribe,
+    ed = (d.aims || []).filter(isEdhAim).map(a => a.slice(4));
+  if (tr) types.add(tr);
+  if (ed.length) creatureTypes().forEach(t => ed.includes(tribeSlug(t)) && types.add(t));
+  themeLockCtx.k = k;
+  return (themeLockCtx.v = {fam: T.fam, types, tribe: tr || ''});
 }
 function mustOk(c, d) {
   if (!themeLockOk(c, d)) return false;

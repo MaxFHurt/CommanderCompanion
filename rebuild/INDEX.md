@@ -28,6 +28,7 @@ Line numbers drift; grep the function name (`grep -n "^function name" file`), th
 | Practice games (mana part) | engine/practice.js · simulate (screw = <4 lands on turn 5) |
 | Generator | engine/generator.js · buildPlan, genDeck, manaPlan (KARSTEN pips), validateDeck; ui/storage.js · genRun, genPrefetch |
 | Generate button | ui/events.js case 'gen-go' → ui/upgrades.js · startPlan |
+| Build a Deck Basic / Advanced (20 Dec) | ui/architect.js · archMode, archHtml (Basic: plan, power, budget chips, my cards, theme), archTog switches, archNarrowHtml (too-narrow warning), archAct; Build panel switches ui/views.js (lean-more, lean-lowcurve, theme-on/theme-all); staples under theme engine/library.js · themeLockOk/themeLockCtx (UP.themeKeep); tests UI-V4-BASIC-01, UI-V4-ARCH-01..06; measure tools/tests/suite (restrict.js in /mnt/project-files/basicmode) |
 | Upgrade list | engine/upgrades.js · upgradePaths, tierPick; ui/library.js · recsFor; kept after a swap: ui/library.js · keepRecs / keepRecsAny / carryRecs (every swap button; test UI-SWAP-01); page: ui/deck.js (PV rows, sheets) |
 | Upgrades tab number | ui/views.js · upCardCount |
 | Fix menus / land rule | engine/mana.js · fixSwaps, landCovers; engine/upgrades.js · landColors |

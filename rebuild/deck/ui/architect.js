@@ -16,9 +16,19 @@ function archToPos(usd) {
 // The contract being edited (kept with the other Generate settings in S.gen).
 function archK() {
   const g = S.gen;
-  if (!g.k || g.k.v !== 2) g.k = archNew('balanced');
+  if (!g.k || g.k.v !== 2) {
+    g.k = archNew('balanced');
+    // a new build starts from the last budget chosen; the first one at $250 (the old default, Mid at $12 a card, built decks
+    // of about that cost; now every build is at the Apex level and the total budget governs)
+    let bud = null;
+    try {
+      bud = localStorage.getItem(ARCH_BUD);
+    } catch (e) {}
+    if (bud !== 'none') Object.assign(g.k.budget, {limit: 'total', total: Math.max(1, +bud || 250), adherence: 'flexible'});
+  }
   return g.k;
 }
+const ARCH_BUD = 'cc.gen.bud';
 // Bring what the rest of the window holds (commander, partner, mechanics, sets, owned commander) into the contract.
 function archSync() {
   const g = S.gen,
@@ -30,12 +40,14 @@ function archSync() {
   k.format = 'commander';
   k.strategy = {id: (g.mech || [])[0] || '', aims: (g.mech || []).slice(), chosen: !!(g.mech || []).length, secondary: (g.mech || []).slice(1)};
   k.budget.commanderOwned = !!g.cmdOwned;
-  k.budget.level = g.tier || 'apex';
+  g.tier = 'apex'; // the total budget governs a new build (Most per card left this window, owner approved 20 Dec)
+  k.budget.level = 'apex';
+  k.budget.measure = 'outOfPocket';
   k.budget.perCard = TIERS[k.budget.level] && isFinite(TIERS[k.budget.level].cap) ? TIERS[k.budget.level].cap : null;
   // the window's set filter is one rule for every card type until per-type rows are edited (chunk 5)
   const rows = (k.sources || []).filter(r => !r.fromSets);
   if ((g.sets || []).length || (g.unis || []).length)
-    rows.unshift({types: ARCH_TYPES.filter(t => t !== 'basic'), sets: (g.sets || []).slice(), universes: (g.unis || []).slice(), by: 'set', level: g.setsMust ? 4 : 2, fromSets: true});
+    rows.unshift({types: g.setsCre ? ['creature'] : ARCH_TYPES.filter(t => t !== 'basic'), sets: (g.sets || []).slice(), universes: (g.unis || []).slice(), by: 'set', level: g.setsMust ? 4 : 2, fromSets: true});
   k.sources = rows;
   return k;
 }
@@ -101,6 +113,50 @@ function archLeadNote(c) {
   const t = (EDH.tags || []).slice(0, 3).filter(x => EDH.tmap && EDH.tmap[x.slug]);
   return t.length ? ', starting from how its players build it: ' + t.map(x => esc(aimLabel('edh:' + x.slug, detectStrategy(c).tribe))).join(', ') : '';
 }
+// Basic and Advanced (owner approved 20 Dec, Basic mode proposal https://claude.ai/artifact/B2wQbVuqtgy8md9GUDoTqH): Basic asks
+// six things (commander, plan, power, budget, my cards, on theme) and builds; Advanced is the full builder, its five-step sliders
+// turned into on/off switches (measured: the middle notches changed about as many cards as the ends). Players who built before
+// start in Advanced, new players in Basic; the last choice is remembered.
+const ARCH_MODE = 'cc.gen.mode';
+function archMode() {
+  const g = S.gen;
+  if (g.mode !== 'basic' && g.mode !== 'adv') {
+    let m = null;
+    try {
+      m = localStorage.getItem(ARCH_MODE) || (localStorage.getItem(GEN_LAST) ? 'adv' : 'basic');
+    } catch (e) {}
+    g.mode = m === 'adv' ? 'adv' : 'basic';
+  }
+  return g.mode;
+}
+// an on/off switch (the same look as Unlimited and "I already own")
+function archTog(act, on, label, v) {
+  return (
+    '<button class="chk' + (on ? ' on' : '') + '" data-act="' + act + '"' + (v != null ? ' data-v="' + esc(String(v)) + '"' : '') +
+    ' role="checkbox" aria-checked="' + !!on + '"><i></i>' + esc(label) + '</button>'
+  );
+}
+const ARCH_BUDS = [50, 100, 250, 500];
+const ARCH_POWER = [
+  ['casual', 'Casual'],
+  ['focused', 'Focused'],
+  ['max', 'Max']
+];
+function archPowerOf(k) {
+  return k.bracket && k.bracket <= 2 ? 'casual' : k.bracket === 3 ? 'focused' : 'max';
+}
+function archStratRow(c, g, M, one) {
+  let h = '<span class="lab">' + (one ? 'Plan' : 'Strategy') + '</span><div class="row" role="group" aria-label="' + (one ? 'Plan' : 'Strategy') + '">';
+  h += '<button class="btn sm' + (!g.mech.length ? ' pri' : '') + '" data-act="' + (one ? 'arch-plan1' : 'arch-strat') + '" data-v="" aria-pressed="' + !g.mech.length + '">Let the engine choose</button>';
+  h += M.map(([a, lab]) => {
+    const i = g.mech.indexOf(a);
+    return (
+      '<button class="btn sm' + (i >= 0 ? ' pri' : '') + '" data-act="' + (one ? 'arch-plan1' : 'arch-strat') + '" data-v="' + esc(a) + '" aria-pressed="' + (i >= 0) + '">' +
+      (one ? '' : i === 0 ? 'Primary · ' : i > 0 ? 'Secondary · ' : '') + esc(lab) + '</button>'
+    );
+  }).join('');
+  return h + '</div>' + (!g.mech.length ? '<p class="note" style="margin:0">The engine picks the strongest plan' + archLeadNote(c) + '.</p>' : '');
+}
 function archHtml(c, st) {
   // universe rules and the universe list read the Phase 08 data: load it once, then redraw if the window is still open
   if (typeof loadUniverses === 'function' && !UNI_IX && !archHtml.wait)
@@ -109,7 +165,9 @@ function archHtml(c, st) {
     k = archSync(),
     b = k.budget,
     M = genMechs(c, st),
-    n = libCount();
+    n = libCount(),
+    mode = archMode(),
+    tl = archThemeLv(g);
   // Phase 03 strategy options (strength 3 or more), when the strategy engine is in this build
   if (typeof strategyOptions === 'function')
     try {
@@ -117,118 +175,80 @@ function archHtml(c, st) {
         .filter(o => o.strength >= 3 && !M.some(x => x[0] === o.key || sameStratLabel(x[1], o.label)))
         .forEach(o => M.unshift([o.key, o.label]));
     } catch (e) {}
-  // simplified (owner, 12 Dec: "I want our deck builder pop up to be simplified with clear controls"): presets fold away; the
-  // main controls are strategy, budget and owned cards, each one row
-  let h = '<div class="grp" id="arch">' + archRecipeHtml() + '<details class="grp" id="arch-presets"' + (S.archPre ? ' open' : '') + '><summary class="lab" data-act="arch-pre">Presets · ' + esc((ARCH_PRESETS[k.preset] || {label: 'Custom'}).label) + '</summary>';
-  h += archSeg('arch-preset', k.preset, Object.keys(ARCH_PRESETS).map(id => [id, ARCH_PRESETS[id].label]).concat([['custom', 'Custom']]), 'Presets');
-  h += archMineHtml(k) + '</details>';
-  // strategy
-  h += '<span class="lab">Strategy</span><div class="row" role="group" aria-label="Strategy">';
-  h +=
-    '<button class="btn sm' +
-    (!g.mech.length ? ' pri' : '') +
-    '" data-act="arch-strat" data-v="" aria-pressed="' +
-    !g.mech.length +
-    '">Let the engine choose</button>';
-  h += M.map(([a, lab]) => {
-    const i = g.mech.indexOf(a);
-    return (
-      '<button class="btn sm' +
-      (i >= 0 ? ' pri' : '') +
-      '" data-act="arch-strat" data-v="' +
-      esc(a) +
-      '" aria-pressed="' +
-      (i >= 0) +
-      '">' +
-      (i === 0 ? 'Primary · ' : i > 0 ? 'Secondary · ' : '') +
-      esc(lab) +
-      '</button>'
-    );
-  }).join('');
-  h +=
-    '</div><p class="note" style="margin:0">' +
-    (g.mech.length ? 'The first one you pick leads; up to four more support it.' : 'The engine picks the strongest plan for this commander' + archLeadNote(c) + '.') +
-    '</p>';
-  // stay on theme (owner, 12 Dec: "The on theme toggle should steer upgrades and decks"): the same slider as the deck's upgrade
-  // settings; the new deck keeps it, so its upgrades follow the same choice
-  const tl = archThemeLv(g);
-  h +=
-    '<span class="lab">Stay on theme</span>' +
-    archScale('arch-theme', tl, THEME_STOPS.map(([v, l]) => [v, l]), 'Stay on theme') +
-    '<p class="note" style="margin:0">' +
-    (THEME_STOPS.find(x => x[0] === tl) || THEME_STOPS[0])[2] +
-    (tl >= 2 ? THEME_KEEP : '') +
-    ' The deck’s upgrades follow the same setting.</p>';
-  h += archMainHtml(k);
-  h += archComboHtml(c, k);
-  // budget
+  let h = '<div class="grp" id="arch" data-mode="' + mode + '">' + archSeg('arch-mode', mode, [['basic', 'Basic'], ['adv', 'Advanced']], 'Basic or Advanced');
   const unl = b.limit !== 'total';
-  h +=
-    '<span class="lab">Budget</span><div class="row"><button class="chk' +
-    (unl ? ' on' : '') +
-    '" data-act="arch-unl" role="checkbox" aria-checked="' +
-    unl +
-    '"><i></i>Unlimited</button></div>';
-  if (!unl)
+  if (mode === 'basic') {
+    // 1 commander (above), 2 plan, 3 power, 4 budget, 5 my cards, 6 on theme
+    h += archStratRow(c, g, M, true);
+    h += '<span class="lab">Power</span>' + archSeg('arch-power', archPowerOf(k), ARCH_POWER, 'Power');
+    const bv = unl ? 'none' : String(b.total),
+      opts = ARCH_BUDS.map(v => [String(v), '$' + v]);
+    if (!unl && !ARCH_BUDS.includes(+b.total)) opts.push([bv, '$' + b.total]);
+    h += '<span class="lab">Budget</span>' + archSeg('arch-bud', bv, opts.concat([['none', 'No limit']]), 'Budget');
     h +=
-      '<div class="row"><input type="range" id="arch-usd-r" min="0" max="1000" step="1" aria-label="Budget" style="flex:1;accent-color:var(--pal-primary)" value="' +
-      archToPos(b.total) +
-      '"><span>$</span><input type="number" id="arch-usd" min="1" step="1" inputmode="decimal" aria-label="Budget in dollars" style="max-width:6.5em" value="' +
-      (+b.total || '') +
-      '"></div>' +
-      (typeof slEnds === 'function' ? slEnds('$' + ARCH_USD.min, '$' + ARCH_USD.max.toLocaleString()) : '') + // both ends named (owner, 14 Dec)
-      archSeg('arch-adh', b.adherence, [['strict', 'Strict: never over'], ['flexible', 'Flexible: up to ' + Math.round((b.tolerance == null ? 0.1 : b.tolerance) * 100) + '% over']], 'Budget adherence') +
-      archSeg('arch-meas', b.measure, [['outOfPocket', 'Out of pocket'], ['value', 'Deck value']], 'What the budget counts') +
-      '<div class="row"><button class="chk' +
-      (g.cmdOwned ? ' on' : '') +
-      '" data-act="gen-cmdown" role="checkbox" aria-checked="' +
-      !!g.cmdOwned +
-      '"><i></i>I already own ' +
-      esc(c.n.split(',')[0]) +
-      '</button></div><p class="note" style="margin:0">' +
-      (b.measure === 'value'
-        ? 'Every card counts at its price, owned or not.'
-        : 'Only what you still need to buy counts: cards you own and basic lands are free' + (g.cmdOwned ? ', and so is your commander.' : '; your commander counts unless you own it.')) +
-      ' Prices are daily market estimates.</p>';
-  // collection
-  h += '<span class="lab">Cards you own</span>';
-  h += archScale('arch-coll', k.collection.level, [0, 1, 2, 3, 4].map(i => [i, i + ' · ' + ARCH_COLL[i]]), 'Cards you own');
-  h +=
-    '<p class="note" style="margin:0">' +
-    (n ? 'Your collection has ' + n.toLocaleString() + ' cards' + archOwnFitText(k) + '.' : 'Your collection is empty. Add the cards you own on a deck’s Collection tab.') +
-    (k.collection.level === 4 ? ' Owned only never adds a card you don’t own; if your cards run short, you choose what fills the gap.' : '') +
-    '</p>';
-  // advanced: everything else the contract holds (progressive disclosure, owner V4 s4)
-  h +=
-    '<details class="grp" id="arch-adv"' +
-    (S.archAdv ? ' open' : '') +
-    '><summary class="lab" data-act="arch-adv">Advanced' +
-    (archChanged(k) ? ' · ' + archChanged(k) + ' changed' : '') +
-    '</summary>' +
-    archAdvHtml(c, k) +
-    '</details>';
-  // summary: hard rules and conflicts
-  const hard = [];
-  hard.push('Commander colours and legality');
-  if (!unl && b.adherence === 'strict') hard.push('Never over $' + b.total + (b.measure === 'value' ? ' (deck value)' : ' out of pocket'));
+      '<div class="row">' + archTog('arch-own1', k.collection.level >= 2, 'Use my cards first') +
+      (themeCtx({commander: c.n, partner: g.partner || ''}).fam.size || themeCtx({commander: c.n, partner: g.partner || ''}).types.size ? archTog('arch-theme-on', tl >= 2, 'Stay on theme') : '') +
+      '</div>';
+    const adv = archAdvInUse(k, g);
+    if (adv) h += '<p class="note" style="margin:0"><button class="btn sm" data-act="arch-mode" data-v="adv">' + adv + ' Advanced setting' + (adv === 1 ? '' : 's') + ' in use</button></p>';
+  } else {
+    h += archRecipeHtml();
+    h += archStratRow(c, g, M, false);
+    // Stay on theme: on (every creature on theme) and Every card on theme (precon style)
+    const themed = themeCtx({commander: c.n, partner: g.partner || ''});
+    if (themed.fam.size || themed.types.size)
+      h += '<span class="lab">Theme</span><div class="row">' + archTog('arch-theme-on', tl >= 2, 'Stay on theme') + archTog('arch-theme-all', tl >= 4, 'Every card on theme') + '</div>';
+    h += archMainHtml(k);
+    if (UP.apexSearch) h += '<div class="row">' + archTog('arch-search', !!k.search, 'Try other strategies too (slower)') + '</div>';
+    h += '<span class="lab">Bracket</span><div class="row"><select data-act="arch-br" aria-label="Bracket" style="width:auto"><option value="0"' + (k.bracket ? '' : ' selected') + '>Any</option>' +
+      Object.keys(BRACKETS).map(x => '<option value="' + x + '"' + (+k.bracket === +x ? ' selected' : '') + '>' + x + ' · ' + esc(BRACKETS[x].label) + '</option>').join('') + '</select></div>';
+    h += archComboHtml(c, k);
+    // budget
+    h += '<span class="lab">Budget</span><div class="row">' + archTog('arch-unl', unl, 'Unlimited') + '</div>';
+    if (!unl)
+      h +=
+        '<div class="row"><input type="range" id="arch-usd-r" min="0" max="1000" step="1" aria-label="Budget" style="flex:1;accent-color:var(--pal-primary)" value="' + archToPos(b.total) +
+        '"><span>$</span><input type="number" id="arch-usd" min="1" step="1" inputmode="decimal" aria-label="Budget in dollars" style="max-width:6.5em" value="' + (+b.total || '') + '"></div>' +
+        (typeof slEnds === 'function' ? slEnds('$' + ARCH_USD.min, '$' + ARCH_USD.max.toLocaleString()) : '') +
+        '<div class="row">' + archTog('arch-strict', b.adherence === 'strict', 'Never go over') + archTog('gen-cmdown', !!g.cmdOwned, 'I already own ' + c.n.split(',')[0]) + '</div>';
+    // collection
+    h += '<span class="lab">Cards you own</span><div class="row">' + archTog('arch-own1', k.collection.level >= 2, 'Use my cards first') + archTog('arch-own4', k.collection.level === 4, 'Only cards I own') + '</div>';
+    if (k.collection.level >= 2) h += '<p class="note" style="margin:0">' + (n ? n.toLocaleString() + ' cards in your collection' + archOwnFitText(k) + '.' : 'Your collection is empty.') + '</p>';
+    // more settings: sets, must include, leave out, your presets
+    h += '<details class="grp" id="arch-adv"' + (S.archAdv ? ' open' : '') + '><summary class="lab" data-act="arch-adv">More settings' + (archChanged(k) ? ' · ' + archChanged(k) + ' in use' : '') + '</summary>' + archAdvHtml(c, k) + '</details>';
+  }
+  h += archSumHtml(c, k, unl);
+  return h + '</div>';
+}
+// Hard rules, open clashes and the too-narrow warning, under both modes
+function archSumHtml(c, k, unl) {
+  const b = k.budget,
+    hard = ['Commander colours and legality'];
+  if (!unl && b.adherence === 'strict') hard.push('Never over $' + b.total);
   if (k.collection.level === 4) hard.push('Cards you own only');
-  (k.sources || []).filter(r => r.level === 4).forEach(r => hard.push('Only ' + (r.sets.concat(r.universes.map(u => (u === '@commander' ? 'the commander’s universe' : archUniLabel(u)))).join(', ') || 'chosen sets') + (r.types.length >= 8 ? '' : ' for ' + r.types.join(', '))));
+  (k.sources || []).filter(r => r.level === 4).forEach(r => hard.push('Only ' + (r.sets.concat(r.universes.map(u => (u === '@commander' ? 'the commander’s universe' : archUniLabel(u)))).join(', ') || 'chosen sets') + (r.types.length >= 8 ? '' : ' for ' + r.types.map(t => ARCH_TYPE_LAB[t].toLowerCase()).join(', '))));
   if (k.combos.mode === 'off') hard.push('No infinite combos');
   const C = archConflicts();
-  h +=
+  return (
     '<div class="tip" id="arch-sum" style="display:block"><b><small>Hard rules</small></b>' +
     hard.map(x => '<div style="margin-top:4px">🔒 ' + esc(x) + '</div>').join('') +
-    C.map(
-      x =>
-        '<div role="alert" style="margin-top:8px"><b>' +
-        esc(x.text) +
-        '</b><div class="row">' +
-        x.choices.map(ch => '<button class="btn sm" data-act="arch-fix" data-v="' + esc(x.id + '|' + ch.id) + '">' + esc(ch.label) + '</button>').join('') +
-        '</div></div>'
-    ).join('') +
+    C.map(x => '<div role="alert" style="margin-top:8px"><b>' + esc(x.text) + '</b><div class="row">' + x.choices.map(ch => '<button class="btn sm" data-act="arch-fix" data-v="' + esc(x.id + '|' + ch.id) + '">' + esc(ch.label) + '</button>').join('') + '</div></div>').join('') +
+    archNarrowHtml(c, k) +
     archCheaperHtml(k) +
-    '</div></div>';
-  return h;
+    '</div>'
+  );
+}
+// Advanced settings a Basic screen does not show, still in force (switching to Basic never drops them)
+function archAdvInUse(k, g) {
+  let n = archChanged(k);
+  n += (g.mech || []).length > 1 ? 1 : 0;
+  n += ARCH_MAIN.some(([, , ps]) => ps.some(p => k.priorities[p] !== 2)) ? 1 : 0;
+  n += archThemeLv(g) >= 4 ? 1 : 0;
+  n += k.collection.level === 4 ? 1 : 0;
+  n += k.budget.limit === 'total' && k.budget.adherence === 'strict' ? 1 : 0;
+  n += g.cmdOwned ? 1 : 0;
+  n += k.bracket && ![2, 3].includes(+k.bracket) ? 1 : 0;
+  return n;
 }
 // The guide to commanders the budget can afford (owner, 6 Dec 22:34), after "Show cheaper commanders with a similar plan".
 function archCheaperHtml(k) {
@@ -309,7 +329,9 @@ function archAgain(id) {
     setsMust: !!fs && fs.level === 4,
     cmdOwned: !!(k.budget && k.budget.commanderOwned),
     k,
-    recipe: {id: d.id, from: r.from, kind: r.kind, notes: r.notes}
+    recipe: {id: d.id, from: r.from, kind: r.kind, notes: r.notes},
+    mode: 'adv',
+    setsCre: !!fs && fs.types.length === 1 && fs.types[0] === 'creature'
   });
   S.archAdv = true; // the recipe's rules sit under Advanced: show them
   openGenerate();
@@ -408,16 +430,45 @@ function archAct(act, v, n) {
       k.budget.limit = 'total';
       if (!(k.budget.total > 0)) k.budget.total = 100;
     }
+    try {
+      localStorage.setItem(ARCH_BUD, k.budget.limit === 'total' ? String(k.budget.total) : 'none');
+    } catch (e) {}
     k.preset = 'custom';
-  } else if (act === 'arch-adh') (k.budget.adherence = v), (k.preset = 'custom');
-  else if (act === 'arch-meas') (k.budget.measure = v), (k.preset = 'custom');
-  else if (act === 'arch-coll') (k.collection.level = +v), (k.preset = 'custom');
-  else if (act === 'arch-theme') {
-    g.themeLv = Math.max(0, Math.min(4, +v || 0));
-    g.theme = g.themeLv >= 1;
-    if (g.theme) g.best = false;
+  } else if (act === 'arch-mode') {
+    g.mode = v === 'adv' ? 'adv' : 'basic';
+    try {
+      localStorage.setItem(ARCH_MODE, g.mode);
+    } catch (e) {}
+  } else if (act === 'arch-plan1') {
+    g.mech = v ? (g.mech[0] === v && g.mech.length === 1 ? [] : [v]) : []; // Basic: one plan (more plans are an Advanced setting)
+    g.best = !g.mech.length;
+  } else if (act === 'arch-power') {
+    // Casual = Bracket 2, no infinite combos; Focused = Bracket 3, combos it draws into; Max = no bracket limit, a combo built in
+    if (v === 'casual') (k.bracket = 2), (k.combos = {mode: 'off', level: 0});
+    else if (v === 'focused') (k.bracket = 3), (k.combos = {mode: 'allowed', level: 0});
+    else (k.bracket = null), (k.combos = {mode: 'wanted', level: 3, auto: true});
+    k.preset = 'custom';
+  } else if (act === 'arch-bud') {
+    if (v === 'none') k.budget.limit = 'unlimited';
+    else (k.budget.limit = 'total'), (k.budget.total = Math.max(1, +v || 100)), (k.budget.adherence = k.budget.adherence || 'flexible');
+    try {
+      localStorage.setItem(ARCH_BUD, v === 'none' ? 'none' : String(k.budget.total));
+    } catch (e) {}
+    k.preset = 'custom';
+  } else if (act === 'arch-strict') (k.budget.adherence = k.budget.adherence === 'strict' ? 'flexible' : 'strict'), (k.preset = 'custom');
+  else if (act === 'arch-own1') (k.collection.level = k.collection.level >= 2 ? 0 : 2), (k.preset = 'custom');
+  else if (act === 'arch-own4') (k.collection.level = k.collection.level === 4 ? 2 : 4), (k.preset = 'custom');
+  else if (act === 'arch-theme-on' || act === 'arch-theme-all') {
+    // Stay on theme on = every creature on theme (2); Every card on theme = 4; off = the default (1)
+    const lv = archThemeLv(g);
+    g.themeLv = act === 'arch-theme-on' ? (lv >= 2 ? 1 : 2) : lv >= 4 ? 2 : 4;
+    g.theme = true;
+    g.best = false;
     genRemember();
-  }
+  } else if (act === 'arch-setscre') g.setsCre = !g.setsCre;
+  else if (act === 'arch-search') (k.search = !k.search), (k.preset = 'custom');
+  else if (act === 'arch-loosen') archLoosen(v, k, g);
+  else if (act === 'arch-narrow-ok') g.narrowOk = v;
   else if (act === 'arch-fix') {
     const [id, how] = String(v).split('|');
     archFix(id, how);
@@ -448,24 +499,13 @@ document.addEventListener('input', ev => {
 document.addEventListener('change', ev => {
   const t = ev.target;
   if (!t || !UP.arch || !S.gen || !S.gen.k) return;
-  if (/^arch-row-(sets|uni)-\d+$/.test(t.id)) {
-    const [, , kind, i] = t.id.split('-'),
-      r = (S.gen.k.sources || [])[+i];
-    if (!r) return;
-    if (kind === 'sets')
-      r.sets = String(t.value || '')
-        .toLowerCase()
-        .split(/[^a-z0-9]+/)
-        .filter(Boolean);
-    else r.universes = t.value ? [t.value] : [];
-    S.gen.k.preset = 'custom';
-    openGenerate();
-    return;
-  }
   if (t.id === 'arch-usd-r' || t.id === 'arch-usd') {
     const u = t.id === 'arch-usd-r' ? archToUsd(t.value) : Math.max(1, Math.round(+t.value || 0));
     S.gen.k.budget.total = u;
     S.gen.k.budget.limit = 'total';
+    try {
+      localStorage.setItem(ARCH_BUD, String(u));
+    } catch (e) {}
     S.gen.k.preset = 'custom';
     openGenerate();
   }
@@ -500,13 +540,13 @@ function archComboRows(c) {
 function archComboHtml(c, k) {
   if (typeof loadCombos === 'function' && !COMBOS.list.length && !archComboHtml.wait)
     archComboHtml.wait = Promise.resolve(loadCombos()).then(() => COMBOS.list.length && document.getElementById('arch') && openGenerate());
-  let h = '<span class="lab">Infinite combos</span>' + archSeg('arch-combo', k.combos.mode, [['off', 'Off: none'], ['allowed', 'Allowed'], ['wanted', 'Wanted']], 'Infinite combos');
-  if (k.combos.mode === 'off') return h + '<p class="note" style="margin:0">The deck will leave out every complete infinite combo.</p>';
-  if (k.bracket && k.bracket <= 2) return h + '<p class="note" style="margin:0">Bracket ' + k.bracket + ' decks don’t play infinite combos.</p>';
+  if (k.bracket && k.bracket <= 2) return '<p class="note" style="margin:0">No infinite combos at Bracket ' + k.bracket + '.</p>';
+  let h = '<span class="lab">Infinite combos</span><div class="row">' + archTog('arch-combo', k.combos.mode === 'wanted', 'Build in a combo') + '</div>';
+  if (k.combos.mode === 'off') return h + '<p class="note" style="margin:0">No infinite combos.</p>';
   const R = archComboRows(c);
   h +=
     '<p class="note" style="margin:0">' +
-    (k.combos.mode === 'wanted' ? 'The deck gets a complete winning combo when one fits your budget and rules.' : 'Combos the deck happens to draw in are kept. Choose Wanted, or one below, to build one in.') +
+    (k.combos.mode === 'wanted' ? 'The deck gets a winning combo when one fits your budget and rules.' : 'Combos the deck draws into are kept.') +
     '</p>';
   if (!R.length) return h + (COMBOS.list.length ? '<p class="note" style="margin:0">No winning combo of four cards or fewer fits these colours.</p>' : '');
   const req = new Set((k.required || []).map(norm)),
@@ -542,15 +582,7 @@ function archComboHtml(c, k) {
 }
 // how many Advanced settings differ from a fresh Balanced contract (shown on the folded heading)
 function archChanged(k) {
-  const z = archNew('balanced');
-  let n = 0;
-  ARCH_PRIOS.forEach(p => (n += k.priorities[p] !== z.priorities[p] ? 1 : 0));
-  n += (k.sources || []).length + (k.required || []).length + (k.excluded || []).length;
-  n += k.bracket ? 1 : 0;
-  n += k.emphasis && Object.values(k.emphasis).some(v => v) ? 1 : 0;
-  n += k.printing !== 'keep' ? 1 : 0;
-  n += k.clash !== 'ask' ? 1 : 0;
-  return n;
+  return (k.sources || []).length + (k.required || []).length + (k.excluded || []).length;
 }
 // Live count for one rule (ideas/archcount, owner approved 6 Dec 22:33): how many cards in the commander's colours meet it,
 // redrawn with every change, and a warning as soon as it is too narrow for its card types (Required: the deck can't be
@@ -582,72 +614,14 @@ function archOwnFitText(k) {
   return ': ' + f.toLocaleString() + ' of them fit ' + esc(k.commander.split(',')[0].split(' // ')[0]) + (k.collection.level === 4 && f < ARCH_MIN.owned ? ' (an owned-only deck needs about ' + ARCH_MIN.owned + ')' : '');
 }
 function archAdvHtml(c, k) {
-  const g = S.gen,
-    ident = 'WUBRG'.split('').filter(x => c.ci.includes(x) || (find(g.partner) && find(g.partner).ci.includes(x)));
-  let h = '';
-  // theme rows: sets and universes by card type
-  h += '<span class="lab">Sets and universes by card type</span>';
-  (k.sources || []).forEach((r, i) => {
-    if (r.fromSets) return; // the Card sets box below is this row
-    h +=
-      '<div class="tip" style="display:block;margin:6px 0"><div class="row" role="group" aria-label="Card types">' +
-      ARCH_TYPES.map(
-        t =>
-          '<button class="btn sm' +
-          (r.types.includes(t) ? ' pri' : '') +
-          '" data-act="arch-row-type" data-v="' +
-          i +
-          '|' +
-          t +
-          '" aria-pressed="' +
-          r.types.includes(t) +
-          '">' +
-          ARCH_TYPE_LAB[t] +
-          '</button>'
-      ).join('') +
-      '</div><div class="row"><label class="note" for="arch-row-uni-' +
-      i +
-      '">Universe</label><select id="arch-row-uni-' +
-      i +
-      '"><option value="">None</option><option value="@commander"' +
-      (r.universes[0] === '@commander' ? ' selected' : '') +
-      '>The commander’s own</option>' +
-      archUniList().map(u => '<option value="' + u.id + '"' + (archUniId(r.universes[0] || '') === u.id ? ' selected' : '') + '>' + esc(u.label) + '</option>').join('') +
-      '</select><label class="note" for="arch-row-sets-' +
-      i +
-      '">Set codes</label><input id="arch-row-sets-' +
-      i +
-      '" style="max-width:9em" placeholder="e.g. spm, spe" value="' +
-      esc(r.sets.join(', ')) +
-      '"></div>' +
-      archScale('arch-row-lv', i + '|' + r.level, ARCH_LV.map(([v, l]) => [i + '|' + v, l]), 'How strict') +
-      archFitHtml(k, r, i) +
-      '<div class="row"><button class="btn sm" data-act="arch-row-rm" data-v="' +
-      i +
-      '">Remove this rule</button></div><p class="note" style="margin:0">Universes match by their sets until we add character data.</p></div>';
-  });
-  h += '<div class="row"><button class="btn sm" data-act="arch-row-add">Add a rule</button></div>';
-  h += '<span class="lab">Card sets and universes for the whole deck</span>' + setChipsHtml(g.sets || [], g.unis || [], g.setsMust, 'gset');
+  const g = S.gen;
+  let h = '<span class="lab">Card sets and universes</span>' + setChipsHtml(g.sets || [], g.unis || [], g.setsMust, 'gset');
+  if ((g.sets || []).length || (g.unis || []).length) h += '<div class="row">' + archTog('arch-setscre', !!g.setsCre, 'Only for creatures') + '</div>';
   (k.sources || []).forEach((r, i) => r.fromSets && (h += archFitHtml(k, r, i)));
-  // colours
-  if (ident.length > 1) {
-    h += '<span class="lab">Colour emphasis</span>';
-    ident.forEach(x => {
-      h += '<div class="row"><i class="pip p' + x + '">' + x + '</i></div>' + archScale('arch-col', x + ((k.emphasis || {})[x] || 0), ARCH_LV.map(([v, l]) => [x + v, l]), 'Emphasis on ' + x);
-    });
-    h += '<p class="note" style="margin:0">Only your commander’s colours. Equal levels mean no emphasis.</p>';
-  }
-  // priorities
-  h += '<span class="lab">Priorities</span><div class="row"><button class="btn sm' + (k.maximize ? ' pri' : '') + '" data-act="arch-max" aria-pressed="' + !!k.maximize + '">Maximize All</button></div>';
-  h += '<p class="note" style="margin:0">Maximize All raises every priority to 4 and never changes your budget, owned-only or set rules.</p>';
-  ARCH_PRIOS.forEach(p => {
-    h += '<div class="row"><span class="note">' + ARCH_PRIO_LAB[p] + '</span></div>' + archScale('arch-prio', p + ':' + k.priorities[p], ARCH_LV.map(([v, l]) => [p + ':' + v, l]), ARCH_PRIO_LAB[p]);
-  });
-  // combos, bracket, price level, printing, clashes
-  h += '<span class="lab">Bracket</span>' + archScale('arch-br', k.bracket || 0, [[0, 'Any']].concat(Object.keys(BRACKETS).map(b => [b, b + ' · ' + BRACKETS[b].label])), 'Bracket');
-  h += '<span class="lab">Most per card</span>' + archSeg('gen-tier', g.tier, TIER_KEYS.slice().reverse().map(t => [t, t === 'apex' ? 'No cap' : 'Under $' + TIERS[t].cap]), 'Most per card');
-  h += '<span class="lab">Printings</span>' + archSeg('arch-print', k.printing, [['keep', 'Keep the usual'], ['cheapest', 'Cheapest'], ['theme', 'On theme']], 'Printings');
-  // required and excluded cards
+  // rules by card type from before 1.0.14 (Build another like this, presets): kept and shown, removable
+  const old = (k.sources || []).map((r, i) => [r, i]).filter(([r]) => !r.fromSets);
+  if (old.length)
+    h += '<div class="row">' + old.map(([r, i]) => '<button class="chip" data-act="arch-row-rm" data-v="' + i + '">' + esc((r.sets.concat(r.universes.map(u => (u === '@commander' ? 'the commander’s universe' : archUniLabel(u)))).join(', ') || 'Sets') + ' · ' + r.types.map(t => ARCH_TYPE_LAB[t].toLowerCase()).join(', ')) + ' ×</button>').join('') + '</div>';
   const list = (key, act) =>
     (k[key] || []).length
       ? '<div class="row">' + k[key].map(n => '<button class="chip" data-act="' + act + '" data-v="' + esc(n) + '" aria-label="Remove ' + esc(n) + '">' + esc(n) + ' ×</button>').join('') + '</div>'
@@ -658,6 +632,7 @@ function archAdvHtml(c, k) {
   h +=
     '<span class="lab">Cards to leave out</span><div class="dd"><input type="search" id="arch-exc-q" placeholder="Search cards" autocomplete="off"><div class="ddl" id="arch-exc-res" hidden></div></div>' +
     list('excluded', 'arch-exc-rm');
+  h += archMineHtml(k);
   return h;
 }
 // Advanced actions; returns false when nothing needs redrawing.
@@ -665,61 +640,29 @@ function archAdvHtml(c, k) {
 // the build"; design https://claude.ai/artifact/M99Sr2k95ibzptdkqHTHck): each slider sets two of the priorities under
 // Advanced, which the build already reads (engine/apex.js, UP.gPrio); a pair set apart under Advanced shows their average.
 const ARCH_MAIN = [
-  ['focus', 'Plan focus', ['deckSynergy', 'cmdSynergy'], 'How much of the deck serves your strategy and commander.'],
-  ['speed', 'Speed', ['speed', 'manaEfficiency'], 'Cheaper spells and fast mana.'],
-  ['interaction', 'Interaction', ['interaction', 'protection'], 'Removal, wipes, counterspells and protection.'],
-  ['flow', 'Card flow', ['cardAdvantage', 'recovery'], 'Card draw and getting cards back.']
+  ['focus', 'All-in on the plan', ['deckSynergy', 'cmdSynergy']],
+  ['speed', 'Faster deck', ['speed', 'manaEfficiency']],
+  ['interaction', 'Extra interaction', ['interaction', 'protection']],
+  ['flow', 'Extra card draw', ['cardAdvantage', 'recovery']]
 ];
-const ARCH_MAIN_LV = ['Low', 'Light', 'Normal', 'High', 'Maximum'];
+const ARCH_MAIN_ON = 3;
+const archMainOn = (k, ps) => ps.reduce((a, p) => a + (k.priorities[p] == null ? 2 : k.priorities[p]), 0) / ps.length > 2.5;
 function archMainHtml(k) {
-  let h = '<span class="lab">Deck shape</span>';
-  ARCH_MAIN.forEach(([id, lab, ps, note]) => {
-    const lv = Math.round(ps.reduce((a, p) => a + (k.priorities[p] == null ? 2 : k.priorities[p]), 0) / ps.length);
-    h +=
-      '<div class="row"><span class="note">' + lab + '</span></div>' +
-      archScale('arch-main', id + ':' + lv, ARCH_MAIN_LV.map((l, i) => [id + ':' + i, i + ' · ' + l]), lab) +
-      '<p class="note" style="margin:0">' + note + '</p>';
-  });
-  return h;
+  return '<span class="lab">Deck shape</span><div class="row">' + ARCH_MAIN.map(([id, lab, ps]) => archTog('arch-main', archMainOn(k, ps), lab, id)).join('') + '</div>';
 }
 function archAdvAct(act, v, n, k) {
   const sv = String(v == null ? '' : v),
     custom = () => (k.preset = 'custom');
-  if (act === 'arch-row-add') {
-    k.sources = (k.sources || []).concat({types: ['creature'], sets: [], universes: ['@commander'], by: 'set', level: 4});
-    custom();
-  } else if (act === 'arch-row-rm') {
+  if (act === 'arch-row-rm') {
     k.sources.splice(+sv, 1);
     custom();
-  } else if (act === 'arch-row-type') {
-    const [i, t] = sv.split('|'),
-      r = k.sources[+i];
-    if (r) r.types = r.types.includes(t) ? r.types.filter(x => x !== t) : r.types.concat(t);
-    custom();
-  } else if (act === 'arch-row-lv') {
-    const [i, l] = sv.split('|');
-    if (k.sources[+i]) k.sources[+i].level = +l;
-    custom();
-  } else if (act === 'arch-col') {
-    k.emphasis = Object.assign({}, k.emphasis || {});
-    k.emphasis[sv[0]] = +sv.slice(1);
-    custom();
   } else if (act === 'arch-main') {
-    const [id, l] = sv.split(':'),
-      M = ARCH_MAIN.find(x => x[0] === id);
-    if (M) M[2].forEach(p => (k.priorities[p] = +l));
-    k.maximize = ARCH_PRIOS.every(x => k.priorities[x] === 4);
-    custom();
-  } else if (act === 'arch-prio') {
-    const [p, l] = sv.split(':');
-    k.priorities[p] = +l;
-    k.maximize = ARCH_PRIOS.every(x => k.priorities[x] === 4);
-    custom();
-  } else if (act === 'arch-max') {
-    if (k.maximize) {
-      ARCH_PRIOS.forEach(p => (k.priorities[p] = 2));
-      k.maximize = false;
-    } else archMaximize(k);
+    const M = ARCH_MAIN.find(x => x[0] === sv);
+    if (M) {
+      const on = !archMainOn(k, M[2]);
+      M[2].forEach(p => (k.priorities[p] = on ? ARCH_MAIN_ON : 2));
+    }
+    k.maximize = false;
     custom();
   } else if (act === 'arch-cpick') {
     const r = archComboRows(find(S.gen.cmd))[+v];
@@ -734,15 +677,15 @@ function archAdvAct(act, v, n, k) {
       custom();
     }
   } else if (act === 'arch-combo') {
-    k.combos = {mode: sv, level: sv === 'wanted' ? 4 : 0};
+    k.combos = k.combos.mode === 'wanted' ? {mode: 'allowed', level: 0} : {mode: 'wanted', level: 4};
     custom();
   } else if (act === 'arch-br') {
     k.bracket = +sv || null;
-    archComboAuto(k); // the default Wanted follows the bracket (Allowed at 1-2); a player's own combo choice stays
+    if (k.bracket && k.bracket <= 2) k.combos = {mode: 'off', level: 0}; // Bracket 1-2: no infinite combos
+    else if (k.combos.mode === 'off') k.combos = {mode: 'wanted', level: 3, auto: true};
+    archComboAuto(k);
     custom();
-  } else if (act === 'arch-print') k.printing = sv;
-  else if (act === 'arch-clash') k.clash = sv;
-  else if (act === 'arch-req-add' || act === 'arch-exc-add') {
+  } else if (act === 'arch-req-add' || act === 'arch-exc-add') {
     const key = act === 'arch-req-add' ? 'required' : 'excluded',
       c = find(n || sv);
     if (c && !(k[key] || []).includes(c.n)) k[key] = (k[key] || []).concat(c.n);
@@ -750,7 +693,7 @@ function archAdvAct(act, v, n, k) {
   } else if (act === 'arch-req-rm') k.required = (k.required || []).filter(x => x !== sv);
   else if (act === 'arch-exc-rm') k.excluded = (k.excluded || []).filter(x => x !== sv);
   else return false;
-  S.archAdv = true;
+  if (/^arch-(req|exc|row)-/.test(act)) S.archAdv = true; // a More settings change keeps that section open
   return true;
 }
 
@@ -825,4 +768,75 @@ function archMineAct(act, k) {
   }
   touch();
   return true;
+}
+
+// ---------- Too-narrow warning (owner approved 20 Dec, Basic mode proposal) ----------
+// Before building: the cards most of this commander's players run (in 40% or more of its EDHREC decks) that the chosen hard
+// rules would keep out (Stay on theme, sets only, owned only, bracket, cards to leave out). From 4 of them on, the window names
+// them, with Keep (build as set) or Loosen (switch off the rule that keeps out the most of them).
+const ARCH_NARROW = {inc: 0.4, warn: 4};
+function archNarrowDeck(c, k, g, over) {
+  const o = over || {},
+    kk = Object.assign({}, k, o.k || {});
+  return {
+    format: 'commander',
+    commander: c.n,
+    partner: k.partner || '',
+    aims: (g.mech || []).slice(),
+    tribe: '',
+    cards: [],
+    upSet: Object.assign({}, UPSET_DEF, {theme: o.theme != null ? o.theme : archThemeLv(g), v: 2}),
+    contract: kk
+  };
+}
+function archNarrowCount(c, k, g, over) {
+  if (!c || EDH.key !== c.n || EDH.state !== 'ok' || !EDH.map) return null;
+  const d = archNarrowDeck(c, k, g, over),
+    out = [];
+  EDH.map.forEach((x, key) => {
+    if (!x || x.inc < ARCH_NARROW.inc) return;
+    const card = find(key);
+    if (!card || card.n === c.n || card.n === d.partner || isBasic(card.n)) return;
+    if (!mustOk(card, d)) out.push([card.n, x.inc]);
+  });
+  return out.sort((a, b) => b[1] - a[1]).map(x => x[0]);
+}
+function archNarrowRules(k, g) {
+  const R = [];
+  if (archThemeLv(g) >= 2) R.push(['theme', 'Stay on theme', {theme: 1}]);
+  if ((k.sources || []).some(r => r.level === 4)) R.push(['sets', 'Only these sets', {k: {sources: k.sources.map(r => Object.assign({}, r, {level: Math.min(3, r.level)}))}}]);
+  if (k.collection && k.collection.level === 4) R.push(['owned', 'Only cards I own', {k: {collection: Object.assign({}, k.collection, {level: 2})}}]);
+  if (k.bracket) R.push(['bracket', 'Bracket ' + k.bracket, {k: {bracket: null}}]);
+  return R;
+}
+function archNarrowHtml(c, k) {
+  const g = S.gen,
+    L = archNarrowCount(c, k, g);
+  if (!L || L.length < ARCH_NARROW.warn) return '';
+  const sig = L.join('|');
+  if (g.narrowOk === sig) return '';
+  let best = null;
+  archNarrowRules(k, g).forEach(([id, lab, over]) => {
+    const n = (archNarrowCount(c, k, g, over) || []).length;
+    if (!best || n < best.n) best = {id, lab, n};
+  });
+  const who = esc(c.n.split(',')[0]);
+  return (
+    '<div role="alert" id="arch-narrow" style="margin-top:8px"><b>These settings leave out ' + L.length + ' cards most ' + who + ' players run:</b> ' +
+    esc(L.slice(0, 5).join(', ')) + (L.length > 5 ? ' and ' + (L.length - 5) + ' more' : '') + '.<div class="row">' +
+    (best && best.n < L.length ? '<button class="btn sm" data-act="arch-loosen" data-v="' + best.id + '">Loosen: turn off ' + esc(best.lab) + '</button>' : '') +
+    '<button class="btn sm" data-act="arch-narrow-ok" data-v="' + esc(sig) + '">Keep my settings</button></div></div>'
+  );
+}
+function archLoosen(id, k, g) {
+  if (id === 'theme') (g.themeLv = 1), genRemember();
+  else if (id === 'sets') {
+    g.setsMust = false;
+    (k.sources || []).forEach(r => r.level === 4 && (r.level = 3));
+  } else if (id === 'owned') k.collection.level = 2;
+  else if (id === 'bracket') {
+    k.bracket = null;
+    if (k.combos.mode === 'off') k.combos = {mode: 'wanted', level: 3, auto: true};
+  }
+  k.preset = 'custom';
 }
