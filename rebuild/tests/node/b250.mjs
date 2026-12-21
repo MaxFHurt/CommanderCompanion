@@ -193,4 +193,31 @@ section('Dulcet Sirens / Knight Rampager: must attack a named or random opponent
   check('another card\'s "deals 5 damage to target opponent chosen at random" is left to the older reading', comp('Other Card deals 5 damage to target opponent chosen at random.', 'Explosion of Riches').effects.every(e => e.kind !== 'b159C-random-opponent-damage'));
 }
 
+section('Melira, the Living Cure: when the chosen creature or artifact is put into a graveyard this turn, it returns');
+{
+  const txt = "Choose another target creature or artifact. When it's put into a graveyard this turn, return that card to the battlefield under its owner's control.";
+  const r = comp(txt, 'Melira, the Living Cure');
+  check('compiles with one target that is never Melira herself', r.supported && r.requirements.length === 1 && r.requirements[0].notSource === true && /creature or artifact/.test(r.requirements[0].scope), JSON.stringify(r));
+  const onBf = (t, i, c) => t.P(i).deck.battlefield.some(x => x.instanceId === c.instanceId);
+  for (const [label, type, owner] of [['my creature', 'Creature — Bear', 0], ['an opponent\'s artifact', 'Artifact', 1]]) {
+    const t = base(); const x = mk(t, owner, 'battlefield', SC('Chosen', type, '', type.startsWith('Creature') ? { p: 2, t: 2 } : {})), y = mk(t, owner, 'battlefield', SC('Other', type, '', type.startsWith('Creature') ? { p: 2, t: 2 } : {}));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: x.instanceId });
+    moveCard(t.game, y.instanceId, 'graveyard', { onEvent: ON(t) }); drain(t);
+    check(`${label}: another permanent going to a graveyard does nothing`, !onBf(t, owner, y) && t.P(owner).deck.graveyard.some(c => c.instanceId === y.instanceId));
+    moveCard(t.game, x.instanceId, 'graveyard', { onEvent: ON(t) }); drain(t);
+    check(`${label}: the chosen one comes back under its owner's control`, onBf(t, owner, x) && !t.P(owner).deck.graveyard.some(c => c.instanceId === x.instanceId));
+    moveCard(t.game, x.instanceId, 'graveyard', { onEvent: ON(t) }); drain(t);
+    check(`${label}: it returns only once (the watcher is spent)`, !onBf(t, owner, x));
+  }
+  { const t = base(); const x = mk(t, 0, 'battlefield', SC('Chosen', 'Creature — Bear', '', { p: 2, t: 2 }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: x.instanceId });
+    t.game.turnNumber += 1;
+    moveCard(t.game, x.instanceId, 'graveyard', { onEvent: ON(t) }); drain(t);
+    check('next turn the watcher is gone', !onBf(t, 0, x)); }
+  { const t = base(); const x = mk(t, 0, 'battlefield', SC('Chosen', 'Creature — Bear', '', { p: 2, t: 2 }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: x.instanceId });
+    moveCard(t.game, x.instanceId, 'exile', { onEvent: ON(t) }); drain(t);
+    check('exile is not a graveyard: it stays exiled', !onBf(t, 0, x) && t.P(0).deck.exile.some(c => c.instanceId === x.instanceId)); }
+}
+
 done();

@@ -49,6 +49,9 @@ export function wholeB159C(text, compileFn, sourceName = 'This card') {
   // ---- Knight Rampager: "it deals 4 damage to target opponent chosen at random" is a random pick, not a target the player chooses ----
   if ((m = s.match(/^(?:it|this creature|this permanent|selfname|([^.,]+?)) deals (\d+) damage to target opponent chosen at random\.?$/i)) && (!m[1] || isSelf(m[1], sourceName)))
     return done([{ kind: 'b159C-random-opponent-damage', amount: Number(m[2]), sourceName }]);
+  // ---- Melira, the Living Cure: "Choose another target creature or artifact. When it's put into a graveyard this turn, return that card to the battlefield under its owner's control." ----
+  if (/^choose another target creature or artifact\. when it'?s put into a graveyard this turn, return that card to the battlefield under its owner'?s control\.?$/i.test(s))
+    return done([{ kind: 'b128C-watch', ev: 'b159C-graveyard', bind: 'target0', effects: [{ kind: 'return-ids', fromBind: '__recent', yours: false, tapped: false }] }], [{ kind: 'target', bind: 'target0', scope: 'target creature or artifact', label: 'target creature or artifact', notSource: true }]);
   // ---- Mega Flare: one chosen creature per opponent, each takes the greatest power among your creatures ----
   if ((m = s.match(/^(.*?)\s*for each opponent, choose up to one target creature that player controls\. ([^.]+?) deals damage equal to the greatest power among creatures you control to each of the chosen creatures\.?$/i)) && isSelf(m[2], sourceName)) {
     let lead = [];
@@ -60,6 +63,12 @@ export function wholeB159C(text, compileFn, sourceName = 'This card') {
     return done([...lead, { kind: 'b159C-damage-greatest-power', bind: 'perOpponentB159C', sourceName }], [{ kind: 'per-opponent-up-to-one', bind: 'perOpponentB159C', filter: 'creature', label: 'Up to one creature for each opponent' }]);
   }
   return null;
+}
+
+/** effects-b128C.js fits(): the watcher "When it's put into a graveyard this turn" (Melira) sees its permanent go from the battlefield to a graveyard (any card type). undefined = not mine. */
+export function fitsB159C(w, ev) {
+  if (w?.ev !== 'b159C-graveyard') return undefined;
+  return ev?.type === 'zone-change' && ev.from === 'battlefield' && ev.to === 'graveyard' && !!w.cardId && ev.sourceId === w.cardId;
 }
 
 /** Applies a b159C-* effect. Returns true if handled. */
