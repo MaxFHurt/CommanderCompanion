@@ -137,6 +137,53 @@ section('Whiteout: all creatures lose flying; the graveyard ability is its own a
   check('a flier loses flying', !hasKw(t, fl));
 }
 
+section('Metamorphose: put target permanent an opponent controls on top of its owner\'s library; that opponent may put a permanent card from hand onto the battlefield');
+{
+  const txt = "Put target permanent an opponent controls on top of its owner's library. That opponent may put an artifact, creature, enchantment, or land card from their hand onto the battlefield.";
+  check('Metamorphose is fully automatic', auto('Metamorphose', 'Instant', txt, { cost: '{3}{W}' }));
+  const r = comp(txt, 'Metamorphose');
+  const t = base(3);
+  const tgt = mk(t, 1, 'battlefield', CARD('Their Guy', 'Creature — Elf')), other = mk(t, 2, 'battlefield', CARD('Third Guy', 'Creature — Elf'));
+  const cre = mk(t, 1, 'hand', CARD('Hand Creature', 'Creature — Bear')), land = mk(t, 1, 'hand', SC('Hand Land', 'Land')), inst = mk(t, 1, 'hand', SC('Hand Instant', 'Instant')), cre2 = mk(t, 2, 'hand', CARD('Third Hand Creature', 'Creature — Bear'));
+  const seen = [];
+  gatherRequirements(t.game, { player: t.P(0), sourceName: 'Metamorphose', cancellable: false, source: null }, r.requirements, {}, (k, f) => { const d = f(); seen.push(d); return d.options?.[0]?.id; });
+  const q = seen.find(d => d.playerId !== t.P(0).playerId);
+  const target0 = seen[0]?.options?.[0]?.id;
+  check('the target is picked first, then only the target\'s controller is asked', seen.length === 2 && q?.playerId === t.P(1).playerId, JSON.stringify(seen.map(d => [d.kind, d.playerId])));
+  const opts = (q?.options || []).map(o => o.id);
+  check('their hand creature and land are offered; the instant (and the third player\'s card) are not', opts.includes(cre.instanceId) && opts.includes(land.instanceId) && !opts.includes(inst.instanceId) && !opts.includes(cre2.instanceId), JSON.stringify(opts));
+  apply(t, r, { target0: tgt.instanceId, oppPutB177A: { [t.P(1).playerId]: cre.instanceId } });
+  check('the permanent is on top of its owner\'s library', lib(t, 1)[0] === tgt && !bf(t, 1).includes(tgt), '');
+  check('the chosen creature is on the battlefield; the third player is untouched', bf(t, 1).includes(cre) && hand(t, 2).includes(cre2) && bf(t, 2).includes(other));
+  const t2 = base(3); const tg2 = mk(t2, 1, 'battlefield', CARD('G', 'Creature — Elf')), h2 = mk(t2, 1, 'hand', CARD('H', 'Creature — Bear'));
+  apply(t2, r, { target0: tg2.instanceId, oppPutB177A: {} });
+  check('answering none: nothing enters', hand(t2, 1).includes(h2) && !bf(t2, 1).includes(h2));
+  const t3 = base(3); const tg3 = mk(t3, 1, 'battlefield', CARD('G', 'Creature — Elf')), hs = mk(t3, 1, 'hand', SC('Spell', 'Sorcery'));
+  apply(t3, r, { target0: tg3.instanceId, oppPutB177A: { [t3.P(1).playerId]: hs.instanceId } });
+  check('a card of a wrong type cannot be put in', !bf(t3, 1).includes(hs));
+}
+
+section('Phantasmal Form: up to two target creatures each become 3/3 flying blue Illusions until end of turn; draw a card');
+{
+  const txt = 'Until end of turn, up to two target creatures each have base power and toughness 3/3, gain flying, and become blue Illusions in addition to their other colors and types.\nDraw a card.';
+  check('Phantasmal Form is fully automatic', auto('Phantasmal Form', 'Instant', txt, { cost: '{1}{U}' }));
+  const r = comp(txt.replace('\n', ' '), 'Phantasmal Form');
+  check('compiles to one group effect and a draw', r.supported && r.effects.length === 2 && r.requirements.length === 1 && r.requirements[0].max === 2, JSON.stringify(r));
+  const t = base(); const a = mk(t, 0, 'battlefield', CARD('A', 'Creature — Bear', { p: 5, t: 1, colors: ['G'] })), b = mk(t, 1, 'battlefield', CARD('B', 'Creature — Elf', { p: 1, t: 1 })), c3 = mk(t, 0, 'battlefield', CARD('C', 'Creature — Bear', { p: 4, t: 4 }));
+  const h0 = hand(t).length;
+  apply(t, r, { multi0: [a.instanceId, b.instanceId] });
+  check('both chosen creatures are 3/3', JSON.stringify(pt(t, a)) === '[3,3]' && JSON.stringify(pt(t, b)) === '[3,3]', JSON.stringify([pt(t, a), pt(t, b)]));
+  check('the third creature is unchanged', JSON.stringify(pt(t, c3)) === '[4,4]');
+  check('both have flying; the third does not', hasKw(t, a) && hasKw(t, b) && !hasKw(t, c3));
+  const da = definitionFor(t.game, a);
+  check('A is now also a blue Illusion and keeps its green and its Bear type', /Illusion/.test(da.typeLine) && /Bear/.test(da.typeLine) && (da.colors || []).includes('U') && (da.colors || []).includes('G'), JSON.stringify([da.typeLine, da.colors]));
+  check('it draws a card', hand(t).length === h0 + 1);
+  check('the effects end at cleanup', (a.temporaryEffects || []).every(e => e.expires === 'cleanup'), JSON.stringify(a.temporaryEffects));
+  const t2 = base(); const only = mk(t2, 0, 'battlefield', CARD('Solo', 'Creature — Bear', { p: 1, t: 1 }));
+  apply(t2, r, { multi0: [only.instanceId] });
+  check('one target works too', JSON.stringify(pt(t2, only)) === '[3,3]');
+}
+
 section('Obscura Ascendancy: a spell with mana value 1 + soul counters adds a counter and makes a Spirit');
 {
   const TX = 'Whenever you cast a spell, if its mana value is equal to 1 plus the number of soul counters on this enchantment, put a soul counter on this enchantment, then create a 2/2 white Spirit creature token with flying.\nAs long as there are five or more soul counters on this enchantment, Spirits you control get +3/+3.';

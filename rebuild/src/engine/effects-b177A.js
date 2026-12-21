@@ -6,7 +6,10 @@
 //  - Inspired Idea: "Draw three cards. Your maximum hand size is reduced by three for the rest of the game." (flow.js cleanup reads p.maxHandReduceB177A)
 //  - Whiteout: "All creatures lose flying until end of turn." + its own "Sacrifice a snow land: Return this card from your graveyard to your hand." (separate graveyard ability)
 //  - Obscura Ascendancy: "Whenever you cast a spell, if its mana value is equal to 1 plus the number of soul counters on this enchantment, put a soul counter on this enchantment, then create a 2/2 white Spirit creature token with flying."
-import { definitionFor, locateCardInGame } from './effects.js';
+//  - Metamorphose: "Put target permanent an opponent controls on top of its owner's library. That opponent may put an artifact, creature, enchantment, or land card from their hand onto the battlefield."
+//    (the controller of the target is asked, privately, before it resolves; only that opponent)
+//  - Phantasmal Form: "Until end of turn, up to two target creatures each have base power and toughness 3/3, gain flying, and become blue Illusions in addition to their other colors and types." (+ Draw a card.)
+import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
@@ -75,6 +78,27 @@ export function wholeB177A(text, compileFn, sourceName = 'This card') {
     return r;
   }
 
+  // ---- Metamorphose: the target's controller (an opponent) may then put one card of the listed types from their hand onto the battlefield ----
+  if ((m = s.match(/^(put target permanent an opponent controls on top of its owner's library)\. that opponent may put an? (artifact, creature, enchantment, or land) card from their hand onto the battlefield$/i))) {
+    const r = c(m[1] + '.');
+    const e = r?.effects?.[0], q = r?.requirements?.[0];
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'to-library' || e.position !== 'top' || r.requirements.length !== 1 || q.kind !== 'target' || q.bind !== e.bind) return null;
+    const types = ['artifact', 'creature', 'enchantment', 'land'];
+    return done([...r.effects, { kind: 'b177A-opp-put', bind: 'oppPutB177A', types }], [...r.requirements, { kind: 'b177A-opp-put', bind: 'oppPutB177A', targetBind: q.bind, types }]);
+  }
+
+  // ---- Phantasmal Form: up to two targets each get base 3/3, flying and "blue Illusion" in addition; the optional "Draw a card." line may follow ----
+  if ((m = s.match(/^until end of turn, up to two target creatures each have base power and toughness (\d+)\/(\d+), gain flying, and become (white|blue|black|red|green) ([A-Z][a-z]+)s in addition to their other colors and types(?:\. (draw a card))?$/i))) {
+    const t = c('Up to two target creatures each gain flying until end of turn.');
+    const e = t?.effects?.[0], q = t?.requirements?.[0];
+    const COL = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+    if (!ok(t) || t.effects.length !== 1 || e.kind !== 'b101-each-bound' || e.effects.length !== 1 || e.effects[0].kind !== 'grant-keyword' || t.requirements.length !== 1 || q.kind !== 'multi-target' || q.max !== 2 || q.min !== 0 || !CREATURE_TYPES.includes(m[4])) return null;
+    const animate = { kind: 'animate', bind: '__each', power: m[1], toughness: m[2], addTypes: [], subtypes: [m[4]], keywords: [], colors: null, addColors: [COL[m[3].toLowerCase()]], expires: 'cleanup' };
+    const effects = [{ ...e, effects: [animate, ...e.effects] }], requirements = [...t.requirements];
+    if (m[5]) { const d = c('Draw a card.'); if (!ok(d) || d.effects.length !== 1 || d.effects[0].kind !== 'draw') return null; effects.push(...d.effects); }
+    return done(effects, requirements);
+  }
+
   // ---- Obscura Ascendancy: the mana value of the spell just cast is compared with 1 + the soul counters now on this enchantment ----
   if ((m = s.match(/^(?:whenever you cast a spell, )?if its mana value is equal to 1 plus the number of ([a-z]+) counters on (this enchantment|this permanent), put an? \1 counter on \2, then (create an? [^,.]+? creature token(?: with flying)?)$/i))) {
     const t = c(m[3] + '.');
@@ -94,6 +118,19 @@ export function applyB177A(game, controllerId, effect, bindings, notes, run, emi
     if (!me) return true;
     me.maxHandReduceB177A = Math.max(0, Number(me.maxHandReduceB177A || 0)) + Math.max(0, Number(effect.amount) || 0);
     notes.push(`${me.displayName}'s maximum hand size is reduced by ${effect.amount} for the rest of the game.`);
+    return true;
+  }
+
+  if (k === 'b177A-opp-put') {
+    const picks = bindings[effect.bind] || {};
+    for (const q of game.players || []) {
+      const id = picks[q.playerId];
+      if (!id || q.playerId === controllerId) continue;
+      const c = (q.deck?.hand || []).find(x => x.instanceId === id);
+      if (!c || !handFitsB177A(game, c, effect.types)) { notes.push(`${q.displayName} puts nothing onto the battlefield.`); continue; }
+      moveCard(game, id, 'battlefield', { controllerId: q.playerId, onEvent: emit });
+      notes.push(`${q.displayName} puts ${definitionFor(game, c)?.name || 'a card'} onto the battlefield.`);
+    }
     return true;
   }
 
@@ -135,4 +172,26 @@ export function leadAnthemB177A(game, card) {
     }
   }
   return out;
+}
+
+const handFitsB177A = (game, c, types) => { const tl = String(definitionFor(game, c)?.typeLine || '').toLowerCase(); return types.some(w => new RegExp(`\\b${w}\\b`).test(tl)); };
+
+/** effects-catalog.js: questions asked before the effect resolves. Metamorphose asks only the opponent who controls the target (they answer privately). */
+export function gatherB177A(game, ctx, req, bindings, ask, key, title, base, util) {
+  if (req.kind !== 'b177A-opp-put') return false;
+  const name = ctx?.sourceName || 'the spell', picks = {};
+  const tid = [].concat(bindings[req.targetBind] || [])[0];
+  const hit = tid ? locateCardInGame(game, tid) : null;
+  const q = hit && hit.zone === 'battlefield' ? (game.players || []).find(x => x.playerId === (hit.card.controllerId || hit.player?.playerId)) : null;
+  if (q && q.playerId !== ctx?.player?.playerId) {
+    const rows = (q.deck?.hand || []).filter(c => c.instanceId !== bindings.sourceId && handFitsB177A(game, c, req.types));
+    if (rows.length) {
+      const pick = ask(`${key}:${q.playerId}`, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'choose-one', private: true, title: `${name} \u2014 ${q.displayName}`,
+        prompt: `${q.displayName}: you may put an ${req.types.slice(0, -1).join(', ')}, or ${req.types.slice(-1)[0]} card from your hand onto the battlefield.`,
+        options: rows.map(c => util.cardOption(game, c, q, 'In your hand')), allowNone: true, noneLabel: 'None' }));
+      if (rows.some(c => c.instanceId === pick)) picks[q.playerId] = pick;
+    }
+  }
+  bindings[req.bind] = picks;
+  return true;
 }
