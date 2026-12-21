@@ -697,6 +697,7 @@ section('batch 38 review: names after "named" keep their letters');
   // batch 54 review: a target scope that swallowed "and all/each …" hit only the target: by hand
   check('Eaten by Spiders stays by hand', !comp('Destroy target creature with flying and all Equipment attached to that creature.').supported);
   check('Chandra\'s −10 stays by hand', !comp('Chandra deals 10 damage to target player and each creature and planeswalker they control.').supported);
+  check('Sarkhan the Mad −4 ("Each Dragon creature you control deals damage equal to its power") stays by hand', !comp('Each Dragon creature you control deals damage equal to its power to target player or planeswalker.').supported);
   check('Maelstrom Pulse is still read', comp('Destroy target nonland permanent and all other permanents with the same name as that permanent.').supported);
 }
 

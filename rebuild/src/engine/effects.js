@@ -4408,7 +4408,7 @@ export function compileEffectText(text, opts = {}) {
     if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => /^(?:target|graveyard-target|multi-target)$/.test(r.kind) && / and (?:all|each) /.test(String(r.scope || ''))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 52 review: "Each creature you control with … deals damage equal to its power to target …" read as one hit with the source's power: by hand.
-    if (COMPILE_DEPTH === 0 && hit.supported && /\beach (?:other )?creature you control\b[^.]*\bdeals? damage equal to its power to (?:target|any target|up to one target)\b/i.test(String(text)) && (hit.effects || []).some(e => e.kind === 'set-x' && e.amount?.kind === 'source-power'))
+    if (COMPILE_DEPTH === 0 && hit.supported && /\beach (?:other )?(?:[A-Z][a-z]+ )?creatures? you control\b[^.]*\bdeals? damage equal to its power to (?:target|any target|up to one target)\b/i.test(String(text)) && (hit.effects || []).some(e => e.kind === 'set-x' && e.amount?.kind === 'source-power'))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 52 review: "target Forest, green enchantment, or green planeswalker" (Nissa's Defeat): the colour word is checked against the Forest
     // too, so the land could never be chosen: by hand.
