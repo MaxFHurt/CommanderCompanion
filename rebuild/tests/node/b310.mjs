@@ -393,4 +393,75 @@ const RI = 'Whenever a creature blocks a black or red creature, the blocking cre
   }
 }
 
+
+// ───────────────────────────────────────────── Defiling Tears
+section('Defiling Tears: until end of turn, target creature becomes black, gets +1/-1 and gains "{B}: Regenerate this creature."');
+const DT = 'Until end of turn, target creature becomes black, gets +1/-1, and gains "{B}: Regenerate this creature."';
+{
+  check('Defiling Tears is fully automatic', supported('Defiling Tears', 'Instant', DT));
+  const t = setup();
+  const red = mk(t, 1, 'battlefield', SC('Red Bear', 'Creature — Bear', '', { p: 2, t: 3, colors: ['R'] }));
+  const other = mk(t, 1, 'battlefield', SC('Other Bear', 'Creature — Bear', '', { p: 2, t: 3, colors: ['R'] }));
+  const r = comp(DT, 'Defiling Tears');
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, [r.requirements[0].bind]: red.instanceId });
+  const d = withOverlay(red, def(t, red));
+  check('the target is black only', (d.colors || []).join('') === 'B', JSON.stringify(d.colors));
+  check('it is 3/2', power(t, red) === 3 && tough(t, red) === 2, `${power(t, red)}/${tough(t, red)}`);
+  check('it has the regenerate ability', /\{B\}: Regenerate this creature/.test(d.oracleText || ''), d.oracleText);
+  const od = withOverlay(other, def(t, other));
+  check('another creature is untouched', (od.colors || []).join('') === 'R' && power(t, other) === 2 && !/Regenerate/.test(od.oracleText || ''));
+}
+
+
+// ───────────────────────────────────────────── Brine Hag
+section('Brine Hag: when it dies, each creature that dealt damage to it this turn has base power and toughness 0/2');
+const BH = 'When this creature dies, the base power and toughness of each creature that dealt damage to it this turn become 0/2. (This effect lasts indefinitely.)';
+{
+  check('Brine Hag is fully automatic', supported('Brine Hag', 'Creature — Zombie Hag', BH));
+  const dmg = (t, from, to, n) => applyEffects(t.game, t.P(1).playerId, [{ kind: 'damage', amount: n, bind: 'x', sourceName: 'Test' }], { sourceId: from.instanceId, x: to.instanceId, onEvent: e => queueTriggers(t.game, e) });
+  for (const earlier of [false, true]) {
+    const t = setup();
+    const hag = mk(t, 0, 'battlefield', SC('Brine Hag', 'Creature — Zombie Hag', BH, { p: 2, t: 2 }));
+    const a = mk(t, 1, 'battlefield', SC('Bear A', 'Creature — Bear', '', { p: 5, t: 5 })), b = mk(t, 1, 'battlefield', SC('Bear B', 'Creature — Bear', '', { p: 4, t: 4 }));
+    dmg(t, a, hag, 1);
+    if (earlier) t.game.turnNumber += 1;
+    dmg(t, b, hag, 1);
+    if (earlier) { t.game.turnNumber += 0; }
+    settle(t);
+    check(`${earlier ? '(A hit it an earlier turn) ' : ''}the Hag died`, where(t, hag.instanceId) === 'graveyard', where(t, hag.instanceId));
+    check(`${earlier ? 'A (earlier turn) is unchanged' : 'A (dealt damage) is now 0/2'}`, earlier ? power(t, a) === 5 : power(t, a) === 0 && tough(t, a) === 2, `${power(t, a)}/${tough(t, a)}`);
+    check('B (dealt the killing damage) is now 0/2', power(t, b) === 0 && tough(t, b) === 2, `${power(t, b)}/${tough(t, b)}`);
+  }
+  { // a +1/+1 counter still adds on top of the new base
+    const t = setup();
+    const hag = mk(t, 0, 'battlefield', SC('Brine Hag', 'Creature — Zombie Hag', BH, { p: 2, t: 2 }));
+    const a = mk(t, 1, 'battlefield', SC('Bear A', 'Creature — Bear', '', { p: 5, t: 5 })), c = mk(t, 1, 'battlefield', SC('Bystander', 'Creature — Bear', '', { p: 3, t: 3 }));
+    a.counters = { '+1/+1': 1 };
+    dmg(t, a, hag, 2); settle(t);
+    check('base 0/2 plus a +1/+1 counter is 1/3', power(t, a) === 1 && tough(t, a) === 3, `${power(t, a)}/${tough(t, a)}`);
+    check('a creature that never damaged it is untouched', power(t, c) === 3);
+  }
+}
+
+
+// ───────────────────────────────────────────── Stonewise Fortifier
+section('Stonewise Fortifier: prevent all damage that would be dealt to this creature by target creature this turn');
+const SF = '{4}{W}: Prevent all damage that would be dealt to this creature by target creature this turn.';
+{
+  check('Stonewise Fortifier is fully automatic', supported('Stonewise Fortifier', 'Creature — Giant Cleric', SF));
+  const t = newGame(['white', 'simic']); t.keepAll(); t.give(0, 'Sol Ring', 'battlefield'); t.give(0, 'Mind Stone', 'battlefield'); t.give(0, 'Plains', 'battlefield');
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  const sf = mk(t, 0, 'battlefield', SC('Stonewise Fortifier', 'Creature — Giant Cleric', SF, { p: 2, t: 6 }));
+  const a = mk(t, 1, 'battlefield', SC('Bear A', 'Creature — Bear', '', { p: 3, t: 3 })), b = mk(t, 1, 'battlefield', SC('Bear B', 'Creature — Bear', '', { p: 3, t: 3 }));
+  const dmg = (from, n) => applyEffects(t.game, t.P(1).playerId, [{ kind: 'damage', amount: n, bind: 'x', sourceName: 'Test' }], { sourceId: from.instanceId, x: sf.instanceId });
+  activate(t, sf, 0, [tgt(a.instanceId)]);
+  dmg(a, 3);
+  check('damage from the chosen creature is prevented', Number(sf.damageMarked || 0) === 0, `${sf.damageMarked}`);
+  dmg(b, 2);
+  check('damage from another creature is not', Number(sf.damageMarked || 0) === 2, `${sf.damageMarked}`);
+  dmg(a, 4);
+  check('the chosen creature stays prevented (all damage, not just the next)', Number(sf.damageMarked || 0) === 2, `${sf.damageMarked}`);
+}
+
 done();

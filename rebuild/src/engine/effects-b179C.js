@@ -73,6 +73,14 @@ export function wholeB179C(text, compileFn, sourceName = 'This card') {
     return done([...a.effects, ...b.effects], a.requirements);
   }
 
+  // ---- Defiling Tears: "Until end of turn, target creature becomes black, gets +1/-1, and gains "{B}: Regenerate this creature.""
+  if ((m = s.match(/^until end of turn, target creature becomes (white|blue|black|red|green), gets ([+-]\d+\/[+-]\d+), and gains ("[^"]+")\.?$/i))) {
+    const a = c(`Target creature gets ${m[2]} and gains ${m[3]} until end of turn.`), b = c(`Target creature becomes ${m[1].toLowerCase()} until end of turn.`);
+    if (!ok(a) || !ok(b) || a.requirements.length !== 1 || b.requirements.length !== 1 || a.effects.length !== 2 || b.effects.length !== 1 || a.effects[0].kind !== 'pump' || a.effects[1].kind !== 'grant-text' || b.effects[0].kind !== 'animate' || !b.effects[0].colorOnly
+      || [...a.effects, ...b.effects].some(e => e.bind !== 'target0')) return null;
+    return done([...b.effects, ...a.effects], a.requirements);
+  }
+
   // ---- Kjeldoran Elite Guard / Heart Wolf
   if ((m = s.match(new RegExp(`^(target [^.]+? (?:gets?|gains?) [^.]+?)\\. when that creature leaves the battlefield this turn, sacrifice ${SELF}\\.?$`, 'i')))) {
     const t = typedTarget(m[1].replace(/\.?$/, '.'), c);
@@ -115,6 +123,14 @@ export function wholeB179C(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'pump' || r.effects[0].bind !== 'target0' || r.requirements.length !== 1) return null;
     return done([{ ...r.effects[0], bind: 'eventCard' }]);
   }
+
+  // ---- Brine Hag: "When this creature dies, the base power and toughness of each creature that dealt damage to it this turn become 0/2."
+  if ((m = s.match(new RegExp(`^(?:when ${SELF} dies, )?the base power and toughness of each creature that dealt damage to (?:it|${SELF}) this turn become (\\d+)/(\\d+)\\.?$`, 'i'))))
+    return done([{ kind: 'b179C-damagers-base-pt', power: Number(m[1]), toughness: Number(m[2]) }]);
+
+  // ---- Stonewise Fortifier: "Prevent all damage that would be dealt to this creature by target creature this turn."
+  if (new RegExp(`^prevent all damage that would be dealt to ${SELF} by target creature this turn\\.?$`, 'i').test(s))
+    return done([{ kind: 'b179C-shield-from', bind: 'target0' }], [{ kind: 'target', bind: 'target0', scope: 'target creature', label: 'target creature' }]);
 
   // ---- Spitting Slug
   if ((m = s.match(new RegExp(`^(you may pay (?:\\{[^}]+\\})+\\. if you do, ${SELF} gains ([a-z ]+?) until end of turn)\\. otherwise, each creature blocking or blocked by ${SELF} gains \\2 until end of turn\\.?$`, 'i')))) {
@@ -182,6 +198,20 @@ export function applyB179C(game, controllerId, effect, bindings, notes, run) {
     const n = damageToB179C(game, controllerId);
     if (!n) { notes.push('No damage was dealt to you this turn: no counters.'); return true; }
     const r = run([{ kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: n }]); if (Array.isArray(r)) notes.push(...r);
+    return true;
+  }
+  if (k === 'b179C-damagers-base-pt') {   // the creatures that dealt damage to the dying creature this turn (bindings.eventDamagedByB179C, ops.js) get a lasting base power and toughness
+    const ids = [...new Set(bindings.eventDamagedByB179C || [])].filter(id => { const h = locateCardInGame(game, id); return h && h.zone === 'battlefield' && /\bCreature\b/.test(definitionFor(game, h.card)?.typeLine || ''); });
+    if (!ids.length) { notes.push('No creature that dealt damage to it is still on the battlefield.'); return true; }
+    const fx = ids.map((id, i) => { bindings[`b179Cd${i}`] = id; return { kind: 'animate', bind: `b179Cd${i}`, power: String(effect.power), toughness: String(effect.toughness), addTypes: [], subtypes: [], keywords: [], colors: null, expires: null }; });
+    const r = run(fx); if (Array.isArray(r)) notes.push(...r);
+    return true;
+  }
+  if (k === 'b179C-shield-from') {   // damage to the source from that one creature (shieldFitsB115B fromId), whatever kind of damage
+    const src = bindings.sourceId && locateCardInGame(game, bindings.sourceId), id = bindings[effect.bind], hit = id && locateCardInGame(game, id);
+    if (!src || src.zone !== 'battlefield' || !hit || hit.zone !== 'battlefield') { notes.push('The target is no longer legal.'); return true; }
+    game.damagePrevention = [...(game.damagePrevention || []), { targetId: src.card.instanceId, amount: 99999, expires: 'cleanup', b115B: { fromId: id } }];
+    notes.push(`Damage that ${definitionFor(game, hit.card)?.name || 'that creature'} would deal to ${definitionFor(game, src.card)?.name || 'this creature'} is prevented this turn.`);
     return true;
   }
   if (k === 'b179C-others-keyword') {   // Spitting Slug: only when the payment was not made; each creature blocking or blocked by the source
