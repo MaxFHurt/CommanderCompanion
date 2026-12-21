@@ -23,6 +23,7 @@ import { altPaySpecs, altPayAvailable } from './alt-costs.js';
 import { costLessIfB117C, castRestrictionB117C } from '../engine/effects-b117C.js';   // b117C
 import { costLessB123C, costMoreB123C } from '../engine/effects-b123C.js';   // b123C
 import { undauntedGrantsB159B } from '../engine/effects-b159B.js';   // b159B
+import { affinityGrantB160A } from '../engine/effects-b160A.js';   // b160A
 
 export { FACE_DOWN_ID, faceDownDefinition };
 
@@ -134,6 +135,7 @@ export function costChanges(game, player, def, card) {
     const n = countPhrase(game, player, `${m[1]} you control`);
     if (n) { delta -= n; notes.push(`affinity −${n}`); }
   }
+  { const n = affinityGrantB160A(game, player, def); if (n) { delta -= n; notes.push(`affinity −${n}`); } }   // b160A: Don & Raph "the next noncreature spell … has affinity for artifacts"
   if (/(?:^|\n)\s*Undaunted\b/i.test(own) || undauntedGrantsB159B(player, def, opponentsOf(game, player.playerId).length)) {   // b159B: Võx "the next artifact creature spell … has undaunted"
     const n = opponentsOf(game, player.playerId).length;
     if (n) { delta -= n; notes.push(`undaunted −${n}`); }
