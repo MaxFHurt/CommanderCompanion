@@ -49,6 +49,9 @@ export function wholeB159C(text, compileFn, sourceName = 'This card') {
   // ---- Knight Rampager: "it deals 4 damage to target opponent chosen at random" is a random pick, not a target the player chooses ----
   if ((m = s.match(/^(?:it|this creature|this permanent|selfname|([^.,]+?)) deals (\d+) damage to target opponent chosen at random\.?$/i)) && (!m[1] || isSelf(m[1], sourceName)))
     return done([{ kind: 'b159C-random-opponent-damage', amount: Number(m[2]), sourceName }]);
+  // ---- Kaust, Eyes of the Glade: "Turn target face-down attacking creature you control face up." (b157B-turn-face-up does nothing to a face-up target; the target menu does not filter "face-down") ----
+  if (/^turn target face-down attacking creature you control face up\.?$/i.test(s))
+    return done([{ kind: 'b157B-turn-face-up', bind: 'target0' }], [{ kind: 'target', bind: 'target0', scope: 'target attacking creature you control', label: 'target face-down attacking creature you control' }]);
   // ---- Sita Varma, Masked Racer: "Put X +1/+1 counters on Sita Varma. Then you may have the base power and toughness of each other creature you control become equal to Sita Varma's power until end of turn." ----
   if ((m = s.match(/^(put x \+1\/\+1 counters on [^.]+?)\. then you may have the base power and toughness of each other creature you control become equal to ([^.]+?)'s power until end of turn\.?$/i)) && isSelf(m[2], sourceName)) {
     const first = compileFn(`${m[1][0].toUpperCase()}${m[1].slice(1)}.`, { sourceName });
@@ -147,5 +150,22 @@ export function applyB159C(game, controllerId, effect, bindings, notes, run) {
     run([{ kind: 'damage', amount: effect.amount, bind: '__b159Cvictim', sourceName: effect.sourceName }]);
     return true;
   }
+  return false;
+}
+
+// ---- Kaust, Eyes of the Glade: "Whenever a creature you control that was turned face up this turn deals combat damage to a player, draw a card." ----
+export const WORDING_B159C = /^Whenever a creature you control that was turned face up this turn deals combat damage to a player$/i;
+export const PROBE_EVENTS_B159C = ['combat-damage-player'];
+export const PROBE_VARIANTS_B159C = [{ cardFlags: { faceUpTurnB159C: 3 } }];   // triggers.js probeTrigger runs in turn 3
+/** triggers.js queueTriggers: remember on the card the turn it was turned face up. */
+export function noteB159C(game, event) {
+  if (event?.type !== 'turned-face-up' || !event.sourceId) return;
+  for (const p of game?.players || []) { const c = (p.deck?.battlefield || []).find(x => x.instanceId === event.sourceId); if (c) c.faceUpTurnB159C = game.turnNumber; }
+}
+/** triggers.js triggerMatches: true / false for this wording, undefined for any other. */
+export function b159cTriggerMatch(game, row, t, event) {
+  if (!WORDING_B159C.test(String(t || '').trim())) return undefined;
+  if (event?.type !== 'combat-damage-player' || event.controllerId !== row.player?.playerId || !(Number(event.amount ?? 1) > 0)) return false;
+  for (const p of game?.players || []) { const c = (p.deck?.battlefield || []).find(x => x.instanceId === event.sourceId); if (c) return c.faceUpTurnB159C === game.turnNumber && (c.controllerId || p.playerId) === row.player.playerId; }
   return false;
 }

@@ -239,4 +239,38 @@ section('Sita Varma: X counters, then you may set the other creatures\' base pow
   }
 }
 
+section('Kaust, Eyes of the Glade: turn a face-down attacking creature face up');
+{
+  const r = comp('Turn target face-down attacking creature you control face up.', 'Kaust, Eyes of the Glade');
+  check('compiles with one target', r.supported && r.requirements.length === 1 && r.effects[0].kind === 'b157B-turn-face-up', JSON.stringify(r));
+  const t = base();
+  const real = SC('Hidden Horror', 'Creature — Horror', '', { p: 5, t: 5 });
+  const c = mk(t, 0, 'battlefield', real), realId = c.definitionId;
+  const fdId = 'b250-facedown'; t.game.cardDefinitions[fdId] = { ...scryfallToDefinition(SC('Face-down creature', 'Creature', '', { p: 2, t: 2 })), definitionId: fdId };
+  c.definitionId = fdId; c.realDefinitionId = realId; c.faceDownKind = 'morph';
+  const seen = [];
+  t.game.pendingTriggers = [];
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: c.instanceId, onEvent: e => seen.push(e) });
+  check('the creature is face up again (its real card)', c.definitionId === realId && !c.realDefinitionId, c.definitionId);
+  const up = mk(t, 0, 'battlefield', SC('Already Up', 'Creature — Elf', '', { p: 1, t: 1 })), defBefore = up.definitionId;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: up.instanceId });
+  check('a face-up target is left alone', up.definitionId === defBefore);
+}
+
+section('Kaust: the draw trigger needs a creature turned face up THIS turn');
+{
+  const KA = 'Whenever a creature you control that was turned face up this turn deals combat damage to a player, draw a card.';
+  const fire = (t, ev) => { t.game.pendingTriggers = []; const q = queueTriggers(t.game, ev) || []; let n = 0; for (let tr; (tr = t.game.pendingTriggers.shift());) { resolveTrigger(t.game, tr, { ...triggerBindings(t.game, tr), onEvent: ON(t) }); n++; } return n; };
+  for (const [label, turnUp, who, expect] of [['turned face up this turn, mine deals damage', true, 0, 1], ['never turned face up', false, 0, 0], ['turned up, but an opponent\'s creature deals damage', true, 1, 0]]) {
+    const t = base();
+    const kaust = mk(t, 0, 'battlefield', SC('Kaust', 'Legendary Creature — Dryad Detective', KA, { p: 2, t: 2 }));
+    const c = mk(t, who, 'battlefield', SC('Morph', 'Creature — Horror', '', { p: 3, t: 3 }));
+    if (turnUp) { queueTriggers(t.game, { type: 'turned-face-up', sourceId: c.instanceId, definitionId: c.definitionId, controllerId: t.P(who).playerId }); }
+    const h0 = t.P(0).deck.hand.length;
+    fire(t, { type: 'combat-damage-player', sourceId: c.instanceId, definitionId: c.definitionId, controllerId: t.P(who).playerId, playerId: t.P(1 - who).playerId, amount: 3, power: 3 });
+    check(`${label}: ${expect ? 'draws a card' : 'no draw'}`, t.P(0).deck.hand.length - h0 === expect, `${t.P(0).deck.hand.length - h0}`);
+    if (turnUp && who === 0) { t.game.turnNumber += 1; const h1 = t.P(0).deck.hand.length; fire(t, { type: 'combat-damage-player', sourceId: c.instanceId, definitionId: c.definitionId, controllerId: t.P(0).playerId, playerId: t.P(1).playerId, amount: 3, power: 3 }); check('the next turn it no longer counts', t.P(0).deck.hand.length === h1); }
+  }
+}
+
 done();
