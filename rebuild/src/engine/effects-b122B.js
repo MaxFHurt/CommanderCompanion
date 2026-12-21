@@ -156,6 +156,7 @@ export function applyB122B(game, controllerId, effect, bindings, notes) {
       return true;
     }
     case 'b122B-until-next': {
+      if (effect.effects.some(e => e.bind && !bindings[e.bind])) { notes.push('No target was chosen.'); return true; }   // b166A: "up to one target" left empty used to throw
       const fx = effect.effects.map(e => e.kind === 'pump' ? { ...e, expires: 'your-next-turn' } : { ...e, expires: `turn-start:${controllerId}` });
       notes.push(...applyEffects(game, controllerId, fx, bindings));
       return true;
