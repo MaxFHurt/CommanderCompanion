@@ -184,6 +184,43 @@ section('Phantasmal Form: up to two target creatures each become 3/3 flying blue
   check('one target works too', JSON.stringify(pt(t2, only)) === '[3,3]');
 }
 
+section("Tsabo's Assassin: destroy target creature if it shares a color with the most common color among all permanents (or a tie for most common)");
+{
+  const txt = "Destroy target creature if it shares a color with the most common color among all permanents or a color tied for most common. A creature destroyed this way can't be regenerated.";
+  check("Tsabo's Assassin is fully automatic", auto("Tsabo's Assassin", 'Creature — Phyrexian Zombie Assassin', '{T}: ' + txt, { p: 2, t: 2, colors: ['B'] }));
+  const r = comp(txt, "Tsabo's Assassin");
+  const setup = (tcol, others) => { const t = base(); const tg = mk(t, 1, 'battlefield', CARD('Target', 'Creature — Elf', { colors: tcol })); for (const o of others) mk(t, o.p || 0, 'battlefield', SC('Extra', o.type || 'Artifact', '', { colors: o.c })); apply(t, r, { target0: tg.instanceId }); return bf(t, 1).includes(tg); };
+  check('a red target while red is the most common color: destroyed', setup(['R'], [{ c: ['R'] }, { c: ['G'] }]) === false);
+  check('a green target while red is more common: survives', setup(['G'], [{ c: ['R'] }, { c: ['R'] }]) === true);
+  check('a green target tied with red for the most: destroyed', setup(['G'], [{ c: ['R'] }, { c: ['G'] }, { c: ['R'] }]) === false);
+  check('a colorless target: survives', setup([], [{ c: ['R'] }]) === true);
+  check('a multicolored target sharing one of the tied colors: destroyed', setup(['W', 'U'], [{ c: ['U'] }, { c: ['R'] }, { c: ['U', 'R'] }]) === false);
+  check('opponent permanents count too (their two red outvote my one green)', setup(['G'], [{ c: ['G'] }, { c: ['R'], p: 1 }, { c: ['R'], p: 1 }, { c: ['R'], p: 1 }]) === true);
+}
+
+section('Magnanimous Magistrate: remove that many reprieve counters to return the creature that died');
+{
+  const TX = 'This creature enters with five reprieve counters on it.\nWhenever another nontoken creature you control dies, if its mana value was 1 or greater, you may remove that many reprieve counters from this creature. If you do, return that card to the battlefield under its owner\'s control.';
+  check('the card is fully automatic', auto('Magnanimous Magistrate', 'Creature — Human Advisor', TX, { p: 3, t: 3 }));
+  const kill = (t, c, who = 0) => { const ev = []; moveCard(t.game, c.instanceId, 'graveyard', { onEvent: e => { ev.push(e); queueTriggers(t.game, e); } }); return ev; };
+  const mkMM = (t, n = 5) => { const m = mk(t, 0, 'battlefield', SC('Magnanimous Magistrate', 'Creature — Human Advisor', TX, { p: 3, t: 3 })); m.counters = { reprieve: n }; return m; };
+  const mkCre = (t, cmc, who = 0, tok = false) => { const c = mk(t, who, 'battlefield', { ...CARD('Dead Guy', 'Creature — Elf'), cmc }); if (tok) c.token = true; return c; };
+  const resolve = (t, mm, answer) => { const rows = (t.game.pendingTriggers || []).filter(x => x.sourceId === mm.instanceId); t.game.pendingTriggers = []; const out = rows.map(row => ({ row, b: { ...triggerBindings(t.game, row), sourceId: mm.instanceId }, r: comp(row.effectText || row.abilityText, 'Magnanimous Magistrate') })); for (const x of out) apply(t, x.r, { ...x.b, reprieveB177A: answer }); return out; };
+  { const t = base(); const mm = mkMM(t); const d = mkCre(t, 3); kill(t, d); const out = resolve(t, mm, true);
+    check('the trigger fires and reads', out.length === 1 && out[0].r.supported, JSON.stringify(out.map(x => [x.row.effectText, x.r.unsupported])));
+    check('a mana value 3 creature: three counters leave, it returns', mm.counters.reprieve === 2 && bf(t).includes(d) && !gy(t).includes(d), JSON.stringify(mm.counters)); }
+  { const t = base(); const mm = mkMM(t); const d = mkCre(t, 3); kill(t, d); resolve(t, mm, false);
+    check('answering no: nothing happens', mm.counters.reprieve === 5 && gy(t).includes(d)); }
+  { const t = base(); const mm = mkMM(t, 2); const d = mkCre(t, 3); kill(t, d); resolve(t, mm, true);
+    check('only two counters left for a mana value 3 creature: it stays dead', mm.counters.reprieve === 2 && gy(t).includes(d)); }
+  { const t = base(); const mm = mkMM(t); const d = mkCre(t, 0); kill(t, d); const out = resolve(t, mm, true);
+    check('a mana value 0 creature does not trigger / return', mm.counters.reprieve === 5 && gy(t).includes(d), `${out.length}`); }
+  { const t = base(); const mm = mkMM(t); const d = mkCre(t, 2, 0, true); kill(t, d); const out = resolve(t, mm, true);
+    check('a token does not trigger it', out.length === 0 && mm.counters.reprieve === 5); }
+  { const t = base(); const mm = mkMM(t); const d = mkCre(t, 2, 1); kill(t, d); const out = resolve(t, mm, true);
+    check("an opponent's creature does not trigger it", out.length === 0 && mm.counters.reprieve === 5); }
+}
+
 section('Obscura Ascendancy: a spell with mana value 1 + soul counters adds a counter and makes a Spirit');
 {
   const TX = 'Whenever you cast a spell, if its mana value is equal to 1 plus the number of soul counters on this enchantment, put a soul counter on this enchantment, then create a 2/2 white Spirit creature token with flying.\nAs long as there are five or more soul counters on this enchantment, Spirits you control get +3/+3.';

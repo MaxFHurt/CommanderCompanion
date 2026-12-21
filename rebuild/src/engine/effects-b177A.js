@@ -9,6 +9,8 @@
 //  - Metamorphose: "Put target permanent an opponent controls on top of its owner's library. That opponent may put an artifact, creature, enchantment, or land card from their hand onto the battlefield."
 //    (the controller of the target is asked, privately, before it resolves; only that opponent)
 //  - Phantasmal Form: "Until end of turn, up to two target creatures each have base power and toughness 3/3, gain flying, and become blue Illusions in addition to their other colors and types." (+ Draw a card.)
+//  - Tsabo's Assassin: "Destroy target creature if it shares a color with the most common color among all permanents or a color tied for most common. A creature destroyed this way can't be regenerated."
+//  - Magnanimous Magistrate: "if its mana value was 1 or greater, you may remove that many reprieve counters from this creature. If you do, return that card to the battlefield under its owner's control."
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
@@ -99,6 +101,20 @@ export function wholeB177A(text, compileFn, sourceName = 'This card') {
     return done(effects, requirements);
   }
 
+  // ---- Tsabo's Assassin: colours are counted over every permanent (a multicolored permanent counts once for each of its colors); checked as it resolves ----
+  if (/^destroy target creature if it shares a color with the most common color among all permanents or a color tied for most common\. a creature destroyed this way can'?t be regenerated$/i.test(s)) {
+    const r = c('Destroy target creature. It can\'t be regenerated.');
+    const e = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'destroy' || !e.noRegen || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return done([{ kind: 'b177A-common-color-destroy', bind: e.bind, destroy: r.effects }], r.requirements);
+  }
+
+  // ---- Magnanimous Magistrate: the creature that died (now a card in its owner's graveyard) comes back if enough counters can be removed ----
+  if ((m = s.match(/^(?:whenever another nontoken creature you control dies, )?if its mana value was (\d+) or greater, you may remove that many ([a-z]+) counters from (this creature|this permanent)\. if you do, return that card to the battlefield under its owner's control$/i))) {
+    return done([{ kind: 'condition', test: 'chosen', bind: 'reprieveB177A', skip: 1 }, { kind: 'b177A-reprieve', counter: m[2].toLowerCase(), min: Number(m[1]) }],
+      [{ kind: 'yes-no', bind: 'reprieveB177A', label: `Remove that many ${m[2].toLowerCase()} counters from this creature to return the creature card to the battlefield?` }]);
+  }
+
   // ---- Obscura Ascendancy: the mana value of the spell just cast is compared with 1 + the soul counters now on this enchantment ----
   if ((m = s.match(/^(?:whenever you cast a spell, )?if its mana value is equal to 1 plus the number of ([a-z]+) counters on (this enchantment|this permanent), put an? \1 counter on \2, then (create an? [^,.]+? creature token(?: with flying)?)$/i))) {
     const t = c(m[3] + '.');
@@ -131,6 +147,34 @@ export function applyB177A(game, controllerId, effect, bindings, notes, run, emi
       moveCard(game, id, 'battlefield', { controllerId: q.playerId, onEvent: emit });
       notes.push(`${q.displayName} puts ${definitionFor(game, c)?.name || 'a card'} onto the battlefield.`);
     }
+    return true;
+  }
+
+  if (k === 'b177A-common-color-destroy') {
+    const hit = locateCardInGame(game, [].concat(bindings[effect.bind] || [])[0]);
+    if (!hit || hit.zone !== 'battlefield') { notes.push('The target is no longer on the battlefield.'); return true; }
+    const LETTERS = ['W', 'U', 'B', 'R', 'G'], tally = Object.fromEntries(LETTERS.map(l => [l, 0]));
+    for (const p of game.players || []) for (const c of p.deck?.battlefield || []) for (const col of new Set(definitionFor(game, c)?.colors || [])) if (col in tally) tally[col]++;
+    const best = Math.max(...Object.values(tally));
+    const mine = new Set(definitionFor(game, hit.card)?.colors || []);
+    const shares = best > 0 && LETTERS.some(l => tally[l] === best && mine.has(l));
+    notes.push(`Colors among permanents: ${LETTERS.map(l => `${l} ${tally[l]}`).join(', ')}.`);
+    if (!shares) { notes.push(`${definitionFor(game, hit.card)?.name || 'The creature'} does not share a color with the most common color, so it is not destroyed.`); return true; }
+    run(effect.destroy);
+    return true;
+  }
+
+  if (k === 'b177A-reprieve') {
+    const src = locateCardInGame(game, bindings.sourceId), dead = locateCardInGame(game, bindings.eventCard);
+    if (!src || src.zone !== 'battlefield' || !dead || dead.zone !== 'graveyard') { notes.push('There is nothing to return.'); bindings.__notDone = true; return true; }
+    const mv = Number(definitionFor(game, dead.card)?.manaValue ?? definitionFor(game, dead.card)?.cmc ?? 0);
+    const have = Number(src.card.counters?.[effect.counter] || 0);
+    if (mv < effect.min || have < mv) { notes.push(`Not enough ${effect.counter} counters to remove ${mv}.`); bindings.__notDone = true; return true; }
+    src.card.counters = { ...(src.card.counters || {}), [effect.counter]: have - mv };
+    if (src.card.counters[effect.counter] === 0) delete src.card.counters[effect.counter];
+    notes.push(`${mv} ${effect.counter} counter${mv === 1 ? '' : 's'} removed from ${definitionFor(game, src.card)?.name || 'the permanent'}.`);
+    moveCard(game, dead.card.instanceId, 'battlefield', { controllerId: dead.player?.playerId || dead.card.ownerId, onEvent: emit });
+    bindings.__notDone = false;
     return true;
   }
 
