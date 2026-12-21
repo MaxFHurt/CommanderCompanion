@@ -311,4 +311,24 @@ section('Skittish Valesk: flip a coin; if you lose the flip, turn this creature 
   check('both outcomes of the flip happen', seen.size === 2);
 }
 
+section('Shatter Assumptions: target opponent discards all colorless nonland / all multicolored cards from their hand');
+{
+  const txt = 'Choose one —\n• Target opponent reveals their hand and discards all colorless nonland cards.\n• Target opponent reveals their hand and discards all multicolored cards.';
+  check('the card is fully automatic', auto('Shatter Assumptions', 'Sorcery', txt));
+  const mkHand = () => {
+    const t = base(3);
+    const cards = { rock: mk(t, 1, 'hand', SC('Rock', 'Artifact')), golem: mk(t, 1, 'hand', SC('Golem', 'Artifact Creature — Golem', '', { p: 1, t: 1 })), waste: mk(t, 1, 'hand', SC('Wastes', 'Basic Land')), bear: mk(t, 1, 'hand', CRE('Green Bear', 2, 2, { colors: ['G'] })), gw: mk(t, 1, 'hand', CRE('Selesnya', 2, 2, { colors: ['G', 'W'] })), three: mk(t, 1, 'hand', SC('Three', 'Sorcery', '', { colors: ['W', 'U', 'B'] })), mine: mk(t, 2, 'hand', SC('Their Rock', 'Artifact')) };
+    return { t, cards };
+  };
+  const a = comp('Target opponent reveals their hand and discards all colorless nonland cards.', 'Shatter Assumptions');
+  const b = comp('Target opponent reveals their hand and discards all multicolored cards.', 'Shatter Assumptions');
+  check('both modes compile', a.supported && b.supported && a.requirements[0].scope === 'opponent', JSON.stringify([a.unsupported, b.unsupported]));
+  { const { t, cards } = mkHand(); apply(t, a, { player0: t.P(1).playerId });
+    check('colorless nonland: the artifacts are discarded, the colorless land and coloured cards stay', gy(t, 1).includes(cards.rock) && gy(t, 1).includes(cards.golem) && !gy(t, 1).includes(cards.waste) && hand(t, 1).includes(cards.waste) && hand(t, 1).includes(cards.bear) && hand(t, 1).includes(cards.gw) && gy(t, 1).length === 2, `${gy(t, 1).length}`);
+    check("another player's hand is untouched", hand(t, 2).includes(cards.mine)); }
+  { const { t, cards } = mkHand(); apply(t, b, { player0: t.P(1).playerId });
+    check('multicolored: both gold cards are discarded; mono-coloured and colorless stay', gy(t, 1).includes(cards.gw) && gy(t, 1).includes(cards.three) && gy(t, 1).length === 2 && hand(t, 1).includes(cards.bear) && hand(t, 1).includes(cards.rock), `${gy(t, 1).length}`); }
+  { const t = base(3); apply(t, b, { player0: t.P(1).playerId }); check('an empty hand: nothing happens', gy(t, 1).length === 0); }
+}
+
 done();

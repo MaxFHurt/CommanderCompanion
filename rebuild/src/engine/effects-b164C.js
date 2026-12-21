@@ -12,6 +12,7 @@
 //  - Suppress: "Target player exiles all cards from their hand face down. At the beginning of the end step of that player's next turn, that player returns those cards to their hand."
 //  - Dream Fighter: "… this creature and that creature phase out."
 //  - Skittish Valesk: "flip a coin. If you lose the flip, turn this creature face down."   (a morph card turned face down can be turned up for its morph cost)
+//  - Shatter Assumptions: "Target opponent reveals their hand and discards all colorless nonland cards." / "… all multicolored cards."
 //  - Anthousa, Setessan Hero: "Up to three target lands you control each become 2/2 Warrior creatures until end of turn. They're still lands."
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { resyncManaSource } from './transactions.js';
@@ -126,6 +127,10 @@ export function wholeB164C(text, compileFn, sourceName = 'This card') {
   if (/^flip a coin\. if you lose the flip, turn this creature face down\.?$/i.test(s))
     return done([{ kind: 'flip-coin' }, { kind: 'condition', test: 'coin', won: false, skip: 1 }, { kind: 'b164C-face-down-self' }]);
 
+  // --- Shatter Assumptions (each mode): the cards are picked by the rules, not by anyone
+  if ((m = s.match(/^target opponent reveals their hand and discards all (colorless nonland|multicolored) cards\.?$/i)))
+    return done([{ kind: 'b164C-discard-all', playerBind: 'player0', which: m[1].toLowerCase() }], [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'target opponent' }]);
+
   // --- Anthousa: up to three target lands you control each become 2/2 Warrior creatures until end of turn (they're still lands)
   if ((m = s.match(/^up to (one|two|three|four) target lands you control each become (\d+)\/(\d+) ([A-Z][a-z]+) creatures until end of turn\. they're still lands\.?$/i))) {
     const a = compileFn(`Target land you control becomes a ${m[2]}/${m[3]} ${m[4]} creature until end of turn. It's still a land.`, { sourceName });
@@ -208,6 +213,20 @@ export function applyB164C(game, controllerId, effect, bindings, notes, run, emi
     c.realDefinitionId = c.definitionId; c.definitionId = FACE_DOWN_ID; c.faceDownKind = mm && /disguise/i.test(mm[1]) ? 'disguise' : 'morph';
     c.castFlags = { turnUpCost: mm ? mm[2] : null, megamorph: !!mm && /megamorph/i.test(mm[1]) };
     notes.push(`${was} is turned face down.`);
+    return true;
+  }
+
+  if (k === 'b164C-discard-all') {
+    const p = (game.players || []).find(x => x.playerId === bindings[effect.playerBind] && !x.eliminated);
+    if (!p) { notes.push('No player was chosen.'); return true; }
+    const fits = c => { const d = definitionFor(game, c), cols = d?.colors || [], land = /\bLand\b/.test(String(d?.typeLine || '').split('\u2014')[0]);
+      return effect.which === 'multicolored' ? cols.length >= 2 : !cols.length && !land; };
+    const shown = (p.deck.hand || []).map(c => nameOf(c));
+    const ids = (p.deck.hand || []).filter(fits).map(c => c.instanceId);
+    bindings.__b164Disc = ids; bindings.__b164DiscP = p.playerId;
+    notes.push(`${p.displayName} reveals their hand: ${shown.join(', ') || 'no cards'}.`);
+    if (ids.length) run([{ kind: 'hand-pick-move', playerBind: '__b164DiscP', cardsBind: '__b164Disc', to: 'graveyard', untilLeaves: false }]);
+    else notes.push(`${p.displayName} has no such cards to discard.`);
     return true;
   }
 
