@@ -9,6 +9,7 @@ import { powerBlockedB116A } from './effects-b116A.js';   // b116A: "can't be bl
 import { foldDieTablesB118C } from './effects-b118C.js';   // b118C
 import { expandShortNameB125C } from './effects-b125C.js';   // b125C
 import { cardHasKeyword, staticConditionHolds } from './combat.js';   // b116C
+import { activationOnlyReasonB64R } from './activation-b64r.js';   // batch 64 review: "Activate only if …" restrictions legal.js does not read
 import { cantAttackBlockB141A } from './effects-b141A.js';   // b141A: "Sculptures you control can't attack or block"
 import { withoutConditionalLinesB117C, cantBeBlockedNowB117C, restrictedUnlessB117C } from './effects-b117C.js';   // b117C: Threshold / Delirium / Descend statics
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
@@ -283,6 +284,14 @@ export function effectiveManaOptionsForSource({ game, player, card, definition =
         identity.add(c);
   if (/commander(?:'s|’s)? color identity/i.test(String(def?.oracleText || '')) && identity.size)
     options = options.filter(x => identity.has(x));
+  // batch 64 review: a mana ability with an "Activate only if …" restriction (the Verges) adds its colours only while it holds.
+  if (game && player && /Activate (?:this ability )?only/i.test(String(def?.oracleText || ''))) {
+    if (ability) { if (activationOnlyReasonB64R(game, player, card, ability, def)) options = []; }
+    else {
+      const rows = tapManaAbilities(def);
+      if (rows.some(r => /Activate (?:this ability )?only/i.test(r.text || ''))) { const ok = new Set(rows.filter(r => !activationOnlyReasonB64R(game, player, card, r.ability, def)).flatMap(r => r.options || [])); options = options.filter(x => ok.has(x)); }
+    }
+  }
   return [...new Set(options.filter(x => COLORS.includes(x)))];
 }
 export function playerManaAvailability(player, game = null) {
@@ -945,6 +954,7 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
     if (!targetFound)
       reasons.push('No legal target is currently available for this ability.');
   }
+  { const r64 = activationOnlyReasonB64R(game, player, instance, ability, definition); if (r64) reasons.push(r64); }   // batch 64 review
   return { legal: reasons.length === 0, reasons: [...new Set(reasons)] };
 }
 export function availableActivatedAbilities({ game, instance, definition }) {

@@ -1,0 +1,85 @@
+// Batch 64 review: "Activate only if …" restrictions that legal.js activationRules does not read.
+// Before this, an ability whose restriction legal.js could not read was offered with no restriction at all (Idol of
+// Oblivion drew every turn, Tectonic Edge hit at any time, Verges made both colours, Kelpie Guide tapped with 3 lands).
+// Here each restriction sentence is split on "and only"; each part is read into a check. A sentence with a part that
+// cannot be read makes activationOnlyB64R return null, and the audit (abilities.js) then keeps the card by hand.
+import { parseCondition, conditionHolds } from './effects.js';
+import { effectivePower } from './combat.js';
+import { activationRules } from '../game/legal.js';
+
+const MAIN = ['precombat-main', 'postcombat-main'];
+const COMBAT = ['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'];
+const BEFORE_ATTACKERS = ['untap', 'upkeep', 'draw', 'precombat-main', 'begin-combat'];
+const defOf = (game, card) => game?.cardDefinitions?.[card?.definitionId] || null;
+const mine = (player, card) => (player?.deck?.battlefield || []).filter(c => (c.controllerId || player.playerId) === player.playerId);
+const LAND_WORD = 'Plains|Island|Swamp|Mountain|Forest|Desert|Gate|Cave|Town|Sphere';
+
+function selfWords(name) {
+  const full = String(name || '').split(' // ')[0], short = full.split(',')[0];
+  return [full, short].filter(Boolean).map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') || '~';
+}
+
+/** One restriction part → (game, player, card, ability) => reason or null; null when it is not understood. */
+function partCheck(p, name) {
+  const s = p.trim().replace(/,$/, '');
+  let m;
+  if (/^as an instant$/i.test(s)) return () => null;
+  if (/^as a sorcery$/i.test(s)) return (g, pl) => (g.activePlayerId === pl.playerId && MAIN.includes(g.phase) && !(g.stack || []).length) ? null : 'Only as a sorcery.';
+  if (/^once each turn$/i.test(s)) return (g, pl, c, a) => c?.activatedTurn?.[a?.id] === g.turnNumber ? 'Only once each turn.' : null;
+  if (/^during your turn$/i.test(s)) return (g, pl) => g.activePlayerId === pl.playerId ? null : 'Only during your turn.';
+  if (/^during an opponent'?s turn$/i.test(s)) return (g, pl) => g.activePlayerId !== pl.playerId ? null : 'Only during an opponent’s turn.';
+  if (/^during your turn, before attackers are declared$/i.test(s)) return (g, pl) => g.activePlayerId === pl.playerId && BEFORE_ATTACKERS.includes(g.phase) ? null : 'Only during your turn, before attackers are declared.';
+  if (/^during combat$/i.test(s)) return g => COMBAT.includes(g.phase) ? null : 'Only during combat.';
+  if (/^during any upkeep step$/i.test(s)) return g => g.phase === 'upkeep' ? null : 'Only during an upkeep step.';
+  if (/^during your upkeep$/i.test(s)) return (g, pl) => g.activePlayerId === pl.playerId && g.phase === 'upkeep' ? null : 'Only during your upkeep.';
+  if (/^during the declare blockers step$/i.test(s)) return g => g.phase === 'declare-blockers' ? null : 'Only during the declare blockers step.';
+  // "if you control a Swamp or a Mountain" (the Verges): a land with either subtype.
+  if ((m = s.match(new RegExp(`^if you control an? (${LAND_WORD}) or an? (${LAND_WORD})$`)))) {
+    const re = new RegExp(`\\b(?:${m[1]}|${m[2]})\\b`);
+    return (g, pl) => mine(pl).some(c => /\bLand\b/.test(defOf(g, c)?.typeLine || '') && re.test(defOf(g, c)?.typeLine || '')) ? null : `Only if you control a ${m[1]} or a ${m[2]}.`;
+  }
+  // "if this land entered this turn or if you control a basic land" (Gleaming Bastion …), "if this creature entered this turn".
+  if ((m = s.match(/^if this (?:land|creature|artifact|permanent) entered this turn( or if you control a basic land)?$/i))) {
+    const basic = !!m[1];
+    return (g, pl, c) => (Number(c?.enteredTurn) === Number(g.turnNumber) || (basic && mine(pl).some(x => /\bBasic\b/.test(defOf(g, x)?.typeLine || '') && /\bLand\b/.test(defOf(g, x)?.typeLine || '')))) ? null : `Only ${s}.`;
+  }
+  // "if Kitsa's power is 3 or greater"
+  if ((m = s.match(new RegExp(`^if (?:this creature|${selfWords(name)})['’]s power is (\\d+) or greater$`, 'i')))) {
+    const n = Number(m[1]);
+    return (g, pl, c) => Number(effectivePower(c, defOf(g, c), g)) >= n ? null : `Only if its power is ${n} or greater.`;
+  }
+  if ((m = s.match(/^if (.+)$/i))) {
+    const cond = parseCondition(m[1]);
+    if (!cond || cond.test === 'always') return null;
+    return (g, pl, c) => conditionHolds(g, pl.playerId, cond, { sourceId: c?.instanceId || null, sourceName: defOf(g, c)?.name }) ? null : `Only if ${m[1]}.`;
+  }
+  return null;
+}
+
+/**
+ * The extra checks for an ability's "Activate only …" sentences that legal.js does not read: [] when there are none
+ * (or legal.js reads them all), null when a part cannot be read.
+ */
+export function activationOnlyB64R(text, name = '') {
+  const out = [];
+  for (const m of String(text || '').matchAll(/Activate (?:this ability )?only ([^.]+)\./gi)) {
+    if (activationRules(m[0])) continue;   // legal.js reads and enforces it
+    for (const part of m[1].split(/,?\s+and only\s+/i)) {
+      const chk = partCheck(part, name);
+      if (!chk) return null;
+      out.push(chk);
+    }
+  }
+  return out;
+}
+
+/** Why this ability cannot be activated now because of such a restriction, or null. */
+export function activationOnlyReasonB64R(game, player, card, ability, def = null) {
+  if (!game || !player || !/Activate (?:this ability )?only/i.test(String(ability?.text || ''))) return null;
+  const checks = activationOnlyB64R(ability.text, (def || defOf(game, card))?.name);
+  for (const chk of checks || []) {
+    const r = chk(game, player, card, ability);
+    if (r) return r;
+  }
+  return null;
+}
