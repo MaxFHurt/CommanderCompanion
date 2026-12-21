@@ -2772,7 +2772,7 @@ function compileSingleClause(clause, opts = {}) {
   // "target Symbiote" / "target Zombie": a creature type alone names no card type, so the scope found no candidates; it is a creature of that type.
   for (const q of r.requirements) {
     const sm = q.kind === 'target' ? /^target ([a-z]+)( you control| an opponent controls| you don't control)?$/.exec(q.scope || '') : null, w = sm?.[1];
-    if (w && !/^(?:creature|permanent|artifact|enchantment|planeswalker|land|battle|equipment|opponent|player|spell|ability|aura|vehicle|food|clue|treasure|blood|map|gold|junk|shard|incubator|powerstone|saga|class|case|room|attraction|siege|fortification|curse|shrine|cartouche|trap|contraption|nonland|permanents|creatures|nontoken|token)$/.test(w) && new RegExp(`\\btarget ${w}\\b`).test(String(clause).toLowerCase()) && new RegExp(`\\b[Tt]arget ${w[0].toUpperCase()}${w.slice(1)}\\b`).test(String(clause))) q.scope = `target ${w} creature${sm[2] || ''}`;
+    if (w && !/^(?:creature|permanent|artifact|enchantment|planeswalker|land|battle|equipment|opponent|player|spell|ability|aura|vehicle|food|clue|treasure|blood|map|gold|junk|shard|incubator|powerstone|saga|class|case|room|attraction|siege|fortification|curse|shrine|cartouche|trap|contraption|nonland|permanents|creatures|nontoken|token|forest|island|swamp|mountain|plains|desert|gate|cave|town|sphere|lair|locus|mine|tower)$/.test(w) && new RegExp(`\\btarget ${w}\\b`).test(String(clause).toLowerCase()) && new RegExp(`\\b[Tt]arget ${w[0].toUpperCase()}${w.slice(1)}\\b`).test(String(clause))) q.scope = `target ${w} creature${sm[2] || ''}`;
   }
   // "target card exiled with Nyla": the game does not remember which cards a permanent exiled, so no card could ever be chosen: left for the player.
   if (r.requirements.some(q => !/^linked-/.test(q.kind) && /\bexiled with\b/i.test(`${q.scope || ''} ${q.label || ''}`))) return { effects: [], requirements: [], unsupported: [stripReminderText(normalizeClause(clause))] };
@@ -4330,6 +4330,13 @@ export function compileEffectText(text, opts = {}) {
       if (g.length === 1 && !g[0].optional && (text.match(/\btarget\b/gi) || []).length === 1 && onG.length === 1 && (onG[0].kind === 'return-from-graveyard' || (onG[0].kind === 'move-zone' && onG[0].to === 'exile')) && (hit.effects.length === 1 || onG[0].kind === 'move-zone'))
         hit = { ...hit, requirements: hit.requirements.map(r => r === g[0] ? { ...r, optional: true } : r) };
     }
+    // batch 52 review: "Each creature you control with … deals damage equal to its power to target …" read as one hit with the source's power: by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && /\beach (?:other )?creature you control\b[^.]*\bdeals? damage equal to its power to (?:target|any target|up to one target)\b/i.test(String(text)) && (hit.effects || []).some(e => e.kind === 'set-x' && e.amount?.kind === 'source-power'))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    // batch 52 review: "target Forest, green enchantment, or green planeswalker" (Nissa's Defeat): the colour word is checked against the Forest
+    // too, so the land could never be chosen: by hand.
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => /\b(?:forest|island|swamp|mountain|plains), (?:white|blue|black|red|green) /.test(String(r.scope || ''))))
+      hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 47 review: a graveyard target with a real creature type that the frozen creature-type list lacks ("target Villain card",
     // "target Faerie card": Decoy Ploy) is not filtered by requirements.js, so any card was offered: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => r.kind === 'graveyard-target' || r.kind === 'graveyard-multi')

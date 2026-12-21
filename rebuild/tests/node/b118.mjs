@@ -624,4 +624,19 @@ section('batch 38 review: names after "named" keep their letters');
   check('a plain "exile target card from a graveyard" stays required', !comp('Exile target card from a graveyard.').requirements[0]?.optional);
 }
 
+{
+  // batch 52 review: "target Forest" became "target forest creature" and no land could be chosen (Arbor Elf, Peak Eruption, Greenside Watcher)
+  const r = comp('Untap target Forest.');
+  check('"target Forest" stays a land scope', r.supported && r.requirements[0]?.scope === 'target forest', JSON.stringify(r.requirements));
+  check('"target Zombie" is still a creature of that type', comp('Destroy target Zombie.').requirements[0]?.scope === 'target zombie creature');
+  const t = base(), me = t.P(0);
+  const f = mk(t, 1, 'battlefield', SC('Forest', 'Basic Land — Forest'));
+  const i = mk(t, 1, 'battlefield', SC('Island', 'Basic Land — Island'));
+  const g = mk(t, 1, 'battlefield', SC('Gate', 'Land — Gate'));
+  const ids = s => candidatesFor(t.game, { kind: 'target', scope: s }, me).map(o => o.id);
+  check('"target forest" offers the Forest only', ids('target forest').join() === f.instanceId, JSON.stringify(ids('target forest')));
+  check('"target gate" offers the Gate only', ids('target gate').join() === g.instanceId);
+  check('Nissa\'s Defeat ("target Forest, green enchantment, …") stays by hand', !comp('Destroy target Forest, green enchantment, or green planeswalker.').supported);
+}
+
 done();
