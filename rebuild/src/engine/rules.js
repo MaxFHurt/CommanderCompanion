@@ -1,4 +1,5 @@
 import { blockExceptReasonB135B, withoutExceptLinesB135B } from './effects-b135B.js';   // b135B
+import { blockExceptReasonB163A } from './effects-b163A.js';   // b163A
 import { moveRollOutOfCostB137C } from './effects-b137C.js';   // b137C
 import { manaExtras, ANY_COLORS } from './mana-extras.js';
 import { withOverlay } from './overlay.js';
@@ -530,6 +531,7 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   if (combatRestriction(attacker, 'cant-be-blocked-except-haste') && !instanceKeyword(blocker, definition, 'Haste'))   // b115B: Gingerbrute
     reasons.push('This attacker can be blocked only by creatures with haste.');
   { const why = blockExceptReasonB135B(attacker, attackerDefinition, definition); if (why) reasons.push(why); }   // b135B: "can't be blocked except by Spirits"
+  { const why = blockExceptReasonB163A(attacker, definition); if (why) reasons.push(why); }   // b163A: Firefright Mage
   { const why = typeBlockedB137B(attacker, definition); if (why) reasons.push(why); }   // b137B: Kick in the Door
   if (powerBlockedB116A(attacker, blocker, definition, game))   // b116A: Cavern Stomper, Verdant Outrider
     reasons.push('This attacker cannot be blocked by a creature with that little power.');

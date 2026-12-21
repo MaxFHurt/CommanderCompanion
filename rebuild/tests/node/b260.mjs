@@ -10,6 +10,8 @@ import { queueTriggers } from '../../src/engine/triggers.js';
 import { candidatesFor } from '../../src/game/requirements.js';
 import { gatherB163A } from '../../src/engine/effects-b163A.js';
 import { cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
+import * as rules from '../../src/engine/rules.js';
+import { triggerBindings } from '../../src/game/ops.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, loyalty: x.loyalty ?? undefined, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -271,6 +273,92 @@ section('Splinter: exile target artifact and every card with that name from its 
   apply(t, r, { target0: rock.instanceId });
   check('every Sol Ring of theirs (battlefield, graveyard, hand, library) is exiled', total >= 4 && named('exile') === total && ['battlefield', 'graveyard', 'hand', 'remainingLibrary'].every(z => named(z) === 0) && !bf(t, 1).includes(rock) && !gy(t, 1).includes(inGy) && !hand(t, 1).includes(inHand) && !lib(t, 1).includes(inLib), `${total} -> ${named('exile')}`);
   check('my own Sol Ring and their other cards stay', hand(t, 0).includes(mine) && hand(t, 1).includes(other));
+}
+
+section('Firefright Mage: target creature can\'t be blocked this turn except by artifact creatures and/or red creatures');
+{
+  const r = comp("Target creature can't be blocked this turn except by artifact creatures and/or red creatures.", 'Firefright Mage');
+  check('compiles with one creature target', r.supported && r.requirements.length === 1 && r.effects[0].restriction === 'b163A-except-artifact-red', JSON.stringify(r));
+  const t = base(); const atk = mk(t, 0, 'battlefield', CRE('Attacker')); const red = mk(t, 1, 'battlefield', CRE('Red', 2, 2, { colors: ['R'] })); const art = mk(t, 1, 'battlefield', CRE('Golem', 2, 2, { type: 'Artifact Creature — Golem' }));
+  const green = mk(t, 1, 'battlefield', CRE('Green', 2, 2, { colors: ['G'] })); const both = mk(t, 1, 'battlefield', CRE('Both', 2, 2, { type: 'Artifact Creature — Golem', colors: ['R'] }));
+  const can = (b, a = atk) => rules.validateBlock({ blocker: b, definition: t.game.cardDefinitions[b.definitionId], attackerDefinition: t.game.cardDefinitions[a.definitionId], attacker: a }).reasons;
+  check('before: anything blocks', !can(green).length);
+  apply(t, r, { target0: atk.instanceId });
+  check('red and artifact creatures (and red artifact ones) can block; the green one cannot', !can(red).length && !can(art).length && !can(both).length && can(green).length === 1 && /artifact creatures and\/or red/.test(can(green)[0]), JSON.stringify([can(red), can(art), can(green)]));
+  const other = mk(t, 0, 'battlefield', CRE('Other'));
+  check('another attacker is not restricted', !can(green, other).length);
+}
+
+section('Tolarian Entrancer: gain control of the creature that blocked it at end of combat');
+{
+  const trig = 'Whenever this creature becomes blocked by a creature, gain control of that creature at end of combat.';
+  const r = comp('Gain control of that creature at end of combat.', 'Tolarian Entrancer');
+  check('compiles to a delayed end-of-combat effect', r.supported && r.effects[0].kind === 'delay' && r.effects[0].when.event === 'end-combat', JSON.stringify(r));
+  const t = base(); const ent = mk(t, 0, 'battlefield', SC('Tolarian Entrancer', 'Creature — Human Wizard', trig, { p: 1, t: 1 })); const bl = mk(t, 1, 'battlefield', CRE('Bear', 2, 4)); const bl2 = mk(t, 1, 'battlefield', CRE('Bear2', 2, 4));
+  queueTriggers(t.game, { type: 'blocks', blockerId: bl.instanceId, attackerId: ent.instanceId, sourceId: bl.instanceId, controllerId: t.P(1).playerId });
+  const mine = (t.game.pendingTriggers || []).filter(x => x.sourceId === ent.instanceId);
+  check('the trigger fires once for the blocker', mine.length === 1, String(mine.length));
+  const b = triggerBindings(t.game, mine[0]);
+  check('"that creature" is the blocker', b.thatCard === bl.instanceId, String(b.thatCard));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { ...b });
+  check('nothing changes yet', bf(t, 1).includes(bl) && !bf(t, 0).includes(bl));
+  t.game.pendingTriggers = [];
+  const due = queueTriggers(t.game, { type: 'end-combat', playerId: t.P(0).playerId });
+  check('a delayed trigger comes due at end of combat', due.length === 1, String(due.length));
+  if (due.length === 1) { applyEffects(t.game, t.P(0).playerId, due[0].compiled.effects, { sourceId: ent.instanceId }); check('…and I now control the blocker (the other one is untouched)', bf(t, 0).includes(bl) && !bf(t, 1).includes(bl) && bf(t, 1).includes(bl2)); }
+  // the blocker died in the meantime
+  const t2 = base(); const e2 = mk(t2, 0, 'battlefield', SC('Tolarian Entrancer', 'Creature — Human Wizard', trig, { p: 1, t: 1 })); const bl3 = mk(t2, 1, 'battlefield', CRE('Bear', 2, 4));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { thatCard: bl3.instanceId, sourceId: e2.instanceId });
+  bf(t2, 1).splice(bf(t2, 1).indexOf(bl3), 1); gy(t2, 1).push(bl3); bl3.zone = 'graveyard';
+  const due2 = queueTriggers(t2.game, { type: 'end-combat', playerId: t2.P(0).playerId });
+  let err = null; try { for (const d of due2) applyEffects(t2.game, t2.P(0).playerId, d.compiled.effects, { sourceId: e2.instanceId }); } catch (e) { err = e; }
+  check('if the blocker is gone nothing happens (no error)', !err && gy(t2, 1).includes(bl3), String(err));
+}
+
+section('Jett Reno: surveil 1; if her power is 4 or greater, draw a card instead');
+{
+  const r = comp('Surveil 1. If her power is 4 or greater, instead draw a card.', 'Jett Reno, Problem Solver');
+  check('compiles', r.supported && r.effects.map(e => e.kind).join() === 'condition,surveil,condition,draw', JSON.stringify(r.effects));
+  const t = base(); const jett = mk(t, 0, 'battlefield', CRE('Jett Reno, Problem Solver', 1, 3)); const top = lib(t, 0)[0]; const h0 = hand(t, 0).length;
+  apply(t, r, { sourceId: jett.instanceId, surveil0: { top: [top.instanceId], graveyard: [] } });
+  check('power 1: surveils (card stays on top), no draw', hand(t, 0).length === h0 && lib(t, 0)[0] === top, `${h0} -> ${hand(t, 0).length}`);
+  jett.counters = { '+1/+1': 3 };
+  apply(t, r, { sourceId: jett.instanceId, surveil0: { top: [], graveyard: [] } });
+  check('power 4: draws a card instead of surveilling', hand(t, 0).length === h0 + 1 && lib(t, 0)[0] !== top || hand(t, 0).includes(top), `${h0} -> ${hand(t, 0).length}`);
+}
+
+section('Disciple of Phenax: the player reveals cards equal to your devotion; you choose one; they discard it');
+{
+  const txt = 'Target player reveals a number of cards from their hand equal to your devotion to black. You choose one of them. That player discards that card.';
+  const r = comp(txt, 'Disciple of Phenax');
+  const q = r.requirements.find(x => x.kind === 'b163A-reveal-pick');
+  check('compiles', r.supported && !!q && r.effects[0].kind === 'hand-pick-move' && r.effects[0].cardsBind === q.bind && r.effects[0].to === 'graveyard', JSON.stringify(r));
+  const setup = (n) => { const t = base(); for (let i = 0; i < n; i++) mk(t, 0, 'battlefield', SC(`Pit${i}`, 'Enchantment', '', { cost: '{B}', colors: ['B'] })); const h = [0, 1, 2, 3].map(i => mk(t, 1, 'hand', SC(`Card${i}`, 'Sorcery'))); return { t, h }; };
+  { // devotion 2, hand 4: the target player picks 2 to reveal, I pick one of those
+    const { t, h } = setup(2); const asked = []; const b = { player0: t.P(1).playerId };
+    gatherB163A(t.game, { player: t.P(0), sourceName: 'Disciple of Phenax' }, q, b, (k, f) => { const d = f(); asked.push(d); return d.kind === 'choose-many' ? [h[1].instanceId, h[3].instanceId] : d.options[1].id; }, 'k', 'T', {}, util);
+    check('the TARGET player is asked for 2 cards first, then I choose one of the two shown', asked.length === 2 && asked[0].playerId === t.P(1).playerId && asked[0].min === 2 && asked[0].max === 2 && !asked[1].playerId && asked[1].options.length === 2 && asked[1].options.every(o => [h[1].instanceId, h[3].instanceId].includes(o.id)), JSON.stringify(asked.map(a => [a.kind, a.playerId, a.options?.length])));
+    check('my pick is bound', b[q.bind].length === 1 && b[q.bind][0] === h[3].instanceId, JSON.stringify(b[q.bind]));
+    const n1 = hand(t, 1).length; apply(t, r, { player0: t.P(1).playerId, [q.bind]: b[q.bind] });
+    check('that card is discarded, the others stay', hand(t, 1).length === n1 - 1 && gy(t, 1).includes(h[3]) && hand(t, 1).includes(h[1]));
+  }
+  { // devotion 5 >= hand size 4: everything is revealed, no question for them
+    const { t, h } = setup(5); const asked = []; const b = { player0: t.P(1).playerId };
+    gatherB163A(t.game, { player: t.P(0), sourceName: 'x' }, q, b, (k, f) => { const d = f(); asked.push(d); return d.options[0].id; }, 'k', 'T', {}, util);
+    check('whole hand revealed: only I am asked, with all four cards', asked.length === 1 && !asked[0].playerId && asked[0].options.length === 4);
+  }
+  { // devotion 0: nothing revealed, nothing discarded
+    const { t, h } = setup(0); const b = { player0: t.P(1).playerId };
+    gatherB163A(t.game, { player: t.P(0), sourceName: 'x' }, q, b, () => { throw new Error('no question expected'); }, 'k', 'T', {}, util);
+    const n1 = hand(t, 1).length; apply(t, r, { player0: t.P(1).playerId, [q.bind]: b[q.bind] });
+    check('devotion 0: no card is discarded', hand(t, 1).length === n1 && b[q.bind].length === 0);
+  }
+  { // one card in hand
+    const t = base(); mk(t, 0, 'battlefield', SC('Pit', 'Enchantment', '', { cost: '{B}', colors: ['B'] })); const only = mk(t, 1, 'hand', SC('Only', 'Sorcery')); const b = { player0: t.P(1).playerId };
+    const hs = hand(t, 1).filter(c => c !== only); for (const c of hs) hand(t, 1).splice(hand(t, 1).indexOf(c), 1);
+    gatherB163A(t.game, { player: t.P(0), sourceName: 'x' }, q, b, () => { throw new Error('no question expected'); }, 'k', 'T', {}, util);
+    check('a one-card hand: no question, that card is chosen', b[q.bind][0] === only.instanceId);
+  }
 }
 
 done();

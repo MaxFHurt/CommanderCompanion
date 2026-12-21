@@ -12,7 +12,7 @@
 //  - Daghatar the Adamant: move a +1/+1 counter from target creature onto a second target creature.
 //  - Vex: counter target spell; its controller may draw a card.  Lay Bare: counter target spell; look at its controller's hand.
 //  - Splinter: exile target artifact; exile every card with that name from its controller's graveyard, hand and library; they shuffle.
-import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, resolveAmount } from './effects.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
@@ -130,6 +130,33 @@ export function wholeB163A(text, compileFn, sourceName = 'This card') {
     const c = r?.effects?.[0];
     if (!ok(r) || r.effects.length !== 1 || c.kind !== 'counter-spell' || r.requirements.length !== 1 || r.requirements[0].kind !== 'stack-target') return null;
     return done([...r.effects, { kind: 'reveal-hand', playerBind: 'lbB163A', scope: null }], [...r.requirements, { kind: 'b163A-spell-controller', bind: 'lbB163A', stackBind: c.bind }]);
+  }
+
+  // ---- Firefright Mage: rules.js validateBlock asks blockExceptReasonB163A ----
+  if (/^target creature can't be blocked this turn except by artifact creatures and\/or red creatures\.?$/i.test(s)) {
+    const r = compileFn('Destroy target creature.', { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return done([{ kind: 'combat-restriction', bind: r.effects[0].bind, restriction: 'b163A-except-artifact-red', expires: 'cleanup' }], r.requirements);
+  }
+
+  // ---- Tolarian Entrancer: the creature that blocked ("that creature") changes control at end of combat ----
+  if (/^gain control of that creature at end of combat\.?$/i.test(s)) {
+    return done([{ kind: 'delay', when: { event: 'end-combat', whose: 'any' }, effects: [{ kind: 'b163A-take-control', bind: 'thatCard' }], requirements: [] }]);
+  }
+
+  // ---- Jett Reno: "If her power is 4 or greater, instead draw a card." ----
+  if ((m = s.match(/^surveil (\d+)\. if (?:her|his|its) power is (\d+) or greater, instead draw a card\.?$/i))) {
+    const r = compileFn(`Surveil ${m[1]}. If this creature's power is ${m[2]} or greater, draw a card instead.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 4 || r.effects[0].kind !== 'condition' || r.effects[1].kind !== 'surveil' || r.effects[2].kind !== 'condition' || r.effects[3].kind !== 'draw' || r.requirements.length !== 1 || r.requirements[0].bind !== r.effects[1].bind) return null;
+    return r;
+  }
+
+  // ---- Disciple of Phenax: the player reveals a number of cards equal to your devotion; you choose one of them; it is discarded ----
+  if ((m = s.match(/^target player reveals a number of cards from their hand equal to your devotion to (white|blue|black|red|green)\. you choose one of them\. that player discards that card\.?$/i))) {
+    const r = compileFn('Target player reveals their hand. You choose a card from it. That player discards that card.', { sourceName });
+    const pick = r?.effects?.[0], pq = r?.requirements?.[0], hq = r?.requirements?.[1];
+    if (!ok(r) || r.effects.length !== 1 || pick.kind !== 'hand-pick-move' || pick.to !== 'graveyard' || pq?.kind !== 'player' || hq?.kind !== 'hand-pick' || hq.filter) return null;
+    return done(r.effects, [pq, { kind: 'b163A-reveal-pick', bind: hq.bind, playerBind: pq.bind, color: { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[m[1].toLowerCase()] }]);
   }
 
   // ---- Splinter ----
@@ -252,6 +279,15 @@ export function applyB163A(game, controllerId, effect, bindings, notes, run, emi
     notes.push(`A ${effect.counter} counter moves from ${nameOf(game, from.card)} onto ${nameOf(game, to.card)}.`);
     return true;
   }
+  if (k === 'b163A-take-control') {
+    const id = effect.targetId || bindings[effect.bind];
+    const hit = id && locateCardInGame(game, id);
+    if (!hit || hit.zone !== 'battlefield' || !hasType(game, hit.card, 'Creature')) { notes.push('That creature is no longer on the battlefield: nothing happens.'); return true; }
+    if (ctrlOf(hit) === controllerId) return true;
+    bindings.__b163At = id;
+    run([{ kind: 'gain-control', bind: '__b163At' }]);
+    return true;
+  }
   if (k === 'b163A-spell-draw') {
     const pid = bindings[effect.bind];
     const p = pid && playerOf(game, pid);
@@ -297,6 +333,26 @@ export function gatherB163A(game, ctx, req, bindings, ask, key, title, base, uti
     bindings[req.bind] = out;
     return true;
   }
+  if (req.kind === 'b163A-reveal-pick') {
+    // Disciple of Phenax: the player chooses which N cards from their hand to reveal (all of them when N is at least their hand size); you choose one; it is discarded.
+    const q = (game.players || []).find(p => p.playerId === bindings[req.playerBind]);
+    bindings[req.bind] = [];
+    if (!q || q.eliminated) return true;
+    const n = Math.max(0, Math.floor(Number(resolveAmount(game, me?.playerId, { kind: 'devotion', color: req.color }, bindings)) || 0));
+    const hand = q.deck.hand || [];
+    let shown = hand;
+    if (n <= 0 || !hand.length) return true;
+    if (n < hand.length) {
+      const opt = c => util.cardOption(game, c, q, 'In your hand');
+      const ids = [].concat(ask(`${key}:reveal`, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'choose-many', title: `${name} — ${q.displayName}`, prompt: `Reveal ${n} cards from your hand.`, options: hand.map(opt), min: n, max: n })));
+      const chosen = hand.filter(c => ids.includes(c.instanceId));
+      shown = chosen.length === n ? chosen : hand.slice(0, n);
+    }
+    if (shown.length === 1) { bindings[req.bind] = [shown[0].instanceId]; return true; }
+    const pick = ask(`${key}:pick`, () => ({ ...base, cancellable: false, kind: 'choose-one', title: `${name} — choose a revealed card`, prompt: `${q.displayName} reveals ${shown.length} cards. Choose one: they discard it.`, options: shown.map(c => util.cardOption(game, c, me, 'Revealed')) }));
+    bindings[req.bind] = shown.some(c => c.instanceId === pick) ? [pick] : [shown[0].instanceId];
+    return true;
+  }
   if (req.kind === 'b163A-choice') {
     const options = req.options.map(o => ({ id: o, label: o.charAt(0).toUpperCase() + o.slice(1) }));
     const pick = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title: `${name} — your choice`, prompt: `Choose ${req.label}.`, options }));
@@ -314,4 +370,11 @@ export function gatherB163A(game, ctx, req, bindings, ask, key, title, base, uti
     return true;
   }
   return false;
+}
+
+/** rules.js validateBlock: "can't be blocked this turn except by artifact creatures and/or red creatures" (Firefright Mage). Returns a reason, or '' when the block is fine. */
+export function blockExceptReasonB163A(attacker, blockerDef) {
+  if (!(attacker?.temporaryEffects || []).some(e => e?.kind === 'combat-restriction' && e.restriction === 'b163A-except-artifact-red')) return '';
+  const artifact = /\bArtifact\b/.test(String(blockerDef?.typeLine || '').split('\u2014')[0]), red = (blockerDef?.colors || []).includes('R');
+  return artifact || red ? '' : 'This attacker can be blocked only by artifact creatures and/or red creatures.';
 }
