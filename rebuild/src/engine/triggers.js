@@ -21,6 +21,7 @@ import { b121cTriggerMatch, noteB121C, stateTriggerSpecB121C, PROBE_EVENTS_B121C
 import { noteB144A } from './effects-b144A.js';   // b144A
 import { noteB163C } from './effects-b163C.js';   // b163C
 import { noteB164C, b164cTriggerMatch, WORDING_B164C, PROBE_EVENTS_B164C, PROBE_VARIANTS_B164C } from './effects-b164C.js';   // b164C
+import { batchOkB165B, b165bAbilityMatch, b165bTriggerMatch, WORDING_B165B, PROBE_EVENTS_B165B, PROBE_VARIANTS_B165B } from './effects-b165B.js';   // b165B
 import { b120cTriggerMatch, noteB120C, PROBE_VARIANTS_B120C, PROBE_EVENTS_B120C } from './effects-b120C.js';   // b120C
 import { b119cTriggerMatch, PROBE_VARIANTS_B119C, PROBE_EVENTS_B119C, sagaFinalTriggersB119C } from './effects-b119C.js';
 import { withOverlay } from './overlay.js';
@@ -260,6 +261,7 @@ const STEP_EVENTS = { upkeep: 'upkeep', 'draw step': 'draw-step', 'precombat mai
 function generalMatch(game, row, t, event) {
   let m;
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
+  { const c = b165bTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b165B: Phyrexian Obliterator
   const extra = catalogTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard, selfName: r => escRe(String(r.definition?.name || '').split(',')[0]) });
   if (extra !== undefined) return extra;
   { const c = b159cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b159C: Kaust (turned face up this turn)
@@ -425,6 +427,7 @@ function triggerMatches(game, row, ability, event) {
   // "When this creature enters and whenever …" (Inspired Skypainter, Layla Hassan): either half fires it.
   { const both = t.match(/^(When .+? enters(?: the battlefield)?) and ((?:whenever|at) .+)$/i);
     if (both) return triggerMatches(game, row, { ...ability, trigger: both[1] }, event) || triggerMatches(game, row, { ...ability, trigger: both[2].charAt(0).toUpperCase() + both[2].slice(1) }, event); }
+  { const c = b165bAbilityMatch(game, row, ability, t, event); if (c !== undefined) return c; }   // b165B: Kazuul ("if you're the defending player")
   const general = generalMatch(game, row, t, event);
   if (general !== undefined)
     return general;
@@ -757,7 +760,7 @@ export function collectTriggers(game, event) {
       // creatures hitting the same player in one damage step make ONE trigger (a later event joins the trigger still waiting). Only where the
       // effect does not name the creatures or the damage (Professional Face-Breaker, Tadeas, Orochi Soul-Reaver); Kaito-style "one of them" keeps firing per creature.
       if (event.type === 'combat-damage-player' && /^(?:When|Whenever) one or more creatures you control deal combat damage to (?:a player|an opponent)\b/i.test(String(ability.trigger || ability.text || '').split(',')[0])
-        && !/\b(?:that (?:much|many)|one of them|those creatures|them|their|it|its)\b/i.test(String(ability.effect || ''))
+        && (!/\b(?:that (?:much|many)|one of them|those creatures|them|their|it|its)\b/i.test(String(ability.effect || '')) || batchOkB165B(ability.effect))
         && !/"(?:bind|[a-zA-Z]+Bind)":"(?:eventCard|thatCard|eventLast|eventLinked)"|"eventCard"|eventAmount/.test(JSON.stringify((ability.compiled || compileEffectText(ability.effect, { sourceName: row.definition?.name || 'Triggered ability' })).effects || []))
         && (game.pendingTriggers || []).some(r => r.sourceId === row.card.instanceId && r.abilityId === ability.id && r.event?.type === event.type && !r.onStack && r.event?.playerId === event.playerId && r.event?.controllerId === event.controllerId))
         continue;
@@ -1002,6 +1005,7 @@ export function triggerCanFire(definition, ability) {
   if (WORDING_B139C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B139C, [{}, ...PROBE_VARIANTS_B139C])) return true;   // b139C
   if (WORDING_B159C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_B159C, PROBE_VARIANTS_B159C)) return true;   // b159C
   if (WORDING_B164C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_B164C, [{}, ...PROBE_VARIANTS_B164C])) return true;   // b164C
+  if (WORDING_B165B.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_B165B, PROBE_VARIANTS_B165B)) return true;   // b165B
   if (WORDING_B126C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B126C, [{}, ...PROBE_VARIANTS_B126C])) return true;   // b126C: a short probe first
   if (WORDING_B125C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B125C, [{}, ...PROBE_VARIANTS_B125C])) return true;   // b125C: a short probe first
   if (WORDING_B124C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B124C, [{}, ...PROBE_VARIANTS_B124C])) return true;   // b124C: a short probe first

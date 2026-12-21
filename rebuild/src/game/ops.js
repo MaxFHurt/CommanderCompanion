@@ -1,6 +1,7 @@
 import { bindingsB124C } from '../engine/effects-b124C.js';   // b124C
 import { bindingsB125C } from '../engine/effects-b125C.js';   // b125C
 import { bindingsB126C, impendingCountB126C } from '../engine/effects-b126C.js';   // b126C
+import { bindingsB165B } from '../engine/effects-b165B.js';   // b165B
 import { bindingsB127C, colorCountsB127C } from '../engine/effects-b127C.js';   // b127C
 import { entryXB130C } from '../engine/effects-b130C.js';   // b130C
 import { foldDieTablesB118C } from '../engine/effects-b118C.js';   // b118C
@@ -189,6 +190,9 @@ function askAsEnters(game, player, def, ask, source) {
   }
   if (spec.kind === 'opponent') {
     return { playerId: ask('enters:opponent', () => ({ ...base, kind: 'choose-one', prompt: spec.prompt, options: opponentsOf(game, player.playerId).map(q => ({ id: q.playerId, label: q.displayName, playerId: q.playerId })) })) };
+  }
+  if (spec.kind === 'player') {   // b165B: "choose a player" (any player still in the game, the chooser included)
+    return { playerId: ask('enters:player', () => ({ ...base, kind: 'choose-one', prompt: spec.prompt, options: (game.players || []).filter(q => !q.eliminated).map(q => ({ id: q.playerId, label: q.displayName, playerId: q.playerId })) })) };
   }
   if (spec.kind === 'creature-type') {
     return { creatureType: ask('enters:type', () => ({ ...base, kind: 'text', prompt: spec.prompt, suggestions: CREATURE_TYPES, mustMatchSuggestion: true })) };
@@ -1349,6 +1353,7 @@ export function triggerBindings(game, trigger) {
   bindingsB124C(ev, trigger.abilityText || trigger.effectText, bindings, game);   // b124C: Termination Facilitator, Liliana's Talent, Tetsuko Umezawa
   bindingsB125C(ev, trigger.abilityText || trigger.effectText, bindings, trigger);   // b125C: Bloodfeather Phoenix
   bindingsB126C(ev, trigger.abilityText || trigger.effectText, bindings);   // b126C: Ghyrson Starn "that permanent or player"
+  bindingsB165B(ev, trigger.abilityText || trigger.effectText, bindings, trigger);   // b165B: Stuffy Doll, Saskia "it"
   if (ev.type === 'attacked-player') bindings.eventAttackersB157B = /or a planeswalker they control/i.test(String(trigger.abilityText || trigger.effectText || '')) ? (ev.attackers || []) : (ev.directAttackers || []);   // b157B: Frenzied Gorespawn "those creatures gain menace"
   if (ev.type === 'attackers-declared') bindings.eventAttacksB149C = ev.attacks || [];   // b149C: Firemane Commando "none of those creatures attacked you"
   if (ev.type === 'put-into-graveyard' || ev.type === 'enters-battlefield' || (ev.type === 'combat-damage-player' && ev.cardIds)) bindings.eventCardIds = ev.cardIds || (ev.sourceId ? [ev.sourceId] : []);   // b149C: every card of a "one or more cards are put into your graveyard" batch; b151C: also the creatures of an "enter" batch (Celes) and of a combat-damage batch (Descendants' Fury)

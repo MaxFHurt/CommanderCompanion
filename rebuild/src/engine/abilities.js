@@ -22,6 +22,8 @@ export function asEntersChoiceSpec(definition) {
     return { kind: 'card-name', prompt: 'Choose a card name.' };
   if (/As (?:~|this [^,]+|[^,]+) enters(?: the battlefield)?, choose an opponent\.?/i.test(text))
     return { kind: 'opponent', prompt: 'Choose an opponent.' };
+  if (/As (?:~|this [^,]+|[^,]+) enters(?: the battlefield)?, choose a player\.?/i.test(text))   // b165B: Stuffy Doll, Saskia the Unyielding (any player, you included)
+    return { kind: 'player', prompt: 'Choose a player.' };
   // batch 25 review: "enters with your choice of a flying counter or a first strike counter on it" (Helica Glider, Boot Nipper), "… of a
   // +1/+1, first strike, or vigilance counter" (Denry Klin), "… of two different counters on it from among menace, deathtouch, and lifelink"
   // (Grimdancer): asked as it enters (ops.js), the counters are put on in transactions.js.
