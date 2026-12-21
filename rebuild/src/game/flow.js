@@ -128,6 +128,7 @@ function setPhase(game, phase, extra = {}) {
 
 function untapStep(game) {
   const p = activePlayer(game);
+  game.handAtTurnStartB162B = { turn: game.turnNumber, sizes: Object.fromEntries((game.players || []).map(q => [q.playerId, (q.deck?.hand || []).length])) };   // b162B: Mindstorm Crown "cards in hand at the beginning of this turn"
   // b154C: Savor the Moment: this turn's untap step is skipped (nothing untaps, nothing phases).
   if (game.skipUntapTurn && game.skipUntapTurn === game.turnNumber) { log(game, `Turn ${game.turnNumber} — ${p.displayName} skips the untap step.`, { type: 'turn', playerId: p.playerId }); setPhase(game, 'upkeep'); return; }
   let count = 0;
