@@ -157,6 +157,14 @@ export function grantFitsB159B(perm, typeLine) {
   return !perm?.types || new RegExp(`\\b(?:${perm.types})\\b`, 'i').test(tl);
 }
 
+/** "if you control a planeswalker, Cleric, Druid, …": a permanent of any of the listed card types / creature types (Mentor's Guidance). */
+export function controlsB159B(game, player, list) {
+  const words = String(list || '').split(/,\s*(?:or\s+)?|\s+or\s+/i).map(w => w.trim()).filter(Boolean);
+  const types = words.map(w => (/^planeswalker$/i.test(w) ? 'Planeswalker' : (w[0].toUpperCase() + w.slice(1).toLowerCase())));
+  if (!types.length || !types.every(t => t === 'Planeswalker' || CREATURE_TYPES.includes(t))) return false;
+  return (player?.deck?.battlefield || []).some(c => { const tl = typeLineOf(game, c); return types.some(t => new RegExp(`\\b${t}\\b`).test(tl)); });
+}
+
 /** Opponents' count for an undaunted grant on this spell (casting.js). */
 export function undauntedGrantsB159B(player, def, opponents) {
   const n = (player?.temporaryPermissions || []).filter(x => x?.kind === 'next-spell-keyword' && x.keyword === 'undaunted' && grantFitsB159B(x, def?.typeLine)).length;

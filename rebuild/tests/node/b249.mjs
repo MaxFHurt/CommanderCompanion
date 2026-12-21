@@ -1,15 +1,17 @@
 // Phase 15 batch 49 (agent B): Othelm, Outpace Oblivion, Brood of Cockroaches, Ruhan of the Fomori / Raving Dead, Skyship Plunderer,
-// Smoldering Stagecoach, Võx, U.S.S. Defiant, Arni Brokenbrow, Dimir Strandcatcher (effects-b159B.js).   node tests/node/b249.mjs
+// Smoldering Stagecoach, Võx, U.S.S. Defiant, Arni Brokenbrow, Dimir Strandcatcher, Tempt with Glory, Rakdos the Defiler, Weird Harvest,
+// Mentor's Guidance (effects-b159B.js).   node tests/node/b249.mjs
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(249);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard, exiledWith, resolveAmount } from '../../src/engine/effects.js';
 import { queueTriggers, collectTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { settle } from '../../src/game/flow.js';
-import { triggerBindings } from '../../src/game/ops.js';
+import { triggerBindings, castText } from '../../src/game/ops.js';
 import { advanceTurn } from '../../src/engine/phase.js';
 import { specialRows } from '../../src/game/legal.js';
 import { castModes, costChanges } from '../../src/game/casting.js';
+import { stripGraveyardTriggerB116A } from '../../src/engine/effects-b116A.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { castTriggers } from '../../src/engine/keyword-triggers.js';
 import { withOverlay } from '../../src/engine/overlay.js';
@@ -384,6 +386,30 @@ section('Weird Harvest: each player may search for up to X creature cards (each 
   asked.shift();   // the first question is the X of the cast
   check('questions: you first, then each opponent in turn order', asked[0] === '0:confirm' && asked.indexOf('1:confirm') > asked.indexOf('0:choose-many') && asked.indexOf('2:confirm') > asked.indexOf('1:choose-many'), asked.join(' '));
   void h;
+}
+
+
+section("Mentor's Guidance: copy it if you control a planeswalker, Cleric, Druid, Shaman, Warlock or Wizard");
+{
+  const ORACLE = "When you cast this spell, copy it if you control a planeswalker, Cleric, Druid, Shaman, Warlock, or Wizard.\nScry 1, then draw a card.";
+  check('the cast-trigger line is taken off the spell text', stripGraveyardTriggerB116A(ORACLE) === 'Scry 1, then draw a card.', JSON.stringify(stripGraveyardTriggerB116A(ORACLE)));
+  const play = (bfCards, theirs = []) => {
+    const t = newGame(['simic', 'simic']); t.keepAll(); t.autoPass = false;
+    for (let i = 0; i < 4; i++) t.give(0, 'Forest', 'battlefield');
+    for (const [nm, ty] of bfCards) mk(t, 0, 'battlefield', SC(nm, ty, '', ty.includes('Creature') ? { p: 1, t: 1 } : {}));
+    for (const [nm, ty] of theirs) mk(t, 1, 'battlefield', SC(nm, ty, '', { p: 1, t: 1 }));
+    const mg = mk(t, 0, 'hand', SC("Mentor's Guidance", 'Sorcery', ORACLE, { mc: '{2}{U}' }));
+    Object.assign(t.game.cardDefinitions[mg.definitionId], { manaCost: '{G}', manaValue: 1, cmc: 1 });
+    const h0 = t.P(0).deck.hand.length;
+    t.ctl.dispatch({ type: 'play', instanceId: mg.instanceId }, t.as(0));
+    for (let g = 0; g < 40; g++) { const d = t.decision(); if (!d) break; const open = (d.options || []).filter(o => !o.disabled); const v = d.kind === 'confirm' ? true : d.kind === 'arrange' ? undefined : open[0]?.id; const x = t.ctl.dispatch({ type: 'answer', key: d.key, value: d.kind === 'arrange' ? { top: (d.cards || d.options || []).map(c => c.id || c.instanceId), bottom: [] } : v }, { playerId: d.playerId, isHost: false }); if (!x.ok) throw new Error(x.error + ' @ ' + d.title + ' ' + d.kind); }
+    return t.P(0).deck.hand.length - (h0 - 1);   // cards drawn (the spell itself left the hand)
+  };
+  check('no planeswalker or matching creature: one draw', play([['Plain Bear', 'Creature — Bear']]) === 1);
+  check('a Wizard: copied, two draws', play([['A Wizard', 'Creature — Human Wizard']]) === 2);
+  check('a planeswalker: copied, two draws', play([['A Walker', 'Legendary Planeswalker — Jace']]) === 2);
+  check('a Cleric: copied, two draws', play([['A Cleric', 'Creature — Human Cleric']]) === 2);
+  check("a Wizard only the opponent controls does not count", play([], [['Their Wizard', 'Creature — Human Wizard']]) === 1);
 }
 
 done();
