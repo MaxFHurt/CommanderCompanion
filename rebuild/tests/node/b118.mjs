@@ -685,4 +685,12 @@ section('batch 38 review: names after "named" keep their letters');
   check('Echoing Return: both Elves return, the Orc stays', r.requirements[0]?.scope === 'target creature card from your graveyard' && inHand(a.instanceId) && inHand(b.instanceId) && !inHand(o.instanceId), JSON.stringify(r.requirements));
 }
 
+{
+  // batch 54 review: "with toughness N or less" targets were not limited
+  const t = base(), me = t.P(0);
+  const small = mk(t, 1, 'battlefield', SC('Small', 'Creature — Bear', '', { p: 5, t: 1 })), big = mk(t, 1, 'battlefield', SC('Big', 'Creature — Bear', '', { p: 1, t: 5 }));
+  const ids = candidatesFor(t.game, { kind: 'target', scope: 'target creature with toughness 1 or less' }, me).map(o => o.id);
+  check('"with toughness 1 or less" offers only the 1-toughness creature', ids.includes(small.instanceId) && !ids.includes(big.instanceId), JSON.stringify(ids));
+}
+
 done();

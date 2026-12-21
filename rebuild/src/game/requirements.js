@@ -231,6 +231,8 @@ function matchesPermanentScope(game, card, scope, source = null, player = null) 
   if (/with power less than [a-z' ,-]*'s power/.test(scope)) { const sp = source ? Number(effectivePower(source, defOf(game, source), game)) : 0; if (!(Number(effectivePower(card, def, game)) < sp)) return false; }
   const pw = scope.match(/with power (\d+) or (less|greater)/);
   if (pw) { const p = Number(effectivePower(card, def, game)); if (pw[2] === 'less' ? p > Number(pw[1]) : p < Number(pw[1])) return false; }
+  const tg = scope.match(/with toughness (\d+) or (less|greater)/);   // batch 54 review: "with toughness N or less" (Goblin Kites-style) was not checked
+  if (tg) { const x = Number(effectiveToughness(card, def, game)); if (tg[2] === 'less' ? x > Number(tg[1]) : x < Number(tg[1])) return false; }
   return true;
 }
 
