@@ -8,12 +8,19 @@
 //  - Dance of the Skywise: "Until end of turn, target creature you control becomes a blue Dragon Illusion with base power and toughness 4/4, loses all abilities, and gains flying." (b143B reading plus the second creature type)
 //  - The Wretched: "At end of combat, gain control of all creatures blocking this creature for as long as you control this creature."
 //  - Scrying Glass: "Choose a number greater than 0 and a color. Target opponent reveals their hand. If that opponent reveals exactly the chosen number of cards of the chosen color, you draw a card."
+//  - Synchronized Spellcraft: "~ deals 4 damage to target creature and X damage to that creature's controller, where X is the number of creatures in your party."
+//  - Thought Dissector: "Target opponent reveals cards from the top of their library until an artifact card or X cards are revealed, whichever comes first. If an artifact card is revealed this way, put it onto the battlefield under your control and sacrifice this artifact. Put the rest of the revealed cards into that player's graveyard."
+//  - Gargantuan Gorilla: "you may sacrifice a Forest. If you sacrifice a snow Forest this way, this creature gains trample until end of turn. If you don't sacrifice a Forest, sacrifice this creature and it deals 7 damage to you."
+//    and "This creature deals damage equal to its power to another target creature. That creature deals damage equal to its power to this creature." (a fight)
+//  - Blood Oath: "Choose a card type. Target opponent reveals their hand. ~ deals 3 damage to that player for each card of the chosen type revealed this way."
 //  - Sokenzan Renegade: "if a player has more cards in hand than each other player, the player who has the most cards in hand gains control of this creature."
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/\u2019/g, "'");
+const isSelf = (name, sourceName) => { const full = String(sourceName || ''), short = full.split(',')[0].trim(); return !!name && (/^(?:this (?:creature|spell|card|permanent|planeswalker|artifact|enchantment)|test card)$/i.test(name) || name === full || name === short); };
+const CARD_TYPES = ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Instant', 'Kindred', 'Land', 'Planeswalker', 'Sorcery'];
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 
 /** Whole-text reader: returns a compiled result or null. */
@@ -76,6 +83,36 @@ export function wholeB178B(text, compileFn, sourceName = 'This card') {
   if (/^choose a number greater than 0 and a colou?r\. target opponent reveals their hand\. if that opponent reveals exactly the chosen number of cards of the chosen colou?r, you draw a card$/i.test(s)) {
     return done([{ kind: 'b178B-scrying-glass', playerBind: 'player0', numBind: 'numB178B', colorBind: 'colB178B' }],
       [{ kind: 'number', bind: 'numB178B', label: 'Choose a number greater than 0', min: 1, max: 99 }, { kind: 'color', bind: 'colB178B', includeColorless: false, label: 'Choose a color' }, { kind: 'player', bind: 'player0', scope: 'opponent', label: 'target opponent' }]);
+  }
+
+  // ---- Synchronized Spellcraft: the plain "N damage to target creature and M damage to that creature's controller" reading, with M = party size counted first ----
+  if ((m = s.match(/^(.+? deals \d+ damage to target creature) and X damage to that creature'?s controller, where X is the number of creatures in your party$/i))) {
+    const r = c(`${m[1]} and 1 damage to that creature's controller.`);
+    const e = r?.effects || [];
+    if (!ok(r) || e.length !== 3 || e[0].kind !== 'remember-controller' || e[1].kind !== 'damage' || e[2].kind !== 'damage' || e[2].amount !== 1 || e[2].bind !== e[0].as || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return done([{ kind: 'set-x', amount: { kind: 'b101-party' } }, e[0], e[1], { ...e[2], amount: 'X' }], r.requirements);
+  }
+
+  // ---- Thought Dissector ----
+  if (/^target opponent reveals cards from the top of their library until an artifact card or X cards are revealed, whichever comes first\. if an artifact card is revealed this way, put it onto the battlefield under your control and sacrifice this artifact\. put the rest of the revealed cards into that player'?s graveyard$/i.test(s))
+    return done([{ kind: 'b178B-reveal-artifact-steal', playerBind: 'player0' }], [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'target opponent' }]);
+
+  // ---- Gargantuan Gorilla ----
+  if ((m = s.match(/^you may sacrifice an? ([A-Z][a-z]+)\. if you sacrifice a snow \1 this way, this creature gains (trample) until end of turn\. if you don'?t sacrifice an? \1, sacrifice this creature and it deals (\d+) damage to you$/i)) && m[1] === 'Forest') {
+    const t = c(`You may sacrifice a ${m[1]}. If you do, draw a card.`), pen = c(`Sacrifice this creature and it deals ${m[3]} damage to you.`), kw = c(`This creature gains ${m[2]} until end of turn.`);
+    if (!ok(t) || !ok(pen) || !ok(kw) || t.requirements.length !== 2 || t.requirements[0].kind !== 'yes-no' || t.requirements[1].kind !== 'card-selection' || kw.effects.length !== 1 || kw.effects[0].kind !== 'grant-keyword') return null;
+    return done([{ kind: 'b178B-forest-or-die', mayBind: t.requirements[0].bind, cardsBind: t.requirements[1].bind, snowEffects: kw.effects, penalty: pen.effects }], t.requirements);
+  }
+  if (/^this creature deals damage equal to its power to another target creature\. that creature deals damage equal to its power to this creature$/i.test(s)) {
+    const r = c('This creature fights another target creature.');
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'fight' || r.effects[0].sourceBind !== 'sourceId') return null;
+    return done(r.effects, r.requirements);
+  }
+
+  // ---- Blood Oath ----
+  if ((m = s.match(/^choose a card type\. target opponent reveals their hand\. (.+?) deals (\d+) damage to that player for each card of the chosen type revealed this way$/i)) && isSelf(m[1], sourceName)) {
+    return done([{ kind: 'b178B-blood-oath', playerBind: 'player0', typeBind: 'typeB178B', per: Number(m[2]), sourceName }],
+      [{ kind: 'choose-text', bind: 'typeB178B', options: CARD_TYPES, label: 'Choose a card type' }, { kind: 'player', bind: 'player0', scope: 'opponent', label: 'target opponent' }]);
   }
 
   // ---- Sokenzan Renegade ----
@@ -173,6 +210,58 @@ export function applyB178B(game, controllerId, effect, bindings, notes, run, emi
     const n = (opp.deck.hand || []).filter(cd => (definitionFor(game, cd)?.colors || []).includes(col)).length;
     notes.push(`${opp.displayName} reveals their hand: ${n} card${n === 1 ? '' : 's'} of the chosen color (chosen number ${want}).`);
     if (n === want) notes.push(...run([{ kind: 'draw', scope: 'you', amount: 1 }]));
+    return true;
+  }
+
+  if (k === 'b178B-reveal-artifact-steal') {
+    const opp = playerOf(game, bindings[effect.playerBind]);
+    if (!opp) { notes.push('No opponent was chosen.'); return true; }
+    const x = Math.max(0, Math.floor(Number(bindings.X) || 0));
+    const shown = []; let found = null;
+    for (let i = 0; i < x; i++) {
+      const top = (opp.deck.remainingLibrary || [])[i];
+      if (!top) break;
+      shown.push(top);
+      if (/\bArtifact\b/.test(String(definitionFor(game, top)?.typeLine || ''))) { found = top; break; }
+    }
+    const names = shown.map(cd => definitionFor(game, cd)?.name || 'a card');
+    notes.push(`${opp.displayName} reveals ${shown.length ? names.join(', ') : 'no cards'}.`);
+    const rest = shown.filter(cd => cd !== found).map(cd => cd.instanceId);
+    if (found) {
+      moveCard(game, found.instanceId, 'battlefield', { controllerId, onEvent: emit });
+      notes.push(`${definitionFor(game, found)?.name || 'The artifact'} is put onto the battlefield under your control.`);
+    }
+    for (const id of rest) moveCard(game, id, 'graveyard', { onEvent: emit });
+    if (rest.length) notes.push(`${rest.length} revealed card${rest.length === 1 ? ' is' : 's are'} put into ${opp.displayName}'s graveyard.`);
+    if (found) notes.push(...run([{ kind: 'sacrifice', bind: 'sourceId' }]));
+    return true;
+  }
+
+  if (k === 'b178B-forest-or-die') {
+    const ids = [].concat(bindings[effect.cardsBind] || []).filter(Boolean);
+    let sacrificed = false, snow = false;
+    if (bindings[effect.mayBind] === true && ids.length) {
+      const hit = locateCardInGame(game, ids[0]);
+      if (hit && hit.zone === 'battlefield' && /\bForest\b/.test(String(definitionFor(game, hit.card)?.typeLine || '')) && (hit.card.controllerId || hit.player.playerId) === controllerId) {
+        snow = /\bSnow\b/.test(String(definitionFor(game, hit.card)?.typeLine || ''));
+        bindings.b178BSac = ids[0];
+        notes.push(...run([{ kind: 'sacrifice', bind: 'b178BSac' }]));
+        sacrificed = locateCardInGame(game, ids[0])?.zone !== 'battlefield';
+      }
+    }
+    if (sacrificed && snow) notes.push(...run(effect.snowEffects));
+    if (!sacrificed) { notes.push('No Forest was sacrificed.'); notes.push(...run(effect.penalty)); }
+    return true;
+  }
+
+  if (k === 'b178B-blood-oath') {
+    const opp = playerOf(game, bindings[effect.playerBind]);
+    const type = String(bindings[effect.typeBind] || '');
+    if (!opp || !CARD_TYPES.includes(type)) { notes.push('No card type or opponent was chosen.'); return true; }
+    const rx = type === 'Kindred' ? /\b(?:Kindred|Tribal)\b/ : new RegExp(`\\b${type}\\b`);
+    const n = (opp.deck.hand || []).filter(cd => rx.test(String(definitionFor(game, cd)?.typeLine || '').split('—')[0])).length;
+    notes.push(`${opp.displayName} reveals their hand: ${n} ${type.toLowerCase()} card${n === 1 ? '' : 's'}.`);
+    if (n > 0) notes.push(...run([{ kind: 'damage', amount: n * effect.per, bind: effect.playerBind, sourceName: effect.sourceName }]));
     return true;
   }
 

@@ -217,4 +217,88 @@ section('Scrying Glass: exactly the chosen number of cards of the chosen colour 
   check('the colour matters: 3 blue chosen, 3 blue in hand: draw; red chosen: none', play(3, 'U', 2, 3) === 1 && play(3, 'R', 2, 3) === 0);
 }
 
+section('Synchronized Spellcraft: 4 to the creature, party-size damage to its controller');
+{
+  const txt = "Synchronized Spellcraft deals 4 damage to target creature and X damage to that creature's controller, where X is the number of creatures in your party.";
+  const r = comp(txt, 'Synchronized Spellcraft');
+  check('compiles with only the one target (no X prompt)', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'target', JSON.stringify(r.requirements));
+  const t = base(); mk(t, 0, 'battlefield', SC('Cleric A', 'Creature — Human Cleric', '', { p: 1, t: 1 })); mk(t, 0, 'battlefield', SC('Cleric B', 'Creature — Human Cleric', '', { p: 1, t: 1 })); mk(t, 0, 'battlefield', SC('Rogue', 'Creature — Elf Rogue', '', { p: 1, t: 1 })); mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const v = creature(t, 1, 'Victim', 2, 4); const l1 = t.P(1).life, l0 = t.P(0).life;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: v.instanceId }); stateBasedActions(t.game);
+  check('party of 2 (one each of Cleric and Rogue): their controller takes 2, the creature dies', t.P(1).life === l1 - 2 && !onBf(t, 1, v) && t.P(0).life === l0, `${l1 - t.P(1).life}`);
+  const t2 = base(); const v2 = creature(t2, 1, 'Victim', 2, 5); const m1 = t2.P(1).life;
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, target0: v2.instanceId });
+  check('no party: 0 damage to the controller, creature survives 4 damage', t2.P(1).life === m1 && onBf(t2, 1, v2));
+}
+
+section('Thought Dissector: reveal until an artifact or X cards; steal the artifact and sacrifice the Dissector');
+{
+  const txt = "Target opponent reveals cards from the top of their library until an artifact card or X cards are revealed, whichever comes first. If an artifact card is revealed this way, put it onto the battlefield under your control and sacrifice this artifact. Put the rest of the revealed cards into that player's graveyard.";
+  const r = comp(txt, 'Thought Dissector');
+  check('compiles', r.supported && r.effects[0].kind === 'b178B-reveal-artifact-steal' && r.requirements[0].kind === 'player', JSON.stringify(r));
+  const go = (X, cards) => {
+    const t = base(); const d = mk(t, 0, 'battlefield', SC('Thought Dissector', 'Artifact')); topN2(t, 1, cards);
+    const gy0 = t.P(1).deck.graveyard.length, lib0 = t.P(1).deck.remainingLibrary.length;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: d.instanceId, X, player0: t.P(1).playerId });
+    return { t, d, gy: t.P(1).deck.graveyard.length - gy0, lib: lib0 - t.P(1).deck.remainingLibrary.length };
+  };
+  const topN2 = (t, i, cards) => top(t, i, cards.map(([n, ty]) => SC(n, ty)));
+  { const { t, d, gy, lib } = go(5, [['A', 'Sorcery'], ['B', 'Creature — Bear'], ['Gem', 'Artifact'], ['C', 'Sorcery']]);
+    check('artifact is third: I get it, the first two go to their graveyard, the 4th stays', t.P(0).deck.battlefield.some(c => t.game.cardDefinitions[c.definitionId]?.name === 'Gem') && gy === 2 && lib === 3, `gy ${gy} lib ${lib}`);
+    check('the Dissector is sacrificed', !onBf(t, 0, d)); }
+  { const { t, d, gy, lib } = go(2, [['A', 'Sorcery'], ['B', 'Sorcery'], ['Gem', 'Artifact']]);
+    check('X = 2 stops before the artifact: both revealed cards to the graveyard, no steal, Dissector stays', gy === 2 && lib === 2 && onBf(t, 0, d) && !t.P(0).deck.battlefield.some(c => t.game.cardDefinitions[c.definitionId]?.name === 'Gem')); }
+  { const { t, gy, lib } = go(3, [['A', 'Sorcery'], ['B', 'Sorcery'], ['Gem', 'Artifact']]);
+    check('the artifact is the Xth card: it counts', t.P(0).deck.battlefield.some(c => t.game.cardDefinitions[c.definitionId]?.name === 'Gem') && gy === 2 && lib === 3); }
+  { const { t, d, gy, lib } = go(0, [['Gem', 'Artifact']]);
+    check('X = 0: nothing revealed', gy === 0 && lib === 0 && onBf(t, 0, d)); }
+}
+
+section('Gargantuan Gorilla: sacrifice a Forest (snow gives trample) or sacrifice it and take 7');
+{
+  const txt = "you may sacrifice a Forest. If you sacrifice a snow Forest this way, this creature gains trample until end of turn. If you don't sacrifice a Forest, sacrifice this creature and it deals 7 damage to you.";
+  const r = comp(txt, 'Gargantuan Gorilla');
+  check('compiles with a yes/no and a Forest pick', r.supported && r.requirements.map(q => q.kind).join() === 'yes-no,card-selection' && /Forest/.test(r.requirements[1].filter), JSON.stringify(r.requirements));
+  const go = (may, pick) => {
+    const t = base(); const g = creature(t, 0, 'Gargantuan Gorilla', 7, 7);
+    const f = mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest')), sf = mk(t, 0, 'battlefield', SC('Snow Forest', 'Basic Snow Land — Forest')), m = mk(t, 0, 'battlefield', SC('Mountain', 'Basic Land — Mountain'));
+    const life = t.P(0).life;
+    const chosen = { f, sf, m, none: null }[pick];
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: g.instanceId, [r.requirements[0].bind]: may, [r.requirements[1].bind]: chosen ? [chosen.instanceId] : [] });
+    return { t, g, f, sf, m, life, gone: x => !onBf(t, 0, x) };
+  };
+  { const o = go(true, 'f'); check('plain Forest: sacrificed, no trample, Gorilla stays, no damage', o.gone(o.f) && onBf(o.t, 0, o.g) && o.t.P(0).life === o.life && !hasKeyword(o.g, definitionFor(o.t.game, o.g), 'trample', o.t.game)); }
+  { const o = go(true, 'sf'); check('snow Forest: sacrificed and the Gorilla gains trample', o.gone(o.sf) && onBf(o.t, 0, o.g) && hasKeyword(o.g, definitionFor(o.t.game, o.g), 'trample', o.t.game)); }
+  { const o = go(false, 'f'); check('declined: the Forest stays, the Gorilla is sacrificed and I take 7', !o.gone(o.f) && o.gone(o.g) && o.t.P(0).life === o.life - 7, `${o.life - o.t.P(0).life}`); }
+  { const o = go(true, 'none'); check('said yes but nothing chosen: penalty', o.gone(o.g) && o.t.P(0).life === o.life - 7); }
+  { const o = go(true, 'm'); check('a Mountain is not a Forest: untouched, penalty applies', !o.gone(o.m) && o.gone(o.g) && o.t.P(0).life === o.life - 7); }
+  const f = comp('This creature deals damage equal to its power to another target creature. That creature deals damage equal to its power to this creature.', 'Gargantuan Gorilla');
+  check('the tap ability is a fight', f.supported && f.effects[0].kind === 'fight' && f.effects[0].sourceBind === 'sourceId', JSON.stringify(f.effects));
+  const t = base(); const g = creature(t, 0, 'Gargantuan Gorilla', 7, 7), v = creature(t, 1, 'Victim', 3, 3), big = creature(t, 1, 'Big', 3, 9);
+  applyEffects(t.game, t.P(0).playerId, f.effects, { sourceId: g.instanceId, target0: v.instanceId }); stateBasedActions(t.game);
+  check('the 3/3 dies and the Gorilla took 3', !onBf(t, 1, v) && g.damageMarked === 3, `${g.damageMarked}`);
+  void big;
+}
+
+section('Blood Oath: 3 damage for each card of the chosen type in the revealed hand');
+{
+  const txt = 'Choose a card type. Target opponent reveals their hand. Blood Oath deals 3 damage to that player for each card of the chosen type revealed this way.';
+  const r = comp(txt, 'Blood Oath');
+  check('compiles with a type choice and an opponent', r.supported && r.requirements[0].kind === 'choose-text' && r.requirements[0].options.includes('Creature') && r.requirements[1].kind === 'player', JSON.stringify(r.requirements));
+  check('another source name stays by hand', !comp(txt.replace('Blood Oath deals', 'Somebody deals'), 'Blood Oath').supported);
+  const play = (type) => {
+    const t = base(); t.P(1).deck.hand.length = 0;
+    mk(t, 1, 'hand', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 1, 'hand', SC('Golem', 'Artifact Creature — Golem', '', { p: 2, t: 2 })); mk(t, 1, 'hand', SC('Bolt', 'Instant')); mk(t, 1, 'hand', SC('Elf Tribal', 'Kindred Instant — Elf'));
+    const l = t.P(1).life;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, typeB178B: type, player0: t.P(1).playerId });
+    return l - t.P(1).life;
+  };
+  check('two creatures: 6 damage', play('Creature') === 6, String(play('Creature')));
+  check('two instants (one Kindred): 6', play('Instant') === 6);
+  check('one artifact: 3', play('Artifact') === 3);
+  check('Kindred: 3', play('Kindred') === 3);
+  check('no lands in hand: 0', play('Land') === 0);
+  check('a type that is not in the list does nothing', play('Banana') === 0);
+}
+
 done();

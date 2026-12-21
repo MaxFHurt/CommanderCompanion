@@ -316,7 +316,8 @@ section('batch 21 review');
 
 section('batch 22 review');
 {
-  check('Wing Puncture: "deals damage equal to its power to target creature with flying" stays by hand (it hit itself)', !comp('Target creature you control deals damage equal to its power to target creature with flying.').supported);
+  { const w = comp('Target creature you control deals damage equal to its power to target creature with flying.');   // batch 68 (agent B): read now, with the first target as the source and the flyer as the victim (effects-b178B.js)
+    check('Wing Puncture: reads as damage from the first target to the flyer (never to itself)', w.supported && w.effects.length === 1 && w.effects[0].kind === 'damage-from-selected-creature' && w.effects[0].sourceBind !== w.effects[0].targetBind && w.requirements[1]?.scope === 'target creature with flying', JSON.stringify(w)); }
   check('Bite Down style still reads', comp('Target creature you control deals damage equal to its power to target creature or planeswalker you don\'t control.').supported);
   check('"counter on that creature if its power is less than …" without a condition stays by hand', !comp("Put a +1/+1 counter on that creature if its power is less than Card's power.").supported || comp("Put a +1/+1 counter on that creature if its power is less than Card's power.").effects.some(e => e.kind === 'condition'));
   { const t3 = base(); for (let k = 0; k < 3; k++) mk(t3, 0, 'hand', SC('Card' + k, 'Instant', ''));
