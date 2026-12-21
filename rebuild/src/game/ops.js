@@ -1118,7 +1118,7 @@ function runActivate(game, op, ask) {
     if (pay === 'pay') wardPay.push(w); else abilityWardCountered = true;
   }
   const stackId = newId('stack');
-  commit(game, { ...common, type: 'activate-ability-stack', stackId, exhaust: /^Exhaust\b/i.test(String(ability.text || '')) /* b139C: Adrenaline Jockey */, effects: compiled.effects, effectBindings: bindings, guidedResolution: guided, label: `${player.displayName} activates ${def.name}: ${short}` });
+  commit(game, { ...common, type: 'activate-ability-stack', stackId, exhaust: /^Exhaust\b/i.test(String(ability.text || '')) /* b139C: Adrenaline Jockey */, boast: /^Boast\b/i.test(String(ability.text || '')) /* b164C: Frenzied Raider */, effects: compiled.effects, effectBindings: bindings, guidedResolution: guided, label: `${player.displayName} activates ${def.name}: ${short}` });
   for (const w of wardPay) {
     if (w.cost) { const wp = planMana(playerManaAvailability(player, game), w.cost, 0, { lifeAvailable: 0 }); if (wp.ok) commit(game, { type: 'pay-mana', playerId: player.playerId, payment: wp.chosen, label: `${player.displayName} pays ward ${w.cost}.` }); }
     else commit(game, { type: 'pay-mana', playerId: player.playerId, payment: {}, lifeCost: Number(w.life || 0), label: `${player.displayName} pays ward (${w.life} life).` });

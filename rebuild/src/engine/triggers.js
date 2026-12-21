@@ -20,6 +20,7 @@ import { b122cTriggerMatch, noteB122C, PROBE_EVENTS_B122C, PROBE_VARIANTS_B122C,
 import { b121cTriggerMatch, noteB121C, stateTriggerSpecB121C, PROBE_EVENTS_B121C, PROBE_VARIANTS_B121C, WORDING_B121C, PROBE_EVENTS_FAST_B121C } from './effects-b121C.js';   // b121C
 import { noteB144A } from './effects-b144A.js';   // b144A
 import { noteB163C } from './effects-b163C.js';   // b163C
+import { noteB164C, b164cTriggerMatch, WORDING_B164C, PROBE_EVENTS_B164C, PROBE_VARIANTS_B164C } from './effects-b164C.js';   // b164C
 import { b120cTriggerMatch, noteB120C, PROBE_VARIANTS_B120C, PROBE_EVENTS_B120C } from './effects-b120C.js';   // b120C
 import { b119cTriggerMatch, PROBE_VARIANTS_B119C, PROBE_EVENTS_B119C, sagaFinalTriggersB119C } from './effects-b119C.js';
 import { withOverlay } from './overlay.js';
@@ -262,6 +263,7 @@ function generalMatch(game, row, t, event) {
   const extra = catalogTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard, selfName: r => escRe(String(r.definition?.name || '').split(',')[0]) });
   if (extra !== undefined) return extra;
   { const c = b159cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b159C: Kaust (turned face up this turn)
+  { const c = b164cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b164C: Frenzied Raider (boast)
   { const c = b139cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b139C
   { const c = triggerMatchB157B(game, row, t, event); if (c !== undefined) return c; }   // b157B: Donatello
   { const c = b127cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b127C
@@ -893,6 +895,7 @@ export function queueTriggers(game, event) {
   recordStat(game, event);
   tallyTurn(game, event);
   noteB120C(game, event);   // b120C: who damaged whom this turn (stamps 'dies' events)
+  noteB164C(game, event);   // b164C: players each source dealt damage to this turn (Wicked Akuba)
   noteB163C(game, event);   // b163C: players dealt damage this turn, cards put into a graveyard from the battlefield (Antagonism, Fell Shepherd)
   noteB144A(game, event);   // b144A: which permanents dealt damage this turn (Restore the Peace)
   noteB121C(game, event);   // b121C: the owner of a spell cast
@@ -998,6 +1001,7 @@ export function triggerCanFire(definition, ability) {
   if (WORDING_B127C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B127C, [{}, ...PROBE_VARIANTS_B127C])) return true;   // b127C: a short probe first
   if (WORDING_B139C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B139C, [{}, ...PROBE_VARIANTS_B139C])) return true;   // b139C
   if (WORDING_B159C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_B159C, PROBE_VARIANTS_B159C)) return true;   // b159C
+  if (WORDING_B164C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_B164C, [{}, ...PROBE_VARIANTS_B164C])) return true;   // b164C
   if (WORDING_B126C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B126C, [{}, ...PROBE_VARIANTS_B126C])) return true;   // b126C: a short probe first
   if (WORDING_B125C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B125C, [{}, ...PROBE_VARIANTS_B125C])) return true;   // b125C: a short probe first
   if (WORDING_B124C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B124C, [{}, ...PROBE_VARIANTS_B124C])) return true;   // b124C: a short probe first

@@ -70,7 +70,7 @@ const SELF_STATIC = '(?:SELFNAME|this (?:creature|permanent|artifact|enchantment
 function selfNameRegex(sourceName) {
   const full = String(sourceName || '').trim(), short = full.split(',')[0].trim();
   const names = [...new Set([full, short].filter(n => n.length > 1))].sort((a, b) => b.length - a.length).map(esc);
-  return names.length ? rx(`\\b(?:${names.join('|')})(?![\\w'])`, 'g') : null;
+  return names.length ? rx(`(?<![Tt]arget )\\b(?:${names.join('|')})(?![\\w'])`, 'g') : null;   // b164C: a name after "target" is a creature type (Assembly-Worker), never the card itself
 }
 /** Only the build-110 wordings (effects-b110.js), for a sentence an older reading swallowed more than its target of. */
 export function compileB110Only(c0, ctx0) {
