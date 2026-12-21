@@ -99,6 +99,11 @@ function selfScalingPt(game, card, def) {
     const n = Math.max(0, Number(controllerOf(game, card)?.counters?.experience || 0));
     power += n; toughness += n;
   }
+  // b170B: "This creature's power and toughness are each equal to your life total." (Ajani Goldmane's Avatar)
+  if (/(?:This creature's|This token's) power and toughness are each equal to your life total/i.test(text)) {
+    const n = Math.max(0, Number(controllerOf(game, card)?.life || 0));
+    power += n; toughness += n;
+  }
   // "This creature's power and toughness are each equal to the number of lands you control." (Druid Class's land, build 79)
   if ((m = text.match(/(?:This creature's|This token's|its) power and toughness are each equal to the number of (lands|creatures|artifacts|enchantments|permanents|Forests|Islands|Swamps|Mountains|Plains|Sculptures) you control/i))) {   // b134B: Kalonian Twingrove's token counts Forests
     const p = controllerOf(game, card), w = m[1].toLowerCase().replace(/s$/, '');
@@ -285,7 +290,7 @@ export function cardHasKeyword(card, def, name, game = null) {
   if ((def?.keywords || []).some(x => String(x).toLowerCase() === low))
     return true;
   // Keyword text on the card (lines that only grant it "as long as …" are checked by conditionalSelf below).
-  if (new RegExp(`\\b${n.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'i').test(String(def?.oracleText || '').split('\n').filter(l => !/\bas long as\b/i.test(l) && !/^Max speed — /.test(l) && !COLOUR_KEYWORDS.test(l)).join('\n')))
+  if (new RegExp(`\\b${n.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'i').test(String(def?.oracleText || '').split('\n').filter(l => !/\bas long as\b/i.test(l) && !/^Max speed — /.test(l) && !/^Mounts and Vehicles you control have /.test(l) && !COLOUR_KEYWORDS.test(l)).join('\n')))   // b170B: the Kolodin line grants haste to others, not to itself
     return true;
   if (Number(card?.counters?.[low] || 0) > 0 && /^(?:flying|first strike|double strike|deathtouch|haste|hexproof|indestructible|lifelink|menace|reach|shadow|trample|vigilance)$/.test(low)) return true;   // b116C: keyword counters (a flying counter)
   if (tempEffects(card, 'keyword').some(e => e.enabled !== false && String(e.keyword || '').toLowerCase() === low))
@@ -305,6 +310,8 @@ export function cardHasKeyword(card, def, name, game = null) {
             }
             continue;
           }
+          // b170B: "Mounts and Vehicles you control have haste." (Kolodin, Triumph Caster)
+          if (low === 'haste' && /^Mounts and Vehicles you control have haste\.?$/i.test(line.trim())) { if (/\b(?:Mount|Vehicle)\b/.test(String(def?.typeLine || '').split('—')[1] || '')) return true; continue; }
           const m = line.match(/^(Other\s+)?(.*?creatures?) you control (?:get [+-]\d+\/[+-]\d+ and )?(?:have|gain) ([A-Za-z][A-Za-z ,-]+)(?:\.|$)/i);
           if (!m)
             continue;

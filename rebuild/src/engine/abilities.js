@@ -145,6 +145,7 @@ export function staticAbilitySupport(definition) {
       rows.push({ text: line, supported: true, family: 'continuous' });
       continue;
     }
+    if (/^Mounts and Vehicles you control have haste\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'continuous' }); continue; }   // b170B: combat.js cardHasKeyword (Kolodin)
     if (/^(?:Players|You) have no maximum hand size\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'hand-size' }); continue; }   // b167A: flow.js cleanup reads the line from the battlefield
     if (/^Players can't draw cards(?: or gain life)?\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'prohibition' }); continue; }   // b155C: replacements.js playersCantDraw / lifeGainAmount
     if (/can be your commander|Partner|Friends forever|Choose a Background|Doctor's companion/i.test(line)) {
