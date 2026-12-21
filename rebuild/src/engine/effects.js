@@ -4421,6 +4421,18 @@ export function compileEffectText(text, opts = {}) {
       }
       if (changed) hit = { ...hit, requirements: reqs };
     }
+    // batch 55 review: "You may reveal an Angel card, a Demon card, and/or a Dragon card from among them" (Kaalia, Zenith Seeker, Harper
+    // Recruiter, Sludge Titan, In the Presence of Ages …) was one pick of one card with the whole list as its filter: one pick per kind.
+    if (COMPILE_DEPTH === 0 && hit.supported && [...(hit.effects || []), ...(hit.requirements || [])].some(e => e.kind === 'dig' && (e.picks || []).some(p => / and\/or /.test(String(p.filter || ''))))) {
+      const split = picks => picks.flatMap(p => {
+        if (!/ and\/or /.test(String(p.filter || ''))) return [p];
+        if (p.max !== 1 || p.min !== 0 || p.all) return [{ ...p, b55Bad: true }];
+        return String(p.filter).split(/,? and\/or |, /).map(x => x.trim().replace(/^an? /i, '').replace(/ cards?$/i, '')).filter(Boolean).map(f => ({ ...p, filter: f }));
+      });
+      const fix = e => (e.kind === 'dig' && e.picks ? { ...e, picks: split(e.picks) } : e);
+      hit = { ...hit, effects: hit.effects.map(fix), requirements: hit.requirements.map(fix) };
+      if ([...hit.effects, ...hit.requirements].some(e => (e.picks || []).some(p => p.b55Bad))) hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    }
     // batch 54 review: any other target scope that swallowed "and all/each …" (Legions to Ashes, Eaten by Spiders, Essence Reliquary, Chandra's
     // −10 "target player and each creature and planeswalker they control") hit only the target: by hand. Scan after batch 54: also
     // ", and that creature doesn't untap …" (Winterthorn Blessing) and ", and creatures that player controls … can't block" (The Motherlode).

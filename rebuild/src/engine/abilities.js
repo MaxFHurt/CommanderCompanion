@@ -205,6 +205,11 @@ export function analyzeDefinitionSupport(definition) {
   }
   // batch 46 review: "You draw cards from the bottom of your library" (River Song's Meet in Reverse) is not applied: draws still take the top card. By hand.
   // batch 49 review: Melira, the Living Cure's poison-counter replacement ("If you would get one or more poison counters …") is not applied. By hand.
+  // batch 55 review: a static line about "the chosen player" is not applied (only "At the beginning of the chosen player's …" triggers
+  // read card.chosenPlayerId): True-Name Nemesis (protection), Sawhorn Nemesis / Bitter Feud (double damage), Nyxathid, Entropic Specter,
+  // Lost Order of Jarkeld, Skyshroud War Beast, Pallimud, Haunting Apparition (P/T), Cursed Rack (hand size). By hand.
+  if (!/\b(?:instant|sorcery)\b/i.test(String(definition?.typeLine || definition?.type_line || '')) && String(definition?.oracleText || '').split('\n').some(l => /\bchosen (?:player|players|opponent)\b/i.test(l) && !/^(?:At the beginning of|Whenever|When|As |[IVX]+(?:, [IVX]+)* —)/i.test(l) && !/^[^"]*:/.test(l)))
+    report.unsupported.push('Other: what the chosen player means for this permanent (a static line) is not applied');
   if (/\bif you would get one or more poison counters\b/i.test(String(definition?.oracleText || ''))) report.unsupported.push('Other: the poison-counter replacement is not applied');
   if (/\byou draw cards from the bottom of your library\b/i.test(String(definition?.oracleText || ''))) report.unsupported.push('Other: "draw cards from the bottom of your library" is not applied');
   for (const t of report.triggers) if (t.supported && MISREAD_B115.some(([tr, fx]) => tr.test(t.trigger || '') && fx.test(t.effect || '') && !/"eventController"/.test(JSON.stringify(compiledOf(t.effect, name))))   /* b120A: "its controller" read as the creature's controller (eventController) is right */) { t.supported = false; t.noAmount = true; t.misread = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
