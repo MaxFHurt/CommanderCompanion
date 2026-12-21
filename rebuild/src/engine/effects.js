@@ -102,6 +102,7 @@ import { wholeB156C, applyB156C } from './effects-b156C.js';   // b156C
 import { wholeB157A, applyB157A } from './effects-b157A.js';   // b157A
 import { wholeB157B, applyB157B } from './effects-b157B.js';   // b157B
 import { wholeB157C, applyB157C } from './effects-b157C.js';   // b157C
+import { wholeB158C, applyB158C } from './effects-b158C.js';   // b158C
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
 import { wholeB142A, applyB142A, rewriteB142A, parseConditionB142A, conditionHoldsB142A, amountB142A } from './effects-b142A.js';   // b142A
@@ -1210,6 +1211,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b150B-') && applyB150B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b150B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b152B-') && applyB152B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b152B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b151B-') && applyB151B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b151B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b158C-') && applyB158C(game, controllerId, effect, bindings, notes)) continue;   // b158C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b153B-') && applyB153B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings)))) continue;   // b153B
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
@@ -4045,6 +4047,7 @@ export function compileEffectText(text, opts = {}) {
   { const w55A = typeof text === 'string' ? wholeB155A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w55A) return w55A; }   // b155A
   { const w56C = typeof text === 'string' ? wholeB156C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w56C) return w56C; }   // b156C
   { const w57C = typeof text === 'string' ? wholeB157C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w57C) return w57C; }   // b157C
+  { const w58C = typeof text === 'string' ? wholeB158C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w58C) return w58C; }   // b158C
   { const w55C = typeof text === 'string' ? wholeB155C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w55C) return w55C; }   // b155C
   { const w56A = typeof text === 'string' ? wholeB156A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w56A) return w56A; }   // b156A
   { const w56B = typeof text === 'string' ? wholeB156B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w56B) return w56B; }   // b156B
@@ -4187,7 +4190,7 @@ export function compileEffectText(text, opts = {}) {
       const tx = String(text), ti = tx.search(/\btarget\b/i), ii = tx.search(/\b(?:it|its|that creature|that permanent)\b/i);
       const permT = (hit.requirements || []).filter(r => r.kind === 'target' && !/\b(?:player|opponent)\b/i.test(String(r.scope || '')) || (r.kind === 'target' && /\bor planeswalker\b|\bany target\b/i.test(String(r.scope || ''))));
       if (ti >= 0 && ii > ti && !/\b(?:block|blocks|blocked by|attacks|attacking) it\b/i.test(tx)) {
-        if (permT.length === 1) { const b = permT[0].bind, re = o => (o && typeof o === 'object' ? (Array.isArray(o) ? o.map(re) : Object.fromEntries(Object.entries(o).map(([k, v]) => [k, (['bind', 'sourceBind', 'targetBind', 'single'].includes(k) && v === 'eventCard') ? b : re(v)]))) : o);
+        if (permT.length === 1) { const b = permT[0].bind, re = o => (o && typeof o === 'object' ? (o.kind === 'b128C-watch' && o.atWho ? o : /* b158C: inside "that creature attacks …" watchers eventCard is the attacker */ Array.isArray(o) ? o.map(re) : Object.fromEntries(Object.entries(o).map(([k, v]) => [k, (['bind', 'sourceBind', 'targetBind', 'single'].includes(k) && v === 'eventCard') ? b : re(v)]))) : o);
           hit = { ...hit, effects: re(hit.effects) }; }
         else if (permT.length > 1) hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
       }
