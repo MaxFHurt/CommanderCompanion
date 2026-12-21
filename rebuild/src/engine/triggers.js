@@ -10,6 +10,7 @@ import { rewriteTriggerEffectB138C } from './effects-b138C.js';   // b138C
 import { rewriteTriggerEffectB139C, b139cTriggerMatch, WORDING_B139C, PROBE_EVENTS_FAST_B139C, PROBE_VARIANTS_B139C } from './effects-b139C.js';   // b139C
 import { dueB133C } from './effects-b133C.js';   // b133C
 import { leaveWatchB177C } from './effects-b177C.js';   // b177C
+import { noteB178A } from './effects-b178A.js';   // b178A
 import { dueB153C } from './effects-b153C.js';   // b153C
 import { dueB154C } from './effects-b154C.js';   // b154C
 import { dueB158A } from './effects-b158A.js';   // b158A
@@ -933,6 +934,7 @@ export function queueTriggers(game, event) {
   tallyTurn(game, event);
   noteB120C(game, event);   // b120C: who damaged whom this turn (stamps 'dies' events)
   noteB164C(game, event);   // b164C: players each source dealt damage to this turn (Wicked Akuba)
+  noteB178A(game, event);   // b178A: creatures that dealt combat damage to a creature this turn (Thirsting Axe)
   noteB175C(game, event);   // b175C: creatures each source dealt damage to this turn (Touch of Moonglove)
   noteB163C(game, event);   // b163C: players dealt damage this turn, cards put into a graveyard from the battlefield (Antagonism, Fell Shepherd)
   noteB144A(game, event);   // b144A: which permanents dealt damage this turn (Restore the Peace)
