@@ -303,7 +303,8 @@ section('batch 21 review');
   applyEffects(t.game, t.P(0).playerId, c.effects, { sourceId: null, [c.requirements[0].bind]: t.P(1).playerId });
   check('… and exiles that player\'s whole graveyard', t.P(1).deck.graveyard.length === 0 && t.P(1).deck.exile.length >= 2, `${t.P(1).deck.graveyard.length}/${t.P(1).deck.exile.length}`);
   check('Forge of Heroes: "+1/+1 counter on it if it\'s a creature and a loyalty counter on it if …" stays by hand', !comp("Put a +1/+1 counter on it if it's a creature and a loyalty counter on it if it's a planeswalker.").supported);
-  check('two different counters on two creatures stay by hand', !comp('Put a +1/+1 counter on that creature and a lifelink counter on this creature.').supported);
+  { const r = comp('Put a +1/+1 counter on that creature and a lifelink counter on this creature.');   // batch 60: now read (b170A), each counter on its own creature
+    check('two different counters on two creatures: +1/+1 on that creature, lifelink on this one', r.supported && r.effects[0]?.bind === 'thatCard' && r.effects[0]?.counter === '+1/+1' && r.effects[1]?.bind === 'sourceId' && r.effects[1]?.counter === 'lifelink', JSON.stringify(r.effects)); }
   check('Juniper Order Ranger still reads', comp('Put a +1/+1 counter on that creature and a +1/+1 counter on this creature.').supported);
   { const t2 = base(), soul = bear(t2, 0, 'Soul'); const sc = comp('Soul of Windgrace gains indestructible until end of turn. Tap it.');
     applyEffects(t2.game, t2.P(0).playerId, sc.effects, { sourceId: soul.instanceId });
