@@ -92,7 +92,8 @@ for (const s of [
   'Sacrifice this creature unless you exile the top creature card of your graveyard.',
   'Counter target instant or Aura spell that targets a permanent you control.',
 ]) check(`supported: ${s}`, comp(s).supported, JSON.stringify(comp(s).unsupported));
-check('near miss stays by hand: "unless you attacked with a creature"', !comp('Discard a card unless you attacked with a creature this turn.').supported);
+{ const r = comp('Discard a card unless you attacked with a creature this turn.');   // batch 62 reads "<instruction> unless <condition>" (condition first, negated)
+  check('"Discard a card unless you attacked with a creature this turn": negated attacked condition, then the discard', r.supported && r.effects[0]?.kind === 'condition' && r.effects[0]?.negate === true && /attacked/.test(r.effects[0]?.test || '') && r.effects[1]?.kind === 'discard', JSON.stringify(r.effects)); }
 check('near miss stays by hand: opponents no life gain next turn', !comp("Your opponents can't gain life during your next turn.").supported);
 check('near miss stays by hand: nonbasic damage to "that player" alone', !comp("If that land was legendary, Test Card deals 2 damage to the land's controller.").supported);
 
