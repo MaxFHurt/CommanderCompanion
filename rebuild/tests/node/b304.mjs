@@ -221,4 +221,29 @@ section('Agency Coroner: draw a card; two instead if the sacrificed creature was
   const sr = comp('Sacrifice target creature you control. Draw a card. If the sacrificed creature was suspected, draw two cards instead.', 'X');
   check('compiles together with a sacrifice effect (or stays by hand, never misread)', !sr.supported || sr.effects.some(e => e.kind === 'b177C-draw-if-suspected'), JSON.stringify(sr).slice(0, 300));
 }
+
+section('Crown of Vigor: the enchanted creature and creatures that share a type with it, in a real game');
+{
+  const CROWN = 'Enchant creature\nEnchanted creature gets +1/+1.\nSacrifice this Aura: Enchanted creature and other creatures that share a creature type with it get +1/+1 until end of turn.';
+  const r = comp('Enchanted creature and other creatures that share a creature type with it get +1/+1 until end of turn.', 'Crown of Vigor'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  const aura = mk(t, 0, 'battlefield', SC('Crown of Vigor', 'Enchantment — Aura', CROWN, { colors: ['G'] }));
+  const elf = mk(t, 0, 'battlefield', SC('Elf Druid', 'Creature — Elf Druid', '', { p: 1, t: 1 }));
+  const elf2 = mk(t, 1, 'battlefield', SC('Elf Scout', 'Creature — Elf Scout', '', { p: 1, t: 1 }));
+  const druid = mk(t, 0, 'battlefield', SC('Human Druid', 'Creature — Human Druid', '', { p: 1, t: 1 }));
+  const bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const shifter = mk(t, 1, 'battlefield', SC('Shifter', 'Creature — Shapeshifter', 'Changeling', { p: 1, t: 1, keywords: ['Changeling'] }));
+  aura.attachedTo = elf.instanceId;
+  const pw = c => effectivePower(c, withOverlay(c, t.game.cardDefinitions[c.definitionId]), t.game);
+  [elf, elf2, druid, bear, shifter].map(pw);
+  const before = [elf, elf2, druid, bear, shifter].map(pw);
+  const ab = t.view(0).players[0].battlefield.find(c => c.id === aura.instanceId).abilities.find(a => /Sacrifice/.test(a.cost || a.text || ''));
+  check('the ability is offered', !!ab);
+  if (ab) {
+    t.do(0, { type: 'activate', instanceId: aura.instanceId, abilityId: ab.id }); t.passAll();
+    const after = [elf, elf2, druid, bear, shifter].map(pw);
+    check('+1 for the enchanted Elf Druid, the other Elf, the Druid (shares Druid) and the changeling; none for the Bear', JSON.stringify(after.map((v, i) => v - before[i])) === JSON.stringify([1, 1, 1, 0, 1]), JSON.stringify(after.map((v, i) => v - before[i])));
+    check('the Aura was sacrificed', t.P(0).deck.graveyard.some(c => c.instanceId === aura.instanceId));
+  }
+}
 done();

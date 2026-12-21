@@ -7,6 +7,7 @@
 //  - Recursive Recruitment: "Create N … tokens. If this spell was cast from a graveyard, put a +1/+1 counter on each of them for every three cards in your graveyard."
 //  - Gaea's Liege: "Target land becomes a Forest until this creature leaves the battlefield." (the b164C land-while effect, no yes/no)
 //  - Agency Coroner: "Draw a card. If the sacrificed creature was suspected, draw two cards instead." (bindings.sacrificedSuspected, set where the sacrifice is read)
+//  - Crown of Vigor: "Enchanted creature and other creatures that share a creature type with it get +1/+1 until end of turn." (b177C-share-pump; every creature, any controller)
 //  - Swift Reckoning / Fated Clash / Scarring Memories: a leading "you may cast this spell as though it had flash if <state>" line.
 //    The condition is checked when the spell is cast (selfFlashB177C, called from rules.js validatePlay); the rest of the text reads as before.
 import { definitionFor, locateCardInGame } from './effects.js';
@@ -85,6 +86,10 @@ export function wholeB177C(text, compileFn, sourceName = 'This card') {
     return done([{ kind: 'b177C-draw-if-suspected', base: N[m[1].toLowerCase()], more: N[m[2].toLowerCase()] }]);
   }
 
+  // ---- Crown of Vigor: "Enchanted creature and other creatures that share a creature type with it get +1/+1 until end of turn."
+  if ((m = s.match(/^enchanted creature and other creatures that share a creature type with it get ([+-]\d+)\/([+-]\d+) until end of turn\.?$/i)))
+    return done([{ kind: 'b177C-share-pump', power: Number(m[1]), toughness: Number(m[2]) }]);
+
   // ---- conditional self-flash line in front of a spell's own text
   for (const re of Object.values(FLASH_LINES)) {
     if ((m = s.match(new RegExp(`^${re.source} (.+)$`, 'i')))) {
@@ -121,6 +126,24 @@ export function applyB177C(game, controllerId, effect, bindings, notes, run, emi
   if (k === 'b177C-draw-if-suspected') {
     const n = bindings.sacrificedSuspected ? effect.more : effect.base;
     const r = run([{ kind: 'draw', scope: 'you', amount: n }]); if (Array.isArray(r)) notes.push(...r);
+    return true;
+  }
+  if (k === 'b177C-share-pump') {
+    // the enchanted creature is read as the ability resolves (__attached); creatures are compared by type, a changeling shares with every creature
+    const hostId = bindings.__attached || locateCardInGame(game, bindings.sourceId)?.card?.attachedTo || null;
+    const host = hostId && locateCardInGame(game, hostId);
+    if (!host || host.zone !== 'battlefield') { notes.push('The enchanted creature is no longer on the battlefield.'); return true; }
+    const typesOf = c => { const d = definitionFor(game, c); const tl = String(d?.typeLine || ''); return { all: /\bChangeling\b/i.test(String(d?.oracleText || '')) || (d?.keywords || []).some(x => /^changeling$/i.test(x)), list: tl.includes('—') ? tl.split('—').slice(1).join(' ').split(/\s+/).filter(Boolean) : [] }; };
+    const isCreature = c => /\bCreature\b/.test(String(definitionFor(game, c)?.typeLine || '').split('—')[0]);
+    const ht = typesOf(host.card), ids = [];
+    for (const p of game.players || []) for (const c of p.deck?.battlefield || []) {
+      if (!isCreature(c)) continue;
+      if (c.instanceId === host.card.instanceId) { ids.push(c.instanceId); continue; }
+      const ct = typesOf(c);
+      if (ht.all || ct.all || ct.list.some(x => ht.list.includes(x))) ids.push(c.instanceId);
+    }
+    const fx = ids.map((id, i) => { bindings[`b177Cs${i}`] = id; return { kind: 'pump', bind: `b177Cs${i}`, power: effect.power, toughness: effect.toughness, expires: 'cleanup' }; });
+    const r = run(fx); if (Array.isArray(r)) notes.push(...r);
     return true;
   }
   if (k === 'b177C-recruit') {
