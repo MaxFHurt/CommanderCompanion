@@ -133,6 +133,7 @@ import { wholeB167C, applyB167C } from './effects-b167C.js';   // b167C
 import { wholeB168A, applyB168A } from './effects-b168A.js';   // b168A
 import { wholeB168C, applyB168C } from './effects-b168C.js';   // b168C
 import { wholeB168B, conditionHoldsB168B, amountB168B } from './effects-b168B.js';   // b168B
+import { wholeB169B, amountB169B } from './effects-b169B.js';   // b169B
 import { wholeB166A, applyB166A } from './effects-b166A.js';   // b166A
 import { wholeB167A, applyB167A } from './effects-b167A.js';   // b167A
 import { CREATURE_TYPES as CT_B56R } from '../data/creature-types.js';   // batch 56 review
@@ -607,6 +608,7 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b135A-')) return amountB135A(game, controllerId, amount, bindings);   // b135A
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b134A-')) return amountB134A(game, controllerId, amount, bindings);   // b134A
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b168B-')) return amountB168B(game, controllerId, amount, bindings);   // b168B
+  if (typeof amount.kind === 'string' && amount.kind.startsWith('b169B-')) return amountB169B(game, controllerId, amount, bindings);   // b169B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b133B-')) return amountB133B(game, controllerId, amount, bindings);   // b133B
   if (typeof amount.kind === 'string' && amount.kind.startsWith('b122A-')) return amountB122A(game, controllerId, amount, bindings);   // b122A
   if (amount.kind === 'b114-log') return countLogB114(game, controllerId, amount, bindings);
@@ -4217,6 +4219,7 @@ function compileEffectTextB57R(text, opts = {}) {
   { const w66C = typeof text === 'string' ? wholeB166C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w66C) return w66C; }   // b166C
   { const w68A = typeof text === 'string' ? wholeB168A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w68A) return w68A; }   // b168A
   { const w68B = typeof text === 'string' ? wholeB168B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w68B) return w68B; }   // b168B
+  { const w69B = typeof text === 'string' ? wholeB169B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w69B) return w69B; }   // b169B
   { const w67C = typeof text === 'string' ? wholeB167C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w67C) return w67C; }   // b167C
   { const w68C = typeof text === 'string' ? wholeB168C(text, (t, o) => compileEffectText(t, o)) : null; if (w68C) return w68C; }   // b168C
   { const w66A = typeof text === 'string' ? wholeB166A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w66A) return w66A; }   // b166A
