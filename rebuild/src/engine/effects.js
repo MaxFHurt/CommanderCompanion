@@ -4404,8 +4404,9 @@ export function compileEffectText(text, opts = {}) {
       else hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     }
     // batch 54 review: any other target scope that swallowed "and all/each …" (Legions to Ashes, Eaten by Spiders, Essence Reliquary, Chandra's
-    // −10 "target player and each creature and planeswalker they control") hit only the target: by hand.
-    if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => /^(?:target|graveyard-target|multi-target)$/.test(r.kind) && / and (?:all|each) /.test(String(r.scope || ''))))
+    // −10 "target player and each creature and planeswalker they control") hit only the target: by hand. Scan after batch 54: also
+    // ", and that creature doesn't untap …" (Winterthorn Blessing) and ", and creatures that player controls … can't block" (The Motherlode).
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => /^(?:target|graveyard-target|multi-target)$/.test(r.kind) && / and (?:all|each) |, and (?:that|those|creatures|it|they|its|their)\b/.test(String(r.scope || ''))))
       hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     // batch 52 review: "Each creature you control with … deals damage equal to its power to target …" read as one hit with the source's power: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && /\beach (?:other )?(?:[A-Z][a-z]+ )?creatures? you control\b[^.]*\bdeals? damage equal to its power to (?:target|any target|up to one target)\b/i.test(String(text)) && (hit.effects || []).some(e => e.kind === 'set-x' && e.amount?.kind === 'source-power'))

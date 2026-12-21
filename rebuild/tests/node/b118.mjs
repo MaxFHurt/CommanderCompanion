@@ -698,6 +698,9 @@ section('batch 38 review: names after "named" keep their letters');
   check('Eaten by Spiders stays by hand', !comp('Destroy target creature with flying and all Equipment attached to that creature.').supported);
   check('Chandra\'s −10 stays by hand', !comp('Chandra deals 10 damage to target player and each creature and planeswalker they control.').supported);
   check('Sarkhan the Mad −4 ("Each Dragon creature you control deals damage equal to its power") stays by hand', !comp('Each Dragon creature you control deals damage equal to its power to target player or planeswalker.').supported);
+  check('Winterthorn Blessing (", and that creature doesn\'t untap" swallowed into the scope) stays by hand', !comp('Tap up to one target creature you don\'t control, and that creature doesn\'t untap during its controller\'s next untap step.').supported);
+  check('The Motherlode ("destroy target nonbasic land …, and creatures that player controls … can\'t block") stays by hand', !comp('Destroy target nonbasic land defending player controls, and creatures that player controls without flying can\'t block this turn.').supported);
+  check('Skyrider Patrol ("…, and that creature gains flying") still read', comp('Put a +1/+1 counter on another target creature you control, and that creature gains flying until end of turn.').supported);
   check('Maelstrom Pulse is still read', comp('Destroy target nonland permanent and all other permanents with the same name as that permanent.').supported);
 }
 
