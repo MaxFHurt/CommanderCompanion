@@ -49,6 +49,13 @@ export function wholeB159C(text, compileFn, sourceName = 'This card') {
   // ---- Knight Rampager: "it deals 4 damage to target opponent chosen at random" is a random pick, not a target the player chooses ----
   if ((m = s.match(/^(?:it|this creature|this permanent|selfname|([^.,]+?)) deals (\d+) damage to target opponent chosen at random\.?$/i)) && (!m[1] || isSelf(m[1], sourceName)))
     return done([{ kind: 'b159C-random-opponent-damage', amount: Number(m[2]), sourceName }]);
+  // ---- Sita Varma, Masked Racer: "Put X +1/+1 counters on Sita Varma. Then you may have the base power and toughness of each other creature you control become equal to Sita Varma's power until end of turn." ----
+  if ((m = s.match(/^(put x \+1\/\+1 counters on [^.]+?)\. then you may have the base power and toughness of each other creature you control become equal to ([^.]+?)'s power until end of turn\.?$/i)) && isSelf(m[2], sourceName)) {
+    const first = compileFn(`${m[1][0].toUpperCase()}${m[1].slice(1)}.`, { sourceName });
+    if (!ok(first) || first.effects.length !== 1 || first.effects[0].kind !== 'counter' || first.effects[0].bind !== 'sourceId') return null;
+    const bind = 'mayBasePtB159C';
+    return done([first.effects[0], { kind: 'condition', test: 'chosen', bind, skip: 1 }, { kind: 'b159C-base-pt-source-power' }], [...first.requirements, { kind: 'yes-no', bind, label: "Set the base power and toughness of each other creature you control to this creature's power until end of turn?" }]);
+  }
   // ---- Melira, the Living Cure: "Choose another target creature or artifact. When it's put into a graveyard this turn, return that card to the battlefield under its owner's control." ----
   if (/^choose another target creature or artifact\. when it'?s put into a graveyard this turn, return that card to the battlefield under its owner'?s control\.?$/i.test(s))
     return done([{ kind: 'b128C-watch', ev: 'b159C-graveyard', bind: 'target0', effects: [{ kind: 'return-ids', fromBind: '__recent', yours: false, tapped: false }] }], [{ kind: 'target', bind: 'target0', scope: 'target creature or artifact', label: 'target creature or artifact', notSource: true }]);
@@ -93,6 +100,23 @@ export function applyB159C(game, controllerId, effect, bindings, notes, run) {
       n++;
     }
     notes.push(n ? `${effect.sourceName || 'The spell'} deals ${amount} damage to ${n} chosen creature${n === 1 ? '' : 's'}.` : 'No chosen creature takes damage.');
+    return true;
+  }
+  if (k === 'b159C-base-pt-source-power') {
+    // "each other creature you control": base power and toughness both become the source's power as it is now (counters already put on it).
+    const src = locateCardInGame(game, bindings.sourceId);
+    if (!src || src.zone !== 'battlefield') { notes.push('The source is gone, so nothing changes.'); return true; }
+    const power = Math.max(0, Number(effectivePower(src.card, definitionFor(game, src.card), game) || 0));
+    let n = 0;
+    for (const p of game.players || []) {
+      if (p.eliminated) continue;
+      for (const card of p.deck?.battlefield || []) {
+        if (card.instanceId === bindings.sourceId || (card.controllerId || p.playerId) !== controllerId || !/\bCreature\b/.test(String(definitionFor(game, card)?.typeLine || ''))) continue;
+        card.temporaryEffects = [...(card.temporaryEffects || []), { kind: 'animate', addTypes: [], subtypes: [], keywords: [], colors: null, power, toughness: power, expires: 'cleanup' }];
+        n++;
+      }
+    }
+    notes.push(`${n} other creature${n === 1 ? ' has' : 's have'} base power and toughness ${power}/${power} until end of turn.`);
     return true;
   }
   if (k === 'b159C-must-attack-player' || k === 'b159C-must-attack-random') {

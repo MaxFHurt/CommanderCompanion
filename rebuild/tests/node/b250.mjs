@@ -3,10 +3,11 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(250);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, moveCard, definitionFor } from '../../src/engine/effects.js';
 import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { triggerBindings, castText } from '../../src/game/ops.js';
 import { validateRequiredAttackers } from '../../src/engine/rules.js';
+import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, layout: 'normal', legalities: {}, image_uris: null, rarity: 'rare', set: 'tst', collector_number: String(uid) });
@@ -218,6 +219,24 @@ section('Melira, the Living Cure: when the chosen creature or artifact is put in
     applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: x.instanceId });
     moveCard(t.game, x.instanceId, 'exile', { onEvent: ON(t) }); drain(t);
     check('exile is not a graveyard: it stays exiled', !onBf(t, 0, x) && t.P(0).deck.exile.some(c => c.instanceId === x.instanceId)); }
+}
+
+section('Sita Varma: X counters, then you may set the other creatures\' base power and toughness to her power');
+{
+  const r = comp("Put X +1/+1 counters on Sita Varma. Then you may have the base power and toughness of each other creature you control become equal to Sita Varma's power until end of turn.", 'Sita Varma, Masked Racer');
+  check('compiles: a number for X and a yes/no question', r.supported && r.requirements.some(q => q.kind === 'number') && r.requirements.some(q => q.kind === 'yes-no'), JSON.stringify(r));
+  check('another card\'s name is not read as the source', !comp("Put X +1/+1 counters on Sita Varma. Then you may have the base power and toughness of each other creature you control become equal to Sita Varma's power until end of turn.", 'Other Card').supported);
+  const pt = (t, c) => [effectivePower(c, definitionFor(t.game, c), t.game), effectiveToughness(c, definitionFor(t.game, c), t.game)];
+  for (const yes of [true, false]) {
+    const t = base();
+    const sita = mk(t, 0, 'battlefield', SC('Sita', 'Legendary Creature — Human Rogue', '', { p: 2, t: 2 }));
+    const a = mk(t, 0, 'battlefield', SC('Small', 'Creature — Elf', '', { p: 1, t: 4 })), big = mk(t, 0, 'battlefield', SC('Big', 'Creature — Giant', '', { p: 6, t: 6 }));
+    const foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Bear', '', { p: 2, t: 2 })), rock = mk(t, 0, 'battlefield', SC('Rock', 'Artifact'));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: sita.instanceId, X: 3, mayBasePtB159C: yes });
+    check(`X=3: Sita is 5/5 (${yes ? 'yes' : 'no'})`, pt(t, sita).join('/') === '5/5', pt(t, sita).join('/'));
+    if (yes) check('each other creature of mine is a 5/5 base (its own power replaced), the opponent\'s is untouched', pt(t, a).join('/') === '5/5' && pt(t, big).join('/') === '5/5' && pt(t, foe).join('/') === '2/2', [pt(t, a), pt(t, big), pt(t, foe)].join(' '));
+    else check('answering no changes nothing', pt(t, a).join('/') === '1/4' && pt(t, big).join('/') === '6/6');
+  }
 }
 
 done();
