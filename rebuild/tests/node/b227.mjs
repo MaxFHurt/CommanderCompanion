@@ -94,7 +94,7 @@ section('Brought Back / Continue? / Samwise: cards put into your graveyard from 
   moveCard(t7.game, x7.instanceId, 'exile', {});
   applyEffects(t7.game, PID(t7), rs.effects, { ...NOBODY, ...g7.bindings });
   check('a target that left the graveyard stays where it went', inZone(t7, 0, 'exile', x7) && !inZone(t7, 0, 'hand', x7));
-  check('"choose target" without "up to" is left to the older readers (not this one)', !/b152A/.test(JSON.stringify(comp('Choose target creature card in your graveyard that was put there from the battlefield this turn. Return it to the battlefield.').effects)));
+  check('"choose target" without "up to" is now read with a required pick (batch 49)', /b152A/.test(JSON.stringify(comp('Choose target creature card in your graveyard that was put there from the battlefield this turn. Return it to the battlefield.').effects)));
 }
 
 section("Marshal's Anthem: up to X creature cards, X = times kicked");

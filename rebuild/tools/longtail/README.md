@@ -105,3 +105,9 @@ Phase 14 batches 37-41 (20 Dec): one audit (r40), 278 new, 2 older back. Agent n
 Phase 14 batches 42-44 (20 Dec): one audit (r41), 113 new, 1 back. The cardfx dump strips "you may", so whole-text readers that start with it print empty or partial effects there: probe the real text (pm.mjs / p.mjs) before calling a card misread. A one-card look ("If it's a creature card with mana value 3 or less") silently dropped its "with" limit: grep for optional groups like `(?: with [^,]+)?` in readers, they drop conditions.
 
 Phase 14 batch 45 (20 Dec): audit r42, 46 new, 2 back. cardfx.mjs prints empty effects for most whole-text readers; /tmp/fx2.mjs-style dumps (analyzeDefinitionSupport, then t.compiled) show what the game really runs. Agents now write their own mini audit (miniC.sh) when mini.sh is missing.
+
+Phase 14 batches 48-54 (21 Dec): audits r45 and r46, 305 new, 9 back; the second pass over the popularity list is done. Agents'
+"old misread" notes found live bugs again (land-type target scopes became "forest creature"; "and all other … with the same name"
+stayed inside the target scope). A scan of compiled target scopes for swallowed "and all/each" words (/tmp/scopescan.mjs style) is
+worth repeating after each pass. A waiting loop `while pgrep -f 'rules-audit.mjs …'` matches its own command line and never ends:
+wait on the shard PIDs instead.

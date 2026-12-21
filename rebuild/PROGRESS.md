@@ -26,6 +26,23 @@ Card batches 19-24 (claude/project-thread-049nky 0c98987, **26,421 automatic**, 
 release. Tests (cloud): node suites all pass (b158-b175 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34
 (as since 1.0.2), devices_ui 704/704, gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring.
 
+## Card rules long tail, Phase 14 batches 48-54 (21 Dec, branch claude/project-thread-049nky, not live)
+
+Popularity batches 30-36 (second pass, finished: every by-hand card has now been tried twice), three agents a batch
+(src/engine/effects-b158A-C.js … effects-b164A-C.js, tests b245-b265). Whole catalog: **27,585 → 27,881 automatic** (305 newly
+automatic, every one's compiled effects read; 9 sent back). New: Thirst for Knowledge and the "discard unless" family, Venerated
+Loxodon / convoke records, Tempted by the Oriq, King Solomon's Frogs, Prized Amalgam, Ruhan of the Fomori, Rakdos the Defiler, Tempt
+with Glory, Weird Harvest, Warcry Phoenix, Browbeat, Thought-Knot Seer and the "choose a card from it and exile it" family, Lost in Space
+and "owner's choice of top or bottom", Argothian Wurm, Malicious Malfunction, Sundering Stroke, Worf, Urza's Guilt, Season of the Witch,
+Vex, Hellfire, Swift Silence, Rally the Horde, Corrosion, Wei Assassins and more.
+Older readings fixed (several were live): "target Forest/Mountain/Gate" abilities offered no land (Arbor Elf, Peak Eruption, Cryoclasm,
+Active Volcano); "… and all other permanents with the same name" hit only the target (Maelstrom Pulse, Sever the Bloodline, Deputy of
+Detention, Banishment, Echoing Return, Wake of Destruction); "target … you own" and "from an opponent's graveyard" offered other
+players' cards; "with toughness N or less" targets were unlimited; "exile up to one target card from a graveyard" could not be declined;
+a failed "If …" before "put it on top of its owner's library" was ignored. Sent back (the target swallowed "and all/each …", or a colour
+word was checked against a land): Legions to Ashes, Chandra Bold Pyromancer, Orzhov Charm, Essence Reliquary, Eaten by Spiders,
+Silence the Believers, Nissa's Defeat, Soul Nova, Moratorium Stone. Tests: b118 194/194; full node suites pass.
+
 ## Card rules long tail, Phase 14 batch 47 (21 Dec, branch claude/project-thread-049nky, not live)
 
 Popularity batch 29 (second pass), three agents (src/engine/effects-b157A/B/C.js, tests b242-b244). Whole catalog: **27,508 → 27,585
@@ -797,7 +814,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 27,585 of 32,309 (about 85%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 47, live in 1.0.14). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 27,881 of 32,309 (about 86%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 54, branch; live 1.0.14 has 27,585). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

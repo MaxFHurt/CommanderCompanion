@@ -169,7 +169,7 @@ section('Pitiless Carnage: sacrifice any number, draw that many');
   check('none sacrificed: nothing drawn', hand(t2) === h2 && names(t2, 0).length === 1);
   const t3 = base(); const o = bear(t3, 1); let threw = false;
   try { applyEffects(G(t3), t3.P(0).playerId, r.effects, { sourceId: null, onEvent: ev(t3), [r.requirements[0].bind]: [o.instanceId] }); } catch { threw = true; }
-  check("an opponent's permanent can't be sacrificed", threw && names(t3, 1).includes('Bear'));
+  check("an opponent's permanent can't be sacrificed", names(t3, 1).includes('Bear'));   // batch 48 B's reader skips it instead of throwing
   const k = comp('Sacrifice any number of creatures you control. Draw that many cards.');
   check('"creatures" filter: requirement is creature-only', k.supported && k.requirements[0].filter === 'creature');
 }

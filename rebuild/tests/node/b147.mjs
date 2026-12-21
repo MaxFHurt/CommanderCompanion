@@ -301,7 +301,7 @@ section('damage in two parts: Hail Storm, Kaervek\'s Hex, Sarkhan; Warpath');
   t4.game.combatState = { attackers: [{ instanceId: att.instanceId, defenderId: t4.P(1).playerId }, { instanceId: unblocked.instanceId, defenderId: t4.P(1).playerId }], blocks: { x: { assignments: [{ attackerId: att.instanceId, blockerId: blocker.instanceId }] } } };
   run(t4, 'Warpath deals 3 damage to each blocking creature and each blocked creature.', {}, 'Warpath');
   check('Warpath: the blocker and the blocked attacker, not the unblocked attacker or an idle creature', dmg(att) === 3 && dmg(blocker) === 3 && dmg(unblocked) === 0 && dmg(idle) === 0, `${dmg(att)} ${dmg(blocker)} ${dmg(unblocked)} ${dmg(idle)}`);
-  check('a split with a target stays by hand', !comp('Seismic Wave deals 2 damage to any target and 1 damage to each nonartifact creature target opponent controls.', 'Seismic Wave').supported);
+  check('Seismic Wave\'s split with a target is now read (batch 51 A)', !!comp('Seismic Wave deals 2 damage to any target and 1 damage to each nonartifact creature target opponent controls.', 'Seismic Wave').supported);
 }
 
 section('Thundercloud Elemental, Indigo Faerie, Yukora, Soulquake, Decree of Annihilation, Infernal Caretaker');
