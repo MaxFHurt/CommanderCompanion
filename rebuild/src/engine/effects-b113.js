@@ -26,8 +26,11 @@ function selfNames() {
 export function normalizeSelfB113(t) { return normalizeSelf(t); }
 function normalizeSelf(t) {
   let s = t;
-  for (const n of selfNames()) s = s.replace(new RegExp(`(^|[^A-Za-z])${esc(n)}(?![A-Za-z])`, 'g'), '$1this permanent');
-  return s;
+  // b179A: a card name after "named" belongs to ANOTHER card even when it contains this card's name ("a creature named Keeper of Kookus" on Kookus): keep it as written
+  const parts = s.split(/( named [A-Z][^,.;:]*)/);
+  for (let i = 0; i < parts.length; i += 2)
+    for (const n of selfNames()) parts[i] = parts[i].replace(new RegExp(`(^|[^A-Za-z])${esc(n)}(?![A-Za-z])`, 'g'), '$1this permanent');
+  return parts.join('');
 }
 
 // ---- card descriptors ----

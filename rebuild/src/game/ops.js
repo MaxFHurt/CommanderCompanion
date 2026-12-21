@@ -1071,6 +1071,7 @@ function runActivate(game, op, ask) {
     costRemoveCounters.push({ counter: rmSome[2], amount: n }); bindings.costCount = n;
   }
   if (rmXm) { const n = Math.max(0, Math.min(rmXHave, Number(bindings.X || 0))); costRemoveCounters.push({ counter: rmXm[1], amount: n }); bindings.costCount = n; }   // b178C
+  if (/\bnumber of [a-z+\/0-9-]+ counters on (?:this|SELFNAME)\b/i.test(ability.effect || '') && ability.sacrificesSelf) bindings.b179ACounters = { ...(card.counters || {}) };   // b179A: Discordant Dirge, "X is the number of verse counters on this enchantment": the source is sacrificed as a cost, so keep its counters as it was activated
   // "Remove all charge counters from this artifact: It deals that much damage" (Relic Amulet): "that much" is what the cost counted.
   if (bindings.costCount != null && bindings.eventAmount == null && /\bthat (?:many|much)\b/i.test(ability.effect || '')) bindings.eventAmount = bindings.costCount;
   let manaText = adjustGeneric((ability.cost.match(/\{(?:\d+|X|[WUBRGC](?:\/[WUBRGC])?(?:\/P)?|2\/[WUBRG])\}/gi) || []).join(''), -activationReduction(game, player, ability, def));   // b174A: def = the source (Arm-Mounted Anchor's conditional equip discount)
