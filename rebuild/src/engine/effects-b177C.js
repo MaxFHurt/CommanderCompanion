@@ -18,6 +18,7 @@
 //    battlefield this turn, sacrifice that creature. When the creature leaves the battlefield this turn, sacrifice this creature." (both watchers, leaveWatchB177C)
 //  - Kjeldoran Royal Guard: "All combat damage that would be dealt to you by unblocked creatures this turn is dealt to this creature instead." (the player
 //    remembers the Guard for this turn; combat.js asks redirectIdB177C for each unblocked attacker that hits the player)
+//  - Circle of Protection: Artifacts: "The next time an artifact source of your choice would deal damage to you this turn, prevent that damage." (the Circle of Protection reading, with the damage-source picker limited to artifacts: types:['artifact'])
 //  - Swift Reckoning / Fated Clash / Scarring Memories: a leading "you may cast this spell as though it had flash if <state>" line.
 //    The condition is checked when the spell is cast (selfFlashB177C, called from rules.js validatePlay); the rest of the text reads as before.
 import { definitionFor, locateCardInGame, applyEffects } from './effects.js';
@@ -134,6 +135,13 @@ export function wholeB177C(text, compileFn, sourceName = 'This card') {
   // ---- Kjeldoran Royal Guard
   if (new RegExp(`^all combat damage that would be dealt to you by unblocked creatures this turn is dealt to ${SELF} instead\\.?$`, 'i').test(s))
     return done([{ kind: 'b177C-redirect-unblocked' }]);
+
+  // ---- Circle of Protection: Artifacts
+  if ((m = s.match(/^the next time an? (artifact|creature) source of your choice would deal damage to you this turn, prevent that damage\.?$/i))) {
+    const r = c('The next time a red source of your choice would deal damage to you this turn, prevent that damage.');
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'b110-prevent-from' || r.requirements.length !== 1 || r.requirements[0].kind !== 'b110-pick-source') return null;
+    return done(r.effects, [{ ...r.requirements[0], colors: [], types: [m[1].toLowerCase()], label: `${/^a/i.test(m[1]) ? 'an' : 'a'} ${m[1].toLowerCase()} source of damage` }]);
+  }
 
   // ---- conditional self-flash line in front of a spell's own text
   for (const re of Object.values(FLASH_LINES)) {

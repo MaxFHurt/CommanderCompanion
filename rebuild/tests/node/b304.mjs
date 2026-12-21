@@ -403,4 +403,30 @@ section('Kjeldoran Royal Guard: damage from unblocked creatures is dealt to the 
     resolveCombat(t.game);
     check('the Guard has left: the player takes 3', t.P(1).life === life - 3, `${life} -> ${t.P(1).life}`); }
 }
+
+section('Circle of Protection: Artifacts: only artifact sources can be chosen, then their next damage to me is prevented once');
+{
+  const COP = '{2}: The next time an artifact source of your choice would deal damage to you this turn, prevent that damage.';
+  const r = comp('The next time an artifact source of your choice would deal damage to you this turn, prevent that damage.', 'Circle of Protection: Artifacts');
+  check('compiles with an artifact-only source picker', r.supported && !r.unsupported.length && r.requirements[0]?.types?.[0] === 'artifact', JSON.stringify(r));
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  const cop = mk(t, 0, 'battlefield', SC('Circle of Protection: Artifacts', 'Enchantment', COP, { colors: ['W'] }));
+  const art = mk(t, 1, 'battlefield', SC('Golem', 'Artifact Creature — Golem', '', { p: 3, t: 3 })), plain = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { colors: ['G'], p: 2, t: 2 }));
+  for (let i = 0; i < 3; i++) mk(t, 0, 'battlefield', SC(`Plains${i}`, 'Basic Land — Plains'));
+  const ab = t.view(0).players[0].battlefield.find(c => c.id === cop.instanceId)?.abilities?.[0];
+  check('the ability is offered', !!ab);
+  if (ab) {
+    let offered = null;
+    try {
+      t.do(0, { type: 'activate', instanceId: cop.instanceId, abilityId: ab.id });
+      for (let i = 0; i < 6 && t.game.flow.op?.decision; i++) { const d = t.game.flow.op.decision; if (d.kind === 'choose-one' && (d.options || []).some(o => o.id === art.instanceId)) offered = d.options.map(o => o.id); t.answer(d.kind === 'choose-one' ? (d.options.find(o => o.id === art.instanceId) || d.options[0]).id : true); }
+      t.passAll();
+    } catch (e) { console.log('ERR', e.message); }
+    check('only the artifact is offered as a source', !!offered && offered.includes(art.instanceId) && !offered.includes(plain.instanceId), JSON.stringify(offered));
+    const life0 = t.P(0).life;
+    const hit = src => applyEffects(t.game, t.P(1).playerId, [{ kind: 'damage', amount: 3, bind: 'tgt', sourceName: 'x' }], { sourceId: src.instanceId, tgt: t.P(0).playerId });
+    hit(plain); const a1 = t.P(0).life; hit(art); const a2 = t.P(0).life; hit(art); const a3 = t.P(0).life;
+    check('the other creature hits, the chosen artifact once does not, then it does', a1 === life0 - 3 && a2 === a1 && a3 === a2 - 3, JSON.stringify([life0, a1, a2, a3]));
+  }
+}
 done();
