@@ -22,6 +22,7 @@ import { noteB144A } from './effects-b144A.js';   // b144A
 import { noteB163C } from './effects-b163C.js';   // b163C
 import { noteB164C, b164cTriggerMatch, WORDING_B164C, PROBE_EVENTS_B164C, PROBE_VARIANTS_B164C } from './effects-b164C.js';   // b164C
 import { batchOkB165B, b165bAbilityMatch, b165bTriggerMatch, WORDING_B165B, PROBE_EVENTS_B165B, PROBE_VARIANTS_B165B } from './effects-b165B.js';   // b165B
+import { b166cTriggerMatch, WORDING_B166C, PROBE_EVENTS_B166C, PROBE_VARIANTS_B166C } from './effects-b166C.js';   // b166C
 import { b120cTriggerMatch, noteB120C, PROBE_VARIANTS_B120C, PROBE_EVENTS_B120C } from './effects-b120C.js';   // b120C
 import { b119cTriggerMatch, PROBE_VARIANTS_B119C, PROBE_EVENTS_B119C, sagaFinalTriggersB119C } from './effects-b119C.js';
 import { withOverlay } from './overlay.js';
@@ -262,6 +263,7 @@ function generalMatch(game, row, t, event) {
   let m;
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
   { const c = b165bTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b165B: Phyrexian Obliterator
+  { const c = b166cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b166C: Soaring Lightbringer "Whenever you attack a player"
   const extra = catalogTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard, selfName: r => escRe(String(r.definition?.name || '').split(',')[0]) });
   if (extra !== undefined) return extra;
   { const c = b159cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b159C: Kaust (turned face up this turn)
@@ -1005,6 +1007,7 @@ export function triggerCanFire(definition, ability) {
   if (WORDING_B139C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B139C, [{}, ...PROBE_VARIANTS_B139C])) return true;   // b139C
   if (WORDING_B159C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_B159C, PROBE_VARIANTS_B159C)) return true;   // b159C
   if (WORDING_B164C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_B164C, [{}, ...PROBE_VARIANTS_B164C])) return true;   // b164C
+  if (WORDING_B166C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_B166C, PROBE_VARIANTS_B166C)) return true;   // b166C
   if (WORDING_B165B.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_B165B, PROBE_VARIANTS_B165B)) return true;   // b165B
   if (WORDING_B126C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B126C, [{}, ...PROBE_VARIANTS_B126C])) return true;   // b126C: a short probe first
   if (WORDING_B125C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B125C, [{}, ...PROBE_VARIANTS_B125C])) return true;   // b125C: a short probe first
