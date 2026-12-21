@@ -4,6 +4,7 @@
 //  damage (Furnace of Rath, Fiery Emancipation, Torbran) and graveyard → exile (Rest in Peace,
 //  Leyline of the Void). Effects that don't match these shapes are left to the players.
 
+import { exileDiesB161A } from './effects-b161A.js';   // b161A
 const strip = text => String(text || '').replace(/\([^()]*\)/g, '');
 
 function defFor(game, card) {
@@ -94,6 +95,7 @@ export function graveyardDestination(game, card) {
   if ((card?.temporaryEffects || []).some(e => e?.kind === 'exile-if-dies' || e?.kind === 'exile-if-leaves')) return 'exile';
   // "If that spell would be put into your graveyard, exile it instead." (Torrential Gearhulk, Snapcaster-like effects)
   if (card?.exileInsteadOfGraveyard) return 'exile';
+  if (exileDiesB161A(game, card, defFor(game, card))) return 'exile';   // b161A: "If a creature would die this turn, exile it instead."
   if (card?.disturbed) return 'exile';   // cast with disturb
   // A finality counter: if it would go to a graveyard from the battlefield, it is exiled instead.
   if (card?.zone === 'battlefield' && Number(card?.counters?.finality || 0) > 0) return 'exile';
