@@ -36,8 +36,8 @@ release. Tests (cloud): node suites all pass (b158-b175 new), soak 3x40 0 proble
 
 Third pass over the by-hand list by popularity, three agents a batch (src/engine/effects-b165A-C.js … effects-b179A-C.js, tests
 b266-b310; two of batch 55-56's agent commits say "Phase 15" by mistake). Aaron (21 Dec 16:39Z): "stop on card reworks": batch 69 is the
-last. Count: batch 55 alone 27,881 → 27,883 (audit r47, all 22 gained read, 21 moved to by hand on purpose); the audit for batches
-56-69 (r49) was still running at push time. New: the Teamwork family, redirect shields, "Activate only if …" restrictions
+last. Count: batch 55 alone 27,881 → 27,883 (audit r47, all 22 gained read, 21 moved to by hand on purpose); whole catalog after batches
+55-69 (audit r49): **27,881 → 28,202 automatic** (402 newly automatic, every one's compiled effects read; about 80 moved to by hand on purpose: "Activate only" and self-flash lines the game cannot check, mixed subtype targets). New: the Teamwork family, redirect shields, "Activate only if …" restrictions
 (src/engine/activation-b64r.js), "Lands don't untap" / skip-untap statics, and more.
 Older readings fixed (live in 1.0.15): "Activate only if …" sentences the game could not read were not enforced (Idol of Oblivion,
 Tectonic Edge, the Verges, Kelpie Guide, about 150 cards; 37 unreadable ones now by hand); "target non-Angel creature" offered nothing
@@ -836,7 +836,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 27,881 of 32,309 (about 86%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 54, live in 1.0.15; batches 55-69 on the branch, count pending audit r49). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 27,881 of 32,309 (about 86%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 54, live in 1.0.15; batches 55-69 on the branch: 28,202). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
