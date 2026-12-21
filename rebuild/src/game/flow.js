@@ -178,7 +178,7 @@ function untapStep(game) {
 }
 
 function noUntapHolds(game, e) {
-  for (const q of game.players) { const src = (q.deck.battlefield || []).find(x => x.instanceId === e.sourceId); if (src) return e.mode === 'tapped' ? !!src.tapped : (src.controllerId || q.playerId) === e.controllerId; }
+  for (const q of game.players) { const src = (q.deck.battlefield || []).find(x => x.instanceId === e.sourceId); if (src) return e.mode === 'present' ? true : e.mode === 'tapped' ? !!src.tapped : (src.controllerId || q.playerId) === e.controllerId; }   // b163C: 'present' = for as long as the source remains on the battlefield (Somnophore)
   return false;
 }
 
