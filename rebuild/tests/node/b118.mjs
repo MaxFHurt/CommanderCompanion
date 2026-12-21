@@ -650,4 +650,39 @@ section('batch 38 review: names after "named" keep their letters');
   check('"from a graveyard" still offers both', all.includes(theirs.instanceId) && all.includes(mine.instanceId));
 }
 
+{
+  // batch 54 review: "… and all other permanents with the same name as that permanent" stayed in the target scope; only the target was hit (Maelstrom Pulse)
+  const t = base(), me = t.P(0), op = t.P(1);
+  const a = mk(t, 1, 'battlefield', SC('Goblin Token', 'Creature — Goblin', '', { p: 1, t: 1 }));
+  const b = mk(t, 1, 'battlefield', SC('Goblin Token', 'Creature — Goblin', '', { p: 1, t: 1 }));
+  const c = mk(t, 0, 'battlefield', SC('Goblin Token', 'Creature — Goblin', '', { p: 1, t: 1 }));
+  const o = mk(t, 1, 'battlefield', SC('Other', 'Creature — Goblin', '', { p: 1, t: 1 }));
+  const r = comp('Destroy target nonland permanent and all other permanents with the same name as that permanent.');
+  check('Maelstrom Pulse: clean target scope', r.supported && r.requirements[0]?.scope === 'target nonland permanent', JSON.stringify(r.requirements));
+  const bb = { sourceId: null }; bb[r.requirements[0].bind] = a.instanceId;
+  applyEffects(t.game, me.playerId, r.effects, bb);
+  const on = id => [...op.deck.battlefield, ...me.deck.battlefield].some(x => x.instanceId === id);
+  check('Maelstrom Pulse: every same-name permanent is destroyed, others stay', !on(a.instanceId) && !on(b.instanceId) && !on(c.instanceId) && on(o.instanceId));
+  const t2 = base(), me2 = t2.P(0);
+  const src = mk(t2, 0, 'battlefield', SC('Deputy', 'Creature — Human', '', { p: 2, t: 2 }));
+  const x1 = mk(t2, 1, 'battlefield', SC('Twin', 'Artifact')), x2 = mk(t2, 1, 'battlefield', SC('Twin', 'Artifact')), mine = mk(t2, 0, 'battlefield', SC('Twin', 'Artifact'));
+  const d = comp('Exile target nonland permanent an opponent controls and all other nonland permanents that player controls with the same name as that permanent until this creature leaves the battlefield.');
+  const b2 = { sourceId: src.instanceId }; b2[d.requirements[0].bind] = x1.instanceId;
+  applyEffects(t2.game, me2.playerId, d.effects, b2);
+  const in2 = id => t2.game.players.some(p => p.deck.battlefield.some(x => x.instanceId === id));
+  check('Deputy of Detention: that player\'s same-name permanents are exiled, yours stay', !in2(x1.instanceId) && !in2(x2.instanceId) && in2(mine.instanceId));
+  check('Deputy of Detention: both are held until it leaves', [x1.instanceId, x2.instanceId].every(id => (src.untilLeavesExile || []).includes(id)), JSON.stringify(src.untilLeavesExile));
+}
+
+{
+  // batch 54 review: Echoing Return returned only the target card
+  const t = base(), me = t.P(0);
+  const a = mk(t, 0, 'graveyard', SC('Elf', 'Creature — Elf', '', { p: 1, t: 1 })), b = mk(t, 0, 'graveyard', SC('Elf', 'Creature — Elf', '', { p: 1, t: 1 })), o = mk(t, 0, 'graveyard', SC('Orc', 'Creature — Orc', '', { p: 1, t: 1 }));
+  const r = comp('Return target creature card and all other cards with the same name as that card from your graveyard to your hand.');
+  const bb = { sourceId: null }; bb[r.requirements[0].bind] = a.instanceId;
+  applyEffects(t.game, me.playerId, r.effects, bb);
+  const inHand = id => me.deck.hand.some(x => x.instanceId === id);
+  check('Echoing Return: both Elves return, the Orc stays', r.requirements[0]?.scope === 'target creature card from your graveyard' && inHand(a.instanceId) && inHand(b.instanceId) && !inHand(o.instanceId), JSON.stringify(r.requirements));
+}
+
 done();

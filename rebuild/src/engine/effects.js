@@ -1251,6 +1251,38 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b162C-') && applyB162C(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e))) continue;   // b162C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b163A-') && applyB163A(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e))) continue;   // b163A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b163C-') && applyB163C(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e))) continue;   // b163C
+    // batch 54 review: "… target X and all other Ys [that player controls] with the same name as that X" (Maelstrom Pulse, Sever the Bloodline,
+    // Deputy of Detention, Banishment): the same instruction for every other permanent with that name.
+    if (effect.kind === 'b54r-same-name') {
+      const id = [].concat(bindings[effect.bind] || [])[0], hit = id ? locateCardInGame(game, id) : null;
+      if (!hit || hit.zone !== 'battlefield') { notes.push('That permanent is no longer on the battlefield.'); continue; }
+      const name = definitionFor(game, hit.card)?.name, tc = hit.player?.playerId ?? (game.players || []).find(p => (p.deck?.battlefield || []).some(c => c.instanceId === id))?.playerId;
+      const others = [];
+      for (const p of game.players || []) {
+        if (effect.who === 'same' && p.playerId !== tc) continue;
+        if (effect.who === 'opponents' && p.playerId === controllerId) continue;
+        for (const c of p.deck?.battlefield || []) {
+          if (c.instanceId === id || !name || definitionFor(game, c)?.name !== name) continue;
+          const tl = String(definitionFor(game, c)?.typeLine || '');
+          if (effect.noun === 'creature' && !/\bCreature\b/.test(tl)) continue;
+          if (effect.noun === 'land' && !/\bLand\b/.test(tl)) continue;
+          if (effect.noun === 'artifact' && !/\bArtifact\b/.test(tl)) continue;
+          if (effect.noun === 'enchantment' && !/\bEnchantment\b/.test(tl)) continue;
+          if (effect.nonland && /\bLand\b/.test(tl)) continue;
+          others.push(c.instanceId);
+        }
+      }
+      for (const x of [id, ...others]) { const { bind: _b, ...inner } = effect.inner; notes.push(...applyEffectsUnsafe(game, controllerId, [{ ...inner, targetId: x }], bindings)); }
+      continue;
+    }
+    if (effect.kind === 'b54r-same-name-gy') {   // batch 54 review: Echoing Return, Rat King: the target card and every other card with its name in that graveyard
+      const id = [].concat(bindings[effect.bind] || [])[0], hit = id ? locateCardInGame(game, id) : null;
+      if (!hit || hit.zone !== 'graveyard') { notes.push('That card is no longer in the graveyard.'); continue; }
+      const name = definitionFor(game, hit.card)?.name, owner = (game.players || []).find(p => (p.deck?.graveyard || []).some(c => c.instanceId === id));
+      const ids = [id, ...((owner?.deck?.graveyard || []).filter(c => c.instanceId !== id && name && definitionFor(game, c)?.name === name).map(c => c.instanceId))];
+      for (const x of ids) { const { bind: _b, ...inner } = effect.inner; notes.push(...applyEffectsUnsafe(game, controllerId, [{ ...inner, targetId: x }], bindings)); }
+      continue;
+    }
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b153B-') && applyB153B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings)))) continue;   // b153B
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
@@ -4343,6 +4375,24 @@ export function compileEffectText(text, opts = {}) {
       const onG = g.length === 1 ? hit.effects.filter(e => e.bind === g[0].bind) : [];   // batch 50 review: also "exile up to one target card from a graveyard" (Hazel's Brewmaster, Lord Skitter)
       if (g.length === 1 && !g[0].optional && (text.match(/\btarget\b/gi) || []).length === 1 && onG.length === 1 && (onG[0].kind === 'return-from-graveyard' || (onG[0].kind === 'move-zone' && onG[0].to === 'exile')) && (hit.effects.length === 1 || onG[0].kind === 'move-zone'))
         hit = { ...hit, requirements: hit.requirements.map(r => r === g[0] ? { ...r, optional: true } : r) };
+    }
+    // batch 54 review: "and all other … with the same name as that …" stayed inside the target scope and only the target was hit (Maelstrom Pulse).
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => r.kind === 'target' && / and all other .+ with the same name as that \w+$/.test(String(r.scope || '')))) {
+      const rq = hit.requirements.filter(r => r.kind === 'target'), r0 = rq[0];
+      const sm = rq.length === 1 ? /^(target .+?) and all other (nonland )?(permanent|creature|land|artifact|enchantment)s( (?:its controller|that player) controls| your opponents control)? with the same name as that \w+$/.exec(String(r0.scope)) : null;
+      const on = hit.effects.filter(e => e.bind === r0?.bind);
+      if (sm && hit.effects.length === 1 && on.length === 1 && ['destroy', 'exile', 'bounce'].includes(on[0].kind) && !/ and all other /.test(sm[1])) {
+        const who = !sm[4] ? 'all' : / your opponents /.test(sm[4]) ? 'opponents' : 'same';
+        hit = { ...hit, effects: [{ kind: 'b54r-same-name', bind: r0.bind, inner: on[0], noun: sm[3], nonland: !!sm[2], who }], requirements: hit.requirements.map(r => r === r0 ? { ...r, scope: sm[1], label: sm[1] } : r) };
+      } else hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
+    }
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.requirements || []).some(r => r.kind === 'graveyard-target' && / and all other cards with the same name as that card\b/.test(String(r.scope || '')))) {
+      const rq = hit.requirements.filter(r => r.kind === 'graveyard-target'), r0 = rq[0];
+      const sm = rq.length === 1 ? /^(target .+? card) and all other cards with the same name as that card (?:in|from) your graveyard$/.exec(String(r0.scope)) : null;
+      const on = hit.effects.filter(e => e.bind === r0?.bind);
+      if (sm && hit.requirements.length === 1 && on.length === 1 && on[0].kind === 'return-from-graveyard')
+        hit = { ...hit, effects: hit.effects.map(e => e === on[0] ? { kind: 'b54r-same-name-gy', bind: r0.bind, inner: on[0] } : e), requirements: [{ ...r0, scope: `${sm[1]} from your graveyard`, label: `${sm[1]} from your graveyard` }] };
+      else hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     }
     // batch 52 review: "Each creature you control with … deals damage equal to its power to target …" read as one hit with the source's power: by hand.
     if (COMPILE_DEPTH === 0 && hit.supported && /\beach (?:other )?creature you control\b[^.]*\bdeals? damage equal to its power to (?:target|any target|up to one target)\b/i.test(String(text)) && (hit.effects || []).some(e => e.kind === 'set-x' && e.amount?.kind === 'source-power'))
