@@ -941,7 +941,10 @@ function runActivate(game, op, ask) {
   const xInCost = /\{X\}/i.test(ability.cost);
   const xIsSacrificed = /Sacrifice an? [a-z ]+? with mana value X\b/i.test(ability.cost || '');   // Scrap Welder: X is the sacrificed card's mana value, not chosen
   const xIsDiscarded = /Discard an? [a-z ]*?card with mana value X\b/i.test(ability.cost || '');   // Kozilek, the Great Distortion: X is the discarded card's mana value (build 111)
-  if (ability.hasX && !xIsSacrificed && !xIsDiscarded) bindings.X = ask('x', () => ({ ...base, kind: 'number', title: `${def.name} — choose X`, prompt: 'Choose the value of X.', min: 0, max: 99 }));
+  // b178C: "Remove X <kind> counters from this …" (Skullmane Baku, Talon of Pain, Cruel Sadist …): X can be no more than the counters on it, and exactly X are removed as a cost (they were never removed before).
+  const rmXm = String(ability.cost || '').match(/Remove X ([^ ]+) counters? from (?:this [a-z]+|~|[A-Z][^,:]*)/);
+  const rmXHave = rmXm ? Math.max(0, Number(card.counters?.[rmXm[1]] || 0)) : 99;
+  if (ability.hasX && !xIsSacrificed && !xIsDiscarded) bindings.X = ask('x', () => ({ ...base, kind: 'number', title: `${def.name} — choose X`, prompt: rmXm ? `Choose the value of X: you remove that many ${rmXm[1]} counters.` : 'Choose the value of X.', min: 0, max: rmXHave }));
 
   const costMoveIds = [];
   if (fromZone === 'hand' && /\bDiscard this card\b/i.test(ability.cost || '')) costMoveIds.push(card.instanceId);   // Channel: "Discard this card" is the cost
@@ -1007,7 +1010,8 @@ function runActivate(game, op, ask) {
     const discardWords = ((String(ability.cost || '').match(/Discard\s+an?\s+([A-Za-z ]+?) card\b/i) || [])[1] || '').trim().toLowerCase();   // "Discard a Spirit or Arcane card" (Slumbering Tora)
     const rows = player.deck.hand.filter(c => !discardWords || cardFitsWords(defOf(game, c), discardWords));
     if (!rows.length) throw new GameError(`You have no ${discardWords ? `${discardWords} ` : ''}card to discard.`);
-    const discardedId = ask('cost:discard', () => ({ ...base, kind: 'choose-one', private: true, title: `${def.name} — pay cost`, prompt: 'Choose a card to discard.', options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: 'Your hand', instanceId: c.instanceId, definitionId: c.definitionId })) }));
+    const randomDiscard = /Discard\s+(?:a|one)\s+card at random/i.test(String(ability.cost || ''));   // b178C: "Discard a card at random" (Pyromancy, Barbarian Bully): the game picks
+    const discardedId = randomDiscard ? rows[Math.floor(Math.random() * rows.length)].instanceId : ask('cost:discard', () => ({ ...base, kind: 'choose-one', private: true, title: `${def.name} — pay cost`, prompt: 'Choose a card to discard.', options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: 'Your hand', instanceId: c.instanceId, definitionId: c.definitionId })) }));
     costMoveIds.push(discardedId);
     // Mercurial Chemister: "the discarded card's mana value".
     const gone = rows.find(c => c.instanceId === discardedId);
@@ -1066,6 +1070,7 @@ function runActivate(game, op, ask) {
     const n = have <= least ? have : Math.max(least, Math.min(have, Number(ask('cost:remove-counters', () => ({ ...base, kind: 'number', title: `${def.name} — pay cost`, prompt: `How many ${rmSome[2]} counters do you remove?`, min: least, max: have })) ?? least)));
     costRemoveCounters.push({ counter: rmSome[2], amount: n }); bindings.costCount = n;
   }
+  if (rmXm) { const n = Math.max(0, Math.min(rmXHave, Number(bindings.X || 0))); costRemoveCounters.push({ counter: rmXm[1], amount: n }); bindings.costCount = n; }   // b178C
   // "Remove all charge counters from this artifact: It deals that much damage" (Relic Amulet): "that much" is what the cost counted.
   if (bindings.costCount != null && bindings.eventAmount == null && /\bthat (?:many|much)\b/i.test(ability.effect || '')) bindings.eventAmount = bindings.costCount;
   let manaText = adjustGeneric((ability.cost.match(/\{(?:\d+|X|[WUBRGC](?:\/[WUBRGC])?(?:\/P)?|2\/[WUBRG])\}/gi) || []).join(''), -activationReduction(game, player, ability, def));   // b174A: def = the source (Arm-Mounted Anchor's conditional equip discount)

@@ -32,6 +32,7 @@ import { gatherB168A } from './effects-b168A.js';   // b168A
 import { gatherB169A } from './effects-b169A.js';   // b169A
 import { gatherB171C } from './effects-b171C.js';   // b171C
 import { gatherB171A } from './effects-b171A.js';   // b171A
+import { gatherB178C } from './effects-b178C.js';   // b178C
 import { gatherB173A } from './effects-b173A.js';   // b173A
 import { gatherB174B } from './effects-b174B.js';   // b174B
 import { gatherB174A } from './effects-b174A.js';   // b174A
@@ -936,6 +937,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB165B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b165B: Phyrexian Obliterator
   if (gatherB167C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b167C: Show and Tell
   if (gatherB171A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b171A: Starseer Mentor, Legate Lanius
+  if (gatherB178C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b178C: Curse Artifact
   if (gatherB174B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b174B: Needle Specter, Bloodhusk Ritualist, Tragic Lesson, Mind Bomb, Temporary Truce
   if (gatherB173A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b173A: Umbilicus, Blood Clock, Malfegor, Sonic Shrieker, Goliath Hatchery
   if (gatherB175A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b175A: Wand of Denial
