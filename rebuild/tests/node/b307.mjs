@@ -5,7 +5,7 @@ seedRandom(307);
 import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
 import { parseActivatedAbilities, validateBlock } from '../../src/engine/rules.js';
 import { withOverlay } from '../../src/engine/overlay.js';
-import { compileEffectText, moveCard, definitionFor } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, moveCard, definitionFor } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { settle as flowSettle } from '../../src/game/flow.js';
 import { castText, effectRunsByItself } from '../../src/game/ops.js';
@@ -431,4 +431,43 @@ const ML = '{T}, Remove X winch counters from this artifact: You may put a creat
   activate(t2, tp, 0, [['x', 2], ['target', t2.P(1).playerId]]);
   check('Talon of Pain: 2 damage to the player and both charge counters gone', t2.P(1).life === life - 2 && !(tp.counters.charge > 0), `${life} -> ${t2.P(1).life} ${JSON.stringify(tp.counters)}`);
 }
+// ───────────────────────────────────────────── Funeral March
+section('Funeral March: when the enchanted creature leaves, ITS controller sacrifices a creature of their choice');
+const FM = 'Enchant creature\nWhen enchanted creature leaves the battlefield, its controller sacrifices a creature of their choice.';
+{
+  check('Funeral March is fully automatic', supported('Funeral March', 'Enchantment — Aura', FM));
+  const mkT = () => { const t = setup(['simic', 'simic', 'simic']); const cr = mk(t, 1, 'battlefield', SC('Victim', 'Creature — Bear', '', { p: 2, t: 2 })); const keepA = mk(t, 1, 'battlefield', SC('Keep A', 'Creature — Bear', '', { p: 2, t: 2 })); const keepB = mk(t, 1, 'battlefield', SC('Keep B', 'Creature — Bear', '', { p: 2, t: 2 }));
+    const mine = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 2, t: 2 })); const au = mk(t, 0, 'battlefield', SC('Funeral March', 'Enchantment — Aura', FM, { cmc: 3 })); au.attachedTo = cr.instanceId; return { t, cr, keepA, keepB, mine, au }; };
+  { const { t, cr, keepA, keepB, mine } = mkT();
+    moveCard(t.game, cr.instanceId, 'graveyard', { moveReason: 'destroy', onEvent: e => queueTriggers(t.game, e) });
+    const seen = settle(t, [['', d => d.playerId === t.P(1).playerId ? [keepB.instanceId] : undefined]]);
+    check('the creature\'s controller (not the Aura\'s) was asked', seen.length === 1 && seen[0].playerId === t.P(1).playerId, JSON.stringify(seen.map(d => d.playerId)));
+    check('they sacrificed the creature they chose; my creature is safe', where(t, keepB.instanceId) === 'graveyard' && where(t, keepA.instanceId) === 'battlefield' && where(t, mine.instanceId) === 'battlefield', `${where(t, keepB.instanceId)} ${where(t, keepA.instanceId)} ${where(t, mine.instanceId)}`); }
+  { // its controller has no other creature: nothing happens to anyone
+    const { t, cr, keepA, keepB, mine } = mkT();
+    moveCard(t.game, keepA.instanceId, 'graveyard', {}); moveCard(t.game, keepB.instanceId, 'graveyard', {});
+    moveCard(t.game, cr.instanceId, 'graveyard', { moveReason: 'destroy', onEvent: e => queueTriggers(t.game, e) });
+    settle(t);
+    check('no creature left to sacrifice: my creature is untouched', where(t, mine.instanceId) === 'battlefield'); }
+}
+
+// ───────────────────────────────────────────── Telim'Tor
+section("Telim'Tor: whenever it attacks, all attacking creatures with flanking get +1/+1");
+const TT = "Flanking (Whenever a creature without flanking blocks this creature, the blocking creature gets -1/-1 until end of turn.)\nWhenever Telim'Tor attacks, all attacking creatures with flanking get +1/+1 until end of turn.";
+{
+  check("Telim'Tor is fully automatic", supported("Telim'Tor", 'Legendary Creature — Human Knight', TT));
+  const t = setup();
+  const tt = mk(t, 0, 'battlefield', SC("Telim'Tor", 'Legendary Creature — Human Knight', TT, { p: 2, t: 2, kw: ['Flanking'] }));
+  const fl = mk(t, 0, 'battlefield', SC('Flanker', 'Creature — Knight', 'Flanking', { p: 1, t: 1, kw: ['Flanking'] }));
+  const plain = mk(t, 0, 'battlefield', SC('Plain Attacker', 'Creature — Bear', '', { p: 1, t: 1 }));
+  const idle = mk(t, 0, 'battlefield', SC('Idle Flanker', 'Creature — Knight', 'Flanking', { p: 1, t: 1, kw: ['Flanking'] }));
+  t.game.combatState = { attackers: [tt, fl, plain].map(c => ({ instanceId: c.instanceId, defenderId: t.P(1).playerId })), blocks: {} };
+  const r = comp('All attacking creatures with flanking get +1/+1 until end of turn.', "Telim'Tor");
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: tt.instanceId });
+  check('attacking Telim\'Tor (flanking) gets +1/+1', power(t, tt) === 3, String(power(t, tt)));
+  check('another attacking flanker gets +1/+1', power(t, fl) === 2, String(power(t, fl)));
+  check('an attacker without flanking does not', power(t, plain) === 1, String(power(t, plain)));
+  check('a flanker that is not attacking does not', power(t, idle) === 1, String(power(t, idle)));
+}
+
 done();

@@ -87,6 +87,22 @@ export function wholeB178C(text, compileFn, sourceName = 'This card') {
     return done(r.effects, [{ ...r.requirements[0], label: 'a creature card with mana value X, to put onto the battlefield' }]);
   }
 
+  // ---- Funeral March: "its controller sacrifices a creature of their choice" (the leaving creature's controller: eventController) ----
+  if (/^its controller sacrifices a creature of their choice$/i.test(s)) {
+    const r = c('That player sacrifices a creature of their choice.');
+    const e = r?.effects?.[0], q = r?.requirements?.[0];
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'sacrifice-many' || e.playerBind !== 'eventPlayer' || e.filter !== 'creature' || e.amount !== 1 || r.requirements.length !== 1 || q.kind !== 'card-selection' || q.playerBind !== 'eventPlayer') return null;
+    return done([{ ...e, playerBind: 'eventController' }], [{ ...q, playerBind: 'eventController' }]);
+  }
+
+  // ---- Telim'Tor: "all attacking creatures with flanking get +1/+1 until end of turn" (the attacking-creatures-with-<keyword> reading, keyword flanking) ----
+  if ((m = s.match(/^all attacking creatures with flanking get \+(\d+)\/\+(\d+) until end of turn$/i))) {
+    const r = c(`Attacking creatures with flying get +${m[1]}/+${m[2]} until end of turn.`);
+    const e = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || r.requirements.length || e.kind !== 'pump-each' || e.scope !== 'all' || e.filter !== 'b120B:creatures~kw:flying~att') return null;
+    return done([{ ...e, filter: 'b120B:creatures~kw:flanking~att' }]);
+  }
+
   // ---- Crag Saurian ----
   if (new RegExp(`^that source's controller gains control of ${SELF}$`, 'i').test(s)) return done([{ kind: 'b178C-take-control' }]);
 
