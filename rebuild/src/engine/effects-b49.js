@@ -619,7 +619,7 @@ export function applyB49(game, controllerId, effect, bindings, notes) {
     case 'grant-text':
     case 'grant-text-each': {
       const cards = effect.kind === 'grant-text' ? [locateCardInGame(game, H.resolveBoundId(effect, bindings))].filter(h => h?.zone === 'battlefield').map(h => h.card)
-        : (controller.deck.battlefield || []).filter(c => cardFitsWords(definitionFor(game, c), effect.filter));
+        : (controller.deck.battlefield || []).filter(c => cardFitsWords(definitionFor(game, c), effect.filter) && !(effect.exceptSource && c.instanceId === bindings.sourceId));   // b159C: "other creatures you control gain …" (Furystoke Giant)
       if (!cards.length) { notes.push('It is no longer on the battlefield.'); return true; }
       for (const card of cards) {
         card.temporaryGrants = [...(card.temporaryGrants || []), ...effect.texts.map(text => ({ text, until: effect.until, turn: game.turnNumber }))];

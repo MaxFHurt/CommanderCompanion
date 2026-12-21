@@ -289,4 +289,18 @@ section('Chromium, the Mutable: becomes a 1/1 Human with hexproof, loses all abi
   check('it cannot be blocked this turn', (c.temporaryEffects || []).some(e => e.kind === 'combat-restriction' && e.restriction === 'cant-be-blocked'), JSON.stringify(c.temporaryEffects));
 }
 
+section('Furystoke Giant: OTHER creatures you control gain a tap ability until end of turn');
+{
+  const GR = 'Other creatures you control gain "{T}: This creature deals 2 damage to any target" until end of turn.';
+  const r = comp(GR, 'Furystoke Giant');
+  check('compiles to the grant with the source left out', r.supported && r.effects.length === 1 && r.effects[0].kind === 'grant-text-each' && r.effects[0].exceptSource, JSON.stringify(r));
+  check('plain "Creatures you control gain" (the source included) is unchanged', !comp('Creatures you control gain "{T}: This creature deals 2 damage to any target" until end of turn.').effects[0].exceptSource);
+  const t = base();
+  const giant = mk(t, 0, 'battlefield', SC('Furystoke Giant', 'Creature — Giant Warrior', '', { p: 4, t: 4 })), a = mk(t, 0, 'battlefield', SC('Elf', 'Creature — Elf', '', { p: 1, t: 1 }));
+  const rock = mk(t, 0, 'battlefield', SC('Rock', 'Artifact')), foe = mk(t, 1, 'battlefield', SC('Foe', 'Creature — Bear', '', { p: 2, t: 2 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: giant.instanceId });
+  const has = c => (c.grantedText || []).some(x => /deals 2 damage/.test(x)) && (definitionFor(t.game, c).oracleText || '').includes('{T}: This creature deals 2 damage to any target');
+  check('my other creature has the ability; the Giant, the artifact and the opponent\'s creature do not', has(a) && !has(giant) && !has(rock) && !has(foe), JSON.stringify([has(a), has(giant), has(rock), has(foe)]));
+}
+
 done();

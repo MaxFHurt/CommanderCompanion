@@ -49,6 +49,12 @@ export function wholeB159C(text, compileFn, sourceName = 'This card') {
   // ---- Knight Rampager: "it deals 4 damage to target opponent chosen at random" is a random pick, not a target the player chooses ----
   if ((m = s.match(/^(?:it|this creature|this permanent|selfname|([^.,]+?)) deals (\d+) damage to target opponent chosen at random\.?$/i)) && (!m[1] || isSelf(m[1], sourceName)))
     return done([{ kind: 'b159C-random-opponent-damage', amount: Number(m[2]), sourceName }]);
+  // ---- Furystoke Giant: "Other creatures you control gain "{T}: This creature deals 2 damage to any target" until end of turn." (the creatures-you-control reading without the source) ----
+  if ((m = s.match(/^other creatures you control (gain "[^"]+"(?: and "[^"]+")*) until end of turn\.?$/i))) {
+    const r = compileFn(`Creatures you control ${m[1]} until end of turn.`, { sourceName });
+    if (!ok(r) || r.requirements.length || r.effects.length !== 1 || r.effects[0].kind !== 'grant-text-each' || r.effects[0].filter !== 'creature') return null;
+    return done([{ ...r.effects[0], exceptSource: true }]);
+  }
   // ---- Chromium, the Mutable: "Until end of turn, Chromium becomes a Human with base power and toughness 1/1, loses all abilities, and gains hexproof. It can't be blocked this turn." (the b143B reading, with the card named) ----
   if ((m = s.match(/^until end of turn, ([^.,]+?) becomes (an? [^.]+?)\. it can'?t be blocked this turn\.?$/i)) && isSelf(m[1], sourceName) && !/^this (?:creature|permanent)$/i.test(m[1])) {
     const a = compileFn(`Until end of turn, this creature becomes ${m[2]}.`, { sourceName }), b = compileFn("This creature can't be blocked this turn.", { sourceName });
