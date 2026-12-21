@@ -121,6 +121,9 @@ export function castTriggers(game, player, card, def) {
   if (/(?:^|\n)\s*Storm\b/i.test(text) || stormNext) out.push({ special: 'storm', label: 'Storm', text: 'Storm — copy this spell for each spell cast before it this turn.' });
   if ((game?.stack || []).some(x => x?.kind === 'spell' && x.card === card && x.grantedCopyB157A)) out.push({ special: 'storm', stormCount: 1, label: 'Copy', text: 'Copy this spell. You may choose new targets for the copy.' });   // b157A: one copy, same machinery as storm
   if (/(?:^|\n)\s*Gravestorm\b/i.test(text)) out.push({ special: 'storm', gravestorm: true, label: 'Gravestorm', text: 'Gravestorm — copy this spell for each permanent put into a graveyard this turn.' });   // b157C
+  // b158A: Ancestral Communion "When you cast this spell while you control your commander, copy this spell. You may choose a new target for the copy." (one copy, same machinery as storm)
+  if (/(?:^|\n)\s*When you cast this spell while you control your commander, copy this spell\./i.test(text) && (player?.deck?.battlefield || []).some(c => !c.token && (player.commanders || []).some(k => k.cardId === c.definitionId)))
+    out.push({ special: 'storm', stormCount: 1, label: 'Copy', text: 'Copy this spell. You may choose a new target for the copy.' });
   // "When you cast this spell, draw four cards." (Kozilek, Ulamog, Emrakul …): an ordinary trigger of the spell.
   for (const m of text.matchAll(/(?:^|\n)\s*When you cast this spell, (?!discover)([^\n]+)/gi)) out.push({ special: null, label: 'Cast trigger', text: `When you cast this spell, ${m[1].trim()}`, effect: m[1].trim() });
   return out;

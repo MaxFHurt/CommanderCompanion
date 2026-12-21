@@ -1,0 +1,162 @@
+// Phase 15 batch 48 (agent A): Howl of the Horde, Night Nurse, Gideon Champion of Justice, Garruk Veiled Butcher, Archmage's Newt,
+// Meticulous Excavation, Ancestral Communion (effects-b158A.js).   node tests/node/b245.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(245);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
+import { queueTriggers } from '../../src/engine/triggers.js';
+import { castModes } from '../../src/game/casting.js';
+import { castTriggers } from '../../src/engine/keyword-triggers.js';
+import { withOverlay } from '../../src/engine/overlay.js';
+import { effectivePower, effectiveToughness, cardHasKeyword } from '../../src/engine/combat.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.mc || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b245-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const G = t => t.game;
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const ev = t => e => queueTriggers(G(t), e);
+const run = (t, text, bindings = {}, name = 'Test Card', who = 0) => { const r = comp(text, name); applyEffects(G(t), t.P(who).playerId, r.effects, { sourceId: null, onEvent: ev(t), ...bindings }); return r; };
+const pend = t => (G(t).pendingTriggers || []).filter(x => x.compiled?.effects?.length);
+const hand = (t, i = 0) => t.P(i).deck.hand.length;
+const inZone = (t, i, zone, c) => (t.P(i).deck[zone] || []).some(x => x.instanceId === c.instanceId);
+
+section('Howl of the Horde: copy the next instant or sorcery; raid adds a second copy');
+const HOWL = 'When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy. Raid — If you attacked this turn, when you next cast an instant or sorcery spell this turn, copy that spell an additional time. You may choose new targets for the copy.';
+{
+  const r = comp(HOWL, 'Howl of the Horde');
+  check('supported', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  for (const attacked of [false, true]) {
+    const t = base();
+    if (attacked) queueTriggers(G(t), { type: 'attacks', sourceId: 'a1', controllerId: t.P(0).playerId, defenderId: t.P(1).playerId });
+    run(t, HOWL, {}, 'Howl of the Horde');
+    check(`${attacked ? 'attacked' : 'did not attack'}: ${attacked ? 'two' : 'one'} delayed copy`, (G(t).delayedTriggers || []).length === (attacked ? 2 : 1), String((G(t).delayedTriggers || []).length));
+    queueTriggers(G(t), { type: 'spell-cast', sourceId: 'c1', controllerId: t.P(1).playerId, typeLine: 'Instant', definitionId: 'x' });
+    check('an opponent\'s spell: nothing yet', pend(t).length === 0 && (G(t).delayedTriggers || []).length === (attacked ? 2 : 1));
+    queueTriggers(G(t), { type: 'spell-cast', sourceId: 'c2', controllerId: t.P(0).playerId, typeLine: 'Creature — Bear', definitionId: 'x' });
+    check('my creature spell: nothing yet', pend(t).length === 0);
+    queueTriggers(G(t), { type: 'spell-cast', sourceId: 'c3', controllerId: t.P(0).playerId, typeLine: 'Sorcery', definitionId: 'x' });
+    check(`my sorcery: ${attacked ? 'two copy triggers' : 'one copy trigger'}`, pend(t).length === (attacked ? 2 : 1), String(pend(t).length));
+    queueTriggers(G(t), { type: 'spell-cast', sourceId: 'c4', controllerId: t.P(0).playerId, typeLine: 'Instant', definitionId: 'x' });
+    check('only the NEXT spell: a later instant adds none', pend(t).length === (attacked ? 2 : 1), String(pend(t).length));
+  }
+}
+
+section('Night Nurse: a permanent card put into your graveyard from anywhere this turn');
+{
+  const TXT = 'Choose target permanent card in your graveyard that was put there from anywhere this turn. Return it to your hand.';
+  const r = comp(TXT, 'Night Nurse, Healer of Heroes');
+  check('supported, one graveyard question', r.supported && r.requirements.length === 1 && r.requirements[0].anyArrival === true, JSON.stringify(r.requirements));
+  const t = base();
+  const fresh = mk(t, 0, 'battlefield', SC('Fresh Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const old = mk(t, 0, 'graveyard', SC('Old Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  moveCard(G(t), fresh.instanceId, 'graveyard', { onEvent: ev(t), moveReason: 'destroy' });
+  const q = r.requirements[0], seen = [];
+  // the question's options: gather through the engine's own gatherer is exercised by the game tests; here check the filter rows
+  const arrived = G(t).b114Tally?.toGraveyard || [];
+  check('the tally knows the fresh card and not the old one', arrived.some(x => x.id === fresh.instanceId) && !arrived.some(x => x.id === old.instanceId));
+  run(t, TXT, { b158Agy: [fresh.instanceId] }, 'Night Nurse, Healer of Heroes');
+  check('the chosen card returns to hand', inZone(t, 0, 'hand', fresh) && !inZone(t, 0, 'graveyard', fresh) && inZone(t, 0, 'graveyard', old));
+}
+
+section('Gideon, Champion of Justice (0): a creature with P/T = loyalty, indestructible, damage prevented');
+{
+  const TXT = "Until end of turn, Gideon becomes a Human Soldier creature with power and toughness each equal to the number of loyalty counters on him and gains indestructible. He's still a planeswalker. Prevent all damage that would be dealt to him this turn.";
+  const r = comp(TXT, 'Gideon, Champion of Justice');
+  check('supported', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  const t = base(); const g = mk(t, 0, 'battlefield', SC('Gideon, Champion of Justice', 'Legendary Planeswalker — Gideon', ''));
+  g.counters = { loyalty: 4 };
+  applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: g.instanceId, onEvent: ev(t) });
+  const d = withOverlay(g, G(t).cardDefinitions[g.definitionId]);
+  check('power and toughness are the loyalty (4/4)', effectivePower(g, d, G(t)) === 4 && effectiveToughness(g, d, G(t)) === 4, `${effectivePower(g, d, G(t))}/${effectiveToughness(g, d, G(t))}`);
+  check('indestructible', cardHasKeyword(g, d, 'indestructible', G(t)) || (g.temporaryEffects || []).some(e => e.keyword === 'indestructible') || /indestructible/i.test(JSON.stringify(g)), JSON.stringify(g.temporaryEffects || g.grantedKeywords));
+  check('a creature (and still a planeswalker)', (g.temporaryEffects || []).some(e => e.kind === 'animate' && (e.addTypes || []).includes('Creature')) && /Planeswalker/.test(d.typeLine) && /Creature/.test(d.typeLine), d.typeLine);
+  check('has no duration beyond the turn (expires at cleanup)', (g.temporaryEffects || []).some(e => e.kind === 'animate' && e.expires === 'cleanup'));
+  const t2 = base(); const g2 = mk(t2, 0, 'battlefield', SC('Gideon, Champion of Justice', 'Legendary Planeswalker — Gideon', '')); g2.counters = { loyalty: 7 };
+  applyEffects(G(t2), t2.P(0).playerId, r.effects, { sourceId: g2.instanceId, onEvent: ev(t2) });
+  check('with 7 loyalty: 7/7', effectivePower(g2, withOverlay(g2, G(t2).cardDefinitions[g2.definitionId]), G(t2)) === 7);
+}
+
+section('Garruk, Veiled Butcher (-3): draw for each opponent who did not discard two nonland cards');
+{
+  const TXT = "Each opponent discards two cards. For each opponent who didn't discard two nonland cards this way, you draw a card.";
+  const r = comp(TXT, 'Garruk, Veiled Butcher');
+  check('supported', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  const cases = [
+    ['two nonland cards: no draw', [['Instant'], ['Creature — Bear']], 0],
+    ['a land and a nonland: draw', [['Land'], ['Instant']], 1],
+    ['two lands: draw', [['Land'], ['Land']], 1],
+    ['only one card in hand (nonland): draw', [['Instant']], 1],
+    ['an empty hand: draw', [], 1],
+  ];
+  for (const [label, cards, want] of cases) {
+    const t = base(); const h = cards.map(([tl], i) => mk(t, 1, 'hand', SC(`C${i}`, tl)));
+    const draws = t.P(0).deck.hand.length; const lib0 = t.P(0).deck.remainingLibrary.length;
+    applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: null, onEvent: ev(t), discardCards0: { [t.P(1).playerId]: h.map(c => c.instanceId) } });
+    check(`${label}`, hand(t, 0) === draws + want && t.P(1).deck.hand.length === 0, `drew ${hand(t, 0) - draws}, opp hand ${t.P(1).deck.hand.length}`);
+  }
+}
+
+section("Archmage's Newt: flashback for the card's mana cost, {0} when saddled");
+{
+  const TXT = 'target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost. That card gains flashback {0} until end of turn instead if this creature is saddled.';
+  const r = comp(TXT, "Archmage's Newt");
+  check('supported, one graveyard question', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'graveyard-target', JSON.stringify(r.requirements));
+  for (const saddled of [false, true]) {
+    const t = base(); const newt = mk(t, 0, 'battlefield', SC("Archmage's Newt", 'Creature — Salamander Mount', '', { p: 1, t: 1 }));
+    if (saddled) newt.saddledTurn = G(t).turnNumber;
+    const bolt = mk(t, 0, 'graveyard', SC('Test Bolt', 'Instant', 'Test Bolt deals 3 damage to any target.', { mc: '{R}' }));
+    check('before: no flashback', !castModes(G(t), t.P(0), bolt, G(t).cardDefinitions[bolt.definitionId]).some(m => m.id === 'flashback'));
+    applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: newt.instanceId, grave0: bolt.instanceId, onEvent: ev(t) });
+    const fm = castModes(G(t), t.P(0), bolt, G(t).cardDefinitions[bolt.definitionId]).find(m => m.id === 'flashback');
+    check(saddled ? 'saddled: flashback {0}' : 'not saddled: flashback for its mana cost {R}', !!fm && fm.cost === (saddled ? '{0}' : '{R}'), JSON.stringify(fm));
+  }
+  const t = base(); const newt = mk(t, 0, 'battlefield', SC("Archmage's Newt", 'Creature — Salamander Mount', '', { p: 1, t: 1 })); newt.saddledTurn = G(t).turnNumber - 1;
+  const bolt = mk(t, 0, 'graveyard', SC('Test Bolt', 'Instant', '', { mc: '{R}' }));
+  applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: newt.instanceId, grave0: bolt.instanceId, onEvent: ev(t) });
+  check('saddled on an earlier turn does not count', castModes(G(t), t.P(0), bolt, G(t).cardDefinitions[bolt.definitionId]).find(m => m.id === 'flashback')?.cost === '{R}');
+}
+
+section('Meticulous Excavation: if it has unearth, exile it, then return that card to hand');
+{
+  const TXT = "Return target permanent you control to its owner's hand. If it has unearth, instead exile it, then return that card to its owner's hand.";
+  const r = comp(TXT, 'Meticulous Excavation');
+  check('supported, one target', r.supported && r.requirements.length === 1, JSON.stringify(r.unsupported));
+  for (const unearth of [false, true]) {
+    const t = base();
+    const c = mk(t, 0, 'battlefield', SC(unearth ? 'Unearther' : 'Plain Bear', 'Creature — Bear', unearth ? 'Unearth {1}{B}' : '', { p: 2, t: 2 }));
+    const seen = []; const rec = e => { seen.push(`${e.type}:${e.from || ''}>${e.to || ''}`); ev(t)(e); };
+    applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: null, onEvent: rec, [r.requirements[0].bind]: c.instanceId });
+    check(`${unearth ? 'unearth' : 'plain'}: ends in hand`, inZone(t, 0, 'hand', c) && !inZone(t, 0, 'battlefield', c), JSON.stringify(seen));
+    check(unearth ? 'it went through exile' : 'it did not go through exile', seen.some(s => /exile/.test(s)) === unearth, JSON.stringify(seen));
+  }
+}
+
+section('Ancestral Communion: copy the spell when cast while you control your commander');
+{
+  const t = base(); const p = t.P(0);
+  const text = 'When you cast this spell while you control your commander, copy this spell. You may choose a new target for the copy.\nReturn target permanent card from your graveyard to your hand.';
+  const spell = mk(t, 0, 'hand', SC('Ancestral Communion', 'Sorcery', text));
+  const def = G(t).cardDefinitions[spell.definitionId];
+  const none = castTriggers(G(t), p, spell, def);
+  check('no commander on the battlefield: no copy', !none.some(x => x.special === 'storm'));
+  const cmd = mk(t, 0, 'battlefield', SC('Cmdr', 'Legendary Creature — Bear', '', { p: 2, t: 2 }));
+  p.commanders = [{ cardId: cmd.definitionId, castCount: 0 }];
+  const withC = castTriggers(G(t), p, spell, def);
+  check('commander on the battlefield: one copy', withC.filter(x => x.special === 'storm' && x.stormCount === 1).length === 1, JSON.stringify(withC));
+  const r = comp('copy this spell. You may choose a new target for the copy.', 'Ancestral Communion');
+  check('the trigger wording reads (so the card is automatic)', r.supported && r.effects[0].kind === 'b158A-copy-this-spell');
+}
+
+done();

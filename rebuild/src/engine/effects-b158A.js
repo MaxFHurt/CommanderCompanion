@@ -1,0 +1,124 @@
+// Phase 15 batch 48 (agent A): by-hand cards from the popularity list. All code here; shared files have only hook lines.
+//  - Howl of the Horde: "When you next cast an instant or sorcery spell this turn, copy that spell. … Raid — If you attacked this turn, when you next cast … copy that spell an additional time."
+//    (the older delayed copy, plus a second one behind the raid condition)
+//  - Night Nurse: "Choose target permanent card in your graveyard that was put there from anywhere this turn. Return it to your hand." (b152A graveyard pick, any arrival)
+//  - Gideon, Champion of Justice (0): becomes a Human Soldier creature, P/T = loyalty counters (counted as it resolves), indestructible, damage to him prevented
+//  - Garruk, Veiled Butcher (-3): "Each opponent discards two cards. For each opponent who didn't discard two nonland cards this way, you draw a card."
+//  - Archmage's Newt: flashback granted to an instant/sorcery card in your graveyard, {0} instead if the Newt is saddled
+//  - Meticulous Excavation: "Return target permanent you control to its owner's hand. If it has unearth, instead exile it, then return that card to its owner's hand."
+//  - Ancestral Communion: "When you cast this spell …, copy this spell. You may choose a new target for the copy."
+import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+
+const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
+const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
+const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
+const isSelf = (n, sourceName) => {
+  const a = String(n || '').toLowerCase(), b = String(sourceName || '').toLowerCase();
+  return !!a && (a === b || (b.includes(',') && a === b.split(',')[0].trim()) || /^(?:this (?:planeswalker|permanent|card)|test card|selfname)$/.test(a));
+};
+
+/** Whole-text reader: returns a compiled result or null. */
+export function wholeB158A(text, compileFn, sourceName = 'This card') {
+  const s = norm(text);
+  let m;
+  if (!compileFn || !s) return null;
+
+  // --- Howl of the Horde
+  if (/^when you next cast an instant or sorcery spell this turn, copy that spell\. you may choose new targets for the copy\. raid [—-] if you attacked this turn, when you next cast an instant or sorcery spell this turn, copy that spell an additional time\. you may choose new targets for the copy\.?$/i.test(s)) {
+    const a = compileFn('When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.', { sourceName });
+    const c = compileFn('If you attacked this turn, draw a card.', { sourceName });
+    const d = a?.effects?.[0];
+    if (!ok(a) || a.effects.length !== 1 || d.kind !== 'delay' || !ok(c) || c.effects[0]?.kind !== 'condition' || c.effects[0].skip !== 1) return null;
+    return done([d, { ...c.effects[0] }, structuredClone(d)]);
+  }
+
+  // --- Night Nurse
+  if (/^choose target permanent card in your graveyard that was put there from anywhere this turn\. return it to your hand\.?$/i.test(s)) {
+    return done([{ kind: 'b152A-return-chosen', bind: 'b158Agy', to: 'hand', tapped: false }], [{ kind: 'b101-gy-cards', b152A: true, bind: 'b158Agy', max: 1, mine: true, fromBfTurn: true, anyArrival: true, required: true, types: 'permanent', label: 'a permanent card put into your graveyard this turn' }]);
+  }
+
+  // --- Gideon, Champion of Justice (0)
+  if ((m = s.match(/^until end of turn, (.+?) becomes a human soldier creature with power and toughness each equal to the number of loyalty counters on (?:him|her|it) and gains indestructible\. (?:he|she|it)'?s still a planeswalker\. prevent all damage that would be dealt to (?:him|her|it) this turn\.?$/i)) && isSelf(m[1], sourceName)) {
+    return done([
+      { kind: 'set-x', amount: { kind: 'b101-source-counters', counter: 'loyalty' } },
+      { kind: 'animate', bind: 'sourceId', power: 'X', toughness: 'X', addTypes: ['Creature'], subtypes: ['Human', 'Soldier'], keywords: [], colors: null, expires: 'cleanup' },
+      { kind: 'grant-keyword', bind: 'sourceId', keyword: 'indestructible', enabled: true, expires: 'cleanup' },
+      { kind: 'prevent-damage', bind: 'sourceId', amount: 999, expires: 'cleanup' },
+    ]);
+  }
+
+  // --- Garruk, Veiled Butcher (-3)
+  if (/^each opponent discards two cards\. for each opponent who didn'?t discard two nonland cards this way, you draw a card\.?$/i.test(s)) {
+    const a = compileFn('Each opponent discards two cards.', { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'discard' || a.effects[0].scope !== 'each-opponent' || Number(a.effects[0].amount) !== 2) return null;
+    return done([a.effects[0], { kind: 'b158A-opps-short-draw' }], a.requirements);
+  }
+
+  // --- Archmage's Newt
+  if (/^target instant or sorcery card in your graveyard gains flashback until end of turn\. the flashback cost is equal to its mana cost\. that card gains flashback \{0\} until end of turn instead if (?:this creature|it) is saddled\.?$/i.test(s)) {
+    return done([{ kind: 'b158A-flashback', bind: 'grave0', freeIfSaddled: true }], [{ kind: 'graveyard-target', bind: 'grave0', scope: 'target instant or sorcery card in your graveyard', label: 'instant or sorcery card in your graveyard', optional: false }]);
+  }
+
+  // --- Meticulous Excavation
+  if (/^return target permanent you control to its owner'?s hand\. if it has unearth, instead exile it, then return that card to its owner'?s hand\.?(?: activate only during your turn\.?)?$/i.test(s)) {
+    const a = compileFn("Return target permanent you control to its owner's hand.", { sourceName });
+    const e = a?.effects?.[0];
+    if (!ok(a) || a.effects.length !== 1 || e.kind !== 'bounce' || a.requirements.length !== 1 || a.requirements[0].kind !== 'target' || a.requirements[0].bind !== e.bind) return null;
+    return done([{ kind: 'b158A-bounce-unearth', bind: e.bind }], a.requirements);
+  }
+
+  // --- Ancestral Communion: the cast trigger's copy (the spell is still on the stack)
+  if (/^copy this spell\. you may choose a new target for the copy\.?$/i.test(s)) return done([{ kind: 'b158A-copy-this-spell' }]);
+
+  return null;
+}
+
+/** Effects. Returns true when handled. */
+export function applyB158A(game, controllerId, effect, bindings, notes, emit, applyFx) {
+  const k = effect.kind;
+  if (typeof k !== 'string' || !k.startsWith('b158A-')) return false;
+  const nameOf = c => definitionFor(game, c)?.name || 'A card';
+  if (k === 'b158A-opps-short-draw') {
+    // one card for each opponent that did not discard two nonland cards (from the cards just discarded)
+    const ids = new Set([].concat(bindings.discardedCards || []));
+    let n = 0;
+    for (const p of game.players || []) {
+      if (p.eliminated || p.playerId === controllerId) continue;
+      const nonland = (p.deck.graveyard || []).filter(c => ids.has(c.instanceId) && !/\bLand\b/.test(String(definitionFor(game, c)?.typeLine || '').split('\u2014')[0])).length;
+      if (nonland < 2) n++;
+    }
+    if (!n) { notes.push('Every opponent discarded two nonland cards.'); return true; }
+    applyFx([{ kind: 'draw', scope: 'you', amount: n }]);
+    return true;
+  }
+  if (k === 'b158A-flashback') {
+    const hit = locateCardInGame(game, bindings[effect.bind]);
+    if (!hit || hit.zone !== 'graveyard') { notes.push('That card is no longer in the graveyard.'); return true; }
+    const src = locateCardInGame(game, bindings.sourceId)?.card;
+    const free = !!effect.freeIfSaddled && !!src && src.saddledTurn === game.turnNumber;
+    hit.card.grantedFlashback = { turn: game.turnNumber, playerId: controllerId, ...(free ? { cost: '{0}' } : {}) };
+    notes.push(`${nameOf(hit.card)} gains flashback${free ? ' {0}' : ''} until end of turn.`);
+    return true;
+  }
+  if (k === 'b158A-bounce-unearth') {
+    const hit = locateCardInGame(game, bindings[effect.bind]);
+    if (!hit || hit.zone !== 'battlefield') { notes.push('It is no longer on the battlefield.'); return true; }
+    const d = definitionFor(game, hit.card);
+    if (/\bunearth\b/i.test(`${d?.oracleText || ''} ${(d?.keywords || []).join(' ')}`)) {
+      const id = hit.card.instanceId, nm = nameOf(hit.card);
+      moveCard(game, id, 'exile', { onEvent: emit });
+      const again = locateCardInGame(game, id);
+      if (again && again.zone === 'exile') moveCard(game, id, 'hand', { onEvent: emit });
+      notes.push(`${nm} is exiled, then returned to its owner's hand.`);
+      return true;
+    }
+    applyFx([{ kind: 'bounce', bind: effect.bind }]);
+    return true;
+  }
+  if (k === 'b158A-copy-this-spell') {
+    if (bindings.eventStackId) applyFx([{ kind: 'copy-stack', bind: 'eventStackId', soft: true, retarget: true }]);
+    else applyFx([{ kind: 'copy-self', retarget: true }]);
+    return true;
+  }
+  return false;
+}

@@ -338,7 +338,7 @@ export function castModes(game, player, card, def, base = null) {
   if (zone === 'graveyard' && Number(player.speed || 0) >= 4 && card.ownerId === player.playerId && /(?:^|\n)\s*Max speed\s*[—-]\s*You may cast this card from your graveyard\.?\s*(?:\n|$)/i.test(strip(text)) && !isLand(def) && def?.manaCost) modes.push({ id: 'normal', cost: def.manaCost });
   if (zone === 'graveyard') {
     // Snapcaster Mage: flashback until end of turn, for its mana cost.
-    if (card.grantedFlashback?.turn === game.turnNumber && card.grantedFlashback.playerId === player.playerId && def?.manaCost && !keywordCost(text, 'Flashback')) modes.push({ id: 'flashback', cost: def.manaCost, exileAfter: true });
+    if (card.grantedFlashback?.turn === game.turnNumber && card.grantedFlashback.playerId === player.playerId && def?.manaCost && !keywordCost(text, 'Flashback')) modes.push({ id: 'flashback', cost: card.grantedFlashback.cost || def.manaCost, exileAfter: true });   // b158A: Archmage's Newt, flashback {0} when saddled
     const fb = keywordCost(text, 'Flashback');
     if (fb) modes.push({ id: 'flashback', cost: fb, exileAfter: true });
     const hz = keywordCost(text, 'Harmonize');   // build 112: cast from the graveyard; a tapped creature's power pays part (ops.js)

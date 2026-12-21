@@ -114,10 +114,10 @@ export function gatherB152A(game, ctx, req, bindings, ask, key, title, base, uti
   if (!req.b152A) return false;
   const { player } = ctx;
   const last = req.fromBfTurn ? lastArrivals(game) : null;
-  const rows = (player.deck.graveyard || []).filter(c => typeFits(definitionFor(game, c)?.typeLine, req.types || 'permanent') && (!last || last.get(c.instanceId)?.from === 'battlefield'));
+  const rows = (player.deck.graveyard || []).filter(c => typeFits(definitionFor(game, c)?.typeLine, req.types || 'permanent') && (!last || (req.anyArrival ? last.has(c.instanceId) : last.get(c.instanceId)?.from === 'battlefield')));   // b158A: Night Nurse "put there from anywhere this turn"
   const max = req.maxExpr ? Math.max(0, Number(resolveAmount(game, player.playerId, req.maxExpr, { ...bindings, sourceId: bindings.sourceId || ctx.source?.instanceId || null })) || 0) : Number(req.max || 0);
   if (!rows.length || max < 1) { bindings[req.bind] = []; return true; }
-  bindings[req.bind] = ask(key, () => ({ ...base, kind: 'choose-many', title, prompt: `Choose up to ${max} card${max === 1 ? '' : 's'}.`, min: 0, max: Math.min(max, rows.length), options: rows.map(card => util.cardOption(game, card, player, 'Your graveyard')) }));
+  bindings[req.bind] = ask(key, () => ({ ...base, kind: 'choose-many', title, prompt: `Choose up to ${max} card${max === 1 ? '' : 's'}.`, min: req.required ? Math.min(1, rows.length) : 0, max: Math.min(max, rows.length), options: rows.map(card => util.cardOption(game, card, player, 'Your graveyard')) }));
   return true;
 }
 
