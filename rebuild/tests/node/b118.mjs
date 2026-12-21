@@ -721,6 +721,11 @@ section('batch 38 review: names after "named" keep their letters');
   { const t = base(); const ang = bear(t, 0, 'Angy', 'Creature — Angel'), elf = bear(t, 0, 'Elfo', 'Creature — Elf');
     const r = comp('Exile target non-Angel creature you control, then return that card to the battlefield under your control.'); const ids = r.supported ? candidatesFor(t.game, r.requirements[0], t.P(0), null).map(o => o.id) : [];
     check('Restoration Angel: "target non-Angel creature you control" offers my non-Angels', ids.includes(elf.instanceId) && !ids.includes(ang.instanceId), JSON.stringify(ids)); }
+  { const t = base(); const a = bear(t, 0, 'Att'), b = bear(t, 1, 'Blk'), n = bear(t, 1, 'Idle');
+    t.game.combatState = { attackers: [{ instanceId: a.instanceId, playerId: t.P(0).playerId, defenderId: t.P(1).playerId }], blocks: { [a.instanceId]: { assignments: [{ blockerId: b.instanceId, attackerId: a.instanceId }] } } };
+    applyEffects(t.game, t.P(0).playerId, comp('This creature deals 1 damage to each attacking or blocking creature.').effects, { sourceId: null });
+    const hit = c => t.game.players.flatMap(p => p.deck.battlefield).find(x => x.instanceId === c.instanceId)?.damageMarked || 0;
+    check('"each attacking or blocking creature" hits the attacker and the blocker, not an idle creature', hit(a) === 1 && hit(b) === 1 && hit(n) === 0, `${hit(a)}/${hit(b)}/${hit(n)}`); }
   { const r = comp('Draw a card, then you may put a land card from your hand onto the battlefield tapped.'); check('H.E.R.B.I.E.: the land put may be the card just drawn (plusDraw 1)', r.supported && r.requirements.find(q => q.kind === 'hand-card')?.plusDraw === 1); }
   { const r = comp('You may put a land card from your hand onto the battlefield.'); check('a put with no draw before it gets no plusDraw', !r.requirements.find(q => q.kind === 'hand-card')?.plusDraw); }
   check('Maelstrom Pulse is still read', comp('Destroy target nonland permanent and all other permanents with the same name as that permanent.').supported);

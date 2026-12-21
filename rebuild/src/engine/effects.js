@@ -477,6 +477,9 @@ export function cardMatchesFilter(game, card, filter) {
   if (typeof filter === 'string' && filter.startsWith('b120B:')) return cardFitsDescB120B(game, card, filter);   // b120B: descriptor filter
   if (!filter || filter === 'card')
     return true;
+  // batch 62 review: "creature|attacking or creature|blocking" ("each attacking or blocking creature") is either whole filter; the
+  // split below only handled " or " in the base type, so attackers were missed.
+  if (/^[^|]+\|[^|]+ or [^|]+\|/.test(String(filter)) && String(filter).split(' or ').every(x => x.includes('|'))) return String(filter).split(' or ').some(x => cardMatchesFilter(game, card, x.trim()));
   // "creature or planeswalker": any one of the types.
   if (/ or /.test(String(filter).split('|')[0])) {
     const [base, ...conds] = String(filter).split('|');
