@@ -9,6 +9,7 @@ import { rewriteTriggerEffectB139C, b139cTriggerMatch, WORDING_B139C, PROBE_EVEN
 import { dueB133C } from './effects-b133C.js';   // b133C
 import { dueB153C } from './effects-b153C.js';   // b153C
 import { dueB154C } from './effects-b154C.js';   // b154C
+import { dueB158A } from './effects-b158A.js';   // b158A
 import { b127cTriggerMatch, noteB127C, WORDING_B127C, PROBE_EVENTS_FAST_B127C, PROBE_VARIANTS_B127C } from './effects-b127C.js';   // b127C
 import { b126cTriggerMatch, noteB126C, WORDING_B126C, PROBE_EVENTS_FAST_B126C, PROBE_VARIANTS_B126C } from './effects-b126C.js';   // b126C
 import { b125cTriggerMatch, WORDING_B125C, PROBE_EVENTS_FAST_B125C, PROBE_VARIANTS_B125C, expandShortNameB125C, stateTriggerSpecB125C } from './effects-b125C.js';   // b125C
@@ -787,6 +788,7 @@ function dueDelayedTriggers(game, event) {
   for (const d of game.delayedTriggers || []) {
     const w = d.when || {};
     { const r = dueB153C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b153C: Vraska the Unseen (until your next turn)
+    { const r = dueB158A(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b158A: Delif's Cone
     { const r = dueB154C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b154C: Azra Oddsmaker
     { const r = dueB133C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b133C: Saffi Eriksdotter
     { const r = dueB128C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b128C: "When that creature dies this turn, …"

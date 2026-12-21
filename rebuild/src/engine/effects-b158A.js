@@ -8,6 +8,8 @@
 //  - Meticulous Excavation: "Return target permanent you control to its owner's hand. If it has unearth, instead exile it, then return that card to its owner's hand."
 //  - Thief of Existence: "When you cast this spell, exile up to one target … If you do, SELF gains \"When this creature leaves the battlefield, …\"" (the grant waits on the spell and is given as it enters: ops.js)
 //  - Jeleva, Nephalia's Scourge: "each player exiles the top X cards of their library, where X is the amount of mana spent to cast Jeleva" (exiled with Jeleva: moveCard links them to the source)
+//  - Delif's Cone: "This turn, when target creature you control attacks and isn't blocked, you may gain life equal to its power. If you do, it assigns no combat damage this turn."
+//    (a delayed watcher on that creature's 'unblocked' event, triggers.js dueDelayedTriggers -> dueB158A; a yes/no asked when it triggers)
 //  - Ancestral Communion: "When you cast this spell …, copy this spell. You may choose a new target for the copy."
 import { definitionFor, locateCardInGame, moveCard, resolveAmount } from './effects.js';
 
@@ -80,6 +82,10 @@ export function wholeB158A(text, compileFn, sourceName = 'This card') {
   // --- Jeleva, Nephalia's Scourge
   if ((m = s.match(/^each player exiles the top x cards of their library, where x is the amount of mana spent to cast (.+?)\.?$/i)) && isSelf(m[1], sourceName))
     return done([{ kind: 'set-x', amount: { kind: 'b101-mana-spent' } }, { kind: 'b158A-each-exile-top', amount: 'X' }]);
+
+  // --- Delif's Cone
+  if (/^this turn, when target creature you control attacks and isn'?t blocked, you may gain life equal to its power\. if you do, it assigns no combat damage this turn\.?$/i.test(s))
+    return done([{ kind: 'b158A-watch-unblocked', bind: 'target0' }], [{ kind: 'target', bind: 'target0', scope: 'target creature you control', label: 'target creature you control' }]);
 
   // --- Ancestral Communion: the cast trigger's copy (the spell is still on the stack)
   if (/^copy this spell\. you may choose a new target for the copy\.?$/i.test(s)) return done([{ kind: 'b158A-copy-this-spell' }]);
@@ -154,10 +160,39 @@ export function applyB158A(game, controllerId, effect, bindings, notes, emit, ap
     }
     return true;
   }
+  if (k === 'b158A-watch-unblocked') {
+    const id = [].concat(bindings[effect.bind] || [])[0], hit = id && locateCardInGame(game, id);
+    if (!hit || hit.zone !== 'battlefield') { notes.push('The creature is gone, so nothing is watched.'); return true; }
+    const src = locateCardInGame(game, bindings.sourceId)?.card, turn = Number(game.turnNumber || 0);
+    game.delayedTriggers = [...(game.delayedTriggers || []), {
+      id: `delayed:${Date.now()}:${Math.random()}`, controllerId, ownerId: controllerId, sourceId: bindings.sourceId || null, sourceDefinitionId: src?.definitionId || null,
+      sourceName: (src && definitionFor(game, src)?.name) || "Delif's Cone",
+      when: { event: 'unblocked', afterTurn: turn - 1, b158A: { cardId: id, untilTurn: turn } },
+      effects: [{ kind: 'condition', test: 'chosen', bind: 'mayDo0', skip: 2 }, { kind: 'life', scope: 'you', amount: { kind: 'event-card-power' }, deltaSign: 1 }, { kind: 'b158A-no-damage', bind: 'eventCard' }],
+      requirements: [{ kind: 'yes-no', bind: 'mayDo0', label: 'gain life equal to its power? (it then assigns no combat damage this turn)' }],
+    }];
+    notes.push(`${nameOf(hit.card)} is watched until end of turn.`);
+    return true;
+  }
+  if (k === 'b158A-no-damage') {
+    const hit = locateCardInGame(game, bindings[effect.bind]);
+    if (hit && hit.zone === 'battlefield') hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'no-combat-damage', expires: 'cleanup' }];
+    notes.push('It assigns no combat damage this turn.');
+    return true;
+  }
   if (k === 'b158A-copy-this-spell') {
     if (bindings.eventStackId) applyFx([{ kind: 'copy-stack', bind: 'eventStackId', soft: true, retarget: true }]);
     else applyFx([{ kind: 'copy-self', retarget: true }]);
     return true;
   }
   return false;
+}
+
+/** triggers.js dueDelayedTriggers: null when `d` is not one of these watchers; otherwise whether it is due now and whether it stays. */
+export function dueB158A(game, d, event) {
+  const w = d?.when?.b158A;
+  if (!w) return null;
+  if (Number(game.turnNumber || 0) > Number(w.untilTurn || 0)) return { due: false, keep: false };   // "this turn" is over
+  const hit = event?.type === 'unblocked' && event.sourceId === w.cardId;
+  return { due: hit, keep: true };   // it can be unblocked again in an extra combat this turn
 }

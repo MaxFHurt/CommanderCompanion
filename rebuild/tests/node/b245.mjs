@@ -4,7 +4,8 @@ import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(245);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard, exiledWith } from '../../src/engine/effects.js';
-import { queueTriggers, collectTriggers } from '../../src/engine/triggers.js';
+import { queueTriggers, collectTriggers, resolveTrigger } from '../../src/engine/triggers.js';
+import { triggerBindings } from '../../src/game/ops.js';
 import { castModes } from '../../src/game/casting.js';
 import { castTriggers } from '../../src/engine/keyword-triggers.js';
 import { withOverlay } from '../../src/engine/overlay.js';
@@ -203,6 +204,33 @@ section("Jeleva: each player exiles the top X cards (X = mana spent), linked to 
   const keep = [0, 1].map(i => mk(t2, 0, 'library', SC(`C${i}`, 'Land'))); t2.P(0).deck.remainingLibrary = keep;
   applyEffects(G(t2), t2.P(0).playerId, r.effects, { sourceId: j2.instanceId, onEvent: ev(t2) });
   check('a short library: exiles what is there (2), no error', t2.P(0).deck.exile.length === 2 && exiledWith(G(t2), j2.instanceId).length === 2 + t2.P(1).deck.exile.length);
+}
+
+section("Delif's Cone: when the chosen creature attacks and isn't blocked this turn, may gain life equal to its power; then it deals no combat damage");
+{
+  const TXT = "This turn, when target creature you control attacks and isn't blocked, you may gain life equal to its power. If you do, it assigns no combat damage this turn.";
+  const r = comp(TXT, "Delif's Cone");
+  check('supported, one target', r.supported && !r.unsupported.length && r.requirements.length === 1, JSON.stringify(r.unsupported));
+  const unblocked = (t, c, who = 0) => queueTriggers(G(t), { type: 'unblocked', sourceId: c.instanceId, controllerId: t.P(who).playerId, defenderId: t.P(1).playerId });
+  for (const answer of [true, false]) {
+    const t = base(); const mine = mk(t, 0, 'battlefield', SC('Ogre', 'Creature — Ogre', '', { p: 3, t: 3 })), other = mk(t, 0, 'battlefield', SC('Elf', 'Creature — Elf', '', { p: 1, t: 1 }));
+    applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: null, onEvent: ev(t), target0: mine.instanceId });
+    unblocked(t, other);
+    check('another creature unblocked: nothing', pend(t).length === 0);
+    unblocked(t, mine);
+    check('the chosen creature unblocked: one trigger asking yes/no', pend(t).length === 1 && pend(t)[0].compiled.requirements[0]?.kind === 'yes-no', String(pend(t).length));
+    const row = G(t).pendingTriggers.splice(0).find(x => x.compiled?.effects?.length);
+    const life = t.P(0).life;
+    resolveTrigger(G(t), row, { ...triggerBindings(G(t), row), mayDo0: answer });
+    const silent = (mine.temporaryEffects || []).some(e => e.kind === 'no-combat-damage');
+    check(answer ? 'yes: gains 3 life and deals no combat damage' : 'no: no life, still deals damage', answer ? t.P(0).life === life + 3 && silent : t.P(0).life === life && !silent, `${life} -> ${t.P(0).life}, silent ${silent}`);
+    check('the other creature is untouched', !(other.temporaryEffects || []).some(e => e.kind === 'no-combat-damage'));
+  }
+  const t = base(); const mine = mk(t, 0, 'battlefield', SC('Ogre', 'Creature — Ogre', '', { p: 3, t: 3 }));
+  applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: null, onEvent: ev(t), target0: mine.instanceId });
+  G(t).turnNumber += 1;
+  queueTriggers(G(t), { type: 'unblocked', sourceId: mine.instanceId, controllerId: t.P(0).playerId });
+  check('next turn it no longer watches', pend(t).length === 0 && !(G(t).delayedTriggers || []).length);
 }
 
 done();
