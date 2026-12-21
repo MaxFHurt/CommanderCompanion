@@ -991,6 +991,7 @@ function queueTriggersInner(game, event) {
     const lki = event.last || {};   // what it exiled, read before the zone change made it a new object (400.7)
     const toHand = lki.untilLeavesExileHand || [];
     for (const id of toHand) if ((game.players || []).some(p => (p.deck?.exile || []).some(c => c.instanceId === id && c.exiledBy === event.sourceId))) moveCard(game, id, 'hand', { onEvent: e => queueTriggers(game, e) });
+    for (const id of lki.untilLeavesGyB176B || []) if ((game.players || []).some(p => (p.deck?.exile || []).some(c => c.instanceId === id))) moveCard(game, id, 'graveyard', { onEvent: e => queueTriggers(game, e) });   // b176B: Idol of Endurance, back to the graveyard
     for (const id of lki.untilLeavesExile || []) {
       const owner = (game.players || []).find(p => (p.deck?.exile || []).some(c => c.instanceId === id && c.exiledBy === event.sourceId));
       if (owner) moveCard(game, id, 'battlefield', { controllerId: owner.playerId, onEvent: e => queueTriggers(game, e) });
