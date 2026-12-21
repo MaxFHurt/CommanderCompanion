@@ -116,6 +116,7 @@ import { wholeB161B, applyB161B } from './effects-b161B.js';   // b161B
 import { wholeB161C, applyB161C } from './effects-b161C.js';   // b161C
 import { wholeB162A, applyB162A } from './effects-b162A.js';   // b162A
 import { wholeB162B, applyB162B } from './effects-b162B.js';   // b162B
+import { wholeB163B, applyB163B, conditionHoldsB163B } from './effects-b163B.js';   // b163B
 import { wholeB162C, applyB162C } from './effects-b162C.js';   // b162C
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
@@ -1243,6 +1244,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b161C-') && applyB161C(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e))) continue;   // b161C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b162A-') && applyB162A(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b162A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b162B-') && applyB162B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings)))) continue;   // b162B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b163B-') && applyB163B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings)))) continue;   // b163B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b162C-') && applyB162C(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e))) continue;   // b162C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b153B-') && applyB153B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings)))) continue;   // b153B
@@ -2537,6 +2539,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b151C !== undefined) return b151C;
   const b153B = conditionHoldsB153B(game, controllerId, effect, bindings);   // b153B
   if (b153B !== undefined) return b153B;
+  const b163B = conditionHoldsB163B(game, controllerId, effect, bindings);   // b163B
+  if (b163B !== undefined) return b163B;
   const b149C = conditionHoldsB149C(game, controllerId, effect, bindings);   // b149C
   if (b149C !== undefined) return b149C;
   const b147C = conditionHoldsB147C(game, controllerId, effect, bindings);   // b147C
@@ -4098,6 +4102,7 @@ export function compileEffectText(text, opts = {}) {
   { const w61C = typeof text === 'string' ? wholeB161C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w61C) return w61C; }   // b161C
   { const w62A = typeof text === 'string' ? wholeB162A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w62A) return w62A; }   // b162A
   { const w62B = typeof text === 'string' ? wholeB162B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w62B) return w62B; }   // b162B
+  { const w63B = typeof text === 'string' ? wholeB163B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w63B) return w63B; }   // b163B
   { const w62C = typeof text === 'string' ? wholeB162C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w62C) return w62C; }   // b162C
   { const w55C = typeof text === 'string' ? wholeB155C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w55C) return w55C; }   // b155C
   { const w56A = typeof text === 'string' ? wholeB156A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w56A) return w56A; }   // b156A

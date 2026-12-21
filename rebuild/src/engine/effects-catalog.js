@@ -22,6 +22,7 @@ import { gatherB158A } from './effects-b158A.js';   // b158A
 import { gatherB160C } from './effects-b160C.js';   // b160C
 import { gatherB161C } from './effects-b161C.js';   // b161C
 import { gatherB162B } from './effects-b162B.js';   // b162B
+import { gatherB163B } from './effects-b163B.js';   // b163B
 import { gatherB162C } from './effects-b162C.js';   // b162C
 import { gatherB159A } from './effects-b159A.js';   // b159A
 import { gatherB157B } from './effects-b157B.js';   // b157B
@@ -910,6 +911,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB160C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b160C: Wrench Mind
   if (gatherB161C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b161C: top-or-bottom owner choice, any player may
   if (gatherB162B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b162B: Ichorid, Urborg Justice, Memory Leak
+  if (gatherB163B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b163B: sweep picks, Academy Researchers
   if (gatherB162C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b162C: top-or-bottom (your choice), sacrifice choices
   if (gatherB159A(game, ctx, req, bindings, ask, key, title, base)) return true;   // b159A: Corrupted Grafstone
   if (gatherB159B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b159B: Weird Harvest
