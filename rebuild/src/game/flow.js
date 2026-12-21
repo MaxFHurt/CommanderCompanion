@@ -230,7 +230,9 @@ function autoAdvance(game) {
       return false;
     case 'end-step': setPhase(game, 'cleanup'); return true;
     case 'cleanup': {
-      const extra = (p.noMaxHandSize || p.noMaxHandUntilNext) ? 0 : p.deck.hand.length - 7;
+      // b167A: a permanent's "Players have no maximum hand size." (Anvil of Bogardan) / "You have no maximum hand size." (its controller)
+      const noMaxStatic = game.players.some(q => (q.deck.battlefield || []).some(c => { const t = String(defOf(game, c)?.oracleText || '').replace(/\([^()]*\)/g, ''); return /^Players have no maximum hand size\.?\s*$/mi.test(t) || (q.playerId === p.playerId && /^You have no maximum hand size\.?\s*$/mi.test(t)); }));
+      const extra = (p.noMaxHandSize || p.noMaxHandUntilNext || noMaxStatic) ? 0 : p.deck.hand.length - 7;
       if (extra > 0 && game.mode !== 'freeplay') {
         if (!f.discard) f.discard = { playerId: p.playerId, need: extra };
         else f.discard.need = extra;
