@@ -132,7 +132,7 @@ export function wholeB174A(text, compileFn, sourceName = 'This card') {
   }
 
   // ---- Uncle's Musings ----
-  if ((m = s.match(/^return up to (x|a|one|two|three|four|five|\d+) (permanent|creature|artifact|enchantment|land|planeswalker) cards? from your graveyard to your hand(, where x is the number of colors of mana spent to cast this spell)?(?:\. exile (.+))?$/i)) && (!m[4] || isSelf(m[4], sourceName))) {
+  if ((m = s.replace(/^converge\s*[\u2014-]\s*/i, '').match(/^return up to (x|a|one|two|three|four|five|\d+) (permanent|creature|artifact|enchantment|land|planeswalker) cards? from your graveyard to your hand(, where x is the number of colors of mana spent to cast this spell)?(?:\. exile (.+))?$/i)) && (!m[4] || isSelf(m[4], sourceName))) {
     if (/^x$/i.test(m[1]) && !m[3]) return null;
     const r = c(`Return up to ${m[1]} target ${m[2]} cards from your graveyard to your hand${m[3] || ''}.`);
     const g = ok(r) ? r.effects.find(e => e.kind === 'graveyard-to-hand-many') : null, q = r?.requirements?.[0];
