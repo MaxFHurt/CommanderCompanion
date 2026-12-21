@@ -154,6 +154,8 @@ export function wholeB177C(text, compileFn, sourceName = 'This card') {
 }
 
 /** rules.js validatePlay: null when the card has no conditional self-flash line this module reads (old behaviour stays), else whether the condition holds now. */
+/** batch 67 review: is this card's own "cast this spell as though it had flash …" line one selfFlashB177C reads? */
+export function selfFlashKnownB177C(text) { const t = String(text || '').replace(/\s*\([^()]*\)/g, ''); return Object.values(FLASH_LINES).some(re => new RegExp(`(?:^|\\n)\\s*${re.source}`, 'i').test(t)); }
 export function selfFlashB177C(game, player, definition) {
   const text = String(definition?.oracleText || '').replace(/\s*\([^()]*\)/g, '');
   const key = Object.keys(FLASH_LINES).find(k => new RegExp(`(?:^|\\n)\\s*${FLASH_LINES[k].source}`, 'i').test(text));

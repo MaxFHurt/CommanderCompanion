@@ -10,7 +10,7 @@ import { gatherRequirements, candidatesFor } from '../../src/game/requirements.j
 import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
 import { anyTypeCost, castModes, costChanges } from '../../src/game/casting.js';
 import { abilityRows } from '../../src/game/legal.js';
-import { effectiveManaOptionsForSource } from '../../src/engine/rules.js';
+import { effectiveManaOptionsForSource, validatePlay } from '../../src/engine/rules.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `c${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: [], color_identity: [], keywords: [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -754,6 +754,12 @@ section('batch 64 review: "Activate only if …" restrictions legal.js did not r
   check('Kelpie Guide (eight or more lands) is still automatic', auto('Kelpie Guide', 'Creature — Horse Spirit', '{T}: Untap another target permanent you control.\n{T}: Tap target permanent. Activate only if you control eight or more lands.', { p: 1, t: 1 }));
   check('batch 65 review: "protection from black and from red" is two protections', JSON.stringify(comp('Target creature gains protection from black and from red until end of turn.').effects.map(e => e.keyword)) === '["protection from black","protection from red"]', JSON.stringify(comp('Target creature gains protection from black and from red until end of turn.').effects));
   check('batch 66 review: Worldly Counsel ("top X cards, where X is …") asks no "Choose X"', !comp('Look at the top X cards of your library, where X is the number of basic land types among lands you control. Put one of those cards into your hand and the rest on the bottom of your library in any order.').requirements.some(q => q.kind === 'number'));
+  { const t = base(); t.game.phase = 'combat'; t.game.activePlayerId = t.P(1).playerId;
+    const early = (name, type, text) => validatePlay({ game: t.game, player: t.P(0), definition: scryfallToDefinition(SC(name, type, text, { p: 2, t: 2 })), instance: null, kind: 'cast' }).reasons.every(r => !/normally requires your own main phase/i.test(r));
+    check('batch 67 review: Radagast ("… can be cast as though it had flash" for other spells) is not itself flash', !early('Radagast of Rhosgobel', 'Legendary Creature — Avatar Wizard', 'The first creature spell you cast each turn costs {2} less to cast and can be cast as though it had flash.'));
+    check('batch 67 review: Bard\'s Company without the condition checked is not flash', !early("Bard's Company", 'Sorcery', 'You may cast this spell as though it had flash if you control a Human.'));
+    check('batch 67 review: a creature with the Flash keyword line is still flash', early('Ambusher', 'Creature — Elf', 'Flash')); }
+  check('batch 67 review: Bard\'s Company (flash "if you control a Human") stays by hand', !auto("Bard's Company", 'Sorcery', 'You may cast this spell as though it had flash if you control a Human.\nCreate two 1/1 white Human creature tokens.'));
 }
 
 done();

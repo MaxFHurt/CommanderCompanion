@@ -393,7 +393,8 @@ export function validatePlay({ game, player, definition, instance, kind = 'cast'
   const stackEmpty = !Array.isArray(game?.stack) || game.stack.length === 0;
   const type = definition?.typeLine || '';
   const selfFlash177C = selfFlashB177C(game, player, definition);   // b177C: "you may cast this spell as though it had flash if <state>" (null = another wording: old reading)
-  const hasFlash = selfFlash177C === null ? (/\bFlash\b/i.test(String(definition?.oracleText || '')) || (definition?.keywords || []).some(k => String(k).toLowerCase() === 'flash')) : selfFlash177C;
+  // batch 67 review: only the Flash keyword counts; a sentence "… as though it/they had flash …" (Radagast, Elsha, Bard's Company, Timely Ward, offering reminders) is not this card's flash.
+  const hasFlash = selfFlash177C === null ? (/\bFlash\b/i.test(String(definition?.oracleText || '').replace(/\([^()]*\)/g, '').replace(/[^.\n]*\bas though (?:it|they) had flash\b[^.\n]*\.?/gi, '')) || (definition?.keywords || []).some(k => String(k).toLowerCase() === 'flash')) : selfFlash177C;
   const instantSpeed = /\bInstant\b/i.test(type) || hasFlash || (player?.temporaryPermissions || []).some(x => x?.kind === 'flash' && (!x.words || new RegExp(`\\b${x.words}\\b`, 'i').test(type)));   // b124A: "creature spells … as though they had flash" fits a kind of spell
   if (kind !== 'land' && /Cast this spell only during (?:the )?combat\b/i.test(String(definition?.oracleText || '')) && !['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game?.phase))
     reasons.push('This spell can be cast only during combat.');
