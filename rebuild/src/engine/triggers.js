@@ -173,7 +173,7 @@ const ZONE_WORDS = new Map();
 function selfZoneWords(definition) {
   const out = new Set();
   const text = String(definition?.oracleText || '');
-  if (!definition || !/ is in (?:your graveyard|the command zone)| return this card from your graveyard/i.test(text)) return out;
+  if (!definition || !/ is in (?:your graveyard|the command zone)| return this card from your graveyard/i.test(selfText(definition, text))) return out;   // b163A: Akuta says "return Akuta from your graveyard" (the card's own name)
   const key = `${definition.name}|${text}`;
   if (ZONE_WORDS.has(key)) return ZONE_WORDS.get(key);
   for (const a of parseTriggeredAbilities(definition)) for (const z of abilityZones(definition, a) || []) out.add(z);

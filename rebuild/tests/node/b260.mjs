@@ -361,4 +361,39 @@ section('Disciple of Phenax: the player reveals cards equal to your devotion; yo
   }
 }
 
+section('Akuta, Born of Ash: at your upkeep, with more cards in hand than each opponent, you may sacrifice a Swamp to return it from the graveyard');
+{
+  const txt = 'If you have more cards in hand than each opponent, you may sacrifice a Swamp. If you do, return this creature from your graveyard to the battlefield.';
+  const r = comp(txt, 'Akuta, Born of Ash'); const q = r.requirements[0];
+  check('compiles with a Swamp choice', r.supported && r.effects[0].kind === 'b163A-sac-return' && q.subtype === 'Swamp', JSON.stringify(r));
+  check('the card name reads the same', comp(txt.replace('this creature', 'Akuta'), 'Akuta, Born of Ash').supported);
+  const setup = (mine, theirs) => { const t = base(); const ak = mk(t, 0, 'graveyard', SC('Akuta, Born of Ash', 'Legendary Creature — Spirit', '', { p: 3, t: 3 })); const sw = mk(t, 0, 'battlefield', SC('Swamp', 'Basic Land — Swamp')); const fo = mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest'));
+    hand(t, 0).splice(0); hand(t, 1).splice(0); for (let i = 0; i < mine; i++) mk(t, 0, 'hand', SC(`M${i}`, 'Sorcery')); for (let i = 0; i < theirs; i++) mk(t, 1, 'hand', SC(`T${i}`, 'Sorcery')); return { t, ak, sw, fo }; };
+  { const { t, ak, sw, fo } = setup(3, 2); const asked = []; const b = { sourceId: ak.instanceId };
+    gatherB163A(t.game, { player: t.P(0), sourceName: 'Akuta' }, q, b, (k, f) => { asked.push(f()); return sw.instanceId; }, 'k', 'T', {}, util);
+    check('asked once; only the Swamp (not the Forest) can be sacrificed, and I may decline', asked.length === 1 && asked[0].options.some(o => o.id === sw.instanceId) && !asked[0].options.some(o => o.id === fo.instanceId) && asked[0].options.some(o => o.id === 'none'));
+    apply(t, r, { sourceId: ak.instanceId, [q.bind]: b[q.bind] });
+    check('the Swamp is sacrificed and Akuta returns', gy(t, 0).includes(sw) && bf(t, 0).includes(ak) && !gy(t, 0).includes(ak), JSON.stringify(gy(t, 0).map(c => c.instanceId)));
+  }
+  { const { t, ak, sw } = setup(3, 2); const b = { sourceId: ak.instanceId };
+    gatherB163A(t.game, { player: t.P(0), sourceName: 'Akuta' }, q, b, () => 'none', 'k', 'T', {}, util);
+    apply(t, r, { sourceId: ak.instanceId, [q.bind]: b[q.bind] });
+    check('I decline: nothing is sacrificed, Akuta stays in the graveyard', bf(t, 0).includes(sw) && gy(t, 0).includes(ak)); }
+  { const { t, ak, sw } = setup(2, 2); const b = { sourceId: ak.instanceId };
+    gatherB163A(t.game, { player: t.P(0), sourceName: 'Akuta' }, q, b, () => { throw new Error('no question expected'); }, 'k', 'T', {}, util);
+    apply(t, r, { sourceId: ak.instanceId, [q.bind]: sw.instanceId });
+    check('an equal hand size: no question, and even a forced answer does nothing', bf(t, 0).includes(sw) && gy(t, 0).includes(ak)); }
+  { const t = base(); const ak = mk(t, 0, 'graveyard', SC('Akuta, Born of Ash', 'Legendary Creature — Spirit', 'Haste\nAt the beginning of your upkeep, if you have more cards in hand than each opponent, you may sacrifice a Swamp. If you do, return Akuta from your graveyard to the battlefield.', { p: 3, t: 3 }));
+    t.game.activePlayerId = t.P(0).playerId; queueTriggers(t.game, { type: 'upkeep', playerId: t.P(0).playerId });
+    check('the upkeep trigger fires from the graveyard', (t.game.pendingTriggers || []).some(x => x.sourceId === ak.instanceId), String((t.game.pendingTriggers || []).length)); t.game.pendingTriggers = []; }
+  { const t = base(3); const ak = mk(t, 0, 'graveyard', SC('Akuta, Born of Ash', 'Legendary Creature — Spirit', '', { p: 3, t: 3 })); const sw = mk(t, 0, 'battlefield', SC('Swamp', 'Basic Land — Swamp'));
+    for (const i of [0, 1, 2]) hand(t, i).splice(0); for (let i = 0; i < 3; i++) mk(t, 0, 'hand', SC(`M${i}`, 'Sorcery')); for (let i = 0; i < 2; i++) mk(t, 1, 'hand', SC(`T${i}`, 'Sorcery')); for (let i = 0; i < 3; i++) mk(t, 2, 'hand', SC(`U${i}`, 'Sorcery'));
+    apply(t, r, { sourceId: ak.instanceId, [q.bind]: sw.instanceId });
+    check('one opponent has as many cards: no return', bf(t, 0).includes(sw) && gy(t, 0).includes(ak)); }
+  { const { t, ak, sw } = setup(3, 2); mk(t, 0, 'battlefield', SC('Swamp2', 'Basic Land — Swamp')); bf(t, 0).splice(bf(t, 0).indexOf(sw), 1); const pool = bf(t, 0).filter(c => /Swamp/.test(t.game.cardDefinitions[c.definitionId].typeLine));
+    gy(t, 0).splice(gy(t, 0).indexOf(ak), 1); bf(t, 0).push(ak);
+    apply(t, r, { sourceId: ak.instanceId, [q.bind]: pool[0].instanceId });
+    check('it is not in the graveyard (on the battlefield): nothing is sacrificed', bf(t, 0).includes(pool[0]) && !gy(t, 0).includes(pool[0])); }
+}
+
 done();

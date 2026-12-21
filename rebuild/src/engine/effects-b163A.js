@@ -159,6 +159,12 @@ export function wholeB163A(text, compileFn, sourceName = 'This card') {
     return done(r.effects, [pq, { kind: 'b163A-reveal-pick', bind: hq.bind, playerBind: pq.bind, color: { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[m[1].toLowerCase()] }]);
   }
 
+  // ---- Akuta, Born of Ash: from the graveyard at your upkeep, with more cards in hand than each opponent, sacrifice a Swamp to return ----
+  if ((m = s.match(/^if you have more cards in hand than each opponent, you may sacrifice an? (plains|island|swamp|mountain|forest)\. if you do, return (this creature|this card|.+?) from your graveyard to the battlefield\.?$/i)) && isSelf(m[2], sourceName)) {
+    const sub = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase();
+    return done([{ kind: 'b163A-sac-return', bind: 'sacB163A', subtype: sub }], [{ kind: 'b163A-sac-return', bind: 'sacB163A', subtype: sub }]);
+  }
+
   // ---- Splinter ----
   if (/^exile target artifact\. search its controller's graveyard, hand, and library for all cards with the same name as that artifact and exile them\. then that player shuffles\.?$/i.test(s)) {
     const r = compileFn('Exile target artifact.', { sourceName });
@@ -288,6 +294,20 @@ export function applyB163A(game, controllerId, effect, bindings, notes, run, emi
     run([{ kind: 'gain-control', bind: '__b163At' }]);
     return true;
   }
+  if (k === 'b163A-sac-return') {
+    bindings.__notDone = true;
+    const mineCount = (me?.deck?.hand || []).length;
+    if (!(game.players || []).filter(q => !q.eliminated && q.playerId !== controllerId).every(q => (q.deck?.hand || []).length < mineCount)) { notes.push('You do not have more cards in hand than each opponent.'); return true; }
+    const id = bindings[effect.bind], hit = id && locateCardInGame(game, id);
+    if (!hit || hit.zone !== 'battlefield' || ctrlOf(hit) !== controllerId || !hasType(game, hit.card, 'Land') || !hasType(game, hit.card, effect.subtype)) { notes.push(`No ${effect.subtype} is sacrificed.`); return true; }
+    const src = bindings.sourceId && locateCardInGame(game, bindings.sourceId);
+    if (!src || src.zone !== 'graveyard') { notes.push('The card is no longer in the graveyard.'); return true; }
+    moveCard(game, id, 'graveyard', { moveReason: 'sacrifice', onEvent: emitFx });
+    notes.push(`${nameOf(game, hit.card)} is sacrificed.`);
+    run([{ kind: 'return-self', from: ['graveyard'] }]);
+    bindings.__notDone = false;
+    return true;
+  }
   if (k === 'b163A-spell-draw') {
     const pid = bindings[effect.bind];
     const p = pid && playerOf(game, pid);
@@ -351,6 +371,18 @@ export function gatherB163A(game, ctx, req, bindings, ask, key, title, base, uti
     if (shown.length === 1) { bindings[req.bind] = [shown[0].instanceId]; return true; }
     const pick = ask(`${key}:pick`, () => ({ ...base, cancellable: false, kind: 'choose-one', title: `${name} — choose a revealed card`, prompt: `${q.displayName} reveals ${shown.length} cards. Choose one: they discard it.`, options: shown.map(c => util.cardOption(game, c, me, 'Revealed')) }));
     bindings[req.bind] = shown.some(c => c.instanceId === pick) ? [pick] : [shown[0].instanceId];
+    return true;
+  }
+  if (req.kind === 'b163A-sac-return') {
+    bindings[req.bind] = null;
+    const src = bindings.sourceId && locateCardInGame(game, bindings.sourceId);
+    const mineCount = (me?.deck?.hand || []).length;
+    if (!src || src.zone !== 'graveyard' || !(game.players || []).filter(q => !q.eliminated && q.playerId !== me?.playerId).every(q => (q.deck?.hand || []).length < mineCount)) return true;
+    const pool = (me?.deck?.battlefield || []).filter(c => /\bLand\b/.test(typeOf(game, c)) && new RegExp(`\\b${req.subtype}\\b`).test(fullType(game, c)));
+    if (!pool.length) return true;
+    const pick = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title: `${name} — sacrifice a ${req.subtype}?`, prompt: `You may sacrifice a ${req.subtype}. If you do, return ${name} from your graveyard to the battlefield.`,
+      options: [...pool.map(c => util.cardOption(game, c, me, 'Sacrifice this')), { id: 'none', label: 'Don\u2019t sacrifice' }] }));
+    bindings[req.bind] = pool.some(c => c.instanceId === pick) ? pick : null;
     return true;
   }
   if (req.kind === 'b163A-choice') {
