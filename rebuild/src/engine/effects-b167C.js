@@ -80,6 +80,7 @@ export function applyB167C(game, controllerId, effect, bindings, notes, run, emi
   const picks = bindings[effect.bind] || {};
   const order = rotated(game, controllerId);
   for (const q of order) {
+    if (effect.others && q.playerId === controllerId) continue;   // b172C: Hunted Wumpus, "each other player"
     const id = picks[q.playerId];
     if (!id) continue;
     const c = (q.deck?.hand || []).find(x => x.instanceId === id);
@@ -96,6 +97,7 @@ export function gatherB167C(game, ctx, req, bindings, ask, key, title, base, uti
   if (req.kind !== 'b167C-each-put') return false;
   const name = ctx?.sourceName || 'the spell', picks = {};
   for (const q of rotated(game, ctx?.player?.playerId)) {
+    if (req.others && q.playerId === ctx?.player?.playerId) continue;   // b172C: "each other player"
     const rows = (q.deck?.hand || []).filter(c => c.instanceId !== bindings.sourceId && handFits(game, c, req.types));
     if (!rows.length) continue;
     const pick = ask(`${key}:${q.playerId}`, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'choose-one', private: true, title: `${name} — ${q.displayName}`,
