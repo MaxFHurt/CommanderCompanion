@@ -493,7 +493,7 @@ export function evalAmountB101(game, controllerId, expr, bindings, H) {
     case 'b101-mutations': { const hit = H.locateCardInGame(game, bindings.sourceId); return Math.max(0, (hit?.card?.mutatedWith || []).length); }
     case 'b101-players': return alive.length;
     case 'b101-opps-poison': return alive.filter(p => p.playerId !== controllerId && Number(p.poison || 0) >= expr.n).length;
-    case 'b101-player-counter': return Number(alive.find(p => p.playerId === controllerId)?.counters?.[expr.counter] || 0);
+    case 'b101-player-counter': { const pl = alive.find(p => p.playerId === controllerId); return Number((expr.counter === 'poison' ? pl?.poison : pl?.counters?.[expr.counter]) || 0); }   // batch 56 review: poison lives on player.poison
     case 'b101-colors-spent': {
       const hit = H.locateCardInGame(game, bindings.sourceId), onStack = (game.stack || []).find(x => x.card?.instanceId === bindings.sourceId || x.id === bindings.sourceId);
       return (onStack?.colorsSpent || hit?.card?.colorsSpent || []).length;

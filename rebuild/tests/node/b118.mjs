@@ -708,6 +708,9 @@ section('batch 38 review: names after "named" keep their letters');
   check('True-Name Nemesis (protection from the chosen player) stays by hand', !auto('True-Name Nemesis', 'Creature — Merfolk Warrior', 'As this creature enters, choose a player.\nThis creature has protection from the chosen player.', { p: 3, t: 1 }));
   check('Nyxathid (-1/-1 per card in the chosen player\'s hand) stays by hand', !auto('Nyxathid', 'Creature — Elemental', 'As this creature enters, choose an opponent.\nThis creature gets -1/-1 for each card in the chosen player\'s hand.', { p: 7, t: 7 }));
   check('Black Vise (trigger on the chosen player\'s upkeep) still automatic', auto('Black Vise', 'Artifact', 'As this artifact enters, choose an opponent.\nAt the beginning of the chosen player\'s upkeep, this artifact deals X damage to that player, where X is the number of cards in their hand minus 4.'));
+  { const t = base(); t.P(0).poison = 3; const before = t.P(0).life;
+    applyEffects(t.game, t.P(0).playerId, comp('You gain 1 life for each poison counter you have.').effects, { sourceId: null });
+    check('"for each poison counter you have" counts the poison the engine keeps (player.poison)', t.P(0).life === before + 3, `${before} -> ${t.P(0).life}`); }
   { const r = comp('Draw a card, then you may put a land card from your hand onto the battlefield tapped.'); check('H.E.R.B.I.E.: the land put may be the card just drawn (plusDraw 1)', r.supported && r.requirements.find(q => q.kind === 'hand-card')?.plusDraw === 1); }
   { const r = comp('You may put a land card from your hand onto the battlefield.'); check('a put with no draw before it gets no plusDraw', !r.requirements.find(q => q.kind === 'hand-card')?.plusDraw); }
   check('Maelstrom Pulse is still read', comp('Destroy target nonland permanent and all other permanents with the same name as that permanent.').supported);
