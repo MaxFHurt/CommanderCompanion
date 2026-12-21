@@ -5,6 +5,9 @@
 //  - Gruesome Encore: "Put target creature card from an opponent's graveyard onto the battlefield under your control. It gains haste. Exile it at the
 //    beginning of the next end step. If that creature would leave the battlefield, exile it instead of putting it anywhere else."
 //  - Luminescent Rain: "Choose a creature type. You gain N life for each permanent you control of that type."
+//  - Peace in Our Time: "That player may draw a card. If they do, they can't attack this turn and you put a peace counter on this enchantment."
+//    (game.b174CNoAttack[playerId] = turn, read by validateAttack in rules.js; "twelve" is now a number word in effects-b49.js)
+//  - Heirloom Mirror: "<steps ending with a counter on this>. Then if it has N or more X counters on it, remove them and transform it."
 //  - Renegade Doppelganger: "You may have this creature become a copy of that creature until end of turn." ("that creature" = the creature the
 //    trigger is about, the event card)
 import { cardMatchesFilter, definitionFor, locateCardInGame } from './effects.js';
@@ -57,6 +60,28 @@ export function wholeB174C(text, compileFn, sourceName) {
       [{ kind: 'creature-type-choice', bind: 'creatureTypeC', label: 'Choose a creature type' }]);
   }
 
+  // ---- Peace in Our Time: that player (the one whose combat it is) may draw; if they do they can't attack this turn and a peace counter goes on the source.
+  if ((m = s.match(/^that player may draw a card\. if they do, they can't attack this turn and you put a peace counter on (?:this enchantment|selfname)\.?$/i)) || (sourceName && s.toLowerCase() === `that player may draw a card. if they do, they can't attack this turn and you put a peace counter on ${String(sourceName).toLowerCase()}.`)) {
+    const d = compileFn('That player may draw a card.', { sourceName }), c = compileFn('Put a peace counter on this enchantment.', { sourceName });
+    if (!ok(d) || d.effects.length !== 2 || d.effects[0].test !== 'chosen' || d.effects[1].kind !== 'draw' || d.effects[1].forPlayerBind !== 'eventPlayer' || d.requirements.length !== 1 || d.requirements[0].playerBind !== 'eventPlayer'
+      || !ok(c) || c.effects.length !== 1 || c.effects[0].kind !== 'counter' || c.effects[0].bind !== 'sourceId' || c.effects[0].counter !== 'peace') return null;
+    return done([{ ...d.effects[0], skip: 3 }, d.effects[1], { kind: 'b174C-no-attack', playerBind: 'eventPlayer' }, c.effects[0]], d.requirements);
+  }
+
+  // ---- Heirloom Mirror: "<steps>, then put a ritual counter on this artifact. Then if it has three or more ritual counters on it, remove them and transform it."
+  if ((m = s.match(/^(.+?\. )?(.+?)\. then if it has (\w+) or more ([a-z]+) counters on it, remove them and transform it\.?$/i)) || (m = s.match(/^()(.+?)\. then if it has (\w+) or more ([a-z]+) counters on it, remove them and transform it\.?$/i))) {
+    const first = ((m[1] || '') + m[2]).trim(), kind = m[4].toLowerCase(), n = num(m[3]);
+    if (!(n >= 2) || /\b(?:target|that|each|all|another|opponent|any number)\b/i.test(first)) return null;
+    const a = compileFn(`${first.replace(/\.?$/, '.')}`, { sourceName });
+    const b = compileFn(`If this artifact has ${n} or more ${kind} counters on it, remove all ${kind} counters from this artifact and transform it.`, { sourceName });
+    if (!ok(a) || a.requirements.length || !ok(b) || b.requirements.length || b.effects.length !== 3
+      || b.effects[0].test !== 'b49-self-counters' || b.effects[0].min !== n || b.effects[0].counter !== kind || b.effects[0].skip !== 2
+      || b.effects[1].kind !== 'remove-counter' || b.effects[1].bind !== 'sourceId' || b.effects[2].kind !== 'transform' || b.effects[2].bind !== 'sourceId') return null;
+    const last = a.effects[a.effects.length - 1];
+    if (last.kind !== 'counter' || last.bind !== 'sourceId' || last.counter !== kind || last.amount !== 1 || a.effects.some(e => e.kind === 'condition' && e.skip)) return null;
+    return done([...a.effects, ...b.effects]);
+  }
+
   // ---- Renegade Doppelganger: "You may have this creature become a copy of that creature until end of turn."
   if (/^you may have (?:this creature|selfname) become a copy of that creature until end of turn\.?$/i.test(s) || (sourceName && s.toLowerCase() === `you may have ${String(sourceName).toLowerCase()} become a copy of that creature until end of turn.`)) {
     return done([{ kind: 'condition', test: 'chosen', bind: 'mayCopyC', skip: 1 }, { kind: 'b174C-become-copy-event' }],
@@ -71,6 +96,14 @@ export function applyB174C(game, controllerId, effect, bindings, notes, run, emi
   if (typeof k !== 'string' || !k.startsWith('b174C-')) return false;
   const me = (game.players || []).find(p => p.playerId === controllerId);
   const nm = c => definitionFor(game, c)?.name || 'a card';
+
+  if (k === 'b174C-no-attack') {
+    const p = (game.players || []).find(x => x.playerId === bindings[effect.playerBind]);
+    if (!p) { notes.push('No player to stop from attacking.'); return true; }
+    game.b174CNoAttack = { ...(game.b174CNoAttack || {}), [p.playerId]: game.turnNumber };
+    notes.push(`${p.displayName} can't attack this turn.`);
+    return true;
+  }
 
   if (k === 'b174C-gain-hand-size') {
     const p = (game.players || []).find(x => x.playerId === bindings[effect.playerBind]);

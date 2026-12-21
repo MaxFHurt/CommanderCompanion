@@ -494,6 +494,8 @@ export function validateAttack({ game, attackerId, defenderId, instance, definit
     reasons.push('A tapped creature cannot attack.');
   if (combatRestriction(instance, 'cant-attack-or-block') || combatRestriction(instance, 'cant-attack'))
     reasons.push('This creature cannot attack right now.');
+  if (game?.b174CNoAttack && game.b174CNoAttack[attackerId] === game.turnNumber)   // b174C: Peace in Our Time: "they can't attack this turn" (a whole player)
+    reasons.push('This player cannot attack this turn.');
   if (definition && !/Creature/i.test(definition.typeLine || ''))
     reasons.push('Only creatures can attack.');
   // b116C: "This creature can attack as though it didn't have defender as long as there are four or more card types among cards in your graveyard" (Delirium, Hellbent): only while that holds.

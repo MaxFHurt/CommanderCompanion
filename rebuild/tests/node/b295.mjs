@@ -11,6 +11,7 @@ import { parseActivatedAbilities } from '../../src/engine/rules.js';
 import { manaAmountForAbility } from '../../src/game/legal.js';
 import { gatherRequirements } from '../../src/game/requirements.js';
 import { effectivePower, cardHasKeyword } from '../../src/engine/combat.js';
+import { validateAttack } from '../../src/engine/rules.js';
 import { moveCard } from '../../src/engine/effects.js';
 import { castText } from '../../src/game/ops.js';
 
@@ -179,6 +180,65 @@ section('Renegade Doppelganger: another creature enters, you may become a copy o
     const dragon2 = mk(t, 0, 'battlefield', SC('Another', 'Creature — Bear', '', { p: 1, t: 1 }));
     check('as a copy it has lost the ability for the rest of the turn', collectTriggers(t.game, { type: 'enters-battlefield', sourceId: dragon2.instanceId, controllerId: t.P(0).playerId }).filter(x => x.sourceId === dop.instanceId).length === 0);
     check('it still lets the real Doppelganger text ride on its own definition (copy ends at cleanup)', dop.copyUntilTurn === t.game.turnNumber);
+  }
+}
+
+// ---------------- Heirloom Mirror ----------------
+section('Heirloom Mirror: a ritual counter each time; at three, remove them and transform');
+{
+  const TXT = '{1}, {T}, Pay 1 life, Discard a card: Draw a card, mill a card, then put a ritual counter on this artifact. Then if it has three or more ritual counters on it, remove them and transform it. Activate only as a sorcery.';
+  const r = comp('Draw a card, mill a card, then put a ritual counter on this artifact. Then if it has three or more ritual counters on it, remove them and transform it.', 'Heirloom Mirror');
+  check('reads as draw, mill, counter, then a conditional remove-and-transform', r.supported && r.effects.map(e => e.kind).join() === 'draw,mill,counter,condition,remove-counter,transform', JSON.stringify(r.effects.map(e => e.kind)));
+  const t = base();
+  const d = scryfallToDefinition({ ...SC('Heirloom Mirror // Inherited Fiend', 'Artifact // Creature — Demon', ''), card_faces: [{ name: 'Heirloom Mirror', type_line: 'Artifact', oracle_text: TXT, mana_cost: '{1}' }, { name: 'Inherited Fiend', type_line: 'Creature — Demon', oracle_text: 'Flying', power: '3', toughness: '3' }] });
+  const id = `b295-def-${++uid}`; t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(0, 'Forest', 'battlefield'); c.definitionId = id; c.enteredTurn = 0;
+  check('the definition has two faces', (t.game.cardDefinitions[id].cardFaces || []).length === 2, JSON.stringify(Object.keys(d)));
+  for (let i = 1; i <= 3; i++) {
+    for (let k = 0; k < 3; k++) mk(t, 0, 'library', SC('Fill', 'Sorcery'));
+    apply(t, 0, r, { sourceId: c.instanceId });
+    const n = (c.counters || {}).ritual || 0;
+    if (i < 3) check(`activation ${i}: ${i} ritual counter${i > 1 ? 's' : ''}, not transformed`, n === i && !c.activeFaceIndex, JSON.stringify([n, c.activeFaceIndex]));
+    else check('activation 3: counters removed and it transforms', n === 0 && c.activeFaceIndex === 1, JSON.stringify([n, c.activeFaceIndex]));
+  }
+}
+
+// ---------------- Peace in Our Time ----------------
+section('Peace in Our Time: at each player\'s combat, that player may draw; if so they can\'t attack this turn and it gets a peace counter');
+{
+  const TXT = "At the beginning of combat on each player's turn, that player may draw a card. If they do, they can't attack this turn and you put a peace counter on this enchantment.\nAt the beginning of your upkeep, if this enchantment has twelve or more peace counters on it, you win the game.";
+  const t = base(); const peace = mk(t, 0, 'battlefield', SC('Peace in Our Time', 'Enchantment', TXT, { mc: '{3}{W}' }));
+  check('Peace in Our Time is fully automatic', auto(t, peace).fullyAutomated, JSON.stringify(auto(t, peace).unsupported));
+  for (const who of [0, 1]) {
+    const trs = collectTriggers(t.game, { type: 'begin-combat', playerId: t.P(who).playerId }).filter(x => x.sourceId === peace.instanceId);
+    check(`fires at player ${who}'s combat (once)`, trs.length === 1, String(trs.length));
+    if (trs.length !== 1) continue;
+    const b = triggerBindings(t.game, trs[0]);
+    check(`"that player" is player ${who}`, b.eventPlayer === t.P(who).playerId, JSON.stringify(b.eventPlayer));
+    const r = comp(String(trs[0].effectText), 'Peace in Our Time');
+    check('compiles, asks that player', r.supported && r.requirements[0]?.kind === 'b49-they-may' && r.requirements[0].playerBind === 'eventPlayer', JSON.stringify(r.requirements));
+    for (const yes of [false, true]) {
+      const t2 = base(); const pc = mk(t2, 0, 'battlefield', SC('Peace in Our Time', 'Enchantment', TXT, { mc: '{3}{W}' }));
+      const a = mk(t2, who, 'battlefield', SC('Attacker', 'Creature — Bear', '', { p: 2, t: 2 })); a.enteredTurn = -1; a.controlSinceTurn = -1;
+      const lib = t2.P(who).deck.remainingLibrary; mk(t2, who, 'library', SC('Top', 'Sorcery'));
+      const h0 = t2.P(who).deck.hand.length, other = t2.P(1 - who);
+      const bb = { ...b, eventPlayer: t2.P(who).playerId, sourceId: pc.instanceId, theyMay0: yes };
+      applyEffects(t2.game, t2.P(0).playerId, r.effects, bb);
+      const v = validateAttack({ game: { ...t2.game, phase: 'declare-attackers' }, attackerId: t2.P(who).playerId, defenderId: other.playerId, instance: a, definition: t2.game.cardDefinitions[a.definitionId] });
+      const counters = (pc.counters || {}).peace || 0, drew = t2.P(who).deck.hand.length - h0;
+      if (yes) check(`player ${who} draws: draws one, gets a peace counter, cannot attack`, drew === 1 && counters === 1 && !v.legal, JSON.stringify({ drew, counters, v: v.legal }));
+      else check(`player ${who} declines: no draw, no counter, may attack`, drew === 0 && counters === 0 && v.legal, JSON.stringify({ drew, counters, v }));
+      if (yes) { t2.game.turnNumber++; const v2 = validateAttack({ game: { ...t2.game, phase: 'declare-attackers' }, attackerId: t2.P(who).playerId, defenderId: other.playerId, instance: a, definition: t2.game.cardDefinitions[a.definitionId] }); check('next turn they can attack again', v2.legal, JSON.stringify(v2)); }
+    }
+  }
+  { // upkeep win at twelve
+    for (const [n, win] of [[11, false], [12, true], [13, true]]) {
+      const t3 = base(); const pc = mk(t3, 0, 'battlefield', SC('Peace in Our Time', 'Enchantment', TXT, { mc: '{3}{W}' })); pc.counters = { peace: n };
+      const trs = collectTriggers(t3.game, { type: 'upkeep', playerId: t3.P(0).playerId }).filter(x => x.sourceId === pc.instanceId);
+      const r = comp(String(trs[0]?.effectText || ''), 'Peace in Our Time');
+      applyEffects(t3.game, t3.P(0).playerId, r.effects, { ...(trs[0] ? triggerBindings(t3.game, trs[0]) : {}), sourceId: pc.instanceId });
+      check(`${n} peace counters at my upkeep: ${win ? 'I win (the opponent has lost)' : 'nothing happens'}`, win ? !!t3.P(1).counters?.lostGame : !t3.P(1).counters?.lostGame, JSON.stringify(t3.P(1).counters));
+    }
   }
 }
 done();
