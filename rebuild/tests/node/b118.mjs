@@ -761,6 +761,10 @@ section('batch 64 review: "Activate only if …" restrictions legal.js did not r
     check('batch 67 review: Bard\'s Company without the condition checked is not flash', !early("Bard's Company", 'Sorcery', 'You may cast this spell as though it had flash if you control a Human.'));
     check('batch 67 review: a creature with the Flash keyword line is still flash', early('Ambusher', 'Creature — Elf', 'Flash')); }
   check('batch 67 review: Bard\'s Company (flash "if you control a Human") stays by hand', !auto("Bard's Company", 'Sorcery', 'You may cast this spell as though it had flash if you control a Human.\nCreate two 1/1 white Human creature tokens.'));
+  { const t = base(); const a = bear(t, 1, 'Att'), b = bear(t, 0, 'Blk'), n = bear(t, 0, 'Idle');
+    t.game.combatState = { attackers: [{ instanceId: a.instanceId, playerId: t.P(1).playerId, defenderId: t.P(0).playerId }], blocks: { [a.instanceId]: { assignments: [{ blockerId: b.instanceId, attackerId: a.instanceId }] } } };
+    const r = comp('Destroy target blocking creature.'); const ids = r.supported ? candidatesFor(t.game, r.requirements[0], t.P(0), null).map(o => o.id || o.instanceId) : [];
+    check('batch 68 review: "target blocking creature" offers only the blocker', ids.includes(b.instanceId) && !ids.includes(n.instanceId) && !ids.includes(a.instanceId), JSON.stringify(ids)); }
 }
 
 done();
