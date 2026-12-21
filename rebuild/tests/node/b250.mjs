@@ -7,7 +7,7 @@ import { applyEffects, compileEffectText, moveCard, definitionFor } from '../../
 import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { triggerBindings, castText } from '../../src/game/ops.js';
 import { validateRequiredAttackers } from '../../src/engine/rules.js';
-import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
+import { effectivePower, effectiveToughness, cardHasKeyword } from '../../src/engine/combat.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, layout: 'normal', legalities: {}, image_uris: null, rarity: 'rare', set: 'tst', collector_number: String(uid) });
@@ -271,6 +271,22 @@ section('Kaust: the draw trigger needs a creature turned face up THIS turn');
     check(`${label}: ${expect ? 'draws a card' : 'no draw'}`, t.P(0).deck.hand.length - h0 === expect, `${t.P(0).deck.hand.length - h0}`);
     if (turnUp && who === 0) { t.game.turnNumber += 1; const h1 = t.P(0).deck.hand.length; fire(t, { type: 'combat-damage-player', sourceId: c.instanceId, definitionId: c.definitionId, controllerId: t.P(0).playerId, playerId: t.P(1).playerId, amount: 3, power: 3 }); check('the next turn it no longer counts', t.P(0).deck.hand.length === h1); }
   }
+}
+
+section('Chromium, the Mutable: becomes a 1/1 Human with hexproof, loses all abilities, and cannot be blocked');
+{
+  const txt = "Until end of turn, Chromium becomes a Human with base power and toughness 1/1, loses all abilities, and gains hexproof. It can't be blocked this turn.";
+  const r = comp(txt, 'Chromium, the Mutable');
+  check('compiles to the becomes reading plus an unblockable restriction', r.supported && r.effects.length === 2 && r.effects[0].kind === 'b143B-becomes' && r.effects[0].keywords.includes('Hexproof') && r.effects[0].loseAbilities, JSON.stringify(r));
+  check('another card named in the text is not the source', !comp(txt, 'Other Card').supported);
+  const t = base();
+  const c = mk(t, 0, 'battlefield', SC('Chromium, the Mutable', 'Legendary Creature — Elder Dragon', 'Flying', { p: 7, t: 7, keywords: ['Flying'] }));
+  const d0 = definitionFor(t.game, c);
+  check('before: a 7/7 flyer', effectivePower(c, d0, t.game) === 7 && cardHasKeyword(c, d0, 'flying', t.game));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: c.instanceId });
+  const d1 = definitionFor(t.game, c);
+  check('after: 1/1 Human, no flying, hexproof (gained after losing abilities)', effectivePower(c, d1, t.game) === 1 && effectiveToughness(c, d1, t.game) === 1 && /Human/.test(d1.typeLine) && !/Dragon/.test(d1.typeLine) && !cardHasKeyword(c, d1, 'flying', t.game) && cardHasKeyword(c, d1, 'hexproof', t.game), `${d1.typeLine} ${effectivePower(c, d1, t.game)}`);
+  check('it cannot be blocked this turn', (c.temporaryEffects || []).some(e => e.kind === 'combat-restriction' && e.restriction === 'cant-be-blocked'), JSON.stringify(c.temporaryEffects));
 }
 
 done();

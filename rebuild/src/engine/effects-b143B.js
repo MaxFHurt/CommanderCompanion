@@ -16,7 +16,7 @@ import { CREATURE_TYPES } from '../data/creature-types.js';
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const norm = text => String(text || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
-const KEYWORDS = ['flying', 'haste', 'vigilance', 'trample', 'lifelink', 'deathtouch', 'reach', 'menace', 'indestructible', 'first strike'];
+const KEYWORDS = ['flying', 'haste', 'vigilance', 'trample', 'lifelink', 'deathtouch', 'reach', 'menace', 'indestructible', 'first strike', 'hexproof'/* b159C: Chromium */];
 const cap = w => w.charAt(0).toUpperCase() + w.slice(1);
 const isSelf = (w, sourceName) => /^(?:this (?:creature|card|permanent|artifact))$/i.test(w) || (!!sourceName && (w === sourceName || w === String(sourceName).split(',')[0].trim()));
 const alive = game => (game.players || []).filter(p => !p.eliminated);

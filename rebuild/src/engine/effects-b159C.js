@@ -49,6 +49,12 @@ export function wholeB159C(text, compileFn, sourceName = 'This card') {
   // ---- Knight Rampager: "it deals 4 damage to target opponent chosen at random" is a random pick, not a target the player chooses ----
   if ((m = s.match(/^(?:it|this creature|this permanent|selfname|([^.,]+?)) deals (\d+) damage to target opponent chosen at random\.?$/i)) && (!m[1] || isSelf(m[1], sourceName)))
     return done([{ kind: 'b159C-random-opponent-damage', amount: Number(m[2]), sourceName }]);
+  // ---- Chromium, the Mutable: "Until end of turn, Chromium becomes a Human with base power and toughness 1/1, loses all abilities, and gains hexproof. It can't be blocked this turn." (the b143B reading, with the card named) ----
+  if ((m = s.match(/^until end of turn, ([^.,]+?) becomes (an? [^.]+?)\. it can'?t be blocked this turn\.?$/i)) && isSelf(m[1], sourceName) && !/^this (?:creature|permanent)$/i.test(m[1])) {
+    const a = compileFn(`Until end of turn, this creature becomes ${m[2]}.`, { sourceName }), b = compileFn("This creature can't be blocked this turn.", { sourceName });
+    if (!ok(a) || !ok(b) || a.requirements.length || b.requirements.length || a.effects.length !== 1 || a.effects[0].kind !== 'b143B-becomes' || a.effects[0].bind !== 'sourceId' || b.effects.length !== 1 || b.effects[0].restriction !== 'cant-be-blocked' || b.effects[0].bind !== 'sourceId') return null;
+    return done([a.effects[0], b.effects[0]]);
+  }
   // ---- Kaust, Eyes of the Glade: "Turn target face-down attacking creature you control face up." (b157B-turn-face-up does nothing to a face-up target; the target menu does not filter "face-down") ----
   if (/^turn target face-down attacking creature you control face up\.?$/i.test(s))
     return done([{ kind: 'b157B-turn-face-up', bind: 'target0' }], [{ kind: 'target', bind: 'target0', scope: 'target attacking creature you control', label: 'target face-down attacking creature you control' }]);
