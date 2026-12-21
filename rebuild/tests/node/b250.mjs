@@ -322,4 +322,35 @@ section('The Kingpin of Crime: pay 2 life, creatures with toughness greater than
   }
 }
 
+section('Pinnacle Starcage: exile cheap artifacts and creatures until it leaves; pay to turn them into Robots');
+{
+  const ra = comp('Exile all artifacts and creatures with mana value 2 or less until this artifact leaves the battlefield.', 'Pinnacle Starcage');
+  const rb = comp("Put each card exiled with this artifact into its owner's graveyard, then create a 2/2 colorless Robot artifact creature token for each card put into a graveyard this way. Sacrifice this artifact.", 'Pinnacle Starcage');
+  check('both abilities compile', ra.supported && rb.supported, JSON.stringify([ra.unsupported, rb.unsupported]));
+  const names = (t, i, z = 'battlefield') => t.P(i).deck[z].map(c => t.game.cardDefinitions[c.definitionId]?.name).sort();
+  const setup = () => {
+    const t = base();
+    const star = mk(t, 0, 'battlefield', SC('Pinnacle Starcage', 'Artifact', '', { cmc: 3 }));
+    const mine = mk(t, 0, 'battlefield', SC('Cheap Elf', 'Creature — Elf', '', { p: 1, t: 1, cmc: 1 })), big = mk(t, 0, 'battlefield', SC('Big Giant', 'Creature — Giant', '', { p: 6, t: 6, cmc: 6 }));
+    const rock = mk(t, 1, 'battlefield', SC('Cheap Rock', 'Artifact', '', { cmc: 2 })), bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2, cmc: 2 })), ench = mk(t, 1, 'battlefield', SC('Cheap Aura Thing', 'Enchantment', '', { cmc: 1 })), land = mk(t, 1, 'battlefield', SC('Wastes', 'Land', '', { cmc: 0 }));
+    return { t, star, mine, big, rock, bear, ench, land };
+  };
+  { const { t, star, mine, big, rock, bear, ench, land } = setup();
+    applyEffects(t.game, t.P(0).playerId, ra.effects, { sourceId: star.instanceId });
+    check('cheap artifacts and creatures of both players are exiled; the big creature, enchantment, land and the Starcage stay', names(t, 0, 'exile').join() === 'Cheap Elf' && names(t, 1, 'exile').join() === 'Bear,Cheap Rock' && names(t, 0).join() === 'Big Giant,Pinnacle Starcage' && names(t, 1).join() === 'Cheap Aura Thing,Wastes', JSON.stringify([names(t, 0, 'exile'), names(t, 1, 'exile'), names(t, 0), names(t, 1)]));
+    // it leaves the battlefield: they all come back
+    moveCard(t.game, star.instanceId, 'graveyard', { onEvent: ON(t) }); drain(t);
+    check('when the Starcage leaves, they return to the battlefield', names(t, 0, 'exile').length === 0 && names(t, 1, 'exile').length === 0 && names(t, 1).includes('Bear') && names(t, 1).includes('Cheap Rock') && names(t, 0).includes('Cheap Elf'), JSON.stringify([names(t, 0), names(t, 1)])); }
+  { const { t, star } = setup();
+    applyEffects(t.game, t.P(0).playerId, ra.effects, { sourceId: star.instanceId });
+    applyEffects(t.game, t.P(0).playerId, rb.effects, { sourceId: star.instanceId });
+    const robots = t.P(0).deck.battlefield.filter(c => t.game.cardDefinitions[c.definitionId]?.name === 'Robot');
+    check('three exiled cards become three Robots (2/2 artifact creatures), the cards are in their owners\' graveyards, the Starcage is sacrificed', robots.length === 3 && names(t, 0, 'graveyard').includes('Cheap Elf') && names(t, 1, 'graveyard').join() === 'Bear,Cheap Rock' && names(t, 0, 'graveyard').includes('Pinnacle Starcage') && names(t, 0, 'exile').length === 0, JSON.stringify([robots.length, names(t, 0, 'graveyard'), names(t, 1, 'graveyard')]));
+    drain(t);
+    check('nothing comes back later (the cards are no longer exiled)', names(t, 1).includes('Bear') === false); }
+  { const { t, star } = setup();
+    applyEffects(t.game, t.P(0).playerId, rb.effects, { sourceId: star.instanceId });
+    check('nothing exiled with it: no Robots, but it is still sacrificed', !t.P(0).deck.battlefield.some(c => t.game.cardDefinitions[c.definitionId]?.name === 'Robot') && !t.P(0).deck.battlefield.some(c => c.instanceId === star.instanceId)); }
+}
+
 done();

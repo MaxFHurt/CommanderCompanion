@@ -7,7 +7,7 @@
 //  - Necromancer's Stockpile / Transwarp Hub: small readers in effects-b110.js (discarded Zombie card) and effects-catalog.js ("up to two" cards
 //    from among the milled cards).
 import { CREATURE_TYPES } from '../data/creature-types.js';
-import { definitionFor, locateCardInGame } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, exiledWith } from './effects.js';
 import { effectivePower, cardHasKeyword } from './combat.js';
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
@@ -16,6 +16,7 @@ const isSelf = (w, sourceName) => {
   if (/^(?:this (?:spell|card)|selfname)$/.test(x)) return true;
   return !!n && (x === n || x === n.split(',')[0].trim() || x === n.split(' // ')[0].trim());
 };
+const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 
 /** Whole-text reader: returns a compiled result or null. */
@@ -49,6 +50,11 @@ export function wholeB159C(text, compileFn, sourceName = 'This card') {
   // ---- Knight Rampager: "it deals 4 damage to target opponent chosen at random" is a random pick, not a target the player chooses ----
   if ((m = s.match(/^(?:it|this creature|this permanent|selfname|([^.,]+?)) deals (\d+) damage to target opponent chosen at random\.?$/i)) && (!m[1] || isSelf(m[1], sourceName)))
     return done([{ kind: 'b159C-random-opponent-damage', amount: Number(m[2]), sourceName }]);
+  // ---- Pinnacle Starcage ----
+  if ((m = s.match(/^exile all artifacts and creatures with mana value (\w+) or less until this (?:artifact|permanent|enchantment|creature) leaves the battlefield\.?$/i)) && (NUM[m[1].toLowerCase()] ?? (/^\d+$/.test(m[1]) ? Number(m[1]) : null)) != null)
+    return done([{ kind: 'b159C-exile-all-until', max: NUM[m[1].toLowerCase()] ?? Number(m[1]) }]);
+  if (/^put each card exiled with this (?:artifact|permanent) into its owner'?s graveyard, then create a 2\/2 colorless Robot artifact creature token for each card put into a graveyard this way\. sacrifice this (?:artifact|permanent)\.?$/i.test(s))
+    return done([{ kind: 'b159C-starcage-sweep' }]);
   // ---- The Kingpin of Crime: "You may pay 2 life. If you do, until end of turn, creatures you control with toughness greater than their power assign combat damage equal to their toughness rather than their power." ----
   if ((m = s.match(/^you may pay (\d+) life\. if you do, until end of turn, creatures you control with toughness greater than their power assign combat damage equal to their toughness rather than their power\.?$/i)))
     return done([{ kind: 'may-pay', cost: '', lifeCost: Number(m[1]), skip: 1 }, { kind: 'b159C-by-toughness-turn' }]);
@@ -97,7 +103,7 @@ export function fitsB159C(w, ev) {
 }
 
 /** Applies a b159C-* effect. Returns true if handled. */
-export function applyB159C(game, controllerId, effect, bindings, notes, run) {
+export function applyB159C(game, controllerId, effect, bindings, notes, run, emitFx) {
   const k = effect.kind;
   if (typeof k !== 'string' || !k.startsWith('b159C-')) return false;
   if (k === 'b159C-damage-greatest-power') {
@@ -118,6 +124,35 @@ export function applyB159C(game, controllerId, effect, bindings, notes, run) {
       n++;
     }
     notes.push(n ? `${effect.sourceName || 'The spell'} deals ${amount} damage to ${n} chosen creature${n === 1 ? '' : 's'}.` : 'No chosen creature takes damage.');
+    return true;
+  }
+  if (k === 'b159C-exile-all-until') {
+    // Every artifact and creature (any player's, tokens too) with low mana value, except this permanent; they come back when it leaves (triggers.js, untilLeavesExile).
+    const src = locateCardInGame(game, bindings.sourceId);
+    const ids = (game.players || []).flatMap(p => (p.deck?.battlefield || []).filter(c => {
+      const d = definitionFor(game, c);
+      return c.instanceId !== bindings.sourceId && /\b(?:Artifact|Creature)\b/.test(String(d?.typeLine || '').split('—')[0]) && Number(d?.manaValue ?? d?.cmc ?? 0) <= effect.max;
+    }).map(c => c.instanceId));
+    for (const id of ids) {
+      moveCard(game, id, 'exile', { onEvent: emitFx });
+      if (src && src.zone === 'battlefield') src.card.untilLeavesExile = [...(src.card.untilLeavesExile || []), id];
+    }
+    notes.push(`${ids.length} permanent${ids.length === 1 ? ' is' : 's are'} exiled until this leaves the battlefield.`);
+    return true;
+  }
+  if (k === 'b159C-starcage-sweep') {
+    // The cards still exiled with this permanent go to their owners' graveyards; one Robot for each card that really went there; then it is sacrificed.
+    const cards = exiledWith(game, bindings.sourceId).map(c => c.instanceId);
+    let n = 0;
+    for (const id of cards) {
+      const before = locateCardInGame(game, id);
+      if (!before || before.zone !== 'exile') continue;
+      moveCard(game, id, 'graveyard', { onEvent: emitFx });
+      if (locateCardInGame(game, id)?.zone === 'graveyard') n++;
+    }
+    notes.push(`${n} exiled card${n === 1 ? '' : 's'} put into graveyards.`);
+    if (n) run([{ kind: 'create-token', amount: n, power: 2, toughness: 2, name: 'Robot', typeLine: 'Token Artifact Creature — Robot', keywords: [], colors: [] }]);
+    run([{ kind: 'sacrifice', bind: 'sourceId' }]);
     return true;
   }
   if (k === 'b159C-by-toughness-turn') {
