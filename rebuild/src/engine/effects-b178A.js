@@ -12,6 +12,8 @@
 //  - Goblin Kites: "Target creature you control with toughness 2 or less gains flying until end of turn. Flip a coin at the beginning of the next end step. If you lose the flip, sacrifice that creature."
 //  - Tyrannize: "Target player discards their hand unless they pay 7 life." (the unless-pays effect with a life price; ops.js asks the target player)
 //  - Harvest Wurm: "Sacrifice it unless you return a basic land card from your graveyard to your hand." (an optional graveyard pick; none returned = sacrifice)
+//  - Friendly Fire: "Target creature's controller reveals a card at random from their hand. Friendly Fire deals damage to that creature and that player equal to the revealed card's mana value."
+//  - Agonizing Memories: "Look at target player's hand and choose two cards from it. Put them on top of that player's library in any order." (hand-pick, then the caster orders them: gatherB178A)
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
@@ -115,6 +117,23 @@ export function wholeB178A(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || e.kind !== 'graveyard-to-hand-many' || r.requirements.length !== 1 || q.kind !== 'graveyard-multi' || q.filter !== 'basic land' || q.max !== 1) return null;
     return done([{ kind: 'b178A-return-or-sacrifice', bind: q.bind }], [{ ...q, min: 0, label: 'a basic land card in your graveyard to return (or none: sacrifice this creature)' }]);
   }
+
+  // ---- Friendly Fire: one random card of the creature's controller; its mana value is the damage to BOTH that creature and that player ----
+  if ((m = s.match(/^target creature's controller reveals a card at random from their hand\. ([^.]+?) deals damage to that creature and that player equal to the revealed card's mana value$/i)) && isSelf(m[1], sourceName)) {
+    const r = c('Destroy target creature.');
+    const e = r?.effects?.[0], q = r?.requirements?.[0];
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'destroy' || r.requirements.length !== 1 || q.kind !== 'target' || q.bind !== e.bind) return null;
+    return done([{ kind: 'b178A-friendly-fire', bind: e.bind, sourceName }], r.requirements);
+  }
+
+  // ---- Agonizing Memories: the caster looks at the hand, picks two (private), then chooses which goes on top ----
+  if (/^look at target player's hand and choose two cards from it\. put them on top of that player's library in any order$/i.test(s)) {
+    const r = c("Look at target player's hand.");
+    const q = r?.requirements?.[0];
+    if (!ok(r) || r.requirements.length !== 1 || q.kind !== 'player') return null;
+    return done([{ kind: 'b178A-hand-to-top', playerBind: q.bind, cardsBind: 'handPickB178A', orderBind: 'orderB178A' }],
+      [q, { kind: 'hand-pick', bind: 'handPickB178A', playerBind: q.bind, filter: '', min: 2, max: 2, label: 'two cards from their hand' }, { kind: 'b178A-order', bind: 'orderB178A', cardsBind: 'handPickB178A', playerBind: q.bind }]);
+  }
   return null;
 }
 
@@ -188,6 +207,30 @@ export function applyB178A(game, controllerId, effect, bindings, notes, run, emi
     return true;
   }
 
+  if (k === 'b178A-friendly-fire') {
+    const hit = locateCardInGame(game, bindings[effect.bind]);
+    if (!hit || hit.zone !== 'battlefield') { notes.push('The target creature is gone.'); return true; }
+    const owner = (game.players || []).find(q => q.playerId === (hit.card.controllerId || hit.player?.playerId)), hand = owner?.deck?.hand || [];
+    if (!owner) return true;
+    if (!hand.length) { notes.push(`${owner.displayName} has no card to reveal.`); return true; }
+    const card = hand[Math.floor(Math.random() * hand.length)], mv = mvOfCard(game, card);
+    notes.push(`${owner.displayName} reveals ${nameOf(card)} at random (mana value ${mv}).`);
+    if (mv > 0) {
+      bindings.__b178Ap = owner.playerId;
+      notes.push(...run([{ kind: 'damage', amount: mv, bind: effect.bind, sourceName: effect.sourceName }, { kind: 'damage', amount: mv, bind: '__b178Ap', sourceName: effect.sourceName }]));
+    }
+    return true;
+  }
+
+  if (k === 'b178A-hand-to-top') {
+    const p = (game.players || []).find(q => q.playerId === bindings[effect.playerBind]);
+    const ids = [].concat(bindings[effect.orderBind] || bindings[effect.cardsBind] || []).filter(id => (p?.deck?.hand || []).some(c => c.instanceId === id));
+    if (!p || !ids.length) { notes.push('No card is put on top of the library.'); return true; }
+    for (const id of ids.slice().reverse()) moveCard(game, id, 'library', { position: 'top', onEvent: emit });   // the first one ends up on top
+    notes.push(`${ids.length} card${ids.length === 1 ? '' : 's'} from ${p.displayName}'s hand ${ids.length === 1 ? 'is' : 'are'} put on top of their library.`);
+    return true;
+  }
+
   if (k === 'b178A-grant-while') {
     const tgt = locateCardInGame(game, bindings[effect.bind]), src = locateCardInGame(game, bindings.sourceId);
     if (!tgt || tgt.zone !== 'battlefield') { notes.push('The target is no longer on the battlefield.'); return true; }
@@ -208,4 +251,19 @@ export function noteB178A(game, event) {
   const turn = Number(game.turnNumber || 0);
   const m = game.b178A && game.b178A.turn === turn ? game.b178A : (game.b178A = { turn, by: {} });
   m.by[event.sourceId] = true;
+}
+
+/** Questions asked before the effect resolves (effects-catalog.js passes unknown requirement kinds here). */
+export function gatherB178A(game, ctx, req, bindings, ask, key, title, base, util) {
+  if (req.kind !== 'b178A-order') return false;
+  const picked = [].concat(bindings[req.cardsBind] || []);
+  const q = (game.players || []).find(x => x.playerId === bindings[req.playerBind]);
+  if (picked.length < 2 || !q) { bindings[req.bind] = picked; return true; }
+  const rows = picked.map(id => (q.deck?.hand || []).find(c => c.instanceId === id)).filter(Boolean);
+  if (rows.length < 2) { bindings[req.bind] = rows.map(c => c.instanceId); return true; }
+  const top = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', private: true, title: `${ctx?.sourceName || 'The spell'} \u2014 order`, prompt: 'Which card goes on top of their library? The other goes just below it.',
+    options: rows.map(c => util.cardOption(game, c, q, 'Their hand')) }));
+  const first = rows.find(c => c.instanceId === top) || rows[0];
+  bindings[req.bind] = [first.instanceId, ...rows.filter(c => c !== first).map(c => c.instanceId)];
+  return true;
 }

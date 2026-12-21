@@ -371,4 +371,72 @@ section('Harvest Wurm: sacrifice it unless you return a basic land card from you
     check('its own enters trigger fires once', rows.filter(x => x.sourceId === w.instanceId).length === 1, String(rows.length)); }
 }
 
+section('Friendly Fire: a random card of the creature\'s controller; its mana value is damage to the creature and to that player');
+{
+  const txt = "Target creature's controller reveals a card at random from their hand. Friendly Fire deals damage to that creature and that player equal to the revealed card's mana value.";
+  const r = comp(txt, 'Friendly Fire'); check('compiles with one creature target', r.supported && !r.unsupported.length && r.requirements.length === 1 && r.requirements[0].kind === 'target' && r.effects[0].kind === 'b178A-friendly-fire', JSON.stringify(r));
+  const other = comp(txt.replace('Friendly Fire deals', 'Some Card deals'), 'Friendly Fire'); check('another name does not read as the spell itself', !other.supported || other.effects[0]?.kind !== 'b178A-friendly-fire', JSON.stringify(other.effects));
+  const setup = (cmcs) => {
+    const t = base(); hd(t, 1).splice(0);
+    const bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 9 }));
+    for (const cm of cmcs) mk(t, 1, 'hand', SC('C' + cm, 'Sorcery', '', { cmc: cm }));
+    const src = mk(t, 0, 'graveyard', SC('Friendly Fire', 'Sorcery', txt, { colors: ['R'], cmc: 4 }));
+    return { t, bear, src };
+  };
+  { const { t, bear, src } = setup([3]); const l1 = t.P(1).life, l0 = t.P(0).life;
+    applyEffects(t.game, PID(t), r.effects, { sourceId: src.instanceId, [r.requirements[0].bind]: bear.instanceId });
+    check('the card has mana value 3: 3 damage to the creature AND to its controller (not to me)', Number(bear.damageMarked || 0) === 3 && t.P(1).life === l1 - 3 && t.P(0).life === l0, `${bear.damageMarked} ${l1}->${t.P(1).life} ${l0}->${t.P(0).life}`); }
+  { const { t, bear, src } = setup([0]); const l1 = t.P(1).life;
+    applyEffects(t.game, PID(t), r.effects, { sourceId: src.instanceId, [r.requirements[0].bind]: bear.instanceId });
+    check('a land / mana value 0 card: no damage', !bear.damageMarked && t.P(1).life === l1); }
+  { const { t, bear, src } = setup([]); const l1 = t.P(1).life;
+    applyEffects(t.game, PID(t), r.effects, { sourceId: src.instanceId, [r.requirements[0].bind]: bear.instanceId });
+    check('empty hand: nothing', !bear.damageMarked && t.P(1).life === l1); }
+  { const { t, bear, src } = setup([2, 6]); const seen = new Set();
+    for (let i = 0; i < 12; i++) { const { t: t2, bear: b2, src: s2 } = setup([2, 6]); applyEffects(t2.game, PID(t2), r.effects, { sourceId: s2.instanceId, [r.requirements[0].bind]: b2.instanceId }); seen.add(Number(b2.damageMarked || 0)); }
+    check('with two cards in hand it is a random one of them (2 or 6, never both or anything else)', [...seen].every(v => v === 2 || v === 6) && seen.size >= 1, JSON.stringify([...seen])); }
+  { const t = base(); const mine = mk(t, 0, 'battlefield', SC('My Bear', 'Creature — Bear', '', { p: 2, t: 5 })); hd(t, 0).splice(0); mk(t, 0, 'hand', SC('C4', 'Sorcery', '', { cmc: 4 }));
+    const l0 = t.P(0).life; applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: mine.instanceId });
+    check('targeting my own creature: MY hand, MY life', Number(mine.damageMarked || 0) === 4 && t.P(0).life === l0 - 4, `${mine.damageMarked} ${l0}->${t.P(0).life}`); }
+}
+
+section('Agonizing Memories: look at the hand, choose two cards, put them on top of the library in the order chosen');
+{
+  const txt = "Look at target player's hand and choose two cards from it. Put them on top of that player's library in any order.";
+  const r = comp(txt, 'Agonizing Memories'); check('compiles: a player, a private two-card pick and an order question', r.supported && !r.unsupported.length && r.requirements.map(q => q.kind).join() === 'player,hand-pick,b178A-order', JSON.stringify(r));
+  const play = (topId) => {
+    const t = newGame(['simic', 'simic']); t.keepAll(); t.autoPass = false;
+    const spell = mk(t, 0, 'hand', SC('Agonizing Memories', 'Sorcery', txt, { colors: ['G'], cost: '{G}', cmc: 1 })); t.give(0, 'Forest', 'battlefield');
+    hd(t, 1).splice(0); const cards = ['A', 'B', 'C'].map(n => mk(t, 1, 'hand', SC('Card ' + n, 'Sorcery')));
+    const libTop = t.P(1).deck.remainingLibrary[0];
+    const out = { asked: [] };
+    try {
+      const res = t.ctl.dispatch({ type: 'play', instanceId: spell.instanceId }, t.as(0)); if (!res.ok) throw new Error('cast: ' + res.error);
+      for (let i = 0; i < 10 && t.game.flow.op?.decision; i++) {
+        const d = t.game.flow.op.decision; out.asked.push(`${d.kind}:${d.title}:${d.playerId === t.P(0).playerId ? 'me' : 'them'}`);
+        let v;
+        if (d.kind === 'choose-many') v = [cards[0].instanceId, cards[2].instanceId];
+        else if (/order/i.test(d.title)) v = topId === 'A' ? cards[0].instanceId : cards[2].instanceId;
+        else v = (d.options.find(o => o.id === t.P(1).playerId) || d.options[0]).id;
+        t.answer(v);
+      }
+      t.passAll();
+    } catch (e) { out.err = e.message.slice(0, 300); }
+    out.t = t; out.cards = cards; out.libTop = libTop;
+    return out;
+  };
+  const a = play('A'), b = play('C');
+  const lib = o => o.t.P(1).deck.remainingLibrary;
+  check('I (not them) was asked every question', a.asked.every(x => /:me$/.test(x)) && a.asked.length >= 3 && !a.err, JSON.stringify(a.asked) + (a.err || ''));
+  check('A chosen on top: A, then C, then the old top; B stays in their hand', lib(a)[0] === a.cards[0] && lib(a)[1] === a.cards[2] && lib(a)[2] === a.libTop && hd(a.t, 1).length === 1 && hd(a.t, 1)[0] === a.cards[1], JSON.stringify(a.asked));
+  check('C chosen on top: C, then A', lib(b)[0] === b.cards[2] && lib(b)[1] === b.cards[0]);
+  { // fewer than two cards: all of them; none: nothing
+    const t = base(); hd(t, 1).splice(0); const one = mk(t, 1, 'hand', SC('Solo', 'Sorcery'));
+    applyEffects(t.game, PID(t), r.effects, { sourceId: null, player0: t.P(1).playerId, handPickB178A: [one.instanceId], orderB178A: [one.instanceId] });
+    check('one card in hand: it goes on top', t.P(1).deck.remainingLibrary[0] === one && hd(t, 1).length === 0);
+    const t2 = base(); hd(t2, 1).splice(0); const before = t2.P(1).deck.remainingLibrary.length;
+    applyEffects(t2.game, PID(t2), r.effects, { sourceId: null, player0: t2.P(1).playerId, handPickB178A: [], orderB178A: [] });
+    check('empty hand: nothing changes', t2.P(1).deck.remainingLibrary.length === before); }
+}
+
 done();
