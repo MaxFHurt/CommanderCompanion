@@ -282,4 +282,23 @@ section('Amy Pond: choose a suspended card you own and remove that many time cou
   check('no suspended card: nothing to ask', asked2 === 'none');
 }
 
+section("Lockjaw: a +1/+1 counter, then it and up to one other creature can't be blocked");
+{
+  const TXT = "if you've cast a noncreature spell this turn, put a +1/+1 counter on Lockjaw. When you do, Lockjaw and up to one other target creature you control can't be blocked this turn.";
+  const r = comp(TXT, 'Lockjaw, Slobbering Teleporter');
+  check('supported, one optional target', r.supported && !r.unsupported.length && r.requirements.length === 1 && r.requirements[0].optional === true, JSON.stringify(r.requirements));
+  const unblockable = c => (c.temporaryEffects || []).some(e => e.kind === 'combat-restriction' || /cant-be-blocked|unblock/i.test(JSON.stringify(e)));
+  for (const cast of ['Instant', 'Creature — Bear', null]) {
+    const t = base(); const lj = mk(t, 0, 'battlefield', SC('Lockjaw, Slobbering Teleporter', 'Legendary Creature — Inhuman Dog Hero', '', { p: 2, t: 2 })), pal = mk(t, 0, 'battlefield', SC('Pal', 'Creature — Elf', '', { p: 1, t: 1 }));
+    if (cast) t.P(0).counters = { ...(t.P(0).counters || {}), castThisTurn: [{ typeLine: cast, colors: [] }] };
+    applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: lj.instanceId, onEvent: ev(t), target0: pal.instanceId });
+    const fired = cast === 'Instant';
+    check(`${cast || 'no spell'}: ${fired ? 'counter, and both can\'t be blocked' : 'nothing happens'}`, fired ? Number(lj.counters?.['+1/+1'] || 0) === 1 && unblockable(lj) && unblockable(pal) : !Number(lj.counters?.['+1/+1'] || 0) && !unblockable(lj) && !unblockable(pal), JSON.stringify([lj.counters, lj.temporaryEffects, pal.temporaryEffects]));
+  }
+  const t = base(); const lj = mk(t, 0, 'battlefield', SC('Lockjaw, Slobbering Teleporter', 'Legendary Creature — Inhuman Dog Hero', '', { p: 2, t: 2 }));
+  t.P(0).counters = { ...(t.P(0).counters || {}), castThisTurn: [{ typeLine: 'Sorcery', colors: [] }] };
+  applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: lj.instanceId, onEvent: ev(t) });
+  check('no other creature chosen: Lockjaw alone', Number(lj.counters?.['+1/+1'] || 0) === 1 && unblockable(lj));
+}
+
 done();

@@ -12,6 +12,7 @@
 //    (a delayed watcher on that creature's 'unblocked' event, triggers.js dueDelayedTriggers -> dueB158A; a yes/no asked when it triggers)
 //  - Ghost Ark: "each artifact creature card in your graveyard gains unearth {3} until end of turn" (the card's text gains an Unearth line, so legal.js offers it; phase.js cleanup takes it away)
 //  - Amy Pond: "choose a suspended card you own and remove that many time counters from it" (a question before resolving; the last counter casts it as time travel does)
+//  - Lockjaw: "put a +1/+1 counter on SELF. When you do, SELF and up to one other target creature you control can't be blocked this turn." (the counter, then two can't-be-blocked effects)
 //  - Ancestral Communion: "When you cast this spell …, copy this spell. You may choose a new target for the copy."
 import { definitionFor, locateCardInGame, moveCard, resolveAmount } from './effects.js';
 
@@ -96,6 +97,17 @@ export function wholeB158A(text, compileFn, sourceName = 'This card') {
   // --- Amy Pond
   if (/^choose a suspended card you own and remove that many time counters from it\.?$/i.test(s))
     return done([{ kind: 'b158A-remove-time', bind: 'b158Asus' }], [{ kind: 'b158A-suspended-pick', bind: 'b158Asus', label: 'a suspended card you own' }]);
+
+  // --- Lockjaw (the "if you've cast a noncreature spell this turn" of the trigger arrives as a leading condition)
+  if ((m = s.match(/^(if [^,]+, )?put a \+1\/\+1 counter on (.+?)\. when you do, (.+?) and up to one other target creature you control can'?t be blocked this turn\.?$/i)) && isSelf(m[2], sourceName) && isSelf(m[3], sourceName)) {
+    const a = compileFn(`${m[1] || ''}Put a +1/+1 counter on this creature. When you do, this creature can't be blocked this turn.`, { sourceName });
+    const b = compileFn("Up to one other target creature you control can't be blocked this turn.", { sourceName });
+    const fx = ok(a) ? [...a.effects] : [];
+    const cond = m[1] ? fx.shift() : null;
+    if (!ok(a) || a.requirements.length || (m[1] && (!cond || cond.kind !== 'condition' || cond.skip !== 1)) || fx.length !== 2 || fx[0].kind !== 'counter' || fx[0].bind !== 'sourceId' || fx[1].kind !== 'combat-restriction' || fx[1].bind !== 'sourceId') return null;
+    if (!ok(b) || b.effects.length !== 1 || b.effects[0].kind !== 'combat-restriction' || b.effects[0].restriction !== 'cant-be-blocked' || !b.effects[0].optionalTarget || b.requirements.length !== 1 || !b.requirements[0].notSource) return null;
+    return done([...(cond ? [{ ...cond, skip: 3 }] : []), ...fx, b.effects[0]], b.requirements);   // the whole sentence is under the condition
+  }
 
   // --- Ancestral Communion: the cast trigger's copy (the spell is still on the stack)
   if (/^copy this spell\. you may choose a new target for the copy\.?$/i.test(s)) return done([{ kind: 'b158A-copy-this-spell' }]);
