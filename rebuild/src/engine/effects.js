@@ -105,6 +105,7 @@ import { wholeB157C, applyB157C } from './effects-b157C.js';   // b157C
 import { wholeB158A, applyB158A } from './effects-b158A.js';   // b158A
 import { wholeB158B, applyB158B, conditionHoldsB158B } from './effects-b158B.js';   // b158B
 import { wholeB158C, applyB158C } from './effects-b158C.js';   // b158C
+import { wholeB159A, applyB159A, conditionHoldsB159A } from './effects-b159A.js';   // b159A
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
 import { wholeB142A, applyB142A, rewriteB142A, parseConditionB142A, conditionHoldsB142A, amountB142A } from './effects-b142A.js';   // b142A
@@ -1217,6 +1218,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b152B-') && applyB152B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b152B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b151B-') && applyB151B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b151B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b158C-') && applyB158C(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b158C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b159A-') && applyB159A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b159A
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b153B-') && applyB153B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings)))) continue;   // b153B
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
@@ -2493,6 +2495,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b155A !== undefined) return b155A;
   const b156A = conditionHoldsB156A(game, controllerId, effect, bindings);   // b156A
   if (b156A !== undefined) return b156A;
+  const b159A = conditionHoldsB159A(game, controllerId, effect, bindings);   // b159A
+  if (b159A !== undefined) return b159A;
   const b158B = conditionHoldsB158B(game, controllerId, effect, bindings);   // b158B
   if (b158B !== undefined) return b158B;
   const b153A = conditionHoldsB153A(game, controllerId, effect, bindings);   // b153A
@@ -4054,6 +4058,7 @@ export function compileEffectText(text, opts = {}) {
   { const w55A = typeof text === 'string' ? wholeB155A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w55A) return w55A; }   // b155A
   { const w56C = typeof text === 'string' ? wholeB156C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w56C) return w56C; }   // b156C
   { const w57C = typeof text === 'string' ? wholeB157C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w57C) return w57C; }   // b157C
+  { const w59A = typeof text === 'string' ? wholeB159A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w59A) return w59A; }   // b159A
   { const w58C = typeof text === 'string' ? wholeB158C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w58C) return w58C; }   // b158C
   { const w55C = typeof text === 'string' ? wholeB155C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w55C) return w55C; }   // b155C
   { const w56A = typeof text === 'string' ? wholeB156A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w56A) return w56A; }   // b156A

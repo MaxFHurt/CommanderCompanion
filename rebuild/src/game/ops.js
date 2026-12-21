@@ -39,6 +39,7 @@ import { effectivePower, effectiveToughness } from '../engine/combat.js';   // b
 import { DUNGEONS } from '../data/dungeons.js';
 import { stripAltPay, altPayChoose } from './alt-costs.js';
 import { oppGraveAtLeastB138A } from '../engine/effects-b138A.js';   // b138A
+import { graveyardColorsB159A } from '../engine/effects-b159A.js';   // b159A
 
 /** Source qualities targeting checks need (protection, hexproof from a color). */
 const sourceOf = def => ({ colors: def?.colors || [], typeLine: def?.typeLine || '', name: def?.name || '' });
@@ -1059,7 +1060,8 @@ function runActivate(game, op, ask) {
     return;
   }
   if (ability.manaAbility) {
-    const options = manaOptionsForAbility(game, player, card, ability);
+    let options = manaOptionsForAbility(game, player, card, ability);
+    if (/Choose a color of a card in your graveyard/i.test(ability.effect || '')) options = graveyardColorsB159A(game, player);   // b159A: Corrupted Grafstone (legal.js offers no colour for this wording)
     if (!options.length) throw new GameError('This ability cannot make any mana right now.');
     let color = op.args.color && options.includes(op.args.color) ? op.args.color : null;
     if (!color) color = options.length === 1 ? options[0] : ask('mana', () => ({ ...base, kind: 'choose-one', title: `${def.name} — mana`, prompt: 'Choose the mana to add.', options: options.map(c => ({ id: c, label: COLOR_NAMES[c], mana: c })) }));
