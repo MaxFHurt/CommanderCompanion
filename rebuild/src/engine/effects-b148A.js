@@ -129,7 +129,7 @@ export function applyB148A(game, controllerId, effect, bindings, notes, emit, ru
     if (!ids.length) { notes.push('No creature is blocking or blocked by it.'); return true; }
     if (effect.op === 'destroy') {
       bindings.__b148Aids = ids;
-      run([{ kind: 'destroy-many', bind: '__b148Aids' }]);
+      run([{ kind: 'destroy-many', bind: '__b148Aids', ...(effect.noRegen ? { noRegen: true } : {}) }]);   // b175C: Abu Ja'far "They can't be regenerated."
     } else {
       for (const id of ids) { bindings.__b148Aone = id; run([{ kind: 'counter', bind: '__b148Aone', counter: effect.counter, amount: 1 }]); }
       notes.push(`${ids.length} creature${ids.length === 1 ? ' gets' : 's get'} a ${effect.counter} counter.`);

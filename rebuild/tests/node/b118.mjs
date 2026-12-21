@@ -352,7 +352,7 @@ section('batch 23 review');
   check('Coercive Recruiter: "… gains haste and becomes a Pirate in addition to its other types" stays by hand', !comp('Gain control of target creature until end of turn. Untap that creature. Until end of turn, it gains haste and becomes a Pirate in addition to its other types.').supported);
   check('Canopy Dragon: "gains flying and loses trample" stays by hand', !comp('This creature gains flying and loses trample until end of turn.').supported);
   check('Sleeper Agent: "target opponent gains control of it" still reads (no permanent target, "it" is the source)', comp('Target opponent gains control of it.').supported);
-  check('Hemlock Vial: "Each equipped creature and Equipment you control gains deathtouch" stays by hand', !comp('Each equipped creature and Equipment you control gains deathtouch until end of turn.').supported);
+  check('Hemlock Vial: "Each equipped creature and Equipment you control gains deathtouch" now reads with the Equipment included (batch 65 C, b298.mjs)', comp('Each equipped creature and Equipment you control gains deathtouch until end of turn.').effects.some(e => e.kind === 'b175C-equip-grant'));   // b175C
   check('Fleeting Reflection: "it becomes a copy of up to one other target creature" stays by hand', !comp('Target creature you control gains hexproof until end of turn. Untap that creature. Until end of turn, it becomes a copy of up to one other target creature.').supported);
   { const t = base(); const r = comp('If you control no artifacts, create a Treasure token. Otherwise, draw a card.');
     const h0 = t.P(0).deck.hand.length; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
@@ -698,7 +698,7 @@ section('batch 38 review: names after "named" keep their letters');
 
 {
   // batch 54 review: a target scope that swallowed "and all/each …" hit only the target: by hand
-  check('Eaten by Spiders stays by hand', !comp('Destroy target creature with flying and all Equipment attached to that creature.').supported);
+  check('Eaten by Spiders now reads: the flyer and its Equipment (batch 65 C, b298.mjs)', comp('Destroy target creature with flying and all Equipment attached to that creature.').effects.some(e => e.kind === 'b175C-destroy-with-equipment'));   // b175C
   check('Chandra\'s −10 stays by hand', !comp('Chandra deals 10 damage to target player and each creature and planeswalker they control.').supported);
   check('Sarkhan the Mad −4 ("Each Dragon creature you control deals damage equal to its power") stays by hand', !comp('Each Dragon creature you control deals damage equal to its power to target player or planeswalker.').supported);
   check('Winterthorn Blessing (", and that creature doesn\'t untap" swallowed into the scope) stays by hand', !comp('Tap up to one target creature you don\'t control, and that creature doesn\'t untap during its controller\'s next untap step.').supported);

@@ -44,6 +44,7 @@ import { stripAltPay, altPayChoose } from './alt-costs.js';
 import { oppGraveAtLeastB138A } from '../engine/effects-b138A.js';   // b138A
 import { graveyardColorsB159A } from '../engine/effects-b159A.js';   // b159A
 import { controlsB159B } from '../engine/effects-b159B.js';   // b159B
+import { lifeGainedB116A } from '../engine/effects-b116A.js';   // b175C: Lumaret's Favor
 
 /** Source qualities targeting checks need (protection, hexproof from a color). */
 const sourceOf = def => ({ colors: def?.colors || [], typeLine: def?.typeLine || '', name: def?.name || '' });
@@ -890,7 +891,7 @@ function runActivate(game, op, ask) {
   if (/You can['’]t activate this ability during combat\./i.test(String(ability.text || '')) && !force && ['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game.phase)) throw new GameError('You can\u2019t activate this ability during combat.');
   if (/^Power-up\b/i.test(String(ability.text || ''))) { if (card.exhaustedB128?.[ability.id] && !force) throw new GameError('Power-up: each power-up ability can be activated only once.'); card.exhaustedB128 = { ...(card.exhaustedB128 || {}), [ability.id]: true }; }
   if (/Activate only once each turn|only once each turn|^Boast\b/i.test(ability.text)) card.activatedTurn = { ...(card.activatedTurn || {}), [ability.id]: game.turnNumber };
-  if (/Activate (?:this ability )?no more than \w+(?: times)? each turn/i.test(ability.text)) { const was = card.activatedCount?.[ability.id]; card.activatedCount = { ...(card.activatedCount || {}), [ability.id]: { turn: game.turnNumber, n: was?.turn === game.turnNumber ? was.n + 1 : 1 } }; }
+  if (/Activate (?:this ability )?no more than \w+(?: times)? each turn|Activate no more times each turn than/i.test(ability.text)) { /* b175C: Withering Wisps */ const was = card.activatedCount?.[ability.id]; card.activatedCount = { ...(card.activatedCount || {}), [ability.id]: { turn: game.turnNumber, n: was?.turn === game.turnNumber ? was.n + 1 : 1 } }; }
   if (/(?:Activate|but) only as a sorcery/i.test(ability.text) && !force
     && (game.activePlayerId !== player.playerId || !['precombat-main', 'postcombat-main'].includes(game.phase) || (game.stack || []).length)) {
     throw new GameError('This ability can be used only during your main phase while the stack is empty.');
@@ -1990,7 +1991,7 @@ function runSpecial(game, top, player, ask) {
     };
   } else if (special === 'storm') {
     const original = (game.stack || []).find(x => x.id === top.spellStackId);
-    const count = top.copyIfB159B && !controlsB159B(game, player, top.copyIfB159B) ? 0 : Number(top.stormCount || 0);   // b159B: "copy it if you control …" is checked as the trigger resolves
+    const count = top.copyIfB159B && !(top.copyIfB159B === 'b175C-gained-life' ? lifeGainedB116A(game, player.playerId) > 0 : controlsB159B(game, player, top.copyIfB159B)) ? 0 : Number(top.stormCount || 0);   // b159B: "copy it if you control …" is checked as the trigger resolves
     const copies = [];
     if (original) {
       for (let i = 0; i < count; i++) {

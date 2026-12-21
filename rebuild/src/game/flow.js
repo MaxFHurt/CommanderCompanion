@@ -132,6 +132,8 @@ function untapStep(game) {
   game.handAtTurnStartB162B = { turn: game.turnNumber, sizes: Object.fromEntries((game.players || []).map(q => [q.playerId, (q.deck?.hand || []).length])) };   // b162B: Mindstorm Crown "cards in hand at the beginning of this turn"
   // b154C: Savor the Moment: this turn's untap step is skipped (nothing untaps, nothing phases).
   if (game.skipUntapTurn && game.skipUntapTurn === game.turnNumber) { log(game, `Turn ${game.turnNumber} — ${p.displayName} skips the untap step.`, { type: 'turn', playerId: p.playerId }); setPhase(game, 'upkeep'); return; }
+  // b175C: Stasis / Sands of Time: "Players skip their untap steps." / "Each player skips their untap step." (a permanent on the battlefield says so)
+  if (game.players.some(q => (q.deck?.battlefield || []).some(c => /(?:^|\n)\s*(?:players|each player) skips? (?:their|its) untap steps?\.?\s*(?:$|\n)/i.test(String(defOf(game, c)?.oracleText || ''))))) { log(game, `Turn ${game.turnNumber} — ${p.displayName} skips the untap step.`, { type: 'turn', playerId: p.playerId }); setPhase(game, 'upkeep'); return; }
   let count = 0;
   // Phasing: permanents with phasing phase out (with what's attached to them) as the ones that phased out phase in (502.1).
   const phasers = (p.deck.battlefield || []).filter(c => /(?:^|\n|,\s*)\s*Phasing\b/i.test(String(defOf(game, c)?.oracleText || '').replace(/\([^()]*\)/g, '')));

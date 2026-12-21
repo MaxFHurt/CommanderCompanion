@@ -612,7 +612,7 @@ export function validateForcedBlockAssignments({ game, defender, assignments = [
     const name = game.cardDefinitions?.[card.definitionId]?.name || 'That attacker';
     if (fx.some(e => e?.kind === 'lure-turn')) {
       for (const b of mine) if (canBlock(b, card) && !assignments.some(x => x.blockerId === b.instanceId && x.attackerId === card.instanceId)) reasons.push(`${game.cardDefinitions?.[b.definitionId]?.name || 'A creature'} must block ${name} if able.`);
-    } else if (fx.some(e => e?.kind === 'must-be-blocked') && !assignments.some(x => x.attackerId === card.instanceId) && mine.some(b => canBlock(b, card) && !assignments.some(x => x.blockerId === b.instanceId)))
+    } else if ((fx.some(e => e?.kind === 'must-be-blocked') || equippedMustBeBlockedB175C(game, card)) && !assignments.some(x => x.attackerId === card.instanceId) && mine.some(b => canBlock(b, card) && !assignments.some(x => x.blockerId === b.instanceId)))
       reasons.push(`${name} must be blocked if able.`);
   }
   return { legal: reasons.length === 0, reasons };
@@ -1045,3 +1045,10 @@ export function blockerCapacity(definition, card = null) { return blockerCapacit
 function blockerCapacityPrinted(definition) { const text = String(definition?.oracleText || ''); if (/\bcan block any number of creatures\b/i.test(text)) return 99; const m = text.match(/can block an additional (\d+|one|two|three|four|five) creatures?/i); if (!m)
   return 1; const words = { one: 1, two: 2, three: 3, four: 4, five: 5 }; return 1 + (Number(m[1]) || words[m[1].toLowerCase()] || 0); }
 export function attackerMinimumBlockers(definition, instance = null) { return instanceKeyword(instance, definition, 'Menace') ? 2 : 1; }
+
+/** b175C: Enkira "As long as Enkira is equipped, it must be blocked if able." (a static of the attacker itself, true while an Equipment is attached to it) */
+function equippedMustBeBlockedB175C(game, card) {
+  const d = game.cardDefinitions?.[card?.definitionId];
+  if (!/(?:^|\n)\s*As long as [^,\n]+ is equipped, (?:it|this creature) must be blocked if able\.?\s*(?:$|\n)/i.test(String(d?.oracleText || ''))) return false;
+  return (game.players || []).some(q => (q.deck?.battlefield || []).some(e => e.attachedTo === card.instanceId && /\bEquipment\b/.test(String(game.cardDefinitions?.[e.definitionId]?.typeLine || ''))));
+}
