@@ -8,6 +8,7 @@ import { plainColorAnthemB117C } from './effects-b117C.js';   // b117C
 import { allAnthemB152B } from './effects-b152B.js';   // b152B: "All Nightmares get +1/+1"
 import { cdaCountB125C } from './effects-b125C.js';   // b125C
 import { combatPreventsB121A } from './effects-b121A.js';   // b121A
+import { redirectIdB177C } from './effects-b177C.js';   // b177C
 const numStat = v => { const m = String(v ?? '').match(/-?\d+/); return m ? Number(m[0]) : 0; };
 function tempEffects(card, kind) { return (card?.temporaryEffects || []).filter(e => e?.kind === kind && e?.enabled !== false); }
 function temporaryPt(card, key) { return tempEffects(card, 'pt').reduce((n, e) => n + Number(e?.[key] || 0), 0); }
@@ -560,8 +561,12 @@ function resolveStep(game, cs, step, events, onEvent) {
     };
     if (dealsInStep(attacker, ad, step, game)) {
       const power = combatDamagePowerB134C(attacker, ad, game);   // b134C: Bill the Pony / Plagon: assigns damage equal to its toughness
-      if (!blockedEver)
-        hitDefender(power);
+      if (!blockedEver) {
+        // b177C: Kjeldoran Royal Guard: damage that unblocked creatures would deal to the player is dealt to the Guard instead
+        const rid = !a.targetId ? redirectIdB177C(game, defender) : null, rd = rid ? findPermanent(game, rid) : null;
+        if (rd) queueCreatureDamage(queue, attackerPlayer, attacker, ad, rd.player, rd.card, definition(game, rd.card), power);
+        else hitDefender(power);
+      }
       else if (blockerRows.length) {
         const trample = isTrample(attacker, ad, game);
         const plan = (a.damageAssignments?.[step]) || smartAttackerAssignment({ power, blockers: blockerRows, game, source: attacker, sourceDef: ad, trample });

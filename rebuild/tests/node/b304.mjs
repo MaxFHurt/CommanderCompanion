@@ -7,6 +7,7 @@ import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCa
 import { validatePlay, validateBlock } from '../../src/engine/rules.js';
 import { settle } from '../../src/game/flow.js';
 import { candidatesFor } from '../../src/game/requirements.js';
+import { resolveCombat } from '../../src/engine/combat.js';
 import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
 import { castModes } from '../../src/game/casting.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
@@ -371,5 +372,35 @@ section('Phantasmal Mount: if either leaves the battlefield this turn, the other
     check('a later turn: nothing is sacrificed', here(t, elf)); }
   { const { t, mount, elf } = go('elf', true);
     check('a later turn: the Mount stays', here(t, mount)); }
+}
+
+section('Kjeldoran Royal Guard: damage from unblocked creatures is dealt to the Guard instead');
+{
+  const txt = 'All combat damage that would be dealt to you by unblocked creatures this turn is dealt to this creature instead.';
+  const r = comp(txt, 'Kjeldoran Royal Guard'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  const setup = (activate) => {
+    const t = base(); t.game.turnNumber = 5;
+    const guard = mk(t, 1, 'battlefield', SC('Kjeldoran Royal Guard', 'Creature — Human Soldier', txt, { p: 2, t: 5 }));
+    const blocker = mk(t, 1, 'battlefield', SC('Wall', 'Creature — Wall', '', { p: 0, t: 4 }));
+    const a1 = mk(t, 0, 'battlefield', SC('Unblocked', 'Creature — Elf', '', { p: 3, t: 3 })), a2 = mk(t, 0, 'battlefield', SC('Blocked', 'Creature — Elf', '', { p: 2, t: 2 }));
+    if (activate) applyEffects(t.game, t.P(1).playerId, r.effects, { sourceId: guard.instanceId });
+    t.game.combatState = { attackers: [{ playerId: PID(t), instanceId: a1.instanceId, defenderId: t.P(1).playerId }, { playerId: PID(t), instanceId: a2.instanceId, defenderId: t.P(1).playerId }],
+      blocks: { [t.P(1).playerId]: { assignments: [{ blockerId: blocker.instanceId, attackerId: a2.instanceId }] } } };
+    return { t, guard, blocker, a1, a2 };
+  };
+  { const { t, guard, blocker } = setup(true); const life = t.P(1).life;
+    resolveCombat(t.game);
+    check('the player loses no life', t.P(1).life === life, `${life} -> ${t.P(1).life}`);
+    check('the Guard is dealt the 3 damage of the unblocked creature', Number(guard.damageMarked || 0) === 3, String(guard.damageMarked));
+    check('the blocked creature hit its blocker as usual', Number(blocker.damageMarked || 0) === 2, String(blocker.damageMarked)); }
+  { const { t, guard } = setup(false); const life = t.P(1).life;
+    resolveCombat(t.game);
+    check('without the ability the player takes 3', t.P(1).life === life - 3 && !guard.damageMarked, `${life} -> ${t.P(1).life}`); }
+  { const { t, guard } = setup(true); t.game.turnNumber += 1; const life = t.P(1).life;
+    resolveCombat(t.game);
+    check('next turn the shield is gone: the player takes 3', t.P(1).life === life - 3 && !guard.damageMarked, `${life} -> ${t.P(1).life}`); }
+  { const { t, guard } = setup(true); moveCard(t.game, guard.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) }); const life = t.P(1).life;
+    resolveCombat(t.game);
+    check('the Guard has left: the player takes 3', t.P(1).life === life - 3, `${life} -> ${t.P(1).life}`); }
 }
 done();

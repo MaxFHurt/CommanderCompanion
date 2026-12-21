@@ -16,6 +16,8 @@
 //    destroyed this way can't be regenerated." (the source remembers the creature; leaveWatchB177C, called from triggers.js when it leaves)
 //  - Phantasmal Mount: "<target creature you control with toughness 2 or less gets +1/+1 and gains flying until end of turn>. When this creature leaves the
 //    battlefield this turn, sacrifice that creature. When the creature leaves the battlefield this turn, sacrifice this creature." (both watchers, leaveWatchB177C)
+//  - Kjeldoran Royal Guard: "All combat damage that would be dealt to you by unblocked creatures this turn is dealt to this creature instead." (the player
+//    remembers the Guard for this turn; combat.js asks redirectIdB177C for each unblocked attacker that hits the player)
 //  - Swift Reckoning / Fated Clash / Scarring Memories: a leading "you may cast this spell as though it had flash if <state>" line.
 //    The condition is checked when the spell is cast (selfFlashB177C, called from rules.js validatePlay); the rest of the text reads as before.
 import { definitionFor, locateCardInGame, applyEffects } from './effects.js';
@@ -129,6 +131,10 @@ export function wholeB177C(text, compileFn, sourceName = 'This card') {
     return done([...r.effects, { kind: 'b177C-leave-link', bind: 'target0' }], r.requirements);
   }
 
+  // ---- Kjeldoran Royal Guard
+  if (new RegExp(`^all combat damage that would be dealt to you by unblocked creatures this turn is dealt to ${SELF} instead\\.?$`, 'i').test(s))
+    return done([{ kind: 'b177C-redirect-unblocked' }]);
+
   // ---- conditional self-flash line in front of a spell's own text
   for (const re of Object.values(FLASH_LINES)) {
     if ((m = s.match(new RegExp(`^${re.source} (.+)$`, 'i')))) {
@@ -206,6 +212,13 @@ export function applyB177C(game, controllerId, effect, bindings, notes, run, emi
     notes.push('If either leaves the battlefield this turn, the other is sacrificed.');
     return true;
   }
+  if (k === 'b177C-redirect-unblocked') {
+    const src = bindings.sourceId && locateCardInGame(game, bindings.sourceId);
+    if (!me || !src || src.zone !== 'battlefield') { notes.push('The source is no longer on the battlefield: nothing is redirected.'); return true; }
+    me.combatRedirectB177C = [...(me.combatRedirectB177C || []).filter(x => x.turn === game.turnNumber), { cardId: src.card.instanceId, turn: game.turnNumber }];
+    notes.push(`Combat damage dealt to ${me.displayName} by unblocked creatures this turn is dealt to ${definitionFor(game, src.card)?.name || 'the creature'} instead.`);
+    return true;
+  }
   if (k === 'b177C-recruit') {
     const before = (bindings.lastCreated || []).length;
     const r1 = run([effect.create]); if (Array.isArray(r1)) notes.push(...r1);
@@ -248,6 +261,15 @@ export function landwalkReasonB177C(game, attacker, blocker) {
     if (!granted.includes(`${t.toLowerCase()}walk`)) continue;
     if ((holder.deck?.battlefield || []).some(c => { const tl = String(definitionFor(game, c)?.typeLine || ''); return /\bLand\b/.test(tl.split('—')[0]) && new RegExp(`\\b${t}\\b`).test(tl.split('—').slice(1).join(' ')); }))
       return `${t}walk: this attacker can't be blocked while the defending player controls ${t === 'Island' ? 'an' : 'a'} ${t}.`;
+  }
+  return null;
+}
+
+/** combat.js: the creature that takes the combat damage an unblocked attacker would deal to `defender` (a player), or null. */
+export function redirectIdB177C(game, defender) {
+  for (const r of defender?.combatRedirectB177C || []) {
+    if (r.turn !== game.turnNumber) continue;
+    if ((defender.deck?.battlefield || []).some(c => c.instanceId === r.cardId)) return r.cardId;   // it must still be here to take the damage
   }
   return null;
 }
