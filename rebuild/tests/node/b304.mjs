@@ -3,14 +3,15 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(11);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard, definitionFor } from '../../src/engine/effects.js';
 import { validatePlay } from '../../src/engine/rules.js';
 import { settle } from '../../src/game/flow.js';
 import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
 import { castModes } from '../../src/game/casting.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { cardFitsWords } from '../../src/engine/effects-catalog.js';
-import { effectivePower, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
+import { effectivePower, effectiveToughness, cardHasKeyword as hasKeyword } from '../../src/engine/combat.js';
+import { withOverlay } from '../../src/engine/overlay.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -113,5 +114,95 @@ section('conditional self-flash: checked when the spell is cast');
   // the spell text itself reads (without the flash line)
   for (const [nm, d] of [['Swift Reckoning', swift], ['Scarring Memories', scar]]) { const r = comp(d.oracleText, nm); check(`${nm}: text compiles`, r.supported && !r.unsupported.length, JSON.stringify(r)); }
   check('Swift Reckoning: destroys a target tapped creature', JSON.stringify(comp(swift.oracleText, 'Swift Reckoning').effects).includes('destroy'));
+}
+
+section('Warden of the First Tree: "If this creature is a Warrior, it becomes a Human Spirit Warrior with trample and lifelink."');
+{
+  const two = "If this creature is a Warrior, it becomes a Human Spirit Warrior with trample and lifelink.";
+  const one = 'This creature becomes a Human Warrior with base power and toughness 3/3.';
+  const three = 'If this creature is a Spirit, put five +1/+1 counters on it.';
+  const r2 = comp(two, 'Warden of the First Tree'); check('compiles', r2.supported && !r2.unsupported.length, JSON.stringify(r2));
+  const t = base();
+  const w = mk(t, 0, 'battlefield', SC('Warden of the First Tree', 'Creature — Human Warrior', '', { p: 1, t: 1 }));
+  const def = () => withOverlay(w, t.game.cardDefinitions[w.definitionId]);
+  const go = (txt, c = w) => { const r = comp(txt, 'Warden of the First Tree'); applyEffects(t.game, PID(t), r.effects, { sourceId: c.instanceId, eventCard: c.instanceId }); };
+  go(three);
+  check('not a Spirit yet: no counters', !Number(w.counters?.['+1/+1'] || 0));
+  go(one);
+  check('step 1: a 3/3 Human Warrior', /Human Warrior/.test(def().typeLine) && effectivePower(w, def(), t.game) === 3 && effectiveToughness(w, def(), t.game) === 3, def().typeLine);
+  go(two);
+  check('step 2: Human Spirit Warrior (types replaced), still 3/3', /Human Spirit Warrior/.test(def().typeLine) && effectivePower(w, def(), t.game) === 3, def().typeLine);
+  check('step 2: trample and lifelink', hasKeyword(w, def(), 'trample', t.game) && hasKeyword(w, def(), 'lifelink', t.game));
+  go(three);
+  check('now a Spirit: five +1/+1 counters', Number(w.counters?.['+1/+1'] || 0) === 5, JSON.stringify(w.counters));
+  // not a Warrior: nothing happens
+  const b = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  go(two, b);
+  const bd = withOverlay(b, t.game.cardDefinitions[b.definitionId]);
+  check('a non-Warrior is unchanged', /Bear/.test(bd.typeLine) && !/Spirit/.test(bd.typeLine) && !hasKeyword(b, bd, 'trample', t.game), bd.typeLine);
+}
+
+section("I'm a Doctor, Not a . . .");
+{
+  const txt = 'Put a +1/+1 counter on target creature you control. Untap it. Until end of turn, it gets +1/+1 and becomes a Doctor.';
+  const r = comp(txt, "I'm a Doctor, Not a . . ."); check('compiles with one target', r.supported && !r.unsupported.length && r.requirements.length === 1, JSON.stringify(r));
+  const t = base();
+  const a = mk(t, 0, 'battlefield', SC('Elf', 'Creature — Elf Druid', '', { p: 1, t: 1 })); a.tapped = true;
+  const o = mk(t, 0, 'battlefield', SC('Other', 'Creature — Elf Druid', '', { p: 1, t: 1 }));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: a.instanceId });
+  const d = c => withOverlay(c, t.game.cardDefinitions[c.definitionId]);
+  check('+1/+1 counter and +1/+1 until end of turn = 3/3', effectivePower(a, d(a), t.game) === 3 && effectiveToughness(a, d(a), t.game) === 3, `${effectivePower(a, d(a), t.game)}/${effectiveToughness(a, d(a), t.game)}`);
+  check('untapped', !a.tapped);
+  check('it is a Doctor and its other creature types are gone', /Doctor/.test(d(a).typeLine) && !/Elf|Druid/.test(d(a).typeLine) && /Creature/.test(d(a).typeLine), d(a).typeLine);
+  check('the other creature is untouched', effectivePower(o, d(o), t.game) === 1 && /Elf Druid/.test(d(o).typeLine));
+  a.temporaryEffects = (a.temporaryEffects || []).filter(e => e.expires !== 'cleanup');   // end of turn
+  check('after end of turn: Elf Druid again with the counter', /Elf Druid/.test(d(a).typeLine) && effectivePower(a, d(a), t.game) === 2, d(a).typeLine);
+}
+
+section('Recursive Recruitment: counters on the Cadets only when cast from a graveyard');
+{
+  const txt = 'Create two 2/2 colorless Wizard Soldier creature tokens named Cadet. If this spell was cast from a graveyard, put a +1/+1 counter on each of them for every three cards in your graveyard.';
+  const r = comp(txt, 'Recursive Recruitment'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  const fill = (t, n) => { for (let i = 0; i < n; i++) mk(t, 0, 'graveyard', SC(`G${i}`, 'Sorcery', '')); };
+  const cadets = t => bf(t, 0).filter(c => c.isToken || /Cadet/.test(t.game.cardDefinitions[c.definitionId]?.name || c.name || ''));
+  const cnt = c => Number(c.counters?.['+1/+1'] || 0);
+  for (const [zone, g, want] of [['graveyard', 7, 2], ['graveyard', 2, 0], ['hand', 7, 0]]) {
+    const t = base(); fill(t, g);     const src = mk(t, 0, 'battlefield', SC('Recursive Recruitment', 'Sorcery', '')); src.castFromZone = zone; t.game.__resolvingFull = { kind: 'spell', card: src, fromZone: zone };
+    applyEffects(t.game, PID(t), r.effects, { sourceId: src.instanceId });
+    const cs = cadets(t);
+    check(`${zone} with ${g} cards: two Cadets, ${want} counter(s) each`, cs.length === 2 && cs.every(c => cnt(c) === want), `${cs.length} cadets: ${cs.map(cnt)}`);
+  }
+}
+
+section("Gaea's Liege: target land becomes a Forest until the source leaves");
+{
+  const r = comp('Target land becomes a Forest until this creature leaves the battlefield.', "Gaea's Liege");
+  check('compiles with a land target', r.supported && !r.unsupported.length && r.requirements.length === 1 && r.requirements[0].scope === 'target land', JSON.stringify(r));
+  const t = base();
+  const liege = mk(t, 0, 'battlefield', SC("Gaea's Liege", 'Creature — Avatar', '', { p: 2, t: 2 }));
+  const land = mk(t, 1, 'battlefield', SC('Their Plains', 'Basic Land — Plains'));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: liege.instanceId, [r.requirements[0].bind]: land.instanceId });
+  const tl = c => definitionFor(t.game, c).typeLine;
+  check('the land is a Forest now (no longer a Plains)', /Forest/.test(tl(land)) && !/Plains/.test(tl(land)), tl(land));
+  t.game.turnNumber += 1;
+  check('it lasts past the end of the turn', /Forest/.test(tl(land)));
+  moveCard(t.game, liege.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
+  check('when the creature leaves it is a Plains again', /Plains/.test(tl(land)) && !/Forest/.test(tl(land)), tl(land));
+}
+
+section("Gaea's Liege: its power and toughness count the Forests defending player controls while it attacks");
+{
+  const txt = "As long as Gaea's Liege isn't attacking, its power and toughness are each equal to the number of Forests you control. As long as Gaea's Liege is attacking, its power and toughness are each equal to the number of Forests defending player controls.\n{T}: Target land becomes a Forest until this creature leaves the battlefield.";
+  const t = base();
+  const liege = mk(t, 0, 'battlefield', SC("Gaea's Liege", 'Creature — Avatar', txt, { p: 0, t: 0 }));
+  for (let i = 0; i < 3; i++) mk(t, 0, 'battlefield', SC(`F${i}`, 'Basic Land — Forest'));
+  mk(t, 1, 'battlefield', SC('G1', 'Basic Land — Forest')); mk(t, 1, 'battlefield', SC('G2', 'Basic Land — Island'));
+  const d = c => withOverlay(c, t.game.cardDefinitions[c.definitionId]);
+  const pt = () => `${effectivePower(liege, d(liege), t.game)}/${effectiveToughness(liege, d(liege), t.game)}`;
+  check('not attacking: my 3 Forests', pt() === '3/3', pt());
+  t.game.combatState = { attackers: [{ instanceId: liege.instanceId, playerId: PID(t), defenderId: t.P(1).playerId }], blocks: {} };
+  check('attacking: the defending player\'s 1 Forest', pt() === '1/1', pt());
+  t.game.combatState = null;
+  check('combat over: back to 3/3', pt() === '3/3', pt());
 }
 done();

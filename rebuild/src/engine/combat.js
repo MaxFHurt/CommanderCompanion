@@ -105,7 +105,17 @@ function selfScalingPt(game, card, def) {
     power += n; toughness += n;
   }
   // "This creature's power and toughness are each equal to the number of lands you control." (Druid Class's land, build 79)
-  if ((m = text.match(/(?:This creature's|This token's|its) power and toughness are each equal to the number of (lands|creatures|artifacts|enchantments|permanents|Forests|Islands|Swamps|Mountains|Plains|Sculptures) you control/i))) {   // b134B: Kalonian Twingrove's token counts Forests
+  // b177C: Gaea's Liege: "As long as it's attacking, its power and toughness are each equal to the number of Forests defending player controls." (the plain "you control" line below is its not-attacking half)
+  let liegeB177C = false;
+  if (/As long as [^.]*? is attacking, its power and toughness are each equal to the number of (lands|creatures|artifacts|enchantments|permanents|Forests|Islands|Swamps|Mountains|Plains) defending player controls/i.test(text)) {
+    const att = (game?.combatState?.attackers || []).find(x => x.instanceId === card.instanceId), dp = att && locatePlayer(game, att.defenderId);
+    if (dp) {
+      const w = text.match(/is attacking, its power and toughness are each equal to the number of (\w+) defending player controls/i)[1].toLowerCase().replace(/s$/, '');
+      const n = (dp.deck?.battlefield || []).filter(c => w === 'permanent' || typeHas(definition(game, c), w)).length;
+      power += n; toughness += n; liegeB177C = true;
+    }
+  }
+  if (!liegeB177C && (m = text.match(/(?:This creature's|This token's|its) power and toughness are each equal to the number of (lands|creatures|artifacts|enchantments|permanents|Forests|Islands|Swamps|Mountains|Plains|Sculptures) you control/i))) {   // b134B: Kalonian Twingrove's token counts Forests
     const p = controllerOf(game, card), w = m[1].toLowerCase().replace(/s$/, '');
     const n = (p?.deck?.battlefield || []).filter(c => w === 'permanent' || typeHas(definition(game, c), w)).length;
     power += n; toughness += n;

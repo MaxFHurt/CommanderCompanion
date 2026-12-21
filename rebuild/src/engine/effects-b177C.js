@@ -2,9 +2,14 @@
 //  - Silent Assassin: "Destroy target blocking creature at end of combat." (the target is chosen now, destroyed in the end-of-combat step)
 //  - Molten Firebird / Ivory Gargoyle: "... return it ... at the beginning of the next end step and you skip your next draw step."
 //    (b177C-skip-draw sets player.skipNextDraw; flow.js leaves out the whole next draw step)
+//  - Warden of the First Tree: "If this creature is a Warrior, it becomes a Human Spirit Warrior with trample and lifelink." (condition on the source's type, then a permanent type change)
+//  - I'm a Doctor, Not a . . .: "<sentences>. Until end of turn, it gets +1/+1 and becomes a Doctor." (it = the one target; its other creature types are replaced)
+//  - Recursive Recruitment: "Create N … tokens. If this spell was cast from a graveyard, put a +1/+1 counter on each of them for every three cards in your graveyard."
+//  - Gaea's Liege: "Target land becomes a Forest until this creature leaves the battlefield." (the b164C land-while effect, no yes/no)
 //  - Swift Reckoning / Fated Clash / Scarring Memories: a leading "you may cast this spell as though it had flash if <state>" line.
 //    The condition is checked when the spell is cast (selfFlashB177C, called from rules.js validatePlay); the rest of the text reads as before.
 import { definitionFor, locateCardInGame } from './effects.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/\u2019/g, "'");
@@ -39,6 +44,40 @@ export function wholeB177C(text, compileFn, sourceName = 'This card') {
   }
   if (/^you skip your next draw step\.?$/i.test(s)) return done([{ kind: 'b177C-skip-draw' }]);
 
+  // ---- Warden of the First Tree: "If this creature is a Warrior, it becomes a Human Spirit Warrior with trample and lifelink."
+  if ((m = s.match(/^[Ii]f (?:this creature|[A-Z][\w' ,-]*?) is an? ([A-Z][a-z]+), (?:it|this creature) becomes an? ((?:[A-Z][a-z]+ )+)with (trample|lifelink|flying|vigilance|haste|deathtouch|reach|menace|indestructible|hexproof|first strike|double strike)(?: and (trample|lifelink|flying|vigilance|haste|deathtouch|reach|menace|indestructible|hexproof|first strike|double strike))?\.?$/))) {
+    const known = new Set(CREATURE_TYPES.map(x => String(x).toLowerCase()));
+    const subs = m[2].trim().split(' ');
+    if (![m[1], ...subs].every(w => known.has(w.toLowerCase()))) return null;
+    const cond = c(`If this creature is a ${m[1]}, put a +1/+1 counter on it.`);
+    if (!ok(cond) || cond.effects.length !== 2 || cond.effects[0].kind !== 'condition' || cond.effects[0].skip !== 1 || cond.requirements.length) return null;
+    return done([cond.effects[0], { kind: 'animate', bind: 'sourceId', power: null, toughness: null, addTypes: [], subtypes: subs, replaceSubtypes: true, keywords: [m[3], m[4]].filter(Boolean).map(x => x.toLowerCase()), colors: null, expires: null }]);
+  }
+
+  // ---- Gaea's Liege: "Target land becomes a Forest until this creature leaves the battlefield."
+  if ((m = s.match(/^target land becomes an? (Plains|Island|Swamp|Mountain|Forest) until (?:this creature|this permanent) leaves the battlefield\.?$/i)))
+    return done([{ kind: 'b164C-land-while', bind: 'target0', landType: m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() }],
+      [{ kind: 'target', bind: 'target0', scope: 'target land', label: 'Target land' }]);
+
+  // ---- I'm a Doctor, Not a . . .: "<plain sentences about one target>. Until end of turn, it gets +1/+1 and becomes a Doctor."
+  if ((m = s.match(/^(.+?\.) until end of turn, it gets ([+-]\d+)\/([+-]\d+) and becomes an? ([A-Z][a-z]+)\.?$/i))) {
+    if (!CREATURE_TYPES.some(x => String(x).toLowerCase() === m[4].toLowerCase())) return null;
+    const r = c(m[1]);
+    const reqs = (r && r.requirements) || [];
+    if (!ok(r) || reqs.length !== 1 || reqs[0].kind !== 'target' || reqs[0].bind !== 'target0' || !/^target creature\b/i.test(String(reqs[0].scope || ''))
+      || r.effects.some(e => e.bind && e.bind !== 'target0') || r.effects.some(e => e.kind === 'delay' || e.kind === 'condition')) return null;
+    return done([...r.effects,
+      { kind: 'pump', bind: 'target0', power: Number(m[2]), toughness: Number(m[3]), expires: 'cleanup' },
+      { kind: 'animate', bind: 'target0', power: null, toughness: null, addTypes: [], subtypes: [m[4]], replaceSubtypes: true, keywords: [], colors: null, expires: 'cleanup' }], reqs);
+  }
+
+  // ---- Recursive Recruitment
+  if ((m = s.match(/^(create .+ tokens?[^.]*\.) if this spell was cast from a graveyard, put a \+1\/\+1 counter on each of them for every three cards in your graveyard\.?$/i))) {
+    const r = c(m[1]), cond = c('If this spell was cast from a graveyard, draw a card.');
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'create-token' || r.requirements.length || !ok(cond) || cond.effects[0]?.kind !== 'condition' || cond.effects[0].skip !== 1) return null;
+    return done([{ kind: 'b177C-recruit', create: r.effects[0], cond: cond.effects[0] }]);
+  }
+
   // ---- conditional self-flash line in front of a spell's own text
   for (const re of Object.values(FLASH_LINES)) {
     if ((m = s.match(new RegExp(`^${re.source} (.+)$`, 'i')))) {
@@ -70,6 +109,20 @@ export function applyB177C(game, controllerId, effect, bindings, notes, run, emi
   const me = (game.players || []).find(p => p.playerId === controllerId);
   if (k === 'b177C-skip-draw') {
     if (me) { me.skipNextDraw = Number(me.skipNextDraw || 0) + 1; notes.push(`${me.displayName} will skip their next draw step.`); }
+    return true;
+  }
+  if (k === 'b177C-recruit') {
+    const before = (bindings.lastCreated || []).length;
+    const r1 = run([effect.create]); if (Array.isArray(r1)) notes.push(...r1);
+    const ids = (bindings.lastCreated || []).slice(before);
+    const r2 = run([effect.cond, { kind: 'b177C-thirds', ids }]); if (Array.isArray(r2)) notes.push(...r2);
+    return true;
+  }
+  if (k === 'b177C-thirds') {   // one +1/+1 counter on each of the made tokens for every three cards in your graveyard (counted now)
+    const n = Math.floor(((me?.deck?.graveyard || []).length) / 3);
+    if (!n || !effect.ids?.length) { notes.push('There are fewer than three cards in the graveyard: no counters.'); return true; }
+    const fx = effect.ids.map((id, i) => { bindings[`b177Cc${i}`] = id; return { kind: 'counter', bind: `b177Cc${i}`, counter: '+1/+1', amount: n }; });
+    const r = run(fx); if (Array.isArray(r)) notes.push(...r);
     return true;
   }
   return false;
