@@ -10,7 +10,7 @@ import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { castTriggers } from '../../src/engine/keyword-triggers.js';
 import { stripGraveyardTriggerB116A } from '../../src/engine/effects-b116A.js';
 import { cardHasKeyword } from '../../src/engine/combat.js';
-import { validateForcedBlockAssignments as validateBlocks } from '../../src/engine/rules.js';
+import { validateForcedBlockAssignments as validateBlocks, parseActivatedAbilities } from '../../src/engine/rules.js';
 import { advanceTurn } from '../../src/engine/phase.js';
 
 let uid = 0;
@@ -375,6 +375,87 @@ section('Touch of Moonglove: a creature dealt damage by that creature dies this 
   G(t).turnNumber += 1;
   const life2 = t.P(1).life; queueTriggers(G(t), dies(victim, 1)); drain(t);
   check('a later turn: nothing', t.P(1).life === life2);
+}
+
+// ---------------------------------------------------------------- Withering Wisps
+section('Withering Wisps: no more activations each turn than the snow Swamps you control');
+{
+  const EFF = 'This enchantment deals 1 damage to each creature and each player. Activate no more times each turn than the number of snow Swamps you control.';
+  const r = comp(EFF, 'Withering Wisps');
+  check('the restriction sentence is no longer an unread clause', r.supported && r.effects.length === 1 && r.effects[0].kind === 'damage-each', JSON.stringify(r));
+  const TXT = `At the beginning of the end step, if no creatures are on the battlefield, sacrifice this enchantment.\n{G}: ${EFF}`;
+  const run1 = nSwamps => {
+    const t = newGame(['simic', 'simic']); t.keepAll(); t.autoPass = false;
+    for (let i = 0; i < 5; i++) t.give(0, 'Forest', 'battlefield');
+    t.game.phase = 'precombat-main'; t.game.activePlayerId = t.P(0).playerId;
+    for (let i = 0; i < nSwamps; i++) mk(t, 0, 'battlefield', SC('Snow-Covered Swamp', 'Basic Snow Land — Swamp'));
+    mk(t, 0, 'battlefield', SC('Plain Swamp', 'Basic Land — Swamp'));   // not snow: does not count
+    mk(t, 1, 'battlefield', SC('Their Snow Swamp', 'Basic Snow Land — Swamp'));   // not mine: does not count
+    const w = mk(t, 0, 'battlefield', SC('Withering Wisps', 'Enchantment', TXT, { mc: '{1}{B}{B}' }));
+    const ab = parseActivatedAbilities(t.game.cardDefinitions[w.definitionId]).filter(a => !a.manaAbility)[0];
+    let ok = 0;
+    for (let i = 0; i < 4; i++) { const x = t.ctl.dispatch({ type: 'activate', instanceId: w.instanceId, abilityId: ab.id }, t.as(0)); if (!x.ok) break; ok++; let g = 0, d = t.decision(); while (d && g++ < 4) { t.answer(d.options ? d.options[0].id : undefined); d = t.decision(); } t.passAll(); }
+    return { ok, w, t, life: t.P(0).life };
+  };
+  check('no snow Swamps: it cannot be activated at all', run1(0).ok === 0);
+  const two = run1(2);
+  check('two snow Swamps: exactly two activations (my non-snow Swamp and theirs do not count)', two.ok === 2, String(two.ok));
+  check('each activation deals 1 damage to each player', two.life === 38, String(two.life));
+  const tA = newGame(['simic', 'simic']); const wA = mk(tA, 0, 'battlefield', SC('Withering Wisps', 'Enchantment', TXT.replace('{G}', '{B}'), { mc: '{1}{B}{B}' }));
+  check('Withering Wisps is fully automatic', auto(tA, wA).fullyAutomated, JSON.stringify(auto(tA, wA).unsupported));
+}
+
+// ---------------------------------------------------------------- Dancing Sword
+section('Dancing Sword: it may become a 2/1 Construct artifact creature with flying and ward 1, and is no longer an Equipment');
+{
+  const TXT = "You may have this Equipment become a 2/1 Construct artifact creature with flying and ward {1}. If you do, it isn't an Equipment.";
+  const r = comp(TXT, 'Dancing Sword');
+  check('compiles with one yes/no', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'yes-no' && r.effects[1].replaceSubtypes === true, JSON.stringify(r));
+  const t = base();
+  const sword = mk(t, 0, 'battlefield', SC('Dancing Sword', 'Artifact — Equipment', `When equipped creature dies, ${TXT[0].toLowerCase()}${TXT.slice(1)}`, { mc: '{1}{W}' }));
+  const yes = base(), no = base();
+  const swY = mk(yes, 0, 'battlefield', SC('Dancing Sword', 'Artifact — Equipment')), swN = mk(no, 0, 'battlefield', SC('Dancing Sword', 'Artifact — Equipment'));
+  apply(no, r, { mayDo0: false, sourceId: swN.instanceId });
+  check('answering no: still an Equipment', /Equipment/.test(definitionFor(G(no), swN).typeLine) && !/Creature/.test(definitionFor(G(no), swN).typeLine));
+  apply(yes, r, { mayDo0: true, sourceId: swY.instanceId });
+  const d = definitionFor(G(yes), swY);
+  check('answering yes: an Artifact Creature — Construct, not an Equipment', d.typeLine === 'Artifact Creature — Construct', d.typeLine);
+  check('2/1 with flying and ward 1', String(d.power) === '2' && String(d.toughness) === '1' && (d.keywords || []).includes('Flying') && (d.keywords || []).includes('Ward {1}'), JSON.stringify([d.power, d.toughness, d.keywords]));
+  check('Dancing Sword is fully automatic', auto(t, sword).fullyAutomated, JSON.stringify(auto(t, sword).unsupported));
+  // the real trigger: it fires when the equipped creature dies, not when another one does
+  const host = creature(t, 0, 'Host', 'Creature — Bear', 1, 1), other = creature(t, 0, 'Other', 'Creature — Bear', 1, 1);
+  sword.attachedTo = host.instanceId; host.attachments = [sword.instanceId];
+  G(t).pendingTriggers = [];
+  moveCard(G(t), other.instanceId, 'graveyard', { onEvent: ev(t) });
+  check('another creature dying does not trigger it', !G(t).pendingTriggers.some(x => x.sourceId === sword.instanceId));
+  moveCard(G(t), host.instanceId, 'graveyard', { onEvent: ev(t) });
+  check('the equipped creature dying triggers it', G(t).pendingTriggers.some(x => x.sourceId === sword.instanceId), String(G(t).pendingTriggers.length));
+}
+
+// ---------------------------------------------------------------- Retched Wretch
+section('Retched Wretch: dies with a -1/-1 counter: it returns and loses all abilities');
+{
+  const TXT = "When this creature dies, if it had a -1/-1 counter on it, return it to the battlefield under its owner's control and it loses all abilities.";
+  const r = comp(TXT.replace(/^When this creature dies, /, ''), 'Retched Wretch');
+  check('compiles', r.supported && r.effects.length === 3 && r.effects[0].skip === 2 && r.effects[2].kind === 'b175C-lose-abilities', JSON.stringify(r));
+  const go = counters => {
+    const t = base();
+    const w = mk(t, 0, 'battlefield', SC('Retched Wretch', 'Creature — Goblin', TXT, { p: 4, t: 2, mc: '{2}{B}' }));
+    if (counters) w.counters = { '-1/-1': 1 };
+    G(t).pendingTriggers = [];
+    moveCard(G(t), w.instanceId, 'graveyard', { onEvent: ev(t) });
+    const rows = G(t).pendingTriggers.filter(x => x.sourceId === w.instanceId);
+    drain(t);
+    return { t, w, rows };
+  };
+  const a = go(true), b = go(false);
+  const h = locateCardInGame(G(a.t), a.w.instanceId);
+  check('with a -1/-1 counter: it is back on the battlefield', h?.zone === 'battlefield', h?.zone);
+  check('and it has lost all abilities', h?.zone === 'battlefield' && definitionFor(G(a.t), h.card).oracleText === '', JSON.stringify(h && definitionFor(G(a.t), h.card).oracleText));
+  check('it keeps being a 4/2 Goblin creature', h?.zone === 'battlefield' && /Goblin/.test(definitionFor(G(a.t), h.card).typeLine) && String(definitionFor(G(a.t), h.card).power) === '4');
+  check('without a -1/-1 counter: it stays in the graveyard', locateCardInGame(G(b.t), b.w.instanceId)?.zone === 'graveyard');
+  const t3 = base(); const w3 = mk(t3, 0, 'battlefield', SC('Retched Wretch', 'Creature — Goblin', TXT, { p: 4, t: 2, mc: '{2}{B}' }));
+  check('Retched Wretch is fully automatic', auto(t3, w3).fullyAutomated, JSON.stringify(auto(t3, w3).unsupported));
 }
 
 done();

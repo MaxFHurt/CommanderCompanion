@@ -15,6 +15,10 @@
 //  - Abu Ja'far: "When this creature dies, destroy all creatures blocking or blocked by it. They can't be regenerated." ("it" is read as the b148A "this creature" wording)
 //  - Touch of Moonglove: "Whenever a creature dealt damage by that creature dies this turn, its controller loses 2 life." (a b128C watcher, ev 'b175C-dies-damaged';
 //    noteB175C remembers which creatures each source dealt damage to this turn)
+//  - Dancing Sword: "You may have this Equipment become a 2/1 Construct artifact creature with flying and ward {1}. If you do, it isn't an Equipment."
+//    (the animate replaces the subtypes, so Equipment goes away)
+//  - Retched Wretch: "If it had a -1/-1 counter on it, return it to the battlefield under its owner's control and it loses all abilities."
+//    (b175C-lose-abilities on the returned card: permanent, no expiry)
 //  - Enkira: "Whenever Enkira and at least two Zombies attack" (triggers.js, b175C) and her "must be blocked if able" while equipped (rules.js, b175C).
 import { definitionFor, locateCardInGame, moveCard, setTapped } from './effects.js';
 
@@ -43,6 +47,20 @@ export function wholeB175C(text, compileFn, sourceName = 'This card') {
     const r = c(s.replace(/ by it\./i, ' by this creature.'));
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'b148A-combatants' || r.effects[0].op !== 'destroy' || r.requirements.length) return null;
     return done([{ ...r.effects[0], ...(/can't be regenerated/i.test(s) ? { noRegen: true } : {}) }]);
+  }
+
+  // ---- Dancing Sword
+  if ((m = s.match(/^(you may have this equipment become [^.]+?)\. if you do, it isn't an equipment\.?$/i))) {
+    const r = c(`${cap(m[1])}.`);
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'condition' || r.effects[1].kind !== 'animate' || r.effects[1].bind !== 'sourceId' || r.requirements.length !== 1 || r.requirements[0].kind !== 'yes-no') return null;
+    return done([r.effects[0], { ...r.effects[1], replaceSubtypes: true }], r.requirements);
+  }
+
+  // ---- Retched Wretch
+  if (/^if it had a -1\/-1 counter on it, return it to the battlefield under its owner's control and it loses all abilities\.?$/i.test(s)) {
+    const r = c("If it had a -1/-1 counter on it, return it to the battlefield under its owner's control.");
+    if (!ok(r) || r.requirements.length || r.effects.length !== 2 || r.effects[0].kind !== 'condition' || r.effects[1].kind !== 'return-ids' || r.effects[1].tapped) return null;
+    return done([{ ...r.effects[0], skip: 2 }, r.effects[1], { kind: 'b175C-lose-abilities', bind: '__returned' }]);
   }
 
   // ---- Hemlock Vial
@@ -160,6 +178,15 @@ export function applyB175C(game, controllerId, effect, bindings, notes, run, emi
     if (!hit || hit.zone !== 'battlefield' || !hit.card.realDefinitionId) { notes.push('That creature is not face down: nothing happens.'); return true; }
     pushNotes(run([{ kind: 'b157B-turn-face-up', bind: effect.bind }]));
     pushNotes(run([{ kind: 'delay', when: { event: 'end-step', whose: 'any', sameTurn: true }, effects: [{ kind: 'sacrifice', bind: effect.bind }], requirements: [] }]));
+    return true;
+  }
+
+  if (k === 'b175C-lose-abilities') {
+    const id = bindings[effect.bind];
+    const hit = id && locateCardInGame(game, id);
+    if (!hit || hit.zone !== 'battlefield') { notes.push('It did not return, so nothing loses its abilities.'); return true; }
+    hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'animate', loseAbilities: true, addTypes: [], subtypes: [], keywords: [], colors: null }];
+    notes.push(`${nm(hit.card)} loses all abilities.`);
     return true;
   }
 

@@ -75,6 +75,13 @@ export function activationOnlyB64R(text, name = '') {
 
 /** Why this ability cannot be activated now because of such a restriction, or null. */
 export function activationOnlyReasonB64R(game, player, card, ability, def = null) {
+  // b175C: Withering Wisps "Activate no more times each turn than the number of snow Swamps you control." (ops.js counts each activation in card.activatedCount)
+  { const lim = String(ability?.text || '').match(/Activate no more times each turn than the number of snow ([A-Z][a-z]+)s you control\./);
+    if (game && player && lim) {
+      const n = (player.deck?.battlefield || []).filter(c => (c.controllerId || player.playerId) === player.playerId && /\bSnow\b/.test(defOf(game, c)?.typeLine || '') && new RegExp(`\\b${lim[1]}\\b`).test(defOf(game, c)?.typeLine || '')).length;
+      const used = card?.activatedCount?.[ability.id]?.turn === game.turnNumber ? Number(card.activatedCount[ability.id].n || 0) : 0;
+      if (used >= n) return `No more times this turn than the number of snow ${lim[1]}s you control (${n}).`;
+    } }
   if (!game || !player || !/Activate (?:this ability )?only/i.test(String(ability?.text || ''))) return null;
   const checks = activationOnlyB64R(ability.text, (def || defOf(game, card))?.name);
   for (const chk of checks || []) {

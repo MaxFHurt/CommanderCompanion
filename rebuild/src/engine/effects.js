@@ -2923,7 +2923,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   let c = stripReminderText(normalizeClause(clause));
   if (!c)
     return { effects, requirements, unsupported };
-  if (/^(?:Activate only|Activate no more than|This ability|Cast this spell|Play this ability|Do this only|Any player may activate this ability)\b/i.test(c))
+  if (/^(?:Activate only|Activate no more than|Activate no more times each turn than|This ability|Cast this spell|Play this ability|Do this only|Any player may activate this ability)\b/i.test(c))
     return { effects, requirements, unsupported };
   if (/^Choose (?:one|two|three|four|five|any number|one or more)\s*[—-]/i.test(c))
     return { effects, requirements, unsupported: [c] };
