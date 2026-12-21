@@ -9,6 +9,8 @@ import { triggerBindings } from '../../src/game/ops.js';
 import { gatherRequirements, candidatesFor } from '../../src/game/requirements.js';
 import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
 import { anyTypeCost, castModes, costChanges } from '../../src/game/casting.js';
+import { abilityRows } from '../../src/game/legal.js';
+import { effectiveManaOptionsForSource } from '../../src/engine/rules.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `c${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: [], color_identity: [], keywords: [], power: x.p ?? null, toughness: x.t ?? null, cmc: 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -729,6 +731,27 @@ section('batch 38 review: names after "named" keep their letters');
   { const r = comp('Draw a card, then you may put a land card from your hand onto the battlefield tapped.'); check('H.E.R.B.I.E.: the land put may be the card just drawn (plusDraw 1)', r.supported && r.requirements.find(q => q.kind === 'hand-card')?.plusDraw === 1); }
   { const r = comp('You may put a land card from your hand onto the battlefield.'); check('a put with no draw before it gets no plusDraw', !r.requirements.find(q => q.kind === 'hand-card')?.plusDraw); }
   check('Maelstrom Pulse is still read', comp('Destroy target nonland permanent and all other permanents with the same name as that permanent.').supported);
+}
+
+section('batch 64 review: "Activate only if …" restrictions legal.js did not read are checked');
+{
+  const row = (t, c, k) => abilityRows(t.game, t.P(0), c)[k];
+  { const t = base(); const idol = mk(t, 0, 'battlefield', SC('Idol of Oblivion', 'Artifact', '{T}: Draw a card. Activate only if you created a token this turn.\n{8}, {T}, Sacrifice this artifact: Create a 10/10 colorless Eldrazi creature token.'));
+    check('Idol of Oblivion: no token this turn, no draw', row(t, idol, 0)?.legal === false, JSON.stringify(row(t, idol, 0)?.reasons)); }
+  { const t = base(); const edge = mk(t, 0, 'battlefield', SC('Tectonic Edge', 'Land', '{T}: Add {C}.\n{1}, {T}, Sacrifice this land: Destroy target nonbasic land. Activate only if an opponent controls four or more lands.'));
+    check('Tectonic Edge: no opponent with four lands, blocked', (row(t, edge, 1)?.reasons || []).some(r => /four or more lands/.test(r)));
+    for (let k = 0; k < 4; k++) mk(t, 1, 'battlefield', SC(`L${k}`, 'Land'));
+    check('Tectonic Edge: an opponent with four lands, not blocked by the restriction', !(row(t, edge, 1)?.reasons || []).some(r => /four or more lands/.test(r)), JSON.stringify(row(t, edge, 1)?.reasons)); }
+  { const t = base(); const v = mk(t, 0, 'battlefield', SC('Blazemire Verge', 'Land', '{T}: Add {B}.\n{T}: Add {R}. Activate only if you control a Swamp or a Mountain.'));
+    const opts = () => effectiveManaOptionsForSource({ game: t.game, player: t.P(0), card: v }).join('');
+    check('Blazemire Verge: without a Swamp or Mountain it makes only {B}', opts() === 'B', opts());
+    mk(t, 0, 'battlefield', SC('Mountain', 'Basic Land — Mountain'));
+    check('Blazemire Verge: with a Mountain it makes {B} or {R}', opts() === 'BR', opts()); }
+  { const t = base(); const g = mk(t, 0, 'battlefield', SC('Gleaming Bastion', 'Land', '{T}: Add {C}.\n{T}: Add {W} or {U}. Activate only if this land entered this turn or if you control a basic land.'));
+    check('Gleaming Bastion: old, no basic land: blocked', row(t, g, 1)?.legal === false);
+    g.enteredTurn = t.game.turnNumber; check('Gleaming Bastion: entered this turn: allowed', row(t, g, 1)?.legal === true, JSON.stringify(row(t, g, 1)?.reasons)); }
+  check('Desert ("during the end of combat step") stays by hand', !auto('Desert', 'Land — Desert', '{T}: Add {C}.\n{T}: This land deals 1 damage to target attacking creature. Activate only during the end of combat step.'));
+  check('Kelpie Guide (eight or more lands) is still automatic', auto('Kelpie Guide', 'Creature — Horse Spirit', '{T}: Untap another target permanent you control.\n{T}: Tap target permanent. Activate only if you control eight or more lands.', { p: 1, t: 1 }));
 }
 
 done();
