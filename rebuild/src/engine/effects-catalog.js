@@ -33,6 +33,7 @@ import { gatherB169A } from './effects-b169A.js';   // b169A
 import { gatherB171C } from './effects-b171C.js';   // b171C
 import { gatherB171A } from './effects-b171A.js';   // b171A
 import { gatherB173A } from './effects-b173A.js';   // b173A
+import { gatherB174A } from './effects-b174A.js';   // b174A
 import { gatherB171B } from './effects-b171B.js';   // b171B
 import { gatherB159A } from './effects-b159A.js';   // b159A
 import { gatherB157B } from './effects-b157B.js';   // b157B
@@ -929,6 +930,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB167C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b167C: Show and Tell
   if (gatherB171A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b171A: Starseer Mentor, Legate Lanius
   if (gatherB173A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b173A: Umbilicus, Blood Clock, Malfegor, Sonic Shrieker, Goliath Hatchery
+  if (gatherB174A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b174A: Faces of the Past, Deem Inferior
   if (gatherB169A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b169A: Ob Nixilis the Adversary
   if (gatherB171C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b171C: each player may search
   if (gatherB171B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b171B: Thornplate Intimidator

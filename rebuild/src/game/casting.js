@@ -92,6 +92,7 @@ function countPhrase(game, player, phrase) {
     for (const c of player.deck?.battlefield || []) { const t = String(defOf(game, c)?.typeLine || ''); if (/\bLand\b/.test(t)) for (const w of ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']) if (t.includes(w)) kinds.add(w); }
     return kinds.size;
   }
+  if (/^cards? you(?:['’]ve| have) drawn this turn$/.test(s.trim())) return Math.max(0, Number(player.counters?.cardsDrawnThisTurn || 0));   // b174A: Deem Inferior
   if (/opponent/.test(s)) return opponentsOf(game, player.playerId).length;
   const word = (s.match(/^(?:other )?(\w+)/) || [])[1] || 'card';
   const mvm = s.match(/ with mana value (\d+) or (greater|more|less|fewer)\b/);   // b157A: "a permanent with mana value 4 or greater you control" (Terrific Team-Up)
