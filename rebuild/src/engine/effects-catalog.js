@@ -30,6 +30,7 @@ import { gatherB165B } from './effects-b165B.js';   // b165B
 import { gatherB167C } from './effects-b167C.js';   // b167C
 import { gatherB168A } from './effects-b168A.js';   // b168A
 import { gatherB169A } from './effects-b169A.js';   // b169A
+import { gatherB171C } from './effects-b171C.js';   // b171C
 import { gatherB159A } from './effects-b159A.js';   // b159A
 import { gatherB157B } from './effects-b157B.js';   // b157B
 import { compileB49Clause, compileB49Sequence, applyB49, gatherB49 } from './effects-b49.js';
@@ -924,6 +925,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB165B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b165B: Phyrexian Obliterator
   if (gatherB167C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b167C: Show and Tell
   if (gatherB169A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b169A: Ob Nixilis the Adversary
+  if (gatherB171C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b171C: each player may search
   if (gatherB168A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b168A: Veteran Explorer
   if (gatherB159A(game, ctx, req, bindings, ask, key, title, base)) return true;   // b159A: Corrupted Grafstone
   if (gatherB159B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b159B: Weird Harvest
