@@ -74,7 +74,7 @@ export function wholeB159B(text, compileFn, sourceName = 'This card') {
     const g = compileFn('You gain life equal to 1 plus the greatest power among other creatures you control.', { sourceName });
     const q = compileFn('You may draw a card.', { sourceName });
     if (!ok(g) || g.effects[0]?.kind !== 'set-x' || !ok(q) || q.effects[0]?.kind !== 'condition') return null;
-    return done([q.effects[0], g.effects[0], { kind: 'animate', bind: 'sourceId', power: 'X', toughness: null, addTypes: [], subtypes: [], keywords: [], colors: null, expires: 'cleanup' }],
+    return done([{ ...q.effects[0], skip: 2 }, g.effects[0], { kind: 'animate', bind: 'sourceId', power: 'X', toughness: null, addTypes: [], subtypes: [], keywords: [], colors: null, expires: 'cleanup' }],
       [{ kind: 'yes-no', bind: q.effects[0].bind, label: `Have ${sourceName.split(',')[0]}'s base power become 1 plus the greatest power among your other creatures?` }]);
   }
 

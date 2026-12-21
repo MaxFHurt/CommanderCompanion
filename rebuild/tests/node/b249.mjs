@@ -3,12 +3,12 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(249);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText, moveCard, exiledWith } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, moveCard, exiledWith, resolveAmount } from '../../src/engine/effects.js';
 import { queueTriggers, collectTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { advanceTurn } from '../../src/engine/phase.js';
 import { specialRows } from '../../src/game/legal.js';
-import { castModes } from '../../src/game/casting.js';
+import { castModes, costChanges } from '../../src/game/casting.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { castTriggers } from '../../src/engine/keyword-triggers.js';
 import { withOverlay } from '../../src/engine/overlay.js';
@@ -151,4 +151,145 @@ section('Skyship Plunderer: another counter of each kind on target permanent or 
   const t4 = base(); const before = JSON.stringify(t4.P(0).counters); run(t4, TXT, { target0: PID(t4, 0), sourceId: null }, 'Skyship Plunderer');
   check('a player with no counters gets none (turn bookkeeping is not a counter)', !t4.P(0).poison && JSON.stringify(t4.P(0).counters) === before, JSON.stringify(t4.P(0).counters));
 }
+
+section('Smoldering Stagecoach: the next instant and the next sorcery you cast each have cascade');
+{
+  const TXT = 'The next instant spell and the next sorcery spell you cast this turn each have cascade.';
+  const r = comp(TXT, 'Smoldering Stagecoach');
+  check('compiles to two typed grants', r.supported && r.effects.length === 2 && r.effects.every(e => e.kind === 'b159B-next-spell-grant' && e.keyword === 'cascade'), JSON.stringify(r.effects));
+  const ORACLE = "Smoldering Stagecoach's power is equal to the number of instant and sorcery cards in your graveyard.\nWhenever this Vehicle attacks, the next instant spell and the next sorcery spell you cast this turn each have cascade.\nCrew 2";
+  const rep = analyzeDefinitionSupport(scryfallToDefinition(SC('Smoldering Stagecoach', 'Artifact — Vehicle', ORACLE, { p: 0, t: 3 })));
+  check('the whole card reads (trigger supported)', (rep.triggers || []).length === 1 && rep.triggers[0].supported, JSON.stringify(rep.unsupported));
+  const t = newGame(['simic', 'simic']); t.keepAll(); t.autoPass = false;
+  const settle = () => { for (let g = 0; g < 30; g++) { const d = t.decision(); if (!d) break; const open = (d.options || []).filter(o => !o.disabled); const v = d.kind === 'choose-many' ? open.slice(0, d.min || 0).map(o => o.id) : d.kind === 'confirm' ? true : open[0]?.id; const x = t.ctl.dispatch({ type: 'answer', key: d.key, value: v }, { playerId: d.playerId, isHost: false }); if (!x.ok) throw new Error(x.error + ' @ ' + d.title + ' ' + d.kind); } };
+  for (let i = 0; i < 6; i++) t.give(0, 'Forest', 'battlefield');
+  const bear = mk(t, 0, 'hand', SC('Grizzly Bears', 'Creature — Bear', '', { p: 2, t: 2, mc: '{1}{G}' }));
+  const spell = (nm, ty) => { const c = mk(t, 0, 'hand', SC(nm, ty, 'Draw a card.', { mc: '{G}' })); Object.assign(t.game.cardDefinitions[c.definitionId], { manaValue: 2, cmc: 2 }); return c; };   // MV 2: cascade finds the MV 0 bears
+  const inst = spell('Cantrip', 'Instant'), sorc = spell('Sorcery Cantrip', 'Sorcery'), inst2 = spell('Cantrip Two', 'Instant');
+  { const lib = t.P(0).deck.remainingLibrary; for (let i = 0; i < 8; i++) { const c = mk(t, 0, 'library', SC('Cascade Bear ' + i, 'Creature — Bear', '', { p: 1, t: 1 })); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } }   // plain cheap creatures on top: each cascade hits one
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  const casc = () => t.game.stack.filter(x => x.special === 'cascade').length;
+  const play = c => { const n0 = (t.game.log || []).filter(e => /cascades into/.test(e.text)).length; t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(0)); const q = casc(); settle(); return { q, n: (t.game.log || []).filter(e => /cascades into/.test(e.text)).length - n0 }; };
+  let x = play(bear);
+  check('a creature spell cast first has no cascade and keeps both grants', x.q === 0 && (t.P(0).temporaryPermissions || []).length === 2, JSON.stringify(t.P(0).temporaryPermissions));
+  x = play(inst);
+  check('the instant cascades once', x.q === 1 && x.n === 1, JSON.stringify(x));
+  check('only the instant grant is used up', (t.P(0).temporaryPermissions || []).length === 1 && t.P(0).temporaryPermissions[0].types === 'Sorcery');
+  x = play(inst2);
+  check('a second instant has no cascade', x.q === 0 && x.n === 0, JSON.stringify(x));
+  x = play(sorc);
+  check('the sorcery cascades', x.q === 1 && x.n === 1, JSON.stringify(x));
+  check('both grants are used up', !(t.P(0).temporaryPermissions || []).some(p => p.keyword === 'cascade'));
+}
+
+section('Võx: the next artifact creature spell and the next Spacecraft spell have undaunted');
+{
+  const TXT = 'The next artifact creature spell and the next Spacecraft spell you cast this turn have undaunted.';
+  const r = comp(TXT, 'Võx, Child of the Collective');
+  check('compiles to two grants', r.supported && r.effects.length === 2, JSON.stringify(r.effects));
+  const t = newGame(['simic', 'simic', 'simic']); t.keepAll(); t.autoPass = false;
+  const mkDef = (nm, ty) => mk(t, 0, 'hand', SC(nm, ty, '', { mc: '{4}', p: ty.includes('Creature') ? 2 : null, t: ty.includes('Creature') ? 2 : null }));
+  const golem = mkDef('Test Golem', 'Artifact Creature — Golem'), craft = mkDef('Test Ship', 'Artifact — Spacecraft'), bear = mkDef('Test Bear', 'Creature — Bear'), relic = mkDef('Test Relic', 'Artifact');
+  const delta = c => costChanges(t.game, t.P(0), t.game.cardDefinitions[c.definitionId], c).delta;
+  check('before the grant: no change', delta(golem) === 0 && delta(craft) === 0);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null });
+  check('artifact creature spell: {1} less for each of two opponents', delta(golem) === -2, String(delta(golem)));
+  check('Spacecraft spell: {2} less', delta(craft) === -2, String(delta(craft)));
+  check('a plain creature is not helped', delta(bear) === 0);
+  check('a plain artifact (not a creature) is not helped', delta(relic) === 0);
+  for (let i = 0; i < 6; i++) t.give(0, 'Forest', 'battlefield');
+  t.ctl.dispatch({ type: 'play', instanceId: bear.instanceId }, t.as(0));
+  check('casting a plain creature leaves both grants', (t.P(0).temporaryPermissions || []).filter(p => p.keyword === 'undaunted').length === 2);
+  t.ctl.dispatch({ type: 'play', instanceId: golem.instanceId }, t.as(0));
+  const left = (t.P(0).temporaryPermissions || []).filter(p => p.keyword === 'undaunted');
+  check('casting the artifact creature uses up only its grant', left.length === 1 && left[0].types === 'Spacecraft', JSON.stringify(left));
+  const ORACLE = 'When Võx enters and at the beginning of your first main phase, the next artifact creature spell and the next Spacecraft spell you cast this turn have undaunted.';
+  const vox = mk(t, 0, 'battlefield', SC('Võx, Child of the Collective', 'Legendary Artifact Creature — Borg', ORACLE, { p: 4, t: 4 }));
+  const rep = analyzeDefinitionSupport(scryfallToDefinition(SC('Võx, Child of the Collective', 'Legendary Artifact Creature — Borg', ORACLE, { p: 4, t: 4 })));
+  check('the whole card reads', !(rep.unsupported || []).length, JSON.stringify(rep.unsupported));
+  const enter = collectTriggers(G(t), { type: 'enters-battlefield', sourceId: vox.instanceId, controllerId: PID(t, 0) });
+  check('entering fires it', enter.length === 1, String(enter.length));
+  const main = collectTriggers(G(t), { type: 'precombat-main-start', playerId: PID(t, 0) });
+  check('the first main phase fires it', main.length === 1, String(main.length));
+  const main2 = collectTriggers(G(t), { type: 'precombat-main-start', playerId: PID(t, 1) });
+  check("an opponent's main phase does not", main2.length === 0, String(main2.length));
+}
+
+section('U.S.S. Defiant: it and up to one target creature you control phase out');
+{
+  const TXT = 'It and up to one target creature you control phase out.';
+  const r = comp(TXT, 'U.S.S. Defiant, Mirror Migrant');
+  check('compiles: itself plus an optional target', r.supported && r.effects.length === 2 && r.effects[0].single === 'sourceId' && r.requirements.length === 1 && r.requirements[0].optional === true, JSON.stringify(r));
+  const t = base(); const ship = mk(t, 0, 'battlefield', SC('U.S.S. Defiant', 'Legendary Artifact — Spacecraft'));
+  const b = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), c = mk(t, 0, 'battlefield', SC('Cat', 'Creature — Cat', '', { p: 1, t: 1 }));
+  run(t, TXT, { sourceId: ship.instanceId, target0: b.instanceId }, 'U.S.S. Defiant, Mirror Migrant');
+  const phased = x => !!x.phasedOut || !bf(t, 0).some(y => y.instanceId === x.instanceId);
+  check('the Defiant and the chosen creature phase out', phased(ship) && phased(b), JSON.stringify([ship.phasedOut, b.phasedOut]));
+  check('the other creature stays', !phased(c));
+  const t2 = base(); const ship2 = mk(t2, 0, 'battlefield', SC('U.S.S. Defiant', 'Legendary Artifact — Spacecraft')); const b2 = mk(t2, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  run(t2, TXT, { sourceId: ship2.instanceId }, 'U.S.S. Defiant, Mirror Migrant');
+  check('no target chosen: only the Defiant phases out', (!!ship2.phasedOut || !bf(t2, 0).some(y => y.instanceId === ship2.instanceId)) && bf(t2, 0).some(y => y.instanceId === b2.instanceId) && !b2.phasedOut);
+}
+
+section('Arni Brokenbrow: base power becomes 1 plus the greatest power among other creatures you control');
+{
+  const TXT = "You may have Arni Brokenbrow's base power become 1 plus the greatest power among other creatures you control until end of turn.";
+  const r = comp(TXT, 'Arni Brokenbrow');
+  check('compiles with a yes/no', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'yes-no' && r.effects[0].kind === 'condition', JSON.stringify(r));
+  const pw = (t, c) => effectivePower(c, withOverlay(c, G(t).cardDefinitions[c.definitionId]), G(t));
+  const tt = (t, c) => effectiveToughness(c, withOverlay(c, G(t).cardDefinitions[c.definitionId]), G(t));
+  const setup = () => { const t = base(); const a = mk(t, 0, 'battlefield', SC('Arni Brokenbrow', 'Legendary Creature — Human Berserker', '', { p: 3, t: 3 })); mk(t, 0, 'battlefield', SC('Big', 'Creature — Ogre', '', { p: 5, t: 5 })); mk(t, 0, 'battlefield', SC('Small', 'Creature — Bear', '', { p: 2, t: 2 })); mk(t, 1, 'battlefield', SC('Their Giant', 'Creature — Giant', '', { p: 9, t: 9 })); return { t, a }; };
+  { const { t, a } = setup(); run(t, TXT, { sourceId: a.instanceId, mayDo0: true }, 'Arni Brokenbrow');
+    check('chosen: power 3 -> 6 (1 + the 5 of Big; their 9 does not count)', pw(t, a) === 6, String(pw(t, a)));
+    check('toughness is unchanged', tt(t, a) === 3, String(tt(t, a))); }
+  { const { t, a } = setup(); run(t, TXT, { sourceId: a.instanceId, mayDo0: false }, 'Arni Brokenbrow');
+    check('declined: power stays 3', pw(t, a) === 3, String(pw(t, a))); }
+  { const t = base(); const a = mk(t, 0, 'battlefield', SC('Arni Brokenbrow', 'Legendary Creature — Human Berserker', '', { p: 3, t: 3 })); a.counters = { '+1/+1': 1 };
+    run(t, TXT, { sourceId: a.instanceId, mayDo0: true }, 'Arni Brokenbrow');
+    check('alone: base power becomes 1; a +1/+1 counter still adds (2)', pw(t, a) === 2, String(pw(t, a))); }
+}
+
+section('Dimir Strandcatcher: surveil for each opponent attacked');
+{
+  const S1 = 'Surveil X, where X is the number of opponents being attacked.';
+  const r = comp(S1, 'Dimir Strandcatcher');
+  check('surveil compiles with the attack count as X', r.supported && r.requirements[0].xExpr?.kind === 'b159B-opponents-attacked', JSON.stringify(r));
+  const t = newGame(['simic', 'simic', 'simic']); t.keepAll(); t.autoPass = false;
+  const att = list => ({ eventAttacksB149C: list.map(d => ({ id: 'a', defenderId: d })) });
+  check('two attackers at the same opponent: 1', resolveAmount(G(t), PID(t, 0), { kind: 'b159B-opponents-attacked' }, att([PID(t, 1), PID(t, 1)])) === 1);
+  check('one each at two opponents: 2', resolveAmount(G(t), PID(t, 0), { kind: 'b159B-opponents-attacked' }, att([PID(t, 1), PID(t, 2)])) === 2);
+  check('no attackers: 0', resolveAmount(G(t), PID(t, 0), { kind: 'b159B-opponents-attacked' }, att([])) === 0);
+  const ORACLE = 'Flying\nWhenever you attack, surveil X, where X is the number of opponents being attacked.\nAt the beginning of each end step, if three or more cards were put into your graveyard from anywhere other than the battlefield this turn, draw a card.';
+  const sc = mk(t, 0, 'battlefield', SC('Dimir Strandcatcher', 'Creature — Faerie Rogue', ORACLE, { p: 2, t: 2 }));
+  const rep = analyzeDefinitionSupport(scryfallToDefinition(SC('Dimir Strandcatcher', 'Creature — Faerie Rogue', ORACLE, { p: 2, t: 2 })));
+  check('the whole card reads', !(rep.unsupported || []).length && (rep.triggers || []).length === 2 && rep.triggers.every(x => x.supported), JSON.stringify(rep.unsupported));
+  const evn = { type: 'attackers-declared', controllerId: PID(t, 0), attackers: [sc.instanceId], defenders: [PID(t, 1), PID(t, 2)], attacks: [{ id: sc.instanceId, defenderId: PID(t, 1), targetId: PID(t, 1) }, { id: 'zz', defenderId: PID(t, 2), targetId: PID(t, 2) }] };
+  queueTriggers(G(t), evn);
+  const row = G(t).pendingTriggers.find(x => /surveil/i.test(JSON.stringify(x.ability || x)));
+  check('the attack trigger is queued', !!row, JSON.stringify((G(t).pendingTriggers || []).map(x => x.ability?.effect)));
+  const b = triggerBindings(G(t), row);
+  check('its bindings carry the attacks, so X = 2', resolveAmount(G(t), PID(t, 0), { kind: 'b159B-opponents-attacked' }, b) === 2, JSON.stringify(b.eventAttacksB149C));
+}
+
+section('Dimir Strandcatcher (end step): three or more cards put into your graveyard from anywhere but the battlefield');
+{
+  const D = 'If three or more cards were put into your graveyard from anywhere other than the battlefield this turn, draw a card.';
+  const r = comp(D, 'Dimir Strandcatcher');
+  check('compiles as an intervening if', r.supported && r.effects[0].iv === true && r.effects[0].n === 3, JSON.stringify(r.effects));
+  const t = base(); const h0 = hand(t);
+  const a = mk(t, 0, 'hand', SC('A', 'Instant')), b = mk(t, 0, 'hand', SC('B', 'Instant')), c = mk(t, 0, 'library', SC('C', 'Instant')), d = mk(t, 0, 'battlefield', SC('D', 'Creature — Bear', '', { p: 1, t: 1 }));
+  moveCard(G(t), d.instanceId, 'graveyard', { onEvent: ev(t), moveReason: 'destroy' });
+  moveCard(G(t), a.instanceId, 'graveyard', { onEvent: ev(t), moveReason: 'discard' });
+  moveCard(G(t), b.instanceId, 'graveyard', { onEvent: ev(t), moveReason: 'discard' });
+  run(t, D, { sourceId: null }, 'Dimir Strandcatcher');
+  check('two from elsewhere and one from the battlefield: no draw', hand(t) === h0, `${h0} -> ${hand(t)}`);
+  moveCard(G(t), c.instanceId, 'graveyard', { onEvent: ev(t), moveReason: 'mill' });
+  const h1 = hand(t); run(t, D, { sourceId: null }, 'Dimir Strandcatcher');
+  check('a third (milled) card: draws', hand(t) === h1 + 1, `${h1} -> ${hand(t)}`);
+  const t2 = base(); const h2 = hand(t2);
+  for (let i = 0; i < 3; i++) { const x = mk(t2, 1, 'hand', SC('Opp' + i, 'Instant')); moveCard(G(t2), x.instanceId, 'graveyard', { onEvent: ev(t2), moveReason: 'discard' }); }
+  run(t2, D, { sourceId: null }, 'Dimir Strandcatcher');
+  check("the opponent's graveyard does not count", hand(t2) === h2, `${h2} -> ${hand(t2)}`);
+}
+
 done();
