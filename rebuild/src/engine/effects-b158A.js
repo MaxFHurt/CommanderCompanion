@@ -7,8 +7,9 @@
 //  - Archmage's Newt: flashback granted to an instant/sorcery card in your graveyard, {0} instead if the Newt is saddled
 //  - Meticulous Excavation: "Return target permanent you control to its owner's hand. If it has unearth, instead exile it, then return that card to its owner's hand."
 //  - Thief of Existence: "When you cast this spell, exile up to one target … If you do, SELF gains \"When this creature leaves the battlefield, …\"" (the grant waits on the spell and is given as it enters: ops.js)
+//  - Jeleva, Nephalia's Scourge: "each player exiles the top X cards of their library, where X is the amount of mana spent to cast Jeleva" (exiled with Jeleva: moveCard links them to the source)
 //  - Ancestral Communion: "When you cast this spell …, copy this spell. You may choose a new target for the copy."
-import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, resolveAmount } from './effects.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
@@ -76,6 +77,10 @@ export function wholeB158A(text, compileFn, sourceName = 'This card') {
     return done([e, { kind: 'b158A-stack-grant', bind: e.bind, text: m[3] }], a.requirements);
   }
 
+  // --- Jeleva, Nephalia's Scourge
+  if ((m = s.match(/^each player exiles the top x cards of their library, where x is the amount of mana spent to cast (.+?)\.?$/i)) && isSelf(m[1], sourceName))
+    return done([{ kind: 'set-x', amount: { kind: 'b101-mana-spent' } }, { kind: 'b158A-each-exile-top', amount: 'X' }]);
+
   // --- Ancestral Communion: the cast trigger's copy (the spell is still on the stack)
   if (/^copy this spell\. you may choose a new target for the copy\.?$/i.test(s)) return done([{ kind: 'b158A-copy-this-spell' }]);
 
@@ -135,6 +140,17 @@ export function applyB158A(game, controllerId, effect, bindings, notes, emit, ap
       me.card.temporaryGrants = [...(me.card.temporaryGrants || []), { text: effect.text, until: 'permanent', turn: game.turnNumber }];
       me.card.grantedText = [...(me.card.grantedText || []), effect.text];
       notes.push(`${nameOf(me.card)} gains "${effect.text}".`);
+    }
+    return true;
+  }
+  if (k === 'b158A-each-exile-top') {
+    const n = Math.max(0, Number(resolveAmount(game, controllerId, effect.amount, bindings)) || 0);
+    const seats = (game.players || []).filter(p => !p.eliminated);
+    const at = Math.max(0, seats.findIndex(p => p.playerId === (game.activePlayerId || controllerId)));
+    for (const p of [...seats.slice(at), ...seats.slice(0, at)]) {
+      let got = 0;
+      for (let i = 0; i < n; i++) { const c = p.deck.remainingLibrary[0]; if (!c) break; moveCard(game, c.instanceId, 'exile', { onEvent: emit }); got++; }
+      notes.push(`${p.displayName} exiles the top ${got} card${got === 1 ? '' : 's'} of their library.`);
     }
     return true;
   }

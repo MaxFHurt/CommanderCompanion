@@ -3,7 +3,7 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(245);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
+import { applyEffects, compileEffectText, moveCard, exiledWith } from '../../src/engine/effects.js';
 import { queueTriggers, collectTriggers } from '../../src/engine/triggers.js';
 import { castModes } from '../../src/game/casting.js';
 import { castTriggers } from '../../src/engine/keyword-triggers.js';
@@ -184,6 +184,25 @@ section('Thief of Existence: played through the game; the granted leave trigger 
       check('the leave trigger is live on the permanent', trg.some(x => x.sourceId === c.instanceId && /draws a card/i.test(x.effectText || x.abilityText || '')), JSON.stringify(trg.map(x => x.abilityText)));
     }
   }
+}
+
+section("Jeleva: each player exiles the top X cards (X = mana spent), linked to Jeleva");
+{
+  const TXT = 'each player exiles the top X cards of their library, where X is the amount of mana spent to cast Jeleva.';
+  const r = comp(TXT, "Jeleva, Nephalia's Scourge");
+  check('supported', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  const t = base(); const j = mk(t, 0, 'battlefield', SC("Jeleva, Nephalia's Scourge", 'Legendary Creature — Vampire Wizard', '', { p: 4, t: 5 })); j.manaSpentCount = 4;
+  for (let i = 0; i < 6; i++) { mk(t, 0, 'library', SC(`A${i}`, 'Instant')); mk(t, 1, 'library', SC(`B${i}`, 'Land')); }
+  const l0 = t.P(0).deck.remainingLibrary.length, l1 = t.P(1).deck.remainingLibrary.length;
+  applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: j.instanceId, onEvent: ev(t) });
+  check('each player exiled 4 cards', t.P(0).deck.remainingLibrary.length === l0 - 4 && t.P(1).deck.remainingLibrary.length === l1 - 4 && t.P(0).deck.exile.length === 4 && t.P(1).deck.exile.length === 4);
+  check('all 8 are exiled with Jeleva', exiledWith(G(t), j.instanceId).length === 8, String(exiledWith(G(t), j.instanceId).length));
+  const a = comp('you may cast an instant or sorcery spell from among cards exiled with Jeleva without paying its mana cost.', "Jeleva, Nephalia's Scourge");
+  check('the attack trigger reads: a free cast of an instant or sorcery among them', a.supported && a.effects[0].kind === 'play-exiled' && a.requirements[0].filter === 'instant or sorcery', JSON.stringify(a.requirements));
+  const t2 = base(); const j2 = mk(t2, 0, 'battlefield', SC("Jeleva, Nephalia's Scourge", 'Legendary Creature — Vampire Wizard', '', { p: 4, t: 5 })); j2.manaSpentCount = 3;
+  const keep = [0, 1].map(i => mk(t2, 0, 'library', SC(`C${i}`, 'Land'))); t2.P(0).deck.remainingLibrary = keep;
+  applyEffects(G(t2), t2.P(0).playerId, r.effects, { sourceId: j2.instanceId, onEvent: ev(t2) });
+  check('a short library: exiles what is there (2), no error', t2.P(0).deck.exile.length === 2 && exiledWith(G(t2), j2.instanceId).length === 2 + t2.P(1).deck.exile.length);
 }
 
 done();
