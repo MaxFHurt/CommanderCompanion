@@ -50,6 +50,9 @@ export function wholeB159C(text, compileFn, sourceName = 'This card') {
   // ---- Knight Rampager: "it deals 4 damage to target opponent chosen at random" is a random pick, not a target the player chooses ----
   if ((m = s.match(/^(?:it|this creature|this permanent|selfname|([^.,]+?)) deals (\d+) damage to target opponent chosen at random\.?$/i)) && (!m[1] || isSelf(m[1], sourceName)))
     return done([{ kind: 'b159C-random-opponent-damage', amount: Number(m[2]), sourceName }]);
+  // ---- Speed, Young Avenger: "you may pay {1}. When you do, target creature with haste can't be blocked this turn except by creatures with haste." ----
+  if ((m = s.match(/^(?:you may )?pay (\{[^}]+\})\. (?:when|if) you do, target creature with haste can'?t be blocked this turn except by creatures with haste\.?$/i)))
+    return done([{ kind: 'may-pay', cost: m[1], lifeCost: 0, skip: 1 }, { kind: 'combat-restriction', bind: 'target0', restriction: 'cant-be-blocked-except-haste', expires: 'cleanup' }], [{ kind: 'target', bind: 'target0', scope: 'target creature with haste', label: 'target creature with haste' }]);
   // ---- Pinnacle Starcage ----
   if ((m = s.match(/^exile all artifacts and creatures with mana value (\w+) or less until this (?:artifact|permanent|enchantment|creature) leaves the battlefield\.?$/i)) && (NUM[m[1].toLowerCase()] ?? (/^\d+$/.test(m[1]) ? Number(m[1]) : null)) != null)
     return done([{ kind: 'b159C-exile-all-until', max: NUM[m[1].toLowerCase()] ?? Number(m[1]) }]);

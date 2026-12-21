@@ -6,7 +6,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard, definitionFor } from '../../src/engine/effects.js';
 import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { triggerBindings, castText } from '../../src/game/ops.js';
-import { validateRequiredAttackers } from '../../src/engine/rules.js';
+import { validateRequiredAttackers, validateBlock } from '../../src/engine/rules.js';
 import { effectivePower, effectiveToughness, cardHasKeyword, combatDamagePowerB134C } from '../../src/engine/combat.js';
 
 let uid = 0;
@@ -351,6 +351,21 @@ section('Pinnacle Starcage: exile cheap artifacts and creatures until it leaves;
   { const { t, star } = setup();
     applyEffects(t.game, t.P(0).playerId, rb.effects, { sourceId: star.instanceId });
     check('nothing exiled with it: no Robots, but it is still sacrificed', !t.P(0).deck.battlefield.some(c => t.game.cardDefinitions[c.definitionId]?.name === 'Robot') && !t.P(0).deck.battlefield.some(c => c.instanceId === star.instanceId)); }
+}
+
+section('Speed, Young Avenger: pay {1}; a creature with haste can only be blocked by creatures with haste');
+{
+  const r = comp("You may pay {1}. When you do, target creature with haste can't be blocked this turn except by creatures with haste.", 'Speed, Young Avenger');
+  check('compiles: pay {1}, then the restriction on a target creature with haste', r.supported && r.effects[0].kind === 'may-pay' && r.effects[0].cost === '{1}' && r.effects[0].skip === 1 && r.effects[1].restriction === 'cant-be-blocked-except-haste' && r.requirements[0].scope === 'target creature with haste', JSON.stringify(r));
+  const t = base();
+  const atk = mk(t, 0, 'battlefield', SC('Hasty', 'Creature — Elf', 'Haste', { p: 2, t: 2, keywords: ['Haste'] }));
+  const hasty = mk(t, 1, 'battlefield', SC('Hasty Blocker', 'Creature — Elf', 'Haste', { p: 2, t: 2, keywords: ['Haste'] })), slow = mk(t, 1, 'battlefield', SC('Slow Blocker', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const canBlock = b => validateBlock({ blocker: b, definition: definitionFor(t.game, b), attacker: atk, attackerDefinition: definitionFor(t.game, atk), game: t.game }).reasons.length === 0;
+  check('before: both can block', canBlock(hasty) && canBlock(slow));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: atk.instanceId, mayPaid: false });
+  check('not paid: nothing changes', canBlock(slow));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: atk.instanceId, mayPaid: true });
+  check('paid: only the creature with haste can block it', canBlock(hasty) && !canBlock(slow));
 }
 
 done();
