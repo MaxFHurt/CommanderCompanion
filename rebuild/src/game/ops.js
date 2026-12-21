@@ -1546,7 +1546,8 @@ function runResolve(game, op, ask) {
   // "… unless that player pays {1}": ask them; if they pay, the effect does not happen.
   const unless = (top.effects || []).find(e => e.kind === 'unless-pays' && !(e.b138AoppGy && oppGraveAtLeastB138A(game, player.playerId, e.b138AoppGy)));   // b138A: Anticognition asks no payment once an opponent has eight cards in the graveyard
   // b155B: "Counter target spell unless its controller pays {N}" (Mana Leak, Power Sink): a spell has no event player, so the payer is the controller of the targeted spell.
-  if (unless && unless.payerBind === 'eventPlayer' && !bindings.eventPlayer) { const cs = (top.effects || []).find(e => e.kind === 'counter-spell' && e.bind), tgt = cs && (game.stack || []).find(x => x.id === bindings[cs.bind]); if (tgt?.controllerId) bindings.eventPlayer = tgt.controllerId; }
+  if (unless && unless.payerBind === 'eventPlayer' && (!bindings.eventPlayer || unless.b172Aspell)) {   // b172A: Hope-Ender Coatl (a cast trigger has an event player: the caster), the payer is still the spell's controller
+    const cs = (top.effects || []).find(e => e.kind === 'counter-spell' && e.bind), tgt = cs && (game.stack || []).find(x => x.id === bindings[cs.bind]); if (tgt?.controllerId) bindings.eventPlayer = tgt.controllerId; }
   const payer = unless ? playerById(game, bindings[unless.payerBind]) : null;
   if (unless && unless.b160Cgy && payer && !payer.eliminated) {
     // b160C: Grip of Amnesia, "unless its controller exiles all cards from their graveyard": the cost is payable with an empty graveyard.
