@@ -2,6 +2,15 @@
   "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
   "notes": [
     {
+      "id": "1.0.0-rebuild.145",
+      "version": "1.0.16",
+      "date": "2026-12-22",
+      "items": [
+        "About 320 more cards now play their rules automatically (28,202 in all), including the Teamwork cards, damage redirect shields and \"Lands don't untap\" effects.",
+        "\"Activate only if\" limits are now checked (Idol of Oblivion, Tectonic Edge), sacrifice and remove-a-counter costs are no longer free, and Restoration Angel can target your non-Angel creatures."
+      ]
+    },
+    {
       "id": "1.0.0-rebuild.144",
       "version": "1.0.15",
       "date": "2026-12-22",
