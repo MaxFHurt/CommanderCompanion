@@ -406,7 +406,8 @@ export function modeCost(game, player, card, def, mode, { tax = 0, extra = '' } 
   const changes = mode.faceDown ? { delta: 0, notes: [] } : costChanges(game, player, def, card);
   cost = adjustGeneric(cost, tax + changes.delta);
   const improvise = hasImprovise(def) || nextSpellHas(player, def, 'improvise');   // Archway of Innovation
-  return { cost, notes: changes.notes, convoke: mode.faceDown ? [] : [...(hasConvoke(def) ? convokeSources(game, player, card) : []), ...(improvise ? improviseSources(game, player, card).filter(x => !(hasConvoke(def) && convokeSources(game, player, card).some(y => y.instanceId === x.instanceId))) : [])], delve: !mode.faceDown && hasDelve(def) ? delveCards(player, card).length : 0 };
+  const conv = hasConvoke(def) || nextSpellHas(player, def, 'convoke');   // b158B: Flockchaser Phantom "the next spell you cast this turn has convoke"
+  return { cost, notes: changes.notes, convoke: mode.faceDown ? [] : [...(conv ? convokeSources(game, player, card) : []), ...(improvise ? improviseSources(game, player, card).filter(x => !(conv && convokeSources(game, player, card).some(y => y.instanceId === x.instanceId))) : [])], delve: !mode.faceDown && hasDelve(def) ? delveCards(player, card).length : 0 };
 }
 
 /** Legality of each way to cast. Delve counts as paid with the most cards the graveyard allows. */
