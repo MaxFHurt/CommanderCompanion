@@ -21,7 +21,7 @@ import { b121cTriggerMatch, noteB121C, stateTriggerSpecB121C, PROBE_EVENTS_B121C
 import { noteB144A } from './effects-b144A.js';   // b144A
 import { noteB163C } from './effects-b163C.js';   // b163C
 import { noteB164C, b164cTriggerMatch, WORDING_B164C, PROBE_EVENTS_B164C, PROBE_VARIANTS_B164C } from './effects-b164C.js';   // b164C
-import { b165bAbilityMatch, b165bTriggerMatch, WORDING_B165B, PROBE_EVENTS_B165B, PROBE_VARIANTS_B165B } from './effects-b165B.js';   // b165B
+import { batchOkB165B, b165bAbilityMatch, b165bTriggerMatch, WORDING_B165B, PROBE_EVENTS_B165B, PROBE_VARIANTS_B165B } from './effects-b165B.js';   // b165B
 import { b120cTriggerMatch, noteB120C, PROBE_VARIANTS_B120C, PROBE_EVENTS_B120C } from './effects-b120C.js';   // b120C
 import { b119cTriggerMatch, PROBE_VARIANTS_B119C, PROBE_EVENTS_B119C, sagaFinalTriggersB119C } from './effects-b119C.js';
 import { withOverlay } from './overlay.js';
@@ -760,7 +760,7 @@ export function collectTriggers(game, event) {
       // creatures hitting the same player in one damage step make ONE trigger (a later event joins the trigger still waiting). Only where the
       // effect does not name the creatures or the damage (Professional Face-Breaker, Tadeas, Orochi Soul-Reaver); Kaito-style "one of them" keeps firing per creature.
       if (event.type === 'combat-damage-player' && /^(?:When|Whenever) one or more creatures you control deal combat damage to (?:a player|an opponent)\b/i.test(String(ability.trigger || ability.text || '').split(',')[0])
-        && !/\b(?:that (?:much|many)|one of them|those creatures|them|their|it|its)\b/i.test(String(ability.effect || ''))
+        && (!/\b(?:that (?:much|many)|one of them|those creatures|them|their|it|its)\b/i.test(String(ability.effect || '')) || batchOkB165B(ability.effect))
         && !/"(?:bind|[a-zA-Z]+Bind)":"(?:eventCard|thatCard|eventLast|eventLinked)"|"eventCard"|eventAmount/.test(JSON.stringify((ability.compiled || compileEffectText(ability.effect, { sourceName: row.definition?.name || 'Triggered ability' })).effects || []))
         && (game.pendingTriggers || []).some(r => r.sourceId === row.card.instanceId && r.abilityId === ability.id && r.event?.type === event.type && !r.onStack && r.event?.playerId === event.playerId && r.event?.controllerId === event.controllerId))
         continue;

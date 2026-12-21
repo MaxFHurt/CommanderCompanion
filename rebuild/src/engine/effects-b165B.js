@@ -4,6 +4,12 @@
 //  - Sheoldred // The True Scriptures: "each opponent sacrifices a nontoken creature or planeswalker of their choice".
 //  - Stuffy Doll / Saskia the Unyielding: "it deals that much damage to the chosen player" ("choose a player" is asked as the permanent enters: abilities.js, ops.js).
 //  - Kazuul, Tyrant of the Cliffs: "Whenever a creature an opponent controls attacks, if you're the defending player, create … unless that creature's controller pays {3}."
+//  - The Queen of Dale: "you recruit" is "recruit".
+//  - Snort, Raphael's Technique, Ruin Grinder: "each player may discard their hand and draw N cards" (each player is asked).
+//  - Kwain, Itinerant Meddler: "each player may draw a card, then each player who drew a card this way gains 1 life".
+//  - Hellkite Courser: you may put a commander you own from the command zone onto the battlefield; haste; it returns to the command zone at the next end step.
+//  - Rev, Tithe Extractor: "create a Treasure token, then look at the top card of that player's library and exile it face down. You may cast that card for as long as it remains exiled."
+//  - Gishath, Sun's Avatar: "reveal that many cards from the top of your library" = the combat damage dealt (the trigger's amount); any number of Dinosaur creature cards go onto the battlefield.
 //  - Phyrexian Obliterator: "Whenever a source deals damage to this creature, that source's controller sacrifices that many permanents of their choice."
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 
@@ -33,6 +39,9 @@ export function b165bAbilityMatch(game, row, ability, t, event) {
   const me = row.player?.playerId;
   return event?.type === 'attacks' && !!event.controllerId && event.controllerId !== me && event.defenderId === me;
 }
+
+/** triggers.js: Rev's "it" is the exiled card, not a creature of the damage batch: the creatures hitting one player still make ONE trigger. */
+export const batchOkB165B = effectText => /^create a treasure token, then look at the top card of that player's library and exile it face down\. you may cast that card for as long as it remains exiled\.?$/i.test(norm(effectText));
 
 /** Whole-text reader: returns a compiled result or null. */
 export function wholeB165B(text, compileFn, sourceName = 'This card') {
@@ -64,6 +73,43 @@ export function wholeB165B(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || e.kind !== 'sacrifice-many' || e.scope !== 'each-opponent' || e.amount !== 1 || r.requirements.length !== 1 || q.kind !== 'card-selection' || q.scope !== 'each-opponent' || q.bind !== e.bind) return null;
     const filter = `${e.filter}|nontoken`;
     return done([{ ...e, filter }], [{ ...q, filter, label: `Choose a nontoken ${m[1]} to sacrifice` }]);
+  }
+
+  // ---- "Each player may discard their hand and draw N cards": every player says yes or no; those who say yes do both ----
+  if ((m = s.match(/^each player may discard their hand and draw (a|one|two|three|four|five|six|seven|eight) cards?\.?$/i))) {
+    const n = NUMW[m[1].toLowerCase()];
+    return done([{ kind: 'b165B-each-may', bind: 'eachMay0', steps: [{ kind: 'discard-hand', scope: 'you', bind: '__b165Bp' }, { kind: 'draw', scope: 'you', amount: n, bind: '__b165Bp' }] }],
+      [{ kind: 'b165B-each-may', bind: 'eachMay0', title: 'discard your hand and draw ' + n + ' card' + (n === 1 ? '' : 's') }]);
+  }
+  // ---- Kwain: those who drew gain 1 life ----
+  if (/^each player may draw a card, then each player who drew a card this way gains 1 life\.?$/i.test(s))
+    return done([{ kind: 'b165B-each-may', bind: 'eachMay0', steps: [{ kind: 'draw', scope: 'you', amount: 1, bind: '__b165Bp' }, { kind: 'life', scope: 'you', amount: 1, deltaSign: 1, bind: '__b165Bp' }], onlyIfDrew: true }],
+      [{ kind: 'b165B-each-may', bind: 'eachMay0', title: 'draw a card (and gain 1 life)' }]);
+
+  // ---- Hellkite Courser ----
+  if (/^you may put a commander you own from the command zone onto the battlefield\. it gains haste\. return it to the command zone at the beginning of the next end step\.?$/i.test(s))
+    return done([{ kind: 'b165B-courser', bind: 'cmdr0' }], [{ kind: 'b165B-pick-commander', bind: 'cmdr0' }]);
+
+  // ---- Rev, Tithe Extractor: "look at the top card and exile it face down" is the face-down impulse exile of that player's library ----
+  if (/^create a treasure token, then look at the top card of that player's library and exile it face down\. you may cast that card for as long as it remains exiled\.?$/i.test(s)) {
+    const r = c("Create a Treasure token. Exile the top card of that player's library face down. You may cast that card for as long as it remains exiled.");
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'create-token' || r.effects[1].kind !== 'impulse' || r.effects[1].libPlayer !== 'eventPlayer' || r.effects[1].until !== 'forever' || r.effects[1].castOnly !== true || r.requirements.length) return null;
+    return r;
+  }
+
+  // ---- Gishath: "that many" is the damage dealt (eventAmount); the dig is the same as a fixed count ----
+  if ((m = s.match(/^reveal that many cards from the top of your library\. put any number of ([A-Z][a-z]+) creature cards from among them onto the battlefield and the rest on the bottom of your library in a random order\.?$/i)) && /^[A-Z][a-z]+$/.test(m[1])) {
+    const r = c(`Reveal the top four cards of your library. Put any number of ${m[1]} creature cards from among them onto the battlefield and the rest on the bottom of your library in a random order.`);
+    const d = r?.effects?.[0], q = r?.requirements?.[0];
+    if (!ok(r) || r.effects.length !== 1 || r.requirements.length !== 1 || d.kind !== 'dig' || q.kind !== 'dig' || d.amount !== 4 || d.playerBind || d.picks?.length !== 1 || d.picks[0].to !== 'battlefield' || d.picks[0].filter !== `${m[1]} creature` || d.rest?.to !== 'bottom' || d.rest?.order !== 'random') return null;
+    const amountExpr = { kind: 'binding', bind: 'eventAmount' };
+    return done([{ ...d, amount: 'X', amountExpr }], [{ ...q, amount: 'X', amountExpr, label: 'the top cards' }]);
+  }
+
+  // ---- The Queen of Dale ----
+  if (/^you recruit\.?$/i.test(s)) {
+    const r = c('Recruit.');
+    return ok(r) && r.requirements.length === 1 ? r : null;
   }
 
   // ---- Kazuul: the attacker's controller may pay; the defending-player check is the trigger's (b165bAbilityMatch) and is repeated as the effect resolves ----
@@ -98,6 +144,38 @@ export function bindingsB165B(ev, text, bindings, trigger) {
 export function applyB165B(game, controllerId, effect, bindings, notes, run, emit) {
   const k = effect.kind;
   if (typeof k !== 'string' || !k.startsWith('b165B-')) return false;
+  if (k === 'b165B-each-may') {
+    // each player who said yes (asked in gatherB165B) does the steps; Kwain's life gain needs the card actually drawn
+    for (const id of [].concat(bindings[effect.bind] || [])) {
+      const q = playerOf(game, id);
+      if (!q || q.eliminated) continue;
+      bindings.__b165Bp = id;
+      const handBefore = (q.deck?.hand || []).length;
+      const [first, ...rest] = effect.steps;
+      run(effect.onlyIfDrew ? [first] : effect.steps);
+      if (effect.onlyIfDrew) {
+        if ((q.deck?.hand || []).length > handBefore) run(rest); else notes.push(`${q.displayName} drew no card.`);
+      }
+    }
+    return true;
+  }
+  if (k === 'b165B-courser') {
+    const id = bindings[effect.bind], me = playerOf(game, controllerId), c = id && (me?.deck?.commandZone || []).find(x => x.instanceId === id);
+    if (!c) { bindings.__notDone = true; notes.push('No commander was put onto the battlefield.'); return true; }
+    moveCard(game, id, 'battlefield', { controllerId, onEvent: emit });
+    const now = locateCardInGame(game, id);
+    if (!now || now.zone !== 'battlefield') { notes.push('The commander did not enter the battlefield.'); return true; }
+    notes.push(`${definitionFor(game, now.card)?.name || 'The commander'} enters the battlefield and gains haste.`);
+    bindings.__b165Bc = id;
+    run([{ kind: 'grant-keyword', bind: '__b165Bc', keyword: 'haste', enabled: true, expires: 'cleanup' },
+      { kind: 'delay', when: { event: 'end-step', whose: 'any', sameTurn: true }, effects: [{ kind: 'b165B-to-command', id }], requirements: [] }]);
+    return true;
+  }
+  if (k === 'b165B-to-command') {
+    const hit = locateCardInGame(game, effect.id);
+    if (hit && hit.zone === 'battlefield') { moveCard(game, effect.id, 'command', { onEvent: emit }); notes.push(`${definitionFor(game, hit.card)?.name || 'The commander'} returns to the command zone.`); }
+    return true;
+  }
   if (k === 'b165B-defending-check') {
     if (!bindings.defendingPlayer || bindings.defendingPlayer !== controllerId) { bindings.skipEffects = effect.skip || 0; notes.push("You aren't the defending player."); }
     return true;
@@ -121,6 +199,27 @@ export function applyB165B(game, controllerId, effect, bindings, notes, run, emi
 export function gatherB165B(game, ctx, req, bindings, ask, key, title, base, util) {
   if (typeof req.kind !== 'string' || !req.kind.startsWith('b165B-')) return false;
   const name = ctx?.sourceName || 'the ability';
+  if (req.kind === 'b165B-pick-commander') {
+    // "you may put a commander you own from the command zone onto the battlefield": one of mine in the command zone, or none
+    const me = ctx?.player, rows = (me?.deck?.commandZone || []);
+    bindings[req.bind] = null;
+    if (!rows.length) return true;
+    const pick = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title: `${name} — commander`, prompt: 'You may put a commander you own from the command zone onto the battlefield.', options: [...rows.map(c => util.cardOption(game, c, me, 'Put it onto the battlefield')), { id: 'none', label: 'Don\u2019t put a commander onto the battlefield' }] }));
+    bindings[req.bind] = rows.some(c => c.instanceId === pick) ? pick : null;
+    return true;
+  }
+  if (req.kind === 'b165B-each-may') {
+    // "Each player may …": every player still in the game, starting with the one who controls the effect, says yes or no.
+    const me = ctx?.player, all = (game.players || []).filter(x => !x.eliminated);
+    const at = Math.max(0, all.findIndex(x => x.playerId === me?.playerId));
+    const order = [...all.slice(at), ...all.slice(0, at)], yes = [];
+    for (const q of order) {
+      const ans = ask(`${key}:${q.playerId}`, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'confirm', title: `${name} — ${q.displayName}`, prompt: `${q.displayName}: do you want to ${req.title}?`, yesLabel: 'Yes', noLabel: 'No' }));
+      if (ans === true || ans === 'yes') yes.push(q.playerId);
+    }
+    bindings[req.bind] = yes;
+    return true;
+  }
   if (req.kind === 'b165B-pick-perms') {
     // "that source's controller sacrifices that many permanents of their choice": that player chooses, on their own device.
     const q = playerOf(game, bindings[req.playerBind]);

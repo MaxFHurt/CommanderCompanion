@@ -27,7 +27,7 @@ const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName:
 const apply = (t, r, bindings = {}, who = 0) => applyEffects(t.game, t.P(who).playerId, r.effects, { sourceId: null, onEvent: e => queueTriggers(t.game, e), ...bindings });
 const bf = (t, i = 0) => t.P(i).deck.battlefield, gy = (t, i = 0) => t.P(i).deck.graveyard, hand = (t, i = 0) => t.P(i).deck.hand, lib = (t, i = 0) => t.P(i).deck.remainingLibrary;
 const CRE = (name, p = 2, tt = 2, x = {}) => SC(name, 'Creature — Bear', '', { p, t: tt, ...x });
-const auto = (name, type, text, x = {}) => { const d = scryfallToDefinition(SC(name, type, text, x)); const r = analyzeDefinitionSupport(/Instant|Sorcery/i.test(type) ? { ...d, oracleText: castText(d.oracleText) } : d); return !r.unsupported.filter(u => !/^Static: (?:Enchant |Plainswalk|Morph )/.test(u)).length; };
+const auto = (name, type, text, x = {}) => { const d = scryfallToDefinition(SC(name, type, text, x)); const r = analyzeDefinitionSupport(/Instant|Sorcery/i.test(type) ? { ...d, oracleText: castText(d.oracleText) } : d); const spell = /Instant|Sorcery/i.test(type); return !r.unsupported.filter(u => !(spell && u.startsWith('Static: ')) && !/^Static: (?:Enchant |Plainswalk|Morph )/.test(u)).length; };
 const pendingFor = (t, src) => { const rows = (t.game.pendingTriggers || []).filter(r => r.sourceId === src.instanceId); t.game.pendingTriggers = []; return rows; };
 const play = (t, src, event) => { queueTriggers(t.game, event); return pendingFor(t, src).map(row => ({ row, b: { ...triggerBindings(t.game, row), sourceId: src.instanceId }, r: comp(row.effectText || row.abilityText, row.sourceName || 'Test Card') })); };
 const gather = (t, r, b, answer, who = 0, source = null) => { const seen = []; gatherRequirements(t.game, { player: t.P(who), sourceName: 'Test Card', cancellable: false, source }, r.requirements, b, (k, f) => { const d = f(); seen.push(d); return answer(d, seen.length - 1); }); return seen; };
@@ -173,5 +173,121 @@ section('Kazuul: an opponent\'s creature attacks and I am the defending player: 
   check('not paid: I get a 3/3 Ogre', bf(t, 0).length === n0 + 1 && bf(t, 0).some(c => /Ogre/.test(definitionFor(t.game, c).name)));
   const n1 = bf(t, 0).length; apply(t, r, { ...b, unlessPaid: true });
   check('paid: no Ogre', bf(t, 0).length === n1);
+}
+
+section('The Queen of Dale: whenever an opponent casts their first noncreature spell each turn, you recruit');
+{
+  const txt = 'Whenever an opponent casts their first noncreature spell each turn, you recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)';
+  check('The Queen of Dale is automatic', auto('The Queen of Dale', 'Legendary Creature — Human Noble', `Flying\n${txt}`, { p: 2, t: 2 }));
+  const t = base(); const q = mk(t, 0, 'battlefield', SC('The Queen of Dale', 'Legendary Creature — Human Noble', `Flying\n${txt}`, { p: 2, t: 2 }));
+  const cast = (who, typeLine) => { const d = scryfallToDefinition(SC('Spell', typeLine, '', {})); const id = `b267-def-${++uid}`; t.game.cardDefinitions[id] = { ...d, definitionId: id, name: 'Spell' }; const p = t.P(who); p.counters = p.counters || {}; (p.counters.castThisTurn = p.counters.castThisTurn || []).push({ typeLine, colors: [], manaValue: 1 }); return { type: 'spell-cast', sourceId: `sp${uid}`, definitionId: id, controllerId: p.playerId, typeLine, manaValue: 1 }; };
+  check('an opponent\'s creature spell does not trigger', play(t, q, cast(1, 'Creature — Bear')).length === 0);
+  const rows = play(t, q, cast(1, 'Instant'));
+  check('their first noncreature spell triggers it', rows.length === 1, String(rows.length));
+  check('my own noncreature spell does not', play(t, q, cast(0, 'Instant')).length === 0);
+  check('their second noncreature spell does not', play(t, q, cast(1, 'Sorcery')).length === 0);
+  const { b, r } = rows[0];
+  check('it compiles to draw, discard, token if nonland', r.supported && r.effects[0].kind === 'draw' && r.requirements[0].kind === 'discard-cards', JSON.stringify(r.effects.map(e => e.kind)));
+  const nl = mk(t, 0, 'hand', SC('Spell Card', 'Instant', '', {})); const n0 = bf(t).length;
+  topLib(t, 0, [SC('Drawn Land', 'Land')]);
+  gather(t, r, b, d => [nl.instanceId]); const bb = { ...b }; gather(t, r, bb, d => [nl.instanceId]); apply(t, r, bb);
+  check('a nonland card was discarded: a 1/1 Human Soldier appears', bf(t).length === n0 + 1 && bf(t).some(c => /Soldier/.test(definitionFor(t.game, c).name)), bf(t).map(c => definitionFor(t.game, c).name).join());
+}
+
+section('Each player may discard their hand and draw N / Kwain: every player is asked');
+{
+  const r = comp('Each player may discard their hand and draw seven cards.', 'Raphael\'s Technique');
+  check('compiles with one yes/no question per player', r.supported && r.requirements[0].kind === 'b165B-each-may', JSON.stringify(r));
+  check('Snort-style sorcery is automatic', auto('Snort', 'Sorcery', 'Each player may discard their hand and draw five cards.'));
+  check('Ruin Grinder is automatic', auto('Ruin Grinder', 'Creature — Dwarf', 'When this creature dies, each player may discard their hand and draw seven cards.', { p: 3, t: 3 }));
+  const t = base(3);
+  for (let i = 0; i < 3; i++) { for (let k = 0; k < 10; k++) mk(t, i, 'library', SC(`Lib${i}-${k}`, 'Land')); for (let k = 0; k < 2 + i; k++) mk(t, i, 'hand', SC(`Hand${i}-${k}`, 'Instant')); }
+  const before = [0, 1, 2].map(i => hand(t, i).map(c => c.instanceId));
+  const b = { sourceId: 'x' };
+  const seen = gather(t, r, b, (d, n) => n !== 1);   // players 0 and 2 say yes, player 1 says no (asked in turn order from the controller)
+  check('three players were asked, each on their own device', seen.length === 3 && seen.map(d => d.playerId).join() === [0, 1, 2].map(i => t.P(i).playerId).join(), JSON.stringify(seen.map(d => d.playerId)));
+  apply(t, r, b);
+  check('the "yes" players hold 7 new cards, none of the old ones', [0, 2].every(i => hand(t, i).length === 7 && hand(t, i).every(c => !before[i].includes(c.instanceId))), [0, 1, 2].map(i => hand(t, i).length).join());
+  check('the old hands went to the graveyard', before[0].every(id => gy(t, 0).some(c => c.instanceId === id)));
+  check('the "no" player keeps their hand', hand(t, 1).length === 3 && before[1].every(id => hand(t, 1).some(c => c.instanceId === id)));
+  const t2 = base(3); const b2 = { sourceId: 'x' }; gather(t2, r, b2, () => false); const h = [0, 1, 2].map(i => hand(t2, i).length); apply(t2, r, b2);
+  check('everyone says no: nothing happens', [0, 1, 2].every(i => hand(t2, i).length === h[i]));
+  const kw = comp('Each player may draw a card, then each player who drew a card this way gains 1 life.', 'Kwain, Itinerant Meddler');
+  check('Kwain compiles', kw.supported && kw.effects[0].onlyIfDrew === true, JSON.stringify(kw));
+  const t3 = base(3); for (let i = 0; i < 3; i++) mk(t3, i, 'library', SC(`Top${i}`, 'Land'));
+  t3.P(2).deck.remainingLibrary.length = 0;   // player 3 has nothing to draw
+  const b3 = { sourceId: 'x' }; gather(t3, kw, b3, (d, n) => n !== 1);
+  const lf = [0, 1, 2].map(i => t3.P(i).life), hd = [0, 1, 2].map(i => hand(t3, i).length);
+  apply(t3, kw, b3);
+  check('Kwain: the one who drew gains 1 life and a card', hand(t3, 0).length === hd[0] + 1 && t3.P(0).life === lf[0] + 1);
+  check('Kwain: the one who declined gains nothing', hand(t3, 1).length === hd[1] && t3.P(1).life === lf[1]);
+  check('Kwain: the one who could not draw gains no life', hand(t3, 2).length === hd[2] && t3.P(2).life === lf[2], `${lf[2]} -> ${t3.P(2).life}`);
+}
+
+section('Hellkite Courser: a commander from the command zone, haste, back to the command zone at the next end step');
+{
+  const txt = 'Flying\nWhen this creature enters, you may put a commander you own from the command zone onto the battlefield. It gains haste. Return it to the command zone at the beginning of the next end step.';
+  check('Hellkite Courser is automatic', auto('Hellkite Courser', 'Creature — Dragon', txt, { p: 4, t: 4 }));
+  const eff = 'You may put a commander you own from the command zone onto the battlefield. It gains haste. Return it to the command zone at the beginning of the next end step.';
+  const r = comp(eff, 'Hellkite Courser');
+  const mkCmd = t => { const c = mk(t, 0, 'hand', SC('Big Commander', 'Legendary Creature — Dragon', '', { p: 6, t: 6 })); t.P(0).deck.hand.splice(t.P(0).deck.hand.indexOf(c), 1); c.zone = 'commandZone'; t.P(0).deck.commandZone = [c]; return c; };
+  const t = base(); const cmd = mkCmd(t); const src = mk(t, 0, 'battlefield', SC('Hellkite Courser', 'Creature — Dragon', txt, { p: 4, t: 4 }));
+  const b = { sourceId: src.instanceId }; const seen = gather(t, r, b, d => d.options[0].id);
+  check('one commander is offered, with a "none" option', seen.length === 1 && seen[0].options.length === 2, JSON.stringify(seen.map(d => d.options?.map(o => o.id))));
+  apply(t, r, b);
+  check('the commander is on the battlefield', bf(t).some(c => c.instanceId === cmd.instanceId) && !(t.P(0).deck.commandZone || []).some(c => c.instanceId === cmd.instanceId));
+  const hasty = (bf(t).find(c => c.instanceId === cmd.instanceId)?.temporaryEffects || []).some(e => e.kind === 'keyword' && /haste/i.test(e.keyword) && e.enabled !== false);
+  check('it has haste', hasty);
+  check('a delayed return is waiting', (t.game.delayedTriggers || []).length === 1);
+  const rows = queueTriggers(t.game, { type: 'end-step', playerId: t.P(0).playerId });
+  check('the end step fires it', rows.length === 1, String(rows.length));
+  applyEffects(t.game, rows[0].controllerId, rows[0].compiled.effects, { sourceId: null });
+  check('the commander is back in the command zone', (t.P(0).deck.commandZone || []).some(c => c.instanceId === cmd.instanceId) && !bf(t).some(c => c.instanceId === cmd.instanceId));
+  const t2 = base(); const cmd2 = mkCmd(t2); const b2 = { sourceId: null }; gather(t2, r, b2, d => 'none'); apply(t2, r, b2);
+  check('"you may": choosing none leaves the commander in the command zone', (t2.P(0).deck.commandZone || []).length === 1 && bf(t2).length === 0 && (t2.game.delayedTriggers || []).length === 0);
+  const t3 = base(); t3.P(0).deck.commandZone = []; const b3 = { sourceId: null }; const s3 = gather(t3, r, b3, d => 'none'); apply(t3, r, b3);
+  check('an empty command zone: no question, nothing happens', s3.length === 0 && bf(t3).length === 0);
+}
+
+section('Rev, Tithe Extractor: a Treasure, then the top card of the damaged player\'s library is exiled face down and may be cast');
+{
+  const txt = 'Whenever one or more creatures you control deal combat damage to a player, create a Treasure token, then look at the top card of that player\'s library and exile it face down. You may cast that card for as long as it remains exiled. (A Treasure token is an artifact with "{T}, Sacrifice this token: Add one mana of any color.")';
+  check('Rev is automatic', auto('Rev, Tithe Extractor', 'Legendary Creature — Tiefling Rogue', `Deathtouch\n${txt}`, { p: 2, t: 2 }));
+  const t = base(3); const rev = mk(t, 0, 'battlefield', SC('Rev, Tithe Extractor', 'Legendary Creature — Tiefling Rogue', `Deathtouch\n${txt}`, { p: 2, t: 2 }));
+  const a = mk(t, 0, 'battlefield', CRE('Attacker A')), a2 = mk(t, 0, 'battlefield', CRE('Attacker B'));
+  topLib(t, 1, [SC('Opp Top', 'Sorcery'), SC('Opp Second', 'Sorcery')]);
+  const ev = (src, victim) => ({ type: 'combat-damage-player', sourceId: src.instanceId, controllerId: t.P(0).playerId, playerId: t.P(victim).playerId, amount: 2 });
+  queueTriggers(t.game, ev(a, 1)); queueTriggers(t.game, ev(a2, 1));
+  const rows = pendingFor(t, rev);
+  check('two creatures hitting the same player: ONE trigger', rows.length === 1, String(rows.length));
+  const b = { ...triggerBindings(t.game, rows[0]), sourceId: rev.instanceId }; const r = comp(rows[0].effectText || rows[0].abilityText, 'Rev, Tithe Extractor');
+  check('it compiles', r.supported && r.effects[1].kind === 'impulse' && r.effects[1].libPlayer === 'eventPlayer', JSON.stringify(r));
+  check('"that player" is the damaged player', b.eventPlayer === t.P(1).playerId, String(b.eventPlayer));
+  const top = lib(t, 1)[0].instanceId, second = lib(t, 1)[1].instanceId;
+  apply(t, r, b);
+  const exiled = [...t.P(0).deck.exile, ...t.P(1).deck.exile].find(c => c.instanceId === top);
+  check('their top card was exiled, the next one stays', !!exiled && lib(t, 1)[0].instanceId === second);
+  check('I may cast it (not them)', exiled?.playPermission?.playerId === t.P(0).playerId && !exiled.playPermission.anyMana, JSON.stringify(exiled?.playPermission));
+  check('I got a Treasure', bf(t).some(c => /Treasure/.test(definitionFor(t.game, c).name)));
+  queueTriggers(t.game, ev(a, 2)); const rows2 = pendingFor(t, rev);
+  check('a different damaged player: another trigger', rows2.length === 1);
+}
+
+section('Gishath, Sun\'s Avatar: reveal as many cards as the damage; any number of Dinosaur creature cards go onto the battlefield');
+{
+  const txt = 'Vigilance, trample, haste\nWhenever Gishath deals combat damage to a player, reveal that many cards from the top of your library. Put any number of Dinosaur creature cards from among them onto the battlefield and the rest on the bottom of your library in a random order.';
+  check('Gishath is automatic', auto("Gishath, Sun's Avatar", 'Legendary Creature — Dinosaur Avatar', txt, { p: 7, t: 6 }));
+  const t = base(); const g = mk(t, 0, 'battlefield', SC("Gishath, Sun's Avatar", 'Legendary Creature — Dinosaur Avatar', txt, { p: 7, t: 6 }));
+  topLib(t, 0, [SC('Dino A', 'Creature — Dinosaur', '', { p: 2, t: 2 }), SC('Plain Bear', 'Creature — Bear', '', { p: 2, t: 2 }), SC('Dino B', 'Creature — Dinosaur', '', { p: 3, t: 3 }), SC('Forest X', 'Land'), SC('Dino C', 'Creature — Dinosaur', '', { p: 4, t: 4 })]);
+  const rows = play(t, g, { type: 'combat-damage-player', sourceId: g.instanceId, controllerId: t.P(0).playerId, playerId: t.P(1).playerId, amount: 3 });
+  check('it triggers', rows.length === 1, String(rows.length));
+  const { b, r } = rows[0];
+  check('compiles with the damage as the count', r.supported && r.effects[0].kind === 'dig' && r.effects[0].amountExpr?.bind === 'eventAmount', JSON.stringify(r.effects));
+  const seen = gather(t, r, b, d => (d.options || []).filter(o => /Dino/.test(JSON.stringify(o))).map(o => o.id));
+  check('only the top three are looked at', JSON.stringify(seen[0]?.options || []).includes('Dino A') && JSON.stringify(seen[0].options).includes('Dino B') && !JSON.stringify(seen[0].options).includes('Dino C'), JSON.stringify((seen[0]?.options || []).map(o => o.label)));
+  apply(t, r, b);
+  const names = bf(t).map(c => definitionFor(t.game, c).name);
+  check('both Dinosaurs among them entered', names.includes('Dino A') && names.includes('Dino B') && !names.includes('Plain Bear') && !names.includes('Dino C'), names.join());
+  check('the rest of the three went to the bottom; the 4th and 5th stay on top', definitionFor(t.game, lib(t)[0]).name === 'Forest X' && definitionFor(t.game, lib(t)[1]).name === 'Dino C' && definitionFor(t.game, lib(t)[lib(t).length - 1]).name === 'Plain Bear', lib(t).slice(0, 2).map(c => definitionFor(t.game, c).name).join());
 }
 done();
