@@ -89,6 +89,7 @@ function cleanupTemporaryEffects(game) {
     }
   }
   game.damagePrevention = (game.damagePrevention || []).filter(e => e?.expires !== 'cleanup');
+  for (const p of game.players || []) for (const z of ['graveyard', 'battlefield', 'exile', 'hand']) for (const c of p.deck?.[z] || []) if (c.b158AUnearth) { c.grantedText = (c.grantedText || []).filter(t => !/^Unearth \{/.test(t)); if (!c.grantedText.length) delete c.grantedText; delete c.b158AUnearth; }   // b158A: Ghost Ark's unearth lasts until end of turn
 }
 export function cleanupEndCombatEffects(game) { for (const p of game.players || []) {
   for (const c of p.deck?.battlefield || [])

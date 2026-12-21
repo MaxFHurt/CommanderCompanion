@@ -10,6 +10,7 @@
 //  - Jeleva, Nephalia's Scourge: "each player exiles the top X cards of their library, where X is the amount of mana spent to cast Jeleva" (exiled with Jeleva: moveCard links them to the source)
 //  - Delif's Cone: "This turn, when target creature you control attacks and isn't blocked, you may gain life equal to its power. If you do, it assigns no combat damage this turn."
 //    (a delayed watcher on that creature's 'unblocked' event, triggers.js dueDelayedTriggers -> dueB158A; a yes/no asked when it triggers)
+//  - Ghost Ark: "each artifact creature card in your graveyard gains unearth {3} until end of turn" (the card's text gains an Unearth line, so legal.js offers it; phase.js cleanup takes it away)
 //  - Ancestral Communion: "When you cast this spell …, copy this spell. You may choose a new target for the copy."
 import { definitionFor, locateCardInGame, moveCard, resolveAmount } from './effects.js';
 
@@ -86,6 +87,10 @@ export function wholeB158A(text, compileFn, sourceName = 'This card') {
   // --- Delif's Cone
   if (/^this turn, when target creature you control attacks and isn'?t blocked, you may gain life equal to its power\. if you do, it assigns no combat damage this turn\.?$/i.test(s))
     return done([{ kind: 'b158A-watch-unblocked', bind: 'target0' }], [{ kind: 'target', bind: 'target0', scope: 'target creature you control', label: 'target creature you control' }]);
+
+  // --- Ghost Ark
+  if ((m = s.match(/^each (artifact creature|creature|artifact) cards? in your graveyard gains unearth ((?:\{[^}]+\})+) until end of turn\.?$/i)))
+    return done([{ kind: 'b158A-grant-unearth', types: m[1].toLowerCase().split(' '), cost: m[2] }]);
 
   // --- Ancestral Communion: the cast trigger's copy (the spell is still on the stack)
   if (/^copy this spell\. you may choose a new target for the copy\.?$/i.test(s)) return done([{ kind: 'b158A-copy-this-spell' }]);
@@ -178,6 +183,19 @@ export function applyB158A(game, controllerId, effect, bindings, notes, emit, ap
     const hit = locateCardInGame(game, bindings[effect.bind]);
     if (hit && hit.zone === 'battlefield') hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'no-combat-damage', expires: 'cleanup' }];
     notes.push('It assigns no combat damage this turn.');
+    return true;
+  }
+  if (k === 'b158A-grant-unearth') {
+    const me = (game.players || []).find(p => p.playerId === controllerId);
+    let n = 0;
+    for (const c of me?.deck?.graveyard || []) {
+      const tl = String(definitionFor(game, c)?.typeLine || '').split('\u2014')[0];
+      if (!effect.types.every(t => new RegExp(`\\b${t}\\b`, 'i').test(tl))) continue;
+      const line = `Unearth ${effect.cost}`;
+      if ((c.grantedText || []).includes(line)) continue;
+      c.grantedText = [...(c.grantedText || []), line]; c.b158AUnearth = true; n++;   // phase.js cleanup removes it again
+    }
+    notes.push(n ? `${n} card${n === 1 ? '' : 's'} in your graveyard gain${n === 1 ? 's' : ''} unearth ${effect.cost} until end of turn.` : 'No card gains unearth.');
     return true;
   }
   if (k === 'b158A-copy-this-spell') {

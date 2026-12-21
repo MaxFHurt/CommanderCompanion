@@ -6,6 +6,8 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard, exiledWith } from '../../src/engine/effects.js';
 import { queueTriggers, collectTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
+import { advanceTurn } from '../../src/engine/phase.js';
+import { specialRows } from '../../src/game/legal.js';
 import { castModes } from '../../src/game/casting.js';
 import { castTriggers } from '../../src/engine/keyword-triggers.js';
 import { withOverlay } from '../../src/engine/overlay.js';
@@ -231,6 +233,29 @@ section("Delif's Cone: when the chosen creature attacks and isn't blocked this t
   G(t).turnNumber += 1;
   queueTriggers(G(t), { type: 'unblocked', sourceId: mine.instanceId, controllerId: t.P(0).playerId });
   check('next turn it no longer watches', pend(t).length === 0 && !(G(t).delayedTriggers || []).length);
+}
+
+section('Ghost Ark: each artifact creature card in your graveyard gains unearth {3} until end of turn');
+{
+  const TXT = 'each artifact creature card in your graveyard gains unearth {3} until end of turn.';
+  const r = comp(TXT, 'Ghost Ark');
+  check('supported', r.supported && !r.unsupported.length, JSON.stringify(r.unsupported));
+  const t = base();
+  const golem = mk(t, 0, 'graveyard', SC('Dead Golem', 'Artifact Creature — Golem', '', { p: 3, t: 3 }));
+  const bear = mk(t, 0, 'graveyard', SC('Dead Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const relic = mk(t, 0, 'graveyard', SC('Dead Relic', 'Artifact', ''));
+  const theirs = mk(t, 1, 'graveyard', SC('Their Golem', 'Artifact Creature — Golem', '', { p: 3, t: 3 }));
+  for (let i = 0; i < 3; i++) t.give(0, 'Forest', 'battlefield');
+  G(t).phase = 'precombat-main'; G(t).activePlayerId = t.P(0).playerId; G(t).stack = [];
+  const rows = c => specialRows(G(t), t.P(0), c).filter(x => x.ability.id === 'special:unearth');
+  check('before: nobody can unearth', !rows(golem).length && !rows(bear).length);
+  applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: null, onEvent: ev(t) });
+  check('the artifact creature card can unearth for {3}', rows(golem).length === 1 && /\{3\}/.test(rows(golem)[0].ability.cost), JSON.stringify(rows(golem).map(x => x.ability)));
+  check('a plain creature card, an artifact card and an opponent\'s card cannot', !rows(bear).length && !rows(relic).length && !specialRows(G(t), t.P(1), theirs).some(x => x.ability.id === 'special:unearth'));
+  applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: null, onEvent: ev(t) });
+  check('granted once, even if the ability resolves twice', (golem.grantedText || []).length === 1);
+  advanceTurn(G(t));
+  check('at end of turn it is gone', !rows(golem).length && !(golem.grantedText || []).length, JSON.stringify(golem.grantedText));
 }
 
 done();
