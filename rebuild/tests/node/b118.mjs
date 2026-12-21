@@ -753,6 +753,7 @@ section('batch 64 review: "Activate only if …" restrictions legal.js did not r
   check('Desert ("during the end of combat step") stays by hand', !auto('Desert', 'Land — Desert', '{T}: Add {C}.\n{T}: This land deals 1 damage to target attacking creature. Activate only during the end of combat step.'));
   check('Kelpie Guide (eight or more lands) is still automatic', auto('Kelpie Guide', 'Creature — Horse Spirit', '{T}: Untap another target permanent you control.\n{T}: Tap target permanent. Activate only if you control eight or more lands.', { p: 1, t: 1 }));
   check('batch 65 review: "protection from black and from red" is two protections', JSON.stringify(comp('Target creature gains protection from black and from red until end of turn.').effects.map(e => e.keyword)) === '["protection from black","protection from red"]', JSON.stringify(comp('Target creature gains protection from black and from red until end of turn.').effects));
+  check('batch 66 review: Worldly Counsel ("top X cards, where X is …") asks no "Choose X"', !comp('Look at the top X cards of your library, where X is the number of basic land types among lands you control. Put one of those cards into your hand and the rest on the bottom of your library in any order.').requirements.some(q => q.kind === 'number'));
 }
 
 done();

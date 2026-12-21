@@ -5499,7 +5499,9 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
   }
   // X must be chosen unless a caller already binds it from an X cost.
   if ((merged.effects.some(e => JSON.stringify(e).includes('"X"')) || merged.requirements.some(r => r.max === 'X' || r.min === 'X' || r.total === 'X')) && !merged.effects.some(e => e.kind === 'set-x' || e.kind === 'b101-per-player') && !merged.requirements.some(r => r.kind === 'number' && r.bind === 'X'))
-    merged.requirements.unshift({ kind: 'number', bind: 'X', label: 'Choose X', min: 0, max: 99 });
+    // batch 66 review: not when every X is counted by an amountExpr ("look at the top X cards, where X is …": Worldly Counsel asked a needless "Choose X").
+    if (!([...merged.effects, ...merged.requirements].filter(e => JSON.stringify(e).includes('"X"')).every(e => e.amountExpr)))
+      merged.requirements.unshift({ kind: 'number', bind: 'X', label: 'Choose X', min: 0, max: 99 });
   // A target description that swallowed the rest of the sentence ("target player, where X is …", "target creature
   // equal to …") was not understood: the player resolves it, rather than the game asking for a made-up X.
   for (const r of merged.requirements) if (SWALLOWED.test(`${r.scope || ''} ${r.filter || ''}`) && !merged.unsupported.includes(raw)) merged.unsupported.push(raw);
