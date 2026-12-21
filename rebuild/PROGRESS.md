@@ -7,7 +7,7 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 
 ## Version 1.0.14 live (21 Dec, build 1.0.0-rebuild.143, Deck Builder 245)
 
-Card batches 42-46 (claude/project-thread-049nky 502d178, **27,508 automatic**) on 1.0.13, midnight ET release. Tests (cloud): node
+Deck Builder Basic / Advanced mode (claude/project-thread-c8jjtl 40a5f24) and card batches 42-46 (claude/project-thread-049nky 502d178, **27,508 automatic**) on 1.0.13, midnight ET release. Tests (cloud): node
 suites all pass (b227-b241 new), soak 3x40 0 problems, browser suites all pass except flows_ui 33/34 (as since 1.0.2), devices_ui 704/704,
 gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring. tests/devices_ui.py now keeps at most 6 route.fetch calls in flight: with
 ~250 module files per page, the burst overflowed http.server's listen backlog and a page load (iPad pass) stalled past the goto timeout.

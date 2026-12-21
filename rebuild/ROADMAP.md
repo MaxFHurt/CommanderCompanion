@@ -401,7 +401,7 @@ size and duplication, with no change in behaviour. Measure first (load time on a
 suite time), change only what the numbers point to, and prove each step with the full suites and the benchmarks unchanged.
 
 ## Done (recent, newest first)
-- **Version 1.0.14 (build 143, Deck Builder 245), 21 Dec:** card batches 42-46 (midnight release).
+- **Version 1.0.14 (build 143, Deck Builder 245), 21 Dec:** Deck Builder Basic / Advanced mode (c8jjtl), card batches 42-46 (midnight release).
 - **Version 1.0.13 (build 142, Deck Builder 244), 20 Dec:** card batches 25-41 (shipped as soon as tested).
 - **Version 1.0.12 (build 141, Deck Builder 243), 18 Dec:** card batches 19-24 (midnight release).
 - **Version 1.0.11 (build 140, Deck Builder 242), 17 Dec:** card batch 18 (midnight release).
