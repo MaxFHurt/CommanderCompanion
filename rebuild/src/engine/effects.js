@@ -129,6 +129,8 @@ import { wholeB164C, applyB164C } from './effects-b164C.js';   // b164C
 import { wholeB165C } from './effects-b165C.js';   // b165C
 import { QUICK_B166C, compileB166C, wholeB166C, applyB166C } from './effects-b166C.js';   // b166C
 import { wholeB166A, applyB166A } from './effects-b166A.js';   // b166A
+import { CREATURE_TYPES as CT_B56R } from '../data/creature-types.js';   // batch 56 review
+const CREATURE_TYPE_SET = new Set(CT_B56R.map(x => x.toLowerCase()));
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
 import { wholeB142A, applyB142A, rewriteB142A, parseConditionB142A, conditionHoldsB142A, amountB142A } from './effects-b142A.js';   // b142A
@@ -2833,6 +2835,18 @@ function compileSingleClause(clause, opts = {}) {
   for (const q of r.requirements) {
     const sm = q.kind === 'target' ? /^target ([a-z]+)( you control| an opponent controls| you don't control)?$/.exec(q.scope || '') : null, w = sm?.[1];
     if (w && !/^(?:creature|permanent|artifact|enchantment|planeswalker|land|battle|equipment|opponent|player|spell|ability|aura|vehicle|food|clue|treasure|blood|map|gold|junk|shard|incubator|powerstone|saga|class|case|room|attraction|siege|fortification|curse|shrine|cartouche|trap|contraption|nonland|permanents|creatures|nontoken|token|forest|island|swamp|mountain|plains|desert|gate|cave|town|sphere|lair|locus|mine|tower)$/.test(w) && new RegExp(`\\btarget ${w}\\b`).test(String(clause).toLowerCase()) && new RegExp(`\\b[Tt]arget ${w[0].toUpperCase()}${w.slice(1)}\\b`).test(String(clause))) q.scope = `target ${w} creature${sm[2] || ''}`;
+  }
+  // batch 56 review: "target Djinn or Efreet" / "target Goblin or Orc you control" offered nothing (no card-type word in the scope): two
+  // creature types are creatures of either type; a creature type or a non-creature subtype ("Mount or Vehicle", "Treefolk or Forest",
+  // "Scarecrow or Plains") stays by hand.
+  for (const q of r.requirements) {
+    if (q.kind === 'multi-target' && /^target [A-Za-z'-]+s (?:and\/or|or) [A-Za-z'-]+s$/.test(q.scope || '') && !/\b(?:creatures|permanents|artifacts|enchantments|lands|planeswalkers)\b/i.test(q.scope)) return { effects: [], requirements: [], unsupported: [stripReminderText(normalizeClause(clause))] };   // Lagorin: "up to two target Mounts and/or Vehicles"
+    const sm = q.kind === 'target' ? /^target ([a-z'-]+) or ([a-z'-]+)( you control| an opponent controls| you don't control)?$/.exec(q.scope || '') : null;
+    if (!sm || !new RegExp(`\\b[Tt]arget ${sm[1][0].toUpperCase()}${sm[1].slice(1)} or ${sm[2][0].toUpperCase()}${sm[2].slice(1)}\\b`).test(String(clause))) continue;
+    const LANDS = /^(?:forest|island|swamp|mountain|plains|desert|gate|cave)$/;
+    if (LANDS.test(sm[1]) && LANDS.test(sm[2])) continue;
+    if (CREATURE_TYPE_SET.has(sm[1]) && CREATURE_TYPE_SET.has(sm[2])) { q.scope = `target ${sm[1]} or ${sm[2]} creature${sm[3] || ''}`; continue; }
+    return { effects: [], requirements: [], unsupported: [stripReminderText(normalizeClause(clause))] };
   }
   // "target card exiled with Nyla": the game does not remember which cards a permanent exiled, so no card could ever be chosen: left for the player.
   if (r.requirements.some(q => !/^linked-/.test(q.kind) && /\bexiled with\b/i.test(`${q.scope || ''} ${q.label || ''}`))) return { effects: [], requirements: [], unsupported: [stripReminderText(normalizeClause(clause))] };
