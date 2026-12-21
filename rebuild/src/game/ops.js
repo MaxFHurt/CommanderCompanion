@@ -292,6 +292,8 @@ export function castText(text, { kicked = false, overload = false, cleave = fals
     // "X deals 2 damage to target …. If this spell was cast using teamwork, it deals 4 damage to that creature instead." (Helicarrier Strike): only the amount changes
     t = t.replace(/\b(deals) (\d+) damage to ([^.]+?)\.\s*If this spell was cast using teamwork, it deals (\d+) damage to that (?:creature|permanent|player) instead\./gi, (all, v, a, rest, b) => `${v} ${tw ? b : a} damage to ${rest}.`);
     t = t.replace(/(^|\.\s+)Also ([^.]*? if this spell was cast using teamwork\.)/gi, (all, lead, rest) => `${lead}${cap(rest)}`);   // Beast Mode: "Also put a +1/+1 counter on that creature if …"
+    t = t.replace(/\s*Then discard a card unless this spell was cast using teamwork\./i, tw ? '' : ' Then discard a card.');   // Timeline Inquiry
+    t = t.replace(/\b(Counter target spell unless its controller pays) (\{\d+\})\.\s*Counter that spell unless its controller pays (\{\d+\}) instead if this spell was cast using teamwork\./i, (all, a, n, n2) => `${a} ${tw ? n2 : n}.`);   // We Say Thee Nay!
     if (/cast using teamwork/i.test(t)) t = giftText(t.replace(/If this spell was cast using teamwork, /gi, 'If the gift was promised, ').replace(/ if this spell was cast using teamwork\./gi, ' if the gift was promised.'), tw);
   }
   // Awaken: cast for its awaken cost, it also animates a land you control

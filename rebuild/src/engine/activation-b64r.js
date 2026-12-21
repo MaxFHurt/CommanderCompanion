@@ -48,6 +48,11 @@ function partCheck(p, name) {
     const n = Number(m[1]);
     return (g, pl, c) => Number(effectivePower(c, defOf(g, c), g)) >= n ? null : `Only if its power is ${n} or greater.`;
   }
+  // b176A: "if there are five colors among permanents you control" (Puca's Eye)
+  if ((m = s.match(/^if there are (two|three|four|five) colors among permanents you control$/i))) {
+    const n = { two: 2, three: 3, four: 4, five: 5 }[m[1].toLowerCase()];
+    return (g, pl) => new Set(mine(pl).flatMap(c => defOf(g, c)?.colors || [])).size >= n ? null : `Only if there are ${m[1]} colors among permanents you control.`;
+  }
   if ((m = s.match(/^if (.+)$/i))) {
     const cond = parseCondition(m[1]);
     if (!cond || cond.test === 'always') return null;

@@ -6,6 +6,7 @@ import { effectivePower } from '../../src/engine/combat.js';
 import { withOverlay } from '../../src/engine/overlay.js';
 import { compileEffectText, applyEffects } from '../../src/engine/effects.js';
 import { castText } from '../../src/game/ops.js';
+import { activationOnlyReasonB64R } from '../../src/engine/activation-b64r.js';
 import { extraCosts } from '../../src/game/casting.js';
 
 
@@ -70,6 +71,21 @@ section('teamwork: text before and after the cost is paid');
   check('modal: choose one / choose two', /^Choose one/.test(castText(modal)) && /^Choose two/.test(castText(modal, { teamwork: true })), castText(modal, { teamwork: true }));
   const suffix = TW + 'Target creature gets +2/+2 until end of turn. Also put a +1/+1 counter on that creature if this spell was cast using teamwork.';
   check('suffix form: dropped when not paid', !/counter/.test(castText(suffix)), castText(suffix));
+}
+
+{
+  const heli = 'If this spell was cast using teamwork, it deals 4 damage to that creature instead.';
+  const hs = TW + 'Helicarrier Strike deals 2 damage to target attacking or blocking creature. ' + heli;
+  check('Helicarrier Strike: only the amount changes, the target stays', castText(hs) === 'Helicarrier Strike deals 2 damage to target attacking or blocking creature.' && castText(hs, { teamwork: true }) === 'Helicarrier Strike deals 4 damage to target attacking or blocking creature.', castText(hs, { teamwork: true }));
+  const tl = TW + 'Draw three cards. Then discard a card unless this spell was cast using teamwork.';
+  check('Timeline Inquiry: discard only when teamwork was not used', /discard a card/.test(castText(tl)) && !/discard/.test(castText(tl, { teamwork: true })), castText(tl));
+  const ws = 'Counter target spell unless its controller pays {2}. Counter that spell unless its controller pays {4} instead if this spell was cast using teamwork.';
+  check('We Say Thee Nay!: pays {2}, or {4} with teamwork', castText(TW + ws) === 'Counter target spell unless its controller pays {2}.' && castText(TW + ws, { teamwork: true }) === 'Counter target spell unless its controller pays {4}.', castText(TW + ws, { teamwork: true }));
+  const cruel = 'Exile target creature with mana value 3 or less. If this spell was cast using teamwork, instead exile target creature and you gain 3 life.';
+  const rc = comp(castText(TW + cruel, { teamwork: true }), 'Cruel Alliance');
+  check('Cruel Alliance with teamwork: any creature, and 3 life', rc.supported && rc.effects.some(e => e.kind === 'life') && !/mana value/.test(rc.requirements[0].scope), JSON.stringify(rc.requirements));
+  const rb = comp(castText(TW + 'Repulsor Blast deals 5 damage to target creature. If this spell was cast using teamwork, it also deals 2 damage to that creature\'s controller.', { teamwork: true }), 'Repulsor Blast');
+  check('Repulsor Blast with teamwork: 5 to the creature and 2 to its controller', rb.supported && rb.effects.filter(e => e.kind === 'damage').map(e => e.amount).join() === '5,2', JSON.stringify(rb.effects));
 }
 
 section('teamwork: cast through the game');
@@ -161,6 +177,19 @@ section("Puca's Eye (becomes the chosen color)");
   check('draws a card and is blue', t.P(0).deck.hand.length === h0 + 1 && cols().length === 1 && cols()[0] === 'U', JSON.stringify(cols()));
   t.game.turnNumber += 3; for (const c of t.P(0).deck.battlefield) c.temporaryEffects = (c.temporaryEffects || []).filter(e => e.expires !== 'cleanup');
   check('it stays blue later (not only until end of turn)', cols()[0] === 'U');
+}
+
+section("Puca's Eye second ability: five colors among your permanents");
+{
+  const t = setup();
+  const eye = body(t, 'Forest', 0); t.game.cardDefinitions[eye.definitionId].typeLine = 'Artifact'; t.game.cardDefinitions[eye.definitionId].colors = [];
+  const ab = { id: 'x', text: '{3}, {T}: Draw a card. Activate only if there are five colors among permanents you control.' };
+  const why = () => activationOnlyReasonB64R(t.game, t.P(0), eye, ab, t.game.cardDefinitions[eye.definitionId]);
+  check('no colors: refused', !!why(), String(why()));
+  for (const col of ['W', 'U', 'B', 'R']) { const c = body(t, 'Island', 1); t.game.cardDefinitions[c.definitionId].colors = [col]; }
+  check('four colors: still refused', !!why(), String(why()));
+  const g = body(t, 'Forest', 1); t.game.cardDefinitions[g.definitionId].colors = ['G'];
+  check('five colors: allowed', why() === null, String(why()));
 }
 
 section('Remorseless Punishment (the opponent answers two rounds)');
