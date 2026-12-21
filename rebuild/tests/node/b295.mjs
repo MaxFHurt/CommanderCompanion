@@ -348,6 +348,48 @@ section('Chisei, Heart of Oceans: sacrifice it unless you remove a counter from 
   }
 }
 
+// ---------------- Munda, Ambush Leader ----------------
+section('Munda, Ambush Leader: look at the top four, Allies go on top, the rest on the bottom');
+{
+  const TXT = 'Haste\nRally — Whenever Munda or another Ally you control enters, you may look at the top four cards of your library. If you do, reveal any number of Ally cards from among them, then put those cards on top of your library in any order and the rest on the bottom in any order.';
+  const t = base(); const munda = mk(t, 0, 'battlefield', SC('Munda, Ambush Leader', 'Legendary Creature — Kor Ally', TXT, { p: 3, t: 3 }));
+  check('Munda is fully automatic', auto(t, munda).fullyAutomated, JSON.stringify(auto(t, munda).unsupported));
+  const ally = mk(t, 0, 'battlefield', SC('Friendly Ally', 'Creature — Kor Ally', '', { p: 1, t: 1 })), bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), foeAlly = mk(t, 1, 'battlefield', SC('Foe Ally', 'Creature — Kor Ally', '', { p: 1, t: 1 }));
+  const ev = c => ({ type: 'enters-battlefield', sourceId: c.instanceId, controllerId: c.controllerId || (c === foeAlly ? t.P(1).playerId : t.P(0).playerId) });
+  const f = c => collectTriggers(t.game, ev(c)).filter(x => x.sourceId === munda.instanceId).length;
+  check('fires for Munda, for another Ally of mine; not for a Bear or the opponent\'s Ally', f(munda) === 1 && f(ally) === 1 && f(bear) === 0 && f(foeAlly) === 0, [f(munda), f(ally), f(bear), f(foeAlly)].join());
+  const tr = collectTriggers(t.game, ev(ally)).find(x => x.sourceId === munda.instanceId);
+  const r = comp(String(tr.effectText), 'Munda, Ambush Leader');
+  for (const picks of [['a1', 'a2'], ['a1'], []]) {
+    const t2 = base(); const lib = t2.P(0).deck.remainingLibrary;
+    const mkL = (n, ty) => mk(t2, 0, 'library', SC(n, ty, '', ty.includes('Creature') ? { p: 1, t: 1 } : {}));
+    const a1 = mkL('Ally One', 'Creature — Kor Ally'), n1 = mkL('Plain One', 'Sorcery'), a2 = mkL('Ally Two', 'Creature — Human Ally'), n2 = mkL('Plain Two', 'Creature — Bear'), deep = mkL('Deep Card', 'Sorcery');
+    lib.splice(0, lib.length, a1, n1, a2, n2, deep);
+    const byName = { a1, a2 };
+    const asked = gather(t2, 0, r, {}, q => (q.kind === 'choose-many' ? picks.map(k => byName[k].instanceId) : q.kind === 'arrange' ? { top: (q.cards || []).map(c => c.id), other: [] } : q.options?.[0]?.id), 'Munda, Ambush Leader');
+    const b = {}; gather(t2, 0, r, b, q => (q.kind === 'choose-many' ? picks.map(k => byName[k].instanceId) : q.kind === 'arrange' ? { top: (q.cards || []).map(c => c.id), other: [] } : q.options?.[0]?.id), 'Munda, Ambush Leader');
+    apply(t2, 0, r, b);
+    const names = lib.map(c => t2.game.cardDefinitions[c.definitionId]?.name);
+    const pickedNames = picks.map(k => byName[k] === a1 ? 'Ally One' : 'Ally Two');
+    const topN = names.slice(0, picks.length), rest = names.slice(picks.length);
+    check(`pick ${picks.length} Allies: they are the top ${picks.length} cards, the other looked-at cards sit at the bottom, the 5th card is next to the top`, picks.length ? pickedNames.every(n => topN.includes(n)) && names[picks.length] === 'Deep Card' && !rest.slice(0, 1).includes('Plain One') && rest.slice(-(4 - picks.length)).every(n => !pickedNames.includes(n)) && names.length === 5 : names[0] === 'Deep Card' && names.length === 5, names.join(' | '));
+  }
+}
+
+// ---------------- "Mill N, then you may put a <type> card from among the milled cards into your hand" ----------------
+section('mill, then put an artifact or land card from among the milled cards into your hand (T\'Chaka stays by hand: its commander restriction is not enforced)');
+{
+  const W = 'Mill three cards, then you may put an artifact or land card from among the milled cards into your hand.';
+  const r = comp(W, 'Some Card');
+  check('reads as a dig that mills and may take one artifact or land', r.supported && r.effects[0].kind === 'dig' && r.effects[0].picks[0].filter === 'artifact or land' && r.effects[0].picks[0].to === 'hand' && r.effects[0].picks[0].max === 1 && r.effects[0].rest.mill, JSON.stringify(r.effects));
+  check("T'Chaka's own trigger is left by hand", !comp(W, "T'Chaka, Venerable King").supported);
+  const t = base(); const lib = t.P(0).deck.remainingLibrary;
+  const a = mk(t, 0, 'library', SC('Gadget', 'Artifact')), c = mk(t, 0, 'library', SC('Bear', 'Creature — Bear', '', { p: 1, t: 1 })), l = mk(t, 0, 'library', SC('Mountain', 'Basic Land — Mountain')), deep = mk(t, 0, 'library', SC('Deep', 'Artifact'));
+  lib.splice(0, lib.length, a, c, l, deep);
+  const b = {}; gather(t, 0, r, b, q => (q.kind === 'choose-many' ? [a.instanceId] : q.options?.[0]?.id), 'Some Card'); apply(t, 0, r, b);
+  check('the chosen artifact goes to hand, the other two milled cards to the graveyard, the 4th stays on the library', has(hd(t, 0), a) && has(gy(t, 0), c) && has(gy(t, 0), l) && lib[0] === deep && lib.length === 1, `${lib.length}`);
+}
+
 // ---------------- Peace in Our Time ----------------
 section('Peace in Our Time: at each player\'s combat, that player may draw; if so they can\'t attack this turn and it gets a peace counter');
 {

@@ -14,6 +14,8 @@
 //  - Merfolk Spy: "that player reveals a card at random from their hand." (the reveal is a public log line, b174C-reveal-random)
 //  - Eager Construct: "each player may scry N." / "each opponent may scry N." (every player chooses for their own library: b174C-each-scry)
 //  - Chisei, Heart of Oceans: "sacrifice <this> unless you remove a counter from a permanent you control." (b174C-chisei: you pick the permanent, and the kind of counter)
+//  - T'Chaka: "Mill N cards, then you may put an artifact or land card from among the milled cards into your hand." (read as the "milled this way" wording)
+//  - Munda, Ambush Leader: "you may look at the top four cards ... reveal any number of Ally cards from among them, then put those cards on top in any order and the rest on the bottom in any order."
 //  - Renegade Doppelganger: "You may have this creature become a copy of that creature until end of turn." ("that creature" = the creature the
 //    trigger is about, the event card)
 import { cardMatchesFilter, definitionFor, locateCardInGame, moveCard } from './effects.js';
@@ -117,6 +119,23 @@ export function wholeB174C(text, compileFn, sourceName) {
   if ((m = s.match(/^sacrifice (this creature|this permanent|selfname|[^,.]+?) unless you remove a counter from a permanent you control\.?$/i)) && (/^this /i.test(m[1]) || /^selfname$/i.test(m[1]) || (sourceName && m[1].toLowerCase() === String(sourceName).toLowerCase()) || (sourceName && String(sourceName).toLowerCase().startsWith(m[1].toLowerCase() + ',')))) {
     const req = { kind: 'b174C-chisei', bind: 'chiseiC' };
     return done([{ kind: 'b174C-chisei', bind: 'chiseiC' }], [req]);
+  }
+
+  // ---- T'Chaka: mill, then put a card of a kind from among the milled cards into your hand.
+  // (T'Chaka's other ability, "Activate only if you control your commander", is not enforced by legal.js activationRules, so the card stays by hand.)
+  if ((m = s.match(/^mill (\w+) cards?, then you may put (an? [a-z]+(?: or [a-z]+)?) card from among the milled cards into your hand\.?$/i)) && num(m[1]) >= 1 && !/^T'Chaka/i.test(String(sourceName || ''))) {
+    const r = compileFn(`Mill ${m[1]} cards. You may put ${m[2]} card from among the cards milled this way into your hand.`, { sourceName });
+    const e = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'dig' || e.picks?.length !== 1 || e.picks[0].to !== 'hand' || e.picks[0].min !== 0 || e.picks[0].max !== 1 || r.requirements.length !== 1) return null;
+    return r;
+  }
+
+  // ---- Munda: look at the top N, reveal any number of <Type> cards and put them on top (any order), the rest on the bottom (any order).
+  if ((m = s.match(/^(?:you may )?look at the top (\w+) cards of your library\. if you do, reveal any number of ([A-Z][a-z]+) cards from among them, then put those cards on top of your library in any order and the rest on the bottom in any order\.?$/i)) && num(m[1]) >= 2) {
+    const r = compileFn(`Look at the top ${m[1]} cards of your library. Put any number of ${m[2]} cards from among them on top of your library and the rest on the bottom of your library in any order.`, { sourceName });
+    const e = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'dig' || e.picks?.length !== 1 || e.picks[0].to !== 'top' || e.picks[0].min !== 0 || e.rest?.to !== 'bottom' || r.requirements.length !== 1) return null;
+    return r;
   }
 
   // ---- Renegade Doppelganger: "You may have this creature become a copy of that creature until end of turn."
