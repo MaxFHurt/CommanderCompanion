@@ -4,6 +4,9 @@ import { effectivePower } from './combat.js';
 export function catalogTriggerMatch(game, row, t, event, H) {
   let m;
   const me = row.player.playerId, self = row.card.instanceId;
+  // b161B: Flameblade Angel "Whenever a source an opponent controls deals damage to you or a permanent you control": the permanent side (the player side is read below with "deals damage to you").
+  if (/^Whenever a source an opponent controls deals damage to you or a permanent you control\b/i.test(t) && (event.type === 'damage-permanent' || event.type === 'combat-damage-creature'))
+    return Number(event.amount) > 0 && !!event.controllerId && event.controllerId !== me && H.subjectEvent(game, row, 'a permanent you control', event, event.targetId) === true;
   // b153C: "Whenever you copy a spell" (The Twelfth Doctor, Kalamax): the 'spell-copied' event from copy-stack / copy-self.
   if ((m = t.match(/^Whenever you copy an? (instant or sorcery |instant |sorcery |creature |noncreature )?spell\b/i))) return event.type === 'spell-copied' && event.controllerId === me && (!m[1] || (/^noncreature/i.test(m[1]) ? !/\bCreature\b/.test(event.typeLine || '') : m[1].trim().split(' or ').some(w => new RegExp(`\\b${w}\\b`, 'i').test(event.typeLine || ''))));
   // The spell's own cast trigger is put on the stack by ops.js as the spell is cast (castTriggers); never from here.
