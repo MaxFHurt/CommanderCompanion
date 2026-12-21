@@ -202,6 +202,8 @@ export function analyzeDefinitionSupport(definition) {
     for (const a of report.activated) if (a.supported && maxLines.some(l => l.startsWith(String(a.ability?.text || '')) || String(a.ability?.text || '').startsWith(l))) { a.supported = false; a.noAmount = true; a.misread = true; report.unsupported.push(`Activated: ${a.ability.text}`); }
   }
   // batch 46 review: "You draw cards from the bottom of your library" (River Song's Meet in Reverse) is not applied: draws still take the top card. By hand.
+  // batch 49 review: Melira, the Living Cure's poison-counter replacement ("If you would get one or more poison counters …") is not applied. By hand.
+  if (/\bif you would get one or more poison counters\b/i.test(String(definition?.oracleText || ''))) report.unsupported.push('Other: the poison-counter replacement is not applied');
   if (/\byou draw cards from the bottom of your library\b/i.test(String(definition?.oracleText || ''))) report.unsupported.push('Other: "draw cards from the bottom of your library" is not applied');
   for (const t of report.triggers) if (t.supported && MISREAD_B115.some(([tr, fx]) => tr.test(t.trigger || '') && fx.test(t.effect || '') && !/"eventController"/.test(JSON.stringify(compiledOf(t.effect, name))))   /* b120A: "its controller" read as the creature's controller (eventController) is right */) { t.supported = false; t.noAmount = true; t.misread = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
   // b122B: "When this enters, create an X/X token" / "When this becomes monstrous, create X X/X tokens": a trigger has no X of its own to read (X was paid when the spell was cast or the ability activated), so it stays by hand.

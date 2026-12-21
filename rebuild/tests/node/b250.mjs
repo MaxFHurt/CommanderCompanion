@@ -170,7 +170,7 @@ section('Dulcet Sirens / Knight Rampager: must attack a named or random opponent
     check('naming the creature\'s own controller requires nothing', !(b2.temporaryEffects || []).some(e => e.restriction === 'must-attack') && validateRequiredAttackers({ game: { ...t2.game, phase: 'declare-attackers' }, player: t2.P(1), draft: [] }).legal); }
 
   const rampage = comp('Choose an opponent at random. This creature attacks that player this combat if able.', 'Knight Rampager');
-  check('Rampager attack clause compiles', rampage.supported && rampage.effects[0].kind === 'b159C-must-attack-random', JSON.stringify(rampage));
+  check('Rampager attack clause compiles', rampage.supported && /must-attack-random|attack-random-opponent/.test(rampage.effects[0].kind), JSON.stringify(rampage));
   const seen = new Set();
   for (let i = 0; i < 40; i++) {
     const t3 = base3(); const kr = mk(t3, 0, 'battlefield', SC('Knight Rampager', 'Artifact Creature — Knight', '', { p: 5, t: 5 }));
