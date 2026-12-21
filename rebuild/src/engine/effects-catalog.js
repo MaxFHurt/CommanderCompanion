@@ -30,6 +30,7 @@ import { gatherB165B } from './effects-b165B.js';   // b165B
 import { gatherB167C } from './effects-b167C.js';   // b167C
 import { gatherB168A } from './effects-b168A.js';   // b168A
 import { gatherB169A } from './effects-b169A.js';   // b169A
+import { gatherB171A } from './effects-b171A.js';   // b171A
 import { gatherB159A } from './effects-b159A.js';   // b159A
 import { gatherB157B } from './effects-b157B.js';   // b157B
 import { compileB49Clause, compileB49Sequence, applyB49, gatherB49 } from './effects-b49.js';
@@ -923,6 +924,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB164B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b164B: Crypt Champion, Thran Tome, Goblin War Cry
   if (gatherB165B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b165B: Phyrexian Obliterator
   if (gatherB167C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b167C: Show and Tell
+  if (gatherB171A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b171A: Starseer Mentor, Legate Lanius
   if (gatherB169A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b169A: Ob Nixilis the Adversary
   if (gatherB168A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b168A: Veteran Explorer
   if (gatherB159A(game, ctx, req, bindings, ask, key, title, base)) return true;   // b159A: Corrupted Grafstone
