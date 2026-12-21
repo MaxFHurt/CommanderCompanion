@@ -8,9 +8,14 @@
 //  - Angrath, Minotaur Pirate: "Destroy all creatures target opponent controls. SELF deals damage to that player equal to their total power." (counted AFTER the destroy)
 //  - Rising Waters / Hokori: "that player untaps a land they control." (that player chooses the tapped land) and the static "Lands don't untap during their controllers' untap steps."
 //    (also Choke, Back to Basics, Curse of Marit Lage: flow.js untap step asks landsDontUntapB174A)
+//  - Steamcore Scholar / Thirst for Discovery / Arm-Mounted Anchor: "Draw N cards. Then discard M cards unless you discard <a basic land card | a Pirate card | an instant or sorcery card or a creature card with flying>."
+//    (the b158A-discard-unless way: the cards about to be drawn are offered; the answer is applied by b158A-discard-unless)
+//  - Cathedral Membrane: "When this creature dies during combat, it deals 6 damage to each creature it blocked this combat." (combat.js keeps the block assignments until the end of combat;
+//    triggers.js only fires "dies during combat" in a combat phase)
 //  - Deem Inferior: "The owner of target nonland permanent puts it into their library second from the top or on the bottom." (the owner chooses)
 import { definitionFor, locateCardInGame, moveCard, setTapped } from './effects.js';
-import { effectivePower } from './combat.js';
+import { effectivePower, cardHasKeyword } from './combat.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/\u2019/g, "'");
@@ -44,6 +49,27 @@ export function landsDontUntapB174A(game, c, def) {
     }
   }
   return false;
+}
+
+const NUMW = { a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
+const KW = ['flying', 'first strike', 'double strike', 'deathtouch', 'haste', 'hexproof', 'indestructible', 'lifelink', 'menace', 'reach', 'trample', 'vigilance'];
+/** "a basic land card" / "a Pirate card" / "an instant or sorcery card or a creature card with flying" -> list of specs, or null. */
+function parseDiscardSpecs(text) {
+  const t = String(text || '').trim().replace(/\binstant or sorcery\b/gi, 'instant|sorcery');
+  const alts = t.split(/ or (?=an? )/i), out = [];
+  for (const a of alts) {
+    let m = a.match(/^an? (basic land|instant\|sorcery|creature|land|artifact|enchantment|planeswalker) card(?: with (flying|first strike|double strike|deathtouch|haste|hexproof|indestructible|lifelink|menace|reach|trample|vigilance))?$/i);
+    if (m) { out.push({ types: m[1].toLowerCase() === 'basic land' ? ['land'] : m[1].toLowerCase().split('|'), basic: /^basic/i.test(m[1]), kw: m[2] ? m[2].toLowerCase() : null }); continue; }
+    m = a.match(/^an? ([A-Z][a-z]+) card$/);
+    if (m && CREATURE_TYPES.includes(m[1])) { out.push({ sub: m[1] }); continue; }
+    return null;
+  }
+  return out.length ? out : null;
+}
+const specLabel = specs => specs.map(x => x.sub ? `${x.sub}` : `${x.basic ? 'basic ' : ''}${x.types.join(' or ')}${x.kw ? ` with ${x.kw}` : ''}`).join(' or ');
+function fitsSpecs(game, c, specs, defOf) {
+  const d = defOf(game, c), tl = String(d?.typeLine || ''), front = tl.split('\u2014')[0], back = tl.split('\u2014')[1] || '';
+  return specs.some(x => x.sub ? new RegExp(`\\b${x.sub}\\b`).test(back) : x.types.some(w => new RegExp(`\\b${w}\\b`, 'i').test(front)) && (!x.basic || /\bBasic\b/.test(front)) && (!x.kw || cardHasKeyword(c, d, x.kw, game)));
 }
 
 /** Whole-text reader: returns a compiled result or null. */
@@ -83,6 +109,18 @@ export function wholeB174A(text, compileFn, sourceName = 'This card') {
     if (!z || r.effects.length !== 1 || z.kind !== 'zone-each' || !z.destroy || !z.forPlayerBind || r.requirements.length !== 1) return null;
     return done([z, { kind: 'b174A-damage-total-power', playerBind: z.forPlayerBind, sourceName }], r.requirements);
   }
+
+  // ---- Steamcore Scholar / Thirst for Discovery / Arm-Mounted Anchor ----
+  if ((m = s.match(/^draw (a|one|two|three|four|five|six|seven) cards?\. then discard (a|one|two|three|four) cards? unless you discard (an? .+?)$/i)) && parseDiscardSpecs(m[3]) && !/^an? (?:instant or sorcery|creature|land|artifact|enchantment|planeswalker) card$/i.test(m[3])) {
+    const d = c(`Draw ${m[1]} ${/^(a|one)$/i.test(m[1]) ? 'card' : 'cards'}.`);
+    if (!ok(d) || d.effects.length !== 1 || d.effects[0].kind !== 'draw' || d.effects[0].scope !== 'you' || d.requirements.length) return null;
+    const specs = parseDiscardSpecs(m[3]), draw = NUMW[m[1].toLowerCase()], n = NUMW[m[2].toLowerCase()];
+    return done([d.effects[0], { kind: 'b158A-discard-unless', bind: 'b174Adu' }], [{ kind: 'b174A-discard-unless', bind: 'b174Adu', draw, n, specs, label: `discard ${n} card${n === 1 ? '' : 's'}, or one ${specLabel(specs)} card` }]);
+  }
+
+  // ---- Cathedral Membrane ----
+  if ((m = s.match(/^it deals (\d+) damage to each creature it blocked this combat$/i)))
+    return done([{ kind: 'b174A-damage-blocked', amount: Number(m[1]), sourceName }]);
 
   // ---- Rising Waters / Hokori ----
   if (/^that player untaps a land they control$/i.test(s))
@@ -159,6 +197,22 @@ export function applyB174A(game, controllerId, effect, bindings, notes, run, emi
     return true;
   }
 
+  if (k === 'b174A-damage-blocked') {
+    const me = bindings.sourceId, seen = new Set();
+    for (const row of Object.values(game.combatState?.blocks || {}))
+      for (const a of row?.assignments || []) if (a.blockerId === me && !seen.has(a.attackerId)) seen.add(a.attackerId);
+    let n = 0;
+    for (const id of seen) {
+      const hit = locateCardInGame(game, id);
+      if (!hit || hit.zone !== 'battlefield' || !/\bCreature\b/.test(String(definitionFor(game, hit.card)?.typeLine || ''))) continue;
+      bindings.__b174Ab = id;
+      run([{ kind: 'damage', amount: effect.amount, bind: '__b174Ab', sourceName: effect.sourceName }]);
+      n++;
+    }
+    if (!n) notes.push('It blocked no creature that is still on the battlefield.');
+    return true;
+  }
+
   if (k === 'b174A-owner-second') {
     const id = bindings[effect.bind], hit = id && locateCardInGame(game, id);
     if (!hit || hit.zone !== 'battlefield') { notes.push('The target is no longer on the battlefield.'); return true; }
@@ -182,6 +236,22 @@ export function gatherB174A(game, ctx, req, bindings, ask, key, title, base, uti
     const pick = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title: `${ctx?.sourceName || 'Faces of the Past'}`, prompt: 'Tap all untapped creatures that share a creature type with it, or untap all tapped creatures that share a creature type with it?',
       options: [{ id: 'tap', label: 'Tap the untapped ones' }, { id: 'untap', label: 'Untap the tapped ones' }] }));
     bindings[req.bind] = pick === 'untap' ? 'untap' : 'tap';
+    return true;
+  }
+  if (req.kind === 'b174A-discard-unless') {
+    const me = ctx?.player, coming = (me?.deck?.remainingLibrary || []).slice(0, Number(req.draw || 0));
+    const hand = [...(me?.deck?.hand || []).filter(c => c.instanceId !== bindings.sourceId), ...coming];
+    const opt = c => util.cardOption(game, c, me, coming.includes(c) ? 'You draw this' : 'Your hand');
+    if (!hand.length) { bindings[req.bind] = []; return true; }
+    const special = hand.filter(c => fitsSpecs(game, c, req.specs, util.defOf));
+    const what = specLabel(req.specs);
+    if (special.length) {
+      const pick = ask(`${key}:unless`, () => ({ ...base, cancellable: false, kind: 'choose-one', private: true, title, prompt: `Discard ${req.n === 1 ? 'a card' : `${req.n} cards`}, unless you discard one ${what} card instead.`,
+        options: [{ id: '__many', label: `Discard ${req.n} card${req.n === 1 ? '' : 's'}` }, ...special.map(c => ({ ...opt(c), sub: `Discard only this ${what} card` }))] }));
+      if (pick && pick !== '__many') { bindings[req.bind] = [pick]; return true; }
+    }
+    const need = Math.min(Number(req.n || 1), hand.length);
+    bindings[req.bind] = need === hand.length ? hand.map(c => c.instanceId) : [].concat(ask(`${key}:many`, () => ({ ...base, cancellable: false, kind: 'choose-many', private: true, title, prompt: `Choose ${need} card${need === 1 ? '' : 's'} to discard (including the cards you are about to draw).`, options: hand.map(opt), min: need, max: need })));
     return true;
   }
   if (req.kind === 'b174A-pick-land') {

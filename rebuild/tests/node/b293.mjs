@@ -92,7 +92,7 @@ section('Ray of Command: control returns at end of turn, and the creature is tap
   const bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })); bear.tapped = true;
   applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: bear.instanceId });
   check('I control it, untapped', bf(t, 0).includes(bear) && !bear.tapped, `ctrl ${bear.controllerId}`);
-  check('it has haste', hasKeyword(bear, t.game.cardDefinitions[bear.definitionId], t.game, 'haste') || (bear.temporaryEffects || []).some(e => /haste/.test(JSON.stringify(e))));
+  check('it has haste', hasKeyword(bear, t.game.cardDefinitions[bear.definitionId], 'haste', t.game) || (bear.temporaryEffects || []).some(e => /haste/.test(JSON.stringify(e))));
   advanceTurn(t.game);
   check('end of turn: it is back with its owner and TAPPED', bf(t, 1).includes(bear) && !bf(t, 0).includes(bear) && bear.tapped === true, `tapped ${bear.tapped}`);
   // a plain "gain control until end of turn" (no tap line) still comes back untapped
@@ -245,6 +245,74 @@ section('Rising Waters / Hokori: lands stay tapped through the untap step; that 
     applyEffects(t5.game, t5.P(0).playerId, r.effects, { sourceId: null, eventPlayer: t5.P(1).playerId, landB174A: l2.instanceId });
     check('that land untaps, the other stays tapped', !l2.tapped && l1.tapped);
   }
+}
+
+
+import { activationReduction } from '../../src/engine/rules.js';
+section('Steamcore Scholar / Thirst for Discovery / Arm-Mounted Anchor: discard two unless you discard a special card');
+{
+  const scholar = 'Draw two cards. Then discard two cards unless you discard an instant or sorcery card or a creature card with flying.';
+  const r = rt(null, scholar, 'Steamcore Scholar');
+  check('reads as draw + the discard-unless answer', r.effects[0].kind === 'draw' && r.effects[1].kind === 'b158A-discard-unless' && r.requirements[0].kind === 'b174A-discard-unless', JSON.stringify(r.requirements));
+  check('thirst for discovery: basic land', comp('Draw three cards. Then discard two cards unless you discard a basic land card.').supported);
+  check('a Pirate card', comp('Draw two cards. Then discard two cards unless you discard a Pirate card.').supported);
+  check('an unknown type word stays by hand', !comp('Draw two cards. Then discard two cards unless you discard a Frobnicator card.').supported);
+  check('"or" with a type that is not allowed stays by hand', !comp('Draw two cards. Then discard two cards unless you discard an instant or sorcery card or a Frobnicator card.').supported);
+  // the question, offered the cards about to be drawn
+  const t = base();
+  const flyer = SC('Sky Bear', 'Creature — Bear', 'Flying', { p: 1, t: 1, keywords: ['Flying'] }), plain = SC('Ground Bear', 'Creature — Bear', '', { p: 1, t: 1 }), bolt = SC('Bolt', 'Instant', '');
+  top(t, 0, [flyer, plain]);
+  const inHand = mk(t, 0, 'hand', bolt);
+  const asked = [];
+  const mkUtil = { defOf: (g, c) => g.cardDefinitions[c.definitionId], cardOption: (g, c, o, sub) => ({ id: c.instanceId, label: g.cardDefinitions[c.definitionId].name, sub }) };
+  const askAs = answer => (key, f) => { const d = f(); asked.push(d); return answer(d); };
+  const b1 = { sourceId: null };
+  gatherB174A(t.game, { sourceName: 'Steamcore Scholar', player: t.P(0) }, r.requirements[0], b1, askAs(d => d.options.find(o => o.sub?.startsWith('Discard only'))?.id), 'k', 'T', {}, mkUtil);
+  const offered = asked[0].options.filter(o => o.sub?.startsWith('Discard only')).map(o => o.label);
+  check('offers the instant in hand and the flyer about to be drawn, NOT the plain creature', offered.length === 2 && offered.includes('Bolt') && offered.includes('Sky Bear') && !offered.includes('Ground Bear'), JSON.stringify(offered));
+  check('choosing one special card is the whole discard', b1.b174Adu.length === 1);
+  // applying: the drawn card is discarded, the rest is kept
+  const t2 = base(); top(t2, 0, [flyer, plain]); const lib = t2.P(0).deck.remainingLibrary; const flyId = lib[0].instanceId;
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, b174Adu: [flyId] });
+  check('drew two, discarded only the flyer', hand(t2) === 1 && t2.P(0).deck.graveyard.some(c => c.instanceId === flyId), `hand ${hand(t2)}`);
+  const t3 = base(); top(t3, 0, [flyer, plain]); const ids = t3.P(0).deck.remainingLibrary.slice(0, 2).map(c => c.instanceId);
+  applyEffects(t3.game, t3.P(0).playerId, r.effects, { sourceId: null, b174Adu: ids });
+  check('the discard-two answer discards both', hand(t3) === 0 && t3.P(0).deck.graveyard.length === 2);
+  // no special card: only the two-card choice
+  const t4 = base(); mk(t4, 0, 'hand', SC('Spare', 'Land')); top(t4, 0, [plain, SC('Other Bear', 'Creature — Bear', '', { p: 1, t: 1 })]); const asked4 = []; const b4 = {};
+  gatherB174A(t4.game, { sourceName: 'Steamcore Scholar', player: t4.P(0) }, r.requirements[0], b4, (key, f) => { const d = f(); asked4.push(d); return d.options.slice(0, 2).map(o => o.id); }, 'k', 'T', {}, { ...mkUtil, cardOption: (g, c) => ({ id: c.instanceId, label: 'x', sub: '' }) });
+  check('no special card: no "unless" question, just which 2 to discard', asked4.length === 1 && asked4[0].kind === 'choose-many' && asked4[0].min === 2 && b4.b174Adu.length === 2, JSON.stringify([asked4.length, asked4[0]?.kind, b4]));
+  // Pirate
+  const rp = rt(null, 'Draw two cards. Then discard two cards unless you discard a Pirate card.', 'Arm-Mounted Anchor');
+  const t5 = base(); top(t5, 0, [SC('Cutlass', 'Creature — Human Pirate', '', { p: 1, t: 1 }), SC('Bear', 'Creature — Bear', '', { p: 1, t: 1 })]); const a5 = [];
+  gatherB174A(t5.game, { sourceName: 'Anchor', player: t5.P(0) }, rp.requirements[0], {}, askAs(d => d.options[1].id), 'k', 'T', {}, mkUtil);
+  check('Pirate card offered, the Bear is not', a5.length === 0 && asked[asked.length - 1].options.filter(o => /Discard only/.test(o.sub || '')).map(o => o.label).join() === 'Cutlass', JSON.stringify(asked[asked.length - 1].options.map(o => o.label)));
+  // equip discount
+  const t6 = base(); const defA = { oracleText: 'Equipped creature gets +2/+2 and has menace.\nEquip {2}. This ability costs {2} less to activate if you have one or fewer cards in hand.' };
+  const ab = { text: '{2}: Attach this Equipment to target creature you control. Activate only as a sorcery.', effect: 'Attach this Equipment to target creature you control. Activate only as a sorcery.', cost: '{2}' };
+  check('equip: {2} less with 0-1 cards in hand', activationReduction(t6.game, t6.P(0), ab, defA) === 2);
+  mk(t6, 0, 'hand', SC('A', 'Land')); mk(t6, 0, 'hand', SC('B', 'Land'));
+  check('equip: no discount with two cards in hand', activationReduction(t6.game, t6.P(0), ab, defA) === 0);
+}
+
+section('Cathedral Membrane: dies during combat, 6 damage to each creature it blocked');
+{
+  const txt = 'It deals 6 damage to each creature it blocked this combat.';
+  const r = rt(null, txt, 'Cathedral Membrane');
+  const t = base();
+  const mem = mk(t, 1, 'graveyard', SC('Cathedral Membrane', 'Artifact Creature — Phyrexian Wall', 'Defender\nWhen this creature dies during combat, ' + txt.toLowerCase().replace(/^it/, 'it'), { p: 0, t: 5 }));
+  const a1 = mk(t, 0, 'battlefield', SC('Attacker 1', 'Creature — Bear', '', { p: 2, t: 4 })), a2 = mk(t, 0, 'battlefield', SC('Attacker 2', 'Creature — Bear', '', { p: 2, t: 9 })), a3 = mk(t, 0, 'battlefield', SC('Attacker 3', 'Creature — Bear', '', { p: 2, t: 2 }));
+  t.game.combatState = { attackers: [], defenders: [], blocks: { [t.P(1).playerId]: { assignments: [{ attackerId: a1.instanceId, blockerId: mem.instanceId }, { attackerId: a2.instanceId, blockerId: mem.instanceId }, { attackerId: a3.instanceId, blockerId: 'someone-else' }] } }, damage: [], waitingFor: null, resolved: false };
+  applyEffects(t.game, t.P(1).playerId, r.effects, { sourceId: mem.instanceId });
+  check('the creature it blocked with toughness 4 dies; 9 survives with 6 damage; the one it did not block is untouched', !bf(t, 0).includes(a1) && bf(t, 0).includes(a2) && a2.damageMarked === 6 && !a3.damageMarked && bf(t, 0).includes(a3), `a2 dmg ${a2.damageMarked} a3 dmg ${a3.damageMarked}`);
+  // the trigger only fires in a combat phase
+  const mem2 = mk(t, 1, 'battlefield', SC('Cathedral Membrane', 'Artifact Creature — Phyrexian Wall', 'Defender\nWhen this creature dies during combat, it deals 6 damage to each creature it blocked this combat.', { p: 0, t: 5 }));
+  const ev = { type: 'dies', sourceId: mem2.instanceId, controllerId: t.P(1).playerId, definitionId: mem2.definitionId, ownerId: t.P(1).playerId, typeLine: 'Artifact Creature — Phyrexian Wall' };
+  t.game.phase = 'combat-damage';
+  const inCombat = collectTriggers(t.game, ev).filter(x => (x.sourceId || x.card?.instanceId) === mem2.instanceId).length;
+  t.game.phase = 'postcombat-main'; t.game.combatState = null;
+  const outside = collectTriggers(t.game, ev).filter(x => (x.sourceId || x.card?.instanceId) === mem2.instanceId).length;
+  check('fires when it dies in combat, not in a main phase', inCombat === 1 && outside === 0, `${inCombat} ${outside}`);
 }
 
 done();
