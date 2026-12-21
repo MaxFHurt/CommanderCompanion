@@ -1707,6 +1707,7 @@ function runResolve(game, op, ask) {
     const notFromHand = /counters? on it if you didn'?t cast it from your hand/i.test(text) && top.fromZone === 'hand';
     const counters = /for each time it was kicked/i.test(text) || notFromHand ? null : entersWithCountersSpec(cardDef);
     if (top.manaSpentCount != null) card.manaSpentCount = Number(top.manaSpentCount) || 0;   // b131A: "earthbend X, where X is the amount of mana spent to cast her" (Toph) reads it when it enters
+    if (top.convokedB158C?.length) card.convokedB158C = [...top.convokedB158C];   // b158C: Venerated Loxodon "each creature that convoked it"
     card.castModeB143C = top.castMode || 'normal';   // b143C: "if its spectacle cost was paid" (Rafter Demon, Rix Maadi Reveler) reads how it was cast as it enters
     if (top.effectBindings?.X !== undefined && top.effectBindings?.X !== null) card.castX = Number(top.effectBindings.X) || 0;   // b130C: "create half X Food tokens" (The Goose Mother) reads the X it was cast with
     if (counters) {

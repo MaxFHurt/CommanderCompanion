@@ -329,6 +329,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
   if (from === 'battlefield' && card.castX !== undefined) delete card.castX;
   if (from === 'battlefield' && card.castModeB143C !== undefined) delete card.castModeB143C;   // b143C: so is how it was cast
   // b130C: the X it was cast with is forgotten when it leaves
+  if (from === 'battlefield' && card.convokedB158C !== undefined) delete card.convokedB158C;   // b158C
   if (from === 'battlefield' && card.manaSpentCount !== undefined) delete card.manaSpentCount;   // b131A: so is the mana spent to cast it
   const definition = definitionFor(game, card);
   const owner = ownerFor(game, card, hit.player);
@@ -1211,7 +1212,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b150B-') && applyB150B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b150B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b152B-') && applyB152B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b152B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b151B-') && applyB151B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b151B
-    if (typeof effect.kind === 'string' && effect.kind.startsWith('b158C-') && applyB158C(game, controllerId, effect, bindings, notes)) continue;   // b158C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b158C-') && applyB158C(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b158C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b153B-') && applyB153B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings)))) continue;   // b153B
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }

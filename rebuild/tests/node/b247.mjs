@@ -131,4 +131,24 @@ section('Infernal Vessel: returns once with two +1/+1 counters, as a Demon');
   now = bf(t, 0).find(c => c.definitionId === v.definitionId);
   check('second death (it was a Demon): it stays dead', !now && t.P(0).deck.graveyard.some(c => c.definitionId === v.definitionId));
 }
+section('Venerated Loxodon / Zephyr Singer: "each creature that convoked it"');
+{
+  const text = 'Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature\'s color.)\nWhen this creature enters, put a +1/+1 counter on each creature that convoked it.';
+  check('compiles', comp('Put a +1/+1 counter on each creature that convoked it.').supported && comp('Put a flying counter on each creature that convoked it.').supported);
+  check('"each creature that convoked this spell" in another form stays by hand', !comp('Put a +1/+1 counter on each creature that convoked it and draw a card.').supported);
+  const t = base(); t.autoPass = true; const G = t.game;
+  for (let k = 0; k < 2; k++) t.give(0, 'Forest', 'battlefield');
+  const a = creature(t, 0, 'Convoker A', 1, 1), b = creature(t, 0, 'Convoker B', 1, 1), idle = creature(t, 0, 'Idle', 1, 1);
+  const ox = mk(t, 0, 'hand', { ...SC('Test Loxodon', 'Creature — Elephant Cleric', text, { p: 4, t: 4, colors: ['G'] }), mana_cost: '{2}{G}', cmc: 3 });
+  G.activePlayerId = PID(t, 0); G.phase = 'precombat-main';
+  const r = t.try(0, { type: 'play', instanceId: ox.instanceId });
+  for (let guard = 0; guard < 25 && t.decision(); guard++) { const d = t.decision(); const open = (d.options || []).filter(o => !o.disabled); t.ctl.dispatch({ type: 'answer', key: d.key, value: d.kind === 'confirm' ? true : open[0]?.id }, { playerId: d.playerId, isHost: false }); }
+  for (let g = 0; g < 10 && ((G.stack || []).length || G.pendingTriggers?.length); g++) { t.passAll(); drain(G); }
+  const onBf = bf(t, 0).find(c => c.instanceId === ox.instanceId); if (process.env.DBG) console.log('DBG', JSON.stringify({ conv: onBf?.convokedB158C, ids: [a, b, idle].map(c => c.instanceId), notes: G.log?.slice(-6) }));
+  check('cast and resolved (' + JSON.stringify(r.ok ? 'ok' : r) + ')', !!onBf);
+  const tapped = [a, b, idle].filter(c => c.tapped);
+  const cnt = c => Number(c.counters?.['+1/+1'] || 0);
+  check('creatures tapped for convoke got a counter; the others did not', tapped.length >= 1 && [a, b, idle].every(c => (c.tapped ? cnt(c) === 1 : cnt(c) === 0)), JSON.stringify([a, b, idle].map(c => [c.tapped, cnt(c)])));
+  check('the permanent itself got none', !onBf || cnt(onBf) === 0);
+}
 done();
