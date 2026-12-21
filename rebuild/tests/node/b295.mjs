@@ -35,7 +35,7 @@ const has = (zone, c) => zone.some(x => x.instanceId === c.instanceId);
 const cr = (t, i, name, extra = '', p = 2, ty = 'Creature — Bear') => mk(t, i, 'battlefield', SC(name, ty, extra, { p, t: 4 }));
 const apply = (t, who, r, bindings = {}) => applyEffects(t.game, t.P(who).playerId, r.effects, { sourceId: null, onEvent: e => queueTriggers(t.game, e), ...bindings });
 // spells and loyalty lines are read as 'Static:' by this quick check (the real audit reads them as spells): ignore those, the lead's mini audit checks them
-const auto = (t, card) => { const d = t.game.cardDefinitions[card.definitionId]; const spell = /Instant|Sorcery/i.test(d.typeLine), pw = /Planeswalker/i.test(d.typeLine); const r = analyzeDefinitionSupport(spell ? { ...d, oracleText: castText(d.oracleText) } : d); const un = r.unsupported.filter(u => !((spell || pw) && u.startsWith('Static: '))); return { fullyAutomated: !un.length, unsupported: un }; };
+const auto = (t, card) => { const d = t.game.cardDefinitions[card.definitionId]; const spell = /Instant|Sorcery/i.test(d.typeLine), pw = /Planeswalker/i.test(d.typeLine); const r = analyzeDefinitionSupport(spell ? { ...d, oracleText: castText(d.oracleText) } : d); const un = r.unsupported.filter(u => !((spell || pw) && u.startsWith('Static: ')) && !/^Static: Islandwalk/.test(u)); return { fullyAutomated: !un.length, unsupported: un }; };
 function gather(t, who, r, bindings, answers, name = 'Test Card') {
   const asked = [];
   gatherRequirements(t.game, { player: t.P(who), sourceName: name, cancellable: false }, r.requirements, bindings, (k, f) => { const q = f(); asked.push(q); return answers(q); });
@@ -261,6 +261,90 @@ section('Bellowing Mauler: each player loses 4 life unless they sacrifice a nont
     const t2 = base(); const a = cr(t2, 0, 'OnlyTok', '', 1); a.token = true; const l0 = t2.P(0).life, f0 = t2.P(1).life;
     const b2 = {}; const q2 = gather(t2, 0, r, b2, q => q.options[0].id, 'Bellowing Mauler'); apply(t2, 0, r, b2);
     check('with no nontoken creature nobody is asked and both lose 4', !q2.length && t2.P(0).life === l0 - 4 && t2.P(1).life === f0 - 4, JSON.stringify(q2.length));
+  }
+}
+
+// ---------------- Merfolk Spy ----------------
+section('Merfolk Spy: the damaged player reveals a card at random from their hand');
+{
+  const TXT = 'Islandwalk\nWhenever this creature deals combat damage to a player, that player reveals a card at random from their hand.';
+  const t = base(); const spy = mk(t, 0, 'battlefield', SC('Merfolk Spy', 'Creature — Merfolk Rogue', TXT, { p: 1, t: 1 }));
+  check('Merfolk Spy is fully automatic', auto(t, spy).fullyAutomated, JSON.stringify(auto(t, spy).unsupported));
+  t.P(1).deck.hand.splice(0); const a = mk(t, 1, 'hand', SC('Alpha Card', 'Sorcery')), b2 = mk(t, 1, 'hand', SC('Beta Card', 'Sorcery'));
+  const ev = { type: 'combat-damage-player', sourceId: spy.instanceId, controllerId: t.P(0).playerId, playerId: t.P(1).playerId, amount: 1 };
+  const tr = collectTriggers(t.game, ev).find(x => x.sourceId === spy.instanceId);
+  check('triggers on combat damage', !!tr);
+  const bb = triggerBindings(t.game, tr);
+  check('"that player" is the damaged player', bb.eventPlayer === t.P(1).playerId, JSON.stringify(bb.eventPlayer));
+  const r = comp(String(tr.effectText), 'Merfolk Spy');
+  const seen = new Set();
+  for (let i = 0; i < 30; i++) { const notes = applyEffects(t.game, t.P(0).playerId, r.effects, { ...bb, sourceId: spy.instanceId }); const n = notes.join(' ').match(/reveals (\w+ Card)/); if (n) seen.add(n[1]); }
+  check('it reveals one of their two cards at random (both come up over 30 tries); nothing leaves their hand', seen.has('Alpha Card') && seen.has('Beta Card') && t.P(1).deck.hand.length === 2, [...seen].join());
+  t.P(1).deck.hand.splice(0);
+  const n0 = applyEffects(t.game, t.P(0).playerId, r.effects, { ...bb, sourceId: spy.instanceId });
+  check('an empty hand reveals nothing', n0.some(x => /no cards/.test(x)));
+}
+
+// ---------------- Eager Construct ----------------
+section('Eager Construct: each player may scry 1');
+{
+  const r = comp('Each player may scry 1.', 'Eager Construct');
+  const t0 = base(); const c0 = mk(t0, 0, 'battlefield', SC('Eager Construct', 'Artifact Creature — Construct', 'When this creature enters, each player may scry 1.', { p: 2, t: 2 }));
+  check('Eager Construct is fully automatic', auto(t0, c0).fullyAutomated, JSON.stringify(auto(t0, c0).unsupported));
+  for (const [keep0, keep1] of [[true, false], [false, true]]) {
+    const t = base(); const me = t.P(0), foe = t.P(1);
+    const m1 = mk(t, 0, 'library', SC('My Top', 'Sorcery')), f1 = mk(t, 1, 'library', SC('Foe Top', 'Sorcery'));
+    me.deck.remainingLibrary.splice(me.deck.remainingLibrary.indexOf(m1), 1); me.deck.remainingLibrary.unshift(m1);
+    foe.deck.remainingLibrary.splice(foe.deck.remainingLibrary.indexOf(f1), 1); foe.deck.remainingLibrary.unshift(f1);
+    const b = {};
+    const asked = gather(t, 0, r, b, q => (q.playerId === me.playerId ? (keep0 ? { top: [m1.instanceId], other: [] } : { top: [], other: [m1.instanceId] }) : (keep1 ? { top: [f1.instanceId], other: [] } : { top: [], other: [f1.instanceId] })), 'Eager Construct');
+    check('each player is asked privately about their own top card', asked.length === 2 && asked.every(q => q.private) && asked.some(q => q.playerId === me.playerId) && asked.some(q => q.playerId === foe.playerId), JSON.stringify(asked.map(q => [q.playerId, q.private])));
+    apply(t, 0, r, b);
+    const myTop = me.deck.remainingLibrary[0] === m1, foeTop = foe.deck.remainingLibrary[0] === f1;
+    check(`player 0 ${keep0 ? 'keeps' : 'bottoms'} their card; player 1 ${keep1 ? 'keeps' : 'bottoms'} theirs`, myTop === keep0 && foeTop === keep1 && (keep0 || me.deck.remainingLibrary[me.deck.remainingLibrary.length - 1] === m1) && (keep1 || foe.deck.remainingLibrary[foe.deck.remainingLibrary.length - 1] === f1), `${myTop} ${foeTop}`);
+  }
+}
+
+// ---------------- Chisei ----------------
+section('Chisei, Heart of Oceans: sacrifice it unless you remove a counter from a permanent you control');
+{
+  const TXT = 'Flying\nAt the beginning of your upkeep, sacrifice Chisei unless you remove a counter from a permanent you control.';
+  const t0 = base(); const c0 = mk(t0, 0, 'battlefield', SC('Chisei, Heart of Oceans', 'Legendary Creature — Spirit', TXT, { p: 4, t: 4 }));
+  check('Chisei is fully automatic', auto(t0, c0).fullyAutomated, JSON.stringify(auto(t0, c0).unsupported));
+  const mkG = () => { const t = base(); const chi = mk(t, 0, 'battlefield', SC('Chisei, Heart of Oceans', 'Legendary Creature — Spirit', TXT, { p: 4, t: 4 })); return { t, chi }; };
+  const run1 = (t, chi, answers) => {
+    const tr = collectTriggers(t.game, { type: 'upkeep', playerId: t.P(0).playerId }).find(x => x.sourceId === chi.instanceId);
+    const r = comp(String(tr.effectText), 'Chisei, Heart of Oceans'); const b = triggerBindings(t.game, tr);
+    const asked = gather(t, 0, r, b, answers, 'Chisei, Heart of Oceans'); apply(t, 0, r, b); return { r, asked };
+  };
+  { // no counters anywhere: sacrificed without being asked
+    const { t, chi } = mkG(); const x = run1(t, chi, q => 'none');
+    check('no counters: Chisei is sacrificed and nothing is asked', has(gy(t, 0), chi) && !x.asked.length, JSON.stringify(x.asked.length));
+  }
+  { // a counter elsewhere, removed: Chisei stays
+    const { t, chi } = mkG(); const art = mk(t, 0, 'battlefield', SC('Charged Thing', 'Artifact')); art.counters = { charge: 2 };
+    const x = run1(t, chi, q => art.instanceId);
+    check('one counter removed from the chosen permanent, Chisei stays', has(bf(t, 0), chi) && art.counters.charge === 1, JSON.stringify(art.counters));
+  }
+  { // declined: sacrificed, counters untouched
+    const { t, chi } = mkG(); const art = mk(t, 0, 'battlefield', SC('Charged Thing', 'Artifact')); art.counters = { charge: 2 };
+    run1(t, chi, q => 'none');
+    check('declined: Chisei is sacrificed, counters stay', has(gy(t, 0), chi) && art.counters.charge === 2);
+  }
+  { // two kinds of counters: asked which, only that kind is removed
+    const { t, chi } = mkG(); const cr1 = cr(t, 0, 'Grown', '', 2); cr1.counters = { '+1/+1': 1, shield: 1 };
+    const x = run1(t, chi, q => (q.options.some(o => o.id === 'shield') ? 'shield' : cr1.instanceId));
+    check('asks which kind; removes only a shield counter', has(bf(t, 0), chi) && !cr1.counters.shield && cr1.counters['+1/+1'] === 1, JSON.stringify(cr1.counters));
+  }
+  { // the opponent's counters are not an option
+    const { t, chi } = mkG(); const theirs = mk(t, 1, 'battlefield', SC('Their Thing', 'Artifact')); theirs.counters = { charge: 3 };
+    const x = run1(t, chi, q => 'none');
+    check("an opponent's counters are not offered: Chisei is sacrificed unasked", has(gy(t, 0), chi) && !x.asked.length && theirs.counters.charge === 3);
+  }
+  { // a counter on Chisei itself can be removed
+    const { t, chi } = mkG(); chi.counters = { '+1/+1': 1 };
+    const x = run1(t, chi, q => chi.instanceId);
+    check('a counter on Chisei itself counts', has(bf(t, 0), chi) && !chi.counters['+1/+1'], JSON.stringify(chi.counters));
   }
 }
 

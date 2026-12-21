@@ -11,6 +11,9 @@
 //  - Torment of Venom: "<one effect on target creature>. Its controller loses N life unless they sacrifice another nonland permanent of their choice or
 //    discard a card." (the target's controller is remembered before the effect; asked through the b174C-unless gather hook in effects-catalog.js)
 //  - Bellowing Mauler: "each player loses N life unless they sacrifice a nontoken creature of their choice." (each player is asked)
+//  - Merfolk Spy: "that player reveals a card at random from their hand." (the reveal is a public log line, b174C-reveal-random)
+//  - Eager Construct: "each player may scry N." / "each opponent may scry N." (every player chooses for their own library: b174C-each-scry)
+//  - Chisei, Heart of Oceans: "sacrifice <this> unless you remove a counter from a permanent you control." (b174C-chisei: you pick the permanent, and the kind of counter)
 //  - Renegade Doppelganger: "You may have this creature become a copy of that creature until end of turn." ("that creature" = the creature the
 //    trigger is about, the event card)
 import { cardMatchesFilter, definitionFor, locateCardInGame, moveCard } from './effects.js';
@@ -100,6 +103,22 @@ export function wholeB174C(text, compileFn, sourceName) {
     return done([{ kind: 'b174C-unless', mode: 'each', bind: 'unlessC', amount: Number(m[1]) }], [req]);
   }
 
+  // ---- Merfolk Spy: the damaged player reveals a random card from their hand.
+  if (/^that player reveals a card at random from their hand\.?$/i.test(s))
+    return done([{ kind: 'b174C-reveal-random', playerBind: 'eventPlayer' }]);
+
+  // ---- Eager Construct: each player (or each opponent) may scry N.
+  if ((m = s.match(/^each (player|opponent) (?:may )?scr(?:y|ies) (\d+|one|two|three)\.?$/i)) && num(m[2]) >= 1 && num(m[2]) <= 4) {
+    const n = num(m[2]), scope = /^player$/i.test(m[1]) ? 'all' : 'opponents';
+    return done([{ kind: 'b174C-each-scry', bind: 'scryAllC', amount: n, scope }], [{ kind: 'b174C-each-scry', bind: 'scryAllC', amount: n, scope }]);
+  }
+
+  // ---- Chisei: sacrifice this unless you remove a counter from a permanent you control.
+  if ((m = s.match(/^sacrifice (this creature|this permanent|selfname|[^,.]+?) unless you remove a counter from a permanent you control\.?$/i)) && (/^this /i.test(m[1]) || /^selfname$/i.test(m[1]) || (sourceName && m[1].toLowerCase() === String(sourceName).toLowerCase()) || (sourceName && String(sourceName).toLowerCase().startsWith(m[1].toLowerCase() + ',')))) {
+    const req = { kind: 'b174C-chisei', bind: 'chiseiC' };
+    return done([{ kind: 'b174C-chisei', bind: 'chiseiC' }], [req]);
+  }
+
   // ---- Renegade Doppelganger: "You may have this creature become a copy of that creature until end of turn."
   if (/^you may have (?:this creature|selfname) become a copy of that creature until end of turn\.?$/i.test(s) || (sourceName && s.toLowerCase() === `you may have ${String(sourceName).toLowerCase()} become a copy of that creature until end of turn.`)) {
     return done([{ kind: 'condition', test: 'chosen', bind: 'mayCopyC', skip: 1 }, { kind: 'b174C-become-copy-event' }],
@@ -122,6 +141,42 @@ export function applyB174C(game, controllerId, effect, bindings, notes, run, emi
   if (typeof k !== 'string' || !k.startsWith('b174C-')) return false;
   const me = (game.players || []).find(p => p.playerId === controllerId);
   const nm = c => definitionFor(game, c)?.name || 'a card';
+
+  if (k === 'b174C-reveal-random') {
+    const p = (game.players || []).find(x => x.playerId === bindings[effect.playerBind]);
+    if (!p) { notes.push('No player to reveal a card.'); return true; }
+    const hand = p.deck.hand || [];
+    if (!hand.length) { notes.push(`${p.displayName} has no cards in hand to reveal.`); return true; }
+    const c = hand[Math.floor(Math.random() * hand.length)];
+    notes.push(`${p.displayName} reveals ${nm(c)} from their hand at random.`);
+    return true;
+  }
+
+  if (k === 'b174C-each-scry') {
+    const raw = bindings[effect.bind] || {};
+    for (const p of effect.scope === 'all' ? turnOrder(game, controllerId) : turnOrder(game, controllerId).filter(x => x.playerId !== controllerId)) {
+      const a = raw[p.playerId];
+      if (!a) continue;
+      bindings[`__scryC${p.playerId}`] = a;
+      run([{ kind: 'scry', scope: 'you', playerId: p.playerId, amount: effect.amount, bind: `__scryC${p.playerId}` }]);
+    }
+    return true;
+  }
+
+  if (k === 'b174C-chisei') {
+    const pick = bindings[effect.bind];   // { id, counter } or null
+    const hit = pick?.id ? locateCardInGame(game, pick.id) : null;
+    if (hit && hit.zone === 'battlefield' && (hit.card.controllerId || hit.player?.playerId) === controllerId && Number(hit.card.counters?.[pick.counter] || 0) > 0) {
+      bindings.__chiC = pick.id;
+      run([{ kind: 'remove-counter', bind: '__chiC', counter: pick.counter, amount: 1 }]);
+      notes.push(`${me.displayName} removes a ${pick.counter} counter from ${nm(hit.card)}, so ${nm(locateCardInGame(game, bindings.sourceId)?.card || {})} is not sacrificed.`);
+    } else {
+      const src = locateCardInGame(game, bindings.sourceId);
+      if (src && src.zone === 'battlefield') run([{ kind: 'sacrifice', bind: 'sourceId' }]);
+      else notes.push('It is already gone.');
+    }
+    return true;
+  }
 
   if (k === 'b174C-note-controller') {
     const hit = locateCardInGame(game, [].concat(bindings[effect.targetBind] || [])[0]);
@@ -212,6 +267,29 @@ export function applyB174C(game, controllerId, effect, bindings, notes, run, emi
 
 /** Questions asked while the effect resolves (hooked from effects-catalog.js gatherRequirement). */
 export function gatherB174C(game, ctx, req, bindings, ask, key, title, base, util) {
+  if (req.kind === 'b174C-each-scry') {
+    const name = ctx?.sourceName || 'Effect', out = {};
+    for (const q of req.scope === 'all' ? turnOrder(game, ctx?.player?.playerId) : turnOrder(game, ctx?.player?.playerId).filter(x => x.playerId !== ctx?.player?.playerId)) {
+      const top = (q.deck.remainingLibrary || []).slice(0, req.amount);
+      if (!top.length) continue;
+      const answer = ask(`${key}:${q.playerId}`, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'arrange', private: true, title: `${name} — Scry ${req.amount}`, prompt: `${q.displayName}: look at the top ${top.length === 1 ? 'card' : `${top.length} cards`} of your library. Keep cards on top in the order shown, or send them to the bottom.`, cards: top.map(c => util.cardOption(game, c, q, 'Top of library')), otherLabel: 'Bottom of library' }));
+      out[q.playerId] = { top: answer.top || [], bottom: answer.other || [] };
+    }
+    bindings[req.bind] = out;
+    return true;
+  }
+  if (req.kind === 'b174C-chisei') {
+    const me = ctx?.player, name = ctx?.sourceName || 'Effect';
+    const rows = (me?.deck?.battlefield || []).filter(c => Object.values(c.counters || {}).some(v => Number(v) > 0));
+    if (!rows.length) { bindings[req.bind] = null; return true; }
+    const pickId = ask(key, () => ({ ...base, playerId: me.playerId, cancellable: false, kind: 'choose-one', title: `${name} — remove a counter?`, prompt: `Remove a counter from a permanent you control, or ${name} is sacrificed.`, options: [{ id: 'none', label: `Don't remove a counter (sacrifice ${name})` }, ...rows.map(c => util.cardOption(game, c, me, 'Your battlefield'))] }));
+    const card = rows.find(c => c.instanceId === pickId);
+    if (!card) { bindings[req.bind] = null; return true; }
+    const kinds = Object.entries(card.counters || {}).filter(([, v]) => Number(v) > 0).map(([k2]) => k2);
+    const counter = kinds.length === 1 ? kinds[0] : ask(`${key}:kind`, () => ({ ...base, playerId: me.playerId, cancellable: false, kind: 'choose-one', title: `${name} — which counter?`, prompt: 'Choose the kind of counter to remove.', options: kinds.map(k2 => ({ id: k2, label: `${k2} (${card.counters[k2]})` })) }));
+    bindings[req.bind] = { id: card.instanceId, counter };
+    return true;
+  }
   if (req.kind !== 'b174C-unless') return false;
   const name = ctx?.sourceName || 'Effect';
   const each = req.mode === 'each';
