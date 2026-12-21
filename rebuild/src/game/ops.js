@@ -256,6 +256,8 @@ export function castText(text, { kicked = false, overload = false, cleave = fals
   t = stripAltPay(t);
   // b139B: "Choose one. If this spell was kicked, choose any number instead." (Inscription of Insight): kicked it is "choose one or more", otherwise "choose one".
   t = t.replace(/\bChoose one\.\s*If (?:this spell|it) was kicked, choose any number instead\./i, kicked ? 'Choose one or more \u2014' : 'Choose one \u2014');
+  // b162A: Sheoldred's Restoration: "If this spell was kicked, you gain life equal to that card's mana value. Otherwise, you lose that much life." (kicked or not, exactly one of the two)
+  t = t.replace(/\s*If (?:this spell|it) was kicked, you gain life equal to that card'?s mana value\.\s*Otherwise, you lose that much life\./i, kicked ? " You gain life equal to that card's mana value." : " You lose life equal to that card's mana value.");
   t = t.replace(/\s*If (?:this spell|it) was kicked, ([^.]+)\./gi, (all, clause) => {
     if (!kicked) return '';
     const dmg = clause.match(/^it deals (\w+) damage instead$/i);
