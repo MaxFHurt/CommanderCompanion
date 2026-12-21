@@ -12,6 +12,11 @@
 //    (the b158A-discard-unless way: the cards about to be drawn are offered; the answer is applied by b158A-discard-unless)
 //  - Cathedral Membrane: "When this creature dies during combat, it deals 6 damage to each creature it blocked this combat." (combat.js keeps the block assignments until the end of combat;
 //    triggers.js only fires "dies during combat" in a combat phase)
+//  - Energy Arc: "Untap any number of target creatures. Prevent all combat damage that would be dealt to and dealt by those creatures this turn." (combat.js 'card' prevention, one per target)
+//  - Moment of Silence: "Target player skips their next combat phase this turn." (only bites on the active player's turn before combat: flow.js skipCombatTurn)
+//  - Leave // Chance: "Return any number of target permanents you own to your hand." (the "any number of target … to their owners' hands" reading with the scope narrowed to what you own)
+//  - Uncle's Musings: "Return up to X permanent cards from your graveyard to your hand, where X is the number of colors of mana spent to cast this spell. Exile SELF."
+//    (chosen as it resolves, with no target; read as the targeted 'up to X target … cards' pick, which asks the same question and checks the cards are still there)
 //  - Deem Inferior: "The owner of target nonland permanent puts it into their library second from the top or on the bottom." (the owner chooses)
 import { definitionFor, locateCardInGame, moveCard, setTapped } from './effects.js';
 import { effectivePower, cardHasKeyword } from './combat.js';
@@ -118,6 +123,37 @@ export function wholeB174A(text, compileFn, sourceName = 'This card') {
     return done([d.effects[0], { kind: 'b158A-discard-unless', bind: 'b174Adu' }], [{ kind: 'b174A-discard-unless', bind: 'b174Adu', draw, n, specs, label: `discard ${n} card${n === 1 ? '' : 's'}, or one ${specLabel(specs)} card` }]);
   }
 
+  // ---- Leave // Chance ----
+  if ((m = s.match(/^return any number of target (permanents|creatures|artifacts|enchantments) you own to your hand$/i))) {
+    const r = c(`Return any number of target ${m[1]} to their owners' hands.`);
+    const q = r?.requirements?.[0];
+    if (!ok(r) || r.requirements.length !== 1 || q.kind !== 'multi-target' || r.effects.length !== 1 || r.effects[0].kind !== 'each-id' || !/^target [a-z]+$/i.test(q.scope)) return null;
+    return done(r.effects, [{ ...q, scope: `${q.scope} you own`, label: `Choose any number of ${m[1]} you own` }]);
+  }
+
+  // ---- Uncle's Musings ----
+  if ((m = s.match(/^return up to (x|a|one|two|three|four|five|\d+) (permanent|creature|artifact|enchantment|land|planeswalker) cards? from your graveyard to your hand(, where x is the number of colors of mana spent to cast this spell)?(?:\. exile (.+))?$/i)) && (!m[4] || isSelf(m[4], sourceName))) {
+    if (/^x$/i.test(m[1]) && !m[3]) return null;
+    const r = c(`Return up to ${m[1]} target ${m[2]} cards from your graveyard to your hand${m[3] || ''}.`);
+    const g = ok(r) ? r.effects.find(e => e.kind === 'graveyard-to-hand-many') : null, q = r?.requirements?.[0];
+    if (!g || !q || q.kind !== 'graveyard-multi' || q.filter !== m[2].toLowerCase() || r.requirements.length !== 1) return null;
+    if (!m[4]) return r;
+    const ex = c(`Exile ${m[4]}.`);
+    if (!ok(ex) || ex.effects.length !== 1 || ex.effects[0].kind !== 'exile-self') return null;
+    return done([...r.effects, ex.effects[0]], r.requirements);
+  }
+
+  // ---- Energy Arc ----
+  if (/^untap any number of target creatures\. prevent all combat damage that would be dealt to and dealt by those creatures this turn$/i.test(s)) {
+    const r = c('Untap any number of target creatures.');
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'untap-many' || r.requirements.length !== 1 || r.requirements[0].kind !== 'multi-target') return null;
+    return done([r.effects[0], { kind: 'b174A-prevent-those', bind: r.effects[0].bind }], r.requirements);
+  }
+
+  // ---- Moment of Silence ----
+  if (/^target player skips their next combat phase this turn$/i.test(s))
+    return done([{ kind: 'b174A-skip-combat', bind: 'player0' }], [{ kind: 'player', bind: 'player0', scope: 'player', label: 'Target player' }]);
+
   // ---- Cathedral Membrane ----
   if ((m = s.match(/^it deals (\d+) damage to each creature it blocked this combat$/i)))
     return done([{ kind: 'b174A-damage-blocked', amount: Number(m[1]), sourceName }]);
@@ -194,6 +230,31 @@ export function applyB174A(game, controllerId, effect, bindings, notes, run, emi
     if (!p || !hit || hit.zone !== 'battlefield' || (hit.card.controllerId || hit.player?.playerId) !== p.playerId || !hit.card.tapped) { notes.push('No land untaps.'); return true; }
     setTapped(hit.card, false);
     notes.push(`${p.displayName} untaps ${nameOf(game, hit.card)}.`);
+    return true;
+  }
+
+  if (k === 'b174A-prevent-those') {
+    const raw = bindings[effect.bind] || [];
+    const ids = Array.isArray(raw) ? raw : [raw].filter(Boolean);
+    let n = 0;
+    for (const id of ids) {
+      const hit = locateCardInGame(game, id);
+      if (!hit || hit.zone !== 'battlefield') continue;
+      bindings.__b174Ae = id;
+      run([{ kind: 'prevent-combat', scope: 'card', bind: '__b174Ae' }]);
+      n++;
+    }
+    notes.push(`Combat damage dealt to and by ${n} creature${n === 1 ? '' : 's'} is prevented this turn.`);
+    return true;
+  }
+
+  if (k === 'b174A-skip-combat') {
+    const p = playerOf(game, bindings[effect.bind]);
+    if (!p) { notes.push('No player was chosen.'); return true; }
+    if (p.playerId === game.activePlayerId && ['beginning', 'untap', 'upkeep', 'draw', 'precombat-main'].includes(game.phase)) {
+      game.skipCombatTurn = game.turnNumber;
+      notes.push(`${p.displayName} skips their combat phase this turn.`);
+    } else notes.push(`${p.displayName} has no combat phase left to skip this turn.`);
     return true;
   }
 

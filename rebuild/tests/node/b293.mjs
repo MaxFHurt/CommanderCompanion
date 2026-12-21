@@ -315,4 +315,59 @@ section('Cathedral Membrane: dies during combat, 6 damage to each creature it bl
   check('fires when it dies in combat, not in a main phase', inCombat === 1 && outside === 0, `${inCombat} ${outside}`);
 }
 
+
+section('Energy Arc: untap any number, prevent combat damage to and by exactly those creatures');
+{
+  const txt = 'Untap any number of target creatures. Prevent all combat damage that would be dealt to and dealt by those creatures this turn.';
+  const r = rt(null, txt, 'Energy Arc');
+  check('reads: untap-many then the prevention on the same selection', r.effects.length === 2 && r.effects[0].kind === 'untap-many' && r.effects[1].kind === 'b174A-prevent-those' && r.effects[1].bind === r.effects[0].bind);
+  const t = base();
+  const a = mk(t, 0, 'battlefield', SC('A', 'Creature — Bear', '', { p: 2, t: 2 })), b = mk(t, 0, 'battlefield', SC('B', 'Creature — Bear', '', { p: 2, t: 2 })), c = mk(t, 1, 'battlefield', SC('C', 'Creature — Bear', '', { p: 2, t: 2 }));
+  a.tapped = true; b.tapped = true; c.tapped = true;
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, multi0: [a.instanceId, c.instanceId] });
+  const prev = (t.game.combatPrevention || []).filter(x => x.turn === t.game.turnNumber && x.scope === 'card').map(x => x.cardId).sort();
+  check('A and C untap, B stays tapped; prevention only for A and C', !a.tapped && !c.tapped && b.tapped && JSON.stringify(prev) === JSON.stringify([a.instanceId, c.instanceId].sort()), JSON.stringify(prev));
+  const t2 = base(); applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: null, multi0: [] });
+  check('no targets: nothing prevented', !(t2.game.combatPrevention || []).length);
+}
+
+section('Moment of Silence: the active player skips their combat phase, only if it is still to come');
+{
+  const r = rt(null, 'Target player skips their next combat phase this turn.', 'Moment of Silence');
+  const go = (phase, targetIdx) => { const t = base(); t.game.phase = phase; applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, player0: t.P(targetIdx).playerId }); return t.game.skipCombatTurn === t.game.turnNumber && t.game.skipCombatTurn != null; };
+  check('active player, first main phase: combat is skipped', go('precombat-main', t0idx()) === true);
+  check('active player, after combat: nothing to skip', go('postcombat-main', t0idx()) === false);
+  check('an opponent on my turn: they have no combat phase', go('precombat-main', 1) === false);
+  function t0idx() { return 0; }
+}
+
+
+section('Leave // Chance: any number of permanents you own, back to your hand');
+{
+  const r = rt(null, 'Return any number of target permanents you own to your hand.', 'Leave');
+  check('multi-target scoped to what I own', r.requirements[0].kind === 'multi-target' && /you own/.test(r.requirements[0].scope) && r.effects[0].kind === 'each-id', JSON.stringify(r.requirements));
+  const t = base();
+  const mine = mk(t, 0, 'battlefield', SC('Mine', 'Creature — Bear', '', { p: 1, t: 1 })), mine2 = mk(t, 0, 'battlefield', SC('Mine 2', 'Artifact'));
+  const stolen = mk(t, 1, 'battlefield', SC('Stolen', 'Creature — Bear', '', { p: 1, t: 1 }));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, anyNumber0: [mine.instanceId, stolen.instanceId] });
+  check('the chosen permanents return (to their owner: me for mine); the unchosen one stays', t.P(0).deck.hand.some(c => c.instanceId === mine.instanceId) && bf(t, 0).includes(mine2));
+  check('other wording stays by hand', !comp('Return any number of target permanents you own to the battlefield.').supported);
+}
+
+section("Uncle's Musings: up to X permanent cards from your graveyard to your hand, then exile it");
+{
+  const txt = "Return up to X permanent cards from your graveyard to your hand, where X is the number of colors of mana spent to cast this spell.\nExile Uncle's Musings.";
+  const r = rt(null, txt, "Uncle's Musings");
+  check('reads: set-x from colours spent, a pick, exile-self', r.effects.map(e => e.kind).join() === 'set-x,graveyard-to-hand-many,exile-self' && r.requirements[0].filter === 'permanent', JSON.stringify(r.effects));
+  check('"X" without the converge wording stays by hand', !compileEffectText('Return up to X permanent cards from your graveyard to your hand.', { sourceName: "Uncle's Musings" }).supported);
+  check('exiling some other card stays by hand', !compileEffectText(txt.replace("Exile Uncle's Musings", 'Exile Something Else'), { sourceName: "Uncle's Musings" }).supported);
+  const t = base();
+  const a = mk(t, 0, 'graveyard', SC('Perm A', 'Creature — Bear', '', { p: 1, t: 1 })), b = mk(t, 0, 'graveyard', SC('Perm B', 'Artifact'));
+  const spell = mk(t, 0, 'graveyard', SC("Uncle's Musings", 'Sorcery'));
+  const rr = r.effects.map(e => e.kind === 'set-x' ? { kind: 'set-x', amount: 2 } : e);
+  applyEffects(t.game, t.P(0).playerId, rr, { sourceId: spell.instanceId, graveMulti0: [a.instanceId, b.instanceId] });
+  check('both go to hand', t.P(0).deck.hand.some(c => c.instanceId === a.instanceId) && t.P(0).deck.hand.some(c => c.instanceId === b.instanceId));
+  check('the spell is marked to be exiled as it finishes resolving', t.game.spellExileSelf === spell.instanceId);
+}
+
 done();
