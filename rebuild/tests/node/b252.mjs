@@ -169,12 +169,85 @@ section('Mondo Gecko');
   check('and is red', (card.temporaryEffects || []).some(e => e.kind === 'animate' && (e.colors || []).includes('R')));
 }
 
+section('Sarkhan the Mad');
+{
+  const r0 = comp("Reveal the top card of your library and put it into your hand. Sarkhan the Mad deals damage to himself equal to that card's mana value.", 'Sarkhan the Mad');
+  check('0 compiles', r0.supported && r0.effects[0].kind === 'b160B-reveal-top-self-damage', JSON.stringify(r0));
+  const t = base(); const sar = mk(t, 0, 'battlefield', SC('Sarkhan the Mad', 'Legendary Planeswalker — Sarkhan')); sar.counters = { loyalty: 7 };
+  top(t, 0, [SC('Three Drop', 'Creature — Bear', '', { cmc: 3, p: 1, t: 1 })]);
+  const h0 = t.P(0).deck.hand.length;
+  applyEffects(t.game, t.P(0).playerId, r0.effects, { sourceId: sar.instanceId });
+  const now = P(t, 0, 'battlefield').find(c => c.instanceId === sar.instanceId);
+  check('the top card went to my hand', t.P(0).deck.hand.length === h0 + 1);
+  check('Sarkhan lost loyalty equal to its mana value (7 -> 4)', Number(now?.counters?.loyalty) === 4, JSON.stringify(now?.counters));
+  const t0 = base(); const sar0 = mk(t0, 0, 'battlefield', SC('Sarkhan the Mad', 'Legendary Planeswalker — Sarkhan')); sar0.counters = { loyalty: 7 };
+  top(t0, 0, [SC('Plains', 'Basic Land — Plains')]);
+  applyEffects(t0.game, t0.P(0).playerId, r0.effects, { sourceId: sar0.instanceId });
+  check('a land (mana value 0): no damage', Number(P(t0, 0, 'battlefield').find(c => c.instanceId === sar0.instanceId)?.counters?.loyalty) === 7);
+
+  const r2 = comp("Target creature's controller sacrifices it, then that player creates a 5/5 red Dragon creature token with flying.", 'Sarkhan the Mad');
+  check('-2 compiles with one creature target', r2.supported && r2.requirements.length === 1 && r2.effects[0].kind === 'b160B-sac-target-then-token', JSON.stringify(r2));
+  const t2 = base(); const sar2 = mk(t2, 0, 'battlefield', SC('Sarkhan the Mad', 'Legendary Planeswalker — Sarkhan'));
+  const victim = mk(t2, 1, 'battlefield', bear());
+  applyEffects(t2.game, t2.P(0).playerId, r2.effects, { sourceId: sar2.instanceId, [r2.requirements[0].bind]: victim.instanceId });
+  const dragon = P(t2, 1, 'battlefield').find(c => c.token);
+  check('their creature is sacrificed', inZone(t2, 1, 'graveyard', victim) && !onBf(t2, victim));
+  check('THEY get the 5/5 flying Dragon (not me)', !!dragon && !P(t2, 0, 'battlefield').some(c => c.token) && /Dragon/.test(t2.game.cardDefinitions[dragon.definitionId]?.typeLine || '') && effectivePower(dragon, t2.game.cardDefinitions[dragon.definitionId], t2.game) === 5);
+  const t3 = base(); const sar3 = mk(t3, 0, 'battlefield', SC('Sarkhan the Mad', 'Legendary Planeswalker — Sarkhan'));
+  applyEffects(t3.game, t3.P(0).playerId, r2.effects, { sourceId: sar3.instanceId, [r2.requirements[0].bind]: 'gone-id' });
+  check('target gone: nothing is made', !P(t3, 0, 'battlefield').some(c => c.token) && !P(t3, 1, 'battlefield').some(c => c.token));
+}
+
+section('Skyship Weatherlight');
+{
+  const r = comp('Choose a card at random that was exiled with Skyship Weatherlight. Put that card into its owner\'s hand.', 'Skyship Weatherlight');
+  check('compiles', r.supported && r.effects[0].kind === 'b160B-random-linked-to-hand', JSON.stringify(r));
+  const search = comp('Search your library for any number of artifact and/or creature cards, exile them, then shuffle.', 'Skyship Weatherlight');
+  check('the entering ability is read (search and exile)', search.supported, JSON.stringify(search));
+  // cards exiled while the ship's effect resolves are linked to it
+  const t2 = base(); const ship2 = mk(t2, 0, 'battlefield', SC('Skyship Weatherlight', 'Legendary Artifact — Vehicle'));
+  const x = mk(t2, 0, 'graveyard', bear()); const y = mk(t2, 0, 'graveyard', SC('Gem', 'Artifact'));
+  applyEffects(t2.game, t2.P(0).playerId, [{ kind: 'move-zone', bind: 'gx', to: 'exile' }, { kind: 'move-zone', bind: 'gy', to: 'exile' }], { sourceId: ship2.instanceId, gx: x.instanceId, gy: y.instanceId });
+  check('setup: two cards exiled with the ship', inZone(t2, 0, 'exile', x) && inZone(t2, 0, 'exile', y));
+  const mid = mk(t2, 0, 'exile', bear());   // exiled by something else: not "with" the ship
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: ship2.instanceId });
+  const inHand = [x, y].filter(c => inZone(t2, 0, 'hand', c));
+  check('exactly one of the two linked cards went to hand; the unrelated exiled card stays', inHand.length === 1 && inZone(t2, 0, 'exile', mid));
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: ship2.instanceId });
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: ship2.instanceId });
+  check('after two more uses both are in hand and a third does nothing harmful', inZone(t2, 0, 'hand', x) && inZone(t2, 0, 'hand', y) && inZone(t2, 0, 'exile', mid));
+}
+
+section('The Spot, Living Portal');
+{
+  const r = comp('Exile up to one target nonland permanent and up to one target nonland permanent card from a graveyard.', 'The Spot, Living Portal');
+  check('compiles with two optional targets', r.supported && r.requirements.length === 2 && r.requirements.every(q => q.optional), JSON.stringify(r));
+  const die = comp("put him on the bottom of his owner's library. If you do, return the exiled cards to their owners' hands.", 'The Spot, Living Portal');
+  const t = base(); const spot = mk(t, 0, 'battlefield', SC('The Spot, Living Portal', 'Legendary Creature — Human Villain', '', { p: 4, t: 4 }));
+  const perm = mk(t, 1, 'battlefield', bear()), gy = mk(t, 1, 'graveyard', SC('Old Rock', 'Artifact')), land = mk(t, 1, 'graveyard', SC('Forest', 'Basic Land — Forest'));
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: spot.instanceId, [r.requirements[0].bind]: perm.instanceId, [r.requirements[1].bind]: gy.instanceId });
+  check('the permanent and the graveyard card are exiled', inZone(t, 1, 'exile', perm) && inZone(t, 1, 'exile', gy) && !onBf(t, perm));
+  moveCard(t.game, spot.instanceId, 'graveyard', { onEvent: () => {} });
+  const sp = t.P(0).deck.graveyard.find(c => c.instanceId === spot.instanceId);
+  if (sp) applyEffects(t.game, t.P(0).playerId, die.effects, { sourceId: spot.instanceId, eventCard: spot.instanceId, eventLinked: [perm.instanceId, gy.instanceId] });
+  check('when The Spot dies and goes to the bottom, both exiled cards return to their owners\' hands', inZone(t, 1, 'hand', perm) && inZone(t, 1, 'hand', gy), `${t.P(1).deck.hand.length} in hand`);
+  const t2 = base(); const spot2 = mk(t2, 0, 'battlefield', SC('The Spot, Living Portal', 'Legendary Creature — Human Villain', '', { p: 4, t: 4 }));
+  const perm2 = mk(t2, 1, 'battlefield', bear());
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: spot2.instanceId, [r.requirements[0].bind]: null, [r.requirements[1].bind]: null });
+  check('no targets chosen: nothing happens', onBf(t2, perm2));
+  const t3 = base(); const spot3 = mk(t3, 0, 'battlefield', SC('The Spot, Living Portal', 'Legendary Creature — Human Villain', '', { p: 4, t: 4 }));
+  const g3 = mk(t3, 0, 'graveyard', SC('Old Rock', 'Artifact'));
+  applyEffects(t3.game, t3.P(0).playerId, r.effects, { sourceId: spot3.instanceId, [r.requirements[0].bind]: null, [r.requirements[1].bind]: g3.instanceId });
+  check('only a graveyard card chosen: it is exiled', inZone(t3, 0, 'exile', g3));
+}
+
 section('whole cards read as automatic');
 for (const [name, type, text] of [
   ['Necrotic Wound', 'Sorcery', 'Undergrowth — Target creature gets -X/-X until end of turn, where X is the number of creature cards in your graveyard. If that creature would die this turn, exile it instead.'],
   ['Crazed Firecat', 'Creature — Elemental Cat', 'When this creature enters, flip a coin until you lose a flip. Put a +1/+1 counter on this creature for each flip you won.'],
   ['Consulate Crackdown', 'Enchantment', 'When this enchantment enters, exile all artifacts your opponents control until this enchantment leaves the battlefield.'],
   ['Kav Landseeker', 'Creature — Human Scout', 'Menace\nWhen this creature enters, create a Lander token. At the beginning of the end step on your next turn, sacrifice that token.'],
+  ['Skyship Weatherlight', 'Legendary Artifact — Vehicle', 'When Skyship Weatherlight enters, search your library for any number of artifact and/or creature cards, exile them, then shuffle.\n{4}, {T}: Choose a card at random that was exiled with Skyship Weatherlight. Put that card into its owner\'s hand.'],
   ['Mondo Gecko', 'Creature — Mutant Turtle', '{1}, Discard a card: Until end of turn, Mondo Gecko becomes the color of your choice and gains hexproof from that color.'],
   ['Will Riker, First in the Field', 'Legendary Creature — Human Officer', 'At the beginning of combat on your turn, reveal cards from the top of your library until you reveal two land cards. Put those land cards onto the battlefield and the rest on the bottom of your library in a random order. Sacrifice those lands at the beginning of your next end step.'],
 ]) {

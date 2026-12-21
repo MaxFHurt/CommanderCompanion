@@ -11,8 +11,12 @@
 //  - Bilbo, Unexpected Adventurer: "put up to one target nonland permanent card with mana value 3 or less from a graveyard onto the battlefield under its owner's control"
 //  - Grim Reaper, Lethal Legionnaire: "you may pay {3}{B}. When you do, return target creature card from your graveyard to the battlefield tapped and attacking
 //    with a finality counter on it."
+//  - Sarkhan the Mad: "0: Reveal the top card of your library and put it into your hand. Sarkhan deals damage to himself equal to that card's mana value." and
+//    "−2: Target creature's controller sacrifices it, then that player creates a 5/5 red Dragon creature token with flying."
+//  - Skyship Weatherlight: "Choose a card at random that was exiled with Skyship Weatherlight. Put that card into its owner's hand."
+//  - The Spot, Living Portal: "exile up to one target nonland permanent and up to one target nonland permanent card from a graveyard" (both optional)
 //  - Mondo Gecko: "Until end of turn, Mondo Gecko becomes the color of your choice and gains hexproof from that color."
-import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, exiledWith, applyEffects } from './effects.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
@@ -88,6 +92,29 @@ export function wholeB160B(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || e.kind !== 'b101-set-color' || e.bind !== 'sourceId' || r.requirements.length !== 1 || r.requirements[0].kind !== 'color') return null;
     return done([e, { kind: 'b160B-hexproof-from-chosen', bind: 'sourceId', colorBind: e.colorBind }], r.requirements);
   }
+
+  // --- Sarkhan the Mad, 0
+  if (rx(`^reveal the top card of your library and put it into your hand\\. ${SELF} deals damage to (?:himself|herself|itself) equal to that card'?s mana value\\.?$`).test(sl))
+    return done([{ kind: 'b160B-reveal-top-self-damage' }]);
+
+  // --- Sarkhan the Mad, -2: the creature's controller sacrifices it, then THAT player makes the token.
+  if ((m = s.match(/^target creature'?s controller sacrifices it, then that player creates (an? [^.,]+? token[^.,]*)\.?$/i)) && !/\b(?:two|three|x|that many|each|for each|where)\b/i.test(m[1])) {
+    const r = compileFn(`Create ${m[1]}.`, { sourceName });
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'create-token' || r.effects[0].amount !== 1 || r.requirements.length || r.effects[0].forPlayerBind) return null;
+    return done([{ kind: 'b160B-sac-target-then-token', bind: 'target0', token: r.effects[0] }], [{ kind: 'target', bind: 'target0', scope: 'target creature', label: 'target creature' }]);
+  }
+
+  // --- Skyship Weatherlight
+  if (rx(`^choose a card at random that was exiled with ${SELF}\\. put that card into its owner'?s hand\\.?$`).test(sl))
+    return done([{ kind: 'b160B-random-linked-to-hand' }]);
+
+  // --- The Spot: two optional targets (a permanent, and a card in a graveyard); the cards are "exiled with" The Spot (linked exile).
+  if (/^exile up to one target nonland permanent and up to one target nonland permanent card from a graveyard\.?$/i.test(s)) {
+    const a = compileFn('Exile up to one target nonland permanent.', { sourceName });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'exile' || !a.effects[0].optionalTarget || a.requirements.length !== 1 || !a.requirements[0].optional) return null;
+    return done([a.effects[0], { kind: 'move-zone', bind: 'grave1', to: 'exile', fromZone: 'graveyard' }],
+      [a.requirements[0], { kind: 'graveyard-target', bind: 'grave1', optional: true, scope: 'target nonland permanent card', label: 'up to one target nonland permanent card in a graveyard' }]);
+  }
   return null;
 }
 
@@ -148,6 +175,36 @@ export function applyB160B(game, controllerId, effect, bindings, notes, emit, ap
       const col = bindings[effect.colorBind];
       if (!COLOR_NAME[col]) return true;
       applyFx([{ kind: 'grant-keyword', bind: effect.bind, keyword: `hexproof from ${COLOR_NAME[col]}`, enabled: true, expires: 'cleanup' }]);
+      return true;
+    }
+    case 'b160B-reveal-top-self-damage': {
+      const me = (game.players || []).find(p => p.playerId === controllerId);
+      const card = (me?.deck?.remainingLibrary || [])[0];
+      if (!card) { notes.push('The library is empty: nothing is revealed.'); return true; }
+      const d = definitionFor(game, card), mv = Math.max(0, Number(d?.manaValue ?? d?.cmc ?? 0));
+      moveCard(game, card.instanceId, 'hand', { onEvent: emit });
+      notes.push(`${d?.name || 'The top card'} is revealed and put into ${me.displayName}'s hand.`);
+      if (mv > 0) applyFx([{ kind: 'damage', bind: 'sourceId', amount: mv }]);
+      return true;
+    }
+    case 'b160B-sac-target-then-token': {
+      const id = bindings[effect.bind], hit = id ? locateCardInGame(game, id) : null;
+      if (!hit || hit.zone !== 'battlefield') { notes.push('That creature is no longer on the battlefield.'); return true; }
+      const who = hit.card.controllerId || hit.player?.playerId;
+      const n = nameOf(id);
+      moveCard(game, id, 'graveyard', { moveReason: 'sacrifice', onEvent: emit });
+      notes.push(`${n} is sacrificed.`);
+      applyEffects(game, who, [{ ...effect.token }], { sourceId: bindings.sourceId });
+      return true;
+    }
+    case 'b160B-random-linked-to-hand': {
+      const cards = exiledWith(game, bindings.sourceId);
+      if (!cards.length) { notes.push('Nothing is exiled with this permanent.'); return true; }
+      const pick = cards[Math.floor(Math.random() * cards.length)];
+      const n = nameOf(pick.instanceId);
+      moveCard(game, pick.instanceId, 'hand', { onEvent: emit });
+      bindings.lastMoved = [pick.instanceId];
+      notes.push(`${n} is chosen at random and put into its owner's hand.`);
       return true;
     }
     default: return false;
