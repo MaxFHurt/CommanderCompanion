@@ -1016,6 +1016,7 @@ function runActivate(game, op, ask) {
     // Mercurial Chemister: "the discarded card's mana value".
     const gone = rows.find(c => c.instanceId === discardedId);
     if (gone) bindings.costDiscardedTypeLine = defOf(game, gone)?.typeLine || '';   // Land's Edge: "if the discarded card was a land card"
+    if (gone) bindings.costDiscardedColorsB179C = ((defOf(game, gone)?.colors || []).length) || new Set(String(defOf(game, gone)?.manaCost || '').match(/[WUBRG]/g) || []).size;   // b179C: Stormscale Anarch "if the discarded card was multicolored"
     if (gone) bindings.costManaValue = Math.max(0, Number(defOf(game, gone)?.manaValue ?? defOf(game, gone)?.cmc ?? 0));
     if (gone && xIsDiscarded) bindings.X = bindings.costManaValue;
   }

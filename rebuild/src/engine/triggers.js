@@ -10,6 +10,7 @@ import { rewriteTriggerEffectB138C } from './effects-b138C.js';   // b138C
 import { rewriteTriggerEffectB139C, b139cTriggerMatch, WORDING_B139C, PROBE_EVENTS_FAST_B139C, PROBE_VARIANTS_B139C } from './effects-b139C.js';   // b139C
 import { dueB133C } from './effects-b133C.js';   // b133C
 import { leaveWatchB177C } from './effects-b177C.js';   // b177C
+import { blockedColorFitsB179C } from './effects-b179C.js';   // b179C
 import { noteB178A } from './effects-b178A.js';   // b178A
 import { dueB153C } from './effects-b153C.js';   // b153C
 import { dueB154C } from './effects-b154C.js';   // b154C
@@ -573,6 +574,9 @@ function triggerMatches(game, row, ability, event) {
       return row.card.instanceId === event.attackerId && onceB114 && blockerFitsB146A(game, t, event.blockerId);   // b146A: Catacomb Dragon "by a nonartifact, non-Dragon creature"
     if (/^(?:When|Whenever) (?:equipped|enchanted) creature becomes blocked\b/i.test(t))   // Trailblazer's Torch
       return !!row.card.attachedTo && row.card.attachedTo === event.attackerId && onceB114;
+    // b179C: Mammoth Harness "Whenever enchanted creature blocks or becomes blocked by a creature, the other creature gains …": once for each pairing, either side
+    if (/^(?:When|Whenever) (?:enchanted|equipped) creature blocks or becomes blocked by a creature\b/i.test(t))
+      return !!row.card.attachedTo && (row.card.attachedTo === event.blockerId || row.card.attachedTo === event.attackerId);
     if (/blocks/i.test(t) && self)
       // "Whenever this creature blocks" is once however many creatures it blocks; "blocks a creature" is once for each.
       return row.card.instanceId === event.blockerId && !(event.extraBlock && !/\bblocks (?:a|an|that|target|another|each)\b/i.test(t));
@@ -580,6 +584,8 @@ function triggerMatches(game, row, ability, event) {
       return event.controllerId === row.player.playerId;
     // b157B: "Whenever a creature you control with menace becomes blocked, …" (Labyrinth Raptor): the attacker is the subject, once however many creatures block it
     { const bm = t.match(/^(?:When|Whenever) (an?|another) (.+?) becomes blocked\b(?! by)/i); if (bm && onceB114 && !self) { const r = subjectEvent(game, row, `${bm[1]} ${bm[2]}`, event, event.attackerId); if (r !== undefined) return r; } }
+    // b179C: Righteous Indignation "Whenever a creature blocks a black or red creature": the blocked creature must be one of the colours (a pair per block)
+    { const bc = t.match(/^(?:When|Whenever) a creature blocks an? ((?:white|blue|black|red|green)(?: or (?:white|blue|black|red|green))*) creature\b/i); if (bc) return blockedColorFitsB179C(game, event.attackerId, bc[1]); }
     // Build 110: "Whenever a creature blocks", "Whenever another creature an opponent controls blocks" (the subject read by trigger-subject.js).
     { const bm = !/becomes blocked|blocked by/i.test(t) && t.match(/^(?:When|Whenever) (.+?) blocks\b/i); if (bm) { const r = subjectEvent(game, row, bm[1], event, event.blockerId); if (r !== undefined) return r; } }
     return false;
