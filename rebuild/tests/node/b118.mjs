@@ -701,6 +701,8 @@ section('batch 38 review: names after "named" keep their letters');
   check('Winterthorn Blessing (", and that creature doesn\'t untap" swallowed into the scope) stays by hand', !comp('Tap up to one target creature you don\'t control, and that creature doesn\'t untap during its controller\'s next untap step.').supported);
   check('The Motherlode ("destroy target nonbasic land …, and creatures that player controls … can\'t block") stays by hand', !comp('Destroy target nonbasic land defending player controls, and creatures that player controls without flying can\'t block this turn.').supported);
   check('Skyrider Patrol ("…, and that creature gains flying") still read', comp('Put a +1/+1 counter on another target creature you control, and that creature gains flying until end of turn.').supported);
+  { const r = comp('Draw a card, then you may put a land card from your hand onto the battlefield tapped.'); check('H.E.R.B.I.E.: the land put may be the card just drawn (plusDraw 1)', r.supported && r.requirements.find(q => q.kind === 'hand-card')?.plusDraw === 1); }
+  { const r = comp('You may put a land card from your hand onto the battlefield.'); check('a put with no draw before it gets no plusDraw', !r.requirements.find(q => q.kind === 'hand-card')?.plusDraw); }
   check('Maelstrom Pulse is still read', comp('Destroy target nonland permanent and all other permanents with the same name as that permanent.').supported);
 }
 

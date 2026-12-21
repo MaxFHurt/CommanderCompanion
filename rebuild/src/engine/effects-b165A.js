@@ -66,7 +66,11 @@ export function wholeB165A(text, compileFn, sourceName = 'This card') {
   if ((m = s.match(/^(.+?), then (you may put (?:a|an) (?:land|creature|artifact|enchantment|permanent) card from your hand onto the battlefield\.?)$/i))) {
     const a = compileFn(`${m[1][0].toUpperCase()}${m[1].slice(1)}.`, { sourceName }), b = compileFn(m[2], { sourceName });
     if (!ok(a) || !ok(b) || a.requirements.length || b.requirements.length !== 1 || b.effects.length !== 1 || !/^hand-to-battlefield(?:-any)?$/.test(b.effects[0].kind) || /\b(?:if|unless|for each|where|that|those)\b/i.test(m[1])) return null;
-    return done([...a.effects, ...b.effects], b.requirements);
+    // lead review: a card drawn by the first part may be the one put (Uro draws, then puts a land): offer the cards about to be drawn.
+    const draws = a.effects.filter(e => e.kind === 'draw');
+    if (draws.some(e => typeof e.amount !== 'number' || e.bind || (e.scope && e.scope !== 'you'))) return null;
+    const n = draws.reduce((t, e) => t + e.amount, 0);
+    return done([...a.effects, ...b.effects], b.requirements.map(r => (n ? { ...r, plusDraw: n } : r)));
   }
   return null;
 }

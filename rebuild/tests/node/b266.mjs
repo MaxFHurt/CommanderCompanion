@@ -82,6 +82,7 @@ section('Uro: "gain 3 life and draw a card, then you may put a land card from yo
 {
   const txt = 'you gain 3 life and draw a card, then you may put a land card from your hand onto the battlefield.';
   const r = comp(txt, 'Uro, Titan of Nature\'s Wrath');
+  check('Uro: the card drawn first can be the land put (plusDraw 1)', r.requirements[0]?.plusDraw === 1);
   check('compiles with one hand-card choice', r.supported && r.requirements.length === 1 && r.requirements[0].kind === 'hand-card', JSON.stringify(r));
   const bind = r.requirements[0]?.bind;
   const t = base(); const life0 = t.P(0).life; const land = mk(t, 0, 'hand', SC('Forest', 'Basic Land — Forest')), spell = mk(t, 0, 'hand', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));

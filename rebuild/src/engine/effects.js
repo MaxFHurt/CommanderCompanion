@@ -4406,6 +4406,16 @@ export function compileEffectText(text, opts = {}) {
         hit = { ...hit, effects: hit.effects.map(e => e === on[0] ? { kind: 'b54r-same-name-gy', bind: r0.bind, inner: on[0] } : e), requirements: [{ ...r0, scope: `${sm[1]} from your graveyard`, label: `${sm[1]} from your graveyard` }] };
       else hit = { ...hit, supported: false, effects: [], requirements: [], unsupported: [String(text)] };
     }
+    // batch 55 review: "draw a card, then you may put a land card from your hand onto the battlefield" (Spelunking, H.E.R.B.I.E., Pendant of
+    // Prosperity): the hand-card choice is gathered before the draw, so offer the cards about to be drawn too (requirements.js plusDraw).
+    if (COMPILE_DEPTH === 0 && hit.supported && (hit.effects || []).some(e => /^hand-to-battlefield(?:-any)?$/.test(e.kind))) {
+      let n = 0; const reqs = (hit.requirements || []).slice(); let changed = false;
+      for (const e of hit.effects) {
+        if (e.kind === 'draw' && !e.bind && (!e.scope || e.scope === 'you') && typeof e.amount === 'number') n += e.amount;
+        if (/^hand-to-battlefield(?:-any)?$/.test(e.kind) && n) { const i = reqs.findIndex(r => r.bind === e.bind && r.kind === 'hand-card' && !r.plusDraw && !r.plusDrawAmount && !r.plusDrawBind); if (i >= 0) { reqs[i] = { ...reqs[i], plusDraw: n }; changed = true; } }
+      }
+      if (changed) hit = { ...hit, requirements: reqs };
+    }
     // batch 54 review: any other target scope that swallowed "and all/each …" (Legions to Ashes, Eaten by Spiders, Essence Reliquary, Chandra's
     // −10 "target player and each creature and planeswalker they control") hit only the target: by hand. Scan after batch 54: also
     // ", and that creature doesn't untap …" (Winterthorn Blessing) and ", and creatures that player controls … can't block" (The Motherlode).
