@@ -125,7 +125,7 @@ export function parseManaCost(cost = '') {
 }
 function cloneAvailableMana(available = {}) {
   const pool = Object.fromEntries(COLORS.map(c => [c, Math.max(0, Number(available?.[c] || 0))]));
-  const flex = (Array.isArray(available?.__flex) ? available.__flex : []).map(x => ({ instanceId: x.instanceId, options: [...new Set((x.options || []).filter(c => COLORS.includes(c)))], zone: x.zone || 'battlefield', zoneManaAbility: !!x.zoneManaAbility })).filter(x => x.instanceId && x.options.length);
+  const flex = (Array.isArray(available?.__flex) ? available.__flex : []).map(x => ({ instanceId: x.instanceId, options: [...new Set((x.options || []).filter(c => COLORS.includes(c)))], zone: x.zone || 'battlefield', zoneManaAbility: !!x.zoneManaAbility, cvkB158C: !!x.convoke && !x.improvise /* b158C: tapped for convoke (not improvise) */ })).filter(x => x.instanceId && x.options.length);
   return { pool, flex };
 }
 function planFixedMana(available, req) {
@@ -135,7 +135,7 @@ function planFixedMana(available, req) {
     if (!src)
       return false;
     usedFlex.add(src.instanceId);
-    assignments.push({ instanceId: src.instanceId, color, zone: src.zone, zoneManaAbility: src.zoneManaAbility });
+    assignments.push({ instanceId: src.instanceId, color, zone: src.zone, zoneManaAbility: src.zoneManaAbility, ...(src.cvkB158C ? { cvkB158C: true } : {}) });
   } return true; };
   for (const c of ['W', 'U', 'B', 'R', 'G']) {
     const need = Math.max(0, Number(req[c] || 0)), fixed = Math.min(pool[c], need);
@@ -165,7 +165,7 @@ function planFixedMana(available, req) {
       break;
     usedFlex.add(src.instanceId);
     const color = src.options.includes('C') ? 'C' : src.options[0];
-    assignments.push({ instanceId: src.instanceId, color, generic: true, zone: src.zone, zoneManaAbility: src.zoneManaAbility });
+    assignments.push({ instanceId: src.instanceId, color, generic: true, zone: src.zone, zoneManaAbility: src.zoneManaAbility, ...(src.cvkB158C ? { cvkB158C: true } : {}) });
     generic--;
   }
   for (const c of ['W', 'U', 'B', 'R', 'G']) {
@@ -181,7 +181,7 @@ function planFixedMana(available, req) {
     if (!src)
       break;
     usedFlex.add(src.instanceId);
-    assignments.push({ instanceId: src.instanceId, color: src.options[0], generic: true, zone: src.zone, convoke: !!src.convoke });
+    assignments.push({ instanceId: src.instanceId, color: src.options[0], generic: true, zone: src.zone, convoke: !!src.convoke, ...(src.cvkB158C ? { cvkB158C: true } : {}) });
     generic--;
   }
   if (generic)
