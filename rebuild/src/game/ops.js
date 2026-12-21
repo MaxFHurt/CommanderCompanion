@@ -1591,7 +1591,10 @@ function runResolve(game, op, ask) {
       if (paid) bindings.mayPaid = true;
     }
   } else if (mayPay && attachedOk) {
-    const life = Number(mayPay.lifeCost || 0), energy = Number(mayPay.energy || 0);
+    // b169C: Madame Null "pay life equal to its power": the entering creature's power now; the amount paid is kept for "that many".
+    const evC = mayPay.lifeFrom === 'b169C-event-power' ? (game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === (bindings.eventCard?.instanceId || bindings.eventCard)) : null;
+    const life = mayPay.lifeFrom === 'b169C-event-power' ? Math.max(0, evC ? Number(effectivePower(evC, defOf(game, evC), game)) || 0 : 0) : Number(mayPay.lifeCost || 0), energy = Number(mayPay.energy || 0);
+    if (mayPay.lifeFrom === 'b169C-event-power') bindings.mayPaidLife = life;
     // Energy the same ability gives first ("you get {E}{E}, then you may pay eight {E}") counts; the energy is paid as that step
     // resolves (effects.js), after the energy is gained.
     const fx = top.effects || [], gain = fx.slice(0, fx.indexOf(mayPay)).filter(e => e.kind === 'player-counter' && e.counter === 'energy' && (!e.scope || e.scope === 'you') && typeof e.amount === 'number').reduce((a, e) => a + e.amount, 0);

@@ -671,6 +671,9 @@ function triggerMatches(game, row, ability, event) {
       return false;
     if (/an opponent sacrifices/i.test(t) && event.controllerId === row.player.playerId)
       return false;
+    // b169C: "Whenever you sacrifice a Clue / Food / creature …": only a permanent of that type counts (Martha Jones)
+    { const ty = t.match(/^(?:When|Whenever) you sacrifice an? (Clue|Food|Treasure|Blood|Map|Gold|Powerstone|Junk|artifact|creature|land|enchantment)\b/i);
+      if (ty && !new RegExp(`\\b${ty[1]}\\b`, 'i').test(String(event.typeLine || ''))) return false; }
     if (/(?<!non)token/i.test(t) && !event.token)
       return false;
     if (/nontoken/i.test(t) && event.token)
