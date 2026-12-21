@@ -5,6 +5,7 @@ import { numberFromText, locateCardInGame, definitionFor, resolveAmount, whereXE
 import { effectivePower, effectiveToughness, pruneWhileTapped } from './combat.js';
 import { resyncManaSource } from './transactions.js';
 import { compileB111Clause, compileB111Sequence, applyB111, gatherB111 } from './effects-b111.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';   // b159C
 
 const N = '(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d+|X)';
 const num = s => numberFromText(s) ?? (/^x$/i.test(String(s)) ? 'X' : null);
@@ -715,6 +716,8 @@ export function parseConditionB110(t) {
   if ((m = t.match(/^you control at least (\w+) other ([A-Z][a-z]+)s$/))) return { test: 'control', subject: `another ${m[2]}`, min: cnt(m[1]) };
   // Land's Edge: "If the discarded card was a land card" (the card discarded as the cost: ops.js remembers its type line)
   if ((m = t.match(/^the discarded card (was|wasn'?t) an? (land|creature|artifact|enchantment|instant|sorcery|planeswalker|nonland) card$/i))) return { test: 'b110-cost-discarded', type: m[2].toLowerCase(), ...(/n'?t$/i.test(m[1]) ? { not: true } : {}) };
+  // b159C: Necromancer's Stockpile "If the discarded card was a Zombie card" (a creature subtype, tested on the remembered type line)
+  if ((m = t.match(/^the discarded card (was|wasn'?t) an? ([A-Z][a-z]+) card$/)) && CREATURE_TYPES.includes(m[2])) return { test: 'b110-cost-discarded', type: m[2], ...(/n'?t$/i.test(m[1]) ? { not: true } : {}) };
   if ((m = t.match(/^there are (\w+) or more card types among cards in your graveyard$/i))) return { test: 'b110-gy-types', min: cnt(m[1]) };
   // Build 110 review (the "If <condition>, X deals N damage" cards that used to lose their condition)
   if (/^you(?:'|’)re the monarch$/i.test(t)) return { test: 'b110-monarch' };

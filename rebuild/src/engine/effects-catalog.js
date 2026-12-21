@@ -1148,8 +1148,8 @@ export function compileCatalogSequence(clauses, i, { sourceName, parts = [] }) {
     if (rest) return { part: { effects: [...first.effects, ...rest.part.effects], requirements: [...first.requirements, ...rest.part.requirements], unsupported: [] }, consumed: rest.consumed };
   }
   // Six: "mill three cards. You may put a land card from among them into your hand."
-  if ((m = c0.match(/^(?:You )?mill (a|one|two|three|four|five|six|seven|\d+) cards?\.?$/i)) && (m.next = next(1).match(/^(?:Then )?(you may )?(?:return|put) (?:a|an|up to one|one) ([a-z ,/'-]*?)cards? from among (?:them|the milled cards|those cards|(?:the )?cards milled this way) (?:into|to) your hand\.?$/i))) {
-    const amount = num(m[1]), bind = `dig${i}`, picks = [{ min: m.next[1] ? 0 : 1, max: 1, filter: m.next[2].trim(), to: 'hand' }], rest = { to: 'graveyard', mill: true };
+  if ((m = c0.match(/^(?:You )?mill (a|one|two|three|four|five|six|seven|\d+) cards?\.?$/i)) && (m.next = next(1).match(/^(?:Then )?(you may )?(?:return|put) (?:a|an|up to one|one|up to (two|three)) ([a-z ,/'-]*?)cards? from among (?:them|the milled cards|those cards|(?:the )?cards milled this way) (?:into|to) your hand\.?$/i))) {
+    const amount = num(m[1]), bind = `dig${i}`, picks = [{ min: m.next[1] || m.next[2] ? 0 : 1, max: m.next[2] ? num(m.next[2]) : 1, filter: m.next[3].trim(), to: 'hand' }], rest = { to: 'graveyard', mill: true };   // b159C: "up to two" (Transwarp Hub)
     return { part: { effects: [{ kind: 'dig', bind, amount, picks, rest }], requirements: [{ kind: 'dig', bind, amount, offset: drawnBefore, reveal: true, picks, rest, label: `the ${amount} cards you mill` }], unsupported: [] }, consumed: 2 };
   }
   // Impulse draw: "Exile the top card of your library. You may play that card this turn."

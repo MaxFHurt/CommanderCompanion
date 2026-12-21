@@ -1501,14 +1501,15 @@ function runResolve(game, op, ask) {
       const one = hit ? playerById(game, hit.c.controllerId || hit.p.playerId) : null;
       if (one) who = [one];
     }
-    const fits = theirSearch.filter === 'any card' ? (() => true) : theirSearch.filter === 'basic-type land' ? (t => /\bLand\b/.test(t) && /\b(?:Plains|Island|Swamp|Mountain|Forest)\b/.test(t)) : (t => /\bbasic\b/i.test(t) && /\bland\b/i.test(t));
+    const fits = theirSearch.filter === 'any card' ? (() => true) : theirSearch.filter === 'land' ? (t => /\bLand\b/.test(t)) : theirSearch.filter === 'basic-type land' ? (t => /\bLand\b/.test(t) && /\b(?:Plains|Island|Swamp|Mountain|Forest)\b/.test(t)) : (t => /\bbasic\b/i.test(t) && /\bland\b/i.test(t));
+    if (theirSearch.others) who = who.filter(p => p.playerId !== player.playerId);   // b159C: Hired Giant "each other player"
     let nth = 0;
     for (const searcher of who) {
       const taken = new Set(searches.map(x => x.pick));   // b150A: two searches by one player never take the same card
       const rows = searcher.deck.remainingLibrary.filter(c => !taken.has(c.instanceId) && fits(defOf(game, c)?.typeLine || ''))
         .map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Land', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }));
       const pick = ask(theirSearch.each ? `their-search:${searcher.playerId}` : theirSearch.eachExiled ? `their-search:${searcher.playerId}:${nth++}` : 'their-search', () => ({ playerId: searcher.playerId, cancellable: false, private: true, kind: 'choose-many', source: name, title: `${name} — search your library`,
-        prompt: theirSearch.toHand ? (rows.length ? 'Choose a card to put into your hand (or none). Your library is shuffled after.' : 'Your library is empty.') /* b155C: Maralen / Mornsong Aria */ : theirSearch.toTop ? (rows.length ? 'Choose a card. Your library is shuffled and that card is put on top.' : 'Your library is empty.') : rows.length ? `${theirSearch.optional === false ? 'Put' : 'You may put'} a basic land card onto the battlefield${theirSearch.tapped ? ' tapped' : ''}. Your library is shuffled after.` : 'Your library has no basic land card. It is shuffled.', options: rows, min: theirSearch.optional === false ? Math.min(1, rows.length) : 0, max: Math.min(1, rows.length), searchable: true }))[0] || null;
+        prompt: theirSearch.toHand ? (rows.length ? 'Choose a card to put into your hand (or none). Your library is shuffled after.' : 'Your library is empty.') /* b155C: Maralen / Mornsong Aria */ : theirSearch.toTop ? (rows.length ? 'Choose a card. Your library is shuffled and that card is put on top.' : 'Your library is empty.') : rows.length ? `${theirSearch.optional === false ? 'Put' : 'You may put'} a ${theirSearch.filter === 'land' ? '' : 'basic '}land card onto the battlefield${theirSearch.tapped ? ' tapped' : ''}. Your library is shuffled after.` : `Your library has no ${theirSearch.filter === 'land' ? '' : 'basic '}land card. It is shuffled.`, options: rows, min: theirSearch.optional === false ? Math.min(1, rows.length) : 0, max: Math.min(1, rows.length), searchable: true }))[0] || null;
       searches.push({ searcher, pick });
     }
   }
@@ -1650,6 +1651,7 @@ function runResolve(game, op, ask) {
       queueTriggers(game, { type: 'library-searched', playerId: searcher.playerId, controllerId: searcher.playerId });
       continue;
     }
+    if (theirSearch.b159Cdecline && i < 0) continue;   // b159C: a player who chose not to search neither shuffles nor searches (Hired Giant)
     if (i >= 0) {
       const [land] = lib.splice(i, 1);
       Object.assign(land, { zone: 'battlefield', tapped: !!theirSearch.tapped, controllerId: searcher.playerId, enteredTurn: game.turnNumber, controlSinceTurn: game.turnNumber });

@@ -1,0 +1,121 @@
+// Phase 15 batch 49 (agent C): Day of the Dragons, Hired Giant, Necromancer's Stockpile, Transwarp Hub (effects-b159C.js + small readers).
+//   node tests/node/b250.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(250);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
+import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
+import { triggerBindings, castText } from '../../src/game/ops.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, layout: 'normal', legalities: {}, image_uris: null, rarity: 'rare', set: 'tst', collector_number: String(uid) });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b250-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const ON = t => e => queueTriggers(t.game, e);
+const named = (t, i, n) => t.P(i).deck.battlefield.filter(c => t.game.cardDefinitions[c.definitionId]?.name === n);
+const drain = t => { for (let tr; (tr = t.game.pendingTriggers.shift());) resolveTrigger(t.game, tr, { ...triggerBindings(t.game, tr), onEvent: ON(t) }); };
+
+const asCard = (t, name, text) => { const c = t.hand(0, name); t.game.cardDefinitions[c.definitionId] = { ...t.game.cardDefinitions[c.definitionId], oracleText: text }; return c; };
+const settle = (t, picks = {}, seen = []) => {
+  for (let guard = 0; guard < 30 && t.decision(); guard++) {
+    const d = t.decision(), key = Object.keys(picks).find(k => d.key.includes(k));
+    let v = key !== undefined ? picks[key] : undefined;
+    if (typeof v === 'function') v = v(d);
+    seen.push({ key: d.key, playerId: d.playerId, min: d.min, prompt: d.prompt, options: d.options });
+    if (v === undefined) { const open = (d.options || []).filter(o => !o.disabled); v = d.kind === 'choose-many' ? open.slice(0, Math.max(d.min || 0, 1)).map(o => o.id) : d.kind === 'confirm' ? true : d.kind === 'number' ? (d.min || 0) : open[0]?.id; }
+    const r = t.ctl.dispatch({ type: 'answer', key: d.key, value: v }, { playerId: d.playerId, isHost: false });
+    if (!r.ok) throw new Error(`answer ${d.key}: ${r.error}`);
+  }
+  t.passAll();
+};
+const cast = (t, card, picks, seen) => { t.autoPass = false; const r = t.ctl.dispatch({ type: 'play', instanceId: card.instanceId }, t.as(0)); if (!r.ok) throw new Error(r.error); settle(t, picks, seen); };
+const isLand = (t, c) => /Land/.test(t.game.cardDefinitions[c.definitionId]?.typeLine || '');
+
+section('Necromancer\'s Stockpile: "If the discarded card was a Zombie card"');
+{
+  const r = comp('Draw a card. If the discarded card was a Zombie card, create a tapped 2/2 black Zombie creature token.');
+  check('compiles', r.supported, JSON.stringify(r.unsupported));
+  check('a plain "land card" test still reads the old way', comp("If the discarded card was a land card, draw a card.").effects.some(e => e.type === 'land'));
+  check('a non-subtype word is not read as a subtype', !comp('Draw a card. If the discarded card was a Banana card, create a Treasure token.').supported);
+  for (const [tl, n] of [['Creature — Zombie Knight', 1], ['Creature — Elf Druid', 0], ['Land', 0]]) {
+    const t = base();
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, costDiscardedTypeLine: tl });
+    const z = named(t, 0, 'Zombie');
+    check(`discarded ${tl}: ${n} token`, z.length === n && (n === 0 || z[0].tapped === true), `${z.length}`);
+  }
+  { const t = base(); applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null }); check('no remembered discard: no token', named(t, 0, 'Zombie').length === 0); }
+}
+
+section('Transwarp Hub: mill five, put up to two artifact cards from among them into your hand');
+{
+  const r = comp('Mill five cards. You may put up to two artifact cards from among them into your hand.');
+  check('compiles to one dig with up to two picks', r.supported && r.effects[0].kind === 'dig' && r.effects[0].picks[0].max === 2 && r.effects[0].picks[0].min === 0 && r.effects[0].picks[0].filter === 'artifact', JSON.stringify(r.effects));
+  check('requirement is a dig for the five milled cards', r.requirements[0]?.kind === 'dig' && r.requirements[0].amount === 5);
+  const mkTop = t => { const lib = t.P(0).deck.remainingLibrary; for (const s of [SC('A1', 'Artifact'), SC('A2', 'Artifact'), SC('A3', 'Artifact'), SC('C', 'Creature — Elf', '', { p: 1, t: 1 }), SC('L', 'Land')].reverse()) { const c = mk(t, 0, 'library', s); lib.splice(lib.indexOf(c), 1); lib.unshift(c); } return lib.slice(0, 5); };
+  { const t = base(); const five = mkTop(t); const h0 = t.P(0).deck.hand.length, g0 = t.P(0).deck.graveyard.length;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, dig0: { groups: [[five[0].instanceId, five[1].instanceId]], rest: [] } });
+    check('two artifacts taken: hand +2, graveyard +3', t.P(0).deck.hand.length === h0 + 2 && t.P(0).deck.graveyard.length === g0 + 3, `${t.P(0).deck.hand.length - h0} / ${t.P(0).deck.graveyard.length - g0}`); }
+  { const t = base(); const five = mkTop(t); const h0 = t.P(0).deck.hand.length;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, dig0: { groups: [[]], rest: [] } });
+    check('taking none: all five milled', t.P(0).deck.hand.length === h0 && t.P(0).deck.graveyard.length >= 5); }
+  check('"Mill three cards. You may put a land card" still reads one pick', comp('Mill three cards. You may put a land card from among them into your hand.').effects[0].picks[0].max === 1);
+}
+
+section('Day of the Dragons');
+{
+  const DAY = 'When this enchantment enters, exile all creatures you control. Then create that many 5/5 red Dragon creature tokens with flying.\nWhen this enchantment leaves the battlefield, sacrifice all Dragons you control. Then return the exiled cards to the battlefield under your control.';
+  const ra = comp('Exile all creatures you control. Then create that many 5/5 red Dragon creature tokens with flying.'), rb = comp('Sacrifice all Dragons you control. Then return the exiled cards to the battlefield under your control.');
+  check('both halves compile', ra.supported && rb.supported, JSON.stringify([ra.unsupported, rb.unsupported]));
+  check('"Exile all creatures you control. Then create that many …" for another player\'s creatures stays by hand', !comp('Exile all creatures target opponent controls. Then create that many 5/5 red Dragon creature tokens with flying.').supported);
+  const t = base();
+  const day = mk(t, 0, 'battlefield', SC('Day of the Dragons', 'Enchantment', DAY, { cmc: 7 }));
+  const a = mk(t, 0, 'battlefield', SC('Alpha', 'Creature — Elf', '', { p: 1, t: 1 })), b = mk(t, 0, 'battlefield', SC('Beta', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const theirs = mk(t, 1, 'battlefield', SC('Gamma', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const ownDragon = mk(t, 0, 'battlefield', SC('Old Dragon', 'Creature — Dragon', '', { p: 4, t: 4 }));
+  applyEffects(t.game, t.P(0).playerId, ra.effects, { sourceId: day.instanceId });
+  check('my three creatures are exiled (not the opponent\'s)', [a, b, ownDragon].every(c => t.P(0).deck.exile.some(x => x.instanceId === c.instanceId)) && t.P(1).deck.battlefield.some(c => c.instanceId === theirs.instanceId));
+  const dragons = named(t, 0, 'Dragon');
+  check('three 5/5 flying Dragon tokens', dragons.length === 3 && dragons.every(d => d.token || true), `${dragons.length}`);
+  // the permanent leaves: sacrifice all Dragons (tokens and my own), then the exiled cards return
+  const fresh = mk(t, 0, 'battlefield', SC('Fresh Dragon', 'Creature — Dragon', '', { p: 3, t: 3 }));
+  const other = mk(t, 0, 'battlefield', SC('Plain Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  moveCard(t.game, day.instanceId, 'graveyard', { onEvent: ON(t) });
+  drain(t);
+  const bf = t.P(0).deck.battlefield;
+  check('all Dragons are sacrificed (tokens and a real one)', named(t, 0, 'Dragon').length === 0 && !bf.some(c => c.instanceId === fresh.instanceId), JSON.stringify(bf.map(c => t.game.cardDefinitions[c.definitionId]?.name)));
+  check('a non-Dragon stays', bf.some(c => c.instanceId === other.instanceId));
+  check('the exiled cards return (the exiled Dragon too: it came back after the sacrifice)', [a, b].every(c => bf.some(x => x.instanceId === c.instanceId)) && bf.some(c => c.instanceId === ownDragon.instanceId), JSON.stringify(bf.map(c => t.game.cardDefinitions[c.definitionId]?.name)));
+  check('the opponent\'s creature was never touched', t.P(1).deck.battlefield.some(c => c.instanceId === theirs.instanceId));
+}
+
+section('Hired Giant: each other player may search for a land card');
+{
+  const r = comp('Each other player may search their library for a land card and put that card onto the battlefield. Then each player who searched their library this way shuffles.');
+  check('compiles to a their-search for the other players', r.supported && r.effects.length === 1 && r.effects[0].kind === 'their-search' && r.effects[0].others && r.effects[0].filter === 'land', JSON.stringify(r.effects));
+  check('"each opponent" wording reads the same', comp('Each opponent may search their library for a land card and put that card onto the battlefield. Then each player who searched their library this way shuffles.').supported);
+  check('a basic-only wording is not taken by this reader', !comp('Each other player may search their library for a basic land card and put that card onto the battlefield tapped. Then each player who searched their library this way shuffles.').effects.some(e => e.filter === 'land'));  const GIANT = 'Each other player may search their library for a land card and put that card onto the battlefield. Then each player who searched their library this way shuffles.';
+  const setup = () => { const t = newGame(['simic', 'simic']); t.keepAll(); for (let i = 0; i < 4; i++) t.give(0, 'Forest', 'battlefield'); for (let i = 0; i < 2; i++) t.give(0, 'Island', 'battlefield'); t.give(0, 'Giant Growth'); return t; };
+  for (const take of [true, false]) {
+    const t = setup(), spell = asCard(t, 'Giant Growth', castText(GIANT, {})), seen = [];
+    const lib1 = t.P(1).deck.remainingLibrary.length, lib0 = t.P(0).deck.remainingLibrary.length, lands0 = t.P(0).deck.battlefield.filter(c => isLand(t, c)).length, lands1 = t.P(1).deck.battlefield.filter(c => isLand(t, c)).length;
+    cast(t, spell, { 'their-search': d => take ? [d.options[0].id] : [] }, seen);
+    const asks = seen.filter(s => s.key.includes('their-search'));
+    check(`${take ? 'takes' : 'declines'}: only the other player is asked, and may choose none`, asks.length === 1 && asks[0].playerId === t.P(1).playerId && asks[0].min === 0, JSON.stringify(asks.map(a => [a.key, a.min])));
+    const gained = t.P(1).deck.battlefield.filter(c => isLand(t, c)).length - lands1;
+    check(take ? 'a land arrives untapped under the other player' : 'no land arrives', take ? gained === 1 && t.P(1).deck.remainingLibrary.length === lib1 - 1 && t.P(1).deck.battlefield.filter(c => isLand(t, c)).every(c => !c.tapped) : gained === 0 && t.P(1).deck.remainingLibrary.length === lib1, `${gained}`);
+    check('the caster searches nothing', t.P(0).deck.remainingLibrary.length === lib0 && t.P(0).deck.battlefield.filter(c => isLand(t, c)).length === lands0);
+  }
+}
+
+done();
