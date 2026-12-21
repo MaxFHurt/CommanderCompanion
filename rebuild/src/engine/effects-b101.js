@@ -873,7 +873,7 @@ export function gatherB101(game, ctx, req, bindings, ask, key, title, base, util
       bindings[req.bind] = ask(key, () => ({ ...who, prompt: `Have ${req.sourceName} deal ${n} damage to you to stop the effect?`, options: [{ id: 'do', label: `Take ${n} damage` }, { id: 'no', label: 'Don\u2019t (it is destroyed)' }] }));
     } else {
       const rows = (q.deck.battlefield || []).filter(c => /\bCreature\b/.test(definitionFor(game, c)?.typeLine || ''));
-      bindings[req.bind] = !rows.length ? 'no' : ask(key, () => ({ ...who, prompt: 'Sacrifice a creature to stop the life loss?', options: [...rows.map(c => ({ id: c.instanceId, label: `Sacrifice ${definitionFor(game, c)?.name || 'a creature'}`, instanceId: c.instanceId, definitionId: c.definitionId })), { id: 'no', label: 'Don\u2019t sacrifice' }] }));
+      bindings[req.bind] = !rows.length ? 'no' : ask(key, () => ({ ...who, prompt: `Sacrifice a creature to stop ${req.what || 'the life loss'}?`, options: [...rows.map(c => ({ id: c.instanceId, label: `Sacrifice ${definitionFor(game, c)?.name || 'a creature'}`, instanceId: c.instanceId, definitionId: c.definitionId })), { id: 'no', label: 'Don\u2019t sacrifice' }] }));
     }
     return true;
   }
