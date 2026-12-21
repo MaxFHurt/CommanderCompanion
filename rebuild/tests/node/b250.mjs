@@ -118,4 +118,33 @@ section('Hired Giant: each other player may search for a land card');
   }
 }
 
+section('Mega Flare: for each opponent, up to one target creature takes damage equal to the greatest power among your creatures');
+{
+  const MEGA = 'Kicker {3}{R}{R}\nIf this spell was kicked, create a 6/6 red Dragon creature token with flying.\nFor each opponent, choose up to one target creature that player controls. Mega Flare deals damage equal to the greatest power among creatures you control to each of the chosen creatures.';
+  const r = comp('For each opponent, choose up to one target creature that player controls. Mega Flare deals damage equal to the greatest power among creatures you control to each of the chosen creatures.', 'Mega Flare');
+  check('compiles with a per-opponent requirement', r.supported && r.requirements[0]?.kind === 'per-opponent-up-to-one', JSON.stringify(r));
+  check('another card name is not the spell itself', !comp('For each opponent, choose up to one target creature that player controls. Mega Flare deals damage equal to the greatest power among creatures you control to each of the chosen creatures.', 'Other Spell').supported);
+  const dmg = c => Number(c.damageMarked || 0);
+  { const t = base(); const a = mk(t, 0, 'battlefield', SC('Small', 'Creature — Elf', '', { p: 1, t: 1 })), b = mk(t, 0, 'battlefield', SC('Big', 'Creature — Giant', '', { p: 4, t: 4 }));
+    const v = mk(t, 1, 'battlefield', SC('Victim', 'Creature — Bear', '', { p: 2, t: 9 })), w = mk(t, 1, 'battlefield', SC('Bystander', 'Creature — Bear', '', { p: 2, t: 9 }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, perOpponentB159C: { [t.P(1).playerId]: v.instanceId } });
+    check('the chosen creature takes 4 (the greatest power), the other does not', dmg(v) === 4 && dmg(w) === 0 && dmg(a) === 0 && dmg(b) === 0, `${dmg(v)} ${dmg(w)}`); }
+  { const t = base(); mk(t, 0, 'battlefield', SC('Big', 'Creature — Giant', '', { p: 4, t: 4 })); const v = mk(t, 1, 'battlefield', SC('Victim', 'Creature — Bear', '', { p: 2, t: 9 }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, perOpponentB159C: { [t.P(1).playerId]: null } });
+    check('choosing none: nothing is hurt', dmg(v) === 0); }
+  { const t = base(); mk(t, 0, 'battlefield', SC('Big', 'Creature — Giant', '', { p: 4, t: 4 })); const v = mk(t, 1, 'battlefield', SC('Shrouded', 'Creature — Bear', '', { p: 2, t: 9, keywords: ['Hexproof'] }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, perOpponentB159C: { [t.P(1).playerId]: v.instanceId } });
+    check('a hexproof creature is not hurt', dmg(v) === 0); }
+  { const t = base(); const v = mk(t, 1, 'battlefield', SC('Victim', 'Creature — Bear', '', { p: 2, t: 9 }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, perOpponentB159C: { [t.P(1).playerId]: v.instanceId } });
+    check('no creature of mine: 0 damage', dmg(v) === 0); }
+  for (const kicked of [true, false]) {
+    const t = newGame(['simic', 'simic']); t.keepAll(); for (let i = 0; i < 4; i++) t.give(0, 'Forest', 'battlefield'); for (let i = 0; i < 2; i++) t.give(0, 'Island', 'battlefield'); t.give(0, 'Giant Growth');
+    t.give(0, 'Llanowar Elves', 'battlefield'); t.give(1, 'Air Elemental', 'battlefield');
+    const spell = asCard(t, 'Giant Growth', castText(MEGA.replace('Mega Flare deals', 'Giant Growth deals'), { kicked })), air = t.bf(1, 'Air Elemental'), seen = [];
+    cast(t, spell, {}, seen);
+    check(kicked ? 'kicked: the 6/6 Dragon is made first, so the chosen creature takes 6' : 'unkicked: no Dragon, the Elves (power 1) deal 1', dmg(air) === (kicked ? 6 : 1) || (kicked && !t.P(1).deck.battlefield.includes(air)), `${dmg(air)} ${JSON.stringify(seen.map(x => x.key))}`);
+  }
+}
+
 done();

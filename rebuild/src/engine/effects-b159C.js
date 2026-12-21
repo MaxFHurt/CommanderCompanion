@@ -7,8 +7,15 @@
 //  - Necromancer's Stockpile / Transwarp Hub: small readers in effects-b110.js (discarded Zombie card) and effects-catalog.js ("up to two" cards
 //    from among the milled cards).
 import { CREATURE_TYPES } from '../data/creature-types.js';
+import { definitionFor, locateCardInGame } from './effects.js';
+import { effectivePower, cardHasKeyword } from './combat.js';
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
+const isSelf = (w, sourceName) => {
+  const x = String(w || '').toLowerCase(), n = String(sourceName || '').toLowerCase();
+  if (/^(?:this (?:spell|card)|selfname)$/.test(x)) return true;
+  return !!n && (x === n || x === n.split(',')[0].trim() || x === n.split(' // ')[0].trim());
+};
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 
 /** Whole-text reader: returns a compiled result or null. */
@@ -34,8 +41,42 @@ export function wholeB159C(text, compileFn, sourceName = 'This card') {
   // ---- Hired Giant ----
   if (/^each (?:other player|opponent) may search their library for a land card and put (?:that card|it) onto the battlefield\. then each player who searched their library this way shuffles\.?$/i.test(s))
     return done([{ kind: 'their-search', each: true, others: true, filter: 'land', tapped: false, optional: true, b159Cdecline: true }]);
+  // ---- Mega Flare: one chosen creature per opponent, each takes the greatest power among your creatures ----
+  if ((m = s.match(/^(.*?)\s*for each opponent, choose up to one target creature that player controls\. ([^.]+?) deals damage equal to the greatest power among creatures you control to each of the chosen creatures\.?$/i)) && isSelf(m[2], sourceName)) {
+    let lead = [];
+    if (m[1].trim()) {   // "If this spell was kicked, create a 6/6 red Dragon …" arrives as its own sentence ahead of the damage (castText keeps it only when kicked)
+      const r = compileFn(m[1].trim(), { sourceName });
+      if (!ok(r) || r.requirements.length || r.effects.some(e => e.kind !== 'create-token')) return null;
+      lead = r.effects;
+    }
+    return done([...lead, { kind: 'b159C-damage-greatest-power', bind: 'perOpponentB159C', sourceName }], [{ kind: 'per-opponent-up-to-one', bind: 'perOpponentB159C', filter: 'creature', label: 'Up to one creature for each opponent' }]);
+  }
   return null;
 }
 
-/** Apply hook for b159C-* effect kinds (none yet: everything above reuses existing kinds). */
-export function applyB159C() { return false; }
+/** Applies a b159C-* effect. Returns true if handled. */
+export function applyB159C(game, controllerId, effect, bindings, notes, run) {
+  const k = effect.kind;
+  if (typeof k !== 'string' || !k.startsWith('b159C-')) return false;
+  if (k === 'b159C-damage-greatest-power') {
+    // The amount is worked out once, as the spell resolves: the greatest power among creatures you control right now.
+    const me = (game.players || []).find(p => p.playerId === controllerId);
+    const mine = (me?.deck?.battlefield || []).filter(c => /\bCreature\b/.test(definitionFor(game, c)?.typeLine || ''));
+    const amount = Math.max(0, ...mine.map(c => Number(effectivePower(c, definitionFor(game, c), game) || 0)));
+    const raw = bindings[effect.bind], ids = (raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.values(raw) : [].concat(raw || [])).filter(id => id && id !== 'none');
+    let n = 0;
+    for (const id of ids) {
+      const h = locateCardInGame(game, id);
+      if (!h || h.zone !== 'battlefield') continue;
+      const d = definitionFor(game, h.card);
+      if (cardHasKeyword(h.card, d, 'hexproof', game) || cardHasKeyword(h.card, d, 'shroud', game)) { notes.push(`${d?.name || 'That creature'} can't be targeted.`); continue; }
+      if (amount <= 0) continue;
+      bindings.__b159Cvictim = id;
+      run([{ kind: 'damage', amount, bind: '__b159Cvictim', sourceName: effect.sourceName }]);
+      n++;
+    }
+    notes.push(n ? `${effect.sourceName || 'The spell'} deals ${amount} damage to ${n} chosen creature${n === 1 ? '' : 's'}.` : 'No chosen creature takes damage.');
+    return true;
+  }
+  return false;
+}
