@@ -218,7 +218,20 @@ function restoreControlWhileInner(game) {
 // b135A: temporary effects tagged { whileSource, whileController } ("can't attack or block for as long as you control this creature", Extraction Specialist, Possession Engine) end when that source leaves or changes controller.
 function pruneWhileSourceB135A(game) {
   const rows = (game?.players || []).flatMap(p => (p.deck?.battlefield || []).map(c => ({ c, owner: p.playerId })));
-  for (const { c } of rows) {
+  for (const { c, owner } of rows) {
+    // b178A: granted text ("gains '{T}: …' for as long as you control this creature", Quicksmith Rebel) ends with its source too
+    if ((c.temporaryGrants || []).some(g => g?.whileSource)) {
+      const gone = [];
+      c.temporaryGrants = c.temporaryGrants.filter(g => {
+        if (!g?.whileSource) return true;
+        const s = rows.find(x => x.c.instanceId === g.whileSource);
+        if (s && (!g.whileController || (s.c.controllerId || s.owner) === g.whileController)) return true;
+        gone.push(g.text); return false;
+      });
+      for (const t of gone) { const i = (c.grantedText || []).indexOf(t); if (i >= 0) c.grantedText.splice(i, 1); }
+      if (!c.temporaryGrants.length) delete c.temporaryGrants;
+      if (c.grantedText && !c.grantedText.length) delete c.grantedText;
+    }
     if (!(c.temporaryEffects || []).some(e => e?.whileSource)) continue;
     c.temporaryEffects = c.temporaryEffects.filter(e => {
       if (!e?.whileSource) return true;
