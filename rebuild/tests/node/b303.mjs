@@ -254,4 +254,119 @@ section('Vedalken Anatomist: a -1/-1 counter, then you may tap or untap that cre
     check(`choice ${v}, was ${tappedBefore ? 'tapped' : 'untapped'}: counter, ${want ? 'tapped' : 'untapped'}`, c.counters?.['-1/-1'] === 1 && !!c.tapped === want, `${JSON.stringify(c.counters)} ${c.tapped}`);
   }
 }
+// ---------------------------------------------------------------------------------------------
+section('Null Summoner: only when cast; the hand pick and the target are not asked otherwise');
+{
+  const TXT = 'When this creature enters, if you cast it, target opponent reveals their hand. You choose a nonland card from it. Exile that card.';
+  const r = comp('If you cast it, target opponent reveals their hand. You choose a nonland card from it. Exile that card.', 'Null Summoner');
+  check('compiles; every requirement is guarded by "if you cast it"', r.supported && r.requirements.length === 2 && r.requirements.every(q => q.onlyIf?.test === 'source-cast'), JSON.stringify(r.requirements));
+  for (const cast of [true, false]) {
+    const t = base(); const ns = mk(t, 0, 'battlefield', SC('Null Summoner', 'Creature \u2014 Human Warlock', TXT, { p: 2, t: 2 })); if (cast) ns.wasCast = true;
+    const land = mk(t, 1, 'hand', SC('Swamp', 'Basic Land \u2014 Swamp')), spell = mk(t, 1, 'hand', SC('Doom Blade', 'Instant')), spell2 = mk(t, 1, 'hand', SC('Other Spell', 'Instant'));
+    const asked = gather(t, r, { sourceId: ns.instanceId }, d => d.kind === 'choose-one' && d.options?.some(o => o.id === pid(t, 1)) ? pid(t, 1) : [spell.instanceId]);
+    if (cast) {
+      const pickAsk = asked.find(d => d.options?.some(o => o.id === spell.instanceId));
+      check('cast: the nonland cards are offered, the land is disabled', !!pickAsk && pickAsk.options.find(o => o.id === land.instanceId)?.disabled === true && pickAsk.options.find(o => o.id === spell.instanceId)?.disabled !== true, JSON.stringify(asked.map(a => a.options?.map(o => o.id))));
+    } else check('not cast: nothing is asked', asked.length === 0, String(asked.length));
+    apply(t, r, { sourceId: ns.instanceId, player0: pid(t, 1), handPick0: [spell.instanceId] });
+    check(cast ? 'cast: the chosen card is exiled' : 'not cast: nothing is exiled', cast ? where(t, spell.instanceId) === 'exile' && where(t, spell2.instanceId) === 'hand' : where(t, spell.instanceId) === 'hand', where(t, spell.instanceId));
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+section('Precognition: you may look at the top card of target opponent\'s library, then may put it on the bottom');
+{
+  const r = comp('You may look at the top card of target opponent\'s library. If you do, you may put that card on the bottom of that player\'s library.', 'Precognition');
+  check('compiles', r.supported && r.requirements.length === 2, JSON.stringify(r));
+  for (const [look, bottom, label] of [[true, true, 'look and bottom'], [true, false, 'look, leave'], [false, true, "don't look"]]) {
+    const t = base(); topLib(t, 1, [SC('Top Card', 'Instant'), SC('Second Card', 'Instant')]);
+    const l = lib(t, 1), topId = l[0].instanceId, secondId = l[1].instanceId, n = l.length;
+    const answer = d => /target opponent/i.test(d.prompt || '') ? pid(t, 1) : /^Look/i.test(d.prompt) ? look : bottom;
+    const asked = gather(t, r, {}, answer);
+    const bp = asked.find(d => /top card of .* library is/i.test(d.prompt || ''));
+    check(`${label}: ${look ? 'the card is shown to me (privately) in the second question' : 'no second question'}`, look ? !!bp && /Top Card/.test(bp.prompt) && bp.private === true : !bp && asked.length === 2, JSON.stringify(asked.map(a => a.prompt)));
+    // the question's answer is what the engine stores; run the effect with it
+    const b = {}; gather(t, r, b, answer);
+    apply(t, r, b);
+    const wantBottom = look && bottom;
+    check(`${label}: ${wantBottom ? 'moved to the bottom' : 'stays on top'}`, wantBottom ? l[0].instanceId === secondId && l[l.length - 1].instanceId === topId && l.length === n : l[0].instanceId === topId && l.length === n, `${l[0].instanceId === topId}`);
+  }
+  { const t = base(); const b = {}; const asked = gather(t, r, b, d => /target opponent/i.test(d.prompt || '') ? pid(t, 1) : true); const l = lib(t, 1); const top = l[0].instanceId; l.splice(0, l.length);
+    apply(t, r, { player0: pid(t, 1), lookB177B: null }); check('empty library / no look: nothing happens', l.length === 0 && asked.length >= 1); }
+}
+
+// ---------------------------------------------------------------------------------------------
+section('Murk Strider: put an opponent-owned exiled card into its owner\'s graveyard; if you do, bounce the target creature');
+{
+  const r = comp('You may put a card an opponent owns from exile into that player\'s graveyard. If you do, return target creature to its owner\'s hand.', 'Murk Strider');
+  check('compiles with a target and an exile pick', r.supported && r.requirements.length === 2, JSON.stringify(r));
+  const mkT = () => { const t = base(); const mine = mk(t, 0, 'exile', SC('My Exiled', 'Instant')), theirs = mk(t, 1, 'exile', SC('Their Exiled', 'Creature \u2014 Bear', '', { p: 2, t: 2 })), tgt = mk(t, 1, 'battlefield', CRE('Victim')); return { t, mine, theirs, tgt }; };
+  { const { t, mine, theirs, tgt } = mkT();
+    const asked = gather(t, r, { target0: tgt.instanceId }, d => theirs.instanceId);
+    const q = asked.find(d => /exile/i.test(d.title || '') && d.options?.length);
+    check('only the opponent-owned exiled card is offered, and "none" is allowed', !!q && q.options.length === 1 && q.options[0].id === theirs.instanceId && q.allowNone === true, JSON.stringify(q) + theirs.instanceId);
+    apply(t, r, { target0: tgt.instanceId, exilePickB177B: theirs.instanceId });
+    check('their card is in their graveyard and the target is back in hand', where(t, theirs.instanceId) === 'graveyard' && t.P(1).deck.graveyard.some(c => c.instanceId === theirs.instanceId) && where(t, tgt.instanceId) === 'hand' && where(t, mine.instanceId) === 'exile'); }
+  { const { t, theirs, tgt } = mkT(); apply(t, r, { target0: tgt.instanceId, exilePickB177B: null });
+    check('choosing none: nothing moves and the creature stays', where(t, theirs.instanceId) === 'exile' && where(t, tgt.instanceId) === 'battlefield'); }
+  { const { t, mine, tgt } = mkT(); apply(t, r, { target0: tgt.instanceId, exilePickB177B: mine.instanceId });
+    check('my own exiled card can not be picked (even by a forged answer)', where(t, mine.instanceId) === 'exile' && where(t, tgt.instanceId) === 'battlefield'); }
+}
+
+// ---------------------------------------------------------------------------------------------
+section('Bladecoil Serpent: one effect for each pair of {U}, {B}, {R} spent to cast it');
+{
+  const TXT = 'When this creature enters, for each {U}{U} spent to cast it, draw a card.\nWhen this creature enters, for each {B}{B} spent to cast it, each opponent discards a card.\nWhen this creature enters, for each {R}{R} spent to cast it, it gets +1/+0 and gains trample and haste until end of turn.';
+  check('the card reads', auto('Bladecoil Serpent', 'Artifact Creature \u2014 Serpent', TXT, { p: 0, t: 0, cost: '{X}{6}' }));
+  const mkT = (counts, oppHand = 0) => { const t = base(); for (let i = 0; i < oppHand; i++) mk(t, 1, 'hand', SC('H' + i, 'Instant')); const s = mk(t, 0, 'battlefield', SC('Bladecoil Serpent', 'Artifact Creature \u2014 Serpent', TXT, { p: 0, t: 1 })); s.colorCounts = counts; return { t, s }; };
+  const rD = comp('For each {U}{U} spent to cast it, draw a card.', 'Bladecoil Serpent'), rB = comp('For each {B}{B} spent to cast it, each opponent discards a card.', 'Bladecoil Serpent'), rR = comp('For each {R}{R} spent to cast it, it gets +1/+0 and gains trample and haste until end of turn.', 'Bladecoil Serpent');
+  { const { t, s } = mkT({ U: 5, B: 3, R: 4 }); const h0 = hand(t).length; apply(t, rD, { sourceId: s.instanceId });
+    check('5 blue mana: two pairs, draw two', hand(t).length === h0 + 2, `${hand(t).length - h0}`); }
+  { const { t, s } = mkT({ U: 1 }); const h0 = hand(t).length; apply(t, rD, { sourceId: s.instanceId }); check('1 blue mana: no pair, no draw', hand(t).length === h0); }
+  { const { t, s } = mkT({ B: 5 }, 4); const h1 = hand(t, 1).length;
+    const b = { sourceId: s.instanceId }; const asked = gather(t, rB, b, d => d.options.slice(0, d.amount ?? 2).map(o => o.id), 0, s);
+    apply(t, rB, b);
+    check('5 black mana: two pairs, the opponent discards two', hand(t, 1).length === h1 - 2, `${h1} -> ${hand(t, 1).length}; asked ${JSON.stringify(asked.map(a => [a.kind, a.amount, a.min, a.max]))}`); }
+  { const { t, s } = mkT({ B: 1 }, 2); const h1 = hand(t, 1).length;
+    const b = { sourceId: s.instanceId }; gather(t, rB, b, d => []); apply(t, rB, b); check('1 black mana: nothing discarded', hand(t, 1).length === h1, `${h1} -> ${hand(t, 1).length}`); }
+  { const { t, s } = mkT({ R: 4 }); apply(t, rR, { sourceId: s.instanceId });
+    check('4 red mana: +2/+0, trample and haste', pw(t, s) === 2 && kw(t, s, 'trample') && kw(t, s, 'haste'), `${pw(t, s)}`); }
+  { const { t, s } = mkT({ R: 1, U: 6 }); apply(t, rR, { sourceId: s.instanceId }); check('1 red mana: nothing', pw(t, s) === 0 && !kw(t, s, 'trample')); }
+}
+// ---------------------------------------------------------------------------------------------
+section('Venser, Visionary Traveler (static): creatures that were not cast from your hand enter with two additional +1/+1 counters');
+{
+  const VT = 'Each nontoken creature you control that wasn\'t cast from your hand enters with two additional +1/+1 counters on it.\n+1: Exile up to one other target permanent you control. At the beginning of the next end step, return that card to the battlefield under its owner\'s control.\n\u22122: For each opponent, return up to one target nonland permanent that player controls to its owner\'s hand.';
+  const t = base(); mk(t, 0, 'battlefield', SC('Venser, Visionary Traveler', 'Legendary Planeswalker \u2014 Venser', VT));
+  const a = mk(t, 0, 'graveyard', CRE('Reanimated')), b = mk(t, 0, 'hand', CRE('Cast')), c = mk(t, 0, 'hand', CRE('Dropped')), o = mk(t, 1, 'graveyard', CRE('Theirs')), l = mk(t, 0, 'graveyard', SC('A Land', 'Land'));
+  moveCard(t.game, a.instanceId, 'battlefield', { controllerId: pid(t, 0) });
+  b.wasCast = true; b.castFromZone = 'hand'; moveCard(t.game, b.instanceId, 'battlefield', { controllerId: pid(t, 0) });
+  moveCard(t.game, c.instanceId, 'battlefield', { controllerId: pid(t, 0) });
+  moveCard(t.game, o.instanceId, 'battlefield', { controllerId: pid(t, 1) });
+  moveCard(t.game, l.instanceId, 'battlefield', { controllerId: pid(t, 0) });
+  check('put onto the battlefield from the graveyard: two counters', a.counters?.['+1/+1'] === 2, JSON.stringify(a.counters));
+  check('cast from hand: none', !b.counters?.['+1/+1'], JSON.stringify(b.counters));
+  check('put onto the battlefield from hand without casting: two counters', c.counters?.['+1/+1'] === 2, JSON.stringify(c.counters));
+  check('an opponent\'s creature gets none', !o.counters?.['+1/+1'], JSON.stringify(o.counters));
+  check('a land gets none', !l.counters?.['+1/+1']);
+  const tok = apply(t, comp('Create a 1/1 white Soldier creature token.')); const sol = bf(t).find(x => x.token && definitionFor(t.game, x)?.name === 'Soldier');
+  check('a token gets none', !!sol && !sol.counters?.['+1/+1'], JSON.stringify(sol?.counters));
+}
+// ---------------------------------------------------------------------------------------------
+section('Iridescent Drake: an Aura card from any graveyard, under my control, attached to the Drake');
+{
+  const TXT = 'Flying\nWhen this creature enters, put target Aura card from a graveyard onto the battlefield under your control attached to this creature.';
+  check('the card reads', auto('Iridescent Drake', 'Creature \u2014 Drake', TXT, { p: 2, t: 2, cost: '{3}{U}' }));
+  const r = comp('Put target Aura card from a graveyard onto the battlefield under your control attached to this creature.', 'Iridescent Drake');
+  const t = base(); const dr = mk(t, 0, 'battlefield', SC('Iridescent Drake', 'Creature \u2014 Drake', TXT, { p: 2, t: 2 }));
+  const pac = mk(t, 1, 'graveyard', SC('Pacifism', 'Enchantment \u2014 Aura', 'Enchant creature\nEnchanted creature can\'t attack or block.')), land = mk(t, 0, 'graveyard', SC('Dream Land', 'Enchantment \u2014 Aura', 'Enchant land\nEnchanted land has "{T}: Add {G}."')), nonaura = mk(t, 0, 'graveyard', SC('Plain Enchantment', 'Enchantment', 'You gain 1 life.'));
+  const b = { sourceId: dr.instanceId };
+  const asked = gather(t, r, b, d => d.options[0].id);
+  check('only the creature Aura is offered (from the opponent\'s graveyard)', asked.length === 1 && asked[0].options.length === 1 && asked[0].options[0].id === pac.instanceId, JSON.stringify(asked.map(a => a.options?.map(o => o.id))));
+  apply(t, r, b);
+  check('Pacifism is on my battlefield, controlled by me, attached to the Drake', where(t, pac.instanceId) === 'battlefield' && t.P(0).deck.battlefield.some(c => c.instanceId === pac.instanceId) && pac.attachedTo === dr.instanceId && pac.controllerId === pid(t, 0), `${where(t, pac.instanceId)} ${pac.attachedTo} ${pac.controllerId}`);
+  const t2 = base(); const dr2 = mk(t2, 0, 'battlefield', SC('Iridescent Drake', 'Creature \u2014 Drake', TXT, { p: 2, t: 2 })); mk(t2, 0, 'graveyard', SC('Dream Land', 'Enchantment \u2014 Aura', 'Enchant land\nEnchanted land has "{T}: Add {G}."'));
+  const b2 = { sourceId: dr2.instanceId }; const a2 = gather(t2, r, b2, d => d.options[0].id); apply(t2, r, b2);
+  check('no Aura that can enchant a creature: nothing is asked or moved', a2.length === 0 && bf(t2).length === 1, String(a2.length));
+}
 done();

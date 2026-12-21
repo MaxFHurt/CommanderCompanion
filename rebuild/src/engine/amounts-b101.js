@@ -379,6 +379,10 @@ export function evalAmountB101(game, controllerId, expr, bindings, H) {
     case 'b101-life-high': return Math.max(0, ...alive.filter(p => !expr.opponents || p.playerId !== controllerId).map(p => Number(p.life || 0)));
     case 'b101-commander-mv': return Math.max(0, ...((alive.find(p => p.playerId === controllerId)?.commanders || []).map(c => { const d = H.definitionFor(game, { definitionId: c.cardId || c.definitionId }); return Number(d?.manaValue ?? d?.cmc ?? 0); })));
     case 'b101-turn-start-lands': { const p = expr.mine ? alive.find(q => q.playerId === controllerId) : alive.find(q => q.playerId === (bindings[expr.playerBind] || bindings.eventPlayer)); return Math.max(0, Number(p?.turnStartUntappedLands || 0)); }
+    case 'b177B-pairs': {   // b177B: Bladecoil Serpent "for each {U}{U} spent to cast it": the pairs of that colour in the mana spent (recorded on the card as it resolved)
+      const hit = H.locateCardInGame(game, bindings.sourceId);
+      return Math.floor(Number((hit?.card?.colorCounts || {})[expr.color] || 0) / 2);
+    }
     case 'b101-discarded': {
       // The card an activation cost discarded (ops.js), else the one(s) the effect discarded: its mana value, or how many card types it has.
       if (expr.what === 'mv' && bindings.costManaValue !== undefined) return Math.max(0, Number(bindings.costManaValue) || 0);

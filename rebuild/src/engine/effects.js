@@ -153,7 +153,7 @@ import { wholeB175A, applyB175A } from './effects-b175A.js';   // b175A
 import { wholeB175B, applyB175B } from './effects-b175B.js';   // b175B
 import { wholeB176A, applyB176A } from './effects-b176A.js';   // b176A
 import { wholeB176B, applyB176B, parseConditionB176B, conditionHoldsB176B } from './effects-b176B.js';   // b176B
-import { wholeB177B, applyB177B } from './effects-b177B.js';   // b177B
+import { wholeB177B, applyB177B, entryBonusB177B } from './effects-b177B.js';   // b177B
 import { wholeB168B, conditionHoldsB168B, amountB168B } from './effects-b168B.js';   // b168B
 import { wholeB169A, conditionHoldsB169A, applyB169A } from './effects-b169A.js';   // b169A
 import { wholeB169B, amountB169B } from './effects-b169B.js';   // b169B
@@ -418,6 +418,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
     card.enteredFrom = from;
     card.controlSinceTurn = game.turnNumber;
     card.tapped = !!tapped;
+    entryBonusB177B(game, card, definition);   // b177B: Venser, Visionary Traveler "enters with two additional +1/+1 counters"
   }
   else {
     card.controllerId = owner.playerId;

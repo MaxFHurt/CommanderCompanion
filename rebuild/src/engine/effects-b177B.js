@@ -132,6 +132,48 @@ export function wholeB177B(text, compileFn, sourceName = 'This card') {
   if ((m = s.match(/^(?:you may )?collect evidence (\d+)$/i)))
     return done([{ kind: 'b157B-collect-evidence', bind: 'evidenceB157B' }], [{ kind: 'b157B-evidence-choice', bind: 'evidenceB157B', amount: Number(m[1]) }]);
 
+  // ---- Null Summoner: "if you cast it" guards the target, the hand pick and the exile ----
+  if (/^if you cast it, target opponent reveals their hand\. you choose a nonland card from it\. exile that card$/i.test(s)) {
+    const r = c('Target opponent reveals their hand. You choose a nonland card from it. Exile that card.');
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'hand-pick-move' || r.effects[0].to !== 'exile' || r.effects[0].untilLeaves || r.requirements.length !== 2 || r.requirements[0].kind !== 'player' || r.requirements[1].kind !== 'hand-pick') return null;
+    return done([{ kind: 'condition', test: 'source-cast', skip: 1 }, r.effects[0]], r.requirements.map(q => ({ ...q, onlyIf: { test: 'source-cast' } })));
+  }
+
+  // ---- Precognition: look (a yes/no), then put it on the bottom (a yes/no) ----
+  if (/^you may look at the top card of target opponent's library\. if you do, you may put that card on the bottom of that player's library$/i.test(s)) {
+    const r = c('Target opponent reveals their hand.');
+    const q = r?.requirements?.[0];
+    if (!ok(r) || !q || q.kind !== 'player' || q.scope !== 'opponent') return null;
+    return done([{ kind: 'b177B-look-bottom', bind: 'lookB177B', playerBind: q.bind }], [q, { kind: 'b177B-look-ask', bind: 'lookB177B', playerBind: q.bind }]);
+  }
+
+  // ---- Murk Strider: the exiled card is picked as it resolves; the creature is a target either way ----
+  if (/^you may put a card an opponent owns from exile into that player's graveyard\. if you do, return target creature to its owner's hand$/i.test(s)) {
+    const r = c("Return target creature to its owner's hand.");
+    if (!ok(r) || r.effects.length !== 1 || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return done([{ kind: 'b177B-exile-to-graveyard-then', bind: 'exilePickB177B', then: r.effects }], [...r.requirements, { kind: 'b177B-exile-pick', bind: 'exilePickB177B' }]);
+  }
+
+  // ---- Bladecoil Serpent: "for each {C}{C} spent to cast it, <effect>" (the pairs recorded on the card as it resolved) ----
+  if ((m = s.match(/^for each \{([WUBRG])\}\{\1\} spent to cast (?:it|this creature), (draw a card|each opponent discards a card|it gets \+1\/\+0 and gains trample and haste until end of turn)$/i))) {
+    const col = m[1].toUpperCase(), pairs = { kind: 'b177B-pairs', color: col }, body = m[2].toLowerCase();
+    if (body === 'draw a card' && col === 'U') return done([{ kind: 'draw', scope: 'you', amount: pairs }]);
+    if (body.startsWith('each opponent') && col === 'B') {
+      const r = c('Each opponent discards a card.');
+      if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'discard' || r.requirements.length !== 1 || r.requirements[0].kind !== 'discard-cards') return null;
+      return done([{ kind: 'set-x', amount: pairs }, { ...r.effects[0], amount: 'X' }], [{ ...r.requirements[0], amount: 'X', xExpr: pairs }]);
+    }
+    if (body.startsWith('it gets') && col === 'R') {
+      const r = c('This creature gets +1/+0 and gains trample and haste until end of turn.');
+      if (!ok(r) || r.effects.length !== 3 || r.effects[0].kind !== 'pump' || r.effects[0].bind !== 'sourceId' || r.requirements.length) return null;
+      return done([{ kind: 'b177B-scaled-pump', pairs, pump: r.effects[0], rest: r.effects.slice(1) }]);
+    }
+  }
+
+  // ---- Iridescent Drake: an Aura card from any graveyard (only Auras that can enchant this creature are offered), picked as the ability resolves ----
+  if ((m = s.match(/^put target aura card from a graveyard onto the battlefield under your control attached to (.+)$/i)) && isSelf(m[1], sourceName))
+    return done([{ kind: 'b177B-gy-aura', bind: 'gyAuraB177B' }], [{ kind: 'b177B-gy-aura-pick', bind: 'gyAuraB177B' }]);
+
   // ---- Vedalken Anatomist ----
   if ((m = s.match(/^(put a -1\/-1 counter on target creature)\. you may tap or untap that creature$/i))) {
     const r = c(`${cap(m[1])}.`);
@@ -215,5 +257,85 @@ export function applyB177B(game, controllerId, effect, bindings, notes, emit, ru
     run([{ kind: v === 1 ? 'tap' : 'untap', bind: effect.bind }]);
     return true;
   }
+  if (k === 'b177B-gy-aura') {
+    const id = bindings[effect.bind], host = bindings.sourceId, h = id && locateCardInGame(game, id), hostHit = host && onField(host);
+    if (!h || h.zone !== 'graveyard' || !hostHit) { notes.push('No Aura was put onto the battlefield.'); return true; }
+    const nm = nameOf(h.card);
+    moveCard(game, id, 'battlefield', { controllerId, onEvent: emit });
+    bindings.__b177Baura = id; bindings.__b177Bhost = host;
+    run([{ kind: 'attach', equipmentBind: '__b177Baura', creatureBind: '__b177Bhost' }]);
+    notes.push(`${nm} is put onto the battlefield under ${me?.displayName || 'your'} control attached to ${nameOf(hostHit.card)}.`);
+    return true;
+  }
+  if (k === 'b177B-look-bottom') {
+    const pick = bindings[effect.bind], q = (game.players || []).find(x => x.playerId === bindings[effect.playerBind]);
+    const libr = q?.deck?.remainingLibrary || [];
+    if (!pick?.id || !libr.length || libr[0].instanceId !== pick.id) { notes.push('The top card stays where it is.'); return true; }
+    libr.push(libr.shift());
+    notes.push(`${me?.displayName || 'The player'} puts the top card of ${q.displayName}'s library on the bottom.`);
+    return true;
+  }
+  if (k === 'b177B-exile-to-graveyard-then') {
+    const id = bindings[effect.bind];
+    const h = id && locateCardInGame(game, id);
+    if (!h || h.zone !== 'exile' || h.player?.playerId === controllerId) { notes.push('No card was put from exile into a graveyard.'); return true; }
+    moveCard(game, id, 'graveyard', { onEvent: emit });
+    notes.push(`${nameOf(h.card)} is put from exile into ${h.player.displayName}'s graveyard.`);
+    run(effect.then);
+    return true;
+  }
+  if (k === 'b177B-scaled-pump') {
+    const hit = bindings.sourceId && locateCardInGame(game, bindings.sourceId);
+    const n = Math.floor(Number((hit?.card?.colorCounts || {})[effect.pairs.color] || 0) / 2);
+    if (!hit || hit.zone !== 'battlefield' || n < 1) { notes.push('No {' + effect.pairs.color + '}{' + effect.pairs.color + '} was spent: nothing happens.'); return true; }
+    run([{ ...effect.pump, power: `+${n}` }, ...effect.rest]);
+    notes.push(`It gets +${n}/+0 and gains trample and haste until end of turn.`);
+    return true;
+  }
   return false;
+}
+
+/** Requirement gathering (hooked from effects-catalog.js): returns true when the requirement is ours. */
+export function gatherB177B(game, ctx, req, bindings, ask, key, title, base, util) {
+  if (!/^b177B-/.test(req.kind)) return false;
+  const me = ctx?.player;
+  if (req.kind === 'b177B-look-ask') {   // Precognition
+    const q = (game.players || []).find(x => x.playerId === bindings[req.playerBind]);
+    const top = q && (q.deck?.remainingLibrary || [])[0];
+    if (!top) { bindings[req.bind] = null; return true; }
+    const whose = q.playerId === me?.playerId ? 'your' : `${q.displayName}'s`;
+    const look = ask(`${key}:look`, () => ({ ...base, cancellable: false, kind: 'confirm', title: `${ctx.sourceName} \u2014 ${whose} library`, prompt: `Look at the top card of ${whose} library?`, yesLabel: 'Look', noLabel: "Don't look" }));
+    if (!look) { bindings[req.bind] = null; return true; }
+    const d = util.defOf(game, top);
+    const bottom = ask(key, () => ({ ...base, cancellable: false, kind: 'confirm', private: true, title: `${ctx.sourceName} \u2014 ${whose} library`, prompt: `The top card of ${whose} library is ${d?.name || 'a card'}. Put it on the bottom of the library?`, yesLabel: 'Put it on the bottom', noLabel: 'Leave it on top' }));
+    bindings[req.bind] = bottom ? { id: top.instanceId } : null;
+    return true;
+  }
+  if (req.kind === 'b177B-gy-aura-pick') {   // Iridescent Drake: any graveyard; only Auras that enchant any creature (the game checks no other "Enchant …" limit here)
+    const rows = [];
+    for (const q of game.players || []) for (const c of q.deck?.graveyard || []) { const d = util.defOf(game, c); if (/\bAura\b/.test(String(d?.typeLine || '')) && /^Enchant creature(?: you control)?\s*(?:\(|$)/im.test(String(d?.oracleText || ''))) rows.push(util.cardOption(game, c, q, `${q.displayName}'s graveyard`)); }
+    if (!rows.length) { bindings[req.bind] = null; return true; }
+    bindings[req.bind] = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title: `${ctx.sourceName} \u2014 Aura card from a graveyard`, prompt: `Choose an Aura card from a graveyard to put onto the battlefield attached to ${ctx.sourceName}.`, options: rows })) || null;
+    return true;
+  }
+  if (req.kind === 'b177B-exile-pick') {   // Murk Strider: a card an opponent owns, in exile
+    const rows = [];
+    for (const q of game.players || []) if (!q.eliminated && q.playerId !== me?.playerId) for (const c of q.deck?.exile || []) rows.push(util.cardOption(game, c, q, `${q.displayName}'s exile`));
+    if (!rows.length) { bindings[req.bind] = null; return true; }
+    const id = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title: `${ctx.sourceName} \u2014 put a card from exile into its owner's graveyard?`, prompt: "Choose a card an opponent owns in exile to put into that player's graveyard (or none).", options: rows, allowNone: true, noneLabel: 'None' }));
+    bindings[req.bind] = id || null;
+    return true;
+  }
+  return false;
+}
+
+/** moveCard hook: "Each nontoken creature you control that wasn't cast from your hand enters with two additional +1/+1 counters on it." (Venser, Visionary Traveler) */
+const ENTRY_TWO_B177B = /(?:^|\n)Each nontoken creature you control that wasn't cast from your hand enters with two additional \+1\/\+1 counters on it\.?/i;
+export function entryBonusB177B(game, card, definition) {
+  if (!card || card.token || !/\bCreature\b/.test(String(definition?.typeLine || '').split('\u2014')[0])) return;
+  if (card.wasCast && (card.castFromZone || 'hand') === 'hand') return;
+  const me = (game.players || []).find(p => p.playerId === card.controllerId);
+  const n = (me?.deck?.battlefield || []).filter(c => c.instanceId !== card.instanceId && ENTRY_TWO_B177B.test(String(game.cardDefinitions?.[c.definitionId]?.oracleText || ''))).length;
+  if (!n) return;
+  card.counters = { ...(card.counters || {}), '+1/+1': Number(card.counters?.['+1/+1'] || 0) + 2 * n };
 }
