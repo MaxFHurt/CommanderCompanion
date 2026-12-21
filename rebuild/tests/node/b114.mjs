@@ -254,7 +254,7 @@ check('Hostage Taker ("mana of any type can be spent") reads since idea anymanac
 check('exiling the top cards of an opponent\'s library with no permission after it stays by hand (Maralen)', !comp("Exile the top two cards of target opponent's library.").supported);
 check('…with "you may cast that card" after it, it reads', comp("Exile the top card of that player's library. You may cast that card this turn.").supported);
 check('"you may play it if you control a Kavu" (checked when playing) stays by hand', !comp('Exile the top card of your library. For as long as that card remains exiled, you may play it if you control a Kavu.').supported);
-check('two targets in one exile sentence read as one stays by hand (The Spot)', !comp('Exile up to one target nonland permanent and up to one target nonland permanent card from a graveyard.').supported);
+{ const sp = comp('Exile up to one target nonland permanent and up to one target nonland permanent card from a graveyard.'); check('two targets in one exile sentence: read as TWO optional targets, never one (The Spot; batch 50 b160B)', sp.supported && sp.requirements.length === 2 && sp.requirements.every(q => q.optional)); }   // b160B: was "stays by hand"; now read exactly
 { // cards read with the older "permit-recent" before batch 2 still get their permission (Knacksaw Clique, Loot)
   const t = base(); top(t, 1, [SC('Ponder', 'Sorcery')]);
   const r = comp('Target opponent exiles the top card of their library. Until end of turn, you may play that card.', 'Knacksaw Clique');
