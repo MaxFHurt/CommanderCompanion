@@ -40,6 +40,7 @@ import { DUNGEONS } from '../data/dungeons.js';
 import { stripAltPay, altPayChoose } from './alt-costs.js';
 import { oppGraveAtLeastB138A } from '../engine/effects-b138A.js';   // b138A
 import { graveyardColorsB159A } from '../engine/effects-b159A.js';   // b159A
+import { controlsB159B } from '../engine/effects-b159B.js';   // b159B
 
 /** Source qualities targeting checks need (protection, hexproof from a color). */
 const sourceOf = def => ({ colors: def?.colors || [], typeLine: def?.typeLine || '', name: def?.name || '' });
@@ -830,6 +831,7 @@ export function queueSpecialTrigger(game, player, card, def, t, stackId = null) 
     id: newId('trigger'), controllerId: player.playerId, sourceId: card?.instanceId || null, sourceDefinitionId: card?.definitionId || null,
     sourceName: def?.name || t.label, abilityId: `special-${t.special}`, abilityText: t.text, effectText: t.text, special: t.special, amount: t.amount ?? null,
     spellStackId: stackId, manaValue: Number(def?.manaValue ?? def?.cmc ?? 0), stormCount: t.special === 'storm' ? (t.stormCount ?? (t.gravestorm ? (game.gravestormB157C?.turn === game.turnNumber ? game.gravestormB157C.n : 0) /* b157C */ : Math.max(0, Number(game.spellsCastThisTurn || 1) - 1))) : null,   // b157A: a fixed count (Flamehold Grappler)
+    copyIfB159B: t.copyIfB159B || null,   // b159B: Mentor's Guidance
     modal: null, compiled: { supported: true, effects: [], requirements: [], unsupported: [] }, event: null, createdAt: new Date().toISOString()
   });
 }
@@ -1906,7 +1908,7 @@ function stackSpecial(game, player, trigger, spec) {
   if (top) Object.assign(top, {
     name, label: `${name} — ${SPECIAL_LABEL[spec.special]}`, text: trigger.abilityText || SPECIAL_LABEL[spec.special],
     special: spec.special, amount: spec.amount ?? trigger.amount ?? null, spellStackId: trigger.spellStackId || null,
-    manaValue: trigger.manaValue ?? null, stormCount: trigger.stormCount ?? null, madnessCost: trigger.madnessCost ?? null, event: trigger.event ? structuredClone(trigger.event) : null, resolveReqs: []
+    manaValue: trigger.manaValue ?? null, stormCount: trigger.stormCount ?? null, copyIfB159B: trigger.copyIfB159B ?? null, madnessCost: trigger.madnessCost ?? null, event: trigger.event ? structuredClone(trigger.event) : null, resolveReqs: []
   });
 }
 
@@ -1961,7 +1963,7 @@ function runSpecial(game, top, player, ask) {
     };
   } else if (special === 'storm') {
     const original = (game.stack || []).find(x => x.id === top.spellStackId);
-    const count = Number(top.stormCount || 0);
+    const count = top.copyIfB159B && !controlsB159B(game, player, top.copyIfB159B) ? 0 : Number(top.stormCount || 0);   // b159B: "copy it if you control …" is checked as the trigger resolves
     const copies = [];
     if (original) {
       for (let i = 0; i < count; i++) {

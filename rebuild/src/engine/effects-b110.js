@@ -354,14 +354,14 @@ function compileManySearch(clauses, i, sourceName, clean) {
   spec.label = `${spec.basic ? 'basic ' : ''}${kinds.join(' or ')}${kinds.length ? ' ' : ''}card`;
   return { part: { effects: [{ kind: 'b110-search-many', bind, spec }], requirements: [{ kind: 'b110-search-many', bind, spec }], unsupported: [] }, consumed: used };
 }
-function manySearchFits(spec, d) {
+export function manySearchFits(spec, d) {   // b159B: exported for Weird Harvest (each player searches)
   const t = String(d?.typeLine || '');
   if (spec.basic && !/\bBasic\b/.test(t)) return false;
   if (spec.notNamed && String(d?.name || '').toLowerCase() === spec.notNamed.toLowerCase()) return false;
   const any = [...spec.types.map(x => new RegExp(`\\b${x}\\b`, 'i').test(t)), ...spec.subs.map(x => new RegExp(`\\b${x}\\b`).test(t))];
   return !any.length || any.some(Boolean);
 }
-function manySearchMax(game, controllerId, spec, bindings) {
+export function manySearchMax(game, controllerId, spec, bindings) {   // b159B
   if (spec.max && spec.max.kind === 'b110-more-lands') {
     const lands = p => (p.deck.battlefield || []).filter(c => /\bLand\b/.test(definitionFor(game, c)?.typeLine || '')).length;
     const me = playerById(game, controllerId), mine = me ? lands(me) : 0;
