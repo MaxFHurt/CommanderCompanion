@@ -14,6 +14,7 @@ import { syncAttachments } from './attachments.js';
 import { stateBasedActions } from './sba.js';
 import { stateTriggersB121C } from '../engine/effects-b121C.js';   // b121C
 import { stateTriggersB125C } from '../engine/effects-b125C.js';   // b125C
+import { landsDontUntapB174A } from '../engine/effects-b174A.js';   // b174A
 
 const MAIN = ['precombat-main', 'postcombat-main'];
 const COMBAT_QUEUE = () => [
@@ -150,6 +151,7 @@ function untapStep(game) {
   for (const c of p.deck.battlefield) {
     if (!c.tapped) continue;
     if (/doesn['’]t untap during your untap step/i.test(defOf(game, c)?.oracleText || '')) continue;
+    if (landsDontUntapB174A(game, c, defOf(game, c))) continue;   // b174A: Rising Waters, Hokori, Choke, Back to Basics, Curse of Marit Lage
     if ((c.temporaryEffects || []).some(e => e?.kind === 'combat-restriction' && e?.restriction === 'no-untap')) continue;
     // b148A: Cocoon: "Enchanted creature doesn't untap during your untap step if this Aura has a pupa counter on it."
     if (c.attachments?.length && game.players.some(q => (q.deck.battlefield || []).some(a => a.attachedTo === c.instanceId && (() => { const m = /Enchanted creature doesn['’]t untap during your untap step if this Aura has an? ([a-z]+) counter on it/i.exec(defOf(game, a)?.oracleText || ''); return !!m && Number(a.counters?.[m[1].toLowerCase()] || 0) > 0; })()))) continue;

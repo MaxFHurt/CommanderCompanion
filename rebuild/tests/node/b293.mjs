@@ -204,4 +204,47 @@ section('Deem Inferior: the OWNER puts it second from the top or on the bottom')
     check('cost: {1} less for each card drawn this turn (2), not for permanents', delta === -2, JSON.stringify(d)); }
 }
 
+
+import { landsDontUntapB174A } from '../../src/engine/effects-b174A.js';
+section('Rising Waters / Hokori: lands stay tapped through the untap step; that player untaps one land in their upkeep');
+{
+  const txt = 'That player untaps a land they control.';
+  const r = rt(null, txt, 'Rising Waters');
+  check('reads, asked of the event player', r.effects[0].kind === 'b174A-untap-land' && r.requirements[0].kind === 'b174A-pick-land' && r.requirements[0].playerBind === 'eventPlayer');
+  const RW = 'Lands don\'t untap during their controllers\' untap steps.\nAt the beginning of each player\'s upkeep, that player untaps a land they control.';
+  const t = setup();
+  const rw = mk(t, 0, 'battlefield', SC('Rising Waters', 'Enchantment', RW));
+  const lands = [0, 1, 2].map(() => t.give(1, 'Forest', 'battlefield')); for (const l of lands) l.tapped = true;
+  const rock = mk(t, 1, 'battlefield', SC('Rock', 'Artifact')); rock.tapped = true;   // not a land: it untaps normally
+  const mine = bf(t, 0).filter(c => /Forest/.test(t.game.cardDefinitions[c.definitionId]?.name || '')); for (const l of mine) l.tapped = true;
+  t.end(0);
+  settle(t);
+  check('it is their turn', t.game.players.findIndex(p => p.playerId === t.game.activePlayerId) === 1);
+  check('their tapped artifact untapped in the untap step', !rock.tapped);
+  const untapped = lands.filter(l => !l.tapped).length;
+  check('of their 3 tapped lands exactly one untapped (the upkeep trigger), the rest stayed tapped', untapped === 1, `untapped ${untapped}`);
+  check('my own lands stayed tapped too (not their untap step)', mine.every(l => l.tapped));
+  // the static, by itself
+  const def = c => t.game.cardDefinitions[c.definitionId];
+  check('Rising Waters holds a land and not an artifact', landsDontUntapB174A(t.game, lands[0], def(lands[0])) && !landsDontUntapB174A(t.game, rock, def(rock)));
+  const t2 = base(); const isl = mk(t2, 0, 'battlefield', SC('Isle', 'Basic Land — Island')), mtn = mk(t2, 0, 'battlefield', SC('Peak', 'Basic Land — Mountain')), nb = mk(t2, 0, 'battlefield', SC('Strip', 'Land'));
+  const d2 = c => t2.game.cardDefinitions[c.definitionId];
+  mk(t2, 1, 'battlefield', SC('Choke', 'Enchantment', "Islands don't untap during their controllers' untap steps."));
+  check('Choke: only Islands', landsDontUntapB174A(t2.game, isl, d2(isl)) && !landsDontUntapB174A(t2.game, mtn, d2(mtn)) && !landsDontUntapB174A(t2.game, nb, d2(nb)));
+  const t3 = base(); const isl3 = mk(t3, 0, 'battlefield', SC('Isle', 'Basic Land — Island')), nb3 = mk(t3, 0, 'battlefield', SC('Strip', 'Land'));
+  mk(t3, 1, 'battlefield', SC('Back to Basics', 'Enchantment', "Nonbasic lands don't untap during their controllers' untap steps."));
+  check('Back to Basics: only nonbasic lands', !landsDontUntapB174A(t3.game, isl3, t3.game.cardDefinitions[isl3.definitionId]) && landsDontUntapB174A(t3.game, nb3, t3.game.cardDefinitions[nb3.definitionId]));
+  { const t4 = base(); const l = mk(t4, 0, 'battlefield', SC('Strip', 'Land')); check('no such permanent: lands untap normally', !landsDontUntapB174A(t4.game, l, t4.game.cardDefinitions[l.definitionId])); }
+  { // no tapped land: nothing happens
+    const t5 = base(); const asked = []; const b = { eventPlayer: t5.P(1).playerId };
+    gatherB174A(t5.game, { sourceName: 'Rising Waters' }, r.requirements[0], b, () => { asked.push(1); return null; }, 'k', 'T', {}, {});
+    check('no tapped land: no question and no untap', b.landB174A === null && !asked.length);
+    const l1 = mk(t5, 1, 'battlefield', SC('Strip', 'Land')); l1.tapped = true; const l2 = mk(t5, 1, 'battlefield', SC('Strip2', 'Land')); l2.tapped = true;
+    const pickAsked = []; gatherB174A(t5.game, { sourceName: 'Rising Waters' }, r.requirements[0], b, (key, f) => { const d = f(); pickAsked.push(d); return l2.instanceId; }, 'k', 'T', {}, { cardOption: (g, c) => ({ id: c.instanceId, label: 'x' }) });
+    check('two tapped lands: THEY are asked which', pickAsked.length === 1 && pickAsked[0].playerId === t5.P(1).playerId && b.landB174A === l2.instanceId);
+    applyEffects(t5.game, t5.P(0).playerId, r.effects, { sourceId: null, eventPlayer: t5.P(1).playerId, landB174A: l2.instanceId });
+    check('that land untaps, the other stays tapped', !l2.tapped && l1.tapped);
+  }
+}
+
 done();

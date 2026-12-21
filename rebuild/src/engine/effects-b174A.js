@@ -6,6 +6,8 @@
 //    (the controller picks tap or untap; "it" is the creature that died)
 //  - Kaima: "goad each creature your opponents control that's enchanted by an Aura you control. Put a +1/+1 counter on SELF for each creature goaded this way."
 //  - Angrath, Minotaur Pirate: "Destroy all creatures target opponent controls. SELF deals damage to that player equal to their total power." (counted AFTER the destroy)
+//  - Rising Waters / Hokori: "that player untaps a land they control." (that player chooses the tapped land) and the static "Lands don't untap during their controllers' untap steps."
+//    (also Choke, Back to Basics, Curse of Marit Lage: flow.js untap step asks landsDontUntapB174A)
 //  - Deem Inferior: "The owner of target nonland permanent puts it into their library second from the top or on the bottom." (the owner chooses)
 import { definitionFor, locateCardInGame, moveCard, setTapped } from './effects.js';
 import { effectivePower } from './combat.js';
@@ -27,6 +29,22 @@ function typesOfDef(d) {
   return { change, types: after ? after.split(/\s+/).filter(Boolean) : [] };
 }
 const sharesType = (a, b) => !!a && !!b && (a.change || b.change ? (a.change || a.types.length > 0) && (b.change || b.types.length > 0) : a.types.some(t => b.types.includes(t)));
+
+/** The static "Lands / Islands / Nonbasic lands don't untap during their controllers' untap steps": does it hold the card `c` right now? */
+export function landsDontUntapB174A(game, c, def) {
+  const tl = String(def?.typeLine || '');
+  if (!/\bLand\b/.test(tl)) return false;
+  for (const { c: src } of battlefield(game)) {
+    const text = String(definitionFor(game, src)?.oracleText || '');
+    for (const m of text.matchAll(/^(Lands|Islands|Swamps|Mountains|Forests|Plains|Nonbasic lands) don['\u2019]t untap during their controllers['\u2019] untap steps\.?$/gim)) {
+      const w = m[1].toLowerCase();
+      if (w === 'lands') return true;
+      if (w === 'nonbasic lands') { if (!/\bBasic\b/.test(tl)) return true; continue; }
+      if (new RegExp(`\\b${w.slice(0, -1)}\\b`, 'i').test(tl.split('\u2014')[1] || '')) return true;
+    }
+  }
+  return false;
+}
 
 /** Whole-text reader: returns a compiled result or null. */
 export function wholeB174A(text, compileFn, sourceName = 'This card') {
@@ -65,6 +83,10 @@ export function wholeB174A(text, compileFn, sourceName = 'This card') {
     if (!z || r.effects.length !== 1 || z.kind !== 'zone-each' || !z.destroy || !z.forPlayerBind || r.requirements.length !== 1) return null;
     return done([z, { kind: 'b174A-damage-total-power', playerBind: z.forPlayerBind, sourceName }], r.requirements);
   }
+
+  // ---- Rising Waters / Hokori ----
+  if (/^that player untaps a land they control$/i.test(s))
+    return done([{ kind: 'b174A-untap-land', bind: 'landB174A', playerBind: 'eventPlayer' }], [{ kind: 'b174A-pick-land', bind: 'landB174A', playerBind: 'eventPlayer' }]);
 
   // ---- Deem Inferior ----
   if ((m = s.match(/^the owner of (target nonland permanent) puts it into their library second from the top or on the bottom$/i))) {
@@ -128,6 +150,15 @@ export function applyB174A(game, controllerId, effect, bindings, notes, run, emi
     return true;
   }
 
+  if (k === 'b174A-untap-land') {
+    const p = playerOf(game, bindings[effect.playerBind]), id = bindings[effect.bind];
+    const hit = id && locateCardInGame(game, id);
+    if (!p || !hit || hit.zone !== 'battlefield' || (hit.card.controllerId || hit.player?.playerId) !== p.playerId || !hit.card.tapped) { notes.push('No land untaps.'); return true; }
+    setTapped(hit.card, false);
+    notes.push(`${p.displayName} untaps ${nameOf(game, hit.card)}.`);
+    return true;
+  }
+
   if (k === 'b174A-owner-second') {
     const id = bindings[effect.bind], hit = id && locateCardInGame(game, id);
     if (!hit || hit.zone !== 'battlefield') { notes.push('The target is no longer on the battlefield.'); return true; }
@@ -151,6 +182,13 @@ export function gatherB174A(game, ctx, req, bindings, ask, key, title, base, uti
     const pick = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title: `${ctx?.sourceName || 'Faces of the Past'}`, prompt: 'Tap all untapped creatures that share a creature type with it, or untap all tapped creatures that share a creature type with it?',
       options: [{ id: 'tap', label: 'Tap the untapped ones' }, { id: 'untap', label: 'Untap the tapped ones' }] }));
     bindings[req.bind] = pick === 'untap' ? 'untap' : 'tap';
+    return true;
+  }
+  if (req.kind === 'b174A-pick-land') {
+    const q = playerOf(game, bindings[req.playerBind]);
+    const lands = q ? (q.deck?.battlefield || []).filter(c => (c.controllerId || q.playerId) === q.playerId && c.tapped && /\bLand\b/.test(String(definitionFor(game, c)?.typeLine || ''))) : [];
+    if (!lands.length) { bindings[req.bind] = null; return true; }
+    bindings[req.bind] = lands.length === 1 ? lands[0].instanceId : ask(key, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'choose-one', title: `${ctx?.sourceName || 'Effect'} — ${q.displayName}`, prompt: 'Choose a tapped land you control to untap.', options: lands.map(c => util.cardOption(game, c, q, 'Your battlefield')) }));
     return true;
   }
   if (req.kind === 'b174A-second-or-bottom') {
