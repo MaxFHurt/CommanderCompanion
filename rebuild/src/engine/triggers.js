@@ -391,6 +391,10 @@ function generalMatch(game, row, t, event) {
         const host = (game.players || []).flatMap(p => p.deck?.battlefield || []).find(c => c.instanceId === row.card.attachedTo);
         return event.type === 'end-step' && !!host && event.playerId === host.controllerId;
       }
+      if (/^At the beginning of the upkeep of enchanted creature's controller\b/i.test(t)) {   // b175B: Paralyze (only that player's upkeep)
+        const host = (game.players || []).flatMap(p => p.deck?.battlefield || []).find(c => c.instanceId === row.card.attachedTo);
+        return event.type === 'upkeep' && !!host && event.playerId === (host.controllerId || host.ownerId);
+      }
       if (STEP_EVENTS[m[3].toLowerCase()] !== event.type) return false;
       const whose = String(m[1] || '').toLowerCase();
       if (whose === "enchanted player's") return event.playerId === row.card.attachedTo;

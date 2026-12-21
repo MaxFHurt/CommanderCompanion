@@ -35,6 +35,7 @@ import { gatherB171A } from './effects-b171A.js';   // b171A
 import { gatherB173A } from './effects-b173A.js';   // b173A
 import { gatherB174B } from './effects-b174B.js';   // b174B
 import { gatherB174A } from './effects-b174A.js';   // b174A
+import { gatherB175B } from './effects-b175B.js';   // b175B
 import { gatherB171B } from './effects-b171B.js';   // b171B
 import { gatherB174C } from './effects-b174C.js';   // b174C
 import { gatherB159A } from './effects-b159A.js';   // b159A
@@ -934,6 +935,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB174B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b174B: Needle Specter, Bloodhusk Ritualist, Tragic Lesson, Mind Bomb, Temporary Truce
   if (gatherB173A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b173A: Umbilicus, Blood Clock, Malfegor, Sonic Shrieker, Goliath Hatchery
   if (gatherB174A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b174A: Faces of the Past, Deem Inferior
+  if (gatherB175B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b175B: Casting of Bones, Rites of Initiation, Fertile Imagination
   if (gatherB169A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b169A: Ob Nixilis the Adversary
   if (gatherB171C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b171C: each player may search
   if (gatherB171B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b171B: Thornplate Intimidator

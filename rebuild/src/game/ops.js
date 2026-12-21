@@ -90,7 +90,8 @@ export function effectRunsByItself(text, sourceName = 'Card') {
   if (/Activate (?:this ability )?only (?:if|during|once)/i.test(t) && !activationRules(t)) return false;
   if (specialFromText(t)) return true;
   // A modal ability ("Choose one — • Destroy target artifact. • Proliferate."): the player picks; each mode must run.
-  const modes = /^Choose (?:one|two|three|one or more|one or both) —/i.test(t) ? [...t.matchAll(/(?:^|\n|\s)•\s*([^\n•]+)/g)].map(x => x[1].trim()) : [];
+  const modes = /^Choose (?:(?:one|two|three|one or more|one or both) —|one\. Activate only once each turn\.\s*\n)/i.test(t) ?   // b175B: Skinshifter "Choose one. Activate only once each turn." (rules.js reads the bullets as modes; legal.js enforces the once-per-turn limit)
+     [...t.matchAll(/(?:^|\n|\s)•\s*([^\n•]+)/g)].map(x => x[1].trim()) : [];
   if (modes.length) return modes.every(x => effectRunsByItself(x, sourceName));
   if (compileFor(t, sourceName).compiled.supported) return true;
   const iff = t.match(/^if (.+?), ((?:you may )?search your library.+)$/i);
@@ -855,6 +856,11 @@ function runActivate(game, op, ask) {
   if (!hit) { const other = findCard(game, op.args.instanceId); if (other && other.zone === 'battlefield') { hit = other; anyPlayer = true; } }
   if (!hit) throw new GameError('That card is no longer available.');
   const card = hit.card, def = defOf(game, card), force = !!op.args.force;
+  // b175B: an activation is replayed from the start after each answer, and its "only once each turn" / "no more than N times" / exhaust marks (set below)
+  // were already in place, so the replay refused its own activation ("Only once each turn.") whenever the ability asked anything (a target, a mode).
+  // The marks are put back to what they were before this activation first set them; they are set again below.
+  if (op.b175BPrev) { for (const k of ['activatedTurn', 'activatedCount', 'exhaustedB128']) { if (op.b175BPrev[k] === undefined) delete card[k]; else card[k] = op.b175BPrev[k]; } }
+  else op.b175BPrev = { activatedTurn: card.activatedTurn, activatedCount: card.activatedCount, exhaustedB128: card.exhaustedB128 };
   if (String(op.args.abilityId || '').startsWith('special:')) { if (anyPlayer) throw new GameError('That card is not yours to use.'); return runSpecialAction(game, op, ask, player, card, def, force); }
   const ability = parseActivatedAbilities(def).find(a => a.id === op.args.abilityId);
   if (!ability) throw new GameError('That ability is not available.');
@@ -1564,7 +1570,7 @@ function runResolve(game, op, ask) {
     }
     const plan = planMana(playerManaAvailability(payer, game), cost, 0, { lifeAvailable: 0 });
     const pay = cost === '{0}' ? 'pay' : ask('unless-pays', () => ({ playerId: payer.playerId, cancellable: false, kind: 'choose-one', source: name, title: `${name} — pay ${cost}?`,
-      prompt: `${top.text || name}\n\n${unless.b145Bdo ? `Pay ${cost} to ${unless.b145Bdo === 'draw' ? 'draw a card' : unless.b145Bdo === 'b148C-prevent' ? 'prevent all combat damage it would deal this turn' : 'draw a card at the next end step'}?` : `Pay ${cost} to stop it?`}`,   // b145B: Unifying Theory / Horn of Plenty
+      prompt: `${top.text || name}\n\n${unless.b145Bdo ? `Pay ${cost} to ${unless.b145Bdo === 'draw' ? 'draw a card' : unless.b145Bdo === 'b148C-prevent' ? 'prevent all combat damage it would deal this turn' : unless.b145Bdo === 'b175B-untap' ? 'untap the enchanted creature' : 'draw a card at the next end step'}?` : `Pay ${cost} to stop it?`}`,   // b145B: Unifying Theory / Horn of Plenty
       options: [{ id: 'pay', label: `Pay ${cost}`, disabled: !plan.ok }, { id: 'no', label: 'Don\u2019t pay' }] }));
     if (pay === 'pay' && plan.ok) {
       if (cost !== '{0}') commit(game, { type: 'pay-mana', playerId: payer.playerId, payment: plan.chosen, label: `${payer.displayName} pays ${cost}.` });
