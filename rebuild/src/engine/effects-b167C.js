@@ -73,7 +73,7 @@ export function bindingsB167C(game, ev, text, bindings, trigger) {
   }
 }
 
-const handFits = (game, c, types) => { const tl = String(definitionFor(game, c)?.typeLine || '').toLowerCase(); return types.some(w => new RegExp(`\\b${w}\\b`).test(tl)); };
+const handFits = (game, c, types, legendary = false) => { const tl = String(definitionFor(game, c)?.typeLine || '').toLowerCase(); return (!legendary || /\blegendary\b/.test(tl)) && types.some(w => new RegExp(`\\b${w}\\b`).test(tl)); };   // b176C: Iwamori (legendary)
 /** Applies a b167C effect. Returns true if handled. */
 export function applyB167C(game, controllerId, effect, bindings, notes, run, emit) {
   if (effect.kind !== 'b167C-each-put') return false;
@@ -84,7 +84,7 @@ export function applyB167C(game, controllerId, effect, bindings, notes, run, emi
     const id = picks[q.playerId];
     if (!id) continue;
     const c = (q.deck?.hand || []).find(x => x.instanceId === id);
-    if (!c || !handFits(game, c, effect.types)) { notes.push(`${q.displayName} puts nothing onto the battlefield.`); continue; }
+    if (!c || !handFits(game, c, effect.types, effect.legendary)) { notes.push(`${q.displayName} puts nothing onto the battlefield.`); continue; }
     moveCard(game, id, 'battlefield', { controllerId: q.playerId, onEvent: emit });
     notes.push(`${q.displayName} puts ${definitionFor(game, c)?.name || 'a card'} onto the battlefield.`);
   }
@@ -98,10 +98,10 @@ export function gatherB167C(game, ctx, req, bindings, ask, key, title, base, uti
   const name = ctx?.sourceName || 'the spell', picks = {};
   for (const q of rotated(game, ctx?.player?.playerId)) {
     if (req.others && q.playerId === ctx?.player?.playerId) continue;   // b172C: "each other player"
-    const rows = (q.deck?.hand || []).filter(c => c.instanceId !== bindings.sourceId && handFits(game, c, req.types));
+    const rows = (q.deck?.hand || []).filter(c => c.instanceId !== bindings.sourceId && handFits(game, c, req.types, req.legendary));
     if (!rows.length) continue;
     const pick = ask(`${key}:${q.playerId}`, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'choose-one', private: true, title: `${name} — ${q.displayName}`,
-      prompt: `${q.displayName}: you may put ${req.types.length === 1 ? 'a ' + req.types[0] : 'an ' + req.types.slice(0, -1).join(', ') + ', or ' + req.types.slice(-1)[0]} card from your hand onto the battlefield.`,
+      prompt: `${q.displayName}: you may put ${req.types.length === 1 ? 'a ' + (req.legendary ? 'legendary ' : '') + req.types[0] : 'an ' + req.types.slice(0, -1).join(', ') + ', or ' + req.types.slice(-1)[0]} card from your hand onto the battlefield.`,
       options: rows.map(c => util.cardOption(game, c, q, 'In your hand')), allowNone: true, noneLabel: 'None' }));
     if (rows.some(c => c.instanceId === pick)) picks[q.playerId] = pick;
   }
