@@ -290,7 +290,7 @@ export function cardHasKeyword(card, def, name, game = null) {
   if ((def?.keywords || []).some(x => String(x).toLowerCase() === low))
     return true;
   // Keyword text on the card (lines that only grant it "as long as …" are checked by conditionalSelf below).
-  if (new RegExp(`\\b${n.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'i').test(String(def?.oracleText || '').split('\n').filter(l => !/\bas long as\b/i.test(l) && !/^Max speed — /.test(l) && !/^Mounts and Vehicles you control have /.test(l) && !COLOUR_KEYWORDS.test(l)).join('\n')))   // b170B: the Kolodin line grants haste to others, not to itself
+  if (new RegExp(`\\b${n.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'i').test(String(def?.oracleText || '').split('\n').filter(l => !/\bas long as\b/i.test(l) && !/^Max speed — /.test(l) && !/^Mounts and Vehicles you control have /.test(l) && !COLOUR_KEYWORDS.test(l) && !/\bgains? [a-z ]+ until end of turn if you control a creature with [a-z ]+\. The same is true for /i.test(l)).join('\n')))   // b170B: the Kolodin line grants haste to others, not to itself   // b173A: Majestic Myriarch's line names twelve keywords it only gains conditionally
     return true;
   if (Number(card?.counters?.[low] || 0) > 0 && /^(?:flying|first strike|double strike|deathtouch|haste|hexproof|indestructible|lifelink|menace|reach|shadow|trample|vigilance)$/.test(low)) return true;   // b116C: keyword counters (a flying counter)
   if (tempEffects(card, 'keyword').some(e => e.enabled !== false && String(e.keyword || '').toLowerCase() === low))
