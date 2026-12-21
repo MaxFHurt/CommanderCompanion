@@ -582,4 +582,20 @@ section('batch 38 review: names after "named" keep their letters');
   check('copy "and that\'s tapped and attacking": tapped, attacking, clean target scope', r.supported && r.effects[0]?.tapped === true && r.effects[1]?.kind === 'b150B-attack-last' && r.requirements[0]?.scope === 'target attacking creature', JSON.stringify(r));
 }
 
+{
+  // batch 47 review: "Return up to one target creature card from your graveyard" could not be declined; missing creature types (Villain) offered any card
+  const text = 'Return up to one target creature card from your graveyard to your hand.';
+  const r = comp(text);
+  check('"up to one target … card from your graveyard": the graveyard target is optional', r.supported && r.requirements[0]?.optional === true, JSON.stringify(r.requirements));
+  const t = base(), me = t.P(0);
+  const dead = mk(t, 0, 'graveyard', SC('Dead Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  let dec = null; const b = { sourceId: null };
+  gatherRequirements(t.game, { player: me, sourceName: 'Card', cancellable: false }, r.requirements, b, (k, mk2) => { dec = mk2(); return null; });
+  check('the pick offers "none"', dec?.allowNone === true, JSON.stringify(dec && { allowNone: dec.allowNone }));
+  b[r.requirements[0].bind] = null;
+  applyEffects(t.game, me.playerId, r.effects, b);
+  check('declined: the card stays in the graveyard', me.deck.graveyard.some(c => c.instanceId === dead.instanceId));
+  check('"target Villain card from your graveyard" stays by hand (Villain is not in the creature-type list)', !comp('Return target Villain card from your graveyard to your hand.').supported);
+}
+
 done();

@@ -86,7 +86,7 @@ function selfScalingPt(game, card, def) {
   const text = String(def?.oracleText || '');
   let power = 0, toughness = 0, m;
   // Common Commander patterns: "gets +1/+1 for each ... you control".
-  for (const row of text.matchAll(/gets ([+-]\d+)\/([+-]\d+) for each (creature|artifact|enchantment|land|permanent) you control/ig)) {
+  for (const row of text.matchAll(/gets ([+-]\d+)\/([+-]\d+) for each (creature|artifact|enchantment|land|permanent|construct) you control/ig)) {   // b157A: Construct (Dollhouse of Horrors)
     const p = controllerOf(game, card);
     if (!p)
       continue;

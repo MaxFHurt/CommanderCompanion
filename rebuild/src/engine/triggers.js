@@ -34,6 +34,7 @@ import { b116cTriggerMatch, speedHookB116C } from './effects-b116C.js';   // b11
 import { maxSpeedBlockedB155C } from './effects-b155C.js';   // b155C: "Max speed — Whenever …"
 import { tallyB138A } from './effects-b138A.js';   // b138A
 import { tallyB139A } from './effects-b139A.js';   // b139A
+import { triggerMatchB157B } from './effects-b157B.js';   // b157B
 import { b117cTriggerMatch, PROBE_EVENTS_B117C, PROBE_VARIANTS_B117C, probeAmountB117C } from './effects-b117C.js';   // b117C: phasing, enchanted/equipped attacks, exiled creatures, monarch attacks, big damage
 import { keywordTriggers, designationTriggers } from './keyword-triggers.js';
 import { recordStat } from '../game/stats.js';
@@ -257,6 +258,7 @@ function generalMatch(game, row, t, event) {
   const extra = catalogTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard, selfName: r => escRe(String(r.definition?.name || '').split(',')[0]) });
   if (extra !== undefined) return extra;
   { const c = b139cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b139C
+  { const c = triggerMatchB157B(game, row, t, event); if (c !== undefined) return c; }   // b157B: Donatello
   { const c = b127cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b127C
   { const c = b126cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b126C
   { const c = b125cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b125C
@@ -540,6 +542,8 @@ function triggerMatches(game, row, ability, event) {
       return row.card.instanceId === event.blockerId && !(event.extraBlock && !/\bblocks (?:a|an|that|target|another|each)\b/i.test(t));
     if (/a creature you control blocks/i.test(t))
       return event.controllerId === row.player.playerId;
+    // b157B: "Whenever a creature you control with menace becomes blocked, …" (Labyrinth Raptor): the attacker is the subject, once however many creatures block it
+    { const bm = t.match(/^(?:When|Whenever) (an?|another) (.+?) becomes blocked\b(?! by)/i); if (bm && onceB114 && !self) { const r = subjectEvent(game, row, `${bm[1]} ${bm[2]}`, event, event.attackerId); if (r !== undefined) return r; } }
     // Build 110: "Whenever a creature blocks", "Whenever another creature an opponent controls blocks" (the subject read by trigger-subject.js).
     { const bm = !/becomes blocked|blocked by/i.test(t) && t.match(/^(?:When|Whenever) (.+?) blocks\b/i); if (bm) { const r = subjectEvent(game, row, bm[1], event, event.blockerId); if (r !== undefined) return r; } }
     return false;
