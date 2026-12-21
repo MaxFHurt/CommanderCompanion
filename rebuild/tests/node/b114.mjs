@@ -390,7 +390,7 @@ section('batch 3: "that many" exile, moving a counter, Dragon Auras, damage to b
   check('move from a target onto this creature', !bear.counters?.['+1/+1'] && fiend.counters?.['+1/+1'] === 1, JSON.stringify([bear.counters, fiend.counters]));
   applyEffects(t.game, t.P(0).playerId, r2.effects, { sourceId: fiend.instanceId, [r2.requirements[0].bind]: bear.instanceId });
   check('…with no counter to move, nothing moves', fiend.counters?.['+1/+1'] === 1);
-  check('two targets ("onto a second target creature") stay by hand', !comp('Move a +1/+1 counter from target creature onto a second target creature.').supported);
+  check('two targets ("onto a second target creature") read since b163A (Daghatar): two different creature targets', comp('Move a +1/+1 counter from target creature onto a second target creature.').supported && comp('Move a +1/+1 counter from target creature onto a second target creature.').requirements.length === 2);   // b163A: was "stay by hand"; Daghatar the Adamant now reads it, the second target can't be the first
 }
 { // Dragon Wings: "When a creature with mana value 6 or greater enters, you may return this card from your graveyard to the battlefield attached to that creature."
   const t = base();
