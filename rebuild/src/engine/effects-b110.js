@@ -691,7 +691,7 @@ export function gatherB110(game, ctx, req, bindings, ask, key, title, base, util
   }
   if (req.kind === 'b110-pick-source') {
     // A source of damage (a permanent or a spell on the stack, of the named colours), chosen by the player as it resolves.
-    const fits = c => { const d = util.defOf(game, c); return !req.colors?.length || (d?.colors || []).some(x => req.colors.includes(x)); };
+    const fits = c => { const d = util.defOf(game, c); return (!req.colors?.length || (d?.colors || []).some(x => req.colors.includes(x))) && (!req.types?.length || req.types.some(w => new RegExp(`\\b${w}\\b`, 'i').test(String(d?.typeLine || '').split('—')[0]))); };   // b177C: types (Circle of Protection: Artifacts)
     const rows = [];
     for (const q of game.players || []) for (const c of q.deck?.battlefield || []) if (!q.eliminated && fits(c)) rows.push(util.cardOption(game, c, q, 'Battlefield'));
     for (const x of game.stack || []) if (x.kind === 'spell' && x.card && fits(x.card) && !rows.some(r => r.id === x.card.instanceId)) rows.push(util.cardOption(game, x.card, util.playerById(game, x.controllerId) || player, 'On the stack'));

@@ -9,6 +9,7 @@ import { leadAnthemB177A } from './effects-b177A.js';   // b177A: Obscura Ascend
 import { allAnthemB152B } from './effects-b152B.js';   // b152B: "All Nightmares get +1/+1"
 import { cdaCountB125C } from './effects-b125C.js';   // b125C
 import { combatPreventsB121A } from './effects-b121A.js';   // b121A
+import { redirectIdB177C } from './effects-b177C.js';   // b177C
 const numStat = v => { const m = String(v ?? '').match(/-?\d+/); return m ? Number(m[0]) : 0; };
 function tempEffects(card, kind) { return (card?.temporaryEffects || []).filter(e => e?.kind === kind && e?.enabled !== false); }
 function temporaryPt(card, key) { return tempEffects(card, 'pt').reduce((n, e) => n + Number(e?.[key] || 0), 0); }
@@ -107,7 +108,17 @@ function selfScalingPt(game, card, def) {
     power += n; toughness += n;
   }
   // "This creature's power and toughness are each equal to the number of lands you control." (Druid Class's land, build 79)
-  if ((m = text.match(/(?:This creature's|This token's|its) power and toughness are each equal to the number of (lands|creatures|artifacts|enchantments|permanents|Forests|Islands|Swamps|Mountains|Plains|Sculptures) you control/i))) {   // b134B: Kalonian Twingrove's token counts Forests
+  // b177C: Gaea's Liege: "As long as it's attacking, its power and toughness are each equal to the number of Forests defending player controls." (the plain "you control" line below is its not-attacking half)
+  let liegeB177C = false;
+  if (/As long as [^.]*? is attacking, its power and toughness are each equal to the number of (lands|creatures|artifacts|enchantments|permanents|Forests|Islands|Swamps|Mountains|Plains) defending player controls/i.test(text)) {
+    const att = (game?.combatState?.attackers || []).find(x => x.instanceId === card.instanceId), dp = att && locatePlayer(game, att.defenderId);
+    if (dp) {
+      const w = text.match(/is attacking, its power and toughness are each equal to the number of (\w+) defending player controls/i)[1].toLowerCase().replace(/s$/, '');
+      const n = (dp.deck?.battlefield || []).filter(c => w === 'permanent' || typeHas(definition(game, c), w)).length;
+      power += n; toughness += n; liegeB177C = true;
+    }
+  }
+  if (!liegeB177C && (m = text.match(/(?:This creature's|This token's|its) power and toughness are each equal to the number of (lands|creatures|artifacts|enchantments|permanents|Forests|Islands|Swamps|Mountains|Plains|Sculptures) you control/i))) {   // b134B: Kalonian Twingrove's token counts Forests
     const p = controllerOf(game, card), w = m[1].toLowerCase().replace(/s$/, '');
     const n = (p?.deck?.battlefield || []).filter(c => w === 'permanent' || typeHas(definition(game, c), w)).length;
     power += n; toughness += n;
@@ -552,8 +563,12 @@ function resolveStep(game, cs, step, events, onEvent) {
     };
     if (dealsInStep(attacker, ad, step, game)) {
       const power = combatDamagePowerB134C(attacker, ad, game);   // b134C: Bill the Pony / Plagon: assigns damage equal to its toughness
-      if (!blockedEver)
-        hitDefender(power);
+      if (!blockedEver) {
+        // b177C: Kjeldoran Royal Guard: damage that unblocked creatures would deal to the player is dealt to the Guard instead
+        const rid = !a.targetId ? redirectIdB177C(game, defender) : null, rd = rid ? findPermanent(game, rid) : null;
+        if (rd) queueCreatureDamage(queue, attackerPlayer, attacker, ad, rd.player, rd.card, definition(game, rd.card), power);
+        else hitDefender(power);
+      }
       else if (blockerRows.length) {
         const trample = isTrample(attacker, ad, game);
         const plan = (a.damageAssignments?.[step]) || smartAttackerAssignment({ power, blockers: blockerRows, game, source: attacker, sourceDef: ad, trample });

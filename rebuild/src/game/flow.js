@@ -222,7 +222,15 @@ function autoAdvance(game) {
   switch (game.phase) {
     case 'untap': untapStep(game); return true;
     // The draw is the turn-based action at the start of the step, before "beginning of your draw step" triggers resolve.
-    case 'upkeep': setPhase(game, 'draw'); drawStep(game); return true;
+    case 'upkeep':
+      // b177C: "you skip your next draw step" (Molten Firebird): no draw step at all, so no draw and no draw-step triggers
+      if (Number(p.skipNextDraw || 0) > 0 && !(game.turnNumber === 1 && game.rulesConfig?.firstPlayerDraw === false)) {
+        p.skipNextDraw = Number(p.skipNextDraw) - 1; if (!p.skipNextDraw) delete p.skipNextDraw;
+        p.confirmations = { ...(p.confirmations || {}), draw: true };
+        log(game, `${p.displayName} skips their draw step.`);
+        setPhase(game, 'precombat-main'); return true;
+      }
+      setPhase(game, 'draw'); drawStep(game); return true;
     case 'draw': drawStep(game); return true;
     case 'combat':
     case 'begin-combat':

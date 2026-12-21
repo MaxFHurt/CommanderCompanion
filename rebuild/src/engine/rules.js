@@ -8,6 +8,7 @@ import { typeBlockedB137B } from './effects-b137B.js';   // b137B: "can't be blo
 import { powerBlockedB116A } from './effects-b116A.js';   // b116A: "can't be blocked by creatures with power N or less"
 import { foldDieTablesB118C } from './effects-b118C.js';   // b118C
 import { expandShortNameB125C } from './effects-b125C.js';   // b125C
+import { selfFlashB177C, landwalkReasonB177C } from './effects-b177C.js';   // b177C
 import { cardHasKeyword, staticConditionHolds } from './combat.js';   // b116C
 import { activationOnlyReasonB64R } from './activation-b64r.js';   // batch 64 review: "Activate only if …" restrictions legal.js does not read
 import { cantAttackBlockB141A } from './effects-b141A.js';   // b141A: "Sculptures you control can't attack or block"
@@ -391,7 +392,8 @@ export function validatePlay({ game, player, definition, instance, kind = 'cast'
   const active = game?.activePlayerId === player?.playerId;
   const stackEmpty = !Array.isArray(game?.stack) || game.stack.length === 0;
   const type = definition?.typeLine || '';
-  const hasFlash = /\bFlash\b/i.test(String(definition?.oracleText || '')) || (definition?.keywords || []).some(k => String(k).toLowerCase() === 'flash');
+  const selfFlash177C = selfFlashB177C(game, player, definition);   // b177C: "you may cast this spell as though it had flash if <state>" (null = another wording: old reading)
+  const hasFlash = selfFlash177C === null ? (/\bFlash\b/i.test(String(definition?.oracleText || '')) || (definition?.keywords || []).some(k => String(k).toLowerCase() === 'flash')) : selfFlash177C;
   const instantSpeed = /\bInstant\b/i.test(type) || hasFlash || (player?.temporaryPermissions || []).some(x => x?.kind === 'flash' && (!x.words || new RegExp(`\\b${x.words}\\b`, 'i').test(type)));   // b124A: "creature spells … as though they had flash" fits a kind of spell
   if (kind !== 'land' && /Cast this spell only during (?:the )?combat\b/i.test(String(definition?.oracleText || '')) && !['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game?.phase))
     reasons.push('This spell can be cast only during combat.');
@@ -544,6 +546,7 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
     reasons.push('This attacker cannot be blocked.');
   if (combatRestriction(attacker, 'cant-be-blocked-except-haste') && !instanceKeyword(blocker, definition, 'Haste'))   // b115B: Gingerbrute
     reasons.push('This attacker can be blocked only by creatures with haste.');
+  { const why = landwalkReasonB177C(game, attacker, blocker); if (why) reasons.push(why); }   // b177C: landwalk granted until end of turn
   { const why = blockExceptReasonB135B(attacker, attackerDefinition, definition); if (why) reasons.push(why); }   // b135B: "can't be blocked except by Spirits"
   { const why = blockExceptReasonB163A(attacker, definition); if (why) reasons.push(why); }   // b163A: Firefright Mage
   { const why = typeBlockedB137B(attacker, definition); if (why) reasons.push(why); }   // b137B: Kick in the Door
@@ -791,8 +794,8 @@ export function parseActivatedAbilities(definition) {
       cost, effect,
       requiresTap: /\{T\}/i.test(cost),
       requiresUntap: /\{Q\}/i.test(cost),
-      sacrificesSelf: /Sacrifice\s+(?:this permanent|this creature|this artifact|this enchantment|this land|this planeswalker|~)\b/i.test(cost) || new RegExp(`Sacrifice\\s+${String(definition?.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(cost),
-      sacrificeRequirement: (cost.match(/Sacrifice\s+(?:an?\s+|another\s+)?(creature|artifact|enchantment|land|permanent)(?: or (artifact|creature|enchantment|land))?\b/i) || []).slice(1, 3).filter(Boolean).join(' or ').toLowerCase() || null,   // "Sacrifice another creature or artifact" (Ayara)
+      sacrificesSelf: /* b177C: this Aura/Equipment/… were missing, so "Sacrifice this Aura:" was never paid */ /Sacrifice\s+(?:this permanent|this creature|this artifact|this enchantment|this land|this planeswalker|this Aura|this Equipment|this Vehicle|this Saga|this Class|this Case|this battle|this token|~)\b/i.test(cost) || new RegExp(`Sacrifice\\s+${String(definition?.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(cost),
+      sacrificeRequirement: /Sacrifice\s+an?\s+basic\s+land\b/i.test(cost) ? 'basic land' : ((cost.match(/Sacrifice\s+(?:an?\s+|another\s+)?(creature|artifact|enchantment|land|permanent)(?: or (artifact|creature|enchantment|land))?\b/i) || []).slice(1, 3).filter(Boolean).join(' or ').toLowerCase() || null),   // "Sacrifice another creature or artifact" (Ayara)
       // "Sacrifice two Treasures" (Olivia, Opulent Outlaw): several permanents of one kind, chosen as the cost is paid.
       sacrificeMany: (m2 => (m2 ? { n: { a: 1, an: 1, two: 2, three: 3, four: 4, five: 5, six: 6 }[m2[1].toLowerCase()] || Number(m2[1]), word: m2[2].replace(/s$/i, '').toLowerCase() } : null))(cost.match(/Sacrifice (two|three|four|five|six|\d+) (?!of\b)([A-Za-z]+?s?)(?=[,:]|$|\s*\{)/i) || cost.match(/Sacrifice (an?) (?!(?:creature|artifact|enchantment|land|permanent|planeswalker|nonland|another|other)\b)([A-Z][a-z]+)(?=[,:]|$|\s*\{)/)),
       discards: /Discard\b/i.test(cost),
@@ -911,7 +914,7 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
   }
   if (ability?.sacrificeRequirement && player && !ability?.sacrificesSelf) {
     const need = String(ability.sacrificeRequirement);
-    const candidates = (player.deck?.battlefield || []).filter(c => c.instanceId !== instance?.instanceId && new RegExp(`\\b(?:${need.replace(/ or /g, '|')})\\b`, 'i').test((definitions instanceof Map ? definitions.get(c.definitionId) : definitions?.[c.definitionId])?.typeLine || ''));
+    const candidates = (player.deck?.battlefield || []).filter(c => c.instanceId !== instance?.instanceId && (need === 'basic land' ? /\bBasic\b[^—]*\bLand\b/ : new RegExp(`\\b(?:${need.replace(/ or /g, '|')})\\b`, 'i')).test((definitions instanceof Map ? definitions.get(c.definitionId) : definitions?.[c.definitionId])?.typeLine || ''));   // b177C: "Sacrifice a basic land"
     if (!candidates.length)
       reasons.push(`No legal ${need.toLowerCase()} is available to sacrifice.`);
   }
