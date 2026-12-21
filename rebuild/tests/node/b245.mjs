@@ -356,4 +356,34 @@ section('Practical Research: draw four, then discard two cards unless you discar
   }
 }
 
+section('Thought-Stalker Warlock: lost life: you pick a nonland card from their hand; otherwise they pick their own discard');
+{
+  const TXT = 'Choose target opponent. If they lost life this turn, they reveal their hand, you choose a nonland card from it, and they discard that card. Otherwise, they discard a card.';
+  const r = comp(TXT, 'Thought-Stalker Warlock');
+  const req = r.requirements.find(q => q.kind === 'b158A-warlock-pick');
+  check('supported: a target opponent and one question', r.supported && !r.unsupported.length && !!req && r.requirements.some(q => q.kind === 'player'), JSON.stringify(r.requirements));
+  for (const lost of [true, false]) {
+    const t = base(); const opp = t.P(1);
+    opp.deck.hand.splice(0);
+    const land = mk(t, 1, 'hand', SC('Their Land', 'Land')), spell = mk(t, 1, 'hand', SC('Their Spell', 'Sorcery')), bear = mk(t, 1, 'hand', SC('Their Bear', 'Creature — Bear', '', { p: 1, t: 1 }));
+    if (lost) queueTriggers(G(t), { type: 'life-lost', playerId: opp.playerId, amount: 2, controllerId: opp.playerId });
+    const b = { sourceId: null, player0: opp.playerId }; let asked = null;
+    const util = { defOf: (g, c) => G(t).cardDefinitions[c.definitionId], cardOption: (g, c) => ({ id: c.instanceId, label: 'x' }), playerById: (g, id) => G(t).players.find(p => p.playerId === id) };
+    gatherB158A(G(t), { player: t.P(0), sourceName: 'Thought-Stalker Warlock' }, req, b, (k, f) => { asked = f(); return [asked.options.find(o => !o.disabled && o.id !== land.instanceId).id]; }, 'k', 'T', { playerId: t.P(0).playerId }, util);
+    if (lost) check('lost life: the caster is asked, and the land is not selectable', asked.playerId === t.P(0).playerId && asked.options.length === 3 && asked.options.find(o => o.id === land.instanceId).disabled === true);
+    else check('no life lost: the opponent is asked, any card', asked.playerId === opp.playerId && asked.options.length === 3 && !asked.options.some(o => o.disabled));
+    applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: null, onEvent: ev(t), ...b });
+    check('exactly one card is discarded', opp.deck.hand.length === 2 && opp.deck.graveyard.length === 1, `${opp.deck.hand.length} in hand`);
+    check(lost ? 'the land stays in their hand' : 'the pick was theirs to make', lost ? opp.deck.hand.some(c => c.instanceId === land.instanceId) : opp.deck.graveyard.length === 1);
+  }
+  const t = base(); t.P(1).deck.hand.splice(0); const only = mk(t, 1, 'hand', SC('Their Only', 'Instant')); let n = 0;
+  gatherB158A(G(t), { player: t.P(0) }, req, { player0: t.P(1).playerId }, () => { n++; return []; }, 'k', 'T', {}, { defOf: (g, c) => G(t).cardDefinitions[c.definitionId], cardOption: () => ({}), playerById: (g, id) => G(t).players.find(p => p.playerId === id) });
+  check('one card in hand and no life lost: no question', n === 0);
+  const t2 = base(); t2.P(1).deck.hand.splice(0); mk(t2, 1, 'hand', SC('Only Land', 'Land'));
+  queueTriggers(G(t2), { type: 'life-lost', playerId: t2.P(1).playerId, amount: 1, controllerId: t2.P(1).playerId });
+  const b2 = { player0: t2.P(1).playerId }; let n2 = 0;
+  gatherB158A(G(t2), { player: t2.P(0) }, req, b2, () => { n2++; return []; }, 'k', 'T', {}, { defOf: (g, c) => G(t2).cardDefinitions[c.definitionId], cardOption: () => ({}), playerById: (g, id) => G(t2).players.find(p => p.playerId === id) });
+  check('lost life but only a land in hand: nothing to choose, nothing discarded', n2 === 0 && !b2.b158Awl.length);
+}
+
 done();

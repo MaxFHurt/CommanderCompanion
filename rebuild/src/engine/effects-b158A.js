@@ -15,6 +15,8 @@
 //  - Lockjaw: "put a +1/+1 counter on SELF. When you do, SELF and up to one other target creature you control can't be blocked this turn." (the counter, then two can't-be-blocked effects)
 //  - Nightshade Assassin: "you may reveal X black cards in your hand. If you do, target creature gets -X/-X until end of turn." (a choose-any-number question of black cards; X = how many)
 //  - Practical Research: "Draw four cards. Then discard two cards unless you discard an instant or sorcery card." (one question before resolving, over the hand plus the cards about to be drawn)
+//  - Thought-Stalker Warlock: "Choose target opponent. If they lost life this turn, they reveal their hand, you choose a nonland card from it, and they discard that card. Otherwise, they discard a card."
+//    (one question as it resolves: if they lost life this turn the caster picks a nonland card, else the opponent picks their own discard)
 //  - Ancestral Communion: "When you cast this spell …, copy this spell. You may choose a new target for the copy."
 import { definitionFor, locateCardInGame, moveCard, resolveAmount } from './effects.js';
 
@@ -127,6 +129,10 @@ export function wholeB158A(text, compileFn, sourceName = 'This card') {
     const draw = NUMW[m[1].toLowerCase()], n = NUMW[m[2].toLowerCase()];
     return done([d.effects[0], { kind: 'b158A-discard-unless', bind: 'b158Adu' }], [{ kind: 'b158A-discard-unless', bind: 'b158Adu', draw, n, filter: m[3].toLowerCase(), label: `discard ${n} card${n === 1 ? '' : 's'}, or one ${m[3].toLowerCase()} card` }]);
   }
+
+  // --- Thought-Stalker Warlock
+  if (/^choose target opponent\. if they lost life this turn, they reveal their hand, you choose a nonland card from it, and they discard that card\. otherwise, they discard a card\.?$/i.test(s))
+    return done([{ kind: 'b158A-warlock', playerBind: 'player0', bind: 'b158Awl' }], [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'target opponent' }, { kind: 'b158A-warlock-pick', bind: 'b158Awl', playerBind: 'player0', label: "a nonland card from the opponent's hand, or their own discard" }]);
 
   // --- Ancestral Communion: the cast trigger's copy (the spell is still on the stack)
   if (/^copy this spell\. you may choose a new target for the copy\.?$/i.test(s)) return done([{ kind: 'b158A-copy-this-spell' }]);
@@ -262,6 +268,13 @@ export function applyB158A(game, controllerId, effect, bindings, notes, emit, ap
     applyFx([{ kind: 'discard', scope: 'you', amount: ids.length, cardIds: ids }]);
     return true;
   }
+  if (k === 'b158A-warlock') {
+    const q = (game.players || []).find(p => p.playerId === bindings[effect.playerBind]);
+    const ids = [].concat(bindings[effect.bind] || []).filter(id => (q?.deck?.hand || []).some(c => c.instanceId === id));
+    if (!q || !ids.length) { notes.push('No card is discarded.'); return true; }
+    applyFx([{ kind: 'discard', scope: 'you', playerId: q.playerId, amount: ids.length, cardIds: ids }]);
+    return true;
+  }
   if (k === 'b158A-copy-this-spell') {
     if (bindings.eventStackId) applyFx([{ kind: 'copy-stack', bind: 'eventStackId', soft: true, retarget: true }]);
     else applyFx([{ kind: 'copy-self', retarget: true }]);
@@ -286,6 +299,23 @@ export function gatherB158A(game, ctx, req, bindings, ask, key, title, base, uti
     const rows = (me?.deck?.hand || []).filter(c => (util.defOf(game, c)?.colors || []).includes(C) && c.instanceId !== bindings.sourceId);
     if (!rows.length) { bindings[req.bind] = []; return true; }
     bindings[req.bind] = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-many', private: false, title, prompt: `Reveal any number of ${req.color} cards from your hand. X is how many (none: nothing happens).`, min: 0, max: rows.length, options: rows.map(c => util.cardOption(game, c, me, 'Your hand')) }));
+    return true;
+  }
+  if (req.kind === 'b158A-warlock-pick') {
+    const q = util.playerById(game, bindings[req.playerBind]), me = ctx?.player;
+    if (!q) { bindings[req.bind] = []; return true; }
+    const T = game.b114Tally, lost = T && T.turn === Number(game.turnNumber || 0) ? Number(T.lifeLost?.[q.playerId] || 0) : 0;
+    const hand = q.deck.hand || [];
+    if (lost > 0) {   // they lost life this turn: they reveal their hand and the caster chooses a nonland card
+      const fits = hand.filter(c => !/\bLand\b/.test(String(util.defOf(game, c)?.typeLine || '').split('\u2014')[0]));
+      if (!fits.length) { bindings[req.bind] = []; return true; }
+      bindings[req.bind] = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-many', private: true, title: `${ctx.sourceName} — ${q.displayName}'s hand`, prompt: `${q.displayName} lost life this turn, so they reveal their hand. Choose a nonland card; they discard it.`,
+        options: hand.map(c => ({ ...util.cardOption(game, c, q, util.defOf(game, c)?.typeLine || ''), disabled: !fits.includes(c) })), min: 1, max: 1 }));
+      return true;
+    }
+    if (!hand.length) { bindings[req.bind] = []; return true; }
+    if (hand.length === 1) { bindings[req.bind] = [hand[0].instanceId]; return true; }
+    bindings[req.bind] = ask(key, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'choose-many', private: true, title: `${ctx.sourceName} — Discard`, prompt: `${q.displayName}: choose a card to discard.`, options: hand.map(c => util.cardOption(game, c, q, 'Your hand')), min: 1, max: 1 }));
     return true;
   }
   if (req.kind === 'b158A-discard-unless') {
