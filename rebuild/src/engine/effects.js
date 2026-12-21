@@ -108,6 +108,7 @@ import { wholeB158C, applyB158C } from './effects-b158C.js';   // b158C
 import { wholeB159A, applyB159A, conditionHoldsB159A } from './effects-b159A.js';   // b159A
 import { wholeB159B, applyB159B, amountB159B, conditionHoldsB159B } from './effects-b159B.js';   // b159B
 import { wholeB159C, applyB159C } from './effects-b159C.js';   // b159C
+import { wholeB160B, applyB160B } from './effects-b160B.js';   // b160B
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
 import { wholeB142A, applyB142A, rewriteB142A, parseConditionB142A, conditionHoldsB142A, amountB142A } from './effects-b142A.js';   // b142A
@@ -341,7 +342,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
   if (!owner)
     throw new Error('Card owner is unavailable.');
   // Last-known information for "dies" abilities (undying, persist, blitz).
-  const last = { linkedExile: card.linkedExile, untilLeavesExile: card.untilLeavesExile, untilLeavesExileHand: card.untilLeavesExileHand, counters: { ...(card.counters || {}) }, castMode: card.castMode || null, damage: Number(card.damageMarked || 0), attacking: from === 'battlefield' && (game.combatState?.attackers || []).some(x => x.instanceId === card.instanceId) /* b151A: "draw a card if it was attacking" */, auraControllers: auraControllersOn(game, id), ...(from === 'battlefield' && /\bCreature\b/.test(definition?.typeLine || '') ? { power: effectivePower(card, definition, game), toughness: effectiveToughness(card, definition, game) /* b123B: Dinosaur Egg "discover X, where X is its toughness" */ } : {}) /* b122C: Captain Marvel: "gain life equal to its power" */ };
+  const last = { b160BReturn: card.b160BReturn /* b160B: Tatsumasa */, linkedExile: card.linkedExile, untilLeavesExile: card.untilLeavesExile, untilLeavesExileHand: card.untilLeavesExileHand, counters: { ...(card.counters || {}) }, castMode: card.castMode || null, damage: Number(card.damageMarked || 0), attacking: from === 'battlefield' && (game.combatState?.attackers || []).some(x => x.instanceId === card.instanceId) /* b151A: "draw a card if it was attacking" */, auraControllers: auraControllersOn(game, id), ...(from === 'battlefield' && /\bCreature\b/.test(definition?.typeLine || '') ? { power: effectivePower(card, definition, game), toughness: effectiveToughness(card, definition, game) /* b123B: Dinosaur Egg "discover X, where X is its toughness" */ } : {}) /* b122C: Captain Marvel: "gain life equal to its power" */ };
   // "Sacrifice this land. If you do, return each card exiled with it": the rest of the resolution reads what it held (last-known information).
   if (CUR && CUR.sourceId === id && last.linkedExile?.length) CUR.eventLinked = [...new Set([...(CUR.eventLinked || []), ...last.linkedExile])];
   if (!preserveCounters)
@@ -1224,6 +1225,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b158C-') && applyB158C(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b158C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b159A-') && applyB159A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b159A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b159C-') && applyB159C(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e))) continue;   // b159C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b160B-') && applyB160B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b160B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b153B-') && applyB153B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings)))) continue;   // b153B
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
@@ -4069,6 +4071,7 @@ export function compileEffectText(text, opts = {}) {
   { const w59B = typeof text === 'string' ? wholeB159B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w59B) return w59B; }   // b159B
   { const w58C = typeof text === 'string' ? wholeB158C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w58C) return w58C; }   // b158C
   { const w59C = typeof text === 'string' ? wholeB159C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w59C) return w59C; }   // b159C
+  { const w60B = typeof text === 'string' ? wholeB160B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w60B) return w60B; }   // b160B
   { const w55C = typeof text === 'string' ? wholeB155C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w55C) return w55C; }   // b155C
   { const w56A = typeof text === 'string' ? wholeB156A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w56A) return w56A; }   // b156A
   { const w56B = typeof text === 'string' ? wholeB156B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w56B) return w56B; }   // b156B

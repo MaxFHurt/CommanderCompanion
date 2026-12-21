@@ -37,6 +37,7 @@ import { maxSpeedBlockedB155C } from './effects-b155C.js';   // b155C: "Max spee
 import { tallyB138A } from './effects-b138A.js';   // b138A
 import { tallyB139A } from './effects-b139A.js';   // b139A
 import { triggerMatchB157B } from './effects-b157B.js';   // b157B
+import { returnOnDeathB160B } from './effects-b160B.js';   // b160B
 import { b117cTriggerMatch, PROBE_EVENTS_B117C, PROBE_VARIANTS_B117C, probeAmountB117C } from './effects-b117C.js';   // b117C: phasing, enchanted/equipped attacks, exiled creatures, monarch attacks, big damage
 import { keywordTriggers, designationTriggers } from './keyword-triggers.js';
 import { recordStat } from '../game/stats.js';
@@ -952,6 +953,7 @@ function queueTriggersInner(game, event) {
       if (owner) moveCard(game, id, 'battlefield', { controllerId: owner.playerId, onEvent: e => queueTriggers(game, e) });
     }
   }
+  if (event?.type === 'dies') returnOnDeathB160B(game, event, e => queueTriggers(game, e));   // b160B: Tatsumasa returns when its token dies
   // Madness: a discarded card with madness is exiled instead, and its madness trigger goes on the stack.
   if (event?.type === 'discard' && event.sourceId) {
     for (const p of game.players || []) {
