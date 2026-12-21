@@ -85,7 +85,7 @@ export function effectRunsByItself(text, sourceName = 'Card') {
   if (/Activate (?:this ability )?only (?:if|during|once)/i.test(t) && !activationRules(t)) return false;
   if (specialFromText(t)) return true;
   // A modal ability ("Choose one — • Destroy target artifact. • Proliferate."): the player picks; each mode must run.
-  const modes = /^Choose (?:one|two|three|one or more) —/i.test(t) ? [...t.matchAll(/(?:^|\n|\s)•\s*([^\n•]+)/g)].map(x => x[1].trim()) : [];
+  const modes = /^Choose (?:one|two|three|one or more|one or both) —/i.test(t) ? [...t.matchAll(/(?:^|\n|\s)•\s*([^\n•]+)/g)].map(x => x[1].trim()) : [];
   if (modes.length) return modes.every(x => effectRunsByItself(x, sourceName));
   if (compileFor(t, sourceName).compiled.supported) return true;
   const iff = t.match(/^if (.+?), ((?:you may )?search your library.+)$/i);
@@ -238,7 +238,7 @@ function giftText(t, gift) {
 const cap = s => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
 // b116A: "Reinforce N" (not X) is a hand ability read from the card text by legal.js / transactions.js, so the spell never resolves it.
 export function castText(text, { kicked = false, overload = false, cleave = false, gift = false, bargained = false, surged = false, awaken = 0, altPaid = '' } = {}) {
-  let t = foldDieTablesB118C(String(text || '')).split('\n').filter(line => !/^\s*\([^()]*\)\s*$/.test(line) /* b129A: a line of pure reminder text ("({C} represents colorless mana.)" before "Choose one —") */ && !/^\s*(?:Awaken \d|Gift an? |Splice onto |Dredge \d|Surge|Transmute|Ascend\s*(?:\(|$)|Entwine|Escalate|Replicate|Casualty|Conspire|Bargain|Offspring|Squad|Spree|Kicker|Multikicker|Buyback|Flashback|Escape|Evoke|Dash|Blitz|Overload|Cleave|Foretell|Morph|Megamorph|Disguise|Convoke|Improvise|Emerge|Spectacle|Delve|Affinity for \w+|Undaunted|Cascade|Storm|Prowess|Undying|Persist|Cycling|(?:Basic )?[A-Za-z]+cycling|Retrace|Harmonize|Jump-start|Mayhem(?=\s*\{)|Split second|Rebound|Madness|Miracle|Suspend|Plot|Fuse|Reinforce \d|Prowl(?=\s*\{)|Freerunning(?=\s*\{)|Impending \d)\b/i.test(line)).join('\n');   // b126C: Prowl / Freerunning / Impending lines
+  let t = foldDieTablesB118C(String(text || '')).split('\n').filter(line => !/^\s*\([^()]*\)\s*$/.test(line) /* b129A: a line of pure reminder text ("({C} represents colorless mana.)" before "Choose one —") */ && !/^\s*(?:Awaken \d|Gift an? |Splice onto |Dredge \d|Surge|Transmute|Ascend\s*(?:\(|$)|Entwine|Escalate|Replicate|Casualty|Conspire|Bargain|Offspring|Squad|Spree|Kicker|Multikicker|Buyback|Flashback|Escape|Evoke|Dash|Blitz|Overload|Cleave|Foretell|Morph|Megamorph|Disguise|Convoke|Improvise|Emerge|Spectacle|Delve|Affinity for \w+|Undaunted|Cascade|Storm|Gravestorm|Prowess|Undying|Persist|Cycling|(?:Basic )?[A-Za-z]+cycling|Retrace|Harmonize|Jump-start|Mayhem(?=\s*\{)|Split second|Rebound|Madness|Miracle|Suspend|Plot|Fuse|Reinforce \d|Prowl(?=\s*\{)|Freerunning(?=\s*\{)|Impending \d)\b/i.test(line)).join('\n');   // b126C: Prowl / Freerunning / Impending lines
   t = t.replace(/This spell costs \{\d+\} (?:less|more) to cast[^.]*\.\s*/gi, '');
   t = t.replace(/It also costs \{\d+\} less to cast if you control [^.]*\.\s*/gi, '');   // b140B: Geistlight Snare (casting.js costChanges applies it)
   t = t.replace(/(?:Strive — )?This spell costs (?:\{[^}]+\})+ more to cast for each target beyond the first\.\s*/gi, '');
@@ -518,7 +518,7 @@ function runPlay(game, op, ask) {
     if (support.kind === 'modal' && support.modal) {
       const modal = support.modal, count = modal.repeat ? modal.count : Math.min(modal.count, modal.modes.length);
       // "one or more" (Farewell): any number; "choose both" with a commander (Jeska's Will, Akroma's Will).
-      const both = modal.commanderBoth && controlsACommander(game, player);
+      const both = (modal.commanderBoth && controlsACommander(game, player)) || (!!modal.bothCond && checkCondition(game, player.playerId, modal.bothCond, {}) === true /* b157C: Soul Transfer, See Double */);
       const min = count;
       let max = modal.oneOrMore ? modal.modes.length : both ? Math.min(2, modal.modes.length) : count;
       // Entwine: pay the entwine cost to choose all modes.
@@ -543,7 +543,9 @@ function runPlay(game, op, ask) {
       if (modal.spreeCosts) for (const i of picked) extraCost += modal.spreeCosts[i] || '';
       if ((extras.escalate || modal.spreeCosts) && !affordable(extraCost)) throw new GameError('You can’t pay for all of those modes.');
       // The same mode twice gets its own targets each time.
-      const chosen = picked.map((i, n) => { const c = modal.compiledModes[i]; if (!modal.repeat || !c) return c; let json = JSON.stringify(c); for (const r of c.requirements || []) json = json.split(`"${r.bind}"`).join(`"${r.bind}_m${n}"`); return JSON.parse(json); });
+      let chosen = picked.map((i, n) => { const c = modal.compiledModes[i]; if (!modal.repeat || !c) return c; let json = JSON.stringify(c); for (const r of c.requirements || []) json = json.split(`"${r.bind}"`).join(`"${r.bind}_m${n}"`); return JSON.parse(json); });
+      // b157A: two chosen modes that each make a "target0" / "grave0" must not share one answer (Kolaghan's Command: destroy target artifact + 2 damage to any target): a later mode's clashing bind is renamed.
+      if (!modal.repeat && picked.length > 1) { const seen = new Set(); chosen = chosen.map((c, n) => { if (!c) return c; let json = JSON.stringify(c); const mine = []; for (const r of c.requirements || []) { if (!r.bind) continue; if (seen.has(r.bind) && r.bind !== 'X') { json = json.split(`"${r.bind}"`).join(`"${r.bind}_m${n}"`); mine.push(`${r.bind}_m${n}`); } else mine.push(r.bind); } for (const b of mine) seen.add(b); return JSON.parse(json); }); }
       if (chosen.some(x => !x?.supported)) guided = guidedSpec(title, picked.map(i => modal.modes[i]).join('\n'), chosen.flatMap(x => x?.unsupported || []));
       else {
         compiled = { effects: chosen.flatMap(x => x.effects), requirements: chosen.flatMap(x => x.requirements) };
@@ -729,6 +731,7 @@ function runPlay(game, op, ask) {
   // Rebound: cast from hand, it is exiled as it resolves; at your next upkeep you may cast it free from exile.
   const rebound = !permanent && card.zone === 'hand' && /(?:^|\n)\s*Rebound\b/i.test(String(def.oracleText || '')) && to === 'graveyard';
   if (rebound) to = 'exile';
+  { const ri = !permanent && card.zone === 'hand' ? (player.temporaryPermissions || []).findIndex(x => x?.kind === 'b157A-next-return') : -1; if (ri >= 0) { player.temporaryPermissions.splice(ri, 1); if (to === 'graveyard') to = 'hand'; } }   // b157A: Soulfire Grand Master, the next instant or sorcery cast from hand returns to hand as it resolves
   const fixed = permanent && !faceDown ? [...new Set(tapManaAbilities(def).flatMap(a => a.options))] : [];
   // Fling, Bone Splinters (build 77): "the sacrificed creature's power" for a spell's sacrifice cost, remembered before it leaves.
   if (sacrificeForCost) { const sac = player.deck.battlefield.find(c => c.instanceId === sacrificeForCost); if (sac) { const sd = defOf(game, sac); bindings.sacrificedId = sac.instanceId; bindings.sacrificedPower = Math.max(0, effectivePower(sac, sd, game)); bindings.sacrificedToughness = Math.max(0, Number(sd?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!sac.token; bindings.sacrificedColors = sd?.colors || []; } }
@@ -825,7 +828,7 @@ export function queueSpecialTrigger(game, player, card, def, t, stackId = null) 
   game.pendingTriggers.push({
     id: newId('trigger'), controllerId: player.playerId, sourceId: card?.instanceId || null, sourceDefinitionId: card?.definitionId || null,
     sourceName: def?.name || t.label, abilityId: `special-${t.special}`, abilityText: t.text, effectText: t.text, special: t.special, amount: t.amount ?? null,
-    spellStackId: stackId, manaValue: Number(def?.manaValue ?? def?.cmc ?? 0), stormCount: t.special === 'storm' ? Math.max(0, Number(game.spellsCastThisTurn || 1) - 1) : null,
+    spellStackId: stackId, manaValue: Number(def?.manaValue ?? def?.cmc ?? 0), stormCount: t.special === 'storm' ? (t.stormCount ?? (t.gravestorm ? (game.gravestormB157C?.turn === game.turnNumber ? game.gravestormB157C.n : 0) /* b157C */ : Math.max(0, Number(game.spellsCastThisTurn || 1) - 1))) : null,   // b157A: a fixed count (Flamehold Grappler)
     modal: null, compiled: { supported: true, effects: [], requirements: [], unsupported: [] }, event: null, createdAt: new Date().toISOString()
   });
 }
@@ -1336,6 +1339,7 @@ export function triggerBindings(game, trigger) {
   bindingsB124C(ev, trigger.abilityText || trigger.effectText, bindings, game);   // b124C: Termination Facilitator, Liliana's Talent, Tetsuko Umezawa
   bindingsB125C(ev, trigger.abilityText || trigger.effectText, bindings, trigger);   // b125C: Bloodfeather Phoenix
   bindingsB126C(ev, trigger.abilityText || trigger.effectText, bindings);   // b126C: Ghyrson Starn "that permanent or player"
+  if (ev.type === 'attacked-player') bindings.eventAttackersB157B = /or a planeswalker they control/i.test(String(trigger.abilityText || trigger.effectText || '')) ? (ev.attackers || []) : (ev.directAttackers || []);   // b157B: Frenzied Gorespawn "those creatures gain menace"
   if (ev.type === 'attackers-declared') bindings.eventAttacksB149C = ev.attacks || [];   // b149C: Firemane Commando "none of those creatures attacked you"
   if (ev.type === 'put-into-graveyard' || ev.type === 'enters-battlefield' || (ev.type === 'combat-damage-player' && ev.cardIds)) bindings.eventCardIds = ev.cardIds || (ev.sourceId ? [ev.sourceId] : []);   // b149C: every card of a "one or more cards are put into your graveyard" batch; b151C: also the creatures of an "enter" batch (Celes) and of a combat-damage batch (Descendants' Fury)
   bindingsB127C(ev, bindings);   // b127C: the colours of mana spent on a cumulative upkeep (Balduvian Fallen)

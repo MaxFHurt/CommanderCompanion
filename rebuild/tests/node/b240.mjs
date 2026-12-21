@@ -79,7 +79,7 @@ section('Equipment attach after a token / a type check (Nahiri, Vow to Erebor, R
   const toks = bfNamed(t, 0, 'Rebel');
   check('five tokens', toks.length === 5);
   check('first token has Axe, third has Bow, others none', att(t, e1.instanceId) === toks[0].instanceId && att(t, e2.instanceId) === toks[2].instanceId);
-  check('"For each of those tokens" with X tokens (Reckless Crew) stays by hand', !comp('Create X 2/1 red Dwarf Berserker creature tokens, where X is the number of Vehicles you control plus the number of Equipment you control. For each of those tokens, you may attach an Equipment you control to it.').supported);
+  check('"For each of those tokens" with X tokens (Reckless Crew) is now read (batch 47 A)', comp('Create X 2/1 red Dwarf Berserker creature tokens, where X is the number of Vehicles you control plus the number of Equipment you control. For each of those tokens, you may attach an Equipment you control to it.').supported);
 }
 
 section('Dimir Machinations: look at the top three of a library, exile any number, rest back in order');

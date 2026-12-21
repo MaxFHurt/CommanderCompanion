@@ -576,7 +576,7 @@ export function gatherRequirements(game, ctx, reqs, bindings, ask, prefix = 'req
       if (req.optional) { bindings[req.bind] = null; return; }
       throw new NoLegalChoice(`No legal choice is available for "${req.label || req.scope || 'this effect'}".`);
     }
-    bindings[req.bind] = ask(key, () => ({ ...base, kind: 'choose-one', title, prompt: `Choose ${req.label || 'a target'}.`, options: rows, targeting: req.kind === 'target', allowNone: !!req.optional && req.kind === 'target', noneLabel: 'No target' }));
+    bindings[req.bind] = ask(key, () => ({ ...base, kind: 'choose-one', title, prompt: `Choose ${req.label || 'a target'}.`, options: rows, targeting: req.kind === 'target', allowNone: !!req.optional && (req.kind === 'target' || req.kind === 'graveyard-target') /* batch 47 review: "up to one target … card from your graveyard" can be declined */, noneLabel: 'No target' }));
   });
   return bindings;
 }

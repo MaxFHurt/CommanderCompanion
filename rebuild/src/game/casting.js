@@ -91,8 +91,10 @@ function countPhrase(game, player, phrase) {
   }
   if (/opponent/.test(s)) return opponentsOf(game, player.playerId).length;
   const word = (s.match(/^(?:other )?(\w+)/) || [])[1] || 'card';
+  const mvm = s.match(/ with mana value (\d+) or (greater|more|less|fewer)\b/);   // b157A: "a permanent with mana value 4 or greater you control" (Terrific Team-Up)
   const typeOk = c => {
     const t = String(defOf(game, c)?.typeLine || '').toLowerCase();
+    if (mvm) { const mv = Number(defOf(game, c)?.manaValue ?? defOf(game, c)?.cmc ?? 0); if (/^(?:greater|more)$/.test(mvm[2]) ? mv < Number(mvm[1]) : mv > Number(mvm[1])) return false; }
     return ['card', 'permanent'].includes(word) || t.includes(word.replace(/s$/, ''));
   };
   if (/in your graveyard/.test(s)) return (player.deck?.graveyard || []).filter(typeOk).length;
