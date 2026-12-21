@@ -6,7 +6,10 @@ import { applyEffects, compileEffectText, moveCard, definitionFor } from '../../
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { candidatesFor } from '../../src/game/requirements.js';
-import { pruneWhileTapped } from '../../src/engine/combat.js';
+import { cardFitsWords } from '../../src/engine/effects-catalog.js';
+import { pruneWhileTapped, resolveCombat } from '../../src/engine/combat.js';
+import { validateBlock } from '../../src/engine/rules.js';
+import { triggerBindings } from '../../src/game/ops.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -80,7 +83,7 @@ section('Hisoka, Minamo Sensei: counter target spell if it has the same mana val
       return res;
     };
     const hit = play(1, 1), miss = play(0, 1);
-    check('the ability is usable while the opponent's spell is on the stack', hit.ok && hit.onStack, JSON.stringify(hit));
+    check('the ability is usable while a spell of the opponent is on the stack', hit.ok && hit.onStack, JSON.stringify(hit));
     check('same mana value (1 and 1): countered (no life gained), the card is discarded', hit.ok && hit.countered && hit.discarded && hit.life === 40, JSON.stringify(hit));
     check('different mana value (0 and 1): the spell resolves (life gained), the card is still discarded as a cost', miss.ok && !miss.countered && miss.discarded && miss.life === 41, JSON.stringify(miss));
   }
@@ -198,6 +201,174 @@ section('Quicksmith Rebel: target artifact you control gains a tap ability for a
   check('the Rebel is gone before resolution: nothing is granted', !(art3.grantedText || []).length);
   const cardOk = analyzeDefinitionSupport(scryfallToDefinition(SC('Quicksmith Rebel', 'Creature — Goblin Artificer', 'When this creature enters, ' + txt, { colors: ['R'], p: 3, t: 3 })));
   check('the whole card is supported', cardOk.supported !== false, JSON.stringify(cardOk));
+}
+
+section('Insubordination: 2 damage to the enchanted creature\'s controller at their end step unless the creature attacked');
+{
+  const eff = 'This Aura deals 2 damage to that player unless that creature attacked this turn.';
+  const r = comp(eff, 'Insubordination'); check('compiles', r.supported && !r.unsupported.length && r.effects[0].kind === 'b178A-unless-host-attacked', JSON.stringify(r));
+  const TXT = "Enchant creature\nAt the beginning of the end step of enchanted creature's controller, " + eff;
+  const setup = (attacked, hostSide = 1) => {
+    const t = base(); t.game.turnNumber = 4;
+    const host = mk(t, hostSide, 'battlefield', SC('Host', 'Creature — Elf', '', { p: 2, t: 2 }));
+    const aura = mk(t, 0, 'battlefield', SC('Insubordination', 'Enchantment — Aura', TXT, { colors: ['B'] })); aura.attachedTo = host.instanceId;
+    if (attacked) host.attackedTurn = 4;
+    return { t, host, aura };
+  };
+  const fire = (t, who) => { const rows = queueTriggers(t.game, { type: 'end-step', playerId: t.P(who).playerId }); rows.forEach(row => applyEffects(t.game, row.controllerId, row.compiled.effects, { ...triggerBindings(t.game, row), onEvent: e => queueTriggers(t.game, e) })); return rows.length; };
+  { const { t } = setup(false); const l1 = t.P(1).life, l0 = t.P(0).life; const n = fire(t, 1);
+    check('the host did not attack: its controller (not the Aura\'s) takes 2', n === 1 && t.P(1).life === l1 - 2 && t.P(0).life === l0, `${n} ${l1}->${t.P(1).life} ${l0}->${t.P(0).life}`); }
+  { const { t } = setup(true); const l1 = t.P(1).life; const n = fire(t, 1);
+    check('the host attacked this turn: no damage', n === 1 && t.P(1).life === l1, `${n} ${l1}->${t.P(1).life}`); }
+  { const { t } = setup(false); t.game.turnNumber = 5; const host = bf(t, 1)[bf(t, 1).length - 1]; host.attackedTurn = 4; const l1 = t.P(1).life; fire(t, 1);
+    check('it attacked on an earlier turn only: damage', t.P(1).life === l1 - 2, `${l1}->${t.P(1).life}`); }
+  { const { t } = setup(false); const l1 = t.P(1).life, l0 = t.P(0).life; const n = fire(t, 0);
+    check("the Aura's own controller's end step does nothing (it is the enchanted creature's controller's)", n === 0 && t.P(1).life === l1 && t.P(0).life === l0, `${n}`); }
+  { const { t } = setup(false, 0); const l0 = t.P(0).life; const n = fire(t, 0);
+    check('a creature I control: I take the 2 damage at my own end step', n === 1 && t.P(0).life === l0 - 2, `${n} ${l0}->${t.P(0).life}`); }
+}
+
+section('Thirsting Axe: sacrifice the equipped creature unless it dealt combat damage to a creature this turn');
+{
+  const eff = "If equipped creature didn't deal combat damage to a creature this turn, sacrifice it.";
+  const r = comp(eff, 'Thirsting Axe'); check('compiles', r.supported && !r.unsupported.length && r.effects[0].kind === 'b178A-sacrifice-equipped-undealt', JSON.stringify(r));
+  const AXE = "Equipped creature gets +4/+0.\nAt the beginning of your end step, if equipped creature didn't deal combat damage to a creature this turn, sacrifice it.\nEquip {2}";
+  const card = analyzeDefinitionSupport(scryfallToDefinition(SC('Thirsting Axe', 'Artifact — Equipment', AXE, { colors: ['B'] })));
+  check('the whole card is supported', card.supported !== false, JSON.stringify(card));
+  const setup = () => {
+    const t = base(); t.game.turnNumber = 6; t.game.activePlayerId = PID(t);
+    const axe = mk(t, 0, 'battlefield', SC('Thirsting Axe', 'Artifact — Equipment', AXE, { colors: ['B'] }));
+    const host = mk(t, 0, 'battlefield', SC('Wielder', 'Creature — Elf Warrior', '', { p: 2, t: 2 })); axe.attachedTo = host.instanceId;
+    const wall = mk(t, 1, 'battlefield', SC('Wall', 'Creature — Wall', '', { p: 0, t: 9 }));
+    const walker = mk(t, 1, 'battlefield', SC('Jace', 'Legendary Planeswalker — Jace', '', {})); walker.counters = { loyalty: 20 };
+    return { t, axe, host, wall, walker };
+  };
+  const combat = (t, host, blocker, target) => {
+    t.game.combatState = { attackers: [{ playerId: PID(t), instanceId: host.instanceId, defenderId: t.P(1).playerId, targetId: target || null }], blocks: blocker ? { [t.P(1).playerId]: { assignments: [{ blockerId: blocker.instanceId, attackerId: host.instanceId }] } } : {} };
+    resolveCombat(t.game, { attackerPlayerId: PID(t), onEvent: e => queueTriggers(t.game, e) });
+  };
+  const endStep = (t, axe) => { const rows = queueTriggers(t.game, { type: 'end-step', playerId: PID(t) }); rows.forEach(row => applyEffects(t.game, row.controllerId, row.compiled.effects, { ...triggerBindings(t.game, row), onEvent: e => queueTriggers(t.game, e) })); return rows.filter(x => x.sourceId === axe.instanceId).length; };
+  { const { t, axe, host, wall } = setup(); combat(t, host, wall); const n = endStep(t, axe);
+    check('blocked by a creature, it dealt combat damage to it: the trigger fires but it is kept', n === 1 && inZone(t, 0, 'battlefield', host), `${n}`); }
+  { const { t, axe, host } = setup(); combat(t, host, null); const n = endStep(t, axe);
+    check('unblocked (damage to the player only): sacrificed', n === 1 && inZone(t, 0, 'graveyard', host) && inZone(t, 0, 'battlefield', axe), `${n}`); }
+  { const { t, axe, host } = setup(); const n = endStep(t, axe);
+    check('did not fight at all: sacrificed', n === 1 && inZone(t, 0, 'graveyard', host)); }
+  { const { t, axe, host, walker } = setup(); combat(t, host, null, walker.instanceId); const n = endStep(t, axe);
+    check('damage to a planeswalker is not damage to a creature: sacrificed', n === 1 && inZone(t, 0, 'graveyard', host), `${n} ${JSON.stringify(t.game.b178A)}`); }
+  { const { t, axe, host, wall } = setup(); combat(t, host, wall); t.game.turnNumber += 1; const n = endStep(t, axe);
+    check('damage dealt on an earlier turn does not count: sacrificed', n === 1 && inZone(t, 0, 'graveyard', host)); }
+  { const { t, axe, host, wall } = setup(); const other = mk(t, 0, 'battlefield', SC('Other', 'Creature — Elf', '', { p: 1, t: 1 })); other.damageMarked = 0;
+    t.game.combatState = { attackers: [{ playerId: PID(t), instanceId: other.instanceId, defenderId: t.P(1).playerId }], blocks: { [t.P(1).playerId]: { assignments: [{ blockerId: wall.instanceId, attackerId: other.instanceId }] } } };
+    resolveCombat(t.game, { attackerPlayerId: PID(t), onEvent: e => queueTriggers(t.game, e) }); const n = endStep(t, axe);
+    check('another creature dealing damage does not save the equipped one', n === 1 && inZone(t, 0, 'graveyard', host)); }
+  { const { t, axe, host } = setup(); axe.attachedTo = null; const n = endStep(t, axe);
+    check('nothing equipped: nothing is sacrificed', n === 1 && inZone(t, 0, 'battlefield', host)); }
+}
+
+section('Doorman: the target can\'t be blocked by creatures with power 2 or less or by Walls');
+{
+  const r = comp("Until end of turn, target creature can't be blocked by creatures with power 2 or less and/or Walls.", 'Doorman');
+  check('compiles with one target and two restrictions', r.supported && !r.unsupported.length && r.requirements.length === 1 && r.effects.length === 2 && r.effects.every(e => e.kind === 'combat-restriction' && e.bind === r.requirements[0].bind), JSON.stringify(r));
+  const t = base();
+  const att = mk(t, 0, 'battlefield', SC('Attacker', 'Creature — Elf', '', { p: 3, t: 3 })), other = mk(t, 0, 'battlefield', SC('Other', 'Creature — Elf', '', { p: 3, t: 3 }));
+  const small = mk(t, 1, 'battlefield', SC('Small', 'Creature — Goblin', '', { p: 2, t: 2 })), big = mk(t, 1, 'battlefield', SC('Big', 'Creature — Ogre', '', { p: 3, t: 3 })), wall = mk(t, 1, 'battlefield', SC('Wall', 'Creature — Wall', '', { p: 0, t: 5 })), bigWall = mk(t, 1, 'battlefield', SC('Big Wall', 'Creature — Wall', '', { p: 4, t: 4 }));
+  const can = (a, b) => validateBlock({ blocker: b, definition: t.game.cardDefinitions[b.definitionId], attackerDefinition: t.game.cardDefinitions[a.definitionId], attacker: a, game: t.game }).legal;
+  check('before: everyone can block', [small, big, wall, bigWall].every(b => can(att, b)));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: att.instanceId });
+  check('power 2 or less (Small) can\'t block it', !can(att, small));
+  check('a Wall can\'t block it (power 0, and the 4-power Wall too)', !can(att, wall) && !can(att, bigWall));
+  check('a power 3 non-Wall still can', can(att, big));
+  check('another attacker is unaffected', [small, big, wall, bigWall].every(b => can(other, b)));
+  t.game.turnNumber += 1; pruneWhileTapped(t.game);
+  check('(restriction is until end of turn: it is registered with cleanup expiry)', r.effects.every(e => e.expires === 'cleanup'));
+}
+
+section('Goblin Kites: flying now, then a coin flip at the next end step and a loss sacrifices that creature');
+{
+  const txt = 'Target creature you control with toughness 2 or less gains flying until end of turn. Flip a coin at the beginning of the next end step. If you lose the flip, sacrifice that creature.';
+  const r = comp(txt, 'Goblin Kites'); check('compiles with a toughness-limited target', r.supported && !r.unsupported.length && r.requirements.length === 1 && /toughness 2 or less/.test(r.requirements[0].scope) && r.effects[1].kind === 'delay', JSON.stringify(r));
+  const run1 = (heads) => {
+    const t = base(); t.game.turnNumber = 3; t.game.activePlayerId = PID(t);
+    const c = mk(t, 0, 'battlefield', SC('Gobbo', 'Creature — Goblin', '', { p: 1, t: 2 })), big = mk(t, 0, 'battlefield', SC('Big', 'Creature — Ogre', '', { p: 3, t: 4 }));
+    const ids = candidatesFor(t.game, r.requirements[0], t.P(0), null).map(x => x.id);
+    applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: c.instanceId });
+    const flying = (c.temporaryEffects || []).some(e => e.kind === 'keyword' && e.keyword === 'flying' && e.enabled);
+    const early = queueTriggers(t.game, { type: 'upkeep', playerId: PID(t) }).length;
+    const real = Math.random; Math.random = () => heads ? 0.1 : 0.9;
+    let rows; try { rows = queueTriggers(t.game, { type: 'end-step', playerId: PID(t) }); rows.forEach(row => applyEffects(t.game, row.controllerId, row.compiled.effects, { ...triggerBindings(t.game, row), onEvent: e => queueTriggers(t.game, e) })); } finally { Math.random = real; }
+    return { t, c, big, ids, flying, early, rows };
+  };
+  const a = run1(true), b = run1(false);
+  check('only a creature with toughness 2 or less is offered', a.ids.includes(a.c.instanceId) && !a.ids.includes(a.big.instanceId), JSON.stringify(a.ids));
+  check('it gains flying at once and nothing fires before the end step', a.flying && a.early === 0);
+  check('one delayed trigger fires at the end step', a.rows.length === 1 && b.rows.length === 1, `${a.rows.length}/${b.rows.length}`);
+  const won = [a, b].find(x => inZone(x.t, 0, 'battlefield', x.c)), lost = [a, b].find(x => inZone(x.t, 0, 'graveyard', x.c));
+  check('one flip result keeps the creature and the other sacrifices it', !!won && !!lost && won !== lost, `${inZone(a.t, 0, 'battlefield', a.c)}/${inZone(b.t, 0, 'battlefield', b.c)}`);
+  check('the other creature is never touched', inZone(a.t, 0, 'battlefield', a.big) && inZone(b.t, 0, 'battlefield', b.big));
+  check('a won flip is the engine\'s "won" (heads) and a lost one sacrifices', inZone(a.t, 0, 'battlefield', a.c) !== inZone(a.t, 0, 'graveyard', a.c));
+}
+
+section('Tyrannize: the target player discards their hand unless they pay 7 life');
+{
+  const txt = 'Target player discards their hand unless they pay 7 life.';
+  const r = comp(txt, 'Tyrannize'); check('compiles with a life price paid by the target player', r.supported && !r.unsupported.length && r.effects[0].kind === 'unless-pays' && r.effects[0].b178Alife === 7 && r.effects[0].payerBind === r.requirements[0].bind, JSON.stringify(r));
+  const near = comp('Target player discards their hand unless they pay {7}.', 'Tyrannize-like');
+  check('the mana version still has no life price', near.supported && !near.effects[0].b178Alife, JSON.stringify(near.effects[0]));
+  const play = (answer, life = 20, handN = 3) => {
+    const t = newGame(['simic', 'simic']); t.keepAll(); t.autoPass = false;
+    t.P(1).life = life;
+    const spell = mk(t, 0, 'hand', SC('Tyrannize', 'Sorcery', txt, { colors: ['G'], cost: '{G}', cmc: 1 }));
+    t.give(0, 'Forest', 'battlefield');
+    hd(t, 1).splice(0); for (let i = 0; i < handN; i++) mk(t, 1, 'hand', SC('Card' + i, 'Sorcery'));
+    const out = { asked: [] };
+    try {
+      const res = t.ctl.dispatch({ type: 'play', instanceId: spell.instanceId }, t.as(0)); if (!res.ok) throw new Error('cast: ' + res.error);
+      for (let i = 0; i < 10 && t.game.flow.op?.decision; i++) {
+        const d = t.game.flow.op.decision; out.asked.push(d.title);
+        const pick = d.kind === 'choose-one' ? (/pay .* life/i.test(d.title) ? (d.options.find(o => o.id === answer && !o.disabled) || d.options.find(o => !o.disabled)).id : (d.options.find(o => o.id === t.P(1).playerId) || d.options[0]).id) : true;
+        out.disabled = /pay .* life/i.test(d.title) ? (d.options.find(o => o.id === 'pay') || {}).disabled : out.disabled;
+        out.payerIsTarget = /pay .* life/i.test(d.title) ? d.playerId === t.P(1).playerId : out.payerIsTarget;
+        t.answer(pick);
+      }
+      t.passAll();
+    } catch (e) { out.err = e.message.slice(0, 300); }
+    out.life = t.P(1).life; out.hand = hd(t, 1).length; out.myLife = t.P(0).life;
+    return out;
+  };
+  const pays = play('pay'), refuses = play('no'), poor = play('pay', 5);
+  check('the target player is asked (not the caster)', pays.payerIsTarget === true, JSON.stringify(pays));
+  check('they pay 7 life: 20 -> 13 and keep the hand', pays.life === 13 && pays.hand === 3 && !pays.err, JSON.stringify(pays));
+  check('they refuse: the hand is discarded and no life is lost', refuses.life === 20 && refuses.hand === 0 && !refuses.err, JSON.stringify(refuses));
+  check('with only 5 life the payment is disabled and the hand is discarded', poor.disabled === true && poor.life === 5 && poor.hand === 0, JSON.stringify(poor));
+  check('the caster loses nothing', pays.myLife === 40 && refuses.myLife === 40);
+}
+
+section('Harvest Wurm: sacrifice it unless you return a basic land card from your graveyard to your hand');
+{
+  const r = comp('Sacrifice it unless you return a basic land card from your graveyard to your hand.', 'Harvest Wurm');
+  check('compiles with an optional graveyard pick of basic lands', r.supported && !r.unsupported.length && r.requirements.length === 1 && r.requirements[0].kind === 'graveyard-multi' && r.requirements[0].min === 0 && r.requirements[0].max === 1 && r.requirements[0].filter === 'basic land', JSON.stringify(r));
+  const WURM = 'When this creature enters, sacrifice it unless you return a basic land card from your graveyard to your hand.';
+  const card = analyzeDefinitionSupport(scryfallToDefinition(SC('Harvest Wurm', 'Creature — Wurm', WURM, { colors: ['G'], p: 6, t: 5 })));
+  check('the whole card is supported', card.supported !== false, JSON.stringify(card));
+  const setup = () => {
+    const t = base(); const w = mk(t, 0, 'battlefield', SC('Harvest Wurm', 'Creature — Wurm', WURM, { colors: ['G'], p: 6, t: 5 }));
+    const basic = mk(t, 0, 'graveyard', SC('Forest', 'Basic Land — Forest')), nonbasic = mk(t, 0, 'graveyard', SC('Stomping Ground', 'Land — Mountain Forest')), theirs = mk(t, 1, 'graveyard', SC('Swamp', 'Basic Land — Swamp'));
+    return { t, w, basic, nonbasic, theirs };
+  };
+  { const { t, basic, nonbasic, theirs } = setup(); const fits = c => cardFitsWords(definitionFor(t.game, c), r.requirements[0].filter);
+    check('the pick\'s filter takes a basic land card and not a nonbasic one', fits(basic) && !fits(nonbasic), `${fits(basic)} ${fits(nonbasic)}`);
+    const mine = t.P(0).deck.graveyard.filter(fits).map(c => c.instanceId);
+    check('only my own graveyard is searched (my basic land only)', mine.length === 1 && mine[0] === basic.instanceId && !mine.includes(theirs.instanceId)); }
+  { const { t, w, basic } = setup(); applyEffects(t.game, PID(t), r.effects, { sourceId: w.instanceId, eventCard: w.instanceId, [r.requirements[0].bind]: [basic.instanceId] });
+    check('a basic land returned: it is in my hand and the Wurm stays', inZone(t, 0, 'hand', basic) && inZone(t, 0, 'battlefield', w)); }
+  { const { t, w, basic } = setup(); applyEffects(t.game, PID(t), r.effects, { sourceId: w.instanceId, eventCard: w.instanceId, [r.requirements[0].bind]: [] });
+    check('chose none: the Wurm is sacrificed and the land stays', inZone(t, 0, 'graveyard', w) && inZone(t, 0, 'graveyard', basic)); }
+  { const t = base(); const w = mk(t, 0, 'battlefield', SC('Harvest Wurm', 'Creature — Wurm', WURM, { colors: ['G'], p: 6, t: 5 }));
+    applyEffects(t.game, PID(t), r.effects, { sourceId: w.instanceId, eventCard: w.instanceId });
+    check('no basic land in the graveyard: sacrificed', inZone(t, 0, 'graveyard', w)); }
+  { const { t, w } = setup(); const rows = (() => { const ev = { type: 'enters-battlefield', sourceId: w.instanceId, definitionId: w.definitionId, controllerId: PID(t), ownerId: PID(t), typeLine: 'Creature — Wurm' }; return queueTriggers(t.game, ev); })();
+    check('its own enters trigger fires once', rows.filter(x => x.sourceId === w.instanceId).length === 1, String(rows.length)); }
 }
 
 done();

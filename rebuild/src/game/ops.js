@@ -1587,6 +1587,12 @@ function runResolve(game, op, ask) {
     const pay = !gy ? 'pay' : ask('unless-pays', () => ({ playerId: payer.playerId, cancellable: false, kind: 'choose-one', source: name, title: `${name} — exile your graveyard?`,
       prompt: `${top.text || name}\n\nExile all ${gy} card${gy === 1 ? '' : 's'} from your graveyard to stop it?`, options: [{ id: 'pay', label: `Exile ${gy} card${gy === 1 ? '' : 's'}` }, { id: 'no', label: 'Don\u2019t exile' }] }));
     if (pay === 'pay') { exileGraveyardB160C(game, payer.playerId, e => queueTriggers(game, e)); bindings.unlessPaid = true; }
+  } else if (unless && unless.b178Alife && payer && !payer.eliminated) {
+    // b178A: Tyrannize "unless they pay 7 life": the payer chooses; they can pay only with at least that much life.
+    const n = Number(unless.b178Alife), can = Number(payer.life || 0) >= n;
+    const pay = ask('unless-pays', () => ({ playerId: payer.playerId, cancellable: false, kind: 'choose-one', source: name, title: `${name} — pay ${n} life?`,
+      prompt: `${top.text || name}\n\nPay ${n} life (you have ${Number(payer.life || 0)})?`, options: [{ id: 'pay', label: `Pay ${n} life`, disabled: !can }, { id: 'no', label: 'Don\u2019t pay' }] }));
+    if (pay === 'pay' && can) { commit(game, { type: 'pay-mana', playerId: payer.playerId, payment: [], lifeCost: n, label: `${payer.displayName} pays ${n} life.` }); bindings.unlessPaid = true; }
   } else if (unless && payer && !payer.eliminated) {
     let cost = unless.cost;
     if (unless.xFromPower && top.kind === 'spell' && bindings.X != null) cost = `{${Math.max(0, Number(bindings.X) || 0)}}`;   // b155B: Power Sink's {X} is the X paid for the spell, not a power

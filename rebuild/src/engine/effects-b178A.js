@@ -10,6 +10,8 @@
 //    records which creatures dealt combat damage to a CREATURE this turn: combat-damage-creature events whose target is a creature, not a planeswalker or battle)
 //  - Doorman: "Until end of turn, target creature can't be blocked by creatures with power 2 or less and/or Walls." (two combat restrictions on the one target)
 //  - Goblin Kites: "Target creature you control with toughness 2 or less gains flying until end of turn. Flip a coin at the beginning of the next end step. If you lose the flip, sacrifice that creature."
+//  - Tyrannize: "Target player discards their hand unless they pay 7 life." (the unless-pays effect with a life price; ops.js asks the target player)
+//  - Harvest Wurm: "Sacrifice it unless you return a basic land card from your graveyard to your hand." (an optional graveyard pick; none returned = sacrifice)
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
@@ -97,6 +99,22 @@ export function wholeB178A(text, compileFn, sourceName = 'This card') {
     if (d.effects.length !== 1 || ed.kind !== 'delay' || ed.when?.event !== 'end-step' || (ed.effects || []).length !== 1 || ed.effects[0].kind !== 'flip-coin' || d.requirements.length) return null;
     return done([ea, { ...ed, effects: [ed.effects[0], { kind: 'condition', test: 'coin', won: false, skip: 1 }, { kind: 'sacrifice', bind: ea.bind }] }], a.requirements);
   }
+
+  // ---- Tyrannize: the target player may pay life instead; the same unless-pays path as a mana price, asked by ops.js (b178Alife) ----
+  if ((m = s.match(/^(target player [^.]+?) unless (?:that player|they) pays? (\d+) life$/i))) {
+    const r = c(`${m[1]} unless that player pays {${m[2]}}.`);
+    const u = r?.effects?.[0], q = r?.requirements?.[0];
+    if (!ok(r) || u.kind !== 'unless-pays' || u.cost !== `{${m[2]}}` || u.xFromPower || r.effects.length < 2 || r.requirements.length !== 1 || q.kind !== 'player' || q.bind !== u.payerBind) return null;
+    return done([{ ...u, cost: `${m[2]} life`, b178Alife: Number(m[2]) }, ...r.effects.slice(1)], r.requirements);
+  }
+
+  // ---- Harvest Wurm: you may return a basic land card from your graveyard to your hand; if you don't (or can't), sacrifice this ----
+  if ((m = s.match(/^sacrifice (it|this creature|[^.]+?) unless you return a basic land card from your graveyard to your hand$/i)) && (/^it$/i.test(m[1]) || isSelf(m[1], sourceName))) {
+    const r = c('Return a basic land card from your graveyard to your hand.');
+    const e = r?.effects?.[0], q = r?.requirements?.[0];
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'graveyard-to-hand-many' || r.requirements.length !== 1 || q.kind !== 'graveyard-multi' || q.filter !== 'basic land' || q.max !== 1) return null;
+    return done([{ kind: 'b178A-return-or-sacrifice', bind: q.bind }], [{ ...q, min: 0, label: 'a basic land card in your graveyard to return (or none: sacrifice this creature)' }]);
+  }
   return null;
 }
 
@@ -154,6 +172,19 @@ export function applyB178A(game, controllerId, effect, bindings, notes, run, emi
     if ((host.card.controllerId || host.player?.playerId) !== controllerId) { notes.push(`${nameOf(host.card)} is not yours to sacrifice.`); return true; }
     bindings.__b178Ahost = hostId;
     notes.push(...run([{ kind: 'sacrifice', bind: '__b178Ahost' }]));
+    return true;
+  }
+
+  if (k === 'b178A-return-or-sacrifice') {
+    const id = [].concat(bindings[effect.bind] || []).find(x => { const h = locateCardInGame(game, x); return h && h.zone === 'graveyard'; });
+    if (id) {
+      const nm = nameOf(locateCardInGame(game, id).card);
+      moveCard(game, id, 'hand', { onEvent: emit });
+      notes.push(`${nm} returns to hand, so the creature stays.`);
+      return true;
+    }
+    notes.push('No basic land card was returned, so it is sacrificed.');
+    notes.push(...run([{ kind: 'sacrifice', bind: 'sourceId' }]));
     return true;
   }
 
