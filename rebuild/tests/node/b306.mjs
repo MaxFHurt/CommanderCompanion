@@ -8,7 +8,7 @@ import { resolveTrigger } from '../../src/engine/triggers.js';
 import { triggerBindings } from '../../src/game/ops.js';
 import { stateBasedActions } from '../../src/game/sba.js';
 import { candidatesFor } from '../../src/game/requirements.js';
-import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard } from '../../src/engine/effects.js';
+import { definitionFor, applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard } from '../../src/engine/effects.js';
 import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
 import { castModes } from '../../src/game/casting.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
@@ -160,6 +160,61 @@ section('Devoid line before "Choose one —" (Consuming Sinkhole)');
   const t = base(); const lc = mk(t, 1, 'battlefield', SC('Dryad Arbor', 'Land Creature — Forest Dryad', '', { p: 1, t: 1 })); const plain = creature(t, 1, 'Bear', 2, 2); const land = mk(t, 1, 'battlefield', SC('Plains', 'Basic Land — Plains'));
   const ids = candidatesFor(t.game, a.spell.modal.compiledModes[0].requirements[0], t.P(0), null).map(o => o.id);
   check('"target land creature" offers only the land creature', ids.includes(lc.instanceId) && !ids.includes(plain.instanceId) && !ids.includes(land.instanceId), JSON.stringify(ids));
+}
+
+section('Dance of the Skywise: a blue Dragon Illusion 4/4 with no abilities and flying until end of turn');
+{
+  const txt = 'Until end of turn, target creature you control becomes a blue Dragon Illusion with base power and toughness 4/4, loses all abilities, and gains flying.';
+  const r = comp(txt, 'Dance of the Skywise');
+  check('compiles with both creature types', r.supported && r.effects[0].kind === 'b143B-becomes' && r.effects[0].subtype === 'Dragon' && r.effects[0].extraSubtypes?.[0] === 'Illusion' && r.effects[0].loseAbilities, JSON.stringify(r.effects));
+  const t = base(); const c = creature(t, 0, 'Pest', 1, 1, 'Trample', ['Trample']);
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: c.instanceId });
+  const def = definitionFor(t.game, c);
+  check('4/4', effectivePower(c, def, t.game) === 4, String(effectivePower(c, def, t.game)));
+  check('flying, and trample is lost', hasKeyword(c, def, 'flying', t.game) && !hasKeyword(c, def, 'trample', t.game));
+  const fx = (c.temporaryEffects || []).find(e => e.kind === 'animate');
+  check('types replaced: Dragon Illusion, blue', fx && fx.subtypes.join() === 'Dragon,Illusion' && fx.colors.join() === 'U', JSON.stringify(fx));
+  check('"another" creature type that is not a real subtype stays by hand', !comp('Until end of turn, target creature you control becomes a blue Dragon Banana with base power and toughness 4/4, loses all abilities, and gains flying.').supported);
+  check('without losing abilities it stays by hand', !comp('Until end of turn, target creature you control becomes a blue Dragon Illusion with base power and toughness 4/4 and gains flying.').supported);
+}
+
+section('The Wretched: gain control of the creatures that blocked it, for as long as you control it');
+{
+  const r = comp('Gain control of all creatures blocking this creature for as long as you control this creature.', 'The Wretched');
+  check('compiles', r.supported && r.effects[0].kind === 'b178B-steal-blockers', JSON.stringify(r.effects));
+  const t = base(); const w = creature(t, 0, 'The Wretched', 3, 3); const b1 = creature(t, 1, 'Blocker 1', 2, 2), b2 = creature(t, 1, 'Blocker 2', 2, 2), idle = creature(t, 1, 'Idle', 2, 2);
+  t.game.combatState = { attackers: [{ instanceId: w.instanceId }], defenders: [], blocks: { d: { assignments: [{ blockerId: b1.instanceId, attackerId: w.instanceId }, { blockerId: b2.instanceId, attackerId: w.instanceId }] } }, damage: [], waitingFor: null, resolved: false };
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: w.instanceId });
+  check('both blockers are mine now, the idle one is not', onBf(t, 0, b1) && onBf(t, 0, b2) && onBf(t, 1, idle) && !onBf(t, 1, b1));
+  check('a control-while record is kept for each', (t.game.controlWhile || []).filter(x => x.sourceId === w.instanceId).length === 2, JSON.stringify(t.game.controlWhile));
+  const t2 = base(); const w2 = creature(t2, 0, 'The Wretched', 3, 3); creature(t2, 1, 'Other', 2, 2);
+  t2.game.combatState = { attackers: [], defenders: [], blocks: {}, damage: [], waitingFor: null, resolved: false };
+  applyEffects(t2.game, t2.P(0).playerId, r.effects, { sourceId: w2.instanceId });
+  check('nobody blocked it: nothing changes control', t2.P(1).deck.battlefield.length >= 1 && !(t2.game.controlWhile || []).length);
+  const t3 = base(); const w3 = creature(t3, 0, 'The Wretched', 3, 3), o3 = creature(t3, 1, 'Blocks Another', 2, 2), v3 = creature(t3, 0, 'Other attacker', 1, 1);
+  t3.game.combatState = { attackers: [{ instanceId: w3.instanceId }, { instanceId: v3.instanceId }], defenders: [], blocks: { d: { assignments: [{ blockerId: o3.instanceId, attackerId: v3.instanceId }] } }, damage: [], waitingFor: null, resolved: false };
+  applyEffects(t3.game, t3.P(0).playerId, r.effects, { sourceId: w3.instanceId });
+  check('a creature blocking a DIFFERENT attacker is not taken', onBf(t3, 1, o3));
+}
+
+section('Scrying Glass: exactly the chosen number of cards of the chosen colour in the revealed hand draws a card');
+{
+  const txt = 'Choose a number greater than 0 and a color. Target opponent reveals their hand. If that opponent reveals exactly the chosen number of cards of the chosen color, you draw a card.';
+  const r = comp(txt, 'Scrying Glass');
+  const kinds = r.requirements.map(q => q.kind).join();
+  check('compiles with a number, a colour and an opponent to choose', r.supported && kinds === 'number,color,player' && r.requirements[0].min === 1, JSON.stringify(r.requirements));
+  const play = (n, col, reds, blues) => {
+    const t = base(); t.P(1).deck.hand.length = 0;
+    for (let i = 0; i < reds; i++) mk(t, 1, 'hand', SC('Red' + i, 'Sorcery', '', { colors: ['R'] }));
+    for (let i = 0; i < blues; i++) mk(t, 1, 'hand', SC('Blue' + i, 'Sorcery', '', { colors: ['U'] }));
+    const h = t.P(0).deck.hand.length;
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, numB178B: n, colB178B: col, player0: t.P(1).playerId });
+    return t.P(0).deck.hand.length - h;
+  };
+  check('exactly 2 red of 2 red + 3 blue: draw', play(2, 'R', 2, 3) === 1);
+  check('2 chosen but 3 red: no draw', play(2, 'R', 3, 1) === 0);
+  check('2 chosen but 1 red: no draw', play(2, 'R', 1, 4) === 0);
+  check('the colour matters: 3 blue chosen, 3 blue in hand: draw; red chosen: none', play(3, 'U', 2, 3) === 1 && play(3, 'R', 2, 3) === 0);
 }
 
 done();

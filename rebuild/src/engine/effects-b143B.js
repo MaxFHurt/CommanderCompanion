@@ -174,7 +174,7 @@ export function applyB143B(game, controllerId, effect, bindings, notes, emit) {
       const hit = locateCardInGame(game, bindings[effect.bind]);
       if (!hit || hit.zone !== 'battlefield') { notes.push('It is no longer on the battlefield.'); return true; }
       // A creature's creature types are replaced; a noncreature artifact keeps its artifact types.
-      hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'animate', loseAbilities: !!effect.loseAbilities, addTypes: effect.addTypes || [], subtypes: [effect.subtype], replaceSubtypes: isCreature(game, hit.card), keywords: effect.keywords || [], colors: effect.colors ? [...effect.colors] : null, power: effect.power, toughness: effect.toughness, expires: 'cleanup' }];
+      hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'animate', loseAbilities: !!effect.loseAbilities, addTypes: effect.addTypes || [], subtypes: [effect.subtype, ...(effect.extraSubtypes || [])] /* b178B: Dance of the Skywise, "Dragon Illusion" */, replaceSubtypes: isCreature(game, hit.card), keywords: effect.keywords || [], colors: effect.colors ? [...effect.colors] : null, power: effect.power, toughness: effect.toughness, expires: 'cleanup' }];
       notes.push(`${nm(hit.card)} becomes a ${effect.subtype} with base power and toughness ${effect.power}/${effect.toughness} until end of turn.`);
       return true;
     }
