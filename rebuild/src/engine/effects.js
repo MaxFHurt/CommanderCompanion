@@ -1980,7 +1980,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
             throw new Error('A sacrifice choice is no longer legal.');
           const n = cardName(game, hit.card);
           // "… where X is that creature's power" after "sacrifice another creature" (Disciple of Bolas): its last power.
-          { const sd = definitionFor(game, hit.card); bindings.sacrificedPower = Math.max(0, Number(effectivePower(hit.card, sd, game) || 0)); bindings.sacrificedToughness = Math.max(0, Number(effectiveToughness(hit.card, sd, game) || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!hit.card.token; bindings.sacrificedColors = sd?.colors || []; }
+          { const sd = definitionFor(game, hit.card); bindings.sacrificedPower = Math.max(0, Number(effectivePower(hit.card, sd, game) || 0)); bindings.sacrificedToughness = Math.max(0, Number(effectiveToughness(hit.card, sd, game) || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!hit.card.token; bindings.sacrificedColors = sd?.colors || []; bindings.sacrificedSuspected = !!hit.card.suspected; }   // b177C
           moveCard(game, id, 'graveyard', { moveReason: 'sacrifice', onEvent: e => emit(bindings, e) });
           notes.push(`${p.displayName} sacrifices ${n}.`);
         }

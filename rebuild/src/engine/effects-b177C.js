@@ -6,6 +6,7 @@
 //  - I'm a Doctor, Not a . . .: "<sentences>. Until end of turn, it gets +1/+1 and becomes a Doctor." (it = the one target; its other creature types are replaced)
 //  - Recursive Recruitment: "Create N … tokens. If this spell was cast from a graveyard, put a +1/+1 counter on each of them for every three cards in your graveyard."
 //  - Gaea's Liege: "Target land becomes a Forest until this creature leaves the battlefield." (the b164C land-while effect, no yes/no)
+//  - Agency Coroner: "Draw a card. If the sacrificed creature was suspected, draw two cards instead." (bindings.sacrificedSuspected, set where the sacrifice is read)
 //  - Swift Reckoning / Fated Clash / Scarring Memories: a leading "you may cast this spell as though it had flash if <state>" line.
 //    The condition is checked when the spell is cast (selfFlashB177C, called from rules.js validatePlay); the rest of the text reads as before.
 import { definitionFor, locateCardInGame } from './effects.js';
@@ -78,6 +79,12 @@ export function wholeB177C(text, compileFn, sourceName = 'This card') {
     return done([{ kind: 'b177C-recruit', create: r.effects[0], cond: cond.effects[0] }]);
   }
 
+  // ---- Agency Coroner: "Draw a card. If the sacrificed creature was suspected, draw two cards instead."
+  if ((m = s.match(/^draw (a card|one card|two cards|three cards)\. if the sacrificed (?:creature|permanent) was suspected, draw (a card|one card|two cards|three cards|four cards) instead\.?$/i))) {
+    const N = { 'a card': 1, 'one card': 1, 'two cards': 2, 'three cards': 3, 'four cards': 4 };
+    return done([{ kind: 'b177C-draw-if-suspected', base: N[m[1].toLowerCase()], more: N[m[2].toLowerCase()] }]);
+  }
+
   // ---- conditional self-flash line in front of a spell's own text
   for (const re of Object.values(FLASH_LINES)) {
     if ((m = s.match(new RegExp(`^${re.source} (.+)$`, 'i')))) {
@@ -109,6 +116,11 @@ export function applyB177C(game, controllerId, effect, bindings, notes, run, emi
   const me = (game.players || []).find(p => p.playerId === controllerId);
   if (k === 'b177C-skip-draw') {
     if (me) { me.skipNextDraw = Number(me.skipNextDraw || 0) + 1; notes.push(`${me.displayName} will skip their next draw step.`); }
+    return true;
+  }
+  if (k === 'b177C-draw-if-suspected') {
+    const n = bindings.sacrificedSuspected ? effect.more : effect.base;
+    const r = run([{ kind: 'draw', scope: 'you', amount: n }]); if (Array.isArray(r)) notes.push(...r);
     return true;
   }
   if (k === 'b177C-recruit') {

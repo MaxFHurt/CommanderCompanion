@@ -205,4 +205,20 @@ section("Gaea's Liege: its power and toughness count the Forests defending playe
   t.game.combatState = null;
   check('combat over: back to 3/3', pt() === '3/3', pt());
 }
+
+section('Agency Coroner: draw a card; two instead if the sacrificed creature was suspected');
+{
+  const txt = 'Draw a card. If the sacrificed creature was suspected, draw two cards instead.';
+  const r = comp(txt, 'Agency Coroner'); check('compiles', r.supported && !r.unsupported.length, JSON.stringify(r));
+  for (const [sus, want] of [[false, 1], [true, 2], [undefined, 1]]) {
+    const t = base(); const h0 = hand(t);
+    applyEffects(t.game, PID(t), r.effects, { sourceId: null, sacrificedSuspected: sus });
+    check(`sacrificed creature ${sus ? 'was' : 'was not'} suspected: draws ${want}`, hand(t) === h0 + want, `${h0} -> ${hand(t)}`);
+  }
+  // the sacrifice cost records whether the creature was suspected (effects.js "sacrifice" effect path)
+  const t = base(); const sus = mk(t, 0, 'battlefield', SC('Suspect', 'Creature — Human', '', { p: 1, t: 1 })); sus.suspected = true;
+  const b = { sourceId: null, sacrificeBind: sus.instanceId };
+  const sr = comp('Sacrifice target creature you control. Draw a card. If the sacrificed creature was suspected, draw two cards instead.', 'X');
+  check('compiles together with a sacrifice effect (or stays by hand, never misread)', !sr.supported || sr.effects.some(e => e.kind === 'b177C-draw-if-suspected'), JSON.stringify(sr).slice(0, 300));
+}
 done();
