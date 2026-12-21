@@ -57,7 +57,7 @@ export function wholeB166C(text, compileFn, sourceName = 'This card') {
     if (!ok(r) || r.effects.length !== 1 || r.requirements.length !== 1 || d.kind !== 'dig' || q.kind !== 'dig' || d.amount !== 3 || d.playerBind || d.picks?.length !== 1 || d.picks[0].to !== 'hand' || d.picks[0].filter !== 'creature' || d.picks[0].min !== 0 || d.picks[0].max !== 1 || d.rest?.to !== 'graveyard' || !d.rest.mill) return null;
     const amountExpr = { kind: 'binding', bind: 'eventAmount' };
     return done([{ kind: 'condition', test: 'chosen', bind: 'b166Mill', skip: 1 }, { ...d, amount: 'X', amountExpr }],
-      [{ kind: 'yes-no', bind: 'b166Mill', label: 'Mill that many cards?' }, { ...q, amount: 'X', amountExpr, label: 'the cards you mill' }]);
+      [{ kind: 'yes-no', bind: 'b166Mill', label: 'Mill that many cards?' }, { ...q, amount: 'X', amountExpr, label: 'the cards you mill', ifChosen: 'b166Mill' }]);
   }
 
   // ---- Enter the Infinite ----

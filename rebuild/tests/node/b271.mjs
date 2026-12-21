@@ -113,6 +113,8 @@ section('Barrowgoyf: may mill that many, then may put a creature card from among
   apply(t, r, { ...b, b166Mill: false, [r.requirements[1].bind]: [] });
   const g1 = gy(t).length; apply(t, r, { ...b, b166Mill: false, [r.requirements[1].bind]: [lib(t)[0].instanceId] });
   check('no (even with a card named): still nothing', gy(t).length === g1 && hand(t).length === h0);
+  const seenNo = gather(t, r, b, d => (d.kind === 'confirm' ? false : []));
+  check('batch 56 review: after a no, the milled cards are not shown', seenNo.length === 1 && seenNo[0].kind === 'confirm', seenNo.map(d => d.kind).join(' '));
   check('no: nothing milled, nothing drawn', gy(t).length === g0 && hand(t).length === h0, `${g0}/${h0} -> ${gy(t).length}/${hand(t).length}`);
   const t2 = base(); const g2 = mk(t2, 0, 'battlefield', SC('Barrowgoyf', 'Creature — Lhurgoyf', 'Whenever this creature deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among them into your hand.', { p: 3, t: 4 }));
   topLib(t2, 0, [SC('L1', 'Land'), SC('L2', 'Land')]);

@@ -1422,6 +1422,7 @@ export function gatherCatalogSequenceRequirement(game, ctx, req, bindings, ask, 
     return true;
   }
   if (req.kind === 'dig') {
+    if (req.ifChosen && !bindings[req.ifChosen]) { bindings[req.bind] = { groups: [], rest: [] }; return true; }   // batch 56 review: Barrowgoyf "you may mill … If you do": no prompt after a no
     const owner = req.playerBind ? util.playerById(game, bindings[req.playerBind]) || player : player;
     const amount = req.amountExpr ? resolveAmount(game, player.playerId, req.amountExpr, bindings) : String(req.amount).toUpperCase() === 'X' ? Number(bindings.X || 0) : Number(req.amount || 0);
     if (req.amountExpr) bindings.X = amount;
