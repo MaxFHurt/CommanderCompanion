@@ -1,0 +1,184 @@
+// Phase 14 batch 64 (agent C): Search Warrant, Gutsplitter Gang, Arzakon (Black Lotus), Gruesome Encore, Luminescent Rain, Renegade Doppelganger
+// (effects-b174C.js), played through the real engine.   node tests/node/b295.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(11);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText, locateCardInGame } from '../../src/engine/effects.js';
+import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
+import { triggerBindings } from '../../src/game/ops.js';
+import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+import { parseActivatedAbilities } from '../../src/engine/rules.js';
+import { manaAmountForAbility } from '../../src/game/legal.js';
+import { gatherRequirements } from '../../src/game/requirements.js';
+import { effectivePower, cardHasKeyword } from '../../src/engine/combat.js';
+import { moveCard } from '../../src/engine/effects.js';
+import { castText } from '../../src/game/ops.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.mc || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b295-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base() {
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const bf = (t, i) => t.P(i).deck.battlefield, hd = (t, i) => t.P(i).deck.hand, gy = (t, i) => t.P(i).deck.graveyard, ex = (t, i) => t.P(i).deck.exile || [];
+const has = (zone, c) => zone.some(x => x.instanceId === c.instanceId);
+const cr = (t, i, name, extra = '', p = 2, ty = 'Creature — Bear') => mk(t, i, 'battlefield', SC(name, ty, extra, { p, t: 4 }));
+const apply = (t, who, r, bindings = {}) => applyEffects(t.game, t.P(who).playerId, r.effects, { sourceId: null, onEvent: e => queueTriggers(t.game, e), ...bindings });
+// spells and loyalty lines are read as 'Static:' by this quick check (the real audit reads them as spells): ignore those, the lead's mini audit checks them
+const auto = (t, card) => { const d = t.game.cardDefinitions[card.definitionId]; const spell = /Instant|Sorcery/i.test(d.typeLine), pw = /Planeswalker/i.test(d.typeLine); const r = analyzeDefinitionSupport(spell ? { ...d, oracleText: castText(d.oracleText) } : d); const un = r.unsupported.filter(u => !((spell || pw) && u.startsWith('Static: '))); return { fullyAutomated: !un.length, unsupported: un }; };
+function gather(t, who, r, bindings, answers, name = 'Test Card') {
+  const asked = [];
+  gatherRequirements(t.game, { player: t.P(who), sourceName: name, cancellable: false }, r.requirements, bindings, (k, f) => { const q = f(); asked.push(q); return answers(q); });
+  return asked;
+}
+
+// ---------------- Search Warrant ----------------
+section('Search Warrant: reveal a player\'s hand, gain life equal to its size');
+{
+  const TXT = "Target player reveals their hand. You gain life equal to the number of cards in that player's hand.";
+  const t0 = base(); const c0 = mk(t0, 0, 'hand', SC('Search Warrant', 'Sorcery', TXT, { mc: '{W}{U}' }));
+  check('Search Warrant is fully automatic', auto(t0, c0).fullyAutomated, JSON.stringify(auto(t0, c0).unsupported));
+  for (const [who, n] of [[1, 4], [1, 0], [0, 3]]) {
+    const t = base(); const me = t.P(0), foe = t.P(1);
+    me.deck.hand.splice(0); foe.deck.hand.splice(0);
+    const target = who === 1 ? foe : me; for (let i = 0; i < n; i++) mk(t, who, 'hand', SC(`C${i}`, 'Sorcery'));
+    const r = comp(TXT, 'Search Warrant'); const b = { sourceId: null, [r.effects[0].playerBind]: target.playerId };
+    const l0 = me.life; apply(t, 0, r, b);
+    check(`target ${who === 1 ? 'opponent' : 'myself'} with ${n} cards: gain ${n} life, no hand change`, me.life === l0 + n && target.deck.hand.length === n, `${l0}->${me.life}`);
+    if (who === 1 && n === 4) check('the opponent loses no life', foe.life === 40);
+  }
+}
+
+// ---------------- Gutsplitter Gang ----------------
+section('Gutsplitter Gang: you may blight 2; if you don\'t, you lose 3 life');
+{
+  const TXT = "At the beginning of your first main phase, you may blight 2. If you don't, you lose 3 life. (To blight 2, put two -1/-1 counters on a creature you control.)";
+  const t0 = base(); const c0 = mk(t0, 0, 'battlefield', SC('Gutsplitter Gang', 'Creature — Goblin Berserker', TXT, { p: 4, t: 4 }));
+  check('Gutsplitter Gang is fully automatic', auto(t0, c0).fullyAutomated, JSON.stringify(auto(t0, c0).unsupported));
+  const r = comp("You may blight 2. If you don't, you lose 3 life.", 'Gutsplitter Gang');
+  check('asks yes/no then a creature (only when yes)', r.requirements.length === 2 && r.requirements[0].kind === 'yes-no' && r.requirements[1].onlyIf?.bind === r.requirements[0].bind, JSON.stringify(r.requirements));
+  const mkT = () => { const t = base(); const bear = cr(t, 0, 'Bear', '', 3), other = cr(t, 0, 'Wolf', '', 3); return { t, bear, other }; };
+  { // yes: -1/-1 counters on the chosen creature, no life lost
+    const { t, bear, other } = mkT(); const l0 = t.P(0).life;
+    apply(t, 0, r, { mayBlightC: true, blightSelC: [bear.instanceId] });
+    const cnt = c => (c.counters || {})['-1/-1'] || 0;
+    check('yes: two -1/-1 counters on the chosen creature only, no life lost', cnt(bear) === 2 && cnt(other) === 0 && t.P(0).life === l0, JSON.stringify([bear.counters, other.counters, t.P(0).life]));
+  }
+  { // no: lose 3, no counters
+    const { t, bear, other } = mkT(); const l0 = t.P(0).life;
+    apply(t, 0, r, { mayBlightC: false });
+    check('no: lose 3 life, no counters', t.P(0).life === l0 - 3 && !(bear.counters || {})['-1/-1'] && !(other.counters || {})['-1/-1'], String(t.P(0).life));
+  }
+  { // yes but no creature: cannot blight, so lose 3
+    const t = base(); const l0 = t.P(0).life;
+    apply(t, 0, r, { mayBlightC: true, blightSelC: [] });
+    check('yes with no creature: cannot blight, lose 3', t.P(0).life === l0 - 3, String(t.P(0).life));
+  }
+  { // real trigger: fires at the beginning of my first main phase only
+    const { t } = mkT(); const g = mk(t, 0, 'battlefield', SC('Gutsplitter Gang', 'Creature — Goblin Berserker', TXT, { p: 4, t: 4 }));
+    const mine = collectTriggers(t.game, { type: 'precombat-main-start', playerId: t.P(0).playerId }).filter(x => x.sourceId === g.instanceId);
+    const theirs = collectTriggers(t.game, { type: 'precombat-main-start', playerId: t.P(1).playerId }).filter(x => x.sourceId === g.instanceId);
+    check('trigger fires at my first main phase and not the opponent\'s', mine.length === 1 && theirs.length === 0, `${mine.length}/${theirs.length}`);
+    const tr = mine[0]; const rr = comp(String(tr.effectText), 'Gutsplitter Gang');
+    check('its trigger text compiles to the blight-or-lose effect', rr.supported && rr.effects[0]?.kind === 'b174C-blight-or-lose', String(tr.effectText));
+  }
+}
+
+// ---------------- Arzakon / Black Lotus ----------------
+section('Arzakon: -3 creates a Black Lotus token (a {0} artifact: {T}, sacrifice: add three mana of any one color)');
+{
+  const t = base(); const r = comp('Create a Black Lotus token.', 'Arzakon');
+  apply(t, 0, r);
+  const lotus = bf(t, 0).find(c => t.game.cardDefinitions[c.definitionId]?.name === 'Black Lotus');
+  const def = lotus && t.game.cardDefinitions[lotus.definitionId];
+  check('one Black Lotus artifact token appears', !!lotus && lotus.token && /Artifact/.test(def.typeLine) && !/Creature/.test(def.typeLine), JSON.stringify(def));
+  const ab = def && parseActivatedAbilities(def).filter(a => a.manaAbility);
+  check('it has a tap-and-sacrifice mana ability for all five colours', ab?.length === 1 && ab[0].requiresTap && ab[0].manaOptions.length === 5, JSON.stringify(ab));
+  check('it makes three mana', ab?.length === 1 && manaAmountForAbility(ab[0]) === 3, String(ab?.[0] && manaAmountForAbility(ab[0])));
+  const ARZ = '+2: Arzakon deals 3 damage to any other target.\n−3: Create a Black Lotus token. (It\'s a {0} artifact with "{T}, Sacrifice this token: Add three mana of any one color.")\n−7: Each player shuffles their hand and graveyard into their library, then draws seven cards.\nArzakon can be your commander.';
+  const c0 = mk(t, 0, 'battlefield', SC('Arzakon', 'Legendary Planeswalker — Arzakon', ARZ, { mc: '{W}{U}{B}{R}{G}' }));
+  check('Arzakon is fully automatic', auto(t, c0).fullyAutomated, JSON.stringify(auto(t, c0).unsupported));
+}
+
+// ---------------- Gruesome Encore ----------------
+section("Gruesome Encore: an opponent's creature card returns under my control, hasty, exiled at end step or if it would leave");
+{
+  const TXT = "Put target creature card from an opponent's graveyard onto the battlefield under your control. It gains haste. Exile it at the beginning of the next end step. If that creature would leave the battlefield, exile it instead of putting it anywhere else.";
+  const t0 = base(); const c0 = mk(t0, 0, 'hand', SC('Gruesome Encore', 'Sorcery', TXT, { mc: '{2}{B}' }));
+  check('Gruesome Encore is fully automatic', auto(t0, c0).fullyAutomated, JSON.stringify(auto(t0, c0).unsupported));
+  const r = comp(TXT, 'Gruesome Encore');
+  check('target is limited to opponents\' graveyards', r.requirements.length === 1 && /opponent's graveyard/.test(r.requirements[0].scope), JSON.stringify(r.requirements));
+  const t = base(); const me = t.P(0), foe = t.P(1);
+  const dead = mk(t, 1, 'graveyard', SC('Dead Bear', 'Creature — Bear', '', { p: 2, t: 2 })), mine = mk(t, 0, 'graveyard', SC('My Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const asked = gather(t, 0, r, {}, q => (q.options || []).find(o => o.id === dead.instanceId)?.id || dead.instanceId);
+  check('only the opponent\'s creature card is offered', asked.length === 1 && !(asked[0].options || []).some(o => o.id === mine.instanceId) && (asked[0].options || []).some(o => o.id === dead.instanceId), JSON.stringify((asked[0]?.options || []).map(o => o.id)));
+  const b = { sourceId: null, [r.requirements[0].bind]: dead.instanceId };
+  apply(t, 0, r, b);
+  const there = locateCardInGame(t.game, dead.instanceId);
+  check('it is on the battlefield under my control', !!there && there.zone === 'battlefield' && has(bf(t, 0), there.card) && !has(bf(t, 1), there.card), there && there.zone);
+  check('it has haste', !!there && (there.card.temporaryEffects || []).some(e => /haste/i.test(e.keyword || '')) || !!there && /haste/i.test(JSON.stringify(there.card.temporaryEffects || [])), JSON.stringify(there?.card?.temporaryEffects));
+  check('my own graveyard card is untouched', has(gy(t, 0), mine));
+  check('it is exiled at the end step (a delayed trigger is set)', (t.game.delayedTriggers || []).some(d => d.when?.event === 'end-step' && JSON.stringify(d.effects).includes('exile')), JSON.stringify(t.game.delayedTriggers));
+  // if it would leave the battlefield, it is exiled instead
+  moveCard(t.game, dead.instanceId, 'graveyard', {});
+  const after = locateCardInGame(t.game, dead.instanceId);
+  check('if it would leave the battlefield it is exiled instead of going to a graveyard', after?.zone === 'exile', after?.zone);
+}
+
+// ---------------- Luminescent Rain ----------------
+section('Luminescent Rain: choose a creature type, gain 2 life per permanent you control of that type');
+{
+  const TXT = 'Choose a creature type. You gain 2 life for each permanent you control of that type.';
+  const t0 = base(); const c0 = mk(t0, 0, 'hand', SC('Luminescent Rain', 'Instant', TXT, { mc: '{2}{G}' }));
+  check('Luminescent Rain is fully automatic', auto(t0, c0).fullyAutomated, JSON.stringify(auto(t0, c0).unsupported));
+  const r = comp(TXT, 'Luminescent Rain');
+  const t = base(); const me = t.P(0);
+  cr(t, 0, 'Elf A', '', 1, 'Creature — Elf Warrior'); cr(t, 0, 'Elf B', '', 1, 'Creature — Elf Druid'); cr(t, 0, 'Bear', '', 2, 'Creature — Bear'); cr(t, 1, 'Foe Elf', '', 1, 'Creature — Elf');
+  mk(t, 0, 'battlefield', SC('Elven Banner', 'Tribal Artifact — Elf'));
+  const l0 = me.life; apply(t, 0, r, { creatureTypeC: 'Elf' });
+  check('three Elf permanents of mine (not the opponent\'s): +6 life', me.life === l0 + 6, `${l0}->${me.life}`);
+  const l1 = me.life; apply(t, 0, r, { creatureTypeC: 'Dragon' });
+  check('no Dragons: no life', me.life === l1, `${l1}->${me.life}`);
+  check('asks a creature type', r.requirements.length === 1 && r.requirements[0].kind === 'creature-type-choice');
+}
+
+// ---------------- Renegade Doppelganger ----------------
+section('Renegade Doppelganger: another creature enters, you may become a copy of it until end of turn');
+{
+  const TXT = 'Whenever another creature you control enters, you may have this creature become a copy of that creature until end of turn. (If it does, it loses this ability for the rest of the turn.)';
+  const t = base(); const dop = mk(t, 0, 'battlefield', SC('Renegade Doppelganger', 'Creature — Shapeshifter', TXT, { p: 1, t: 1, mc: '{1}{U}' }));
+  check('Renegade Doppelganger is fully automatic', auto(t, dop).fullyAutomated, JSON.stringify(auto(t, dop).unsupported));
+  const dragon = mk(t, 0, 'battlefield', SC('Big Dragon', 'Creature — Dragon', 'Flying', { p: 5, t: 5 }));
+  const foeBear = mk(t, 1, 'battlefield', SC('Foe Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const ev = c => ({ type: 'enters-battlefield', sourceId: c.instanceId, controllerId: c.controllerId || t.P(c === foeBear ? 1 : 0).playerId });
+  let trs = collectTriggers(t.game, ev(dragon)).filter(x => x.sourceId === dop.instanceId);
+  check('triggers when my other creature enters', trs.length === 1, String(trs.length));
+  const foeTrs = collectTriggers(t.game, ev(foeBear)).filter(x => x.sourceId === dop.instanceId);
+  check('does not trigger for an opponent\'s creature', foeTrs.length === 0, String(foeTrs.length));
+  const selfTrs = collectTriggers(t.game, ev(dop)).filter(x => x.sourceId === dop.instanceId);
+  check('does not trigger for itself entering', selfTrs.length === 0, String(selfTrs.length));
+  if (trs.length) {
+    const tr = trs[0], b = triggerBindings(t.game, tr);
+    check('"that creature" is the entering creature', b.eventCard === dragon.instanceId, JSON.stringify(b.eventCard));
+    const r = comp(String(tr.effectText), 'Renegade Doppelganger');
+    check('the trigger compiles with a yes/no', r.supported && r.requirements[0]?.kind === 'yes-no', JSON.stringify(r));
+    // decline
+    apply(t, 0, r, { ...b, mayCopyC: false });
+    check('declined: still a Doppelganger', !dop.copyDef);
+    apply(t, 0, r, { ...b, mayCopyC: true });
+    check('accepted: becomes a copy of the dragon (name, 5 power, flying)', dop.copyDef?.name === 'Big Dragon' && effectivePower(dop, t.game.cardDefinitions[dop.definitionId] && dop.copyDef, t.game) === 5 && cardHasKeyword(dop, dop.copyDef, 'Flying'), JSON.stringify([dop.copyDef?.name, effectivePower(dop, dop.copyDef, t.game)]));
+    const dragon2 = mk(t, 0, 'battlefield', SC('Another', 'Creature — Bear', '', { p: 1, t: 1 }));
+    check('as a copy it has lost the ability for the rest of the turn', collectTriggers(t.game, { type: 'enters-battlefield', sourceId: dragon2.instanceId, controllerId: t.P(0).playerId }).filter(x => x.sourceId === dop.instanceId).length === 0);
+    check('it still lets the real Doppelganger text ride on its own definition (copy ends at cleanup)', dop.copyUntilTurn === t.game.turnNumber);
+  }
+}
+done();
