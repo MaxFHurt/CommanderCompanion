@@ -455,7 +455,7 @@ section('batches 27-30 review: "it" in an activated ability (no event card) is t
 
 section('batch 31 review: end of combat target, next main phase');
 {
-  check('Silent Assassin: "Destroy target blocking creature at end of combat" stays by hand', !comp('Destroy target blocking creature at end of combat.').supported);
+  { const r = comp('Destroy target blocking creature at end of combat.'); check('Silent Assassin: "Destroy target blocking creature at end of combat" is a delayed end-of-combat destroy (batch 67 reading, b304)', r.supported && r.effects.length === 1 && r.effects[0].kind === 'delay' && r.effects[0].when.event === 'end-combat' && r.requirements.length === 1 && !/at end of combat/i.test(r.requirements[0].scope), JSON.stringify(r)); }
   check('Radiance (Cleansing Beam): "target creature and each other creature that shares a color with it" now read (batch 39)', !!compileEffectText('Radiance — Cleansing Beam deals 2 damage to target creature and each other creature that shares a color with it.', { sourceName: 'Cleansing Beam' }).supported);
   check('Visions of Dominance: "double the number of +1/+1 counters on it" after a target doubles the target', JSON.stringify(compileEffectText('Put a +1/+1 counter on target creature, then double the number of +1/+1 counters on it.', { sourceName: 'Visions of Dominance' }).effects).includes('"kind":"double-counter","bind":"target0"'));
   check('Study the Classics: life equal to the counters "on that creature" after a target now read (batch 39)', !!compileEffectText('Put a +1/+1 counter on target creature, then double the number of +1/+1 counters on it. You gain life equal to the number of +1/+1 counters on that creature.', { sourceName: 'Study the Classics' }).supported);

@@ -14,6 +14,8 @@
 //  - Excavator: "Target creature gains landwalk of each of the land types of the sacrificed land until end of turn." (bindings.sacrificedTypeLine)
 //  - War Barge: "Target creature gains islandwalk until end of turn. When this artifact leaves the battlefield this turn, destroy that creature. A creature
 //    destroyed this way can't be regenerated." (the source remembers the creature; leaveWatchB177C, called from triggers.js when it leaves)
+//  - Phantasmal Mount: "<target creature you control with toughness 2 or less gets +1/+1 and gains flying until end of turn>. When this creature leaves the
+//    battlefield this turn, sacrifice that creature. When the creature leaves the battlefield this turn, sacrifice this creature." (both watchers, leaveWatchB177C)
 //  - Swift Reckoning / Fated Clash / Scarring Memories: a leading "you may cast this spell as though it had flash if <state>" line.
 //    The condition is checked when the spell is cast (selfFlashB177C, called from rules.js validatePlay); the rest of the text reads as before.
 import { definitionFor, locateCardInGame, applyEffects } from './effects.js';
@@ -22,6 +24,8 @@ import { CREATURE_TYPES } from '../data/creature-types.js';
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/\u2019/g, "'");
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
+const esc = x => String(x || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const selfWords = sourceName => { const n = String(sourceName || '').trim(), short = n.split(',')[0].trim(); return `(?:this creature|this permanent|this artifact|${[n, short].filter(Boolean).map(esc).join('|') || 'this creature'})`; };
 
 // The conditional self-flash lines this module understands (key -> pattern). Anything else keeps the old reading in rules.js.
 const FLASH_LINES = {
@@ -36,6 +40,7 @@ export function wholeB177C(text, compileFn, sourceName = 'This card') {
   let m;
   if (!compileFn || !s) return null;
   const c = t => compileFn(t, { sourceName });
+  const SELF = selfWords(sourceName);
 
   // ---- Silent Assassin
   if ((m = s.match(/^destroy target (blocking|attacking) creature at end of combat\.?$/i))) {
@@ -117,6 +122,13 @@ export function wholeB177C(text, compileFn, sourceName = 'This card') {
     return done([...r.effects, { kind: 'b177C-leave-destroy', bind: r.effects[0].bind }], r.requirements);
   }
 
+  // ---- Phantasmal Mount
+  if ((m = s.match(new RegExp(`^(target creature you control with toughness 2 or less gets \\+1/\\+1 and gains flying until end of turn\\.) when ${SELF} leaves the battlefield this turn, sacrifice that creature\\. when the creature leaves the battlefield this turn, sacrifice ${SELF}\\.?$`, 'i')))) {
+    const r = c(m[1]);
+    if (!ok(r) || r.effects.length !== 2 || r.requirements.length !== 1 || r.requirements[0].kind !== 'target' || r.effects.some(e => e.bind !== 'target0')) return null;
+    return done([...r.effects, { kind: 'b177C-leave-link', bind: 'target0' }], r.requirements);
+  }
+
   // ---- conditional self-flash line in front of a spell's own text
   for (const re of Object.values(FLASH_LINES)) {
     if ((m = s.match(new RegExp(`^${re.source} (.+)$`, 'i')))) {
@@ -182,8 +194,16 @@ export function applyB177C(game, controllerId, effect, bindings, notes, run, emi
   if (k === 'b177C-leave-destroy') {
     const src = bindings.sourceId && locateCardInGame(game, bindings.sourceId), id = bindings[effect.bind];
     if (!src || src.zone !== 'battlefield' || !id) { notes.push('The source is no longer on the battlefield: nothing waits for it to leave.'); return true; }
-    src.card.leaveDestroyB177C = [...(src.card.leaveDestroyB177C || []), { id, turn: game.turnNumber }];
+    src.card.leaveDestroyB177C = [...(src.card.leaveDestroyB177C || []), { id, turn: game.turnNumber, act: 'destroy' }];
     notes.push('If it leaves the battlefield this turn, that creature will be destroyed.');
+    return true;
+  }
+  if (k === 'b177C-leave-link') {   // Phantasmal Mount: each of the two leaving first sacrifices the other (both must still be here as this resolves)
+    const src = bindings.sourceId && locateCardInGame(game, bindings.sourceId), tid = bindings[effect.bind], tgt = tid && locateCardInGame(game, tid);
+    if (!src || src.zone !== 'battlefield' || !tgt || tgt.zone !== 'battlefield' || src.card.instanceId === tgt.card.instanceId) { notes.push('Nothing waits for the creatures to leave.'); return true; }
+    src.card.leaveDestroyB177C = [...(src.card.leaveDestroyB177C || []), { id: tid, turn: game.turnNumber, act: 'sacrifice', controllerId }];
+    tgt.card.leaveDestroyB177C = [...(tgt.card.leaveDestroyB177C || []), { id: src.card.instanceId, turn: game.turnNumber, act: 'sacrifice', controllerId }];
+    notes.push('If either leaves the battlefield this turn, the other is sacrificed.');
     return true;
   }
   if (k === 'b177C-recruit') {
@@ -209,7 +229,10 @@ export function leaveWatchB177C(game, event, lki, onEvent) {
     if (w.turn !== game.turnNumber) continue;
     const hit = locateCardInGame(game, w.id);
     if (!hit || hit.zone !== 'battlefield') continue;
-    applyEffects(game, event.controllerId, [{ kind: 'destroy', bind: 'b177Cw', noRegen: true, soft: true }], { sourceId: event.sourceId, b177Cw: w.id, onEvent });
+    if (w.act === 'sacrifice') {   // only its controller (the player who made this) can sacrifice it
+      if ((hit.card.controllerId || hit.player?.playerId) !== w.controllerId) continue;
+      applyEffects(game, w.controllerId, [{ kind: 'sacrifice', bind: 'b177Cw', soft: true }], { sourceId: event.sourceId, b177Cw: w.id, onEvent });
+    } else applyEffects(game, event.controllerId, [{ kind: 'destroy', bind: 'b177Cw', noRegen: true, soft: true }], { sourceId: event.sourceId, b177Cw: w.id, onEvent });
   }
 }
 

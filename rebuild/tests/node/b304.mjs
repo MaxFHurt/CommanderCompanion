@@ -345,4 +345,31 @@ section('Excavator in a real game: sacrifice a basic land as the cost');
   const ab = t.view(0).players[0].battlefield.find(c => c.id === exc.instanceId)?.abilities?.[0];
   check('no basic land: the ability is not legal', !!ab && ab.legal === false, JSON.stringify(ab));
 }
+
+section('Phantasmal Mount: if either leaves the battlefield this turn, the other is sacrificed');
+{
+  const txt = 'Target creature you control with toughness 2 or less gets +1/+1 and gains flying until end of turn. When this creature leaves the battlefield this turn, sacrifice that creature. When the creature leaves the battlefield this turn, sacrifice this creature.';
+  const r = comp(txt, 'Phantasmal Mount'); check('compiles', r.supported && !r.unsupported.length && r.requirements.length === 1, JSON.stringify(r));
+  const go = (leaver, nextTurn, steal) => {
+    const t = base();
+    const mount = mk(t, 0, 'battlefield', SC('Phantasmal Mount', 'Creature — Illusion Horse', txt, { p: 1, t: 1 }));
+    const elf = mk(t, 0, 'battlefield', SC('Elf', 'Creature — Elf', '', { p: 1, t: 1 })), bystander = mk(t, 0, 'battlefield', SC('Bystander', 'Creature — Elf', '', { p: 1, t: 1 }));
+    applyEffects(t.game, PID(t), r.effects, { sourceId: mount.instanceId, [r.requirements[0].bind]: elf.instanceId, onEvent: e => queueTriggers(t.game, e) });
+    if (nextTurn) t.game.turnNumber += 1;
+    if (steal) elf.controllerId = t.P(1).playerId;
+    moveCard(t.game, (leaver === 'mount' ? mount : elf).instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
+    return { t, mount, elf, bystander };
+  };
+  const here = (t, c) => bf(t, 0).some(x => x.instanceId === c.instanceId);
+  { const { t, mount, elf, bystander } = go('mount');
+    check('the Mount leaves: the Elf is sacrificed', !here(t, mount) && !here(t, elf) && gy(t, 0).some(x => x.instanceId === elf.instanceId));
+    check('the bystander is untouched', here(t, bystander)); }
+  { const { t, mount, elf, bystander } = go('elf');
+    check('the Elf leaves: the Mount is sacrificed', !here(t, mount) && !here(t, elf) && gy(t, 0).some(x => x.instanceId === mount.instanceId));
+    check('the bystander is untouched', here(t, bystander)); }
+  { const { t, mount, elf } = go('mount', true);
+    check('a later turn: nothing is sacrificed', here(t, elf)); }
+  { const { t, mount, elf } = go('elf', true);
+    check('a later turn: the Mount stays', here(t, mount)); }
+}
 done();
