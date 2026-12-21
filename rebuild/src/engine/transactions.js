@@ -8,6 +8,7 @@ import { effectivePower, effectiveToughness } from './combat.js';
 import { applyEffects as applyGenericEffects, locateCardInGame, definitionFor, moveCard, snapshotGame, restoreGameSnapshot, clearCastState, refreshMutated } from './effects.js';
 import { queueTriggers } from './triggers.js';
 import { takeDrawReplaceB149A } from './effects-b149A.js';   // b149A
+import { grantFitsB159B } from './effects-b159B.js';   // b159B
 import { FACE_DOWN_ID, faceDownDefinition } from './face-down.js';
 import { castPreparedCopy } from '../game/prepare.js';
 import { graveyardDestination, playersCantDraw } from './replacements.js';   // b155C: playersCantDraw
@@ -419,7 +420,7 @@ function putSpellOnStack(game, player, action, deck) {
   if (next >= 0 || perms.some(x => x?.kind === 'uncounterable-turn')) stackObject.cantBeCountered = true;
   if (next >= 0) perms.splice(next, 1);
   // "The next spell you cast this turn has improvise / cascade": used up by this spell (its cascade was queued as it was cast).
-  for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'next-spell-keyword' && !(perms[k].noncreature && /\bCreature\b/.test(castDef?.typeLine || '')) && (!perms[k].types || new RegExp(`\\b(?:${perms[k].types})\\b`, 'i').test(castDef?.typeLine || ''))) { if (perms[k].keyword === 'storm') stackObject.grantedStormB155B = true; perms.splice(k, 1); }   // b155B: a typed grant (storm on the next instant or sorcery) waits for a spell of that type; the spell remembers it (castTriggers runs after this)
+  for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'next-spell-keyword' && !(perms[k].noncreature && /\bCreature\b/.test(castDef?.typeLine || '')) && grantFitsB159B(perms[k], castDef?.typeLine)) { if (perms[k].keyword === 'storm') stackObject.grantedStormB155B = true; if (perms[k].keyword === 'cascade') stackObject.grantedCascadeB159B = true; /* b159B: typed grants (Smoldering Stagecoach) and allTypes (Võx); the spell remembers a cascade grant for castTriggers */ perms.splice(k, 1); }   // b155B: a typed grant (storm on the next instant or sorcery) waits for a spell of that type; the spell remembers it (castTriggers runs after this)
   { const ci = perms.findIndex(x => x?.kind === 'b157A-next-copy'); if (ci >= 0) { stackObject.grantedCopyB157A = true; perms.splice(ci, 1); } }   // b157A: Flamehold Grappler "copy the next spell you cast this turn when you cast it" (castTriggers queues the copy)
   useNextLessB135C(perms, castDef);   // b135C
   for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'next-spell-cost-less') perms.splice(k, 1);   // b119A: "The next spell you cast this turn costs {N} less" is used up by this spell

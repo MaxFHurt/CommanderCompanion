@@ -22,6 +22,7 @@ import { FACE_DOWN_ID, faceDownDefinition } from '../engine/face-down.js';
 import { altPaySpecs, altPayAvailable } from './alt-costs.js';
 import { costLessIfB117C, castRestrictionB117C } from '../engine/effects-b117C.js';   // b117C
 import { costLessB123C, costMoreB123C } from '../engine/effects-b123C.js';   // b123C
+import { undauntedGrantsB159B } from '../engine/effects-b159B.js';   // b159B
 
 export { FACE_DOWN_ID, faceDownDefinition };
 
@@ -133,7 +134,7 @@ export function costChanges(game, player, def, card) {
     const n = countPhrase(game, player, `${m[1]} you control`);
     if (n) { delta -= n; notes.push(`affinity −${n}`); }
   }
-  if (/(?:^|\n)\s*Undaunted\b/i.test(own)) {
+  if (/(?:^|\n)\s*Undaunted\b/i.test(own) || undauntedGrantsB159B(player, def, opponentsOf(game, player.playerId).length)) {   // b159B: Võx "the next artifact creature spell … has undaunted"
     const n = opponentsOf(game, player.playerId).length;
     if (n) { delta -= n; notes.push(`undaunted −${n}`); }
   }
