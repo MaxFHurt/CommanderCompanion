@@ -54,6 +54,7 @@ export function noteB163C(game, event) {
   if ((event.type === 'damage-player' || event.type === 'combat-damage-player') && Number(event.amount || 0) > 0 && event.playerId) {
     const m = game.b163C && game.b163C.turn === turn ? game.b163C : (game.b163C = { turn, dmg: {}, died: [] });
     m.dmg[event.playerId] = true;
+    m.amt = m.amt || {}; m.amt[event.playerId] = Number(m.amt[event.playerId] || 0) + Number(event.amount || 0);   // b179C: Discordant Spirit "for each 1 damage dealt to you this turn"
   }
   if (event.type === 'dies' && event.sourceId) {
     const m = game.b163C && game.b163C.turn === turn ? game.b163C : (game.b163C = { turn, dmg: {}, died: [] });

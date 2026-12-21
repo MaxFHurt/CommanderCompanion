@@ -2,6 +2,7 @@ import { noteCorrection } from './corrections.js';
 // The game's "what happens next" loop. After every player input the controller calls settle(),
 // which keeps moving the game forward until a person has to decide something.
 
+import { noteBlockedB179C } from '../engine/effects-b179C.js';   // b179C
 import { evaluateLosses, validateAttack, validateRequiredAttackers, validateBlockAssignments } from '../engine/rules.js';
 import { phaseLabel } from '../engine/phase.js';
 import { resolveCombat, cardHasKeyword, pruneWhileTapped } from '../engine/combat.js';
@@ -395,6 +396,7 @@ export function declareBlocks(game, playerId, assignments = [], { override = fal
   cs.blocks[playerId] = { confirmed: true, assignments: clean };
   game.b141ABlocked = { turn: game.turnNumber, ids: [...(game.b141ABlocked?.turn === game.turnNumber ? game.b141ABlocked.ids : []), ...clean.flatMap(a => [a.attackerId, a.blockerId])] };   // b141A: Heat Stroke "blocked or was blocked this turn"
   for (const a of cs.attackers.filter(x => x.defenderId === playerId)) a.blocksConfirmed = true;
+  noteBlockedB179C(game, [...new Set(clean.map(x => x.attackerId))]);   // b179C: Fyndhorn Druid "if it was blocked this turn"
   const blockedBefore = new Set(), attackedBefore = new Set();   // attackerAgain: "becomes blocked" triggers once however many creatures block it (CR 509.3c)
   for (const x of clean) {
     const blocker = defender.deck.battlefield.find(c => c.instanceId === x.blockerId);
