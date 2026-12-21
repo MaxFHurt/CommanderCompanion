@@ -119,6 +119,7 @@ import { wholeB162B, applyB162B } from './effects-b162B.js';   // b162B
 import { wholeB163B, applyB163B, conditionHoldsB163B } from './effects-b163B.js';   // b163B
 import { wholeB162C, applyB162C } from './effects-b162C.js';   // b162C
 import { wholeB163A, applyB163A } from './effects-b163A.js';   // b163A
+import { wholeB163C, applyB163C, conditionHoldsB163C, filterB163C } from './effects-b163C.js';   // b163C
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
 import { wholeB142A, applyB142A, rewriteB142A, parseConditionB142A, conditionHoldsB142A, amountB142A } from './effects-b142A.js';   // b142A
@@ -505,6 +506,7 @@ export function cardMatchesFilter(game, card, filter) {
       if (c === 'nontoken') return !card.token;
       if (c.startsWith('b144b-')) return condB144B(game, card, d, c);   // b144B: monocolored
       if (c === 'b162b-multi') return (d?.colors || []).length > 1;   // b162B: multicolored (Renounce the Guilds)
+      if (c.startsWith('b163c-')) return filterB163C(game, card, c);   // b163C: exact power/toughness, blocked, dealt damage this turn, controlled since the turn began
       if (c.startsWith('b145b-')) return condB145B(game, card, d, c);   // b145B: colorless
       if (c.startsWith('b146c-')) return condB146C(game, card, d, c);   // b146C: colored permanent
       if (c === 'token') return !!card.token;   // b129A: "a creature token of their choice" (Sheoldred's Edict)
@@ -1248,6 +1250,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b163B-') && applyB163B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings)))) continue;   // b163B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b162C-') && applyB162C(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e))) continue;   // b162C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b163A-') && applyB163A(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e))) continue;   // b163A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b163C-') && applyB163C(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e))) continue;   // b163C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b153B-') && applyB153B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings)))) continue;   // b153B
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
@@ -2402,7 +2405,7 @@ export function parseCondition(text) {
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
 export function interveningIfFails(game, controllerId, effects, bindings) {
   const fx = (effects || []).filter(e => e.kind !== 'set-x'), first = fx[0];
-  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A|137B|140B|143C|147C|154C|158B|159B)-/.test(first.test || '')))) return false;
+  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A|137B|140B|143C|147C|154C|158B|159B|163C)-/.test(first.test || '')))) return false;
   const holds = conditionHolds(game, controllerId, first, bindings);
   return first.negate ? !!holds : !holds;
 }
@@ -2525,6 +2528,8 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b155A !== undefined) return b155A;
   const b156A = conditionHoldsB156A(game, controllerId, effect, bindings);   // b156A
   if (b156A !== undefined) return b156A;
+  const b163C = conditionHoldsB163C(game, controllerId, effect, bindings);   // b163C
+  if (b163C !== undefined) return b163C;
   const b159A = conditionHoldsB159A(game, controllerId, effect, bindings);   // b159A
   if (b159A !== undefined) return b159A;
   const b158B = conditionHoldsB158B(game, controllerId, effect, bindings);   // b158B
@@ -4107,6 +4112,7 @@ export function compileEffectText(text, opts = {}) {
   { const w63B = typeof text === 'string' ? wholeB163B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w63B) return w63B; }   // b163B
   { const w62C = typeof text === 'string' ? wholeB162C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w62C) return w62C; }   // b162C
   { const w63A = typeof text === 'string' ? wholeB163A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w63A) return w63A; }   // b163A
+  { const w63C = typeof text === 'string' ? wholeB163C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w63C) return w63C; }   // b163C
   { const w55C = typeof text === 'string' ? wholeB155C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w55C) return w55C; }   // b155C
   { const w56A = typeof text === 'string' ? wholeB156A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w56A) return w56A; }   // b156A
   { const w56B = typeof text === 'string' ? wholeB156B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w56B) return w56B; }   // b156B

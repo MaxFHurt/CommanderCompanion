@@ -1,3 +1,4 @@
+import { startOfTurnB163C } from './effects-b163C.js';   // b163C
 import { expirePlayPermissions } from './effects-catalog.js';
 import { refreshManaSource, resyncManaSource } from './transactions.js';
 export const TURN_STEPS = ['untap', 'upkeep', 'draw', 'precombat-main', 'combat', 'postcombat-main', 'end-step', 'cleanup'];
@@ -158,6 +159,7 @@ export function advanceTurn(game) {
   // "Until your next turn" effects (goad, some dungeon rooms) end as that player's turn begins.
   next.temporaryPermissions = (next.temporaryPermissions || []).filter(e => e?.expires !== `turn-start:${next.playerId}`);   // b124A: "until your next turn, you may cast sorcery spells as though they had flash"
   if (game.goadEach) game.goadEach = game.goadEach.filter(g => g.by !== next.playerId);
+  startOfTurnB163C(game, next);   // b163C: Wall of Dust "can't attack during its controller's next turn"
   for (const p of game.players || [])
     for (const c of p.deck?.battlefield || [])
       if ((c.temporaryEffects || []).some(e => e?.expires === `turn-start:${next.playerId}`))
