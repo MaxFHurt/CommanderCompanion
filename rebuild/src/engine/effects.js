@@ -110,6 +110,7 @@ import { wholeB160A, applyB160A } from './effects-b160A.js';   // b160A
 import { wholeB159B, applyB159B, amountB159B, conditionHoldsB159B } from './effects-b159B.js';   // b159B
 import { wholeB159C, applyB159C } from './effects-b159C.js';   // b159C
 import { wholeB160B, applyB160B } from './effects-b160B.js';   // b160B
+import { wholeB160C, applyB160C } from './effects-b160C.js';   // b160C
 import { wholeB140A, applyB140A } from './effects-b140A.js';   // b140A
 import { wholeB141A, applyB141A } from './effects-b141A.js';   // b141A
 import { wholeB142A, applyB142A, rewriteB142A, parseConditionB142A, conditionHoldsB142A, amountB142A } from './effects-b142A.js';   // b142A
@@ -1228,6 +1229,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b159C-') && applyB159C(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e))) continue;   // b159C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b160A-') && applyB160A(game, controllerId, effect, bindings, notes, e => emit(bindings, e))) continue;   // b160A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b160B-') && applyB160B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b160B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b160C-') && applyB160C(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e))) continue;   // b160C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b153B-') && applyB153B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings)))) continue;   // b153B
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
@@ -2012,7 +2014,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         if (effect.tapped) token.tapped = true;
         controller.deck.battlefield.push(token);
         bindings.lastCreated = [...(bindings.lastCreated || []), token.instanceId];
-        if (effect.attacking) enterAttacking(game, controllerId, token, bindings);   // build 112: "that's (tapped and) attacking"
+        if (effect.attacking) enterAttacking(game, controllerId, token, effect.defenderB160C ? { defendingPlayer: bindings[effect.defenderB160C] } : bindings);   // b160C: Stampede Surfer attacks each opponent in turn. build 112: "that's (tapped and) attacking"
         emit(bindings, { type: 'token-created', sourceId: token.instanceId, definitionId: token.definitionId, controllerId, ownerId: controllerId, typeLine: definitionFor(game, token)?.typeLine || '' });
         emit(bindings, { type: 'enters-battlefield', sourceId: token.instanceId, definitionId: token.definitionId, controllerId, ownerId: controllerId, typeLine: definitionFor(game, token)?.typeLine || '', token: true });
       }
@@ -4076,6 +4078,7 @@ export function compileEffectText(text, opts = {}) {
   { const w58C = typeof text === 'string' ? wholeB158C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w58C) return w58C; }   // b158C
   { const w59C = typeof text === 'string' ? wholeB159C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w59C) return w59C; }   // b159C
   { const w60B = typeof text === 'string' ? wholeB160B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w60B) return w60B; }   // b160B
+  { const w60C = typeof text === 'string' ? wholeB160C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w60C) return w60C; }   // b160C
   { const w55C = typeof text === 'string' ? wholeB155C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w55C) return w55C; }   // b155C
   { const w56A = typeof text === 'string' ? wholeB156A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w56A) return w56A; }   // b156A
   { const w56B = typeof text === 'string' ? wholeB156B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w56B) return w56B; }   // b156B
