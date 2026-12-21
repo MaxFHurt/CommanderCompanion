@@ -49,6 +49,9 @@ export function wholeB159C(text, compileFn, sourceName = 'This card') {
   // ---- Knight Rampager: "it deals 4 damage to target opponent chosen at random" is a random pick, not a target the player chooses ----
   if ((m = s.match(/^(?:it|this creature|this permanent|selfname|([^.,]+?)) deals (\d+) damage to target opponent chosen at random\.?$/i)) && (!m[1] || isSelf(m[1], sourceName)))
     return done([{ kind: 'b159C-random-opponent-damage', amount: Number(m[2]), sourceName }]);
+  // ---- The Kingpin of Crime: "You may pay 2 life. If you do, until end of turn, creatures you control with toughness greater than their power assign combat damage equal to their toughness rather than their power." ----
+  if ((m = s.match(/^you may pay (\d+) life\. if you do, until end of turn, creatures you control with toughness greater than their power assign combat damage equal to their toughness rather than their power\.?$/i)))
+    return done([{ kind: 'may-pay', cost: '', lifeCost: Number(m[1]), skip: 1 }, { kind: 'b159C-by-toughness-turn' }]);
   // ---- Furystoke Giant: "Other creatures you control gain "{T}: This creature deals 2 damage to any target" until end of turn." (the creatures-you-control reading without the source) ----
   if ((m = s.match(/^other creatures you control (gain "[^"]+"(?: and "[^"]+")*) until end of turn\.?$/i))) {
     const r = compileFn(`Creatures you control ${m[1]} until end of turn.`, { sourceName });
@@ -115,6 +118,11 @@ export function applyB159C(game, controllerId, effect, bindings, notes, run) {
       n++;
     }
     notes.push(n ? `${effect.sourceName || 'The spell'} deals ${amount} damage to ${n} chosen creature${n === 1 ? '' : 's'}.` : 'No chosen creature takes damage.');
+    return true;
+  }
+  if (k === 'b159C-by-toughness-turn') {
+    const me = (game.players || []).find(p => p.playerId === controllerId);
+    if (me) { me.byToughnessTurnB159C = game.turnNumber; notes.push('Until end of turn, your creatures with toughness greater than their power assign combat damage equal to their toughness.'); }
     return true;
   }
   if (k === 'b159C-base-pt-source-power') {

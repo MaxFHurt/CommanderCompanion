@@ -7,7 +7,7 @@ import { applyEffects, compileEffectText, moveCard, definitionFor } from '../../
 import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { triggerBindings, castText } from '../../src/game/ops.js';
 import { validateRequiredAttackers } from '../../src/engine/rules.js';
-import { effectivePower, effectiveToughness, cardHasKeyword } from '../../src/engine/combat.js';
+import { effectivePower, effectiveToughness, cardHasKeyword, combatDamagePowerB134C } from '../../src/engine/combat.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, layout: 'normal', legalities: {}, image_uris: null, rarity: 'rare', set: 'tst', collector_number: String(uid) });
@@ -301,6 +301,25 @@ section('Furystoke Giant: OTHER creatures you control gain a tap ability until e
   applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: giant.instanceId });
   const has = c => (c.grantedText || []).some(x => /deals 2 damage/.test(x)) && (definitionFor(t.game, c).oracleText || '').includes('{T}: This creature deals 2 damage to any target');
   check('my other creature has the ability; the Giant, the artifact and the opponent\'s creature do not', has(a) && !has(giant) && !has(rock) && !has(foe), JSON.stringify([has(a), has(giant), has(rock), has(foe)]));
+}
+
+section('The Kingpin of Crime: pay 2 life, creatures with toughness greater than power assign damage by toughness');
+{
+  const txt = 'You may pay 2 life. If you do, until end of turn, creatures you control with toughness greater than their power assign combat damage equal to their toughness rather than their power.';
+  const r = comp(txt, 'The Kingpin of Crime');
+  check('compiles as a paid life cost, then the turn-long effect', r.supported && r.effects[0].kind === 'may-pay' && r.effects[0].lifeCost === 2 && r.effects[0].skip === 1 && r.effects[1].kind === 'b159C-by-toughness-turn', JSON.stringify(r));
+  check('the targeted single-creature wording is still the older reading', comp('Until end of turn, target creature you control assigns combat damage equal to its toughness rather than its power.').effects[0].kind === 'b134C-by-toughness');
+  const dmg = (t, c) => combatDamagePowerB134C(c, definitionFor(t.game, c), t.game);
+  for (const paid of [true, false]) {
+    const t = base();
+    const wall = mk(t, 0, 'battlefield', SC('Wall', 'Creature — Wall', '', { p: 1, t: 5 })), bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 3, t: 3 })), brute = mk(t, 0, 'battlefield', SC('Brute', 'Creature — Ogre', '', { p: 4, t: 2 }));
+    const foe = mk(t, 1, 'battlefield', SC('Foe Wall', 'Creature — Wall', '', { p: 0, t: 6 }));
+    applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, mayPaid: paid });
+    if (paid) check('paid: the wall deals 5, the bear 3, the brute 4; the opponent\'s wall still 0', [wall, bear, brute, foe].map(c => dmg(t, c)).join(',') === '5,3,4,0', [wall, bear, brute, foe].map(c => dmg(t, c)).join(','));
+    else check('not paid: the wall deals only 1', dmg(t, wall) === 1 && dmg(t, foe) === 0);
+    if (paid) { const w2 = mk(t, 0, 'battlefield', SC('Late Wall', 'Creature — Wall', '', { p: 2, t: 7 })); check('a creature that arrives later this turn is covered too (not a characteristic change)', dmg(t, w2) === 7);
+      t.game.turnNumber += 1; check('next turn it is over', dmg(t, wall) === 1); }
+  }
 }
 
 done();

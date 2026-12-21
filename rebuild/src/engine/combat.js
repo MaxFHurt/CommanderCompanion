@@ -254,8 +254,15 @@ export function effectivePower(card, def, game = null) {
 }
 /** b134C: "assigns combat damage equal to its toughness rather than its power" (until end of turn): the toughness is used. */
 export function combatDamagePowerB134C(card, def, game = null) {
-  const byToughness = (card?.temporaryEffects || []).some(e => e?.kind === 'b134C-damage-by-toughness') || staticByToughnessB135C(card, def, game);
+  const byToughness = (card?.temporaryEffects || []).some(e => e?.kind === 'b134C-damage-by-toughness') || staticByToughnessB135C(card, def, game)
+    || untilEotByToughnessB159C(card, def, game);   // b159C: The Kingpin of Crime
   return byToughness ? Math.max(0, effectiveToughness(card, def, game)) : effectivePower(card, def, game);
+}
+/** b159C: The Kingpin of Crime: "until end of turn, creatures you control with toughness greater than their power assign combat damage equal to their toughness". The player carries the turn; each creature is checked as damage is assigned. */
+function untilEotByToughnessB159C(card, def, game) {
+  if (!game || !card || !/\bCreature\b/.test(String(def?.typeLine || '').split('—')[0])) return false;
+  const owner = controllerOf(game, card);
+  return !!owner && owner.byToughnessTurnB159C === game.turnNumber && effectiveToughness(card, def, game) > effectivePower(card, def, game);
 }
 /** b135C: the static "Each creature you control assigns combat damage equal to its toughness rather than its power." (Rasaad yn Bashir, High Score-style lines). */
 function staticByToughnessB135C(card, def, game) {
