@@ -898,6 +898,7 @@ function runActivate(game, op, ask) {
     effectText = picked.map(i => ability.modes[i]).join('\n');
   }
   const bindings = { sourceId: card.instanceId };
+  if (/discards a card for each charge counter on (?:this artifact|this permanent)/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.charge || 0));   // b164A: Shrine of Limitless Power (the artifact is sacrificed as a cost)
   if (/mana value equal to the number of charge counters on (?:this artifact|this permanent)/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.charge || 0));   // b152C: Aether Vial (the hand-card requirement reads X)
   const xInCost = /\{X\}/i.test(ability.cost);
   const xIsSacrificed = /Sacrifice an? [a-z ]+? with mana value X\b/i.test(ability.cost || '');   // Scrap Welder: X is the sacrificed card's mana value, not chosen
