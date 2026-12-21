@@ -10,6 +10,7 @@ import { allAnthemB152B } from './effects-b152B.js';   // b152B: "All Nightmares
 import { cdaCountB125C } from './effects-b125C.js';   // b125C
 import { combatPreventsB121A } from './effects-b121A.js';   // b121A
 import { redirectIdB177C } from './effects-b177C.js';   // b177C
+import { queueRedirectB179B, flushRedirectB179B } from './effects-b179B.js';   // b179B
 const numStat = v => { const m = String(v ?? '').match(/-?\d+/); return m ? Number(m[0]) : 0; };
 function tempEffects(card, kind) { return (card?.temporaryEffects || []).filter(e => e?.kind === kind && e?.enabled !== false); }
 function temporaryPt(card, key) { return tempEffects(card, 'pt').reduce((n, e) => n + Number(e?.[key] || 0), 0); }
@@ -417,7 +418,8 @@ function combatDamageAfterPrevention(game, targetId, amount, sourceId = null) { 
   const used = Math.min(left, Number(shield.amount || 0));
   shield.amount = shield.oneShot ? 0 : shield.amount - used;   // "the next time … prevent that damage" is used up by the first damage
   left -= used;
-} game.damagePrevention = (game.damagePrevention || []).filter(s => Number(s.amount || 0) > 0); return left; }
+  if (shield.b179B) queueRedirectB179B(game, shield, used, sourceId);   // b179B: redirected damage (flushed below)
+} game.damagePrevention = (game.damagePrevention || []).filter(s => Number(s.amount || 0) > 0); flushRedirectB179B(game); return left; }
 function applyQueue(game, queue, events, onEvent) {
   // Per source, what it hit this step: "Whenever ~ deals combat damage" triggers once per step,
   // whether it attacked or blocked, and however many things it damaged.
