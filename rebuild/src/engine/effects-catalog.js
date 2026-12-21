@@ -25,6 +25,7 @@ import { gatherB162B } from './effects-b162B.js';   // b162B
 import { gatherB163B } from './effects-b163B.js';   // b163B
 import { gatherB162C } from './effects-b162C.js';   // b162C
 import { gatherB163A } from './effects-b163A.js';   // b163A
+import { gatherB164B } from './effects-b164B.js';   // b164B
 import { gatherB159A } from './effects-b159A.js';   // b159A
 import { gatherB157B } from './effects-b157B.js';   // b157B
 import { compileB49Clause, compileB49Sequence, applyB49, gatherB49 } from './effects-b49.js';
@@ -915,6 +916,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB163B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b163B: sweep picks, Academy Researchers
   if (gatherB162C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b162C: top-or-bottom (your choice), sacrifice choices
   if (gatherB163A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b163A: Indentured Djinn, Ballroom Brawlers, Vex
+  if (gatherB164B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b164B: Crypt Champion, Thran Tome, Goblin War Cry
   if (gatherB159A(game, ctx, req, bindings, ask, key, title, base)) return true;   // b159A: Corrupted Grafstone
   if (gatherB159B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b159B: Weird Harvest
   if (gatherB157B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b157B: Labyrinth Raptor, Nicol Bolas, Izoni, Pia Nalaar
