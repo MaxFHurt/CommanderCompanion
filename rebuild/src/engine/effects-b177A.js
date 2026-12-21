@@ -11,11 +11,13 @@
 //  - Phantasmal Form: "Until end of turn, up to two target creatures each have base power and toughness 3/3, gain flying, and become blue Illusions in addition to their other colors and types." (+ Draw a card.)
 //  - Tsabo's Assassin: "Destroy target creature if it shares a color with the most common color among all permanents or a color tied for most common. A creature destroyed this way can't be regenerated."
 //  - Magnanimous Magistrate: "if its mana value was 1 or greater, you may remove that many reprieve counters from this creature. If you do, return that card to the battlefield under its owner's control."
+//  - Alexander, Ship's Fool: "Each player reveals the top card of their library, then draws a card. Alexander deals X damage to a random opponent, where X is the greatest mana value among cards revealed this way."
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/\u2019/g, "'");
+const isSelf = (name, sourceName) => { const full = String(sourceName || ''), short = full.split(',')[0].trim(); return !!name && (/^(?:this (?:creature|spell|card|permanent|planeswalker|artifact|enchantment)|test card)$/i.test(name) || name === full || name === short); };
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 
 /** Whole-text reader: returns a compiled result or null. */
@@ -115,6 +117,10 @@ export function wholeB177A(text, compileFn, sourceName = 'This card') {
       [{ kind: 'yes-no', bind: 'reprieveB177A', label: `Remove that many ${m[2].toLowerCase()} counters from this creature to return the creature card to the battlefield?` }]);
   }
 
+  // ---- Alexander, Ship's Fool: every library's top card is revealed (greatest mana value kept), then each player draws; one random living opponent takes X ----
+  if ((m = s.match(/^each player reveals the top card of their library, then draws a card\. (.+?) deals x damage to a random opponent, where x is the greatest mana value among cards revealed this way$/i)) && isSelf(m[1], sourceName))
+    return done([{ kind: 'b177A-reveal-draw-damage', sourceName }]);
+
   // ---- Obscura Ascendancy: the mana value of the spell just cast is compared with 1 + the soul counters now on this enchantment ----
   if ((m = s.match(/^(?:whenever you cast a spell, )?if its mana value is equal to 1 plus the number of ([a-z]+) counters on (this enchantment|this permanent), put an? \1 counter on \2, then (create an? [^,.]+? creature token(?: with flying)?)$/i))) {
     const t = c(m[3] + '.');
@@ -175,6 +181,27 @@ export function applyB177A(game, controllerId, effect, bindings, notes, run, emi
     notes.push(`${mv} ${effect.counter} counter${mv === 1 ? '' : 's'} removed from ${definitionFor(game, src.card)?.name || 'the permanent'}.`);
     moveCard(game, dead.card.instanceId, 'battlefield', { controllerId: dead.player?.playerId || dead.card.ownerId, onEvent: emit });
     bindings.__notDone = false;
+    return true;
+  }
+
+  if (k === 'b177A-reveal-draw-damage') {
+    const all = (game.players || []).filter(p => !p.eliminated);
+    const at = Math.max(0, all.findIndex(p => p.playerId === controllerId)), order = [...all.slice(at), ...all.slice(0, at)];
+    let best = 0;
+    for (const p of order) {
+      const top = (p.deck?.remainingLibrary || [])[0];
+      if (!top) { notes.push(`${p.displayName} has no card to reveal.`); continue; }
+      const d = definitionFor(game, top), mv = Number(d?.manaValue ?? d?.cmc ?? 0);
+      notes.push(`${p.displayName} reveals ${d?.name || 'a card'} (mana value ${mv}).`);
+      best = Math.max(best, mv);
+    }
+    run([{ kind: 'draw', scope: 'each-player', amount: 1 }]);
+    const opps = all.filter(p => p.playerId !== controllerId);
+    if (!opps.length) { notes.push('There is no opponent.'); return true; }
+    const pick = opps[Math.floor(Math.random() * opps.length)];
+    notes.push(`${pick.displayName} is chosen at random.`);
+    bindings.b177ARandom = pick.playerId;
+    if (best > 0) run([{ kind: 'damage', amount: best, bind: 'b177ARandom', sourceName: effect.sourceName }]);
     return true;
   }
 

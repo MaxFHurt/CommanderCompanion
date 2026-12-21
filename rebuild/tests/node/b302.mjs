@@ -221,6 +221,24 @@ section('Magnanimous Magistrate: remove that many reprieve counters to return th
     check("an opponent's creature does not trigger it", out.length === 0 && mm.counters.reprieve === 5); }
 }
 
+section("Alexander, Ship's Fool: each player reveals the top card and draws it; X damage (greatest mana value revealed) to a random opponent");
+{
+  const NM = "Alexander, Ship's Fool", txt = 'Each player reveals the top card of their library, then draws a card. Alexander deals X damage to a random opponent, where X is the greatest mana value among cards revealed this way.';
+  check('the card is fully automatic', auto(NM, 'Legendary Creature — Klingon Human', 'Vigilance, haste\n{T}: ' + txt, { p: 3, t: 3 }));
+  const r = comp(txt, NM);
+  check('compiles to one effect', r.supported && r.effects.length === 1 && r.effects[0].kind === 'b177A-reveal-draw-damage', JSON.stringify(r));
+  const topCard = (t, i, name, cmc) => { const c = mk(t, i, 'library', { ...SC(name, 'Creature — Bear', '', { p: 1, t: 1 }), cmc }); const l = lib(t, i); l.splice(l.indexOf(c), 1); l.unshift(c); return c; };
+  { const t = base(); const a = topCard(t, 0, 'MyTop', 2), b = topCard(t, 1, 'TheirTop', 5); const l0 = t.P(0).life, l1 = t.P(1).life;
+    apply(t, r);
+    check('both players drew their revealed card', hand(t, 0).includes(a) && hand(t, 1).includes(b));
+    check('the only opponent takes 5 (the greatest of 2 and 5); I take nothing', t.P(1).life === l1 - 5 && t.P(0).life === l0, `${t.P(0).life} ${t.P(1).life}`); }
+  { const t = base(); topCard(t, 0, 'L0', 0); topCard(t, 1, 'L1', 0); const l1 = t.P(1).life; apply(t, r);
+    check('all mana value 0: no damage', t.P(1).life === l1); }
+  { const t = base(3); topCard(t, 0, 'A', 1); topCard(t, 1, 'B', 4); topCard(t, 2, 'C', 3); const l0 = t.P(0).life, l1 = t.P(1).life, l2 = t.P(2).life; apply(t, r);
+    const hit = [l1 - t.P(1).life, l2 - t.P(2).life];
+    check('three players: exactly one opponent takes 4 (the greatest), the other nothing, me nothing', hit.filter(x => x === 4).length === 1 && hit.filter(x => x === 0).length === 1 && t.P(0).life === l0, JSON.stringify(hit)); }
+}
+
 section('Obscura Ascendancy: a spell with mana value 1 + soul counters adds a counter and makes a Spirit');
 {
   const TX = 'Whenever you cast a spell, if its mana value is equal to 1 plus the number of soul counters on this enchantment, put a soul counter on this enchantment, then create a 2/2 white Spirit creature token with flying.\nAs long as there are five or more soul counters on this enchantment, Spirits you control get +3/+3.';
