@@ -135,6 +135,7 @@ import { wholeB168C, applyB168C } from './effects-b168C.js';   // b168C
 import { wholeB169C, applyB169C } from './effects-b169C.js';   // b169C
 import { wholeB170C, applyB170C, filterB170C } from './effects-b170C.js';   // b170C
 import { wholeB171C, applyB171C } from './effects-b171C.js';   // b171C
+import { wholeB172C } from './effects-b172C.js';   // b172C
 import { wholeB171B, applyB171B } from './effects-b171B.js';   // b171B
 import { wholeB172B, applyB172B, conditionHoldsB172B } from './effects-b172B.js';   // b172B
 import { wholeB170A, applyB170A } from './effects-b170A.js';   // b170A
@@ -4256,6 +4257,7 @@ function compileEffectTextB57R(text, opts = {}) {
   { const w70C = typeof text === 'string' ? wholeB170C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w70C) return w70C; }   // b170C
   { const w71C = typeof text === 'string' ? wholeB171C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w71C) return w71C; }   // b171C
   { const w72B = typeof text === 'string' ? wholeB172B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w72B) return w72B; }   // b172B
+  { const w72C = typeof text === 'string' ? wholeB172C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w72C) return w72C; }   // b172C
   { const w71B = typeof text === 'string' ? wholeB171B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w71B) return w71B; }   // b171B
   { const w70A = typeof text === 'string' ? wholeB170A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w70A) return w70A; }   // b170A
   { const w71A = typeof text === 'string' ? wholeB171A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w71A) return w71A; }   // b171A

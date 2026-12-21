@@ -1448,7 +1448,7 @@ export function gatherCatalogSequenceRequirement(game, ctx, req, bindings, ask, 
     req.picks.forEach((p, g) => {
       if (p.ifNone && groups.some(x => x.length)) { groups.push([]); return; }   // "If you don't, …": only when nothing was picked before
       const chosenType = locateCardInGame(game, bindings.sourceId)?.card?.chosenCreatureType || '';
-      const words = String(p.filter || '').replace(/\bX\b/, String(bindings.X ?? 0)).replace(/\bof the chosen type\b/i, chosenType ? `${chosenType}` : 'NO-CHOSEN-TYPE');
+      const words = String(p.filter || '').replace(/(?<!\{)\bX\b(?!\})/, String(bindings.X ?? 0))   /* b172C: "{X} in its mana cost" is not the chosen X (Paradox Surveyor, Rosheen) */.replace(/\bof the chosen type\b/i, chosenType ? `${chosenType}` : 'NO-CHOSEN-TYPE');
       const fits = left.filter(c => cardFitsWords(util.defOf(game, c), words) && (p.to !== 'cast-free' || !/\bLand\b/.test(util.defOf(game, c)?.typeLine || '')));
       if (p.all) { groups.push(fits.map(c => c.instanceId)); for (const c of fits) left.splice(left.indexOf(c), 1); return; }
       const max = Math.min(p.max === 'X' ? Number(bindings.X || 0) : p.max, fits.length), min = Math.min(p.min === 'X' ? Number(bindings.X || 0) : p.min, max);
