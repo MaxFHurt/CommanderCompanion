@@ -111,3 +111,7 @@ Phase 14 batches 48-54 (21 Dec): audits r45 and r46, 305 new, 9 back; the second
 stayed inside the target scope). A scan of compiled target scopes for swallowed "and all/each" words (/tmp/scopescan.mjs style) is
 worth repeating after each pass. A waiting loop `while pgrep -f 'rules-audit.mjs …'` matches its own command line and never ends:
 wait on the shard PIDs instead.
+
+Phase 14 batches 55-69 (21 Dec): third pass by popularity, low yield (about 10-45 cards a batch past rank 7,000). Card work stopped
+there (Aaron 21 Dec). Review keeps finding live bugs in costs and restrictions the game silently skipped (free sacrifice costs,
+unchecked "Activate only" lines): a scan for cost and restriction words a card has but its compiled ability lacks is the best next check.
