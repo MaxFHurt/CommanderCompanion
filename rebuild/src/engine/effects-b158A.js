@@ -6,6 +6,7 @@
 //  - Garruk, Veiled Butcher (-3): "Each opponent discards two cards. For each opponent who didn't discard two nonland cards this way, you draw a card."
 //  - Archmage's Newt: flashback granted to an instant/sorcery card in your graveyard, {0} instead if the Newt is saddled
 //  - Meticulous Excavation: "Return target permanent you control to its owner's hand. If it has unearth, instead exile it, then return that card to its owner's hand."
+//  - Thief of Existence: "When you cast this spell, exile up to one target … If you do, SELF gains \"When this creature leaves the battlefield, …\"" (the grant waits on the spell and is given as it enters: ops.js)
 //  - Ancestral Communion: "When you cast this spell …, copy this spell. You may choose a new target for the copy."
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 
@@ -67,6 +68,14 @@ export function wholeB158A(text, compileFn, sourceName = 'This card') {
     return done([{ kind: 'b158A-bounce-unearth', bind: e.bind }], a.requirements);
   }
 
+  // --- Thief of Existence
+  if ((m = s.match(/^(exile up to one target [^"]+?)\. if you do, (.+?) gains "([^"]+)"\.?$/i)) && isSelf(m[2], sourceName)) {
+    const a = compileFn(`${m[1]}.`, { sourceName });
+    const e = a?.effects?.[0];
+    if (!ok(a) || a.effects.length !== 1 || e.kind !== 'exile' || !e.optionalTarget || a.requirements.length !== 1 || a.requirements[0].kind !== 'target' || a.requirements[0].bind !== e.bind) return null;
+    return done([e, { kind: 'b158A-stack-grant', bind: e.bind, text: m[3] }], a.requirements);
+  }
+
   // --- Ancestral Communion: the cast trigger's copy (the spell is still on the stack)
   if (/^copy this spell\. you may choose a new target for the copy\.?$/i.test(s)) return done([{ kind: 'b158A-copy-this-spell' }]);
 
@@ -113,6 +122,20 @@ export function applyB158A(game, controllerId, effect, bindings, notes, emit, ap
       return true;
     }
     applyFx([{ kind: 'bounce', bind: effect.bind }]);
+    return true;
+  }
+  if (k === 'b158A-stack-grant') {
+    // "If you do, <this> gains "…"": only when the chosen permanent really went to exile
+    const ex = locateCardInGame(game, bindings[effect.bind]);
+    if (!bindings[effect.bind] || !ex || ex.zone !== 'exile') { notes.push('Nothing was exiled, so no ability is gained.'); return true; }
+    const onStack = (game.stack || []).find(x => x?.kind === 'spell' && x.card?.instanceId === bindings.sourceId);
+    if (onStack) { onStack.grantsB158A = [...(onStack.grantsB158A || []), effect.text]; notes.push(`${nameOf(onStack.card)} gains "${effect.text}".`); return true; }
+    const me = locateCardInGame(game, bindings.sourceId);
+    if (me && me.zone === 'battlefield') {
+      me.card.temporaryGrants = [...(me.card.temporaryGrants || []), { text: effect.text, until: 'permanent', turn: game.turnNumber }];
+      me.card.grantedText = [...(me.card.grantedText || []), effect.text];
+      notes.push(`${nameOf(me.card)} gains "${effect.text}".`);
+    }
     return true;
   }
   if (k === 'b158A-copy-this-spell') {

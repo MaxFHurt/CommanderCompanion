@@ -4,7 +4,7 @@ import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(245);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
-import { queueTriggers } from '../../src/engine/triggers.js';
+import { queueTriggers, collectTriggers } from '../../src/engine/triggers.js';
 import { castModes } from '../../src/game/casting.js';
 import { castTriggers } from '../../src/engine/keyword-triggers.js';
 import { withOverlay } from '../../src/engine/overlay.js';
@@ -157,6 +157,33 @@ section('Ancestral Communion: copy the spell when cast while you control your co
   check('commander on the battlefield: one copy', withC.filter(x => x.special === 'storm' && x.stormCount === 1).length === 1, JSON.stringify(withC));
   const r = comp('copy this spell. You may choose a new target for the copy.', 'Ancestral Communion');
   check('the trigger wording reads (so the card is automatic)', r.supported && r.effects[0].kind === 'b158A-copy-this-spell');
+}
+
+section('Thief of Existence: played through the game; the granted leave trigger stays with the creature');
+{
+  const TXT = 'exile up to one target noncreature, nonland permanent an opponent controls with mana value 4 or less. If you do, Thief of Existence gains "When this creature leaves the battlefield, target opponent draws a card."';
+  const r = comp(TXT, 'Thief of Existence');
+  check('supported', r.supported && !r.unsupported.length && r.effects[1]?.kind === 'b158A-stack-grant', JSON.stringify(r.unsupported));
+  const auto = d => { const open = (d.options || []).filter(o => !o.disabled); return d.kind === 'choose-many' ? open.slice(0, d.min || 0).map(o => o.id) : d.kind === 'confirm' ? true : d.kind === 'number' ? (d.min || 0) : open.length ? open[0].id : undefined; };
+  const settle = t => { for (let g = 0; g < 40; g++) { t.passAll(); const d = t.decision(); if (!d) break; const rr = t.ctl.dispatch({ type: 'answer', key: d.key, value: auto(d) }, { playerId: d.playerId, isHost: false }); if (!rr.ok) throw new Error(rr.error); } };
+  for (const withTarget of [true, false]) {
+    const t = newGame(['simic', 'simic']); t.keepAll();
+    for (let i = 0; i < 4; i++) { t.give(0, 'Forest', 'battlefield'); t.give(0, 'Island', 'battlefield'); }
+    for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+    t.autoPass = false;
+    if (withTarget) t.give(1, 'Arcane Signet', 'battlefield');
+    t.give(0, 'Grizzly Bears'); const c = t.hand(0, 'Grizzly Bears');
+    t.game.cardDefinitions[c.definitionId] = { ...t.game.cardDefinitions[c.definitionId], name: 'Thief of Existence', oracleText: `When you cast this spell, ${TXT}` };
+    const pr = t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(0)); check('cast', pr.ok, JSON.stringify(pr));
+    settle(t);
+    const onBf = t.P(0).deck.battlefield.find(x => x.instanceId === c.instanceId);
+    check(withTarget ? 'it entered with the granted ability' : 'no target: it entered without it', !!onBf && (withTarget ? (onBf.grantedText || []).length === 1 : !(onBf.grantedText || []).length), JSON.stringify(onBf?.grantedText));
+    check(withTarget ? 'the Signet is exiled' : 'nothing exiled', t.P(1).deck.exile.length === (withTarget ? 1 : 0));
+    if (withTarget) {
+      const trg = collectTriggers(t.game, { type: 'leaves-battlefield', sourceId: c.instanceId, controllerId: t.P(0).playerId, to: 'graveyard', typeLine: 'Creature — Bear' });
+      check('the leave trigger is live on the permanent', trg.some(x => x.sourceId === c.instanceId && /draws a card/i.test(x.effectText || x.abilityText || '')), JSON.stringify(trg.map(x => x.abilityText)));
+    }
+  }
 }
 
 done();

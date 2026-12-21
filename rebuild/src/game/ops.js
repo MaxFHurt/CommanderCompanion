@@ -1708,6 +1708,7 @@ function runResolve(game, op, ask) {
     const counters = /for each time it was kicked/i.test(text) || notFromHand ? null : entersWithCountersSpec(cardDef);
     if (top.manaSpentCount != null) card.manaSpentCount = Number(top.manaSpentCount) || 0;   // b131A: "earthbend X, where X is the amount of mana spent to cast her" (Toph) reads it when it enters
     card.castModeB143C = top.castMode || 'normal';   // b143C: "if its spectacle cost was paid" (Rafter Demon, Rix Maadi Reveler) reads how it was cast as it enters
+    if (top.grantsB158A?.length) { card.temporaryGrants = [...(card.temporaryGrants || []), ...top.grantsB158A.map(text => ({ text, until: 'permanent', turn: game.turnNumber }))]; card.grantedText = [...(card.grantedText || []), ...top.grantsB158A]; }   // b158A: Thief of Existence, a cast trigger's "gains …" stays with the permanent
     if (top.effectBindings?.X !== undefined && top.effectBindings?.X !== null) card.castX = Number(top.effectBindings.X) || 0;   // b130C: "create half X Food tokens" (The Goose Mother) reads the X it was cast with
     if (counters) {
       const amount = counters.amount === 'X' ? Number(top.effectBindings?.X || 0) : Number(counters.amount || 0);
