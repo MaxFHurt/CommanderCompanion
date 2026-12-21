@@ -248,7 +248,7 @@ T('UI-GEN-02', 'Customize panel has Generate: it designs a new build with the sa
 } catch (e) { QUIET = false; T('UI-GEN-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-SET-01')) { try { if (SHARD) await RESET();
 // 15. Card sets as a generation filter (rule): every non-basic card of the build is printed in the chosen sets.
-const g3 = await page.evaluate(async () => { S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'budget', partner:'', sets:[], setsMust:false}; openGenerate(); await new Promise(r => setTimeout(r, 400));
+const g3 = await page.evaluate(async () => { S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'budget', partner:'', sets:[], setsMust:false, mode:'adv'}; S.archAdv = true; openGenerate(); await new Promise(r => setTimeout(r, 400));
   // sets are chips to tap (owner, 13 Dec): wait for the set list, then tap MSC and MSH
   for (let i = 0; i < 100 && !S.setList; i++) await new Promise(r => setTimeout(r, 100)); openGenerate();
   for (const code of ['msc', 'msh']) { const ch = document.querySelector('[data-act="gset-tog"][data-v="' + code + '"]'); if (!ch) return {input:false, code, list:!!S.setList}; ch.click(); await new Promise(r => setTimeout(r, 300)); }
@@ -1818,8 +1818,9 @@ if (RUN('UI-THEME-02')) { try { if (SHARD) await RESET();
 const th = await page.evaluate(async () => { const out = {};
   await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch();
   S.view = 'decks'; S.open = true; render();
-  S.gen = Object.assign(genDefaults(), {cmd: d.commander}); openGenerate(); out.slider = !!document.querySelector('#modal .archsl[data-act="arch-theme"]');
-  archAct('arch-theme', 0); out.lv0 = archThemeLv(S.gen) === 0 && !S.gen.theme; archAct('arch-theme', 4); out.lv4 = archThemeLv(S.gen) === 4 && S.gen.theme; $('#modal').hidden = true;
+  S.gen = Object.assign(genDefaults(), {cmd: d.commander}); openGenerate(); out.slider = !!document.querySelector('#modal [data-act="arch-theme-on"]');
+  // switches since 20 Dec (owner approved): Stay on theme on = 2, off = 1 (the default); Every card on theme = 4
+  S.gen.themeLv = 2; archAct('arch-theme-on'); out.lv0 = archThemeLv(S.gen) === 1; archAct('arch-theme-all'); out.lv4 = archThemeLv(S.gen) === 4 && S.gen.theme; $('#modal').hidden = true;
   d.upSet = Object.assign({}, UPSET_DEF); upSetChange(d, 'upset-theme', 0); out.off = d.themeFirst === false; upSetChange(d, 'upset-theme', 3); out.on = d.themeFirst === true && d.upSet.theme === 3;
   upSetChange(d, 'upset-theme', 0);
   const g0 = window.genRun; let got = null; window.genRun = async nd => { got = nd; return {k: 0}; };
