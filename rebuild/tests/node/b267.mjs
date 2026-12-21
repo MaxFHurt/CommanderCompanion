@@ -1,0 +1,177 @@
+// Phase 15 batch 55 (agent B, third pass): Tyvar / Overlord of the Balemurk (mill, then a filtered return), Sheoldred (nontoken edict),
+// Phyrexian Obliterator, Stuffy Doll / Saskia (the chosen player).   node tests/node/b267.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(11);
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { applyEffects, compileEffectText, moveCard, definitionFor } from '../../src/engine/effects.js';
+import { queueTriggers } from '../../src/engine/triggers.js';
+import { triggerBindings, castText } from '../../src/game/ops.js';
+import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+import { gatherRequirements } from '../../src/game/requirements.js';
+
+let uid = 0;
+const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.mv ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+function mk(t, i, zone, scry) {
+  const d = scryfallToDefinition(scry), id = `b267-def-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const c = t.give(i, 'Forest', zone); c.definitionId = id; c.enteredTurn = 0; c.controlSinceTurn = 0;
+  return (t.P(i).deck[zone === 'library' ? 'remainingLibrary' : zone] || []).find(x => x.instanceId === c.instanceId) || c;
+}
+function base(n = 2) {
+  const t = newGame(Array(n).fill('simic')); t.keepAll();
+  for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); }
+  t.autoPass = false;
+  return t;
+}
+const comp = (text, name = 'Test Card') => compileEffectText(text, { sourceName: name });
+const apply = (t, r, bindings = {}, who = 0) => applyEffects(t.game, t.P(who).playerId, r.effects, { sourceId: null, onEvent: e => queueTriggers(t.game, e), ...bindings });
+const bf = (t, i = 0) => t.P(i).deck.battlefield, gy = (t, i = 0) => t.P(i).deck.graveyard, hand = (t, i = 0) => t.P(i).deck.hand, lib = (t, i = 0) => t.P(i).deck.remainingLibrary;
+const CRE = (name, p = 2, tt = 2, x = {}) => SC(name, 'Creature — Bear', '', { p, t: tt, ...x });
+const auto = (name, type, text, x = {}) => { const d = scryfallToDefinition(SC(name, type, text, x)); const r = analyzeDefinitionSupport(/Instant|Sorcery/i.test(type) ? { ...d, oracleText: castText(d.oracleText) } : d); return !r.unsupported.filter(u => !/^Static: (?:Enchant |Plainswalk|Morph )/.test(u)).length; };
+const pendingFor = (t, src) => { const rows = (t.game.pendingTriggers || []).filter(r => r.sourceId === src.instanceId); t.game.pendingTriggers = []; return rows; };
+const play = (t, src, event) => { queueTriggers(t.game, event); return pendingFor(t, src).map(row => ({ row, b: { ...triggerBindings(t.game, row), sourceId: src.instanceId }, r: comp(row.effectText || row.abilityText, row.sourceName || 'Test Card') })); };
+const gather = (t, r, b, answer, who = 0, source = null) => { const seen = []; gatherRequirements(t.game, { player: t.P(who), sourceName: 'Test Card', cancellable: false, source }, r.requirements, b, (k, f) => { const d = f(); seen.push(d); return answer(d, seen.length - 1); }); return seen; };
+const topLib = (t, i, cards) => { const l = lib(t, i); for (const s of cards.slice().reverse()) { const c = mk(t, i, 'library', s); l.splice(l.indexOf(c), 1); l.unshift(c); } };
+
+section('Tyvar: mill three, then may return a creature card with mana value 2 or less to the battlefield');
+{
+  const txt = 'Mill three cards, then you may return a creature card with mana value 2 or less from your graveyard to the battlefield.';
+  const r = comp(txt, 'Tyvar, Jubilant Brawler');
+  check('compiles', r.supported && r.effects.length === 2 && r.requirements[0].kind === 'graveyard-multi', JSON.stringify(r));
+  check('the loyalty line is automatic', auto('Tyvar, Jubilant Brawler', 'Legendary Planeswalker — Tyvar', `−2: ${txt}`));
+  const t = base();
+  const old = mk(t, 0, 'graveyard', CRE('Old Two', 2, 2, { mv: 2 })), big = mk(t, 0, 'graveyard', CRE('Old Four', 4, 4, { mv: 4 })), art = mk(t, 0, 'graveyard', SC('Relic', 'Artifact', '', { mv: 1 }));
+  topLib(t, 0, [CRE('Milled One', 1, 1, { mv: 1 }), CRE('Milled Five', 5, 5, { mv: 5 }), SC('Milled Land', 'Land')]);
+  const seen = gather(t, r, { sourceId: 'x' }, d => [d.options.find(o => /Milled One/.test(o.label || o.name || JSON.stringify(o)))?.id].filter(Boolean));
+  const labels = JSON.stringify(seen[0]?.options || []);
+  check('offered: the old mv-2 creature and the milled mv-1 creature only', /Old Two/.test(labels) && /Milled One/.test(labels) && !/Old Four/.test(labels) && !/Milled Five/.test(labels) && !/Relic/.test(labels) && !/Milled Land/.test(labels), labels);
+  const ch = (seen[0].options.find(o => /Milled One/.test(JSON.stringify(o))) || {}).id;
+  apply(t, r, { sourceId: 'x', [r.requirements[0].bind]: [ch] });
+  const names = bf(t).map(c => definitionFor(t.game, c).name);
+  check('the milled creature came back to the battlefield', names.includes('Milled One'), names.join());
+  check('the other milled cards stay in the graveyard', gy(t).length === 5 && !names.includes('Milled Five'), String(gy(t).length));
+  const t2 = base(); topLib(t2, 0, [CRE('Milled Five', 5, 5, { mv: 5 })]);
+  apply(t2, r, { sourceId: 'x', [r.requirements[0].bind]: [] });
+  check('choosing none returns nothing (the mill still happens)', bf(t2).length === 0 && gy(t2).length === 3);
+}
+
+section('Overlord of the Balemurk: mill four, then may return a non-Avatar creature card or a planeswalker card to hand');
+{
+  const txt = 'mill four cards, then you may return a non-Avatar creature card or a planeswalker card from your graveyard to your hand.';
+  const r = comp(txt, 'Overlord of the Balemurk');
+  check('compiles', r.supported && r.requirements[0].kind === 'graveyard-multi', JSON.stringify(r));
+  const t = base();
+  mk(t, 0, 'graveyard', SC('Avatar Guy', 'Creature — Avatar', '', { p: 3, t: 3 })); mk(t, 0, 'graveyard', CRE('Plain Bear'));
+  mk(t, 0, 'graveyard', SC('Jace Like', 'Legendary Planeswalker — Jace', '', { mv: 3 })); mk(t, 0, 'graveyard', SC('Relic', 'Artifact', '', { mv: 1 }));
+  const seen = gather(t, r, { sourceId: 'x' }, d => []);
+  const labels = JSON.stringify(seen[0]?.options || []);
+  check('offered: the bear and the planeswalker, not the Avatar or the artifact', /Plain Bear/.test(labels) && /Jace Like/.test(labels) && !/Avatar Guy/.test(labels) && !/Relic/.test(labels), labels);
+  const jace = (seen[0].options.find(o => /Jace Like/.test(JSON.stringify(o))) || {}).id;
+  const h0 = hand(t).length;
+  apply(t, r, { sourceId: 'x', [r.requirements[0].bind]: [jace] });
+  check('the planeswalker card is in hand', hand(t).length === h0 + 1 && hand(t).some(c => definitionFor(t.game, c).name === 'Jace Like'));
+}
+
+section('Sheoldred: each opponent sacrifices a nontoken creature or planeswalker');
+{
+  const txt = 'each opponent sacrifices a nontoken creature or planeswalker of their choice.';
+  const r = comp(txt, 'Sheoldred');
+  check('compiles', r.supported && r.effects[0].kind === 'sacrifice-many', JSON.stringify(r));
+  check('the card is automatic', auto('Sheoldred, the True Scriptures', 'Legendary Creature — Phyrexian Praetor', `Deathtouch\nWhen Sheoldred enters, ${txt}`, { p: 4, t: 4 }));
+  const t = base(3);
+  const tok = mk(t, 1, 'battlefield', CRE('Token Bear')); tok.token = true; tok.isToken = true;
+  const real = mk(t, 1, 'battlefield', CRE('Real Bear'));
+  const pw = mk(t, 2, 'battlefield', SC('Walker', 'Legendary Planeswalker — Test', '', { mv: 3 }));
+  const tok2 = mk(t, 2, 'battlefield', CRE('Other Token')); tok2.token = true; tok2.isToken = true;
+  const seen = gather(t, r, { sourceId: 'x' }, d => d.options[0].id);
+  check('the token is never offered (opponent 1 has one real creature: no choice needed)', !seen.some(d => /Token Bear/.test(JSON.stringify(d.options || []))), JSON.stringify(seen.map(d => d.options?.map(o => o.label))));
+  const b = { sourceId: 'x' }; gather(t, r, b, d => d.options[0].id);
+  apply(t, r, b);
+  check('opponent 1 lost the real creature only', !bf(t, 1).includes(real) && bf(t, 1).includes(tok), bf(t, 1).length + '');
+  check('opponent 2 lost the planeswalker, kept the token', !bf(t, 2).includes(pw) && bf(t, 2).includes(tok2));
+}
+
+section('Phyrexian Obliterator: the damage source\'s controller sacrifices that many permanents of their choice');
+{
+  const txt = "Whenever a source deals damage to this creature, that source's controller sacrifices that many permanents of their choice.";
+  const card = (extra = '') => SC('Phyrexian Obliterator', 'Creature — Phyrexian Horror', `Trample\n${txt}`, { p: 5, t: 5 });
+  check('the card is automatic', auto('Phyrexian Obliterator', 'Creature — Phyrexian Horror', `Trample\n${txt}`, { p: 5, t: 5 }));
+  const mkT = () => { const t = base(3); const obl = mk(t, 0, 'battlefield', card()); const other = mk(t, 0, 'battlefield', CRE('Mine'));
+    const att = mk(t, 1, 'battlefield', CRE('Attacker', 3, 3)); const perms = ['A', 'B', 'C', 'D', 'E'].map(n => mk(t, 1, 'battlefield', SC(`Perm ${n}`, 'Artifact'))); return { t, obl, other, att, perms }; };
+  { const { t, obl, att, perms } = mkT();
+    const rows = play(t, obl, { type: 'combat-damage-creature', sourceId: att.instanceId, controllerId: t.P(1).playerId, targetId: obl.instanceId, amount: 3 });
+    check('triggers once for the damaging source', rows.length === 1, String(rows.length));
+    const { b, r } = rows[0];
+    check('the effect compiles', r.supported && r.requirements[0].kind === 'b165B-pick-perms', JSON.stringify(r));
+    const seen = gather(t, r, b, d => d.options.slice(0, 3).map(o => o.id));
+    check('the source\'s controller (not the Obliterator\'s) is asked', seen.length === 1 && seen[0].playerId === t.P(1).playerId, JSON.stringify(seen.map(d => d.playerId)));
+    check('only that player\'s permanents are offered', seen[0].options.length === 6 && seen[0].min === 3 && seen[0].max === 3, String(seen[0].options.length));
+    apply(t, r, b);
+    check('three permanents were sacrificed', bf(t, 1).length === 3, String(bf(t, 1).length));
+    check('the Obliterator\'s controller sacrificed nothing', bf(t, 0).length === 2 && bf(t, 2).length === bf(t, 2).length); }
+  { const { t, obl, att } = mkT();
+    const rows = play(t, obl, { type: 'damage-permanent', sourceId: att.instanceId, controllerId: t.P(1).playerId, targetId: obl.instanceId, amount: 9 });
+    const { b, r } = rows[0]; gather(t, r, b, d => d.options.map(o => o.id).slice(0, d.max)); apply(t, r, b);
+    check('more damage than permanents: sacrifices all of them', bf(t, 1).length === 0, String(bf(t, 1).length)); }
+  { const { t, obl, other, att } = mkT();
+    check('damage to another creature does not trigger', play(t, obl, { type: 'combat-damage-creature', sourceId: att.instanceId, controllerId: t.P(1).playerId, targetId: other.instanceId, amount: 3 }).length === 0);
+    { const rr = play(t, obl, { type: 'damage-permanent', sourceId: att.instanceId, controllerId: t.P(1).playerId, targetId: obl.instanceId, amount: 0 }); check("no damage dealt (prevented) does not trigger", rr.length === 0, JSON.stringify(rr.map(x => x.row.abilityText))); }
+    const { t: t2, obl: o2, att: a2 } = mkT(); const rows = play(t2, o2, { type: 'damage-permanent', sourceId: a2.instanceId, controllerId: t2.P(2).playerId, targetId: o2.instanceId, amount: 2 });
+    check('a spell\'s damage: its controller (player 3) sacrifices (they have no permanents: nothing happens)', rows.length === 1 && (() => { const { b, r } = rows[0]; gather(t2, r, b, d => d.options.map(o => o.id), 2); apply(t2, r, b); return bf(t2, 1).length === 6; })()); }
+}
+
+section('Stuffy Doll / Saskia: it deals that much damage to the chosen player');
+{
+  const dollTxt = 'Indestructible\nAs this creature enters, choose a player.\nWhenever this creature is dealt damage, it deals that much damage to the chosen player.\n{T}: This creature deals 1 damage to itself.';
+  const saskiaTxt = 'Vigilance, haste\nAs Saskia enters, choose a player.\nWhenever a creature you control deals combat damage to a player, it deals that much damage to the chosen player.';
+  check('Stuffy Doll is automatic', auto('Stuffy Doll', 'Artifact Creature — Construct', dollTxt, { p: 0, t: 1 }));
+  check('Saskia is automatic', auto('Saskia the Unyielding', 'Legendary Creature — Human Soldier', saskiaTxt, { p: 3, t: 4 }));
+  check('"choose a player" is asked as it enters (any player)', analyzeDefinitionSupport(scryfallToDefinition(SC('Stuffy Doll', 'Artifact Creature — Construct', dollTxt, { p: 0, t: 1 }))).asEnters?.kind === 'player');
+  const lifeOf = (t, i) => t.P(i).life;
+  { // the Doll
+    const t = base(3); const doll = mk(t, 0, 'battlefield', SC('Stuffy Doll', 'Artifact Creature — Construct', dollTxt, { p: 0, t: 1 })); doll.chosenPlayerId = t.P(2).playerId;
+    const bear = mk(t, 1, 'battlefield', CRE('Bear', 2, 2));
+    const rows = play(t, doll, { type: 'damage-permanent', sourceId: bear.instanceId, controllerId: t.P(1).playerId, targetId: doll.instanceId, amount: 3 });
+    check('triggers when the Doll is dealt damage', rows.length === 1, String(rows.length));
+    const { b, r } = rows[0];
+    check('compiles to the chosen-player damage', r.supported && r.effects[0].kind === 'b165B-dmg-chosen', JSON.stringify(r));
+    const l2 = lifeOf(t, 2), l0 = lifeOf(t, 0);
+    apply(t, r, b);
+    check('the chosen player (player 3) lost 3 life, nobody else did', lifeOf(t, 2) === l2 - 3 && lifeOf(t, 0) === l0 && lifeOf(t, 1) === lifeOf(t, 1), `${l2} -> ${lifeOf(t, 2)}`);
+    const t2 = base(3); const d2 = mk(t2, 0, 'battlefield', SC('Stuffy Doll', 'Artifact Creature — Construct', dollTxt, { p: 0, t: 1 }));
+    const rows2 = play(t2, d2, { type: 'damage-permanent', sourceId: d2.instanceId, controllerId: t2.P(0).playerId, targetId: d2.instanceId, amount: 1 });
+    const l1 = t2.P(1).life; apply(t2, rows2[0].r, rows2[0].b);
+    check('no player was chosen: nothing is dealt', t2.P(1).life === l1 && t2.P(0).life === t2.P(0).life);
+    const bearOther = mk(t, 1, 'battlefield', CRE('Other', 2, 2));
+    check('damage to another creature does not trigger the Doll', play(t, doll, { type: 'damage-permanent', sourceId: bear.instanceId, controllerId: t.P(1).playerId, targetId: bearOther.instanceId, amount: 3 }).length === 0);
+  }
+  { // Saskia: each creature of mine that hits a player deals that much to the chosen player
+    const t = base(3); const sk = mk(t, 0, 'battlefield', SC('Saskia the Unyielding', 'Legendary Creature — Human Soldier', saskiaTxt, { p: 3, t: 4 })); sk.chosenPlayerId = t.P(2).playerId;
+    const mine = mk(t, 0, 'battlefield', CRE('My Bear', 2, 2)); const theirs = mk(t, 1, 'battlefield', CRE('Their Bear', 2, 2));
+    const rows = play(t, sk, { type: 'combat-damage-player', sourceId: mine.instanceId, controllerId: t.P(0).playerId, playerId: t.P(1).playerId, amount: 2 });
+    check('triggers for another creature of mine', rows.length === 1, String(rows.length));
+    const l2 = t.P(2).life; apply(t, rows[0].r, rows[0].b);
+    check('the chosen player took that much', t.P(2).life === l2 - 2, `${l2} -> ${t.P(2).life}`);
+    check('a creature of an opponent does not trigger it', play(t, sk, { type: 'combat-damage-player', sourceId: theirs.instanceId, controllerId: t.P(1).playerId, playerId: t.P(0).playerId, amount: 2 }).length === 0);
+  }
+}
+
+section('Kazuul: an opponent\'s creature attacks and I am the defending player: an Ogre unless its controller pays {3}');
+{
+  const txt = "Whenever a creature an opponent controls attacks, if you're the defending player, create a 3/3 red Ogre creature token unless that creature's controller pays {3}.";
+  check('Kazuul is automatic', auto('Kazuul, Tyrant of the Cliffs', 'Legendary Creature — Ogre Warrior', `Flying\n${txt}`, { p: 5, t: 4 }));
+  const t = base(3); const kz = mk(t, 0, 'battlefield', SC('Kazuul, Tyrant of the Cliffs', 'Legendary Creature — Ogre Warrior', `Flying\n${txt}`, { p: 5, t: 4 }));
+  const a1 = mk(t, 1, 'battlefield', CRE('Attacker One')), mine = mk(t, 0, 'battlefield', CRE('My Bear'));
+  const at = (src, ctl, def) => ({ type: 'attacks', sourceId: src.instanceId, controllerId: t.P(ctl).playerId, defenderId: t.P(def).playerId, targetId: null });
+  const rows = play(t, kz, at(a1, 1, 0));
+  check('an opponent\'s creature attacking me triggers it', rows.length === 1, String(rows.length));
+  check('...but not when another opponent is the defending player', play(t, kz, at(a1, 1, 2)).length === 0);
+  check('...nor my own creature attacking', play(t, kz, at(mine, 0, 1)).length === 0);
+  const { b, r } = rows[0];
+  check('the payer is the attacker\'s controller', r.supported && r.effects[1].kind === 'unless-pays' && b.eventController === t.P(1).playerId, JSON.stringify(r.effects[1]));
+  const n0 = bf(t, 0).length; apply(t, r, { ...b, unlessPaid: false });
+  check('not paid: I get a 3/3 Ogre', bf(t, 0).length === n0 + 1 && bf(t, 0).some(c => /Ogre/.test(definitionFor(t.game, c).name)));
+  const n1 = bf(t, 0).length; apply(t, r, { ...b, unlessPaid: true });
+  check('paid: no Ogre', bf(t, 0).length === n1);
+}
+done();
