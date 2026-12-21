@@ -48,7 +48,7 @@ export function entersWithCountersSpec(definition) {
   return { counter: m[2].trim(), amount: /^\d+$/.test(m[1]) ? Number(m[1]) : (words[m[1].toLowerCase()] ?? m[1].toUpperCase()) };
 }
 export function modalSpellSpec(definition) {
-  const text = oracle(definition).trim();
+  const text = oracle(definition).trim().replace(/^Devoid(?:\s*\([^)]*\))?\s*\n/i, '');   // b178B: a Devoid line before "Choose one —" (Consuming Sinkhole)
   // Spree: "+ {1} — mode" lines; one or more are chosen, each adding its cost (ops.js).
   const spree = [...text.matchAll(/(?:^|\n)\s*\+\s*((?:\{[^}]+\})+)\s*[—-]\s*([^\n]+)/g)];
   if (spree.length >= 2 && (/(?:^|\n)\s*Spree\b/i.test(String(definition?.oracleText || '')) || /^\s*\+\s*\{/.test(text))) {
