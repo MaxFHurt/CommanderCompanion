@@ -843,11 +843,12 @@ export function validateActivatedAbility({ game, instance, definition, ability }
   return { legal: !reasons.length, reasons };
 }
 /** "This ability costs {1} less to activate for each legendary creature you control." (Boseiju, Takenuma) */
-export function activationReduction(game, player, ability) {
+export function activationReduction(game, player, ability, sourceDef = null) {
   // Equip: "Equip abilities you activate cost {1} less to activate" (Danitha Capashen); "Metalcraft — Equipment you control have
   // equip {0} as long as you control three or more artifacts" (Puresteel Paladin).
   if (player && (/^Equip\b/i.test(String(ability?.text || '')) || /^Attach this Equipment to target creature you control\b/i.test(String(ability?.effect || '')))) {
     let n = 0;
+    { const cr = String(sourceDef?.oracleText || '').match(/\bThis ability costs \{(\d+)\} less to activate if you have one or fewer cards in hand\b/i); if (cr && (player.deck?.hand || []).length <= 1) n += Number(cr[1]); }   // b174A: Arm-Mounted Anchor
     const mine = player.deck?.battlefield || [];
     const artifacts = mine.filter(c => /\bArtifact\b/.test(withOverlay(c, game?.cardDefinitions?.[c.definitionId])?.typeLine || '')).length;
     for (const c of mine) {
@@ -878,7 +879,7 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
     const lifeOk = Number(player.life || 0) >= ability.costChoice.life, manaOk = planMana(playerManaAvailability(player, game), ability.costChoice.mana, 0, { lifeAvailable: 0 }).ok;
     if (!lifeOk && !manaOk) reasons.push(`Pay ${ability.costChoice.life} life or ${ability.costChoice.mana}: you can pay neither.`);
   } else if (manaCost && player) {
-    const red = activationReduction(game, player, ability);
+    const red = activationReduction(game, player, ability, definition);
     const reduced = red ? manaCost.replace(/\{(\d+)\}/, (_, n) => `{${Math.max(0, Number(n) - red)}}`).replace(/\{0\}/, '') : manaCost;
     const payment = planMana(playerManaAvailability(player, game), reduced, 0, { lifeAvailable: Math.max(0, Number(player?.life || 0) - Number(ability?.lifeCost || 0)) });
     if (!payment.ok)

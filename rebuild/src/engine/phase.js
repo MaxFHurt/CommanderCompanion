@@ -67,7 +67,7 @@ function cleanupTemporaryEffects(game) {
     for (const c of [...(p.deck?.battlefield || [])]) {
       const control = [...(c.temporaryEffects || [])].reverse().find(e => e?.kind === 'control' && e?.expires === 'cleanup' && e?.previousControllerId);
       if (control && control.previousControllerId !== p.playerId)
-        moves.push({ card: c, from: p, toId: control.previousControllerId });
+        moves.push({ card: c, from: p, toId: control.previousControllerId, tap: !!control.tapOnRevert });   // b174A: Ray of Command "When you lose control of the creature, tap it"
     }
   for (const m of moves) {
     const i = m.from.deck.battlefield.findIndex(c => c.instanceId === m.card.instanceId);
@@ -78,6 +78,7 @@ function cleanupTemporaryEffects(game) {
       continue;
     m.from.deck.battlefield.splice(i, 1);
     m.card.controllerId = to.playerId;
+    if (m.tap) m.card.tapped = true;   // b174A
     to.deck.battlefield.push(m.card);
   }
   for (const p of game.players || []) {

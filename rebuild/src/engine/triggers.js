@@ -404,6 +404,8 @@ function generalMatch(game, row, t, event) {
   return undefined;
 }
 function triggerMatches(game, row, ability, event) {
+  // b174A: Cathedral Membrane "When this creature dies during combat": only while a combat phase is going on.
+  if (event?.type === 'dies' && /\bdies during combat\b/i.test(String(ability?.trigger || '')) && game?.flow && !(game.combatState && ['combat', 'begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game.phase))) return false;   // (the audit's probe game has no flow)
   // b127B: "Whenever this creature attacks and isn't blocked, …" fires once the blockers are declared (an 'unblocked' event from flow.js), never as attackers are declared.
   if (/\battacks and isn'?t blocked\b/i.test(String(ability?.trigger || ''))) {
     if (!event || event.type !== 'unblocked') return false;
