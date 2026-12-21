@@ -2030,6 +2030,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     }
     if (effect.kind === 'move-zone') {
       const targetId = resolveBoundId(effect, bindings);
+      if ((targetId === null || targetId === undefined) && effect.bind && bindings[effect.bind] === null) continue;   // batch 50 review: an optional ("up to one") target left unchosen
       const hit = locateCardInGame(game, targetId);
       if (!hit && effect.fromZone) continue;
       if (!hit)
@@ -4296,7 +4297,8 @@ export function compileEffectText(text, opts = {}) {
     // target is optional (requirements.js offers "none" for it), and an unanswered pick does nothing.
     if (COMPILE_DEPTH === 0 && hit.supported && /\bup to one target [^.]*?\bcards? (?:from|in) (?:your|a|an opponent's|target player's) graveyard\b/i.test(String(text))) {
       const g = (hit.requirements || []).filter(r => r.kind === 'graveyard-target');
-      if (g.length === 1 && !g[0].optional && (text.match(/\btarget\b/gi) || []).length === 1 && hit.effects.length === 1 && hit.effects[0].kind === 'return-from-graveyard' && hit.effects[0].bind === g[0].bind)
+      const onG = g.length === 1 ? hit.effects.filter(e => e.bind === g[0].bind) : [];   // batch 50 review: also "exile up to one target card from a graveyard" (Hazel's Brewmaster, Lord Skitter)
+      if (g.length === 1 && !g[0].optional && (text.match(/\btarget\b/gi) || []).length === 1 && onG.length === 1 && (onG[0].kind === 'return-from-graveyard' || (onG[0].kind === 'move-zone' && onG[0].to === 'exile')) && (hit.effects.length === 1 || onG[0].kind === 'move-zone'))
         hit = { ...hit, requirements: hit.requirements.map(r => r === g[0] ? { ...r, optional: true } : r) };
     }
     // batch 47 review: a graveyard target with a real creature type that the frozen creature-type list lacks ("target Villain card",

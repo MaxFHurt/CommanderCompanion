@@ -612,4 +612,16 @@ section('batch 38 review: names after "named" keep their letters');
   check('Melira stays by hand', (mel.unsupported || []).some(u => /poison-counter replacement/.test(u)), JSON.stringify(mel.unsupported));
 }
 
+{
+  // batch 50 review: "Exile up to one target card from a graveyard" could not be declined (Hazel's Brewmaster, Lord Skitter, Heritage Reclamation)
+  const r = comp('Exile up to one target card from a graveyard and create a Food token.');
+  check('"exile up to one target card from a graveyard": optional', r.supported && r.requirements[0]?.optional === true, JSON.stringify(r.requirements));
+  const t = base(), me = t.P(0);
+  const dead = mk(t, 1, 'graveyard', SC('Dead Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const b = { sourceId: null }; b[r.requirements[0].bind] = null;
+  applyEffects(t.game, me.playerId, r.effects, b);
+  check('declined: nothing exiled, the Food is still made', t.P(1).deck.graveyard.some(c => c.instanceId === dead.instanceId) && me.deck.battlefield.some(c => /Food/.test(definitionFor(t.game, c)?.name || '')));
+  check('a plain "exile target card from a graveyard" stays required', !comp('Exile target card from a graveyard.').requirements[0]?.optional);
+}
+
 done();
