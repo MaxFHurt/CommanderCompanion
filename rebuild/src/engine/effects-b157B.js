@@ -206,6 +206,7 @@ export function applyB157B(game, controllerId, effect, bindings, notes, emit, ru
     for (const id of ids) moveCard(game, id, 'exile', { onEvent: emit });
     bindings.__notDone = false;
     notes.push(`${me.displayName} collects evidence (exiles ${ids.length} card${ids.length === 1 ? '' : 's'} from their graveyard).`);
+    emit({ type: 'collect-evidence', playerId: controllerId, controllerId, sourceId: bindings.sourceId || null });   // b177B: "Whenever you collect evidence" (Evidence Examiner, Surveillance Monitor)
     return true;
   }
   if (k === 'b157B-energy-token') {
