@@ -22,6 +22,7 @@ import { FACE_DOWN_ID, faceDownDefinition } from '../engine/face-down.js';
 import { altPaySpecs, altPayAvailable } from './alt-costs.js';
 import { costLessIfB117C, castRestrictionB117C } from '../engine/effects-b117C.js';   // b117C
 import { costLessB123C, costMoreB123C } from '../engine/effects-b123C.js';   // b123C
+import { costLessB171B } from '../engine/effects-b171B.js';   // b171B
 import { undauntedGrantsB159B } from '../engine/effects-b159B.js';   // b159B
 import { affinityGrantB160A } from '../engine/effects-b160A.js';   // b160A
 
@@ -127,6 +128,7 @@ export function costChanges(game, player, def, card) {
   { const n = costLessB147C(game, player, def); if (n) { delta -= n; notes.push(`${n} less (differently named lands)`); } }   // b147C: Cloak and Phaser
   { const n = costLessIfB117C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b117C: "This spell costs {2} less to cast if there are four or more card types among cards in your graveyard" (Delirium)
   { const n = costLessB123C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b123C: Raid / Morbid "This spell costs {N} less to cast if you attacked this turn / a creature died this turn"
+  { const n = costLessB171B(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b171B: Corrupted — costs {2} less if an opponent has three or more poison counters (Distorted Curiosity)
   { const n = costMoreB123C(game, player, def); if (n) { delta += n; notes.push(`${n} more (chosen name)`); } }   // b123C: Curse of Silence
   { const n = nextLessB135C(player, def); if (n) { delta -= n; notes.push(`${n} less (next spell this turn)`); } }   // b135C: "The next instant or sorcery spell you cast this turn costs {N} less" (Kaza)
   { const n = lessAllB142A(player, def); if (n) { delta -= n; notes.push(`${n} less (this turn)`); } }   // b142A: "Instant and sorcery spells you cast this turn cost {1} less to cast" (Spellbinding Soprano)

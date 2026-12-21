@@ -10,6 +10,7 @@ import { staticAutoB119C } from './effects-b119C.js';
 import { findAnyCard, refersToSelf } from './trigger-subject.js';
 import { staticAutoB117C } from './effects-b117C.js';   // b117C
 import { staticAutoB123C } from './effects-b123C.js';   // b123C
+import { staticAutoB171B } from './effects-b171B.js';   // b171B
 import { staticAutoB125C } from './effects-b125C.js';   // b125C
 import { staticAutoB126C } from './effects-b126C.js';   // b126C
 
@@ -198,6 +199,7 @@ export function staticAutoB116C(line) {
   if (staticAutoB126C(t)) return true;   // b126C: Prowl / Freerunning / Impending (casting.js)
   if (staticAutoB125C(t)) return true;   // b125C: "Battle Squadron's power and toughness are each equal to the number of creatures you control" (combat.js)
   if (staticAutoB123C(t)) return true;   // b123C: Raid / Morbid / Undergrowth cost lines (casting.js)
+  if (staticAutoB171B(t)) return true;   // b171B: Corrupted cost line (casting.js)
   if (staticAutoB119C(t)) return true;   // b119C: Aura "Threshold — Enchanted creature gets an additional …"
   if (staticAutoB141A(t)) return true;   // b141A: "Sculptures you control can't attack or block" (rules.js)
   if (staticAutoB152B(t)) return true;   // b152B: "All Nightmares get +1/+1" (combat.js allAnthemB152B)
