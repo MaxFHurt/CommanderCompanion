@@ -10,9 +10,11 @@
 //  - Arni Brokenbrow: "You may have SELF's base power become 1 plus the greatest power among other creatures you control until end of turn."
 //  - Tempt with Glory: "Tempting offer — Put a +1/+1 counter on each creature you control. Each opponent may … on each creature they control. For each opponent who does, …" (b156C's each-opponent yes/no question)
 //  - Rakdos the Defiler: "sacrifice half the non-Demon permanents you control, rounded up" / "that player sacrifices half the non-Demon permanents they control of their choice, rounded up"
+//  - Weird Harvest: "Each player may search their library for up to X creature cards, reveal those cards, put them into their hand, then shuffle." (each player is asked on their own device)
 //  - Dimir Strandcatcher: "Surveil X, where X is the number of opponents being attacked." and "If three or more cards were put into your graveyard from anywhere other than the battlefield this turn, draw a card."
 import { definitionFor, locateCardInGame, moveCard, resolveAmount, cardMatchesFilter, applyEffects } from './effects.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
+import { manySearchFits, manySearchMax } from './effects-b110.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
@@ -100,6 +102,14 @@ export function wholeB159B(text, compileFn, sourceName = 'This card') {
     return done([{ kind: 'counter-each', scope: 'you', filter: 'creature', counter: '+1/+1', amount: 1 }, { kind: 'b159B-tempt-counters', bind: 'temptB159B' }],
       [{ kind: 'b156C-each-opponent-yes-no', bind: 'temptB159B', label: 'Put a +1/+1 counter on each creature you control? (The caster then gets another one on each of theirs.)' }]);
 
+  // --- Weird Harvest: the single-player search reading gives the filter (spec) and the X question; every player searches their own library
+  if ((m = s.match(/^each player may search their library for up to x ([a-z]+) cards, reveal those cards, put them into their hand, then shuffle\.?$/i))) {
+    const r = compileFn(`Search your library for up to X ${m[1]} cards, reveal those cards, put them into your hand, then shuffle.`, { sourceName });
+    const e = r?.effects?.[0], q = (r?.requirements || []).find(x => x.kind === 'b110-search-many');
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'b110-search-many' || !q || q.spec?.dest !== 'hand' || q.spec?.oppChooses || q.spec?.basic || q.spec?.notNamed || q.spec?.distinct || q.spec?.tapped) return null;
+    return done([{ kind: 'b159B-each-search', bind: 'eachSearchB159B', spec: q.spec }], r.requirements.map(x => x === q ? { kind: 'b159B-each-search', bind: 'eachSearchB159B', spec: q.spec } : x));
+  }
+
   // --- Rakdos the Defiler: half the non-<Type> permanents, rounded up (the player picks which)
   if ((m = s.match(/^(?:sacrifice half the non-([a-z]+) permanents you control|(that player) sacrifices half the non-([a-z]+) permanents they control of their choice), rounded up\.?$/i))) {
     const word = m[1] || m[3], type = word[0].toUpperCase() + word.slice(1).toLowerCase();
@@ -151,6 +161,27 @@ export function grantFitsB159B(perm, typeLine) {
 export function undauntedGrantsB159B(player, def, opponents) {
   const n = (player?.temporaryPermissions || []).filter(x => x?.kind === 'next-spell-keyword' && x.keyword === 'undaunted' && grantFitsB159B(x, def?.typeLine)).length;
   return n ? opponents : 0;
+}
+
+// ---- questions asked before resolving (effects-catalog.js passes unknown requirement kinds here) ----
+export function gatherB159B(game, ctx, req, bindings, ask, key, title, base, util) {
+  if (req.kind !== 'b159B-each-search') return false;
+  const me = ctx?.player, order = game.players || [], at = Math.max(0, order.findIndex(p => p.playerId === me?.playerId));
+  const out = {};
+  for (let i = 0; i < order.length; i++) {
+    const q = order[(at + i) % order.length];
+    if (!q || q.eliminated) continue;
+    const lib = q.deck?.remainingLibrary || [];
+    const rows = lib.filter(c => manySearchFits(req.spec, util.defOf(game, c)));
+    const cap = Math.min(manySearchMax(game, q.playerId, req.spec, bindings), rows.length);
+    if (lib.length && ask(`${key}:${q.playerId}:may`, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'confirm', title: `${ctx.sourceName} — ${q.displayName}`, prompt: `${ctx.sourceName}: search your library?`, yesLabel: 'Search', noLabel: 'Don\u2019t' }))) {
+      const ids = cap > 0 ? [].concat(ask(`${key}:${q.playerId}`, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'choose-many', private: true, title: `${ctx.sourceName} — search your library`,
+        prompt: `Choose up to ${cap} ${req.spec.label}${cap === 1 ? '' : 's'} (you may choose fewer or none).`, options: rows.map(c => util.cardOption(game, c, q, util.defOf(game, c)?.typeLine || '')), min: 0, max: cap, searchable: true }))) : [];
+      out[q.playerId] = { searched: true, ids };
+    } else out[q.playerId] = { searched: false, ids: [] };
+  }
+  bindings[req.bind] = out;
+  return true;
 }
 
 // ---- effects ----
@@ -244,6 +275,24 @@ export function applyB159B(game, controllerId, effect, bindings, notes, emit, ap
       n++;
     }
     if (!n) notes.push('Nothing is sacrificed.');
+    return true;
+  }
+
+  if (k === 'b159B-each-search') {
+    const answers = bindings[effect.bind] || {};
+    const order = game.players || [], at = Math.max(0, order.findIndex(p => p.playerId === controllerId));
+    for (let i = 0; i < order.length; i++) {
+      const q = order[(at + i) % order.length], a = answers[q?.playerId];
+      if (!q || q.eliminated || !a?.searched) continue;
+      const lib = q.deck.remainingLibrary || [];
+      const ids = (a.ids || []).filter(id => lib.some(c => c.instanceId === id));
+      if (ids.length) {
+        notes.push(`${q.displayName} reveals ${ids.map(id => nameOf(lib.find(c => c.instanceId === id))).join(', ')}.`);
+        for (const id of ids) moveCard(game, id, 'hand', { controllerId: q.playerId, onEvent: emit });
+      } else notes.push(`${q.displayName} finds no cards.`);
+      for (let j = lib.length - 1; j > 0; j--) { const r = Math.floor(Math.random() * (j + 1)); [lib[j], lib[r]] = [lib[r], lib[j]]; }
+      emit({ type: 'library-searched', playerId: q.playerId, controllerId: q.playerId });
+    }
     return true;
   }
 

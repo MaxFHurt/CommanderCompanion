@@ -345,4 +345,45 @@ section('Rakdos the Defiler: half the non-Demon permanents, rounded up, chosen b
   check("your own permanents are untouched by the second trigger", bf(t2, 0).length === 1);
 }
 
+
+section('Weird Harvest: each player may search for up to X creature cards (each on their own turn of asking)');
+{
+  const TXT = 'Each player may search their library for up to X creature cards, reveal those cards, put them into their hand, then shuffle.';
+  const r = comp(TXT, 'Weird Harvest');
+  check('compiles (one X question, one each-player search)', r.supported && r.requirements.some(q => q.kind === 'b159B-each-search') && r.effects[0].kind === 'b159B-each-search', JSON.stringify(r.effects));
+  const t = newGame(['simic', 'simic', 'simic']); t.keepAll(); t.autoPass = false;
+  const WH = mk(t, 0, 'hand', SC('Weird Harvest', 'Sorcery', TXT, { mc: '{X}{G}{G}' }));
+  Object.assign(t.game.cardDefinitions[WH.definitionId], { manaCost: '{X}{G}{G}' });
+  for (let i = 0; i < 6; i++) t.give(0, 'Forest', 'battlefield');
+  const lib = i => t.P(i).deck.remainingLibrary;
+  const add = (i, nm, ty) => mk(t, i, 'library', SC(nm, ty, '', ty.includes('Creature') ? { p: 1, t: 1 } : {}));
+  const mine = [add(0, 'My Bear A', 'Creature — Bear'), add(0, 'My Bear B', 'Creature — Bear'), add(0, 'My Bear C', 'Creature — Bear'), add(0, 'My Rock', 'Artifact')];
+  const p1 = [add(1, 'Opp1 Cat', 'Creature — Cat'), add(1, 'Opp1 Rock', 'Artifact')];
+  const p2 = [add(2, 'Opp2 Dog', 'Creature — Dog')];
+  for (const [i, keep] of [[0, mine], [1, p1], [2, p2]]) { const ids = new Set(keep.map(c => c.instanceId)); t.P(i).deck.remainingLibrary = t.P(i).deck.remainingLibrary.filter(c => ids.has(c.instanceId)); }   // only the cards above stay in the libraries
+  const h = [0, 1, 2].map(i => t.P(i).deck.hand.length);
+  const shuffled = [0, 1, 2].map(() => 0);
+  const asked = [];
+  t.ctl.dispatch({ type: 'play', instanceId: WH.instanceId, x: 2 }, t.as(0));
+  for (let g = 0; g < 40; g++) {
+    const d = t.decision(); if (!d) break;
+    const who = t.game.players.findIndex(p => p.playerId === d.playerId);
+    asked.push(`${who}:${d.kind}`);
+    let v;
+    if (d.kind === 'number') v = 2;
+    else if (d.kind === 'confirm') v = who !== 2;   // the third player declines
+    else if (d.kind === 'choose-many') { const ids = d.options.map(o => o.id); v = ids.slice(0, d.max); if (who === 0) check('the caster is offered only creatures, at most X = 2', ids.length === 3 && d.max === 2 && !ids.includes(mine[3].instanceId), JSON.stringify({ n: ids.length, max: d.max })); }
+    else v = d.options?.[0]?.id;
+    const x = t.ctl.dispatch({ type: 'answer', key: d.key, value: v }, { playerId: d.playerId, isHost: false }); if (!x.ok) throw new Error(x.error + ' @ ' + d.title + ' ' + d.kind);
+  }
+  void shuffled;
+  const inHand = (i, c) => t.P(i).deck.hand.some(x => x.instanceId === c.instanceId);
+  check('the caster found two creatures', inHand(0, mine[0]) && inHand(0, mine[1]) && !inHand(0, mine[2]) && !inHand(0, mine[3]), JSON.stringify(asked));
+  check('the first opponent found their creature (not the artifact)', inHand(1, p1[0]) && !inHand(1, p1[1]));
+  check('the opponent who declined found nothing', !inHand(2, p2[0]) && lib(2).some(c => c.instanceId === p2[0].instanceId));
+  asked.shift();   // the first question is the X of the cast
+  check('questions: you first, then each opponent in turn order', asked[0] === '0:confirm' && asked.indexOf('1:confirm') > asked.indexOf('0:choose-many') && asked.indexOf('2:confirm') > asked.indexOf('1:choose-many'), asked.join(' '));
+  void h;
+}
+
 done();
