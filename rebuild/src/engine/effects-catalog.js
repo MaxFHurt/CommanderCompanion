@@ -21,6 +21,7 @@ import { gatherB157A } from './effects-b157A.js';   // b157A
 import { gatherB158A } from './effects-b158A.js';   // b158A
 import { gatherB160C } from './effects-b160C.js';   // b160C
 import { gatherB161C } from './effects-b161C.js';   // b161C
+import { gatherB162C } from './effects-b162C.js';   // b162C
 import { gatherB159A } from './effects-b159A.js';   // b159A
 import { gatherB157B } from './effects-b157B.js';   // b157B
 import { compileB49Clause, compileB49Sequence, applyB49, gatherB49 } from './effects-b49.js';
@@ -907,6 +908,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB158A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b158A: Amy Pond
   if (gatherB160C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b160C: Wrench Mind
   if (gatherB161C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b161C: top-or-bottom owner choice, any player may
+  if (gatherB162C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b162C: top-or-bottom (your choice), sacrifice choices
   if (gatherB159A(game, ctx, req, bindings, ask, key, title, base)) return true;   // b159A: Corrupted Grafstone
   if (gatherB159B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b159B: Weird Harvest
   if (gatherB157B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b157B: Labyrinth Raptor, Nicol Bolas, Izoni, Pia Nalaar
