@@ -717,6 +717,9 @@ section('batch 38 review: names after "named" keep their letters');
   check('Daring Mechanic ("target Mount or Vehicle") stays by hand', !comp('Put a +1/+1 counter on target Mount or Vehicle.').supported);
   check('Lagorin ("up to two target Mounts and/or Vehicles") stays by hand', !comp('Put a +1/+1 counter on each of up to two target Mounts and/or Vehicles.').supported);
   check('Fate Transfer: "another target creature" cannot be the first target', comp('Move all counters from target creature onto another target creature.').requirements[1]?.excludeBind === 'target0');
+  { const t = base(); const ang = bear(t, 0, 'Angy', 'Creature — Angel'), elf = bear(t, 0, 'Elfo', 'Creature — Elf');
+    const r = comp('Exile target non-Angel creature you control, then return that card to the battlefield under your control.'); const ids = r.supported ? candidatesFor(t.game, r.requirements[0], t.P(0), null).map(o => o.id) : [];
+    check('Restoration Angel: "target non-Angel creature you control" offers my non-Angels', ids.includes(elf.instanceId) && !ids.includes(ang.instanceId), JSON.stringify(ids)); }
   { const r = comp('Draw a card, then you may put a land card from your hand onto the battlefield tapped.'); check('H.E.R.B.I.E.: the land put may be the card just drawn (plusDraw 1)', r.supported && r.requirements.find(q => q.kind === 'hand-card')?.plusDraw === 1); }
   { const r = comp('You may put a land card from your hand onto the battlefield.'); check('a put with no draw before it gets no plusDraw', !r.requirements.find(q => q.kind === 'hand-card')?.plusDraw); }
   check('Maelstrom Pulse is still read', comp('Destroy target nonland permanent and all other permanents with the same name as that permanent.').supported);
