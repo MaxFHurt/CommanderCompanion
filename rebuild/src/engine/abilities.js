@@ -75,7 +75,7 @@ export function modalSpellSpec(definition) {
 function compileModeB134C(mode, name) {
   const whole = compileEffectText(mode, { sourceName: name });
   if (whole.supported) return whole;
-  const m = mode.match(/^[A-Z][A-Za-z']*(?: (?:[A-Z][A-Za-z']*|the|of|a|to|in|and|for)){0,3} — ([A-Z].+)$/);   // b138A: "Lift the Curse —" (You Find a Cursed Idol)
+  const m = mode.match(/^[A-Z][A-Za-z'-]*(?: (?:[A-Z][A-Za-z'-]*|the|of|a|to|in|and|for)){0,3} — ([A-Z].+)$/);   // b170C: a hyphen in a mode name ("Two-Weapon Fighting —", Choose Your Weapon)   // b138A: "Lift the Curse —" (You Find a Cursed Idol)
   if (!m) return whole;
   const inner = compileEffectText(m[1], { sourceName: name });
   return inner.supported ? inner : whole;
