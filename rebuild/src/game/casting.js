@@ -401,7 +401,8 @@ export function extraCosts(def) {
     squad: keywordCost(text, 'Squad'),
     casualty: (strip(text).match(/(?:^|\n)\s*Casualty (\d+|X)\b/i) || [])[1] || null,
     bargain: /(?:^|\n)\s*Bargain\b/i.test(strip(text)),
-    conspire: /(?:^|\n)\s*Conspire\b/i.test(strip(text))
+    conspire: /(?:^|\n)\s*Conspire\b/i.test(strip(text)),
+    teamwork: (strip(text).match(/(?:^|\n)\s*Teamwork (\d+)\b/i) || [])[1] || null   // b176A
   };
 }
 

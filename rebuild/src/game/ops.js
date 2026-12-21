@@ -247,7 +247,7 @@ function giftText(t, gift) {
 }
 const cap = s => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
 // b116A: "Reinforce N" (not X) is a hand ability read from the card text by legal.js / transactions.js, so the spell never resolves it.
-export function castText(text, { kicked = false, overload = false, cleave = false, gift = false, bargained = false, surged = false, awaken = 0, altPaid = '' } = {}) {
+export function castText(text, { kicked = false, overload = false, cleave = false, gift = false, bargained = false, teamwork = false, surged = false, awaken = 0, altPaid = '' } = {}) {
   let t = foldDieTablesB118C(String(text || '')).split('\n').filter(line => !/^\s*\([^()]*\)\s*$/.test(line) /* b129A: a line of pure reminder text ("({C} represents colorless mana.)" before "Choose one —") */ && !/^\s*(?:Awaken \d|Gift an? |Splice onto |Dredge \d|Surge|Transmute|Ascend\s*(?:\(|$)|Entwine|Escalate|Replicate|Casualty|Conspire|Bargain|Offspring|Squad|Spree|Kicker|Multikicker|Buyback|Flashback|Escape|Evoke|Dash|Blitz|Overload|Cleave|Foretell|Morph|Megamorph|Disguise|Convoke|Improvise|Emerge|Spectacle|Delve|Affinity for \w+|Undaunted|Cascade|Storm|Gravestorm|Prowess|Undying|Persist|Cycling|(?:Basic )?[A-Za-z]+cycling|Retrace|Harmonize|Jump-start|Mayhem(?=\s*\{)|Split second|Rebound|Madness|Miracle|Suspend|Plot|Fuse|Reinforce \d|Prowl(?=\s*\{)|Freerunning(?=\s*\{)|Impending \d)\b/i.test(line)).join('\n');   // b126C: Prowl / Freerunning / Impending lines
   t = t.replace(/Corrupted — (?=This spell costs \{\d+\} less to cast if an opponent has three or more poison counters\.)/g, '');   // b171B: the ability word goes with its cost line (Distorted Curiosity)
   t = t.replace(/This spell costs \{\d+\} (?:less|more) to cast[^.]*\.\s*/gi, '');
@@ -284,6 +284,16 @@ export function castText(text, { kicked = false, overload = false, cleave = fals
   for (const kw of ['prowl', 'freerunning']) if (new RegExp(`${kw} cost was paid`, 'i').test(t)) t = giftText(t.replace(new RegExp(`If this spell'?s ${kw} cost was paid, `, 'gi'), 'If the gift was promised, '), altPaid === kw);
   // Bargain: "If this spell was bargained, …" works like the gift sentences.
   if (/\bwas bargained\b/i.test(t)) t = giftText(t.replace(/If this spell was bargained, /gi, 'If the gift was promised, ').replace(/If this spell wasn'?t bargained, /gi, "If the gift wasn't promised, "), bargained);
+  // b176A: Teamwork N: the keyword line is only the extra cost (ops.js asks it); "If this spell was cast using teamwork, X." works like the gift sentences.
+  if (/(?:^|\n)\s*Teamwork \d/i.test(t)) {
+    const tw = teamwork || (gift && /(?:^|\n)\s*Teamwork \d/i.test(String(text || '')));   // the audit's gift:true pass also reads the teamwork wording
+    t = t.replace(/(^|\n)[ \t]*Teamwork \d+[^\n]*/gi, '$1').replace(/^\s+/, '');
+    t = t.replace(/\bChoose one\.\s*If this spell was cast using teamwork, choose both instead\./i, tw ? 'Choose two \u2014' : 'Choose one \u2014');
+    // "X deals 2 damage to target …. If this spell was cast using teamwork, it deals 4 damage to that creature instead." (Helicarrier Strike): only the amount changes
+    t = t.replace(/\b(deals) (\d+) damage to ([^.]+?)\.\s*If this spell was cast using teamwork, it deals (\d+) damage to that (?:creature|permanent|player) instead\./gi, (all, v, a, rest, b) => `${v} ${tw ? b : a} damage to ${rest}.`);
+    t = t.replace(/(^|\.\s+)Also ([^.]*? if this spell was cast using teamwork\.)/gi, (all, lead, rest) => `${lead}${cap(rest)}`);   // Beast Mode: "Also put a +1/+1 counter on that creature if …"
+    if (/cast using teamwork/i.test(t)) t = giftText(t.replace(/If this spell was cast using teamwork, /gi, 'If the gift was promised, ').replace(/ if this spell was cast using teamwork\./gi, ' if the gift was promised.'), tw);
+  }
   // Awaken: cast for its awaken cost, it also animates a land you control
   if (awaken) t = `${t.trim()}\nPut ${awaken} +1/+1 counters on target land you control. It becomes a 0/0 Elemental creature with haste. It's still a land.`;
   return t.trim();
@@ -438,6 +448,18 @@ function runPlay(game, op, ask) {
       if (Array.isArray(picked) && picked.length === 2) conspireIds = picked;
     }
   }
+  // b176A: Teamwork N (optional additional cost): tap any number of untapped creatures you control with total power N or more.
+  let teamworkIds = null;
+  if (extras.teamwork && !faceDown) {
+    const need = Number(extras.teamwork);
+    const rows = (player.deck.battlefield || []).filter(c => !c.tapped && /\bCreature\b/.test(defOf(game, c)?.typeLine || ''))
+      .map(c => ({ id: c.instanceId, label: `${defOf(game, c)?.name || 'Creature'} (power ${effectivePower(c, defOf(game, c), game)})`, sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId, power: effectivePower(c, defOf(game, c), game) }));
+    if (rows.reduce((n, r) => n + Math.max(0, r.power), 0) >= need) {
+      const picked = [].concat(ask('teamwork', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-many', source: def.name, title: `${def.name} — teamwork ${need}`, prompt: `You may tap any number of untapped creatures you control with total power ${need} or more as an additional cost. Choose them, or none.`, options: rows, min: 0, max: rows.length })) || []);
+      const chosen = rows.filter(r => picked.includes(r.id));
+      if (chosen.length && chosen.reduce((n, r) => n + Math.max(0, r.power), 0) >= need) teamworkIds = chosen.map(r => r.id);
+    }
+  }
   // Gift: the caster may promise an opponent a gift as they cast it; the opponent gets it before the spell's other effects.
   const gift = faceDown ? null : giftSpec(def);
   let giftTo = null;
@@ -520,7 +542,7 @@ function runPlay(game, op, ask) {
   }
 
   // The card as cast: face down it is a vanilla 2/2; kicker and overload change what it does.
-  const castDef = faceDown ? faceDownDefinition(faceDown) : { ...def, oracleText: castText(def.oracleText, { kicked: kickCount > 0, overload: mode.id === 'overload', cleave: mode.id === 'cleave', gift: !!giftTo, bargained: !!bargainId, surged: mode.id === 'surge', altPaid: mode.id, awaken: mode.id === 'awaken' ? Number(mode.awaken || 0) : 0 }) };
+  const castDef = faceDown ? faceDownDefinition(faceDown) : { ...def, oracleText: castText(def.oracleText, { kicked: kickCount > 0, overload: mode.id === 'overload', cleave: mode.id === 'cleave', gift: !!giftTo, bargained: !!bargainId, teamwork: !!teamworkIds, surged: mode.id === 'surge', altPaid: mode.id, awaken: mode.id === 'awaken' ? Number(mode.awaken || 0) : 0 }) };
   const permanent = !isInstantOrSorcery(castDef);
   const asEnters = permanent && !faceDown ? askAsEnters(game, player, def, ask, def.name) : null;
   const tag = [kickCount > 1 ? `kicked ×${kickCount}` : kickCount ? 'kicked' : '', giftTo ? `gift promised to ${playerById(game, giftTo)?.displayName || 'an opponent'}` : '', mode.id !== 'normal' && !faceDown ? mode.label.toLowerCase() : ''].filter(Boolean).join(', ');
@@ -758,7 +780,7 @@ function runPlay(game, op, ask) {
     manaCapacityColor: fixed.length === 1 ? fixed[0] : null,
     castMode: free ? 'free' : mode.id, kicked: kickCount > 0, kickCount, faceDown, turnUpCost: mode.turnUpCost || null, megamorph: !!mode.megamorph,
     exileFromGraveyard, discardForCost: discardForCost || addDiscard, sacrificeForCost, lifeForCost, exileFromHandForCost, altPayOps, exileOnLeave: !!mode.exileAfter || !!card.playPermission?.exileInstead /* b151A: "If that spell would be put into a graveyard, exile it instead" (Dire Fleet Daredevil) */, adventure,
-    offspring, squadCount, bargained: !!bargainId, disturbed: mode.id === 'disturb',
+    offspring, squadCount, bargained: !!bargainId, teamwork: !!teamworkIds, disturbed: mode.id === 'disturb',
     bestowed: mode.id === 'bestow',
     prototype: mode.prototype ? { ...mode.prototype, manaValue: Object.entries(parseManaCost(mode.prototype.cost)).reduce((n, [k, v]) => n + (k === 'generic' ? Number(v) : ['W', 'U', 'B', 'R', 'G', 'C'].includes(k) ? Number(v) : 0), 0), colors: [...new Set((mode.prototype.cost.match(/\{([WUBRG])\}/g) || []).map(x => x[1]))] } : null,
     label: `${player.displayName} casts ${shown}${where}${tag ? ` (${tag})` : ''}${free ? ' without paying its mana cost' : ''}${bindings.X !== undefined ? ` with X = ${bindings.X}` : ''}.`
@@ -787,6 +809,7 @@ function runPlay(game, op, ask) {
   // Cast triggers of the spell itself (cascade, storm).
   if (!faceDown) for (const t of castTriggers(game, player, card, def)) queueSpecialTrigger(game, player, card, def, t, stackId);
   // Replicate and casualty: "When you cast this spell, copy it (for each time you paid its replicate cost)."
+  if (teamworkIds) for (const id of teamworkIds) { const c = player.deck.battlefield.find(x => x.instanceId === id); if (c) c.tapped = true; }   // b176A
   if (conspireIds) for (const id of conspireIds) { const c = player.deck.battlefield.find(x => x.instanceId === id); if (c) c.tapped = true; }
   if (harmonizeTap) { const c = player.deck.battlefield.find(x => x.instanceId === harmonizeTap); if (c) c.tapped = true; }
   const copies = Number(replicateCount || 0) + (casualtyId ? 1 : 0) + (conspireIds ? 1 : 0);
