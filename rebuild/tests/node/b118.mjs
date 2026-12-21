@@ -163,7 +163,7 @@ section('batch 9 review');
 }
 
 section('batch 10 review');
-check('Vex: the spell controller\'s "may draw" stays by hand', !comp("Counter target spell. That spell's controller may draw a card.").supported);
+check('Vex: the spell controller\'s "may draw" is read (batch 53 A asks that player)', comp("Counter target spell. That spell's controller may draw a card.", { sourceName: 'Vex' }).supported);
 check('Arcane Denial still reads (its controller is asked at the upkeep)', comp("Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's upkeep.").supported);
 check('Fecundity: "that creature\'s controller may draw" asks that player', comp("that creature's controller may draw a card.").requirements.some(q => q.kind === 'b49-they-may'));
 check('a made-up creature type is not read as a type ("Goblinoid")', !comp('Destroy all Goblinoid creatures.').supported && comp('Destroy all Goblin creatures.').supported);
