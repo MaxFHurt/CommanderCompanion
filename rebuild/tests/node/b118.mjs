@@ -639,4 +639,15 @@ section('batch 38 review: names after "named" keep their letters');
   check('Nissa\'s Defeat ("target Forest, green enchantment, …") stays by hand', !comp('Destroy target Forest, green enchantment, or green planeswalker.').supported);
 }
 
+{
+  // batch 53 review: "target card from an opponent's graveyard" (Lord Skitter) offered cards from your own graveyard too
+  const t = base(), me = t.P(0);
+  const mine = mk(t, 0, 'graveyard', SC('My Dead', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const theirs = mk(t, 1, 'graveyard', SC('Their Dead', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const ids = candidatesFor(t.game, { kind: 'graveyard-target', scope: "target card from an opponent's graveyard" }, me).map(o => o.id);
+  check('"from an opponent\'s graveyard" offers only opponents\' cards', ids.includes(theirs.instanceId) && !ids.includes(mine.instanceId), JSON.stringify(ids));
+  const all = candidatesFor(t.game, { kind: 'graveyard-target', scope: 'target card from a graveyard' }, me).map(o => o.id);
+  check('"from a graveyard" still offers both', all.includes(theirs.instanceId) && all.includes(mine.instanceId));
+}
+
 done();

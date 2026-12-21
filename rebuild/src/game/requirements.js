@@ -259,7 +259,7 @@ export function candidatesFor(game, req, player, source = null) {
     return out;
   }
   if (req.kind === 'graveyard-target') {
-    const owners = /your/.test(scope) ? [player] : game.players;
+    const owners = /your/.test(scope) ? [player] : /\b(?:an opponent's|target opponent's) graveyard\b/.test(scope) ? opponentsOf(game, player.playerId) : game.players;   // batch 53 review: "from an opponent's graveyard" (Lord Skitter) offered your own graveyard too
     for (const q of owners) for (const c of q.deck.graveyard || []) {
       const def = defOf(game, c), t = String(def?.typeLine || '');
       if (!typesFit(t, scope.replace(/\bin (?:your|a|target player'?s) graveyard\b/, '').replace(/\s*\bwith (?:mana value|power|toughness) (?:less|greater) than.*$/, '')) || !manaValueFits(def, scope)) continue;
