@@ -770,6 +770,12 @@ export function collectTriggers(game, event) {
       // b151B: "Whenever one or more creatures you control deal combat damage to a player": the game sends one event per creature, but the
       // creatures hitting the same player in one damage step make ONE trigger (a later event joins the trigger still waiting). Only where the
       // effect does not name the creatures or the damage (Professional Face-Breaker, Tadeas, Orochi Soul-Reaver); Kaito-style "one of them" keeps firing per creature.
+      // b170A: Anowon "Whenever one or more Rogues you control deal combat damage to a player, that player mills a card for each 1 damage dealt to them":
+      // the Rogues hitting the same player in one damage step make ONE trigger and the damage adds up (the event amount is the damage).
+      if (event.type === 'combat-damage-player' && /^(?:When|Whenever) one or more [A-Za-z]+s you control deal combat damage to a player\b/i.test(String(ability.trigger || ability.text || '').split(',')[0]) && /for each 1 damage dealt to them/i.test(String(ability.effect || ''))) {
+        const w = (game.pendingTriggers || []).find(r => r.sourceId === row.card.instanceId && r.abilityId === ability.id && r.event?.type === event.type && !r.onStack && r.event?.playerId === event.playerId);
+        if (w) { w.event.amount = Number(w.event.amount || 0) + Number(event.amount || 0); continue; }
+      }
       if (event.type === 'combat-damage-player' && /^(?:When|Whenever) one or more creatures you control deal combat damage to (?:a player|an opponent)\b/i.test(String(ability.trigger || ability.text || '').split(',')[0])
         && (!/\b(?:that (?:much|many)|one of them|those creatures|them|their|it|its)\b/i.test(String(ability.effect || '')) || batchOkB165B(ability.effect))
         && !/"(?:bind|[a-zA-Z]+Bind)":"(?:eventCard|thatCard|eventLast|eventLinked)"|"eventCard"|eventAmount/.test(JSON.stringify((ability.compiled || compileEffectText(ability.effect, { sourceName: row.definition?.name || 'Triggered ability' })).effects || []))
