@@ -9,9 +9,13 @@
 //  - Search for Survivors: "…An opponent chooses a card at random in your graveyard. If it's a creature card, put it onto the battlefield. Otherwise, exile it."
 //  - Shoving Match / Brawl: "Until end of turn, all creatures gain "{T}: Tap target creature.""
 //  - Graceful Antelope: "you may have target land become a Plains until this creature leaves the battlefield."   (temp effect tagged whileSource; combat.js prunes it)
+//  - Suppress: "Target player exiles all cards from their hand face down. At the beginning of the end step of that player's next turn, that player returns those cards to their hand."
+//  - Dream Fighter: "… this creature and that creature phase out."
+//  - Skittish Valesk: "flip a coin. If you lose the flip, turn this creature face down."   (a morph card turned face down can be turned up for its morph cost)
 //  - Anthousa, Setessan Hero: "Up to three target lands you control each become 2/2 Warrior creatures until end of turn. They're still lands."
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { resyncManaSource } from './transactions.js';
+import { FACE_DOWN_ID, faceDownDefinition } from './face-down.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
@@ -111,6 +115,17 @@ export function wholeB164C(text, compileFn, sourceName = 'This card') {
     return done([{ kind: 'condition', test: 'chosen', bind: 'b164Land', skip: 1 }, { kind: 'b164C-land-while', bind: 'target0', landType: m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() }],
       [{ kind: 'target', bind: 'target0', scope: 'target land', label: 'Target land' }, { kind: 'yes-no', bind: 'b164Land', label: `Have that land become ${/^[AEIOU]/i.test(m[1]) ? 'an' : 'a'} ${m[1]} until this creature leaves the battlefield?` }]);
 
+  // --- Suppress: the whole hand goes to exile; at the end step of THAT player's next turn the cards that are still exiled come back to their hand
+  if (/^target player exiles all cards from their hand face down\. at the beginning of the end step of that player's next turn, that player returns those cards to their hand\.?$/i.test(s))
+    return done([{ kind: 'b164C-suppress', playerBind: 'player0' }], [{ kind: 'player', bind: 'player0', scope: 'player', label: 'target player' }]);
+
+  // --- Dream Fighter: "that creature" is the other creature of the block (the trigger's thatCard)
+  if (/^this creature and that creature phase out\.?$/i.test(s)) return done([{ kind: 'b164C-phase-pair' }]);
+
+  // --- Skittish Valesk
+  if (/^flip a coin\. if you lose the flip, turn this creature face down\.?$/i.test(s))
+    return done([{ kind: 'flip-coin' }, { kind: 'condition', test: 'coin', won: false, skip: 1 }, { kind: 'b164C-face-down-self' }]);
+
   // --- Anthousa: up to three target lands you control each become 2/2 Warrior creatures until end of turn (they're still lands)
   if ((m = s.match(/^up to (one|two|three|four) target lands you control each become (\d+)\/(\d+) ([A-Z][a-z]+) creatures until end of turn\. they're still lands\.?$/i))) {
     const a = compileFn(`Target land you control becomes a ${m[2]}/${m[3]} ${m[4]} creature until end of turn. It's still a land.`, { sourceName });
@@ -146,6 +161,53 @@ export function applyB164C(game, controllerId, effect, bindings, notes, run, emi
     const creature = /\bCreature\b/.test(String(definitionFor(game, pick)?.typeLine || '').split('\u2014')[0]);
     moveCard(game, pick.instanceId, creature ? 'battlefield' : 'exile', { controllerId, onEvent: emitFx });
     notes.push(`${nameOf(pick)} is chosen at random: ${creature ? 'it is put onto the battlefield' : 'it is exiled'}.`);
+    return true;
+  }
+
+  if (k === 'b164C-suppress') {
+    const p = (game.players || []).find(x => x.playerId === bindings[effect.playerBind] && !x.eliminated);
+    if (!p) { notes.push('No player was chosen.'); return true; }
+    const ids = (p.deck.hand || []).map(c => c.instanceId);
+    for (const id of ids) moveCard(game, id, 'exile', { onEvent: emitFx });
+    if (ids.length) {
+      const src = locateCardInGame(game, bindings.sourceId);
+      game.delayedTriggers = [...(game.delayedTriggers || []), { id: `delayed:${Date.now()}:${Math.random()}`, controllerId, ownerId: p.playerId, when: { event: 'end-step', whose: 'owner', afterTurn: turnOf(game) }, effects: [{ kind: 'b164C-return-exiled', ids, playerId: p.playerId }], requirements: [], sourceId: bindings.sourceId || null, sourceDefinitionId: src?.card?.definitionId || null, sourceName: src ? nameOf(src.card) : 'Suppress' }];
+    }
+    notes.push(`${p.displayName} exiles ${ids.length} card${ids.length === 1 ? '' : 's'} from their hand face down; they return at the end step of their next turn.`);
+    return true;
+  }
+
+  if (k === 'b164C-return-exiled') {
+    const p = (game.players || []).find(x => x.playerId === effect.playerId);
+    let n = 0;
+    for (const id of effect.ids || []) {
+      const hit = locateCardInGame(game, id);
+      if (!hit || hit.zone !== 'exile') continue;   // only the cards still exiled
+      moveCard(game, id, 'hand', { controllerId: p?.playerId || controllerId, onEvent: emitFx });
+      n++;
+    }
+    notes.push(`${p?.displayName || 'The player'} returns ${n} card${n === 1 ? '' : 's'} to their hand.`);
+    return true;
+  }
+
+  if (k === 'b164C-phase-pair') {
+    bindings.__b164Pair = [bindings.sourceId, bindings.thatCard].filter(Boolean);
+    if (bindings.__b164Pair.length < 2) { notes.push('There is no other creature, so only this creature phases out.'); }
+    run([{ kind: 'phase-out', bind: '__b164Pair' }]);
+    return true;
+  }
+
+  if (k === 'b164C-face-down-self') {
+    const hit = locateCardInGame(game, bindings.sourceId);
+    if (!hit || hit.zone !== 'battlefield') { notes.push('It is no longer on the battlefield.'); return true; }
+    const c = hit.card;
+    if (c.realDefinitionId) { notes.push(`${nameOf(c)} is already face down.`); return true; }
+    const mm = String(definitionFor(game, c)?.oracleText || '').replace(/\s*\([^()]*\)/g, '').match(/(?:^|\n)\s*(Megamorph|Morph|Disguise) ((?:\{[^}]+\})+)/i);
+    game.cardDefinitions[FACE_DOWN_ID] = game.cardDefinitions[FACE_DOWN_ID] || faceDownDefinition();
+    const was = nameOf(c);
+    c.realDefinitionId = c.definitionId; c.definitionId = FACE_DOWN_ID; c.faceDownKind = mm && /disguise/i.test(mm[1]) ? 'disguise' : 'morph';
+    c.castFlags = { turnUpCost: mm ? mm[2] : null, megamorph: !!mm && /megamorph/i.test(mm[1]) };
+    notes.push(`${was} is turned face down.`);
     return true;
   }
 

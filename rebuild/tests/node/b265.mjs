@@ -30,7 +30,7 @@ const apply = (t, r, bindings = {}, who = 0) => applyEffects(t.game, t.P(who).pl
 const bf = (t, i = 0) => t.P(i).deck.battlefield, gy = (t, i = 0) => t.P(i).deck.graveyard, hand = (t, i = 0) => t.P(i).deck.hand, lib = (t, i = 0) => t.P(i).deck.remainingLibrary, exile = (t, i = 0) => t.P(i).deck.exile;
 const CRE = (name, p = 2, tt = 2, x = {}) => SC(name, 'Creature — Bear', '', { p, t: tt, ...x });
 const pt = (t, c) => { const d = definitionFor(t.game, c); return [effectivePower(c, d, t.game), effectiveToughness(c, d, t.game)]; };
-const auto = (name, type, text, x = {}) => { const d = scryfallToDefinition(SC(name, type, text, x)); const r = analyzeDefinitionSupport(/Instant|Sorcery/i.test(type) ? { ...d, oracleText: castText(d.oracleText) } : d); const spell = /Instant|Sorcery/i.test(type); return !r.unsupported.filter(u => !(spell && u.startsWith('Static: ')) && !/^Static: (?:Enchant |Plainswalk)/.test(u)).length; };
+const auto = (name, type, text, x = {}) => { const d = scryfallToDefinition(SC(name, type, text, x)); const r = analyzeDefinitionSupport(/Instant|Sorcery/i.test(type) ? { ...d, oracleText: castText(d.oracleText) } : d); const spell = /Instant|Sorcery/i.test(type); return !r.unsupported.filter(u => !(spell && u.startsWith('Static: ')) && !/^Static: (?:Enchant |Plainswalk|Morph )/.test(u)).length; };
 const pendingFor = (t, src) => { const rows = (t.game.pendingTriggers || []).filter(r => r.sourceId === src.instanceId); t.game.pendingTriggers = []; return rows; };
 const play = (t, src, event) => { queueTriggers(t.game, event); return pendingFor(t, src).map(row => ({ row, b: { ...triggerBindings(t.game, row), sourceId: src.instanceId }, r: comp(row.effectText || row.abilityText, row.sourceName || 'Test Card') })); };
 const gather = (t, r, b, answer, who = 0, source = null) => { const seen = []; gatherRequirements(t.game, { player: t.P(who), sourceName: 'Test Card', cancellable: false, source }, r.requirements, b, (k, f) => { const d = f(); seen.push(d); return answer(d, seen.length - 1); }); return seen; };
@@ -253,6 +253,62 @@ section('Graceful Antelope: you may have target land become a Plains until this 
       check('when the Antelope leaves it is a Forest again', /Forest/.test(tl(forest)) && !/Plains/.test(tl(forest)) && !forest.landTypeChanged, tl(forest));
     }
   }
+}
+
+section("Suppress: exile your target's hand; they get those cards back at the end step of THEIR next turn");
+{
+  const txt = "Target player exiles all cards from their hand face down. At the beginning of the end step of that player's next turn, that player returns those cards to their hand.";
+  check('the card is fully automatic', auto('Suppress', 'Sorcery', txt));
+  const r = comp(txt, 'Suppress');
+  const t = base(3); const sp = mk(t, 0, 'battlefield', SC('Suppress', 'Sorcery', txt));
+  t.game.turnNumber = 5; t.game.activePlayerId = t.P(0).playerId;
+  const h = [mk(t, 1, 'hand', CRE('A')), mk(t, 1, 'hand', CRE('B')), mk(t, 1, 'hand', CRE('C'))], mine = mk(t, 0, 'hand', CRE('Mine'));
+  apply(t, r, { sourceId: sp.instanceId, player0: t.P(1).playerId });
+  check('their whole hand is exiled; mine is untouched', hand(t, 1).length === 0 && h.every(c => exile(t, 1).includes(c)) && hand(t).includes(mine));
+  // a card of those is removed from exile by someone else: it must not come back
+  const gone = h[2]; exile(t, 1).splice(exile(t, 1).indexOf(gone), 1); gone.zone = 'graveyard'; gy(t, 1).push(gone);
+  const fire = (turn, who) => { t.game.turnNumber = turn; t.game.activePlayerId = t.P(who).playerId; t.game.pendingTriggers = []; queueTriggers(t.game, { type: 'end-step', playerId: t.P(who).playerId }); const rows = (t.game.pendingTriggers || []).filter(x => /delayed/.test(x.abilityText || '')); t.game.pendingTriggers = []; return rows; };
+  check("my own end step (same turn) does nothing", fire(5, 0).length === 0);
+  check("another player's end step does nothing", fire(6, 2).length === 0);
+  check("an end step of the target's turn that is not later than the cast does nothing", hand(t, 1).length === 0);
+  const rows = fire(7, 1);
+  check("the target's next end step fires it", rows.length === 1, `${rows.length}`);
+  applyEffects(t.game, t.P(0).playerId, rows[0].compiled.effects, { sourceId: sp.instanceId });
+  check('the two cards still exiled return to their hand; the one that left exile does not', hand(t, 1).length === 2 && hand(t, 1).includes(h[0]) && hand(t, 1).includes(h[1]) && !hand(t, 1).includes(gone) && gy(t, 1).includes(gone), `${hand(t, 1).length}`);
+  check('it fires only once', fire(9, 1).length === 0);
+}
+
+section('Dream Fighter: this creature and the creature it blocks / is blocked by phase out');
+{
+  const txt = 'Whenever this creature blocks or becomes blocked by a creature, this creature and that creature phase out.';
+  check('the card is fully automatic', auto('Dream Fighter', 'Creature — Dwarf Warrior', txt, { p: 1, t: 1 }));
+  for (const blocker of [true, false]) {
+    const t = base(3); const df = mk(t, 0, 'battlefield', SC('Dream Fighter', 'Creature — Dwarf Warrior', txt, { p: 1, t: 1 }));
+    const other = mk(t, 1, 'battlefield', CRE('Other')), bystander = mk(t, 1, 'battlefield', CRE('Bystander'));
+    const ev = blocker ? { type: 'blocks', blockerId: df.instanceId, attackerId: other.instanceId, sourceId: df.instanceId, controllerId: t.P(0).playerId } : { type: 'blocks', blockerId: other.instanceId, attackerId: df.instanceId, sourceId: other.instanceId, controllerId: t.P(1).playerId };
+    const plays = play(t, df, ev);
+    check(blocker ? 'blocking fires it' : 'being blocked fires it', plays.length === 1);
+    apply(t, plays[0].r, plays[0].b);
+    check('both phase out; a bystander does not', !bf(t).includes(df) && !bf(t, 1).includes(other) && bf(t, 1).includes(bystander) && (t.P(0).deck.phasedOut || []).includes(df) && (t.P(1).deck.phasedOut || []).includes(other));
+  }
+}
+
+section('Skittish Valesk: flip a coin; if you lose the flip, turn this creature face down (it can be turned up for its morph cost)');
+{
+  const txt = 'At the beginning of your upkeep, flip a coin. If you lose the flip, turn this creature face down.\nMorph {5}{R} (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its morph cost.)';
+  check('the card is fully automatic', auto('Skittish Valesk', 'Creature — Beast', txt, { p: 5, t: 5, cost: '{3}{R}' }));
+  const r = comp('Flip a coin. If you lose the flip, turn this creature face down.', 'Skittish Valesk');
+  const seen = new Set();
+  for (let i = 0; i < 30 && seen.size < 2; i++) {
+    const t = base(); const v = mk(t, 0, 'battlefield', SC('Skittish Valesk', 'Creature — Beast', txt, { p: 5, t: 5 })); const real = v.definitionId;
+    apply(t, r, { sourceId: v.instanceId });
+    const down = v.definitionId !== real;
+    seen.add(down);
+    if (down) {
+      check('face down: it is a 2/2 and remembers its real card and its morph cost', JSON.stringify(pt(t, v)) === '[2,2]' && v.realDefinitionId === real && v.castFlags?.turnUpCost === '{5}{R}' && !!v.faceDownKind, JSON.stringify([pt(t, v), v.realDefinitionId, v.castFlags]));
+    } else check('face up: unchanged', !v.realDefinitionId && JSON.stringify(pt(t, v)) === '[5,5]');
+  }
+  check('both outcomes of the flip happen', seen.size === 2);
 }
 
 done();
