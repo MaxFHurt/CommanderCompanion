@@ -150,6 +150,8 @@ export function staticAbilitySupport(definition) {
     if (/^Mounts and Vehicles you control have haste\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'continuous' }); continue; }   // b170B: combat.js cardHasKeyword (Kolodin)
     if (/^(?:Players|You) have no maximum hand size\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'hand-size' }); continue; }   // b167A: flow.js cleanup reads the line from the battlefield
     if (/^Players can't draw cards(?: or gain life)?\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'prohibition' }); continue; }   // b155C: replacements.js playersCantDraw / lifeGainAmount
+    if (/^(?:Players|Each player) skips? (?:their|its) untap steps?\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'skip-untap' }); continue; }   // b175C: flow.js untapStep (Stasis, Sands of Time)
+    if (/^As long as [^,]+ is equipped, (?:it|this creature) must be blocked if able\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'must-be-blocked' }); continue; }   // b175C: rules.js (Enkira)
     if (/can be your commander|Partner|Friends forever|Choose a Background|Doctor's companion/i.test(line)) {
       rows.push({ text: line, supported: true, family: 'commander-deck-rule' });
       continue;

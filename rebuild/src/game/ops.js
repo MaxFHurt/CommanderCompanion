@@ -44,6 +44,7 @@ import { stripAltPay, altPayChoose } from './alt-costs.js';
 import { oppGraveAtLeastB138A } from '../engine/effects-b138A.js';   // b138A
 import { graveyardColorsB159A } from '../engine/effects-b159A.js';   // b159A
 import { controlsB159B } from '../engine/effects-b159B.js';   // b159B
+import { lifeGainedB116A } from '../engine/effects-b116A.js';   // b175C: Lumaret's Favor
 
 /** Source qualities targeting checks need (protection, hexproof from a color). */
 const sourceOf = def => ({ colors: def?.colors || [], typeLine: def?.typeLine || '', name: def?.name || '' });
@@ -1990,7 +1991,7 @@ function runSpecial(game, top, player, ask) {
     };
   } else if (special === 'storm') {
     const original = (game.stack || []).find(x => x.id === top.spellStackId);
-    const count = top.copyIfB159B && !controlsB159B(game, player, top.copyIfB159B) ? 0 : Number(top.stormCount || 0);   // b159B: "copy it if you control …" is checked as the trigger resolves
+    const count = top.copyIfB159B && !(top.copyIfB159B === 'b175C-gained-life' ? lifeGainedB116A(game, player.playerId) > 0 : controlsB159B(game, player, top.copyIfB159B)) ? 0 : Number(top.stormCount || 0);   // b159B: "copy it if you control …" is checked as the trigger resolves
     const copies = [];
     if (original) {
       for (let i = 0; i < count; i++) {

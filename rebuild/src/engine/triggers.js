@@ -3,6 +3,7 @@ import { batchPutB149C } from './effects-b149C.js';   // b149C
 import { batchIdsB151C, batchDamageB151C } from './effects-b151C.js';   // b151C
 import { blockerFitsB146A } from './effects-b146A.js';   // b146A
 import { dueB128C } from './effects-b128C.js';   // b128C
+import { noteB175C } from './effects-b175C.js';   // b175C
 import { b159cTriggerMatch, noteB159C, WORDING_B159C, PROBE_EVENTS_B159C, PROBE_VARIANTS_B159C } from './effects-b159C.js';   // b159C
 import { rewriteTriggerEffectB137C } from './effects-b137C.js';   // b137C
 import { rewriteTriggerEffectB138C } from './effects-b138C.js';   // b138C
@@ -320,6 +321,13 @@ function generalMatch(game, row, t, event) {
         if (!whoMatches(m[1], event.controllerId, row)) return false;
         const at = (event.attacks || []).filter(a => !m[2] || a.defenderId === row.player.playerId).length || (m[2] ? 0 : (event.attackers || []).length);
         return at >= ({ 'two or more': 2, 'three or more': 3 }[String(m[3] || '').toLowerCase()] || 1);
+      }
+      // b175C: Enkira "Whenever Enkira and at least two Zombies attack": this creature attacks together with at least N OTHER attackers of that type.
+      if ((m = t.match(/^Whenever (.+?) and at least (two|three|four|five|\d+) ([A-Z][a-z]+?)s attack$/)) && refersToSelf(m[1], row.definition)) {
+        const n = /^\d+$/.test(m[2]) ? Number(m[2]) : { two: 2, three: 3, four: 4, five: 5 }[m[2]];
+        const ids = event.attackers || [];
+        if (event.controllerId !== row.player.playerId || !ids.includes(row.card.instanceId)) return false;
+        return ids.filter(id => { if (id === row.card.instanceId) return false; const h = findAnyCard(game, id); return !h || typeMatches(defFor(game, h.card)?.typeLine || '', m[3]); /* an id the game cannot find only exists in the audit's probe events */ }).length >= n;
       }
       return undefined;
     }
@@ -918,6 +926,7 @@ export function queueTriggers(game, event) {
   tallyTurn(game, event);
   noteB120C(game, event);   // b120C: who damaged whom this turn (stamps 'dies' events)
   noteB164C(game, event);   // b164C: players each source dealt damage to this turn (Wicked Akuba)
+  noteB175C(game, event);   // b175C: creatures each source dealt damage to this turn (Touch of Moonglove)
   noteB163C(game, event);   // b163C: players dealt damage this turn, cards put into a graveyard from the battlefield (Antagonism, Fell Shepherd)
   noteB144A(game, event);   // b144A: which permanents dealt damage this turn (Restore the Peace)
   noteB121C(game, event);   // b121C: the owner of a spell cast

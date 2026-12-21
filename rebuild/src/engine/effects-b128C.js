@@ -12,6 +12,7 @@
 import { locateCardInGame } from './effects.js';
 import { fitsB153A } from './effects-b153A.js';   // b153A
 import { fitsB159C } from './effects-b159C.js';   // b159C
+import { fitsB175C } from './effects-b175C.js';   // b175C
 
 export const QUICK_B128C = /^(?:When|Whenever) .+? this turn, /i;
 
@@ -63,6 +64,7 @@ function parseWatch(who, word, before) {
   if (word === 'when' && (m = who.match(/^target creature(?: other than this creature)?\s+dies$/i))) return before.length ? null : { ev: 'dies', bind: 'target0', newTarget: who.replace(/\s+dies$/i, '').toLowerCase() };
   if (word !== 'whenever') return null;
   if ((m = who.match(/^an? (nontoken )?creature( you control)? dies$/i))) return { ev: 'dies', repeat: true, nontoken: !!m[1], mine: !!m[2] };
+  if (/^an? creature dealt damage by that creature dies$/i.test(who)) { const bind = one(); return bind ? { ev: 'b175C-dies-damaged', repeat: true, bind } : null; }   // b175C: Touch of Moonglove
   if (/^another creature dies$/i.test(who)) return { ev: 'dies', repeat: true, exceptSelf: true };   // b141A: Electric Seaweed (not the creature that made the watcher)
   if ((m = who.match(/^that creature attacks (the monarch|one of your opponents)$/i))) { const bind = one(); return bind ? { ev: 'attacks', repeat: true, bind, atWho: /monarch/i.test(m[1]) ? 'monarch' : 'opp' } : null; }   // b158C: Okoye, Maeve (the one creature the spell targeted, attacking that player directly)
   if ((m = who.match(/^an? creature attacks$/i))) return { ev: 'attacks', repeat: true };
@@ -97,6 +99,7 @@ export function compileSeqB128C(clauses, i, parts, sourceName, compileFn) {
 function fits(w, ev, controllerId, game) {
   { const h = fitsB153A(w, ev, controllerId, game); if (h !== undefined) return h; }   // b153A: Theoretical Duplication
   { const h = fitsB159C(w, ev); if (h !== undefined) return h; }   // b159C: Melira, the Living Cure
+  { const h = fitsB175C(w, ev, game); if (h !== undefined) return h; }   // b175C: Touch of Moonglove
   if (w.ev === 'combat-damage-player' && w.pw && ev?.type === 'combat-damage-creature') {   // b134A: combat damage dealt to a planeswalker
     const t = ev.targetId && locateCardInGame(game, ev.targetId);
     return !!t && /\bPlaneswalker\b/.test(String(game.cardDefinitions?.[t.card.definitionId]?.typeLine || '')) && ev.controllerId === controllerId && Number(ev.amount || 0) > 0 && (w.maxPower == null || Number(ev.power) <= w.maxPower);
