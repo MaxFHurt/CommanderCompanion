@@ -1,6 +1,7 @@
 import { expandShortNameB125C } from './effects-b125C.js';   // batch 15 review: trigger texts use the expanded short name, so static lines must too
 // Commander Companion V0.7.27 capability classifier.
 // No supported player-facing action may resolve as a no-op.
+import { isLeadAnthemB177A } from './effects-b177A.js';   // b177A
 import { parseActivatedAbilities } from './rules.js';
 import { activationOnlyB64R } from './activation-b64r.js';   // batch 64 review
 import { compileEffectText } from './effects.js';
@@ -76,7 +77,8 @@ export function modalSpellSpec(definition) {
 function compileModeB134C(mode, name) {
   const whole = compileEffectText(mode, { sourceName: name });
   if (whole.supported) return whole;
-  const m = mode.match(/^[A-Z][A-Za-z'-]*(?: (?:[A-Z][A-Za-z'-]*|the|of|a|to|in|and|for)){0,3} — ([A-Z].+)$/);   // b170C: a hyphen in a mode name ("Two-Weapon Fighting —", Choose Your Weapon)   // b138A: "Lift the Curse —" (You Find a Cursed Idol)
+  const m = mode.match(/^[A-Z][A-Za-z'-]*,?(?: (?:[A-Z][A-Za-z'-]*|the|of|a|to|in|and|for),?){0,4} — ([A-Z].+)$/);   // b177A: names with a comma ("Temba, His Arms Wide —", Dathon and Picard at El-Adrel)
+  //   // b170C: a hyphen in a mode name ("Two-Weapon Fighting —", Choose Your Weapon)   // b138A: "Lift the Curse —" (You Find a Cursed Idol)
   if (!m) return whole;
   const inner = compileEffectText(m[1], { sourceName: name });
   return inner.supported ? inner : whole;
@@ -151,6 +153,7 @@ export function staticAbilitySupport(definition) {
     if (/^(?:Players|You) have no maximum hand size\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'hand-size' }); continue; }   // b167A: flow.js cleanup reads the line from the battlefield
     if (/^Players can't draw cards(?: or gain life)?\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'prohibition' }); continue; }   // b155C: replacements.js playersCantDraw / lifeGainAmount
     if (/^(?:Players|Each player) skips? (?:their|its) untap steps?\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'skip-untap' }); continue; }   // b175C: flow.js untapStep (Stasis, Sands of Time)
+    if (isLeadAnthemB177A(line)) { rows.push({ text: line, supported: true, family: 'anthem' }); continue; }   // b177A: combat.js leadAnthemB177A
     if (/^As long as [^,]+ is equipped, (?:it|this creature) must be blocked if able\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'must-be-blocked' }); continue; }   // b175C: rules.js (Enkira)
     if (/can be your commander|Partner|Friends forever|Choose a Background|Doctor's companion/i.test(line)) {
       rows.push({ text: line, supported: true, family: 'commander-deck-rule' });

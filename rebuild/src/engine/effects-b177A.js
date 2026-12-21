@@ -1,0 +1,138 @@
+// Phase 14 batch 67 (agent A, third pass): by-hand cards from the popularity list. All code here; other files have only hook lines.
+//  - Grim Captain's Call: "Return a Pirate card from your graveyard to your hand, then do the same for Vampire, Dinosaur, and Merfolk." (four separate picks)
+//  - Put Away: "Counter target spell. You may shuffle up to one target card from your graveyard into your library."
+//  - Dathon and Picard at El-Adrel (Shaka mode): "Each opponent sacrifices a nontoken artifact or enchantment of their choice."
+//  - Brawl: "Until end of turn, all creatures gain "{T}: This creature deals damage equal to its power to target creature."" (every creature, any player's)
+//  - Inspired Idea: "Draw three cards. Your maximum hand size is reduced by three for the rest of the game." (flow.js cleanup reads p.maxHandReduceB177A)
+//  - Whiteout: "All creatures lose flying until end of turn." + its own "Sacrifice a snow land: Return this card from your graveyard to your hand." (separate graveyard ability)
+//  - Obscura Ascendancy: "Whenever you cast a spell, if its mana value is equal to 1 plus the number of soul counters on this enchantment, put a soul counter on this enchantment, then create a 2/2 white Spirit creature token with flying."
+import { definitionFor, locateCardInGame } from './effects.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';
+
+const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
+const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/\u2019/g, "'");
+const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
+
+/** Whole-text reader: returns a compiled result or null. */
+export function wholeB177A(text, compileFn, sourceName = 'This card') {
+  const s = norm(text).replace(/\.$/, '');
+  let m;
+  if (!compileFn || !s) return null;
+  const c = t => compileFn(t, { sourceName });
+
+  // ---- Grim Captain's Call: one separate pick per creature type; each type is a real subtype ----
+  if ((m = s.match(/^return an? ([A-Z][a-z]+) card from your graveyard to your hand, then do the same for ([A-Z][a-z]+(?:, [A-Z][a-z]+)*,? and [A-Z][a-z]+)$/i))) {
+    const types = [m[1], ...m[2].split(/,? and |, /)].map(x => x[0].toUpperCase() + x.slice(1).toLowerCase());
+    if (types.some(x => !CREATURE_TYPES.includes(x))) return null;
+    if (types.length < 2 || new Set(types).size !== types.length) return null;
+    const effects = [], requirements = [];
+    for (let i = 0; i < types.length; i++) {
+      const r = c(`Return a ${types[i]} card from your graveyard to your hand.`);
+      if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'graveyard-to-hand-many' || r.requirements.length !== 1 || r.requirements[0].kind !== 'graveyard-multi' || r.requirements[0].filter !== types[i]) return null;
+      const bind = `graveMultiB177A${i}`;
+      effects.push({ ...r.effects[0], bind }); requirements.push({ ...r.requirements[0], bind });
+    }
+    return done(effects, requirements);
+  }
+
+  // ---- Put Away: the counter, then an optional shuffle ("up to one" target card is already optional) ----
+  if ((m = s.match(/^(counter target spell)\. you may (shuffle up to one target card from your graveyard into your library)$/i))) {
+    const a = c(m[1] + '.'), b = c(m[2].replace(/^./, x => x.toUpperCase()) + '.');
+    if (!ok(a) || !ok(b) || a.effects.length !== 1 || a.effects[0].kind !== 'counter-spell' || b.effects.length !== 1 || b.effects[0].kind !== 'b171C-shuffle-in' || a.requirements.length !== 1 || b.requirements.length !== 1 || b.requirements[0].kind !== 'graveyard-multi' || b.requirements[0].max !== 1) return null;
+    return done([...a.effects, ...b.effects], [...a.requirements, ...b.requirements]);
+  }
+
+  // ---- Shaka: each opponent sacrifices a nontoken artifact or enchantment (their choice; the filter keeps the "nontoken") ----
+  if ((m = s.match(/^each opponent sacrifices a nontoken (artifact|enchantment|creature|land) or (artifact|enchantment|creature|land)(?: of their choice)?$/i)) && m[1].toLowerCase() !== m[2].toLowerCase()) {
+    const r = c(`Each opponent sacrifices an ${m[1].toLowerCase()} or ${m[2].toLowerCase()}.`);
+    const e = r?.effects?.[0], q = r?.requirements?.[0];
+    if (!ok(r) || r.effects.length !== 1 || e.kind !== 'sacrifice-many' || e.scope !== 'each-opponent' || r.requirements.length !== 1 || q.kind !== 'card-selection') return null;
+    const filter = `${m[1].toLowerCase()} or ${m[2].toLowerCase()}|nontoken`;
+    if (e.filter !== `${m[1].toLowerCase()} or ${m[2].toLowerCase()}` || q.filter !== e.filter) return null;
+    return done([{ ...e, filter }], [{ ...q, filter, label: `Choose a nontoken ${m[1].toLowerCase()} or ${m[2].toLowerCase()} to sacrifice` }]);
+  }
+
+  // ---- Brawl: every creature on the battlefield as this resolves gains the quoted damage ability (the text keeps "equal to its power": it is read when the creature activates it) ----
+  if ((m = s.match(/^until end of turn, all creatures gain "(\{T\}: This creature deals damage equal to its power to target creature)\.?"$/i))) {
+    const a = c(`Creatures you control gain "${m[1]}." until end of turn.`);
+    const e = a?.effects?.[0];
+    if (!ok(a) || a.effects.length !== 1 || e.kind !== 'grant-text-each' || e.filter !== 'creature' || a.requirements.length || (e.texts || []).length !== 1) return null;
+    return done([{ ...e, kind: 'b164C-grant-text-all' }]);
+  }
+
+  // ---- Inspired Idea (the cleave wording drops the bracketed sentence before it gets here) ----
+  if ((m = s.match(/^draw (a|one|two|three|four|five) cards?\. your maximum hand size is reduced by (a|one|two|three|four|five|six|seven) for the rest of the game$/i))) {
+    const d = c(`Draw ${m[1]} ${/^(a|one)$/i.test(m[1]) ? 'card' : 'cards'}.`);
+    const n = { a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 }[m[2].toLowerCase()];
+    if (!ok(d) || d.effects.length !== 1 || d.effects[0].kind !== 'draw' || d.requirements.length) return null;
+    return done([...d.effects, { kind: 'b177A-reduce-hand', amount: n }]);
+  }
+
+  // ---- Whiteout: the spell's own text stops before the graveyard ability, which is read as a separate ability ----
+  if ((m = s.match(/^(all creatures lose flying until end of turn)\. sacrifice an? snow land: return this card from your graveyard to your hand$/i))) {
+    const r = c(m[1] + '.');
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'grant-keyword-each' || r.requirements.length) return null;
+    return r;
+  }
+
+  // ---- Obscura Ascendancy: the mana value of the spell just cast is compared with 1 + the soul counters now on this enchantment ----
+  if ((m = s.match(/^(?:whenever you cast a spell, )?if its mana value is equal to 1 plus the number of ([a-z]+) counters on (this enchantment|this permanent), put an? \1 counter on \2, then (create an? [^,.]+? creature token(?: with flying)?)$/i))) {
+    const t = c(m[3] + '.');
+    if (!ok(t) || t.effects.length !== 1 || t.effects[0].kind !== 'create-token' || t.requirements.length) return null;
+    return done([{ kind: 'b177A-ascendancy', counter: m[1].toLowerCase(), token: t.effects }]);
+  }
+  return null;
+}
+
+/** Applies the b177A-* effects. */
+export function applyB177A(game, controllerId, effect, bindings, notes, run, emit) {
+  const k = effect.kind;
+  if (typeof k !== 'string' || !k.startsWith('b177A-')) return false;
+
+  if (k === 'b177A-reduce-hand') {
+    const me = (game.players || []).find(p => p.playerId === controllerId);
+    if (!me) return true;
+    me.maxHandReduceB177A = Math.max(0, Number(me.maxHandReduceB177A || 0)) + Math.max(0, Number(effect.amount) || 0);
+    notes.push(`${me.displayName}'s maximum hand size is reduced by ${effect.amount} for the rest of the game.`);
+    return true;
+  }
+
+  if (k === 'b177A-ascendancy') {
+    const src = locateCardInGame(game, bindings.sourceId);
+    if (!src || src.zone !== 'battlefield') { notes.push('Nothing happens.'); return true; }
+    const have = Number(src.card.counters?.[effect.counter] || 0);
+    if (Number(bindings.eventManaValue) !== have + 1) { notes.push(`The spell's mana value is not ${have + 1}.`); return true; }
+    src.card.counters = { ...(src.card.counters || {}), [effect.counter]: have + 1 };
+    notes.push(`${definitionFor(game, src.card)?.name || 'The permanent'} gets a ${effect.counter} counter.`);
+    run(effect.token);
+    return true;
+  }
+  return false;
+}
+
+// ---- Obscura Ascendancy's static: "As long as there are five or more soul counters on this enchantment, Spirits you control get +3/+3." ----
+const NUM_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const LEAD_ANTHEM = /^As long as there (?:are|is) (\w+) or more ([a-z]+) counters? on this (?:enchantment|artifact|creature|permanent), ([A-Z][a-z]+)s you control get ([+-]\d+)\/([+-]\d+)\.?$/;
+export function isLeadAnthemB177A(line) {
+  const m = String(line || '').replace(/\([^()]*\)/g, '').trim().match(LEAD_ANTHEM);
+  return !!(m && NUM_WORDS[m[1].toLowerCase()] && CREATURE_TYPES.includes(m[3]) && !/ve$/.test(m[3]));
+}
+/** combat.js continuousPtBonus: the bonus this card gets from such lines on permanents its controller controls. */
+export function leadAnthemB177A(game, card) {
+  const out = { power: 0, toughness: 0 };
+  const d = game && card ? definitionFor(game, card) : null;
+  if (!d || !/\bCreature\b/.test(String(d.typeLine || '').split('\u2014')[0])) return out;
+  const subs = String(d.typeLine || '').split('\u2014')[1] || '', changeling = /\bChangeling\b/.test(String(d.oracleText || '')) || (d.keywords || []).some(k => /^changeling$/i.test(k));
+  for (const p of game.players || []) for (const source of p.deck?.battlefield || []) {
+    if (source.controllerId !== card.controllerId) continue;
+    const text = String(definitionFor(game, source)?.oracleText || '');
+    if (!/^As long as there (?:are|is) /m.test(text)) continue;
+    for (const l of text.split('\n')) {
+      const m = l.replace(/\([^()]*\)/g, '').trim().match(LEAD_ANTHEM);
+      if (!m || !isLeadAnthemB177A(l)) continue;
+      if (Number(source.counters?.[m[2]] || 0) < NUM_WORDS[m[1].toLowerCase()]) continue;
+      if (changeling || new RegExp(`\\b${m[3]}\\b`).test(subs)) { out.power += Number(m[4]); out.toughness += Number(m[5]); }
+    }
+  }
+  return out;
+}
