@@ -13,6 +13,7 @@
 //  - Ghost Ark: "each artifact creature card in your graveyard gains unearth {3} until end of turn" (the card's text gains an Unearth line, so legal.js offers it; phase.js cleanup takes it away)
 //  - Amy Pond: "choose a suspended card you own and remove that many time counters from it" (a question before resolving; the last counter casts it as time travel does)
 //  - Lockjaw: "put a +1/+1 counter on SELF. When you do, SELF and up to one other target creature you control can't be blocked this turn." (the counter, then two can't-be-blocked effects)
+//  - Nightshade Assassin: "you may reveal X black cards in your hand. If you do, target creature gets -X/-X until end of turn." (a choose-any-number question of black cards; X = how many)
 //  - Ancestral Communion: "When you cast this spell …, copy this spell. You may choose a new target for the copy."
 import { definitionFor, locateCardInGame, moveCard, resolveAmount } from './effects.js';
 
@@ -107,6 +108,14 @@ export function wholeB158A(text, compileFn, sourceName = 'This card') {
     if (!ok(a) || a.requirements.length || (m[1] && (!cond || cond.kind !== 'condition' || cond.skip !== 1)) || fx.length !== 2 || fx[0].kind !== 'counter' || fx[0].bind !== 'sourceId' || fx[1].kind !== 'combat-restriction' || fx[1].bind !== 'sourceId') return null;
     if (!ok(b) || b.effects.length !== 1 || b.effects[0].kind !== 'combat-restriction' || b.effects[0].restriction !== 'cant-be-blocked' || !b.effects[0].optionalTarget || b.requirements.length !== 1 || !b.requirements[0].notSource) return null;
     return done([...(cond ? [{ ...cond, skip: 3 }] : []), ...fx, b.effects[0]], b.requirements);   // the whole sentence is under the condition
+  }
+
+  // --- Nightshade Assassin
+  if ((m = s.match(/^you may reveal x (white|blue|black|red|green) cards in your hand\. if you do, target creature gets -x\/-x until end of turn\.?$/i))) {
+    const a = compileFn('Target creature gets -X/-X until end of turn.', { sourceName });
+    const e = a?.effects?.[0];
+    if (!ok(a) || a.effects.length !== 1 || e.kind !== 'pump' || e.power !== '-X' || e.toughness !== '-X' || a.requirements.length !== 1 || a.requirements[0].kind !== 'target' || a.requirements[0].bind !== e.bind) return null;
+    return done([{ kind: 'b158A-reveal-count', bind: 'b158Arev', skip: 1 }, e], [...a.requirements, { kind: 'b158A-reveal-pick', bind: 'b158Arev', color: m[1].toLowerCase(), label: `reveal any number of ${m[1].toLowerCase()} cards from your hand (X)` }]);
   }
 
   // --- Ancestral Communion: the cast trigger's copy (the spell is still on the stack)
@@ -227,6 +236,15 @@ export function applyB158A(game, controllerId, effect, bindings, notes, emit, ap
     if (card.counters.time === 0 && game.flow && !game.flow.freeCast) { delete card.counters.time; card.suspendCast = true; game.flow.freeCast = { playerId: me.playerId, instanceId: card.instanceId }; notes.push(`${nameOf(card)} may be cast without paying its mana cost.`); }
     return true;
   }
+  if (k === 'b158A-reveal-count') {
+    const picked = [].concat(bindings[effect.bind] || []).filter(Boolean);
+    const me = (game.players || []).find(p => p.playerId === controllerId);
+    const real = picked.filter(id => (me?.deck?.hand || []).some(c => c.instanceId === id));   // still in hand
+    bindings.X = real.length;
+    if (!real.length) { bindings.skipEffects = effect.skip || 0; notes.push('No cards were revealed.'); return true; }
+    notes.push(`${me?.displayName || 'You'} reveal${me ? 's' : ''} ${real.map(id => nameOf(me.deck.hand.find(c => c.instanceId === id))).join(', ')}.`);
+    return true;
+  }
   if (k === 'b158A-copy-this-spell') {
     if (bindings.eventStackId) applyFx([{ kind: 'copy-stack', bind: 'eventStackId', soft: true, retarget: true }]);
     else applyFx([{ kind: 'copy-self', retarget: true }]);
@@ -246,6 +264,13 @@ export function dueB158A(game, d, event) {
 
 /** Questions asked before the effect resolves (effects-catalog.js passes unknown requirement kinds here). */
 export function gatherB158A(game, ctx, req, bindings, ask, key, title, base, util) {
+  if (req.kind === 'b158A-reveal-pick') {
+    const me = ctx?.player, C = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[req.color];
+    const rows = (me?.deck?.hand || []).filter(c => (util.defOf(game, c)?.colors || []).includes(C) && c.instanceId !== bindings.sourceId);
+    if (!rows.length) { bindings[req.bind] = []; return true; }
+    bindings[req.bind] = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-many', private: false, title, prompt: `Reveal any number of ${req.color} cards from your hand. X is how many (none: nothing happens).`, min: 0, max: rows.length, options: rows.map(c => util.cardOption(game, c, me, 'Your hand')) }));
+    return true;
+  }
   if (req.kind !== 'b158A-suspended-pick') return false;
   const me = ctx?.player, rows = (me?.deck?.exile || []).filter(c => c.suspended && Number(c.counters?.time || 0) > 0 && (!c.ownerId || c.ownerId === me.playerId));
   if (!rows.length) { bindings[req.bind] = null; return true; }

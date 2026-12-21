@@ -301,4 +301,23 @@ section("Lockjaw: a +1/+1 counter, then it and up to one other creature can't be
   check('no other creature chosen: Lockjaw alone', Number(lj.counters?.['+1/+1'] || 0) === 1 && unblockable(lj));
 }
 
+section('Nightshade Assassin: reveal X black cards from your hand; the target creature gets -X/-X');
+{
+  const TXT = 'you may reveal X black cards in your hand. If you do, target creature gets -X/-X until end of turn.';
+  const r = comp(TXT, 'Nightshade Assassin');
+  check('supported: a target and a reveal question', r.supported && !r.unsupported.length && r.requirements.some(q => q.kind === 'target') && r.requirements.some(q => q.kind === 'b158A-reveal-pick'), JSON.stringify(r.requirements));
+  const mkTarget = t => mk(t, 1, 'battlefield', SC('Victim', 'Creature — Bear', '', { p: 4, t: 4 }));
+  for (const n of [0, 2]) {
+    const t = base(); const v = mkTarget(t);
+    const hand = [mk(t, 0, 'hand', SC('B1', 'Creature — Zombie', '', { colors: ['B'], p: 1, t: 1 })), mk(t, 0, 'hand', SC('B2', 'Instant', '', { colors: ['B'] })), mk(t, 0, 'hand', SC('G1', 'Instant', '', { colors: ['G'] }))];
+    let asked = null;
+    const req = r.requirements.find(q => q.kind === 'b158A-reveal-pick'), bindings = { sourceId: null };
+    gatherB158A(G(t), { player: t.P(0), sourceName: 'Nightshade Assassin' }, req, bindings, (k, f) => { asked = f(); return asked.options.slice(0, n).map(o => o.id); }, 'k', 'Nightshade Assassin', {}, { defOf: (g, c) => G(t).cardDefinitions[c.definitionId], cardOption: (g, c) => ({ id: c.instanceId, label: 'x' }) });
+    check(`only black cards are offered (${n} chosen)`, asked && asked.options.length === 2 && !asked.options.some(o => o.id === hand[2].instanceId), JSON.stringify(asked?.options));
+    applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: null, onEvent: ev(t), target0: v.instanceId, b158Arev: bindings.b158Arev });
+    const pw = effectivePower(v, withOverlay(v, G(t).cardDefinitions[v.definitionId]), G(t)), tg = effectiveToughness(v, withOverlay(v, G(t).cardDefinitions[v.definitionId]), G(t));
+    check(n ? 'X = 2: the 4/4 becomes 2/2' : 'none revealed: nothing happens (4/4)', n ? pw === 2 && tg === 2 : pw === 4 && tg === 4, `${pw}/${tg}`);
+  }
+}
+
 done();
