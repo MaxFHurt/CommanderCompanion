@@ -6,7 +6,7 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(297);
 import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
-import { parseActivatedAbilities } from '../../src/engine/rules.js';
+import { parseActivatedAbilities, validateBlock } from '../../src/engine/rules.js';
 import { withOverlay } from '../../src/engine/overlay.js';
 import { compileEffectText, moveCard, definitionFor } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
@@ -418,6 +418,88 @@ const PARA = 'Enchant creature\nWhen this Aura enters, tap enchanted creature.\n
     const seen = settle(t);
     check('my own upkeep: nothing is asked and the creature stays tapped', !seen.length && bear.tapped);
   }
+}
+
+// ───────────────────────────────────────────── Otherworldly Escort
+section('Otherworldly Escort: "If it\'s not a Spirit, return it … with four charge counters. It\'s a Spirit Detective."');
+const ESC = 'Flash\nWhen this creature dies, if it\'s not a Spirit, return it to the battlefield under its owner\'s control with four charge counters on it. It\'s a Spirit Detective. (It\'s no longer a Human.)\n{1}{W}, {T}, Remove a charge counter from this creature: Destroy target creature that dealt damage to you this turn.';
+{
+  const u = gaps('Otherworldly Escort', 'Creature — Human Detective', ESC, ['Flash']);
+  check('Otherworldly Escort is fully automatic', u.length === 0, JSON.stringify(u));
+  const t = setup();
+  const e = mk(t, 0, 'battlefield', SC('Otherworldly Escort', 'Creature — Human Detective', ESC, { p: 3, t: 4, kw: ['Flash'] }));
+  moveCard(t.game, e.instanceId, 'graveyard', { onEvent: ev => queueTriggers(t.game, ev) });
+  settle(t);
+  const back = t.P(0).deck.battlefield.find(c => c.instanceId === e.instanceId);
+  check('first death: it returns to the battlefield', !!back, JSON.stringify(gyNames(t, 0)));
+  check('with four charge counters', back?.counters?.charge === 4, JSON.stringify(back?.counters));
+  const tl = back ? withOverlay(back, def(t, back)).typeLine : '';
+  check('it is a Spirit Detective and no longer a Human', /Spirit/.test(tl) && /Detective/.test(tl) && !/Human/.test(tl), tl);
+  if (back) {
+    moveCard(t.game, back.instanceId, 'graveyard', { onEvent: ev => queueTriggers(t.game, ev) });
+    settle(t);
+    check('second death (it is a Spirit now): it stays in the graveyard', !t.P(0).deck.battlefield.some(c => c.instanceId === e.instanceId) && t.P(0).deck.graveyard.some(c => c.instanceId === e.instanceId));
+  }
+  const t2 = setup();
+  const sp = mk(t2, 0, 'battlefield', SC('Otherworldly Escort', 'Creature — Spirit Detective', ESC, { p: 3, t: 4, kw: ['Flash'] }));
+  moveCard(t2.game, sp.instanceId, 'graveyard', { onEvent: ev => queueTriggers(t2.game, ev) });
+  settle(t2);
+  check('a Spirit that dies is not returned', !t2.P(0).deck.battlefield.some(c => c.instanceId === sp.instanceId));
+}
+
+// ───────────────────────────────────────────── Soul of Emancipation
+section('Soul of Emancipation: each destroyed permanent\'s controller gets a 3/3 flying Angel');
+const SOUL = 'When this creature enters, destroy up to three other target nonland permanents. For each of those permanents, its controller creates a 3/3 white Angel creature token with flying.';
+{
+  check('Soul of Emancipation is fully automatic', supported('Soul of Emancipation', 'Creature — Avatar', SOUL));
+  const t = setup();
+  const f1 = mk(t, 1, 'battlefield', SC('Foe One', 'Creature — Bear', '', { p: 2, t: 2 })), f2 = mk(t, 1, 'battlefield', SC('Foe Two', 'Artifact', '', { cmc: 2 }));
+  const mine = mk(t, 0, 'battlefield', SC('My Rock', 'Artifact', '', { cmc: 1 }));
+  const keep = mk(t, 1, 'battlefield', SC('Foe Three', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const soul = mk(t, 0, 'hand', SC('Soul of Emancipation', 'Creature — Avatar', SOUL, { p: 6, t: 6 }));
+  moveCard(t.game, soul.instanceId, 'battlefield', { controllerId: t.P(0).playerId, onEvent: e => queueTriggers(t.game, e) });
+  const seen = settle(t, [[d => /multi|target/i.test(d.key), d => [f1.instanceId, f2.instanceId, mine.instanceId]]]);
+  const q = seen.find(d => /multi|target/i.test(d.key));
+  check('the pick is a multi-target question', !!q && q.kind === 'choose-many');
+  check('the three chosen permanents are destroyed', [f1, f2, mine].every(c => t.P(c === mine ? 0 : 1).deck.graveyard.some(x => x.instanceId === c.instanceId)));
+  check('the unchosen permanent stays', t.P(1).deck.battlefield.some(c => c.instanceId === keep.instanceId));
+  const angels = i => t.P(i).deck.battlefield.filter(c => /Angel/.test(def(t, c).name) && power(t, c) === 3 && tough(t, c) === 3);
+  check('the opponent gets two Angels (one per permanent they lost)', angels(1).length === 2, String(angels(1).length));
+  check('I get one Angel (for my own artifact)', angels(0).length === 1, String(angels(0).length));
+  check('this creature survived and made no token', t.P(0).deck.battlefield.some(c => c.instanceId === soul.instanceId));
+}
+{ // "other": even if the pick lists this creature, it is not destroyed and gives no token
+  const t = setup();
+  const f1 = mk(t, 1, 'battlefield', SC('Foe One', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const soul = mk(t, 0, 'hand', SC('Soul of Emancipation', 'Creature — Avatar', SOUL, { p: 6, t: 6 }));
+  moveCard(t.game, soul.instanceId, 'battlefield', { controllerId: t.P(0).playerId, onEvent: e => queueTriggers(t.game, e) });
+  settle(t, [[d => /multi|target/i.test(d.key), d => [f1.instanceId, soul.instanceId]]]);
+  check('picking the creature itself: it stays', t.P(0).deck.battlefield.some(c => c.instanceId === soul.instanceId));
+  check('the other pick is destroyed and its controller gets one Angel', t.P(1).deck.graveyard.some(x => x.instanceId === f1.instanceId) && t.P(1).deck.battlefield.filter(c => /Angel/.test(def(t, c).name)).length === 1 && !t.P(0).deck.battlefield.some(c => /Angel/.test(def(t, c).name)));
+}
+
+// ───────────────────────────────────────────── Cloudseeder
+section('Cloudseeder: a Faerie token named Cloud Sprite that has flying and can block only creatures with flying');
+const CLOUD = 'Flying\n{U}, {T}, Discard a card: Create a 1/1 blue Faerie creature token named Cloud Sprite. It has flying and "This token can block only creatures with flying."';
+{
+  const u = gaps('Cloudseeder', 'Creature — Faerie Spellshaper', CLOUD, ['Flying']);
+  check('Cloudseeder is fully automatic', u.length === 0, JSON.stringify(u));
+  const t = setup();
+  const cs = mk(t, 0, 'battlefield', SC('Cloudseeder', 'Creature — Faerie Spellshaper', CLOUD, { p: 2, t: 1, kw: ['Flying'] }));
+  mk(t, 0, 'hand', SC('Spare Card', 'Sorcery'));
+  const seen = activate(t, cs, 0);
+  const sprite = t.P(0).deck.battlefield.find(c => def(t, c).name === 'Cloud Sprite');
+  check('a Cloud Sprite token appears (the discard was paid)', !!sprite && t.P(0).deck.graveyard.some(c => def(t, c).name === 'Spare Card'), JSON.stringify(bfNames(t, 0)));
+  const sd = sprite && withOverlay(sprite, def(t, sprite));
+  check('it is a 1/1 blue Faerie with flying', !!sd && power(t, sprite) === 1 && tough(t, sprite) === 1 && /Faerie/.test(sd.typeLine) && (sd.keywords || []).map(x => x.toLowerCase()).includes('flying'), JSON.stringify(sd && { tl: sd.typeLine, kw: sd.keywords }));
+  const ground = mk(t, 1, 'battlefield', SC('Ground Bear', 'Creature — Bear', '', { p: 2, t: 2 })), flyer = mk(t, 1, 'battlefield', SC('Flyer', 'Creature — Bird', '', { p: 1, t: 1, kw: ['Flying'] }));
+  const blk = (b, a) => validateBlock({ blocker: b, definition: withOverlay(b, def(t, b)), attackerDefinition: withOverlay(a, def(t, a)), attacker: a, game: t.game });
+  check('it cannot block a ground creature', sprite && !blk(sprite, ground).legal, JSON.stringify(sprite && blk(sprite, ground)));
+  check('it can block a creature with flying', sprite && blk(sprite, flyer).legal, JSON.stringify(sprite && blk(sprite, flyer)));
+  cs.tapped = false;
+  check('Cloudseeder itself (it only creates the token) can block a ground creature', blk(cs, ground).legal, JSON.stringify(blk(cs, ground)));
+  const named = mk(t, 0, 'battlefield', SC('Cloud Pirates', 'Creature — Human Pirate', 'Flying\nCloud Pirates can block only creatures with flying.', { p: 1, t: 1, kw: ['Flying'] }));
+  check('a creature with its own "can block only creatures with flying" line is held to it too', !blk(named, ground).legal && blk(named, flyer).legal);
 }
 
 done();

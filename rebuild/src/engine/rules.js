@@ -553,6 +553,8 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
     reasons.push('Shadow prevents this creature from blocking that attacker.');
   if (!instanceKeyword(attacker, attackerDefinition, 'Shadow') && instanceKeyword(blocker, definition, 'Shadow'))
     reasons.push('A creature with shadow can block only creatures with shadow.');
+  if (!flying && String(bt || '').split('\n').some(l => { const x = l.trim().toLowerCase().replace(/\.$/, ''); return x === 'this creature can block only creatures with flying' || x === 'this token can block only creatures with flying' || x === `${String(definition?.name || '\u0000').toLowerCase()} can block only creatures with flying`; }))   // b175B: "This creature / This token can block only creatures with flying." (Cloud Sprite, Cloudseeder's token, the Drone tokens)
+    reasons.push('It can block only creatures with flying.');
   const blockerArtifact = /Artifact/i.test(definition?.typeLine || ''), blockerColors = definition?.colors || [];
   if (instanceKeyword(attacker, attackerDefinition, 'Fear') && !blockerArtifact && !blockerColors.includes('B'))
     reasons.push('Fear: only artifact or black creatures can block it.');

@@ -10,7 +10,12 @@
 //  - Invoke the Ancients: "Create two 4/5 … tokens. For each of them, put your choice of a reach counter, a vigilance counter, or a trample counter on it." (one choice per token, asked up front)
 //  - Covenant of Minds: "Reveal the top three cards of your library. Target opponent may choose to put those cards into your hand. If they don't, put those cards into your graveyard and draw five cards."
 //  - Woodcaller Automaton: "If you cast it, untap target land you control. It becomes a Treefolk creature with haste and base power and toughness equal to this creature's power and toughness. It's still a land."
+//  - Cloudseeder: "Create a 1/1 blue Faerie creature token named Cloud Sprite. It has flying and \"This token can block only creatures with flying.\"" (rules.js validateBlock enforces the block limit)
 //  - Paralyze: "That player may pay {4}. If the player does, untap the creature." (the enchanted creature's controller pays; the b145B unless-pays way)
+//  - Otherworldly Escort: "If it's not a Spirit, return it to the battlefield under its owner's control with four charge counters on it. It's a Spirit Detective."
+//    (the dead creature's last-known types decide; it comes back as a Spirit Detective, which stops a second return)
+//  - Soul of Emancipation: "Destroy up to three other target nonland permanents. For each of those permanents, its controller creates a 3/3 white Angel creature token with flying."
+//    (one token per chosen permanent that was still there as it resolved, for the controller it had; an indestructible one still gives its controller a token)
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { effectivePower, effectiveToughness } from './combat.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -30,11 +35,11 @@ export function wholeB175B(text, compileFn, sourceName = 'This card') {
   const c = t => compileFn(t, { sourceName });
 
   // ---- Destructive Flow ----
-  if ((m = s.match(/^that player sacrifices an? (nonbasic land|nonland permanent)(?: of their choice)?$/i))) {
-    const r = c(`That player sacrifices a ${/land$/i.test(m[1]) ? 'land' : 'permanent'}.`);
+  if ((m = s.match(/^that player sacrifices an? (nonbasic land)(?: of their choice)?$/i))) {
+    const r = c('That player sacrifices a land.');
     const e = ok(r) ? r.effects[0] : null, q = r?.requirements?.[0];
     if (!e || r.effects.length !== 1 || e.kind !== 'sacrifice-many' || e.playerBind !== 'eventPlayer' || r.requirements.length !== 1 || q.kind !== 'card-selection' || q.playerBind !== 'eventPlayer') return null;
-    const filter = /^nonbasic/i.test(m[1]) ? 'land|non:basic' : 'nonland permanent';
+    const filter = 'land|non:basic';
     return done([{ ...e, filter }], [{ ...q, filter, label: `Choose a ${m[1].toLowerCase()} to sacrifice` }]);
   }
 
@@ -108,6 +113,32 @@ export function wholeB175B(text, compileFn, sourceName = 'This card') {
     return done([{ ...r.effects[0], skip: 2 }, r.effects[1], { kind: 'b175B-animate-like-source', fx: a }], r.requirements);   // not cast: neither the untap nor the animation
   }
 
+  // ---- Otherworldly Escort ----
+  if ((m = s.match(/^if it's not an? ([a-z]+), return it to the battlefield under its owner's control with (a|one|two|three|four|five) ([a-z]+) counters? on it\. it's an? ([a-z]+) ([a-z]+)$/i))
+    && [m[1], m[4], m[5]].every(x => CREATURE_TYPES.includes(x.charAt(0).toUpperCase() + x.slice(1).toLowerCase())) && /^[a-z]+$/i.test(m[3]) && !/^[+-]/.test(m[3])) {
+    const r = c("Return it to the battlefield under its owner's control with a +1/+1 counter on it.");
+    if (!ok(r) || r.effects.length !== 2 || r.effects[0].kind !== 'return-ids' || r.effects[1].kind !== 'counter' || r.effects[1].bind !== '__returned' || r.requirements.length) return null;
+    const cap = x => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase();
+    return done([{ kind: 'b175B-guard-type', type: cap(m[1]), skip: 3 }, r.effects[0], { ...r.effects[1], counter: m[3].toLowerCase(), amount: NUMW[m[2].toLowerCase()] },
+      { kind: 'animate', bind: '__returned', power: null, toughness: null, addTypes: [], subtypes: [cap(m[4]), cap(m[5])], replaceSubtypes: true, keywords: [], colors: null, expires: null }]);
+  }
+
+  // ---- Soul of Emancipation ----
+  if ((m = s.match(/^(destroy up to three other target nonland permanents)\. for each of those permanents, its controller creates (an? [^.]+? creature token(?: with [a-z]+)?)$/i))) {
+    const d = c(`${m[1]}.`), tk = c(`Create ${m[2]}.`);
+    if (!ok(d) || d.effects.length !== 1 || d.effects[0].kind !== 'destroy-many' || d.requirements.length !== 1 || d.requirements[0].kind !== 'multi-target' || d.requirements[0].max !== 3 || !d.requirements[0].notSource
+      || !ok(tk) || tk.effects.length !== 1 || tk.effects[0].kind !== 'create-token' || tk.effects[0].amount !== 1 || tk.requirements.length) return null;
+    return done([{ kind: 'b175B-destroy-then-tokens', bind: d.effects[0].bind, token: tk.effects[0] }], d.requirements);
+  }
+
+  // ---- Cloudseeder ----
+  if ((m = s.match(/^create an? (1\/1 [a-z]+ [A-Za-z]+ creature) token named ([A-Z][A-Za-z' ]+?)\. it has flying and "(this token can block only creatures with flying)\.?"$/i))) {
+    const r = c(`Create a ${m[1]} token with flying and "This token can block only creatures with flying."`);
+    const e = ok(r) ? r.effects[0] : null;
+    if (!e || r.effects.length !== 1 || e.kind !== 'create-token' || r.requirements.length || !(e.keywords || []).includes('flying') || !/block only creatures with flying/i.test(e.oracleText || '')) return null;
+    return done([{ ...e, name: m[2] }]);
+  }
+
   // ---- Paralyze ----
   if ((m = s.match(/^that player may pay (\{\d+\})\. if the player does, untap the creature$/i))) {
     const u = c('Untap enchanted creature.');
@@ -140,6 +171,27 @@ export function applyB175B(game, controllerId, effect, bindings, notes, run, emi
     const hit = (q.deck?.hand || []).filter(c => rx.test(String(definitionFor(game, c)?.typeLine || '')));
     notes.push(`${q.displayName} reveals ${hit.length} ${type.toLowerCase()} card${hit.length === 1 ? '' : 's'}${hit.length ? `: ${hit.map(c => definitionFor(game, c)?.name || 'a card').join(', ')}` : ''}.`);
     if (hit.length) run([{ ...effect.token, amount: hit.length * effect.each }]);
+    return true;
+  }
+
+  if (k === 'b175B-guard-type') {
+    // the creature that died: its last-known creature types decide ("if it's not a Spirit")
+    const types = String(bindings.eventTypeLine || '').split('\u2014').slice(1).join(' ');
+    if (new RegExp(`\\b${effect.type}\\b`).test(types)) { bindings.skipEffects = effect.skip; notes.push(`It was a ${effect.type}, so it does not return.`); }
+    return true;
+  }
+
+  if (k === 'b175B-destroy-then-tokens') {
+    // "other": requirements.js still lists this creature among the choices of a multi-target pick; it is never destroyed
+    const ids = [].concat(bindings[effect.bind] || []).filter(id => id !== bindings.sourceId);
+    const owners = ids.map(id => { const hit = locateCardInGame(game, id); return hit && hit.zone === 'battlefield' ? (hit.card.controllerId || hit.player?.playerId || null) : null; });
+    bindings.__b175Bids = ids;
+    if (ids.length) run([{ kind: 'destroy-many', bind: '__b175Bids' }]);
+    for (const pid of owners) {
+      if (!pid) continue;
+      bindings.__b175Bc = pid;
+      run([{ ...effect.token, forPlayerBind: '__b175Bc' }]);
+    }
     return true;
   }
 
