@@ -18,6 +18,7 @@ import {
 } from '../engine/rules.js';
 import { asEntersChoiceSpec, entersWithCountersSpec, modalSpellSpec, spellSupport } from '../engine/abilities.js';
 import { compileEffectText, parseCondition, checkCondition, interveningIfFails } from '../engine/effects.js';
+import { exileGraveyardB160C } from '../engine/effects-b160C.js';   // b160C
 import { availableModalTriggerModes, recordModalTriggerModeChoice, queueTriggers } from '../engine/triggers.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 import {
@@ -1533,7 +1534,13 @@ function runResolve(game, op, ask) {
   // b155B: "Counter target spell unless its controller pays {N}" (Mana Leak, Power Sink): a spell has no event player, so the payer is the controller of the targeted spell.
   if (unless && unless.payerBind === 'eventPlayer' && !bindings.eventPlayer) { const cs = (top.effects || []).find(e => e.kind === 'counter-spell' && e.bind), tgt = cs && (game.stack || []).find(x => x.id === bindings[cs.bind]); if (tgt?.controllerId) bindings.eventPlayer = tgt.controllerId; }
   const payer = unless ? playerById(game, bindings[unless.payerBind]) : null;
-  if (unless && payer && !payer.eliminated) {
+  if (unless && unless.b160Cgy && payer && !payer.eliminated) {
+    // b160C: Grip of Amnesia, "unless its controller exiles all cards from their graveyard": the cost is payable with an empty graveyard.
+    const gy = (payer.deck.graveyard || []).length;
+    const pay = !gy ? 'pay' : ask('unless-pays', () => ({ playerId: payer.playerId, cancellable: false, kind: 'choose-one', source: name, title: `${name} — exile your graveyard?`,
+      prompt: `${top.text || name}\n\nExile all ${gy} card${gy === 1 ? '' : 's'} from your graveyard to stop it?`, options: [{ id: 'pay', label: `Exile ${gy} card${gy === 1 ? '' : 's'}` }, { id: 'no', label: 'Don\u2019t exile' }] }));
+    if (pay === 'pay') { exileGraveyardB160C(game, payer.playerId, e => queueTriggers(game, e)); bindings.unlessPaid = true; }
+  } else if (unless && payer && !payer.eliminated) {
     let cost = unless.cost;
     if (unless.xFromPower && top.kind === 'spell' && bindings.X != null) cost = `{${Math.max(0, Number(bindings.X) || 0)}}`;   // b155B: Power Sink's {X} is the X paid for the spell, not a power
     else if (unless.xFromPower) {
