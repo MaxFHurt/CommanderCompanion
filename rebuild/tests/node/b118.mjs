@@ -598,4 +598,18 @@ section('batch 38 review: names after "named" keep their letters');
   check('"target Villain card from your graveyard" stays by hand (Villain is not in the creature-type list)', !comp('Return target Villain card from your graveyard to your hand.').supported);
 }
 
+{
+  // batch 49 review: "target creature you own" offered every creature (Slip On the Ring, Staff of Compleation, Sword of Hearth and Home); Melira's poison replacement is not applied
+  const t = base(), me = t.P(0), op = t.P(1);
+  const mine = mk(t, 0, 'battlefield', SC('My Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const theirs = mk(t, 1, 'battlefield', SC('Their Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const stolen = mk(t, 1, 'battlefield', SC('Stolen Bear', 'Creature — Bear', '', { p: 2, t: 2 })); stolen.ownerId = me.playerId;
+  const ids = candidatesFor(t.game, { kind: 'target', scope: 'target creature you own' }, me).map(o => o.id);
+  check('"target creature you own": your own creatures, wherever they are, and nothing else', ids.includes(mine.instanceId) && ids.includes(stolen.instanceId) && !ids.includes(theirs.instanceId), JSON.stringify(ids));
+  const ids2 = candidatesFor(t.game, { kind: 'target', scope: "target permanent you own but don't control" }, me).map(o => o.id);
+  check('"you own but don\'t control": only the stolen one', ids2.length === 1 && ids2[0] === stolen.instanceId, JSON.stringify(ids2));
+  const mel = analyzeDefinitionSupport({ name: 'Melira, the Living Cure', typeLine: 'Legendary Creature — Human Scout', oracleText: "If you would get one or more poison counters, instead you get one poison counter and you can't get additional poison counters this turn.\nExile Melira: Choose another target creature or artifact. When it's put into a graveyard this turn, return that card to the battlefield under its owner's control." });
+  check('Melira stays by hand', (mel.unsupported || []).some(u => /poison-counter replacement/.test(u)), JSON.stringify(mel.unsupported));
+}
+
 done();

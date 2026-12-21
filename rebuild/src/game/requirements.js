@@ -334,6 +334,8 @@ export function candidatesFor(game, req, player, source = null) {
         } else if (!matchesPermanentScope(game, c, scope, source, player)) continue;
         if (/blocking or blocked by it/.test(scope) && !blockedPair(game, source, c)) continue;   // Steadfast Armasaur: a creature blocking it or blocked by it
         if (/\bit'?s blocking\b/.test(scope) && !Object.values(game.combatState?.blocks || {}).some(b => (b?.assignments || []).some(x => x.blockerId === source?.instanceId && x.attackerId === c.instanceId))) continue;   // Wall of Vipers: the creature this one is blocking
+        if (/\byou own\b/.test(ownerScope) && !/\byou own or control\b/.test(ownerScope) && (c.ownerId ?? q.playerId) !== player.playerId) continue;
+        if (/\byou own but don'?t control\b/.test(ownerScope) && q.playerId === player.playerId) continue;   // Coveted Falcon   // batch 49 review: "target creature you own" (Slip On the Ring, Staff of Compleation) offers only cards you own
         if (targeted && !canTarget(game, c, player, source)) continue;
         out.push(cardOption(game, c, q));
       }
