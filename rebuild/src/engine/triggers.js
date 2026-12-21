@@ -9,6 +9,7 @@ import { rewriteTriggerEffectB137C } from './effects-b137C.js';   // b137C
 import { rewriteTriggerEffectB138C } from './effects-b138C.js';   // b138C
 import { rewriteTriggerEffectB139C, b139cTriggerMatch, WORDING_B139C, PROBE_EVENTS_FAST_B139C, PROBE_VARIANTS_B139C } from './effects-b139C.js';   // b139C
 import { dueB133C } from './effects-b133C.js';   // b133C
+import { leaveWatchB177C } from './effects-b177C.js';   // b177C
 import { dueB153C } from './effects-b153C.js';   // b153C
 import { dueB154C } from './effects-b154C.js';   // b154C
 import { dueB158A } from './effects-b158A.js';   // b158A
@@ -991,6 +992,7 @@ function queueTriggersInner(game, event) {
     const lki = event.last || {};   // what it exiled, read before the zone change made it a new object (400.7)
     const toHand = lki.untilLeavesExileHand || [];
     for (const id of toHand) if ((game.players || []).some(p => (p.deck?.exile || []).some(c => c.instanceId === id && c.exiledBy === event.sourceId))) moveCard(game, id, 'hand', { onEvent: e => queueTriggers(game, e) });
+    leaveWatchB177C(game, event, lki, e => queueTriggers(game, e));   // b177C: War Barge
     for (const id of lki.untilLeavesGyB176B || []) if ((game.players || []).some(p => (p.deck?.exile || []).some(c => c.instanceId === id))) moveCard(game, id, 'graveyard', { onEvent: e => queueTriggers(game, e) });   // b176B: Idol of Endurance, back to the graveyard
     for (const id of lki.untilLeavesExile || []) {
       const owner = (game.players || []).find(p => (p.deck?.exile || []).some(c => c.instanceId === id && c.exiledBy === event.sourceId));

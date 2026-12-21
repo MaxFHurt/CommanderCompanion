@@ -9,9 +9,14 @@
 //  - Agency Coroner: "Draw a card. If the sacrificed creature was suspected, draw two cards instead." (bindings.sacrificedSuspected, set where the sacrifice is read)
 //  - Crown of Vigor: "Enchanted creature and other creatures that share a creature type with it get +1/+1 until end of turn." (b177C-share-pump; every creature, any controller)
 //  - Mirror Sheen: "Copy target instant or sorcery spell that targets you. You may choose new targets for the copy." (the plain copy reading, with the stack-target filter targetsFilter:'you')
+//  - Landwalk granted until end of turn (Weatherseed Elf, River Merfolk, War Barge, Excavator …): landwalkReasonB177C (rules.js validateBlock) keeps a blocker
+//    from blocking when the attacker has a granted <basic type>walk and the blocker's controller controls a land of that type
+//  - Excavator: "Target creature gains landwalk of each of the land types of the sacrificed land until end of turn." (bindings.sacrificedTypeLine)
+//  - War Barge: "Target creature gains islandwalk until end of turn. When this artifact leaves the battlefield this turn, destroy that creature. A creature
+//    destroyed this way can't be regenerated." (the source remembers the creature; leaveWatchB177C, called from triggers.js when it leaves)
 //  - Swift Reckoning / Fated Clash / Scarring Memories: a leading "you may cast this spell as though it had flash if <state>" line.
 //    The condition is checked when the spell is cast (selfFlashB177C, called from rules.js validatePlay); the rest of the text reads as before.
-import { definitionFor, locateCardInGame } from './effects.js';
+import { definitionFor, locateCardInGame, applyEffects } from './effects.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
@@ -98,6 +103,20 @@ export function wholeB177C(text, compileFn, sourceName = 'This card') {
     return done(r.effects, [{ ...r.requirements[0], targetsFilter: 'you', label: 'target instant or sorcery spell that targets you' }]);
   }
 
+  // ---- Excavator: "Target creature gains landwalk of each of the land types of the sacrificed land until end of turn."
+  if (/^target creature gains landwalk of each of the land types of the sacrificed land until end of turn\.?$/i.test(s)) {
+    const r = c('Target creature gains flying until end of turn.');
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'grant-keyword' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return done([{ kind: 'b177C-landwalk-sacrificed', bind: r.effects[0].bind }], r.requirements);
+  }
+
+  // ---- War Barge: "Target creature gains islandwalk until end of turn. When this artifact leaves the battlefield this turn, destroy that creature. A creature destroyed this way can't be regenerated."
+  if ((m = s.match(/^(target creature gains (?:plains|island|swamp|mountain|forest)walk until end of turn\.) when (?:this artifact|this permanent) leaves the battlefield this turn, destroy that creature\. a creature destroyed this way can't be regenerated\.?$/i))) {
+    const r = c(m[1]);
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'grant-keyword' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return done([...r.effects, { kind: 'b177C-leave-destroy', bind: r.effects[0].bind }], r.requirements);
+  }
+
   // ---- conditional self-flash line in front of a spell's own text
   for (const re of Object.values(FLASH_LINES)) {
     if ((m = s.match(new RegExp(`^${re.source} (.+)$`, 'i')))) {
@@ -154,6 +173,19 @@ export function applyB177C(game, controllerId, effect, bindings, notes, run, emi
     const r = run(fx); if (Array.isArray(r)) notes.push(...r);
     return true;
   }
+  if (k === 'b177C-landwalk-sacrificed') {
+    const types = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].filter(t => new RegExp(`\\b${t}\\b`).test(String(bindings.sacrificedTypeLine || '').split('—').slice(1).join(' ')));
+    if (!types.length) { notes.push('The sacrificed land has no basic land type: no landwalk.'); return true; }
+    const r = run(types.map(t => ({ kind: 'grant-keyword', bind: effect.bind, keyword: `${t.toLowerCase()}walk`, enabled: true, expires: 'cleanup' }))); if (Array.isArray(r)) notes.push(...r);
+    return true;
+  }
+  if (k === 'b177C-leave-destroy') {
+    const src = bindings.sourceId && locateCardInGame(game, bindings.sourceId), id = bindings[effect.bind];
+    if (!src || src.zone !== 'battlefield' || !id) { notes.push('The source is no longer on the battlefield: nothing waits for it to leave.'); return true; }
+    src.card.leaveDestroyB177C = [...(src.card.leaveDestroyB177C || []), { id, turn: game.turnNumber }];
+    notes.push('If it leaves the battlefield this turn, that creature will be destroyed.');
+    return true;
+  }
   if (k === 'b177C-recruit') {
     const before = (bindings.lastCreated || []).length;
     const r1 = run([effect.create]); if (Array.isArray(r1)) notes.push(...r1);
@@ -169,4 +201,30 @@ export function applyB177C(game, controllerId, effect, bindings, notes, run, emi
     return true;
   }
   return false;
+}
+
+/** triggers.js, when a permanent leaves the battlefield: War Barge destroys the creatures it was waiting for (last-known info `lki` read before the zone change). */
+export function leaveWatchB177C(game, event, lki, onEvent) {
+  for (const w of lki?.leaveDestroyB177C || []) {
+    if (w.turn !== game.turnNumber) continue;
+    const hit = locateCardInGame(game, w.id);
+    if (!hit || hit.zone !== 'battlefield') continue;
+    applyEffects(game, event.controllerId, [{ kind: 'destroy', bind: 'b177Cw', noRegen: true, soft: true }], { sourceId: event.sourceId, b177Cw: w.id, onEvent });
+  }
+}
+
+const WALK_TYPES = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
+/** rules.js validateBlock: an attacker that was GRANTED <basic type>walk (a temporary keyword) can't be blocked by a creature whose controller controls a land of that type.
+ *  (A card with the word in its own text is handled when it attacks, flow.js.) */
+export function landwalkReasonB177C(game, attacker, blocker) {
+  const granted = (attacker?.temporaryEffects || []).filter(e => e?.kind === 'keyword' && e.enabled !== false).map(e => String(e.keyword || '').toLowerCase());
+  if (!granted.length || !game || !blocker) return null;
+  const holder = (game.players || []).find(p => (p.deck?.battlefield || []).some(c => c.instanceId === blocker.instanceId));
+  if (!holder) return null;
+  for (const t of WALK_TYPES) {
+    if (!granted.includes(`${t.toLowerCase()}walk`)) continue;
+    if ((holder.deck?.battlefield || []).some(c => { const tl = String(definitionFor(game, c)?.typeLine || ''); return /\bLand\b/.test(tl.split('—')[0]) && new RegExp(`\\b${t}\\b`).test(tl.split('—').slice(1).join(' ')); }))
+      return `${t}walk: this attacker can't be blocked while the defending player controls ${t === 'Island' ? 'an' : 'a'} ${t}.`;
+  }
+  return null;
 }

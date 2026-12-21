@@ -4,7 +4,7 @@ import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(11);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard, definitionFor } from '../../src/engine/effects.js';
-import { validatePlay } from '../../src/engine/rules.js';
+import { validatePlay, validateBlock } from '../../src/engine/rules.js';
 import { settle } from '../../src/game/flow.js';
 import { candidatesFor } from '../../src/game/requirements.js';
 import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
@@ -263,5 +263,86 @@ section('Mirror Sheen: copy an instant or sorcery spell that targets you');
   check('only the spell that targets me is offered', ids.length === 1 && ids[0] === atMe.id, JSON.stringify(ids));
   applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: atMe.id });
   check('a copy of it is on the stack', (t.game.stack || []).filter(x => x.kind === 'spell-copy').length === 1);
+}
+
+section('Landwalk granted until end of turn (Weatherseed Elf, River Merfolk …) keeps the attacker from being blocked');
+{
+  const t = base();
+  const att = mk(t, 0, 'battlefield', SC('Elf', 'Creature — Elf', '', { p: 1, t: 1 }));
+  const blk = mk(t, 1, 'battlefield', SC('Wall', 'Creature — Wall', '', { p: 0, t: 4 }));
+  const can = () => validateBlock({ blocker: blk, definition: t.game.cardDefinitions[blk.definitionId], attackerDefinition: t.game.cardDefinitions[att.definitionId], attacker: att, game: t.game }).legal;
+  check('no walk: the Wall can block', can());
+  const r = comp('Target creature gains forestwalk until end of turn.', 'Weatherseed Elf');
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: att.instanceId });
+  check('forestwalk granted but the defender has no Forest: can block', can());
+  mk(t, 1, 'battlefield', SC('Island', 'Basic Land — Island'));
+  check('the defender controls only an Island: can block', can());
+  mk(t, 1, 'battlefield', SC('Forest', 'Basic Land — Forest'));
+  check('the defender controls a Forest: cannot block', !can());
+}
+
+section('Excavator: landwalk of each land type of the sacrificed land');
+{
+  const r = comp('Target creature gains landwalk of each of the land types of the sacrificed land until end of turn.', 'Excavator');
+  check('compiles with a creature target', r.supported && !r.unsupported.length && r.requirements.length === 1, JSON.stringify(r));
+  const walks = c => (c.temporaryEffects || []).filter(e => e.kind === 'keyword' && /walk$/.test(e.keyword)).map(e => e.keyword).sort();
+  for (const [tl, want] of [['Basic Land — Forest', ['forestwalk']], ['Basic Snow Land — Island', ['islandwalk']], ['Land — Forest Plains', ['forestwalk', 'plainswalk']], ['Land', []]]) {
+    const t = base(); const c = mk(t, 0, 'battlefield', SC('Elf', 'Creature — Elf', '', { p: 1, t: 1 }));
+    applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: c.instanceId, sacrificedTypeLine: tl });
+    check(`sacrificed ${tl}: ${want.join(', ') || 'nothing'}`, JSON.stringify(walks(c)) === JSON.stringify(want), JSON.stringify(walks(c)));
+  }
+}
+
+section('War Barge: destroy that creature if the Barge leaves the battlefield this turn');
+{
+  const txt = "Target creature gains islandwalk until end of turn. When this artifact leaves the battlefield this turn, destroy that creature. A creature destroyed this way can't be regenerated.";
+  const r = comp(txt, 'War Barge'); check('compiles', r.supported && !r.unsupported.length && r.requirements.length === 1, JSON.stringify(r));
+  const go = (nextTurn) => {
+    const t = base();
+    const barge = mk(t, 0, 'battlefield', SC('War Barge', 'Artifact', txt));
+    const bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 })), other = mk(t, 0, 'battlefield', SC('Other', 'Creature — Bear', '', { p: 2, t: 2 }));
+    applyEffects(t.game, PID(t), r.effects, { sourceId: barge.instanceId, [r.requirements[0].bind]: bear.instanceId, onEvent: e => queueTriggers(t.game, e) });
+    if (nextTurn) t.game.turnNumber += 1;
+    moveCard(t.game, barge.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
+    return { t, bear, other };
+  };
+  { const { t, bear, other } = go(false);
+    check('the Barge leaves this turn: the creature is destroyed', !bf(t, 0).includes(bear) && gy(t, 0).includes(bear), String(bf(t, 0).length));
+    check('another creature is untouched', bf(t, 0).includes(other)); }
+  { const { t, bear } = go(true);
+    check('the Barge leaves on a later turn: the creature lives', bf(t, 0).includes(bear)); }
+  { const t = base(); const barge = mk(t, 0, 'battlefield', SC('War Barge', 'Artifact', txt)); const bear = mk(t, 0, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+    moveCard(t.game, barge.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
+    applyEffects(t.game, PID(t), r.effects, { sourceId: barge.instanceId, [r.requirements[0].bind]: bear.instanceId, onEvent: e => queueTriggers(t.game, e) });
+    check('the Barge already gone when it resolves: nothing waits, the creature lives', bf(t, 0).includes(bear)); }
+}
+
+section('Excavator in a real game: sacrifice a basic land as the cost');
+{
+  const EXC = '{T}, Sacrifice a basic land: Target creature gains landwalk of each of the land types of the sacrificed land until end of turn.';
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  const exc = mk(t, 0, 'battlefield', SC('Excavator', 'Artifact', EXC, { cmc: 2 })); exc.enteredTurn = 0;
+  const forest = mk(t, 0, 'battlefield', SC('Their Forest', 'Basic Land — Forest'));
+  const elf = mk(t, 0, 'battlefield', SC('Elf', 'Creature — Elf', '', { p: 1, t: 1 }));
+  const ab = t.view(0).players[0].battlefield.find(c => c.id === exc.instanceId)?.abilities?.[0];
+  check('the ability is offered', !!ab);
+  if (ab) {
+    try {
+      t.do(0, { type: 'activate', instanceId: exc.instanceId, abilityId: ab.id });
+      for (let i = 0; i < 6 && t.game.flow.op?.decision; i++) { const d = t.game.flow.op.decision; t.answer(d.kind === 'confirm' ? true : (d.options?.find(o => o.id === elf.instanceId) || d.options?.find(o => o.id === forest.instanceId) || d.options?.[0])?.id); }
+      t.passAll();
+    } catch (e) { console.log('ERR', e.message); }
+    const walks = (elf.temporaryEffects || []).filter(e => e.kind === 'keyword' && /walk$/.test(e.keyword)).map(e => e.keyword);
+    check('the Elf has forestwalk and the Forest was sacrificed', walks.includes('forestwalk') && t.P(0).deck.graveyard.some(c => c.instanceId === forest.instanceId), JSON.stringify(walks));
+  }
+}
+{ // only a nonbasic land to sacrifice: the cost can't be paid, so the ability is not offered as legal
+  const EXC = '{T}, Sacrifice a basic land: Target creature gains landwalk of each of the land types of the sacrificed land until end of turn.';
+  const t = newGame(['simic', 'simic']); t.keepAll();
+  for (const c of t.P(0).deck.battlefield.filter(x => /Land/.test(t.game.cardDefinitions[x.definitionId]?.typeLine || ''))) { c.zone = 'graveyard'; }
+  const exc = mk(t, 0, 'battlefield', SC('Excavator', 'Artifact', EXC, { cmc: 2 })); exc.enteredTurn = 0;
+  mk(t, 0, 'battlefield', SC('Fancy Land', 'Land'));
+  const ab = t.view(0).players[0].battlefield.find(c => c.id === exc.instanceId)?.abilities?.[0];
+  check('no basic land: the ability is not legal', !!ab && ab.legal === false, JSON.stringify(ab));
 }
 done();

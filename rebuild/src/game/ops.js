@@ -947,7 +947,7 @@ function runActivate(game, op, ask) {
   if (fromZone === 'hand' && /\bDiscard this card\b/i.test(ability.cost || '')) costMoveIds.push(card.instanceId);   // Channel: "Discard this card" is the cost
   if (ability.sacrificeRequirement && !ability.sacrificesSelf) {
     const type = ability.sacrificeRequirement;
-    const rows = player.deck.battlefield.filter(c => c.instanceId !== card.instanceId && new RegExp(`\\b(?:${type === 'permanent' ? '' : type.replace(/ or /g, '|')})`, 'i').test(defOf(game, c)?.typeLine || ''));
+    const rows = player.deck.battlefield.filter(c => c.instanceId !== card.instanceId && (type === 'basic land' ? /\bBasic\b[^—]*\bLand\b/ : new RegExp(`\\b(?:${type === 'permanent' ? '' : type.replace(/ or /g, '|')})`, 'i')).test(defOf(game, c)?.typeLine || ''));   // b177C: "Sacrifice a basic land" (Excavator)
     if (!rows.length) throw new GameError(`You have no ${type.toLowerCase()} to sacrifice.`);
     const sacrificedId = ask('cost:sacrifice', () => ({ ...base, kind: 'choose-one', title: `${def.name} — pay cost`, prompt: `Choose a ${type.toLowerCase()} to sacrifice.`, options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId })) }));
     // "the sacrificed creature's power" (Greater Good, Altar of Dementia, Ayli): remembered before it leaves.
