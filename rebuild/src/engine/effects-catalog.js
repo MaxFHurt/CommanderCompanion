@@ -35,6 +35,7 @@ import { gatherB171A } from './effects-b171A.js';   // b171A
 import { gatherB173A } from './effects-b173A.js';   // b173A
 import { gatherB174B } from './effects-b174B.js';   // b174B
 import { gatherB174A } from './effects-b174A.js';   // b174A
+import { gatherB175A } from './effects-b175A.js';   // b175A
 import { gatherB171B } from './effects-b171B.js';   // b171B
 import { gatherB174C } from './effects-b174C.js';   // b174C
 import { gatherB159A } from './effects-b159A.js';   // b159A
@@ -933,6 +934,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB171A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b171A: Starseer Mentor, Legate Lanius
   if (gatherB174B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b174B: Needle Specter, Bloodhusk Ritualist, Tragic Lesson, Mind Bomb, Temporary Truce
   if (gatherB173A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b173A: Umbilicus, Blood Clock, Malfegor, Sonic Shrieker, Goliath Hatchery
+  if (gatherB175A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b175A: Wand of Denial
   if (gatherB174A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b174A: Faces of the Past, Deem Inferior
   if (gatherB169A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b169A: Ob Nixilis the Adversary
   if (gatherB171C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b171C: each player may search
@@ -1510,6 +1512,8 @@ export function exilePlayPermission(game, player, card) {
   if (p && card.zone === 'exile' && p.playerId === player.playerId) {
     // b155C: "for as long as you control <source>" (Lightning, Security Sergeant): the permission ends once the source is gone
     if (p.whileSourceId && !(player.deck?.battlefield || []).some(x => x.instanceId === p.whileSourceId)) return null;
+    // b175A: "Until your next turn, you may cast it" (Nivix): over once your next turn begins
+    if (p.until === 'b175A-next-turn-start' && game.activePlayerId === p.playerId && Number(game.turnNumber) > Number(p.grantedTurn)) return null;
     return p;
   }
   // Static "You may play lands and cast spells from among cards exiled with this creature." (Nightveil Specter, Body Thief):
@@ -1526,7 +1530,7 @@ export function expirePlayPermissions(game) {
   for (const q of game.players || []) for (const c of q.deck?.exile || []) {
     const p = c.playPermission;
     if (!p) continue;
-    if (p.until === 'turn' || (p.until === 'next-turn' && game.activePlayerId === p.playerId && Number(game.turnNumber) > Number(p.grantedTurn))) delete c.playPermission;
+    if (p.until === 'turn' || (p.until === 'b175A-next-turn-start' && game.activePlayerId === p.playerId && Number(game.turnNumber) > Number(p.grantedTurn)) || (p.until === 'next-turn' && game.activePlayerId === p.playerId && Number(game.turnNumber) > Number(p.grantedTurn))) delete c.playPermission;
   }
 }
 

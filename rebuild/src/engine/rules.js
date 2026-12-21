@@ -395,6 +395,9 @@ export function validatePlay({ game, player, definition, instance, kind = 'cast'
   const instantSpeed = /\bInstant\b/i.test(type) || hasFlash || (player?.temporaryPermissions || []).some(x => x?.kind === 'flash' && (!x.words || new RegExp(`\\b${x.words}\\b`, 'i').test(type)));   // b124A: "creature spells … as though they had flash" fits a kind of spell
   if (kind !== 'land' && /Cast this spell only during (?:the )?combat\b/i.test(String(definition?.oracleText || '')) && !['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game?.phase))
     reasons.push('This spell can be cast only during combat.');
+  // b175A: Flash Foliage "Cast this spell only during combat after blockers are declared."
+  if (kind !== 'land' && /Cast this spell only during combat after blockers are declared/i.test(String(definition?.oracleText || '')) && (game?.phase !== 'declare-blockers' || (game?.flow?.blocks?.pending || []).includes(player?.playerId)))
+    reasons.push('This spell can be cast only during combat after blockers are declared.');
   if (kind !== 'land' && /Cast this spell only during combat on an opponent'?s turn/i.test(String(definition?.oracleText || '')) && game?.activePlayerId === player?.playerId)
     reasons.push('This spell can be cast only during an opponent\'s turn.');
   if (kind === 'land') {

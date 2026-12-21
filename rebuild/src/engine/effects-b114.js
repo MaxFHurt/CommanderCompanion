@@ -640,7 +640,7 @@ export function applyPermitB114(game, controllerId, effect, bindings, notes) {
   }
   if (!names.length) { notes.push('There is no exiled spell to cast.'); return; }
   notes.push(effect.until === 'now' ? `${me.displayName} may cast ${names.join(', ')} without paying its mana cost.`
-    : `${me.displayName} may ${effect.castOnly ? 'cast' : 'play'} ${names.join(', ')}${effect.free ? ' without paying its mana cost' : ''} ${effect.until === 'turn' ? 'this turn' : effect.until === 'next-turn' ? 'until the end of their next turn' : 'for as long as it remains exiled'}${effect.anyMana ? ', spending mana of any type' : ''}.`);
+    : `${me.displayName} may ${effect.castOnly ? 'cast' : 'play'} ${names.join(', ')}${effect.free ? ' without paying its mana cost' : ''} ${effect.until === 'turn' ? 'this turn' : effect.until === 'next-turn' ? 'until the end of their next turn' : effect.until === 'b175A-next-turn-start' ? 'until their next turn' : 'for as long as it remains exiled'}${effect.anyMana ? ', spending mana of any type' : ''}.`);
 }
 /** "Target opponent exiles cards from the top of their library until they exile a nonland card." (Stolen Goods, Gríma, Chaos Wand) /
  *  "exile cards from the top of your library until you exile an instant or sorcery card." Returns { effects, requirements } or null. */
