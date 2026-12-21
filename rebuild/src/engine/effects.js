@@ -3522,6 +3522,8 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
       else kw2.push(k);
     }
     if (kw2.some(k => /\b(?:that'?s|that are|attacking|blocking|tapped)\b/i.test(k))) { unsupported.push(c); return { effects, requirements, unsupported }; }
+    // batch 69 review: "with menace and you gain 1 life" / "with haste and sacrifice it …": a following instruction is not a keyword (it was dropped)
+    if (kw2.some(k => /^(?:you|gain|gains|draw|draws|sacrifice|put|target|each|it|they|exile|return|destroy|tap|untap|create|deal|deals|lose|loses|mill|scry|surveil|that|then|search|discard|counter)\b/i.test(k))) { unsupported.push(c); return { effects, requirements, unsupported }; }
     effects.push({ kind: 'create-token', amount: numberFromText(m[1]) ?? m[1].toUpperCase(), power: Number(m[2]), toughness: Number(m[3]), name: named || subtype, typeLine: tokenLine, keywords: kw2.filter(Boolean), colors: tokenColors(typeWords), ...(rules ? { oracleText: rules } : {}), ...(attacking ? { attacking: true, tapped: tappedTok } : {}) });
     return { effects, requirements, unsupported };
   }

@@ -50,8 +50,12 @@ for (const s of [
 for (const s of [
   'Each opponent loses 3 life unless that player sacrifices a land of their choice or discards a card.',
   "Choose target creature you control. Turn it face up. Then it deals damage equal to its power to each other creature.",
-  'You may collect evidence 4. If you do, you may create two 2/1 black and green Spider creature tokens with reach and menace and draw a card.',
 ]) check(`stays by hand: ${s.slice(0, 70)}`, !comp(s).supported, JSON.stringify(comp(s).effects));
+// batch 69 review: "… with reach and menace and draw a card" is now read as tokens plus a draw; "draw a card" is never a keyword
+{
+  const r = comp('You may collect evidence 4. If you do, you may create two 2/1 black and green Spider creature tokens with reach and menace and draw a card.');
+  check('"and draw a card" after token keywords is not a keyword', !JSON.stringify(r.effects).toLowerCase().includes('"draw a card"'), JSON.stringify(r.effects));
+}
 
 section('Fight to the Death: blocking and blocked creatures die, the rest do not');
 {

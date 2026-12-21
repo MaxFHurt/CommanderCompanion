@@ -64,7 +64,7 @@ check('Tymaret\'s activated ability compiles', comp('Exile up to two target card
 check('Bess', autoOf('Bess, Soul Nourisher', 'Legendary Creature — Human Citizen', BESS, { p: 3, t: 3 }));
 
 section('near misses stay by hand');
-check('"tapped land" other wording: "a nonbasic land" stays by hand', !comp('That player sacrifices a nonbasic land of their choice.').supported);
+check('"tapped land" other wording: "a nonbasic land" is read as a nonbasic land sacrifice (batch 65)', JSON.stringify(comp('That player sacrifices a nonbasic land of their choice.').effects).includes('land|non:basic'));
 check('"untapped land" for target player (not opponent) stays by hand', !comp('Target player sacrifices an untapped land of their choice.').supported);
 check('base 1/1 pump with a different counter word stays by hand', !comp('Each other creature you control with base power and toughness 1/1 gets +X/+X until end of turn, where X is the number of charge counters on this creature.').supported);
 check('"non-Human" before a destroy is untouched', comp('Destroy target non-Human creature.').supported);
