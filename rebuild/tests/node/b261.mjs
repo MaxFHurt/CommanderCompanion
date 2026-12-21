@@ -128,7 +128,7 @@ section('Radiance: target creature and each other creature that shares a color w
   apply(t3, w, { [w.requirements[0].bind]: x.instanceId });
   const P = c => effectivePower(c, definitionFor(t3.game, c), t3.game);
   check('+1/+1 for both white creatures, not the green one', P(x) === 3 && P(y) === 2 && P(z) === 1, `${P(x)} ${P(y)} ${P(z)}`);
-  check('the other radiance wordings stay by hand (damage readers are older; a keyword with a quoted ability is not read)', !comp('Radiance — Until end of turn, target creature and each other creature that shares a color with it gain "This creature can\'t block."').effects.some(e => e.kind === 'b163B-radiance'));
+  check('the quoted "can\'t block" radiance wording is read as a can\'t-block restriction (batch 54 B, Incite Hysteria)', comp('Radiance — Until end of turn, target creature and each other creature that shares a color with it gain "This creature can\'t block."').effects.some(e => e.kind === 'b163B-radiance' && e.fx?.restriction === 'cant-block'));
 }
 
 section('Sweep: return any number of Plains, then scale by the number returned');
