@@ -6,6 +6,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, conditionHolds, parseCondition, moveCard, definitionFor } from '../../src/engine/effects.js';
 import { validatePlay } from '../../src/engine/rules.js';
 import { settle } from '../../src/game/flow.js';
+import { candidatesFor } from '../../src/game/requirements.js';
 import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
 import { castModes } from '../../src/game/casting.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
@@ -245,5 +246,22 @@ section('Crown of Vigor: the enchanted creature and creatures that share a type 
     check('+1 for the enchanted Elf Druid, the other Elf, the Druid (shares Druid) and the changeling; none for the Bear', JSON.stringify(after.map((v, i) => v - before[i])) === JSON.stringify([1, 1, 1, 0, 1]), JSON.stringify(after.map((v, i) => v - before[i])));
     check('the Aura was sacrificed', t.P(0).deck.graveyard.some(c => c.instanceId === aura.instanceId));
   }
+}
+
+section('Mirror Sheen: copy an instant or sorcery spell that targets you');
+{
+  const r = comp('Copy target instant or sorcery spell that targets you. You may choose new targets for the copy.', 'Mirror Sheen');
+  check('compiles with a spell target that must target me', r.supported && !r.unsupported.length && r.requirements[0]?.targetsFilter === 'you' && r.effects[0].kind === 'copy-stack' && r.effects[0].retarget, JSON.stringify(r));
+  const t = base();
+  const mkCard = (who, scry) => { const c = mk(t, who, 'hand', scry); t.P(who).deck.hand.splice(t.P(who).deck.hand.indexOf(c), 1); return c; };
+  const cards = [mkCard(1, SC('Bolt', 'Instant', 'Deal 3.')), mkCard(1, SC('Shock', 'Instant', 'Deal 2.')), mkCard(1, SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }))];
+  const eb = [{ player0: PID(t) }, { player0: t.P(1).playerId }, { player0: PID(t) }];
+  const [atMe, atThem] = cards.map((c, i) => ({ id: `st${++uid}`, kind: 'spell', card: c, controllerId: t.P(1).playerId, label: c.name, effectBindings: eb[i] }));
+  const creature = { id: `st${++uid}`, kind: 'spell', card: cards[2], controllerId: t.P(1).playerId, label: 'Bear', effectBindings: eb[2] };
+  t.game.stack = [atMe, atThem, creature];
+  const ids = candidatesFor(t.game, r.requirements[0], t.P(0), null).map(x => x.id);
+  check('only the spell that targets me is offered', ids.length === 1 && ids[0] === atMe.id, JSON.stringify(ids));
+  applyEffects(t.game, PID(t), r.effects, { sourceId: null, [r.requirements[0].bind]: atMe.id });
+  check('a copy of it is on the stack', (t.game.stack || []).filter(x => x.kind === 'spell-copy').length === 1);
 }
 done();

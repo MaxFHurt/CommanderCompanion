@@ -8,6 +8,7 @@
 //  - Gaea's Liege: "Target land becomes a Forest until this creature leaves the battlefield." (the b164C land-while effect, no yes/no)
 //  - Agency Coroner: "Draw a card. If the sacrificed creature was suspected, draw two cards instead." (bindings.sacrificedSuspected, set where the sacrifice is read)
 //  - Crown of Vigor: "Enchanted creature and other creatures that share a creature type with it get +1/+1 until end of turn." (b177C-share-pump; every creature, any controller)
+//  - Mirror Sheen: "Copy target instant or sorcery spell that targets you. You may choose new targets for the copy." (the plain copy reading, with the stack-target filter targetsFilter:'you')
 //  - Swift Reckoning / Fated Clash / Scarring Memories: a leading "you may cast this spell as though it had flash if <state>" line.
 //    The condition is checked when the spell is cast (selfFlashB177C, called from rules.js validatePlay); the rest of the text reads as before.
 import { definitionFor, locateCardInGame } from './effects.js';
@@ -89,6 +90,13 @@ export function wholeB177C(text, compileFn, sourceName = 'This card') {
   // ---- Crown of Vigor: "Enchanted creature and other creatures that share a creature type with it get +1/+1 until end of turn."
   if ((m = s.match(/^enchanted creature and other creatures that share a creature type with it get ([+-]\d+)\/([+-]\d+) until end of turn\.?$/i)))
     return done([{ kind: 'b177C-share-pump', power: Number(m[1]), toughness: Number(m[2]) }]);
+
+  // ---- Mirror Sheen: "Copy target instant or sorcery spell that targets you. You may choose new targets for the copy."
+  if (/^copy target instant or sorcery spell that targets you\. you may choose new targets for the copy\.?$/i.test(s)) {
+    const r = c('Copy target instant or sorcery spell. You may choose new targets for the copy.');
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'copy-stack' || r.requirements.length !== 1 || r.requirements[0].kind !== 'stack-target' || r.requirements[0].yours) return null;
+    return done(r.effects, [{ ...r.requirements[0], targetsFilter: 'you', label: 'target instant or sorcery spell that targets you' }]);
+  }
 
   // ---- conditional self-flash line in front of a spell's own text
   for (const re of Object.values(FLASH_LINES)) {
