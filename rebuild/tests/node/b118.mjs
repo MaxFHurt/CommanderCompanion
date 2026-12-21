@@ -752,6 +752,7 @@ section('batch 64 review: "Activate only if …" restrictions legal.js did not r
     g.enteredTurn = t.game.turnNumber; check('Gleaming Bastion: entered this turn: allowed', row(t, g, 1)?.legal === true, JSON.stringify(row(t, g, 1)?.reasons)); }
   check('Desert ("during the end of combat step") stays by hand', !auto('Desert', 'Land — Desert', '{T}: Add {C}.\n{T}: This land deals 1 damage to target attacking creature. Activate only during the end of combat step.'));
   check('Kelpie Guide (eight or more lands) is still automatic', auto('Kelpie Guide', 'Creature — Horse Spirit', '{T}: Untap another target permanent you control.\n{T}: Tap target permanent. Activate only if you control eight or more lands.', { p: 1, t: 1 }));
+  check('batch 65 review: "protection from black and from red" is two protections', JSON.stringify(comp('Target creature gains protection from black and from red until end of turn.').effects.map(e => e.keyword)) === '["protection from black","protection from red"]', JSON.stringify(comp('Target creature gains protection from black and from red until end of turn.').effects));
 }
 
 done();

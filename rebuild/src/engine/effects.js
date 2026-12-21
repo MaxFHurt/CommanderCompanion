@@ -4204,6 +4204,8 @@ let OUTER_DEPTH_B57R = 0;
 export function compileEffectText(text, opts = {}) {
   OUTER_DEPTH_B57R++;
   try {
+    // batch 65 review: "protection from black and from red" read the second as a keyword "from red" (Nivea's Akroma token, grants).
+    if (typeof text === 'string' && /protection from [a-z]+ and from [a-z]+/i.test(text)) text = text.replace(/protection from ([a-z]+) and from ([a-z]+)/gi, 'protection from $1 and protection from $2');
     const r = compileEffectTextB57R(text, opts);
     if (OUTER_DEPTH_B57R !== 1 || !r?.supported || !(r.requirements || []).some(q => q.kind === 'target' && /^another target\b/i.test(q.label || '') && !q.excludeBind)) return r;
     // "… from target creature onto another target creature" (Fate Transfer): the second target must differ from the first.
