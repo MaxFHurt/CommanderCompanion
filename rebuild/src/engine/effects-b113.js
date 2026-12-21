@@ -196,6 +196,7 @@ export function parseConditionB113(t0) {
   if (/^(?:this spell|it) wasn'?t cast from your hand$/i.test(t)) return { test: 'b113-cast-from', zone: 'not-hand' };
   if ((m = t.match(/^you cast (?:it|this spell) during your main phase$/i)) || /^this spell was cast during your main phase$/i.test(t)) return { test: 'b49-cast-in-main' };
   if ((m = t.match(/^(?:this spell|it) was foretold$/i))) return { test: 'b113-cast-mode', mode: 'foretell' };
+  if ((m = t.match(/^(?:this spell'?s|its) mayhem cost was paid$/i))) return { test: 'b113-cast-mode', mode: 'mayhem' };   // b173A: Sandman's Quicksand (the stack object's castMode is the casting mode id)
   if ((m = t.match(/^(?:this spell|it)'?s? (?:was )?(?:madness|flashback|escape|overload|prototype)(?: cost)? (?:was )?(?:paid|cast)$/i))) return null;
   if ((m = t.match(/^(\w+) or more mana was spent to cast (?:it|this spell|that spell|this creature)$/i)) && cnt(m[1]) != null) return { test: 'b113-mana-spent', min: cnt(m[1]), which: /that spell/i.test(t) ? 'event' : 'self' };
   if ((m = t.match(/^at least (\w+) mana was spent to cast (?:it|this spell|that spell|this creature)$/i)) && cnt(m[1]) != null) return { test: 'b113-mana-spent', min: cnt(m[1]), which: /that spell/i.test(t) ? 'event' : 'self' };

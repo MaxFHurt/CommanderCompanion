@@ -251,13 +251,13 @@ export function stateTriggersB125C(game, commit, log) {
 const CDA_COUNT = '((?:lands|creatures|artifacts|enchantments|permanents) (?:you control|your opponents control)|cards in your hand|(?:creature )?cards in your graveyard)';
 export function cdaCountB125C(game, card, def, controllerOf) {
   const text = String(def?.oracleText || '');
-  if (!/ (?:power and toughness are each|power is|toughness is) equal to the number of /.test(text)) return null;
+  if (!/ (?:power and toughness are each|power is|toughness is) equal to (?:twice )?the number of /.test(text)) return null;   // b173A: "twice" (Majestic Myriarch)
   const full = String(def?.name || '').split(' // ')[0], short = full.split(',')[0];
-  const m = text.match(new RegExp(`(?:^|\\n)(?:[A-Z][A-Za-z]+ — )?(?:${esc(full)}|${esc(short)})['’]s (power and toughness are each|power is|toughness is) equal to the number of ${CDA_COUNT}\\.?(?:\\n|$)`));
+  const m = text.match(new RegExp(`(?:^|\\n)(?:[A-Z][A-Za-z]+ — )?(?:${esc(full)}|${esc(short)})['’]s (power and toughness are each|power is|toughness is) equal to (twice )?the number of ${CDA_COUNT}\\.?(?:\\n|$)`));   // b173A: (twice )? is group 2
   if (!m) return null;
   const me = controllerOf(game, card);
   if (!me) return null;
-  const phrase = m[2];
+  const phrase = m[3];
   let n = 0;
   if (/ in your hand$/.test(phrase)) n = (me.deck?.hand || []).length;
   else if (/ in your graveyard$/.test(phrase)) n = (me.deck?.graveyard || []).filter(c => !/^creature cards/.test(phrase) || isCreatureLine(typeLineOf(game, c))).length;
@@ -266,12 +266,13 @@ export function cdaCountB125C(game, card, def, controllerOf) {
     for (const p of game.players || []) if (opp ? p.playerId !== me.playerId && !p.eliminated : p.playerId === me.playerId)
       n += (p.deck?.battlefield || []).filter(c => w === 'permanent' || new RegExp(`\\b${w}\\b`, 'i').test(typeLineOf(game, c))).length;
   }
+  if (m[2]) n *= 2;   // b173A
   const both = /power and toughness/.test(m[1]);
   return { power: both || /^power/.test(m[1]) ? n : 0, toughness: both || /^toughness/.test(m[1]) ? n : 0 };
 }
 /** Audit: is this static line one the game applies (the CDA above)? */
 export function staticAutoB125C(line) {
-  return new RegExp(`^(?:[A-Z][A-Za-z]+ — )?[A-Z][^\\n]*?['’]s (?:power and toughness are each|power is|toughness is) equal to the number of ${CDA_COUNT}\\.?$`).test(String(line || '').replace(/\([^()]*\)/g, '').trim());
+  return new RegExp(`^(?:[A-Z][A-Za-z]+ — )?[A-Z][^\\n]*?['’]s (?:power and toughness are each|power is|toughness is) equal to (?:twice )?the number of ${CDA_COUNT}\\.?$`).test(String(line || '').replace(/\([^()]*\)/g, '').trim());
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
