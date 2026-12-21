@@ -320,4 +320,40 @@ section('Nightshade Assassin: reveal X black cards from your hand; the target cr
   }
 }
 
+section('Practical Research: draw four, then discard two cards unless you discard an instant or sorcery card');
+{
+  const TXT = 'Draw four cards. Then discard two cards unless you discard an instant or sorcery card.';
+  const r = comp(TXT, 'Practical Research');
+  const req = r.requirements.find(q => q.kind === 'b158A-discard-unless');
+  check('supported: a draw and one question', r.supported && !r.unsupported.length && !!req && r.effects[0].kind === 'draw', JSON.stringify(r.effects));
+  const util = { defOf: (g, c) => G(t0).cardDefinitions[c.definitionId], cardOption: (g, c, p, sub) => ({ id: c.instanceId, label: 'c', sub }) };
+  var t0 = null;
+  const setup = (withIS) => {
+    const t = base(); t0 = t;
+    const cards = [mk(t, 0, 'library', SC('L1', 'Land')), mk(t, 0, 'library', SC('C1', 'Creature — Bear', '', { p: 1, t: 1 })), mk(t, 0, 'library', SC(withIS ? 'I1' : 'A1', withIS ? 'Instant' : 'Artifact')), mk(t, 0, 'library', SC('C2', 'Creature — Elf', '', { p: 1, t: 1 }))];
+    const lib = t.P(0).deck.remainingLibrary; for (const c of cards) lib.splice(lib.indexOf(c), 1); lib.unshift(...cards);
+    t.P(0).deck.hand.splice(0);
+    return { t, cards };
+  };
+  const play = (withIS, answers) => {
+    const { t, cards } = setup(withIS); const b = { sourceId: null }; const asked = [];
+    gatherB158A(G(t), { player: t.P(0) }, req, b, (k, f) => { const d = f(); asked.push(d); return answers(d, cards); }, 'k', 'Practical Research', {}, util);
+    applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: null, onEvent: ev(t), ...b });
+    return { t, cards, asked, b };
+  };
+  {
+    const { t, cards, asked } = play(true, (d, cs) => d.kind === 'choose-one' ? cs[2].instanceId : []);
+    check('an instant is among the cards: the question offers it', asked[0].kind === 'choose-one' && asked[0].options.some(o => o.id === cards[2].instanceId) && asked[0].options[0].id === '__many');
+    check('discarding only the instant: 4 drawn, 1 discarded', hand(t) === 3 && t.P(0).deck.graveyard.some(c => c.instanceId === cards[2].instanceId) && t.P(0).deck.graveyard.length === 1, `${hand(t)} in hand, ${t.P(0).deck.graveyard.length} in graveyard`);
+  }
+  {
+    const { t, cards, asked } = play(true, (d, cs) => d.kind === 'choose-one' ? '__many' : [cs[0].instanceId, cs[1].instanceId]);
+    check('declining the instant: two chosen cards are discarded, the instant stays', asked.length === 2 && hand(t) === 2 && t.P(0).deck.graveyard.length === 2 && t.P(0).deck.hand.some(c => c.instanceId === cards[2].instanceId), `${hand(t)} in hand`);
+  }
+  {
+    const { t, asked } = play(false, (d, cs) => [cs[0].instanceId, cs[3].instanceId]);
+    check('no instant or sorcery anywhere: only the two-card question, two discarded', asked.length === 1 && asked[0].kind === 'choose-many' && hand(t) === 2 && t.P(0).deck.graveyard.length === 2);
+  }
+}
+
 done();

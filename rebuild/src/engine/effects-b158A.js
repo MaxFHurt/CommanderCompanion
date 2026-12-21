@@ -14,11 +14,13 @@
 //  - Amy Pond: "choose a suspended card you own and remove that many time counters from it" (a question before resolving; the last counter casts it as time travel does)
 //  - Lockjaw: "put a +1/+1 counter on SELF. When you do, SELF and up to one other target creature you control can't be blocked this turn." (the counter, then two can't-be-blocked effects)
 //  - Nightshade Assassin: "you may reveal X black cards in your hand. If you do, target creature gets -X/-X until end of turn." (a choose-any-number question of black cards; X = how many)
+//  - Practical Research: "Draw four cards. Then discard two cards unless you discard an instant or sorcery card." (one question before resolving, over the hand plus the cards about to be drawn)
 //  - Ancestral Communion: "When you cast this spell …, copy this spell. You may choose a new target for the copy."
 import { definitionFor, locateCardInGame, moveCard, resolveAmount } from './effects.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
+const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
 const isSelf = (n, sourceName) => {
   const a = String(n || '').toLowerCase(), b = String(sourceName || '').toLowerCase();
@@ -116,6 +118,14 @@ export function wholeB158A(text, compileFn, sourceName = 'This card') {
     const e = a?.effects?.[0];
     if (!ok(a) || a.effects.length !== 1 || e.kind !== 'pump' || e.power !== '-X' || e.toughness !== '-X' || a.requirements.length !== 1 || a.requirements[0].kind !== 'target' || a.requirements[0].bind !== e.bind) return null;
     return done([{ kind: 'b158A-reveal-count', bind: 'b158Arev', skip: 1 }, e], [...a.requirements, { kind: 'b158A-reveal-pick', bind: 'b158Arev', color: m[1].toLowerCase(), label: `reveal any number of ${m[1].toLowerCase()} cards from your hand (X)` }]);
+  }
+
+  // --- Practical Research
+  if ((m = s.match(/^draw (a|one|two|three|four|five|six|seven) cards?\. then discard (a|one|two|three|four) cards? unless you discard an? (instant or sorcery|creature|land|artifact|enchantment|planeswalker) card\.?$/i))) {
+    const d = compileFn(`Draw ${m[1]} ${/^(a|one)$/i.test(m[1]) ? 'card' : 'cards'}.`, { sourceName });
+    if (!ok(d) || d.effects.length !== 1 || d.effects[0].kind !== 'draw' || d.effects[0].scope !== 'you' || d.requirements.length) return null;
+    const draw = NUMW[m[1].toLowerCase()], n = NUMW[m[2].toLowerCase()];
+    return done([d.effects[0], { kind: 'b158A-discard-unless', bind: 'b158Adu' }], [{ kind: 'b158A-discard-unless', bind: 'b158Adu', draw, n, filter: m[3].toLowerCase(), label: `discard ${n} card${n === 1 ? '' : 's'}, or one ${m[3].toLowerCase()} card` }]);
   }
 
   // --- Ancestral Communion: the cast trigger's copy (the spell is still on the stack)
@@ -245,6 +255,13 @@ export function applyB158A(game, controllerId, effect, bindings, notes, emit, ap
     notes.push(`${me?.displayName || 'You'} reveal${me ? 's' : ''} ${real.map(id => nameOf(me.deck.hand.find(c => c.instanceId === id))).join(', ')}.`);
     return true;
   }
+  if (k === 'b158A-discard-unless') {
+    const me = (game.players || []).find(p => p.playerId === controllerId);
+    const ids = [].concat(bindings[effect.bind] || []).filter(id => (me?.deck?.hand || []).some(c => c.instanceId === id));   // only what is still in hand (a card never drawn is not discarded)
+    if (!ids.length) { notes.push('Nothing is discarded.'); return true; }
+    applyFx([{ kind: 'discard', scope: 'you', amount: ids.length, cardIds: ids }]);
+    return true;
+  }
   if (k === 'b158A-copy-this-spell') {
     if (bindings.eventStackId) applyFx([{ kind: 'copy-stack', bind: 'eventStackId', soft: true, retarget: true }]);
     else applyFx([{ kind: 'copy-self', retarget: true }]);
@@ -269,6 +286,22 @@ export function gatherB158A(game, ctx, req, bindings, ask, key, title, base, uti
     const rows = (me?.deck?.hand || []).filter(c => (util.defOf(game, c)?.colors || []).includes(C) && c.instanceId !== bindings.sourceId);
     if (!rows.length) { bindings[req.bind] = []; return true; }
     bindings[req.bind] = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-many', private: false, title, prompt: `Reveal any number of ${req.color} cards from your hand. X is how many (none: nothing happens).`, min: 0, max: rows.length, options: rows.map(c => util.cardOption(game, c, me, 'Your hand')) }));
+    return true;
+  }
+  if (req.kind === 'b158A-discard-unless') {
+    const me = ctx?.player, coming = (me?.deck?.remainingLibrary || []).slice(0, Number(req.draw || 0));
+    const hand = [...(me?.deck?.hand || []).filter(c => c.instanceId !== bindings.sourceId), ...coming];
+    const fits = c => { const tl = String(util.defOf(game, c)?.typeLine || '').split('\u2014')[0]; return req.filter === 'instant or sorcery' ? /\b(?:Instant|Sorcery)\b/.test(tl) : new RegExp(`\\b${req.filter}\\b`, 'i').test(tl); };
+    const opt = c => util.cardOption(game, c, me, coming.includes(c) ? 'You draw this' : 'Your hand');
+    if (!hand.length) { bindings[req.bind] = []; return true; }
+    const special = hand.filter(fits);
+    if (special.length) {
+      const pick = ask(`${key}:unless`, () => ({ ...base, cancellable: false, kind: 'choose-one', private: true, title, prompt: `Discard ${req.n === 1 ? 'a card' : `${req.n} cards`}, unless you discard one ${req.filter} card instead.`,
+        options: [{ id: '__many', label: `Discard ${req.n} card${req.n === 1 ? '' : 's'}` }, ...special.map(c => ({ ...opt(c), sub: `Discard only this ${req.filter} card` }))] }));
+      if (pick && pick !== '__many') { bindings[req.bind] = [pick]; return true; }
+    }
+    const need = Math.min(Number(req.n || 1), hand.length);
+    bindings[req.bind] = need === hand.length ? hand.map(c => c.instanceId) : [].concat(ask(`${key}:many`, () => ({ ...base, cancellable: false, kind: 'choose-many', private: true, title, prompt: `Choose ${need} card${need === 1 ? '' : 's'} to discard (including the cards you are about to draw).`, options: hand.map(opt), min: need, max: need })));
     return true;
   }
   if (req.kind !== 'b158A-suspended-pick') return false;
