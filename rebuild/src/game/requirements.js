@@ -214,6 +214,7 @@ function matchesPermanentScope(game, card, scope, source = null, player = null) 
   if (/\bthat attacked (?:or blocked )?this turn\b/.test(scope) && card.attackedTurn !== game.turnNumber && !(/or blocked/.test(scope) && card.blockedTurn === game.turnNumber)) return false;   // Hexhaven Dueling Arena, Divine Verdict-style limits
   if (/attacking or blocking/.test(scope) && !isCombatParticipant(game, card.instanceId)) return false;
   else if (/\battacking\b/.test(scope) && !(game.combatState?.attackers || []).some(a => a.instanceId === card.instanceId)) return false;
+  else if (/\bblocking\b/.test(scope) && !/\bblocking or\b|\bor blocking\b/.test(scope) && !Object.values(game.combatState?.blocks || {}).some(row => (row?.assignments || []).some(x => x.blockerId === card.instanceId))) return false;   // batch 68 review: "target blocking creature" offered any creature
   if (/\benchanted\b/.test(scope) && !(game.players || []).some(q => (q.deck?.battlefield || []).some(x => x.attachedTo === card.instanceId && /\bAura\b/.test(defOf(game, x)?.typeLine || '')))) return false;
   if (/with a counter on it/.test(scope) && !Object.values(card.counters || {}).some(v => Number(v) > 0)) return false;
   if (/\bnontoken\b/.test(scope) && card.token) return false;
