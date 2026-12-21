@@ -6,6 +6,7 @@ import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effects.js';
 import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { triggerBindings, castText } from '../../src/game/ops.js';
+import { validateRequiredAttackers } from '../../src/engine/rules.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.cmc ?? 0, layout: 'normal', legalities: {}, image_uris: null, rarity: 'rare', set: 'tst', collector_number: String(uid) });
@@ -145,6 +146,51 @@ section('Mega Flare: for each opponent, up to one target creature takes damage e
     cast(t, spell, {}, seen);
     check(kicked ? 'kicked: the 6/6 Dragon is made first, so the chosen creature takes 6' : 'unkicked: no Dragon, the Elves (power 1) deal 1', dmg(air) === (kicked ? 6 : 1) || (kicked && !t.P(1).deck.battlefield.includes(air)), `${dmg(air)} ${JSON.stringify(seen.map(x => x.key))}`);
   }
+}
+
+section('Dulcet Sirens / Knight Rampager: must attack a named or random opponent; random damage');
+{
+  const base3 = () => { const t = newGame(['simic', 'simic', 'simic']); t.keepAll(); for (const p of t.game.players) for (const c of p.deck.hand.splice(0)) { c.zone = 'library'; p.deck.remainingLibrary.push(c); } t.autoPass = false; return t; };
+  const sirens = comp('Target creature attacks target opponent this turn if able.', 'Dulcet Sirens');
+  check('Sirens compiles with a creature and an opponent', sirens.supported && sirens.requirements.length === 2 && sirens.requirements[1].kind === 'player', JSON.stringify(sirens));
+  const t = base3(); const bear = mk(t, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+  const p0 = t.P(0).playerId, p1 = t.P(1).playerId, p2 = t.P(2).playerId;
+  // the bear's controller (P1) attacks; the restriction names P2 (a legal defender for P1)
+  applyEffects(t.game, p0, sirens.effects, { sourceId: null, target0: bear.instanceId, player0: p2 });
+  const must = (bear.temporaryEffects || []).find(e => e.restriction === 'must-attack');
+  check('the bear carries a must-attack restriction naming that player until end of turn', must && must.playerId === p2 && must.expires === 'cleanup', JSON.stringify(bear.temporaryEffects));
+  t.game.phase = 'declare-attackers';
+  const bad = validateRequiredAttackers({ game: t.game, player: t.P(1), draft: [{ instanceId: bear.instanceId, defenderId: p0 }] });
+  const good = validateRequiredAttackers({ game: t.game, player: t.P(1), draft: [{ instanceId: bear.instanceId, defenderId: p2 }] });
+  const none = validateRequiredAttackers({ game: t.game, player: t.P(1), draft: [] });
+  check('attacking the wrong player or nobody is refused; attacking the named player is fine', !bad.legal && good.legal && !none.legal, JSON.stringify([bad, good, none]));
+  { const t2 = base3(); const b2 = mk(t2, 1, 'battlefield', SC('Bear', 'Creature — Bear', '', { p: 2, t: 2 }));
+    applyEffects(t2.game, t2.P(0).playerId, sirens.effects, { sourceId: null, target0: b2.instanceId, player0: t2.P(1).playerId });
+    check('naming the creature\'s own controller requires nothing', !(b2.temporaryEffects || []).some(e => e.restriction === 'must-attack') && validateRequiredAttackers({ game: { ...t2.game, phase: 'declare-attackers' }, player: t2.P(1), draft: [] }).legal); }
+
+  const rampage = comp('Choose an opponent at random. This creature attacks that player this combat if able.', 'Knight Rampager');
+  check('Rampager attack clause compiles', rampage.supported && rampage.effects[0].kind === 'b159C-must-attack-random', JSON.stringify(rampage));
+  const seen = new Set();
+  for (let i = 0; i < 40; i++) {
+    const t3 = base3(); const kr = mk(t3, 0, 'battlefield', SC('Knight Rampager', 'Artifact Creature — Knight', '', { p: 5, t: 5 }));
+    applyEffects(t3.game, t3.P(0).playerId, rampage.effects, { sourceId: kr.instanceId });
+    const m = (kr.temporaryEffects || []).find(e => e.restriction === 'must-attack');
+    if (m) seen.add(t3.game.players.findIndex(p => p.playerId === m.playerId));
+  }
+  check('the opponent is chosen at random: both opponents come up, never me', seen.size === 2 && !seen.has(0), JSON.stringify([...seen]));
+
+  const dmg = comp('It deals 4 damage to target opponent chosen at random.', 'Knight Rampager');
+  check('the death damage has no target requirement (random pick)', dmg.supported && dmg.requirements.length === 0 && dmg.effects[0].kind === 'b159C-random-opponent-damage', JSON.stringify(dmg));
+  const hit = {};
+  for (let i = 0; i < 40; i++) {
+    const t4 = base3(); const l0 = t4.P(0).life, l1 = t4.P(1).life, l2 = t4.P(2).life;
+    applyEffects(t4.game, t4.P(0).playerId, dmg.effects, { sourceId: null });
+    const d = [l0 - t4.P(0).life, l1 - t4.P(1).life, l2 - t4.P(2).life];
+    check(`exactly one opponent takes 4 (run ${i})`, d[0] === 0 && d[1] + d[2] === 4 && (d[1] === 4 || d[2] === 4), JSON.stringify(d));
+    hit[d[1] === 4 ? 1 : 2] = true;
+  }
+  check('both opponents were hit over many runs', hit[1] && hit[2]);
+  check('another card\'s "deals 5 damage to target opponent chosen at random" is left to the older reading', comp('Other Card deals 5 damage to target opponent chosen at random.', 'Explosion of Riches').effects.every(e => e.kind !== 'b159C-random-opponent-damage'));
 }
 
 done();

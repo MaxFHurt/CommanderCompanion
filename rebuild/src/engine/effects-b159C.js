@@ -41,6 +41,14 @@ export function wholeB159C(text, compileFn, sourceName = 'This card') {
   // ---- Hired Giant ----
   if (/^each (?:other player|opponent) may search their library for a land card and put (?:that card|it) onto the battlefield\. then each player who searched their library this way shuffles\.?$/i.test(s))
     return done([{ kind: 'their-search', each: true, others: true, filter: 'land', tapped: false, optional: true, b159Cdecline: true }]);
+  // ---- Dulcet Sirens: "Target creature attacks target opponent this turn if able." (the Encore-style must-attack with a named player) ----
+  if (/^target creature attacks target opponent this turn if able\.?$/i.test(s))
+    return done([{ kind: 'b159C-must-attack-player', bind: 'target0', playerBind: 'player0' }], [{ kind: 'target', bind: 'target0', scope: 'target creature', label: 'target creature' }, { kind: 'player', bind: 'player0', scope: 'opponent', label: 'Target opponent' }]);
+  // ---- Knight Rampager: "Choose an opponent at random. This creature attacks that player this combat if able." ----
+  if (/^choose an opponent at random\. (?:this creature|it) attacks that player this combat if able\.?$/i.test(s)) return done([{ kind: 'b159C-must-attack-random' }]);
+  // ---- Knight Rampager: "it deals 4 damage to target opponent chosen at random" is a random pick, not a target the player chooses ----
+  if ((m = s.match(/^(?:it|this creature|this permanent|selfname|([^.,]+?)) deals (\d+) damage to target opponent chosen at random\.?$/i)) && (!m[1] || isSelf(m[1], sourceName)))
+    return done([{ kind: 'b159C-random-opponent-damage', amount: Number(m[2]), sourceName }]);
   // ---- Mega Flare: one chosen creature per opponent, each takes the greatest power among your creatures ----
   if ((m = s.match(/^(.*?)\s*for each opponent, choose up to one target creature that player controls\. ([^.]+?) deals damage equal to the greatest power among creatures you control to each of the chosen creatures\.?$/i)) && isSelf(m[2], sourceName)) {
     let lead = [];
@@ -76,6 +84,34 @@ export function applyB159C(game, controllerId, effect, bindings, notes, run) {
       n++;
     }
     notes.push(n ? `${effect.sourceName || 'The spell'} deals ${amount} damage to ${n} chosen creature${n === 1 ? '' : 's'}.` : 'No chosen creature takes damage.');
+    return true;
+  }
+  if (k === 'b159C-must-attack-player' || k === 'b159C-must-attack-random') {
+    const me = (game.players || []).find(p => p.playerId === controllerId);
+    let pid, cid;
+    if (k === 'b159C-must-attack-random') {
+      cid = bindings.sourceId;
+      const opps = (game.players || []).filter(p => p.playerId !== controllerId && !p.eliminated);
+      if (!opps.length) return true;
+      const o = opps[Math.floor(Math.random() * opps.length)];
+      pid = o.playerId;
+      notes.push(`${o.displayName} is chosen at random.`);
+    } else { cid = bindings[effect.bind]; pid = bindings[effect.playerBind]; }
+    const hit = cid && locateCardInGame(game, cid), tp = (game.players || []).find(p => p.playerId === pid);
+    if (!hit || hit.zone !== 'battlefield' || !/\bCreature\b/.test(definitionFor(game, hit.card)?.typeLine || '') || !tp || tp.eliminated) { notes.push('That creature or player is no longer legal.'); return true; }
+    if ((hit.card.controllerId || hit.player?.playerId) === pid) { notes.push('It cannot attack its own controller, so nothing is required.'); return true; }
+    // Encore-style restriction (rules.js / legal.js read playerId): it must attack that player this turn if able.
+    hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'combat-restriction', restriction: 'must-attack', playerId: pid, expires: 'cleanup' }];
+    notes.push(`${definitionFor(game, hit.card)?.name || 'The creature'} attacks ${tp.displayName} this turn if able.`);
+    return true;
+  }
+  if (k === 'b159C-random-opponent-damage') {
+    const opps = (game.players || []).filter(p => p.playerId !== controllerId && !p.eliminated);
+    if (!opps.length) return true;
+    const o = opps[Math.floor(Math.random() * opps.length)];
+    notes.push(`${o.displayName} is chosen at random.`);
+    bindings.__b159Cvictim = o.playerId;
+    run([{ kind: 'damage', amount: effect.amount, bind: '__b159Cvictim', sourceName: effect.sourceName }]);
     return true;
   }
   return false;
