@@ -716,6 +716,7 @@ section('batch 38 review: names after "named" keep their letters');
     check('Goblin-town: "target Goblin or Orc you control" offers my Goblins and Orcs only', ids.includes(gob.instanceId) && ids.includes(orc.instanceId) && !ids.includes(elf.instanceId) && !ids.includes(foe.instanceId), JSON.stringify(ids)); }
   check('Daring Mechanic ("target Mount or Vehicle") stays by hand', !comp('Put a +1/+1 counter on target Mount or Vehicle.').supported);
   check('Lagorin ("up to two target Mounts and/or Vehicles") stays by hand', !comp('Put a +1/+1 counter on each of up to two target Mounts and/or Vehicles.').supported);
+  check('Fate Transfer: "another target creature" cannot be the first target', comp('Move all counters from target creature onto another target creature.').requirements[1]?.excludeBind === 'target0');
   { const r = comp('Draw a card, then you may put a land card from your hand onto the battlefield tapped.'); check('H.E.R.B.I.E.: the land put may be the card just drawn (plusDraw 1)', r.supported && r.requirements.find(q => q.kind === 'hand-card')?.plusDraw === 1); }
   { const r = comp('You may put a land card from your hand onto the battlefield.'); check('a put with no draw before it gets no plusDraw', !r.requirements.find(q => q.kind === 'hand-card')?.plusDraw); }
   check('Maelstrom Pulse is still read', comp('Destroy target nonland permanent and all other permanents with the same name as that permanent.').supported);

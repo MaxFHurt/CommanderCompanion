@@ -4142,7 +4142,22 @@ function bridgePronoun(clause, parts, sourceName) {
 const THAT_MANY_SETTERS_B115 = new Set(['discard-hand', 'b101-discard-chosen', 'exchange-life']);
 const COMPILE_CACHE = new Map();
 let NO_PERMIT_B114 = false;   // set while a text is read again without the batch 2 permission reading (see the post-check below)
+// batch 57 review: checks on every finished reading, the whole-text readers included (they return before the inner post-checks).
+let OUTER_DEPTH_B57R = 0;
 export function compileEffectText(text, opts = {}) {
+  OUTER_DEPTH_B57R++;
+  try {
+    const r = compileEffectTextB57R(text, opts);
+    if (OUTER_DEPTH_B57R !== 1 || !r?.supported || !(r.requirements || []).some(q => q.kind === 'target' && /^another target\b/i.test(q.label || '') && !q.excludeBind)) return r;
+    // "… from target creature onto another target creature" (Fate Transfer): the second target must differ from the first.
+    return { ...r, requirements: r.requirements.map((q, i) => {
+      if (q.kind !== 'target' || !/^another target\b/i.test(q.label || '') || q.excludeBind) return q;
+      const prev = r.requirements.slice(0, i).reverse().find(x => x.kind === 'target');
+      return prev ? { ...q, excludeBind: prev.bind } : q;
+    }) };
+  } finally { OUTER_DEPTH_B57R--; }
+}
+function compileEffectTextB57R(text, opts = {}) {
   { const r54 = typeof text === 'string' ? rewriteB154A(text) : text; if (r54 !== text) return compileEffectText(r54, opts); }   // b154A: "{E}{E} ." left by a reminder
   { const r55 = typeof text === 'string' ? rewriteB155A(text) : text; if (r55 !== text) return compileEffectText(r55, opts); }   // b155A: "up to one target A, up to one target B, and …" is one sentence per target
   { const w54 = typeof text === 'string' ? wholeB154A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w54) return w54; }   // b154A
