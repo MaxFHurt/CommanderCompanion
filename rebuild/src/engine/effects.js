@@ -1011,6 +1011,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       continue;
     }
     if (effect.kind === 'source-to-library-top') {
+      if (bindings.skipEffects > 0) { bindings.skipEffects--; continue; }   // batch 51 review: a failed "If …" before it skips it (the general skip check comes later)
       const hit = locateCardInGame(game, bindings.sourceId);
       if (hit && hit.zone === 'battlefield') { moveCard(game, bindings.sourceId, 'library', { position: 'top', onEvent: e => emit(bindings, e) }); notes.push(`${cardName(game, hit.card)} goes on top of its owner's library.`); }
       continue;
