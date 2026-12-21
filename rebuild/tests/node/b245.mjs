@@ -9,6 +9,7 @@ import { triggerBindings } from '../../src/game/ops.js';
 import { advanceTurn } from '../../src/engine/phase.js';
 import { specialRows } from '../../src/game/legal.js';
 import { castModes } from '../../src/game/casting.js';
+import { gatherB158A } from '../../src/engine/effects-b158A.js';
 import { castTriggers } from '../../src/engine/keyword-triggers.js';
 import { withOverlay } from '../../src/engine/overlay.js';
 import { effectivePower, effectiveToughness, cardHasKeyword } from '../../src/engine/combat.js';
@@ -256,6 +257,29 @@ section('Ghost Ark: each artifact creature card in your graveyard gains unearth 
   check('granted once, even if the ability resolves twice', (golem.grantedText || []).length === 1);
   advanceTurn(G(t));
   check('at end of turn it is gone', !rows(golem).length && !(golem.grantedText || []).length, JSON.stringify(golem.grantedText));
+}
+
+section('Amy Pond: choose a suspended card you own and remove that many time counters from it');
+{
+  const TXT = 'choose a suspended card you own and remove that many time counters from it.';
+  const r = comp(TXT, 'Amy Pond');
+  check('supported, one question', r.supported && !r.unsupported.length && r.requirements.length === 1 && r.requirements[0].kind === 'b158A-suspended-pick', JSON.stringify(r.requirements));
+  const susp = (t, i, name, n) => { const c = mk(t, i, 'exile', SC(name, 'Sorcery', '')); c.suspended = true; c.counters = { time: n }; c.ownerId = t.P(i).playerId; return c; };
+  const t = base(); const a = susp(t, 0, 'Rift Bolt', 3), b = susp(t, 0, 'Ancestral Vision', 4), foe = susp(t, 1, 'Their Spell', 2);
+  const plain = mk(t, 0, 'exile', SC('Plain Exiled', 'Sorcery', '')); plain.counters = { time: 2 };
+  let asked = null;
+  gatherB158A(G(t), { player: t.P(0), sourceName: 'Amy Pond' }, r.requirements[0], {}, (k, f) => { asked = f(); return asked.options[0].id; }, 'k', 'Amy Pond', {}, { cardOption: (g, c) => ({ id: c.instanceId, label: 'x' }) });
+  check('only my suspended cards with time counters are offered', asked && asked.options.length === 2 && asked.options.every(o => [a.instanceId, b.instanceId].includes(o.id)), JSON.stringify(asked?.options));
+  applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: null, onEvent: ev(t), b158Asus: a.instanceId, eventAmount: 2 });
+  check('2 damage: 3 time counters become 1; the other card is untouched', a.counters.time === 1 && b.counters.time === 4 && foe.counters.time === 2);
+  G(t).flow = G(t).flow || {};
+  applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: null, onEvent: ev(t), b158Asus: a.instanceId, eventAmount: 5 });
+  check('more damage than counters: the last counter goes and the card is cast free', a.counters.time === undefined && a.suspendCast === true && G(t).flow.freeCast?.instanceId === a.instanceId, JSON.stringify([a.counters, G(t).flow.freeCast]));
+  applyEffects(G(t), t.P(0).playerId, r.effects, { sourceId: null, onEvent: ev(t), b158Asus: foe.instanceId, eventAmount: 1 });
+  check("an opponent's suspended card is not mine to choose", foe.counters.time === 2);
+  const t2 = base(); let asked2 = 'none';
+  gatherB158A(G(t2), { player: t2.P(0), sourceName: 'Amy Pond' }, r.requirements[0], {}, () => { asked2 = 'asked'; return 'x'; }, 'k', 'Amy Pond', {}, { cardOption: () => ({}) });
+  check('no suspended card: nothing to ask', asked2 === 'none');
 }
 
 done();

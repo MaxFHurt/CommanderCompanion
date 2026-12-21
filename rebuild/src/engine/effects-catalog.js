@@ -17,6 +17,7 @@ import { gatherB151C } from './effects-b151C.js';   // b151C
 import { gatherB154A } from './effects-b154A.js';   // b154A
 import { gatherB156C } from './effects-b156C.js';   // b156C
 import { gatherB157A } from './effects-b157A.js';   // b157A
+import { gatherB158A } from './effects-b158A.js';   // b158A
 import { gatherB157B } from './effects-b157B.js';   // b157B
 import { compileB49Clause, compileB49Sequence, applyB49, gatherB49 } from './effects-b49.js';
 import { gatherB123A } from './effects-b123A.js';   // b123A
@@ -899,6 +900,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB154A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b154A: Yennett
   if (gatherB156C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b156C: Vexing Devil
   if (gatherB157A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b157A: Reckless Crew
+  if (gatherB158A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b158A: Amy Pond
   if (gatherB157B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b157B: Labyrinth Raptor, Nicol Bolas, Izoni, Pia Nalaar
   if (req.kind === 'forage') {
     const gy = player.deck.graveyard || [], foods = (player.deck.battlefield || []).filter(c => /\bFood\b/.test(util.defOf(game, c)?.typeLine || ''));

@@ -11,6 +11,7 @@
 //  - Delif's Cone: "This turn, when target creature you control attacks and isn't blocked, you may gain life equal to its power. If you do, it assigns no combat damage this turn."
 //    (a delayed watcher on that creature's 'unblocked' event, triggers.js dueDelayedTriggers -> dueB158A; a yes/no asked when it triggers)
 //  - Ghost Ark: "each artifact creature card in your graveyard gains unearth {3} until end of turn" (the card's text gains an Unearth line, so legal.js offers it; phase.js cleanup takes it away)
+//  - Amy Pond: "choose a suspended card you own and remove that many time counters from it" (a question before resolving; the last counter casts it as time travel does)
 //  - Ancestral Communion: "When you cast this spell …, copy this spell. You may choose a new target for the copy."
 import { definitionFor, locateCardInGame, moveCard, resolveAmount } from './effects.js';
 
@@ -91,6 +92,10 @@ export function wholeB158A(text, compileFn, sourceName = 'This card') {
   // --- Ghost Ark
   if ((m = s.match(/^each (artifact creature|creature|artifact) cards? in your graveyard gains unearth ((?:\{[^}]+\})+) until end of turn\.?$/i)))
     return done([{ kind: 'b158A-grant-unearth', types: m[1].toLowerCase().split(' '), cost: m[2] }]);
+
+  // --- Amy Pond
+  if (/^choose a suspended card you own and remove that many time counters from it\.?$/i.test(s))
+    return done([{ kind: 'b158A-remove-time', bind: 'b158Asus' }], [{ kind: 'b158A-suspended-pick', bind: 'b158Asus', label: 'a suspended card you own' }]);
 
   // --- Ancestral Communion: the cast trigger's copy (the spell is still on the stack)
   if (/^copy this spell\. you may choose a new target for the copy\.?$/i.test(s)) return done([{ kind: 'b158A-copy-this-spell' }]);
@@ -198,6 +203,18 @@ export function applyB158A(game, controllerId, effect, bindings, notes, emit, ap
     notes.push(n ? `${n} card${n === 1 ? '' : 's'} in your graveyard gain${n === 1 ? 's' : ''} unearth ${effect.cost} until end of turn.` : 'No card gains unearth.');
     return true;
   }
+  if (k === 'b158A-remove-time') {
+    const me = (game.players || []).find(p => p.playerId === controllerId);
+    const hit = bindings[effect.bind] && locateCardInGame(game, bindings[effect.bind]);
+    if (!hit || hit.zone !== 'exile' || !hit.card.suspended || Number(hit.card.counters?.time || 0) < 1 || hit.card.ownerId && hit.card.ownerId !== controllerId) { notes.push('There is no suspended card to remove counters from.'); return true; }
+    const card = hit.card, n = Math.max(0, Number(bindings.eventAmount || 0)), had = Number(card.counters.time || 0), took = Math.min(n, had);
+    card.counters.time = had - took;
+    notes.push(`${nameOf(card)} loses ${took} time counter${took === 1 ? '' : 's'}.`);
+    emit({ type: 'counter-removed', sourceId: card.instanceId, controllerId, counter: 'time', amount: took });
+    // the last time counter removed from a suspended card: it is cast without paying its mana cost (as time travel does)
+    if (card.counters.time === 0 && game.flow && !game.flow.freeCast) { delete card.counters.time; card.suspendCast = true; game.flow.freeCast = { playerId: me.playerId, instanceId: card.instanceId }; notes.push(`${nameOf(card)} may be cast without paying its mana cost.`); }
+    return true;
+  }
   if (k === 'b158A-copy-this-spell') {
     if (bindings.eventStackId) applyFx([{ kind: 'copy-stack', bind: 'eventStackId', soft: true, retarget: true }]);
     else applyFx([{ kind: 'copy-self', retarget: true }]);
@@ -213,4 +230,13 @@ export function dueB158A(game, d, event) {
   if (Number(game.turnNumber || 0) > Number(w.untilTurn || 0)) return { due: false, keep: false };   // "this turn" is over
   const hit = event?.type === 'unblocked' && event.sourceId === w.cardId;
   return { due: hit, keep: true };   // it can be unblocked again in an extra combat this turn
+}
+
+/** Questions asked before the effect resolves (effects-catalog.js passes unknown requirement kinds here). */
+export function gatherB158A(game, ctx, req, bindings, ask, key, title, base, util) {
+  if (req.kind !== 'b158A-suspended-pick') return false;
+  const me = ctx?.player, rows = (me?.deck?.exile || []).filter(c => c.suspended && Number(c.counters?.time || 0) > 0 && (!c.ownerId || c.ownerId === me.playerId));
+  if (!rows.length) { bindings[req.bind] = null; return true; }
+  bindings[req.bind] = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title, prompt: 'Choose a suspended card you own.', options: rows.map(c => util.cardOption(game, c, me, `${Number(c.counters.time)} time counter${Number(c.counters.time) === 1 ? '' : 's'}`)) }));
+  return true;
 }
