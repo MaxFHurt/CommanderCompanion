@@ -11,6 +11,7 @@
 // before the watcher exists, so applyB128C also looks through the resolution's own event log (bindings.__log) for a death it missed.
 import { locateCardInGame } from './effects.js';
 import { fitsB153A } from './effects-b153A.js';   // b153A
+import { fitsB159C } from './effects-b159C.js';   // b159C
 
 export const QUICK_B128C = /^(?:When|Whenever) .+? this turn, /i;
 
@@ -95,6 +96,7 @@ export function compileSeqB128C(clauses, i, parts, sourceName, compileFn) {
 
 function fits(w, ev, controllerId, game) {
   { const h = fitsB153A(w, ev, controllerId, game); if (h !== undefined) return h; }   // b153A: Theoretical Duplication
+  { const h = fitsB159C(w, ev); if (h !== undefined) return h; }   // b159C: Melira, the Living Cure
   if (w.ev === 'combat-damage-player' && w.pw && ev?.type === 'combat-damage-creature') {   // b134A: combat damage dealt to a planeswalker
     const t = ev.targetId && locateCardInGame(game, ev.targetId);
     return !!t && /\bPlaneswalker\b/.test(String(game.cardDefinitions?.[t.card.definitionId]?.typeLine || '')) && ev.controllerId === controllerId && Number(ev.amount || 0) > 0 && (w.maxPower == null || Number(ev.power) <= w.maxPower);
