@@ -2355,7 +2355,7 @@ function gamePlanHtml(d, A) {
               esc(x.what.toLowerCase()) +
               '</p>'
           )
-          .join('')
+          .join('') + '<div class="row"><button class="btn sm" data-act="combo-show">See how the combos work</button></div>'
       : '') +
     (e.finishers.length
       ? '<div class="row">' +

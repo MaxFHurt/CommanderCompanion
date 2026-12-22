@@ -30,6 +30,7 @@ Line numbers drift; grep the function name (`grep -n "^function name" file`), th
 | Generate button | ui/events.js case 'gen-go' → ui/upgrades.js · startPlan |
 | Build a Deck Basic / Advanced (20 Dec) | ui/architect.js · archMode, archHtml (Basic: plan, power, budget chips, my cards, theme), archTog switches, archNarrowHtml (too-narrow warning), archAct; Build panel switches ui/views.js (lean-more, lean-lowcurve, theme-on/theme-all); staples under theme engine/library.js · themeLockOk/themeLockCtx (UP.themeKeep); tests UI-V4-BASIC-01, UI-V4-ARCH-01..06; measure tools/tests/suite (restrict.js in /mnt/project-files/basicmode) |
 | Upgrade list | engine/upgrades.js · upgradePaths, tierPick; ui/library.js · recsFor; kept after a swap: ui/library.js · keepRecs / keepRecsAny / carryRecs (every swap button; test UI-SWAP-01); page: ui/deck.js (PV rows, sheets) |
+| Combo and interaction diagrams on Build stats (22 Dec) | deck/ui/combos.js · combosHtml, cbHtml, cbFlow (steps + loop), flowHtml, chainsHtml; steps data/combo-steps/ from tools/build-combo-steps.mjs (test UI-COMBO-03) |
 | Upgrades tab number | ui/views.js · upCardCount |
 | Fix menus / land rule | engine/mana.js · fixSwaps, landCovers; engine/upgrades.js · landColors |
 | Card reading (roles, tags); roles both ways (UP.roles2, owner 28 Nov option B: misses added, over-reads dropped; awaiting approval) | engine/reading.js · roles2Fix (called last in library.js tags); tools/readers-report.md; diff tool /home/user/dc-runs/roles (dump.mjs, diff.sh) |

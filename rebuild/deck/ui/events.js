@@ -2120,6 +2120,19 @@ function handleAct(act, v, n, pArg, cutArg) {
       })();
       return;
     }
+    case 'cb-all':
+      (S.cbAll || (S.cbAll = {}))[cur().id] = !(S.cbAll || {})[cur().id];
+      render();
+      return;
+    case 'flow-all':
+      (S.flowAll || (S.flowAll = {}))[cur().id + v] = !(S.flowAll || {})[cur().id + v];
+      render();
+      return;
+    case 'combo-show':
+      S.tab = 'stats';
+      render();
+      if ($('#combo-view')) $('#combo-view').scrollIntoView({block: 'start'});
+      return;
     case 'deck-pop':
       openDeckPop(v);
       return;
