@@ -9,7 +9,7 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 
 Deck Builder "fewer sliders, combos always in" (claude/project-thread-c8jjtl 8f4362b) and card batches 55-69, the last card work (claude/project-thread-049nky 6df4d9d, **28,202 automatic**) on 1.0.15, midnight ET release.
 Tests (cloud, on 9e1ee85; 6df4d9d changes docs only): node suites all pass (b266-b310 new), soak 3x40 0 problems, browser suites all
-pass except flows_ui 33/34 (as since 1.0.2), devices_ui 704/704, Deck Builder UI 167/168 (UI-B103-01 passes alone), semantics 61/2 as
+pass except flows_ui 33/34 (as since 1.0.2), devices_ui 704/704, Deck Builder UI 167/168 (UI-B103-01 passes alone); rerun with c8jjtl merged: UI 166/168 (UI-B103-01, UI-ASYNC-01 pass alone), mats_ui 31/32 (32/32 alone), devices_ui 704/704, semantics 61/2 as
 before, gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring.
 
 ## Deck Builder: fewer sliders, combos always in (22 Dec, branch claude/project-thread-c8jjtl, not live yet)
