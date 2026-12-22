@@ -11,7 +11,7 @@ const WIN = /^(Win the game|Infinite damage|Infinite lifeloss|Infinite combat ph
 const CREATURES_ONLY = /damage to (most |all |some |each )?(other )?creatures/i;
 const ENG = /^Infinite (colored |colorless |red |blue |green |white |black )?mana|^Infinite card draw/i;
 // Calls onObject(text) for each object directly inside the top-level "variants" array.
-function splitter(onObject){
+export function splitter(onObject){
   let depth = 0, inStr = false, esc = false, key = '', keyBuf = null, inVariants = false, buf = null;
   return chunk => { for (let i = 0; i < chunk.length; i++){ const ch = chunk[i];
     if (buf !== null) buf.push(ch);

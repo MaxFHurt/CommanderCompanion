@@ -5,6 +5,20 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.17 live (23 Dec, build 1.0.0-rebuild.146, Deck Builder 248)
+
+Combo and card interaction diagrams on the Deck Builder's Build stats tab (claude/project-thread-kdbr77 be5e3fd2) on 1.0.16, midnight
+ET release. No score, pick or generator changes. deck/data/combo-steps (64 files) stays out of precache.json.
+
+## Combo and interaction diagrams on Build stats (22 Dec, claude/project-thread-kdbr77, on 1.0.16; not released yet)
+
+Owner, 22 Dec: put combos in and explain "how it works on the stats page", "in a diagram style visual". New `deck/ui/combos.js`: Your
+combos (cards, what must be true first, numbered steps with the repeating part as a loop, the result; winning combos one card away)
+and How your cards work together (the planOf chains drawn as enablers -> event -> payoffs; replaces the text Game plan read-out in
+ui/deck.js). Steps: `deck/data/combo-steps/` (64 files, one fetched per combo shown; kept out of precache.json by tools/stamp.mjs),
+made by `deck/tools/build-combo-steps.mjs` from Commander Spellbook; rerun it now and then so newer combos have steps (without them
+the diagram shows the cards and result only). No score or pick changed. Test UI-COMBO-03.
+
 ## Version 1.0.16 live (22 Dec, build 1.0.0-rebuild.145, Deck Builder 247)
 
 Deck Builder "fewer sliders, combos always in" (claude/project-thread-c8jjtl 8f4362b) and card batches 55-69, the last card work (claude/project-thread-049nky 6df4d9d, **28,202 automatic**) on 1.0.15, midnight ET release.
