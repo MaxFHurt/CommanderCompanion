@@ -1764,7 +1764,7 @@ if (RUN('UI-UPSET-01')) { try { if (SHARD) await RESET();
 // Owner, 12 Dec: one place to adjust a build (the Upgrade settings sliders on the left of the deck), upgrades not capped by the
 // deck's cost, the most a new card may cost as a slider, Regenerate upgrades / whole deck each behind a clear warning, no Review tab
 const us = await page.evaluate(async () => { const out = {}, d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; S.upView = 'list'; render(); await recsReady(d); render();
-  const box = document.querySelector('#upset'), lb = document.querySelector('#bscroll #upset-build'); out.panel = !!box && !!lb && ['#upset-spend', '#upset-max'].every(q => !!box.querySelector(q)) && !!lb.querySelector('#upset-theme') && !document.querySelector('#bscroll #upset-spend'); out.noReview = !document.querySelector('[data-act="tab"][data-v="review"]');
+  const box = document.querySelector('#upset'), lb = document.querySelector('#bscroll #upset-build'); out.panel = !!box && !!lb && !!box.querySelector('#upset-spend') && !box.querySelector('#upset-max') && !!lb.querySelector('#upset-theme') && !document.querySelector('#bscroll #upset-spend'); out.noReview = !document.querySelector('[data-act="tab"][data-v="review"]');
   upSetChange(d, 'upset-max', UPSET_PRICES.indexOf(5)); recsFor.k = null; render(); await recsReady(d); render(); const own = ownSet(), R = recsFor(d);
   const picks = R.paths.map((L, i) => (rowCols(d, R, L, i).apex || {}).p).filter(Boolean).map(p => find(p.add)).filter(Boolean); out.picks = picks.length; out.over = picks.filter(c => !own.has(c._n) && !(c.p != null && c.p <= 5)).map(c => c.n + ' $' + c.p).slice(0, 4);
   d.upSet = Object.assign({}, UPSET_DEF); recsFor.k = null; render(); await recsReady(d); render();
@@ -1838,7 +1838,7 @@ const lf = await page.evaluate(async () => { const out = {}, wait = ms => new Pr
   const B = document.querySelector('#bscroll'), P = B && B.closest('section');
   out.theme = !!(B && B.querySelector('#upset-theme')); out.noSpend = !!B && !B.querySelector('#upset-spend, #upset-max');
   out.noName = !!B && !B.querySelector('#deck-name, #dmeta'); out.regen = !!(P && P.querySelector('[data-act="regen"]') && P.querySelector('[data-act="deck-regen"]'));
-  out.upSliders = !!document.querySelector('#upset #upset-spend') && !!document.querySelector('#upset #upset-max');
+  out.upSliders = !!document.querySelector('#upset #upset-spend') && !document.querySelector('#upset #upset-max'); // one price slider (owner, 22 Dec)
   S.tab = 'list'; render(); await wait(50); out.listName = !!document.querySelector('.pane #deck-name');
   const nd = newDeck({format: 'commander', name: 'Empty test', src: 'scratch'}); setCommander(nd, d.commander); S.profile.decks.unshift(nd); S.deckId = nd.id; S.setup = null; S.tab = 'build'; render(); await wait(50);
   out.first = !!document.querySelector('[data-act="deck-gen-first"]') && !document.querySelector('[data-act="deck-regen"]');
@@ -2471,7 +2471,7 @@ const ar = await page.evaluate(async () => { const o = {}, up0 = UP.arch, lib0 =
     S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[], mode:'adv'}; openGenerate();
     const M = () => document.querySelector('#modal'), q = s => M().querySelector(s);
     o.screen = [!!q('#arch'), !!q('[data-act="arch-mode"][data-v="adv"].pri'), /Let the engine choose/.test(M().textContent), !q('#arch [type=range].archsl')];
-    if (!q('#arch-usd')) q('[data-act="arch-unl"]').click(); const box = q('#arch-usd'); o.budgetBox = !!box && !!q('#arch-usd-r');
+    if (!q('#arch-usd')) handleAct('arch-bud', '250'); const box = q('#arch-usd'); o.budgetBox = !!box && !q('#arch-usd-r') && !!q('[data-act="arch-bud"]');
     box.value = '100'; box.dispatchEvent(new Event('change', {bubbles:true})); o.total = S.gen.k.budget.total;
     q('[data-act="arch-strict"]').click(); q('[data-act="arch-own4"]').click();
     o.hard = /Never over \$100/.test(q('#arch-sum').innerText) && /Cards you own only/.test(q('#arch-sum').innerText);
@@ -2576,9 +2576,9 @@ if (RUN('UI-V4-ARCH-02')) { try { if (SHARD) await RESET();
 const sizes = [['iphone', 390, 844], ['ipad', 1180, 820]], lay = {};
 for (const [nm, w, h] of sizes){ await page.setViewportSize({width:w, height:h});
   lay[nm] = await page.evaluate(async () => { const up0 = UP.arch; UP.arch = 1; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:['spm'], setsMust:true, mech:[], mode:'adv'}; openGenerate(); await new Promise(r => setTimeout(r, 200));
-    const M = document.querySelector('#modal'); if (!M.querySelector('#arch-usd')) M.querySelector('[data-act="arch-unl"]').click(); M.querySelector('[data-act="arch-adv"]').click(); await new Promise(r => setTimeout(r, 100));
+    const M = document.querySelector('#modal'); if (!M.querySelector('#arch-usd')) handleAct('arch-bud', '250'); M.querySelector('[data-act="arch-adv"]').click(); await new Promise(r => setTimeout(r, 100));
     const P = M.querySelector('.panel'), wide = [...P.querySelectorAll('#arch *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map(e => e.tagName + '.' + e.className).slice(0, 4);
-    const small = [...P.querySelectorAll('#arch [data-act="arch-own1"], #arch [data-act="arch-strict"], #arch [data-act="arch-main"], #arch-usd-r')].filter(e => e.getBoundingClientRect().height < 32).length;
+    const small = [...P.querySelectorAll('#arch [data-act="arch-own4"], #arch [data-act="arch-strict"], #arch [data-act="arch-main"], #arch [data-act="arch-bud"]')].filter(e => e.getBoundingClientRect().height < 32).length;
     UP.arch = up0; return {fits:P.scrollWidth <= P.clientWidth + 1, wide, small}; });
   if (process.env.SHOTS){ await page.evaluate(() => { const a = document.querySelector('#arch-adv'); if (a) a.scrollIntoView({block:'start'}); }); await page.waitForTimeout(700); await page.screenshot({path:path.resolve(process.env.SHOTS, 'arch-' + nm + '.png'), fullPage:false}); }
   await page.evaluate(() => { document.querySelector('#modal').hidden = true; S.gen = {}; }); }
@@ -2634,14 +2634,15 @@ if (RUN('UI-V4-BASIC-01')) { try { if (SHARD) await RESET();
 // run that Every card on theme keeps out, and Loosen turns the rule off.
 const bm = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1;
   try {
-    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', partner:'', sets:[], setsMust:false, mech:[], mode:'basic'}; await loadEdh(S.gen.cmd); openGenerate();
+    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', partner:'', sets:[], setsMust:false, mech:[], mode:'basic', themeLv:1}; await loadEdh(S.gen.cmd); await loadThemes(S.gen.cmd, (EDH.tags || []).slice(0, 3).map(t => 'edh:' + t.slug)); openGenerate();
     const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), click = s => { const e = q(s); if (e) e.click(); return !!e; };
-    o.six = ['arch-plan1', 'arch-power', 'arch-bud', 'arch-own1', 'arch-theme-on'].every(a => !!q('#arch [data-act="' + a + '"]')) && !q('#arch input[type=range]') && !q('#arch-adv');
+    o.six = ['arch-plan1', 'arch-power', 'arch-bud', 'arch-theme-on'].every(a => !!q('#arch [data-act="' + a + '"]')) && !q('#arch input[type=range]') && !q('#arch-adv') && !q('[data-act="arch-own1"]') && !q('[data-act="arch-combo"]');
     const plans = [...M().querySelectorAll('[data-act="arch-plan1"]')].filter(b => b.dataset.v);
     plans[0].click(); const p2 = [...M().querySelectorAll('[data-act="arch-plan1"]')].filter(b => b.dataset.v); if (p2[1]) p2[1].click(); o.onePlan = S.gen.mech.length === 1 && !!p2[1];
     click('[data-act="arch-power"][data-v="casual"]'); o.casual = S.gen.k.bracket === 2 && S.gen.k.combos.mode === 'off';
     click('[data-act="arch-bud"][data-v="100"]'); o.bud = S.gen.k.budget.limit === 'total' && S.gen.k.budget.total === 100;
-    click('[data-act="arch-own1"]'); o.own = S.gen.k.collection.level === 0; click('[data-act="arch-own1"]'); o.own = o.own && S.gen.k.collection.level === 2;
+    o.own = S.gen.k.collection.level === 2; // owned cards always first, no switch (owner, 22 Dec)
+    click('[data-act="arch-power"][data-v="focused"]'); o.focused = S.gen.k.bracket === 3 && S.gen.k.combos.mode === 'wanted'; click('[data-act="arch-power"][data-v="casual"]');
     click('[data-act="arch-theme-on"]'); o.theme = archThemeLv(S.gen) === 2; click('[data-act="arch-theme-on"]'); o.theme = o.theme && archThemeLv(S.gen) === 1;
     S.gen.k.excluded = ['Arcane Signet']; openGenerate(); o.inUse = /1 Advanced setting in use/.test(q('#arch').textContent); S.gen.k.excluded = [];
     // too narrow: Every card on theme (Advanced)
@@ -2653,8 +2654,8 @@ const bm = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
     o.gc = d.cards.filter(e => { const c = find(e.n); return c && c.gc; }).length;
   } finally { UP.arch = up0; S.gen = {}; S.draft = null; S.view = 'home'; render(); }
   return o; });
-T('UI-V4-BASIC-01', 'Basic mode: six settings and no sliders; one plan, Casual (Bracket 2, no combos), a $100 budget, Use my cards first and Stay on theme write the contract; an Advanced setting in use is named; the too-narrow warning names cards Every card on theme keeps out and Loosen turns it off; the Casual $100 deck has 99 cards, no Game Changers and stays within 10% of the budget',
-  bm.six && bm.onePlan && bm.casual && bm.bud && bm.own && bm.theme && bm.inUse && /leave out \d+ cards/.test(bm.warn) && bm.loosen && bm.after && bm.cards === 99 && bm.k && bm.gc === 0 && bm.cost <= 110, JSON.stringify(bm));
+T('UI-V4-BASIC-01', 'Basic mode: plan, power, budget, on theme, no sliders and no switches for owned cards or combos; one plan, Casual (Bracket 2, no combos), Focused (Bracket 3, combo wanted), a $100 budget, owned cards first and Stay on theme write the contract; an Advanced setting in use is named; the too-narrow warning names cards Every card on theme keeps out and Loosen turns it off; the Casual $100 deck has 99 cards, no Game Changers and stays within 10% of the budget',
+  bm.six && bm.onePlan && bm.casual && bm.focused && bm.bud && bm.own && bm.theme && bm.inUse && /leave out \d+ cards/.test(bm.warn) && bm.loosen && bm.after && bm.cards === 99 && bm.k && bm.gc === 0 && bm.cost <= 110, JSON.stringify(bm));
 } catch (e) { QUIET = false; T('UI-V4-BASIC-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-LEAN-01')) { try { if (SHARD) await RESET();
 // Aiming filters (owner 13 Dec: "filters that help aim a deck"; UP.aimLean): the Build panel leans the deck 0-4 on card types,
@@ -2703,7 +2704,7 @@ const a4 = await page.evaluate(async () => { const o = {}, up0 = UP.arch, keep =
   try {
     S.profile.presets = []; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[], mode:'adv'}; openGenerate();
     const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), click = s => { const e = q(s); if (e) e.click(); return !!e; };
-    if (!q('#arch-usd')) click('[data-act="arch-unl"]'); const box = q('#arch-usd'); box.value = '250'; box.dispatchEvent(new Event('change', {bubbles:true})); click('[data-act="arch-adv"]'); click('[data-act="arch-own4"]');
+    if (!q('#arch-usd')) handleAct('arch-bud', '250'); const box = q('#arch-usd'); box.value = '250'; box.dispatchEvent(new Event('change', {bubbles:true})); click('[data-act="arch-adv"]'); click('[data-act="arch-own4"]');
     handleAct('arch-exc-add', '', 'Sol Ring');
     q('#arch-pname').value = 'Spidey $250'; click('[data-act="arch-psave"]');
     const P = S.profile.presets; o.saved = P.length === 1 && P[0].name === 'Spidey $250' && P[0].k.budget.total === 250 && !P[0].k.commander && !P[0].k.excluded;

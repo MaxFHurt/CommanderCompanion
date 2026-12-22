@@ -5,6 +5,15 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Deck Builder: fewer sliders, combos always in (22 Dec, branch claude/project-thread-c8jjtl, not live yet)
+
+Owner 22 Dec: drop sliders that repeat others or set what every player wants; players can't turn combos off. Generate window:
+the combo switch is gone (Focused and Max always look for a winning combo within budget, sets and bracket; Casual = Bracket 2,
+no infinite combos), "Use my cards first" is always on, the Advanced budget slider and Unlimited switch became the Basic budget
+chips plus an amount box. Upgrades: the "Most to pay for one card" slider is gone (an older cap shows as a chip to clear).
+Build panel "Low curve" is now "Faster deck". No card count change. Tests: 17 targeted UI tests pass (BASIC-01, ARCH-01..06,
+SHAPE-01, GEN-INIT-01, COMBO-02, LEFT-01, UPSET-01, LEAN-01, THEME-02, SET-01).
+
 ## Version 1.0.15 live (22 Dec, build 1.0.0-rebuild.144, Deck Builder 246)
 
 Card batches 48-54 (claude/project-thread-049nky 1baf75e, **27,881 automatic**) on 1.0.14, midnight ET release. Tests (cloud): node

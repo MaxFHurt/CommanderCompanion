@@ -40,6 +40,8 @@ function archSync() {
   k.format = 'commander';
   k.strategy = {id: (g.mech || [])[0] || '', aims: (g.mech || []).slice(), chosen: !!(g.mech || []).length, secondary: (g.mech || []).slice(1)};
   k.budget.commanderOwned = !!g.cmdOwned;
+  if (k.collection.level < 2) k.collection.level = 2; // owned cards always first (owner, 22 Dec)
+  if (!(k.bracket && k.bracket <= 2) && k.combos.mode !== 'wanted') k.combos = {mode: 'wanted', level: 3, auto: true}; // combos always in (owner, 22 Dec)
   g.tier = 'apex'; // the total budget governs a new build (Most per card left this window, owner approved 20 Dec)
   k.budget.level = 'apex';
   k.budget.measure = 'outOfPocket';
@@ -145,6 +147,12 @@ const ARCH_POWER = [
 function archPowerOf(k) {
   return k.bracket && k.bracket <= 2 ? 'casual' : k.bracket === 3 ? 'focused' : 'max';
 }
+function archBudSeg(b, unl) {
+  const bv = unl ? 'none' : String(b.total),
+    opts = ARCH_BUDS.map(v => [String(v), '$' + v]);
+  if (!unl && !ARCH_BUDS.includes(+b.total)) opts.push([bv, '$' + b.total]);
+  return archSeg('arch-bud', bv, opts.concat([['none', 'No limit']]), 'Budget');
+}
 function archStratRow(c, g, M, one) {
   let h = '<span class="lab">' + (one ? 'Plan' : 'Strategy') + '</span><div class="row" role="group" aria-label="' + (one ? 'Plan' : 'Strategy') + '">';
   h += '<button class="btn sm' + (!g.mech.length ? ' pri' : '') + '" data-act="' + (one ? 'arch-plan1' : 'arch-strat') + '" data-v="" aria-pressed="' + !g.mech.length + '">Let the engine choose</button>';
@@ -181,14 +189,10 @@ function archHtml(c, st) {
     // 1 commander (above), 2 plan, 3 power, 4 budget, 5 my cards, 6 on theme
     h += archStratRow(c, g, M, true);
     h += '<span class="lab">Power</span>' + archSeg('arch-power', archPowerOf(k), ARCH_POWER, 'Power');
-    const bv = unl ? 'none' : String(b.total),
-      opts = ARCH_BUDS.map(v => [String(v), '$' + v]);
-    if (!unl && !ARCH_BUDS.includes(+b.total)) opts.push([bv, '$' + b.total]);
-    h += '<span class="lab">Budget</span>' + archSeg('arch-bud', bv, opts.concat([['none', 'No limit']]), 'Budget');
-    h +=
-      '<div class="row">' + archTog('arch-own1', k.collection.level >= 2, 'Use my cards first') +
-      (themeCtx({commander: c.n, partner: g.partner || ''}).fam.size || themeCtx({commander: c.n, partner: g.partner || ''}).types.size ? archTog('arch-theme-on', tl >= 2, 'Stay on theme') : '') +
-      '</div>';
+    h += '<span class="lab">Budget</span>' + archBudSeg(b, unl);
+    // cards you own always come first (owner, 22 Dec: no switch for what every player wants)
+    if (themeCtx({commander: c.n, partner: g.partner || ''}).fam.size || themeCtx({commander: c.n, partner: g.partner || ''}).types.size)
+      h += '<div class="row">' + archTog('arch-theme-on', tl >= 2, 'Stay on theme') + '</div>';
     const adv = archAdvInUse(k, g);
     if (adv) h += '<p class="note" style="margin:0"><button class="btn sm" data-act="arch-mode" data-v="adv">' + adv + ' Advanced setting' + (adv === 1 ? '' : 's') + ' in use</button></p>';
   } else {
@@ -204,16 +208,15 @@ function archHtml(c, st) {
       Object.keys(BRACKETS).map(x => '<option value="' + x + '"' + (+k.bracket === +x ? ' selected' : '') + '>' + x + ' · ' + esc(BRACKETS[x].label) + '</option>').join('') + '</select></div>';
     h += archComboHtml(c, k);
     // budget
-    h += '<span class="lab">Budget</span><div class="row">' + archTog('arch-unl', unl, 'Unlimited') + '</div>';
+    // budget: the same chips as Basic and a box for any other amount (owner, 22 Dec: the slider repeated the box)
+    h += '<span class="lab">Budget</span>' + archBudSeg(b, unl);
     if (!unl)
       h +=
-        '<div class="row"><input type="range" id="arch-usd-r" min="0" max="1000" step="1" aria-label="Budget" style="flex:1;accent-color:var(--pal-primary)" value="' + archToPos(b.total) +
-        '"><span>$</span><input type="number" id="arch-usd" min="1" step="1" inputmode="decimal" aria-label="Budget in dollars" style="max-width:6.5em" value="' + (+b.total || '') + '"></div>' +
-        (typeof slEnds === 'function' ? slEnds('$' + ARCH_USD.min, '$' + ARCH_USD.max.toLocaleString()) : '') +
+        '<div class="row"><label class="note" for="arch-usd">Other amount $</label><input type="number" id="arch-usd" min="1" step="1" inputmode="decimal" aria-label="Budget in dollars" style="max-width:6.5em" value="' + (+b.total || '') + '"></div>' +
         '<div class="row">' + archTog('arch-strict', b.adherence === 'strict', 'Never go over') + archTog('gen-cmdown', !!g.cmdOwned, 'I already own ' + c.n.split(',')[0]) + '</div>';
-    // collection
-    h += '<span class="lab">Cards you own</span><div class="row">' + archTog('arch-own1', k.collection.level >= 2, 'Use my cards first') + archTog('arch-own4', k.collection.level === 4, 'Only cards I own') + '</div>';
-    if (k.collection.level >= 2) h += '<p class="note" style="margin:0">' + (n ? n.toLocaleString() + ' cards in your collection' + archOwnFitText(k) + '.' : 'Your collection is empty.') + '</p>';
+    // collection: owned cards always come first; Only cards I own is the one choice
+    h += '<span class="lab">Cards you own</span><div class="row">' + archTog('arch-own4', k.collection.level === 4, 'Only cards I own') + '</div>';
+    h += '<p class="note" style="margin:0">' + (n ? 'Your ' + n.toLocaleString() + ' cards come first' + archOwnFitText(k) + '.' : 'Your collection is empty.') + '</p>';
     // more settings: sets, must include, leave out, your presets
     h += '<details class="grp" id="arch-adv"' + (S.archAdv ? ' open' : '') + '><summary class="lab" data-act="arch-adv">More settings' + (archChanged(k) ? ' · ' + archChanged(k) + ' in use' : '') + '</summary>' + archAdvHtml(c, k) + '</details>';
   }
@@ -445,7 +448,7 @@ function archAct(act, v, n) {
   } else if (act === 'arch-power') {
     // Casual = Bracket 2, no infinite combos; Focused = Bracket 3, combos it draws into; Max = no bracket limit, a combo built in
     if (v === 'casual') (k.bracket = 2), (k.combos = {mode: 'off', level: 0});
-    else if (v === 'focused') (k.bracket = 3), (k.combos = {mode: 'allowed', level: 0});
+    else if (v === 'focused') (k.bracket = 3), (k.combos = {mode: 'wanted', level: 3, auto: true});
     else (k.bracket = null), (k.combos = {mode: 'wanted', level: 3, auto: true});
     k.preset = 'custom';
   } else if (act === 'arch-bud') {
@@ -456,7 +459,6 @@ function archAct(act, v, n) {
     } catch (e) {}
     k.preset = 'custom';
   } else if (act === 'arch-strict') (k.budget.adherence = k.budget.adherence === 'strict' ? 'flexible' : 'strict'), (k.preset = 'custom');
-  else if (act === 'arch-own1') (k.collection.level = k.collection.level >= 2 ? 0 : 2), (k.preset = 'custom');
   else if (act === 'arch-own4') (k.collection.level = k.collection.level === 4 ? 2 : 4), (k.preset = 'custom');
   else if (act === 'arch-theme-on' || act === 'arch-theme-all') {
     // Stay on theme on = every creature on theme (2); Every card on theme = 4; off = the default (1)
@@ -540,14 +542,12 @@ function archComboRows(c) {
 function archComboHtml(c, k) {
   if (typeof loadCombos === 'function' && !COMBOS.list.length && !archComboHtml.wait)
     archComboHtml.wait = Promise.resolve(loadCombos()).then(() => COMBOS.list.length && document.getElementById('arch') && openGenerate());
-  if (k.bracket && k.bracket <= 2) return '<p class="note" style="margin:0">No infinite combos at Bracket ' + k.bracket + '.</p>';
-  let h = '<span class="lab">Infinite combos</span><div class="row">' + archTog('arch-combo', k.combos.mode === 'wanted', 'Build in a combo') + '</div>';
-  if (k.combos.mode === 'off') return h + '<p class="note" style="margin:0">No infinite combos.</p>';
+  // no switch (owner, 22 Dec: "Players shouldn't be turning off combos we should be putting them in"): every build puts in a
+  // winning combo when one fits the budget, sets and bracket; Bracket 1-2 leave them out, as the bracket rules say
+  if (k.bracket && k.bracket <= 2) return '<p class="note" style="margin:0">Bracket ' + k.bracket + ' decks leave out infinite combos.</p>';
+  let h = '<span class="lab">Infinite combos</span>';
   const R = archComboRows(c);
-  h +=
-    '<p class="note" style="margin:0">' +
-    (k.combos.mode === 'wanted' ? 'The deck gets a winning combo when one fits your budget and rules.' : 'Combos the deck draws into are kept.') +
-    '</p>';
+  h += '<p class="note" style="margin:0">The deck gets a winning combo when one fits your budget, sets and bracket.</p>';
   if (!R.length) return h + (COMBOS.list.length ? '<p class="note" style="margin:0">No winning combo of four cards or fewer fits these colours.</p>' : '');
   const req = new Set((k.required || []).map(norm)),
     cmdN = c.n.split(',')[0];
@@ -676,9 +676,6 @@ function archAdvAct(act, v, n, k) {
       }
       custom();
     }
-  } else if (act === 'arch-combo') {
-    k.combos = k.combos.mode === 'wanted' ? {mode: 'allowed', level: 0} : {mode: 'wanted', level: 4};
-    custom();
   } else if (act === 'arch-br') {
     k.bracket = +sv || null;
     if (k.bracket && k.bracket <= 2) k.combos = {mode: 'off', level: 0}; // Bracket 1-2: no infinite combos

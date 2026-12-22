@@ -980,6 +980,12 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'lean-more': // owner approved 20 Dec, Basic mode proposal: on/off chips replace the sliders
       leanMoreSet(d, v);
       break;
+    case 'upset-max-clear': // the per-card cap set before 1.0.16 (its slider is gone, owner 22 Dec)
+      if (d && d.upSet) {
+        d.upSet = Object.assign({}, d.upSet, {max: null});
+        touch();
+      }
+      break;
     case 'lean-lowcurve':
       leanLowCurveSet(d);
       break;
