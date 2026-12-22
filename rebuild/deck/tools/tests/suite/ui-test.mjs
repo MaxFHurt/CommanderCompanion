@@ -2495,7 +2495,7 @@ const cb = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
   try {
     for (let i = 0; i < 300 && !COMBOS.list.length; i++) { if (i === 0) loadCombos(); await new Promise(r => setTimeout(r, 200)); }
     if (COMBO_RAW) useCombos(COMBO_RAW.j); // the harness loads the full card data itself (useFull) without the app's re-index
-    S.draft = null; S.gen = {cmd:'Atraxa, Praetors\' Voice', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    S.draft = null; S.gen = {cmd:'Atraxa, Praetors\' Voice', tier:'apex', partner:'', sets:[], setsMust:false, mech:[], mode:'adv'}; openGenerate();
     const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), qa = s => [...M().querySelectorAll(s)];
     const opts = qa('[data-act="arch-strat"]').map(b => b.dataset.v).filter(Boolean); o.opts = opts.length;
     opts.slice(0, 6).forEach(v => { const b = q('[data-act="arch-strat"][data-v="' + CSS.escape(v) + '"]'); if (b) b.click(); });
