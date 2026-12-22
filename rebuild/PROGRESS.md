@@ -7,10 +7,19 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 
 ## Version 1.0.16 live (22 Dec, build 1.0.0-rebuild.145, Deck Builder 247)
 
-Card batches 55-69, the last card work (claude/project-thread-049nky 6df4d9d, **28,202 automatic**) on 1.0.15, midnight ET release.
+Deck Builder "fewer sliders, combos always in" (claude/project-thread-c8jjtl 8f4362b) and card batches 55-69, the last card work (claude/project-thread-049nky 6df4d9d, **28,202 automatic**) on 1.0.15, midnight ET release.
 Tests (cloud, on 9e1ee85; 6df4d9d changes docs only): node suites all pass (b266-b310 new), soak 3x40 0 problems, browser suites all
 pass except flows_ui 33/34 (as since 1.0.2), devices_ui 704/704, Deck Builder UI 167/168 (UI-B103-01 passes alone), semantics 61/2 as
 before, gameplay gate 7/0; generated decks 24/24 healthy with Sol Ring.
+
+## Deck Builder: fewer sliders, combos always in (22 Dec, branch claude/project-thread-c8jjtl, not live yet)
+
+Owner 22 Dec: drop sliders that repeat others or set what every player wants; players can't turn combos off. Generate window:
+the combo switch is gone (Focused and Max always look for a winning combo within budget, sets and bracket; Casual = Bracket 2,
+no infinite combos), "Use my cards first" is always on, the Advanced budget slider and Unlimited switch became the Basic budget
+chips plus an amount box. Upgrades: the "Most to pay for one card" slider is gone (an older cap shows as a chip to clear).
+Build panel "Low curve" is now "Faster deck". No card count change. Tests: 17 targeted UI tests pass (BASIC-01, ARCH-01..06,
+SHAPE-01, GEN-INIT-01, COMBO-02, LEFT-01, UPSET-01, LEAN-01, THEME-02, SET-01).
 
 ## Version 1.0.15 live (22 Dec, build 1.0.0-rebuild.144, Deck Builder 246)
 

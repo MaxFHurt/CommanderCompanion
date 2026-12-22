@@ -6,6 +6,7 @@
       "version": "1.0.16",
       "date": "2026-12-22",
       "items": [
+        "Build a Deck has fewer sliders: Focused and Max decks always look for a winning combo, your own cards are always used first, and budgets are quick chips with an amount box.",
         "About 320 more cards now play their rules automatically (28,202 in all), including the Teamwork cards, damage redirect shields and \"Lands don't untap\" effects.",
         "\"Activate only if\" limits are now checked (Idol of Oblivion, Tectonic Edge), sacrifice and remove-a-counter costs are no longer free, and Restoration Angel can target your non-Angel creatures."
       ]

@@ -883,7 +883,7 @@ function aimPanel(d, ctx) {
       (d.sets || []).length ? 'Sets: ' + d.sets.map(x => esc(setName(x))).join(', ') + (d.setsMust ? ' (rule)' : '') : ''
     ].filter(Boolean);
     if (UP.aimLean && d.lean && (d.lean.sig || []).length) fs.unshift('Built around ' + d.lean.sig.map(esc).join(', '));
-    if (UP.aimLean && d.lean && d.lean.cv != null && d.lean.cv < 2) fs.unshift('Low curve');
+    if (UP.aimLean && d.lean && d.lean.cv != null && d.lean.cv < 2) fs.unshift('Faster deck');
     if (UP.aimLean && d.lean)
       fs.unshift(...LEAN_MORE.filter(e => leanMoreOn(d, e[2])).map(e => e[1]));
     h +=
@@ -892,7 +892,7 @@ function aimPanel(d, ctx) {
         ? '<span class="lab">Card types</span>' +
           '<div class="row">' + LEAN_MORE.map(e => chkBtn('lean-more', e[0], leanMoreOn(d, e[2]), e[1])).join('') + '</div>' +
           '<span class="lab">Mana curve</span>' +
-          '<div class="row">' + chkBtn('lean-lowcurve', null, d.lean && d.lean.cv != null && d.lean.cv < 2, 'Low curve (faster deck)') + '</div>' +
+          '<div class="row">' + chkBtn('lean-lowcurve', null, d.lean && d.lean.cv != null && d.lean.cv < 2, 'Faster deck') + '</div>' +
           '<span class="lab">Signature cards</span>' +
           '<div class="row">' +
           ((d.lean && d.lean.sig) || []).map(n => '<button class="chip gold" data-act="lean-sig-rm" data-n="' + esc(n) + '">' + esc(n) + ' ×</button>').join('') +
@@ -2023,7 +2023,9 @@ function upSetHtml(d, part) {
     '<div class="grp upset" id="upset" role="group" aria-label="Upgrade settings"><div class="row" style="gap:6px"><span class="lab" style="font-size:1.05em;margin:0">Upgrade settings</span>' +
     (typeof explainBtn === 'function' ? explainBtn('upset') : '') + '</div>' +
     slider('upset-spend', 'Total to spend on upgrades', spos, UPSET_SPEND.length - 1, u.spend == null ? 'No limit' : '$' + u.spend, '', ['$0', 'No limit']) +
-    slider('upset-max', 'Most to pay for one card', pos, UPSET_PRICES.length - 1, u.max == null ? 'Any price' : 'Up to $' + u.max, '', ['$1', 'Any price']) +
+    // one price control (owner, 22 Dec: no sliders too similar to others): the per-card slider is gone; a cap set before stays
+    // until it is taken off here
+    (u.max != null ? '<div class="row"><button class="chip" data-act="upset-max-clear">Most per card $' + u.max + ' ×</button></div>' : '') +
     (defU ? '' : '<div class="row"><button class="btn sm" data-act="upset-reset">Reset to defaults</button></div>') +
     '</div>'
   );
