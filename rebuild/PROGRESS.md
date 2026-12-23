@@ -5,6 +5,11 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.18 live (24 Dec, build 1.0.0-rebuild.147, Deck Builder 249)
+
+Build stats diagrams redrawn (claude/project-thread-kdbr77 2268586) on 1.0.17, midnight ET release: repeating plays as a circle,
+one-way effects as one arrow, why each combo works; fixes a combo tap lost on redraw. No score, pick or generator changes.
+
 ## Circles and arrows for the Build stats diagrams (23 Dec, claude/project-thread-kdbr77, on 1.0.17; not released yet)
 
 Owner, 23 Dec: "The diagram is weak. Show the full circle diagram ... Any reanimate or recast should show a circle. Direct interactions
