@@ -5,6 +5,15 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Circles and arrows for the Build stats diagrams (23 Dec, claude/project-thread-kdbr77, on 1.0.17; not released yet)
+
+Owner, 23 Dec: "The diagram is weak. Show the full circle diagram ... Any reanimate or recast should show a circle. Direct interactions
+should be one straight arrow". `deck/ui/combos.js`: ringHtml draws the repeating steps round a ring, each with its cause and effect
+(cbSplit reads them from the step); combos say why they work (cbWhy: the rules line of each card that does the job). chainRing makes
+recast (web-slinging and ninjutsu too), blink, reanimation and self-returning sacrifice chains circles; the rest are cause, one arrow,
+effect. No score or pick changed. Also fixed (in 1.0.17 too): a tap that opened a combo was lost when the page redrew at that moment
+(step files arriving on a slow connection); it is now remembered on the click itself. Test UI-COMBO-03.
+
 ## Version 1.0.17 live (23 Dec, build 1.0.0-rebuild.146, Deck Builder 248)
 
 Combo and card interaction diagrams on the Deck Builder's Build stats tab (claude/project-thread-kdbr77 be5e3fd2) on 1.0.16, midnight
