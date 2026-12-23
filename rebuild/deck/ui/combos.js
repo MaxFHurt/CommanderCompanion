@@ -405,7 +405,7 @@ function flowHtml(d, x) {
         few = all ? L : L.slice(0, 2);
       told.add(y.L);
       if (show && L.length > 2) more = true;
-      return Object.assign({n: i + 1}, y, {more: show ? '<p class="ro">Also: ' + few.map(c => '<button data-act="card" data-n="' + esc(c.n) + '">' + esc(cbFront(c.n)) + '</button>').join(' · ') + (L.length > few.length ? ' +' + (L.length - few.length) : '') + '</p>' : ''});
+      return Object.assign({n: i + 1}, y, {more: show ? '<p class="ro">Also: ' + few.map(c => '<button class="lnk" data-act="card" data-n="' + esc(c.n) + '">' + esc(cbFront(c.n)) + '</button>').join(' · ') + (L.length > few.length ? ' +' + (L.length - few.length) : '') + '</p>' : ''});
     });
     return head + ringHtml(nodes, 'Round again') + foot(more) + '</div>';
   }
