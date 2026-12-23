@@ -12,7 +12,9 @@ should be one straight arrow". `deck/ui/combos.js`: ringHtml draws the repeating
 (cbSplit reads them from the step); combos say why they work (cbWhy: the rules line of each card that does the job). chainRing makes
 recast (web-slinging and ninjutsu too), blink, reanimation and self-returning sacrifice chains circles; the rest are cause, one arrow,
 effect. No score or pick changed. Also fixed (in 1.0.17 too): a tap that opened a combo was lost when the page redrew at that moment
-(step files arriving on a slow connection); it is now remembered on the click itself. Test UI-COMBO-03.
+(step files arriving on a slow connection); it is now remembered on the click itself. The quoted
+rules line is the one that does the job (OTHERS_RE, FILL_RE). Test UI-COMBO-03. UI-STATS-01 is timing-sensitive (its 20 s wait for the
+background score can run out); it failed the same way on live 1.0.17.
 
 ## Version 1.0.17 live (23 Dec, build 1.0.0-rebuild.146, Deck Builder 248)
 

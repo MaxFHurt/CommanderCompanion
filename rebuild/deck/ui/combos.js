@@ -294,19 +294,23 @@ function combosHtml(d) {
 // One-way effects: [what you do, what happens, tip, the cause's rules line, the effect's rules line]. Drawn as one straight arrow.
 // (what a trigger watches for stands before its first comma)
 const DIES_RE = /when[^,]*(?:\bdies?\b|you sacrifice|is sacrificed|put into (?:a|your|their) graveyard)/i,
-  ENTERS_RE = /when[^,]*enters/i;
+  ENTERS_RE = /when[^,]*enters/i,
+  // watches for others entering, not the card's own arrival
+  OTHERS_RE = /whenever (?!this creature (?:enters|attacks))[^,]*\b(?:another|an?|one or more|creatures?|tokens?)\b[^,]*\benters?\b|tokens? would be created/i,
+  // puts cards in your graveyard (a sacrificed Food or Clue does not count)
+  FILL_RE = /\bmills?\b|\bsurveil|\bdiscard|into your graveyard|\bsacrifice (?:a|an|another|one|two|x|any number of) (?:other |nontoken )?(?:creature|permanent|artifact|enchantment|land)/i;
 const CHAIN_SAY = {
   recast: ['Return a creature to hand', 'Cast it again', 'Return your creatures to hand, then cast them again to reuse what they do.', /return.*hand/i, /when.*(?:enters|you cast)/i],
   blink: ['Blink a permanent', 'It enters again', 'It leaves and comes back, so its enters trigger happens again.', /exile.*return|return.*exiled/i, ENTERS_RE],
   discard: ['Fill your hand', 'Discard for value', 'Keep your hand full, then discard to cards that reward you for it.', /draw/i, /discard/i],
   handsize: ['Fill your hand', 'These grow with it', 'The more cards you hold, the stronger these get.', /draw/i, /cards? in (?:your )?hand|hand size/i],
   aristocrats: ['A creature dies', 'These trigger', 'Sacrifice small creatures. Each death sets off the cards that watch for it.', /sacrifice|create/i, DIES_RE],
-  tokens: ['A creature enters', 'These trigger', 'Each creature or token you make sets these off.', /create|enters/i, /when[^,]*(?:enters?|token)/i],
+  tokens: ['A creature enters', 'These trigger', 'Each creature or token you make sets these off.', /create|enters/i, OTHERS_RE],
   spells: ['You cast a spell', 'These trigger', 'Get one of these into play first, then cast your spells.', null, /when[^,]*cast|magecraft|prowess/i],
   landfall: ['A land enters', 'Landfall triggers', 'Play these first, then your extra lands.', /land/i, /landfall|when[^,]*land[^,]*enters/i],
   counters: ['Put +1/+1 counters', 'These reward them', 'Counters go on first, then these make them count.', /\+1\/\+1 counter/i, /counter/i],
   lifegain: ['You gain life', 'These trigger', 'Gaining life, even 1, sets these off.', /gain|lifelink/i, /when[^,]*gain[^,]*life/i],
-  graveyard: ['Fill your graveyard', 'Use it as a second hand', 'Get cards into your graveyard early, then use them from there.', /graveyard|discard|sacrifice|mill/i, /graveyard/i],
+  graveyard: ['Fill your graveyard', 'Use it as a second hand', 'Get cards into your graveyard early, then use them from there.', FILL_RE, /graveyard/i],
   drawpunish: ['An opponent draws', 'These punish it', 'Have one of these in play first.', /draw/i, /when[^,]*draw/i],
   legendary: ['Cast a legend', 'Your commander rewards it', 'Cast your commander first.', null, /legendary/i]
 };
@@ -360,11 +364,11 @@ function chainRing(d, x) {
   }
   if (x.id === 'graveyard') {
     const B = pay.filter(c => RE_BACK.test(String(c.o || '').replace(/\([^)]*\)/g, ''))),
-      F = en.filter(c => c !== B[0]);
+      F = en.filter(c => c !== B[0]).sort((a, b) => !!cbRule(b, FILL_RE) - !!cbRule(a, FILL_RE)); // the cards whose text says it first
     if (!B.length || !F.length) return null;
     const self = selfBack(B[0]) || /\b(?:flashback|escape|unearth|disturb|embalm|eternalize|encore|persist|undying)\b/i.test(B[0].o || '');
     return [
-      {c: F[0], L: F, head: name(F[0]) + ' fills your graveyard', eff: says(F[0], /graveyard|discard|sacrifice|mill/i)},
+      {c: F[0], L: F, head: name(F[0]) + ' fills your graveyard', eff: says(F[0], FILL_RE) || 'Cards go to your graveyard'},
       {c: B[0], L: B, head: (self ? name(B[0]) + ' comes back from the graveyard' : name(B[0]) + ' brings a card back'), eff: says(B[0], RE_BACK)},
       {c: null, L: [], head: 'Use the card you got back', eff: 'When it goes to the graveyard, bring it back again'}
     ];
