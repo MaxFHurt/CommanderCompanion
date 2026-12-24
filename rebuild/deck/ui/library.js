@@ -1203,9 +1203,10 @@ function poolSlices(d, R, Q) {
       Q.r = Q.rows.length;
     }
     const n = document.querySelector('#pool-note'),
+      say = document.querySelector('#pool-say'),
       done = Q.r >= Q.rows.length;
     if (n) {
-      n.textContent = done ? '' : poolNote(Q);
+      if (say && !done) say.textContent = poolNote(Q);
       if (done) n.remove();
     }
     if (!done) {

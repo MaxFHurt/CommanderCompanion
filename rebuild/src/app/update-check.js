@@ -98,6 +98,11 @@ export function shouldResumeAfterUpdate() {
 }
 
 export function startUpdateChecks() {
+  // A new release's worker took over, however long its download took: a reload shows it now, even if one was tried too early.
+  navigator.serviceWorker?.addEventListener('controllerchange', () => {
+    try { sessionStorage.removeItem(RELOADED_FOR); } catch { /* optional */ }
+    if (!waiting) check();
+  });
   check();
   setInterval(check, CHECK_EVERY_MS);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
