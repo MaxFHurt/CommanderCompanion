@@ -1991,7 +1991,7 @@ const pp = await page.evaluate(async () => { const out = {};
   await new Promise(r => setTimeout(r, 400));
   const txt = (document.querySelector('#modal') || {}).textContent || ''; out.vis = !$('#modal').hidden;
   const e = evalFor(d); out.total = e.total; out.txt = txt.slice(0, 200);
-  out.ok = new RegExp('Power\\s*\\d+').test(txt) && txt.includes('deck score ' + e.total + ' of ');
+  out.ok = new RegExp('Power\\s*\\d+').test(txt) && txt.includes('deck score ' + e.exact.toFixed(1) + ' of ');
   $('#modal').hidden = true; S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render();
   return out; });
 T('UI-POWPOP-01', 'Tapping the power bar on Upgrades opens a pop-up with the deck power, the deck score and the Apex build’s score (the same deck score as Build stats)', pp.bar && pp.vis && pp.ok, JSON.stringify(pp).slice(0, 500));
@@ -2008,7 +2008,7 @@ const om = await page.evaluate(async () => { const out = {}, sv = UP.oneM; UP.on
   for (let i = 0; i < 100 && !apexFor(d); i++) await new Promise(r => setTimeout(r, 100));
   S.view = 'decks'; S.open = true; S.tab = 'up'; S.upView = 'list'; recsFor.k = null; render(); await recsReady(d); render();
   const settle = async () => { await new Promise(r => setTimeout(r, 150)); $('#modal').hidden = true; render(); await recsReady(d); render(); };
-  const den = () => { const P = powerOf(d, evalFor(d)); return P.T0.apex - P.lo; };   /* 13 Dec: the graded scale (0 = Budget build, 100 = Apex) */
+  const den = () => { const P = powerOf(d, evalFor(d)); return P.T0.apex - P.lo; };   /* 13 Dec: the graded scale (0 = a weak cheap deck of the plan since 24 Dec, 100 = Apex) */
   const sc = () => { const P = powerOf(d, evalFor(d)); return 100 * (evalFor(d).exact - P.lo) / den(); };   /* unclamped: a precon can sit below the Budget build (power 0) */
   // every offered pick, measured directly: the deck with the swap scored on the deck's games against the same reference
   const direct = (cut, add) => { const u = Object.assign({}, d, {cards: d.cards.map(e => Object.assign({}, e))}); delete u.refPin; cutCard(u, cut, 1); addCard(u, add, 1);
@@ -2082,7 +2082,7 @@ const ap1 = await page.evaluate(async () => { const out = {}, wait = ms => new P
     const P = strengthPower(d), SR = strengthRef(d), picks = SR ? strPicks(d, SR)[t] : null;
     S.view = 'decks'; S.open = true; S.tab = 'up'; render(); await wait(300); render();
     const strip = (document.querySelector('.statbar') || {}).textContent || '';
-    out[t] = {power: P && +P.power.toFixed(1), mid: P && +P.mid.toFixed(1), left: picks ? picks.length : -1, strip: +((/^Power\s*(\d+)/.exec(strip) || [])[1] || -1), finished: genRun.str, cards: d.cards.reduce((a, x) => a + x.q, 0)};
+    const eo = evalFor(d), po = powerOf(d, eo); out[t] = {exact: eo.exact, refs: po.T0, lo: po.lo, power: P && +P.power.toFixed(1), mid: P && +P.mid.toFixed(1), left: picks ? picks.length : -1, strip: +((/^Power\s*(\d+)/.exec(strip) || [])[1] || -1), finished: genRun.str, cards: d.cards.reduce((a, x) => a + x.q, 0)};
     S.profile.decks = S.profile.decks.filter(x => x !== d);
   }
   S.view = 'home'; render(); return out; });
@@ -2091,6 +2091,20 @@ const ap1 = await page.evaluate(async () => { const out = {}, wait = ms => new P
 // build; a generated Apex deck reads near the top (85+), a generated Mid deck clearly above the floor and below the Apex deck
 T('UI-APEX-01', 'Graded scale: a generated Apex deck reads 85-100 on the power strip, a generated Mid deck between 15 and the Apex deck', ap1.apex.strip >= 85 && ap1.apex.strip <= 100 && ap1.apex.cards === 99 && ap1.mid.cards === 99 && ap1.mid.strip >= 15 && ap1.mid.strip < ap1.apex.strip, JSON.stringify(ap1));
 } catch (e) { QUIET = false; T('UI-APEX-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-OPT-01')) { try { if (SHARD) await RESET();
+// Owner, 24 Dec ("It's okay to say a deck is optimized"; "Cards shouldn't ever be suggested as upgrades if they make a deck worse"):
+// a stock precon reads well above 0 on the power bar; every offered card raises it; with nothing worth offering the tab says so
+const op1 = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+  await loadPreconLive('turtle-power', 'Turtle Power'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch(); await loadEdh(d.commander);
+  for (let i = 0; i < 100 && !apexFor(d); i++) await wait(100);
+  S.view = 'decks'; S.open = true; S.tab = 'up'; recsFor.k = null; render(); await recsReady(d); render();
+  const strip = () => +((/^Power\s*(\d+)/.exec((document.querySelector('.statbar') || {}).textContent || '') || [])[1] || -1), R = recsFor(d);
+  out.power = strip(); out.rows = R.paths.length; out.low = R.paths.flatMap(L => Object.values(L.opts)).filter(p => !(p.dScore >= SCORE_MIN)).map(p => p.cut + ' > ' + p.add); out.early = !!$('#up-optimized');
+  const u0 = UP.upMin; UP.upMin = 1e6; recDrop(d); recsFor.k = null; recsFor.v = null; ROWC.k = null; render(); await recsReady(d); render();
+  out.left = recsFor(d).paths.length; out.msg = (($('#up-optimized') || {}).textContent || '').slice(0, 60);
+  UP.upMin = u0; recDrop(d); recsFor.k = null; recsFor.v = null; S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
+T('UI-OPT-01', 'A stock precon reads above 30 power, every upgrade offered raises it, and a deck with nothing worth swapping reads as optimized', op1.power > 30 && op1.rows > 0 && !op1.low.length && !op1.early && op1.left === 0 && /optimized for its plan/.test(op1.msg), JSON.stringify(op1));
+} catch (e) { QUIET = false; T('UI-OPT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-TAB-01')) { try { if (SHARD) await RESET();
 // Build 101 (owner, 12 Nov: "I don't know why the upgrade tab displays the number on the tab. It never matches the number of cards
 // that are currently in the deck that need to be replaced"): the tab's number is the number of upgrades the page lists ("Upgrade
@@ -2332,7 +2346,7 @@ const b164 = await page.evaluate(async () => { const out = {};
   S.view = 'decks'; S.open = true; S.tab = 'up'; render(); await new Promise(r => setTimeout(r, 300)); render();   /* the meter and gaps are on Upgrades since 0.9.20 */
   const strip = (document.querySelector('.statbar') || {}).textContent || '', leg = (document.querySelector('.tm-leg') || {}).textContent || '';
   out.power = +((/^Power\s*(\d+)/.exec(strip) || [])[1] || -1); out.leg = leg; out.marks = /Apex\s*100/.test(leg);
-  const e = evalFor(d), T = refOrder(e.str ? strRefParts(d, strengthRef(d)) : apexFor(d).tot); out.str = !!e.str; out.lvl = (/Tier\s*(\w+)/.exec(strip) || [])[1]; const PO = powerOf(d, e); out.match = out.power === Math.round(PO.pw); out.floor = new RegExp('Budget\\s*' + Math.round(PO.pct(T.budget))).test(leg);   /* 13 Dec: the graded scale, 0 = the Budget build as generated, 100 = Apex */
+  const e = evalFor(d), T = refOrder(e.str ? strRefParts(d, strengthRef(d)) : apexFor(d).tot); out.str = !!e.str; out.lvl = (/Tier\s*(\w+)/.exec(strip) || [])[1]; const PO = powerOf(d, e); out.match = out.power === Math.round(PO.pw); out.floor = new RegExp('Budget\\s*' + Math.round(PO.pct(T.budget))).test(leg);   /* 13 Dec: the graded scale, 100 = Apex; since 24 Dec 0 = a weak cheap deck of the plan */
   /* 13 Nov: the bar is the deck score against the Apex build's score even with card strength on (UP-POWER-01 checks it against the stats page);
      with card strength the reference builds are the strength builds scored the same way (strRefParts, Build 118) */
   openDeckPop(); out.gaps = [...document.querySelectorAll('#modal .gapbox li')].map(x => x.textContent.slice(0, 40)); $('#modal').hidden = true;   /* 0.9.29: in Show all details */ out.gapOk = out.lvl === 'Apex' || out.gaps.length > 0;
@@ -2352,7 +2366,7 @@ const bl = await page.evaluate(async () => { const out = {};
   const u1 = d.upSet; delete d.upSet; const a = at(0), b = at(1), m = at(0.7); UP.strPopW = w0; d.upSet = u1;
   out.blend = m.every((v, i) => Math.abs(v - (0.3 * a[i] + 0.7 * b[i])) < 1e-6); out.differs = a.some((v, i) => Math.abs(v - b[i]) > 1e-3);
   out.str = !!(evalFor(d) || {}).str;
-  { const u0 = d.upSet; d.upSet = Object.assign({}, UPSET_DEF); out.setOwn = strW(d).pop === 0; d.upSet = u0; }   /* 13 Dec: with upgrade settings card values follow them (no play rate by default) */
+  { const u0 = d.upSet; d.upSet = Object.assign({}, UPSET_DEF); out.setOwn = strW(d).pop > 0; d.upSet = u0; }   /* 24 Dec: with upgrade settings the picks weigh this commander's play rate by UP.upPop */
   S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
 T('UI-BLEND-01', 'Owner, 22 Nov: card values are the 30/70 blend of card strength and this commander’s play rate (UP.strPopW 0.7), and the deck score reads card strength', bl.w === 0.7 && bl.on && bl.blend && bl.differs && bl.str && bl.setOwn, JSON.stringify(bl));
 } catch (e) { QUIET = false; T('UI-BLEND-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }

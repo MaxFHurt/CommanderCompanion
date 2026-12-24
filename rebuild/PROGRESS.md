@@ -5,7 +5,25 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
-## Upgrade pages, loading jokes, stuck updates (24 Dec, claude/project-thread-nthyga, on 1.0.18; not released yet)
+## Build 148 = Version 1.0.19 — 25 Dec 2026 (Deck Builder 1.0.19, build 250)
+
+Owner, 24 Dec: "it tell me my deck score is 0, but i used the app to upgrade the precon this started as"; "Ronins arsenal is insanely
+powerful in a 5 color +1/+1 focused deck and it says it's worse than the others"; "The card I'm suggesting as upgrades should fit the decks
+plan"; "It's okay to say a deck is optimized and at some point there has to be a best version of a deck"; "Cards shouldn't ever be suggested
+as upgrades if they make a deck worse". Causes: power 0 was the generated Budget build, so nearly every real deck sat below it (about 180
+real decks of 13 commanders mostly read 0, even a new Turtle Apex deck); and since 12 Dec the deck page's settings gave this commander's play rate no weight
+(UPSET_DEF pop 0, no control on screen), so generic strong cards beat plan cards.
+- Power scale: 0 = the weakest cheap deck of the plan (strFloorCards), 100 = Apex. Real decks now read mostly 45-85.
+- Picks: UP.upPop 4 (score reading UP.refPop 0.35), precon bias removed from fit (strPre), cards that trigger on what the commander does
+  (paysCmd) and that count your colors (colourFit) fit; planSwapOk: a plan card leaves only for a plan card; strKept: cards the app added,
+  played commander payoffs and top staples are never cuts; a swap needs 0.5 power (upMin); reasons say plan and play rate, not a strength number.
+- Nothing left to offer: "This deck is optimized for its plan". The card pop-up no longer says "Best swap" on a card that lowers power.
+- New Apex decks are finished by the values their power is read with (UP.finRef): 97-100 power on 3 commanders, Mid 87-95. A few low-play
+  staples changed in new decks; Sol Ring, Arcane Signet and the strongest staples stay.
+- Agreement@5 with what players kept and added, as the deck page shows the list (tune / test / tune2): -.153 / -.059 / .055 -> .002 / .155 / .185.
+- Tests: @@TESTS@@
+
+## Upgrade pages, loading jokes, stuck updates (24 Dec, claude/project-thread-nthyga, on 1.0.18; live in 1.0.19)
 
 Owner, 24 Dec: "what happened to upgrades being recommended in scrollable left to right pages? Why did we go back to list format? The idea
 is to make this a simpler ui and reduce vertical scrolling"; "While upgrades are loading ... make it say something funny". The 12 Dec

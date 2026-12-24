@@ -2307,6 +2307,7 @@ const UP = {
   stapleKeep: 0.78, // card strength from which a spell is never offered as a cut nor swapped out of a new deck's finish (strength.js strKept); 0 = off
   upMin: 0.5, // the least power a swap adds to be offered on the Upgrades tab (strength.js upMinOf); with nothing above it the deck reads optimized
   planUp: 1, // an upgrade fits the deck's plan, and a plan card leaves only for a plan card (strength.js planSwapOk); 0 = the strongest card whatever it does
+  finRef: 1, // a new Apex deck is finished by the values its power is read with, staples included (strength.js strFinish); 0 = by the upgrade picks' values
   planFit: 0.3, // planUp: fit with the commander's play data from which a card counts as part of the plan
   planInc: 0.15, // planUp: play rate from which an off-plan card may replace an off-plan card of the same job
   strPopW: 0.7, // owner, 22 Nov (was 0.5 on 21 Nov): card values 30% strength, 70% this commander's play rate (strength.js strValue)

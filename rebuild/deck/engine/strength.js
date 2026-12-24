@@ -157,6 +157,8 @@ function planSwapOk(cut, add, d) {
       return v;
     };
   if (on(add)) return true;
+  // a new Apex deck still takes the format's strongest staples (the best tutors, free interaction) over its weakest plan cards
+  if (d.__fin && cardStrength(add, d) >= UP.stapleKeep) return true;
   if (on(cut)) return false;
   return STR_ROLES.some(r => tags(add).roles.has(r) && tags(cut).roles.has(r)) && strInc(add, d) >= UP.planInc;
 }
@@ -302,7 +304,7 @@ function upSetOf(d) {
 // card strength with fit to the commander's plan, never the deck's own settings or price level
 const STR_REF_W = () => ({fit: UP.strFit, pop: UP.refPop, inc: UP.strInc});
 function strW(d) {
-  if (d && d.__ref) return STR_REF_W();
+  if (d && (d.__ref || d.__fin)) return STR_REF_W();
   const u = upSetOf(d);
   return u ? {fit: UPSET_FIT[u.theme], pop: UPSET_POP[u.pop], inc: UPSET_INC[u.pop]} : {fit: UP.strFit, pop: UP.strPopW, inc: UP.strInc};
 }
@@ -690,7 +692,7 @@ function strOk(d) {
 // (the power scale stays the reference builds').
 function strPicks(d, SR) {
   const ok = strOk(d),
-    k = SR.key + '|' + JSON.stringify([d.dismissed || [], d.sets || [], !!d.setsMust, d.types || [], !!d.typesMust, d.keys || [], !!d.keysMust, themeLockOf(d), THEME_RELAX, leanKey(d)]) + '|' + (SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])) ? '' : JSON.stringify(d.cards.map(e => [e.n, e.q])));
+    k = SR.key + '|' + JSON.stringify([d.dismissed || [], d.sets || [], !!d.setsMust, d.types || [], !!d.typesMust, d.keys || [], !!d.keysMust, themeLockOf(d), THEME_RELAX, leanKey(d), !!d.__fin]) + '|' + (SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])) ? '' : JSON.stringify(d.cards.map(e => [e.n, e.q])));
   if (SR.picks && SR.picks.k === k) return SR.picks;
   const L = leanOf(d),
     pool = SR.pool.filter(ok).concat(L && L.sig ? L.sig.map(find).filter(c => c && ok(c) && !SR.pool.includes(c)) : []), // signature cards join the pool
@@ -711,6 +713,17 @@ function strPicks(d, SR) {
 // rows); Mid and Budget are their builds. Cards in keep (the player's own picks) and locked cards stay. Returns the swaps made.
 function strFinish(d, tier, keep) {
   if (!strengthOn(d) || !TIERS[tier]) return 0;
+  // an Apex deck is finished by the values its power is read with (UP.finRef), so a new Apex deck reads near the top of the scale;
+  // Mid and Budget decks keep following what this commander's players run
+  if (!UP.finRef || tier !== 'apex' || d.__fin) return strFinish0(d, tier, keep);
+  d.__fin = true;
+  try {
+    return strFinish0(d, tier, keep);
+  } finally {
+    delete d.__fin;
+  }
+}
+function strFinish0(d, tier, keep) {
   delete d.refPin; // the finished deck is new: the app pins its reference again from the finished cards
   // Theme first: the theme stays ahead of strength, so an on-theme card is only ever replaced by another on-theme card
   const TH = d.themeFirst ? themeCtx(d) : null,
@@ -754,7 +767,7 @@ function strFinish(d, tier, keep) {
       return evaluateDeck(u, {sim: OM.sim, str: true, strRef: SR}).exact;
     };
     const omCands = s => {
-      if (UP.oneM !== 2) return [s.add];
+      if (UP.oneM !== 2 && !(d.__fin && UP.finRef === 2)) return [s.add];
       const cutC = find(s.cut),
         ok = strOk(d),
         A0 = analyze(d),
@@ -1146,7 +1159,8 @@ function strengthPaths(d, R) {
         .sort((a, b) => keyT(b, t) - keyT(a, t))
         .slice(0, UP.strRows)
         .forEach(L => keep.add(L));
-    rows = rows.filter(L => keep.has(L));
+    const chosen = L => Object.values(L.opts).some(p => p.held); // an alternative the player chose keeps its row, however it ranks
+    rows = rows.filter(L => keep.has(L) || chosen(L));
     rows.forEach(L => (L.rk = {apex: keyT(L, 'apex'), mid: keyT(L, 'mid'), budget: keyT(L, 'budget')}));
     rows.sort((a, b) => b.rk[dt] - a.rk[dt]);
   }

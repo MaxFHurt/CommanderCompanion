@@ -16,6 +16,13 @@ ok('PU-02 Budget and Mid builds sit between the precon and Apex', run('(() => { 
 ok('PU-03 a card that counts your colors fits a five-color deck, not a two-color one', run(`(() => { const c = find("Conqueror's Flail"); return onPlan(c, __d) && colourFit(c, __d) > 0 && !colourFit(c, {commander: 'Winota, Joiner of Forces', cards: [], aims: [], format: 'commander'}); })()`));
 ok('PU-04 All Will Be One pays off a commander that puts counters', run(`paysCmd(find('All Will Be One'), __d)`));
 ok('PU-05 a free counterspell may not replace a plan card', run(`!planSwapOk(find('The Ozolith'), find('Fierce Guardianship'), __d) && !planSwapOk(find('All Will Be One'), find('Swan Song'), __d) && planSwapOk(find('The Ozolith'), find('Sol Ring'), __d)`));
+// an alternative the player chose stays its row's pick, whichever row and alternative it is
+const HP = JSON.parse(run(`(() => { const U = upgradePaths(__d); strengthPaths(__d, U); const lost = []; let n = 0;
+  for (const L of U.paths.slice(-6)) { const a = ((L.alts || {}).apex || []).slice(-1)[0]; if (!a || !L.opts.apex) continue; n++;
+    __d.recP = {[norm(a.n)]: {t: 'apex', p: a.p, pair: {cut: L.cut, add: a.n, q: 1, t: 'apex'}, chosen: true}};
+    const V = upgradePaths(__d); strengthPaths(__d, V); const M = V.paths.find(x => x.cut === L.cut); if (!M || !M.opts.apex || M.opts.apex.add !== a.n) lost.push(L.cut + ' > ' + a.n + ' +' + a.dScore); }
+  delete __d.recP; return JSON.stringify({n, lost}); })()`));
+ok('PU-11 a chosen alternative stays the pick for its slot', HP.n > 0 && !HP.lost.length, HP);
 // follow the list until it is empty
 const R = JSON.parse(run(`(() => { const out = {rounds: 0, low: [], off: [], recut: [], done: false}, added = new Set();
   for (let r = 0; r < 12; r++) { const U = upgradePaths(__d); strengthPaths(__d, U);
