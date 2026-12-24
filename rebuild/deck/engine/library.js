@@ -268,6 +268,9 @@ function tags(c) {
           ? 0.5
           : 0;
   }
+  // a token your spell hands to somebody else (Swan Song's Bird, Pongify's Ape) does not make it a card for a token deck
+  if (th.tokens === 1 && /\b(?:its controller|that player|target opponent|that (?:creature|permanent|spell)['’]s controller) creates\b/i.test(o))
+    th.tokens = THEMES.tokens.re.test(o.replace(/\b(?:its controller|that player|target opponent|that (?:creature|permanent|spell)['’]s controller) creates\b[^.]*/gi, '')) ? 1 : 0;
   // UP.labFix (owner 13 Dec: "make sure cards are labeled correctly"; v4/labelaudit.js against EDHREC's key cards per strategy):
   // the card itself is the strategy, not only a card that cares about it
   if (UP.labFix && !land) {

@@ -46,6 +46,7 @@ else
   RAN=" "; once(){ case "$RAN" in *" $1 "*) return 1;; esac; RAN="$RAN$1 "; return 0; }
   if has upgrade || has cards || has sim; then once bench && bench tuneall test holdout; fi
   if has cards; then once semantics && semantics; once claims && claims; once accept && accept; fi
+  if has upgrade; then once planup && job 'echo "planup:       $(node v4/planup.js "$DIR" 2>&1 | tail -1)"'; fi   # upgrades fit the plan (24 Dec)
   if has upgrade; then once scheck && scheck; once claims && claims; once cisweep && cisweep; once edge && edge; fi
   if has generator; then once accept && accept; once genstrong && genstrong; once tourney && tourney; fi
   jobs_run

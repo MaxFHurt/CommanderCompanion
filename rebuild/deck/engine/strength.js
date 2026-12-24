@@ -139,6 +139,7 @@ function onPlan(c, d) {
   const cx = ctxOf(d);
   return (
     strFit(c, d) >= UP.planFit ||
+    paysCmd(c, d) ||
     (d.aims || []).some(a => matchAim(c, a, cx.tribe || d.tribe) >= 0.7) ||
     cx.cmdThemes.some(a => matchAim(c, a, cx.cmdTribe) >= 1)
   );
