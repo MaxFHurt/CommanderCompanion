@@ -294,3 +294,44 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
   .farr { justify-self: center; width: 5px; height: 34px; margin: 6px 0 20px; }
   .farr::after { left: 50%; top: 100%; margin: 0 0 0 -11px; border: 11px solid transparent; border-bottom: 0; border-top: 16px solid var(--pal-secondary); }
 }
+/* ── Upgrade pages (owner, 24 Dec): one swap per page, swiped left to right ──
+   The same row the list shows, laid out to fit a screen: the card going out beside the card coming in, then the alternatives in a
+   row of tiles. */
+.pghead { flex-wrap: nowrap; } .pghead #pg-at { flex: 1; margin: 0; text-align: center; }
+.pghead .shnav { min-height: 44px; }
+.up .paths.pages { display: flex; gap: 0; align-items: flex-start; transition: height .2s; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.up .paths.pages::-webkit-scrollbar { display: none; }
+.up .paths.pages:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
+.up .paths.pages > .path { flex: 0 0 100%; min-width: 0; box-sizing: border-box; scroll-snap-align: start; scroll-snap-stop: always; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: max-content; gap: 8px 12px; align-items: start; align-content: start; }
+.pages > .path > *, .pages .path > .opt > * { grid-column: 1 / -1; min-width: 0; margin: 0; }
+.pages > .path > div:empty { display: none; }
+.pages .path > .opt { display: contents; }
+.pages .path > .opt > .chip:first-child { display: none; }   /* "Best pick": the page has one pick, beside the card it replaces */
+.pages .path > .sw, .pages .path > .opt > .sw { display: flex; flex-direction: column; align-items: stretch; gap: 6px; height: 100%; padding: 8px; border: 1px solid var(--bad); border-radius: 10px; box-sizing: border-box; position: relative; grid-row: 2; }
+.pages .path > .sw { grid-column: 1; } .pages .path > .opt > .sw { grid-column: 2; border-color: var(--good); }
+.pages .path > .pgtag { grid-row: 1; } .pages .path > .cutwhy { grid-row: 3; } .pages .path > .opt > .sw + .row { grid-row: 4; }
+.pages .path > .opt > .sw + .row + .row { grid-row: 5; } .pages .path > .opt > .alt3 { grid-row: 6; } .pages .path > .tip { grid-row: 7; } .pages .path > .topslot { grid-row: 8; }
+.pages .path > .sw img, .pages .path > .opt > .sw img { width: 100%; height: clamp(72px, 12vh, 110px); border-radius: 6px; }
+.pages .path > .opt > .row:last-of-type .btn.pri { min-width: 96px; }
+.pages .alt3 { flex-flow: row wrap; gap: 6px 8px; }
+.pages .alt3 > .lab { flex: 1 0 100%; }
+.pages .alt3 .a3 { flex: 1 1 0; min-width: 0; box-sizing: border-box; justify-content: space-between; gap: 6px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
+.pages .alt3 .sw { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 0; border: 0; position: relative; font-size: 14px; }
+.pages .alt3 .sw img { width: 100%; height: clamp(44px, 8vh, 76px); }
+.pages .alt3 .a3 .btn { width: 100%; margin: 0 !important; }
+.upfold > .grp { margin-top: 8px; } .upfold > summary { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
+.pages .topslot .opt { flex-flow: row wrap; align-items: center; } .pages .topslot .sw { flex: 1 1 200px; width: auto; }
+.pghead .shnav { white-space: nowrap; gap: 0; }
+@media (min-width: 701px) {   /* iPad and desktop: the picture beside the name, and each card's reasons under it */
+  .pages .path > .sw, .pages .path > .opt > .sw { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; align-items: center; }
+  .pages .path > .sw img, .pages .path > .opt > .sw img { width: 112px; height: 80px; }
+  .pages .path > .cutwhy { grid-column: 1; grid-row: 3; } .pages .path > .opt > .sw + .row { grid-column: 2; grid-row: 3; }
+  .pages .alt3 .sw { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 6px; font-size: 13px; }
+  .pages .alt3 .sw img { width: 56px; height: 40px; }
+  .pages .alt3 .a3 .btn { width: auto; margin-left: auto !important; }
+}
+#pool-note:has(.funny) { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 10px; text-align: center; }
+#pool-note .funny { font-size: 17px; color: var(--ink); } #pool-note small { font-size: 12px; }
+#upd-ready { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 60; min-height: 44px; white-space: nowrap; box-shadow: 0 4px 18px rgba(0, 0, 0, .6); }
+.pages .path > .sw .replaced { left: 64px; top: 48px; margin: 0; white-space: nowrap; font-size: 13px; padding: 4px 8px; }
+.tierbtns > .btn:only-child { grid-column: 1 / -1; }

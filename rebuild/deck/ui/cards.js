@@ -291,6 +291,7 @@ function render() {
       }
     }
   }
+  pagePlace(); // the upgrade page you were on (ui/upgrades.js)
   focusBack(fk);
   // the Settings pop-up shows live card-data progress: draw it again with the page (the file box keeps a chosen file)
   if (S.settingsOpen && !$('#modal').hidden && $('#settings-pop') && !(document.activeElement && document.activeElement.id === 'db-file'))

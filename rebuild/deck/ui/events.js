@@ -697,6 +697,9 @@ function handleAct(act, v, n, pArg, cutArg) {
       S.sheetSel = null;
       render();
       return;
+    case 'page-go':
+      pageGo(+v);
+      return;
     case 'sheet-go':
       S.sheetI = +v;
       S.sheetSel = null;
@@ -2918,6 +2921,7 @@ document.addEventListener(
     if (ev.target && ev.target.id === 'plan-more') S.planOpen = ev.target.open;
     if (ev.target && ev.target.id === 'plan-chains') S.chainsOpen = ev.target.open;
     if (ev.target && ev.target.id === 'stats-more') S.statsOpen = ev.target.open;
+    if (ev.target && ev.target.classList && ev.target.classList.contains('upfold')) (S.upFolds || (S.upFolds = {}))[ev.target.id] = ev.target.open;
     if (ev.target && ev.target.id === 'dmeta') S.dmetaOpen = ev.target.open;
     if (ev.target && ev.target.id === 'dinfo') S.dinfoOpen = ev.target.open;
     if (ev.target && ev.target.id && ev.target.id.startsWith('bs-'))

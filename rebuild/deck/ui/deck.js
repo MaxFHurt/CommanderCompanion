@@ -491,7 +491,7 @@ function upPanel(d, A, mode) {
       (d.cards.length
         ? '<div class="row" style="margin-top:10px"><button class="btn pri" data-act="analyze">Analyze this build</button><span class="note">Reads what your cards are doing and suggests the build for you.</span></div>'
         : '') +
-      '</div></div>'
+      '</div>' + gamePlanHtml(d, A) + '</div>'
     );
   }
   const hasPlan = d.plan && d.plan.length,
@@ -599,22 +599,25 @@ function upPanel(d, A, mode) {
   const any = R.paths.length;
   const out0 = (d.dismissed || []).filter(n => !entryOf(d, n));
   const outHtml = out0.length
-    ? '<div class="grp"><span class="lab">Excluded cards for this deck · ' +
-      out0.length +
-      '</span><p class="note" style="margin:0">These are not suggested for this deck: cards you swapped out or removed, and cards you chose “Don’t suggest for this deck” for. Your deck itself is unchanged. The list keeps the latest 80. Tap a card to allow it in recommendations again.</p><div class="row">' +
-      out0
-        .map(
-          n =>
-            '<button class="chip" data-act="undismiss" data-n="' +
-            esc(n) +
-            '" aria-label="Allow ' +
-            esc(n) +
-            ' in recommendations">Allow ' +
-            esc(n) +
-            '</button>'
-        )
-        .join('') +
-      '</div></div>'
+    ? upFold(
+        'upexcl',
+        'Excluded cards for this deck · ' + out0.length,
+        '',
+        '<p class="note" style="margin:0">These are not suggested for this deck: cards you swapped out or removed, and cards you chose “Don’t suggest for this deck” for. Your deck itself is unchanged. The list keeps the latest 80. Tap a card to allow it in recommendations again.</p><div class="row">' +
+          out0
+            .map(
+              n =>
+                '<button class="chip" data-act="undismiss" data-n="' +
+                esc(n) +
+                '" aria-label="Allow ' +
+                esc(n) +
+                ' in recommendations">Allow ' +
+                esc(n) +
+                '</button>'
+            )
+            .join('') +
+          '</div>'
+      )
     : '';
   h += '<div class="grp">';
   // the list appears once it is complete (owner, 19 Oct): the score check and the whole-card search both done
@@ -622,11 +625,13 @@ function upPanel(d, A, mode) {
   if (wait)
     h +=
       '<p class="note think" style="margin:0" id="pool-note" role="status">' +
+      funLine() +
+      '<small id="pool-say">' +
       (R.pending
         ? 'Thinking… checking each upgrade against your deck score'
         : 'Thinking… checking every card that could fill these slots for a higher score' +
           (WK.w ? '' : ': ' + Math.floor((100 * R.pool.done) / Math.max(1, R.pool.total)) + '%')) +
-      '</p>';
+      '</small></p>';
   if (wait) {
   } else if (!any)
     h +=
@@ -636,6 +641,7 @@ function upPanel(d, A, mode) {
           (d.upSet && d.upSet.max != null ? ' (cards up to $' + d.upSet.max + ')' : '') +
           '. New cards, a different plan or a higher price limit can open up upgrades again.</p></div>';
   else {
+    let setH = ''; // the upgrade settings: above the list, or folded with the filters over the pages
     if (R.count.free)
       h +=
         '<div class="tip good"><b><small>Tip</small>' +
@@ -657,7 +663,7 @@ function upPanel(d, A, mode) {
         (d.stick ? 'On' : 'Off') +
         '</button></div>';
     else
-      h += upSetHtml(d, 'up');
+      setH = upSetHtml(d, 'up');
     // owner, 25 Oct: the Apply all buttons sit below the upgrade sheets and suggestions; the best decks under $3 and $12 moved to
     // the Build panel (buildFoot)
     // upgrade settings (12 Dec): each row shows one card, the best one within the settings, not three price columns
@@ -746,7 +752,7 @@ function upPanel(d, A, mode) {
       // Once shown, the list keeps its order (Build 133): scores that arrive later (the Apex reference) don't move cards under
       // your finger. It re-sorts when you leave the tab, change the sort or filters, or regenerate.
       const ok = d.id + '|' + so + '|' + (upT() || '') + '|' + (upK() || '');
-      if (!S.upOrd || S.upOrd.id !== d.id) S.upOrd = {id: d.id, m: {}};
+      if (!S.upOrd || S.upOrd.id !== d.id) (S.upOrd = {id: d.id, m: {}}), (S.upPg = null);
       const fz = S.upOrd.m[ok];
       if (fz) {
         // rows the memo doesn't know yet (the list was remade, e.g. when the strength data arrived) join it at the end, in the
@@ -765,7 +771,9 @@ function upPanel(d, A, mode) {
     // $50 would be"): the upgrades that buy the most power per dollar, taken in that order while they fit the amount (cards you
     // own cost nothing); they lead the list, the rest follow under "Beyond your $50"
     const US = one ? upSetOf(d) : null,
+      pages = one && (S.upView || 'sheet') === 'sheet' && PV.length > 0,
       PLAN = new Set();
+    if (!pages) h += setH;
     let planCost = 0,
       planGain = 0;
     if (US && US.spend != null) {
@@ -805,7 +813,7 @@ function upPanel(d, A, mode) {
     // Build 135: swaps players mostly disagree with are left out (engine trimOf); say so, so nothing seems to be missing.
     const trimN = (R.scored && R.scored.trimmed) || 0;
     h +=
-      filterBar(PT, PV.length, PK) +
+      (pages ? '' : filterBar(PT, PV.length, PK)) + // pages: folded under them
       (trimN
         ? '<p class="note trimnote" style="margin:0">' +
           trimN +
@@ -824,10 +832,11 @@ function upPanel(d, A, mode) {
         : '') +
       (upFixHtml(d), '') + // worked out here for the Health pop-up, shown only there (owner, 10 Nov)
       (sheet ? '<div class="sheet" data-sel="' + sel + '">' + sheetHead(d, R, PV[si][0], PV[si][1], si, PV.length, sel) : '') +
-      '<div class="paths">' +
-      (sheet ? [PV[si]] : PV.slice(0, show))
+      (pages ? pageHead(upPageAt(d, PV.length), PV.length) : '') +
+      (pages ? '<div class="paths pages" id="uppages" role="group" aria-label="Upgrades, one per page" tabindex="0">' : '<div class="paths">') +
+      (sheet ? [PV[si]] : pages ? PV : PV.slice(0, show))
         .map(([L, i], k, arr) => {
-          const beyond = PLAN.size && !PLAN.has(L) && (k === 0 || PLAN.has(arr[k - 1][0]))
+          const beyond = !pages && PLAN.size && !PLAN.has(L) && (k === 0 || PLAN.has(arr[k - 1][0]))
             ? '<p class="lab beyond" style="margin:12px 0 4px">Beyond your $' + US.spend + '</p>'
             : '';
           const en = d.cards.find(x => x.n === L.cut),
@@ -838,6 +847,7 @@ function upPanel(d, A, mode) {
           return (
             beyond +
             '<div class="path' + (PLAN.has(L) ? ' inplan' : '') + '">' +
+            (pages && PLAN.size ? '<p class="lab pgtag">' + (PLAN.has(L) ? 'In your $' : 'Beyond your $') + US.spend + ' plan</p>' : '') +
             (L.orig ? side('out', L.orig, 1).replace('class="sw out', 'class="sw out was').replace('<small>Remove</small>', '<small>Your card</small>').replace(/<\/button>$/, '<span class="chip bad replaced" aria-label="Replaced by ' + esc(L.cut) + '">Replaced</span></button>') : side('out', L.cut, 1)) +
             '<div class="cutwhy">' +
             (cw.length ? '<p class="note" style="margin:0">Why it can go: ' + esc(cw.join(' · ')) + '</p>' : '') +
@@ -947,8 +957,9 @@ function upPanel(d, A, mode) {
         .join('') +
       '</div>' +
       (sheet ? '</div>' : '');
-    if (!sheet && PV.length > show)
+    if (!sheet && !pages && PV.length > show)
       h += '<button class="btn" data-act="path-more">Show ' + Math.min(12, PV.length - show) + ' more</button>';
+    if (pages) h += upFold('upopts', 'Budget, sort and filters', upOptsSum(d), setH + filterBar(PT, PV.length, PK));
     h += tierBlock;
   }
   h += '</div>';
@@ -957,13 +968,15 @@ function upPanel(d, A, mode) {
     const hs = d.cards.filter(x => x.hist && x.hist.length);
     if (hs.length)
       h +=
-        '<div class="grp"><span class="lab">Upgrades you’ve made · ' +
-        hs.length +
-        '</span><p class="note" style="margin:0">Nothing is lost when a card is swapped out. Each slot keeps its history, and Undo puts the previous card back.</p>' +
-        hs.map(histHtml).join('') +
-        '</div>';
+        upFold(
+          'upmade',
+          'Upgrades you’ve made · ' + hs.length,
+          '',
+          '<p class="note" style="margin:0">Nothing is lost when a card is swapped out. Each slot keeps its history, and Undo puts the previous card back.</p>' +
+            hs.map(histHtml).join('')
+        );
   }
-  h += outHtml;
+  h += gamePlanHtml(d, A) + outHtml;
   h +=
     '<div class="grp"><span class="lab">Start the picks over</span><div class="row"><button class="btn" data-act="regen" title="Weigh every upgrade again with the latest card and play data; your deck is not changed">New upgrade picks</button>' +
     (d.recPrev ? '<button class="btn sm" data-act="regen-undo">Undo last regenerate</button>' : '') +

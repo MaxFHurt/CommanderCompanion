@@ -27,9 +27,16 @@ self.addEventListener('install', event => {
     try {
       const cache = await caches.open(CACHE);
       const list = await (await fetch(new URL('precache.json', self.registration.scope), { cache: 'no-cache' })).json();
-      // A few at a time; a file that fails is fetched again the next time it is used.
-      for (let i = 0; i < list.length; i += 12)
-        await Promise.all(list.slice(i, i + 12).map(async path => { try { const r = await fetch(new URL(path, self.registration.scope), { cache: 'no-cache' }); if (r.ok) await cache.put(new URL(path, self.registration.scope), r); } catch { /* offline now */ } }));
+      // Twelve at a time; a file that fails is fetched again the next time it is used. An install the device cut short (the
+      // app closed, a slow connection) goes on where it stopped: this release's cache keeps what it already has.
+      const have = new Set((await cache.keys()).map(r => r.url));
+      const todo = list.map(path => new URL(path, self.registration.scope).href).filter(url => !have.has(url));
+      const next = async () => {
+        for (let url; (url = todo.shift()); ) {
+          try { const r = await fetch(url, { cache: 'no-cache' }); if (r.ok) await cache.put(url, r); } catch { /* offline now */ }
+        }
+      };
+      await Promise.all(Array.from({ length: 12 }, next));
     } catch { /* no list: files are cached as they are used */ }
     await self.skipWaiting();
   })());

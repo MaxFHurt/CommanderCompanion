@@ -1013,6 +1013,119 @@ function sheetHead(d, R, L, i, si, n, sel) {
     '</div>'
   );
 }
+// While upgrades load (owner, 24 Dec: "make it say something funny"): a joke that changes every few seconds, picked by the clock
+// so a redraw does not restart it. The plain line about what is being checked stays small under it, for progress.
+const FUN_LINES = [
+  'Asking your commander what they’d like for their birthday…',
+  'Telling Storm Crow it didn’t make the cut. Again.',
+  'Do you pay the one? Checking anyway…',
+  'Untap, upkeep, upgrade…',
+  'Shuffling 30,000 cards. No, you may not cut.',
+  'Explaining to your worst card that it’s not them, it’s you…',
+  'Counting your lands. Then counting them again, sadly…',
+  'Holding priority while we think…',
+  'Convincing the table this is “like a 7”…',
+  'Tutoring for something better…',
+  'Reading the card. It explains the card.',
+  'Sleeving the good ones, side-eyeing the rest…',
+  'Bribing the Rhystic Study player…',
+  'Mulliganing these suggestions down to the keepers…',
+  'Hiding the price tags from your wallet…',
+  'Attacking the player who said “I’m not the threat”…'
+];
+const FUN_MS = 4000;
+function funText() {
+  return FUN_LINES[Math.floor(Date.now() / FUN_MS) % FUN_LINES.length];
+}
+function funLine() {
+  if (!funLine.t)
+    funLine.t = setInterval(() => {
+      const el = document.querySelector('.funny');
+      if (el) el.textContent = funText();
+      else {
+        clearInterval(funLine.t);
+        funLine.t = 0;
+      }
+    }, FUN_MS);
+  return '<b class="funny" aria-hidden="true">' + funText() + '</b>';
+}
+// Upgrade pages (owner, 24 Dec: "upgrades being recommended in scrollable left to right pages ... reduce vertical scrolling"): a
+// deck with upgrade settings shows one swap per page, the card going out beside the card coming in with its alternatives in a row
+// under them. Swipe or use the arrows; View: List still shows every row. The page you are on (S.upPg) is kept through redraws
+// and starts again at the first when the list is sorted or filtered another way.
+function upPageAt(d, n) {
+  const k = d.id + '|' + (S.upSort || 'impact') + '|' + upT() + '|' + upK();
+  if (!S.upPg || S.upPg.k !== k) S.upPg = {k, i: 0};
+  return (S.upPg.i = Math.max(0, Math.min(n - 1, S.upPg.i)));
+}
+function pageHead(i, n) {
+  return (
+    '<div class="row sheethead pghead"><button class="btn shnav" data-act="page-go" data-v="-1"' +
+    (i ? '' : ' disabled') +
+    ' aria-label="Previous upgrade">‹ Prev<span class="xs-hide">ious</span></button><span class="lab" id="pg-at" role="status">' +
+    pageAtTxt(i, n) +
+    '</span><button class="btn pri shnav" data-act="page-go" data-v="1"' +
+    (i + 1 < n ? '' : ' disabled') +
+    ' aria-label="Next upgrade">Next ›</button></div>'
+  );
+}
+function pageAtTxt(i, n) {
+  return 'Upgrade ' + (i + 1) + ' of ' + n;
+}
+// the counter and arrows follow the page on screen
+function pageMark(i) {
+  const st = $('#uppages'),
+    at = $('#pg-at');
+  if (!st || !at) return;
+  const n = st.children.length,
+    t = pageAtTxt(i, n);
+  if (at.textContent !== t) at.textContent = t;
+  pageFit(st, i);
+  document.querySelectorAll('.pghead [data-act="page-go"]').forEach(b => (b.disabled = b.dataset.v === '1' ? i + 1 >= n : i <= 0));
+}
+// after a redraw: back to the same page, with no animation
+function pagePlace() {
+  const st = $('#uppages');
+  if (!st || !S.upPg) return;
+  pageFit(st, S.upPg.i);
+  st.scrollLeft = S.upPg.i * st.clientWidth;
+}
+// the strip is as tall as the page on screen, so a short page leaves no empty space under it
+function pageFit(st, i) {
+  const p = st.children[i];
+  if (p && p.offsetHeight) st.style.height = p.offsetHeight + 'px';
+}
+window.addEventListener('resize', () => requestAnimationFrame(pagePlace));
+function pageGo(by) {
+  const st = $('#uppages');
+  if (!st || !S.upPg) return;
+  const i = Math.max(0, Math.min(st.children.length - 1, S.upPg.i + by));
+  S.upPg.i = i;
+  S.upPg.until = Date.now() + 700; // while it glides there, the pages passed on the way don't count
+  pageMark(i);
+  st.scrollTo({left: i * st.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+}
+function pageScrolled(st) {
+  if (!S.upPg || !st.clientWidth) return;
+  const i = Math.round(st.scrollLeft / st.clientWidth);
+  if (S.upPg.until > Date.now() && i !== S.upPg.i) return;
+  S.upPg.until = 0;
+  S.upPg.i = i;
+  pageMark(i);
+}
+document.addEventListener('scroll', ev => ev.target && ev.target.id === 'uppages' && pageScrolled(ev.target), {capture: true, passive: true});
+// a section of the Upgrades tab that stays folded until it is wanted, remembered while the app is open
+function upFold(id, lab, sum, body) {
+  return (
+    '<details class="grp dmeta upfold" id="' + id + '"' + ((S.upFolds || {})[id] ? ' open' : '') + '><summary><span class="lab" style="margin:0">' + lab + '</span>' +
+    (sum ? '<span class="bsum">' + esc(sum) + '</span>' : '') +
+    '</summary><div class="grp">' + body + '</div></details>'
+  );
+}
+function upOptsSum(d) {
+  const u = upSetOf(d);
+  return [u && u.spend != null ? 'Spend $' + u.spend : 'No spending limit', sortLab(S.upSort || 'impact'), upT(), upK() && KIND_LAB[upK()]].filter(Boolean).join(' · ');
+}
 // The upgrade filters as one row of drop-downs: view, sort, card type and kind (owner's layout, Build 131).
 function filterBar(PT, shown, PK) {
   const sel = (act, lab, opts, v) =>
@@ -1033,16 +1146,15 @@ function filterBar(PT, shown, PK) {
     ks = Object.keys(KIND_LAB).filter(k => cK[k]);
   return (
     '<div class="row fbar">' +
-    // one list (12 Dec): a deck with upgrade settings shows every row as a list, so there is no View choice
-    (typeof upSetOf === 'function' && cur() && upSetOf(cur()) ? '' : sel(
+    sel(
       'upview',
       'View',
       [
-        ['sheet', 'Sheets'],
+        ['sheet', 'Pages'],
         ['list', 'List']
       ],
       S.upView || 'sheet'
-    )) +
+    ) +
     sel(
       'upsort',
       'Sort',
@@ -2846,8 +2958,7 @@ function statsHtml(d, A, R, mode) {
       '<div class="row leadrow">' +
       hLine +
       '<button class="btn sm" data-act="deck-pop" title="Score, health and the path to the strongest build, in full">All details</button></div></div>' +
-      leftHtml +
-      gamePlanHtml(d, A)
+      (oneUp && (S.upView || 'sheet') === 'sheet' ? '' : leftHtml) // on the pages "Upgrade 1 of N" and Apply all upgrades say it; the game plan follows the upgrades (upPanel)
     );
   return (
     strip +
