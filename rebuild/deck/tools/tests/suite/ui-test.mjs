@@ -1225,9 +1225,9 @@ if (RUN('UI-B127-01')) { try { if (SHARD) await RESET();
 // 13 Dec (owner, 12 Dec: "Reviewing each card sucks", one place to adjust): with upgrade settings the page is one list, even when
 // the old sheet view was chosen; every row shows its one Best pick
 const b127 = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; S.upView = 'sheet'; S.sheetI = 0; S.sheetSel = null; render(); await recsReady(d); render();
-  const out = {}; out.noSheet = !document.querySelector('.sheet4') && !document.querySelector('.sheethead'); out.list = document.querySelectorAll('.paths .path').length > 1; out.noView = !document.querySelector('select[data-act="upview"]');
+  const out = {}; out.noTierSheet = !document.querySelector('.sheet4'); out.pages = document.querySelectorAll('.paths.pages .path').length > 1; out.view = !!document.querySelector('select[data-act="upview"]');
   S.upView = 'list'; render(); return out; });
-T('UI-B127-01', 'Upgrades are one list with upgrade settings (no per-card sheets, no View choice)', Object.values(b127).every(v => v === true), JSON.stringify(b127));
+T('UI-B127-01', 'With upgrade settings, upgrades are pages by default (owner, 24 Dec; the one list of 12 Dec is under View), one pick a page, not the old four-card sheet', Object.values(b127).every(v => v === true), JSON.stringify(b127));
 } catch (e) { QUIET = false; T('UI-B127-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B129-01')) { try { if (SHARD) await RESET();
 // 78. Build 129: Apex is the strongest pick on each row: no Mid or Budget pick raises the deck score more than the row's Apex pick.
