@@ -2955,7 +2955,7 @@ function statsHtml(d, A, R, mode) {
       '<div class="row leadrow">' +
       hLine +
       '<button class="btn sm" data-act="deck-pop" title="Score, health and the path to the strongest build, in full">All details</button></div></div>' +
-      (oneUp ? '' : leftHtml) // with upgrade settings "Upgrade 1 of N" and Apply all upgrades say it; the game plan follows the upgrades (upPanel)
+      (oneUp && (S.upView || 'sheet') === 'sheet' ? '' : leftHtml) // on the pages "Upgrade 1 of N" and Apply all upgrades say it; the game plan follows the upgrades (upPanel)
     );
   return (
     strip +
