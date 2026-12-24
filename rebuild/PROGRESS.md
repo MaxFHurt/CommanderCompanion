@@ -5,6 +5,17 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Upgrade pages, loading jokes, stuck updates (24 Dec, claude/project-thread-nthyga, on 1.0.18; not released yet)
+
+Owner, 24 Dec: "what happened to upgrades being recommended in scrollable left to right pages? Why did we go back to list format? The idea
+is to make this a simpler ui and reduce vertical scrolling"; "While upgrades are loading ... make it say something funny". The 12 Dec
+upgrade settings (07db8a61) had switched the old sheets off. Now one swap per page (View: List keeps every row); budget, sort and filters,
+upgrades made and excluded cards are folded, the game plan sits under the upgrades. No pick or score changed. Updates: a release that took
+over a minute to install was given up on by the open page, and a cut-short install began again from nothing; now it resumes and ends in a
+"New version ready" button. Tests: 92 Deck Builder ids that touch the Upgrades tab (UI-B127-01 changed from "one list" to pages; UI-STATS-01
+failed once, list view lost its "Upgrades left" line, fixed, passes), new UI-PAGES-01, tests/update_ui.py 4/4, offline_ui 5/5, gameplay gate
+7/0, v4reg ui 61/1 (S23p-home expects the rotate screen 1.0.9 removed). Not run: the engine gate (no engine change) and devices_ui.
+
 ## Version 1.0.18 live (24 Dec, build 1.0.0-rebuild.147, Deck Builder 249)
 
 Build stats diagrams redrawn (claude/project-thread-kdbr77 2268586) on 1.0.17, midnight ET release: repeating plays as a circle,
