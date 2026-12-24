@@ -70,7 +70,7 @@ if (require.main !== module){ module.exports = {evidence, H, SETS}; return; }
 // engine's files, the deck and every setting that changes the picks; benchall.js gives each full run its own folder.
 const RC = process.env.RCACHE ? path.resolve(process.env.RCACHE) : null,
   rcKey = (() => { if (!RC) return null; const h = require('crypto').createHash('sha256'), F = JSON.parse(fs.readFileSync(path.join(dir, 'files.json'), 'utf8'));
-    F.data.concat(F.engine).forEach(f => h.update(fs.readFileSync(path.join(dir, f)))); ['UP', 'SCORECHECK', 'POOL', 'CAP', 'TIER', 'AIMS', 'NTHEMES', 'BUDGETONLY', 'NOPRE', 'EDHX'].forEach(k => h.update(k + '=' + (process.env[k] || '') + ';'));
+    F.data.concat(F.engine).forEach(f => h.update(fs.readFileSync(path.join(dir, f)))); ['UP', 'SCORECHECK', 'POOL', 'CAP', 'TIER', 'AIMS', 'NTHEMES', 'BUDGETONLY', 'NOPRE', 'EDHX', 'UPSET'].forEach(k => h.update(k + '=' + (process.env[k] || '') + ';'));
     return h.digest('hex').slice(0, 16); })(),
   rcFile = slug => path.join(RC, rcKey + '-' + slug + '.json'),
   rcGet = slug => { if (!RC || !fs.existsSync(rcFile(slug))) return null; return JSON.parse(fs.readFileSync(rcFile(slug), 'utf8')); },
@@ -87,6 +87,9 @@ for (const [slug, file] of list){
   if (process.env.AIMS === 'edh'){ const E = run('EDH'); const t = E.tags.filter(x => E.tmap[x.slug]).slice(0, +(process.env.NTHEMES || 3)); if (t.length) d.aims = t.map(x => 'edh:' + x.slug); }
   // BUDGETONLY=3: experiment — the whole engine restricted to cards under $3 (everything else ruled out for this deck).
   if (process.env.BUDGETONLY){ X.__cap = +process.env.BUDGETONLY; run('__d.dismissed = LIB.filter(c => c.p == null || c.p >= __cap).map(c => c.n)'); }
+  // UPSET='{}' (24 Dec): the deck as the deck page opens it, with the Upgrades tab's settings (the defaults, with any given here on
+  // top) and measured against the fixed Apex build, so the bench judges the list players really see
+  if (process.env.UPSET) { X.__us = JSON.parse(process.env.UPSET); run('if (typeof apexFor === "undefined") globalThis.apexFor = x => apexRef(x); __d.upSet = Object.assign({}, UPSET_DEF, __us)'); }
   X.__cap = +(process.env.CAP || 0); X.__pool = !!process.env.POOL;   // POOL=1: the whole-card search and its picks (0.9.3), as the app shows them
    if (process.env.TIER) X.__d.tier = process.env.TIER; X.__sco = process.env.SCORECHECK === '2' ? {refill:false, theme:false} : {}; const t0 = Date.now(), R = rcGet(slug) || run(process.env.SCORECHECK ? '(() => { const R0 = upgradePaths(__d, __cap ? {cap:__cap} : undefined); try { scoreCheck(__d, R0, Object.assign({apex:apexRef(__d)}, __sco)); } catch (e) {} if (__pool && typeof poolPromote === "function") try { const Q = poolQueue(__d, R0); if (Q){ poolStep(Q, 1e12); poolPromote(Q); } } catch (e) {} return R0; })()' : 'upgradePaths(__d, __cap ? {cap:__cap} : undefined)'), ms = Date.now() - t0; rcPut(slug, R);   // CAP=3: the per-card price-capped package
   // the list as the app shows it: with card strength on, the strength rows, ranked by the deck's tier (TIER)

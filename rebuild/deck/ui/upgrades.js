@@ -1771,10 +1771,11 @@ function altList(d, s) {
     const cas = s.t === 'mid' || s.t === 'budget',
       cv = n => strValue(find(n), d, true),
       tg = n => (cas ? cv(n) - cv(s.cut) : G(s.cut, n, s.q)),
-      need = Math.max(cas ? 1e-4 : SCORE_MIN, 0.5 * tg(s.n));
+      need = Math.max(cas ? 1e-4 : SCORE_MIN, 0.5 * tg(s.n)),
+      cutC = find(s.cut);
     return L.filter(a => !(d.format === 'commander' && hasCard(d, a.n)))
       .map(a => Object.assign(a, {dScore: G(s.cut, a.n, s.q), str: true}))
-      .filter(a => a.dScore >= SCORE_MIN && tg(a.n) >= need)
+      .filter(a => a.dScore >= SCORE_MIN && tg(a.n) >= need && planSwapOk(cutC, find(a.n), d))
       .sort((a, b) => !!b.theme - !!a.theme || b.dScore - a.dScore) // on-theme cards first, as always
       .slice(0, 6);
   }
@@ -2491,7 +2492,7 @@ function scoreHtml(d, A) {
             Math.round(P.pw) +
             ' · what makes it up ' + explainBtn('power') + '</span><p class="note" style="margin:0">Power places the deck score (' +
             e.exact.toFixed(1) +
-            ') between this plan’s Budget build (' +
+            ') between a weak deck of cheap cards for this plan (' +
             P.lo.toFixed(1) +
             ' = power 0) and its Apex build (' +
             P.T0.apex.toFixed(1) +
@@ -2620,8 +2621,10 @@ function powerOf(d, e) {
     // UP.oneRef (owner, 23 Nov): the Apex build is made with the same measure, so 100 is the ceiling; a deck past it after swaps
     // (a different practice-game draw, a card from outside the list) reads 100, Apex level
     // the graded scale (owner, 12 Dec: "A deck's score should be rated vs the apex version of the deck. The lowest score possible
-    // should be our lowest budget deck made within these mechanics"): 0 = this plan's Budget build, 100 = its Apex build
-    lo = T0 && T0.budget < T0.apex ? (T0r && T0r.floor != null && T0r.floor < T0.budget ? T0r.floor : T0.budget) : 0,
+    // should be our lowest budget deck made within these mechanics"): 0 = this plan's weakest cheap deck, 100 = its Apex build
+    // (owner, 24 Dec: an upgraded precon read 0) the tuned Budget build sits above most real decks, so it is no longer the 0: that is
+    // the weakest cheap deck of this plan (engine/strength.js strFloorCards); without card strength the deck score's own 0
+    lo = T0 && T0r && T0r.floor != null && T0r.floor < T0.apex ? T0r.floor : 0,
     pct = v => (T0 && T0.apex > lo ? Math.max(0, Math.min(100, (100 * (v - lo)) / (T0.apex - lo))) : null),
     pw = e && T0 && T0.apex > 0 ? pct(e.exact) : null;
   return {pw, T0, T0r, pct, lo};
@@ -2751,7 +2754,7 @@ function statsHtml(d, A, R, mode) {
     pw != null
       ? '<p class="note" style="margin:0">Power <b>' +
             Math.round(pwr) +
-            '</b> of 100 ' + explainBtn('power') + ': 0 is the Budget build for this commander, 100 its Apex build (deck score ' +
+            '</b> of 100 ' + explainBtn('power') + ': 0 is a weak deck of cheap cards for this plan, 100 its Apex build (deck score ' +
             e.exact.toFixed(1) +
             ' of ' +
             T0.apex.toFixed(1) +
@@ -2783,7 +2786,7 @@ function statsHtml(d, A, R, mode) {
       popHealthHtml(H, ign, fixable, pw != null ? leadLine(lvl, pwr, mk.budget, mk.mid) : '')
   );
   const strip =
-    '<div class="statbar" role="status" aria-live="polite"><span' + (pwr != null ? ' title="0 = this plan’s Budget build, 100 = its Apex build"' : '') + '>' +
+    '<div class="statbar" role="status" aria-live="polite"><span' + (pwr != null ? ' title="0 = a weak deck of cheap cards for this plan, 100 = its Apex build"' : '') + '>' +
     (pwr != null
       ? 'Power <b>' +
         Math.round(pwr) +
@@ -4002,7 +4005,7 @@ function openHealthGuide(key) {
 }
 // short panels, the deeper explanation one tap away (owner, 12 Dec: "each function having deeper explanation in a pop up")
 const EXPLAIN = {
-  power: ['Power', 'Power places your deck between two builds made for this commander and its plan: the Budget build as the generator makes it (power 0) and the Apex build, the strongest build we know at any price (power 100). The Apex build is the same whatever price level or settings you choose, so the number only moves when your cards change. Power can read 0 for a deck below the Budget build; every upgrade still raises the deck score underneath.'],
+  power: ['Power', 'Power places your deck between two decks made for this commander and its plan: a weak deck of cheap cards (power 0) and the Apex build, the strongest build we know at any price (power 100). The Apex build is the same whatever price level or settings you choose, so the number only moves when your cards change. The Budget and Mid marks show the best builds at those prices.'],
   upset: ['Upgrade settings', 'These sliders only change which upgrades are suggested, never the deck itself or how it is scored. Stay on theme sits in the Build panel on the left because it also steers the deck when you generate or regenerate it. How much you want to spend: the upgrades that buy the most power for that amount are listed first, with one button to make them all. Most a new card may cost: no suggestion costs more (cards you own always count as free). Stay on theme: from “strongest cards” (left) to “only cards that fit the deck’s plan” (right). Change a slider and the list updates; nothing in your deck changes until you press Swap or Apply.'],
   spend: ['Spend plan', 'Every suggested upgrade is ranked by how much power it adds for each dollar it costs (a card you own costs nothing). The plan takes them in that order while they fit your amount, so it is the most power your money buys. “Apply these upgrades” makes exactly those swaps; you can also make them one at a time from the list.'],
   health: ['Health', 'Health checks the jobs every Commander deck needs: enough lands, ramp, card draw, removal and board wipes, a playable curve, mana that makes your colours on time, and ways to win. Red means well short, yellow a little short. “See every fix” lists all the cards in your colours that solve it, the ones you own first and then the cheapest, plus other ways around the problem.']

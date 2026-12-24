@@ -114,10 +114,91 @@ function strTm(d) {
   const E = strCtx(d).E;
   return E && E.tmap ? (d.aims || []).filter(a => isEdhAim(a) && E.tmap[a.slice(4)]).length : 0;
 }
+// UP.colFit: a card that grows with the number of colours among your permanents (Conqueror's Flail) or basic land types (domain)
+// is at full size in a deck of four or five colours, whose commander alone brings them all, and small elsewhere, so how often all
+// decks play it says little about it here
+const COLOUR_SCALE = /\bfor each color among\b|\bnumber of colors among\b|\bfor each basic land type among\b|\bnumber of basic land types among\b|\bdomain\b/i;
+function colourFit(c, d) {
+  if (!UP.colFit) return 0;
+  if (c._cscl === undefined) c._cscl = COLOUR_SCALE.test(c.o || '');
+  const n = c._cscl ? ctxOf(d).ident.length : 0;
+  return n >= 5 ? UP.colFit : n === 4 ? 0.8 * UP.colFit : 0;
+}
+// UP.payFit: a card that triggers on the very thing the commander does (All Will Be One for a commander that puts +1/+1 counters
+// on its team) pays the commander off every time, however few players own it. Card draw is left out: every deck draws.
+function paysCmd(c, d) {
+  const cmd = find(d.commander);
+  if (!cmd || !c || c.n === cmd.n || tags(c).land) return false;
+  const w = ixOf(c).wants;
+  return w.size > 0 && [...ixOf(cmd).gives].some(k => k !== 'draw' && w.has(k));
+}
+const payFit = (c, d) => (UP.payFit && paysCmd(c, d) ? UP.payFit : 0);
+// Does a card serve this deck's plan (owner, 24 Dec: "The card I'm suggesting as upgrades should fit the decks plan")? It does one
+// of the deck's mechanics or the commander's own strategy, fits by this commander's play data, or fills one of its game-plan chains.
+function onPlan(c, d) {
+  const cx = ctxOf(d);
+  return (
+    strFit(c, d) >= UP.planFit ||
+    (d.aims || []).some(a => matchAim(c, a, cx.tribe || d.tribe) >= 0.7) ||
+    cx.cmdThemes.some(a => matchAim(c, a, cx.cmdTribe) >= 1)
+  );
+}
+// May this card take that card's place (UP.planUp)? A plan card leaves only for another plan card. An off-plan slot takes a plan
+// card, or a card doing the same job (ramp, draw, removal, wipe) that this commander's players really run. The format's core
+// staples (Sol Ring, Arcane Signet) always may come in. At "Best build" the player asked for the theme to be ignored.
+function planSwapOk(cut, add, d) {
+  if (!UP.planUp || !upSetOf(d) || upSetOf(d).theme === 0 || CORE.has(add._n) || tags(add).land) return true;
+  const V = strCtx(d).plan || (strCtx(d).plan = new Map()),
+    key = (d.aims || []).join(',') + '|' + (d.tribe || '') + '|' + strTm(d) + '|' + strAimW(d) + '|',
+    on = c => {
+      let v = V.get(key + c._n);
+      if (v === undefined) V.set(key + c._n, (v = onPlan(c, d)));
+      return v;
+    };
+  if (on(add)) return true;
+  if (on(cut)) return false;
+  return STR_ROLES.some(r => tags(add).roles.has(r) && tags(cut).roles.has(r)) && strInc(add, d) >= UP.planInc;
+}
+// A card the app swapped in stays: it is not offered as a cut while it still serves the plan (owner, 24 Dec: "at some point there
+// has to be a best version of a deck"). Undo on its row brings the old card back. Nor is a card that triggers on what the commander
+// does and that its players run (UP.payKeep): it is the deck's engine; nor one of the format's strongest staples (UP.stapleKeep; owner,
+// 6 Dec: critical staples are never lost).
+function strKept(d) {
+  if (!UP.planUp || !upSetOf(d)) return [];
+  return d.cards
+    .map(e => [e, find(e.n)])
+    .filter(([e, c]) => c && ((e.hist && e.hist.length && onPlan(c, d)) || (UP.payKeep && paysCmd(c, d) && strInc(c, d) >= UP.planInc) || (UP.stapleKeep && !tags(c).land && cardStrength(c, d) >= UP.stapleKeep)))
+    .map(x => x[1].n);
+}
+// the least power a swap has to add to be offered; below it the deck is as good as optimized
+function upMinOf(d) {
+  return upSetOf(d) ? Math.max(SCORE_MIN, UP.upMin) : UP.oneMin != null ? UP.oneMin : SCORE_MIN;
+}
+// Why a card is suggested, or may go, in the player's terms: the plan it serves or the job it does, and how many of this
+// commander's players run it
+function planWhy(n, d, cut) {
+  const c = find(n);
+  if (!c) return [];
+  const cx = ctxOf(d),
+    name = cx.cmd ? cx.cmd.n.split(' // ')[0].split(',')[0] : 'this commander',
+    aims = (d.aims || []).filter(a => matchAim(c, a, cx.tribe || d.tribe) >= 0.7).slice(0, 2).map(a => aimLabel(a, cx.tribe)),
+    job = STR_ROLES.filter(r => tags(c).roles.has(r)).map(r => JOB_WORD[r]),
+    E = strCtx(d).E,
+    x = E && E.map && edhOf(E.map, c),
+    runs = x ? 'in ' + Math.max(1, Math.round(100 * x.inc)) + '% of ' + name + ' decks' : '',
+    fits = aims.length ? 'Fits your plan: ' + aims.join(', ') : onPlan(c, d) ? 'Fits ' + name + '’s plan' : job.length ? 'Does a job the deck needs: ' + job[0] : '';
+  if (cut) return [(onPlan(c, d) ? 'On plan, but its replacement does more for it' : 'Doesn’t serve the deck’s plan') + (runs ? '; ' + runs : '')];
+  return [[fits, runs].filter(Boolean).join(' · ') || (strIsNew(c) ? 'New card: too new for play data; read by what it does' : 'A strong card for these colors')];
+}
 function strFit(c, d, lean) {
   const E = strCtx(d).E,
     x = E && E.map && edhOf(E.map, c),
-    f0 = x ? Math.max(0, Math.min(1, 3 * x.syn)) : 0;
+    // UP.strPre (owner, 24 Dec: "it tells me these two cards are bad for my deck. They are not"): a precon card's synergy is high
+    // because the precon ships with it, so the share of untouched precons comes off it, as the deck score's synergy already does
+    // (score.js incOf); without this every precon card read as a perfect fit and the cards players add on purpose did not
+    PD = UP.strPre && E ? preDeflate(E) : null,
+    off = PD && PD.preK.has(c._k) ? UP.strPre * PD.u : 0,
+    f0 = Math.max(x ? Math.max(0, Math.min(1, 3 * (x.syn - off))) : 0, colourFit(c, d), payFit(c, d));
   const w = strAimW(d);
   if (!w || !(d.aims || []).length) return f0;
   let f = f0;
@@ -125,7 +206,7 @@ function strFit(c, d, lean) {
     const m = isEdhAim(a) && E && E.tmap && E.tmap[a.slice(4)],
       y = m && edhOf(m, c);
     const lw = lean ? aimLeanMul(d, a) : 1; // aiming filters (UP.aimLean): the player's lean on this mechanic
-    if (y) f = Math.max(f, Math.min(1, lw * w * STR_AIM_W[i] * Math.max(0, Math.min(1, 3 * y.syn))));
+    if (y) f = Math.max(f, Math.min(1, lw * w * STR_AIM_W[i] * Math.max(0, Math.min(1, 3 * (y.syn - off)))));
     // a mechanic the card does (or a theme whose page isn't loaded) counts too, a little less
     else if (matchAim(c, a, d.tribe) >= 0.7) f = Math.max(f, Math.min(1, lw * w * STR_AIM_W[i] * 0.5));
   });
@@ -134,9 +215,14 @@ function strFit(c, d, lean) {
 function strInc(c, d) {
   const E = strCtx(d).E,
     x = E && E.map && edhOf(E.map, c);
-  if (!x) return 0;
-  const D = preDeflate(E);
-  return Math.max(0, Math.min(1, D.inc(c, x.inc)));
+  const D = preDeflate(E),
+    // UP.incAim (24 Dec): players of this commander who build the deck's own themes count as well as all of its players
+    tm = UP.incAim && E && E.tmap ? (d.aims || []).slice(0, 3).filter(isEdhAim).map(a => E.tmap[a.slice(4)]).filter(Boolean) : [],
+    raw = Math.max(x ? x.inc : 0, ...tm.map(m => (edhOf(m, c) || {inc: 0}).inc));
+  if (!raw) return 0;
+  // UP.addUp: a precon card is run because it came in the box, any other card because a player went and got it, so with a precon
+  // an added card's play rate says more than the same rate on a kept one
+  return Math.max(0, Math.min(1, D.inc(c, raw) * (D.u && !D.preK.has(c._k) ? UP.addUp || 1 : 1)));
 }
 // Roadmap 6.1 (smarter deck score), read from the card's text and the practice games' reading, no card lists:
 // strSpeed: how much mana a card gives over the first four turns, against playing a land (-1..1): Sol Ring, Mana Vault, the
@@ -209,11 +295,11 @@ function upSetOf(d) {
   // settings saved by 1.0.3 (no v) used the old five steps, Ignore … On-theme only: Ignore stays Best overall, On-theme only stays
   // On theme, the steps between read as Lean on theme
   const th = u.v ? n(u.theme, UPSET_DEF.theme) : u.theme == null ? UPSET_DEF.theme : +u.theme <= 0 ? 0 : +u.theme >= 4 ? 4 : 1;
-  return {pop: n(u.pop, UPSET_DEF.pop), theme: th, max: u.max != null && +u.max > 0 ? +u.max : null, spend: u.spend != null && +u.spend >= 0 ? +u.spend : null};
+  return {pop: UP.upPop, theme: th, max: u.max != null && +u.max > 0 ? +u.max : null, spend: u.spend != null && +u.spend >= 0 ? +u.spend : null};
 }
 // the fixed Apex measure (owner, 12 Dec: "The Apex build should always be the Apex build, no matter what the player chooses"):
 // card strength with fit to the commander's plan, never the deck's own settings or price level
-const STR_REF_W = () => ({fit: UP.strFit, pop: 0, inc: UP.strInc});
+const STR_REF_W = () => ({fit: UP.strFit, pop: UP.refPop, inc: UP.strInc});
 function strW(d) {
   if (d && d.__ref) return STR_REF_W();
   const u = upSetOf(d);
@@ -227,7 +313,7 @@ function upMaxOk(d, c) {
 function strValue(c, d, casual, raw, sc) {
   if (!c || isBasic(c.n)) return 0;
   const V = strCtx(d).vals,
-    W = strW(d),
+    W = sc && upSetOf(d) ? STR_REF_W() : strW(d), // the score's reading never follows the deck's own settings
     k = c._n + (casual ? '|c' : '') + '|' + W.fit + '|' + UP.strExp + '|' + UP.strLand + '|' + W.inc + '|' + W.pop + '|' + strAimW(d) + '|' + (strAimW(d) ? (d.aims || []).join(',') + ':' + strTm(d) : '') + (!casual && (sc || UP.sPick) && (UP.sPow || UP.sSpd || UP.sInt) ? '|' + UP.sPow + ':' + UP.sSpd + ':' + UP.sInt : '') + (!sc && leanOf(d) ? '|L' + leanKey(d) : '');
   let v = V.get(k);
   if (v === undefined) {
@@ -341,6 +427,7 @@ function strBuild(d, cap, casual, pool, core) {
         if (STR_ROLES.some(r => tags(cut).roles.has(r) && !tags(add).roles.has(r) && rc[r] - 1 < need[r])) continue;
         if (winJob(cut) && !winJob(add)) continue;
         if (!pipsOk(cut, add)) continue;
+        if (!planSwapOk(cut, add, d)) continue;
         if (!best || g > best.g) best = {add, cut, g};
         break;
       }
@@ -397,6 +484,23 @@ function strChecked(d, B, R, pool, core, cap, casual) {
     }
   }
   return {list, done, checked: true};
+}
+// The lowest deck of this plan, the graded scale's 0: the Budget build's lands with weak cards under $3 that do the commander's
+// own mechanics (around the lowest quarter of them by card value; any playable cards when the plan has too few)
+function strFloorCards(d, budget, legal) {
+  const cx = ctxOf(d),
+    lands = budget.filter(c => tags(c).land),
+    n = budget.length - lands.length,
+    themes = [...new Set(cx.cmdThemes.concat((d.aims || []).filter(a => !isEdhAim(a) && !isPlanAim(a))))],
+    vals = new Map(),
+    v = c => vals.get(c) ?? (vals.set(c, strValue(c, d, false, false, true)), vals.get(c)),
+    cheap = LIB.filter(c => !tags(c).land && c.r && c.p != null && c.p <= 3 && legal(c)),
+    on = cheap.filter(c => themes.some(a => matchAim(c, a, cx.cmdTribe || cx.tribe) >= 0.7)),
+    L = (on.length >= 2 * n ? on : cheap).sort((a, b) => v(a) - v(b) || (a.n < b.n ? -1 : 1)),
+    at = Math.max(0, Math.min(L.length - n, Math.floor(L.length / 4 - n / 2))),
+    q = new Map();
+  lands.concat(L.slice(at, at + n)).forEach(c => q.set(c.n, (q.get(c.n) || 0) + 1));
+  return [...q];
 }
 const STR_REF = new Map();
 // The three builds and the replacement level for a deck (kept per deck settings and card data).
@@ -472,8 +576,10 @@ function strengthRef(d0) {
     floor = slots.length ? (nS * r0) / slots.length : 0;
   const R = {key: k, core, pool, apex, mid, budget, floor, top: strMean(d, apex.list), basis: JSON.stringify(d.cards.map(e => [e.n, e.q]))};
   // the graded scale's 0 (owner, 12 Dec: "The lowest score possible should be our lowest budget deck made within these
-  // mechanics"): the Budget build as the generator makes it, before any score-checked swap
-  if (F) R.floorCards = dB.cards.map(e => [e.n, e.q]);
+  // mechanics").
+  // Owner, 24 Dec ("it tell me my deck score is 0, but i used the app to upgrade the precon this started as"): that Budget build is
+  // tuned, so nearly every real deck sat below it and read 0. The 0 is now the weakest cheap deck of the plan (strFloorCards).
+  if (F) R.floorCards = strFloorCards(d, budget.list, legal);
   // UP.oneRef (owner, 23 Nov: "Yes, rebuild Apex"): the Apex, Mid and Budget builds the bar measures against are made with the
   // one measure too: each of the strength build's swaps goes in only when it raises the deck score (else the next strongest
   // card for that slot that does, up to UP.oneRefK tried), as the upgrade list and the generator's finish take them. The
@@ -591,7 +697,7 @@ function strPicks(d, SR) {
   const B = same
     ? {apex: SR.apex, mid: SR.mid, budget: SR.budget}
     : (() => {
-        const core = SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])) ? SR.core : deckCore(d);
+        const core = new Set([...(SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])) ? SR.core : deckCore(d)), ...strKept(d)]);
         return {apex: strBuild(d, null, false, pool, core), mid: strBuild(d, 12, true, pool, core), budget: strBuild(d, 3, true, pool, core)};
       })();
   SR.picks = {k, pool, apex: strNet(d, B.apex), mid: strNet(d, B.mid), budget: strNet(d, B.budget)};
@@ -797,8 +903,8 @@ function barGainFn(d, SR, base) {
   if (!C || C.sig !== sig + (upSetOf(d) ? '|g' : '')) {
     const b = base && base.sim && base.exact != null ? base : evaluateDeck(d, {games: 300, str: true, strRef: SR}),
       RP = strRefParts(d, SR),
-      // the bar's graded scale (ui/upgrades.js powerOf): a deck with upgrade settings reads 0 at the Budget build, 100 at Apex
-      ap = upSetOf(d) && RP.budget < RP.apex ? RP.apex - (RP.floor != null && RP.floor < RP.budget ? RP.floor : RP.budget) : RP.apex;
+      // the bar's graded scale (ui/upgrades.js powerOf): a deck with upgrade settings reads 0 at the plan's weakest cheap deck, 100 at Apex
+      ap = upSetOf(d) && RP.floor != null && RP.floor < RP.apex ? RP.apex - RP.floor : RP.apex;
     C = SR.barC = {sig: sig + (upSetOf(d) ? '|g' : ''), base: b, apex: ap > 0 ? ap : 100, memo: new Map(), n: 0, ms: 0};
   }
   const f = (cut, add, q) => {
@@ -834,24 +940,21 @@ function barGainFn(d, SR, base) {
 // the first of its alternatives that still raises the bar (2: the one that raises it most), else its tier is left out.
 function barRecheck(d, R, G) {
   if (!R || !G || !R.paths) return R;
-  const strWhy = n => {
-    const c = find(n),
-      v = c && STRENGTH.cards.get(c._n);
-    return [v ? 'Card strength ' + v[0] + ' of 100 (how often strong decks that could play it do)' : 'New card: too new for play data; read by what it does'];
-  };
+  const strWhy = n => planWhy(n, d),
+    MIN = upMinOf(d);
   for (const L of R.paths) {
     for (const t of Object.keys(L.opts)) {
       const o = L.opts[t];
       if (!o || !o.add || !o.bar) continue;
       const g = G(o.cut || L.cut, o.add, o.q || 1);
-      if (g != null && g >= SCORE_MIN) {
+      if (g != null && g >= MIN) {
         o.dScore = o.gain = g;
         continue;
       }
       const m = ((L.alts && L.alts[t]) || [])
         .filter(a => !hasCard(d, a.n))
         .map(a => ({a, g: G(o.cut || L.cut, a.n, 1)}))
-        .filter(x => x.g != null && x.g >= SCORE_MIN);
+        .filter(x => x.g != null && x.g >= MIN);
       if (UP.oneM === 2 || UP.oneBest === 1 || (UP.oneBest === 3 && t === 'apex')) m.sort((x, y) => y.g - x.g);
       if (m[0]) {
         L.opts[t] = Object.assign({}, o, {add: m[0].a.n, dScore: m[0].g, gain: m[0].g, held: false, why: strWhy(m[0].a.n), q: 1});
@@ -876,7 +979,7 @@ function barRecheck(d, R, G) {
     }
     if (L.top && L.top.n && !L.applied) {
       const g = hasCard(d, L.top.n) ? null : G(L.cut, L.top.n, 1);
-      if (g == null || g < SCORE_MIN) L.top = null;
+      if (g == null || g < MIN) L.top = null;
       else L.top.dScore = g;
     }
   }
@@ -896,11 +999,6 @@ function strengthPaths(d, R) {
     ok = strOk(d),
     A0 = analyze(d),
     E = strCtx(d).E;
-  const rate = n => {
-    const c = find(n),
-      v = c && STRENGTH.cards.get(c._n);
-    return v ? v[0] : strIsNew(c) ? null : 0;
-  };
   const gain = strGainFn(d, SR);
   const inc = c => {
     const x = E && E.map && edhOf(E.map, c);
@@ -912,11 +1010,11 @@ function strengthPaths(d, R) {
   const fits = (cutC, c) => {
     if (!cutC || !c || !!tags(cutC).land !== !!tags(c).land) return false;
     if (tags(c).land) return false;
+    if (!planSwapOk(cutC, c, d)) return false;
     return !STR_ROLES.some(r => tags(cutC).roles.has(r) && !tags(c).roles.has(r) && A0.roles[r] - 1 < Math.min(A0.T[r], A0.roles[r]));
   };
   const pick = (cut, add, t, held) => {
-    const r = rate(add),
-      g = gain(cut, add);
+    const g = gain(cut, add);
     return {
       cut,
       add,
@@ -926,8 +1024,8 @@ function strengthPaths(d, R) {
       dScore: g,
       str: true,
       held: !!held,
-      why: [r == null ? 'New card: too new for play data; read by what it does' : 'Card strength ' + r + ' of 100 (how often strong decks that could play it do)'],
-      cutWhy: ['Card strength ' + (rate(cut) ?? 0) + ' of 100' + (SR.core.has(cut) ? '' : ', not part of this deck’s core')],
+      why: planWhy(add, d),
+      cutWhy: planWhy(cut, d, true),
       gc: !!(find(add) || {}).gc,
       gcOut: !!(find(cut) || {}).gc,
       own: false,
@@ -1095,7 +1193,8 @@ function strengthPaths(d, R) {
   //     (strength order) that does, else the tier is left out
   //   2 (score ranks): the strength builds shortlist the cards for each slot (the pick, its alternatives and the next UP.oneK
   //     strongest that fit at the tier's price); the one that raises the bar most is the pick, and rows are ordered by it
-  const BG = UP.oneM ? barGainFn(d, SR) : null;
+  const BG = UP.oneM ? barGainFn(d, SR) : null,
+    MIN = upMinOf(d);
   if (BG) {
     const bg = (cut, add) => BG(cut, add, 1),
       taken = new Map(); // card -> its row, as the picks stand after this pass
@@ -1130,17 +1229,24 @@ function strengthPaths(d, R) {
         const p = L.opts[t];
         if (!p) return;
         if (p.held) {
-          p.sGain = p.dScore;
-          p.dScore = p.gain = bg(L.cut, p.add);
-          p.bar = true;
-          return;
+          // an alternative the player chose stays while it still makes the deck better; one that would now make it worse gives way
+          // (owner, 24 Dec: "Cards shouldn't ever be suggested as upgrades if they make a deck worse")
+          const g = bg(L.cut, p.add);
+          if (g != null && g >= SCORE_MIN) {
+            p.sGain = p.dScore;
+            p.dScore = p.gain = g;
+            p.bar = true;
+            return;
+          }
+          p.held = false;
+          if (taken.get(p.add) === L) taken.delete(p.add);
         }
         const C = L._C || [];
         let names = [p.add].concat(UP.oneSub === 0 && UP.oneM === 1 ? [] : (L.alts[t] || []).map(a => a.n));
         if (UP.oneM === 2) names = names.concat(C.filter(x => priceOk(x.c, t)).slice(0, UP.oneK || 6).map(x => x.c.n));
         if (bestT(t)) names = [].concat(...tierS.slice(tierS.indexOf(t)).map(x => L._S[x]));
         names = [...new Set(names)].filter(n => free(L, n) && find(n) && priceOk(find(n), t));
-        const m = names.map(n => ({n, g: bg(L.cut, n), s: gain(L.cut, n)})).filter(x => x.g != null && x.g >= (UP.oneMin != null ? UP.oneMin : SCORE_MIN));
+        const m = names.map(n => ({n, g: bg(L.cut, n), s: gain(L.cut, n)})).filter(x => x.g != null && x.g >= MIN);
         if (UP.oneM === 2 || bestT(t)) m.sort((a, b) => b.g - a.g);
         const b = m[0];
         if (!b) {
@@ -1169,7 +1275,7 @@ function strengthPaths(d, R) {
           names = [...new Set([...own].concat(...tierS.map(x => (L._S && L._S[x]) || [])))].filter(n => (own.has(n) || free(L, n)) && find(n) && priceOk(find(n), 'apex')),
           m = names
             .map(n => ({n, g: bg(L.cut, n), s: gain(L.cut, n)}))
-            .filter(x => x.g != null && x.g >= (UP.oneMin != null ? UP.oneMin : SCORE_MIN))
+            .filter(x => x.g != null && x.g >= MIN)
             .sort((a, b) => b.g - a.g),
           b = m[0];
         if (!b) return;
@@ -1227,7 +1333,7 @@ function strengthPaths(d, R) {
             : (L.alts[t] || [])
                 .filter(a => !used.has(a.n))
                 .map(a => ({a, g: bg(L.cut, a.n)}))
-                .filter(x => x.g != null && x.g >= SCORE_MIN && x.g >= 0.5 * tp.dScore - 1e-9)
+                .filter(x => x.g != null && x.g >= MIN && x.g >= 0.5 * tp.dScore - 1e-9)
                 .map(x => Object.assign(x.a, {dScore: x.g, vs: tp.add, vsScore: tp.dScore, bar: true}));
         }
       }
@@ -1327,7 +1433,7 @@ function strengthPaths(d, R) {
       for (const t of Object.keys(L.opts)) {
         const p = L.opts[t],
           g = BG(p.cut || L.cut, p.add, 1);
-        if (g == null || g < SCORE_MIN) delete L.opts[t];
+        if (g == null || g < MIN) delete L.opts[t];
         else Object.assign(p, {sGain: p.dScore, dScore: g, gain: g, bar: true});
       }
     });

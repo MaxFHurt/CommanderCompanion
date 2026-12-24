@@ -175,7 +175,7 @@ const THEMES = {
   // counters a card keeps or moves count too, even when the text never says +1/+1 (The Ozolith, Fate Transfer, Nexus Mentality; owner, 19 Oct)
   counters: {
     label: '+1/+1 counters',
-    re: /shield counters?|\+1\/\+1 counter|proliferate|number of (each kind of )?counters?|\bmove (all |any number of |one or more |a |one |those |the )?counters?\b|\bput (those|its|the same) counters on\b|\bhad counters on (it|them)\b|\bwith (one or more )?counters on (it|them)\b/i
+    re: /shield counters?|\+1\/\+1 counter|proliferate|number of (each kind of )?counters?|\bmove (all |any number of |one or more |a |one |those |the )?counters?\b|\bput (those|its|the same) counters on\b|\bhad counters on (it|them)\b|\bwith (one or more )?counters on (it|them)\b|\bwhenever (?:you put )?(?:a|one or more) (?:\+1\/\+1 )?counters? (?:are put |is put )?on\b/i
   },
   graveyard: {
     label: 'Graveyard / reanimator',

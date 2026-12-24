@@ -630,9 +630,11 @@ function upPanel(d, A, mode) {
   if (wait) {
   } else if (!any)
     h +=
-      '<p class="note" style="margin:0">No card in this deck has a clear upgrade right now that keeps the deck’s identity' +
-      (DBINFO.source === 'starter' ? '. More options appear once the full card data has finished downloading' : '') +
-      '.</p>';
+      DBINFO.source === 'starter'
+        ? '<p class="note" style="margin:0">No clear upgrade yet. More options appear once the full card data has finished downloading.</p>'
+        : '<div class="tip good" id="up-optimized"><b>This deck is optimized for its plan.</b><p class="note" style="margin:4px 0 0">No swap within your settings makes it clearly better' +
+          (d.upSet && d.upSet.max != null ? ' (cards up to $' + d.upSet.max + ')' : '') +
+          '. New cards, a different plan or a higher price limit can open up upgrades again.</p></div>';
   else {
     if (R.count.free)
       h +=

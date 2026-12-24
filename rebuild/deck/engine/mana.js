@@ -579,6 +579,15 @@ function evalFit(d, c, sw) {
     } else if (ctx.cmdThemes.some(a => matchAim(c, a, ctx.cmdTribe) >= 1)) {
       pts += 2;
       pros.push('Works with ' + cmdName + '’s own strategy.');
+    } else if (typeof paysCmd === 'function' && paysCmd(c, d)) {
+      pts += 2;
+      pros.push('It triggers on what ' + cmdName + ' does.');
+    } else if (typeof colourFit === 'function' && colourFit(c, d)) {
+      pts += 2;
+      pros.push('It grows with the number of colors you play, and this deck has ' + (ctx.ident.length === 5 ? 'all five' : 'four') + '.');
+    } else if (typeof onPlan === 'function' && ctx.edh && onPlan(c, d)) {
+      pts += 1;
+      pros.push('Players run it with ' + cmdName + ' far more than in other decks.');
     } else if (fb.why.length) {
       pts += 1;
       pros.push('Matches your filters: ' + fb.why.join(', ') + '.');
@@ -659,13 +668,17 @@ function evalFit(d, c, sw) {
           offF.map(k => ({W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green'})[k]).join(' and ') +
           ' mana, which is not one of your focus colors.'
       );
-    const sc = [];
+    // with card strength on, cards are ranked by the value the upgrade list picks with, so the tip and the list agree
+    const sc = [],
+      sv = typeof strengthOn === 'function' && strengthOn(d),
+      rank = x => (sv ? strValue(x, d) : baseScore(x, d, ctx).s),
+      mine = sv ? rank(c) : b.s;
     d.cards.forEach(en => {
       const x = find(en.n);
-      if (x && !tags(x).land) sc.push(baseScore(x, d, ctx).s);
+      if (x && !tags(x).land) sc.push(rank(x));
     });
     if (sc.length >= 10) {
-      const below = sc.filter(v => v < b.s).length,
+      const below = sc.filter(v => v < mine).length,
         pc = below / sc.length;
       if (pc >= 0.6) {
         pts += 1;

@@ -2296,6 +2296,19 @@ const UP = {
   paired: 1, // approved by the owner, 28 Nov. 6.1b paired practice games (common random numbers): a swapped deck is dealt the same shuffles as the deck it is compared with (practice.js simulate0/pkey); 0 = today. Awaiting the owner's approval when on
   oneK: 1, // oneM 2 / oneBest: the strongest cards per slot measured on the bar besides the pick and its alternatives
   agPop: 3, // ON, approved by the owner, 28 Nov (agreement sweep 28 Nov: bench A/M/B test 0.171/0.185/0.152 -> 0.181/0.185/0.152, tuneall 0.117/0.147/0.127 -> 0.123/0.148/0.126; cheaper tier beating a dearer one 0, Apex still the biggest bar gain; 6 and 10 agreed less). Agreement: this many of the slot's most played cards for this commander (that raise power on the strength scale) join each tier's bar shortlist (strength.js popC); 0 = Build 121
+  upPop: 4, // owner, 24 Dec (upgrades suggested cards that did not fit the deck): how much the upgrade picks follow what this commander's players run, 0-4 (UPSET_POP); it was 0 from 12 Dec, with no control on the page
+  refPop: 0.35, // the same share (strPopW) in the fixed Apex measure the score reads; 0 = strength across all commanders alone
+  strPre: 1, // fit reads EDHREC synergy without the share untouched precons give a precon's own cards (strength.js strFit); 0 = raw synergy
+  incAim: 1, // a card's play rate also reads the pages of the deck's first three EDHREC themes (strength.js strInc); 0 = the commander's page only
+  addUp: 1.3, // play rate of cards players added to a precon, against cards they kept from it (strength.js strInc); 1 = the same
+  colFit: 0.7, // fit of cards that grow with your colours in a four or five colour deck (strength.js colourFit); 0 = off
+  payFit: 0.5, // fit of a card that triggers on what the commander does (strength.js payFit); 0 = off
+  payKeep: 1, // such a card that this commander's players run is never offered as a cut (strength.js strKept); 0 = off
+  stapleKeep: 0.78, // card strength from which a spell is never offered as a cut nor swapped out of a new deck's finish (strength.js strKept); 0 = off
+  upMin: 0.5, // the least power a swap adds to be offered on the Upgrades tab (strength.js upMinOf); with nothing above it the deck reads optimized
+  planUp: 1, // an upgrade fits the deck's plan, and a plan card leaves only for a plan card (strength.js planSwapOk); 0 = the strongest card whatever it does
+  planFit: 0.3, // planUp: fit with the commander's play data from which a card counts as part of the plan
+  planInc: 0.15, // planUp: play rate from which an off-plan card may replace an off-plan card of the same job
   strPopW: 0.7, // owner, 22 Nov (was 0.5 on 21 Nov): card values 30% strength, 70% this commander's play rate (strength.js strValue)
   sPow: 0.7, // roadmap 6.1 (ON, approved by the owner, 22 Nov; sweep 22 Nov: tutors and fast mana now raise both the score and the power, bench unchanged in the score's reading only): Apex card values are at least this x the card's strength (strength.js strValue), so a much stronger card is not buried by a low play rate; 0 = the values before
   sSpd: 0.2, // roadmap 6.1 (ON, approved by the owner, 22 Nov): mana speed (strength.js strSpeed: mana over the first four turns from text and the practice-game reading) added to Apex card values at this weight; 0 = the values before

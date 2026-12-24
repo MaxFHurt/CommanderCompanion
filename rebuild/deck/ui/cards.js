@@ -801,6 +801,9 @@ function wantHtml(d, c) {
     );
   };
   const b = cuts[0],
+    // "Best swap" only for a swap that makes the deck better (owner, 24 Dec); otherwise the window says the card is no upgrade
+    pwB = b.dScore != null && strengthOn(d) ? powGain(d, b.n, c.n, 1) : null,
+    better = pwB != null ? pwB >= 0.05 : b.dScore == null || b.dScore >= SCORE_MIN,
     note =
       b.dScore != null
         ? '<p class="note" style="margin:0">' +
@@ -835,8 +838,8 @@ function wantHtml(d, c) {
     '<span class="arrow" aria-hidden="true">→</span>' +
     side(c.n, 'in', 'Put in') +
     '</div>' +
-    '<div class="row"><span class="chip good">' +
-    (b.row ? 'This upgrade’s swap' : 'Best swap') +
+    '<div class="row"><span class="chip ' + (better ? 'good' : 'warn') + '">' +
+    (!better ? 'Not an upgrade for this deck' : b.row ? 'This upgrade’s swap' : 'Best swap') +
     '</span>' +
     wantChip(b.dScore, b.n, c.n) +
     '<span class="chip">' +

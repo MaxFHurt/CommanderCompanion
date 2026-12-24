@@ -1328,7 +1328,7 @@ const IX = [
     wants: /\bwhenever you draw (?:a|your second) card\b|\bwhenever a player draws a card\b/i},
   {k: 'counters', label: '+1/+1 counters',
     gives: /\bput (?:a|an|one|two|three|X|\d+|that many) \+1\/\+1 counters?\b/i,
-    wants: /\bwhenever (?:one or more )?\+1\/\+1 counters? (?:are|is) put\b/i},
+    wants: /\bwhenever (?:one or more )?\+1\/\+1 counters? (?:are|is) put\b|\bwhenever (?:you put )?(?:a|one or more) (?:\+1\/\+1 )?counters? (?:are put |is put )?on\b/i},
   {k: 'lands', label: 'lands entering',
     gives: /\bsearch your library for [^.]*\bland cards?[^.]* onto the battlefield\b|\bput (?:a|up to \w+) land cards?[^.]* onto the battlefield\b|\bplay an additional land\b/i,
     wants: /\bwhenever a land (?:you control )?enters\b|\blandfall\b/i},
