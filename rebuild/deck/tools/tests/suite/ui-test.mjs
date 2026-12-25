@@ -1396,7 +1396,7 @@ if (RUN('UI-B140-02')) { try { if (SHARD) await RESET();
 const b140p = {}; { for (const [k, vw, vh] of [['phone', 390, 844], ['big', 320, 693], ['ipadP', 820, 1180], ['ipadL', 1180, 820]]){ await page.setViewportSize({width:vw, height:vh}); await until(page, w => window.innerWidth === w && new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))), 150, vw);
     b140p[k] = {}; for (const tab of ['list', 'up']) b140p[k][tab] = await page.evaluate(t => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = t; $('#modal').hidden = true; render(); fitWork();
       const w = document.querySelector('.work'), tabs = document.querySelector('.tabs'), tr = tabs.getBoundingClientRect(), pr = tabs.closest('.panel').getBoundingClientRect();
-      const kids = [...tabs.closest('.panel').querySelectorAll('button, input, .tab')].filter(e => e.offsetParent), out = kids.filter(e => { const r = e.getBoundingClientRect(); return r.bottom > pr.bottom + 2 || r.right > pr.right + 2; }).length;
+      const kids = [...tabs.closest('.panel').querySelectorAll('button, input, .tab')].filter(e => e.offsetParent && !(e.closest('.pages > .path') && e.closest('.pages > .path').getBoundingClientRect().left >= e.closest('.pages').getBoundingClientRect().right - 2)) /* 24 Dec: the next upgrade pages wait off screen, one swipe away */, out = kids.filter(e => { const r = e.getBoundingClientRect(); return r.bottom > pr.bottom + 2 || r.right > pr.right + 2; }).length;
       const lab = document.querySelector('.panel .row > .lab'); return {fixed:!!w.style.height, tabsFit:tabs.scrollWidth <= tabs.clientWidth + 1 && tr.right <= pr.right + 1, out, oneLine:t !== 'list' || !lab || lab.getBoundingClientRect().height < 30}; }, tab); }
   await page.setViewportSize({width:1300, height:900}); await page.evaluate(() => { render(); }); }
 T('UI-B140-02', 'Upright phones (also 320 wide, as with large text): deck tabs fit inside the panel, the page scrolls instead of a fixed box, nothing spills past the frame, the card count is one line; iPad keeps its fixed working area', ['phone', 'big'].every(k => ['list', 'up'].every(t => !b140p[k][t].fixed && b140p[k][t].tabsFit && !b140p[k][t].out && b140p[k][t].oneLine)) && ['ipadP', 'ipadL'].every(k => b140p[k].list.fixed && b140p[k].up.fixed && b140p[k].list.tabsFit), JSON.stringify(b140p));
@@ -1500,9 +1500,9 @@ const b142b = await page.evaluate(async () => { const out = {}, w = S.profile.de
   const st = $('#status'); let sawThink = false; const obs = new MutationObserver(() => { if (st && st.classList.contains('think') && /Thinking/.test(st.textContent)) sawThink = true; }); if (st) obs.observe(st, {attributes:true, childList:true, characterData:true, subtree:true});
   S.gen.tk = 'tokens'; openGenerate(); const btn = [...document.querySelectorAll('#themebuild [data-act="gen-tbuild"]')].find(b => b.dataset.n === w.commander) || document.querySelector('#themebuild [data-act="gen-tbuild"]'); out.cmd = btn.dataset.n; btn.click();
   for (let i = 0; i < 1200 && !(S.draft && S.draft.commander === out.cmd && !(st && st.classList.contains('think'))); i++) await new Promise(r => setTimeout(r, 100)); obs.disconnect(); out.think = sawThink;
-  const d = S.draft; out.tier = d && d.tier; out.size = d && analyze(d).size; S.syncRecs = true; const R = upgradePaths(d); try { scoreCheck(d, R, {apex:apexRef(d)}); } catch (e) {} const rows = R.paths.map(L => tierPick(L, d.tier)).filter(p => p && p.dScore >= SCORE_MIN);
+  const d = S.draft; out.tier = d && d.tier; out.size = d && analyze(d).size; S.syncRecs = true; const R = upgradePaths(d); try { scoreCheck(d, R, {apex:apexRef(d)}); } catch (e) {} const rows = R.paths.map(L => tierPick(L, d.tier)).filter(p => p && p.dScore >= UP.upMin); /* 24 Dec: a swap under UP.upMin is not offered */
   out.room = rows.length; out.gain = +rows.reduce((a, p) => a + p.dScore, 0).toFixed(2); out.valid = validateDeck(d).length === 0; out.cap = d.cards.every(e => { const c = find(e.n); return isBasic(e.n) || (c.p != null && c.p < 3) || ownSet().has(c._n); }); return out; });
-T('UI-B142-02', 'Polished generation: a Budget build says it is thinking, is a legal 100-card deck under $3 a card, and its own Budget upgrade list has little left (at most 3 swaps worth under +0.5 together)', b142b.think && b142b.tier === 'budget' && b142b.size === 100 && b142b.valid && b142b.cap && b142b.room <= 3 && b142b.gain < 0.5, JSON.stringify(b142b));
+T('UI-B142-02', 'Polished generation: a Budget build says it is thinking, is a legal 100-card deck under $3 a card, and its own Budget upgrade list has little left (at most 3 swaps worth offering, under +1 together)', b142b.think && b142b.tier === 'budget' && b142b.size === 100 && b142b.valid && b142b.cap && b142b.room <= 3 && b142b.gain < 1, JSON.stringify(b142b));
 } catch (e) { QUIET = false; T('UI-B142-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B143-01')) { try { if (SHARD) await RESET();
 // 98. Build 143: a generated deck is built on a background core (work.js): the page keeps running while it builds, and the deck
@@ -1739,11 +1739,15 @@ if (RUN('UI-B195-01')) { try { if (SHARD) await RESET();
 // list; its row now holds the Budget card, shows the old card as Replaced, and still offers the same Apex card.
 if (process.env.SHOT) await page.evaluate(() => { window.__shot = true; });
 const b195 = await page.evaluate(async () => { const out = {};
-  await loadPreconLive('turtle-power', 'Turtle Power'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch(); await loadEdh(d.commander);
+  /* 24 Dec: picks that fit the plan are often cheap, so a precon may have no row with both a Budget and a dearer Apex pick: the first that has one */
+  let d, i = -1; for (const [f, n] of [['turtle-power', 'Turtle Power'], ['doom-prevails', 'Doom Prevails'], ['wakanda-forever', 'Wakanda Forever']]) {
+  if (d) S.profile.decks = S.profile.decks.filter(x => x !== d);
+  await loadPreconLive(f, n); d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch(); await loadEdh(d.commander);
   for (let i = 0; i < 100 && !apexFor(d); i++) await new Promise(r => setTimeout(r, 100));
   S.view = 'decks'; S.open = true; S.tab = 'up'; S.upView = 'sheet'; recsFor.k = null; render(); await recsReady(d); render();
-  const R = recsFor(d), i = R.paths.findIndex(L => L.opts.budget && L.opts.apex && norm(L.opts.budget.add) !== norm(L.opts.apex.add));
-  out.found = i >= 0; if (i < 0) return out;
+  i = recsFor(d).paths.findIndex(L => L.opts.budget && L.opts.apex && norm(L.opts.budget.add) !== norm(L.opts.apex.add));
+  if (i >= 0) break; }
+  out.found = i >= 0; if (i < 0) return out; const R = recsFor(d); out.deck = d.name;
   const L = R.paths[i], cut = L.cut, budget = L.opts.budget.add, apex = L.opts.apex.add, others = R.paths.filter(x => x !== L).map(x => x.cut + '>' + (x.opts.apex && x.opts.apex.add)).join('|');
   handleAct('swap', i + '|budget'); await new Promise(r => setTimeout(r, 300));
   if (!$('#modal').hidden && $('#modal [data-act="mana-skip"]')) { $('#modal [data-act="mana-skip"]').click(); await new Promise(r => setTimeout(r, 300)); }

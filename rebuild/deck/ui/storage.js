@@ -1151,6 +1151,9 @@ async function genPrefetch() {
   } else aims = await edhAimsFor(c);
   // the one EDHREC slot may have been taken by the deck open behind Generate while this waited: read this commander's page again
   if (EDH.key !== c.n && S.gen.cmd === c.n && !g.mech.length) aims = await edhAimsFor(c);
+  // the commander's card strength is part of what the build is keyed by: when it arrived after this, the deck built ahead was
+  // thrown away and pressing Build began again (at most 5 s: without it the build uses the ratings across all commanders)
+  await Promise.race([loadStrengthCmd(c.n), new Promise(r => setTimeout(r, 5000))]);
   if (S.gen.cmd !== c.n || $('#modal').hidden || EDH.key !== c.n || thinkThen.busy) return;
   const p = find(g.partner);
   const nd = planDeck(
