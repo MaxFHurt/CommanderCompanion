@@ -28,6 +28,8 @@ real decks of 13 commanders mostly read 0, even a new Turtle Apex deck); and sin
 - The deck built ahead while Generate is open waits for the commander's card strength, so pressing Build no longer starts over (UI-B144-02).
 - An alternative the player chose keeps its row however it ranks (UI-ALT-01, planup PU-11).
 - Card types, creature types and keywords asked for on the Build panel, and signature cards, count as part of the plan (askedFor; UI-V4-LEAN-01).
+- Tests on the final build with the summary (3db9e961): Deck Builder UI 173/0, accept 39/0 both ways, planup 11/0, scheck bad 0, cisweep 0, edge 0,
+  engine gate 62/0, quick 13/0, devices_ui 704/704, offline 5/5, update 4/4, online 45/45, mats 32/32, flows_ui 33/34 (known header check).
 - Tests (full run on c3735c84, then the changed parts again): Deck Builder accept 39/0 both ways, planup 11/0, scheck bad 0, cisweep 0, edge
   throws 0, semantics 61/2 (as before); every Deck Builder screen id passes after reruns (one group was stopped when a failed UI-B144-02 hung it;
   UI-B140-02, B142-02, B195-01, BLEND-01 updated to the new list); all node suites, soak 40 x3 0 problems; align_check 0 misaligned, game_ui 42/42,
