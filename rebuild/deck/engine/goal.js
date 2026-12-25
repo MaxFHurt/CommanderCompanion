@@ -76,11 +76,12 @@ function goalRank(d, a, cards) {
     ctx = ctxOf(d);
   return cards
     .map(c => {
-      const f = matchAim(c, a, d.tribe),
-        x = m && edhOf(m, c);
+      const x = m && edhOf(m, c);
       // a card whose own text does the mechanic comes before one its players merely run a lot; removal, counterspells and tutors every deck
       // plays (Swords to Plowshares in an infect deck) are not what a deck is built around
-      const own = !isEdhAim(a) || ownAim(c, a.slice(4), ctx),
+      const edh = isEdhAim(a),
+        own = !edh || ownAim(c, a.slice(4), ctx),
+        f = Math.max(matchAim(c, a, d.tribe), edh && own ? GOAL_FIT : 0), // a theme page lists only the most played cards
         job = !own && ['removal', 'wipe', 'counter', 'tutor'].some(k => tags(c).roles.has(k));
       return {c, v: f < GOAL_FIT || job ? 0 : (own ? 1 : 0.35) * f * (0.3 + pfQual(c, d, str)) * (m ? (x ? 0.3 + Math.max(0, Math.min(1, x.syn)) + x.inc : 0.2) : 1)};
     })

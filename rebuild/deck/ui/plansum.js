@@ -408,7 +408,9 @@ function planSumHtml(c, st) {
   const aims = picked ? g.mech : loaded ? (EDH.tags || []).slice(0, 3).map(t => 'edh:' + t.slug) : [],
     fit = picked ? fitRead(c, g.mech) : null,
     r = GENP.fresh && !GENP.off && aheadNow(),
-    s = planSummary(aims, st.tribe, {apart: !!(fit && fit.apart), good: !!(fit && fit.good), win: r ? r.win : null}),
+    // a picked mechanic whose play data did not load is not in the deck: it is named, not promised
+    lost = picked && r ? g.mech.filter(a => !GENP.nd.aims.includes(a)) : [],
+    s = planSummary(lost.length ? GENP.nd.aims : aims, st.tribe, {apart: !!(fit && fit.apart), good: !!(fit && fit.good), win: r ? r.win : null}),
     lab = a => aimLabel(a, st.tribe),
     ahead = UP.arch ? aheadHtml(st) : '';
   if (!s && !ahead) return '<div id="gen-sum" hidden></div>';
@@ -417,6 +419,7 @@ function planSumHtml(c, st) {
     (picked || r ? 'What this deck will do' : 'What this deck will likely do') +
     '</small></b>' +
     (s ? '<div style="margin-top:4px">' + esc([s.does, s.also, s.fit, s.win].filter(Boolean).join(' ')) + '</div>' : '') +
+    (lost.length ? '<p class="sumfit">⚠ ' + esc(lost.map(lab).join(' and ')) + ' could not be loaded, so this deck leaves ' + (lost.length > 1 ? 'them' : 'it') + ' out. Try again in a moment.</p>' : '') +
     (fit && fit.apart
       ? '<div class="sumfit"><span>⚠ ' + esc(lab(fit.apart[0]) + ' pulls a different way from ' + lab(fit.apart[1]) + ': few decks run both.') + '</span>' +
         (fit.swap ? '<button class="btn sm" data-act="gen-fitswap" data-n="' + esc(fit.apart[0] + '|' + fit.swap) + '">Use ' + esc(lab(fit.swap)) + ' instead</button>' : '') +
@@ -451,7 +454,7 @@ const GOALC = new Map(); // deck id -> {sig, turn}: the test games, once per car
 function goalRows(d) {
   const G = d.goal,
     tribe = d.tribe || '',
-    aims = (d.aims || []).slice(0, AIM_PICK_MAX),
+    aims = (d.aims || []).slice(0, AIM_PICK_MAX).filter(a => !isEdhAim(a) || EDH.tmap[a.slice(4)]), // no theme page, nothing to count from
     out = [],
     names = new Set(d.cards.map(e => (find(e.n) || {})._n)),
     sig = cardsSig(d),
@@ -485,7 +488,7 @@ function goalRows(d) {
 function goalHtml(d) {
   // the mechanics are counted from this commander's play data: nothing is said until it is in
   if (!d.goal || d.format !== 'commander' || !d.cards.length) return '';
-  if ((d.aims || []).some(isEdhAim) && !(EDH.key === d.commander && EDH.state === 'ok' && d.aims.every(a => !isEdhAim(a) || EDH.tmap[a.slice(4)]))) return '';
+  if ((d.aims || []).some(isEdhAim) && !(EDH.key === d.commander && EDH.state === 'ok')) return '';
   let R;
   try {
     R = goalRows(d);
