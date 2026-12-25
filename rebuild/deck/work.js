@@ -13,7 +13,7 @@ const V = self.location.search || '',
   ROLE = /role=help/.test(V) ? 'help' : 'build',
   VS = V.replace(/[?&]role=help/, '').replace(/^&/, '?');
 // the engine: the minified bundle (tools/build.sh), or with dev=1 the readable files (index.html's DEV_FILES, data and engine)
-importScripts(...(/[?&]dev=1(&|$)/.test(V) ? ["data.js", "lists.js", "plan-facts.js", "engine/core.js", "engine/practice.js", "engine/reading.js", "engine/rules.js", "engine/functions.js", "engine/plans.js", "engine/strat2.js", "engine/score.js", "engine/library.js", "engine/upgrades.js", "engine/mana.js", "engine/generator.js", "engine/strength.js", "engine/universes.js", "engine/contract.js", "engine/apex.js", "engine/planfit.js", "engine/review.js", "engine/improve.js", "engine/judge.js"] : ['engine.min.js']).map(f => f + VS));
+importScripts(...(/[?&]dev=1(&|$)/.test(V) ? ["data.js", "lists.js", "plan-facts.js", "engine/core.js", "engine/practice.js", "engine/reading.js", "engine/rules.js", "engine/functions.js", "engine/plans.js", "engine/strat2.js", "engine/score.js", "engine/library.js", "engine/upgrades.js", "engine/mana.js", "engine/generator.js", "engine/strength.js", "engine/universes.js", "engine/contract.js", "engine/apex.js", "engine/planfit.js", "engine/review.js", "engine/improve.js", "engine/judge.js", "engine/goal.js"] : ['engine.min.js']).map(f => f + VS));
 
 // ----- helper -----
 if (ROLE === 'help') {
@@ -554,6 +554,16 @@ if (ROLE === 'build') {
           stat: Object.fromEntries(Object.entries(STAT).map(([k, v]) => [k, typeof v === 'number' ? Math.round(v) : v])),
           refs: apexRef.cache ? [...apexRef.cache] : []
         });
+        return;
+      }
+      // The deck built ahead, finished as the page finishes a build and read for the Generate window (engine/goal.js)
+      if (m.kind === 'finish') {
+        const t0 = Date.now(),
+          own = new Set(m.own || []);
+        let str = null;
+        if (m.go) str = genFinish(m.nd, m.fill, new Set(), own);
+        const read = goalRead(m.nd, own);
+        postMessage({id: m.id, ok: true, nd: m.nd, str, read, ms: Date.now() - t0});
         return;
       }
       postMessage({id: m.id, err: 'unknown job'});

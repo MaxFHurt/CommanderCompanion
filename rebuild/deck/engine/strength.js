@@ -516,10 +516,10 @@ const STR_REF = new Map();
 // the commander and its plan alone (ui/upgrades.js apexFor, engine/score.js apexRef), never from the deck's own cards, price
 // level, budget or settings. Until that build is ready the pinned basis below stands in.
 function strFixedRef(d) {
-  if (!upSetOf(d) || typeof apexFor !== 'function') return null;
+  if (!upSetOf(d)) return null;
   let ar = null;
   try {
-    ar = apexFor(d);
+    ar = typeof apexFor === 'function' ? apexFor(d) : goalPower.ref; // on the background core: the build goalPower measures against (engine/goal.js)
   } catch (e) {}
   if (!ar || !ar.cards || !(ar.cards.apex || []).length) return null;
   const mk = L => {

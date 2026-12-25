@@ -482,6 +482,7 @@ function handleAct(act, v, n, pArg, cutArg) {
   let changed = true;
   if (manaCheck(d, act, v, n)) return;
   if ((act === 'dup-deck' || act === 'del-deck') && $('#deck-more')) $('#modal').hidden = true; // leaving the More menu (V4 Phase 11)
+  if (act === 'gen-key' || act === 'gen-keyswap' || act === 'gen-keyundo' || act === 'gen-fitswap') return sumAct(act, n); // the box above Generate (ui/plansum.js)
   if (UP.arch && String(act).startsWith('arch-')) return archAct(act, v, n); // V4 Deck Architect (ui/architect.js)
   if (/^prt-/.test(act) && typeof prtAct === 'function' && prtAct(act, v)) return; // V4 Phase 08 printings (ui/printing.js)
   if (/^pw-/.test(act) && typeof pwAct === 'function' && pwAct(act, v)) return; // Buy List price flags (ui/pricewatch.js)
@@ -2087,8 +2088,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       genBuilding(c); // the window stays up while the deck is built (owner, 24 Oct: it went back to the landing page)
       const g = S.gen,
         p = find(g.partner),
-        sets = (g.sets || []).slice(),
-        must = !!g.setsMust;
+        sets = (g.sets || []).slice();
       (async () => {
         if (sets.length) {
           setStatus('Reading the chosen sets from Scryfall…');
@@ -2096,31 +2096,14 @@ function handleAct(act, v, n, pArg, cutArg) {
           if (!ok) toast('Some set lists could not be read from Scryfall; those sets match only by each card’s shown printing.');
         }
         setStatus('Reading how players build ' + c.n.split(',')[0] + '…');
-        let aims = [];
-        if (g.mech.length) {
-          await loadEdh(c.n);
-          const ed = g.mech.filter(isEdhAim);
-          if (ed.length) await loadThemes(c.n, ed);
-          aims = g.mech.filter(a => !isEdhAim(a) || (EDH.tmap || {})[a.slice(4)]);
-        } else aims = await edhAimsFor(c);
+        const aims = await genAimsOf(g, c);
         await thinkThen('Thinking… building the strongest deck for ' + c.n.split(',')[0], () =>
           startPlan(
             c.n,
             [],
             null,
             p && canPair(c, p) ? p.n : null,
-            Object.assign(
-              {
-                fill: g.tier || 'apex',
-                themeFirst: !!g.theme && !g.best,
-                mechChosen: !!g.mech.length,
-                player: g.player || '',
-                budget: genBudget(!!g.cmdOwned)
-              },
-              UP.arch ? {contract: archSync(), recipeFrom: g.recipe ? g.recipe.id : '', themeFirst: archThemeLv(g) >= 1, upSet: {theme: archThemeLv(g)}} : {},
-              sets.length ? {sets, setsMust: must} : {},
-              aims.length ? {aims} : {}
-            )
+            genOptsOf(g, aims)
           )
         );
         if ($('#genbuild')) $('#modal').hidden = true;

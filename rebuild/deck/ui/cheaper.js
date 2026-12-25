@@ -36,7 +36,7 @@ async function verBuild(d, t) {
   render();
   try {
     const nd = JSON.parse(JSON.stringify(d));
-    ['cards', 'plan', 'versions', 'tierDecks', 'tierAlts', 'review', 'recipe', 'regenUndo', 'base', 'refPin', 'want', 'lack', 'consider', 'buySnap', 'bought', 'archLast'].forEach(k => delete nd[k]);
+    ['cards', 'plan', 'versions', 'tierDecks', 'tierAlts', 'review', 'recipe', 'regenUndo', 'base', 'refPin', 'want', 'lack', 'consider', 'buySnap', 'bought', 'archLast', 'goal'].forEach(k => delete nd[k]);
     nd.cards = [];
     nd.tier = t;
     const co = nd.contract && nd.contract.collection,

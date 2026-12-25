@@ -2707,6 +2707,60 @@ const bf = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
   return o; });
 T('UI-BUDFIN-01', 'A $100 Max power deck stays within its budget (10% room) after the strength finish, and the cost named is the deck’s cost', bf.str && bf.cards === 99 && bf.cost > 0 && bf.cost <= 110 && Math.abs(bf.cost - bf.said) < 0.02, JSON.stringify(bf));
 } catch (e) { QUIET = false; T('UI-BUDFIN-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-SUM-01')) { try { if (SHARD) await RESET();
+// What this deck will do (owner, 25 Dec: a short message where the player confirms, summing up what the picked mechanics will
+// produce): right above Generate this deck, in Basic and Advanced; follows each pick, its order and removal; two names for one
+// plan say it once; an unknown mechanic still gets a sentence; nothing picked reads the plans the engine starts from.
+const sm = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1;
+  try {
+    S.draft = null; S.gen = {cmd:'Atraxa, Praetors\' Voice', tier:'apex', partner:'', sets:[], setsMust:false, mech:[], mode:'adv'};
+    await loadEdh(S.gen.cmd); await loadThemes(S.gen.cmd, (EDH.tags || []).slice(0, 3).map(t => 'edh:' + t.slug)); openGenerate();
+    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), txt = () => (q('#gen-sum') || {textContent: ''}).textContent;
+    o.none = /will likely do/.test(txt());
+    const pick = () => [...M().querySelectorAll('[data-act="arch-strat"]')].filter(b => b.dataset.v);
+    const vs = pick().map(b => b.dataset.v).slice(0, 5), tap = v => pick().find(b => b.dataset.v === v).click();
+    tap(vs[0]); const one = txt(); o.one = /What this deck will do/.test(one) && !/You also/.test(one) && one.includes('You ' + sumRead(vs[0], '').does);
+    vs.slice(1).forEach(tap); o.five = S.gen.mech.length === vs.length && /You also/.test(txt()); o.text = txt(); o.len = txt().length;
+    const b = q('[data-act="gen-go"]'), r = q('#gen-sum').getBoundingClientRect(), rb = b.getBoundingClientRect(); o.above = r.bottom <= rb.top + 1 && rb.top - r.bottom < 60;
+    const pn = q('.panel'); o.fits = pn.scrollWidth <= pn.clientWidth + 1;
+    tap(vs[0]); o.gone = !txt().includes('You ' + sumRead(vs[0], '').does);
+    S.gen.mech = [vs[0]]; S.gen.mode = 'basic'; openGenerate(); o.basic = txt().includes('You ' + sumRead(vs[0], '').does);
+    const p = planSummary(['edh:aristocrats', 'edh:sacrifice', 'edh:tokens'], ''); o.dup = p.also === 'You also fill the board with creature tokens.' && p.fit === 'The tokens are what you sacrifice.';
+    o.other = planSummary(['edh:no-such-theme'], '').does === 'You play cards built around no such theme.';
+    o.keys = Object.keys(THEMES).concat(chainAny().map(x => 'plan:' + x.id)).filter(k => !sumRead(k, 'Elf').key);
+  } finally { UP.arch = up0; S.gen = {}; S.draft = null; S.view = 'home'; document.querySelector('#modal').hidden = true; render(); }
+  return o; });
+T('UI-V4-SUM-01', 'What this deck will do: above Generate this deck, follows the picked mechanics in Basic and Advanced, says a plan once, covers every built-in mechanic and unknown ones, and reads the likely plans when nothing is picked', sm.none && sm.one && sm.five && sm.above && sm.fits && sm.gone && sm.basic && sm.dup && sm.other && !sm.keys.length, JSON.stringify(sm));
+} catch (e) { QUIET = false; T('UI-V4-SUM-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-GOAL-01')) { try { if (SHARD) await RESET();
+// The rest of the box above Generate this deck and the check on the finished deck (owner, 25 Dec: "Add them all"): the deck is
+// built ahead for the settings shown; its key cards, price, power and speed are that deck's; a key card can be swapped (left
+// out and must-include in the contract, both kept by the build) and undone; pressing Generate opens that very deck; "Does it
+// match your plan?" agrees with it and names what a later change breaks.
+const gl = await page.evaluate(async () => { const o = {}, up0 = UP.arch, w = ms => new Promise(r => setTimeout(r, ms)); UP.arch = 1;
+  try {
+    for (let i = 0; i < 100 && !STRENGTH.cards; i++) { if (!i) loadStrength(); await w(100); }
+    const cmd = 'Captain America, Team Leader'; S.noWorker = false; S.draft = null; S.gen = {cmd, partner:'', sets:[], setsMust:false, mech:[], mode:'basic', themeLv:1}; await loadEdh(cmd);
+    S.gen.mech = EDH.tags.slice(0, 1).map(t => 'edh:' + t.slug); openGenerate(); const q = s => document.querySelector(s); q('[data-act="arch-bud"][data-v="250"]').click();
+    const ready = async () => { await w(900); for (let i = 0; i < 900 && !GENP.fresh && !(i > 50 && GENP.off); i++) await w(50); return GENP.fresh; };
+    o.wait = q('#gen-sum .sumk.wait') != null; const y0 = q('#gen-sum .sumk').getBoundingClientRect().height; o.ready = await ready(); if (!o.ready) { o.off = [GENP.off, GENP.want.length, EDH.key, EDH.state, DBINFO.complete, !!wkGet(), thinkThen.busy, S.gen.cmd]; return o; }
+    const keys = [...document.querySelectorAll('[data-act="gen-key"]')].map(b => b.dataset.n); o.keys = keys; o.still = Math.abs(q('#gen-sum .sumk').getBoundingClientRect().height - y0) < 40;
+    o.keysIn = keys.length === 4 && keys.every(n => GENP.nd.cards.some(e => e.n === n) && !tags(find(n)).land && !CORE.has(norm(n)));
+    o.text = q('#gen-sum').innerText.replace(/\n+/g, ' | '); o.shows = o.text.includes(usdS(GENP.read.price)) && /Power \d+ of 100/.test(o.text) && /turn \d+|Slow to win/.test(o.text) && /You win/.test(o.text);
+    const t1 = performance.now(); q('[data-act="gen-key"][data-n="' + CSS.escape(keys[0]) + '"]').click(); o.swapMs = Math.round(performance.now() - t1); const to = q('[data-act="gen-keyswap"]'); o.alts = document.querySelectorAll('[data-act="gen-keyswap"]').length; const add = to && to.dataset.n; if (to) to.click();
+    o.undoBtn = !!q('[data-act="gen-keyundo"]'); if (!o.undoBtn) { o.off = [keys[0], add, q('#gen-sum') && q('#gen-sum').innerText]; return o; } q('[data-act="gen-keyundo"]').click(); o.undo = !S.gen.k.required.length && !S.gen.k.excluded.length; genKeySwap(keys[0], add); openGenerate();
+    await ready(); o.swap = !!add && GENP.nd.cards.some(e => e.n === add) && !GENP.nd.cards.some(e => e.n === keys[0]);
+    const want = JSON.stringify(GENP.nd.cards), t0 = Date.now(); q('[data-act="gen-go"]').click(); for (let i = 0; i < 600 && !(S.draft && S.draft.cards.length); i++) await w(50); o.ms = Date.now() - t0;
+    const d = S.draft; o.same = JSON.stringify(d.cards) === want; o.price = Math.abs(deckCost(d, ownSet()) - d.goal.price) < 0.02;
+    for (let i = 0; i < 200 && !(apexFor(d) && powerOf(d, evalFor(d)).pw != null); i++) await w(100); o.pw = [Math.round(d.goal.power), Math.round(powerOf(d, evalFor(d)).pw)];
+    render(); o.rows = goalRows(d); o.box = !!q('#goal'); if (!o.box) { o.why = [S.view, S.open, S.tab, d.aims, EDH.key, EDH.state, Object.keys(EDH.tmap)]; return o; } cutCard(d, d.goal.keys[0], 1); render(); o.miss = /Key cards missing/.test(q('#goal').textContent);
+  } finally { UP.arch = up0; S.gen = {}; S.draft = null; S.view = 'home'; document.querySelector('#modal').hidden = true; render(); }
+  // two themes that share their cards fit; two that share none pull apart
+  const cs = LIB.filter(c => !tags(c).land && !tags(c).roles.has('ramp') && !CORE.has(c._n)).slice(0, 60), mk = L => new Map(L.map(c => [c._n, {inc: 0.6, syn: 0.3}]));
+  o.fit = [goalFit(mk(cs.slice(0, 30)), mk(cs.slice(0, 30))), goalFit(mk(cs.slice(0, 30)), mk(cs.slice(30))), goalFit(mk(cs.slice(0, 3)), mk(cs))];
+  return o; });
+T('UI-V4-GOAL-01', 'The deck built ahead: key cards, price, power and speed shown are the real deck’s; a key card swaps and undoes; Generate opens that very deck; Does it match your plan? agrees and names a missing key card; mechanic fit reads shared cards', gl.wait && gl.ready && gl.still && gl.keysIn && gl.shows && gl.alts > 0 && gl.swap && gl.undoBtn && gl.undo && gl.same && gl.price && Math.abs(gl.pw[0] - gl.pw[1]) <= 3 && gl.box && gl.rows.filter(r => !r.ok).every(r => /only/.test(r.text)) && gl.miss && gl.fit[0] > 0.99 && gl.fit[1] < 0.01 && gl.fit[2] === null, JSON.stringify(gl));
+} catch (e) { QUIET = false; T('UI-V4-GOAL-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-BASIC-01')) { try { if (SHARD) await RESET();
 // Basic mode (owner approved 20 Dec, proposal https://claude.ai/artifact/B2wQbVuqtgy8md9GUDoTqH): six settings, no sliders. One
 // plan, Power (Casual = Bracket 2 and no combos), a budget chip, Use my cards first and Stay on theme write the contract; an

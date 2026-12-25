@@ -1041,7 +1041,9 @@ function genKey(j) {
 function genRun(nd, seeds, ownOnly, ownAll, fill) {
   return genHold(() => genRun1(nd, seeds, ownOnly, ownAll, fill));
 }
-async function genRun1(nd, seeds, ownOnly, ownAll, fill) {
+// What a build needs in place before it starts (the strength file, the commander's page, the deck's themes and lead aims).
+// Returns whether the strength finish follows. The deck built ahead runs it too, so both builds ask for the same deck.
+async function genReady(nd, ownOnly, fill) {
   // the card strength file is read once at launch: a deck generated before it arrives waits for it (up to 20 s)
   if (fill && !STRENGTH.cards && loadStrength.wait) await Promise.race([loadStrength.wait, new Promise(r => setTimeout(r, 20000))]);
   // a deck generated at a price level is finished on the strength scale its power is measured on (strFinish); not for decks
@@ -1055,7 +1057,7 @@ async function genRun1(nd, seeds, ownOnly, ownAll, fill) {
   // card strength leans on what a commander's players run, so a commander without play data of its own (built from its
   // creature type's and theme's pages) is not finished: it would only bring in staples. Decided before anything waits, so a
   // page set up for this build is the one it reads.
-  const playData = () => EDH.key === nd.commander && EDH.state === 'ok' && EDH.map && EDH.map.size && EDH.decks > 0 && !(EDH.fall || []).length;
+  const playData = () => genPlayData(nd);
   let go = fin;
   if (go)
     try {
@@ -1068,6 +1070,26 @@ async function genRun1(nd, seeds, ownOnly, ownAll, fill) {
     } catch (e) {
       go = false;
     }
+  return go;
+}
+// this commander's own page is loaded, with decks behind it
+const genPlayData = nd => EDH.key === nd.commander && EDH.state === 'ok' && EDH.map && EDH.map.size && EDH.decks > 0 && !(EDH.fall || []).length;
+async function genRun1(nd, seeds, ownOnly, ownAll, fill) {
+  const go = await genReady(nd, ownOnly, fill),
+    playData = () => genPlayData(nd);
+  // the finished deck shown on the Generate window for exactly these settings (GENP, genPrefetch): the player gets that deck
+  if (GENP.key && fill && GENP.key === genKey(genJob(nd, seeds, ownOnly, ownAll, fill))) {
+    const x = JSON.parse(JSON.stringify(GENP.nd));
+    ND_SKIP.forEach(k => {
+      if (k in nd) x[k] = nd[k];
+      else delete x[k];
+    });
+    Object.keys(nd).forEach(k => delete nd[k]);
+    Object.assign(nd, x);
+    genRun.str = GENP.str;
+    genRun.last = genRun0.last = Object.assign({}, GENP.last, {ms: 0, early: true, shown: true});
+    return Object.assign({}, GENP.G);
+  }
   const G = await genRun0(nd, seeds, ownOnly, ownAll, fill);
   if (G && go)
     try {
@@ -1076,19 +1098,21 @@ async function genRun1(nd, seeds, ownOnly, ownAll, fill) {
       await loadStrengthCmd(nd.commander);
       if (!playData()) return G;
       const keep = new Set((seeds || []).map(x => keyOf(typeof x === 'string' ? x : x.n)));
-      genRun.str = strFinish(nd, fill, keep);
-      // the strength finish swaps cards too: the deck is checked for health again after it (owner, 7 Dec; engine/mana.js)
-      if (typeof healthFinish === 'function') {
-        const ho = {own: ownAll || new Set(), keep: [...keep].concat((nd.archLast && nd.archLast.combo && nd.archLast.combo.names) || [])}, // + the wanted combo's pieces
-          // the role, land and curve checks only: this runs on the page, and practice games would hold it up (the build's own
-          // finish on the background core already ran them)
-          h1 = healthFinish(nd, ho);
-        if (h1.length) nd.healthFin = {swaps: ((nd.healthFin || {}).swaps || 0) + h1.length, left: h1.left || []};
-      }
+      genRun.str = genFinish(nd, fill, keep, ownAll); // engine/goal.js
     } catch (e) {
       console.warn('Strength finish failed:', e);
     }
   return G;
+}
+// The reference builds the background core made are kept here too, so opening the deck doesn't design them again
+function genTakeRefs(r) {
+  if (r && r.refs) {
+    apexRef.cache = apexRef.cache || new Map();
+    r.refs.forEach(([k, v]) => {
+      if (!apexRef.cache.has(k)) apexRef.cache.set(k, v);
+    });
+    while (apexRef.cache.size > 4) apexRef.cache.delete(apexRef.cache.keys().next().value);
+  }
 }
 async function genRun0(nd, seeds, ownOnly, ownAll, fill) {
   const local = () => genDeck(nd, seeds, ownOnly, ownAll, fill);
@@ -1118,13 +1142,7 @@ async function genRun0(nd, seeds, ownOnly, ownAll, fill) {
     if (!(k in r.nd)) delete nd[k];
   });
   Object.assign(nd, r.nd);
-  if (r.refs) {
-    apexRef.cache = apexRef.cache || new Map();
-    r.refs.forEach(([k, v]) => {
-      if (!apexRef.cache.has(k)) apexRef.cache.set(k, v);
-    });
-    while (apexRef.cache.size > 4) apexRef.cache.delete(apexRef.cache.keys().next().value);
-  }
+  genTakeRefs(r);
   genRun.last = genRun0.last = {ms: Date.now() - t0, work: r.ms, worker: true, early, helpers: r.helpers || 0, stat: r.stat || null};
   return {n: r.n, k: r.k};
 }
@@ -1137,50 +1155,77 @@ function genCancel() {
       WK.w.postMessage({kind: 'cancel', job: s.p.id});
     } catch (e) {}
 }
-// While the player is still choosing in Generate (Build 143), the background core designs the reference build for the settings
-// shown, so pressing Build skips that step. Nothing from it is shown; settings changed afterwards simply design a new one.
+// While the player is still choosing in Generate (Build 143), the background core builds the whole deck for the settings shown,
+// exactly as pressing Build would ask for it (Build 144; since 25 Dec with the Architect's settings too, which it never matched).
+// Its key cards, price, power and speed are shown above the button (ui/plansum.js), and pressing Build opens that very deck.
+// Changed settings build again. GENP: {key, nd, read, G, str, last} the finished deck; want: the key being built;
+// fresh: it is the deck for the settings shown; off: why there is none.
+const GENP = {key: '', nd: null, read: null, G: null, str: null, last: null, want: '', off: '', fresh: false};
 function genPrefetchSoon() {
+  GENP.fresh = false; // until the settings are read again: the box shows the last deck dimmed
   clearTimeout(genPrefetch.t);
   genPrefetch.t = setTimeout(() => genPrefetch().catch(() => {}), 700);
 }
+function genPrefetchOff(why) {
+  GENP.want = '';
+  GENP.off = why;
+  genCancel();
+  genAheadShow();
+}
 async function genPrefetch() {
   const g = S.gen,
-    c = find(g.cmd);
-  if (!c || !DBINFO.complete || (g.sets || []).length || thinkThen.busy || !wkGet()) return;
-  let aims = [];
-  if (g.mech.length) {
-    if (EDH.key !== c.n || EDH.state !== 'ok') return;
-    aims = g.mech.filter(a => !isEdhAim(a) || (EDH.tmap || {})[a.slice(4)]);
-  } else aims = await edhAimsFor(c);
+    c = find(g.cmd),
+    sets = (g.sets || []).slice(),
+    my = (genPrefetch.seq = (genPrefetch.seq || 0) + 1),
+    here = () => S.gen === g && g.cmd === (c && c.n) && !$('#modal').hidden && !!$('#gen-q') && !thinkThen.busy;
+  if (!c || !here()) return;
+  if (!DBINFO.complete || !wkGet()) return genPrefetchOff('data');
+  if (UP.arch && archConflicts().length) return genPrefetchOff('clash');
+  if (sets.length && !(await loadSetCards(sets))) return genPrefetchOff('sets');
+  let aims = await genAimsOf(g, c);
   // the one EDHREC slot may have been taken by the deck open behind Generate while this waited: read this commander's page again
-  if (EDH.key !== c.n && S.gen.cmd === c.n && !g.mech.length) aims = await edhAimsFor(c);
+  if (EDH.key !== c.n && here()) aims = await genAimsOf(g, c);
   // the commander's card strength is part of what the build is keyed by: when it arrived after this, the deck built ahead was
   // thrown away and pressing Build began again (at most 5 s: without it the build uses the ratings across all commanders)
   await Promise.race([loadStrengthCmd(c.n), new Promise(r => setTimeout(r, 5000))]);
-  if (S.gen.cmd !== c.n || $('#modal').hidden || EDH.key !== c.n || thinkThen.busy) return;
-  const p = find(g.partner);
-  const nd = planDeck(
-    c.n,
-    null,
-    p && canPair(c, p) ? p.n : null,
-    Object.assign(
-      {fill: g.tier || 'apex', themeFirst: !!g.theme && !g.best, mechChosen: !!g.mech.length},
-      aims.length ? {aims} : {}
-    )
-  );
-  if (!nd || !nd.aims.length) return;
+  if (!here() || EDH.key !== c.n) return;
+  const p = find(g.partner),
+    opts = genOptsOf(g, aims),
+    nd = planDeck(c.n, null, p && canPair(c, p) ? p.n : null, opts);
+  if (!nd) return;
+  const ownOnly = genPrep(nd, opts) ? ownSet() : null;
+  if (typeof apexRun === 'function' && apexWanted(nd)) return genPrefetchOff('search'); // several decks are built and compared after pressing Build
+  const go = await genReady(nd, ownOnly, opts.fill);
+  if (my !== genPrefetch.seq || !here() || EDH.key !== c.n) return; // a newer look at the settings is on its way
   const k = apexKey(nd);
   if (genPrefetch.k !== k) {
     genPrefetch.k = k;
     wkSend({kind: 'ref', nd: JSON.parse(JSON.stringify(nd))});
   }
-  // Build 144: the whole deck for the settings shown is built ahead too, exactly as pressing Build would ask for it, so pressing
-  // Build with these settings opens it at once. Nothing is shown from it until then; changed settings build again.
-  const job = genJob(nd, [], S.gen.own ? ownSet() : null, ownSet(), g.tier || 'apex'),
+  const job = genJob(nd, [], ownOnly, ownSet(), opts.fill),
     key = genKey(job);
-  if (WK.spec && WK.spec.key === key) return;
+  GENP.off = '';
+  if (GENP.key === key || (GENP.want === key && WK.spec && WK.spec.key === key)) {
+    if (GENP.key === key) (GENP.want = ''), (GENP.fresh = true);
+    return genAheadShow();
+  }
   genCancel();
-  WK.spec = {key, p: wkSend({kind: 'gen', job: Object.assign(job, {refs: apexRef.cache ? [...apexRef.cache] : []})})};
+  GENP.want = key;
+  const spec = (WK.spec = {key, p: wkSend({kind: 'gen', job: Object.assign(job, {refs: apexRef.cache ? [...apexRef.cache] : []})})});
+  genAheadShow();
+  const r = await spec.p;
+  if (WK.spec !== spec || GENP.want !== key || !here()) return;
+  if (!r || r.err || !r.nd) return genPrefetchOff('data');
+  genTakeRefs(r);
+  // finished as Build would finish it, and read for the window (engine/goal.js), on the background core so the page stays free
+  const f = await wkSend({kind: 'finish', nd: r.nd, fill: opts.fill, go: !!go, own: [...ownSet()]});
+  if (GENP.want !== key || !here()) return;
+  if (!f || f.err || !f.nd) {
+    console.warn('The deck built ahead could not be finished:', f && f.err);
+    return genPrefetchOff('data');
+  }
+  Object.assign(GENP, {key, nd: f.nd, read: f.read, G: {n: r.n, k: r.k}, str: f.str, fresh: true, last: {ms: 0, work: (r.ms || 0) + (f.ms || 0), worker: true, helpers: r.helpers || 0, stat: r.stat || null}, want: '', off: ''});
+  genAheadShow();
 }
 // Warm the worker while the app is idle: it gets the card data and reads every card once, so the first deck is not slower.
 function wkWarm() {
