@@ -21,6 +21,9 @@ real decks of 13 commanders mostly read 0, even a new Turtle Apex deck); and sin
 - New Apex decks are finished by the values their power is read with (UP.finRef): 97-100 power on 3 commanders, Mid 87-95. A few low-play
   staples changed in new decks; Sol Ring, Arcane Signet and the strongest staples stay.
 - Agreement@5 with what players kept and added, as the deck page shows the list (tune / test / tune2): -.153 / -.059 / .055 -> .002 / .155 / .185.
+- Generation summary (xy15k1; owner, 25 Dec: "this goes into tonight's update if it's done"): a box above Generate this deck shows the plan, how it
+  wins, mechanic fit, key cards to swap, price, power, speed and tradeoffs; finished decks get "Does it match your plan?"; the deck builds
+  while you choose (engine/goal.js, ui/plansum.js; UI-V4-GOAL-01, SUM-01).
 - A total budget holds through the strength finish (xy15k1: a $100 Krenko deck came out at $1,660 while the message said $97.89; UI-BUDFIN-01).
 - The deck built ahead while Generate is open waits for the commander's card strength, so pressing Build no longer starts over (UI-B144-02).
 - An alternative the player chose keeps its row however it ranks (UI-ALT-01, planup PU-11).

@@ -6,9 +6,9 @@
       "version": "1.0.19",
       "date": "2026-12-25",
       "items": [
-        {"text": "Upgrades now fit your deck's plan, never make it weaker, and a deck with nothing left to improve says it is optimized.", "open": "my-decks"},
+        {"text": "Before you generate a deck, see what it will do, how it wins, its key cards, price and power. Tap a key card to swap it.", "open": "build"},
+        {"text": "Upgrades now fit your deck's plan, never make it weaker, and come one per page: swipe left and right. A deck with nothing left to improve says it is optimized.", "open": "my-decks"},
         "Deck power uses a fairer scale: precons and home-built decks no longer read 0.",
-        {"text": "Upgrades now come one per page: swipe left and right, with each swap side by side.", "open": "my-decks"},
         "Decks built with a budget now stay within it, and app updates no longer get stuck on a slow connection."
       ]
     },
