@@ -21,7 +21,14 @@ real decks of 13 commanders mostly read 0, even a new Turtle Apex deck); and sin
 - New Apex decks are finished by the values their power is read with (UP.finRef): 97-100 power on 3 commanders, Mid 87-95. A few low-play
   staples changed in new decks; Sol Ring, Arcane Signet and the strongest staples stay.
 - Agreement@5 with what players kept and added, as the deck page shows the list (tune / test / tune2): -.153 / -.059 / .055 -> .002 / .155 / .185.
-- Tests: @@TESTS@@
+- A total budget holds through the strength finish (xy15k1: a $100 Krenko deck came out at $1,660 while the message said $97.89; UI-BUDFIN-01).
+- The deck built ahead while Generate is open waits for the commander's card strength, so pressing Build no longer starts over (UI-B144-02).
+- An alternative the player chose keeps its row however it ranks (UI-ALT-01, planup PU-11).
+- Tests (full run on c3735c84, then the changed parts again): Deck Builder accept 39/0 both ways, planup 11/0, scheck bad 0, cisweep 0, edge
+  throws 0, semantics 61/2 (as before); every Deck Builder screen id passes after reruns (one group was stopped when a failed UI-B144-02 hung it;
+  UI-B140-02, B142-02, B195-01, BLEND-01 updated to the new list); all node suites, soak 40 x3 0 problems; align_check 0 misaligned, game_ui 42/42,
+  flows_ui 33/34 (known: Deck Builder header), bot 16/16, mats 32/32, net 30/30, online 45/45, accounts 70/70, offline 5/5, update 4/4, pair 5/5,
+  challenge 13/13, tracker 41/41 and 44/44; devices_ui 704/704; v4reg engine gate 62/0.
 
 ## Upgrade pages, loading jokes, stuck updates (24 Dec, claude/project-thread-nthyga, on 1.0.18; live in 1.0.19)
 
