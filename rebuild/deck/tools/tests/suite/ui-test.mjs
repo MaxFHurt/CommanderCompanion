@@ -2587,7 +2587,7 @@ if (RUN('UI-V4-SETS-01')) { try { if (SHARD) await RESET();
 const st = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1;
   try {
     for (let i = 0; i < 100 && !S.setList; i++) { if (!i) ensureSets(); await new Promise(r => setTimeout(r, 100)); }
-    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[]}; openGenerate();
+    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[], mode:'adv'}; openGenerate();
     const M = () => document.querySelector('#modal'), qa = s => [...M().querySelectorAll(s)];
     o.typed = !!M().querySelector('#gset-add');
     const codes = qa('[data-act="gset-tog"]').slice(0, 6).map(b => b.dataset.v);
