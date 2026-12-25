@@ -966,20 +966,21 @@ function barGainFn(d, SR, base) {
 function barRecheck(d, R, G) {
   if (!R || !G || !R.paths) return R;
   const strWhy = n => planWhy(n, d),
-    MIN = upMinOf(d);
+    MIN = upMinOf(d),
+    minOf = n => (askedFor(find(n), d) ? SCORE_MIN : MIN); // as strengthPaths
   for (const L of R.paths) {
     for (const t of Object.keys(L.opts)) {
       const o = L.opts[t];
       if (!o || !o.add || !o.bar) continue;
       const g = G(o.cut || L.cut, o.add, o.q || 1);
-      if (g != null && g >= MIN) {
+      if (g != null && g >= (o.held ? SCORE_MIN : minOf(o.add))) {
         o.dScore = o.gain = g;
         continue;
       }
       const m = ((L.alts && L.alts[t]) || [])
         .filter(a => !hasCard(d, a.n))
         .map(a => ({a, g: G(o.cut || L.cut, a.n, 1)}))
-        .filter(x => x.g != null && x.g >= MIN);
+        .filter(x => x.g != null && x.g >= minOf(x.a.n));
       if (UP.oneM === 2 || UP.oneBest === 1 || (UP.oneBest === 3 && t === 'apex')) m.sort((x, y) => y.g - x.g);
       if (m[0]) {
         L.opts[t] = Object.assign({}, o, {add: m[0].a.n, dScore: m[0].g, gain: m[0].g, held: false, why: strWhy(m[0].a.n), q: 1});
@@ -1004,7 +1005,7 @@ function barRecheck(d, R, G) {
     }
     if (L.top && L.top.n && !L.applied) {
       const g = hasCard(d, L.top.n) ? null : G(L.cut, L.top.n, 1);
-      if (g == null || g < MIN) L.top = null;
+      if (g == null || g < minOf(L.top.n)) L.top = null;
       else L.top.dScore = g;
     }
   }
@@ -1220,7 +1221,8 @@ function strengthPaths(d, R) {
   //   2 (score ranks): the strength builds shortlist the cards for each slot (the pick, its alternatives and the next UP.oneK
   //     strongest that fit at the tier's price); the one that raises the bar most is the pick, and rows are ordered by it
   const BG = UP.oneM ? barGainFn(d, SR) : null,
-    MIN = upMinOf(d);
+    MIN = upMinOf(d),
+    minOf = n => (askedFor(find(n), d) ? SCORE_MIN : MIN); // a card of a kind the player asked for only has to make the deck better
   if (BG) {
     const bg = (cut, add) => BG(cut, add, 1),
       taken = new Map(); // card -> its row, as the picks stand after this pass
@@ -1272,7 +1274,7 @@ function strengthPaths(d, R) {
         if (UP.oneM === 2) names = names.concat(C.filter(x => priceOk(x.c, t)).slice(0, UP.oneK || 6).map(x => x.c.n));
         if (bestT(t)) names = [].concat(...tierS.slice(tierS.indexOf(t)).map(x => L._S[x]));
         names = [...new Set(names)].filter(n => free(L, n) && find(n) && priceOk(find(n), t));
-        const m = names.map(n => ({n, g: bg(L.cut, n), s: gain(L.cut, n)})).filter(x => x.g != null && x.g >= MIN);
+        const m = names.map(n => ({n, g: bg(L.cut, n), s: gain(L.cut, n)})).filter(x => x.g != null && x.g >= minOf(x.n));
         if (UP.oneM === 2 || bestT(t)) m.sort((a, b) => b.g - a.g);
         const b = m[0];
         if (!b) {
@@ -1301,7 +1303,7 @@ function strengthPaths(d, R) {
           names = [...new Set([...own].concat(...tierS.map(x => (L._S && L._S[x]) || [])))].filter(n => (own.has(n) || free(L, n)) && find(n) && priceOk(find(n), 'apex')),
           m = names
             .map(n => ({n, g: bg(L.cut, n), s: gain(L.cut, n)}))
-            .filter(x => x.g != null && x.g >= MIN)
+            .filter(x => x.g != null && x.g >= minOf(x.n))
             .sort((a, b) => b.g - a.g),
           b = m[0];
         if (!b) return;
@@ -1359,7 +1361,7 @@ function strengthPaths(d, R) {
             : (L.alts[t] || [])
                 .filter(a => !used.has(a.n))
                 .map(a => ({a, g: bg(L.cut, a.n)}))
-                .filter(x => x.g != null && x.g >= MIN && x.g >= 0.5 * tp.dScore - 1e-9)
+                .filter(x => x.g != null && x.g >= minOf(x.a.n) && x.g >= 0.5 * tp.dScore - 1e-9)
                 .map(x => Object.assign(x.a, {dScore: x.g, vs: tp.add, vsScore: tp.dScore, bar: true}));
         }
       }
@@ -1459,7 +1461,7 @@ function strengthPaths(d, R) {
       for (const t of Object.keys(L.opts)) {
         const p = L.opts[t],
           g = BG(p.cut || L.cut, p.add, 1);
-        if (g == null || g < MIN) delete L.opts[t];
+        if (g == null || g < minOf(p.add)) delete L.opts[t];
         else Object.assign(p, {sGain: p.dScore, dScore: g, gain: g, bar: true});
       }
     });
