@@ -141,7 +141,18 @@ function onPlan(c, d) {
     strFit(c, d) >= UP.planFit ||
     paysCmd(c, d) ||
     (d.aims || []).some(a => matchAim(c, a, cx.tribe || d.tribe) >= 0.7) ||
-    cx.cmdThemes.some(a => matchAim(c, a, cx.cmdTribe) >= 1)
+    cx.cmdThemes.some(a => matchAim(c, a, cx.cmdTribe) >= 1) ||
+    askedFor(c, d)
+  );
+}
+// what the player asked for on the Build panel is part of the plan too: a card type set to More, a creature type or keyword, a
+// signature card
+function askedFor(c, d) {
+  const L = leanOf(d);
+  return (
+    (d.types || []).some(t => hasCType(c, t)) ||
+    (d.keys || []).some(k => hasKey(c, k)) ||
+    (!!L && (typeLeanOf(c, d) > 0 || (L.sig || []).includes(c.n)))
   );
 }
 // May this card take that card's place (UP.planUp)? A plan card leaves only for another plan card. An off-plan slot takes a plan
@@ -150,7 +161,7 @@ function onPlan(c, d) {
 function planSwapOk(cut, add, d) {
   if (!UP.planUp || !upSetOf(d) || upSetOf(d).theme === 0 || CORE.has(add._n) || tags(add).land) return true;
   const V = strCtx(d).plan || (strCtx(d).plan = new Map()),
-    key = (d.aims || []).join(',') + '|' + (d.tribe || '') + '|' + strTm(d) + '|' + strAimW(d) + '|',
+    key = (d.aims || []).join(',') + '|' + (d.tribe || '') + '|' + strTm(d) + '|' + strAimW(d) + '|' + (d.types || []).join(',') + '|' + (d.keys || []).join(',') + '|' + (leanOf(d) ? leanKey(d) : '') + '|',
     on = c => {
       let v = V.get(key + c._n);
       if (v === undefined) V.set(key + c._n, (v = onPlan(c, d)));
