@@ -1045,8 +1045,11 @@ async function genRun1(nd, seeds, ownOnly, ownAll, fill) {
   // the card strength file is read once at launch: a deck generated before it arrives waits for it (up to 20 s)
   if (fill && !STRENGTH.cards && loadStrength.wait) await Promise.race([loadStrength.wait, new Promise(r => setTimeout(r, 20000))]);
   // a deck generated at a price level is finished on the strength scale its power is measured on (strFinish); not for decks
-  // of owned cards only or with a dollar budget, whose limits the strength picks don't know (Theme first keeps its theme there)
-  const fin = fill && TIERS[fill] && UP.strGen !== 0 && !ownOnly && !(nd.budget && nd.budget.total) && typeof strFinish === 'function' && STRENGTH.cards && nd.format === 'commander';
+  // of owned cards only or with a dollar budget, whose limits the strength picks don't know (Theme first keeps its theme there).
+  // The Architect's total budget lives in the contract, not nd.budget: the finish ran over it (found 25 Dec: a $100 Krenko deck
+  // came out at $1,660 while the message still said $97.89)
+  const usd = (nd.budget && nd.budget.total) || (nd.contract && nd.contract.budget && nd.contract.budget.limit === 'total');
+  const fin = fill && TIERS[fill] && UP.strGen !== 0 && !ownOnly && !usd && typeof strFinish === 'function' && STRENGTH.cards && nd.format === 'commander';
   // the scale moves with the commander's page and the deck's themes (an automatic deck takes the page's top themes when it
   // arrives), so both are in place before the deck is built and finished, not swapped in afterwards
   // card strength leans on what a commander's players run, so a commander without play data of its own (built from its
