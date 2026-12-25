@@ -24,6 +24,7 @@ real decks of 13 commanders mostly read 0, even a new Turtle Apex deck); and sin
 - A total budget holds through the strength finish (xy15k1: a $100 Krenko deck came out at $1,660 while the message said $97.89; UI-BUDFIN-01).
 - The deck built ahead while Generate is open waits for the commander's card strength, so pressing Build no longer starts over (UI-B144-02).
 - An alternative the player chose keeps its row however it ranks (UI-ALT-01, planup PU-11).
+- Card types, creature types and keywords asked for on the Build panel, and signature cards, count as part of the plan (askedFor; UI-V4-LEAN-01).
 - Tests (full run on c3735c84, then the changed parts again): Deck Builder accept 39/0 both ways, planup 11/0, scheck bad 0, cisweep 0, edge
   throws 0, semantics 61/2 (as before); every Deck Builder screen id passes after reruns (one group was stopped when a failed UI-B144-02 hung it;
   UI-B140-02, B142-02, B195-01, BLEND-01 updated to the new list); all node suites, soak 40 x3 0 problems; align_check 0 misaligned, game_ui 42/42,
