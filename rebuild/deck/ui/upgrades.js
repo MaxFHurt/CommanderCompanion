@@ -2076,6 +2076,41 @@ function planDeck(cmdName, extraAims, partner, opts) {
   });
   return nd;
 }
+// What the Generate window's settings ask for, read in one place so the deck built ahead (storage.js genPrefetch) and the deck the
+// button builds are the same deck. genAimsOf: the picked mechanics whose play data could be read, else the plans its players
+// build; genOptsOf: startPlan's options; genPrep: the Architect's contract put on the new deck, true when owned cards come first.
+async function genAimsOf(g, c) {
+  if (!g.mech.length) return edhAimsFor(c);
+  await loadEdh(c.n);
+  const ed = g.mech.filter(isEdhAim);
+  if (ed.length) await loadThemes(c.n, ed);
+  return g.mech.filter(a => !isEdhAim(a) || (EDH.tmap || {})[a.slice(4)]);
+}
+function genOptsOf(g, aims) {
+  const sets = (g.sets || []).slice();
+  return Object.assign(
+    {
+      fill: g.tier || 'apex',
+      themeFirst: !!g.theme && !g.best,
+      mechChosen: !!g.mech.length,
+      player: g.player || '',
+      budget: genBudget(!!g.cmdOwned)
+    },
+    UP.arch ? {contract: archSync(), recipeFrom: g.recipe ? g.recipe.id : '', themeFirst: archThemeLv(g) >= 1, upSet: {theme: archThemeLv(g)}} : {},
+    sets.length ? {sets, setsMust: !!g.setsMust} : {},
+    aims.length ? {aims} : {}
+  );
+}
+function genPrep(nd, opts) {
+  // V4 Deck Architect: the contract travels with the deck; owned cards come first from level 2, only from level 4
+  if (!opts.contract) return S.gen.own;
+  nd.contract = JSON.parse(JSON.stringify(opts.contract));
+  delete nd.contract.ack;
+  const co = nd.contract.collection;
+  if (co.level === 4 && co.short === 'allow') co.level = 3; // the player allowed the suggested unowned cards
+  if (nd.contract.budget.limit === 'total') delete nd.budget; // the contract's budget, applied at every price level
+  return co.level >= 2 && libCount() > 0;
+}
 // Every way of generating builds the whole deck list (owner, 24 Oct: "I don't want to manually add all the cards"). With no price
 // level chosen the deck is built like a precon: at Budget (every card under $3), the level nearest a retail precon (Turtle
 // Power's precon scores 80 against the best Budget build's 87). A commander with no strategy of its own is built on what its
@@ -2090,16 +2125,7 @@ async function startPlan0(cmdName, seeds, extraAims, partner, opts) {
   const c = find(cmdName),
     nd = planDeck(cmdName, extraAims, partner, opts);
   if (!nd) return null;
-  // V4 Deck Architect: the contract travels with the deck; owned cards come first from level 2, only from level 4
-  let ownFirst = S.gen.own;
-  if (opts.contract) {
-    nd.contract = JSON.parse(JSON.stringify(opts.contract));
-    delete nd.contract.ack;
-    const co = nd.contract.collection;
-    if (co.level === 4 && co.short === 'allow') co.level = 3; // the player allowed the suggested unowned cards
-    ownFirst = co.level >= 2 && libCount() > 0;
-    if (nd.contract.budget.limit === 'total') delete nd.budget; // the contract's budget, applied at every price level
-  }
+  const ownFirst = genPrep(nd, opts);
   if (!nd.aims.length)
     try {
       const ea = await edhAimsFor(c);
@@ -2122,6 +2148,7 @@ async function startPlan0(cmdName, seeds, extraAims, partner, opts) {
     }
   }
   if (S.gen && S.gen.recipe) S.gen.recipe = null;
+  if (nd.contract) goalKeep(nd); // what the window promised, for "Does it match?" (ui/plansum.js)
   openDraft(nd);
   S.tab = 'up';
   S.planShow = 0;
@@ -2636,9 +2663,7 @@ function statDelta(v, ref, unit) {
 // row under the bar (labels never overlap).
 // The reference builds are scored by practice games, so a cheaper one can land a hair above a dearer one: the marks are kept in
 // order (a build allowed every card under $12 can always match the under-$3 one; Apex can match both) (owner, 24 Oct).
-function refOrder(T) {
-  return T && {budget: T.budget, mid: Math.max(T.mid, T.budget), apex: Math.max(T.apex, T.mid, T.budget)};
-}
+// (refOrder is in engine/goal.js)
 // What keeps a deck below the next level (owner's choice B): each part of its score against that level's build, the biggest
 // weighted gaps first, with the part's own explanation (which jobs are short, how many finishers).
 const SCORE_PART = {synergy: 'Synergy', balance: 'Balance', quality: 'Card quality', routes: 'Win routes', mana: 'Mana'},

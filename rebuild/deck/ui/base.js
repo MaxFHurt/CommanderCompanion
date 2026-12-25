@@ -646,6 +646,20 @@ async function loadEdh(name) {
   return mine.wait;
 }
 // Play data inside each chosen commander theme (EDHREC theme pages), cached for a week like the commander page.
+async function readTheme(slug, t) {
+  const k = 'dc.edht.' + slug + '__' + t,
+    c = lsGet(k);
+  if (c && Date.now() - c.ts < 7 * 864e5) return new Map(c.rows.map(r => [r[0], {inc: r[1], syn: r[2]}]));
+  try {
+    const r = await fetch('https://json.edhrec.com/pages/commanders/' + slug + '/' + t + '.json');
+    if (!r.ok) return null;
+    const m = parseTheme(await r.json());
+    lsSet(k, {ts: Date.now(), rows: [...m.entries()].map(([n, x]) => [n, x.inc, x.syn])});
+    return m;
+  } catch (e) {
+    return null;
+  }
+}
 async function loadThemes(name, aims) {
   const want = (aims || [])
     .filter(isEdhAim)
@@ -656,22 +670,10 @@ async function loadThemes(name, aims) {
   let got = false;
   await Promise.all(
     want.map(async t => {
-      const k = 'dc.edht.' + slug + '__' + t,
-        c = lsGet(k);
-      if (c && Date.now() - c.ts < 7 * 864e5) {
-        EDH.tmap[t] = new Map(c.rows.map(r => [r[0], {inc: r[1], syn: r[2]}]));
-        got = true;
-        return;
-      }
-      try {
-        const r = await fetch('https://json.edhrec.com/pages/commanders/' + slug + '/' + t + '.json');
-        if (!r.ok) return;
-        const m = parseTheme(await r.json());
-        if (EDH.key !== name) return;
-        EDH.tmap[t] = m;
-        got = true;
-        lsSet(k, {ts: Date.now(), rows: [...m.entries()].map(([n, x]) => [n, x.inc, x.syn])});
-      } catch (e) {}
+      const m = await readTheme(slug, t);
+      if (!m || EDH.key !== name) return;
+      EDH.tmap[t] = m;
+      got = true;
     })
   );
   return got;

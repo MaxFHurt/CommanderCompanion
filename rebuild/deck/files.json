@@ -25,7 +25,8 @@
   "engine/planfit.js",
   "engine/review.js",
   "engine/improve.js",
-  "engine/judge.js"
+  "engine/judge.js",
+  "engine/goal.js"
  ],
  "ui": [
   "ui/base.js",
@@ -37,6 +38,7 @@
   "ui/deck.js",
   "ui/combos.js",
   "ui/architect.js",
+  "ui/plansum.js",
   "ui/apex.js",
   "ui/cards.js",
   "ui/printing.js",

@@ -2001,6 +2001,7 @@ function openGenerate() {
       '<div class="row">' +
       edhNote(c) +
       '</div>' +
+      planSumHtml(c, st) + // what the picked mechanics will do, right above the button (ui/plansum.js)
       (DBINFO.complete
         ? '<div class="row"><button class="btn pri" data-act="gen-go"' +
           (EDH.key === c.n && EDH.state === 'loading' ? ' disabled' : '') +

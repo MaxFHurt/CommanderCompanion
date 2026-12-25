@@ -1481,6 +1481,7 @@ function deckInfoHtml(d) {
 function listPanel(d, A) {
   return (
     deckInfoHtml(d) +
+    goalHtml(d) + // Does it match? (ui/plansum.js)
     // owner, 14 Dec: no buttons here (Add to buy list removed as confusing; Export list moved to the More… menu); View all (the same list again in a pop-up) is gone; search, then the Group/Sort/Show drop-downs
     '<div class="row"><span class="lab" style="flex:1 1 100%;margin:0;white-space:nowrap">' +
     deckStat(d, A) +
