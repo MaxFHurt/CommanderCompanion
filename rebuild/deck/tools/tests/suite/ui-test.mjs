@@ -2693,6 +2693,20 @@ const sh = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
   return o; });
 T('UI-V4-SHAPE-01', 'Deck shape switches on the main panel set their two priorities each (Faster deck on = speed and mana efficiency 3, off = 2)', sh.four && sh.mainOutside && sh.speed && sh.focus && sh.custom, JSON.stringify(sh));
 } catch (e) { QUIET = false; T('UI-V4-SHAPE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-BUDFIN-01')) { try { if (SHARD) await RESET();
+// A total budget holds through the strength finish (found 25 Dec: the finish did not read the Architect's budget, so a $100 deck
+// came out at over $1,000 while the message named the cost before it). Max power, $100: the deck costs what it says, within the 10% room.
+const bf = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1;
+  try {
+    for (let i = 0; i < 100 && !STRENGTH.cards; i++) { if (!i) loadStrength(); await new Promise(r => setTimeout(r, 100)); } o.str = !!STRENGTH.cards;
+    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', partner:'', sets:[], setsMust:false, mech:[], mode:'basic', themeLv:1}; await loadEdh(S.gen.cmd); openGenerate();
+    const q = s => document.querySelector('#modal').querySelector(s); q('[data-act="arch-bud"][data-v="100"]').click(); q('[data-act="arch-power"][data-v="max"]').click();
+    q('[data-act="gen-go"]').click(); await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 900 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200));
+    const d = S.draft; if (!d) return o; o.cards = d.cards.reduce((a, e) => a + e.q, 0); o.cost = deckCost(d, ownSet()); o.said = d.archLast && d.archLast.budget && d.archLast.budget.cost;
+  } finally { UP.arch = up0; S.gen = {}; S.draft = null; S.view = 'home'; render(); }
+  return o; });
+T('UI-BUDFIN-01', 'A $100 Max power deck stays within its budget (10% room) after the strength finish, and the cost named is the deck’s cost', bf.str && bf.cards === 99 && bf.cost > 0 && bf.cost <= 110 && Math.abs(bf.cost - bf.said) < 0.02, JSON.stringify(bf));
+} catch (e) { QUIET = false; T('UI-BUDFIN-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-BASIC-01')) { try { if (SHARD) await RESET();
 // Basic mode (owner approved 20 Dec, proposal https://claude.ai/artifact/B2wQbVuqtgy8md9GUDoTqH): six settings, no sliders. One
 // plan, Power (Casual = Bracket 2 and no combos), a budget chip, Use my cards first and Stay on theme write the contract; an
