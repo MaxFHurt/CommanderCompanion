@@ -4,7 +4,7 @@
     {
       "id": "1.0.0-rebuild.149",
       "version": "1.0.20",
-      "date": "2026-12-28",
+      "date": "2026-12-26",
       "items": [
         "Changing a build option no longer reloads the window or moves the screen.",
         {"text": "Every strategy is now in Build a Deck, sorted by what it does. Enter the battlefield, Lifegain and Life drain each have their own choice, and the deck is built around the one you pick.", "open": "build"},

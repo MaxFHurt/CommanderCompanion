@@ -5,12 +5,14 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
-## Version 1.0.20 live (28 Dec, build 1.0.0-rebuild.149, Deck Builder 251)
+## Version 1.0.20 live (26 Dec, build 1.0.0-rebuild.149, Deck Builder 251)
 
-Taps on build options stay put (claude/project-thread-0g3ect bd92ddb) on 1.0.19, midnight ET release: changing a build option no longer
+Taps on build options stay put (claude/project-thread-0g3ect bd92ddb) on 1.0.19, shipped when tested (Aaron 26 Dec 16:08Z: "If everything is tested. Push it live"): changing a build option no longer
 reloads the window or moves the screen. Deck Builder screens only.
 Also card search (claude/project-thread-y6oqrk 4459fd1): shows the decks a card is in; saving or closing a finished deck asks to add its cards
-to the Collection; "I don't own this card" toggle. Full suites rerun on Sunday 27 Dec with this included.
+to the Collection; "I don't own this card" toggle. Full suites rerun 26 Dec 16:10Z on the combined build (taps, card search with per-deck counting afcb0d7, strategies p776rh,
+mana-symbol fix 8fec9b7): all pass apart from long-standing leftovers (flows_ui 33/34, semantics 61/2); UI 175/176 (UI-V4-GOAL-01 passes alone);
+mats_ui 31/32 once, 32/32 alone; devices_ui 704/704; gate 7/0; health 24/24, 0 without Sol Ring; quick 13/13.
 Tests (26 Dec): full suites all pass apart from long-standing leftovers (flows_ui 33/34, semantics 61/2); Deck Builder UI 173/174
 (UI-V4-GOAL-01 passes alone); devices_ui 704/704; gate 7/0 gameplay; health 24/24, 0 without Sol Ring; quick 13/13.
 
