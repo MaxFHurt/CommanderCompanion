@@ -5,6 +5,11 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.20 live (28 Dec, build 1.0.0-rebuild.149, Deck Builder 251)
+
+Taps on build options stay put (claude/project-thread-0g3ect bd92ddb) on 1.0.19, midnight ET release: changing a build option no longer
+reloads the window or moves the screen. Deck Builder screens only.
+
 ## Next release — taps stay put (branch claude/project-thread-0g3ect, 26 Dec 2026)
 
 Owner, 26 Dec: "Any time I click a deck building item to modify the build it reloads the page. We need to fix that so it doesn't reload

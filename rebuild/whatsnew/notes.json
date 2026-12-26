@@ -2,6 +2,14 @@
   "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
   "notes": [
     {
+      "id": "1.0.0-rebuild.149",
+      "version": "1.0.20",
+      "date": "2026-12-28",
+      "items": [
+        "Changing a build option no longer reloads the window or moves the screen."
+      ]
+    },
+    {
       "id": "1.0.0-rebuild.148",
       "version": "1.0.19",
       "date": "2026-12-25",
