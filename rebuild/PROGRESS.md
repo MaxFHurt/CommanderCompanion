@@ -10,7 +10,8 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 Owner, 26 Dec: "Any time I click a deck building item to modify the build it reloads the page. We need to fix that so it doesn't reload
 and move the screen". Cause: every tap wrote the whole window again, so its scrolling part started at the top (on a phone 19 of 23
 Advanced controls and 9 of 10 Basic ones jumped) and the pictures were made again. Now ui/redraw.js changes only what differs and keeps
-the tapped control where it was. New test UI-TAP-01. No engine change: decks, scores and picks are the same.
+the tapped control where it was. New test UI-TAP-01. Deck Builder screen suite: 178 passed, 3 failed
+(UI-V4-SUM-01, UI-CW-02, UI-B135-01); the same 3 fail the same way on live 1.0.19 (9aa2780). Still to run at release: devices_ui. No engine change: decks, scores and picks are the same.
 
 ## Build 148 = Version 1.0.19 — 25 Dec 2026 (Deck Builder 1.0.19, build 250)
 
