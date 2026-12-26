@@ -34,6 +34,14 @@ each with what it does (engine/strats.js), also in Or start from a theme, a deck
 jargon read in plain words. Decks that pick none of the new ones build the same cards (4 commanders, same list before and after).
 A picked strategy the commander's players do not build used to bring about one card; it now holds 16 (8 for each further pick, a quarter
 of the pool when few cards of those colors fit): stratFloor, UP.stratMin.
+When Stay on theme, Only these sets, Only cards I own or a bracket shuts a picked strategy out, the window says so under the
+chips and offers to loosen that rule (stratShutHtml); the rule itself is never broken.
+Tests on the merge with 1.0.20 (r8oow6): screen suite 173 of 176; UI-V4-GOAL-01 passes alone; UI-V4-STRAT-01 found the shut-out
+pick, fixed, passes after UI-TAP-01 too; UI-TAP-01 fails on lean-more by 14 px, the same on the old code. semantics 61/63, the same
+two on 1.0.20. accept, edge, planup, v4/strats.js pass. After the fix only STRAT, TAP, GOAL and SUM were rerun. Still to run at release:
+devices_ui and the generator benches.
+What's new: "Every strategy is now in Build a Deck, sorted by what it does. Enter the battlefield, Lifegain and Life drain each
+have their own choice, and the deck is built around the one you pick."
 
 ## Next release — taps stay put (branch claude/project-thread-0g3ect, 26 Dec 2026)
 

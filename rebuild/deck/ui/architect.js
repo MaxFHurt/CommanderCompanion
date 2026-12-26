@@ -190,6 +190,28 @@ function stratCount(k, c, partner) {
   if (!STRATN.has(key)) STRATN.set(key, LIB.filter(x => legalIn(x, 'commander') && x.ci.every(z => ci.includes(z)) && matchAim(x, k, '') >= 0.7).length);
   return STRATN.get(key);
 }
+// The cards of a picked strategy the chosen hard rules let in (Stay on theme: All keeps only the commander's own set and creature
+// types, so it shut every Life drain card out of a Captain America deck and the pick was ignored without a word, found 26 Dec).
+// The rules stay; the window says so and offers to switch off the one that shuts out the most.
+function stratLeft(a, c, g, k, over) {
+  const d = archNarrowDeck(c, k, g, over),
+    ci = c.ci.concat((find(k.partner) || {}).ci || []);
+  return LIB.filter(x => x.ci.every(z => ci.includes(z)) && matchAim(x, a, '') >= 0.7 && legalIn(x, 'commander') && mustOk(x, d)).length;
+}
+function stratShutHtml(a, c, g, k, tribe) {
+  const n = stratCount(a, c, g.partner),
+    left = archNarrowRules(k, g).length ? stratLeft(a, c, g, k) : n;
+  if (left >= STRAT_FEW || left > n / 2) return '';
+  let best = null;
+  archNarrowRules(k, g).forEach(([id, lab, over]) => {
+    const m = stratLeft(a, c, g, k, over);
+    if (m > left && (!best || m > best.m)) best = {id, lab, m};
+  });
+  return (
+    '<div class="note strat-shut" role="alert">⚠ Your settings let in ' + (left ? 'only ' + left : 'none') + ' of the ' + n + ' cards that do ' + esc(aimLabel(a, tribe)) + ', so the deck can hardly play it.' +
+    (best ? ' <button class="btn sm" data-act="arch-loosen" data-v="' + best.id + '">Loosen: turn off ' + esc(best.lab) + '</button>' : '') + '</div>'
+  );
+}
 function archStratRow(c, g, M, one) {
   const act = one ? 'arch-plan1' : 'arch-strat',
     role = a => (one ? '' : g.mech[0] === a ? 'Primary · ' : 'Secondary · '),
@@ -201,7 +223,9 @@ function archStratRow(c, g, M, one) {
     // picked from the full list below: shown up here with the others, where it can be tapped off again
     extra = g.mech.filter(a => !M.some(x => x[0] === a)),
     cat = stratCatalog(c),
-    few = g.mech.filter(a => (isPick(a) || (THEMES[a] && THEMES[a].re)) && stratCount(a, c, g.partner) < STRAT_FEW);
+    text = g.mech.filter(a => isPick(a) || (THEMES[a] && THEMES[a].re)),
+    shut = text.map(a => stratShutHtml(a, c, g, archSync(), tribe)),
+    few = text.filter((a, i) => !shut[i] && stratCount(a, c, g.partner) < STRAT_FEW);
   return (
     '<span class="lab">' + (one ? 'Plan' : 'Strategy') + '</span><div class="row" id="strat-top" role="group" aria-label="' + (one ? 'Plan' : 'Strategy') + '">' +
     '<button class="btn sm' + (!g.mech.length ? ' pri' : '') + '" data-act="' + act + '" data-v="" aria-pressed="' + !g.mech.length + '">Let the engine choose</button>' +
@@ -210,6 +234,7 @@ function archStratRow(c, g, M, one) {
     // under the chips, so what is being tapped never moves
     (!g.mech.length ? '<p class="note" style="margin:0">The engine picks the strongest plan' + archLeadNote(c) + '.</p>' : '') +
     few.map(a => '<p class="note" style="margin:0">⚠ Only ' + stratCount(a, c, g.partner) + ' cards in these colors do ' + esc(aimLabel(a, tribe)) + ', so the deck fills up with other good cards.</p>').join('') +
+    shut.join('') +
     '<div class="stratall" id="strat-all"><span class="lab">All strategies</span>' + stratMenuHtml('strat', act, cat, x => stratOn(g.mech, x), role) + '</div>'
   );
 }
