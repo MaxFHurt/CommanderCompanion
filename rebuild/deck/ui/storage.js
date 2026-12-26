@@ -411,10 +411,7 @@ const ROOM = [
 ];
 function freeRoom(step) {
   try {
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const k = localStorage.key(i);
-      if (ROOM[step].test(k)) localStorage.removeItem(k);
-    }
+    Object.keys(localStorage).forEach(k => ROOM[step].test(k) && localStorage.removeItem(k)); // the list first: removing moves the others
   } catch (e) {}
 }
 function lsPut(k, text) {
