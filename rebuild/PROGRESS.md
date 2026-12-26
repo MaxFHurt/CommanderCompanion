@@ -9,6 +9,8 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 
 Taps on build options stay put (claude/project-thread-0g3ect bd92ddb) on 1.0.19, midnight ET release: changing a build option no longer
 reloads the window or moves the screen. Deck Builder screens only.
+Tests (26 Dec): full suites all pass apart from long-standing leftovers (flows_ui 33/34, semantics 61/2); Deck Builder UI 173/174
+(UI-V4-GOAL-01 passes alone); devices_ui 704/704; gate 7/0 gameplay; health 24/24, 0 without Sol Ring; quick 13/13.
 
 ## Next release — taps stay put (branch claude/project-thread-0g3ect, 26 Dec 2026)
 
