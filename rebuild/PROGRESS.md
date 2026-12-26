@@ -20,6 +20,7 @@ this card' should become a toggle". Under each Card search result: copies owned 
 Saving or closing a finished deck asks before its cards join the Collection; each card is asked about once per deck, a no is remembered, Buy List
 cards are left out. "I don't have this card" is now the toggle I don't own this card, with Find a replacement when it is on. Also fixed: owned
 marks were stale after Undo or a restored backup. No engine change. Tests: UI-CS-OWN-01, v4/collection.js 18/18, related screens.
+UI-TAP-01 fails now and then on a busy machine (a 14 px shift on the phone), the same on 1.0.20.
 Not run here: the full suite and devices_ui (release). v4/review-ui.mjs fails the same way on 1.0.20 (it looks for the old Review tab).
 
 ## Next release — taps stay put (branch claude/project-thread-0g3ect, 26 Dec 2026)
