@@ -79,7 +79,7 @@ function openImprove() {
     : '<p class="note">No clear weak spots: jobs, lands, curve, staples and ways to win all look right. You can still look for stronger, cheaper or more on-theme cards.</p>';
   setModal(
     '<div class="panel" role="dialog" aria-label="Improve this deck"><div class="ph"><h2>Improve · ' + esc(d.name) + '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
-    '<p class="note" style="margin:0 0 8px">Nothing changes until you tap Apply. The deck as it is now is kept in History.</p>' +
+    '<p class="note" style="margin:0 0 8px">Nothing changes until you tap Apply. The deck as it is now is kept in Version history.</p>' +
     '<span class="lab">What could be better</span>' + weak +
     (W.win && W.win.text ? '<p class="note" style="margin:0 0 10px">' + esc(W.win.text) + '</p>' : '') +
     '<span class="lab">What do you want?</span><div class="imgoals">' +
@@ -239,7 +239,7 @@ function improveAct(act, v, n, d) {
       $('#modal').hidden = true;
       touch();
       render();
-      toast('Applied ' + L.length + ' change' + (L.length === 1 ? '' : 's') + '. The deck before is in History.');
+      toast('Applied ' + L.length + ' change' + (L.length === 1 ? '' : 's') + '. The deck before is in Version history.');
       return true;
     }
     case 'im-copy': {

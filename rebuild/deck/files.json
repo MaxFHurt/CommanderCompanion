@@ -50,6 +50,7 @@
   "ui/improve.js",
   "ui/cheaper.js",
   "ui/cardsearch.js",
+  "ui/history.js",
   "ui/events.js",
   "ui/boot.js"
  ]

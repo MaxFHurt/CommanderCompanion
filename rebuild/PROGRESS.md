@@ -5,6 +5,11 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Queued for the next version: Version history tab (26 Dec, claude/project-thread-6e0tsn)
+
+Owner, 26 Dec: "I don't see version history. That should be its own tab next to deck list, card search, build stats etc". It was only
+under a deck's More… menu. Now a deck tab (deck/ui/history.js); More… > Version history opens the same tab. How versions are kept is unchanged.
+
 ## Version 1.0.20 live (26 Dec, build 1.0.0-rebuild.149, Deck Builder 251)
 
 Taps on build options stay put (claude/project-thread-0g3ect bd92ddb) on 1.0.19, shipped when tested (Aaron 26 Dec 16:08Z: "If everything is tested. Push it live"): changing a build option no longer
