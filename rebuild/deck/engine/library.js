@@ -903,6 +903,30 @@ function jobsShown(c) {
   } catch (e) {}
   return out;
 }
+// Today's prices of the exact printings decks and buy lists use (filled by ui/storage.js pinPrices, kept on the device, never
+// written into the deck): printing id or "set/number" -> US dollars. A printing with no price here keeps the price saved when
+// it was chosen (pp); a card with no chosen printing uses its cheapest one.
+let PINPX = new Map();
+const pinKey = e => (e && e.pid ? e.pid : e && e.psc && e.pcn ? e.psc + '/' + e.pcn : '');
+function entryPrice(e, c) {
+  const p = PINPX.get(pinKey(e));
+  return p != null ? p : e && e.pp != null ? e.pp : c && c.p != null ? c.p : null;
+}
+const cmdPin = d => (d ? {pid: d.cmdPid, psc: d.cmdSet, pcn: d.cmdCn} : null);
+// What a deck is worth: every card in the printing it shows, the commander too.
+function deckPrice(d, ctx) {
+  let price = 0,
+    priced = true;
+  const add = (p, q) => {
+    if (p != null) price += p * q;
+    else priced = false;
+  };
+  ctx = ctx || {cmd: find(d.commander), par: find(d.partner)};
+  if (ctx.cmd) add(entryPrice(cmdPin(d), ctx.cmd), 1);
+  if (ctx.par) add(ctx.par.p, 1);
+  for (const e of d.cards) add(entryPrice(e, find(e.n)), e.q || 1);
+  return {price, priced};
+}
 function analyze(d) {
   const ctx = ctxOf(d),
     T = targetsOf(d, ctx);
@@ -930,8 +954,7 @@ function analyze(d) {
     cheapRamp: 0,
     landfall: 0
   };
-  if (ctx.cmd && ctx.cmd.p != null) A.price += ctx.cmd.p;
-  if (ctx.par && ctx.par.p != null) A.price += ctx.par.p;
+  Object.assign(A, deckPrice(d, ctx));
   [ctx.cmd, ctx.par].forEach(c => {
     if (c && c.gc) A.gc.push(c.n);
   });
@@ -942,10 +965,7 @@ function analyze(d) {
       A.unknown.push(e.n);
       continue;
     }
-    const tg = tags(c),
-      pp = e.pp != null ? e.pp : c.p;
-    if (pp != null) A.price += pp * e.q;
-    else A.priced = false; // the chosen printing's price when one is set
+    const tg = tags(c);
     const mt = mainType(c);
     A.types[mt] = (A.types[mt] || 0) + e.q;
     if (tg.land) A.lands += e.q;

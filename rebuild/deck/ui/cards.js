@@ -218,7 +218,7 @@ function render() {
     repairPrecPrints(cur());
     if (!PIN_SEEN.has(cur().id)) {
       PIN_SEEN.add(cur().id);
-      pinPrints(cur());
+      pinPrints(cur()).then(pinPrices);
     }
   }
   deckWasOpen = !!S.open;
@@ -524,6 +524,7 @@ function switchCommander(d, n) {
   delete d.cmdPid;
   delete d.cmdPn;
   delete d.cmdSet;
+  delete d.cmdCn;
   const keepAims = d.aims.slice(),
     keepTribe = d.tribe;
   setCommander(d, n);

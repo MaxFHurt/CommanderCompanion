@@ -484,6 +484,7 @@ async function loadSavedLibrary() {
   loadCombos();
   loadStrength.wait = loadStrength();
   loadPrices();
+  pinPrices();
   loadAltNames();
   bracketTags();
 }
@@ -550,6 +551,73 @@ async function loadPrices() {
       render();
     }
   } catch (e) {}
+}
+// Prices of the printings the player's decks and buy lists use (a precon's own, or one picked by hand). They were saved with
+// the card when the printing was set and never moved again. Now read once a day, 75 a request, and kept on this device only:
+// writing them into the decks would mark every deck as edited each day.
+const PINS = {at: null, busy: false, tried: 0};
+function pinsNeeded() {
+  const need = new Map(),
+    add = e => {
+      const k = pinKey(e);
+      if (k && !need.has(k)) need.set(k, e.pid ? {id: e.pid} : {set: e.psc, collector_number: String(e.pcn)});
+    },
+    P = S.profile || {};
+  for (const d of (P.decks || []).concat(S.draft || [])) {
+    add(cmdPin(d));
+    d.cards.concat(d.want || []).forEach(add);
+  }
+  (P.want || []).forEach(add);
+  return need;
+}
+async function pinPrices() {
+  if (PINS.busy) return;
+  PINS.busy = true;
+  let ch = false;
+  try {
+    if (!PINS.at) {
+      let v = null;
+      try {
+        v = await idb('readonly', s => s.get('pinpx'));
+      } catch (e) {}
+      PINS.at = new Map((v && v.rows) || []); // key -> [when read, dollars or null]
+      PINS.at.forEach((r, k) => r[1] != null && PINPX.set(k, r[1]));
+      ch = PINPX.size > 0;
+    }
+    const need = pinsNeeded(),
+      due = [...need].filter(([k]) => !(Date.now() - (PINS.at.get(k) || [0])[0] < 24 * 3600e3));
+    if (due.length && Date.now() - PINS.tried > 10 * 60e3) {
+      for (let i = 0; i < due.length; i += 75) {
+        const part = due.slice(i, i + 75),
+          r = await fetch('https://api.scryfall.com/cards/collection', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({identifiers: part.map(x => x[1])})
+          });
+        if (!r.ok) throw new Error('status ' + r.status);
+        const got = new Map();
+        for (const o of (await r.json()).data || []) {
+          got.set(o.id, priceOf(o));
+          got.set(o.set + '/' + o.collector_number, priceOf(o));
+        }
+        for (const [k] of part) {
+          const p = got.has(k) ? got.get(k) : null;
+          PINS.at.set(k, [Date.now(), p]);
+          if (p != null) PINPX.set(k, p);
+          else PINPX.delete(k);
+        }
+        ch = true;
+        if (i + 75 < due.length) await new Promise(z => setTimeout(z, 120));
+      }
+      PINS.at.forEach((r, k) => need.has(k) || PINS.at.delete(k));
+      await idb('readwrite', s => s.put({rows: [...PINS.at]}, 'pinpx'));
+    }
+  } catch (e) {
+    PINS.tried = Date.now(); // offline or refused: the last prices stay, and it is asked again later
+  } finally {
+    PINS.busy = false;
+  }
+  if (ch) render();
 }
 // Where and when the prices shown were taken: "at tcgplayer.com at 04:00 EST", with the date when it was not today
 // (New York time). Prices from a card download made after the daily file carry that download's time.

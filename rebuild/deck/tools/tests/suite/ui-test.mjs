@@ -2734,6 +2734,33 @@ const bf = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
   return o; });
 T('UI-BUDFIN-01', 'A $100 Max power deck stays within its budget (10% room) after the strength finish, and the cost named is the deck’s cost', bf.str && bf.cards === 99 && bf.cost > 0 && bf.cost <= 110 && Math.abs(bf.cost - bf.said) < 0.02, JSON.stringify(bf));
 } catch (e) { QUIET = false; T('UI-BUDFIN-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+// Deck values follow today's prices of the printings the deck shows, the commander's too, and the deck itself is not edited.
+if (RUN('UI-VALUE-01')) { try { if (SHARD) await RESET();
+const vl = await page.evaluate(async () => { const o = {}, f0 = window.fetch, d0 = S.profile.decks, w0 = S.profile.want, id0 = S.deckId; let asked = 0, usd = {a:'40.00', b:null, c:'9.00'};
+  const saved = PINS.at, px = PINPX;
+  try {
+    window.fetch = async (u, x) => { if (!/cards\/collection/.test(String(u))) return f0(u, x); asked++;
+      const all = [{id:'pin-a', set:'aaa', collector_number:'1', prices:{usd:usd.a}}, {id:'pin-b', set:'bbb', collector_number:'2', prices:{usd:null, usd_foil:null}}, {id:'pin-c', set:'ccc', collector_number:'3', prices:{usd:usd.c}}];
+      return new Response(JSON.stringify({data:JSON.parse(x.body).identifiers.map(i => all.find(c => i.id ? c.id === i.id : c.set === i.set && c.collector_number === i.collector_number)).filter(Boolean)})); };
+    const d = newDeck({name:'Value test', format:'commander', cards:[
+      {n:'Sol Ring', q:1, pid:'pin-a', psc:'aaa', pcn:'1', ps:'Set A', pp:5}, {n:'Arcane Signet', q:1, pid:'pin-b', psc:'bbb', pcn:'2', ps:'Set B', pp:3}, {n:'Forest', q:10}]});
+    setCommander(d, 'Krenko, Mob Boss'); Object.assign(d, {cmdPid:'pin-c', cmdPn:'', cmdSet:'ccc', cmdCn:'3', want:[]});
+    S.profile.decks = [d]; S.profile.want = []; S.deckId = d.id; PINPX = new Map(); PINS.at = new Map(); PINS.tried = 0;
+    const cm = find('Krenko, Mob Boss').p, fo = find('Forest').p, r2 = x => Math.round(x * 100) / 100;
+    o.before = r2(analyze(d).price - 8 - cm - 10 * fo) === 0;
+    const list = () => JSON.stringify([d.cards, d.want]), was = list(); await pinPrices(); o.untouched = list() === was;
+    o.after = r2(analyze(d).price - (40 + 3 + 9 + 10 * fo)) === 0;
+    o.sheet = reviewSummary(d, new Set()).value === r2(analyze(d).price);
+    S.view = 'decks'; S.open = true; S.tab = 'list'; render(); await new Promise(z => setTimeout(z, 100));
+    const row = n => ([...document.querySelectorAll('.dl')].find(e => e.dataset.n === n && e.querySelector('.pr')) || {querySelector:() => ({})}).querySelector('.pr').textContent;
+    o.rows = [row('Sol Ring'), row('Krenko, Mob Boss')];
+    const n1 = asked; await pinPrices(); o.once = n1 === 1 && asked === 1;
+    PINS.at.forEach(r => (r[0] -= 25 * 3600e3)); usd.a = '20.00'; await pinPrices(); o.nextDay = asked === 2 && entryPrice(d.cards[0]) === 20;
+    d.cards.push({n:'No Such Card At All', q:1}); o.plus = /\+/.test(priceChip(analyze(d)));
+  } finally { window.fetch = f0; S.profile.decks = d0; S.profile.want = w0; S.deckId = id0; PINS.at = saved; PINPX = px; S.open = false; S.view = 'home'; render(); }
+  return o; });
+T('UI-VALUE-01', 'Deck value uses today’s price of each chosen printing and of the commander’s, reads the same on Confirm & Save, asks once a day, and never edits the deck', vl.before && vl.after && vl.sheet && vl.untouched === true && vl.once && vl.nextDay && vl.plus && vl.rows[0] === '$40.00' && vl.rows[1] === '$9.00', JSON.stringify(vl));
+} catch (e) { QUIET = false; T('UI-VALUE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-TAP-01')) { try { if (SHARD) await RESET();
 // A tap that changes the build redraws in place (owner, 26 Dec: "it reloads the page ... fix that so it doesn't reload and move
 // the screen"; ui/redraw.js): on a phone and an iPad, every build option in Build a Deck and in a deck's Build panel stays under

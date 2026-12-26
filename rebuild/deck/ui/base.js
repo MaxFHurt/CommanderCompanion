@@ -316,7 +316,7 @@ function picNote(c) {
 function pickHtml(c) {
   const d0 = cur(),
     en = S.view === 'decks' && S.open && d0 ? d0.cards.find(y => y.n === c.n) : null;
-  const x = S.pick && S.pick.set ? S.pick : en && en.ps ? {set: en.ps, rar: en.pr, p: en.pp} : null,
+  const x = S.pick && S.pick.set ? S.pick : en && en.ps ? {set: en.ps, rar: en.pr, p: entryPrice(en)} : null,
     i = x ? {set: x.set, rar: x.rar} : printInfo(c) || {set: '', rar: ''};
   return (
     '<span class="setline" style="margin:0">' +

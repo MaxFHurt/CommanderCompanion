@@ -5,6 +5,14 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Next release — deck values follow today's prices (branch claude/project-thread-udtvyo, 26 Dec 2026, on 1.0.20)
+
+Aaron 26 Dec: "deck values are wrong". A card with a chosen printing (every precon and pasted list with set codes) kept the price of the
+day the printing was set, for good; the commander counted at its cheapest printing; Confirm & Save valued the deck at cheapest printings,
+so it disagreed with the deck header. Now ui/storage.js pinPrices reads those printings' prices once a day (Scryfall, 75 a request, kept in
+the browser's card database, never written into the deck) and engine/library.js entryPrice / deckPrice value every screen. Budgets still use
+the cheapest printing (unchanged). Test UI-VALUE-01. IM-13 (v4/improve.js) also fails on 1.0.20.
+
 ## Version 1.0.20 live (26 Dec, build 1.0.0-rebuild.149, Deck Builder 251)
 
 Taps on build options stay put (claude/project-thread-0g3ect bd92ddb) on 1.0.19, shipped when tested (Aaron 26 Dec 16:08Z: "If everything is tested. Push it live"): changing a build option no longer

@@ -180,8 +180,10 @@ function exportCsv(d, what) {
   const q = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"',
     line = (role, n, k) => {
       const c = find(n),
-        i = printInfo(c) || {};
-      return [k, q(n), role, q(c ? c.t : ''), q(i.set || ''), q(i.rar || ''), c && c.p != null ? c.p.toFixed(2) : ''].join(',');
+        e = role === 'Deck' ? entryOf(d, n) : n === d.commander ? cmdPin(d) : null,
+        p = entryPrice(e, c),
+        i = (e && e.ps && {set: e.ps, rar: e.pr}) || printInfo(c) || {};
+      return [k, q(n), role, q(c ? c.t : ''), q(i.set || ''), q(i.rar || ''), p != null ? p.toFixed(2) : ''].join(',');
     };
   const L = ['Quantity,Name,Role,Type,Set,Rarity,Price (USD)'];
   if (d.format === 'commander' && d.commander) {
@@ -1002,7 +1004,7 @@ function sheetHead(d, R, L, i, si, n, sel) {
     '<div class="sheet4">' +
     (L.orig
       ? slot('cut', 'Your card', L.orig, '<span class="chip bad replaced">Replaced</span>', money(find(L.orig))).replace('class="s4', 'class="s4 was')
-      : slot('cut', 'Your card', L.cut, 'In the deck', en && en.pp != null ? '$' + en.pp.toFixed(2) : money(find(L.cut)))) +
+      : slot('cut', 'Your card', L.cut, 'In the deck', en && pinKey(en) && entryPrice(en) != null ? '$' + entryPrice(en).toFixed(2) : money(find(L.cut)))) +
     ['budget', 'mid', 'apex']
       .map(t => {
         const p = RC[t] && RC[t].p;
