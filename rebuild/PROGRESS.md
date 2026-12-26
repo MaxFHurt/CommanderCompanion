@@ -9,6 +9,8 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 
 Taps on build options stay put (claude/project-thread-0g3ect bd92ddb) on 1.0.19, midnight ET release: changing a build option no longer
 reloads the window or moves the screen. Deck Builder screens only.
+Also card search (claude/project-thread-y6oqrk 4459fd1): shows the decks a card is in; saving or closing a finished deck asks to add its cards
+to the Collection; "I don't own this card" toggle. Full suites rerun on Sunday 27 Dec with this included.
 Tests (26 Dec): full suites all pass apart from long-standing leftovers (flows_ui 33/34, semantics 61/2); Deck Builder UI 173/174
 (UI-V4-GOAL-01 passes alone); devices_ui 704/704; gate 7/0 gameplay; health 24/24, 0 without Sol Ring; quick 13/13.
 
