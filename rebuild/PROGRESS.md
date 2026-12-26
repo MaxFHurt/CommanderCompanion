@@ -25,7 +25,7 @@ marks were stale after Undo or a restored backup. No engine change. Tests: UI-CS
 UI-TAP-01 fails now and then on a busy machine (a 14 px shift on the phone), the same on 1.0.20.
 Not run here: the full suite and devices_ui (release). v4/review-ui.mjs fails the same way on 1.0.20 (it looks for the old Review tab).
 
-## Next release — every strategy, by category (branch claude/project-thread-p776rh, 26 Dec 2026)
+## In 1.0.20 — every strategy, by category (branch claude/project-thread-p776rh, 26 Dec 2026)
 
 Owner, 26 Dec: "the strategy section is missing some key features. Enter the battlefield is not there ... life drain seperate from life
 gain ... no option for +1/+1"; "chaos doesn't help a player choose. It needs categories, like hand disruption or the like". Cause: the

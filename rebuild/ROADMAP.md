@@ -401,7 +401,7 @@ size and duplication, with no change in behaviour. Measure first (load time on a
 suite time), change only what the numbers point to, and prove each step with the full suites and the benchmarks unchanged.
 
 ## Done (recent, newest first)
-- **Version 1.0.20 (build 149, Deck Builder 251), 28 Dec:** build options stay put, no reload or jump (0g3ect); card search shows decks, ask-to-add Collection, own toggle (y6oqrk); midnight release.
+- **Version 1.0.20 (build 149, Deck Builder 251), 28 Dec:** build options stay put, no reload or jump (0g3ect); card search shows decks, ask-to-add Collection, own toggle (y6oqrk); every strategy by category (p776rh); midnight release.
 - **Version 1.0.19 (build 148, Deck Builder 250), 25 Dec:** generation summary (xy15k1); upgrades fit the deck's plan and end in an optimized deck, fair power scale (7j37kf); upgrade pages, resuming app updates (nthyga); midnight release.
 - **Version 1.0.18 (build 147, Deck Builder 249), 24 Dec:** clearer Build stats combo diagrams (kdbr77; midnight release).
 - **Version 1.0.17 (build 146, Deck Builder 248), 23 Dec:** combo and card interaction diagrams on Build stats (kdbr77; midnight release).
