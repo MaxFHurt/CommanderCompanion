@@ -32,11 +32,20 @@ T('COL-13', 'one fewer copy owned: the unrecorded copy goes first', JSON.stringi
 T('COL-14', 'bad rows are ignored (no printing, zero or negative copies)', JSON.stringify(C.ownTidy(2, [{p: '', q: 1}, {p: 'a/1', q: 0}, {p: 'b/2', q: -1}, null])) === JSON.stringify({rows: [], unknown: 2}));
 // What a finished deck offers to the Collection when it is saved or closed (owner, 26 Dec): libOffer
 { const o = {key: n => String(n).toLowerCase(), basic, not: {vault: 1}}, qs = x => x.add.map(a => a.n + ':' + a.q).join();
-  const d = {id: 'd', name: 'D', commander: 'Cmdr', cards: [{n: 'Sol Ring', q: 1}, {n: 'Rats', q: 30}, {n: 'Forest', q: 9}, {n: 'Crypt', q: 1}, {n: 'Vault', q: 1}], want: [{n: 'crypt', q: 1}]};
-  const a = C.libOffer(d, {'sol ring': 1, Rats: 12}, o);
-  T('COL-15', 'offers the commander and the copies short (18 Rats); not basics, owned cards, Buy List cards or cards marked not owned', qs(a) === 'Cmdr:1,Rats:18', a.add);
-  d.libSeen = Object.fromEntries(a.need);
-  T('COL-16', 'after a no, the same cards are not offered again', C.libOffer(d, {'sol ring': 1, Rats: 12}, o).add.length === 0);
-  d.cards.push({n: 'New', q: 1}); T('COL-17', 'a card that joins later is offered alone', qs(C.libOffer(d, {}, o)) === 'New:1', C.libOffer(d, {}, o).add);
-  d.want = []; T('COL-18', 'a card bought with Got it (off the Buy List, in the Collection) is not offered', qs(C.libOffer(d, {Crypt: 1}, o)) === 'New:1'); }
+  const yes = (d, all, L) => { const a = C.libOffer(d, all, L, o); d.libSeen = a.need; d.libIn = a.has; a.add.forEach(x => { L[x.n] = (L[x.n] || 0) + x.q; d.libIn[o.key(x.n)] = (d.libIn[o.key(x.n)] || 0) + x.q; }); return qs(a); };
+  const no = (d, all, L) => { const a = C.libOffer(d, all, L, o); d.libSeen = a.need; d.libIn = a.has; return qs(a); };
+  const mk = (id, c) => ({id, name: id, commander: 'Cmdr ' + id, cards: c.map(([n, q]) => ({n, q}))});
+  const L = {'Sol Ring': 1, Rats: 12}, d = mk('d', [['Sol Ring', 1], ['Rats', 30], ['Forest', 9], ['Crypt', 1], ['Vault', 1]]); d.want = [{n: 'crypt', q: 1}];
+  const all = [d];
+  T('COL-15', 'offers the commander and the copies short (18 Rats); a copy added by hand is used first; not basics, Buy List cards or cards marked not owned', no(d, all, L) === 'Cmdr d:1,Rats:18', d.libIn);
+  T('COL-16', 'after a no, the same cards are not offered again', no(d, all, L) === '');
+  d.cards.push({n: 'New', q: 1}); T('COL-17', 'a card that joins later is offered alone', yes(d, all, L) === 'New:1', L);
+  d.libSeen = {}; yes(d, all, L); d.libSeen = {}; T('COL-18', 'saving the same deck again adds nothing', yes(d, all, L) === '' && L.Rats === 30 && L['Sol Ring'] === 1, L);
+  const e = mk('e', [['Sol Ring', 1], ['New', 1]]); all.push(e);
+  T('COL-19', 'the same cards in a second deck are their own copies', yes(e, all, L) === 'Cmdr e:1,Sol Ring:1,New:1' && L['Sol Ring'] === 2 && L.New === 2, L);
+  const f = JSON.parse(JSON.stringify(e)); f.id = 'f'; f.libOf = 'e'; f.libSeen = {}; f.cards.push({n: 'Extra', q: 1}); all.push(f);
+  T('COL-20', 'a duplicate of a deck adds only what the original lacks', yes(f, all, L) === 'Extra:1' && L['Sol Ring'] === 2, L);
+  e.cards.push({n: 'Extra', q: 1}); T('COL-21', 'and the original then uses the duplicate’s copy', yes(e, all, L) === '' && L.Extra === 1, L);
+  d.cards = d.cards.filter(x => x.n !== 'New'); yes(d, all, L); const g = mk('g', [['New', 1]]); all.push(g); T('COL-22', 'a card cut from one deck is free for the next', yes(g, all, L) === 'Cmdr g:1' && L.New === 2, L);
+  T('COL-23', 'the same list saved again is found as the same deck; another list is not', C.libTwin(Object.assign(mk('d2', [['New', 1]]), {commander: 'Cmdr g'}), all, o) === g && !C.libTwin(mk('h', [['New', 1]]), all, o)); }
 const n = res.filter(Boolean).length; console.log(n + ' passed, ' + (res.length - n) + ' failed'); process.exit(res.length - n ? 1 : 0);

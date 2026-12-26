@@ -23,6 +23,10 @@ Saving or closing a finished deck asks before its cards join the Collection; eac
 cards are left out. "I don't have this card" is now the toggle I don't own this card, with Find a replacement when it is on. Also fixed: owned
 marks were stale after Undo or a restored backup. No engine change. Tests: UI-CS-OWN-01, v4/collection.js 18/18, related screens.
 UI-TAP-01 fails now and then on a busy machine (a 14 px shift on the phone), the same on 1.0.20.
+Then (owner, 26 Dec 14:51Z: "count a copy in a deck as an individual copy ... Saving a deck that already exists should not add itself as
+multiple copies"): d.libIn records the copies of each deck the Collection counts. A card in two decks is two copies; the same deck, its
+duplicates and saved versions, and the same list saved again add nothing twice; copies added by hand are used first. The Collection's Add
+deck button follows the same rule. v4/collection.js 23/23, UI-CS-OWN-01.
 Not run here: the full suite and devices_ui (release). v4/review-ui.mjs fails the same way on 1.0.20 (it looks for the old Review tab).
 
 ## Next release — taps stay put (branch claude/project-thread-0g3ect, 26 Dec 2026)

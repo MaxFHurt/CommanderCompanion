@@ -7,7 +7,7 @@
       "date": "2026-12-28",
       "items": [
         "Changing a build option no longer reloads the window or moves the screen.",
-        {"text": "Card search shows which of your decks a card is in. Saving or closing a finished deck asks whether to add its cards to your Collection, and \"I don't own this card\" is a toggle.", "open": "search"}
+        {"text": "Card search shows which of your decks a card is in. Saving or closing a finished deck asks whether to add its cards to your Collection (each deck counts its own copies), and \"I don't own this card\" is a toggle.", "open": "search"}
       ]
     },
     {

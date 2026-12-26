@@ -44,7 +44,7 @@ Line numbers drift; grep the function name (`grep -n "^function name" file`), th
 | Redraw in place (26 Dec: a tap must not reload the page or move the screen) | ui/redraw.js · setModal (every pop-up is written with it, never `$('#modal').innerHTML =`), patchHtml (changes only what differs; render uses it on the same page and tab), rdHold (the tapped control, else the top of the screen, stays put), RD_GROW (Show more buttons); test UI-TAP-01 |
 | EDHREC data (one shared slot `EDH`) | ui/base.js · loadEdh, loadThemes, ensureEdh |
 | Downloads (cards, prices, strength) | ui/storage.js · loadStrength, loadStrengthCmd, loadPrices |
-| Collection questions and card search decks (26 Dec) | ui/collection.js · colFindLine ("Own 1 · In …" under a search result), colDeckLinks (card window), libOffer / libAskFor / libAskClosed (Add this deck to your Collection? on save and close; d.libSeen = already asked), ownTog / ownNotSet (I don't own this card; profile.notOwned); tests UI-CS-OWN-01, v4/collection.js |
+| Collection questions and card search decks (26 Dec) | ui/collection.js · colFindLine ("Own 1 · In …" under a search result), colDeckLinks (card window), libOffer / libAskFor / libAskClosed (Add this deck to your Collection? on save and close; d.libSeen = already asked, d.libIn = copies counted per deck, d.libOf = same paper deck; libCheck, libTake, libTwin), ownTog / ownNotSet (I don't own this card; profile.notOwned); tests UI-CS-OWN-01, v4/collection.js |
 | UI tests | deck/tools/tests/suite/ui-test.mjs (`if (RUN('UI-…'))` blocks), ui-test.groups.json |
 
 ## Game app (`src/`; another chat works the rules long tail)

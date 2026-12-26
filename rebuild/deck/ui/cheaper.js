@@ -209,6 +209,7 @@ function verAct(act, v, n, d) {
     cp.id = uid();
     cp.name = (d.name || 'Deck').replace(/ \((Budget|Mid|Apex)\)$/, '') + ' (' + TIERS[v].label + ')';
     cp.example = false;
+    cp.libOf = libRoot(d); // the same paper deck as the one it was copied from (ui/collection.js)
     cp.cards = V.cards.map(e => ({n: e.n, q: e.q}));
     cp.tier = v;
     cp.tierDecks = Object.assign({}, d.tierDecks, {[verMine(d)]: {cards: d.cards.map(e => ({n: e.n, q: e.q})), sig: verSig(d), at: Date.now()}});

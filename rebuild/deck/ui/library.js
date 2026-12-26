@@ -22,6 +22,7 @@ function libAdd(name, q) {
   if (!L[k]) {
     delete L[k];
     delete libPrints()[k];
+    libUncount(k);
     if (typeof ownForget === 'function') ownForget(k); // recorded printings (ui/collection.js)
   }
   S.libV = (S.libV || 0) + 1;
@@ -782,7 +783,9 @@ const RECS_SKIP = new Set([
   'tierAlts',
   'tierDecks',
   'healthFin',
-  'libSeen'
+  'libSeen',
+  'libIn',
+  'libOf'
 ]);
 function recsKey(d) {
   return JSON.stringify([

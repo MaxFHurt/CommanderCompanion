@@ -37,28 +37,51 @@ function copyShared(M) {
   return [...M.values()].filter(m => m.own > 0 && m.short > 0 && m.decks.length > 1).sort((a, b) => b.short - a.short || a.n.localeCompare(b.n));
 }
 // What a finished deck would add to the Collection (owner, 26 Dec: "when saving or closing a deck it should ask the player if they
-// want to add to or update the library"). Counted: the deck's cards and commanders, not basics, not cards on its own Buy List (not
-// bought yet), not cards marked "I don't own this card" (o.not), and only copies the Collection is short of for this deck. d.libSeen =
-// {key: copies} from the last time it asked: only cards that joined since are offered again. {need: Map, add: [{n, q}]}
-function libOffer(d, owned, o) {
-  const have = new Map(),
+// want to add to or update the library"; "count a copy in a deck as an individual copy ... Saving a deck that already exists should
+// not add itself as multiple copies"). d.libIn = {key: copies of this deck the Collection already counts}, so a card in two decks is
+// two copies and the same deck never adds a copy twice. Copies in the Collection that no deck counts yet (added by hand) are used
+// first. Copies of one deck (Duplicate, a saved version: d.libOf = the first deck's id) are one paper deck: they count together.
+// Not offered: basics, cards on its own Buy List (not bought yet), cards marked "I don't own this card" (o.not), and cards already
+// asked about (d.libSeen = {key: copies}). o.all: the player's own Add deck, everything the deck still lacks.
+// {need: {key: copies}, has: {key: copies counted, the free ones included}, add: [{n, q}]}
+const libRoot = d => d.libOf || d.id;
+function libOffer(d, decks, owned, o) {
+  const free = new Map(),
     want = new Map(),
-    not = o.not || {},
-    seen = d.libSeen || {},
-    need = new Map(),
+    not = (!o.all && o.not) || {},
+    seen = (!o.all && d.libSeen) || {},
+    groups = new Map([[libRoot(d), {}]]),
+    need = {},
+    has = {},
     add = [];
-  Object.keys(owned || {}).forEach(n => have.set(o.key(n), (have.get(o.key(n)) || 0) + owned[n]));
-  (d.want || []).forEach(w => want.set(o.key(w.n), (want.get(o.key(w.n)) || 0) + (w.q || 1)));
+  Object.keys(owned || {}).forEach(n => free.set(o.key(n), (free.get(o.key(n)) || 0) + owned[n]));
+  [d].concat(decks || []).forEach(x => {
+    const r = libRoot(x),
+      g = groups.get(r) || {};
+    Object.entries(x.libIn || {}).forEach(([k, q]) => (g[k] = Math.max(g[k] || 0, q)));
+    groups.set(r, g);
+  });
+  groups.forEach(g => Object.entries(g).forEach(([k, q]) => free.set(k, (free.get(k) || 0) - q)));
+  if (!o.all) (d.want || []).forEach(w => want.set(o.key(w.n), (want.get(o.key(w.n)) || 0) + (w.q || 1)));
+  const mine = groups.get(libRoot(d));
   copyNeeds([d], {}, o).forEach((m, k) => {
     const q = m.need - (want.get(k) || 0);
     if (q <= 0 || not[k]) return;
-    need.set(k, q);
-    const short = q - (have.get(k) || 0);
-    if (short > 0 && q > (seen[k] || 0)) add.push({n: m.n, q: short});
+    need[k] = q;
+    const cov = Math.min(q, mine[k] || 0),
+      use = Math.min(q - cov, Math.max(0, free.get(k) || 0));
+    if (cov + use) has[k] = cov + use;
+    if (q > cov + use && q > (seen[k] || 0)) add.push({n: m.n, q: q - cov - use});
   });
-  return {need, add};
+  return {need, has, add};
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = {copyNeeds, copyShared, libOffer};
+// The saved deck this one is another copy of: the same commander and exactly the same cards.
+function libTwin(d, decks, o) {
+  const sig = x => JSON.stringify([...copyNeeds([x], {}, o)].map(([k, m]) => k + ':' + m.need).sort()),
+    s = sig(d);
+  return (decks || []).find(x => x !== d && x.id !== d.id && !x.example && libRoot(x) !== d.id && sig(x) === s) || null;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = {copyNeeds, copyShared, libOffer, libTwin};
 
 // ---------- app side ----------
 const COLX = {v: -1, M: null, sig: ''};
@@ -117,13 +140,49 @@ const libDeckDone = d => {
   const A = analyze(d);
   return A.size >= A.T.size;
 };
+const libOpt = all => ({key: keyOf, basic: isBasic, not: S.profile.notOwned, all}),
+  libDecks = () => S.profile.decks.concat(draftsOf(), S.draft ? [S.draft] : []);
+// The deck's offer, with the copies already in the Collection put down as this deck's.
+function libCheck(d, all) {
+  if (!d.libIn && !d.libOf) {
+    const t = libTwin(d, S.profile.decks, libOpt());
+    if (t) d.libOf = libRoot(t);
+  }
+  const O = libOffer(d, libDecks(), lib(), libOpt(all));
+  if (JSON.stringify(d.libIn || {}) !== JSON.stringify(O.has)) {
+    d.libIn = O.has;
+    PROF.dirty = true;
+  }
+  return O;
+}
+// Put the offered copies [{n, q}] in the Collection as this deck's copies. Returns how many.
+function libTake(d, L) {
+  L.forEach(x => {
+    libAdd(x.n, x.q);
+    const e = entryOf(d, x.n);
+    if (e && e.psc && e.pcn) {
+      libNotePrint(x.n, e.psc, e.pcn); // the printing the deck shows
+      ownNote(x.n, e.psc, e.pcn, x.q);
+    }
+    (d.libIn = d.libIn || {})[keyOf(x.n)] = (d.libIn[keyOf(x.n)] || 0) + x.q;
+  });
+  return L.reduce((a, x) => a + x.q, 0);
+}
+// The card left the Collection: no deck counts a copy of it any more.
+function libUncount(n) {
+  const k = keyOf(n);
+  libDecks().forEach(d => d.libIn && delete d.libIn[k]);
+}
 function libAskFor(id, next) {
   const d = S.profile.decks.find(x => x.id === id);
   if (S.noAsk || askConfirm.pending || !libDeckDone(d)) return false;
-  const O = libOffer(d, lib(), {key: keyOf, basic: isBasic, not: S.profile.notOwned});
-  if (!O.add.length) return false;
+  const O = libCheck(d);
+  if (!O.add.length) {
+    persist(); // writes only when something changed
+    return false;
+  }
   askConfirm('lib-take', id, JSON.stringify(O.add));
-  d.libSeen = Object.fromEntries(O.need);
+  d.libSeen = O.need;
   askConfirm.after = () => {
     PROF.dirty = true;
     persist(); // the answer is kept, a no too
@@ -153,11 +212,13 @@ function ownNotSet(n, on) {
       delete libPrints()[x];
       ownForget(x);
     });
+    libUncount(n);
     (P.notOwned = P.notOwned || {})[k] = 1;
     S.libV = (S.libV || 0) + 1;
   } else {
     const e = cur() && entryOf(cur(), n);
-    libAdd(n, (e && e.q) || 1); // takes the mark off too
+    if (e) libTake(cur(), [{n, q: e.q || 1}]);
+    else libAdd(n, 1); // either takes the mark off too
   }
   toast(on ? n + ' is marked as not owned.' : n + ' is in your Collection.');
 }
@@ -244,7 +305,8 @@ function colAct(act, v, n) {
     g = (typeof buyGroups === 'function' ? buyGroups() : []).find(x => x.id === lid) || (cur() && lid === cur().id ? {list: cur().want || [], deck: cur()} : null),
     w = g && g.list[+i];
   if (!w) return true;
-  libAdd(w.n, w.q || 1);
+  if (g.deck && hasCard(g.deck, w.n)) libTake(g.deck, [{n: w.n, q: w.q || 1}]); // bought for this deck: its own copy
+  else libAdd(w.n, w.q || 1);
   g.list.splice(+i, 1);
   if (typeof toast === 'function') toast((w.q || 1) + '× ' + w.n + ' added to your Collection and taken off this list.');
   if (typeof touch === 'function') touch();
