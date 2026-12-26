@@ -50,6 +50,8 @@ and move the screen". Cause: every tap wrote the whole window again, so its scro
 Advanced controls and 9 of 10 Basic ones jumped) and the pictures were made again. Now ui/redraw.js changes only what differs and keeps
 the tapped control where it was. New test UI-TAP-01. Deck Builder screen suite: 178 passed, 3 failed
 (UI-V4-SUM-01, UI-CW-02, UI-B135-01); the same 3 fail the same way on live 1.0.19 (9aa2780). Still to run at release: devices_ui. No engine change: decks, scores and picks are the same.
+Left over and fixed the same day: a mana symbol whose picture can't load was put back, failed again and shrank on every redraw, so the page
+moved by a line (14 px, UI-TAP-01 on lean-more). The stand-in symbol now takes the picture's room and is retried after a minute (ui/base.js SYM_BAD, .pip.msf).
 
 ## Build 148 = Version 1.0.19 — 25 Dec 2026 (Deck Builder 1.0.19, build 250)
 

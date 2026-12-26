@@ -978,7 +978,11 @@ const SVG = {
 };
 // Mana symbols as printed on cards: Scryfall's official symbol images ({W/U} -> WU.svg, {2/W} -> 2W.svg, {T}, {X} …).
 // If an image can't load (offline), it falls back to the app's own coloured pip with the symbol's letters.
+// Both take the same room, and a symbol that failed is asked for again only after a minute: each redraw used to put the picture
+// back, watch it fail again and shrink, which moved the page under a tap by a line (owner, 26 Dec: a tap must not move the screen).
+const SYM_BAD = new Map();
 function symImg(k) {
+  if (Date.now() - (SYM_BAD.get(k) || 0) < 60000) return symPip(k);
   return (
     '<img class="ms" src="https://svgs.scryfall.io/card-symbols/' +
     encodeURIComponent(k.replace(/\//g, '')) +
@@ -993,7 +997,7 @@ function symImg(k) {
 }
 function symPip(k) {
   const cls = 'WUBRG'.includes(k) && k.length === 1 ? 'p' + k : 'pN';
-  return '<i class="pip ' + cls + '">' + (k === 'T' ? '↷' : esc(k)) + '</i>';
+  return '<i class="pip msf ' + cls + '">' + (k === 'T' ? '↷' : esc(k)) + '</i>';
 }
 function pips(text) {
   return esc(text || '').replace(/\{([^}]+)\}/g, (m, k) => symImg(k));
@@ -1002,10 +1006,14 @@ document.addEventListener(
   'error',
   ev => {
     const t = ev.target;
-    if (t && t.classList && t.classList.contains('ms')) t.outerHTML = symPip(t.dataset.k || '');
+    if (!t || !t.classList || !t.classList.contains('ms')) return;
+    const k = t.dataset.k || '';
+    SYM_BAD.set(k, Date.now());
+    t.outerHTML = symPip(k);
   },
   true
 );
+addEventListener('online', () => SYM_BAD.clear());
 function money(c) {
   return !c || c.p == null ? '—' : (c.src === 'starter' ? '~' : '') + '$' + c.p.toFixed(2);
 }
