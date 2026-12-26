@@ -29,6 +29,24 @@ duplicates and saved versions, and the same list saved again add nothing twice; 
 deck button follows the same rule. v4/collection.js 23/23, UI-CS-OWN-01.
 Not run here: the full suite and devices_ui (release). v4/review-ui.mjs fails the same way on 1.0.20 (it looks for the old Review tab).
 
+## In 1.0.20 — every strategy, by category (branch claude/project-thread-p776rh, 26 Dec 2026)
+
+Owner, 26 Dec: "the strategy section is missing some key features. Enter the battlefield is not there ... life drain seperate from life
+gain ... no option for +1/+1"; "chaos doesn't help a player choose. It needs categories, like hand disruption or the like". Cause: the
+window listed only the commander's ten most built EDHREC themes and what its text suggests. Now All strategies lists 90 in 12 categories,
+each with what it does (engine/strats.js), also in Or start from a theme, a deck's Add a mechanic and the mechanics list; Chaos and other
+jargon read in plain words. Decks that pick none of the new ones build the same cards (4 commanders, same list before and after).
+A picked strategy the commander's players do not build used to bring about one card; it now holds 16 (8 for each further pick, a quarter
+of the pool when few cards of those colors fit): stratFloor, UP.stratMin.
+When Stay on theme, Only these sets, Only cards I own or a bracket shuts a picked strategy out, the window says so under the
+chips and offers to loosen that rule (stratShutHtml); the rule itself is never broken.
+Tests on the merge with 1.0.20 (r8oow6): screen suite 173 of 176; UI-V4-GOAL-01 passes alone; UI-V4-STRAT-01 found the shut-out
+pick, fixed, passes after UI-TAP-01 too; UI-TAP-01 fails on lean-more by 14 px, the same on the old code. semantics 61/63, the same
+two on 1.0.20. accept, edge, planup, v4/strats.js pass. After the fix only STRAT, TAP, GOAL and SUM were rerun. Still to run at release:
+devices_ui and the generator benches.
+What's new: "Every strategy is now in Build a Deck, sorted by what it does. Enter the battlefield, Lifegain and Life drain each
+have their own choice, and the deck is built around the one you pick."
+
 ## Next release — taps stay put (branch claude/project-thread-0g3ect, 26 Dec 2026)
 
 Owner, 26 Dec: "Any time I click a deck building item to modify the build it reloads the page. We need to fix that so it doesn't reload

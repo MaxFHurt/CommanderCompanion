@@ -176,6 +176,12 @@ function rdHold(root) {
       if (!h) return;
       const by = h[0].getBoundingClientRect().top - h[1];
       if (Math.abs(by) >= 1) sc.scrollTop += by;
+      // scrolled to the end of a window that got shorter: no room left to hold it, so the end keeps that much space
+      const off = h[0].getBoundingClientRect().top - h[1];
+      if (sc !== doc && RD.tap && off >= 1 && sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 1) {
+        sc.style.paddingBottom = (parseFloat(getComputedStyle(sc).paddingBottom) || 0) + off + 'px';
+        sc.scrollTop += off;
+      }
     });
 }
 

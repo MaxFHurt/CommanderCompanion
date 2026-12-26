@@ -488,7 +488,9 @@ function mechDesc(a, ctx) {
   }
   if (isPlanAim(a)) return planDesc(a);
   if (a === 'tribal') return MECH_DESC.tribal + (ctx.tribe ? ' This build uses ' + esc(ctx.tribe) + '.' : '');
-  return MECH_DESC[a] || '';
+  if (MECH_DESC[a]) return MECH_DESC[a];
+  const does = sumRead(a, '').does;
+  return esc(does.charAt(0).toUpperCase() + does.slice(1)) + '.';
 }
 function openMech(a) {
   const d = cur();
@@ -550,16 +552,16 @@ function openMechList() {
       ? '<span class="lab">' +
         esc(ctx.cmd.n.split(',')[0]) +
         '’s mechanics (how players build it)</span>' +
-        own.map(t => row('edh:' + t.slug, t.label, t.count.toLocaleString() + ' decks')).join('')
+        own.map(t => row('edh:' + t.slug, tagLabel(t), t.count.toLocaleString() + ' decks')).join('')
       : '') +
     // UP.planList: the deck's strong game plans (plans.js planList), and any plan already in the build
     ((pl => (pl.length ? '<span class="lab">Game plans in your cards</span>' + pl.map(a => row(a, aimLabel(a), '')).join('') : ''))(
       [...new Set(planList(d).map(x => 'plan:' + x.id).concat(d.aims.filter(isPlanAim)))]
     )) +
-    '<span class="lab">Other mechanics</span>' +
-    themeKeys()
-      .map(k => row(k, THEMES[k].label, ''))
+    stratCatalog(null)
+      .map(g => '<span class="lab">' + esc(g.label) + '</span>' + g.items.map(x => row(x.k, x.label, '')).join(''))
       .join('') +
+    row('tribal', THEMES.tribal.label, '') +
     '</div></div>');
   $('#modal').hidden = false;
 }
@@ -838,9 +840,10 @@ function aimPanel(d, ctx) {
         pl = typeof planList === 'function' ? planList(d).map(x => 'plan:' + x.id) : [];
       h +=
         '<div class="row"><select id="aim-add" aria-label="Add a mechanic" style="flex:1 1 160px;min-width:0;width:auto"><option value="">+ Add a mechanic…</option>' +
-        grp(ctx.cmd ? ctx.cmd.n.split(',')[0] + '’s (how players build it)' : '', (ctx.cmd && EDH.key === ctx.cmd.n ? (EDH.tags || []).slice(0, 12) : []).map(t => opt('edh:' + t.slug, t.label)).join('')) +
+        grp(ctx.cmd ? ctx.cmd.n.split(',')[0] + '’s (how players build it)' : '', (ctx.cmd && EDH.key === ctx.cmd.n ? (EDH.tags || []).slice(0, 12) : []).map(t => opt('edh:' + t.slug, tagLabel(t))).join('')) +
         grp('Game plans in your cards', pl.map(a => opt(a, aimLabel(a))).join('')) +
-        grp('Other mechanics', themeKeys().map(k => opt(k, THEMES[k].label)).join('')) +
+        opt('tribal', THEMES.tribal.label) +
+        stratCatalog(null).map(g => grp(g.label, g.items.map(x => opt(x.k, x.label)).join(''))).join('') +
         '</select><button class="btn sm" data-act="mech-list">What they mean</button></div>';
     }
     if (d.aims.some(isEdhAim))

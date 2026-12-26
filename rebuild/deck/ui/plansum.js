@@ -97,7 +97,10 @@ const SUM_DO = {
   anthems: ['make your whole team stronger', 'attacking with a boosted team'],
   deathtouch: ['use creatures that destroy whatever they fight', ''],
   ninjutsu: ['sneak Ninjas in when an attack gets through', 'landing hit after hit'],
-  donate: ['give opponents cards they do not want', '']
+  donate: ['give opponents cards they do not want', ''],
+  selfmill: ['put your own cards into your graveyard to use from there', ''],
+  removal: ['destroy or exile what opponents play', 'staying in control until your own threats land'],
+  fight: ['make your creatures fight opponents’ creatures', '']
 };
 // Names that mean one of the rows above: EDHREC slugs, text themes and game plans
 const SUM_AS = {
@@ -113,7 +116,8 @@ const SUM_AS = {
   'die-roll': 'dice', 'coin-flip': 'coins', historic: 'legends', legendary: 'legends', planeswalkers: 'walkers',
   ramp: 'bigmana', 'big-mana': 'bigmana', 'mana-rocks': 'bigmana', 'mana-dorks': 'bigmana', 'x-spells': 'xspells',
   'good-stuff': 'goodstuff', 'commander-matters': 'commander', 'attack-triggers': 'attack', 'self-damage': 'selfdamage',
-  'impulse-draw': 'exile'
+  'impulse-draw': 'exile',
+  flicker: 'blink', lifegained: 'lifegain'
 };
 // A text theme or game plan whose key means something else than the EDHREC theme of that name
 const SUM_OWN = {'plan:discard': 'selfdiscard', enchantments: 'enchantments'};
@@ -434,7 +438,9 @@ function genAheadShow() {
   const el = $('#gen-sum'),
     c = find((S.gen || {}).cmd);
   if (!el || !c || $('#modal').hidden) return;
+  const stay = rdHold($('#modal')); // the box grows when the deck is ready: what the player is reading below it stays put
   el.outerHTML = planSumHtml(c, detectStrategy(c));
+  stay();
 }
 // ----- Does it match? (owner, 25 Dec): the finished deck against what the window promised -----
 // d.goal = goalRead of the deck as built. A build that did not come from the deck shown ahead is read on the background core after.

@@ -153,22 +153,97 @@ function archBudSeg(b, unl) {
   if (!unl && !ARCH_BUDS.includes(+b.total)) opts.push([bv, '$' + b.total]);
   return archSeg('arch-bud', bv, opts.concat([['none', 'No limit']]), 'Budget');
 }
+// Every strategy, by category (owner, 26 Dec; engine/strats.js): a category's line names what is in it, open it reads like a menu,
+// each strategy with what the deck then does. `on(x)` gives the key a strategy is picked under, or ''. Used by the Strategy list
+// and by Or start from a theme (ui/deck.js).
+function stratMenuHtml(id, act, cat, on, role) {
+  return cat
+    .map(g => {
+      const rows = g.items.map(x => Object.assign({sel: on(x)}, x)),
+        n = rows.filter(x => x.sel).length;
+      return (
+        '<details class="setgrp stratgrp" id="' + id + '-' + g.id + '"><summary><b>' + esc(g.label) + '</b>' + (n ? ' <span class="chip gold">' + n + ' picked</span>' : '') +
+        '<small class="note">' + esc(g.items.map(x => x.label.replace(/ \(.*/, '')).join(', ')) + '</small></summary><div class="stratlist">' +
+        rows
+          .map(x => {
+            const does = sumRead(x.k, '').does;
+            return (
+              '<button class="stratopt' + (x.sel ? ' on' : '') + '" data-act="' + act + '" data-v="' + esc(x.sel || x.aim) + '" aria-pressed="' + !!x.sel + '"><b>' +
+              esc((x.sel && role ? role(x.sel) : '') + x.label) + (x.sel ? ' ✓' : '') + '</b><small>' + esc(does.charAt(0).toUpperCase() + does.slice(1)) + '.</small></button>'
+            );
+          })
+          .join('') +
+        '</div></details>'
+      );
+    })
+    .join('');
+}
+// A strategy is picked under the key it was tapped as: this commander's play data for it, or its text
+const stratOn = (mech, x) => mech.find(a => a === x.aim || a === x.k || (isEdhAim(a) && stratTags(x.k).includes(a.slice(4)))) || '';
+// Picked strategies hardly any card in the commander's colours does: said, not hidden (STRAT_FEW)
+const STRAT_FEW = 20,
+  STRATN = new Map();
+function stratCount(k, c, partner) {
+  const p = partner && find(partner),
+    ci = c.ci.concat(p ? p.ci : []),
+    key = k + '|' + 'WUBRG'.split('').filter(x => ci.includes(x)).join('') + '|' + LIB.length;
+  if (!STRATN.has(key)) STRATN.set(key, LIB.filter(x => legalIn(x, 'commander') && x.ci.every(z => ci.includes(z)) && matchAim(x, k, '') >= 0.7).length);
+  return STRATN.get(key);
+}
+// The cards of a picked strategy the chosen hard rules let in (Stay on theme: All keeps only the commander's own set and creature
+// types, so it shut every Life drain card out of a Captain America deck and the pick was ignored without a word, found 26 Dec).
+// The rules stay; the window says so and offers to switch off the one that shuts out the most.
+function stratLeft(a, c, g, k, over) {
+  const d = archNarrowDeck(c, k, g, over),
+    ci = c.ci.concat((find(k.partner) || {}).ci || []);
+  return LIB.filter(x => x.ci.every(z => ci.includes(z)) && matchAim(x, a, '') >= 0.7 && legalIn(x, 'commander') && mustOk(x, d)).length;
+}
+function stratShutHtml(a, c, g, k, tribe) {
+  const n = stratCount(a, c, g.partner),
+    left = archNarrowRules(k, g).length ? stratLeft(a, c, g, k) : n;
+  if (left >= STRAT_FEW || left > n / 2) return '';
+  let best = null;
+  archNarrowRules(k, g).forEach(([id, lab, over]) => {
+    const m = stratLeft(a, c, g, k, over);
+    if (m > left && (!best || m > best.m)) best = {id, lab, m};
+  });
+  return (
+    '<div class="note strat-shut" role="alert">⚠ Your settings let in ' + (left ? 'only ' + left : 'none') + ' of the ' + n + ' cards that do ' + esc(aimLabel(a, tribe)) + ', so the deck can hardly play it.' +
+    (best ? ' <button class="btn sm" data-act="arch-loosen" data-v="' + best.id + '">Loosen: turn off ' + esc(best.lab) + '</button>' : '') + '</div>'
+  );
+}
 function archStratRow(c, g, M, one) {
-  let h = '<span class="lab">' + (one ? 'Plan' : 'Strategy') + '</span><div class="row" role="group" aria-label="' + (one ? 'Plan' : 'Strategy') + '">';
-  h += '<button class="btn sm' + (!g.mech.length ? ' pri' : '') + '" data-act="' + (one ? 'arch-plan1' : 'arch-strat') + '" data-v="" aria-pressed="' + !g.mech.length + '">Let the engine choose</button>';
-  h += M.map(([a, lab]) => {
-    const i = g.mech.indexOf(a);
-    return (
-      '<button class="btn sm' + (i >= 0 ? ' pri' : '') + '" data-act="' + (one ? 'arch-plan1' : 'arch-strat') + '" data-v="' + esc(a) + '" aria-pressed="' + (i >= 0) + '">' +
-      (one ? '' : i === 0 ? 'Primary · ' : i > 0 ? 'Secondary · ' : '') + esc(lab) + '</button>'
-    );
-  }).join('');
-  return h + '</div>' + (!g.mech.length ? '<p class="note" style="margin:0">The engine picks the strongest plan' + archLeadNote(c) + '.</p>' : '');
+  const act = one ? 'arch-plan1' : 'arch-strat',
+    role = a => (one ? '' : g.mech[0] === a ? 'Primary · ' : 'Secondary · '),
+    chip = (a, lab) => {
+      const on = g.mech.includes(a);
+      return '<button class="btn sm' + (on ? ' pri' : '') + '" data-act="' + act + '" data-v="' + esc(a) + '" aria-pressed="' + on + '">' + (on ? role(a) : '') + esc(lab) + '</button>';
+    },
+    tribe = detectStrategy(c).tribe,
+    // picked from the full list below: shown up here with the others, where it can be tapped off again
+    extra = g.mech.filter(a => !M.some(x => x[0] === a)),
+    cat = stratCatalog(c),
+    text = g.mech.filter(a => isPick(a) || (THEMES[a] && THEMES[a].re)),
+    shut = text.map(a => stratShutHtml(a, c, g, archSync(), tribe)),
+    few = text.filter((a, i) => !shut[i] && stratCount(a, c, g.partner) < STRAT_FEW);
+  return (
+    '<span class="lab">' + (one ? 'Plan' : 'Strategy') + '</span><div class="row" id="strat-top" role="group" aria-label="' + (one ? 'Plan' : 'Strategy') + '">' +
+    '<button class="btn sm' + (!g.mech.length ? ' pri' : '') + '" data-act="' + act + '" data-v="" aria-pressed="' + !g.mech.length + '">Let the engine choose</button>' +
+    extra.map(a => chip(a, aimLabel(a, tribe))).join('') + '</div>' +
+    (M.length ? '<span class="lab">Popular with ' + esc(c.n.split(',')[0]) + '</span><div class="row" id="strat-pop" role="group" aria-label="Popular strategies">' + M.map(x => chip(x[0], x[1])).join('') + '</div>' : '') +
+    // under the chips, so what is being tapped never moves
+    (!g.mech.length ? '<p class="note" style="margin:0">The engine picks the strongest plan' + archLeadNote(c) + '.</p>' : '') +
+    few.map(a => '<p class="note" style="margin:0">⚠ Only ' + stratCount(a, c, g.partner) + ' cards in these colors do ' + esc(aimLabel(a, tribe)) + ', so the deck fills up with other good cards.</p>').join('') +
+    shut.join('') +
+    '<div class="stratall" id="strat-all"><span class="lab">All strategies</span>' + stratMenuHtml('strat', act, cat, x => stratOn(g.mech, x), role) + '</div>'
+  );
 }
 function archHtml(c, st) {
   // universe rules and the universe list read the Phase 08 data: load it once, then redraw if the window is still open
   if (typeof loadUniverses === 'function' && !UNI_IX && !archHtml.wait)
     archHtml.wait = Promise.resolve(loadUniverses()).then(ix => ix && document.getElementById('arch') && openGenerate());
+  // a strategy picked before this commander's play data came in is read from that data once it is here
+  S.gen.mech = [...new Set((S.gen.mech || []).map(a => (isEdhAim(a) || isPlanAim(a) ? a : stratAim(a, c))))];
   const g = S.gen,
     k = archSync(),
     b = k.budget,

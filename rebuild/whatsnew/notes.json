@@ -7,6 +7,7 @@
       "date": "2026-12-28",
       "items": [
         "Changing a build option no longer reloads the window or moves the screen.",
+        {"text": "Every strategy is now in Build a Deck, sorted by what it does. Enter the battlefield, Lifegain and Life drain each have their own choice, and the deck is built around the one you pick.", "open": "build"},
         {"text": "Card search shows which of your decks a card is in. Saving or closing a finished deck asks whether to add its cards to your Collection (each deck counts its own copies), and \"I don't own this card\" is a toggle.", "open": "search"}
       ]
     },
