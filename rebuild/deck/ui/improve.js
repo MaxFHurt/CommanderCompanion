@@ -249,6 +249,7 @@ function improveAct(act, v, n, d) {
       cp.id = uid();
       cp.name = d.name.replace(/ \(improved( \d+)?\)$/, '') + ' (improved)';
       cp.example = false;
+      cp.libOf = libRoot(d); // the same paper deck as the one it was copied from (ui/collection.js)
       delete cp.regenUndo;
       delete cp.base;
       delete cp.versions;

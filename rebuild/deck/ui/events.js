@@ -195,8 +195,8 @@ const CONFIRM = {
       names = L.slice(0, 6).map(x => x.n).join(', ') + (L.length > 6 ? ' and ' + (L.length - 6) + ' more' : '');
     return [
       d.libSeen ? 'Update your Collection?' : 'Add this deck to your Collection?',
-      (d.libSeen ? 'New in ' + d.name + ': ' + names + '.' : k + ' card' + (one ? '' : 's') + ' in ' + d.name + (one ? ' isn’t' : ' aren’t') + ' in your Collection yet.') +
-        ' Add ' + (one ? 'it' : 'them') + ' if you own ' + (one ? 'it' : 'them') + '; cards on its Buy List are left out.',
+      (d.libSeen ? 'New in ' + d.name + ': ' + names + '.' : k + ' card' + (one ? '' : 's') + ' in ' + d.name + (one ? ' isn’t' : ' aren’t') + ' counted in your Collection yet.') +
+        ' Add ' + (one ? 'it' : 'them') + ' if you own ' + (one ? 'it' : 'them') + '; each deck has its own copies. Cards on its Buy List are left out.',
       'Add ' + k + ' card' + (one ? '' : 's'),
       'Not now'
     ];
@@ -567,6 +567,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       cp.id = uid();
       cp.name = src.name.replace(/ \(copy( \d+)?\)$/, '') + ' (copy)';
       cp.example = false;
+      cp.libOf = libRoot(src); // the same paper deck as the one it was copied from (ui/collection.js)
       delete cp.regenUndo;
       delete cp.base;
       S.profile.decks.splice(S.profile.decks.indexOf(src) + 1, 0, cp);
@@ -1267,8 +1268,9 @@ function handleAct(act, v, n, pArg, cutArg) {
     }
     case 'lib-take': {
       const L = JSON.parse(n || '[]');
-      L.forEach(x => libAdd(x.n, x.q));
-      const k = L.reduce((a, x) => a + x.q, 0);
+      const dk = S.profile.decks.find(x => x.id === v);
+      if (!dk) return;
+      const k = libTake(dk, L);
       toast(k + ' card' + (k === 1 ? '' : 's') + ' added to your Collection.');
       break;
     }
@@ -1285,6 +1287,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       const L = lib(),
         k = Object.keys(L).find(x => norm(x) === norm(n));
       if (k) delete L[k];
+      libUncount(n);
       S.libV = (S.libV || 0) + 1;
       if (d && d.plan)
         d.plan.forEach(x => {
@@ -1314,6 +1317,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       if (S.confirmLib) {
         S.profile.library = {};
         S.profile.owned = {};
+        libDecks().forEach(x => (delete x.libIn, delete x.libSeen)); // each deck may ask again
         S.libV = (S.libV || 0) + 1;
         S.confirmLib = false;
         toast('Collection emptied.');
@@ -1330,8 +1334,11 @@ function handleAct(act, v, n, pArg, cutArg) {
         const x = S.profile.decks.concat(S.draft ? [S.draft] : []).find(y => y.id === val.slice(2));
         if (x) {
           nm = x.name;
-          k = libAddList(x.cards, x.format === 'commander' ? x.commander : '');
-          if (x.format === 'commander' && x.partner) k += libAdd(x.partner, 1);
+          k = libTake(x, libCheck(x, true).add); // only the copies the Collection doesn't count for it yet
+          if (!k) {
+            toast(nm + ' is already in your Collection.');
+            break;
+          }
         }
       } else if (val.slice(0, 2) === 'p:' && PRECON_LISTS[val.slice(2)]) {
         nm = val.slice(2);
