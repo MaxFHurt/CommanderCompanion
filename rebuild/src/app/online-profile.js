@@ -7,6 +7,8 @@
 // Hosted and joined games (room codes) do not travel: their host device runs them (see PROGRESS.md).
 
 import { buildProfileBackup, restoreProfileBackup } from '../data/profile-backup.js';
+import { hydrateBuilder } from '../data/deck-builder.js';
+import { putLocal } from '../data/room.js';
 import { fetchOnlineProfile, saveOnlineProfile, isTestServer } from '../net/online.js';
 import { loadRecord, saveRecord } from '../data/store.js';
 import { durableGet, durableSet } from '../data/userdata-db.js';
@@ -19,10 +21,11 @@ import { applyPalette } from './theme.js';
 import { mergeSaves } from './sync-merge.js';
 
 /** After a restore: the stores read the new profile, decks and playmats (they keep a copy in memory). */
-async function restoreAndReload(backup) {
-  await restoreProfileBackup(backup);
+async function restoreAndReload(backup, options) {
+  const done = await restoreProfileBackup(backup, options);
   await Promise.allSettled([initProfileStore(), initDeckStore(), initPlaymats()]);
   applyPalette();
+  return done;
 }
 
 const LINK_KEY = 'cc-online-profile';
@@ -32,7 +35,7 @@ export function onlineProfileLink() {
   try { return JSON.parse(localStorage.getItem(LINK_KEY) || 'null'); } catch { return null; }
 }
 function setLink(link) {
-  try { link ? localStorage.setItem(LINK_KEY, JSON.stringify(link)) : localStorage.removeItem(LINK_KEY); } catch { /* optional */ }
+  try { link ? putLocal(LINK_KEY, JSON.stringify(link)) : localStorage.removeItem(LINK_KEY); } catch { /* optional */ }
 }
 export function unlinkOnlineProfile() { setLink(null); }
 /** Point this device at a key (the account's) without loading it; the next save is based on `rev`. */
@@ -57,7 +60,7 @@ async function travellingGame() {
   const game = await loadRecord(GAME_SAVE_KEY).catch(() => null);
   return game && game.status !== 'complete' && !game.roomCode ? game : null;
 }
-async function syncBackup() { return { ...buildProfileBackup(), currentGame: await travellingGame() }; }
+async function syncBackup() { await hydrateBuilder(); return { ...buildProfileBackup(), currentGame: await travellingGame() }; }
 /** This device's profile as the online copy would hold it. */
 export const localSnapshot = syncBackup;
 /** Same profile (times aside)? */
@@ -86,7 +89,7 @@ export async function keepBackupCopy(backup, label) {
   try { await durableSet(id, copy); }
   catch { localStorage.setItem(id, JSON.stringify(copy)); where = 'local'; }   // throws if neither works: nothing is replaced then
   const name = copy.profile?.account?.displayName || '';
-  localStorage.setItem(COPIES, JSON.stringify([{ id, at, label, name, where, print }, ...listBackupCopies()].slice(0, 20)));
+  putLocal(COPIES, JSON.stringify([{ id, at, label, name, where, print }, ...listBackupCopies()].slice(0, 20)));
   return id;
 }
 export async function readBackupCopy(id) {
@@ -122,9 +125,11 @@ export const runExclusive = fn => once(fn)();
 
 // The last copy this device and the online copy agreed on: the base that tells what each side changed since.
 const BASE_KEY = 'cc.sync.base';
-async function keepBase(backup) { try { await durableSet(BASE_KEY, structuredClone(backup)); } catch { /* without a base, a later combine keeps everything */ } }
+async function keepBase(backup, print) { try { await durableSet(BASE_KEY, { print, backup: structuredClone(backup) }); } catch { /* without a base, a later combine keeps everything */ } }
 async function readBase(link) {
-  const base = await durableGet(BASE_KEY).catch(() => null);
+  const kept = await durableGet(BASE_KEY).catch(() => null);
+  if (kept?.backup) return link?.print && kept.print === link.print ? kept.backup : null;
+  const base = kept;   // kept by an older version
   return base && link?.print && fingerprint({ ...base, currentGame: base.currentGame || null }) === link.print ? base : null;
 }
 
@@ -135,7 +140,7 @@ function setStatus(state) {
   const prev = syncStatus() || {};
   const ok = ['saved', 'same', 'loaded', 'loaded-game', 'merged'].includes(state);
   const row = { state, at: new Date().toISOString(), okAt: ok ? new Date().toISOString() : prev.okAt || null };
-  try { localStorage.setItem(STATUS_KEY, JSON.stringify(row)); } catch { /* optional */ }
+  putLocal(STATUS_KEY, JSON.stringify(row));
   try { dispatchEvent(new CustomEvent('cc-sync', { detail: row })); } catch { /* not in a page */ }
   return state;
 }
@@ -150,7 +155,7 @@ async function upload(key, baseRev, backup, game) {
   const send = game && Date.parse(game.savedAt || 0) > Date.parse(backup.currentGame?.savedAt || 0) ? { ...backup, currentGame: game } : backup;
   const done = await saveOnlineProfile(key, baseRev, send);
   setLink({ key, rev: done.rev, savedAt: new Date().toISOString(), print: fingerprint(backup) });
-  await keepBase(send);
+  await keepBase(send, fingerprint(backup));
   return onlineProfileLink();
 }
 
@@ -167,16 +172,19 @@ export async function loadProfileOnline(key) {
   const data = await fetchOnlineProfile(key);
   const mine = await syncBackup();
   if (hasLocalData(mine) && !sameBackup(mine, data.backup)) await keepBackupCopy(mine, 'This device, before loading the online profile');
-  await takeRemote(key, data);
+  await takeRemote(key, data, mine);
   await offerGame(data.backup?.currentGame);
   return data;
 }
 
-async function takeRemote(key, remote) {
-  await restoreAndReload(remote.backup);
+// `local` is this device's copy as it was compared: a deck edited while the online copy is being put in place is kept on top of
+// it, and the link gets no fingerprint, so the next sync sends that edit up.
+async function takeRemote(key, remote, local) {
+  const done = await restoreAndReload(remote.backup, { since: local.deckBuilder || null });
   const now = await syncBackup();
-  setLink({ key, rev: remote.rev, savedAt: new Date(remote.updatedAt || Date.now()).toISOString(), print: fingerprint(now) });
-  await keepBase(remote.backup);
+  const edited = done.late || (done.builderRev && now.deckBuilder?.saveRev !== done.builderRev);
+  setLink({ key, rev: remote.rev, savedAt: new Date(remote.updatedAt || Date.now()).toISOString(), print: edited ? '' : fingerprint(now) });
+  await keepBase(remote.backup, edited ? '' : fingerprint(now));
 }
 
 /**
@@ -188,7 +196,7 @@ async function combine(key, remote, local, base, label = 'This device, before co
   const copy = await keepBackupCopy(local, label);
   const localAt = Math.max(Date.parse(local.profile?.token?.updatedAt || 0) || 0, Number(local.deckBuilder?.updatedAt) || 0);
   const { merged } = mergeSaves(base, local, remote.backup, { remoteNewer: Date.parse(remote.updatedAt || 0) >= localAt });
-  await restoreAndReload({ ...merged, currentGame: undefined });
+  await restoreAndReload({ ...merged, currentGame: undefined }, { since: local.deckBuilder || null });
   // the game in progress is never swapped in silently: a newer one from the other device stays online and is offered
   await upload(key, remote.rev || 0, await syncBackup(), remote.backup?.currentGame);
   return copy;
@@ -232,7 +240,7 @@ export const syncNow = once(async () => {
         return setStatus('saved');
       }
       if (!changed || sameBackup(local, remote.backup)) {
-        await takeRemote(cur.key, remote);
+        await takeRemote(cur.key, remote, local);
         return setStatus(await offerIfShown(remote) ? 'loaded-game' : 'loaded');
       }
       await combine(cur.key, remote, local, await readBase(cur));
@@ -337,6 +345,7 @@ export function startProfileSync() {
   addEventListener('pagehide', away);   // iPhone and iPad home-screen apps: unload does not fire, pagehide does
   addEventListener('pageshow', e => { if (e.persisted) back(); });
   addEventListener('online', () => (onlineProfileLink() ? syncNow() : ensureOnlineBackup()));
-  setTimeout(() => ensureOnlineBackup(), 3000);   // after the start screen has settled
+  // after the first screen has settled: whichever screen it is, edits the Deck Builder saved as it closed go up now
+  setTimeout(() => (onlineProfileLink() ? autoSaveProfile() : ensureOnlineBackup()), 3000);
   setInterval(() => { if (document.visibilityState === 'visible') autoSaveProfile(); }, 60000);
 }

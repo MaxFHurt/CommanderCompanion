@@ -3,7 +3,7 @@
 // Builder once, on start. The old copies stay on the device untouched.
 
 import { durableGet } from './userdata-db.js';
-import { listBuilderDecks, moveGameDecks } from './deck-builder.js';
+import { hydrateBuilder, listBuilderDecks, moveGameDecks } from './deck-builder.js';
 
 const LEGACY_KEY = 'ccv07-decks', LEGACY_DURABLE_KEY = 'decks';
 
@@ -17,6 +17,7 @@ function legacyLocal(storage) {
 }
 
 export async function initDeckStore(storage = globalThis.localStorage) {
+  if (storage === globalThis.localStorage) await hydrateBuilder();   // the newest decks, also when local storage was full
   let durable = [];
   try {
     const v = await durableGet(LEGACY_DURABLE_KEY);

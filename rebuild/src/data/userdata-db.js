@@ -6,6 +6,7 @@ function openDb() {
     if (!('indexedDB' in globalThis))
       return reject(new Error('IndexedDB unavailable'));
     const req = indexedDB.open(DB_NAME, DB_VERSION);
+    setTimeout(() => reject(new Error('IndexedDB did not answer')), 5000);   // Safari can leave it hanging after a pause: a sync must not wait for ever
     req.onupgradeneeded = () => { const db = req.result; if (!db.objectStoreNames.contains(STORE))
       db.createObjectStore(STORE); };
     req.onsuccess = () => resolve(req.result);

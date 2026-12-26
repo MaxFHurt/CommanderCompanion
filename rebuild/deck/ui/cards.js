@@ -135,15 +135,18 @@ const linkedOnline = () => {
     return false;
   }
 };
-function takeSynced(state) {
+async function takeSynced(state) {
   if (!['loaded', 'merged', 'loaded-game'].includes(state)) return;
-  const p = lsGet(PROF.key);
-  if (!p || !Array.isArray(p.decks)) return;
+  let p = lsGet(PROF.key);
+  const rec = await profDb('readonly', st => st.get('profile')).catch(() => null);
+  if (rec && rec.profile && Array.isArray(rec.profile.decks) && (rec.rev || 0) > ((p && p.saveRev) || 0)) p = Object.assign(rec.profile, {saveRev: rec.rev}); // no room in local storage
+  if (!p || !Array.isArray(p.decks) || (p.saveRev || 0) <= PROF.rev) return; // an edit made meanwhile is saved already, with the synced decks under it
   if (PROF.dirty) {
     // edits made while the sync ran: keep them on top of the synced decks, and save them with the next sync
     mergeProfile(p);
     persist();
-  } else adoptProfile(p, lsGet(PROF.draftKey));
+    render();
+  } else adoptProfile(p); // the unsaved deck is this device's own
   toast('Updated from your other device.');
 }
 function pushDeckEdits() {

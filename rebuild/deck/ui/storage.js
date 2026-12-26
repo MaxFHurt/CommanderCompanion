@@ -18,8 +18,10 @@ const PROF = {
   legacyDraft: 'dc.draft',
   db: 'cc-deck-builder',
   rev: 0,
+  at: Date.now(), // when this window last saved or took a save
   dirty: false,
   warned: 0,
+  fail: false, // the last save reached neither copy: said in the deck's bar (saveNote) and tried again
   gone: new Set() // decks deleted in this window, so a merge with another window's save does not bring them back
 };
 const nextRev = () => Math.max(Date.now(), (PROF.rev || 0) + 1);
@@ -38,6 +40,12 @@ function loadLocal() {
   let dr = lsGet(PROF.draftKey);
   if (!dr && moved) dr = lsGet(PROF.legacyDraft);
   if (dr && Array.isArray(dr.cards)) S.draft = dr;
+  // the save number is written last: an older one means the unsaved deck (or the number) did not fit, so the device copy's is used
+  PROF.short = !!(p && p.saveRev) && ((lsGet(PROF.revKey) || {}).rev || 0) < p.saveRev;
+  // where this visit starts: the first change of a visit has an Undo step and a History version too
+  undoMark();
+  versionMark();
+  stampDecks(false);
   if (moved && !S.profile.example) {
     PROF.dirty = true;
     persist();
@@ -52,23 +60,58 @@ async function loadDurable() {
     return;
   }
   if (!rec || !rec.profile || !Array.isArray(rec.profile.decks) || (rec.rev || 0) <= (PROF.rev || 0)) {
-    if (!S.profile.example && (!rec || (rec.rev || 0) < (PROF.rev || 0))) durableSave(); // the copy is missing or older
+    let back = false;
+    if (rec && rec.profile && Array.isArray(rec.profile.decks) && !rec.profile.example) {
+      if (PROF.short && !S.draft && rec.draft && Array.isArray(rec.draft.cards)) {
+        S.draft = rec.draft;
+        back = true;
+      }
+      // a deck whose later edits are only in the device copy (an older online copy was put over it before 26 Dec's fix)
+      rec.profile.decks.forEach(t => {
+        const m = t && S.profile.decks.find(x => x.id === t.id);
+        if (!m || !((t.updatedAt || 0) > (m.updatedAt || 0)) || cardsSig(t) === cardsSig(m)) return;
+        keepOther(t, m);
+        become(m, t);
+        back = true;
+      });
+    }
+    if (back) {
+      S.libV = (S.libV || 0) + 1;
+      recsFor.k = null;
+      PROF.dirty = true;
+      await persist();
+      render();
+      toast('Your latest deck changes were brought back from this device’s saved copy.');
+    } else if (!S.profile.example && (!rec || (rec.rev || 0) < (PROF.rev || 0))) durableSave(); // the copy is missing or older
     return;
   }
-  adoptProfile(rec.profile, rec.draft);
+  if (PROF.dirty) {
+    mergeProfile(rec.profile); // edited while the copy was being read
+    render();
+  } else {
+    adoptProfile(rec.profile, rec.draft);
+    PROF.dirty = true; // and back into local storage, now that a save makes room there
+  }
+  persist();
   toast('Your decks were brought back from this device’s saved copy.');
 }
 function profDb(mode, fn) {
   return new Promise((res, rej) => {
     let rq;
+    const late = setTimeout(() => rej(new Error('IndexedDB did not answer')), 5000); // Safari can leave it hanging after a pause
     try {
       rq = indexedDB.open(PROF.db, 1);
     } catch (e) {
+      clearTimeout(late);
       return rej(e);
     }
     rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
-    rq.onerror = () => rej(rq.error);
+    rq.onerror = () => {
+      clearTimeout(late);
+      rej(rq.error);
+    };
     rq.onsuccess = () => {
+      clearTimeout(late);
       const db = rq.result,
         tx = db.transaction('kv', mode),
         r = fn(tx.objectStore('kv'));
@@ -76,7 +119,7 @@ function profDb(mode, fn) {
         db.close();
         res(r && r.result);
       };
-      tx.onerror = () => {
+      tx.onerror = tx.onabort = () => {
         db.close();
         rej(tx.error);
       };
@@ -85,23 +128,50 @@ function profDb(mode, fn) {
 }
 function durableSave() {
   const rec = {rev: PROF.rev, at: Date.now(), profile: S.profile, draft: S.draft || null};
-  return profDb('readwrite', st => st.put(JSON.parse(JSON.stringify(rec)), 'profile')).then(
+  // never over a newer copy (a sync that finished meanwhile)
+  const put = JSON.parse(JSON.stringify(rec));
+  return profDb('readwrite', st => {
+    const g = st.get('profile');
+    g.onsuccess = () => {
+      if (!g.result || (g.result.rev || 0) <= put.rev) st.put(put, 'profile');
+    };
+  }).then(
     () => true,
     () => false
   );
 }
 // Take a profile saved elsewhere (another window, the IndexedDB copy) as this window's own.
+// The decks already open here stay the same objects and take the new contents: a build or a window still working on one goes on
+// working on the real deck (its result was lost before, when the deck was swapped for a new object under it).
+function become(d, t) {
+  if (d === t) return d;
+  Object.keys(d).forEach(k => k in t || delete d[k]);
+  return Object.assign(d, t);
+}
+// The cards of the copy that was not taken stay in the deck's History.
+function keepOther(d, lost) {
+  if (!lost.cards || !lost.cards.length || cardsSig(lost) === cardsSig(d)) return;
+  const sig = cardsSig(lost);
+  if ((d.versions || []).some(v => cardsSig(v) === sig)) return;
+  (d.versions = d.versions || []).push({at: Date.now(), cards: lost.cards.map(e => ({n: e.n, q: e.q})), label: 'The copy from your other device or window'});
+  if (d.versions.length > 25) d.versions.shift();
+}
 function adoptProfile(p, draft) {
   migrateProfile(p);
+  const live = new Map(S.profile.decks.map(d => [d.id, d]));
+  p.decks = p.decks.map(t => (t && live.has(t.id) ? become(live.get(t.id), t) : t));
+  if (draft && S.draft && draft.id === S.draft.id && Array.isArray(draft.cards)) draft = become(S.draft, draft);
   S.profile = p;
   S.libV = (S.libV || 0) + 1;
   PROF.rev = p.saveRev || 0;
+  PROF.at = Date.now();
   PROF.dirty = false;
   if (draft !== undefined) S.draft = draft && Array.isArray(draft.cards) ? draft : null;
   versionCarry();
   UNDO.base = null;
   undoMark();
   versionMark();
+  stampDecks(false);
   recsFor.k = null;
   if (S.deckId && !S.profile.decks.some(x => x.id === S.deckId) && !(S.draft && S.draft.id === S.deckId)) {
     S.deckId = (S.profile.decks[0] || {}).id || null;
@@ -118,7 +188,11 @@ function mergeProfile(theirs) {
     if (!t || PROF.gone.has(t.id)) return;
     const m = mine.get(t.id);
     seen.add(t.id);
-    out.push(m && (m.updatedAt || 0) >= (t.updatedAt || 0) ? m : t);
+    if (!m) out.push(t);
+    else if ((m.updatedAt || 0) >= (t.updatedAt || 0)) {
+      if ((t.updatedAt || 0) > PROF.at) keepOther(m, t); // changed on both sides
+      out.push(m);
+    } else out.push(become(m, t)); // this window's cards stay in its History (versionCarry)
   });
   S.profile.decks.forEach((d, i) => {
     if (!seen.has(d.id)) out.splice(Math.min(i, out.length), 0, d);
@@ -126,7 +200,22 @@ function mergeProfile(theirs) {
   S.profile.decks = out;
   versionCarry();
   versionMark();
+  stampDecks(false);
 }
+// A newer save than this window's (made while it was in the background or kept in the browser's memory): take it before
+// anything is edited here, so an old copy of a deck is never what the next edit saves.
+function takeNewer() {
+  const r = (lsGet(PROF.revKey) || {}).rev || 0;
+  if (r <= PROF.rev) return;
+  const p = lsGet(PROF.key);
+  if (!p || !Array.isArray(p.decks) || (p.saveRev || 0) !== r) return;
+  if (PROF.dirty) {
+    mergeProfile(p);
+    persist();
+    render();
+  } else adoptProfile(p, lsGet(PROF.draftKey));
+}
+addEventListener('pageshow', ev => ev.persisted && takeNewer());
 // Other windows of this app: take their saves as they happen (when this one has nothing waiting to be saved).
 addEventListener('storage', ev => {
   if (ev.key !== PROF.revKey || !ev.newValue) return;
@@ -156,7 +245,14 @@ function undoMark() {
 function undoLast() {
   const u = UNDO.stack.pop();
   if (!u) return;
-  const o = JSON.parse(u.s);
+  const o = JSON.parse(u.s),
+    was = new Map(S.profile.decks.map(d => [d.id, d])),
+    plain = d => JSON.stringify(d, (k, v) => (k === 'updatedAt' ? undefined : v));
+  // the steps are kept without edit times: a deck without one lost to any other copy at the next sync
+  o.p.decks.forEach(d => {
+    const w = was.get(d.id);
+    d.updatedAt = w && plain(w) === plain(d) ? w.updatedAt : Date.now();
+  });
   S.profile = Object.assign(o.p, {updatedAt: Date.now()});
   S.draft = o.dr || null;
   if (S.deckId && !S.profile.decks.some(x => x.id === S.deckId) && !(S.draft && S.draft.id === S.deckId)) {
@@ -164,6 +260,7 @@ function undoLast() {
     if (!S.deckId) S.open = false;
   }
   S.libV = (S.libV || 0) + 1; // the Collection may be the older one now
+  stampDecks(false);
   UNDO.base = undoSnap();
   UNDO.seq++;
   UNDO.at = UNDO.seq;
@@ -193,8 +290,10 @@ function wantInstalled(d, prev) {
 }
 // A change that arrives from another window or device (adoptProfile, mergeProfile): the deck's cards from before it are kept
 // as a version too, unless that window or device already kept the same one.
+// (an unsaved deck keeps its history too, and takes it along when it is saved: 26 Dec)
+const versionDecks = () => (S.draft && Array.isArray(S.draft.cards) ? S.profile.decks.concat(S.draft) : S.profile.decks);
 function versionCarry() {
-  S.profile.decks.forEach(d => {
+  versionDecks().forEach(d => {
     const old = VLAST.get(d.id);
     if (old == null || old === cardsSig(d)) return;
     const V = d.versions || [],
@@ -206,7 +305,7 @@ function versionCarry() {
   VLAST.clear();
 }
 function versionMark() {
-  S.profile.decks.forEach(d => {
+  versionDecks().forEach(d => {
     const sig = cardsSig(d),
       old = VLAST.get(d.id);
     if (old == null) {
@@ -214,7 +313,7 @@ function versionMark() {
       return;
     }
     if (old === sig) return;
-    wantInstalled(d, JSON.parse(old));
+    if (d !== S.draft) wantInstalled(d, JSON.parse(old));
     const prev = JSON.parse(old);
     (d.versions = d.versions || []).push({at: Date.now(), cards: prev.map(([n, q]) => ({n, q})), label: UNDO.label || ''});
     if (d.versions.length > 25) d.versions.shift();
@@ -269,27 +368,52 @@ function openHistory() {
     '</div>');
   $('#modal').hidden = false;
 }
+// Edit times: the decks whose contents changed since the last look, whichever deck is open (a card added to another deck from
+// Card search left that deck's old time on it, and the edit could lose to another device's copy). What the app notes down by
+// itself does not count as an edit.
+const DSIG = new Map(),
+  OWN_NOTES = ['updatedAt', 'versions', 'base', 'planSeen', 'goal', 'buySnap', 'pinTried', 'tierDecks', 'recP', 'libIn', 'libOf', 'libSeen'];
+function stampDecks(edited) {
+  const now = Date.now();
+  versionDecks()
+    .concat(S.profile.drafts || [])
+    .forEach(d => {
+      if (!d || !d.id) return;
+      const c = Object.assign({}, d);
+      OWN_NOTES.forEach(k => delete c[k]);
+      const sig = JSON.stringify(c),
+        old = DSIG.get(d.id);
+      if (edited && old !== sig) d.updatedAt = now;
+      DSIG.set(d.id, sig);
+    });
+}
 function touch() {
   undoMark();
   versionMark();
+  stampDecks(true);
   S.profile.updatedAt = Date.now();
   S.profile.example = false;
-  const d = cur();
-  if (d) d.updatedAt = Date.now();
   PROF.dirty = true;
   clearTimeout(saveT);
   // a swap is saved at once (owner, 31 Oct: "every swap should trigger a save"); other edits a moment later, together
   if (S.saveNow) {
     S.saveNow = false;
     persist();
-  } else saveT = setTimeout(persist, 700);
+  } else saveT = setTimeout(persist, 250);
 }
-// Local storage is full: clear what can be worked out again (saved upgrade lists, the search index, the old app's copy).
-function freeRoom() {
+// Local storage is full: clear what can be worked out or downloaded again, a step at a time: saved upgrade lists; EDHREC play
+// data, set lists and printings (they filled the space and no deck could be saved: owner, 26 Dec); price history and the old
+// app's copy. The same first steps are in src/data/room.js.
+const ROOM = [
+  /^dc\.(rec\.|recIdx$|upx\.)/,
+  /^dc\.(edh\.|edht\.|edhtag\.|setcards\.|theme3\.|prt1$|preidx$)/,
+  /^dc\.(ph|profile|draft)$/
+];
+function freeRoom(step) {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      if (/^dc\.(rec\.|recIdx$|upx\.|ph$|profile$|draft$)/.test(k)) localStorage.removeItem(k);
+      if (ROOM[step].test(k)) localStorage.removeItem(k);
     }
   } catch (e) {}
 }
@@ -298,13 +422,14 @@ function lsPut(k, text) {
     localStorage.setItem(k, text);
     return true;
   } catch (e) {}
-  freeRoom();
-  try {
-    localStorage.setItem(k, text);
-    return true;
-  } catch (e) {
-    return false;
+  for (let i = 0; i < ROOM.length; i++) {
+    freeRoom(i);
+    try {
+      localStorage.setItem(k, text);
+      return true;
+    } catch (e) {}
   }
+  return false;
 }
 async function persist() {
   clearTimeout(saveT);
@@ -316,6 +441,7 @@ async function persist() {
     PROF.rev = Math.max(PROF.rev, there.rev || 0);
   }
   PROF.rev = nextRev();
+  PROF.at = Date.now();
   S.profile.saveRev = PROF.rev;
   PROF.dirty = false;
   const ok =
@@ -323,13 +449,35 @@ async function persist() {
     lsPut(PROF.draftKey, JSON.stringify(S.draft || null)) &&
     lsPut(PROF.revKey, JSON.stringify({rev: PROF.rev}));
   const kept = await durableSave();
-  if (!ok && !kept && Date.now() - PROF.warned > 15000) {
-    PROF.warned = Date.now();
-    PROF.dirty = true;
-    toast('Not saved: this browser is out of room or is blocking storage. Save a backup from Profile now.');
+  const failed = !ok && !kept;
+  if (failed) {
+    PROF.dirty = true; // still waiting: tried again
+    clearTimeout(saveT);
+    saveT = setTimeout(persist, 5000);
+    if (Date.now() - PROF.warned > 15000) {
+      PROF.warned = Date.now();
+      toast('Not saved: this browser is out of room or is blocking storage. Save a backup from Profile now.');
+    }
+  }
+  if (failed !== PROF.fail) {
+    PROF.fail = failed;
+    saveNoteShow();
   }
   if (S.autoBackup) writeLinked();
 }
+// What the deck's bar says about saving, true at that moment: on this device, and online (what the last sync did, src/app/online-profile.js).
+function saveNote() {
+  if (PROF.fail) return '<span class="chip warn">Not saved: this device is out of room. Trying again…</span>';
+  const st = lsGet('cc.sync.status') || {};
+  if (st.state === 'error') return '<span class="chip warn">Saved on this device, but the online save failed. It tries again when you reopen the app.</span>';
+  if (st.state === 'offline') return 'Saved on this device · online save waits for a connection';
+  return 'Saved · changes save as you go';
+}
+function saveNoteShow() {
+  const el = $('#save-note');
+  if (el) el.innerHTML = saveNote();
+}
+addEventListener('cc-sync', saveNoteShow);
 function idb(mode, fn) {
   return new Promise((res, rej) => {
     let rq;
@@ -1793,7 +1941,7 @@ function parkDraft() {
   if (!Array.isArray(dr.cards)) return;
   const L = draftsOf().filter(x => x && x.id !== dr.id);
   L.unshift(dr);
-  S.profile.drafts = L.slice(0, 12);
+  S.profile.drafts = L.slice(0, 40); // was 12: a night of new builds quietly dropped the oldest unsaved deck
   PROF.dirty = true;
 }
 // The unsaved deck with this id (the open one or a parked one) becomes the open draft.

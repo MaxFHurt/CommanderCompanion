@@ -1485,6 +1485,7 @@ async function pinPrints(d) {
     } catch (e2) {}
   }
   if (n) {
+    if (!S.profile.example) PROF.dirty = true; // without this the printings were only saved with the next edit
     persistSoon();
     render();
   }

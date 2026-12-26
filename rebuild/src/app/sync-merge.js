@@ -34,13 +34,23 @@ function idKey(list) {
 /** An item's own edit time, when it has one. */
 const stamp = o => (isObj(o) ? time(o.updatedAt) || time(o.savedAt) || time(o.lastPlayedAt) || time(o.at) : 0);
 
+// One deck changed on both sides: the newer edit is the deck, and the other side's cards stay in its History, so they can be restored.
+const cardList = d => JSON.stringify((d.cards || []).map(e => [e.n, e.q]));
+function withVersion(won, lost) {
+  if (!isObj(won) || !isObj(lost) || !Array.isArray(won.cards) || !Array.isArray(lost.cards) || !lost.cards.length) return won;
+  const sig = cardList(lost), versions = won.versions || [];
+  if (sig === cardList(won) || versions.some(v => cardList(v) === sig)) return won;
+  const row = { at: time(lost.updatedAt) || Date.now(), cards: lost.cards.map(e => ({ n: e.n, q: e.q })), label: 'The copy from your other device' };
+  return { ...won, versions: [...versions, row].slice(-25) };
+}
+
 export function mergeSaves(base, local, remote, { remoteNewer = true } = {}) {
   let replaced = 0;
   const pick = (l, r) => {   // both changed one piece that does not merge: the newer edit
     const tl = stamp(l), tr = stamp(r);
     const takeRemote = tl || tr ? tr > tl : remoteNewer;
     if (takeRemote && l !== undefined) replaced++;
-    return takeRemote ? r : l;
+    return withVersion(takeRemote ? r : l, takeRemote ? l : r);
   };
 
   function m(b, l, r, key, path) {

@@ -501,7 +501,7 @@ window.BUILD = 251; window.VERSION = '1.0.20';   // Version 0.9 from build 145 (
     fetch('version.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(v){ if (v && v.build > window.BUILD) cb(v.build); }).catch(function(){});
   }
   function tried(n){ return new RegExp('[?&]b=' + n + '(&|$)').test(location.search); }
-  function go(n){ location.replace(location.pathname + '?b=' + n); }
+  function go(n){ if (window.deckBusy && window.deckBusy()) return offer(n); location.replace(location.pathname + '?b=' + n); }
   // On opening the page or coming back to it: load the new build as soon as it is here.
   function check(){
     if (offered && !tried(offered)) return go(offered);
@@ -527,7 +527,7 @@ window.BUILD = 251; window.VERSION = '1.0.20';   // Version 0.9 from build 145 (
     if (document.getElementById('upd-ready')) return;
     var b = document.createElement('button');
     b.id = 'upd-ready'; b.className = 'btn pri'; b.textContent = 'New version ready · Tap to update';
-    b.addEventListener('click', function(){ go(offered); });
+    b.addEventListener('click', function(){ window.deckBusy = null; go(offered); });
     document.body.appendChild(b);
   }
   if (sw) {

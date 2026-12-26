@@ -21,13 +21,14 @@ export class OnlineError extends Error {
   constructor(message, status = 0, data = null) { super(message); this.status = status; this.data = data; }
 }
 
-async function call(method, path, body) {
+async function call(method, path, body, wait = 0) {
   let res;
   try {
     res = await fetch(onlineUrl() + path, {
       method, cache: 'no-store',
       headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined
+      body: body ? JSON.stringify(body) : undefined,
+      signal: wait ? AbortSignal.timeout(wait) : undefined
     });
   } catch {
     throw new OnlineError('No internet connection. Your game is safe on this device until it can save.', 0);
@@ -91,5 +92,5 @@ export const onlineSummary = code => call('GET', `/games/${code}/summary`);
 export function newCodeOk(code) { return /^[A-Z]{6}$/.test(code); }
 
 // Online profile: a profile backup kept under a private 12-letter key, to load on another device.
-export const fetchOnlineProfile = key => call('GET', `/profiles/${key}`);
-export const saveOnlineProfile = (key, baseRev, backup) => call('PUT', `/profiles/${key}`, { baseRev, backup });
+export const fetchOnlineProfile = key => call('GET', `/profiles/${key}`, null, 45000);   // a request the device froze in the background must not hold up every later save
+export const saveOnlineProfile = (key, baseRev, backup) => call('PUT', `/profiles/${key}`, { baseRev, backup }, 90000);

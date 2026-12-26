@@ -230,12 +230,12 @@ function viewDecks() {
     return (
       '<div class="row bar"><button class="btn" data-act="deck-back" title="Back to all your decks">← My Decks</button>' +
       (isDraft
-        ? '<span class="chip warn">Not saved yet</span><button class="btn pri" data-act="confirm-open" style="margin-left:auto">Confirm &amp; Save…</button>' +
+        ? '<span class="chip warn">Not saved yet</span>' + (PROF.fail ? '<span id="save-note">' + saveNote() + '</span>' : '') + '<button class="btn pri" data-act="confirm-open" style="margin-left:auto">Confirm &amp; Save…</button>' +
           undoBtn() +
           '<button class="btn danger" data-act="draft-discard">Discard</button>' +
           (typeof archOverHtml === 'function' ? archOverHtml(od) : '') +
           (typeof apexHtml === 'function' ? apexHtml(od) : '')
-        : '<span class="note" style="flex:1">Saved · changes save as you go</span>' +
+        : '<span class="note" id="save-note" style="flex:1">' + saveNote() + '</span>' +
           (rvUnfinished(od) ? '<span class="chip warn">Unfinished</span><button class="btn pri" data-act="confirm-open">Confirm…</button>' : '') +
           undoBtn() +
           '<button class="btn pri" data-act="test-deck" data-v="' +

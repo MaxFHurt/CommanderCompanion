@@ -4,6 +4,8 @@
 // The game side owns the player's name, avatar, games, achievements and history ('ccv07-profile').
 // Both pages are on one origin, so they share storage.
 
+import { putLocal } from './room.js';
+
 const DECK_BUILDER_URL = 'deck/';
 const RETURN_KEY = 'cc.return';            // sessionStorage: the screen to reopen when coming back
 const BUILDER_PROFILE_KEY = 'cc.deckProfile';  // the Deck Builder's saved profile (its decks live here)
@@ -36,23 +38,63 @@ function read(storage, key, fallback) {
   try { return JSON.parse(storage?.getItem?.(key) || 'null') ?? fallback; } catch { return fallback; }
 }
 
-/** The Deck Builder's whole saved profile, as stored; null when there is none. */
+// The Deck Builder's own device copy (IndexedDB, deck/ui/storage.js durableSave). It is the newer one when local storage had
+// no room for a save: hydrateBuilder reads it, and from then on it is used here instead of the older local copy.
+let held = null;
+function builderDb(mode, fn) {
+  return new Promise((resolve, reject) => {
+    if (!globalThis.indexedDB) return reject(new Error('IndexedDB unavailable'));
+    const open = indexedDB.open('cc-deck-builder', 1);
+    setTimeout(() => reject(new Error('IndexedDB did not answer')), 5000);   // Safari can leave it hanging after a pause
+    open.onupgradeneeded = () => open.result.createObjectStore('kv');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction('kv', mode), out = fn(tx.objectStore('kv'));
+      const end = done => () => { db.close(); done(); };
+      tx.oncomplete = end(() => resolve(out?.result));
+      tx.onerror = tx.onabort = end(() => reject(tx.error));
+    };
+  });
+}
+export async function hydrateBuilder() {
+  const rec = await builderDb('readonly', s => s.get('profile')).catch(() => null);
+  held = rec?.profile && Array.isArray(rec.profile.decks) && !rec.profile.example ? { ...rec.profile, saveRev: rec.rev || 0 } : null;
+}
+/** The profile just written here, into the device copy too (never over a newer one; an unsaved deck there stays). */
+async function keepBuilderCopy(profile) {
+  await builderDb('readwrite', s => {
+    const get = s.get('profile');
+    get.onsuccess = () => {
+      const old = get.result;
+      if ((old?.rev || 0) < profile.saveRev) s.put({ rev: profile.saveRev, at: Date.now(), profile, draft: old?.draft || null }, 'profile');
+    };
+  });
+}
+
+/** The Deck Builder's whole saved profile, the newest copy; null when there is none. */
 export function readBuilderProfile(storage = globalThis.localStorage) {
-  const profile = read(storage, BUILDER_PROFILE_KEY, null) || read(storage, LEGACY_PROFILE_KEY, null);
+  const local = read(storage, BUILDER_PROFILE_KEY, null) || read(storage, LEGACY_PROFILE_KEY, null);
+  const profile = held && storage === globalThis.localStorage && held.saveRev > (local?.saveRev || 0) ? held : local;
   return profile && Array.isArray(profile.decks) ? profile : null;
 }
 
 // Save the Deck Builder's profile as the newest copy, so the Deck Builder's own device copy (IndexedDB) does not win over it.
 function saveBuilder(profile, storage) {
-  const rev = Math.max(Date.now(), Number(read(storage, BUILDER_REV_KEY, {})?.rev || 0) + 1);
-  storage.setItem(BUILDER_PROFILE_KEY, JSON.stringify({ ...profile, saveRev: rev }));
-  storage.setItem(BUILDER_REV_KEY, JSON.stringify({ rev }));
+  const rev = Math.max(Date.now(), Number(read(storage, BUILDER_REV_KEY, {})?.rev || 0) + 1, (held?.saveRev || 0) + 1);
+  const next = { ...profile, saveRev: rev };
+  const ok = putLocal(BUILDER_PROFILE_KEY, JSON.stringify(next), storage) && putLocal(BUILDER_REV_KEY, JSON.stringify({ rev }), storage);
+  return { next, ok };
 }
 
-/** Put back the Deck Builder's saved profile from a profile backup. */
-export function writeBuilderProfile(profile, storage = globalThis.localStorage) {
-  if (!profile || !Array.isArray(profile.decks)) return false;
-  try { saveBuilder(profile, storage); return true; } catch { return false; }
+/** Put back the Deck Builder's saved profile from a profile backup or the online copy: in local storage and the device copy.
+ *  Returns the number of the save, or 0 when neither could be written. */
+export async function writeBuilderProfile(profile, storage = globalThis.localStorage) {
+  if (!profile || !Array.isArray(profile.decks)) return 0;
+  const { next, ok } = saveBuilder(profile, storage);
+  if (storage === globalThis.localStorage) held = next;   // read back from here at once, also when only the device copy has room
+  const kept = await keepBuilderCopy(next).then(() => true, () => false);
+  if (!ok && !kept) { held = null; return 0; }
+  return next.saveRev;
 }
 
 // A deck moved from the old editor keeps its old id on this side, so Table Defaults and deck stats still find it.
@@ -151,7 +193,7 @@ export function moveGameDecks(gameDecks, storage = globalThis.localStorage, { ag
   }
   profile.updatedAt = Date.now();
   try {
-    saveBuilder(profile, storage);
+    if (!saveBuilder(profile, storage).ok) return 0;
     storage.setItem(MOVED_KEY, JSON.stringify([...moved]));
   } catch {
     return 0;   // storage full or blocked: try again next start

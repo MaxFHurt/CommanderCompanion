@@ -704,6 +704,8 @@ function themeDefaults(d) {
 }
 // Generations running (startPlan, edhAimsFor): while one runs, the deck open behind it does not take the EDHREC slot either
 let GEN_BUSY = 0;
+// a new version never reloads the page over a build that is running or a window being filled in (index.html go)
+window.deckBusy = () => GEN_BUSY > 0 || !!thinkThen.busy || PROF.fail || !$('#modal').hidden;
 async function genHold(f) {
   GEN_BUSY++;
   try {
@@ -724,7 +726,11 @@ function ensureEdh() {
   const themes = () => {
     if (EDH.key !== c.n || EDH.state !== 'ok') return;
     const ch = themeDefaults(d);
-    if (ch) touch();
+    if (ch) {
+      stampDecks(false);
+      PROF.dirty = true; // the app's own change: saved, but not an edit that would win over another device's
+      persistSoon();
+    }
     loadThemes(c.n, d.aims).then(g => {
       if (g || ch) render();
     });

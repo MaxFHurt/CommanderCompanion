@@ -35,7 +35,7 @@ PY="align_check game_ui flows_ui bot_ui mats_ui net_ui online_ui accounts_ui off
 echo "Changed: $(echo $FILES | wc -w) files since $BASE"
 echo "Deck Builder: ${DK:-none}${DK:+ (check.sh $DK live)}"
 echo "Node suites:  ${NODE:-none}${SOAK:+ + soak 40 x3}"
-echo "Browser:      $([ -n "$GP" ] && echo $PY || echo none)"
+echo "Browser:      $([ -n "$GP" ] && echo $PY saves_ui || echo none)"
 echo "Devices:      $([ -n "$GP$DK" ] && echo "devices_ui (8 phone/iPad profiles, ~12 min)" || echo none)"
 [ "$MODE" = run ] || exit 0
 
@@ -76,6 +76,7 @@ if [ -n "$GP" ]; then
     if [ "$RC" = 124 ]; then R="$t TIMED OUT after $L s"; else R=$(tail -1 "$OUT/py_$t" | cut -c1-140); fi
     printf '%-15s %s\n' "$t" "$R"
   done > "$OUT/py"
+  printf '%-15s %s\n' saves_ui "$(timeout 300 node tests/saves_ui.mjs 2>&1 | tail -1 | cut -c1-140)" >> "$OUT/py"   # deck edits are never lost (26 Dec)
 fi
 # device layouts (Phase 15): every screen on iPhone 15 Pro / SE / SE 3rd gen / iPad, both ways; game or Deck Builder screen changes
 if [ -n "$GP$DK" ]; then

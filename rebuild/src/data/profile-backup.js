@@ -1,8 +1,10 @@
 import { loadProfile } from './profile.js';
 import { mergeDraws } from './rewards.js';
 import { listDecks } from './deck-store.js';
-import { readBuilderProfile, writeBuilderProfile, moveGameDecks } from './deck-builder.js';
+import { hydrateBuilder, readBuilderProfile, writeBuilderProfile, moveGameDecks } from './deck-builder.js';
 import { durableSet } from './userdata-db.js';
+import { putLocal } from './room.js';
+import { mergeSaves } from '../app/sync-merge.js';
 import { listPlaymats } from './playmats.js';
 import { listOnlineGames, mergeOnlineGames } from '../app/online-games.js';
 const PROFILE_KEY = 'ccv07-profile';
@@ -73,8 +75,10 @@ export async function restoreProfileBackupFile(file) {
   }
   return restoreProfileBackup(raw);
 }
-/** Replace this device's profile, decks and playmats with a backup (from a file or online). */
-export async function restoreProfileBackup(raw) {
+/** Replace this device's profile, decks and playmats with a backup (from a file or online). `since` (a sync): the Deck Builder
+ *  profile this device held when the backup was worked out; decks changed after that are kept on top of it.
+ *  Returns builderRev, the number the Deck Builder's decks were saved under, and `late`: such changes were kept. */
+export async function restoreProfileBackup(raw, { since } = {}) {
   const backup = validateBackup(raw);
   const profile = structuredClone(backup.profile);
   // Rewards already drawn on this device stay when another device's profile replaces it (union, nothing taken away).
@@ -86,7 +90,7 @@ export async function restoreProfileBackup(raw) {
   const builder = backup.deckBuilder ? structuredClone(backup.deckBuilder) : null;
   let localOk = true;
   try {
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    localOk = putLocal(PROFILE_KEY, JSON.stringify(profile));
     if (!builder) localStorage.setItem(DECKS_KEY, JSON.stringify(decks));
   }
   catch {
@@ -105,7 +109,18 @@ export async function restoreProfileBackup(raw) {
   if (!localOk && !durableOk)
     throw new Error('The profile could not be restored because this browser is not allowing local storage.');
   mergeOnlineGames(backup.onlineGames);
-  if (builder) writeBuilderProfile(builder);
+  let builderRev = 0, late = false;
+  if (builder) {
+    let put = builder;
+    if (since !== undefined) {
+      await hydrateBuilder();
+      const now = readBuilderProfile();   // read and written in one go: no edit fits in between
+      late = !!now && (now.saveRev || 0) !== (since?.saveRev || 0);
+      if (late) put = mergeSaves({ deckBuilder: since || undefined }, { deckBuilder: now }, { deckBuilder: builder }, { remoteNewer: false }).merged.deckBuilder;
+    }
+    builderRev = await writeBuilderProfile(put);
+    if (!builderRev) throw new Error('The decks could not be saved because this browser is out of room.');
+  }
   else moveGameDecks(decks, localStorage, { again: true });
-  return { profile, decks, exportedAt: backup.exportedAt || null };
+  return { profile, decks, exportedAt: backup.exportedAt || null, builderRev, late };
 }
