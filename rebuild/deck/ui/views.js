@@ -1290,6 +1290,8 @@ function libBox(c) {
         '">Add another</button>'
       : '<button class="btn sm" data-act="lib-add-card" data-n="' + esc(c.n) + '">Add to collection</button>') +
     '</div>' +
+    (typeof colDeckLinks === 'function' ? colDeckLinks(c) : '') + // the decks it is in (ui/collection.js)
+    ((q || colDecksOf(c.n).length) && !(cur() && entryOf(cur(), c.n)) ? '<div class="row">' + ownTog(c.n) + '</div>' : '') +
     (typeof colLibBoxPrints === 'function' ? colLibBoxPrints(c) : '') + // printings you own (ui/collection.js)
     '</div>'
   );

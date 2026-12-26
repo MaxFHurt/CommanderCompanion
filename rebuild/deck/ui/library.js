@@ -17,6 +17,7 @@ function libAdd(name, q) {
   if (!n || isBasic(n)) return 0;
   const L = lib(),
     k = Object.keys(L).find(x => norm(x) === norm(n)) || n;
+  if (q > 0 && S.profile.notOwned) delete S.profile.notOwned[keyOf(n)]; // "I don't own this card" (ui/collection.js)
   L[k] = Math.max(0, (L[k] || 0) + q);
   if (!L[k]) {
     delete L[k];
@@ -780,7 +781,8 @@ const RECS_SKIP = new Set([
   'refPin',
   'tierAlts',
   'tierDecks',
-  'healthFin'
+  'healthFin',
+  'libSeen'
 ]);
 function recsKey(d) {
   return JSON.stringify([

@@ -1016,6 +1016,30 @@ const cz = await page.evaluate(async () => { const out = {}, w = S.profile.decks
   return out; });
 T('UI-CS-SET-01', 'Card search Set filter: a set from the drop-down shows only cards printed in it (reprints included); the × chip takes it off', cz.sel === 'SELECT' && cz.inSet && cz.fewer && cz.chip && cz.off, JSON.stringify(cz));
 } catch (e) { QUIET = false; T('UI-CS-SET-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-CS-OWN-01')) { try { if (SHARD) await RESET();
+// Owner, 26 Dec ("If I search for a card that I own it should show what decks it's featured in. And library should auto update to
+// include the cards already in a deck"): search results and the card window name the decks; saving or closing a finished deck asks to add its cards
+const co = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms)), keep = JSON.stringify(S.profile);
+  const w = S.profile.decks.find(x => /Wakanda/i.test(x.name)), card = w.cards.find(e => !isBasic(e.n) && find(e.n)).n; S.profile.library = {}; S.libV = (S.libV || 0) + 1;
+  const spare = LIB.find(c => !isBasic(c.n) && !S.profile.decks.some(d => entryOf(d, c.n) || d.commander === c.n)).n;
+  S.view = 'search'; S.open = false; S.search = {q: card}; render();
+  const tile = n => [...document.querySelectorAll('#s-res .card[data-n]')].find(e => e.dataset.n === n), line = n => ((tile(n) || document).querySelector('.indk') || {}).textContent || '';
+  out.notOwned = line(card); libAdd(card, 1); libAdd(spare, 1); render(); out.owned = line(card);
+  S.search = {q: spare}; render(); out.noDeck = line(spare);
+  openCard(card); await wait(50); const lk = document.querySelector('#libbox #indecks [data-act="open-deck"][data-v="' + w.id + '"]'); out.link = !!lk; lk.click(); await wait(50); out.opened = cur() === w && $('#modal').hidden;
+  const box = () => { const c = document.querySelector('#confirm'); return c && !c.hidden ? c.textContent : ''; }, ans = async y => { document.querySelector('#confirm [data-act="' + (y ? 'conf-yes' : 'conf-no') + '"]').click(); await wait(60); };
+  const close = async () => { handleAct('deck-back'); await wait(60); }, open = async () => { handleAct('open-deck', w.id); await wait(60); };
+  S.profile.library = {}; S.libV++; delete w.libSeen; w.want = [{n: card, q: 1}]; out.quiet = (await close(), box()); S.noAsk = false; await open(); await close(); out.ask1 = box(); await ans(false); out.no = libCount() === 0;
+  await open(); await close(); out.again = box(); await open(); const e0 = w.cards.find(e => e.n !== card && !isBasic(e.n)); w.cards.splice(w.cards.indexOf(e0), 1); touch(); await close(); out.short = box();
+  await open(); w.cards.push({n: spare, q: 1}); touch(); await close(); out.ask2 = box(); await ans(true); out.added = colOwn(spare) === 1 && libCount() === 1;
+  const dr = newDeck({name: 'Draft copy', format: 'commander', commander: w.commander, cards: JSON.parse(JSON.stringify(w.cards))}); render(); await wait(60); out.draft = box(); handleAct('nav', 'decks'); await wait(60); out.draftClose = box();
+  handleAct('draft-save'); await wait(60); out.save = box(); await ans(true); out.saved = libCount() > 50 && colOwn(card) === 1 && colOwn(w.commander) === 1;
+  S.deckId = dr.id; S.open = true; S.view = 'decks'; S.tab = 'list'; render(); openCard(card); await wait(50); const tg = () => document.querySelector('#modal [data-act="own-not"]'); out.t0 = tg().getAttribute('aria-checked');
+  tg().click(); await wait(50); out.t1 = tg().getAttribute('aria-checked') + colOwn(card) + !!document.querySelector('#modal [data-act="no-have"]') + document.querySelectorAll('#modal [data-act="own-not"]').length; delete dr.libSeen; $('#modal').hidden = true; await close(); out.marked = box();
+  handleAct('own-not', '', card); out.t2 = colOwn(card); undoLast(); out.undo = colOwn(card); S.noAsk = true;
+  S.profile = JSON.parse(keep); S.libV++; S.search = {q: ''}; S.view = 'home'; S.open = false; touch(); render(); return out; });
+T('UI-CS-OWN-01', 'Card search names the decks a card is in and copies owned; the card window links to them; saving or closing a finished deck asks before its cards join the Collection (once per card, never for unsaved or short decks); I don’t own this card is a toggle', /^In .*Wakanda/i.test(co.notOwned) && /^Own 1 · In .*Wakanda/i.test(co.owned) && /In no deck/.test(co.noDeck) && co.link && co.opened && !co.quiet && /Add this deck/.test(co.ask1) && co.no && !co.again && !co.short && /Update your/.test(co.ask2) && /Add 1 card/.test(co.ask2) && co.added && !co.draft && !co.draftClose && /Add this deck/.test(co.save) && co.saved && co.t0 === 'false' && co.t1 === 'true0true1' && !co.marked && co.t2 === 1 && co.undo === 0, JSON.stringify(co));
+} catch (e) { QUIET = false; T('UI-CS-OWN-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-CS-01')) { try { if (SHARD) await RESET();
 // Card search tab (owner, 12 Dec 2026): an open deck has its own Card search tab; it starts on cards that fit the deck; the
 // type, job, keyword, color, mana value, rarity and hide-in-deck filters narrow it correctly; Add puts a card in the deck.
@@ -1468,7 +1492,7 @@ const b141n = await page.evaluate(async () => { const d = S.profile.decks.find(x
   const sc = B.map(b => { const t = (b.closest('.opt').querySelector('.chip') || {}).textContent || ''; const m = /([+−-])\s?([\d.]+)/.exec(t); return m ? (m[1] === '+' ? 1 : -1) * +m[2] : 0; }); out.sorted = sc.every((v, i) => !i || v <= sc[i - 1] + 1e-9);
   const add = B[0].dataset.n; B[0].click(); await new Promise(r => setTimeout(r, 100)); out.asked = !!document.querySelector('#confirm:not([hidden]) [data-act="conf-yes"]'); document.querySelector('#confirm [data-act="conf-yes"]').click(); await new Promise(r => setTimeout(r, 200));
   out.swapped = hasCard(d, add) && !hasCard(d, e.n); out.ruledOut = (d.dismissed || []).includes(e.n); d.cards = JSON.parse(keep); d.dismissed = JSON.parse(dis); S.autoYes = aY; $('#modal').hidden = true; recsFor.k = null; render(); return out; });
-T('UI-B141-04', 'I don’t have this card: thinks, then lists cards that do the same job at the deck’s price level (closest variations first since 10 Nov: UI-NH-01); Swap in asks first, swaps, and the missing card is not suggested again', b141n.btn && b141n.think && b141n.n >= 3 && b141n.sameJob && b141n.inCap && b141n.asked && b141n.swapped && b141n.ruledOut, JSON.stringify(b141n));
+T('UI-B141-04', 'I don’t own this card, Find a replacement: thinks, then lists cards that do the same job at the deck’s price level (closest variations first since 10 Nov: UI-NH-01); Swap in asks first, swaps, and the missing card is not suggested again', b141n.btn && b141n.think && b141n.n >= 3 && b141n.sameJob && b141n.inCap && b141n.asked && b141n.swapped && b141n.ruledOut, JSON.stringify(b141n));
 } catch (e) { QUIET = false; T('UI-B141-04', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-NH-01')) { try { if (SHARD) await RESET();
 // Owner, 10 Nov: "I don't have this card" showed the same cards for every card; it lists the card's own variations (same

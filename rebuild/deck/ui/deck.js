@@ -1064,7 +1064,7 @@ function searchResults() {
       '</p><div class="cards">' +
       rows
         .slice(0, 120)
-        .map(x => cardHtml(x.c, true, x, upBadge(x.c)))
+        .map(x => cardHtml(x.c, true, x, upBadge(x.c) + colFindLine(x.c.n)))
         .join('') +
       '</div>'
     );
@@ -1087,7 +1087,7 @@ function searchResults() {
         ? ' · cards marked “Upgrade” are suggested for one of your decks'
         : '') +
     '</p><div class="cards">' +
-    r.cards.map(c => cardHtml(c, true, null, upBadge(c) + (r.alt && r.alt.get(c._k) ? '<span class="chip gold altnm" title="Found by this printed name">' + esc(r.alt.get(c._k)) + '</span>' : ''))).join('') +
+    r.cards.map(c => cardHtml(c, true, null, upBadge(c) + (r.alt && r.alt.get(c._k) ? '<span class="chip gold altnm" title="Found by this printed name">' + esc(r.alt.get(c._k)) + '</span>' : '') + colFindLine(c.n))).join('') +
     '</div>' +
     (r.more ? '<div class="row" style="justify-content:center"><button class="btn" data-act="cs-more" data-v="s-">Show ' + Math.min(CS_STEP, r.total - r.cards.length) + ' more</button></div>' : '')
   );

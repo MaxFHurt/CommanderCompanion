@@ -242,7 +242,7 @@ function csResultsHtml(f, d) {
     '</p><div class="cards' + (d ? ' csres' : '') + '">';
   h += r.cards
     .map(c => {
-      const ex = upBadge(c) + (altM && altM.get(c._k) ? '<span class="chip gold altnm" title="Found by this printed name">' + esc(altM.get(c._k)) + '</span>' : '');
+      const ex = upBadge(c) + (altM && altM.get(c._k) ? '<span class="chip gold altnm" title="Found by this printed name">' + esc(altM.get(c._k)) + '</span>' : '') + colFindLine(c.n, d && d.id);
       if (!d) return cardHtml(c, true, null, ex);
       const en = entryOf(d, c.n),
         isCmd = [d.commander, d.partner].some(x => x && norm(x) === c._n),

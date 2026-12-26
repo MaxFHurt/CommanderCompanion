@@ -102,13 +102,8 @@ function reviewPanel(d, A) {
             : '<button class="btn sm" data-act="no-have" data-n="' +
               esc(e.n) +
               '" title="Cards that do the same job, measured in your deck">Replace</button>' +
-              (owned
-                ? ''
-                : '<button class="btn sm" data-act="rv-nohave" data-n="' +
-                  esc(e.n) +
-                  '">I don’t own this</button><button class="btn sm" data-act="rv-own" data-n="' +
-                  esc(e.n) +
-                  '">I own this</button>') +
+              ownTog(e.n) +
+              (owned ? '' : '<button class="btn sm" data-act="rv-nohave" data-n="' + esc(e.n) + '" title="Buy it, replace it or take it out">Buy or replace</button>') +
               '<button class="btn sm danger" data-act="rv-out" data-n="' +
               esc(e.n) +
               '" title="Take it out; it won’t be suggested again for this deck">Remove</button>') +
@@ -295,9 +290,6 @@ function reviewAct(act, v, n, d) {
     case 'rv-out':
       if (!reviewOut(d, n)) return true;
       return done('Removed ' + n + '. Refill to 100 replaces what it did.');
-    case 'rv-own':
-      libAdd(n, 1);
-      return done(n + ' marked as owned (added to your collection).');
     case 'rv-nohave':
       openRvNoHave(d, n);
       return true;
