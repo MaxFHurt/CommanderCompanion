@@ -152,7 +152,7 @@ function deckMoreHtml(id) {
   );
 }
 function openDeckMore(id) {
-  $('#modal').innerHTML = deckMoreHtml(id);
+  setModal(deckMoreHtml(id));
   $('#modal').hidden = false;
 }
 // How the Deck Builder works (the three steps from the retired Deck Builder home page, V4 Phase 11): folded under My Decks.
@@ -496,7 +496,7 @@ function openMech(a) {
   const ctx = ctxOf(d),
     i = d.aims.indexOf(a),
     lock = d.aimLocked;
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Mechanic"><div class="ph"><h2>' +
     esc(a === 'tribal' ? (ctx.tribe || 'Creature type') + ' tribal' : aimLabel(a, ctx.tribe)) +
     '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
@@ -515,7 +515,7 @@ function openMech(a) {
     (i < 0 && !lock && d.aims.length < 5
       ? '<button class="btn pri" data-act="mech-add" data-v="' + esc(a) + '">Add to my build</button>'
       : '') +
-    '<button class="btn" data-act="mech-list">All mechanics</button><button class="btn" data-act="close">Close</button></div></div>';
+    '<button class="btn" data-act="mech-list">All mechanics</button><button class="btn" data-act="close">Close</button></div></div>');
   $('#modal').hidden = false;
 }
 function openMechList() {
@@ -544,7 +544,7 @@ function openMechList() {
       '</div>'
     );
   };
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Mechanics"><div class="ph"><h2>Mechanics</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><p class="note" style="margin:0">Tap any mechanic to read what it means. Your build can rank up to five.</p><div class="mscroll">' +
     (own.length
       ? '<span class="lab">' +
@@ -560,7 +560,7 @@ function openMechList() {
     themeKeys()
       .map(k => row(k, THEMES[k].label, ''))
       .join('') +
-    '</div></div>';
+    '</div></div>');
   $('#modal').hidden = false;
 }
 // Player, folder and tags fold into one line so the Build panel fits the screen; open, they are exactly as before.
@@ -1407,7 +1407,7 @@ function openCompare(otherId) {
       '</div>'
     );
   };
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Compare decks"><div class="ph"><h2>Compare decks</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
     '<div class="row"><label class="lab" for="cmp-with" style="margin:0">Compare ' +
     esc(d.name) +
@@ -1423,7 +1423,7 @@ function openCompare(otherId) {
     ' in both decks.</p><div class="row" style="align-items:flex-start;gap:12px">' +
     col(d, onlyA) +
     col(o, onlyB) +
-    '</div></div>';
+    '</div></div>');
   $('#modal').hidden = false;
 }
 // How many cards in the deck have an upgrade (each card once, however many options it has), plus cards to fix or drop.
@@ -1867,14 +1867,14 @@ function openRegen() {
   if (!d) return;
   S.modalCard = null;
   const n = Object.keys(d.recP || {}).length;
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Regenerate upgrades"><div class="ph"><h2>Get new upgrade picks?</h2><small>' +
     esc(d.name) +
     '</small><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
     '<p class="note" style="margin:0"><b>The upgrade list is worked out again</b> from the settings on the left. This fetches the latest data and builds the list again from scratch' +
     (n ? ', and releases the ' + n + ' alternative' + (n === 1 ? '' : 's') + ' you chose' : '') +
     '. Cards in your deck, your collection, cards you ruled out and your swap history stay as they are. You can undo it.</p>' +
-    '<div class="row"><button class="btn pri" data-act="regen-go">Yes, get new picks</button><button class="btn" data-act="close">Cancel</button></div></div>';
+    '<div class="row"><button class="btn pri" data-act="regen-go">Yes, get new picks</button><button class="btn" data-act="close">Cancel</button></div></div>');
   $('#modal').hidden = false;
 }
 async function doRegen() {
@@ -1884,10 +1884,10 @@ async function doRegen() {
   if (!d) return;
   const before = picksOf(d),
     c = d.format === 'commander' ? find(d.commander) : null;
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Regenerate picks"><div class="ph"><h2>Regenerating…</h2><small>' +
     esc(d.name) +
-    '</small></div><p class="note" style="margin:0">Fetching the latest data and weighing every option again.</p></div>';
+    '</small></div><p class="note" style="margin:0">Fetching the latest data and weighing every option again.</p></div>');
   d.recPrev = d.recP || {};
   d.recP = {};
   d.regenAt = new Date().toISOString().slice(0, 10);
@@ -1941,7 +1941,7 @@ async function doRegen() {
     '</span><span class="pr">for ' +
     esc(x.cut) +
     '</span></button>';
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Regenerate picks"><div class="ph"><h2>Picks regenerated</h2><small>' +
     esc(d.name) +
     '</small><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
@@ -1962,7 +1962,7 @@ async function doRegen() {
       ? '<div class="grp"><span class="lab">No longer suggested</span>' + gone.map(x => line(x, '−')).join('') + '</div>'
       : '') +
     '</div>' +
-    '<div class="row"><button class="btn pri" data-act="close">Keep the new picks</button><button class="btn" data-act="regen-undo">Undo</button></div></div>';
+    '<div class="row"><button class="btn pri" data-act="close">Keep the new picks</button><button class="btn" data-act="regen-undo">Undo</button></div></div>');
   $('#modal').hidden = false;
 }
 
@@ -2066,11 +2066,11 @@ function openDeckRegen() {
   const d = cur();
   if (!d) return;
   S.modalCard = null;
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Regenerate whole deck"><div class="ph"><h2>Rebuild the whole deck?</h2><small>' +
     esc(d.name) +
     '</small><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
     '<p class="note" style="margin:0"><b>Every card is chosen again</b> from the settings on the left (commander, mechanics, filters, colours). The new deck opens as a new, unsaved deck; <b>this deck stays exactly as it is</b> and you can come back to it. Cards you locked are kept.</p>' +
-    '<div class="row"><button class="btn pri" data-act="deck-regen-go">Yes, rebuild the whole deck</button><button class="btn" data-act="close">Cancel</button></div></div>';
+    '<div class="row"><button class="btn pri" data-act="deck-regen-go">Yes, rebuild the whole deck</button><button class="btn" data-act="close">Cancel</button></div></div>');
   $('#modal').hidden = false;
 }

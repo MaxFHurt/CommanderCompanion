@@ -77,7 +77,7 @@ function openImprove() {
         .join('') +
       '</ul>'
     : '<p class="note">No clear weak spots: jobs, lands, curve, staples and ways to win all look right. You can still look for stronger, cheaper or more on-theme cards.</p>';
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Improve this deck"><div class="ph"><h2>Improve · ' + esc(d.name) + '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
     '<p class="note" style="margin:0 0 8px">Nothing changes until you tap Apply. The deck as it is now is kept in History.</p>' +
     '<span class="lab">What could be better</span>' + weak +
@@ -92,7 +92,7 @@ function openImprove() {
         '<button class="btn sm" data-act="im-reset">Clear</button></p>'
       : '') +
     '<div class="imfoot"><button class="btn pri" data-act="im-go">' + (I.busy ? 'Working…' : 'Propose changes') + '</button></div>' +
-    '<div id="im-out">' + (I.P ? imProposalHtml(d, I) : '') + '</div></div>';
+    '<div id="im-out">' + (I.P ? imProposalHtml(d, I) : '') + '</div></div>');
   $('#modal').hidden = false;
 }
 function imDelta(a, b, unit, lowGood) {

@@ -275,7 +275,7 @@ function csRefresh(p, keepLim) {
   if (!keepLim) f.lim = CS_STEP;
   const el = $('#' + p + 'res');
   if (!el) return;
-  el.innerHTML = p === 's-' ? searchResults() : csResultsHtml(f, csDeckOf(p));
+  patchHtml(el, p === 's-' ? searchResults() : csResultsHtml(f, csDeckOf(p)));
 }
 // Redraws the filter panel in place (chip and Clear changes), keeping focus out of the text boxes.
 function csRedrawFilters(p) {
@@ -286,7 +286,7 @@ function csRedrawFilters(p) {
     panel = bar && bar.nextElementSibling;
   if (!bar || !panel || !panel.classList.contains('csf')) return;
   const t = document.createElement('div');
-  t.innerHTML = csFiltersHtml(f, p, csDeckOf(p));
+  patchHtml(t, csFiltersHtml(f, p, csDeckOf(p)));
   bar.replaceWith(t.children[0]);
   panel.replaceWith(t.children[0]);
 }

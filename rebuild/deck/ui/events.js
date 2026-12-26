@@ -40,7 +40,7 @@ function manaCheck(d, act, v, n) {
   S.pend = {act, v, n};
   S.modalCard = null;
   const names = fresh.map(k => COLOR_NAME[k]).join(' and ');
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Mana adjustment"><div class="ph"><h2>New mana needed</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
     '<p style="margin:0"><b>' +
     esc(c.n) +
@@ -65,7 +65,7 @@ function manaCheck(d, act, v, n) {
       : '<p class="note" style="margin:0">This deck has no basic lands to rebalance, so you would need to add ' +
         names +
         ' sources yourself.</p><div class="row"><button class="btn pri" data-act="mana-skip">Add the card anyway</button><button class="btn" data-act="close">Cancel</button></div>') +
-    '</div>';
+    '</div>');
   $('#modal').hidden = false;
   return true;
 }
@@ -442,8 +442,9 @@ document.addEventListener('click', ev => {
 // title row) is moved into one scrolling body when it is shown; a pop-up that already has its own scrolling list keeps it.
 function frameModal() {
   const m = $('#modal');
-  if (!m || m.hidden) return;
-  const p = m.querySelector(':scope > .panel');
+  if (m && !m.hidden) framePanel(m.querySelector(':scope > .panel'));
+}
+function framePanel(p) {
   if (!p || p.classList.contains('full')) return;
   // a part added after the window opened (its swaps measured later, its printings, "Or take out instead") goes into the
   // scrolling body too: left beside it, it took a fixed share of the window and squeezed the card's details to nothing on a
@@ -573,14 +574,14 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'plan-regen': {
       if (!d || !d.plan) return;
       const room = Math.max(0, planNeed(d) - d.cards.reduce((a, e) => a + e.q, 0));
-      $('#modal').innerHTML =
+      setModal(
         '<div class="panel" role="dialog" aria-label="Regenerate around my cards"><div class="ph"><h2>Regenerate around my cards?</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
         '<p class="note" style="margin:0">Every card in your deck stays, as the starting point. The ' +
         room +
         ' open slot' +
         (room === 1 ? '' : 's') +
         ' are filled with the cheapest card that suits each one, designed around your cards. From then on every suggestion in Upgrades is an upgrade from where your deck is (Budget, then Mid, then Apex), and each one must raise the deck score. You can undo this.</p>' +
-        '<div class="row"><button class="btn pri" data-act="plan-regen-go">Regenerate</button><button class="btn" data-act="close">Cancel</button></div></div>';
+        '<div class="row"><button class="btn pri" data-act="plan-regen-go">Regenerate</button><button class="btn" data-act="close">Cancel</button></div></div>');
       $('#modal').hidden = false;
       return;
     }
@@ -1940,18 +1941,10 @@ function handleAct(act, v, n, pArg, cutArg) {
       S.gen.tk = S.gen.tk === v ? '' : v;
       S.gen.tmore = false;
       openGenerate();
-      {
-        const el = $('#themebuild');
-        if (el) el.scrollIntoView({block: 'nearest'});
-      }
       return;
     case 'gen-tmore':
       S.gen.tmore = !S.gen.tmore;
       openGenerate();
-      {
-        const el = $('#themebuild');
-        if (el) el.scrollIntoView({block: 'nearest'});
-      }
       return;
     case 'gen-tcol': {
       const a = (S.gen.tcol = S.gen.tcol || []),
@@ -1959,10 +1952,6 @@ function handleAct(act, v, n, pArg, cutArg) {
       if (i >= 0) a.splice(i, 1);
       else a.push(v);
       openGenerate();
-      {
-        const el = $('#themebuild');
-        if (el) el.scrollIntoView({block: 'nearest'});
-      }
       return;
     }
     case 'gen-tbuild': {
@@ -2442,7 +2431,7 @@ function handleAct(act, v, n, pArg, cutArg) {
         a = L && ((L.alts || {})[t] || []).find(x => x.n === n);
       if (!a) return;
       const cmdN = (find(d.commander) || {n: ''}).n.split(',')[0];
-      $('#modal').innerHTML =
+      setModal(
         '<div class="panel" role="dialog" aria-label="Unpopular pick"><div class="ph"><h2>Unpopular pick: ' +
         esc(a.n) +
         '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
@@ -2465,7 +2454,7 @@ function handleAct(act, v, n, pArg, cutArg) {
         ', so it leads. The deck score is the app’s own measure (synergy, balance, card quality, ways to win and practice games); it can spot a strong card players overlook, and it can also overrate one. Try it if its reasons fit how you play.</p>' +
         '<div class="row"><button class="btn" data-act="card" data-n="' +
         esc(a.n) +
-        '">View card</button><button class="btn pri" data-act="close">Close</button></div></div>';
+        '">View card</button><button class="btn pri" data-act="close">Close</button></div></div>');
       $('#modal').hidden = false;
       return;
     }
@@ -2801,8 +2790,6 @@ document.addEventListener('change', ev => {
   } else if (t.id === 'gen-ttribe') {
     S.gen.ttribe = t.value || '';
     openGenerate();
-    const el = $('#themebuild');
-    if (el) el.scrollIntoView({block: 'nearest'});
   } else if (t.id === 'imp-player') {
     S.impPlayer = t.value || '';
   } else if (t.id === 'deck-filter-player') {

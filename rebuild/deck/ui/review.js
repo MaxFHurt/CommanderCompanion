@@ -153,7 +153,7 @@ function reviewPanel(d, A) {
 }
 // "I don't own this": the four ways on (directive section 20).
 function openRvNoHave(d, n) {
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="You don’t own ' +
     esc(n) +
     '"><div class="ph"><h2>You don’t own ' +
@@ -171,12 +171,12 @@ function openRvNoHave(d, n) {
     '">Replace it with a card you own (listed first)</button>' +
     '<button class="btn" data-act="rv-nh" data-v="later" data-n="' +
     esc(n) +
-    '">Remove it and refill later</button></div></div>';
+    '">Remove it and refill later</button></div></div>');
   $('#modal').hidden = false;
 }
 // After a refill that came up short: the conflict and the player's choices (never decided for them).
 function openRvShort(d, P) {
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Refill"><div class="ph"><h2>Refill to ' +
     (analyze(d).T.size || 100) +
     '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
@@ -191,7 +191,7 @@ function openRvShort(d, P) {
           '</div>'
       )
       .join('') +
-    '</div>';
+    '</div>');
   $('#modal').hidden = false;
 }
 function rvRefill(d, o) {
@@ -215,7 +215,7 @@ function openConfirm(d) {
   const rules = X.rules.length
     ? li(X.rules.map(r => (r.level === 4 ? 'Required: ' : 'Preferred: ') + r.label + ' (' + r.types.join(', ') + ') ' + r.pass + ' of ' + r.of + ' cards' + (r.off.length && r.level === 4 ? ' · breaks it: ' + r.off.slice(0, 5).join(', ') : '')))
     : '<span class="note">No set or universe rules</span>';
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Confirm and save" id="confirm-pop"><div class="ph"><h2>Confirm &amp; Save</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
     '<dl class="rvsum">' +
     '<dt>Deck</dt><dd>' + esc(X.name || '') + '</dd>' +
@@ -236,7 +236,7 @@ function openConfirm(d) {
     (X.ready
       ? '<button class="btn pri" data-act="rv-confirm" data-v="ok">Confirm &amp; Save</button>'
       : '<button class="btn" data-act="rv-confirm" data-v="unfinished" title="Saved to your decks, marked unfinished: not a complete legal Commander deck">Save as unfinished</button>') +
-    '</div></div>';
+    '</div></div>');
   $('#modal').hidden = false;
 }
 // rv-* and confirm-* actions. Returns true when handled (handleAct then stops).

@@ -2707,6 +2707,35 @@ const bf = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
   return o; });
 T('UI-BUDFIN-01', 'A $100 Max power deck stays within its budget (10% room) after the strength finish, and the cost named is the deck’s cost', bf.str && bf.cards === 99 && bf.cost > 0 && bf.cost <= 110 && Math.abs(bf.cost - bf.said) < 0.02, JSON.stringify(bf));
 } catch (e) { QUIET = false; T('UI-BUDFIN-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-TAP-01')) { try { if (SHARD) await RESET();
+// A tap that changes the build redraws in place (owner, 26 Dec: "it reloads the page ... fix that so it doesn't reload and move
+// the screen"; ui/redraw.js): on a phone and an iPad, every build option in Build a Deck and in a deck's Build panel stays under
+// the finger, the pressed button and the commander's picture are the same ones (not made again), and a folded section the player
+// opened stays open. Chrome's own scroll holding is off, as Safari has none.
+const TV = page.viewportSize(), tp = {};
+await page.evaluate(() => { const s = document.createElement('style'); s.id = 'noanchor'; s.textContent = '*{overflow-anchor:none!important}'; document.head.append(s); });
+for (const [dev, w, h] of [['phone', 393, 740], ['ipad', 1180, 820], ['ipadUp', 820, 1180]]) { await page.setViewportSize({width:w, height:h});
+  tp[dev] = await page.evaluate(async () => { const bad = [], wait = ms => new Promise(r => setTimeout(r, ms)); let n = 0, far = 0;
+    const tap = async (root, sel, val) => { const e = document.querySelector(root + ' ' + sel); if (!e){ bad.push('missing ' + sel); return; }
+      e.scrollIntoView({block:'center'}); await wait(30); const im = document.querySelector(root + ' .card img'), y = e.getBoundingClientRect().top, sc = e.closest('.mbody, .scroll'); far = Math.max(far, sc ? sc.scrollTop : 0, scrollY);
+      if (val != null){ e.value = val; e.dispatchEvent(new Event('change', {bubbles:true})); } else e.click(); n++;
+      const y1 = e.isConnected ? e.getBoundingClientRect().top : NaN; await wait(60); const y2 = e.isConnected ? e.getBoundingClientRect().top : NaN;
+      if (!(Math.abs(y1 - y) <= 2 && Math.abs(y2 - y) <= 2) || (im && !im.isConnected)) bad.push(sel + ' ' + [y, y1, y2].map(Math.round) + (im && !im.isConnected ? ' picture' : '')); };
+    const b = (a, v) => '[data-act="' + a + '"]' + (v != null ? '[data-v="' + v + '"]' : '');
+    S.draft = null; S.archAdv = true; S.gen = {cmd:'Captain America, Team Leader', partner:'', sets:[], setsMust:false, mech:[], mode:'basic', themeLv:1}; await loadEdh(S.gen.cmd); openGenerate(); await wait(300);
+    for (const s of [b('arch-plan1') + ':nth-of-type(2)', b('arch-power', 'casual'), b('arch-power', 'focused'), b('arch-bud', '50'), b('arch-bud', '100'), b('arch-theme-on')]) await tap('#modal', s);
+    const other = document.querySelector('#gen-other'); other.open = true; await wait(30); await tap('#modal', b('gen-tpick', 'tokens')); const stays = other.isConnected && other.open;
+    S.gen.mode = 'adv'; openGenerate(); await wait(300);
+    for (const s of [b('arch-strat') + ':nth-of-type(2)', b('arch-theme-all'), b('arch-main', 'speed'), b('arch-search'), b('arch-strict'), b('gen-cmdown'), b('arch-own4')]) await tap('#modal', s);
+    await tap('#modal', 'select[data-act="arch-br"]', '3');
+    $('#modal').hidden = true; S.gen = {};
+    await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; await loadEdh(d.commander); S.view = 'decks'; S.open = true; S.tab = isNarrow() ? 'build' : 'list'; (S.bsec || (S.bsec = {})).filt = true; render(); await recsReady(d); render(); (document.querySelector('#main .cmdbox') || document.body).scrollIntoView(); await wait(500);   // its picture has loaded
+    for (const s of [b('lean-more', 'Artifact'), b('lean-more', 'Spell'), b('lean-lowcurve')]) await tap('#main', s);
+    S.draft = null; S.open = false; render();
+    return {n, bad, stays, far: Math.round(far)}; }); }
+await page.evaluate(() => document.querySelector('#noanchor').remove()); await page.setViewportSize(TV);
+T('UI-TAP-01', 'A tap that changes the build redraws in place on a phone and an iPad: the option stays under the finger, the button and the pictures are not made again, and an opened section stays open', Object.values(tp).every(r => r.n === 18 && !r.bad.length && r.stays) && tp.phone.far > 300, JSON.stringify(tp));
+} catch (e) { QUIET = false; T('UI-TAP-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-SUM-01')) { try { if (SHARD) await RESET();
 // What this deck will do (owner, 25 Dec: a short message where the player confirms, summing up what the picked mechanics will
 // produce): right above Generate this deck, in Basic and Advanced; follows each pick, its order and removal; two names for one

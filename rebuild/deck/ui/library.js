@@ -723,8 +723,8 @@ function libPanel(d) {
 }
 function openLibPaste() {
   S.modalCard = null;
-  $('#modal').innerHTML =
-    '<div class="panel" role="dialog" aria-label="Add a list to your collection"><div class="ph"><h2>Add a list to your collection</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><p class="note" style="margin:0">Paste a decklist or any list of cards you own, one per line, like “1 Sol Ring”.</p><textarea id="lib-text" placeholder="1 Sol Ring&#10;1 Cultivate&#10;2 Llanowar Elves"></textarea><div class="row"><button class="btn pri" data-act="lib-paste-go">Add to collection</button><button class="btn" data-act="close">Cancel</button></div></div>';
+  setModal(
+    '<div class="panel" role="dialog" aria-label="Add a list to your collection"><div class="ph"><h2>Add a list to your collection</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><p class="note" style="margin:0">Paste a decklist or any list of cards you own, one per line, like “1 Sol Ring”.</p><textarea id="lib-text" placeholder="1 Sol Ring&#10;1 Cultivate&#10;2 Llanowar Elves"></textarea><div class="row"><button class="btn pri" data-act="lib-paste-go">Add to collection</button><button class="btn" data-act="close">Cancel</button></div></div>');
   $('#modal').hidden = false;
 }
 // "Best deck with every new card under $X" (per card; owned cards are free): its own engine run, cached like recsFor.

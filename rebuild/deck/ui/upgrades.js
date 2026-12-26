@@ -138,7 +138,7 @@ function watchRun() {
   if (!S.watchOpen && !L.some(a => !watchRun.seen.has(key(a)))) return;
   L.forEach(a => watchRun.seen.add(key(a)));
   S.modalCard = null;
-  $('#modal').innerHTML = watchHtml(d, L);
+  setModal(watchHtml(d, L));
   $('#modal').hidden = false;
   S.watchOpen = true;
 }
@@ -271,7 +271,7 @@ async function openShare() {
   const d = cur();
   if (!d) return;
   const url = shareUrl(await shareCode(d));
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Share link"><div class="ph"><h2>Share link</h2><small>' +
     esc(d.name) +
     '</small><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
@@ -283,7 +283,7 @@ async function openShare() {
     ' characters</p>' +
     '<div class="row"><button class="btn pri" data-act="share-copy">Copy link</button>' +
     (navigator.share ? '<button class="btn" data-act="share-send">Share…</button>' : '') +
-    '</div></div>';
+    '</div></div>');
   $('#modal').hidden = false;
   S.shareUrl = url;
 }
@@ -309,7 +309,7 @@ function showShareIn() {
   const cards = o.cards.map(x => (Array.isArray(x) ? {n: x[0], q: x[1]} : {n: x, q: 1})),
     tot = cards.reduce((a, x) => a + x.q, 0) + (o.commander ? 1 : 0) + (o.partner ? 1 : 0),
     unknown = DBINFO.complete ? cards.filter(x => !find(x.n)).length : 0;
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Shared deck"><div class="ph"><h2>Shared deck: ' +
     esc(o.name || 'Deck') +
     '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
@@ -323,7 +323,7 @@ function showShareIn() {
     '<div class="allrows" style="max-height:40vh;overflow:auto">' +
     cards.map(x => '<div class="dl libr"><span class="nm">' + (x.q > 1 ? x.q + '× ' : '') + esc(x.n) + '</span></div>').join('') +
     '</div>' +
-    '<div class="row"><button class="btn pri" data-act="share-save">Save to my decks</button><button class="btn" data-act="close">Not now</button></div></div>';
+    '<div class="row"><button class="btn pri" data-act="share-save">Save to my decks</button><button class="btn" data-act="close">Not now</button></div></div>');
   $('#modal').hidden = false;
 }
 function saveShared() {
@@ -423,7 +423,7 @@ function openJobs(job) {
       '</div></div>'
     );
   }).join('');
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Best by job"><div class="ph"><h2>Best by job</h2><small>' +
     esc(d.name) +
     '</small><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
@@ -441,7 +441,7 @@ function openJobs(job) {
       : '<p class="note" style="margin:0">' +
         (DBINFO.complete ? 'No cards found for this job.' : 'Card data is still downloading.') +
         '</p>') +
-    '</div>';
+    '</div>');
   $('#modal').hidden = false;
 }
 // Decks you can build: the commanders the cards you own fit best. A quick ranking first (owned cards in the commander's
@@ -532,7 +532,7 @@ function openDycb() {
   if (!S.dycb || S.dycb.sig !== sig) S.dycb = {sig, rows: dycbRank(10).map(r => Object.assign(r, {cost: null})), i: 0};
   const D = S.dycb,
     cmdOf = r => r.c.n;
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Decks you can build"><div class="ph"><h2>Decks you can build</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
     (!libCount()
       ? '<p class="note" style="margin:0">Your collection is empty. Add the cards you own on any deck’s Collection tab, then come back.</p>'
@@ -576,7 +576,7 @@ function openDycb() {
             )
             .join('') +
           '</div>') +
-    '</div>';
+    '</div>');
   $('#modal').hidden = false;
   const next = D.rows.findIndex((r, i) => i < 3 && !r.cost);
   if (next >= 0 && !D.busy) {
@@ -661,7 +661,7 @@ function openLands() {
       );
     })
     .join('');
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Lands helper"><div class="ph"><h2>Lands helper</h2><small>' +
     esc(d.name) +
     '</small><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
@@ -718,7 +718,7 @@ function openLands() {
           .join('') +
         '</div><p class="note" style="margin:0">Tap one to see what it would replace and how the deck score changes.</p>'
       : '') +
-    '</div>';
+    '</div>');
   $('#modal').hidden = false;
 }
 function openExport() {
@@ -732,7 +732,7 @@ function openExport() {
   const opts = [['deck', 'Cards in the deck now']].concat(
     hasPlan ? TIER_KEYS.map(t => [t, 'Full build · ' + TIERS[t].label]) : []
   );
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Export deck"><div class="ph"><h2>Export</h2><small>' +
     esc(d.name) +
     '</small><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
@@ -768,7 +768,7 @@ function openExport() {
     '<div class="row"><button class="btn pri" data-act="export-copy">Copy text</button><button class="btn" data-act="export-txt">Save .txt file</button>' +
     (navigator.share ? '<button class="btn" data-act="export-share">Share…</button>' : '') +
     '</div></div>' +
-    '<div class="grp"><span class="lab">Spreadsheet</span><p class="note" style="margin:0">A .csv file with quantity, name, type, set, rarity and price for each card. Opens in Numbers, Excel or Google Sheets.</p><div class="row"><button class="btn" data-act="export-csv">Save .csv file</button></div></div></div>';
+    '<div class="grp"><span class="lab">Spreadsheet</span><p class="note" style="margin:0">A .csv file with quantity, name, type, set, rarity and price for each card. Opens in Numbers, Excel or Google Sheets.</p><div class="row"><button class="btn" data-act="export-csv">Save .csv file</button></div></div></div>');
   $('#modal').hidden = false;
 }
 function saveText(name, text) {
@@ -801,7 +801,7 @@ function openFindCmd() {
   const cols = S.fc.colors,
     res = findCommanders(d, cols, 12),
     now = find(d.commander);
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Find a commander"><div class="ph"><h2>Find a commander</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
     '<p class="note" style="margin:0">Steer this deck toward a different commander. Pick the colors the commander must have: the deck’s current colors are selected, so add one to open the deck up to new cards. Results are ranked by how well they fit this deck’s build.</p>' +
     '<div class="grp"><span class="lab">Commander must include</span><div class="row">' +
@@ -860,7 +860,7 @@ function openFindCmd() {
         '</p>') +
     '</div>' +
     (DBINFO.complete ? '' : '<p class="note" style="margin:0">Card data is still downloading, so this list is incomplete.</p>') +
-    '</div>';
+    '</div>');
   $('#modal').hidden = false;
 }
 function openList() {
@@ -869,14 +869,14 @@ function openList() {
   const A = analyze(d);
   S.modalCard = null;
   S.listOpen = true;
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Full decklist"><div class="ph"><h2>' +
     esc(d.name) +
     '</h2><small>' +
     deckStat(d, A) +
     '</small><button class="ico" data-act="close" aria-label="Close">×</button></div><div class="allrows">' +
     listRows(d) +
-    '</div></div>';
+    '</div></div>');
   $('#modal').hidden = false;
 }
 const TIER_KEYS = ['budget', 'mid', 'apex'];
@@ -1910,7 +1910,7 @@ function openAlts(v) {
       '<div class="panel" role="dialog" aria-label="Alternatives"><div class="ph"><h2>Alternatives to ' +
       esc(s.n) +
       '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>';
-  $('#modal').innerHTML = head + '<p class="note" style="margin:0">Finding cards that do the same job…</p></div>';
+  setModal(head + '<p class="note" style="margin:0">Finding cards that do the same job…</p></div>');
   $('#modal').hidden = false;
   setTimeout(() => {
     if (cur() !== d || $('#modal').hidden) return;
@@ -1949,7 +1949,7 @@ function openAlts(v) {
       s.kind === 'up' && s.dScore != null
         ? '<p class="note" style="margin:0 0 8px">Suggested now: <b>' + esc(s.n) + '</b> ' + scoreChip(s.dScore) + '</p>'
         : '';
-    $('#modal').innerHTML =
+    setModal(
       head +
       '<p class="note" style="margin:0 0 8px">' +
       rule +
@@ -1988,7 +1988,7 @@ function openAlts(v) {
           esc(s.n.split(' // ')[0]) +
           (s.cut ? ' while improving on ' + esc(s.cut.split(' // ')[0]) : '') +
           '.</p>') +
-      '</div>';
+      '</div>');
   }, 30);
 }
 // Choosing an alternative does not add it to the deck: it becomes this slot's suggestion for that tier (held in place like any
@@ -3193,10 +3193,10 @@ function openDeckPop(focus) {
   if (!body) return toast('The details appear once the deck has been measured.');
   S.fixKeys = null;
   S.deckPop = d.id;
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel deckpop" role="dialog" aria-label="Deck details"><div class="ph"><h2>Deck details</h2>' +
     '<button class="ico" data-act="close" aria-label="Close">×</button></div>' +
-    '<div class="scroll">' + body + '</div></div>';
+    '<div class="scroll">' + body + '</div></div>');
   $('#modal').hidden = false;
   const h = focus === 'health' && $('#modal .pop-h');
   if (h) h.scrollIntoView({block: 'start'});
@@ -3530,10 +3530,10 @@ function manaPick(ranks) {
 function openFixSoon(keys) {
   if (!keys.includes('Mana')) return openFix(keys);
   const t = keys.length > 1 ? 'Fix all alerts' : 'Fix: ' + keys[0];
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Fix deck health"><div class="ph"><h2>' +
     esc(t) +
-    '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><p class="note think" role="status">Thinking… checking land swaps with fresh practice games</p></div>';
+    '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><p class="note think" role="status">Thinking… checking land swaps with fresh practice games</p></div>');
   $('#modal').hidden = false;
   setTimeout(() => {
     if (!$('#modal').hidden) openFix(keys);
@@ -3797,7 +3797,7 @@ function fixDraw(d, keys, G) {
       '">Ignore this alert</button></div></div>';
   });
   h += '</div></div>';
-  $('#modal').innerHTML = h;
+  setModal(h);
   $('#modal').hidden = false;
   const sc2 = $('#modal .mscroll');
   if (sc2 && top) sc2.scrollTop = top;
@@ -4122,7 +4122,7 @@ function openHealthGuide(key) {
       cuts.map((n, i) => '<button class="chip' + (i === 0 ? ' gold' : '') + '" data-act="guide-cut" data-n="' + esc(n) + '">' + esc(n) + '</button>').join(' ') +
       '<br>Swap in replaces the highlighted card; tap another to choose it.</p>'
     : '<p class="note" style="margin:4px 0 0">Every card in the deck already does a job it is short of, so add these in place of a card you like least.</p>';
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel deckpop guide" role="dialog" aria-label="Fix ' + esc(key) + '"><div class="ph"><h2>Fix: ' + esc(key) + '</h2>' +
     '<button class="ico" data-act="close" aria-label="Close">×</button></div><div class="scroll">' +
     '<div class="tip warn" style="display:block"><b>' + esc(need.t) + '</b>' +
@@ -4136,7 +4136,7 @@ function openHealthGuide(key) {
     (FIX_ALT[kind] || []).map(t => '<li>' + esc(t) + '</li>').join('') +
     '</ul></div>' +
     '<div class="row"><button class="btn" data-act="guide-back">Back to Health</button></div>' +
-    '</div></div>';
+    '</div></div>');
   $('#modal').hidden = false;
 }
 // short panels, the deeper explanation one tap away (owner, 12 Dec: "each function having deeper explanation in a pop up")
@@ -4154,9 +4154,9 @@ function openExplain(k) {
   if (!x) return;
   const back = !$('#modal').hidden && S.deckPop ? '<button class="btn" data-act="explain-back">Back</button>' : '';
   S.explainBack = !!back;
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="' + esc(x[0]) + '"><div class="ph"><h2>' + esc(x[0]) + '</h2>' +
     '<button class="ico" data-act="close" aria-label="Close">×</button></div><div class="scroll"><p>' + esc(x[1]) + '</p>' +
-    '<div class="row">' + (back || '<button class="btn pri" data-act="close">Got it</button>') + '</div></div></div>';
+    '<div class="row">' + (back || '<button class="btn pri" data-act="close">Got it</button>') + '</div></div></div>');
   $('#modal').hidden = false;
 }

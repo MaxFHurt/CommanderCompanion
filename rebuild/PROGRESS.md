@@ -5,6 +5,13 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Next release — taps stay put (branch claude/project-thread-0g3ect, 26 Dec 2026)
+
+Owner, 26 Dec: "Any time I click a deck building item to modify the build it reloads the page. We need to fix that so it doesn't reload
+and move the screen". Cause: every tap wrote the whole window again, so its scrolling part started at the top (on a phone 19 of 23
+Advanced controls and 9 of 10 Basic ones jumped) and the pictures were made again. Now ui/redraw.js changes only what differs and keeps
+the tapped control where it was. New test UI-TAP-01. No engine change: decks, scores and picks are the same.
+
 ## Build 148 = Version 1.0.19 — 25 Dec 2026 (Deck Builder 1.0.19, build 250)
 
 Owner, 24 Dec: "it tell me my deck score is 0, but i used the app to upgrade the precon this started as"; "Ronins arsenal is insanely

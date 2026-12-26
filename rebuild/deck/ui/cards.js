@@ -71,7 +71,7 @@ function settingsHtml() {
 }
 function openSettings() {
   S.settingsOpen = true;
-  $('#modal').innerHTML = settingsHtml();
+  setModal(settingsHtml());
   $('#modal').hidden = false;
 }
 // The deck editor fills what is left of the screen, and its panes scroll inside themselves.
@@ -180,12 +180,14 @@ function focusBack(f) {
   const all = [...document.querySelectorAll('#main input, #main textarea')].filter(textBox),
     sig = x => [x.tagName, x.id, x.name, x.dataset.act || '', x.dataset.k || '', x.placeholder || ''].join('|');
   const el = (f.id && document.getElementById(f.id)) || all.filter(x => sig(x) === f.sig)[f.nth];
-  if (!el || el === document.activeElement) return;
-  if (el.value !== f.v) el.value = f.v; // what the player typed stays, even if the page had not stored it yet
-  try {
-    el.focus({preventScroll: true});
-    if (f.s0 != null) el.setSelectionRange(f.s0, f.s1);
-  } catch (e) {}
+  if (!el) return;
+  if (el !== document.activeElement) {
+    if (el.value !== f.v) el.value = f.v; // what the player typed stays, even if the page had not stored it yet
+    try {
+      el.focus({preventScroll: true});
+      if (f.s0 != null) el.setSelectionRange(f.s0, f.s1);
+    } catch (e) {}
+  }
   // a search box whose list was open opens it again
   if (f.v && f.open && el.closest('.dd')) el.dispatchEvent(new Event('input', {bubbles: true}));
 }
@@ -243,13 +245,7 @@ function render() {
   // the rest, and each redraw while data arrives started the queue again
   // pictures already on screen are kept: the old <img> nodes (loaded and decoded) are put back in place of the new ones with the same
   // address, so a redraw does not make the phone decode or ask for them again
-  const oldImgs = new Map();
-  m.querySelectorAll('img[src]').forEach(im => {
-    if (!im.complete || !im.naturalWidth) return;
-    const k = im.getAttribute('src');
-    (oldImgs.get(k) || oldImgs.set(k, []).get(k)).push(im);
-  });
-  m.innerHTML = (
+  let html = (
     S.view === 'decks'
         ? viewDecks()
         : S.view === 'search'
@@ -262,18 +258,34 @@ function render() {
                 ? viewLibrary()
                 : viewDeck()
   ).replace(/<img (?![^>]*\bloading=)/g, '<img loading="lazy" decoding="async" ');
-  if (oldImgs.size)
-    m.querySelectorAll('img[src]').forEach(im => {
-      const q = oldImgs.get(im.getAttribute('src'));
-      if (!q || !q.length) return;
-      const o = q.shift();
-      for (const at of [...o.attributes]) if (!im.hasAttribute(at.name)) o.removeAttribute(at.name);
-      for (const at of [...im.attributes]) if (o.getAttribute(at.name) !== at.value) o.setAttribute(at.name, at.value);
-      im.replaceWith(o);
-    });
   // a Back button on every page (owner, 1 Nov); an open deck has its own "All decks"
   if (S.view !== 'home' && !(S.view === 'decks' && S.open && cur()))
-    m.insertAdjacentHTML('afterbegin', '<div class="row backrow"><button class="btn sm" data-act="go-back">← Back</button></div>');
+    html = '<div class="row backrow"><button class="btn sm" data-act="go-back">← Back</button></div>' + html;
+  // the same page again changes in place, with the screen held still (ui/redraw.js); another page or tab is written fresh
+  const spot = [S.view, S.view === 'decks' && S.open && cur() ? cur().id + '|' + (S.tab || '') : '', isNarrow()].join('|'),
+    same = render.spot === spot && m.firstElementChild,
+    held = same && rdHold(m);
+  render.spot = spot;
+  if (same) patchHtml(m, html);
+  else {
+    const oldImgs = new Map();
+    m.querySelectorAll('img[src]').forEach(im => {
+      if (!im.complete || !im.naturalWidth) return;
+      const k = im.getAttribute('src');
+      (oldImgs.get(k) || oldImgs.set(k, []).get(k)).push(im);
+    });
+    m.innerHTML = html;
+    rdStamp(m);
+    if (oldImgs.size)
+      m.querySelectorAll('img[src]').forEach(im => {
+        const q = oldImgs.get(im.getAttribute('src'));
+        if (!q || !q.length) return;
+        const o = q.shift();
+        for (const at of [...o.attributes]) if (!im.hasAttribute(at.name)) o.removeAttribute(at.name);
+        for (const at of [...im.attributes]) if (o.getAttribute(at.name) !== at.value) o.setAttribute(at.name, at.value);
+        im.replaceWith(o);
+      });
+  }
   trackSpot();
   m.style.display = 'flex';
   m.style.flexDirection = 'column';
@@ -293,9 +305,10 @@ function render() {
   }
   pagePlace(); // the upgrade page you were on (ui/upgrades.js)
   focusBack(fk);
+  if (held) held();
   // the Settings pop-up shows live card-data progress: draw it again with the page (the file box keeps a chosen file)
   if (S.settingsOpen && !$('#modal').hidden && $('#settings-pop') && !(document.activeElement && document.activeElement.id === 'db-file'))
-    $('#modal').innerHTML = settingsHtml();
+    setModal(settingsHtml());
   else if (S.settingsOpen && $('#modal').hidden) S.settingsOpen = false;
   // the setup pop-up for a new empty deck follows the deck's choices (not while typing in its search, or over another pop-up)
   if (S.setup) {
@@ -395,8 +408,8 @@ function openNoHave(n) {
     '"><div class="ph"><h2>Without ' +
     esc(n) +
     '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>';
-  $('#modal').innerHTML =
-    head + '<p class="note think" role="status">Thinking… measuring every card that does the same job in your deck</p></div>';
+  setModal(
+    head + '<p class="note think" role="status">Thinking… measuring every card that does the same job in your deck</p></div>');
   $('#modal').hidden = false;
   setTimeout(() => {
     if (cur() !== d || $('#modal').hidden || S.noHave !== n) return;
@@ -444,7 +457,7 @@ function openNoHave(n) {
       TIERS[d.tier] && isFinite(TIERS[d.tier].cap)
         ? ' under your ' + TIERS[d.tier].label + ' limit ($' + TIERS[d.tier].cap + ')'
         : '';
-    $('#modal').innerHTML =
+    setModal(
       head +
       '<p class="note" style="margin:0 0 8px">Cards that do the same job as ' +
       esc(n.split(' // ')[0]) +
@@ -464,7 +477,7 @@ function openNoHave(n) {
       (!mine.length && !rest.length
         ? '<p class="note" style="margin:0">No other card' + cap + ' does the same job in this deck’s colours.</p>'
         : '') +
-      '</div>';
+      '</div>');
   }, 40);
 }
 function ctlHtml(n) {
@@ -880,14 +893,14 @@ function openEntry(n) {
   S.modalCard = n;
   S.prints = null;
   S.pick = null;
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="' +
     esc(n) +
     '"><div class="ph"><h2>' +
     esc(n) +
     '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><p class="note" style="margin:0">This card isn’t in the card data yet, so there are no details to show. It stays in your list.</p><div class="grp" id="ctl">' +
     ctlHtml(n) +
-    '</div></div>';
+    '</div></div>');
   $('#modal').hidden = false;
 }
 // Analyze this build: for a deck built by hand (or any deck), read what its cards are doing, score it as it stands, and say
@@ -936,8 +949,8 @@ async function openAnalysis() {
   const d = cur();
   if (!d) return;
   S.modalCard = null;
-  $('#modal').innerHTML =
-    '<div class="panel" role="dialog" aria-label="Build analysis"><div class="ph"><h2>Build analysis</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><p class="note" style="margin:0">Reading your deck…</p></div>';
+  setModal(
+    '<div class="panel" role="dialog" aria-label="Build analysis"><div class="ph"><h2>Build analysis</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><p class="note" style="margin:0">Reading your deck…</p></div>');
   $('#modal').hidden = false;
   const c = d.format === 'commander' ? find(d.commander) : null;
   if (c) {
@@ -1227,7 +1240,7 @@ async function openAnalysis() {
         sc.map(x => '<button class="chip" data-act="card" data-n="' + esc(x.c.n) + '">' + esc(x.c.n) + '</button>').join('') +
         '</div><p class="note" style="margin:0">The cards that do least for this build; the Upgrades tab says what to replace them with.</p></div>';
   }
-  $('#modal').innerHTML = h + '</div>';
+  setModal(h + '</div>');
   $('#modal').hidden = false;
 }
 // Card details: add the card to one of the player's buy lists. The deck it upgrades (or the open deck) is chosen first; decks it
@@ -1363,7 +1376,7 @@ function openCard(name, pid) {
   // a card not in the deck (an upgrade pick) shown in a printing with another name says so too (owner, 25 Oct)
   const sfn = !inDeck ? (shownPrint(c, pid ? {pid} : null) || {}).fn : '',
     pnm = isCmd && d.commander === c.n && d.cmdPn && norm(d.cmdPn) !== c._n ? d.cmdPn : inDeck ? printedName(d, inDeck, c) : sfn && norm(sfn) !== c._n ? sfn : '';   // the commander's printed name too (Miku)
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="' +
     esc(c.n) +
     '"><div class="ph"><h2>' +
@@ -1482,7 +1495,7 @@ function openCard(name, pid) {
       : '') +
     '<a class="btn" href="https://scryfall.com/search?q=' +
     encodeURIComponent('!"' + c.n + '"') +
-    '" target="_blank" rel="noopener">Scryfall page</a></div></div></div></div>';
+    '" target="_blank" rel="noopener">Scryfall page</a></div></div></div></div>');
   $('#modal').hidden = false;
   if (c.id) {
     const p = $('#modal .panel'),
@@ -1511,7 +1524,7 @@ function openCard(name, pid) {
 }
 function openImport(preset) {
   const d = cur();
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Import a deck list"><div class="ph"><h2>Import a text list</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
     '<p class="note" style="margin:0">One card per line, like <code>1 Sol Ring</code> or <code>4x Llanowar Elves</code>. Lists exported from Arena, Moxfield, Archidekt and MTGO work, including a “Commander” heading. Sideboards are skipped.</p>' +
     '<div class="row"><input type="file" id="imp-file" accept=".txt,.dek,.dec,text/plain" style="max-width:300px"><select id="imp-fmt" style="width:auto" aria-label="Format"><option value="commander">Commander</option><option value="standard"' +
@@ -1521,7 +1534,7 @@ function openImport(preset) {
     '<input type="text" id="imp-name" placeholder="Deck name" value="' +
     esc((preset && preset.name) || '') +
     '" maxlength="60"><textarea id="imp-text" placeholder="Commander&#10;1 Lathril, Blade of the Elves&#10;&#10;Deck&#10;1 Sol Ring&#10;1 Elvish Archdruid&#10;12 Forest"></textarea>' +
-    '<div class="row"><button class="btn pri" data-act="import-go" data-v="new">Import as a new deck</button></div></div>';
+    '<div class="row"><button class="btn pri" data-act="import-go" data-v="new">Import as a new deck</button></div></div>');
   $('#modal').hidden = false;
   openImport.preset = preset || null;
 }
@@ -1561,8 +1574,8 @@ async function copyText(text, msg) {
     await navigator.clipboard.writeText(text);
     toast(msg);
   } catch (e) {
-    $('#modal').innerHTML =
-      '<div class="panel"><div class="ph"><h2>Copy this text</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><textarea id="copy-box" readonly></textarea></div>';
+    setModal(
+      '<div class="panel"><div class="ph"><h2>Copy this text</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><textarea id="copy-box" readonly></textarea></div>');
     $('#modal').hidden = false;
     const t = $('#copy-box');
     t.value = text;

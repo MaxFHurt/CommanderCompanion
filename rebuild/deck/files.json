@@ -30,6 +30,7 @@
  ],
  "ui": [
   "ui/base.js",
+  "ui/redraw.js",
   "ui/companion.js",
   "ui/storage.js",
   "ui/library.js",

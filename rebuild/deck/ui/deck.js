@@ -1326,10 +1326,10 @@ function preRows(q) {
   return '<p class="note" style="margin:0">' + status + '</p>' + (rows || '<p class="note">No precon matches that search.</p>');
 }
 function openPrecons() {
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Load a precon"><div class="ph"><h2>Load a precon</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><input type="search" id="pre-q" placeholder="Search by deck name, commander or set code" autocomplete="off"><div class="grp" id="pre-list">' +
     preRows('') +
-    '</div><p class="note" style="margin:0">Official decklists from EDHREC’s precon pages. Loading one adds it as a new deck.</p></div>';
+    '</div><p class="note" style="margin:0">Official decklists from EDHREC’s precon pages. Loading one adds it as a new deck.</p></div>');
   $('#modal').hidden = false;
   loadPreIndex().then(() => {
     const el = $('#pre-list'),
@@ -1348,8 +1348,8 @@ async function openUpgradeAsk() {
     ctx = ctxOf(d),
     lab = a => (a === 'tribal' ? (ctx.tribe || 'Tribal') + ' tribal' : aimLabel(a, ctx.tribe));
   if (c && EDH.key !== c.n) {
-    $('#modal').innerHTML =
-      '<div class="panel"><p class="note" style="margin:0">Reading what ' + esc(c.n.split(',')[0]) + ' players build…</p></div>';
+    setModal(
+      '<div class="panel"><p class="note" style="margin:0">Reading what ' + esc(c.n.split(',')[0]) + ' players build…</p></div>');
     $('#modal').hidden = false;
     try {
       await loadEdh(c.n);
@@ -1381,7 +1381,7 @@ async function openUpgradeAsk() {
     TIERS[t].label +
     (t === 'apex' ? ' · any price' : ' · under $' + TIERS[t].cap) +
     '</button>';
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="How do you want to upgrade this deck?"><div class="ph"><h2>How do you want to upgrade ' +
     esc(d.name) +
     '?</h2><button class="ico" data-act="ua-done" aria-label="Close">×</button></div>' +
@@ -1399,7 +1399,7 @@ async function openUpgradeAsk() {
     '<div class="grp"><span class="lab">Card sets · optional</span>' +
     setFilterHtml(d.sets || [], d.setsMust, 'dset') +
     '<p class="note" style="margin:0">Cards from your commander’s own set and on-theme cards are always preferred when they are about as strong.</p></div>' +
-    '<div class="row"><button class="btn pri" data-act="ua-done">Show my upgrades</button></div></div>';
+    '<div class="row"><button class="btn pri" data-act="ua-done">Show my upgrades</button></div></div>');
   $('#modal').hidden = false;
 }
 // ---------- printings: every card in the printing its source says (owner, 7 Nov 2026) ----------
@@ -1867,7 +1867,7 @@ function genConfirm(n) {
   if (!c) return;
   const st = detectStrategy(c),
     ed = EDH.key === c.n && EDH.state === 'ok' && EDH.decks;
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Use this commander?"><div class="ph"><h2>Build a deck with ' +
     esc(c.n.split(' // ')[0]) +
     '?</h2><button class="ico" data-act="gen-pick-back" aria-label="Back">×</button></div><div class="detail gconfirm">' +
@@ -1895,19 +1895,19 @@ function genConfirm(n) {
     '</div></div>' +
     '<div class="row" style="margin-top:10px"><button class="btn pri" data-act="gen-pick-ok" data-n="' +
     esc(c.n) +
-    '">Build with this commander</button><button class="btn" data-act="gen-pick-back">Pick another</button></div></div></div></div>';
+    '">Build with this commander</button><button class="btn" data-act="gen-pick-back">Pick another</button></div></div></div></div>');
   $('#modal').hidden = false;
   genStratShow(c, '#gc-strat');
 }
 // While a generated deck is built: the commander's art and what the app is doing now (setStatus fills #genbuild-msg), until the
 // new deck opens.
 function genBuilding(c) {
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Building your deck" id="genbuild"><div class="ph"><h2>Building your ' +
     esc(c.n.split(',')[0]) +
     ' deck</h2></div><div class="detail">' +
     cardHtml(c, false) +
-    '<div class="grp"><p class="note think" id="genbuild-msg" style="margin:0">Getting ready…</p><p class="note" style="margin:0">This takes a few seconds (longer on a phone). The new deck opens here when it is ready.</p></div></div></div>';
+    '<div class="grp"><p class="note think" id="genbuild-msg" style="margin:0">Getting ready…</p><p class="note" style="margin:0">This takes a few seconds (longer on a phone). The new deck opens here when it is ready.</p></div></div></div>');
   $('#modal').hidden = false;
 }
 // The player's last Generate choices (tier, Best overall, Theme first) are kept; first time: Theme first on, Best off, and the
@@ -2030,7 +2030,7 @@ function openGenerate() {
         '">Generate</button></div></div>'
     ).join('') +
     '</div></details></div>';
-  $('#modal').innerHTML = h;
+  setModal(h);
   $('#modal').hidden = false;
   genStratSoon(c);
 }
@@ -2231,7 +2231,7 @@ function openPartner() {
     .map(c => ({c, s: baseScore(c, d, Object.assign({}, ctx, {focus: c.ci, ident: c.ci, edh: null})).s}))
     .sort((a, b) => b.s - a.s)
     .slice(0, 14);
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Add a second commander"><div class="ph"><h2>Add a second commander</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><p class="note" style="margin:0">' +
     esc(cmd.n) +
     ' has ' +
@@ -2259,7 +2259,7 @@ function openPartner() {
       : '<p class="note" style="margin:0">No card in the card data can pair with this commander' +
         (DBINFO.complete ? '.' : ' yet. More appear when the card download finishes.') +
         '</p>') +
-    '</div>';
+    '</div>');
   $('#modal').hidden = false;
 }
 function seedInfo() {
@@ -2390,7 +2390,7 @@ function openSeed() {
         : '') +
       '</div>';
   }
-  $('#modal').innerHTML = h + '</div>';
+  setModal(h + '</div>');
   $('#modal').hidden = false;
 }
 async function seedBuild(n, partner) {
@@ -2637,7 +2637,7 @@ function openSetup() {
     S.setup = null;
     return;
   }
-  $('#modal').innerHTML = setupHtml(d);
+  setModal(setupHtml(d));
   $('#modal').hidden = false;
 }
 // Design the plan for the set-up deck and show it on the Upgrades tab
@@ -2868,7 +2868,7 @@ function offPlanCards(d, aims) {
 function openPlanTrim(d, aims, title, note) {
   const L = offPlanCards(d, aims);
   S.planTrim = {id: d.id, n: L.map(c => c.n)};
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel deckpop guide" role="dialog" aria-label="' + esc(title) + '"><div class="ph"><h2>' + esc(title) + '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><div class="scroll">' +
     '<p class="note">' + note + '</p>' +
     (L.length
@@ -2876,6 +2876,6 @@ function openPlanTrim(d, aims, title, note) {
         '<div class="row" style="margin-top:8px"><button class="btn pri" data-act="plan-cut-all">Cut all ' + L.length + '</button><button class="btn" data-act="close">Done</button></div>' +
         '<p class="note">Cut cards leave open slots; the Upgrades tab then suggests on-plan cards for them.</p>'
       : '<p class="note">Every card already serves the plan or does a job the deck needs.</p><div class="row"><button class="btn" data-act="close">Done</button></div>') +
-    '</div></div>';
+    '</div></div>');
   $('#modal').hidden = false;
 }

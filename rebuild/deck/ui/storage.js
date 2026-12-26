@@ -230,7 +230,7 @@ function openHistory() {
       rem = v.cards.filter(e => !now.has(keyOf(e.n))).map(e => e.n);
     return {add, rem};
   };
-  $('#modal').innerHTML =
+  setModal(
     '<div class="panel" role="dialog" aria-label="Deck history"><div class="ph"><h2>History · ' +
     esc(d.name) +
     '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
@@ -264,7 +264,7 @@ function openHistory() {
           );
         }).join('')
       : '<p class="note">No earlier versions yet. Every change you make to the cards from now on is kept here.</p>') +
-    '</div>';
+    '</div>');
   $('#modal').hidden = false;
 }
 function touch() {
