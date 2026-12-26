@@ -535,7 +535,7 @@ T('UI-PLAN-03', 'Regenerate around my cards keeps every card as the starting (lo
 } catch (e) { QUIET = false; T('UI-PLAN-03', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-SYM-01')) { try { if (SHARD) await RESET();
 // 29. Mana symbols: the official symbol images (hybrid {W/U} -> WU.svg); offline they fall back to the app's own pips.
-const sym = await page.evaluate(async () => { openCard('Don & Leo, Problem Solvers'); const srcs = [...document.querySelectorAll('#modal img.ms')].map(i => i.getAttribute('src')); for (let i = 0; i < 40 && document.querySelectorAll('#modal img.ms').length; i++) await new Promise(r => setTimeout(r, 100));
+const sym = await page.evaluate(async () => { SYM_BAD.clear(); openCard('Don & Leo, Problem Solvers'); const srcs = [...document.querySelectorAll('#modal img.ms')].map(i => i.getAttribute('src')); for (let i = 0; i < 40 && document.querySelectorAll('#modal img.ms').length; i++) await new Promise(r => setTimeout(r, 100));
   const out = {srcs:srcs.slice(0, 3), fallback:[...document.querySelectorAll('#modal dd .pip')].map(x => x.textContent).slice(0, 3)}; $('#modal').hidden = true; return out; });
 T('UI-SYM-01', 'Mana cost uses the printed mana symbols (hybrid W/U included); if the symbols can’t load, it falls back to readable pips', sym.srcs.join() === 'https://svgs.scryfall.io/card-symbols/3.svg,https://svgs.scryfall.io/card-symbols/WU.svg,https://svgs.scryfall.io/card-symbols/WU.svg' && sym.fallback.join() === '3,W/U,W/U', JSON.stringify(sym));
 } catch (e) { QUIET = false; T('UI-SYM-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
@@ -562,7 +562,7 @@ const b78 = await page.evaluate(async () => { const out = {}; const wait = async
   // analysis: tap for a description
   openAnalysis(); await wait(); for (let i = 0; i < 60 && !document.querySelector('#modal .tapi'); i++) await new Promise(r => setTimeout(r, 200)); const ti = [...document.querySelectorAll('#modal details.tapi')]; out.tapItems = ti.length; if (ti[0]){ ti[0].querySelector('summary').click(); out.tapOpen = ti[0].open && ti[0].querySelector('p').textContent.length > 30; } $('#modal').hidden = true;
   // commander row on the decklist, and small borderless symbols
-  S.tab = 'list'; render(); const cr = document.querySelector('.cmdrow'); out.cmdRow = !!cr && /Commander/.test(cr.textContent) && cr.textContent.includes(d.commander.split(',')[0]);
+  SYM_BAD.clear(); S.tab = 'list'; render(); const cr = document.querySelector('.cmdrow'); out.cmdRow = !!cr && /Commander/.test(cr.textContent) && cr.textContent.includes(d.commander.split(',')[0]);
   const ms = [...document.querySelectorAll('#rows img.ms')].slice(0, 5).map(i => { const r = i.getBoundingClientRect(), cs = getComputedStyle(i); return {w:r.width, b:cs.borderTopWidth, fs:parseFloat(getComputedStyle(i.parentElement).fontSize)}; }); out.sym = ms[0];
   out.symOk = ms.length > 0 && ms.every(m => m.b === '0px' && m.w <= m.fs * 1.2 + 1);
   return out; });
@@ -2755,6 +2755,12 @@ for (const [dev, w, h] of [['phone', 393, 740], ['ipad', 1180, 820], ['ipadUp', 
     $('#modal').hidden = true; S.gen = {};
     await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; await loadEdh(d.commander); S.view = 'decks'; S.open = true; S.tab = isNarrow() ? 'build' : 'list'; (S.bsec || (S.bsec = {})).filt = true; render(); await recsReady(d); render(); (document.querySelector('#main .cmdbox') || document.body).scrollIntoView(); await wait(500);   // its picture has loaded
     for (const s of [b('lean-more', 'Artifact'), b('lean-more', 'Spell'), b('lean-lowcurve')]) await tap('#main', s);
+    // a mana symbol whose picture can't load (as here) takes the picture's room, and is not swapped back and forth by redraws
+    const box = document.createElement('p'); box.style.cssText = 'position:absolute;width:300px;font-size:15px'; document.body.append(box);
+    const size = h => { box.innerHTML = 'Pay ' + h + ' now'; const r = box.children[0].getBoundingClientRect(); return [r.width, r.height, r.top - box.getBoundingClientRect().top, box.offsetHeight]; };
+    const im0 = size('<img class="ms" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">'), pi0 = size(symPip('2/W')); box.remove();
+    if (im0.some((x, i) => Math.abs(x - pi0[i]) > 0.6)) bad.push('symbol room ' + im0.map(x => x.toFixed(1)) + ' / ' + pi0.map(x => x.toFixed(1)));
+    render(); await wait(300); render(); if (document.querySelector('#main .cmdbox img.ms')) bad.push('a failed symbol was put back');
     S.draft = null; S.open = false; render();
     return {n, bad, stays, far: Math.round(far)}; }); }
 await page.evaluate(() => document.querySelector('#noanchor').remove()); await page.setViewportSize(TV);

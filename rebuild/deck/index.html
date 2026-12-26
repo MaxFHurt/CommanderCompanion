@@ -273,6 +273,8 @@ table.pg td{padding:3px 4px;border-top:1px solid var(--line,rgba(127,127,127,.2)
 /* the commander row wraps so its Commander chip stays visible on a phone */
 .dl.cmdrow .nm{white-space:normal;overflow:visible;text-overflow:clip}
 img.ms.ms.ms{display:inline-block;width:1.05em;height:1.05em;min-width:0;aspect-ratio:1;vertical-align:-.16em;margin:0 .06em;padding:0;border:0;border-radius:50%;box-shadow:none;background:none;object-fit:contain;object-position:center;filter:drop-shadow(0 1px 1px rgba(0,0,0,.55))}
+/* the pip shown when a symbol's picture can't load: exactly the picture's room (its font is .72 of the text's), so no line wraps differently */
+i.pip.msf{display:inline-block;overflow:hidden;box-sizing:border-box;width:calc(1.05em/.72);height:calc(1.05em/.72);line-height:calc(1.05em/.72);text-align:center;vertical-align:calc(-.16em/.72);margin:0 calc(.06em/.72)}
 .aim button.t{background:none;border:0;padding:0;text-align:left;color:inherit;font:inherit;font-weight:600;cursor:pointer;text-decoration:underline dotted var(--line);text-underline-offset:4px}
 .mrow{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
 .mname{background:none;border:0;padding:0;text-align:left;color:inherit;font:inherit;cursor:pointer;min-width:0;flex:1}.mname small{color:var(--gold);font:600 11px var(--label);letter-spacing:.08em;text-transform:uppercase}.mname .note{display:block;margin-top:2px}
