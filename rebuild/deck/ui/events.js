@@ -187,6 +187,20 @@ const CONFIRM = {
     'Every card you marked as owned is removed from your collection, for all your decks.',
     'Empty collection'
   ],
+  'lib-take': (v, n) => {
+    const d = S.profile.decks.find(x => x.id === v) || {name: 'this deck'},
+      L = JSON.parse(n),
+      k = L.reduce((a, x) => a + x.q, 0),
+      one = k === 1,
+      names = L.slice(0, 6).map(x => x.n).join(', ') + (L.length > 6 ? ' and ' + (L.length - 6) + ' more' : '');
+    return [
+      d.libSeen ? 'Update your Collection?' : 'Add this deck to your Collection?',
+      (d.libSeen ? 'New in ' + d.name + ': ' + names + '.' : k + ' card' + (one ? '' : 's') + ' in ' + d.name + (one ? ' isn’t' : ' aren’t') + ' in your Collection yet.') +
+        ' Add ' + (one ? 'it' : 'them') + ' if you own ' + (one ? 'it' : 'them') + '; cards on its Buy List are left out.',
+      'Add ' + k + ' card' + (one ? '' : 's'),
+      'Not now'
+    ];
+  },
   'lib-not-own': (v, n) => [
     'Add ' + n + ' to the buy list?',
     'It comes out of your collection (it will no longer count as a card you own, in any deck) and goes on this deck’s buy list.',
@@ -360,7 +374,7 @@ function askConfirm(act, v, n, p, label) {
     confirmDone(true);
     return;
   } // test switch, like S.syncRecs
-  const [t, x, ok] = CONFIRM[act](v, n || '');
+  const [t, x, ok, no] = CONFIRM[act](v, n || '');
   let c = $('#confirm');
   if (!c) {
     c = document.createElement('div');
@@ -377,7 +391,7 @@ function askConfirm(act, v, n, p, label) {
     esc(t) +
     '</h2></div><p class="note" style="margin:0">' +
     esc(x) +
-    '</p><div class="row" style="justify-content:flex-end"><button class="btn" data-act="conf-no">Cancel</button><button class="btn danger" data-act="conf-yes">' +
+    '</p><div class="row" style="justify-content:flex-end"><button class="btn" data-act="conf-no">' + (no || 'Cancel') + '</button><button class="btn ' + (no ? 'pri' : 'danger') + '" data-act="conf-yes">' +
     esc(ok) +
     '</button></div></div>';
   c.hidden = false;
@@ -389,6 +403,9 @@ function confirmDone(yes) {
     P = askConfirm.pending;
   if (c) c.hidden = true;
   askConfirm.pending = null;
+  const after = askConfirm.after;
+  askConfirm.after = null;
+  if (after) setTimeout(after, 0); // runs whatever the answer (ui/collection.js libAskFor)
   if (!yes || !P) return;
   if (P.act === 'del-deck') S.confirmDel = P.v;
   if (P.act === 'lib-clear') S.confirmLib = true;
@@ -799,6 +816,7 @@ function handleAct(act, v, n, pArg, cutArg) {
         if (dr) {
           S.profile.drafts = draftsOf().filter(x => x !== dr);
           S.profile.decks.unshift(dr);
+          setTimeout(() => libAskFor(dr.id), 0);
           toast('Saved ' + dr.name + ' to your decks.');
         } else changed = false;
         break;
@@ -808,6 +826,7 @@ function handleAct(act, v, n, pArg, cutArg) {
         S.profile.decks.unshift(nd);
         S.draft = null;
         S.deckId = nd.id;
+        setTimeout(() => libAskFor(nd.id), 0);
         toast('Saved ' + nd.name + ' to your decks.');
       }
       break;
@@ -1246,6 +1265,22 @@ function handleAct(act, v, n, pArg, cutArg) {
       toast('Added ' + n + ' to your collection.');
       break;
     }
+    case 'lib-take': {
+      const L = JSON.parse(n || '[]');
+      L.forEach(x => libAdd(x.n, x.q));
+      const k = L.reduce((a, x) => a + x.q, 0);
+      toast(k + ' card' + (k === 1 ? '' : 's') + ' added to your Collection.');
+      break;
+    }
+    case 'own-not': {
+      ownNotSet(n, !!colOwn(n));
+      const c = find(n),
+        b = $('#libbox'),
+        x = $('#ctl');
+      if (b && c) b.outerHTML = libBox(c);
+      if (x) patchHtml(x, ctlHtml(n));
+      break;
+    }
     case 'lib-not-own': {
       const L = lib(),
         k = Object.keys(L).find(x => norm(x) === norm(n));
@@ -1422,6 +1457,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       const dkeep = act === 'restore-merge' ? draftsOf() : [],
         dids = new Set(dkeep.map(x => x.id).concat(keep.map(x => x.id), R.p.decks.map(x => x.id)));
       migrateProfile(R.p);
+      S.libV = (S.libV || 0) + 1;
       S.profile = Object.assign({name: 'Planeswalker'}, R.p, {
         decks: keep.concat(R.p.decks),
         drafts: dkeep.concat((R.p.drafts || []).filter(x => x && Array.isArray(x.cards) && !dids.has(x.id)))

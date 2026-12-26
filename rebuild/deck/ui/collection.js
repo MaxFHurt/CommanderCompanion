@@ -36,7 +36,29 @@ function copyNeeds(decks, owned, o) {
 function copyShared(M) {
   return [...M.values()].filter(m => m.own > 0 && m.short > 0 && m.decks.length > 1).sort((a, b) => b.short - a.short || a.n.localeCompare(b.n));
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = {copyNeeds, copyShared};
+// What a finished deck would add to the Collection (owner, 26 Dec: "when saving or closing a deck it should ask the player if they
+// want to add to or update the library"). Counted: the deck's cards and commanders, not basics, not cards on its own Buy List (not
+// bought yet), not cards marked "I don't own this card" (o.not), and only copies the Collection is short of for this deck. d.libSeen =
+// {key: copies} from the last time it asked: only cards that joined since are offered again. {need: Map, add: [{n, q}]}
+function libOffer(d, owned, o) {
+  const have = new Map(),
+    want = new Map(),
+    not = o.not || {},
+    seen = d.libSeen || {},
+    need = new Map(),
+    add = [];
+  Object.keys(owned || {}).forEach(n => have.set(o.key(n), (have.get(o.key(n)) || 0) + owned[n]));
+  (d.want || []).forEach(w => want.set(o.key(w.n), (want.get(o.key(w.n)) || 0) + (w.q || 1)));
+  copyNeeds([d], {}, o).forEach((m, k) => {
+    const q = m.need - (want.get(k) || 0);
+    if (q <= 0 || not[k]) return;
+    need.set(k, q);
+    const short = q - (have.get(k) || 0);
+    if (short > 0 && q > (seen[k] || 0)) add.push({n: m.n, q: short});
+  });
+  return {need, add};
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = {copyNeeds, copyShared, libOffer};
 
 // ---------- app side ----------
 const COLX = {v: -1, M: null, sig: ''};
@@ -49,19 +71,103 @@ function colNeeds() {
   }
   return COLX.M;
 }
-const colOwn = n => {
-  const L = lib(),
-    k = Object.keys(L).find(x => keyOf(x) === keyOf(n));
-  return k ? L[k] : 0;
-};
+function colOwn(n) {
+  const L = lib();
+  if (colOwn.l !== L || colOwn.v !== S.libV || colOwn.c !== DBINFO.count) {
+    Object.assign(colOwn, {l: L, v: S.libV, c: DBINFO.count, m: new Map()});
+    Object.keys(L).forEach(x => colOwn.m.set(keyOf(x), (colOwn.m.get(keyOf(x)) || 0) + L[x]));
+  }
+  return colOwn.m.get(keyOf(n)) || 0;
+}
 const colDeckNames = m => m.decks.map(x => x.name + (x.q > 1 ? ' (' + x.q + ')' : '')).join(', ');
+// The saved decks a card is in (owner, 26 Dec: "If I search for a card that I own it should show what decks it's featured in").
+function colDecksOf(n, notId) {
+  const m = colNeeds().get(keyOf(n));
+  return m ? m.decks.filter(x => x.id !== notId) : [];
+}
+// Card search result: "Own 2 · In Atraxa, Kozilek", under the card. notId = the open deck, whose copies the result shows itself.
+function colFindLine(n, notId) {
+  if (isBasic(n)) return '';
+  const own = colOwn(n),
+    L = colDecksOf(n, notId);
+  if (!own && !L.length) return '';
+  return (
+    '<span class="indk"' + (L.length ? ' title="' + esc(colDeckNames({decks: L})) + '"' : '') + '>' +
+    (own ? '<b>Own ' + own + '</b>' : '') +
+    (L.length
+      ? (own ? ' · ' : '') + (notId ? 'Also in ' : 'In ') + L.slice(0, 2).map(x => esc(x.name)).join(', ') + (L.length > 2 ? ' +' + (L.length - 2) + ' more' : '')
+      : notId ? '' : ' · In no deck') +
+    '</span>'
+  );
+}
+// Card window: every deck the card is in; a tap opens that deck.
+function colDeckLinks(c) {
+  const L = colDecksOf(c.n);
+  if (!L.length) return colOwn(c.n) ? '<p class="note" style="margin:0">Not in any of your decks.</p>' : '';
+  return (
+    '<div class="row" id="indecks"><span class="note">In ' + L.length + ' deck' + (L.length === 1 ? '' : 's') + ':</span>' +
+    L.map(x => '<button class="btn sm" data-act="open-deck" data-v="' + esc(x.id) + '">' + esc(x.name) + (x.q > 1 ? ' ×' + x.q : '') + '</button>').join('') +
+    '</div>'
+  );
+}
+// Saving or closing a finished deck asks whether its cards go into the Collection; nothing is added without a yes. Unsaved and
+// unfinished decks and the example deck never ask. Every card is asked about once (d.libSeen); a no is remembered.
+const libDeckDone = d => {
+  if (!d || d.example || rvUnfinished(d)) return false;
+  const A = analyze(d);
+  return A.size >= A.T.size;
+};
+function libAskFor(id, next) {
+  const d = S.profile.decks.find(x => x.id === id);
+  if (S.noAsk || askConfirm.pending || !libDeckDone(d)) return false;
+  const O = libOffer(d, lib(), {key: keyOf, basic: isBasic, not: S.profile.notOwned});
+  if (!O.add.length) return false;
+  askConfirm('lib-take', id, JSON.stringify(O.add));
+  d.libSeen = Object.fromEntries(O.need);
+  askConfirm.after = () => {
+    PROF.dirty = true;
+    persist(); // the answer is kept, a no too
+    if (next) next();
+  };
+  return true;
+}
+// Called by render: the deck that was open is not open any more.
+function libAskClosed() {
+  const was = libAskClosed.id,
+    now = S.open && cur() ? cur().id : null;
+  libAskClosed.id = now;
+  if (was && was !== now) setTimeout(() => libAskFor(was), 0);
+}
+// "I don't own this card": on when no copy is in the Collection. On takes the card out and keeps it out of every later question; off
+// puts it back.
+function ownTog(n) {
+  return isBasic(n) ? '' : archTog('own-not', !colOwn(n), 'I don’t own this card').replace('data-act="own-not"', 'data-act="own-not" data-n="' + esc(n) + '"');
+}
+function ownNotSet(n, on) {
+  const L = lib(),
+    P = S.profile,
+    k = keyOf(n);
+  if (on) {
+    Object.keys(L).filter(x => keyOf(x) === k).forEach(x => {
+      delete L[x];
+      delete libPrints()[x];
+      ownForget(x);
+    });
+    (P.notOwned = P.notOwned || {})[k] = 1;
+    S.libV = (S.libV || 0) + 1;
+  } else {
+    const e = cur() && entryOf(cur(), n);
+    libAdd(n, (e && e.q) || 1); // takes the mark off too
+  }
+  toast(on ? n + ' is marked as not owned.' : n + ' is in your Collection.');
+}
 // Collection row: which decks use the card and whether there are copies enough for all of them.
 function colRowChips(n) {
   const m = colNeeds().get(keyOf(n));
   if (!m) return '';
   return m.short > 0
     ? ' <span class="chip warn" title="Your decks use ' + m.need + ' copies together: ' + esc(colDeckNames(m)) + '">Short ' + m.short + ' for ' + m.decks.length + ' deck' + (m.decks.length === 1 ? '' : 's') + '</span>'
-    : ' <span class="chip" title="' + esc(colDeckNames(m)) + '">In ' + m.decks.length + ' deck' + (m.decks.length === 1 ? '' : 's') + '</span>';
+    : ' <span class="chip" title="' + esc(colDeckNames(m)) + '">In ' + (m.decks.length > 2 ? m.decks.length + ' decks' : m.decks.map(x => esc(x.name)).join(', ')) + '</span>';
 }
 // Collection: the cards you own that your decks share and need more copies of.
 function colSharedHtml() {

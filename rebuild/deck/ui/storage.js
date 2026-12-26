@@ -94,6 +94,7 @@ function durableSave() {
 function adoptProfile(p, draft) {
   migrateProfile(p);
   S.profile = p;
+  S.libV = (S.libV || 0) + 1;
   PROF.rev = p.saveRev || 0;
   PROF.dirty = false;
   if (draft !== undefined) S.draft = draft && Array.isArray(draft.cards) ? draft : null;
@@ -162,6 +163,7 @@ function undoLast() {
     S.deckId = (S.profile.decks[0] || {}).id || null;
     if (!S.deckId) S.open = false;
   }
+  S.libV = (S.libV || 0) + 1; // the Collection may be the older one now
   UNDO.base = undoSnap();
   UNDO.seq++;
   UNDO.at = UNDO.seq;

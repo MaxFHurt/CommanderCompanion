@@ -213,6 +213,7 @@ function render() {
   render.since = 0;
   const fk = focusSnap();
   if (deckWasOpen && !S.open) pushDeckEdits();
+  libAskClosed(); // a finished deck that was closed: add its cards to the Collection? (ui/collection.js)
   if (S.open && cur()) {
     repairPrecPrints(cur());
     if (!PIN_SEEN.has(cur().id)) {
@@ -507,8 +508,11 @@ function ctlHtml(n) {
     '">Remove from deck</button>' +
     (isBasic(n) || d.commander === n || d.partner === n
       ? ''
-      : '<button class="btn" data-act="no-have" data-n="' + esc(n) + '">I don’t have this card</button>') +
+      : !colOwn(n)
+        ? '<button class="btn" data-act="no-have" data-n="' + esc(n) + '">Find a replacement</button>'
+        : '') +
     '</div>' +
+    (isBasic(n) ? '' : '<div class="row">' + ownTog(n) + '</div>') +
     (typeof cheapHtml === 'function' ? cheapHtml(d, n) : '') + // cheaper picks for a pricey card (ui/cheaper.js)
     '<p class="note" style="margin:0">' +
     (e.l ? 'Locked cards are never suggested as cuts.' : 'Lock a card to keep it out of the suggested cuts.') +

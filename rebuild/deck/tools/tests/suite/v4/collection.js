@@ -30,4 +30,13 @@ const m2 = C.ownMark(1, [{p: 'sld/1988', q: 1}], 'c21/263', 1);
 T('COL-12', 'with every copy recorded, nothing changes', m2.took === 0 && m2.rows.length === 1, m2);
 T('COL-13', 'one fewer copy owned: the unrecorded copy goes first', JSON.stringify(C.ownTidy(1, [{p: 'sld/1988', q: 1}]).rows) === JSON.stringify([{p: 'sld/1988', q: 1}]) && C.ownTidy(1, [{p: 'sld/1988', q: 1}]).unknown === 0);
 T('COL-14', 'bad rows are ignored (no printing, zero or negative copies)', JSON.stringify(C.ownTidy(2, [{p: '', q: 1}, {p: 'a/1', q: 0}, {p: 'b/2', q: -1}, null])) === JSON.stringify({rows: [], unknown: 2}));
+// What a finished deck offers to the Collection when it is saved or closed (owner, 26 Dec): libOffer
+{ const o = {key: n => String(n).toLowerCase(), basic, not: {vault: 1}}, qs = x => x.add.map(a => a.n + ':' + a.q).join();
+  const d = {id: 'd', name: 'D', commander: 'Cmdr', cards: [{n: 'Sol Ring', q: 1}, {n: 'Rats', q: 30}, {n: 'Forest', q: 9}, {n: 'Crypt', q: 1}, {n: 'Vault', q: 1}], want: [{n: 'crypt', q: 1}]};
+  const a = C.libOffer(d, {'sol ring': 1, Rats: 12}, o);
+  T('COL-15', 'offers the commander and the copies short (18 Rats); not basics, owned cards, Buy List cards or cards marked not owned', qs(a) === 'Cmdr:1,Rats:18', a.add);
+  d.libSeen = Object.fromEntries(a.need);
+  T('COL-16', 'after a no, the same cards are not offered again', C.libOffer(d, {'sol ring': 1, Rats: 12}, o).add.length === 0);
+  d.cards.push({n: 'New', q: 1}); T('COL-17', 'a card that joins later is offered alone', qs(C.libOffer(d, {}, o)) === 'New:1', C.libOffer(d, {}, o).add);
+  d.want = []; T('COL-18', 'a card bought with Got it (off the Buy List, in the Collection) is not offered', qs(C.libOffer(d, {Crypt: 1}, o)) === 'New:1'); }
 const n = res.filter(Boolean).length; console.log(n + ' passed, ' + (res.length - n) + ' failed'); process.exit(res.length - n ? 1 : 0);

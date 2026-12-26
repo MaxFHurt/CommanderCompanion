@@ -5,6 +5,36 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.20 live (28 Dec, build 1.0.0-rebuild.149, Deck Builder 251)
+
+Taps on build options stay put (claude/project-thread-0g3ect bd92ddb) on 1.0.19, midnight ET release: changing a build option no longer
+reloads the window or moves the screen. Deck Builder screens only.
+Also card search (claude/project-thread-y6oqrk 4459fd1): shows the decks a card is in; saving or closing a finished deck asks to add its cards
+to the Collection; "I don't own this card" toggle. Full suites rerun on Sunday 27 Dec with this included.
+Tests (26 Dec): full suites all pass apart from long-standing leftovers (flows_ui 33/34, semantics 61/2); Deck Builder UI 173/174
+(UI-V4-GOAL-01 passes alone); devices_ui 704/704; gate 7/0 gameplay; health 24/24, 0 without Sol Ring; quick 13/13.
+
+## Next release — Card search shows your decks; decks can join the Collection (branch claude/project-thread-y6oqrk, 26 Dec 2026, on 1.0.20)
+
+Owner, 26 Dec: "If I search for a card that I own it should show what decks it's featured in"; "Unsaved or unfinished decks shouldn't add
+their cards, and when saving or closing a deck it should ask the player if they want to add to or update the library or not"; "The 'I don't own
+this card' should become a toggle". Under each Card search result: copies owned and the decks it is in; the card window links to those decks.
+Saving or closing a finished deck asks before its cards join the Collection; each card is asked about once per deck, a no is remembered, Buy List
+cards are left out. "I don't have this card" is now the toggle I don't own this card, with Find a replacement when it is on. Also fixed: owned
+marks were stale after Undo or a restored backup. No engine change. Tests: UI-CS-OWN-01, v4/collection.js 18/18, related screens.
+UI-TAP-01 fails now and then on a busy machine (a 14 px shift on the phone), the same on 1.0.20.
+Not run here: the full suite and devices_ui (release). v4/review-ui.mjs fails the same way on 1.0.20 (it looks for the old Review tab).
+
+## Next release — every strategy, by category (branch claude/project-thread-p776rh, 26 Dec 2026)
+
+Owner, 26 Dec: "the strategy section is missing some key features. Enter the battlefield is not there ... life drain seperate from life
+gain ... no option for +1/+1"; "chaos doesn't help a player choose. It needs categories, like hand disruption or the like". Cause: the
+window listed only the commander's ten most built EDHREC themes and what its text suggests. Now All strategies lists 90 in 12 categories,
+each with what it does (engine/strats.js), also in Or start from a theme, a deck's Add a mechanic and the mechanics list; Chaos and other
+jargon read in plain words. Decks that pick none of the new ones build the same cards (4 commanders, same list before and after).
+A picked strategy the commander's players do not build used to bring about one card; it now holds 16 (8 for each further pick, a quarter
+of the pool when few cards of those colors fit): stratFloor, UP.stratMin.
+
 ## Next release — taps stay put (branch claude/project-thread-0g3ect, 26 Dec 2026)
 
 Owner, 26 Dec: "Any time I click a deck building item to modify the build it reloads the page. We need to fix that so it doesn't reload

@@ -280,7 +280,7 @@ function cheapHtml(d, n) {
         '" style="margin-left:auto">Swap in</button></div>'
       );
     }).join('') +
-    '<p class="note" style="margin:0">Cards that do the same job for less. More choices: I don’t have this card.</p></div>'
+    '<p class="note" style="margin:0">Cards that do the same job for less. More choices: Find a replacement.</p></div>'
   );
 }
 function cheapAct(act, v, n, d) {

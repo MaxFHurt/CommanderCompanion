@@ -18,7 +18,9 @@ function ccName() {
   return String(a.displayName || '').trim();
 }
 // Leave for the game side. screen: the screen to open there (none: the one that opened the Deck Builder, or home).
-function ccOpen(screen) {
+function ccOpen(screen, quiet) {
+  // leaving closes the open deck: the Collection question comes first, then the way out
+  if (!quiet && S.open && cur() && libAskFor(cur().id, () => ccOpen(screen, true))) return;
   if (screen) {
     try {
       sessionStorage.setItem(CC.returnKey, JSON.stringify({screen: screen, params: {}}));
@@ -134,6 +136,6 @@ function ccTestDeck(d) {
   } catch (e) {
     return toast('Could not open the game here (storage is blocked).'), false;
   }
-  ccOpen();
+  ccOpen(null, true);
   return true;
 }
