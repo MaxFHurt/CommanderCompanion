@@ -1389,7 +1389,7 @@ async function openUpgradeAsk() {
     '<div class="grp"><span class="lab">The plan to upgrade toward</span><div class="tiles">' +
     opt('keep', 'Keep the deck’s own plan', d.aims.length ? d.aims.map(lab).join(' › ') : 'What the cards already do') +
     (edh.length
-      ? opt('edh', 'What players build ' + esc(c.n.split(',')[0]) + ' around', edh.map(t => esc(t.label)).join(' › '))
+      ? opt('edh', 'What players build ' + esc(c.n.split(',')[0]) + ' around', edh.map(t => esc(tagLabel(t))).join(' › '))
       : '') +
     opt('custom', 'Choose my own mechanics', 'Rank mechanics, creature types and keywords yourself in the Build panel') +
     '</div></div>' +
@@ -1699,6 +1699,8 @@ const THEME_EDH = {
   control: /control|stax/,
   draw: /draw|wheel/
 };
+// a card that does the theme itself: a built-in theme, or a strategy only a player picks (engine/strats.js)
+const themeIs = (c, k) => (isPick(k) ? pickFit(c, k) === 1 : tags(c).th[k] === 1);
 function themeCards(k, tribe) {
   const key = k + '|' + (tribe || '') + '|' + LIB.length;
   if (themeCards.k === key) return themeCards.v;
@@ -1709,7 +1711,7 @@ function themeCards(k, tribe) {
       !tags(c).land &&
       c.r &&
       c.r < 6000 &&
-      (k === 'tribal' ? tre && (tre.test(frontType(c)) || tre.test(c.o || '')) : tags(c).th[k] === 1)
+      (k === 'tribal' ? tre && (tre.test(frontType(c)) || tre.test(c.o || '')) : themeIs(c, k))
   );
   themeCards.k = key;
   themeCards.v = v;
@@ -1736,8 +1738,8 @@ function themeCommanders(k, tribe, colors, n) {
             ? 2
             : st.themes.includes(k)
               ? 1.5
-              : tags(c).th[k] === 1
-                ? 1
+              : themeIs(c, k)
+                ? isPick(k) ? 1.5 : 1
                 : 0;
     if (!own) continue;
     const deep = pool.filter(x => x.ci.every(z => c.ci.includes(z))).length,
@@ -1752,22 +1754,9 @@ function themeBuildBox() {
     cols = g.tcol || [],
     tribe = g.ttribe || '';
   let h =
-    '<div class="grp" id="themebuild"><span class="lab">Or start from a theme</span><p class="note" style="margin:0">Pick what the deck should do. The Deck Builder suggests the commanders that build around it best, then designs the deck with that theme first.</p><div class="row" role="group" aria-label="Theme">' +
-    themeKeys()
-      .map(
-        t =>
-          '<button class="btn sm' +
-          (k === t ? ' pri' : '') +
-          '" data-act="gen-tpick" data-v="' +
-          t +
-          '" aria-pressed="' +
-          (k === t) +
-          '">' +
-          esc(THEMES[t].label) +
-          '</button>'
-      )
-      .join('') +
-    '</div>';
+    '<div class="grp" id="themebuild"><span class="lab">Or start from a theme</span><p class="note" style="margin:0">Pick what the deck should do. The Deck Builder suggests the commanders that build around it best, then designs the deck with that theme first.</p><div class="row" role="group" aria-label="Theme"><button class="btn sm' + (k === 'tribal' ? ' pri' : '') + '" data-act="gen-tpick" data-v="tribal" aria-pressed="' + (k === 'tribal') + '">' + esc(THEMES.tribal.label) + '</button>' +
+    (k && k !== 'tribal' ? '<button class="btn sm pri" data-act="gen-tpick" data-v="' + esc(k) + '" aria-pressed="true">' + esc(aimLabel(k)) + '</button>' : '') +
+    '</div>' + stratMenuHtml('theme', 'gen-tpick', stratCatalog(null), x => (x.k === k ? k : ''));
   if (!k) return h + '</div>';
   if (k === 'tribal')
     h +=
@@ -1802,7 +1791,7 @@ function themeBuildBox() {
   if (!DBINFO.complete)
     h += '<p class="note" style="margin:0">Card data is still downloading, so more commanders appear when it finishes.</p>';
   const L = themeCommanders(k, tribe, cols, g.tmore ? 30 : 8),
-    lab = k === 'tribal' ? tribe + ' tribal' : THEMES[k].label;
+    lab = k === 'tribal' ? tribe + ' tribal' : aimLabel(k);
   h += L.length
     ? L.map(x => {
         const c = find(x.n),
@@ -2044,10 +2033,12 @@ const GEN_PRICE = {
 };
 function genMechs(c, st) {
   const L = [];
-  if (c && EDH.key === c.n && EDH.state === 'ok') (EDH.tags || []).slice(0, 10).forEach(t => L.push(['edh:' + t.slug, t.label]));
-  (st.themes || []).forEach(k => {
-    const lab = k === 'tribal' ? st.tribe + ' tribal' : THEMES[k].label;
-    if (!L.some(x => sameStratLabel(x[1], lab))) L.push([k, lab]);
+  if (c && EDH.key === c.n && EDH.state === 'ok') (EDH.tags || []).slice(0, 10).forEach(t => L.some(x => x[1] === tagLabel(t)) || L.push(['edh:' + t.slug, tagLabel(t)]));
+  // the commander's own text: a combined strategy is offered as the one its text does (Lifegain or Life drain)
+  const own = (st.themes || []).flatMap(k => (STRAT_SPLIT[k] ? STRAT_SPLIT[k].filter(x => pickFit(c, x) >= 0.7).map(x => stratAim(x, c)) : [k]));
+  own.forEach(k => {
+    const lab = k === 'tribal' ? st.tribe + ' tribal' : aimLabel(k);
+    if (!L.some(x => x[0] === k || x[0] === stratAim(k, c) || sameStratLabel(x[1], lab))) L.push([k, lab]);
   });
   return L;
 }

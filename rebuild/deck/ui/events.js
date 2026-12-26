@@ -1969,7 +1969,7 @@ function handleAct(act, v, n, pArg, cutArg) {
         try {
           await loadEdh(c.n);
           if (EDH.key === c.n && EDH.state === 'ok') {
-            const re = k === 'tribal' ? new RegExp(tribe.toLowerCase().slice(0, 4)) : THEME_EDH[k],
+            const re = k === 'tribal' ? new RegExp(tribe.toLowerCase().slice(0, 4)) : THEME_EDH[k] || (stratTags(k).length ? new RegExp('^(?:' + stratTags(k).join('|') + ')$') : null),
               T0 = (EDH.tags || []).slice(0, 12),
               hit = T0.filter(t => re && re.test(t.slug)).slice(0, 1),
               rest = T0.filter(t => !hit.includes(t)).slice(0, 2 - hit.length);

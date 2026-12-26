@@ -472,6 +472,7 @@ function matchAim(c, key, tribe) {
     M[tribe] = {t: c.t, o: c.o, v};
     return v;
   }
+  if (isPick(key)) return pickFit(c, key);   // a strategy only a player picks (strats.js)
   const tg = tags(c);
   if (key === 'combo') return UP.newTh.includes('combo') && (COMBOS.by.get(c._k) || []).some(x => x.keys.length <= 3) ? 1 : 0;
   if (key === 'control') return tg.roles.has('counter') || tg.roles.has('removal') || tg.roles.has('wipe') ? 1 : 0;

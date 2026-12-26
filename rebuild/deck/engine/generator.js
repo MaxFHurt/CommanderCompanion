@@ -1540,6 +1540,12 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
       // a total budget is kept at every price level, not only Budget (owner, 7 Dec: v4reg S06-mid "Fix as proposed")
       if (!arch && nd.budget && nd.budget.total > 0) fitBudget(nd, nd.budget.total, ownAll || new Set());
     }
+    // a strategy the player picked holds its share of the deck (engine/strats.js stratFloor)
+    if (fill && !nd.archRef) {
+      const sk = stratFloor(nd, ownOnly, (seeds || []).map(c => (typeof c === 'string' ? c : c.n)));
+      if (sk.length) nd.stratKeep = sk;
+      else delete nd.stratKeep;
+    }
     // V4 Phase 05 (UP.gCombo): Combos Wanted takes a complete winning combo before the hard rules are checked on the result
     const combo = arch && fill && typeof gcWanted === 'function' ? gcWanted(nd) : null;
     const overB = arch && fill && typeof gbEnforce === 'function' ? gbEnforce(nd) : []; // V4 Phase 05
@@ -1552,7 +1558,7 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
     }
     // a generated deck starts healthy (owner, 7 Dec): Fix swaps until every health check passes
     if (fill && !nd.archRef && typeof healthFinish === 'function') {
-      const ho = {own: ownAll || new Set(), keep: (seeds || []).map(c => (typeof c === 'string' ? c : c.n)).concat(combo ? combo.names : [])}, // + the wanted combo's pieces (V4 Phase 05)
+      const ho = {own: ownAll || new Set(), keep: (seeds || []).map(c => (typeof c === 'string' ? c : c.n)).concat(combo ? combo.names : [], nd.stratKeep || [])}, // + the wanted combo's pieces (V4 Phase 05)
         hf = healthFinish(nd, ho),
         // then the checks practice games measure (being stuck on a colour, ways to win), a few swaps
         hg = healthFinish(nd, Object.assign({eval: true, max: 10}, ho));
@@ -1633,7 +1639,7 @@ function fitBudget(d, total, own, steps) {
   // Deck Architect builds never give up Sol Ring, Arcane Signet or Command Tower to the budget (owner's rule, 6 Dec: "we
   // shouldnt be losing critical cards like sol ring ever"); the old Budget path is unchanged here
   const keepCore = !!(d.contract && d.contract.v === 2),
-    keepReq = new Set(((keepCore && d.contract.required) || []).map(norm));
+    keepReq = new Set(((keepCore && d.contract.required) || []).concat((d.stratKeep || []).filter(n => ((find(n) || {}).p || 0) <= total / 25)).map(norm)); // + a picked strategy's share (strats.js), unless a card alone eats the budget
   while (left > total && cmdOnly < total && guard-- > 0) {
     const paid = d.cards
       .filter(e => !e.l && !isBasic(e.n) && !own.has(norm(e.n)) && !(keepCore && (CORE.has(norm(e.n)) || keepReq.has(norm(e.n)))))

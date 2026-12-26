@@ -1704,7 +1704,7 @@ function readBackup(text) {
           dismissed: []
         },
         d,
-        {tier: TIERS[d.tier] ? d.tier : 'budget', aims: (d.aims || []).filter(a => THEMES[a] || isEdhAim(a) || isPlanAim(a))}
+        {tier: TIERS[d.tier] ? d.tier : 'budget', aims: (d.aims || []).filter(a => THEMES[a] || isPick(a) || isEdhAim(a) || isPlanAim(a))}
       )
     );
   S.pendingRestore = {p, when};

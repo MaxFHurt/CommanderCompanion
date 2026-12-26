@@ -9,6 +9,7 @@ function genFinish(nd, fill, keep, ownAll) {
   // the player's must-include cards stay through the finish too
   keep = new Set(keep || []);
   ((nd.contract && nd.contract.required) || []).forEach(n => keep.add(keyOf(n)));
+  (nd.stratKeep || []).forEach(n => keep.add(keyOf(n))); // a picked strategy's share (engine/strats.js stratFloor)
   const str = strFinish(nd, fill, keep);
   // the strength finish swaps cards too: the deck is checked for health again after it (owner, 7 Dec; engine/mana.js)
   const ho = {own: ownAll || new Set(), keep: [...keep].concat((nd.archLast && nd.archLast.combo && nd.archLast.combo.names) || [])}, // + the wanted combo's pieces

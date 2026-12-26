@@ -805,9 +805,10 @@ const isEdhAim = a => typeof a === 'string' && a.startsWith('edh:');
 function aimLabel(a, tribe) {
   if (isEdhAim(a)) {
     const t = (EDH.tags || []).find(x => 'edh:' + x.slug === a);
-    return t ? t.label : a.slice(4).replace(/-/g, ' ');
+    return t ? tagLabel(t) : TAG_PLAIN[a.slice(4)] || a.slice(4).replace(/-/g, ' ');
   }
   if (isPlanAim(a)) return planLabel(a);
+  if (isPick(a)) return PICKS[a].label;
   return a === 'tribal' ? (tribe || 'Creature type') + ' tribal' : (THEMES[a] || {label: a}).label;
 }
 // Does the card itself do what the plan label says (its own text, type or role)? Popularity on a theme page earns no label (reason

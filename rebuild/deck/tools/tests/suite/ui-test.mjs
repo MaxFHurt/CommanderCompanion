@@ -2579,7 +2579,7 @@ const cb = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
     o.full = combosOf(d, ctxOf(d).ident).full.filter(x => x.win).length; o.names = r0 ? r0.x.names : []; 
   } finally { UP.arch = up0; S.gen = {}; S.draft = null; S.view = 'home'; render(); }
   return o; });
-T('UI-V4-COMBO-02', 'Build a Deck: up to five mechanics (sixth refused); combos for the commander listed, its own first; Build around this requires the pieces and sets Wanted, undoes on a second tap; the deck holds the combo, 99 cards, Sol Ring', cb.picked === Math.min(5, cb.opts) && cb.opts >= 1 && (cb.opts < 5 || cb.note) && cb.rows >= 1 && cb.lab && cb.own && cb.req && cb.wanted === 'wanted' && cb.on && cb.undo && cb.cards === 99 && cb.has && cb.sol && cb.full >= 1, JSON.stringify(cb));
+T('UI-V4-COMBO-02', 'Build a Deck: up to five mechanics (sixth refused); combos for the commander listed, its own first; Build around this requires the pieces and sets Wanted, undoes on a second tap; the deck holds the combo, 99 cards, Sol Ring', cb.picked === Math.min(5, cb.opts) && cb.opts > 75 && cb.rows >= 1 && cb.lab && cb.own && cb.req && cb.wanted === 'wanted' && cb.on && cb.undo && cb.cards === 99 && cb.has && cb.sol && cb.full >= 1, JSON.stringify(cb));
 } catch (e) { QUIET = false; T('UI-V4-COMBO-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-SETS-01')) { try { if (SHARD) await RESET();
 // Build a Deck's sets as chips (owner, 13 Dec): no typing, no cap (six sets taken), universes as chips that reach the contract's
@@ -2723,10 +2723,10 @@ for (const [dev, w, h] of [['phone', 393, 740], ['ipad', 1180, 820], ['ipadUp', 
       if (!(Math.abs(y1 - y) <= 2 && Math.abs(y2 - y) <= 2) || (im && !im.isConnected)) bad.push(sel + ' ' + [y, y1, y2].map(Math.round) + (im && !im.isConnected ? ' picture' : '')); };
     const b = (a, v) => '[data-act="' + a + '"]' + (v != null ? '[data-v="' + v + '"]' : '');
     S.draft = null; S.archAdv = true; S.gen = {cmd:'Captain America, Team Leader', partner:'', sets:[], setsMust:false, mech:[], mode:'basic', themeLv:1}; await loadEdh(S.gen.cmd); openGenerate(); await wait(300);
-    for (const s of [b('arch-plan1') + ':nth-of-type(2)', b('arch-power', 'casual'), b('arch-power', 'focused'), b('arch-bud', '50'), b('arch-bud', '100'), b('arch-theme-on')]) await tap('#modal', s);
-    const other = document.querySelector('#gen-other'); other.open = true; await wait(30); await tap('#modal', b('gen-tpick', 'tokens')); const stays = other.isConnected && other.open;
+    for (const s of ['#strat-pop ' + b('arch-plan1') + ':nth-of-type(2)', b('arch-power', 'casual'), b('arch-power', 'focused'), b('arch-bud', '50'), b('arch-bud', '100'), b('arch-theme-on')]) await tap('#modal', s);
+    const other = document.querySelector('#gen-other'); other.open = true; document.querySelector('#theme-creatures').open = true; await wait(30); await tap('#modal', b('gen-tpick', 'tokens')); const stays = other.isConnected && other.open;
     S.gen.mode = 'adv'; openGenerate(); await wait(300);
-    for (const s of [b('arch-strat') + ':nth-of-type(2)', b('arch-theme-all'), b('arch-main', 'speed'), b('arch-search'), b('arch-strict'), b('gen-cmdown'), b('arch-own4')]) await tap('#modal', s);
+    for (const s of ['#strat-pop ' + b('arch-strat') + ':nth-of-type(2)', b('arch-theme-all'), b('arch-main', 'speed'), b('arch-search'), b('arch-strict'), b('gen-cmdown'), b('arch-own4')]) await tap('#modal', s);
     await tap('#modal', 'select[data-act="arch-br"]', '3');
     $('#modal').hidden = true; S.gen = {};
     await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; await loadEdh(d.commander); S.view = 'decks'; S.open = true; S.tab = isNarrow() ? 'build' : 'list'; (S.bsec || (S.bsec = {})).filt = true; render(); await recsReady(d); render(); (document.querySelector('#main .cmdbox') || document.body).scrollIntoView(); await wait(500);   // its picture has loaded
@@ -2761,6 +2761,33 @@ const sm = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
   return o; });
 T('UI-V4-SUM-01', 'What this deck will do: above Generate this deck, follows the picked mechanics in Basic and Advanced, says a plan once, covers every built-in mechanic and unknown ones, and reads the likely plans when nothing is picked', sm.none && sm.one && sm.five && sm.above && sm.fits && sm.gone && sm.basic && sm.dup && sm.other && !sm.keys.length, JSON.stringify(sm));
 } catch (e) { QUIET = false; T('UI-V4-SUM-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-V4-STRAT-01')) { try { if (SHARD) await RESET();
+// Every strategy can be picked (owner, 26 Dec: "Enter the battlefield is not there ... life drain separate from life gain ... +1/+1",
+// "chaos doesn't help a player choose. It needs categories"): the Strategy list has every strategy by category in both modes,
+// each with what it does; a pick shows at the top, taps off again, and the built deck really plays it; a phone fits it.
+const sr = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1; const w = ms => new Promise(r => setTimeout(r, ms));
+  try {
+    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[], mode:'adv'}; await loadEdh(S.gen.cmd); openGenerate(); await w(200);
+    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), qa = s => [...M().querySelectorAll(s)], opt = l => qa('#strat-all .stratopt').find(b => b.querySelector('b').textContent.replace(/^(Primary|Secondary) · | ✓$/g, '') === l);
+    o.groups = qa('#strat-all .stratgrp').length; o.n = qa('#strat-all .stratopt').length;
+    o.missing = ['Enter the battlefield', 'Blink', 'Lifegain', 'Life drain', '+1/+1 counters', 'Hand disruption (discard)', 'Random effects', 'Landfall', 'Equipment'].filter(l => !opt(l)).join();
+    o.chaos = [...qa('#strat-pop button'), ...qa('#strat-all b')].some(b => /^chaos$/i.test(b.textContent.trim())); o.joined = qa('#arch button b, #strat-pop button').some(b => /Lifegain \/ drain|blink$/.test(b.textContent));
+    o.words = qa('#strat-all .stratopt small').every(x => x.textContent.length > 8);
+    const g = q('#strat-creatures'); g.open = true; opt('Enter the battlefield').click(); await w(60); o.first = S.gen.mech[0]; o.open = q('#strat-creatures').open;
+    opt('Life drain').click(); await w(60); o.two = S.gen.mech.length; o.top = q('#strat-top').textContent + q('#strat-pop').textContent; o.sum = q('#gen-sum').textContent.slice(0, 160);
+    opt('Life drain').click(); await w(60); o.off = S.gen.mech.length;
+    S.gen.mode = 'basic'; openGenerate(); await w(60); o.basic = qa('#strat-all .stratopt').length; opt('+1/+1 counters').click(); await w(60); o.one = S.gen.mech.length === 1 && /counters/.test(S.gen.mech[0]);
+    S.gen.mode = 'adv'; S.gen.mech = ['lifedrain']; S.gen.best = false; openGenerate(); q('[data-act="gen-go"]').click(); for (let i = 0; i < 900 && !(S.draft && S.draft.cards.length); i++) await w(200);
+    const d = S.draft; if (d) { o.aims = d.aims.join(); o.cards = d.cards.reduce((a, e) => a + e.q, 0); o.have = d.cards.filter(e => pickFit(find(e.n), 'lifedrain') >= .7).length; o.pool = stratCount('lifedrain', find(d.commander), ''); o.sol = d.cards.some(e => e.n === 'Sol Ring'); o.lost = (d.stratKeep || []).filter(n => !d.cards.some(e => e.n === n)); o.usd = d.budget && d.budget.total; }
+  } finally { UP.arch = up0; S.gen = {}; S.draft = null; S.view = 'home'; document.querySelector('#modal').hidden = true; render(); }
+  return o; });
+const TVS = page.viewportSize(); await page.setViewportSize({width: 390, height: 844});
+const srp = await page.evaluate(async () => { S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:['etb'], mode:'adv'}; openGenerate(); document.querySelectorAll('#strat-all details').forEach(x => (x.open = true)); await new Promise(r => setTimeout(r, 200));
+  const p = document.querySelector('#modal .panel'), r = {over: p.scrollWidth - p.clientWidth, small: [...document.querySelectorAll('.stratopt, .stratgrp > summary')].filter(e => e.getBoundingClientRect().height < 44).length}; return r; });
+if (process.env.SHOT) { await page.evaluate(() => { document.querySelectorAll('#strat-all details').forEach((x, i) => (x.open = i === 3)); document.querySelector('#strat-top').scrollIntoView(); }); await page.waitForTimeout(300); await page.screenshot({path: process.env.SHOT}); }
+await page.evaluate(() => { S.gen = {}; document.querySelector('#modal').hidden = true; render(); }); await page.setViewportSize(TVS);
+T('UI-V4-STRAT-01', 'Build a Deck offers every strategy by category with what it does, in Basic and Advanced: Enter the battlefield, Lifegain and Life drain apart, +1/+1 counters; picks show on top and tap off; the deck built plays the pick; a phone fits it', sr.groups === 12 && sr.n > 75 && !sr.missing && !sr.chaos && !sr.joined && sr.words && /etb/.test(sr.first) && sr.open && sr.two === 2 && /Primary · Enter the battlefield/.test(sr.top) && /Life drain/.test(sr.top) && sr.off === 1 && sr.basic === sr.n && sr.one && sr.cards === 99 && sr.sol && sr.have >= Math.min(16, Math.floor(sr.pool / 5)) && srp.over <= 1 && !srp.small, JSON.stringify([sr, srp]));
+} catch (e) { QUIET = false; T('UI-V4-STRAT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-GOAL-01')) { try { if (SHARD) await RESET();
 // The rest of the box above Generate this deck and the check on the finished deck (owner, 25 Dec: "Add them all"): the deck is
 // built ahead for the settings shown; its key cards, price, power and speed are that deck's; a key card can be swapped (left

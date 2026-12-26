@@ -333,3 +333,17 @@ button.card:hover { box-shadow: 0 0 0 2px var(--glow), 0 0 22px var(--pal-glow);
 .listctl select { width: 100%; min-width: 0; font-size: 13px; }
 /* deck tabs: three to a row on a phone held upright, so no tab sits alone (owner, 14 Dec: six tabs) */
 @media (max-width: 560px) { .pane > .tabs { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); } .pane > .tabs .tab { min-width: 0; } }
+/* All strategies by category (owner, 26 Dec) */
+.stratall { display: grid; gap: 6px; }
+.stratgrp { border: 1px solid var(--line, rgba(255, 255, 255, .16)); border-radius: 8px; margin: 0 0 6px; }
+.stratgrp > summary { display: block; cursor: pointer; padding: 10px 12px; min-height: 44px; box-sizing: border-box; list-style: none; }
+.stratgrp > summary::-webkit-details-marker { display: none; }
+.stratgrp > summary > b::before { content: '▸ '; color: var(--glow); }
+.stratgrp[open] > summary > b::before { content: '▾ '; }
+.stratgrp > summary > small { display: block; margin: 2px 0 0; }
+.stratgrp[open] > summary > small { display: none; }
+.stratlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 6px; padding: 0 8px 8px; }
+.stratopt { text-align: left; background: rgba(255, 255, 255, .04); border: 1px solid var(--line, rgba(255, 255, 255, .16)); border-radius: 8px; color: inherit; font: inherit; padding: 8px 10px; min-height: 44px; cursor: pointer; }
+.stratopt b, .stratopt small { display: block; }
+.stratopt small { opacity: .75; margin-top: 2px; }
+.stratopt.on { outline: 2px solid var(--pal-primary, #8a5cf6); outline-offset: -2px; }

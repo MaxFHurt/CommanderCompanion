@@ -594,7 +594,7 @@ function archSpend(d, total, own) {
     },
     cost = x => (own.has(x._n) ? 0 : x.p || 0),
     tier = TIERS[d.tier] ? d.tier : 'apex',
-    req = new Set(((d.contract && d.contract.required) || []).map(norm)),
+    req = new Set(((d.contract && d.contract.required) || []).concat(d.stratKeep || []).map(norm)), // + a picked strategy's share (strats.js stratFloor)
     used = new Set(d.cards.map(e => norm(e.n)).concat([norm(d.commander), norm(d.partner || '')])),
     dis = new Set((d.dismissed || []).map(norm)),
     pool = LIB.filter(
