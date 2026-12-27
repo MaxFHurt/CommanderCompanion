@@ -2581,6 +2581,22 @@ await page.setViewportSize({width:390, height:844}); const cvp = await page.eval
 await page.setViewportSize({width:1300, height:900}); await page.evaluate(() => render());
 T('UI-COMBO-03', 'Build stats: the best combo is drawn open with its cards, a circle of the repeating steps with cause and effect, why it works and the result; recast, web-slinging and sacrifice loops are circles and one-way effects an arrow; others and One card away open on a tap; a commander-only combo is left out; the card interactions draw and show all cards; a phone fits it', cv.rows >= 2 && cv.first && cv.tiles === 2 && cv.steps === 3 && cv.loop === 2 && cv.res && cv.why && cv.sac && cv.web && cv.oneway && cv.lines && !cv.tok && cv.second && cv.near && /Not in your deck/.test(cv.miss) && cv.card && cv.cmdOnly && cv.chains >= 1 && cv.more && cvp.w > 280 && !cvp.over, JSON.stringify([cv, cvp]));
 } catch (e) { QUIET = false; T('UI-COMBO-03', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-COMBO-04')) { try { if (SHARD) await RESET();
+// The steps come from the weekly card-data job, are kept in this browser, and fall back to the copy that came with the app (owner approved, 26 Dec)
+const cs = await page.evaluate(async () => { const o = {}, f0 = window.fetch, raw0 = COMBO_RAW, asked = []; let mode = 'ok';
+  const put = (j, ts) => idb('readwrite', st => st.put({j, ts}, 'cbs:7')), drop = () => idb('readwrite', st => st.delete('cbs:7')), has = (j, k) => !!j && k in j;
+  window.fetch = async (u, x) => { u = String(u); if (!/combo-steps\//.test(u)) return f0(u, x); const far = /card-data/.test(u); asked.push(far ? 'far' : 'own');
+    if (far && mode === 'fail') throw new Error('offline'); if (far && mode === '404') return new Response('', {status:404}); return new Response(JSON.stringify(far ? {week:1} : {own:1}), {status:200}); };
+  const go = async m => { mode = m; asked.length = 0; const j = await cbLoad(7); return [j, asked.join()]; };
+  try { COMBO_RAW = null; await drop(); let [j, a] = await go('ok'); o.weekly = has(j, 'week') && a === 'far'; await new Promise(r => setTimeout(r, 200));
+    [j, a] = await go('ok'); o.kept = has(j, 'week') && a === '';
+    COMBO_RAW = {j:{}, ts:Date.now() + 1000}; [j, a] = await go('ok'); o.newList = a === 'far'; COMBO_RAW = null;
+    await drop(); [j, a] = await go('404'); o.backup = has(j, 'own') && a === 'far,own'; [j, a] = await go('fail'); o.offline = has(j, 'own');
+    await put({old:1}, Date.now() - 8 * 864e5); [j, a] = await go('fail'); o.oldKept = has(j, 'old') && a === 'far'; [j, a] = await go('ok'); o.weekOver = has(j, 'week');
+  } finally { window.fetch = f0; COMBO_RAW = raw0; await new Promise(r => setTimeout(r, 200)); await drop(); }
+  return o; });
+T('UI-COMBO-04', 'Combo steps come from the weekly card-data job, are kept for a week or until a newer combo list, and fall back to an older kept copy, then the app’s own copy', Object.values(cs).length === 7 && Object.values(cs).every(Boolean), JSON.stringify(cs));
+} catch (e) { QUIET = false; T('UI-COMBO-04', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-COMBO-02')) { try { if (SHARD) await RESET();
 // Up to five mechanics and combo steering (owner, 13 Dec): Build a Deck takes five strategy picks (a sixth is refused), lists
 // the winning combos the commander can play under "Infinite combos" with the commander's own first; "Build around this" requires

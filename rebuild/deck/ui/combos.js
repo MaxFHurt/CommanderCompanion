@@ -2,9 +2,10 @@
 // stats page. Show interactions that the player can use in a diagram style visual") =====
 // The shape follows the interaction (owner, 23 Dec: "Any reanimate or recast should show a circle. Direct interactions should be one
 // straight arrow"): what comes back round is a circle (ringHtml) with the cause and effect of every step, a one-way effect a
-// straight arrow. Combos also say why they work, from the line of each card that does the job (cbWhy). The combos are engine/practice.js combosOf; the steps come from data/combo-steps/<shard>.json
-// (tools/build-combo-steps.mjs, Commander Spellbook), only the files the deck's combos need. Below them, "How your cards work
-// together" draws the deck's enabler -> payoff chains (engine/plans.js planOf). Shown only: no score or pick reads this file.
+// straight arrow. Combos also say why they work, from the line of each card that does the job (cbWhy). The combos are
+// engine/practice.js combosOf; the steps are combo-steps/<shard>.json (tools/build-combo-steps.mjs, Commander Spellbook), only the files
+// the deck's combos need: the card-data job makes them every week together with the combo list, data/combo-steps/ is the
+// backup copy. Below them, "How your cards work together" draws the deck's enabler -> payoff chains (engine/plans.js planOf). Shown only: no score or pick reads this file.
 const CB_SHARDS = 64, // tools/build-combo-steps.mjs SHARDS
   CB_SHOW = 5,
   CB_FILES = new Map(); // shard -> its combos (null while it loads, {} when it could not)
@@ -15,6 +16,32 @@ function cbShard(s) {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
   return h % CB_SHARDS;
 }
+// One file of steps: the copy kept in this browser for a week (or until a newer combo list arrives, so the two match), else this week's, else an older kept copy, else the one that came
+// with the app.
+const CB_URL = 'https://raw.githubusercontent.com/MaxFHurt/Deck-Companion/card-data/combo-steps/';
+async function cbLoad(f) {
+  const get = async (u, o) => {
+    const r = await fetch(u, o);
+    if (!r.ok) throw new Error('status ' + r.status);
+    const j = await r.json();
+    if (!j || typeof j !== 'object' || !Object.keys(j).length) throw new Error('empty');
+    return j;
+  };
+  const v = await idb('readonly', st => st.get('cbs:' + f)).catch(() => null);
+  if (v && v.j && Date.now() - v.ts < 7 * 864e5 && !(COMBO_RAW && COMBO_RAW.ts > v.ts)) return v.j;
+  const stop = new AbortController(),
+    late = setTimeout(() => stop.abort(), 8000);
+  try {
+    const j = await get(CB_URL + f + '.json', {cache: 'no-cache', signal: stop.signal});
+    idb('readwrite', st => st.put({j, ts: Date.now()}, 'cbs:' + f)).catch(() => {});
+    return j;
+  } catch (e) {
+    if (v && v.j) return v.j;
+    return get(String(location.href).replace(/[?#].*$/, '').replace(/[^/]*$/, '') + 'data/combo-steps/' + f + '.json');
+  } finally {
+    clearTimeout(late);
+  }
+}
 // How a combo is played: {s: steps, p: needs, m: mana, z: start zones, r: results, c: must be the commander}, with its cards in
 // the order the text counts them. null while the file loads, undefined when there are no steps for it.
 function cbSteps(x) {
@@ -22,9 +49,7 @@ function cbSteps(x) {
     f = cbShard(k);
   if (!CB_FILES.has(f)) {
     CB_FILES.set(f, null);
-    const base = String(location.href).replace(/[?#].*$/, '').replace(/[^/]*$/, '');
-    fetch(base + 'data/combo-steps/' + f + '.json')
-      .then(r => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
+    cbLoad(f)
       .then(j => CB_FILES.set(f, j))
       .catch(() => {
         CB_FILES.set(f, {});

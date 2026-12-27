@@ -5,6 +5,13 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Combo steps refresh every week (27 Dec, claude/project-thread-kdbr77, on 1.0.23; not released yet)
+
+Owner approved the idea "Refresh combo steps automatically" (26 Dec). Deck-Companion's weekly card-data job makes combo-steps/<0-63>.json
+from the same Commander Spellbook download as combos.json.gz (its PR 63). `deck/ui/combos.js` cbLoad reads those: kept in the browser a
+week or until a newer combo list, else an older kept copy, else `deck/data/combo-steps/`, now the backup. tools/build-combos.mjs and
+build-combo-steps.mjs are the same files in both repositories. No score or pick changed. Tests UI-COMBO-03, UI-COMBO-04 (new).
+
 ## Version 1.0.23 live (27 Dec, build 1.0.0-rebuild.152, Deck Builder 254)
 
 On 1.0.22: version history tab (claude/project-thread-6e0tsn 63e116f, via c8jjtl), deck values at today's prices (udtvyo 7a8cbc2), Stay on theme
