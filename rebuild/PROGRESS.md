@@ -11,6 +11,8 @@ On 1.0.22: version history tab (claude/project-thread-6e0tsn 63e116f, via c8jjtl
 four-level slider in Generate and the Build panel (c8jjtl 9db931a), two devices keep up (5wgm6w cb75fc8), card picture first (gqr4zc 97d6f84).
 Merge: storage.js openHistory dropped (history.js replaces it), stampDecks kept; history note no longer says unsaved decks have no versions.
 plan-facts.js kept at the live table. Aaron 27 Dec 05:32Z: "Send all updates that are ready live until told otherwise" (replaces the slots).
+Tests (27 Dec): full suites all pass apart from long-standing leftovers (flows_ui 33/34, semantics 61/2); UI 177/177; saves_ui 49/49;
+twodev_ui 36/36; devices_ui 704/704; gate 7/0 gameplay (freeze-check now allows the save-fix files); health 24/24, 0 without Sol Ring; quick 13/13.
 
 ## Card window: picture first (27 Dec, claude/project-thread-gqr4zc, on 1.0.22, not live yet)
 
