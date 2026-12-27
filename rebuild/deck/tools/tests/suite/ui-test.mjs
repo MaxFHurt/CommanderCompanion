@@ -2825,7 +2825,7 @@ if (RUN('UI-DROP-01')) { try { if (SHARD) await RESET();
 const dr = {}; for (const [k, vw, vh, kb] of [['desk', 1300, 900, 0], ['phone', 393, 760, 336], ['se', 375, 667, 300], ['ipadL', 1180, 820, 400]]) { await page.setViewportSize({width:vw, height:vh});
   dr[k] = await page.evaluate(async kb => { const o = {}, vv = window.visualViewport, frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     const keys = n => { if (n) Object.defineProperty(vv, 'height', {configurable:true, get:() => innerHeight - n}); else delete vv.height; vv.dispatchEvent(new Event('resize')); };
-    try { for (const [id, box, open] of [['gen-q', 'gen-res', () => { S.gen = {}; openGenerate(); }], ['su-q', 'su-res', () => openSetup()], ['seed-q', 'seed-res', () => openSeed()]]) {
+    try { for (const [id, box, open] of [['gen-q', 'gen-res', () => { S.gen = {}; openGenerate(); }], ['su-q', 'su-res', () => openSetup()], ['seed-q', 'seed-res', () => { S.seed = {cards:[], paste:false}; openSeed(); }]]) {
         document.querySelector('#modal').hidden = true; document.querySelector('#modal').innerHTML = ''; if (id === 'su-q') handleAct('new-deck', 'commander', '');
         open(); await frame(); const q = document.getElementById(id); if (!q) { o[id] = 'no box'; continue; }
         q.focus(); keys(kb); q.value = 'th'; q.dispatchEvent(new Event('input', {bubbles:true})); await frame();
