@@ -308,11 +308,11 @@ const reloadApp = async () => { await page.reload({waitUntil:'load'}); await unt
 await page.evaluate(() => { try { ['cc.gen.last', 'cc.gen.mode', 'cc.gen.bud'].forEach(k => localStorage.removeItem(k)); } catch (e) {} });
 await reloadApp();
 const gi = await page.evaluate(() => { const o = {}; S.draft = null; S.gen = {cmd: 'Captain America, Team Leader'}; openGenerate();
-  const M = $('#modal'); o.first = {mode: S.gen.mode, basicOn: !!M.querySelector('[data-act="arch-mode"][data-v="basic"].pri'), bud: !!M.querySelector('[data-act="arch-bud"][data-v="250"].pri'), total: S.gen.k.budget.total, theme: !!M.querySelector('[data-act="arch-theme-on"].on'), sliders: M.querySelectorAll('#arch input[type=range]').length};
+  const M = $('#modal'); o.first = {mode: S.gen.mode, basicOn: !!M.querySelector('[data-act="arch-mode"][data-v="basic"].pri'), bud: !!M.querySelector('[data-act="arch-bud"][data-v="250"].pri'), total: S.gen.k.budget.total, theme: archThemeLv(S.gen), sliders: [...M.querySelectorAll('#arch input[type=range]')].map(e => e.dataset.act + ':' + e.value).join()};
   M.querySelector('[data-act="arch-bud"][data-v="100"]').click(); $('#modal').querySelector('[data-act="arch-mode"][data-v="adv"]').click(); $('#modal').hidden = true; return o; });
 await reloadApp();
 Object.assign(gi, await page.evaluate(() => { S.draft = null; S.gen = {cmd: 'Captain America, Team Leader'}; openGenerate(); const o = {after: {mode: S.gen.mode, total: S.gen.k.budget.total, limit: S.gen.k.budget.limit, box: $('#arch-usd') && $('#arch-usd').value}}; $('#modal').hidden = true; try { ['cc.gen.last', 'cc.gen.mode', 'cc.gen.bud'].forEach(k => localStorage.removeItem(k)); } catch (e) {} return o; }));
-T('UI-GEN-INIT-01', 'Generate after a fresh page load: a new player starts in Basic, $250, Stay on theme off, no sliders; after another reload the last choices (Advanced, $100) are kept', gi.first.mode === 'basic' && gi.first.basicOn && gi.first.bud && gi.first.total === 250 && !gi.first.theme && !gi.first.sliders && gi.after.mode === 'adv' && gi.after.total === 100 && gi.after.limit === 'total' && gi.after.box === '100', JSON.stringify(gi));
+T('UI-GEN-INIT-01', 'Generate after a fresh page load: a new player starts in Basic, $250, Stay on theme at Best build, its slider the only one; after another reload the last choices (Advanced, $100) are kept', gi.first.mode === 'basic' && gi.first.basicOn && gi.first.bud && gi.first.total === 250 && gi.first.theme <= 1 && gi.first.sliders === 'arch-theme:0' && gi.after.mode === 'adv' && gi.after.total === 100 && gi.after.limit === 'total' && gi.after.box === '100', JSON.stringify(gi));
 } catch (e) { QUIET = false; T('UI-GEN-INIT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-AN-SCORE-01')) { try { if (SHARD) await RESET();
 // 23 Nov: one deck score on every page: Analyze this build shows the same number as Build stats and the power bar for the same complete deck.
@@ -1862,16 +1862,16 @@ if (RUN('UI-THEME-02')) { try { if (SHARD) await RESET();
 const th = await page.evaluate(async () => { const out = {};
   await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch();
   S.view = 'decks'; S.open = true; render();
-  S.gen = Object.assign(genDefaults(), {cmd: d.commander}); openGenerate(); out.slider = !!document.querySelector('#modal [data-act="arch-theme-on"]');
-  // switches since 20 Dec (owner approved): Stay on theme on = 2, off = 1 (the default); Every card on theme = 4
-  S.gen.themeLv = 2; archAct('arch-theme-on'); out.lv0 = archThemeLv(S.gen) === 1; archAct('arch-theme-all'); out.lv4 = archThemeLv(S.gen) === 4 && S.gen.theme; $('#modal').hidden = true;
+  S.gen = Object.assign(genDefaults(), {cmd: d.commander}); openGenerate(); out.slider = !!document.querySelector('#modal input[type=range][data-act="arch-theme"]');
+  // a slider again since 26 Dec (owner: "There should be levels to that"): Best build 0, then 2, 3, 4
+  S.gen.themeLv = 2; archAct('arch-theme', '0'); out.lv0 = archThemeLv(S.gen) === 0 && !S.gen.theme; archAct('arch-theme', '3'); out.lv3 = archThemeLv(S.gen) === 3; archAct('arch-theme', '4'); out.lv4 = archThemeLv(S.gen) === 4 && S.gen.theme; $('#modal').hidden = true;
   d.upSet = Object.assign({}, UPSET_DEF); upSetChange(d, 'upset-theme', 0); out.off = d.themeFirst === false; upSetChange(d, 'upset-theme', 3); out.on = d.themeFirst === true && d.upSet.theme === 3;
   upSetChange(d, 'upset-theme', 0);
   const g0 = window.genRun; let got = null; window.genRun = async nd => { got = nd; return {k: 0}; };
   try { await regenBuild(d); } catch (e) {} window.genRun = g0;
   out.regen = !!got && got.upSet && got.upSet.theme === 0 && got.themeFirst === false;
   S.profile.decks = S.profile.decks.filter(x => x !== d && (!got || x.id !== got.id)); S.view = 'home'; $('#modal').hidden = true; render(); return out; });
-T('UI-THEME-02', 'Stay on theme steers builds: Build window slider sets the level; the deck slider sets Theme first; Regenerate whole deck builds with the deck’s level', th.slider && th.lv0 && th.lv4 && th.off && th.on && th.regen, JSON.stringify(th));
+T('UI-THEME-02', 'Stay on theme steers builds: Build window slider sets the level; the deck slider sets Theme first; Regenerate whole deck builds with the deck’s level', th.slider && th.lv0 && th.lv3 && th.lv4 && th.off && th.on && th.regen, JSON.stringify(th));
 } catch (e) { QUIET = false; T('UI-THEME-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-LEFT-01')) { try { if (SHARD) await RESET();
 // Owner, 13 Dec ("I want the left panel in the deck editor to always be about regenerating or generating a deck for the first
@@ -2528,7 +2528,7 @@ const ar = await page.evaluate(async () => { const o = {}, up0 = UP.arch, lib0 =
     S.profile.library = {}; S.profile.decks.flatMap(d => d.cards).slice(0, 40).forEach(e => libAdd(e.n, 1));
     S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[], mode:'adv'}; openGenerate();
     const M = () => document.querySelector('#modal'), q = s => M().querySelector(s);
-    o.screen = [!!q('#arch'), !!q('[data-act="arch-mode"][data-v="adv"].pri'), /Let the engine choose/.test(M().textContent), !q('#arch [type=range].archsl')];
+    o.screen = [!!q('#arch'), !!q('[data-act="arch-mode"][data-v="adv"].pri'), /Let the engine choose/.test(M().textContent), !q('#arch [type=range].archsl:not([data-act="arch-theme"])')];
     if (!q('#arch-usd')) handleAct('arch-bud', '250'); const box = q('#arch-usd'); o.budgetBox = !!box && !q('#arch-usd-r') && !!q('[data-act="arch-bud"]');
     box.value = '100'; box.dispatchEvent(new Event('change', {bubbles:true})); o.total = S.gen.k.budget.total;
     q('[data-act="arch-strict"]').click(); q('[data-act="arch-own4"]').click();
@@ -2750,10 +2750,10 @@ for (const [dev, w, h] of [['phone', 393, 740], ['ipad', 1180, 820], ['ipadUp', 
       if (!(Math.abs(y1 - y) <= 2 && Math.abs(y2 - y) <= 2) || (im && !im.isConnected)) bad.push(sel + ' ' + [y, y1, y2].map(Math.round) + (im && !im.isConnected ? ' picture' : '')); };
     const b = (a, v) => '[data-act="' + a + '"]' + (v != null ? '[data-v="' + v + '"]' : '');
     S.draft = null; S.archAdv = true; S.gen = {cmd:'Captain America, Team Leader', partner:'', sets:[], setsMust:false, mech:[], mode:'basic', themeLv:1}; await loadEdh(S.gen.cmd); openGenerate(); await wait(300);
-    for (const s of ['#strat-pop ' + b('arch-plan1') + ':nth-of-type(2)', b('arch-power', 'casual'), b('arch-power', 'focused'), b('arch-bud', '50'), b('arch-bud', '100'), b('arch-theme-on')]) await tap('#modal', s);
+    for (const s of ['#strat-pop ' + b('arch-plan1') + ':nth-of-type(2)', b('arch-power', 'casual'), b('arch-power', 'focused'), b('arch-bud', '50'), b('arch-bud', '100'), b('arch-theme', '2')]) await tap('#modal', s);
     const other = document.querySelector('#gen-other'); other.open = true; document.querySelector('#theme-creatures').open = true; await wait(30); await tap('#modal', b('gen-tpick', 'tokens')); const stays = other.isConnected && other.open;
     S.gen.mode = 'adv'; openGenerate(); await wait(300);
-    for (const s of ['#strat-pop ' + b('arch-strat') + ':nth-of-type(2)', b('arch-theme-all'), b('arch-main', 'speed'), b('arch-search'), b('arch-strict'), b('gen-cmdown'), b('arch-own4')]) await tap('#modal', s);
+    for (const s of ['#strat-pop ' + b('arch-strat') + ':nth-of-type(2)', b('arch-theme', '4'), b('arch-main', 'speed'), b('arch-search'), b('arch-strict'), b('gen-cmdown'), b('arch-own4')]) await tap('#modal', s);
     await tap('#modal', 'select[data-act="arch-br"]', '3');
     $('#modal').hidden = true; S.gen = {};
     await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; await loadEdh(d.commander); S.view = 'decks'; S.open = true; S.tab = isNarrow() ? 'build' : 'list'; (S.bsec || (S.bsec = {})).filt = true; render(); await recsReady(d); render(); (document.querySelector('#main .cmdbox') || document.body).scrollIntoView(); await wait(500);   // its picture has loaded
@@ -2860,14 +2860,14 @@ const bm = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
   try {
     S.draft = null; S.gen = {cmd:'Captain America, Team Leader', partner:'', sets:[], setsMust:false, mech:[], mode:'basic', themeLv:1}; await loadEdh(S.gen.cmd); await loadThemes(S.gen.cmd, (EDH.tags || []).slice(0, 3).map(t => 'edh:' + t.slug)); openGenerate();
     const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), click = s => { const e = q(s); if (e) e.click(); return !!e; };
-    o.six = ['arch-plan1', 'arch-power', 'arch-bud', 'arch-theme-on'].every(a => !!q('#arch [data-act="' + a + '"]')) && !q('#arch input[type=range]') && !q('#arch-adv') && !q('[data-act="arch-own1"]') && !q('[data-act="arch-combo"]');
+    o.six = ['arch-plan1', 'arch-power', 'arch-bud', 'arch-theme'].every(a => !!q('#arch [data-act="' + a + '"]')) && [...M().querySelectorAll('#arch input[type=range]')].map(e => e.dataset.act).join() === 'arch-theme' && !q('#arch-adv') && !q('[data-act="arch-own1"]') && !q('[data-act="arch-combo"]');
     const plans = [...M().querySelectorAll('[data-act="arch-plan1"]')].filter(b => b.dataset.v);
     plans[0].click(); const p2 = [...M().querySelectorAll('[data-act="arch-plan1"]')].filter(b => b.dataset.v); if (p2[1]) p2[1].click(); o.onePlan = S.gen.mech.length === 1 && !!p2[1];
     click('[data-act="arch-power"][data-v="casual"]'); o.casual = S.gen.k.bracket === 2 && S.gen.k.combos.mode === 'off';
     click('[data-act="arch-bud"][data-v="100"]'); o.bud = S.gen.k.budget.limit === 'total' && S.gen.k.budget.total === 100;
     o.own = S.gen.k.collection.level === 2; // owned cards always first, no switch (owner, 22 Dec)
     click('[data-act="arch-power"][data-v="focused"]'); o.focused = S.gen.k.bracket === 3 && S.gen.k.combos.mode === 'wanted'; click('[data-act="arch-power"][data-v="casual"]');
-    click('[data-act="arch-theme-on"]'); o.theme = archThemeLv(S.gen) === 2; click('[data-act="arch-theme-on"]'); o.theme = o.theme && archThemeLv(S.gen) === 1;
+    click('[data-act="arch-theme"][data-v="2"]'); o.theme = archThemeLv(S.gen) === 2; click('[data-act="arch-theme"][data-v="3"]'); o.theme = o.theme && archThemeLv(S.gen) === 3; click('[data-act="arch-theme"][data-v="0"]'); o.theme = o.theme && archThemeLv(S.gen) === 0;
     S.gen.k.excluded = ['Arcane Signet']; openGenerate(); o.inUse = /1 Advanced setting in use/.test(q('#arch').textContent); S.gen.k.excluded = [];
     // too narrow: Every card on theme (Advanced)
     S.gen.mode = 'adv'; S.gen.themeLv = 4; S.gen.narrowOk = ''; openGenerate(); const w = q('#arch-narrow'); o.warn = w ? w.textContent.slice(0, 140) : '';
@@ -2878,7 +2878,7 @@ const bm = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
     o.gc = d.cards.filter(e => { const c = find(e.n); return c && c.gc; }).length;
   } finally { UP.arch = up0; S.gen = {}; S.draft = null; S.view = 'home'; render(); }
   return o; });
-T('UI-V4-BASIC-01', 'Basic mode: plan, power, budget, on theme, no sliders and no switches for owned cards or combos; one plan, Casual (Bracket 2, no combos), Focused (Bracket 3, combo wanted), a $100 budget, owned cards first and Stay on theme write the contract; an Advanced setting in use is named; the too-narrow warning names cards Every card on theme keeps out and Loosen turns it off; the Casual $100 deck has 99 cards, no Game Changers and stays within 10% of the budget',
+T('UI-V4-BASIC-01', 'Basic mode: plan, power, budget, a Stay on theme slider (Best build, Creatures, Mostly, All) as the only slider, no switches for owned cards or combos; one plan, Casual (Bracket 2, no combos), Focused (Bracket 3, combo wanted), a $100 budget, owned cards first and Stay on theme write the contract; an Advanced setting in use is named; the too-narrow warning names cards Every card on theme keeps out and Loosen turns it off; the Casual $100 deck has 99 cards, no Game Changers and stays within 10% of the budget',
   bm.six && bm.onePlan && bm.casual && bm.focused && bm.bud && bm.own && bm.theme && bm.inUse && /leave out \d+ cards/.test(bm.warn) && bm.loosen && bm.after && bm.cards === 99 && bm.k && bm.gc === 0 && bm.cost <= 110, JSON.stringify(bm));
 } catch (e) { QUIET = false; T('UI-V4-BASIC-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-LEAN-01')) { try { if (SHARD) await RESET();

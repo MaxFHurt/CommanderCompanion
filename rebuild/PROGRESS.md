@@ -5,6 +5,14 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Deck Builder: Stay on theme slider back in Build a Deck (27 Dec, branch claude/project-thread-c8jjtl, not live yet)
+
+Owner 26 Dec: "I also still want some sliders in the generator. Not all toggles. Like for keeping cards on theme." The two
+theme switches became one four-stop slider (Best build, Creatures on theme, Mostly on theme, All on theme) in Basic and Advanced.
+Lean on theme is left out: it moves no card in an Apex build. Measured on 5 test commanders (cards changed / strong cards lost
+per deck): Lean 0/0, Creatures 4.8/1.0, Mostly 9.8/2.0, All 26.8/11.0. The other switches stay switches: their in-between
+steps build the same deck. No card count change. Tests: 14 targeted UI tests pass.
+
 ## Version 1.0.20 live (26 Dec, build 1.0.0-rebuild.149, Deck Builder 251)
 
 Taps on build options stay put (claude/project-thread-0g3ect bd92ddb) on 1.0.19, shipped when tested (Aaron 26 Dec 16:08Z: "If everything is tested. Push it live"): changing a build option no longer
