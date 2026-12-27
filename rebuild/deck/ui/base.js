@@ -310,7 +310,7 @@ function picNote(c) {
   const x = S.pick,
     fn = x && x.fn != null ? x.fn : x && x.id === c.id ? c.fn : (shownPrint(c) || {}).fn || '';
   return fn && norm(fn) !== c._n
-    ? 'The picture shows the ' + esc(fn) + ' printing of ' + esc(c.n) + ' (same card, another name).'
+    ? esc(fn) + ' is a printing of ' + esc(c.n) + '.'
     : '';
 }
 function pickHtml(c) {
