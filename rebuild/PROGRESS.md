@@ -5,6 +5,13 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.21 live (27 Dec, build 1.0.0-rebuild.150, Deck Builder 252)
+
+Deck saves never lost (claude/project-thread-5wgm6w 1afe015) on 1.0.20. Aaron 26 Dec 23:50Z: "I am not waiting 75 minutes. Fix the save
+problem and get it live": shipped on short checks (saves, sync, accounts, offline, update, quick); full suites run on the live version after.
+Short checks on 1.0.21: saves_ui 49/49, accounts_ui 70/70, online_ui 45/45, offline_ui 5/5, update_ui 4/4, quick 13/13. Way back: main 4799f19
+(1.0.20) reads decks saved by 1.0.21 (save thread checked); 1.0.20 keeps only 12 unsaved decks, 1.0.21 keeps 40.
+
 ## Version 1.0.20 live (26 Dec, build 1.0.0-rebuild.149, Deck Builder 251)
 
 Taps on build options stay put (claude/project-thread-0g3ect bd92ddb) on 1.0.19, shipped when tested (Aaron 26 Dec 16:08Z: "If everything is tested. Push it live"): changing a build option no longer
