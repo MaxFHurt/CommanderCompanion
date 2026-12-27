@@ -9,6 +9,8 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 
 Combo steps refresh automatically (claude/project-thread-kdbr77 b8d6038, idea approved by Aaron on the status page): read from
 Deck-Companion's card-data branch, kept a week, bundled deck/data/combo-steps as backup (404 until Deck-Companion PR 63 merges).
+Tests: full suites all pass apart from long-standing leftovers (flows_ui 33/34, semantics 61/2); UI 177/177; offline_ui 5/5; saves 49/49;
+twodev 36/36; devices_ui 704/704; gate 7/0; health 24/24, 0 without Sol Ring; quick 13/13.
 
 ## Combo steps refresh every week (27 Dec, claude/project-thread-kdbr77, on 1.0.23; not released yet)
 
