@@ -164,6 +164,26 @@ function syncDeckPage() {
   syncAwayAt = 0;
   pushDeckEdits();
 }
+// Two devices open at once (owner, 26 Dec: "I need flawless sync across devices"): an edit goes up a few seconds after it is
+// made, and a deck being worked on takes the other device's changes about once a minute, so neither goes on from an old copy.
+// Nothing happens over a running build, an open window or a box being typed in.
+const LIVE = {t: 0, at: 0, tap: 0};
+function liveSync() {
+  if (document.hidden || !linkedOnline()) return;
+  if (window.deckBusy && window.deckBusy()) return void liveSoon(10000);
+  if (textBox(document.activeElement)) return void liveSoon(10000);
+  LIVE.at = Date.now();
+  pushDeckEdits();
+}
+function liveSoon(ms) {
+  clearTimeout(LIVE.t);
+  LIVE.t = setTimeout(liveSync, ms);
+}
+addEventListener('pointerdown', () => (LIVE.tap = Date.now()), {passive: true, capture: true});
+setInterval(() => {
+  // only while the player is here: a page left open on a table does not download the save every minute
+  if (Date.now() - LIVE.tap < 180000 && Date.now() - LIVE.at > 60000) liveSync();
+}, 15000);
 // A text box the player types in (not a button, checkbox or slider), inside the page or a window
 function textBox(a) {
   return !!(a && a.closest && a.closest('#main') && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(button|checkbox|radio|range|submit|reset|file|color|image|hidden)$/i.test(a.type || ''))));
