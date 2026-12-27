@@ -5,6 +5,12 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.25 live (27 Dec, build 1.0.0-rebuild.154, Deck Builder 256)
+
+On 1.0.24: Generate from a commander results no longer cut off, sets/universes in one drop-down (claude/project-thread-eswod6 2b8c6e0);
+Build a Deck loads its own commander's EDHREC data when another deck's was in memory (0g3ect 46c60e9, idea ordertests; UI-V4-SUM-01,
+UI-V4-BASIC-01, UI-CW-02, UI-B135-01 no longer known failures). UI only. plan-facts.js kept at the live table.
+
 ## Version 1.0.24 live (27 Dec, build 1.0.0-rebuild.153, Deck Builder 255)
 
 Combo steps refresh automatically (claude/project-thread-kdbr77 b8d6038, idea approved by Aaron on the status page): read from
