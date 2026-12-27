@@ -2815,6 +2815,9 @@ const sm = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
     S.draft = null; S.gen = {cmd:'Atraxa, Praetors\' Voice', tier:'apex', partner:'', sets:[], setsMust:false, mech:[], mode:'adv'};
     await loadEdh(S.gen.cmd); await loadThemes(S.gen.cmd, (EDH.tags || []).slice(0, 3).map(t => 'edh:' + t.slug)); openGenerate();
     const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), txt = () => (q('#gen-sum') || {textContent: ''}).textContent;
+    // the deck open behind can take the play data back between the load and the window opening: the window then reads its own again
+    for (let i = 0; i < 100 && !(EDH.key === S.gen.cmd && EDH.state === 'ok' && /will likely do/.test(txt())); i++) await new Promise(r => setTimeout(r, 50));
+    await loadThemes(S.gen.cmd, (EDH.tags || []).slice(0, 3).map(t => 'edh:' + t.slug)); openGenerate();
     o.none = /will likely do/.test(txt());
     const pick = () => [...M().querySelectorAll('[data-act="arch-strat"]')].filter(b => b.dataset.v);
     const vs = pick().map(b => b.dataset.v).slice(0, 5), tap = v => pick().find(b => b.dataset.v === v).click();

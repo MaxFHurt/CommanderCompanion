@@ -11,7 +11,8 @@ Idea ordertests, approved by Aaron 26 Dec. App problem found by UI-V4-BASIC-01: 
 deck's (a deck open behind it, or Back from a commander looked at) showed no EDHREC count, plan data or too-narrow warning until the next
 tap; openGenerate (ui/deck.js) now reads its own commander's and redraws. Tests out of date since 1.0.19: UI-B135-01/01b held power-scale rows to
 the old "players keep the precon card" rule; UI-CW-02 expected "This upgrade's swap" for a made-up pair that lowers power (it now also opens a
-real upgrade row). UI-V4-SUM-01 already passed on 1.0.23. No picks or scores change.
+real upgrade row). UI-V4-SUM-01 passed on 1.0.23 but could lose the same race for the play data; it now waits for it. No picks or scores change. Tests: the two
+orders that used to fail now pass (39/39 and 30/30), and 14 Build a Deck tests pass. Left to the release: full suite, devices_ui.
 
 ## Version 1.0.23 live (27 Dec, build 1.0.0-rebuild.152, Deck Builder 254)
 
