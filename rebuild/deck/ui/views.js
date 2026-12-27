@@ -232,9 +232,7 @@ function viewDecks() {
       (isDraft
         ? '<span class="chip warn">Not saved yet</span>' + (PROF.fail ? '<span id="save-note">' + saveNote() + '</span>' : '') + '<button class="btn pri" data-act="confirm-open" style="margin-left:auto">Confirm &amp; Save…</button>' +
           undoBtn() +
-          '<button class="btn danger" data-act="draft-discard">Discard</button>' +
-          (typeof archOverHtml === 'function' ? archOverHtml(od) : '') +
-          (typeof apexHtml === 'function' ? apexHtml(od) : '')
+          '<button class="btn danger" data-act="draft-discard">Discard</button>'
         : '<span class="note" id="save-note" style="flex:1">' + saveNote() + '</span>' +
           (rvUnfinished(od) ? '<span class="chip warn">Unfinished</span><button class="btn pri" data-act="confirm-open">Confirm…</button>' : '') +
           undoBtn() +
@@ -247,6 +245,8 @@ function viewDecks() {
           od.id +
           '" aria-haspopup="dialog">More…</button>') +
       '</div>' +
+      // notes never sit inside the button bar: it is one row that doesn't wrap on a phone (owner, 27 Dec)
+      (isDraft && typeof archOverHtml === 'function' ? archOverHtml(od) : '') +
       '<div class="work">' +
       (narrow ? '' : build) +
       '<section class="panel pane"><div class="tabs" role="tablist">' +
@@ -1470,33 +1470,34 @@ function upCardCount(R, d) {
   return n;
 }
 // the deck's name, player, folder and tags (moved from the Build panel, owner 13 Dec: the left panel is only about building)
-function deckInfoHtml(d) {
+function deckInfoHtml(d, A) {
   return (
     // owner, 14 Dec ("In the actual deck list we need to be able to edit the decks name"): the name box is always shown at the top
     // of the Decklist tab (it was folded away); the header title follows as you type (events.js 'input'); More… > Rename jumps here
     '<div class="row dname"><label class="lab" for="deck-name" style="margin:0;white-space:nowrap">Deck name</label><input type="text" id="deck-name" value="' +
     esc(d.name) +
-    '" maxlength="60" enterkeyhint="done" autocomplete="off" style="flex:1 1 200px;min-width:0;width:auto"></div>' +
-    '<details class="grp dmeta" id="dinfo"' + (S.dinfoOpen ? ' open' : '') + '><summary><span class="lab" style="margin:0">Player, folder and tags</span></summary>' +
+    '" maxlength="60" enterkeyhint="done" autocomplete="off" style="flex:1 1 200px;min-width:0;width:auto"><span class="lab dstat">' +
+    deckStat(d, A) +
+    '</span></div>' +
+    // what can be read about the deck, folded, side by side where there is room; the cards come first (owner, 27 Dec)
+    '<div class="dfolds"><details class="grp dmeta" id="dinfo"' + (S.dinfoOpen ? ' open' : '') + '><summary><span class="lab" style="margin:0">Player, folder and tags</span></summary>' +
     playerSel('deck-player', playerOf(d)) +
     orgBox(d) +
-    '</details>'
+    '</details>' +
+    goalHtml(d) + // Does it match? (ui/plansum.js)
+    (d === S.draft && typeof apexHtml === 'function' ? apexHtml(d) : '') + // Strategies compared (ui/apex.js)
+    '</div>'
   );
 }
 function listPanel(d, A) {
   return (
-    deckInfoHtml(d) +
-    goalHtml(d) + // Does it match? (ui/plansum.js)
+    deckInfoHtml(d, A) +
     // owner, 14 Dec: no buttons here (Add to buy list removed as confusing; Export list moved to the More… menu); View all (the same list again in a pop-up) is gone; search, then the Group/Sort/Show drop-downs
-    '<div class="row"><span class="lab" style="flex:1 1 100%;margin:0;white-space:nowrap">' +
-    deckStat(d, A) +
-    '</span>' +
-    '</div>' +
-    '<input type="search" id="deck-q" placeholder="Search this deck by name, type or rules text" autocomplete="off" value="' +
+    '<div class="dfind"><input type="search" id="deck-q" placeholder="Search this deck by name, type or rules text" autocomplete="off" value="' +
     esc(S.deckQ || '') +
     '">' +
     listBar(d) +
-    '<div class="scroll rows" id="rows" data-keep>' +
+    '</div><div class="scroll rows" id="rows" data-keep>' +
     listRows(d, S.deckQ) +
     considerHtml(d) +
     '</div>'

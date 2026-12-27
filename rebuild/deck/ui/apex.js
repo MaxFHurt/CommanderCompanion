@@ -164,38 +164,35 @@ async function apexRun(nd, seeds, ownOnly, ownAll, fill) {
 function apexNote(d) {
   const A = d && d.apex;
   if (!A) return '';
-  return ' Apex search tried ' + A.tried.length + ' strategies and kept ' + A.kept + (A.stronger ? '; another one judged stronger, see the note on the draft.' : '.');
+  return ' Apex search tried ' + A.tried.length + ' strategies and kept ' + A.kept + (A.stronger ? '; another one judged stronger, see Strategies compared.' : '.');
 }
-// The read-out on the draft: what was tried, how each read, what the games said, and the runner-up one tap away.
+// The read-out on the draft: a folded line on the Decklist (owner, 27 Dec: the page was "a mess" with it open above the deck).
+// Opened: each strategy tried with its strength, what the test games said, and the runner-up one tap away.
 function apexHtml(d) {
   const A = d && d.apex;
   if (!A || !A.tried) return '';
   const row = t =>
-    '<li>' +
-    (t.kept ? '<b>' + esc(t.label) + '</b> (kept)' : esc(t.label)) +
-    ': ' +
-    (t.ok ? 'strength ' + Math.round(t.total) + ' (cards ' + Math.round(t.power) + ', mana ' + Math.round(t.mana) + ', ways to win ' + t.ways + ')' : 'set aside, it broke a rule of this build (' + esc(t.why) + ')') +
-    '</li>';
+    '<li' + (t.kept ? ' class="ok"' : '') + '><span>' + esc(t.label) + (t.ok ? '' : '<small class="note">Left out: ' + esc(t.why) + '</small>') + '</span>' +
+    (t.kept ? '<span class="chip good">This deck</span>' : '') +
+    '<b>' + (t.ok ? Math.round(t.total) : '–') + '</b></li>';
   const G = A.games,
-    g = G
-      ? ' The best two each played ' + G.n + (G.judge ? ' quick test games on the same shuffles' : ' practice games') + ': the deck kept did better in ' + G.kept + ', the other in ' + G.other + (G.tie ? ', ' + G.tie + ' even' : '') + (G.clear ? '.' : ', too close to call, so today\'s deck stayed unless the other read clearly stronger.')
-      : '';
-  const why = A.mine
-    ? 'Your strategy was kept, as you chose it.' + (A.stronger && A.alt ? ' <b>' + esc(A.alt.label) + ' judged stronger</b> in the test games.' : '')
-    : 'The strongest was kept.';
+    g = !G
+      ? ''
+      : !G.clear
+        ? 'Too close to call in ' + G.n + ' test games.'
+        : 'In ' + G.n + ' test games, this deck did better in ' + G.kept + ' and the runner-up in ' + G.other + '.';
   return (
-    '<div class="tip" id="apex-note" style="display:block;flex-basis:100%"><b>Apex search.</b> ' +
-    A.tried.length +
-    ' strategies were built as whole decks and compared. ' +
-    why +
-    g +
-    '<ul style="margin:6px 0 6px 18px">' +
+    '<details class="grp goal apexn" id="apex-note"' + (S.apexOpen ? ' open' : '') + '><summary><span class="lab" style="margin:0">Strategies compared</span>' +
+    (A.stronger && A.alt ? '<span class="chip warn">Another tested stronger</span>' : '<span class="chip good">' + (A.mine ? 'Your pick kept' : 'Best of ' + A.tried.length) + '</span>') +
+    '</summary><div class="apexh lab"><span>Strategy</span><span>Strength</span></div><ul>' +
     A.tried.map(row).join('') +
     '</ul>' +
-    (A.alt ? '<div class="row"><button class="btn sm" data-act="apex-alt">Switch to ' + esc(A.alt.label) + '</button><span class="note">You can switch back. Nothing is saved until Confirm &amp; Save.</span></div>' : '') +
-    '</div>'
+    (g ? '<p class="note">' + g + '</p>' : '') +
+    (A.alt ? '<button class="btn sm" data-act="apex-alt">Switch to ' + esc(A.alt.label) + '</button>' : '') +
+    '</details>'
   );
 }
+document.addEventListener('toggle', ev => ev.target && ev.target.id === 'apex-note' && (S.apexOpen = ev.target.open), true);
 // Switch the draft to the runner-up (and back): the two decks trade places.
 function apexAct(act) {
   const d = S.draft;
