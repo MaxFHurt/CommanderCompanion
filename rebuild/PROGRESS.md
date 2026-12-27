@@ -11,6 +11,8 @@ Deck saves never lost (claude/project-thread-5wgm6w 1afe015) on 1.0.20. Aaron 26
 problem and get it live": shipped on short checks (saves, sync, accounts, offline, update, quick); full suites run on the live version after.
 Short checks on 1.0.21: saves_ui 49/49, accounts_ui 70/70, online_ui 45/45, offline_ui 5/5, update_ui 4/4, quick 13/13. Way back: main 4799f19
 (1.0.20) reads decks saved by 1.0.21 (save thread checked); 1.0.20 keeps only 12 unsaved decks, 1.0.21 keeps 40.
+Full suites after release (27 Dec 01:40Z, on live 1.0.21): all pass apart from long-standing leftovers (flows_ui 33/34, semantics 61/2);
+UI 176/176; saves_ui 49/49; devices_ui 704/704; health 24/24, 0 without Sol Ring.
 
 ## Version 1.0.20 live (26 Dec, build 1.0.0-rebuild.149, Deck Builder 251)
 
