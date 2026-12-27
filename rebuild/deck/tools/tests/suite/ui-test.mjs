@@ -179,10 +179,15 @@ const lay2 = await page.evaluate(() => (() => { let bad = 0, n = 0; [...document
 T('UI-LAYOUT-2', 'Desktop: no parts of an upgrade card overlap (first 6 cards)', lay2.cards > 0 && !lay2.overlaps, JSON.stringify(lay2));
 } catch (e) { QUIET = false; T('UI-LAYOUT-2', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-TIER-01')) { try { if (SHARD) await RESET();
-// 13 Dec (owner, 12 Dec: one place to adjust a build): with upgrade settings each row shows one Best pick; rows with no pick
-// within the settings are left out, so no empty columns are drawn
-const tiers = await page.evaluate(() => { const opts = [...document.querySelectorAll('.paths .path > .opt')]; return {rows:document.querySelectorAll('.paths .path').length, empty:document.querySelectorAll('.paths .opt.none').length, other:opts.filter(x => x.dataset.t && x.dataset.t !== 'apex').length, label:opts.filter(x => x.dataset.t === 'apex').every(x => /Best pick/.test(x.textContent))}; });
-T('UI-TIER-01', 'Upgrades show one Best pick per row (no Budget/Mid columns, no empty slots)', tiers.rows > 0 && tiers.empty === 0 && tiers.other === 0 && tiers.label, JSON.stringify(tiers));
+// 27 Dec (owner: "The app also no longer shows budget and mid options for upgrades"): every row offers its Budget, Mid and Apex card
+// in a strip (name, price, gain); the chosen level's card is shown in full, Apex until the player taps another; no empty columns
+const tiers = await page.evaluate(async () => { const d = cur(); await recsReady(d); S.upLv = null; render(); const out = {}, rows = () => [...document.querySelectorAll('.paths .path')];
+  out.rows = rows().length; out.strip = rows().every(r => [...r.querySelectorAll('.lvl')].map(b => b.dataset.v).join() === 'budget,mid,apex'); out.empty = document.querySelectorAll('.paths .opt.none').length;
+  out.apexFirst = rows().every(r => r.querySelectorAll(':scope > .opt').length === 1 && r.querySelector(':scope > .opt').dataset.t === 'apex');
+  const R = recsFor(d); out.many = R.paths.filter(L => new Set(Object.values(L.opts).map(p => p.add)).size > 1).length;
+  document.querySelector('.lvl[data-v="budget"]').click(); out.lit = [...document.querySelectorAll('.lvl.on')].every(b => b.dataset.v === 'budget');
+  out.cheap = rows().filter(r => { const o = r.querySelector(':scope > .opt[data-t="budget"] .sw.in'), c = o && find(o.dataset.n); return c && c.p != null && c.p <= TIERS.budget.cap; }).length; S.upLv = null; render(); return out; });
+T('UI-TIER-01', 'Every upgrade offers its Budget, Mid and Apex card with price and gain; Apex shows first and a tap shows the Budget card (under $3) instead', tiers.rows > 0 && tiers.strip && tiers.empty === 0 && tiers.apexFirst && tiers.many >= 1 && tiers.lit && tiers.cheap >= 1, JSON.stringify(tiers));
 } catch (e) { QUIET = false; T('UI-TIER-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-CAP-01')) { try { if (SHARD) await RESET();
 // 9. "Best deck with every new card under $3": shown in the Budget box; Apply adds only cards under $3 each; deck stays valid.
@@ -1255,7 +1260,7 @@ if (RUN('UI-B127-01')) { try { if (SHARD) await RESET();
 const b127 = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; S.upView = 'sheet'; S.sheetI = 0; S.sheetSel = null; render(); await recsReady(d); render();
   const out = {}; out.noTierSheet = !document.querySelector('.sheet4'); out.pages = document.querySelectorAll('.paths.pages .path').length > 1; out.view = !!document.querySelector('select[data-act="upview"]');
   S.upView = 'list'; render(); return out; });
-T('UI-B127-01', 'With upgrade settings, upgrades are pages by default (owner, 24 Dec; the one list of 12 Dec is under View), one pick a page, not the old four-card sheet', Object.values(b127).every(v => v === true), JSON.stringify(b127));
+T('UI-B127-01', 'With upgrade settings, upgrades are pages by default (owner, 24 Dec; the one list of 12 Dec is under View), its levels in a strip, not the old four-card sheet', Object.values(b127).every(v => v === true), JSON.stringify(b127));
 } catch (e) { QUIET = false; T('UI-B127-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B129-01')) { try { if (SHARD) await RESET();
 // 78. Build 129: Apex is the strongest pick on each row: no Mid or Budget pick raises the deck score more than the row's Apex pick.
@@ -1293,10 +1298,10 @@ if (RUN('UI-B132-01')) { try { if (SHARD) await RESET();
 // or How the tiers work (Build stats keeps the level sentence).
 const b132 = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; render(); await recsReady(d); render();
   const up = document.querySelector('#upscroll'), bs = [...up.querySelectorAll('.tierbtns [data-act="swap-all"]')], out = {tiers:bs.map(b => b.dataset.v).join(',')};
-  out.oneRow = new Set(bs.map(b => Math.round(b.getBoundingClientRect().top))).size === 1; out.text = bs.every(b => /^Apply all upgrades$/i.test(b.querySelector('b').textContent) && /^(\d+ cards? · \$\d+ to buy|No worthwhile upgrades)$/.test(b.querySelector('span').textContent));
+  out.oneRow = new Set(bs.map(b => Math.round(b.getBoundingClientRect().top))).size === 1; out.text = bs.every(b => /^Apply all (Budget|Mid|Apex)$/i.test(b.querySelector('b').textContent) && /^(\d+ cards? · \$\d+ to buy|No worthwhile upgrades)$/.test(b.querySelector('span').textContent));
   const t = up.textContent; out.gone = !/Apex progress|Upgrade paths|How the tiers work|The strongest card for each slot/i.test(t) && !up.querySelector('.tiertabs'); out.upSentence = /All details/.test(t) && /Power <b>\d+<\/b>/.test(DECKPOP.get(cur().id) || '');   /* 0.9.34: the lead line is in Show all details */
   S.tab = 'stats'; render(); out.statsKeeps = !/Your deck is at/.test(document.querySelector('#statscroll').textContent);   /* 0.9.20 (owner 26 Oct): the sentence and Path to Apex live on Upgrades; Build stats is stats only */ S.tab = 'up'; render(); return out; });
-T('UI-B132-01', 'One Apply all upgrades button over "N cards · $X to buy" (13 Dec: one Best pick per row); the Upgrades tab drops the Apex progress label, the Upgrade paths label and How the tiers work and shows the level sentence; Build stats does not (0.9.20)', b132.tiers === 'apex' && b132.oneRow && b132.text && b132.gone && b132.upSentence && b132.statsKeeps, JSON.stringify(b132));
+T('UI-B132-01', 'Apply all Budget, Mid and Apex in one row, each over "N cards · $X to buy"; the Upgrades tab drops the Apex progress label, the Upgrade paths label and How the tiers work and shows the level sentence; Build stats does not (0.9.20)', b132.tiers === 'budget,mid,apex' && b132.oneRow && b132.text && b132.gone && b132.upSentence && b132.statsKeeps, JSON.stringify(b132));
 } catch (e) { QUIET = false; T('UI-B132-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B133-01')) { try { if (SHARD) await RESET();
 // 82. Build 133: the customised Build panel folds into one-line headers that always show their settings (format, mechanics,

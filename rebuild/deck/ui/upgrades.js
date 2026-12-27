@@ -1530,6 +1530,38 @@ function rowCols(d, R, L, i) {
   ROWC.m.set(i, out);
   return out;
 }
+// The price level whose card each upgrade shows in full (the player's last tap, kept while the app is open); Apex until they choose.
+const upLv = () => (TIER_KEYS.includes(S.upLv) ? S.upLv : 'apex');
+// The column a level's card sits in on this row: its own, or a dearer level's when that card already costs under its price (the
+// stronger card is its pick too, rowCols); its own empty column when the row has nothing at that price.
+function lvlShown(RC, t) {
+  if (RC[t] && RC[t].p) return t;
+  return ['apex', 'mid'].find(u => u !== t && RC[u] && RC[u].p && RC[u].kind !== 'applied' && tierFits(RC[u].p, t)) || t;
+}
+// Budget, Mid and Apex side by side on an upgrade (owner, 27 Dec: "The app also no longer shows budget and mid options for
+// upgrades"): each level's card, its price and what it adds. Tapping one shows that level on every upgrade.
+function lvlHtml(d, R, L, i) {
+  const RC = rowCols(d, R, L, i),
+    on = upLv();
+  return (
+    '<div class="lvls" role="group" aria-label="Upgrade options">' +
+    TIER_KEYS.map(t => {
+      const col = RC[lvlShown(RC, t)],
+        p = col && col.p,
+        c = p && find(p.add);
+      return (
+        '<button class="lvl' + (on === t ? ' on' : '') + (p ? '' : ' empty') + '" data-act="up-lv" data-v="' + t + '" aria-pressed="' + (on === t) + '"><small>' + TIERS[t].label + '</small><b>' +
+        (p ? esc(p.add.split(' // ')[0]) : 'No card at this price') + '</b>' +
+        (p
+          ? '<span>' + (p.own ? 'You own this' : money(c)) +
+            (col.kind === 'applied' ? ' · in your deck' : p.dScore != null && p.dScore >= SCORE_MIN ? ' · <i>' + gainTxt(p.dScore) + '</i>' : '') + '</span>'
+          : '') +
+        '</button>'
+      );
+    }).join('') +
+    '</div>'
+  );
+}
 // Alternatives: cards that raise the deck score but lose to their own price tier's pick (at least half its gain), best three,
 // worked out with the ranking in the score check.
 function alt3Html(d, R, rowShown, p, i, t) {
@@ -2633,9 +2665,7 @@ function scoreHtml(d, A) {
             Math.round(P.pw) +
             ' · what makes it up ' + explainBtn('power') + '</span><p class="note" style="margin:0">Power places the deck score (' +
             e.exact.toFixed(1) +
-            ') between a weak deck of cheap cards for this plan (' +
-            P.lo.toFixed(1) +
-            ' = power 0) and its Apex build (' +
+            ') between ' + (P.lo > 0 ? 'the weakest deck we could make for this plan (' + P.lo.toFixed(1) + ' = power ' + POW_LOW : 'nothing (0 = power 0') + ') and its Apex build (' +
             P.T0.apex.toFixed(1) +
             ' = power 100). The parts below make up the deck score.</p>'
         : '<div class="grp"><span class="lab">Deck score · ' + e.total + ' of 100</span>';
@@ -2760,11 +2790,11 @@ function powerOf(d, e) {
     // UP.oneRef (owner, 23 Nov): the Apex build is made with the same measure, so 100 is the ceiling; a deck past it after swaps
     // (a different practice-game draw, a card from outside the list) reads 100, Apex level
     // the graded scale (owner, 12 Dec: "A deck's score should be rated vs the apex version of the deck. The lowest score possible
-    // should be our lowest budget deck made within these mechanics"): 0 = this plan's weakest cheap deck, 100 = its Apex build
-    // (owner, 24 Dec: an upgraded precon read 0) the tuned Budget build sits above most real decks, so it is no longer the 0: that is
-    // the weakest cheap deck of this plan (engine/strength.js strFloorCards); without card strength the deck score's own 0
+    // should be our lowest budget deck made within these mechanics"): the bottom = this plan's lowest deck, 100 = its Apex build
+    // (owner, 24 Dec: an upgraded precon read 0) the tuned Budget build sits above most real decks, so it is no longer the bottom: that is
+    // the lowest deck of this plan (engine/strength.js strFloorCards); without card strength the deck score's own 0
     lo = T0 && T0r && T0r.floor != null && T0r.floor < T0.apex ? T0r.floor : 0,
-    pct = v => (T0 && T0.apex > lo ? Math.max(0, Math.min(100, (100 * (v - lo)) / (T0.apex - lo))) : null),
+    pct = v => (T0 ? powerAt(v, lo, T0.apex) : null), // engine/strength.js
     pw = e && T0 && T0.apex > 0 ? pct(e.exact) : null;
   return {pw, T0, T0r, pct, lo};
 }
@@ -2778,13 +2808,16 @@ function statsHtml(d, A, R, mode) {
       const c = find(n);
       return c && c.p != null && !isBasic(c.n) ? c.p : 0;
     };
-  if (e && !q.pending && !d.base) {
-    d.base = {score: e.total, q: q.vsApex, at: new Date().toISOString().slice(0, 10)};
+  // the same cards measured again (card strength or play data arrived after the first look) is a better reading, not a change to
+  // the deck: no "-6" beside a new deck's power (27 Dec), and the count starts from the better reading
+  const sig = strHash(d.cards.map(x => x.n + x.q).sort().join('|'));
+  if (e && !q.pending && (!d.base || (d.base.sig === sig && d.base.score !== e.total))) {
+    d.base = {score: e.total, q: q.vsApex, at: (d.base || {}).at || new Date().toISOString().slice(0, 10), sig};
     persistSoon();
   }
   const L = STATL.get(d.id) || {};
   if (e && !q.pending && (L.score !== e.total || L.q !== q.vsApex)) {
-    STATL.set(d.id, {score: e.total, q: q.vsApex, prev: L.score != null ? {score: L.score, q: L.q} : L.prev || null});
+    STATL.set(d.id, {score: e.total, q: q.vsApex, sig, prev: L.score != null && L.sig !== sig ? {score: L.score, q: L.q} : L.prev || null});
   }
   const prev = (STATL.get(d.id) || {}).prev,
     B = d.base;
@@ -2925,7 +2958,7 @@ function statsHtml(d, A, R, mode) {
       popHealthHtml(H, ign, fixable, pw != null ? leadLine(lvl, pwr, mk.budget, mk.mid) : '')
   );
   const strip =
-    '<div class="statbar" role="status" aria-live="polite"><span' + (pwr != null ? ' title="0 = a weak deck of cheap cards for this plan, 100 = its Apex build"' : '') + '>' +
+    '<div class="statbar" role="status" aria-live="polite"><span' + (pwr != null ? ' title="Near 0 = the weakest deck we could make for this plan, 100 = its Apex build"' : '') + '>' +
     (pwr != null
       ? 'Power <b>' +
         Math.round(pwr) +
@@ -4143,7 +4176,7 @@ function openHealthGuide(key) {
 }
 // short panels, the deeper explanation one tap away (owner, 12 Dec: "each function having deeper explanation in a pop up")
 const EXPLAIN = {
-  power: ['Power', 'Power places your deck between two decks made for this commander and its plan: a weak deck of cheap cards (power 0) and the Apex build, the strongest build we know at any price (power 100). The Apex build is the same whatever price level or settings you choose, so the number only moves when your cards change. The Budget and Mid marks show the best builds at those prices.'],
+  power: ['Power', 'Power places your deck between two decks made for this commander and its plan: the weakest one we could make (power 5) and the Apex build, the strongest build we know at any price (power 100). The Apex build is the same whatever price level or settings you choose, so the number only moves when your cards change. The Budget and Mid marks show the best builds at those prices.'],
   upset: ['Upgrade settings', 'These sliders only change which upgrades are suggested, never the deck itself or how it is scored. Stay on theme sits in the Build panel on the left because it also steers the deck when you generate or regenerate it. How much you want to spend: the upgrades that buy the most power for that amount are listed first, with one button to make them all. Most a new card may cost: no suggestion costs more (cards you own always count as free). Stay on theme: from “strongest cards” (left) to “only cards that fit the deck’s plan” (right). Change a slider and the list updates; nothing in your deck changes until you press Swap or Apply.'],
   spend: ['Spend plan', 'Every suggested upgrade is ranked by how much power it adds for each dollar it costs (a card you own costs nothing). The plan takes them in that order while they fit your amount, so it is the most power your money buys. “Apply these upgrades” makes exactly those swaps; you can also make them one at a time from the list.'],
   health: ['Health', 'Health checks the jobs every Commander deck needs: enough lands, ramp, card draw, removal and board wipes, a playable curve, mana that makes your colours on time, and ways to win. Red means well short, yellow a little short. “See every fix” lists all the cards in your colours that solve it, the ones you own first and then the cheapest, plus other ways around the problem.']

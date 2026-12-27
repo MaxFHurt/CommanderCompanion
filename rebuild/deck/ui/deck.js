@@ -666,9 +666,10 @@ function upPanel(d, A, mode) {
       setH = upSetHtml(d, 'up');
     // owner, 25 Oct: the Apply all buttons sit below the upgrade sheets and suggestions; the best decks under $3 and $12 moved to
     // the Build panel (buildFoot)
-    // upgrade settings (12 Dec): each row shows one card, the best one within the settings, not three price columns
+    // upgrade settings (12 Dec): one card in full per row; since 27 Dec (owner: "Remember how there used to multiple upgrade
+    // options?") a strip above it offers the row's Budget, Mid and Apex cards (ui/upgrades.js lvlHtml) and the chosen one is shown
     const one = typeof upSetOf === 'function' && !!upSetOf(d),
-      TK = one ? ['apex'] : TIER_KEYS,
+      TK = one ? [upLv()] : TIER_KEYS,
       dtier = one ? 'apex' : d.tier;
     let tierBlock = '';
     // Version 0.9.3 (owner, 19 Oct): the tiers are one row of three buttons, each applying that tier's swaps (it asks first):
@@ -678,11 +679,16 @@ function upPanel(d, A, mode) {
       TIER_KEYS.forEach(t => (TS[t] = tierSum(d, R, t)));
       if (one)
         tierBlock =
-          '<div class="tierbtns" role="group" aria-label="Apply all upgrades"><button class="btn tierbtn pri" data-act="swap-all" data-v="apex"' +
-          (TS.apex.n ? '' : ' disabled') +
-          '><b>Apply all upgrades</b><span>' +
-          (TS.apex.n ? TS.apex.n + ' card' + (TS.apex.n === 1 ? '' : 's') + ' · $' + TS.apex.cost.toFixed(0) + ' to buy' : 'No worthwhile upgrades') +
-          '</span></button></div>';
+          '<div class="tierbtns" role="group" aria-label="Apply all upgrades">' +
+          TIER_KEYS.map(
+            t =>
+              '<button class="btn tierbtn' + (t === 'apex' ? ' pri' : '') + '" data-act="swap-all" data-v="' + t + '"' +
+              (TS[t].n ? '' : ' disabled') +
+              '><b>Apply all ' + TIERS[t].label + '</b><span>' +
+              (TS[t].n ? TS[t].n + ' card' + (TS[t].n === 1 ? '' : 's') + ' · $' + TS[t].cost.toFixed(0) + ' to buy' : 'No worthwhile upgrades') +
+              '</span></button>'
+          ).join('') +
+          '</div>';
       else
       tierBlock =
         '<div class="tierbtns" role="group" aria-label="Apply a tier">' +
@@ -887,8 +893,10 @@ function upPanel(d, A, mode) {
                 i +
                 '|free" style="margin-left:auto">Swap</button></div></div>'
               : '<div></div>') +
-            TK.map(t => {
+            (one ? lvlHtml(d, R, L, i) : '') +
+            TK.map(want => {
               const RC = rowCols(d, R, L, i),
+                t = one ? lvlShown(RC, want) : want,
                 col = RC[t],
                 src = col && col.src,
                 p = col && col.p;
@@ -897,7 +905,7 @@ function upPanel(d, A, mode) {
                   '<div class="opt none" data-t="' +
                   t +
                   '"><span class="chip">' +
-                  (one ? 'Best pick' : TIERS[t].label) +
+                  TIERS[t].label +
                   '</span><p>' +
                   esc((col && col.note) || (L.none && L.none[t]) || (one ? 'No upgrade within your settings for this slot' : 'No ' + TIERS[t].label + ' pick for this slot')) +
                   '</p></div>'
@@ -907,7 +915,7 @@ function upPanel(d, A, mode) {
                   '<div class="opt applied" data-t="' +
                   t +
                   '"><span class="chip gold">' +
-                  (one ? 'Best pick' : TIERS[t].label) +
+                  TIERS[t].label +
                   '</span>' +
                   side('in', p.add, p.q).replace('<small>Add</small>', '<small>In your deck</small>') +
                   '<div class="row"><span class="chip good">In your deck</span></div></div>'
@@ -920,7 +928,7 @@ function upPanel(d, A, mode) {
                 '<div class="opt" data-t="' +
                 t +
                 '"><span class="chip gold">' +
-                (one ? 'Best pick' : TIERS[t].label) +
+                TIERS[t].label +
                 '</span>' +
                 side('in', p.add, p.q, L.cut) +
                 '<div class="row">' +

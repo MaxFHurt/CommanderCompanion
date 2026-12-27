@@ -306,11 +306,18 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
 .pages > .path > *, .pages .path > .opt > * { grid-column: 1 / -1; min-width: 0; margin: 0; }
 .pages > .path > div:empty { display: none; }
 .pages .path > .opt { display: contents; }
-.pages .path > .opt > .chip:first-child { display: none; }   /* "Best pick": the page has one pick, beside the card it replaces */
-.pages .path > .sw, .pages .path > .opt > .sw { display: flex; flex-direction: column; align-items: stretch; gap: 6px; height: 100%; padding: 8px; border: 1px solid var(--bad); border-radius: 10px; box-sizing: border-box; position: relative; grid-row: 2; }
+.pages .path > .opt > .chip:first-child { display: none; }   /* the level's name: the strip above says which one is shown */
+.pages .path > .sw, .pages .path > .opt > .sw { display: flex; flex-direction: column; align-items: stretch; gap: 6px; height: 100%; padding: 8px; border: 1px solid var(--bad); border-radius: 10px; box-sizing: border-box; position: relative; grid-row: 3; }
 .pages .path > .sw { grid-column: 1; } .pages .path > .opt > .sw { grid-column: 2; border-color: var(--good); }
-.pages .path > .pgtag { grid-row: 1; } .pages .path > .cutwhy { grid-row: 3; } .pages .path > .opt > .sw + .row { grid-row: 4; }
-.pages .path > .opt > .sw + .row + .row { grid-row: 5; } .pages .path > .opt > .alt3 { grid-row: 6; } .pages .path > .tip { grid-row: 7; } .pages .path > .topslot { grid-row: 8; }
+.pages .path > .pgtag { grid-row: 1; } .pages .path > .lvls { grid-row: 2; } .pages .path > .cutwhy { grid-row: 4; } .pages .path > .opt > .sw + .row { grid-row: 5; }
+.pages .path > .opt > .sw + .row + .row { grid-row: 6; } .pages .path > .opt > .alt3 { grid-row: 7; } .pages .path > .tip { grid-row: 8; } .pages .path > .topslot { grid-row: 9; }
+.pages .path > .opt.none { display: block; grid-column: 2; grid-row: 3; }
+/* Budget, Mid and Apex on every upgrade (owner, 27 Dec): each level's card, price and gain; the lit one is shown in full below */
+.lvls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.up .path > .lvls { grid-column: 1 / -1; }
+.lvl { display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 44px; padding: 6px 8px; text-align: left; font: inherit; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.lvl small { color: var(--dim); } .lvl b { font-size: 14px; line-height: 1.2; overflow-wrap: anywhere; } .lvl span { margin-top: auto; font-size: 13px; color: var(--dim); } .lvl i { font-style: normal; color: var(--good); }
+.lvl.on { border-color: var(--v3-sel-edge); background: var(--deck-selected); box-shadow: var(--deck-edge); } .lvl.empty b { color: var(--dim); font-weight: 400; }
 .pages .path > .sw img, .pages .path > .opt > .sw img { width: 100%; height: clamp(72px, 12vh, 110px); border-radius: 6px; }
 .pages .path > .opt > .row:last-of-type .btn.pri { min-width: 96px; }
 .pages .alt3 { flex-flow: row wrap; gap: 6px 8px; }
@@ -325,7 +332,7 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
 @media (min-width: 701px) {   /* iPad and desktop: the picture beside the name, and each card's reasons under it */
   .pages .path > .sw, .pages .path > .opt > .sw { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; align-items: center; }
   .pages .path > .sw img, .pages .path > .opt > .sw img { width: 112px; height: 80px; }
-  .pages .path > .cutwhy { grid-column: 1; grid-row: 3; } .pages .path > .opt > .sw + .row { grid-column: 2; grid-row: 3; }
+  .pages .path > .cutwhy { grid-column: 1; grid-row: 4; } .pages .path > .opt > .sw + .row { grid-column: 2; grid-row: 4; }
   .pages .alt3 .sw { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 6px; font-size: 13px; }
   .pages .alt3 .sw img { width: 56px; height: 40px; }
   .pages .alt3 .a3 .btn { width: auto; margin-left: auto !important; }

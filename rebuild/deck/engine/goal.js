@@ -39,7 +39,7 @@ function goalPower(d0) {
     const T0 = refOrder(T0r);
     if (!T0 || !(T0.apex > 0)) return null;
     const lo = T0r.floor != null && T0r.floor < T0.apex ? T0r.floor : 0;
-    return Math.max(0, Math.min(100, (100 * (e.exact - lo)) / (T0.apex - lo)));
+    return powerAt(e.exact, lo, T0.apex); // engine/strength.js
   } finally {
     goalPower.ref = null;
   }

@@ -2102,7 +2102,8 @@ function tierPick(L, t) {
   if (t === 'apex') return apexOf(O, () => true);
   // card strength rows: a tier's own pick is that tier's card, as its column shows it (the Mid and Budget builds
   // choose by what players at those prices run); a tier without one takes the strongest card on the row at its price
-  if (L.str && O[t] && tierFits(O[t], t)) return O[t];
+  // (not a level's extra option, lv: the row's strongest card at the price leads it)
+  if (L.str && O[t] && !O[t].lv && tierFits(O[t], t)) return O[t];
   return tierRank([O.apex, O.mid, O.budget].filter(Boolean)).find(p => tierFits(p, t)) || null;
 }
 // The three columns shown on a row: Apex the slot's best card (apexOf), Mid the strongest of the rest under $12, Budget the
@@ -2307,6 +2308,8 @@ const UP = {
   payFit: 0.5, // fit of a card that triggers on what the commander does (strength.js payFit); 0 = off
   payKeep: 1, // such a card that this commander's players run is never offered as a cut (strength.js strKept); 0 = off
   stapleKeep: 0.78, // card strength from which a spell is never offered as a cut nor swapped out of a new deck's finish (strength.js strKept); 0 = off
+  lvMin: 0.1, // the least power a cheaper level's card (Budget, Mid) adds on a row that has an Apex pick (strengthPaths); 0 = no such cards
+  lvK: 10, // cards measured on the bar for each such level
   upMin: 0.5, // the least power a swap adds to be offered on the Upgrades tab (strength.js upMinOf); with nothing above it the deck reads optimized
   planUp: 1, // an upgrade fits the deck's plan, and a plan card leaves only for a plan card (strength.js planSwapOk); 0 = the strongest card whatever it does
   finRef: 1, // a new Apex deck is finished by the values its power is read with, staples included (strength.js strFinish); 0 = by the upgrade picks' values

@@ -5,6 +5,16 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.26 live (27 Dec, build 1.0.0-rebuild.155, Deck Builder 257)
+- Owner: "Still reading 0's". Power's lowest point was a cheap deck with a tuned Budget manabase, so real decks short on lands and
+  wipes read at or under it and stopped at 0. It is now basic lands + the weakest on-plan cards (strFloorCards), shown as power 5
+  (POW_LOW), and the number keeps falling with the score below that (powerAt). The same deck no longer reads two ways depending on
+  what was measured first (strengthRef key), and a second look at the same cards is no longer shown as a loss ("76 -6").
+- Owner: "The app also no longer shows budget and mid options for upgrades." Since the 12 Dec upgrade settings each row showed only its
+  best pick. Every row now has a strip with its Budget, Mid and Apex card (name, price, power gain); a tap shows that level in full on
+  every page. Rows whose cheaper levels had no pick of their own get the best cheaper card that still helps (UP.lvMin, UP.lvK, `lv`).
+  Apply all is Budget, Mid and Apex again. Tests: UI-TIER-01, UI-B132-01 rewritten, PU-12, PU-13 new.
+
 ## Version 1.0.25 live (27 Dec, build 1.0.0-rebuild.154, Deck Builder 256)
 
 On 1.0.24: Generate from a commander results no longer cut off, sets/universes in one drop-down (claude/project-thread-eswod6 2b8c6e0);

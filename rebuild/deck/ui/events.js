@@ -717,6 +717,10 @@ function handleAct(act, v, n, pArg, cutArg) {
       S.sheetSel = null;
       render();
       return;
+    case 'up-lv': // Budget, Mid or Apex: which card every upgrade shows in full (ui/upgrades.js lvlHtml)
+      S.upLv = v;
+      render();
+      return;
     case 'page-go':
       pageGo(+v);
       return;

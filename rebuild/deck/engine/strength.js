@@ -499,22 +499,33 @@ function strChecked(d, B, R, pool, core, cap, casual) {
   }
   return {list, done, checked: true};
 }
-// The lowest deck of this plan, the graded scale's 0: the Budget build's lands with weak cards under $3 that do the commander's
-// own mechanics (around the lowest quarter of them by card value; any playable cards when the plan has too few)
+// The lowest deck of this plan, the bottom of the graded scale: basic lands only and the weakest cards under $3 that do the
+// commander's own mechanics (any playable cards when the plan has too few). Owner, 27 Dec ("Still reading 0's"): it had the tuned
+// Budget build's lands and better cards, so a real deck short on lands, board wipes and colour fixing still landed at or under it.
 function strFloorCards(d, budget, legal) {
   const cx = ctxOf(d),
-    lands = budget.filter(c => tags(c).land),
-    n = budget.length - lands.length,
+    nL = budget.filter(c => tags(c).land).length,
+    n = budget.length - nL,
+    basics = cx.ident.map(z => find(BASIC_OF[z])).filter(Boolean),
+    lands = Array.from({length: nL}, (_, i) => basics[i % (basics.length || 1)] || find('Wastes')).filter(Boolean),
     themes = [...new Set(cx.cmdThemes.concat((d.aims || []).filter(a => !isEdhAim(a) && !isPlanAim(a))))],
     vals = new Map(),
     v = c => vals.get(c) ?? (vals.set(c, strValue(c, d, false, false, true)), vals.get(c)),
     cheap = LIB.filter(c => !tags(c).land && c.r && c.p != null && c.p <= 3 && legal(c)),
     on = cheap.filter(c => themes.some(a => matchAim(c, a, cx.cmdTribe || cx.tribe) >= 0.7)),
     L = (on.length >= 2 * n ? on : cheap).sort((a, b) => v(a) - v(b) || (a.n < b.n ? -1 : 1)),
-    at = Math.max(0, Math.min(L.length - n, Math.floor(L.length / 4 - n / 2))),
     q = new Map();
-  lands.concat(L.slice(at, at + n)).forEach(c => q.set(c.n, (q.get(c.n) || 0) + 1));
+  lands.concat(L.slice(0, n)).forEach(c => q.set(c.n, (q.get(c.n) || 0) + 1));
   return [...q];
+}
+// Deck power, 0-100, from a deck score: POW_LOW at the plan's lowest deck (lo), 100 at its Apex build, one straight line between.
+// Under the lowest deck it falls towards 0 with the score instead of stopping there, so no working deck reads 0 and every fix to a
+// weak deck still moves the number (owner, 27 Dec). lo 0 (no card strength): the plain share of the Apex build's score.
+const POW_LOW = 5;
+function powerAt(v, lo, apex) {
+  if (!(apex > lo)) return null;
+  const p = !(lo > 0) ? (100 * v) / apex : v < lo ? (POW_LOW * v) / lo : POW_LOW + ((100 - POW_LOW) * (v - lo)) / (apex - lo);
+  return Math.max(0, Math.min(100, p));
 }
 const STR_REF = new Map();
 // The three builds and the replacement level for a deck (kept per deck settings and card data).
@@ -566,7 +577,7 @@ function strengthRef(d0) {
   }
   const d = strBasis(d0);
   const ctx = ctxOf(d),
-    k = apexKey(d) + '|' + STRENGTH.date + '|' + STRENGTH.cmd.size + '|' + JSON.stringify([strW(d), UP.strExp, UP.strLand, strAimW(d), strTm(d), UP.chain || 0, UP.sPow || 0, UP.sSpd || 0, UP.sInt || 0, 1, UP.oneM || 0, UP.oneRefK || 0]) + '|' + JSON.stringify(d.cards.map(e => [e.n, e.q]));
+    k = apexKey(d) + '|' + STRENGTH.date + '|' + STRENGTH.cmd.size + '|' + JSON.stringify([strW(d), UP.strExp, UP.strLand, strAimW(d), strTm(d), UP.chain || 0, UP.sPow || 0, UP.sSpd || 0, UP.sInt || 0, 1, UP.oneM || 0, UP.oneRefK || 0]) + '|' + JSON.stringify(d.cards.map(e => [e.n, e.q])) + (d.__ref ? '|F' : ''); // measured against the fixed Apex build (with a floor), or not: never the same entry
   if (STR_REF.has(k)) return STR_REF.get(k);
   const legal = c => legalIn(c, 'commander') && c.ci.every(z => ctx.ident.includes(z)) && c.n !== d.commander && c.n !== d.partner && !isBasic(c.n),
     pool = LIB.filter(legal)
@@ -592,7 +603,7 @@ function strengthRef(d0) {
   // the graded scale's 0 (owner, 12 Dec: "The lowest score possible should be our lowest budget deck made within these
   // mechanics").
   // Owner, 24 Dec ("it tell me my deck score is 0, but i used the app to upgrade the precon this started as"): that Budget build is
-  // tuned, so nearly every real deck sat below it and read 0. The 0 is now the weakest cheap deck of the plan (strFloorCards).
+  // tuned, so nearly every real deck sat below it and read 0. The bottom is now the lowest deck of the plan (strFloorCards, powerAt).
   if (F) R.floorCards = strFloorCards(d, budget.list, legal);
   // UP.oneRef (owner, 23 Nov: "Yes, rebuild Apex"): the Apex, Mid and Budget builds the bar measures against are made with the
   // one measure too: each of the strength build's swaps goes in only when it raises the deck score (else the next strongest
@@ -640,7 +651,7 @@ function strRefParts(d, SR) {
     delete u.plan;
     u.tier = 'budget';
     u.cards = SR.floorCards.map(([n, q]) => ({n, q, l: false}));
-    const e = evaluateDeck(u, SR.apex && SR.apex.checked ? {sim: strBasisSim(d, SR), str: true, strRef: SR} : {games: 100, str: true, strRef: SR});
+    const e = evaluateDeck(u, {games: 100, str: true, strRef: SR}); // on its own practice games: its mana is part of what makes it weak
     out.floor = Math.min(+e.exact.toFixed(2), out.budget);
   }
   return (SR.parts = out);
@@ -928,8 +939,8 @@ function barGainFn(d, SR, base) {
   if (!C || C.sig !== sig + (upSetOf(d) ? '|g' : '')) {
     const b = base && base.sim && base.exact != null ? base : evaluateDeck(d, {games: 300, str: true, strRef: SR}),
       RP = strRefParts(d, SR),
-      // the bar's graded scale (ui/upgrades.js powerOf): a deck with upgrade settings reads 0 at the plan's weakest cheap deck, 100 at Apex
-      ap = upSetOf(d) && RP.floor != null && RP.floor < RP.apex ? RP.apex - RP.floor : RP.apex;
+      // the bar's graded scale (ui/upgrades.js powerOf): a deck with upgrade settings reads POW_LOW at the plan's lowest deck, 100 at Apex
+      ap = upSetOf(d) && RP.floor != null && RP.floor < RP.apex ? (RP.apex - RP.floor) / (RP.floor > 0 ? 1 - POW_LOW / 100 : 1) : RP.apex;
     C = SR.barC = {sig: sig + (upSetOf(d) ? '|g' : ''), base: b, apex: ap > 0 ? ap : 100, memo: new Map(), n: 0, ms: 0};
   }
   const f = (cut, add, q) => {
@@ -973,7 +984,7 @@ function barRecheck(d, R, G) {
       const o = L.opts[t];
       if (!o || !o.add || !o.bar) continue;
       const g = G(o.cut || L.cut, o.add, o.q || 1);
-      if (g != null && g >= (o.held ? SCORE_MIN : minOf(o.add))) {
+      if (g != null && g >= (o.held ? SCORE_MIN : o.lv ? UP.lvMin : minOf(o.add))) {
         o.dScore = o.gain = g;
         continue;
       }
@@ -987,13 +998,15 @@ function barRecheck(d, R, G) {
         L.alts[t] = L.alts[t].filter(a => a.n !== m[0].a.n);
       } else delete L.opts[t];
     }
+    // a cheaper level's small option (UP.lvMin) goes with the pick that earned the row its place
+    if (!L.applied && Object.values(L.opts).every(o => !o || o.lv)) L.opts = {};
     // UP.oneBest: Apex >= Mid >= Budget in bar gain as the deck now is; a cheaper pick that now beats a dearer tier's becomes
     // that tier's pick too (the row shows it once); that tier's alternatives keep at least half its gain
     if (UP.oneM === 1 && UP.oneBest && !L.applied) {
       const up = (hi, lo) => {
         const h = L.opts[hi],
           l = L.opts[lo];
-        if (!l || (h && (h.held || l.dScore <= h.dScore))) return;
+        if (!l || (h ? h.held || l.dScore <= h.dScore : l.lv)) return;
         if (L.alts && L.alts[hi]) L.alts[hi] = L.alts[hi].filter(a => a.n !== l.add && a.dScore >= 0.5 * l.dScore - 1e-9);
         L.opts[hi] = Object.assign({}, l, {t: hi});
       };
@@ -1365,6 +1378,23 @@ function strengthPaths(d, R) {
                 .map(x => Object.assign(x.a, {dScore: x.g, vs: tp.add, vsScore: tp.dScore, bar: true}));
         }
       }
+      // Budget and Mid on every upgrade (owner, 27 Dec: "The app also no longer shows budget and mid options for upgrades"): a row
+      // with an Apex pick and no card of its own at a cheaper level (none at that price, or the Apex card itself costs under it) takes
+      // the best other card at that price that fits the plan and makes the deck better (at least UP.lvMin; the row itself still
+      // earned its place with UP.upMin). tierPick (Apply all) still takes the row's strongest card at the price.
+      if (UP.lvMin && L.opts.apex)
+        for (const t of ['mid', 'budget']) {
+          if (L.opts[t]) continue;
+          const b = (L._C || [])
+            .filter(x => priceOk(x.c, t) && !taken.has(x.c.n) && !Object.values(L.opts).some(p => p.add === x.c.n)) // _C holds only cards that fit the slot and the plan
+            .slice(0, UP.lvK)
+            .map(x => ({n: x.c.n, s: x.g, g: bg(L.cut, x.c.n)}))
+            .filter(x => x.g != null && x.g >= UP.lvMin && x.g <= L.opts.apex.dScore + 1e-9)
+            .sort((x, y) => y.g - x.g)[0];
+          if (!b) continue;
+          L.opts[t] = Object.assign(pick(L.cut, b.n, t), {dScore: b.g, gain: b.g, sGain: b.s, bar: true, lv: true});
+          taken.set(b.n, L);
+        }
       const ps = Object.values(L.opts);
       L.gain = L.opts.apex ? L.opts.apex.dScore : ps.length ? Math.max(...ps.map(p => p.dScore)) : 0;
       // Highest score: the measured card that raises the bar most

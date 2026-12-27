@@ -2,6 +2,18 @@
   "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
   "notes": [
     {
+     "id": "1.0.0-rebuild.155",
+     "version": "1.0.26",
+     "date": "2026-12-27",
+     "items": [
+      {
+       "text": "Every upgrade shows a Budget, a Mid and an Apex card again. Tap one to see it, or apply a whole level at once.",
+       "open": "my-decks"
+      },
+      "Deck power no longer gets stuck at 0. A weak deck now shows a low number that goes up as you improve it."
+     ]
+    },
+    {
       "id": "1.0.0-rebuild.154",
       "version": "1.0.25",
       "date": "2026-12-27",
