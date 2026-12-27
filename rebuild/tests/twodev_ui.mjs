@@ -1,0 +1,66 @@
+// Two devices on one save (owner, 26 Dec: "I need flawless sync across devices"): whatever each does, both end with the same
+// decks as the online copy, and no edit is gone: it is in the deck or in that deck's History.
+// Usage: node tests/twodev_ui.mjs [case]   OLD=<folder of an earlier release's rebuild/> also runs one device on that release.
+import {createRequire} from 'module';const require=createRequire(import.meta.url);
+const {chromium}=require(process.env.PW || 'playwright');
+import {spawn} from 'child_process';
+const R=new URL('../..',import.meta.url).pathname;
+const st=spawn('python3',['-m','http.server','4197','--bind','127.0.0.1'],{cwd:R+'/rebuild',stdio:'ignore'});
+const wk=spawn('node',['cloud/dev-server.mjs','8797'],{cwd:R,stdio:'ignore'});
+await new Promise(r=>setTimeout(r,1500));
+const Q='?online=http://127.0.0.1:8797',B='http://127.0.0.1:4197/';
+const b=await chromium.launch();
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function dev(){const c=await b.newContext({viewport:{width:1180,height:820},serviceWorkers:'block'});
+ await c.route('**/*',r=>/127\.0\.0\.1/.test(r.request().url())?r.continue():r.abort());
+ await c.addInitScript(()=>{localStorage.setItem('cc.welcomeDone','1')});return c.newPage();}
+const mk=(id,n)=>({id,name:'Spider '+id,format:'commander',commander:'',tier:'apex',aims:[],tribe:'',colors:[],cards:[{n:'Forest',q:1},{n,q:1}],dismissed:[]});
+const state=p=>p.evaluate(async()=>{const g=k=>JSON.parse(localStorage.getItem(k)||'null');const L=g('cc.deckProfile');
+ const cs=x=>x&&x.decks.map(d=>d.id+':'+d.cards.map(e=>e.n).join('+')).join(' ');
+ const link=g('cc-online-profile');let on=null;try{on=await fetch('http://127.0.0.1:8797/profiles/'+link.key).then(r=>r.json())}catch(e){}
+ const idb=typeof profDb==='function'?await profDb('readonly',s=>s.get('profile')).catch(()=>null):null;
+ return {screen:typeof S!=='undefined'&&S.profile?cs(S.profile):null,ls:cs(L),idb:idb&&cs(idb.profile),online:on&&on.backup&&cs(on.backup.deckBuilder||{decks:[]}),link:link&&link.rev,onRev:on&&on.rev,sync:(g('cc.sync.status')||{}).state};});
+const hide=(p,h)=>p.evaluate(h=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>h});Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>h?'hidden':'visible'});if(!h)syncAwayAt=1;document.dispatchEvent(new Event('visibilitychange'))},h);
+const deckPage=async p=>{await p.goto(B+'deck/index.html'+Q);await p.waitForFunction(()=>typeof touch==='function'&&S.profile);await wait(3500)};
+const edit=(p,id,n)=>p.evaluate(([id,n])=>{const d=S.profile.decks.find(x=>x.id===id);S.deckId=id;d.cards=[{n:'Forest',q:1},{n,q:1}];S.saveNow=true;touch()},[id,n]);
+const only=process.argv[2],OLD=process.env.OLD,OB='http://127.0.0.1:4196/';let n=0,bad=0;
+const so=OLD&&spawn('python3',['-m','http.server','4196','--bind','127.0.0.1'],{cwd:OLD,stdio:'ignore'});await wait(600);
+const check=(name,ok,extra)=>{n++;if(!ok)bad++;console.log((ok?'PASS  ':'FAIL  ')+name+(ok?'':'  '+JSON.stringify(extra)))};
+const open=async(p,base=B)=>{await p.goto(base+'deck/index.html'+Q);await p.waitForFunction(()=>typeof touch==='function'&&S.profile);await settle(p)};
+const link=p=>p.evaluate(()=>(JSON.parse(localStorage.getItem('cc-online-profile'))||{}).key);
+// put away (saves and syncs) and brought back after a while (pulls)
+const settle=async p=>{await p.evaluate(async()=>{await persist();const m=await import(new URL('../src/app/online-profile.js',location.href).href);takeSynced(await m.pushProfileNow())});await wait(350)};
+const put=(p,id,cards,name)=>p.evaluate(([id,cards,name])=>{let d=S.profile.decks.find(x=>x.id===id);if(!d){d={id,name:name||id,format:'commander',commander:'',tier:'apex',aims:[],tribe:'',colors:[],cards:[],dismissed:[]};S.profile.decks.push(d);if(S.profile.example){S.profile.decks=[d];S.profile.example=false}}S.deckId=id;d.cards=cards.map(n=>({n,q:1}));touch()},[id,cards,name]);
+const del=(p,id)=>p.evaluate(id=>{S.profile.decks=S.profile.decks.filter(d=>d.id!==id);PROF.gone.add(id);S.deckId=(S.profile.decks[0]||{}).id;touch()},id);
+const see=p=>p.evaluate(()=>Object.fromEntries(S.profile.decks.map(d=>[d.id,d.cards.map(e=>e.n).sort().join('+')])));
+const hist=(p,id)=>p.evaluate(id=>((S.profile.decks.find(d=>d.id===id)||{}).versions||[]).map(v=>v.cards.map(e=>e.n).sort().join('+')),id);
+const online=async k=>{const j=await fetch('http://127.0.0.1:8797/profiles/'+k).then(r=>r.json());return Object.fromEntries((j.backup.deckBuilder||{decks:[]}).decks.map(d=>[d.id,d.cards.map(e=>e.n).sort().join('+')]))};
+const eq=(a,b)=>JSON.stringify(Object.entries(a).sort())===JSON.stringify(Object.entries(b).sort());
+const both=async(a,b)=>{for(const p of [a,b,a,b])await settle(p)};
+const agree=async(name,a,b,want)=>{const x=await see(a),y=await see(b),o=await online(await link(a));check(name+': both devices and the online copy agree',eq(x,y)&&eq(x,o),{x,y,o});if(want)check(name+': and hold what they should',eq(x,want),{x,want})};
+const cases=[];const run=(name,f,base=B)=>{if(!only||only===name)cases.push(async()=>{const a=await dev(),b=await dev();try{
+ await a.goto(B+'index.html'+Q);await a.waitForFunction(()=>localStorage.getItem('cc-online-profile'),null,{timeout:20000});await open(a);await put(a,'x',['Forest','One']);await put(a,'y',['Island','One']);await settle(a);
+ const k=await link(a);await b.goto(base+'index.html'+Q);await b.waitForFunction(()=>window.__ccReady);await b.evaluate(async k=>{const m=await import(new URL('src/app/online-profile.js',location.href).href);await m.linkToKey(k)},k);await open(b,base);
+ const s=await see(b);check(name+': the second device has the decks',s.x==='Forest+One'&&s.y==='Island+One',s);await f(a,b)}catch(e){check(name+' ran',false,e.message)}await a.context().close();await b.context().close()})};
+const offline=(p,v)=>p.context().setOffline(v);
+for(const [tag,base] of OLD?[['',B],['old-',OB]]:[['',B]]){
+run(tag+'same-deck',async(a,b)=>{await put(a,'x',['Forest','A1']);await wait(30);await put(b,'x',['Forest','B1']);await both(a,b);await agree(tag+'same-deck',a,b,{x:'B1+Forest',y:'Island+One'});const h=[...await hist(a,'x'),...await hist(b,'x')];check(tag+'same-deck: the other edit is in History',h.includes('A1+Forest'),h)},base);
+run(tag+'older-last',async(a,b)=>{await put(a,'x',['Forest','A1']);await wait(30);await put(b,'x',['Forest','B1']);await settle(b);await settle(a);await both(a,b);await agree(tag+'older-last',a,b,{x:'B1+Forest',y:'Island+One'})},base);
+run(tag+'offline',async(a,b)=>{await offline(a,true);await put(a,'x',['Forest','A1']);await settle(a);await put(a,'n',['Swamp','A2']);await settle(a);await put(b,'y',['Island','B1']);await settle(b);await offline(a,false);await both(a,b);await agree(tag+'offline',a,b,{x:'A1+Forest',y:'B1+Island',n:'A2+Swamp'})},base);
+run(tag+'deleted-edited',async(a,b)=>{await del(a,'x');await settle(a);await put(b,'x',['Forest','B1']);await both(a,b);await agree(tag+'deleted-edited',a,b,{x:'B1+Forest',y:'Island+One'});await del(a,'y');await both(a,b);await agree(tag+'deleted',a,b,{x:'B1+Forest'})},base);
+run(tag+'stale-open',async(a,b)=>{for(let i=0;i<3;i++){await put(a,'x',['Forest','A'+i]);await settle(a)}await put(b,'y',['Island','B1']);await both(a,b);await agree(tag+'stale-open',a,b,{x:'A2+Forest',y:'B1+Island'})},base);
+}
+run('unsaved',async(a,b)=>{await a.evaluate(()=>{newDeck({id:'u1',name:'U1',cards:[{n:'Forest',q:1}]});touch();newDeck({id:'u2',name:'U2',cards:[{n:'Swamp',q:1}]});touch()});await put(b,'y',['Island','B1']);await both(a,b);
+ const r=await a.evaluate(()=>({draft:S.draft&&S.draft.id,parked:S.profile.drafts.map(d=>d.id)}));check('unsaved: both unsaved decks are still there',r.draft==='u2'&&r.parked.includes('u1'),r);
+ await a.evaluate(()=>{S.deckId='u2';handleAct('draft-save','u2')});await both(a,b);await agree('unsaved',a,b,{x:'Forest+One',y:'B1+Island',u2:'Swamp'})});
+run('cut-off',async(a,b)=>{await put(a,'x',['Forest','A1']);await a.route('**/profiles/**',async r=>{if(r.request().method()==='PUT'){await r.fetch().catch(()=>{});await r.abort()}else await r.continue()}); // it arrived, the answer did not
+ await settle(a);await a.unroute('**/profiles/**');await put(a,'x',['Forest','A2']);await put(b,'y',['Island','B1']);await open(a);await both(a,b);await agree('cut-off',a,b,{x:'A2+Forest',y:'B1+Island'})});
+run('full',async(a,b)=>{for(const p of [a,b])await p.evaluate(()=>{let i=0;for(const s of [200000,20000,1000,50])try{for(;;i++)localStorage.setItem('zz.'+i,'x'.repeat(s))}catch(e){}});await put(a,'x',['Forest','A1',...Array.from({length:98},(_,i)=>'Card number '+i)]);await settle(a);await put(b,'y',['Island','B1',...Array.from({length:98},(_,i)=>'Card number '+i)]);await both(a,b);await open(a);await open(b);await agree('full',a,b);const s=await see(a);check('full: both edits are there',s.x.includes('A1')&&s.y.includes('B1'),s)});
+run('random',async(a,b)=>{let seed=+(process.env.SEED||7);const rnd=k=>(seed=(seed*16807)%2147483647)%k;const last={};for(let i=0;i<24;i++){const p=[a,b][rnd(2)],id=['x','y','z'][rnd(3)],c='R'+i;await put(p,id,['Forest',c]);last[id]='Forest+'+c;await wait(5);const w=rnd(4);if(w===1)await settle(p);if(w===2)await offline(p,true);if(w===3)await offline(p,false);if(rnd(9)===0)await a.evaluate(()=>1)}
+ await offline(a,false);await offline(b,false);await both(a,b);await agree('random',a,b,last)});
+run('both-open',async(a,b)=>{await put(a,'x',['Forest','A1']);await wait(8000);check('both-open: an edit goes up while the deck stays open',(await online(await link(a))).x==='A1+Forest');
+ await b.evaluate(()=>{dispatchEvent(new Event('pointerdown'));LIVE.at=0});await wait(19000);const s=await see(b);check('both-open: and shows on the other open device by itself',s.x==='A1+Forest',s);
+ await put(b,'x',['Forest','A1','B1']);await wait(8000);await settle(a);await agree('both-open',a,b,{x:'A1+B1+Forest',y:'Island+One'})});
+for(let i=0;i<cases.length;i+=2)await Promise.all(cases.slice(i,i+2).map(f=>f()));
+await b.close();st.kill();wk.kill();if(so)so.kill();
+console.log(`${n-bad} of ${n} checks passed`);process.exit(bad?1:0);

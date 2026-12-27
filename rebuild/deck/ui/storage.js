@@ -400,6 +400,7 @@ function touch() {
     S.saveNow = false;
     persist();
   } else saveT = setTimeout(persist, 250);
+  liveSoon(5000); // and online (ui/cards.js)
 }
 // Local storage is full: clear what can be worked out or downloaded again, a step at a time: saved upgrade lists; EDHREC play
 // data, set lists and printings (they filled the space and no deck could be saved: owner, 26 Dec); price history and the old
