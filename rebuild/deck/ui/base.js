@@ -60,8 +60,12 @@ function spires(g, w, base, h, r, fill, lit) {
   }
 }
 function paintSky() {
-  const cv = $('#sky'),
-    dpr = Math.min(2, window.devicePixelRatio || 1),
+  cancelAnimationFrame(paintSky.raf);
+  const cv = $('#sky');
+  // the Commander Companion look hides this sky (cc-theme.css), yet it was still painted 20 times a second at full screen size
+  // under it (owner, 27 Dec: "the app is lagging")
+  if (!cv.getClientRects().length) return void (cv.width = cv.height = 0);
+  const dpr = Math.min(2, window.devicePixelRatio || 1),
     w = innerWidth,
     h = innerHeight;
   cv.width = w * dpr;
@@ -129,6 +133,7 @@ function paintSky() {
   let last = 0;
   cancelAnimationFrame(paintSky.raf);
   const frame = t => {
+    if (!cv.getClientRects().length) return; // hidden since
     if (t - last > 50 || still) {
       last = t;
       ctx.setTransform(1, 0, 0, 1, 0, 0);

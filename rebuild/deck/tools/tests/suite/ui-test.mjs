@@ -581,6 +581,21 @@ const asy = await page.evaluate(async () => { const out = {}; S.syncRecs = false
   await recsReady(d); for (let i = 0; i < 600 && recsFor(d).pool && !recsFor(d).poolDone; i++) await new Promise(r => setTimeout(r, 100)); render(); await new Promise(r => setTimeout(r, 100)); out.listed = document.querySelectorAll('.paths [data-act="swap"]').length; out.allOk = recsFor(d).paths.every(L => Object.values(L.opts).every(p => p.dScore != null && p.dScore >= 0)); S.syncRecs = true; return out; });
 T('UI-ASYNC-01', 'Background score check: Upgrades draws at once and says it is checking, holds nothing and offers no swap until the check is done, then lists only checked upgrades', asy.placeholder && asy.heldWhilePending === 0 && asy.noSwapsWhilePending && asy.listed > 0 && asy.allOk, JSON.stringify(asy));
 } catch (e) { QUIET = false; T('UI-ASYNC-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-LAG-01')) { try { if (SHARD) await RESET();
+// Owner, 27 Dec: "the app is lagging". The page itself neither builds the reference decks nor measures the swaps: the background cores do, and the score,
+// the power and the list are the ones the page works out alone. The hidden night sky is not painted, and a deck's old versions are not copied to measure a swap.
+const lag = await page.evaluate(async () => { const out = {}; S.syncRecs = false; await loadPreconLive('family-matters', 'Family Matters'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id;
+  for (let i = 0; i < 5 && (EDH.key !== find(d.commander).n || EDH.state !== 'ok'); i++) await loadEdh(d.commander); if (themeDefaults(d)) touch(); await loadThemes(d.commander, d.aims);
+  const N = {ref: 0, str: 0, batch: 0}, k0 = [apexRef0, strBuild, measureBatch0]; apexRef0 = (...a) => (N.ref++, k0[0](...a)); strBuild = (...a) => (N.str++, k0[1](...a)); measureBatch0 = (...a) => (N.batch++, k0[2](...a));
+  const read = R => { const e = evalFor(d), P = powerOf(d, e); return JSON.stringify([e.exact, P.pw, P.T0r, R.paths.map(L => [L.cut, L.opts, L.alts])]); };
+  const clear = () => { APX.clear(); STR_REF.clear(); EVC.clear(); recsFor.k = null; recsFor.carry = null; if (apexRef.cache) apexRef.cache.clear(); Object.keys(localStorage).filter(k => /^dc\.(apx|rec)/.test(k)).forEach(k => localStorage.removeItem(k)); };
+  const wait = async () => { for (let i = 0; i < 1200 && (recsFor(d).pending || (recsFor(d).pool && !recsFor(d).poolDone)); i++) await new Promise(r => setTimeout(r, 100)); return recsFor(d); };
+  try { S.view = 'decks'; S.open = true; S.tab = 'stats'; clear(); render(); out.says = /measuring against this deck.s Apex build/i.test(document.querySelector('#main').textContent); const a = read(await wait()); out.page = Object.assign({}, N); out.rows = recsFor(d).paths.length;
+    S.noWorker = true; clear(); render(); const b = read(await wait()); out.same = a === b; out.alone = N.ref > 0 && N.str > 0 && N.batch > 0; }
+  finally { S.noWorker = false; [apexRef0, strBuild, measureBatch0] = k0; S.syncRecs = true; }
+  out.sky = $('#sky').width; d.versions = [{at: 1, cards: d.cards}]; out.copy = 'versions' in deckCopy(d); out.kept = d.versions.length === 1; delete d.versions; return out; });
+T('UI-LAG-01', 'The page stays free: the reference builds and the swap measurements run on the background cores and give the same score, power and upgrades as the page alone; the hidden sky is not painted', lag.says && lag.page.ref === 0 && lag.page.str === 0 && lag.page.batch === 0 && lag.rows > 0 && lag.same && lag.alone && lag.sky === 0 && !lag.copy && lag.kept, JSON.stringify(lag));
+} catch (e) { QUIET = false; T('UI-LAG-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B81-01')) { try { if (SHARD) await RESET();
 // 32. Build 81: decklist A–Z inside each type; a card goes on the player's own buy list with no deck; Upgrades sort by impact;
 // Game Changer chip; health alerts open a Fix menu of direct swaps (with score effect) and can be ignored; Path to Apex tips.

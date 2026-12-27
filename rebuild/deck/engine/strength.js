@@ -569,15 +569,23 @@ function strBasis(d) {
   return u;
 }
 function strengthRef(d0) {
-  if (!strengthOn(d0)) return null;
+  return upHold(() => strengthRef0(d0));
+}
+// the deck the builds are worked out from, and the key they are kept under
+function strRefAt(d0) {
   if (leanOf(d0)) {
     // aiming filters steer the picks (strPicks), never the reference builds the power bar measures against
     d0 = Object.assign({}, d0);
     delete d0.lean;
   }
   const d = strBasis(d0);
-  const ctx = ctxOf(d),
-    k = apexKey(d) + '|' + STRENGTH.date + '|' + STRENGTH.cmd.size + '|' + JSON.stringify([strW(d), UP.strExp, UP.strLand, strAimW(d), strTm(d), UP.chain || 0, UP.sPow || 0, UP.sSpd || 0, UP.sInt || 0, 1, UP.oneM || 0, UP.oneRefK || 0]) + '|' + JSON.stringify(d.cards.map(e => [e.n, e.q])) + (d.__ref ? '|F' : ''); // measured against the fixed Apex build (with a floor), or not: never the same entry
+  const k = apexKey(d) + '|' + STRENGTH.date + '|' + STRENGTH.cmd.size + '|' + JSON.stringify([strW(d), UP.strExp, UP.strLand, strAimW(d), strTm(d), UP.chain || 0, UP.sPow || 0, UP.sSpd || 0, UP.sInt || 0, 1, UP.oneM || 0, UP.oneRefK || 0]) + '|' + JSON.stringify(d.cards.map(e => [e.n, e.q])) + (d.__ref ? '|F' : ''); // measured against the fixed Apex build (with a floor), or not: never the same entry
+  return {d, k};
+}
+function strengthRef0(d0) {
+  if (!strengthOn(d0)) return null;
+  const {d, k} = strRefAt(d0),
+    ctx = ctxOf(d);
   if (STR_REF.has(k)) return STR_REF.get(k);
   const legal = c => legalIn(c, 'commander') && c.ci.every(z => ctx.ident.includes(z)) && c.n !== d.commander && c.n !== d.partner && !isBasic(c.n),
     pool = LIB.filter(legal)
@@ -621,6 +629,31 @@ function strengthRef(d0) {
   if (STR_REF.size > 6) STR_REF.delete(STR_REF.keys().next().value);
   return R;
 }
+// The builds made on a background core (work.js 'strref') and handed to the page: cards travel as their keys, sets as lists, and
+// the page puts its own cards back. Null when a card is not in this library.
+function strRefPack(R) {
+  return JSON.stringify(R, (k, v) => (v instanceof Set ? {$s: [...v]} : v && typeof v === 'object' && v._k && v.n ? {$c: v._k} : v));
+}
+function strUnpack(text) {
+  const K = KEYMAP();
+  let ok = true;
+  const R = JSON.parse(text, (k, v) => {
+    if (!v || typeof v !== 'object') return v;
+    if (v.$s) return new Set(v.$s);
+    if (!v.$c) return v;
+    const c = K.get(v.$c);
+    if (!c) ok = false;
+    return c;
+  });
+  return ok ? R : null;
+}
+function strRefTake(text) {
+  const R = strUnpack(text);
+  if (!R) return null;
+  STR_REF.set(R.key, R);
+  if (STR_REF.size > 6) STR_REF.delete(STR_REF.keys().next().value);
+  return R;
+}
 // the average strength value of the spells in a deck's strongest build (the scale the score's synergy part reads strength on)
 function strTopSpell(d, SR) {
   if (SR.topS == null) {
@@ -634,7 +667,7 @@ function strRefParts(d, SR) {
   if (SR.parts) return SR.parts;
   const out = {parts: {}};
   for (const t of ['budget', 'mid', 'apex']) {
-    const u = JSON.parse(JSON.stringify(d)),
+    const u = deckCopy(d),
       cnt = new Map();
     SR[t].list.forEach(c => cnt.set(c.n, (cnt.get(c.n) || 0) + 1));
     delete u.plan;
@@ -647,7 +680,7 @@ function strRefParts(d, SR) {
     out.parts[t] = e.parts;
   }
   if (SR.floorCards) {
-    const u = JSON.parse(JSON.stringify(d));
+    const u = deckCopy(d);
     delete u.plan;
     u.tier = 'budget';
     u.cards = SR.floorCards.map(([n, q]) => ({n, q, l: false}));
@@ -1032,6 +1065,9 @@ function barRecheck(d, R, G) {
 // alternatives that keep at least half its pick's gain. A pick's dScore is its change in deck power on this scale, so the
 // chips and sheets read it as power. Spare-land rows from the regular list stay, measured the same way.
 function strengthPaths(d, R) {
+  return upHold(() => strengthPaths0(d, R));
+}
+function strengthPaths0(d, R) {
   const SR = strengthRef(d);
   if (!SR || !R) return R;
   const P = strPicks(d, SR),
@@ -1385,12 +1421,14 @@ function strengthPaths(d, R) {
       if (UP.lvMin && L.opts.apex)
         for (const t of ['mid', 'budget']) {
           if (L.opts[t]) continue;
-          const b = (L._C || [])
-            .filter(x => priceOk(x.c, t) && !taken.has(x.c.n) && !Object.values(L.opts).some(p => p.add === x.c.n)) // _C holds only cards that fit the slot and the plan
-            .slice(0, UP.lvK)
-            .map(x => ({n: x.c.n, s: x.g, g: bg(L.cut, x.c.n)}))
-            .filter(x => x.g != null && x.g >= UP.lvMin && x.g <= L.opts.apex.dScore + 1e-9)
-            .sort((x, y) => y.g - x.g)[0];
+          // _C holds only cards that fit the slot and the plan, strongest first: UP.lvK of them are measured, fewer once a full-size
+          // upgrade (UP.upMin) is among the first four, as each one costs the page a measurement
+          const C = (L._C || []).filter(x => priceOk(x.c, t) && !taken.has(x.c.n) && !Object.values(L.opts).some(p => p.add === x.c.n)).slice(0, UP.lvK);
+          let b = null;
+          for (let i = 0; i < C.length && !(i >= 4 && b && b.g >= MIN); i++) {
+            const g = bg(L.cut, C[i].c.n);
+            if (g != null && g >= UP.lvMin && g <= L.opts.apex.dScore + 1e-9 && (!b || g > b.g)) b = {n: C[i].c.n, s: C[i].g, g};
+          }
           if (!b) continue;
           L.opts[t] = Object.assign(pick(L.cut, b.n, t), {dScore: b.g, gain: b.g, sGain: b.s, bar: true, lv: true});
           taken.set(b.n, L);

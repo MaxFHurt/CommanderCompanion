@@ -980,10 +980,8 @@ function recsFor(d) {
     if (d.format === 'commander' && DBINFO.complete && analyze(d).size >= 90) {
       const R = recsFor.v,
         k = key,
-        run1 = () => {
+        finish = () => {
           try {
-            const b = evalFor(d);
-            if (b) scoreCheck(d, R, {apex: apexFor(d), base: b});
             stickTheme(d, R);
             if (typeof strengthOn === 'function' && strengthOn(d)) strengthPaths(d, R); // the rows from the strength builds
           } catch (e) {
@@ -993,14 +991,35 @@ function recsFor(d) {
           if (!S.syncRecs) poolRun(d, R, k);
           if (!R.pool) recSave(d, R);
         };
-      if (S.syncRecs) run1();
-      else {
+      checkStop(); // the check and search of the list this one replaces
+      if (S.syncRecs) {
+        try {
+          const b = evalFor(d);
+          if (b) scoreCheck(d, R, {apex: apexFor(d), base: b});
+        } catch (e) {
+          console.error(e);
+        }
+        finish();
+      } else {
         R.pending = true;
         clearTimeout(recsFor.t);
-        recsFor.t = setTimeout(function go() {
+        recsFor.t = setTimeout(async function go() {
           if (recsFor.k !== k || !R.pending) return;
           if (GEN_BUSY) return void (recsFor.t = setTimeout(go, 250)); // after a generation, which keeps the page free
-          run1();
+          const here = () => recsFor.v === R && recsFor.k === k && R.pending;
+          // the builds it is measured against are being made on a background core; this waits for them (ui/upgrades.js refsWait)
+          if (refsWait(d)) return void (recsFor.t = setTimeout(go, 150));
+          try {
+            const b = evalFor(d);
+            if (b && !(await scoreCheckSoon(d, R, {apex: apexFor(d), base: b}, here))) return;
+          } catch (e) {
+            console.error(e);
+          }
+          if (here()) await picksSoon(d);
+          if (!here()) return;
+          // changed while it was measured, and not drawn since: the next drawing starts the new list's own check
+          if (recsKey(d) !== k) return void (cur() === d && render());
+          finish();
           recsFor.done(d);
           render();
         }, 30);
@@ -1009,6 +1028,72 @@ function recsFor(d) {
     if (!recsFor.v.pending) recsFor.done(d);
   }
   return recsFor.v;
+}
+// The picks from the strength builds for the cards the deck has now, made on a background core and put where strengthPaths looks
+// for them (strPicks keeps them under a key, and makes them itself when these are not the ones it needs).
+async function picksSoon(d) {
+  const SR = wkGet() && strengthOn(d) ? strengthRef(d) : null;
+  if (!SR) return;
+  const x = await wkSend({kind: 'strpicks', d: deckCopy(d), ref: apexFor(d)});
+  try {
+    const P = x && x.r && strUnpack(x.r);
+    if (P && P.key === SR.key && !(SR.picks && SR.picks.k === P.picks.k)) SR.picks = P.picks;
+  } catch (e) {}
+}
+// The score check without holding the page (owner, 27 Dec: "the app is lagging"): it ran here in one piece after every change, and
+// no tap was answered until it ended. Its batches of swaps are measured on the background cores, like the whole-card search
+// (poolRun), and a few milliseconds at a time here when there are none; the measurements are the same ones either way
+// (engine measureBatch). here(): is this list still wanted? Returns false when it stopped being so.
+async function scoreCheckSoon(d, R, o, here) {
+  const g = scoreCheckG(d, R, o),
+    step = f => {
+      // with helper cores the rows' candidates go out as one batch (engine scoreCheckG)
+      const par = measureBatch.par;
+      measureBatch.par = wkGet() ? wkCores() + 1 : 0;
+      try {
+        return upHold(f);
+      } finally {
+        measureBatch.par = par;
+      }
+    };
+  let r = step(() => g.next());
+  while (!r.done) {
+    let v,
+      err = null;
+    try {
+      v = await measureSoon(r.value, here);
+    } catch (e) {
+      err = e;
+    }
+    if (!here()) return false;
+    r = step(() => (err ? g.throw(err) : g.next(v)));
+  }
+  return true;
+}
+async function measureSoon(b, here) {
+  if (wkGet()) {
+    const p = wkSend({kind: 'measure', b: Object.assign({}, b, {d: deckCopy(b.d)})}, 600000);
+    measureSoon.job = p.id;
+    const r = await p;
+    if (!here() || (r && r.vals && r.vals.length === b.keys.length)) return r && r.vals;
+  }
+  const out = [];
+  while (out.length < b.keys.length && here()) {
+    const t0 = Date.now();
+    while (out.length < b.keys.length && Date.now() - t0 < 12) out.push(measureBatch(Object.assign({}, b, {keys: [b.keys[out.length]]}))[0]);
+    await new Promise(res => setTimeout(res, 8));
+  }
+  return out;
+}
+// A list that is no longer wanted gives the background cores back, so the next one does not wait for it.
+function checkStop() {
+  for (const f of [measureSoon, poolRun]) {
+    if (f.job && WK.w)
+      try {
+        WK.w.postMessage({kind: 'cancel', job: f.job});
+      } catch (e) {}
+    f.job = 0;
+  }
 }
 // The card-search upgrade index reuses the checked result, so a deck the player has looked at costs nothing to index.
 recsFor.done = d => {
@@ -1054,7 +1139,7 @@ function poolRun(d, R, k) {
   };
   if (wkGet() && R.base) {
     const p = wkSend(
-      {kind: 'measure', b: {kind: 'swap', d: JSON.parse(JSON.stringify(d)), base: R.base, apex: R.apexR || null, keys: S0.keys}},
+      {kind: 'measure', b: {kind: 'swap', d: deckCopy(d), base: R.base, apex: R.apexR || null, keys: S0.keys}},
       600000
     );
     poolRun.job = p.id;
@@ -1113,7 +1198,7 @@ function poolGo(d, R, k) {
     const p = wkSend(
       {
         kind: 'measure',
-        b: {kind: 'swap', d: JSON.parse(JSON.stringify(d)), base: R.base, apex: R.apexR || null, keys: poolKeys(Q)}
+        b: {kind: 'swap', d: deckCopy(d), base: R.base, apex: R.apexR || null, keys: poolKeys(Q)}
       },
       600000
     );
@@ -1197,7 +1282,8 @@ async function recsReady(d) {
       recsFor.now = false;
     }
   };
-  for (let i = 0; i < 200 && ready().pending; i++) await new Promise(r => setTimeout(r, 50));
+  // (a minute: the check runs beside the page now, so the clock runs while it works)
+  for (const t0 = Date.now(); ready().pending && Date.now() - t0 < 60000; ) await new Promise(r => setTimeout(r, 50));
   return ready();
 }
 

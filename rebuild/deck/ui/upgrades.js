@@ -1240,7 +1240,7 @@ async function regenPlan(d) {
       .map(e => find(e.n))
       .filter(Boolean),
     have = new Map(d.cards.map(e => [keyOf(e.n), e.q]));
-  const tmp = JSON.parse(JSON.stringify(d));
+  const tmp = deckCopy(d);
   await genRun(tmp, seeds, S.gen.own ? ownSet() : null, ownSet(), null);
   let P = tmp.plan
     .filter(x => !have.has(keyOf(x.a)) || x.basic)
@@ -2435,13 +2435,26 @@ function apexFor(d) {
   if (!apexFor.busy) {
     apexFor.busy = true;
     // the deck behind Generate waits while a deck is being generated (the build runs on another core; this would hold up the page)
-    setTimeout(function go() {
+    setTimeout(async function go() {
       if (GEN_BUSY) return void setTimeout(go, 250);
       let r = null;
-      try {
-        r = apexRef(d);
-        if (r) r.tot = refScores(d, r);
-      } catch (e) {}
+      // on a background core (owner, 27 Dec: "the app is lagging"): this builds a whole deck, and the page answered no tap for
+      // several seconds while it did. The page does it itself only when there is no such core, or it fails.
+      if (wkGet()) {
+        const ck = apexRefKey(d),
+          x = await wkSend({kind: 'ref', nd: deckCopy(d), tot: true});
+        if (apexRefKey(d) !== ck) {
+          // the settings or the data changed meanwhile: the next drawing asks again
+          apexFor.busy = false;
+          return void render();
+        }
+        if (x && x.ok && x.r) (r = x.r), (apexRef.cache = apexRef.cache || new Map()).set(ck, r);
+      }
+      if (!r)
+        try {
+          r = apexRef(d);
+          if (r) r.tot = refScores(d, r);
+        } catch (e) {}
       apexFor.busy = false;
       APX.set(k, r);
       if (r) lsSet(lk, r);
@@ -2450,7 +2463,37 @@ function apexFor(d) {
   }
   return null;
 }
-function evalFor(d) {
+// The builds a deck's power is measured against take seconds to make, and the page made them in the middle of drawing itself
+// (owner, 27 Dec: "the app is lagging"): opening a deck or choosing another strategy stopped it until they were done. Now a
+// background core makes them (work.js 'ref' and 'strref'). True while they are on their way; the page is drawn again when they
+// arrive. Without a background core, or if it fails, the page makes them itself as before.
+const SRW = {key: '', bad: new Set()};
+function refsWait(d) {
+  if (S.syncRecs || !DBINFO.complete || !wkGet() || !strengthOn(d) || !find(d.commander)) return false;
+  refPinFor(d);
+  const ar = apexFor(d);
+  if (!ar && apexFor.busy) return true;
+  const k = strRefAt(d).k;
+  if (STR_REF.has(k) || SRW.bad.has(k)) return false;
+  if (SRW.key) return true; // one at a time: this deck's own are asked for when that one is in
+  SRW.key = k;
+  const ck = apexRefKey(d);
+  wkSend({kind: 'strref', d: deckCopy(d), ref: ar}).then(x => {
+    SRW.key = '';
+    // made with other data than the page has now: asked for again
+    if (apexRefKey(d) === ck) {
+      let R = null;
+      try {
+        R = x && x.r && strRefTake(x.r);
+      } catch (e) {}
+      if (!R || R.key !== k) SRW.bad.add(k);
+    }
+    render();
+  });
+  return true;
+}
+// soft: for drawing the page; null while the builds it is measured against are being made (refsWait)
+function evalFor(d, soft) {
   if (typeof refPinFor === 'function') refPinFor(d);
   const key = [
     d.commander,
@@ -2473,6 +2516,7 @@ function evalFor(d) {
     k2 = key + '#' + (ar ? 'apex' : 'pending') + (st ? '#str' + STRENGTH.date + ':' + STRENGTH.cmd.size : '') + (d.refPin ? '#pin' + strHash(JSON.stringify(d.refPin.cards)) : '');
   const old = EVC.get(d.id);
   if (old && old.key === k2) return old.v;
+  if (soft && refsWait(d)) return null;
   const sim = old && old.base === key && old.v ? old.v.sim : undefined; // same cards: the practice games need not be replayed
   let v = null;
   try {
@@ -2485,7 +2529,7 @@ function evalFor(d) {
 // needs) and how the deck wins (combos, finishers, a combo one card away), on the Upgrades tab.
 function gamePlanHtml(d, A) {
   if (d.format !== 'commander' || !A.ctx.cmd || A.size < 90 || !DBINFO.complete) return '';
-  const e = evalFor(d);
+  const e = evalFor(d, true);
   if (!e) return '';
   const pr = e.profile,
     cmdN = esc(A.ctx.cmd.n.split(',')[0]),
@@ -2585,7 +2629,7 @@ function gamePlanHtml(d, A) {
 }
 function scoreHtml(d, A) {
   if (d.format !== 'commander' || !A.ctx.cmd || A.size < 90 || !DBINFO.complete) return '';
-  const e = evalFor(d);
+  const e = evalFor(d, true);
   if (!e) return '';
   const L = {synergy: 'Synergy', balance: 'Balance', quality: 'Card quality', routes: 'Win routes', mana: 'Mana and curve'};
   // Card quality as shown (owner, 8 Nov): the deck's rating against the Apex build by what the cards do (e.qShow), not popularity
@@ -2802,7 +2846,7 @@ function statsHtml(d, A, R, mode) {
   // mode "compact" (Upgrades tab): deck score and Apex progress only
   if (d.format !== 'commander') return '';
   const T = A.T,
-    e = A.size >= 90 && A.ctx.cmd && DBINFO.complete ? evalFor(d) : null,
+    e = A.size >= 90 && A.ctx.cmd && DBINFO.complete ? evalFor(d, true) : null,
     q = (e && e.quality) || {},
     val = n => {
       const c = find(n);
@@ -2895,9 +2939,9 @@ function statsHtml(d, A, R, mode) {
   const tierMeter =
     qp == null
       ? '<p class="note' +
-        (e ? ' think' : '') +
+        (e || (A.size >= 90 && DBINFO.complete) ? ' think' : '') +
         '" style="margin:0">' +
-        (e
+        (e || (A.size >= 90 && DBINFO.complete)
           ? 'Thinking… measuring against this deck’s Apex build'
           : A.size < 90
             ? 'The tier meter appears once the deck has 90 or more cards.'
@@ -3028,7 +3072,9 @@ function statsHtml(d, A, R, mode) {
     // one number (12 Dec): the power the bar shows, not a second deck score beside it
     '<div class="sgrid"><div><small>Power</small><b>' +
     (qp == null ? '—' : qp) +
-    '</b><span class="note">of 100 · the same number as the power bar</span>' +
+    (qp == null && A.size >= 90 && A.ctx.cmd && DBINFO.complete
+      ? '</b><span class="note think">Thinking… measuring against this deck’s Apex build</span>'
+      : '</b><span class="note">of 100 · the same number as the power bar</span>') +
     (qp != null && B && B.score != null && T0 && T0.apex > 0 && B.score !== e.total ? statDelta(qp, pc(pctOf(B.score))) + '<span class="note"> since ' + B.at + '</span>' : '') +
     '</div>' +
     '<div><small>Tier</small><b>' + (lvl ? lvlName(lvl) : '—') + '</b><span class="note">by power</span></div>' +
@@ -3490,7 +3536,7 @@ function fixListGames(d, key) {
           return (cut, add) => {
             try {
               if (b0 == null) b0 = cmpOf(evaluateDeck(d, {apex: ar, games: 200}));
-              const u = JSON.parse(JSON.stringify(d));
+              const u = deckCopy(d);
               delete u.plan;
               cutCard(u, cut, 1);
               addCard(u, add, 1);

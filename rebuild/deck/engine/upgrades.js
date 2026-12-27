@@ -824,9 +824,14 @@ function plainBase(d, base, apex) {
     }
   return base.plain;
 }
+// A working copy of a deck to measure a change in. Its kept versions (up to 25 whole card lists, ui/history.js) stay behind:
+// nothing measured reads them, and copying them for every swap made a deck slower the more it had been edited (owner, 27 Dec).
+function deckCopy(d) {
+  return JSON.parse(JSON.stringify(d.versions ? Object.assign({}, d, {versions: undefined}) : d));
+}
 function swapScore2(d, base, apex, cut, add, q) {
   base = plainBase(d, base, apex);
-  const u = JSON.parse(JSON.stringify(d));
+  const u = deckCopy(d);
   delete u.plan;
   cutCard(u, cut, q || 1);
   addCard(u, add, q || 1);
@@ -840,7 +845,7 @@ function swapScore2(d, base, apex, cut, add, q) {
 }
 function swapScore(d, base, apex, cut, add, q, exactOnly) {
   base = plainBase(d, base, apex);
-  const u = JSON.parse(JSON.stringify(d));
+  const u = deckCopy(d);
   delete u.plan;
   cutCard(u, cut, q || 1);
   addCard(u, add, q || 1);
@@ -871,7 +876,7 @@ function scoreCheck(d, R, o) {
   return runSync(scoreCheckG(d, R, o));
 }
 function runSync(g) {
-  let r = g.next();
+  let r = upHold(() => g.next());
   while (!r.done) {
     let v,
       err = null;
@@ -880,16 +885,19 @@ function runSync(g) {
     } catch (e) {
       err = e;
     }
-    r = err ? g.throw(err) : g.next(v);
+    r = upHold(() => (err ? g.throw(err) : g.next(v)));
   }
   return r.value;
 } // a measurement that fails fails where it was asked for
 // A batch: kind 'swap' gives swapScore2 for each [cut, add, q] on the deck's stored practice games; kind 'fresh' gives the
 // value compared (cmpOf) of each swapped deck on its own fresh practice games.
 function measureBatch(b) {
+  return upHold(() => measureBatch0(b));
+}
+function measureBatch0(b) {
   return b.keys.map(([cut, add, q]) => {
     if (b.kind === 'swap') return swapScore2(b.d, b.base, b.apex, cut, add, q);
-    const u = JSON.parse(JSON.stringify(b.d));
+    const u = deckCopy(b.d);
     delete u.plan;
     if (cut) {
       cutCard(u, cut, q || 1);
@@ -1743,6 +1751,7 @@ function poolQueue(d, R) {
   // (The Soul Stone as ramp, Animate Dead as an aura, Entomb as a tutor) still wins the slot it improves most.
   const G = (R.scout || []).map(n => find(n)).filter(x => x && !tags(x).land);
   const rows = [],
+    byJob = new Map(), // the cards that do the same job, worked out once for all the rows that ask for it
     withG = (A, mine) => {
       const have = new Set(A.map(x => x._n));
       return A.concat(G.filter(x => !have.has(x._n) && (!used.has(x._n) || mine.has(x._n))));
@@ -1757,13 +1766,15 @@ function poolQueue(d, R) {
           .filter(Boolean)
           .map(o => norm(o.add))
       ),
-      same = sameJobAs(rc, d, ctx);
+      // what sameJobAs reads of a spell: its main job, else its type and the deck's mechanics it does
+      j = mainJob(rc.n) || mainType(rc) + '|' + (d.aims || []).filter(a => matchAim(rc, a, ctx.tribe) >= 0.7).join('|');
+    if (!byJob.has(j)) byJob.set(j, U.filter(sameJobAs(rc, d, ctx)));
     rows.push({
       L,
       i,
       q: p.q || 1,
       mine,
-      pool: withG(U.filter(x => (!used.has(x._n) || mine.has(x._n)) && same(x)).slice(0, UP.poolN), mine),
+      pool: withG(byJob.get(j).filter(x => !used.has(x._n) || mine.has(x._n)).slice(0, UP.poolN), mine),
       k: 0
     });
   });
@@ -2399,6 +2410,9 @@ const UP = {
 // opt.cap: the "best deck with every new card under $cap" package (per card; a card you own counts as free). The same engine,
 // with dearer additions left out from the start instead of being replaced afterwards; held picks belong to the tier rows, not here.
 function upgradePaths(d, opt) {
+  return upHold(() => upgradePaths0(d, opt));
+}
+function upgradePaths0(d, opt) {
   opt = opt || {};
   const ctx = ctxOf(d),
     K = UP,
@@ -2698,8 +2712,17 @@ function upgradePaths(d, opt) {
     .map(x => ({n: x.e.n, q: std ? x.e.q : 1, c: x.c, jobs: jobsOf(x.e.n), v: val(x.c) + (inWin.has(x.c._k) ? K.ck : 0)}));
   const cnt = {};
   d.cards.forEach(e => jobsOf(e.n).forEach(j => (cnt[j] = (cnt[j] || 0) + e.q)));
-  const th = c => Object.keys(tags(c).th).filter(k => tags(c).th[k] === 1 && k !== 'aggro');
-  const fn = (a, b) => 2 * th(a).filter(k => th(b).includes(k)).length + (mainType(a) === mainType(b) ? 1 : 0);
+  const thM = new Map(), // read once per card: every pair of a card in and a card out asks
+    th = c => {
+      let x = thM.get(c);
+      if (!x) thM.set(c, (x = {l: Object.keys(tags(c).th).filter(k => tags(c).th[k] === 1 && k !== 'aggro'), t: mainType(c)}));
+      return x;
+    };
+  const fn = (a, b) => {
+    const A = th(a),
+      B = th(b);
+    return 2 * A.l.filter(k => B.l.includes(k)).length + (A.t === B.t ? 1 : 0);
+  };
   // How much a swap improves the deck: value in minus value out, minus the hole it leaves in a job the deck is thin on, plus
   // the gap it fills, plus a little for staying on the same theme and card type.
   // Each job is measured against what the deck needs of it (about 10 ramp, 10 draw, 8 removal, 3 wipes; 8 for the rest).
@@ -2959,7 +2982,7 @@ function upgradePaths(d, opt) {
           .sort((a, b) => b[1].v - a[1].v)
           .slice(0, K.jn);
     const evalOf = P => {
-      const u = JSON.parse(JSON.stringify(d));
+      const u = deckCopy(d);
       P.forEach(([i, x]) => {
         cutCard(u, cuts[i].n, 1);
         addCard(u, x.a.c.n, 1);

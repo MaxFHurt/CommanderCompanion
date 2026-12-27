@@ -401,7 +401,7 @@ size and duplication, with no change in behaviour. Measure first (load time on a
 suite time), change only what the numbers point to, and prove each step with the full suites and the benchmarks unchanged.
 
 ## Done (recent, newest first)
-- **Version 1.0.26 (build 155, Deck Builder 257), 27 Dec:** power never stops at 0; Budget, Mid and Apex card on every upgrade (7j37kf).
+- **Version 1.0.26 (build 155, Deck Builder 257), 27 Dec:** power never stops at 0; Budget, Mid and Apex card on every upgrade (7j37kf); no more freezing after a deck change (cfbc1x).
 - **Version 1.0.25 (build 154, Deck Builder 256), 27 Dec:** Generate search results not cut off, one set/universe drop-down (eswod6); Build a Deck reads its own commander data at once (0g3ect, idea ordertests).
 - **Version 1.0.24 (build 153, Deck Builder 255), 27 Dec:** combo steps refresh weekly from the card-data branch, bundled copy as backup (kdbr77).
 - **Version 1.0.23 (build 152, Deck Builder 254), 27 Dec:** version history tab, deck values at today's prices, Stay on theme slider, two-device sync, card picture first; shipped when tested ("Send all updates that are ready live until told otherwise").

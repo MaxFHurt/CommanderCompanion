@@ -14,6 +14,9 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
   best pick. Every row now has a strip with its Budget, Mid and Apex card (name, price, power gain); a tap shows that level in full on
   every page. Rows whose cheaper levels had no pick of their own get the best cheaper card that still helps (UP.lvMin, UP.lvK, `lv`).
   Apply all is Budget, Mid and Apex again. Tests: UI-TIER-01, UI-B132-01 rewritten, PU-12, PU-13 new.
+- Owner: "the app is lagging" (claude/project-thread-cfbc1x): the builds a deck is measured against, the upgrade picks and the swap
+  checks are made on the background cores (strRefAt, strRefPack, refsWait, picksSoon, scoreCheckSoon), so the page keeps answering
+  taps; evalFor(d, true) is null while they are made. Test UI-LAG-01 (same score, power and list either way).
 
 ## Version 1.0.25 live (27 Dec, build 1.0.0-rebuild.154, Deck Builder 256)
 

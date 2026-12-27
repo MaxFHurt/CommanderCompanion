@@ -10,7 +10,8 @@
        "text": "Every upgrade shows a Budget, a Mid and an Apex card again. Tap one to see it, or apply a whole level at once.",
        "open": "my-decks"
       },
-      "Deck power no longer gets stuck at 0. A weak deck now shows a low number that goes up as you improve it."
+      "Deck power no longer gets stuck at 0. A weak deck now shows a low number that goes up as you improve it.",
+      "The Deck Builder no longer freezes after you change a deck. Scores and upgrades are worked out in the background while you keep going."
      ]
     },
     {

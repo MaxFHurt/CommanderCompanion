@@ -226,7 +226,26 @@ function simLandCols(c, s, ident, reach, needCol, have, colsOf) {
 const SIMC = {lib: null, snap: null, m: new Map()};
 // Has any engine setting changed since the cache was filled? Compares each key with its saved value (the few array and object
 // settings by their JSON text), instead of writing the whole UP object out as text on every call.
+// Inside one piece of work (upHold) the settings do not change, so each saved copy is compared once there, not at every card
+// (it was a quarter of the upgrade check: owner, 27 Dec, "the app is lagging"). Code that changes a setting inside calls upMoved.
+const UPH = {n: 0, ok: new Set()};
+function upHold(fn) {
+  if (!UPH.n) UPH.ok.clear();
+  UPH.n++;
+  try {
+    return fn();
+  } finally {
+    if (!--UPH.n) UPH.ok.clear();
+  }
+}
+const upMoved = () => UPH.ok.clear();
 function upSame(snap) {
+  if (UPH.n && UPH.ok.has(snap)) return true;
+  if (!upSame0(snap)) return false;
+  if (UPH.n) UPH.ok.add(snap);
+  return true;
+}
+function upSame0(snap) {
   let n = 0;
   for (const k in UP) {
     n++;

@@ -676,7 +676,7 @@ function freshDelta(d, ar) {
         FRESH.clear();
         FRESH.set(k, b0);
       }
-      const u = JSON.parse(JSON.stringify(d));
+      const u = deckCopy(d);
       delete u.plan;
       cutCard(u, cut, 1);
       addCard(u, add, 1);
@@ -734,7 +734,7 @@ function dsChip(v) {
 function swapGain(d, e, ar, b, c) {
   if (b.land || !e || !e.contrib) return null;
   try {
-    const u = JSON.parse(JSON.stringify(d));
+    const u = deckCopy(d);
     delete u.plan;
     cutCard(u, b.n, 1);
     addCard(u, c.n, 1);
@@ -1229,7 +1229,7 @@ async function openAnalysis() {
   if (A.nonland) {
     let adds = [];
     try {
-      const tmp = JSON.parse(JSON.stringify(d));
+      const tmp = deckCopy(d);
       if (!tmp.aims.length) tmp.aims = B.suggest.slice();
       adds = recommend(tmp, 0, true)
         .adds.filter(a => a.kind === 'spell')
