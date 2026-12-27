@@ -42,6 +42,18 @@ day the printing was set, for good; the commander counted at its cheapest printi
 so it disagreed with the deck header. Now ui/storage.js pinPrices reads those printings' prices once a day (Scryfall, 75 a request, kept in
 the browser's card database, never written into the deck) and engine/library.js entryPrice / deckPrice value every screen. Budgets still use
 the cheapest printing (unchanged). Test UI-VALUE-01. IM-13 (v4/improve.js) also fails on 1.0.20.
+## Deck Builder: Stay on theme slider back in Build a Deck (27 Dec, branch claude/project-thread-c8jjtl, not live yet)
+
+Owner 26 Dec: "I also still want some sliders in the generator. Not all toggles. Like for keeping cards on theme." The two
+theme switches became one four-stop slider (Best build, Creatures on theme, Mostly on theme, All on theme) in Basic and Advanced,
+and the same slider replaces the two switches on a deck's Build panel. Best build is level 1, what the old switch's off stored, so
+builds at the bottom stop are unchanged; Lean on theme has no stop of its own: it moves no card in an Apex build. Measured on 5 test commanders (cards changed / strong cards lost
+per deck): Lean 0/0, Creatures 4.8/1.0, Mostly 9.8/2.0, All 26.8/11.0. The other switches stay switches: their in-between
+steps build the same deck. No card count change. Tests: 14 targeted UI tests pass.
+## Queued for the next version: Version history tab (26 Dec, claude/project-thread-6e0tsn)
+
+Owner, 26 Dec: "I don't see version history. That should be its own tab next to deck list, card search, build stats etc". It was only
+under a deck's More… menu. Now a deck tab (deck/ui/history.js); More… > Version history opens the same tab. How versions are kept is unchanged.
 
 ## Version 1.0.20 live (26 Dec, build 1.0.0-rebuild.149, Deck Builder 251)
 

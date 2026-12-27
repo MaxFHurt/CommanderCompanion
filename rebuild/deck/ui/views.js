@@ -146,7 +146,7 @@ function deckMoreHtml(id) {
     row('export-open', 'Export list', 'Copy or download the decklist as text, for other sites and apps') + // moved from the Decklist tab (owner, 14 Dec)
     row('share-open', 'Share link', 'A link that opens this list on any device') +
     row('cmp-open', 'Compare', 'Side by side with another deck or an earlier version') +
-    row('hist-open', 'History', 'Every saved version; restore any of them') +
+    row('hist-open', 'Version history', 'Earlier versions of this deck; restore any of them') +
     row('del-deck', 'Delete deck', 'Asks you first', 'danger') +
     '</div></div>'
   );
@@ -271,6 +271,7 @@ function viewDecks() {
       // owner, 14 Dec ("All three": fewer tabs): Versions sits inside Upgrades and Collection inside Buy List, each behind a
       // two-way switch at the top of the tab (deckSub); S.tab 'ver' and 'lib' still open them
       tb('buy', 'Buy List', tab === 'lib' ? ' on' : '') +
+      tb('hist', 'Version history') + // owner, 26 Dec 2026: its own tab, not only a row in More… (ui/history.js)
       '</div>' +
       deckSub(od, tab) +
       (tab === 'review'
@@ -279,6 +280,8 @@ function viewDecks() {
         ? build.replace('<section class="panel aimp">', '<div class="inpane">').replace(/<\/section>$/, '</div>')
         : tab === 'find'
           ? csDeckPanel(od)
+        : tab === 'hist'
+          ? historyPanel(od, isDraft)
         : tab === 'ver' && typeof versionsPanel === 'function'
           ? '<div class="inpane vpane">' + versionsPanel(od) + '</div>'
         : tab === 'up'
@@ -2023,7 +2026,7 @@ function upSetHtml(d, part) {
     return (
       '<div class="grp upset" id="upset-build" role="group" aria-label="Stay on theme">' +
       (themeCtx(d).fam.size || themeCtx(d).types.size
-        ? '<div class="row">' + chkBtn('theme-on', null, u.theme >= 2, 'Stay on theme').replace('<button ', '<button id="upset-theme" ') + chkBtn('theme-all', null, u.theme >= 4, 'Every card on theme') + '</div>' // owner approved 20 Dec, Basic mode proposal: two toggles; 2 = creatures on theme, 4 = all on theme
+        ? themeLvHtml('theme-lv', u.theme).replace('<input ', '<input id="upset-theme" ') // a slider again (owner, 26 Dec: "There should be levels to that"), the same four levels as Build a Deck
         : '<p class="note" style="margin:0">Stay on theme: no theme for this commander</p>') +
       '</div>'
     );

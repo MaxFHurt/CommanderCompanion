@@ -370,3 +370,18 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
 .apexn li { grid-template-columns: minmax(0, 1fr) auto 32px; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid var(--v3-line); }
 .apexn li small { display: block; } .apexn li > b { grid-column: 3; text-align: right; font-variant-numeric: tabular-nums; }
 .apexn > p { margin: 6px 0; } .apexn > .btn { white-space: normal; }
+/* Version history tab (owner, 26 Dec): one box per version. Seven tabs on a phone held upright: four, then three wider ones */
+.vh-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.vh-row { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--v3-line2); border-radius: 2px; background: var(--deck-recess); box-shadow: var(--deck-edge); }
+.vh-row.now { border-color: var(--v3-lit); background: var(--deck-selected); }
+.vh-row p { margin: 0; overflow-wrap: anywhere; }
+.vh-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.vh-head .btn { flex: none; }
+.vh-all > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; color: var(--glow); }
+.vh-all > summary::before { content: '▸'; margin-right: 6px; } .vh-all[open] > summary::before { content: '▾'; }
+.vh-all > p { columns: 180px; column-gap: 16px; }
+@media (max-width: 560px) {
+  .pane > .tabs:has(> .tab:nth-child(7)) { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .pane > .tabs:has(> .tab:nth-child(7)) > .tab { grid-column: span 3; padding-inline: 2px; letter-spacing: 0.03em; font-size: 13px; }
+  .pane > .tabs:has(> .tab:nth-child(7)) > .tab:nth-child(n + 5) { grid-column: span 4; }
+}

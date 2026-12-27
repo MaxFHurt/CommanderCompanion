@@ -267,7 +267,7 @@ function archHtml(c, st) {
     h += '<span class="lab">Budget</span>' + archBudSeg(b, unl);
     // cards you own always come first (owner, 22 Dec: no switch for what every player wants)
     if (themeCtx({commander: c.n, partner: g.partner || ''}).fam.size || themeCtx({commander: c.n, partner: g.partner || ''}).types.size)
-      h += '<div class="row">' + archTog('arch-theme-on', tl >= 2, 'Stay on theme') + '</div>';
+      h += archThemeHtml(tl);
     const adv = archAdvInUse(k, g);
     if (adv) h += '<p class="note" style="margin:0"><button class="btn sm" data-act="arch-mode" data-v="adv">' + adv + ' Advanced setting' + (adv === 1 ? '' : 's') + ' in use</button></p>';
   } else {
@@ -276,7 +276,7 @@ function archHtml(c, st) {
     // Stay on theme: on (every creature on theme) and Every card on theme (precon style)
     const themed = themeCtx({commander: c.n, partner: g.partner || ''});
     if (themed.fam.size || themed.types.size)
-      h += '<span class="lab">Theme</span><div class="row">' + archTog('arch-theme-on', tl >= 2, 'Stay on theme') + archTog('arch-theme-all', tl >= 4, 'Every card on theme') + '</div>';
+      h += archThemeHtml(tl);
     h += archMainHtml(k);
     if (UP.apexSearch) h += '<div class="row">' + archTog('arch-search', !!k.search, 'Try other strategies too (slower)') + '</div>';
     h += '<span class="lab">Bracket</span><div class="row"><select data-act="arch-br" aria-label="Bracket" style="width:auto"><option value="0"' + (k.bracket ? '' : ' selected') + '>Any</option>' +
@@ -469,6 +469,22 @@ function archFix(id, how) {
   k.preset = 'custom';
 }
 // the Stay on theme level for a new build (0-4, the upgrade settings' scale): the player's last choice, else Theme first's
+// Stay on theme as a slider with the levels that change a generated deck (owner, 26 Dec: "I also still want some sliders in
+// the generator ... for keeping cards on theme. There should be levels to that"). The bottom stop is level 1, what the old
+// switch's off stored: it moves no card in an Apex build (measured 20 and 26 Dec) and only breaks ties toward the theme in
+// upgrades, so it is named Best build; Lean on theme is no stop of its own. A stored 0 shows on the same stop.
+const ARCH_THEME_STOPS = [1, 2, 3, 4],
+  THEME_BEST_LINE = 'The strongest cards for this deck; on-theme cards only win a tie.';
+function archThemeHtml(tl) {
+  return '<span class="lab">Stay on theme</span>' + themeLvHtml('arch-theme', tl);
+}
+// the slider and the chosen level's one line (Build a Deck and a deck's Build panel)
+function themeLvHtml(act, tl) {
+  const opts = ARCH_THEME_STOPS.map(v => [v, v === 1 ? 'Best build' : UPSET_THEME_LAB[v]]), cur = Math.max(1, themeStop(tl)),
+    stop = THEME_STOPS.find(([v]) => v === cur);
+  return archScale(act, cur, opts, 'Stay on theme') +
+    '<p class="note" style="margin:0">' + esc(cur === 1 ? THEME_BEST_LINE : stop ? stop[2] : '') + '</p>';
+}
 function archThemeLv(g) {
   const v = g && g.themeLv != null && isFinite(+g.themeLv) ? Math.max(0, Math.min(4, +g.themeLv)) : g && g.theme && !g.best ? UPSET_DEF.theme : 0;
   return Math.round(v);
@@ -535,10 +551,9 @@ function archAct(act, v, n) {
     k.preset = 'custom';
   } else if (act === 'arch-strict') (k.budget.adherence = k.budget.adherence === 'strict' ? 'flexible' : 'strict'), (k.preset = 'custom');
   else if (act === 'arch-own4') (k.collection.level = k.collection.level === 4 ? 2 : 4), (k.preset = 'custom');
-  else if (act === 'arch-theme-on' || act === 'arch-theme-all') {
-    // Stay on theme on = every creature on theme (2); Every card on theme = 4; off = the default (1)
-    const lv = archThemeLv(g);
-    g.themeLv = act === 'arch-theme-on' ? (lv >= 2 ? 1 : 2) : lv >= 4 ? 2 : 4;
+  else if (act === 'arch-theme') {
+    // Stay on theme slider (owner, 26 Dec: "There should be levels to that"): 1 Best build (the old switch's off), 2-4
+    g.themeLv = Math.max(1, themeStop(v));
     g.theme = true;
     g.best = false;
     genRemember();

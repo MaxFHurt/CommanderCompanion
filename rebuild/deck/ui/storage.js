@@ -320,54 +320,6 @@ function versionMark() {
     VLAST.set(d.id, sig);
   });
 }
-function openHistory() {
-  const d = cur();
-  if (!d) return;
-  const V = (d.versions || []).slice().reverse(),
-    now = new Map(d.cards.map(e => [keyOf(e.n), e.q]));
-  const diff = v => {
-    const m = new Map(v.cards.map(e => [keyOf(e.n), e])),
-      add = d.cards.filter(e => !m.has(keyOf(e.n))).map(e => e.n),
-      rem = v.cards.filter(e => !now.has(keyOf(e.n))).map(e => e.n);
-    return {add, rem};
-  };
-  setModal(
-    '<div class="panel" role="dialog" aria-label="Deck history"><div class="ph"><h2>History · ' +
-    esc(d.name) +
-    '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
-    '<p class="note" style="margin:0">Earlier versions of this deck’s cards, newest first. Each shows how it differs from the deck now. Restoring puts that version’s cards back; the current cards become a version too, so nothing is lost.</p>' +
-    (V.length
-      ? V.map((v, i) => {
-          const x = diff(v),
-            k = V.length - 1 - i;
-          return (
-            '<div class="grp"><span class="lab">' +
-            new Date(v.at).toLocaleString() +
-            (v.label ? ' · before “' + esc(v.label) + '”' : '') +
-            '</span><p class="note" style="margin:0">' +
-            (x.rem.length
-              ? 'Had, now gone: ' +
-                x.rem.slice(0, 6).map(esc).join(', ') +
-                (x.rem.length > 6 ? ' and ' + (x.rem.length - 6) + ' more' : '') +
-                '. '
-              : '') +
-            (x.add.length
-              ? 'Added since: ' +
-                x.add.slice(0, 6).map(esc).join(', ') +
-                (x.add.length > 6 ? ' and ' + (x.add.length - 6) + ' more' : '') +
-                '.'
-              : '') +
-            (!x.rem.length && !x.add.length ? 'Same cards as now (only counts differ).' : '') +
-            '</p>' +
-            '<div class="row"><button class="btn sm" data-act="ver-restore" data-v="' +
-            k +
-            '">Restore this version</button></div></div>'
-          );
-        }).join('')
-      : '<p class="note">No earlier versions yet. Every change you make to the cards from now on is kept here.</p>') +
-    '</div>');
-  $('#modal').hidden = false;
-}
 // Edit times: the decks whose contents changed since the last look, whichever deck is open (a card added to another deck from
 // Card search left that deck's old time on it, and the edit could lose to another device's copy). What the app notes down by
 // itself does not count as an edit.
