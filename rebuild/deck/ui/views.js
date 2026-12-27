@@ -146,7 +146,7 @@ function deckMoreHtml(id) {
     row('export-open', 'Export list', 'Copy or download the decklist as text, for other sites and apps') + // moved from the Decklist tab (owner, 14 Dec)
     row('share-open', 'Share link', 'A link that opens this list on any device') +
     row('cmp-open', 'Compare', 'Side by side with another deck or an earlier version') +
-    row('hist-open', 'History', 'Every saved version; restore any of them') +
+    row('hist-open', 'Version history', 'Earlier versions of this deck; restore any of them') +
     row('del-deck', 'Delete deck', 'Asks you first', 'danger') +
     '</div></div>'
   );
@@ -271,6 +271,7 @@ function viewDecks() {
       // owner, 14 Dec ("All three": fewer tabs): Versions sits inside Upgrades and Collection inside Buy List, each behind a
       // two-way switch at the top of the tab (deckSub); S.tab 'ver' and 'lib' still open them
       tb('buy', 'Buy List', tab === 'lib' ? ' on' : '') +
+      tb('hist', 'Version history') + // owner, 26 Dec 2026: its own tab, not only a row in More… (ui/history.js)
       '</div>' +
       deckSub(od, tab) +
       (tab === 'review'
@@ -279,6 +280,8 @@ function viewDecks() {
         ? build.replace('<section class="panel aimp">', '<div class="inpane">').replace(/<\/section>$/, '</div>')
         : tab === 'find'
           ? csDeckPanel(od)
+        : tab === 'hist'
+          ? historyPanel(od, isDraft)
         : tab === 'ver' && typeof versionsPanel === 'function'
           ? '<div class="inpane vpane">' + versionsPanel(od) + '</div>'
         : tab === 'up'

@@ -224,7 +224,7 @@ const CONFIRM = {
   ],
   'ver-restore': v => [
     'Restore this version?',
-    'The deck’s cards go back to how they were then. The cards it has now are kept in History, so you can come back.',
+    'The deck’s cards go back to how they were then. The cards it has now are kept in Version history, so you can come back.',
     'Restore'
   ],
   'player-rm': (v, n) => [
@@ -2536,8 +2536,10 @@ function handleAct(act, v, n, pArg, cutArg) {
       openCompare();
       return;
     case 'hist-open':
-      openHistory();
-      return;
+      S.tab = 'hist';
+      $('#modal').hidden = true;
+      changed = false;
+      break;
     case 'ver-restore': {
       const vv = d && (d.versions || [])[+v];
       if (!vv) return;

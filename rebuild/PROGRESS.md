@@ -12,6 +12,10 @@ theme switches became one four-stop slider (Best build, Creatures on theme, Most
 Lean on theme is left out: it moves no card in an Apex build. Measured on 5 test commanders (cards changed / strong cards lost
 per deck): Lean 0/0, Creatures 4.8/1.0, Mostly 9.8/2.0, All 26.8/11.0. The other switches stay switches: their in-between
 steps build the same deck. No card count change. Tests: 14 targeted UI tests pass.
+## Queued for the next version: Version history tab (26 Dec, claude/project-thread-6e0tsn)
+
+Owner, 26 Dec: "I don't see version history. That should be its own tab next to deck list, card search, build stats etc". It was only
+under a deck's More… menu. Now a deck tab (deck/ui/history.js); More… > Version history opens the same tab. How versions are kept is unchanged.
 
 ## Version 1.0.20 live (26 Dec, build 1.0.0-rebuild.149, Deck Builder 251)
 
