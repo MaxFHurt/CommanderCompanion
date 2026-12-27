@@ -153,7 +153,9 @@ function ensureSetCards(d) {
 }
 // The deck's card sets after it is built (its Build panel and the upgrade questions): chosen sets as chips, and every other set
 // in a drop-down grouped by year, newest first, with no cap on how many (owner, 13 Dec: "Once the deck is generated, the set
-// selection should happen from a drop-down and we should not cap how many sets can be added").
+// selection should happen from a drop-down and we should not cap how many sets can be added"). Build a Deck has the same drop-down
+// (owner, 27 Dec: "This years are taking too much space. Just use a sets drop down"), with the universes (Marvel, Middle-earth ...)
+// first in it when unis is given. Acts: <pre>-rm (a set), <pre>-urm (a universe), <pre>-must; picks: the <pre>-add change in events.js.
 function setOptionsHtml(skip) {
   const by = new Map();
   (S.setList || []).forEach(x => {
@@ -166,7 +168,11 @@ function setOptionsHtml(skip) {
     .map(yr => '<optgroup label="' + esc(yr) + '">' + by.get(yr).map(x => '<option value="' + esc(x.name + ' (' + x.code.toUpperCase() + ')') + '">' + esc(x.name) + '</option>').join('') + '</optgroup>')
     .join('');
 }
-function setFilterHtml(sets, must, actPre, dis) {
+function uniOptionsHtml(skip) {
+  const U = (typeof archUniList === 'function' ? archUniList() : []).filter(u => !skip.includes(u.id));
+  return U.length ? '<optgroup label="Universes">' + U.map(u => '<option value="uni:' + esc(u.id) + '">' + esc(u.label) + '</option>').join('') + '</optgroup>' : '';
+}
+function setFilterHtml(sets, must, actPre, dis, unis) {
   if (!S.setList && !S.setErr && !setFilterHtml.wait)
     setFilterHtml.wait = Promise.resolve(ensureSets()).then(() => {
       setFilterHtml.wait = null;
@@ -188,12 +194,16 @@ function setFilterHtml(sets, must, actPre, dis) {
           ' ×</button>'
       )
       .join('') +
+    (unis || []).map((u, i) => '<button class="chip gold" data-act="' + actPre + '-urm" data-v="' + i + '">' + esc(archUniLabel(u)) + ' ×</button>').join('') +
     (dis
       ? ''
       : S.setList
         ? '<select id="' +
           actPre +
-          '-add" aria-label="Add a card set" style="flex:1 1 160px;min-width:0;width:auto"><option value="">+ Add a card set…</option>' +
+          '-add" aria-label="Add a card set" style="flex:1 1 ' +
+          (unis ? '100%' : '160px') +
+          ';min-width:0;width:auto"><option value="">+ Add a card set' + (unis ? ' or universe' : '') + '…</option>' +
+          (unis ? uniOptionsHtml(unis) : '') +
           setOptionsHtml(sets) +
           '</select>'
         : '<input type="search" id="' +
@@ -201,7 +211,7 @@ function setFilterHtml(sets, must, actPre, dis) {
           '-add" placeholder="' +
           (S.setErr ? 'Set list unavailable · type a set code' : 'Loading the set list…') +
           '" autocomplete="off" style="flex:1 1 130px;min-width:0;width:auto">') +
-    (sets.length
+    (sets.length || (unis || []).length
       ? '<button class="btn sm' +
         (must ? ' pri' : '') +
         '" data-act="' +
@@ -209,82 +219,11 @@ function setFilterHtml(sets, must, actPre, dis) {
         '-must"' +
         (dis || '') +
         ' title="Switch between a preference and a rule">' +
-        (must ? 'Only these sets' : 'Preferred') +
+        (must ? ((unis || []).length ? 'Only these' : 'Only these sets') : 'Preferred') +
         '</button>'
       : '') +
     '</div>'
   );
-}
-// Build a Deck's card sets (owner, 13 Dec: "choose literally whatever sets we want ... they should not have to be typed in ...
-// preferably selectable chips"): every set as a chip to tap, newest first, grouped by year (the newest open), with the
-// universes (Marvel, Middle-earth ...) as chips of their own when unis is given. The box at the top only narrows the chips;
-// nothing has to be typed. No cap on how many. Acts: <pre>-tog (set code), <pre>-utog (universe id), <pre>-grp (a group
-// opened or closed), <pre>-rm / <pre>-urm, <pre>-must.
-const SET_NEW = 24; // the newest sets, shown open
-function setChipsHtml(sets, unis, must, actPre) {
-  if (!S.setList && !S.setErr && !setChipsHtml.wait)
-    setChipsHtml.wait = Promise.resolve(ensureSets()).then(() => {
-      setChipsHtml.wait = null;
-      if (S.setList && !$('#modal').hidden && S.gen) openGenerate();
-    });
-  const open = S.setOpen || (S.setOpen = {new: true}),
-    on = new Set(sets),
-    chip = (act, v, lab, sel, q) =>
-      '<button class="chip' + (sel ? ' gold' : '') + '" data-act="' + actPre + act + '" data-v="' + esc(v) + '" data-q="' + esc(q.toLowerCase()) + '" aria-pressed="' + !!sel + '">' + esc(lab) + (sel ? ' ✓' : '') + '</button>',
-    grp = (id, lab, body, n) =>
-      '<details class="setgrp" data-g="' + esc(id) + '"' + (open[id] ? ' open' : '') + '><summary class="note" data-act="' + actPre + '-grp" data-v="' + esc(id) + '">' + esc(lab) + ' · ' + n + '</summary><div class="row">' + body + '</div></details>';
-  let h = '';
-  const picked = sets.map((c, i) => '<button class="chip gold" data-act="' + actPre + '-rm" data-v="' + i + '">' + esc(setName(c)) + ' ×</button>').concat(
-    (unis || []).map((u, i) => '<button class="chip gold" data-act="' + actPre + '-urm" data-v="' + i + '">' + esc(typeof archUniLabel === 'function' ? archUniLabel(u) : u) + ' ×</button>')
-  );
-  if (picked.length)
-    h +=
-      '<div class="row">' +
-      picked.join('') +
-      '<button class="btn sm' +
-      (must ? ' pri' : '') +
-      '" data-act="' +
-      actPre +
-      '-must" title="Switch between a preference and a rule">' +
-      (must ? 'Only these' : 'Preferred') +
-      '</button></div>';
-  h += '<div class="row"><input type="search" id="' + actPre + '-q" placeholder="Narrow the list (optional)" aria-label="Narrow the set list" autocomplete="off" style="flex:1 1 160px;min-width:0"></div><div id="' + actPre + '-groups">';
-  if (unis && typeof archUniList === 'function') {
-    const U = archUniList(),
-      un = new Set(unis);
-    if (U.length) h += grp('uni', 'Universes', U.map(u => chip('-utog', u.id, u.label, un.has(u.id), u.label)).join(''), U.length);
-  }
-  const L = S.setList || [];
-  if (!L.length) h += '<p class="note" style="margin:0">' + (S.setErr ? 'The set list could not be loaded.' : 'Loading the set list…') + '</p>';
-  else {
-    const sorted = L, // Scryfall lists the newest first
-      newest = sorted.slice(0, SET_NEW),
-      by = new Map();
-    h += grp('new', 'Newest', newest.map(x => chip('-tog', x.code, x.name, on.has(x.code), x.name + ' ' + x.code)).join(''), newest.length);
-    sorted.slice(SET_NEW).forEach(x => {
-      if (!by.has(x.yr)) by.set(x.yr, []);
-      by.get(x.yr).push(x);
-    });
-    by.forEach((xs, yr) => (h += grp('y' + yr, yr, xs.map(x => chip('-tog', x.code, x.name, on.has(x.code), x.name + ' ' + x.code)).join(''), xs.length)));
-  }
-  return h + '</div>';
-}
-// the narrowing box: hide the chips that don't match and open every group that still has one (no redraw, keeps the focus)
-function setChipsFilter(input) {
-  const q = input.value.trim().toLowerCase(),
-    box = document.getElementById(input.id.replace(/-q$/, '-groups'));
-  if (!box) return;
-  box.querySelectorAll('details.setgrp').forEach(g => {
-    let n = 0;
-    g.querySelectorAll('.chip').forEach(c => {
-      const hit = !q || c.dataset.q.includes(q);
-      c.hidden = !hit;
-      n += hit ? 1 : 0;
-    });
-    g.hidden = !!q && !n;
-    if (q) g.open = n > 0 && n <= 60;
-    else g.open = !!(S.setOpen || {})[g.dataset.g];
-  });
 }
 async function libAddSet(text) {
   const t = String(text || '').trim();
