@@ -5,6 +5,11 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.24 live (27 Dec, build 1.0.0-rebuild.153, Deck Builder 255)
+
+Combo steps refresh automatically (claude/project-thread-kdbr77 b8d6038, idea approved by Aaron on the status page): read from
+Deck-Companion's card-data branch, kept a week, bundled deck/data/combo-steps as backup (404 until Deck-Companion PR 63 merges).
+
 ## Combo steps refresh every week (27 Dec, claude/project-thread-kdbr77, on 1.0.23; not released yet)
 
 Owner approved the idea "Refresh combo steps automatically" (26 Dec). Deck-Companion's weekly card-data job makes combo-steps/<0-63>.json
