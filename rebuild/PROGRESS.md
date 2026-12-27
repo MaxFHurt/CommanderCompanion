@@ -35,6 +35,13 @@ Short checks on 1.0.21: saves_ui 49/49, accounts_ui 70/70, online_ui 45/45, offl
 (1.0.20) reads decks saved by 1.0.21 (save thread checked); 1.0.20 keeps only 12 unsaved decks, 1.0.21 keeps 40.
 Full suites after release (27 Dec 01:40Z, on live 1.0.21): all pass apart from long-standing leftovers (flows_ui 33/34, semantics 61/2);
 UI 176/176; saves_ui 49/49; devices_ui 704/704; health 24/24, 0 without Sol Ring.
+## Next release — deck values follow today's prices (branch claude/project-thread-udtvyo, 26 Dec 2026, on 1.0.20)
+
+Aaron 26 Dec: "deck values are wrong". A card with a chosen printing (every precon and pasted list with set codes) kept the price of the
+day the printing was set, for good; the commander counted at its cheapest printing; Confirm & Save valued the deck at cheapest printings,
+so it disagreed with the deck header. Now ui/storage.js pinPrices reads those printings' prices once a day (Scryfall, 75 a request, kept in
+the browser's card database, never written into the deck) and engine/library.js entryPrice / deckPrice value every screen. Budgets still use
+the cheapest printing (unchanged). Test UI-VALUE-01. IM-13 (v4/improve.js) also fails on 1.0.20.
 
 ## Version 1.0.20 live (26 Dec, build 1.0.0-rebuild.149, Deck Builder 251)
 

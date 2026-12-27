@@ -744,6 +744,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       const x = S.prints && S.prints.list[+v];
       if (!x) return;
       S.pick = Object.assign({n: S.modalCard}, x);
+      if (x.p != null && x.id) PINPX.set(x.id, x.p); // just read: newer than the day's price
       const im = $('#modal .card.real img');
       if (im) im.src = imgUrl('normal', x.id, S.face === 1);
       $('#prints').innerHTML = printsHtml();
@@ -755,7 +756,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       }
       {
         const k = keyOf(S.modalCard),
-          pr = {pid: x.id, ps: x.set, pp: x.p != null ? x.p : undefined};
+          pr = {pid: x.id, ps: x.set, pp: x.p != null ? x.p : undefined, psc: x.sc, pcn: x.cn};
         [d && wantOf(d), myWant()].forEach(W => {
           const w = W && W.find(y => keyOf(y.n) === k);
           if (w) Object.assign(w, pr);
@@ -1066,6 +1067,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       delete d.cmdPid;
       delete d.cmdPn;
       delete d.cmdSet;
+      delete d.cmdCn;
       break;
     case 'set-companion':
       // the companion sits outside the 100: taken out of the list if it was in it
@@ -1078,10 +1080,12 @@ function handleAct(act, v, n, pArg, cutArg) {
       delete d.cmdPid;
       delete d.cmdPn;
       delete d.cmdSet;
+      delete d.cmdCn;
       setCommander(d, n);
       if (S.pick && S.pick.n === n && S.pick.sc) {
         d.cmdPid = S.pick.id;
         d.cmdSet = S.pick.sc;
+        if (S.pick.cn) d.cmdCn = S.pick.cn;
         if (S.pick.fn) d.cmdPn = S.pick.fn;
       }
       $('#modal').hidden = true;
@@ -2993,6 +2997,7 @@ addEventListener('focus', recheckLayout);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     recheckLayout();
+    pinPrices();
     loadPrices(); // a page left open overnight picks up the morning's prices when it is shown again
   }
 });

@@ -93,7 +93,7 @@ function prtCompute(d, th) {
       return {
         e,
         o: {
-          exact: e.psc && e.pcn ? {key: e.psc + '/' + e.pcn, usd: prtCents(e.pp)} : null,
+          exact: e.psc && e.pcn ? {key: e.psc + '/' + e.pcn, usd: prtCents(entryPrice(e))} : null,
           cheapest: c.p != null ? {key: (c.sc || '') + '/' + (c.cn || ''), usd: prtCents(c.p)} : null,
           theme: keys.map(k => ({key: k, usd: (PRT.px.get(k) || {}).usd ?? null})),
           prefer: th ? prefer : 'none'

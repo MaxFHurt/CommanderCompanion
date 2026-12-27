@@ -282,7 +282,7 @@ function reviewSummary(d, own) {
     v = validateDeck(d),
     count = (d.commander ? 1 : 0) + (d.partner ? 1 : 0) + d.cards.reduce((s, e) => s + (e.q || 1), 0),
     size = d.format === 'commander' ? 100 : 60,
-    value = deckCost(Object.assign({}, d, {budget: null}), new Set()),
+    value = Math.round(deckPrice(d).price * 100) / 100,
     toBuy = deckCost(d, own),
     rows = d.cards.map(e => ({e, c: find(e.n)})),
     nb = rows.filter(x => x.c && !isBasic(x.c.n)),

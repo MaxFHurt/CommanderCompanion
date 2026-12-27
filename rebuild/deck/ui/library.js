@@ -558,7 +558,7 @@ function viewBuy() {
     price = L =>
       L.reduce((a, x) => {
         const c = find(x.n),
-          p = x.pp != null ? x.pp : c && c.p;
+          p = entryPrice(x, c);
         return a + (p != null ? p * (x.q || 1) : 0);
       }, 0),
     est = DBINFO.source === 'starter' ? '~' : '';
@@ -579,7 +579,7 @@ function viewBuy() {
       '</span><span class="cost">' +
       (c ? pips(c.m) : '') +
       '</span><span class="lk"></span><span class="pr">' +
-      (x.pp != null ? '$' + x.pp.toFixed(2) : money(c)) +
+      rowPrice(x, c) +
       '</span></button>'
     );
   };

@@ -1114,7 +1114,7 @@ function listRows(d, q) {
     (e.l ? SVG.lock : '') +
     '</span>' +
     '<span class="pr">' +
-    (e.pp != null ? '$' + e.pp.toFixed(2) : money(c)) +
+    rowPrice(e, c) +
     '</span></button>';
   let h = '';
   // The commander (and partner) lead the list with a Commander chip; they are not part of the 99.
@@ -1148,7 +1148,7 @@ function listRows(d, q) {
               ' <span class="chip gold">Commander</span></span><span class="cost">' +
               (c.m ? pips(c.m) : '') +
               '</span><span class="lk"></span><span class="pr">' +
-              money(c.id ? c : null) +
+              (c.id ? rowPrice(c.n === (find(d.commander) || {}).n ? cmdPin(d) : null, c) : money(null)) +
               '</span></button>'
           )
           .join('') +
@@ -1167,7 +1167,7 @@ function listRows(d, q) {
     const b = buckets[k];
     if (!b) continue;
     const so = S.listSort || 'name',
-      pr = x => (x[0].pp != null ? x[0].pp : x[1].p != null ? x[1].p : -1);
+      pr = x => entryPrice(x[0], x[1]) ?? -1;
     b.sort(
       (x, y) =>
         (so === 'mv' ? x[1].cmc - y[1].cmc : so === 'price' ? pr(y) - pr(x) : 0) ||
@@ -1232,7 +1232,9 @@ const deckStat = (d, A) =>
   ' / ' +
   A.T.size +
   ' cards · ' +
-  (A.price ? (DBINFO.source === 'starter' ? '~' : '') + '$' + A.price.toFixed(0) : '$0');
+  (A.price ? (DBINFO.source === 'starter' ? '~' : '') + '$' + Math.round(A.price).toLocaleString() + (A.priced ? '' : '+') : '$0');
+// A card's price in the printing the deck or buy list shows.
+const rowPrice = (e, c) => (pinKey(e) && entryPrice(e, c) != null ? '$' + entryPrice(e, c).toFixed(2) : money(c));
 // Decklist sort and role filter: cards stay grouped by type; inside each group they sort A–Z (default), by mana value or by
 // price, and the role filter shows only the cards doing that job.
 const LIST_SORT = {name: 'A–Z', mv: 'Mana value', price: 'Price'},
@@ -1626,7 +1628,7 @@ function buyData(d) {
     return {
       n: x.n,
       q: x.q,
-      p: x.pp != null ? x.pp : c ? c.p : null,
+      p: entryPrice(x, c),
       ps: x.ps,
       inDeck: !!entryOf(d, x.n),
       lack: x.from === 'lack'

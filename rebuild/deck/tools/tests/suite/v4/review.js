@@ -82,7 +82,7 @@ T('RV-SET', 'a required creature set rule holds for every new creature', !badCre
 // ---------- confirmation summary ----------
 const S = J('reviewSummary(__d, new Set())', {__d: d2});
 T('RV-SUM1', 'summary of the refilled deck: ready, legal, 100 cards, strategy and ways to win listed', S.ready && S.legal && S.count === 100 && S.strategy.length > 0 && S.wins.length > 0, JSON.stringify(S).slice(0, 300));
-T('RV-SUM2', 'summary counts value, cost to complete, owned and missing', S.value > 0 && S.toBuy === S.value && S.owned === 0 && S.missing > 50, JSON.stringify([S.value, S.toBuy, S.owned, S.missing]));
+T('RV-SUM2', 'summary counts value, cost to complete, owned and missing', S.value > 0 && S.toBuy > 0 && S.value >= S.toBuy && S.value - S.toBuy < 10 /* basic lands count in the value, never in the cost */ && S.owned === 0 && S.missing > 50, JSON.stringify([S.value, S.toBuy, S.owned, S.missing]));
 const S2 = J('reviewSummary(__d, new Set())', {__d: d});
 T('RV-SUM3', 'a 90-card deck is not ready to confirm and says why', !S2.ready && S2.count === 90 && S2.issues.some(x => /wrong deck size/.test(x)), JSON.stringify(S2.issues));
 const S3 = J('reviewSummary(__d, new Set())', {__d: db2.cards.length ? Object.assign(JSON.parse(JSON.stringify(db2)), {contract: {v: 2, budget: {limit: 'total', total: 1, adherence: 'strict'}}}) : db2});
