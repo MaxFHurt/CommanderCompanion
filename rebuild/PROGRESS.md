@@ -5,6 +5,11 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.22 live (27 Dec, build 1.0.0-rebuild.151, Deck Builder 253)
+
+Generated deck page layout (claude/project-thread-tzquhi 5a05d89) on 1.0.21. Aaron 27 Dec 03:55-03:58Z: "This pages organization is a mess",
+"Hurry and push the hotfix asap": shipped on short checks; full suites on the live version after.
+
 ## Hotfix: generated deck page (27 Dec, claude/project-thread-tzquhi, on 1.0.21, not live yet)
 
 Owner 27 Dec, with an iPad screenshot: "This pages organization is a mess", "utilize the screen fully", "push the hotfix asap". The Apex
