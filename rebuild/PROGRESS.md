@@ -10,6 +10,8 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 On 1.0.24: Generate from a commander results no longer cut off, sets/universes in one drop-down (claude/project-thread-eswod6 2b8c6e0);
 Build a Deck loads its own commander's EDHREC data when another deck's was in memory (0g3ect 46c60e9, idea ordertests; UI-V4-SUM-01,
 UI-V4-BASIC-01, UI-CW-02, UI-B135-01 no longer known failures). UI only. plan-facts.js kept at the live table.
+Tests: full suites all pass apart from long-standing leftovers (flows_ui 33/34, semantics 61/2); UI 178/178; offline 5/5; saves 49/49;
+twodev 36/36; devices_ui 704/704; gate 7/0; health 24/24, 0 without Sol Ring; quick 13/13.
 
 ## Version 1.0.24 live (27 Dec, build 1.0.0-rebuild.153, Deck Builder 255)
 
