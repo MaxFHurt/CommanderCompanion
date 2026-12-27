@@ -502,7 +502,7 @@ function ctlHtml(n) {
     (e.l ? ' gold' : '') +
     '" data-act="lock" data-n="' +
     esc(n) +
-    '" aria-pressed="' +
+    '" title="A locked card is never suggested as a cut" aria-pressed="' +
     !!e.l +
     '">' +
     (e.l ? 'Locked · tap to unlock' : 'Lock card') +
@@ -516,10 +516,7 @@ function ctlHtml(n) {
         : '') +
     '</div>' +
     (isBasic(n) ? '' : '<div class="row">' + ownTog(n) + '</div>') +
-    (typeof cheapHtml === 'function' ? cheapHtml(d, n) : '') + // cheaper picks for a pricey card (ui/cheaper.js)
-    '<p class="note" style="margin:0">' +
-    (e.l ? 'Locked cards are never suggested as cuts.' : 'Lock a card to keep it out of the suggested cuts.') +
-    '</p>'
+    (typeof cheapHtml === 'function' ? cheapHtml(d, n) : '') // cheaper picks for a pricey card (ui/cheaper.js)
   );
 }
 function switchCommander(d, n) {
@@ -1389,10 +1386,15 @@ function openCard(name, pid) {
     '"><div class="ph"><h2>' +
     esc(pnm || c.n) +
     (pnm ? ' <span class="pnm" title="The card’s own name (this printing carries another name)">' + esc(c.n) + '</span>' : '') +
-    '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><p class="note" id="pic-note" style="margin:0 0 6px">' +
+    '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
+    // the card itself comes first, large (owner, 27 Dec: "Why doesn't this just show the card?"); what you can do with it is
+    // under it on a phone held upright and beside it on anything wider
+    '<div class="cardview">' +
+    cardHtml(c, false, S.pick).replace('loading="lazy" ', '') +
+    '<div class="cvside"><p class="note" id="pic-note" style="margin:0">' +
     picNote(c) +
     '</p>' +
-    (c.df && c.fc ? '<p class="note" id="face-note" style="margin:0 0 6px">' + faceNote(c) + '</p>' : '') +
+    (c.df && c.fc ? '<p class="note" id="face-note" style="margin:0">' + faceNote(c) + '</p>' : '') +
     (inDeck
       ? '<div class="grp" id="ctl">' + ctlHtml(inDeck.n) + '</div>'
       : wantOn
@@ -1405,9 +1407,7 @@ function openCard(name, pid) {
             '</p></div>'
           : wantHtml(d, c)
         : '') +
-    '<div class="detail">' +
-    cardHtml(c, false, S.pick) +
-    '<div class="grp"><dl class="kv">' +
+    '<div class="grp" id="card-info"><dl class="kv">' +
     '<dt>Mana value</dt><dd>' +
     c.cmc +
     ' &nbsp;' +
@@ -1502,7 +1502,7 @@ function openCard(name, pid) {
       : '') +
     '<a class="btn" href="https://scryfall.com/search?q=' +
     encodeURIComponent('!"' + c.n + '"') +
-    '" target="_blank" rel="noopener">Scryfall page</a></div></div></div></div>');
+    '" target="_blank" rel="noopener">Scryfall page</a></div></div></div></div></div>');
   $('#modal').hidden = false;
   if (c.id) {
     const p = $('#modal .panel'),
@@ -1511,8 +1511,8 @@ function openCard(name, pid) {
         '<div class="grp"><span class="lab">' +
         (mine ? 'Printing in this deck · tap another to switch' : 'Printings · tap one, then add it') +
         '</span><div id="prints"><p class="note" style="margin:0">Loading printings…</p></div></div>';
-    const anchor = mine ? $('#modal #ctl') || $('#modal .ph') : null;
-    if (anchor) anchor.insertAdjacentHTML('afterend', box);
+    const anchor = mine ? $('#modal #card-info') : null;
+    if (anchor) anchor.insertAdjacentHTML('beforebegin', box);
     else p.insertAdjacentHTML('beforeend', box);
     loadPrints(c);
   }

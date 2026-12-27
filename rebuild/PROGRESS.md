@@ -5,6 +5,14 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card window: picture first (27 Dec, claude/project-thread-gqr4zc, on 1.0.22, not live yet)
+
+Owner 27 Dec, with an iPhone screenshot: "Why doesn't this just show the card?" The picture sat below the deck buttons and the printings,
+so on a phone it was off screen for every card in a deck. Now the picture is first and large (`.cardview` in ui/cards.js openCard): actions,
+printings and details under it on an upright phone, beside it on wider screens. Cheaper options rows no longer cut the name or wrap "Swap in";
+two explanation lines removed. UI only. Tests: 25 card-window UI tests pass (UI-TAP-01 failed in the grouped run, passes alone);
+v4/versions-ui.mjs is out of date (looks for the Versions tab). Left to the release: full suite, devices_ui, What's new note.
+
 ## Version 1.0.22 live (27 Dec, build 1.0.0-rebuild.151, Deck Builder 253)
 
 Generated deck page layout (claude/project-thread-tzquhi 5a05d89) on 1.0.21. Aaron 27 Dec 03:55-03:58Z: "This pages organization is a mess",

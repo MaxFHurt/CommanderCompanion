@@ -289,7 +289,7 @@ i.pip.msf{display:inline-block;overflow:hidden;box-sizing:border-box;width:calc(
 .prog i{position:relative;z-index:1;width:14px;height:14px;border-radius:50%;background:#150c2e;border:2px solid #3a2a6b}
 .prog .has i{border-color:var(--gold)} .prog .done i{background:var(--glow);border-color:#fff} .prog .done{color:var(--ink)}
 .prog .here i{box-shadow:0 0 0 3px rgba(185,147,255,.35),0 0 12px var(--violet)}
-.vpane .vgrp{margin:8px 0} .vlist{list-style:none;margin:4px 0 0;padding:0;columns:2 220px;column-gap:16px} .vlist li{break-inside:avoid;padding:2px 0} .cheap .row{gap:6px;align-items:center;flex-wrap:nowrap} .cheap .nmb{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vpane .vgrp{margin:8px 0} .vlist{list-style:none;margin:4px 0 0;padding:0;columns:2 220px;column-gap:16px} .vlist li{break-inside:avoid;padding:2px 0} .cheap .row{gap:6px;align-items:center;flex-wrap:nowrap} .cheap .nmb{flex:1 1 0;min-width:0;overflow-wrap:break-word;line-height:1.2} .cheap .row>:is(.chip,small,.btn){flex:none;white-space:nowrap}
 .tierbtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px} .tierbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:9px 6px;line-height:1.2;text-align:center;white-space:normal} .tierbtn b{font-weight:700} .tierbtn span{font-size:.85em;opacity:.85;text-transform:none;letter-spacing:.02em}
 .tierx{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:6px} .tierx .tierpack{flex-basis:100%;margin:0} .tierx .tierpack em{font-style:normal} .tierx .capbox{margin-top:0!important;border-top:0!important;padding-top:0!important} .tierx .capbox:has(details){flex-basis:100%;display:flex;flex-direction:column;gap:4px}
 .tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -363,6 +363,9 @@ button.card:hover{box-shadow:0 0 0 2px var(--glow),0 0 22px rgba(141,92,255,.7);
 .alt3{display:flex;flex-direction:column;gap:4px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}.alt3 .a3{display:flex;flex-direction:column;gap:2px}.alt3 .sw{border-left-color:var(--chrome2)}.alt3 .sw span{font-weight:500}#undo-fab svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .mscroll{flex:1 1 0;min-height:120px;overflow:auto;display:flex;flex-direction:column;gap:10px;padding-right:4px;border-top:1px solid var(--line);padding-top:8px;-webkit-overflow-scrolling:touch}
 .detail{display:grid;grid-template-columns:270px 1fr;gap:16px}
+.cardview{display:grid;grid-template-columns:minmax(0,1fr);gap:14px} .cvside{display:flex;flex-direction:column;gap:12px;min-width:0} .cardview>.card{width:100%;max-width:330px;margin:0 auto}
+@media (min-width:600px){ .cardview{grid-template-columns:minmax(180px,38%) minmax(0,1fr)} .cardview>.card{margin:0;align-self:start} }
+@media (max-width:360px){ .cheap .row>.btn{padding-left:6px;padding-right:6px} .cheap .row{gap:5px;font-size:14px} }
 .kv{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:14px;align-content:start}
 .kv dt{font:600 12px var(--label);letter-spacing:.12em;text-transform:uppercase;color:var(--mute);padding-top:2px}
 .kv dd{margin:0}
