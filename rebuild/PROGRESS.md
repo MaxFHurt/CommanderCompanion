@@ -9,6 +9,8 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 
 Generated deck page layout (claude/project-thread-tzquhi 5a05d89) on 1.0.21. Aaron 27 Dec 03:55-03:58Z: "This pages organization is a mess",
 "Hurry and push the hotfix asap": shipped on short checks; full suites on the live version after.
+Short checks: UI-V4-APEX-01, GOAL-01, BUNDLE, TAP-01, NAV-01, saves_ui 49/49, quick 13/13 (+ tzquhi devices on 3 profiles). Full suites after
+release on live 1.0.22: all pass apart from long-standing leftovers (flows_ui 33/34, semantics 61/2); UI 176/176; devices_ui 704/704.
 
 ## Hotfix: generated deck page (27 Dec, claude/project-thread-tzquhi, on 1.0.21, not live yet)
 
