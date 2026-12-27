@@ -1957,6 +1957,14 @@ function openGenerate() {
   const g = S.gen,
     c = find(g.cmd),
     st = detectStrategy(c);
+  // the play data on hand can be another deck's (the one open behind, or a commander looked at and not picked): read this
+  // commander's and draw again, so its plans, warnings and deck count don't wait for the next tap (27 Dec)
+  if (c && EDH.key !== c.n && !GEN_BUSY) {
+    loadEdh(c.n).then(() => {
+      if (EDH.key === c.n && !$('#modal').hidden && $('#gen-q') && (find(S.gen.cmd) || {}).n === c.n) openGenerate();
+    });
+    EDH.soft = true; // Generate stays pressable meanwhile: the build waits for the data itself (genReady)
+  }
   let h =
     '<div class="panel" role="dialog" aria-label="Generate from a commander"><div class="ph"><h2>Generate from a commander</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><p class="note" style="margin:0">Pick any legendary creature and how to build it. The Deck Builder builds the full 100 cards straight into a new deck, then offers upgrades from there.</p>' +
     '<div class="grp"><label class="lab" for="gen-q">Commander</label><div class="dd"><input type="search" id="gen-q" placeholder="Search commanders" autocomplete="off"><div class="ddl" id="gen-res" hidden></div></div></div>';
@@ -1994,7 +2002,7 @@ function openGenerate() {
       planSumHtml(c, st) + // what the picked mechanics will do, right above the button (ui/plansum.js)
       (DBINFO.complete
         ? '<div class="row"><button class="btn pri" data-act="gen-go"' +
-          (EDH.key === c.n && EDH.state === 'loading' ? ' disabled' : '') +
+          (EDH.key === c.n && EDH.state === 'loading' && !EDH.soft ? ' disabled' : '') +
           '>Generate this deck</button></div>'
         : '<div class="gate"><b>Card data is still downloading</b>' +
           (DBINFO.source === 'full'
