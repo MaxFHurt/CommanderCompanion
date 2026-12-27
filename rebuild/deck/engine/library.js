@@ -524,6 +524,12 @@ function xPlansOf(cmd) {
   });
   return [...new Set(out)];
 }
+const TRIBE_RE = new Map(); // each creature type's pattern, made once (it was made again for every card read against the deck)
+function tribeRe(t) {
+  let r = TRIBE_RE.get(t);
+  if (!r) TRIBE_RE.set(t, (r = new RegExp('\\b(' + t + '|' + t[0] + tribeSlug(t).replace(/-/g, ' ').slice(1) + ')s?\\b')));
+  return r;
+}
 function detectStrategy(cmd, d, thin) {
   if (!cmd) return {themes: [], tribe: ''};
   const tg = tags(cmd),
@@ -546,7 +552,7 @@ function detectStrategy(cmd, d, thin) {
     d,
     cmd,
     TRIBES.filter(
-      t => new RegExp('\\b(' + t + '|' + t[0] + tribeSlug(t).replace(/-/g, ' ').slice(1) + ')s?\\b').test(o2) || tokT.includes(t)
+      t => tribeRe(t).test(o2) || tokT.includes(t)
     ) // irregular plurals too (Elves, Dwarves, Wolves)
   );
   // Read the plan, not the payoff: counters a commander only puts on itself are growth, not a counters deck, and

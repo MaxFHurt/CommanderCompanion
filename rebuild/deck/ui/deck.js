@@ -794,7 +794,7 @@ function upPanel(d, A, mode) {
           }
         });
       PV.sort((a, b) => (PLAN.has(b[0]) ? 1 : 0) - (PLAN.has(a[0]) ? 1 : 0));
-      const P0 = powerOf(d, evalFor(d)),
+      const P0 = powerOf(d, evalFor(d, true)),
         reach = P0.pw != null ? spendReach(d, [...PLAN].map(L => tierPick(L, 'apex')).filter(Boolean), P0) : null;
       h +=
         '<div class="tip good spendplan" id="spend-plan" style="display:block"><b><small>Your $' + US.spend + ' plan ' + explainBtn('spend') + '</small>' +

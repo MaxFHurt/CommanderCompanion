@@ -24,7 +24,7 @@ function manaCheck(d, act, v, n) {
   const c = find(add);
   if (!c || tags(c).land) return false;
   const before = manaPlan(d),
-    sim = JSON.parse(JSON.stringify(d));
+    sim = deckCopy(d);
   if (cut) cutCard(sim, cut, 1);
   addCard(sim, add, 1);
   const after = manaPlan(sim),

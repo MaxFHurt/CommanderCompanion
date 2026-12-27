@@ -138,7 +138,16 @@ function apexRef(d) {
   if (d.format !== 'commander' || !find(d.commander)) return null;
   // the same settings give the same reference build: kept for the last few (polishing asks for it again; Build 141)
   // (Build 145) everything the build reads goes in the key: the settings, combos, bracket lists, set lists and fallback pages too
-  const ck =
+  const ck = apexRefKey(d);
+  apexRef.cache = apexRef.cache || new Map();
+  if (apexRef.cache.has(ck)) return apexRef.cache.get(ck);
+  const out = apexRef0(d);
+  apexRef.cache.set(ck, out);
+  if (apexRef.cache.size > 4) apexRef.cache.delete(apexRef.cache.keys().next().value);
+  return out;
+}
+function apexRefKey(d) {
+  return (
     apexKey(d) +
     '|' +
     LIB.length +
@@ -159,16 +168,11 @@ function apexRef(d) {
     '|' +
     [...SETCARDS].map(([k, v]) => k + ':' + v.size).join() +
     '|' +
-    JSON.stringify(UP);
-  apexRef.cache = apexRef.cache || new Map();
-  if (apexRef.cache.has(ck)) return apexRef.cache.get(ck);
-  const out = apexRef0(d);
-  apexRef.cache.set(ck, out);
-  if (apexRef.cache.size > 4) apexRef.cache.delete(apexRef.cache.keys().next().value);
-  return out;
+    JSON.stringify(UP)
+  );
 }
 function apexRef0(d) {
-  const nd = JSON.parse(JSON.stringify(d));
+  const nd = deckCopy(d);
   nd.cards = [];
   nd.tier = 'apex';
   // the Apex build is always the Apex build (owner, 12 Dec): the deck's price level, total budget, Theme first, upgrade settings
@@ -219,7 +223,7 @@ function refScores(d, AR) {
   if (!AR || !AR.cards) return null;
   const out = {parts: {}}; // each build's parts too: what a deck lacks against the next level (owner, 25 Oct)
   for (const t of ['budget', 'mid', 'apex']) {
-    const u = JSON.parse(JSON.stringify(d));
+    const u = deckCopy(d);
     delete u.plan;
     u.tier = t;
     u.cards = AR.cards[t].filter(x => x && x.n).map(x => ({n: x.n, q: x.q, l: false}));
@@ -287,6 +291,9 @@ function qualityPct(mean, ref, floor) {
   return ref > floor ? Math.max(0, Math.min(100, Math.round((100 * (mean - floor)) / (ref - floor)))) : 0;
 }
 function evaluateDeck(d, opt) {
+  return upHold(() => evaluateDeck0(d, opt));
+}
+function evaluateDeck0(d, opt) {
   opt = opt || {};
   const A = analyze(d),
     ctx = A.ctx,
@@ -449,11 +456,13 @@ function evaluateDeck(d, opt) {
   if (hasE && d.format === 'commander') {
     const sv = UP.rdef;
     UP.rdef = 1;
+    upMoved();
     try {
       const N = roleNeeds(E);
       if (N) ['ramp', 'draw', 'removal', 'wipe'].forEach(r => (T[r] = N[r]));
     } finally {
       UP.rdef = sv;
+      upMoved();
     }
   }
   ['ramp', 'draw', 'removal', 'wipe'].forEach(r => {

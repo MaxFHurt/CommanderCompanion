@@ -403,7 +403,7 @@ if (ROLE === 'build') {
   const CANCEL = new Set();
   let JOB = 0;
   async function drive(g, job) {
-    let r = g.next(),
+    let r = upHold(() => g.next()),
       k = 0;
     while (!r.done) {
       if (++k % 6 === 0) {
@@ -417,7 +417,7 @@ if (ROLE === 'build') {
       } catch (e) {
         err = e;
       }
-      r = err ? g.throw(err) : g.next(v);
+      r = upHold(() => (err ? g.throw(err) : g.next(v)));
     }
     return r.value;
   }
@@ -476,8 +476,26 @@ if (ROLE === 'build') {
       // The reference build for a deck's settings, designed ahead while the player is still choosing (kept for the build).
       if (m.kind === 'ref') {
         const t0 = Date.now();
-        apexRef(m.nd);
-        postMessage({id: m.id, ok: true, ms: Date.now() - t0});
+        const r = apexRef(m.nd);
+        if (r && m.tot && !(r.tot && r.tot.parts)) r.tot = refScores(m.nd, r); // for the page's own deck (ui/upgrades.js apexFor)
+        postMessage({id: m.id, ok: true, r: m.tot ? r : undefined, ms: Date.now() - t0});
+        return;
+      }
+      // The strength builds the deck's power is measured against (engine/strength.js strengthRef), with their own scores and the picks
+      // from them; ref: the page's Apex build, read where the page would ask apexFor
+      // ('strpicks': only the picks for this deck, ui/library.js picksSoon)
+      if (m.kind === 'strref' || m.kind === 'strpicks') {
+        const t0 = Date.now();
+        let R = null;
+        goalPower.ref = m.ref;
+        try {
+          R = strengthRef(m.d);
+          if (R && m.kind === 'strpicks') R = {key: R.key, picks: strPicks(m.d, R)};
+          else if (R) strRefParts(m.d, R), strPicks(m.d, R);
+        } finally {
+          goalPower.ref = null;
+        }
+        postMessage({id: m.id, ok: true, r: R && strRefPack(R), ms: Date.now() - t0});
         return;
       }
       // A batch of swaps measured for the page (Build 146: the upgrade list's whole-card search), shared across the helper cores.
@@ -491,9 +509,17 @@ if (ROLE === 'build') {
         measureBatch.par = HELP.filter(h => !h.dead).length + 1;
         let vals;
         try {
-          vals = await spread(m.b);
+          // in parts, letting messages in between: a list no longer wanted (the deck changed) stops here
+          vals = [];
+          const part = 24 * measureBatch.par;
+          for (let i = 0; i < m.b.keys.length; i += part) {
+            if (i) await new Promise(res => setTimeout(res, 0));
+            if (CANCEL.has(m.id)) throw new Error('cancelled');
+            vals.push(...(await spread(Object.assign({}, m.b, {keys: m.b.keys.slice(i, i + part)}))));
+          }
         } finally {
           measureBatch.par = 0;
+          CANCEL.delete(m.id);
         }
         postMessage({id: m.id, ok: true, vals, ms: Date.now() - t0, helpers: HELP.filter(h => !h.dead).length});
         return;
