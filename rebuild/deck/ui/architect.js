@@ -705,7 +705,7 @@ function archOwnFitText(k) {
 }
 function archAdvHtml(c, k) {
   const g = S.gen;
-  let h = '<span class="lab">Card sets and universes</span>' + setChipsHtml(g.sets || [], g.unis || [], g.setsMust, 'gset');
+  let h = '<span class="lab">Card sets and universes</span>' + setFilterHtml(g.sets || [], g.setsMust, 'gset', '', g.unis || []);
   if ((g.sets || []).length || (g.unis || []).length) h += '<div class="row">' + archTog('arch-setscre', !!g.setsCre, 'Only for creatures') + '</div>';
   (k.sources || []).forEach((r, i) => r.fromSets && (h += archFitHtml(k, r, i)));
   // rules by card type from before 1.0.14 (Build another like this, presets): kept and shown, removable
@@ -808,7 +808,7 @@ function archMineHtml(k) {
   let h = '';
   if (L.length) h += '<span class="lab">Your presets</span>' + archSeg('arch-preset', k.preset, L.map(x => ['u:' + x.id, x.name]), 'Your presets');
   h +=
-    '<div class="row"><input id="arch-pname" maxlength="40" style="max-width:14em" aria-label="Preset name" placeholder="' +
+    '<div class="row"><input id="arch-pname" maxlength="40" style="max-width:min(14em,100%)" aria-label="Preset name" placeholder="' +
     (sel ? esc(sel.name) : 'Name these settings') +
     '"><button class="btn sm" data-act="arch-psave">Save as preset</button>' +
     (sel

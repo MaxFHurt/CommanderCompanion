@@ -1908,39 +1908,11 @@ function handleAct(act, v, n, pArg, cutArg) {
       if (!S.gen.sets.length && !(S.gen.unis || []).length) S.gen.setsMust = false;
       openGenerate();
       return;
-    case 'gset-tog': {
-      // Build a Deck's set chips: tap to add, tap again to take out; no cap (owner, 13 Dec)
-      const L = S.gen.sets || (S.gen.sets = []),
-        i = L.indexOf(v);
-      if (i >= 0) L.splice(i, 1);
-      else {
-        L.push(v);
-        loadSetCards([v]);
-      }
-      if (!L.length && !(S.gen.unis || []).length) S.gen.setsMust = false;
-      openGenerate();
-      return;
-    }
-    case 'gset-utog': {
-      const L = S.gen.unis || (S.gen.unis = []),
-        i = L.indexOf(v);
-      if (i >= 0) L.splice(i, 1);
-      else L.push(v);
-      if (!L.length && !(S.gen.sets || []).length) S.gen.setsMust = false;
-      openGenerate();
-      return;
-    }
     case 'gset-urm':
       (S.gen.unis || []).splice(+v, 1);
       if (!(S.gen.unis || []).length && !(S.gen.sets || []).length) S.gen.setsMust = false;
       openGenerate();
       return;
-    case 'gset-grp': {
-      // a group opened or closed: remembered for the next redraw (the browser opens it itself)
-      const o = S.setOpen || (S.setOpen = {new: true});
-      o[v] = !o[v];
-      return;
-    }
     case 'gset-must':
       S.gen.setsMust = !S.gen.setsMust;
       openGenerate();
@@ -2754,10 +2726,6 @@ document.addEventListener('input', ev => {
     upSetLive(t);
     return;
   }
-  if (t.id === 'gset-q') {
-    setChipsFilter(t); // Build a Deck's set chips: narrow the list in place
-    return;
-  }
   if (t.id === 'deck-name' && d) {
     // the header title follows the name box as you type; the deck saves on change (below)
     const tb = $('.brand b'), nm = t.value.trim() || 'Untitled deck';
@@ -2888,6 +2856,11 @@ document.addEventListener('change', ev => {
     const c = find(S.modalCard),
       b = $('#wantbox');
     if (c && b) b.outerHTML = wantBox(c);
+  } else if (t.id === 'gset-add' && /^uni:/.test(t.value)) {
+    const u = t.value.slice(4);
+    t.value = '';
+    S.gen.unis = (S.gen.unis || []).filter(x => x !== u).concat(u);
+    openGenerate();
   } else if ((t.id === 'gset-add' || t.id === 'dset-add') && t.value) {
     const st = resolveSet(t.value);
     if (!st) {
@@ -2895,6 +2868,7 @@ document.addEventListener('change', ev => {
       return;
     }
     if (t.id === 'gset-add') {
+      t.value = ''; // back to "+ Add a card set…"
       S.gen.sets = (S.gen.sets || []).filter(x => x !== st.code).concat(st.code);
       openGenerate();
       loadSetCards([st.code]);

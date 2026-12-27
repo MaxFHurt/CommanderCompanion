@@ -1979,7 +1979,7 @@ function openGenerate() {
       playerSel('gen-player', S.gen.player || '') +
       (UP.arch ? '' :
       '<div class="grp"><span class="lab">Card sets · optional</span>' +
-      setChipsHtml(S.gen.sets || [], null, S.gen.setsMust, 'gset') +
+      setFilterHtml(S.gen.sets || [], S.gen.setsMust, 'gset') +
       '<p class="note" style="margin:0">' +
       ((S.gen.sets || []).length
         ? S.gen.setsMust
@@ -2462,7 +2462,7 @@ function playerSel(id, val) {
     id +
     '">Player</label><select id="' +
     id +
-    '" style="width:auto;min-width:200px"><option value=""' +
+    '" style="width:auto;min-width:min(200px,100%)"><option value=""' +
     (!val ? ' selected' : '') +
     '>' +
     esc(S.profile.name || 'Me') +

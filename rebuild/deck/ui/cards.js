@@ -1572,7 +1572,9 @@ function dropdown(input, box, filter, act) {
     box.hidden = true;
     return;
   }
-  const r = searchCards(q, filter, 8);
+  const r = searchCards(q, filter, 8),
+    win = box.closest('#modal > .panel'),
+    top = win && win.getBoundingClientRect().top;
   box.innerHTML =
     r.cards
       .map(
@@ -1596,6 +1598,7 @@ function dropdown(input, box, filter, act) {
       (DBINFO.source === 'starter' ? 'starter library' : 'database') +
       '.</p>';
   box.hidden = false;
+  if (win) showResults(box, top);
 }
 async function copyText(text, msg) {
   try {

@@ -195,15 +195,47 @@ function rdPin(m, top) {
     r = p && p.getBoundingClientRect();
   if (!r || Math.abs(r.top - top) < 1) return;
   const cs = getComputedStyle(m),
-    a = parseFloat(cs.paddingTop) || 0,
-    z = innerHeight - (parseFloat(cs.paddingBottom) || 0);
+    a = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.borderTopWidth) || 0),
+    z = innerHeight - (parseFloat(cs.paddingBottom) || 0) - (parseFloat(cs.borderBottomWidth) || 0);
   p.style.alignSelf = 'start';
   p.style.marginTop = Math.max(0, Math.min(top, z - r.height) - a) + 'px';
 }
-addEventListener('resize', () => {
+function rdUnpin() {
   const p = $('#modal') && $('#modal').firstElementChild;
   if (p) p.style.alignSelf = p.style.marginTop = '';
-});
+}
+addEventListener('resize', rdUnpin);
+// The on-screen keyboard covers the page instead of making it shorter, so a window kept its full height and its lower part sat
+// under the keys. The window gets only what is left above them: see-through borders on the dimmed backdrop take up the rest.
+let kbWas = '';
+function fitKeyboard() {
+  const m = $('#modal'),
+    v = window.visualViewport;
+  if (!m || !v) return;
+  const up = Math.abs(v.scale - 1) < 0.05 && innerHeight - v.height > 120, // less is Safari's own toolbar; zoomed in is the player's doing
+    top = up ? Math.max(0, Math.round(v.offsetTop)) : 0,
+    low = up ? Math.max(0, Math.round(innerHeight - v.height - v.offsetTop)) : 0,
+    now = up ? top + '|' + low : '';
+  if (now === kbWas) return;
+  kbWas = now;
+  m.style.borderStyle = up ? 'solid' : '';
+  m.style.borderColor = up ? 'transparent' : '';
+  m.style.borderWidth = up ? top + 'px 0 ' + low + 'px' : '';
+  rdUnpin();
+  document.querySelectorAll('#modal .ddl').forEach(x => showResults(x));
+}
+if (window.visualViewport) for (const ty of ['resize', 'scroll']) visualViewport.addEventListener(ty, fitKeyboard);
+// Search results opened inside a window: the window grows downwards from where it is, and when they still do not fit, the search
+// box moves to the top so the results get all the room there is
+function showResults(box, top) {
+  const m = $('#modal'),
+    p = box.closest('#modal > .panel');
+  if (!p || box.hidden) return;
+  if (typeof top === 'number') rdPin(m, top);
+  const sc = box.closest('.mbody') || p,
+    s = sc.getBoundingClientRect();
+  if (box.getBoundingClientRect().bottom > s.bottom) sc.scrollTop += box.closest('.dd').getBoundingClientRect().top - s.top - 6;
+}
 function setModal(html) {
   const m = $('#modal'),
     p = m.firstElementChild;

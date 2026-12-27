@@ -6,6 +6,8 @@
 3. ☐ Ask for a recovery email a third time within an hour → expect a clear "try again later" message, no crash.
 
 ## Generate panel (Deck Builder)
+- 1.0.24: Generate from a commander, type a name with the keyboard open: whole results show above the keys, the rest scroll, the page does not zoom in.
+- 1.0.24: More settings → Card sets and universes is one drop-down (no year lists); each pick becomes a chip with ×. The window's × stays beside the title, also with the page zoomed to 150%.
 4. ☐ Open Generate on a deck, pick a price level other than Mid, close Generate and open it again → expect the same price level is still picked.
 5. ☐ Pick a different mode, leave the deck and come back to Generate → expect the mode you chose last is still picked.
 6. ☐ Create a new empty deck, let the setup pop-up appear and choose a commander in it → Theme first appears switched on (it needs a commander). Then Generate from a commander (first time on a device) → Theme first on, Best overall off, price = the open deck's level (else Mid).
