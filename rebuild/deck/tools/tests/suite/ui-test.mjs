@@ -1689,7 +1689,7 @@ const b158 = await page.evaluate(async () => { const out = {}; const sy = S.sync
   S.view = 'decks'; S.open = true; S.tab = 'up'; S.upView = 'list'; recsFor.k = null; render(); await full();
   const TC = themeCtx(d), ctx = ctxOf(d), on = c => !!themeOf(c, TC) || d.aims.some(a => matchAim(c, a, ctx.tribe) >= 0.7);
   const share = () => { const R = recsFor(d), A = R.paths.map(L => tierPick(L, 'apex')).filter(Boolean); return A.filter(p => on(find(p.add))).length / Math.max(1, A.length); };
-  out.off = +share().toFixed(2); const b = document.querySelector('#upset-theme'); out.btn = !!b; const ba = document.querySelector('[data-act="theme-all"]'); out.btn = out.btn && !!ba; if (ba) ba.click(); await new Promise(r => setTimeout(r, 100)); recsFor.k = null; render(); await full();   /* 13 Dec: the Stay on theme slider's last position */
+  out.off = +share().toFixed(2); const b = document.querySelector('#upset-theme'); out.btn = !!b; const ba = document.querySelector('[data-act="theme-lv"][data-v="4"]'); out.btn = out.btn && !!ba; if (ba) ba.click(); await new Promise(r => setTimeout(r, 100)); recsFor.k = null; render(); await full();   /* 13 Dec: the Stay on theme slider's last position */
   out.stick = !!d.stick; out.on = +share().toFixed(2); out.label = /theme/i.test(((document.querySelector('#upset-theme') || {}).closest ? document.querySelector('#upset-theme').closest('.grp, div').textContent : '') || '');
   d.upSet = Object.assign({}, UPSET_DEF); d.stick = false;
   out.raise = recsFor(d).paths.every(L => { const p = tierPick(L, 'apex'); return !p || p.dScore == null || p.dScore >= 0.05; });
@@ -1864,8 +1864,8 @@ const th = await page.evaluate(async () => { const out = {};
   await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch();
   S.view = 'decks'; S.open = true; render();
   S.gen = Object.assign(genDefaults(), {cmd: d.commander}); openGenerate(); out.slider = !!document.querySelector('#modal input[type=range][data-act="arch-theme"]');
-  // a slider again since 26 Dec (owner: "There should be levels to that"): Best build 0, then 2, 3, 4
-  S.gen.themeLv = 2; archAct('arch-theme', '0'); out.lv0 = archThemeLv(S.gen) === 0 && !S.gen.theme; archAct('arch-theme', '3'); out.lv3 = archThemeLv(S.gen) === 3; archAct('arch-theme', '4'); out.lv4 = archThemeLv(S.gen) === 4 && S.gen.theme; $('#modal').hidden = true;
+  // a slider again since 26 Dec (owner: "There should be levels to that"): Best build 1 (the old off), then 2, 3, 4
+  S.gen.themeLv = 2; archAct('arch-theme', '1'); out.lv0 = archThemeLv(S.gen) === 1 && S.gen.theme; archAct('arch-theme', '3'); out.lv3 = archThemeLv(S.gen) === 3; archAct('arch-theme', '4'); out.lv4 = archThemeLv(S.gen) === 4 && S.gen.theme; $('#modal').hidden = true;
   d.upSet = Object.assign({}, UPSET_DEF); upSetChange(d, 'upset-theme', 0); out.off = d.themeFirst === false; upSetChange(d, 'upset-theme', 3); out.on = d.themeFirst === true && d.upSet.theme === 3;
   upSetChange(d, 'upset-theme', 0);
   const g0 = window.genRun; let got = null; window.genRun = async nd => { got = nd; return {k: 0}; };
@@ -1933,7 +1933,7 @@ const t3 = await page.evaluate(async () => { const out = {};
   S.view = 'decks'; S.open = true; S.tab = 'up'; render();
   const T = themeCtx(d), picks = () => { const R = recsFor(d); return R.paths.map(L => tierPick(L, 'apex')).filter(Boolean).map(p => find(p.add)).filter(Boolean); };
   const isCre = c => /\bCreature\b/.test(frontType(c)), ok = c => !!themeOf(c, T) || tags(c).land || CORE.has(norm(c.n));
-  out.slider = !!document.querySelector('#upset-theme[data-act="theme-on"]') && !!document.querySelector('[data-act="theme-all"]');
+  out.slider = !!document.querySelector('input#upset-theme[data-act="theme-lv"]') && !!document.querySelector('[data-act="theme-lv"][data-v="4"]');
   for (const lv of [2, 4]) { upSetChange(d, 'upset-theme', lv); recsFor.k = null; render(); await recsReady(d); render(); const P = picks();
     out['n' + lv] = P.length; out['bad' + lv] = (lv === 2 ? P.filter(isCre) : P).filter(c => !ok(c)).map(c => c.n).slice(0, 5); }
   S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
@@ -2758,7 +2758,7 @@ for (const [dev, w, h] of [['phone', 393, 740], ['ipad', 1180, 820], ['ipadUp', 
     await tap('#modal', 'select[data-act="arch-br"]', '3');
     $('#modal').hidden = true; S.gen = {};
     await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; await loadEdh(d.commander); S.view = 'decks'; S.open = true; S.tab = isNarrow() ? 'build' : 'list'; (S.bsec || (S.bsec = {})).filt = true; render(); await recsReady(d); render(); (document.querySelector('#main .cmdbox') || document.body).scrollIntoView(); await wait(500);   // its picture has loaded
-    for (const s of [b('lean-more', 'Artifact'), b('lean-more', 'Spell'), b('lean-lowcurve')]) await tap('#main', s);
+    for (const s of [b('lean-more', 'Artifact'), b('lean-more', 'Spell'), b('lean-lowcurve'), b('theme-lv', '3')]) await tap('#main', s);
     // a mana symbol whose picture can't load (as here) takes the picture's room, and is not swapped back and forth by redraws
     const box = document.createElement('p'); box.style.cssText = 'position:absolute;width:300px;font-size:15px'; document.body.append(box);
     const size = h => { box.innerHTML = 'Pay ' + h + ' now'; const r = box.children[0].getBoundingClientRect(); return [r.width, r.height, r.top - box.getBoundingClientRect().top, box.offsetHeight]; };
@@ -2768,7 +2768,7 @@ for (const [dev, w, h] of [['phone', 393, 740], ['ipad', 1180, 820], ['ipadUp', 
     S.draft = null; S.open = false; render();
     return {n, bad, stays, far: Math.round(far)}; }); }
 await page.evaluate(() => document.querySelector('#noanchor').remove()); await page.setViewportSize(TV);
-T('UI-TAP-01', 'A tap that changes the build redraws in place on a phone and an iPad: the option stays under the finger, the button and the pictures are not made again, and an opened section stays open', Object.values(tp).every(r => r.n === 18 && !r.bad.length && r.stays) && tp.phone.far > 300, JSON.stringify(tp));
+T('UI-TAP-01', 'A tap that changes the build redraws in place on a phone and an iPad: the option stays under the finger, the button and the pictures are not made again, and an opened section stays open', Object.values(tp).every(r => r.n === 19 && !r.bad.length && r.stays) && tp.phone.far > 300, JSON.stringify(tp));
 } catch (e) { QUIET = false; T('UI-TAP-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-SUM-01')) { try { if (SHARD) await RESET();
 // What this deck will do (owner, 25 Dec: a short message where the player confirms, summing up what the picked mechanics will
@@ -2868,7 +2868,7 @@ const bm = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
     click('[data-act="arch-bud"][data-v="100"]'); o.bud = S.gen.k.budget.limit === 'total' && S.gen.k.budget.total === 100;
     o.own = S.gen.k.collection.level === 2; // owned cards always first, no switch (owner, 22 Dec)
     click('[data-act="arch-power"][data-v="focused"]'); o.focused = S.gen.k.bracket === 3 && S.gen.k.combos.mode === 'wanted'; click('[data-act="arch-power"][data-v="casual"]');
-    click('[data-act="arch-theme"][data-v="2"]'); o.theme = archThemeLv(S.gen) === 2; click('[data-act="arch-theme"][data-v="3"]'); o.theme = o.theme && archThemeLv(S.gen) === 3; click('[data-act="arch-theme"][data-v="0"]'); o.theme = o.theme && archThemeLv(S.gen) === 0;
+    click('[data-act="arch-theme"][data-v="2"]'); o.theme = archThemeLv(S.gen) === 2; click('[data-act="arch-theme"][data-v="3"]'); o.theme = o.theme && archThemeLv(S.gen) === 3; click('[data-act="arch-theme"][data-v="1"]'); o.theme = o.theme && archThemeLv(S.gen) === 1;
     S.gen.k.excluded = ['Arcane Signet']; openGenerate(); o.inUse = /1 Advanced setting in use/.test(q('#arch').textContent); S.gen.k.excluded = [];
     // too narrow: Every card on theme (Advanced)
     S.gen.mode = 'adv'; S.gen.themeLv = 4; S.gen.narrowOk = ''; openGenerate(); const w = q('#arch-narrow'); o.warn = w ? w.textContent.slice(0, 140) : '';
@@ -2908,8 +2908,8 @@ const ln = await page.evaluate(async () => { const out = {}, up0 = UP.aimLean; U
     handleAct('lean-lowcurve'); out.curve = d.lean.cv === 1 && leanCurveMul(find('Sol Ring'), d.lean) > 1 && leanCurveMul(find('Blightsteel Colossus'), d.lean) < 1;
     handleAct('lean-lowcurve'); out.curveOff = d.lean.cv == null;
     d.lean.cv = 3; render(); out.cv3 = !q('[data-act="lean-lowcurve"]').classList.contains('on') && d.lean.cv === 3;
-    delete d.lean.cv; d.upSet = Object.assign({}, UPSET_DEF); handleAct('theme-all'); out.th4 = d.upSet.theme === 4 && !!d.stick && !!q('[data-act="theme-on"].on'); handleAct('theme-all'); out.th2 = d.upSet.theme === 2;
-    handleAct('theme-on'); out.th1 = d.upSet.theme === 1 && !d.stick; handleAct('theme-on'); out.th2b = d.upSet.theme === 2; d.upSet.theme = 3; render(); out.th3 = q('[data-act="theme-on"]').classList.contains('on') && !q('[data-act="theme-all"]').classList.contains('on'); upSetChange(d, 'upset-theme', 1);
+    delete d.lean.cv; d.upSet = Object.assign({}, UPSET_DEF); handleAct('theme-lv', '4'); out.th4 = d.upSet.theme === 4 && !!d.stick && !!q('[data-act="theme-lv"][data-v="4"].on'); handleAct('theme-lv', '2'); out.th2 = d.upSet.theme === 2;
+    handleAct('theme-lv', '1'); out.th1 = d.upSet.theme === 1 && !d.stick; handleAct('theme-lv', '0'); out.th2b = d.upSet.theme === 1; d.upSet.theme = 3; render(); out.th3 = q('[data-act="theme-lv"][data-v="3"]').classList.contains('on') && +q('input#upset-theme').value === 2; upSetChange(d, 'upset-theme', 1);
     const cuts = () => recsFor(d).paths.map(L => L.cut).filter(Boolean), cut0 = cuts()[0];
     out.sigBox = !!q('#sig-q'); handleAct('lean-sig-add', '', cut0); handleAct('lean-sig-add', '', 'Demonic Tutor');
     out.sig = d.lean.sig.join() === cut0;

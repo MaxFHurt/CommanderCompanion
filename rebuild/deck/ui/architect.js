@@ -470,14 +470,20 @@ function archFix(id, how) {
 }
 // the Stay on theme level for a new build (0-4, the upgrade settings' scale): the player's last choice, else Theme first's
 // Stay on theme as a slider with the levels that change a generated deck (owner, 26 Dec: "I also still want some sliders in
-// the generator ... for keeping cards on theme. There should be levels to that"). Lean on theme (1) is left out: it moves no
-// card in an Apex build (measured 20 and 26 Dec); a stored 1 shows as Best build and builds the same.
-const ARCH_THEME_STOPS = [0, 2, 3, 4];
+// the generator ... for keeping cards on theme. There should be levels to that"). The bottom stop is level 1, what the old
+// switch's off stored: it moves no card in an Apex build (measured 20 and 26 Dec) and only breaks ties toward the theme in
+// upgrades, so it is named Best build; Lean on theme is no stop of its own. A stored 0 shows on the same stop.
+const ARCH_THEME_STOPS = [1, 2, 3, 4],
+  THEME_BEST_LINE = 'The strongest cards for this deck; on-theme cards only win a tie.';
 function archThemeHtml(tl) {
-  const opts = ARCH_THEME_STOPS.map(v => [v, UPSET_THEME_LAB[v]]), cur = ARCH_THEME_STOPS.includes(tl) ? tl : 0,
+  return '<span class="lab">Stay on theme</span>' + themeLvHtml('arch-theme', tl);
+}
+// the slider and the chosen level's one line (Build a Deck and a deck's Build panel)
+function themeLvHtml(act, tl) {
+  const opts = ARCH_THEME_STOPS.map(v => [v, v === 1 ? 'Best build' : UPSET_THEME_LAB[v]]), cur = Math.max(1, themeStop(tl)),
     stop = THEME_STOPS.find(([v]) => v === cur);
-  return '<span class="lab">Stay on theme</span>' + archScale('arch-theme', cur, opts, 'Stay on theme') +
-    '<p class="note" style="margin:0">' + esc(stop ? stop[2] : '') + '</p>';
+  return archScale(act, cur, opts, 'Stay on theme') +
+    '<p class="note" style="margin:0">' + esc(cur === 1 ? THEME_BEST_LINE : stop ? stop[2] : '') + '</p>';
 }
 function archThemeLv(g) {
   const v = g && g.themeLv != null && isFinite(+g.themeLv) ? Math.max(0, Math.min(4, +g.themeLv)) : g && g.theme && !g.best ? UPSET_DEF.theme : 0;
@@ -546,9 +552,9 @@ function archAct(act, v, n) {
   } else if (act === 'arch-strict') (k.budget.adherence = k.budget.adherence === 'strict' ? 'flexible' : 'strict'), (k.preset = 'custom');
   else if (act === 'arch-own4') (k.collection.level = k.collection.level === 4 ? 2 : 4), (k.preset = 'custom');
   else if (act === 'arch-theme') {
-    // Stay on theme slider (owner, 26 Dec: "There should be levels to that"): 0 Best build, 2-4 the theme rules
-    g.themeLv = themeStop(v);
-    g.theme = g.themeLv > 0;
+    // Stay on theme slider (owner, 26 Dec: "There should be levels to that"): 1 Best build (the old switch's off), 2-4
+    g.themeLv = Math.max(1, themeStop(v));
+    g.theme = true;
     g.best = false;
     genRemember();
   } else if (act === 'arch-setscre') g.setsCre = !g.setsCre;

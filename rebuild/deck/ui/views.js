@@ -2023,7 +2023,7 @@ function upSetHtml(d, part) {
     return (
       '<div class="grp upset" id="upset-build" role="group" aria-label="Stay on theme">' +
       (themeCtx(d).fam.size || themeCtx(d).types.size
-        ? '<div class="row">' + chkBtn('theme-on', null, u.theme >= 2, 'Stay on theme').replace('<button ', '<button id="upset-theme" ') + chkBtn('theme-all', null, u.theme >= 4, 'Every card on theme') + '</div>' // owner approved 20 Dec, Basic mode proposal: two toggles; 2 = creatures on theme, 4 = all on theme
+        ? themeLvHtml('theme-lv', u.theme).replace('<input ', '<input id="upset-theme" ') // a slider again (owner, 26 Dec: "There should be levels to that"), the same four levels as Build a Deck
         : '<p class="note" style="margin:0">Stay on theme: no theme for this commander</p>') +
       '</div>'
     );

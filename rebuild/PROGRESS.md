@@ -8,8 +8,9 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 ## Deck Builder: Stay on theme slider back in Build a Deck (27 Dec, branch claude/project-thread-c8jjtl, not live yet)
 
 Owner 26 Dec: "I also still want some sliders in the generator. Not all toggles. Like for keeping cards on theme." The two
-theme switches became one four-stop slider (Best build, Creatures on theme, Mostly on theme, All on theme) in Basic and Advanced.
-Lean on theme is left out: it moves no card in an Apex build. Measured on 5 test commanders (cards changed / strong cards lost
+theme switches became one four-stop slider (Best build, Creatures on theme, Mostly on theme, All on theme) in Basic and Advanced,
+and the same slider replaces the two switches on a deck's Build panel. Best build is level 1, what the old switch's off stored, so
+builds at the bottom stop are unchanged; Lean on theme has no stop of its own: it moves no card in an Apex build. Measured on 5 test commanders (cards changed / strong cards lost
 per deck): Lean 0/0, Creatures 4.8/1.0, Mostly 9.8/2.0, All 26.8/11.0. The other switches stay switches: their in-between
 steps build the same deck. No card count change. Tests: 14 targeted UI tests pass.
 ## Queued for the next version: Version history tab (26 Dec, claude/project-thread-6e0tsn)

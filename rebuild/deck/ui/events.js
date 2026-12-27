@@ -1014,6 +1014,8 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'lean-lowcurve':
       leanLowCurveSet(d);
       break;
+    case 'theme-lv': // the Build panel's Stay on theme slider (ui/architect.js themeLvHtml): 1 (Best build, the old off), 2, 3 or 4
+      return upSetChange(d, 'upset-theme', Math.max(1, themeStop(v)));
     case 'theme-on': { // Stay on theme: on = theme 2, off = 1
       const t = (upSetOf(d) || UPSET_DEF).theme;
       return upSetChange(d, 'upset-theme', t >= 2 ? 1 : 2);
