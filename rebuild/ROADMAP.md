@@ -401,6 +401,7 @@ size and duplication, with no change in behaviour. Measure first (load time on a
 suite time), change only what the numbers point to, and prove each step with the full suites and the benchmarks unchanged.
 
 ## Done (recent, newest first)
+- **Version 1.0.23 (build 152, Deck Builder 254), 27 Dec:** version history tab, deck values at today's prices, Stay on theme slider, two-device sync, card picture first; shipped when tested ("Send all updates that are ready live until told otherwise").
 - **Version 1.0.22 (build 151, Deck Builder 253), 27 Dec:** generated deck page uses the full screen, Apex report folded on the Decklist (tzquhi); hotfix ("Hurry and push the hotfix asap").
 - **Version 1.0.21 (build 150, Deck Builder 252), 27 Dec:** deck saves never lost (5wgm6w); shipped early on short checks (Aaron: "I am not waiting 75 minutes").
 - **Version 1.0.20 (build 149, Deck Builder 251), 26 Dec:** build options stay put, no reload or jump (0g3ect); card search shows decks, ask-to-add Collection, own toggle (y6oqrk); every strategy by category (p776rh); shipped on test pass per Aaron.

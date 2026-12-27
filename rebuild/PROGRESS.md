@@ -5,6 +5,13 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.23 live (27 Dec, build 1.0.0-rebuild.152, Deck Builder 254)
+
+On 1.0.22: version history tab (claude/project-thread-6e0tsn 63e116f, via c8jjtl), deck values at today's prices (udtvyo 7a8cbc2), Stay on theme
+four-level slider in Generate and the Build panel (c8jjtl 9db931a), two devices keep up (5wgm6w cb75fc8), card picture first (gqr4zc 97d6f84).
+Merge: storage.js openHistory dropped (history.js replaces it), stampDecks kept; history note no longer says unsaved decks have no versions.
+plan-facts.js kept at the live table. Aaron 27 Dec 05:32Z: "Send all updates that are ready live until told otherwise" (replaces the slots).
+
 ## Card window: picture first (27 Dec, claude/project-thread-gqr4zc, on 1.0.22, not live yet)
 
 Owner 27 Dec, with an iPhone screenshot: "Why doesn't this just show the card?" The picture sat below the deck buttons and the printings,

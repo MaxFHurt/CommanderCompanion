@@ -8,7 +8,8 @@ what each part does, the owner's rules, open notes, and the roadmap.
 - Repo: `MaxFHurt/CommanderCompanion`, branch `main`. The app is the `rebuild/` folder; the repo root only
   forwards to it. The Deck Builder (formerly Deck Companion) is `rebuild/deck/` — see README.md, Deck Builder.
 - Live: https://maxfhurt.github.io/CommanderCompanion/rebuild/ (GitHub Pages, serves `main`).
-- Live build: **1.0.0-rebuild.151 = version 1.0.22** (27 Dec): generated deck page layout (tzquhi), hotfix on short checks per Aaron.
+- Live build: **1.0.0-rebuild.152 = version 1.0.23** (27 Dec): version history tab (6e0tsn), deck values (udtvyo), Stay on theme slider (c8jjtl), two-device sync (5wgm6w), card picture first (gqr4zc). Aaron 27 Dec 05:32Z: ship ready updates live as they pass.
+- Previous: **1.0.0-rebuild.151 = version 1.0.22** (27 Dec): generated deck page layout (tzquhi), hotfix on short checks per Aaron.
 - Previous: **1.0.0-rebuild.150 = version 1.0.21** (27 Dec): deck saves never lost (5wgm6w), shipped early on short checks per Aaron.
 - Previous: **1.0.0-rebuild.149 = version 1.0.20** (26 Dec): build options no longer reload the window or move the screen (0g3ect); card search shows decks, ask-to-add Collection, own toggle (y6oqrk); every strategy by category (p776rh).
 - Previous: **1.0.0-rebuild.148 = version 1.0.19** (25 Dec): generation summary, upgrades fit the deck's plan, fair power scale, optimized state, upgrade pages, updates that resume (7j37kf, nthyga).
