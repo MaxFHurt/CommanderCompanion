@@ -5,6 +5,14 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Deck Builder tests that failed for reasons of their own (27 Dec, claude/project-thread-0g3ect, on 1.0.23, not live yet)
+
+Idea ordertests, approved by Aaron 26 Dec. App problem found by UI-V4-BASIC-01: Build a Deck opened while the play data on hand was another
+deck's (a deck open behind it, or Back from a commander looked at) showed no EDHREC count, plan data or too-narrow warning until the next
+tap; openGenerate (ui/deck.js) now reads its own commander's and redraws. Tests out of date since 1.0.19: UI-B135-01/01b held power-scale rows to
+the old "players keep the precon card" rule; UI-CW-02 expected "This upgrade's swap" for a made-up pair that lowers power (it now also opens a
+real upgrade row). UI-V4-SUM-01 already passed on 1.0.23. No picks or scores change.
+
 ## Version 1.0.23 live (27 Dec, build 1.0.0-rebuild.152, Deck Builder 254)
 
 On 1.0.22: version history tab (claude/project-thread-6e0tsn 63e116f, via c8jjtl), deck values at today's prices (udtvyo 7a8cbc2), Stay on theme

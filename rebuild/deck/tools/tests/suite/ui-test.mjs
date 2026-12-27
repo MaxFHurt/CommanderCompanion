@@ -1331,7 +1331,10 @@ if (RUN('UI-B135-01')) { try { if (SHARD) await RESET();
 // swaps are never removed, the tier counts match the rows that remain, and the list says how many were left out.
 const b135 = await page.evaluate(async () => { const out = {decks:0, trimmed:0, bad:0, countOk:true, note:null, heldKept:null}; S.syncRecs = true; S.upView = 'list';
   for (const d of S.profile.decks.filter(x => x.format === 'commander' && find(x.commander)).filter((x, i) => i % 2 === 0)){ S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; d.tier = 'apex'; recsFor.k = null; render(); const R = await recsReady(d); out.decks++;
-    const tr = R.scored && R.scored.trimmed || 0; out.trimmed += tr; if (R.trimOf) out.bad += R.paths.filter(L => R.trimOf(L)).length;
+    const tr = R.scored && R.scored.trimmed || 0; out.trimmed += tr; { const P = L => L.opts.apex;
+        /* rows picked on the power scale (p.str, what the page lists since card strength) follow their own rule, not this one (24 Dec: a card many of the commander's players run may replace a precon card they mostly keep): each adds power and never trades a plan card for one off the plan */
+        if (R.trimOf) out.bad += R.paths.filter(L => !(P(L) && P(L).str) && R.trimOf(L)).length;
+        out.bad += R.paths.filter(L => P(L) && P(L).str && !P(L).held && !(P(L).dScore > 0 && (tags(find(L.cut)).land || planSwapOk(find(L.cut), find(P(L).add), d)))).length; }
         render(); await new Promise(r => setTimeout(r, 150)); render(); /* let printing lookups that change the deck settle first */ const R2 = recsFor(d); const nt = document.querySelector('#upscroll .trimnote'); { const t2 = R2.scored && R2.scored.trimmed || 0; if (t2 !== tr){ out.trimmed += t2 - tr; } } const trN = R2.scored && R2.scored.trimmed || 0, okN = trN ? !!nt && new RegExp('^' + trN + ' weaker swap').test(nt.textContent.trim()) : !nt; if (!okN){ out.note = false; out.noteFail = {name:d.name, tr, has:!!nt, txt:nt ? nt.textContent.slice(0, 60) : '', view:S.upView, tab:S.tab, any:!!document.querySelector('.trimnote')}; } else if (out.note == null && trN) out.note = true; }
   recsFor.k = null; render(); return out; });
 T('UI-B135-01', 'Swaps that players mostly disagree with are left out of the upgrade list ; the list says how many were left out (every other deck)', b135.decks > 0 && !b135.bad && b135.note !== false, JSON.stringify(b135));
@@ -1341,7 +1344,10 @@ if (RUN('UI-B135-01b')) { try { if (SHARD) await RESET();
 // swaps are never removed, the tier counts match the rows that remain, and the list says how many were left out.
 const b135 = await page.evaluate(async () => { const out = {decks:0, trimmed:0, bad:0, countOk:true, note:null, heldKept:null}; S.syncRecs = true; S.upView = 'list';
   for (const d of S.profile.decks.filter(x => x.format === 'commander' && find(x.commander)).filter((x, i) => i % 2 === 1)){ S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; d.tier = 'apex'; recsFor.k = null; render(); const R = await recsReady(d); out.decks++;
-    const tr = R.scored && R.scored.trimmed || 0; out.trimmed += tr; if (R.trimOf) out.bad += R.paths.filter(L => R.trimOf(L)).length;
+    const tr = R.scored && R.scored.trimmed || 0; out.trimmed += tr; { const P = L => L.opts.apex;
+        /* rows picked on the power scale (p.str, what the page lists since card strength) follow their own rule, not this one (24 Dec: a card many of the commander's players run may replace a precon card they mostly keep): each adds power and never trades a plan card for one off the plan */
+        if (R.trimOf) out.bad += R.paths.filter(L => !(P(L) && P(L).str) && R.trimOf(L)).length;
+        out.bad += R.paths.filter(L => P(L) && P(L).str && !P(L).held && !(P(L).dScore > 0 && (tags(find(L.cut)).land || planSwapOk(find(L.cut), find(P(L).add), d)))).length; }
         render(); await new Promise(r => setTimeout(r, 150)); render(); /* let printing lookups that change the deck settle first */ const R2 = recsFor(d); const nt = document.querySelector('#upscroll .trimnote'); { const t2 = R2.scored && R2.scored.trimmed || 0; if (t2 !== tr){ out.trimmed += t2 - tr; } } const trN = R2.scored && R2.scored.trimmed || 0, okN = trN ? !!nt && new RegExp('^' + trN + ' weaker swap').test(nt.textContent.trim()) : !nt; if (!okN){ out.note = false; out.noteFail = {name:d.name, tr, has:!!nt, txt:nt ? nt.textContent.slice(0, 60) : '', view:S.upView, tab:S.tab, any:!!document.querySelector('.trimnote')}; } else if (out.note == null && trN) out.note = true; }
   // a held swap the rule would remove stays: hold the first row's pick on a deck, mark the rule to remove everything, re-check
   const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; recsFor.k = null; render(); const R = await recsReady(d);
@@ -2229,10 +2235,13 @@ const cw2 = await page.evaluate(async () => { const d = S.profile.decks.find(x =
   const c = LIB.find(x => !x.gc && x.cmd && x.ci.length && x.ci.every(z => ctxOf(d).ident.includes(z)) && !entryOf(d, x.n) && !tags(x).land && x.r && x.r < 500); const out = {};
   const cut = d.cards.find(e => e.n !== d.commander && find(e.n) && !tags(find(e.n)).land).n;
   const wait = async () => { for (let i = 0; i < 100 && document.querySelector('#want-think'); i++) await new Promise(r => setTimeout(r, 50)); };
-  S.rowCut = cut; openCard(c.n); await wait(); out.row = !!document.querySelector('#modal .swaphero') && /The swap this upgrade suggests/.test($('#modal').textContent) && /This upgrade’s swap/.test($('#modal').textContent);
+  S.rowCut = cut; openCard(c.n); await wait(); { /* the pair above is any two cards: a swap that lowers the deck says so (24 Dec), one that raises it is "This upgrade’s swap" */
+    const t = $('#modal').textContent, low = /Not an upgrade for this deck/.test(t); out.row = !!document.querySelector('#modal .swaphero') && /The swap this upgrade suggests/.test(t) && (low || /This upgrade’s swap/.test(t)); out.low = low; }
+  // and a real row of the upgrade list never opens as "Not an upgrade"
+  { const R = await recsReady(d), L = R.paths.find(x => x.opts.apex && x.opts.apex.dScore >= 1 && !tags(find(x.cut)).land); if (L){ S.rowCut = L.cut; openCard(L.opts.apex.add); await wait(); const t = $('#modal').textContent; out.real = [L.cut, L.opts.apex.add]; out.realOk = /The swap this upgrade suggests/.test(t) && /This upgrade’s swap/.test(t) && !/Not an upgrade/.test(t); } else out.realOk = true; }
   $('#modal').hidden = true; S.rowCut = null; openCard(c.n); await wait(); out.plain = !!document.querySelector('#modal .swaphero') && !/The swap this upgrade suggests/.test($('#modal').textContent);
   $('#modal').hidden = true; return out; });
-T('UI-CW-02', 'Card window: lead swap opened from an upgrade row has the reason line "The swap this upgrade suggests"; opened plain it does not', cw2.row && cw2.plain, JSON.stringify(cw2));
+T('UI-CW-02', 'Card window: lead swap opened from an upgrade row has the reason line "The swap this upgrade suggests"; opened plain it does not', cw2.row && cw2.realOk && cw2.plain, JSON.stringify(cw2));
 } catch (e) { QUIET = false; T('UI-CW-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-APEX-02')) { try { if (SHARD) await RESET();
 // Roadmap 6.2: in Show all details the Path to Apex does not repeat a Mana problem the Health list below already shows; outside it still does.
@@ -2886,7 +2895,9 @@ if (RUN('UI-V4-BASIC-01')) { try { if (SHARD) await RESET();
 // run that Every card on theme keeps out, and Loosen turns the rule off.
 const bm = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1;
   try {
-    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', partner:'', sets:[], setsMust:false, mech:[], mode:'basic', themeLv:1}; await loadEdh(S.gen.cmd); await loadThemes(S.gen.cmd, (EDH.tags || []).slice(0, 3).map(t => 'edh:' + t.slug)); openGenerate();
+    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', partner:'', sets:[], setsMust:false, mech:[], mode:'basic', themeLv:1}; await loadEdh(S.gen.cmd); const themes = () => loadThemes(S.gen.cmd, (EDH.tags || []).slice(0, 3).map(t => 'edh:' + t.slug)); await themes();
+    await loadEdh('T\'Challa, the Black Panther'); openGenerate(); o.own1 = EDH.key === S.gen.cmd; // another deck held the play data: the window reads its own commander's and shows it with no tap
+    for (let i = 0; i < 100 && !/Using what/.test(document.querySelector('#modal').textContent); i++) await new Promise(r => setTimeout(r, 50)); o.data = /Using what/.test(document.querySelector('#modal').textContent); await themes(); openGenerate();
     const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), click = s => { const e = q(s); if (e) e.click(); return !!e; };
     o.six = ['arch-plan1', 'arch-power', 'arch-bud', 'arch-theme'].every(a => !!q('#arch [data-act="' + a + '"]')) && [...M().querySelectorAll('#arch input[type=range]')].map(e => e.dataset.act).join() === 'arch-theme' && !q('#arch-adv') && !q('[data-act="arch-own1"]') && !q('[data-act="arch-combo"]');
     const plans = [...M().querySelectorAll('[data-act="arch-plan1"]')].filter(b => b.dataset.v);
@@ -2907,7 +2918,7 @@ const bm = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
   } finally { UP.arch = up0; S.gen = {}; S.draft = null; S.view = 'home'; render(); }
   return o; });
 T('UI-V4-BASIC-01', 'Basic mode: plan, power, budget, a Stay on theme slider (Best build, Creatures, Mostly, All) as the only slider, no switches for owned cards or combos; one plan, Casual (Bracket 2, no combos), Focused (Bracket 3, combo wanted), a $100 budget, owned cards first and Stay on theme write the contract; an Advanced setting in use is named; the too-narrow warning names cards Every card on theme keeps out and Loosen turns it off; the Casual $100 deck has 99 cards, no Game Changers and stays within 10% of the budget',
-  bm.six && bm.onePlan && bm.casual && bm.focused && bm.bud && bm.own && bm.theme && bm.inUse && /leave out \d+ cards/.test(bm.warn) && bm.loosen && bm.after && bm.cards === 99 && bm.k && bm.gc === 0 && bm.cost <= 110, JSON.stringify(bm));
+  bm.six && bm.own1 && bm.data && bm.onePlan && bm.casual && bm.focused && bm.bud && bm.own && bm.theme && bm.inUse && /leave out \d+ cards/.test(bm.warn) && bm.loosen && bm.after && bm.cards === 99 && bm.k && bm.gc === 0 && bm.cost <= 110, JSON.stringify(bm));
 } catch (e) { QUIET = false; T('UI-V4-BASIC-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-LEAN-01')) { try { if (SHARD) await RESET();
 // Aiming filters (owner 13 Dec: "filters that help aim a deck"; UP.aimLean): the Build panel leans the deck 0-4 on card types,
