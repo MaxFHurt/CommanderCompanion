@@ -5,6 +5,13 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Hotfix: generated deck page (27 Dec, claude/project-thread-tzquhi, on 1.0.21, not live yet)
+
+Owner 27 Dec, with an iPad screenshot: "This pages organization is a mess", "utilize the screen fully", "push the hotfix asap". The Apex
+search report sat in the button bar above the deck, squeezed into a narrow column with "(kept)" printed over the name (worse on a phone).
+Now a folded "Strategies compared" line on the Decklist (ui/apex.js apexHtml), next to Player/folder and "Does it match your plan?"; the
+over-budget note is out of the bar too; search and the drop-downs share a row and the cards run in 2-3 columns on wide screens. UI only.
+
 ## Version 1.0.21 live (27 Dec, build 1.0.0-rebuild.150, Deck Builder 252)
 
 Deck saves never lost (claude/project-thread-5wgm6w 1afe015) on 1.0.20. Aaron 26 Dec 23:50Z: "I am not waiting 75 minutes. Fix the save

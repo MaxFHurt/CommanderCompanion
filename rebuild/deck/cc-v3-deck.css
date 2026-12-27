@@ -353,3 +353,20 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
 .goal li { display: grid; grid-template-columns: 20px minmax(0, 1fr); }
 .goal li.ok i { color: var(--good); } .goal li.no i { color: var(--gold); } .goal li i { font-style: normal; font-weight: 700; }
 @media (max-width: 500px) { .sumk .cbt b { font-size: 11px; hyphens: auto; } }
+/* The Decklist uses the whole screen (owner, 27 Dec: "utilize the screen fully"): what can be read about the deck is folded, side
+   by side; search and the drop-downs share a row; the cards run in two or three columns where the pane is wide enough. */
+.dname { gap: 6px 12px; } .dstat { margin: 0; white-space: nowrap; }
+.dfolds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 6px 10px; align-items: start; }
+.dfolds > details[open] { grid-column: 1 / -1; }
+.dfind { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: end; }
+.dfind > #deck-q { flex: 1 1 240px; min-width: 0; width: auto; } .dfind > .listctl { flex: 2 1 320px; min-width: 0; }
+#rows > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); column-gap: 18px; }
+#rows > div > :not(.dl) { grid-column: 1 / -1; }
+@media (min-width: 700px) {
+  #rows .dl { grid-template-columns: 44px 24px minmax(0, 1fr) auto auto auto; gap: 7px; }
+  #rows .dl .nm { white-space: normal; line-height: 1.2; } #rows .dl .lk:empty { display: none; }
+}
+.apexn .apexh { display: flex; justify-content: space-between; margin: 6px 0 0; }
+.apexn li { grid-template-columns: minmax(0, 1fr) auto 32px; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid var(--v3-line); }
+.apexn li small { display: block; } .apexn li > b { grid-column: 3; text-align: right; font-variant-numeric: tabular-nums; }
+.apexn > p { margin: 6px 0; } .apexn > .btn { white-space: normal; }

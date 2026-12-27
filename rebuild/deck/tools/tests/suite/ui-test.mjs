@@ -2654,7 +2654,7 @@ const ax = await page.evaluate(async () => { const o = {}, up0 = UP.arch, s0 = U
     UP.apexSearch = 2; const d = await build(); if (!d) return o;
     o.max = !!(d.contract && d.contract.search); o.cards = d.cards.reduce((a, e) => a + e.q, 0); o.tried = d.apex ? d.apex.tried.length : 0; o.kept = d.apex ? d.apex.tried.filter(t => t.kept).length : 0;
     o.games = d.apex && d.apex.games ? d.apex.games.n : 0; o.cand = 'apexCand' in d; o.core = ['Sol Ring', 'Arcane Signet', 'Command Tower'].every(n => d.cards.some(e => e.n === n));
-    render(); const note = document.querySelector('#apex-note'); o.note = !!note && /strategies were built as whole decks/.test(note.textContent); o.saved = S.profile.decks.length !== n0 || S.profile.decks.includes(d);
+    render(); const note = document.querySelector('#apex-note'); o.note = !!note && !note.open && !note.closest('.bar') && !!note.closest('.pane') && note.querySelectorAll('li').length === 2 && note.querySelectorAll('li.ok').length === 1; o.saved = S.profile.decks.length !== n0 || S.profile.decks.includes(d);
     const list = () => S.draft.cards.map(e => e.n + 'x' + e.q).sort().join('|'), a = list(), keptA = d.apex.kept, btn = document.querySelector('[data-act="apex-alt"]'); o.alt = !!btn;
     if (btn) { btn.click(); await new Promise(r => setTimeout(r, 300)); const b = list(); o.switched = b !== a && S.draft.apex.kept !== keptA && S.draft.cards.reduce((x, e) => x + e.q, 0) === o.cards;
       document.querySelector('[data-act="apex-alt"]').click(); await new Promise(r => setTimeout(r, 300)); o.back = list() === a && S.draft.apex.kept === keptA; }
