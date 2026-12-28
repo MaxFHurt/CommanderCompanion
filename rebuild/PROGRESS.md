@@ -11,6 +11,7 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 - Aaron, 28 Dec: "In deck health we should show cards that apply to that category on its page." ui/health.js hpHave: counted as the check counts, so the numbers agree.
 - Main plan count (claude/project-thread-e3ce9c): Health warns when the plan's own cards are short; Aaron picked "Only warn in Health", so builds don't fill it (UP.planFill 0). Cards that copy abilities count in a Clones / copies deck (ca1fbc92).
 - Card use (claude/project-thread-5w2t3x): cards the practice games never use, or that shut off the plan, with on-plan swaps and Keep it; Aaron picked "Yes, swap them out" for new decks (UP.hUse 1).
+- Settings and the game setup screens use the whole screen on a sideways phone (claude/project-thread-1e28rz 0559fe7c).
 - Tests: TESTS_HERE
 
 ## Version 1.0.35 live (28 Dec, build 1.0.0-rebuild.164, Deck Builder 266)

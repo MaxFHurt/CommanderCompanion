@@ -4,8 +4,8 @@
     {"id": "1.0.0-rebuild.165", "version": "1.0.36", "date": "2026-12-28", "items": [
       {"text": "Deck Health now says when you have too many of something, not only too few. Lands and ramp count together as one mana total.", "open": "my-decks"},
       {"text": "Each Health check shows your own cards behind it. Its fixes are card pictures with arrows, and More opens every card that does the job.", "open": "my-decks"},
-      "Health now flags cards that sit unused in practice games or work against your game plan, and says when your main plan is short of cards.",
-      "New decks swap out cards their practice games never use, and cards that copy abilities now count in a Clones / copies deck."
+      "Health also points out cards that sit unused in practice games or work against your game plan. New decks no longer start with one.",
+      "On a phone held sideways, Settings and the game setup screens now use the whole screen, so more shows at once."
     ]},
     {"id": "1.0.0-rebuild.164", "version": "1.0.35", "date": "2026-12-28", "items": [
       "Hold your phone or iPad upright on any menu screen, including Profile and Settings. Only a game and the Table Tracker still need it sideways.",
