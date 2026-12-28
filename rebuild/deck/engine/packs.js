@@ -37,9 +37,9 @@ const PACKS = {
   lifegain: {label: 'Lifegain and drain', group: 'life', parts: [['Gaining life', 10, ['lifegained']], ['Draining opponents', 6, ['lifedrain']], ['Spending the extra life', 2, ['selfdamage', 'lifeswap'], c => pickFit(c, 'lifeswap') >= 1 || /\bpay (?:\d+|x|any amount of) life\b/i.test(c.o || '')]]},
   // ----- graveyard
   reanimator: {label: 'Reanimator', group: 'grave', parts: [
-    ['Bringing creatures back', 10, ['reanimator', 'graveyard'], c => planJobDid(c, 'reanimator')],
+    ['Bringing creatures back', 12, ['reanimator', 'graveyard'], c => planJobDid(c, 'reanimator')],
     ['Getting creatures into the graveyard (discard, mill, sacrifice)', 6, ['selfdiscard', 'selfmill', 'sacrifice', 'blood', 'fling'], c => feeds(c).sac || feeds(c).dis || feeds(c).mill || AIM_TEXT.reanimator(c)],
-    ['Creatures worth bringing back', 6, ['etb', 'cheatplay'], packBody],
+    ['Creatures worth bringing back', 9, ['etb', 'cheatplay'], packBody],
     ['Casting from the graveyard, and creatures that return when they die', 2, ['castgrave', 'delirium', 'leaves'], c => pickFit(c, 'castgrave') >= 1 || feeds(c).back],
     // spare creatures, and creatures come back as Food, are fuel for life (owner, 28 Dec, on Supper for Spiders: "extra sacrifices for health").
     // It covers no mechanic: Lifegain and drain stays a plan of its own beside this one

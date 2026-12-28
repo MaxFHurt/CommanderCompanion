@@ -2301,7 +2301,7 @@ const UP = {
   ledLife: 0.4,
   ledTempo: 0.75,
   packMax: 2.2, // a plan's part holds at most this many times its share in a new deck (packs.js packTrim); 0 = no limit
-  packT: 1, // a plan's part (packs.js): credit falls to a third when the deck holds this many times its share
+  packT: 4, // a plan's part (packs.js): credit falls to a third when the deck holds this many times its share
   marg: 0, // V4 Phase 03 chunk 4 (owner approved 6 Dec): share of an aim's credit that saturates as the deck fills the aim (upgrades.js recommend); 0 = picks as before
   margT: 15, // aim target count: the credit is 15% at this many cards
   margTL: 22, // a legendary-spells plan's target count
