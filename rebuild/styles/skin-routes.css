@@ -568,7 +568,7 @@
   .route--profile .route__actions { grid-area: 1 / 1; justify-self: start; align-self: center; }
   .route--profile .route__panels { grid-area: 2 / 1 / 3 / 4; width: 100%; height: auto; min-height: 0; }
   .route--profile .skin-sep { display: none; }
-  .route--profile .route-panel { --cap-x: calc(50 * var(--u)); --cap-y: calc(32 * var(--u)); border-width: calc(38 * var(--u)) calc(32 * var(--u)) calc(26 * var(--u)); gap: 0.5rem; }
+  .route--profile .route-panel { --cap-x: calc(50 * var(--u)); --cap-y: calc(32 * var(--u)); --crown: 49.5; border-width: calc(36 * var(--u)) calc(32 * var(--u)) calc(26 * var(--u)); gap: 0.5rem; }
   .route--profile .route-panel__body { gap: 0.8rem; }
   .route--profile .profile__tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem 0.6rem; }
   .route--profile .profile__tools .btn { --bh: 4.4rem; min-height: 4.4rem; white-space: nowrap; }

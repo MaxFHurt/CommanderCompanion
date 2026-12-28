@@ -68,7 +68,7 @@ MEASURE = """() => {
     const rd = box(el), k = ink(el), pn = el.closest('.route-panel, .mode-card'); if (!k || !pn) continue;
     add('readout', el, k.cx - rd.cx, k.cy - rd.cy);
     const p = box(pn), u = unit(pn);
-    add('crown', el, rd.cx - p.cx, rd.cy - (p.t + 61.5 * u));
+    add('crown', el, rd.cx - p.cx, rd.cy - (p.t + (parseFloat(getComputedStyle(pn).getPropertyValue('--crown')) || 61.5) * u));   // --crown: a thinner frame names its own crown (Profile on a sideways phone)
   }
   // Buttons: label ink centred on the face.
   for (const el of document.querySelectorAll('button.btn, a.btn, .btn-back, button.jewel-key')) {
@@ -82,7 +82,8 @@ MEASURE = """() => {
     const kids = [...st.children].filter(c => vis(c) && getComputedStyle(c).position !== 'absolute');
     const cs = kids.map(c => c.classList.contains('route__panels') || c.classList.contains('mode-select__choices') ? (() => { const ps = [...c.children].filter(vis); const a = box(ps[0]), b = box(ps[ps.length - 1]); return { cx: (a.l + b.r) / 2, el: c }; })() : { cx: box(c).cx, el: c });
     const mid = box(st).cx;
-    for (const c of cs) add('axis', c.el, c.cx - mid, 0);
+    // Back sits beside the plate on the compact Profile (a grid stack, sideways phones): only the plate and the panels share the axis there
+    for (const c of cs) if (!(getComputedStyle(st).display === 'grid' && c.el.classList.contains('route__actions'))) add('axis', c.el, c.cx - mid, 0);
   }
   // Panels in a row: equal gaps.
   for (const row of document.querySelectorAll('.route__panels')) {

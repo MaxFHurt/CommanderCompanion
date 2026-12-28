@@ -106,7 +106,7 @@ V7. ☐ Settings: Learning tips and Send rule corrections show a metal switch th
 V8. ☐ Buttons look pressed while held; a selected choice (e.g. the current guidance level) is lit.
 V9. ☐ Change the playmat (Profile → Playmats and Dice) → menus show that playmat behind them and its colour on buttons, plates and panels. Open the app offline afterwards → the chosen palette still shows (first open of a new palette needs internet once).
 V10. ☐ The game and Table Tracker screens look as before apart from the buttons and dialogs.
-V11. ☐ Turn the phone to portrait on the Landing → the rotate message shows as before.
+V11. ☐ Turn the phone upright on any menu screen → it lays out upright; in a game or the Table Tracker the rotate message shows.
 
 ## Gameplay screen (visual rebuild, stage 2)
 V12. ☐ iPhone, a game in progress, held sideways with the notch on the left, then on the right → the metal frame and playmat reach all four screen edges; no button or text sits under the notch, in the rounded corners or on the home bar.
@@ -358,3 +358,4 @@ V50. ☐ iPhone game screen, every palette (change the playmat in Settings): Sta
 - (28 Dec, Game plan) A deck's Build panel (Decklist on a phone) → Change game plan: what the cards do with counts, five picks in order with ↑ and ×, a sixth says why not, the search box finds a plan, nothing cut off sideways. Emulated at 390 and 1300 wide.
 - (28 Dec, health agrees) A deck → Health: Lands and Colors never disagree about land count; a card window shows one price for its printing under the picture, in Price and on the printing. Emulated at 1180x780.
 - (28 Dec, unsaved builds sync) Start a deck on the iPad without saving it, wait 10 seconds, open the app on the iPhone: My Decks lists it as an unsaved deck; edit it there and the iPad shows the edit; Confirm & Save on either makes it one deck on both. The bar reads Not in My Decks yet and nothing is cut off at 390 wide. Emulated at 390 and 768 wide.
+- (28 Dec) Turn the phone and the iPad upright on Profile, Settings, Help, Play Game and its setup screens: each lays out in one column, no rotate screen. Only a game and the Table Tracker still ask to turn sideways. iPhone sideways, Profile: name, most played deck, stats and all four tools (Playmats and Dice, Table Defaults, Achievements, Game History) show with no scrolling.
