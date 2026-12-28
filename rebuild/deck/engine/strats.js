@@ -270,28 +270,49 @@ function stratCatalog(cmd) {
 // jobs in any card's text. The card window reads them (verdict and "Does"); scores and builds still go by matchAim alone.
 const FEED_SAC = /(?:^|\n|["“”—•] ?)[^:\n"“”]*\bsacrifices? (?:a|an|another|x|one or more|any number of|two|three)\b[^:.\n"“”]*\b(?:creatures?|permanents?)\b[^:.\n"“”]*:|(?:whenever|at the beginning of|when)\b[^.\n]*, you may (?:pay [^.\n]* and )?sacrifice (?:a|another|any number of) [^.\n]*\b(?:creatures?|permanents?)\b/i,
   FEED_DISCARD = /(?:^|\n|["“”—•(] ?)[^:\n"“”]*\bdiscard (?:a|x|two|three|one or more|any number of) (?:(?:creature|nonland|permanent|black|red|blue|green|white) )*cards?\b[^:.\n"“”]*:|(?:^|\n|["“”—•(] ?)[^:.\n"“”]*\bdiscard your hand\b[^:.\n"“”]*:|additional cost to cast this spell, discard (?:a|x|two|your|one or more)\b(?! land)|\b(?<!s )draw (?:a|two|three|four|x|that many|\d+) cards?[^.\n]*(?:,| and|\.) (?:then |if you do, )?discard (?:a|two|three|that many|x|your) (?:cards?|hand)\b|\byou may discard (?:a|two|up to \w+|any number of|your) (?:creature )?(?:cards?|hand)\b|(?:^|[\n,—•:] ?)discard (?:a|two|up to \w+|any number of|your|all the) (?:cards?|hand)(?: in your hand)?(?:, then|\. if you do,) draw\b|\byour hand, (?:then )?discard a\b|(?:upkeep|attacks), (?:you may )?discard (?:a card|all the cards)|\bor discard a card\b(?=[^\n]*\bdraw|\.)/i;
+// Other jobs that feed a plan (owner, 28 Dec, on Pain 101 in the same deck: "tailored for this type of deck"): a creature that comes
+// back when it dies, copies of a creature, or a copied trigger is another enter effect; a filled graveyard, or a card got back from it,
+// feeds reanimation; creature tokens are fodder; damage or losses for every opponent annoy the whole table.
+const FEED_RETURN = /dies(?: this turn)?,[^.\n]*\breturn (?:it|that card|this card|them)\b[^.\n]*to the battlefield|\b(?:undying|persist)\b(?! \w+ —)/i,
+  FEED_COPIES = /\btokens? that(?:'s| are|’s) (?:a )?cop(?:y|ies) of (?:another )?(?:target |that |each |a |the )?(?:nontoken |chosen )?creatures?\b|(?:target|that) creature[^\n]*\btokens? that are copies of that creature|copy target (?:activated or )?triggered ability|triggers? an additional time/i,
+  FEED_RECUR = /return [^.\n]*creature cards? from your graveyard to your hand|whenever [^.\n]*cards? leaves? your graveyard/i,
+  FEED_WHEEL = /each player (?:may )?discards? (?:their|his or her) hand|\bupkeep, discard (?:two|three) cards/i,
+  FEED_FODDER = /\bcreates? (?:two|three|four|five|x|that many|a number of|\d+) [^.\n]*creature tokens?|(?:for each [^.\n]*|whenever [^.\n]*|at the beginning of [^.\n]*|:[^.\n]*)\bcreates? an? [^.\n]*creature token/i,
+  FEED_LEAVES = /whenever (?:a|another|one or more)[^.,\n]*(?:creatures?|permanents?)[^.,\n]* leaves? the battlefield/i,
+  FEED_TABLE = /damage to each (?:opponent|other player|player)\b|noncombat damage to an opponent|each (?:opponent|other player) (?:loses|sacrifices|discards|exiles)|two target players each[^\n]*lose life|target opponent gains control of|attacks? each combat if able/i;
 const feeds = c => {
   if (c._feed && c._feed.o === c.o) return c._feed;
-  const o = c.o || '';
-  return (c._feed = {o: c.o, sac: FEED_SAC.test(o), dis: FEED_DISCARD.test(o)});
+  const o = c.o || '',
+    t = re => re.test(o);
+  return (c._feed = {o: c.o, sac: t(FEED_SAC), dis: t(FEED_DISCARD) || t(FEED_WHEEL), back: t(FEED_RETURN), copies: t(FEED_COPIES), recur: t(FEED_RECUR), mill: PICKS.selfmill.re.test(o), fodder: t(FEED_FODDER), leaves: t(FEED_LEAVES), table: t(FEED_TABLE)});
 };
-const FEED_BACK = new Set(['reanimator', 'graveyard']),
-  FEED_SACS = new Set(['sacrifice', 'aristocrats', 'fling']),
-  FEED_DIS = new Set(['selfdiscard', 'self-discard', 'madness', 'delirium', 'castgrave']);
-// How a card that is not one of plan a's own cards feeds it, in words; '' when it does not. a: a deck plan (strategy or edh: theme)
+// What each job does for a plan, in words that finish "For <plan>, it …"
+const FEED_FOR = {
+  reanimator: [['dis', 'puts creatures from your hand in the graveyard to bring back'], ['sac', 'sacrifices creatures so they can come back again'], ['back', 'brings a creature back when it dies'], ['mill', 'fills your graveyard'], ['recur', 'rewards or gets back creatures in your graveyard']],
+  sacrifice: [['sac', 'gives you a way to sacrifice creatures'], ['back', 'brings a sacrificed creature back'], ['fodder', 'makes creatures to sacrifice'], ['leaves', 'pays you when a creature leaves']],
+  etb: [['back', 'makes a creature enter again when it dies'], ['copies', 'gives you an enter effect again']],
+  selfdiscard: [['dis', 'discards your own cards']],
+  annoy: [['table', 'hurts or disrupts your opponents']]
+};
+Object.assign(FEED_FOR, {graveyard: FEED_FOR.reanimator, aristocrats: FEED_FOR.sacrifice, fling: FEED_FOR.sacrifice, blink: FEED_FOR.etb, flicker: FEED_FOR.etb, 'self-discard': FEED_FOR.selfdiscard, madness: FEED_FOR.selfdiscard, delirium: FEED_FOR.selfdiscard, castgrave: FEED_FOR.selfdiscard, groupslug: FEED_FOR.annoy, 'group-slug': FEED_FOR.annoy});
+// Plans that do a card's enter effect again by themselves: a reanimation spell in an enter-the-battlefield deck
+const FEED_ETB = new Set(['etb', 'blink', 'flicker']);
+// How a card that is not one of plan a's own cards serves it, in words; '' when it does not. a: a deck plan (strategy or edh: theme).
+// An EDHREC theme only counts the cards on its page, the ones many of its players run; a card whose text plainly does the plan serves
+// it too, however few decks have found it (Pain 101 and Aberrant Return in edh:reanimator).
 function aimFeed(c, a) {
   const k = isEdhAim(a) ? a.slice(4) : a,
-    f = feeds(c);
-  if (FEED_BACK.has(k)) {
-    const w = [];
-    if (f.dis) w.push('puts creatures from your hand in the graveyard to bring back');
-    if (f.sac) w.push('sacrifices creatures so they can come back again');
-    return w.join(' and ');
+    f = feeds(c),
+    w = (FEED_FOR[k] || []).filter(x => f[x[0]]).map(x => x[1]);
+  if (isEdhAim(a) && !w.length) {
+    const s = stratOfTag(k) || STRAT_GROUPS.flatMap(g => g.keys.map(x => (Array.isArray(x) ? x[0] : x))).find(x => stratTags(x).includes(k));
+    if (s && (isPick(s) || THEMES[s]) && !FEED_PLAIN.has(s) && matchAim(c, s, '') >= 0.7) return 'does just that';
   }
-  if (FEED_SACS.has(k) && f.sac) return 'gives you a way to sacrifice creatures';
-  if (FEED_DIS.has(k) && f.dis) return 'discards your own cards';
-  return '';
+  if (!w.length && FEED_ETB.has(k) && matchAim(c, 'reanimator', '') >= 1) return 'brings a creature back to enter again';
+  return w.slice(0, 2).join(' and ');
 }
+// Kinds of cards nearly every deck runs: a theme page says more about these than the text does
+const FEED_PLAIN = new Set(['artifacts', 'enchantments', 'spells', 'aggro', 'control', 'draw', 'manaramp', 'richmana', 'removal', 'midrange', 'triggers', 'activated', 'legends', 'tribal', 'combo']);
 
 // A strategy the player picked is really in the deck (26 Dec). Measured: +1/+1 counters picked for Gonti, or hand disruption for
 // Valgavoth, brought one such card, because the commander's own play data outweighs a strategy its players do not build. A finished

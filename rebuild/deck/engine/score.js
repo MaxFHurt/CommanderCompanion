@@ -58,7 +58,7 @@ function isFinisher(c) {
 // deck's cards, so it is worked out once per settings (apexKey) and reused while cards change.
 // (LIB.full: a helper core holds only a slice of the library and is told the whole library's size, so its keys match; Build 144)
 // how the reference builds are made: a new number leaves the copies saved in browsers behind (2: 28 Dec, apexRef0)
-const APEX_REF_V = 2;
+const APEX_REF_V = 3;
 function apexKey(d) {
   return JSON.stringify([
     APEX_REF_V,
