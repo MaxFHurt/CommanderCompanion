@@ -2472,6 +2472,7 @@ const hist2 = await page.evaluate(async () => { const out = {};
   S.profile.decks = S.profile.decks.filter(x => x.id !== d.id); S.view = 'home'; touch(); render(); return out; });
 T('UI-HIST-02', 'Deck history: a change from another window or device keeps the earlier cards as a version, and not twice when that device kept it', hist2.kept && hist2.once && /another device/.test(hist2.label || ''), JSON.stringify(hist2));
 } catch (e) { QUIET = false; T('UI-HIST-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+// UI-POWER-01 is not in ui-test.groups.json: it checks power as a share of the Apex score, which 1.0.27 replaced (weakest to strongest)
 if (RUN('UI-POWER-01')) { try { if (SHARD) await RESET();
 // 13 Nov (owner): the Upgrades power bar is this deck's deck score as a share of its Apex build's score, the number Build stats shows.
 const pow1 = await page.evaluate(async () => { const out = {}; const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -3027,6 +3028,17 @@ const gpp = await page.evaluate(async () => { const w = ms => new Promise(r => s
 await page.setViewportSize(GPV);
 T('UI-PLANPICK-01', 'Game plan of a deck you have: what its cards do is offered with counts, up to five in order, a sixth says why not, a word finds a plan, it applies on a locked deck without touching the cards, Cancel keeps the plan, and a phone shows and opens it from the Decklist', Object.values(gp).every(Boolean) && gp.found > 0 && gpp.line && gpp.over <= 1, JSON.stringify([gp, gpp]));
 } catch (e) { QUIET = false; T('UI-PLANPICK-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-FEED-01')) { try { if (SHARD) await RESET();
+// Cards that feed a plan (owner, 28 Dec, on Trading Post in his reanimator deck: "clearly a misread. It's perfect for reanimater"):
+// the card window says what the outlet does for the plans, theme-page plans too, and Does names both outlets.
+const fd = await page.evaluate(async () => { const o = {}, d = S.profile.decks.find(x => /Wakanda/i.test(x.name)), was = [d.aims, d.aimAuto, d.cards], txt = () => (document.querySelector('#modal') || {}).textContent || '';
+  S.deckId = d.id; S.view = 'decks'; S.open = true; d.aimAuto = false; d.cards = d.cards.filter(e => e.n !== 'Trading Post'); // the tip is for a card you could add
+  try { for (const [k, a] of [['pick', ['reanimator', 'lifegained']], ['edh', ['edh:reanimator', 'lifegained']]]) { d.aims = a; render(); openCard('Trading Post'); await new Promise(r => setTimeout(r, 80)); const t = txt();
+      o[k] = /it puts creatures from your hand in the graveyard to bring back and sacrifices creatures/.test(t) && /(Good|Great) fit/.test(t) && !/rarely run it/.test(t); o.does = /Card draw, Sacrifice outlet, Discard outlet/.test(t); }
+    openCard('Sol Ring'); await new Promise(r => setTimeout(r, 80)); o.other = !/outlet/.test(txt()); } finally { [d.aims, d.aimAuto, d.cards] = was; document.querySelector('#modal').hidden = true; render(); }
+  return o; });
+T('UI-FEED-01', 'A sacrifice and discard outlet (Trading Post) reads as feeding a reanimator plan, picked or from a theme page, and its card window names both jobs; Sol Ring gets neither', Object.keys(fd).length === 4 && Object.values(fd).every(Boolean), JSON.stringify(fd));
+} catch (e) { QUIET = false; T('UI-FEED-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-GOAL-01')) { try { if (SHARD) await RESET();
 // The rest of the box above Generate this deck and the check on the finished deck (owner, 25 Dec: "Add them all"): the deck is
 // built ahead for the settings shown; its key cards, price, power and speed are that deck's; a key card can be swapped (left
