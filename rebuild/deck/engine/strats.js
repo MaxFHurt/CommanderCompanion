@@ -262,6 +262,36 @@ function stratCatalog(cmd) {
       .map(x => Object.assign(x, {aim: stratAim(x.k, cmd)}))
   }));
 }
+// ----- Cards that feed a plan without being the plan (owner, 28 Dec, Trading Post in his reanimator deck: "clearly a misread. It's
+// perfect for reanimater") -----
+// matchAim answers "is this card one of the plan's own cards": a reanimation spell, or for an EDHREC theme a card on its page. An
+// outlet that discards the creature you want back, or sacrifices one again and again, was read as nothing. FEED_* find those two
+// jobs in any card's text. The card window reads them (verdict and "Does"); scores and builds still go by matchAim alone.
+const FEED_SAC = /(?:^|\n|["“”—•] ?)[^:\n"“”]*\bsacrifices? (?:a|an|another|x|one or more|any number of|two|three)\b[^:.\n"“”]*\b(?:creatures?|permanents?)\b[^:.\n"“”]*:|(?:whenever|at the beginning of|when)\b[^.\n]*, you may (?:pay [^.\n]* and )?sacrifice (?:a|another|any number of) [^.\n]*\b(?:creatures?|permanents?)\b/i,
+  FEED_DISCARD = /(?:^|\n|["“”—•(] ?)[^:\n"“”]*\bdiscard (?:a|x|two|three|one or more|any number of) (?:(?:creature|nonland|permanent|black|red|blue|green|white) )*cards?\b[^:.\n"“”]*:|(?:^|\n|["“”—•(] ?)[^:.\n"“”]*\bdiscard your hand\b[^:.\n"“”]*:|additional cost to cast this spell, discard (?:a|x|two|your|one or more)\b(?! land)|\b(?<!s )draw (?:a|two|three|four|x|that many|\d+) cards?[^.\n]*(?:,| and|\.) (?:then |if you do, )?discard (?:a|two|three|that many|x|your) (?:cards?|hand)\b|\byou may discard (?:a|two|up to \w+|any number of|your) (?:creature )?(?:cards?|hand)\b|(?:^|[\n,—•:] ?)discard (?:a|two|up to \w+|any number of|your|all the) (?:cards?|hand)(?: in your hand)?(?:, then|\. if you do,) draw\b|\byour hand, (?:then )?discard a\b|(?:upkeep|attacks), (?:you may )?discard (?:a card|all the cards)|\bor discard a card\b(?=[^\n]*\bdraw|\.)/i;
+const feeds = c => {
+  if (c._feed && c._feed.o === c.o) return c._feed;
+  const o = c.o || '';
+  return (c._feed = {o: c.o, sac: FEED_SAC.test(o), dis: FEED_DISCARD.test(o)});
+};
+const FEED_BACK = new Set(['reanimator', 'graveyard']),
+  FEED_SACS = new Set(['sacrifice', 'aristocrats', 'fling']),
+  FEED_DIS = new Set(['selfdiscard', 'self-discard', 'madness', 'delirium', 'castgrave']);
+// How a card that is not one of plan a's own cards feeds it, in words; '' when it does not. a: a deck plan (strategy or edh: theme)
+function aimFeed(c, a) {
+  const k = isEdhAim(a) ? a.slice(4) : a,
+    f = feeds(c);
+  if (FEED_BACK.has(k)) {
+    const w = [];
+    if (f.dis) w.push('puts creatures from your hand in the graveyard to bring back');
+    if (f.sac) w.push('sacrifices creatures so they can come back again');
+    return w.join(' and ');
+  }
+  if (FEED_SACS.has(k) && f.sac) return 'gives you a way to sacrifice creatures';
+  if (FEED_DIS.has(k) && f.dis) return 'discards your own cards';
+  return '';
+}
+
 // A strategy the player picked is really in the deck (26 Dec). Measured: +1/+1 counters picked for Gonti, or hand disruption for
 // Valgavoth, brought one such card, because the commander's own play data outweighs a strategy its players do not build. A finished
 // build holds at least UP.stratMin cards of the first picked strategy and UP.stratMin2 of each other one that is read from card text;

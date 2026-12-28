@@ -25,4 +25,14 @@ const wrong = pairs.filter(([n, k, w]) => (fit(n, k) >= 0.7 ? 1 : 0) !== w);
 T('STRAT-04 known cards read as their strategy', !wrong.length, pairs.length + ' cards' + (wrong.length ? ', wrong: ' + wrong.map(x => x.join(' ')).join('; ') : ''));
 const words = run(`typeof sumRead === 'function' ? stratCatalog(null).flatMap(g => g.items).filter(x => !sumRead(x.k, '').key).map(x => x.k).join() : ''`);
 T('STRAT-05 every strategy says what it does', !words, words);
+// Outlets that feed a plan (owner, 28 Dec: Trading Post is "perfect for reanimater"): s a sacrifice outlet, d a discard outlet
+const FEED = {'Trading Post': 'sd', 'Phyrexian Altar': 's', 'Viscera Seer': 's', 'Goblin Bombardment': 's', 'Altar of Dementia': 's', 'Birthing Pod': 's', 'Faithless Looting': 'd', 'Thrill of Possibility': 'd', 'Merfolk Looter': 'd',
+  'Smuggler\'s Copter': 'd', 'Putrid Imp': 'd', 'Fauna Shaman': 'd', 'Daretti, Scrap Savant': 'd', 'Yawgmoth, Thran Physician': 'sd', 'Sol Ring': '', 'Mind Rot': '', 'Blood Artist': '', 'Dictate of Erebos': '', 'Sakura-Tribe Elder': '',
+  'Mind Stone': '', 'Street Wraith': '', 'Liliana of the Veil': '', 'Trade Routes': '', 'Windfall': '', 'Necropotence': '', 'Fleshbag Marauder': ''};
+const got = JSON.parse(run(`JSON.stringify(Object.fromEntries(${JSON.stringify(Object.keys(FEED))}.map(n => { const f = feeds(find(n)); return [n, (f.sac ? 's' : '') + (f.dis ? 'd' : '')]; })))`)), off = Object.keys(FEED).filter(n => got[n] !== FEED[n]);
+T('STRAT-06 outlets that feed a graveyard or sacrifice plan are read', !off.length, Object.keys(FEED).length + ' cards' + (off.length ? ', wrong: ' + off.map(n => n + ' "' + got[n] + '"').join('; ') : ''));
+// the card window's verdict in a deck whose plans the player picked; an artifact that feeds none of them stays as it was
+const tip = JSON.parse(run(`(() => { const d = {id: 'tp', name: 'tp', format: 'commander', commander: 'Deadpool, Trading Card', tier: 'mid', aims: ['annoy', 'sacrifice', 'reanimator', 'etb', 'lifegained'], aimAuto: false, aimLocked: true, tribe: '', colors: [], cards: [], dismissed: []};
+  const f = n => { const r = evalFit(d, find(n)); return {level: r.level, pros: r.pros.join(' ')}; }; return JSON.stringify({post: f('Trading Post'), other: f('Whetstone')}); })()`));
+T('STRAT-07 Trading Post suits a reanimator and sacrifice deck', /good|great/.test(tip.post.level) && /Reanimator, it puts creatures/.test(tip.post.pros) && !/good|great/.test(tip.other.level), tip.post.level + ', ' + tip.other.level + ' · ' + tip.post.pros);
 process.exit(bad ? 1 : 0);

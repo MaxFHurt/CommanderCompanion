@@ -1478,7 +1478,7 @@ function openCard(name, pid) {
     '<dt>Does</dt><dd>' +
     ([...jobsShown(c)]
       .map(r => ROLE_LABEL[r] || {counter: 'Counterspell', tutor: 'Tutor', protect: 'Protection'}[r])
-      .concat(tg.land ? ['Land'] : [])
+      .concat(tg.land ? ['Land'] : [], feeds(c).sac ? ['Sacrifice outlet'] : [], feeds(c).dis ? ['Discard outlet'] : [])
       .join(', ') || 'Threat / synergy piece') +
     '</dd>' +
     (upFor(c).length

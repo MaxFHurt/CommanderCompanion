@@ -542,7 +542,8 @@ function evalFit(d, c, sw) {
       AL = (d.aims || []).map(a => aimLabel(a, ctx.tribe));
     (d.aims || []).forEach((a, i) => {
       const m = matchAim(c, a, ctx.tribe);
-      if (m >= 0.7) aims.push({i, l: AL[i]});
+      const feed = m >= 0.7 ? '' : aimFeed(c, a); // an outlet that feeds the plan (strats.js; owner, 28 Dec)
+      if (m >= 0.7 || feed) aims.push({i, l: AL[i], feed});
       else if (m >= 0.3) part.push(AL[i]);
     });
     const multi = aims.length >= 2,
@@ -572,10 +573,11 @@ function evalFit(d, c, sw) {
           ? 'Supports the deck’s main plan (' + main.l + ')' + (sub.length ? ' and also ' + sub.join(', ') : '') + '.'
           : 'Supports ' +
               (sub.length > 1
-                ? 'two of the deck’s secondary plans: ' + sub.join(' and ')
+                ? ['two', 'three', 'four'][sub.length - 2] + ' of the deck’s secondary plans: ' + sub.slice(0, -1).join(', ') + ' and ' + sub[sub.length - 1]
                 : 'a secondary plan of the deck: ' + sub[0]) +
               '.'
       );
+      aims.filter(x => x.feed).forEach(x => pros.push('For ' + x.l + ', it ' + x.feed + '.'));
       if (aims.length >= 2 && AL.length >= 2) pros.push('It hits ' + aims.length + ' of the deck’s ' + AL.length + ' plans.');
     } else if (ctx.cmdThemes.some(a => matchAim(c, a, ctx.cmdTribe) >= 1)) {
       pts += 2;
@@ -624,6 +626,9 @@ function evalFit(d, c, sw) {
               '.'
           );
         }
+      } else if (ctx.edh.map.size > 80 && multi && d.aimAuto === false) {
+        // plans the player chose: what most players of this commander build says little about a card that does two of them
+        pros.push('Few ' + cmdName + ' players run it, but it suits the plans you picked.');
       } else if (ctx.edh.map.size > 80) {
         pts -= multi ? 0.5 : 1;
         cons.push(cmdName + ' players rarely run it.');
