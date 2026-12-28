@@ -157,9 +157,10 @@ function askedFor(c, d) {
 }
 // May this card take that card's place (UP.planUp)? A plan card leaves only for another plan card. An off-plan slot takes a plan
 // card, or a card doing the same job (ramp, draw, removal, wipe) that this commander's players really run. The format's core
-// staples (Sol Ring, Arcane Signet) always may come in. At "Best build" the player asked for the theme to be ignored.
+// staples (Sol Ring, Arcane Signet) always may come in. It holds at every Stay on theme stop (owner, 28 Dec: "must alway remain on
+// plan"): that slider says how strongly themes are favoured, not whether a card may leave the plan.
 function planSwapOk(cut, add, d) {
-  if (!UP.planUp || !upSetOf(d) || upSetOf(d).theme === 0 || CORE.has(add._n) || tags(add).land) return true;
+  if (!UP.planUp || !upSetOf(d) || CORE.has(add._n) || tags(add).land) return true;
   const V = strCtx(d).plan || (strCtx(d).plan = new Map()),
     key = (d.aims || []).join(',') + '|' + (d.tribe || '') + '|' + strTm(d) + '|' + strAimW(d) + '|' + (d.types || []).join(',') + '|' + (d.keys || []).join(',') + '|' + (leanOf(d) ? leanKey(d) : '') + '|',
     on = c => {

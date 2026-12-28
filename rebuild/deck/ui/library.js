@@ -812,6 +812,26 @@ function keepRecsAny(d, p) {
     i = R ? R.paths.findIndex(L => !L.applied && norm(L.cut) === norm(p.cut)) : -1;
   keepRecs(d, p, swapTier(d, i >= 0 ? R.paths[i] : null, p.add), i);
 }
+// Without card strength data (it could not be loaded) the older list stands in: it keeps to the deck's plan too
+function planListOnly(d, R) {
+  const ok = (L, n) => planSwapOk(find(L.cut), find(n), d);
+  for (const L of R.paths || []) {
+    if (!find(L.cut)) continue;
+    for (const t of Object.keys(L.opts)) if (L.opts[t] && find(L.opts[t].add) && !ok(L, L.opts[t].add)) delete L.opts[t];
+    for (const t of Object.keys(L.alts || {})) L.alts[t] = (L.alts[t] || []).filter(a => !find(a.n) || ok(L, a.n));
+    if (L.top && L.top.n && find(L.top.n) && !ok(L, L.top.n)) L.top = null;
+  }
+  R.paths = (R.paths || []).filter(L => L.applied || Object.values(L.opts).some(Boolean));
+}
+// Is the list on screen one that was kept after a swap? Opening the Upgrades tab again makes a new one from the deck as it is.
+// up: the id of the deck whose Upgrades tab is being drawn, or null for any other screen.
+function recsRenew(d, up) {
+  const was = recsRenew.on;
+  recsRenew.on = up ? d.id : null;
+  if (!up || was === d.id || !recsFor.v || recsFor.v.carried !== d.id) return;
+  recsFor.k = null;
+  recsFor.carry = null;
+}
 function carryRecs(d, key) {
   const cy = recsFor.carry;
   recsFor.carry = null;
@@ -859,7 +879,9 @@ function carryRecs(d, key) {
   ROWC.k = null;
   recsFor.k = key;
   recsFor.done(d);
-  recSave(d, R);
+  // kept for this visit only (owner, 28 Dec: "Upgrades should generate from a decks current status"): the next time the Upgrades
+  // tab is opened the list is made from the cards the deck has now (recsRenew), so a kept list is not saved
+  R.carried = d.id;
   return R;
 }
 // A finished upgrade list is saved with the deck's inputs (owner, 24 Oct: "it needs to be checked one time"): opening the deck
@@ -984,6 +1006,7 @@ function recsFor(d) {
           try {
             stickTheme(d, R);
             if (typeof strengthOn === 'function' && strengthOn(d)) strengthPaths(d, R); // the rows from the strength builds
+            else planListOnly(d, R);
           } catch (e) {
             console.error(e);
           }

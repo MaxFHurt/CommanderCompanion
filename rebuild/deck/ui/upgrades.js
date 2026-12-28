@@ -2792,26 +2792,29 @@ function gapHtml(e, T0r, lvl) {
   );
 }
 function tmeterHtml(qp, mk, lvl, sc, power) {
-  const lo = mk ? Math.max(0, Math.floor(Math.min(qp, mk.budget) - 8)) : 0,
+  // Deck power (owner, 28 Dec: "show the decks power vs other versions of this deck. Weakest being low, strongest being 100%"):
+  // the whole bar, from this deck's weakest version to its strongest, to scale. Card quality alone keeps the zoomed bar.
+  const lo = mk && !power ? Math.max(0, Math.floor(Math.min(qp, mk.budget) - 8)) : 0,
     x = v => Math.max(0, Math.min(100, (100 * (v - lo)) / Math.max(1, 100 - lo)));
   const mark = (k, v, t) => '<u class="tk ' + k + '" style="left:' + x(v).toFixed(1) + '%" title="' + t + '"></u>',
     lab = (k, name, v) => '<span class="tml ' + k + '"><i></i>' + name + ' <b>' + v + '</b></span>';
   return (
     '<div class="tmeter" ' + (power ? 'data-act="deck-pop" role="button" tabindex="0" style="cursor:pointer" ' : 'role="img" ') + 'aria-label="' +
-    (power ? 'Deck power ' + qp + ' (deck score as a share of the Apex build); ' : 'Card quality ' + qp + '% of the Apex build; ') +
+    (power ? 'Deck power ' + qp + '%, between the weakest and the strongest version of this deck; ' : 'Card quality ' + qp + '% of the Apex build; ') +
     lvlName(lvl) +
     ' level' + (power ? ' (tap for the deck score and the Apex build’s score)' : '') + '"><i><b style="width:' +
     x(qp).toFixed(1) +
     '%"></b>' +
     (mk
-      ? mark('tb', mk.budget, 'Best build with every card under $3') + mark('tm', mk.mid, 'Best build with every card under $12')
+      ? (sc && sc.weak ? mark('tw', sc.weak, 'Weakest version of this deck') : '') + mark('tb', mk.budget, 'Best build with every card under $3') + mark('tm', mk.mid, 'Best build with every card under $12')
       : '') +
-    mark('ta', 100, 'Apex build') +
+    mark('ta', 100, power ? 'Apex: the strongest version of this deck' : 'Apex build') +
     '</i>' +
     '<div class="tm-leg">' +
-    lab('ty', 'You', sc ? sc.you : qp + '%') +
-    (mk ? lab('tb', 'Budget', sc ? sc.budget : mk.budget + '%') + lab('tm', 'Mid', sc ? sc.mid : mk.mid + '%') : '') +
-    lab('ta', 'Apex', sc ? sc.apex : '100%') +
+    (sc && sc.weak ? lab('tw', 'Weakest', sc.weak + '%') : '') +
+    lab('ty', 'You', sc ? sc.you + '%' : qp + '%') +
+    (mk ? lab('tb', 'Budget', sc ? sc.budget + '%' : mk.budget + '%') + lab('tm', 'Mid', sc ? sc.mid + '%' : mk.mid + '%') : '') +
+    lab('ta', power ? 'Strongest · Apex' : 'Apex', '100%') +
     '</div></div>'
   );
 }
@@ -2955,7 +2958,7 @@ function statsHtml(d, A, R, mode) {
           qp,
           mk,
           lvl,
-          pw != null ? {you: Math.round(pwr), budget: Math.round(pctOf(T0.budget)), mid: Math.round(pctOf(T0.mid)), apex: 100} : null,
+          pw != null ? {weak: PWo.lo > 0 ? Math.round(pctOf(PWo.lo)) : 0, you: Math.round(pwr), budget: Math.round(pctOf(T0.budget)), mid: Math.round(pctOf(T0.mid)), apex: 100} : null,
           pw != null
         ) +
         (pw != null
@@ -2974,7 +2977,7 @@ function statsHtml(d, A, R, mode) {
     pw != null
       ? '<p class="note" style="margin:0">Power <b>' +
             Math.round(pwr) +
-            '</b> of 100 ' + explainBtn('power') + ': 0 is a weak deck of cheap cards for this plan, 100 its Apex build (deck score ' +
+            '</b>% ' + explainBtn('power') + ' of the strongest version of this deck, its Apex build (deck score ' +
             e.exact.toFixed(1) +
             ' of ' +
             T0.apex.toFixed(1) +
@@ -3006,11 +3009,11 @@ function statsHtml(d, A, R, mode) {
       popHealthHtml(H, ign, fixable, pw != null ? leadLine(lvl, pwr, mk.budget, mk.mid) : '')
   );
   const strip =
-    '<div class="statbar" role="status" aria-live="polite"><span' + (pwr != null ? ' title="Near 0 = the weakest deck we could make for this plan, 100 = its Apex build"' : '') + '>' +
+    '<div class="statbar" role="status" aria-live="polite"><span' + (pwr != null ? ' title="Low = the weakest version of this deck, 100% = its strongest, the Apex build"' : '') + '>' +
     (pwr != null
       ? 'Power <b>' +
         Math.round(pwr) +
-        '</b>' +
+        '%</b>' +
         (prev && prev.score != null ? statDelta(Math.round(pwr), Math.round(pctOf(prev.score))) : '')
       : '<b>' + (e ? e.total : '—') + '</b>/100' + (e ? statDelta(e.total, prev && prev.score) : '')) +
     '</span>' +
@@ -4226,7 +4229,7 @@ function openHealthGuide(key) {
 }
 // short panels, the deeper explanation one tap away (owner, 12 Dec: "each function having deeper explanation in a pop up")
 const EXPLAIN = {
-  power: ['Power', 'Power places your deck between two decks made for this commander and its plan: the weakest one we could make (power 5) and the Apex build, the strongest build we know at any price (power 100). The Apex build is the same whatever price level or settings you choose, so the number only moves when your cards change. The Budget and Mid marks show the best builds at those prices.'],
+  power: ['Power', 'Power compares your deck with other versions of the same deck, made for your commander and plan. The weakest version sits near the bottom (5%) and the strongest, the Apex build, is 100%. The strongest version ignores price, so 100% always means the best this deck can be, but it keeps to your colors, sets, bracket and left-out cards. The number moves when your cards change. The Budget and Mid marks show the best builds at those prices.'],
   upset: ['Upgrade settings', 'These sliders only change which upgrades are suggested, never the deck itself or how it is scored. Stay on theme sits in the Build panel on the left because it also steers the deck when you generate or regenerate it. How much you want to spend: the upgrades that buy the most power for that amount are listed first, with one button to make them all. Most a new card may cost: no suggestion costs more (cards you own always count as free). Stay on theme: from “strongest cards” (left) to “only cards that fit the deck’s plan” (right). Change a slider and the list updates; nothing in your deck changes until you press Swap or Apply.'],
   spend: ['Spend plan', 'Every suggested upgrade is ranked by how much power it adds for each dollar it costs (a card you own costs nothing). The plan takes them in that order while they fit your amount, so it is the most power your money buys. “Apply these upgrades” makes exactly those swaps; you can also make them one at a time from the list.'],
   health: ['Health', 'Health checks the jobs every Commander deck needs: enough lands, ramp, card draw, removal and board wipes, a playable curve, mana that makes your colours on time, and ways to win. Red means well short, yellow a little short. “See every fix” lists all the cards in your colours that solve it, the ones you own first and then the cheapest, plus other ways around the problem.']
