@@ -167,7 +167,6 @@ function hpWhat(d, A, x, R) {
     j = {Ramp: ['ramp', 'ramp cards'], Draw: ['draw', 'cards that draw'], Removal: ['removal', 'removal cards'], Wipes: ['wipe', 'board wipes']}[x.k];
   if (x.s === 'wait') return 'Playing practice games to check this…';
   if (x.k === 'Cards') return useWhat(x);
-  if (j) return 'You have ' + (A.roles[j[0]] || 0) + ' ' + j[1] + '. Decks like this run ' + T[j[0]] + ' or more.';
   if (j) {
     const have = A.roles[j[0]] || 0,
       want = T[j[0]],
