@@ -254,6 +254,7 @@ function viewDecks() {
       '</div>' +
       // notes never sit inside the button bar: it is one row that doesn't wrap on a phone (owner, 27 Dec)
       (isDraft && typeof archOverHtml === 'function' ? archOverHtml(od) : '') +
+      manaWarnHtml(od, A) +
       '<div class="work">' +
       (narrow ? '' : build) +
       '<section class="panel pane"><div class="tabs" role="tablist">' +
@@ -2051,7 +2052,7 @@ function upSetHtml(d, part) {
     );
   const defU = u.max == null && u.spend == null;
   return (
-    '<div class="grp upset" id="upset" role="group" aria-label="Money to spend on upgrades"><div class="row spendrow"><label class="lab" for="upset-amt">I have this much to spend</label>' +
+    '<div class="grp upset" id="upset" role="group" aria-label="Money to spend on upgrades"><div class="row spendrow"><label class="lab" for="upset-amt">Money to spend</label>' +
     (typeof explainBtn === 'function' ? explainBtn('upset') : '') +
     // the exact amount can be typed (owner, 28 Dec: "say they have 50 dollars to spend or whatever the amount is"); empty = no limit
     '<span class="spendamt">$<input type="number" id="upset-amt" min="0" step="any" inputmode="decimal" enterkeyhint="done" placeholder="No limit" value="' + (u.spend == null ? '' : u.spend) + '" aria-label="Dollars to spend on upgrades"></span></div>' +

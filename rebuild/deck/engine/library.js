@@ -445,8 +445,13 @@ function readApply(P, sig, same, i0, i1) {
 const REANIM_PLAN =
     /return (target|up to one target|a|all|each)[^.]*creature cards? from (your|a|all|their) graveyards? (to|onto) the battlefield|put (target|a|up to one target|all)[^.]*creature cards? from (a|your|all) graveyards? onto the battlefield|return enchanted creature card to the battlefield/i,
   ENTOMB_PLAN = /search your library for (a|an|up to \w+) [^.]*?cards?[^.]*put (it|them|that card|those cards) into your graveyard/i;
+// Dead creatures a card keeps in exile and puts back onto the battlefield (owner, 28 Dec, The Darkness Crystal: "you can resurrect from
+// exile with it so it's self contained"): it exiles what dies or lies in a graveyard, then returns the cards it exiled. A blink or an
+// Oblivion Ring takes creatures from the battlefield, which is no reanimation.
+const EXILE_BACK =
+  /(?:\b(?:dies|would die|you sacrifice (?:a|another) creature|into (?:your|a) graveyard from the battlefield)\b[^.\n]*\bexiles?\b|\bexiles?\b[^.\n]*\bgraveyards?\b)[^]*\b(?:put|return)s?\b[^.\n]*\b(?:exiled with|the exiled cards?|those cards)\b[^.\n]*\b(?:on)?to the battlefield/i;
 const AIM_TEXT = {
-  reanimator: c => isReanimEngine(c) || REANIM_PLAN.test(c.o || '') || ENTOMB_PLAN.test(c.o || ''),
+  reanimator: c => isReanimEngine(c) || REANIM_PLAN.test(c.o || '') || ENTOMB_PLAN.test(c.o || '') || EXILE_BACK.test((c.o || '').replace(/\([^)]*\)/g, '')),
   graveyard: c => isReanimEngine(c) || REANIM_PLAN.test(c.o || '') || ENTOMB_PLAN.test(c.o || ''),
   clones: c => !!tags(c).th.clones || copiesMore(c)
 };

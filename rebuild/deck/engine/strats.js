@@ -411,7 +411,7 @@ function stratFloor(d, own, keep) {
 const REANIM_DOES =
   /\b(?:return|put)s?\b[^.]*\b(?:creature|permanent)(?:,? (?:and\/or|or|and) \w+)? cards?\b[^.]*\bgraveyards?\b[^.]*\b(?:on)?to the battlefield|\benchanted creature card (?:on)?to the battlefield|puts all cards they exiled this way onto the battlefield|creature cards? in (?:your|a) graveyard[^]*\breturn (?:the chosen|that|those|them) ?(?:cards?)? to the battlefield/i;
 const PLAN_DOES = {
-  reanimator: {did: c => REANIM_DOES.test((c.o || '').replace(/\([^)]*\)/g, '')), want: 8, few: 5, one: 'card that brings creatures back', many: 'cards that bring creatures back'},
+  reanimator: {did: c => { const o = (c.o || '').replace(/\([^)]*\)/g, ''); return REANIM_DOES.test(o) || EXILE_BACK.test(o); }, want: 8, few: 5, one: 'card that brings creatures back', many: 'cards that bring creatures back'},
   sacrifice: {did: c => feeds(c).sac, want: 4, few: 3, one: 'card that sacrifices creatures', many: 'cards that sacrifice creatures'}
 };
 const planJobDid = (c, k) => {
