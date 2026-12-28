@@ -877,6 +877,31 @@ function mainType(c) {
 // Lands = 31.5 + 1.6 × average mana value of the spells − 0.32 × cheap ramp (mana value 2 or less) + 0.72 × landfall cards,
 // between 30 and 42. Commander decks with at least 40 spells; otherwise null (the starting target is used).
 const LAND_RAMP = 0.32; // lands one cheap ramp piece stands in for (landTarget; the Lands and Ramp fix options read it too)
+// Lands and ramp are one mana base (owner, 28 Dec: "Ramp should be counted with lands for a decks land generation amount").
+// A.mana = the lands and the ramp that keeps making mana; A.burst = ramp that gives mana once (Dark Ritual, Lotus Petal, a Saga's one
+// chapter), which is no source. T.mana = the ramp target and the lands landTarget asks for beside that much ramp, so a deck with more
+// ramp than its target wants fewer lands, card for card, and the other way round.
+function burstRamp(c) {
+  if (c._br && c._br.o === c.o) return c._br.v;
+  const o = (c.o || '').replace(/\([^)]*\)|"[^"]*"/g, ''),
+    t = frontType(c),
+    land = /\badditional lands?\b|\bsearch(?:es)? [^]*\bonto the battlefield/i.test(o) || /\blands?\b[^.]*\bonto the battlefield/i.test(o),
+    v =
+      tags(c).roles.has('ramp') &&
+      (/\b(?:Instant|Sorcery)\b/.test(t)
+        ? !land
+        : /\bSaga\b/.test(t)
+          ? !land
+          : /\bsacrifice (?:~|this (?:artifact|creature|enchantment|token))[^:\n]*: add\b/i.test(o) && !/(?:^|\n)\{T\}: Add\b/i.test(o));
+  c._br = {o: c.o, v};
+  return v;
+}
+function manaTarget(A) {
+  const T = A.T;
+  if (!T.lands || !A.ctx.cmd) return null;
+  if (A.nonland < 40) return T.lands + T.ramp;
+  return Math.max(30, Math.min(42, Math.round(31.5 + 1.6 * A.avg - LAND_RAMP * T.ramp + 0.72 * A.landfall))) + T.ramp;
+}
 function landTarget(A, d) {
   if (!d || d.format !== 'commander') return null;
   // A deck with most of its spells: its own mana needs, from our formula (owner, 10 Nov: "if our deck needs mana to swing
@@ -958,6 +983,7 @@ function analyze(d) {
     price: 0,
     priced: true,
     cheapRamp: 0,
+    burst: 0,
     landfall: 0
   };
   Object.assign(A, deckPrice(d, ctx));
@@ -981,6 +1007,7 @@ function analyze(d) {
       A.curve[Math.min(6, Math.floor(c.cmc))] += e.q;
       for (const r in A.roles) if (tg.roles.has(r)) A.roles[r] += e.q;
       if (tg.roles.has('ramp') && (c.cmc || 0) <= 2) A.cheapRamp += e.q;
+      if (burstRamp(c)) A.burst += e.q;
       if (c._lfao !== c.o) {
         c._lfa = THEMES.lands.re.test(c.o || '');
         c._lfao = c.o;
@@ -1010,6 +1037,8 @@ function analyze(d) {
     const t = landTarget(A, d);
     if (t != null) T.lands = t;
     else if (d.format === 'commander' && (d.aims || [])[0] === 'aggro' && A.avg > 3.2) T.lands = 37;
+    A.mana = A.lands + A.roles.ramp - A.burst;
+    if (d.format === 'commander') T.mana = manaTarget(A);
   }
   return A;
 }

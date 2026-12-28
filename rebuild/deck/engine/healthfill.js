@@ -30,6 +30,8 @@ function healthGap(d) {
     return n + (c && !tags(c).land && isFinisher(c) ? 1 : 0);
   }, 0);
   if (fin < 4 && !combosOf(d, A.ctx.ident).full.some(x => x.win)) put('wins', 4 - fin);
+  const pc = planJob(d);
+  if (pc) put('plan', pc.want - pc.have); // cards that do the main plan's own job
   const prof = A.ctx.cmd && profileOf(A.ctx.cmd);
   if (prof)
     prof.needs.forEach(k => {
@@ -121,6 +123,7 @@ function fillJobs(d, o, keep, lv, out) {
     lands = pool.filter(c => tags(c).land && [...landColors(c)].some(z => ctx.ident.includes(z)) && landSpeed(c) !== 'tapped'),
     spells = pool.filter(c => !tags(c).land),
     // the cards that fill a check, best first; a cheap one of each is always among them, so a full budget still finds one
+    core = planJob(d),
     fits = k => {
       const need = k.startsWith('need:') ? k.slice(5) : '',
         L =
@@ -130,6 +133,8 @@ function fillJobs(d, o, keep, lv, out) {
               ? spells
               : k === 'curve'
                 ? spells.filter(c => (c.cmc || 0) <= 2)
+                : k === 'plan'
+                  ? spells.filter(c => core && core.did(c))
                 : k === 'wins'
                   ? spells.filter(isFinisher)
                   : need

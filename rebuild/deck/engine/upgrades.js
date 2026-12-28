@@ -2271,6 +2271,7 @@ const UP = {
   rnProt: 8,
   gEmph: 1, // V4 Phase 05 step 2a (engine/apex.js): the Architect's colour emphasis moves the picks; 0 = stored but not read, as before
   stratMin: 16, // a strategy the player picked that only card text knows (engine/strats.js stratFloor): at least this many of its cards; 0 = no floor
+  planDo: 1, // the main plan's own job is counted, checked and filled (engine/strats.js planJob); 0 = not
   stratMin2: 8, // the same for each further strategy picked
   gCombo: 1, // V4 Phase 05 step 2b (engine/apex.js gcWanted): Combos Wanted adds a complete winning combo; 0 = Wanted builds like Allowed, as before
   gBracket: 1, // V4 Phase 05 step 3 (engine/apex.js gbOk): the Architect's bracket is a hard rule (owner 7 Dec); 0 = the build ignores it, as before

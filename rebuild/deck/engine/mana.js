@@ -221,6 +221,15 @@ function fixSwaps(d, kind, o) {
       cutsFor(kind),
       'Adds ' + FIX_KINDS[kind].toLowerCase()
     );
+  if (kind === 'plan') {
+    // cards that do the main plan's own job; mana past the ramp target goes first, then what the deck can best spare
+    const pc = planJob(d);
+    if (!pc) return [];
+    const over = A.roles.ramp - T.ramp,
+      L = cutsFor('').filter(x => !pc.did(x.c)),
+      first = over > 0 ? L.filter(x => x.roles.has('ramp')).slice(0, over) : [];
+    return pairUp(best(c => pc.did(c) && !tags(c).land, n), first.concat(L.filter(x => !first.includes(x))), 'Does what your main plan is about');
+  }
   if (kind === 'landsUp') {
     const lands = best(c => tags(c).land && [...landColors(c)].some(z => ctx.ident.includes(z)) && landSpeed(c) !== 'tapped', n);
     const bas = splitBasics(Math.max(1, n - lands.length), ctx)
@@ -958,6 +967,8 @@ function deckHealth(d, A, e) {
   ].forEach(([k, h, w]) => {
     if (w) H.push({k, s: st(h, w), t: h + ' / ' + w});
   });
+  const pc = planJob(d); // the main plan's own job (strats.js PLAN_DOES)
+  if (pc) H.push({k: 'Main plan', s: st(pc.have, pc.want), t: pc.have + ' / ' + pc.want, pc});
   // a commander that costs 7 or more is built around big spells (Kozilek, Eldrazi): its deck's curve may sit higher (owner, 7 Dec)
   const cv = ((A.ctx && A.ctx.cmd && A.ctx.cmd.cmc) || 0) >= 7 ? 1.2 : 0;
   H.push({k: 'Curve', s: A.avg <= 3.3 + cv ? 'good' : A.avg <= 3.7 + cv ? 'warn' : 'bad', t: 'avg ' + A.avg.toFixed(2)});
@@ -999,7 +1010,7 @@ function deckHealth(d, A, e) {
 // total budget, until every check passes or no swap helps. Never cuts the staples (CORE), locked cards or the cards in o.keep.
 // o.own (owned: free for the budget), o.keep (names), o.eval (also the checks that need practice games: mana, ways to win;
 // slower), o.max (swaps, default 14), o.cutOnly (Set of normalised names: only these may go, e.g. a refill's new cards). Returns the swaps made [{cut, add, k}], with .left: the checks that still fail.
-const HF_KIND = {Lands: 'landsUp', Ramp: 'ramp', Draw: 'draw', Removal: 'removal', Wipes: 'wipe', Curve: 'curve', Mana: 'mana', 'Win routes': 'wins'};
+const HF_KIND = {Lands: 'landsUp', Ramp: 'ramp', Draw: 'draw', Removal: 'removal', Wipes: 'wipe', Curve: 'curve', Mana: 'mana', 'Win routes': 'wins', 'Main plan': 'plan'};
 function healthFails(d, e) {
   return deckHealth(d, analyze(d), e).filter(x => (x.s === 'warn' || x.s === 'bad') && HF_KIND[x.k]);
 }
