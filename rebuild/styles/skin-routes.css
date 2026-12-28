@@ -45,6 +45,7 @@
 .route-panel__body { justify-content: safe center; }
 .route-list { display: contents; }
 .auth-area { display: contents; }
+[data-auth-error]:empty { display: none; }   /* no message yet: its gap pushed the form off centre */
 
 .route-note { margin: 0; font-size: max(1.05rem, calc(13 * var(--u))); line-height: 1.25; text-align: center; color: #d6cfee; overflow-wrap: anywhere; }
 .route-panel .muted, .route-panel small { font-size: max(1rem, calc(12 * var(--u))); letter-spacing: 0; text-transform: none; }
@@ -442,6 +443,10 @@
   .btn, .btn-frame, .route-panel .option, .route-panel .field input, .route-panel input.input, .route-panel .field select { min-height: max(3.6rem, 36px); }
   .btn--small { min-height: max(3rem, 36px); }
   .route-panel .chip { min-height: max(3.2rem, 36px); }
+  .route-panel .judge__topics .chip { min-height: max(3.6rem, 36px); min-width: 36px; }
+  .route-panel .field select[data-rule], .route-panel .setup-player .input { min-height: max(3.6rem, 36px); }
+  .welcome .link-btn { min-height: 36px; }
+  .route-panel i.chip--house { min-height: 1.8rem; }   /* a word in a sentence, not a key */
   .tp__statuses { min-height: 36px; }
   .route-panel .mat-thumb { height: max(3.6rem, 36px); width: max(6rem, 60px); }
   .btn-pill { height: max(2.9rem, 36px); }
@@ -535,7 +540,6 @@
   .menu { overflow-x: hidden; }
   .route .plate, .welcome .plate, .mode-select .plate { flex: none; width: calc(680 * var(--u)); margin-inline: calc(-60 * var(--u)); }
   .modal--route .modal__head h2 { --pw: min(calc(560 * var(--u)), 100cqw); }
-  .welcome .link-btn { min-height: 36px; }
 
   .route .route__panels, .modal--route .route__panels { flex: 0 1 auto; flex-direction: column; width: 100%; height: auto; min-height: 0; gap: calc(12 * var(--u)); overflow: hidden auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   .modal--route .modal__body { flex: 0 1 auto; }
@@ -557,18 +561,31 @@
   .profile__tools .btn { white-space: nowrap; font-size: max(1.15rem, calc(16 * var(--u))); letter-spacing: 0; }
 }
 
-/* ── 13. Profile on a phone held sideways (owner, 28 Dec: "Most of the features in this page are also hidden in iPhone due to
-   wasted screen space"): Back moves beside a smaller plate, the separator goes, the frames get thinner and the panels take the
-   rest of the height, so all four tools show without scrolling. */
+/* ── 13. Menu screens and their dialogs on a phone held sideways (owner, 28 Dec, of Profile: "Most of the features in this page
+   are also hidden in iPhone due to wasted screen space"): the bottom keys move beside a smaller plate (Back or Close on the left,
+   the others on the right), the separator goes, the frames get thinner and the panels take the rest of the height.
+   Dialogs over a game or the Table Tracker keep their own sizes. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .route--profile { padding-top: max(0.4rem, var(--safe-t)); padding-bottom: max(0.4rem, var(--safe-b)); }
-  .route--profile .route__stack { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; gap: 0.4rem 0; width: 100%; height: 100%; margin: 0; }
-  .route--profile .plate { grid-area: 1 / 2; width: calc(440 * var(--u)); }
-  .route--profile .plate__title { font-size: 1.15rem; }
-  .route--profile .route__actions { grid-area: 1 / 1; justify-self: start; align-self: center; }
-  .route--profile .route__panels { grid-area: 2 / 1 / 3 / 4; width: 100%; height: auto; min-height: 0; }
-  .route--profile .skin-sep { display: none; }
-  .route--profile .route-panel { --cap-x: calc(50 * var(--u)); --cap-y: calc(32 * var(--u)); --crown: 49.5; border-width: calc(36 * var(--u)) calc(32 * var(--u)) calc(26 * var(--u)); gap: 0.5rem; }
+  html:not([data-screen="game"]):not([data-screen="tracker"]) {
+    & .route { padding-top: max(0.4rem, var(--safe-t)); padding-bottom: max(0.4rem, var(--safe-b)); }
+    & .modal--route { padding-top: max(0.4rem, var(--safe-t)); padding-bottom: max(0.4rem, var(--safe-b)); padding-inline: max(1.2rem, var(--safe-l)) max(1.2rem, var(--safe-r)); }
+    & .route .route__stack, & .modal--route .modal__panel {
+      --W: 1160 !important; --H: 515 !important;
+      display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); align-items: stretch; gap: 0.4rem 0; width: 100%; height: 100%; margin: 0; }
+    /* the plate and the keys share the first row */
+    & .route .plate, & .modal--route .modal__head { grid-area: 1 / 1; justify-self: center; align-self: center; width: calc(480 * var(--u)); }
+    & .modal--route .modal__head h2 { --pw: calc(480 * var(--u)); }
+    & .plate__title, & .modal--route .modal__head h2 { font-size: 1.15rem; }
+    & .modal--route .modal__frame { display: contents; }
+    & .modal--route .modal__frame::after, & .route .skin-sep { display: none; }
+    & .route__actions, & .modal--route .modal__foot:not([hidden]) { grid-area: 1 / 1; display: flex; flex-wrap: nowrap; align-self: center; justify-content: flex-end; gap: calc(8 * var(--u)); width: 100%; }
+    & .route__actions > :first-child, & .modal--route .modal__foot > :first-child { margin-right: auto; }
+    & .route__actions .btn, & .modal--route .modal__foot .btn { min-width: calc(160 * var(--u)); padding: 0; font-size: 1.15rem; letter-spacing: 0; }
+    & .modal--route .modal__body { grid-area: 2 / 1; align-items: stretch; }
+    & .route .route__panels { grid-area: 2 / 1; width: 100%; height: auto; min-height: 0; }
+    & .modal--route .route__panels { flex: 1 1 0; width: 100%; height: auto; min-height: 0; }
+    & .route-panel { --cap-x: calc(50 * var(--u)); --cap-y: calc(32 * var(--u)); --crown: 49.5; border-width: calc(36 * var(--u)) calc(32 * var(--u)) calc(26 * var(--u)); gap: 0.5rem; }
+  }
   .route--profile .route-panel__body { gap: 0.8rem; }
   .route--profile .profile__tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem 0.6rem; }
   .route--profile .profile__tools .btn { --bh: max(4.4rem, 36px); min-height: max(4.4rem, 36px); white-space: nowrap; }

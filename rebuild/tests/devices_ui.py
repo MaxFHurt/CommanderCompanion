@@ -242,23 +242,25 @@ async def profile_tools(page, dev, screen):
       return bad; }""")
     check(dev, screen, 'every profile tool shows without scrolling', not r, str(r))
 
-async def upright_menus(page, dev, sa):
+async def menu_screens(page, dev, sa, upright):
+    way = '-upright' if upright else '-menu'
     async def screen(name, params='{}'):
         await page.evaluate("async ([n, p]) => { (await import('./src/app/router.js')).go(n, JSON.parse(p)); }", [name, params])
         await page.wait_for_timeout(200)
-        check(dev, name + '-upright', 'no rotate gate', not await gate_shown(page))
-        await audit(page, dev, name + '-upright', safe=sa)
+        check(dev, name + way, 'no rotate gate', not await gate_shown(page))
+        await audit(page, dev, name + way, safe=sa)
     async def dialog(act):
         await page.click(f'[data-act="{act}"]'); await page.wait_for_selector('.modal')
-        await audit(page, dev, act + '-upright', safe=sa, root='.modal')
+        await audit(page, dev, act + way, safe=sa, root='.modal')
         await page.evaluate(CLOSE_ALL)
     for act in ('settings', 'help'): await dialog(act)
     await page.click('[data-act="profile"]'); await page.wait_for_selector('.route--profile')
-    check(dev, 'profile-upright', 'no rotate gate', not await gate_shown(page))
-    await audit(page, dev, 'profile-upright', safe=sa); await profile_tools(page, dev, 'profile-upright')
+    check(dev, 'profile' + way, 'no rotate gate', not await gate_shown(page))
+    await audit(page, dev, 'profile' + way, safe=sa); await profile_tools(page, dev, 'profile' + way)
     for act in ('playmats', 'defaults', 'achievements', 'history'): await dialog(act)
     for name in ('mode-select', 'player-setup', 'online', 'join', 'lobby', 'tracker-setup', 'tracker-join', 'welcome'): await screen(name)
     await page.evaluate("async () => { (await import('./src/app/router.js')).go('landing'); }")
+    if not upright: return
     await start_tracker(page, 2)
     check(dev, 'table-tracker', 'upright shows the rotate gate (the boards are landscape-only)', await gate_shown(page))
     await audit(page, dev, 'table-tracker-rotate-gate', safe=sa, gate=True, rows=False)
@@ -273,7 +275,7 @@ async def game_app(browser, p, dev):
         check(dev, 'landing', 'upright shows the home screen, no rotate gate', not gate)
         await audit(page, dev, 'landing-upright', safe=sa)
         # owner, 28 Dec: "The profile page still blocks portrait mode": every menu screen works upright; only a game and the Table Tracker ask to turn sideways
-        await upright_menus(page, dev, sa)
+        await menu_screens(page, dev, sa, True)
         check(dev, 'game-app', 'console errors', not page.errors, str(page.errors[:3]))
         await page.context.close(); return
     check(dev, 'landing', 'landscape shows no rotate gate', not gate)
@@ -297,6 +299,8 @@ async def game_app(browser, p, dev):
     await page.click('[data-act="profile"]'); await page.wait_for_selector('.profile, [data-screen="profile"], .btn-back')
     await audit(page, dev, 'profile', safe=sa); await profile_tools(page, dev, 'profile')
     await page.click('[data-act="back"]'); await page.wait_for_selector('[data-act="start"]')
+    # every other menu screen and dialog (28 Dec: compact on a sideways phone)
+    await menu_screens(page, dev, sa, False)
     # Table Tracker
     await start_tracker(page, 4)
     await audit(page, dev, 'table-tracker', safe=sa)
