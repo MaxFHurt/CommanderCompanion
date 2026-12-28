@@ -351,7 +351,7 @@ function saveShared() {
   pinPrints(d);
   d.custom = true;
   S.profile.decks.unshift(d);
-  S.draft = null;
+  parkDraft(); // the build being worked on stays among the unsaved decks
   S.deckId = d.id;
   S.view = 'decks';
   S.open = true;

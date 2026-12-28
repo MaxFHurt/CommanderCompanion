@@ -846,6 +846,7 @@ function handleAct(act, v, n, pArg, cutArg) {
         const dr = draftsOf().find(x => x && x.id === v);
         if (dr) {
           S.profile.drafts = draftsOf().filter(x => x !== dr);
+          draftGone(dr.id);
           PROF.dirty = true;
           persist();
           toast('Discarded ' + dr.name + '.');
@@ -855,6 +856,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       }
       if (S.draft) {
         const nm = S.draft.name;
+        draftGone(S.draft.id);
         S.draft = null;
         S.open = false;
         S.deckId = (S.profile.decks[0] || {}).id || null;
@@ -1489,7 +1491,7 @@ function handleAct(act, v, n, pArg, cutArg) {
         if (ids.has(x.id)) x.id = uid();
       });
       const dkeep = act === 'restore-merge' ? draftsOf() : [],
-        dids = new Set(dkeep.map(x => x.id).concat(keep.map(x => x.id), R.p.decks.map(x => x.id)));
+        dids = new Set(dkeep.map(x => x.id).concat(S.draft ? S.draft.id : [], keep.map(x => x.id), R.p.decks.map(x => x.id)));
       migrateProfile(R.p);
       S.libV = (S.libV || 0) + 1;
       S.profile = Object.assign({name: 'Planeswalker'}, R.p, {

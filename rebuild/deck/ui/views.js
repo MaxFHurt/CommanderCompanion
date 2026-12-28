@@ -231,10 +231,10 @@ function viewDecks() {
     return (
       '<div class="row bar"><button class="btn" data-act="deck-back" title="Back to all your decks">← My Decks</button>' +
       (isDraft
-        ? '<span class="chip warn">Not saved yet</span>' + (PROF.fail ? '<span id="save-note">' + saveNote() + '</span>' : '') + '<button class="btn pri" data-act="confirm-open" style="margin-left:auto">Confirm &amp; Save…</button>' +
+        ? '<span class="chip warn">Not in My Decks yet</span>' + saveNoteBox() + '<button class="btn pri" data-act="confirm-open">Confirm &amp; Save…</button>' +
           undoBtn() +
           '<button class="btn danger" data-act="draft-discard">Discard</button>'
-        : '<span class="note" id="save-note" style="flex:1">' + saveNote() + '</span>' +
+        : saveNoteBox() +
           (rvUnfinished(od) ? '<span class="chip warn">Unfinished</span><button class="btn pri" data-act="confirm-open">Confirm…</button>' : '') +
           undoBtn() +
           '<button class="btn pri" data-act="test-deck" data-v="' +
@@ -418,7 +418,8 @@ function viewDecks() {
           esc(x.name) +
           '</b>' +
           (x.plan && x.plan.length ? '<span class="chip warn">Build in progress</span> ' : '') +
-          'You started this deck but haven’t saved it to your profile.<div class="row" style="margin-top:10px"><button class="btn" data-act="draft-open" data-v="' +
+          (linkedOnline() ? 'Kept and synced as you go.' : 'Kept as you go on this device.') +
+          ' Confirm &amp; Save adds it to your decks.<div class="row" style="margin-top:10px"><button class="btn" data-act="draft-open" data-v="' +
           esc(x.id) +
           '">Review</button><button class="btn pri" data-act="confirm-open" data-v="' +
           esc(x.id) +

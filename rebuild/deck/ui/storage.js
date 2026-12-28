@@ -39,14 +39,17 @@ function loadLocal() {
   }
   let dr = lsGet(PROF.draftKey);
   if (!dr && moved) dr = lsGet(PROF.legacyDraft);
-  if (dr && Array.isArray(dr.cards)) S.draft = dr;
+  // the open one among the unsaved decks: the profile holds it too, and its copy there may be newer (a sync since)
+  const settled = {};
+  S.draft = settleDrafts(S.profile, dr, settled);
   // the save number is written last: an older one means the unsaved deck (or the number) did not fit, so the device copy's is used
   PROF.short = !!(p && p.saveRev) && ((lsGet(PROF.revKey) || {}).rev || 0) < p.saveRev;
   // where this visit starts: the first change of a visit has an Undo step and a History version too
   undoMark();
   versionMark();
   stampDecks(false);
-  if (moved && !S.profile.example) {
+  baseMark();
+  if ((moved || settled.changed) && !S.profile.example) {
     PROF.dirty = true;
     persist();
   }
@@ -63,7 +66,7 @@ async function loadDurable() {
     let back = false;
     if (rec && rec.profile && Array.isArray(rec.profile.decks) && !rec.profile.example) {
       if (PROF.short && !S.draft && rec.draft && Array.isArray(rec.draft.cards)) {
-        S.draft = rec.draft;
+        S.draft = settleDrafts(S.profile, rec.draft, {});
         back = true;
       }
       // a deck whose later edits are only in the device copy (an older online copy was put over it before 26 Dec's fix)
@@ -127,7 +130,7 @@ function profDb(mode, fn) {
   });
 }
 function durableSave() {
-  const rec = {rev: PROF.rev, at: Date.now(), profile: S.profile, draft: S.draft || null};
+  const rec = {rev: PROF.rev, at: Date.now(), profile: storedProfile(), draft: S.draft || null};
   // never over a newer copy (a sync that finished meanwhile)
   const put = JSON.parse(JSON.stringify(rec));
   return profDb('readwrite', st => {
@@ -156,51 +159,171 @@ function keepOther(d, lost) {
   (d.versions = d.versions || []).push({at: Date.now(), cards: lost.cards.map(e => ({n: e.n, q: e.q})), label: 'The copy from your other device or window'});
   if (d.versions.length > 25) d.versions.shift();
 }
+// The unsaved deck being worked on is part of the save (owner, 28 Dec: a build "Not saved yet" on the iPad was nowhere on the
+// iPhone). In memory the open one is S.draft and profile.drafts holds the parked ones; in every saved copy, and so online and
+// in backups, profile.drafts holds them all, the open one first. cc.deckDraft only says which one this device has open.
+// profile.draftsGone: ids of the ones discarded, so a device that still has one open knows it was discarded and not just
+// missing from a copy an older release wrote.
+const openDraftOk = () => !!(S.draft && Array.isArray(S.draft.cards));
+function storedProfile() {
+  const parked = (S.profile.drafts || []).filter(x => x && !(S.draft && x.id === S.draft.id)),
+    drafts = openDraftOk() ? [S.draft].concat(parked) : parked,
+    has = new Set(drafts.map(x => x.id)),
+    p = Object.assign({}, S.profile, {drafts});
+  if (p.draftsGone) p.draftsGone = p.draftsGone.filter(id => !has.has(id));
+  return p;
+}
+function draftGone(id) {
+  S.profile.draftsGone = (S.profile.draftsGone || []).filter(x => x !== id).concat(id).slice(-60);
+}
+// A saved copy (p, all unsaved decks in p.drafts) as this window holds it: `dr`, the deck open here, is taken out of p.drafts
+// and returned (null when it was saved or discarded elsewhere). A deck both saved and still unsaved is the saved one, with the
+// newer of the two edits. `out.changed` says p no longer matches the copy it came from.
+function settleDrafts(p, dr, out) {
+  const ids = new Set(),
+    newer = (a, b) => (a.updatedAt || 0) > (b.updatedAt || 0);
+  p.drafts = (Array.isArray(p.drafts) ? p.drafts : []).filter(x => x && Array.isArray(x.cards) && !ids.has(x.id) && ids.add(x.id));
+  // two copies of one deck into the object `into`: the newer edit is the deck, the other one's cards go to its History
+  const join = (into, won, lost) => {
+    const w = Object.assign({}, won),
+      l = Object.assign({}, lost);
+    become(into, w);
+    keepOther(into, l);
+    return into;
+  };
+  if (dr && Array.isArray(dr.cards)) {
+    const t = p.drafts.find(x => x.id === dr.id);
+    if (t) {
+      p.drafts = p.drafts.filter(x => x !== t);
+      if (newer(dr, t)) {
+        out.changed = true;
+        join(dr, dr, t);
+      } else if (t !== dr) join(dr, t, dr);
+    }
+    const i = p.decks.findIndex(x => x && x.id === dr.id);
+    if (i >= 0) {
+      const d = p.decks[i];
+      if (newer(dr, d)) out.changed = true;
+      p.decks[i] = newer(dr, d) ? join(dr, dr, d) : join(dr, d, dr); // the same object: a build still working on it goes on
+      if (t) out.changed = true;
+      dr = null;
+    } else if (!t) {
+      if ((p.draftsGone || []).includes(dr.id)) dr = null;
+      else out.changed = true; // from a release that did not save it with the rest
+    }
+  } else dr = null;
+  p.drafts = p.drafts.filter(x => {
+    const d = p.decks.find(y => y && y.id === x.id);
+    if (!d) return true;
+    out.changed = true;
+    if (newer(x, d)) join(d, x, d);
+    else keepOther(d, x);
+    return false;
+  });
+  return dr;
+}
+// The decks already open here stay the same objects (see become), whether saved or parked.
+function keepObjects(p) {
+  const live = new Map(S.profile.decks.concat(S.profile.drafts || []).filter(Boolean).map(d => [d.id, d]));
+  const same = t => {
+    const d = t && live.get(t.id);
+    if (!d) return t;
+    live.delete(t.id);
+    return become(d, t);
+  };
+  p.decks = p.decks.map(same);
+  if (Array.isArray(p.drafts)) p.drafts = p.drafts.map(same);
+}
+// The open deck is not here any more (deleted, or its build discarded, elsewhere).
+function deckStillOpen() {
+  if (S.deckId && !S.profile.decks.some(x => x.id === S.deckId) && !(S.draft && S.draft.id === S.deckId)) {
+    S.deckId = (S.profile.decks[0] || {}).id || null;
+    S.open = false;
+  }
+}
+// The save this window last wrote or took: what tells apart its own edits from another device's when both are joined.
+let BASE = null;
+const baseMark = () => (BASE = JSON.stringify(storedProfile()));
+// The three-way join the online save uses (src/app/sync-merge.js), so both sides of the app join copies the same way.
+let joinSaves = null;
+import(new URL('../src/app/sync-merge.js', location.href).href).then(
+  m => (joinSaves = m.mergeSaves),
+  () => {}
+);
+// `draft`: the unsaved deck kept beside that copy (cc.deckDraft), which a release before 28 Dec left out of the copy itself.
 function adoptProfile(p, draft) {
   migrateProfile(p);
-  const live = new Map(S.profile.decks.map(d => [d.id, d]));
-  p.decks = p.decks.map(t => (t && live.has(t.id) ? become(live.get(t.id), t) : t));
-  if (draft && S.draft && draft.id === S.draft.id && Array.isArray(draft.cards)) draft = become(S.draft, draft);
+  keepObjects(p);
+  if (draft && Array.isArray(draft.cards)) {
+    const known = [S.draft].concat(p.drafts || [], p.decks).some(x => x && x.id === draft.id);
+    if (!known && !(p.draftsGone || []).includes(draft.id)) (p.drafts = p.drafts || []).push(draft);
+  }
+  const open = S.draft || (draft && (p.drafts || []).find(x => x && x.id === draft.id)) || null,
+    out = {};
+  S.draft = settleDrafts(p, open, out);
   S.profile = p;
   S.libV = (S.libV || 0) + 1;
   PROF.rev = p.saveRev || 0;
   PROF.at = Date.now();
   PROF.dirty = false;
-  if (draft !== undefined) S.draft = draft && Array.isArray(draft.cards) ? draft : null;
+  baseMark();
   versionCarry();
   UNDO.base = null;
   undoMark();
   versionMark();
   stampDecks(false);
   recsFor.k = null;
-  if (S.deckId && !S.profile.decks.some(x => x.id === S.deckId) && !(S.draft && S.draft.id === S.deckId)) {
-    S.deckId = (S.profile.decks[0] || {}).id || null;
-    if (!S.deckId) S.open = false;
+  deckStillOpen();
+  if (out.changed) {
+    PROF.dirty = true;
+    clearTimeout(saveT);
+    saveT = setTimeout(persist, 250);
   }
   render();
 }
-// Another window saved first: its decks, with this window's newer ones (and the ones it just made) on top.
+// Another window or device saved first: its copy, with what was changed here since the last save on top. Everything in the
+// save is joined, not just the decks (28 Dec: the other device's Collection, buy lists and unsaved decks were left out).
 function mergeProfile(theirs) {
-  const mine = new Map(S.profile.decks.map(d => [d.id, d])),
-    seen = new Set(),
-    out = [];
-  (theirs.decks || []).forEach(t => {
-    if (!t || PROF.gone.has(t.id)) return;
-    const m = mine.get(t.id);
-    seen.add(t.id);
-    if (!m) out.push(t);
-    else if ((m.updatedAt || 0) >= (t.updatedAt || 0)) {
-      if ((t.updatedAt || 0) > PROF.at) keepOther(m, t); // changed on both sides
-      out.push(m);
-    } else out.push(become(m, t)); // this window's cards stay in its History (versionCarry)
-  });
-  S.profile.decks.forEach((d, i) => {
-    if (!seen.has(d.id)) out.splice(Math.min(i, out.length), 0, d);
-  });
-  S.profile.decks = out;
+  const list = (theirs.decks || []).filter(t => t && !PROF.gone.has(t.id));
+  if (joinSaves && BASE) {
+    const mine = JSON.parse(JSON.stringify(storedProfile())),
+      p = joinSaves(JSON.parse(BASE), mine, Object.assign({}, theirs, {decks: list}), {remoteNewer: false}).merged;
+    migrateProfile(p);
+    keepObjects(p);
+    const dr = S.draft && (p.drafts || []).find(x => x && x.id === S.draft.id);
+    if (dr) become(S.draft, dr);
+    S.draft = settleDrafts(p, S.draft, {});
+    S.profile = p;
+    S.libV = (S.libV || 0) + 1;
+    recsFor.k = null;
+  } else {
+    // the join is not loaded yet (the first moments after opening): deck by deck
+    const mine = new Map(S.profile.decks.map(d => [d.id, d])),
+      seen = new Set(),
+      out = [];
+    list.forEach(t => {
+      const m = mine.get(t.id);
+      seen.add(t.id);
+      if (!m) out.push(t);
+      else if ((m.updatedAt || 0) >= (t.updatedAt || 0)) {
+        if ((t.updatedAt || 0) > PROF.at) keepOther(m, t); // changed on both sides
+        out.push(m);
+      } else out.push(become(m, t)); // this window's cards stay in its History (versionCarry)
+    });
+    S.profile.decks.forEach((d, i) => {
+      if (!seen.has(d.id)) out.splice(Math.min(i, out.length), 0, d);
+    });
+    S.profile.decks = out;
+    const have = new Set((S.profile.drafts || []).concat(S.draft || []).map(x => x && x.id)),
+      gone = S.profile.draftsGone || [];
+    S.profile.drafts = (S.profile.drafts || []).concat((theirs.drafts || []).filter(x => x && !have.has(x.id) && !gone.includes(x.id)));
+    S.draft = settleDrafts(S.profile, S.draft, {});
+  }
   versionCarry();
   versionMark();
   stampDecks(false);
+  UNDO.base = undoSnap(); // the next Undo step takes back the next edit, not what came in here
+  deckStillOpen();
 }
 // A newer save than this window's (made while it was in the background or kept in the browser's memory): take it before
 // anything is edited here, so an old copy of a deck is never what the next edit saves.
@@ -394,12 +517,15 @@ async function persist() {
   PROF.at = Date.now();
   S.profile.saveRev = PROF.rev;
   PROF.dirty = false;
+  const text = JSON.stringify(storedProfile());
   const ok =
-    lsPut(PROF.key, JSON.stringify(S.profile)) &&
+    lsPut(PROF.key, text) &&
     lsPut(PROF.draftKey, JSON.stringify(S.draft || null)) &&
     lsPut(PROF.revKey, JSON.stringify({rev: PROF.rev}));
+  if (ok) BASE = text;
   const kept = await durableSave();
   const failed = !ok && !kept;
+  if (!ok && kept) BASE = text;
   if (failed) {
     PROF.dirty = true; // still waiting: tried again
     clearTimeout(saveT);
@@ -418,14 +544,20 @@ async function persist() {
 // What the deck's bar says about saving, true at that moment: on this device, and online (what the last sync did, src/app/online-profile.js).
 function saveNote() {
   if (PROF.fail) return '<span class="chip warn">Not saved: this device is out of room. Trying again…</span>';
-  const st = lsGet('cc.sync.status') || {};
+  const st = lsGet('cc.sync.status') || {},
+    build = !!S.draft && S.draft.id === S.deckId; // an unsaved deck: kept like the others, but not one of My Decks yet
   if (st.state === 'error') return '<span class="chip warn">Saved on this device, but the online save failed. It tries again when you reopen the app.</span>';
   if (st.state === 'offline') return 'Saved on this device · online save waits for a connection';
-  return 'Saved · changes save as you go';
+  return build ? 'Kept' + (linkedOnline() ? ' and synced' : '') + ' as you go, but not in My Decks until you save it' : 'Saved · changes save as you go';
+}
+// Its place in the bar. Phones and small iPads hide the bar's notes for room, but a save that failed is always shown.
+function saveNoteBox() {
+  const h = saveNote();
+  return '<span id="save-note"' + (/chip warn/.test(h) ? '' : ' class="note"') + ' style="flex:1">' + h + '</span>';
 }
 function saveNoteShow() {
   const el = $('#save-note');
-  if (el) el.innerHTML = saveNote();
+  if (el) el.outerHTML = saveNoteBox();
 }
 addEventListener('cc-sync', saveNoteShow);
 function idb(mode, fn) {
@@ -1759,7 +1891,7 @@ async function autoUpdate(sig, reason) {
 // ---------- backup file ----------
 let backupHandle = null;
 const backupJson = () =>
-  JSON.stringify({app: 'deck-companion', version: 1, savedAt: new Date().toISOString(), profile: S.profile}, null, 1);
+  JSON.stringify({app: 'deck-companion', version: 1, savedAt: new Date().toISOString(), profile: storedProfile()}, null, 1);
 function markBackup() {
   try {
     localStorage.setItem('dc.lastBackup', String(Date.now()));
