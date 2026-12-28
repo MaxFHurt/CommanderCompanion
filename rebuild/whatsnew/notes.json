@@ -4,7 +4,7 @@
     {"id": "1.0.0-rebuild.163", "version": "1.0.34", "date": "2026-12-28", "items": [
       {"text": "A deck you haven't saved yet now follows you to your other devices. Find it under My Decks as an unsaved deck.", "open": "my-decks"},
       "Changes arriving from another device while you edit no longer drop Collection cards, buy lists or unsaved decks.",
-      "If a save fails, a phone now says so at the top of the deck too."
+      "You can export a deck before saving it: open it, then More… and Export list."
     ]},
     {"id": "1.0.0-rebuild.162", "version": "1.0.33", "date": "2026-12-28", "items": [
       {"text": "Deck Health no longer contradicts itself. Lands judges how many lands you run, and Colors judges only whether you get your colors.", "open": "my-decks"},

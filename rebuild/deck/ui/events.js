@@ -503,7 +503,7 @@ function handleAct(act, v, n, pArg, cutArg) {
     d = cur();
   let changed = true;
   if (manaCheck(d, act, v, n)) return;
-  if ((act === 'dup-deck' || act === 'del-deck') && $('#deck-more')) $('#modal').hidden = true; // leaving the More menu (V4 Phase 11)
+  if ((act === 'dup-deck' || act === 'del-deck' || act === 'draft-discard') && $('#deck-more')) $('#modal').hidden = true; // leaving the More menu (V4 Phase 11)
   if (act === 'gen-key' || act === 'gen-keyswap' || act === 'gen-keyundo' || act === 'gen-fitswap') return sumAct(act, n); // the box above Generate (ui/plansum.js)
   if (UP.arch && String(act).startsWith('arch-')) return archAct(act, v, n); // V4 Deck Architect (ui/architect.js)
   if (/^prt-/.test(act) && typeof prtAct === 'function' && prtAct(act, v)) return; // V4 Phase 08 printings (ui/printing.js)

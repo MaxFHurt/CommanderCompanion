@@ -9,6 +9,7 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 - Aaron, 28 Dec: "Save synching is still not working right either". Their Deadpool deck read "Not saved yet" on the iPad for over 90 minutes.
 - Cause 1: the open unsaved build was kept only in cc.deckDraft on its own device and never went online; the app did not say so. Now every saved copy lists all unsaved builds in profile.drafts (storedProfile), each device keeps its own open one (settleDrafts), and saving or discarding one counts on every device (profile.draftsGone). A build made on an older release goes up when the page opens.
 - Cause 2: an edit made while a sync came in joined only the decks (mergeProfile), so the other device's Collection, buy lists and unsaved builds were dropped. It now joins the whole save the way the online save does (src/app/sync-merge.js).
+- Aaron, 28 Dec, of an unsaved deck: "i cant export until i save". Its bar now has More… (Rename, Export list, Discard) in place of Discard.
 - Also: opening a shared deck parks the open build instead of dropping it; the bar says Not in My Decks yet; a failed save is shown on phones (notes in the bar are hidden there).
 - Tests: TESTS_HERE
 
