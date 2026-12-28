@@ -30,7 +30,7 @@ function healthGap(d) {
     return n + (c && !tags(c).land && isFinisher(c) ? 1 : 0);
   }, 0);
   if (fin < 4 && !combosOf(d, A.ctx.ident).full.some(x => x.win)) put('wins', 4 - fin);
-  const pc = planJob(d);
+  const pc = UP.planFill ? planJob(d) : null;
   if (pc) put('plan', pc.want - pc.have); // cards that do the main plan's own job
   const prof = A.ctx.cmd && profileOf(A.ctx.cmd);
   if (prof)

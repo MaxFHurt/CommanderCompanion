@@ -1012,7 +1012,7 @@ function deckHealth(d, A, e) {
 // slower), o.max (swaps, default 14), o.cutOnly (Set of normalised names: only these may go, e.g. a refill's new cards). Returns the swaps made [{cut, add, k}], with .left: the checks that still fail.
 const HF_KIND = {Lands: 'landsUp', Ramp: 'ramp', Draw: 'draw', Removal: 'removal', Wipes: 'wipe', Curve: 'curve', Mana: 'mana', 'Win routes': 'wins', 'Main plan': 'plan'};
 function healthFails(d, e) {
-  return deckHealth(d, analyze(d), e).filter(x => (x.s === 'warn' || x.s === 'bad') && HF_KIND[x.k]);
+  return deckHealth(d, analyze(d), e).filter(x => (x.s === 'warn' || x.s === 'bad') && HF_KIND[x.k] && (x.k !== 'Main plan' || UP.planFill));
 }
 // What a land gives this deck: the colours it really makes (a basic fetcher: the colours of the basics in the deck), weighted by how
 // many of the deck's coloured pips need them, plus speed.
