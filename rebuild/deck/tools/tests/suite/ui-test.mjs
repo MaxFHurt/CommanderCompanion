@@ -2282,17 +2282,20 @@ if (RUN('UI-B197-02')) { try { if (SHARD) await RESET();
 // Owner, 10 Nov: the health alerts' fixes go in the Health pop-up, not on the Upgrades page. Upgrades works them out in the
 // background (Build 197) but shows none; the pop-up opens with them already there, one section per alert.
 const b1972 = await page.evaluate(async () => { const out = {}; const sy = S.syncRecs; S.syncRecs = true;
-  await loadPreconLive('turtle-power', 'Turtle Power'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch(); await loadEdh(d.commander);
+  await loadPreconLive('turtle-power', 'Turtle Power'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id;
+  /* a real problem (28 Dec: a check a little under its target reads Good and has no fixes): six ramp cards become basics */
+  d.cards.filter(e => { const c = find(e.n); return c && !tags(c).land && e.n !== d.commander && tags(c).roles.has('ramp'); }).slice(0, 6).forEach(e => { cutCard(d, e.n, 1); addCard(d, 'Forest', 1); });
+  touch(); await loadEdh(d.commander);
   for (let i = 0; i < 100 && !apexFor(d); i++) await new Promise(r => setTimeout(r, 100));
   S.view = 'decks'; S.open = true; S.tab = 'up'; S.upView = 'list'; recsFor.k = null; render(); await recsReady(d); render();
   out.alerts = [...(HFIX.get(d.id) || [])].filter(k => FIX_OF[k] && !(d.ignoreH || []).includes(k));
   for (let i = 0; i < 400 && UPFIX.busy; i++) await new Promise(r => setTimeout(r, 50));
   render(); out.pageRows = document.querySelectorAll('.upfix, .upfix .fixsw').length; out.worked = UPFIX.G.length;
-  goHealth(out.alerts[0]); const B = () => [...document.querySelectorAll('#healthscroll .hsw')]; await new Promise(r => setTimeout(r, 400));
+  out.need = healthRead(d, analyze(d)).need.map(x => x.k).filter(k => out.alerts.includes(k)); goHealth(out.need[0]); const B = () => [...document.querySelectorAll('#healthscroll .hsw')]; await new Promise(r => setTimeout(r, 400));
   out.secs = B().length; out.filledAtOnce = B().filter(b => !b.querySelector('.think')).length;
   out.withSwap = B().filter(b => b.querySelector('[data-act="pfix-swap"]') || /No swap raises/.test(b.textContent)).length;
   $('#modal').hidden = true; S.profile.decks = S.profile.decks.filter(x => x !== d); S.syncRecs = sy; S.view = 'home'; render(); return out; });
-T('UI-B197-02', 'Health alerts\u2019 fixes are not on the Upgrades page; worked out there in the background, the Health tab opens with them already there', b1972.pageRows === 0 && (!b1972.alerts.length || (b1972.worked > 0 && b1972.secs > 0 && b1972.filledAtOnce === b1972.secs && b1972.withSwap === b1972.secs)), JSON.stringify(b1972));
+T('UI-B197-02', 'Health alerts\u2019 fixes are not on the Upgrades page; worked out there in the background, the Health tab opens with them already there', b1972.pageRows === 0 && b1972.need.length > 0 && b1972.worked > 0 && b1972.secs > 0 && b1972.filledAtOnce === b1972.secs && b1972.withSwap === b1972.secs, JSON.stringify(b1972));
 } catch (e) { QUIET = false; T('UI-B197-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-CW-01')) { try { if (SHARD) await RESET();
 // Card window (roadmap known limit, 8 Nov): a spell going into a full Commander deck opens at once with a "Thinking" line; the
