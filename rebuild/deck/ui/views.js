@@ -793,7 +793,7 @@ function aimPanel(d, ctx) {
   }
   h += bsec(
     'mech',
-    'Mechanics, in priority order',
+    'Game plan, most important first',
     d.aims.length
       ? d.aims
           .map(
@@ -835,6 +835,8 @@ function aimPanel(d, ctx) {
         '' // no per-mechanic slider (owner approved 20 Dec, Basic mode proposal); d.lean.aim is still read by the engine
     )
     .join('');
+  // always here: also at five, and on a deck whose build settings are locked (every deck generated from picked strategies is)
+  h += '<button class="btn' + (d.aims.length ? '' : ' pri') + '" data-act="gp-open">' + (d.aims.length ? 'Change game plan' : 'Choose a game plan') + '</button>';
   {
     const own =
       ctx.cmd && EDH.key === ctx.cmd.n ? (EDH.tags || []).filter(t => !d.aims.includes('edh:' + t.slug)).slice(0, 12) : [];
@@ -1488,6 +1490,7 @@ function deckInfoHtml(d, A) {
     '" maxlength="60" enterkeyhint="done" autocomplete="off" style="flex:1 1 200px;min-width:0;width:auto"><span class="lab dstat">' +
     deckStat(d, A) +
     '</span></div>' +
+    gamePlanLine(d) + // a phone's way to the game plan (ui/gameplan.js)
     // what can be read about the deck, folded, side by side where there is room; the cards come first (owner, 27 Dec)
     '<div class="dfolds"><details class="grp dmeta" id="dinfo"' + (S.dinfoOpen ? ' open' : '') + '><summary><span class="lab" style="margin:0">Player, folder and tags</span></summary>' +
     playerSel('deck-player', playerOf(d)) +

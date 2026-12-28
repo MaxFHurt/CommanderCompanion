@@ -156,7 +156,8 @@ function archBudSeg(b, unl) {
 // Every strategy, by category (owner, 26 Dec; engine/strats.js): a category's line names what is in it, open it reads like a menu,
 // each strategy with what the deck then does. `on(x)` gives the key a strategy is picked under, or ''. Used by the Strategy list
 // and by Or start from a theme (ui/deck.js).
-function stratMenuHtml(id, act, cat, on, role) {
+// `count(x)`: how many of the open deck's cards do it, shown beside its name.
+function stratMenuHtml(id, act, cat, on, role, count) {
   return cat
     .map(g => {
       const rows = g.items.map(x => Object.assign({sel: on(x)}, x)),
@@ -166,10 +167,12 @@ function stratMenuHtml(id, act, cat, on, role) {
         '<small class="note">' + esc(g.items.map(x => x.label.replace(/ \(.*/, '')).join(', ')) + '</small></summary><div class="stratlist">' +
         rows
           .map(x => {
-            const does = sumRead(x.k, '').does;
+            const does = sumRead(x.k, '').does,
+              n = count ? count(x) : 0,
+              also = [x.k].concat(stratTags(x.k), STRAT_ALSO[x.k] || []).join(' ').replace(/-/g, ' ');
             return (
-              '<button class="stratopt' + (x.sel ? ' on' : '') + '" data-act="' + act + '" data-v="' + esc(x.sel || x.aim) + '" aria-pressed="' + !!x.sel + '"><b>' +
-              esc((x.sel && role ? role(x.sel) : '') + x.label) + (x.sel ? ' ✓' : '') + '</b><small>' + esc(does.charAt(0).toUpperCase() + does.slice(1)) + '.</small></button>'
+              '<button class="stratopt' + (x.sel ? ' on' : '') + '" data-act="' + act + '" data-v="' + esc(x.sel || x.aim) + '" data-s="' + esc(also) + '" aria-pressed="' + !!x.sel + '"><b>' +
+              esc((x.sel && role ? role(x.sel) : '') + x.label) + (x.sel ? ' ✓' : '') + '</b><small>' + esc(does.charAt(0).toUpperCase() + does.slice(1)) + '.</small>' + (n ? '<small class="stratn">' + n + (n === 1 ? ' card' : ' cards') + ' in this deck</small>' : '') + '</button>'
             );
           })
           .join('') +
@@ -179,7 +182,7 @@ function stratMenuHtml(id, act, cat, on, role) {
     .join('');
 }
 // A strategy is picked under the key it was tapped as: this commander's play data for it, or its text
-const stratOn = (mech, x) => mech.find(a => a === x.aim || a === x.k || (isEdhAim(a) && stratTags(x.k).includes(a.slice(4)))) || '';
+const stratOn = (mech, x) => mech.find(a => a === x.aim || a === x.k || (isPick(x.k) && PICKS[x.k].base === a) || (isEdhAim(a) && stratTags(x.k).includes(a.slice(4)))) || '';
 // Picked strategies hardly any card in the commander's colours does: said, not hidden (STRAT_FEW)
 const STRAT_FEW = 20,
   STRATN = new Map();
@@ -235,7 +238,7 @@ function archStratRow(c, g, M, one) {
     (!g.mech.length ? '<p class="note" style="margin:0">The engine picks the strongest plan' + archLeadNote(c) + '.</p>' : '') +
     few.map(a => '<p class="note" style="margin:0">⚠ Only ' + stratCount(a, c, g.partner) + ' cards in these colors do ' + esc(aimLabel(a, tribe)) + ', so the deck fills up with other good cards.</p>').join('') +
     shut.join('') +
-    '<div class="stratall" id="strat-all"><span class="lab">All strategies</span>' + stratMenuHtml('strat', act, cat, x => stratOn(g.mech, x), role) + '</div>'
+    '<div class="stratall" id="strat-all"><span class="lab">All strategies</span>' + stratFindHtml('strat') + stratMenuHtml('strat', act, cat, x => stratOn(g.mech, x), role) + '</div>'
   );
 }
 function archHtml(c, st) {

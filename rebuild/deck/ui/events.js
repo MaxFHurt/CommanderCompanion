@@ -920,6 +920,12 @@ function handleAct(act, v, n, pArg, cutArg) {
       (S.bsec || (S.bsec = {})).mech = true; // Change mechanics opens on the mechanics
       if (isNarrow()) S.tab = 'build';
       break;
+    case 'gp-open':
+    case 'gp-tog':
+    case 'gp-up':
+    case 'gp-go':
+      gamePlanAct(act, v);
+      return;
     case 'mech-info':
       openMech(v);
       return;
@@ -970,8 +976,10 @@ function handleAct(act, v, n, pArg, cutArg) {
       S.uaOpen = false;
       $('#modal').hidden = true;
       if (d && d.uaMode === 'custom') {
-        S.tab = isNarrow() ? 'build' : S.tab;
-        toast('Rank your mechanics in the Build panel; Upgrades follows them.');
+        S.tab = 'up';
+        render();
+        openGamePlan(true);
+        return;
       } else S.tab = 'up';
       changed = false;
       break;
@@ -2792,6 +2800,7 @@ document.addEventListener('input', ev => {
   } else if (t.id === 'seed-q') dropdown(t, $('#seed-res'), {fmt: 'commander'}, 'seed-add');
   else if (t.id === 'sig-q') dropdown(t, $('#sig-res'), {fmt: (cur() || {}).format || 'commander'}, 'lean-sig-add');
   else if (t.id === 'gen-q') dropdown(t, $('#gen-res'), {fmt: 'commander', legend: true}, 'gen-pick');
+  else if (t.classList && t.classList.contains('stratq')) stratFind(t);
   else if (t.id === 'cmd-q') dropdown(t, $('#cmd-res'), {fmt: 'commander', legend: true}, 'set-cmd');
   else if (t.id === 'su-q') dropdown(t, $('#su-res'), {fmt: 'commander', legend: true}, 'set-cmd');
 });
@@ -2857,6 +2866,9 @@ document.addEventListener('change', ev => {
     touch();
     render();
     ensureEdh();
+  } else if (t.id === 'gp-tribe' && S.gp) {
+    S.gp.tribe = t.value;
+    openGamePlan();
   } else if (t.id === 'tribe' && d) {
     d.tribe = t.value;
     touch();

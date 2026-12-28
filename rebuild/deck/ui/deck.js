@@ -1372,7 +1372,7 @@ async function openUpgradeAsk() {
     (edh.length
       ? opt('edh', 'What players build ' + esc(c.n.split(',')[0]) + ' around', edh.map(t => esc(tagLabel(t))).join(' › '))
       : '') +
-    opt('custom', 'Choose my own mechanics', 'Rank mechanics, creature types and keywords yourself in the Build panel') +
+    opt('custom', 'Choose the game plan myself', 'Pick up to five plans, starting from what your cards already do') +
     '</div></div>' +
     '<div class="grp"><span class="lab">Tier to aim for</span><div class="row">' +
     TIER_KEYS.map(tierB).join('') +
@@ -1380,7 +1380,7 @@ async function openUpgradeAsk() {
     '<div class="grp"><span class="lab">Card sets · optional</span>' +
     setFilterHtml(d.sets || [], d.setsMust, 'dset') +
     '<p class="note" style="margin:0">Cards from your commander’s own set and on-theme cards are always preferred when they are about as strong.</p></div>' +
-    '<div class="row"><button class="btn pri" data-act="ua-done">Show my upgrades</button></div></div>');
+    '<div class="row"><button class="btn pri" data-act="ua-done">' + (mode === 'custom' ? 'Choose the game plan' : 'Show my upgrades') + '</button></div></div>');
   $('#modal').hidden = false;
 }
 // ---------- printings: every card in the printing its source says (owner, 7 Nov 2026) ----------
@@ -1738,7 +1738,7 @@ function themeBuildBox() {
   let h =
     '<div class="grp" id="themebuild"><span class="lab">Or start from a theme</span><p class="note" style="margin:0">Pick what the deck should do. The Deck Builder suggests the commanders that build around it best, then designs the deck with that theme first.</p><div class="row" role="group" aria-label="Theme"><button class="btn sm' + (k === 'tribal' ? ' pri' : '') + '" data-act="gen-tpick" data-v="tribal" aria-pressed="' + (k === 'tribal') + '">' + esc(THEMES.tribal.label) + '</button>' +
     (k && k !== 'tribal' ? '<button class="btn sm pri" data-act="gen-tpick" data-v="' + esc(k) + '" aria-pressed="true">' + esc(aimLabel(k)) + '</button>' : '') +
-    '</div>' + stratMenuHtml('theme', 'gen-tpick', stratCatalog(null), x => (x.k === k ? k : ''));
+    '</div><div class="stratall">' + stratFindHtml('theme') + stratMenuHtml('theme', 'gen-tpick', stratCatalog(null), x => (x.k === k ? k : '')) + '</div>';
   if (!k) return h + '</div>';
   if (k === 'tribal')
     h +=

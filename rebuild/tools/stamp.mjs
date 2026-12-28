@@ -15,7 +15,7 @@ const SKIP_FILE = /\.(md|txt|py|mjs\.map)$|^\.|^--/;
 const LAZY = /^assets\/skin\/(?!shared\/|amethyst\/)|^deck\/data\/combo-steps\//;
 // Never run by the installed app (1.0.2): the Deck Builder's readable sources and the data files bundled into app.min.js /
 // engine.min.js (?dev=1 loads them, online only), the V4 planning folder.
-const NOT_RUN = /^(deck\/(engine|ui)\/|deck\/(data|lists|plan-facts)\.js$|deck\/files\.json$|V4\/)/;
+const NOT_RUN = /^(deck\/(engine|ui)\/|deck\/(data|lists|plan-facts|strat-cards)\.js$|deck\/files\.json$|V4\/)/;
 const files = [];
 (function walk(dir) {
   for (const name of readdirSync(dir)) {

@@ -3,7 +3,8 @@
  "data": [
   "data.js",
   "lists.js",
-  "plan-facts.js"
+  "plan-facts.js",
+  "strat-cards.js"
  ],
  "engine": [
   "engine/core.js",
@@ -53,6 +54,7 @@
   "ui/cardsearch.js",
   "ui/history.js",
   "ui/health.js",
+  "ui/gameplan.js",
   "ui/events.js",
   "ui/boot.js"
  ]

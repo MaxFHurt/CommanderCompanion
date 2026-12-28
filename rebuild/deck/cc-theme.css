@@ -340,3 +340,10 @@ button.card:hover { box-shadow: 0 0 0 2px var(--glow), 0 0 22px var(--pal-glow);
 .stratopt b, .stratopt small { display: block; }
 .stratopt small { opacity: .75; margin-top: 2px; }
 .stratopt.on { outline: 2px solid var(--pal-primary, #8a5cf6); outline-offset: -2px; }
+/* Game plan of a deck (28 Dec; ui/gameplan.js) */
+.stratopt[hidden], .stratgrp[hidden] { display: none; }
+.stratopt .stratn { color: var(--glow); opacity: 1; }
+.stratq { width: 100%; box-sizing: border-box; min-height: 44px; }
+.gppick .aim .t { flex: 1 1 auto; min-width: 0; }
+.gpline { align-items: center; flex-wrap: nowrap; }
+.gpline .gptxt { flex: 1 1 auto; min-width: 0; }

@@ -14,7 +14,7 @@ const PICKS = {
   lifegained: {label: 'Lifegain', tag: ['lifegain'], re: /\byou (?:would )?gain(?:ed)?\b[^.]*\blife\b|\bgains? (?:\d+|x|that much|twice that much) life\b(?! .*opponent)|\blifelink\b|\bor more life\b|\byour life total\b/i, not: /^[^\n]*(?:target opponent|each opponent|its controller|that player) gains? \w+ life[^\n]*$/i},
   lifedrain: {label: 'Life drain', tag: ['lifedrain'], re: /\b(?:opponents?|players?) (?:who [^.]{1,40} )?(?:each )?loses? [^.]*\blife\b|whenever an opponent loses life|\bextort\b/i},
   selfdamage: {label: 'Pay life for power', tag: ['self-damage'], re: /\bpay (?:\d+|x|half your|any amount of) life\b|\byou lose (?:\d+|x|that much|half your) life\b|whenever you (?:lose|pay) life|deals? \d+ damage to you\b/i},
-  reanimator: {label: 'Reanimator', tag: ['reanimator'], fit: c => (AIM_TEXT.reanimator(c) ? 1 : /Creature/.test(frontType(c)) && c.cmc >= 7 ? 0.7 : 0)},
+  reanimator: {label: 'Reanimator', tag: ['reanimator'], re: /creature cards?\b[^.\n]*\bfrom [^.\n]*graveyards?[^.\n]*(?:on)?to the battlefield|onto the battlefield[^.\n]*creature cards? (?:from|in) [^.\n]*graveyards?|creature cards?\b[^.\n]*graveyard[^\n]*(?:return|put) (?:the chosen card|it|them|that card|those cards|this card) (?:on)?to the battlefield|dies, return (?:it|that card|this card|them) to the battlefield|creature (?:spells|cards) (?:from|in) your graveyard|\b(?:unearth|encore|embalm|eternalize|persist|undying)\b(?! \w+ —)/i, fit: c => (AIM_TEXT.reanimator(c) ? 1 : /Creature/.test(frontType(c)) && c.cmc >= 7 ? 0.7 : 0)},
   selfmill: {label: 'Fill your graveyard', tag: ['self-mill', 'dredge'], re: /\byou mill\b|(?:^|[.,:—\n] ?|then |may )mills? (?:a|two|three|four|five|six|x|\d+) cards?|put (?:the rest|the top [^.]*|them|those cards) into your graveyard|\bsurveil \d|\bdredge\b/im},
   discard: {label: 'Hand disruption (discard)', tag: ['discard'], re: /\b(?:opponents?|players?) (?:\w+ ){0,3}discards?\b|(?:opponent|player)(?:['’]s)? (?:reveals? (?:their|his or her) hand|hand and choose)|look at target (?:opponent|player)['’]s hand/i},
   selfdiscard: {label: 'Discard your own cards', tag: ['self-discard', 'madness', 'looting'], re: /whenever you discard|\bmadness\b|\bdiscard (?:a|two|three|x|\d+|your|any number of|one or more) (?:[a-z]+ )?(?:cards?|hand)\b/i},
@@ -51,21 +51,122 @@ const PICKS = {
   ninjutsu: {label: 'Ninjutsu', tag: ['ninjutsu', 'ninjas'], re: /\bninjutsu\b|\bNinjas?\b/, type: /\bNinja\b/, kw: /can't be blocked/i},
   mutate: {label: 'Mutate', tag: ['mutate'], re: /\bmutates?\b/i},
   morph: {label: 'Face-down creatures', tag: ['morph'], re: /\bface-down (?:creatures?|permanents?|spells?|cards? you control)\b|\bturned? [^.]*face up\b|\b(?:mega)?morph\b|\bdisguise\b|\bmanifest\b|\bcloak\b/i},
-  pingers: {label: 'Small repeated damage', tag: ['pingers'], re: /\{T\}[^:\n]*: [^.]*deals? (?:1|2|x) damage|whenever [^.]*, [^.]*deals? (?:1|2|that much) damage/i},
+  pingers: {label: 'Chip away at life (small repeated damage)', tag: ['pingers'], re: /\{T\}[^:\n]*: [^.]*deals? (?:1|2|x) damage|whenever [^.]*, [^.]*deals? (?:1|2|that much) damage/i},
   groupslug: {label: 'Hurt every player (group slug)', tag: ['group-slug'], re: /each (?:player|opponent) (?:loses?|sacrifices)|damage to (?:each|that) (?:player|opponent)|at the beginning of each player's [^.]*(?:damage|loses?)/i},
   grouphug: {label: 'Help every player (group hug)', tag: ['group-hug'], re: /each (?:other )?player (?:may )?(?:draws?|puts?|creates?|gains?|untaps?|searches)|(?:each player|players)[^.]*\badditional (?:card|land|mana)|(?:target|each) opponent (?:draws?|gains?|creates?)|whenever a player taps a land for mana/i},
-  chaos: {label: 'Random effects', tag: ['chaos'], re: /\bat random\b|\bflips? (?:a|two|x|\w+) coins?\b|\brolls? [^.]*\b(?:die|dice|d\d+)\b|chosen randomly|each player [^.]*(?:reveals|exiles) (?:the top|cards from the top)/i},
+  chaos: {label: 'Chaos (random effects, swaps, surprises)', tag: ['chaos'], re: /\bat random\b|\bflips? (?:a|two|x|\w+) coins?\b|\brolls? [^.]*\b(?:die|dice|d\d+)\b|chosen randomly|each player [^.]*(?:reveals|exiles) (?:the top|cards from the top)|\bexchanges?\b|(?:change|changes|choose new) (?:the )?targets?\b[^.]*(?:target spell|of target|that spell|with a single target)/i, kw: /(?:opponent|player) gains control of|players? each reveal|each player (?:may )?(?:discards?|shuffles?) (?:their|his or her) (?:hand|graveyard)|exiles? cards from the top of (?:their|his or her|your) library until|goad all|each creature attacks each/i},
   coins: {label: 'Coin flips', tag: ['coin-flip'], re: /\bflips? [^.]*\bcoins?\b|\bcoin flips?\b/i},
   monarch: {label: 'Monarch and initiative', tag: ['monarch'], re: /\bmonarch\b|\bthe initiative\b/i},
   dungeon: {label: 'Dungeons', tag: ['dungeon'], re: /\bdungeons?\b|\bthe initiative\b/i},
   donate: {label: 'Give opponents bad cards', tag: ['donate'], re: /(?:target|an|that|another) (?:opponent|player) gains control of|under (?:target|an|that) (?:opponent|player)['’]s control|target opponent creates|exchange control/i},
   snow: {label: 'Snow', tag: ['snow'], re: /\bsnow\b|\{S\}/i, type: /\bSnow\b/, land: true},
   colorless: {label: 'Colorless', tag: ['colorless'], re: /\bcolorless (?:spells?|creatures?|cards?|permanents?)\b|\bdevoid\b/i, fit: c => (!(c.ci || []).length && !tags(c).land && c.cmc >= 3 ? 0.7 : 0)},
-  devotion: {label: 'Devotion', tag: ['devotion'], re: /\bdevotion\b/i, fit: c => ((String(c.m || '').match(/\{([WUBRG])\}(?=.*\{\1\})/g) || []).length >= 2 ? 0.7 : 0)}
+  devotion: {label: 'Devotion', tag: ['devotion'], re: /\bdevotion\b/i, fit: c => ((String(c.m || '').match(/\{([WUBRG])\}(?=.*\{\1\})/g) || []).length >= 2 ? 0.7 : 0)},
+  // ----- every other plan Commander players build (owner, 28 Dec: "We need to cover all like ideas not just categories for Deadpool"):
+  // EDHREC's list of themes read against this one; what is left out has under about 200 decks, is a creature type, or is one card
+  manaramp: {label: 'Ramp (mana ahead of time)', tag: ['ramp', 'mana-dorks', 'mana-rocks'], fit: c => (tags(c).roles.has('ramp') ? 1 : 0)},
+  cheatplay: {label: 'Put big creatures into play for free', tag: ['sneak-attack', 'polymorph', 'primal-surge'], re: /put (?:a|an|any number of|up to \w+|that|it|all)[^.]*\b(?:creature|permanent|dragon|eldrazi)s?\b[^.]*(?:from (?:your hand|among them|it)|card)[^.]*onto the battlefield|reveals? cards from the top [^.]*creature card[^\n]*onto the battlefield/i},
+  pod: {label: 'Trade creatures up (Birthing Pod)', tag: ['birthing-pod'], re: /sacrifice (?:a|another) creature[^\n]*search your library for a creature card/i, kw: /when [^.]{1,60} dies, (?:you may )?(?:search|return|draw|create)/i},
+  castgrave: {label: 'Cast from your graveyard', tag: ['flashback', 'mayhem', 'retrace'], re: /\b(?:flashback|escape|retrace|jump-start|disturb|aftermath|mayhem|harmonize|unearth|embalm|eternalize|encore)\b|(?:cast|play) [^.]*from your graveyard|this card from your graveyard/i},
+  delirium: {label: 'Full graveyard (delirium, threshold, descend)', tag: ['delirium', 'descend'], re: /\b(?:delirium|threshold|descended?|undergrowth|spell mastery|fathomless descent)\b|(?:number of|for each|seven or more|four or more) (?:[a-z]+ ){0,5}cards? (?:types )?(?:among cards )?in your graveyard/i},
+  fling: {label: 'Throw your creatures (fling)', tag: ['fling'], re: /(?:sacrifice [^.]*creature|sacrificed creature)[^\n]*damage[^\n]*power|damage equal to the sacrificed creature's power|when [^.]{1,60} dies, it deals damage equal to its power/i},
+  blood: {label: 'Blood tokens', tag: ['blood'], re: /\bBlood tokens?\b/},
+  leaves: {label: 'Leaves the battlefield', tag: ['ltb-effects', 'evoke', 'warp'], re: /\bleaves? the battlefield\b(?! under)|\bevoke\b|\bwarp\b|\brevolt\b|\bvoid —/i},
+  commander: {label: 'Your commander is the plan', tag: ['commander-matters'], re: /\bcommanders?\b(?! tax| damage| identity|['’]s color)/i, not: /color identity/i},
+  keywords: {label: 'Share keywords (flying, trample and more)', tag: ['keywords'], re: /(?:flying|first strike|vigilance|trample|haste|lifelink|deathtouch|hexproof|indestructible)(?:, [a-z ]+){2,}/i},
+  multicolor: {label: 'Multicolored cards', tag: ['multicolor-matters'], re: /\bmulticolored\b|\bfor each color\b|all colors\b|each of its colors|\bconverge\b/i, fit: c => (new Set(String(c.m || '').match(/[WUBRG]/g) || []).size >= 3 ? 0.7 : 0)},
+  haste: {label: 'Haste', tag: ['haste'], re: /creatures? [^.]*(?:have|has|gains?) (?:[a-z +/0-9]+(?:,| and) )*haste/i, kw: /\bhaste\b/i},
+  prowess: {label: 'Creatures that grow from spells (prowess)', tag: ['prowess', 'heroic'], re: /\bprowess\b|\bheroic\b|\bvalor?iant\b|whenever you cast [^.]*(?:noncreature|instant or sorcery|spell that targets)[^.]*, [^.]*(?:gets? \+|\+1\/\+1 counter)/i},
+  saboteurs: {label: 'Combat damage rewards', tag: ['saboteurs', 'freerunning'], re: /whenever [^.]*deals? combat damage to (?:a|an|one or more|target|that|each)? ?(?:player|opponent)/i, kw: /can't be blocked|\bdouble strike\b/i},
+  alone: {label: 'Attack with one creature (exalted)', tag: ['exalted'], re: /\bexalted\b|\battacks? alone\b/i},
+  myriad: {label: 'Myriad (attack everyone at once)', tag: ['myriad'], re: /\bmyriad\b|for each opponent[^.]*token[^.]*attacking|whenever [^.]*attacks?[^.]*create [^.]*token[^.]*attacking/i},
+  lure: {label: 'Force blocks (lure)', tag: ['lure'], re: /(?:must be blocked|able to block [^.]* do so|blocks? (?:it|this creature|[^.]*) (?:this turn )?if able|\bprovoke\b)|whenever [^.]*becomes blocked/i},
+  enrage: {label: 'Get hurt for value (enrage)', tag: ['enrage'], re: /\benrage\b|whenever [^.]*(?:creature|~|[A-Z]\w+)[^.]* is dealt damage|deals? \d+ damage to each creature/i},
+  indestructible: {label: 'Indestructible', tag: ['indestructible'], re: /\bindestructible\b/i, kw: /destroy all (?:creatures|permanents|nonland)/i},
+  lifeswap: {label: 'Swap life totals', tag: ['life-exchange'], re: /exchange (?:life totals|[^.]*life total)|life totals? becomes?|\blife total\b[^.]*equal/i},
+  allcounters: {label: 'Counters of every kind', tag: ['counters-matter', 'charge-counters', 'oil-counters'], re: /\bcounters? of any kind|each kind of counter|\bmove [^.]*counters?\b|\bproliferate\b|(?:charge|oil|quest|study|verse|age) counters?\b|twice that many [^.]*counters/i},
+  experience: {label: 'Experience counters', tag: ['experience-counters'], re: /\bexperience counters?\b/i, kw: /\bproliferate\b/i},
+  timecounters: {label: 'Suspend and time counters', tag: ['time-counters', 'suspend'], re: /\btime counters?\b|\bsuspend(?:ed)?\b|\bvanishing\b|\btime travel\b|\bimpending\b/i, kw: /\bproliferate\b/i},
+  radiation: {label: 'Rad counters', tag: ['rad-counters'], re: /\brad counters?\b/i, kw: /\bproliferate\b|each (?:player|opponent) mills/i},
+  stun: {label: 'Lock creatures down (tap and stun)', tag: ['stun'], re: /\bstun counters?\b|(?:doesn't|don't) untap during (?:its|their) controllers?['’]|\btap (?:target|all|up to|each|x target) [^.]*creatures?\b/i},
+  fog: {label: 'Stop combat damage (fog)', tag: ['turbo-fog', 'aikido'], re: /prevent (?:all|the next|that) [^.]*damage|\bdeflect|damage [^.]*(?:is|would be) dealt to you[^.]*instead|deals that much damage to/i},
+  phasing: {label: 'Phasing', tag: ['phasing'], re: /\bphases? (?:out|in)\b|\bphasing\b/i},
+  curses: {label: 'Curses', tag: ['curses'], re: /\bCurses?\b|\benchant(?:ed)? player\b/, type: /\bCurse\b/},
+  politics: {label: 'Deals and politics', tag: ['politics', 'villainous-choice'], re: /\btempting offer\b|\bwill of the council\b|council's dilemma|\bjoin forces\b|\bparley\b|villainous choice|each opponent (?:may|chooses|faces)|(?:target|an|that) opponent (?:chooses|may)|attacks? (?:one of your opponents|another player|a player other than you)|each player (?:chooses|may)/i},
+  hexed: {label: 'Prison (lock opponents out)', tag: ['prison', 'hatebears'], re: /(?:players?|opponents?|permanents|spells|lands?)[^.\n]* (?:can't|don't untap|cost \{?\w\}? ?more)|enters? tapped[^.]*opponents|opponents control enter tapped|unless (?:they|that player|its controller) pays?/i},
+  // a table menace (owner, 28 Dec: "more than anything I'm looking to inconvenience other players"): cards that make every opponent's
+  // turn worse again and again, whatever the way: a tax, a toll, a forced choice, attack, discard or sacrifice
+  annoy: {label: 'Annoy the whole table', re: /whenever (?:an opponent|a player|another player|a creature an opponent controls|one or more (?:opponents|players))[^.\n]*,[^\n]*(?:loses?|damage|discards?|sacrifices?|unless|you (?:may )?(?:draw|create|gain))|at the beginning of (?:each (?:opponent|player|other player)['’]s|each|enchanted player's) [^\n]*(?:loses?|damage|discards?|sacrifices?|goad)|(?:each|enchanted|target) (?:opponent|player)[^.\n]* unless (?:they|that player)|(?:opponents|players|spells your opponents cast|creatures your opponents control)[^.\n]* (?:can't|cost \{?\w\}? more|enter tapped)|villainous choice|\bgoad/i, kw: /each (?:opponent|other player|player) (?:discards?|sacrifices?|loses? \w+ life)/i},
+  cantrips: {label: 'Cheap card-draw spells (cantrips)', tag: ['cantrips'], fit: c => (/Instant|Sorcery/.test(frontType(c)) && c.cmc <= 2 && /\bdraw (?:a|two|three|x) cards?\b/i.test(c.o || '') ? 1 : 0), kw: /whenever you cast (?:or copy )?(?:a|an) [^.]*(?:instant|noncreature)/i},
+  adventures: {label: 'Adventures', tag: ['adventures'], re: /\bAdventures?\b/, fit: c => (/Adventure/.test(c.t || '') ? 1 : 0)},
+  lessons: {label: 'Lessons', tag: ['lessons'], re: /\bLessons?\b|\blearn\b/, type: /\bLesson\b/},
+  convoke: {label: 'Creatures pay for spells (convoke)', tag: ['convoke'], re: /\bconvoke\b|tap (?:an|two|three|x|any number of) untapped creatures? you control/i},
+  kicker: {label: 'Kicker', tag: ['kicker', 'offspring'], re: /\b(?:multi)?kick(?:er|ed)\b|\boffspring\b|\bkicks\b/i},
+  modal: {label: 'Choose-one spells (modal)', tag: ['modal-spells'], re: /\bchoose (?:one|two|three|one or both|one or more|up to \w+) —|\bspree\b|\bescalate\b|\bentwine\b|\bmodal\b/i},
+  miracles: {label: 'Miracles', tag: ['miracle'], re: /\bmiracle\b/i, kw: /put [^.]*on top of your library|look at the top/i},
+  seconddraw: {label: 'Draw a second card each turn', tag: ['second-draw'], re: /draws? (?:your|their) (?:second|third) card|drawn two or more cards|draws? [^.]*except the first/i},
+  hellbent: {label: 'Empty hand', tag: ['hellbent'], re: /\bhellbent\b|no cards in hand|one or fewer cards in (?:your )?hand|discard your hand/i},
+  activated: {label: 'Activated abilities', tag: ['activated-abilities'], re: /\bactivated? abilit(?:y|ies)\b|activate abilities|abilities [^.]*cost (?:up to )?\{?\w\}? less/i},
+  triggers: {label: 'Double your triggers', tag: ['triggered-abilities'], re: /triggers? an additional time|\btriggered abilit(?:y|ies)\b/i},
+  upkeep: {label: 'Upkeep and end step value', tag: ['extra-upkeeps'], re: /additional (?:upkeep|beginning|end) (?:step|phase)/i, kw: /at the beginning of (?:your|each) (?:upkeep|end step)/i},
+  affinity: {label: 'Affinity (artifacts make spells cheaper)', tag: ['affinity', 'improvise'], re: /\baffinity\b|\bimprovise\b|\bmetalcraft\b|for each artifact you control/i, fit: c => (/Artifact/.test(frontType(c)) && c.cmc <= 1 ? 0.7 : 0)},
+  eggs: {label: 'Small artifacts that replace themselves (eggs)', tag: ['eggs', 'cheerios'], fit: c => (/Artifact/.test(frontType(c)) && c.cmc <= 2 && /sacrifice (?:this artifact|~|it)[^\n]*draw a card|put into a graveyard from the battlefield, draw/i.test(c.o || '') ? 1 : /Artifact/.test(frontType(c)) && !c.cmc ? 0.7 : 0), re: /whenever (?:an|another) artifact [^.]*(?:graveyard|leaves)|whenever you (?:cast|sacrifice) an artifact|return [^.]*artifact cards? [^.]*graveyard/i},
+  shrines: {label: 'Shrines', tag: ['shrines'], re: /\bShrines?\b/, type: /\bShrine\b/, kw: /legend rule|\bconstellation\b/i},
+  rooms: {label: 'Rooms', tag: ['rooms'], re: /\bRooms?\b|\bunlock\b|\bEerie\b/, type: /\bRoom\b/},
+  battles: {label: 'Battles', tag: ['battles'], re: /\bbattles?\b(?!field)|\bdefense counters?\b/i, type: /\bBattle\b/},
+  transform: {label: 'Cards that transform', tag: ['transform', 'day-night', 'craft'], re: /\btransform(?:s|ed)?\b|\b(?:daybound|nightbound)\b|\bcraft with\b|day becomes night/i},
+  attractions: {label: 'Attractions and stickers', tag: ['attractions', 'stickers'], re: /\bAttractions?\b|\bstickers?\b/i, kw: /\brolls? [^.]*\b(?:die|dice|d\d+)\b/i},
+  landanimate: {label: 'Lands that fight', tag: ['land-animation', 'earthbending'], re: /lands?\b[^.]* (?:becomes?|are|is) (?:a |an )?[^.]*creatures?|\bearthbends?\b|land creatures?|\bawaken\b/i, land: true},
+  deserts: {label: 'Deserts', tag: ['deserts'], re: /\bDeserts?\b/, type: /\bDesert\b/, land: true},
+  gates: {label: 'Gates', tag: ['guildgates'], re: /\bGates?\b/, type: /\bGate\b/, land: true},
+  basics: {label: 'Basic lands (Swamps, Forests and so on)', tag: ['swamps-matter', 'islands-matter', 'forests-matter', 'mountains-matter', 'plains-matter'], re: /(?:number of|for each) (?:basic )?(?:Swamps?|Islands?|Forests?|Mountains?|Plains|basic land)|(?:Swamps?|Islands?|Forests?|Mountains?|Plains) you control|\bdomain\b|whenever (?:a|an) (?:Swamp|Island|Forest|Mountain|Plains)|enchanted (?:Swamp|Island|Forest|Mountain|Plains)|basic lands? you control/},
+  modular: {label: 'Modular (counters on artifact creatures)', tag: ['modular'], re: /\bmodular\b|artifact creatures?[^.]*\+1\/\+1 counters?|\+1\/\+1 counters? on [^.]*artifact/i},
+  ltcring: {label: 'The Ring tempts you', tag: ['the-ring'], re: /\bthe Ring\b|\bRing-bearer\b/},
+  party: {label: 'Party (Cleric, Rogue, Warrior, Wizard)', tag: ['party'], re: /\bparty\b|Cleric, Rogue, Warrior/, kw: /\bchangeling\b/i},
+  crimes: {label: 'Crimes and outlaws', tag: ['crime', 'outlaws'], re: /\bcommits? a crime\b|\boutlaws?\b/i, fit: c => (/Creature/.test(frontType(c)) && /\b(?:Assassin|Mercenary|Pirate|Rogue|Warlock)\b/.test(frontType(c)) ? 0.7 : 0)},
+  connive: {label: 'Connive', tag: ['connive'], re: /\bconnives?\b/i, kw: /whenever you (?:draw|discard)/i},
+  explore: {label: 'Explore', tag: ['explore'], re: /\bexplores?\b/i, not: /explore the dungeon/i},
+  amass: {label: 'Amass (one growing Army)', tag: ['amass'], re: /\bamass(?:ed|es)?\b|\bArm(?:y|ies)\b/},
+  populate: {label: 'Copy your tokens (populate)', tag: ['populate'], re: /\bpopulate\b|cop(?:y|ies) of [^.]*\btokens?\b|twice that many[^.]*tokens/i},
+  incubate: {label: 'Incubate', tag: ['incubate'], re: /\bincubates?\b|\bIncubator\b/i},
+  firebend: {label: 'Firebending', tag: ['firebending'], re: /\bfirebending\b/i, kw: /whenever [^.]*attacks?[^.]*add \{R\}/i},
+  waterbend: {label: 'Waterbending', tag: ['waterbending'], re: /\bwaterbend(?:ing)?\b/i},
+  airbend: {label: 'Airbending', tag: ['airbending'], re: /\bairbends?(?:ing)?\b/i},
+  speed: {label: 'Speed (start your engines)', tag: ['speed'], re: /\bstart your engines\b|\bmax speed\b|\byour speed\b/i},
+  devoid: {label: 'Devoid and Eldrazi drones', tag: ['devoid', 'annihilator'], re: /\bdevoid\b|\bannihilator\b|\bEldrazi (?:Spawn|Scion)\b|\bprocess(?:or)?\b/i},
+  manycopies: {label: 'Many copies of one card', tag: ['rat-colony', 'hare-apparent', 'dragons-approach', 'slime-against-humanity', 'shadowborn-apostles', 'persistent-petitioners', 'relentless-rats', 'tempest-hawk', 'templar-knights'], re: /any number of cards named|cards? named|same name/i},
+  creatureless: {label: 'Hardly any creatures', tag: ['creatureless', 'blue-moon'], re: /destroy all creatures|noncreature spells? you|if you control no creatures/i, type: /^(?:Legendary )?Planeswalker/},
+  vanilla: {label: 'Creatures with no abilities', tag: ['vanilla'], re: /with no abilities/i, fit: c => (/Creature/.test(frontType(c)) && !(c.o || '').trim() ? 0.7 : 0)},
+  chromatic: {label: 'Change colors and types', tag: ['color-hack', 'type-hack'], re: /becomes? the (?:color|creature type|basic land type)|(?:is|are) (?:the chosen|every) (?:color|type|creature type)|change the text|of the creature type of your choice/i},
+  banding: {label: 'Banding', tag: ['banding'], re: /\bbanding\b|bands with/i},
+  tempoplay: {label: 'Get ahead early (tempo)', tag: ['tempo', 'delver'], re: /return target [^.]*to its owner's hand|counter target [^.]*unless/i, fit: c => (/Creature/.test(frontType(c)) && c.cmc <= 2 && /\b(?:flying|can't be blocked|flash|prowess)\b/i.test(c.o || '') ? 0.7 : 0)},
+  midrange: {label: 'Balanced (midrange)', tag: ['midrange', 'rock', 'zoo'], fit: c => (/Creature/.test(frontType(c)) && c.cmc >= 3 && c.cmc <= 5 && /\bwhen(?:ever)?\b[^\n]*(?:draw|destroy|exile|create|search|return)/i.test(c.o || '') ? 0.7 : 0)},
+  // ----- strategies of the list above whose own reader misses many of the cards their players run: read by that reader first (base),
+  // then wider. Only a player picks these, so a deck whose strategy the app reads by itself is scored as before.
+  steal: {base: 'theft', label: 'Theft', tag: ['theft'], re: /gain control of|\b(?:opponent|player)(?:['’]s)? [^\n]*exiles? [^\n]*\byou may (?:play|cast)\b|you don't own|from (?:an opponent|that player|target opponent|target player|their|each opponent)['’]?s? (?:library|graveyard|hand)[^\n]*(?:under your control|you may (?:play|cast))|exile[^\n]*(?:mana of any type|as though it were mana)/i},
+  taxes: {base: 'stax', label: 'Slow everyone down (stax)', tag: ['stax'], re: /can't (?:cast|attack|untap|activate|search|draw|play)[^.\n]*(?:more than|unless|except)|spells? [^.]*costs? \{?\w\}? ?more|don't untap during|enters? (?:the battlefield )?tapped\b[^.]*(?:opponents|players)|(?:opponents|players)[^.\n]*(?:can't|enter tapped)/i},
+  forced: {base: 'goad', label: 'Goad (force opponents to attack)', tag: ['forced-combat'], re: /\bgoad(?:s|ed)?\b|attacks? each (?:combat|turn) if able|attack a player other than you/i},
+  freecast: {base: 'cheat', label: 'Free spells (cascade, discover)', tag: ['cascade', 'discover'], re: /\bcascade\b|\bdiscover \w+|without paying (?:its|their|that spell's|this spell's) mana cost/i},
+  safe: {base: 'pillowfort', label: 'Hard to attack (pillow fort)', tag: ['pillow-fort'], re: /(?:attack|attacks) you\b|attacking you\b|prevent all [^.]*damage[^.]*to you|can't attack|you have (?:hexproof|shroud|protection)/i},
+  richmana: {base: 'bigmana', label: 'Big mana', tag: ['big-mana', 'tron'], re: /add (?:[^.\n]*\{[WUBRGC]\}){3}|additional \{?\w\}|(?:double|twice|three times) [^.]*mana|adds? (?:one|an amount of|that much|x) (?:additional )?mana|add [^.]*for each|unspent mana/i, fit: c => (c.cmc >= 8 ? 0.7 : 0)},
+  smalls: {base: 'weenies', label: 'Many small creatures', tag: ['weenies'], re: /(?:power|mana value) (?:2|3) or less|creatures? you control get \+/i},
+  libtop: {base: 'topdeck', label: 'Top of library', tag: ['topdeck', 'scry', 'surveil'], re: /top (?:card|\w+ cards) of your library|\bscry\b|\bsurveil\b|on top of your library/i},
+  votes: {base: 'voting', label: 'Voting', tag: ['voting'], re: /\bvotes?\b|council's dilemma|will of the council|each player (?:secretly )?chooses/i},
+  tapping: {base: 'untap', label: 'Tap and untap', tag: ['tap-untap'], re: /\{Q\}|\buntap (?:target|all|each|another|up to|it|this|that|two|x)\b|becomes? (?:un)?tapped|\{T\}, tap |tapped creatures? you control/i},
+  unblocked: {base: 'evasion', label: 'Hard to block', tag: ['unblockable', 'menace', 'landwalk', 'skulk', 'horsemanship'], re: /can't (?:be blocked|block)|\b(?:menace|skulk|fear|intimidate|shadow|horsemanship|\w+walk)\b/i, kw: /deals? combat damage to a player/i},
+  milling: {base: 'mill', label: 'Mill opponents', tag: ['mill'], re: /\bmills? (?!four cards, put)|puts? the top [^.]*librar[^.]*graveyard/i}
 };
 // reminder text is not what a card is about ("(Damage dealt by this creature also causes you to gain that much life.)")
 const pkText = c => String(c.o || '').replace(/\([^)]*\)/g, ' ');
 const isPick = a => Object.prototype.hasOwnProperty.call(PICKS, a);
+// The cards players of a strategy run far more than others do, that its reader above does not see (strat-cards.js, made by
+// tools/strat-cards.mjs from EDHREC's theme pages)
+const STRATC = new Map();
+function stratCards(key) {
+  let s = STRATC.get(key);
+  if (!s) STRATC.set(key, (s = new Set(typeof STRAT_CARDS !== 'undefined' && STRAT_CARDS[key] ? STRAT_CARDS[key].split('|').map(norm) : [])));
+  return s;
+}
 function pickFit(c, key) {
   // the answer depends only on the card's text and type: kept on the card, as matchAim keeps a creature type's
   const M = c._strat || (c._strat = {}),
@@ -76,9 +177,11 @@ function pickFit(c, key) {
     t = frontType(c);
   let v = 0;
   if (P.land || !tags(c).land) {
-    v = (P.type && P.type.test(t)) || (P.re && P.re.test(P.not ? o.split('\n').filter(l => !P.not.test(l)).join('\n') : o)) ? 1 : 0;
+    if (P.base) v = tags(c).th[P.base] || 0; // the strategy's own reader first
+    if (v < 1) v = (P.type && P.type.test(t)) || (P.re && P.re.test(P.not ? o.split('\n').filter(l => !P.not.test(l)).join('\n') : o)) ? 1 : v;
     if (!v && P.fit) v = P.fit(c);
     if (!v && P.kw && P.kw.test(o)) v = 0.7;
+    if (v < 0.7 && stratCards(key).has(c._n)) v = 0.7; // what its players run, though the text does not say why (strat-cards.js)
   }
   M[key] = {o: c.o, t: c.t, v};
   return v;
@@ -86,27 +189,39 @@ function pickFit(c, key) {
 // Every strategy by category. A key is a PICKS strategy or a THEMES one; [key, label] gives a THEMES strategy the name shown here, as
 // its combined name ("Lifegain / drain", "Enter-the-battlefield / blink") is split into separate strategies.
 const STRAT_GROUPS = [
-  {id: 'combat', label: 'Attack', keys: ['aggro', 'attack', 'extracombats', ['voltron', 'Voltron (one huge creature)'], 'evasion', 'flying', 'anthems', 'infect', 'ninjutsu']},
-  {id: 'creatures', label: 'Creatures', keys: ['etb', 'flicker', ['tokens', 'Tokens / go wide'], 'clones', 'big', 'weenies', 'legends', 'defenders', 'deathtouch', 'fight', 'morph', 'mutate']},
-  {id: 'counters', label: 'Counters', keys: ['counters', 'proliferate', 'kwcounters', 'minus', 'energy', 'modified']},
-  {id: 'life', label: 'Life', keys: ['lifegained', 'lifedrain', 'selfdamage']},
-  {id: 'grave', label: 'Graveyard and sacrifice', keys: ['sacrifice', ['graveyard', 'Graveyard'], 'reanimator', 'selfmill', 'selfdiscard']},
-  {id: 'disrupt', label: 'Disrupt opponents', keys: ['discard', 'counterspells', 'removal', ['stax', 'Slow everyone down (stax)'], 'landkill', 'bounce', 'mill', 'theft', 'drawpunish', 'goad', 'donate']},
+  {id: 'combat', label: 'Attack', keys: ['aggro', 'attack', 'extracombats', ['voltron', 'Voltron (one huge creature)'], 'unblocked', 'saboteurs', 'flying', 'haste', 'anthems', 'infect', 'ninjutsu', 'myriad', 'alone', 'prowess', 'lure', 'banding']},
+  {id: 'creatures', label: 'Creatures', keys: ['etb', 'flicker', 'leaves', ['tokens', 'Tokens / go wide'], 'populate', 'clones', 'big', 'cheatplay', 'pod', 'smalls', 'midrange', 'legends', 'commander', 'keywords', 'defenders', 'deathtouch', 'indestructible', 'fight', 'enrage', 'party', 'morph', 'mutate', 'manycopies', 'vanilla', 'creatureless']},
+  {id: 'counters', label: 'Counters', keys: ['counters', 'proliferate', 'allcounters', 'kwcounters', 'minus', 'energy', 'experience', 'timecounters', 'radiation', 'modified', 'modular']},
+  {id: 'life', label: 'Life', keys: ['lifegained', 'lifedrain', 'selfdamage', 'lifeswap']},
+  {id: 'grave', label: 'Graveyard and sacrifice', keys: ['sacrifice', ['graveyard', 'Graveyard'], 'reanimator', 'castgrave', 'selfmill', 'delirium', 'selfdiscard', 'fling', 'blood']},
+  {id: 'disrupt', label: 'Disrupt opponents', keys: ['annoy', 'discard', 'counterspells', 'removal', 'taxes', 'hexed', 'landkill', 'bounce', 'tempoplay', 'stun', 'milling', 'steal', 'drawpunish', 'donate', 'curses']},
   {id: 'damage', label: 'Direct damage', keys: ['burn', 'pingers', 'groupslug']},
-  {id: 'spells', label: 'Spells', keys: ['spells', 'storm', 'copy', 'cheat', 'xspells', 'flash', 'extraturns', 'combo', ['control', 'Control']]},
-  {id: 'permanents', label: 'Artifacts and enchantments', keys: ['artifacts', 'equipment', 'vehicles', 'treasure', 'food', 'clues', 'enchantments', 'auras', 'sagas', 'walkers']},
-  {id: 'mana', label: 'Lands and mana', keys: ['landfall', ['lands', 'Lands matter'], 'bigmana', 'untap', 'snow', 'colorless', 'devotion']},
-  {id: 'cards', label: 'Cards in hand and library', keys: [['draw', 'Draw lots of cards'], 'wheels', 'handsize', 'topdeck', 'toolbox', 'exile', 'cycling']},
-  {id: 'table', label: 'Politics and luck', keys: ['grouphug', 'pillowfort', 'monarch', 'voting', 'chaos', 'dice', 'coins', 'dungeon']}
+  {id: 'spells', label: 'Spells', keys: ['spells', 'storm', 'copy', 'cantrips', 'freecast', 'xspells', 'flash', 'extraturns', 'convoke', 'kicker', 'modal', 'miracles', 'adventures', 'lessons', 'combo', ['control', 'Control']]},
+  {id: 'permanents', label: 'Artifacts and enchantments', keys: ['artifacts', 'affinity', 'eggs', 'equipment', 'vehicles', 'treasure', 'food', 'clues', 'enchantments', 'auras', 'sagas', 'shrines', 'rooms', 'walkers', 'battles', 'transform']},
+  {id: 'mana', label: 'Lands and mana', keys: ['manaramp', 'richmana', 'landfall', ['lands', 'Lands matter'], 'landanimate', 'basics', 'gates', 'deserts', 'tapping', 'multicolor', 'chromatic', 'snow', 'colorless', 'devotion']},
+  {id: 'cards', label: 'Cards in hand and library', keys: [['draw', 'Draw lots of cards'], 'seconddraw', 'wheels', 'handsize', 'hellbent', 'libtop', 'toolbox', 'exile', 'cycling', 'activated', 'triggers', 'upkeep']},
+  {id: 'table', label: 'Politics and luck', keys: ['chaos', 'forced', 'politics', 'grouphug', 'safe', 'fog', 'phasing', 'monarch', 'votes', 'dice', 'coins', 'dungeon']},
+  {id: 'named', label: 'Named mechanics', keys: ['amass', 'explore', 'connive', 'crimes', 'ltcring', 'firebend', 'waterbend', 'airbend', 'speed', 'devoid', 'incubate', 'attractions']}
 ];
 // THEMES strategies that stand for more than one of the list's: never offered under their combined name
-const STRAT_SPLIT = {lifegain: ['lifegained', 'lifedrain'], blink: ['etb', 'flicker']};
+const STRAT_SPLIT = Object.assign({lifegain: ['lifegained', 'lifedrain'], blink: ['etb', 'flicker']}, Object.fromEntries(Object.keys(PICKS).filter(k => PICKS[k].base).map(k => [PICKS[k].base, [k]])));
+// Other names players look a strategy up by, besides its EDHREC themes' names (the search box, ui/gameplan.js)
+const STRAT_ALSO = {
+  annoy: ['menace inconvenience punish punisher torment nuisance'], pingers: ['chip damage ping steady'],
+  chaos: ['coin dice random swap exchange text redirect'], lifegained: ['life gain heal'], lifedrain: ['drain loses life bleed'], sacrifice: ['aristocrats sac outlet death triggers dies'],
+  reanimator: ['reanimate resurrect bring back'], flicker: ['blink flicker'], steal: ['theft steal gain control'], taxes: ['stax tax'], hexed: ['prison lock hatebears'], safe: ['pillow fort propaganda'],
+  forced: ['goad'], smalls: ['weenie small'], big: ['stompy fatties power matters'], flying: ['fliers'], walkers: ['superfriends planeswalker'], discard: ['hand disruption'], selfdiscard: ['madness looting rummage'],
+  castgrave: ['flashback escape jump start unearth mayhem'], freecast: ['cascade discover free'], infect: ['poison toxic'], spells: ['spellslinger instants sorceries'], voltron: ['equipment auras commander damage'],
+  unblocked: ['evasion unblockable menace shadow'], exile: ['impulse foretell plot'], grouphug: ['group hug'], groupslug: ['group slug'], landkill: ['armageddon mld'], legends: ['legendary historic'], enchantments: ['enchantress constellation'],
+  tapping: ['tap untap'], untap: ['tap untap'], kwcounters: ['keyword counters'], drawpunish: ['wheels punisher nekusar'], fling: ['throw'], fog: ['turbofog'], toolbox: ['tutor search'], creatureless: ['no creatures'], manycopies: ['rat colony relentless rats hare apparent dragons approach shadowborn apostle'],
+  tokens: ['go wide army'], counters: ['+1/+1'], minus: ['-1/-1'], draw: ['card advantage'], manaramp: ['ramp mana rocks dorks'], richmana: ['big mana ramp tron'], transform: ['double faced day night werewolf'], votes: ['council'], donate: ['give away gift'], libtop: ['scry surveil top deck']
+};
 const stratLabel = k => (isPick(k) ? PICKS[k].label : (THEMES[k] || {label: k}).label);
 // An EDHREC theme's name in plain words, where its own says little to a new player (owner, 26 Dec: "chaos doesn't help a player choose")
 const TAG_PLAIN = {
-  etb: 'Enter the battlefield', chaos: 'Random effects', discard: 'Hand disruption (discard)', 'group-slug': 'Hurt every player (group slug)',
+  etb: 'Enter the battlefield', chaos: 'Chaos (random effects, swaps, surprises)', discard: 'Hand disruption (discard)', 'group-slug': 'Hurt every player (group slug)',
   'group-hug': 'Help every player (group hug)', stax: 'Slow everyone down (stax)', prison: 'Lock opponents out (prison)', hatebears: 'Small creatures that slow opponents',
-  wheels: 'Wheels (everyone gets a new hand)', voltron: 'Voltron (one huge creature)', lifedrain: 'Life drain', pingers: 'Small repeated damage',
+  wheels: 'Wheels (everyone gets a new hand)', voltron: 'Voltron (one huge creature)', lifedrain: 'Life drain', pingers: 'Chip away at life (small repeated damage)',
   enchantress: 'Enchantments', stompy: 'Big creatures', aristocrats: 'Aristocrats (death triggers)', 'self-mill': 'Fill your graveyard',
   'self-discard': 'Discard your own cards', 'self-damage': 'Pay life for power', donate: 'Give opponents bad cards', weenies: 'Small creatures',
   storm: 'Storm (many spells in one turn)', toolbox: 'Search for the right card (toolbox)', 'spell-copy': 'Copy your spells', exile: 'Play cards from exile',
