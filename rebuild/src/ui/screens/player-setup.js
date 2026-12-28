@@ -48,7 +48,7 @@ export const playerSetupScreen = {
       const seatName = (s, i) => s.name.trim() || `Player ${i + 1}`;
       setHtml(root, routeScreen({
         cls: 'route--setup', panelsCls: 'setup', w: 1160, h: 542, ph: 343,
-        title: `Player Setup — ${title}${online ? ' Online' : ''}`,
+        title: `${title}${online ? ' Online' : ''} Setup`,
         panels: [
           routePanel('Players', html`
             <nav class="setup__tabs">

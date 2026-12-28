@@ -63,7 +63,7 @@ function openGamePlan(fresh) {
     };
   // a single mechanic that a picked plan has already is an extra under that plan, not a place in the order
   const mains = g.aims.filter(a => !packCovers(g.aims, a)),
-    folded = d.aims.filter(a => !g.aims.includes(a) && packCovers(g.aims, a));
+    folded = d.aims.filter(a => !g.aims.includes(a) && !g.aims.includes(packOf(a)) && packCovers(g.aims, a));
   const picked = g.aims.length
     ? '<div class="gppick" id="gp-picked">' +
       mains.map((a, i) =>
