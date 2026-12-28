@@ -1,6 +1,10 @@
 {
   "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
   "notes": [
+    {"id": "1.0.0-rebuild.164", "version": "1.0.35", "date": "2026-12-28", "items": [
+      "Hold your phone or iPad upright on any menu screen, including Profile and Settings. Only a game and the Table Tracker still need it sideways.",
+      "Profile now shows everything at once on a phone: your stats, Playmats and Dice, Table Defaults, Achievements and Game History, with no scrolling."
+    ]},
     {"id": "1.0.0-rebuild.163", "version": "1.0.34", "date": "2026-12-28", "items": [
       {"text": "A deck you haven't saved yet now follows you to your other devices. Find it under My Decks as an unsaved deck.", "open": "my-decks"},
       "Changes arriving from another device while you edit no longer drop Collection cards, buy lists or unsaved decks.",

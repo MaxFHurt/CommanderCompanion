@@ -72,6 +72,7 @@ Line numbers drift; grep the function name (`grep -n "^function name" file`), th
 | Terms key (automation labels) | src/data/mechanics.js |
 | Rules audit | tools/rules-audit.mjs <scryfall.json> |
 | Practice-match bot | src/game/bot.js, practice-match.js; bot seats in a game on one device (Test Deck vs a precon): src/app/bot-seat.js attachBots (session.js local role; seat.bot from seat-form "Played by"; Deck Builder ui/companion.js ccBotSeat); tests tests/node/practice.mjs, tests/bot_ui.py |
+| Upright (portrait) menu screens and dialogs; compact Profile on sideways phones (28 Dec) | styles/skin-routes.css sections 12-13, home.css (home), app.css .rotate-gate (game and Tracker only) · tests/devices_ui.py upright_menus, profile_tools |
 | Game screen layout | src/ui/screens/game.js (render; opponent seats oppRowHtml, controlsHtml) · src/ui/game/play-state.js (statusLight, playControls, seatLayout/rotateTo, phone log length; node tests in tests/node/game.mjs) · styles/game-play.css · player effects for the light: game/view.js row.effects |
 | iPhone log column (owner's housing replaces the chassis' baked column; Stack/Undo/Board/Table wear the log command keys, pressed/disabled, per palette) | tools/skin-assets.py --log [frame folder] (writes log-housing / log-key-{l,r}-* and rebuilds chassis-phone.webp with LOG_ERASE cleared) -> assets/skin/<palette>/; vars --sk-log-*; styles/game-board.css `.gp-loghousing`, `.gp-tool--log-*`; layout board-layout.js phone `log.housing`, tools.* `logKey` |
 | Node tests | tests/node/*.mjs |

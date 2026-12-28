@@ -66,7 +66,13 @@
   .home__key { width: calc(122 * var(--u)); min-width: 0; }
   .home__key--play { width: calc(180 * var(--u)); }
 }
-/* the page's base size is set for a sideways screen (app.css html font-size); upright, the home screen uses a phone-sized base */
+/* Upright sizes that follow the screen rather than the base size, which dialogs opened from here share (skin-routes.css section 12) */
 @media (orientation: portrait) {
-  html[data-screen="landing"] { font-size: min(calc(100vw / 24.4), calc(100dvh / 52)); }
+  .home { --hr: min(calc(100vw / 24.4), calc(100dvh / 52)); padding: max(calc(0.8 * var(--hr)), var(--safe-t)) max(calc(1.2 * var(--hr)), var(--safe-r)) max(calc(0.8 * var(--hr)), var(--safe-b)) max(calc(1.2 * var(--hr)), var(--safe-l)); }
+  .home .home__stack { --u: min(calc(0.0703 * var(--hr)), 100cqw / var(--W), 100cqh / var(--H)); }
+  .home .jewel-key { font-size: max(calc(1.05 * var(--hr)), calc(17 * var(--u))); }
+  .home .home__tools .btn { --bh: max(calc(3.6 * var(--hr)), calc(var(--tool-h) * var(--u))); min-height: max(calc(3.6 * var(--hr)), 36px); font-size: max(calc(1.2 * var(--hr)), calc(17 * var(--u))); }
+  #app .home__key { height: max(calc(3.6 * var(--hr)), 36px, calc(var(--tool-h) * var(--u))); padding: 0 calc(0.6 * var(--hr)); font-size: max(calc(0.8 * var(--hr)), calc(13 * var(--u))); }
+  .home .landing__foot { font-size: calc(0.6 * var(--hr)); left: max(calc(1.2 * var(--hr)), var(--safe-l)); }
+  .home .home__news { right: max(calc(1.2 * var(--hr)), var(--safe-r, 0px)); bottom: max(calc(0.4 * var(--hr)), var(--safe-b, 0px)); padding: calc(0.4 * var(--hr)) var(--hr); min-height: calc(2 * var(--hr)); font-size: calc(0.8 * var(--hr)); }
 }

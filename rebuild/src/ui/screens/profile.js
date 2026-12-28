@@ -4,7 +4,7 @@ import { html, setHtml, on, $, $$ } from '../dom.js';
 import { go } from '../../app/router.js';
 import { toast } from '../toast.js';
 import { openModal, confirmDialog } from '../modal.js';
-import { routeScreen, routePanel, routePanels, routeRow } from '../route-kit.js';
+import { routeScreen, routePanel, routePanels } from '../route-kit.js';
 import { loadProfile, saveAccountProfile, recordDeckSelection, nextRewardText } from '../../data/profile.js';
 import { listDecks } from '../../data/deck-store.js';
 import { builderSummary } from '../../data/deck-builder.js';
@@ -59,9 +59,7 @@ export const profileScreen = {
                 <small>${games} game${games === 1 ? '' : 's'}${deck.selections ? ` • selected ${deck.selections} time${deck.selections === 1 ? '' : 's'}` : ''}</small>`
                 : html`<small class="muted">Play with a deck to establish your most played deck.</small>`}
             </section>
-            ${routeRow(html`<button type="button" class="btn profile__achievements" data-act="achievements" aria-label="View all achievements">Achievements</button>`,
-              top.length ? top.map(a => a.label).join(' · ') : 'Play games to earn achievements.')}
-            <button type="button" class="btn" data-act="history">Game History</button>`),
+            <p class="readout profile__best" aria-label="Your best achievements">${top.length ? top.map(a => a.label).join(' · ') : 'Play games to earn achievements.'}</p>`),
           routePanel('Profile tools', html`
             <div class="readout profile__stats">
               <div><b>${profile.games || 0}</b><span>Games</span></div>
@@ -69,8 +67,12 @@ export const profileScreen = {
               <div><b>${winRate}%</b><span>Win rate</span></div>
               <div title="${builder.collection} cards in your collection • ${builder.buyList} on buy lists"><b>${builder.decks}</b><span>Decks</span></div>
             </div>
-            <button type="button" class="btn" data-act="playmats">Playmats and Dice</button>
-            <button type="button" class="btn" data-act="defaults">Table Defaults</button>`)
+            <nav class="profile__tools" aria-label="Profile tools">
+              <button type="button" class="btn" data-act="playmats">Playmats and Dice</button>
+              <button type="button" class="btn" data-act="defaults">Table Defaults</button>
+              <button type="button" class="btn" data-act="achievements" aria-label="View all achievements">Achievements</button>
+              <button type="button" class="btn" data-act="history">Game History</button>
+            </nav>`)
         ],
         actions: html`<button class="btn" type="button" data-act="back" aria-label="Back">Back</button>`
       }));

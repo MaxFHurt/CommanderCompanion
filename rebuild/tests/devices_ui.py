@@ -6,8 +6,8 @@ Env: CC_STATIC (default http://127.0.0.1:4196, serve rebuild/ with `python3 -m h
      DEVICES_WEBKIT=1 to use WebKit when installed (this machine has Chromium only: Chromium with the profile's viewport, UA, touch, scale).
 
 Safe areas cannot be set (env(safe-area-inset-*) is 0 here), so instead no button/text may sit in the outer band an iPhone
-reserves: 44 px top / 34 px bottom held upright, 47 px left and right sideways. The game app is landscape-only (rotate gate in
-portrait): in portrait it is checked on the landing page (gate shown, gate fits), all other game screens run sideways.
+reserves: 44 px top / 34 px bottom held upright, 47 px left and right sideways. In the game app only the game
+board and the Table Tracker are landscape-only (rotate gate in portrait); every menu screen and its dialogs run both ways.
 The Deck Builder runs in both orientations. The suite only reports; it never fixes app code (exit 1 when any check fails).
 """
 import asyncio, glob, gzip, json, os, re, sys
@@ -229,6 +229,40 @@ async def new_game_page(browser, p, dev):
 async def gate_shown(page):
     return await page.evaluate("(() => { const g = document.querySelector('.rotate-gate'); return !!g && getComputedStyle(g).display !== 'none'; })()")
 
+CLOSE_ALL = "async () => { (await import('./src/ui/modal.js')).closeAllModals(); }"
+
+async def profile_tools(page, dev, screen):
+    """Everything on the profile page shows at once: nothing sits in a hidden scroll area (owner, 28 Dec)."""
+    r = await page.evaluate("""() => { const vh = innerHeight, vw = innerWidth, bad = [], seen = new Set();
+      for (const e of document.querySelectorAll('.route--profile :is([data-act], .profile__name, .profile__deck, .profile__stats, .profile__best, .route-panel__title)')) {
+        const q = e.getBoundingClientRect(); let ok = q.top >= -1 && q.bottom <= vh + 1 && q.left >= -1 && q.right <= vw + 1;
+        for (let p = e.parentElement; p; p = p.parentElement) if (getComputedStyle(p).overflowY !== 'visible') { const b = p.getBoundingClientRect(); if (q.top < b.top - 1 || q.bottom > b.bottom + 1) ok = false; }
+        if (e.dataset.act) seen.add(e.dataset.act); if (!ok) bad.push(e.dataset.act || e.className); }
+      for (const a of ['playmats', 'defaults', 'achievements', 'history', 'back']) if (!seen.has(a)) bad.push('missing ' + a);
+      return bad; }""")
+    check(dev, screen, 'every profile tool shows without scrolling', not r, str(r))
+
+async def upright_menus(page, dev, sa):
+    async def screen(name, params='{}'):
+        await page.evaluate("async ([n, p]) => { (await import('./src/app/router.js')).go(n, JSON.parse(p)); }", [name, params])
+        await page.wait_for_timeout(200)
+        check(dev, name + '-upright', 'no rotate gate', not await gate_shown(page))
+        await audit(page, dev, name + '-upright', safe=sa)
+    async def dialog(act):
+        await page.click(f'[data-act="{act}"]'); await page.wait_for_selector('.modal')
+        await audit(page, dev, act + '-upright', safe=sa, root='.modal')
+        await page.evaluate(CLOSE_ALL)
+    for act in ('settings', 'help'): await dialog(act)
+    await page.click('[data-act="profile"]'); await page.wait_for_selector('.route--profile')
+    check(dev, 'profile-upright', 'no rotate gate', not await gate_shown(page))
+    await audit(page, dev, 'profile-upright', safe=sa); await profile_tools(page, dev, 'profile-upright')
+    for act in ('playmats', 'defaults', 'achievements', 'history'): await dialog(act)
+    for name in ('mode-select', 'player-setup', 'online', 'join', 'lobby', 'tracker-setup', 'tracker-join', 'welcome'): await screen(name)
+    await page.evaluate("async () => { (await import('./src/app/router.js')).go('landing'); }")
+    await start_tracker(page, 2)
+    check(dev, 'table-tracker', 'upright shows the rotate gate (the boards are landscape-only)', await gate_shown(page))
+    await audit(page, dev, 'table-tracker-rotate-gate', safe=sa, gate=True, rows=False)
+
 async def game_app(browser, p, dev):
     upright = profile(p, dev)['viewport']['height'] > profile(p, dev)['viewport']['width']
     sa = bands(dev)
@@ -238,10 +272,8 @@ async def game_app(browser, p, dev):
         # owner, 15 Dec: the home screen works upright (no rotate gate there); the other game screens still ask to turn sideways
         check(dev, 'landing', 'upright shows the home screen, no rotate gate', not gate)
         await audit(page, dev, 'landing-upright', safe=sa)
-        await page.click('[data-act="start"]'); await page.wait_for_timeout(400)
-        check(dev, 'mode-select', 'upright shows the rotate gate (game screens are landscape-only)', await gate_shown(page))
-        await audit(page, dev, 'mode-select-rotate-gate', safe=sa, gate=True, rows=False)
-        # the gate covers the whole screen: nothing behind it can be reached, so the other game screens are checked sideways only
+        # owner, 28 Dec: "The profile page still blocks portrait mode": every menu screen works upright; only a game and the Table Tracker ask to turn sideways
+        await upright_menus(page, dev, sa)
         check(dev, 'game-app', 'console errors', not page.errors, str(page.errors[:3]))
         await page.context.close(); return
     check(dev, 'landing', 'landscape shows no rotate gate', not gate)
@@ -263,7 +295,7 @@ async def game_app(browser, p, dev):
     # profile
     await page.wait_for_timeout(150)
     await page.click('[data-act="profile"]'); await page.wait_for_selector('.profile, [data-screen="profile"], .btn-back')
-    await audit(page, dev, 'profile', safe=sa)
+    await audit(page, dev, 'profile', safe=sa); await profile_tools(page, dev, 'profile')
     await page.click('[data-act="back"]'); await page.wait_for_selector('[data-act="start"]')
     # Table Tracker
     await start_tracker(page, 4)

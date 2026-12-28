@@ -164,7 +164,11 @@
 .profile__avatar { position: relative; flex: none; width: 5.2rem; height: 5.2rem; margin: 0; }
 .profile__avatar > img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; border: 0.2rem solid var(--pal-primary); background: #0b0716; }
 .profile__avatar > img.profile__avatar-default { object-fit: contain; padding: 0.5rem; }
-.profile__upload { position: absolute; right: -0.5rem; bottom: -0.3rem; width: 3.6rem; height: 3.6rem; display: grid; place-items: center; cursor: pointer; font-size: 1.8rem; color: #fff; border-radius: 50%; background: rgba(10, 6, 22, 0.85); border: 1px solid var(--pal-secondary); }
+/* a small badge on the picture's corner (it used to cover the picture); its ::after keeps the 36 px tap area */
+.profile__upload { position: absolute; right: -0.4rem; bottom: -0.3rem; width: 2.2rem; height: 2.2rem; display: grid; place-items: center; cursor: pointer; font-size: 1.3rem; color: #fff; border-radius: 50%; background: rgba(10, 6, 22, 0.85); border: 1px solid var(--pal-secondary); }
+.profile__upload::after { content: ""; position: absolute; inset: min(0px, calc((100% - max(3.6rem, 36px)) / 2)); }
+.profile__tools { display: flex; flex-direction: column; gap: max(0.5rem, calc(6 * var(--u))); }
+.readout.profile__best { padding: 0.3rem 0.8rem; min-height: 2.8rem; border-style: solid; font-size: max(1.05rem, calc(13 * var(--u))); line-height: 1.2; color: #cbc4e2; }
 .profile__name { flex: 1 1 auto; font-weight: 700; }
 .readout.profile__deck { flex-direction: column; gap: 0.1rem; padding: 0.4rem 0.8rem; min-height: 5.6rem; border-style: solid; }
 .profile__deck h3 { margin: 0; font: 700 max(1rem, calc(12 * var(--u))) var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: #cbc4e2; }
@@ -209,6 +213,7 @@
 .defaults-players { display: flex; flex-direction: column; gap: max(0.5rem, calc(6 * var(--u))); }
 .defaults-players .row { flex-direction: row; gap: 0.5rem; }
 .defaults-players .row > * { flex: 1 1 0; min-width: 0; }
+.defaults-players select { font-size: max(1.05rem, calc(13 * var(--u))); text-overflow: ellipsis; padding-inline: 0; }   /* "No preferred deck" was cut off */
 
 /* Rules form */
 .rules-editor--inline { display: flex; flex-direction: column; gap: max(0.5rem, calc(6 * var(--u))); }
@@ -515,4 +520,56 @@
     & .tp__cards { grid-column: 3; grid-row: 3; height: var(--tk); }
     & .tcard--add { width: var(--tk); }
   }
+}
+
+/* ── 12. Upright screens (owner, 28 Dec: "The profile page still blocks portrait mode") ──
+   Every menu screen and dialog except the game and the Table Tracker: the panels sit one under the other at full width, each as
+   tall as its content. When they need more than the screen, the panels scroll as one list and the bottom keys stay in view. */
+@media (orientation: portrait) {
+  /* the base size is set for a sideways screen (app.css html); upright it follows the width: 36 px keys on a phone */
+  html:not([data-screen="game"]):not([data-screen="tracker"]) { font-size: max(10px, min(calc(100vw / 37), calc(100vh / 66))); font-size: max(10px, min(calc(100vw / 37), calc(100dvh / 66))); }
+
+  .route .route__stack, .modal--route .modal__panel { --W: 560 !important; --u: min(0.0703rem, 100vw / 590); width: calc(560 * var(--u)); max-width: 100%; max-height: 100%; }
+  .route__stack { gap: calc(10 * var(--u)); }
+  /* the plate runs past the panels so its title window stays readable; only its wing tips leave the screen */
+  .menu { overflow-x: hidden; }
+  .route .plate, .welcome .plate, .mode-select .plate { flex: none; width: calc(680 * var(--u)); margin-inline: calc(-60 * var(--u)); }
+  .modal--route .modal__head h2 { --pw: min(calc(560 * var(--u)), 100cqw); }
+  .welcome .link-btn { min-height: 36px; }
+
+  .route .route__panels, .modal--route .route__panels { flex: 0 1 auto; flex-direction: column; width: 100%; height: auto; min-height: 0; gap: calc(12 * var(--u)); overflow: hidden auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .modal--route .modal__body { flex: 0 1 auto; }
+  .route-panel { flex: none; width: 100%; }
+  .route-panel__body { flex: none; overflow: visible; }
+  /* a tall panel keeps the frame but not the art's centre: stretched that far, its glow smears into streaks */
+  .route-panel, .modal--route .route-panel { border-image-slice: 63 83;
+    background: linear-gradient(rgba(9, 6, 17, 0.9), rgba(9, 6, 17, 0.9)) center / calc(100% - 44 * var(--u)) calc(100% - 40 * var(--u)) border-box no-repeat; }
+  .route__actions .btn, .modal--route .modal__foot .btn { min-width: max(9.6rem, calc(165 * var(--u))); padding: 0; }
+
+  .mode-select .menu__stack, .welcome .menu__stack { --W: 560; --u: min(0.0703rem, 100vw / 590); }
+  .mode-select .mode-select__choices { flex-direction: column; }
+  .mode-card { width: calc(420 * var(--u)); }
+  .mode-card .btn { width: calc(300 * var(--u)); }
+  .mode-card__text, .mode-card__title { width: calc(320 * var(--u)); }
+  .welcome__panel { width: calc(560 * var(--u)); }
+
+  .profile__tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profile__tools .btn { white-space: nowrap; font-size: max(1.15rem, calc(16 * var(--u))); letter-spacing: 0; }
+}
+
+/* ── 13. Profile on a phone held sideways (owner, 28 Dec: "Most of the features in this page are also hidden in iPhone due to
+   wasted screen space"): Back moves beside a smaller plate, the separator goes, the frames get thinner and the panels take the
+   rest of the height, so all four tools show without scrolling. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .route--profile { padding-top: max(0.4rem, var(--safe-t)); padding-bottom: max(0.4rem, var(--safe-b)); }
+  .route--profile .route__stack { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; gap: 0.4rem 0; width: 100%; height: 100%; margin: 0; }
+  .route--profile .plate { grid-area: 1 / 2; width: calc(440 * var(--u)); }
+  .route--profile .plate__title { font-size: 1.15rem; }
+  .route--profile .route__actions { grid-area: 1 / 1; justify-self: start; align-self: center; }
+  .route--profile .route__panels { grid-area: 2 / 1 / 3 / 4; width: 100%; height: auto; min-height: 0; }
+  .route--profile .skin-sep { display: none; }
+  .route--profile .route-panel { --cap-x: calc(50 * var(--u)); --cap-y: calc(32 * var(--u)); --crown: 49.5; border-width: calc(36 * var(--u)) calc(32 * var(--u)) calc(26 * var(--u)); gap: 0.5rem; }
+  .route--profile .route-panel__body { gap: 0.8rem; }
+  .route--profile .profile__tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem 0.6rem; }
+  .route--profile .profile__tools .btn { --bh: max(4.4rem, 36px); min-height: max(4.4rem, 36px); white-space: nowrap; }
 }
