@@ -1,6 +1,12 @@
 {
   "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
   "notes": [
+    {"id": "1.0.0-rebuild.165", "version": "1.0.36", "date": "2026-12-28", "items": [
+      {"text": "Deck Health now says when you have too many of something, not only too few. Lands and ramp count together as one mana total.", "open": "my-decks"},
+      {"text": "Each Health check shows your own cards behind it. Its fixes are card pictures with arrows, and More opens every card that does the job.", "open": "my-decks"},
+      "Health now flags cards that sit unused in practice games or work against your game plan, and says when your main plan is short of cards.",
+      "New decks swap out cards their practice games never use, and cards that copy abilities now count in a Clones / copies deck."
+    ]},
     {"id": "1.0.0-rebuild.164", "version": "1.0.35", "date": "2026-12-28", "items": [
       "Hold your phone or iPad upright on any menu screen, including Profile and Settings. Only a game and the Table Tracker still need it sideways.",
       "Profile now shows everything at once on a phone: your stats, Playmats and Dice, Table Defaults, Achievements and Game History, with no scrolling."
