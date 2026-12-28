@@ -1502,13 +1502,17 @@ function* scoreCheckG(d, R, o) {
               x.p != null &&
               !(R.cap && !(x.p < R.cap) && !(own && own.has(x._n)))
           ).sort((a, b) => vv(b) - vv(a)),
-          pick = new Map();
-        P.slice(0, UP.spareN).forEach(x => pick.set(x._n, x));
-        ['budget', 'mid'].forEach(t =>
-          P.filter(x => underCap(x.p, t))
-            .slice(0, 2)
-            .forEach(x => pick.set(x._n, x))
-        );
+          pick = new Map(),
+          landC = find(sp[0]);
+        // the strongest of them that fit the deck's plan (read only until there are enough)
+        const best = (n, f) => {
+          for (const x of P) {
+            if (n <= 0) return;
+            if (f(x) && planSwapOk(landC, x, d)) pick.set(x._n, x), n--;
+          }
+        };
+        best(UP.spareN, () => true);
+        ['budget', 'mid'].forEach(t => best(2, x => underCap(x.p, t)));
         // measured on fresh practice games, as one batch: the deck itself first, then each spare land swapped for a candidate
         const PK = [...pick.values()],
           fv = yield {kind: 'fresh', d, apex: o.apex, games: 200, keys: [['', '', 0]].concat(PK.map(c => [sp[0], c.n, 1]))},
