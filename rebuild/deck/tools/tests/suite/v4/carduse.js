@@ -36,4 +36,7 @@ run('__d.aims = ["reanimator", "sacrifice"]');
 const f = JSON.parse(run(`(() => { UP.hUse = 1; const d = JSON.parse(JSON.stringify(__d)), off = d.cards.filter(e => !e.l && find(e.n) && !tags(find(e.n)).land && !tags(find(e.n)).roles.size && !planCard(find(e.n), d))[0] || d.cards.filter(e => !e.l && find(e.n) && !tags(find(e.n)).land)[0]; cutCard(d, off.n, 1); addCard(d, "Grafdigger's Cage", 1);
   const G = healthGap(d), n0 = analyze(d).size, L = useFix(d, {own: new Set(), cap: deckCost(d) + 1}); return JSON.stringify({L, ok: gapHolds(G, healthGap(d)) && analyze(d).size === n0, left: cardUse0(d).list.length, on: L.every(x => planCard(find(x.add), d))}); })()`));
 T('CARDUSE-07 a build swaps it for a card of the plan', f.L.length === 1 && f.L[0].cut === "Grafdigger's Cage" && f.ok && !f.left && f.on, JSON.stringify(f));
+// owner's Deadpool deck, 28 Dec: The Darkness Crystal exiles the opponents' creatures the deck wants to take from their graveyards
+const rob = ['Supper for Spiders', 'Shark Shredder, Killer Clone'];
+T('CARDUSE-08 exiling opponents\u2019 creatures is a conflict only when two cards need their graveyards', has(read(['The Darkness Crystal'].concat(rob)), 'The Darkness Crystal') && has(read(['Leyline of the Void'].concat(rob)), 'Leyline of the Void') && !has(read(['The Darkness Crystal', 'Reanimate', 'Animate Dead', 'Necromancy']), 'The Darkness Crystal'));
 console.log('carduse:', bad ? bad + ' FAILED' : 'all pass');
