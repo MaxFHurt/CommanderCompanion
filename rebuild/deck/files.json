@@ -27,6 +27,7 @@
   "engine/review.js",
   "engine/improve.js",
   "engine/judge.js",
+  "engine/healthfill.js",
   "engine/goal.js"
  ],
  "ui": [

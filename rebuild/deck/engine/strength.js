@@ -853,7 +853,19 @@ function strFinish0(d, tier, keep) {
         add = best.n;
         OM.cur = best.v;
       }
-      cutCard(d, e.n, 1);
+      // UP.hFill: no swap takes a job, a way to win or the curve below its health check. The stronger card then goes in for another
+      // card on the list instead, one whose job the deck can spare
+      let out = e.n;
+      if (UP.hFill) {
+        const G0 = healthGap(d);
+        if (!healthHolds(d, out, add, G0))
+          out = L.map(x => x.cut)
+            .filter(n => n !== e.n && entryOf(d, n) && !entryOf(d, n).l && themeOk(n, add) && tags(find(n)).land === tags(find(add)).land && strValue(find(add), d, casual) > strValue(find(n), d, casual))
+            .slice(0, 8)
+            .find(n => chainCutOk(d, n, add) && (typeof gpSwapOk !== 'function' || gpSwapOk(d, n, add)) && healthHolds(d, n, add, G0));
+        if (!out) continue;
+      }
+      cutCard(d, out, 1);
       addCard(d, add, 1);
       k++;
     }

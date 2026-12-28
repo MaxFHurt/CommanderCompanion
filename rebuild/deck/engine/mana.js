@@ -142,7 +142,8 @@ function fixSwaps(d, kind, o) {
     c.ci.every(z => ctx.ident.includes(z)) &&
     mustOk(c, d) &&
     priceOk(c) &&
-    (!o.only || o.only(c));
+    (!o.only || o.only(c)) &&
+    (!o.room || o.room(c)); // o.room: what the budget has left (engine/healthfill.js)
   const short = j => (A.roles[j] || 0) <= (T[j] || 0); // a job at or below its target is not given up
   const spells = d.cards
     .map(e => ({e, c: find(e.n)}))
@@ -996,18 +997,10 @@ const HF_KIND = {Lands: 'landsUp', Ramp: 'ramp', Draw: 'draw', Removal: 'removal
 function healthFails(d, e) {
   return deckHealth(d, analyze(d), e).filter(x => (x.s === 'warn' || x.s === 'bad') && HF_KIND[x.k]);
 }
-// Mana base for 4-5 colour decks (idea manabase45, owner approved 7 Dec): one land at a time ran out of trades, and the
-// generator's cheap stand-ins left fetch lands with nothing to fetch (Jodah at Mid: four basic-land fetchers and one basic).
-// Each land is valued by the deck's colours it really makes (a basic fetcher: the colours of the basics in the deck), weighted
-// by how many of the deck's coloured pips need them, plus speed; the weakest lands give way to the best lands the deck's price
-// level allows, then practice games decide: the new mana base stays only if the deck is stuck on a colour less often.
-function manaBaseFix(d, o) {
-  o = o || {};
-  const ctx = ctxOf(d),
-    id = ctx.ident;
-  if (id.length < 4 || d.format !== 'commander') return [];
-  const own = o.own || new Set(),
-    keep = o.keep || new Set(),
+// What a land gives this deck: the colours it really makes (a basic fetcher: the colours of the basics in the deck), weighted by how
+// many of the deck's coloured pips need them, plus speed.
+function landWorth(d) {
+  const id = ctxOf(d).ident,
     pip = {};
   d.cards.forEach(e => {
     const c = find(e.n);
@@ -1023,6 +1016,20 @@ function manaBaseFix(d, o) {
     const w = cols.reduce((a, z) => a + (pip[z] || 0) / tot, 0);
     return w * 2 + Math.min(cols.length, 3) * 0.25 + (s.tapped ? 0 : s.cond ? 0.3 : 0.6);
   };
+  return val;
+}
+// Mana base for 4-5 colour decks (idea manabase45, owner approved 7 Dec): one land at a time ran out of trades, and the
+// generator's cheap stand-ins left fetch lands with nothing to fetch (Jodah at Mid: four basic-land fetchers and one basic).
+// Each land is valued by landWorth; the weakest lands give way to the best lands the deck's price
+// level allows, then practice games decide: the new mana base stays only if the deck is stuck on a colour less often.
+function manaBaseFix(d, o) {
+  o = o || {};
+  const ctx = ctxOf(d),
+    id = ctx.ident;
+  if (id.length < 4 || d.format !== 'commander') return [];
+  const own = o.own || new Set(),
+    keep = o.keep || new Set(),
+    val = landWorth(d);
   const priceOk = c => own.has(c._n) || !d.tier || d.tier === 'apex' || c.p == null || underCap(c.p, d.tier);
   const inDeck = new Set(d.cards.map(e => keyOf(e.n))),
     dis = new Set((d.dismissed || []).map(keyOf));
@@ -1044,7 +1051,7 @@ function manaBaseFix(d, o) {
   // a total budget (the contract's, or a generated Budget deck's) is kept: a land that would pass it is skipped
   let B = null;
   try {
-    B = typeof reviewBudget === 'function' ? reviewBudget(d, own) : null;
+    B = o.cap > 0 ? {total: o.cap, limit: Math.max(o.cap, deckCost(d, own))} : typeof reviewBudget === 'function' ? reviewBudget(d, own) : null;
   } catch (e) {}
   const price = c => (!c || isBasic(c.n) || own.has(c._n) ? 0 : c.p || 0);
   let i = 0;

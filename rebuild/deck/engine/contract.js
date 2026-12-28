@@ -600,6 +600,7 @@ function archSpend(d, total, own) {
     pool = LIB.filter(
       x => !isBasic(x.n) && x.p != null && legalIn(x, d.format) && x.ci.every(k => ctx.ident.includes(k)) && mustOk(x, d) && !dis.has(x._n) && underCap(x.p, tier)
     ),
+    held = new Set(),
     ups = new Map(),
     upsOf = c => {
       if (!ups.has(c._k)) {
@@ -623,10 +624,15 @@ function archSpend(d, total, own) {
         const extra = cost(y) - px;
         if (extra > left) continue;
         const g = (val(y) - vx) / Math.max(0.5, extra);
-        if (!best || g > best.g) best = {e, y, g};
+        if ((!best || g > best.g) && !held.has(x._k + '>' + y._k)) best = {e, x, y, g};
       }
     }
     if (!best) break;
+    if (!healthHolds(d, best.e.n, best.y.n)) {
+      held.add(best.x._k + '>' + best.y._k); // stronger, but the deck would miss a job, a way to win or its curve (UP.hFill)
+      guard++;
+      continue;
+    }
     cutCard(d, best.e.n, 1);
     addCard(d, best.y.n, 1);
     used.add(best.y._n);

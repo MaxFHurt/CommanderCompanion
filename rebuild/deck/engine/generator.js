@@ -1557,7 +1557,8 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
       nd.archLast.budget = archBudget(nd, ownAll || new Set()); // the contract's budget, at every price level
     }
     // a generated deck starts healthy (owner, 7 Dec): Fix swaps until every health check passes
-    if (fill && !nd.archRef && typeof healthFinish === 'function') {
+    if (fill && !nd.archRef && UP.hFill) yield* genHealthG(nd, seeds, ownAll || new Set(), combo);
+    else if (fill && !nd.archRef && typeof healthFinish === 'function') {
       const ho = {own: ownAll || new Set(), keep: (seeds || []).map(c => (typeof c === 'string' ? c : c.n)).concat(combo ? combo.names : [], nd.stratKeep || [])}, // + the wanted combo's pieces (V4 Phase 05)
         hf = healthFinish(nd, ho),
         // then the checks practice games measure (being stuck on a colour, ways to win), a few swaps
@@ -1580,6 +1581,36 @@ function* genDeckG(nd, seeds, ownOnly, ownAll, fill) {
     upgradePaths.own = own0;
     if (arch) ARCH_OWN = archOwn0;
   }
+}
+// The most a build may spend: {fit: the total the player set, cap: with its tolerance, own: the cards that cost nothing}, or null.
+function genCap(nd, own) {
+  const b = nd.contract && nd.contract.v === 2 && nd.contract.budget;
+  if (b)
+    return b.limit === 'total' && +b.total > 0
+      ? {fit: +b.total, cap: +b.total * (1 + (b.adherence === 'strict' ? 0 : b.tolerance == null ? 0.1 : +b.tolerance)), own: b.measure === 'value' ? new Set() : own}
+      : null;
+  return nd.budget && nd.budget.total > 0 ? {fit: nd.budget.total, cap: nd.budget.total, own} : null;
+}
+// The last step of a build (UP.hFill, engine/healthfill.js): every job the plan or the budget left short is filled within the total,
+// what is left of the total is spent without undoing that, and only a check that still fails may use the budget's tolerance.
+function* genHealthG(nd, seeds, own, combo) {
+  const arch = !!(nd.contract && nd.contract.v === 2 && typeof archBudget === 'function'),
+    B = genCap(nd, own),
+    ho = {own: B ? B.own : own, keep: (seeds || []).map(c => (typeof c === 'string' ? c : c.n)).concat(combo ? combo.names : []), cap: B ? B.fit : 0};
+  let r = jobsFill(nd, ho),
+    n = r.length;
+  if (nd.tier !== 'apex' && n) yield* polishDeckG(nd, 0, {health: true, cap: B && {cap: B.fit}, own: B && B.own});
+  if (arch) nd.archLast.budget = archBudget(nd, own); // spends what is left; its swaps keep the checks passing
+  for (const cap of B ? [B.fit, B.cap] : [0]) {
+    r = jobsFill(nd, Object.assign({}, ho, {cap}));
+    n += r.length;
+    if (!r.left.length) break;
+  }
+  const cost = B ? deckCost(nd, B.own) : 0;
+  if (B && nd.budget) nd.budget.cost = cost;
+  if (arch && nd.archLast.budget) Object.assign(nd.archLast.budget, {cost, over: Math.max(0, Math.round((cost - nd.archLast.budget.cap) * 100) / 100)});
+  if (n || r.left.length) nd.healthFin = {swaps: n, left: r.left};
+  else delete nd.healthFin;
 }
 // A generated Budget deck with a total budget (owner, 20 Oct) fits it. Owned cards and basic lands cost nothing, and so does the
 // commander when the player owns it. deckCost is what the player would still have to buy.
