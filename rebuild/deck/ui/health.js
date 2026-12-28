@@ -48,7 +48,7 @@ function healthRead(d, A, peek) {
   });
   if (!peek && d.format === 'commander') {
     const J = shownJobs(d); // for reading only: no target
-    I.push({k: 'Interaction', s: 'info', t: J.counter + ' + ' + J.protect, j: J});
+    I.push({k: 'Interaction', s: 'info', t: J.counter + J.protect + (J.counter + J.protect === 1 ? ' card' : ' cards'), j: J});
   }
   const P = d.format === 'commander' && !peek ? planShift(d) : null;
   if (P) I.push({k: 'Plan', s: P.fade.length ? 'warn' : 'info', t: P.fade.length ? 'fading' : 'changing'});
