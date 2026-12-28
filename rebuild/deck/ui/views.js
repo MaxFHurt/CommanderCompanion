@@ -793,7 +793,7 @@ function aimPanel(d, ctx) {
   }
   h += bsec(
     'mech',
-    'Game plan, most important first',
+    'Game plan, in order',
     d.aims.length
       ? d.aims
           .map(
@@ -801,7 +801,7 @@ function aimPanel(d, ctx) {
               i +
               1 +
               ' ' +
-              esc(a === 'tribal' ? (ctx.tribe || 'Creature type') + ' tribal' : aimLabel(a, ctx.tribe).split(' / ')[0])
+              esc(a === 'tribal' ? (ctx.tribe || 'Creature type') + ' tribal' : aimLabel(a, ctx.tribe).split(' / ')[0].replace(/ \(.*/, ''))
           )
           .join(' · ')
       : 'None yet: add one',
