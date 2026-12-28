@@ -351,7 +351,7 @@ function saveShared() {
   pinPrints(d);
   d.custom = true;
   S.profile.decks.unshift(d);
-  S.draft = null;
+  parkDraft(); // the build being worked on stays among the unsaved decks
   S.deckId = d.id;
   S.view = 'decks';
   S.open = true;
@@ -3437,57 +3437,65 @@ function fxCard(d, k, p, i, own) {
   );
 }
 const fxPow = v => (v == null ? '' : Math.abs(v) < 0.05 ? '<span class="chip">Same power</span>' : '<span class="chip ' + (v > 0 ? 'good' : 'warn') + '">' + (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1) + ' power</span>');
-// The carousel itself, for any list of swaps: cards = the tiles' html, more = the last tile. Pages of four, arrows and swipe.
-function fxCarousel(k, cards, more) {
+// The carousel itself, for any list of cards: k names it, cards = the tiles' html, more = the last tile, say = what it holds, for a
+// screen reader. Pages of four, arrows and swipe. A check has two of them: its fixes, and the deck's own cards (ui/health.js hpHaveHtml).
+function fxCarousel(k, cards, more, say) {
   const T = cards.concat(more ? [more] : []),
     n = Math.ceil(T.length / FX_PAGE),
     pages = [];
   for (let i = 0; i < T.length; i += FX_PAGE) pages.push('<div class="fxpage">' + T.slice(i, i + FX_PAGE).join('') + '</div>');
-  const at = Math.min(fxAt(k), n - 1);
+  const at = Math.min(fxAt(k).i, n - 1);
   return (
+    '<div class="fxcar" data-k="' + esc(k) + '">' +
     (n > 1
-      ? '<div class="row sheethead pghead fxhead"><button class="btn shnav" data-act="fx-go" data-v="-1"' + (at ? '' : ' disabled') + ' aria-label="Previous cards">‹ Prev<span class="xs-hide">ious</span></button><span class="lab" id="fx-at" role="status">' + fxTxt(at, n) + '</span>' +
+      ? '<div class="row sheethead pghead fxhead"><button class="btn shnav" data-act="fx-go" data-v="-1"' + (at ? '' : ' disabled') + ' aria-label="Previous cards">‹ Prev<span class="xs-hide">ious</span></button><span class="lab fxat" role="status">' + fxTxt(at, n) + '</span>' +
         '<button class="btn pri shnav" data-act="fx-go" data-v="1"' + (at + 1 < n ? '' : ' disabled') + ' aria-label="Next cards">Next ›</button></div>'
       : '') +
-    '<div class="fxpages" id="fxpages" data-k="' + esc(k) + '" role="group" aria-label="Cards that fix this, four per page" tabindex="0">' + pages.join('') + '</div>'
+    '<div class="fxpages" role="group" aria-label="' + esc(say || 'Cards that fix this') + ', four per page" tabindex="0">' + pages.join('') + '</div></div>'
   );
 }
-const FXPG = {k: '', i: 0, until: 0};
+const FXPG = new Map(); // the page each carousel is on: name -> {sig, i, until}
 const fxTxt = (i, n) => 'Page ' + (i + 1) + ' of ' + n;
-const fxKey = k => (cur() ? popSig(cur()) : '') + '|' + k; // another check or another card in the deck starts again at the first page
+// another card in the deck starts them again at the first page
 function fxAt(k) {
-  if (FXPG.k !== fxKey(k)) Object.assign(FXPG, {k: fxKey(k), i: 0, until: 0});
-  return FXPG.i;
+  const sig = cur() ? popSig(cur()) : '';
+  let g = FXPG.get(k);
+  if (!g || g.sig !== sig) FXPG.set(k, (g = {sig, i: 0, until: 0}));
+  return g;
 }
 function fxMark(st) {
   const n = st.children.length,
-    at = $('#fx-at');
-  if (at && at.textContent !== fxTxt(FXPG.i, n)) at.textContent = fxTxt(FXPG.i, n);
-  document.querySelectorAll('[data-act="fx-go"]').forEach(b => (b.disabled = b.dataset.v === '1' ? FXPG.i + 1 >= n : FXPG.i <= 0));
+    car = st.closest('.fxcar'),
+    i = fxAt(car.dataset.k).i,
+    at = car.querySelector('.fxat');
+  if (at && at.textContent !== fxTxt(i, n)) at.textContent = fxTxt(i, n);
+  car.querySelectorAll('[data-act="fx-go"]').forEach(b => (b.disabled = b.dataset.v === '1' ? i + 1 >= n : i <= 0));
 }
 function fxPlace() {
-  const st = $('#fxpages');
-  if (!st) return;
-  st.scrollLeft = Math.min(fxAt(st.dataset.k), st.children.length - 1) * st.clientWidth;
-  fxMark(st);
+  document.querySelectorAll('.fxcar .fxpages').forEach(st => {
+    st.scrollLeft = Math.min(fxAt(st.parentNode.dataset.k).i, st.children.length - 1) * st.clientWidth;
+    fxMark(st);
+  });
 }
-function fxGo(by) {
-  const st = $('#fxpages');
+function fxGo(car, by) {
+  const st = car && car.querySelector('.fxpages');
   if (!st) return;
-  FXPG.i = Math.max(0, Math.min(st.children.length - 1, fxAt(st.dataset.k) + by));
-  FXPG.until = Date.now() + 700; // while it glides there, the pages passed on the way don't count
+  const g = fxAt(car.dataset.k);
+  g.i = Math.max(0, Math.min(st.children.length - 1, g.i + by));
+  g.until = Date.now() + 700; // while it glides there, the pages passed on the way don't count
   fxMark(st);
-  st.scrollTo({left: FXPG.i * st.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  st.scrollTo({left: g.i * st.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
 }
 document.addEventListener(
   'scroll',
   ev => {
     const st = ev.target;
-    if (!st || st.id !== 'fxpages' || !st.clientWidth) return;
-    const i = Math.round(st.scrollLeft / st.clientWidth);
-    if (FXPG.until > Date.now() && i !== FXPG.i) return;
-    FXPG.until = 0;
-    FXPG.i = i;
+    if (!st || !st.classList || !st.classList.contains('fxpages') || !st.clientWidth) return;
+    const i = Math.round(st.scrollLeft / st.clientWidth),
+      g = fxAt(st.parentNode.dataset.k);
+    if (g.until > Date.now() && i !== g.i) return;
+    g.until = 0;
+    g.i = i;
     fxMark(st);
   },
   {capture: true, passive: true}

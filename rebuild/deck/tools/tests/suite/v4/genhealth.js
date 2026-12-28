@@ -42,7 +42,7 @@ for (const slug of process.argv[3].split(',')) {
       const own = new Set(__own ? LIB.filter(c => c.r && c.r < 4000).filter((c, i) => i % __own === 0).map(c => c._n) : []);
       genDeck(d, [], __own ? own : null, own, 'apex');
       const rows = x => { const A = analyze(x), e = evaluateDeck(x); return deckHealth(x, A, e).map(y => Object.assign(y, {lv: hpLevel(y, x, A, e)})).filter(y => y.s !== 'good'); },
-        read = x => rows(x).filter(y => y.lv === 'okay' || y.lv === 'bad' || y.k === 'Legal').filter(y => y.k !== 'Main plan' || UP.planFill).map(y => y.k + ' ' + y.t)
+        read = x => rows(x).filter(y => (y.lv === 'okay' || y.lv === 'bad' || y.k === 'Legal') && (UP.hOver || y.side !== 'over')).filter(y => y.k !== 'Main plan' || UP.planFill).map(y => y.k + ' ' + y.t)
           .concat(UP.hUse ? cardUse(x).list.filter(y => !entryOf(x, y.n).l).map(y => 'Card use ' + y.n) : []),
         h0 = read(d), go = !__b && EDH.key === d.commander && EDH.state === 'ok' && EDH.decks > 0 && !__own;
       if (go) genFinish(d, 'apex', new Set(), own);
