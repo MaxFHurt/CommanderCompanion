@@ -5,6 +5,11 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.27 live (28 Dec, build 1.0.0-rebuild.156, Deck Builder 258)
+- Aaron, 28 Dec: "Once a deck is built it needs a health tab. Move all deck health items to this tab and guide the player through fixing the deck like a help section." New deck tab Health (deck/ui/health.js): the checks, then one problem at a time with what is wrong, why it matters and its fixes, cheapest first and within the deck's budget. Fixes that would break another check are left out. The health line, health fixes, empty slots and "Check my deck" moved there from Build stats and Upgrades.
+- Aaron, 28 Dec, asked that the cards of deleted decks stay in the library, become free and are reused before new copies are added (pamvs6 93f7e7a8, UI-CS-FREE-01).
+- Tests: TESTS_HERE
+
 ## Version 1.0.26 live (27 Dec, build 1.0.0-rebuild.155, Deck Builder 257)
 - Owner: "Still reading 0's". Power's lowest point was a cheap deck with a tuned Budget manabase, so real decks short on lands and
   wipes read at or under it and stopped at 0. It is now basic lands + the weakest on-plan cards (strFloorCards), shown as power 5
