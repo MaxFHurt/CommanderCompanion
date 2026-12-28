@@ -457,6 +457,7 @@ const AIM_TEXT = {
 };
 function matchAim(c, key, tribe) {
   if (isPlanAim(key)) return planAim(c, key);   // a game plan read from the deck's cards (plans.js, UP.planList)
+  if (isPackAim(key)) return packFit(c, key);   // a plan with everything it needs (packs.js)
   if (isEdhAim(key)) {
     const m = EDH.tmap && EDH.tmap[key.slice(4)],
       x = m && edhOf(m, c),
@@ -1190,7 +1191,7 @@ function themeLockCtx(d) {
   const T = themeCtxC(d),
     types = new Set(T.types),
     tr = ctxOf(d).tribe,
-    ed = (d.aims || []).filter(isEdhAim).map(a => a.slice(4));
+    ed = (d.aims || []).map(aimSlug).filter(Boolean);
   if (tr) types.add(tr);
   if (ed.length) creatureTypes().forEach(t => ed.includes(tribeSlug(t)) && types.add(t));
   themeLockCtx.k = k;

@@ -345,5 +345,14 @@ button.card:hover { box-shadow: 0 0 0 2px var(--glow), 0 0 22px var(--pal-glow);
 .stratopt .stratn { color: var(--glow); opacity: 1; }
 .stratq { width: 100%; box-sizing: border-box; min-height: 44px; }
 .gppick .aim .t { flex: 1 1 auto; min-width: 0; }
+/* Whole plans and single mechanics (owner, 28 Dec) */
+.planhd { margin: 10px 0 2px; }
+.planhd b { display: block; font-size: 1.05em; color: var(--glow); }
+.planhd small { display: block; opacity: .8; }
+.stratopt .stratb { opacity: .95; }
+.gppick .aim { align-items: start; }
+.aim .t small.gpsub { color: inherit; opacity: .75; font: 400 13px var(--body, inherit); letter-spacing: 0; text-transform: none; margin-top: 2px; }
+.aim .t ul.gpsub { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; font-weight: 400; font-size: 13px; opacity: .85; }
+.aim .t ul.gpsub li { display: flex; justify-content: space-between; gap: 10px; }
 .gpline { align-items: center; flex-wrap: nowrap; }
 .gpline .gptxt { flex: 1 1 auto; min-width: 0; }

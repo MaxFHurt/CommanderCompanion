@@ -193,7 +193,7 @@ const STRAT_GROUPS = [
   {id: 'creatures', label: 'Creatures', keys: ['etb', 'flicker', 'leaves', ['tokens', 'Tokens / go wide'], 'populate', 'clones', 'big', 'cheatplay', 'pod', 'smalls', 'midrange', 'legends', 'commander', 'keywords', 'defenders', 'deathtouch', 'indestructible', 'fight', 'enrage', 'party', 'morph', 'mutate', 'manycopies', 'vanilla', 'creatureless']},
   {id: 'counters', label: 'Counters', keys: ['counters', 'proliferate', 'allcounters', 'kwcounters', 'minus', 'energy', 'experience', 'timecounters', 'radiation', 'modified', 'modular']},
   {id: 'life', label: 'Life', keys: ['lifegained', 'lifedrain', 'selfdamage', 'lifeswap']},
-  {id: 'grave', label: 'Graveyard and sacrifice', keys: ['sacrifice', ['graveyard', 'Graveyard'], 'reanimator', 'castgrave', 'selfmill', 'delirium', 'selfdiscard', 'fling', 'blood']},
+  {id: 'grave', label: 'Graveyard and sacrifice', keys: ['sacrifice', ['graveyard', 'Graveyard'], ['reanimator', 'Reanimation (cards that bring creatures back)'], 'castgrave', 'selfmill', 'delirium', 'selfdiscard', 'fling', 'blood']},
   {id: 'disrupt', label: 'Disrupt opponents', keys: ['annoy', 'discard', 'counterspells', 'removal', 'taxes', 'hexed', 'landkill', 'bounce', 'tempoplay', 'stun', 'milling', 'steal', 'drawpunish', 'donate', 'curses']},
   {id: 'damage', label: 'Direct damage', keys: ['burn', 'pingers', 'groupslug']},
   {id: 'spells', label: 'Spells', keys: ['spells', 'storm', 'copy', 'cantrips', 'freecast', 'xspells', 'flash', 'extraturns', 'convoke', 'kicker', 'modal', 'miracles', 'adventures', 'lessons', 'combo', ['control', 'Control']]},
@@ -304,7 +304,7 @@ const FEED_ETB = new Set(['etb', 'blink', 'flicker']);
 // An EDHREC theme only counts the cards on its page, the ones many of its players run; a card whose text plainly does the plan serves
 // it too, however few decks have found it (Pain 101 and Aberrant Return in edh:reanimator).
 function aimFeed(c, a) {
-  const k = isEdhAim(a) ? a.slice(4) : a,
+  const k = isEdhAim(a) ? a.slice(4) : isPackAim(a) ? packCore(packId(a)) : a,
     f = feeds(c),
     w = (FEED_FOR[k] || []).filter(x => f[x[0]]).map(x => x[1]);
   if (isEdhAim(a) && !w.length) {
@@ -346,15 +346,24 @@ const FEED_PLAIN = new Set(['artifacts', 'enchantments', 'spells', 'aggro', 'con
 function stratFloor(d, own, keep) {
   if (!UP.stratMin || !d.aimLocked || d.format !== 'commander') return [];
   const aims = d.aims || [],
-    text = aims.filter(a => isPick(a) || (THEMES[a] && THEMES[a].re));
+    picks = aims.filter(a => isPick(a) || isPackAim(a) || (THEMES[a] && THEMES[a].re)),
+    // a plan with several parts holds a share of each (packs.js); its own job is filled first
+    text = picks.flatMap(a => (isPackAim(a) ? packParts(a).map((p, i) => ({a, i, n: p[1]})).filter(p => p.n) : [{a}]));
   if (!text.length) return [];
-  const many = text.length > 5;
+  // with parts, as with more than five plans, nearly every card serves one of the shares
+  const many = picks.length > 5 || picks.some(isPackAim);
   // the plans share the deck: up to five hold their full share, more split what those five would hold, at least three cards each
-  const share = a => (a === aims[0] ? UP.stratMin : !many ? UP.stratMin2 : Math.max(3, Math.floor((4 * UP.stratMin2) / (text.length - 1))));
+  const each = picks.length > 5 ? Math.max(3, Math.floor((4 * UP.stratMin2) / (picks.length - 1))) : UP.stratMin2;
+  const share = u => {
+    const top = u.a === aims[0];
+    if (u.i == null) return top ? UP.stratMin : each;
+    // a plan further down holds a smaller package of the same make-up, its own job rounded up
+    return top ? u.n : Math[u.i ? 'floor' : 'ceil']((u.n * each * 1.25) / packParts(u.a).reduce((n, p) => n + p[1], 0));
+  };
   // a Clones / copies share is made of cards that copy cards; the ones that copy abilities are on plan and stay, but don't stand in for them
   // (measured: they took the place of 2 to 6 of the 16 clones)
-  const own1 = (c, a) => fits(c, a) && (a !== 'clones' || !!tags(c).th.clones || COPY_SELF.test(c.o || ''));
-  const fits = (c, a) => matchAim(c, a, d.tribe) >= 0.7,
+  const own1 = (c, u) => fits(c, u) && (u.a !== 'clones' || !!tags(c).th.clones || COPY_SELF.test(c.o || ''));
+  const fits = (c, u) => (u.i == null ? matchAim(c, u.a, d.tribe) >= 0.7 : packDoes(c, u.a).includes(u.i)),
     rows = () => d.cards.map(e => ({e, c: find(e.n)})).filter(r => r.c && !tags(r.c).land),
     kept = new Set((keep || []).concat((d.contract && d.contract.required) || []).map(norm)),
     combo = new Set(),
@@ -365,7 +374,7 @@ function stratFloor(d, own, keep) {
     const ctx = ctxOf(d),
       have = new Set(d.cards.map(e => norm(e.n)).concat([d.commander, d.partner].filter(Boolean).map(norm))),
       dis = new Set((d.dismissed || []).map(norm)),
-      pool = goalRank(d, a, LIB.filter(c =>
+      pool = goalRank(d, a.a, LIB.filter(c =>
         !have.has(c._n) && !dis.has(c._n) && !tags(c).land && own1(c, a) && legalIn(c, 'commander') && c.ci.every(z => ctx.ident.includes(z)) &&
         (ctx.cap === Infinity || underCap(c.p, d.tier || 'budget')) && mustOk(c, d) && !(own && own.size && !own.has(c._n)))),
       A = analyze(d),
@@ -396,8 +405,9 @@ function stratFloor(d, own, keep) {
       need--;
     }
     // the share is kept whole: the cards that were there before as well as the ones just added
-    goalRank(d, a, rows().map(r => r.c).filter(c => own1(c, a))).slice(0, share(a)).forEach(c => out.includes(c.n) || out.push(c.n));
+    goalRank(d, a.a, rows().map(r => r.c).filter(c => own1(c, a))).slice(0, share(a)).forEach(c => out.includes(c.n) || out.push(c.n));
   }
+  aims.filter(isPackAim).forEach(a => packTrim(d, a, a === aims[0] ? 1 : 0.5, {ok: c => legalIn(c, 'commander') && mustOk(c, d) && !(own && own.size && !own.has(c._n)), held: r => r.e.l || kept.has(r.c._n) || CORE.has(r.c._n) || combo.has(r.c._k) || out.includes(r.c.n) || (sgOn(d) && sgStr(r.c) >= UP.sGuard), b}));
   return out;
 }
 
@@ -424,7 +434,7 @@ function planJob(d) {
   if (!UP.planDo || !d || d.format !== 'commander') return null;
   const a = (d.aims || [])[0],
     tag = a && isEdhAim(a) ? a.slice(4) : '',
-    k = !a ? '' : !tag ? a : PLAN_DOES[tag] ? tag : stratOfTag(tag) || (tag === 'aristocrats' ? 'sacrifice' : '');
+    k = !a ? '' : isPackAim(a) ? packCore(packId(a)) : !tag ? a : PLAN_DOES[tag] ? tag : stratOfTag(tag) || (tag === 'aristocrats' ? 'sacrifice' : '');
   if (!Object.prototype.hasOwnProperty.call(PLAN_DOES, k)) return null;
   const P = PLAN_DOES[k],
     did = c => planJobDid(c, k),

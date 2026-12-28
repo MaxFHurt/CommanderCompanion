@@ -1399,7 +1399,7 @@ async function genReady(nd, ownOnly, fill) {
       if (!playData()) go = false;
       else {
         if (themeDefaults(nd)) nd.aimAuto = true;
-        if ((nd.aims || []).some(a => isEdhAim(a) && !(EDH.tmap || {})[a.slice(4)])) await loadThemes(nd.commander, nd.aims);
+        if ((nd.aims || []).some(aimWaits)) await loadThemes(nd.commander, nd.aims);
       }
     } catch (e) {
       go = false;
@@ -2033,7 +2033,7 @@ function readBackup(text) {
           dismissed: []
         },
         d,
-        {tier: TIERS[d.tier] ? d.tier : 'budget', aims: (d.aims || []).filter(a => THEMES[a] || isPick(a) || isEdhAim(a) || isPlanAim(a))}
+        {tier: TIERS[d.tier] ? d.tier : 'budget', aims: (d.aims || []).filter(a => THEMES[a] || isPick(a) || isEdhAim(a) || isPlanAim(a) || isPackAim(a))}
       )
     );
   S.pendingRestore = {p, when};

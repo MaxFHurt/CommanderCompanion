@@ -59,4 +59,14 @@ const COPIES = {'Strionic Resonator': 1, 'Rings of Brighthearth': 1, 'Lithoform 
   nc = Object.keys(COPIES).filter(n => run(`find(${JSON.stringify(n)}) ? (matchAim(find(${JSON.stringify(n)}), 'clones', '') >= 0.7 ? 1 : 0) : -1`) === 1 - COPIES[n]),
   seen = +run(`LIB.filter(c => copiesMore(c) && !tags(c).th.clones).length`);
 T('STRAT-12 cards that copy abilities count in a Clones / copies deck', !nc.length && seen > 80 && seen < 260, seen + ' more cards' + (nc.length ? ', wrong: ' + nc.join('; ') : ''));
+// A game plan brings its whole package (owner, 28 Dec: "the entire kill and revive loop"): each plan covers real mechanics and has cards for
+// every part, known cards fill the right part, single picks fold into their plan, and an extra is not counted twice
+const pf = run(`(() => { const K = new Set(STRAT_GROUPS.flatMap(g => g.keys.map(x => Array.isArray(x) ? x[0] : x))), L = LIB.filter(c => c.r && c.r < 15000 && legalIn(c, 'commander') && !tags(c).land), out = [];
+  for (const id in PACKS) { const a = 'pack:' + id; packKeys(a).concat(packCore(id)).filter(k => !K.has(k)).forEach(k => out.push(id + ' covers unknown ' + k)); PACKS[id].parts.forEach((p, i) => { if (L.filter(c => packDoes(c, a).includes(i)).length < 40) out.push(id + ' has few cards for ' + p[0]); }); if (!PACK_GROUPS.some(g => g[0] === PACKS[id].group)) out.push(id + ' is in no group'); }
+  return out.join('; '); })()`),
+  PART = [['Animate Dead', 0], ['The Darkness Crystal', 0], ['Faithless Looting', 1], ['Viscera Seer', 1], ['Entomb', 1], ['Gray Merchant of Asphodel', 2], ['Black Cat, Cunning Thief', 2], ['Feign Death', 3], ['Supper for Spiders', 4], ['Blood Artist', 4], ['Lembas', -1], ['Sol Ring', -1], ['Lightning Bolt', -1]]
+    .filter(([n, i]) => { const v = JSON.parse(run(`JSON.stringify(packDoes(find(${JSON.stringify(n)}), 'pack:reanimator'))`)); return i < 0 ? v.length : !v.includes(i); }),
+  fold = run(`packGroup(['reanimator', 'sacrifice', 'etb', 'annoy', 'lifegained', 'landfall', 'snow']).join() + '|' + packGroup(['pack:reanimator', 'sacrifice']).join() + '|' + packToggle(['snow', 'reanimator'], 'pack:reanimator').join()`),
+  twice = run(`(c => [aimM(c, ['pack:reanimator', 'sacrifice'], 0, ''), aimM(c, ['pack:reanimator', 'sacrifice'], 1, ''), aimM(c, ['pack:big', 'sacrifice'], 1, '')].map(x => +!!x).join(''))(find('Viscera Seer'))`);
+T('STRAT-13 a game plan brings its whole package', !pf && !PART.length && fold === 'pack:reanimator,pack:annoy,pack:lifegain,pack:lands,snow|pack:reanimator,sacrifice|snow,pack:reanimator' && twice === '101', [pf, PART.join('; '), fold, twice].filter(Boolean).join(' · '));
 process.exit(bad ? 1 : 0);

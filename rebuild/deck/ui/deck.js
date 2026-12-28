@@ -1682,7 +1682,7 @@ const THEME_EDH = {
   draw: /draw|wheel/
 };
 // a card that does the theme itself: a built-in theme, or a strategy only a player picks (engine/strats.js)
-const themeIs = (c, k) => (isPick(k) ? pickFit(c, k) === 1 : tags(c).th[k] === 1);
+const themeIs = (c, k) => (isPackAim(k) ? themeIs(c, packCore(packId(k))) : isPick(k) ? pickFit(c, k) === 1 : tags(c).th[k] === 1);
 function themeCards(k, tribe) {
   const key = k + '|' + (tribe || '') + '|' + LIB.length;
   if (themeCards.k === key) return themeCards.v;
@@ -1701,6 +1701,7 @@ function themeCards(k, tribe) {
 }
 function themeCommanders(k, tribe, colors, n) {
   if (k === 'tribal' && !tribe) return [];
+  const k0 = isPackAim(k) ? packCore(packId(k)) : k;
   const pool = themeCards(k, tribe),
     tre = tribe ? new RegExp('\\b' + tribe + (tribe === 'Elf' ? '|Elves' : '') + 's?\\b') : null,
     out = [];
@@ -1716,12 +1717,12 @@ function themeCommanders(k, tribe, colors, n) {
               : tre.test(frontType(c))
                 ? 0.5
                 : 0
-          : st.themes[0] === k
+          : st.themes[0] === k0
             ? 2
-            : st.themes.includes(k)
+            : st.themes.includes(k0)
               ? 1.5
               : themeIs(c, k)
-                ? isPick(k) ? 1.5 : 1
+                ? isPick(k0) ? 1.5 : 1
                 : 0;
     if (!own) continue;
     const deep = pool.filter(x => x.ci.every(z => c.ci.includes(z))).length,
@@ -1738,7 +1739,7 @@ function themeBuildBox() {
   let h =
     '<div class="grp" id="themebuild"><span class="lab">Or start from a theme</span><p class="note" style="margin:0">Pick what the deck should do. The Deck Builder suggests the commanders that build around it best, then designs the deck with that theme first.</p><div class="row" role="group" aria-label="Theme"><button class="btn sm' + (k === 'tribal' ? ' pri' : '') + '" data-act="gen-tpick" data-v="tribal" aria-pressed="' + (k === 'tribal') + '">' + esc(THEMES.tribal.label) + '</button>' +
     (k && k !== 'tribal' ? '<button class="btn sm pri" data-act="gen-tpick" data-v="' + esc(k) + '" aria-pressed="true">' + esc(aimLabel(k)) + '</button>' : '') +
-    '</div><div class="stratall">' + stratFindHtml('theme') + stratMenuHtml('theme', 'gen-tpick', stratCatalog(null), x => (x.k === k ? k : '')) + '</div>';
+    '</div><div class="stratall">' + stratFindHtml('theme') + planMenuHtml('theme', 'gen-tpick', stratCatalog(null), x => (x.k === k ? k : '')) + '</div>';
   if (!k) return h + '</div>';
   if (k === 'tribal')
     h +=
@@ -2030,7 +2031,8 @@ function genMechs(c, st) {
     const lab = k === 'tribal' ? st.tribe + ' tribal' : aimLabel(k);
     if (!L.some(x => x[0] === k || x[0] === stratAim(k, c) || sameStratLabel(x[1], lab))) L.push([k, lab]);
   });
-  return L;
+  // what a popular theme names is offered as the whole plan (engine/packs.js), each plan once
+  return L.map(x => (packOf(x[0]) ? [packOf(x[0]), aimLabel(packOf(x[0])).replace(/ \(.*/, '')] : x)).filter((x, i, A) => A.findIndex(y => y[0] === x[0]) === i);
 }
 // One strategy under two names ("Tokens" from its players, "Tokens / go wide" from its text): offer it once
 function sameStratLabel(a, b) {

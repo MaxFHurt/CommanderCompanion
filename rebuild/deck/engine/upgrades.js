@@ -242,7 +242,7 @@ function baseScoreRaw(c, d, ctx, CARDS) {
     gQ = gpF(d, 'quality'),
     gC = gpF(d, 'competitive');
   (d.aims || []).forEach((a, i) => {
-    let m = matchAim(c, a, ctx.tribe);
+    let m = aimM(c, d.aims, i, ctx.tribe);
     // UP.planSide (idea planside): without play data, a card doing only the plan job the commander does itself counts less
     if (m && UP.planSide && thinE && isPlanAim(a) && ctx.cmd && typeof planSideFam === 'function' && planSideCapped(c, planSideFam(ctx.cmd, a))) m *= UP.planSide;
     if (m) {
@@ -250,7 +250,8 @@ function baseScoreRaw(c, d, ctx, CARDS) {
       if (m >= 0.7) {
         hit = true;
         // reason text only: a theme-page label needs the card itself to do that (ownAim); the score above is unchanged
-        if ((!isEdhAim(a) && a !== 'lifegain') || ownAim(c, isEdhAim(a) ? a.slice(4) : a, ctx)) why.push(a === 'tribal' ? ctx.tribe + ' synergy' : isEdhAim(a) ? themeWhy(a, c) : aimLabel(a, ctx.tribe));
+        if (isPackAim(a)) why.push(packWhy(c, a) || aimLabel(a, ctx.tribe));
+        else if ((!isEdhAim(a) && a !== 'lifegain') || ownAim(c, isEdhAim(a) ? a.slice(4) : a, ctx)) why.push(a === 'tribal' ? ctx.tribe + ' synergy' : isEdhAim(a) ? themeWhy(a, c) : aimLabel(a, ctx.tribe));
       }
     }
   });
@@ -526,17 +527,26 @@ function recommend(d, swaps, fillOnly) {
     // as the deck fills it. A card's aim credit (in baseScore) is scaled by exp(-have/tau), tau set so that the credit is
     // 15% at the aim's target count (UP.margT; a legendary-spells plan UP.margTL): the first cards of a plan count in full, the
     // twentieth little, and cards that do something else come in. Only ever lowers a card's value, so p.ub stays a bound.
-    const MG = UP.marg && d.format === 'commander' ? (() => {
+    // A plan of several parts (packs.js) always works this way, part by part: discard outlets past their share stop counting while
+    // reanimation is still short (UP.packT: how full the share is when the credit is down to a third; the
+    // plan's own job falls half as fast).
+    const MG = (UP.marg || (d.aims || []).some(isPackAim)) && d.format === 'commander' ? (() => {
       const aims = (d.aims || []).slice(), thinE = !ctx.edh || !ctx.edh.map || ctx.edh.map.size < 60, kA = thinE ? UP.thA : 1;
       const cs = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land),
         tgt = a => (a === 'plan:legendary' ? UP.margTL : UP.margT),
         have = aims.map(a => cs.filter(c => matchAim(c, a, ctx.tribe) >= 0.7).length),
         tau = aims.map(a => tgt(a) / 1.897),
+        pk = aims.map(a => isPackAim(a) && packParts(a).map((p, j) => ({have: cs.filter(c => packDoes(c, a).includes(j)).length, tau: (Math.max(1, p[1]) * UP.packT * (j ? 1 : 2)) / 1.1}))),
+        fall = (c, i) => {
+          if (!pk[i]) return UP.marg * (1 - Math.exp(-have[i] / tau[i]));
+          const L = packDoes(c, aims[i]);
+          return Math.min(...(L.length ? L : [0]).map(j => 1 - Math.exp(-pk[i][j].have / pk[i][j].tau)));
+        },
         M = new Map(),
-        mOf = c => { let v = M.get(c._k); if (!v) M.set(c._k, (v = aims.map(a => matchAim(c, a, ctx.tribe)))); return v; };
+        mOf = c => { let v = M.get(c._k); if (!v) M.set(c._k, (v = aims.map((a, i) => aimM(c, aims, i, ctx.tribe)))); return v; };
       return {
-        cut: c => { const m = mOf(c); let x = 0; for (let i = 0; i < aims.length; i++) if (m[i]) x += kA * AIM_K * aimAt(AIM_W, i) * aimLeanMul(d, aims[i]) * m[i] * UP.marg * (1 - Math.exp(-have[i] / tau[i])); return x; },
-        add: c => { const m = mOf(c); for (let i = 0; i < aims.length; i++) if (m[i] >= 0.7) have[i]++; }
+        cut: c => { const m = mOf(c); let x = 0; for (let i = 0; i < aims.length; i++) if (m[i]) x += kA * AIM_K * aimAt(AIM_W, i) * aimLeanMul(d, aims[i]) * m[i] * fall(c, i); return x; },
+        add: c => { const m = mOf(c); for (let i = 0; i < aims.length; i++) if (m[i] >= 0.7) { have[i]++; if (pk[i]) packDoes(c, aims[i]).forEach(j => pk[i][j].have++); } }
       };
     })() : null;
     const bonus = c => {
@@ -2290,6 +2300,8 @@ const UP = {
   ledTok: 1.2,
   ledLife: 0.4,
   ledTempo: 0.75,
+  packMax: 2.2, // a plan's part holds at most this many times its share in a new deck (packs.js packTrim); 0 = no limit
+  packT: 1, // a plan's part (packs.js): credit falls to a third when the deck holds this many times its share
   marg: 0, // V4 Phase 03 chunk 4 (owner approved 6 Dec): share of an aim's credit that saturates as the deck fills the aim (upgrades.js recommend); 0 = picks as before
   margT: 15, // aim target count: the credit is 15% at this many cards
   margTL: 22, // a legendary-spells plan's target count
@@ -2514,7 +2526,7 @@ function upgradePaths0(d, opt) {
     if (tags(c).land || !aims.length) return 0;
     let v = 0;
     aims.forEach((a, i) => {
-      const m = matchAim(c, a, ctx.tribe);
+      const m = aimM(c, aims, i, ctx.tribe);
       if (m >= 0.7) v += aimAt(AW, i) * m;
     });
     return v ? K.wa * v : jobsOf(c.n).some(j => JOBS.includes(j)) ? 0 : -K.wo;
@@ -2522,7 +2534,7 @@ function upgradePaths0(d, opt) {
   // Ranked commander themes: the play rate is blended with the rate among decks built for each chosen theme (first counts most).
   const TA = aims
       .map((a, i) =>
-        isEdhAim(a) && ctx.edh && ctx.edh.tmap && ctx.edh.tmap[a.slice(4)] ? {m: ctx.edh.tmap[a.slice(4)], w: aimAt(AW, i), a} : null
+        ctx.edh && aimPage(a, ctx.edh) ? {m: aimPage(a, ctx.edh), w: aimAt(AW, i), a} : null
       )
       .filter(Boolean),
     TW = TA.reduce((s, t) => s + t.w, 0);

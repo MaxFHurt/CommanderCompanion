@@ -9,6 +9,7 @@
  "engine": [
   "engine/core.js",
   "engine/strats.js",
+  "engine/packs.js",
   "engine/practice.js",
   "engine/reading.js",
   "engine/rules.js",

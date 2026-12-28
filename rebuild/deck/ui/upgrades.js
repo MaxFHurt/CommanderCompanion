@@ -27,7 +27,7 @@ function watchAlerts(d) {
     if (
       c0 &&
       EDH.state === 'ok' &&
-      (d.aims.some(a => isEdhAim(a) && !(EDH.tmap || {})[a.slice(4)]) || (analyze(d).size >= 90 && !apexFor(d)))
+      (d.aims.some(aimWaits) || (analyze(d).size >= 90 && !apexFor(d)))
     )
       return [];
   } // and for the theme pages and the Apex reference the score check uses
@@ -2116,7 +2116,7 @@ function planDeck(cmdName, extraAims, partner, opts) {
 async function genAimsOf(g, c) {
   if (!g.mech.length) return edhAimsFor(c);
   await loadEdh(c.n);
-  const ed = g.mech.filter(isEdhAim);
+  const ed = g.mech.filter(aimSlug);
   if (ed.length) await loadThemes(c.n, ed);
   return g.mech.filter(a => !isEdhAim(a) || (EDH.tmap || {})[a.slice(4)]);
 }

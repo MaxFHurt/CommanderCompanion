@@ -501,6 +501,7 @@ function mechDesc(a, ctx) {
     );
   }
   if (isPlanAim(a)) return planDesc(a);
+  if (isPackAim(a)) return esc(sumRead(a, '').does.replace(/^./, x => x.toUpperCase()) + '. Brings: ' + packBrings(a).join('; ') + '.');
   if (a === 'tribal') return MECH_DESC.tribal + (ctx.tribe ? ' This build uses ' + esc(ctx.tribe) + '.' : '');
   if (MECH_DESC[a]) return MECH_DESC[a];
   const does = sumRead(a, '').does;
@@ -572,8 +573,8 @@ function openMechList() {
     ((pl => (pl.length ? '<span class="lab">Game plans in your cards</span>' + pl.map(a => row(a, aimLabel(a), '')).join('') : ''))(
       [...new Set(planList(d).map(x => 'plan:' + x.id).concat(d.aims.filter(isPlanAim)))]
     )) +
-    stratCatalog(null)
-      .map(g => '<span class="lab">' + esc(g.label) + '</span>' + g.items.map(x => row(x.k, x.label, '')).join(''))
+    packCatalog().concat(stratCatalog(null))
+      .map(g => '<span class="lab">' + (g.id.startsWith('p-') ? 'Game plans: ' : '') + esc(g.label) + '</span>' + g.items.map(x => row(x.k, x.label, '')).join(''))
       .join('') +
     row('tribal', THEMES.tribal.label, '') +
     '</div></div>');
@@ -858,6 +859,7 @@ function aimPanel(d, ctx) {
         '<div class="row"><select id="aim-add" aria-label="Add a mechanic" style="flex:1 1 160px;min-width:0;width:auto"><option value="">+ Add a mechanic…</option>' +
         grp(ctx.cmd ? ctx.cmd.n.split(',')[0] + '’s (how players build it)' : '', (ctx.cmd && EDH.key === ctx.cmd.n ? (EDH.tags || []).slice(0, 12) : []).map(t => opt('edh:' + t.slug, tagLabel(t))).join('')) +
         grp('Game plans in your cards', pl.map(a => opt(a, aimLabel(a))).join('')) +
+        packCatalog().map(g => grp('Game plans: ' + g.label, g.items.map(x => opt(x.k, x.label)).join(''))).join('') +
         opt('tribal', THEMES.tribal.label) +
         stratCatalog(null).map(g => grp(g.label, g.items.map(x => opt(x.k, x.label)).join(''))).join('') +
         '</select><button class="btn sm" data-act="mech-list">What they mean</button></div>';

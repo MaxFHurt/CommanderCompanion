@@ -36,7 +36,8 @@ const gpCount = n => n + (n === 1 ? ' card' : ' cards');
 function openGamePlan(fresh) {
   const d = cur();
   if (!d) return;
-  if (fresh || !gpDeck()) S.gp = {id: d.id, aims: d.aims.slice(), tribe: d.tribe || ''};
+  // single mechanics picked before come up as the plans they are the heart of; the deck changes only with Use this game plan
+  if (fresh || !gpDeck()) S.gp = {id: d.id, aims: packGroup(d.aims), tribe: d.tribe || ''};
   S.modalCard = null;
   const g = S.gp,
     c = find(d.commander),
@@ -47,21 +48,34 @@ function openGamePlan(fresh) {
       return '<button class="btn sm' + (sel ? ' pri' : '') + '" data-act="gp-tog" data-v="' + esc(a) + '" aria-pressed="' + sel + '">' + esc(lab) + (n != null ? ' · ' + n : '') + (sel ? ' ✓' : '') + '</button>';
     },
     key = x => on(x) || x.k,
-    found = gpFound(d, 8),
+    found = gpFound(d, 12).map(x => (packOf(x.k) ? {k: packOf(x.k), label: aimLabel(packOf(x.k)), n: gpCards(d, packOf(x.k)).length} : x))
+      .filter((x, i, L) => L.findIndex(y => y.k === x.k) === i && !(packCovers(g.aims, x.k) && !on(x))).slice(0, 8),
     chains = [...new Set((typeof planList === 'function' ? planList(d).map(x => 'plan:' + x.id) : []).concat(g.aims.filter(isPlanAim)))],
     known = a => found.some(x => key(x) === a) || chains.includes(a),
-    pop = (c && EDH.key === c.n ? (EDH.tags || []).slice(0, 12) : []).filter(t => !known('edh:' + t.slug));
+    pop = (c && EDH.key === c.n ? (EDH.tags || []).slice(0, 12) : []).map(t => (p => ({a: p || 'edh:' + t.slug, label: p ? aimLabel(p) : tagLabel(t)}))(packOf('edh:' + t.slug)))
+      .filter((x, i, L) => L.findIndex(y => y.a === x.a) === i && !known(x.a) && !(packCovers(g.aims, x.a) && !g.aims.includes(x.a))),
+    // what a picked plan brings, with how many of the deck's cards do each part; an extra says which plan has it already
+    under = a => {
+      if (!isPackAim(a)) return '';
+      const cs = d.cards.map(e => find(e.n)).filter(Boolean);
+      return '<ul class="gpsub">' + packBrings(a).map((p, i) => '<li><span>' + esc(p) + '</span><b>' + cs.filter(x => packDoes(x, a).includes(i)).length + '</b></li>').join('') + '</ul>' +
+        g.aims.filter(x => packCovers(g.aims, x) === a).map(x => '<button class="btn sm" data-act="gp-tog" data-v="' + esc(x) + '" aria-label="Remove extra: ' + esc(gpLabel(x, g.tribe)) + '">Extra: ' + esc(gpLabel(x, g.tribe).replace(/ \(.*/, '')) + ' ×</button>').join(' ');
+    };
+  // a single mechanic that a picked plan has already is an extra under that plan, not a place in the order
+  const mains = g.aims.filter(a => !packCovers(g.aims, a)),
+    folded = d.aims.filter(a => !g.aims.includes(a) && packCovers(g.aims, a));
   const picked = g.aims.length
     ? '<div class="gppick" id="gp-picked">' +
-      g.aims.map((a, i) =>
-        '<div class="aim"><span class="n">' + (i + 1) + '</span><span class="t">' + esc(gpLabel(a, g.tribe)) + '</span><span class="row" style="gap:3px">' +
-        (i ? '<button class="ico" data-act="gp-up" data-v="' + i + '" title="Move up" aria-label="Move ' + esc(gpLabel(a, g.tribe)) + ' up">↑</button>' : '') +
+      mains.map((a, i) =>
+        '<div class="aim"><span class="n">' + (i + 1) + '</span><span class="t">' + esc(gpLabel(a, g.tribe)) + under(a) + '</span><span class="row" style="gap:3px">' +
+        (i ? '<button class="ico" data-act="gp-up" data-v="' + g.aims.indexOf(a) + '" title="Move up" aria-label="Move ' + esc(gpLabel(a, g.tribe)) + ' up">↑</button>' : '') +
         '<button class="ico" data-act="gp-tog" data-v="' + esc(a) + '" title="Remove" aria-label="Remove ' + esc(gpLabel(a, g.tribe)) + '">×</button></span></div>').join('') + '</div>'
     : '<p class="note" style="margin:0">Nothing picked yet.</p>';
   setModal(
     '<div class="panel" id="gameplan" role="dialog" aria-label="Game plan"><div class="ph"><h2>Game plan</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
-    '<p class="note" style="margin:0">Pick everything this deck does, most important first. Your cards stay as they are; upgrades and rebuilds follow the plan.</p>' +
-    '<div class="grp"><span class="lab">Picked · ' + g.aims.length + '</span>' + picked +
+    '<p class="note" style="margin:0">Pick a plan and it brings every kind of card it needs. Add single mechanics to customize. Most important first. Your cards stay as they are; upgrades and rebuilds follow the plan.</p>' +
+    '<div class="grp"><span class="lab">Picked · ' + mains.length + '</span>' + picked +
+    (folded.length ? '<p class="note" id="gp-folded" style="margin:0">' + folded.map(a => esc(gpLabel(a).replace(/ \(.*/, '')) + ' is now part of ' + esc(gpLabel(packCovers(g.aims, a)).replace(/ \(.*/, ''))).join('. ') + '.</p>' : '') +
     (g.aims.includes('tribal')
       ? '<select id="gp-tribe" aria-label="Creature type"><option value="">Creature type…</option>' + TRIBES.slice().sort().map(t => '<option' + (t === g.tribe ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>'
       : '') + '</div>' +
@@ -69,11 +83,11 @@ function openGamePlan(fresh) {
       ? '<div class="grp"><span class="lab">What your cards do</span><div class="row" id="gp-found" role="group" aria-label="What your cards do">' + found.map(x => chip(key(x), x.label.replace(/ \(.*/, ''), gpCount(x.n))).join('') + chains.map(a => chip(a, aimLabel(a))).join('') + '</div></div>'
       : '') +
     (pop.length
-      ? '<div class="grp"><span class="lab">Popular with ' + esc(c.n.split(',')[0]) + '</span><div class="row" id="gp-pop" role="group" aria-label="Popular plans">' + pop.map(t => chip('edh:' + t.slug, tagLabel(t).replace(/ \(.*/, ''))).join('') + '</div></div>'
+      ? '<div class="grp"><span class="lab">Popular with ' + esc(c.n.split(',')[0]) + '</span><div class="row" id="gp-pop" role="group" aria-label="Popular plans">' + pop.map(t => chip(t.a, t.label.replace(/ \(.*/, ''))).join('') + '</div></div>'
       : '') +
     '<div class="stratall" id="gp-all"><span class="lab">All game plans</span>' + stratFindHtml('gp') +
     '<div class="row">' + chip('tribal', 'Creature type (tribal)') + '</div>' +
-    stratMenuHtml('gp', 'gp-tog', stratCatalog(null), on, null, x => gpCards(d, x.k, ctx.tribe).length) + '</div>' +
+    planMenuHtml('gp', 'gp-tog', stratCatalog(null), on, null, x => gpCards(d, x.k, ctx.tribe).length, g.aims) + '</div>' +
     '<div class="row foot"><button class="btn pri" data-act="gp-go">Use this game plan</button><button class="btn" data-act="close">Cancel</button></div></div>');
   $('#modal').hidden = false;
 }
@@ -110,11 +124,13 @@ function gamePlanAct(act, v) {
     toast(d.aims.length ? 'Game plan: ' + gpShort(d.aims, d.tribe).join(', ') + '.' : 'Game plan cleared.');
     return true;
   }
-  if (act === 'gp-up') g.aims.splice(+v - 1, 0, g.aims.splice(+v, 1)[0]);
+  if (act === 'gp-up') {
+    let to = +v - 1;
+    while (to > 0 && packCovers(g.aims, g.aims[to])) to--;
+    g.aims.splice(Math.max(0, to), 0, g.aims.splice(+v, 1)[0]);
+  }
   else {
-    const i = g.aims.indexOf(v);
-    if (i >= 0) g.aims.splice(i, 1);
-    else g.aims.push(v);
+    g.aims = packToggle(g.aims, v);
   }
   openGamePlan();
   return true;

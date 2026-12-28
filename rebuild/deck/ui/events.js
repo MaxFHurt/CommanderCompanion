@@ -940,7 +940,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       if (!d || d.aimLocked || d.aims.includes(v)) return;
       d.aimAuto = false;
       aimsChanged(d);
-      d.aims.push(v);
+      d.aims = packToggle(d.aims, v);
       touch();
       render();
       ensureEdh();
@@ -2015,8 +2015,10 @@ function handleAct(act, v, n, pArg, cutArg) {
         try {
           await loadEdh(c.n);
           if (EDH.key === c.n && EDH.state === 'ok') {
-            const re = k === 'tribal' ? new RegExp(tribe.toLowerCase().slice(0, 4)) : THEME_EDH[k] || (stratTags(k).length ? new RegExp('^(?:' + stratTags(k).join('|') + ')$') : null),
-              T0 = (EDH.tags || []).slice(0, 12),
+            const pk = isPackAim(k);
+            if (pk) await loadThemes(c.n, aims);
+            const re = pk ? null : k === 'tribal' ? new RegExp(tribe.toLowerCase().slice(0, 4)) : THEME_EDH[k] || (stratTags(k).length ? new RegExp('^(?:' + stratTags(k).join('|') + ')$') : null),
+              T0 = (EDH.tags || []).slice(0, 12).filter(t => !pk || (packOf('edh:' + t.slug) !== k && !packCovers(aims, 'edh:' + t.slug))),
               hit = T0.filter(t => re && re.test(t.slug)).slice(0, 1),
               rest = T0.filter(t => !hit.includes(t)).slice(0, 2 - hit.length);
             const ed = hit.concat(rest).map(t => 'edh:' + t.slug);
@@ -2197,7 +2199,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       if (!d || !v) return;
       d.aimAuto = false;
       aimsChanged(d);
-      if (!d.aims.includes(v)) d.aims.push(v);
+      if (!d.aims.includes(v)) d.aims = packToggle(d.aims, v);
       d.planSeen = {at: Date.now(), c: planCounts(d)};
       touch();
       render();
@@ -2860,7 +2862,7 @@ document.addEventListener('change', ev => {
     if (d.aimLocked || d.aims.includes(t.value)) return;
     d.aimAuto = false;
     aimsChanged(d);
-    d.aims.push(t.value);
+    d.aims = packToggle(d.aims, t.value);
     touch();
     render();
     ensureEdh();

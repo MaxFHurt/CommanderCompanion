@@ -808,6 +808,7 @@ function aimLabel(a, tribe) {
     return t ? tagLabel(t) : TAG_PLAIN[a.slice(4)] || a.slice(4).replace(/-/g, ' ');
   }
   if (isPlanAim(a)) return planLabel(a);
+  if (isPackAim(a)) return PACKS[a.slice(5)].label;
   if (isPick(a)) return PICKS[a].label;
   return a === 'tribal' ? (tribe || 'Creature type') + ' tribal' : (THEMES[a] || {label: a}).label;
 }

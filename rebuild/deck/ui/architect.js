@@ -157,7 +157,15 @@ function archBudSeg(b, unl) {
 // each strategy with what the deck then does. `on(x)` gives the key a strategy is picked under, or ''. Used by the Strategy list
 // and by Or start from a theme (ui/deck.js).
 // `count(x)`: how many of the open deck's cards do it, shown beside its name.
-function stratMenuHtml(id, act, cat, on, role, count) {
+// The two lists a player picks from (owner, 28 Dec: a game plan "should group mechanics. Mechanics should also be able to be added separately
+// to customize decks"): whole plans first (engine/packs.js), then every single mechanic. picks: what is picked now.
+function planMenuHtml(id, act, cat, on, role, count, picks) {
+  return (
+    '<div class="planhd"><b>Game plans</b><small>Each one brings every kind of card it needs.</small></div>' + stratMenuHtml(id, act, packCatalog(), on, role, count, picks) +
+    '<div class="planhd"><b>Single mechanics</b><small>Add these to customize the deck.</small></div>' + stratMenuHtml(id, act, cat, on, role, count, picks)
+  );
+}
+function stratMenuHtml(id, act, cat, on, role, count, picks) {
   return cat
     .map(g => {
       const rows = g.items.map(x => Object.assign({sel: on(x)}, x)),
@@ -169,10 +177,13 @@ function stratMenuHtml(id, act, cat, on, role, count) {
           .map(x => {
             const does = sumRead(x.k, '').does,
               n = count ? count(x) : 0,
-              also = [x.k].concat(stratTags(x.k), STRAT_ALSO[x.k] || []).join(' ').replace(/-/g, ' ');
+              pk = isPackAim(x.k),
+              core = pk ? packCore(packId(x.k)) : x.k,
+              more = pk ? 'Brings: ' + packBrings(x.k).join('; ') + '.' : packCovers(picks, x.k) ? 'Already part of ' + aimLabel(packCovers(picks, x.k)).replace(/ \(.*/, '') + '. Add it for more of these cards.' : '',
+              also = [core].concat(stratTags(core), STRAT_ALSO[core] || []).join(' ').replace(/-/g, ' ');
             return (
               '<button class="stratopt' + (x.sel ? ' on' : '') + '" data-act="' + act + '" data-v="' + esc(x.sel || x.aim) + '" data-s="' + esc(also) + '" aria-pressed="' + !!x.sel + '"><b>' +
-              esc((x.sel && role ? role(x.sel) : '') + x.label) + (x.sel ? ' ✓' : '') + '</b><small>' + esc(does.charAt(0).toUpperCase() + does.slice(1)) + '.</small>' + (n ? '<small class="stratn">' + n + (n === 1 ? ' card' : ' cards') + ' in this deck</small>' : '') + '</button>'
+              esc((x.sel && role ? role(x.sel) : '') + x.label) + (x.sel ? ' ✓' : '') + '</b><small>' + esc(does.charAt(0).toUpperCase() + does.slice(1)) + '.</small>' + (more ? '<small class="stratb">' + esc(more) + '</small>' : '') + (n ? '<small class="stratn">' + n + (n === 1 ? ' card' : ' cards') + ' in this deck</small>' : '') + '</button>'
             );
           })
           .join('') +
@@ -226,7 +237,7 @@ function archStratRow(c, g, M, one) {
     // picked from the full list below: shown up here with the others, where it can be tapped off again
     extra = g.mech.filter(a => !M.some(x => x[0] === a)),
     cat = stratCatalog(c),
-    text = g.mech.filter(a => isPick(a) || (THEMES[a] && THEMES[a].re)),
+    text = g.mech.filter(a => isPackAim(a) || isPick(a) || (THEMES[a] && THEMES[a].re)),
     shut = text.map(a => stratShutHtml(a, c, g, archSync(), tribe)),
     few = text.filter((a, i) => !shut[i] && stratCount(a, c, g.partner) < STRAT_FEW);
   return (
@@ -238,7 +249,7 @@ function archStratRow(c, g, M, one) {
     (!g.mech.length ? '<p class="note" style="margin:0">The engine picks the strongest plan' + archLeadNote(c) + '.</p>' : '') +
     few.map(a => '<p class="note" style="margin:0">⚠ Only ' + stratCount(a, c, g.partner) + ' cards in these colors do ' + esc(aimLabel(a, tribe)) + ', so the deck fills up with other good cards.</p>').join('') +
     shut.join('') +
-    '<div class="stratall" id="strat-all"><span class="lab">All strategies</span>' + stratFindHtml('strat') + stratMenuHtml('strat', act, cat, x => stratOn(g.mech, x), role) + '</div>'
+    '<div class="stratall" id="strat-all"><span class="lab">All strategies</span>' + stratFindHtml('strat') + planMenuHtml('strat', act, cat, x => stratOn(g.mech, x), role, null, g.mech) + '</div>'
   );
 }
 function archHtml(c, st) {
@@ -515,9 +526,7 @@ function archAct(act, v, n) {
   } else if (act === 'arch-strat') {
     if (!v) g.mech = [];
     else {
-      const i = g.mech.indexOf(v);
-      if (i >= 0) g.mech.splice(i, 1);
-      else g.mech.push(v);
+      g.mech = packToggle(g.mech, v);
     }
     g.best = !g.mech.length;
   } else if (act === 'arch-unl') {

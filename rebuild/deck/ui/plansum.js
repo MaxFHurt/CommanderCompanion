@@ -257,6 +257,8 @@ const SUM_PAIR = {
 };
 // One picked mechanic: {key, does, win}
 function sumRead(a, tribe) {
+  // a plan reads as the mechanic at its heart, under its own id (packs.js)
+  if (isPackAim(a)) return Object.assign(sumRead(packCore(packId(a)), tribe), {id: a});
   const own = !isEdhAim(a),
     s = String(a).replace(/^(edh|plan):/, ''),
     lab = aimLabel(a, tribe);
@@ -318,7 +320,7 @@ const fitMap = t => (EDH.tmap && EDH.tmap[t]) || (FITM.key === EDH.key && FITM.m
 function fitRead(c, mech) {
   if (EDH.key !== c.n || EDH.state !== 'ok' || mech.length < 2) return null;
   if (FITM.key !== EDH.key) Object.assign(FITM, {key: EDH.key, m: {}, busy: ''});
-  const L = mech.filter(isEdhAim).map(a => a.slice(4));
+  const L = mech.map(aimSlug).filter((t, i, A) => t && A.indexOf(t) === i);
   if (L.length < 2) return null;
   const miss = L.filter(t => !fitMap(t));
   if (miss.length) return fitLoad(miss), null;

@@ -319,8 +319,8 @@ function evaluateDeck0(d, opt) {
   // EDHREC's synergy (how much more than in other decks). Without play data: share of spells that fit a chosen mechanic.
   let syn = 0;
   const aims = (d.aims || [])
-    .filter(isEdhAim)
-    .map((a, i) => ({m: E && E.tmap && E.tmap[a.slice(4)], w: aimAt(AIM_W, i)}))
+    .filter(aimSlug)
+    .map((a, i) => ({m: E && aimPage(a, E), w: aimAt(AIM_W, i)}))
     .filter(x => x.m);
   const pre = E && E.pre && E.pre.list && E.pre.list.length ? E.pre : null,
     PD = preDeflate(E),
