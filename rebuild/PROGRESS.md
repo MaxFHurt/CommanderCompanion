@@ -10,7 +10,8 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 - Aaron, 28 Dec: "Not everything below perfect should be poor health. There should be different health statuses like bad, okay, good, great." Each check and the deck get one of the four (hpLevel in ui/health.js); a deck is as healthy as its weakest check. Only Okay and Bad are problems with a step in the guide; a little under a target is Good and left to Upgrades. Power already loses points for each of these, so there is no second penalty.
 - Power reads as a percentage between the weakest and the strongest version of the deck; upgrades are worked out from the cards in the deck now, each one on plan (7j37kf 3387eca3, UI-NOW-01).
 - Aaron, 28 Dec, asked that the cards of deleted decks stay in the library, become free and are reused before new copies are added (pamvs6 93f7e7a8, UI-CS-FREE-01).
-- Tests: TESTS_HERE
+- Tests: full run on the combined build: check.sh all live accept 39/0 both ways, planup 13/0, scheck bad 0, cisweep 0, edge 0, benches and genstrong as on 1.0.26, UI 179/181; devices_ui 762/762; offline 5/5, update 4/4, online, saves 49/49 and twodev 36/36.
+  The 2: UI-B197-02 opened a check that now reads Good (test updated); UI-B103-01 was a real fault, a deck over its land target was no longer offered swaps for its extra lands (fixed in strengthPaths0 fill() and planSwapOk, 2f0da2df). After that fix the engine checks and the 106 UI tests that use upgrades were run again: all pass. Known leftovers: flows_ui 33/34, semantics 61/2.
 
 ## Version 1.0.26 live (27 Dec, build 1.0.0-rebuild.155, Deck Builder 257)
 - Owner: "Still reading 0's". Power's lowest point was a cheap deck with a tuned Budget manabase, so real decks short on lands and
