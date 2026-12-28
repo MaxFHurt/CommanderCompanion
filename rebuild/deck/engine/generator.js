@@ -1601,7 +1601,10 @@ function* genHealthG(nd, seeds, own, combo) {
     n = r.length;
   if (nd.tier !== 'apex' && n) yield* polishDeckG(nd, 0, {health: true, cap: B && {cap: B.fit}, own: B && B.own});
   if (arch) nd.archLast.budget = archBudget(nd, own); // spends what is left; its swaps keep the checks passing
-  for (const cap of B ? [B.fit, B.cap] : [0]) {
+  // a commander that eats the budget alone: the deck is over it already, so its jobs are filled with cards for cents (a tenth of the
+  // total more, two tenths if that isn't enough), not left as ten spare lands
+  const caps = !B ? [0] : deckCost(nd, B.own) > B.fit + 0.005 ? [B.fit, B.cap, deckCost(nd, B.own) + B.fit * 0.1, deckCost(nd, B.own) + B.fit * 0.2] : [B.fit, B.cap];
+  for (const cap of caps) {
     r = jobsFill(nd, Object.assign({}, ho, {cap}));
     n += r.length;
     if (!r.left.length) break;

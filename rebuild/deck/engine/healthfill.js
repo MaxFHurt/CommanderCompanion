@@ -150,8 +150,10 @@ function fillJobs(d, o, keep, lv, out) {
     const sp = A.lands > A.T.lands ? spareLands(d).find(n => cards.some(x => x.e.n === n)) : '',
       extra = sp && cards.find(x => x.e.n === sp);
     let best = null;
-    // six cards to spare are weighed for each candidate; every one when none of those works out
-    for (const most of [6, 99]) for (const k of best ? [] : Object.keys(G)) {
+    // six cards to spare are weighed for each candidate; every one when none of those works out. What the budget has left is shared
+    // over the cards still to come, so the first doesn't take it all; a dearer card only when nothing else is found
+    const share = cap === Infinity ? Infinity : (1.5 * room) / Math.max(1, Math.ceil(gapSum(G))) + 0.01;
+    for (const [most, extraMax] of [[6, share], [99, share], [99, Infinity]]) for (const k of best ? [] : Object.keys(G)) {
       if (!fitM.has(k)) fitM.set(k, fits(k));
       const cuts = cards
           .filter(x => (tags(x.c).land ? k === 'landsDown' || (extra && x === extra) : k !== 'landsDown' && (k !== 'curve' || (x.c.cmc || 0) >= 4)))
@@ -159,13 +161,13 @@ function fillJobs(d, o, keep, lv, out) {
           .map(x => ({x, tight: roles(x.c).filter(r => spare(r) <= 0), v: x === extra || isBasic(x.c.n) ? -1 : worth(x.c) - (k === 'curve' ? (x.c.cmc || 0) * 1.5 : 0)}))
           .sort((a, b) => a.v - b.v),
         open = fitM.get(k).filter(c => !inD.has(c._k)),
-        adds = open.slice(0, 12).concat(cap === Infinity ? [] : open.filter(c => price(c) <= room / 2 + 0.3).slice(0, 12));
+        adds = open.slice(0, 12).concat(cap === Infinity ? [] : open.filter(c => price(c) <= Math.min(room / 2 + 0.3, share)).slice(0, 12));
       if (k === 'landsUp') splitBasics(3, ctx).forEach(x => find(x.n) && adds.push(find(x.n)));
       for (const a of new Set(adds)) {
         let tries = 0;
         for (const {x, tight} of cuts) {
           if (tries >= most) break;
-          if (tight.some(r => !tags(a).roles.has(r)) || cost - price(x.c) + price(a) > Math.max(cap, cost) + 0.005) continue;
+          if (tight.some(r => !tags(a).roles.has(r)) || cost - price(x.c) + price(a) > Math.max(cap, cost) + 0.005 || price(a) - price(x.c) > extraMax) continue;
           tries++;
           // what it costs the deck in card value, against the checks it moves; the quick test before the full reading
           const loss = (tags(x.c).land && k !== 'landsDown' ? HG_LAND : isBasic(x.c.n) ? 0 : worth(x.c)) - (isBasic(a.n) ? 0 : val(a));
