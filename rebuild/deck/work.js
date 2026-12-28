@@ -133,6 +133,8 @@ if (ROLE === 'build') {
       Object.assign(UP, m.up);
       upN++;
     }
+    // the player's owned cards, which the page reads itself (engine/contract.js ARCH_OWN; a build sets its own for its time)
+    if (m.owned) ARCH_OWN = m.owned;
     // the page's card strength data (ui/storage.js wkState)
     if (m.str) {
       STRENGTH = m.str;

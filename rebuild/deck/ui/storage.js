@@ -439,10 +439,15 @@ function idb(mode, fn) {
     rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
     rq.onerror = () => rej(rq.error);
     rq.onsuccess = () => {
-      const tx = rq.result.transaction('kv', mode),
-        r = fn(tx.objectStore('kv'));
-      tx.oncomplete = () => res(r && r.result);
-      tx.onerror = () => rej(tx.error);
+      // what is thrown in here reached nobody: the promise never settled, and whoever waited for it waited forever (28 Dec)
+      try {
+        const tx = rq.result.transaction('kv', mode),
+          r = fn(tx.objectStore('kv'));
+        tx.oncomplete = () => res(r && r.result);
+        tx.onerror = tx.onabort = () => rej(tx.error);
+      } catch (e) {
+        rej(e);
+      }
     };
   });
 }
@@ -559,7 +564,7 @@ async function loadSavedLibrary() {
       hadRows = true;
       complete =
         !!v.ts && v.rows.some(r => r.sc) && v.rows.some(r => r.rar) && v.rows.some(r => 'gc' in r) && v.rows.some(r => 'cn' in r);
-      useFull(v.rows, v.when, complete, v.ts);
+      useFull(cleanRows(v.rows), v.when, complete, v.ts); // (stores made before 28 Dec carry old readings)
       render();
     }
   } catch (e) {}
@@ -1125,6 +1130,13 @@ function wkState() {
     m.sets = SETCARDS;
     s.sets = st;
   }
+  // the owned cards, for a deck of owned cards only (engine/contract.js archOk): without them the background core found no card
+  // that deck may hold and made an empty reference build (28 Dec)
+  const own = ownSet();
+  if (s.own !== own) {
+    m.owned = own;
+    s.own = own;
+  }
   // the card strength data (engine/strength.js): the score's card quality, the staples guard and the judge read it, so a deck
   // built there without it was not the deck the page builds
   const sg = strSig();
@@ -1458,13 +1470,7 @@ async function finalize(rows, when, ts) {
     await idb('readwrite', s =>
       s.put(
         {
-          rows: list.map(c => {
-            const x = Object.assign({}, c);
-            delete x._n;
-            delete x._t;
-            delete x._ft;
-            return x;
-          }),
+          rows: cleanRows(list),
           when,
           ts
         },
@@ -1500,12 +1506,13 @@ function sleepOrWake(ms) {
     document.addEventListener('visibilitychange', vis);
   });
 }
+// A card as it is stored: its data only. Everything the engine keeps on a card (names starting with _) is worked out again: some
+// of it holds functions, which cannot be stored (a card download that finished while Generate was open was never saved, 28 Dec),
+// and the rest would go on being used after an update that reads cards differently.
 const cleanRows = rows =>
   rows.map(c => {
-    const x = Object.assign({}, c);
-    delete x._n;
-    delete x._t;
-    delete x._ft;
+    const x = {};
+    for (const k in c) if (k[0] !== '_') x[k] = c[k];
     return x;
   });
 // Card data from the daily snapshot (owner, 7 Nov: no Scryfall download in the app). The card-data job (Deck-Companion
@@ -1564,7 +1571,7 @@ async function pagedUpdate() {
     st = await idb('readonly', s => s.get('partial'));
   } catch (e) {}
   const resume = st && st.url && /usd-low/.test(decodeURIComponent(st.url)) && st.rows && Date.now() - st.ts < 12 * 3600e3;
-  let rows = resume ? st.rows : [],
+  let rows = resume ? cleanRows(st.rows) : [],
     url = resume ? st.url : base,
     page = resume ? st.page : 0,
     total = resume ? st.total : 0,
