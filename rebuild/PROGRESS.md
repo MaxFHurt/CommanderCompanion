@@ -17,6 +17,10 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 - Owner: "the app is lagging" (claude/project-thread-cfbc1x): the builds a deck is measured against, the upgrade picks and the swap
   checks are made on the background cores (strRefAt, strRefPack, refsWait, picksSoon, scoreCheckSoon), so the page keeps answering
   taps; evalFor(d, true) is null while they are made. Test UI-LAG-01 (same score, power and list either way).
+- **Tests**: Deck Builder full run (check.sh all live): accept 39/0 both ways, planup 13/0, scheck bad 0, cisweep 0, edge 0, UI 173/179;
+  the 6 fixed and rerun with their group (60/62, then the last 2: UI-SLOTS-01 and UI-V4-GOAL-01 were tests disturbing each other).
+  A swap no longer changes another row's Apex card for a cheaper level's option (barRecheck). devices_ui 704/704, offline 5/5,
+  update 4/4, mats 32/32, online 45/45. Known leftovers: flows_ui 33/34, semantics 61/2.
 
 ## Version 1.0.25 live (27 Dec, build 1.0.0-rebuild.154, Deck Builder 256)
 

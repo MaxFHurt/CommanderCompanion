@@ -2842,6 +2842,10 @@ function powerOf(d, e) {
     pw = e && T0 && T0.apex > 0 ? pct(e.exact) : null;
   return {pw, T0, T0r, pct, lo};
 }
+// which cards a deck holds, whatever their order
+function cardSig(d) {
+  return strHash(d.cards.map(x => x.n + x.q).sort().join('|'));
+}
 function statsHtml(d, A, R, mode) {
   // mode "compact" (Upgrades tab): deck score and Apex progress only
   if (d.format !== 'commander') return '';
@@ -2854,7 +2858,7 @@ function statsHtml(d, A, R, mode) {
     };
   // the same cards measured again (card strength or play data arrived after the first look) is a better reading, not a change to
   // the deck: no "-6" beside a new deck's power (27 Dec), and the count starts from the better reading
-  const sig = strHash(d.cards.map(x => x.n + x.q).sort().join('|'));
+  const sig = cardSig(d);
   if (e && !q.pending && (!d.base || (d.base.sig === sig && d.base.score !== e.total))) {
     d.base = {score: e.total, q: q.vsApex, at: (d.base || {}).at || new Date().toISOString().slice(0, 10), sig};
     persistSoon();
