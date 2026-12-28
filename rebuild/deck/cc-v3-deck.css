@@ -408,6 +408,7 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
 .huses { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .hpalt > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; color: var(--glow); } .hpalt > summary::before { content: '▸'; margin-right: 6px; } .hpalt[open] > summary::before { content: '▾'; }
 .hpnav { border-top: 1px solid var(--v3-line2); padding-top: 10px; } .hpnav .hpnext { margin-left: auto; }
+#mana-over { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--warn, #e5a83b); border-radius: 8px; } #mana-over > span:first-child { flex: 1 1 240px; } #mana-over .btn { padding: 0 14px; } #mana-over .row { gap: 8px; margin: 0; flex-wrap: nowrap; }
 /* health fixes as cards, four a page (ui/upgrades.js fxCarousel), and the full-page gallery behind More (openHealthGuide) */
 .fxcar { container-type: inline-size; } .hphave { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--v3-line2); } .fxhead { margin: 0 0 6px; }
 .fxpages { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; } .fxpages::-webkit-scrollbar { display: none; } .fxpages:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
@@ -418,7 +419,7 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
 .fxch { display: flex; flex-wrap: wrap; gap: 4px; } .fxc > .btn, .gopt > .btn { margin-top: auto; width: 100%; }
 .fxmore { align-items: center; justify-content: center; text-align: center; min-height: 160px; padding: 10px; border: 1px dashed var(--v3-lit); border-radius: 8px; background: var(--deck-recess); color: var(--ink); font: 14px var(--body, inherit); cursor: pointer; } .fxmore b { font-size: 18px; } .fxmore span { color: var(--mute); }
 .fxpage:not(:has(.best)) .hl { display: none; } :is(.fxc, .gopt) .card .ft { flex-wrap: wrap; font-size: 12.5px; } :is(.fxc, .gopt) .card .ft > span:first-child { flex: 1 0 100%; white-space: normal; text-align: left; }
-.app .fxc > .btn, .modal .gopt > .btn { border: 1px solid var(--v3-lit); border-radius: 6px; background: var(--deck-recess); min-height: 40px; }
+.app .fxc > .btn, .modal .gopt > .btn, .app #mana-over .btn { border: 1px solid var(--v3-lit); border-radius: 6px; background: var(--deck-recess); min-height: 40px; }
 .modal:has(> .guide.full) { padding: 0; } .modal .panel.guide.full { background: #0b0812; border-radius: 0; box-sizing: border-box; padding: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
 .guide.full > .scroll { flex: 1; overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; } .guide .ggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 12px; } .guide.full .gopt { align-items: stretch; padding: 0; border: 0; }
 @media (max-width: 420px) { .guide .ggrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
