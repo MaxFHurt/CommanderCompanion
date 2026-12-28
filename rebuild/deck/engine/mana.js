@@ -124,8 +124,8 @@ function fixPlanSort(list) {
 }
 // What a surplus is traded for: the job furthest under its target, else a card that serves the deck's plan and adds to no job that is
 // full. {is(card), w: in words}
-function surplusWants(d, A, from) {
-  const pc = planJob(d); // the main plan's own cards first (strats.js)
+function surplusWants(d, A, from, build) {
+  const pc = build && !UP.planFill ? null : planJob(d); // the main plan's own cards first (strats.js); a build doesn't fill that count (owner)
   // never more of the same, nor more ramp for a deck with enough mana
   const again = c => tags(c).roles.has(from) || (tags(c).roles.has('ramp') && manaCount(A).off >= 0);
   if (pc && pc.have < pc.want) return {is: c => !tags(c).land && !again(c) && pc.did(c), w: pc.one};
@@ -266,7 +266,7 @@ function fixSwaps(d, kind, o) {
             spells
               .filter(x => x.roles.has(j) && !CORE.has(x.c._n) && ![...x.roles].some(r => r !== j && JOBS.includes(r) && short(r)) && !(planGuard(d) && planCard(x.c, d)))
               .sort((a, b) => a.v - b.v),
-      W = surplusWants(d, A, j);
+      W = surplusWants(d, A, j, o.build);
     return pairUp(best(W.is, n), L, (j === 'lands' ? 'Swaps a spare land for ' : 'Swaps spare ' + FIX_KINDS[j].toLowerCase() + ' for ') + W.w);
   }
   if (kind === 'mana') {
@@ -1079,8 +1079,25 @@ function deckHealth(d, A, e) {
 // o.own (owned: free for the budget), o.keep (names), o.eval (also the checks that need practice games: mana, ways to win;
 // slower), o.max (swaps, default 14), o.cutOnly (Set of normalised names: only these may go, e.g. a refill's new cards). Returns the swaps made [{cut, add, k}], with .left: the checks that still fail.
 const HF_KIND = {Lands: 'landsUp', Ramp: 'ramp', Draw: 'draw', Removal: 'removal', Wipes: 'wipe', Curve: 'curve', Mana: 'mana', 'Win routes': 'wins', 'Main plan': 'plan'};
+// The checks a build keeps: what the Health tab shows, less what the owner left to the tab alone. The main plan count (UP.planFill),
+// and with UP.hOver 0 the "too many" readings and the one mana total: then lands and ramp are kept apart, as before 1.0.35.
+function buildHealth(d, A, e) {
+  A = A || analyze(d);
+  const H = deckHealth(d, A, e).filter(x => x.k !== 'Main plan' || UP.planFill);
+  if (UP.hOver || d.format !== 'commander') return H;
+  const T = A.T,
+    over = A.lands - T.lands,
+    ramp = T.ramp - A.roles.ramp;
+  return H.flatMap(x => {
+    if (x.k !== 'Lands') return [x.side === 'over' ? {k: x.k, s: 'good', t: x.t} : x];
+    return [
+      {k: 'Lands', s: over >= 6 ? 'bad' : over >= 3 ? 'warn' : over >= 0 ? 'good' : over <= -4 ? 'bad' : 'warn', kind: over > 0 ? 'landsDown' : 'landsUp', t: A.lands + ' / ' + T.lands},
+      ...(T.ramp ? [{k: 'Ramp', s: ramp <= 0 ? 'good' : ramp >= 2 && A.roles.ramp <= T.ramp * 0.5 ? 'bad' : 'warn', kind: 'ramp', t: A.roles.ramp + ' / ' + T.ramp}] : [])
+    ];
+  });
+}
 function healthFails(d, e) {
-  return deckHealth(d, analyze(d), e).filter(x => (x.s === 'warn' || x.s === 'bad') && HF_KIND[x.k]).map(x => Object.assign(x, {kind: x.kind || HF_KIND[x.k]}));
+  return buildHealth(d, analyze(d), e).filter(x => (x.s === 'warn' || x.s === 'bad') && HF_KIND[x.k]).map(x => Object.assign(x, {kind: x.kind || HF_KIND[x.k]}));
 }
 // What a land gives this deck: the colours it really makes (a basic fetcher: the colours of the basics in the deck), weighted by how
 // many of the deck's coloured pips need them, plus speed.
@@ -1214,7 +1231,7 @@ function healthFinish0(d, o) {
       }
       let L = [];
       try {
-        L = fixSwaps(d, kind, {n: 10});
+        L = fixSwaps(d, kind, {n: 10, build: true});
         // stuck on a colour with no land left to trade: one more land that makes the deck's colours, for a spell it can spare
         if (kind === 'mana' && !L.some(x => !tried.has(x.cut + '>' + x.add)) && A.lands <= A.T.lands + 2) L = fixSwaps(d, 'landsUp', {n: 6});
       } catch (err) {}

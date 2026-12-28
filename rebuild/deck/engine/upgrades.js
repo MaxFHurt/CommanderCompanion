@@ -2252,7 +2252,7 @@ const UP = {
   ledWant: 1, // ON (owner approved idea ledgerwant 6 Dec): returning the cards you discarded (Shadow of the Grave) is a discard payoff (plans.js planFacts); 0 = as before
   karoo: 1, // ON (owner 6 Dec 23:58, idea ledgerwant): practice games play bounce lands (two mana, return a land; practice.js simCard); 0 = as before
   planRead: 1, // ON (owner approved idea planread 6 Dec): drawback text stops counting as plan cards (plans.js planReadFix, PR_X); 0 = as before
-  hOver: 1, // too many counts too (owner, 28 Dec): a build ends with lands and ramp within MANA_ROOM.ok of their total target and no job past its room (engine/healthfill.js healthGap); 0 = only shortfalls count
+  hOver: 0, // 1 = too many counts in builds too (the Health tab always reads both ways); waits for the owner, who is shown both: a build ends with lands and ramp within MANA_ROOM.ok of their total target and no job past its room (engine/healthfill.js healthGap); 0 = only shortfalls count
   hFill: 1, // healthy by construction (owner, 28 Dec: "Don't just patch this and limp along. Fix it"): every step of a build keeps the health checks passing and jobsFill fills what is short (engine/healthfill.js); 0 = as in 1.0.27
   hUse: 1, // a new deck has no card its practice games never use, or that shuts off its own plan (engine/carduse.js useFix); 0 = as before
   hFin: 1, // health finish (owner, 7 Dec: "we should never generate any deck with a health problem"): a built deck is repaired until its health checks pass (mana.js healthFinish); 0 = as before
@@ -2273,7 +2273,8 @@ const UP = {
   rnProt: 8,
   gEmph: 1, // V4 Phase 05 step 2a (engine/apex.js): the Architect's colour emphasis moves the picks; 0 = stored but not read, as before
   stratMin: 16, // a strategy the player picked that only card text knows (engine/strats.js stratFloor): at least this many of its cards; 0 = no floor
-  planDo: 1, // the main plan's own job is counted, checked and filled (engine/strats.js planJob); 0 = not
+  planDo: 1, // the main plan's own job is counted and checked on the Health tab (engine/strats.js planJob); 0 = not
+  planFill: 0, // 1 = new decks, refills and the health finish also fill that count. Owner, 28 Dec, shown both: "Only warn in Health"
   stratMin2: 8, // the same for each further strategy picked
   gCombo: 1, // V4 Phase 05 step 2b (engine/apex.js gcWanted): Combos Wanted adds a complete winning combo; 0 = Wanted builds like Allowed, as before
   gBracket: 1, // V4 Phase 05 step 3 (engine/apex.js gbOk): the Architect's bracket is a hard rule (owner 7 Dec); 0 = the build ignores it, as before

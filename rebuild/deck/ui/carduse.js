@@ -68,7 +68,8 @@ function useSwaps(d, list) {
     P = usePool(d, {own, ok: c => c.p != null && c.p < cap}),
     // the strongest, and the strongest that cost little or nothing
     pool = [...new Set(P.slice(0, 10).concat(P.filter(x => own.has(x.c._n) || x.c.p < 2).slice(0, 8)))],
-    out = [],
+    cheap = [],
+    dear = [],
     used = new Set();
   const bad = useBad(d, list.map(x => x.n), pool);
   for (const x of list) {
@@ -77,38 +78,24 @@ function useSwaps(d, list) {
       L = ok === all ? [] : ok, // every one would raise another alert: none is offered
       best = fixOrder(L.map((p, i) => ({p, i})), own, d);
     // the cheapest, and the one that does the most
-    [best[0], best.length > 1 ? best[best.length - 1] : null].filter(Boolean).forEach(o => {
-      used.add(o.p.add);
-      out.push(Object.assign(o.p, {role: o.role, over: o.over}));
-    });
+    if (best[0]) used.add(best[0].p.add), cheap.push(best[0].p);
+    if (best.length > 1) used.add(best[best.length - 1].p.add), dear.push(best[best.length - 1].p);
   }
-  return out;
+  return cheap.concat(dear).slice(0, FX_PAGE * 2); // every card's cheapest swap first, then the stronger ones; two pages at most
 }
 function useRowsHtml(d, x) {
   const g = POPFIX.sig === popSig(d) && POPFIX.G.get('Cards'),
     own = ownSet();
-  return x.list
-    .map(o => {
-      const L = g ? g.L.map((p, i) => ({p, i})).filter(y => y.p.cut === o.n) : [];
-      return (
-        '<div class="huse"><div class="hopt"><span class="hsx"><button class="lnk" data-act="card" data-n="' + esc(o.n) + '"><b>' + esc(o.n) + '</b></button><small class="why">' + esc(useWhy(o)) + '</small></span>' +
-        '<button class="btn sm" data-act="use-keep" data-n="' + esc(o.n) + '" title="Leave it in the deck and stop flagging it">Keep it</button></div>' +
-        (!g
-          ? '<p class="note think" role="status" style="margin:0">Finding a card that fits your plan…</p>'
-          : L.length
-            ? L.map(({p, i}, j) => {
-                const a = find(p.add);
-                return (
-                  '<div class="hopt' + (j ? '' : ' best') + '"><span class="hl">' + (j ? 'Stronger · costs more' : own.has(norm(p.add)) ? 'Swap for · you own it' : 'Swap for · cheapest') + '</span><span class="hsx">' +
-                  '<button class="lnk" data-act="card" data-n="' + esc(p.add) + '"><b>' + esc(p.add) + '</b></button> <em>' + money(a) + '</em>' + fixOverTag(p) + (p.dScore != null ? ' ' + fixChip(p) : '') + '</span>' +
-                  '<button class="btn ' + (j ? '' : 'pri ') + 'sm" data-act="pfix-swap" data-v="Cards|' + i + '">Swap</button></div>'
-                );
-              }).join('')
-            : '<p class="note" style="margin:0">No swap on your plan raises the deck’s power for this one.</p>') +
-        '</div>'
-      );
-    })
-    .join('');
+  return (
+    x.list
+      .map(
+        o =>
+          '<div class="hopt"><span class="hsx"><button class="lnk" data-act="card" data-n="' + esc(o.n) + '"><b>' + esc(o.n) + '</b></button><small class="why">' + esc(useWhy(o)) + (g && !g.L.some(p => p.cut === o.n) ? ' No swap on your plan raises the deck’s power for this one.' : '') + '</small></span>' +
+          '<button class="btn sm" data-act="use-keep" data-n="' + esc(o.n) + '" title="Leave it in the deck and stop flagging it">Keep it</button></div>'
+      )
+      .join('') +
+    (!g ? '<p class="note think" role="status" style="margin:0">Finding cards that fit your plan…</p>' : g.L.length ? fxCarousel('Cards', g.L.map((p, i) => fxCard(d, 'Cards', p, i, own)), '') : '')
+  );
 }
 // cards the player kept: shown, so a choice can be taken back
 function useKeptHtml(d, x) {
@@ -143,7 +130,8 @@ function useFill(d) {
     try {
       L = useSwaps(d, x.list);
     } catch (err) {}
-    POPFIX.G.set('Cards', {L, now: null});
+    POPFIX.G.set('Cards', {L, O: L, now: null});
     el.innerHTML = useRowsHtml(d, x);
+    fxPlace();
   }, 60);
 }
