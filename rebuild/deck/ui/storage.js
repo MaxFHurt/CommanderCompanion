@@ -748,14 +748,33 @@ async function loadAltNames() {
 // without downloading the whole card list again. Card data downloaded later than the file keeps its own (newer) prices.
 const PRICE_URL = 'https://raw.githubusercontent.com/MaxFHurt/Deck-Companion/card-data/prices.json.gz';
 let PX = null; // {at: ISO time the prices were taken, source: 'tcgplayer.com', p: {card name: US dollars}}
+// Prices read from Scryfall since the day's file, by the card window (it lists every printing with its price today): card name ->
+// [when, dollars]. The card then costs that everywhere, so one card never shows two prices (owner, 28 Dec: $0.27 beside $0.28).
+const NEWPX = new Map();
+function newerPrices(c, list) {
+  if (!c || DBINFO.source !== 'full') return false;
+  let ch = false;
+  // printings the decks use
+  list.forEach(x => {
+    if (x.p != null && PINPX.has(x.id) && PINPX.get(x.id) !== x.p) (PINPX.set(x.id, x.p), (ch = true));
+  });
+  const L = list.filter(x => x.p != null);
+  if (!L.length || list.length >= 700) return ch; // a list cut short may miss the cheapest
+  const p = Math.min(...L.map(x => x.p));
+  NEWPX.set(c.n, [Date.now(), p]);
+  if (c.p !== p) (c.p = p), (ch = true);
+  return ch;
+}
 function applyPrices() {
   DBINFO.px = '';
   if (!PX || !PX.p || !LIB.length || DBINFO.source !== 'full') return false;
   if (DBINFO.ts && Date.parse(PX.at) < DBINFO.ts) return false;
   for (const c of LIB) {
     if (c.src !== 'full') continue;
-    const v = PX.p[c.n];
-    if (typeof v === 'number') c.p = v;
+    const v = PX.p[c.n],
+      nw = NEWPX.get(c.n);
+    if (nw && nw[0] > Date.parse(PX.at)) c.p = nw[1];
+    else if (typeof v === 'number') c.p = v;
   }
   DBINFO.px = PX.at;
   return true;
@@ -856,8 +875,9 @@ async function pinPrices() {
 }
 // Where and when the prices shown were taken: "at tcgplayer.com at 04:00 EST", with the date when it was not today
 // (New York time). Prices from a card download made after the daily file carry that download's time.
-function priceStamp() {
+function priceStamp(c) {
   if (DBINFO.source !== 'full') return '';
+  if (c && NEWPX.has(c.n)) return 'at tcgplayer.com, checked just now';
   const at = DBINFO.px ? Date.parse(DBINFO.px) : DBINFO.ts;
   if (!at) return '';
   const src = (DBINFO.px && PX && PX.source) || 'tcgplayer.com',
@@ -1043,11 +1063,15 @@ function phSeen(c) {
   lsSet(PH_KEY, H);
 }
 function phHtml(c) {
-  const L = phOf(c);
+  let L = phOf(c);
   if (!L) return '';
+  const nw = NEWPX.get(c.n), // read a moment ago: the history ends at the price shown above it
+    day = nw && new Date(nw[0]).toLocaleDateString('en-CA', {timeZone: 'America/New_York'});
+  if (nw && L[L.length - 1][1] !== nw[1]) L = L.filter(x => x[0] < day).concat([[day, nw[1]]]);
   const f = L[0],
     l = L[L.length - 1],
-    ch = f[1] ? (l[1] - f[1]) / f[1] : 0,
+    // a few cents either way is no news: 1 cent on a 27-cent card read as an orange +4% (owner, 28 Dec)
+    ch = f[1] && Math.abs(l[1] - f[1]) >= 0.095 ? (l[1] - f[1]) / f[1] : 0,
     fmt = x => '$' + x.toFixed(2);
   if (L.length < 2)
     return (
@@ -1063,7 +1087,7 @@ function phHtml(c) {
     Hh = 28,
     pts = L.map(
       (x, i) =>
-        ((i * W) / (L.length - 1)).toFixed(1) + ',' + (hi === lo ? Hh / 2 : Hh - ((x[1] - lo) / (hi - lo)) * Hh).toFixed(1)
+        ((i * W) / (L.length - 1)).toFixed(1) + ',' + (hi - lo < 0.095 ? Hh / 2 : Hh - ((x[1] - lo) / (hi - lo)) * Hh).toFixed(1)
     ).join(' ');
   return (
     '<dt>Price history</dt><dd><svg class="spark" viewBox="0 0 ' +
@@ -1091,10 +1115,8 @@ function phHtml(c) {
     ' <span class="chip ' +
     (ch > 0.02 ? 'warn' : ch < -0.02 ? 'good' : '') +
     '">' +
-    (ch > 0.02 ? '▲ ' : ch < -0.02 ? '▼ ' : '') +
-    (ch >= 0 ? '+' : '−') +
-    Math.abs(ch * 100).toFixed(0) +
-    '%</span> · low ' +
+    (Math.abs(ch) <= 0.02 ? 'Steady' : (ch > 0 ? '▲ +' : '▼ −') + Math.abs(ch * 100).toFixed(0) + '%') +
+    '</span> · low ' +
     fmt(lo) +
     ', high ' +
     fmt(hi) +

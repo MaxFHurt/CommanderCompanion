@@ -1042,12 +1042,13 @@ function foreignTribe(c) {
   // "Non-Human creatures" is not a Human card, and a card that makes its own tokens of a type (Myr Battlesphere) brings its tribe with it.
   const re =
       /(?<![Nn]on-)\b([A-Z][a-z]+?)(?:s|es)? (?:creatures? you control|creatures? get|spells?|you control|cards? in|on the battlefield|gain|creature spell)/g,
-    o = c.o || '';
+    // a line that only lifts the legend rule for a type is not what the card does (owner, 28 Dec: Spider-Verse, which copies any spell)
+    o = (c.o || '').replace(/The "legend rule" doesn['’]t apply to ([A-Z][a-z]+?)s? you control\./g, (all, w, i, t) => (t.split(w).length > 2 ? all : ''));
   let m,
     r = '';
   while ((m = re.exec(o))) {
     const w = m[1] === 'Elv' ? 'Elf' : m[1];
-    if (TRIBE_SET.has(w) && !new RegExp('\\b[Cc]reates? [^.]*\\b' + w + '\\b').test(o)) {
+    if (TRIBE_SET.has(w) && !new RegExp('\\b[Cc]reates? [^.]*\\b' + w + '\\b|\\b[Aa]mass (?:' + w + '|Goblin|Orc|Zombie)').test(o)) {
       r = w;
       break;
     }

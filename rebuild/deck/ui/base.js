@@ -402,6 +402,7 @@ async function loadPrints(c) {
   }
   if (S.modalCard !== c.n) return;
   S.prints = {n: c.n, list};
+  const moved = newerPrices(c, list);
   if (S.pick && !S.pick.set) {
     const m = list.find(x => x.id === S.pick.id);
     if (m) S.pick = m;
@@ -412,6 +413,8 @@ async function loadPrints(c) {
   if (pi) pi.innerHTML = pickHtml(c);
   const pn = $('#pic-note');
   if (pn) pn.innerHTML = picNote(c);
+  cardPxDraw(c);
+  if (moved && S.view === 'decks' && S.open) render(); // the list behind the window shows the same price
 }
 async function printSearch(q) {
   const out = [];

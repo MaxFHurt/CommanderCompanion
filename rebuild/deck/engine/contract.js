@@ -303,7 +303,7 @@ function contractCheck(k, opts) {
     const c = find(n);
     if (!c) return;
     if (exc.has(c._n)) add('req-exc:' + c.n, c.n + ' is both required and excluded.', [['drop-req', 'Stop requiring it'], ['drop-exc', 'Stop excluding it']]);
-    else if (cmd && !inId(c)) add('req-id:' + c.n, c.n + ' is outside ' + cmd.n.split(',')[0] + '’s colours, so no legal deck can include it.', [['drop-req', 'Stop requiring it']]);
+    else if (cmd && !inId(c)) add('req-id:' + c.n, c.n + ' is outside ' + cmd.n.split(',')[0] + '’s colors, so no legal deck can include it.', [['drop-req', 'Stop requiring it']]);
     else if (!archHardOk(c, k)) add('req-src:' + c.n, c.n + ' breaks one of your required set or universe rules.', [['drop-req', 'Stop requiring it'], ['relax', 'Lower that rule to Strongly preferred']]);
     else if (k.budget.adherence === 'strict' && k.budget.limit === 'total' && !(o.owned && o.owned[c.n]) && (c.p || 0) > k.budget.total)
       add('req-cost:' + c.n, c.n + ' alone costs more than your strict budget.', [['drop-req', 'Stop requiring it'], ['budget-up', 'Raise the budget'], ['flex', 'Make the budget flexible']]);
@@ -315,7 +315,7 @@ function contractCheck(k, opts) {
     if (fit < need)
       add(
         'src:' + i,
-        'Only ' + fit + ' ' + (all ? 'cards' : crOnly ? 'creatures' : 'cards of those types') + ' in your colours pass this required rule; a deck usually wants ' + need + ' or more.',
+        'Only ' + fit + ' ' + (all ? 'cards' : crOnly ? 'creatures' : 'cards of those types') + ' in your colors pass this required rule; a deck usually wants ' + need + ' or more.',
         [['fewer', 'Build with fewer and fill with other card types'], ['relax', 'Lower the rule to Strongly preferred'], ['edit', 'Change the rule']]
       );
   });

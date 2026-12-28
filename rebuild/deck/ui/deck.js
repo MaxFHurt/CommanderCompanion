@@ -30,7 +30,7 @@ function practiceHtml(d) {
     h +=
       '<p class="note" style="margin:0">In 100 practice games: short of lands on turn 5 in <b>' +
       pct(S100.screwT5) +
-      '</b>, stuck without a colour a spell needs in <b>' +
+      '</b>, stuck without a color a spell needs in <b>' +
       pct(S100.colourStuck) +
       '</b>, flooded by turn 8 in ' +
       pct(S100.floodT8) +
@@ -105,7 +105,7 @@ function practiceHtml(d) {
       .join('') +
     '</tbody></table>';
   h +=
-    '<p class="note" style="margin:0">The deck score plays 300 of these. Play is simple on purpose: a land each turn (the one that adds a missing colour), then the commander, mana cards, card draw and the costliest spell it can cast. Creatures can’t attack or tap for mana the turn they arrive (unless they have haste), a creature tapped for mana doesn’t attack, and every attack is unblocked.</p>';
+    '<p class="note" style="margin:0">The deck score plays 300 of these. Play is simple on purpose: a land each turn (the one that adds a missing color), then the commander, mana cards, card draw and the costliest spell it can cast. Creatures can’t attack or tap for mana the turn they arrive (unless they have haste), a creature tapped for mana doesn’t attack, and every attack is unblocked.</p>';
   return h + realGamesHtml(d) + '</details>';
 }
 // Real practice games (roadmap 5.3): full 4-player games on the game app's rules engine (match-worker.js, a module worker
@@ -500,10 +500,10 @@ function upPanel(d, A, mode) {
       (mp.stuck
         ? 'Counting all your lands and mana rocks, the deck is ' +
           mp.stuck[0] +
-          ' colour sources short of what its spells need; changing your basics brings that to ' +
+          ' color sources short of what its spells need; changing your basics brings that to ' +
           mp.stuck[1] +
           ': '
-        : 'The basic lands don’t match the colours the spells need. I would change: ') +
+        : 'The basic lands don’t match the colors the spells need. I would change: ') +
       esc(planText(mp)) +
       '.<div class="row" style="margin-top:10px"><button class="btn pri" data-act="mana-apply">Accept the change</button></div></div>';
   if (R.fixes.length || R.drops.length) {
@@ -1183,7 +1183,7 @@ function sortSearch(r, by, lim) {
         if (ok(c)) V.set(c, R.valOf(c));
       });
       L.sort((a, b) => V.has(b) - V.has(a) || (V.get(b) || 0) - (V.get(a) || 0) || pop(a) - pop(b));
-      how = 'best for ' + d.name + ' first (cards outside its colours last)';
+      how = 'best for ' + d.name + ' first (cards outside its colors last)';
     } else how = 'open a full Commander deck to sort by how well cards fit it';
   }
   return {total: r.total, cards: L.slice(0, lim || 60), how};
@@ -1749,7 +1749,7 @@ function themeBuildBox() {
         .join('') +
       '</select></div>';
   h +=
-    '<div class="row" role="group" aria-label="Colours"><span class="lab" style="margin:0">Colours · optional</span>' +
+    '<div class="row" role="group" aria-label="Colors"><span class="lab" style="margin:0">Colors · optional</span>' +
     'WUBRG'
       .split('')
       .map(
@@ -1779,7 +1779,7 @@ function themeBuildBox() {
         const c = find(x.n),
           why = [
             x.own >= 2 ? 'Built around ' + lab : 'Supports ' + lab,
-            x.deep + ' strong ' + lab + ' cards in its colours'
+            x.deep + ' strong ' + lab + ' cards in its colors'
           ].concat(c.r && c.r < 1500 ? ['Popular commander'] : []);
         return (
           '<div class="pre"><img alt="" src="' +
@@ -1804,8 +1804,8 @@ function themeBuildBox() {
         : '')
     : '<p class="note" style="margin:0">No commander builds around ' +
       esc(lab) +
-      (cols.length ? ' in these colours' : '') +
-      '. Try fewer colours.</p>';
+      (cols.length ? ' in these colors' : '') +
+      '. Try fewer colors.</p>';
   return (
     h +
     '<span class="lab">Price level</span><div class="row" role="group" aria-label="Price level">' +

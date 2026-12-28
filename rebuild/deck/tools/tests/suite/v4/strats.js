@@ -28,9 +28,18 @@ T('STRAT-05 every strategy says what it does', !words, words);
 // Outlets that feed a plan (owner, 28 Dec: Trading Post is "perfect for reanimater"): s a sacrifice outlet, d a discard outlet
 const FEED = {'Trading Post': 'sd', 'Phyrexian Altar': 's', 'Viscera Seer': 's', 'Goblin Bombardment': 's', 'Altar of Dementia': 's', 'Birthing Pod': 's', 'Faithless Looting': 'd', 'Thrill of Possibility': 'd', 'Merfolk Looter': 'd',
   'Smuggler\'s Copter': 'd', 'Putrid Imp': 'd', 'Fauna Shaman': 'd', 'Daretti, Scrap Savant': 'd', 'Yawgmoth, Thran Physician': 'sd', 'Sol Ring': '', 'Mind Rot': '', 'Blood Artist': '', 'Dictate of Erebos': '', 'Sakura-Tribe Elder': '',
-  'Mind Stone': '', 'Street Wraith': '', 'Liliana of the Veil': '', 'Trade Routes': '', 'Windfall': '', 'Necropotence': '', 'Fleshbag Marauder': ''};
+  'Mind Stone': '', 'Street Wraith': '', 'Liliana of the Veil': '', 'Trade Routes': '', 'Windfall': 'd', 'Necropotence': '', 'Fleshbag Marauder': ''};
 const got = JSON.parse(run(`JSON.stringify(Object.fromEntries(${JSON.stringify(Object.keys(FEED))}.map(n => { const f = feeds(find(n)); return [n, (f.sac ? 's' : '') + (f.dis ? 'd' : '')]; })))`)), off = Object.keys(FEED).filter(n => got[n] !== FEED[n]);
 T('STRAT-06 outlets that feed a graveyard or sacrifice plan are read', !off.length, Object.keys(FEED).length + ' cards' + (off.length ? ', wrong: ' + off.map(n => n + ' "' + got[n] + '"').join('; ') : ''));
+// Cards that serve a plan without being on its theme page or among its own cards (owner, 28 Dec: Pain 101 "is tailored for this type of
+// deck"; his whole list was read against his plans). [card, plan, 1 when it serves it]
+const SERVE = [['Pain 101', 'edh:reanimator', 1], ['Pain 101', 'edh:sacrifice', 1], ['Pain 101', 'edh:etb', 1], ['Pain 101', 'etb', 1], ['Feign Death', 'etb', 1], ['Saw in Half', 'edh:etb', 1], ['Aberrant Return', 'edh:reanimator', 1], ['Aberrant Return', 'etb', 1],
+  ['Agent Venom', 'edh:sacrifice', 1], ['Eerie Gravestone', 'reanimator', 1], ['Along the Crooked Way', 'reanimator', 1], ['Super Shredder', 'sacrifice', 1], ['Endless Ranks of HYDRA', 'sacrifice', 1], ['Shadow of the Goblin', 'annoy', 1],
+  ['Harmless Offering', 'annoy', 1], ['Black Cat, Cunning Thief', 'edh:etb', 1], ['Peter Parker\'s Camera', 'etb', 1], ['Sol Ring', 'edh:artifacts', 0], ['Sol Ring', 'edh:reanimator', 0], ['Dark Ritual', 'edh:sacrifice', 0], ['Terminate', 'edh:etb', 0], ['Savage Beating', 'annoy', 0], ['Lightning Greaves', 'edh:etb', 0]];
+const no = SERVE.filter(([n, a, w]) => run(`(c => (matchAim(c, ${JSON.stringify(a)}, '') >= 0.7 || aimFeed(c, ${JSON.stringify(a)}) ? 1 : 0))(find(${JSON.stringify(n)}))`) !== w);
+T('STRAT-08 cards that serve a plan are read as serving it', !no.length, SERVE.length + ' pairs' + (no.length ? ', wrong: ' + no.map(x => x.join(' ')).join('; ') : ''));
+const ft = JSON.parse(run(`JSON.stringify(Object.fromEntries(['Spider-Verse', 'Along the Crooked Way', 'Goblin Chieftain', 'Elvish Archdruid', 'Sliver Gravemother', 'Spider-Punk'].map(n => [n, foreignTribe(find(n))])))`));
+T('STRAT-09 a card is of a creature type only when it rewards that type', !ft['Spider-Verse'] && !ft['Along the Crooked Way'] && ft['Goblin Chieftain'] === 'Goblin' && ft['Elvish Archdruid'] === 'Elf' && ft['Sliver Gravemother'] === 'Sliver' && ft['Spider-Punk'] === 'Spider', JSON.stringify(ft));
 // the card window's verdict in a deck whose plans the player picked; an artifact that feeds none of them stays as it was
 const tip = JSON.parse(run(`(() => { const d = {id: 'tp', name: 'tp', format: 'commander', commander: 'Deadpool, Trading Card', tier: 'mid', aims: ['annoy', 'sacrifice', 'reanimator', 'etb', 'lifegained'], aimAuto: false, aimLocked: true, tribe: '', colors: [], cards: [], dismissed: []};
   const f = n => { const r = evalFit(d, find(n)); return {level: r.level, pros: r.pros.join(' ')}; }; return JSON.stringify({post: f('Trading Post'), other: f('Whetstone')}); })()`));

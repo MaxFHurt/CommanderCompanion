@@ -149,6 +149,8 @@ function fixSwaps(d, kind, o) {
     .map(e => ({e, c: find(e.n)}))
     .filter(x => x.c && !x.e.l && !tags(x.c).land)
     .map(x => ({n: x.e.n, c: x.c, v: val(x.c), roles: tags(x.c).roles}));
+  // o.plan (the player's fixes, not the generator's): a card that serves the deck's plan is not the one to give up for a fix, unless
+  // nothing else helps (keepsPlan, strength.js; owner's rule, 28 Dec: suggestions stay on plan)
   const cutsFor = keep =>
     spells
       .filter(x => ![...x.roles].some(r => ['ramp', 'draw', 'removal', 'wipe'].includes(r) && (r === keep || short(r))))
@@ -173,7 +175,7 @@ function fixSwaps(d, kind, o) {
   };
   // With o.score (the deck-score change of a swap), each fixing card is tried against the five cards the deck can best spare
   // and keeps the cut that leaves the deck strongest; the swaps are then listed best first.
-  const pairUp = (adds, cuts, why) => {
+  const pairUp = (adds, cuts, why, any) => {
     adds.forEach(a => (a.pf = a.pf || fixPlan(d, a.c, kind)));
     const X = ext.filter((a, i) => !adds.some(b => b.c._k === a.c._k) && ext.findIndex(b => b.c._k === a.c._k) === i);
     adds = o.score ? adds.slice(0, n + 4).concat(X) : adds.concat(X).map((a, i) => [a, i]).sort((x, y) => (y[0].pf.t >= 2) - (x[0].pf.t >= 2) || (x[0].pf.t < 0) - (y[0].pf.t < 0) || x[1] - y[1]).map(x => x[0]);
@@ -185,7 +187,7 @@ function fixSwaps(d, kind, o) {
       out = [];
     for (const [ai, a] of adds.entries()) {
       let b = null;
-      for (const cu of cuts.filter(x => !used.has(x.n)).slice(0, 5)) {
+      for (const cu of cuts.filter(x => !used.has(x.n) && (any || !o.plan || tags(x.c || find(x.n)).land || keepsPlan(x.c, a.c, d))).slice(0, 5)) {
         const v = o.score(cu.n, a.c.n);
         if (v != null && (!b || v > b.v)) b = {cu, v};
       }
@@ -208,6 +210,7 @@ function fixSwaps(d, kind, o) {
         }, a));
       }
     }
+    if (o.plan && !any && !out.some(p => p.dScore > 0)) return pairUp(adds, cuts, why, true);
     return fixPlanSort(out).slice(0, n);
   };
   if (['ramp', 'draw', 'removal', 'wipe'].includes(kind))
@@ -287,7 +290,7 @@ function fixSwaps(d, kind, o) {
         why:
           landSpeed(find(cu.n)) === 'tapped'
             ? 'Replaces a land that enters tapped'
-            : 'Replaces a basic with a land making more of your colours',
+            : 'Replaces a basic with a land making more of your colors',
         dScore: v
       });
     }
@@ -298,6 +301,7 @@ function fixSwaps(d, kind, o) {
       hi = spells
       .filter(x => (x.c.cmc || 0) >= 5 && ![...x.roles].some(r => JOBS.includes(r) && short(r)) && (nFin > 5 || !isFinisher(x.c)))   // a way to win stays while the deck has few (Anje: the curve fix took Archon of Cruelty)   // a card with no job can go (it was always kept: short('x'))
       .sort((a, b) => a.v - (a.c.cmc || 0) - (b.v - (b.c.cmc || 0)));
+    if (o.plan) hi.splice(0, hi.length, ...offPlanFirst(hi, d));
     const out = [];
     const used = new Set();
     for (const h of hi) {
@@ -362,11 +366,12 @@ function spareLands(d) {
     });
   return out.slice(0, extra);
 }
-// A deck is short of mana when its practice games run out of lands by turn 5 in UP.starve of games or more, or it runs fewer
-// lands than its target: then a spell may make room for a land (owner, Build 138), if the deck score agrees.
-function manaStarved(d, e) {
+// A deck is short of lands when it runs fewer than its target: then a spell may make room for a land (owner, Build 138), if the deck
+// score agrees. The Lands check says the same (28 Dec: it also read the practice games, so a deck at 35 of 35 lands was told that
+// missing lands were its bigger problem).
+function manaStarved(d) {
   const A = analyze(d);
-  return A.lands < A.T.lands || !!(e && e.sim && e.sim.screwT5 >= UP.starve);
+  return A.lands < A.T.lands;
 }
 // The lands the Mana fix offers: untapped lands making two or more of the deck's colours, then (short of mana) any untapped land
 // making a deck colour.
@@ -567,7 +572,9 @@ function evalFit(d, c, sw) {
       const main = aims.find(x => x.i === 0),
         sub = aims.filter(x => x.i > 0).map(x => x.l),
         w = i => Math.max(1, 2 - 0.25 * i);
-      pts += w(aims[0].i) + aims.slice(1).reduce((n, x) => n + (x.i < 5 ? 1.25 : 0.75), 0); // plans past the fifth say less each
+      const lead = aims.find(x => !x.feed) || aims[0];
+      // plans past the fifth say less each, and so does feeding a plan instead of being one of its cards
+      pts += w(lead.i) * (lead.feed ? 0.75 : 1) + aims.filter(x => x !== lead).reduce((n, x) => n + (x.i < 5 ? 1.25 : 0.75) * (x.feed ? 0.8 : 1), 0);
       pros.push(
         main
           ? 'Supports the deck’s main plan (' + main.l + ')' + (sub.length ? ' and also ' + sub.join(', ') : '') + '.'
@@ -783,6 +790,7 @@ function pullList(d, k, o) {
     .map(x => ({n: x.e.n, c: x.c, v: val(x.c), roles: tags(x.c).roles}))
     .filter(x => ![...x.roles].some(r => ['ramp', 'draw', 'removal', 'wipe'].includes(r) && (A.roles[r] || 0) <= (T[r] || 0)))
     .sort((a, b) => a.v - b.v);
+  L.splice(0, L.length, ...offPlanFirst(L, d));
   const why = x => {
     const j = ['ramp', 'draw', 'removal', 'wipe'].filter(r => x.roles.has(r)),
       cm = Math.round(x.c.cmc || 0);
@@ -910,13 +918,7 @@ function rampFixPlans(d, o) {
   if (rp.mine.length) mk('own', 'Ramp you already own', rp.mine);
   return {need, have: A.roles.ramp, target: A.T.ramp, room, set: rp.set, plans};
 }
-function manaText(m) {
-  const st = Math.round(m.colourStuck * 100),
-    sh = Math.round(m.screwT5 * 100);
-  return (
-    'Nothing castable for lack of a colour in ' + st + '% of practice games' + (m.screwT5 >= 0.08 ? ' · ran out of lands in ' + sh + '%' : '')
-  );
-}
+const manaText = m => 'Stuck without a color a spell needs in ' + Math.round(m.colourStuck * 100) + '% of practice games';
 // Deck health (the Build stats indicators and the Health pop-up): each indicator good, warn, bad or info. e: the deck's evaluation
 // (evaluateDeck) when it has one. Shared with the generator's finish (owner, 7 Dec: "we should never generate any deck with a
 // health problem") and the tests.
@@ -960,13 +962,12 @@ function deckHealth(d, A, e) {
   const cv = ((A.ctx && A.ctx.cmd && A.ctx.cmd.cmc) || 0) >= 7 ? 1.2 : 0;
   H.push({k: 'Curve', s: A.avg <= 3.3 + cv ? 'good' : A.avg <= 3.7 + cv ? 'warn' : 'bad', t: 'avg ' + A.avg.toFixed(2)});
   if (e && e.sim) {
-    // owner, 7 Dec ("tune misreads"): running out of lands is luck as much as building; real player decks (104 from the corpus)
-    // ran out by turn 5 in 12.7% of games at the median and 23% at the 90th percentile, so it counts past 20% (bad past 28%);
-    // being stuck on a colour keeps 12% / 22%
-    const m = e.sim,
-      sc = (v, w, b) => (v <= w ? 0 : v <= b ? 1 : 2),
-      lv = Math.max(sc(m.colourStuck, 0.12, 0.22), sc(m.screwT5, 0.2, 0.28));
-    H.push({k: 'Mana', s: ['good', 'warn', 'bad'][lv], t: manaText(m)});
+    // Colors only: stuck without one in more than 12% of games (bad past 22%). How many lands the deck needs is the Lands check's
+    // question alone (28 Dec, owner: "a bunch of conflicting info"). This check used to fail as well when the games ran out of lands by
+    // turn 5 in over 20% of them. One land moves that by about 2 points while the shuffles of 300 games move it by up to 5, and it
+    // ignored the ramp the land target counts, so a deck at its land target could read rough, then smooth, for one card.
+    const v = e.sim.colourStuck;
+    H.push({k: 'Mana', s: v <= 0.12 ? 'good' : v <= 0.22 ? 'warn' : 'bad', t: manaText(e.sim)});
   }
   if (e) {
     const w = e.combos.win.length,

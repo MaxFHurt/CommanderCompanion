@@ -215,7 +215,7 @@ const CONFIRM = {
     'The deck keeps its cards but has no commander until you pick one.',
     'Remove commander'
   ],
-  'partner-clear': () => ['Remove the second commander?', 'The deck goes back to one commander and its colours.', 'Remove'],
+  'partner-clear': () => ['Remove the second commander?', 'The deck goes back to one commander and its colors.', 'Remove'],
   'restore-replace': () => [
     'Replace all your decks with the backup?',
     'Every deck now in this browser is replaced by the decks in the backup file.',
@@ -294,7 +294,7 @@ const CONFIRM = {
   ],
   'mana-apply': () => [
     'Adjust the lands?',
-    'The deck’s lands are changed to match the colours your spells need. Undo can put them back.',
+    'The deck’s lands are changed to match the colors your spells need. Undo can put them back.',
     'Adjust lands'
   ],
   'plan-apply': v => [
@@ -304,7 +304,7 @@ const CONFIRM = {
   ],
   'cmd-switch': (v, n) => [
     'Make ' + n + ' the commander?',
-    'The deck’s commander changes, which changes its colours and every suggestion. Undo can switch it back.',
+    'The deck’s commander changes, which changes its colors and every suggestion. Undo can switch it back.',
     'Switch commander'
   ],
   // every swap and every card added to a deck asks first (owner's rule); each still has Undo
@@ -761,6 +761,7 @@ function handleAct(act, v, n, pArg, cutArg) {
         if (pi) pi.innerHTML = pickHtml(find(S.modalCard));
         const pn = $('#pic-note');
         if (pn) pn.innerHTML = picNote(find(S.modalCard));
+        cardPxDraw(find(S.modalCard));
       }
       {
         const k = keyOf(S.modalCard),

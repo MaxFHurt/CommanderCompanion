@@ -78,7 +78,7 @@ function improveCheck(d, o) {
     G = improveGuard(d, o);
   const add = (key, text, goal, kind, sev) => out.push({key, text, goal, kind, sev});
   if (A.illegal.length) add('illegal', A.illegal.length + ' card' + (A.illegal.length === 1 ? ' is' : 's are') + ' not legal in Commander: ' + A.illegal.slice(0, 3).join(', '), 'legal', null, 2);
-  if (A.offColor.length) add('offColor', A.offColor.length + ' card' + (A.offColor.length === 1 ? ' is' : 's are') + ' outside your commander’s colours: ' + A.offColor.slice(0, 3).join(', '), 'legal', null, 2);
+  if (A.offColor.length) add('offColor', A.offColor.length + ' card' + (A.offColor.length === 1 ? ' is' : 's are') + ' outside your commander’s colors: ' + A.offColor.slice(0, 3).join(', '), 'legal', null, 2);
   ['ramp', 'draw', 'removal', 'wipe'].forEach(r => {
     const have = A.roles[r] || 0,
       want = T[r] || 0;
@@ -236,7 +236,7 @@ function improvePlan(d, o) {
       take(
         x.e.n,
         best.n,
-        [(job === 'land' ? 'Makes the same colours' : 'Does the same job' + (job && IMPROVE_JOB[job] ? ' (' + IMPROVE_JOB[job] + ')' : '')) + ' for $' + save.toFixed(2) + ' less' + (G.own.has(best._n) ? ', and you own it' : '')],
+        [(job === 'land' ? 'Makes the same colors' : 'Does the same job' + (job && IMPROVE_JOB[job] ? ' (' + IMPROVE_JOB[job] + ')' : '')) + ' for $' + save.toFixed(2) + ' less' + (G.own.has(best._n) ? ', and you own it' : '')],
         ['$' + top.toFixed(2) + ' to buy'],
         +(bv - val(x.c)).toFixed(2)
       );
@@ -274,7 +274,7 @@ function improvePlan(d, o) {
       }
       if (!best) continue;
       const job = mainJob(x.c.n);
-      take(x.e.n, best.n, ['On theme (' + label + ')' + (tags(x.c).land ? ', and makes the same colours' : job && IMPROVE_JOB[job] ? ', and does the same job (' + IMPROVE_JOB[job] + ')' : '')], ['Not from ' + label], +(bv - x.v).toFixed(2));
+      take(x.e.n, best.n, ['On theme (' + label + ')' + (tags(x.c).land ? ', and makes the same colors' : job && IMPROVE_JOB[job] ? ', and does the same job (' + IMPROVE_JOB[job] + ')' : '')], ['Not from ' + label], +(bv - x.v).toFixed(2));
     }
     if (rows.length && !off.length) notes.push('Every card these theme rules cover is already on theme.');
     else if (rows.length && swaps.length < Math.min(n, off.length)) notes.push((Math.min(n, off.length) - swaps.length) + ' off-theme card' + (Math.min(n, off.length) - swaps.length === 1 ? ' has' : 's have') + ' no on-theme card that does the same job.');

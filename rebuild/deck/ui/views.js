@@ -2089,7 +2089,7 @@ function openDeckRegen() {
     '<div class="panel" role="dialog" aria-label="Regenerate whole deck"><div class="ph"><h2>Rebuild the whole deck?</h2><small>' +
     esc(d.name) +
     '</small><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
-    '<p class="note" style="margin:0"><b>Every card is chosen again</b> from the settings on the left (commander, mechanics, filters, colours). The new deck opens as a new, unsaved deck; <b>this deck stays exactly as it is</b> and you can come back to it. Cards you locked are kept.</p>' +
+    '<p class="note" style="margin:0"><b>Every card is chosen again</b> from the settings on the left (commander, mechanics, filters, colors). The new deck opens as a new, unsaved deck; <b>this deck stays exactly as it is</b> and you can come back to it. Cards you locked are kept.</p>' +
     '<div class="row"><button class="btn pri" data-act="deck-regen-go">Yes, rebuild the whole deck</button><button class="btn" data-act="close">Cancel</button></div></div>');
   $('#modal').hidden = false;
 }
