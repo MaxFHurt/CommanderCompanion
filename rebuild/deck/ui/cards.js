@@ -146,7 +146,7 @@ async function takeSynced(state) {
     mergeProfile(p);
     persist();
     render();
-  } else adoptProfile(p); // the unsaved deck is this device's own
+  } else adoptProfile(p);
   toast('Updated from your other device.');
 }
 function pushDeckEdits() {
