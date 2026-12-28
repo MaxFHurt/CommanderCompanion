@@ -57,8 +57,11 @@ function isFinisher(c) {
 // a budget deck is measured against what its price limit allows. The reference depends on the build settings, not on the
 // deck's cards, so it is worked out once per settings (apexKey) and reused while cards change.
 // (LIB.full: a helper core holds only a slice of the library and is told the whole library's size, so its keys match; Build 144)
+// how the reference builds are made: a new number leaves the copies saved in browsers behind (2: 28 Dec, apexRef0)
+const APEX_REF_V = 2;
 function apexKey(d) {
   return JSON.stringify([
+    APEX_REF_V,
     d.commander,
     d.partner || '',
     d.aims,
@@ -168,6 +171,8 @@ function apexRefKey(d) {
     '|' +
     [...SETCARDS].map(([k, v]) => k + ':' + v.size).join() +
     '|' +
+    ((STRENGTH.cards && STRENGTH.date) || '') +
+    '|' +
     JSON.stringify(UP)
   );
 }
@@ -175,6 +180,11 @@ function apexRef0(d) {
   const nd = deckCopy(d);
   nd.cards = [];
   nd.tier = 'apex';
+  // The build is kept and shared by every deck with the same key (apexRefKey, and apexFor's saved copy), so it may read nothing
+  // the key leaves out: the cards this one deck ruled out (or a build set aside for a moment), its aiming filters, its price
+  // level while planning. Decks generated later came out with other cards, depending on which deck had asked first (28 Dec).
+  // Cards an Architect contract leaves out are in the key and still hold (archOk).
+  ['dismissed', 'lean', 'planTier', '_fill', 'stratKeep', 'healthFin'].forEach(k => delete nd[k]);
   // the Apex build is always the Apex build (owner, 12 Dec): the deck's price level, total budget, Theme first, upgrade settings
   // and its Architect contract's budget never shape it (its hard rules, such as owned-only or left-out cards, still do)
   ['themeFirst', 'budget', 'stick', 'upSet', 'archLast', 'recipe', 'goal'].forEach(k => delete nd[k]);
@@ -189,7 +199,7 @@ function apexRef0(d) {
   } finally {
     buildPlan.inRef = was;
   } // the reference build is never polished
-  const ctx = ctxOf(d),
+  const ctx = ctxOf(nd),
     pick = t => plan.map(x => ({n: planPick(x, t), q: x.q}));
   const pool = LIB.filter(
       c =>
@@ -197,7 +207,7 @@ function apexRef0(d) {
         c.r &&
         legalIn(c, 'commander') &&
         c.ci.every(z => ctx.ident.includes(z)) &&
-        mustOk(c, d) &&
+        mustOk(c, nd) &&
         c.n !== d.commander &&
         c.n !== d.partner
     ),

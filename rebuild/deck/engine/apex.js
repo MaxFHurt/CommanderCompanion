@@ -341,13 +341,29 @@ function gbEnforce(d) {
   if (out.length) fillDeck(d);
   return out;
 }
+// an owned-only deck's reference build depends on the cards owned: their count and a sum over their names, once per collection
+const OWN_SIG = new WeakMap();
+function ownSig(own) {
+  if (!own) return '-';
+  let v = OWN_SIG.get(own);
+  if (v) return v;
+  let h = 0;
+  for (const n of own) {
+    let x = 7;
+    for (let i = 0; i < n.length; i++) x = (Math.imul(x, 31) + n.charCodeAt(i)) | 0;
+    h = (h + x) | 0; // a sum: the order the cards were added in does not matter
+  }
+  OWN_SIG.set(own, (v = own.size + '.' + h));
+  return v;
+}
 // What of an Architect contract a build depends on beyond the old deck fields: the reference-build cache key (score.js apexKey).
 // Found 7 Dec: a bracket 4 deck built after a bracket 3 deck of the same commander took the bracket 3 reference build, since
 // the key knew nothing of the contract. '' for a deck without an Architect contract, so old decks key exactly as before.
 function apexSigK(d) {
   const k = d && d.contract;
   if (!k || k.v !== 2) return '';
-  return JSON.stringify([k.sources || [], (k.collection || {}).level || 0, (k.combos || {}).mode || '', (k.excluded || []).length ? k.excluded : 0, (k.required || []).length ? k.required : 0, gbLimit(d) ? k.bracket : 0, gpSig(d)]);
+  const lv = (k.collection || {}).level || 0;
+  return JSON.stringify([k.sources || [], lv === 4 ? '4:' + ownSig(ARCH_OWN || (typeof ownSet === 'function' ? ownSet() : null)) : lv, (k.combos || {}).mode || '', (k.excluded || []).length ? k.excluded : 0, (k.required || []).length ? k.required : 0, gbLimit(d) ? k.bracket : 0, gpSig(d)]);
 }
 
 // ===== Steps 4-6 (UP.apexSearch, off): the Apex search (owner's choices, 7 Dec) =====

@@ -1605,6 +1605,38 @@ const b143a = await page.evaluate(async () => { const out = {}; const name = 'Do
   const w = await one(false), m = await one(true); S.noWorker = false; Object.assign(out, {worker:w.worker, same:w.list === m.list, size:w.n, live:w.ticks >= 5, ticks:w.ticks, pageTicks:m.ticks}); return out; });
 T('UI-B143-01', 'Background building: a generated deck is built on another core (the page keeps running meanwhile) and is the same deck, card for card, as one built on the page', b143a.worker && b143a.same && b143a.size === 99 && b143a.live, JSON.stringify(b143a));
 } catch (e) { QUIET = false; T('UI-B143-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-REF-01')) { try { if (SHARD) await RESET();
+// 28 Dec: the reference build kept for a commander and its plan is the same one whichever deck asks first. A deck with cards ruled
+// out, aiming filters or a theme lock used to leave its own version behind, and the next deck generated came out with other cards.
+const ref1 = await page.evaluate(async () => { const name = 'Don & Leo, Problem Solvers', sig = r => r && ['apex', 'mid', 'budget', 'floor'].map(t => r.cards[t].map(x => x.n + 'x' + x.q).join()).join('|'), out = {};
+  await loadEdh(name); const nd = planDeck(name, null, null, {}), key = apexRefKey(nd); apexRef.cache = new Map(); const clean = sig(apexRef(nd));
+  const ways = {ruledOut:{dismissed:['Thought Vessel', 'Fellwar Stone', 'Lotus Petal', 'Arcane Denial']}, leans:{lean:{t:{Creature:4, Artifact:0}, cv:0}}, theme:{upSet:{pop:0, theme:4, max:null, spend:null, v:2}}, level:{tier:'budget', planTier:'budget'}};
+  for (const w in ways) { const d = Object.assign(deckCopy(nd), ways[w]); apexRef.cache = new Map(); out[w] = apexRefKey(d) !== key || sig(apexRef(d)) === clean; }
+  // ruled out in one deck, then built fresh on the background core and on the page
+  const x = await wkSend({kind:'ref', nd:Object.assign(deckCopy(nd), ways.ruledOut), tot:true}); out.worker = !!(x && x.ok) && sig(x.r) === clean;
+  // owned cards only: the background core reads the same collection as the page
+  const own0 = S.profile.collection, od = deckCopy(nd); od.contract = {v:2, commander:name, sources:[], collection:{level:4}, combos:{}, excluded:[], required:[]};
+  const owned = LIB.filter(c => c.cmd && c.r && c.r < 1500).map(c => c.n); window.__own0 = ownSet; const set = new Set(owned.map(norm)); ownSet = () => set;
+  try { apexRef.cache = new Map(); const p = sig(apexRef(od)); wkRestart(); wkGet(); const y = await wkSend({kind:'ref', nd:deckCopy(od), tot:true}); out.owned = !!(y && y.ok) && sig(y.r) === p; out.ownedN = [p.length, y && y.r ? sig(y.r).length : 0]; const k1 = apexRefKey(od), s2 = new Set(set); s2.delete(norm('Sol Ring')); s2.add('x'); ownSet = () => s2; out.ownedKey = apexRefKey(od) !== k1; } finally { ownSet = window.__own0; S.profile.collection = own0; apexRef.cache = new Map(); wkRestart(); }
+  return out; });
+T('UI-REF-01', 'The reference build a deck is measured against is the same whichever deck asked for it first: cards ruled out, aiming filters, theme lock and price level of one deck never reach another, and the background core makes the same one as the page, owned cards included', ['ruledOut', 'leans', 'theme', 'level', 'worker', 'owned', 'ownedKey'].every(k => ref1[k]), JSON.stringify(ref1));
+} catch (e) { QUIET = false; T('UI-REF-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-SAVE-01')) { try { if (SHARD) await RESET();
+// 28 Dec: a card download that finishes while Generate is open is saved, and the update ends. The commander's reading, kept on its
+// card, holds functions, which the browser cannot store: the save threw where nothing caught it and the update never finished.
+const save1 = await page.evaluate(async () => { const out = {}, errs = [], on = e => errs.push(e.message); addEventListener('error', on);
+  const cmd = 'Yuriko, the Tiger\'s Shadow', soon = p => Promise.race([p.then(() => 'done', () => 'refused'), new Promise(r => setTimeout(() => r('never ended'), 20000))]);
+  await loadEdh(cmd); Object.assign(S.gen, {cmd, partner:''}); openGenerate(); const c = LIB.find(x => x._s2 && x._s2.subs && x._s2.subs.length) || LIB.find(x => { try { s2Read(x); } catch (e) {} return x._s2 && x._s2.subs && x._s2.subs.length; }); out.held = c && c.n;
+  const d0 = JSON.stringify(S.profile.decks), rows = LIB.slice(), old = {source:DBINFO.source, when:DBINFO.when, ts:DBINFO.ts, complete:DBINFO.complete};
+  // as a real download: fresh rows, read by the open window before the browser's store answers
+  const p = finalize(rows, old.when, Date.now()); rows.forEach(x => { if (c && x.n === c.n) x._s2 = {subs:[{label:'t', fit:() => 1}], add:[]}; }); out.card = await soon(p);
+  const v = await idb('readonly', s => s.get('cards')); out.n = v && v.rows.length === LIB.length; out.clean = !!v && !v.rows.some(r => Object.keys(r).some(k => k[0] === '_')); out.decks = JSON.stringify(S.profile.decks) === d0;
+  out.throws = await soon(idb('readwrite', s => s.put({f:() => 1}, 'test-bad'))); await new Promise(r => setTimeout(r, 200)); removeEventListener('error', on); out.errs = errs;
+  // readings an older version stored are dropped when the cards are loaded again
+  await idb('readwrite', s => s.put({rows:v.rows.map((r, i) => i ? r : Object.assign({_fn:'old', _t:'old'}, r)), when:v.when, ts:v.ts}, 'cards')); const u0 = useFull; let got = null; useFull = r => { got = r; }; const au = autoUpdate, cr = checkReleases; autoUpdate = checkReleases = () => {}; try { await loadSavedLibrary(); } finally { useFull = u0; autoUpdate = au; checkReleases = cr; } out.reload = !!got && !got.some(r => '_fn' in r || '_t' in r);
+  await idb('readwrite', s => s.delete('cards')); DBINFO.ts = old.ts; $('#modal').hidden = true; return out; });
+T('UI-SAVE-01', 'A card download that finishes while Generate is open is saved without the engine’s own readings, the update ends, decks are untouched, and a store that refuses a value says so instead of hanging', save1.card === 'done' && save1.n && save1.clean && save1.decks && save1.throws === 'refused' && !save1.errs.length && save1.reload, JSON.stringify(save1));
+} catch (e) { QUIET = false; T('UI-SAVE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B143-02')) { try { if (SHARD) await RESET();
 // 99. Build 143, Players' choice: a card many of the commander's players run that the deck score sees as about even is listed
 // among a row's alternatives with its play rate; a pick marked so is never made by "Make every swap".
