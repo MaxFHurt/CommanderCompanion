@@ -539,3 +539,8 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
 @media (prefers-reduced-motion: reduce) { .fl-hero { transition: none; } }
 @media (max-width: 600px) { #strat-pop { margin-inline: 0; padding-inline: 0; } #strat-pop .fl-tile { scroll-margin-left: 0; } }
 @media (max-width: 600px) { .fl-hero.sm { height: 96px; } .fl-hero.sm .chip { display: none; } .fl-hero.sm > div { padding: 10px 12px; } }
+#gp-parts { display: grid; gap: 10px; } #gp-parts > b { font: 700 17px/1.1 var(--display); }
+.gpown > b { font: 600 15px/1.25 var(--body); }
+#gameplan .fl-hero span.row { font-size: 14px; color: #dcd5ea; }
+.fl-else .btn { margin-left: 6px; }
+@media (min-width: 700px) { #fl-win { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

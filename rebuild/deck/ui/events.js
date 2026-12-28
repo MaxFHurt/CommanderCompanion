@@ -927,7 +927,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       break;
     case 'gp-open':
     case 'gp-tog':
-    case 'gp-up':
+    case 'gp-main':
     case 'gp-go':
       gamePlanAct(act, v);
       return;

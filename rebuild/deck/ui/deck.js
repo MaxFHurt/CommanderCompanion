@@ -1625,6 +1625,8 @@ async function regenBuild(d) {
       tier: 'apex',
       src: 'generated',
       aims: d.aims.slice(),
+      win: d.win,
+      aimMain: d.aimMain,
       tribe: d.tribe || '',
       colors: (d.colors || []).slice(),
       types: (d.types || []).slice(),

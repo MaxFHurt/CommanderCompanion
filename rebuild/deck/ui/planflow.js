@@ -51,7 +51,7 @@ function flowTile(o) {
   return '<button class="fl-tile' + (o.cls ? ' ' + o.cls : '') + (o.on ? ' on' : '') + (o.few ? ' few' : '') + '" data-act="' + o.act + '" data-v="' + esc(o.v) + '"' + (o.s ? ' data-s="' + esc(o.s) + '"' : '') + ' aria-pressed="' + !!o.on + '">' +
     flowArt(o.art) + '<span><b>' + esc(o.label) + '</b>' + (o.note ? '<small>' + esc(o.note) + '</small>' : '') + '</span></button>';
 }
-const planTile = (id, on, act, cls) => flowTile({act, v: 'pack:' + id, on, cls, art: FLOW_ART[id], label: flowShort(PACKS[id].label), note: sumRead('pack:' + id, '').does.replace(/^./, x => x.toUpperCase()) + '.', s: [packCore(id)].concat(stratTags(packCore(id)), STRAT_ALSO[packCore(id)] || [], packBrings('pack:' + id)).join(' ').replace(/-/g, ' ')});
+const planTile = (id, on, act, cls, note) => flowTile({act, v: 'pack:' + id, on, cls, art: FLOW_ART[id], label: flowShort(PACKS[id].label), note: note || sumRead('pack:' + id, '').does.replace(/^./, x => x.toUpperCase()) + '.', s: [packCore(id)].concat(stratTags(packCore(id)), STRAT_ALSO[packCore(id)] || [], packBrings('pack:' + id)).join(' ').replace(/-/g, ' ')});
 // A question a pick asks: which tokens, what kind of chaos
 function flowAsk(a, kind, c, partner) {
   const have = packOpt(a)[kind],
@@ -78,7 +78,7 @@ const PAY_SAY = {hurt: 'hurts opponents', heal: 'gains life', hand: 'attacks han
 function flowSay(g, tribe) {
   const M = g.mech || [];
   if (!M.length) return '';
-  const nm = a => flowShort(aimLabel(a, tribe)) + (isPackAim(a) && packOpt(a).tok.length && !packOpt(a).pay.includes('tokens') ? ' (' + flowAnd(packOpt(a).tok.map(k => (k === 'copy' ? 'copies' : k))) + ')' : ''),
+  const nm = a => flowShort(gpLabel(a, tribe)) + (isPackAim(a) && packOpt(a).tok.length && !packOpt(a).pay.includes('tokens') ? ' (' + flowAnd(packOpt(a).tok.map(k => (k === 'copy' ? 'copies' : k))) + ')' : ''),
     o = isPackAim(M[0]) ? packOpt(M[0]) : {pay: [], tok: []},
     pay = o.pay.map(k => (k === 'tokens' && o.tok.length ? 'makes ' + flowAnd(o.tok.map(x => (x === 'copy' ? 'copy' : x))) + ' tokens' : PAY_SAY[k]));
   return '<b>' + esc(nm(M[0])) + '</b>' + (pay.length ? ' that ' + esc(flowAnd(pay)) : '') + (M.length > 1 ? ', plus ' + esc(flowAnd(M.slice(1).map(nm))) : '') + '.' + (g.win && WINS[g.win] ? ' Wins by ' + esc(WINS[g.win].label.toLowerCase()) + '.' : '');
@@ -117,16 +117,22 @@ function flowPlan(c, g, M, tribe) {
     '<div class="fl-grid" id="strat-top" role="group" aria-label="Plan">' + flowTile({act: 'arch-plan1', v: '', on: !lead, art: c.n, label: 'Let the engine choose', note: 'The strongest plan for ' + c.n.split(',')[0] + archLeadNote(c) + '.'}) +
     (lead && !known ? tile([lead, aimLabel(lead, tribe)]) : '') + '</div>' +
     (M.length ? '<h3 class="fl-h">Popular with ' + esc(c.n.split(',')[0]) + '</h3><div class="fl-grid" id="strat-pop" role="group" aria-label="Popular strategies">' + M.map(tile).join('') + '</div>' : '') +
-    '<h3 class="fl-h">All plans</h3>' + stratFindHtml('strat') + '<p class="note fl-else" hidden>Found under Mechanics. <button class="btn sm" data-act="fl-step" data-v="3">Go there</button></p>' +
+    flowPlans(is, 'arch-plan1');
+}
+// Every plan by group, with the search; note(id): a line in place of what the plan does
+function flowPlans(is, act, note) {
+  return '<h3 class="fl-h">All plans</h3>' + stratFindHtml('strat') + '<p class="note fl-else" hidden>Found under Mechanics. <button class="btn sm" data-act="fl-step" data-v="3">Go there</button></p>' +
     PACK_GROUPS.map(([id, label]) => {
       const L = Object.keys(PACKS).filter(k => PACKS[k].group === id), on = L.some(k => is('pack:' + k));
-      return '<details class="stratgrp fl-grp" id="strat-p-' + id + '"><summary><b>' + esc(label) + '</b>' + (on ? ' <span class="chip gold">Picked</span>' : '') + '<small class="note">' + esc(L.map(k => flowShort(PACKS[k].label)).join(', ')) + '</small></summary><div class="fl-grid">' + L.map(k => planTile(k, is('pack:' + k), 'arch-plan1', 'stratopt')).join('') + '</div></details>';
+      return '<details class="stratgrp fl-grp" id="strat-p-' + id + '"><summary><b>' + esc(label) + '</b>' + (on ? ' <span class="chip gold">Picked</span>' : '') + '<small class="note">' + esc(L.map(k => flowShort(PACKS[k].label)).join(', ')) + '</small></summary><div class="fl-grid">' + L.map(k => planTile(k, is('pack:' + k), act, 'stratopt', note && note(k))).join('') + '</div></details>';
     }).join('');
 }
 const FLOW_Q = {enter: 'What should happen when creatures enter or die?', dies: 'What should happen when creatures die?', life: 'What should gaining life do for you?', land: 'What should playing lands do for you?', cast: 'What should casting spells do for you?', counter: 'What should your counters do for you?', attack: 'What should attacking do for you?', discard: 'What should happen when cards are discarded?', draw: 'What should happen when cards are drawn or discarded?', artifact: 'What should your artifacts do for you?', enchant: 'What should your enchantments do for you?'};
 function flowPay(c, g) {
-  const a = flowLead(g);
-  if (!a) return '<p class="note">' + ((g.mech || []).length ? 'This plan has no payoffs to choose. Go on to Mechanics.' : 'The engine picks the plan and what it does for you. Pick a main plan to choose yourself.') + '</p>';
+  const a = flowLead(g),
+    win = '<div><h3 class="fl-h">How should it win?</h3></div><div class="fl-grid" id="fl-win" role="group" aria-label="How it wins">' +
+      [['', 'Let the app decide']].concat(Object.keys(WINS).map(k => [k, WINS[k].label])).map(([k, l]) => flowTile({act: 'fl-win', v: k, on: (g.win || '') === k, art: WIN_ART[k] || c.n, label: l, cls: 'slim'})).join('') + '</div>';
+  if (!a) return '<p class="note">' + ((g.mech || []).length ? 'This plan has no payoffs to choose.' : 'The engine picks the plan and what it does for you. Pick a main plan to choose yourself.') + '</p>' + ((g.mech || []).length ? win : '');
   const id = packId(a), o = packOpt(a), P = PAY_OF[id] ? payCards(c, g.partner, id) : null;
   return (id === 'tokens' ? flowAsk(a, 'tok', c, g.partner) : '') + (id === 'chaos' ? flowAsk(a, 'cha', c, g.partner) : '') +
     (P
@@ -134,30 +140,31 @@ function flowPay(c, g) {
         Object.keys(PAYS).filter(k => P[k].n || o.pay.includes(k)).sort((x, y) => (P[y].n >= 20) - (P[x].n >= 20)).map(k => flowTile({act: 'fl-pay', v: k, on: o.pay.includes(k), few: P[k].n < 20, art: P[k].top, label: PAYS[k].label, note: (P[k].n < 20 ? 'Only ' : '') + P[k].n + (P[k].n === 1 ? ' card' : ' cards')})).join('') + '</div>' +
         (o.pay.includes('tokens') && id !== 'tokens' ? flowAsk(a, 'tok', c, g.partner) : '') + (o.pay.includes('chaos') && id !== 'chaos' ? flowAsk(a, 'cha', c, g.partner) : '')
       : '<p class="note">' + esc(flowShort(PACKS[id].label)) + ' is its own reward, so there is no payoff to choose.</p>') +
-    '<div><h3 class="fl-h">How should it win?</h3></div><div class="fl-grid" id="fl-win" role="group" aria-label="How it wins">' +
-    [['', 'Let the app decide']].concat(Object.keys(WINS).map(k => [k, WINS[k].label])).map(([k, l]) => flowTile({act: 'fl-win', v: k, on: (g.win || '') === k, art: WIN_ART[k] || c.n, label: l, cls: 'slim'})).join('') + '</div>';
+    win;
 }
 // What goes well with a plan: the mechanics it leans on and the plans beside it in its players' decks
 const FLOW_WITH = {reanimator: ['pack:annoy', 'pack:lifegain', 'pack:clones', 'pack:sacrifice', 'discard', 'treasure'], etb: ['pack:counters', 'pack:tokens', 'pack:clones', 'proliferate', 'triggers', 'manaramp'], sacrifice: ['pack:tokens', 'pack:reanimator', 'pack:lifegain', 'treasure', 'food', 'draw'], tokens: ['anthems', 'pack:sacrifice', 'pack:etb', 'treasure', 'extracombats', 'proliferate'], counters: ['proliferate', 'pack:etb', 'pack:tokens', 'unblocked', 'fight', 'draw']},
   FLOW_WITH0 = ['pack:tokens', 'pack:lifegain', 'manaramp', 'draw', 'treasure', 'extracombats'];
 function flowMech(c, g, tribe) {
-  const M = g.mech || [], n = Math.max(1, g.aimMain || 1), lead = M[0] && isPackAim(M[0]) ? packId(M[0]) : '',
-    cat = stratCatalog(c),
+  const act = g.deck ? 'gp-tog' : 'arch-strat', M = g.mech || [], n = Math.max(1, g.aimMain || 1), lead = M[0] && isPackAim(M[0]) ? packId(M[0]) : '',
+    cat = stratCatalog(g.deck ? null : c),
+    count = g.deck ? x => gpCards(g.deck, x.k, tribe).length : null,
     has = a => M.some(x => x === a || aimKey(x) === aimKey(a) || (isPackAim(x) && isPackAim(a) && packId(x) === packId(a))) || !!packCovers(M, a),
     row = (a, i) => {
-      const lab = esc(flowShort(aimLabel(a, tribe))), tok = isPackAim(a) && packId(a) === 'tokens', cha = isPackAim(a) && packId(a) === 'chaos', in1 = packCovers(M, a);
+      const lab = esc(flowShort(gpLabel(a, tribe))), tok = isPackAim(a) && packId(a) === 'tokens', cha = isPackAim(a) && packId(a) === 'chaos', in1 = packCovers(M, a);
       return '<div class="fl-mech"><div class="row"><b>' + (in1 ? 'Extra: ' : '') + lab + '</b><span class="seg2 fl-role" role="group" aria-label="' + lab + '">' +
         [['main', 'Main', i < n], ['sup', 'Support', i >= n]].map(([v, l, on]) => '<button class="btn sm' + (on ? ' pri' : '') + '" data-act="fl-role" data-v="' + esc(i + '|' + v) + '" aria-pressed="' + on + '">' + l + '</button>').join('') + '</span>' +
-        '<button class="ico" data-act="fl-up" data-v="' + i + '" title="Move up" aria-label="Move ' + lab + ' up"' + (i > 1 ? '' : ' disabled') + '>↑</button><button class="ico" data-act="arch-strat" data-v="' + esc(a) + '" aria-label="Remove ' + lab + '">×</button></div>' +
-        (tok ? flowAsk(a, 'tok', c, g.partner) : '') + (cha ? flowAsk(a, 'cha', c, g.partner) : '') + '</div>';
+        '<button class="ico" data-act="fl-up" data-v="' + i + '" title="Move up" aria-label="Move ' + lab + ' up"' + (in1 ? ' disabled' : '') + '>↑</button><button class="ico" data-act="' + act + '" data-v="' + esc(a) + '" aria-label="Remove ' + lab + '">×</button></div>' +
+        (a === 'tribal' && g.deck ? gpTribeHtml(g) : '') + (tok ? flowAsk(a, 'tok', c, g.partner) : '') + (cha ? flowAsk(a, 'cha', c, g.partner) : '') + '</div>';
     },
     sug = (FLOW_WITH[lead] || FLOW_WITH0).filter(a => a !== 'pack:' + lead && !has(a) && (isPackAim(a) || isPick(a) || THEMES[a]));
   return '<div><h3 class="fl-h">Add mechanics</h3><p class="note">' + (lead ? esc(flowShort(PACKS[lead].label)) + ' already brings every kind of card it needs. Add more to make the deck yours.' : 'Add as many as you like.') + '</p></div>' +
     (M.length > 1 ? '<div class="fl-mechs" id="fl-extra">' + M.map((a, i) => (i ? row(a, i) : '')).join('') + '<small class="note">Main gets a full share of the deck. Support gets a smaller one.</small></div>' : '') +
-    (sug.length ? '<div class="row" id="fl-with" role="group" aria-label="Goes well with your plan">' + sug.map(a => '<button class="fl-chip" data-act="arch-strat" data-v="' + esc(a) + '">+ ' + esc(flowShort(aimLabel(a, tribe))) + '</button>').join('') + '</div>' : '') +
+    (g.deck && !has('tribal') ? '<div class="row"><button class="fl-chip" data-act="gp-tog" data-v="tribal">+ Creature type (tribal)</button></div>' : '') +
+    (sug.length ? '<div class="row" id="fl-with" role="group" aria-label="Goes well with your plan">' + sug.map(a => '<button class="fl-chip" data-act="' + act + '" data-v="' + esc(a) + '">+ ' + esc(flowShort(aimLabel(a, tribe))) + '</button>').join('') + '</div>' : '') +
     '<input type="search" class="stratq" id="strat-q2" placeholder="Find a mechanic, such as proliferate" aria-label="Find a mechanic" autocomplete="off">' +
-    stratMenuHtml('strat-w', 'arch-strat', [{id: 'all', label: 'Whole plans', items: packCatalog().flatMap(x => x.items)}], x => stratOn(M, x), null, null, M) +
-    stratMenuHtml('strat', 'arch-strat', cat, x => stratOn(M, x), null, null, M);
+    stratMenuHtml('strat-w', act, [{id: 'all', label: 'Whole plans', items: packCatalog().flatMap(x => x.items)}], x => stratOn(M, x), null, count, M) +
+    stratMenuHtml('strat', act, cat, x => stratOn(M, x), null, count, M);
 }
 // Small cards of the deck built ahead, its power and price: above the buttons on a phone, where the full preview is on the last step
 function flowLive() {
@@ -166,17 +173,21 @@ function flowLive() {
   return '<button id="fl-live" class="' + (wait ? 'wait' : '') + '" data-act="fl-step" data-v="4" aria-label="See the deck so far">' + (r ? r.keys.slice(0, 5).map(n => flowArt(n)).join('') : '<i class="fl-noart"></i>'.repeat(5)) +
     '<span>' + (wait ? 'Choosing cards…' : (r.power != null ? 'Power ' + Math.round(r.power) : '') + '<small>' + usdS(r.price) + '</small>') + '</span></button>';
 }
+function flowNav(g, tribe) {
+  const step = flowAt(g), lead = (g.mech || [])[0], P = flowLead(g) ? packOpt(flowLead(g)).pay.length : 0,
+    sub = [lead ? flowShort(gpLabel(lead, tribe)) : g.deck ? 'None' : 'Engine picks', P ? P + ' picked' : 'Any', (g.mech || []).length > 1 ? g.mech.length - 1 + ' added' : 'None', 'Review'];
+  return '<nav class="fl-nav" aria-label="Steps"' + (g.deck ? ' style="grid-template-columns:repeat(3,minmax(0,1fr))"' : '') + '>' + FLOW_STEPS.slice(0, g.deck ? 3 : 4).map((l, i) => '<button data-act="fl-step" data-v="' + (i + 1) + '" class="' + (step === i + 1 ? 'on' : step > i + 1 ? 'done' : '') + '"' + (step === i + 1 ? ' aria-current="step"' : '') + '><b>' + l + '</b><small>' + esc(sub[i]) + '</small></button>').join('') + '</nav>';
+}
+const flowAt = g => Math.min(g.deck ? 3 : 4, Math.max(1, g.step || 1)),
+  flowPane = (g, i, h) => '<section class="fl-step" data-step="' + i + '" aria-label="' + FLOW_STEPS[i - 1] + '"' + (flowAt(g) === i ? '' : ' hidden') + '>' + h + '</section>';
 function flowSteps(c, g, M, tribe, k, settings) {
-  const step = Math.min(4, Math.max(1, g.step || 1)), lead = (g.mech || [])[0], P = flowLead(g) ? packOpt(flowLead(g)).pay.length : 0,
-    sub = [lead ? flowShort(aimLabel(lead, tribe)) : 'Engine picks', P ? P + ' picked' : 'Any', (g.mech || []).length > 1 ? (g.mech.length - 1) + ' added' : 'None', ''],
-    pane = (i, h) => '<section class="fl-step" data-step="' + i + '" aria-label="' + FLOW_STEPS[i - 1] + '"' + (step === i ? '' : ' hidden') + '>' + h + '</section>',
-    say = flowSay(g, tribe);
-  return '<nav class="fl-nav" aria-label="Steps">' + FLOW_STEPS.map((l, i) => '<button data-act="fl-step" data-v="' + (i + 1) + '" class="' + (step === i + 1 ? 'on' : step > i + 1 ? 'done' : '') + '"' + (step === i + 1 ? ' aria-current="step"' : '') + '><b>' + l + '</b><small>' + esc(sub[i] || 'Review') + '</small></button>').join('') + '</nav>' +
+  const step = flowAt(g), pane = (i, h) => flowPane(g, i, h), say = flowSay(g, tribe);
+  return flowNav(g, tribe) +
     '<div class="fl-body"><div class="fl-main stratall" id="strat-all">' + pane(1, flowPlan(c, g, M, tribe)) + pane(2, step === 2 ? flowPay(c, g) : '') + pane(3, flowMech(c, g, tribe)) + pane(4, settings) + '</div>' +
     '<aside class="fl-side' + (step === 4 ? ' show' : '') + '" aria-label="Your deck">' + '<h3 class="fl-h">Your deck</h3>' + (say ? '<p class="fl-say">' + say + '</p>' : '') + planSumHtml(c, detectStrategy(c)) + flowFit(c, g, k) + '</aside></div>';
 }
 function flowFoot(g, can) {
-  const step = Math.min(4, Math.max(1, g.step || 1));
+  const step = flowAt(g);
   return '<div class="fl-foot">' + flowLive() + '<div class="row">' + (step > 1 ? '<button class="btn" data-act="fl-step" data-v="' + (step - 1) + '">Back</button>' : '') +
     '<button class="btn' + (step === 4 ? ' pri' : '') + '" data-act="gen-go"' + (can ? '' : ' disabled') + '>' + (step === 4 ? 'Generate this deck' : 'Build now') + '</button>' +
     (step < 4 ? '<button class="btn pri" data-act="fl-step" data-v="' + (step + 1) + '">Next</button>' : '') + '</div></div>';
@@ -186,11 +197,14 @@ function flowMain(aims, v) {
   if (!v) return [];
   const same = a => a === v || (isPackAim(a) && isPackAim(v) && packId(a) === packId(v));
   if (aims.length && same(aims[0])) return aims.slice(1);
+  // one that was added beside the main plan changes places with it, so nothing picked is lost
+  const j = aims.findIndex(same);
+  if (j > 0) return [aims[j]].concat(aims.filter((a, i) => i !== j));
   return [v].concat(aims.slice(1).filter(a => !same(a)));
 }
 function flowAct(act, v) {
   if (!/^fl-/.test(act)) return false;
-  const g = S.gen;
+  const deck = !!$('#gameplan') && !$('#modal').hidden && !!gpDeck(), g = deck ? S.gp : S.gen, q = $('#strat-q') ? $('#strat-q').value : '';
   g.mech = g.mech || [];
   const top = act === 'fl-step' || act === 'fl-quick';
   genPrefetchSoon.same = act === 'fl-step' || act === 'fl-find';
@@ -209,8 +223,14 @@ function flowAct(act, v) {
     const [i, to] = String(v).split('|'), n = Math.min(g.mech.length, Math.max(1, g.aimMain || 1)), x = g.mech[+i];
     if (to === 'main' && +i >= n) g.mech.splice(+i, 1), g.mech.splice(n, 0, x), (g.aimMain = n + 1);
     else if (to === 'sup' && +i && +i < n) g.mech.splice(+i, 1), g.mech.splice(n - 1, 0, x), (g.aimMain = n - 1);
-  } else if (act === 'fl-up' && +v > 1) g.mech.splice(+v - 1, 0, g.mech.splice(+v, 1)[0]);
-  openGenerate();
+  } else if (act === 'fl-up' && +v > 0) {
+    let to = +v - 1;
+    while (to > 0 && packCovers(g.mech, g.mech[to])) to--; // an extra of a plan has no place in the order
+    g.mech.splice(to, 0, g.mech.splice(+v, 1)[0]);
+  }
+  deck ? openGamePlan() : openGenerate();
+  // a word typed under Main plan that names a mechanic goes along to Mechanics
+  if (act === 'fl-step' && +v === 3 && q && $('#strat-q2')) ($('#strat-q2').value = q), stratFind($('#strat-q2'));
   if (act === 'fl-find' && g.find) $('#gen-q').focus();
   if (top) { const b = $('#modal .mbody') || $('#modal .panel'); if (b) b.scrollTop = 0; }
   return true;

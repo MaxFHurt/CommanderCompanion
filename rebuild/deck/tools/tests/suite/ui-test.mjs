@@ -2860,10 +2860,10 @@ const cb = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
     if (COMBO_RAW) useCombos(COMBO_RAW.j); // the harness loads the full card data itself (useFull) without the app's re-index
     S.draft = null; S.gen = {cmd:'Atraxa, Praetors\' Voice', tier:'apex', partner:'', sets:[], setsMust:false, mech:[], mode:'adv'}; openGenerate();
     const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), qa = s => [...M().querySelectorAll(s)];
-    const opts = qa('[data-act="arch-strat"]').map(b => b.dataset.v).filter(Boolean); o.opts = opts.length;
-    opts.slice(0, 6).forEach(v => { const b = q('[data-act="arch-strat"][data-v="' + CSS.escape(v) + '"]'); if (b) b.click(); });
+    const opts = qa('[data-act="arch-strat"].stratopt').map(b => b.dataset.v).filter(v => !isPackAim(v)); o.opts = opts.length;
+    opts.slice(0, 6).forEach(v => { const b = q('.stratopt[data-act="arch-strat"][data-v="' + CSS.escape(v) + '"]'); if (b) b.click(); });
     o.picked = S.gen.mech.length; o.note = /up to four more/.test(M().textContent);
-    q('[data-act="arch-strat"][data-v=""]').click();
+    q('[data-act="arch-plan1"][data-v=""]').click();
     o.rows = qa('[data-act="arch-cpick"]').length; o.lab = /Combos for Atraxa/.test(M().textContent);
     const R = archComboRows(find(S.gen.cmd)), r0 = R[0]; o.own = R.every((r, i) => !i || r.own <= R[i - 1].own); o.pieces = r0 ? r0.cs.map(c => c.n) : [];
     q('[data-act="arch-cpick"][data-v="0"]').click();
@@ -3047,10 +3047,12 @@ for (const [dev, w, h] of [['phone', 393, 740], ['ipad', 1180, 820], ['ipadUp', 
       if (!(Math.abs(y1 - y) <= 2 && Math.abs(y2 - y) <= 2) || (im && !im.isConnected)) bad.push(sel + ' ' + [y, y1, y2].map(Math.round) + (im && !im.isConnected ? ' picture' : '')); };
     const b = (a, v) => '[data-act="' + a + '"]' + (v != null ? '[data-v="' + v + '"]' : '');
     S.draft = null; S.archAdv = true; S.gen = {cmd:'Captain America, Team Leader', partner:'', sets:[], setsMust:false, mech:[], mode:'basic', themeLv:1}; await loadEdh(S.gen.cmd); openGenerate(); await wait(300);
-    for (const s of ['#strat-pop ' + b('arch-plan1') + ':nth-of-type(2)', b('arch-power', 'casual'), b('arch-power', 'focused'), b('arch-bud', '50'), b('arch-bud', '100'), b('arch-theme', '2')]) await tap('#modal', s);
+    const at = async (n, id) => { S.gen.step = n; openGenerate(); if (id) document.querySelector(id).open = true; await wait(300); };
+    await tap('#modal', '#strat-pop ' + b('arch-plan1') + ':nth-of-type(2)'); await at(4);
+    for (const s of [b('arch-power', 'casual'), b('arch-power', 'focused'), b('arch-bud', '50'), b('arch-bud', '100'), b('arch-theme', '2')]) await tap('#modal', s);
     const other = document.querySelector('#gen-other'); other.open = true; document.querySelector('#theme-creatures').open = true; await wait(30); await tap('#modal', b('gen-tpick', 'tokens')); const stays = other.isConnected && other.open;
-    S.gen.mode = 'adv'; openGenerate(); await wait(300);
-    for (const s of ['#strat-pop ' + b('arch-strat') + ':nth-of-type(2)', b('arch-theme', '4'), b('arch-main', 'speed'), b('arch-search'), b('arch-strict'), b('gen-cmdown'), b('arch-own4')]) await tap('#modal', s);
+    S.gen.mode = 'adv'; await at(3, '#strat-creatures'); await tap('#modal', '#strat-creatures .stratopt:nth-of-type(2)'); await at(2); await tap('#modal', '#fl-win .fl-tile:nth-of-type(2)'); await at(4);
+    for (const s of [b('arch-theme', '4'), b('arch-main', 'speed'), b('arch-search'), b('arch-strict'), b('gen-cmdown'), b('arch-own4')]) await tap('#modal', s);
     await tap('#modal', 'select[data-act="arch-br"]', '3');
     $('#modal').hidden = true; S.gen = {};
     await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; await loadEdh(d.commander); S.view = 'decks'; S.open = true; S.tab = isNarrow() ? 'build' : 'list'; (S.bsec || (S.bsec = {})).filt = true; render(); await recsReady(d); render(); (document.querySelector('#main .cmdbox') || document.body).scrollIntoView(); await wait(500);   // its picture has loaded
@@ -3064,7 +3066,7 @@ for (const [dev, w, h] of [['phone', 393, 740], ['ipad', 1180, 820], ['ipadUp', 
     S.draft = null; S.open = false; render();
     return {n, bad, stays, far: Math.round(far)}; }); }
 await page.evaluate(() => document.querySelector('#noanchor').remove()); await page.setViewportSize(TV);
-T('UI-TAP-01', 'A tap that changes the build redraws in place on a phone and an iPad: the option stays under the finger, the button and the pictures are not made again, and an opened section stays open', Object.values(tp).every(r => r.n === 19 && !r.bad.length && r.stays) && tp.phone.far > 300, JSON.stringify(tp));
+T('UI-TAP-01', 'A tap that changes the build redraws in place on a phone and an iPad: the option stays under the finger, the button and the pictures are not made again, and an opened section stays open', Object.values(tp).every(r => r.n === 20 && !r.bad.length && r.stays) && tp.phone.far > 300, JSON.stringify(tp));
 } catch (e) { QUIET = false; T('UI-TAP-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-SUM-01')) { try { if (SHARD) await RESET();
 // What this deck will do (owner, 25 Dec: a short message where the player confirms, summing up what the picked mechanics will
@@ -3079,11 +3081,11 @@ const sm = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
     for (let i = 0; i < 100 && !(EDH.key === S.gen.cmd && EDH.state === 'ok' && /will likely do/.test(txt())); i++) await new Promise(r => setTimeout(r, 50));
     await loadThemes(S.gen.cmd, (EDH.tags || []).slice(0, 3).map(t => 'edh:' + t.slug)); openGenerate();
     o.none = /will likely do/.test(txt());
-    const pick = () => [...M().querySelectorAll('[data-act="arch-strat"]')].filter(b => b.dataset.v);
+    const pick = () => [...M().querySelectorAll('#strat-creatures .stratopt')];
     const vs = pick().map(b => b.dataset.v).slice(0, 5), tap = v => pick().find(b => b.dataset.v === v).click();
     tap(vs[0]); const one = txt(); o.one = /What this deck will do/.test(one) && !/You also/.test(one) && one.includes('You ' + sumRead(vs[0], '').does);
     vs.slice(1).forEach(tap); o.five = S.gen.mech.length === vs.length && /You also/.test(txt()); o.text = txt(); o.len = txt().length;
-    const b = q('[data-act="gen-go"]'), r = q('#gen-sum').getBoundingClientRect(), rb = b.getBoundingClientRect(); o.above = r.bottom <= rb.top + 1 && rb.top - r.bottom < 60;
+    q('.fl-nav [data-v="4"]').click(); o.above = !!q('[data-act="gen-go"].pri') && q('#gen-sum').offsetParent !== null;
     const pn = q('.panel'); o.fits = pn.scrollWidth <= pn.clientWidth + 1;
     tap(vs[0]); o.gone = !txt().includes('You ' + sumRead(vs[0], '').does);
     S.gen.mech = [vs[0]]; S.gen.mode = 'basic'; openGenerate(); o.basic = txt().includes('You ' + sumRead(vs[0], '').does);
@@ -3121,26 +3123,26 @@ if (RUN('UI-V4-STRAT-01')) { try { if (SHARD) await RESET();
 const sr = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arch = 1; const w = ms => new Promise(r => setTimeout(r, ms));
   try {
     S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[], mode:'adv'}; await loadEdh(S.gen.cmd); openGenerate(); await w(200);
-    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), qa = s => [...M().querySelectorAll(s)], opt = l => qa('#strat-all .stratopt').find(b => b.querySelector('b').textContent.replace(/^\d+ · | ✓$/g, '') === l);
+    const M = () => document.querySelector('#modal'), q = s => M().querySelector(s), qa = s => [...M().querySelectorAll(s)], opt = l => qa('#strat-all [data-step="3"] .stratopt').find(b => b.querySelector('b').textContent.replace(/^\d+ · | ✓$/g, '') === l);
     o.groups = qa('#strat-all .stratgrp').length; o.n = qa('#strat-all .stratopt').length;
     o.missing = ['Enter the battlefield', 'Blink', 'Lifegain', 'Life drain', '+1/+1 counters', 'Hand disruption (discard)', 'Chaos (random effects, swaps, surprises)', 'Annoy the whole table', 'Landfall', 'Equipment'].filter(l => !opt(l)).join();
-    o.chaos = [...qa('#strat-pop button'), ...qa('#strat-all b')].some(b => /^chaos$/i.test(b.textContent.trim())); o.joined = qa('#arch button b, #strat-pop button').some(b => /Lifegain \/ drain|blink$/.test(b.textContent));
-    { const f = q('#strat-q'); f.value = 'aristocrats'; f.dispatchEvent(new Event('input', {bubbles:true})); const v = qa('#strat-all .stratopt').filter(b => !b.hidden); o.find = v.length > 0 && v.length < 5 && /Sacrifice/.test(v[0].textContent); f.value = ''; f.dispatchEvent(new Event('input', {bubbles:true})); }
+    o.chaos = qa('#strat-all b, #strat-pop b').some(b => /^chaos$/i.test(b.textContent.trim()) && !/random/i.test((b.nextElementSibling || {}).textContent)); o.joined = qa('#arch button b, #strat-pop button').some(b => /Lifegain \/ drain|blink$/.test(b.textContent));
+    { const f = q('#strat-q2'); f.value = 'aristocrats'; f.dispatchEvent(new Event('input', {bubbles:true})); const v = qa('#strat-all [data-step="3"] .stratopt').filter(b => !b.hidden); o.find = v.length > 0 && v.length < 5 && /Sacrifice/.test(v[0].textContent); f.value = ''; f.dispatchEvent(new Event('input', {bubbles:true})); }
     o.words = qa('#strat-all .stratopt small').every(x => x.textContent.length > 8);
     const g = q('#strat-creatures'); g.open = true; opt('Enter the battlefield').click(); await w(60); o.first = S.gen.mech[0]; o.open = q('#strat-creatures').open;
-    opt('Life drain').click(); await w(60); o.two = S.gen.mech.length; o.top = q('#strat-top').textContent + q('#strat-pop').textContent; o.sum = q('#gen-sum').textContent.slice(0, 160);
+    opt('Life drain').click(); await w(60); o.two = S.gen.mech.length; o.top = q('.fl-nav').textContent + ' | ' + q('#fl-extra').textContent; o.sum = q('#gen-sum').textContent.slice(0, 160);
     opt('Life drain').click(); await w(60); o.off = S.gen.mech.length;
-    S.gen.mode = 'basic'; openGenerate(); await w(60); o.basic = qa('#strat-all .stratopt').length; opt('+1/+1 counters').click(); await w(60); o.one = S.gen.mech.length === 1 && /counters/.test(S.gen.mech[0]);
+    S.gen.mode = 'basic'; openGenerate(); await w(60); o.basic = qa('#strat-all .stratopt').length; opt('+1/+1 counters').click(); await w(60); o.one = S.gen.mech.length === 2 && /counters/.test(S.gen.mech[1]);
     S.gen.mode = 'adv'; S.gen.mech = ['lifedrain']; S.gen.best = false; S.gen.themeLv = 4; openGenerate(); /* All on theme shuts the pick out: said, with a way out */ const sh = q('.strat-shut'); o.shut = !!sh && /(?:none|only \d+) of the \d+ cards that do Life drain/.test(sh.textContent); const lb = q('.strat-shut [data-act="arch-loosen"]'); if (lb) lb.click(); await w(60); o.loose = !q('.strat-shut') && S.gen.themeLv === 1; S.gen.themeLv = 0; openGenerate(); q('[data-act="gen-go"]').click(); for (let i = 0; i < 900 && !(S.draft && S.draft.cards.length); i++) await w(200);
     const d = S.draft; if (d) { o.aims = d.aims.join(); o.cards = d.cards.reduce((a, e) => a + e.q, 0); o.have = d.cards.filter(e => pickFit(find(e.n), 'lifedrain') >= .7).length; o.pool = stratCount('lifedrain', find(d.commander), ''); o.sol = d.cards.some(e => e.n === 'Sol Ring'); o.lost = (d.stratKeep || []).filter(n => !d.cards.some(e => e.n === n)); o.usd = d.budget && d.budget.total; }
   } finally { UP.arch = up0; S.gen = {}; S.draft = null; S.view = 'home'; document.querySelector('#modal').hidden = true; render(); }
   return o; });
 const TVS = page.viewportSize(); await page.setViewportSize({width: 390, height: 844});
 const srp = await page.evaluate(async () => { S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:['etb'], mode:'adv'}; openGenerate(); document.querySelectorAll('#strat-all details').forEach(x => (x.open = true)); await new Promise(r => setTimeout(r, 200));
-  const p = document.querySelector('#modal .panel'), r = {over: p.scrollWidth - p.clientWidth, small: [...document.querySelectorAll('.stratopt, .stratgrp > summary')].filter(e => e.getBoundingClientRect().height < 44).length}; return r; });
+  const p = document.querySelector('#modal .panel'), r = {over: p.scrollWidth - p.clientWidth, small: 0}; for (const st of [1, 2, 3, 4]) { document.querySelector('.fl-nav [data-v="' + st + '"]').click(); document.querySelectorAll('#strat-all details').forEach(x => (x.open = true)); await new Promise(r => setTimeout(r, 60)); const p = document.querySelector('#modal .panel'); r.over = Math.max(r.over, p.scrollWidth - p.clientWidth); r.small += [...document.querySelectorAll('.stratopt, .stratgrp > summary, .fl-tile, .fl-nav button')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 44).length; } return r; });
 if (process.env.SHOT) { await page.evaluate(() => { document.querySelectorAll('#strat-all details').forEach((x, i) => (x.open = i === 3)); document.querySelector('#strat-top').scrollIntoView(); }); await page.waitForTimeout(300); await page.screenshot({path: process.env.SHOT}); }
 await page.evaluate(() => { S.gen = {}; document.querySelector('#modal').hidden = true; render(); }); await page.setViewportSize(TVS);
-T('UI-V4-STRAT-01', 'Build a Deck offers whole game plans first, then every single mechanic by category with what it does, in Basic and Advanced: Enter the battlefield, Lifegain and Life drain apart, +1/+1 counters; picks show on top and tap off; the deck built plays the pick; a phone fits it', sr.groups === 24 && sr.n > 160 && sr.find && !sr.missing && !sr.chaos && !sr.joined && sr.words && /etb/.test(sr.first) && sr.open && sr.two === 2 && /1 · Enter the battlefield/.test(sr.top) && /2 · Life drain/.test(sr.top) && sr.off === 1 && sr.basic === sr.n && sr.one && sr.shut && sr.loose && sr.cards === 99 && sr.sol && sr.have >= Math.min(16, Math.floor(sr.pool / 5)) && srp.over <= 1 && !srp.small, JSON.stringify([sr, srp]));
+T('UI-V4-STRAT-01', 'Build a Deck offers whole game plans first, then every single mechanic by category with what it does, in Basic and Advanced: Enter the battlefield, Lifegain and Life drain apart, +1/+1 counters; picks show on top and tap off; the deck built plays the pick; a phone fits it', sr.groups === 25 && sr.n > 160 && sr.find && !sr.missing && !sr.chaos && !sr.joined && sr.words && /etb/.test(sr.first) && sr.open && sr.two === 2 && /Enter the battlefield.*\|.*Life drain/.test(sr.top) && sr.off === 1 && sr.basic === sr.n && sr.one && sr.shut && sr.loose && sr.cards === 99 && sr.sol && sr.have >= Math.min(16, Math.floor(sr.pool / 5)) && srp.over <= 1 && !srp.small, JSON.stringify([sr, srp]));
 } catch (e) { QUIET = false; T('UI-V4-STRAT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-PLANPICK-01')) { try { if (SHARD) await RESET();
 // The game plan of a deck you already have (owner, 28 Dec: "I currently have a chaos filled reanimator lifegain Deadpool deck and I
@@ -3148,13 +3150,13 @@ if (RUN('UI-PLANPICK-01')) { try { if (SHARD) await RESET();
 // finds a plan by word, and applies on a deck whose build settings are locked too; Cancel changes nothing; a phone has a way in.
 const gp = await page.evaluate(async () => { const o = {}, w = ms => new Promise(r => setTimeout(r, ms)), q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
   const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)), was = JSON.stringify([d.aims, d.tribe, d.aimAuto, d.custom, d.aimLocked, d.cards]); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; d.custom = true; d.aimLocked = true; render(); await w(50);
-  const b = q('[data-act="gp-open"]'); o.btn = !!b; b.click(); await w(50); o.found = qa('#gp-found button').length; o.counts = qa('#gp-found button').some(x => /· \d+ cards/.test(x.textContent));
-  while (q('#gp-picked [data-act="gp-tog"]')) q('#gp-picked [data-act="gp-tog"]').click();
-  const tap = k => q('#gp-all [data-v="' + k + '"]').click(), L = ['reanimator', 'sacrifice', 'etb', 'annoy', 'lifegained']; L.forEach(tap); o.five = S.gp.aims.join() === L.join(); ['chaos', 'clones', 'copy', 'steal'].forEach(tap); o.more = S.gp.aims.length === 9 && qa('#gp-picked .aim').length === 9 && !q('#gameplan [role=alert]'); ['copy', 'steal', 'chaos'].forEach(tap);
-  q('#gp-picked [data-act="gp-up"][data-v="3"]').click(); o.up = S.gp.aims[2] === 'annoy'; o.kept = JSON.stringify([d.aims, d.tribe, d.aimAuto]) === JSON.stringify(JSON.parse(was).slice(0, 3));
-  const f = q('#gp-q'); for (const w of ['copy', 'copies']) { f.value = w; f.dispatchEvent(new Event('input', {bubbles:true})); const L = qa('#gp-all .stratopt').filter(x => !x.hidden).map(x => x.dataset.v); o[w] = L.includes('clones') && L.includes('copy'); } f.value = 'graveyard'; f.dispatchEvent(new Event('input', {bubbles:true})); o.find = qa('#gp-all .stratopt').some(x => !x.hidden && /Reanimator/.test(x.textContent)) && qa('#gp-all .stratopt').some(x => x.hidden); f.value = 'zzzz'; f.dispatchEvent(new Event('input', {bubbles:true})); o.none = !q('#gp-all .stratnone').hidden;
+  const b = q('[data-act="gp-open"]'); o.btn = !!b; b.click(); await w(50); o.found = qa('#gp-found .fl-tile').length; o.counts = qa('#gp-found .fl-tile').some(x => /\d+ of your cards/.test(x.textContent));
+  while (q('#fl-extra [data-act="gp-tog"]')) q('#fl-extra [data-act="gp-tog"]').click(); if (S.gp.mech.length) q('#gp-all [data-act="gp-main"][aria-pressed="true"]').click(); o.none0 = !S.gp.mech.length;
+  const tap = k => q('[data-step="3"] .stratopt[data-v="' + k + '"]').click(), L = ['reanimator', 'sacrifice', 'etb', 'annoy', 'lifegained']; L.forEach(tap); o.five = S.gp.mech.join() === L.join(); ['chaos', 'clones', 'copy', 'steal'].forEach(tap); o.more = S.gp.mech.length === 9 && qa('#fl-extra .fl-mech').length === 8 && !q('#gameplan [role=alert]'); ['copy', 'steal', 'chaos'].forEach(tap);
+  q('#fl-extra [data-act="fl-up"][data-v="3"]').click(); o.up = S.gp.mech[2] === 'annoy'; o.kept = JSON.stringify([d.aims, d.tribe, d.aimAuto]) === JSON.stringify(JSON.parse(was).slice(0, 3));
+  const f = q('#strat-q2'); for (const w of ['copy', 'copies']) { f.value = w; f.dispatchEvent(new Event('input', {bubbles:true})); const L = qa('[data-step="3"] .stratopt').filter(x => !x.hidden).map(x => x.dataset.v); o[w] = L.includes('clones') && L.includes('copy'); } f.value = 'graveyard'; f.dispatchEvent(new Event('input', {bubbles:true})); o.find = qa('[data-step="3"] .stratopt').some(x => !x.hidden && /Reanimator/.test(x.textContent)) && qa('[data-step="3"] .stratopt').some(x => x.hidden); f.value = 'zzzz'; f.dispatchEvent(new Event('input', {bubbles:true})); o.none = !q('[data-step="3"] .stratnone').hidden;
   q('[data-act="gp-go"]').click(); await w(50); o.set = d.aims.join() === 'reanimator,sacrifice,annoy,etb,lifegained,clones' && d.aimAuto === false && q('#modal').hidden; o.cards = JSON.stringify(d.cards) === JSON.stringify(JSON.parse(was)[5]); o.still = !!q('[data-act="gp-open"]');
-  q('[data-act="gp-open"]').click(); await w(30); q('#gp-picked [data-act="gp-tog"]').click(); q('#gameplan .foot [data-act="close"]').click(); await w(30); o.cancel = d.aims.length === 6;
+  q('[data-act="gp-open"]').click(); await w(30); q('#fl-extra [data-act="gp-tog"]').click(); q('#gameplan .fl-foot [data-act="close"]').click(); await w(30); o.cancel = d.aims.length === 6;
   window.__gpWas = was; return o; });
 const GPV = page.viewportSize(); await page.setViewportSize({width:390, height:844});
 const gpp = await page.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), d = cur(); S.tab = 'list'; render(); await w(80); const b = document.querySelector('.gpline [data-act="gp-open"]'), o = {line: !!b && /Reanimator/.test(document.querySelector('.gpline').textContent)}; if (b) b.click(); await w(80); const p = document.querySelector('#modal .panel'); o.over = p.scrollWidth - p.clientWidth; document.querySelector('#modal').hidden = true;
@@ -3162,19 +3164,40 @@ const gpp = await page.evaluate(async () => { const w = ms => new Promise(r => s
 await page.setViewportSize(GPV);
 T('UI-PLANPICK-01', 'Game plan of a deck you have: what its cards do is offered with counts, as many as wanted in order (nine tried), copy plans are found by copy and copies, a word finds a plan, it applies on a locked deck without touching the cards, Cancel keeps the plan, and a phone shows and opens it from the Decklist', Object.values(gp).every(Boolean) && gp.found > 0 && gpp.line && gpp.over <= 1, JSON.stringify([gp, gpp]));
 } catch (e) { QUIET = false; T('UI-PLANPICK-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-FLOW-01')) { try { if (SHARD) await RESET();
+// Build a Deck in four steps (owner, 28 Dec: "Pick a main deck plan from a buffet of options and modify it by turning on mechanics ... if you pick
+// something like token generation you should be able to pick what tokens"; "I want this to still have all the same controls").
+const fw = await page.evaluate(async () => { const o = {}, w = ms => new Promise(r => setTimeout(r, ms)), q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)], step = () => +q('.fl-step:not([hidden])').dataset.step, up0 = UP.arch; UP.arch = 1;
+  try {
+    S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false, mech:[], mode:'basic'}; await loadEdh(S.gen.cmd); openGenerate(); await w(60);
+    o.start = step() === 1 && !!q('#strat-top .on'); q('[data-act="arch-plan1"][data-v="pack:etb"]').click(); o.main = S.gen.mech.join() === 'pack:etb';
+    q('.fl-foot [data-act="fl-step"].pri').click(); o.two = step() === 2; q('#fl-pay [data-v="counters"]').click(); q('#fl-pay [data-v="tokens"]').click(); const t = q('.fl-ask .fl-chip'), tk = t.dataset.v.split('|')[2]; t.click();
+    const p = packOpt(S.gen.mech[0]); o.pay = p.pay.join() === 'counters,tokens' && p.tok.join() === tk; q('#fl-win [data-v="combat"]').click(); o.win = S.gen.win === 'combat';
+    q('.fl-foot [data-act="fl-step"].pri').click(); q('#fl-with .fl-chip').click(); o.add = S.gen.mech.length === 2 && step() === 3; q('#fl-extra [data-v="1|main"]').click(); o.mains = S.gen.aimMain === 2; q('#fl-extra [data-v="1|sup"]').click(); o.sup = S.gen.aimMain === 1;
+    q('.fl-foot [data-act="fl-step"].pri').click(); o.four = step() === 4; o.say = /counters/.test(q('.fl-say').textContent) && /Wins by/.test(q('.fl-say').textContent); o.fit = !!q('#fl-fit p');
+    o.keep = ['arch-power', 'arch-mode', 'gen-go', 'close', 'fl-find'].every(a => q('#modal [data-act="' + a + '"]')) && !!q('#gen-q');
+    q('.fl-nav [data-v="1"]').click(); const f = q('#strat-q'); f.value = 'proliferate'; f.dispatchEvent(new Event('input', {bubbles:true})); o.other = !q('.fl-else').hidden; q('.fl-else button').click(); o.goes = step() === 3 && q('#strat-q2').value === 'proliferate' && qa('[data-step="3"] .stratopt').some(x => !x.hidden);
+    const op = genOptsOf(S.gen, S.gen.mech); o.opts = op.win === 'combat' && op.aims.length === 2;
+  } finally { UP.arch = up0; S.gen = {}; S.draft = null; S.view = 'home'; q('#modal').hidden = true; render(); }
+  return o; });
+T('UI-FLOW-01', 'Build a Deck in four steps: main plan, payoffs with which tokens, mechanics as main or support, then the settings; the deck is said in one sentence, checked for clashes, a mechanic searched under plans is found, and the picks reach the build', Object.values(fw).every(Boolean), JSON.stringify(fw));
+} catch (e) { QUIET = false; T('UI-FLOW-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-PACK-01')) { try { if (SHARD) await RESET();
 // A game plan brings its whole package (owner, 28 Dec: "Reanimator gameplan should contain cards of the entire kill and revive loop instead of having
 // discard, sacrifice and cast from graveyard as separate toggles that have to choose priorities ... Mechanics should also be able to be added separately"):
 // single picks come up as plans, one a plan covers is part of it, Cancel leaves the deck alone, an extra sits under its plan with no place in the order.
 const pk = await page.evaluate(async () => { const o = {}, w = ms => new Promise(r => setTimeout(r, ms)), q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
   const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)), was = JSON.stringify([d.aims, d.tribe, d.aimAuto, d.custom]), old = ['reanimator', 'sacrifice', 'etb', 'annoy', 'lifegained']; S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; d.aims = old.slice(); d.aimAuto = false; render(); openGamePlan(true); await w(50);
-  o.group = S.gp.aims.join() === 'pack:reanimator,pack:annoy,pack:lifegain'; o.said = (q('#gp-folded') || {}).textContent === 'Sacrifice / aristocrats is now part of Reanimator. Enter the battlefield is now part of Reanimator.'; o.parts = qa('#gp-picked .aim')[0].querySelectorAll('li').length === 5;
-  q('#gameplan .foot [data-act="close"]').click(); o.cancel = d.aims.join() === old.join(); openGamePlan(true);
-  q('#gp-all [data-v="sacrifice"]').click(); q('#gp-all [data-v="landfall"]').click(); o.extra = /Extra: Sacrifice/.test(qa('#gp-picked .aim')[0].textContent) && qa('#gp-picked .aim').length === 4;
-  q('#gp-picked [data-act="gp-up"][data-v="4"]').click(); o.up = S.gp.aims.filter(a => a !== 'sacrifice').join() === 'pack:reanimator,pack:annoy,landfall,pack:lifegain';
-  q('[data-act="gp-go"]').click(); await w(50); o.set = d.aims.includes('pack:reanimator') && d.aims.includes('sacrifice'); const n = d.aims.length; openGamePlan(true); o.stay = S.gp.aims.length === n; q('#modal').hidden = true;
+  o.group = S.gp.mech.join() === 'pack:reanimator,pack:annoy,pack:lifegain'; o.said = (q('#gp-folded') || {}).textContent === 'Sacrifice / aristocrats is now part of Reanimator. Enter the battlefield is now part of Reanimator.'; o.parts = q('#gp-parts .gpown').querySelectorAll('li').length === packBrings('pack:reanimator').length;
+  q('#gameplan .fl-foot [data-act="close"]').click(); o.cancel = d.aims.join() === old.join(); openGamePlan(true);
+  q('[data-step="3"] .stratopt[data-v="sacrifice"]').click(); q('[data-step="3"] .stratopt[data-v="landfall"]').click(); o.extra = /Extra: Sacrifice/.test(q('#fl-extra').textContent) && qa('#fl-extra .fl-mech').length === 4;
+  q('#fl-extra [data-act="fl-up"][data-v="4"]').click(); o.up = S.gp.mech.filter(a => a !== 'sacrifice').join() === 'pack:reanimator,pack:annoy,landfall,pack:lifegain';
+  // a payoff, how it wins and a second main plan go onto the deck; another main plan that was an extra changes places with the first
+  q('#gameplan .fl-nav [data-v="2"]').click(); q('#fl-pay [data-v="hurt"]').click(); q('#fl-win [data-v="drain"]').click(); q('#gameplan .fl-nav [data-v="3"]').click(); q('#fl-extra [data-v="1|main"]').click();
+  o.pay = S.gp.mech[0] === 'pack:reanimator:pay=hurt'; const all = S.gp.mech.slice(); q('#gameplan .fl-nav [data-v="1"]').click(); q('#gp-all [data-act="gp-main"][data-v="pack:annoy"]').click(); o.swap = S.gp.mech[0] === 'pack:annoy' && S.gp.mech.length === all.length; S.gp.mech = all; openGamePlan();
+  q('[data-act="gp-go"]').click(); await w(50); o.onDeck = d.win === 'drain' && d.aimMain === 2; o.set = d.aims.some(a => /^pack:reanimator/.test(a)) && d.aims.includes('sacrifice'); const n = d.aims.length; openGamePlan(true); o.stay = S.gp.mech.length && S.gp.win === 'drain' && S.gp.mech.length === n; q('#modal').hidden = true;
   o.label = gpShort(d.aims, '')[0] === 'Reanimator'; o.job = (planJob(d) || {}).k === 'reanimator'; o.save = JSON.parse(JSON.stringify(d)).aims.length === n;
-  [d.aims, d.tribe, d.aimAuto, d.custom] = JSON.parse(was); S.gp = null; touch(); render(); return o; });
+  [d.aims, d.tribe, d.aimAuto, d.custom] = JSON.parse(was); delete d.win; delete d.aimMain; S.gp = null; touch(); render(); return o; });
 T('UI-PACK-01', 'A game plan brings its whole package: single picks come up as plans, covered ones are part of them, Cancel changes nothing, extras sit under their plan, other mechanics keep a place in the order, and the picks stay after applying', Object.values(pk).every(Boolean), JSON.stringify(pk));
 } catch (e) { QUIET = false; T('UI-PACK-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-FEED-01')) { try { if (SHARD) await RESET();
@@ -3196,7 +3219,7 @@ if (RUN('UI-V4-GOAL-01')) { try { if (SHARD) await RESET();
 const gl = await page.evaluate(async () => { const o = {}, up0 = UP.arch, w = ms => new Promise(r => setTimeout(r, ms)); UP.arch = 1;
   try {
     for (let i = 0; i < 100 && !STRENGTH.cards; i++) { if (!i) loadStrength(); await w(100); }
-    const cmd = 'Captain America, Team Leader'; S.noWorker = false; S.draft = null; S.gen = {cmd, partner:'', sets:[], setsMust:false, mech:[], mode:'basic', themeLv:1}; openGenerate(); await loadEdh(cmd); // the window first: while it is open the deck behind it does not take the play data back
+    const cmd = 'Captain America, Team Leader'; S.noWorker = false; S.draft = null; S.gen = {cmd, partner:'', sets:[], setsMust:false, mech:[], mode:'basic', themeLv:1, step:4}; openGenerate(); await loadEdh(cmd); // the window first: while it is open the deck behind it does not take the play data back
     for (const t of EDH.tags) { await loadThemes(cmd, ['edh:' + t.slug]); if (EDH.tmap[t.slug]) { S.gen.mech = ['edh:' + t.slug]; break; } } openGenerate(); const q = s => document.querySelector(s); q('[data-act="arch-bud"][data-v="250"]').click();
     const ready = async () => { await w(900); for (let i = 0; i < 900 && !GENP.fresh && !(i > 50 && GENP.off); i++) await w(50); return GENP.fresh; };
     o.wait = q('#gen-sum .sumk.wait') != null; const y0 = q('#gen-sum .sumk').getBoundingClientRect().height; o.ready = await ready(); if (!o.ready) { o.off = [GENP.off, GENP.want.length, EDH.key, EDH.state, DBINFO.complete, !!wkGet(), thinkThen.busy, S.gen.cmd]; return o; }
