@@ -51,6 +51,7 @@
   "ui/cheaper.js",
   "ui/cardsearch.js",
   "ui/history.js",
+  "ui/health.js",
   "ui/events.js",
   "ui/boot.js"
  ]

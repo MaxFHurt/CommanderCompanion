@@ -2872,26 +2872,9 @@ function statsHtml(d, A, R, mode) {
   }
   const prev = (STATL.get(d.id) || {}).prev,
     B = d.base;
-  // health: each indicator is good, warn or bad (engine/mana.js deckHealth); the interaction line is display only
-  const H = deckHealth(d, A, e);
-  {
-    const iw = H.findIndex(x => x.k === 'Curve');
-  // counterspells and protection from both card readings (jobsShown, display only; no target, so no colour)
-  {
-    const J = shownJobs(d);
-    H.splice(iw < 0 ? H.length : iw, 0, {
-      k: 'Interaction',
-      s: 'info',
-      t: J.counter + ' counterspell' + (J.counter === 1 ? '' : 's') + ' · ' + J.protect + ' protection'
-    });
-  }
-  }
+  // the health alerts (shown on the Health tab, ui/health.js): the Path to Apex tips and the + on upgrades that help one
   const ign = new Set(d.ignoreH || []),
-    HA = H.filter(x => !ign.has(x.k)),
-    nBad = HA.filter(x => x.s === 'bad').length,
-    nWarn = HA.filter(x => x.s === 'warn').length,
-    hs = nBad ? 'bad' : nWarn ? 'warn' : 'good',
-    fixable = HA.filter(x => x.s !== 'good' && FIX_OF[x.k]);
+    HA = deckHealth(d, A, e).filter(x => !ign.has(x.k));
   HFIX.set(d.id, new Set(HA.filter(x => x.s === 'bad' || x.s === 'warn').map(x => x.k)));
   // upgrade totals
   const sw = d.cards.filter(x => x.hist && x.hist.length),
@@ -2988,25 +2971,16 @@ function statsHtml(d, A, R, mode) {
             '.</p>' +
             gapHtml(e, GR, lvl)
       : '';
-  // Deck health in one line (owner, 1 Nov): red = needs attention now (any bad), yellow = needs attention (any warn), green =
-  // healthy; ignored alerts and info (Interaction) never set the colour. It names the problem areas; tapping it opens the pop-up.
-  const hNames = HA.filter(x => x.s === 'bad').concat(HA.filter(x => x.s === 'warn')).map(x => x.k),
-    hLine =
-      '<button class="hline ' +
-      hs +
-      '" data-act="deck-pop" data-v="health"><i></i>Health: ' +
-      (hs === 'bad' ? 'needs attention now' : hs === 'warn' ? 'needs attention' : 'healthy') +
-      (hNames.length ? ' · ' + esc(hNames.slice(0, 3).join(', ')) + (hNames.length > 3 ? ' +' + (hNames.length - 3) : '') : '') +
-      '</button>';
-  // Show all details (owner, 2 Nov): where the deck stands, Lands helper, Path to Apex, then Health led by the next build
+  // Show all details (owner, 2 Nov): where the deck stands, led by the next build, Lands helper, Path to Apex. Health has its own
+  // tab (ui/health.js; owner, 28 Dec)
   DECKPOP.set(
     d.id,
-    popTop +
+    (pw != null ? leadLine(lvl, pwr, mk.budget, mk.mid) : '') +
+      popTop +
       (d.format === 'commander' && find(d.commander)
         ? '<div class="row"><button class="btn sm" data-act="lands-open">Lands helper</button></div>'
         : '') +
-      (mode === 'compact' ? apexTips(d, A, R, e, HA, lvl, true) : '') +
-      popHealthHtml(H, ign, fixable, pw != null ? leadLine(lvl, pwr, mk.budget, mk.mid) : '')
+      (mode === 'compact' ? apexTips(d, A, R, e, HA, lvl, true) : '')
   );
   const strip =
     '<div class="statbar" role="status" aria-live="polite"><span' + (pwr != null ? ' title="Low = the weakest version of this deck, 100% = its strongest, the Apex build"' : '') + '>' +
@@ -3067,8 +3041,7 @@ function statsHtml(d, A, R, mode) {
       '<div class="grp">' +
       tierMeter +
       '<div class="row leadrow">' +
-      hLine +
-      '<button class="btn sm" data-act="deck-pop" title="Score, health and the path to the strongest build, in full">All details</button></div></div>' +
+      '<button class="btn sm" data-act="deck-pop" title="Score and the path to the strongest build, in full">All details</button></div></div>' +
       (oneUp && (S.upView || 'sheet') === 'sheet' ? '' : leftHtml) // on the pages "Upgrade 1 of N" and Apply all upgrades say it; the game plan follows the upgrades (upPanel)
     );
   return (
@@ -3101,10 +3074,6 @@ function statsHtml(d, A, R, mode) {
     '</b><span class="note">$' +
     wCost.toFixed(0) +
     '</span></div></div>' +
-    // Health in one colour-coded line; the full picture is in the pop-up it opens (owner, 1 Nov)
-    '<div class="row">' +
-    hLine +
-    '</div>' +
     (B
       ? '<div class="row"><span class="note">Counting swaps since ' +
         B.at +
@@ -3277,6 +3246,7 @@ const DECKPOP = new Map();
 function openDeckPop(focus) {
   const d = cur();
   if (!d) return;
+  if (focus === 'health') return goHealth();
   const body = DECKPOP.get(d.id);
   if (!body) return toast('The details appear once the deck has been measured.');
   S.fixKeys = null;
@@ -3286,63 +3256,8 @@ function openDeckPop(focus) {
     '<button class="ico" data-act="close" aria-label="Close">×</button></div>' +
     '<div class="scroll">' + body + '</div></div>');
   $('#modal').hidden = false;
-  const h = focus === 'health' && $('#modal .pop-h');
-  if (h) h.scrollIntoView({block: 'start'});
-  popFixFill(d);
 }
-// The pop-up's health part: every alert that isn't good, with its numbers, why it matters and how to fix it (or Ignore), then
-// the healthy ones briefly, so the player sees what is going well.
-function popHealthHtml(H, ign, fixable, lead) {
-  // info alerts (Interaction) are not problems: they go with the healthy ones
-  const good = H.filter(x => (x.s === 'good' || x.s === 'info') && !ign.has(x.k));
-  return (
-    '<h3 class="pop-h">Health ' + explainBtn('health') + '</h3>' +
-    (lead || '') +
-    (healthFixHtml(H.filter(x => x.s !== 'info'), ign, fixable, true) || '<p class="note" style="margin:0">Nothing needs attention.</p>') +
-    (good.length
-      ? '<p class="note" style="margin:6px 0 0"><b>Going well:</b> ' + good.map(x => esc(x.k) + ' (' + esc(x.t) + ')').join(' · ') + '</p>'
-      : '')
-  );
-}
-function healthFixHtml(H, ign, fixable, why) {
-  const bad = H.filter(x => x.s !== 'good');
-  if (!bad.length) return '';
-  // Owner, 8 Nov: one section per problem, stacked, each with a one-line reason and its fixes right there (filled in as they
-  // are worked out: the best swap, other options, and a "for now" card the player owns or can get cheaply). Ignored alerts
-  // sit at the bottom on one line each.
-  const live = bad.filter(x => !ign.has(x.k)),
-    off = bad.filter(x => ign.has(x.k));
-  const sec = x =>
-    '<div class="hsec ' + x.s + '"><div class="row" style="gap:6px"><span class="hi ' + x.s + '" style="flex:1;min-width:0"><i></i><b>' +
-    x.k + '</b> ' + esc(x.t) + '</span>' +
-    (!FIX_OF[x.k] && x.k === 'Legal' && /open slot/.test(x.t) ? '<button class="btn pri sm" data-act="tab" data-v="up">Fill slots</button>' : '') +
-    (FIX_OF[x.k] && why ? '<button class="btn pri sm" data-act="h-guide" data-v="' + esc(x.k) + '">See every fix</button>' : '') +
-    '<button class="btn sm" data-act="h-ignore" data-v="' + esc(x.k) + '">Ignore</button></div>' +
-    (why && FIX_OF[x.k] && FIX_WHY[FIX_OF[x.k]] ? '<small class="why">' + FIX_WHY[FIX_OF[x.k]] + '</small>' : '') +
-    (FIX_OF[x.k]
-      ? why
-        ? '<div class="hsw" data-k="' + esc(x.k) + '"><p class="note think" style="margin:0">Finding fixes…</p></div>'
-        : '<div class="row"><button class="btn pri sm" data-act="h-fix" data-v="' + esc(x.k) + '">Show</button></div>'
-      : '') +
-    '</div>';
-  return (
-    '<div class="hfix"><span class="lab" style="margin:0">Needs attention</span>' +
-    live.map(sec).join('') +
-    off
-      .map(
-        x =>
-          '<div class="row" style="gap:6px"><span class="hi ign" style="flex:1;min-width:0"><i></i><b>' + x.k + '</b> ' + esc(x.t) +
-          '</span><button class="btn sm" data-act="h-unignore" data-v="' + esc(x.k) + '">Stop ignoring</button></div>'
-      )
-      .join('') +
-    (fixable.length > 1
-      ? '<div class="row"><button class="btn sm" data-act="h-fix" data-v="*">Show all (' + fixable.length + ')</button></div>'
-      : '') +
-    '</div>'
-  );
-}
-// The Health pop-up's fixes (owner, 8 Nov), worked out one alert at a time once the pop-up is open, so the first section fills
-// at once and the rest follow. The lists are the Upgrades tab's own health fixes (UPFIX) when it has them for this deck as it
+// The Health tab's fixes (owner, 8 Nov), worked out once the check is on screen. The lists are the Upgrades tab's own health fixes (UPFIX) when it has them for this deck as it
 // stands, else fixList's. Kept until the deck changes.
 const POPFIX = {sig: '', G: new Map(), tok: 0};
 const popSig = d => d.id + '#' + d.cards.map(e => e.n + '×' + e.q).join('|');
@@ -3387,7 +3302,7 @@ function fixStandIn(d, key, L) {
 // a fix worth showing: it doesn't lower the deck score, and its cut is still in the deck and its card not yet
 const helps = d => p => (p.dScore == null || p.dScore >= 0) && entryOf(d, p.cut) && !entryOf(d, p.add);
 function popFixFill(d) {
-  const box = () => [...document.querySelectorAll('#modal .deckpop .hsw[data-k]')];
+  const box = () => [...document.querySelectorAll('#healthscroll .hsw[data-k]')];
   if (!box().length) return;
   const sig = popSig(d);
   if (POPFIX.sig !== sig) {
@@ -3397,17 +3312,16 @@ function popFixFill(d) {
   // the Upgrades tab's lists for the same deck are reused as they are
   if (UPFIX.sig && UPFIX.sig.startsWith(sig + '#'))
     UPFIX.G.forEach(g => {
-      if (!POPFIX.G.has(g.k)) POPFIX.G.set(g.k, {L: g.L.filter(helps(d)), now: undefined});
+      if (!POPFIX.G.has(g.k)) POPFIX.G.set(g.k, {L: fixQuiet(d, g.L.filter(helps(d))), now: undefined});
     });
   const tok = ++POPFIX.tok;
-  const alive = () => tok === POPFIX.tok && !$('#modal').hidden && $('#modal .deckpop') && cur() === d && popSig(d) === sig;
+  const alive = () => tok === POPFIX.tok && S.tab === 'health' && !!box().length && cur() === d && popSig(d) === sig;
   const draw = k => {
     const el = box().find(x => x.dataset.k === k),
       g = POPFIX.G.get(k);
     if (el && g) el.innerHTML = popFixRows(d, k, g);
   };
   const todo = box().map(x => x.dataset.k);
-  todo.forEach(k => POPFIX.G.has(k) && POPFIX.G.get(k).now !== undefined && draw(k));
   const step = () => {
     if (!alive()) return;
     const k = todo.find(x => !POPFIX.G.has(x) || POPFIX.G.get(x).now === undefined);
@@ -3416,7 +3330,8 @@ function popFixFill(d) {
     if (!g) {
       let L = [];
       try {
-        L = fixList(d, k).filter(helps(d));
+        L = (k === 'Commander' ? needSwaps(d) : fixList(d, k)).filter(helps(d));
+        L = fixQuiet(d, L);
       } catch (err) {}
       g = {L, now: undefined};
       POPFIX.G.set(k, g);
@@ -3960,8 +3875,6 @@ function upFixHtml(d) {
           UPFIX.t = setTimeout(step, 0);
         } else {
           UPFIX.busy = false;
-          // an open Health pop-up takes them at once
-          if (cur() === d && !$('#modal').hidden && $('#modal .deckpop')) popFixFill(d);
         }
       };
     UPFIX.t = setTimeout(step, 40);
@@ -4048,8 +3961,13 @@ function fixApply(d, list) {
 // the fix as a rule (take out one of these, put in one of these), every card in the deck's colours that does the job grouped by
 // how easy it is to get (cards you own, under $2, under $10, any price; a low price usually means many printings, so the card is
 // easy to find), each with a Swap button, and other ways around the problem when no card fits.
-const FIX_GOAL = {ramp: 'ramp', draw: 'card draw', removal: 'removal', wipe: 'board wipes', landsUp: 'lands', mana: 'dual lands', curve: 'cheap spells', wins: 'ways to win'};
+const FIX_GOAL = {need: 'card it works with', ramp: 'ramp', draw: 'card draw', removal: 'removal', wipe: 'board wipes', landsUp: 'lands', mana: 'dual lands', curve: 'cheap spells', wins: 'ways to win'};
 const FIX_ALT = {
+  need: [
+    'Cards that make the same kind of token or permanent every turn count for more than one.',
+    'Cards that do a job and also fit your commander fix two problems at once.',
+    'If the deck wins another way, ignore this check.'
+  ],
   wipe: [
     'Play two more single-target removal spells instead: you answer threats one at a time rather than all at once.',
     'Count “each creature gets −X/−X”, mass bounce (return all creatures) and sacrifice-each-player effects: they work like wipes.',
@@ -4104,8 +4022,11 @@ function fixPool(d, kind) {
     dis = new Set((d.dismissed || []).map(keyOf)),
     ok = c => c && !inDeck.has(c._k) && !dis.has(c._k) && legalIn(c, 'commander') && c.ci.every(z => ctx.ident.includes(z)) && (!d.sets || !d.setsMust || inSets(c, d)),
     cols = c => [...landColors(c)].filter(z => ctx.ident.includes(z)).length,
+    nf = kind === 'need' ? needFix(d) : null, // a commander's unmet needs (ui/health.js)
     job =
-      kind === 'landsUp'
+      kind === 'need'
+        ? c => !tags(c).land && !!nf && nf.is(c)
+        : kind === 'landsUp'
         ? c => tags(c).land && !isBasic(c.n) && cols(c) >= 1
         : kind === 'mana'
           ? c => tags(c).land && cols(c) >= 2 && landSpeed(c) !== 'tapped'
@@ -4132,12 +4053,14 @@ function fixCuts(d, kind) {
     short = j => (A.roles[j] || 0) <= (T[j] || 0),
     S0 = typeof strengthOn === 'function' && strengthOn(d),
     val = c => (S0 ? strValue(c, d, false) : baseScore(c, d, ctxOf(d)).s),
+    nf = kind === 'need' ? needFix(d) : null,
     lands = kind === 'mana';
   return d.cards
     .map(e => ({e, c: find(e.n)}))
     .filter(x => x.c && !x.e.l && (lands ? tags(x.c).land && (landSpeed(x.c) === 'tapped' || isBasic(x.c.n)) : !tags(x.c).land))
     .filter(x => lands || ![...tags(x.c).roles].some(r => ['ramp', 'draw', 'removal', 'wipe'].includes(r) && (r === kind || short(r))))
     .filter(x => kind !== 'curve' || x.c.cmc >= 5)
+    .filter(x => !nf || !nf.is(x.c))
     .map(x => ({n: x.e.n, v: val(x.c) - (lands && landSpeed(x.c) === 'tapped' ? 5 : 0)}))
     .sort((a, b) => a.v - b.v)
     .slice(0, 6)
@@ -4165,8 +4088,8 @@ const GUIDE_TIERS = [
 ];
 function openHealthGuide(key) {
   const d = cur();
-  if (!d || !FIX_OF[key]) return;
-  let kind = FIX_OF[key];
+  if (!d || (!FIX_OF[key] && key !== 'Commander')) return;
+  let kind = FIX_OF[key] || 'need';
   if (kind === 'mana' && ctxOf(d).ident.length < 2) kind = 'landsUp';
   if (key === 'Lands') {
     const A0 = analyze(d);
@@ -4232,7 +4155,7 @@ const EXPLAIN = {
   power: ['Power', 'Power compares your deck with other versions of the same deck, made for your commander and plan. The weakest version sits near the bottom (5%) and the strongest, the Apex build, is 100%. The strongest version ignores price, so 100% always means the best this deck can be, but it keeps to your colors, sets, bracket and left-out cards. The number moves when your cards change. The Budget and Mid marks show the best builds at those prices.'],
   upset: ['Upgrade settings', 'These sliders only change which upgrades are suggested, never the deck itself or how it is scored. Stay on theme sits in the Build panel on the left because it also steers the deck when you generate or regenerate it. How much you want to spend: the upgrades that buy the most power for that amount are listed first, with one button to make them all. Most a new card may cost: no suggestion costs more (cards you own always count as free). Stay on theme: from “strongest cards” (left) to “only cards that fit the deck’s plan” (right). Change a slider and the list updates; nothing in your deck changes until you press Swap or Apply.'],
   spend: ['Spend plan', 'Every suggested upgrade is ranked by how much power it adds for each dollar it costs (a card you own costs nothing). The plan takes them in that order while they fit your amount, so it is the most power your money buys. “Apply these upgrades” makes exactly those swaps; you can also make them one at a time from the list.'],
-  health: ['Health', 'Health checks the jobs every Commander deck needs: enough lands, ramp, card draw, removal and board wipes, a playable curve, mana that makes your colours on time, and ways to win. Red means well short, yellow a little short. “See every fix” lists all the cards in your colours that solve it, the ones you own first and then the cheapest, plus other ways around the problem.']
+  health: ['Health', 'Health checks the jobs every Commander deck needs: enough lands, ramp, card draw, removal and board wipes, a playable curve, mana that makes your colours on time, and ways to win. Red means well short, yellow a little short. “See every card” lists all the cards in your colours that solve it, the ones you own first and then the cheapest, plus other ways around the problem.']
 };
 function explainBtn(k) {
   return '<button class="ico explain" data-act="explain" data-v="' + k + '" aria-label="What is ' + esc(EXPLAIN[k][0]) + '?" title="What is this?">?</button>';

@@ -383,7 +383,7 @@ const an = await page.evaluate(async () => { S.draft = null; const src = S.profi
   const gateBtn = !!document.querySelector('.gate [data-act="analyze"]'); document.querySelector('[data-act="analyze"]').click(); for (let i = 0; i < 60 && /Reading your deck/.test(document.querySelector('#modal').textContent); i++) await new Promise(r => setTimeout(r, 200));
   const t = document.querySelector('#modal').textContent, sec = ['What your cards are doing', 'Suggested build', 'Rules check', 'Deck score as it stands', 'Deck health', 'Best cards to add next', 'Weakest fits'].filter(x => t.includes(x));
   const apply = document.querySelector('[data-act="an-apply"]'); if (apply) apply.click(); { const cf = document.querySelector('#confirm'); if (cf && !cf.hidden) cf.querySelector('[data-act="conf-yes"]').click(); } await new Promise(r => setTimeout(r, 1500));
-  const aimed = isAimed(d), aims = d.aims.slice(); $('#modal').hidden = true; S.tab = 'up'; render(); const before = analyze(d).size; document.querySelector('[data-act="fill"]').click(); await new Promise(r => setTimeout(r, 300));
+  const aimed = isAimed(d), aims = d.aims.slice(); $('#modal').hidden = true; goHealth('Slots'); const before = analyze(d).size; document.querySelector('[data-act="fill"]').click(); await new Promise(r => setTimeout(r, 300));
   return {gateBtn, sections:sec, applied:!!apply, aimed, aims, filled:analyze(d).size - before, size:analyze(d).size}; });
 const an2 = await page.evaluate(async () => { const d = newDeck({name:'No commander yet', format:'commander'}); const src = S.profile.decks.find(x => /Wakanda/i.test(x.name)); src.cards.slice(0, 40).forEach(e => addCard(d, e.n, 1)); S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; render();
   openAnalysis(); for (let i = 0; i < 60 && /Reading your deck/.test(document.querySelector('#modal').textContent); i++) await new Promise(r => setTimeout(r, 200));
@@ -495,7 +495,7 @@ const stt = await page.evaluate(async () => { const out = {}; const wu = async s
   await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'stats'; await loadEdh(d.commander); await loadThemes(d.commander, d.aims); render(); await wq();
   const num = (sel, re) => +((re.exec(document.querySelector(sel).textContent) || [])[1]);
   await wb(); out.first = document.querySelector('.statbar').textContent; out.base = JSON.parse(JSON.stringify(d.base || null)); out.firstTop = !!document.querySelector('#statscroll > .statbar:first-child');
-  { openDeckPop('health'); const hm = $('#modal'); out.health = hm.querySelectorAll('.hfix .hi').length + ((/Going well:([^]*)$/.exec(hm.textContent) || [, ''])[1].split(' · ').filter(x => x.trim()).length); hm.hidden = true; }   /* 0.9.29: the health list is in Show all details */ S.tab = 'up'; render(); await wu('#upscroll .tmeter b'); out.meter = !!document.querySelector('#upscroll .tmeter b'); out.left = /Upgrades left/.test(document.querySelector('#upscroll').textContent); S.tab = 'stats'; render();   /* 0.9.20: on Upgrades */
+  { goHealth(); out.health = document.querySelectorAll('#healthscroll .hpck').length; }   /* 28 Dec: the health checks are on the Health tab */ S.tab = 'up'; render(); await wu('#upscroll .tmeter b'); out.meter = !!document.querySelector('#upscroll .tmeter b'); out.left = /Upgrades left/.test(document.querySelector('#upscroll').textContent); S.tab = 'stats'; render();   /* 0.9.20: on Upgrades */
   S.tab = 'up'; render(); await wu('.paths [data-act="swap"][data-v$="|apex"]'); const b = document.querySelector('.paths [data-act="swap"][data-v$="|apex"]'), [i] = b.dataset.v.split('|'), p = recsFor(d).paths[+i].opts.apex, price = (find(p.add).p || 0) * p.q; b.click(); await new Promise(r => setTimeout(r, 300)); S.tab = 'stats'; render(); await wq();
   out.swaps = num('.statbar', /Swaps (\d+)/); out.spent = num('.statbar', /Spent \$(\d+)/); await wb(); out.expectSpent = Math.round(price); out.score = num('#stats-more .sgrid', /Power(\d+)/);   /* 13 Dec: Build stats shows the power bar's number */ /* 0.9.19: the strip shows deck power; the deck score is in Build stats */ out.evalScore = Math.round(powerOf(d, evalFor(d)).pw); out.baseKept = !!(d.base && out.base) && d.base.score === out.base.score;
   out.deltaShown = !!out.base && out.score === out.base.score || /since/.test(document.querySelector('#stats-more .sgrid').textContent);
@@ -617,11 +617,11 @@ const b81 = await page.evaluate(async () => { const out = {}; S.syncRecs = true;
   const ramp = d.cards.filter(e => { const x = find(e.n); return x && tags(x).roles.has('ramp') && !tags(x).land; }).slice(0, 6).map(e => e.n); d.save81 = JSON.parse(JSON.stringify(d.cards));
   ramp.forEach(n => { cutCard(d, n, 1); addCard(d, 'Grizzly Bears', 0); }); d.cards = d.cards.filter(e => e.q > 0); ramp.forEach(() => addCard(d, 'Plains', 1));
   recsFor.k = null; render(); await recsReady(d); render(); const st = document.querySelector('#stats-more'); if (st) st.open = true;
-  S.tab = 'stats'; render(); openDeckPop('health');   // 0.9.29: health and its fix menus are in Show all details
-  out.fixBtn = !!document.querySelector('#modal [data-act="h-guide"][data-v="Ramp"]'); const before = analyze(d).roles.ramp;   /* 13 Dec: the alert's button opens See every fix (UI-GUIDE-01); the Fix menu is still one call away */
+  goHealth('Ramp');   // 28 Dec: health and its fixes are on the Health tab
+  out.fixBtn = !!document.querySelector('#healthscroll [data-act="h-guide"][data-v="Ramp"]'); const before = analyze(d).roles.ramp;   /* 13 Dec: the alert's button opens See every fix (UI-GUIDE-01); the Fix menu is still one call away */
   if (out.fixBtn){ handleAct('h-fix', 'Ramp'); const m = document.querySelector('#modal'); out.menu = /Fix: Ramp/.test(m.textContent); out.swaps = m.querySelectorAll('[data-act="fix-swap"]').length; out.scoreShown = m.querySelectorAll('.opt .chip').length > 0;
     const g = S.fixG[0]; out.allAddRamp = g.L.every(p => tags(find(p.add)).roles.has('ramp')); m.querySelector('[data-act="fix-swap"]').click(); out.rampUp = analyze(d).roles.ramp === before + 1;
-    document.querySelector('#modal [data-act="h-ignore"][data-v="Ramp"]').click(); out.ignored = (d.ignoreH || []).includes('Ramp'); render(); openDeckPop('health'); out.unignoreBtn = !!document.querySelector('#modal [data-act="h-unignore"][data-v="Ramp"]'); $('#modal').hidden = true; }
+    document.querySelector('#modal [data-act="h-ignore"][data-v="Ramp"]').click(); out.ignored = (d.ignoreH || []).includes('Ramp'); goHealth('Ramp'); out.unignoreBtn = !!document.querySelector('#healthscroll [data-act="h-unignore"][data-v="Ramp"]'); $('#modal').hidden = true; }
   S.tab = 'up'; render(); out.tips = /Path to Apex/.test(DECKPOP.get(cur().id) || '');   /* in Show all details since 0.9.34 */   /* on Upgrades since 0.9.20 */
   Object.keys(d).forEach(k => delete d[k]); Object.assign(d, JSON.parse(save)); S.profile.want = JSON.parse(saveW); S.upOrd = null; recsFor.k = null; render(); return out; });   // leaves the deck and the buy list exactly as it found them
 T('UI-B81-01', 'Build 81: decklist A–Z inside each type; a card goes on My buy list without touching any deck and shows on My decks; Upgrades sort by biggest impact; Game Changers have their own chip; a Ramp alert opens a Fix menu of swaps that each add ramp (with score effect), a swap raises ramp by one, and the alert can be ignored and un-ignored; Path to Apex tips show', b81.alpha && b81.mine && b81.mineShown && b81.impactSorted && b81.sortBar && b81.gcChip !== false && b81.fixBtn && b81.menu && b81.swaps > 0 && b81.scoreShown && b81.allAddRamp && b81.rampUp && b81.ignored && b81.unignoreBtn && b81.tips, JSON.stringify(b81));
@@ -860,12 +860,12 @@ if (RUN('UI-B101-01')) { try { if (SHARD) await RESET();
 const b101 = await page.evaluate(async () => { const w = S.profile.decks.find(x => /Wakanda/i.test(x.name)), d = JSON.parse(JSON.stringify(w)); d.id = 'over-lands'; d.name = 'Over lands';
   const spells = d.cards.filter(e => !e.l && find(e.n) && !tags(find(e.n)).land).slice(-7); spells.forEach(e => cutCard(d, e.n, e.q)); addCard(d, 'Forest', 7); S.profile.decks.unshift(d); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; render();
   for (let i = 0; i < 80 && !apexFor(d); i++) await new Promise(r => setTimeout(r, 100)); render(); const A = analyze(d), out = {lands:A.lands, T:A.T.lands};
-  S.tab = 'stats'; render(); openDeckPop('health'); const hl = [...document.querySelectorAll('#modal .hfix .row')].find(r => /Lands/.test(r.textContent)); out.landsFlag = !!hl && /more than needed/.test(hl.textContent) && !!hl.querySelector('[data-act="h-fix"], [data-act="h-guide"]'); $('#modal').hidden = true;   /* 13 Dec: See every fix (too many lands opens the Fix menu) */   /* 0.9.29: the health list is in the Show all details pop-up */
+  goHealth('Lands'); const hl = document.querySelector('.hpstep'); out.landsFlag = !!hl && /extra lands/.test(hl.textContent) && !!hl.querySelector('[data-act="h-fix"]') && !hl.querySelector('[data-act="h-guide"]') && !!document.querySelector('.hpck.on.warn, .hpck.on.bad'); $('#modal').hidden = true;   /* 13 Dec: See every fix (too many lands opens the Fix menu) */   /* 0.9.29: the health list is in the Show all details pop-up */
   const L = fixList(d, 'Lands'); out.lfix = L.map(p => p.cut + '>' + p.add + ' ' + p.dScore); out.landForSpell = L.every(p => tags(find(p.cut)).land && !tags(find(p.add)).land && p.dScore >= SCORE_MIN);
   const M = fixList(d, 'Mana'); out.mfix = M.map(p => p.cut + '>' + p.add); out.manaNoAdds = M.every(p => tags(find(p.cut)).land);
   const e = evalFor(d); out.manaLine = manaText(e.sim); out.lineOk = e.sim.screwT5 >= 0.08 || !/ran out of lands/.test(out.manaLine);
   S.profile.decks = S.profile.decks.filter(x => x.id !== d.id); S.deckId = w.id; render(); return out; });
-T('UI-B101-01', 'Too many lands: Lands shows “N more than needed” with Fix this, which swaps spare lands for needed cards (score-checked); the Mana fix never adds lands to it, and a rare land-short game is not shown as a shortage', b101.lands > b101.T + 2 && b101.landsFlag && b101.landForSpell && b101.manaNoAdds && b101.lineOk, JSON.stringify(b101));
+T('UI-B101-01', 'Too many lands: the Health tab’s Lands step says to swap out extra lands, with a Fix menu which swaps spare lands for needed cards (score-checked); the Mana fix never adds lands to it, and a rare land-short game is not shown as a shortage', b101.lands > b101.T + 2 && b101.landsFlag && b101.landForSpell && b101.manaNoAdds && b101.lineOk, JSON.stringify(b101));
 } catch (e) { QUIET = false; T('UI-B101-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B102-01')) { try { if (SHARD) await RESET();
 // 53. Build 102: adding a card to the buy list from the Upgrades list keeps the page where it was (no jump to the top, the
@@ -876,33 +876,50 @@ const b102 = await page.evaluate(async () => { const keep = S.syncRecs; S.syncRe
   sc.scrollTop = Math.max(0, b.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 200);   /* Build 135: measured on the page, not inside its card */ const y0 = sc.scrollTop, R0 = recsFor(d), n = b.dataset.n; b.click(); await new Promise(r => setTimeout(r, 400));
   const sc2 = document.querySelector('#upscroll'); out.y0 = y0; out.y1 = sc2.scrollTop; out.kept = y0 > 100 && Math.abs(sc2.scrollTop - y0) < 5; out.sameList = recsFor(d) === R0; out.added = wantOf(d).some(x => x.n === n);
   const k = wantOf(d).findIndex(x => x.n === n); if (k >= 0) wantOf(d).splice(k, 1);
-  S.tab = 'stats'; render(); openDeckPop('health'); const hb = [...document.querySelectorAll('#modal [data-act="h-fix"]')].map(x => x.textContent.trim()); out.labels = hb; out.showLabels = hb.length > 0 && hb.every(t => /^(Fix|More options|Show all \(\d+\))$/.test(t)) && !/Fix this|Fix all/.test(document.body.textContent); $('#modal').hidden = true;   /* 0.9.29: in Show all details */
   S.syncRecs = keep; render(); return out; });
-T('UI-B102-01', 'Adding to the buy list from Upgrades keeps the scroll position and does not rework the list; health buttons read Show / Show all', b102.kept && b102.sameList && b102.added && b102.showLabels, JSON.stringify(b102));
+T('UI-B102-01', 'Adding to the buy list from Upgrades keeps the scroll position and does not rework the list', b102.kept && b102.sameList && b102.added, JSON.stringify(b102));
 } catch (e) { QUIET = false; T('UI-B102-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-HPOP-01')) { try { if (SHARD) await RESET();
-// Owner, 8 Nov: the Health pop-up shows each problem as its own section with the fixes right there (best fix, other options,
-// a "for now" card), filled in one section at a time; Swap there makes the swap and the pop-up comes back.
-const hp = await page.evaluate(async () => { const keep = S.syncRecs; S.syncRecs = false; const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; render();
-  for (let i = 0; i < 150 && !apexFor(d); i++) await new Promise(r => setTimeout(r, 100)); render(); await recsReady(d); render();
-  S.tab = 'stats'; render(); openDeckPop('health'); const out = {};
-  const B = () => [...document.querySelectorAll('#modal .hsw')];
-  out.secs = B().length; out.thinkAtOpen = B().filter(b => b.querySelector('.think')).length;
-  for (let i = 0; i < 400 && B().some(b => b.querySelector('.think')); i++) await new Promise(r => setTimeout(r, 50));
-  out.done = B().every(b => !b.querySelector('.think'));
-  out.each = B().map(b => ({k: b.dataset.k, best: !!b.querySelector('.hopt.best [data-act="pfix-swap"]'), none: /No swap raises/.test(b.textContent), n: b.querySelectorAll('.hopt').length, now: /For now/.test(b.textContent)}));
-  out.ok = out.each.every(x => x.best || x.none);
-  out.noLosers = [...POPFIX.G.values()].every(g => g.L.every(p => p.dScore == null || p.dScore >= 0));
-  const sw = document.querySelector('#modal .hopt.best [data-act="pfix-swap"]');
-  // owner, 7 Dec: the cheapest fix leads each section, dearer ones follow only as stronger upgrades
+// Owner, 28 Dec ("Once a deck is built it needs a health tab. Move all deck health items to this tab and guide the player through
+// fixing the deck like a help section"): the Health tab takes the problems one at a time, each with what is wrong, why it matters
+// and its fixes (cheapest first, dearer ones only when they do more: owner, 7 Dec); Swap fixes and moves on; nothing is left behind
+// on Build stats and Upgrades
+const hp = await page.evaluate(async () => { const keep = S.syncRecs; S.syncRecs = false; const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+  await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch();
+  S.view = 'decks'; S.open = true; S.tab = 'up'; await loadEdh(d.commander); render();
+  for (let i = 0; i < 150 && !apexFor(d); i++) await wait(100); render(); await recsReady(d); render();
+  const st = () => document.querySelector('#healthscroll'), step = () => document.querySelector('.hpstep'), busy = () => !st() || !!st().querySelector('.think') || !!st().querySelector('.hpck.wait');
+  const ready = async () => { for (let i = 0; i < 400 && busy(); i++) await wait(50); };
+  out.moved = !document.querySelector('.hline, #open-slots, #plan-shift, #upscroll [data-act="analyze"]'); S.tab = 'stats'; render(); out.moved2 = !document.querySelector('.hline');
+  document.querySelector('.tab[data-v="health"]').click(); await ready();
+  const n0 = document.querySelectorAll('.hpck.bad, .hpck.warn').length; out.n0 = n0; out.badge = +document.querySelector('.tab[data-v="health"] em').textContent === n0; out.check = !!st().querySelector('[data-act="analyze"]');
   const pOf = v => { const [k, i] = v.split('|'), g = POPFIX.G.get(k); return i === 'now' ? g.now : g.L[+i]; }, own = ownSet(), cost = p => own.has(norm(p.add)) ? 0 : ((find(p.add) || {}).p ?? 1e6);
-  out.cheapFirst = B().every(b => { const P = [...b.querySelectorAll('[data-act="pfix-swap"]')].map(x => pOf(x.dataset.v)); return P.every((p, j) => !j || (cost(p) > cost(P[0]) && (p.dScore ?? 0) >= (P[0].dScore ?? 0))); });
-  if (sw) { const [k] = sw.dataset.v.split('|'), p = pOf(sw.dataset.v); out.p = p.cut + ' -> ' + p.add; sw.click(); await new Promise(r => setTimeout(r, 300));
-    out.swapped = !entryOf(d, p.cut) && !!entryOf(d, p.add); out.back = !$('#modal').hidden && !!document.querySelector('#modal .deckpop');
-    doSwap(d, {cut: p.add, add: p.cut, q: 1}, 0); touch(); }
-  $('#modal').hidden = true; S.syncRecs = keep; render(); return out; });
-T('UI-HPOP-01', 'Health pop-up: one section per problem with its fixes in place (cheapest fix first, stronger dearer fixes after), Swap works there', hp.secs > 0 && hp.done && hp.ok && hp.noLosers && hp.cheapFirst && (hp.p ? hp.swapped && hp.back : true), JSON.stringify(hp).slice(0, 900));
+  out.steps = [];
+  for (let i = 0; i < n0; i++) { await ready(); const s = step(), t = s.textContent, P = [...s.querySelectorAll('[data-act="pfix-swap"]')].map(x => pOf(x.dataset.v));
+    out.steps.push({on: new RegExp('Step ' + (i + 1) + ' of ').test(t), says: /What’s wrong/.test(t) && /Why it matters/.test(t) && /Fix it/.test(t), fix: P.length, cheap: P.every((p, j) => !j || (cost(p) > cost(P[0]) && (p.dScore ?? 0) >= (P[0].dScore ?? 0))), up: P.every(p => p.dScore == null || p.dScore >= 0)});
+    const nx = s.querySelector('.hpnext'); if (nx) nx.click(); }
+  out.guided = out.steps.length === n0 && out.steps.every(x => x.on && x.says && x.cheap && x.up) && out.steps.some(x => x.fix);
+  // follow the recommended fix until the deck is healthy (or no swap is left)
+  goHealth(); let k = 0; for (; k < 25; k++) { await ready(); const b = step().querySelector('.hopt.best [data-act="pfix-swap"]'); if (!b) break; const p = pOf(b.dataset.v), z = analyze(d).size, q0 = entryOf(d, p.cut).q; b.click(); await wait(30); if ((entryOf(d, p.cut) || {q: 0}).q !== q0 - 1 || !entryOf(d, p.add) || analyze(d).size !== z || S.tab !== 'health') { out.broke = p; break; } if (/fixed/.test((document.querySelector('.hpdone') || {}).textContent || '')) out.said = true; }
+  await ready(); out.k = k; out.left = document.querySelectorAll('.hpck.bad, .hpck.warn').length;
+  S.profile.decks = S.profile.decks.filter(x => x !== d); S.syncRecs = keep; S.view = 'home'; render(); return out; });
+T('UI-HPOP-01', 'Health tab: every alert moved there from Build stats and Upgrades; one problem at a time with what is wrong, why it matters and its fixes (cheapest first); following the fixes leaves fewer problems and says what was fixed', hp.moved && hp.moved2 && hp.n0 > 1 && hp.badge && hp.check && hp.guided && !hp.broke && hp.k > 0 && hp.said && hp.left < hp.n0, JSON.stringify(hp).slice(0, 1200));
 } catch (e) { QUIET = false; T('UI-HPOP-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-HLTH-01')) { try { if (SHARD) await RESET();
+// The Health tab with a deck that breaks the rules: each card says why and can go; too many cards; then the tab moves on. An empty
+// deck has no Health tab; an ignored check stops counting
+const h1 = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+  await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id;
+  addCard(d, 'Llanowar Elves', 1); addCard(d, 'Sol Ring', 1); addCard(d, 'Mountain', 1); touch(); S.view = 'decks'; S.open = true; goHealth();
+  const step = () => document.querySelector('.hpstep').textContent; out.says = /Make the deck legal/.test(step()) && /Llanowar Elves outside your commander/.test(step()) && /Sol Ring more copies/.test(step()) && /1 card too many/.test(step());
+  for (let i = 0; i < 6; i++) { const b = document.querySelector('[data-act="health-out"]'); if (!b) break; b.click(); await wait(30); }
+  out.legal = !validateDeck(d).length && !hasCard(d, 'Llanowar Elves') && entryOf(d, 'Sol Ring').q === 1 && /Deck rules fixed/.test(step());
+  const x = document.querySelector('.hpck.warn, .hpck.bad'), key = x.dataset.v, n = document.querySelectorAll('.hpck.warn, .hpck.bad').length; goHealth(key); document.querySelector('[data-act="h-ignore"]').click(); await wait(30);
+  out.ignored = document.querySelectorAll('.hpck.warn, .hpck.bad').length === n - 1 && !!document.querySelector('.hpck.off[data-v="' + key + '"]');
+  const e = newDeck({name: 'Empty', format: 'commander'}); S.profile.decks.unshift(e); S.deckId = e.id; S.tab = 'health'; render(); out.empty = !document.querySelector('.tab[data-v="health"]') && S.tab === 'list'; S.setup = null; $('#modal').hidden = true;
+  S.profile.decks = S.profile.decks.filter(y => y !== d && y !== e); S.view = 'home'; render(); return out; });
+T('UI-HLTH-01', 'Health tab: illegal and extra cards are named and taken out, then it moves to the next problem; an ignored check stops counting; an empty deck has no Health tab', h1.says && h1.legal && h1.ignored && h1.empty, JSON.stringify(h1));
+} catch (e) { QUIET = false; T('UI-HLTH-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B103-01')) { try { if (SHARD) await RESET();
 // 54. Build 103: the Upgrades list takes spare lands only when the deck runs more than its target, one row per extra land
 // (3 over = up to 3 land swaps), each measured with fresh games; every row can show its Highest score card, with its own Swap.
@@ -1064,6 +1081,21 @@ const co = await page.evaluate(async () => { const out = {}, wait = ms => new Pr
   S.profile = JSON.parse(keep); S.libV++; S.search = {q: ''}; S.view = 'home'; S.open = false; touch(); render(); return out; });
 T('UI-CS-OWN-01', 'Card search names the decks a card is in and copies owned; the card window links to them; saving or closing a finished deck asks before its cards join the Collection (once per card, never for unsaved or short decks); a second deck adds its own copies, the same deck, a duplicate or the same list never does; I don’t own this card is a toggle', /^In .*Wakanda/i.test(co.notOwned) && /^Own 1 · In .*Wakanda/i.test(co.owned) && /In no deck/.test(co.noDeck) && co.link && co.opened && !co.quiet && /Add this deck/.test(co.ask1) && co.no && !co.again && !co.short && /Update your/.test(co.ask2) && /Add 1 card/.test(co.ask2) && co.added && !co.draft && !co.draftClose && co.once === 1 && !co.again2 && co.same && !co.dup && !co.twin && co.addAgain && /Add this deck/.test(co.save) && co.saved && co.t0 === 'false' && co.t1 === 'true0true1' && !co.marked && co.t2 === 1 && co.undo === 0, JSON.stringify(co));
 } catch (e) { QUIET = false; T('UI-CS-OWN-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-CS-FREE-01')) { try { if (SHARD) await RESET();
+// Owner, 28 Dec: a deleted deck's cards stay in the Collection, become free, and are used before new copies are added
+const fr = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms)), keep = JSON.stringify(S.profile), sum = () => Object.values(lib()).reduce((a, q) => a + q, 0);
+  const box = () => { const c = document.querySelector('#confirm'); return c && !c.hidden ? c.textContent : ''; }, ans = async y => { document.querySelector('#confirm [data-act="' + (y ? 'conf-yes' : 'conf-no') + '"]').click(); await wait(60); };
+  const w = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.profile.decks = [w]; S.profile.drafts = []; w.want = []; delete w.libIn; delete w.libOf; delete w.libSeen; S.profile.library = {}; S.libV++; touch(); S.noAsk = false;
+  const mk = async (name, cards) => { const d = newDeck({name, format: 'commander', commander: w.commander, cards: JSON.parse(JSON.stringify(cards))}); render(); await wait(60); handleAct('draft-save'); await wait(60); return d; };
+  libAskFor(w.id); await ans(true); const n1 = sum(); out.all = n1; out.free0 = colFreeSum();
+  const pool = LIB.filter(c => !isBasic(c.n) && !entryOf(w, c.n) && c.n !== w.commander).slice(0, 3).map(c => c.n), own = w.cards.filter(e => !isBasic(e.n)), c2 = JSON.parse(JSON.stringify(w.cards)); c2[c2.findIndex(e => e.n === own[0].n)] = {n: pool[0], q: 1};
+  const wid = w.id; S.view = 'decks'; S.open = true; S.deckId = wid; render(); askConfirm('del-deck', wid); out.ask = box(); await ans(true); await wait(60); out.gone = !S.profile.decks.length; out.kept = sum() === n1; out.free1 = colFreeSum() === n1; out.toast = document.querySelector('#toast').textContent;
+  const d2 = await mk('Next deck', c2); out.save = box(); await ans(true); out.sum2 = sum() === n1 + 1; out.free2 = colFreeSum();
+  S.view = 'decks'; S.open = false; const host = document.createElement('div'); host.innerHTML = libPanel(d2); out.head = / · 1 free/.test(host.textContent); host.innerHTML = libRows(own[0].n); out.rowFree = /Free/.test(host.textContent); host.innerHTML = libRows(own[1].n); out.rowUsed = !/Free|\d free/.test(host.textContent);
+  d2.cards[d2.cards.findIndex(e => e.n === own[2].n)] = {n: own[0].n, q: 1}; d2.want = [{n: own[0].n, q: 1}]; touch(); const b = document.createElement('div'); b.innerHTML = colGotBtn(d2.id, 0, d2.want[0]); out.btn = b.textContent; handleAct('col-use', d2.id + '|0'); out.used = !d2.want.length && sum() === n1 + 1 && colFree().get(keyOf(own[0].n)) === undefined;
+  S.noAsk = true; S.profile = JSON.parse(keep); S.draft = null; S.libV++; S.view = 'home'; S.open = false; touch(); render(); return out; });
+T('UI-CS-FREE-01', 'Deleting a deck keeps its Collection cards and frees them; the next deck uses the free copies and adds only the card it lacks; the Collection shows what is free; Use yours on the Buy List takes a free copy instead of adding one', fr.all > 50 && fr.free0 === 0 && /stay and become free/.test(fr.ask) && fr.gone && fr.kept && fr.free1 && /free again/.test(fr.toast) && /Add 1 card/.test(fr.save) && /used first/.test(fr.save) && fr.sum2 && fr.free2 === 1 && fr.head && fr.rowFree && fr.rowUsed && fr.btn === 'Use yours' && fr.used, JSON.stringify(fr));
+} catch (e) { QUIET = false; T('UI-CS-FREE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-CS-01')) { try { if (SHARD) await RESET();
 // Card search tab (owner, 12 Dec 2026): an open deck has its own Card search tab; it starts on cards that fit the deck; the
 // type, job, keyword, color, mana value, rarity and hide-in-deck filters narrow it correctly; Add puts a card in the deck.
@@ -1262,10 +1294,10 @@ if (RUN('UI-B126-01')) { try { if (SHARD) await RESET();
 // 76. Build 126: a Build stats tab between Decklist and Upgrades holds the deck analysis; Upgrades keeps the deck score and Apex
 // progress at the top, then the upgrades. Both show the score and the progress bar.
 const b126 = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'stats'; render(); await recsReady(d); render();
-  const tabs = [...document.querySelectorAll('.tabs [data-act="tab"]')].map(b => b.dataset.v).filter(v => v !== 'find'), st = document.querySelector('#statscroll'), out = {order:tabs.indexOf('list') + 1 === tabs.indexOf('stats') && tabs.indexOf('stats') + 1 === tabs.indexOf('up')};
-  out.statsHas = !!(st && st.querySelector('.statbar') && st.querySelector('.hline'));   /* 0.9.29: health is one line */ out.statsNoMeter = !!(st && !st.querySelector('.tmeter'));   /* 0.9.20: the meter moved to Upgrades (owner 26 Oct) */ S.tab = 'up'; render(); const up = document.querySelector('#upscroll');
+  const tabs = [...document.querySelectorAll('.tabs [data-act="tab"]')].map(b => b.dataset.v).filter(v => v !== 'find' && v !== 'health'), st = document.querySelector('#statscroll'), out = {order:tabs.indexOf('list') + 1 === tabs.indexOf('stats') && tabs.indexOf('stats') + 1 === tabs.indexOf('up')};
+  out.statsHas = !!(st && st.querySelector('.statbar') && !st.querySelector('.hline'));   /* 28 Dec: health has its own tab */ out.statsNoMeter = !!(st && !st.querySelector('.tmeter'));   /* 0.9.20: the meter moved to Upgrades (owner 26 Oct) */ S.tab = 'up'; render(); const up = document.querySelector('#upscroll');
   out.upHas = !!(up && up.querySelector('.statbar') && up.querySelector('.tmeter')); out.upNoHealth = !(up && up.querySelector('.hgrid')); out.paths = !!(up && up.querySelector('.paths')); return out; });
-T('UI-B126-01', 'Build stats tab sits between Decklist and Upgrades (Card search may sit next to Decklist, 12 Dec) with the analysis (score, health; no Apex progress since 0.9.20); Upgrades shows the score and Apex progress, then the upgrades', Object.values(b126).every(v => v === true), JSON.stringify(b126));
+T('UI-B126-01', 'Build stats tab sits between Decklist and Upgrades (Card search may sit next to Decklist, 12 Dec) with the analysis (score; health has its own tab since 28 Dec); Upgrades shows the score and Apex progress, then the upgrades', Object.values(b126).every(v => v === true), JSON.stringify(b126));
 } catch (e) { QUIET = false; T('UI-B126-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B127-01')) { try { if (SHARD) await RESET();
 // 77. Build 127: upgrade sheets. One upgrade at a time as four cards (your card, Budget, Mid, Apex) with picture, score change and
@@ -1883,12 +1915,12 @@ T('UI-GUIDE-01', 'Health fix guide: every card in the deck’s colours that does
 } catch (e) { QUIET = false; T('UI-GUIDE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-SLOTS-01')) { try { if (SHARD) await RESET();
 // Owner, 12 Dec ("If a deck has empty slots the upgrades tab should show this as a health issue and show players the cards they
-// recommend to fill these slots. With least 3 options per slot"): three cards out of a precon, the Upgrades tab shows an Open slots
+// recommend to fill these slots. With least 3 options per slot"): three cards out of a precon, the Health tab (28 Dec; it was Upgrades) shows an Open slots
 // alert with one row per slot, each with 3 or more cards not in the deck; Add puts one in; Add the best fits fills the rest
 const sl = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
   await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch();
   const outN = d.cards.filter(e => !isBasic(e.n)).slice(5, 8).map(e => e.n); outN.forEach(n => cutCard(d, n, 1));
-  S.view = 'decks'; S.open = true; S.tab = 'up'; render(); await wait(200); render();
+  S.view = 'decks'; S.open = true; S.tab = 'health'; S.hs = null; render(); await wait(200); render();
   const box = document.querySelector('#open-slots'); out.box = !!box; if (!box) return out;
   out.alert = /3 open slots/.test(box.textContent);
   const rows = [...box.querySelectorAll('.gtier')]; out.rows = rows.length;
@@ -1899,7 +1931,7 @@ const sl = await page.evaluate(async () => { const out = {}, wait = ms => new Pr
   document.querySelector('#open-slots [data-act="slots-fill"]').click(); await wait(100); render();
   out.full = analyze(d).size === analyze(d).T.size && !document.querySelector('#open-slots');
   S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
-T('UI-SLOTS-01', 'Open slots on the Upgrades tab: a health alert with one row per slot, 3+ cards not in the deck each; Add fills one; Add the best fits fills the rest', sl.box && sl.alert && sl.rows === 3 && sl.opts.every(k => k >= 3) && sl.notIn && sl.added && sl.two && sl.full, JSON.stringify(sl));
+T('UI-SLOTS-01', 'Open slots on the Health tab: a health alert with one row per slot, 3+ cards not in the deck each; Add fills one; Add the best fits fills the rest', sl.box && sl.alert && sl.rows === 3 && sl.opts.every(k => k >= 3) && sl.notIn && sl.added && sl.two && sl.full, JSON.stringify(sl));
 } catch (e) { QUIET = false; T('UI-SLOTS-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-THEME-02')) { try { if (SHARD) await RESET();
 // Owner, 12 Dec ("The on theme toggle should steer upgrades and decks"): the Build window has the Stay on theme slider and the new
@@ -1955,11 +1987,11 @@ if (RUN('UI-PLAN-04')) { try { if (SHARD) await RESET();
 // tab shows New game plan; Lean into it adds the plan and lists the off-plan cards; Cut all cuts them; Not now hides the alert
 const ps = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
   await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch();
-  S.view = 'decks'; S.open = true; S.tab = 'up'; render(); await wait(100); out.quiet = !document.querySelector('#plan-shift') && !!d.planSeen;
+  S.view = 'decks'; S.open = true; S.tab = 'health'; S.hs = null; render(); await wait(100); out.quiet = !document.querySelector('#plan-shift') && !!d.planSeen;
   const ctx = ctxOf(d), C0 = planCounts(d), keys = Object.keys(THEMES).filter(k => !PLAN_SKIP.has(k) && !d.aims.includes(k));
   const pool = k => LIB.filter(c => !isBasic(c.n) && !tags(c).land && legalIn(c, 'commander') && c.ci.every(z => ctx.ident.includes(z)) && !hasCard(d, c.n) && matchAim(c, k, ctx.tribe) >= 0.7 && !['ramp', 'draw', 'removal', 'wipe'].some(j => tags(c).roles.has(j)));
   const k = keys.sort((a, b) => pool(b).length - pool(a).length)[0]; out.k = k;
-  const add = pool(k).slice(0, 14); add.forEach(c => addCard(d, c.n, 1)); touch(); render(); await wait(100);
+  const add = pool(k).slice(0, 14); add.forEach(c => addCard(d, c.n, 1)); touch(); goHealth('Plan'); await wait(100);
   const box = document.querySelector('#plan-shift'); out.box = !!box && /New game plan/.test(box.textContent) && !!box.querySelector('[data-act="plan-lean"][data-v="' + k + '"]');
   handleAct('plan-lean', k); out.aim = d.aims.includes(k); out.modal = !$('#modal').hidden && /Leaning into/.test($('#modal').textContent);
   const n0 = d.cards.length, offN = (S.planTrim || {n: []}).n.length; out.off = offN;
@@ -2249,11 +2281,11 @@ const b1972 = await page.evaluate(async () => { const out = {}; const sy = S.syn
   out.alerts = [...(HFIX.get(d.id) || [])].filter(k => FIX_OF[k] && !(d.ignoreH || []).includes(k));
   for (let i = 0; i < 400 && UPFIX.busy; i++) await new Promise(r => setTimeout(r, 50));
   render(); out.pageRows = document.querySelectorAll('.upfix, .upfix .fixsw').length; out.worked = UPFIX.G.length;
-  openDeckPop('health'); const B = () => [...document.querySelectorAll('#modal .hsw')]; await new Promise(r => setTimeout(r, 100));
+  goHealth(out.alerts[0]); const B = () => [...document.querySelectorAll('#healthscroll .hsw')]; await new Promise(r => setTimeout(r, 400));
   out.secs = B().length; out.filledAtOnce = B().filter(b => !b.querySelector('.think')).length;
   out.withSwap = B().filter(b => b.querySelector('[data-act="pfix-swap"]') || /No swap raises/.test(b.textContent)).length;
   $('#modal').hidden = true; S.profile.decks = S.profile.decks.filter(x => x !== d); S.syncRecs = sy; S.view = 'home'; render(); return out; });
-T('UI-B197-02', 'Health alerts\u2019 fixes are not on the Upgrades page; worked out there in the background, the Health pop-up opens with them already in each alert\u2019s section', b1972.pageRows === 0 && (!b1972.alerts.length || (b1972.worked > 0 && b1972.secs > 0 && b1972.filledAtOnce === b1972.secs && b1972.withSwap === b1972.secs)), JSON.stringify(b1972));
+T('UI-B197-02', 'Health alerts\u2019 fixes are not on the Upgrades page; worked out there in the background, the Health tab opens with them already there', b1972.pageRows === 0 && (!b1972.alerts.length || (b1972.worked > 0 && b1972.secs > 0 && b1972.filledAtOnce === b1972.secs && b1972.withSwap === b1972.secs)), JSON.stringify(b1972));
 } catch (e) { QUIET = false; T('UI-B197-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-CW-01')) { try { if (SHARD) await RESET();
 // Card window (roadmap known limit, 8 Nov): a spell going into a full Commander deck opens at once with a "Thinking" line; the

@@ -329,6 +329,7 @@ function render() {
     }
   }
   pagePlace(); // the upgrade page you were on (ui/upgrades.js)
+  healthFill(); // the Health tab's fixes (ui/health.js)
   focusBack(fk);
   if (held) held();
   // the Settings pop-up shows live card-data progress: draw it again with the page (the file box keeps a chosen file)

@@ -206,6 +206,7 @@ function viewDecks() {
     // its Decklist and Confirm & Save saves it as it is
     const canReview = false;
     if (tab === 'review') tab = 'list';
+    if (tab === 'health' && !healthOn(od)) tab = S.tab = 'list'; // nothing to check yet
     // every Commander deck on this page has upgrade settings (engine/strength.js upSetOf), set in its Build panel
     // a deck from before them starts at the default, Lean on theme, which weighs fit as upgrades did before the slider (its picks stay the same)
     if (od.format === 'commander' && od.commander && !od.upSet && typeof UPSET_DEF !== 'undefined') od.upSet = Object.assign({}, UPSET_DEF, {theme: UPSET_DEF.theme});
@@ -255,6 +256,7 @@ function viewDecks() {
       tb('list', 'Decklist <em>' + A.size + '</em>') +
       tb('find', 'Card search') + // owner, 12 Dec 2026: finding cards to add has its own tab (ui/cardsearch.js)
       tb('stats', 'Build stats') +
+      (healthOn(od) ? tb('health', healthTabLabel(od, A)) : '') + // owner, 28 Dec 2026: every health check and its fixes (ui/health.js)
       tb(
         'up',
         'Upgrades' +
@@ -280,6 +282,8 @@ function viewDecks() {
         ? build.replace('<section class="panel aimp">', '<div class="inpane">').replace(/<\/section>$/, '</div>')
         : tab === 'find'
           ? csDeckPanel(od)
+        : tab === 'health'
+          ? healthPanel(od, A)
         : tab === 'hist'
           ? historyPanel(od, isDraft)
         : tab === 'ver' && typeof versionsPanel === 'function'

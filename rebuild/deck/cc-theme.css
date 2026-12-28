@@ -230,30 +230,23 @@ button.card:hover { box-shadow: 0 0 0 2px var(--glow), 0 0 22px var(--pal-glow);
 }
 
 /* Deck health in one colour-coded line, and the Show all details pop-up (owner, 1 Nov) */
-.hline { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; padding: 2px 12px; border: 1px solid currentColor;
-  border-radius: 14px; background: rgba(8, 5, 16, 0.75); font: 800 12.5px/1.2 var(--label); letter-spacing: 0.06em;
-  text-transform: uppercase; cursor: pointer; text-align: left; }
-.hline i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
-.hline.bad { color: var(--bad); } .hline.warn { color: #f2a93b; } .hline.good { color: var(--good); }
-.hline:hover { filter: brightness(1.2); }
-.statbar .hline { min-height: 24px; padding: 1px 10px; }
 .note.lead { font-size: 15px; color: var(--ink); }
 .deckpop { width: min(720px, 100%); max-height: calc(100dvh - 32px - var(--sa-t) - var(--sa-b)); display: flex; flex-direction: column; }
 .deckpop .scroll { overflow: auto; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .deckpop .pop-h { font-size: 16px; margin-top: 6px; }
 .deckpop .hfix .row { align-items: flex-start; }
-.deckpop .why { display: block; color: var(--mute); font-weight: 400; margin-top: 2px; }
-.deckpop .hsec { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 4%, transparent); border-left: 3px solid var(--warn); }
-.deckpop .hsec.bad { border-left-color: var(--bad); }
-.deckpop .hsw { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
-.deckpop .hopt { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; }
-.deckpop .hopt .hl { font: 600 11px var(--label); letter-spacing: .05em; text-transform: uppercase; color: var(--mute); }
-.deckpop .hopt.best .hl { color: var(--good); }
-.deckpop .hopt .hsx { min-width: 0; overflow-wrap: anywhere; }
-.deckpop .hopt .lnk { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
-.deckpop .hopt .lnk:hover { text-decoration: underline; }
-.deckpop .hopt em { font-style: normal; color: var(--mute); white-space: nowrap; }
-@media (max-width: 560px) { .deckpop .hopt { grid-template-columns: minmax(0, 1fr) auto; } .deckpop .hopt .hl { grid-column: 1 / -1; } .deckpop .hsec > .row { flex-wrap: wrap; justify-content: flex-end; } .deckpop .hsec > .row .hi { flex: 1 1 100% !important; } }
+:is(.deckpop, .hpane) .why { display: block; color: var(--mute); font-weight: 400; margin-top: 2px; }
+:is(.deckpop, .hpane) .hsec { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 4%, transparent); border-left: 3px solid var(--warn); }
+:is(.deckpop, .hpane) .hsec.bad { border-left-color: var(--bad); }
+:is(.deckpop, .hpane) .hsw { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+:is(.deckpop, .hpane) .hopt { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; }
+:is(.deckpop, .hpane) .hopt .hl { font: 600 11px var(--label); letter-spacing: .05em; text-transform: uppercase; color: var(--mute); }
+:is(.deckpop, .hpane) .hopt.best .hl { color: var(--good); }
+:is(.deckpop, .hpane) .hopt .hsx { min-width: 0; overflow-wrap: anywhere; }
+:is(.deckpop, .hpane) :is(.hopt, .gopt) .lnk { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+:is(.deckpop, .hpane) :is(.hopt, .gopt) .lnk:hover { text-decoration: underline; }
+:is(.deckpop, .hpane) .hopt em { font-style: normal; color: var(--mute); white-space: nowrap; }
+@media (max-width: 560px) { :is(.deckpop, .hpane) .hopt { grid-template-columns: minmax(0, 1fr) auto; } :is(.deckpop, .hpane) .hopt .hl { grid-column: 1 / -1; } :is(.deckpop, .hpane) .hsec > .row { flex-wrap: wrap; justify-content: flex-end; } :is(.deckpop, .hpane) .hsec > .row .hi { flex: 1 1 100% !important; } }
 .leadrow { align-items: center; gap: 8px; }
 .deckpop .note.lead { margin: 2px 0 6px !important; }
 /* Badges on upgrade card images (owner, 2 Nov): Game Changer, and a green + for a card that helps a health alert */
@@ -309,12 +302,12 @@ button.card:hover { box-shadow: 0 0 0 2px var(--glow), 0 0 22px var(--pal-glow);
 .spendplan b small { display: block; }
 /* 13 Dec: the ? buttons that open a panel's full explanation, and the health fix guide */
 .ico.explain { width: 36px; height: 36px; min-width: 36px; padding: 0; border-radius: 999px; font-weight: 800; font-size: 13px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; margin-left: 4px; }
-.guide .gtier { margin-top: 10px; }
-.guide .gopt { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line, #3a3360); }
-.guide .gopt .lnk { flex: 1; min-width: 0; text-align: left; }
-.guide .gopt em { font-style: normal; opacity: .8; min-width: 54px; text-align: right; }
-.guide .galt { margin: 6px 0 0; padding-left: 18px; }
-.guide .galt li { margin: 4px 0; }
+:is(.guide, .hpane) .gtier { margin-top: 10px; }
+:is(.guide, .hpane) .gopt { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line, #3a3360); }
+:is(.guide, .hpane) .gopt .lnk { flex: 1; min-width: 0; text-align: left; }
+:is(.guide, .hpane) .gopt em { font-style: normal; opacity: .8; min-width: 54px; text-align: right; }
+:is(.guide, .hpane) .galt { margin: 6px 0 0; padding-left: 18px; }
+:is(.guide, .hpane) .galt li { margin: 4px 0; }
 .guide [data-act="guide-cut"] { cursor: pointer; }
 /* Deck tabs (owner, 14 Dec): one plain sentence on what each tab is for, and the two-way switch inside Upgrades and Buy List */
 .tabintro { margin: 2px 0 4px; }
