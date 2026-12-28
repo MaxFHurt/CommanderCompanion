@@ -125,10 +125,13 @@ const CONFIRM = {
   ],
   drop: () => ['Remove this card from the deck?', 'The card leaves this deck. Undo can bring it back.', 'Remove'],
   'del-deck': v => {
-    const d = S.profile.decks.find(x => x.id === v);
+    const d = S.profile.decks.find(x => x.id === v),
+      k = d ? colFreedBy(v) : 0;
     return [
       'Delete ' + (d ? '“' + d.name + '”' : 'this deck') + '?',
-      'The deck, its upgrade history and its buy list are deleted. Undo can bring it back during this visit; after that only a backup file can.',
+      'The deck, its upgrade history and its buy list are deleted. ' +
+        (k ? (k === 1 ? 'Its 1 card in your Collection stays and becomes' : 'Its ' + k + ' cards in your Collection stay and become') + ' free for other decks. ' : '') +
+        'Undo can bring it back during this visit; after that only a backup file can.',
       'Delete deck'
     ];
   },
@@ -196,7 +199,8 @@ const CONFIRM = {
     return [
       d.libSeen ? 'Update your Collection?' : 'Add this deck to your Collection?',
       (d.libSeen ? 'New in ' + d.name + ': ' + names + '.' : k + ' card' + (one ? '' : 's') + ' in ' + d.name + (one ? ' isn’t' : ' aren’t') + ' counted in your Collection yet.') +
-        ' Add ' + (one ? 'it' : 'them') + ' if you own ' + (one ? 'it' : 'them') + '; each deck has its own copies. Cards on its Buy List are left out.',
+        ' Add ' + (one ? 'it' : 'them') + ' if you own ' + (one ? 'it' : 'them') + '; ' +
+        (libAskFor.reused ? libAskFor.reused + ' free ' + (libAskFor.reused === 1 ? 'copy' : 'copies') + ' you already had ' + (libAskFor.reused === 1 ? 'is' : 'are') + ' used first, and ' : '') + 'each deck has its own copies. Cards on its Buy List are left out.',
       'Add ' + k + ' card' + (one ? '' : 's'),
       'Not now'
     ];
@@ -888,6 +892,11 @@ function handleAct(act, v, n, pArg, cutArg) {
         break;
       }
       PROF.gone.add(v);
+      {
+        const gd = S.profile.decks.find(x => x.id === v),
+          k = gd ? colFreedBy(v) : 0;
+        if (k) toast('Deleted ' + gd.name + '. ' + k + ' card' + (k === 1 ? '' : 's') + ' in your Collection ' + (k === 1 ? 'is' : 'are') + ' free again.');
+      }
       S.profile.decks = S.profile.decks.filter(x => x.id !== v);
       if (S.deckId === v) {
         S.deckId = (S.profile.decks[0] || {}).id || null;
