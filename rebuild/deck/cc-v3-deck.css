@@ -544,3 +544,24 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
 #gameplan .fl-hero span.row { font-size: 14px; color: #dcd5ea; }
 .fl-else .btn { margin-left: 6px; }
 @media (min-width: 700px) { #fl-win { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* the banner grows with a long name instead of cutting it; small controls keep a 36 px target; narrow phones wrap the role buttons */
+.fl-hero, .fl-hero.sm { display: grid; height: auto; min-height: clamp(120px, 22vh, 210px); } .fl-hero.sm { min-height: 92px; }
+.fl-hero > img { position: absolute; inset: 0; } .fl-hero > div { position: relative; align-self: end; }
+.fl-hero > div > b { line-height: 1.2; padding-bottom: 1px; }
+.fl-step[data-step="4"] .archsl { min-height: 36px; } .fl-step[data-step="4"] .tick, .fl-step[data-step="4"] input:is([type=number], [type=text], :not([type])) { min-height: 36px; }
+@media (max-width: 350px) { .fl-mech > .row { flex-wrap: wrap; justify-content: flex-end; } .fl-mech > .row > b { flex: 1 0 100%; } }
+/* a phone held sideways: the banner is one line and the buttons share theirs with the preview, so the choices get the room */
+@media (max-height: 480px) {
+  .modal:has(.fl-hero) { padding-block: 0; } .modal .panel:has(.fl-hero) { height: 100%; max-height: none; padding-block: 4px 0; }
+  .fl-hero, .fl-hero.sm { min-height: 0; } .fl-hero > div, .fl-hero.sm > div { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 6px 12px; }
+  .fl-hero b { font-size: 20px; } .fl-hero .chip { display: none; } .fl-hero .row { flex-wrap: nowrap; }
+  .fl-nav { padding: 2px 0; } .fl-nav button { min-height: 38px; } .fl-nav small { display: none; }
+  .fl-foot { display: flex; align-items: center; padding-block: 6px calc(6px + env(safe-area-inset-bottom)); } .fl-foot > .row { flex: 2 1 0; } .fl-foot > #fl-live { flex: 1 1 0; min-width: 0; } .fl-foot > .row > .btn { min-height: 40px; }
+}
+@media (max-height: 480px) and (max-width: 600px) { .fl-foot > #fl-live { display: none; } }
+.fl-mech, .fl-mechs { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 350px) { .fl-nav b { font-size: 14px; } }
+.modal .fl-quick .btn { border-image: none; outline: 0; }
+.fl-hero, .fl-hero > div { grid-template-columns: minmax(0, 1fr); } .fl-hero > div { min-width: 0; }
+@media (max-height: 480px) { .fl-hero > div, .fl-hero.sm > div { grid-template-columns: minmax(0, 1fr) auto; } }
+@media (max-width: 350px) { .fl-hero .chip { display: none; } }

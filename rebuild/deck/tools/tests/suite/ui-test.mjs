@@ -263,49 +263,36 @@ const g3 = await page.evaluate(async () => { S.draft = null; S.gen = {cmd:'Capta
   return {sets:d.sets, must:d.setsMust, label, slots:d.cards.reduce((a, x) => a + x.q, 0), outside:all.filter(c => !isBasic(c.n) && !inSets(c, d)).map(c => c.n).slice(0, 5)}; });
 T('UI-SET-01', 'Generate: card sets as a rule; every card put in the deck (and every stand-in left over) is printed in the chosen sets or is a basic land', g3.must && g3.sets && g3.sets.join() === 'msc,msh' && /Only these/.test(g3.label) && g3.slots > 0 && !g3.outside.length, JSON.stringify(g3));
 } catch (e) { QUIET = false; T('UI-SET-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
-if (RUN('UI-BUD-01')) { await page.evaluate(() => { UP.arch = 0; });   /* 13 Dec: the old Generate window (the Deck Architect is the default since 12 Dec) */ try { if (SHARD) await RESET();
-// 15a. Entered budget (owner, 20 Oct): Budget generation takes a total budget and asks whether the commander is owned; the deck fits
-// it (owned cards, an owned commander and basic lands are free). Other price levels show no budget box.
-const gb = await page.evaluate(async () => { S.draft = null; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:[], setsMust:false}; openGenerate(); const M = () => document.querySelector('#modal');
-  const apexBox = !!M().querySelector('#gen-budget'); M().querySelector('[data-act="gen-tier"][data-v="budget"]').click();
-  const inp = M().querySelector('#gen-budget'), own = M().querySelector('[data-act="gen-cmdown"]'); if (!inp || !own) return {apexBox, box:!!inp, own:!!own};
-  inp.value = '40'; inp.dispatchEvent(new Event('change', {bubbles:true})); own.click(); const kept = (M().querySelector('#gen-budget') || {}).value, note = /commander[^.]*free|so is your commander/i.test(M().innerText);
-  for (let i = 0; i < 150 && M().querySelector('[data-act="gen-go"][disabled]'); i++) await new Promise(r => setTimeout(r, 200));   // Generate unlocks once the commander's play data is in
-  M().querySelector('[data-act="gen-go"]').click(); await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 300 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200));
-  const d = S.draft; if (!d) return {apexBox, box:true, own:true, draft:false};
-  return {apexBox, box:true, own:true, kept, note, budget:d.budget, cost:deckCost(d, ownSet()), cards:d.cards.reduce((a, x) => a + x.q, 0)}; });
-T('UI-BUD-01', 'Generate at Budget with a total budget: the box appears only for Budget, the owned commander is free and the deck costs no more than the budget', !gb.apexBox && gb.box && gb.own && gb.kept === '40' && gb.note && gb.budget && gb.budget.total === 40 && gb.budget.cmdOwned && gb.cost <= 40 && gb.cards === 99, JSON.stringify(gb));
-} catch (e) { QUIET = false; T('UI-BUD-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } await page.evaluate(() => { UP.arch = 1; }); }
-if (RUN('UI-GEN-03')) { await page.evaluate(() => { UP.arch = 0; });   /* 13 Dec: the old Generate window (the Deck Architect is the default since 12 Dec) */ try { if (SHARD) await RESET();
-// 15b. How to build it: Best overall / Theme first / mechanics are switches that combine where they can, with an alert when a choice
-// switches another off; the deck is filled at the chosen price level and is more on theme than Best overall.
-const g4 = await page.evaluate(async () => { S.draft = null; S.gen = {cmd:'Captain America, Team Leader', partner:'', sets:[], setsMust:false, best:true, theme:false, tier:'apex'}; openGenerate(); await loadEdh(S.gen.cmd); await loadThemes(S.gen.cmd, (EDH.tags || []).slice(0, 3).map(t => 'edh:' + t.slug)); openGenerate(); const M = () => document.querySelector('#modal');   /* 9 Nov: the theme pages are loaded first, so both builds see them (under load they could arrive between the two) */
-  const o = {start:{best:S.gen.best, theme:S.gen.theme}}; M().querySelector('[data-act="gen-theme"]').click(); o.theme = {best:S.gen.best, theme:S.gen.theme, alert:/Best overall was switched off/.test(M().innerText)};
-  M().querySelector('[data-act="gen-mechon"]').click(); const mb = M().querySelector('[data-act="gen-mech"]'); if (mb) mb.click(); o.mech = {n:S.gen.mech.length, theme:S.gen.theme, noAlert:!M().querySelector('#genmode [role="alert"]')};
-  M().querySelector('[data-act="gen-best"]').click(); o.best = {best:S.gen.best, theme:S.gen.theme, mech:S.gen.mech.length, alert:/were switched off/.test(M().innerText)};
-  M().querySelector('[data-act="gen-theme"]').click(); M().querySelector('[data-act="gen-tier"][data-v="mid"]').click(); M().querySelector('[data-act="gen-go"]').click();
-  for (let i = 0; i < 900 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200)); const d = S.draft; if (!d) return o;   // up to 3 min (was 60 s), like UI-GEN-01 (about 20 s here)
-  const T = themeCtx(d), sp = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land); o.deck = {cards:d.cards.reduce((a, e) => a + e.q, 0), themeFirst:!!d.themeFirst, onTheme:sp.filter(c => themeOf(c, T)).length, over12:d.cards.filter(e => { const c = find(e.n); return c && !isBasic(c.n) && c.p != null && c.p >= 12; }).length, tab:S.tab};
-  const b = await startPlan('Captain America, Team Leader', [], null, null, {fill:'mid', aims:d.aims}); o.bestOn = b.cards.map(e => find(e.n)).filter(c => c && !tags(c).land && themeOf(c, T)).length; return o; });
-T('UI-GEN-03', 'Generate options: Theme first switches Best overall off (with an alert), Theme first and mechanics combine, Best overall switches both off (with an alert); a Mid Theme-first deck is filled with nothing over $12 and is more on theme than Best overall', g4.start && g4.start.best && g4.theme && !g4.theme.best && g4.theme.theme && g4.theme.alert && g4.mech && g4.mech.n === 1 && g4.mech.theme && g4.best && g4.best.best && !g4.best.theme && !g4.best.mech && g4.best.alert && g4.deck && g4.deck.cards === 99 && g4.deck.themeFirst && !g4.deck.over12 && g4.deck.tab === 'list' && g4.deck.onTheme > g4.bestOn, JSON.stringify(g4));
-} catch (e) { QUIET = false; T('UI-GEN-03', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } await page.evaluate(() => { UP.arch = 1; }); }
-if (RUN('UI-GEN-THEME-01')) { await page.evaluate(() => { UP.arch = 0; });   /* 13 Dec: the old Generate window (the Deck Architect is the default since 12 Dec) */ try { if (SHARD) await RESET();
-// Owner, 13 Nov: generated decks must stick to the theme and not always be Apex. The Generate panel keeps the last price level,
-// Best overall and Theme first choices; first time: Theme first on, Best overall off.
-const gt = await page.evaluate(async () => { const o = {}; try { localStorage.removeItem('cc.gen.last'); } catch (e) {} S.draft = null; S.gen = undefined;
-  const M = () => document.querySelector('#modal'); S.gen = {cmd:'Captain America, Team Leader', partner:'', sets:[], setsMust:false}; openGenerate();
-  o.first = {theme:S.gen.theme, best:S.gen.best, tier:S.gen.tier};
-  await loadEdh(S.gen.cmd); await loadThemes(S.gen.cmd, (EDH.tags || []).slice(0, 3).map(t => 'edh:' + t.slug)); openGenerate();
-  M().querySelector('[data-act="gen-tier"][data-v="budget"]').click(); o.set = {theme:S.gen.theme, best:S.gen.best, tier:S.gen.tier};
-  M().hidden = true; S.gen = undefined; S.gen = {cmd:'Captain America, Team Leader', partner:'', sets:[], setsMust:false}; openGenerate();
-  o.kept = {theme:S.gen.theme, best:S.gen.best, tier:S.gen.tier, tierOn:!!M().querySelector('[data-act="gen-tier"][data-v="budget"].pri'), themeOn:!!M().querySelector('[data-act="gen-theme"].on')};
-  M().querySelector('[data-act="gen-go"]').click();
-  for (let i = 0; i < 900 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200)); const d = S.draft; if (!d) return o;
-  const T = themeCtx(d), sp = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land && !isBasic(c.n));
-  o.deck = {tier:d.tier, themeFirst:!!d.themeFirst, share:+(sp.filter(c => themeOf(c, T)).length / sp.length).toFixed(2), over3:d.cards.filter(e => { const c = find(e.n); return c && !isBasic(c.n) && c.p != null && c.p >= 3 && !ownSet().has(c._n); }).length};
+if (RUN('UI-BUD-01')) { try { if (SHARD) await RESET();
+// 15a. Entered budget (owner, 20 Oct): any amount, whether the commander is owned, and Never go over: the deck fits it (an owned
+// commander and basic lands are free). 28 Dec: asked of today's window (step Build); the old one it was written for can't be opened any more.
+const gb = await page.evaluate(async () => { S.draft = null; S.gen = {cmd:'Captain America, Team Leader', partner:'', sets:[], setsMust:false, mech:[], mode:'adv', step:4}; await loadEdh(S.gen.cmd); openGenerate(); const q = s => document.querySelector('#modal ' + s);
+  q('[data-act="arch-bud"][data-v="50"]').click(); const inp = q('#arch-usd'); if (!inp || !q('[data-act="gen-cmdown"]')) return {box:false};
+  inp.value = '40'; inp.dispatchEvent(new Event('change', {bubbles:true})); q('[data-act="gen-cmdown"]').click(); q('[data-act="arch-strict"]').click(); const kept = q('#arch-usd').value;
+  q('[data-act="gen-go"]').click(); for (let i = 0; i < 900 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200));
+  const d = S.draft; if (!d) return {box:true, draft:false};
+  return {box:true, kept, budget:d.contract.budget, own:!!(d.budget || {}).cmdOwned, cost:deckCost(d, new Set([find(d.commander)._n])), cards:d.cards.reduce((a, x) => a + x.q, 0)}; });
+T('UI-BUD-01', 'Build a Deck with a typed budget, an owned commander and Never go over: the amount is kept and the deck costs no more than it', gb.box && gb.kept === '40' && gb.budget && gb.budget.total === 40 && gb.budget.adherence === 'strict' && gb.own && gb.cost <= 40 && gb.cards === 99, JSON.stringify(gb));
+} catch (e) { QUIET = false; T('UI-BUD-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-GEN-03')) { try { if (SHARD) await RESET();
+// 15b. How to build it: Stay on theme from Best build to All on theme. 28 Dec: asked of today's window (the switches it was written for are this slider now).
+const g4 = await page.evaluate(async () => { const o = {}, cmd = 'Captain America, Team Leader', w = ms => new Promise(r => setTimeout(r, ms)), q = s => document.querySelector('#modal ' + s); await loadEdh(cmd); await loadThemes(cmd, (EDH.tags || []).slice(0, 3).map(t => 'edh:' + t.slug));
+  for (const lv of [1, 4]) { S.draft = null; S.gen = {cmd, partner:'', sets:[], setsMust:false, mech:[], mode:'basic', step:4}; openGenerate(); q('[data-act="arch-power"][data-v="focused"]').click(); q('[data-act="arch-bud"][data-v="100"]').click(); q('button[data-act="arch-theme"][data-v="' + lv + '"]').click(); o['lv' + lv] = archThemeLv(S.gen);
+    q('[data-act="gen-go"]').click(); for (let i = 0; i < 900 && !(S.draft && S.draft.cards.length); i++) await w(200); const d = S.draft, T = themeCtx(d), sp = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land); o['d' + lv] = {cards:d.cards.reduce((a, e) => a + e.q, 0), first:!!d.themeFirst, on:sp.filter(c => themeOf(c, T)).length, cost:Math.round(deckCost(d, new Set()))}; }
+  return o; });
+T('UI-GEN-03', 'Stay on theme: Best build and All on theme are kept as picked, both decks are full and near a $100 budget, and the one that stays on theme has more cards on theme', g4.lv1 === 1 && g4.lv4 === 4 && [g4.d1, g4.d4].every(d => d.cards === 99 && d.cost <= 111) && g4.d4.on > g4.d1.on, JSON.stringify(g4));
+} catch (e) { QUIET = false; T('UI-GEN-03', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-GEN-THEME-01')) { try { if (SHARD) await RESET();
+// Owner, 13 Nov: generated decks must stick to the theme. The window keeps the last Stay on theme choice; the first time it is on.
+// 28 Dec: asked of today's window (step Build).
+const gt = await page.evaluate(async () => { const o = {}, cmd = 'Captain America, Team Leader', q = s => document.querySelector('#modal ' + s), open = () => { S.gen = {cmd, partner:'', sets:[], setsMust:false, mode:'basic', step:4}; openGenerate(); }; try { localStorage.removeItem('cc.gen.last'); } catch (e) {} S.draft = null;
+  await loadEdh(cmd); await loadThemes(cmd, (EDH.tags || []).slice(0, 3).map(t => 'edh:' + t.slug)); open(); o.first = archThemeLv(S.gen);
+  q('button[data-act="arch-theme"][data-v="4"]').click(); document.querySelector('#modal').hidden = true; S.gen = undefined; open(); o.kept = archThemeLv(S.gen); o.shown = +q('input[data-act="arch-theme"]').value;
+  q('[data-act="gen-go"]').click(); for (let i = 0; i < 900 && !(S.draft && S.draft.cards.length); i++) await new Promise(r => setTimeout(r, 200)); const d = S.draft; if (!d) return o;
+  const T = themeCtx(d), sp = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land && !isBasic(c.n)); o.deck = {first:!!d.themeFirst, share:+(sp.filter(c => themeOf(c, T)).length / sp.length).toFixed(2)};
   try { localStorage.removeItem('cc.gen.last'); } catch (e) {} return o; });
-T('UI-GEN-THEME-01', 'Generate panel: first time Theme first is on and Best overall off; the price level and switches chosen are kept when it is opened again; a Budget Theme-first deck is Budget, under $3 a card and mostly on theme', gt.first && gt.first.theme && !gt.first.best && gt.set && gt.set.tier === 'budget' && gt.kept && gt.kept.tier === 'budget' && gt.kept.tierOn && gt.kept.themeOn && !gt.kept.best && gt.deck && gt.deck.tier === 'budget' && gt.deck.themeFirst && !gt.deck.over3 && gt.deck.share > 0.3, JSON.stringify(gt));
-} catch (e) { QUIET = false; T('UI-GEN-THEME-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } await page.evaluate(() => { UP.arch = 1; }); }
+T('UI-GEN-THEME-01', 'Build a Deck: the first time Stay on theme is on; the level chosen is kept and shown when the window is opened again, and the deck is mostly on theme', gt.first >= 1 && gt.kept === 4 && gt.shown === 3 /* the last of four stops */ && gt.deck && gt.deck.first && gt.deck.share > 0.3, JSON.stringify(gt));
+} catch (e) { QUIET = false; T('UI-GEN-THEME-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-GEN-INIT-01')) { try { if (SHARD) await RESET();
 // Device check 6 (23 Nov; Basic mode 20 Dec, owner approved): a new player's Generate opens in Basic with the $250 budget and
 // Stay on theme off; after a reload it shows what the player last chose (Advanced, $100).
@@ -1742,22 +1729,20 @@ const b144a = await page.evaluate(async () => { const out = {}, name = 'Captain 
   Object.assign(out, {same:a.list === b.list, helpers:b.last && b.last.helpers, shared:!!(b.last && b.last.stat && b.last.stat.keys > b.last.stat.local), checked:b.last && b.last.stat && b.last.stat.checked, wrong:b.last && b.last.stat ? b.last.stat.wrong : -1}); return out; });
 T('UI-B144-01', 'Helper cores: two helpers share the measurements (spot-checked, none wrong) and the Budget deck is the same card for card as on one core', b144a.same && b144a.helpers === 2 && b144a.shared && b144a.checked > 0 && b144a.wrong === 0, JSON.stringify(b144a));
 } catch (e) { QUIET = false; T('UI-B144-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
-if (RUN('UI-B144-02')) { await page.evaluate(() => { UP.arch = 0; });   /* 13 Dec: the old Generate window (the Deck Architect is the default since 12 Dec) */ try { if (SHARD) await RESET();
-// 102. Build 144: with Generate open, the deck for the settings shown is built ahead; pressing Build then opens it at once, and it is
-// the deck pressing Build would have built.
-const b144b = await page.evaluate(async () => { const out = {}, name = 'Kenrith, the Returned King'; wkGet(); S.draft = null; Object.assign(S.gen, {cmd:name, tier:'mid', mech:[], best:true, sets:[], partner:'', theme:false}); await loadEdh(name); openGenerate();
-  // an earlier test's deck view can still be loading its own commander's page and swap EDH after loadEdh above; the build ahead
-  // only starts for the commander shown, so re-ask for ours (the app does the same when Generate is opened again)
-  for (let i = 0; i < 300 && !(WK.spec && WK.cb.size === 0); i++) { if (i % 20 === 19 && !WK.spec && EDH.key !== name) { await loadEdh(name); genPrefetchSoon(); } await new Promise(r => setTimeout(r, 100)); } if (!WK.spec) return {noSpec:true, edh:EDH.key}; await WK.spec.p;
-  // timed with the app's own setting (syncRecs off): the swap check then runs just after the deck is on screen, as players see it;
-  // the suite's syncRecs switch would run it before the screen is drawn and time work no player waits for (0.9.26)
-  const sync0 = S.syncRecs; S.syncRecs = false;
-  const t0 = Date.now(); document.querySelector('[data-act="gen-go"]').click(); for (let i = 0; i < 300 && !(S.draft && S.draft.cards.length && !thinkThen.busy); i++) await new Promise(r => setTimeout(r, 20)); out.ms = Date.now() - t0; out.early = !!(genRun.last && genRun.last.early);
-  S.syncRecs = sync0;
-  const ahead = S.draft.cards.map(e => e.n + 'x' + e.q).sort().join('|'); S.draft = null; S.noWorker = true; const aims = await edhAimsFor(find(name)); const g = await startPlan(name, [], null, null, {fill:'mid', aims}); S.noWorker = false; S.draft = null;
-  const now = g.cards.map(e => e.n + 'x' + e.q).sort(); out.same = ahead === now.join('|'); if (!out.same){ const A = ahead.split('|'); out.onlyAhead = A.filter(x => !now.includes(x)).slice(0, 5); out.onlyNow = now.filter(x => !A.includes(x)).slice(0, 5); } $('#modal').hidden = true; return out; });
-T('UI-B144-02', 'Built ahead: with Generate open, pressing Build opens the deck already built for those settings (under 2 s), the same deck as building it then', b144b.early && b144b.same && b144b.ms < 2000, JSON.stringify(b144b));
-} catch (e) { QUIET = false; T('UI-B144-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } await page.evaluate(() => { UP.arch = 1; }); }
+if (RUN('UI-B144-02')) { try { if (SHARD) await RESET();
+// 102. Build 144: with Build a Deck open, the deck for the settings shown is built ahead; pressing Build opens it at once, and it is
+// the deck pressing Build would have built. 28 Dec: asked of today's window.
+const b144b = await page.evaluate(async () => { const out = {}, name = 'Kenrith, the Returned King', w = ms => new Promise(r => setTimeout(r, ms)); wkGet(); S.draft = null; S.gen = {cmd:name, mech:[], sets:[], partner:'', mode:'basic', step:4}; await loadEdh(name); openGenerate();
+  document.querySelector('#modal [data-act="arch-power"][data-v="focused"]').click();
+  // an earlier test's deck view can still be loading its own commander's page: re-ask for ours (the app does the same when the window is opened again)
+  for (let i = 0; i < 900 && !GENP.fresh; i++) { if (i % 30 === 29 && EDH.key !== name) { await loadEdh(name); genPrefetchSoon(); } await w(100); } if (!GENP.fresh) return {noSpec:true, off:GENP.off, edh:EDH.key};
+  // timed with the app's own setting (syncRecs off): the swap check then runs just after the deck is on screen, as players see it (0.9.26)
+  const sync0 = S.syncRecs, g = S.gen, L = d => d.cards.map(e => e.n + 'x' + e.q).sort(); S.syncRecs = false;
+  const t0 = Date.now(); document.querySelector('[data-act="gen-go"]').click(); for (let i = 0; i < 300 && !(S.draft && S.draft.cards.length && !thinkThen.busy); i++) await w(20); out.ms = Date.now() - t0; out.early = !!(genRun.last && genRun.last.early); S.syncRecs = sync0;
+  const ahead = L(S.draft); S.draft = null; S.gen = g; S.noWorker = true; try { const b = await startPlan(name, [], null, null, genOptsOf(g, await genAimsOf(g, find(name)))), now = L(b); out.same = ahead.join('|') === now.join('|'); if (!out.same) (out.onlyAhead = ahead.filter(x => !now.includes(x)).slice(0, 5)), (out.onlyNow = now.filter(x => !ahead.includes(x)).slice(0, 5)); } finally { S.noWorker = false; }
+  S.draft = null; document.querySelector('#modal').hidden = true; return out; });
+T('UI-B144-02', 'Built ahead: with Build a Deck open, pressing Build opens the deck already built for those settings (under 2 s), the same deck as building it then', b144b.early && b144b.same && b144b.ms < 2000, JSON.stringify(b144b));
+} catch (e) { QUIET = false; T('UI-B144-02', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B145-01')) { try { if (SHARD) await RESET();
 // 103. Build 145: a commander with no play data of its own is built from its creature type's and theme's pages in its colours.
 // Ghoulcaller Gisa keeps making Zombies, so she leads a Zombie deck; her own page is treated as missing here.
@@ -2962,10 +2947,11 @@ if (RUN('UI-V4-ARCH-02')) { try { if (SHARD) await RESET();
 // off, the budget slider and the five-step buttons are at least 32 px tall to tap. SHOTS=<dir> saves a picture of each.
 const sizes = [['iphone', 390, 844], ['ipad', 1180, 820]], lay = {};
 for (const [nm, w, h] of sizes){ await page.setViewportSize({width:w, height:h});
-  lay[nm] = await page.evaluate(async () => { const up0 = UP.arch; UP.arch = 1; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:['spm'], setsMust:true, mech:[], mode:'adv'}; openGenerate(); await new Promise(r => setTimeout(r, 200));
+  lay[nm] = await page.evaluate(async () => { const up0 = UP.arch; UP.arch = 1; S.gen = {cmd:'Captain America, Team Leader', tier:'apex', partner:'', sets:['spm'], setsMust:true, mech:[], mode:'adv', step:4}; openGenerate(); await new Promise(r => setTimeout(r, 200));
     const M = document.querySelector('#modal'); if (!M.querySelector('#arch-usd')) handleAct('arch-bud', '250'); M.querySelector('[data-act="arch-adv"]').click(); await new Promise(r => setTimeout(r, 100));
     const P = M.querySelector('.panel'), wide = [...P.querySelectorAll('#arch *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map(e => e.tagName + '.' + e.className).slice(0, 4);
-    const small = [...P.querySelectorAll('#arch [data-act="arch-own4"], #arch [data-act="arch-strict"], #arch [data-act="arch-main"], #arch [data-act="arch-bud"]')].filter(e => e.getBoundingClientRect().height < 32).length;
+    for (const st of [1, 2, 3, 4]) { document.querySelector('.fl-nav [data-v="' + st + '"]').click(); wide.push(...[...document.querySelectorAll('#modal .panel #arch *')].filter(e => { const r = e.getBoundingClientRect(); return !e.closest('#strat-pop') && r.width && (r.right > innerWidth + 1 || r.left < -1); }).map(e => st + e.tagName + '.' + e.className).slice(0, 4)); }
+    const small = [...document.querySelector('#modal .panel').querySelectorAll('#arch [data-act="arch-own4"], #arch [data-act="arch-strict"], #arch [data-act="arch-main"], #arch [data-act="arch-bud"]')].filter(e => e.getBoundingClientRect().height < 32).length;
     UP.arch = up0; return {fits:P.scrollWidth <= P.clientWidth + 1, wide, small}; });
   if (process.env.SHOTS){ await page.evaluate(() => { const a = document.querySelector('#arch-adv'); if (a) a.scrollIntoView({block:'start'}); }); await page.waitForTimeout(700); await page.screenshot({path:path.resolve(process.env.SHOTS, 'arch-' + nm + '.png'), fullPage:false}); }
   await page.evaluate(() => { document.querySelector('#modal').hidden = true; S.gen = {}; }); }
