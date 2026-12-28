@@ -2278,6 +2278,10 @@ function handleAct(act, v, n, pArg, cutArg) {
         else $('#modal').hidden = true;
       }
       break;
+    case 'use-keep':
+      if (!d || !n) return;
+      useKeep(d, n);
+      break;
     case 'h-unignore':
       if (!d) return;
       d.ignoreH = (d.ignoreH || []).filter(x => x !== v);

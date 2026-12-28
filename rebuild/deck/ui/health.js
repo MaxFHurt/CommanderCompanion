@@ -4,7 +4,7 @@
 // Every check is listed beside it (below it on a phone). The checks are engine/mana.js deckHealth; the fixes are the ones the old
 // Health pop-up and the Upgrades tab showed (ui/upgrades.js popFixRows, fixPlansBlock, openHealthGuide; ui/deck.js openSlotsHtml,
 // planShiftHtml). S.hs = {id, k: the check on screen, i: its place among the problems, done: the check just fixed (by the deck doneAt)}.
-const HP_NAME = {Rules: 'Deck rules', Slots: 'Open slots', Draw: 'Card draw', Wipes: 'Board wipes', Mana: 'Colors', Curve: 'Mana curve', 'Win routes': 'Ways to win', 'Main plan': 'Main plan cards', Commander: 'Commander’s needs', Plan: 'Game plan'};
+const HP_NAME = {Rules: 'Deck rules', Slots: 'Open slots', Draw: 'Card draw', Wipes: 'Board wipes', Mana: 'Colors', Curve: 'Mana curve', 'Win routes': 'Ways to win', 'Main plan': 'Main plan cards', Commander: 'Commander’s needs', Plan: 'Game plan', Cards: 'Card use'};
 const hpEdh = () => (cur() || {}).format === 'commander',
   hpName = k => (k === 'Lands' && hpEdh() ? 'Lands and ramp' : HP_NAME[k] || k); // one check: the deck's mana (engine/mana.js manaRead)
 const HP_WHY = {
@@ -21,6 +21,7 @@ const HP_WHY = {
   'Main plan': FIX_WHY.plan,
   Commander: 'Your commander does little without enough of the cards it works with.',
   Interaction: 'They stop others from undoing your plan. There is no set number to reach.',
+  Cards: 'A card that sits in your hand, or stops your own cards, is a card fewer in every game.',
   Plan: 'Upgrades follow the plan the deck is set to.'
 };
 // Four levels (owner, 28 Dec: "Not everything below perfect should be poor health. There should be different health statuses like
@@ -72,6 +73,8 @@ function healthRead(d, A, peek) {
     if (at(k)) I.push(at(k));
     else if (full && !e && (k === 'Mana' || k === 'Win routes')) I.push({k, s: 'wait', t: 'checking…'});
   });
+  if (e) I.push(useRow(d)); // cards that don't get used or fight the plan (ui/carduse.js)
+  else if (full) I.push({k: 'Cards', s: 'wait', t: 'checking…'});
   if (!peek && d.format === 'commander') {
     const J = shownJobs(d); // for reading only: no target
     I.push({k: 'Interaction', s: 'info', t: J.counter + J.protect + (J.counter + J.protect === 1 ? ' card' : ' cards'), j: J});
@@ -136,6 +139,7 @@ function hpTitle(d, A, x, R) {
   const T = A.T,
     j = {Ramp: ['ramp', 'ramp card', 'ramp cards', 'spare ramp cards'], Draw: ['draw', 'card that draws', 'cards that draw', 'spare cards that draw'], Removal: ['removal', 'removal card', 'removal cards', 'spare removal cards'], Wipes: ['wipe', 'board wipe', 'board wipes', 'spare board wipes']}[x.k];
   if (x.k !== 'Plan' && !hpProb(x)) return hpName(x.k);
+  if (x.k === 'Cards') return useTitle(x);
   if (x.side === 'over') return x.k === 'Lands' ? 'Swap out ' + hpNum(x.n, x.fix === 'Ramp' ? 'ramp card' : 'extra land', x.fix === 'Ramp' ? 'ramp cards' : 'extra lands') : 'Trade ' + hpNum(x.n, 'spare ' + j[1], j[3]);
   if (j) return 'Add ' + hpNum(Math.max(1, T[j[0]] - (A.roles[j[0]] || 0)), j[1], j[2]);
   if (x.k === 'Lands') return 'Add ' + (x.fix === 'Ramp' ? hpNum(x.n, 'ramp card', 'ramp cards') : hpNum(x.n || Math.max(1, T.lands - A.lands), 'land', 'lands'));
@@ -162,6 +166,8 @@ function hpWhat(d, A, x, R) {
   const T = A.T,
     j = {Ramp: ['ramp', 'ramp cards'], Draw: ['draw', 'cards that draw'], Removal: ['removal', 'removal cards'], Wipes: ['wipe', 'board wipes']}[x.k];
   if (x.s === 'wait') return 'Playing practice games to check this…';
+  if (x.k === 'Cards') return useWhat(x);
+  if (j) return 'You have ' + (A.roles[j[0]] || 0) + ' ' + j[1] + '. Decks like this run ' + T[j[0]] + ' or more.';
   if (j) {
     const have = A.roles[j[0]] || 0,
       want = T[j[0]],
@@ -274,6 +280,7 @@ function hpFixHtml(d, A, x, R) {
       (R.open > 1 && isAimed(d) ? '<div class="row"><button class="btn sm" data-act="fill" title="Add a card to every open slot, chosen from the deck’s build settings">Fill all ' + R.open + ' from my build</button></div>' : '')
     );
   if (x.k === 'Plan') return planShiftHtml(d);
+  if (x.k === 'Cards') return '<div class="huses">' + useRowsHtml(d, x) + '</div>';
   if (!FIX_OF[x.k] && x.k !== 'Commander') return '';
   const over = x.side === 'over',
     fk = x.fix || x.k, // lands and ramp are one check; its fix is whichever of the two is further off
@@ -381,6 +388,7 @@ function healthPanel(d, A) {
       part(i >= 0 ? 'What’s wrong' : 'Now', hpWhat(d, A, x, R) ? '<p>' + esc(hpWhat(d, A, x, R)) + '</p>' + hpGauge(x) : '') +
       part('Why it matters', '<p>' + esc(x.k === 'Slots' && d.format !== 'commander' ? 'A deck under ' + A.T.size + ' cards can’t be played.' : x.side === 'over' ? (x.k === 'Lands' ? 'Too much mana means drawing a land or a rock when you need a spell.' : 'Every spare card for one job takes a slot from your plan.') : HP_WHY[x.fix || x.k] || '') + '</p>') +
       (i >= 0 ? part('Fix it', hpFixHtml(d, A, x, R) + plans) : '') +
+      (x.k === 'Cards' && !x.off ? useKeptHtml(d, x) : '') +
       (!x.off && x.lv === 'good' ? '<p class="note" style="margin:0">' + (x.side === 'over' ? 'A little over is fine.' : 'A little under is fine.') + ' Upgrades can close the gap.</p><div class="row"><button class="btn sm" data-act="tab" data-v="up">Go to Upgrades</button></div>' : '') +
       (prob && FIX_ALT[kind] ? '<details class="hppart hpalt"><summary>Other ways around it</summary><ul class="galt">' + FIX_ALT[kind].map(t => '<li>' + esc(t) + '</li>').join('') + '</ul></details>' : '') +
       '<div class="row hpnav">' +
@@ -405,6 +413,7 @@ function healthFill() {
   if (hpFull(d, analyze(d)) && !evalFor(d, true)) return;
   fxPlace();
   popFixFill(d);
+  useFill(d);
   const el = $('#healthscroll .hplans'),
     k = el && popSig(d) + el.dataset.k;
   if (el && HPLANS.k !== k)

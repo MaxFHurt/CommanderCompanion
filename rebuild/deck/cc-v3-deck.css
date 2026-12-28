@@ -405,6 +405,7 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
 .hpane .hsw { gap: 0; } .hpane .hopt { padding: 8px 0; border-bottom: 1px solid var(--v3-line2); font-size: 14px; } .hpane .hopt .btn { flex: none; }
 .hpane .hopt:not(:has(> .hl)) { grid-template-columns: minmax(0, 1fr) auto; }
 .hpane .hsw > .why { margin-top: 6px; }
+.huses { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .hpalt > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; color: var(--glow); } .hpalt > summary::before { content: '▸'; margin-right: 6px; } .hpalt[open] > summary::before { content: '▾'; }
 .hpnav { border-top: 1px solid var(--v3-line2); padding-top: 10px; } .hpnav .hpnext { margin-left: auto; }
 /* health fixes as cards, four a page (ui/upgrades.js fxCarousel), and the full-page gallery behind More (openHealthGuide) */

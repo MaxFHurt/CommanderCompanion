@@ -15,6 +15,7 @@ function genFinish(nd, fill, keep, ownAll) {
   const cb = nd.archLast && nd.archLast.combo,
     ho = {own: ownAll || new Set(), keep: [...keep].concat((cb && cb.names) || [])}, // + the wanted combo's pieces
     h = UP.hFill ? jobsFill(nd, ho) : healthFinish(nd, ho);
+  if (UP.hFill) h.push(...useFix(nd, ho));
   if (h.length || (h.left || []).length) nd.healthFin = {swaps: ((nd.healthFin || {}).swaps || 0) + h.length, left: h.left || []};
   return str;
 }

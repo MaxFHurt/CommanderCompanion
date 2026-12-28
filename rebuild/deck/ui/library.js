@@ -709,6 +709,7 @@ const RECS_SKIP = new Set([
   'lack',
   'consider',
   'ignoreH',
+  'keepU',
   'player',
   'name',
   'folder',

@@ -1,0 +1,137 @@
+// ===== The Health tab's Card use check (owner, 28 Dec: "Playtesting should also look for cards that don't get used or conflict a
+// gameplan and flag them as health issues") =====
+// The reading is engine/carduse.js cardUse. It plays 300 practice games, so it runs on the background core and the check reads
+// "checking" until it is here. A card the player wants anyway (Keep it, or locked) is not flagged again: d.keepU.
+const USEQ = new Set(); // decks (cuKey) being read
+const useGot = d => CU_M.get(cuKey(d)) || null;
+function useAsk(d) {
+  const k = cuKey(d);
+  if (CU_M.has(k) || USEQ.has(k)) return;
+  USEQ.add(k);
+  const u = deckCopy(d);
+  wkSend({kind: 'use', d: u}, 60000).then(x => {
+    const here = () => S.view === 'decks' && S.open && cur() === d && cuKey(d) === k,
+      done = v => {
+        if (v) CU_M.set(k, v);
+        USEQ.delete(k);
+        if (here()) render();
+      };
+    if (x && x.r) return done(x.r);
+    // no background core: read it here, once the page is free
+    setTimeout(() => {
+      let v = null;
+      if (here())
+        try {
+          v = cardUse(u);
+        } catch (err) {
+          v = {list: [], open: 0, hold: 0, read: 0, games: 0}; // not asked for again
+        }
+      done(v);
+    }, 60);
+  });
+}
+const useKept = d => new Set((d.keepU || []).concat(d.cards.filter(e => e.l).map(e => e.n)));
+// the check as a row of the tab (ui/health.js healthRead)
+function useRow(d) {
+  const U = useGot(d);
+  if (!U) {
+    useAsk(d);
+    return {k: 'Cards', s: 'wait', t: 'checking…'};
+  }
+  const keep = useKept(d),
+    list = U.list.filter(x => !keep.has(x.n)),
+    n = list.length;
+  return {k: 'Cards', s: n ? 'warn' : 'good', lv: n ? 'okay' : 'great', t: n ? n + ' to look at' : 'all useful', n, list, U};
+}
+const useTitle = x => (x.n === 1 ? 'Swap out a card that isn’t helping' : 'Swap out ' + x.n + ' cards that aren’t helping');
+function useWhat(x) {
+  const U = x.U;
+  if (x.n) return 'I played ' + U.games + ' practice games with your deck. ' + (x.n === 1 ? 'This card' : 'These ' + x.n + ' cards') + ' sat unused in most of them, or work against your game plan.';
+  if (!U.games) return '';
+  return (
+    'I played ' + U.games + ' practice games with your deck. No card I could follow sat unused, and none works against your game plan.' +
+    (U.open + U.hold ? ' ' + (U.open + U.hold) + ' cards aren’t judged: you hold them for the right moment, or they do things practice games can’t play out.' : '')
+  );
+}
+function useWhy(x) {
+  const pc = Math.round(x.rate * 100) + '% of practice games';
+  if (x.why === 'clash') return x.say;
+  if (x.why === 'cost') return 'You couldn’t afford it by turn ' + CU.to + ' in ' + pc + '.';
+  if (x.why === 'color') return 'You didn’t have the colors for it by turn ' + CU.to + ' in ' + pc + '.';
+  return 'It did nothing in ' + pc + '. It needs ' + x.say + ', and your deck has few.';
+}
+// ----- the swaps: each flagged card for a card that serves the plan and does get used here -----
+function useSwaps(d, list) {
+  const own = ownSet(),
+    US = typeof upSetOf === 'function' ? upSetOf(d) : null,
+    cap = US ? (US.max != null ? US.max : Infinity) : TIERS[d.tier] && isFinite(TIERS[d.tier].cap) ? TIERS[d.tier].cap : Infinity,
+    P = usePool(d, {own, ok: c => c.p != null && c.p < cap}),
+    // the strongest, and the strongest that cost little or nothing
+    pool = [...new Set(P.slice(0, 10).concat(P.filter(x => own.has(x.c._n) || x.c.p < 2).slice(0, 8)))],
+    cheap = [],
+    dear = [],
+    used = new Set();
+  const bad = useBad(d, list.map(x => x.n), pool);
+  for (const x of list) {
+    const all = pool.filter(y => !bad.has(y.c.n) && !used.has(y.c.n)).map(y => ({cut: x.n, add: y.c.n, q: 1, dScore: powGain(d, x.n, y.c.n, 1), str: true})).filter(p => p.dScore == null || p.dScore >= 0),
+      ok = fixQuiet(d, all),
+      L = ok === all ? [] : ok, // every one would raise another alert: none is offered
+      best = fixOrder(L.map((p, i) => ({p, i})), own, d);
+    // the cheapest, and the one that does the most
+    if (best[0]) used.add(best[0].p.add), cheap.push(best[0].p);
+    if (best.length > 1) used.add(best[best.length - 1].p.add), dear.push(best[best.length - 1].p);
+  }
+  return cheap.concat(dear).slice(0, FX_PAGE * 2); // every card's cheapest swap first, then the stronger ones; two pages at most
+}
+function useRowsHtml(d, x) {
+  const g = POPFIX.sig === popSig(d) && POPFIX.G.get('Cards'),
+    own = ownSet();
+  return (
+    x.list
+      .map(
+        o =>
+          '<div class="hopt"><span class="hsx"><button class="lnk" data-act="card" data-n="' + esc(o.n) + '"><b>' + esc(o.n) + '</b></button><small class="why">' + esc(useWhy(o)) + (g && !g.L.some(p => p.cut === o.n) ? ' No swap on your plan raises the deck’s power for this one.' : '') + '</small></span>' +
+          '<button class="btn sm" data-act="use-keep" data-n="' + esc(o.n) + '" title="Leave it in the deck and stop flagging it">Keep it</button></div>'
+      )
+      .join('') +
+    (!g ? '<p class="note think" role="status" style="margin:0">Finding cards that fit your plan…</p>' : g.L.length ? fxCarousel('Cards', g.L.map((p, i) => fxCard(d, 'Cards', p, i, own)), '') : '')
+  );
+}
+// cards the player kept: shown, so a choice can be taken back
+function useKeptHtml(d, x) {
+  const keep = new Set(d.keepU || []),
+    L = x.U ? x.U.list.filter(o => keep.has(o.n)) : [];
+  return L.length
+    ? '<div class="hppart"><span class="lab">Kept on purpose</span>' +
+        L.map(o => '<div class="hopt"><span class="hsx"><button class="lnk" data-act="card" data-n="' + esc(o.n) + '"><b>' + esc(o.n) + '</b></button><small class="why">' + esc(useWhy(o)) + '</small></span><button class="btn sm" data-act="use-keep" data-n="' + esc(o.n) + '">Flag it again</button></div>').join('') +
+        '</div>'
+    : '';
+}
+function useKeep(d, n) {
+  const had = (d.keepU || []).includes(n);
+  d.keepU = (d.keepU || []).filter(x => x !== n).concat(had ? [] : n);
+  toast(had ? n + ' is checked again.' : n + ' stays. It won’t be flagged for this deck again.');
+}
+// after the page is drawn (ui/health.js healthFill): the swaps for the cards on screen
+function useFill(d) {
+  if (!$('#healthscroll .huses')) return;
+  const sig = popSig(d);
+  if (POPFIX.sig !== sig) {
+    POPFIX.sig = sig;
+    POPFIX.G = new Map();
+  }
+  if (POPFIX.G.has('Cards')) return;
+  setTimeout(() => {
+    const el = $('#healthscroll .huses');
+    if (!el || cur() !== d || popSig(d) !== sig || POPFIX.G.has('Cards')) return;
+    const x = useRow(d);
+    if (!x.n) return;
+    let L = [];
+    try {
+      L = useSwaps(d, x.list);
+    } catch (err) {}
+    POPFIX.G.set('Cards', {L, O: L, now: null});
+    el.innerHTML = useRowsHtml(d, x);
+    fxPlace();
+  }, 60);
+}
