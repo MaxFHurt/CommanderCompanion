@@ -1039,7 +1039,7 @@ function barRecheck(d, R, G) {
       const up = (hi, lo) => {
         const h = L.opts[hi],
           l = L.opts[lo];
-        if (!l || (h ? h.held || l.dScore <= h.dScore : l.lv)) return;
+        if (!l || l.lv || (h && (h.held || l.dScore <= h.dScore))) return; // a cheaper level's small option stays at its level: the row's own pick is not swapped for it
         if (L.alts && L.alts[hi]) L.alts[hi] = L.alts[hi].filter(a => a.n !== l.add && a.dScore >= 0.5 * l.dScore - 1e-9);
         L.opts[hi] = Object.assign({}, l, {t: hi});
       };
@@ -1424,14 +1424,18 @@ function strengthPaths0(d, R) {
           // _C holds only cards that fit the slot and the plan, strongest first: UP.lvK of them are measured, fewer once a full-size
           // upgrade (UP.upMin) is among the first four, as each one costs the page a measurement
           const C = (L._C || []).filter(x => priceOk(x.c, t) && !taken.has(x.c.n) && !Object.values(L.opts).some(p => p.add === x.c.n)).slice(0, UP.lvK);
+          const top = (t === 'budget' && L.opts.mid) || L.opts.apex; // never above the dearer level's own pick
           let b = null;
           for (let i = 0; i < C.length && !(i >= 4 && b && b.g >= MIN); i++) {
             const g = bg(L.cut, C[i].c.n);
-            if (g != null && g >= UP.lvMin && g <= L.opts.apex.dScore + 1e-9 && (!b || g > b.g)) b = {n: C[i].c.n, s: C[i].g, g};
+            if (g != null && g >= UP.lvMin && g <= top.dScore + 1e-9 && (!b || g > b.g)) b = {n: C[i].c.n, s: C[i].g, g};
           }
           if (!b) continue;
           L.opts[t] = Object.assign(pick(L.cut, b.n, t), {dScore: b.g, gain: b.g, sGain: b.s, bar: true, lv: true});
           taken.set(b.n, L);
+          // it is no alternative any more, and this level's alternatives stand against it
+          for (const k of Object.keys(L.alts)) L.alts[k] = (L.alts[k] || []).filter(a => a.n !== b.n);
+          L.alts[t].forEach(a => ((a.vs = b.n), (a.vsScore = b.g)));
         }
       const ps = Object.values(L.opts);
       L.gain = L.opts.apex ? L.opts.apex.dScore : ps.length ? Math.max(...ps.map(p => p.dScore)) : 0;

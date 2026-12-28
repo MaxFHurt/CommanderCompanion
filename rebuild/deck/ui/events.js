@@ -1419,7 +1419,7 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'stats-reset': {
       const e = evalFor(d);
       if (e && !e.quality.pending) {
-        d.base = {score: e.total, q: e.quality.vsApex, at: new Date().toISOString().slice(0, 10)};
+        d.base = {score: e.total, q: e.quality.vsApex, at: new Date().toISOString().slice(0, 10), sig: cardSig(d)};
         toast('Changes are now counted from here.');
       }
       break;
