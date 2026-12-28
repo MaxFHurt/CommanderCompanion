@@ -2207,6 +2207,7 @@ function doSwap(d, p, step) {
     if (keep) en.step = keep;
     if (hist.length) en.hist = hist.slice(-8);
   }
+  if (d.upSet && d.upSet.spend != null) d.upSet = Object.assign({}, d.upSet, {paid: Object.assign({}, d.upSet.paid, {[p.add]: swapCost(p)})}); // money left on Upgrades (ui/upgrades.js spentOf)
   if (old && !isBasic(p.cut) && !d.cards.some(x => x.n === p.cut)) ruleOut(d, p.cut);
 }
 function ruleOut(d, n) {

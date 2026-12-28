@@ -8,7 +8,7 @@ what each part does, the owner's rules, open notes, and the roadmap.
 - Repo: `MaxFHurt/CommanderCompanion`, branch `main`. The app is the `rebuild/` folder; the repo root only
   forwards to it. The Deck Builder (formerly Deck Companion) is `rebuild/deck/` — see README.md, Deck Builder.
 - Live: https://maxfhurt.github.io/CommanderCompanion/rebuild/ (GitHub Pages, serves `main`).
-- Live build: **1.0.0-rebuild.166 = version 1.0.37** (28 Dec): mana warning on the deck page (ui/health.js manaWarnHtml; UP.hOver stays 0, owner), EXILE_BACK reanimation reading.
+- Live build: **1.0.0-rebuild.167 = version 1.0.38** (28 Dec): money to spend on the Upgrades tab (ui/upgrades.js spendPlanOf). Before it 1.0.37: mana warning on the deck page (ui/health.js manaWarnHtml; UP.hOver stays 0, owner), EXILE_BACK reanimation reading.
 - Before: **1.0.0-rebuild.165 = version 1.0.36** (28 Dec): Health both ways (engine/mana.js manaRead, jobOver, buildHealth), fix carousel and gallery (ui/upgrades.js fxCarousel), own cards per check (ui/health.js hpHave), Card use check (engine/carduse.js), main plan count (strats.js planJob).
 - Before: **1.0.0-rebuild.164 = version 1.0.35** (28 Dec): every menu screen and dialog works upright, only the game and the Table Tracker keep the rotate gate; compact Profile on sideways phones (styles/skin-routes.css sections 12-13).
 - Before: **1.0.0-rebuild.163 = version 1.0.34** (28 Dec): unsaved builds are part of every saved copy (deck/ui/storage.js storedProfile, settleDrafts, profile.draftsGone); mergeProfile joins the whole save with src/app/sync-merge.js.

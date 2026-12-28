@@ -726,7 +726,9 @@ const RECS_SKIP = new Set([
   'healthFin',
   'libSeen',
   'libIn',
-  'libOf'
+  'libOf',
+  'spend', // the money to spend on upgrades (d.upSet) and what was spent of it only choose from the list, they never change it
+  'paid'
 ]);
 function recsKey(d) {
   return JSON.stringify([

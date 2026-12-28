@@ -2019,6 +2019,11 @@ function upSetPricePos(max) {
   let i = UPSET_PRICES.findIndex(v => v != null && v >= max);
   return i < 0 ? UPSET_PRICES.length - 1 : i;
 }
+// the slider stop nearest above a typed amount
+const spendPos = v => {
+  const i = UPSET_SPEND.findIndex(x => x != null && x >= v);
+  return i < 0 ? UPSET_SPEND.length - 2 : i;
+};
 // part 'up' (the Upgrades tab): what to spend and the most a new card may cost; part 'build' (the Build panel on the left, owner,
 // 13 Dec: "I want the left panel in the deck editor to always be about regenerating or generating a deck for the first time"):
 // Stay on theme, which steers both the builds and the upgrades
@@ -2026,7 +2031,7 @@ function upSetHtml(d, part) {
   const u = typeof upSetOf === 'function' && upSetOf(d);
   if (!u || d.format !== 'commander' || (d.plan && d.plan.length)) return '';
   const pos = upSetPricePos(u.max),
-    spos = u.spend == null ? UPSET_SPEND.length - 1 : Math.max(0, UPSET_SPEND.findIndex(v => v != null && v >= u.spend)),
+    spos = u.spend == null ? UPSET_SPEND.length - 1 : spendPos(u.spend),
     // compact (fits an iPad with the other sections folded): the label and its value on one line, the slider under it; what
     // each one does is in the ? pop-up, and the note only when the setting is not the default
     // owner, 14 Dec ("Sliders ... should show clear ... on theme should say all on theme on one side and best build on the other
@@ -2049,9 +2054,12 @@ function upSetHtml(d, part) {
     );
   const defU = u.max == null && u.spend == null;
   return (
-    '<div class="grp upset" id="upset" role="group" aria-label="Upgrade settings"><div class="row" style="gap:6px"><span class="lab" style="font-size:1.05em;margin:0">Upgrade settings</span>' +
-    (typeof explainBtn === 'function' ? explainBtn('upset') : '') + '</div>' +
-    slider('upset-spend', 'Total to spend on upgrades', spos, UPSET_SPEND.length - 1, u.spend == null ? 'No limit' : '$' + u.spend, '', ['$0', 'No limit']) +
+    '<div class="grp upset" id="upset" role="group" aria-label="Money to spend on upgrades"><div class="row spendrow"><label class="lab" for="upset-amt">Money to spend</label>' +
+    (typeof explainBtn === 'function' ? explainBtn('upset') : '') +
+    // the exact amount can be typed (owner, 28 Dec: "say they have 50 dollars to spend or whatever the amount is"); empty = no limit
+    '<span class="spendamt">$<input type="number" id="upset-amt" min="0" step="any" inputmode="decimal" enterkeyhint="done" placeholder="No limit" value="' + (u.spend == null ? '' : u.spend) + '" aria-label="Dollars to spend on upgrades"></span></div>' +
+    '<input type="range" id="upset-spend" min="0" max="' + (UPSET_SPEND.length - 1) + '" step="1" value="' + spos + '" aria-label="Money to spend on upgrades" aria-valuetext="' + (u.spend == null ? 'No limit' : '$' + u.spend) + '" style="width:100%;accent-color:var(--pal-primary)">' +
+    slEnds('$0', 'No limit') +
     // one price control (owner, 22 Dec: no sliders too similar to others): the per-card slider is gone; a cap set before stays
     // until it is taken off here
     (u.max != null ? '<div class="row"><button class="chip" data-act="upset-max-clear">Most per card $' + u.max + ' ×</button></div>' : '') +
@@ -2065,7 +2073,11 @@ function upSetChange(d, id, v) {
   const u = Object.assign({}, UPSET_DEF, d.upSet || {}),
     i = Math.max(0, Math.round(+v || 0));
   if (id === 'upset-max') u.max = UPSET_PRICES[Math.min(UPSET_PRICES.length - 1, i)];
-  else if (id === 'upset-spend') u.spend = UPSET_SPEND[Math.min(UPSET_SPEND.length - 1, i)];
+  else if (id === 'upset-spend' || id === 'upset-amt') {
+    const n = parseFloat(v);
+    u.spend = id === 'upset-spend' ? UPSET_SPEND[Math.min(UPSET_SPEND.length - 1, i)] : isFinite(n) ? Math.min(99999, Math.max(0, Math.round(n * 100) / 100)) : null;
+    delete u.paid; // a new amount is money in hand now: what was spent before is not taken off it
+  }
   else if (id === 'upset-pop') u.pop = Math.min(4, i);
   else if (id === 'upset-theme') u.theme = themeStop(i);
   d.upSet = u;
@@ -2079,8 +2091,15 @@ function upSetChange(d, id, v) {
 function upSetLive(t) {
   const out = t.parentNode && t.parentNode.querySelector('output'),
     i = Math.max(0, Math.round(+t.value || 0));
+  if (t.id === 'upset-amt') return;
+  if (t.id === 'upset-spend') {
+    const box = $('#upset-amt');
+    if (box) box.value = UPSET_SPEND[i] == null ? '' : UPSET_SPEND[i];
+    t.setAttribute('aria-valuetext', UPSET_SPEND[i] == null ? 'No limit' : '$' + UPSET_SPEND[i]);
+    return;
+  }
   if (!out) return;
-  const txt = t.id === 'upset-spend' ? (UPSET_SPEND[i] == null ? 'No limit' : '$' + UPSET_SPEND[i]) : t.id === 'upset-max' ? (UPSET_PRICES[i] == null ? 'Any price' : 'Up to $' + UPSET_PRICES[i]) : t.id === 'upset-pop' ? UPSET_POP_LAB[i] : THEME_STOPS[themeStop(i)][1];
+  const txt = t.id === 'upset-max' ? (UPSET_PRICES[i] == null ? 'Any price' : 'Up to $' + UPSET_PRICES[i]) : t.id === 'upset-pop' ? UPSET_POP_LAB[i] : THEME_STOPS[themeStop(i)][1];
   out.textContent = txt;
   t.setAttribute('aria-valuetext', txt);
 }
