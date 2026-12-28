@@ -285,12 +285,15 @@ const cuRobs = c => {
   const L = String(c.o || '').replace(/\([^)]*\)/g, '').split(/\n|\.\s/).filter(s => /\bcreature (?:or [a-z]+ )?(?:cards?|spells?)\b/i.test(s) && /\b(?:onto the battlefield|cast|to the battlefield)\b/i.test(s));
   return L.some(s => /\b(?:opponents?['’]s?|that player's|defending player's) graveyards?/i.test(s)) ? 2 : L.some(s => /\bfrom (?:a|any|all|target player's)?\s?graveyards?\b/i.test(s)) ? 1 : 0;
 };
+// gives back what it exiles (owner, 28 Dec, The Darkness Crystal: "you can resurrect from exile with it so it's self contained"): it
+// is a way to take those creatures, not a card in the way of it
+const cuGivesBack = o => /\b(?:put|return|cast|play)s?\b[^.]*\b(?:exiled with|from exile|in exile|exiled cards?|exiled this way|you own in exile)\b|\bexiled\b[^.]*\b(?:void|ice|[a-z]+) counters? on (?:it|them)[^]*\b(?:play|cast|put)\b/i.test(o);
 const CU_CLASH = [
   {aims: /^(?:reanimator|graveyard|selfmill|castgrave|delirium|recursion|plan:graveyard|edh:(?:reanimator|graveyard|self-mill|dredge|flashback|delirium|unearth|recursion))$/,
-    // theirs: it only touches opponents, and the deck takes creatures out of their graveyards (The Darkness Crystal beside Supper for
+    // theirs: it only touches opponents, and the deck takes creatures out of their graveyards (Leyline of the Void beside Supper for
     // Spiders). need: two cards that can use nothing else; a Reanimate finds your own creatures just as well
     theirs: true, re: /if [^.]*\b(?:creatures?|permanents?) an opponent controls would die[^.]*exile|if [^.]*\bcards? would be put into an opponent's graveyard[^.]*exile/i,
-    hit: c => cuRobs(c) > 0, need: c => cuRobs(c) === 2, few: 2, min: 2, say: 'It exiles your opponents’ creatures instead of letting them die, and {n} of your cards take creatures from their graveyards.'},
+    hit: c => cuRobs(c) > 0, need: c => cuRobs(c) === 2, few: 2, min: 2, say: 'It keeps your opponents’ creatures out of their graveyards, and {n} of your cards take creatures from there.'},
   {aims: /^(?:reanimator|graveyard|selfmill|castgrave|delirium|recursion|plan:graveyard|edh:(?:reanimator|graveyard|self-mill|dredge|flashback|delirium|unearth|recursion))$/,
     re: /if (?:a|one or more|any) (?:nontoken )?(?:cards?|creatures?|permanents?)(?: or tokens?)? would (?:be put into a graveyard|die)[^.]*exile|exile all (?:cards from all )?graveyards|exile (?:all cards from )?each graveyard|cards? in graveyards (?:can't|lose)|graveyards? (?:and [a-z]+ )?can't (?:enter|be)|can't cast spells from (?:graveyards|anywhere other than their hands)|each player exiles (?:all cards from )?their graveyard|shuffles? (?:it|this [a-z]+) and your graveyard into|shuffles? your graveyard into/i,
     hit: c => cuFact(/^wgy/)(c) || /\bfrom your graveyard\b|\bin your graveyard\b|\bfrom graveyards\b/i.test(c.o || ''), say: 'It shuts off your graveyard too, and {n} of your cards use it.'},
@@ -332,6 +335,7 @@ function cardClash(c, d) {
       s = o.slice(from, m.index + m[0].length + 80).split(/\.(?:\s|$)|\n/).filter(Boolean)[0] || '';
     // an ability you pay for goes off when you choose (Relic of Progenitus); a sweep of the board is all that such a card is for
     if (/graveyard/i.test(m[0]) && /^[^."]*:\s/.test(o.slice(Math.max(o.lastIndexOf('\n', at), o.lastIndexOf('. ', at)) + 1, at))) continue;
+    if (/graveyard/i.test(r.say) && cuGivesBack(o)) continue;
     if ((!r.theirs && CU_THEIRS.test(s)) || (once && /this turn|until|your next turn|prevent|can't/i.test(s))) continue;
     let n = 0,
       sure = 0;
