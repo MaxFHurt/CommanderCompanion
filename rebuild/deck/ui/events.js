@@ -2232,7 +2232,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       return;
     }
     case 'fx-go':
-      fxGo(+v);
+      fxGo(b.closest('.fxcar'), +v);
       return;
     case 'h-guide': // every card that fixes one health alert, and other ways around it (owner, 12 Dec)
       openHealthGuide(v);

@@ -292,6 +292,46 @@ function hpFixHtml(d, A, x, R) {
     '</div>'
   );
 }
+// The deck's own cards behind a check, whatever its level (owner, 28 Dec: "we should show cards that apply to that category on its page.
+// So if I'm looking at ramp I see my ramp cards"). Counted the way the check counts them, so the numbers agree:
+// [{k, t: what they are, n, L: [{c, q}]}]
+function hpHave(d, A, x, R) {
+  const E = d.cards.map(e => ({c: find(e.n), q: e.q})).filter(y => y.c),
+    grp = (k, t, is) => {
+      const L = E.filter(y => is(y.c)).sort((a, b) => isBasic(a.c.n) - isBasic(b.c.n) || (a.c.cmc || 0) - (b.c.cmc || 0) || a.c.n.localeCompare(b.c.n));
+      return {k, t, L, n: L.reduce((n, y) => n + y.q, 0)};
+    },
+    land = c => tags(c).land,
+    role = r => c => !land(c) && tags(c).roles.has(r),
+    ramp = () => grp('ramp', 'Your ramp cards', role('ramp')),
+    lands = () => grp('lands', 'Your lands', land);
+  let G = [];
+  if (x.k === 'Lands') G = d.format === 'commander' ? [ramp(), lands()] : [lands()];
+  else if (x.k === 'Ramp') G = [ramp()];
+  else if (x.k === 'Draw') G = [grp('draw', 'Your cards that draw', role('draw'))];
+  else if (x.k === 'Removal') G = [grp('removal', 'Your removal cards', role('removal'))];
+  else if (x.k === 'Wipes') G = [grp('wipe', 'Your board wipes', role('wipe'))];
+  else if (x.k === 'Main plan') G = [grp('plan', 'Your cards that do the main plan', x.pc.did)];
+  else if (x.k === 'Curve') {
+    G = [grp('curve', 'Your spells that cost 5 or more', c => !land(c) && (c.cmc || 0) >= 5)];
+    G[0].L.reverse(); // the dearest first
+  } else if (x.k === 'Mana') G = [grp('colors', 'Your lands that make two or more of your colors', c => land(c) && [...landColors(c)].filter(z => A.ctx.ident.includes(z)).length >= 2)];
+  else if (x.k === 'Interaction') G = [grp('counter', 'Your counterspells', c => jobsShown(c).has('counter')), grp('protect', 'Your cards that protect what you have', c => jobsShown(c).has('protect'))];
+  else if (x.k === 'Win routes' && R.e) {
+    const fin = new Set(R.e.finishers.map(norm)),
+      cmb = new Set(R.e.combos.win.flatMap(w => w.names.map(norm)));
+    G = [grp('fin', 'Your finishers', c => fin.has(c._n)), grp('combo', 'Your combo cards', c => cmb.has(c._n))];
+  } else if (x.k === 'Commander' && R.e)
+    G = R.e.needs.map(u => grp('need-' + u.key, 'Your cards for this: ' + u.label, c => (u.key.startsWith('tribe:') ? hasCType(c, u.key.slice(6)) : !!NEEDS[u.key] && (NEEDS[u.key].count(c) || 0) > 0)));
+  return G.filter(g => g.n);
+}
+const hpHaveHtml = G =>
+  G.map(
+    g =>
+      '<div class="hppart hphave"><span class="lab">' + esc(g.t) + ' · ' + g.n + '</span>' +
+      fxCarousel('have-' + g.k, g.L.map(y => '<div class="fxc">' + cardHtml(y.c, true) + (y.q > 1 ? '<span class="fxch"><span class="chip">' + y.q + ' copies</span></span>' : '') + '</div>'), '', g.t) +
+      '</div>'
+  ).join('');
 function healthPanel(d, A) {
   const R = healthRead(d, A),
     x = healthAt(d, R),
@@ -352,7 +392,7 @@ function healthPanel(d, A) {
         : i < 0 && R.steps.length
           ? '<button class="btn sm hpnext" data-act="health-go" data-v="' + esc(R.steps[0].k) + '">Fix: ' + esc(hpName(R.steps[0].k)) + ' →</button>'
           : '') +
-      '</div></section>';
+      '</div>' + hpHaveHtml(hpHave(d, A, x, R)) + '</section>';
   }
   return '<div class="scroll hpane" id="healthscroll" data-keep>' + head + '<div class="hpgrid">' + step + list + '</div></div>';
 }

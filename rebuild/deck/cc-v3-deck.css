@@ -408,7 +408,7 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
 .hpalt > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; color: var(--glow); } .hpalt > summary::before { content: '▸'; margin-right: 6px; } .hpalt[open] > summary::before { content: '▾'; }
 .hpnav { border-top: 1px solid var(--v3-line2); padding-top: 10px; } .hpnav .hpnext { margin-left: auto; }
 /* health fixes as cards, four a page (ui/upgrades.js fxCarousel), and the full-page gallery behind More (openHealthGuide) */
-.hpane .hsw { container-type: inline-size; } .fxhead { margin: 0 0 6px; }
+.fxcar { container-type: inline-size; } .hphave { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--v3-line2); } .fxhead { margin: 0 0 6px; }
 .fxpages { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; } .fxpages::-webkit-scrollbar { display: none; } .fxpages:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
 .fxpage { flex: 0 0 100%; min-width: 0; box-sizing: border-box; scroll-snap-align: start; scroll-snap-stop: always; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 @container (max-width: 500px) { .fxpage { grid-template-columns: repeat(2, minmax(0, 150px)); justify-content: center; } } /* two by two, small enough that a page fits an iPad screen */
