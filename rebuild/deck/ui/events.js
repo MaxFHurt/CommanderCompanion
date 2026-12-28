@@ -2273,7 +2273,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       d.ignoreH = (d.ignoreH || []).filter(x => x !== v).concat(v);
       toast('The ' + v + ' alert is ignored for this deck. You can stop ignoring it on the Health tab.');
       if (!$('#modal').hidden && S.fixKeys) {
-        const ks = S.fixKeys.filter(x => x !== v);
+        const ks = S.fixKeys.filter(x => x !== v && !(v === 'Lands' && x === 'Ramp' && d.format === 'commander')); // one check in Commander
         if (ks.length) openFix(ks);
         else $('#modal').hidden = true;
       }
