@@ -1629,12 +1629,12 @@ const save1 = await page.evaluate(async () => { const out = {}, errs = [], on = 
   await loadEdh(cmd); Object.assign(S.gen, {cmd, partner:''}); openGenerate(); const c = LIB.find(x => x._s2 && x._s2.subs && x._s2.subs.length) || LIB.find(x => { try { s2Read(x); } catch (e) {} return x._s2 && x._s2.subs && x._s2.subs.length; }); out.held = c && c.n;
   const d0 = JSON.stringify(S.profile.decks), rows = LIB.slice(), old = {source:DBINFO.source, when:DBINFO.when, ts:DBINFO.ts, complete:DBINFO.complete};
   // as a real download: fresh rows, read by the open window before the browser's store answers
-  const p = finalize(rows, old.when, Date.now()); rows.forEach(x => { if (c && x.n === c.n) x._s2 = {subs:[{label:'t', fit:() => 1}], add:[]}; }); out.card = await soon(p);
+  const p = finalize(rows, old.when, Date.now()); rows.forEach(x => { if (c && x.n === c.n) x._s2 = {cast:[], enter:[], subs:[{label:'t', fit:() => 1}], add:[]}; }); out.card = await soon(p);
   const v = await idb('readonly', s => s.get('cards')); out.n = v && v.rows.length === LIB.length; out.clean = !!v && !v.rows.some(r => Object.keys(r).some(k => k[0] === '_')); out.decks = JSON.stringify(S.profile.decks) === d0;
   out.throws = await soon(idb('readwrite', s => s.put({f:() => 1}, 'test-bad'))); await new Promise(r => setTimeout(r, 200)); removeEventListener('error', on); out.errs = errs;
   // readings an older version stored are dropped when the cards are loaded again
   await idb('readwrite', s => s.put({rows:v.rows.map((r, i) => i ? r : Object.assign({_fn:'old', _t:'old'}, r)), when:v.when, ts:v.ts}, 'cards')); const u0 = useFull; let got = null; useFull = r => { got = r; }; const au = autoUpdate, cr = checkReleases; autoUpdate = checkReleases = () => {}; try { await loadSavedLibrary(); } finally { useFull = u0; autoUpdate = au; checkReleases = cr; } out.reload = !!got && !got.some(r => '_fn' in r || '_t' in r);
-  await idb('readwrite', s => s.delete('cards')); DBINFO.ts = old.ts; $('#modal').hidden = true; return out; });
+  await idb('readwrite', s => s.delete('cards')); DBINFO.ts = old.ts; LIB.forEach(x => delete x._s2); /* the reading put on the card above is this test's own */ $('#modal').hidden = true; return out; });
 T('UI-SAVE-01', 'A card download that finishes while Generate is open is saved without the engine’s own readings, the update ends, decks are untouched, and a store that refuses a value says so instead of hanging', save1.card === 'done' && save1.n && save1.clean && save1.decks && save1.throws === 'refused' && !save1.errs.length && save1.reload, JSON.stringify(save1));
 } catch (e) { QUIET = false; T('UI-SAVE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B143-02')) { try { if (SHARD) await RESET();
