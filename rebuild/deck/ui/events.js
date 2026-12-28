@@ -2231,6 +2231,9 @@ function handleAct(act, v, n, pArg, cutArg) {
       else $('#modal').hidden = true;
       return;
     }
+    case 'fx-go':
+      fxGo(+v);
+      return;
     case 'h-guide': // every card that fixes one health alert, and other ways around it (owner, 12 Dec)
       openHealthGuide(v);
       return;
@@ -2238,6 +2241,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       if (S.guide) {
         S.guide.cut = n;
         document.querySelectorAll('#modal [data-act="guide-cut"]').forEach(b => b.classList.toggle('gold', b.dataset.n === n));
+        guideGains(d);
       }
       return;
     case 'guide-swap': {
@@ -2283,9 +2287,9 @@ function handleAct(act, v, n, pArg, cutArg) {
       // a fix from the Health tab: the swap, then the tab with the deck as it now stands
       const [k, i] = String(v).split('|'),
         g = POPFIX.G.get(k),
-        p = g && (i === 'now' ? g.now : g.L[+i]);
+        p = g && g.O && g.O[+i];
       if (!d || !p) return;
-      if (fixApply(d, [p])) toast('Swapped ' + p.cut + ' for ' + p.add + ' (' + k + (i === 'now' ? ', for now' : '') + ').');
+      if (fixApply(d, [p])) toast('Swapped ' + p.cut + ' for ' + p.add + ' (' + k + ').');
       touch();
       render();
       return;

@@ -287,7 +287,6 @@ function hpFixHtml(d, A, x, R) {
       : '') +
     '<div class="hsw" data-k="' + esc(fk) + '">' + hswInner(d, fk) + '</div>' +
     '<div class="row hpmore">' +
-    (over ? '' : '<button class="btn sm" data-act="h-guide" data-v="' + esc(fk) + '" title="Every card in your colors that fixes this, cheapest first">See every card</button>') +
     (FIX_OF[x.k] ? '<button class="btn sm" data-act="h-fix" data-v="' + esc(fk) + '" title="More swaps, and several at once">Fix several at once</button>' : '') +
     ((x.k === 'Lands' || x.k === 'Mana') && d.format === 'commander' && find(d.commander) ? '<button class="btn sm" data-act="lands-open">Lands helper</button>' : '') +
     '</div>'
@@ -364,6 +363,7 @@ function healthFill() {
   if (S.view !== 'decks' || !S.open || S.tab !== 'health' || !d || !$('#healthscroll')) return;
   // while the builds the deck is measured against are being made, wait: the page is drawn again when they are here
   if (hpFull(d, analyze(d)) && !evalFor(d, true)) return;
+  fxPlace();
   popFixFill(d);
   const el = $('#healthscroll .hplans'),
     k = el && popSig(d) + el.dataset.k;

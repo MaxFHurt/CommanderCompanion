@@ -3331,7 +3331,7 @@ function popFixFill(d) {
   const draw = k => {
     const el = box().find(x => x.dataset.k === k),
       g = POPFIX.G.get(k);
-    if (el && g) el.innerHTML = popFixRows(d, k, g);
+    if (el && g) (el.innerHTML = popFixRows(d, k, g)), fxPlace();
   };
   const todo = box().map(x => x.dataset.k);
   const step = () => {
@@ -3392,31 +3392,118 @@ function fixOrder(cands, own, d) {
   return out;
 }
 const fixOverTag = x => (x.over ? ' <span class="chip warn">$' + x.over.toFixed(2) + ' over your budget</span>' : '');
-// One section's fixes: the cheapest fix first, then the dearer fixes that do more (upgrades), each with its own Swap button.
-function popFixRows(d, k, g) {
-  const L = g.L.slice(0, 3),
-    own = ownSet();
-  if (!L.length) return '<p class="note" style="margin:0">No swap raises the deck score for this right now.</p>';
-  const one = (p, i, lab, first, x) => {
-    const a = find(p.add);
-    return (
-      '<div class="hopt' + (first ? ' best' : '') + '"><span class="hl">' + lab + '</span>' +
-      '<span class="hsx"><button class="lnk" data-act="card" data-n="' + esc(p.cut) + '">' + esc(p.cut) + '</button> → ' +
-      '<button class="lnk" data-act="card" data-n="' + esc(p.add) + '"><b>' + esc(p.add) + '</b></button>' +
-      ' <em>' + money(a) + '</em>' + (own.has(norm(p.add)) ? ' <span class="chip good">You own this</span>' : '') + fixOverTag(x || {}) +
-      (p.dScore != null ? ' ' + fixChip(p) : '') + '</span>' +
-      '<button class="btn ' + (first ? 'pri ' : '') + 'sm" data-act="pfix-swap" data-v="' + esc(k) + '|' + i + '">Swap</button></div>'
-    );
-  };
-  const O = fixOrder(L.map((p, i) => ({p, i})).concat(g.now ? [{p: g.now, i: 'now'}] : []), own, d);
-  if (!O.length) return '<p class="note" style="margin:0">No swap raises the deck score for this right now.</p>';
+// One check's fixes as cards (owner, 28 Dec: "show the cards themselves in a carousel that works with arrows like upgrades. Offer 7 options
+// on the main page and the 8th slot should be more"; "Each page should contain 4 cards like upgrades"): the cheapest fix first, the
+// others by the power they add, then More, which opens every card that does the job (openHealthGuide).
+const FX_MAX = 7,
+  FX_PAGE = 4;
+// up to seven swaps [{p, i}] for the check: the measured fixes, then more cards that do the job, each for a card the deck can spare
+function fixOptions(d, k, g) {
+  const own = ownSet(),
+    P = g.L.slice(0, 12);
+  if (g.now) P.push(g.now);
+  const kind = fixKindOf(d, k) || 'need';
+  if (P.length < FX_MAX && !['landsUp', 'landsDown', 'mana'].includes(kind) && typeof strengthOn === 'function' && strengthOn(d)) {
+    // land swaps are only offered once practice games have measured them (fixList); the others by their change to deck power
+    try {
+      const cuts = fixCuts(d, kind).slice(0, 3),
+        have = new Set(P.map(p => norm(p.add))),
+        ok = c => !have.has(c._n) && (own.has(c._n) || !d.tier || d.tier === 'apex' || c.p == null || underCap(c.p, d.tier));
+      for (const x of fixPool(d, kind).filter(x => ok(x.c)).slice(0, 30)) {
+        if (P.length >= FX_MAX) break;
+        let best = null;
+        for (const cut of cuts) {
+          const v = keepsPlan(find(cut), x.c, d) ? powGain(d, cut, x.c.n, 1) : null;
+          if (v != null && v >= 0 && (!best || v > best.dScore)) best = {cut, add: x.c.n, q: 1, dScore: v, str: true};
+        }
+        if (best && fixQuiet(d, [best, best]).length) P.push(best);
+      }
+    } catch (err) {}
+  }
+  const O = fixOrder(P.map((p, i) => ({p, i})), own, d); // sets x.over and finds the cheapest
+  if (!O.length) return [];
+  const rest = P.filter(p => p !== O[0].p && (p.dScore == null || p.dScore >= 0)).sort((a, b) => (b.dScore || 0) - (a.dScore || 0));
+  return [O[0].p, ...rest.slice(0, FX_MAX - 1)];
+}
+function fxCard(d, k, p, i, own) {
+  const a = find(p.add),
+    x = fixOrder([{p, i}], own, d)[0] || {};
   return (
-    O.map((x, j) =>
-      one(x.p, x.i, j === 0 ? (x.c === 0 ? 'Recommended · you own it' : 'Recommended · cheapest') : 'Stronger · costs more', j === 0, x)
-    ).join('') +
-    '<small class="why">' +
-    (O.length > 1 ? 'Recommended: the lowest-cost fix' + (O.some(x => x.over) ? ' that fits your budget' : '') + '. Your other options do more for more money; pick any.' : 'The lowest-cost fix found.') +
-    '</small>'
+    '<div class="fxc' + (i ? '' : ' best') + '"><span class="hl">' + (i ? '' : own.has(norm(p.add)) ? 'Recommended · you own it' : 'Recommended · cheapest') + '</span>' +
+    (a ? cardHtml(a, true) : '') +
+    '<small class="fxout">Replaces <button class="lnk" data-act="card" data-n="' + esc(p.cut) + '">' + esc(p.cut) + '</button></small>' +
+    '<span class="fxch">' + (p.mana ? '<span class="chip good" title="Measured with fresh practice games">Better mana</span>' : fxPow(p.dScore)) + (own.has(norm(p.add)) ? '<span class="chip good">You own this</span>' : '') + fixOverTag(x) + '</span>' +
+    '<button class="btn ' + (i ? '' : 'pri ') + 'sm" data-act="pfix-swap" data-v="' + esc(k) + '|' + i + '" aria-label="Swap ' + esc(p.cut) + ' for ' + esc(p.add) + '">Swap</button></div>'
+  );
+}
+const fxPow = v => (v == null ? '' : Math.abs(v) < 0.05 ? '<span class="chip">Same power</span>' : '<span class="chip ' + (v > 0 ? 'good' : 'warn') + '">' + (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1) + ' power</span>');
+// The carousel itself, for any list of swaps: cards = the tiles' html, more = the last tile. Pages of four, arrows and swipe.
+function fxCarousel(k, cards, more) {
+  const T = cards.concat(more ? [more] : []),
+    n = Math.ceil(T.length / FX_PAGE),
+    pages = [];
+  for (let i = 0; i < T.length; i += FX_PAGE) pages.push('<div class="fxpage">' + T.slice(i, i + FX_PAGE).join('') + '</div>');
+  const at = Math.min(fxAt(k), n - 1);
+  return (
+    (n > 1
+      ? '<div class="row sheethead pghead fxhead"><button class="btn shnav" data-act="fx-go" data-v="-1"' + (at ? '' : ' disabled') + ' aria-label="Previous cards">‹ Prev<span class="xs-hide">ious</span></button><span class="lab" id="fx-at" role="status">' + fxTxt(at, n) + '</span>' +
+        '<button class="btn pri shnav" data-act="fx-go" data-v="1"' + (at + 1 < n ? '' : ' disabled') + ' aria-label="Next cards">Next ›</button></div>'
+      : '') +
+    '<div class="fxpages" id="fxpages" data-k="' + esc(k) + '" role="group" aria-label="Cards that fix this, four per page" tabindex="0">' + pages.join('') + '</div>'
+  );
+}
+const FXPG = {k: '', i: 0, until: 0};
+const fxTxt = (i, n) => 'Page ' + (i + 1) + ' of ' + n;
+const fxKey = k => (cur() ? popSig(cur()) : '') + '|' + k; // another check or another card in the deck starts again at the first page
+function fxAt(k) {
+  if (FXPG.k !== fxKey(k)) Object.assign(FXPG, {k: fxKey(k), i: 0, until: 0});
+  return FXPG.i;
+}
+function fxMark(st) {
+  const n = st.children.length,
+    at = $('#fx-at');
+  if (at && at.textContent !== fxTxt(FXPG.i, n)) at.textContent = fxTxt(FXPG.i, n);
+  document.querySelectorAll('[data-act="fx-go"]').forEach(b => (b.disabled = b.dataset.v === '1' ? FXPG.i + 1 >= n : FXPG.i <= 0));
+}
+function fxPlace() {
+  const st = $('#fxpages');
+  if (!st) return;
+  st.scrollLeft = Math.min(fxAt(st.dataset.k), st.children.length - 1) * st.clientWidth;
+  fxMark(st);
+}
+function fxGo(by) {
+  const st = $('#fxpages');
+  if (!st) return;
+  FXPG.i = Math.max(0, Math.min(st.children.length - 1, fxAt(st.dataset.k) + by));
+  FXPG.until = Date.now() + 700; // while it glides there, the pages passed on the way don't count
+  fxMark(st);
+  st.scrollTo({left: FXPG.i * st.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+}
+document.addEventListener(
+  'scroll',
+  ev => {
+    const st = ev.target;
+    if (!st || st.id !== 'fxpages' || !st.clientWidth) return;
+    const i = Math.round(st.scrollLeft / st.clientWidth);
+    if (FXPG.until > Date.now() && i !== FXPG.i) return;
+    FXPG.until = 0;
+    FXPG.i = i;
+    fxMark(st);
+  },
+  {capture: true, passive: true}
+);
+window.addEventListener('resize', () => requestAnimationFrame(fxPlace));
+function popFixRows(d, k, g) {
+  const own = ownSet(),
+    O = g.O || (g.O = fixOptions(d, k, g)),
+    n = g.n != null ? g.n : (g.n = fixPool(d, fixKindOf(d, k) || 'need').length),
+    more = n
+      ? '<button class="fxc fxmore" data-act="h-guide" data-v="' + esc(k) + '"><b>More</b><span>See all ' + n + ' cards that do this job</span></button>'
+      : '';
+  return (
+    (O.length ? '' : '<p class="note" style="margin:0">No swap raises the deck score for this right now.</p>') +
+    (O.length || more ? fxCarousel(k, O.map((p, i) => fxCard(d, k, p, i, own)), more) : '') +
+    (O.length ? '<small class="why">The first card is the lowest-cost fix' + (O.length > 1 ? '. The others add the most power first' : '') + '.</small>' : '')
   );
 }
 // The swaps that fix one alert, best for the deck score first. Worked out when the menu opens.
@@ -3435,12 +3522,12 @@ function fixList(d, key) {
     if (G && GB) {
       const cas = d.tier === 'mid' || d.tier === 'budget';
       try {
-        const L = fixSwaps(d, kind, {n: 6, plan: true, val: c => strValue(c, d, cas), score: (cut, add) => G(cut, add, 1)})
+        const L = fixSwaps(d, kind, {n: 10, plan: true, val: c => strValue(c, d, cas), score: (cut, add) => G(cut, add, 1)})
           .filter(p => !hasCard(d, p.add))
           .map(p => Object.assign(p, {sGain: G0(p.cut, p.add, p.q || 1), dScore: GB(p.cut, p.add, p.q || 1), str: true}))
           .filter(p => p.dScore != null && p.dScore >= (kind === 'plan' ? -2 : SCORE_MIN)); // power doesn't count this check: a small loss is shown, not hidden
         // plan picks lead when they do at least half as much as the best swap (mana.js fixPlanSort)
-        return fixPlanSort(L).slice(0, 5);
+        return fixPlanSort(L).slice(0, 8);
       } catch (err) {
         return [];
       }
@@ -3491,7 +3578,7 @@ function fixListGames(d, key) {
   // adding or cutting lands changes the mana, which only fresh practice games measure; keep the swaps that raise the score
   if (key === 'Lands') {
     try {
-      return fixSwaps(d, kind, {n: 5, plan: true, val: R && R.valOf, score})
+      return fixSwaps(d, kind, {n: 7, plan: true, val: R && R.valOf, score})
         .filter(p => !hasCard(d, p.add))
         .map(p => Object.assign(p, {dScore: landScore(p.cut, p.add)}))
         .filter(p => p.dScore != null && p.dScore >= SCORE_MIN)
@@ -4024,8 +4111,10 @@ function fixPool(d, kind) {
     cols = c => [...landColors(c)].filter(z => ctx.ident.includes(z)).length,
     core = kind === 'plan' ? planJob(d) : null,
     nf = kind === 'need' ? needFix(d) : null, // a commander's unmet needs (ui/health.js)
-    job =
-      kind === 'need'
+    want = fixDown(kind) ? surplusWants(d, analyze(d), kind.slice(0, -4)) : null, // too many: what the spare ones go for
+    job = want
+      ? want.is
+      : kind === 'need'
         ? c => !tags(c).land && !!nf && nf.is(c)
         : kind === 'landsUp'
         ? c => tags(c).land && !isBasic(c.n) && cols(c) >= 1
@@ -4058,11 +4147,13 @@ function fixCuts(d, kind) {
     val = c => (S0 ? strValue(c, d, false) : baseScore(c, d, ctxOf(d)).s),
     nf = kind === 'need' ? needFix(d) : null,
     core = kind === 'plan' ? planJob(d) : null,
-    lands = kind === 'mana';
+    lands = kind === 'mana' || kind === 'landsDown',
+    down = fixDown(kind) && !lands ? kind.slice(0, -4) : ''; // too many of a job: its own spare cards
   const L = d.cards
     .map(e => ({e, c: find(e.n)}))
     .filter(x => x.c && !x.e.l && (lands ? tags(x.c).land && (landSpeed(x.c) === 'tapped' || isBasic(x.c.n)) : !tags(x.c).land))
     .filter(x => lands || ![...tags(x.c).roles].some(r => ['ramp', 'draw', 'removal', 'wipe'].includes(r) && (r === kind || short(r))))
+    .filter(x => !down || (tags(x.c).roles.has(down) && !CORE.has(x.c._n) && !(planGuard(d) && planCard(x.c, d))))
     .filter(x => kind !== 'curve' || x.c.cmc >= 5)
     .filter(x => (!nf || !nf.is(x.c)) && (!core || !core.did(x.c)))
     .map(x => ({n: x.e.n, c: x.c, v: val(x.c) - (lands && landSpeed(x.c) === 'tapped' ? 5 : 0)}))
@@ -4084,6 +4175,10 @@ function fixNeed(d, key, kind) {
     const pc = planJob(d);
     return pc ? {n: Math.max(1, pc.want - pc.have), t: 'You have ' + pc.have + ' ' + (pc.have === 1 ? pc.one : pc.many) + '; this deck wants ' + pc.want + ' or more.'} : {n: 1, t: ''};
   }
+  if (fixDown(kind)) {
+    const m = ['Lands', 'Ramp'].includes(key) && d.format === 'commander' ? manaRead(A) : deckHealth(d, A, null).find(x => x.k === key) || {n: 1, have: 0, want: 0};
+    return {n: Math.max(1, m.n), t: 'You have ' + m.have + ' ' + ('land' in m ? 'lands and ramp cards' : FIX_GOAL[kind.slice(0, -4)] + ' cards') + '; this deck wants about ' + m.want + '.', w: surplusWants(d, A, kind.slice(0, -4)).w};
+  }
   if (kind === 'landsUp') return {n: Math.max(1, T.lands - A.lands), t: 'You have ' + A.lands + ' lands; this deck wants ' + T.lands + '.'};
   if (kind === 'curve') return {n: 2, t: 'The average mana value of your spells is ' + A.avg.toFixed(2) + '; under 3.3 plays smoothly.'};
   const H = (deckHealth(d, A, evalFor(d)) || []).find(x => x.k === key);
@@ -4098,9 +4193,8 @@ const GUIDE_TIERS = [
 function openHealthGuide(key) {
   const d = cur();
   if (!d || (!FIX_OF[key] && key !== 'Commander')) return;
-  let kind = FIX_OF[key] || 'need';
-  if (kind === 'mana' && ctxOf(d).ident.length < 2) kind = 'landsUp';
-  if (fixDown(fixKindOf(d, key))) return openFixSoon([key]); // too many: the Fix menu swaps the spare ones out
+  const kind = fixKindOf(d, key) || 'need',
+    down = fixDown(kind);
   const own = ownSet(),
     P = fixPool(d, kind),
     cuts = fixCuts(d, kind),
@@ -4109,28 +4203,18 @@ function openHealthGuide(key) {
     G = {};
   P.forEach(x => (G[tierOfC(x.c)] = G[tierOfC(x.c)] || []).push(x.c));
   S.guide = {key, cut: cuts[0] || null, cuts};
-  // the first cards of each group show what they do for this deck's power, swapped for the card to take out
-  const gain = (c, i) => {
-    if (i >= 6 || !cuts[0] || typeof powGain !== 'function' || !(typeof strengthOn === 'function' && strengthOn(d))) return '';
-    try {
-      const g = powGain(d, cuts[0], c.n, 1);
-      return g == null ? '' : ' ' + strChip(g);
-    } catch (e) {
-      return '';
-    }
-  };
-  const row = (c, i) =>
-    '<div class="gopt"><button class="lnk" data-act="card" data-n="' + esc(c.n) + '"><b>' + esc(c.n) + '</b>' + gain(c, i) + '</button>' +
-    '<em>' + (own.has(c._n) ? 'owned' : money(c)) + '</em>' +
-    (cuts.length ? '<button class="btn sm" data-act="guide-swap" data-n="' + esc(c.n) + '">Swap in</button>' : '') +
+  // every card with its picture; what each does for this deck's power, swapped for the card to take out, is filled in after (guideGains)
+  const row = c =>
+    '<div class="gopt">' + cardHtml(c, true) + '<span class="fxch">' + (own.has(c._n) ? '<span class="chip good">You own this</span>' : '') + '<span class="gpow" data-n="' + esc(c.n) + '"></span></span>' +
+    (cuts.length ? '<button class="btn sm" data-act="guide-swap" data-n="' + esc(c.n) + '" aria-label="Swap in ' + esc(c.n) + '">Swap in</button>' : '') +
     '</div>';
   const group = t => {
     const L = G[t.k] || [];
     if (!L.length) return '';
     return (
       '<div class="grp gtier"><span class="lab">' + t.lab + ' · ' + L.length + '</span><small class="note">' + t.note + '</small>' +
-      L.slice(0, 6).map(row).join('') +
-      (L.length > 6 ? '<details><summary>Show ' + (Math.min(L.length, 60) - 6) + ' more</summary>' + L.slice(6, 60).map((c, i) => row(c, i + 6)).join('') + '</details>' : '') +
+      '<div class="ggrid">' + L.slice(0, 60).map(row).join('') + '</div>' +
+      (L.length > 60 ? '<small class="note">The strongest 60 of ' + L.length + ' are shown.</small>' : '') +
       '</div>'
     );
   };
@@ -4140,28 +4224,50 @@ function openHealthGuide(key) {
       '<br>Swap in replaces the highlighted card; tap another to choose it.</p>'
     : '<p class="note" style="margin:4px 0 0">Every card in the deck already does a job it is short of, so add these in place of a card you like least.</p>';
   setModal(
-    '<div class="panel deckpop guide" role="dialog" aria-label="Fix ' + esc(key) + '"><div class="ph"><h2>Fix: ' + esc(key) + '</h2>' +
+    '<div class="panel full guide" role="dialog" aria-label="Fix ' + esc(key) + '"><div class="ph"><h2>Fix: ' + esc(key) + '</h2>' +
     '<button class="ico" data-act="close" aria-label="Close">×</button></div><div class="scroll">' +
     '<div class="tip warn" style="display:block"><b>' + esc(need.t) + '</b>' +
-    '<p class="note" style="margin:4px 0 0">The fix: add ' + need.n + ' ' + (FIX_GOAL[kind] || 'card') + (need.n === 1 ? ' card' : ' cards') + ', each in place of a card the deck can spare. ' + (FIX_WHY[kind] || '') + '</p>' +
+    '<p class="note" style="margin:4px 0 0">' +
+    (down
+      ? 'The fix: trade ' + need.n + ' of them for ' + esc(need.w) + '.'
+      : 'The fix: add ' + need.n + ' ' + (FIX_GOAL[kind] || 'card') + (need.n === 1 ? ' card' : ' cards') + ', each in place of a card the deck can spare. ' + (FIX_WHY[kind] || '')) +
+    '</p>' +
     cutTxt + '</div>' +
     (P.length
       ? '<p class="note">' + P.length + ' card' + (P.length === 1 ? '' : 's') + ' in your colors do this job. Any of them works; the strongest for this deck come first in each group.</p>' +
         GUIDE_TIERS.map(group).join('')
       : '<p class="note">No card in your colors does this job.</p>') +
-    '<div class="grp"><span class="lab">Other ways around it</span><ul class="galt">' +
-    (FIX_ALT[kind] || []).map(t => '<li>' + esc(t) + '</li>').join('') +
-    '</ul></div>' +
+    (FIX_ALT[kind] ? '<div class="grp"><span class="lab">Other ways around it</span><ul class="galt">' + FIX_ALT[kind].map(t => '<li>' + esc(t) + '</li>').join('') + '</ul></div>' : '') +
     '<div class="row"><button class="btn" data-act="guide-back">Back to Health</button></div>' +
     '</div></div>');
   $('#modal').hidden = false;
+  guideGains(d);
+}
+// the power change of every card in the gallery for the card picked to go, a few at a time so the page stays quick
+function guideGains(d) {
+  const g = S.guide,
+    tok = (guideGains.t = (guideGains.t || 0) + 1);
+  if (!g || !g.cut || !(typeof strengthOn === 'function' && strengthOn(d)) || tags(find(g.cut)).land) return;
+  const L = [...document.querySelectorAll('#modal .gpow')],
+    cut = g.cut;
+  const step = () => {
+    if (tok !== guideGains.t || $('#modal').hidden || S.guide !== g || cur() !== d) return;
+    for (const t0 = performance.now(); L.length && performance.now() - t0 < 12; ) {
+      const el = L.shift();
+      try {
+        el.innerHTML = fxPow(powGain(d, cut, el.dataset.n, 1));
+      } catch (e) {}
+    }
+    if (L.length) setTimeout(step, 0);
+  };
+  step();
 }
 // short panels, the deeper explanation one tap away (owner, 12 Dec: "each function having deeper explanation in a pop up")
 const EXPLAIN = {
   power: ['Power', 'Power compares your deck with other versions of the same deck, made for your commander and plan. The weakest version sits near the bottom (5%) and the strongest, the Apex build, is 100%. The strongest version ignores price, so 100% always means the best this deck can be, but it keeps to your colors, sets, bracket and left-out cards. The number moves when your cards change. The Budget and Mid marks show the best builds at those prices.'],
   upset: ['Upgrade settings', 'These sliders only change which upgrades are suggested, never the deck itself or how it is scored. Stay on theme sits in the Build panel on the left because it also steers the deck when you generate or regenerate it. How much you want to spend: the upgrades that buy the most power for that amount are listed first, with one button to make them all. Most a new card may cost: no suggestion costs more (cards you own always count as free). Stay on theme: from “strongest cards” (left) to “only cards that fit the deck’s plan” (right). Change a slider and the list updates; nothing in your deck changes until you press Swap or Apply.'],
   spend: ['Spend plan', 'Every suggested upgrade is ranked by how much power it adds for each dollar it costs (a card you own costs nothing). The plan takes them in that order while they fit your amount, so it is the most power your money buys. “Apply these upgrades” makes exactly those swaps; you can also make them one at a time from the list.'],
-  health: ['Health', 'Health checks the jobs every Commander deck needs: enough lands, ramp, card draw, removal and board wipes, a playable curve, mana that makes your colors on time, and ways to win. Each count is read against its target both ways: too many is off target too. Lands and ramp count together, as your mana. Extra cards that serve your plan are never counted as too many. Great is on target. Good is a little off it and fine as it is. Okay is far enough off to notice when you play. Bad means the deck doesn’t work yet. Your deck is as healthy as its weakest check. Fixing problems raises power too. “See every card” lists all the cards in your colors that solve it, the ones you own first and then the cheapest, plus other ways around the problem.']
+  health: ['Health', 'Health checks the jobs every Commander deck needs: enough lands, ramp, card draw, removal and board wipes, a playable curve, mana that makes your colors on time, and ways to win. Each count is read against its target both ways: too many is off target too. Lands and ramp count together, as your mana. Extra cards that serve your plan are never counted as too many. Great is on target. Good is a little off it and fine as it is. Okay is far enough off to notice when you play. Bad means the deck doesn’t work yet. Your deck is as healthy as its weakest check. Fixing problems raises power too. “More” shows all the cards in your colors that solve it, the ones you own first and then the cheapest, plus other ways around the problem.']
 };
 function explainBtn(k) {
   return '<button class="ico explain" data-act="explain" data-v="' + k + '" aria-label="What is ' + esc(EXPLAIN[k][0]) + '?" title="What is this?">?</button>';
