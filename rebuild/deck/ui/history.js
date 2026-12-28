@@ -62,7 +62,9 @@ function historyPanel(d, isDraft) {
   return (
     '<div class="inpane vh"><ol class="vh-list"><li class="vh-row now"><div class="vh-head"><span><b>This deck now</b> <small>' +
     size +
-    ' cards</small></span></div></li>' +
+    ' cards</small></span></div>' +
+    deckCodeHtml(d) +
+    '</li>' +
     V.map(row).reverse().join('') +
     '</ol>' +
     (V.length ? '' : '<p class="note">' + 'No earlier versions yet. Each card change adds one here.' + '</p>') +

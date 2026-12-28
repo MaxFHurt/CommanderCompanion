@@ -141,22 +141,32 @@ async function takeSynced(state) {
   const rec = await profDb('readonly', st => st.get('profile')).catch(() => null);
   if (rec && rec.profile && Array.isArray(rec.profile.decks) && (rec.rev || 0) > ((p && p.saveRev) || 0)) p = Object.assign(rec.profile, {saveRev: rec.rev}); // no room in local storage
   if (!p || !Array.isArray(p.decks) || (p.saveRev || 0) <= PROF.rev) return; // an edit made meanwhile is saved already, with the synced decks under it
+  const kept = () => undoSnap().replace(/"saveRev":\d+/, ''),
+    was = kept(); // prices are left out (undoSnap): a price from the other device is no news
   if (PROF.dirty) {
     // edits made while the sync ran: keep them on top of the synced decks, and save them with the next sync
     mergeProfile(p);
     persist();
     render();
   } else adoptProfile(p);
-  toast('Updated from your other device.');
+  if (kept() !== was) toast('Updated from your other device.');
 }
 function pushDeckEdits() {
-  if (!linkedOnline()) return;
+  if (!linkedOnline()) return pricesFree();
   persist()
     .then(() => import(new URL('../src/app/online-profile.js', location.href).href))
     .then(m => m.pushProfileNow())
     .then(takeSynced)
-    .catch(() => {}); // offline: it saves next time
+    .catch(() => {}) // offline: it saves next time
+    .then(pricesFree);
 }
+// This device's prices join the save once the other devices' have come in (storage.js priceShare).
+function pricesFree() {
+  if (!SHARE.hold) return;
+  SHARE.hold = false;
+  priceSoon();
+}
+setTimeout(pricesFree, 20000);
 let syncAwayAt = 0;
 // opening the Deck Builder, or coming back to it after half a minute away: pull, then save
 function syncDeckPage() {

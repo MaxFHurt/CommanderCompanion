@@ -138,7 +138,7 @@ function deckMoreHtml(id) {
     '</b><small>' +
     note +
     '</small></button>';
-  const top = '<div class="panel" role="dialog" aria-label="Deck actions" id="deck-more"><div class="ph"><h2>Deck actions</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><div class="morelist">',
+  const top = '<div class="panel" role="dialog" aria-label="Deck actions" id="deck-more"><div class="ph"><h2>Deck actions</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' + deckCodeHtml((S.profile.decks || []).concat(S.draft || []).find(x => x.id === id)) + '<div class="morelist">',
     exp = row('export-open', 'Export list', 'Copy or download the decklist as text, for other sites and apps');
   // an unsaved deck can be exported too (owner, 28 Dec: "i cant export until i save")
   if (S.draft && S.draft.id === id) return top + row('deck-rename', 'Rename', 'Change this deck’s name') + exp + row('draft-discard', 'Discard', 'Asks you first', 'danger') + '</div></div>';
