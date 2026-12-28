@@ -2252,6 +2252,7 @@ const UP = {
   ledWant: 1, // ON (owner approved idea ledgerwant 6 Dec): returning the cards you discarded (Shadow of the Grave) is a discard payoff (plans.js planFacts); 0 = as before
   karoo: 1, // ON (owner 6 Dec 23:58, idea ledgerwant): practice games play bounce lands (two mana, return a land; practice.js simCard); 0 = as before
   planRead: 1, // ON (owner approved idea planread 6 Dec): drawback text stops counting as plan cards (plans.js planReadFix, PR_X); 0 = as before
+  hOver: 1, // too many counts too (owner, 28 Dec): a build ends with lands and ramp within MANA_ROOM.ok of their total target and no job past its room (engine/healthfill.js healthGap); 0 = only shortfalls count
   hFill: 1, // healthy by construction (owner, 28 Dec: "Don't just patch this and limp along. Fix it"): every step of a build keeps the health checks passing and jobsFill fills what is short (engine/healthfill.js); 0 = as in 1.0.27
   hFin: 1, // health finish (owner, 7 Dec: "we should never generate any deck with a health problem"): a built deck is repaired until its health checks pass (mana.js healthFinish); 0 = as before
   strat2: 1, // ON (owner 7 Dec 05:59 UTC: "Switch it on for 1.0") // idea strategy2 (owner approved 6 Dec): without play data, a closer reading of the commander's own text (engine/strat2.js): options and themes its trigger does not set up stop leading, and the class of card it names fits the deck; 0 = as before
@@ -3344,6 +3345,10 @@ const FIX_KINDS = {
   wipe: 'Board wipes',
   landsUp: 'More lands',
   landsDown: 'Fewer lands',
+  rampDown: 'Less ramp',
+  drawDown: 'Less card draw',
+  removalDown: 'Less removal',
+  wipeDown: 'Fewer board wipes',
   curve: 'Lower curve',
   wins: 'A way to win',
   mana: 'Better mana'

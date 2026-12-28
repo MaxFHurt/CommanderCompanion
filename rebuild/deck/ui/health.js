@@ -29,6 +29,7 @@ const HP_LV = {great: 'Great', good: 'Good', okay: 'Okay', bad: 'Bad'};
 const HP_SAY = {great: 'Every check is on target.', good: 'It plays well. Upgrades can still make it better.', okay: 'It plays, with weak spots worth fixing.', bad: 'Fix this first, so the deck works.'};
 const hpProb = x => !x.off && (x.lv === 'okay' || x.lv === 'bad');
 function hpLevel(x, d, A, e) {
+  if (x.lv && !x.off) return x.lv; // deckHealth says it itself: lands and ramp, and a job with too many
   if (x.s === 'good') return 'great';
   if (x.s !== 'warn') return x.s === 'bad' ? 'bad' : null; // still being checked, or for reading only
   const T = A.T,
