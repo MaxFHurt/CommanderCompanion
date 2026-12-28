@@ -216,7 +216,7 @@ function hpFixHtml(d, A, x, R) {
   if (x.k === 'Slots')
     return (
       (d.format === 'commander' ? openSlotsHtml(d, A) : '<div class="row"><button class="btn pri sm" data-act="tab" data-v="find">Find cards</button></div>') +
-      (R.open > 1 && isAimed(d) ? '<div class="row"><button class="btn sm" data-act="fill" title="Plan every open slot from the deck’s build settings, to review on the Upgrades tab">Plan all ' + R.open + ' slots from my build</button></div>' : '')
+      (R.open > 1 && isAimed(d) ? '<div class="row"><button class="btn sm" data-act="fill" title="Add a card to every open slot, chosen from the deck’s build settings">Fill all ' + R.open + ' from my build</button></div>' : '')
     );
   if (x.k === 'Plan') return planShiftHtml(d);
   if (!FIX_OF[x.k] && x.k !== 'Commander') return '';

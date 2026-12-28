@@ -381,7 +381,7 @@ async def main():
         browser = await engine.launch()
         print('engine:', 'webkit' if os.environ.get('DEVICES_WEBKIT') else 'chromium (profile viewport/UA/touch/scale; WebKit not installed)', '| deck data:', PROTO)
         for dev in DEVICES:
-            await game_app(browser, p, dev)
+            if not os.environ.get('DEVICES_DECK_ONLY'): await game_app(browser, p, dev)   # DEVICES_DECK_ONLY=1: Deck Builder only
             if not os.environ.get('DEVICES_GAME_ONLY'): await deck_builder(browser, p, dev)   # DEVICES_GAME_ONLY=1: game app only
         await browser.close()
     # summary per check name
