@@ -125,10 +125,14 @@ function fixPlanSort(list) {
 // What a surplus is traded for: the job furthest under its target, else a card that serves the deck's plan and adds to no job that is
 // full. {is(card), w: in words}
 function surplusWants(d, A, from) {
+  const pc = planJob(d); // the main plan's own cards first (strats.js)
+  // never more of the same, nor more ramp for a deck with enough mana
+  const again = c => tags(c).roles.has(from) || (tags(c).roles.has('ramp') && manaCount(A).off >= 0);
+  if (pc && pc.have < pc.want) return {is: c => !tags(c).land && !again(c) && pc.did(c), w: pc.one};
   const T = A.T,
     gap = r => (T[r] ? (T[r] - (A.roles[r] || 0)) / T[r] : 0),
     r = ['draw', 'removal', 'wipe', 'ramp'].filter(x => x !== from && (x !== 'ramp' || manaCount(A).off < 0)).sort((a, b) => gap(b) - gap(a))[0];
-  if (gap(r) > 0) return {is: c => !tags(c).land && tags(c).roles.has(r), w: FIX_KINDS[r].toLowerCase()};
+  if (gap(r) > 0) return {is: c => !tags(c).land && !again(c) && tags(c).roles.has(r), w: FIX_KINDS[r].toLowerCase()};
   const full = c => ['ramp', 'draw', 'removal', 'wipe'].some(x => tags(c).roles.has(x) && (x === from || x === 'ramp' || (A.roles[x] || 0) >= (T[x] || 0) + jobRoom(T[x] || 0).ok)),
     plan = planGuard(d);
   return {is: c => !tags(c).land && !full(c) && (!plan || planCard(c, d)), w: plan ? 'a card of your plan' : 'a stronger card'};

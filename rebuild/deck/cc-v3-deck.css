@@ -407,6 +407,8 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
 .hpane .hsw > .why { margin-top: 6px; }
 .hpalt > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; color: var(--glow); } .hpalt > summary::before { content: '▸'; margin-right: 6px; } .hpalt[open] > summary::before { content: '▾'; }
 .hpnav { border-top: 1px solid var(--v3-line2); padding-top: 10px; } .hpnav .hpnext { margin-left: auto; }
+.hpga { position: relative; display: flex; justify-content: space-between; gap: 8px; padding-top: 18px; color: var(--mute); font-size: 12px; } .hpga > i { position: absolute; top: 6px; left: 0; right: 0; height: 6px; border-radius: 3px; background: linear-gradient(90deg, rgba(255, 255, 255, 0.12) 42%, var(--good) 47%, var(--good) 57%, rgba(255, 255, 255, 0.12) 64%); }
+.hpga > b { position: absolute; top: 2px; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 2px var(--deck-recess); }
 .hpdone { padding: 8px 10px; border: 1px solid var(--good); border-radius: 2px; background: rgba(40, 140, 90, 0.18); }
 .hplist { display: flex; flex-direction: column; gap: 4px; min-width: 0; } .hplist > .lab { margin: 0 0 2px; } .hplist > .note { margin-top: 4px; }
 .hpck { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 40px; padding: 4px 10px; border: 1px solid var(--v3-line2); border-radius: 2px; background: var(--deck-recess); color: var(--ink); font: 14px var(--body, inherit); text-align: left; cursor: pointer; }

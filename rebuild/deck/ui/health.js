@@ -5,7 +5,8 @@
 // Health pop-up and the Upgrades tab showed (ui/upgrades.js popFixRows, fixPlansBlock, openHealthGuide; ui/deck.js openSlotsHtml,
 // planShiftHtml). S.hs = {id, k: the check on screen, i: its place among the problems, done: the check just fixed (by the deck doneAt)}.
 const HP_NAME = {Rules: 'Deck rules', Slots: 'Open slots', Draw: 'Card draw', Wipes: 'Board wipes', Mana: 'Colors', Curve: 'Mana curve', 'Win routes': 'Ways to win', 'Main plan': 'Main plan cards', Commander: 'Commander’s needs', Plan: 'Game plan'};
-const hpName = k => HP_NAME[k] || k;
+const hpEdh = () => (cur() || {}).format === 'commander',
+  hpName = k => (k === 'Lands' && hpEdh() ? 'Lands and ramp' : HP_NAME[k] || k); // one check: the deck's mana (engine/mana.js manaRead)
 const HP_WHY = {
   Rules: 'Other players can refuse a deck that breaks the rules.',
   Slots: 'A Commander deck is exactly 100 cards, and a short deck reads as short on everything else too.',
@@ -24,7 +25,7 @@ const HP_WHY = {
 };
 // Four levels (owner, 28 Dec: "Not everything below perfect should be poor health. There should be different health statuses like
 // bad, okay, good, great"): great = at its target; good = a little under it, fine as it is; okay = short enough to notice in play;
-// bad = the deck doesn't work until it is fixed. The deck is as healthy as its weakest check. Only okay and bad are problems, with a
+// bad = the deck doesn't work until it is fixed. Too many counts as off target as well (28 Dec: "not be a one way judge"), read by deckHealth. The deck is as healthy as its weakest check. Only okay and bad are problems, with a
 // step in the guide ("Upgrades are to make it better from where it is even when in good health"). Power already counts all of these.
 const HP_LV = {great: 'Great', good: 'Good', okay: 'Okay', bad: 'Bad'};
 const HP_SAY = {great: 'Every check is on target.', good: 'It plays well. Upgrades can still make it better.', okay: 'It plays, with weak spots worth fixing.', bad: 'Fix this first, so the deck works.'};
@@ -100,7 +101,7 @@ function healthTabLabel(d, A) {
 function goHealth(k) {
   const d = cur();
   if (!d) return;
-  S.hs = {id: d.id, k: k || null, i: 0};
+  S.hs = {id: d.id, k: (k === 'Ramp' && d.format === 'commander' ? 'Lands' : k) || null, i: 0};
   S.tab = healthOn(d) ? 'health' : 'list';
   S.deckPop = S.fixKeys = null;
   $('#modal').hidden = true;
@@ -133,10 +134,11 @@ function healthAt(d, R) {
 const hpNum = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 function hpTitle(d, A, x, R) {
   const T = A.T,
-    j = {Ramp: ['ramp', 'ramp card', 'ramp cards'], Draw: ['draw', 'card that draws', 'cards that draw'], Removal: ['removal', 'removal card', 'removal cards'], Wipes: ['wipe', 'board wipe', 'board wipes']}[x.k];
+    j = {Ramp: ['ramp', 'ramp card', 'ramp cards', 'spare ramp cards'], Draw: ['draw', 'card that draws', 'cards that draw', 'spare cards that draw'], Removal: ['removal', 'removal card', 'removal cards', 'spare removal cards'], Wipes: ['wipe', 'board wipe', 'board wipes', 'spare board wipes']}[x.k];
   if (x.k !== 'Plan' && !hpProb(x)) return hpName(x.k);
+  if (x.side === 'over') return x.k === 'Lands' ? 'Swap out ' + hpNum(x.n, x.fix === 'Ramp' ? 'ramp card' : 'extra land', x.fix === 'Ramp' ? 'ramp cards' : 'extra lands') : 'Trade ' + hpNum(x.n, 'spare ' + j[1], j[3]);
   if (j) return 'Add ' + hpNum(Math.max(1, T[j[0]] - (A.roles[j[0]] || 0)), j[1], j[2]);
-  if (x.k === 'Lands') return A.lands > T.lands ? 'Swap out extra lands' : 'Add ' + hpNum(T.lands - A.lands, 'land', 'lands');
+  if (x.k === 'Lands') return 'Add ' + (x.fix === 'Ramp' ? hpNum(x.n, 'ramp card', 'ramp cards') : hpNum(x.n || Math.max(1, T.lands - A.lands), 'land', 'lands'));
   return {
     Rules: 'Make the deck legal',
     Slots: 'Fill ' + hpNum(R.open, 'open slot', 'open slots'),
@@ -148,14 +150,32 @@ function hpTitle(d, A, x, R) {
     Plan: R.P && R.P.em ? 'Pick your game plan' : 'Keep your game plan'
   }[x.k];
 }
+// how far from the target, in words
+const hpOff = (have, want) => (have === want ? ', so it is on target' : ', so it is ' + Math.abs(have - want) + (have > want ? ' over' : ' short'));
+// The same as a picture: the target in the middle of the line, the deck's own count left of it (short) or right of it (over)
+function hpGauge(x) {
+  if (x.have == null || !x.want || x.off) return '';
+  const p = Math.max(0, Math.min(1, x.have / (2 * x.want)));
+  return '<div class="hpga" role="img" aria-label="' + x.have + ', target about ' + x.want + '"><i></i><b style="left:' + (p * 100).toFixed(1) + '%"></b><span>too few</span><span>target ' + x.want + '</span><span>too many</span></div>';
+}
 function hpWhat(d, A, x, R) {
   const T = A.T,
     j = {Ramp: ['ramp', 'ramp cards'], Draw: ['draw', 'cards that draw'], Removal: ['removal', 'removal cards'], Wipes: ['wipe', 'board wipes']}[x.k];
   if (x.s === 'wait') return 'Playing practice games to check this…';
-  if (j) return 'You have ' + (A.roles[j[0]] || 0) + ' ' + j[1] + '. Decks like this run ' + T[j[0]] + ' or more.';
+  if (j) {
+    const have = A.roles[j[0]] || 0,
+      want = T[j[0]],
+      onPlan = have - want - (x.n || 0);
+    return (
+      'You have ' + have + ' ' + j[1] + '. This deck wants about ' + want + hpOff(have, want) + '.' +
+      (have > want && x.side !== 'over' ? ' That is close enough, or the extras serve your plan.' : x.side === 'over' && onPlan > 0 ? ' ' + onPlan + ' of the extras also serve' + (onPlan === 1 ? 's' : '') + ' your plan, so ' + x.n + ' can go.' : '')
+    );
+  }
   if (x.k === 'Lands')
     return (
-      'You have ' + A.lands + ' lands. This deck wants ' + T.lands + '.' +
+      (x.want != null && d.format === 'commander'
+        ? 'You have ' + A.lands + ' lands and ' + (A.roles.ramp || 0) + ' ramp cards, ' + x.have + ' mana cards together. This deck wants about ' + x.want + ' (' + T.lands + ' lands, ' + T.ramp + ' ramp)' + hpOff(x.have, x.want) + '.'
+        : 'You have ' + A.lands + ' lands. This deck wants ' + T.lands + hpOff(A.lands, T.lands) + '.') +
       // the practice games' own count, so it never reads as a second opinion on the target (Build stats shows it too)
       (x.s === 'good' && R.e && R.e.sim && R.e.sim.screwT5 >= 0.08 ? ' It still draws too few by turn 5 in ' + Math.round(R.e.sim.screwT5 * 100) + '% of practice games. That is the luck of the draw.' : '')
     );
@@ -255,7 +275,8 @@ function hpFixHtml(d, A, x, R) {
     );
   if (x.k === 'Plan') return planShiftHtml(d);
   if (!FIX_OF[x.k] && x.k !== 'Commander') return '';
-  const over = x.k === 'Lands' && A.lands > A.T.lands,
+  const over = x.side === 'over',
+    fk = x.fix || x.k, // lands and ramp are one check; its fix is whichever of the two is further off
     mp = x.k === 'Mana' ? manaPlan(d) : null;
   return (
     (R.open
@@ -264,10 +285,10 @@ function hpFixHtml(d, A, x, R) {
     (mp && mp.changes.length
       ? '<div class="hopt best"><span class="hl">Free</span><span class="hsx">Rebalance your basic lands: ' + esc(planText(mp)) + '</span><button class="btn pri sm" data-act="mana-apply">Do it</button></div>'
       : '') +
-    '<div class="hsw" data-k="' + esc(x.k) + '">' + hswInner(d, x.k) + '</div>' +
+    '<div class="hsw" data-k="' + esc(fk) + '">' + hswInner(d, fk) + '</div>' +
     '<div class="row hpmore">' +
-    (over ? '' : '<button class="btn sm" data-act="h-guide" data-v="' + esc(x.k) + '" title="Every card in your colors that fixes this, cheapest first">See every card</button>') +
-    (FIX_OF[x.k] ? '<button class="btn sm" data-act="h-fix" data-v="' + esc(x.k) + '" title="More swaps, and several at once">Fix several at once</button>' : '') +
+    (over ? '' : '<button class="btn sm" data-act="h-guide" data-v="' + esc(fk) + '" title="Every card in your colors that fixes this, cheapest first">See every card</button>') +
+    (FIX_OF[x.k] ? '<button class="btn sm" data-act="h-fix" data-v="' + esc(fk) + '" title="More swaps, and several at once">Fix several at once</button>' : '') +
     ((x.k === 'Lands' || x.k === 'Mana') && d.format === 'commander' && find(d.commander) ? '<button class="btn sm" data-act="lands-open">Lands helper</button>' : '') +
     '</div>'
   );
@@ -294,7 +315,7 @@ function healthPanel(d, A) {
     R.I.map(
       o =>
         '<button class="hpck ' + cls(o) + (x && o.k === x.k ? ' on' : '') + '" data-act="health-go" data-v="' + esc(o.k) + '"' + (x && o.k === x.k ? ' aria-current="step"' : '') + '><i aria-hidden="true">' + (o.off ? '–' : MARK[cls(o)]) + '</i><b>' +
-        esc(hpName(o.k)) + '</b><span>' + esc(o.off ? 'ignored' : o.k === 'Mana' && o.s !== 'wait' ? (o.s === 'good' ? 'smooth' : 'rough') : o.k === 'Commander' ? (o.s === 'good' ? 'met' : 'short') : o.k === 'Win routes' ? o.t.split(' · ')[0] : o.k === 'Lands' ? o.t.split(' · ')[0] : o.t) + (!o.off && o.lv ? ' <em>' + HP_LV[o.lv] + '</em>' : '') + '</span></button>'
+        esc(hpName(o.k)) + '</b><span>' + esc(o.off ? 'ignored' : o.k === 'Mana' && o.s !== 'wait' ? (o.s === 'good' ? 'smooth' : 'rough') : o.k === 'Commander' ? (o.s === 'good' ? 'met' : 'short') : o.k === 'Win routes' ? o.t.split(' · ')[0] : o.t) + (!o.off && o.side === 'over' ? ' · ' + o.n + ' over' : '') + (!o.off && o.lv ? ' <em>' + HP_LV[o.lv] + '</em>' : '') + '</span></button>'
     ).join('') +
     (d.format === 'commander' && A.size < 90 ? '<p class="note">Colors and ways to win are checked from 90 cards on.</p>' : '') +
     '</nav>';
@@ -312,15 +333,16 @@ function healthPanel(d, A) {
   else {
     const prob = i >= 0 && x.k !== 'Plan',
       part = (l, t) => (t ? '<div class="hppart"><span class="lab">' + l + '</span>' + t + '</div>' : ''),
-      kind = x.k === 'Commander' ? 'need' : x.k === 'Lands' && A.lands > A.T.lands ? '' : FIX_OF[x.k],
-      plans = !x.off && i >= 0 && ((x.k === 'Lands' && A.T.lands - A.lands >= 2) || (x.k === 'Ramp' && A.T.ramp - (A.roles.ramp || 0) >= 2)) && !R.open ? '<div class="hplans" data-k="' + x.k + '">' + (HPLANS.k === popSig(d) + x.k ? HPLANS.h : '') + '</div>' : '';
+      kind = x.k === 'Commander' ? 'need' : x.side === 'over' ? '' : FIX_OF[x.fix || x.k],
+      fk = x.fix || x.k,
+      plans = !x.off && i >= 0 && x.side !== 'over' && ((fk === 'Lands' && A.T.lands - A.lands >= 2) || (fk === 'Ramp' && A.T.ramp - (A.roles.ramp || 0) >= 2)) && !R.open ? '<div class="hplans" data-k="' + fk + '">' + (HPLANS.k === popSig(d) + fk ? HPLANS.h : '') + '</div>' : '';
     step =
       '<section class="hpstep ' + cls(x) + '">' + banner +
       '<div class="hphead"><small>' + (i >= 0 ? 'Step ' + (i + 1) + ' of ' + R.steps.length : x.off ? 'Ignored' : x.s === 'wait' ? 'Checking' : HP_LV[x.lv] || 'For reading') + '</small><h3>' + esc(hpTitle(d, A, x, R)) + '</h3></div>' +
-      part(i >= 0 ? 'What’s wrong' : 'Now', hpWhat(d, A, x, R) ? '<p>' + esc(hpWhat(d, A, x, R)) + '</p>' : '') +
-      part('Why it matters', '<p>' + esc(x.k === 'Slots' && d.format !== 'commander' ? 'A deck under ' + A.T.size + ' cards can’t be played.' : x.k === 'Lands' && A.lands > A.T.lands + 2 ? 'Too many lands means drawing a land when you need a spell.' : HP_WHY[x.k] || '') + '</p>') +
+      part(i >= 0 ? 'What’s wrong' : 'Now', hpWhat(d, A, x, R) ? '<p>' + esc(hpWhat(d, A, x, R)) + '</p>' + hpGauge(x) : '') +
+      part('Why it matters', '<p>' + esc(x.k === 'Slots' && d.format !== 'commander' ? 'A deck under ' + A.T.size + ' cards can’t be played.' : x.side === 'over' ? (x.k === 'Lands' ? 'Too much mana means drawing a land or a rock when you need a spell.' : 'Every spare card for one job takes a slot from your plan.') : HP_WHY[x.fix || x.k] || '') + '</p>') +
       (i >= 0 ? part('Fix it', hpFixHtml(d, A, x, R) + plans) : '') +
-      (!x.off && x.lv === 'good' ? '<p class="note" style="margin:0">A little under is fine. Upgrades can close the gap.</p><div class="row"><button class="btn sm" data-act="tab" data-v="up">Go to Upgrades</button></div>' : '') +
+      (!x.off && x.lv === 'good' ? '<p class="note" style="margin:0">' + (x.side === 'over' ? 'A little over is fine.' : 'A little under is fine.') + ' Upgrades can close the gap.</p><div class="row"><button class="btn sm" data-act="tab" data-v="up">Go to Upgrades</button></div>' : '') +
       (prob && FIX_ALT[kind] ? '<details class="hppart hpalt"><summary>Other ways around it</summary><ul class="galt">' + FIX_ALT[kind].map(t => '<li>' + esc(t) + '</li>').join('') + '</ul></details>' : '') +
       '<div class="row hpnav">' +
       (x.off ? '<button class="btn sm" data-act="h-unignore" data-v="' + (['Rules', 'Slots'].includes(x.k) ? 'Legal' : esc(x.k)) + '">Stop ignoring</button>' : '') +

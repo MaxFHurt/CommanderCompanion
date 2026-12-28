@@ -2361,7 +2361,7 @@ function fixesMore(d, k, c, t) {
     n = [...landColors(c)].filter(z => id.includes(z)).length;
   if (k === 'Lands') {
     const A = analyze(d);
-    return A.lands < A.T.lands && (n >= 1 || !id.length);
+    return manaStarved(d) && (n >= 1 || !id.length);
   }
   if (isBasic(c.n) || monoJunkLand(c, id)) return false;
   if (n >= Math.min(2, id.length)) return true;
@@ -2875,7 +2875,7 @@ function statsHtml(d, A, R, mode) {
   // the health alerts (shown on the Health tab, ui/health.js): the Path to Apex tips and the + on upgrades that help one
   const ign = new Set(d.ignoreH || []),
     HA = deckHealth(d, A, e).filter(x => !ign.has(x.k));
-  HFIX.set(d.id, new Set(HA.filter(x => x.s === 'bad' || x.s === 'warn').map(x => x.k)));
+  HFIX.set(d.id, new Set(HA.filter(x => (x.s === 'bad' || x.s === 'warn') && x.side !== 'over').map(x => x.fix || x.k)));
   // upgrade totals
   const sw = d.cards.filter(x => x.hist && x.hist.length),
     nSw = sw.reduce((a, x) => a + x.hist.length, 0),
@@ -3096,6 +3096,21 @@ const FIX_OF = {
   'Main plan': 'plan',
   Mana: 'mana'
 };
+// The kind of swap a check needs as the deck stands: more of it, or fewer (deckHealth reads both ways). Lands and ramp are one check, and
+// each of the two has its own swaps.
+function fixKindOf(d, key) {
+  const kind = FIX_OF[key];
+  if (!kind || ['curve', 'wins', 'plan'].includes(kind)) return kind;
+  if (kind === 'mana') return ctxOf(d).ident.length < 2 ? 'landsUp' : kind; // one colour can't be stuck on another
+  const A = analyze(d);
+  if (d.format === 'commander' && (key === 'Lands' || key === 'Ramp')) {
+    const over = manaCount(A).off > 0 && (key === 'Lands' ? A.lands > A.T.lands : A.roles.ramp > A.T.ramp);
+    return key === 'Lands' ? (over ? 'landsDown' : 'landsUp') : over ? 'rampDown' : 'ramp';
+  }
+  const x = deckHealth(d, A, null).find(y => y.k === key);
+  return x && x.side === 'over' && x.kind ? x.kind : kind;
+}
+const fixDown = kind => /Down$/.test(kind || '');
 const FIX_WHY = {
   landsUp: 'More lands mean fewer missed land drops.',
   mana: 'Lands that make more of your colors and enter untapped mean fewer games stuck without the right color.',
@@ -3266,13 +3281,8 @@ const popSig = d => d.id + '#' + d.cards.map(e => e.n + '×' + e.q).join('|');
 // A "for now" card: one the player owns (else one under $1) that does the same job. Not as good as the best fix, but it makes
 // the deck better until the player gets that card; it is only offered when the best fix's card is not already owned.
 function fixStandIn(d, key, L) {
-  let kind = FIX_OF[key];
+  const kind = fixKindOf(d, key);
   if (!kind || !L.length) return null;
-  if (kind === 'mana' && ctxOf(d).ident.length < 2) kind = 'landsUp';
-  if (key === 'Lands') {
-    const A0 = analyze(d);
-    if (A0.lands > A0.T.lands) kind = 'landsDown';
-  }
   const own = ownSet(),
     best = L[0];
   const bc = find(best.add);
@@ -3413,9 +3423,9 @@ function popFixRows(d, k, g) {
 // With card strength on, the Fix menus for spells (ramp, draw, removal, wipes, curve, ways to win) choose and rank
 // their swaps by card strength, each shown with its change in deck power, as the upgrade list does; land and mana fixes are
 // still measured with fresh practice games (strength can't see colours or land drops) and marked as such (p.mana).
-const STR_FIX = ['ramp', 'draw', 'removal', 'wipe', 'curve', 'wins', 'plan'];
+const STR_FIX = ['ramp', 'draw', 'removal', 'wipe', 'curve', 'wins', 'plan', 'rampDown', 'drawDown', 'removalDown', 'wipeDown'];
 function fixList(d, key) {
-  const kind = FIX_OF[key],
+  const kind = fixKindOf(d, key),
     on = typeof strengthOn === 'function' && strengthOn(d);
   if (on && STR_FIX.includes(kind)) {
     const G0 = strGainFn(d),
@@ -3441,13 +3451,8 @@ function fixList(d, key) {
   return L;
 }
 function fixListGames(d, key) {
-  let kind = FIX_OF[key];
+  const kind = fixKindOf(d, key);
   if (!kind) return [];
-  if (kind === 'mana' && ctxOf(d).ident.length < 2) kind = 'landsUp';
-  {
-    const A0 = analyze(d);
-    if (key === 'Lands' && A0.lands > A0.T.lands) kind = 'landsDown';
-  }
   const e = evalFor(d),
     ar = apexFor(d),
     R = recsFor(d);
@@ -3663,7 +3668,7 @@ function openFix(keys) {
 // spare (worked out once per deck state). Not shown for a swap that cuts a land.
 function fixAltCuts(d, p) {
   const c = find(p.cut);
-  if (!c || tags(c).land || p.kind === 'mana' || p.kind === 'landsDown') return '';
+  if (!c || tags(c).land || p.kind === 'mana' || fixDown(p.kind)) return '';
   const sig = d.id + '#' + d.cards.map(e => e.n + '×' + e.q).join('|');
   if (fixAltCuts.sig !== sig) {
     fixAltCuts.sig = sig;
@@ -3688,7 +3693,7 @@ function fixDraw(d, keys, G) {
     Wipes: [A.roles.wipe, A.T.wipe]
   };
   const need = k => (tgt[k] ? Math.max(1, Math.abs(tgt[k][1] - tgt[k][0])) : 1),
-    over = k => k === 'Lands' && tgt.Lands[0] > tgt.Lands[1];
+    over = k => fixDown(fixKindOf(d, k));
   const sw = (g, p, i) => {
     const a = find(p.add),
       c = find(p.cut);
@@ -3771,13 +3776,15 @@ function fixDraw(d, keys, G) {
         FIX_OF[g.k] === 'mana'
           ? manaWhy(d)
           : over(g.k)
-            ? 'The deck runs more lands than it needs, so some can go for cards that do a job the deck is short of. Each swap was tested in fresh practice games and raises the deck score.'
+            ? g.k === 'Lands'
+              ? 'The deck runs more lands than it needs, so some can go for cards that do a job the deck is short of. Each swap was tested in fresh practice games and raises the deck score.'
+              : 'The deck has more of these than it needs. Each swap takes out a spare one for what the deck is short of, or for a card of your plan.'
             : FIX_WHY[FIX_OF[g.k]] || ''
       ) +
       (tgt[g.k] && (over(g.k) || tgt[g.k][0] < tgt[g.k][1]) ? ' ' + n + (over(g.k) ? ' fewer' : ' more') + ' would reach the target.' : '') +
       '</p>' +
       (g.k === 'Lands' && tgt.Lands[0] < tgt.Lands[1] ? fixPlansBlock(d, 'lands') : '') +
-      (g.k === 'Ramp' && tgt.Ramp[0] < tgt.Ramp[1] ? fixPlansBlock(d, 'ramp') : '') +
+      (g.k === 'Ramp' && !over('Ramp') && tgt.Ramp[0] < tgt.Ramp[1] ? fixPlansBlock(d, 'ramp') : '') +
       (shown.length
         ? (g.k === 'Lands' || g.k === 'Ramp' ? '<span class="lab">Or swap in one card</span>' : '') + '<div class="paths">' + shown.map(x => sw(g, x.p, x.i)).join('') + '</div>' + wait
         : g.L.some(p => p.dScore == null || p.dScore >= 0) && !wait
@@ -3798,7 +3805,7 @@ function fixDraw(d, keys, G) {
           '</button>'
         : '') +
       '<button class="btn sm" data-act="h-ignore" data-v="' +
-      esc(g.k) +
+      esc(g.k === 'Ramp' && d.format === 'commander' ? 'Lands' : g.k) +
       '">Ignore this alert</button></div></div>';
   });
   h += '</div></div>';
@@ -4071,7 +4078,7 @@ function fixNeed(d, key, kind) {
   if (['ramp', 'draw', 'removal', 'wipe'].includes(kind)) {
     const have = A.roles[kind] || 0,
       want = T[kind] || 0;
-    return {n: Math.max(1, want - have), t: 'You have ' + have + ' ' + FIX_GOAL[kind] + ' card' + (have === 1 ? '' : 's') + '; decks like this run ' + want + ' or more.'};
+    return {n: Math.max(1, want - have), t: 'You have ' + have + ' ' + FIX_GOAL[kind] + ' card' + (have === 1 ? '' : 's') + '; this deck wants about ' + want + '.'};
   }
   if (kind === 'plan') {
     const pc = planJob(d);
@@ -4093,10 +4100,7 @@ function openHealthGuide(key) {
   if (!d || (!FIX_OF[key] && key !== 'Commander')) return;
   let kind = FIX_OF[key] || 'need';
   if (kind === 'mana' && ctxOf(d).ident.length < 2) kind = 'landsUp';
-  if (key === 'Lands') {
-    const A0 = analyze(d);
-    if (A0.lands > A0.T.lands) return openFixSoon([key]); // too many lands: the Fix menu swaps lands out
-  }
+  if (fixDown(fixKindOf(d, key))) return openFixSoon([key]); // too many: the Fix menu swaps the spare ones out
   const own = ownSet(),
     P = fixPool(d, kind),
     cuts = fixCuts(d, kind),
@@ -4157,7 +4161,7 @@ const EXPLAIN = {
   power: ['Power', 'Power compares your deck with other versions of the same deck, made for your commander and plan. The weakest version sits near the bottom (5%) and the strongest, the Apex build, is 100%. The strongest version ignores price, so 100% always means the best this deck can be, but it keeps to your colors, sets, bracket and left-out cards. The number moves when your cards change. The Budget and Mid marks show the best builds at those prices.'],
   upset: ['Upgrade settings', 'These sliders only change which upgrades are suggested, never the deck itself or how it is scored. Stay on theme sits in the Build panel on the left because it also steers the deck when you generate or regenerate it. How much you want to spend: the upgrades that buy the most power for that amount are listed first, with one button to make them all. Most a new card may cost: no suggestion costs more (cards you own always count as free). Stay on theme: from “strongest cards” (left) to “only cards that fit the deck’s plan” (right). Change a slider and the list updates; nothing in your deck changes until you press Swap or Apply.'],
   spend: ['Spend plan', 'Every suggested upgrade is ranked by how much power it adds for each dollar it costs (a card you own costs nothing). The plan takes them in that order while they fit your amount, so it is the most power your money buys. “Apply these upgrades” makes exactly those swaps; you can also make them one at a time from the list.'],
-  health: ['Health', 'Health checks the jobs every Commander deck needs: enough lands, ramp, card draw, removal and board wipes, a playable curve, mana that makes your colors on time, and ways to win. Great is on target. Good is a little under it and fine as it is. Okay is short enough to notice when you play. Bad means the deck doesn’t work yet. Your deck is as healthy as its weakest check. Fixing problems raises power too. “See every card” lists all the cards in your colors that solve it, the ones you own first and then the cheapest, plus other ways around the problem.']
+  health: ['Health', 'Health checks the jobs every Commander deck needs: enough lands, ramp, card draw, removal and board wipes, a playable curve, mana that makes your colors on time, and ways to win. Each count is read against its target both ways: too many is off target too. Lands and ramp count together, as your mana. Extra cards that serve your plan are never counted as too many. Great is on target. Good is a little off it and fine as it is. Okay is far enough off to notice when you play. Bad means the deck doesn’t work yet. Your deck is as healthy as its weakest check. Fixing problems raises power too. “See every card” lists all the cards in your colors that solve it, the ones you own first and then the cheapest, plus other ways around the problem.']
 };
 function explainBtn(k) {
   return '<button class="ico explain" data-act="explain" data-v="' + k + '" aria-label="What is ' + esc(EXPLAIN[k][0]) + '?" title="What is this?">?</button>';

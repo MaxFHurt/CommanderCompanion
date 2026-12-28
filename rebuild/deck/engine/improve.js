@@ -18,7 +18,7 @@ const IMPROVE_GOALS = {
   staples: 'Restore staples',
   apex: 'Apex optimize'
 };
-const IMPROVE_KINDS = ['ramp', 'draw', 'removal', 'wipe', 'landsUp', 'landsDown', 'curve', 'wins', 'mana'];
+const IMPROVE_KINDS = ['ramp', 'draw', 'removal', 'wipe', 'landsUp', 'landsDown', 'rampDown', 'drawDown', 'removalDown', 'wipeDown', 'curve', 'wins', 'mana'];
 let IMPROVE_APEX = null; // (d, guard) => [{cut, add, why, cutWhy}] from a deeper Apex search, when one exists
 const IMPROVE_JOB = {ramp: 'ramp', draw: 'card draw', removal: 'removal', wipe: 'a board wipe', protect: 'protection', counter: 'a counterspell', tutor: 'a tutor'};
 
@@ -79,13 +79,17 @@ function improveCheck(d, o) {
   const add = (key, text, goal, kind, sev) => out.push({key, text, goal, kind, sev});
   if (A.illegal.length) add('illegal', A.illegal.length + ' card' + (A.illegal.length === 1 ? ' is' : 's are') + ' not legal in Commander: ' + A.illegal.slice(0, 3).join(', '), 'legal', null, 2);
   if (A.offColor.length) add('offColor', A.offColor.length + ' card' + (A.offColor.length === 1 ? ' is' : 's are') + ' outside your commander’s colors: ' + A.offColor.slice(0, 3).join(', '), 'legal', null, 2);
-  ['ramp', 'draw', 'removal', 'wipe'].forEach(r => {
+  // the Health tab's own reading (mana.js deckHealth): lands and ramp as one count, and too many counts too
+  const HL = deckHealth(d, A, null),
+    m = HL.find(x => x.k === 'Lands');
+  if (m && m.side && m.lv !== 'great')
+    add(m.kind, (m.side === 'over' ? 'More lands and ramp than it needs: ' : 'Short on ' + (m.fix === 'Ramp' ? 'ramp' : 'lands') + ': ') + m.have + ' mana cards of about ' + m.want, 'fix', m.kind, m.lv === 'good' ? 1 : m.side === 'over' ? 1 : 2);
+  HL.filter(x => x.side === 'over' && x.k !== 'Lands').forEach(x => add(x.kind, 'More ' + IMPROVE_JOB[x.kind.slice(0, -4)].replace(/^a board wipe$/, 'board wipes') + ' than it needs: ' + x.have + ' for about ' + x.want, 'fix', x.kind, 1));
+  ['draw', 'removal', 'wipe'].forEach(r => {
     const have = A.roles[r] || 0,
       want = T[r] || 0;
     if (have < want) add(r, 'Short on ' + IMPROVE_JOB[r] + ': ' + have + ' of about ' + want, 'fix', r, have <= want - 3 ? 2 : 1);
   });
-  if (T.lands && A.lands < T.lands - 1) add('landsUp', 'Too few lands: ' + A.lands + ' of about ' + T.lands, 'fix', 'landsUp', A.lands <= T.lands - 3 ? 2 : 1);
-  if (T.lands && A.lands > T.lands + 2) add('landsDown', 'More lands than it needs: ' + A.lands + ' for about ' + T.lands, 'fix', 'landsDown', 1);
   if (A.avg > 3.6) add('curve', 'Heavy curve: average mana value ' + A.avg.toFixed(2), 'fix', 'curve', A.avg > 4 ? 2 : 1);
   let win = null;
   if (typeof winCheck === 'function') {

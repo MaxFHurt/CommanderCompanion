@@ -922,7 +922,7 @@ const h1 = await page.evaluate(async () => { const out = {}, wait = ms => new Pr
   // four levels (owner, 28 Dec: "Not everything below perfect should be poor health"): a little under a target is Good and no problem
   const lvl = (k, have, want) => hpLevel({k, s: 'warn'}, d, {T: {ramp: want, wipe: want, lands: want}, roles: {ramp: have, wipe: have}, lands: have, avg: 3}, null);
   out.lvls = [lvl('Ramp', 12, 14), lvl('Ramp', 11, 14), lvl('Wipes', 1, 2), lvl('Lands', 35, 36), lvl('Lands', 34, 36), lvl('Lands', 39, 36), hpLevel({k: 'Ramp', s: 'good'}, d), hpLevel({k: 'Ramp', s: 'bad'}, d, {T: {}, roles: {}}), hpLevel({k: 'Mana', s: 'wait'}, d), hpLevel({k: 'Mana', s: 'warn'}, d, {T: {}}, {sim: {colourStuck: 0.13}}), hpLevel({k: 'Mana', s: 'warn'}, d, {T: {}}, {sim: {colourStuck: 0.15}})].join();
-  const g = document.querySelector('.hpck.good'); if (g) { g.click(); out.fine = !/Fix it|What’s wrong/.test(step()) && /A little under is fine/.test(step()); } else out.fine = null;
+  const g = document.querySelector('.hpck.good'); if (g) { g.click(); out.fine = !/Fix it|What’s wrong/.test(step()) && /A little (?:under|over) is fine/.test(step()); } else out.fine = null;
   const e = newDeck({name: 'Empty', format: 'commander'}); S.profile.decks.unshift(e); S.deckId = e.id; S.tab = 'health'; render(); out.empty = !document.querySelector('.tab[data-v="health"]') && S.tab === 'list'; S.setup = null; $('#modal').hidden = true;
   S.profile.decks = S.profile.decks.filter(y => y !== d && y !== e); S.view = 'home'; render(); return out; });
 T('UI-HLTH-01', 'Health tab: illegal and extra cards are named and taken out, then it moves to the next problem; an ignored check stops counting; an empty deck has no Health tab; a check a little under its target is Good, not a problem', h1.says && h1.legal && h1.ignored && h1.empty && h1.fine !== false && h1.lvls === 'good,okay,good,good,okay,good,great,bad,,good,okay', JSON.stringify(h1));
@@ -954,6 +954,35 @@ const ag = await page.evaluate(async () => { const out = {}, wait = ms => new Pr
   scry = s0; NEWPX.delete(c.n); c.p = p0; DBINFO.source = src; PINPX.delete('zz2'); $('#modal').hidden = true; S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
 T('UI-AGREE-01', 'One answer to one question: a deck at its land target is never told it misses lands; a fix never gives up a card of the deck’s plan while another can go; the card window shows one price for one printing, a cent is no price alert', ag.agree && ag.plan > 0 && ag.off > 0 && ag.kept && ag.guide && ag.pull && ag.onePrice && ag.steady && ag.dearer, JSON.stringify(ag));
 } catch (e) { QUIET = false; T('UI-AGREE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-TWO-01')) { try { if (SHARD) await RESET();
+// Owner, 28 Dec: "Health should indicate how close we are to a target not be a one way judge. If we have too many it should also call it
+// out. Ramp should be counted with lands for a decks land generation amount."
+const tw = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+  await loadPreconLive('doom-prevails', 'Doom Prevails'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch(); S.view = 'decks'; S.open = true; S.tab = 'list'; await loadEdh(d.commander); render();
+  for (let i = 0; i < 150 && !apexFor(d); i++) await wait(100);
+  // the reading: lands and ramp as one count, level by how far off it is either way
+  const rd = (lands, ramp) => { const x = manaRead({lands, roles: {ramp}, T: {lands: 36, ramp: 12}}); return x.lv + (x.side ? ' ' + x.side + ' ' + x.n + ' ' + x.kind : ''); };
+  out.mana = [rd(36, 12), rd(38, 12), rd(34, 14), rd(36, 16), rd(36, 19), rd(43, 12), rd(38, 20), rd(36, 10), rd(34, 11), rd(32, 16), rd(30, 12), rd(42, 5)].join('|');
+  const sw = (out2, inn) => { cutCard(d, out2, 1); addCard(d, inn, 1); }, id = ctxOf(d).ident;
+  const spare = r => LIB.filter(c => !tags(c).land && tags(c).roles.has(r) && tags(c).roles.size === 1 && c.r && c.r < 6000 && c.ci.every(z => id.includes(z)) && legalIn(c, 'commander') && !entryOf(d, c.n) && !planCard(c, d));
+  // six more ramp cards for spells: one row says so, and its swaps take mana out for something else
+  const pads = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land && !tags(c).roles.has('ramp') && !tags(c).roles.has('draw') && !planJob(d)?.did(c)).slice(0, 8);
+  spare('ramp').slice(0, 8).forEach((c, i) => sw(pads[i].n, c.n)); touch(); goHealth('Ramp'); for (let i = 0; i < 200 && !(evalFor(d) && apexFor(d)); i++) await wait(100); render();
+  const A = analyze(d), row = deckHealth(d, A, null).find(x => x.k === 'Lands'), step = () => document.querySelector('.hpstep').textContent;
+  out.row = [row.t, row.side, row.n, row.fix, row.lv]; out.one = document.querySelectorAll('.hpck[data-v="Lands"]').length === 1 && !document.querySelector('.hpck[data-v="Ramp"]') && /Lands and ramp/.test(document.querySelector('.hpck[data-v="Lands"]').textContent) && /over/.test(document.querySelector('.hpck[data-v="Lands"]').textContent);
+  out.says = new RegExp('You have ' + A.lands + ' lands and ' + A.roles.ramp + ' ramp cards, ' + (A.lands + A.roles.ramp) + ' mana cards together').test(step()) && /over/.test(step()) && /Swap out \d+ ramp cards/.test(step()) && !!document.querySelector('.hpga b');
+  out.noGuide = !document.querySelector('.hpstep [data-act="h-guide"]') && !!document.querySelector('.hpstep [data-act="h-fix"][data-v="Ramp"]');
+  const L = fixList(d, 'Ramp'); out.L = L.map(p => p.cut + '>' + p.add); out.trade = L.length > 0 && L.every(p => tags(find(p.cut)).roles.has('ramp') && !tags(find(p.add)).roles.has('ramp') && !tags(find(p.add)).land && !CORE.has(norm(p.cut)));
+  for (let i = 0; i < 100 && !document.querySelector('.hpstep .hopt [data-act="pfix-swap"]'); i++) await wait(100); const b = document.querySelector('.hpstep .hopt [data-act="pfix-swap"]'); if (b) { b.click(); await wait(60); } out.down = analyze(d).mana === A.mana - 1;
+  // too much card draw reads the same way; cards that serve the plan are not counted as spare
+  const D0 = analyze(d), pads2 = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land && !tags(c).roles.size).slice(0, 14); spare('draw').slice(0, pads2.length).forEach((c, i) => sw(pads2[i].n, c.n)); touch(); const B = analyze(d), dr = deckHealth(d, B, null).find(x => x.k === 'Draw');
+  out.draw = [D0.roles.draw, B.roles.draw, B.T.draw, dr.side, dr.n, dr.lv]; const M = fixList(d, 'Draw'); out.M = M.map(p => p.cut + '>' + p.add); out.drawOut = dr.side === 'over' && M.every(p => tags(find(p.cut)).roles.has('draw') && !planCard(find(p.cut), d) && !tags(find(p.add)).roles.has('draw'));
+  goHealth('Draw'); await wait(50); out.drawSays = /over/.test(step()) && /Trade \d+ spare/.test(step()); openFix(['Draw']); out.menu = /has more of these than it needs/.test(document.querySelector('#modal').textContent); $('#modal').hidden = true; S.fixKeys = null;
+  return out; });
+if (process.env.SHOT) { await page.evaluate(() => goHealth('Lands')); await page.waitForTimeout(1500); await page.screenshot({path: process.env.SHOT + '-lands.png'}); await page.evaluate(() => goHealth('Draw')); await page.waitForTimeout(1500); await page.screenshot({path: process.env.SHOT + '-draw.png'}); await page.setViewportSize({width: 375, height: 667}); await page.waitForTimeout(500); await page.screenshot({path: process.env.SHOT + '-phone.png', fullPage: true}); }
+await page.evaluate(() => { S.profile.decks = S.profile.decks.filter(x => !/Doom Prevails/.test(x.name)); S.view = 'home'; render(); });
+T('UI-TWO-01', 'Health reads its targets both ways: lands and ramp are one count, too much mana or card draw is called out with how far over it is, and the swaps trade the spare cards for something else', tw.mana === 'great|great|great|good over 4 rampDown|okay over 7 rampDown|okay over 7 landsDown|bad over 10 rampDown|good under 2 ramp|okay under 3 landsUp|okay under 4 landsUp|bad under 6 landsUp|okay under 7 ramp' && tw.one && tw.says && tw.noGuide && tw.trade && tw.down && tw.drawOut && tw.drawSays && tw.menu, JSON.stringify(tw));
+} catch (e) { QUIET = false; T('UI-TWO-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B103-01')) { try { if (SHARD) await RESET();
 // 54. Build 103: the Upgrades list takes spare lands only when the deck runs more than its target, one row per extra land
 // (3 over = up to 3 land swaps), each measured with fresh games; every row can show its Highest score card, with its own Swap.
