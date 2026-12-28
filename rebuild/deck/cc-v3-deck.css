@@ -538,3 +538,4 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
 .fl-side:not(.show) .fl-say + #gen-sum > div:first-of-type:not(.sumk) { display: none; }
 @media (prefers-reduced-motion: reduce) { .fl-hero { transition: none; } }
 @media (max-width: 600px) { #strat-pop { margin-inline: 0; padding-inline: 0; } #strat-pop .fl-tile { scroll-margin-left: 0; } }
+@media (max-width: 600px) { .fl-hero.sm { height: 96px; } .fl-hero.sm .chip { display: none; } .fl-hero.sm > div { padding: 10px 12px; } }
