@@ -401,6 +401,7 @@ size and duplication, with no change in behaviour. Measure first (load time on a
 suite time), change only what the numbers point to, and prove each step with the full suites and the benchmarks unchanged.
 
 ## Done (recent, newest first)
+- **Version 1.0.35 (build 164, Deck Builder 266), 28 Dec:** Every menu screen works upright; Profile shows every tool on a phone. Details and tests: PROGRESS.md.
 - **Version 1.0.34 (build 163, Deck Builder 265), 28 Dec:** Unsaved builds sync between devices, and a sync that arrives during an edit is joined whole (Aaron: "Save synching is still not working right either"). Details and tests: PROGRESS.md.
 - **Version 1.0.33 (build 162, Deck Builder 264), 28 Dec:** Deck Health no longer contradicts itself, fixes keep plan cards, one price a card, more cards read as serving a plan (Aaron: "a bunch of conflicting info"). Details and tests: PROGRESS.md.
 - **Version 1.0.32 (build 161, Deck Builder 263), 28 Dec:** As many game plans as wanted (Aaron: "unlimited gameplan options"); copy plans found by searching copy. Open test findings: PROGRESS.md.

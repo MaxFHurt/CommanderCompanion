@@ -5,6 +5,12 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.35 live (28 Dec, build 1.0.0-rebuild.164, Deck Builder 266)
+- Aaron, 28 Dec: "The profile page still blocks portrait mode". 1.0.9 had lifted the rotate screen on the home screen only. Now every menu screen and its dialogs lay out upright (one column, bottom keys always in view); the game and the Table Tracker keep the rotate screen, their boards are drawn wide. Both manifests say orientation any.
+- Aaron, 28 Dec: "Most of the features in this page are also hidden in iPhone due to wasted screen space". Sideways phone: Back beside a smaller plate, no separator, thinner frames, full height. Achievements and Game History moved from Your profile to Profile tools, in two columns. The upload badge no longer covers the picture.
+- Also: Settings and Help opened from the upright home screen had huge text in tiny panels; "No preferred deck" was cut off in Table Defaults.
+- Tests: devices_ui on 8 phone and iPad profiles, all passing (new: 14 upright screens and dialogs per device, and a check that every profile tool shows without scrolling; first run: tools under 36 px on both iPhone SEs, fixed, and the Upgrades power strip missing on five profiles while four runs shared the machine; those profiles rerun clean). Browser suites pass (game, bot, mats, net, online, accounts, offline, update, pair, challenge, tracker, saves, twodev, align) except the known flows_ui header check. Quick 13/13, UI-BUNDLE. Not run: the 207 Deck Builder screen tests (only its manifest and version changed since 1.0.34). Emulated, not a real iPhone or iPad.
+
 ## Version 1.0.34 live (28 Dec, build 1.0.0-rebuild.163, Deck Builder 265)
 - Aaron, 28 Dec: "Save synching is still not working right either". Their Deadpool deck read "Not saved yet" on the iPad for over 90 minutes.
 - Cause 1: the open unsaved build was kept only in cc.deckDraft on its own device and never went online; the app did not say so. Now every saved copy lists all unsaved builds in profile.drafts (storedProfile), each device keeps its own open one (settleDrafts), and saving or discarding one counts on every device (profile.draftsGone). A build made on an older release goes up when the page opens.

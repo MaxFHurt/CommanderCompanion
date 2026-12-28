@@ -571,5 +571,5 @@
   .route--profile .route-panel { --cap-x: calc(50 * var(--u)); --cap-y: calc(32 * var(--u)); --crown: 49.5; border-width: calc(36 * var(--u)) calc(32 * var(--u)) calc(26 * var(--u)); gap: 0.5rem; }
   .route--profile .route-panel__body { gap: 0.8rem; }
   .route--profile .profile__tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem 0.6rem; }
-  .route--profile .profile__tools .btn { --bh: 4.4rem; min-height: 4.4rem; white-space: nowrap; }
+  .route--profile .profile__tools .btn { --bh: max(4.4rem, 36px); min-height: max(4.4rem, 36px); white-space: nowrap; }
 }
