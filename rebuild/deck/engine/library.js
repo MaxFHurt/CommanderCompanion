@@ -447,7 +447,8 @@ const REANIM_PLAN =
   ENTOMB_PLAN = /search your library for (a|an|up to \w+) [^.]*?cards?[^.]*put (it|them|that card|those cards) into your graveyard/i;
 const AIM_TEXT = {
   reanimator: c => isReanimEngine(c) || REANIM_PLAN.test(c.o || '') || ENTOMB_PLAN.test(c.o || ''),
-  graveyard: c => isReanimEngine(c) || REANIM_PLAN.test(c.o || '') || ENTOMB_PLAN.test(c.o || '')
+  graveyard: c => isReanimEngine(c) || REANIM_PLAN.test(c.o || '') || ENTOMB_PLAN.test(c.o || ''),
+  clones: c => !!tags(c).th.clones || copiesMore(c)
 };
 function matchAim(c, key, tribe) {
   if (isPlanAim(key)) return planAim(c, key);   // a game plan read from the deck's cards (plans.js, UP.planList)
@@ -476,6 +477,7 @@ function matchAim(c, key, tribe) {
   const tg = tags(c);
   if (key === 'combo') return UP.newTh.includes('combo') && (COMBOS.by.get(c._k) || []).some(x => x.keys.length <= 3) ? 1 : 0;
   if (key === 'control') return tg.roles.has('counter') || tg.roles.has('removal') || tg.roles.has('wipe') ? 1 : 0;
+  if (key === 'clones' && !tg.th.clones && copiesMore(c)) return 1;
   return tg.th[key] || 0;
 }
 function tribeMatch(c, tribe) {

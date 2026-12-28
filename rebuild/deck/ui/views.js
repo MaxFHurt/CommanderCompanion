@@ -138,12 +138,16 @@ function deckMoreHtml(id) {
     '</b><small>' +
     note +
     '</small></button>';
+  const top = '<div class="panel" role="dialog" aria-label="Deck actions" id="deck-more"><div class="ph"><h2>Deck actions</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><div class="morelist">',
+    exp = row('export-open', 'Export list', 'Copy or download the decklist as text, for other sites and apps');
+  // an unsaved deck can be exported too (owner, 28 Dec: "i cant export until i save")
+  if (S.draft && S.draft.id === id) return top + row('deck-rename', 'Rename', 'Change this deck’s name') + exp + row('draft-discard', 'Discard', 'Asks you first', 'danger') + '</div></div>';
   return (
-    '<div class="panel" role="dialog" aria-label="Deck actions" id="deck-more"><div class="ph"><h2>Deck actions</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><div class="morelist">' +
+    top +
     row('deck-rename', 'Rename', 'Change this deck’s name') +
     row('dup-deck', 'Duplicate', 'A copy of this deck to try changes on') +
     (UP.arch && (dk = (S.profile.decks || []).find(x => x.id === id)) && dk.format === 'commander' && dk.commander ? row('arch-again', 'Build another like this', 'A new deck from this one’s recipe, adjusted for your changes') : '') +
-    row('export-open', 'Export list', 'Copy or download the decklist as text, for other sites and apps') + // moved from the Decklist tab (owner, 14 Dec)
+    exp + // moved from the Decklist tab (owner, 14 Dec)
     row('share-open', 'Share link', 'A link that opens this list on any device') +
     row('cmp-open', 'Compare', 'Side by side with another deck or an earlier version') +
     row('hist-open', 'Version history', 'Earlier versions of this deck; restore any of them') +
@@ -231,10 +235,12 @@ function viewDecks() {
     return (
       '<div class="row bar"><button class="btn" data-act="deck-back" title="Back to all your decks">← My Decks</button>' +
       (isDraft
-        ? '<span class="chip warn">Not saved yet</span>' + (PROF.fail ? '<span id="save-note">' + saveNote() + '</span>' : '') + '<button class="btn pri" data-act="confirm-open" style="margin-left:auto">Confirm &amp; Save…</button>' +
+        ? '<span class="chip warn">Not in My Decks yet</span>' + saveNoteBox() + '<button class="btn pri" data-act="confirm-open">Confirm &amp; Save…</button>' +
           undoBtn() +
-          '<button class="btn danger" data-act="draft-discard">Discard</button>'
-        : '<span class="note" id="save-note" style="flex:1">' + saveNote() + '</span>' +
+          '<button class="btn" data-act="deck-more" data-v="' +
+          esc(od.id) +
+          '" aria-haspopup="dialog">More…</button>'
+        : saveNoteBox() +
           (rvUnfinished(od) ? '<span class="chip warn">Unfinished</span><button class="btn pri" data-act="confirm-open">Confirm…</button>' : '') +
           undoBtn() +
           '<button class="btn pri" data-act="test-deck" data-v="' +
@@ -418,7 +424,8 @@ function viewDecks() {
           esc(x.name) +
           '</b>' +
           (x.plan && x.plan.length ? '<span class="chip warn">Build in progress</span> ' : '') +
-          'You started this deck but haven’t saved it to your profile.<div class="row" style="margin-top:10px"><button class="btn" data-act="draft-open" data-v="' +
+          (linkedOnline() ? 'Kept and synced as you go.' : 'Kept as you go on this device.') +
+          ' Confirm &amp; Save adds it to your decks.<div class="row" style="margin-top:10px"><button class="btn" data-act="draft-open" data-v="' +
           esc(x.id) +
           '">Review</button><button class="btn pri" data-act="confirm-open" data-v="' +
           esc(x.id) +

@@ -314,6 +314,25 @@ function aimFeed(c, a) {
   if (!w.length && FEED_ETB.has(k) && matchAim(c, 'reanimator', '') >= 1) return 'brings a creature back to enter again';
   return w.slice(0, 2).join(' and ');
 }
+// More cards of a Clones / copies deck (owner, 28 Dec: "Cards that copy abilities should count in clone decks as on plan"): they copy an
+// activated or triggered ability (Strionic Resonator), make one trigger again (Panharmonicon), have the abilities of other cards (Necrotic
+// Ooze), become a copy, or copy a permanent spell, whose copy is a token (Spider-Verse). Not "except it has this ability" on a copy, not
+// reminder text, and not a card that repeats only one creature type's or one mechanic's triggers. Read by matchAim for the plan alone, so
+// no commander is offered the plan for having Panharmonicon's text.
+const COPY_ABIL =
+    /\bcopy (?:up to \w+ |any number of )?(?:target|all(?: other)?|the next|each(?: other)?|another target) (?:[^.\n"]*\b)?(?:activated|triggered|loyalty)\b[^.\n"]*\babilit(?:y|ies)\b|\bcopy (?:that|this|the)(?: spell or| activated| triggered| loyalty)? ability\b|\babilit(?:y|ies)\b(?! of a mana)[^\n"]{0,200}\bcopy it\b/i,
+  ABIL_AGAIN = /\btriggers? (?:an additional time|twice|(?:two|three|that many) additional times)\b/i,
+  ABIL_ALL = /\b(?:has|have|gains?) (?:all|each) (?:other )?(?:(?:activated|triggered|loyalty)(?: and (?:activated|triggered))? )?abilit(?:y|ies) of\b/i,
+  COPY_SELF = /\bbecomes? a copy of\b/i,
+  ABIL_NARROW = /\b(?:dungeons?|rooms?|shrines?|sagas?)\b/i;
+function copiesMore(c) {
+  if (c._cm && c._cm.o === c.o) return c._cm.v;
+  const o = (c.o || '').replace(/\([^)]*\)/g, ''),
+    again = o.split('\n').some(l => ABIL_AGAIN.test(l) && !ABIL_NARROW.test(l)) && !foreignTribe(c),
+    v = !tags(c).land && (COPY_ABIL.test(o) || again || ABIL_ALL.test(o) || COPY_SELF.test(o) || !!feeds(c).copyperm);
+  c._cm = {o: c.o, v};
+  return v;
+}
 // Kinds of cards nearly every deck runs: a theme page says more about these than the text does
 const FEED_PLAIN = new Set(['artifacts', 'enchantments', 'spells', 'aggro', 'control', 'draw', 'manaramp', 'richmana', 'removal', 'midrange', 'triggers', 'activated', 'legends', 'tribal', 'combo']);
 
@@ -332,6 +351,9 @@ function stratFloor(d, own, keep) {
   const many = text.length > 5;
   // the plans share the deck: up to five hold their full share, more split what those five would hold, at least three cards each
   const share = a => (a === aims[0] ? UP.stratMin : !many ? UP.stratMin2 : Math.max(3, Math.floor((4 * UP.stratMin2) / (text.length - 1))));
+  // a Clones / copies share is made of cards that copy cards; the ones that copy abilities are on plan and stay, but don't stand in for them
+  // (measured: they took the place of 2 to 6 of the 16 clones)
+  const own1 = (c, a) => fits(c, a) && (a !== 'clones' || !!tags(c).th.clones || COPY_SELF.test(c.o || ''));
   const fits = (c, a) => matchAim(c, a, d.tribe) >= 0.7,
     rows = () => d.cards.map(e => ({e, c: find(e.n)})).filter(r => r.c && !tags(r.c).land),
     kept = new Set((keep || []).concat((d.contract && d.contract.required) || []).map(norm)),
@@ -344,11 +366,11 @@ function stratFloor(d, own, keep) {
       have = new Set(d.cards.map(e => norm(e.n)).concat([d.commander, d.partner].filter(Boolean).map(norm))),
       dis = new Set((d.dismissed || []).map(norm)),
       pool = goalRank(d, a, LIB.filter(c =>
-        !have.has(c._n) && !dis.has(c._n) && !tags(c).land && fits(c, a) && legalIn(c, 'commander') && c.ci.every(z => ctx.ident.includes(z)) &&
+        !have.has(c._n) && !dis.has(c._n) && !tags(c).land && own1(c, a) && legalIn(c, 'commander') && c.ci.every(z => ctx.ident.includes(z)) &&
         (ctx.cap === Infinity || underCap(c.p, d.tier || 'budget')) && mustOk(c, d) && !(own && own.size && !own.has(c._n)))),
       A = analyze(d),
       spare = {},
-      n = rows().filter(r => fits(r.c, a)).length;
+      n = rows().filter(r => own1(r.c, a)).length;
     // few cards of these colours do it (life drain in red and white: 39): only the better quarter of them, not every weak one
     let need = Math.min(share(a), Math.ceil((pool.length + n) / 4)) - n;
     for (const r in A.roles) spare[r] = A.roles[r] - A.T[r];
@@ -374,7 +396,7 @@ function stratFloor(d, own, keep) {
       need--;
     }
     // the share is kept whole: the cards that were there before as well as the ones just added
-    goalRank(d, a, rows().map(r => r.c).filter(c => fits(c, a))).slice(0, share(a)).forEach(c => out.includes(c.n) || out.push(c.n));
+    goalRank(d, a, rows().map(r => r.c).filter(c => own1(c, a))).slice(0, share(a)).forEach(c => out.includes(c.n) || out.push(c.n));
   }
   return out;
 }
