@@ -31,9 +31,9 @@ const s = [11, 12, 13].map(k => read(dud, k)), spread = Math.max(...Object.keys(
 T('CARDUSE-05 other shuffles say the same; the same deck in another order reads the same', new Set(s.map(r => r.list.map(x => x.n).sort().join())).size === 1 && spread <= 0.15 && rates(dud) === rates(dud.slice().reverse()), 'widest ' + spread.toFixed(2));
 run('__d.aims = ["edh:zombies"]');
 T('CARDUSE-06 no conflict without the plan it would shut off', !['Rest in Peace', "Grafdigger's Cage"].some(n => (has(read(dud), n) || {}).why === 'clash'));
-// the last step of a build takes such a card out for one of the plan, every other check as it was
+// (with UP.hUse on) the last step of a build takes such a card out for one of the plan, every other check as it was
 run('__d.aims = ["reanimator", "sacrifice"]');
-const f = JSON.parse(run(`(() => { const d = JSON.parse(JSON.stringify(__d)), off = d.cards.filter(e => !e.l && find(e.n) && !tags(find(e.n)).land && !tags(find(e.n)).roles.size && !planCard(find(e.n), d))[0] || d.cards.filter(e => !e.l && find(e.n) && !tags(find(e.n)).land)[0]; cutCard(d, off.n, 1); addCard(d, "Grafdigger's Cage", 1);
+const f = JSON.parse(run(`(() => { UP.hUse = 1; const d = JSON.parse(JSON.stringify(__d)), off = d.cards.filter(e => !e.l && find(e.n) && !tags(find(e.n)).land && !tags(find(e.n)).roles.size && !planCard(find(e.n), d))[0] || d.cards.filter(e => !e.l && find(e.n) && !tags(find(e.n)).land)[0]; cutCard(d, off.n, 1); addCard(d, "Grafdigger's Cage", 1);
   const G = healthGap(d), n0 = analyze(d).size, L = useFix(d, {own: new Set(), cap: deckCost(d) + 1}); return JSON.stringify({L, ok: gapHolds(G, healthGap(d)) && analyze(d).size === n0, left: cardUse0(d).list.length, on: L.every(x => planCard(find(x.add), d))}); })()`));
 T('CARDUSE-07 a build swaps it for a card of the plan', f.L.length === 1 && f.L[0].cut === "Grafdigger's Cage" && f.ok && !f.left && f.on, JSON.stringify(f));
 console.log('carduse:', bad ? bad + ' FAILED' : 'all pass');
