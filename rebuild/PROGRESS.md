@@ -5,6 +5,13 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.34 (28 Dec, build 1.0.0-rebuild.163, Deck Builder 265)
+- Aaron, 28 Dec: "Save synching is still not working right either". Their Deadpool deck read "Not saved yet" on the iPad for over 90 minutes.
+- Cause 1: the open unsaved build was kept only in cc.deckDraft on its own device and never went online; the app did not say so. Now every saved copy lists all unsaved builds in profile.drafts (storedProfile), each device keeps its own open one (settleDrafts), and saving or discarding one counts on every device (profile.draftsGone). A build made on an older release goes up when the page opens.
+- Cause 2: an edit made while a sync came in joined only the decks (mergeProfile), so the other device's Collection, buy lists and unsaved builds were dropped. It now joins the whole save the way the online save does (src/app/sync-merge.js).
+- Also: opening a shared deck parks the open build instead of dropping it; the bar says Not in My Decks yet; a failed save is shown on phones (notes in the bar are hidden there).
+- Tests: TESTS_HERE
+
 ## Version 1.0.33 live (28 Dec, build 1.0.0-rebuild.162, Deck Builder 264)
 - Aaron, 28 Dec, with three screenshots of his Deadpool deck: "Heres a bunch of conflicting info for you lol". Lands read 35 / 35 Great beside "Missing lands is the bigger problem"; at 36 lands the mana check was smooth, at 35 rough.
 - Cause: the Mana check failed when practice games ran out of lands by turn 5 in over 20% of them. One land moves that by about 2 points, the shuffles of 300 games by up to 5 (4 precons, 12 seeds), and it ignored the ramp the land target counts. Now Lands alone judges the number of lands and Mana, shown as Colors, reads colourStuck only (deckHealth, engine/mana.js); a near miss (up to 13.8%) is Good. manaStarved: under the land target only, so the card window and the fixes say the same. A generated deck's own mana step (healthfill.js manaGap) still reads both.
