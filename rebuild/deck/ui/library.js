@@ -643,9 +643,10 @@ function libPanel(d) {
     '</button></div><p class="note" style="margin:0">Adds one copy of every card in the set.</p></div>' +
     libStatsHtml() +
     (typeof colSharedHtml === 'function' ? colSharedHtml() : '') + // owned cards your decks share (ui/collection.js)
-    '<div class="grp"><div class="row"><span class="lab" style="flex:1">Cards you own · ' +
+    '<div class="grp"><div class="row"><span class="lab" style="flex:1 1 200px">Cards you own · ' +
     n.toLocaleString() +
     (tot !== n ? ' (' + tot.toLocaleString() + ' copies)' : '') +
+    (n && colFreeSum() ? ' · ' + colFreeSum().toLocaleString() + ' free' : '') + // copies no deck uses (ui/collection.js)
     '</span>' +
     (n ? '<button class="btn sm" data-act="dycb-open">Decks you can build</button>' : '') +
     (n

@@ -47,5 +47,14 @@ T('COL-14', 'bad rows are ignored (no printing, zero or negative copies)', JSON.
   T('COL-20', 'a duplicate of a deck adds only what the original lacks', yes(f, all, L) === 'Extra:1' && L['Sol Ring'] === 2, L);
   e.cards.push({n: 'Extra', q: 1}); T('COL-21', 'and the original then uses the duplicate’s copy', yes(e, all, L) === '' && L.Extra === 1, L);
   d.cards = d.cards.filter(x => x.n !== 'New'); yes(d, all, L); const g = mk('g', [['New', 1]]); all.push(g); T('COL-22', 'a card cut from one deck is free for the next', yes(g, all, L) === 'Cmdr g:1' && L.New === 2, L);
+  { const L2 = {}, A2 = mk('A2', [['Sol Ring', 1], ['Rats', 5]]), B2 = mk('B2', [['Sol Ring', 1]]), D2 = [A2, B2], fr = (D, l) => [...C.libFree(D, [], l, o)].map(x => x.join(':')).sort().join();
+    yes(A2, D2, L2); yes(B2, D2, L2); T('COL-24', 'two decks have two Sol Rings and nothing is free', L2['Sol Ring'] === 2 && fr(D2, L2) === '', L2);
+    const left = [B2], before = JSON.stringify(L2); T('COL-25', 'deleting a deck keeps its cards in the Collection, all free', JSON.stringify(L2) === before && fr(left, L2) === 'cmdr a2:1,rats:5,sol ring:1', fr(left, L2));
+    const N = mk('N', [['Sol Ring', 1], ['Rats', 7]]); left.push(N); const O2 = C.libOffer(N, left, L2, o);
+    T('COL-26', 'the next deck takes the free copies first and adds only what is short', O2.reused === 6 && yes(N, left, L2) === 'Cmdr N:1,Rats:2' && L2['Sol Ring'] === 2 && L2.Rats === 7 && fr(left, L2) === 'cmdr a2:1', L2);
+    left.push(A2); const O3 = C.libOffer(A2, left, L2, o); T('COL-27', 'the deleted deck brought back does not share copies the new deck took', !O3.has['sol ring'] && !O3.has.rats && O3.has['cmdr a2'] === 1, O3);
+    const c2 = JSON.parse(JSON.stringify(B2)); c2.id = 'c2'; c2.libOf = 'B2'; T('COL-28', 'deleting one of two copies of a deck frees nothing', fr([c2], {'Sol Ring': 1, 'Cmdr B2': 1}) === '' && fr([B2, c2], {'Sol Ring': 1, 'Cmdr B2': 1}) === '');
+    c2.cards = []; T('COL-29', 'a card an unfinished deck no longer plays is free for the next deck', C.libOffer(mk('Z', [['Sol Ring', 1]]), [c2], {'Sol Ring': 1}, o).has['sol ring'] === 1);
+    T('COL-30', 'a card still on a deck’s Buy List does not use up the free copy', fr([Object.assign(mk('W', [['Sol Ring', 1]]), {want: [{n: 'Sol Ring', q: 1}]})], {'Sol Ring': 1}) === 'sol ring:1'); }
   T('COL-23', 'the same list saved again is found as the same deck; another list is not', C.libTwin(Object.assign(mk('d2', [['New', 1]]), {commander: 'Cmdr g'}), all, o) === g && !C.libTwin(mk('h', [['New', 1]]), all, o)); }
 const n = res.filter(Boolean).length; console.log(n + ' passed, ' + (res.length - n) + ' failed'); process.exit(res.length - n ? 1 : 0);

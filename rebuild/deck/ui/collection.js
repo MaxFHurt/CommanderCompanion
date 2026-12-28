@@ -43,37 +43,76 @@ function copyShared(M) {
 // first. Copies of one deck (Duplicate, a saved version: d.libOf = the first deck's id) are one paper deck: they count together.
 // Not offered: basics, cards on its own Buy List (not bought yet), cards marked "I don't own this card" (o.not), and cards already
 // asked about (d.libSeen = {key: copies}). o.all: the player's own Add deck, everything the deck still lacks.
-// {need: {key: copies}, has: {key: copies counted, the free ones included}, add: [{n, q}]}
+// A deleted deck's copies stay in the Collection and are free: they are used before any copy is added, whatever printing they are
+// (owner, 28 Dec). A copy counts as a deck's only while that deck still plays the card.
+// {need: {key: copies}, has: {key: copies counted, the free ones included}, add: [{n, q}], reused: free copies this deck now takes}
 const libRoot = d => d.libOf || d.id;
+// The copies the Collection counts for a deck: {key: copies}, never more than it plays.
+function libClaims(x, o) {
+  const out = {},
+    I = {};
+  // counted before the full card data had arrived ("n:name"): the same card's key now
+  Object.entries(x.libIn || {}).forEach(([k, q]) => {
+    const y = /^[nu]:/.test(k) ? o.key(k.slice(2)) : k;
+    I[y] = Math.max(I[y] || 0, q);
+  });
+  if (Object.keys(I).length) copyNeeds([x], {}, o).forEach((m, k) => I[k] > 0 && (out[k] = Math.min(I[k], m.need)));
+  return out;
+}
+const wantQ = (d, o) => {
+  const w = new Map();
+  (d.want || []).forEach(x => w.set(o.key(x.n), (w.get(o.key(x.n)) || 0) + (x.q || 1)));
+  return w;
+};
+// Copies in the Collection that no deck uses: Map key -> copies. decks = saved decks (what they play, less what is still on their
+// Buy List); drafts = unsaved decks (only the copies already counted for them). Copies of one deck count together.
+function libFree(decks, drafts, owned, o) {
+  const free = new Map(),
+    groups = new Map(),
+    use = (x, k, q) => {
+      const g = groups.get(libRoot(x)) || new Map();
+      g.set(k, Math.max(g.get(k) || 0, q));
+      groups.set(libRoot(x), g);
+    };
+  Object.keys(owned || {}).forEach(n => free.set(o.key(n), (free.get(o.key(n)) || 0) + owned[n]));
+  (decks || []).forEach(x => {
+    const w = wantQ(x, o);
+    if (!x.example) copyNeeds([x], {}, o).forEach((m, k) => use(x, k, m.need - (w.get(k) || 0)));
+  });
+  (decks || []).concat(drafts || []).forEach(x => Object.entries(libClaims(x, o)).forEach(([k, q]) => use(x, k, q)));
+  groups.forEach(g => g.forEach((q, k) => q > 0 && free.has(k) && free.set(k, free.get(k) - q)));
+  free.forEach((q, k) => q <= 0 && free.delete(k));
+  return free;
+}
 function libOffer(d, decks, owned, o) {
   const free = new Map(),
-    want = new Map(),
+    want = o.all ? new Map() : wantQ(d, o),
     not = (!o.all && o.not) || {},
     seen = (!o.all && d.libSeen) || {},
-    groups = new Map([[libRoot(d), {}]]),
+    groups = new Map(),
     need = {},
     has = {},
     add = [];
+  let reused = 0;
   Object.keys(owned || {}).forEach(n => free.set(o.key(n), (free.get(o.key(n)) || 0) + owned[n]));
   [d].concat(decks || []).forEach(x => {
     const r = libRoot(x),
       g = groups.get(r) || {};
-    Object.entries(x.libIn || {}).forEach(([k, q]) => (g[k] = Math.max(g[k] || 0, q)));
+    Object.entries(libClaims(x, o)).forEach(([k, q]) => (g[k] = Math.max(g[k] || 0, q)));
     groups.set(r, g);
   });
-  groups.forEach(g => Object.entries(g).forEach(([k, q]) => free.set(k, (free.get(k) || 0) - q)));
-  if (!o.all) (d.want || []).forEach(w => want.set(o.key(w.n), (want.get(o.key(w.n)) || 0) + (w.q || 1)));
   const mine = groups.get(libRoot(d));
+  groups.forEach(g => g !== mine && Object.entries(g).forEach(([k, q]) => free.set(k, (free.get(k) || 0) - q))); // left for this deck
   copyNeeds([d], {}, o).forEach((m, k) => {
     const q = m.need - (want.get(k) || 0);
     if (q <= 0 || not[k]) return;
     need[k] = q;
-    const cov = Math.min(q, mine[k] || 0),
-      use = Math.min(q - cov, Math.max(0, free.get(k) || 0));
-    if (cov + use) has[k] = cov + use;
-    if (q > cov + use && q > (seen[k] || 0)) add.push({n: m.n, q: q - cov - use});
+    const got = Math.min(q, Math.max(0, free.get(k) || 0));
+    if (got) has[k] = got;
+    reused += Math.max(0, got - (mine[k] || 0));
+    if (q > got && q > (seen[k] || 0)) add.push({n: m.n, q: q - got});
   });
-  return {need, has, add};
+  return {need, has, add, reused};
 }
 // The saved deck this one is another copy of: the same commander and exactly the same cards.
 function libTwin(d, decks, o) {
@@ -81,13 +120,13 @@ function libTwin(d, decks, o) {
     s = sig(d);
   return (decks || []).find(x => x !== d && x.id !== d.id && !x.example && libRoot(x) !== d.id && sig(x) === s) || null;
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = {copyNeeds, copyShared, libOffer, libTwin};
+if (typeof module !== 'undefined' && module.exports) module.exports = {copyNeeds, copyShared, libOffer, libFree, libTwin};
 
 // ---------- app side ----------
 const COLX = {v: -1, M: null, sig: ''};
 function colNeeds() {
   if (typeof S === 'undefined' || !S.profile) return new Map();
-  const sig = (S.libV || 0) + '#' + S.profile.decks.map(d => d.id + ':' + (d.updatedAt || 0)).join(',') + '#' + Object.keys(lib()).length;
+  const sig = (S.libV || 0) + '#' + DBINFO.count + '#' + S.profile.decks.map(d => d.id + ':' + (d.updatedAt || 0)).join(',') + '#' + Object.keys(lib()).length;
   if (COLX.sig !== sig || !COLX.M) {
     COLX.sig = sig;
     COLX.M = copyNeeds(S.profile.decks, lib(), {key: keyOf, basic: isBasic});
@@ -101,6 +140,22 @@ function colOwn(n) {
     Object.keys(L).forEach(x => colOwn.m.set(keyOf(x), (colOwn.m.get(keyOf(x)) || 0) + L[x]));
   }
   return colOwn.m.get(keyOf(n)) || 0;
+}
+// Copies no deck uses (ui: "Free" in the Collection, "Use yours" on a deck's Buy List).
+function colFree() {
+  const M = colNeeds();
+  if (colFree.m !== M) {
+    colFree.m = M; // worked out again whenever the decks or the Collection change
+    colFree.f = libFree(S.profile.decks, libDecks().filter(d => !S.profile.decks.includes(d)), lib(), libOpt());
+  }
+  return colFree.f;
+}
+const colFreeSum = () => [...colFree().values()].reduce((a, q) => a + q, 0);
+// How many copies come free when this deck is deleted.
+function colFreedBy(id) {
+  const rest = S.profile.decks.filter(d => d.id !== id),
+    after = libFree(rest, libDecks().filter(d => !S.profile.decks.includes(d)), lib(), libOpt());
+  return [...after.values()].reduce((a, q) => a + q, 0) - colFreeSum();
 }
 const colDeckNames = m => m.decks.map(x => x.name + (x.q > 1 ? ' (' + x.q + ')' : '')).join(', ');
 // The saved decks a card is in (owner, 26 Dec: "If I search for a card that I own it should show what decks it's featured in").
@@ -173,11 +228,15 @@ function libUncount(n) {
   const k = keyOf(n);
   libDecks().forEach(d => d.libIn && delete d.libIn[k]);
 }
+// Waits for the full card data: without it the copies counted for the decks can't be matched to their cards.
 function libAskFor(id, next) {
   const d = S.profile.decks.find(x => x.id === id);
-  if (S.noAsk || askConfirm.pending || !libDeckDone(d)) return false;
-  const O = libCheck(d);
+  if (S.noAsk || askConfirm.pending || DBINFO.source === 'starter' || !libDeckDone(d)) return false;
+  const first = !d.libSeen && !d.libIn,
+    O = libCheck(d);
+  libAskFor.reused = O.reused;
   if (!O.add.length) {
+    if (first && O.reused) toast(d.name + ' uses ' + O.reused + ' free ' + (O.reused === 1 ? 'copy' : 'copies') + ' from your Collection.');
     persist(); // writes only when something changed
     return false;
   }
@@ -224,11 +283,13 @@ function ownNotSet(n, on) {
 }
 // Collection row: which decks use the card and whether there are copies enough for all of them.
 function colRowChips(n) {
-  const m = colNeeds().get(keyOf(n));
-  if (!m) return '';
-  return m.short > 0
+  const m = colNeeds().get(keyOf(n)),
+    fr = colFree().get(keyOf(n)) || 0,
+    free = fr ? ' <span class="chip good colfree" title="No deck uses ' + (fr === 1 ? 'this copy' : 'these copies') + '. Your next deck takes ' + (fr === 1 ? 'it' : 'them') + ' before new ones are added.">' + (m || fr > 1 ? fr + ' free' : 'Free') + '</span>' : '';
+  if (!m) return free;
+  return free + (m.short > 0
     ? ' <span class="chip warn" title="Your decks use ' + m.need + ' copies together: ' + esc(colDeckNames(m)) + '">Short ' + m.short + ' for ' + m.decks.length + ' deck' + (m.decks.length === 1 ? '' : 's') + '</span>'
-    : ' <span class="chip" title="' + esc(colDeckNames(m)) + '">In ' + (m.decks.length > 2 ? m.decks.length + ' decks' : m.decks.map(x => esc(x.name)).join(', ')) + '</span>';
+    : ' <span class="chip" title="' + esc(colDeckNames(m)) + '">In ' + (m.decks.length > 2 ? m.decks.length + ' decks' : m.decks.map(x => esc(x.name)).join(', ')) + '</span>');
 }
 // Collection: the cards you own that your decks share and need more copies of.
 function colSharedHtml() {
@@ -300,11 +361,21 @@ function colAct(act, v, n) {
     colMine(n);
     return true;
   }
-  if (act !== 'col-got') return false;
+  if (act !== 'col-got' && act !== 'col-use') return false;
   const [lid, i] = String(v).split('|'),
     g = (typeof buyGroups === 'function' ? buyGroups() : []).find(x => x.id === lid) || (cur() && lid === cur().id ? {list: cur().want || [], deck: cur()} : null),
     w = g && g.list[+i];
   if (!w) return true;
+  if (act === 'col-use') {
+    // a copy no deck uses is already in the Collection: it becomes this deck's, and none is added
+    const k = keyOf(w.n);
+    if (hasCard(g.deck, w.n)) (g.deck.libIn = g.deck.libIn || {})[k] = (g.deck.libIn[k] || 0) + (w.q || 1);
+    g.list.splice(+i, 1);
+    toast('Using your free ' + w.n + '. It is off this deck’s Buy List.');
+    touch();
+    render();
+    return true;
+  }
   if (g.deck && hasCard(g.deck, w.n)) libTake(g.deck, [{n: w.n, q: w.q || 1}]); // bought for this deck: its own copy
   else libAdd(w.n, w.q || 1);
   g.list.splice(+i, 1);
@@ -314,6 +385,8 @@ function colAct(act, v, n) {
   return true;
 }
 function colGotBtn(listId, i, x) {
+  if (S.profile.decks.some(d => d.id === listId) && (colFree().get(keyOf(x.n)) || 0) >= (x.q || 1))
+    return '<button class="btn sm" data-act="col-use" data-v="' + esc(listId) + '|' + i + '" title="No deck uses your copy: use it here instead of buying another">Use yours</button>';
   return '<button class="btn sm" data-act="col-got" data-v="' + esc(listId) + '|' + i + '" title="You bought it: add ' + (x.q || 1) + ' to your Collection and take it off this list">Got it</button>';
 }
 
