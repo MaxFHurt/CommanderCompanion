@@ -20,7 +20,7 @@
     '.imfoot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:10px}';
   document.head.appendChild(s);
 })();
-const IM_KIND_LABEL = {ramp: 'Ramp', draw: 'Card draw', removal: 'Removal', wipe: 'Board wipes', landsUp: 'More lands', landsDown: 'Fewer lands', curve: 'Lower curve', wins: 'Ways to win', mana: 'Better mana'};
+const IM_KIND_LABEL = {ramp: 'Ramp', draw: 'Card draw', removal: 'Removal', wipe: 'Board wipes', landsUp: 'More lands', landsDown: 'Fewer lands', rampDown: 'Less ramp', drawDown: 'Less card draw', removalDown: 'Less removal', wipeDown: 'Fewer board wipes', curve: 'Lower curve', wins: 'Ways to win', mana: 'Better mana'};
 // The sheet's state for the deck it was opened on: goal and options, cards kept or left out for this proposal, swaps unticked.
 function imState(d) {
   if (!S.im || S.im.id !== d.id) {

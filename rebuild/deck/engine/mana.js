@@ -122,6 +122,21 @@ function fixPlanSort(list) {
   const rank = p => (lead(p) ? 0 : (p.pt || 0) < 0 ? 2 : 1);
   return list.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? (b.pt || 0) - (a.pt || 0) : 0) || by(a, b));
 }
+// What a surplus is traded for: the job furthest under its target, else a card that serves the deck's plan and adds to no job that is
+// full. {is(card), w: in words}
+function surplusWants(d, A, from) {
+  const pc = planJob(d); // the main plan's own cards first (strats.js)
+  // never more of the same, nor more ramp for a deck with enough mana
+  const again = c => tags(c).roles.has(from) || (tags(c).roles.has('ramp') && manaCount(A).off >= 0);
+  if (pc && pc.have < pc.want) return {is: c => !tags(c).land && !again(c) && pc.did(c), w: pc.one};
+  const T = A.T,
+    gap = r => (T[r] ? (T[r] - (A.roles[r] || 0)) / T[r] : 0),
+    r = ['draw', 'removal', 'wipe', 'ramp'].filter(x => x !== from && (x !== 'ramp' || manaCount(A).off < 0)).sort((a, b) => gap(b) - gap(a))[0];
+  if (gap(r) > 0) return {is: c => !tags(c).land && !again(c) && tags(c).roles.has(r), w: FIX_KINDS[r].toLowerCase()};
+  const full = c => ['ramp', 'draw', 'removal', 'wipe'].some(x => tags(c).roles.has(x) && (x === from || x === 'ramp' || (A.roles[x] || 0) >= (T[x] || 0) + jobRoom(T[x] || 0).ok)),
+    plan = planGuard(d);
+  return {is: c => !tags(c).land && !full(c) && (!plan || planCard(c, d)), w: plan ? 'a card of your plan' : 'a stronger card'};
+}
 function fixSwaps(d, kind, o) {
   o = o || {};
   if (d.format !== 'commander' || !find(d.commander)) return [];
@@ -221,6 +236,15 @@ function fixSwaps(d, kind, o) {
       cutsFor(kind),
       'Adds ' + FIX_KINDS[kind].toLowerCase()
     );
+  if (kind === 'plan') {
+    // cards that do the main plan's own job; mana past the ramp target goes first, then what the deck can best spare
+    const pc = planJob(d);
+    if (!pc) return [];
+    const over = A.roles.ramp - T.ramp,
+      L = cutsFor('').filter(x => !pc.did(x.c)),
+      first = over > 0 ? L.filter(x => x.roles.has('ramp')).slice(0, over) : [];
+    return pairUp(best(c => pc.did(c) && !tags(c).land, n), first.concat(L.filter(x => !first.includes(x))), 'Does what your main plan is about');
+  }
   if (kind === 'landsUp') {
     const lands = best(c => tags(c).land && [...landColors(c)].some(z => ctx.ident.includes(z)) && landSpeed(c) !== 'tapped', n);
     const bas = splitBasics(Math.max(1, n - lands.length), ctx)
@@ -228,18 +252,22 @@ function fixSwaps(d, kind, o) {
       .filter(x => x.c);
     return pairUp(lands.concat(bas), cutsFor(''), 'Adds a land');
   }
-  if (kind === 'landsDown') {
-    const L = d.cards
-      .map(e => ({e, c: find(e.n)}))
-      .filter(x => x.c && !x.e.l && tags(x.c).land)
-      .map(x => ({n: x.e.n, v: isBasic(x.c.n) ? -1 : val(x.c) - (landSpeed(x.c) === 'tapped' ? 5 : 0)}))
-      .sort((a, b) => a.v - b.v);
-    const need = ['ramp', 'draw', 'removal', 'wipe'].sort((a, b) => A.roles[a] - T[a] - (A.roles[b] - T[b]))[0];
-    return pairUp(
-      best(c => !tags(c).land && tags(c).roles.has(need), n),
-      L,
-      'Swaps a land for ' + FIX_KINDS[need].toLowerCase()
-    );
+  // too many of something (owner, 28 Dec): the surplus goes for what the deck is short of
+  if (/Down$/.test(kind)) {
+    const j = kind.slice(0, -4),
+      L =
+        j === 'lands'
+          ? d.cards
+              .map(e => ({e, c: find(e.n)}))
+              .filter(x => x.c && !x.e.l && tags(x.c).land)
+              .map(x => ({n: x.e.n, v: isBasic(x.c.n) ? -1 : val(x.c) - (landSpeed(x.c) === 'tapped' ? 5 : 0)}))
+              .sort((a, b) => a.v - b.v)
+          : // a card that also does another job the deck needs, or serves its plan, is not the spare one
+            spells
+              .filter(x => x.roles.has(j) && !CORE.has(x.c._n) && ![...x.roles].some(r => r !== j && JOBS.includes(r) && short(r)) && !(planGuard(d) && planCard(x.c, d)))
+              .sort((a, b) => a.v - b.v),
+      W = surplusWants(d, A, j);
+    return pairUp(best(W.is, n), L, (j === 'lands' ? 'Swaps a spare land for ' : 'Swaps spare ' + FIX_KINDS[j].toLowerCase() + ' for ') + W.w);
   }
   if (kind === 'mana') {
     if (ctx.ident.length < 2) return []; // one-colour decks can't be stuck on a colour
@@ -366,12 +394,14 @@ function spareLands(d) {
     });
   return out.slice(0, extra);
 }
-// A deck is short of lands when it runs fewer than its target: then a spell may make room for a land (owner, Build 138), if the deck
+// A deck is short of lands when the Lands and ramp check says so: then a spell may make room for a land (owner, Build 138), if the deck
 // score agrees. The Lands check says the same (28 Dec: it also read the practice games, so a deck at 35 of 35 lands was told that
 // missing lands were its bigger problem).
 function manaStarved(d) {
   const A = analyze(d);
-  return A.lands < A.T.lands;
+  if (d.format !== 'commander') return A.lands < A.T.lands;
+  const m = manaRead(A);
+  return m.side === 'under' && m.key === 'Lands';
 }
 // The lands the Mana fix offers: untapped lands making two or more of the deck's colours, then (short of mana) any untapped land
 // making a deck colour.
@@ -922,6 +952,42 @@ const manaText = m => 'Stuck without a color a spell needs in ' + Math.round(m.c
 // Deck health (the Build stats indicators and the Health pop-up): each indicator good, warn, bad or info. e: the deck's evaluation
 // (evaluateDeck) when it has one. Shared with the generator's finish (owner, 7 Dec: "we should never generate any deck with a
 // health problem") and the tests.
+// ----- targets read both ways (owner, 28 Dec: "Health should indicate how close we are to a target not be a one way judge. If we have
+// too many it should also call it out. Ramp should be counted with lands for a decks land generation amount") -----
+const HB_JOBS = [['Ramp', 'ramp'], ['Draw', 'draw'], ['Removal', 'removal'], ['Wipes', 'wipe']];
+// How far over its target a job may run: up to .ok still reads great, up to .most reads good, past that it is too many.
+const jobRoom = want => ({ok: Math.max(2, Math.round(want * 0.25)), most: Math.max(4, Math.round(want * 0.5))});
+// Cards over a job's target. A card that serves the deck's plan is never a spare one, however many jobs it does along the way (a deck
+// of creatures that draw is not a deck with too much card draw), so only the others count.
+function jobOver(d, A, r) {
+  const extra = (A.roles[r] || 0) - (A.T[r] || 0);
+  if (!A.T[r] || extra <= jobRoom(A.T[r]).ok) return Math.max(0, extra);
+  const off = d.cards.reduce((n, x) => {
+    const c = find(x.n);
+    return n + (c && !tags(c).land && tags(c).roles.has(r) && !(planGuard(d) && planCard(c, d)) ? x.q || 1 : 0);
+  }, 0);
+  return Math.min(extra, off);
+}
+// Lands and ramp as one count: what the deck has, what it wants, and which of the two is furthest off. The land target already falls
+// as cheap ramp goes in (library.js landTarget), so the two targets add up to one.
+const MANA_ROOM = {ok: 2, most: 4, bad: 8}; // cards over the total: great, good, okay; past the last it is bad
+function manaCount(A) {
+  const have = A.mana != null ? A.mana : A.lands + (A.roles.ramp || 0),
+    want = A.T.mana != null ? A.T.mana : A.T.lands + (A.T.ramp || 0);
+  return {have, want, off: have - want, land: A.lands - A.T.lands, ramp: (A.roles.ramp || 0) - (A.T.ramp || 0)};
+}
+// {s, lv, side, n, key, kind}: side 'under' or 'over', n cards to change, key and kind the fix that does it
+function manaRead(A) {
+  const m = manaCount(A),
+    out = (lv, side, n, key, kind) => Object.assign(m, {lv, s: lv === 'great' ? 'good' : lv === 'bad' ? 'bad' : 'warn', side, n, key, kind});
+  // ramp stands in for a land or two, no more: a hand of rocks and no lands casts nothing. And lands don't make up for hardly any ramp
+  if (m.land <= -3) return out(m.land <= -4 && m.off <= -4 ? 'bad' : m.land <= -6 ? 'bad' : 'okay', 'under', -m.land, 'Lands', 'landsUp');
+  if (A.T.ramp && m.off <= MANA_ROOM.ok && m.ramp <= -3 && A.roles.ramp <= A.T.ramp * 0.5) return out(m.off <= -6 ? 'bad' : 'okay', 'under', -m.ramp, 'Ramp', 'ramp');
+  if (m.off < 0) return m.land <= m.ramp ? out(m.off >= -2 ? 'good' : m.off > -6 ? 'okay' : 'bad', 'under', -m.off, 'Lands', 'landsUp') : out(m.off >= -2 ? 'good' : m.off > -6 ? 'okay' : 'bad', 'under', -m.off, 'Ramp', 'ramp');
+  if (m.off <= MANA_ROOM.ok) return out('great', '', 0, 'Lands', 'landsUp');
+  const lv = m.off <= MANA_ROOM.most ? 'good' : m.off <= MANA_ROOM.bad ? 'okay' : 'bad';
+  return m.land > m.ramp ? out(lv, 'over', m.off, 'Lands', 'landsDown') : out(lv, 'over', m.off, 'Ramp', 'rampDown');
+}
 function deckHealth(d, A, e) {
   A = A || analyze(d);
   const T = A.T;
@@ -941,23 +1007,36 @@ function deckHealth(d, A, e) {
         ? open + ' open slot' + (open === 1 ? '' : 's')
         : A.size + ' cards, legal'
   });
-  // Lands: too few is a problem, and so are three or more over the target (owner: the extras can go for other cards)
-  if (T.lands) {
+  // Lands and ramp are one check in Commander: the deck's mana. A 60-card deck has too little ramp to add up, so there it is lands alone
+  const jobs = HB_JOBS.filter(([k]) => k !== 'Ramp' || d.format !== 'commander');
+  if (T.lands && d.format === 'commander') {
+    const m = manaRead(A);
+    H.push({k: 'Lands', s: m.s, lv: m.lv, side: m.side, n: m.n, fix: m.key, kind: m.kind, have: m.have, want: m.want, t: m.have + ' / ' + m.want});
+  } else if (T.lands) {
     const over = A.lands - T.lands;
     H.push({
       k: 'Lands',
       s: over >= 6 ? 'bad' : over >= 3 ? 'warn' : A.lands >= T.lands ? 'good' : T.lands - A.lands >= 4 ? 'bad' : 'warn',   // lands: red only 4+ short
-      t: A.lands + ' / ' + T.lands + (over >= 3 ? ' · ' + over + ' more than needed' : '')
+      side: over >= 3 ? 'over' : over < 0 ? 'under' : '',
+      n: Math.abs(over),
+      kind: over > 0 ? 'landsDown' : 'landsUp',
+      have: A.lands,
+      want: T.lands,
+      t: A.lands + ' / ' + T.lands
     });
   }
-  [
-    ['Ramp', A.roles.ramp, T.ramp],
-    ['Draw', A.roles.draw, T.draw],
-    ['Removal', A.roles.removal, T.removal],
-    ['Wipes', A.roles.wipe, T.wipe]
-  ].forEach(([k, h, w]) => {
-    if (w) H.push({k, s: st(h, w), t: h + ' / ' + w});
+  jobs.forEach(([k, r]) => {
+    const h = A.roles[r],
+      w = T[r];
+    if (!w) return;
+    const over = h > w ? jobOver(d, A, r) : 0,
+      R = jobRoom(w),
+      x = {k, s: st(h, w), have: h, want: w, side: h < w ? 'under' : over > R.ok ? 'over' : '', n: h < w ? w - h : over, kind: r, t: h + ' / ' + w};
+    if (x.side === 'over') Object.assign(x, {s: 'warn', kind: r + 'Down', lv: over <= R.most ? 'good' : 'okay'});
+    H.push(x);
   });
+  const pc = planJob(d); // the main plan's own job (strats.js PLAN_DOES)
+  if (pc) H.push({k: 'Main plan', s: st(pc.have, pc.want), t: pc.have + ' / ' + pc.want, pc});
   // a commander that costs 7 or more is built around big spells (Kozilek, Eldrazi): its deck's curve may sit higher (owner, 7 Dec)
   const cv = ((A.ctx && A.ctx.cmd && A.ctx.cmd.cmc) || 0) >= 7 ? 1.2 : 0;
   H.push({k: 'Curve', s: A.avg <= 3.3 + cv ? 'good' : A.avg <= 3.7 + cv ? 'warn' : 'bad', t: 'avg ' + A.avg.toFixed(2)});
@@ -999,9 +1078,9 @@ function deckHealth(d, A, e) {
 // total budget, until every check passes or no swap helps. Never cuts the staples (CORE), locked cards or the cards in o.keep.
 // o.own (owned: free for the budget), o.keep (names), o.eval (also the checks that need practice games: mana, ways to win;
 // slower), o.max (swaps, default 14), o.cutOnly (Set of normalised names: only these may go, e.g. a refill's new cards). Returns the swaps made [{cut, add, k}], with .left: the checks that still fail.
-const HF_KIND = {Lands: 'landsUp', Ramp: 'ramp', Draw: 'draw', Removal: 'removal', Wipes: 'wipe', Curve: 'curve', Mana: 'mana', 'Win routes': 'wins'};
+const HF_KIND = {Lands: 'landsUp', Ramp: 'ramp', Draw: 'draw', Removal: 'removal', Wipes: 'wipe', Curve: 'curve', Mana: 'mana', 'Win routes': 'wins', 'Main plan': 'plan'};
 function healthFails(d, e) {
-  return deckHealth(d, analyze(d), e).filter(x => (x.s === 'warn' || x.s === 'bad') && HF_KIND[x.k]);
+  return deckHealth(d, analyze(d), e).filter(x => (x.s === 'warn' || x.s === 'bad') && HF_KIND[x.k]).map(x => Object.assign(x, {kind: x.kind || HF_KIND[x.k]}));
 }
 // What a land gives this deck: the colours it really makes (a basic fetcher: the colours of the basics in the deck), weighted by how
 // many of the deck's coloured pips need them, plus speed.
@@ -1121,8 +1200,7 @@ function healthFinish0(d, o) {
     const A = analyze(d);
     let did = false;
     for (const h of F) {
-      let kind = HF_KIND[h.k];
-      if (kind === 'landsUp' && A.lands > A.T.lands) kind = 'landsDown';
+      const kind = h.kind;
       if (kind === 'mana' && ctxOf(d).ident.length < 2) continue;
       // 4-5 colours: the whole mana base at once (idea manabase45), once per finish
       if (kind === 'mana' && !tried.has('mb45') && ctxOf(d).ident.length >= 4) {

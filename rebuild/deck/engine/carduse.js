@@ -320,6 +320,8 @@ function cardClash(c, d) {
     const at = m.index + m[0].search(/\w/),
       from = Math.max(o.lastIndexOf('.', at), o.lastIndexOf('\n', at)) + 1,
       s = o.slice(from, m.index + m[0].length + 80).split(/\.(?:\s|$)|\n/).filter(Boolean)[0] || '';
+    // an ability you pay for goes off when you choose (Relic of Progenitus); a sweep of the board is all that such a card is for
+    if (/graveyard/i.test(m[0]) && /^[^."]*:\s/.test(o.slice(Math.max(o.lastIndexOf('\n', at), o.lastIndexOf('. ', at)) + 1, at))) continue;
     if (CU_THEIRS.test(s) || (once && /this turn|until|your next turn|prevent|can't/i.test(s))) continue;
     let n = 0;
     d.cards.forEach(e => {
@@ -397,4 +399,73 @@ function cardUse0(d) {
   }
   R.list.sort((a, b) => (b.why === 'clash') - (a.why === 'clash') || b.rate - a.rate || (a.n < b.n ? -1 : 1));
   return R;
+}
+// ----- what goes in for a card that isn't used -----
+// The cards of the deck's own plan that could take its place, best first: [{c, v}]. A card counts when it does the main plan's work, or
+// fits or feeds a picked plan: a mana rock the commander's players all run fits the deck too, but it is no answer to a card that does
+// nothing for the plan. o: {own: names that cost nothing, ok(c): the caller's price and set limits, wide: any card that fits the deck}.
+function usePool(d, o) {
+  const cx = ctxOf(d),
+    str = strengthOn(d),
+    val = c => (str ? strValue(c, d, false) : baseScore(c, d, cx).s),
+    dis = new Set((d.dismissed || []).map(norm)),
+    inD = new Set(d.cards.map(e => keyOf(e.n)).concat([d.commander, d.partner].filter(Boolean).map(keyOf))),
+    J = planJob(d),
+    serves = c => (!!J && J.did(c)) || (d.aims || []).some(a => matchAim(c, a, cx.tribe || d.tribe) >= 0.7 || aimFeed(c, a)),
+    on = (d.aims || []).length && !o.wide ? serves : c => planCard(c, d) && !tags(c).roles.has('ramp'),
+    first = c => (J && J.have < J.want && J.did(c) ? 1 : 0); // the main plan short of cards: those before the rest
+  return LIB.filter(
+    c =>
+      c.r && c.r < 12000 && !tags(c).land && legalIn(c, 'commander') && (c.ci || []).every(z => cx.ident.includes(z)) && !inD.has(c._k) && !dis.has(c._n) &&
+      mustOk(c, d) && (o.own.has(c._n) || o.ok(c)) && on(c) && !cardClash(c, d)
+  )
+    .map(c => ({c, v: val(c)}))
+    .sort((a, b) => first(b.c) - first(a.c) || b.v - a.v || (a.c.n < b.c.n ? -1 : 1));
+}
+// The cards of a pool that would sit unused too: read with all of them in the deck at once.
+function useBad(d, out, pool) {
+  const t = Object.assign({}, d, {cards: d.cards.filter(e => !out.includes(e.n)).concat(pool.map(x => ({n: x.c.n, q: 1})))});
+  return new Set(cardUse0(t).list.map(x => x.n));
+}
+// The last step of a build (UP.hUse): a new deck starts with no card its own practice games never use (owner's rule: a generated deck
+// never starts with a health problem). Each goes for the best card of the plan that is used, within the total (o.cap, as in jobsFill)
+// and with every other check as it was. Returns the swaps [{cut, add, k: 'use'}].
+function useFix(d, o) {
+  const out = [];
+  if (!UP.hUse || d.format !== 'commander' || !find(d.commander)) return out;
+  const own = o.own || new Set(),
+    cap = o.cap > 0 ? o.cap : Infinity,
+    keep = new Set([...CORE, ...(o.keep || []).map(norm), ...((d.contract && d.contract.required) || []).map(norm)]);
+  // cards of the plan first; then any card that fits the deck; then a theme lock lets in one from outside the theme, as jobsFill does
+  for (const lv of [0, 1, 2]) {
+    const r0 = THEME_RELAX;
+    if (lv === 2) THEME_RELAX = true;
+    try {
+      const list = cardUse(d).list.filter(x => !keep.has(norm(x.n)) && !(entryOf(d, x.n) || {l: 1}).l);
+      if (!list.length) break;
+      const room = Math.max(0, cap - deckCost(d, own)) + Math.max(...list.map(x => (find(x.n) || {}).p || 0)),
+        pool = usePool(d, {
+          own,
+          wide: lv > 0,
+          ok: c => (cap === Infinity || (c.p != null && c.p <= room + 0.005)) && (!d.tier || d.tier === 'apex' || c.p == null || underCap(c.p, d.tier)) && (typeof gbOk !== 'function' || gbOk(c, d))
+        }).slice(0, 40),
+        bad = useBad(d, list.map(x => x.n), pool);
+      for (const x of list) {
+        const G = healthGap(d),
+          m = manaGap(d),
+          cost = deckCost(d, own);
+        for (const y of pool) {
+          if (bad.has(y.c.n) || d.cards.some(e => keyOf(e.n) === y.c._k)) continue;
+          const u = withSwap(d, x.n, y.c.n);
+          if (deckCost(u, own) > Math.max(cap, cost) + 0.005 || !gapHolds(G, healthGap(u)) || manaGap(u) > m + 1e-9) continue;
+          d.cards = u.cards;
+          out.push({cut: x.n, add: y.c.n, k: 'use'});
+          break;
+        }
+      }
+    } finally {
+      THEME_RELAX = r0;
+    }
+  }
+  return out;
 }

@@ -279,12 +279,14 @@ const FEED_RETURN = /dies(?: this turn)?,[^.\n]*\breturn (?:it|that card|this ca
   FEED_WHEEL = /each player (?:may )?discards? (?:their|his or her) hand|\bupkeep, discard (?:two|three) cards/i,
   FEED_FODDER = /\bcreates? (?:two|three|four|five|x|that many|a number of|\d+) [^.\n]*creature tokens?|(?:for each [^.\n]*|whenever [^.\n]*|at the beginning of [^.\n]*|:[^.\n]*)\bcreates? an? [^.\n]*creature token/i,
   FEED_LEAVES = /whenever (?:a|another|one or more)[^.,\n]*(?:creatures?|permanents?)[^.,\n]* leaves? the battlefield/i,
+  // a copied permanent spell comes in as a token copy (Spider-Verse in a Clones / copies deck)
+  FEED_COPYPERM = /\bcopy (?:it|that spell|target [^.\n]*spell)\b[^\n]*\bpermanent spell|\bcopy (?:target |that |a |each )?(?:creature|permanent) spell/i,
   FEED_TABLE = /damage to each (?:opponent|other player|player)\b|noncombat damage to an opponent|each (?:opponent|other player) (?:loses|sacrifices|discards|exiles)|two target players each[^\n]*lose life|target opponent gains control of|attacks? each combat if able/i;
 const feeds = c => {
   if (c._feed && c._feed.o === c.o) return c._feed;
   const o = c.o || '',
     t = re => re.test(o);
-  return (c._feed = {o: c.o, sac: t(FEED_SAC), dis: t(FEED_DISCARD) || t(FEED_WHEEL), back: t(FEED_RETURN), copies: t(FEED_COPIES), recur: t(FEED_RECUR), mill: PICKS.selfmill.re.test(o), fodder: t(FEED_FODDER), leaves: t(FEED_LEAVES), table: t(FEED_TABLE)});
+  return (c._feed = {o: c.o, sac: t(FEED_SAC), dis: t(FEED_DISCARD) || t(FEED_WHEEL), back: t(FEED_RETURN), copies: t(FEED_COPIES), recur: t(FEED_RECUR), mill: PICKS.selfmill.re.test(o), fodder: t(FEED_FODDER), leaves: t(FEED_LEAVES), table: t(FEED_TABLE), copyperm: t(FEED_COPYPERM)});
 };
 // What each job does for a plan, in words that finish "For <plan>, it …"
 const FEED_FOR = {
@@ -292,6 +294,7 @@ const FEED_FOR = {
   sacrifice: [['sac', 'gives you a way to sacrifice creatures'], ['back', 'brings a sacrificed creature back'], ['fodder', 'makes creatures to sacrifice'], ['leaves', 'pays you when a creature leaves']],
   etb: [['back', 'makes a creature enter again when it dies'], ['copies', 'gives you an enter effect again']],
   selfdiscard: [['dis', 'discards your own cards']],
+  clones: [['copyperm', 'copies creatures and other permanents as you cast them']],
   annoy: [['table', 'hurts or disrupts your opponents']]
 };
 Object.assign(FEED_FOR, {graveyard: FEED_FOR.reanimator, aristocrats: FEED_FOR.sacrifice, fling: FEED_FOR.sacrifice, blink: FEED_FOR.etb, flicker: FEED_FOR.etb, 'self-discard': FEED_FOR.selfdiscard, madness: FEED_FOR.selfdiscard, delirium: FEED_FOR.selfdiscard, castgrave: FEED_FOR.selfdiscard, groupslug: FEED_FOR.annoy, 'group-slug': FEED_FOR.annoy});
@@ -374,4 +377,56 @@ function stratFloor(d, own, keep) {
     goalRank(d, a, rows().map(r => r.c).filter(c => fits(c, a))).slice(0, share(a)).forEach(c => out.includes(c.n) || out.push(c.n));
   }
   return out;
+}
+
+// ----- Does the deck do its main plan? (owner, 28 Dec, after playing his reanimator Deadpool: "I had a ton of mana and didn't find many
+// reanimating spells") -----
+// A plan's own cards (matchAim) and the cards that feed it (aimFeed) count alike everywhere else: a Reanimator deck with sixteen "Reanimator
+// cards" held six that return a creature, and nothing said so. PLAN_DOES names the job itself for the plans where the two differ: did = the
+// card does it, want = how many the deck needs when the player picked the plan, few = the least when the plan came from EDHREC (there the
+// commander's own players set it: the play rates of such cards on the theme's page). Measured on the theme pages we have: 3 to 8 reanimation
+// cards, 3 to 5 sacrifice outlets. Eight in 99 cards: one by turn 7 in 72% of games (three: 37%).
+const REANIM_DOES =
+  /\b(?:return|put)s?\b[^.]*\b(?:creature|permanent)(?:,? (?:and\/or|or|and) \w+)? cards?\b[^.]*\bgraveyards?\b[^.]*\b(?:on)?to the battlefield|\benchanted creature card (?:on)?to the battlefield|puts all cards they exiled this way onto the battlefield|creature cards? in (?:your|a) graveyard[^]*\breturn (?:the chosen|that|those|them) ?(?:cards?)? to the battlefield/i;
+const PLAN_DOES = {
+  reanimator: {did: c => REANIM_DOES.test((c.o || '').replace(/\([^)]*\)/g, '')), want: 8, few: 5, one: 'card that brings creatures back', many: 'cards that bring creatures back'},
+  sacrifice: {did: c => feeds(c).sac, want: 4, few: 3, one: 'card that sacrifices creatures', many: 'cards that sacrifice creatures'}
+};
+const planJobDid = (c, k) => {
+  const m = c._pd && c._pd.o === c.o ? c._pd : (c._pd = {o: c.o});
+  return k in m ? m[k] : (m[k] = !tags(c).land && !!PLAN_DOES[k].did(c));
+};
+// The main plan's count: {k, a, want, have, did, one, many}; null when the first plan has no job of its own to count. Fewer are asked
+// for where the colors have few such cards.
+function planJob(d) {
+  if (!UP.planDo || !d || d.format !== 'commander') return null;
+  const a = (d.aims || [])[0],
+    tag = a && isEdhAim(a) ? a.slice(4) : '',
+    k = !a ? '' : !tag ? a : PLAN_DOES[tag] ? tag : stratOfTag(tag) || (tag === 'aristocrats' ? 'sacrifice' : '');
+  if (!Object.prototype.hasOwnProperty.call(PLAN_DOES, k)) return null;
+  const P = PLAN_DOES[k],
+    did = c => planJobDid(c, k),
+    id = ctxOf(d).ident,
+    picked = d.aimAuto === false || !!d.aimLocked,
+    pg = tag && (EDH.tmap || {})[tag];
+  let want = P.want;
+  if (!picked && pg) {
+    let n = 0;
+    (pg.map || pg).forEach((x, key) => {
+      const c = IDX.get(key);
+      if (c && did(c)) n += x.inc != null ? x.inc : +x || 0;
+    });
+    want = Math.max(P.few, Math.min(P.want, Math.round(n * 1.2)));
+  } else if (!picked) want = P.few;
+  want = Math.min(want, Math.ceil(planJobPool(k, id) / 4));
+  if (!want) return null;
+  return {k, a, want, did, one: P.one, many: P.many, have: d.cards.reduce((n, e) => { const c = find(e.n); return n + (c && did(c) ? 1 : 0); }, 0)};
+}
+// how many cards of these colors do the job, among those people play
+let PLAN_POOL = {lib: null, m: new Map()};
+function planJobPool(k, id) {
+  if (PLAN_POOL.lib !== LIB || PLAN_POOL.n !== LIB.length) PLAN_POOL = {lib: LIB, n: LIB.length, m: new Map()};
+  const key = k + '|' + id.slice().sort().join('');
+  if (!PLAN_POOL.m.has(key)) PLAN_POOL.m.set(key, LIB.reduce((n, c) => n + (c.r && c.r < 6000 && legalIn(c, 'commander') && c.ci.every(z => id.includes(z)) && planJobDid(c, k) ? 1 : 0), 0));
+  return PLAN_POOL.m.get(key);
 }

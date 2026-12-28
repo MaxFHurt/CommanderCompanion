@@ -23,6 +23,12 @@ function healthGap(d) {
     put('landsDown', A.lands - T.lands - 2);
   }
   HG_ROLES.forEach(r => T[r] && put(r, T[r] - A.roles[r]));
+  // too many counts as well (owner, 28 Dec: "If we have too many it should also call it out"): lands and ramp as one total, the other
+  // jobs past the room deckHealth gives them (jobOver leaves out the cards that serve the plan)
+  if (UP.hOver) {
+    if (T.lands) put('manaDown', manaCount(A).off - MANA_ROOM.ok);
+    HG_ROLES.forEach(r => r !== 'ramp' && T[r] && A.roles[r] > T[r] && put(r + 'Down', jobOver(d, A, r) - jobRoom(T[r]).ok));
+  }
   const line = 3.3 + (((A.ctx && A.ctx.cmd && A.ctx.cmd.cmc) || 0) >= 7 ? 1.2 : 0);
   put('curve', (A.avg - line) / HG_CURVE);
   const fin = d.cards.reduce((n, e) => {
@@ -30,6 +36,8 @@ function healthGap(d) {
     return n + (c && !tags(c).land && isFinisher(c) ? 1 : 0);
   }, 0);
   if (fin < 4 && !combosOf(d, A.ctx.ident).full.some(x => x.win)) put('wins', 4 - fin);
+  const pc = planJob(d);
+  if (pc) put('plan', pc.want - pc.have); // cards that do the main plan's own job
   const prof = A.ctx.cmd && profileOf(A.ctx.cmd);
   if (prof)
     prof.needs.forEach(k => {
@@ -121,6 +129,7 @@ function fillJobs(d, o, keep, lv, out) {
     lands = pool.filter(c => tags(c).land && [...landColors(c)].some(z => ctx.ident.includes(z)) && landSpeed(c) !== 'tapped'),
     spells = pool.filter(c => !tags(c).land),
     // the cards that fill a check, best first; a cheap one of each is always among them, so a full budget still finds one
+    core = planJob(d),
     fits = k => {
       const need = k.startsWith('need:') ? k.slice(5) : '',
         L =
@@ -128,8 +137,12 @@ function fillJobs(d, o, keep, lv, out) {
             ? lands
             : k === 'landsDown'
               ? spells
+              : /Down$/.test(k)
+                ? spells.filter(surplusWants(d, analyze(d), k === 'manaDown' ? 'ramp' : k.slice(0, -4)).is)
               : k === 'curve'
                 ? spells.filter(c => (c.cmc || 0) <= 2)
+                : k === 'plan'
+                  ? spells.filter(c => core && core.did(c))
                 : k === 'wins'
                   ? spells.filter(isFinisher)
                   : need
@@ -154,9 +167,11 @@ function fillJobs(d, o, keep, lv, out) {
     // over the cards still to come, so the first doesn't take it all; a dearer card only when nothing else is found
     const share = cap === Infinity ? Infinity : (1.5 * room) / Math.max(1, Math.ceil(gapSum(G))) + 0.01;
     for (const [most, extraMax] of [[6, share], [99, share], [99, Infinity]]) for (const k of best ? [] : Object.keys(G)) {
-      if (!fitM.has(k)) fitM.set(k, fits(k));
+      if (!fitM.has(k) || /Down$/.test(k)) fitM.set(k, fits(k)); // what a surplus goes for changes as the jobs fill
       const cuts = cards
           .filter(x => (tags(x.c).land ? k === 'landsDown' || (extra && x === extra) : k !== 'landsDown' && (k !== 'curve' || (x.c.cmc || 0) >= 4)))
+          // too many of a job: one of its own cards goes
+          .filter(x => !/Down$/.test(k) || tags(x.c).land || tags(x.c).roles.has(k === 'manaDown' ? 'ramp' : k.slice(0, -4)))
           // a card whose job is at or below its target can only go for a card that does the job too
           .map(x => ({x, tight: roles(x.c).filter(r => spare(r) <= 0), v: x === extra || isBasic(x.c.n) ? -1 : worth(x.c) - (k === 'curve' ? (x.c.cmc || 0) * 1.5 : 0)}))
           .sort((a, b) => a.v - b.v),

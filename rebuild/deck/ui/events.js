@@ -2275,8 +2275,8 @@ function handleAct(act, v, n, pArg, cutArg) {
       }
       break;
     case 'use-keep':
-      if (!d || !el.dataset.n) return;
-      useKeep(d, el.dataset.n);
+      if (!d || !n) return;
+      useKeep(d, n);
       break;
     case 'h-unignore':
       if (!d) return;

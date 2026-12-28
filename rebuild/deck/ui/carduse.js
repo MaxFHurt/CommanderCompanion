@@ -63,33 +63,18 @@ function useWhy(x) {
 // ----- the swaps: each flagged card for a card that serves the plan and does get used here -----
 function useSwaps(d, list) {
   const own = ownSet(),
-    cx = ctxOf(d),
     US = typeof upSetOf === 'function' ? upSetOf(d) : null,
     cap = US ? (US.max != null ? US.max : Infinity) : TIERS[d.tier] && isFinite(TIERS[d.tier].cap) ? TIERS[d.tier].cap : Infinity,
-    dis = new Set((d.dismissed || []).map(norm)),
-    str = strengthOn(d),
-    val = c => (str ? strValue(c, d, false) : baseScore(c, d, cx).s),
-    P = LIB.filter(
-      c =>
-        c.r && c.r < 12000 && !tags(c).land && legalIn(c, 'commander') && (c.ci || []).every(z => cx.ident.includes(z)) && !hasCard(d, c.n) && !dis.has(c._n) && mustOk(c, d) &&
-        c.n !== d.commander && c.n !== d.partner && (own.has(c._n) || (c.p != null && c.p < cap)) && planCard(c, d) && !cardClash(c, d)
-    )
-      .map(c => ({c, v: val(c)}))
-      .sort((a, b) => b.v - a.v),
+    P = usePool(d, {own, ok: c => c.p != null && c.p < cap}),
     // the strongest, and the strongest that cost little or nothing
     pool = [...new Set(P.slice(0, 10).concat(P.filter(x => own.has(x.c._n) || x.c.p < 2).slice(0, 8)))],
     out = [],
     used = new Set();
-  // the pool is tried in this deck at once: a card that would sit unused too is no fix
-  const t = deckCopy(d);
-  list.forEach(x => cutCard(t, x.n, 1));
-  pool.forEach(x => addCard(t, x.c.n, 1));
-  const bad = new Set(cardUse0(t).list.map(x => x.n));
+  const bad = useBad(d, list.map(x => x.n), pool);
   for (const x of list) {
-    const L = fixQuiet(
-        d,
-        pool.filter(y => !bad.has(y.c.n) && !used.has(y.c.n)).map(y => ({cut: x.n, add: y.c.n, q: 1, dScore: powGain(d, x.n, y.c.n, 1), str: true})).filter(p => p.dScore == null || p.dScore >= 0)
-      ),
+    const all = pool.filter(y => !bad.has(y.c.n) && !used.has(y.c.n)).map(y => ({cut: x.n, add: y.c.n, q: 1, dScore: powGain(d, x.n, y.c.n, 1), str: true})).filter(p => p.dScore == null || p.dScore >= 0),
+      ok = fixQuiet(d, all),
+      L = ok === all ? [] : ok, // every one would raise another alert: none is offered
       best = fixOrder(L.map((p, i) => ({p, i})), own, d);
     // the cheapest, and the one that does the most
     [best[0], best.length > 1 ? best[best.length - 1] : null].filter(Boolean).forEach(o => {

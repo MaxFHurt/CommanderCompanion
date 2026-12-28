@@ -960,7 +960,8 @@ const SCORE_DESC = {
   mana: 'From 300 practice games the app plays out alone: how often the deck has the right colors and enough lands on time, and how smoothly it spends its mana. 10% of the score.'
 };
 const HEALTH_DESC = {
-  Lands: 'Lands in the deck. Commander decks usually want 35 to 38; fewer means missed land drops, more means flooding.',
+  'Lands and ramp': 'Lands, mana rocks, mana creatures and land search together: all the cards that make your mana. Too few and you can’t cast your spells, too many and you draw mana when you need a spell.',
+  Lands: 'Lands in the deck. Fewer than the target means missed land drops, more means flooding.',
   Ramp: 'Cards that make extra mana or put lands onto the battlefield (mana rocks, mana creatures, land ramp). They let you cast big spells early.',
   'Card draw': 'Cards that draw extra cards or give repeated card advantage, so you do not run out of things to do.',
   Removal: 'Cards that deal with a single threat: destroy, exile, bounce or neutralise one permanent.',
@@ -1186,17 +1187,18 @@ async function openAnalysis() {
         '</div>';
     }
   }
+  const HL = deckHealth(d, A, null);
   h +=
     '<div class="grp"><span class="lab">Deck health</span>' +
     [
-      ['Lands', A.lands, T.lands],
-      ['Ramp', A.roles.ramp, T.ramp],
-      ['Card draw', A.roles.draw, T.draw],
-      ['Removal', A.roles.removal, T.removal],
-      ['Board wipes', A.roles.wipe, T.wipe]
+      ...(d.format === 'commander' ? [['Lands and ramp', A.mana, T.mana, 'Lands']] : [['Lands', A.lands, T.lands, 'Lands'], ['Ramp', A.roles.ramp, T.ramp, 'Ramp']]),
+      ['Card draw', A.roles.draw, T.draw, 'Draw'],
+      ['Removal', A.roles.removal, T.removal, 'Removal'],
+      ['Board wipes', A.roles.wipe, T.wipe, 'Wipes']
     ]
-      .map(([n, have, want]) => {
-        const cls = have >= want ? 'good' : have >= want * 0.7 ? 'warn' : 'bad';
+      .map(([n, have, want, k]) => {
+        const row = HL.find(x => x.k === k), // as the Health tab reads it, too many included
+          cls = row ? row.s : 'good';
         return want
           ? tapInfo(
               '<span class="meter ' +

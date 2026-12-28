@@ -42,7 +42,8 @@ for (const slug of process.argv[3].split(',')) {
       const own = new Set(__own ? LIB.filter(c => c.r && c.r < 4000).filter((c, i) => i % __own === 0).map(c => c._n) : []);
       genDeck(d, [], __own ? own : null, own, 'apex');
       const rows = x => { const A = analyze(x), e = evaluateDeck(x); return deckHealth(x, A, e).map(y => Object.assign(y, {lv: hpLevel(y, x, A, e)})).filter(y => y.s !== 'good'); },
-        read = x => rows(x).filter(y => y.lv === 'okay' || y.lv === 'bad' || y.k === 'Legal').map(y => y.k + ' ' + y.t),
+        read = x => rows(x).filter(y => y.lv === 'okay' || y.lv === 'bad' || y.k === 'Legal').map(y => y.k + ' ' + y.t)
+          .concat(cardUse(x).list.filter(y => !entryOf(x, y.n).l).map(y => 'Card use ' + y.n)),
         h0 = read(d), go = !__b && EDH.key === d.commander && EDH.state === 'ok' && EDH.decks > 0 && !__own;
       if (go) genFinish(d, 'apex', new Set(), own);
       return JSON.stringify({h0: go ? h0 : undefined, h: read(d), good: rows(d).filter(y => y.lv === 'good').map(y => y.k + ' ' + y.t), pw: __pw ? goalPower(d) : undefined, cost: deckCost(d, own), n: d.cards.reduce((s, y) => s + y.q, 0), core: [...CORE].filter(n => entryOf(d, n)).length, bad: validateDeck(d), fin: d.healthFin, cards: d.cards.map(y => y.n + '×' + y.q)}); })()`));

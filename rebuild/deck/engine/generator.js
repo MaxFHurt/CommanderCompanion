@@ -1609,6 +1609,7 @@ function* genHealthG(nd, seeds, own, combo) {
     n += r.length;
     if (!r.left.length) break;
   }
+  n += useFix(nd, Object.assign({}, ho, {cap: B ? B.fit : 0})).length;
   const cost = B ? deckCost(nd, B.own) : 0;
   if (B && nd.budget) nd.budget.cost = cost;
   if (arch && nd.archLast.budget) Object.assign(nd.archLast.budget, {cost, over: Math.max(0, Math.round((cost - nd.archLast.budget.cap) * 100) / 100)});
