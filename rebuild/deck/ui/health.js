@@ -21,6 +21,27 @@ const HP_WHY = {
   Interaction: 'They stop others from undoing your plan. There is no set number to reach.',
   Plan: 'Upgrades follow the plan the deck is set to.'
 };
+// Four levels (owner, 28 Dec: "Not everything below perfect should be poor health. There should be different health statuses like
+// bad, okay, good, great"): great = at its target; good = a little under it, fine as it is; okay = short enough to notice in play;
+// bad = the deck doesn't work until it is fixed. The deck is as healthy as its weakest check. Only okay and bad are problems, with a
+// step in the guide ("Upgrades are to make it better from where it is even when in good health"). Power already counts all of these.
+const HP_LV = {great: 'Great', good: 'Good', okay: 'Okay', bad: 'Bad'};
+const HP_SAY = {great: 'Every check is on target.', good: 'It plays well. Upgrades can still make it better.', okay: 'It plays, with weak spots worth fixing.', bad: 'Fix this first, so the deck works.'};
+const hpProb = x => !x.off && (x.lv === 'okay' || x.lv === 'bad');
+function hpLevel(x, d, A, e) {
+  if (x.s === 'good') return 'great';
+  if (x.s !== 'warn') return x.s === 'bad' ? 'bad' : null; // still being checked, or for reading only
+  const T = A.T,
+    near = (have, want) => want - have <= Math.max(1, want * 0.15), // one short, or within 15% (12 of 14 ramp)
+    j = {Ramp: 'ramp', Draw: 'draw', Removal: 'removal', Wipes: 'wipe'}[x.k],
+    ok = c => (c ? 'good' : 'okay');
+  if (j) return ok(near(A.roles[j] || 0, T[j]));
+  if (x.k === 'Lands') return ok(A.lands > T.lands ? A.lands - T.lands <= 3 : T.lands - A.lands <= 1);
+  if (x.k === 'Curve') return ok(A.avg <= (((A.ctx && A.ctx.cmd && A.ctx.cmd.cmc) || 0) >= 7 ? 4.7 : 3.5)); // deckHealth's lines are 3.3 and 3.7, 1.2 higher for a big commander
+  if (x.k === 'Win routes') return ok(e && e.finishers.length >= 3);
+  if (x.k === 'Commander') return ok(e && e.needs.every(n => n.have >= n.min * 0.8));
+  return 'okay';
+}
 // the deck can be checked: it has cards, and is not a build plan still waiting to be installed
 const healthOn = d => !!(d && d.cards.length && !(d.plan && d.plan.length));
 const hpFull = (d, A) => d.format === 'commander' && A.size >= 90 && !!A.ctx.cmd && DBINFO.complete;
@@ -53,12 +74,15 @@ function healthRead(d, A, peek) {
   const P = d.format === 'commander' && !peek ? planShift(d) : null;
   if (P) I.push({k: 'Plan', s: P.fade.length ? 'warn' : 'info', t: P.fade.length ? 'fading' : 'changing'});
   I.forEach(x => (x.off = ign.has(x.k) || ((x.k === 'Rules' || x.k === 'Slots') && ign.has('Legal'))));
-  const need = I.filter(x => !x.off && (x.s === 'bad' || x.s === 'warn')),
-    first = x => (x.k === 'Rules' ? 0 : x.k === 'Slots' ? 1 : x.k === 'Plan' ? 4 : x.s === 'bad' ? 2 : 3),
-    steps = need.concat(I.filter(x => !x.off && x.k === 'Plan' && x.s === 'info')).map((x, i) => ({x, i})).sort((a, b) => first(a.x) - first(b.x) || a.i - b.i).map(o => o.x);
-  return {e, full, I, need, steps, open, over, V, P, wait: I.some(x => x.s === 'wait')};
+  I.forEach(x => (x.lv = x.k === 'Plan' ? null : hpLevel(x, d, A, e))); // the game plan is a choice, not a level: only a step
+  const need = I.filter(hpProb),
+    on = I.filter(x => !x.off && x.lv),
+    lv = ['bad', 'okay', 'good'].find(l => on.some(x => x.lv === l)) || 'great',
+    first = x => (x.k === 'Rules' ? 0 : x.k === 'Slots' ? 1 : x.k === 'Plan' ? 4 : x.lv === 'bad' ? 2 : 3),
+    steps = need.concat(I.filter(x => !x.off && x.k === 'Plan')).map((x, i) => ({x, i})).sort((a, b) => first(a.x) - first(b.x) || a.i - b.i).map(o => o.x);
+  return {e, full, I, need, lv, steps, open, over, V, P, wait: I.some(x => x.s === 'wait')};
 }
-// the tab's label: how many problems, red when one is urgent
+// the tab's label: the deck's level
 function healthTabLabel(d, A) {
   let R = null;
   try {
@@ -66,8 +90,8 @@ function healthTabLabel(d, A) {
   } catch (err) {}
   if (!R) return 'Health';
   const n = R.need.length;
-  if (!n) return 'Health' + (R.wait ? '' : ' <em class="hb good" title="Every check passes">✓</em>');
-  return 'Health <em class="hb ' + (R.need.some(x => x.s === 'bad') ? 'bad' : 'warn') + '" title="' + n + ' problem' + (n === 1 ? '' : 's') + ' to fix">' + n + '</em>';
+  if (R.wait && !n) return 'Health'; // mana and ways to win are still being checked
+  return 'Health <em class="hb ' + R.lv + '" title="' + (n ? n + ' problem' + (n === 1 ? '' : 's') + ' to fix' : HP_SAY[R.lv]) + '">' + HP_LV[R.lv] + '</em>';
 }
 function goHealth(k) {
   const d = cur();
@@ -106,7 +130,7 @@ const hpNum = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 function hpTitle(d, A, x, R) {
   const T = A.T,
     j = {Ramp: ['ramp', 'ramp card', 'ramp cards'], Draw: ['draw', 'card that draws', 'cards that draw'], Removal: ['removal', 'removal card', 'removal cards'], Wipes: ['wipe', 'board wipe', 'board wipes']}[x.k];
-  if (x.s === 'good' || x.s === 'wait' || x.k === 'Interaction') return hpName(x.k);
+  if (x.k !== 'Plan' && !hpProb(x)) return hpName(x.k);
   if (j) return 'Add ' + hpNum(Math.max(1, T[j[0]] - (A.roles[j[0]] || 0)), j[1], j[2]);
   if (x.k === 'Lands') return A.lands > T.lands ? 'Swap out extra lands' : 'Add ' + hpNum(T.lands - A.lands, 'land', 'lands');
   return {
@@ -241,25 +265,25 @@ function healthPanel(d, A) {
   const R = healthRead(d, A),
     x = healthAt(d, R),
     n = R.need.length,
-    bad = R.need.some(o => o.s === 'bad'),
-    live = R.I.filter(o => o.s !== 'info'),
-    ok = live.filter(o => o.s === 'good').length,
+    live = R.I.filter(o => !o.off && (o.lv || o.s === 'wait')),
+    ok = live.filter(o => o.lv === 'great' || o.lv === 'good').length,
     i = x ? R.steps.indexOf(x) : -1,
     done = S.hs.doneAt === popSig(d) ? S.hs.done : null, // said once: the next change to the deck clears it
-    top = n ? (bad ? 'bad' : 'warn') : R.wait ? 'wait' : 'good';
+    top = R.wait && !n ? 'wait' : R.lv;
   const head =
     '<div class="hptop ' + top + '"><div class="hpsum"><h3>' +
-    (n ? (bad ? 'Needs attention now' : 'Needs a little attention') : R.wait ? 'Checking your deck…' : 'This deck is healthy') +
-    ' ' + explainBtn('health') + '</h3><span>' + (n ? hpNum(n, 'problem', 'problems') + ' to fix · ' : '') + ok + ' of ' + live.length + ' checks pass</span></div>' +
+    (top === 'wait' ? 'Checking your deck…' : 'Deck health: <em class="hplv">' + HP_LV[top] + '</em>') +
+    ' ' + explainBtn('health') + '</h3><span>' + (top === 'wait' ? '' : HP_SAY[top] + ' ') + (n ? hpNum(n, 'problem', 'problems') + ' to fix.' : '') + '</span></div>' +
     '<button class="btn" data-act="analyze" title="Read what your cards are doing, score the deck as it stands, and see what it needs">Check my deck</button>' +
-    '<div class="hpbar" role="img" aria-label="' + ok + ' of ' + live.length + ' checks pass"><i style="width:' + Math.round((ok / live.length) * 100) + '%"></i></div></div>';
-  const MARK = {good: '✓', bad: '!', warn: '!', wait: '…', info: 'i'};
+    '<div class="hpbar" role="img" aria-label="' + ok + ' of ' + live.length + ' checks are good or great"><i style="width:' + Math.round((ok / live.length) * 100) + '%"></i></div></div>';
+  const MARK = {great: '✓', good: '✓', okay: '!', bad: '!', wait: '…', info: 'i'},
+    cls = o => (o.off ? 'off' : o.lv || (o.k === 'Plan' ? 'info' : o.s));
   const list =
     '<nav class="hplist" aria-label="Health checks"><span class="lab">All checks</span>' +
     R.I.map(
       o =>
-        '<button class="hpck ' + (o.off ? 'off' : o.s) + (x && o.k === x.k ? ' on' : '') + '" data-act="health-go" data-v="' + esc(o.k) + '"' + (x && o.k === x.k ? ' aria-current="step"' : '') + '><i aria-hidden="true">' + (o.off ? '–' : MARK[o.s]) + '</i><b>' +
-        esc(hpName(o.k)) + '</b><span>' + esc(o.off ? 'ignored' : o.k === 'Mana' && o.s !== 'wait' ? (o.s === 'good' ? 'smooth' : 'rough') : o.k === 'Commander' ? (o.s === 'good' ? 'met' : 'short') : o.k === 'Win routes' ? o.t.split(' · ')[0] : o.k === 'Lands' ? o.t.split(' · ')[0] : o.t) + '</span></button>'
+        '<button class="hpck ' + cls(o) + (x && o.k === x.k ? ' on' : '') + '" data-act="health-go" data-v="' + esc(o.k) + '"' + (x && o.k === x.k ? ' aria-current="step"' : '') + '><i aria-hidden="true">' + (o.off ? '–' : MARK[cls(o)]) + '</i><b>' +
+        esc(hpName(o.k)) + '</b><span>' + esc(o.off ? 'ignored' : o.k === 'Mana' && o.s !== 'wait' ? (o.s === 'good' ? 'smooth' : 'rough') : o.k === 'Commander' ? (o.s === 'good' ? 'met' : 'short') : o.k === 'Win routes' ? o.t.split(' · ')[0] : o.k === 'Lands' ? o.t.split(' · ')[0] : o.t) + (!o.off && o.lv ? ' <em>' + HP_LV[o.lv] + '</em>' : '') + '</span></button>'
     ).join('') +
     (d.format === 'commander' && A.size < 90 ? '<p class="note">Mana and ways to win are checked from 90 cards on.</p>' : '') +
     '</nav>';
@@ -272,7 +296,7 @@ function healthPanel(d, A) {
       '<section class="hpstep good">' + banner +
       (R.wait
         ? '<p class="note think" role="status">Playing practice games to check your mana and ways to win…</p>'
-        : '<h3>Nothing to fix</h3><p>Every check passes. To make the deck stronger, swap in upgrades.</p><div class="row"><button class="btn pri" data-act="tab" data-v="up">Go to Upgrades</button></div>') +
+        : '<h3>Nothing to fix</h3><p>' + HP_SAY[R.lv] + '</p><div class="row"><button class="btn pri" data-act="tab" data-v="up">Go to Upgrades</button></div>') +
       '</section>';
   else {
     const prob = i >= 0 && x.k !== 'Plan',
@@ -280,11 +304,12 @@ function healthPanel(d, A) {
       kind = x.k === 'Commander' ? 'need' : x.k === 'Lands' && A.lands > A.T.lands ? '' : FIX_OF[x.k],
       plans = !x.off && i >= 0 && ((x.k === 'Lands' && A.T.lands - A.lands >= 2) || (x.k === 'Ramp' && A.T.ramp - (A.roles.ramp || 0) >= 2)) && !R.open ? '<div class="hplans" data-k="' + x.k + '">' + (HPLANS.k === popSig(d) + x.k ? HPLANS.h : '') + '</div>' : '';
     step =
-      '<section class="hpstep ' + (x.off ? 'off' : x.s) + '">' + banner +
-      '<div class="hphead"><small>' + (i >= 0 ? 'Step ' + (i + 1) + ' of ' + R.steps.length : x.off ? 'Ignored' : x.s === 'wait' ? 'Checking' : 'All good') + '</small><h3>' + esc(hpTitle(d, A, x, R)) + '</h3></div>' +
+      '<section class="hpstep ' + cls(x) + '">' + banner +
+      '<div class="hphead"><small>' + (i >= 0 ? 'Step ' + (i + 1) + ' of ' + R.steps.length : x.off ? 'Ignored' : x.s === 'wait' ? 'Checking' : HP_LV[x.lv] || 'For reading') + '</small><h3>' + esc(hpTitle(d, A, x, R)) + '</h3></div>' +
       part(i >= 0 ? 'What’s wrong' : 'Now', hpWhat(d, A, x, R) ? '<p>' + esc(hpWhat(d, A, x, R)) + '</p>' : '') +
       part('Why it matters', '<p>' + esc(x.k === 'Slots' && d.format !== 'commander' ? 'A deck under ' + A.T.size + ' cards can’t be played.' : x.k === 'Lands' && A.lands > A.T.lands + 2 ? 'Too many lands means drawing a land when you need a spell.' : HP_WHY[x.k] || '') + '</p>') +
       (i >= 0 ? part('Fix it', hpFixHtml(d, A, x, R) + plans) : '') +
+      (!x.off && x.lv === 'good' ? '<p class="note" style="margin:0">A little under is fine. Upgrades can close the gap.</p><div class="row"><button class="btn sm" data-act="tab" data-v="up">Go to Upgrades</button></div>' : '') +
       (prob && FIX_ALT[kind] ? '<details class="hppart hpalt"><summary>Other ways around it</summary><ul class="galt">' + FIX_ALT[kind].map(t => '<li>' + esc(t) + '</li>').join('') + '</ul></details>' : '') +
       '<div class="row hpnav">' +
       (x.off ? '<button class="btn sm" data-act="h-unignore" data-v="' + (['Rules', 'Slots'].includes(x.k) ? 'Legal' : esc(x.k)) + '">Stop ignoring</button>' : '') +

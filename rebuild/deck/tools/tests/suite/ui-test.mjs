@@ -860,7 +860,7 @@ if (RUN('UI-B101-01')) { try { if (SHARD) await RESET();
 const b101 = await page.evaluate(async () => { const w = S.profile.decks.find(x => /Wakanda/i.test(x.name)), d = JSON.parse(JSON.stringify(w)); d.id = 'over-lands'; d.name = 'Over lands';
   const spells = d.cards.filter(e => !e.l && find(e.n) && !tags(find(e.n)).land).slice(-7); spells.forEach(e => cutCard(d, e.n, e.q)); addCard(d, 'Forest', 7); S.profile.decks.unshift(d); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; render();
   for (let i = 0; i < 80 && !apexFor(d); i++) await new Promise(r => setTimeout(r, 100)); render(); const A = analyze(d), out = {lands:A.lands, T:A.T.lands};
-  goHealth('Lands'); const hl = document.querySelector('.hpstep'); out.landsFlag = !!hl && /extra lands/.test(hl.textContent) && !!hl.querySelector('[data-act="h-fix"]') && !hl.querySelector('[data-act="h-guide"]') && !!document.querySelector('.hpck.on.warn, .hpck.on.bad'); $('#modal').hidden = true;   /* 13 Dec: See every fix (too many lands opens the Fix menu) */   /* 0.9.29: the health list is in the Show all details pop-up */
+  goHealth('Lands'); const hl = document.querySelector('.hpstep'); out.landsFlag = !!hl && /extra lands/.test(hl.textContent) && !!hl.querySelector('[data-act="h-fix"]') && !hl.querySelector('[data-act="h-guide"]') && !!document.querySelector('.hpck.on.okay, .hpck.on.bad'); $('#modal').hidden = true;   /* 13 Dec: See every fix (too many lands opens the Fix menu) */   /* 0.9.29: the health list is in the Show all details pop-up */
   const L = fixList(d, 'Lands'); out.lfix = L.map(p => p.cut + '>' + p.add + ' ' + p.dScore); out.landForSpell = L.every(p => tags(find(p.cut)).land && !tags(find(p.add)).land && p.dScore >= SCORE_MIN);
   const M = fixList(d, 'Mana'); out.mfix = M.map(p => p.cut + '>' + p.add); out.manaNoAdds = M.every(p => tags(find(p.cut)).land);
   const e = evalFor(d); out.manaLine = manaText(e.sim); out.lineOk = e.sim.screwT5 >= 0.08 || !/ran out of lands/.test(out.manaLine);
@@ -892,7 +892,7 @@ const hp = await page.evaluate(async () => { const keep = S.syncRecs; S.syncRecs
   const ready = async () => { for (let i = 0; i < 400 && busy(); i++) await wait(50); };
   out.moved = !document.querySelector('.hline, #open-slots, #plan-shift, #upscroll [data-act="analyze"]'); S.tab = 'stats'; render(); out.moved2 = !document.querySelector('.hline');
   document.querySelector('.tab[data-v="health"]').click(); await ready();
-  const n0 = document.querySelectorAll('.hpck.bad, .hpck.warn').length; out.n0 = n0; out.badge = +document.querySelector('.tab[data-v="health"] em').textContent === n0; out.check = !!st().querySelector('[data-act="analyze"]');
+  const n0 = document.querySelectorAll('.hpck.bad, .hpck.okay').length; out.n0 = n0; { const lv = document.querySelector('.hpck.bad') ? 'Bad' : n0 ? 'Okay' : document.querySelector('.hpck.good') ? 'Good' : 'Great'; out.lv = lv; out.badge = document.querySelector('.tab[data-v="health"] em').textContent === lv && document.querySelector('.hplv').textContent === lv; } out.check = !!st().querySelector('[data-act="analyze"]');
   const pOf = v => { const [k, i] = v.split('|'), g = POPFIX.G.get(k); return i === 'now' ? g.now : g.L[+i]; }, own = ownSet(), cost = p => own.has(norm(p.add)) ? 0 : ((find(p.add) || {}).p ?? 1e6);
   out.steps = [];
   for (let i = 0; i < n0; i++) { await ready(); const s = step(), t = s.textContent, P = [...s.querySelectorAll('[data-act="pfix-swap"]')].map(x => pOf(x.dataset.v));
@@ -901,7 +901,7 @@ const hp = await page.evaluate(async () => { const keep = S.syncRecs; S.syncRecs
   out.guided = out.steps.length === n0 && out.steps.every(x => x.on && x.says && x.cheap && x.up) && out.steps.some(x => x.fix);
   // follow the recommended fix until the deck is healthy (or no swap is left)
   goHealth(); let k = 0; for (; k < 25; k++) { await ready(); const b = step().querySelector('.hopt.best [data-act="pfix-swap"]'); if (!b) break; const p = pOf(b.dataset.v), z = analyze(d).size, q0 = entryOf(d, p.cut).q; b.click(); await wait(30); if ((entryOf(d, p.cut) || {q: 0}).q !== q0 - 1 || !entryOf(d, p.add) || analyze(d).size !== z || S.tab !== 'health') { out.broke = p; break; } if (/fixed/.test((document.querySelector('.hpdone') || {}).textContent || '')) out.said = true; }
-  await ready(); out.k = k; out.left = document.querySelectorAll('.hpck.bad, .hpck.warn').length;
+  await ready(); out.k = k; out.left = document.querySelectorAll('.hpck.bad, .hpck.okay').length;
   S.profile.decks = S.profile.decks.filter(x => x !== d); S.syncRecs = keep; S.view = 'home'; render(); return out; });
 T('UI-HPOP-01', 'Health tab: every alert moved there from Build stats and Upgrades; one problem at a time with what is wrong, why it matters and its fixes (cheapest first); following the fixes leaves fewer problems and says what was fixed', hp.moved && hp.moved2 && hp.n0 > 1 && hp.badge && hp.check && hp.guided && !hp.broke && hp.k > 0 && hp.said && hp.left < hp.n0, JSON.stringify(hp).slice(0, 1200));
 } catch (e) { QUIET = false; T('UI-HPOP-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
@@ -914,11 +914,15 @@ const h1 = await page.evaluate(async () => { const out = {}, wait = ms => new Pr
   const step = () => document.querySelector('.hpstep').textContent; out.says = /Make the deck legal/.test(step()) && /Llanowar Elves outside your commander/.test(step()) && /Sol Ring more copies/.test(step()) && /1 card too many/.test(step());
   for (let i = 0; i < 6; i++) { const b = document.querySelector('[data-act="health-out"]'); if (!b) break; b.click(); await wait(30); }
   out.legal = !validateDeck(d).length && !hasCard(d, 'Llanowar Elves') && entryOf(d, 'Sol Ring').q === 1 && /Deck rules fixed/.test(step());
-  const x = document.querySelector('.hpck.warn, .hpck.bad'), key = x.dataset.v, n = document.querySelectorAll('.hpck.warn, .hpck.bad').length; goHealth(key); document.querySelector('[data-act="h-ignore"]').click(); await wait(30);
-  out.ignored = document.querySelectorAll('.hpck.warn, .hpck.bad').length === n - 1 && !!document.querySelector('.hpck.off[data-v="' + key + '"]');
+  const x = document.querySelector('.hpck.okay, .hpck.bad'), key = x.dataset.v, n = document.querySelectorAll('.hpck.okay, .hpck.bad').length; goHealth(key); document.querySelector('[data-act="h-ignore"]').click(); await wait(30);
+  out.ignored = document.querySelectorAll('.hpck.okay, .hpck.bad').length === n - 1 && !!document.querySelector('.hpck.off[data-v="' + key + '"]');
+  // four levels (owner, 28 Dec: "Not everything below perfect should be poor health"): a little under a target is Good and no problem
+  const lvl = (k, have, want) => hpLevel({k, s: 'warn'}, d, {T: {ramp: want, wipe: want, lands: want}, roles: {ramp: have, wipe: have}, lands: have, avg: 3}, null);
+  out.lvls = [lvl('Ramp', 12, 14), lvl('Ramp', 11, 14), lvl('Wipes', 1, 2), lvl('Lands', 35, 36), lvl('Lands', 34, 36), lvl('Lands', 39, 36), hpLevel({k: 'Ramp', s: 'good'}, d), hpLevel({k: 'Ramp', s: 'bad'}, d, {T: {}, roles: {}}), hpLevel({k: 'Mana', s: 'wait'}, d)].join();
+  const g = document.querySelector('.hpck.good'); if (g) { g.click(); out.fine = !/Fix it|What’s wrong/.test(step()) && /A little under is fine/.test(step()); } else out.fine = null;
   const e = newDeck({name: 'Empty', format: 'commander'}); S.profile.decks.unshift(e); S.deckId = e.id; S.tab = 'health'; render(); out.empty = !document.querySelector('.tab[data-v="health"]') && S.tab === 'list'; S.setup = null; $('#modal').hidden = true;
   S.profile.decks = S.profile.decks.filter(y => y !== d && y !== e); S.view = 'home'; render(); return out; });
-T('UI-HLTH-01', 'Health tab: illegal and extra cards are named and taken out, then it moves to the next problem; an ignored check stops counting; an empty deck has no Health tab', h1.says && h1.legal && h1.ignored && h1.empty, JSON.stringify(h1));
+T('UI-HLTH-01', 'Health tab: illegal and extra cards are named and taken out, then it moves to the next problem; an ignored check stops counting; an empty deck has no Health tab; a check a little under its target is Good, not a problem', h1.says && h1.legal && h1.ignored && h1.empty && h1.fine !== false && h1.lvls === 'good,okay,good,good,okay,good,great,bad,', JSON.stringify(h1));
 } catch (e) { QUIET = false; T('UI-HLTH-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B103-01')) { try { if (SHARD) await RESET();
 // 54. Build 103: the Upgrades list takes spare lands only when the deck runs more than its target, one row per extra land

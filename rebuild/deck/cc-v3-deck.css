@@ -390,11 +390,12 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
   .pane > .tabs:has(> .tab:nth-child(7)):not(:has(> .tab:nth-child(8))) > .tab:nth-child(n + 5) { grid-column: span 4; } /* eight with Health: four and four */
 }
 /* Health tab (owner, 28 Dec): the problem on screen beside the list of checks; the list goes under it on a phone */
-.tab em.hb { color: #fff; font-weight: 800; } .tab em.hb.bad { background: #b3263f; } .tab em.hb.warn { background: #8a5a0c; } .tab em.hb.good { background: #1f6b43; }
+.tab em.hb { color: #fff; font-weight: 800; } .tab em.hb.bad { background: #b3263f; } .tab em.hb.okay { background: #8a5a0c; } .tab em.hb.good, .tab em.hb.great { background: #1f6b43; }
 .hpane { display: flex; flex-direction: column; gap: 12px; }
 .hpane h3 { margin: 0; } .hpane p { margin: 0; }
 .hptop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--v3-line2); border-left: 4px solid var(--hc); border-radius: 2px; background: var(--deck-recess); box-shadow: var(--deck-edge); --hc: var(--v3-line2); }
-.hptop.bad, .hpstep.bad, .hpck.bad { --hc: var(--bad); } .hptop.warn, .hpstep.warn, .hpck.warn { --hc: #f2a93b; } .hptop.good, .hpstep.good, .hpck.good { --hc: var(--good); }
+.hptop.bad, .hpstep.bad, .hpck.bad { --hc: var(--bad); } .hptop.okay, .hpstep.okay, .hpck.okay { --hc: #f2a93b; } .hptop.good, .hpstep.good, .hpck.good, .hptop.great, .hpstep.great, .hpck.great { --hc: var(--good); }
+.hplv { font-style: normal; color: var(--hc); } .hpck span em { font-style: normal; font-weight: 700; color: var(--hc); margin-left: 6px; }
 .hpsum { flex: 1 1 200px; min-width: 0; } .hpsum h3 { display: flex; align-items: center; gap: 6px; font-size: 18px; } .hpsum > span { color: var(--mute); }
 .hpbar { flex: 1 0 100%; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; } .hpbar i { display: block; height: 100%; background: var(--good); }
 .hpgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(210px, 270px); gap: 12px; align-items: start; }
