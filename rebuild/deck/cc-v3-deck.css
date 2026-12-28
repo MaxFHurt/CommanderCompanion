@@ -202,9 +202,6 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
    Unpopular pick) grow to 32 px and reach 3 px past their edge (two rows of chips 4 px apart share the gap). */
 @media (pointer: coarse) {
   .app button.brand { min-height: 36px; }
-  .hline { min-height: 36px; }
-  .statbar .hline { position: relative; }
-  .statbar .hline::after { content: ""; position: absolute; inset: -6px 0; }
   :is(.app, .modal) button.chip { position: relative; min-height: 32px; }
   :is(.app, .modal) button.chip::after { content: ""; position: absolute; inset: -3px 0; }
 }
@@ -212,7 +209,7 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
 /* One look with the game (Phase 15, chunk 4 option B; owner's pick pending): keys, tabs, chips and headings in the game's
    Title Case with normal spacing instead of wide capitals. Small section labels (eyebrows such as COMMANDER, TAKE OUT) stay
    in capitals, as the game's own labels (LIFE, COUNTERS, GAMES) do. */
-:is(.app, .modal) :is(.btn, .tab, .seg button, .chip, .hline, h1, h2, h3, .ph h2), .app .nav button, .app .nav .cc-home::after, #undo-fab, #status, .brand b, .top.home .brand b {
+:is(.app, .modal) :is(.btn, .tab, .seg button, .chip, h1, h2, h3, .ph h2), .app .nav button, .app .nav .cc-home::after, #undo-fab, #status, .brand b, .top.home .brand b {
   text-transform: none !important; letter-spacing: 0.01em !important;
 }
 
@@ -390,5 +387,30 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
 @media (max-width: 560px) {
   .pane > .tabs:has(> .tab:nth-child(7)) { grid-template-columns: repeat(12, minmax(0, 1fr)); }
   .pane > .tabs:has(> .tab:nth-child(7)) > .tab { grid-column: span 3; padding-inline: 2px; letter-spacing: 0.03em; font-size: 13px; }
-  .pane > .tabs:has(> .tab:nth-child(7)) > .tab:nth-child(n + 5) { grid-column: span 4; }
+  .pane > .tabs:has(> .tab:nth-child(7)):not(:has(> .tab:nth-child(8))) > .tab:nth-child(n + 5) { grid-column: span 4; } /* eight with Health: four and four */
 }
+/* Health tab (owner, 28 Dec): the problem on screen beside the list of checks; the list goes under it on a phone */
+.tab em.hb { color: #fff; font-weight: 800; } .tab em.hb.bad { background: #b3263f; } .tab em.hb.warn { background: #8a5a0c; } .tab em.hb.good { background: #1f6b43; }
+.hpane { display: flex; flex-direction: column; gap: 12px; }
+.hpane h3 { margin: 0; } .hpane p { margin: 0; }
+.hptop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--v3-line2); border-left: 4px solid var(--hc); border-radius: 2px; background: var(--deck-recess); box-shadow: var(--deck-edge); --hc: var(--v3-line2); }
+.hptop.bad, .hpstep.bad, .hpck.bad { --hc: var(--bad); } .hptop.warn, .hpstep.warn, .hpck.warn { --hc: #f2a93b; } .hptop.good, .hpstep.good, .hpck.good { --hc: var(--good); }
+.hpsum { flex: 1 1 200px; min-width: 0; } .hpsum h3 { display: flex; align-items: center; gap: 6px; font-size: 18px; } .hpsum > span { color: var(--mute); }
+.hpbar { flex: 1 0 100%; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; } .hpbar i { display: block; height: 100%; background: var(--good); }
+.hpgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(210px, 270px); gap: 12px; align-items: start; }
+.hpstep { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 12px 14px; border: 1px solid var(--v3-line2); border-top: 3px solid var(--hc, var(--v3-line2)); border-radius: 2px; background: var(--deck-recess); box-shadow: var(--deck-edge); }
+.hphead small { color: var(--mute); font: 700 12px var(--label); letter-spacing: 0.06em; text-transform: uppercase; } .hphead h3 { font-size: 20px; line-height: 1.25; }
+.hppart { display: flex; flex-direction: column; gap: 6px; min-width: 0; } .hppart > .lab { margin: 0; }
+.hpane .hsw { gap: 0; } .hpane .hopt { padding: 8px 0; border-bottom: 1px solid var(--v3-line2); font-size: 14px; } .hpane .hopt .btn { flex: none; }
+.hpane .hopt:not(:has(> .hl)) { grid-template-columns: minmax(0, 1fr) auto; }
+.hpane .hsw > .why { margin-top: 6px; }
+.hpalt > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; color: var(--glow); } .hpalt > summary::before { content: '▸'; margin-right: 6px; } .hpalt[open] > summary::before { content: '▾'; }
+.hpnav { border-top: 1px solid var(--v3-line2); padding-top: 10px; } .hpnav .hpnext { margin-left: auto; }
+.hpdone { padding: 8px 10px; border: 1px solid var(--good); border-radius: 2px; background: rgba(40, 140, 90, 0.18); }
+.hplist { display: flex; flex-direction: column; gap: 4px; min-width: 0; } .hplist > .lab { margin: 0 0 2px; } .hplist > .note { margin-top: 4px; }
+.hpck { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 40px; padding: 4px 10px; border: 1px solid var(--v3-line2); border-radius: 2px; background: var(--deck-recess); color: var(--ink); font: 14px var(--body, inherit); text-align: left; cursor: pointer; }
+.hpck i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--hc, var(--mute)); color: var(--hc, var(--mute)); font: 800 12px/1 var(--label); }
+.hpck b { font-weight: 600; min-width: 0; } .hpck span { color: var(--mute); font-size: 13px; white-space: nowrap; }
+.hpck.on { border-color: var(--v3-lit); background: var(--deck-selected); } .hpck.off { opacity: 0.6; }
+@media (max-width: 760px) { .hpgrid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .hpane .hopt:has(> .hl) { grid-template-columns: minmax(0, 1fr) auto; } }

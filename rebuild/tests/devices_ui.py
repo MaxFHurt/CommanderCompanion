@@ -368,7 +368,7 @@ async def deck_builder(browser, p, dev):
     await page.evaluate("() => { const d = cur(); const c = LIB.find(c => c.cmd && c.ci.every(x => ctxOf(d).ident.includes(x)) && !d.cards.some(e => norm(e.n) === c._n) && !tags(c).land); openCard(c.n); }")
     await page.wait_for_timeout(400); await A('card-window', root='#modal')
     await page.evaluate("() => { $('#modal').hidden = true; }")
-    await page.evaluate("() => { openDeckPop('health'); }"); await page.wait_for_timeout(600); await A('health-popup', root='#modal')
+    await page.evaluate("() => { goHealth(); }"); await page.wait_for_timeout(2500); await nav_check(page, dev, 'db-health'); await A('health'); await page.evaluate("() => { goHealth('Lands'); }"); await page.wait_for_timeout(2500); await A('health-step')
     await page.evaluate("() => { $('#modal').hidden = true; S.deckPop = null; }")
     await page.evaluate("() => { S.view = 'decks'; S.open = false; render(); openGenerate(); }"); await page.wait_for_timeout(600); await A('generate-panel', root='#modal')
     await page.evaluate("() => { $('#modal').hidden = true; }")

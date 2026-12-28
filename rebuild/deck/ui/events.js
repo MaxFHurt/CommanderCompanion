@@ -1633,7 +1633,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       const old = d.partner;
       delete d.partner;
       d.colors = (d.colors || []).filter(k => ctxOf(d).ident.includes(k));
-      toast(old + ' is no longer a commander. Cards outside the remaining colors are flagged on the Upgrades tab.');
+      toast(old + ' is no longer a commander. Cards outside the remaining colors are flagged on the Health tab.');
       break;
     }
     case 'seed-open':
@@ -2139,6 +2139,16 @@ function handleAct(act, v, n, pArg, cutArg) {
       render();
       if ($('#combo-view')) $('#combo-view').scrollIntoView({block: 'start'});
       return;
+    case 'health-go': // a check picked on the Health tab, or a way there from elsewhere (ui/health.js)
+      goHealth(v);
+      return;
+    case 'health-out': { // a card that breaks the deck's rules, or one too many: v = extra (copies over the limit) | one | all
+      const en = d && entryOf(d, n);
+      if (!en) return;
+      cutCard(d, n, v === 'one' ? 1 : v === 'extra' && find(n) ? Math.max(1, en.q - copyLimit(d, find(n))) : 999);
+      toast('Took out ' + n + '.');
+      break;
+    }
     case 'deck-pop':
       openDeckPop(v);
       return;
@@ -2207,7 +2217,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       const L = act === 'plan-cut' ? [n] : P.n.filter(x => hasCard(d, x));
       L.forEach(x => cutCard(d, x, 1));
       P.n = P.n.filter(x => !L.includes(x));
-      toast('Cut ' + L.length + ' card' + (L.length === 1 ? '' : 's') + '. The Upgrades tab suggests on-plan cards for the open slots.');
+      toast('Cut ' + L.length + ' card' + (L.length === 1 ? '' : 's') + '. The Health tab suggests on-plan cards for the open slots.');
       touch();
       render();
       if (P.n.length) openPlanTrim(d, d.aims, 'Keep your plan', 'These cards serve none of the deck’s plans and do no job every deck needs.');
@@ -2249,9 +2259,8 @@ function handleAct(act, v, n, pArg, cutArg) {
       return;
     case 'h-ignore':
       if (!d) return;
-      if (S.deckPop && !$('#modal').hidden && !S.fixKeys) setTimeout(() => openDeckPop('health'), 0);
       d.ignoreH = (d.ignoreH || []).filter(x => x !== v).concat(v);
-      toast('The ' + v + ' alert is ignored for this deck. You can stop ignoring it under Health.');
+      toast('The ' + v + ' alert is ignored for this deck. You can stop ignoring it on the Health tab.');
       if (!$('#modal').hidden && S.fixKeys) {
         const ks = S.fixKeys.filter(x => x !== v);
         if (ks.length) openFix(ks);
@@ -2260,12 +2269,11 @@ function handleAct(act, v, n, pArg, cutArg) {
       break;
     case 'h-unignore':
       if (!d) return;
-      if (S.deckPop && !$('#modal').hidden && !S.fixKeys) setTimeout(() => openDeckPop('health'), 0);
       d.ignoreH = (d.ignoreH || []).filter(x => x !== v);
       toast('The ' + v + ' alert is back on.');
       break;
     case 'pfix-swap': {
-      // a fix from the Health pop-up (owner, 8 Nov): the swap, then the pop-up again with the deck as it now stands
+      // a fix from the Health tab: the swap, then the tab with the deck as it now stands
       const [k, i] = String(v).split('|'),
         g = POPFIX.G.get(k),
         p = g && (i === 'now' ? g.now : g.L[+i]);
@@ -2273,7 +2281,6 @@ function handleAct(act, v, n, pArg, cutArg) {
       if (fixApply(d, [p])) toast('Swapped ' + p.cut + ' for ' + p.add + ' (' + k + (i === 'now' ? ', for now' : '') + ').');
       touch();
       render();
-      if (S.deckPop) setTimeout(() => openDeckPop('health'), 0);
       return;
     }
     case 'upfix-swap': {

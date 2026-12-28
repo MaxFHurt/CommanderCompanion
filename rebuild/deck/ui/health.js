@@ -1,0 +1,321 @@
+// ===== The Health tab (owner, 28 Dec: "Once a deck is built it needs a health tab. Move all deck health items to this tab and
+// guide the player through fixing the deck like a help section") =====
+// One problem at a time, the most urgent first: what is wrong, why it matters, the fix (cheapest first), other ways around it.
+// Every check is listed beside it (below it on a phone). The checks are engine/mana.js deckHealth; the fixes are the ones the old
+// Health pop-up and the Upgrades tab showed (ui/upgrades.js popFixRows, fixPlansBlock, openHealthGuide; ui/deck.js openSlotsHtml,
+// planShiftHtml). S.hs = {id, k: the check on screen, i: its place among the problems, done: the check just fixed (by the deck doneAt)}.
+const HP_NAME = {Rules: 'Deck rules', Slots: 'Open slots', Draw: 'Card draw', Wipes: 'Board wipes', Mana: 'Colours and mana', Curve: 'Mana curve', 'Win routes': 'Ways to win', Commander: 'Commander’s needs', Plan: 'Game plan'};
+const hpName = k => HP_NAME[k] || k;
+const HP_WHY = {
+  Rules: 'Other players can refuse a deck that breaks the rules.',
+  Slots: 'A Commander deck is exactly 100 cards, and a short deck reads as short on everything else too.',
+  Lands: FIX_WHY.landsUp,
+  Mana: FIX_WHY.mana,
+  Ramp: FIX_WHY.ramp,
+  Draw: FIX_WHY.draw,
+  Removal: FIX_WHY.removal,
+  Wipes: FIX_WHY.wipe,
+  Curve: FIX_WHY.curve,
+  'Win routes': FIX_WHY.wins,
+  Commander: 'Your commander does little without enough of the cards it works with.',
+  Interaction: 'They stop others from undoing your plan. There is no set number to reach.',
+  Plan: 'Upgrades follow the plan the deck is set to.'
+};
+// the deck can be checked: it has cards, and is not a build plan still waiting to be installed
+const healthOn = d => !!(d && d.cards.length && !(d.plan && d.plan.length));
+const hpFull = (d, A) => d.format === 'commander' && A.size >= 90 && !!A.ctx.cmd && DBINFO.complete;
+// the evaluation the page already has for these cards; never works one out (for the number on the tab)
+function evalPeek(d) {
+  const o = EVC.get(d.id);
+  return o && o.v && o.base.endsWith('#' + d.cards.map(e => e.n + '×' + e.q).sort().join('|')) ? o.v : null;
+}
+// every check: {k, s: good | warn | bad | wait | info, t}, and what still needs fixing, in the order the guide takes it
+function healthRead(d, A, peek) {
+  const full = hpFull(d, A),
+    e = full ? (peek ? evalPeek(d) : evalFor(d, true)) : null,
+    ign = new Set(d.ignoreH || []),
+    V = validateDeck(d).filter(x => x.key !== 'wrong_deck_size'),
+    open = Math.max(0, A.T.size - A.size),
+    over = d.format === 'commander' ? Math.max(0, A.size - A.T.size) : 0, // too many cards
+    nR = V.length + (over ? 1 : 0),
+    I = [{k: 'Rules', s: nR ? 'bad' : 'good', t: nR ? nR + ' problem' + (nR === 1 ? '' : 's') : 'legal'}];
+  if (A.T.size) I.push({k: 'Slots', s: open ? 'bad' : 'good', t: open ? open + ' to fill' : 'none'});
+  const H = deckHealth(d, A, e).filter(x => x.k !== 'Legal'),
+    at = k => H.find(x => x.k === k);
+  ['Lands', 'Mana', 'Ramp', 'Draw', 'Removal', 'Wipes', 'Curve', 'Win routes', 'Commander'].forEach(k => {
+    if (at(k)) I.push(at(k));
+    else if (full && !e && (k === 'Mana' || k === 'Win routes')) I.push({k, s: 'wait', t: 'checking…'});
+  });
+  if (!peek && d.format === 'commander') {
+    const J = shownJobs(d); // for reading only: no target
+    I.push({k: 'Interaction', s: 'info', t: J.counter + ' + ' + J.protect, j: J});
+  }
+  const P = d.format === 'commander' && !peek ? planShift(d) : null;
+  if (P) I.push({k: 'Plan', s: P.fade.length ? 'warn' : 'info', t: P.fade.length ? 'fading' : 'changing'});
+  I.forEach(x => (x.off = ign.has(x.k) || ((x.k === 'Rules' || x.k === 'Slots') && ign.has('Legal'))));
+  const need = I.filter(x => !x.off && (x.s === 'bad' || x.s === 'warn')),
+    first = x => (x.k === 'Rules' ? 0 : x.k === 'Slots' ? 1 : x.k === 'Plan' ? 4 : x.s === 'bad' ? 2 : 3),
+    steps = need.concat(I.filter(x => !x.off && x.k === 'Plan' && x.s === 'info')).map((x, i) => ({x, i})).sort((a, b) => first(a.x) - first(b.x) || a.i - b.i).map(o => o.x);
+  return {e, full, I, need, steps, open, over, V, P, wait: I.some(x => x.s === 'wait')};
+}
+// the tab's label: how many problems, red when one is urgent
+function healthTabLabel(d, A) {
+  let R = null;
+  try {
+    R = healthRead(d, A, true);
+  } catch (err) {}
+  if (!R) return 'Health';
+  const n = R.need.length;
+  if (!n) return 'Health' + (R.wait ? '' : ' <em class="hb good" title="Every check passes">✓</em>');
+  return 'Health <em class="hb ' + (R.need.some(x => x.s === 'bad') ? 'bad' : 'warn') + '" title="' + n + ' problem' + (n === 1 ? '' : 's') + ' to fix">' + n + '</em>';
+}
+function goHealth(k) {
+  const d = cur();
+  if (!d) return;
+  S.hs = {id: d.id, k: k || null, i: 0};
+  S.tab = healthOn(d) ? 'health' : 'list';
+  S.deckPop = S.fixKeys = null;
+  $('#modal').hidden = true;
+  render();
+  const sc = $('#healthscroll');
+  if (sc) sc.scrollTop = 0;
+  // held upright the whole page scrolls: the step starts at the top of the screen
+  const st = $('#healthscroll .hpstep'),
+    y = st ? st.getBoundingClientRect().top : 0;
+  if (st && (y < 0 || y > innerHeight * 0.6)) st.scrollIntoView({block: 'start'});
+}
+// which check is on screen: the one picked, else the next problem; a problem that was just fixed hands over to the one after it
+function healthAt(d, R) {
+  if (!S.hs || S.hs.id !== d.id) S.hs = {id: d.id, k: null, i: 0};
+  const h = S.hs,
+    x = h.k && R.I.find(o => o.k === h.k);
+  if (h.k && (!x || (h.prob && !R.steps.includes(x) && x.s !== 'wait'))) {
+    if ((!x && h.k === 'Plan') || (x && !x.off)) (h.done = h.k), (h.doneAt = popSig(d));
+    h.k = null;
+  }
+  const at = h.k ? R.I.find(o => o.k === h.k) : R.steps[Math.min(h.i || 0, R.steps.length - 1)] || null;
+  if (at) {
+    h.k = at.k;
+    const i = R.steps.indexOf(at);
+    if (i >= 0) h.i = i;
+    if (at.s !== 'wait') h.prob = i >= 0;
+  }
+  return at;
+}
+const hpNum = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+function hpTitle(d, A, x, R) {
+  const T = A.T,
+    j = {Ramp: ['ramp', 'ramp card', 'ramp cards'], Draw: ['draw', 'card that draws', 'cards that draw'], Removal: ['removal', 'removal card', 'removal cards'], Wipes: ['wipe', 'board wipe', 'board wipes']}[x.k];
+  if (x.s === 'good' || x.s === 'wait' || x.k === 'Interaction') return hpName(x.k);
+  if (j) return 'Add ' + hpNum(Math.max(1, T[j[0]] - (A.roles[j[0]] || 0)), j[1], j[2]);
+  if (x.k === 'Lands') return A.lands > T.lands ? 'Swap out extra lands' : 'Add ' + hpNum(T.lands - A.lands, 'land', 'lands');
+  return {
+    Rules: 'Make the deck legal',
+    Slots: 'Fill ' + hpNum(R.open, 'open slot', 'open slots'),
+    Mana: 'Make your mana run smoother',
+    Curve: 'Lower the mana curve',
+    'Win routes': 'Add ways to win',
+    Commander: 'Give your commander what it needs',
+    Plan: R.P && R.P.em ? 'Pick your game plan' : 'Keep your game plan'
+  }[x.k];
+}
+function hpWhat(d, A, x, R) {
+  const T = A.T,
+    j = {Ramp: ['ramp', 'ramp cards'], Draw: ['draw', 'cards that draw'], Removal: ['removal', 'removal cards'], Wipes: ['wipe', 'board wipes']}[x.k];
+  if (x.s === 'wait') return 'Playing practice games to check this…';
+  if (j) return 'You have ' + (A.roles[j[0]] || 0) + ' ' + j[1] + '. Decks like this run ' + T[j[0]] + ' or more.';
+  if (x.k === 'Lands') return 'You have ' + A.lands + ' lands. This deck wants ' + T.lands + '.';
+  if (x.k === 'Curve') return 'Your spells cost ' + A.avg.toFixed(2) + ' mana on average. ' + (x.s === 'good' ? 'That plays smoothly.' : 'Under 3.3 plays smoothly.');
+  if (x.k === 'Rules') return x.s === 'good' ? 'Every card is allowed in this deck.' : 'These have to change before the deck can be played.';
+  if (x.k === 'Slots') return R.open ? 'The deck has ' + A.size + ' of ' + T.size + ' cards.' : 'The deck has all ' + T.size + ' of its cards.';
+  if (x.k === 'Mana') return x.s === 'good' ? 'In practice games the deck has the lands and colours it needs.' : manaWhy(d);
+  if (x.k === 'Commander') {
+    const U = R.e ? R.e.needs : [];
+    return U.map(n => n.label[0].toUpperCase() + n.label.slice(1) + ': ' + (n.share ? Math.round(n.have * 100) + '% of the deck' : n.have) + (n.have >= n.min ? ', enough' : ', wants ' + (n.share ? Math.round(n.min * 100) + '%' : n.min))).join('. ') + '.';
+  }
+  if (x.k === 'Interaction') return 'You have ' + hpNum(x.j.counter, 'counterspell', 'counterspells') + ' and ' + hpNum(x.j.protect, 'card', 'cards') + ' that protect what you have.';
+  if (x.k === 'Win routes') return 'The deck has ' + x.t.replace(' · ', ' and ') + '.' + (x.s === 'good' ? '' : ' Four finishers, or one combo, is enough.');
+  return '';
+}
+// ----- the fixes -----
+// A commander's unmet needs: swaps that add a card it works with for the weakest card that isn't one
+function needFix(d) {
+  const e = evalFor(d, true),
+    U = e ? e.needs.filter(x => x.have < x.min) : [];
+  if (!U.length) return null;
+  const is = c => U.some(u => (u.key.startsWith('tribe:') ? hasCType(c, u.key.slice(6)) : NEEDS[u.key] && (NEEDS[u.key].count(c) || 0) > 0));
+  return {U, is};
+}
+function needSwaps(d) {
+  const P = fixPool(d, 'need').slice(0, 40),
+    cuts = fixCuts(d, 'need').slice(0, 3),
+    own = ownSet(),
+    // the strongest few, and the strongest few that cost little or nothing
+    L = [...new Set(P.slice(0, 6).concat(P.filter(x => own.has(x.c._n) || (x.c.p != null && x.c.p < 2)).slice(0, 4)))];
+  if (!cuts.length) return [];
+  return L.map((x, i) => {
+    const cut = cuts[i % cuts.length];
+    return {cut, add: x.c.n, q: 1, dScore: powGain(d, cut, x.c.n, 1), str: true};
+  })
+    .filter(p => p.dScore == null || p.dScore >= 0)
+    .sort((a, b) => (b.dScore || 0) - (a.dScore || 0))
+    .slice(0, 5);
+}
+// A fix shouldn't start another problem (a card for the curve that leaves the deck a land over): the swaps that make a check
+// fail that passes now are left out while there are others. The practice-game checks (mana, ways to win) are not run again here.
+function fixQuiet(d, L) {
+  const fails = u => new Set(deckHealth(u, analyze(u), null).filter(x => x.s === 'warn' || x.s === 'bad').map(x => x.k)),
+    was = fails(d);
+  const ok = L.filter(p => {
+    const u = deckCopy(d);
+    delete u.plan;
+    cutCard(u, p.cut, p.q || 1);
+    addCard(u, p.add, p.q || 1);
+    return [...fails(u)].every(k => was.has(k));
+  });
+  return ok.length ? ok : L;
+}
+// what the page already knows of a check's fixes (worked out by popFixFill once the tab is on screen, kept until the deck changes)
+function hswInner(d, k) {
+  const g = POPFIX.sig === popSig(d) && POPFIX.G.get(k);
+  return g && g.now !== undefined ? popFixRows(d, k, g) : '<p class="note think" role="status" style="margin:0">Finding the cheapest fix…</p>';
+}
+function hpRulesHtml(d, R) {
+  const cardless = new Set(['commander_missing', 'commander_ineligible', 'commander_pair_invalid']);
+  let h = R.V.map(x => {
+    const inDeck = x.card && !cardless.has(x.key) && entryOf(d, x.card);
+    return (
+      '<div class="hopt"><span class="hsx">' +
+      (x.card ? '<button class="lnk" data-act="card" data-n="' + esc(x.card) + '"><b>' + esc(x.card) + '</b></button> ' : '') +
+      esc(x.card ? validMsg(x).replace(x.card + ': ', '') : validMsg(x)) + '</span><span class="row">' +
+      (inDeck
+        ? (find(x.card) && x.key !== 'singleton_conflict' ? '<button class="btn pri sm" data-act="no-have" data-n="' + esc(x.card) + '">Replace</button>' : '') +
+          '<button class="btn sm" data-act="health-out" data-v="' + (x.key === 'singleton_conflict' && !/also/.test(x.note) ? 'extra' : 'all') + '" data-n="' + esc(x.card) + '">Take out</button>'
+        : cardless.has(x.key) || !x.card || x.card === d.commander
+          ? '<button class="btn pri sm" data-act="cmd-find">Find a commander</button>'
+          : '') +
+      '</span></div>'
+    );
+  }).join('');
+  // the cards above leave first; only what is still over after them needs a cut
+  const gone = R.V.reduce((k, x) => k + (x.card && !cardless.has(x.key) && entryOf(d, x.card) ? (x.key === 'singleton_conflict' ? 1 : entryOf(d, x.card).q) : 0), 0),
+    over = Math.max(0, R.over - gone);
+  if (over) {
+    let L = [];
+    try {
+      L = pullList(d, over).cuts;
+    } catch (err) {}
+    h +=
+      '<p class="note" style="margin:0"><b>' + hpNum(over, 'card', 'cards') + ' too many.</b> The deck can best spare ' + (L.length === 1 ? 'this one' : 'these') + ':</p>' +
+      L.map(x => '<div class="hopt"><span class="hsx"><button class="lnk" data-act="card" data-n="' + esc(x.n) + '"><b>' + esc(x.n) + '</b></button></span><button class="btn sm" data-act="health-out" data-v="one" data-n="' + esc(x.n) + '">Take out</button></div>').join('');
+  }
+  return h;
+}
+function hpFixHtml(d, A, x, R) {
+  if (x.k === 'Rules') return hpRulesHtml(d, R);
+  if (x.k === 'Slots')
+    return (
+      (d.format === 'commander' ? openSlotsHtml(d, A) : '<div class="row"><button class="btn pri sm" data-act="tab" data-v="find">Find cards</button></div>') +
+      (R.open > 1 && isAimed(d) ? '<div class="row"><button class="btn sm" data-act="fill" title="Plan every open slot from the deck’s build settings, to review on the Upgrades tab">Plan all ' + R.open + ' slots from my build</button></div>' : '')
+    );
+  if (x.k === 'Plan') return planShiftHtml(d);
+  if (!FIX_OF[x.k] && x.k !== 'Commander') return '';
+  const over = x.k === 'Lands' && A.lands > A.T.lands,
+    mp = x.k === 'Mana' ? manaPlan(d) : null;
+  return (
+    (R.open
+      ? '<div class="row hpfirst"><span class="note" style="flex:1 1 160px;margin:0">Fill the open slots first. That may fix this too.</span><button class="btn pri sm" data-act="health-go" data-v="Slots">Open slots</button></div>'
+      : '') +
+    (mp && mp.changes.length
+      ? '<div class="hopt best"><span class="hl">Free</span><span class="hsx">Rebalance your basic lands: ' + esc(planText(mp)) + '</span><button class="btn pri sm" data-act="mana-apply">Do it</button></div>'
+      : '') +
+    '<div class="hsw" data-k="' + esc(x.k) + '">' + hswInner(d, x.k) + '</div>' +
+    '<div class="row hpmore">' +
+    (over ? '' : '<button class="btn sm" data-act="h-guide" data-v="' + esc(x.k) + '" title="Every card in your colours that fixes this, cheapest first">See every card</button>') +
+    (FIX_OF[x.k] ? '<button class="btn sm" data-act="h-fix" data-v="' + esc(x.k) + '" title="More swaps, and several at once">Fix several at once</button>' : '') +
+    ((x.k === 'Lands' || x.k === 'Mana') && d.format === 'commander' && find(d.commander) ? '<button class="btn sm" data-act="lands-open">Lands helper</button>' : '') +
+    '</div>'
+  );
+}
+function healthPanel(d, A) {
+  const R = healthRead(d, A),
+    x = healthAt(d, R),
+    n = R.need.length,
+    bad = R.need.some(o => o.s === 'bad'),
+    live = R.I.filter(o => o.s !== 'info'),
+    ok = live.filter(o => o.s === 'good').length,
+    i = x ? R.steps.indexOf(x) : -1,
+    done = S.hs.doneAt === popSig(d) ? S.hs.done : null, // said once: the next change to the deck clears it
+    top = n ? (bad ? 'bad' : 'warn') : R.wait ? 'wait' : 'good';
+  const head =
+    '<div class="hptop ' + top + '"><div class="hpsum"><h3>' +
+    (n ? (bad ? 'Needs attention now' : 'Needs a little attention') : R.wait ? 'Checking your deck…' : 'This deck is healthy') +
+    ' ' + explainBtn('health') + '</h3><span>' + (n ? hpNum(n, 'problem', 'problems') + ' to fix · ' : '') + ok + ' of ' + live.length + ' checks pass</span></div>' +
+    '<button class="btn" data-act="analyze" title="Read what your cards are doing, score the deck as it stands, and see what it needs">Check my deck</button>' +
+    '<div class="hpbar" role="img" aria-label="' + ok + ' of ' + live.length + ' checks pass"><i style="width:' + Math.round((ok / live.length) * 100) + '%"></i></div></div>';
+  const MARK = {good: '✓', bad: '!', warn: '!', wait: '…', info: 'i'};
+  const list =
+    '<nav class="hplist" aria-label="Health checks"><span class="lab">All checks</span>' +
+    R.I.map(
+      o =>
+        '<button class="hpck ' + (o.off ? 'off' : o.s) + (x && o.k === x.k ? ' on' : '') + '" data-act="health-go" data-v="' + esc(o.k) + '"' + (x && o.k === x.k ? ' aria-current="step"' : '') + '><i aria-hidden="true">' + (o.off ? '–' : MARK[o.s]) + '</i><b>' +
+        esc(hpName(o.k)) + '</b><span>' + esc(o.off ? 'ignored' : o.k === 'Mana' && o.s !== 'wait' ? (o.s === 'good' ? 'smooth' : 'rough') : o.k === 'Commander' ? (o.s === 'good' ? 'met' : 'short') : o.k === 'Win routes' ? o.t.split(' · ')[0] : o.k === 'Lands' ? o.t.split(' · ')[0] : o.t) + '</span></button>'
+    ).join('') +
+    (d.format === 'commander' && A.size < 90 ? '<p class="note">Mana and ways to win are checked from 90 cards on.</p>' : '') +
+    '</nav>';
+  const banner = done
+    ? '<div class="hpdone" role="status"><b>✓ ' + esc(hpName(done)) + (done === 'Slots' ? ' filled' : ' fixed') + '.</b> ' + (i >= 0 ? 'Next: ' + esc(hpName(x.k)) + '.' : 'That was the last problem.') + '</div>'
+    : '';
+  let step;
+  if (!x)
+    step =
+      '<section class="hpstep good">' + banner +
+      (R.wait
+        ? '<p class="note think" role="status">Playing practice games to check your mana and ways to win…</p>'
+        : '<h3>Nothing to fix</h3><p>Every check passes. To make the deck stronger, swap in upgrades.</p><div class="row"><button class="btn pri" data-act="tab" data-v="up">Go to Upgrades</button></div>') +
+      '</section>';
+  else {
+    const prob = i >= 0 && x.k !== 'Plan',
+      part = (l, t) => (t ? '<div class="hppart"><span class="lab">' + l + '</span>' + t + '</div>' : ''),
+      kind = x.k === 'Commander' ? 'need' : x.k === 'Lands' && A.lands > A.T.lands ? '' : FIX_OF[x.k],
+      plans = !x.off && i >= 0 && ((x.k === 'Lands' && A.T.lands - A.lands >= 2) || (x.k === 'Ramp' && A.T.ramp - (A.roles.ramp || 0) >= 2)) && !R.open ? '<div class="hplans" data-k="' + x.k + '">' + (HPLANS.k === popSig(d) + x.k ? HPLANS.h : '') + '</div>' : '';
+    step =
+      '<section class="hpstep ' + (x.off ? 'off' : x.s) + '">' + banner +
+      '<div class="hphead"><small>' + (i >= 0 ? 'Step ' + (i + 1) + ' of ' + R.steps.length : x.off ? 'Ignored' : x.s === 'wait' ? 'Checking' : 'All good') + '</small><h3>' + esc(hpTitle(d, A, x, R)) + '</h3></div>' +
+      part(i >= 0 ? 'What’s wrong' : 'Now', hpWhat(d, A, x, R) ? '<p>' + esc(hpWhat(d, A, x, R)) + '</p>' : '') +
+      part('Why it matters', '<p>' + esc(x.k === 'Slots' && d.format !== 'commander' ? 'A deck under ' + A.T.size + ' cards can’t be played.' : x.k === 'Lands' && A.lands > A.T.lands + 2 ? 'Too many lands means drawing a land when you need a spell.' : HP_WHY[x.k] || '') + '</p>') +
+      (i >= 0 ? part('Fix it', hpFixHtml(d, A, x, R) + plans) : '') +
+      (prob && FIX_ALT[kind] ? '<details class="hppart hpalt"><summary>Other ways around it</summary><ul class="galt">' + FIX_ALT[kind].map(t => '<li>' + esc(t) + '</li>').join('') + '</ul></details>' : '') +
+      '<div class="row hpnav">' +
+      (x.off ? '<button class="btn sm" data-act="h-unignore" data-v="' + (['Rules', 'Slots'].includes(x.k) ? 'Legal' : esc(x.k)) + '">Stop ignoring</button>' : '') +
+      (prob && !['Rules', 'Slots'].includes(x.k) ? '<button class="btn sm" data-act="h-ignore" data-v="' + esc(x.k) + '" title="Leave this as it is: it no longer counts as a problem for this deck">Ignore this</button>' : '') +
+      (i > 0 ? '<button class="btn sm" data-act="health-go" data-v="' + esc(R.steps[i - 1].k) + '">← Back</button>' : '') +
+      (i >= 0 && i < R.steps.length - 1
+        ? '<button class="btn sm hpnext" data-act="health-go" data-v="' + esc(R.steps[i + 1].k) + '">Next: ' + esc(hpName(R.steps[i + 1].k)) + ' →</button>'
+        : i < 0 && R.steps.length
+          ? '<button class="btn sm hpnext" data-act="health-go" data-v="' + esc(R.steps[0].k) + '">Fix: ' + esc(hpName(R.steps[0].k)) + ' →</button>'
+          : '') +
+      '</div></section>';
+  }
+  return '<div class="scroll hpane" id="healthscroll" data-keep>' + head + '<div class="hpgrid">' + step + list + '</div></div>';
+}
+// after the page is drawn: the check on screen gets its fixes (ui/upgrades.js popFixFill), one piece of work at a time
+const HPLANS = {k: '', h: ''};
+function healthFill() {
+  const d = cur();
+  if (S.view !== 'decks' || !S.open || S.tab !== 'health' || !d || !$('#healthscroll')) return;
+  // while the builds the deck is measured against are being made, wait: the page is drawn again when they are here
+  if (hpFull(d, analyze(d)) && !evalFor(d, true)) return;
+  popFixFill(d);
+  const el = $('#healthscroll .hplans'),
+    k = el && popSig(d) + el.dataset.k;
+  if (el && HPLANS.k !== k)
+    setTimeout(() => {
+      const b = $('#healthscroll .hplans');
+      if (!b || cur() !== d || popSig(d) + b.dataset.k !== k) return;
+      const h = fixPlansBlock(d, b.dataset.k === 'Ramp' ? 'ramp' : 'lands');
+      HPLANS.k = k;
+      HPLANS.h = h ? '<details class="hpalt"><summary>Or fix it all in one go</summary>' + h + '</details>' : '';
+      b.innerHTML = HPLANS.h;
+    }, 60);
+}

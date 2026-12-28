@@ -333,23 +333,6 @@ function realGamesHtml(d) {
 }
 function upPanel(d, A, mode) {
   // mode "stats": the Build stats tab (the deck analysis); otherwise the Upgrades tab
-  const T = A.T,
-    meter = (label, have, want) => {
-      const cls = have >= want ? 'good' : have >= want * 0.7 ? 'warn' : 'bad';
-      return want
-        ? '<div class="meter ' +
-            cls +
-            '"><span>' +
-            label +
-            '</span><i><b style="width:' +
-            Math.min(100, (have / want) * 100) +
-            '%"></b></i><span>' +
-            have +
-            ' / ' +
-            want +
-            '</span></div>'
-        : '';
-    };
   const stats = mode === 'stats';
   let h = stats
     ? '<div class="scroll up" id="statscroll" data-keep>'
@@ -357,15 +340,14 @@ function upPanel(d, A, mode) {
       // what each does
       '<div class="row"><div class="dd" style="flex:1 1 190px;min-width:0"><input type="search" id="add-q" placeholder="Add a card: type its name" aria-label="Add a card to this deck by name or rules text" autocomplete="off"><div class="ddl" id="add-res" hidden></div></div>' +
       (A.size < A.T.size
-        ? '<button class="btn" data-act="fill"' +
+        ? d.cards.length && !(d.plan && d.plan.length)
+          ? '<button class="btn" data-act="health-go" data-v="Slots" title="See what fits each open slot best">Fill ' + (A.T.size - A.size) + ' empty slot' + (A.T.size - A.size === 1 ? '' : 's') + '</button>'
+          : '<button class="btn" data-act="fill"' +
           (isAimed(d) && !(d.plan && d.plan.length) ? '' : ' disabled') +
           ' title="Fill the open slots using your build">Fill ' +
           Math.max(0, A.T.size - A.size) +
           ' empty slot' + (A.T.size - A.size === 1 ? '' : 's') + '</button>'
         : '') +
-      '<button class="btn" data-act="analyze"' +
-      (d.cards.length ? '' : ' disabled') +
-      ' title="Read what your cards are doing, score the deck as it stands, and see what it needs">Check my deck</button>' +
       (d.format === 'commander' && find(d.commander)
         ? '<button class="btn" data-act="jobs-open" title="The best ramp, card draw, removal, board wipes and protection for this deck">Best cards by role</button>'
         : '') +
@@ -387,7 +369,7 @@ function upPanel(d, A, mode) {
       '</div>'
     );
   h += statsHtml(d, A, isAimed(d) ? recsFor(d) : null, stats ? 'full' : 'compact');
-  if (!stats) h += openSlotsHtml(d, A) + planShiftHtml(d);
+  if (!stats) planShift(d); // the deck's starting point for “New game plan” on the Health tab (ui/health.js)
   if (d.regenUndo)
     h +=
       '<div class="row"><span class="note">Rebuilt around your cards: they are the starting point, and every suggestion is an upgrade from here.</span><button class="btn sm" data-act="plan-regen-undo" style="margin-left:auto">Undo</button></div>';
@@ -396,15 +378,6 @@ function upPanel(d, A, mode) {
   if (stats) {
     h += combosHtml(d) + chainsHtml(d); // ui/combos.js: combo and interaction diagrams
     if (d.format === 'commander') h += bracketHtml(d, A);
-    if (d.format !== 'commander')
-      h +=
-        '<div class="grp"><span class="lab">Deck health</span>' +
-        meter('Lands', A.lands, T.lands) +
-        meter('Ramp', A.roles.ramp, T.ramp) +
-        meter('Card draw', A.roles.draw, T.draw) +
-        meter('Removal', A.roles.removal, T.removal) +
-        meter('Board wipes', A.roles.wipe, T.wipe) +
-        '</div>'; // Commander decks show these in Build stats
     if (!(d.plan && d.plan.length)) h += scoreHtml(d, A);
     h +=
       '<div class="grp"><span class="lab">Card types</span><div class="row">' +
@@ -2708,7 +2681,7 @@ function spendReach(d, picks, P0) {
   return v;
 }
 
-// Open slots on the Upgrades tab (owner, 12 Dec: "If a deck has empty slots the upgrades tab should show this as a health issue
+// Open slots, on the Health tab since 28 Dec (ui/health.js; owner, 12 Dec: "If a deck has empty slots the upgrades tab should show this as a health issue
 // and show players the cards they recommend to fill these slots. With least 3 options per slot"): one row per open slot, the
 // pick the refill makes for it first (engine/review.js refillPlan, the same rules as Refill to 100 and generation: staples,
 // jobs the deck is short of, lands to the target, the deck's colours, rules and budget), then the closest cards that do the
@@ -2843,16 +2816,16 @@ function planShiftHtml(d) {
   let h = '<div class="hsec info planshift" id="plan-shift">';
   if (P.em)
     h +=
-      '<div class="row" style="gap:6px"><span class="hi info" style="flex:1;min-width:0"><i></i><b>New game plan</b> Your changes are taking the deck toward <b>' + lab(P.em) + '</b>: ' +
-      P.n + ' cards now, ' + P.was + ' when it was built.</span></div>' +
+      '<div class="row" style="gap:6px"><span class="hi info" style="flex:1;min-width:0"><i></i><b>New game plan</b></span></div><p class="note">Your changes are taking the deck toward <b>' + lab(P.em) + '</b>: ' +
+      P.n + ' cards now, ' + P.was + ' when it was built.</p>' +
       '<small class="why">Lean into it to make it one of the deck’s plans (upgrades and new cards then follow it), or keep your plan and see the cards that pull away from it.</small>' +
       '<div class="row" style="gap:6px;margin-top:6px"><button class="btn pri sm" data-act="plan-lean" data-v="' + esc(P.em) + '">Lean into ' + lab(P.em) + '</button>' +
       '<button class="btn sm" data-act="plan-trim" data-v="' + esc(P.em) + '">Keep my plan</button>' +
       '<button class="btn sm" data-act="plan-dismiss" data-v="' + esc(P.em) + '">Not now</button></div>';
   P.fade.forEach(a => {
     h +=
-      '<div class="row" style="gap:6px;margin-top:8px"><span class="hi warn" style="flex:1;min-width:0"><i></i><b>Fading plan</b> <b>' + lab(a) + '</b> is down to ' + (P.C[a] || 0) + ' card' + ((P.C[a] || 0) === 1 ? '' : 's') +
-      ' (' + (P.S0[a] || 0) + ' when it was built).</span></div>' +
+      '<div class="row" style="gap:6px;margin-top:8px"><span class="hi warn" style="flex:1;min-width:0"><i></i><b>Fading plan</b></span></div><p class="note"><b>' + lab(a) + '</b> is down to ' + (P.C[a] || 0) + ' card' + ((P.C[a] || 0) === 1 ? '' : 's') +
+      ' (' + (P.S0[a] || 0) + ' when it was built).</p>' +
       '<div class="row" style="gap:6px"><button class="btn sm" data-act="plan-drop" data-v="' + esc(a) + '">Drop it from the plan</button>' +
       '<button class="btn sm" data-act="plan-dismiss" data-v="-' + esc(a) + '">Keep it</button></div>';
   });
@@ -2882,7 +2855,7 @@ function openPlanTrim(d, aims, title, note) {
     (L.length
       ? L.map(c => '<div class="gopt"><button class="lnk" data-act="card" data-n="' + esc(c.n) + '"><b>' + esc(c.n) + '</b></button><em>' + esc(frontType(c).split('—')[0].trim()) + '</em><button class="btn sm" data-act="plan-cut" data-n="' + esc(c.n) + '">Cut</button></div>').join('') +
         '<div class="row" style="margin-top:8px"><button class="btn pri" data-act="plan-cut-all">Cut all ' + L.length + '</button><button class="btn" data-act="close">Done</button></div>' +
-        '<p class="note">Cut cards leave open slots; the Upgrades tab then suggests on-plan cards for them.</p>'
+        '<p class="note">Cut cards leave open slots; the Health tab then suggests on-plan cards for them.</p>'
       : '<p class="note">Every card already serves the plan or does a job the deck needs.</p><div class="row"><button class="btn" data-act="close">Done</button></div>') +
     '</div></div>');
   $('#modal').hidden = false;
