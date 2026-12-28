@@ -878,9 +878,8 @@ function mainType(c) {
 // between 30 and 42. Commander decks with at least 40 spells; otherwise null (the starting target is used).
 const LAND_RAMP = 0.32; // lands one cheap ramp piece stands in for (landTarget; the Lands and Ramp fix options read it too)
 // Lands and ramp are one mana base (owner, 28 Dec: "Ramp should be counted with lands for a decks land generation amount").
-// A.mana = the lands and the ramp that keeps making mana; A.burst = ramp that gives mana once (Dark Ritual, Lotus Petal, a Saga's one
-// chapter), which is no source. T.mana = the ramp target and the lands landTarget asks for beside that much ramp, so a deck with more
-// ramp than its target wants fewer lands, card for card, and the other way round.
+// A.mana = lands and ramp together, T.mana = their two targets together: within 1.5 cards of what the players of 52 commanders run on
+// average (48.4). A.burst = the part of the ramp that gives mana once (Dark Ritual, a Saga's one chapter); it is in A.mana too.
 function burstRamp(c) {
   if (c._br && c._br.o === c.o) return c._br.v;
   const o = (c.o || '').replace(/\([^)]*\)|"[^"]*"/g, ''),
@@ -895,12 +894,6 @@ function burstRamp(c) {
           : /\bsacrifice (?:~|this (?:artifact|creature|enchantment|token))[^:\n]*: add\b/i.test(o) && !/(?:^|\n)\{T\}: Add\b/i.test(o));
   c._br = {o: c.o, v};
   return v;
-}
-function manaTarget(A) {
-  const T = A.T;
-  if (!T.lands || !A.ctx.cmd) return null;
-  if (A.nonland < 40) return T.lands + T.ramp;
-  return Math.max(30, Math.min(42, Math.round(31.5 + 1.6 * A.avg - LAND_RAMP * T.ramp + 0.72 * A.landfall))) + T.ramp;
 }
 function landTarget(A, d) {
   if (!d || d.format !== 'commander') return null;
@@ -1037,8 +1030,8 @@ function analyze(d) {
     const t = landTarget(A, d);
     if (t != null) T.lands = t;
     else if (d.format === 'commander' && (d.aims || [])[0] === 'aggro' && A.avg > 3.2) T.lands = 37;
-    A.mana = A.lands + A.roles.ramp - A.burst;
-    if (d.format === 'commander') T.mana = manaTarget(A);
+    A.mana = A.lands + A.roles.ramp;
+    T.mana = T.lands + T.ramp;
   }
   return A;
 }
