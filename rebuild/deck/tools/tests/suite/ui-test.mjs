@@ -871,7 +871,8 @@ if (RUN('UI-B102-01')) { try { if (SHARD) await RESET();
 // 53. Build 102: adding a card to the buy list from the Upgrades list keeps the page where it was (no jump to the top, the
 // list isn't reworked); health buttons read Show / Show all.
 const b102 = await page.evaluate(async () => { const keep = S.syncRecs; S.syncRecs = false; const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; render();
-  for (let i = 0; i < 150 && !apexFor(d); i++) await new Promise(r => setTimeout(r, 100));   /* the list is rebuilt once the Apex reference is ready (it is part of the list's key) */ render(); await recsReady(d); render();
+  for (let i = 0; i < 150 && !apexFor(d); i++) await new Promise(r => setTimeout(r, 100));   /* the list is rebuilt once the Apex reference is ready (it is part of the list's key) */ render(); await recsReady(d);
+  for (let i = 0; i < 300 && recsFor.v && recsFor.v.pool && !recsFor.v.poolDone; i++) await new Promise(r => setTimeout(r, 100)); render();   /* the rows show once every card was checked */
   const sc = document.querySelector('#upscroll'), out = {}; const btns = [...sc.querySelectorAll('[data-act="up-buy"]')]; const b = btns[Math.floor(btns.length / 2)]; if (!b) return {btn:false};
   sc.scrollTop = Math.max(0, b.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 200);   /* Build 135: measured on the page, not inside its card */ const y0 = sc.scrollTop, R0 = recsFor(d), n = b.dataset.n; b.click(); await new Promise(r => setTimeout(r, 400));
   const sc2 = document.querySelector('#upscroll'); out.y0 = y0; out.y1 = sc2.scrollTop; out.kept = y0 > 100 && Math.abs(sc2.scrollTop - y0) < 5; out.sameList = recsFor(d) === R0; out.added = wantOf(d).some(x => x.n === n);
@@ -887,7 +888,7 @@ if (RUN('UI-HPOP-01')) { try { if (SHARD) await RESET();
 const hp = await page.evaluate(async () => { const keep = S.syncRecs; S.syncRecs = false; const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
   await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id;
   /* a deck with real problems: seven ramp and card draw cards become basics (28 Dec: a little under a target is no problem) */
-  for (const r of ['ramp', 'draw']) d.cards.filter(e => { const c = find(e.n); return c && !tags(c).land && e.n !== d.commander && tags(c)[r]; }).slice(0, 7).forEach(e => { cutCard(d, e.n, 1); addCard(d, 'Mountain', 1); });
+  for (const r of ['ramp', 'draw']) d.cards.filter(e => { const c = find(e.n); return c && !tags(c).land && e.n !== d.commander && tags(c).roles.has(r); }).slice(0, 7).forEach(e => { cutCard(d, e.n, 1); addCard(d, 'Mountain', 1); });
   touch(); S.view = 'decks'; S.open = true; S.tab = 'up'; await loadEdh(d.commander); render();
   for (let i = 0; i < 150 && !apexFor(d); i++) await wait(100); render(); await recsReady(d); render();
   const st = () => document.querySelector('#healthscroll'), step = () => document.querySelector('.hpstep'), busy = () => !st() || !!st().querySelector('.think') || !!st().querySelector('.hpck.wait');
