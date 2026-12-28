@@ -885,8 +885,10 @@ if (RUN('UI-HPOP-01')) { try { if (SHARD) await RESET();
 // and its fixes (cheapest first, dearer ones only when they do more: owner, 7 Dec); Swap fixes and moves on; nothing is left behind
 // on Build stats and Upgrades
 const hp = await page.evaluate(async () => { const keep = S.syncRecs; S.syncRecs = false; const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
-  await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch();
-  S.view = 'decks'; S.open = true; S.tab = 'up'; await loadEdh(d.commander); render();
+  await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id;
+  /* a deck with real problems: seven ramp and card draw cards become basics (28 Dec: a little under a target is no problem) */
+  for (const r of ['ramp', 'draw']) d.cards.filter(e => { const c = find(e.n); return c && !tags(c).land && e.n !== d.commander && tags(c)[r]; }).slice(0, 7).forEach(e => { cutCard(d, e.n, 1); addCard(d, 'Mountain', 1); });
+  touch(); S.view = 'decks'; S.open = true; S.tab = 'up'; await loadEdh(d.commander); render();
   for (let i = 0; i < 150 && !apexFor(d); i++) await wait(100); render(); await recsReady(d); render();
   const st = () => document.querySelector('#healthscroll'), step = () => document.querySelector('.hpstep'), busy = () => !st() || !!st().querySelector('.think') || !!st().querySelector('.hpck.wait');
   const ready = async () => { for (let i = 0; i < 400 && busy(); i++) await wait(50); };
@@ -1339,9 +1341,9 @@ if (RUN('UI-B131-01')) { try { if (SHARD) await RESET();
 const b131 = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; S.upView = 'list'; render(); await recsReady(d); render();
   const sels = [...document.querySelectorAll('.fbar select')], tops = new Set(sels.map(x => Math.round(x.getBoundingClientRect().top))), out = {selects:sels.length, oneRow:tops.size === 1, oldButtons:!document.querySelector('#upscroll .typebar [data-act="upsort"]')};
   const m = document.querySelector('#upscroll .tmeter'), sb = document.querySelector('#upscroll .statbar'), ch = sb && sb.querySelector('.sb-edh .chip'), sc = sb && sb.querySelector('span b'); out.chipAbove = !!(ch && m && sb.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING) && Math.abs(ch.getBoundingClientRect().top + ch.getBoundingClientRect().height / 2 - (sc.getBoundingClientRect().top + sc.getBoundingClientRect().height / 2)) < 12 && ch.getBoundingClientRect().right > sb.getBoundingClientRect().right - 40;   /* 0.9.3 (owner, 19 Oct): the chip sits at the right end of the score bar, on the score's line */
-  const leg = m ? m.querySelector('.tm-leg').textContent : ''; out.legend = /Budget\s*\d/.test(leg) && /Mid\s*\d/.test(leg) && /Apex\s*\d/.test(leg) && /You\s*\d/.test(leg); out.ticks = m ? m.querySelectorAll('u.tk').length : 0;
+  const leg = m ? m.querySelector('.tm-leg').textContent : ''; out.legend = /Budget\s*\d/.test(leg) && /Mid\s*\d/.test(leg) && /Apex\s*\d/.test(leg) && /You\s*\d/.test(leg); out.ticks = m ? m.querySelectorAll('u.tk').length : 0; { const w = parseFloat(m.querySelector('i b').style.width), y = +(/You\s*(\d+)/.exec(leg) || [])[1]; out.scale = Math.abs(w - y) <= 1 && /Strongest · Apex\s*100%/.test(leg); }   /* owner, 28 Dec: the whole bar, weakest to strongest version of this deck, to scale */
   const nx = m && m.nextElementSibling; out.gap = nx ? Math.round(nx.getBoundingClientRect().top - m.getBoundingClientRect().bottom) : 0; return out; });
-T('UI-B131-01', 'Upgrade filters are one row of drop-downs; the EDHREC chip is at the right end of the score bar, above the progress bar; Budget, Mid and Apex are marked in their own colours with their scores in a legend; no empty row under the bar', b131.selects >= 2 && b131.oneRow && b131.oldButtons && b131.chipAbove && b131.legend && b131.ticks === 3 && b131.gap <= 14, JSON.stringify(b131));
+T('UI-B131-01', 'Upgrade filters are one row of drop-downs; the EDHREC chip is at the right end of the score bar, above the progress bar; the bar runs to scale from the weakest to the strongest version, with Budget, Mid and Apex marked in their own colours and scores in a legend; no empty row under the bar', b131.selects >= 2 && b131.oneRow && b131.oldButtons && b131.chipAbove && b131.legend && b131.ticks >= 3 && b131.scale && b131.gap <= 14, JSON.stringify(b131));
 } catch (e) { QUIET = false; T('UI-B131-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B132-01')) { try { if (SHARD) await RESET();
 // 81. Version 0.9.3 (owner, 19 Oct; replaces Build 132's folder tabs): the tiers are one row of three buttons, "Apply All Budget
@@ -1350,7 +1352,7 @@ if (RUN('UI-B132-01')) { try { if (SHARD) await RESET();
 const b132 = await page.evaluate(async () => { const d = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'up'; render(); await recsReady(d); render();
   const up = document.querySelector('#upscroll'), bs = [...up.querySelectorAll('.tierbtns [data-act="swap-all"]')], out = {tiers:bs.map(b => b.dataset.v).join(',')};
   out.oneRow = new Set(bs.map(b => Math.round(b.getBoundingClientRect().top))).size === 1; out.text = bs.every(b => /^Apply all (Budget|Mid|Apex)$/i.test(b.querySelector('b').textContent) && /^(\d+ cards? · \$\d+ to buy|No worthwhile upgrades)$/.test(b.querySelector('span').textContent));
-  const t = up.textContent; out.gone = !/Apex progress|Upgrade paths|How the tiers work|The strongest card for each slot/i.test(t) && !up.querySelector('.tiertabs'); out.upSentence = /All details/.test(t) && /Power <b>\d+<\/b>/.test(DECKPOP.get(cur().id) || '');   /* 0.9.34: the lead line is in Show all details */
+  const t = up.textContent; out.gone = !/Apex progress|Upgrade paths|How the tiers work|The strongest card for each slot/i.test(t) && !up.querySelector('.tiertabs'); out.upSentence = /All details/.test(t) && /Power <b>\d+<\/b>% /.test(DECKPOP.get(cur().id) || '');   /* 0.9.34: the lead line is in Show all details */
   S.tab = 'stats'; render(); out.statsKeeps = !/Your deck is at/.test(document.querySelector('#statscroll').textContent);   /* 0.9.20 (owner 26 Oct): the sentence and Path to Apex live on Upgrades; Build stats is stats only */ S.tab = 'up'; render(); return out; });
 T('UI-B132-01', 'Apply all Budget, Mid and Apex in one row, each over "N cards · $X to buy"; the Upgrades tab drops the Apex progress label, the Upgrade paths label and How the tiers work and shows the level sentence; Build stats does not (0.9.20)', b132.tiers === 'budget,mid,apex' && b132.oneRow && b132.text && b132.gone && b132.upSentence && b132.statsKeeps, JSON.stringify(b132));
 } catch (e) { QUIET = false; T('UI-B132-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
@@ -1866,6 +1868,24 @@ const us = await page.evaluate(async () => { const out = {}, d = S.profile.decks
   handleAct('deck-regen'); out.deckWarn = !$('#modal').hidden && /Rebuild the whole deck\?/.test($('#modal').textContent) && !!$('#modal [data-act="deck-regen-go"]'); $('#modal').hidden = true; render(); return out; });
 T('UI-UPSET-01', 'Owner, 12 Dec: Upgrade settings sliders (spend, most a new card may cost, stay on theme) in one place; with $5 as the most, every Best pick costs $5 or less (or is owned); Regenerate upgrades and Regenerate whole deck each ask first; no Review tab', us.panel && us.noReview && us.picks > 0 && !us.over.length && us.regenWarn && us.deckWarn, JSON.stringify(us));
 } catch (e) { QUIET = false; T('UI-UPSET-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-NOW-01')) { try { if (SHARD) await RESET();
+// Owner, 28 Dec ("Upgrades should generate from a decks current status, must alway remain on plan"): a swap keeps the list while the
+// player works through it; opening Upgrades again, or a card changed by hand, makes a new list from the cards the deck has now; every
+// card on it, at every level and at every Stay on theme stop, fits the plan
+const nw = await page.evaluate(async () => { const o = {}; await loadPreconLive('turtle-power', 'Turtle Power'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch(); await loadEdh(d.commander);
+  for (let i = 0; i < 100 && !apexFor(d); i++) await new Promise(r => setTimeout(r, 100));
+  const fresh = R => R.paths.length > 0 && R.paths.every(L => !L.applied && hasCard(d, L.cut) && Object.values(L.opts).every(p => !p || (hasCard(d, p.cut || L.cut) && !hasCard(d, p.add)))),
+    off = R => R.paths.flatMap(L => Object.values(L.opts).map(p => p.add).concat(...Object.values(L.alts || {}).map(A => A.map(a => a.n))).filter(n => !planSwapOk(find(L.cut), find(n), d))),
+    tab = async t => { S.tab = t; render(); if (t === 'up') { await recsReady(d); render(); } return recsFor(d); };
+  S.view = 'decks'; S.open = true; S.upView = 'list'; const R = await tab('up'); o.first = fresh(R); o.off = off(R); { const m = document.querySelector('.tmeter'), leg = m.querySelector('.tm-leg').textContent, w = parseFloat(m.querySelector('i b').style.width), y = +(/You\s*(\d+)%/.exec(leg) || [])[1]; o.bar = Math.abs(w - y) <= 1 && y > 5 && y < 100 && /Weakest\s*5%/.test(leg) && /Strongest · Apex\s*100%/.test(leg) && m.querySelectorAll('u.tk').length === 4; o.leg = leg; }
+  document.querySelector('.paths [data-act="swap"]').click(); await new Promise(r => setTimeout(r, 200)); const K = recsFor(d); o.kept = K === R && K.paths.some(L => L.applied);
+  await tab('stats'); const N = await tab('up'); o.renewed = N !== R && fresh(N); o.off2 = off(N);
+  const g = N.paths.find(L => L.opts.apex), x = barGainFn(d, strengthRef(d))(g.cut, g.opts.apex.add, 1); o.now = Math.abs(x - g.opts.apex.dScore) < 0.02;
+  cutCard(d, g.cut, 1); addCard(d, g.opts.apex.add, 1); touch(); render(); await recsReady(d); render(); const H = recsFor(d); o.hand = H !== N && fresh(H);
+  d.upSet = Object.assign({}, UPSET_DEF, {theme: 0}); recsFor.k = null; render(); await recsReady(d); o.off3 = off(recsFor(d)); o.guard = !planSwapOk(find('All Will Be One'), find('Swan Song'), d);
+  S.profile.decks = S.profile.decks.filter(y => y !== d); S.view = 'home'; render(); return o; });
+T('UI-NOW-01', 'Upgrades come from the deck as it is now (kept through a swap, new on the next visit or a change by hand) and every one fits the plan at every level; the power bar runs from the weakest to the strongest version of the deck, to scale', nw.bar && nw.first && nw.kept && nw.renewed && nw.now && nw.hand && !nw.off.length && !nw.off2.length && !nw.off3.length && nw.guard, JSON.stringify(nw));
+} catch (e) { QUIET = false; T('UI-NOW-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-PAGES-01')) { try { if (SHARD) await RESET();
 // Owner, 24 Dec ("upgrades being recommended in scrollable left to right pages ... reduce vertical scrolling"; "make it say something funny"):
 // a deck with upgrade settings shows one swap per page in a sideways strip; the arrows and a swipe move it, a redraw and a swap keep the
@@ -2477,10 +2497,10 @@ const b165 = await page.evaluate(async () => { const d = S.profile.decks.find(x 
   out.upMeter = !!up.querySelector('.tmeter'); out.upTips = !up.querySelector('.apextips') && /Path to Apex/i.test(DECKPOP.get(cur().id) || '');   /* 0.9.34: Path to Apex in Show all details */ out.upPlan = !!up.querySelector('#plan-more');
   const rows = [...up.querySelectorAll('.paths .path')], tb = up.querySelector('.tierbtns'); out.tiersBelow = !!(tb && rows.length && tb.getBoundingClientRect().top >= rows[rows.length - 1].getBoundingClientRect().bottom - 1);
   out.capsLeft = !document.querySelector('[data-act="cap-show"]');   /* 13 Dec: the spend slider's plan replaced the under-$3/$12 boxes */
-  S.tab = 'stats'; render(); const st = document.querySelector('#statscroll'), hg = st.querySelector('.hline');   /* 0.9.29: health is one line */
+  S.tab = 'stats'; render(); const st = document.querySelector('#statscroll'), hg = st.querySelector('.hline');   /* 28 Dec: health has its own tab */
   out.statsClean = !st.querySelector('.tmeter') && !st.querySelector('.apextips') && !st.querySelector('#plan-more') && !/Path to Apex|Upgrades left/i.test(st.textContent);
-  out.healthShort = !!(hg && hg.getBoundingClientRect().height < 90); S.tab = 'up'; render(); return out; });
-T('UI-B165-01', 'Version 0.9.20: Path to Apex, the meter and the game plan are on Upgrades; Build stats is stats only with a short health list; Apply All buttons sit below the upgrade rows; the under-$X buttons sit in the left pane', Object.values(b165).every(v => v === true), JSON.stringify(b165));
+  out.noHealth = !hg; S.tab = 'up'; render(); return out; });
+T('UI-B165-01', 'Version 0.9.20: Path to Apex, the meter and the game plan are on Upgrades; Build stats is stats only (health has its own tab); Apply All buttons sit below the upgrade rows; the under-$X buttons sit in the left pane', Object.values(b165).every(v => v === true), JSON.stringify(b165));
 } catch (e) { QUIET = false; T('UI-B165-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-IPAD-02')) { try { if (SHARD) await RESET();
 { const id = await page.evaluate(() => { const w = S.profile.decks.find(x => /Wakanda/i.test(x.name)); S.deckId = w.id; S.view = 'decks'; S.open = true; S.tab = 'buy'; render(); return w.id; });

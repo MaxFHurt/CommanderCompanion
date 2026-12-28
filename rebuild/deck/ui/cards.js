@@ -260,6 +260,7 @@ function render() {
     if (!VLAST.has(d.id)) VLAST.set(d.id, cardsSig(d));
   });
   if (S.view === 'home') S.view = 'decks'; // V4 Phase 11: the Deck Builder's own home page is retired; the app home replaces it
+  if (typeof recsRenew === 'function') recsRenew(cur(), !!(cur() && S.view === 'decks' && S.open && S.tab === 'up')); // a new visit to Upgrades: a list from the deck as it is now (ui/library.js)
   navHtml();
   const m = $('#main');
   document.querySelector('.top').classList.toggle('home', S.view === 'home');
