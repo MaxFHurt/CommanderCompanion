@@ -98,6 +98,8 @@ AUDIT = """(opt) => {
     };
     for (const e of all) {
       const r = e.getBoundingClientRect(), fx = fixedAnc(e), sc = scrollAny(e);
+      // a card on a carousel page that isn't turned to is out of sight: its row shows nothing past its own edges
+      const car = e.closest('.fxpages, .paths.pages'), cr = car && car.getBoundingClientRect(); if (cr && (r.left >= cr.right || r.right <= cr.left)) continue;
       if (sa.top && r.top < sa.top && r.bottom > 0 && (fx || window.scrollY === 0)) out.safe.push('top ' + name(e) + ' y=' + Math.round(r.top));
       else if (sa.bottom && r.bottom > vh - sa.bottom && r.top < vh && (fx || !pageScrolls) && !sc) out.safe.push('bottom ' + name(e) + ' y=' + Math.round(r.bottom));
       else if (sa.side && (r.left < sa.side || r.right > vw - sa.side) && r.right > 0 && r.left < vw && sideHit(r)) out.safe.push('side ' + name(e) + ' x=' + Math.round(r.left) + '..' + Math.round(r.right) + ' y=' + Math.round(r.top) + '..' + Math.round(r.bottom));
