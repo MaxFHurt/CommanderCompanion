@@ -254,6 +254,7 @@ function viewDecks() {
       '</div>' +
       // notes never sit inside the button bar: it is one row that doesn't wrap on a phone (owner, 27 Dec)
       (isDraft && typeof archOverHtml === 'function' ? archOverHtml(od) : '') +
+      manaWarnHtml(od, A) +
       '<div class="work">' +
       (narrow ? '' : build) +
       '<section class="panel pane"><div class="tabs" role="tablist">' +

@@ -5,6 +5,11 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.37 live (28 Dec, build 1.0.0-rebuild.166, Deck Builder 268)
+- Aaron, 28 Dec: "I don't want new decks mana capped. Just clearly warned". A Commander deck of 90 cards or more whose mana check reads Okay or Bad for too much shows a warning above its tabs, on every tab but Health, new decks included (ui/health.js manaWarnHtml): how many over, Trim it, Ignore. UP.hOver stays 0.
+- Card use never flags a card that gives back what it exiles (claude/project-thread-5w2t3x 6ddabf6b; Aaron on The Darkness Crystal), and such cards count as reanimation (claude/project-thread-e3ce9c d1de37cb, EXILE_BACK).
+- Tests: check.sh all live: apex benches as on 1.0.36, accept 39/0 both ways, planup 13/0, carduse all pass, genhealth 0 of 8 unhealthy, semantics 61/2 (known), cisweep 0, edge 0. Screens 210/212: UI-UPX-01 and UI-TAP-01 failed in the full run and passed when rerun. New UI-MANAWARN-01 (a just-built, unsaved deck included). devices_ui 1476/1476, offline 5/5, quick 13/13. Not run: the game suites, saves_ui, twodev_ui (no game or save code changed).
+
 ## Version 1.0.36 live (28 Dec, build 1.0.0-rebuild.165, Deck Builder 267)
 - Aaron, 28 Dec: "Health should indicate how close we are to a target not be a one way judge. If we have too many it should also call it out. Ramp should be counted with lands for a decks land generation amount." deckHealth reads every job both ways (jobOver, jobRoom); in Commander lands and ramp are one row (manaRead); fixes trade the surplus for what is short (fixSwaps "…Down", surplusWants). Builds are unchanged by it: UP.hOver 0 (Aaron, 28 Dec 20:50Z: "I don't want new decks mana capped. Just clearly warned"), buildHealth keeps the old reading for them.
 - Aaron, 28 Dec: "show the cards themselves in a carousel that works with arrows like upgrades. Offer 7 options on the main page and the 8th slot should be more ... a full page gallery"; "Each page should contain 4 cards". ui/upgrades.js fixOptions, fxCarousel, openHealthGuide (full page), guideGains.

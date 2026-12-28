@@ -2068,6 +2068,21 @@ if (process.env.SHOT) for (const [n, w, h] of [['phone', 375, 667], ['ipadl', 11
 await page.evaluate(() => { $('#modal').hidden = true; S.profile.decks = S.profile.decks.filter(x => !/Avengers Assemble/.test(x.name)); S.view = 'home'; render(); });
 T('UI-HAVE-01', 'Every Health check shows the deck’s own cards that count toward it, as many as the check says, in their own pages; a tap opens the card', hv.mana && hv.same && hv.none && hv.own && hv.opens, JSON.stringify(hv));
 } catch (e) { QUIET = false; T('UI-HAVE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-MANAWARN-01')) { try { if (SHARD) await RESET();
+// Owner, 28 Dec: "I don't want new decks mana capped. Just clearly warned"
+const mw = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+  await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; d.cards.filter(e => find(e.n) && !tags(find(e.n)).land && !tags(find(e.n)).roles.size).slice(0, 9).forEach(e => { cutCard(d, e.n, 1); addCard(d, 'Plains', 1); }); touch();
+  S.view = 'decks'; S.open = true; S.tab = 'list'; render(); const A = analyze(d), m = manaRead(A), box = () => document.querySelector('#mana-over'); out.m = [m.side, m.off, m.lv];
+  out.says = !!box() && box().textContent.includes('Too much mana: ' + m.off + ' cards over') && box().textContent.includes('It wants about ' + m.want); S.tab = 'stats'; render(); out.tabs = !!box();
+  box().querySelector('[data-act="health-go"]').click(); await wait(50); out.goes = S.tab === 'health' && /Lands and ramp/.test(document.querySelector('.hpck.on').textContent) && !box();
+  S.tab = 'list'; render(); box().querySelector('[data-act="h-ignore"]').click(); await wait(50); out.off = !box(); d.ignoreH = []; d.cards.filter(e => isBasic(e.n)).forEach(e => { while (e.q > 1 && manaRead(analyze(d)).off > 1) cutCard(d, e.n, 1); }); d.cards.push(...LIB.filter(c => !tags(c).land && !tags(c).roles.size && c.r && c.r < 9000 && c.ci.every(z => A.ctx.ident.includes(z)) && !entryOf(d, c.n)).slice(0, 99 - d.cards.reduce((n, e) => n + e.q, 0)).map(c => ({n: c.n, q: 1}))); touch(); render(); out.fine = !box() && manaRead(analyze(d)).lv === 'great';
+  // a deck just built, not saved yet, says it too
+  addCard(d, 'Plains', 8); const t = deckCopy(d); t.id = 'mw-draft'; t.src = 'generated'; S.draft = t; S.deckId = t.id; render(); out.fresh = /Not in My Decks yet/.test(document.body.textContent) && !!box(); S.draft = null; S.deckId = d.id;
+  render(); return out; });
+if (process.env.SHOT) for (const [n, w, h] of [['phone', 375, 667], ['side', 852, 393], ['ipadl', 1194, 834]]) { await page.setViewportSize({width: w, height: h}); await page.evaluate(() => render()); await page.waitForTimeout(600); await page.screenshot({path: process.env.SHOT + '-mw-' + n + '.png'}); }
+await page.evaluate(() => { S.profile.decks = S.profile.decks.filter(x => !/Avengers Assemble/.test(x.name)); S.view = 'home'; render(); });
+T('UI-MANAWARN-01', 'A deck with too much mana says so at the top of its page, on every tab but Health, with how many over; Trim it opens the check; Ignore stops it; a deck on target has none', mw.m[0] === 'over' && mw.says && mw.tabs && mw.goes && mw.off && mw.fine && mw.fresh, JSON.stringify(mw));
+} catch (e) { QUIET = false; T('UI-MANAWARN-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-SLOTS-01')) { try { if (SHARD) await RESET();
 // Owner, 12 Dec ("If a deck has empty slots the upgrades tab should show this as a health issue and show players the cards they
 // recommend to fill these slots. With least 3 options per slot"): three cards out of a precon, the Health tab (28 Dec; it was Upgrades) shows an Open slots

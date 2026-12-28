@@ -101,6 +101,17 @@ function healthTabLabel(d, A) {
   if (R.wait && !n) return 'Health'; // mana and ways to win are still being checked
   return 'Health <em class="hb ' + R.lv + '" title="' + (n ? n + ' problem' + (n === 1 ? '' : 's') + ' to fix' : HP_SAY[R.lv]) + '">' + HP_LV[R.lv] + '</em>';
 }
+// Too much mana is said on the deck's own page, on every tab but Health, so a new deck shows it without a look at Health (owner, 28 Dec:
+// "I don't want new decks mana capped. Just clearly warned"). Read as Health reads it: from the level that asks for a fix
+function manaWarnHtml(d, A) {
+  if (!d || d.format !== 'commander' || S.tab === 'health' || !healthOn(d) || !hpFull(d, A) || (d.ignoreH || []).includes('Lands')) return '';
+  const m = manaRead(A);
+  if (m.side !== 'over' || (m.lv !== 'okay' && m.lv !== 'bad')) return '';
+  return (
+    '<div class="tip" id="mana-over" role="alert"><span><b>Too much mana: ' + m.off + ' cards over.</b> This deck runs ' + A.lands + ' lands and ' + (A.roles.ramp || 0) + ' ramp cards, ' + m.have + ' together. It wants about ' + m.want + '.</span>' +
+    '<span class="row"><button class="btn pri sm" data-act="health-go" data-v="Lands">Trim it</button><button class="btn sm" data-act="h-ignore" data-v="Lands" title="Leave this deck’s mana as it is">Ignore</button></span></div>'
+  );
+}
 function goHealth(k) {
   const d = cur();
   if (!d) return;
