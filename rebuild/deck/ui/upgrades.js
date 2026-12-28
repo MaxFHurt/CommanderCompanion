@@ -2365,7 +2365,7 @@ function fixesMore(d, k, c, t) {
   }
   if (isBasic(c.n) || monoJunkLand(c, id)) return false;
   if (n >= Math.min(2, id.length)) return true;
-  return n >= 1 && manaStarved(d, evalFor(d));
+  return n >= 1 && manaStarved(d);
 }
 // The cards that would complete a winning combo the deck is one card short of, kept until the deck changes.
 const CWIN = new Map();
@@ -3287,7 +3287,7 @@ function fixStandIn(d, key, L) {
         : null;
   const tryWith = (only, how) => {
     try {
-      const S2 = fixSwaps(d, kind, {n: 3, val: G ? c => strValue(c, d, d.tier === 'mid' || d.tier === 'budget') : R && R.valOf, score, only: c => !taken.has(norm(c.n)) && only(c)}).filter(
+      const S2 = fixSwaps(d, kind, {n: 3, plan: true, val: G ? c => strValue(c, d, d.tier === 'mid' || d.tier === 'budget') : R && R.valOf, score, only: c => !taken.has(norm(c.n)) && only(c)}).filter(
         p => !hasCard(d, p.add) && (p.dScore == null || p.dScore > 0)
       );
       if (G) S2.forEach(p => (p.dScore = G(p.cut, p.add, p.q || 1)));
@@ -3423,7 +3423,7 @@ function fixList(d, key) {
     if (G && GB) {
       const cas = d.tier === 'mid' || d.tier === 'budget';
       try {
-        const L = fixSwaps(d, kind, {n: 6, val: c => strValue(c, d, cas), score: (cut, add) => G(cut, add, 1)})
+        const L = fixSwaps(d, kind, {n: 6, plan: true, val: c => strValue(c, d, cas), score: (cut, add) => G(cut, add, 1)})
           .filter(p => !hasCard(d, p.add))
           .map(p => Object.assign(p, {sGain: G0(p.cut, p.add, p.q || 1), dScore: GB(p.cut, p.add, p.q || 1), str: true}))
           .filter(p => p.dScore != null && p.dScore >= SCORE_MIN);
@@ -3476,7 +3476,7 @@ function fixListGames(d, key) {
   // that raise the score most are taken first, each card once.
   if (FIX_OF[key] === 'mana' && e && e.exact != null) {
     try {
-      return manaPick(manaAdds(d, 5, manaStarved(d, e)).map(c => ({c, r: landRank(d, c.n, ar)})));
+      return manaPick(manaAdds(d, 5, manaStarved(d)).map(c => ({c, r: landRank(d, c.n, ar)})));
     } catch (err) {
       return [];
     }
@@ -3484,7 +3484,7 @@ function fixListGames(d, key) {
   // adding or cutting lands changes the mana, which only fresh practice games measure; keep the swaps that raise the score
   if (key === 'Lands') {
     try {
-      return fixSwaps(d, kind, {n: 5, val: R && R.valOf, score})
+      return fixSwaps(d, kind, {n: 5, plan: true, val: R && R.valOf, score})
         .filter(p => !hasCard(d, p.add))
         .map(p => Object.assign(p, {dScore: landScore(p.cut, p.add)}))
         .filter(p => p.dScore != null && p.dScore >= SCORE_MIN)
@@ -3494,7 +3494,7 @@ function fixListGames(d, key) {
     }
   }
   try {
-    return fixSwaps(d, kind, {n: 5, val: R && R.valOf, score, landScore, spareLands: true}).filter(p => !hasCard(d, p.add));
+    return fixSwaps(d, kind, {n: 5, plan: true, val: R && R.valOf, score, landScore, spareLands: true}).filter(p => !hasCard(d, p.add));
   } catch (err) {
     return [];
   }
@@ -3622,7 +3622,7 @@ function openFix(keys) {
     if (!e || e.exact == null) return {k, L: fixList(d, k)};
     let adds = [];
     try {
-      adds = manaAdds(d, 5, manaStarved(d, e));
+      adds = manaAdds(d, 5, manaStarved(d));
     } catch (err) {}
     return {k, L: [], busy: {adds, ranks: [], i: 0}};
   };
@@ -3805,27 +3805,13 @@ function fixDraw(d, keys, G) {
   const sc2 = $('#modal .mscroll');
   if (sc2 && top) sc2.scrollTop = top;
 }
-// What the Mana alert is about, from the practice games, so the swaps make sense.
-// The Mana alert's line: colour trouble always; missing lands only when it happens often enough to matter (8%+ of games).
+// The Mana alert's line, from the practice games. Colors only: the Lands check answers for the number of lands.
 function manaWhy(d) {
   const e = evalFor(d),
     m = e && e.sim;
   if (!m) return FIX_WHY.mana;
-  const st = Math.round(m.colourStuck * 100),
-    sh = Math.round(m.screwT5 * 100);
-  const A = analyze(d),
-    lands = A.lands > A.T.lands;
   // One short line (owner, 30 Oct: health advice "extremely repetitive and needs to be simplified").
-  return (
-    'Nothing castable for lack of a colour in ' +
-    st +
-    '% of practice games, out of lands by turn 5 in ' +
-    sh +
-    '%. ' +
-    (m.screwT5 >= m.colourStuck && !lands
-      ? 'Missing lands is the bigger problem: a land for a spare spell comes first.'
-      : 'Colours are the bigger problem: lands that make more of your colours come first.')
-  );
+  return 'In ' + Math.round(m.colourStuck * 100) + '% of practice games you had spells but not the colors to cast them.' + (deckHealth(d, analyze(d), e).some(x => x.k === 'Mana' && x.s !== 'good') ? ' Under 12% plays smoothly.' : '');
 }
 function manaNone(d) {
   const mp = manaPlan(d);
@@ -4055,14 +4041,15 @@ function fixCuts(d, kind) {
     val = c => (S0 ? strValue(c, d, false) : baseScore(c, d, ctxOf(d)).s),
     nf = kind === 'need' ? needFix(d) : null,
     lands = kind === 'mana';
-  return d.cards
+  const L = d.cards
     .map(e => ({e, c: find(e.n)}))
     .filter(x => x.c && !x.e.l && (lands ? tags(x.c).land && (landSpeed(x.c) === 'tapped' || isBasic(x.c.n)) : !tags(x.c).land))
     .filter(x => lands || ![...tags(x.c).roles].some(r => ['ramp', 'draw', 'removal', 'wipe'].includes(r) && (r === kind || short(r))))
     .filter(x => kind !== 'curve' || x.c.cmc >= 5)
     .filter(x => !nf || !nf.is(x.c))
-    .map(x => ({n: x.e.n, v: val(x.c) - (lands && landSpeed(x.c) === 'tapped' ? 5 : 0)}))
-    .sort((a, b) => a.v - b.v)
+    .map(x => ({n: x.e.n, c: x.c, v: val(x.c) - (lands && landSpeed(x.c) === 'tapped' ? 5 : 0)}))
+    .sort((a, b) => a.v - b.v);
+  return (lands ? L : offPlanFirst(L, d))
     .slice(0, 6)
     .map(x => x.n);
 }

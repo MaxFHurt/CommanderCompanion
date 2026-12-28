@@ -698,12 +698,11 @@ const LAND_CUTS = 6,
 function landRank(d, addName, ar) {
   const add = find(addName),
     id = ctxOf(d).ident,
-    e = evalFor(d),
-    starved = manaStarved(d, e),
+    starved = manaStarved(d),
     fd = freshDelta(d, ar);
   const all = bestCuts(d, addName, 999, {starved}),
     lands = all.filter(x => !x.spell && landCovers(find(x.n), add, id)).slice(0, LAND_CUTS),
-    spells = all.filter(x => x.spell).slice(0, LAND_SPELLS);
+    spells = offPlanFirst(all.filter(x => x.spell).map(x => Object.assign(x, {c: find(x.n)})), d).slice(0, LAND_SPELLS); // a card of the deck's plan last
   const out = lands
     .concat(spells)
     .map(x => Object.assign({}, x, {dScore: fd(x.n, addName)}))
@@ -1438,10 +1437,9 @@ function openCard(name, pid) {
     '</dd><dt>Color identity</dt><dd>' +
     (c.ci.length ? c.ci.map(x => symImg(x)).join('') : 'Colorless') +
     '</dd>' +
-    '<dt>Price</dt><dd>' +
-    money(c) +
-    (c.src === 'starter' ? ' <span class="note">(estimate)</span>' : c.p != null && priceStamp() ? ' ' + esc(priceStamp()) : '') +
-    ' · ' +
+    '<dt>Price</dt><dd><span id="card-px">' +
+    cardPxHtml(c) +
+    '</span> · ' +
     (c.p == null
       ? 'no tier data'
       : c.p < TIERS.budget.cap
@@ -1451,7 +1449,9 @@ function openCard(name, pid) {
           : 'Apex only') +
     (wantOn && !offColor(d, c) ? '' : overCap(d, c)) +
     '</dd>' +
+    '<div id="card-ph" style="display:contents">' +
     phHtml(c) +
+    '</div>' +
     '<dt>Legal in</dt><dd>' +
     [c.cmd ? 'Commander' : '', c.std ? 'Standard' : ''].filter(Boolean).join(', ') +
     '</dd>' +
@@ -1542,6 +1542,7 @@ function openCard(name, pid) {
   // the other cards it could replace come last, after the card details and its printings
   if (!inDeck && S.wantMore && d && !isCmd && S.view === 'decks' && S.open)
     $('#modal .panel').insertAdjacentHTML('beforeend', S.wantMore);
+  cardPxDraw(c);
   if (wantLater || wantSoon)
     setTimeout(() => {
       const el = $('#want-think');
@@ -1551,6 +1552,29 @@ function openCard(name, pid) {
       $('#want-think').outerHTML = h;
       if (S.wantMore) $('#modal .panel').insertAdjacentHTML('beforeend', S.wantMore);
     }, 40);
+}
+// The card window's prices, each said once: under the picture, the printing shown; in the Price line, that printing and, when it is
+// a dearer one, the cheapest too. Drawn again once the printings and today's prices are in, and when another printing is picked.
+function shownPx(c) {
+  if (S.pick && S.pick.n === c.n && S.pick.set) return S.pick.p;
+  const d = S.view === 'decks' && S.open ? cur() : null,
+    en = d && d.cards.find(e => e.n === c.n);
+  return en && S.pick && S.pick.id === en.pid ? entryPrice(en, c) : c.p;
+}
+function cardPxHtml(c) {
+  const p = shownPx(c),
+    st = priceStamp(c),
+    own = p != null && c.p != null && p > c.p + 0.004;
+  return (own ? '$' + p.toFixed(2) + ' for this printing, cheapest ' : '') + money(c) + (c.src === 'starter' ? ' <span class="note">(estimate)</span>' : c.p != null && st ? ' ' + esc(st) : '');
+}
+function cardPxDraw(c) {
+  const a = $('#card-px'),
+    h = $('#card-ph'),
+    f = $('#modal .cardview .card.real .ft span:last-child'),
+    p = shownPx(c);
+  if (a) a.innerHTML = cardPxHtml(c);
+  if (h) h.innerHTML = phHtml(c);
+  if (f) f.textContent = (p != null ? (c.src === 'starter' ? '~' : '') + '$' + p.toFixed(2) : '—') + (c.std ? ' · STD' : '');
 }
 function openImport(preset) {
   const d = cur();

@@ -4,7 +4,7 @@
 // Every check is listed beside it (below it on a phone). The checks are engine/mana.js deckHealth; the fixes are the ones the old
 // Health pop-up and the Upgrades tab showed (ui/upgrades.js popFixRows, fixPlansBlock, openHealthGuide; ui/deck.js openSlotsHtml,
 // planShiftHtml). S.hs = {id, k: the check on screen, i: its place among the problems, done: the check just fixed (by the deck doneAt)}.
-const HP_NAME = {Rules: 'Deck rules', Slots: 'Open slots', Draw: 'Card draw', Wipes: 'Board wipes', Mana: 'Colours and mana', Curve: 'Mana curve', 'Win routes': 'Ways to win', Commander: 'Commander’s needs', Plan: 'Game plan'};
+const HP_NAME = {Rules: 'Deck rules', Slots: 'Open slots', Draw: 'Card draw', Wipes: 'Board wipes', Mana: 'Colors', Curve: 'Mana curve', 'Win routes': 'Ways to win', Commander: 'Commander’s needs', Plan: 'Game plan'};
 const hpName = k => HP_NAME[k] || k;
 const HP_WHY = {
   Rules: 'Other players can refuse a deck that breaks the rules.',
@@ -37,6 +37,7 @@ function hpLevel(x, d, A, e) {
     ok = c => (c ? 'good' : 'okay');
   if (j) return ok(near(A.roles[j] || 0, T[j]));
   if (x.k === 'Lands') return ok(A.lands > T.lands ? A.lands - T.lands <= 3 : T.lands - A.lands <= 1);
+  if (x.k === 'Mana') return ok(!!(e && e.sim) && e.sim.colourStuck <= 0.138); // within 15% of deckHealth's 12%
   if (x.k === 'Curve') return ok(A.avg <= (((A.ctx && A.ctx.cmd && A.ctx.cmd.cmc) || 0) >= 7 ? 4.7 : 3.5)); // deckHealth's lines are 3.3 and 3.7, 1.2 higher for a big commander
   if (x.k === 'Win routes') return ok(e && e.finishers.length >= 3);
   if (x.k === 'Commander') return ok(e && e.needs.every(n => n.have >= n.min * 0.8));
@@ -136,7 +137,7 @@ function hpTitle(d, A, x, R) {
   return {
     Rules: 'Make the deck legal',
     Slots: 'Fill ' + hpNum(R.open, 'open slot', 'open slots'),
-    Mana: 'Make your mana run smoother',
+    Mana: 'Get your colors more often',
     Curve: 'Lower the mana curve',
     'Win routes': 'Add ways to win',
     Commander: 'Give your commander what it needs',
@@ -148,11 +149,16 @@ function hpWhat(d, A, x, R) {
     j = {Ramp: ['ramp', 'ramp cards'], Draw: ['draw', 'cards that draw'], Removal: ['removal', 'removal cards'], Wipes: ['wipe', 'board wipes']}[x.k];
   if (x.s === 'wait') return 'Playing practice games to check this…';
   if (j) return 'You have ' + (A.roles[j[0]] || 0) + ' ' + j[1] + '. Decks like this run ' + T[j[0]] + ' or more.';
-  if (x.k === 'Lands') return 'You have ' + A.lands + ' lands. This deck wants ' + T.lands + '.';
+  if (x.k === 'Lands')
+    return (
+      'You have ' + A.lands + ' lands. This deck wants ' + T.lands + '.' +
+      // the practice games' own count, so it never reads as a second opinion on the target (Build stats shows it too)
+      (x.s === 'good' && R.e && R.e.sim && R.e.sim.screwT5 >= 0.08 ? ' It still draws too few by turn 5 in ' + Math.round(R.e.sim.screwT5 * 100) + '% of practice games. That is the luck of the draw.' : '')
+    );
   if (x.k === 'Curve') return 'Your spells cost ' + A.avg.toFixed(2) + ' mana on average. ' + (x.s === 'good' ? 'That plays smoothly.' : 'Under 3.3 plays smoothly.');
   if (x.k === 'Rules') return x.s === 'good' ? 'Every card is allowed in this deck.' : 'These have to change before the deck can be played.';
   if (x.k === 'Slots') return R.open ? 'The deck has ' + A.size + ' of ' + T.size + ' cards.' : 'The deck has all ' + T.size + ' of its cards.';
-  if (x.k === 'Mana') return x.s === 'good' ? 'In practice games the deck has the lands and colours it needs.' : manaWhy(d);
+  if (x.k === 'Mana') return x.s === 'good' ? 'In practice games the deck has the colors it needs.' : manaWhy(d);
   if (x.k === 'Commander') {
     const U = R.e ? R.e.needs : [];
     return U.map(n => n.label[0].toUpperCase() + n.label.slice(1) + ': ' + (n.share ? Math.round(n.have * 100) + '% of the deck' : n.have) + (n.have >= n.min ? ', enough' : ', wants ' + (n.share ? Math.round(n.min * 100) + '%' : n.min))).join('. ') + '.';
@@ -186,7 +192,7 @@ function needSwaps(d) {
     .slice(0, 5);
 }
 // A fix shouldn't start another problem (a card for the curve that leaves the deck a land over): the swaps that make a check
-// fail that passes now are left out while there are others. The practice-game checks (mana, ways to win) are not run again here.
+// fail that passes now are left out while there are others. The practice-game checks (colors, ways to win) are not run again here.
 function fixQuiet(d, L) {
   const fails = u => new Set(deckHealth(u, analyze(u), null).filter(x => x.s === 'warn' || x.s === 'bad').map(x => x.k)),
     was = fails(d);
@@ -285,7 +291,7 @@ function healthPanel(d, A) {
         '<button class="hpck ' + cls(o) + (x && o.k === x.k ? ' on' : '') + '" data-act="health-go" data-v="' + esc(o.k) + '"' + (x && o.k === x.k ? ' aria-current="step"' : '') + '><i aria-hidden="true">' + (o.off ? '–' : MARK[cls(o)]) + '</i><b>' +
         esc(hpName(o.k)) + '</b><span>' + esc(o.off ? 'ignored' : o.k === 'Mana' && o.s !== 'wait' ? (o.s === 'good' ? 'smooth' : 'rough') : o.k === 'Commander' ? (o.s === 'good' ? 'met' : 'short') : o.k === 'Win routes' ? o.t.split(' · ')[0] : o.k === 'Lands' ? o.t.split(' · ')[0] : o.t) + (!o.off && o.lv ? ' <em>' + HP_LV[o.lv] + '</em>' : '') + '</span></button>'
     ).join('') +
-    (d.format === 'commander' && A.size < 90 ? '<p class="note">Mana and ways to win are checked from 90 cards on.</p>' : '') +
+    (d.format === 'commander' && A.size < 90 ? '<p class="note">Colors and ways to win are checked from 90 cards on.</p>' : '') +
     '</nav>';
   const banner = done
     ? '<div class="hpdone" role="status"><b>✓ ' + esc(hpName(done)) + (done === 'Slots' ? ' filled' : ' fixed') + '.</b> ' + (i >= 0 ? 'Next: ' + esc(hpName(x.k)) + '.' : 'That was the last problem.') + '</div>'
@@ -295,7 +301,7 @@ function healthPanel(d, A) {
     step =
       '<section class="hpstep good">' + banner +
       (R.wait
-        ? '<p class="note think" role="status">Playing practice games to check your mana and ways to win…</p>'
+        ? '<p class="note think" role="status">Playing practice games to check your colors and ways to win…</p>'
         : '<h3>Nothing to fix</h3><p>' + HP_SAY[R.lv] + '</p><div class="row"><button class="btn pri" data-act="tab" data-v="up">Go to Upgrades</button></div>') +
       '</section>';
   else {

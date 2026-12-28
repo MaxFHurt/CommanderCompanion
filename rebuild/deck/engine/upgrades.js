@@ -2241,7 +2241,6 @@ const UP = {
   roles2: 1, // roles read both ways (reading.js roles2Fix): misses added, over-reads dropped (wheels, graveyard casts, divided damage, self-only protection ...). approved by the owner, 28 Nov (option B); symmetric draw engines keep draw; 0 = the old roles
   bsF: 0.5,
   bsP: 9,
-  starve: 0.08,
   lfix: 1,
   planList: 1, // roadmap 6b batch C (owner approved 22 Nov): strong game-plan chains offered as plans ('plan:<id>' aims) for commanders with little or no play data (buildThemes, plans.js planList); 0 = the suggestions before
   chain: 0.03, // roadmap 6b batch D (owner approved 22 Nov; sweep 22 Nov: 0.03 best of 0.03/0.06/0.1): a spell that fills the thin side of a game-plan chain adds this to its card value (strength.js strValue, plans.js chainBonus); 0 = the picks before

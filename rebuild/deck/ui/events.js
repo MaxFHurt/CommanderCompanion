@@ -761,6 +761,7 @@ function handleAct(act, v, n, pArg, cutArg) {
         if (pi) pi.innerHTML = pickHtml(find(S.modalCard));
         const pn = $('#pic-note');
         if (pn) pn.innerHTML = picNote(find(S.modalCard));
+        cardPxDraw(find(S.modalCard));
       }
       {
         const k = keyOf(S.modalCard),
