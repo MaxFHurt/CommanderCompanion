@@ -8,7 +8,8 @@ what each part does, the owner's rules, open notes, and the roadmap.
 - Repo: `MaxFHurt/CommanderCompanion`, branch `main`. The app is the `rebuild/` folder; the repo root only
   forwards to it. The Deck Builder (formerly Deck Companion) is `rebuild/deck/` — see README.md, Deck Builder.
 - Live: https://maxfhurt.github.io/CommanderCompanion/rebuild/ (GitHub Pages, serves `main`).
-- Live build: **1.0.0-rebuild.161 = version 1.0.32** (28 Dec): no limit on game plans; weights past the tables come from aimAt (engine/library.js), shares from stratFloor (engine/strats.js).
+- Live build: **1.0.0-rebuild.162 = version 1.0.33** (28 Dec): Health gives one answer (Lands: the number of lands; Mana, shown as Colors: colors only), fixes keep plan cards (engine/strength.js planCard), one price a card (ui/storage.js newerPrices), wider aimFeed.
+- Before: **1.0.0-rebuild.161 = version 1.0.32** (28 Dec): no limit on game plans; weights past the tables come from aimAt (engine/library.js), shares from stratFloor (engine/strats.js).
 - Before: **1.0.0-rebuild.160 = version 1.0.31** (28 Dec): sacrifice and discard outlets read as feeding a plan (engine/strats.js feeds, aimFeed; the card window only), 22 forgotten screen tests in the full run.
 - Before: **1.0.0-rebuild.159 = version 1.0.30** (28 Dec): one reference build per commander and plan, whichever deck asks first (engine/score.js apexRef0, APEX_REF_V); card data is saved without the engine's readings (ui/storage.js cleanRows) and idb() rejects instead of hanging; the background core knows the owned cards (wkState `owned`).
 - Before: **1.0.0-rebuild.158 = version 1.0.29** (28 Dec): game plan picker on every deck (deck/ui/gameplan.js), every plan players build (engine/strats.js: about 70 more PICKS; strat-cards.js made by deck/tools/strat-cards.mjs), a locked deck can change its plan. Decks whose plan the player did not pick build the same.
