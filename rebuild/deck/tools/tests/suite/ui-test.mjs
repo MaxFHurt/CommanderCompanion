@@ -2797,11 +2797,14 @@ const st = await page.evaluate(async () => { const o = {}, up0 = UP.arch; UP.arc
     o.drop = (document.querySelector('#dset-add') || {}).tagName; o.dsets = (d.sets || []).length;
     // mechanics, creature types and keywords also come from drop-downs in the left panel, no chips to tap (owner, 13 Dec)
     o.left = ['#aim-add', '#type-add', '#key-add'].map(x => (document.querySelector(x) || {}).tagName).join();
-    const a0 = d.aims.slice(); d.aims = d.aims.concat(themeKeys().filter(k => !d.aims.includes(k))).slice(0, 4); d.aimLocked = false; render(); const as = document.querySelector('#aim-add'), ao = as && [...as.options].find(x => x.value);
-    if (ao) { as.value = ao.value; as.dispatchEvent(new Event('change', {bubbles:true})); } o.aims5 = d.aims.length; o.full5 = !document.querySelector('#aim-add'); d.aims = a0; render();
+    // from the plans the deck took from EDHREC (they come back on every redraw until the player picks; 28 Dec: this test counted on them
+    // staying put), three more go in one after another and stay
+    const a0 = d.aims.slice(), u0 = d.aimAuto; d.aims = d.aims.slice(0, 3); d.aimLocked = false; render(); o.more = [d.aims.length];
+    for (let i = 0; i < 3; i++) { const as = document.querySelector('#aim-add'), ao = as && [...as.options].find(x => x.value && x.value !== 'tribal' && !d.aims.includes(x.value)); if (!ao) break; const v = ao.value; as.value = v; as.dispatchEvent(new Event('change', {bubbles:true})); await new Promise(r => setTimeout(r, 150)); render(); if (d.aims[d.aims.length - 1] === v) o.more.push(d.aims.length); }
+    d.aimAuto = u0; d.aims = a0; render();
   } finally { d.sets = s0; d.setsMust = m0; S.view = 'home'; render(); }
   return o; });
-T('UI-V4-SETS-01', 'Sets: Build a Deck has one drop-down (no year lists), takes six sets (or every set the test data has) and a universe into the whole-deck row, Only these makes it a rule, × takes one out; the deck Build panel adds sets, mechanics (the fifth goes in and there is room for more), creature types and keywords from drop-downs', st.sel === 'SELECT' && !st.years && st.sets === Math.min(6, st.avail) && st.reset && st.uniOpt && st.unis === 1 && st.row && st.must === 4 && st.off && st.uoff && st.drop === 'SELECT' && st.dsets === Math.min(6, st.avail) && st.left === 'SELECT,SELECT,SELECT' && st.aims5 === 5 && !st.full5, JSON.stringify(st));
+T('UI-V4-SETS-01', 'Sets: Build a Deck has one drop-down (no year lists), takes six sets (or every set the test data has) and a universe into the whole-deck row, Only these makes it a rule, × takes one out; the deck Build panel adds sets, mechanics (three more go in and stay), creature types and keywords from drop-downs', st.sel === 'SELECT' && !st.years && st.sets === Math.min(6, st.avail) && st.reset && st.uniOpt && st.unis === 1 && st.row && st.must === 4 && st.off && st.uoff && st.drop === 'SELECT' && st.dsets === Math.min(6, st.avail) && st.left === 'SELECT,SELECT,SELECT' && st.more.length === 4 && st.more[3] === st.more[0] + 3, JSON.stringify(st));
 } catch (e) { QUIET = false; T('UI-V4-SETS-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-V4-APEX-01')) { try { if (SHARD) await RESET();
 // V4 Phase 05 Apex search (UP.apexSearch, ui/apex.js): the Apex preset builds one whole deck per strategy, the best two play

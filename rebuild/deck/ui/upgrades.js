@@ -3093,6 +3093,7 @@ const FIX_OF = {
   Wipes: 'wipe',
   Curve: 'curve',
   'Win routes': 'wins',
+  'Main plan': 'plan',
   Mana: 'mana'
 };
 const FIX_WHY = {
@@ -3103,7 +3104,8 @@ const FIX_WHY = {
   removal: 'Removal answers the threats that would beat you.',
   wipe: 'Board wipes reset the game when you fall behind.',
   curve: 'Cheaper cards let you do more each turn.',
-  wins: 'A deck needs a clear way to finish the game.'
+  wins: 'A deck needs a clear way to finish the game.',
+  plan: 'With too few of these you draw everything around your plan, but not the plan.'
 };
 // Path to Apex: the few steps that would move this deck furthest toward its Apex build, from the deck's own numbers:
 // its biggest score gains, how it compares with the Apex build on Game Changers, tutors and fast mana, its health alerts,
@@ -3411,7 +3413,7 @@ function popFixRows(d, k, g) {
 // With card strength on, the Fix menus for spells (ramp, draw, removal, wipes, curve, ways to win) choose and rank
 // their swaps by card strength, each shown with its change in deck power, as the upgrade list does; land and mana fixes are
 // still measured with fresh practice games (strength can't see colours or land drops) and marked as such (p.mana).
-const STR_FIX = ['ramp', 'draw', 'removal', 'wipe', 'curve', 'wins'];
+const STR_FIX = ['ramp', 'draw', 'removal', 'wipe', 'curve', 'wins', 'plan'];
 function fixList(d, key) {
   const kind = FIX_OF[key],
     on = typeof strengthOn === 'function' && strengthOn(d);
@@ -3426,7 +3428,7 @@ function fixList(d, key) {
         const L = fixSwaps(d, kind, {n: 6, plan: true, val: c => strValue(c, d, cas), score: (cut, add) => G(cut, add, 1)})
           .filter(p => !hasCard(d, p.add))
           .map(p => Object.assign(p, {sGain: G0(p.cut, p.add, p.q || 1), dScore: GB(p.cut, p.add, p.q || 1), str: true}))
-          .filter(p => p.dScore != null && p.dScore >= SCORE_MIN);
+          .filter(p => p.dScore != null && p.dScore >= (kind === 'plan' ? -2 : SCORE_MIN)); // power doesn't count this check: a small loss is shown, not hidden
         // plan picks lead when they do at least half as much as the best swap (mana.js fixPlanSort)
         return fixPlanSort(L).slice(0, 5);
       } catch (err) {
@@ -3947,7 +3949,7 @@ function fixApply(d, list) {
 // the fix as a rule (take out one of these, put in one of these), every card in the deck's colours that does the job grouped by
 // how easy it is to get (cards you own, under $2, under $10, any price; a low price usually means many printings, so the card is
 // easy to find), each with a Swap button, and other ways around the problem when no card fits.
-const FIX_GOAL = {need: 'card it works with', ramp: 'ramp', draw: 'card draw', removal: 'removal', wipe: 'board wipes', landsUp: 'lands', mana: 'dual lands', curve: 'cheap spells', wins: 'ways to win'};
+const FIX_GOAL = {need: 'card it works with', ramp: 'ramp', draw: 'card draw', removal: 'removal', wipe: 'board wipes', landsUp: 'lands', mana: 'dual lands', curve: 'cheap spells', wins: 'ways to win', plan: 'main plan'};
 const FIX_ALT = {
   need: [
     'Cards that make the same kind of token or permanent every turn count for more than one.',
@@ -3994,6 +3996,11 @@ const FIX_ALT = {
     'More ramp lets the deck cast its expensive cards on time instead.',
     'Cards with a cheap mode (cycling, adventure, kicker) count as cheap.'
   ],
+  plan: [
+    'Search cards (tutors) that can find one of these count as another copy.',
+    'Extra card draw helps you find the ones you have.',
+    'If another plan leads the deck now, put it first in Change game plan.'
+  ],
   wins: [
     'Big creatures with evasion (flying, trample) or effects that pump your whole team end games.',
     'Cards that drain each opponent add up over several turns.',
@@ -4008,6 +4015,7 @@ function fixPool(d, kind) {
     dis = new Set((d.dismissed || []).map(keyOf)),
     ok = c => c && !inDeck.has(c._k) && !dis.has(c._k) && legalIn(c, 'commander') && c.ci.every(z => ctx.ident.includes(z)) && (!d.sets || !d.setsMust || inSets(c, d)),
     cols = c => [...landColors(c)].filter(z => ctx.ident.includes(z)).length,
+    core = kind === 'plan' ? planJob(d) : null,
     nf = kind === 'need' ? needFix(d) : null, // a commander's unmet needs (ui/health.js)
     job =
       kind === 'need'
@@ -4018,6 +4026,8 @@ function fixPool(d, kind) {
           ? c => tags(c).land && cols(c) >= 2 && landSpeed(c) !== 'tapped'
           : kind === 'curve'
             ? c => !tags(c).land && c.cmc <= 2 && ['ramp', 'draw', 'removal', 'wipe'].some(r => tags(c).roles.has(r))
+            : kind === 'plan'
+              ? c => !!core && core.did(c)
             : kind === 'wins'
               ? c => !tags(c).land && isFinisher(c)
               : c => !tags(c).land && tags(c).roles.has(kind);
@@ -4040,13 +4050,14 @@ function fixCuts(d, kind) {
     S0 = typeof strengthOn === 'function' && strengthOn(d),
     val = c => (S0 ? strValue(c, d, false) : baseScore(c, d, ctxOf(d)).s),
     nf = kind === 'need' ? needFix(d) : null,
+    core = kind === 'plan' ? planJob(d) : null,
     lands = kind === 'mana';
   const L = d.cards
     .map(e => ({e, c: find(e.n)}))
     .filter(x => x.c && !x.e.l && (lands ? tags(x.c).land && (landSpeed(x.c) === 'tapped' || isBasic(x.c.n)) : !tags(x.c).land))
     .filter(x => lands || ![...tags(x.c).roles].some(r => ['ramp', 'draw', 'removal', 'wipe'].includes(r) && (r === kind || short(r))))
     .filter(x => kind !== 'curve' || x.c.cmc >= 5)
-    .filter(x => !nf || !nf.is(x.c))
+    .filter(x => (!nf || !nf.is(x.c)) && (!core || !core.did(x.c)))
     .map(x => ({n: x.e.n, c: x.c, v: val(x.c) - (lands && landSpeed(x.c) === 'tapped' ? 5 : 0)}))
     .sort((a, b) => a.v - b.v);
   return (lands ? L : offPlanFirst(L, d))
@@ -4061,6 +4072,10 @@ function fixNeed(d, key, kind) {
     const have = A.roles[kind] || 0,
       want = T[kind] || 0;
     return {n: Math.max(1, want - have), t: 'You have ' + have + ' ' + FIX_GOAL[kind] + ' card' + (have === 1 ? '' : 's') + '; decks like this run ' + want + ' or more.'};
+  }
+  if (kind === 'plan') {
+    const pc = planJob(d);
+    return pc ? {n: Math.max(1, pc.want - pc.have), t: 'You have ' + pc.have + ' ' + (pc.have === 1 ? pc.one : pc.many) + '; this deck wants ' + pc.want + ' or more.'} : {n: 1, t: ''};
   }
   if (kind === 'landsUp') return {n: Math.max(1, T.lands - A.lands), t: 'You have ' + A.lands + ' lands; this deck wants ' + T.lands + '.'};
   if (kind === 'curve') return {n: 2, t: 'The average mana value of your spells is ' + A.avg.toFixed(2) + '; under 3.3 plays smoothly.'};

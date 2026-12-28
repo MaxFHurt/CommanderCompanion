@@ -35,7 +35,7 @@ T('STRAT-06 outlets that feed a graveyard or sacrifice plan are read', !off.leng
 // deck"; his whole list was read against his plans). [card, plan, 1 when it serves it]
 const SERVE = [['Pain 101', 'edh:reanimator', 1], ['Pain 101', 'edh:sacrifice', 1], ['Pain 101', 'edh:etb', 1], ['Pain 101', 'etb', 1], ['Feign Death', 'etb', 1], ['Saw in Half', 'edh:etb', 1], ['Aberrant Return', 'edh:reanimator', 1], ['Aberrant Return', 'etb', 1],
   ['Agent Venom', 'edh:sacrifice', 1], ['Eerie Gravestone', 'reanimator', 1], ['Along the Crooked Way', 'reanimator', 1], ['Super Shredder', 'sacrifice', 1], ['Endless Ranks of HYDRA', 'sacrifice', 1], ['Shadow of the Goblin', 'annoy', 1],
-  ['Harmless Offering', 'annoy', 1], ['Black Cat, Cunning Thief', 'edh:etb', 1], ['Peter Parker\'s Camera', 'etb', 1], ['Sol Ring', 'edh:artifacts', 0], ['Sol Ring', 'edh:reanimator', 0], ['Dark Ritual', 'edh:sacrifice', 0], ['Terminate', 'edh:etb', 0], ['Savage Beating', 'annoy', 0], ['Lightning Greaves', 'edh:etb', 0]];
+  ['Harmless Offering', 'annoy', 1], ['Black Cat, Cunning Thief', 'edh:etb', 1], ['Peter Parker\'s Camera', 'etb', 1], ['Spider-Verse', 'clones', 1], ['Spider-Verse', 'edh:clones', 1], ['Spider-Verse', 'copy', 1], ['Reverberate', 'clones', 0], ['Sol Ring', 'edh:artifacts', 0], ['Sol Ring', 'edh:reanimator', 0], ['Dark Ritual', 'edh:sacrifice', 0], ['Terminate', 'edh:etb', 0], ['Savage Beating', 'annoy', 0], ['Lightning Greaves', 'edh:etb', 0]];
 const no = SERVE.filter(([n, a, w]) => run(`(c => (matchAim(c, ${JSON.stringify(a)}, '') >= 0.7 || aimFeed(c, ${JSON.stringify(a)}) ? 1 : 0))(find(${JSON.stringify(n)}))`) !== w);
 T('STRAT-08 cards that serve a plan are read as serving it', !no.length, SERVE.length + ' pairs' + (no.length ? ', wrong: ' + no.map(x => x.join(' ')).join('; ') : ''));
 const ft = JSON.parse(run(`JSON.stringify(Object.fromEntries(['Spider-Verse', 'Along the Crooked Way', 'Goblin Chieftain', 'Elvish Archdruid', 'Sliver Gravemother', 'Spider-Punk'].map(n => [n, foreignTribe(find(n))])))`));
@@ -44,4 +44,13 @@ T('STRAT-09 a card is of a creature type only when it rewards that type', !ft['S
 const tip = JSON.parse(run(`(() => { const d = {id: 'tp', name: 'tp', format: 'commander', commander: 'Deadpool, Trading Card', tier: 'mid', aims: ['annoy', 'sacrifice', 'reanimator', 'etb', 'lifegained'], aimAuto: false, aimLocked: true, tribe: '', colors: [], cards: [], dismissed: []};
   const f = n => { const r = evalFit(d, find(n)); return {level: r.level, pros: r.pros.join(' ')}; }; return JSON.stringify({post: f('Trading Post'), other: f('Whetstone')}); })()`));
 T('STRAT-07 Trading Post suits a reanimator and sacrifice deck', /good|great/.test(tip.post.level) && /Reanimator, it puts creatures/.test(tip.post.pros) && !/good|great/.test(tip.other.level), tip.post.level + ', ' + tip.other.level + ' · ' + tip.post.pros);
+// The main plan's own job, apart from the cards that help it (owner, 28 Dec: "I had a ton of mana and didn't find many reanimating spells"),
+// and ramp that gives mana once, which is no part of the mana base
+const DID = [['Animate Dead', 'reanimator', 1], ['Victimize', 'reanimator', 1], ['Too Evil to Stay Dead', 'reanimator', 1], ['Living Death', 'reanimator', 1], ['Sun Titan', 'reanimator', 1], ['Entomb', 'reanimator', 0], ['Faithless Looting', 'reanimator', 0],
+  ['Pain 101', 'reanimator', 0], ['Supper for Spiders', 'reanimator', 0], ['Raise Dead', 'reanimator', 0], ['Molten Gatekeeper', 'reanimator', 0], ['Viscera Seer', 'sacrifice', 1], ['Blood Artist', 'sacrifice', 0]];
+const nd = DID.filter(([n, k, w]) => run(`planJobDid(find(${JSON.stringify(n)}), '${k}') ? 1 : 0`) !== w);
+T('STRAT-10 cards that do the main plan are told from cards that help it', !nd.length, DID.length + ' cards' + (nd.length ? ', wrong: ' + nd.map(x => x.join(' ')).join('; ') : ''));
+const BURST = {'Dark Ritual': 1, 'Culling the Weak': 1, 'Maximum Carnage': 1, 'Lotus Petal': 1, 'Farseek': 0, 'Cultivate': 0, 'Skyshroud Claim': 0, 'Sol Ring': 0, 'Goldspan Dragon': 0, 'Commander\'s Sphere': 0, 'Sakura-Tribe Elder': 0},
+  nb = Object.keys(BURST).filter(n => run(`burstRamp(find(${JSON.stringify(n)})) ? 1 : 0`) !== BURST[n]);
+T('STRAT-11 mana made once is told from mana that lasts', !nb.length, nb.join('; '));
 process.exit(bad ? 1 : 0);

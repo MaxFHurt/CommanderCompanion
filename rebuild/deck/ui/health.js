@@ -4,7 +4,7 @@
 // Every check is listed beside it (below it on a phone). The checks are engine/mana.js deckHealth; the fixes are the ones the old
 // Health pop-up and the Upgrades tab showed (ui/upgrades.js popFixRows, fixPlansBlock, openHealthGuide; ui/deck.js openSlotsHtml,
 // planShiftHtml). S.hs = {id, k: the check on screen, i: its place among the problems, done: the check just fixed (by the deck doneAt)}.
-const HP_NAME = {Rules: 'Deck rules', Slots: 'Open slots', Draw: 'Card draw', Wipes: 'Board wipes', Mana: 'Colors', Curve: 'Mana curve', 'Win routes': 'Ways to win', Commander: 'Commander’s needs', Plan: 'Game plan'};
+const HP_NAME = {Rules: 'Deck rules', Slots: 'Open slots', Draw: 'Card draw', Wipes: 'Board wipes', Mana: 'Colors', Curve: 'Mana curve', 'Win routes': 'Ways to win', 'Main plan': 'Main plan cards', Commander: 'Commander’s needs', Plan: 'Game plan'};
 const hpName = k => HP_NAME[k] || k;
 const HP_WHY = {
   Rules: 'Other players can refuse a deck that breaks the rules.',
@@ -17,6 +17,7 @@ const HP_WHY = {
   Wipes: FIX_WHY.wipe,
   Curve: FIX_WHY.curve,
   'Win routes': FIX_WHY.wins,
+  'Main plan': FIX_WHY.plan,
   Commander: 'Your commander does little without enough of the cards it works with.',
   Interaction: 'They stop others from undoing your plan. There is no set number to reach.',
   Plan: 'Upgrades follow the plan the deck is set to.'
@@ -37,6 +38,7 @@ function hpLevel(x, d, A, e) {
     j = {Ramp: 'ramp', Draw: 'draw', Removal: 'removal', Wipes: 'wipe'}[x.k],
     ok = c => (c ? 'good' : 'okay');
   if (j) return ok(near(A.roles[j] || 0, T[j]));
+  if (x.k === 'Main plan') return ok(near(x.pc.have, x.pc.want));
   if (x.k === 'Lands') return ok(A.lands > T.lands ? A.lands - T.lands <= 3 : T.lands - A.lands <= 1);
   if (x.k === 'Mana') return ok(!!(e && e.sim) && e.sim.colourStuck <= 0.138); // within 15% of deckHealth's 12%
   if (x.k === 'Curve') return ok(A.avg <= (((A.ctx && A.ctx.cmd && A.ctx.cmd.cmc) || 0) >= 7 ? 4.7 : 3.5)); // deckHealth's lines are 3.3 and 3.7, 1.2 higher for a big commander
@@ -65,7 +67,7 @@ function healthRead(d, A, peek) {
   if (A.T.size) I.push({k: 'Slots', s: open ? 'bad' : 'good', t: open ? open + ' to fill' : 'none'});
   const H = deckHealth(d, A, e).filter(x => x.k !== 'Legal'),
     at = k => H.find(x => x.k === k);
-  ['Lands', 'Mana', 'Ramp', 'Draw', 'Removal', 'Wipes', 'Curve', 'Win routes', 'Commander'].forEach(k => {
+  ['Main plan', 'Lands', 'Mana', 'Ramp', 'Draw', 'Removal', 'Wipes', 'Curve', 'Win routes', 'Commander'].forEach(k => {
     if (at(k)) I.push(at(k));
     else if (full && !e && (k === 'Mana' || k === 'Win routes')) I.push({k, s: 'wait', t: 'checking…'});
   });
@@ -141,6 +143,7 @@ function hpTitle(d, A, x, R) {
     Mana: 'Get your colors more often',
     Curve: 'Lower the mana curve',
     'Win routes': 'Add ways to win',
+    'Main plan': x.pc && 'Add ' + hpNum(Math.max(1, x.pc.want - x.pc.have), x.pc.one, x.pc.many),
     Commander: 'Give your commander what it needs',
     Plan: R.P && R.P.em ? 'Pick your game plan' : 'Keep your game plan'
   }[x.k];
@@ -165,6 +168,7 @@ function hpWhat(d, A, x, R) {
     return U.map(n => n.label[0].toUpperCase() + n.label.slice(1) + ': ' + (n.share ? Math.round(n.have * 100) + '% of the deck' : n.have) + (n.have >= n.min ? ', enough' : ', wants ' + (n.share ? Math.round(n.min * 100) + '%' : n.min))).join('. ') + '.';
   }
   if (x.k === 'Interaction') return 'You have ' + hpNum(x.j.counter, 'counterspell', 'counterspells') + ' and ' + hpNum(x.j.protect, 'card', 'cards') + ' that protect what you have.';
+  if (x.k === 'Main plan') return 'Your main plan is ' + aimLabel(x.pc.a, d.tribe) + '. You have ' + hpNum(x.pc.have, x.pc.one, x.pc.many) + ', and this deck wants ' + x.pc.want + ' or more. Cards that only help the plan are not counted here.';
   if (x.k === 'Win routes') return 'The deck has ' + x.t.replace(' · ', ' and ') + '.' + (x.s === 'good' ? '' : ' Four finishers, or one combo, is enough.');
   return '';
 }
