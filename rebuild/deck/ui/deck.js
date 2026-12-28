@@ -610,7 +610,7 @@ function upPanel(d, A, mode) {
     h +=
       DBINFO.source === 'starter'
         ? '<p class="note" style="margin:0">No clear upgrade yet. More options appear once the full card data has finished downloading.</p>'
-        : '<div class="tip good" id="up-optimized"><b>This deck is optimized for its plan.</b><p class="note" style="margin:4px 0 0">No swap within your settings makes it clearly better' +
+        : setHNone(d) + '<div class="tip good" id="up-optimized"><b>This deck is optimized for its plan.</b><p class="note" style="margin:4px 0 0">No swap within your settings makes it clearly better' +
           (d.upSet && d.upSet.max != null ? ' (cards up to $' + d.upSet.max + ')' : '') +
           '. New cards, a different plan or a higher price limit can open up upgrades again.</p></div>';
   else {
@@ -642,7 +642,7 @@ function upPanel(d, A, mode) {
     // upgrade settings (12 Dec): one card in full per row; since 27 Dec (owner: "Remember how there used to multiple upgrade
     // options?") a strip above it offers the row's Budget, Mid and Apex cards (ui/upgrades.js lvlHtml) and the chosen one is shown
     const one = typeof upSetOf === 'function' && !!upSetOf(d),
-      TK = one ? [upLv()] : TIER_KEYS,
+      TKof = L => (one ? [rowLv(d, L)] : TIER_KEYS), // a row of the spend plan opens on the level the plan buys
       dtier = one ? 'apex' : d.tier;
     let tierBlock = '';
     // Version 0.9.3 (owner, 19 Oct): the tiers are one row of three buttons, each applying that tier's swaps (it asks first):
@@ -747,45 +747,18 @@ function upPanel(d, A, mode) {
       } else if (!R.pending) S.upOrd.m[ok] = PV.map(([L]) => L.orig || L.cut);
     }
     // the spend plan (owner, 12 Dec: "if a player wants to put $50 into their deck. It should tell them where the most efficient
-    // $50 would be"): the upgrades that buy the most power per dollar, taken in that order while they fit the amount (cards you
-    // own cost nothing); they lead the list, the rest follow under "Beyond your $50"
+    // $50 would be"; 28 Dec: "Budget needs to be adjustable later in the upgrades page"): the money box is always on top, and
+    // under it what the money buys (ui/upgrades.js spendPlanOf); those upgrades lead the list
     const US = one ? upSetOf(d) : null,
       pages = one && (S.upView || 'sheet') === 'sheet' && PV.length > 0,
-      PLAN = new Set();
-    if (!pages) h += setH;
-    let planCost = 0,
-      planGain = 0;
-    if (US && US.spend != null) {
-      const cost = L => {
-          const p = tierPick(L, 'apex'),
-            c = p && find(p.add);
-          return !p ? 1e9 : p.own || ownSet().has((c || {})._n) ? 0 : c && c.p != null ? c.p : 1e9;
-        },
-        gainOf = L => ((tierPick(L, 'apex') || {}).dScore || 0);
-      PV.filter(([L]) => gainOf(L) > 0)
-        .map(x => ({x, c: cost(x[0]), g: gainOf(x[0])}))
-        .sort((a, b) => b.g / Math.max(0.25, b.c) - a.g / Math.max(0.25, a.c))
-        .forEach(o => {
-          if (planCost + o.c <= US.spend + 1e-9) {
-            PLAN.add(o.x[0]);
-            planCost += o.c;
-            planGain += o.g;
-          }
-        });
+      SP = US && US.spend != null ? spendPlanOf(d, R, PV) : null,
+      PLAN = new Map(SP ? SP.picks.map(x => [x.L, x]) : []);
+    h += setH;
+    S.spendPlan = SP && {id: d.id, picks: SP.picks.map(x => ({cut: x.p.cut, add: x.p.add, t: x.t}))};
+    if (SP) {
       PV.sort((a, b) => (PLAN.has(b[0]) ? 1 : 0) - (PLAN.has(a[0]) ? 1 : 0));
-      const P0 = powerOf(d, evalFor(d, true)),
-        reach = P0.pw != null ? spendReach(d, [...PLAN].map(L => tierPick(L, 'apex')).filter(Boolean), P0) : null;
-      h +=
-        '<div class="tip good spendplan" id="spend-plan" style="display:block"><b><small>Your $' + US.spend + ' plan ' + explainBtn('spend') + '</small>' +
-        (PLAN.size
-          ? PLAN.size + ' upgrade' + (PLAN.size === 1 ? '' : 's') + ' for $' + planCost.toFixed(2) +
-            (reach != null ? ': power ' + Math.round(P0.pw) + ' → about ' + Math.round(reach) : '') + '</b>' +
-            '<p class="note" style="margin:4px 0 0">Listed first below.</p>' +
-            '<div class="row" style="margin-top:8px"><button class="btn pri sm" data-act="spend-apply">Apply these ' + PLAN.size + ' upgrade' + (PLAN.size === 1 ? '' : 's') + '</button></div>'
-          : 'No upgrade fits $' + US.spend + '.</b><p class="note" style="margin:4px 0 0">Raise the amount with the slider above.</p>') +
-        '</div>';
-      S.spendPlan = {id: d.id, cuts: [...PLAN].map(L => L.cut)};
-    } else S.spendPlan = null;
+      h += spendPlanHtml(d, US, SP);
+    }
     const sheet = !one && (S.upView || 'sheet') === 'sheet' && PV.length > 0,
       si = sheet ? (S.sheetI = Math.max(0, Math.min(PV.length - 1, S.sheetI || 0))) : 0,
       sel = sheet ? sheetSel(d, R, PV[si][0], PV[si][1]) : '';
@@ -816,7 +789,7 @@ function upPanel(d, A, mode) {
       (sheet ? [PV[si]] : pages ? PV : PV.slice(0, show))
         .map(([L, i], k, arr) => {
           const beyond = !pages && PLAN.size && !PLAN.has(L) && (k === 0 || PLAN.has(arr[k - 1][0]))
-            ? '<p class="lab beyond" style="margin:12px 0 4px">Beyond your $' + US.spend + '</p>'
+            ? '<p class="lab beyond" style="margin:12px 0 4px">Beyond your ' + usd(US.spend) + '</p>'
             : '';
           const en = d.cards.find(x => x.n === L.cut),
             step = (en && en.step) || 0;
@@ -826,7 +799,7 @@ function upPanel(d, A, mode) {
           return (
             beyond +
             '<div class="path' + (PLAN.has(L) ? ' inplan' : '') + '">' +
-            (pages && PLAN.size ? '<p class="lab pgtag">' + (PLAN.has(L) ? 'In your $' : 'Beyond your $') + US.spend + ' plan</p>' : '') +
+            (pages && PLAN.size ? '<p class="lab pgtag">' + (PLAN.has(L) ? 'In your ' : 'Beyond your ') + usd(US.spend) + ' plan</p>' : '') +
             (L.orig ? side('out', L.orig, 1).replace('class="sw out', 'class="sw out was').replace('<small>Remove</small>', '<small>Your card</small>').replace(/<\/button>$/, '<span class="chip bad replaced" aria-label="Replaced by ' + esc(L.cut) + '">Replaced</span></button>') : side('out', L.cut, 1)) +
             '<div class="cutwhy">' +
             (cw.length ? '<p class="note" style="margin:0">Why it can go: ' + esc(cw.join(' · ')) + '</p>' : '') +
@@ -867,7 +840,7 @@ function upPanel(d, A, mode) {
                 '|free" style="margin-left:auto">Swap</button></div></div>'
               : '<div></div>') +
             (one ? lvlHtml(d, R, L, i) : '') +
-            TK.map(want => {
+            TKof(L).map(want => {
               const RC = rowCols(d, R, L, i),
                 t = one ? lvlShown(RC, want) : want,
                 col = RC[t],
@@ -940,7 +913,7 @@ function upPanel(d, A, mode) {
       (sheet ? '</div>' : '');
     if (!sheet && !pages && PV.length > show)
       h += '<button class="btn" data-act="path-more">Show ' + Math.min(12, PV.length - show) + ' more</button>';
-    if (pages) h += upFold('upopts', 'Budget, sort and filters', upOptsSum(d), setH + filterBar(PT, PV.length, PK));
+    if (pages) h += upFold('upopts', 'Sort and filters', upOptsSum(d), filterBar(PT, PV.length, PK));
     h += tierBlock;
   }
   h += '</div>';
@@ -1650,6 +1623,7 @@ async function regenBuild(d) {
   // steers the new build as it steers the upgrades (Balanced and up = Theme first)
   if (d.upSet) {
     nd.upSet = Object.assign({}, d.upSet);
+    delete nd.upSet.paid; // a new deck: nothing of its money is spent yet
     nd.stick = !!d.stick;
     nd.themeFirst = (typeof upSetOf === 'function' && upSetOf(d) ? upSetOf(d).theme : 2) >= 1;
   } else if (d.themeFirst) nd.themeFirst = true;
@@ -2661,9 +2635,10 @@ async function setupGo(d) {
 // The power the deck reaches with the spend plan's swaps all made: the deck scored once with them (practice games played), on
 // the bar's scale; kept per plan.
 const SPEND_EST = new Map();
-function spendReach(d, picks, P0) {
+function spendReach(d, picks, P0, peek) {
   const k = d.id + '|' + JSON.stringify(d.cards.map(e => [e.n, e.q])) + '|' + picks.map(p => p.cut + '>' + p.add).join(',');
   if (SPEND_EST.has(k)) return SPEND_EST.get(k);
+  if (peek) return undefined; // not worked out yet
   let v = null;
   try {
     const u = Object.assign({}, d, {cards: d.cards.map(e => Object.assign({}, e))});

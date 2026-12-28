@@ -1056,7 +1056,8 @@ function funLine() {
 // under them. Swipe or use the arrows; View: List still shows every row. The page you are on (S.upPg) is kept through redraws
 // and starts again at the first when the list is sorted or filtered another way.
 function upPageAt(d, n) {
-  const k = d.id + '|' + (S.upSort || 'impact') + '|' + upT() + '|' + upK();
+  const u = upSetOf(d),
+    k = d.id + '|' + (S.upSort || 'impact') + '|' + upT() + '|' + upK() + '|' + (u && u.spend); // another amount puts other upgrades first
   if (!S.upPg || S.upPg.k !== k) S.upPg = {k, i: 0};
   return (S.upPg.i = Math.max(0, Math.min(n - 1, S.upPg.i)));
 }
@@ -1124,9 +1125,124 @@ function upFold(id, lab, sum, body) {
     '</summary><div class="grp">' + body + '</div></details>'
   );
 }
-function upOptsSum(d) {
+const usd = v => '$' + (Number.isInteger(+v) ? +v : (+v).toFixed(2));
+// what a swap costs to buy: nothing for a card you own or a basic land; Infinity when its price is not known
+function swapCost(p) {
+  const c = find(p.add);
+  return p.own || isBasic(p.add) || (c && ownSet().has(c._n)) ? 0 : c && c.p != null ? c.p * (p.q || 1) : Infinity;
+}
+// what the swaps made since the amount was set have cost (d.upSet.paid, written by doSwap), for the cards still in the deck
+function spentOf(d) {
+  const P = (d.upSet && d.upSet.paid) || {};
+  return Object.keys(P).reduce((s, n) => s + (entryOf(d, n) && isFinite(P[n]) ? +P[n] || 0 : 0), 0);
+}
+// What the money buys: at most one card per upgrade row, at any of its levels, for the most power together within what is left
+// (a knapsack over the rows, each cost rounded up to 1/4000 of the money, so the plan can never cost more than it).
+// A card or a cut two rows share is used once: the row where it adds more keeps it.
+function spendPlanOf(d, R, PV) {
+  const spend = upSetOf(d).spend,
+    spent = spentOf(d),
+    left = Math.max(0, spend - spent),
+    U = 4000,
+    ban = new Set(),
+    rows = PV.map(([L, i]) => {
+      const RC = rowCols(d, R, L, i),
+        seen = new Set(),
+        o = [];
+      [['free', L.opts.free]].concat(TIER_KEYS.map(t => [t, RC[t] && RC[t].kind !== 'applied' && RC[t].p])).forEach(([t, p]) => {
+        if (!p || p.pc || !(p.dScore > 0) || seen.has(norm(p.add)) || !entryOf(d, p.cut) || (entryOf(d, p.add) && !isBasic(p.add))) return;
+        const c = swapCost(p);
+        if (c > left + 1e-9) return;
+        seen.add(norm(p.add));
+        o.push({L, t, p, c, g: p.dScore, w: c > 0 ? Math.min(U, Math.ceil((c / left) * U - 1e-6)) : 0});
+      });
+      return o;
+    }).filter(o => o.length);
+  const solve = () => {
+    let best = new Float64Array(U + 1);
+    const took = rows.map(o => {
+      const nx = best.slice(),
+        tk = new Int8Array(U + 1).fill(-1);
+      o.forEach((x, j) => {
+        if (ban.has(x)) return;
+        const g = x.g - x.c * 1e-6; // the same power: the cheaper card
+        for (let w = x.w; w <= U; w++)
+          if (best[w - x.w] + g > nx[w]) {
+            nx[w] = best[w - x.w] + g;
+            tk[w] = j;
+          }
+      });
+      best = nx;
+      return tk;
+    });
+    const out = [];
+    for (let k = rows.length - 1, w = U; k >= 0; k--) {
+      const j = took[k][w];
+      if (j >= 0) {
+        out.push(rows[k][j]);
+        w -= rows[k][j].w;
+      }
+    }
+    return out;
+  };
+  let picks = [];
+  for (let n = 0; n < 40; n++) {
+    picks = solve();
+    const by = new Map();
+    let clash = false;
+    picks.forEach(x =>
+      ['+' + norm(x.p.add), '-' + norm(x.p.cut)].forEach(k => {
+        const y = by.get(k);
+        if (y && y !== x) {
+          ban.add(y.g >= x.g ? x : y);
+          clash = true;
+        } else by.set(k, x);
+      })
+    );
+    if (!clash) break;
+    picks = picks.filter(x => !ban.has(x));
+  }
+  picks.sort((a, b) => b.g - a.g);
+  return {spent, left, picks, cost: picks.reduce((s, x) => s + x.c, 0)};
+}
+// the power after the plan is worked out just after the page is drawn (it scores the whole deck once)
+function spendPlanHtml(d, US, SP) {
+  const n = SP.picks.length,
+    P0 = powerOf(d, evalFor(d, true)),
+    ps = SP.picks.map(x => x.p),
+    reach = n && P0.pw != null ? spendReach(d, ps, P0, true) : null,
+    after = SP.left - SP.cost;
+  if (reach === undefined) {
+    clearTimeout(spendPlanHtml.t);
+    spendPlanHtml.t = setTimeout(() => {
+      if (cur() !== d || S.tab !== 'up') return;
+      spendReach(d, ps, P0);
+      render();
+    }, 60);
+  }
+  return (
+    '<div class="tip good spendplan" id="spend-plan" style="display:block"><b><small>Your ' + usd(US.spend) + ' plan ' + explainBtn('spend') + '</small>' +
+    (n
+      ? n + ' upgrade' + (n === 1 ? '' : 's') + ' for $' + SP.cost.toFixed(2) + (reach != null && reach > P0.pw ? ': power ' + Math.round(P0.pw) + ' → about ' + Math.round(reach) : '')
+      : SP.spent > 0 ? 'Nothing else here fits what is left.' : 'No upgrade here fits ' + usd(US.spend) + '.') + '</b>' +
+    '<p class="note" id="spend-left" style="margin:4px 0 0">' +
+    (SP.spent > 0 ? '$' + SP.spent.toFixed(2) + ' of ' + usd(US.spend) + ' already spent on swaps. ' : '') +
+    '$' + after.toFixed(2) + ' left' + (n ? ' after this' : '') + '.' + (n ? '' : ' A higher amount opens up more.') + '</p>' +
+    (n
+      ? '<ul class="spendlist">' +
+        SP.picks.map(x => '<li><button data-act="card" data-n="' + esc(x.p.add) + '" data-cut="' + esc(x.p.cut) + '"><b>' + esc(x.p.add.split(' // ')[0]) + '</b><small>for ' + esc(x.p.cut.split(' // ')[0]) + '</small><em>' + (x.c ? '$' + x.c.toFixed(2) : swapCost(x.p) === 0 && !isBasic(x.p.add) ? 'Owned' : '$0') + '</em></button></li>').join('') +
+        '</ul><div class="row" style="margin-top:8px"><button class="btn pri sm" data-act="spend-apply">Apply ' + (n === 1 ? 'this upgrade' : 'these ' + n + ' upgrades') + '</button></div>'
+      : '') +
+    '</div>'
+  );
+}
+// an optimized deck has no list to spend on, but an amount set before can still be changed
+function setHNone(d) {
   const u = upSetOf(d);
-  return [u && u.spend != null ? 'Spend $' + u.spend : 'No spending limit', sortLab(S.upSort || 'impact'), upT(), upK() && KIND_LAB[upK()]].filter(Boolean).join(' · ');
+  return u && u.spend != null ? upSetHtml(d, 'up') : '';
+}
+function upOptsSum(d) {
+  return [sortLab(S.upSort || 'impact'), upT(), upK() && KIND_LAB[upK()]].filter(Boolean).join(' · ');
 }
 // The upgrade filters as one row of drop-downs: view, sort, card type and kind (owner's layout, Build 131).
 function filterBar(PT, shown, PK) {
@@ -1532,6 +1648,11 @@ function rowCols(d, R, L, i) {
 }
 // The price level whose card each upgrade shows in full (the player's last tap, kept while the app is open); Apex until they choose.
 const upLv = () => (TIER_KEYS.includes(S.upLv) ? S.upLv : 'apex');
+// The level a row opens on: the player's tap, else the level the spend plan buys on this row, else Apex
+function rowLv(d, L) {
+  const P = !TIER_KEYS.includes(S.upLv) && S.spendPlan && S.spendPlan.id === d.id && S.spendPlan.picks.find(x => x.cut === L.cut);
+  return P && P.t !== 'free' ? P.t : upLv();
+}
 // The column a level's card sits in on this row: its own, or a dearer level's when that card already costs under its price (the
 // stronger card is its pick too, rowCols); its own empty column when the row has nothing at that price.
 function lvlShown(RC, t) {
@@ -1542,7 +1663,7 @@ function lvlShown(RC, t) {
 // upgrades"): each level's card, its price and what it adds. Tapping one shows that level on every upgrade.
 function lvlHtml(d, R, L, i) {
   const RC = rowCols(d, R, L, i),
-    on = upLv();
+    on = rowLv(d, L);
   return (
     '<div class="lvls" role="group" aria-label="Upgrade options">' +
     TIER_KEYS.map(t => {
@@ -4273,8 +4394,8 @@ function guideGains(d) {
 // short panels, the deeper explanation one tap away (owner, 12 Dec: "each function having deeper explanation in a pop up")
 const EXPLAIN = {
   power: ['Power', 'Power compares your deck with other versions of the same deck, made for your commander and plan. The weakest version sits near the bottom (5%) and the strongest, the Apex build, is 100%. The strongest version ignores price, so 100% always means the best this deck can be, but it keeps to your colors, sets, bracket and left-out cards. The number moves when your cards change. The Budget and Mid marks show the best builds at those prices.'],
-  upset: ['Upgrade settings', 'These sliders only change which upgrades are suggested, never the deck itself or how it is scored. Stay on theme sits in the Build panel on the left because it also steers the deck when you generate or regenerate it. How much you want to spend: the upgrades that buy the most power for that amount are listed first, with one button to make them all. Most a new card may cost: no suggestion costs more (cards you own always count as free). Stay on theme: from “strongest cards” (left) to “only cards that fit the deck’s plan” (right). Change a slider and the list updates; nothing in your deck changes until you press Swap or Apply.'],
-  spend: ['Spend plan', 'Every suggested upgrade is ranked by how much power it adds for each dollar it costs (a card you own costs nothing). The plan takes them in that order while they fit your amount, so it is the most power your money buys. “Apply these upgrades” makes exactly those swaps; you can also make them one at a time from the list.'],
+  upset: ['Upgrade settings', 'These sliders only change which upgrades are suggested, never the deck itself or how it is scored. Stay on theme sits in the Build panel on the left because it also steers the deck when you generate or regenerate it. Money to spend on upgrades: type what you have or move the slider, and the upgrades that buy the most power for it are listed first, with one button to make them all. It is separate from the budget the deck was built with, and you can change it any time. Most a new card may cost: no suggestion costs more (cards you own always count as free). Stay on theme: from “strongest cards” (left) to “only cards that fit the deck’s plan” (right). Change a slider and the list updates; nothing in your deck changes until you press Swap or Apply.'],
+  spend: ['Spend plan', 'The plan looks at the Budget, Mid and Apex card of every upgrade and picks the set that adds the most power without costing more than you have. Cards you own cost nothing. Each swap you make is taken off your money until you undo it; type a new amount to start again. “Apply these upgrades” makes exactly those swaps; you can also make them one at a time from the list.'],
   health: ['Health', 'Health checks the jobs every Commander deck needs: enough lands, ramp, card draw, removal and board wipes, a playable curve, mana that makes your colors on time, and ways to win. Each count is read against its target both ways: too many is off target too. Lands and ramp count together, as your mana. Extra cards that serve your plan are never counted as too many. Great is on target. Good is a little off it and fine as it is. Okay is far enough off to notice when you play. Bad means the deck doesn’t work yet. Your deck is as healthy as its weakest check. Fixing problems raises power too. “More” shows all the cards in your colors that solve it, the ones you own first and then the cheapest, plus other ways around the problem.']
 };
 function explainBtn(k) {

@@ -1250,14 +1250,17 @@ function handleAct(act, v, n, pArg, cutArg) {
       toast('Made ' + list.length + ' swap' + (list.length === 1 ? '' : 's') + ' using cards under $' + TIERS[v].cap + ' each.');
       break;
     }
-    case 'spend-apply': // the spend plan's upgrades (ui/deck.js): the Apex pick on each of its rows
+    case 'spend-apply': // the spend plan's upgrades (ui/upgrades.js spendPlanOf): the card it chose on each of its rows
     case 'swap-all': {
-      const only = act === 'spend-apply' ? new Set((S.spendPlan && S.spendPlan.id === d.id && S.spendPlan.cuts) || []) : null;
-      if (only) v = 'apex';
+      const only = act === 'spend-apply' ? (S.spendPlan && S.spendPlan.id === d.id && S.spendPlan.picks) || [] : null,
+        planPick = L => {
+          const x = only.find(y => (y.t === 'free' ? L.opts.free && L.opts.free.add === y.add && L.opts.free.cut === y.cut : L.cut === y.cut));
+          return x && (x.t === 'free' ? L.opts.free : TIER_KEYS.map(t => L.opts[t]).find(p => p && p.add === x.add));
+        };
+      if (only) v = 'plan';
       const R = recsFor(d),
         list = R.paths
-          .filter(L => !only || only.has(L.cut))
-          .map(L => ({L, p: v === 'free' ? L.opts.free : tierPick(L, v)}))
+          .map(L => ({L, p: only ? planPick(L) : v === 'free' ? L.opts.free : tierPick(L, v)}))
           .filter(x => x.p && !x.p.pc && entryOf(d, x.p.cut) && !entryOf(d, x.p.add)); // Players' choice picks are made one at a time
       const bad = validatePackage(
         d,
@@ -1278,7 +1281,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       }
       list.forEach(x => {
         const top = !!x.L.opts.apex && x.L.opts.apex.add === x.p.add;
-        keepRecs(d, x.p, top ? 'apex' : v === 'free' ? swapTier(d, x.L, x.p.add) : x.p.t || v, R.paths.indexOf(x.L));
+        keepRecs(d, x.p, top ? 'apex' : v === 'free' || only ? swapTier(d, x.L, x.p.add) : x.p.t || v, R.paths.indexOf(x.L));
         doSwap(d, x.p, top ? TIER_KEYS.length : Math.max(0, TIER_KEYS.indexOf(x.p.t) + 1));
       });
       toast(

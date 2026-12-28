@@ -347,3 +347,14 @@ button.card:hover { box-shadow: 0 0 0 2px var(--glow), 0 0 22px var(--pal-glow);
 .gppick .aim .t { flex: 1 1 auto; min-width: 0; }
 .gpline { align-items: center; flex-wrap: nowrap; }
 .gpline .gptxt { flex: 1 1 auto; min-width: 0; }
+/* Money to spend on upgrades (28 Dec): the typed amount beside its label, and what the plan buys */
+.spendrow { gap: 6px; align-items: center; flex-wrap: nowrap; }
+.spendrow .lab { margin: 0; font-size: 1.05em; }
+.spendamt { margin-left: auto; display: flex; align-items: center; gap: 4px; font-weight: 700; }
+.spendamt input { width: 6.5em; min-height: 40px; font-size: 16px; font-weight: 700; text-align: right; }
+.spendlist { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 12px; max-height: 216px; overflow-y: auto; }
+.tip .spendlist li { display: block; min-width: 0; }
+.spendlist button { cursor: pointer; width: 100%; min-height: 40px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 8px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line, #8884); color: inherit; font: inherit; padding: 3px 0; }
+.spendlist b, .spendlist small { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spendlist b { font-weight: 600; } .spendlist small { opacity: .75; }
+.spendlist em { grid-column: 2; grid-row: 1 / span 2; font-style: normal; font-weight: 700; }
