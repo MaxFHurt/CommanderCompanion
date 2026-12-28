@@ -81,10 +81,48 @@ const PACKS = {
 const PACK_GROUPS = [['fight', 'Attack'], ['creatures', 'Creatures'], ['counters', 'Counters'], ['life', 'Life'], ['grave', 'Graveyard and sacrifice'], ['disrupt', 'Disrupt opponents'], ['damage', 'Direct damage'], ['spells', 'Spells'], ['permanents', 'Artifacts, enchantments and planeswalkers'], ['mana', 'Lands and cards'], ['social', 'Politics and luck']];
 // the single mechanic whose name and EDHREC theme stand for the plan, where its key differs
 const PACK_CORE = {lifegain: 'lifegained', voltron: 'voltron', lands: 'landfall'},
-  packId = a => String(a).slice(5),
+  packId = a => String(a).slice(5).split(':')[0],
   packCore = id => PACK_CORE[id] || id;
-const isPackAim = a => typeof a === 'string' && a.startsWith('pack:') && Object.prototype.hasOwnProperty.call(PACKS, a.slice(5));
-const packParts = a => PACKS[packId(a)].parts;
+const isPackAim = a => typeof a === 'string' && a.startsWith('pack:') && Object.prototype.hasOwnProperty.call(PACKS, packId(a));
+// What the player asked a plan for is kept in the aim itself: 'pack:reanimator:pay=hurt.heal;tok=Treasure' (payoffs.js). It holds a share
+// for each payoff, so that one with hundreds of cards does not crowd out the others.
+const PACK_PAY = 12, PACK_OPT = new Map();
+function packOpt(a) {
+  let o = PACK_OPT.get(a);
+  if (o) return o;
+  const m = {};
+  String(a).slice(5).split(':').slice(1).join(':').split(';').forEach(x => { const i = x.indexOf('='); if (i > 0) m[x.slice(0, i)] = x.slice(i + 1).split('.').filter(Boolean); });
+  o = {pay: PAY_OF[packId(a)] ? (m.pay || []).filter(k => Object.prototype.hasOwnProperty.call(PAYS, k)) : [], tok: m.tok || [], cha: (m.cha || []).filter(k => CHAOS_KINDS[k])};
+  PACK_OPT.set(a, o);
+  return o;
+}
+// The aim of plan id with these choices; no choices is the plain plan
+const packAim = (id, o) => { const L = ['pay', 'tok', 'cha'].filter(k => o && o[k] && o[k].length).map(k => k + '=' + o[k].join('.')); return 'pack:' + id + (L.length ? ':' + L.join(';') : ''); };
+const tokHas = (c, L) => { const k = tokRead(c); return L.some(x => k.has(x)); },
+  tokWords = L => L.map(x => (x === 'copy' ? 'copy' : x)).join(', ');
+// A plan's parts with its choices in them. A payoff part ([5] true) never has too many cards (packTrim).
+const PACK_PARTS = new Map();
+function packParts(a) {
+  const id = packId(a), base = PACKS[id].parts, {pay, tok, cha} = packOpt(a);
+  if (!pay.length && !tok.length && !cha.length) return base;
+  if (PACK_PARTS.has(a)) return PACK_PARTS.get(a);
+  const ev = PAY_OF[id],
+    // creatures worth bringing back become the ones that do what was asked
+    out = (pay.length && id === 'reanimator' ? base.filter(p => p[3] !== packBody) : base).slice();
+  if (id === 'tokens' && tok.length) out[0] = ['Making tokens (' + tokWords(tok) + ')', out[0][1], out[0][2], c => tokHas(c, tok)];
+  if (id === 'chaos' && cha.length) out[0] = [out[0][0], out[0][1], out[0][2], c => chaosHas(c, cha)];
+  pay.forEach(k => out.push([
+    PAYS[k].label + (k === 'tokens' && tok.length ? ' (' + tokWords(tok) + ')' : ''), Math.ceil(PACK_PAY / pay.length), id === 'reanimator' ? ['etb'] : [],
+    c => { const r = payRead(c, ev); return r.kinds.has(k) && (id !== 'reanimator' || r.watch.has(k) || packBody(c)) && (k !== 'tokens' || !tok.length || tokHas(c, tok)) && (k !== 'chaos' || !cha.length || chaosHas(c, cha)); }, null, true
+  ]));
+  PACK_PARTS.set(a, out);
+  return out;
+}
+// The plan's name, with what it was asked for in brackets
+function packLabel(a) {
+  const L = PACKS[packId(a)].label, {pay, tok} = packOpt(a);
+  return pay.length || tok.length ? L.replace(/ \(.*/, '') + ' (' + pay.map(k => PAYS[k].label.replace(/^[A-Z]/, x => x.toLowerCase())).concat(tok.length ? tokWords(tok) + ' tokens' : []).join(', ') + ')' : L;
+}
 // every single mechanic a plan covers
 const PACK_KEYS = new Map();
 const packKeys = a => PACK_KEYS.get(a) || (PACK_KEYS.set(a, [...new Set([packCore(packId(a))].concat(...packParts(a).map(p => p[2].concat(p[4] || []))))]), PACK_KEYS.get(a));
@@ -116,8 +154,8 @@ function packGroup(aims) {
 }
 // A tap in a menu: v on or off. A plan takes the place of the single mechanic at its heart
 function packToggle(aims, v) {
-  const i = aims.indexOf(v);
-  if (i >= 0) return aims.filter(a => a !== v);
+  const i = aims.findIndex(a => a === v || (isPackAim(a) && isPackAim(v) && packId(a) === packId(v)));
+  if (i >= 0) return aims.filter((a, j) => j !== i);
   const core = isPackAim(v) ? [packCore(packId(v)), packId(v)] : [],
     at = aims.findIndex(a => !isPackAim(a) && core.includes(aimKey(a))),
     out = aims.filter(a => isPackAim(a) || !core.includes(aimKey(a)));
@@ -143,15 +181,22 @@ function packDoes(c, a) {
   const id = packId(a);
   if (!c._pack || c._pack.o !== c.o || c._pack.t !== c.t) c._pack = {o: c.o, t: c.t, m: {}};
   const M = c._pack.m;
-  if (M[id]) return M[id];
+  if (M[a]) return M[a];
   // a single mechanic's card that only helps it (0.7) is not read as part of a plan: the parts are what does the job
   const one = k => (isPick(k) ? pickFit(c, k) >= 1 && !(PICKS[k].land && tags(c).land) : k === 'control' || k === 'combo' ? matchAim(c, k, '') >= 1 : (tags(c).th[k] || 0) >= 1),
-    v = tags(c).land ? [] : PACKS[id].parts.map((p, i) => (p[3] ? p[3](c) : p[2].some(one)) ? i : -1).filter(i => i >= 0);
+    v = tags(c).land ? [] : packParts(a).map((p, i) => (p[3] ? p[3](c) : p[2].some(one)) ? i : -1).filter(i => i >= 0);
   // combo reads the combo list, which loads later
-  return id === 'combo' ? v : (M[id] = v);
+  return id === 'combo' ? v : (M[a] = v);
 }
 function packFit(c, a) {
-  const does = packDoes(c, a);
+  const does = packDoes(c, a), {pay, tok} = packOpt(a), id = packId(a);
+  if (pay.length || tok.length) {
+    if (does.some(i => packParts(a)[i][5])) return 1;
+    // an enter effect that is none of the payoffs asked for still serves the plan, below the ones that are
+    if (id === 'etb' && pay.length && does[0] === 0) return PACK_PART;
+    // tokens of another kind
+    if (id === 'tokens' && tok.length && does[0] !== 0) return does.length ? PACK_PART : matchAim(c, 'tokens', '') >= 1 ? 0.5 : 0;
+  }
   // the first part, and whatever the single mechanic at the plan's heart counts in full (a search that fills the graveyard)
   if (does[0] === 0 || matchAim(c, packCore(packId(a)), '') >= 1) return 1;
   const s = aimSlug(a);
@@ -181,13 +226,13 @@ function packHolds(d, cut, add) {
   if (!L || !L.length || !UP.packMax) return true;
   const x = find(cut), y = add ? find(add) : null;
   return L.every(a => {
-    const top = a === d.aims[0],
+    const top = d.aims.indexOf(a) < (d.aimMain || 1),
       k = top ? 1 : 0.5,
       X = x ? packDoes(x, a) : [],
       Y = y ? packDoes(y, a) : [];
     return packParts(a).every((p, i) => {
       const by = Y.includes(i) - X.includes(i);
-      if (!by || (!i && by > 0)) return true;
+      if (!by || ((!i || p[5]) && by > 0)) return true;
       const n = d.cards.reduce((s, e) => { const c = find(e.n); return s + (c && packDoes(c, a).includes(i) ? 1 : 0); }, 0);
       return by > 0 ? packBest(y, a) || n + 1 <= Math.ceil(p[1] * k * UP.packMax) : !top || n - 1 >= p[1];
     });
@@ -202,17 +247,18 @@ function packTrim(d, a, k, o) {
   if (!UP.packMax) return;
   const ctx = ctxOf(d),
     rows = () => d.cards.map(e => ({e, c: find(e.n)})).filter(r => r.c && !tags(r.c).land),
-    max = packParts(a).map(p => Math.ceil(p[1] * k * UP.packMax)),
+    parts = packParts(a),
+    max = parts.map(p => Math.ceil(p[1] * k * UP.packMax)),
     cnt = max.map(() => 0),
     tell = (c, n) => packDoes(c, a).forEach(i => (cnt[i] += n));
   rows().forEach(r => tell(r.c, 1));
-  const full = i => i > 0 && cnt[i] > max[i];
+  const full = i => i > 0 && !parts[i][5] && cnt[i] > max[i];
   if (!cnt.some((n, i) => full(i))) return;
   const have = new Set(d.cards.map(e => norm(e.n)).concat([d.commander, d.partner].filter(Boolean).map(norm))),
     dis = new Set((d.dismissed || []).map(norm)),
     A = analyze(d),
     spare = {},
-    more = c => packDoes(c, a).some(i => i > 0 && cnt[i] >= max[i]),
+    more = c => packDoes(c, a).some(i => i > 0 && !parts[i][5] && cnt[i] >= max[i]),
     str = strengthOn(d),
     worth = c => pfQual(c, d, str),
     pool = LIB.filter(c => c.r && !have.has(c._n) && !dis.has(c._n) && !tags(c).land && c.ci.every(z => ctx.ident.includes(z)) && (ctx.cap === Infinity || underCap(c.p, d.tier || 'budget')) && !more(c) && o.ok(c))

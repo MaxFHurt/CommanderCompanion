@@ -349,13 +349,18 @@ function stratFloor(d, own, keep) {
     picks = aims.filter(a => isPick(a) || isPackAim(a) || (THEMES[a] && THEMES[a].re)),
     // a plan with several parts holds a share of each (packs.js); its own job is filled first
     text = picks.flatMap(a => (isPackAim(a) ? packParts(a).map((p, i) => ({a, i, n: p[1]})).filter(p => p.n) : [{a}]));
+  // how it wins (payoffs.js WINS): a few finishers, held like a part of the first plan
+  if (picks.length && d.win && WINS[d.win]) text.push({a: aims[0], w: WINS[d.win], n: WINS[d.win].n});
   if (!text.length) return [];
   // with parts, as with more than five plans, nearly every card serves one of the shares
   const many = picks.length > 5 || picks.some(isPackAim);
   // the plans share the deck: up to five hold their full share, more split what those five would hold, at least three cards each
   const each = picks.length > 5 ? Math.max(3, Math.floor((4 * UP.stratMin2) / (picks.length - 1))) : UP.stratMin2;
   const share = u => {
-    const top = u.a === aims[0];
+    if (u.w) return u.n;
+    // the first plan, and each one the player marked as a main plan too (d.aimMain: how many of the first ones are)
+    const at = aims.indexOf(u.a), top = !at;
+    if (at && at < (d.aimMain || 1)) return u.i == null ? Math.round(0.8 * UP.stratMin) : Math.ceil(0.8 * u.n);
     if (u.i == null) return top ? UP.stratMin : each;
     // a plan further down holds a smaller package of the same make-up, its own job rounded up
     return top ? u.n : Math[u.i ? 'floor' : 'ceil']((u.n * each * 1.25) / packParts(u.a).reduce((n, p) => n + p[1], 0));
@@ -363,7 +368,7 @@ function stratFloor(d, own, keep) {
   // a Clones / copies share is made of cards that copy cards; the ones that copy abilities are on plan and stay, but don't stand in for them
   // (measured: they took the place of 2 to 6 of the 16 clones)
   const own1 = (c, u) => fits(c, u) && (u.a !== 'clones' || !!tags(c).th.clones || COPY_SELF.test(c.o || ''));
-  const fits = (c, u) => (u.i == null ? matchAim(c, u.a, d.tribe) >= 0.7 : packDoes(c, u.a).includes(u.i)),
+  const fits = (c, u) => (u.w ? u.w.did(c) : u.i == null ? matchAim(c, u.a, d.tribe) >= 0.7 : packDoes(c, u.a).includes(u.i)),
     rows = () => d.cards.map(e => ({e, c: find(e.n)})).filter(r => r.c && !tags(r.c).land),
     kept = new Set((keep || []).concat((d.contract && d.contract.required) || []).map(norm)),
     combo = new Set(),
@@ -407,7 +412,7 @@ function stratFloor(d, own, keep) {
     // the share is kept whole: the cards that were there before as well as the ones just added
     goalRank(d, a.a, rows().map(r => r.c).filter(c => own1(c, a))).slice(0, share(a)).forEach(c => out.includes(c.n) || out.push(c.n));
   }
-  aims.filter(isPackAim).forEach(a => packTrim(d, a, a === aims[0] ? 1 : 0.5, {ok: c => legalIn(c, 'commander') && mustOk(c, d) && !(own && own.size && !own.has(c._n)), held: r => r.e.l || kept.has(r.c._n) || CORE.has(r.c._n) || combo.has(r.c._k) || out.includes(r.c.n) || (sgOn(d) && sgStr(r.c) >= UP.sGuard), b}));
+  aims.filter(isPackAim).forEach(a => packTrim(d, a, aims.indexOf(a) < (d.aimMain || 1) ? 1 : 0.5, {ok: c => legalIn(c, 'commander') && mustOk(c, d) && !(own && own.size && !own.has(c._n)), held: r => r.e.l || kept.has(r.c._n) || CORE.has(r.c._n) || combo.has(r.c._k) || out.includes(r.c.n) || (sgOn(d) && sgStr(r.c) >= UP.sGuard), b}));
   return out;
 }
 

@@ -9,6 +9,7 @@
  "engine": [
   "engine/core.js",
   "engine/strats.js",
+  "engine/payoffs.js",
   "engine/packs.js",
   "engine/practice.js",
   "engine/reading.js",
@@ -44,6 +45,7 @@
   "ui/deck.js",
   "ui/combos.js",
   "ui/architect.js",
+  "ui/planflow.js",
   "ui/plansum.js",
   "ui/apex.js",
   "ui/cards.js",

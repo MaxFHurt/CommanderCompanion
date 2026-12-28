@@ -2095,6 +2095,8 @@ function planDeck(cmdName, extraAims, partner, opts) {
     nd.aimAuto = !opts.mechChosen;
     if (opts.mechChosen) nd.aimLocked = true;
   }
+  if (opts && opts.win) nd.win = opts.win; // how it wins, and how many of the first plans are main ones (ui/planflow.js)
+  if (opts && opts.aimMain > 1) nd.aimMain = opts.aimMain;
   if (opts && opts.themeFirst) nd.themeFirst = true;
   if (opts && opts.tribe) {
     nd.tribe = opts.tribe;
@@ -2127,6 +2129,8 @@ function genOptsOf(g, aims) {
       fill: g.tier || 'apex',
       themeFirst: !!g.theme && !g.best,
       mechChosen: !!g.mech.length,
+      win: g.mech.length ? g.win || '' : '',
+      aimMain: g.aimMain || 1,
       player: g.player || '',
       budget: genBudget(!!g.cmdOwned)
     },

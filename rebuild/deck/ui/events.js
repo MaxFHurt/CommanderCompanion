@@ -506,6 +506,7 @@ function handleAct(act, v, n, pArg, cutArg) {
   if (manaCheck(d, act, v, n)) return;
   if ((act === 'dup-deck' || act === 'del-deck' || act === 'draft-discard') && $('#deck-more')) $('#modal').hidden = true; // leaving the More menu (V4 Phase 11)
   if (act === 'gen-key' || act === 'gen-keyswap' || act === 'gen-keyundo' || act === 'gen-fitswap') return sumAct(act, n); // the box above Generate (ui/plansum.js)
+  if (/^fl-/.test(act) && flowAct(act, v)) return; // the steps of Build a Deck (ui/planflow.js)
   if (UP.arch && String(act).startsWith('arch-')) return archAct(act, v, n); // V4 Deck Architect (ui/architect.js)
   if (/^prt-/.test(act) && typeof prtAct === 'function' && prtAct(act, v)) return; // V4 Phase 08 printings (ui/printing.js)
   if (/^pw-/.test(act) && typeof pwAct === 'function' && pwAct(act, v)) return; // Buy List price flags (ui/pricewatch.js)
@@ -1978,6 +1979,8 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'gen-pick-ok':
       S.gen.cmd = n;
       S.gen.partner = '';
+      S.gen.step = 1;
+      S.gen.find = false;
       openGenerate();
       loadEdh(n).then(() => {
         if (!$('#modal').hidden && $('#gen-q') && S.gen.cmd === n) openGenerate();

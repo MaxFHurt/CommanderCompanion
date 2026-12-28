@@ -1,0 +1,217 @@
+// ===== Plan a deck in four steps (owner, 28 Dec: "Pick a main deck plan from a buffet of options and modify it by turning on mechanics. And
+// if you pick something like token generation you should be able to pick what tokens"; "this should look like a state of the art deck
+// builder"; "I want this to still have all the same controls") =====
+// Main plan, Payoff, Mechanics, Build. Every step is in the window at once and only the open one shows, so a control keeps its place, its
+// name and its handler: this file lays out what ui/architect.js, ui/deck.js and ui/plansum.js already drew. The deck preview is the real
+// deck, built ahead in the background (GENP). S.gen.step: the open step; .win, .aimMain: how it wins, how many of the first plans are main.
+const FLOW_STEPS = ['Main plan', 'Payoff', 'Mechanics', 'Build'];
+// The card whose art stands for a plan
+const FLOW_ART = {
+  aggro: 'Hellrider', voltron: 'Colossus Hammer', saboteurs: 'Coastal Piracy', infect: 'Blightsteel Colossus', tokens: 'Avenger of Zendikar', etb: 'Panharmonicon', clones: 'Clone Legion', big: 'Ghalta, Primal Hunger',
+  legends: "Jodah's Avenger", counters: 'Doubling Season', energy: 'Aetherworks Marvel', lifegain: 'Exquisite Blood', reanimator: 'Reanimate', sacrifice: 'Blood Artist', graveyard: 'Muldrotha, the Gravetide', annoy: 'Rhystic Study',
+  discard: 'Tergrid, God of Fright', taxes: 'Winter Orb', control: 'Counterspell', milling: 'Bruvac the Grandiloquent', steal: 'Agent of Treachery', burn: 'Lightning Bolt', spells: 'Young Pyromancer', combo: "Thassa's Oracle",
+  artifacts: 'Urza, Lord High Artificer', enchantments: "Sythis, Harvest's Hand", vehicles: "Smuggler's Copter", walkers: 'Nicol Bolas, Dragon-God', lands: 'Scute Swarm', richmana: 'Mana Crypt', wheels: 'Wheel of Fortune', exile: "Light Up the Stage",
+  grouphug: 'Howling Mine', forced: 'Disrupt Decorum', safe: 'Propaganda', chaos: "Thieves' Auction"
+}, WIN_ART = {drain: 'Exsanguinate', combat: 'Craterhoof Behemoth', combo: 'Demonic Tutor'};
+const flowArt = n => { const c = n && find(n); return c ? '<img alt="" loading="lazy" decoding="async" src="' + artFor(c, {pid: c.id}) + '">' : '<i class="fl-noart"></i>'; };
+const flowShort = s => String(s).replace(/ \(.*/, '');
+// The first picked plan that has parts and payoffs of its own
+const flowLead = g => (g.mech || []).find(isPackAim) || '';
+// The cards of these colors for each payoff of a plan, best known first: {kind: {n, top}}
+const PAYC = new Map();
+function payCards(c, partner, id) {
+  const p = partner && find(partner), ci = 'WUBRG'.split('').filter(x => c.ci.includes(x) || (p && p.ci.includes(x))), key = ci.join('') + '|' + id + '|' + LIB.length;
+  if (PAYC.has(key)) return PAYC.get(key);
+  const out = {}, ev = PAY_OF[id];
+  if (ev) {
+    const L = LIB.filter(x => x.r && legalIn(x, 'commander') && x.ci.every(z => ci.includes(z)) && !tags(x).land).sort((x, y) => x.r - y.r), used = new Set();
+    for (const k in PAYS) {
+      const X = L.filter(x => { const r = payRead(x, ev); return r.kinds.has(k) && (id !== 'reanimator' || r.watch.has(k) || packBody(x)); }), face = X.find(x => !used.has(x.n)) || X[0];
+      if (face) used.add(face.n);
+      out[k] = {n: X.length, top: face ? face.n : ''};
+    }
+  }
+  if (PAYC.size > 24) PAYC.clear();
+  PAYC.set(key, out);
+  return out;
+}
+// How many cards of these colors make each kind of token, most first
+const TOKC = new Map();
+function tokCards(c, partner) {
+  const p = partner && find(partner), ci = 'WUBRG'.split('').filter(x => c.ci.includes(x) || (p && p.ci.includes(x))), key = ci.join('') + '|' + LIB.length;
+  if (!TOKC.has(key)) {
+    const n = {};
+    LIB.forEach(x => x.r && legalIn(x, 'commander') && x.ci.every(z => ci.includes(z)) && !tags(x).land && tokRead(x).forEach(k => (n[k] = (n[k] || 0) + 1)));
+    TOKC.set(key, Object.entries(n).filter(x => x[1] >= 5).sort((a, b) => b[1] - a[1]));
+  }
+  return TOKC.get(key);
+}
+// A picture tile
+function flowTile(o) {
+  return '<button class="fl-tile' + (o.cls ? ' ' + o.cls : '') + (o.on ? ' on' : '') + (o.few ? ' few' : '') + '" data-act="' + o.act + '" data-v="' + esc(o.v) + '"' + (o.s ? ' data-s="' + esc(o.s) + '"' : '') + ' aria-pressed="' + !!o.on + '">' +
+    flowArt(o.art) + '<span><b>' + esc(o.label) + '</b>' + (o.note ? '<small>' + esc(o.note) + '</small>' : '') + '</span></button>';
+}
+const planTile = (id, on, act, cls) => flowTile({act, v: 'pack:' + id, on, cls, art: FLOW_ART[id], label: flowShort(PACKS[id].label), note: sumRead('pack:' + id, '').does.replace(/^./, x => x.toUpperCase()) + '.', s: [packCore(id)].concat(stratTags(packCore(id)), STRAT_ALSO[packCore(id)] || [], packBrings('pack:' + id)).join(' ').replace(/-/g, ' ')});
+// A question a pick asks: which tokens, what kind of chaos
+function flowAsk(a, kind, c, partner) {
+  const have = packOpt(a)[kind],
+    all = kind === 'tok' ? tokCards(c, partner) : Object.keys(CHAOS_KINDS).map(k => [k]),
+    L = kind === 'tok' ? all.slice(0, 14).concat(all.slice(14).filter(x => have.includes(x[0]))) : all,
+    lab = k => (kind === 'tok' ? (k === 'copy' ? 'Copies of creatures' : k) : CHAOS_KINDS[k].label);
+  return '<div class="fl-ask" role="group" aria-label="' + (kind === 'tok' ? 'Which tokens?' : 'What kind of chaos?') + '"><b>' + (kind === 'tok' ? 'Which tokens?' : 'What kind of chaos?') + '</b><div class="row">' +
+    L.map(([k, n]) => '<button class="fl-chip' + (have.includes(k) ? ' on' : '') + '" data-act="fl-opt" data-v="' + esc(a + '|' + kind + '|' + k) + '" aria-pressed="' + have.includes(k) + '">' + esc(lab(k)) + (n ? ' <small>' + n + '</small>' : '') + '</button>').join('') +
+    '</div><small class="note">' + (have.length ? '' : 'Pick none and the app chooses the best ones.') + (kind === 'tok' ? ' Numbers are cards in your colors.' : '') + '</small></div>';
+}
+// ----- Quick start: the plan and payoffs the commander's own players and text point to -----
+function flowQuick(c, M) {
+  const id = (M.find(x => isPackAim(x[0]) && PAY_OF[packId(x[0])]) || M.find(x => isPackAim(x[0])) || [''])[0];
+  if (!id) return null;
+  const P = PAY_OF[packId(id)] ? payCards(c, S.gen.partner, packId(id)) : {},
+    o = (c.o || '').replace(/\([^)]*\)/g, ''),
+    own = Object.keys(P).filter(k => P[k].n >= 20 && PAYS[k].re.test(o)).slice(0, 2),
+    pay = own.length ? own : ['hurt', 'counters', 'draw'].filter(k => P[k] && P[k].n >= 20).slice(0, 1);
+  return packAim(packId(id), {pay});
+}
+const PAY_SAY = {hurt: 'hurts opponents', heal: 'gains life', hand: 'attacks hands', board: 'destroys their board', chaos: 'causes chaos', counters: 'adds +1/+1 counters', tokens: 'makes tokens', draw: 'draws cards', mana: 'makes mana'},
+  flowAnd = L => (L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' and ' + L[L.length - 1]);
+// The deck in one sentence: plan, payoffs, extras, how it wins
+function flowSay(g, tribe) {
+  const M = g.mech || [];
+  if (!M.length) return '';
+  const nm = a => flowShort(aimLabel(a, tribe)) + (isPackAim(a) && packOpt(a).tok.length && !packOpt(a).pay.includes('tokens') ? ' (' + flowAnd(packOpt(a).tok.map(k => (k === 'copy' ? 'copies' : k))) + ')' : ''),
+    o = isPackAim(M[0]) ? packOpt(M[0]) : {pay: [], tok: []},
+    pay = o.pay.map(k => (k === 'tokens' && o.tok.length ? 'makes ' + flowAnd(o.tok.map(x => (x === 'copy' ? 'copy' : x))) + ' tokens' : PAY_SAY[k]));
+  return '<b>' + esc(nm(M[0])) + '</b>' + (pay.length ? ' that ' + esc(flowAnd(pay)) : '') + (M.length > 1 ? ', plus ' + esc(flowAnd(M.slice(1).map(nm))) : '') + '.' + (g.win && WINS[g.win] ? ' Wins by ' + esc(WINS[g.win].label.toLowerCase()) + '.' : '');
+}
+// ----- Fits together? -----
+// Plans and mechanics that pull against each other, by key
+const FLOW_CLASH = [['handsize', 'hellbent'], ['handsize', 'wheels'], ['creatureless', 'tokens'], ['creatureless', 'reanimator'], ['creatureless', 'etb'], ['creatureless', 'sacrifice'], ['creatureless', 'aggro'], ['creatureless', 'big'], ['grouphug', 'taxes'], ['grouphug', 'discard'], ['safe', 'forced']];
+function flowFit(c, g, k) {
+  const M = g.mech || [], w = [], ok = [], lead = flowLead(g), mains = Math.min(M.length, g.aimMain || 1);
+  if (!M.length) return '';
+  if (lead && packOpt(lead).pay.length) {
+    const P = payCards(c, g.partner, packId(lead)), good = [];
+    packOpt(lead).pay.forEach(x => (P[x].n < 20 ? w.push(PAYS[x].label + ': ' + (P[x].n ? 'only ' + P[x].n + (P[x].n === 1 ? ' card' : ' cards') : 'no cards') + ' in your colors.') : good.push(PAYS[x].label.replace(/^[A-Z]/, y => y.toLowerCase()) + ' ' + P[x].n)));
+    if (good.length) ok.push('Plenty of cards in your colors: ' + flowAnd(good) + '.');
+    if (packOpt(lead).pay.length > 5) w.push(packOpt(lead).pay.length + ' payoffs leave few cards for each.');
+  }
+  M.filter(a => isPick(a) || (THEMES[a] && THEMES[a].re)).forEach(a => { const n = stratCount(a, c, g.partner); if (n < STRAT_FEW) w.push('Only ' + n + ' cards in your colors do ' + flowShort(aimLabel(a)) + '.'); });
+  const ids = M.map(a => (isPackAim(a) ? packCore(packId(a)) : aimKey(a))), at = x => ids.indexOf(x);
+  FLOW_CLASH.forEach(([x, y]) => at(x) >= 0 && at(y) >= 0 && w.push(flowShort(aimLabel(M[at(x)])) + ' and ' + flowShort(aimLabel(M[at(y)])) + ' work against each other.'));
+  if (mains > 2) w.push(mains + ' main plans share the deck. Make one of them support.');
+  if (M.length > 6) w.push(M.length - 1 + ' extras spread the deck thin.');
+  if (g.win === 'combo' && k && k.bracket && k.bracket <= 2) w.push('Bracket ' + k.bracket + ' leaves out infinite combos. Pick another way to win or a higher power.');
+  if (!w.length) ok.push('None of your picks work against each other.');
+  return '<div class="fl-fit" id="fl-fit"><b>Fits together?</b>' + w.map(x => '<p class="w">' + esc(x) + '</p>').join('') + ok.map(x => '<p>' + esc(x) + '</p>').join('') + '</div>';
+}
+// ----- The steps -----
+function flowPlan(c, g, M, tribe) {
+  const lead = (g.mech || [])[0] || '',
+    is = a => !!lead && (a === lead || (isPackAim(a) && isPackAim(lead) && packId(a) === packId(lead))),
+    q = flowQuick(c, M),
+    known = lead && (M.some(x => is(x[0])) || isPackAim(lead)),
+    tile = x => (isPackAim(x[0]) ? planTile(packId(x[0]), is(x[0]), 'arch-plan1') : flowTile({act: 'arch-plan1', v: x[0], on: is(x[0]), art: c.n, label: x[1], note: sumRead(x[0], tribe).does.replace(/^./, y => y.toUpperCase()) + '.'}));
+  return (q
+    ? '<div class="fl-quick"><span><small>Quick start</small><b>' + flowSay({mech: [q]}, tribe) + '</b></span><button class="btn pri" data-act="fl-quick" data-v="' + esc(q) + '">Use this</button></div>'
+    : '') +
+    '<div class="fl-grid" id="strat-top" role="group" aria-label="Plan">' + flowTile({act: 'arch-plan1', v: '', on: !lead, art: c.n, label: 'Let the engine choose', note: 'The strongest plan for ' + c.n.split(',')[0] + archLeadNote(c) + '.'}) +
+    (lead && !known ? tile([lead, aimLabel(lead, tribe)]) : '') + '</div>' +
+    (M.length ? '<h3 class="fl-h">Popular with ' + esc(c.n.split(',')[0]) + '</h3><div class="fl-grid" id="strat-pop" role="group" aria-label="Popular strategies">' + M.map(tile).join('') + '</div>' : '') +
+    '<h3 class="fl-h">All plans</h3>' + stratFindHtml('strat') + '<p class="note fl-else" hidden>Found under Mechanics. <button class="btn sm" data-act="fl-step" data-v="3">Go there</button></p>' +
+    PACK_GROUPS.map(([id, label]) => {
+      const L = Object.keys(PACKS).filter(k => PACKS[k].group === id), on = L.some(k => is('pack:' + k));
+      return '<details class="stratgrp fl-grp" id="strat-p-' + id + '"><summary><b>' + esc(label) + '</b>' + (on ? ' <span class="chip gold">Picked</span>' : '') + '<small class="note">' + esc(L.map(k => flowShort(PACKS[k].label)).join(', ')) + '</small></summary><div class="fl-grid">' + L.map(k => planTile(k, is('pack:' + k), 'arch-plan1', 'stratopt')).join('') + '</div></details>';
+    }).join('');
+}
+const FLOW_Q = {enter: 'What should happen when creatures enter or die?', dies: 'What should happen when creatures die?', life: 'What should gaining life do for you?', land: 'What should playing lands do for you?', cast: 'What should casting spells do for you?', counter: 'What should your counters do for you?', attack: 'What should attacking do for you?', discard: 'What should happen when cards are discarded?', draw: 'What should happen when cards are drawn or discarded?', artifact: 'What should your artifacts do for you?', enchant: 'What should your enchantments do for you?'};
+function flowPay(c, g) {
+  const a = flowLead(g);
+  if (!a) return '<p class="note">' + ((g.mech || []).length ? 'This plan has no payoffs to choose. Go on to Mechanics.' : 'The engine picks the plan and what it does for you. Pick a main plan to choose yourself.') + '</p>';
+  const id = packId(a), o = packOpt(a), P = PAY_OF[id] ? payCards(c, g.partner, id) : null;
+  return (id === 'tokens' ? flowAsk(a, 'tok', c, g.partner) : '') + (id === 'chaos' ? flowAsk(a, 'cha', c, g.partner) : '') +
+    (P
+      ? '<div><h3 class="fl-h">' + (id === 'reanimator' ? 'What should creatures do when they come back?' : FLOW_Q[PAY_OF[id]]) + '</h3><p class="note">Pick any you like. The deck holds a share of cards for each.</p></div><div class="fl-grid" id="fl-pay" role="group" aria-label="Payoffs">' +
+        Object.keys(PAYS).filter(k => P[k].n || o.pay.includes(k)).sort((x, y) => (P[y].n >= 20) - (P[x].n >= 20)).map(k => flowTile({act: 'fl-pay', v: k, on: o.pay.includes(k), few: P[k].n < 20, art: P[k].top, label: PAYS[k].label, note: (P[k].n < 20 ? 'Only ' : '') + P[k].n + (P[k].n === 1 ? ' card' : ' cards')})).join('') + '</div>' +
+        (o.pay.includes('tokens') && id !== 'tokens' ? flowAsk(a, 'tok', c, g.partner) : '') + (o.pay.includes('chaos') && id !== 'chaos' ? flowAsk(a, 'cha', c, g.partner) : '')
+      : '<p class="note">' + esc(flowShort(PACKS[id].label)) + ' is its own reward, so there is no payoff to choose.</p>') +
+    '<div><h3 class="fl-h">How should it win?</h3></div><div class="fl-grid" id="fl-win" role="group" aria-label="How it wins">' +
+    [['', 'Let the app decide']].concat(Object.keys(WINS).map(k => [k, WINS[k].label])).map(([k, l]) => flowTile({act: 'fl-win', v: k, on: (g.win || '') === k, art: WIN_ART[k] || c.n, label: l, cls: 'slim'})).join('') + '</div>';
+}
+// What goes well with a plan: the mechanics it leans on and the plans beside it in its players' decks
+const FLOW_WITH = {reanimator: ['pack:annoy', 'pack:lifegain', 'pack:clones', 'pack:sacrifice', 'discard', 'treasure'], etb: ['pack:counters', 'pack:tokens', 'pack:clones', 'proliferate', 'triggers', 'manaramp'], sacrifice: ['pack:tokens', 'pack:reanimator', 'pack:lifegain', 'treasure', 'food', 'draw'], tokens: ['anthems', 'pack:sacrifice', 'pack:etb', 'treasure', 'extracombats', 'proliferate'], counters: ['proliferate', 'pack:etb', 'pack:tokens', 'unblocked', 'fight', 'draw']},
+  FLOW_WITH0 = ['pack:tokens', 'pack:lifegain', 'manaramp', 'draw', 'treasure', 'extracombats'];
+function flowMech(c, g, tribe) {
+  const M = g.mech || [], n = Math.max(1, g.aimMain || 1), lead = M[0] && isPackAim(M[0]) ? packId(M[0]) : '',
+    cat = stratCatalog(c),
+    has = a => M.some(x => x === a || aimKey(x) === aimKey(a) || (isPackAim(x) && isPackAim(a) && packId(x) === packId(a))) || !!packCovers(M, a),
+    row = (a, i) => {
+      const lab = esc(flowShort(aimLabel(a, tribe))), tok = isPackAim(a) && packId(a) === 'tokens', cha = isPackAim(a) && packId(a) === 'chaos', in1 = packCovers(M, a);
+      return '<div class="fl-mech"><div class="row"><b>' + (in1 ? 'Extra: ' : '') + lab + '</b><span class="seg2 fl-role" role="group" aria-label="' + lab + '">' +
+        [['main', 'Main', i < n], ['sup', 'Support', i >= n]].map(([v, l, on]) => '<button class="btn sm' + (on ? ' pri' : '') + '" data-act="fl-role" data-v="' + esc(i + '|' + v) + '" aria-pressed="' + on + '">' + l + '</button>').join('') + '</span>' +
+        '<button class="ico" data-act="fl-up" data-v="' + i + '" title="Move up" aria-label="Move ' + lab + ' up"' + (i > 1 ? '' : ' disabled') + '>↑</button><button class="ico" data-act="arch-strat" data-v="' + esc(a) + '" aria-label="Remove ' + lab + '">×</button></div>' +
+        (tok ? flowAsk(a, 'tok', c, g.partner) : '') + (cha ? flowAsk(a, 'cha', c, g.partner) : '') + '</div>';
+    },
+    sug = (FLOW_WITH[lead] || FLOW_WITH0).filter(a => a !== 'pack:' + lead && !has(a) && (isPackAim(a) || isPick(a) || THEMES[a]));
+  return '<div><h3 class="fl-h">Add mechanics</h3><p class="note">' + (lead ? esc(flowShort(PACKS[lead].label)) + ' already brings every kind of card it needs. Add more to make the deck yours.' : 'Add as many as you like.') + '</p></div>' +
+    (M.length > 1 ? '<div class="fl-mechs" id="fl-extra">' + M.map((a, i) => (i ? row(a, i) : '')).join('') + '<small class="note">Main gets a full share of the deck. Support gets a smaller one.</small></div>' : '') +
+    (sug.length ? '<div class="row" id="fl-with" role="group" aria-label="Goes well with your plan">' + sug.map(a => '<button class="fl-chip" data-act="arch-strat" data-v="' + esc(a) + '">+ ' + esc(flowShort(aimLabel(a, tribe))) + '</button>').join('') + '</div>' : '') +
+    '<input type="search" class="stratq" id="strat-q2" placeholder="Find a mechanic, such as proliferate" aria-label="Find a mechanic" autocomplete="off">' +
+    stratMenuHtml('strat-w', 'arch-strat', [{id: 'all', label: 'Whole plans', items: packCatalog().flatMap(x => x.items)}], x => stratOn(M, x), null, null, M) +
+    stratMenuHtml('strat', 'arch-strat', cat, x => stratOn(M, x), null, null, M);
+}
+// Small cards of the deck built ahead, its power and price: above the buttons on a phone, where the full preview is on the last step
+function flowLive() {
+  const r = aheadNow(), wait = !r || !GENP.fresh;
+  if (GENP.off) return '<div id="fl-live" hidden></div>';
+  return '<button id="fl-live" class="' + (wait ? 'wait' : '') + '" data-act="fl-step" data-v="4" aria-label="See the deck so far">' + (r ? r.keys.slice(0, 5).map(n => flowArt(n)).join('') : '<i class="fl-noart"></i>'.repeat(5)) +
+    '<span>' + (wait ? 'Choosing cards…' : (r.power != null ? 'Power ' + Math.round(r.power) : '') + '<small>' + usdS(r.price) + '</small>') + '</span></button>';
+}
+function flowSteps(c, g, M, tribe, k, settings) {
+  const step = Math.min(4, Math.max(1, g.step || 1)), lead = (g.mech || [])[0], P = flowLead(g) ? packOpt(flowLead(g)).pay.length : 0,
+    sub = [lead ? flowShort(aimLabel(lead, tribe)) : 'Engine picks', P ? P + ' picked' : 'Any', (g.mech || []).length > 1 ? (g.mech.length - 1) + ' added' : 'None', ''],
+    pane = (i, h) => '<section class="fl-step" data-step="' + i + '" aria-label="' + FLOW_STEPS[i - 1] + '"' + (step === i ? '' : ' hidden') + '>' + h + '</section>',
+    say = flowSay(g, tribe);
+  return '<nav class="fl-nav" aria-label="Steps">' + FLOW_STEPS.map((l, i) => '<button data-act="fl-step" data-v="' + (i + 1) + '" class="' + (step === i + 1 ? 'on' : step > i + 1 ? 'done' : '') + '"' + (step === i + 1 ? ' aria-current="step"' : '') + '><b>' + l + '</b><small>' + esc(sub[i] || 'Review') + '</small></button>').join('') + '</nav>' +
+    '<div class="fl-body"><div class="fl-main stratall" id="strat-all">' + pane(1, flowPlan(c, g, M, tribe)) + pane(2, step === 2 ? flowPay(c, g) : '') + pane(3, flowMech(c, g, tribe)) + pane(4, settings) + '</div>' +
+    '<aside class="fl-side' + (step === 4 ? ' show' : '') + '" aria-label="Your deck">' + '<h3 class="fl-h">Your deck</h3>' + (say ? '<p class="fl-say">' + say + '</p>' : '') + planSumHtml(c, detectStrategy(c)) + flowFit(c, g, k) + '</aside></div>';
+}
+function flowFoot(g, can) {
+  const step = Math.min(4, Math.max(1, g.step || 1));
+  return '<div class="fl-foot">' + flowLive() + '<div class="row">' + (step > 1 ? '<button class="btn" data-act="fl-step" data-v="' + (step - 1) + '">Back</button>' : '') +
+    '<button class="btn' + (step === 4 ? ' pri' : '') + '" data-act="gen-go"' + (can ? '' : ' disabled') + '>' + (step === 4 ? 'Generate this deck' : 'Build now') + '</button>' +
+    (step < 4 ? '<button class="btn pri" data-act="fl-step" data-v="' + (step + 1) + '">Next</button>' : '') + '</div></div>';
+}
+// The main plan is replaced, what was added beside it stays; tapped again it is let go
+function flowMain(aims, v) {
+  if (!v) return [];
+  const same = a => a === v || (isPackAim(a) && isPackAim(v) && packId(a) === packId(v));
+  if (aims.length && same(aims[0])) return aims.slice(1);
+  return [v].concat(aims.slice(1).filter(a => !same(a)));
+}
+function flowAct(act, v) {
+  if (!/^fl-/.test(act)) return false;
+  const g = S.gen;
+  g.mech = g.mech || [];
+  const top = act === 'fl-step' || act === 'fl-quick';
+  genPrefetchSoon.same = act === 'fl-step' || act === 'fl-find';
+  if (act === 'fl-step') g.step = +v || 1;
+  else if (act === 'fl-find') g.find = !g.find;
+  else if (act === 'fl-quick') (g.mech = flowMain([''].concat(g.mech.slice(1)), v)), (g.best = false), (g.step = 2);
+  else if (act === 'fl-pay') {
+    const a = flowLead(g), o = packOpt(a);
+    if (a) g.mech[g.mech.indexOf(a)] = packAim(packId(a), Object.assign({}, o, {pay: o.pay.includes(v) ? o.pay.filter(x => x !== v) : o.pay.concat(v)}));
+  } else if (act === 'fl-opt') {
+    const [a, kind, k] = String(v).split('|'), i = g.mech.indexOf(a), o = i >= 0 && packOpt(a);
+    if (o) g.mech[i] = packAim(packId(a), Object.assign({}, o, {[kind]: o[kind].includes(k) ? o[kind].filter(x => x !== k) : o[kind].concat(k)}));
+  } else if (act === 'fl-win') g.win = v;
+  else if (act === 'fl-role') {
+    // the main plans are the first ones of the list: a plan made main moves up beside them, one made support moves just behind
+    const [i, to] = String(v).split('|'), n = Math.min(g.mech.length, Math.max(1, g.aimMain || 1)), x = g.mech[+i];
+    if (to === 'main' && +i >= n) g.mech.splice(+i, 1), g.mech.splice(n, 0, x), (g.aimMain = n + 1);
+    else if (to === 'sup' && +i && +i < n) g.mech.splice(+i, 1), g.mech.splice(n - 1, 0, x), (g.aimMain = n - 1);
+  } else if (act === 'fl-up' && +v > 1) g.mech.splice(+v - 1, 0, g.mech.splice(+v, 1)[0]);
+  openGenerate();
+  if (act === 'fl-find' && g.find) $('#gen-q').focus();
+  if (top) { const b = $('#modal .mbody') || $('#modal .panel'); if (b) b.scrollTop = 0; }
+  return true;
+}

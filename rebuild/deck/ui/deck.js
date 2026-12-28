@@ -1948,50 +1948,23 @@ function openGenerate() {
     EDH.soft = true; // Generate stays pressable meanwhile: the build waits for the data itself (genReady)
   }
   let h =
-    '<div class="panel" role="dialog" aria-label="Generate from a commander"><div class="ph"><h2>Generate from a commander</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><p class="note" style="margin:0">Pick any legendary creature and how to build it. The Deck Builder builds the full 100 cards straight into a new deck, then offers upgrades from there.</p>' +
-    '<div class="grp"><label class="lab" for="gen-q">Commander</label><div class="dd"><input type="search" id="gen-q" placeholder="Search commanders" autocomplete="off"><div class="ddl" id="gen-res" hidden></div></div></div>';
+    '<div class="panel" role="dialog" aria-label="Generate from a commander"><div class="ph"><h2>' + (c ? 'Build a deck' : 'Generate from a commander') + '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
+    (c ? '' : '<p class="note" style="margin:0">Pick any legendary creature. The Deck Builder builds the full 100 cards, then offers upgrades from there.</p>') +
+    '<div class="grp' + (c ? ' fl-find' : '') + '"' + (c && !g.find ? ' hidden' : '') + '><label class="lab" for="gen-q">Commander</label><div class="dd"><input type="search" id="gen-q" placeholder="Search commanders" autocomplete="off"><div class="ddl" id="gen-res" hidden></div></div></div>';
   if (c)
     h +=
-      '<div class="detail">' +
-      cardHtml(c, false) +
-      '<div class="grp">' +
-      (UP.arch
-        ? '' // the Deck Architect shows the strategy as choices
-        : '<span class="lab">Strategy it will follow</span><div class="row" id="gen-strat">' +
-          (st.themes.length
-            ? st.themes
-                .map(k => '<span class="chip gold">' + (k === 'tribal' ? st.tribe + ' tribal' : THEMES[k].label) + '</span>')
-                .join('')
-            : '<span class="note">No built-in strategy detected. The deck opens in the Builder so you can pick the mechanics, then fill it.</span>') +
-          '</div>') +
+      '<div class="fl-hero' + (g.step > 1 ? ' sm' : '') + '"><img alt="" src="' + artFor(c) + '"><div><b>' + esc(c.n) + '</b><span class="row">' + c.ci.map(x => '<i class="pip p' + x + '">' + x + '</i>').join('') + edhNote(c) +
+      '<button class="btn sm" data-act="card" data-n="' + esc(c.n) + '">Read card</button><button class="btn sm" data-act="fl-find" aria-expanded="' + !!g.find + '">Change commander</button></span></div></div>' +
       genPartnerBox(c) +
-      (UP.arch ? archHtml(c, st) : genModeBox(c, st)) +
-      playerSel('gen-player', S.gen.player || '') +
-      (UP.arch ? '' :
-      '<div class="grp"><span class="lab">Card sets · optional</span>' +
-      setFilterHtml(S.gen.sets || [], S.gen.setsMust, 'gset') +
-      '<p class="note" style="margin:0">' +
-      ((S.gen.sets || []).length
-        ? S.gen.setsMust
-          ? 'Only cards printed in these sets (and basic lands) go into the build.'
-          : 'Cards printed in these sets are preferred.'
-        : 'Build from one set or a few: add a set, then choose Preferred or Only these sets.') +
-      '</p></div>' +
-      ownToggle('gen')) +
-      '<div class="row">' +
-      edhNote(c) +
-      '</div>' +
-      planSumHtml(c, st) + // what the picked mechanics will do, right above the button (ui/plansum.js)
+      archHtml(c, st) +
       (DBINFO.complete
-        ? '<div class="row"><button class="btn pri" data-act="gen-go"' +
-          (EDH.key === c.n && EDH.state === 'loading' && !EDH.soft ? ' disabled' : '') +
-          '>Generate this deck</button></div>'
+        ? ''
         : '<div class="gate"><b>Card data is still downloading</b>' +
           (DBINFO.source === 'full'
             ? 'Only ' + DBINFO.count.toLocaleString() + ' cards are loaded so far'
             : 'Only the ' + DBINFO.count + '-card starter list is loaded') +
-          ', so a deck generated now would miss most of what fits this commander. This button unlocks by itself when the download finishes.<div class="row" style="margin-top:10px"><button class="btn pri" disabled>Generate this deck</button><button class="btn" data-act="gen-go">Generate anyway</button></div></div>') +
-      '</div></div>';
+          ', so a deck generated now would miss most of what fits this commander. This button unlocks by itself when the download finishes.<div class="row" style="margin-top:10px"><button class="btn" data-act="gen-go">Generate anyway</button></div></div>') +
+      flowFoot(g, DBINFO.complete && !(EDH.key === c.n && EDH.state === 'loading' && !EDH.soft));
   // other ways to start fold away under one heading, so the commander build stays the one clear path (12 Dec)
   h += '<details class="grp" id="gen-other"><summary class="lab">Other ways to start: from a theme or a 60-card Standard deck</summary>';
   h += themeBuildBox();
