@@ -320,7 +320,7 @@ function evaluateDeck0(d, opt) {
   let syn = 0;
   const aims = (d.aims || [])
     .filter(isEdhAim)
-    .map((a, i) => ({m: E && E.tmap && E.tmap[a.slice(4)], w: AIM_W[i] || 1}))
+    .map((a, i) => ({m: E && E.tmap && E.tmap[a.slice(4)], w: aimAt(AIM_W, i)}))
     .filter(x => x.m);
   const pre = E && E.pre && E.pre.list && E.pre.list.length ? E.pre : null,
     PD = preDeflate(E),
@@ -340,12 +340,12 @@ function evaluateDeck0(d, opt) {
   // (b) EDHREC synergy, how much more this commander's players run it than other decks of its colours. Popularity alone
   // is not synergy: a precon card is "popular" because the precon ships with it.
   const AWv = [1, 0.85, 0.7, 0.6, 0.5],
-    aimL = (d.aims || []).slice(0, 5),
+    aimL = d.aims || [],
     hasE = !!(E && E.map && E.map.size >= 40);
   const fitOf = c => {
     let f = 0;
     aimL.forEach((a, i) => {
-      if (matchAim(c, a, ctx.tribe) >= 0.7) f = Math.max(f, AWv[i]);
+      if (matchAim(c, a, ctx.tribe) >= 0.7) f = Math.max(f, aimAt(AWv, i));
     });
     if (!f && ctx.cmdThemes.some(a => matchAim(c, a, ctx.cmdTribe) >= 1)) f = 0.7;
     // UP.s2Syn (idea scoresubject, 7 Dec): without play data, a card in the class the commander's own text names (Auras for

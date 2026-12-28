@@ -567,7 +567,7 @@ function evalFit(d, c, sw) {
       const main = aims.find(x => x.i === 0),
         sub = aims.filter(x => x.i > 0).map(x => x.l),
         w = i => Math.max(1, 2 - 0.25 * i);
-      pts += w(aims[0].i) + 1.25 * (aims.length - 1);
+      pts += w(aims[0].i) + aims.slice(1).reduce((n, x) => n + (x.i < 5 ? 1.25 : 0.75), 0); // plans past the fifth say less each
       pros.push(
         main
           ? 'Supports the deck’s main plan (' + main.l + ')' + (sub.length ? ' and also ' + sub.join(', ') : '') + '.'

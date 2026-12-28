@@ -220,13 +220,13 @@ function strFit(c, d, lean) {
   const w = strAimW(d);
   if (!w || !(d.aims || []).length) return f0;
   let f = f0;
-  (d.aims || []).slice(0, 5).forEach((a, i) => {
+  (d.aims || []).forEach((a, i) => {
     const m = isEdhAim(a) && E && E.tmap && E.tmap[a.slice(4)],
       y = m && edhOf(m, c);
     const lw = lean ? aimLeanMul(d, a) : 1; // aiming filters (UP.aimLean): the player's lean on this mechanic
-    if (y) f = Math.max(f, Math.min(1, lw * w * STR_AIM_W[i] * Math.max(0, Math.min(1, 3 * (y.syn - off)))));
+    if (y) f = Math.max(f, Math.min(1, lw * w * aimAt(STR_AIM_W, i) * Math.max(0, Math.min(1, 3 * (y.syn - off)))));
     // a mechanic the card does (or a theme whose page isn't loaded) counts too, a little less
-    else if (matchAim(c, a, d.tribe) >= 0.7) f = Math.max(f, Math.min(1, lw * w * STR_AIM_W[i] * 0.5));
+    else if (matchAim(c, a, d.tribe) >= 0.7) f = Math.max(f, Math.min(1, lw * w * aimAt(STR_AIM_W, i) * 0.5));
   });
   return f;
 }

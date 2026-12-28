@@ -2,8 +2,8 @@
 // select all the categories") =====
 // A deck you made or pasted in took its plan from what other players build its commander around, two free places were left in a folded
 // list, and at five the list went away. This window is the same menu as Build a Deck, for the open deck: what its own cards do comes
-// first, every plan by category with how many of its cards do it, up to five picked in order. Nothing changes until Use this game plan.
-// S.gp: {id (the deck), aims, tribe, full (five were picked and another was tapped)}
+// first, every plan by category with how many of its cards do it, as many as wanted picked in order. Nothing changes until Use this game plan.
+// S.gp: {id (the deck), aims, tribe}
 const gpDeck = () => { const d = cur(); return d && S.gp && S.gp.id === d.id ? d : null; };
 // Kinds of cards every deck runs: shown with their count in the list, never offered as what this deck is about
 const GP_PLAIN = new Set(['removal', 'control', 'draw', 'combo', 'manaramp', 'richmana', 'aggro', 'midrange', 'creatureless', 'modified', 'triggers', 'activated']);
@@ -30,6 +30,8 @@ function gpFound(d, n) {
   return out;
 }
 const gpLabel = (a, tribe) => (a === 'tribal' ? (tribe || 'Creature type') + ' tribal' : aimLabel(a, tribe));
+// the plans in one line: all of them up to five, else the first four and how many more
+const gpShort = (L, tribe) => { const s = L.map(a => gpLabel(a, tribe).replace(/ \(.*/, '')); return s.length > 5 ? s.slice(0, 4).concat(s.length - 4 + ' more') : s; };
 const gpCount = n => n + (n === 1 ? ' card' : ' cards');
 function openGamePlan(fresh) {
   const d = cur();
@@ -58,9 +60,8 @@ function openGamePlan(fresh) {
     : '<p class="note" style="margin:0">Nothing picked yet.</p>';
   setModal(
     '<div class="panel" id="gameplan" role="dialog" aria-label="Game plan"><div class="ph"><h2>Game plan</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
-    '<p class="note" style="margin:0">Pick up to five things this deck does, most important first. Your cards stay as they are; upgrades and rebuilds follow the plan.</p>' +
-    '<div class="grp"><span class="lab">Picked · ' + g.aims.length + ' of ' + AIM_PICK_MAX + '</span>' + picked +
-    (g.full ? '<p class="note" role="alert" style="margin:0">⚠ Five are picked. Remove one with × to make room for ' + esc(gpLabel(g.full, g.tribe)) + '.</p>' : '') +
+    '<p class="note" style="margin:0">Pick everything this deck does, most important first. Your cards stay as they are; upgrades and rebuilds follow the plan.</p>' +
+    '<div class="grp"><span class="lab">Picked · ' + g.aims.length + '</span>' + picked +
     (g.aims.includes('tribal')
       ? '<select id="gp-tribe" aria-label="Creature type"><option value="">Creature type…</option>' + TRIBES.slice().sort().map(t => '<option' + (t === g.tribe ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>'
       : '') + '</div>' +
@@ -106,15 +107,13 @@ function gamePlanAct(act, v) {
     touch();
     render();
     ensureEdh();
-    toast(d.aims.length ? 'Game plan: ' + d.aims.map(a => gpLabel(a, d.tribe).replace(/ \(.*/, '')).join(', ') + '.' : 'Game plan cleared.');
+    toast(d.aims.length ? 'Game plan: ' + gpShort(d.aims, d.tribe).join(', ') + '.' : 'Game plan cleared.');
     return true;
   }
-  g.full = '';
   if (act === 'gp-up') g.aims.splice(+v - 1, 0, g.aims.splice(+v, 1)[0]);
   else {
     const i = g.aims.indexOf(v);
     if (i >= 0) g.aims.splice(i, 1);
-    else if (g.aims.length >= AIM_PICK_MAX) g.full = v;
     else g.aims.push(v);
   }
   openGamePlan();
@@ -145,6 +144,6 @@ function stratFind(box) {
 // One line on the Decklist tab of a phone, where the Build panel is a tab of its own
 function gamePlanLine(d) {
   if (d.format !== 'commander' || !isNarrow() || !d.cards.length) return '';
-  return '<div class="row gpline"><span class="lab" style="margin:0">Game plan</span><span class="gptxt">' + (d.aims.length ? d.aims.map(a => esc(gpLabel(a, ctxOf(d).tribe).replace(/ \(.*/, ''))).join(' · ') : 'None picked') +
+  return '<div class="row gpline"><span class="lab" style="margin:0">Game plan</span><span class="gptxt">' + (d.aims.length ? gpShort(d.aims, ctxOf(d).tribe).map(esc).join(' · ') : 'None picked') +
     '</span><button class="btn sm" data-act="gp-open">Change</button></div>';
 }

@@ -1,6 +1,10 @@
 {
   "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
   "notes": [
+    {"id": "1.0.0-rebuild.161", "version": "1.0.32", "date": "2026-12-28", "items": [
+      {"text": "A deck can have as many game plans as you like. The five-plan limit is gone, and the order still sets what counts most.", "open": "my-decks"},
+      "Type copy in the game plan search to find the plans for copying creatures and copying spells."
+    ]},
     {"id": "1.0.0-rebuild.160", "version": "1.0.31", "date": "2026-12-28", "items": [
       "Cards that sacrifice creatures or discard your cards, such as Trading Post, now read as part of a reanimator, graveyard or sacrifice deck.",
       "A card's window says when it is a sacrifice or discard outlet, and what that does for your game plan."

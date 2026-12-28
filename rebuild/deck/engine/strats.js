@@ -214,6 +214,7 @@ const STRAT_ALSO = {
   castgrave: ['flashback escape jump start unearth mayhem'], freecast: ['cascade discover free'], infect: ['poison toxic'], spells: ['spellslinger instants sorceries'], voltron: ['equipment auras commander damage'],
   unblocked: ['evasion unblockable menace shadow'], exile: ['impulse foretell plot'], grouphug: ['group hug'], groupslug: ['group slug'], landkill: ['armageddon mld'], legends: ['legendary historic'], enchantments: ['enchantress constellation'],
   tapping: ['tap untap'], untap: ['tap untap'], kwcounters: ['keyword counters'], drawpunish: ['wheels punisher nekusar'], fling: ['throw'], fog: ['turbofog'], toolbox: ['tutor search'], creatureless: ['no creatures'], manycopies: ['rat colony relentless rats hare apparent dragons approach shadowborn apostle'],
+  clones: ['copy copies duplicate token copies'], copy: ['copy copies duplicate fork'],
   tokens: ['go wide army'], counters: ['+1/+1'], minus: ['-1/-1'], draw: ['card advantage'], manaramp: ['ramp mana rocks dorks'], richmana: ['big mana ramp tron'], transform: ['double faced day night werewolf'], votes: ['council'], donate: ['give away gift'], libtop: ['scry surveil top deck']
 };
 const stratLabel = k => (isPick(k) ? PICKS[k].label : (THEMES[k] || {label: k}).label);
@@ -301,9 +302,12 @@ function aimFeed(c, a) {
 // Returns the names of the share (kept through the later finishes: nd.stratKeep).
 function stratFloor(d, own, keep) {
   if (!UP.stratMin || !d.aimLocked || d.format !== 'commander') return [];
-  const aims = (d.aims || []).slice(0, AIM_PICK_MAX),
+  const aims = d.aims || [],
     text = aims.filter(a => isPick(a) || (THEMES[a] && THEMES[a].re));
   if (!text.length) return [];
+  const many = text.length > 5;
+  // the plans share the deck: up to five hold their full share, more split what those five would hold, at least three cards each
+  const share = a => (a === aims[0] ? UP.stratMin : !many ? UP.stratMin2 : Math.max(3, Math.floor((4 * UP.stratMin2) / (text.length - 1))));
   const fits = (c, a) => matchAim(c, a, d.tribe) >= 0.7,
     rows = () => d.cards.map(e => ({e, c: find(e.n)})).filter(r => r.c && !tags(r.c).land),
     kept = new Set((keep || []).concat((d.contract && d.contract.required) || []).map(norm)),
@@ -322,14 +326,17 @@ function stratFloor(d, own, keep) {
       spare = {},
       n = rows().filter(r => fits(r.c, a)).length;
     // few cards of these colours do it (life drain in red and white: 39): only the better quarter of them, not every weak one
-    let need = Math.min(a === aims[0] ? UP.stratMin : UP.stratMin2, Math.ceil((pool.length + n) / 4)) - n;
+    let need = Math.min(share(a), Math.ceil((pool.length + n) / 4)) - n;
     for (const r in A.roles) spare[r] = A.roles[r] - A.T[r];
     const cuts = rows()
-      .filter(r => !r.e.l && !kept.has(r.c._n) && !CORE.has(r.c._n) && !combo.has(r.c._k) && !text.some(x => fits(r.c, x)) && !(sgOn(d) && sgStr(r.c) >= UP.sGuard))
-      .map(r => ({c: r.c, s: baseScore(r.c, d, ctx).s}))
-      .sort((x, y) => x.s - y.s);
+      .filter(r => !r.e.l && !kept.has(r.c._n) && !CORE.has(r.c._n) && !combo.has(r.c._k) && (many || !text.some(x => fits(r.c, x))) && !(sgOn(d) && sgStr(r.c) >= UP.sGuard))
+      .map(r => ({c: r.c, s: baseScore(r.c, d, ctx).s, on: many ? text.filter(x => fits(r.c, x)) : []}))
+      .sort((x, y) => !!x.on.length - !!y.on.length || x.s - y.s);
+    const cnt = many ? new Map(text.map(x => [x, rows().filter(r => fits(r.c, x)).length])) : null;
     for (const r of cuts) {
       if (need <= 0 || !pool.length) break;
+      // with more than five plans nearly every card serves one: a card leaves only when each plan it serves has more than its share
+      if (r.on.some(x => x === a || cnt.get(x) <= share(x))) continue;
       const jobs = [...tags(r.c).roles].filter(j => j in spare);
       // a job at its count goes only to a card that does the job too
       const i = pool.findIndex(c => jobs.every(j => spare[j] > 0 || tags(c).roles.has(j)) && (!b || (c.p || 0) <= Math.max(r.c.p || 0, b / 60)));
@@ -339,10 +346,11 @@ function stratFloor(d, own, keep) {
       [...tags(add).roles].forEach(j => j in spare && spare[j]++);
       cutCard(d, r.c.n, 1);
       addCard(d, add.n, 1);
+      if (cnt) (r.on.forEach(x => cnt.set(x, cnt.get(x) - 1)), text.forEach(x => fits(add, x) && cnt.set(x, cnt.get(x) + 1)));
       need--;
     }
     // the share is kept whole: the cards that were there before as well as the ones just added
-    goalRank(d, a, rows().map(r => r.c).filter(c => fits(c, a))).slice(0, a === aims[0] ? UP.stratMin : UP.stratMin2).forEach(c => out.includes(c.n) || out.push(c.n));
+    goalRank(d, a, rows().map(r => r.c).filter(c => fits(c, a))).slice(0, share(a)).forEach(c => out.includes(c.n) || out.push(c.n));
   }
   return out;
 }

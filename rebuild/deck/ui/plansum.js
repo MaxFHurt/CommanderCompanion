@@ -534,7 +534,7 @@ const GOALC = new Map(); // deck id -> {sig, turn}: the test games, once per car
 function goalRows(d) {
   const G = d.goal,
     tribe = d.tribe || '',
-    aims = (d.aims || []).slice(0, AIM_PICK_MAX).filter(a => !isEdhAim(a) || EDH.tmap[a.slice(4)]), // no theme page, nothing to count from
+    aims = (d.aims || []).filter(a => !isEdhAim(a) || EDH.tmap[a.slice(4)]), // no theme page, nothing to count from
     out = [],
     names = new Set(d.cards.map(e => (find(e.n) || {})._n)),
     sig = cardsSig(d),

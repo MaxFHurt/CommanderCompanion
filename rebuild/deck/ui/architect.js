@@ -217,7 +217,7 @@ function stratShutHtml(a, c, g, k, tribe) {
 }
 function archStratRow(c, g, M, one) {
   const act = one ? 'arch-plan1' : 'arch-strat',
-    role = a => (one ? '' : g.mech[0] === a ? 'Primary · ' : 'Secondary · '),
+    role = a => (one ? '' : g.mech.indexOf(a) + 1 + ' · '),
     chip = (a, lab) => {
       const on = g.mech.includes(a);
       return '<button class="btn sm' + (on ? ' pri' : '') + '" data-act="' + act + '" data-v="' + esc(a) + '" aria-pressed="' + on + '">' + (on ? role(a) : '') + esc(lab) + '</button>';
@@ -517,8 +517,7 @@ function archAct(act, v, n) {
     else {
       const i = g.mech.indexOf(v);
       if (i >= 0) g.mech.splice(i, 1);
-      else if (g.mech.length < AIM_PICK_MAX) g.mech.push(v);
-      else toast('Up to five: tap one you picked to remove it first.');
+      else g.mech.push(v);
     }
     g.best = !g.mech.length;
   } else if (act === 'arch-unl') {

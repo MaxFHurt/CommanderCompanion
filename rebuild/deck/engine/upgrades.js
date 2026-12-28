@@ -246,7 +246,7 @@ function baseScoreRaw(c, d, ctx, CARDS) {
     // UP.planSide (idea planside): without play data, a card doing only the plan job the commander does itself counts less
     if (m && UP.planSide && thinE && isPlanAim(a) && ctx.cmd && typeof planSideFam === 'function' && planSideCapped(c, planSideFam(ctx.cmd, a))) m *= UP.planSide;
     if (m) {
-      s += gDS * (i === 0 && d.planDepth ? d.planDepth : 1) * aimLeanMul(d, a) * kA * AIM_K * (AIM_W[i] || 1) * m; // planDepth (planfit.js): the all-in build weighs the lead strategy more
+      s += gDS * (i === 0 && d.planDepth ? d.planDepth : 1) * aimLeanMul(d, a) * kA * AIM_K * aimAt(AIM_W, i) * m; // planDepth (planfit.js): the all-in build weighs the lead strategy more
       if (m >= 0.7) {
         hit = true;
         // reason text only: a theme-page label needs the card itself to do that (ownAim); the score above is unchanged
@@ -535,7 +535,7 @@ function recommend(d, swaps, fillOnly) {
         M = new Map(),
         mOf = c => { let v = M.get(c._k); if (!v) M.set(c._k, (v = aims.map(a => matchAim(c, a, ctx.tribe)))); return v; };
       return {
-        cut: c => { const m = mOf(c); let x = 0; for (let i = 0; i < aims.length; i++) if (m[i]) x += kA * AIM_K * (AIM_W[i] || 1) * aimLeanMul(d, aims[i]) * m[i] * UP.marg * (1 - Math.exp(-have[i] / tau[i])); return x; },
+        cut: c => { const m = mOf(c); let x = 0; for (let i = 0; i < aims.length; i++) if (m[i]) x += kA * AIM_K * aimAt(AIM_W, i) * aimLeanMul(d, aims[i]) * m[i] * UP.marg * (1 - Math.exp(-have[i] / tau[i])); return x; },
         add: c => { const m = mOf(c); for (let i = 0; i < aims.length; i++) if (m[i] >= 0.7) have[i]++; }
       };
     })() : null;
@@ -2506,20 +2506,20 @@ function upgradePaths0(d, opt) {
   // The player's ranked mechanics steer the build: a card that does the first mechanic counts most, the next less, and so
   // on, so reordering them changes the picks. A spell that does none of them and no core job needs a stronger case.
   const AW = [1, 0.75, 0.55, 0.4, 0.3],
-    aims = (d.aims || []).slice(0, 5);
+    aims = d.aims || [];
   const aimV = c => {
     if (tags(c).land || !aims.length) return 0;
     let v = 0;
     aims.forEach((a, i) => {
       const m = matchAim(c, a, ctx.tribe);
-      if (m >= 0.7) v += AW[i] * m;
+      if (m >= 0.7) v += aimAt(AW, i) * m;
     });
     return v ? K.wa * v : jobsOf(c.n).some(j => JOBS.includes(j)) ? 0 : -K.wo;
   };
   // Ranked commander themes: the play rate is blended with the rate among decks built for each chosen theme (first counts most).
   const TA = aims
       .map((a, i) =>
-        isEdhAim(a) && ctx.edh && ctx.edh.tmap && ctx.edh.tmap[a.slice(4)] ? {m: ctx.edh.tmap[a.slice(4)], w: AW[i], a} : null
+        isEdhAim(a) && ctx.edh && ctx.edh.tmap && ctx.edh.tmap[a.slice(4)] ? {m: ctx.edh.tmap[a.slice(4)], w: aimAt(AW, i), a} : null
       )
       .filter(Boolean),
     TW = TA.reduce((s, t) => s + t.w, 0);

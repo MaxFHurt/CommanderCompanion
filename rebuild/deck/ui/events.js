@@ -933,7 +933,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       openMechList();
       return;
     case 'mech-add':
-      if (!d || d.aimLocked || d.aims.includes(v) || d.aims.length >= AIM_PICK_MAX) return;
+      if (!d || d.aimLocked || d.aims.includes(v)) return;
       d.aimAuto = false;
       aimsChanged(d);
       d.aims.push(v);
@@ -2100,7 +2100,6 @@ function handleAct(act, v, n, pArg, cutArg) {
         i = g.mech.indexOf(v);
       g.warn = '';
       if (i >= 0) g.mech.splice(i, 1);
-      else if (g.mech.length >= AIM_PICK_MAX) g.warn = 'Up to five mechanics. Tap one you picked to remove it first.';
       else g.mech.push(v);
       if (g.best && g.mech.length) {
         g.best = false;
@@ -2194,17 +2193,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       if (!d || !v) return;
       d.aimAuto = false;
       aimsChanged(d);
-      const cap = typeof AIM_PICK_MAX !== 'undefined' ? AIM_PICK_MAX : 3;
-      if (!d.aims.includes(v)) {
-        if (d.aims.length >= cap) {
-          // the weakest named plan (fewest cards) makes room
-          const C = planCounts(d);
-          let w = 0;
-          d.aims.forEach((a, i) => ((C[a] || 0) < (C[d.aims[w]] || 0) ? (w = i) : 0));
-          d.aims.splice(w, 1);
-        }
-        d.aims.push(v);
-      }
+      if (!d.aims.includes(v)) d.aims.push(v);
       d.planSeen = {at: Date.now(), c: planCounts(d)};
       touch();
       render();
@@ -2859,7 +2848,7 @@ document.addEventListener('change', ev => {
     S.profile.name = t.value.trim() || 'Planeswalker';
     touch();
   } else if (t.id === 'aim-add' && t.value && d) {
-    if (d.aimLocked || d.aims.includes(t.value) || d.aims.length >= AIM_PICK_MAX) return;
+    if (d.aimLocked || d.aims.includes(t.value)) return;
     d.aimAuto = false;
     aimsChanged(d);
     d.aims.push(t.value);

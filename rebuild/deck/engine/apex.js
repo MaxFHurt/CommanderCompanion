@@ -391,7 +391,7 @@ function apexCandidates(d) {
     seen = new Set(),
     max = Math.max(1, +UP.apexSearch || 4);
   const add = (aims, kind) => {
-    aims = aims.filter((a, i) => a && aims.indexOf(a) === i).slice(0, 3);
+    aims = aims.filter((a, i) => a && aims.indexOf(a) === i).slice(0, Math.max(3, base.length)); // never fewer plans than the player picked
     const key = aims.join('|');
     if ((!aims.length && out.length) || seen.has(key)) return;
     seen.add(key);

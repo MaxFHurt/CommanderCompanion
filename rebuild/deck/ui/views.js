@@ -547,14 +547,14 @@ function openMechList() {
       '</span></button>' +
       (i >= 0
         ? '<span class="chip gold">In your build · ' + (i + 1) + '</span>'
-        : lock || d.aims.length >= AIM_PICK_MAX
+        : lock
           ? ''
           : '<button class="btn sm" data-act="mech-add" data-v="' + esc(a) + '">Add</button>') +
       '</div>'
     );
   };
   setModal(
-    '<div class="panel" role="dialog" aria-label="Mechanics"><div class="ph"><h2>Mechanics</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><p class="note" style="margin:0">Tap any mechanic to read what it means. Your build can rank up to five.</p><div class="mscroll">' +
+    '<div class="panel" role="dialog" aria-label="Mechanics"><div class="ph"><h2>Mechanics</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><p class="note" style="margin:0">Tap any mechanic to read what it means. Your build can rank as many as you like.</p><div class="mscroll">' +
     (own.length
       ? '<span class="lab">' +
         esc(ctx.cmd.n.split(',')[0]) +
@@ -835,7 +835,7 @@ function aimPanel(d, ctx) {
         '' // no per-mechanic slider (owner approved 20 Dec, Basic mode proposal); d.lean.aim is still read by the engine
     )
     .join('');
-  // always here: also at five, and on a deck whose build settings are locked (every deck generated from picked strategies is)
+  // always here, also on a deck whose build settings are locked (every deck generated from picked strategies is)
   h += '<button class="btn' + (d.aims.length ? '' : ' pri') + '" data-act="gp-open">' + (d.aims.length ? 'Change game plan' : 'Choose a game plan') + '</button>';
   {
     const own =
@@ -843,7 +843,7 @@ function aimPanel(d, ctx) {
     // after generation the left panel adds mechanics from a drop-down (owner, 13 Dec: "The chips to tap for sets and modifiers
     // should only be seen during deck generation other times they should be in a dropdown in the left window"); the full list
     // with what each one means is one tap away
-    if (!lock && d.aims.length < AIM_PICK_MAX) {
+    if (!lock) {
       const opt = (a, lab) => (d.aims.includes(a) ? '' : '<option value="' + esc(a) + '">' + esc(lab) + '</option>'),
         grp = (lab, o) => (o ? '<optgroup label="' + esc(lab) + '">' + o + '</optgroup>' : ''),
         pl = typeof planList === 'function' ? planList(d).map(x => 'plan:' + x.id) : [];

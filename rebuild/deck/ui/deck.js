@@ -1372,7 +1372,7 @@ async function openUpgradeAsk() {
     (edh.length
       ? opt('edh', 'What players build ' + esc(c.n.split(',')[0]) + ' around', edh.map(t => esc(tagLabel(t))).join(' › '))
       : '') +
-    opt('custom', 'Choose the game plan myself', 'Pick up to five plans, starting from what your cards already do') +
+    opt('custom', 'Choose the game plan myself', 'Pick as many plans as you like, starting from what your cards already do') +
     '</div></div>' +
     '<div class="grp"><span class="lab">Tier to aim for</span><div class="row">' +
     TIER_KEYS.map(tierB).join('') +
@@ -2078,7 +2078,7 @@ function genModeBox(c, st) {
       'Focus on mechanics',
       g.mech.length
         ? 'In this order: ' + g.mech.map(a => esc((M.find(x => x[0] === a) || [a, aimLabel(a, st.tribe)])[1])).join(', ') + '.'
-        : 'Pick up to five mechanics; the first counts most.'
+        : 'Pick as many mechanics as you like; the first counts most.'
     ) +
     (g.mech.length || g.mechOpen
       ? '<div class="row" role="group" aria-label="Mechanics">' +

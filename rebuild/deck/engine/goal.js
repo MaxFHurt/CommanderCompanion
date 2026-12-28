@@ -108,7 +108,7 @@ function goalKeys(d, aims) {
 // dearer than the card it replaces plus what the budget has left (o.room; Infinity without one). At most n.
 function goalSwaps(d, name, n, o) {
   const c0 = find(name),
-    aims = (d.aims || []).slice(0, AIM_PICK_MAX),
+    aims = (d.aims || []),
     a = aims.find(x => matchAim(c0, x, d.tribe) >= GOAL_FIT) || aims[0],
     inD = new Set((d.cards || []).map(e => (find(e.n) || {})._n).concat([d.commander, d.partner].filter(Boolean).map(norm))),
     ident = ctxOf(d).ident,
@@ -148,7 +148,7 @@ function goalFit(A, B) {
 // Everything the window promises, read from a whole deck. own: the player's cards (free).
 function goalRead(d, own, o) {
   o = o || {};
-  const aims = (d.aims || []).slice(0, AIM_PICK_MAX),
+  const aims = (d.aims || []),
     ident = ctxOf(d).ident,
     price = n => {
       const c = find(n);

@@ -1031,9 +1031,10 @@ let EDH_MISS = 3,
   STAPLE_K = 1,
   POP_K = 1;
 const AIM_W = [5, 3.6, 2.6, 1.9, 1.4, 1];
-// Most mechanics a player may pick for one deck (owner, 13 Dec: "up to 5 mechanics chosen for a deck"); the app's own reading
-// still picks up to three, the player adds the rest
-const AIM_PICK_MAX = 5;
+// A player picks as many plans as they like (owner, 28 Dec: "We need to have unlimited gameplan options"; it was five); the app's own
+// reading still picks up to three. The order sets the weight: aimAt(W, i) reads a table of weights at place i, and past the table's
+// end each further plan counts 15% less than the one before, never under half the table's last weight.
+const aimAt = (W, i) => (i < W.length ? W[i] : W[W.length - 1] * Math.max(0.5, Math.pow(0.85, i - W.length + 1)));
 const CORE = new Set(['sol ring', 'arcane signet', 'command tower']);
 const TRIBE_SET = new Set(TRIBES);
 function foreignTribe(c) {

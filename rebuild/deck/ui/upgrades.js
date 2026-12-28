@@ -2091,7 +2091,7 @@ function planDeck(cmdName, extraAims, partner, opts) {
   // Apex generation builds around what players build this commander around (EDHREC's top themes, with their theme pages
   // loaded): measured against the strongest real decks (bracket 4–5) it matches them more closely than the detected mechanics.
   if (opts && opts.aims && opts.aims.length) {
-    nd.aims = opts.aims.slice(0, opts.mechChosen ? AIM_PICK_MAX : 3);
+    nd.aims = opts.mechChosen ? opts.aims.slice() : opts.aims.slice(0, 3);
     nd.aimAuto = !opts.mechChosen;
     if (opts.mechChosen) nd.aimLocked = true;
   }

@@ -29,7 +29,7 @@ function pfQual(c, d, str) {
 function pfMatch(c, d, tribe) {
   let m = 0;
   (d.aims || []).forEach((a, i) => {
-    const w = (AIM_W[i] || 1) / AIM_W[0];
+    const w = aimAt(AIM_W, i) / AIM_W[0];
     let x = 0;
     try {
       x = matchAim(c, a, tribe) || 0;
