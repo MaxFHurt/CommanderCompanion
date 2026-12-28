@@ -53,4 +53,10 @@ T('STRAT-10 cards that do the main plan are told from cards that help it', !nd.l
 const BURST = {'Dark Ritual': 1, 'Culling the Weak': 1, 'Maximum Carnage': 1, 'Lotus Petal': 1, 'Farseek': 0, 'Cultivate': 0, 'Skyshroud Claim': 0, 'Sol Ring': 0, 'Goldspan Dragon': 0, 'Commander\'s Sphere': 0, 'Sakura-Tribe Elder': 0},
   nb = Object.keys(BURST).filter(n => run(`burstRamp(find(${JSON.stringify(n)})) ? 1 : 0`) !== BURST[n]);
 T('STRAT-11 mana made once is told from mana that lasts', !nb.length, nb.join('; '));
+// Cards that copy abilities are on plan in a Clones / copies deck (owner, 28 Dec), and the look-alikes are not
+const COPIES = {'Strionic Resonator': 1, 'Rings of Brighthearth': 1, 'Lithoform Engine': 1, 'Peter Parker\'s Camera': 1, 'Illusionist\'s Bracers': 1, 'Rowan Kenrith': 1, 'Panharmonicon': 1, 'Yarok, the Desecrated': 1, 'Necrotic Ooze': 1, 'Agatha\'s Soul Cauldron': 1,
+    'Cryptoplasm': 1, 'Spider-Verse': 1, 'Phantasmal Image': 1, 'Reverberate': 0, 'Dungeon Delver': 0, 'Harmonic Prodigy': 0, 'Sol Ring': 0, 'Blood Artist': 0, 'Cursed Totem': 0, 'Stifle': 0, 'Mirrorform': 1},
+  nc = Object.keys(COPIES).filter(n => run(`find(${JSON.stringify(n)}) ? (matchAim(find(${JSON.stringify(n)}), 'clones', '') >= 0.7 ? 1 : 0) : -1`) === 1 - COPIES[n]),
+  seen = +run(`LIB.filter(c => copiesMore(c) && !tags(c).th.clones).length`);
+T('STRAT-12 cards that copy abilities count in a Clones / copies deck', !nc.length && seen > 80 && seen < 260, seen + ' more cards' + (nc.length ? ', wrong: ' + nc.join('; ') : ''));
 process.exit(bad ? 1 : 0);
