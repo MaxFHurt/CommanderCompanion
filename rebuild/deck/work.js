@@ -13,7 +13,7 @@ const V = self.location.search || '',
   ROLE = /role=help/.test(V) ? 'help' : 'build',
   VS = V.replace(/[?&]role=help/, '').replace(/^&/, '?');
 // the engine: the minified bundle (tools/build.sh), or with dev=1 the readable files (index.html's DEV_FILES, data and engine)
-importScripts(...(/[?&]dev=1(&|$)/.test(V) ? ["data.js", "lists.js", "plan-facts.js", "strat-cards.js", "engine/core.js", "engine/strats.js", "engine/practice.js", "engine/reading.js", "engine/rules.js", "engine/functions.js", "engine/plans.js", "engine/strat2.js", "engine/score.js", "engine/library.js", "engine/upgrades.js", "engine/mana.js", "engine/generator.js", "engine/strength.js", "engine/universes.js", "engine/contract.js", "engine/apex.js", "engine/planfit.js", "engine/review.js", "engine/improve.js", "engine/judge.js", "engine/healthfill.js", "engine/goal.js"] : ['engine.min.js']).map(f => f + VS));
+importScripts(...(/[?&]dev=1(&|$)/.test(V) ? ["data.js", "lists.js", "plan-facts.js", "strat-cards.js", "engine/core.js", "engine/strats.js", "engine/practice.js", "engine/reading.js", "engine/rules.js", "engine/functions.js", "engine/plans.js", "engine/strat2.js", "engine/score.js", "engine/library.js", "engine/upgrades.js", "engine/mana.js", "engine/generator.js", "engine/strength.js", "engine/universes.js", "engine/contract.js", "engine/apex.js", "engine/planfit.js", "engine/review.js", "engine/improve.js", "engine/judge.js", "engine/healthfill.js", "engine/carduse.js", "engine/goal.js"] : ['engine.min.js']).map(f => f + VS));
 
 // ----- helper -----
 if (ROLE === 'help') {
@@ -498,6 +498,11 @@ if (ROLE === 'build') {
           goalPower.ref = null;
         }
         postMessage({id: m.id, ok: true, r: R && strRefPack(R), ms: Date.now() - t0});
+        return;
+      }
+      // cards that don't get used or fight the plan, from 300 practice games (engine/carduse.js; ui/carduse.js useAsk)
+      if (m.kind === 'use') {
+        postMessage({id: m.id, ok: true, r: cardUse(m.d)});
         return;
       }
       // A batch of swaps measured for the page (Build 146: the upgrade list's whole-card search), shared across the helper cores.

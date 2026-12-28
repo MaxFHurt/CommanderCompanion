@@ -29,6 +29,7 @@
   "engine/improve.js",
   "engine/judge.js",
   "engine/healthfill.js",
+  "engine/carduse.js",
   "engine/goal.js"
  ],
  "ui": [
@@ -54,6 +55,7 @@
   "ui/cardsearch.js",
   "ui/history.js",
   "ui/health.js",
+  "ui/carduse.js",
   "ui/gameplan.js",
   "ui/events.js",
   "ui/boot.js"
