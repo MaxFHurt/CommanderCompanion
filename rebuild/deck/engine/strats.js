@@ -279,12 +279,14 @@ const FEED_RETURN = /dies(?: this turn)?,[^.\n]*\breturn (?:it|that card|this ca
   FEED_WHEEL = /each player (?:may )?discards? (?:their|his or her) hand|\bupkeep, discard (?:two|three) cards/i,
   FEED_FODDER = /\bcreates? (?:two|three|four|five|x|that many|a number of|\d+) [^.\n]*creature tokens?|(?:for each [^.\n]*|whenever [^.\n]*|at the beginning of [^.\n]*|:[^.\n]*)\bcreates? an? [^.\n]*creature token/i,
   FEED_LEAVES = /whenever (?:a|another|one or more)[^.,\n]*(?:creatures?|permanents?)[^.,\n]* leaves? the battlefield/i,
+  // a copied permanent spell comes in as a token copy (Spider-Verse in a Clones / copies deck)
+  FEED_COPYPERM = /\bcopy (?:it|that spell|target [^.\n]*spell)\b[^\n]*\bpermanent spell|\bcopy (?:target |that |a |each )?(?:creature|permanent) spell/i,
   FEED_TABLE = /damage to each (?:opponent|other player|player)\b|noncombat damage to an opponent|each (?:opponent|other player) (?:loses|sacrifices|discards|exiles)|two target players each[^\n]*lose life|target opponent gains control of|attacks? each combat if able/i;
 const feeds = c => {
   if (c._feed && c._feed.o === c.o) return c._feed;
   const o = c.o || '',
     t = re => re.test(o);
-  return (c._feed = {o: c.o, sac: t(FEED_SAC), dis: t(FEED_DISCARD) || t(FEED_WHEEL), back: t(FEED_RETURN), copies: t(FEED_COPIES), recur: t(FEED_RECUR), mill: PICKS.selfmill.re.test(o), fodder: t(FEED_FODDER), leaves: t(FEED_LEAVES), table: t(FEED_TABLE)});
+  return (c._feed = {o: c.o, sac: t(FEED_SAC), dis: t(FEED_DISCARD) || t(FEED_WHEEL), back: t(FEED_RETURN), copies: t(FEED_COPIES), recur: t(FEED_RECUR), mill: PICKS.selfmill.re.test(o), fodder: t(FEED_FODDER), leaves: t(FEED_LEAVES), table: t(FEED_TABLE), copyperm: t(FEED_COPYPERM)});
 };
 // What each job does for a plan, in words that finish "For <plan>, it …"
 const FEED_FOR = {
@@ -292,6 +294,7 @@ const FEED_FOR = {
   sacrifice: [['sac', 'gives you a way to sacrifice creatures'], ['back', 'brings a sacrificed creature back'], ['fodder', 'makes creatures to sacrifice'], ['leaves', 'pays you when a creature leaves']],
   etb: [['back', 'makes a creature enter again when it dies'], ['copies', 'gives you an enter effect again']],
   selfdiscard: [['dis', 'discards your own cards']],
+  clones: [['copyperm', 'copies creatures and other permanents as you cast them']],
   annoy: [['table', 'hurts or disrupts your opponents']]
 };
 Object.assign(FEED_FOR, {graveyard: FEED_FOR.reanimator, aristocrats: FEED_FOR.sacrifice, fling: FEED_FOR.sacrifice, blink: FEED_FOR.etb, flicker: FEED_FOR.etb, 'self-discard': FEED_FOR.selfdiscard, madness: FEED_FOR.selfdiscard, delirium: FEED_FOR.selfdiscard, castgrave: FEED_FOR.selfdiscard, groupslug: FEED_FOR.annoy, 'group-slug': FEED_FOR.annoy});
