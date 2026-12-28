@@ -5,6 +5,11 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.38 live (28 Dec, build 1.0.0-rebuild.167, Deck Builder 269)
+- Aaron, 28 Dec: "Budget needs to be adjustable later in the upgrades page so a player can say they have 50 dollars to spend or whatever the amount is and you show them what they can get." The spend slider was folded away under the pages; it is now always on top of the upgrades with a box for any amount (#upset-amt, d.upSet.spend), separate from the budget the deck was built with.
+- The plan (ui/upgrades.js spendPlanOf) picks at most one card per upgrade, from its Budget, Mid, Apex or owned card, for the most power together within the money; before, only Apex cards were tried. It lists every card, price, total and what is left. Swaps made since the amount was set come off it (d.upSet.paid, written by doSwap; spentOf). Another amount no longer makes the upgrade list again (RECS_SKIP). The power after the plan is worked out after the page is drawn.
+- Tests: check.sh screens live 210/213: UI-B103-01 and UI-B122-01 passed when rerun; UI-B97-01 fails the same way on 1.0.37 (two cards 0.01 apart shown in the other order). New UI-SPEND-01 (typed amounts, cheaper levels, money left after a swap and its Undo). devices_ui 1476/1476, saves_ui 49/49, twodev_ui 64/64, offline 5/5. Not run: engine benches and game suites (no engine or game code changed).
+
 ## Version 1.0.37 live (28 Dec, build 1.0.0-rebuild.166, Deck Builder 268)
 - Aaron, 28 Dec: "I don't want new decks mana capped. Just clearly warned". A Commander deck of 90 cards or more whose mana check reads Okay or Bad for too much shows a warning above its tabs, on every tab but Health, new decks included (ui/health.js manaWarnHtml): how many over, Trim it, Ignore. UP.hOver stays 0.
 - Card use never flags a card that gives back what it exiles (claude/project-thread-5w2t3x 6ddabf6b; Aaron on The Darkness Crystal), and such cards count as reanimation (claude/project-thread-e3ce9c d1de37cb, EXILE_BACK).
