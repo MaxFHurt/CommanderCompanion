@@ -6,8 +6,9 @@
       "version": "1.0.27",
       "date": "2026-12-27",
       "items": [
-        {"text": "Every deck has a Health tab. It shows what is wrong, why it matters, and walks you through fixing it one problem at a time, cheapest fix first.", "open": "my-decks"},
-        "Health notes left Build stats and Upgrades. The tab shows how many problems are left.",
+        {"text": "Every deck has a Health tab that reads Bad, Okay, Good or Great. It shows what is wrong, why it matters, and walks you through fixing it one problem at a time, cheapest fix first.", "open": "my-decks"},
+        "Power now shows where your deck stands between its weakest and its strongest version, from 5% to 100%.",
+        "Upgrades are worked out from the cards in your deck now, and every one fits its plan.",
         {"text": "Delete a deck and its cards stay in your Collection as free copies, and your next deck uses them before adding new ones.", "open": "collection"}
       ]
     },

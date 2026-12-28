@@ -7,6 +7,8 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 
 ## Version 1.0.27 live (28 Dec, build 1.0.0-rebuild.156, Deck Builder 258)
 - Aaron, 28 Dec: "Once a deck is built it needs a health tab. Move all deck health items to this tab and guide the player through fixing the deck like a help section." New deck tab Health (deck/ui/health.js): the checks, then one problem at a time with what is wrong, why it matters and its fixes, cheapest first and within the deck's budget. Fixes that would break another check are left out. The health line, health fixes, empty slots and "Check my deck" moved there from Build stats and Upgrades.
+- Aaron, 28 Dec: "Not everything below perfect should be poor health. There should be different health statuses like bad, okay, good, great." Each check and the deck get one of the four (hpLevel in ui/health.js); a deck is as healthy as its weakest check. Only Okay and Bad are problems with a step in the guide; a little under a target is Good and left to Upgrades. Power already loses points for each of these, so there is no second penalty.
+- Power reads as a percentage between the weakest and the strongest version of the deck; upgrades are worked out from the cards in the deck now, each one on plan (7j37kf 3387eca3, UI-NOW-01).
 - Aaron, 28 Dec, asked that the cards of deleted decks stay in the library, become free and are reused before new copies are added (pamvs6 93f7e7a8, UI-CS-FREE-01).
 - Tests: TESTS_HERE
 
