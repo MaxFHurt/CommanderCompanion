@@ -16,6 +16,19 @@ function genFinish(nd, fill, keep, ownAll) {
     // the role, land and curve checks only: practice games would hold the page up (the build's own finish already ran them)
     h1 = healthFinish(nd, ho);
   if (h1.length) nd.healthFin = {swaps: ((nd.healthFin || {}).swaps || 0) + h1.length, left: h1.left || []};
+  // then the checks practice games measure (mana, ways to win): the strength finish can take out a finisher the build's own check
+  // had counted, and nothing looked again (UP.hEnd)
+  if (UP.hEnd) {
+    const was = nd.cards.map(e => Object.assign({}, e)),
+      n0 = healthFails(nd, evaluateDeck(nd)).length,
+      h2 = n0 ? healthFinish(nd, Object.assign({eval: true, max: 6}, ho)) : [];
+    // swaps that leave as many checks failing are taken back
+    if (h2.length && healthFails(nd, evaluateDeck(nd)).length >= n0) {
+      nd.cards = was;
+      h2.length = 0;
+    }
+    if (h2.length || (h2.left || []).length) nd.healthFin = {swaps: ((nd.healthFin || {}).swaps || 0) + h2.length, left: h2.left || []};
+  }
   return str;
 }
 // Deck power, 0-100: the deck's score between this plan's weakest cheap deck and its Apex build (ui/upgrades.js powerOf reads it too)
