@@ -274,6 +274,7 @@ function adoptProfile(p, draft) {
   stampDecks(false);
   recsFor.k = null;
   deckStillOpen();
+  priceSoon();
   if (out.changed) {
     PROF.dirty = true;
     clearTimeout(saveT);
@@ -324,6 +325,7 @@ function mergeProfile(theirs) {
   stampDecks(false);
   UNDO.base = undoSnap(); // the next Undo step takes back the next edit, not what came in here
   deckStillOpen();
+  priceSoon();
 }
 // A newer save than this window's (made while it was in the background or kept in the browser's memory): take it before
 // anything is edited here, so an old copy of a deck is never what the next edit saves.
@@ -350,7 +352,7 @@ addEventListener('storage', ev => {
 // Undo (main screen): every change to your decks, buy lists or library is recorded when it is saved, one step per action, so
 // the Undo button puts back the state before the last action, whatever it was. Kept for this visit only (the last 30 steps).
 const UNDO = {stack: [], base: null, seq: 0, at: -1, label: ''};
-const undoSnap = () => JSON.stringify({p: S.profile, dr: S.draft || null}, (k, v) => (k === 'updatedAt' ? undefined : v));
+const undoSnap = () => JSON.stringify({p: S.profile, dr: S.draft || null}, (k, v) => (k === 'updatedAt' || k === 'px' ? undefined : v));
 function undoMark() {
   const cur = undoSnap();
   if (UNDO.base == null) {
@@ -376,7 +378,7 @@ function undoLast() {
     const w = was.get(d.id);
     d.updatedAt = w && plain(w) === plain(d) ? w.updatedAt : Date.now();
   });
-  S.profile = Object.assign(o.p, {updatedAt: Date.now()});
+  S.profile = Object.assign(o.p, {updatedAt: Date.now(), px: S.profile.px});
   S.draft = o.dr || null;
   if (S.deckId && !S.profile.decks.some(x => x.id === S.deckId) && !(S.draft && S.draft.id === S.deckId)) {
     S.deckId = (S.profile.decks[0] || {}).id || null;
@@ -554,6 +556,26 @@ function saveNote() {
 function saveNoteBox() {
   const h = saveNote();
   return '<span id="save-note"' + (/chip warn/.test(h) ? '' : ' class="note"') + ' style="flex:1">' + h + '</span>';
+}
+// Do two devices hold the same deck? A short code made from its cards and their printings: the same code is the same deck
+// (owner, 28 Dec: the way to tell was to export both lists).
+function deckCode(d) {
+  const L = d.cards.map(e => [norm(e.n), e.q, pinKey(e)].join('|')).sort(),
+    abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let h = 2166136261;
+  for (const ch of [norm(d.commander || ''), pinKey(cmdPin(d)), norm(d.partner || '')].concat(L).join('\n')) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0;
+  h ^= h >>> 15;
+  return [0, 5, 10, 15].map(i => abc[(h >>> i) & 31]).join('');
+}
+function deckCodeHtml(d) {
+  if (!d || !Array.isArray(d.cards)) return '';
+  const st = lsGet('cc.sync.status') || {},
+    ok = linkedOnline() && !PROF.dirty && ['saved', 'same', 'loaded', 'loaded-game', 'merged'].includes(st.state) && Date.parse(st.at) >= (d.updatedAt || 0);
+  return (
+    '<p class="note deckcode">Deck code <b>' + deckCode(d) + '</b>' +
+    (ok ? ' · synced ' + new Date(st.at).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : linkedOnline() ? ' · not synced yet' : '') +
+    '. The same code on another device means the same cards and printings.</p>'
+  );
 }
 function saveNoteShow() {
   const el = $('#save-note');
@@ -751,19 +773,99 @@ let PX = null; // {at: ISO time the prices were taken, source: 'tcgplayer.com', 
 // Prices read from Scryfall since the day's file, by the card window (it lists every printing with its price today): card name ->
 // [when, dollars]. The card then costs that everywhere, so one card never shows two prices (owner, 28 Dec: $0.27 beside $0.28).
 const NEWPX = new Map();
+// a printing's price read just now
+function pinRead(id, p) {
+  PINPX.set(id, p);
+  if (PINS.at) PINS.at.set(id, [Date.now(), p]);
+  priceSoon();
+}
 function newerPrices(c, list) {
   if (!c || DBINFO.source !== 'full') return false;
   let ch = false;
   // printings the decks use
   list.forEach(x => {
-    if (x.p != null && PINPX.has(x.id) && PINPX.get(x.id) !== x.p) (PINPX.set(x.id, x.p), (ch = true));
+    if (x.p != null && PINPX.has(x.id)) {
+      ch = ch || PINPX.get(x.id) !== x.p;
+      pinRead(x.id, x.p);
+    }
   });
   const L = list.filter(x => x.p != null);
   if (!L.length || list.length >= 700) return ch; // a list cut short may miss the cheapest
   const p = Math.min(...L.map(x => x.p));
   NEWPX.set(c.n, [Date.now(), p]);
+  priceSoon();
   if (c.p !== p) (c.p = p), (ch = true);
   return ch;
+}
+// One price a card on every device (owner, 28 Dec: the same deck read $327 on the iPhone and $333 on the iPad). Each device reads
+// prices at its own times, so the same cards could add up differently. The prices of the cards in decks and buy lists are kept in
+// the save too, S.profile.px: {printing id, "set/number" or "n:" + card name -> {savedAt: when it was read, p: dollars}}. The
+// newest reading of a card is the price on every device (sync-merge.js picks by savedAt). It is no edit: no deck's time moves and
+// Undo leaves it alone.
+const SHARE = {t: 0, hold: true};
+const nameKey = n => 'n:' + n;
+function priceSoon() {
+  clearTimeout(SHARE.t);
+  SHARE.t = setTimeout(priceShare, 300);
+}
+// what this device itself last read for a card with no printing of its own: [when, dollars]
+function ownPrice(c) {
+  const day = DBINFO.px && PX && typeof PX.p[c.n] === 'number' ? Date.parse(PX.at) : DBINFO.ts || 0,
+    nw = NEWPX.get(c.n);
+  return nw && nw[0] > day ? nw : [day, c.p];
+}
+function priceShare() {
+  const P = S.profile;
+  if (!P || P.example || DBINFO.source !== 'full' || !PINS.at) return;
+  const now = Date.now(),
+    next = Object.assign({}, P.px),
+    used = new Set();
+  let wrote = false,
+    drew = false;
+  const settle = (k, own, shown, put) => {
+    used.add(k);
+    const t = next[k] && next[k].savedAt <= now + 864e5 ? next[k] : null, // a clock set wrong must not hold a price for ever
+      mine = own && own[0] && own[1] != null && (!t || own[0] > t.savedAt);
+    if (mine && (!t || t.p !== own[1])) {
+      next[k] = {savedAt: own[0], p: own[1]};
+      wrote = true;
+    }
+    const v = next[k] && (mine || t) ? next[k] : null;
+    if (v && v.p !== shown) {
+      put(v);
+      drew = true;
+    }
+  };
+  pinsNeeded().forEach((_, k) => settle(k, PINS.at.get(k), PINPX.get(k), v => PINPX.set(k, v.p)));
+  priceNames().forEach(c => settle(nameKey(c.n), ownPrice(c), c.p, v => ((c.p = v.p), NEWPX.set(c.n, [v.savedAt, v.p]))));
+  for (const k in next)
+    if (!used.has(k) && !(next[k].savedAt > now - 7 * 864e5)) {
+      delete next[k];
+      wrote = true;
+    }
+  if (drew) render();
+  if (!wrote || SHARE.hold) return; // the other devices' prices come in first when the page opens (cards.js syncDeckPage)
+  P.px = next;
+  PROF.dirty = true;
+  clearTimeout(saveT);
+  saveT = setTimeout(persist, 250);
+  liveSoon(5000);
+}
+// The cards in decks and buy lists that are shown at their cheapest printing's price.
+function priceNames() {
+  const out = new Set(),
+    P = S.profile,
+    add = (n, e) => {
+      const c = n && !(e && entryPrice(e) != null) && find(n);
+      if (c) out.add(c);
+    };
+  for (const d of P.decks.concat(P.drafts || [], S.draft || [])) {
+    add(d.commander, cmdPin(d));
+    add(d.partner);
+    d.cards.concat(d.want || []).forEach(e => add(e.n, e));
+  }
+  (P.want || []).forEach(e => add(e.n, e));
+  return out;
 }
 function applyPrices() {
   DBINFO.px = '';
@@ -777,6 +879,7 @@ function applyPrices() {
     else if (typeof v === 'number') c.p = v;
   }
   DBINFO.px = PX.at;
+  priceSoon();
   return true;
 }
 async function loadPrices() {
@@ -817,7 +920,7 @@ function pinsNeeded() {
       if (k && !need.has(k)) need.set(k, e.pid ? {id: e.pid} : {set: e.psc, collector_number: String(e.pcn)});
     },
     P = S.profile || {};
-  for (const d of (P.decks || []).concat(S.draft || [])) {
+  for (const d of (P.decks || []).concat(P.drafts || [], S.draft || [])) {
     add(cmdPin(d));
     d.cards.concat(d.want || []).forEach(add);
   }
@@ -871,14 +974,16 @@ async function pinPrices() {
   } finally {
     PINS.busy = false;
   }
+  priceSoon();
   if (ch) render();
 }
 // Where and when the prices shown were taken: "at tcgplayer.com at 04:00 EST", with the date when it was not today
 // (New York time). Prices from a card download made after the daily file carry that download's time.
 function priceStamp(c) {
   if (DBINFO.source !== 'full') return '';
-  if (c && NEWPX.has(c.n)) return 'at tcgplayer.com, checked just now';
-  const at = DBINFO.px ? Date.parse(DBINFO.px) : DBINFO.ts;
+  const nw = c && NEWPX.get(c.n);
+  if (nw && Date.now() - nw[0] < 3600e3) return 'at tcgplayer.com, checked just now';
+  const at = Math.max(DBINFO.px ? Date.parse(DBINFO.px) : DBINFO.ts, nw ? nw[0] : 0);
   if (!at) return '';
   const src = (DBINFO.px && PX && PX.source) || 'tcgplayer.com',
     tz = 'America/New_York',
@@ -925,6 +1030,7 @@ function useFull(rows, when, complete, ts) {
   ART.clear();
   warmTags();
   const px = applyPrices();
+  priceSoon();
   if (complete) {
     recordPrices(px ? PX.at : when);
     clearTimeout(wkWarm.t);

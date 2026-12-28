@@ -5,6 +5,13 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.39 live (28 Dec, build 1.0.0-rebuild.168, Deck Builder 270)
+- Aaron, 28 Dec: Maximum Chaos "still shows 2 different prices on phone and ipad" ($333 and $327).
+- Cause: each device read prices at its own times (the day's file, chosen printings once every 24 hours, a card's window when opened) and kept them to itself. Reproduced on 1.0.38 with part of the deck: $40.90 and $50.15 for the same cards.
+- Fix: the prices of the cards in decks and buy lists are in the save, S.profile.px, each with when it was read; the newest reading is the price on every device (ui/storage.js priceShare). It is no edit: deck times, Undo and the "Updated from your other device" message ignore it. When the page opens, the other devices' prices come in before this one's go up.
+- Every deck shows a deck code and when it last synced (More…, Version history): the same code on two devices is the same cards and printings (deckCode).
+- Tests: twodev_ui 94/94 (new: one-price), saves_ui 49/49, accounts 70/70, offline 5/5, update 4/4, devices_ui Deck Builder part 490/490. Screens 208/213: UI-STATS-01, UI-B103-01, UI-B122-01 and UI-READS-01 failed in the full run and passed when rerun; UI-B97-01 fails the same way on 1.0.38 (OPEN: for Stroke of Midnight the card window leads with Palace Jailer, 0.33, over Hatut Zeraze Strike Force, 0.34). Not run: engine benches and game suites (no engine or game code changed). Real iPhone and iPad not tested.
+
 ## Version 1.0.38 live (28 Dec, build 1.0.0-rebuild.167, Deck Builder 269)
 - Aaron, 28 Dec: "Budget needs to be adjustable later in the upgrades page so a player can say they have 50 dollars to spend or whatever the amount is and you show them what they can get." The spend slider was folded away under the pages; it is now always on top of the upgrades with a box for any amount (#upset-amt, d.upSet.spend), separate from the budget the deck was built with.
 - The plan (ui/upgrades.js spendPlanOf) picks at most one card per upgrade, from its Budget, Mid, Apex or owned card, for the most power together within the money; before, only Apex cards were tried. It lists every card, price, total and what is left. Swaps made since the amount was set come off it (d.upSet.paid, written by doSwap; spentOf). Another amount no longer makes the upgrade list again (RECS_SKIP). The power after the plan is worked out after the page is drawn.

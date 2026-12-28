@@ -754,7 +754,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       const x = S.prints && S.prints.list[+v];
       if (!x) return;
       S.pick = Object.assign({n: S.modalCard}, x);
-      if (x.p != null && x.id) PINPX.set(x.id, x.p); // just read: newer than the day's price
+      if (x.p != null && x.id) pinRead(x.id, x.p); // just read: newer than the day's price
       const im = $('#modal .card.real img');
       if (im) im.src = imgUrl('normal', x.id, S.face === 1);
       $('#prints').innerHTML = printsHtml();
