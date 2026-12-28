@@ -304,7 +304,7 @@ function archHtml(c, st) {
 // Hard rules, open clashes and the too-narrow warning, under both modes
 function archSumHtml(c, k, unl) {
   const b = k.budget,
-    hard = ['Commander colours and legality'];
+    hard = ['Commander colors and legality'];
   if (!unl && b.adherence === 'strict') hard.push('Never over $' + b.total);
   if (k.collection.level === 4) hard.push('Cards you own only');
   (k.sources || []).filter(r => r.level === 4).forEach(r => hard.push('Only ' + (r.sets.concat(r.universes.map(u => (u === '@commander' ? 'the commander’s universe' : archUniLabel(u)))).join(', ') || 'chosen sets') + (r.types.length >= 8 ? '' : ' for ' + r.types.map(t => ARCH_TYPE_LAB[t].toLowerCase()).join(', '))));
@@ -337,14 +337,14 @@ function archCheaperHtml(k) {
   if (!g || g.for !== k.commander) return '';
   const max = Math.max(1, (+k.budget.total || 0) * 0.25);
   return (
-    '<div id="arch-cheaper" style="margin-top:8px"><b><small>Commanders in these colours (or one fewer) under $' +
+    '<div id="arch-cheaper" style="margin-top:8px"><b><small>Commanders in these colors (or one fewer) under $' +
     max.toFixed(2) +
     ' with a similar plan</small></b>' +
     (g.list.length
       ? '<div class="row">' +
         g.list.map(x => '<button class="btn sm" data-act="gen-pick" data-n="' + esc(x.n) + '">' + esc(x.n.split(' // ')[0]) + ' · $' + x.p.toFixed(2) + '</button>').join('') +
         '</div>'
-      : '<div class="note">None in these colours shares its plan at that price. Raise the budget, or build the cheapest deck that follows the plan.</div>') +
+      : '<div class="note">None in these colors shares its plan at that price. Raise the budget, or build the cheapest deck that follows the plan.</div>') +
     '</div>'
   );
 }
@@ -640,7 +640,7 @@ function archComboHtml(c, k) {
   let h = '<span class="lab">Infinite combos</span>';
   const R = archComboRows(c);
   h += '<p class="note" style="margin:0">The deck gets a winning combo when one fits your budget, sets and bracket.</p>';
-  if (!R.length) return h + (COMBOS.list.length ? '<p class="note" style="margin:0">No winning combo of four cards or fewer fits these colours.</p>' : '');
+  if (!R.length) return h + (COMBOS.list.length ? '<p class="note" style="margin:0">No winning combo of four cards or fewer fits these colors.</p>' : '');
   const req = new Set((k.required || []).map(norm)),
     cmdN = c.n.split(',')[0];
   h += '<span class="lab">Combos for ' + esc(cmdN) + '</span>';
@@ -685,7 +685,7 @@ function archFitHtml(k, r, i) {
     open = !(r.sets || []).length && !(r.universes || []).length,
     short = F.need && F.fit < F.need,
     who = esc(k.commander.split(',')[0].split(' // ')[0]);
-  let t = F.fit.toLocaleString() + ' ' + (F.fit === 1 ? F.noun.replace(/s(?= of|$)/, '') : F.noun) + ' in ' + who + '’s colours fit this rule';
+  let t = F.fit.toLocaleString() + ' ' + (F.fit === 1 ? F.noun.replace(/s(?= of|$)/, '') : F.noun) + ' in ' + who + '’s colors fit this rule';
   if (open) t = 'No set or universe chosen yet: all ' + t.replace(' fit this rule', '') + ' count';
   else if (short && r.level === 4) t = 'Only ' + t + '. A deck usually wants ' + F.need + ' or more: lower it, widen it, or build with fewer';
   else if (short) t = 'Only ' + t + ': too few to make it Required (' + F.need + ' or more)';

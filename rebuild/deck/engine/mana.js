@@ -290,7 +290,7 @@ function fixSwaps(d, kind, o) {
         why:
           landSpeed(find(cu.n)) === 'tapped'
             ? 'Replaces a land that enters tapped'
-            : 'Replaces a basic with a land making more of your colours',
+            : 'Replaces a basic with a land making more of your colors',
         dScore: v
       });
     }

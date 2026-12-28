@@ -3269,7 +3269,7 @@ function upgradePaths0(d, opt) {
           const a = find(p.add);
           if (a && faster({c: a}, lcuts[i])) {
             p.cutWhy = ['Always enters tapped'].concat(p.cutWhy).slice(0, 2);
-            p.why = ['Makes the same colours and can enter untapped'].concat(p.why).slice(0, 2);
+            p.why = ['Makes the same colors and can enter untapped'].concat(p.why).slice(0, 2);
           }
         });
       });

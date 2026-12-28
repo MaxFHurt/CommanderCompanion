@@ -451,7 +451,7 @@ function openNoHave(n) {
       lab = job
         ? JOB_LABEL[job] || job
         : tags(c).land
-          ? 'a land making the same colours'
+          ? 'a land making the same colors'
           : 'a ' + mainType(c).toLowerCase() + ' for the same part of your plan';
     const row = a => {
       const ac = find(a.n);
@@ -501,7 +501,7 @@ function openNoHave(n) {
           '</div></div>'
         : '') +
       (!mine.length && !rest.length
-        ? '<p class="note" style="margin:0">No other card' + cap + ' does the same job in this deck’s colours.</p>'
+        ? '<p class="note" style="margin:0">No other card' + cap + ' does the same job in this deck’s colors.</p>'
         : '') +
       '</div>');
   }, 40);
@@ -850,7 +850,7 @@ function wantHtml(d, c) {
           (landIn
             ? 'Weighed against the ' +
               pool +
-              ' cards it could best replace (lands that keep your colours' +
+              ' cards it could best replace (lands that keep your colors' +
               (cuts.starved ? ', and weak spells: the deck runs short of lands' : '') +
               ') with fresh practice games. '
             : 'Weighed against all ' +
@@ -957,7 +957,7 @@ const SCORE_DESC = {
   quality:
     'How far your deck is from random playable cards (0%) to the best possible build for this commander (the Apex build = 100%), judged by what the cards do for this deck (synergy, balance, ways to win, mana), not by how popular they are. 20% of the score.',
   routes: 'How the deck wins: finishers (cards that end a game quickly) and complete combos. 15% of the score.',
-  mana: 'From 300 practice games the app plays out alone: how often the deck has the right colours and enough lands on time, and how smoothly it spends its mana. 10% of the score.'
+  mana: 'From 300 practice games the app plays out alone: how often the deck has the right colors and enough lands on time, and how smoothly it spends its mana. 10% of the score.'
 };
 const HEALTH_DESC = {
   Lands: 'Lands in the deck. Commander decks usually want 35 to 38; fewer means missed land drops, more means flooding.',
@@ -1107,7 +1107,7 @@ async function openAnalysis() {
           .map(x =>
             tapInfo(
               '<span class="note">' + esc(validMsg(x)) + '</span>',
-              'Commander rules: 100 cards including the commander, one copy of each card except basic lands, every card inside the commander’s colour identity, and no banned cards. Fix this before playing the deck.'
+              'Commander rules: 100 cards including the commander, one copy of each card except basic lands, every card inside the commander’s color identity, and no banned cards. Fix this before playing the deck.'
             )
           )
           .join('')
