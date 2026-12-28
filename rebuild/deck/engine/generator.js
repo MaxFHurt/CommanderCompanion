@@ -1103,7 +1103,7 @@ function polishDeck(d, rounds, o) {
 }
 function* polishDeckG(d, rounds, o) {
   // o.health: a swap may not make a health check fail that passed (the practice-game Mana check aside)
-  const hKeys = () => new Set(deckHealth(d, analyze(d), evaluateDeck(d, {partial: true})).filter(x => (x.s === 'warn' || x.s === 'bad') && HF_KIND[x.k]).map(x => x.k + ':' + x.s));
+  const hKeys = () => new Set(healthFails(d, evaluateDeck(d, {partial: true})).map(x => x.k + ':' + x.s));
   if (!UP.polish || d.format !== 'commander' || !find(d.commander)) return 0;
   let h0 = o && o.health ? hKeys() : null,
     c0 = o && o.cap ? deckCost(d, o.own) : 0;

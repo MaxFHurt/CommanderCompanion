@@ -36,7 +36,7 @@ function healthGap(d) {
     return n + (c && !tags(c).land && isFinisher(c) ? 1 : 0);
   }, 0);
   if (fin < 4 && !combosOf(d, A.ctx.ident).full.some(x => x.win)) put('wins', 4 - fin);
-  const pc = planJob(d);
+  const pc = UP.planFill ? planJob(d) : null;
   if (pc) put('plan', pc.want - pc.have); // cards that do the main plan's own job
   const prof = A.ctx.cmd && profileOf(A.ctx.cmd);
   if (prof)
@@ -138,7 +138,7 @@ function fillJobs(d, o, keep, lv, out) {
             : k === 'landsDown'
               ? spells
               : /Down$/.test(k)
-                ? spells.filter(surplusWants(d, analyze(d), k === 'manaDown' ? 'ramp' : k.slice(0, -4)).is)
+                ? spells.filter(surplusWants(d, analyze(d), k === 'manaDown' ? 'ramp' : k.slice(0, -4), true).is)
               : k === 'curve'
                 ? spells.filter(c => (c.cmc || 0) <= 2)
                 : k === 'plan'

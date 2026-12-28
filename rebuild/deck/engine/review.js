@@ -198,7 +198,7 @@ function refillPlan(d, opts) {
     }
   }
   // the main plan's own cards first: Fill's usual mix left a reanimator deck with three cards that return a creature (28 Dec)
-  {
+  if (UP.planFill) {
     const pc = planJob(tmp),
       L = pc && pc.have < pc.want ? LIB.filter(c => pc.did(c) && okCard(c) && c.r && c.r < 6000).map(c => ({c, s: baseScore(c, tmp, ctx).s})).sort((a, b) => b.s - a.s) : [],
       open = size - used() - Math.max(0, analyze(tmp).T.lands - analyze(tmp).lands); // lands still to come keep their slots
