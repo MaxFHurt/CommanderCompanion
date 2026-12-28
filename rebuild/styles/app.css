@@ -85,11 +85,12 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .muted { color: var(--muted); }
 .scroll-y { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 
-/* Landscape only, except the home screen, which also lays out upright (owner, 14 Dec: "lose the rotation lock on the
-   landing screen"; home.css has its upright layout). The Deck Builder never had the lock. */
+/* Only the game board and the Table Tracker are landscape only: their boards are drawn for a wide screen. Every other screen
+   also lays out upright (home.css; skin-routes.css section 12). Owner, 14 Dec: "lose the rotation lock … It may be worth
+   having on a phone during a game"; 28 Dec: "The profile page still blocks portrait mode". */
 .rotate-gate { display: none; }
 @media (orientation: portrait) {
-  html:not([data-screen="landing"]) .rotate-gate {
+  html:is([data-screen="game"], [data-screen="tracker"]) .rotate-gate {
     position: fixed; inset: 0; z-index: 1000;
     display: grid; place-content: center; justify-items: center; gap: 4vw;
     background: var(--bg); text-align: center; padding: 8vw;
