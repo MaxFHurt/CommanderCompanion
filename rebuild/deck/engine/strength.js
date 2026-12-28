@@ -171,8 +171,11 @@ function planSwapOk(cut, add, d) {
   if (on(add)) return true;
   // a new Apex deck still takes the format's strongest staples (the best tutors, free interaction) over its weakest plan cards
   if (d.__fin && cardStrength(add, d) >= UP.stapleKeep) return true;
+  const job = r => tags(add).roles.has(r);
+  // a spare land gives its slot to a plan card, or to a job card this commander's players really run
+  if (tags(cut).land) return STR_ROLES.some(job) && strInc(add, d) >= UP.planInc;
   if (on(cut)) return false;
-  return STR_ROLES.some(r => tags(add).roles.has(r) && tags(cut).roles.has(r)) && strInc(add, d) >= UP.planInc;
+  return STR_ROLES.some(r => job(r) && tags(cut).roles.has(r)) && strInc(add, d) >= UP.planInc;
 }
 // A card the app swapped in stays: it is not offered as a cut while it still serves the plan (owner, 24 Dec: "at some point there
 // has to be a best version of a deck"). Undo on its row brings the old card back. Nor is a card that triggers on what the commander
@@ -1494,17 +1497,23 @@ function strengthPaths0(d, R) {
         const O = {};
         for (const t of Object.keys(O0)) {
           const p = Object.assign({}, O0[t], {cut, dScore: gain(cut, O0[t].add), str: true});
-          if (!used.has(p.add) && p.dScore >= SCORE_MIN) {
+          if (!used.has(p.add) && p.dScore >= SCORE_MIN && planSwapOk(find(cut), find(p.add), d) && (!BG || BG(cut, p.add, 1) >= minOf(p.add))) {
             O[t] = p;
             continue;
           }
-          // its card went to another row (or doesn't raise power): the strongest spell for the spare land at that tier's price
-          let b = null;
-          for (const c of P.pool) {
-            if (tags(c).land || used.has(c.n) || Object.values(O0).some(x => x.add === c.n) || Object.values(O).some(x => x.add === c.n) || !(t === 'apex' || (c.p != null && underCap(c.p, t)))) continue;
-            const g = gain(cut, c.n);
-            if (g >= SCORE_MIN && (!b || g > b.g)) b = {c, g};
-          }
+          // its card went to another row (or doesn't raise power): the strongest spell that fits the plan for the spare land at that
+          // tier's price; on the power bar, the best of the strongest few (one alone was often too small there and the row was lost)
+          const M = P.pool
+            .filter(c => !tags(c).land && !used.has(c.n) && !Object.values(O).some(x => x.add === c.n) && (t === 'apex' || (c.p != null && underCap(c.p, t))))
+            .map(c => ({c, g: gain(cut, c.n)}))
+            .filter(x => x.g >= SCORE_MIN && planSwapOk(find(cut), x.c, d))
+            .sort((x, y) => y.g - x.g);
+          let b = M[0];
+          if (BG)
+            b = M.slice(0, UP.lvK)
+              .map(x => ({c: x.c, g: x.g, w: BG(cut, x.c.n, 1)}))
+              .filter(x => x.w != null && x.w >= minOf(x.c.n))
+              .sort((x, y) => y.w - x.w)[0];
           if (b) O[t] = Object.assign({}, p, {add: b.c.n, dScore: b.g, gain: b.g, why: ['Card strength: uses a spare land'], str: true});
         }
         return O;
