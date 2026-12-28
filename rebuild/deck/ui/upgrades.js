@@ -437,7 +437,7 @@ function openJobs(job) {
     '</div>' +
     '<p class="note" style="margin:0">' +
     (want ? 'The deck has ' + have + ' of about ' + want + '. ' : '') +
-    'The strongest cards for this job in your colours that aren’t in the deck, ranked the way its upgrades are chosen. The score shows the change if each replaced the card the deck can best spare. Tap a card to put it in.</p>' +
+    'The strongest cards for this job in your colors that aren’t in the deck, ranked the way its upgrades are chosen. The score shows the change if each replaced the card the deck can best spare. Tap a card to put it in.</p>' +
     (rows
       ? '<div class="paths">' + rows + '</div>'
       : '<p class="note" style="margin:0">' +
@@ -558,7 +558,7 @@ function openDycb() {
                 (r.own ? '<span class="chip good">You own this commander</span>' : '') +
                 '<span class="chip">' +
                 r.inC +
-                ' of your cards fit its colours · ' +
+                ' of your cards fit its colors · ' +
                 r.onT +
                 ' on its plan</span>' +
                 (r.cost
@@ -680,7 +680,7 @@ function openLands() {
     (H.tapped.length ? ' ' + H.tapped.length + ' enter tapped.' : '') +
     '</p>' +
     (over < 0 ? fixPlansBlock(d, 'lands') : '') +
-    '<span class="lab">Colour sources</span><p class="note" style="margin:0">How many sources of each colour the spells need to be cast on time about 90% of the time (Frank Karsten’s tables, the commander counted twice), and what the deck has.</p><dl class="kv">' +
+    '<span class="lab">Color sources</span><p class="note" style="margin:0">How many sources of each color the spells need to be cast on time about 90% of the time (Frank Karsten’s tables, the commander counted twice), and what the deck has.</p><dl class="kv">' +
     rows +
     '</dl>' +
     '<div class="row">' +
@@ -1732,7 +1732,7 @@ function gainTxt(v) {
 // it was measured on (its deck-score change is not on the power scale)
 function fixChip(p) {
   return p && p.mana
-    ? '<span class="chip good" title="Measured with fresh practice games: fewer games short of lands or stuck without a colour">Better mana · tested in practice games</span>'
+    ? '<span class="chip good" title="Measured with fresh practice games: fewer games short of lands or stuck without a color">Better mana · tested in practice games</span>'
     : scoreChip(p && p.dScore);
 }
 function scoreChip(v) {
@@ -1959,7 +1959,7 @@ function openAlts(v) {
       (job
         ? 'Each one is ' + (JOB_LABEL[job] || job)
         : tags(c || {}).land
-          ? 'Each one is a land making the same colours'
+          ? 'Each one is a land making the same colors'
           : 'Each one is a ' + mainType(c).toLowerCase() + ' that fits the same part of your plan') +
       (s.cut ? ' (or does the job of ' + esc(s.cut.split(' // ')[0]) + ', the card going out)' : '') +
       ', in the same price band as ' +
@@ -2365,7 +2365,7 @@ function fixesMore(d, k, c, t) {
   }
   if (isBasic(c.n) || monoJunkLand(c, id)) return false;
   if (n >= Math.min(2, id.length)) return true;
-  return n >= 1 && manaStarved(d, evalFor(d));
+  return n >= 1 && manaStarved(d);
 }
 // The cards that would complete a winning combo the deck is one card short of, kept until the deck changes.
 const CWIN = new Map();
@@ -2748,7 +2748,7 @@ const SCORE_PART = {synergy: 'Synergy', balance: 'Balance', quality: 'Card quali
     balance: 'cover the jobs players run (ramp, draw, removal, wipes, lands)',
     quality: 'stronger cards',
     routes: 'more ways to win: finishers, combos, protection, recursion',
-    mana: 'smoother mana: lands, colours, curve'
+    mana: 'smoother mana: lands, colors, curve'
   };
 function gapHtml(e, T0r, lvl) {
   const next = lvl === 'Starter' ? 'budget' : lvl === 'Budget' ? 'mid' : lvl === 'Mid' ? 'apex' : null,
@@ -3097,7 +3097,7 @@ const FIX_OF = {
 };
 const FIX_WHY = {
   landsUp: 'More lands mean fewer missed land drops.',
-  mana: 'Lands that make more of your colours and enter untapped mean fewer games stuck without the right colour.',
+  mana: 'Lands that make more of your colors and enter untapped mean fewer games stuck without the right color.',
   ramp: 'Ramp gets the deck’s big plays out turns earlier.',
   draw: 'Card draw keeps your hand full so the deck doesn’t run out of gas.',
   removal: 'Removal answers the threats that would beat you.',
@@ -3204,7 +3204,7 @@ function apexTips(d, A, R, e, HA, lvl, noHealth) {   // noHealth: in Show all de
       h:
         '<b>Mana:</b> in ' +
         Math.round(e.sim.colourStuck * 100) +
-        '% of practice games a colour was missing. Better lands fix this.',
+        '% of practice games a color was missing. Better lands fix this.',
       b: '<button class="btn sm" data-act="h-fix" data-v="Mana">Show</button>'
     });
   if (!T.length) return '';
@@ -3287,7 +3287,7 @@ function fixStandIn(d, key, L) {
         : null;
   const tryWith = (only, how) => {
     try {
-      const S2 = fixSwaps(d, kind, {n: 3, val: G ? c => strValue(c, d, d.tier === 'mid' || d.tier === 'budget') : R && R.valOf, score, only: c => !taken.has(norm(c.n)) && only(c)}).filter(
+      const S2 = fixSwaps(d, kind, {n: 3, plan: true, val: G ? c => strValue(c, d, d.tier === 'mid' || d.tier === 'budget') : R && R.valOf, score, only: c => !taken.has(norm(c.n)) && only(c)}).filter(
         p => !hasCard(d, p.add) && (p.dScore == null || p.dScore > 0)
       );
       if (G) S2.forEach(p => (p.dScore = G(p.cut, p.add, p.q || 1)));
@@ -3423,7 +3423,7 @@ function fixList(d, key) {
     if (G && GB) {
       const cas = d.tier === 'mid' || d.tier === 'budget';
       try {
-        const L = fixSwaps(d, kind, {n: 6, val: c => strValue(c, d, cas), score: (cut, add) => G(cut, add, 1)})
+        const L = fixSwaps(d, kind, {n: 6, plan: true, val: c => strValue(c, d, cas), score: (cut, add) => G(cut, add, 1)})
           .filter(p => !hasCard(d, p.add))
           .map(p => Object.assign(p, {sGain: G0(p.cut, p.add, p.q || 1), dScore: GB(p.cut, p.add, p.q || 1), str: true}))
           .filter(p => p.dScore != null && p.dScore >= SCORE_MIN);
@@ -3476,7 +3476,7 @@ function fixListGames(d, key) {
   // that raise the score most are taken first, each card once.
   if (FIX_OF[key] === 'mana' && e && e.exact != null) {
     try {
-      return manaPick(manaAdds(d, 5, manaStarved(d, e)).map(c => ({c, r: landRank(d, c.n, ar)})));
+      return manaPick(manaAdds(d, 5, manaStarved(d)).map(c => ({c, r: landRank(d, c.n, ar)})));
     } catch (err) {
       return [];
     }
@@ -3484,7 +3484,7 @@ function fixListGames(d, key) {
   // adding or cutting lands changes the mana, which only fresh practice games measure; keep the swaps that raise the score
   if (key === 'Lands') {
     try {
-      return fixSwaps(d, kind, {n: 5, val: R && R.valOf, score})
+      return fixSwaps(d, kind, {n: 5, plan: true, val: R && R.valOf, score})
         .filter(p => !hasCard(d, p.add))
         .map(p => Object.assign(p, {dScore: landScore(p.cut, p.add)}))
         .filter(p => p.dScore != null && p.dScore >= SCORE_MIN)
@@ -3494,7 +3494,7 @@ function fixListGames(d, key) {
     }
   }
   try {
-    return fixSwaps(d, kind, {n: 5, val: R && R.valOf, score, landScore, spareLands: true}).filter(p => !hasCard(d, p.add));
+    return fixSwaps(d, kind, {n: 5, plan: true, val: R && R.valOf, score, landScore, spareLands: true}).filter(p => !hasCard(d, p.add));
   } catch (err) {
     return [];
   }
@@ -3522,8 +3522,8 @@ function manaPick(ranks) {
         : landSpeed(find(b.n)) === 'tapped'
           ? 'Replaces a land that enters tapped'
           : isBasic(b.n)
-            ? 'Replaces a basic with a land making more of your colours'
-            : 'A better land for the same colours'
+            ? 'Replaces a basic with a land making more of your colors'
+            : 'A better land for the same colors'
     });
   }
   return out.sort((a, b) => b.dScore - a.dScore);
@@ -3572,7 +3572,7 @@ function fixPlanHtml(d, kind, P) {
         ': ' +
         esc(o.title) +
         '</b>' +
-        (o.nb ? '<p class="note" style="margin:4px 0 0">Add ' + esc(adds) + (o.nb ? ' (split by the colours your spells need)' : '') + '.</p>' : '') +
+        (o.nb ? '<p class="note" style="margin:4px 0 0">Add ' + esc(adds) + (o.nb ? ' (split by the colors your spells need)' : '') + '.</p>' : '') +
         (o.nr
           ? '<p class="note" style="margin:4px 0 0">Add ' +
             plural(o.nr, 'ramp card') +
@@ -3622,7 +3622,7 @@ function openFix(keys) {
     if (!e || e.exact == null) return {k, L: fixList(d, k)};
     let adds = [];
     try {
-      adds = manaAdds(d, 5, manaStarved(d, e));
+      adds = manaAdds(d, 5, manaStarved(d));
     } catch (err) {}
     return {k, L: [], busy: {adds, ranks: [], i: 0}};
   };
@@ -3805,34 +3805,20 @@ function fixDraw(d, keys, G) {
   const sc2 = $('#modal .mscroll');
   if (sc2 && top) sc2.scrollTop = top;
 }
-// What the Mana alert is about, from the practice games, so the swaps make sense.
-// The Mana alert's line: colour trouble always; missing lands only when it happens often enough to matter (8%+ of games).
+// The Mana alert's line, from the practice games. Colors only: the Lands check answers for the number of lands.
 function manaWhy(d) {
   const e = evalFor(d),
     m = e && e.sim;
   if (!m) return FIX_WHY.mana;
-  const st = Math.round(m.colourStuck * 100),
-    sh = Math.round(m.screwT5 * 100);
-  const A = analyze(d),
-    lands = A.lands > A.T.lands;
   // One short line (owner, 30 Oct: health advice "extremely repetitive and needs to be simplified").
-  return (
-    'Nothing castable for lack of a colour in ' +
-    st +
-    '% of practice games, out of lands by turn 5 in ' +
-    sh +
-    '%. ' +
-    (m.screwT5 >= m.colourStuck && !lands
-      ? 'Missing lands is the bigger problem: a land for a spare spell comes first.'
-      : 'Colours are the bigger problem: lands that make more of your colours come first.')
-  );
+  return 'In ' + Math.round(m.colourStuck * 100) + '% of practice games you had spells but not the colors to cast them.' + (deckHealth(d, analyze(d), e).some(x => x.k === 'Mana' && x.s !== 'good') ? ' Under 12% plays smoothly.' : '');
 }
 function manaNone(d) {
   const mp = manaPlan(d);
   return (
     '<p class="note" style="margin:0">No land swap raised the deck score in fresh practice games, so none is suggested. ' +
     (mp.changes.length
-      ? 'Rebalancing your basic lands to match the colours your spells need may still help:'
+      ? 'Rebalancing your basic lands to match the colors your spells need may still help:'
       : 'Your lands already match what your spells need; the alert reflects normal variance for this deck, so ignoring it is reasonable.') +
     '</p>' +
     (mp.changes.length
@@ -3987,8 +3973,8 @@ const FIX_ALT = {
     'Lower the curve: cheaper cards mean you run out of things to do later.'
   ],
   ramp: [
-    'Mana rocks (artifacts that tap for mana) work in every colour; two-mana rocks are the usual choice.',
-    'Land search spells (green) also fix your colours.',
+    'Mana rocks (artifacts that tap for mana) work in every color; two-mana rocks are the usual choice.',
+    'Land search spells (green) also fix your colors.',
     'Play one or two more lands instead: slower, but it never misses.',
     'Lower the curve: a deck of cheaper cards needs less ramp.'
   ],
@@ -3998,10 +3984,10 @@ const FIX_ALT = {
     'Ramp that searches for lands counts as half a land each.'
   ],
   mana: [
-    'Lands that make two or more of your colours and enter untapped fix the most.',
-    'Swap a basic of your most common colour for a basic of the colour you are short of.',
-    'Mana rocks that make any colour (Arcane Signet, Commander’s Sphere) fix colours too.',
-    'Fewer cards that need two pips of one colour (like {W}{W}) make the mana easier.'
+    'Lands that make two or more of your colors and enter untapped fix the most.',
+    'Swap a basic of your most common color for a basic of the color you are short of.',
+    'Mana rocks that make any color (Arcane Signet, Commander’s Sphere) fix colors too.',
+    'Fewer cards that need two pips of one color (like {W}{W}) make the mana easier.'
   ],
   curve: [
     'Take out your two most expensive spells that don’t win the game or do a job the deck is short of.',
@@ -4055,14 +4041,15 @@ function fixCuts(d, kind) {
     val = c => (S0 ? strValue(c, d, false) : baseScore(c, d, ctxOf(d)).s),
     nf = kind === 'need' ? needFix(d) : null,
     lands = kind === 'mana';
-  return d.cards
+  const L = d.cards
     .map(e => ({e, c: find(e.n)}))
     .filter(x => x.c && !x.e.l && (lands ? tags(x.c).land && (landSpeed(x.c) === 'tapped' || isBasic(x.c.n)) : !tags(x.c).land))
     .filter(x => lands || ![...tags(x.c).roles].some(r => ['ramp', 'draw', 'removal', 'wipe'].includes(r) && (r === kind || short(r))))
     .filter(x => kind !== 'curve' || x.c.cmc >= 5)
     .filter(x => !nf || !nf.is(x.c))
-    .map(x => ({n: x.e.n, v: val(x.c) - (lands && landSpeed(x.c) === 'tapped' ? 5 : 0)}))
-    .sort((a, b) => a.v - b.v)
+    .map(x => ({n: x.e.n, c: x.c, v: val(x.c) - (lands && landSpeed(x.c) === 'tapped' ? 5 : 0)}))
+    .sort((a, b) => a.v - b.v);
+  return (lands ? L : offPlanFirst(L, d))
     .slice(0, 6)
     .map(x => x.n);
 }
@@ -4140,9 +4127,9 @@ function openHealthGuide(key) {
     '<p class="note" style="margin:4px 0 0">The fix: add ' + need.n + ' ' + (FIX_GOAL[kind] || 'card') + (need.n === 1 ? ' card' : ' cards') + ', each in place of a card the deck can spare. ' + (FIX_WHY[kind] || '') + '</p>' +
     cutTxt + '</div>' +
     (P.length
-      ? '<p class="note">' + P.length + ' card' + (P.length === 1 ? '' : 's') + ' in your colours do this job. Any of them works; the strongest for this deck come first in each group.</p>' +
+      ? '<p class="note">' + P.length + ' card' + (P.length === 1 ? '' : 's') + ' in your colors do this job. Any of them works; the strongest for this deck come first in each group.</p>' +
         GUIDE_TIERS.map(group).join('')
-      : '<p class="note">No card in your colours does this job.</p>') +
+      : '<p class="note">No card in your colors does this job.</p>') +
     '<div class="grp"><span class="lab">Other ways around it</span><ul class="galt">' +
     (FIX_ALT[kind] || []).map(t => '<li>' + esc(t) + '</li>').join('') +
     '</ul></div>' +
@@ -4155,7 +4142,7 @@ const EXPLAIN = {
   power: ['Power', 'Power compares your deck with other versions of the same deck, made for your commander and plan. The weakest version sits near the bottom (5%) and the strongest, the Apex build, is 100%. The strongest version ignores price, so 100% always means the best this deck can be, but it keeps to your colors, sets, bracket and left-out cards. The number moves when your cards change. The Budget and Mid marks show the best builds at those prices.'],
   upset: ['Upgrade settings', 'These sliders only change which upgrades are suggested, never the deck itself or how it is scored. Stay on theme sits in the Build panel on the left because it also steers the deck when you generate or regenerate it. How much you want to spend: the upgrades that buy the most power for that amount are listed first, with one button to make them all. Most a new card may cost: no suggestion costs more (cards you own always count as free). Stay on theme: from “strongest cards” (left) to “only cards that fit the deck’s plan” (right). Change a slider and the list updates; nothing in your deck changes until you press Swap or Apply.'],
   spend: ['Spend plan', 'Every suggested upgrade is ranked by how much power it adds for each dollar it costs (a card you own costs nothing). The plan takes them in that order while they fit your amount, so it is the most power your money buys. “Apply these upgrades” makes exactly those swaps; you can also make them one at a time from the list.'],
-  health: ['Health', 'Health checks the jobs every Commander deck needs: enough lands, ramp, card draw, removal and board wipes, a playable curve, mana that makes your colours on time, and ways to win. Great is on target. Good is a little under it and fine as it is. Okay is short enough to notice when you play. Bad means the deck doesn’t work yet. Your deck is as healthy as its weakest check. Fixing problems raises power too. “See every card” lists all the cards in your colours that solve it, the ones you own first and then the cheapest, plus other ways around the problem.']
+  health: ['Health', 'Health checks the jobs every Commander deck needs: enough lands, ramp, card draw, removal and board wipes, a playable curve, mana that makes your colors on time, and ways to win. Great is on target. Good is a little under it and fine as it is. Okay is short enough to notice when you play. Bad means the deck doesn’t work yet. Your deck is as healthy as its weakest check. Fixing problems raises power too. “See every card” lists all the cards in your colors that solve it, the ones you own first and then the cheapest, plus other ways around the problem.']
 };
 function explainBtn(k) {
   return '<button class="ico explain" data-act="explain" data-v="' + k + '" aria-label="What is ' + esc(EXPLAIN[k][0]) + '?" title="What is this?">?</button>';

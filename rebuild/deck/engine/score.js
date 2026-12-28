@@ -624,7 +624,7 @@ function evaluateDeck0(d, opt) {
       S.cmdMedianTurn +
       ' (median), ' +
       S.manaUsedBy6 +
-      ' mana used by turn 6, stuck on colour ' +
+      ' mana used by turn 6, stuck on color ' +
       Math.round(100 * S.colourStuck) +
       (SRx && S.shortT5 != null ? '%, short of mana ' : '%, short of lands ') +
       Math.round(100 * scr) +

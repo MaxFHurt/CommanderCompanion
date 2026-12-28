@@ -384,7 +384,7 @@ function libStats() {
     }
     const v = c.p * q;
     out.total += v;
-    add(out.col, c.ci.length > 1 ? 'Multicolour' : c.ci.length ? COL[c.ci[0]] : 'Colourless', v, q);
+    add(out.col, c.ci.length > 1 ? 'Multicolor' : c.ci.length ? COL[c.ci[0]] : 'Colorless', v, q);
     add(out.type, mainType(c), v, q);
     out.top.push({n: c.n, p: c.p, q});
     if (inDecks.has(c._n)) {
@@ -428,7 +428,7 @@ function libStatsHtml() {
     ' of your cards are in your decks (' +
     $$(st.usedVal) +
     ').</p>' +
-    '<div class="row" style="align-items:flex-start;gap:18px"><div style="flex:1 1 200px"><span class="lab">By colour</span><dl class="kv">' +
+    '<div class="row" style="align-items:flex-start;gap:18px"><div style="flex:1 1 200px"><span class="lab">By color</span><dl class="kv">' +
     bars(st.col) +
     '</dl></div><div style="flex:1 1 200px"><span class="lab">By type</span><dl class="kv">' +
     bars(st.type) +

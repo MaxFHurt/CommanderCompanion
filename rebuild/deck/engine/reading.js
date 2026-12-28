@@ -659,7 +659,7 @@ const PROFILES = {
     hash: 'l1f65y',
     needs: ['tokens'],
     plan: 'Once each turn, when a token you control enters (any token: a Treasure or Food counts), you may put a +1/+1 counter on each creature you control. For {W}{U}{B}{R}{G}, your creatures gain menace, trample and lifelink until end of turn.',
-    wins: 'A wide board grown by counters, then the five-colour menace/trample/lifelink alpha strike.'
+    wins: 'A wide board grown by counters, then the five-color menace/trample/lifelink alpha strike.'
   },
   "T'Challa, the Black Panther": {
     hash: 'y9rmeh',

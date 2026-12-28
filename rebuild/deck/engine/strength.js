@@ -155,19 +155,37 @@ function askedFor(c, d) {
     (!!L && (typeLeanOf(c, d) > 0 || (L.sig || []).includes(c.n)))
   );
 }
+// onPlan, each card read once per deck plan
+function onPlanFn(d) {
+  const V = strCtx(d).plan || (strCtx(d).plan = new Map()),
+    key = (d.aims || []).join(',') + '|' + (d.tribe || '') + '|' + strTm(d) + '|' + strAimW(d) + '|' + (d.types || []).join(',') + '|' + (d.keys || []).join(',') + '|' + (leanOf(d) ? leanKey(d) : '') + '|';
+  return c => {
+    let v = V.get(key + c._n);
+    if (v === undefined) V.set(key + c._n, (v = onPlan(c, d)));
+    return v;
+  };
+}
+// The cards a fix may ask the player to give up (28 Dec: a land fix took out Spider-Verse and Along the Crooked Way, a Chaos card and
+// a Reanimator card, both picked plans). A card that serves the plan, or feeds it (aimFeed), leaves only as planSwapOk lets it; for a
+// land it stays. offPlanFirst: a list weakest first, with the cards that serve no plan ahead of those that do.
+const planGuard = d => !!(UP.planUp && d.format === 'commander' && find(d.commander) && strengthOn(d));
+const planCard = (c, d) => onPlanFn(d)(c) || (d.aims || []).some(a => aimFeed(c, a));
+function keepsPlan(cut, add, d) {
+  if (!planGuard(d) || !planCard(cut, d)) return true;
+  return !tags(add).land && planCard(add, d);
+}
+function offPlanFirst(L, d) {
+  if (!planGuard(d)) return L;
+  const on = new Map(L.map(x => [x, planCard(x.c, d)]));
+  return L.filter(x => !on.get(x)).concat(L.filter(x => on.get(x)));
+}
 // May this card take that card's place (UP.planUp)? A plan card leaves only for another plan card. An off-plan slot takes a plan
 // card, or a card doing the same job (ramp, draw, removal, wipe) that this commander's players really run. The format's core
 // staples (Sol Ring, Arcane Signet) always may come in. It holds at every Stay on theme stop (owner, 28 Dec: "must alway remain on
 // plan"): that slider says how strongly themes are favoured, not whether a card may leave the plan.
 function planSwapOk(cut, add, d) {
   if (!UP.planUp || !upSetOf(d) || CORE.has(add._n) || tags(add).land) return true;
-  const V = strCtx(d).plan || (strCtx(d).plan = new Map()),
-    key = (d.aims || []).join(',') + '|' + (d.tribe || '') + '|' + strTm(d) + '|' + strAimW(d) + '|' + (d.types || []).join(',') + '|' + (d.keys || []).join(',') + '|' + (leanOf(d) ? leanKey(d) : '') + '|',
-    on = c => {
-      let v = V.get(key + c._n);
-      if (v === undefined) V.set(key + c._n, (v = onPlan(c, d)));
-      return v;
-    };
+  const on = onPlanFn(d);
   if (on(add)) return true;
   // a new Apex deck still takes the format's strongest staples (the best tutors, free interaction) over its weakest plan cards
   if (d.__fin && cardStrength(add, d) >= UP.stapleKeep) return true;

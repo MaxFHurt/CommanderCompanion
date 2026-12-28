@@ -774,9 +774,9 @@ const b93 = await page.evaluate(async () => { const out = {}; await loadPreconLi
   await loadEdh(d.commander); for (let i = 0; i < 80 && !apexFor(d); i++) await new Promise(r => setTimeout(r, 100)); render(); await recsReady(d); render();
   openFix(['Mana']); for (let i = 0; i < 300 && ((S.fixG || []).find(x => x.k === 'Mana') || {}).busy; i++) await new Promise(r => setTimeout(r, 50));   /* Version 0.9.2: the Mana list fills in land by land */ const m = document.querySelector('#modal'); out.menu = /Fix: Mana/.test(m.textContent); const g = (S.fixG || [])[0] || {L:[]}; out.swaps = g.L.length;
   out.allLands = g.L.every(p => tags(find(p.add)).land); out.kinds = g.L.map(p => (tags(find(p.cut)).land ? 'land' : 'spell') + '>' + p.add + ' ' + p.dScore); out.noneLower = g.L.every(p => p.dScore != null && p.dScore >= SCORE_MIN); out.scored = g.L.every(p => p.dScore != null);
-  out.why = /for lack of a colour in \d+% of practice games, out of lands by turn 5 in \d+%/.test(m.textContent); /* 0.9.52 wording */
+  out.why = /In \d+% of practice games you had spells but not the colors to cast them/.test(m.textContent) && !/out of lands/.test(m.textContent); /* 28 Dec: colors only, the Lands check answers for lands */ out.cutsLands = analyze(d).lands < analyze(d).T.lands || g.L.every(p => tags(find(p.cut)).land);
   out.noUpkindBtn = !document.querySelector('.hfix [data-act="upkind"]'); $('#modal').hidden = true; S.profile.decks = S.profile.decks.filter(x => x.id !== d.id); return out; });
-T('UI-B93-01', 'Mana alert: Fix this says which problem it is (colour or missing lands) and offers swaps that each add a land (better land, or a land for a spare spell), measured with fresh practice games, every one raising the score', b93.menu && b93.swaps > 0 && b93.allLands && b93.noneLower && b93.scored && b93.why && b93.noUpkindBtn, JSON.stringify(b93));
+T('UI-B93-01', 'Mana alert: Fix this says how often a color is missing and offers swaps that each add a better land (a spell only makes room when the deck is under its land target), measured with fresh practice games, every one raising the score', b93.menu && b93.swaps > 0 && b93.allLands && b93.noneLower && b93.scored && b93.why && b93.cutsLands && b93.noUpkindBtn, JSON.stringify(b93));
 } catch (e) { QUIET = false; T('UI-B93-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B94-01')) { try { if (SHARD) await RESET();
 // 45. Build 94: putting a card in a full deck weighs it against each card it could replace: every Take out row shows the
@@ -863,9 +863,9 @@ const b101 = await page.evaluate(async () => { const w = S.profile.decks.find(x 
   goHealth('Lands'); const hl = document.querySelector('.hpstep'); out.landsFlag = !!hl && /extra lands/.test(hl.textContent) && !!hl.querySelector('[data-act="h-fix"]') && !hl.querySelector('[data-act="h-guide"]') && !!document.querySelector('.hpck.on.okay, .hpck.on.bad'); $('#modal').hidden = true;   /* 13 Dec: See every fix (too many lands opens the Fix menu) */   /* 0.9.29: the health list is in the Show all details pop-up */
   const L = fixList(d, 'Lands'); out.lfix = L.map(p => p.cut + '>' + p.add + ' ' + p.dScore); out.landForSpell = L.every(p => tags(find(p.cut)).land && !tags(find(p.add)).land && p.dScore >= SCORE_MIN);
   const M = fixList(d, 'Mana'); out.mfix = M.map(p => p.cut + '>' + p.add); out.manaNoAdds = M.every(p => tags(find(p.cut)).land);
-  const e = evalFor(d); out.manaLine = manaText(e.sim); out.lineOk = e.sim.screwT5 >= 0.08 || !/ran out of lands/.test(out.manaLine);
+  const e = evalFor(d); out.manaLine = manaText(e.sim); out.lineOk = !/lands/.test(out.manaLine);
   S.profile.decks = S.profile.decks.filter(x => x.id !== d.id); S.deckId = w.id; render(); return out; });
-T('UI-B101-01', 'Too many lands: the Health tab’s Lands step says to swap out extra lands, with a Fix menu which swaps spare lands for needed cards (score-checked); the Mana fix never adds lands to it, and a rare land-short game is not shown as a shortage', b101.lands > b101.T + 2 && b101.landsFlag && b101.landForSpell && b101.manaNoAdds && b101.lineOk, JSON.stringify(b101));
+T('UI-B101-01', 'Too many lands: the Health tab’s Lands step says to swap out extra lands, with a Fix menu which swaps spare lands for needed cards (score-checked); the Mana fix never adds lands to it, and its line says nothing about missing lands', b101.lands > b101.T + 2 && b101.landsFlag && b101.landForSpell && b101.manaNoAdds && b101.lineOk, JSON.stringify(b101));
 } catch (e) { QUIET = false; T('UI-B101-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B102-01')) { try { if (SHARD) await RESET();
 // 53. Build 102: adding a card to the buy list from the Upgrades list keeps the page where it was (no jump to the top, the
@@ -921,12 +921,39 @@ const h1 = await page.evaluate(async () => { const out = {}, wait = ms => new Pr
   out.ignored = document.querySelectorAll('.hpck.okay, .hpck.bad').length === n - 1 && !!document.querySelector('.hpck.off[data-v="' + key + '"]');
   // four levels (owner, 28 Dec: "Not everything below perfect should be poor health"): a little under a target is Good and no problem
   const lvl = (k, have, want) => hpLevel({k, s: 'warn'}, d, {T: {ramp: want, wipe: want, lands: want}, roles: {ramp: have, wipe: have}, lands: have, avg: 3}, null);
-  out.lvls = [lvl('Ramp', 12, 14), lvl('Ramp', 11, 14), lvl('Wipes', 1, 2), lvl('Lands', 35, 36), lvl('Lands', 34, 36), lvl('Lands', 39, 36), hpLevel({k: 'Ramp', s: 'good'}, d), hpLevel({k: 'Ramp', s: 'bad'}, d, {T: {}, roles: {}}), hpLevel({k: 'Mana', s: 'wait'}, d)].join();
+  out.lvls = [lvl('Ramp', 12, 14), lvl('Ramp', 11, 14), lvl('Wipes', 1, 2), lvl('Lands', 35, 36), lvl('Lands', 34, 36), lvl('Lands', 39, 36), hpLevel({k: 'Ramp', s: 'good'}, d), hpLevel({k: 'Ramp', s: 'bad'}, d, {T: {}, roles: {}}), hpLevel({k: 'Mana', s: 'wait'}, d), hpLevel({k: 'Mana', s: 'warn'}, d, {T: {}}, {sim: {colourStuck: 0.13}}), hpLevel({k: 'Mana', s: 'warn'}, d, {T: {}}, {sim: {colourStuck: 0.15}})].join();
   const g = document.querySelector('.hpck.good'); if (g) { g.click(); out.fine = !/Fix it|What’s wrong/.test(step()) && /A little under is fine/.test(step()); } else out.fine = null;
   const e = newDeck({name: 'Empty', format: 'commander'}); S.profile.decks.unshift(e); S.deckId = e.id; S.tab = 'health'; render(); out.empty = !document.querySelector('.tab[data-v="health"]') && S.tab === 'list'; S.setup = null; $('#modal').hidden = true;
   S.profile.decks = S.profile.decks.filter(y => y !== d && y !== e); S.view = 'home'; render(); return out; });
-T('UI-HLTH-01', 'Health tab: illegal and extra cards are named and taken out, then it moves to the next problem; an ignored check stops counting; an empty deck has no Health tab; a check a little under its target is Good, not a problem', h1.says && h1.legal && h1.ignored && h1.empty && h1.fine !== false && h1.lvls === 'good,okay,good,good,okay,good,great,bad,', JSON.stringify(h1));
+T('UI-HLTH-01', 'Health tab: illegal and extra cards are named and taken out, then it moves to the next problem; an ignored check stops counting; an empty deck has no Health tab; a check a little under its target is Good, not a problem', h1.says && h1.legal && h1.ignored && h1.empty && h1.fine !== false && h1.lvls === 'good,okay,good,good,okay,good,great,bad,,good,okay', JSON.stringify(h1));
 } catch (e) { QUIET = false; T('UI-HLTH-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-AGREE-01')) { try { if (SHARD) await RESET();
+// Owner, 28 Dec ("Heres a bunch of conflicting info for you lol"), a Deadpool deck: Lands 35 / 35 Great beside "Missing lands is the
+// bigger problem"; land fixes that took out Spider-Verse (Chaos) and Along the Crooked Way (Reanimator), both picked plans; one card at
+// $0.27 and $0.28 in one window. One question has one answer, and a fix never gives up a plan card while another card can go.
+const ag = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+  await loadPreconLive('doom-prevails', 'Doom Prevails'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch(); S.view = 'decks'; S.open = true; S.tab = 'list'; await loadEdh(d.commander); render();
+  for (let i = 0; i < 150 && !apexFor(d); i++) await wait(100); render();
+  // the same deck, lands at the target, however unlucky its practice games
+  const E = evalFor(d), A = analyze(d), at = Object.assign({}, A, {lands: A.T.lands}), luck = Object.assign({}, E, {sim: Object.assign({}, E.sim, {screwT5: 0.35, colourStuck: 0.05})}), H = deckHealth(d, at, luck), row = k => H.find(x => x.k === k);
+  out.agree = row('Lands').s === 'good' && row('Mana').s === 'good' && !manaStarved(Object.assign({}, d)) === (A.lands >= A.T.lands);
+  // plan cards stay: a land for a spell, and a ramp card for a spell
+  const u = deckCopy(d); u.id = 'agree-u'; const on = c => planCard(c, u); for (const e of u.cards.filter(e => isBasic(e.n))) while (e.q > 1 && analyze(u).lands > analyze(u).T.lands - 3) { cutCard(u, e.n, 1); const c = LIB.find(x => !tags(x).land && !tags(x).roles.size && x.r && x.r < 6000 && x.ci.every(z => ctxOf(u).ident.includes(z)) && !entryOf(u, x.n) && legalIn(x, 'commander') && !on(x)); addCard(u, c.n, 1); }
+  S.profile.decks.unshift(u); S.deckId = u.id; render(); for (let i = 0; i < 150 && !apexFor(u); i++) await wait(100);
+  const spells = u.cards.filter(e => !e.l && find(e.n) && !tags(find(e.n)).land).map(e => find(e.n)); out.plan = spells.filter(on).length; out.off = spells.filter(c => !on(c)).length;
+  const L = fixList(u, 'Lands'), M = fixList(u, 'Mana'); out.cuts = L.concat(M).map(p => p.cut); out.kept = L.length > 0 && L.concat(M).every(p => tags(find(p.cut)).land || !on(find(p.cut)));
+  out.guide = !on(find(fixCuts(u, 'landsUp')[0])); out.pull = !on(find(pullList(u, 1).cuts[0].n));
+  // one price a card: the window reads today's prices with the printings, and every place shows them
+  S.profile.decks = S.profile.decks.filter(x => x !== u); S.deckId = d.id; S.tab = 'list'; render(); const c = d.cards.map(e => find(e.n)).find(x => x && !tags(x).land && x.id && x.p != null && !entryOf(d, x.n).pid), p0 = c.p, s0 = scry, src = DBINFO.source; DBINFO.source = 'full'; c.p = 0.27;
+  { const H0 = phLoad(); H0.m[c._n] = [['2026-01-01', 0.26], ['2026-01-02', 0.27]]; lsSet(PH_KEY, H0); }
+  const pr = (id, usd) => ({id, set_name: 'Set ' + id, set: id, collector_number: '1', released_at: '2026-01-01', prices: {usd}, rarity: 'rare'});
+  scry = async (q, x, m, each) => { each(pr('zz1', '0.28')); each(pr('zz2', '1.50')); };
+  openCard(c.n); await wait(80); const T = s => (document.querySelector(s) || {}).textContent || '', foot = () => T('#modal .cardview .card.real .ft span:last-child');
+  out.px = [foot(), T('#card-px'), T('#prints .btn'), c.p, T('#card-ph .chip')]; out.onePrice = /^\$0\.28/.test(foot()) && /^\$0\.28 at tcgplayer\.com, checked just now/.test(T('#card-px')) && /\$0\.28/.test(T('#prints .btn')) && c.p === 0.28 && !/0\.27/.test(T('#card-px') + foot()); out.steady = T('#card-ph .chip') === 'Steady' && /\$0\.28 on/.test(T('#card-ph'));
+  document.querySelector('[data-act="print"][data-v="1"]').click(); await wait(50); out.dear = [foot(), T('#card-px')]; out.dearer = /^\$1\.50/.test(foot()) && /^\$1\.50 for this printing, cheapest \$0\.28/.test(T('#card-px'));
+  scry = s0; NEWPX.delete(c.n); c.p = p0; DBINFO.source = src; PINPX.delete('zz2'); $('#modal').hidden = true; S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
+T('UI-AGREE-01', 'One answer to one question: a deck at its land target is never told it misses lands; a fix never gives up a card of the deck’s plan while another can go; the card window shows one price for one printing, a cent is no price alert', ag.agree && ag.plan > 0 && ag.off > 0 && ag.kept && ag.guide && ag.pull && ag.onePrice && ag.steady && ag.dearer, JSON.stringify(ag));
+} catch (e) { QUIET = false; T('UI-AGREE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B103-01')) { try { if (SHARD) await RESET();
 // 54. Build 103: the Upgrades list takes spare lands only when the deck runs more than its target, one row per extra land
 // (3 over = up to 3 land swaps), each measured with fresh games; every row can show its Highest score card, with its own Swap.

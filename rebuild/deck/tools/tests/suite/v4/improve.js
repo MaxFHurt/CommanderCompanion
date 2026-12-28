@@ -64,7 +64,7 @@ const cost0 = L.cost(d0);
 const budget = Math.round(cost0 * 0.7);
 const Pc = plan(d0, {goal: 'cheaper', budget, n: 30});
 const Ac = after(d0, Pc.swaps);
-T('IM-12', 'Make it cheaper: every swap saves money and keeps the job', Pc.swaps.length > 0 && Pc.swaps.every(p => p.dp < 0 && /same job|same colours/.test(p.why[0])), JSON.stringify(Pc.swaps.slice(0, 2)));
+T('IM-12', 'Make it cheaper: every swap saves money and keeps the job', Pc.swaps.length > 0 && Pc.swaps.every(p => p.dp < 0 && /same job|same colors/.test(p.why[0])), JSON.stringify(Pc.swaps.slice(0, 2)));
 T('IM-13', 'a new budget: the deck after costs less, and meets the budget or says why not', L.cost(Ac) < cost0 && (L.cost(Ac) <= budget || Pc.notes.some(x => /over/.test(x))), '$' + cost0 + ' -> $' + L.cost(Ac) + ' for $' + budget + ' ' + JSON.stringify(Pc.notes));
 T('IM-14', 'the cheaper deck is legal and keeps its staples', legal(Ac) && ['Sol Ring', 'Arcane Signet'].every(n => Ac.cards.some(e => e.n === n) === d0.cards.some(e => e.n === n)));
 const Pb = plan(d0, {goal: 'stronger', budget: cost0});

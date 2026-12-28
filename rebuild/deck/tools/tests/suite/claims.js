@@ -33,7 +33,7 @@ for (const [slug] of list){
         let ok = false; if (f && fs.existsSync(f)){ const tj = JSON.parse(fs.readFileSync(f)); tj.container.json_dict.cardlists.forEach(L => L.cardviews.forEach(v => { if (v.potential_decks && key(v.name) === k && pct(v.num_decks / v.potential_decks) === +m[2]) ok = true; })); }
         check('theme %', ok, s, p); }
       else if (s === 'Always enters tapped') check('enters tapped', /enters tapped\.|onto the battlefield tapped/i.test(cc.o) && !/unless|if you don't/i.test(cc.o), s, p);
-      else if (s === 'Makes the same colours and can enter untapped') { const id = run('ctxOf')(d).ident, col = c2 => [...run('landColors')(c2)].filter(x => id.includes(x));
+      else if (s === 'Makes the same colors and can enter untapped') { const id = run('ctxOf')(d).ident, col = c2 => [...run('landColors')(c2)].filter(x => id.includes(x));
         const always = o => (o || '').split(/(?<=\.)\s+/).some(x => /enters tapped\.|onto the battlefield tapped/i.test(x) && !/unless|if you don't|if you control/i.test(x));
         check('same colours, untapped', col(cc).every(x => col(ca).includes(x)) && !always(ca.o), s, p); }
       else if ((m = /^Rarely run with (.+)$/.exec(s))) check('rarely run', m[1] === short && !inc.has(k), s, p);
