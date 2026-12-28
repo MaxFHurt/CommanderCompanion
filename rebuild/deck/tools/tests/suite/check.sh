@@ -13,7 +13,9 @@ PW=${PW:-/opt/node22/lib/node_modules/playwright}; export PW
 has(){ case ",$KINDS," in *",$1,"*|*",all,"*) return 0;; esac; return 1; }
 SUM=""; add(){ SUM="$SUM
 $1"; }
-server(){ curl -s -o /dev/null "http://127.0.0.1:$PORT/index.html" || (cd "$DIR" && setsid nohup python3 -m http.server "$PORT" >/dev/null 2>&1 &); sleep 1; }
+# a server left on this port by another test folder would hand the screen tests another build (28 Dec: 1.0.32 "failed" against 1.0.31)
+server(){ while V=$(curl -s "http://127.0.0.1:$PORT/version.json") && [ "$V" != "$(cat "$DIR/version.json")" ]; do echo "port $PORT serves another build, trying the next"; PORT=$((PORT + 1)); done
+  curl -s -o /dev/null "http://127.0.0.1:$PORT/index.html" || (cd "$DIR" && setsid nohup python3 -m http.server "$PORT" >/dev/null 2>&1 &); sleep 1; }
 quick(){ server; add "quick check:  $(node ui-quick.mjs "$PORT" q 2>&1 | tail -1)"; }
 uisuite(){ server; L=$(node ui-par.mjs "$PORT" check 3 2>&1); add "UI suite:     $(echo "$L" | grep '^build' | tail -1)"; F=$(echo "$L" | grep 'FAIL\|stopped early' | cut -c1-180); [ -n "$F" ] && add "$F"; }   # 3 groups side by side (5.6 min); SEQ=1 runs it in one line
 [ -n "$SEQ" ] && uisuite(){ server; L=$(node ui-test.mjs "$PORT" check 2>&1); add "UI suite:     $(echo "$L" | tail -1)"; F=$(echo "$L" | grep '^FAIL' | cut -c1-160); [ -n "$F" ] && add "$F"; }

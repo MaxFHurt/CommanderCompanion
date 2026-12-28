@@ -401,6 +401,7 @@ size and duplication, with no change in behaviour. Measure first (load time on a
 suite time), change only what the numbers point to, and prove each step with the full suites and the benchmarks unchanged.
 
 ## Done (recent, newest first)
+- **Version 1.0.32 (build 161, Deck Builder 263), 28 Dec:** As many game plans as wanted (Aaron: "unlimited gameplan options"); copy plans found by searching copy. Open test findings: PROGRESS.md.
 - **Version 1.0.31 (build 160, Deck Builder 262), 28 Dec:** Sacrifice and discard outlets read as feeding reanimator, graveyard and sacrifice plans (Aaron on Trading Post: "clearly a misread"); 22 forgotten screen tests joined the full run. Details: PROGRESS.md.
 - **Version 1.0.30 (build 159, Deck Builder 261), 28 Dec:** The two open Generate bugs fixed at the cause (Aaron: "Fix them asap"): one reference build whichever deck asks first; card data saved while Generate is open. Details and tests: PROGRESS.md.
 - **Version 1.0.29 (build 158, Deck Builder 260), 28 Dec:** Game plan picker on any deck, about 70 more plans in 13 groups, wider card readers (e3ce9c; Aaron: "We need to cover all like ideas"). Details and tests: PROGRESS.md. UI-B143-01 (two near-equal cards) fixed in 1.0.30.
