@@ -123,7 +123,7 @@ export function wholeB180C(text, compileFn, sourceName = 'This card') {
   if (/^if it had a -1\/-1 counter on it, put a -1\/-1 counter on target creature$/i.test(s)) {
     const r = c('Put a -1/-1 counter on target creature.');
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'counter' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
-    return done([{ kind: 'condition', test: 'b113-ref-counters', counter: '-1/-1', min: 1, none: false, bind: 'eventCard', skip: 1, iv: true }, r.effects[0]], r.requirements);
+    return done([{ kind: 'condition', test: 'b180C-died-counter', counter: '-1/-1', skip: 1, iv: true }, r.effects[0]], r.requirements);
   }
 
   // Forth Eorlingas!: the last sentence, after whatever the spell does first

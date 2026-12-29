@@ -2547,7 +2547,7 @@ export function parseCondition(text) {
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
 export function interveningIfFails(game, controllerId, effects, bindings) {
   const fx = (effects || []).filter(e => e.kind !== 'set-x'), first = fx[0];
-  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A|137B|140B|143C|147C|154C|158B|159B|163C)-/.test(first.test || '')))) return false;
+  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A|137B|140B|143C|147C|154C|158B|159B|163C|180C)-/.test(first.test || '')))) return false;
   const holds = conditionHolds(game, controllerId, first, bindings);
   return first.negate ? !!holds : !holds;
 }
@@ -2723,6 +2723,7 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b133C !== undefined) return b133C;
   const b179C = conditionHoldsB179C(game, controllerId, effect, bindings);   // b179C
   if (b179C !== undefined) return b179C;
+  if (effect.test === 'b180C-died-counter') return Number(bindings.eventCounters?.[effect.counter] || 0) > 0;   // b180C: Blowfly Infestation (the counters it died with)
   const b178C = conditionHoldsB178C(game, controllerId, effect, bindings);   // b178C
   if (b178C !== undefined) return b178C;
   const b176B = conditionHoldsB176B(game, controllerId, effect, bindings);   // b176B
