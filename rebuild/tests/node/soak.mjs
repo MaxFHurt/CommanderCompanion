@@ -1,6 +1,9 @@
 // Random play-through: bots take legal actions for many turns. The game must never throw,
 // never get stuck waiting on nobody, and never refuse an action the view offered.
 import { newGame } from './harness.mjs';
+import { readFileSync } from 'node:fs';
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+const MIX = process.env.SOAK_CARDS ? JSON.parse(readFileSync(process.env.SOAK_CARDS, 'utf8')).map(scryfallToDefinition) : [];   // SOAK_CARDS=<file of Scryfall cards>: mixed into every library
 
 const GAMES = Number(process.argv[2] || 25), TURNS = Number(process.argv[3] || 30);
 // Seeded PRNG (mulberry32) for the bots' choices: SOAK_SEED env or 3rd arg replays a run; otherwise a random seed is picked.
@@ -27,6 +30,10 @@ for (let g = 0; g < GAMES; g++) {
   const decks = [...['white', 'simic', 'rakdos', 'red', 'lab']].sort(() => rand() - 0.5).slice(0, 2 + (g % 3));
   const t = newGame(decks, { keepHands: true, autoPass: false, mode: g % 5 === 4 ? 'freeplay' : 'fully-tracked' });
   const game = t.game;
+  if (MIX.length) game.players.forEach((p, k) => {
+    for (const kc of p.commanders || []) game.cardDefinitions[kc.cardId] = { ...game.cardDefinitions[kc.cardId], colorIdentity: ['W', 'U', 'B', 'R', 'G'] };
+    p.deck.remainingLibrary.forEach((c, n) => { if (n % 3) return; const d = pick(MIX), id = `mix-${k}-${n}`; game.cardDefinitions[id] = { ...d, definitionId: id, manaCost: d.manaCost && rand() < 0.7 ? '{2}' : d.manaCost }; c.definitionId = id; });
+  });
   const report = (what, extra = '') => { problems++; console.log(`PROBLEM game ${g} turn ${game.turnNumber}: ${what} ${extra}`.slice(0, 600)); };
   let idle = 0;
   for (let step = 0; step < 4000 && game.status !== 'complete' && game.turnNumber <= TURNS; step++) {
@@ -73,7 +80,7 @@ for (let g = 0; g < GAMES; g++) {
     // Invariants: every card instance exists exactly once.
     if (step % 25 === 0) {
       const ids = [];
-      for (const q of game.players) for (const z of ['remainingLibrary', 'hand', 'battlefield', 'graveyard', 'exile', 'commandZone']) for (const c of q.deck[z]) ids.push(c.instanceId);
+      for (const q of game.players) for (const z of ['remainingLibrary', 'hand', 'battlefield', 'graveyard', 'exile', 'commandZone', 'phasedOut']) for (const c of q.deck[z] || []) ids.push(c.instanceId);
       for (const s of game.stack) if (s.card) ids.push(s.card.instanceId);
       if (new Set(ids).size !== ids.length) { report('duplicate card instance'); break; }
       const nonToken = ids.filter(id => !/token:/.test(id)).length;

@@ -259,7 +259,7 @@ export function leaveWatchB177C(game, event, lki, onEvent) {
   }
 }
 
-const WALK_TYPES = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
+const WALK_TYPES = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Power-Plant', 'Sphere', 'Tower', "Urza's", 'Cave', 'Town', 'Planet'];   // the nonbasic ones: Traveler's Cloak (entry.js)
 /** rules.js validateBlock: an attacker that was GRANTED <basic type>walk (a temporary keyword) can't be blocked by a creature whose controller controls a land of that type.
  *  (A card with the word in its own text is handled when it attacks, flow.js.) */
 export function landwalkReasonB177C(game, attacker, blocker) {

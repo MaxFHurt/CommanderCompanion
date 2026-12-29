@@ -5,6 +5,7 @@
 // convoke (tap creatures) and delve (exile graveyard cards). Kicker, multikicker and buyback
 // are extra costs asked for after the way to cast is chosen.
 
+import { cantPlayEntry, costEntry } from '../engine/entry.js';
 import { castLockB144B } from '../engine/effects-b144B.js';   // b144B
 import { costLessB138B } from '../engine/effects-b138B.js';   // b138B
 import { costLessB147C } from '../engine/effects-b147C.js';   // b147C
@@ -158,6 +159,7 @@ export function costChanges(game, player, def, card) {
       const eminence = /^\s*Eminence\b/i.test(line);
       if (zone === 'command' && !eminence) continue;
       let r;
+      if (c.entry || /chosen name|of the chosen/.test(line)) { const n = costEntry(player, def, p, line); if (n !== null) { if (n) { delta += n; notes.push(`${srcName}: ${Math.abs(n)} ${n > 0 ? 'more' : 'less'}`); } continue; } }   // choices made as it entered (entry.js)
       if (/^\s*Max speed\s*[—-]/i.test(line)) { if (Number(p.speed || 0) < 4) continue; line = line.replace(/^\s*Max speed\s*[—-]\s*/i, ''); }   // b122C: "Max speed — Spells you cast cost {1} less to cast." (Racers' Scoreboard) only at max speed
       if ((r = line.match(/^\s*Spells you cast but don'?t own cost \{(\d+)\} less to cast\.?\s*$/i))) {   // b154B: Gonti, Canny Acquisitor
         if (p.playerId === player.playerId && card && card.ownerId && card.ownerId !== player.playerId) { delta -= Number(r[1]); notes.push(`${srcName}: ${r[1]} less (not yours)`); }
@@ -388,8 +390,9 @@ export function anyTypeCost(cost) {
 /** Kicker / multikicker / buyback costs printed on a spell. */
 export function extraCosts(def) {
   const text = def?.oracleText || '';
+  const kickers = strip(text).match(/(?:^|\n)\s*Kicker ((?:\{[^}]+\})+) and\/or ((?:\{[^}]+\})+)/i);
   return {
-    kicker: keywordCost(text, 'Kicker'),
+    kicker: kickers ? kickers[1] : keywordCost(text, 'Kicker'), kicker2: kickers ? kickers[2] : null,
     multikicker: keywordCost(text, 'Multikicker'),
     buyback: keywordCost(text, 'Buyback'),
     // Build 49: Entwine / Escalate (modal spells), Replicate (copies), Offspring and Squad (token copies as it enters),
@@ -426,6 +429,7 @@ export function castOptions(game, player, card, def, { commander = null } = {}) 
   return modes.map(mode => {
     if (kind === 'land') {
       const result = validatePlay({ game, player, definition: def, instance: card, kind, definitions: definitionsMap(game) });
+      { const why = cantPlayEntry(game, player, def, 'land'); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // Null Chamber
       return { ...mode, ...result };
     }
     const priced = modeCost(game, player, card, def, mode, { tax });
@@ -439,6 +443,7 @@ export function castOptions(game, player, card, def, { commander = null } = {}) 
     if (mode.faceDown) result.reasons = result.reasons.filter(r => !/color identity/i.test(r));
     if (mode.sorceryOnly && !(game.activePlayerId === player.playerId && ['precombat-main', 'postcombat-main'].includes(game.phase) && !(game.stack || []).length)) { result.legal = false; result.reasons = ['A plotted card can be cast only as a sorcery.', ...(result.reasons || [])]; }
     // Silence, Ranger-Captain of Eos: "Your opponents can't cast (noncreature) spells this turn."
+    { const why = mode.faceDown ? null : cantPlayEntry(game, player, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // names, types and numbers chosen as a permanent entered (entry.js)
     { const why = castLockB144B(game, player, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b144B: Moonhold, Sphinx's Decree
     const lock = (game.castLocks || []).find(l => l.turn === game.turnNumber && l.playerIds.includes(player.playerId) && !(l.noncreature && /\bCreature\b/i.test(def?.typeLine || '')) && !(l.onlyInstantSorcery && !/\b(?:Instant|Sorcery)\b/i.test(def?.typeLine || '')) && !(l.onlyCreature && !/\bCreature\b/i.test(def?.typeLine || '')));   // b138B: Abeyance   // b144C: Cease-Fire (creature spells only)
     if (lock) { result.legal = false; result.reasons = [`${lock.source || 'An effect'} stops you casting ${lock.noncreature ? 'noncreature ' : lock.onlyCreature ? 'creature ' : ''}spells this turn.`, ...(result.reasons || [])]; }

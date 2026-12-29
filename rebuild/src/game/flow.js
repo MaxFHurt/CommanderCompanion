@@ -535,6 +535,7 @@ export function settle(game) {
     if (!f.op && f.stage === 'play' && (game.pendingConnives || []).length && game.status !== 'complete') { const c = game.pendingConnives.shift(); startOp(game, 'connive', c.playerId, { creatureId: c.creatureId, amount: c.amount, controllerId: c.controllerId }, { system: true }); continue; }
     // "As Deadpool enters": the exchange happens before anything looks at the board (state-based actions, triggers).
     if (!f.op && f.stage === 'play' && (game.pendingTextSwaps || []).length && game.status !== 'complete') { const s = game.pendingTextSwaps.shift(); startOp(game, 'text-swap', s.playerId, { cardId: s.cardId, event: s.event }, { system: true }); continue; }
+    if (!f.op && f.stage === 'play' && (game.pendingEntries || []).length && game.status !== 'complete') { const s = game.pendingEntries.shift(); startOp(game, 'as-enters', s.playerId, { cardId: s.cardId, line: s.line, event: s.event }, { system: true }); continue; }   // "As this enters, …" (as-enters.js)
     syncAttachments(game);
     if (!f.op && game.status !== 'complete') { stateBasedActions(game); stateTriggersB121C(game, commit, log); stateTriggersB125C(game, commit, log); }   // b121C: "When you control no artifacts, sacrifice this creature."; b125C: "When this creature has flying, sacrifice it." (Floodgate, Student of Elements, Rune-Tail, Immortal Coil)
     if (game.status !== 'complete') evaluateLosses(game);

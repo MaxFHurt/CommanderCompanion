@@ -3,6 +3,7 @@
 
 import { defOf, log, playerById } from './helpers.js';
 import { resyncManaSource } from '../engine/transactions.js';
+import { syncEntries } from '../engine/entry.js';
 
 const KEYWORDS = ['flying', 'first strike', 'double strike', 'deathtouch', 'haste', 'hexproof', 'indestructible', 'lifelink', 'menace', 'reach', 'trample', 'vigilance', 'shroud', 'defender', 'flash', 'ward', 'infect'];
 
@@ -82,12 +83,13 @@ export function syncAttachments(game) {
     for (const line of String(defOf(game, { ...src, grantedText: [] })?.oracleText || '').split('\n')) {
       let m, who = null, types = null;
       if ((m = line.match(/^(?:Each|All) (nonbasic )?lands? (?:is|are) an? (Plains|Island|Swamp|Mountain|Forest) in addition to (?:its|their) other land types\.?$/i))) { who = c => !m[1] || !/\bBasic\b/.test(String(defOf(game, c)?.typeLine || '')); types = [m[2][0].toUpperCase() + m[2].slice(1).toLowerCase()]; }
-      else if ((m = line.match(/^Lands you control are (Plains|Islands?|Swamps|Mountains|Forests) in addition to their other (?:land )?types\.?$/i))) { who = (c, o) => o.playerId === player.playerId; types = [m[1][0].toUpperCase() + m[1].slice(1).toLowerCase().replace(/(?<!plain)s$/, '')]; }
+      else if ((m = line.match(/^Lands you control are (Plains|Islands?|Swamps|Mountains|Forests) in addition to their other (?:land )?types\.?$/i))) { who = (c, o) => o.playerId === player.playerId; types = [m[1][0].toUpperCase() + m[1].slice(1).toLowerCase().replace(/(?<!lain)s$/, '')]; }
       else if (/^Lands you control are every basic land type in addition to their other types\.?$/i.test(line)) { who = (c, o) => o.playerId === player.playerId; types = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']; }
       if (!types) continue;
       for (const { card, player: owner } of onField.values()) if (/\bLand\b/.test(defOf(game, { ...card, grantedText: [] })?.typeLine || '') && who(card, owner)) (card.temporaryEffects = card.temporaryEffects || []).push({ kind: 'land-type', types, set: false, source: 'attachment' });
     }
   }
+  syncEntries(game, onField);   // static lines about something chosen as the permanent entered (entry.js)
   // Soulbond: a pair ends when either creature leaves or changes control; while paired, both get what the text says.
   for (const { card, player } of onField.values()) {
     if (!card.pairedWith) continue;

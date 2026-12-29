@@ -4,6 +4,7 @@ import { expandShortNameB125C } from './effects-b125C.js';   // batch 15 review:
 import { isLeadAnthemB177A } from './effects-b177A.js';   // b177A
 import { parseActivatedAbilities } from './rules.js';
 import { isTextSwapLine } from './text-box.js';
+import { isEntryLine, isEntryStatic } from './entry.js';
 import { activationOnlyB64R } from './activation-b64r.js';   // batch 64 review
 import { selfFlashKnownB177C } from './effects-b177C.js';   // batch 67 review
 import { compileEffectText } from './effects.js';
@@ -150,6 +151,7 @@ export function staticAbilitySupport(definition) {
       rows.push({ text: line, supported: true, family: 'continuous' });
       continue;
     }
+    if (isEntryStatic(line)) { rows.push({ text: line, supported: true, family: 'entry-choice' }); continue; }   // entry.js
     if (/^Devoid\b/i.test(line)) { rows.push({ text: line, supported: true, family: 'keyword/colour' }); continue; }   // b172A: the card's colours come from its data (a devoid card has none): Hope-Ender Coatl
     if (/^Mounts and Vehicles you control have haste\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'continuous' }); continue; }   // b170B: combat.js cardHasKeyword (Kolodin)
     if (/^(?:Players|You) have no maximum hand size\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'hand-size' }); continue; }   // b167A: flow.js cleanup reads the line from the battlefield
@@ -197,7 +199,7 @@ const SELF_ENTRY_X_B130C = t => /^when (?:this [a-z]+|(?!(?:an?|another|one|each
  */
 export function unreadEntryLines(definition) {
   return oracle(definition).split('\n').map(l => l.replace(/\s*\([^()]*\)/g, '').trim()).filter(l => /^As (?!long as\b|an additional\b)[^.]*? enters?(?: the battlefield)?(?: or is turned face up)?, /i.test(l)
-    && !asEntersChoiceSpec({ oracleText: l }) && !isTextSwapLine(l) && !/^As this land enters(?: the battlefield)?, you may pay \d+ life\. If you don['’]t, it enters(?: the battlefield)? tapped\.?$/i.test(l));
+    && !asEntersChoiceSpec({ oracleText: l }) && !isTextSwapLine(l) && !isEntryLine(l) && !/^As this land enters(?: the battlefield)?, you may pay \d+ life\. If you don['’]t, it enters(?: the battlefield)? tapped\.?$/i.test(l));
 }
 export function analyzeDefinitionSupport(definition) {
   const report = analyzeDefinitionSupportRaw(definition), name = definition?.name;

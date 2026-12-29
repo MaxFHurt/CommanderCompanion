@@ -31,6 +31,7 @@ import { b166cTriggerMatch, WORDING_B166C, PROBE_EVENTS_B166C, PROBE_VARIANTS_B1
 import { b120cTriggerMatch, noteB120C, PROBE_VARIANTS_B120C, PROBE_EVENTS_B120C } from './effects-b120C.js';   // b120C
 import { b119cTriggerMatch, PROBE_VARIANTS_B119C, PROBE_EVENTS_B119C, sagaFinalTriggersB119C } from './effects-b119C.js';
 import { withOverlay } from './overlay.js';
+import { holdForEntry } from './entry.js';   // "As this enters, …" choices
 import { holdForTextSwap, lastKnownText } from './text-box.js';   // text boxes exchanged as a creature enters (Deadpool)
 import { MANA_EXTRA_TEXT } from './mana-extras.js';
 import { catalogTriggerMatch, PROBE_EXTRA_EVENTS } from './triggers-catalog.js';
@@ -933,7 +934,7 @@ function tallyTurn(game, event) {
   }
 }
 export function queueTriggers(game, event) {
-  if (holdForTextSwap(game, event, defFor)) return [];
+  if (holdForTextSwap(game, event, defFor) || holdForEntry(game, event)) return [];
   // The Auras attached to a creature as it dies (still attached now): "for each Aura you controlled that was attached to it".
   if (event?.type === 'dies' && event.last?.auraControllers) event.auraControllers = event.last.auraControllers;
   if (event?.type === 'dies' && event.sourceId && !event.auraControllers)

@@ -1,4 +1,5 @@
 import { printedDef, withOverlay } from './overlay.js';
+import { cdaEntry, damageStopped, loyaltyAfterDamage } from './entry.js';
 import { dropTextBox } from './text-box.js';   // Deadpool's exchanged text box
 import { evaluateLosses } from './rules.js';
 import { clearCastState, applyEffects, parseCondition, conditionHolds } from './effects.js';
@@ -125,6 +126,7 @@ function selfScalingPt(game, card, def) {
     const n = (p?.deck?.battlefield || []).filter(c => w === 'permanent' || typeHas(definition(game, c), w)).length;
     power += n; toughness += n;
   }
+  { const c = cdaEntry(game, card, def); if (c) { power += c.power; toughness += c.toughness; } }   // Urborg Lhurgoyf, Monstrous War-Leech, Ixidron
   { const c = cdaCountB125C(game, card, def, controllerOf); if (c) { power += c.power; toughness += c.toughness; } }   // b125C: "Battle Squadron's power and toughness are each equal to the number of creatures you control"
   // Domain: "~'s power and toughness are each equal to the number of basic land types among lands you control" (Territorial Kavu; twice that: Territorial Maro; only power: Fblthp; only toughness: Aven Trailblazer)
   if ((m = text.match(/(?:^|\n)(?:Domain — )?[^.\n]*?\b(power and toughness are each|power is|toughness is) equal to (twice )?the number of basic land types among lands you control/i))) {
@@ -326,7 +328,7 @@ export function cardHasKeyword(card, def, name, game = null) {
   if ((def?.keywords || []).some(x => String(x).toLowerCase() === low))
     return true;
   // Keyword text on the card (lines that only grant it "as long as …" are checked by conditionalSelf below).
-  if (new RegExp(`\\b${n.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'i').test(String(def?.oracleText || '').split('\n').filter(l => !/\bas long as\b/i.test(l) && !(/^(?:(?:[A-Z][a-z]+ — )?(?:When|Whenever|At the beginning of)\b|[^:]*\{[^}]+\}[^:]*: )/.test(l.trim()) && new RegExp(`\\bgains? (?:[a-z ,]*?\\b)?${n.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'i').test(l)) /* b179C: a triggered or activated line that only grants the keyword (Spitting Slug "gains first strike until end of turn", Disciple of Kangee "gains flying") */ && !/^Max speed — /.test(l) && !/^Mounts and Vehicles you control have /.test(l) && !COLOUR_KEYWORDS.test(l) && !/^[^:\n]+: [^\n]*\b(?:gains?|loses?)\b[^\n]*\buntil end of turn\b/i.test(l) /* b179A: an activated "…: this creature gains flying and loses trample until end of turn" line names keywords it only grants for a turn (Canopy Dragon, Stream Hopper) */ && !/\bgains? [a-z ]+ until end of turn if you control a creature with [a-z ]+\. The same is true for /i.test(l) && !/\bfor each \{[WUBRG]\}\{[WUBRG]\} spent to cast it, it gets \+\d+\/\+\d+ and gains /i.test(l) /* b177B: Bladecoil Serpent's red line */).join('\n')))   // b170B: the Kolodin line grants haste to others, not to itself   // b173A: Majestic Myriarch's line names twelve keywords it only gains conditionally
+  if (new RegExp(`\\b${n.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'i').test(String(def?.oracleText || '').split('\n').filter(l => !/\bas long as\b/i.test(l) && !/^As .+? enters?(?: or is turned face up)?, /.test(l) && !(/^(?:(?:[A-Z][a-z]+ — )?(?:When|Whenever|At the beginning of)\b|[^:]*\{[^}]+\}[^:]*: )/.test(l.trim()) && new RegExp(`\\bgains? (?:[a-z ,]*?\\b)?${n.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'i').test(l)) /* b179C: a triggered or activated line that only grants the keyword (Spitting Slug "gains first strike until end of turn", Disciple of Kangee "gains flying") */ && !/^Max speed — /.test(l) && !/^Mounts and Vehicles you control have /.test(l) && !COLOUR_KEYWORDS.test(l) && !/^[^:\n]+: [^\n]*\b(?:gains?|loses?)\b[^\n]*\buntil end of turn\b/i.test(l) /* b179A: an activated "…: this creature gains flying and loses trample until end of turn" line names keywords it only grants for a turn (Canopy Dragon, Stream Hopper) */ && !/\bgains? [a-z ]+ until end of turn if you control a creature with [a-z ]+\. The same is true for /i.test(l) && !/\bfor each \{[WUBRG]\}\{[WUBRG]\} spent to cast it, it gets \+\d+\/\+\d+ and gains /i.test(l) /* b177B: Bladecoil Serpent's red line */).join('\n')))   // b170B: the Kolodin line grants haste to others, not to itself   // b173A: Majestic Myriarch's line names twelve keywords it only gains conditionally
     return true;
   if (Number(card?.counters?.[low] || 0) > 0 && /^(?:flying|first strike|double strike|deathtouch|haste|hexproof|indestructible|lifelink|menace|reach|shadow|trample|vigilance)$/.test(low)) return true;   // b116C: keyword counters (a flying counter)
   if (tempEffects(card, 'keyword').some(e => e.enabled !== false && String(e.keyword || '').toLowerCase() === low))
@@ -416,7 +418,7 @@ function emit(onEvent, e) { try {
 catch (err) {
   console.error('Combat event bridge failed', err);
 } }
-function combatDamageAfterPrevention(game, targetId, amount, sourceId = null) { let left = Math.max(0, Number(amount || 0)); if (game.unpreventableTurn === game.turnNumber) return left; const owner = game.players.find(p => (p.deck?.battlefield || []).some(c => c.instanceId === targetId)); const card = owner?.deck?.battlefield?.find(c => c.instanceId === targetId); if (left > 0 && Number(card?.counters?.shield || 0) > 0) {
+function combatDamageAfterPrevention(game, targetId, amount, sourceId = null) { let left = Math.max(0, Number(amount || 0)); if (game.unpreventableTurn === game.turnNumber) return left; if (left > 0 && damageStopped(game, targetId, sourceId)) return 0; const owner = game.players.find(p => (p.deck?.battlefield || []).some(c => c.instanceId === targetId)); const card = owner?.deck?.battlefield?.find(c => c.instanceId === targetId); if (left > 0 && Number(card?.counters?.shield || 0) > 0) {
   card.counters.shield = Math.max(0, Number(card.counters.shield) - 1);
   return 0;
 } for (const shield of game.damagePrevention || []) {
@@ -492,7 +494,7 @@ function applyQueue(game, queue, events, onEvent) {
       if (amount > 0 && counter) {
         target.counters = target.counters || {};
         target.lastCounterBefore = Number(target.counters[counter] || 0);   // Rith: excess damage to a planeswalker
-        target.counters[counter] = Math.max(0, Number(target.counters[counter] || 0) - amount);
+        { const left = Math.max(0, Number(target.counters[counter] || 0) - amount); target.counters[counter] = counter === 'loyalty' ? loyaltyAfterDamage(game, target, left) : left; }
         events.push(`${definition(game, target)?.name || 'It'} loses ${amount} ${counter} (${target.counters[counter]} left).`);
       }
       if (counter && !/\bCreature\b/i.test(targetType)) { /* not a creature: no damage marked */ }

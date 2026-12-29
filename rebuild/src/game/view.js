@@ -1,3 +1,4 @@
+import { entryLabel } from '../engine/entry.js';
 import { rankTools, stepLabel } from './toolbox.js';
 // What one viewer is allowed to see. The game screen renders only from this, and the host
 // sends exactly this to remote devices, so hidden cards never leave the host.
@@ -62,7 +63,7 @@ function cardView(game, card, defs, extra = {}) {
     power: creature ? effectivePower(card, def, game) : null, toughness: creature ? effectiveToughness(card, def, game) : null,
     damage: Number(card.damageMarked || 0), attachedTo: card.attachedTo || null, pairedWith: card.pairedWith || null, attachments: [...(card.attachments || [])],
     ...(card.textBox ? { textBox: { text: card.textBox.oracleText, from: card.textBox.from } } : {}),   // text boxes exchanged (Deadpool)
-    chosen: card.chosenColor || card.chosenCreatureType || card.chosenCardName || null,
+    chosen: card.chosenColor || card.chosenCreatureType || card.chosenCardName || entryLabel(card.entry, id => (game.players.find(p => p.playerId === id) || {}).displayName),
     ...extra
   };
 }

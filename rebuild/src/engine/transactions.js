@@ -1,6 +1,7 @@
 import { manaExtras } from './mana-extras.js';
 import { useNextLessB135C } from './effects-b135C.js';   // b135C
 import { withOverlay } from './overlay.js';
+import { manaStoppedEntry } from './entry.js';
 import { dropTextBox } from './text-box.js';   // Deadpool's exchanged text box
 import { evaluateLosses, lostNowB127C, basicLandManaColor, tapManaAbilities, effectiveManaOptionsForSource } from './rules.js';
 import { sync } from './deck.js';
@@ -56,6 +57,7 @@ function inferredManaCapacitySpec(game, player, card) {
   return { options, amount: options.length > 1 ? 1 : amount };
 }
 function manaSourceUsable(game, card) {
+  if (manaStoppedEntry(game, card)) return false;   // Scheming Fence
   const def = defFor(game, card);
   if (!/Creature/i.test(String(def?.typeLine || '')))
     return true;
@@ -694,6 +696,7 @@ function resolveStackTop(game) {
       place();
     applySearchResult(game, player, obj);
     game.resolvingSpellId = isCopy ? null : card.instanceId;
+    if (def) Object.defineProperty(game, 'resolvingSpellDef', { value: { colors: def.colors, typeLine: def.typeLine, manaValue: def.manaValue, name: def.name }, enumerable: false, configurable: true, writable: true });   // protection (entry.js)
     try { notes.push(...applyTrackedEffects(game, player, obj.effects || [], { ...obj.effectBindings, sourceId: card.instanceId })); } finally { game.resolvingSpellId = null; }
     // "Exile Teferi's Protection." / "Shuffle this card into its owner's library.": the spell goes there instead.
     if (!isCopy && to !== 'battlefield' && game.spellExileSelf === card.instanceId) { to = 'exile'; card.zone = 'exile'; obj.to = 'exile'; }

@@ -95,7 +95,7 @@ export function answerDecision(game, me, d, rng = Math.random, tries = 0) {
       }
       return min;
     }
-    case 'text': return (d.suggestions || ['Human'])[0];
+    case 'text': return d.suggestions?.[0] || 'Human';
     case 'confirm': return !/pay \d+ life|lose \d+ life/i.test(`${d.prompt || ''}`) || tries > 0 ? tries === 0 : false;
     case 'arrange': {
       // Scry / look at the top: keep lands on top while short of them, spells otherwise.

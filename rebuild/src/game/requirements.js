@@ -9,6 +9,7 @@ import { gatherCatalogRequirement, cardFitsWords } from '../engine/effects-catal
 import { CREATURE_TYPES } from '../data/creature-types.js';
 const GY_SUBTYPES = new Set(CREATURE_TYPES.map(x => x.toLowerCase()));   // batch 44 review
 import { COLOR_NAMES, defOf, opponentsOf, alivePlayers, playerById, plural, turnOrderFrom } from './helpers.js';
+import { playerProtected, protectedFromDef } from '../engine/entry.js';
 import { cardHasKeyword, effectivePower, effectiveToughness } from '../engine/combat.js';
 import { cardMatchesFilter, resolveAmount, limitOf, conditionHolds, exiledWith, locateCardInGame } from '../engine/effects.js';
 
@@ -33,6 +34,7 @@ export function protectionsOf(game, card) {
 /** Does a source (its colors and types) have a quality the permanent is protected from? */
 export function protectedFrom(game, card, source) {
   if (!source) return false;
+  if (card?.instanceId && protectedFromDef(game, card, source)) return true;   // also card types, mana values (entry.js)
   const p = protectionsOf(game, card);
   if (!p.size) return false;
   if (p.has('everything')) return true;
@@ -64,6 +66,7 @@ export function canTarget(game, card, player, source = null) {
 /** Players with "You have hexproof/shroud" (Leyline of Sanctity, True Believer) can't be targeted by opponents / anyone. */
 export function canTargetPlayer(game, target, player, source = null) {
   if (target.protectionFromEverything) return false;
+  if (source && playerProtected(game, target, source)) return false;   // Serra's Emissary
   // Veil of Summer: "You … gain hexproof from blue and from black until end of turn."
   if (target.playerId !== player?.playerId && target.hexproofFrom?.turn === game?.turnNumber && (source?.colors || []).some(c => target.hexproofFrom.colors.includes(c))) return false;
   if (target.playerId !== player?.playerId && target.hexproofTurn === game?.turnNumber) return false;   // Dawn's Truce

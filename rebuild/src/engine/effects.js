@@ -1,6 +1,7 @@
 // Commander Companion V0.7.27 shared Oracle-effect resolver.
 // Design rule: an automated effect must mutate authoritative game state or fail loudly.
 import { withOverlay } from './overlay.js';
+import { copiedEntry, damageStopped, loyaltyAfterDamage } from './entry.js';
 import { dropTextBox } from './text-box.js';   // Deadpool's exchanged text box
 import { faceDownDefinition as faceDownDefinitionLazy } from './face-down.js';
 import { compileCatalogClause, compileB101Only, compileB110Only, compileLinkedOnly, applyCatalogEffect, prepareBindings, regenerates, compileCatalogSequence, TOKEN_TEXT } from './effects-catalog.js';
@@ -282,7 +283,7 @@ export function locateCardInGame(game, id) {
   return null;
 }
 /** What a copy of this permanent copies: not its exchanged text box (707.2, layer 3 is after copying). */
-export function copyableDef(game, card) { return definitionFor(game, card?.textBox ? { ...card, textBox: null } : card); }
+export function copyableDef(game, card) { return definitionFor(game, card?.textBox || card?.entry ? { ...card, textBox: null, entry: copiedEntry(card.entry) } : card); }
 export function definitionFor(game, card) { return withOverlay(card, plainDefinitionFor(game, card)); }
 /** Rebuild a mutated pile's stored definition (the top card's characteristics, every card's abilities). */
 export function refreshMutated(game, card) { const d = mutatedDefinition(game, card); if (d) card.mutatedDef = d; else delete card.mutatedDef; }
@@ -477,7 +478,7 @@ function shuffled(array) {
 function markDamage(game, card, n) {
   const t = String(definitionFor(game, card)?.typeLine || '');
   const counter = /\bPlaneswalker\b/.test(t) && !/\bCreature\b/.test(t) ? 'loyalty' : /\bBattle\b/.test(t) && !/\bCreature\b/.test(t) ? 'defense' : null;
-  if (counter && n > 0) { card.counters = card.counters || {}; card.lastCounterBefore = Number(card.counters[counter] || 0); card.counters[counter] = Math.max(0, Number(card.counters[counter] || 0) - n); return; }
+  if (counter && n > 0) { card.counters = card.counters || {}; card.lastCounterBefore = Number(card.counters[counter] || 0); const left = Math.max(0, Number(card.counters[counter] || 0) - n); card.counters[counter] = counter === 'loyalty' ? loyaltyAfterDamage(game, card, left) : left; return; }
   card.damageMarked = Number(card.damageMarked || 0) + n;
 }
 /** Tap or untap; "if a permanent with a stun counter would become untapped, instead remove a stun counter from it".
@@ -942,7 +943,7 @@ function applyProliferate(game, controller, effect, bindings, notes) {
   notes.push(`${controller.displayName} proliferates.`);
   emit(bindings, { type: 'proliferated', playerId: controller.playerId, controllerId: controller.playerId });
 }
-function preventDamage(game, targetId, amount, sourceId = null) { let left = Math.max(0, Number(amount || 0)); if (game.unpreventableTurn === game.turnNumber) return left; const hit = locateCardInGame(game, targetId); if (left > 0 && hit?.zone === 'battlefield' && Number(hit.card?.counters?.shield || 0) > 0) {
+function preventDamage(game, targetId, amount, sourceId = null) { let left = Math.max(0, Number(amount || 0)); if (game.unpreventableTurn === game.turnNumber) return left; if (left > 0 && damageStopped(game, targetId, sourceId)) return 0; const hit = locateCardInGame(game, targetId); if (left > 0 && hit?.zone === 'battlefield' && Number(hit.card?.counters?.shield || 0) > 0) {
   hit.card.counters.shield = Math.max(0, Number(hit.card.counters.shield) - 1);
   return 0;
 } for (const shield of game.damagePrevention || []) {

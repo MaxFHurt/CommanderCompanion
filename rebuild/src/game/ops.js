@@ -15,6 +15,8 @@ import { manaExtras, ANY_COLORS } from '../engine/mana-extras.js';
 import { activationReduction } from '../engine/rules.js';
 import { applyEntersChoices, createTransactionEngine, refreshManaSource } from '../engine/transactions.js';
 import { textBase } from '../engine/overlay.js';
+import { activationMoreEntry } from '../engine/entry.js';
+import { runAsEnters } from './as-enters.js';
 import { applyTextBox, textBoxOf } from '../engine/text-box.js';
 import {
   parseManaCost, planMana, playerManaAvailability, parseActivatedAbilities, validateActivatedAbilityFull,
@@ -342,7 +344,7 @@ function runPlay(game, op, ask) {
     let entersTapped = basic ? false : entersBattlefieldTapped({ definition: def, battlefield: player.deck.battlefield, definitions: game.cardDefinitions });
     let lifeCost = 0;
     const life = text.match(/(?:enters(?: the battlefield)? tapped unless you pay|you may pay) (\d+) life/i);
-    if (life && /enters(?: the battlefield)? tapped|if you don['’]t, it enters(?: the battlefield)? tapped/i.test(text)) {
+    if (life && !/choose a basic land type\. Then you may pay/i.test(text) && /enters(?: the battlefield)? tapped|if you don['’]t, it enters(?: the battlefield)? tapped/i.test(text)) {
       const cost = Number(life[1]);
       const pay = ask('land:life', () => ({
         playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} — as it enters`,
@@ -390,6 +392,10 @@ function runPlay(game, op, ask) {
       options: [{ id: 'kick', label: `Kick it (${extras.kicker} more)`, disabled: !affordable(extras.kicker) }, { id: 'no', label: 'Don’t kick' }]
     }));
     if (kick === 'kick') { extraCost += extras.kicker; kickCount = 1; }
+    if (extras.kicker2) {   // "Kicker {U} and/or {B}": each once
+      const more = ask('kicker2', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} — kicker`, prompt: `Pay the other kicker cost ${extras.kicker2} too?`, options: [{ id: 'kick', label: `Kick it (${extras.kicker2} more)`, disabled: !affordable(extraCost + extras.kicker2) }, { id: 'no', label: 'Don’t kick' }] }));
+      if (more === 'kick') { extraCost += extras.kicker2; kickCount++; }
+    }
   }
   if (extras.multikicker) {
     let max = 0;
@@ -837,7 +843,7 @@ function wardCosts(game, player, ids) {
       const m = c && text.match(/(?:^|\n|,\s*)Ward\s*(?:[—-]\s*)?((?:\{[^}]+\})+)/i);
       const life = c && text.match(/(?:^|\n|,\s*)Ward\s*[—-]\s*Pay (\d+) life/i);
       // Rith, Liberated Primeval: "Other Dragons you control have ward {2}." (a granted ward: the same cost as the card's own).
-      const granted = c && !m && !life ? (p.deck?.battlefield || []).filter(g => g.instanceId !== id).map(g => String(defOf(game, g)?.oracleText || '').replace(/\([^()]*\)/g, '').match(/Other ([A-Z][a-z]+)s you control have ward ((?:\{[^}]+\})+)/)).find(g => g && new RegExp(`\\b${g[1]}\\b`).test(String(defOf(game, c)?.typeLine || '').split('—')[1] || '')) : null;
+      const granted = c && !m && !life ? (p.deck?.battlefield || []).filter(g => g.instanceId !== id || /(?:^|\n)[A-Z][a-z]+s you control have ward/.test(String(defOf(game, g)?.oracleText || ''))).map(g => String(defOf(game, g)?.oracleText || '').replace(/\([^()]*\)/g, '').match(/(?:Other )?([A-Z][a-z]+)s you control have ward ((?:\{[^}]+\})+)/)).find(g => g && new RegExp(`\\b${g[1]}\\b`).test(String(defOf(game, c)?.typeLine || '').split('—')[1] || '')) : null;
       if (m) out.push({ id, name: defOf(game, c)?.name || 'It', cost: m[1] });
       else if (granted) out.push({ id, name: defOf(game, c)?.name || 'It', cost: granted[2] });
       else if (life) out.push({ id, name: defOf(game, c)?.name || 'It', cost: '', life: Number(life[1]) });
@@ -1077,7 +1083,8 @@ function runActivate(game, op, ask) {
   if (/\bnumber of [a-z+\/0-9-]+ counters on (?:this|SELFNAME)\b/i.test(ability.effect || '') && ability.sacrificesSelf) bindings.b179ACounters = { ...(card.counters || {}) };   // b179A: Discordant Dirge, "X is the number of verse counters on this enchantment": the source is sacrificed as a cost, so keep its counters as it was activated
   // "Remove all charge counters from this artifact: It deals that much damage" (Relic Amulet): "that much" is what the cost counted.
   if (bindings.costCount != null && bindings.eventAmount == null && /\bthat (?:many|much)\b/i.test(ability.effect || '')) bindings.eventAmount = bindings.costCount;
-  let manaText = adjustGeneric((ability.cost.match(/\{(?:\d+|X|[WUBRGC](?:\/[WUBRGC])?(?:\/P)?|2\/[WUBRG])\}/gi) || []).join(''), -activationReduction(game, player, ability, def));   // b174A: def = the source (Arm-Mounted Anchor's conditional equip discount)
+  const moreCost = activationMoreEntry(game, def, ability);   // Anointed Peacekeeper
+  let manaText = adjustGeneric((ability.cost.match(/\{(?:\d+|X|[WUBRGC](?:\/[WUBRGC])?(?:\/P)?|2\/[WUBRG])\}/gi) || []).join(''), -activationReduction(game, player, ability, def)) + (moreCost ? `{${moreCost}}` : '');   // b174A: def = the source (Arm-Mounted Anchor's conditional equip discount)
   // Throne of Eldraine: "Spend only mana of the chosen color to activate this ability."
   const onlyColor = /Spend only mana of the chosen color to activate this ability/i.test(ability.text || '') ? card.chosenColor : null;
   const pool = playerManaAvailability(player, game);
@@ -1847,14 +1854,23 @@ function runTextSwap(game, op, ask) {
   refreshManaSource(game, other.q, other.c);
   log(game, `${def.name} and ${other.d.name} (${other.q.displayName}) exchange text boxes.`, { playerId: player.playerId });
   if (choices) applyEntersChoices(game, card, choices);
+  textEnters(game, card, fresh, choices, def.name);
+  go();
+}
+/** What rules text a permanent got as it entered (an exchanged text box, a copied card) does right then: enters tapped, with counters. */
+function textEnters(game, card, fresh, choices, name) {
   const text = String(fresh.oracleText || '').replace(/\([^()]*\)/g, '');
   const put = (name, n) => { if (n > 0) { card.counters = card.counters || {}; card.counters[name] = Number(card.counters[name] || 0) + n; } };
-  if (/(?:^|\n)This creature enters(?: the battlefield)? tapped\b(?! unless)/i.test(text)) card.tapped = true;
+  if (/(?:^|\n)[^\n.]*? enters(?: the battlefield)? tapped\b(?! unless)/i.test(text)) card.tapped = true;
   const counters = /counters? on it (?:for each|if|where|unless|equal)/i.test(text) ? null : entersWithCountersSpec(fresh);
   if (counters && counters.amount !== 'X') put(counters.counter, Number(counters.amount));
-  else if (!choices && /This creature enters(?: the battlefield)? with [^.\n]*counter/i.test(text) && !counters) log(game, `${def.name}: put the counters its new text says it enters with on it by hand.`);
+  else if (!choices && / enters(?: the battlefield)? with [^.\n]*counter/i.test(text) && !counters) log(game, `${name}: put the counters its new text says it enters with on it by hand.`);
   for (const [kw, name] of [['Vanishing', 'time'], ['Fading', 'fade'], ['Modular', '+1/+1']]) put(name, Number(text.match(new RegExp(`(?:^|\\n)\\s*${kw} (\\d+)`, 'i'))?.[1] || 0));
-  go();
+}
+function runEntry(game, op, ask) {
+  const player = playerById(game, op.playerId);
+  runAsEnters(game, op, ask, { ask: copy => askAsEnters(game, player, copy, (key, spec) => ask(`copy:${key}`, () => ({ ...spec(), cancellable: false })), copy.name),
+    apply: (card, copy, choices) => { if (choices) applyEntersChoices(game, card, choices); textEnters(game, card, copy, choices, copy.name); } });
 }
 /** The definition before any overlay (the face it shows). */
 function plainDefOf(game, card) { const base = game.cardDefinitions?.[card.definitionId]; return Number.isInteger(card.activeFaceIndex) ? faceDefinition(base, card.activeFaceIndex) || base : base; }
@@ -2174,4 +2190,4 @@ function runSpecial(game, top, player, ask) {
   after();
 }
 
-export const OPS = { play: runPlay, activate: runActivate, trigger: runTrigger, resolve: runResolve, 'draw-choice': runDrawChoice, connive: runConnive, 'dredge-draw': runDredgeDraw, 'legend-rule': runLegendRule, 'text-swap': runTextSwap };
+export const OPS = { 'as-enters': runEntry, play: runPlay, activate: runActivate, trigger: runTrigger, resolve: runResolve, 'draw-choice': runDrawChoice, connive: runConnive, 'dredge-draw': runDredgeDraw, 'legend-rule': runLegendRule, 'text-swap': runTextSwap };

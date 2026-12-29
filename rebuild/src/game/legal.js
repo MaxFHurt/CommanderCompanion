@@ -13,6 +13,7 @@ import { parseSubject, subjectMatches } from '../engine/trigger-subject.js';
 
 const HAND_MANA_COST = /^Exile\s+(?:this card|[^:]+?)\s+from your hand$/i;
 
+import { cantActivateEntry } from '../engine/entry.js';
 export function stackTop(game) {
   return (game.stack || []).at(-1) || null;
 }
@@ -294,6 +295,7 @@ export function activationRules(text) {
 }
 /** Why the ability cannot be used right now because of its "Activate only …" text, or null. */
 export function activationBlock(game, player, card, ability) {
+  { const why = cantActivateEntry(game, card, ability); if (why) return why; }   // a name or permanent chosen as another one entered (entry.js)
   // Detain (build 110): its activated abilities can't be activated (mana abilities may be).
   if (!ability?.manaAbility && (card?.temporaryEffects || []).some(e => e?.kind === 'detained')) return 'Detained: its abilities can’t be activated until its detainer’s next turn.';
   // Boast: "Activate only if this creature attacked this turn and only once each turn."

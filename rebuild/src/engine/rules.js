@@ -1,3 +1,4 @@
+import { activationMoreEntry, attackDirectionBlock, nowDef, protectedFromDef } from './entry.js';
 import { blockExceptReasonB135B, withoutExceptLinesB135B } from './effects-b135B.js';   // b135B
 import { blockExceptReasonB163A } from './effects-b163A.js';   // b163A
 import { moveRollOutOfCostB137C } from './effects-b137C.js';   // b137C
@@ -521,6 +522,7 @@ export function validateAttack({ game, attackerId, defenderId, instance, definit
   const goaders = goadersOf(game, instance, attackerId);
   if (goaders.has(defenderId) && (game.players || []).some(p => !p.eliminated && p.playerId !== attackerId && !goaders.has(p.playerId)))
     reasons.push('This creature is goaded: it must attack a player who did not goad it.');
+  { const why = attackDirectionBlock(game, attackerId, defenderId); if (why) reasons.push(why); }   // Pramikon
   { const why = cantAttackBlockB141A(game, instance, definition, 'attack'); if (why) reasons.push(why); }   // b141A
   { const why = restrictedUnlessB117C(game, instance, definition, 'attack'); if (why) reasons.push(why); }   // b117C: "can't attack (or block) unless there are four or more card types among cards in your graveyard"
   const haste = instanceKeyword(instance, definition, 'Haste') || cardHasKeyword(instance, definition, 'Haste', game);   // b116C: haste from a Max speed line
@@ -539,6 +541,7 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   if (combatRestriction(blocker, 'cant-block') || combatRestriction(blocker, 'cant-attack-or-block'))
     reasons.push('This creature cannot block this turn.');
   const bt = withoutConditionalLinesB117C(definition), at = withoutConditionalLinesB117C(attackerDefinition);   // b117C: the conditional lines are checked below
+  if (game && attacker && protectedFromDef(game, attacker, blocker?.instanceId ? nowDef(game, blocker) : definition)) reasons.push('Protection: this creature can’t block that attacker.');   // 702.16f
   { const why = cantAttackBlockB141A(game, blocker, definition, 'block'); if (why) reasons.push(why); }   // b141A
   { const why = restrictedUnlessB117C(game, blocker, definition, 'block'); if (why) reasons.push(why); if (attacker && cantBeBlockedNowB117C(game, attacker, attackerDefinition)) reasons.push('This attacker cannot be blocked (its condition holds).'); }   // b117C
   if (/can'?t block/i.test(bt) || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')))
@@ -887,9 +890,9 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
     // life or mana, whichever the player can pay
     const lifeOk = Number(player.life || 0) >= ability.costChoice.life, manaOk = planMana(playerManaAvailability(player, game), ability.costChoice.mana, 0, { lifeAvailable: 0 }).ok;
     if (!lifeOk && !manaOk) reasons.push(`Pay ${ability.costChoice.life} life or ${ability.costChoice.mana}: you can pay neither.`);
-  } else if (manaCost && player) {
-    const red = activationReduction(game, player, ability, definition);
-    const reduced = red ? manaCost.replace(/\{(\d+)\}/, (_, n) => `{${Math.max(0, Number(n) - red)}}`).replace(/\{0\}/, '') : manaCost;
+  } else if ((manaCost || activationMoreEntry(game, definition, ability)) && player) {
+    const red = activationReduction(game, player, ability, definition), more = activationMoreEntry(game, definition, ability);   // Anointed Peacekeeper
+    const reduced = (more ? `{${more}}` : '') + (red ? manaCost.replace(/\{(\d+)\}/, (_, n) => `{${Math.max(0, Number(n) - red)}}`).replace(/\{0\}/, '') : manaCost);
     const payment = planMana(playerManaAvailability(player, game), reduced, 0, { lifeAvailable: Math.max(0, Number(player?.life || 0) - Number(ability?.lifeCost || 0)) });
     if (!payment.ok)
       reasons.push(payment.reason);
@@ -982,6 +985,7 @@ export function entersBattlefieldTapped({ definition, battlefield = [], definiti
   if (!/enters(?: the battlefield)? tapped/i.test(text))
     return false;
   const getDef = c => definitions instanceof Map ? definitions.get(c.definitionId) : definitions?.[c.definitionId];
+  if (/choose a basic land type\. Then you may pay \d+ life/i.test(text)) return false;   // Multiversal Passage: asked as it enters
   const fewer = text.match(/enters(?: the battlefield)? tapped unless you control (\d+|one|two|three|four|five|six|seven|eight|nine|ten) or fewer other lands/i);
   if (fewer) {
     const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
@@ -1003,6 +1007,7 @@ export function entersBattlefieldTapped({ definition, battlefield = [], definiti
     return battlefield.filter(matches).length < need;
   }
   // Common "unless you control a TYPE" land clause. If the condition can be proven true, it enters untapped.
+  if (/you may (?:reveal an? [^.]*? card from your hand|behold an? \w+)\. (?:If you don['’]t, this land enters tapped|This land enters tapped unless you revealed)/i.test(text)) return false;   // asked as it enters (as-enters.js)
   const m = text.match(/enters(?: the battlefield)? tapped unless you control (?:a|an) ([A-Za-z]+)(?: or (?:a|an) ([A-Za-z]+))?/i);
   if (m) {
     const types = [m[1], m[2]].filter(Boolean);

@@ -4,6 +4,7 @@
 // combat, state-based actions, triggers and the screen all see the creature.
 
 import { applyTextBox } from './text-box.js';
+import { applyEntry } from './entry.js';   // what was chosen as it entered
 
 const CARD_TYPES = ['Kindred', 'Tribal', 'Artifact', 'Enchantment', 'Land', 'Creature', 'Planeswalker', 'Battle'];
 
@@ -33,7 +34,8 @@ function applyLandType(out, e) {
   const before = new Set(subs);
   out.typeLine = `${left} — ${[...new Set([...kept, ...types])].join(' ')}`.replace(/ — $/, '');
   const lines = types.filter(t => e.set || !before.has(t)).map(t => `{T}: Add {${BASIC_MANA[t]}}.`);
-  if (e.set) { out.oracleText = lines.join('\n'); out.keywords = []; }
+  if (e.tax) for (let i = 0; i < lines.length; i++) lines[i] = lines[i].replace('{T}:', '{T}, Pay 1 life:');   // Thran Portal
+  if (e.set) { out.oracleText = e.text || lines.join('\n'); out.keywords = []; }   // e.text: Alpine Moon
   else if (lines.length) out.oracleText = [out.oracleText, ...lines].filter(Boolean).join('\n');
 }
 
@@ -77,7 +79,7 @@ function leveled(card, def) {
 /** The printed definition of a permanent, with an exchanged text box (for the readers that look at printed rules text). */
 export function printedDef(game, card) {
   const def = game?.cardDefinitions?.[card?.definitionId];
-  return card?.textBox ? withOverlay(card, def) : def;
+  return card?.textBox || card?.entry ? withOverlay(card, def) : def;
 }
 
 /** What the card is before Room doors, granted abilities and temporary changes: its (mutated or copied) definition and an exchanged text box. */
@@ -97,6 +99,7 @@ export function withOverlay(card, def) {
     def = { ...def, name: faces.map(f => f.name).join(' // '), oracleText: faces.map(f => f.oracleText || '').join('\n'), manaValue: faces.reduce((n, f) => n + Number(f.manaValue ?? f.cmc ?? 0), 0) };
   }
   if (def && /Class|Level up/.test(`${def.typeLine}${String(def.oracleText || '').slice(0, 12)}`)) def = leveled(card, def);
+  if (def && card?.entry) { def = applyEntry(def, card.entry); if (card.entry.land) { def = { ...def }; applyLandType(def, card.entry.land); } }   // the choices of "As this enters, …" (entry.js)
   // Abilities granted in quotes by an Aura, Equipment or anthem ('Equipped creature has "{T}: …"'), kept on the card by
   // attachments.js syncAttachments.
   if (def && card?.grantedText?.length) def = { ...def, oracleText: [def.oracleText, ...card.grantedText].filter(Boolean).join('\n') };

@@ -127,6 +127,10 @@ export function wholeB164C(text, compileFn, sourceName = 'This card') {
   if (/^flip a coin\. if you lose the flip, turn this creature face down\.?$/i.test(s))
     return done([{ kind: 'flip-coin' }, { kind: 'condition', test: 'coin', won: false, skip: 1 }, { kind: 'b164C-face-down-self' }]);
 
+  // --- Vesuvan Shapeshifter (entry.js): the ability its copy has
+  if (/^you may turn this creature face down\.?$/i.test(s))
+    return done([{ kind: 'condition', test: 'chosen', bind: 'mayDo0', skip: 1 }, { kind: 'b164C-face-down-self' }], [{ kind: 'yes-no', bind: 'mayDo0', label: 'Turn this creature face down?' }]);
+
   // --- Shatter Assumptions (each mode): the cards are picked by the rules, not by anyone
   if ((m = s.match(/^target opponent reveals their hand and discards all (colorless nonland|multicolored) cards\.?$/i)))
     return done([{ kind: 'b164C-discard-all', playerBind: 'player0', which: m[1].toLowerCase() }], [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'target opponent' }]);
@@ -207,9 +211,10 @@ export function applyB164C(game, controllerId, effect, bindings, notes, run, emi
     if (!hit || hit.zone !== 'battlefield') { notes.push('It is no longer on the battlefield.'); return true; }
     const c = hit.card;
     if (c.realDefinitionId) { notes.push(`${nameOf(c)} is already face down.`); return true; }
-    const mm = String(definitionFor(game, c)?.oracleText || '').replace(/\s*\([^()]*\)/g, '').match(/(?:^|\n)\s*(Megamorph|Morph|Disguise) ((?:\{[^}]+\})+)/i);
+    const mm = String((c.copyDef ? game.cardDefinitions?.[c.definitionId] : definitionFor(game, c))?.oracleText || '').replace(/\s*\([^()]*\)/g, '').match(/(?:^|\n)\s*(Megamorph|Morph|Disguise) ((?:\{[^}]+\})+)/i);
     game.cardDefinitions[FACE_DOWN_ID] = game.cardDefinitions[FACE_DOWN_ID] || faceDownDefinition();
     const was = nameOf(c);
+    delete c.copyDef; delete c.copyUntilTurn;   // Vesuvan Shapeshifter: a copy only until it is turned face down
     c.realDefinitionId = c.definitionId; c.definitionId = FACE_DOWN_ID; c.faceDownKind = mm && /disguise/i.test(mm[1]) ? 'disguise' : 'morph';
     c.castFlags = { turnUpCost: mm ? mm[2] : null, megamorph: !!mm && /megamorph/i.test(mm[1]) };
     notes.push(`${was} is turned face down.`);

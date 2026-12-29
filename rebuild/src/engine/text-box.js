@@ -43,6 +43,7 @@ export function applyTextBox(def, box) {
 /** The card's text box goes away as it leaves the battlefield; it is remembered for its own "dies" and "leaves" abilities. */
 export function dropTextBox(card) {
   if (!card) return;
+  delete card.entry; delete card.entryCopyBy;   // what was chosen as it entered (entry.js)
   delete card.lastTextBox;
   if (card.textBox) { card.lastTextBox = card.textBox; delete card.textBox; }
 }
