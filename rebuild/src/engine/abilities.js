@@ -58,6 +58,12 @@ export function modalSpellSpec(definition) {
     const modes = spree.map(x => x[2].trim());
     return { count: 1, oneOrMore: true, repeat: false, commanderBoth: false, modes, spreeCosts: spree.map(x => x[1]), compiledModes: modes.map(mode => compileEffectText(mode, { sourceName: definition?.name || 'Modal spell' })) };
   }
+  // b182B: Tiered: "• Name — {cost} — text" lines; exactly one is chosen and its cost is added (ops.js, as for Spree).
+  const tiered = /^Tiered\b/i.test(text) ? [...text.matchAll(/(?:^|\n)\s*•\s*[^\n—]+—\s*((?:\{[^}]+\})+)\s*—\s*([^\n]+)/g)] : [];
+  if (tiered.length >= 2) {
+    const modes = tiered.map(x => x[2].trim());
+    return { count: 1, oneOrMore: false, repeat: false, commanderBoth: false, modes, spreeCosts: tiered.map(x => x[1]), compiledModes: modes.map(mode => compileEffectText(mode, { sourceName: definition?.name || 'Modal spell' })) };
+  }
   // "Choose one —", "Choose one or more —" (Farewell), "Choose one. If you control a commander as you cast this
   // spell, you may choose both instead." (Jeska's Will, Akroma's Will).
   // "Choose three. You may choose the same mode more than once." (the Confluences)

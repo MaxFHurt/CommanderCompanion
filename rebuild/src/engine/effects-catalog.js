@@ -46,6 +46,7 @@ import { gatherB178A } from './effects-b178A.js';   // b178A
 import { gatherB180A } from './effects-b180A.js';   // b180A
 import { gatherB180C } from './effects-b180C.js';   // b180C
 import { gatherB181B } from './effects-b181B.js';   // b181B
+import { gatherB182B } from './effects-b182B.js';   // b182B
 import { gatherB179A } from './effects-b179A.js';   // b179A
 import { gatherB171B } from './effects-b171B.js';   // b171B
 import { gatherB174C } from './effects-b174C.js';   // b174C
@@ -957,6 +958,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB180A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b180A
   if (gatherB180C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b180C
   if (gatherB181B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b181B
+  if (gatherB182B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b182B
   if (gatherB178A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b178A: Agonizing Memories
   if (gatherB179A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b179A: Sadistic Augermage, Discordant Dirge
   if (gatherB169A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b169A: Ob Nixilis the Adversary

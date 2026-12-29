@@ -546,6 +546,7 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   { const why = restrictedUnlessB117C(game, blocker, definition, 'block'); if (why) reasons.push(why); if (attacker && cantBeBlockedNowB117C(game, attacker, attackerDefinition)) reasons.push('This attacker cannot be blocked (its condition holds).'); }   // b117C
   if (/can'?t block/i.test(bt) || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')))
     reasons.push('This creature cannot block.');
+  if (game && game.noBlocksTurnB182B === game.turnNumber) reasons.push('Creatures can\u2019t be blocked this turn.');   // b182B: Venser, the Sojourner
   if (/can'?t be blocked/i.test(withoutExceptLinesB135B(at)) || combatRestriction(attacker, 'cant-be-blocked'))
     reasons.push('This attacker cannot be blocked.');
   if (combatRestriction(attacker, 'cant-be-blocked-by-tokens') && blocker?.token) reasons.push('This attacker cannot be blocked by creature tokens this turn.');   // b181B: Legion Loyalist
@@ -961,6 +962,11 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
     if (/target card in (?:a|your) graveyard/i.test(effect)) {
       const players = /your graveyard/i.test(effect) ? [player] : (game?.players || []);
       targetFound = players.filter(Boolean).some(q => (q.deck?.graveyard || []).length > 0);
+    }
+    // b182B: Dawn-Blessed Pennant "target card of the chosen type from your graveyard".
+    if (/target card of the chosen type from your graveyard/i.test(effect)) {
+      const type = instance?.chosenCreatureType;
+      targetFound = !!type && (player.deck?.graveyard || []).some(q => { const d = game?.cardDefinitions?.[q.definitionId]; return new RegExp(`\\b${type}\\b`, 'i').test(String(d?.typeLine || '').split('\u2014')[1] || '') || /\bChangeling\b/.test(d?.oracleText || ''); });
     }
     // "target card exiled with this artifact": needs a card this permanent still holds in exile (607.2a).
     if (/target (?:[a-z ]+? )?card (?:you own )?(?:with mana value \w+ )?exiled with\b/i.test(effect))

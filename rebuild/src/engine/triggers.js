@@ -82,6 +82,8 @@ function sourceRows(game, event) {
     }
     // b119C: a card haunting a creature listens from exile for that creature dying.
     if (event?.type === 'dies') for (const c of p.deck?.exile || []) if (c.haunting && c.haunting === event.sourceId) rows.push({ player: p, card: c, definition: defFor(game, c), zone: 'exile', lastKnown: false });
+    // b182B: an emblem with a triggered ability (Professor Dellian Fel, Venser): the emblem itself is the source.
+    for (const e of p.emblems || []) if (/^(?:When|Whenever|At)\b/.test(String(e.text || ''))) rows.push({ player: p, card: { instanceId: e.id, emblemB182B: true }, definition: { name: `${e.source || 'Emblem'} emblem`, oracleText: e.text, typeLine: 'Emblem' }, zone: 'emblem', lastKnown: false });
     // Suspended cards count down from exile.
     for (const c of p.deck?.exile || []) if (c.suspended && c.instanceId !== event?.sourceId) rows.push({ player: p, card: c, definition: defFor(game, c), zone: 'exile', lastKnown: false });
   }
@@ -770,7 +772,7 @@ function attackCountB114(game, ability, event) {
   if (event.type !== 'attackers-declared' || event.amount != null) return null;
   const m = String(ability.trigger || ability.text || '').match(/^Whenever you attack with one or more ((?:[a-z]+ )*?)creatures\b/i);
   // b167C: "Whenever you attack with one or more Zombies, draw that many cards …" (Varina): the Zombies among the attackers are counted.
-  const mt = !m && /\bthat (?:many|much)\b/i.test(String(ability.effect || '')) ? String(ability.trigger || ability.text || '').match(/^Whenever you attack with one or more ([A-Z][a-z]+)s\b/) : null;
+  const mt = !m && /\bthat (?:many|much)\b/i.test(String(ability.effect || '')) ? String(ability.trigger || ability.text || '').match(/^Whenever you attack with one or more ([A-Z][a-z]+)s\b/) || String(ability.trigger || ability.text || '').match(/^Whenever one or more ([A-Z][a-z]+)s you control attack\b/) /* b182B: Choco, "that many" */ : null;
   if (mt && !/^(?:creature|other|your|nonland)/i.test(mt[1]) && !/ves$/i.test(mt[1])) {
     const n = (event.attackers || []).filter(id => typeMatches(defFor(game, findAnyCard(game, id)?.card)?.typeLine || '', mt[1])).length;
     return { ...structuredClone(event), amount: n };
