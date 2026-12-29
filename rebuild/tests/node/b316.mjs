@@ -8,6 +8,7 @@ import { compileEffectText } from '../../src/engine/effects.js';
 import { defOf } from '../../src/game/helpers.js';
 import { abilityRows } from '../../src/game/legal.js';
 import { scryfallToDefinition } from '../../src/data/card-api.js';
+import { candidatesFor } from '../../src/game/requirements.js';
 
 let uid = 0;
 const card = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.pt?.[0] ?? null, toughness: x.pt?.[1] ?? null, loyalty: x.loyalty, cmc: x.mv ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -89,5 +90,12 @@ run('minus X', () => {
   check('X Walker −2: gains 2 life', life(t, 0) === l + 2, `${life(t, 0) - l}`);
   const row = abilityRows(t.game, t.P(0), at(t, w)).find(x => /You gain 1 life/.test(x.ability.text || ''));
   check('X Walker: a second loyalty ability this turn is refused', row && row.legal === false, JSON.stringify(row?.reasons));
+});
+section('batch 71 review: graveyard targets "with power N or less" are limited');
+run('power limit', () => {
+  const t = setup(), small = put(t, 0, BEAR, 'graveyard'), big = put(t, 0, BIG, 'graveyard');
+  const r = compileEffectText('Return target creature card with power 2 or less from your graveyard to the battlefield.', { sourceName: 'Card' });
+  const ids = candidatesFor(t.game, r.requirements[0], t.P(0), null).map(o => o.id || o.instanceId);
+  check('only the 2-power card is offered', ids.includes(small.instanceId) && !ids.includes(big.instanceId), JSON.stringify(ids));
 });
 done();

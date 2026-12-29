@@ -270,6 +270,8 @@ export function candidatesFor(game, req, player, source = null) {
       const def = defOf(game, c), t = String(def?.typeLine || '');
       if (!typesFit(t, scope.replace(/\bin (?:your|a|target player'?s) graveyard\b/, '').replace(/\s*\bwith (?:mana value|power|toughness) (?:less|greater) than.*$/, '')) || !manaValueFits(def, scope)) continue;
       if (!sourceLimitFits(game, c, def, scope, source, player) || !descriptorFits(game, c, def, scope)) continue;
+      // batch 71 review: "target creature card with power 2 or less from your graveyard" (Reveillark-style) offered any power: a card's printed power / toughness
+      { const pl = scope.match(/\bwith (power|toughness) (\d+) or (less|greater)\b/); if (pl) { const v = Number(pl[1] === 'power' ? def?.power : def?.toughness); if (!Number.isFinite(v) || (pl[3] === 'less' ? v > Number(pl[2]) : v < Number(pl[2]))) continue; } }
       if (/\banother\b/.test(scope) && c.instanceId === (LIMIT_BINDINGS?.eventCard || source?.instanceId)) continue;
       // batch 44 review: "target Pirate creature card in your graveyard" (Admiral Brass, Grim Captain's Call …) offered any creature card:
       // a creature type before "creature card" (or "or" between two) must be among the card's subtypes, or it has changeling.
