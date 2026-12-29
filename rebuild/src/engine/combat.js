@@ -7,6 +7,7 @@ import { regenerates } from './effects-catalog.js';
 import { damageAmount, lifeGainAmount, graveyardDestination } from './replacements.js';
 import { shieldFitsB111 } from './effects-b111.js';
 import { plainColorAnthemB117C } from './effects-b117C.js';   // b117C
+import { bladeAnthemB184C, selfPtB184C } from './effects-b184C.js';   // b184C
 import { leadAnthemB177A } from './effects-b177A.js';   // b177A: Obscura Ascendancy
 import { allAnthemB152B } from './effects-b152B.js';   // b152B: "All Nightmares get +1/+1"
 import { cdaCountB125C } from './effects-b125C.js';   // b125C
@@ -66,6 +67,7 @@ function continuousPtBonus(game, card) {
   const extra = conditionalAnthem(game, card), plain = plainColorAnthemB117C(game, card);   // b117C: "White creatures get +1/+1." (Divine Sacrament)
   const allA = allAnthemB152B(game, card);   // b152B
   const lead = leadAnthemB177A(game, card);   // b177A
+  { const n = bladeAnthemB184C(game, card); lead.power += n; lead.toughness += n; }   // b184C: Heavenly Blademaster
   return { power: power + extra.power + plain.power + allA.power + lead.power, toughness: toughness + extra.toughness + plain.toughness + allA.toughness + lead.toughness };
 }
 function conditionalAnthem(game, card) {
@@ -148,6 +150,7 @@ function selfScalingPt(game, card, def) {
     power += Number(m[1]) * n;
     toughness += Number(m[2]) * n;
   }
+  { const n = selfPtB184C(game, card, def); power += n; toughness += n; }   // b184C: Alrund
   return { power, toughness };
 }
 /** Threshold, Delirium, Metalcraft, Hellbent: "This creature gets +3/+3 (and has X) as long as …" / "… has deathtouch as long as …". */

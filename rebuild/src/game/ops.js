@@ -39,6 +39,7 @@ import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js'; 
 import { librarySearchSpec, searchFilter } from './library-search.js';
 import { abilityZone, activationBlock, activationRules, commanderEntryFor, craftMaterials, craftSpec, manaAmountForAbility, manaOptionsForAbility, playCheck, specialRows, stackTop } from './legal.js';
 import { attach, enchantTarget } from './attachments.js';
+import { landsLoyaltyB184C } from '../engine/effects-b184C.js';   // b184C
 import { entryCounterListB183B } from '../engine/effects-b183B.js';   // b183B
 import { sendCounteredSpell } from './edits.js';
 import { candidatesFor } from './requirements.js';
@@ -952,6 +953,7 @@ function runActivate(game, op, ask) {
     effectText = picked.map(i => ability.modes[i]).join('\n');
   }
   const bindings = { sourceId: card.instanceId };
+  if (ability.loyaltyX && card.linkedExile?.length) bindings.eventLinked = [...card.linkedExile];   // b184C: Ashiok −X can put her in the graveyard before it resolves
   if (/discards a card for each charge counter on (?:this artifact|this permanent)/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.charge || 0));   // b164A: Shrine of Limitless Power (the artifact is sacrificed as a cost)
   if (/mana value equal to the number of charge counters on (?:this artifact|this permanent)/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.charge || 0));   // b152C: Aether Vial (the hand-card requirement reads X)
   const xInCost = /\{X\}/i.test(ability.cost);
@@ -1212,7 +1214,7 @@ function runActivate(game, op, ask) {
     live.card.counters = live.card.counters || {};
     live.card.counters.loyalty = Math.max(0, Number(live.card.counters.loyalty || 0) + (ability.loyaltyX ? ability.loyaltyX * Math.max(0, Number(bindings.X || 0)) : ability.loyaltyDelta));   // batch 70 review: "−X" costs X loyalty
     live.card.loyaltyUsedTurn = game.turnNumber;
-    queueTriggers(game, { type: 'loyalty-activated', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, stackId });   // b115C: "Whenever you activate a loyalty ability"
+    queueTriggers(game, { type: 'loyalty-activated', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, stackId, amount: Math.max(0, -(ability.loyaltyX ? ability.loyaltyX * Math.max(0, Number(bindings.X || 0)) : ability.loyaltyDelta)) /* b184C: Way of the Mind Sculptor */ });   // b115C: "Whenever you activate a loyalty ability"
   }
   const top = (game.stack || []).find(x => x.id === stackId);
   if (top) { top.name = def.name; top.label = `${def.name} ability`; top.text = ability.text; top.resolveReqs = resolve; top.castReqs = cast; top.search = search; top.optional = optional; top.wardCountered = abilityWardCountered; }
@@ -1846,6 +1848,7 @@ function runResolve(game, op, ask) {
       card.counters = card.counters || {};
       card.counters.loyalty = Number(cardDef.loyalty);
     }
+    { const n = landsLoyaltyB184C(game, cardDef, (game.players || []).find(p => p.playerId === card.controllerId)); if (n !== null) card.counters = { ...(card.counters || {}), loyalty: n }; }   // b184C: Dakkon, Shadow Slayer
     // Keyword counters as it enters: Vanishing N (time), Fading N (fade), Modular N (+1/+1), Bloodthirst N (+1/+1 if an
     // opponent lost life this turn).
     const kw = String(cardDef.oracleText || '').replace(/\([^()]*\)/g, '');
