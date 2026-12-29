@@ -5,6 +5,7 @@ import { bindingsB165B } from '../engine/effects-b165B.js';   // b165B
 import { bindingsB167C } from '../engine/effects-b167C.js';   // b167C
 import { bindingsB127C, colorCountsB127C } from '../engine/effects-b127C.js';   // b127C
 import { entryXB130C } from '../engine/effects-b130C.js';   // b130C
+import { gatherB182C } from '../engine/effects-b182C.js';   // b182C
 import { foldDieTablesB118C } from '../engine/effects-b118C.js';   // b118C
 import { noteCorrection } from './corrections.js';
 // Multi-step game actions ("ops"): play a card, activate an ability, put a trigger on the stack,
@@ -1701,6 +1702,8 @@ function runResolve(game, op, ask) {
       bindings.mayPaid = true;
     }
   }
+
+  gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
 
   // Dredge: for each card a player would draw from this, that player may dredge instead (asked of that player now, done as it
   // resolves): the controller ("draw two"), every player ("each player draws"), the opponents, or the target player.

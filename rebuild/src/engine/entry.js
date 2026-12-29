@@ -103,6 +103,7 @@ export function holdForEntry(game, event) {
   const { card, player } = hit;
   if (!event.entryDone) {
     if (enters) { delete card.entry; othersChange(game, card, player); }
+    if (enters && /(?:^|\n)As [^.\n]*? enters(?: the battlefield)?, note your life total\./i.test(String(nowDef(game, card)?.oracleText || ''))) card.b182Cnoted = Number(player.life);   // b182C: Sigarda's Splendor
     if (event.resolutionId) card.enteredWith = event.resolutionId;
   }
   const next = entryLines(nowDef(game, card)).find(l => (enters || l.up) && !(event.entryDone || []).includes(l.line));
