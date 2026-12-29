@@ -107,6 +107,12 @@ run('Windgrace', () => {
 });
 
 section('Fertilid, Mob Rule, Nuclear Fallout');
+run('Fertilid without a counter', () => {
+  const t = setup(), f = put(t, 0, { ...CARDS.fertilid, power: '1', toughness: '1' }); f.counters = {}; mana(t, 0);
+  const row = abilityRows(t.game, t.P(0), f).find(x => /searches their library/.test(x.ability.text || ''));
+  const r = t.ctl.dispatch({ type: 'activate', instanceId: f.instanceId, abilityId: row.ability.id }, t.as(0));
+  check('Fertilid: no +1/+1 counter, no activation', !r.ok && /counter/.test(r.error || ''), `${r.ok} ${r.error}`);
+});
 run('Fertilid', () => {
   const t = setup(), f = put(t, 0, CARDS.fertilid); f.counters = { '+1/+1': 2 };
   const before = t.P(1).deck.battlefield.length;
