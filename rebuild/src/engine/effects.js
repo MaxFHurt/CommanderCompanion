@@ -163,6 +163,7 @@ import { wholeB176B, applyB176B, parseConditionB176B, conditionHoldsB176B } from
 import { wholeB177B, applyB177B, entryBonusB177B } from './effects-b177B.js';   // b177B
 import { wholeB178A, applyB178A } from './effects-b178A.js';   // b178A
 import { wholeB180A, compileB180A, applyB180A } from './effects-b180A.js';   // b180A
+import { wholeB180C, applyB180C } from './effects-b180C.js';   // b180C
 import { wholeB179A, applyB179A } from './effects-b179A.js';   // b179A
 import { wholeB180B, compileMoreB180B, applyB180B } from './effects-b180B.js';   // b180B
 import { wholeB179C, applyB179C, conditionHoldsB179C } from './effects-b179C.js';   // b179C
@@ -1387,6 +1388,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b179C-') && applyB179C(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b179C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b178C-') && applyB178C(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e))) continue;   // b178C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b178B-') && applyB178B(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e))) continue;   // b178B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b180C-') && applyB180C(game, controllerId, effect, bindings, notes, (fx, extra, who) => applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings), e => emit(bindings, e))) continue;   // b180C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b178A-') && applyB178A(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e))) continue;   // b178A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b179A-') && applyB179A(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e))) continue;   // b179A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b177A-') && applyB177A(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e))) continue;   // b177A
@@ -2463,6 +2465,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       if (ex.legendary && !/\bLegendary\b/.test(tl)) tl = tl.replace(/^(Token\s+)?/, '$1Legendary ');   // b180A
       if (ex.artifact && !/\bArtifact\b/.test(tl)) tl = tl.replace(/^((?:Legendary\s+|Snow\s+)*)/i, '$1Artifact ');
       const kw = [...(d?.keywords || [])]; if (ex.haste && !kw.some(k => /^haste$/i.test(k))) kw.push('Haste');
+      if (ex.b180Csubtype && !new RegExp(`\\b${ex.b180Csubtype}\\b`).test(tl)) tl = tl.includes('\u2014') ? `${tl} ${ex.b180Csubtype}` : `${tl} \u2014 ${ex.b180Csubtype}`;   // b180C: Mirror Room
       const r150 = ex.b150B ? copyRidersB150B(ex.b150B, tl, kw) : null;   // b150B: "except they're 3/3 Dragon creatures …, and they have flying"
       if (r150) tl = r150.typeLine;
       const token = makeToken(game, controller, { name: d?.name || 'Copy', typeLine: tl, oracleText: `${d?.oracleText || ''}${ex.extraText ? `\n${ex.extraText}` : ''}`, power: r150?.power ?? (effect.setPower !== undefined ? String(effect.setPower) : d?.power), toughness: r150?.toughness ?? (effect.setToughness !== undefined ? String(effect.setToughness) : d?.toughness), keywords: kw, colors: d?.colors || [], tapped: !!effect.tapped }, 0);
@@ -2550,7 +2553,7 @@ export function parseCondition(text) {
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
 export function interveningIfFails(game, controllerId, effects, bindings) {
   const fx = (effects || []).filter(e => e.kind !== 'set-x'), first = fx[0];
-  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A|137B|140B|143C|147C|154C|158B|159B|163C)-/.test(first.test || '')))) return false;
+  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A|137B|140B|143C|147C|154C|158B|159B|163C|180C)-/.test(first.test || '')))) return false;
   const holds = conditionHolds(game, controllerId, first, bindings);
   return first.negate ? !!holds : !holds;
 }
@@ -2726,6 +2729,7 @@ export function conditionHolds(game, controllerId, effect, bindings) {
   if (b133C !== undefined) return b133C;
   const b179C = conditionHoldsB179C(game, controllerId, effect, bindings);   // b179C
   if (b179C !== undefined) return b179C;
+  if (effect.test === 'b180C-died-counter') return Number(bindings.eventCounters?.[effect.counter] || 0) > 0;   // b180C: Blowfly Infestation (the counters it died with)
   const b178C = conditionHoldsB178C(game, controllerId, effect, bindings);   // b178C
   if (b178C !== undefined) return b178C;
   const b176B = conditionHoldsB176B(game, controllerId, effect, bindings);   // b176B
@@ -4353,6 +4357,7 @@ function compileEffectTextB57R(text, opts = {}) {
   { const w75B = typeof text === 'string' ? wholeB175B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w75B) return w75B; }   // b175B
   { const w76A = typeof text === 'string' ? wholeB176A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w76A) return w76A; }   // b176A
   { const w66A = typeof text === 'string' ? wholeB166A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w66A) return w66A; }   // b166A
+  { const w80C = typeof text === 'string' ? wholeB180C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w80C) return w80C; }   // b180C
   { const w65C = typeof text === 'string' ? wholeB165C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w65C) return w65C; }   // b165C
   { const w55C = typeof text === 'string' ? wholeB155C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w55C) return w55C; }   // b155C
   { const w56A = typeof text === 'string' ? wholeB156A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w56A) return w56A; }   // b156A

@@ -1081,6 +1081,15 @@ function runActivate(game, op, ask) {
     const n = Math.max(0, Number(card.counters?.[rmAll[1]] || 0));
     costRemoveCounters.push({ counter: rmAll[1], amount: n }); bindings.costCount = n;
   }
+  // b180C: "Remove a +1/+1 counter from this creature" / "Remove three charge counters from Umezawa's Jitte": a set number removed from the source is
+  // a cost too (it was never paid before). Only counters on the source itself: "from a creature you control" is another cost.
+  { const self = [def.name, String(def.name || '').split(',')[0]].filter(Boolean).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    for (const rm of String(ability.cost || '').matchAll(new RegExp(`\\bRemove (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d+) ([^ ,]+) counters? from (?:this [a-z]+|~|it|${self})(?=\\s*(?:,|$))`, 'gi'))) {
+      const word = rm[1].toLowerCase(), n = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }[word] ?? Number(word);
+      const have = Math.max(0, Number(card.counters?.[rm[2]] || 0));
+      if (have < n && !force) throw new GameError(`${def.name} needs ${n} ${rm[2]} counter${n === 1 ? '' : 's'} to remove (it has ${have}).`);
+      costRemoveCounters.push({ counter: rm[2], amount: Math.min(n, have) });
+    } }
   // Simic Manipulator: "Remove one or more +1/+1 counters from this creature": the player chooses how many; the count is what the effect reads.
   // Phase 14 batch 2: "Remove any number of charge counters" (Geistflame Reservoir, The Astonishing Ant-Man): the same, zero allowed.
   const rmSome = String(ability.cost || '').match(/Remove (one or more|any number of) ([^ ]+) counters? from (?:this [a-z]+|~|[A-Z][^,:]*)/);
