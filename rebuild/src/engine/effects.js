@@ -610,13 +610,13 @@ function countCards(game, controllerId, expr = {}) {
   const cards = zoneArray(player.deck, zone) || [];
   return cards.filter(c => cardMatchesFilter(game, c, expr.filter || 'card')).length;
 }
-function greatestStat(game, controllerId, stat = 'power', filter = 'creature') {
+function greatestStat(game, controllerId, stat = 'power', filter = 'creature', skipId = null) {
   const p = game.players.find(x => x.playerId === controllerId);
   if (!p)
     return 0;
   let best = 0;
   for (const c of p.deck?.battlefield || []) {
-    if (!cardMatchesFilter(game, c, filter))
+    if (!cardMatchesFilter(game, c, filter) || (skipId && c.instanceId === skipId))
       continue;
     const d = definitionFor(game, c);
     const n = stat === 'toughness' ? effectiveToughness(c, d, game) : effectivePower(c, d, game);
@@ -696,9 +696,9 @@ export function resolveAmount(game, controllerId, amount, bindings = {}) {
     return Number(p?.life || 0);
   }
   if (amount.kind === 'greatest-power')
-    return greatestStat(game, controllerId, 'power', amount.filter || 'creature');
+    return greatestStat(game, controllerId, 'power', amount.filter || 'creature', amount.other ? bindings?.sourceId : null);
   if (amount.kind === 'greatest-toughness')
-    return greatestStat(game, controllerId, 'toughness', amount.filter || 'creature');
+    return greatestStat(game, controllerId, 'toughness', amount.filter || 'creature', amount.other ? bindings?.sourceId : null);
   if (amount.kind === 'half-life') {
     const p = game.players.find(x => x.playerId === (bindings[amount.playerBind] || amount.playerId || controllerId));
     const life = Math.max(0, Number(p?.life || 0));
@@ -2858,6 +2858,12 @@ function amountExpr(text) {
   let m = s.match(/^the number of (.+)$/i);
   if (m)
     return countExprFromPhrase(m[1]);
+  // batch 71 review: greatestStat reads only your battlefield, so only "among creatures you control" (Szat's Will, Shadowgrange Archfiend, Discerning Taste read your best creature instead of the exiled / sacrificed / milled cards)
+  m = s.match(/^the greatest (power|toughness) among (.+)$/i);
+  if (m && !/^(?:other )?(?:creatures|permanents) you control(?:led)?(?: as you (?:cast this spell|activate this ability))?\.?$/i.test(m[2].trim()))
+    return null;   // callers fall back to parseAmountB101, which reads other groups and zones
+  if (m && /^other /i.test(m[2].trim()))
+    return { kind: `greatest-${m[1].toLowerCase()}`, filter: /creature/i.test(m[2]) ? 'creature' : 'permanent', other: true };   // Bighorner Rancher, Flourishing Hunter: not counting itself
   m = s.match(/^the greatest power among (.+)$/i);
   if (m)
     return { kind: 'greatest-power', filter: /creature/i.test(m[1]) ? 'creature' : 'permanent' };

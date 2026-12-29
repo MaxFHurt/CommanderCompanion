@@ -98,4 +98,19 @@ run('power limit', () => {
   const ids = candidatesFor(t.game, r.requirements[0], t.P(0), null).map(o => o.id || o.instanceId);
   check('only the 2-power card is offered', ids.includes(small.instanceId) && !ids.includes(big.instanceId), JSON.stringify(ids));
 });
+section('batch 71 review: "the greatest power among …" reads only your creatures, and "other" leaves the card out');
+{
+  for (const [txt, ok] of [
+    ['Draw cards equal to the greatest power among creatures you control.', true],
+    ['You gain life equal to the greatest toughness among other creatures you control.', true],
+    ['You gain life equal to the greatest power among creatures sacrificed this way.', false],
+    ['You gain life equal to the greatest power among creature cards exiled this way.', false],
+  ]) {
+    const r = compileEffectText(txt, { sourceName: 'Card' });
+    const read = r.effects.length > 0 && !r.unsupported?.length;
+    check(`${ok ? 'reads' : 'stays by hand'}: ${txt}`, read === ok, JSON.stringify(r.effects));
+  }
+  const fx = compileEffectText('You gain life equal to the greatest toughness among other creatures you control.', { sourceName: 'Card' }).effects;
+  check('"other" is kept', fx[0]?.amount?.other === true, JSON.stringify(fx));
+}
 done();
