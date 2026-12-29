@@ -105,6 +105,9 @@ export function activatedAbilitySupport(definition, ability) {
   // Other choices between two costs ("{2} or pay 2 life") are not automated; "Pay N life or {M}" is (rules.js costChoice, ops.js).
   if (!ability.costChoice && /\bPay \d+ life or \{|\{[^}]+\} or pay \d+ life/i.test(ability.cost || ''))
     return { supported: false, kind: 'effect', reasons: ['A choice between two costs is not automated.'], guidedFallback: true };
+  // batch 72 review: a delayed "When you next cast …, search …" (Vivien, Monsters' Advocate −2) searched at once with no condition
+  if (/^When you next cast\b/i.test(ability.effect || '') && /search your library/i.test(ability.effect || ''))
+    return { supported: false, kind: 'effect', reasons: ['A search that waits for your next spell is not automated.'], guidedFallback: true };
   if (/search your library/i.test(ability.effect || ''))
     return { supported: true, kind: 'search', compiled: null, reasons: [] };
   const compiled = compileEffectText(ability.effect, { sourceName: definition?.name || 'Ability' });
