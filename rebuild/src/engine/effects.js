@@ -2459,6 +2459,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       if (ex.nonlegendary) tl = tl.replace(/\bLegendary\s+/i, '');
       if (ex.artifact && !/\bArtifact\b/.test(tl)) tl = tl.replace(/^((?:Legendary\s+|Snow\s+)*)/i, '$1Artifact ');
       const kw = [...(d?.keywords || [])]; if (ex.haste && !kw.some(k => /^haste$/i.test(k))) kw.push('Haste');
+      if (ex.b180Csubtype && !new RegExp(`\\b${ex.b180Csubtype}\\b`).test(tl)) tl = tl.includes('\u2014') ? `${tl} ${ex.b180Csubtype}` : `${tl} \u2014 ${ex.b180Csubtype}`;   // b180C: Mirror Room
       const r150 = ex.b150B ? copyRidersB150B(ex.b150B, tl, kw) : null;   // b150B: "except they're 3/3 Dragon creatures …, and they have flying"
       if (r150) tl = r150.typeLine;
       const token = makeToken(game, controller, { name: d?.name || 'Copy', typeLine: tl, oracleText: `${d?.oracleText || ''}${ex.extraText ? `\n${ex.extraText}` : ''}`, power: r150?.power ?? (effect.setPower !== undefined ? String(effect.setPower) : d?.power), toughness: r150?.toughness ?? (effect.setToughness !== undefined ? String(effect.setToughness) : d?.toughness), keywords: kw, colors: d?.colors || [], tapped: !!effect.tapped }, 0);

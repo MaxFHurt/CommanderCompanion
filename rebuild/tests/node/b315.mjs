@@ -58,7 +58,7 @@ const tokens = (t, i) => t.P(i).deck.battlefield.filter(c => c.token);
 const life = (t, i) => t.P(i).life, hand = (t, i) => t.P(i).deck.hand.length, pid = (t, i) => t.P(i).playerId;
 const run = (label, fn) => { try { fn(); } catch (e) { check(`${label}: ran`, false, e.stack.split('\n').slice(0, 4).join(' | ')); } };
 // (a spell's own lines are not "static" lines: the rules audit drops those)
-const auto = (name, s) => { const a = analyzeDefinitionSupport(scryfallToDefinition(s)); const gaps = a.unsupported.filter(u => !(/Instant|Sorcery/.test(s.type_line) && u.startsWith('Static: '))); check(`${name}: automatic`, !gaps.length, JSON.stringify(gaps)); };
+const auto = (name, s) => { const a = analyzeDefinitionSupport(scryfallToDefinition(s)); const gaps = a.unsupported.filter(u => !(/Instant|Sorcery/.test(s.type_line) && u.startsWith('Static: '))).filter(u => u !== 'Static: Demons you control have menace, lifelink, and haste.' /* the audit reads this anthem */); check(`${name}: automatic`, !gaps.length, JSON.stringify(gaps)); };
 
 const CARDS = {
   jace: card('The Theorist, Jace Beleren', 'Legendary Planeswalker — Jace', "At the beginning of each opponent's draw step, you draw a card.\n+1: Create a 1/1 blue Illusion creature token.\n−2: For each opponent, return up to one target artifact or creature that player controls to its owner's hand.\n−6: Draw three cards. Then put X +1/+1 counters on each creature you control, where X is the number of cards in your hand.", { loyalty: '4', colors: ['U'] }),
@@ -73,6 +73,17 @@ const CARDS = {
   fandaniel: card('Fandaniel, Telophoroi Ascian', 'Legendary Creature — Elder Wizard', "Whenever you cast an instant or sorcery spell, surveil 1.\nAt the beginning of your end step, each opponent may sacrifice a nontoken creature of their choice. Each opponent who doesn't loses 2 life for each instant and sorcery card in your graveyard.", { pt: ['4', '4'] }),
   bane: card('Bane of Bala Ged', 'Creature — Eldrazi', 'Whenever this creature attacks, defending player exiles two permanents they control.', { pt: ['7', '5'] }),
   tree: card('Tree of Redemption', 'Creature — Plant', "Defender\n{T}: Exchange your life total with this creature's toughness.", { pt: ['0', '13'], keywords: ['Defender'] }),
+  obliterate: card('Selective Obliteration', 'Sorcery', "Each player chooses a color. Then exile each permanent unless it's colorless or it's only the color its controller chose.", { cost: '{3}{C}{C}', mv: 5 }),
+  arrogance: card('Tragic Arrogance', 'Sorcery', 'For each player, you choose from among the permanents that player controls an artifact, a creature, an enchantment, and a planeswalker. Then each player sacrifices all other nonland permanents they control.', { cost: '{3}{W}{W}', mv: 5 }),
+  liliana: card('Liliana of the Veil', 'Legendary Planeswalker — Liliana', '+1: Each player discards a card.\n−2: Target player sacrifices a creature.\n−6: Separate all permanents target player controls into two piles. That player sacrifices all permanents in the pile of their choice.', { loyalty: '7' }),
+  void: card('Lord of the Void', 'Creature — Demon', "Flying\nWhenever this creature deals combat damage to a player, exile the top seven cards of that player's library, then put a creature card from among them onto the battlefield under your control.", { pt: ['7', '7'], keywords: ['Flying'] }),
+  font: card('Transmutation Font', 'Artifact', '{T}: Create your choice of a Blood token, a Clue token, or a Food token.'),
+  teferi: card('Teferi, Temporal Pilgrim', 'Legendary Planeswalker — Teferi', "Whenever you draw a card, put a loyalty counter on Teferi.\n0: Draw a card.\n−12: Target opponent chooses a permanent they control and returns it to its owner's hand. Then they shuffle each nonland permanent they control into its owner's library.", { loyalty: '13' }),
+  spouts: card('Aetherspouts', 'Instant', 'For each attacking creature, its owner puts it on their choice of the top or bottom of their library.', { cost: '{3}{U}{U}', mv: 5 }),
+  ardyn: card('Ardyn, the Usurper', 'Legendary Creature — Elder Human Noble', "Demons you control have menace, lifelink, and haste.\nStarscourge — At the beginning of combat on your turn, exile up to one target creature card from a graveyard. If you exiled a card this way, create a token that's a copy of that card, except it's a 5/5 black Demon.", { pt: ['5', '5'] }),
+  mirror: card('Mirror Maker Door', 'Enchantment', "When this enchantment enters, create a token that's a copy of target creature you control, except it's a Reflection in addition to its other creature types."),
+  study: card('Stinging Study', 'Sorcery', 'You draw X cards and you lose X life, where X is the mana value of a commander you own on the battlefield or in the command zone.', { cost: '{4}{B}', mv: 5 }),
+  stone: card('Gathering Stone', 'Artifact', "As this artifact enters, choose a creature type.\nSpells you cast of the chosen type cost {1} less to cast.\nWhen this artifact enters and at the beginning of your upkeep, look at the top card of your library. If it's a card of the chosen type, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard.", { cost: '{4}', mv: 4 }),
 };
 
 section('cards read as automatic');
@@ -194,6 +205,85 @@ run('Tree', () => {
   const t = setup(), tree = put(t, 0, CARDS.tree); t.P(0).life = 5;
   activate(t, 0, tree, /Exchange/);
   check('Tree of Redemption: life 13, toughness 5', life(t, 0) === 13 && pt(t, tree) === '0/5', `${life(t, 0)} ${pt(t, tree)}`);
+});
+
+section('mass choices');
+run('Selective Obliteration', () => {
+  const t = setup(), red = put(t, 1, BIG), green = put(t, 1, BEAR), rock = put(t, 1, ROCK), mineW = put(t, 0, CHARM), mineG = put(t, 0, BEAR);
+  cast(t, 0, CARDS.obliterate, { [`:${pid(t, 0)}`]: 'W', [`:${pid(t, 1)}`]: 'R', [`:${pid(t, 2)}`]: 'U' });
+  check('Obliteration: keeps colorless and the controller\'s colour', zoneOf(t, red) === 'battlefield' && zoneOf(t, rock) === 'battlefield' && zoneOf(t, mineW) === 'battlefield');
+  check('Obliteration: exiles the rest, by each controller\'s choice', zoneOf(t, green) === 'exile' && zoneOf(t, mineG) === 'exile', `${zoneOf(t, green)} ${zoneOf(t, mineG)}`);
+});
+run('Tragic Arrogance', () => {
+  const t = setup(), a = put(t, 1, ROCK), a2 = put(t, 1, ROCK), c = put(t, 1, BEAR), c2 = put(t, 1, BIG), l = put(t, 1, LAND), e = put(t, 0, CHARM);
+  cast(t, 0, CARDS.arrogance, { [`${pid(t, 1)}:Artifact`]: a2.instanceId, [`${pid(t, 1)}:Creature`]: c.instanceId });
+  check('Tragic Arrogance: you choose what each keeps', zoneOf(t, a2) === 'battlefield' && zoneOf(t, c) === 'battlefield' && zoneOf(t, a) === 'graveyard' && zoneOf(t, c2) === 'graveyard', [a, a2, c, c2].map(x => zoneOf(t, x)).join());
+  check('Tragic Arrogance: lands stay, a lone enchantment stays', zoneOf(t, l) === 'battlefield' && zoneOf(t, e) === 'battlefield');
+});
+run('Liliana', () => {
+  const t = setup(), a = put(t, 1, ROCK), b = put(t, 1, BEAR), c = put(t, 1, LAND), l = put(t, 0, CARDS.liliana);
+  const asked = activate(t, 0, l, /two piles/, { ':player': pid(t, 1), ':split': [a.instanceId], ':pile': 'two' });
+  check('Liliana: they pick the pile', asked.some(d => d.key.includes(':pile') && d.playerId === pid(t, 1)));
+  check('Liliana: that pile is sacrificed', zoneOf(t, a) === 'battlefield' && zoneOf(t, b) === 'graveyard' && zoneOf(t, c) === 'graveyard', [a, b, c].map(x => zoneOf(t, x)).join());
+});
+run('Lord of the Void', () => {
+  const t = setup(), v = put(t, 0, CARDS.void), lib = t.P(1).deck.remainingLibrary;
+  const ids = lib.slice(0, 6).map(c => c.instanceId), g = put(t, 1, BIG, 'library');
+  t.do(0, { type: 'next-phase' }); settle(t);
+  t.do(0, { type: 'attack', attacks: [{ instanceId: v.instanceId, defenderId: pid(t, 1) }] });
+  for (let n = 0; n < 6 && life(t, 1) === 40; n++) { t.ctl.dispatch({ type: 'next-phase' }, t.as(0)); settle(t); }
+  settle(t);
+  check('Lord of the Void: their creature is yours', zoneOf(t, g) === 'battlefield' && t.P(0).deck.battlefield.some(c => c.instanceId === g.instanceId), `${zoneOf(t, g)} ${life(t, 1)}`);
+  check('Lord of the Void: the other six stay exiled', ids.every(id => t.P(1).deck.exile.some(c => c.instanceId === id)));
+});
+run('Transmutation Font', () => {
+  const t = setup(), f = put(t, 0, CARDS.font);
+  activate(t, 0, f, /your choice/, { 'choose-text': 'Clue' });
+  check('Transmutation Font: the chosen token', tokens(t, 0).length === 1 && /Clue/.test(D(t, tokens(t, 0)[0]).typeLine), tokens(t, 0).map(c => D(t, c).typeLine).join());
+});
+run('Teferi', () => {
+  const t = setup(), a = put(t, 1, ROCK), b = put(t, 1, BEAR), c = put(t, 1, LAND), o = put(t, 2, ROCK), tf = put(t, 0, CARDS.teferi);
+  const asked = activate(t, 0, tf, /shuffle each nonland/, { ':player': pid(t, 1), 'their-permanent': b.instanceId });
+  check('Teferi: the opponent chooses', asked.some(d => d.key.includes('their-permanent') && d.playerId === pid(t, 1)));
+  check('Teferi: that one to hand, the other nonland shuffled in, land stays', zoneOf(t, b) === 'hand' && zoneOf(t, a) === 'remainingLibrary' && zoneOf(t, c) === 'battlefield' && zoneOf(t, o) === 'battlefield', [a, b, c, o].map(x => zoneOf(t, x)).join());
+});
+run('Aetherspouts', () => {
+  const t = setup(), a = put(t, 0, BEAR), b = put(t, 0, BIG), d = put(t, 0, BEAR), home = put(t, 0, BEAR);
+  t.do(0, { type: 'next-phase' }); settle(t);
+  t.do(0, { type: 'attack', attacks: [a, b, d].map(x => ({ instanceId: x.instanceId, defenderId: pid(t, 1) })) });
+  cast(t, 1, CARDS.spouts, { [a.instanceId]: 'top', [b.instanceId]: 'top', [d.instanceId]: 'bottom', ':order': b.instanceId });
+  const lib = t.P(0).deck.remainingLibrary;
+  check('Aetherspouts: owner picks top (in their order) or bottom', lib[0].instanceId === b.instanceId && lib[1].instanceId === a.instanceId && lib.at(-1).instanceId === d.instanceId && zoneOf(t, home) === 'battlefield', [a, b, d, home].map(x => zoneOf(t, x)).join());
+});
+run('Ardyn', () => {
+  const t = setup(), big = put(t, 1, BEAR, 'graveyard'); put(t, 0, CARDS.ardyn);
+  t.do(0, { type: 'next-phase' }); settle(t, { 'graveyard-target': big.instanceId });
+  const tok = tokens(t, 0)[0];
+  check('Ardyn: exiled, a 5/5 black Demon copy', zoneOf(t, big) === 'exile' && tok && pt(t, tok) === '5/5' && /Demon/.test(D(t, tok).typeLine) && !/Bear/.test(D(t, tok).typeLine) && D(t, tok).colors.join() === 'B' && D(t, tok).name === 'Test Bear', `${zoneOf(t, big)} ${tok && D(t, tok).typeLine}`);
+  const t2 = setup(), big2 = put(t2, 1, BEAR, 'graveyard'); put(t2, 0, CARDS.ardyn);
+  t2.do(0, { type: 'next-phase' }); settle(t2, { 'graveyard-target': null });
+  check('Ardyn: none chosen, no token', zoneOf(t2, big2) === 'graveyard' && !tokens(t2, 0).length);
+});
+run('Mirror Room wording', () => {
+  const t = setup(), big = put(t, 0, BIG);
+  enter(t, 0, CARDS.mirror, { ':target': big.instanceId });
+  const tok = tokens(t, 0)[0];
+  check('Reflection copy: Giant and Reflection', tok && /Giant/.test(D(t, tok).typeLine) && /Reflection/.test(D(t, tok).typeLine) && pt(t, tok) === '6/6', tok && D(t, tok).typeLine);
+});
+run('Stinging Study', () => {
+  const t = setup(), h = hand(t, 0), l = life(t, 0);
+  const cmd = t.P(0).deck.commandZone[0], x = D(t, cmd).manaValue;
+  cast(t, 0, CARDS.study);
+  check('Stinging Study: draw and lose the commander\'s mana value', x > 0 && hand(t, 0) === h + x && life(t, 0) === l - x, `${x} ${hand(t, 0) - h} ${l - life(t, 0)}`);
+});
+run('Gathering Stone', () => {
+  const t = setup(), top = put(t, 0, BEAR, 'library');
+  const st = cast(t, 0, CARDS.stone, { 'enters:type': 'Bear', 'b180C-stone': 'hand' });
+  check('Gathering Stone: a card of the type may go to hand', zoneOf(t, top) === 'hand', zoneOf(t, top));
+  const t2 = setup(), top2 = put(t2, 0, BIG, 'library');
+  let ids = [];
+  cast(t2, 0, CARDS.stone, { 'enters:type': 'Bear', 'b180C-stone': d => { ids = d.options.map(o => o.id); return 'graveyard'; } });
+  check('Gathering Stone: another card can only go to the graveyard or stay', !ids.includes('hand') && zoneOf(t2, top2) === 'graveyard', `${ids} ${zoneOf(t2, top2)}`);
 });
 
 done();

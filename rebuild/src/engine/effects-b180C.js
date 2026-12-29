@@ -11,9 +11,11 @@
 //  - Fandaniel: "each opponent may sacrifice a nontoken creature … Each opponent who doesn't loses 2 life for each instant and sorcery card …"
 //  - Bane of Bala Ged: "defending player exiles two permanents they control."
 //  - Tree of Redemption: "Exchange your life total with this creature's toughness."
-import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, compileEffectText, makeTokenB116B } from './effects.js';
 import { canTarget } from '../game/requirements.js';
 import { effectivePower, effectiveToughness, lifeFixed } from './combat.js';
+import { shuffleLibrary } from './deck.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/\u2019/g, "'");
@@ -74,6 +76,45 @@ export function wholeB180C(text, compileFn, sourceName = 'This card') {
 
   if (/^exchange your life total with this creature's toughness$/i.test(s))
     return done([{ kind: 'b180C-exchange-toughness' }]);
+  if (/^each player chooses a color\. then exile each permanent unless it's colorless or it's only the color its controller chose$/i.test(s))
+    return done([{ kind: 'b180C-obliterate', bind: 'colorsB180C' }], [{ kind: 'b180C-each-color', bind: 'colorsB180C' }]);
+
+  if (/^for each player, you choose from among the permanents that player controls an artifact, a creature, an enchantment, and a planeswalker\. then each player sacrifices all other nonland permanents they control$/i.test(s))
+    return done([{ kind: 'b180C-arrogance', bind: 'keepB180C' }], [{ kind: 'b180C-arrogance', bind: 'keepB180C' }]);
+
+  if (/^separate all permanents target player controls into two piles\. that player sacrifices all permanents in the pile of their choice$/i.test(s))
+    return done([{ kind: 'b180C-piles', bind: 'pilesB180C', playerBind: 'player0' }],
+      [{ kind: 'player', bind: 'player0', scope: 'player', label: 'target player' }, { kind: 'b180C-piles', bind: 'pilesB180C', playerBind: 'player0' }]);
+
+  if (/^exile the top seven cards of that player's library, then put a creature card from among them onto the battlefield under your control$/i.test(s))
+    return done([{ kind: 'b180C-void', bind: 'voidB180C', n: 7 }], [{ kind: 'b180C-void', bind: 'voidB180C', n: 7 }]);
+
+  if ((m = s.match(/^create your choice of a (blood) token, a (clue) token, or a (food) token$/i)))
+    return done([{ kind: 'b180C-token-choice', bind: 'tokenB180C' }], [{ kind: 'choose-text', bind: 'tokenB180C', options: [m[1], m[2], m[3]].map(w => w[0].toUpperCase() + w.slice(1).toLowerCase()), label: 'Which token?' }]);
+
+  if (/^target opponent chooses a permanent they control and returns it to its owner's hand\. then they shuffle each nonland permanent they control into its owner's library$/i.test(s))
+    return done([{ kind: 'b180C-pilgrim', bind: 'pickB180C', playerBind: 'player0' }],
+      [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'target opponent' }, { kind: 'b180C-their-permanent', bind: 'pickB180C', playerBind: 'player0' }]);
+
+  if (/^for each attacking creature, its owner puts it on their choice of the top or bottom of their library$/i.test(s))
+    return done([{ kind: 'b180C-spouts', bind: 'spoutsB180C' }], [{ kind: 'b180C-spouts', bind: 'spoutsB180C' }]);
+
+  if (/^exile up to one target creature card from a graveyard\. if you exiled a card this way, create a token that's a copy of that card, except it's a 5\/5 black demon$/i.test(s))
+    return done([{ kind: 'b180C-scourge', bind: 'grave0', power: 5, toughness: 5, color: 'B', subtype: 'Demon' }],
+      [{ kind: 'graveyard-target', bind: 'grave0', scope: 'target creature card from a graveyard', label: 'up to one creature card in a graveyard', optional: true }]);
+
+  if ((m = s.match(/^create a token that's a copy of (target creature you control), except it's an? ([a-z]+) in addition to its other creature types$/i))) {
+    const type = CREATURE_TYPES.find(t => t.toLowerCase() === m[2].toLowerCase());
+    const r = c(`Create a token that's a copy of ${m[1]}.`);
+    if (!type || !ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'copy-token' || r.requirements.length !== 1) return null;
+    return done([{ ...r.effects[0], except: { b180Csubtype: type } }], r.requirements);
+  }
+
+  if (/^you draw x cards and you lose x life, where x is the mana value of a commander you own on the battlefield or in the command zone$/i.test(s))
+    return done([{ kind: 'b180C-study', bind: 'studyB180C' }], [{ kind: 'b180C-commander', bind: 'studyB180C' }]);
+
+  if (/^look at the top card of your library\. if it's a card of the chosen type, you may reveal it and put it into your hand\. if you don't put the card into your hand, you may put it into your graveyard$/i.test(s))
+    return done([{ kind: 'b180C-stone', bind: 'stoneB180C' }], [{ kind: 'b180C-stone', bind: 'stoneB180C' }]);
   return null;
 }
 
@@ -193,6 +234,107 @@ export function applyB180C(game, controllerId, effect, bindings, notes, run, emi
     notes.push(`${d?.name || 'It'} now has base toughness ${life}.`);
     return true;
   }
+  const perms = () => (game.players || []).flatMap(p => p.deck.battlefield || []);
+
+  if (k === 'b180C-obliterate') {
+    const chosen = bindings[effect.bind] || {};
+    const ids = perms().filter(c => { const col = definitionFor(game, c)?.colors || []; return col.length && !(col.length === 1 && col[0] === chosen[c.controllerId || c.ownerId]); }).map(c => c.instanceId);
+    runIds('exile-many', ids);
+    return true;
+  }
+
+  if (k === 'b180C-arrogance') {
+    const keep = new Set(bindings[effect.bind] || []);
+    const ids = perms().filter(c => !keep.has(c.instanceId) && !isType(definitionFor(game, c), 'Land')).map(c => c.instanceId);
+    for (const id of ids) sacrifice(id);
+    return true;
+  }
+
+  if (k === 'b180C-piles') {
+    const pick = bindings[effect.bind];
+    const target = bindings[effect.playerBind];
+    for (const id of pick?.ids || []) { const h = onField(game, id); if (h && controllerOfHit(h) === target) sacrifice(id); }
+    return true;
+  }
+
+  if (k === 'b180C-void') {
+    const p = playerOf(game, bindings.eventPlayer);
+    if (!p) return true;
+    const top = (p.deck.remainingLibrary || []).slice(0, effect.n).map(c => c.instanceId);
+    for (const id of top) moveCard(game, id, 'exile', { onEvent: emitFx });
+    notes.push(`${top.length} card${top.length === 1 ? ' is' : 's are'} exiled from ${p.displayName}'s library.`);
+    const id = bindings[effect.bind], h = id && top.includes(id) && locateCardInGame(game, id);
+    if (h && h.zone === 'exile' && isType(definitionFor(game, h.card), 'Creature')) {
+      const n = nameOf(game, h.card);
+      moveCard(game, id, 'battlefield', { controllerId, onEvent: emitFx });
+      notes.push(`${n} enters the battlefield under ${me.displayName}'s control.`);
+    }
+    return true;
+  }
+
+  if (k === 'b180C-token-choice') {
+    const word = bindings[effect.bind];
+    if (!['Blood', 'Clue', 'Food'].includes(word)) return true;
+    run(compileEffectText(`Create a ${word} token.`).effects);
+    return true;
+  }
+
+  if (k === 'b180C-pilgrim') {
+    const opp = playerOf(game, bindings[effect.playerBind]);
+    if (!opp) return true;
+    const first = onField(game, bindings[effect.bind]);
+    if (first && controllerOfHit(first) === opp.playerId) { const n = nameOf(game, first.card); moveCard(game, first.card.instanceId, 'hand', { onEvent: emitFx }); notes.push(`${n} is returned to its owner's hand.`); }
+    const rest = perms().filter(c => (c.controllerId || c.ownerId) === opp.playerId && !isType(definitionFor(game, c), 'Land'));
+    const owners = new Set([opp.playerId]);
+    for (const c of rest) { if (!onField(game, c.instanceId)) continue; owners.add(c.ownerId); moveCard(game, c.instanceId, 'library', { onEvent: emitFx }); }
+    for (const id of owners) { const q = playerOf(game, id); if (!q) continue; shuffleLibrary(q.deck); emitFx({ type: 'library-shuffled', playerId: q.playerId, controllerId: q.playerId }); }
+    notes.push(`${opp.displayName} shuffles ${rest.length} nonland permanent${rest.length === 1 ? '' : 's'} into libraries.`);
+    return true;
+  }
+
+  if (k === 'b180C-spouts') {
+    const plan = bindings[effect.bind] || { top: [], bottom: [] };
+    for (const id of plan.bottom) if (onField(game, id)) moveCard(game, id, 'library', { position: 'bottom', onEvent: emitFx });
+    // `top` is listed from the top card down: put them on in reverse so the first one ends up on top
+    for (const id of [...plan.top].reverse()) if (onField(game, id)) moveCard(game, id, 'library', { position: 'top', onEvent: emitFx });
+    const n = plan.top.length + plan.bottom.length;
+    notes.push(n ? `${n} attacking creature${n === 1 ? ' is' : 's are'} put into libraries.` : 'No creature is attacking.');
+    return true;
+  }
+
+  if (k === 'b180C-scourge') {
+    const id = bindings[effect.bind], h = id && locateCardInGame(game, id);
+    if (!h || h.zone !== 'graveyard' || !isType(definitionFor(game, h.card), 'Creature')) { notes.push('No creature card is exiled.'); return true; }
+    const d = definitionFor(game, h.card);
+    moveCard(game, id, 'exile', { onEvent: emitFx });
+    if (locateCardInGame(game, id)?.zone !== 'exile') return true;
+    // a copy, except: a 5/5, black, and a Demon (the new creature type replaces the printed ones; card types and supertypes stay)
+    const head = String(headOf(d)).trim();
+    const oracle = String(d?.oracleText || '').split('\n').filter(l => !/power and toughness are each equal|^Devoid\b/i.test(l)).join('\n');
+    const token = makeTokenB116B(game, me, { name: d?.name || 'Demon', typeLine: `Token ${head} — ${effect.subtype}`, oracleText: oracle, power: String(effect.power), toughness: String(effect.toughness), colors: [effect.color], keywords: [...(d?.keywords || [])] }, 0);
+    me.deck.battlefield.push(token);
+    bindings.lastCreated = [token.instanceId];
+    emitFx({ type: 'token-created', sourceId: token.instanceId, definitionId: token.definitionId, controllerId, ownerId: controllerId, typeLine: definitionFor(game, token)?.typeLine || '' });
+    emitFx({ type: 'enters-battlefield', sourceId: token.instanceId, definitionId: token.definitionId, controllerId, ownerId: controllerId, typeLine: definitionFor(game, token)?.typeLine || '', token: true });
+    notes.push(`${me.displayName} creates a ${effect.power}/${effect.toughness} ${effect.subtype} copy of ${d?.name || 'that card'}.`);
+    return true;
+  }
+
+  if (k === 'b180C-study') {
+    const x = Number(bindings[effect.bind]?.x || 0);
+    if (!x) { notes.push('X is 0.'); return true; }
+    run([{ kind: 'draw', scope: 'you', amount: x }, { kind: 'life', scope: 'you', amount: x, deltaSign: -1 }]);
+    return true;
+  }
+
+  if (k === 'b180C-stone') {
+    const pick = bindings[effect.bind];
+    if (!pick?.id || me.deck.remainingLibrary?.[0]?.instanceId !== pick.id) return true;
+    const n = nameOf(game, me.deck.remainingLibrary[0]);
+    if (pick.to === 'hand') { moveCard(game, pick.id, 'hand', { onEvent: emitFx }); notes.push(`${me.displayName} reveals ${n} and puts it into their hand.`); }
+    else if (pick.to === 'graveyard') { moveCard(game, pick.id, 'graveyard', { onEvent: emitFx }); notes.push(`${me.displayName} puts ${n} into their graveyard.`); }
+    return true;
+  }
   return false;
 }
 
@@ -235,6 +377,98 @@ export function gatherB180C(game, ctx, req, bindings, ask, key, title, base, uti
       out[p.playerId] = ask(`${key}:${p.playerId}`, () => ({ ...base, playerId: p.playerId, cancellable: false, kind: 'choose-one', title: `${name} — ${p.displayName}`, prompt: `${p.displayName}: you may sacrifice a nontoken creature. If you don't, you lose life.`, options: rows, allowNone: true, noneLabel: 'Don\u2019t sacrifice' }));
     }
     bindings[req.bind] = out;
+    return true;
+  }
+
+  const mine = () => ({ ...base, cancellable: false });
+  const live = () => turnOrderFrom(game, me.playerId).filter(p => !p.eliminated);
+
+  if (k === 'b180C-each-color') {
+    const out = {}, names = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
+    for (const p of turnOrderFrom(game, game.activePlayerId).filter(x => !x.eliminated))
+      out[p.playerId] = ask(`${key}:${p.playerId}`, () => ({ ...mine(), playerId: p.playerId, kind: 'choose-one', title: `${name} — ${p.displayName}`, prompt: `${p.displayName}: choose a color.`, options: Object.entries(names).map(([id, label]) => ({ id, label, mana: id })) }));
+    bindings[req.bind] = out;
+    return true;
+  }
+
+  if (k === 'b180C-arrogance') {
+    const keep = [];
+    for (const p of live()) for (const [type, word] of [['Artifact', 'an artifact'], ['Creature', 'a creature'], ['Enchantment', 'an enchantment'], ['Planeswalker', 'a planeswalker']]) {
+      const rows = (p.deck.battlefield || []).filter(c => isType(definitionFor(game, c), type)).map(opt);
+      if (!rows.length) continue;
+      keep.push(rows.length === 1 ? rows[0].id : ask(`${key}:${p.playerId}:${type}`, () => ({ ...mine(), kind: 'choose-one', title: `${name} — ${p.displayName}`, prompt: `Choose ${word} ${p.displayName} keeps.`, options: rows })));
+    }
+    bindings[req.bind] = keep;
+    return true;
+  }
+
+  if (k === 'b180C-piles') {
+    const p = playerOf(game, bindings[req.playerBind]);
+    const rows = (p?.deck.battlefield || []).map(opt);
+    if (!rows.length) { bindings[req.bind] = { ids: [] }; return true; }
+    const one = ask(`${key}:split`, () => ({ ...mine(), kind: 'choose-many', title: `${name} — two piles`, prompt: `Choose ${p.displayName}'s permanents for the first pile. The rest form the second.`, options: rows, min: 0, max: rows.length }));
+    const two = rows.map(r => r.id).filter(id => !one.includes(id));
+    const list = ids => ids.map(id => rows.find(r => r.id === id)?.label).join(', ') || 'nothing';
+    const which = ask(`${key}:pile`, () => ({ ...mine(), playerId: p.playerId, kind: 'choose-one', title: `${name} — ${p.displayName}`, prompt: `${p.displayName}: sacrifice all permanents in one pile.`, options: [{ id: 'one', label: `First pile: ${list(one)}` }, { id: 'two', label: `Second pile: ${list(two)}` }] }));
+    bindings[req.bind] = { ids: which === 'one' ? one : two };
+    return true;
+  }
+
+  if (k === 'b180C-void') {
+    const p = playerOf(game, bindings.eventPlayer);
+    const rows = (p?.deck.remainingLibrary || []).slice(0, req.n).filter(c => isType(definitionFor(game, c), 'Creature')).map(c => util.cardOption(game, c, p, 'Exiled from their library'));
+    bindings[req.bind] = !rows.length ? null : ask(key, () => ({ ...mine(), private: true, kind: 'choose-one', title: `${name} — put a creature onto the battlefield`, prompt: `The top ${req.n} cards of ${p.displayName}'s library are exiled. Choose a creature card among them.`, options: rows }));
+    return true;
+  }
+
+  if (k === 'b180C-their-permanent') {
+    const p = playerOf(game, bindings[req.playerBind]);
+    const rows = (p?.deck.battlefield || []).map(opt);
+    bindings[req.bind] = !rows.length ? null : ask(key, () => ({ ...mine(), playerId: p.playerId, kind: 'choose-one', title: `${name} — ${p.displayName}`, prompt: `${p.displayName}: choose a permanent to return to its owner's hand. Your other nonland permanents are shuffled away.`, options: rows }));
+    return true;
+  }
+
+  if (k === 'b180C-spouts') {
+    const attackers = (game.combatState?.attackers || []).map(a => onField(game, a.instanceId)).filter(Boolean).map(h => h.card);
+    const plan = { top: [], bottom: [] };
+    for (const p of turnOrderFrom(game, game.activePlayerId).filter(x => !x.eliminated)) {
+      const theirs = attackers.filter(c => c.ownerId === p.playerId), tops = [];
+      for (const c of theirs) {
+        const where = ask(`${key}:${c.instanceId}`, () => ({ ...mine(), playerId: p.playerId, kind: 'choose-one', title: `${name} — ${p.displayName}`, definitionId: c.definitionId, prompt: `Put ${nameOf(game, c)} on the top or bottom of your library?`, options: [{ id: 'top', label: 'Top' }, { id: 'bottom', label: 'Bottom' }] }));
+        if (where === 'top') tops.push(c); else plan.bottom.push(c.instanceId);
+      }
+      // several on top: the owner orders them (first chosen ends up on top)
+      let left = tops.map(c => util.cardOption(game, c, p));
+      while (left.length > 1) {
+        const at = tops.length - left.length;
+        const id = ask(`${key}:order:${p.playerId}:${at}`, () => ({ ...mine(), playerId: p.playerId, kind: 'choose-one', title: `${name} — ${p.displayName}`, prompt: at ? 'Which card goes next, under those?' : 'Which card goes on the very top?', options: left }));
+        plan.top.push(id); left = left.filter(r => r.id !== id);
+      }
+      plan.top.push(...left.map(r => r.id));
+    }
+    bindings[req.bind] = plan;
+    return true;
+  }
+
+  if (k === 'b180C-commander') {
+    const ids = new Set((me.commanders || []).map(x => x.cardId));
+    const all = [...(game.players || []).flatMap(p => p.deck.battlefield || []), ...(me.deck.commandZone || [])].filter(c => c.ownerId === me.playerId && ids.has(c.realDefinitionId || c.definitionId));
+    const rows = all.map(c => { const d = definitionFor(game, c); return { ...util.cardOption(game, c, me), x: Math.max(0, Number(d?.manaValue ?? d?.cmc ?? 0)) }; }).map(r => ({ ...r, sub: `mana value ${r.x}` }));
+    let pick = rows[0];
+    if (new Set(rows.map(r => r.x)).size > 1) { const id = ask(key, () => ({ ...mine(), kind: 'choose-one', title: `${name} — choose a commander`, prompt: 'X is the mana value of which commander?', options: rows })); pick = rows.find(r => r.id === id); }
+    bindings[req.bind] = { x: pick?.x || 0 };
+    return true;
+  }
+
+  if (k === 'b180C-stone') {
+    const c = (me.deck.remainingLibrary || [])[0];
+    if (!c) { bindings[req.bind] = null; return true; }
+    const src = bindings.sourceId && locateCardInGame(game, bindings.sourceId), type = src?.card?.chosenCreatureType;
+    const d = definitionFor(game, c), subs = String(d?.typeLine || '').split('\u2014').slice(1).join(' ');
+    const fits = !!type && /\b(?:Creature|Kindred|Tribal)\b/.test(headOf(d)) && (new RegExp(`(?:^|\\s)${type}(?:\\s|$)`, 'i').test(subs) || /\bChangeling\b/.test(d?.oracleText || ''));
+    const to = ask(key, () => ({ ...mine(), private: true, kind: 'choose-one', title: `${name} — ${d?.name || 'Top card'}`, definitionId: c.definitionId, prompt: `The top card of your library is ${d?.name || 'a card'}${fits ? ` (${type})` : ''}.`,
+      options: [...(fits ? [{ id: 'hand', label: 'Reveal it and put it into your hand' }] : []), { id: 'graveyard', label: 'Put it into your graveyard' }, { id: 'top', label: 'Leave it on top' }] }));
+    bindings[req.bind] = { id: c.instanceId, to };
     return true;
   }
   return false;
