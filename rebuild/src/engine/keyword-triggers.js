@@ -46,7 +46,8 @@ export function keywordTriggers(game, row, event) {
 
   // Exalted: each instance gives a creature attacking alone +1/+1.
   if (onField && event.type === 'attackers-declared' && event.controllerId === row.player.playerId && (event.attackers || []).length === 1) {
-    const count = (strip(d.oracleText).match(/(?:^|\n|,\s*)\s*Exalted\b/gi) || []).length || ((d.keywords || []).some(k => /^exalted$/i.test(k)) ? 1 : 0);
+    const granted = (card.temporaryEffects || []).filter(e => e?.kind === 'keyword' && e.enabled !== false && /^exalted$/i.test(String(e.keyword || ''))).length;   // b181B: Rammas Echor grants exalted
+    const count = granted + ((strip(d.oracleText).match(/(?:^|\n|,\s*)\s*Exalted\b/gi) || []).length || (!granted && (d.keywords || []).some(k => /^exalted$/i.test(k)) ? 1 : 0));
     for (let i = 0; i < count; i++)
       add(`exalted-${i}`, 'Exalted — the creature attacking alone gets +1/+1 until end of turn.', '', { compiled: { supported: true, requirements: [], unsupported: [], effects: [{ kind: 'pump', targetId: event.attackers[0], power: 1, toughness: 1, expires: 'cleanup' }] } });
   }

@@ -30,6 +30,7 @@ function partCheck(p, name) {
   if (/^during an opponent'?s turn$/i.test(s)) return (g, pl) => g.activePlayerId !== pl.playerId ? null : 'Only during an opponent’s turn.';
   if (/^during your turn, before attackers are declared$/i.test(s)) return (g, pl) => g.activePlayerId === pl.playerId && BEFORE_ATTACKERS.includes(g.phase) ? null : 'Only during your turn, before attackers are declared.';
   if (/^during combat$/i.test(s)) return g => COMBAT.includes(g.phase) ? null : 'Only during combat.';
+  if (/^during the end of combat step$/i.test(s)) return g => g.phase === 'end-combat' ? null : 'Only during the end of combat step.';   // b181B: Desert
   if (/^during any upkeep step$/i.test(s)) return g => g.phase === 'upkeep' ? null : 'Only during an upkeep step.';
   if (/^during your upkeep$/i.test(s)) return (g, pl) => g.activePlayerId === pl.playerId && g.phase === 'upkeep' ? null : 'Only during your upkeep.';
   if (/^during the declare blockers step$/i.test(s)) return g => g.phase === 'declare-blockers' ? null : 'Only during the declare blockers step.';

@@ -548,6 +548,7 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
     reasons.push('This creature cannot block.');
   if (/can'?t be blocked/i.test(withoutExceptLinesB135B(at)) || combatRestriction(attacker, 'cant-be-blocked'))
     reasons.push('This attacker cannot be blocked.');
+  if (combatRestriction(attacker, 'cant-be-blocked-by-tokens') && blocker?.token) reasons.push('This attacker cannot be blocked by creature tokens this turn.');   // b181B: Legion Loyalist
   if (combatRestriction(attacker, 'cant-be-blocked-except-haste') && !instanceKeyword(blocker, definition, 'Haste'))   // b115B: Gingerbrute
     reasons.push('This attacker can be blocked only by creatures with haste.');
   { const why = landwalkReasonB177C(game, attacker, blocker); if (why) reasons.push(why); }   // b177C: landwalk granted until end of turn
