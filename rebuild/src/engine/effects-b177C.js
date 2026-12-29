@@ -33,6 +33,8 @@ const selfWords = sourceName => { const n = String(sourceName || '').trim(), sho
 
 // The conditional self-flash lines this module understands (key -> pattern). Anything else keeps the old reading in rules.js.
 const FLASH_LINES = {
+  // b189C: Lightning Reflexes, Parapet (the sacrifice at cleanup is in effects-b189C.js)
+  mirage: /you may cast this spell as though it had flash\. if you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step\.?/i,
   // b185A: Rout, Harbinger of the Tides: the extra cost is its own way to cast (casting.js 'flash-paid'); the normal way keeps the old timing.
   paid: /you may cast this spell as though it had flash if you pay (?:\{[^}]+\})+ more to cast it\.?/i,
   mastery: /spell mastery — if there are two or more instant and\/or sorcery cards in your graveyard, you may cast this spell as though it had flash\.?/i,
@@ -182,6 +184,7 @@ export function selfFlashB177C(game, player, definition) {
   if (key === 'ferocious') return mine.some(card => !card.phasedOut && isCreature(card) && Number(effectivePower(card, definitionFor(game, card), game)) >= 4);   // b189B
   if (key === 'fivemv') return new Set((player?.deck?.graveyard || []).map(card => { const d = definitionFor(game, card); return Number(d?.manaValue ?? d?.cmc ?? 0); })).size >= 5;
   if (key === 'lesson') return (player?.deck?.graveyard || []).filter(card => /\bLesson\b/.test(typeOf(card))).length >= 3;   // b186B
+  if (key === 'mirage') return true;   // b189C
   if (key === 'mastery') return (player?.deck?.graveyard || []).filter(card => /\b(?:Instant|Sorcery)\b/.test(typeOf(card).split('—')[0])).length >= 2;
   if (key === 'clash') return all.some(x => isCreature(x.card) && x.card.attacking) && all.some(x => isCreature(x.card) && x.card.blocking);
   if (key === 'legend') return all.some(x => isCreature(x.card) && x.card.attacking && (x.card.controllerId || x.p.playerId) === player?.playerId && /\bLegendary\b/.test(typeOf(x.card).split('—')[0]));
