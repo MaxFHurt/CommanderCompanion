@@ -24,7 +24,7 @@ import {
   basicLandManaColor, isBasicLand, tapManaAbilities, entersBattlefieldTapped
 } from '../engine/rules.js';
 import { asEntersChoiceSpec, entersWithCountersSpec, modalSpellSpec, spellSupport } from '../engine/abilities.js';
-import { compileEffectText, parseCondition, checkCondition, interveningIfFails } from '../engine/effects.js';
+import { compileEffectText, parseCondition, checkCondition, conditionHolds, interveningIfFails } from '../engine/effects.js';
 import { copyableDef } from '../engine/effects.js';   // b181B
 import { exileGraveyardB160C } from '../engine/effects-b160C.js';   // b160C
 import { availableModalTriggerModes, recordModalTriggerModeChoice, queueTriggers } from '../engine/triggers.js';
@@ -263,6 +263,8 @@ export function castText(text, { kicked = false, overload = false, cleave = fals
   t = t.replace(/(?:Strive — )?This spell costs (?:\{[^}]+\})+ more to cast for each target beyond the first\.\s*/gi, '');
   // Casting permissions and costs, not things the spell does as it resolves.
   t = t.replace(/If you control a commander, you may cast this spell without paying its mana cost\.\s*/gi, '');
+  t = t.replace(/(?:Morbid \u2014 )?When you cast this spell, if a creature died this turn, you may copy [^.\n]+? and may choose a new target for the copy\.\s*/gi, '');   // b183C: Malicious Affliction (keyword-triggers.js)
+  t = t.replace(/If this spell is the first spell you['\u2019]?ve cast this game, you may cast it without paying its mana cost\.\s*/gi, '');   // b183C: Once Upon a Time
   t = t.replace(/If an opponent controls an? (?:Plains|Island|Swamp|Mountain|Forest)(?: and you control an? (?:Plains|Island|Swamp|Mountain|Forest))?, you may cast this spell without paying its mana cost\.\s*/gi, '');   // b137A: Massacre
   t = t.replace(/If you'?ve cast another (?:white|blue|black|red|green) spell this turn, you may cast this spell without paying its mana cost\.\s*/gi, '');   // b141B: Patrician's Scorn
   t = t.replace(/As an additional cost to cast this spell, [^.]+\.\s*/gi, '');
@@ -647,7 +649,7 @@ function runPlay(game, op, ask) {
     if (!permanent && !guided && g.supported) compiled = { ...compiled, effects: [...g.effects.map(e => ({ ...e, forPlayerBind: 'giftPlayer' })), { kind: 'b125C-gift-given' } /* b125C: "Whenever you give a gift" (Jolly Gerbils) */, ...(compiled.effects || [])] };
     else if (guided) guided.oracleText = `Gift (${playerById(game, giftTo)?.displayName || 'opponent'}): ${gift.text}\n${guided.oracleText}`;
   }
-  const printed = parseManaCost(def.manaCost || '');
+  const printed = parseManaCost(mode.id === 'foretell' && /\{X\}/.test(mode.cost || '') ? mode.cost : def.manaCost || '');   // b183C: a foretell cost with {X} of its own (Starnheim Unleashed)
   let xExtra = 0;
   if (printed.X && !faceDown && !free && ['normal', 'adventure', 'foretell'].includes(mode.id)) {
     const avail = playerManaAvailability(player, game);
@@ -1106,6 +1108,7 @@ function runActivate(game, op, ask) {
     costRemoveCounters.push({ counter: rmSome[2], amount: n }); bindings.costCount = n;
   }
   if (rmXm) { const n = Math.max(0, Math.min(rmXHave, Number(bindings.X || 0))); costRemoveCounters.push({ counter: rmXm[1], amount: n }); bindings.costCount = n; }   // b178C
+  if (/^It deals damage equal to the number of charge counters on it to target player/i.test(ability.effect || '') && ability.sacrificesSelf) bindings.b183CCounters = { ...(card.counters || {}) };   // b183C: Dragonspark Reactor is sacrificed as a cost
   if (/\bnumber of [a-z+\/0-9-]+ counters on (?:this|SELFNAME)\b/i.test(ability.effect || '') && ability.sacrificesSelf) bindings.b179ACounters = { ...(card.counters || {}) };   // b179A: Discordant Dirge, "X is the number of verse counters on this enchantment": the source is sacrificed as a cost, so keep its counters as it was activated
   // "Remove all charge counters from this artifact: It deals that much damage" (Relic Amulet): "that much" is what the cost counted.
   if (bindings.costCount != null && bindings.eventAmount == null && /\bthat (?:many|much)\b/i.test(ability.effect || '')) bindings.eventAmount = bindings.costCount;
@@ -2131,17 +2134,18 @@ function runSpecial(game, top, player, ask) {
     };
   } else if (special === 'storm') {
     const original = (game.stack || []).find(x => x.id === top.spellStackId);
-    const count = top.copyIfB159B && !(top.copyIfB159B === 'b175C-gained-life' ? lifeGainedB116A(game, player.playerId) > 0 : controlsB159B(game, player, top.copyIfB159B)) ? 0 : Number(top.stormCount || 0);   // b159B: "copy it if you control …" is checked as the trigger resolves
+    const count = top.copyIfB159B && !(top.copyIfB159B === 'b183C-morbid' ? conditionHolds(game, player.playerId, { kind: 'condition', ...parseCondition('a creature died this turn') }, {}) /* b183C: Malicious Affliction */ : top.copyIfB159B === 'b175C-gained-life' ? lifeGainedB116A(game, player.playerId) > 0 : controlsB159B(game, player, top.copyIfB159B)) ? 0 : Number(top.stormCount || 0);   // b159B: "copy it if you control …" is checked as the trigger resolves
     const copies = [];
     if (original) {
       for (let i = 0; i < count; i++) {
         const bindings = { ...(original.effectBindings || {}) };
         const reqs = (original.castReqs || []).filter(r => r.kind !== 'number');
         if (reqs.length) {
-          const keep = ask(`storm:${i}:keep`, () => ({ ...base, kind: 'choose-one', title: `Storm — copy ${i + 1} of ${count}`, prompt: 'Keep the same targets or choose new ones?', options: [{ id: 'same', label: 'Same targets' }, { id: 'new', label: 'New targets' }] }));
+          const keep = ask(`storm:${i}:keep`, () => ({ ...base, kind: 'choose-one', title: `Storm — copy ${i + 1} of ${count}`, prompt: 'Keep the same targets or choose new ones?', options: [{ id: 'same', label: 'Same targets' }, { id: 'new', label: 'New targets' }, ...(top.copyIfB159B === 'b183C-morbid' ? [{ id: 'none', label: 'Don\u2019t copy' }] : [])] }));
           if (keep === 'new') {
             try { gatherRequirements(game, { player, sourceName: original.name, cancellable: false }, reqs, bindings, ask, `storm${i}`); } catch (error) { if (!(error instanceof NoLegalChoice)) throw error; }
           }
+          if (keep === 'none') continue;   // b183C
         }
         copies.push(bindings);
       }
