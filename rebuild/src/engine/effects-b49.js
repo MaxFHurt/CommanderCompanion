@@ -1571,7 +1571,7 @@ export function conditionHoldsB49(game, controllerId, effect, bindings = {}) {
     case 'b49-not-event-players-turn': return !!bindings.eventPlayer && game.activePlayerId !== bindings.eventPlayer;
     case 'b49-opp-cast-color': return (game.players || []).some(p => p.playerId !== controllerId && (p.counters?.castThisTurn || []).some(x => (x.colors || []).some(c => effect.colors.includes(c))));
     case 'b49-no-mana-spent': return bindings.eventManaSpent === 0;
-    case 'b49-color-spent': return (locateCardInGame(game, bindings.sourceId)?.card?.colorsSpent || []).includes(effect.color);
+    case 'b49-color-spent': return (bindings.colorsSpentB190C || locateCardInGame(game, bindings.sourceId)?.card?.colorsSpent || []).includes(effect.color);   // b190C: a resolving spell's colours come with its bindings
     case 'b49-approach': {
       // Cast from hand, and another spell with this name was cast earlier this game (this one is the last entry).
       const list = me?.castNamesGame || [], last = list[list.length - 1];

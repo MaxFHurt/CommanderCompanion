@@ -1,4 +1,5 @@
 import { triggerMatchB189C, WORDING_B189C } from './effects-b189C.js';   // b189C
+import { triggerMatchB190C, WORDING_B190C, tallyB190C, dueB190C } from './effects-b190C.js';   // b190C
 import { tallyB181C } from './effects-b181C.js';   // b181C
 import { partnerFitsB147B } from './effects-b147B.js';   // b147B
 import { batchPutB149C } from './effects-b149C.js';   // b149C
@@ -287,6 +288,7 @@ function generalMatch(game, row, t, event) {
   { const c = b164cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b164C: Frenzied Raider (boast)
   { const c = b139cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b139C
   { const c = triggerMatchB189C(game, row, t, event); if (c !== undefined) return c; }   // b189C: Venom, Eye of Singularity, Circle of Confinement
+  { const c = triggerMatchB190C(game, row, t, event); if (c !== undefined) return c; }   // b190C: Urza's Miter
   { const c = triggerMatchB157B(game, row, t, event); if (c !== undefined) return c; }   // b157B: Donatello
   { const c = b127cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b127C
   { const c = b126cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b126C
@@ -870,6 +872,7 @@ function dueDelayedTriggers(game, event) {
   const due = [], keep = [];
   for (const d of game.delayedTriggers || []) {
     const w = d.when || {};
+    { const r = dueB190C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b190C: "when that creature becomes blocked this turn"
     { const r = dueB153C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b153C: Vraska the Unseen (until your next turn)
     { const r = dueB158A(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b158A: Delif's Cone
     { const r = dueB154C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b154C: Azra Oddsmaker
@@ -892,6 +895,7 @@ function tallyTurn(game, event) {
   tallyB138A(game, event);   // b138A: Ennis
   tallyB139A(game, event);   // b139A: Twilight Shepherd
   tallyB181C(game, event);   // b181C: Gollum, Obsessed Stalker
+  tallyB190C(game, event);   // b190C: Urza's Miter
   if (!['dies', 'draw', 'discard', 'token-created', 'enters-battlefield', 'attacks', 'sacrificed', 'put-into-graveyard', 'counter-added', 'zone-change', 'mill', 'combat-damage-player', 'combat-damage-creature', 'damage-player', 'damage-permanent', 'spell-cast', 'leaves-battlefield'].includes(type)) return;
   if (type === 'zone-change' && !(event.to === 'exile' && event.from === 'battlefield')) return;
   const turn = Number(game.turnNumber || 0);
@@ -1076,6 +1080,7 @@ export function resolveTrigger(game, trigger, bindings = {}) {
 const PROBE_EVENTS = ['door-unlocked', 'day-night-changed', 'library-searched', 'draw-step', 'damage-permanent', 'combat-damage-creature', 'attackers-declared', 'attacks', 'unblocked', 'begin-combat', 'blocks', 'combat-damage-dealt', 'combat-damage-player', 'counter-added', 'damage-player', 'dies', 'discard', 'draw', 'end-combat', 'end-step', 'enters-battlefield', 'leaves-battlefield', 'life-gained', 'life-lost', 'precombat-main-start', 'sacrificed', 'spell-cast', 'tapped', 'token-created', 'upkeep'];
 const PROBE_TYPES = ['Creature — Human', 'Land', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Legendary Planeswalker', 'Artifact Creature — Golem', 'Creature — Elemental Dragon', 'Artifact — Equipment'];
 export function triggerCanFire(definition, ability) {
+  if (WORDING_B190C.test(String(ability?.trigger || ''))) return true;   // b190C: matched in effects-b190C.js (played in tests/node/b346.mjs)
   if (WORDING_B189C.test(String(ability?.trigger || ''))) return true;   // b189C: matched in effects-b189C.js (played in tests/node/b343.mjs)
   if (WORDING_B127C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B127C, [{}, ...PROBE_VARIANTS_B127C])) return true;   // b127C: a short probe first
   if (WORDING_B139C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B139C, [{}, ...PROBE_VARIANTS_B139C])) return true;   // b139C

@@ -1,5 +1,6 @@
 import { printedDef } from './overlay.js';
 import { startOfTurnB163C } from './effects-b163C.js';   // b163C
+import { turnStartB190C } from './effects-b190C.js';   // b190C
 import { expirePlayPermissions } from './effects-catalog.js';
 import { refreshManaSource, resyncManaSource } from './transactions.js';
 export const TURN_STEPS = ['untap', 'upkeep', 'draw', 'precombat-main', 'combat', 'postcombat-main', 'end-step', 'cleanup'];
@@ -164,6 +165,7 @@ export function advanceTurn(game) {
   if (game.goadEach) game.goadEach = game.goadEach.filter(g => g.by !== next.playerId);
   if (game.handLocksB180A) game.handLocksB180A = game.handLocksB180A.filter(l => l.by !== next.playerId);   // b180A: Avatar's Wrath
   startOfTurnB163C(game, next);   // b163C: Wall of Dust "can't attack during its controller's next turn"
+  turnStartB190C(game, next);   // b190C: Taunt
   for (const p of game.players || [])
     for (const c of p.deck?.battlefield || [])
       if ((c.temporaryEffects || []).some(e => e?.expires === `turn-start:${next.playerId}`))

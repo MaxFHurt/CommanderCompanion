@@ -160,7 +160,7 @@ function leaveBattlefield(card, to = 'graveyard') {
 }
 /** What kind of source made a mana ("mana from a Treasure was spent"): the subtypes after the dash of its type line (Treasure, Food, Clue …). */
 function sourceTag(game, card) { const d = defFor(game, card), t = `${String(d?.typeLine || '').split('—')[1] || ''} ${/^(?:Treasure|Food|Clue|Blood|Gold|Powerstone)$/.test(d?.name || '') ? d.name : ''}`; return t.trim() ? t.trim().split(/\s+/).filter(x => /^(?:Treasure|Food|Clue|Blood|Gold|Powerstone)$/.test(x)).join(' ') || null : null; }
-function payMana(game, player, payment) {
+export function payMana(game, player, payment) {   // b190C: also paid from an effect (effects-b190C.js)
   player.mana.spentTags = [];
   if (!payment)
     return;

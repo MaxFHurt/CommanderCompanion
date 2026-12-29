@@ -4,6 +4,7 @@ import { noteCorrection } from './corrections.js';
 
 import { cursedRackB188C } from '../engine/effects-b188C.js';   // b188C
 import { cleanupB189C } from '../engine/effects-b189C.js';   // b189C
+import { blockedEventsB190C } from '../engine/effects-b190C.js';   // b190C
 import { noteBlockedB179C } from '../engine/effects-b179C.js';   // b179C
 import { evaluateLosses, validateAttack, validateRequiredAttackers, validateBlockAssignments } from '../engine/rules.js';
 import { phaseLabel } from '../engine/phase.js';
@@ -397,6 +398,7 @@ function beginBlocks(game) {
 /** b127B: every attacker nobody blocked, once all blockers are declared: "Whenever this creature attacks and isn't blocked" (triggers.js 'unblocked'). */
 function queueUnblockedB127B(game) {
   const cs = game.combatState; if (!cs) return;
+  blockedEventsB190C(game, e => queueTriggers(game, e));   // b190C: "when that creature becomes blocked this turn"
   const blocked = new Set(Object.values(cs.blocks || {}).flatMap(b => (b?.assignments || []).map(x => x.attackerId)));
   for (const a of cs.attackers || []) if (!blocked.has(a.instanceId)) queueTriggers(game, { type: 'unblocked', sourceId: a.instanceId, controllerId: a.playerId, defenderId: a.defenderId, targetId: a.targetId });
 }
