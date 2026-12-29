@@ -5,6 +5,19 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 75 (29 Dec, branch claude/project-thread-049nky, not live; queued with 70-74)
+
+Ranks 11,602-13,963 (src/engine/effects-b185A-C.js, tests b329-b331): about 60 more cards read automatically, every one's compiled
+effects read (Amareth, Ashcloud Phoenix, Catastrophe, Hinder, Jadelight Ranger, Oko the Ringleader, Phantom Steed, Torsten,
+Tolarian Contempt, Gluttonous Hellkite, Rout, Ghitu Fire, Saproling Symbiosis …). New from the agents: "cast it as though it had
+flash if you pay {N} more" is its own way to cast (casting.js 'flash-paid'), Rona's discard-two graveyard cast, granted training,
+"During your turn … has indestructible", "Horses you control have haste", "Other Soldiers you control have …", keyword counters
+on entry. Review, live: a loyalty ability that adds mana (Chandra, Torch of Defiance +1) was treated as a mana ability, so it could
+be used again and again for free with no loyalty change (Xenagos, The Aetherspark … about 20 planeswalkers; ops.js now pays the loyalty
+first); "N target cards from a single graveyard" (Kaya, Orzhov Usurper +1, Pestilent Cauldron) offered nothing and now asks which
+graveyard, then the cards; Whirlwind Technique could airbend one creature twice. Leads:
+"target Planet you control" scope offers nothing; other granted triggered keywords (annihilator, mentor) are probably unapplied.
+
 ## Card rules long tail, Phase 14 batch 74 (29 Dec, branch claude/project-thread-049nky, not live; queued with 70-73)
 
 Ranks 9,534-11,601 (src/engine/effects-b184A-C.js, tests b326-b328): 74 more cards read automatically, every one's compiled effects
@@ -1261,7 +1274,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-74 (29 Dec, branch) add about 320 more, audit to come. Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-75 (29 Dec, branch) add about 380 more, audit to come. Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

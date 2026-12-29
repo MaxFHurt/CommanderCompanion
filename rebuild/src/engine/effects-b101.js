@@ -857,7 +857,7 @@ export function gatherB101(game, ctx, req, bindings, ask, key, title, base, util
     if (!owners.length) { bindings[req.bind] = []; return true; }
     const who = owners.length === 1 ? owners[0].playerId : ask(`${key}:who`, () => ({ ...base, kind: 'choose-one', title, prompt: 'Choose the graveyard to take cards from.', options: owners.map(p => ({ id: p.playerId, label: `${p.displayName}'s graveyard (${p.deck.graveyard.length})` })) }));
     const rows = (playerById(game, who)?.deck.graveyard || []);
-    bindings[req.bind] = ask(key, () => ({ ...base, kind: 'choose-many', title, prompt: `Choose up to ${req.max} cards.`, min: 0, max: Math.min(req.max, rows.length), options: rows.map(card => util.cardOption(game, card, playerById(game, who), 'Graveyard')) }));
+    bindings[req.bind] = ask(key, () => ({ ...base, kind: 'choose-many', title, prompt: req.min ? `Choose ${req.max} cards.` : `Choose up to ${req.max} cards.`, min: Math.min(Number(req.min || 0), rows.length), max: Math.min(req.max, rows.length), options: rows.map(card => util.cardOption(game, card, playerById(game, who), 'Graveyard')) }));
     return true;
   }
   if (req.kind === 'b101-unless') {

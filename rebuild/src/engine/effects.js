@@ -4324,6 +4324,10 @@ export function compileEffectText(text, opts = {}) {
     // batch 73 review: "up to one target creature and up to one target land" became ONE target whose scope swallowed the second (Kiora, Restoration Specialist, Pull from the Deep, Retrieve…): by hand
     if (r?.supported && (r.requirements || []).some(q => /\band up to one (?:other )?target\b/i.test(q.scope || '')))
       return { ...r, supported: false, unsupported: [...(r.unsupported || []), String(text)] };
+    // batch 75 review: "N target cards from a single graveyard" (Kaya, Orzhov Usurper +1, Pestilent Cauldron) was a battlefield multi-target that offered nothing:
+    // ask which graveyard, then the cards (b101-gy-cards).
+    if (r?.supported && (r.requirements || []).some(q => q.kind === 'multi-target' && /^target cards from a single graveyard$/i.test(q.scope || '')))
+      return { ...r, requirements: r.requirements.map(q => (q.kind === 'multi-target' && /^target cards from a single graveyard$/i.test(q.scope || '') ? { kind: 'b101-gy-cards', bind: q.bind, max: q.max, min: q.min || 0, label: q.label } : q)) };
     if (OUTER_DEPTH_B57R !== 1 || !r?.supported || !(r.requirements || []).some(q => q.kind === 'target' && /^another target\b/i.test(q.label || '') && !q.excludeBind)) return r;
     // "… from target creature onto another target creature" (Fate Transfer): the second target must differ from the first.
     return { ...r, requirements: r.requirements.map((q, i) => {

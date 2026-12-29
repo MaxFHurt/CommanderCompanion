@@ -966,6 +966,9 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
       const players = /your graveyard/i.test(effect) ? [player] : (game?.players || []);
       targetFound = players.filter(Boolean).some(q => (q.deck?.graveyard || []).length > 0);
     }
+    // batch 75 review: "up to two target cards from a single graveyard" (Kaya, Orzhov Usurper +1) needs no card; "four target cards …" needs a graveyard with a card.
+    if (/target cards from a single graveyard/i.test(effect))
+      targetFound = /\bup to \w+ target cards from a single graveyard/i.test(effect) || (game?.players || []).some(q => (q.deck?.graveyard || []).length > 0);
     // b182B: Dawn-Blessed Pennant "target card of the chosen type from your graveyard".
     if (/target card of the chosen type from your graveyard/i.test(effect)) {
       const type = instance?.chosenCreatureType;

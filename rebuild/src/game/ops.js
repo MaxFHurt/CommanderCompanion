@@ -1148,17 +1148,27 @@ function runActivate(game, op, ask) {
   };
   const short = ability.text.length > 90 ? `${ability.text.slice(0, 88)}…` : ability.text;
 
+  // batch 75 review: a loyalty ability that adds mana (Chandra, Torch of Defiance +1, Xenagos, The Aetherspark) went down the mana path below and
+  // never changed loyalty or used up the turn's loyalty ability. The loyalty cost is paid just before the mana is made, after every answer (timing and once-a-turn were checked above).
+  const payLoyaltyMana75 = () => {
+    if (!(ability.manaAbility && ability.loyaltyDelta !== null)) return;
+    card.counters = card.counters || {};
+    const paidL = ability.loyaltyX ? ability.loyaltyX * Math.max(0, Number(bindings.X || 0)) : ability.loyaltyDelta;
+    card.counters.loyalty = Math.max(0, Number(card.counters.loyalty || 0) + paidL);
+    card.loyaltyUsedTurn = game.turnNumber;
+    queueTriggers(game, { type: 'loyalty-activated', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, amount: Math.max(0, -paidL) });
+  };
   // "For each color among permanents you control, add one mana of that color." (Bloom Tender, Faeburrow Elder)
   if (ability.manaAbility && /For each color among permanents you control, add one mana of that color/i.test(ability.effect || '')) {
     const mix = ['W', 'U', 'B', 'R', 'G'].filter(c => player.deck.battlefield.some(p => (defOf(game, p)?.colors || []).includes(c)));
     if (!mix.length && !force) throw new GameError('You control no coloured permanent, so this adds no mana.');
-    commit(game, { ...common, type: 'activate-ability', manaColor: mix[0] || null, manaMix: mix, manaAmount: mix.length, label: `${player.displayName} taps ${def.name} for ${mix.map(c => `{${c}}`).join('') || 'no mana'}.` });
+    payLoyaltyMana75(); commit(game, { ...common, type: 'activate-ability', manaColor: mix[0] || null, manaMix: mix, manaAmount: mix.length, label: `${player.displayName} taps ${def.name} for ${mix.map(c => `{${c}}`).join('') || 'no mana'}.` });
     return;
   }
   // "Add {W}{U}." — two different colours from one ability (Signets): both are added.
   const fixedMix = ability.manaAbility && !/\bor\b|any|chosen|for each|equal|X\b/i.test(ability.effect || '') ? [...String(ability.effect || '').matchAll(/\{([WUBRGC])\}/g)].map(x => x[1]) : [];
   if (fixedMix.length > 1 && new Set(fixedMix).size > 1) {
-    commit(game, { ...common, type: 'activate-ability', manaColor: fixedMix[0], manaMix: fixedMix, manaAmount: fixedMix.length, label: `${player.displayName} taps ${def.name} for ${fixedMix.map(c => `{${c}}`).join('')}.` });
+    payLoyaltyMana75(); commit(game, { ...common, type: 'activate-ability', manaColor: fixedMix[0], manaMix: fixedMix, manaAmount: fixedMix.length, label: `${player.displayName} taps ${def.name} for ${fixedMix.map(c => `{${c}}`).join('')}.` });
     return;
   }
   if (ability.manaAbility) {
@@ -1174,10 +1184,10 @@ function runActivate(game, op, ask) {
       // Extra mana of another colour (Utopia Sprawl, Wild Growth on an Island) or of any colour (Fertile Ground: the player picks).
       const anyPicks = Array.from({ length: ex.any }, (_, k) => ask(`mana-extra:${k}`, () => ({ ...base, kind: 'choose-one', title: `${def.name} — extra mana`, prompt: ex.any > 1 ? `Choose the colour of extra mana ${k + 1} of ${ex.any}.` : 'Choose the colour of the extra mana.', options: ANY_COLORS.map(c => ({ id: c, label: COLOR_NAMES[c], mana: c })) })));
       const mix = [...Array(amount).fill(color), ...ex.fixed, ...anyPicks];
-      commit(game, { ...common, type: 'activate-ability', manaColor: color, manaMix: mix, manaAmount: mix.length, label: `${player.displayName} taps ${def.name} for ${mix.map(c => `{${c}}`).join('')}.` });
+      payLoyaltyMana75(); commit(game, { ...common, type: 'activate-ability', manaColor: color, manaMix: mix, manaAmount: mix.length, label: `${player.displayName} taps ${def.name} for ${mix.map(c => `{${c}}`).join('')}.` });
       return;
     }
-    commit(game, { ...common, type: 'activate-ability', manaColor: color, manaAmount: amount, label: `${player.displayName} taps ${def.name} for ${amount > 1 ? `${amount} ` : ''}${COLOR_NAMES[color].toLowerCase()} mana.` });
+    payLoyaltyMana75(); commit(game, { ...common, type: 'activate-ability', manaColor: color, manaAmount: amount, label: `${player.displayName} taps ${def.name} for ${amount > 1 ? `${amount} ` : ''}${COLOR_NAMES[color].toLowerCase()} mana.` });
     return;
   }
 

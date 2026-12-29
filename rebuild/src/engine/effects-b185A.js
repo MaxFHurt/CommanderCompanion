@@ -108,7 +108,7 @@ export function wholeB185A(text, compileFn, sourceName = 'This card') {
   if (/^airbend up to two target creatures$/i.test(s)) {
     const a = c('Exile up to one target creature. Exile up to one other target creature.');
     return ok(a) && a.effects.length === 2 && a.effects.every(e => e.kind === 'exile' && e.optionalTarget) && a.requirements.length === 2 && a.effects[0].bind !== a.effects[1].bind
-      ? done(a.effects.map(e => ({ kind: 'b123B-airbend', bind: e.bind, optionalTarget: true })), a.requirements) : null;
+      ? done(a.effects.map(e => ({ kind: 'b123B-airbend', bind: e.bind, optionalTarget: true })), [a.requirements[0], { ...a.requirements[1], notSource: false, excludeBind: a.requirements[0].bind }]) : null;   // batch 75 review: the second creature is not the first
   }
 
   if (/^the owner of up to one other target nonland permanent puts it on their choice of the top or bottom of their library$/i.test(s)) {

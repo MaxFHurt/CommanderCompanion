@@ -164,4 +164,29 @@ section('batch 74 review: "Equipped creature gets +1/+1 for each …" counts (wa
   const fx = analyzeDefinitionSupport(scryfallToDefinition(card('Test Gleam', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +1/+1 for each +1/+1 counter on other creatures you control.', { mv: 2 })));
   check('a count the game cannot read stays by hand', !fx.fullyAutomated && (fx.unsupported || []).some(g => /for each \+1\/\+1 counter on other/.test(g)), JSON.stringify(fx.unsupported));
 }
+section('batch 75 review: a loyalty ability that adds mana is a loyalty ability, not a free mana tap');
+run('mana walker', () => {
+  const t = setup(), w = put(t, 0, card('Mana Walker', 'Legendary Planeswalker — Test', '+1: Add {R}{R}.\n−3: You gain 3 life.', { loyalty: '4' })); w.counters = { loyalty: 4 };
+  activate(t, 0, w, /Add \{R\}\{R\}/);
+  check('+1: one loyalty counter added', at(t, w).counters.loyalty === 5, JSON.stringify(at(t, w).counters));
+  { const f = t.P(0).mana?.floating || {}; check('+1: two red mana', Number(f.R || 0) - Number(f.W || 0) === 2, JSON.stringify(f)); }
+  const row = abilityRows(t.game, t.P(0), at(t, w)).find(x => /gain 3 life/.test(x.ability.text || ''));
+  check('a second loyalty ability this turn is refused', row && row.legal === false, JSON.stringify(row?.reasons));
+});
+run('mana walker, colour asked', () => {
+  const t = setup(), w = put(t, 0, card('Any Walker', 'Legendary Planeswalker — Test', '+1: Add one mana of any color.\n−1: You gain 1 life.', { loyalty: '2' })); w.counters = { loyalty: 2 };
+  activate(t, 0, w, /any color/, { mana: 'G' });
+  check('colour asked: one loyalty counter added, once', at(t, w).counters.loyalty === 3, JSON.stringify(at(t, w).counters));
+  { const f = t.P(0).mana?.floating || {}; check('colour asked: one green mana', Number(f.G || 0) - Number(f.W || 0) === 1, JSON.stringify(f)); }
+});
+section('batch 75 review: "target cards from a single graveyard" offers graveyard cards, from one graveyard');
+run('single graveyard', () => {
+  const t = setup(), a = put(t, 1, BEAR, 'graveyard'), b = put(t, 1, ROCK, 'graveyard'), mine = put(t, 0, BIG, 'graveyard'), onField = put(t, 1, CHARM);
+  const w = put(t, 0, card('Grave Walker', 'Legendary Planeswalker — Test', '+1: Exile up to two target cards from a single graveyard. You gain 2 life if at least one creature card was exiled this way.', { loyalty: '3' })); w.counters = { loyalty: 3 };
+  const l = life(t, 0); let opts = null;
+  const asked = activate(t, 0, w, /single graveyard/, { 'b101-gy-cards': d => (/:who$/.test(d.key) ? d.options.find(o => o.id === pid(t, 1)).id : (opts = d.options.map(o => o.id)).slice(0, 2)) });
+  check('the cards come from the chosen graveyard only', opts && opts.length === 2 && opts.includes(a.instanceId) && opts.includes(b.instanceId), JSON.stringify(asked.map(d => d.key)));
+  check('both exiled', zoneOf(t, a) === 'exile' && zoneOf(t, b) === 'exile' && zoneOf(t, mine) === 'graveyard' && zoneOf(t, onField) === 'battlefield', `${zoneOf(t, a)} ${zoneOf(t, b)}`);
+  check('a creature card was exiled: gain 2', life(t, 0) === l + 2, `${life(t, 0) - l}`);
+});
 done();

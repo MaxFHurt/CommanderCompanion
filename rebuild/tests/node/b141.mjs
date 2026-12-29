@@ -188,7 +188,8 @@ section('airbend');
 {
   for (const s of ['Airbend up to one target creature.', 'Airbend another target creature.', 'Airbend target nonland permanent.', 'Airbend target creature you control.', 'airbend that creature.'])
     check(`supported: ${s}`, comp(s).supported, JSON.stringify(comp(s).unsupported));
-  check('two targets stay by hand', !comp('Airbend up to two target creatures.').supported);
+  { const two = comp('Airbend up to two target creatures.');   // batch 75 (Whirlwind Technique): two targets, the second not the first
+    check('two targets: read, the second differs from the first', two.supported && two.requirements.length === 2 && two.requirements[1].excludeBind === two.requirements[0].bind, JSON.stringify(two.requirements)); }
   check('"creature or spell" stays by hand', !comp('Airbend up to one other target creature or spell.').supported);
   const modes = (t, i, c) => castModes(t.game, t.P(i), c, t.game.cardDefinitions[c.definitionId]);
   // an opponent's creature airbent by you: its OWNER may cast it for {2}, you may not
