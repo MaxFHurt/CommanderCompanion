@@ -159,7 +159,7 @@ function fixSwaps(d, kind, o) {
     priceOk(c) &&
     (!o.only || o.only(c)) &&
     (!o.room || o.room(c)); // o.room: what the budget has left (engine/healthfill.js)
-  const short = j => (A.roles[j] || 0) <= (T[j] || 0); // a job at or below its target is not given up
+  const short = j => (o.plan && CUT_JOBS.includes(j) ? jobNeeded(A, j) : (A.roles[j] || 0) <= (T[j] || 0)); // a job at or below its target is not given up (the player's fixes count ramp with lands, as Health does)
   const spells = d.cards
     .map(e => ({e, c: find(e.n)}))
     .filter(x => x.c && !x.e.l && !tags(x.c).land)
@@ -432,6 +432,60 @@ function manaAdds(d, n, starved) {
     .slice(0, n)
     .map(x => x.c);
 }
+// Which card should go for this one (owner, 29 Dec: "Suggestions for removal should consider a cards role")? The card's job decides
+// before its power does, read with the Health tab's own counts and targets so the two agree:
+//   1 it does the same job as the card coming in (for a card with no counted job: the same protection, tutor or plan job)
+//   2 its job is one Health says the deck has too many of, or it does no job and serves no plan
+//   3 it is spare, but less clearly so: a job a card or two over its target, a finisher, a card of the plan
+//   9 never offered: it does a job the deck still needs and the card coming in does not
+// When the deck is short of the incoming card's own job, a swap inside that job fixes nothing, so tier 1 waits with tier 3.
+const CUT_JOBS = ['ramp', 'draw', 'removal', 'wipe'];
+// would the deck be under its target without one of its cards for this job? Ramp counts together with lands (manaCount)
+function jobNeeded(A, r) {
+  if (r === 'ramp') {
+    const m = manaCount(A);
+    return m.ramp <= 0 || m.off <= 0;
+  }
+  return (A.roles[r] || 0) <= (A.T[r] || 0);
+}
+// does Health say there are too many?
+function jobTooMany(d, A, r) {
+  if (r === 'ramp') {
+    const m = manaCount(A);
+    return m.ramp > 0 && m.off > MANA_ROOM.ok;
+  }
+  return jobOver(d, A, r) > jobRoom(A.T[r] || 0).ok;
+}
+// does this swap take away a job the deck still needs?
+function cutLosesJob(cut, add, A) {
+  return !tags(cut).land && CUT_JOBS.some(r => tags(cut).roles.has(r) && !tags(add).roles.has(r) && jobNeeded(A, r));
+}
+// {tier, why} for one spell going out for another
+function cutTier(c, add, d, A, ctx, short) {
+  const has = (x, r) => tags(x).roles.has(r),
+    jobs = CUT_JOBS.filter(r => has(c, r)),
+    addJobs = CUT_JOBS.filter(r => has(add, r)),
+    lost = jobs.filter(r => !addJobs.includes(r)),
+    word = L => L.map(r => JOB_LABEL[r] || r).join(' and ');
+  if (cutLosesJob(c, add, A)) return {tier: 9, why: 'Its ' + word(lost.filter(r => jobNeeded(A, r))) + ' job is still needed'};
+  let same = jobs.filter(r => addJobs.includes(r)),
+    w = same.length ? 'Same job: ' + word(same) : '';
+  if (!addJobs.length && !lost.length) {
+    const other = ['protect', 'counter', 'tutor'].filter(r => has(c, r) && has(add, r)),
+      aims = other.length ? [] : (d.aims || []).filter(a => matchAim(c, a, ctx.tribe) >= 0.7 && matchAim(add, a, ctx.tribe) >= 0.7);
+    if (other.length) w = 'Same job: ' + word(other);
+    else if (aims.length) w = 'Same part of your plan: ' + aimLabel(aims[0], ctx.tribe);
+  }
+  if (w) return {tier: short ? 3 : 1, why: w};
+  const plan = planGuard(d) ? planCard(c, d) : baseScore(c, d, ctx).hit;
+  if (lost.length)
+    return lost.every(r => jobTooMany(d, A, r)) && !plan
+      ? {tier: 2, why: 'You have more ' + word(lost) + ' than you need'}
+      : {tier: 3, why: 'You can spare its ' + word(lost) + ' job'};
+  if (plan) return {tier: 3, why: 'Part of your plan, but no job the deck is short of'};
+  if (isFinisher(c) || ['protect', 'counter', 'tutor'].some(r => has(c, r))) return {tier: 3, why: 'Not a job the deck is short of'};
+  return {tier: 2, why: 'Not one of your ramp, draw, removal or plan cards'};
+}
 function bestCuts(d, addName, k, o) {
   o = o || {};
   const add = find(addName);
@@ -479,13 +533,12 @@ function bestCuts(d, addName, k, o) {
     });
     s += 0.2 * Math.abs(c.cmc - add.cmc);
     const same = addRoles.filter(r => tags(c).roles.has(r)),
-      shortJob = [...tags(c).roles].some(r => r in roles && !same.includes(r) && roles[r] - 1 < T[r]);
-    if (same.length && !shortJob && !addLand) {
-      s -= 3;
-      why = 'Also ' + same.map(r => JOB_WORD[r] || r).join(' and ');
-    }
+      shortJob = !addLand && cutLosesJob(c, add, A);
+    if (same.length && !shortJob && !addLand) s -= 3;
     if (isId(c) && !addId) s += 2;
     if (mainType(c) !== mainType(add)) s += 1.5;
+    const J = addLand ? null : cutTier(c, add, d, A, ctx, out.addShort);
+    if (J) why = J.why;
     if (!legalIn(c, d.format)) {
       s = -90;
       why = 'Not legal in ' + d.format;
@@ -493,13 +546,13 @@ function bestCuts(d, addName, k, o) {
       s = -80;
       why = 'Outside your colors';
     }
-    out.push(addLand ? {n: e.n, s: s + 4, spell: true, why: [why]} : {n: e.n, s, why: [why], same, shortJob});
+    out.push(addLand ? {n: e.n, s: s + 4, spell: true, why: [why], shortJob: cutLosesJob(c, add, A)} : {n: e.n, s, why: [why], same, tier: s <= -80 ? 0 : J.tier, shortJob: J.tier === 9});
   }
   if (!addLand)
     [...new Set(spareLands(d))].forEach(n =>
-      out.push({n, s: 50, land: true, why: ['Spare land: ' + A.lands + ' lands, about ' + T.lands + ' needed']})
+      out.push({n, s: 50, land: true, tier: manaCount(A).off > MANA_ROOM.ok ? 2 : 3, why: ['Spare land: ' + A.lands + ' lands, about ' + T.lands + ' needed']})
     );
-  const res = out.sort((a, b) => a.s - b.s).slice(0, k || 3);
+  const res = out.sort((a, b) => (a.tier || 0) - (b.tier || 0) || a.s - b.s).slice(0, k || 3);
   res.addShort = out.addShort;
   return res;
 }
@@ -822,7 +875,7 @@ function pullList(d, k, o) {
     .map(e => ({e, c: find(e.n)}))
     .filter(x => x.c && !x.e.l && !tags(x.c).land && !skip.has(keyOf(x.e.n)))
     .map(x => ({n: x.e.n, c: x.c, v: val(x.c), roles: tags(x.c).roles}))
-    .filter(x => ![...x.roles].some(r => ['ramp', 'draw', 'removal', 'wipe'].includes(r) && (A.roles[r] || 0) <= (T[r] || 0)))
+    .filter(x => !CUT_JOBS.some(r => x.roles.has(r) && jobNeeded(A, r)))
     .sort((a, b) => a.v - b.v);
   L.splice(0, L.length, ...offPlanFirst(L, d));
   const why = x => {
