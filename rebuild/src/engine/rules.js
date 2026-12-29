@@ -387,7 +387,7 @@ export function validatePlay({ game, player, definition, instance, kind = 'cast'
   const warnings = [];
   if (!definition || !isCardDefinitionComplete(definition))
     reasons.push('Card data is unresolved or incomplete.');
-  if (instance && instance.ownerId !== player.playerId)
+  if (instance && instance.ownerId !== player.playerId && !(instance.zone === 'exile' && instance.playPermission?.playerId === player.playerId))   // b188C: another player's card you were allowed to cast (Psychic Intrusion, Gonti) was refused
     reasons.push('This card is not owned by this player.');
   const main = ['precombat-main', 'postcombat-main'].includes(game.phase);
   const active = game?.activePlayerId === player?.playerId;

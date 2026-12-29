@@ -58,6 +58,7 @@ import { graveyardColorsB159A } from '../engine/effects-b159A.js';   // b159A
 import { controlsB159B } from '../engine/effects-b159B.js';   // b159B
 import { lifeGainedB116A } from '../engine/effects-b116A.js';   // b175C: Lumaret's Favor
 import { hostCostB187C } from '../engine/effects-b187C.js';   // b187C
+import { castBindingsB188C } from '../engine/effects-b188C.js';   // b188C
 import { activationOnlyReasonB64R } from '../engine/activation-b64r.js';   // b187C
 
 /** Source qualities targeting checks need (protection, hexproof from a color). */
@@ -1441,6 +1442,8 @@ export function triggerBindings(game, trigger) {
   // Who caused this trigger and by how much: "that player", "that much life".
   const bindings = { sourceId: trigger.sourceId, eventPlayer: ev.playerId || ev.controllerId || null, eventAmount: Number(ev.amount || 0), eventLast: ev.last || null, eventCard: ev.sourceId || trigger.sourceId, eventLinked: ev.sourceId && ev.sourceId === trigger.sourceId ? (ev.last?.linkedExile || null) : null, eventStackId: ev.stackId || null, eventManaValue: Number(ev.manaValue || 0), eventCounters: ev.last?.counters || null, eventDamage: Number(ev.last?.damage || 0), eventManaSpent: ev.manaSpent ?? null, eventManaFrom: ev.manaFrom || [], eventDefender: ev.defenderId || null, eventAttacks: ev.attacks || null, eventAuraControllers: ev.auraControllers || [], eventTypeLine: ev.typeLine || '', eventToken: !!ev.token };
   if (ev.castXB181B !== undefined) bindings.castXB181B = ev.castXB181B;   // b181B
+  if (ev.type === 'damage-permanent' || ev.type === 'combat-damage-creature') { bindings.damagedB188C = ev.targetId; bindings.damagedCtrlB188C = ev.targetCtrlB188C || null; }   // b188C: Spiteful Shadows
+  if (ev.byPlayerId) bindings.byPlayerB188C = ev.byPlayerId;   // b188C: Fractured Loyalty
   if (ev.priorCastB135B != null) bindings.priorCastB135B = ev.priorCastB135B;   // b135B: Sentinel Tower "cast before that spell this turn"
   if (ev.type === 'leaves-battlefield') bindings.eventDestinationB137C = ev.destination || null;   // b137C: Taeko "if it didn't die"
   bindings.eventController = ev.controllerId || null;   // b120A: "its controller" / "that creature's controller" (not the damaged player)
@@ -1659,6 +1662,7 @@ function runResolve(game, op, ask) {
   }
   const bindings = { ...(top.effectBindings || {}), selfStackId: top.id, selfFromZone: top.fromZone || null };
   if (top.convokedB158C?.length) bindings.convokedB181B = [...top.convokedB158C];   // b181B: Everything Comes to Dust
+  castBindingsB188C(top, bindings);   // b188C
   bindings.manaSpentB187C = top.kind === 'spell' && !top.isCopy ? Number(top.manaSpentCount || 0) : 0;   // b187C: Ashaya's Enduring Bond
   gatherRequirements(game, { player, sourceName: name, cancellable: false }, top.resolveReqs || [], bindings, ask, 'resolve');
   // "… unless that player pays {1}": ask them; if they pay, the effect does not happen.
