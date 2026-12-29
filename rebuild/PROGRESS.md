@@ -5,6 +5,25 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.41 live (29 Dec, build 1.0.0-rebuild.170, Deck Builder 272)
+
+Owner, 29 Dec: "Fix all 88", "Yes, show me before and after first" (Deadpool in the Deck Builder), "Push everything live together".
+
+**The 88 cards that skipped "As this enters …"** (src/engine/entry.js reads the line, src/game/as-enters.js asks and carries it out):
+- Every one asks its choice before anything else sees it enter: reveal lands, chosen card and land types, names, numbers, directions, war or peace, copies, sizes, sacrifices, discards, exiles, dice and coins. What was chosen shows on the card.
+- General rules fixed with them: protection also stops blocks and damage, not only targeting; cards that name one card (Meddling Mage, Pithing Needle) are enforced; "Lands you control are Plains" works; Traveler's Cloak knows nonbasic land types; kicker "and/or" asks for each cost.
+- Not built: Arachne's Web-slinging alternative cost (an optional line).
+
+**Build a Deck in steps** (branch e3ce9c; owner, 28 Dec: "Pick a main deck plan from a buffet of options and modify it by turning on mechanics"; "I want this to still have all the same controls"):
+- 36 whole plans (deck/engine/packs.js), payoffs, tokens, kinds of chaos and ways to win (payoffs.js), the four steps (ui/planflow.js), the same steps in the Game plan window. Main or Support per plan (d.aimMain), how it wins (d.win). Every old control is still there. Old decks keep their picks until Use this plan is tapped.
+- Measured, $250, 15 commanders, 45 decks: whole plan against a single pick +1.8 power on average; with payoffs +0.1 (-5.5 Kenrith to +5.3 Mondrak).
+
+**Deadpool's exchange in the Deck Builder** (deck/engine/textswap.js, UP.swap):
+- Cards that copy him, blink him, bring him back, or keep copies beside him count as his strategy; the card window says why. He no longer reads as a life gain commander.
+- Before and after, same scale: the owner's plans $100 score 86 to 88, power 74.0 to 76.6; $250 score 90 to 90, power 80.8 to 81.1; most popular plans $100 score 87 to 88, power 78.7 to 78.3; without play data $100 score 74 to 69, power 54.7 to 52.1. Other commanders: two built, identical cards. Tool: tools/tests/suite/v4/swap.js.
+
+- Tests: new b312 165/165 (every one of the 88 played); all 209 node suites pass; soak 40 x3 and soak with the 88 cards mixed in 40 x3, 0 problems; Deck Builder check.sh all live: engine checks as before (semantics 61/2 is old), screens 213/215 (UI-UPX-01 and UI-TAP-01 pass on rerun; UI-TAP-01 failed one rerun by 5 px on a phone first); new STRAT-14; game browser suites pass (mats_ui and online_ui each failed one check, all pass on rerun; flows_ui 33/34, old), saves_ui 49/49, twodev_ui 72/72. **Not finished:** devices_ui (every screen on 8 phone and iPad sizes), stopped at the owner's word, 29 Dec: "Stop testing everything and start holding fixes to be released in batches again it was actually faster and we got more done." Real iPhone and iPad not tested.
+
 ## Version 1.0.40 live (29 Dec, build 1.0.0-rebuild.169, Deck Builder 271)
 
 Owner, 28 Dec: "Deadpool itself as a card does not interact properly during the game. And it is impossible to test that."

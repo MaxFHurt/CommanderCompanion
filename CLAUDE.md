@@ -32,6 +32,8 @@
   (owner, 13 Nov: "Push build updates live in batches"): collect what the agents finish on the release branch and push one
   build when the batch is full and its suites pass.
 
+- **Batches again** (owner, 29 Dec: "Stop testing everything and start holding fixes to be released in batches again"): each fix gets a quick
+  check of what it changed and waits on its branch; one test run per batch, then one release.
 - **Order of work** (owner, 13 Nov; replaces "no card building for now"): (1) features and screens, (2) card rules and
   mechanics (long tail, Connive, Forage …), (3) judgement tools: deck score, card strength, mana rules, reasons, Fix picks,
   generator picks, game-plan awareness: last of the real changes, so new mechanics never force rework, (4) optimise all code.
