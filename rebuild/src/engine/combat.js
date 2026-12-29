@@ -1,4 +1,5 @@
-import { withOverlay } from './overlay.js';
+import { printedDef, withOverlay } from './overlay.js';
+import { dropTextBox } from './text-box.js';   // Deadpool's exchanged text box
 import { evaluateLosses } from './rules.js';
 import { clearCastState, applyEffects, parseCondition, conditionHolds } from './effects.js';
 import { regenerates } from './effects-catalog.js';
@@ -300,7 +301,7 @@ function untilEotByToughnessB159C(card, def, game) {
 function staticByToughnessB135C(card, def, game) {
   if (!game || !card || !/\bCreature\b/.test(String(def?.typeLine || '').split('—')[0])) return false;
   const owner = controllerOf(game, card);
-  return (owner?.deck?.battlefield || []).some(c => { const d = game.cardDefinitions?.[c.definitionId]; return /(?:^|\n)\s*Each creature you control assigns combat damage equal to its toughness rather than its power\.?/i.test(String(d?.oracleText || '')); });
+  return (owner?.deck?.battlefield || []).some(c => { const d = printedDef(game, c); return /(?:^|\n)\s*Each creature you control assigns combat damage equal to its toughness rather than its power\.?/i.test(String(d?.oracleText || '')); });
 }
 export function effectiveToughness(card, def, game = null) {
   return switched(card) ? rawPower(card, def, game) : rawToughness(card, def, game);
@@ -544,13 +545,14 @@ function stateBasedDeaths(game, events, onEvent) {
           continue;
         bf.splice(i, 1);
         const exiledInstead = graveyardDestination(game, c) === 'exile';   // before its temporary effects are cleared (Unearth, Suplex)
-        const last = { counters: { ...(c.counters || {}) }, castMode: c.castMode || null, auraControllers: game.players.flatMap(q => (q.deck?.battlefield || []).filter(a => a.attachedTo === c.instanceId && /\bAura\b/.test(game.cardDefinitions?.[a.definitionId]?.typeLine || '')).map(a => a.controllerId || q.playerId)) };
+        const last = { textBox: c.textBox, counters: { ...(c.counters || {}) }, castMode: c.castMode || null, auraControllers: game.players.flatMap(q => (q.deck?.battlefield || []).filter(a => a.attachedTo === c.instanceId && /\bAura\b/.test(game.cardDefinitions?.[a.definitionId]?.typeLine || '')).map(a => a.controllerId || q.playerId)) };
         c.zone = 'graveyard';
         c.tapped = false;
         c.damageMarked = 0;
         c.deathtouchDamage = false;
         c.counters = {};
         c.temporaryEffects = [];
+        dropTextBox(c);
         clearCastState(c, 'graveyard');
         const owner = game.players.find(x => x.playerId === c.ownerId) || p;
         const exiled = exiledInstead || graveyardDestination(game, c) === 'exile';

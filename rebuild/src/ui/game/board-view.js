@@ -83,7 +83,7 @@ function tileHtml(view, pile, opts) {
   const meta = one ? (c.tapped ? 'Tapped' : (c.power !== null && c.power !== undefined ? `${c.power}/${c.toughness}` : '')) : `${n - tapped} ready${tapped ? ` · ${tapped} tapped` : ''}`;
   return html`<button type="button" class="card gp-tile ${flags}" data-act="${one ? 'card' : 'pile'}" data-id="${c.id}" data-ids="${cards.map(x => x.id).join(',')}" data-count="${n}" data-zone="battlefield" aria-label="${c.name}" title="${c.name}${one ? '' : ` ×${n}`}${tapped ? ` (${tapped} tapped)` : ''}">
     <span class="gp-tile__art"${art ? raw(` style="background-image:url('${art.replace(/'/g, '%27')}')"`) : ''}></span>
-    <b class="gp-tile__name">${c.name}</b>
+    <b class="gp-tile__name">${c.textBox ? '⇄ ' : ''}${c.name}</b>
     ${n > 1 ? html`<i class="gp-tile__count">×${n}</i>` : ''}
     <small class="gp-tile__meta">${meta}</small>
     ${Object.keys(counters).length ? html`<span class="gp-tile__ctr">${Object.entries(counters).slice(0, 2).map(([k, v]) => html`<i>${k === '+1/+1' || k === '-1/-1' ? `${k}×${v}` : `${v} ${k}`}</i>`)}</span>` : ''}

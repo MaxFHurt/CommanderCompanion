@@ -13,7 +13,9 @@ import { noteCorrection } from './corrections.js';
 
 import { manaExtras, ANY_COLORS } from '../engine/mana-extras.js';
 import { activationReduction } from '../engine/rules.js';
-import { createTransactionEngine } from '../engine/transactions.js';
+import { applyEntersChoices, createTransactionEngine, refreshManaSource } from '../engine/transactions.js';
+import { textBase } from '../engine/overlay.js';
+import { applyTextBox, textBoxOf } from '../engine/text-box.js';
 import {
   parseManaCost, planMana, playerManaAvailability, parseActivatedAbilities, validateActivatedAbilityFull,
   basicLandManaColor, isBasicLand, tapManaAbilities, entersBattlefieldTapped
@@ -1817,6 +1819,46 @@ function runResolve(game, op, ask) {
 // ---------------------------------------------------------------------------------------------
 // Physical draw: the player picks which card they drew from their real deck.
 
+/**
+ * "As Deadpool enters, you may exchange his text box and another creature's." (engine/text-box.js): its controller picks a creature, the
+ * two swap rules text, and what the new text says about entering happens (choices, counters, tapped). Then the "enters" event goes out.
+ * Nothing is targeted, so hexproof and shroud don't matter. Creatures that came in by the same effect can't be picked.
+ */
+function runTextSwap(game, op, ask) {
+  const { cardId, event } = op.args;
+  const go = () => queueTriggers(game, { ...event, textSwapDone: true });
+  const player = playerById(game, op.playerId), card = (player?.deck.battlefield || []).find(c => c.instanceId === cardId);
+  if (!card) return go();   // it left before anything else could happen
+  const def = defOf(game, card), rows = (game.players || []).flatMap(q => (q.deck.battlefield || []).map(c => ({ q, c, d: defOf(game, c) })))
+    .filter(x => x.c !== card && /\bCreature\b/.test(x.d?.typeLine || '') && !(event.resolutionId && x.c.enteredWith === event.resolutionId));
+  const id = rows.length ? ask('text-swap', () => ({ playerId: player.playerId, cancellable: false, kind: 'choose-one', source: def.name, title: `${def.name} — as it enters`, searchable: true,
+    prompt: `You may exchange ${def.name}'s text box and another creature's. Each keeps its own name, types, power and toughness, and gets the other's rules text for as long as it stays on the battlefield.`,
+    options: rows.map(({ q, c, d }) => ({ id: c.instanceId, label: d.name, sub: `${q.playerId === player.playerId ? 'Yours' : q.displayName} · ${String(d.oracleText || 'No rules text').replace(/\s*\([^()]*\)/g, '').replace(/\n/g, ' / ')}`, instanceId: c.instanceId, definitionId: c.definitionId })),
+    allowNone: true, noneLabel: 'Keep its own text box' })) : null;
+  const other = rows.find(x => x.c.instanceId === id);
+  if (!other) { log(game, `${def.name} enters with its own text box${rows.length ? '' : ' (no other creature to exchange with)'}.`); return go(); }
+  const boxOf = c => textBoxOf(textBase(c, plainDefOf(game, c))), mine = boxOf(card), theirs = boxOf(other.c);
+  const fresh = applyTextBox(textBase(card, plainDefOf(game, card)), theirs);
+  const choices = askAsEnters(game, player, fresh, (key, spec) => ask(key, () => ({ ...spec(), cancellable: false })), fresh.name);
+  // Every answer is in: exchange.
+  card.textBox = theirs;
+  other.c.textBox = mine;
+  refreshManaSource(game, player, card);
+  refreshManaSource(game, other.q, other.c);
+  log(game, `${def.name} and ${other.d.name} (${other.q.displayName}) exchange text boxes.`, { playerId: player.playerId });
+  if (choices) applyEntersChoices(game, card, choices);
+  const text = String(fresh.oracleText || '').replace(/\([^()]*\)/g, '');
+  const put = (name, n) => { if (n > 0) { card.counters = card.counters || {}; card.counters[name] = Number(card.counters[name] || 0) + n; } };
+  if (/(?:^|\n)This creature enters(?: the battlefield)? tapped\b(?! unless)/i.test(text)) card.tapped = true;
+  const counters = /counters? on it (?:for each|if|where|unless|equal)/i.test(text) ? null : entersWithCountersSpec(fresh);
+  if (counters && counters.amount !== 'X') put(counters.counter, Number(counters.amount));
+  else if (!choices && /This creature enters(?: the battlefield)? with [^.\n]*counter/i.test(text) && !counters) log(game, `${def.name}: put the counters its new text says it enters with on it by hand.`);
+  for (const [kw, name] of [['Vanishing', 'time'], ['Fading', 'fade'], ['Modular', '+1/+1']]) put(name, Number(text.match(new RegExp(`(?:^|\\n)\\s*${kw} (\\d+)`, 'i'))?.[1] || 0));
+  go();
+}
+/** The definition before any overlay (the face it shows). */
+function plainDefOf(game, card) { const base = game.cardDefinitions?.[card.definitionId]; return Number.isInteger(card.activeFaceIndex) ? faceDefinition(base, card.activeFaceIndex) || base : base; }
+
 /** The legend rule (704.5j): two or more legendary permanents with the same name under one player — which ones break it. */
 export function legendRuleViolation(game) {
   for (const p of (game.players || []).filter(q => !q.eliminated)) {
@@ -2132,4 +2174,4 @@ function runSpecial(game, top, player, ask) {
   after();
 }
 
-export const OPS = { play: runPlay, activate: runActivate, trigger: runTrigger, resolve: runResolve, 'draw-choice': runDrawChoice, connive: runConnive, 'dredge-draw': runDredgeDraw, 'legend-rule': runLegendRule };
+export const OPS = { play: runPlay, activate: runActivate, trigger: runTrigger, resolve: runResolve, 'draw-choice': runDrawChoice, connive: runConnive, 'dredge-draw': runDredgeDraw, 'legend-rule': runLegendRule, 'text-swap': runTextSwap };

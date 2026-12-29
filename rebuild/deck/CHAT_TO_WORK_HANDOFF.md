@@ -27,4 +27,7 @@ replace old entries instead of adding to them, and delete anything no longer rel
 
 ## To Chat
 
-(nothing waiting; Build 140's details are in `ROADMAP.md`)
+- **Deadpool, Trading Card is fixed in 1.0.40** (29 Dec): the text box exchange works in games, with tests; Free Play → Try a card sets him up
+  with any creature. 88 other cards were falsely counted as automatic; the owner decides about them.
+- The Deck Builder does not understand the exchange yet. Reported to the owner; scores and picks change only after the owner's yes.
+- Build 140's details are in `ROADMAP.md`.

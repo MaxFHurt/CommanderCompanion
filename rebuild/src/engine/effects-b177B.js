@@ -10,6 +10,7 @@
 //  - No Quarter: "Whenever a creature becomes blocked by a creature with lesser power, destroy the blocking creature." / "Whenever a creature blocks a creature with lesser power, destroy the attacking creature."
 //  - Evidence Examiner / Surveillance Monitor: "you may collect evidence N" on its own + the "Whenever you collect evidence" event (emitted by b157B-collect-evidence)
 //  - Vedalken Anatomist: "Put a -1/-1 counter on target creature. You may tap or untap that creature."
+import { printedDef } from './overlay.js';   // an exchanged text box counts
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { effectivePower, cardHasKeyword } from './combat.js';
 
@@ -335,7 +336,7 @@ export function entryBonusB177B(game, card, definition) {
   if (!card || card.token || !/\bCreature\b/.test(String(definition?.typeLine || '').split('\u2014')[0])) return;
   if (card.wasCast && (card.castFromZone || 'hand') === 'hand') return;
   const me = (game.players || []).find(p => p.playerId === card.controllerId);
-  const n = (me?.deck?.battlefield || []).filter(c => c.instanceId !== card.instanceId && ENTRY_TWO_B177B.test(String(game.cardDefinitions?.[c.definitionId]?.oracleText || ''))).length;
+  const n = (me?.deck?.battlefield || []).filter(c => c.instanceId !== card.instanceId && ENTRY_TWO_B177B.test(String(printedDef(game, c)?.oracleText || ''))).length;
   if (!n) return;
   card.counters = { ...(card.counters || {}), '+1/+1': Number(card.counters?.['+1/+1'] || 0) + 2 * n };
 }

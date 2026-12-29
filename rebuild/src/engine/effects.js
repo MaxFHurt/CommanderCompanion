@@ -1,6 +1,7 @@
 // Commander Companion V0.7.27 shared Oracle-effect resolver.
 // Design rule: an automated effect must mutate authoritative game state or fail loudly.
 import { withOverlay } from './overlay.js';
+import { dropTextBox } from './text-box.js';   // Deadpool's exchanged text box
 import { faceDownDefinition as faceDownDefinitionLazy } from './face-down.js';
 import { compileCatalogClause, compileB101Only, compileB110Only, compileLinkedOnly, applyCatalogEffect, prepareBindings, regenerates, compileCatalogSequence, TOKEN_TEXT } from './effects-catalog.js';
 import { parseConditionB49, conditionHoldsB49 } from './effects-b49.js';
@@ -280,6 +281,8 @@ export function locateCardInGame(game, id) {
     return { player: game.players.find(p => p.playerId === stack.controllerId) || null, zone: 'stack', array: game.stack, index: game.stack.indexOf(stack), card: stack.card, stackObject: stack };
   return null;
 }
+/** What a copy of this permanent copies: not its exchanged text box (707.2, layer 3 is after copying). */
+export function copyableDef(game, card) { return definitionFor(game, card?.textBox ? { ...card, textBox: null } : card); }
 export function definitionFor(game, card) { return withOverlay(card, plainDefinitionFor(game, card)); }
 /** Rebuild a mutated pile's stored definition (the top card's characteristics, every card's abilities). */
 export function refreshMutated(game, card) { const d = mutatedDefinition(game, card); if (d) card.mutatedDef = d; else delete card.mutatedDef; }
@@ -344,6 +347,7 @@ export function clearCastState(card, to) {
   delete card.hiddenExile;
 }
 function resetOnZoneChange(card) {
+  dropTextBox(card);   // Deadpool's exchange ends for this permanent
   delete card.temporaryGrants;   // granted abilities end; grantedText stays for last-known information (dies triggers)
   delete card.exhaustedB128;   // batch 18 review: a new object may use its exhaust abilities again
   delete card.renowned; delete card.echoDone; delete card.tributePaid; delete card.copyOf; delete card.copyDef; delete card.copyUntilTurn; delete card.gySeen;   // a new object
@@ -403,7 +407,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
   if (!owner)
     throw new Error('Card owner is unavailable.');
   // Last-known information for "dies" abilities (undying, persist, blitz).
-  const last = { b160BReturn: card.b160BReturn /* b160B: Tatsumasa */, linkedExile: card.linkedExile, untilLeavesExile: card.untilLeavesExile, untilLeavesExileHand: card.untilLeavesExileHand, untilLeavesGyB176B: card.untilLeavesGyB176B, leaveDestroyB177C: card.leaveDestroyB177C /* b177C: War Barge */, counters: { ...(card.counters || {}) }, castMode: card.castMode || null, damage: Number(card.damageMarked || 0), attacking: from === 'battlefield' && (game.combatState?.attackers || []).some(x => x.instanceId === card.instanceId) /* b151A: "draw a card if it was attacking" */, auraControllers: auraControllersOn(game, id), ...(from === 'battlefield' && /\bCreature\b/.test(definition?.typeLine || '') ? { power: effectivePower(card, definition, game), toughness: effectiveToughness(card, definition, game) /* b123B: Dinosaur Egg "discover X, where X is its toughness" */ } : {}) /* b122C: Captain Marvel: "gain life equal to its power" */ };
+  const last = { textBox: card.textBox, b160BReturn: card.b160BReturn /* b160B: Tatsumasa */, linkedExile: card.linkedExile, untilLeavesExile: card.untilLeavesExile, untilLeavesExileHand: card.untilLeavesExileHand, untilLeavesGyB176B: card.untilLeavesGyB176B, leaveDestroyB177C: card.leaveDestroyB177C /* b177C: War Barge */, counters: { ...(card.counters || {}) }, castMode: card.castMode || null, damage: Number(card.damageMarked || 0), attacking: from === 'battlefield' && (game.combatState?.attackers || []).some(x => x.instanceId === card.instanceId) /* b151A: "draw a card if it was attacking" */, auraControllers: auraControllersOn(game, id), ...(from === 'battlefield' && /\bCreature\b/.test(definition?.typeLine || '') ? { power: effectivePower(card, definition, game), toughness: effectiveToughness(card, definition, game) /* b123B: Dinosaur Egg "discover X, where X is its toughness" */ } : {}) /* b122C: Captain Marvel: "gain life equal to its power" */ };
   // "Sacrifice this land. If you do, return each card exiled with it": the rest of the resolution reads what it held (last-known information).
   if (CUR && CUR.sourceId === id && last.linkedExile?.length) CUR.eventLinked = [...new Set([...(CUR.eventLinked || []), ...last.linkedExile])];
   if (!preserveCounters)
@@ -2446,7 +2450,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const hit = locateCardInGame(game, targetId);
       if (!hit || hit.zone !== 'battlefield')
         throw new Error('Copy target is no longer on the battlefield.');
-      const d = definitionFor(game, hit.card);
+      const d = copyableDef(game, hit.card);
       const ex = effect.except || {};   // batch 27 review: copy riders
       let tl = d?.typeLine || 'Token';
       if (ex.nonlegendary) tl = tl.replace(/\bLegendary\s+/i, '');

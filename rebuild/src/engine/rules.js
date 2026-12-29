@@ -2,7 +2,7 @@ import { blockExceptReasonB135B, withoutExceptLinesB135B } from './effects-b135B
 import { blockExceptReasonB163A } from './effects-b163A.js';   // b163A
 import { moveRollOutOfCostB137C } from './effects-b137C.js';   // b137C
 import { manaExtras, ANY_COLORS } from './mana-extras.js';
-import { withOverlay } from './overlay.js';
+import { printedDef, withOverlay } from './overlay.js';
 import { isCardDefinitionComplete } from './schema.js';
 import { typeBlockedB137B } from './effects-b137B.js';   // b137B: "can't be blocked by Walls"
 import { powerBlockedB116A } from './effects-b116A.js';   // b116A: "can't be blocked by creatures with power N or less"
@@ -249,7 +249,7 @@ export function manaPaymentOptions(available, cost, tax = 0, lifeAvailable = 0, 
   return { ok: true, required: req, options };
 }
 function manaCapacitySourceUsable(game, card) {
-  const def = game?.cardDefinitions?.[card?.definitionId];
+  const def = printedDef(game, card);
   if (!/Creature/i.test(String(def?.typeLine || '')))
     return true;
   const haste = (def?.keywords || []).some(k => String(k).toLowerCase() === 'haste') || /\bHaste\b/i.test(String(def?.oracleText || '')) || (card?.temporaryEffects || []).some(e => e?.kind === 'keyword' && e?.enabled !== false && String(e.keyword || '').toLowerCase() === 'haste');
@@ -261,7 +261,7 @@ function counterAmount(card, name) { const counters = card?.counters || {}; cons
   if (String(k).toLowerCase() === target)
     return Math.max(0, Number(v || 0)); return 0; }
 export function effectiveManaOptionsForSource({ game, player, card, definition = null, ability = null } = {}) {
-  const def = definition || game?.cardDefinitions?.[card?.definitionId];
+  const def = definition || printedDef(game, card);
   if (!card || !def)
     return [];
   // Gemstone Caverns is conditional: without a luck counter it produces only {C};
@@ -593,7 +593,7 @@ export function validateForcedBlockAssignments({ game, defender, assignments = [
         continue;
       const attackerOwner = (game.players || []).find(p => (p.deck?.battlefield || []).some(c => c.instanceId === attack.instanceId));
       const attacker = attackerOwner?.deck?.battlefield?.find(c => c.instanceId === attack.instanceId);
-      const bdef = game.cardDefinitions?.[blocker.definitionId], adef = attacker && game.cardDefinitions?.[attacker.definitionId];
+      const bdef = printedDef(game, blocker), adef = attacker && printedDef(game, attacker);
       if (!attacker || !validateBlock({ blocker, definition: bdef, attackerDefinition: adef, attacker, game }).legal)
         continue;
       const assigned = assignments.some(x => x.blockerId === blocker.instanceId && x.attackerId === attack.instanceId);
@@ -604,7 +604,7 @@ export function validateForcedBlockAssignments({ game, defender, assignments = [
   // Build 102: "Target creature blocks this turn if able" (any attacker), "It must be blocked this turn if able", and
   // "All creatures able to block target creature this turn do so" (Lure for one turn).
   const findCard = id => { for (const q of game.players || []) { const c = (q.deck?.battlefield || []).find(x => x.instanceId === id); if (c) return c; } return null; };
-  const canBlock = (b, a) => !!a && validateBlock({ blocker: b, definition: game.cardDefinitions?.[b.definitionId], attackerDefinition: game.cardDefinitions?.[a.definitionId], attacker: a, game }).legal;
+  const canBlock = (b, a) => !!a && validateBlock({ blocker: b, definition: printedDef(game, b), attackerDefinition: printedDef(game, a), attacker: a, game }).legal;
   const mine = defender.deck?.battlefield || [];
   for (const blocker of mine) {
     if (!(blocker.temporaryEffects || []).some(e => e?.kind === 'must-block-any')) continue;
@@ -653,7 +653,7 @@ export function validateBlockAssignments({ game, defender, assignments = [] } = 
     const attack = incoming.find(a => a.instanceId === row.attackerId);
     const attackerOwner = (game.players || []).find(p => (p.deck?.battlefield || []).some(c => c.instanceId === attack?.instanceId));
     const attacker = attackerOwner?.deck?.battlefield?.find(c => c.instanceId === attack?.instanceId);
-    const bdef = game.cardDefinitions?.[blocker.definitionId], adef = attacker && game.cardDefinitions?.[attacker.definitionId];
+    const bdef = printedDef(game, blocker), adef = attacker && printedDef(game, attacker);
     const legal = validateBlock({ blocker, definition: bdef, attackerDefinition: adef, attacker, game });
     if (!legal.legal) {
       reasons.push(`${bdef?.name || 'That creature'} cannot block ${adef?.name || 'that attacker'}: ${legal.reasons[0] || 'illegal block'}`);
@@ -666,7 +666,7 @@ export function validateBlockAssignments({ game, defender, assignments = [] } = 
   for (const attack of incoming) {
     const attackerOwner = (game.players || []).find(p => (p.deck?.battlefield || []).some(c => c.instanceId === attack.instanceId));
     const attacker = attackerOwner?.deck?.battlefield?.find(c => c.instanceId === attack.instanceId);
-    const adef = attacker && game.cardDefinitions?.[attacker.definitionId];
+    const adef = attacker && printedDef(game, attacker);
     const count = (assignments || []).filter(x => x.attackerId === attack.instanceId).length, min = attackerMinimumBlockers(adef, attacker);
     if (count > 0 && count < min)
       reasons.push(`${adef?.name || 'That attacker'} requires at least ${min} blockers.`);
@@ -1034,7 +1034,7 @@ export function validateRequiredAttackers({ game, player, draft = [] } = {}) {
     const goaded = goadersOf(game, c, player.playerId).size > 0;
     if (!combatRestriction(c, 'must-attack') && !goaded)
       continue;
-    const d = game.cardDefinitions?.[c.definitionId];
+    const d = printedDef(game, c);
     const able = opponents.some(o => validateAttack({ game: { ...game, phase: 'declare-attackers' }, attackerId: player.playerId, defenderId: o.playerId, instance: c, definition: d }).legal);
     if (able && !chosen.has(c.instanceId))
       reasons.push(`${d?.name || 'A creature'} ${goaded ? 'is goaded and ' : ''}must attack this combat if able.`);
@@ -1054,7 +1054,7 @@ export function attackerMinimumBlockers(definition, instance = null) { return in
 
 /** b175C: Enkira "As long as Enkira is equipped, it must be blocked if able." (a static of the attacker itself, true while an Equipment is attached to it) */
 function equippedMustBeBlockedB175C(game, card) {
-  const d = game.cardDefinitions?.[card?.definitionId];
+  const d = printedDef(game, card);
   if (!/(?:^|\n)\s*As long as [^,\n]+ is equipped, (?:it|this creature) must be blocked if able\.?\s*(?:$|\n)/i.test(String(d?.oracleText || ''))) return false;
   return (game.players || []).some(q => (q.deck?.battlefield || []).some(e => e.attachedTo === card.instanceId && /\bEquipment\b/.test(String(game.cardDefinitions?.[e.definitionId]?.typeLine || ''))));
 }

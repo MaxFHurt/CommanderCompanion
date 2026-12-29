@@ -3,6 +3,8 @@
 // The change lives in card.temporaryEffects as { kind: 'animate', … } and every definition lookup applies it, so
 // combat, state-based actions, triggers and the screen all see the creature.
 
+import { applyTextBox } from './text-box.js';
+
 const CARD_TYPES = ['Kindred', 'Tribal', 'Artifact', 'Enchantment', 'Land', 'Creature', 'Planeswalker', 'Battle'];
 
 function addTypes(typeLine, add = [], subtypes = [], { replaceSubtypes = false, remove = [] } = {}) {
@@ -42,7 +44,7 @@ function leveled(card, def) {
   const type = String(def?.typeLine || ''), text = String(def?.oracleText || '');
   if (/\bClass\b/.test(type) && /: Level \d/.test(text)) {
     const level = Math.max(1, Number(card?.classLevel || 1));
-    const key = `class|${def.definitionId}|${def.name}|${level}`;
+    const key = `class|${def.definitionId}|${def.name}|${level}${card?.textBox ? `|${text}` : ''}`;
     if (!LEVEL_CACHE.has(key)) {
       let at = 1;
       const keep = text.split('\n').filter(line => { const m = line.match(/^(?:\{[^}]+\})+:\s*Level (\d+)/); if (m) { at = Number(m[1]); return true; } return at <= level; });
@@ -52,7 +54,7 @@ function leveled(card, def) {
   }
   if (/^Level up /m.test(text) && /^LEVEL \d/m.test(text)) {
     const n = Number(card?.counters?.level || 0);
-    const key = `levelup|${def.definitionId}|${def.name}|${n}`;
+    const key = `levelup|${def.definitionId}|${def.name}|${n}${card?.textBox ? `|${text}` : ''}`;
     if (!LEVEL_CACHE.has(key)) {
       const lines = text.split('\n'), keep = [];
       let block = null, pt = null;
@@ -72,11 +74,23 @@ function leveled(card, def) {
   return def;
 }
 
-/** The definition with every animate effect on this card applied (or the definition itself when there is none). */
-export function withOverlay(card, def) {
+/** The printed definition of a permanent, with an exchanged text box (for the readers that look at printed rules text). */
+export function printedDef(game, card) {
+  const def = game?.cardDefinitions?.[card?.definitionId];
+  return card?.textBox ? withOverlay(card, def) : def;
+}
+
+/** What the card is before Room doors, granted abilities and temporary changes: its (mutated or copied) definition and an exchanged text box. */
+export function textBase(card, def) {
   // A mutated pile (its combined definition) or a permanent that became a copy (Thespian's Stage): kept on the card.
   if (def && card?.mutatedDef) def = card.mutatedDef;
   else if (def && card?.copyDef) def = card.copyDef;
+  return card?.textBox ? applyTextBox(def, card.textBox) : def;   // text boxes exchanged (Deadpool, text-box.js)
+}
+
+/** The definition with every animate effect on this card applied (or the definition itself when there is none). */
+export function withOverlay(card, def) {
+  def = textBase(card, def);
   // Rooms (build 79): with both doors unlocked the permanent has both halves' abilities (one door: its face, activeFaceIndex).
   if (def && Array.isArray(card?.unlockedFaces) && card.unlockedFaces.length > 1 && (def.cardFaces || []).length > 1) {
     const faces = card.unlockedFaces.map(i => def.cardFaces[i]).filter(Boolean);

@@ -1,3 +1,4 @@
+import { printedDef } from './overlay.js';
 import { startOfTurnB163C } from './effects-b163C.js';   // b163C
 import { expirePlayPermissions } from './effects-catalog.js';
 import { refreshManaSource, resyncManaSource } from './transactions.js';
@@ -13,7 +14,7 @@ export function nextPhase(game) {
   return i < 0 ? TURN_STEPS[0] : TURN_STEPS[(i + 1) % TURN_STEPS.length];
 }
 function manaSourceUsable(game, card) {
-  const def = game?.cardDefinitions?.[card?.definitionId];
+  const def = printedDef(game, card);
   if (!/Creature/i.test(String(def?.typeLine || '')))
     return true;
   const haste = (def?.keywords || []).some(k => String(k).toLowerCase() === 'haste') || /\bHaste\b/i.test(String(def?.oracleText || '')) || (card?.temporaryEffects || []).some(e => e?.kind === 'keyword' && e?.enabled !== false && String(e.keyword || '').toLowerCase() === 'haste');

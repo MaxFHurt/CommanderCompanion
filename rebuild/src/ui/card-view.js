@@ -65,7 +65,7 @@ export function cardHtml(card, def, { act = 'card', cls = '', badge = '', zone =
     ${img ? html`<img class="card__img" src="${img}" alt="" loading="lazy" draggable="false">` : ''}
     ${pt ? html`<span class="card__pt ${card.damage ? 'is-hurt' : ''}">${pt}</span>` : ''}
     ${countersHtml(card.counters)}
-    ${badge ? html`<span class="card__badge">${badge}</span>` : ''}
+    ${badge || card.textBox ? html`<span class="card__badge" ${card.textBox ? raw('title="Text box exchanged"') : ''}>${badge || '⇄'}</span>` : ''}
     ${card.attachments?.length ? html`<span class="card__clip">⛓${card.attachments.length}</span>` : ''}
   </button>`;
 }
@@ -75,7 +75,7 @@ export function cardBackHtml(count = 1) {
 }
 
 /** Large card + rules text, used in detail popups. */
-export function cardDetailParts(def, face = null, extra = '') {
+export function cardDetailParts(def, face = null, extra = '', textBox = null) {
   const d = faceOf(def, face);
   if (!d) return { art: html`<p class="muted">Card data is unavailable.</p>`, info: '' };
   const img = imageOf(def, face);
@@ -88,7 +88,8 @@ export function cardDetailParts(def, face = null, extra = '') {
     info: html`<div class="card-detail__info">
       <h3>${d.name} <span class="card-detail__cost">${manaCostHtml(d.manaCost)}</span></h3>
       <p class="card-detail__type">${d.typeLine || ''}${d.power !== null && d.power !== undefined ? ` — ${d.power}/${d.toughness}` : ''}</p>
-      <p class="card-detail__oracle">${oracleHtml(d.oracleText || '')}</p>
+      ${textBox ? html`<p class="card-detail__oracle card-detail__oracle--other"><b>Text box exchanged with ${textBox.from}.</b> The picture still shows the printed text; this is what it says now:</p>` : ''}
+      <p class="card-detail__oracle">${textBox ? (textBox.text ? oracleHtml(textBox.text) : 'No rules text.') : oracleHtml(d.oracleText || '')}</p>
       ${other.map(f => html`<p class="card-detail__oracle card-detail__oracle--other"><b>Other face — ${f.name}</b> (${f.typeLine})<br>${oracleHtml(f.oracleText || '')}</p>`)}
       ${extra}
     </div>`

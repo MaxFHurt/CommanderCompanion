@@ -1,6 +1,7 @@
 import { manaExtras } from './mana-extras.js';
 import { useNextLessB135C } from './effects-b135C.js';   // b135C
 import { withOverlay } from './overlay.js';
+import { dropTextBox } from './text-box.js';   // Deadpool's exchanged text box
 import { evaluateLosses, lostNowB127C, basicLandManaColor, tapManaAbilities, effectiveManaOptionsForSource } from './rules.js';
 import { sync } from './deck.js';
 import { advanceTurn, configurePhaseGates, cleanupEndCombatEffects } from './phase.js';
@@ -141,7 +142,8 @@ function emit(game, event) {
 /** Leaving the battlefield: remember counters for "dies" abilities, then reset the card. */
 function leaveBattlefield(card, to = 'graveyard') {
   delete card.temporaryGrants;
-  const last = { counters: { ...(card.counters || {}) }, castMode: card.castMode || null, damage: Number(card.damageMarked || 0) };
+  const last = { textBox: card.textBox, counters: { ...(card.counters || {}) }, castMode: card.castMode || null, damage: Number(card.damageMarked || 0) };
+  dropTextBox(card);
   card.damageMarked = 0;
   card.deathtouchDamage = false;
   card.counters = {};
@@ -599,6 +601,43 @@ function applySearchResult(game, player, obj) {
   if (to === 'battlefield')
     emit(game, { type: 'enters-battlefield', sourceId: searched.instanceId, definitionId: searched.definitionId, controllerId: player.playerId, ownerId: searched.ownerId, typeLine: defFor(game, searched)?.typeLine || '' });
 }
+/** What was chosen as a permanent enters (ops.js askAsEnters): kept on the card, its counters put on. */
+export function applyEntersChoices(game, card, choices) {
+  if (choices?.color)
+    card.chosenColor = choices.color;
+  if (choices?.creatureType)
+    card.chosenCreatureType = choices.creatureType;
+  if (choices?.cardName)
+    card.chosenCardName = choices.cardName;
+  if (choices?.playerId)
+    card.chosenPlayerId = choices.playerId;
+  if (choices?.protectorId)
+    card.protectorId = choices.protectorId;
+  if (choices && 'tributePaid' in choices) card.tributePaid = !!choices.tributePaid;
+  if (choices?.extraCounters) {   // batch 25 review: "enters with your choice of a flying counter or …"
+    card.counters = card.counters || {};
+    for (const [k, n] of Object.entries(choices.extraCounters)) card.counters[k] = Number(card.counters[k] || 0) + Number(n || 0);
+  }
+  if (choices?.plusCounters) {
+    card.counters = card.counters || {};
+    card.counters['+1/+1'] = Number(card.counters['+1/+1'] || 0) + Number(choices.plusCounters);
+  }
+  card.devoured = 0;
+  if (choices?.devour?.length) {
+    // Devour: the chosen creatures still there are sacrificed; counters for each one sacrificed
+    let n = 0;
+    for (const id of choices.devour) {
+      const h = locateCardInGame(game, id);
+      if (!h || h.zone !== 'battlefield' || id === card.instanceId) continue;
+      moveCard(game, id, 'graveyard', { moveReason: 'sacrifice', onEvent: e => emit(game, e) });
+      n++;
+    }
+    if (n) { card.counters = card.counters || {}; card.counters['+1/+1'] = Number(card.counters['+1/+1'] || 0) + n * Number(choices.devourEach || 1); }
+    card.devoured = n;   // Skullmulcher: "for each creature it devoured"
+  }
+  if (choices?.haste)
+    card.temporaryEffects = [...(card.temporaryEffects || []), { kind: 'keyword', keyword: 'Haste', enabled: true }];
+}
 function resolveStackTop(game) {
   game.stack = game.stack || [];
   const obj = game.stack.pop();
@@ -637,40 +676,7 @@ function resolveStackTop(game) {
       card.enteredTurn = game.turnNumber;
       card.controlSinceTurn = game.turnNumber;
       card.tapped = !!obj.entersTapped;
-      if (obj.asEntersChoices?.color)
-        card.chosenColor = obj.asEntersChoices.color;
-      if (obj.asEntersChoices?.creatureType)
-        card.chosenCreatureType = obj.asEntersChoices.creatureType;
-      if (obj.asEntersChoices?.cardName)
-        card.chosenCardName = obj.asEntersChoices.cardName;
-      if (obj.asEntersChoices?.playerId)
-        card.chosenPlayerId = obj.asEntersChoices.playerId;
-      if (obj.asEntersChoices?.protectorId)
-        card.protectorId = obj.asEntersChoices.protectorId;
-      if (obj.asEntersChoices && 'tributePaid' in obj.asEntersChoices) card.tributePaid = !!obj.asEntersChoices.tributePaid;
-      if (obj.asEntersChoices?.extraCounters) {   // batch 25 review: "enters with your choice of a flying counter or …"
-        card.counters = card.counters || {};
-        for (const [k, n] of Object.entries(obj.asEntersChoices.extraCounters)) card.counters[k] = Number(card.counters[k] || 0) + Number(n || 0);
-      }
-      if (obj.asEntersChoices?.plusCounters) {
-        card.counters = card.counters || {};
-        card.counters['+1/+1'] = Number(card.counters['+1/+1'] || 0) + Number(obj.asEntersChoices.plusCounters);
-      }
-      card.devoured = 0;
-      if (obj.asEntersChoices?.devour?.length) {
-        // Devour: the chosen creatures still there are sacrificed; counters for each one sacrificed
-        let n = 0;
-        for (const id of obj.asEntersChoices.devour) {
-          const h = locateCardInGame(game, id);
-          if (!h || h.zone !== 'battlefield' || id === card.instanceId) continue;
-          moveCard(game, id, 'graveyard', { moveReason: 'sacrifice', onEvent: e => emit(game, e) });
-          n++;
-        }
-        if (n) { card.counters = card.counters || {}; card.counters['+1/+1'] = Number(card.counters['+1/+1'] || 0) + n * Number(obj.asEntersChoices.devourEach || 1); }
-        card.devoured = n;   // Skullmulcher: "for each creature it devoured"
-      }
-      if (obj.asEntersChoices?.haste)
-        card.temporaryEffects = [...(card.temporaryEffects || []), { kind: 'keyword', keyword: 'Haste', enabled: true }];
+      applyEntersChoices(game, card, obj.asEntersChoices);
       if (obj.manaCapacityColor)
         card.manaCapacityColor = obj.manaCapacityColor;
     }
@@ -917,6 +923,7 @@ export function createTransactionEngine(game) {
           returned.tapped = false;
           returned.counters = {};
           returned.temporaryEffects = [];
+          dropTextBox(returned);
           clearCastState(returned, 'hand');
           deck.hand.push(returned);
           emit(game, { type: 'leaves-battlefield', sourceId: returned.instanceId, definitionId: returned.definitionId, controllerId: player.playerId, ownerId: returned.ownerId, destination: 'hand', typeLine: defFor(game, returned)?.typeLine || '' });
@@ -994,7 +1001,8 @@ export function createTransactionEngine(game) {
           throw new Error('Card not found');
         const card = hit.card, def = defFor(game, card), from = hit.z, fromController = card.controllerId || player.playerId;
         hit.a.splice(hit.i, 1);
-        const last = { counters: { ...(card.counters || {}) }, castMode: card.castMode || null };
+        const last = { textBox: card.textBox, counters: { ...(card.counters || {}) }, castMode: card.castMode || null };
+        dropTextBox(card);
         if (from === 'battlefield' && action.to !== 'battlefield') {
           card.damageMarked = 0;
           card.deathtouchDamage = false;

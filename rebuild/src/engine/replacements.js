@@ -4,11 +4,12 @@
 //  damage (Furnace of Rath, Fiery Emancipation, Torbran) and graveyard → exile (Rest in Peace,
 //  Leyline of the Void). Effects that don't match these shapes are left to the players.
 
+import { printedDef } from './overlay.js';
 import { exileDiesB161A } from './effects-b161A.js';   // b161A
 const strip = text => String(text || '').replace(/\([^()]*\)/g, '');
 
 function defFor(game, card) {
-  return game?.cardDefinitions?.[card?.definitionId] || null;
+  return printedDef(game, card) || null;
 }
 
 function permanents(game) {

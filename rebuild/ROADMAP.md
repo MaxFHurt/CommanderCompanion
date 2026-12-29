@@ -402,6 +402,7 @@ suite time), change only what the numbers point to, and prove each step with the
 
 ## Done (recent, newest first)
 - **Version 1.0.35 (build 164, Deck Builder 266), 28 Dec:** Every menu screen works upright; Profile shows every tool on a phone. Details and tests: PROGRESS.md.
+- **Version 1.0.40 (build 169, Deck Builder 271), 29 Dec:** Deadpool, Trading Card exchanges text boxes in the game, and Try a card in Free Play sets up any cards to test (Aaron: "Deadpool itself as a card does not interact properly during the game"). 88 cards with an "As … enters" line nothing carries out now count as by hand, waiting for the owner. Details and tests: PROGRESS.md.
 - **Version 1.0.39 (build 168, Deck Builder 270), 28 Dec:** One price a deck on every device, and a deck code to compare two devices (Aaron: "still shows 2 different prices on phone and ipad"). Details and tests: PROGRESS.md.
 - **Version 1.0.38 (build 167, Deck Builder 269), 28 Dec:** Say how much money you have on a deck's Upgrades tab and see the best upgrades it buys. Details and tests: PROGRESS.md.
 - **Version 1.0.37 (build 166, Deck Builder 268), 28 Dec:** A deck with too much mana says so at the top of its page (Aaron: "Just clearly warned"); cards that give back what they exile count as reanimation. Details and tests: PROGRESS.md.

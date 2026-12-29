@@ -240,8 +240,8 @@ export function openPostGame(ctx, leave) {
       { label: 'Finish', kind: 'confirm', onClick: ({ close }) => { close(); leave({ finished: true }); } }
     ]
   });
-  // Record once per game on this device (the profile ignores a repeated completion id).
-  (async () => {
+  // Record once per game on this device (the profile ignores a repeated completion id). A game made to try cards is not recorded.
+  if (!view.tryCard) (async () => {
     try {
       const before = earnedLabels(loadProfile());
       const profileName = String(loadProfile().account?.name || '').trim().toLowerCase();

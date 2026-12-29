@@ -253,11 +253,12 @@ export function cdaCountB125C(game, card, def, controllerOf) {
   const text = String(def?.oracleText || '');
   if (!/ (?:power and toughness are each|power is|toughness is) equal to (?:twice )?the number of /.test(text)) return null;   // b173A: "twice" (Majestic Myriarch)
   const full = String(def?.name || '').split(' // ')[0], short = full.split(',')[0];
-  const m = text.match(new RegExp(`(?:^|\\n)(?:[A-Z][A-Za-z]+ — )?(?:${esc(full)}|${esc(short)})['’]s (power and toughness are each|power is|toughness is) equal to (twice )?the number of ${CDA_COUNT}\\.?(?:\\n|$)`));   // b173A: (twice )? is group 2
+  const m = text.match(new RegExp(`(?:^|\\n)(?:[A-Z][A-Za-z]+ — )?(?:${esc(full)}|${esc(short)}${card?.textBox ? '|This creature' : ''})['’]s (power and toughness are each|power is|toughness is) equal to (twice )?the number of ${CDA_COUNT}\\.?(?:\\n|$)`));   // b173A: (twice )? is group 2
   if (!m) return null;
   const me = controllerOf(game, card);
   if (!me) return null;
   const phrase = m[3];
+  if (/This creature/.test(m[0]) && !m[2] && /and toughness/.test(m[1]) && / you control$/.test(phrase)) return null;   // an exchanged text box says "this creature": combat.js selfScalingPt already counts these
   let n = 0;
   if (/ in your hand$/.test(phrase)) n = (me.deck?.hand || []).length;
   else if (/ in your graveyard$/.test(phrase)) n = (me.deck?.graveyard || []).filter(c => !/^creature cards/.test(phrase) || isCreatureLine(typeLineOf(game, c))).length;

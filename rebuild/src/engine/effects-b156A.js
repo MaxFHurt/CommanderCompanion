@@ -7,7 +7,7 @@
 //  - Mana Breach: "that player returns a land they control to its owner's hand." (that player chooses)
 //  - Strategic Betrayal: "Target opponent exiles a creature they control and their graveyard."
 //  - Norin, Swift Survivalist: "You may exile it. You may play that card from exile this turn." (read as the older "play that card this turn")
-import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, copyableDef } from './effects.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
@@ -213,7 +213,7 @@ export function applyB156A(game, controllerId, effect, bindings, notes, emit, ap
     const them = (game.players || []).find(p => p.playerId === dp);
     if (!them) { notes.push('There is no defending player.'); return true; }
     const x = (them.deck?.battlefield || []).filter(c => /\bCreature\b/.test(front(game, c))).length;
-    const d = definitionFor(game, src.card);
+    const d = copyableDef(game, src.card);
     const typeLine = String(d.typeLine || '');
     notes.push(`X is ${x} (creatures ${them.displayName} controls).`);
     for (let i = 0; i < x; i++)

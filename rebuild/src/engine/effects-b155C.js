@@ -16,7 +16,7 @@
 //  - Imoen, Mystic Trickster: "if you have the initiative, draw a card. Draw another card if you've completed a dungeon."
 //  - Dimir Charm: "Look at the top three cards of target player's library. Put one back and the rest into that player's graveyard." (dig: one pick goes back on top, the rest to the graveyard)
 //  - Deepfathom Echo: "this creature explores. Then you may have it become a copy of another creature you control until end of turn."
-import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, copyableDef } from './effects.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'");
@@ -176,7 +176,7 @@ export function applyB155C(game, controllerId, effect, bindings, notes, emit) {
     const src = locateCardInGame(game, bindings.sourceId), t = id ? locateCardInGame(game, id) : null;
     if (!t) { notes.push('No creature was chosen: nothing is copied.'); return true; }
     if (!src || src.zone !== 'battlefield' || t.zone !== 'battlefield' || t.card.instanceId === src.card.instanceId || t.card.controllerId !== controllerId && !(me.deck.battlefield || []).includes(t.card) || !/\bCreature\b/.test(definitionFor(game, t.card)?.typeLine || '')) { notes.push('Nothing is copied.'); return true; }
-    becomeCopy(game, src.card, definitionFor(game, t.card));
+    becomeCopy(game, src.card, copyableDef(game, t.card));
     notes.push(`${nm(src.card)} becomes a copy of ${nm(t.card)} until end of turn.`);
     return true;
   }

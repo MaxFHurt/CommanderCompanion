@@ -244,6 +244,15 @@ async def profile_tools(page, dev, screen):
       return bad; }""")
     check(dev, screen, 'every profile tool shows without scrolling', not r, str(r))
 
+async def try_card(page, dev, sa):
+    """Free Play and its Try a card dialog (29 Dec), from the mode-select screen and back to it."""
+    await page.click('#mode-freeplay'); await page.wait_for_selector('[data-play="try"]')
+    await audit(page, dev, 'free-play', safe=sa, root='.modal')
+    await page.click('[data-play="try"]'); await page.wait_for_selector('.modal--try')
+    await audit(page, dev, 'try-card', safe=sa, root='.modal--try')
+    await page.click('.modal--try .btn--cancel'); await page.wait_for_selector('.modal', state='detached'); await page.wait_for_timeout(200)
+
+
 async def menu_screens(page, dev, sa, upright):
     way = '-upright' if upright else '-menu'
     async def screen(name, params='{}'):
@@ -260,7 +269,9 @@ async def menu_screens(page, dev, sa, upright):
     check(dev, 'profile' + way, 'no rotate gate', not await gate_shown(page))
     await audit(page, dev, 'profile' + way, safe=sa); await profile_tools(page, dev, 'profile' + way)
     for act in ('playmats', 'defaults', 'achievements', 'history'): await dialog(act)
-    for name in ('mode-select', 'player-setup', 'online', 'join', 'lobby', 'tracker-setup', 'tracker-join', 'welcome'): await screen(name)
+    for name in ('mode-select', 'player-setup', 'online', 'join', 'lobby', 'tracker-setup', 'tracker-join', 'welcome'):
+        await screen(name)
+        if upright and name == 'mode-select': await try_card(page, dev, sa)
     await page.evaluate("async () => { (await import('./src/app/router.js')).go('landing'); }")
     if not upright: return
     await start_tracker(page, 2)
@@ -285,6 +296,7 @@ async def game_app(browser, p, dev):
     # mode select
     await page.click('[data-act="start"]'); await page.wait_for_selector('.mode-select')
     await audit(page, dev, 'mode-select', safe=sa)
+    await try_card(page, dev, sa)
     await page.click('[data-act="back"]'); await page.wait_for_selector('[data-act="settings"]')
     # settings + backup
     await page.click('[data-act="settings"]'); await page.wait_for_selector('.modal')

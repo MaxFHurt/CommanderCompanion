@@ -31,6 +31,7 @@ import { b166cTriggerMatch, WORDING_B166C, PROBE_EVENTS_B166C, PROBE_VARIANTS_B1
 import { b120cTriggerMatch, noteB120C, PROBE_VARIANTS_B120C, PROBE_EVENTS_B120C } from './effects-b120C.js';   // b120C
 import { b119cTriggerMatch, PROBE_VARIANTS_B119C, PROBE_EVENTS_B119C, sagaFinalTriggersB119C } from './effects-b119C.js';
 import { withOverlay } from './overlay.js';
+import { holdForTextSwap, lastKnownText } from './text-box.js';   // text boxes exchanged as a creature enters (Deadpool)
 import { MANA_EXTRA_TEXT } from './mana-extras.js';
 import { catalogTriggerMatch, PROBE_EXTRA_EVENTS } from './triggers-catalog.js';
 // Commander Companion V0.7.27 triggered-ability event bridge.
@@ -89,7 +90,7 @@ function sourceRows(game, event) {
       for (const zone of ['graveyard', 'exile', 'hand', 'commandZone']) {
         const c = (p.deck?.[zone] || []).find(x => x.instanceId === event.sourceId);
         if (c) {
-          rows.push({ player: p, card: c, definition: defFor(game, c), zone, lastKnown: true });
+          rows.push({ player: p, card: c, definition: lastKnownText(defFor(game, c), c.lastTextBox, event), zone, lastKnown: true });
           break;
         }
       }
@@ -97,7 +98,7 @@ function sourceRows(game, event) {
     // b130B: a token that just left the battlefield is in no zone any more: its own "When this token leaves the battlefield / dies" (Munitions) reads its last-known self.
     if (event.token && ['leaves-battlefield', 'dies'].includes(event.type) && !rows.some(r => r.card.instanceId === event.sourceId)) {
       const p = (game.players || []).find(x => x.playerId === event.controllerId) || (game.players || []).find(x => x.playerId === event.ownerId);
-      if (p && game.cardDefinitions?.[event.definitionId]) rows.push({ player: p, card: { instanceId: event.sourceId, definitionId: event.definitionId, ownerId: event.ownerId, controllerId: event.controllerId, token: true, zone: 'graveyard', counters: {}, attachments: [] }, definition: game.cardDefinitions[event.definitionId], zone: 'graveyard', lastKnown: true });
+      if (p && game.cardDefinitions?.[event.definitionId]) rows.push({ player: p, card: { instanceId: event.sourceId, definitionId: event.definitionId, ownerId: event.ownerId, controllerId: event.controllerId, token: true, zone: 'graveyard', counters: {}, attachments: [] }, definition: lastKnownText(game.cardDefinitions[event.definitionId], event.last?.textBox, event), zone: 'graveyard', lastKnown: true });
     }
   }
   return rows;
@@ -932,6 +933,7 @@ function tallyTurn(game, event) {
   }
 }
 export function queueTriggers(game, event) {
+  if (holdForTextSwap(game, event, defFor)) return [];
   // The Auras attached to a creature as it dies (still attached now): "for each Aura you controlled that was attached to it".
   if (event?.type === 'dies' && event.last?.auraControllers) event.auraControllers = event.last.auraControllers;
   if (event?.type === 'dies' && event.sourceId && !event.auraControllers)

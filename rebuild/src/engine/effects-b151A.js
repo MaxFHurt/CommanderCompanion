@@ -7,7 +7,7 @@
 //  - Preston, the Vanisher: "Create a token that's a copy of that creature, except it's a 0/1 white Illusion."
 //  - Ignite the Future: "… If this spell was cast from a graveyard, you may play cards this way without paying their mana costs."
 //  - Dire Fleet Daredevil: the cast permission carries exileInstead (effects.js post-step + ops.js exileOnLeave)
-import { definitionFor, locateCardInGame } from './effects.js';
+import { definitionFor, locateCardInGame, copyableDef } from './effects.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
@@ -117,7 +117,7 @@ export function applyB151A(game, controllerId, effect, bindings, notes, emit, ap
   }
   if (k === 'b151A-copy-event') {
     const hit = bindings.eventCard && locateCardInGame(game, bindings.eventCard);
-    const d = hit && definitionFor(game, hit.card);
+    const d = hit && copyableDef(game, hit.card);
     if (!d) { notes.push('There is nothing to copy.'); return true; }
     const [types] = String(d.typeLine || '').split('—');
     const typeLine = `Token ${types.replace(/^\s*Token\s+/i, '').trim()} — ${effect.subtype}`;

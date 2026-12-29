@@ -4,6 +4,7 @@
 //  - Visions of Duplicity ("Exchange control of two target creatures you don't control.")
 //  - Crimson Honor Guard / Skullcage ("… deals N damage to that player unless they control a commander / have exactly three or exactly four cards in hand.")
 //  - Moment of Glory ("… If this spell was cast from a graveyard, also put a +1/+1 counter on each other creature you control.")
+import { printedDef } from './overlay.js';   // an exchanged text box counts
 import { locateCardInGame, definitionFor, moveCard } from './effects.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
@@ -222,7 +223,7 @@ export function cantAttackBlockB141A(game, card, definition, verb) {
   const me = card.controllerId || owner.playerId;
   for (const p of game.players || []) for (const c of p.deck?.battlefield || []) {
     if ((c.controllerId || p.playerId) !== me) continue;
-    for (const line of String(game.cardDefinitions?.[c.definitionId]?.oracleText || '').split('\n')) {
+    for (const line of String(printedDef(game, c)?.oracleText || '').split('\n')) {
       const m = line.trim().replace(/\s*\([^()]*\)/g, '').match(CANT_TYPE_LINE);
       if (m && new RegExp(`\\b${m[1]}\\b`, 'i').test(typeLine)) return `${m[1]}s you control can't ${verb}.`;
     }
