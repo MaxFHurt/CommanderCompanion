@@ -356,6 +356,7 @@ export function cardHasKeyword(card, def, name, game = null) {
           }
           // b170B: "Mounts and Vehicles you control have haste." (Kolodin, Triumph Caster)
           if (low === 'haste' && /^Mounts and Vehicles you control have haste\.?$/i.test(line.trim())) { if (/\b(?:Mount|Vehicle)\b/.test(String(def?.typeLine || '').split('—')[1] || '')) return true; continue; }
+          if (low === 'haste' && /^Other Daleks you control have haste\.?$/i.test(line.trim())) { if (source.instanceId !== card.instanceId && /\bDalek\b/.test(String(def?.typeLine || '').split('\u2014')[1] || '')) return true; continue; }   // b184A: The Dalek Emperor
           const m = line.match(/^(Other\s+)?(.*?creatures?) you control (?:get [+-]\d+\/[+-]\d+ and )?(?:have|gain) ([A-Za-z][A-Za-z ,-]+)(?:\.|$)/i);
           if (!m)
             continue;

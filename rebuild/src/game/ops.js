@@ -1070,7 +1070,7 @@ function runActivate(game, op, ask) {
     if (rows.length) {
       const picked = rows.length === n ? rows.map(c => c.instanceId) : ask('cost:sacrifice-many', () => ({ ...base, kind: 'choose-many', title: `${def.name} — pay cost`, prompt: `Choose ${n} ${word}s to sacrifice.`, min: n, max: n, options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: 'Battlefield', instanceId: c.instanceId, definitionId: c.definitionId })) }));
       costMoveIds.push(...picked); bindings.costCount = picked.length;
-      if (n === 1) { const sac = rows.find(c => c.instanceId === picked[0]); if (sac) bindings.sacrificedDefB181B = copyableDef(game, sac); }   // b181B: Cleaver Skaab "copies of the sacrificed creature"
+      if (n === 1) { const sac = rows.find(c => c.instanceId === picked[0]); if (sac) { bindings.sacrificedDefB181B = copyableDef(game, sac); bindings.sacrificedPower = Math.max(0, effectivePower(sac, defOf(game, sac), game)); bindings.sacrificedToughness = Math.max(0, Number(defOf(game, sac)?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(defOf(game, sac)?.manaValue ?? defOf(game, sac)?.cmc ?? 0); } /* b184A: "Sacrifice a Snail: … the sacrificed creature's power" read 0 */ }   // b181B: Cleaver Skaab "copies of the sacrificed creature"
     }
   }
   // "Sacrifice X Squirrels / X other creatures / X lands" (build 111): X was chosen above; that many matching permanents are sacrificed as a cost.

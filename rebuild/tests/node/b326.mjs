@@ -222,6 +222,20 @@ section('Runo Stromkirk');
   check('smaller, or not revealed: stays', !/^Krothuss/.test(go(5, true)) && !/^Krothuss/.test(go(7, false)));
 }
 
+section('Krothuss');
+{
+  const TXT = "Create a tapped and attacking token that's a copy of another target attacking creature. If that creature is a Kraken, Leviathan, Octopus, or Serpent, create two of those tokens instead.";
+  for (const [type, n] of [['Creature — Bear', 1], ['Creature — Octopus', 2]]) {
+    const t = base(); const k = creature(t, 0, 'Krothuss', 3, 5, 'Creature — Kraken Horror'), other = creature(t, 0, 'Ally', 2, 2, type);
+    t.game.phase = 'declare-attackers';
+    t.game.combatState = { attackers: [k, other].map(x => ({ playerId: t.P(0).playerId, instanceId: x.instanceId, defenderId: t.P(1).playerId, targetId: null })), defenders: [t.P(1).playerId], blocks: {} };
+    const r = play(t, TXT, 'Runo Stromkirk // Krothuss, Lord of the Deep', { bindings: { sourceId: k.instanceId }, pick: () => other.instanceId });
+    const made = toks(t, 0, 'Ally');
+    check(`${n} tapped attacking cop${n === 1 ? 'y' : 'ies'} of ${type}`, made.length === n && made.every(x => x.tapped && t.game.combatState.attackers.some(a => a.instanceId === x.instanceId)), `${made.length}`);
+    check('the source itself is not offered', r.asked.every(d => !d.options?.some(o => o.id === k.instanceId)) || r.asked.length === 0, JSON.stringify(r.asked.map(d => d.options)));
+  }
+}
+
 section('Elbrus');
 {
   const faces = [{ name: 'Elbrus, the Binding Blade', type_line: 'Legendary Artifact — Equipment', oracle_text: 'Equipped creature gets +1/+0.\nWhen equipped creature deals combat damage to a player, unattach Elbrus, then transform it.\nEquip {1}', mana_cost: '{7}' }, { name: 'Withengar Unbound', type_line: 'Legendary Creature — Demon', oracle_text: 'Flying, intimidate, trample', power: '13', toughness: '13' }];
@@ -260,5 +274,19 @@ section('a short name in a sacrifice cost is paid');
   t.do(0, { type: 'activate', instanceId: g.instanceId, abilityId: abilityRows(t.game, t.P(0), g)[0].ability.id, force: true });
   settle(t);
   check('she is sacrificed and you gain her power', !has(t, 0, g) && t.P(0).life === l + 4, `${l}->${t.P(0).life}`);
+}
+section('Wick: the sacrificed Snail\'s power; Dalek haste');
+{
+  const TXT = '{2}, Sacrifice a Snail: Wick deals damage equal to the sacrificed creature\'s power to each opponent. Then draw cards equal to the sacrificed creature\'s power.';
+  const t = base(); const w = mk(t, 0, 'battlefield', SC('Wick, the Whorled Mind', 'Legendary Creature — Rat Warlock', TXT, { p: '2', t: '4' }));
+  const s = creature(t, 0, 'Snail', 3, 3, 'Creature — Snail'); const l = t.P(1).life, h = hand(t);
+  t.give(0, 'Forest', 'battlefield'); t.give(0, 'Forest', 'battlefield');
+  t.game.flow.priority = { holderId: t.P(0).playerId, passed: [] };
+  t.do(0, { type: 'activate', instanceId: w.instanceId, abilityId: abilityRows(t.game, t.P(0), w)[0].ability.id, force: true });
+  settle(t);
+  check('3 damage and 3 cards', !has(t, 0, s) && t.P(1).life === l - 3 && hand(t) === h + 3, `${l}->${t.P(1).life} ${h}->${hand(t)}`);
+  const t2 = base(); mk(t2, 0, 'battlefield', SC('The Dalek Emperor', 'Legendary Artifact Creature — Dalek', 'Other Daleks you control have haste.', { p: '6', t: '6' }));
+  const drone = creature(t2, 0, 'Drone', 1, 1, 'Creature — Dalek'), bear = creature(t2, 0, 'Bear');
+  check('other Daleks have haste, others do not', cardHasKeyword(drone, definitionFor(t2.game, drone), 'Haste', t2.game) && !cardHasKeyword(bear, definitionFor(t2.game, bear), 'Haste', t2.game));
 }
 done();

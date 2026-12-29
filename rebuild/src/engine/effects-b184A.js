@@ -11,8 +11,8 @@
 //  - Curse of Bounty: the attacker untaps too.                 - Kethek: sacrifice, reveal a smaller creature.
 //  - Shellshock: damage each pick, Mutagens.                   - The Dalek Emperor: villainous choice.
 //  - Runo Stromkirk: reveal and transform.                     - Elbrus: unattach and transform.
-//  - ED-E: quest counters and cards.
-import { definitionFor, locateCardInGame, moveCard, copyableDef } from './effects.js';
+//  - ED-E: quest counters and cards.                         - Krothuss: an attacking copy, two of a sea creature.
+import { definitionFor, locateCardInGame, moveCard, copyableDef, enterAttackingB130C } from './effects.js';
 import { shuffleLibrary } from './deck.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
@@ -122,6 +122,12 @@ export function wholeB184A(text, compileFn, sourceName = 'This card') {
 
   if ((m = s.match(/^look at the top card of your library\. you may reveal that card\. if a creature card with mana value 6 or greater is revealed this way, transform (.+)$/i)))
     return self(m[1]) ? asked('b184A-runo') : null;
+
+  if (/^create a tapped and attacking token that's a copy of another target attacking creature\. if that creature is a kraken, leviathan, octopus, or serpent, create two of those tokens instead$/i.test(s)) {
+    const a = c('Untap another target attacking creature.');
+    return ok(a) && a.requirements.length === 1 && a.requirements[0].kind === 'target' && /attacking/.test(a.requirements[0].scope)
+      ? done([{ kind: 'b184A-attacking-copy', bind: a.requirements[0].bind }], a.requirements) : null;
+  }
 
   if ((m = s.match(/^unattach (.+?), then transform it$/i)) && self(m[1]))
     return done([{ kind: 'unattach-self' }, { kind: 'transform', bind: 'sourceId' }]);
@@ -395,6 +401,17 @@ export function applyB184A(game, controllerId, effect, bindings, notes, run, emi
         if (!p || p.eliminated) continue;
         if (pick === 'token') { push(run([effect.token])); continue; }
         if (controls(onField(game, pick), playerId)) sacrifice(pick);
+      }
+      return;
+    }
+    case 'b184A-attacking-copy': {
+      const h = onField(game, chosen);
+      if (!h) { notes.push('The creature is gone.'); return; }
+      const n = ['Kraken', 'Leviathan', 'Octopus', 'Serpent'].some(t => hasSub(d(h.card), t)) ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        const before = (bindings.lastCreated || []).length;
+        push(run([{ kind: 'copy-token', bind: effect.bind, tapped: true }]));
+        for (const id of (bindings.lastCreated || []).slice(before)) { const t = onField(game, id); if (t) enterAttackingB130C(game, controllerId, t.card, bindings); }
       }
       return;
     }
