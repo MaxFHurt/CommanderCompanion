@@ -157,7 +157,15 @@ function archBudSeg(b, unl) {
 // each strategy with what the deck then does. `on(x)` gives the key a strategy is picked under, or ''. Used by the Strategy list
 // and by Or start from a theme (ui/deck.js).
 // `count(x)`: how many of the open deck's cards do it, shown beside its name.
-function stratMenuHtml(id, act, cat, on, role, count) {
+// The two lists a player picks from (owner, 28 Dec: a game plan "should group mechanics. Mechanics should also be able to be added separately
+// to customize decks"): whole plans first (engine/packs.js), then every single mechanic. picks: what is picked now.
+function planMenuHtml(id, act, cat, on, role, count, picks) {
+  return (
+    '<div class="planhd"><b>Game plans</b><small>Each one brings every kind of card it needs.</small></div>' + stratMenuHtml(id, act, packCatalog(), on, role, count, picks) +
+    '<div class="planhd"><b>Single mechanics</b><small>Add these to customize the deck.</small></div>' + stratMenuHtml(id, act, cat, on, role, count, picks)
+  );
+}
+function stratMenuHtml(id, act, cat, on, role, count, picks) {
   return cat
     .map(g => {
       const rows = g.items.map(x => Object.assign({sel: on(x)}, x)),
@@ -169,10 +177,13 @@ function stratMenuHtml(id, act, cat, on, role, count) {
           .map(x => {
             const does = sumRead(x.k, '').does,
               n = count ? count(x) : 0,
-              also = [x.k].concat(stratTags(x.k), STRAT_ALSO[x.k] || []).join(' ').replace(/-/g, ' ');
+              pk = isPackAim(x.k),
+              core = pk ? packCore(packId(x.k)) : x.k,
+              more = pk ? 'Brings: ' + packBrings(x.k).join('; ') + '.' : packCovers(picks, x.k) ? 'Already part of ' + aimLabel(packCovers(picks, x.k)).replace(/ \(.*/, '') + '. Add it for more of these cards.' : '',
+              also = [core].concat(stratTags(core), STRAT_ALSO[core] || []).join(' ').replace(/-/g, ' ');
             return (
               '<button class="stratopt' + (x.sel ? ' on' : '') + '" data-act="' + act + '" data-v="' + esc(x.sel || x.aim) + '" data-s="' + esc(also) + '" aria-pressed="' + !!x.sel + '"><b>' +
-              esc((x.sel && role ? role(x.sel) : '') + x.label) + (x.sel ? ' ✓' : '') + '</b><small>' + esc(does.charAt(0).toUpperCase() + does.slice(1)) + '.</small>' + (n ? '<small class="stratn">' + n + (n === 1 ? ' card' : ' cards') + ' in this deck</small>' : '') + '</button>'
+              esc((x.sel && role ? role(x.sel) : '') + x.label) + (x.sel ? ' ✓' : '') + '</b><small>' + esc(does.charAt(0).toUpperCase() + does.slice(1)) + '.</small>' + (more ? '<small class="stratb">' + esc(more) + '</small>' : '') + (n ? '<small class="stratn">' + n + (n === 1 ? ' card' : ' cards') + ' in this deck</small>' : '') + '</button>'
             );
           })
           .join('') +
@@ -182,7 +193,7 @@ function stratMenuHtml(id, act, cat, on, role, count) {
     .join('');
 }
 // A strategy is picked under the key it was tapped as: this commander's play data for it, or its text
-const stratOn = (mech, x) => mech.find(a => a === x.aim || a === x.k || (isPick(x.k) && PICKS[x.k].base === a) || (isEdhAim(a) && stratTags(x.k).includes(a.slice(4)))) || '';
+const stratOn = (mech, x) => mech.find(a => a === x.aim || a === x.k || (isPackAim(a) && isPackAim(x.k) && packId(a) === packId(x.k)) || (isPick(x.k) && PICKS[x.k].base === a) || (isEdhAim(a) && stratTags(x.k).includes(a.slice(4)))) || '';
 // Picked strategies hardly any card in the commander's colours does: said, not hidden (STRAT_FEW)
 const STRAT_FEW = 20,
   STRATN = new Map();
@@ -215,31 +226,10 @@ function stratShutHtml(a, c, g, k, tribe) {
     (best ? ' <button class="btn sm" data-act="arch-loosen" data-v="' + best.id + '">Loosen: turn off ' + esc(best.lab) + '</button>' : '') + '</div>'
   );
 }
-function archStratRow(c, g, M, one) {
-  const act = one ? 'arch-plan1' : 'arch-strat',
-    role = a => (one ? '' : g.mech.indexOf(a) + 1 + ' · '),
-    chip = (a, lab) => {
-      const on = g.mech.includes(a);
-      return '<button class="btn sm' + (on ? ' pri' : '') + '" data-act="' + act + '" data-v="' + esc(a) + '" aria-pressed="' + on + '">' + (on ? role(a) : '') + esc(lab) + '</button>';
-    },
-    tribe = detectStrategy(c).tribe,
-    // picked from the full list below: shown up here with the others, where it can be tapped off again
-    extra = g.mech.filter(a => !M.some(x => x[0] === a)),
-    cat = stratCatalog(c),
-    text = g.mech.filter(a => isPick(a) || (THEMES[a] && THEMES[a].re)),
-    shut = text.map(a => stratShutHtml(a, c, g, archSync(), tribe)),
-    few = text.filter((a, i) => !shut[i] && stratCount(a, c, g.partner) < STRAT_FEW);
-  return (
-    '<span class="lab">' + (one ? 'Plan' : 'Strategy') + '</span><div class="row" id="strat-top" role="group" aria-label="' + (one ? 'Plan' : 'Strategy') + '">' +
-    '<button class="btn sm' + (!g.mech.length ? ' pri' : '') + '" data-act="' + act + '" data-v="" aria-pressed="' + !g.mech.length + '">Let the engine choose</button>' +
-    extra.map(a => chip(a, aimLabel(a, tribe))).join('') + '</div>' +
-    (M.length ? '<span class="lab">Popular with ' + esc(c.n.split(',')[0]) + '</span><div class="row" id="strat-pop" role="group" aria-label="Popular strategies">' + M.map(x => chip(x[0], x[1])).join('') + '</div>' : '') +
-    // under the chips, so what is being tapped never moves
-    (!g.mech.length ? '<p class="note" style="margin:0">The engine picks the strongest plan' + archLeadNote(c) + '.</p>' : '') +
-    few.map(a => '<p class="note" style="margin:0">⚠ Only ' + stratCount(a, c, g.partner) + ' cards in these colors do ' + esc(aimLabel(a, tribe)) + ', so the deck fills up with other good cards.</p>').join('') +
-    shut.join('') +
-    '<div class="stratall" id="strat-all"><span class="lab">All strategies</span>' + stratFindHtml('strat') + stratMenuHtml('strat', act, cat, x => stratOn(g.mech, x), role) + '</div>'
-  );
+// Picks these settings shut out, with a way to loosen them
+function archStratNotes(c, g, k) {
+  const tribe = detectStrategy(c).tribe;
+  return (g.mech || []).filter(a => isPackAim(a) || isPick(a) || (THEMES[a] && THEMES[a].re)).map(a => stratShutHtml(a, c, g, k, tribe)).join('');
 }
 function archHtml(c, st) {
   // universe rules and the universe list read the Phase 08 data: load it once, then redraw if the window is still open
@@ -261,11 +251,10 @@ function archHtml(c, st) {
         .filter(o => o.strength >= 3 && !M.some(x => x[0] === o.key || sameStratLabel(x[1], o.label)))
         .forEach(o => M.unshift([o.key, o.label]));
     } catch (e) {}
-  let h = '<div class="grp" id="arch" data-mode="' + mode + '">' + archSeg('arch-mode', mode, [['basic', 'Basic'], ['adv', 'Advanced']], 'Basic or Advanced');
+  let h = archSeg('arch-mode', mode, [['basic', 'Basic'], ['adv', 'Advanced']], 'Basic or Advanced');
   const unl = b.limit !== 'total';
   if (mode === 'basic') {
     // 1 commander (above), 2 plan, 3 power, 4 budget, 5 my cards, 6 on theme
-    h += archStratRow(c, g, M, true);
     h += '<span class="lab">Power</span>' + archSeg('arch-power', archPowerOf(k), ARCH_POWER, 'Power');
     h += '<span class="lab">Budget</span>' + archBudSeg(b, unl);
     // cards you own always come first (owner, 22 Dec: no switch for what every player wants)
@@ -274,8 +263,6 @@ function archHtml(c, st) {
     const adv = archAdvInUse(k, g);
     if (adv) h += '<p class="note" style="margin:0"><button class="btn sm" data-act="arch-mode" data-v="adv">' + adv + ' Advanced setting' + (adv === 1 ? '' : 's') + ' in use</button></p>';
   } else {
-    h += archRecipeHtml();
-    h += archStratRow(c, g, M, false);
     // Stay on theme: on (every creature on theme) and Every card on theme (precon style)
     const themed = themeCtx({commander: c.n, partner: g.partner || ''});
     if (themed.fam.size || themed.types.size)
@@ -298,8 +285,10 @@ function archHtml(c, st) {
     // more settings: sets, must include, leave out, your presets
     h += '<details class="grp" id="arch-adv"' + (S.archAdv ? ' open' : '') + '><summary class="lab" data-act="arch-adv">More settings' + (archChanged(k) ? ' · ' + archChanged(k) + ' in use' : '') + '</summary>' + archAdvHtml(c, k) + '</details>';
   }
-  h += archSumHtml(c, k, unl);
-  return h + '</div>';
+  h += playerSel('gen-player', S.gen.player || '');
+  h += archStratNotes(c, g, k) + archSumHtml(c, k, unl);
+  // the plan, its payoffs and the mechanics are steps of their own before these settings (ui/planflow.js)
+  return '<div class="grp fl" id="arch" data-mode="' + mode + '">' + archRecipeHtml() + flowSteps(c, g, M, st.tribe, k, h) + '</div>';
 }
 // Hard rules, open clashes and the too-narrow warning, under both modes
 function archSumHtml(c, k, unl) {
@@ -322,7 +311,6 @@ function archSumHtml(c, k, unl) {
 // Advanced settings a Basic screen does not show, still in force (switching to Basic never drops them)
 function archAdvInUse(k, g) {
   let n = archChanged(k);
-  n += (g.mech || []).length > 1 ? 1 : 0;
   n += ARCH_MAIN.some(([, , ps]) => ps.some(p => k.priorities[p] !== 2)) ? 1 : 0;
   n += archThemeLv(g) >= 4 ? 1 : 0;
   n += k.collection.level === 4 ? 1 : 0;
@@ -515,9 +503,7 @@ function archAct(act, v, n) {
   } else if (act === 'arch-strat') {
     if (!v) g.mech = [];
     else {
-      const i = g.mech.indexOf(v);
-      if (i >= 0) g.mech.splice(i, 1);
-      else g.mech.push(v);
+      g.mech = packToggle(g.mech, v);
     }
     g.best = !g.mech.length;
   } else if (act === 'arch-unl') {
@@ -536,7 +522,7 @@ function archAct(act, v, n) {
       localStorage.setItem(ARCH_MODE, g.mode);
     } catch (e) {}
   } else if (act === 'arch-plan1') {
-    g.mech = v ? (g.mech[0] === v && g.mech.length === 1 ? [] : [v]) : []; // Basic: one plan (more plans are an Advanced setting)
+    g.mech = flowMain(g.mech, v); // the main plan (ui/planflow.js)
     g.best = !g.mech.length;
   } else if (act === 'arch-power') {
     // Casual = Bracket 2, no infinite combos; Focused = Bracket 3, combos it draws into; Max = no bracket limit, a combo built in

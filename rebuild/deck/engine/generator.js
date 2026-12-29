@@ -1689,7 +1689,7 @@ function fitBudget(d, total, own, steps) {
       for (const [y, py, vy] of subsOf(x.c)) {
         if (used.has(y._n)) continue;
         const loss = (vx - vy) / (x.c.p - py);
-        if (!best || loss < best.loss) best = {x, y, loss};
+        if ((!best || loss < best.loss) && packHolds(d, x.e.n, y.n)) best = {x, y, loss};
       }
     }
     if (best) {

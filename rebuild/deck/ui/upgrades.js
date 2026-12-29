@@ -27,7 +27,7 @@ function watchAlerts(d) {
     if (
       c0 &&
       EDH.state === 'ok' &&
-      (d.aims.some(a => isEdhAim(a) && !(EDH.tmap || {})[a.slice(4)]) || (analyze(d).size >= 90 && !apexFor(d)))
+      (d.aims.some(aimWaits) || (analyze(d).size >= 90 && !apexFor(d)))
     )
       return [];
   } // and for the theme pages and the Apex reference the score check uses
@@ -2216,6 +2216,8 @@ function planDeck(cmdName, extraAims, partner, opts) {
     nd.aimAuto = !opts.mechChosen;
     if (opts.mechChosen) nd.aimLocked = true;
   }
+  if (opts && opts.win) nd.win = opts.win; // how it wins, and how many of the first plans are main ones (ui/planflow.js)
+  if (opts && opts.aimMain > 1) nd.aimMain = opts.aimMain;
   if (opts && opts.themeFirst) nd.themeFirst = true;
   if (opts && opts.tribe) {
     nd.tribe = opts.tribe;
@@ -2237,7 +2239,7 @@ function planDeck(cmdName, extraAims, partner, opts) {
 async function genAimsOf(g, c) {
   if (!g.mech.length) return edhAimsFor(c);
   await loadEdh(c.n);
-  const ed = g.mech.filter(isEdhAim);
+  const ed = g.mech.filter(aimSlug);
   if (ed.length) await loadThemes(c.n, ed);
   return g.mech.filter(a => !isEdhAim(a) || (EDH.tmap || {})[a.slice(4)]);
 }
@@ -2248,6 +2250,8 @@ function genOptsOf(g, aims) {
       fill: g.tier || 'apex',
       themeFirst: !!g.theme && !g.best,
       mechChosen: !!g.mech.length,
+      win: g.mech.length ? g.win || '' : '',
+      aimMain: g.aimMain || 1,
       player: g.player || '',
       budget: genBudget(!!g.cmdOwned)
     },

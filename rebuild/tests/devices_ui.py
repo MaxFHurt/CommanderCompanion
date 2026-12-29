@@ -421,6 +421,13 @@ async def deck_builder(browser, p, dev):
     await page.evaluate("() => { goHealth(); }"); await page.wait_for_timeout(2500); await nav_check(page, dev, 'db-health'); await A('health'); await page.evaluate("() => { goHealth('Lands'); }"); await page.wait_for_timeout(2500); await A('health-step')
     await page.evaluate("() => { $('#modal').hidden = true; S.deckPop = null; }")
     await page.evaluate("() => { S.view = 'decks'; S.open = false; render(); openGenerate(); }"); await page.wait_for_timeout(600); await A('generate-panel', root='#modal')
+    # the steps of Build a Deck, and the same steps for the plan of a deck you have (28 Dec)
+    await page.evaluate("() => { S.gen = {cmd: 'Captain America, Team Leader', partner: '', sets: [], setsMust: false, mech: ['pack:etb:pay=counters.tokens', 'pack:tokens', 'landfall'], mode: 'adv', step: 1}; S.archAdv = true; openGenerate(); }"); await page.wait_for_timeout(600)
+    for n, name in ((1, 'plan'), (2, 'payoff'), (3, 'mechanics'), (4, 'build')):
+        await page.evaluate("n => document.querySelector(`#modal .fl-nav [data-v=\"${n}\"]`).click()", n); await page.wait_for_timeout(350); await A('steps-' + name, root='#modal')
+    await page.evaluate("() => { $('#modal').hidden = true; S.gen = {}; const d = S.profile.decks[0]; S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'list'; render(); openGamePlan(true); S.gp.mech = ['pack:reanimator:pay=hurt', 'pack:lifegain', 'sacrifice', 'landfall']; openGamePlan(); }"); await page.wait_for_timeout(400)
+    for n, name in ((1, 'plan'), (2, 'payoff'), (3, 'mechanics')):
+        await page.evaluate("n => document.querySelector(`#modal .fl-nav [data-v=\"${n}\"]`).click()", n); await page.wait_for_timeout(350); await A('gameplan-' + name, root='#modal')
     await page.evaluate("() => { $('#modal').hidden = true; }")
     check(dev, 'deck-builder', 'no console/page errors', not page.errors, ' | '.join(page.errors[:3]))
     await ctx.close()

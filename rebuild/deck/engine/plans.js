@@ -338,6 +338,7 @@ const chainKept = x => x.strength >= 4 || !!x.cmd;
 // May one copy of `cut` go (for `add`, or for nothing) without breaking one of the deck's kept chains? Broken: the chain is no
 // longer detected, a full side turns thin, or a thin side loses weight (its last payoffs or enablers). True when off.
 function chainCutOk(d, cut, add) {
+  if (!packHolds(d, cut, add)) return false;
   if (!UP.chainGen || !d || !(d.cards || []).length) return true;
   const C = find(cut), A = add ? find(add) : null;
   if (!C) return true;

@@ -670,8 +670,8 @@ async function readTheme(slug, t) {
 }
 async function loadThemes(name, aims) {
   const want = (aims || [])
-    .filter(isEdhAim)
-    .map(a => a.slice(4))
+    .map(aimSlug)
+    .filter((t, i, L) => t && L.indexOf(t) === i)
     .filter(t => EDH.key === name && !EDH.tmap[t]);
   if (!want.length) return false;
   const slug = edhSlug(name);
@@ -744,7 +744,7 @@ function ensureEdh() {
     });
   };
   if (EDH.key === c.n) {
-    if (EDH.state === 'ok' && (d.aims.some(a => isEdhAim(a) && !EDH.tmap[a.slice(4)]) || themeDefaults(d))) themes();
+    if (EDH.state === 'ok' && (d.aims.some(aimWaits) || themeDefaults(d))) themes();
     return;
   }
   loadEdh(c.n).then(() => {

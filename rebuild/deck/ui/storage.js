@@ -1505,7 +1505,7 @@ async function genReady(nd, ownOnly, fill) {
       if (!playData()) go = false;
       else {
         if (themeDefaults(nd)) nd.aimAuto = true;
-        if ((nd.aims || []).some(a => isEdhAim(a) && !(EDH.tmap || {})[a.slice(4)])) await loadThemes(nd.commander, nd.aims);
+        if ((nd.aims || []).some(aimWaits)) await loadThemes(nd.commander, nd.aims);
       }
     } catch (e) {
       go = false;
@@ -1602,6 +1602,10 @@ function genCancel() {
 // fresh: it is the deck for the settings shown; off: why there is none.
 const GENP = {key: '', nd: null, read: null, G: null, str: null, last: null, want: '', off: '', fresh: false};
 function genPrefetchSoon() {
+  // another step of the same settings (ui/planflow.js): the deck shown is still the one they ask for
+  const same = genPrefetchSoon.same;
+  genPrefetchSoon.same = false;
+  if (same && GENP.fresh) return;
   GENP.fresh = false; // until the settings are read again: the box shows the last deck dimmed
   clearTimeout(genPrefetch.t);
   genPrefetch.t = setTimeout(() => genPrefetch().catch(() => {}), 700);
@@ -1617,7 +1621,9 @@ async function genPrefetch() {
     c = find(g.cmd),
     sets = (g.sets || []).slice(),
     my = (genPrefetch.seq = (genPrefetch.seq || 0) + 1),
-    here = () => S.gen === g && g.cmd === (c && c.n) && !$('#modal').hidden && !!$('#gen-q') && !thinkThen.busy;
+    // the window makes S.gen anew each time it is drawn, so it is the commander that is compared: a redraw while the deck was being
+    // built (combos or play data coming in, 28 Dec) threw the finished deck away and the box said Choosing the cards for good
+    here = () => S.gen && S.gen.cmd === (c && c.n) && !$('#modal').hidden && !!$('#gen-q') && !thinkThen.busy;
   if (!c || !here()) return;
   if (!DBINFO.complete || !wkGet()) return genPrefetchOff('data');
   if (UP.arch && archConflicts().length) return genPrefetchOff('clash');
@@ -2139,7 +2145,7 @@ function readBackup(text) {
           dismissed: []
         },
         d,
-        {tier: TIERS[d.tier] ? d.tier : 'budget', aims: (d.aims || []).filter(a => THEMES[a] || isPick(a) || isEdhAim(a) || isPlanAim(a))}
+        {tier: TIERS[d.tier] ? d.tier : 'budget', aims: (d.aims || []).filter(a => THEMES[a] || isPick(a) || isEdhAim(a) || isPlanAim(a) || isPackAim(a))}
       )
     );
   S.pendingRestore = {p, when};

@@ -112,7 +112,7 @@ function strAimW(d) {
 // how many of the deck's theme pages are loaded (they arrive after the commander's page)
 function strTm(d) {
   const E = strCtx(d).E;
-  return E && E.tmap ? (d.aims || []).filter(a => isEdhAim(a) && E.tmap[a.slice(4)]).length : 0;
+  return E && E.tmap ? (d.aims || []).filter(a => aimPage(a, E)).length : 0;
 }
 // UP.colFit: a card that grows with the number of colours among your permanents (Conqueror's Flail) or basic land types (domain)
 // is at full size in a deck of four or five colours, whose commander alone brings them all, and small elsewhere, so how often all
@@ -239,7 +239,7 @@ function strFit(c, d, lean) {
   if (!w || !(d.aims || []).length) return f0;
   let f = f0;
   (d.aims || []).forEach((a, i) => {
-    const m = isEdhAim(a) && E && E.tmap && E.tmap[a.slice(4)],
+    const m = E && aimPage(a, E),
       y = m && edhOf(m, c);
     const lw = lean ? aimLeanMul(d, a) : 1; // aiming filters (UP.aimLean): the player's lean on this mechanic
     if (y) f = Math.max(f, Math.min(1, lw * w * aimAt(STR_AIM_W, i) * Math.max(0, Math.min(1, 3 * (y.syn - off)))));
@@ -253,7 +253,7 @@ function strInc(c, d) {
     x = E && E.map && edhOf(E.map, c);
   const D = preDeflate(E),
     // UP.incAim (24 Dec): players of this commander who build the deck's own themes count as well as all of its players
-    tm = UP.incAim && E && E.tmap ? (d.aims || []).slice(0, 3).filter(isEdhAim).map(a => E.tmap[a.slice(4)]).filter(Boolean) : [],
+    tm = UP.incAim && E && E.tmap ? (d.aims || []).slice(0, 3).map(a => aimPage(a, E)).filter(Boolean) : [],
     raw = Math.max(x ? x.inc : 0, ...tm.map(m => (edhOf(m, c) || {inc: 0}).inc));
   if (!raw) return 0;
   // UP.addUp: a precon card is run because it came in the box, any other card because a player went and got it, so with a precon
@@ -530,7 +530,7 @@ function strFloorCards(d, budget, legal) {
     n = budget.length - nL,
     basics = cx.ident.map(z => find(BASIC_OF[z])).filter(Boolean),
     lands = Array.from({length: nL}, (_, i) => basics[i % (basics.length || 1)] || find('Wastes')).filter(Boolean),
-    themes = [...new Set(cx.cmdThemes.concat((d.aims || []).filter(a => !isEdhAim(a) && !isPlanAim(a))))],
+    themes = [...new Set(cx.cmdThemes.concat((d.aims || []).filter(a => !isEdhAim(a) && !isPlanAim(a) && !isPackAim(a))))],
     vals = new Map(),
     v = c => vals.get(c) ?? (vals.set(c, strValue(c, d, false, false, true)), vals.get(c)),
     cheap = LIB.filter(c => !tags(c).land && c.r && c.p != null && c.p <= 3 && legal(c)),

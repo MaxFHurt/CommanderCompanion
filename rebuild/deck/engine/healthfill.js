@@ -57,6 +57,7 @@ const withSwap = (d, cut, add, q) => {
 };
 // May this swap go in? G0: the deck's healthGap when the caller has it.
 function healthHolds(d, cut, add, G0) {
+  if (!packHolds(d, cut, add)) return false;
   if (!UP.hFill || d.format !== 'commander' || !find(d.commander)) return true;
   return gapHolds(G0 || healthGap(d), healthGap(withSwap(d, cut, add)));
 }

@@ -59,7 +59,7 @@ function goalCount(d, a) {
     names.push(c.n);
   });
   let want = 0;
-  const m = isEdhAim(a) && EDH.key === d.commander && EDH.tmap && EDH.tmap[a.slice(4)];
+  const m = EDH.key === d.commander && aimPage(a);
   if (m)
     m.forEach((x, k) => {
       const c = IDX.get(k);
@@ -73,7 +73,7 @@ function goalCount(d, a) {
 const GOAL_KEYS = 4;
 // Cards ranked for one mechanic: how well they fit it, how good they are, and how much more its players run them.
 function goalRank(d, a, cards) {
-  const m = isEdhAim(a) && EDH.tmap && EDH.tmap[a.slice(4)],
+  const m = aimPage(a),
     str = strengthOn(d),
     ctx = ctxOf(d);
   return cards
@@ -119,7 +119,7 @@ function goalSwaps(d, name, n, o) {
   if (!a) return [];
   const pool = new Map(),
     take = m => m && m.forEach((x, k) => (c => c && pool.set(c._n, c))(IDX.get(k)));
-  if (isEdhAim(a)) take(EDH.tmap && EDH.tmap[a.slice(4)]);
+  take(aimPage(a));
   take(EDH.map);
   const ok = c => !inD.has(c._n) && !goalPlain(c) && legalIn(c, 'commander') && c.ci.every(z => ident.includes(z)) && mustOk(c, d) && (cap === Infinity || price(c) <= cap);
   let L = goalRank(d, a, [...pool.values()].filter(ok));

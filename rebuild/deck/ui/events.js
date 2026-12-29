@@ -506,6 +506,7 @@ function handleAct(act, v, n, pArg, cutArg) {
   if (manaCheck(d, act, v, n)) return;
   if ((act === 'dup-deck' || act === 'del-deck' || act === 'draft-discard') && $('#deck-more')) $('#modal').hidden = true; // leaving the More menu (V4 Phase 11)
   if (act === 'gen-key' || act === 'gen-keyswap' || act === 'gen-keyundo' || act === 'gen-fitswap') return sumAct(act, n); // the box above Generate (ui/plansum.js)
+  if (/^fl-/.test(act) && flowAct(act, v)) return; // the steps of Build a Deck (ui/planflow.js)
   if (UP.arch && String(act).startsWith('arch-')) return archAct(act, v, n); // V4 Deck Architect (ui/architect.js)
   if (/^prt-/.test(act) && typeof prtAct === 'function' && prtAct(act, v)) return; // V4 Phase 08 printings (ui/printing.js)
   if (/^pw-/.test(act) && typeof pwAct === 'function' && pwAct(act, v)) return; // Buy List price flags (ui/pricewatch.js)
@@ -926,7 +927,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       break;
     case 'gp-open':
     case 'gp-tog':
-    case 'gp-up':
+    case 'gp-main':
     case 'gp-go':
       gamePlanAct(act, v);
       return;
@@ -940,7 +941,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       if (!d || d.aimLocked || d.aims.includes(v)) return;
       d.aimAuto = false;
       aimsChanged(d);
-      d.aims.push(v);
+      d.aims = packToggle(d.aims, v);
       touch();
       render();
       ensureEdh();
@@ -1981,6 +1982,8 @@ function handleAct(act, v, n, pArg, cutArg) {
     case 'gen-pick-ok':
       S.gen.cmd = n;
       S.gen.partner = '';
+      S.gen.step = 1;
+      S.gen.find = false;
       openGenerate();
       loadEdh(n).then(() => {
         if (!$('#modal').hidden && $('#gen-q') && S.gen.cmd === n) openGenerate();
@@ -2018,8 +2021,10 @@ function handleAct(act, v, n, pArg, cutArg) {
         try {
           await loadEdh(c.n);
           if (EDH.key === c.n && EDH.state === 'ok') {
-            const re = k === 'tribal' ? new RegExp(tribe.toLowerCase().slice(0, 4)) : THEME_EDH[k] || (stratTags(k).length ? new RegExp('^(?:' + stratTags(k).join('|') + ')$') : null),
-              T0 = (EDH.tags || []).slice(0, 12),
+            const pk = isPackAim(k);
+            if (pk) await loadThemes(c.n, aims);
+            const re = pk ? null : k === 'tribal' ? new RegExp(tribe.toLowerCase().slice(0, 4)) : THEME_EDH[k] || (stratTags(k).length ? new RegExp('^(?:' + stratTags(k).join('|') + ')$') : null),
+              T0 = (EDH.tags || []).slice(0, 12).filter(t => !pk || (packOf('edh:' + t.slug) !== k && !packCovers(aims, 'edh:' + t.slug))),
               hit = T0.filter(t => re && re.test(t.slug)).slice(0, 1),
               rest = T0.filter(t => !hit.includes(t)).slice(0, 2 - hit.length);
             const ed = hit.concat(rest).map(t => 'edh:' + t.slug);
@@ -2200,7 +2205,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       if (!d || !v) return;
       d.aimAuto = false;
       aimsChanged(d);
-      if (!d.aims.includes(v)) d.aims.push(v);
+      if (!d.aims.includes(v)) d.aims = packToggle(d.aims, v);
       d.planSeen = {at: Date.now(), c: planCounts(d)};
       touch();
       render();
@@ -2863,7 +2868,7 @@ document.addEventListener('change', ev => {
     if (d.aimLocked || d.aims.includes(t.value)) return;
     d.aimAuto = false;
     aimsChanged(d);
-    d.aims.push(t.value);
+    d.aims = packToggle(d.aims, t.value);
     touch();
     render();
     ensureEdh();

@@ -257,6 +257,8 @@ const SUM_PAIR = {
 };
 // One picked mechanic: {key, does, win}
 function sumRead(a, tribe) {
+  // a plan reads as the mechanic at its heart, under its own id (packs.js)
+  if (isPackAim(a)) return Object.assign(sumRead(packCore(packId(a)), tribe), {id: a});
   const own = !isEdhAim(a),
     s = String(a).replace(/^(edh|plan):/, ''),
     lab = aimLabel(a, tribe);
@@ -294,10 +296,12 @@ function planSummary(aims, tribe, o) {
     does: 'You ' + R[0].does + '.',
     also: R.length > 1 ? 'You also ' + sumList(R.slice(1).map(r => r.does)) + '.' : '',
     fit,
-    win: sumWin((R.find(r => r.win) || {win: ''}).win, o.win)
+    win: sumWin(WIN_WAY[o.how] || (R.find(r => r.win) || {win: ''}).win, o.win)
   };
 }
 const sumFront = n => cbFront(n).split(',')[0];
+// the way to win the player picked (engine/payoffs.js WINS)
+const WIN_WAY = {drain: 'draining every opponent a little each turn', combat: 'attacking with your whole team', combo: 'putting together one big combo'};
 // How it wins: the plan's own way, and what the deck built ahead really holds for it (a complete combo, finishers …)
 function sumWin(way, routes) {
   const by = k => (routes || []).find(r => r.kind === k),
@@ -318,7 +322,7 @@ const fitMap = t => (EDH.tmap && EDH.tmap[t]) || (FITM.key === EDH.key && FITM.m
 function fitRead(c, mech) {
   if (EDH.key !== c.n || EDH.state !== 'ok' || mech.length < 2) return null;
   if (FITM.key !== EDH.key) Object.assign(FITM, {key: EDH.key, m: {}, busy: ''});
-  const L = mech.filter(isEdhAim).map(a => a.slice(4));
+  const L = mech.map(aimSlug).filter((t, i, A) => t && A.indexOf(t) === i);
   if (L.length < 2) return null;
   const miss = L.filter(t => !fitMap(t));
   if (miss.length) return fitLoad(miss), null;
@@ -488,7 +492,7 @@ function planSumHtml(c, st) {
     r = GENP.fresh && !GENP.off && aheadNow(),
     // a picked mechanic whose play data did not load is not in the deck: it is named, not promised
     lost = picked && r ? g.mech.filter(a => !GENP.nd.aims.includes(a)) : [],
-    s = planSummary(lost.length ? GENP.nd.aims : aims, st.tribe, {apart: !!(fit && fit.apart), good: !!(fit && fit.good), win: r ? r.win : null}),
+    s = planSummary(lost.length ? GENP.nd.aims : aims, st.tribe, {apart: !!(fit && fit.apart), good: !!(fit && fit.good), win: r ? r.win : null, how: picked && WINS[g.win] ? g.win : ''}),
     lab = a => aimLabel(a, st.tribe),
     ahead = UP.arch ? aheadHtml(st) : '';
   if (!s && !ahead) return '<div id="gen-sum" hidden></div>';
@@ -514,6 +518,8 @@ function genAheadShow() {
   if (!el || !c || $('#modal').hidden) return;
   const stay = rdHold($('#modal')); // the box grows when the deck is ready: what the player is reading below it stays put
   el.outerHTML = planSumHtml(c, detectStrategy(c));
+  const lv = $('#fl-live');
+  if (lv) lv.outerHTML = flowLive();
   stay();
 }
 // ----- Does it match? (owner, 25 Dec): the finished deck against what the window promised -----

@@ -1598,6 +1598,8 @@ async function regenBuild(d) {
       tier: 'apex',
       src: 'generated',
       aims: d.aims.slice(),
+      win: d.win,
+      aimMain: d.aimMain,
       tribe: d.tribe || '',
       colors: (d.colors || []).slice(),
       types: (d.types || []).slice(),
@@ -1656,7 +1658,7 @@ const THEME_EDH = {
   draw: /draw|wheel/
 };
 // a card that does the theme itself: a built-in theme, or a strategy only a player picks (engine/strats.js)
-const themeIs = (c, k) => (isPick(k) ? pickFit(c, k) === 1 : tags(c).th[k] === 1);
+const themeIs = (c, k) => (isPackAim(k) ? themeIs(c, packCore(packId(k))) : isPick(k) ? pickFit(c, k) === 1 : tags(c).th[k] === 1);
 function themeCards(k, tribe) {
   const key = k + '|' + (tribe || '') + '|' + LIB.length;
   if (themeCards.k === key) return themeCards.v;
@@ -1675,6 +1677,7 @@ function themeCards(k, tribe) {
 }
 function themeCommanders(k, tribe, colors, n) {
   if (k === 'tribal' && !tribe) return [];
+  const k0 = isPackAim(k) ? packCore(packId(k)) : k;
   const pool = themeCards(k, tribe),
     tre = tribe ? new RegExp('\\b' + tribe + (tribe === 'Elf' ? '|Elves' : '') + 's?\\b') : null,
     out = [];
@@ -1690,12 +1693,12 @@ function themeCommanders(k, tribe, colors, n) {
               : tre.test(frontType(c))
                 ? 0.5
                 : 0
-          : st.themes[0] === k
+          : st.themes[0] === k0
             ? 2
-            : st.themes.includes(k)
+            : st.themes.includes(k0)
               ? 1.5
               : themeIs(c, k)
-                ? isPick(k) ? 1.5 : 1
+                ? isPick(k0) ? 1.5 : 1
                 : 0;
     if (!own) continue;
     const deep = pool.filter(x => x.ci.every(z => c.ci.includes(z))).length,
@@ -1712,7 +1715,7 @@ function themeBuildBox() {
   let h =
     '<div class="grp" id="themebuild"><span class="lab">Or start from a theme</span><p class="note" style="margin:0">Pick what the deck should do. The Deck Builder suggests the commanders that build around it best, then designs the deck with that theme first.</p><div class="row" role="group" aria-label="Theme"><button class="btn sm' + (k === 'tribal' ? ' pri' : '') + '" data-act="gen-tpick" data-v="tribal" aria-pressed="' + (k === 'tribal') + '">' + esc(THEMES.tribal.label) + '</button>' +
     (k && k !== 'tribal' ? '<button class="btn sm pri" data-act="gen-tpick" data-v="' + esc(k) + '" aria-pressed="true">' + esc(aimLabel(k)) + '</button>' : '') +
-    '</div><div class="stratall">' + stratFindHtml('theme') + stratMenuHtml('theme', 'gen-tpick', stratCatalog(null), x => (x.k === k ? k : '')) + '</div>';
+    '</div><div class="stratall">' + stratFindHtml('theme') + planMenuHtml('theme', 'gen-tpick', stratCatalog(null), x => (x.k === k ? k : '')) + '</div>';
   if (!k) return h + '</div>';
   if (k === 'tribal')
     h +=
@@ -1921,50 +1924,23 @@ function openGenerate() {
     EDH.soft = true; // Generate stays pressable meanwhile: the build waits for the data itself (genReady)
   }
   let h =
-    '<div class="panel" role="dialog" aria-label="Generate from a commander"><div class="ph"><h2>Generate from a commander</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><p class="note" style="margin:0">Pick any legendary creature and how to build it. The Deck Builder builds the full 100 cards straight into a new deck, then offers upgrades from there.</p>' +
-    '<div class="grp"><label class="lab" for="gen-q">Commander</label><div class="dd"><input type="search" id="gen-q" placeholder="Search commanders" autocomplete="off"><div class="ddl" id="gen-res" hidden></div></div></div>';
+    '<div class="panel" role="dialog" aria-label="Generate from a commander"><div class="ph"><h2>' + (c ? 'Build a deck' : 'Generate from a commander') + '</h2><button class="ico" data-act="close" aria-label="Close">×</button></div>' +
+    (c ? '' : '<p class="note" style="margin:0">Pick any legendary creature. The Deck Builder builds the full 100 cards, then offers upgrades from there.</p>') +
+    '<div class="grp' + (c ? ' fl-find' : '') + '"' + (c && !g.find ? ' hidden' : '') + '><label class="lab" for="gen-q">Commander</label><div class="dd"><input type="search" id="gen-q" placeholder="Search commanders" autocomplete="off"><div class="ddl" id="gen-res" hidden></div></div></div>';
   if (c)
     h +=
-      '<div class="detail">' +
-      cardHtml(c, false) +
-      '<div class="grp">' +
-      (UP.arch
-        ? '' // the Deck Architect shows the strategy as choices
-        : '<span class="lab">Strategy it will follow</span><div class="row" id="gen-strat">' +
-          (st.themes.length
-            ? st.themes
-                .map(k => '<span class="chip gold">' + (k === 'tribal' ? st.tribe + ' tribal' : THEMES[k].label) + '</span>')
-                .join('')
-            : '<span class="note">No built-in strategy detected. The deck opens in the Builder so you can pick the mechanics, then fill it.</span>') +
-          '</div>') +
+      '<div class="fl-hero' + (g.step > 1 ? ' sm' : '') + '"><img alt="" src="' + artFor(c) + '"><div><b>' + esc(c.n) + '</b><span class="row">' + c.ci.map(x => '<i class="pip p' + x + '">' + x + '</i>').join('') + edhNote(c) +
+      '<button class="btn sm" data-act="card" data-n="' + esc(c.n) + '">Read card</button><button class="btn sm" data-act="fl-find" aria-expanded="' + !!g.find + '">Change commander</button></span></div></div>' +
       genPartnerBox(c) +
-      (UP.arch ? archHtml(c, st) : genModeBox(c, st)) +
-      playerSel('gen-player', S.gen.player || '') +
-      (UP.arch ? '' :
-      '<div class="grp"><span class="lab">Card sets · optional</span>' +
-      setFilterHtml(S.gen.sets || [], S.gen.setsMust, 'gset') +
-      '<p class="note" style="margin:0">' +
-      ((S.gen.sets || []).length
-        ? S.gen.setsMust
-          ? 'Only cards printed in these sets (and basic lands) go into the build.'
-          : 'Cards printed in these sets are preferred.'
-        : 'Build from one set or a few: add a set, then choose Preferred or Only these sets.') +
-      '</p></div>' +
-      ownToggle('gen')) +
-      '<div class="row">' +
-      edhNote(c) +
-      '</div>' +
-      planSumHtml(c, st) + // what the picked mechanics will do, right above the button (ui/plansum.js)
+      archHtml(c, st) +
       (DBINFO.complete
-        ? '<div class="row"><button class="btn pri" data-act="gen-go"' +
-          (EDH.key === c.n && EDH.state === 'loading' && !EDH.soft ? ' disabled' : '') +
-          '>Generate this deck</button></div>'
+        ? ''
         : '<div class="gate"><b>Card data is still downloading</b>' +
           (DBINFO.source === 'full'
             ? 'Only ' + DBINFO.count.toLocaleString() + ' cards are loaded so far'
             : 'Only the ' + DBINFO.count + '-card starter list is loaded') +
-          ', so a deck generated now would miss most of what fits this commander. This button unlocks by itself when the download finishes.<div class="row" style="margin-top:10px"><button class="btn pri" disabled>Generate this deck</button><button class="btn" data-act="gen-go">Generate anyway</button></div></div>') +
-      '</div></div>';
+          ', so a deck generated now would miss most of what fits this commander. This button unlocks by itself when the download finishes.<div class="row" style="margin-top:10px"><button class="btn" data-act="gen-go">Generate anyway</button></div></div>') +
+      flowFoot(g, DBINFO.complete && !(EDH.key === c.n && EDH.state === 'loading' && !EDH.soft));
   // other ways to start fold away under one heading, so the commander build stays the one clear path (12 Dec)
   h += '<details class="grp" id="gen-other"><summary class="lab">Other ways to start: from a theme or a 60-card Standard deck</summary>';
   h += themeBuildBox();
@@ -2004,7 +1980,8 @@ function genMechs(c, st) {
     const lab = k === 'tribal' ? st.tribe + ' tribal' : aimLabel(k);
     if (!L.some(x => x[0] === k || x[0] === stratAim(k, c) || sameStratLabel(x[1], lab))) L.push([k, lab]);
   });
-  return L;
+  // what a popular theme names is offered as the whole plan (engine/packs.js), each plan once
+  return L.map(x => (packOf(x[0]) ? [packOf(x[0]), aimLabel(packOf(x[0])).replace(/ \(.*/, '')] : x)).filter((x, i, A) => A.findIndex(y => y[0] === x[0]) === i);
 }
 // One strategy under two names ("Tokens" from its players, "Tokens / go wide" from its text): offer it once
 function sameStratLabel(a, b) {
