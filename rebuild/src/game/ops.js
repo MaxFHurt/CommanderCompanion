@@ -24,6 +24,7 @@ import {
 } from '../engine/rules.js';
 import { asEntersChoiceSpec, entersWithCountersSpec, modalSpellSpec, spellSupport } from '../engine/abilities.js';
 import { compileEffectText, parseCondition, checkCondition, interveningIfFails } from '../engine/effects.js';
+import { copyableDef } from '../engine/effects.js';   // b181B
 import { exileGraveyardB160C } from '../engine/effects-b160C.js';   // b160C
 import { availableModalTriggerModes, recordModalTriggerModeChoice, queueTriggers } from '../engine/triggers.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -780,7 +781,7 @@ function runPlay(game, op, ask) {
   { const ri = !permanent && card.zone === 'hand' ? (player.temporaryPermissions || []).findIndex(x => x?.kind === 'b157A-next-return') : -1; if (ri >= 0) { player.temporaryPermissions.splice(ri, 1); if (to === 'graveyard') to = 'hand'; } }   // b157A: Soulfire Grand Master, the next instant or sorcery cast from hand returns to hand as it resolves
   const fixed = permanent && !faceDown ? [...new Set(tapManaAbilities(def).flatMap(a => a.options))] : [];
   // Fling, Bone Splinters (build 77): "the sacrificed creature's power" for a spell's sacrifice cost, remembered before it leaves.
-  if (sacrificeForCost) { const sac = player.deck.battlefield.find(c => c.instanceId === sacrificeForCost); if (sac) { const sd = defOf(game, sac); bindings.sacrificedId = sac.instanceId; bindings.sacrificedPower = Math.max(0, effectivePower(sac, sd, game)); bindings.sacrificedToughness = Math.max(0, Number(sd?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!sac.token; bindings.sacrificedColors = sd?.colors || []; bindings.sacrificedSuspected = !!sac.suspected; } }   // b177C: Agency Coroner
+  if (sacrificeForCost) { const sac = player.deck.battlefield.find(c => c.instanceId === sacrificeForCost); if (sac) { const sd = defOf(game, sac); bindings.sacrificedDefB181B = copyableDef(game, sac); bindings.sacrificedId = sac.instanceId; bindings.sacrificedPower = Math.max(0, effectivePower(sac, sd, game)); bindings.sacrificedToughness = Math.max(0, Number(sd?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!sac.token; bindings.sacrificedColors = sd?.colors || []; bindings.sacrificedSuspected = !!sac.suspected; } }   // b177C: Agency Coroner
   if (costChosenPower !== null) bindings.costChosenPower = costChosenPower;   // Monstrous Emergence: the chosen creature's (or revealed card's) power
   const stackId = newId('stack');
   const where = commander ? ' from the command zone' : card.zone === 'graveyard' ? ' from the graveyard' : card.zone === 'exile' ? ' from exile' : '';
@@ -796,8 +797,10 @@ function runPlay(game, op, ask) {
     prototype: mode.prototype ? { ...mode.prototype, manaValue: Object.entries(parseManaCost(mode.prototype.cost)).reduce((n, [k, v]) => n + (k === 'generic' ? Number(v) : ['W', 'U', 'B', 'R', 'G', 'C'].includes(k) ? Number(v) : 0), 0), colors: [...new Set((mode.prototype.cost.match(/\{([WUBRG])\}/g) || []).map(x => x[1]))] } : null,
     label: `${player.displayName} casts ${shown}${where}${tag ? ` (${tag})` : ''}${free ? ' without paying its mana cost' : ''}${bindings.X !== undefined ? ` with X = ${bindings.X}` : ''}.`
   };
+  const groupB181B = card.zone === 'exile' ? card.playPermission?.groupB181B : null;   // b181B: Chandra, Hope's Beacon "cast an instant or sorcery spell from among": one only
   if (commander) commit(game, { ...action, type: 'cast-commander', commanderId: commander.id });
   else commit(game, { ...action, type: 'cast-spell', instanceId: card.instanceId, fromZones: [zoneKeyOf(card)], to });
+  if (groupB181B) for (const q of game.players) for (const c of q.deck.exile || []) if (c.playPermission?.groupB181B === groupB181B) delete c.playPermission;   // b181B
   const top = (game.stack || []).find(x => x.id === stackId);
   if (top) {
     top.name = faceDown ? 'Face-down creature' : def.name;
@@ -818,7 +821,7 @@ function runPlay(game, op, ask) {
   if (rebound) game.delayedTriggers = [...(game.delayedTriggers || []), { id: newId('delayed'), controllerId: player.playerId, ownerId: player.playerId, when: { event: 'upkeep', whose: 'owner', afterTurn: game.turnNumber }, effects: [{ kind: 'request-special', special: 'rebound' }], requirements: [], sourceId: card.instanceId, sourceDefinitionId: card.definitionId, sourceName: def.name }];
   if (attachTo && !reanimate) announceTargets(game, player, [{ kind: 'target', bind: '__aura' }], { __aura: attachTo }, card.instanceId, 'spell');
   // Cast triggers of the spell itself (cascade, storm).
-  if (!faceDown) for (const t of castTriggers(game, player, card, def)) queueSpecialTrigger(game, player, card, def, t, stackId);
+  if (!faceDown) for (const t of castTriggers(game, player, card, def)) { queueSpecialTrigger(game, player, card, def, t, stackId); const last = game.pendingTriggers?.at(-1); if (t.effect && !t.special && bindings.X !== undefined && bindings.X !== null && last?.event) last.event.castXB181B = Number(bindings.X) || 0; /* b181B: Old Stickfingers' X even if the spell is countered first */ }
   // Replicate and casualty: "When you cast this spell, copy it (for each time you paid its replicate cost)."
   if (teamworkIds) for (const id of teamworkIds) { const c = player.deck.battlefield.find(x => x.instanceId === id); if (c) c.tapped = true; }   // b176A
   if (conspireIds) for (const id of conspireIds) { const c = player.deck.battlefield.find(x => x.instanceId === id); if (c) c.tapped = true; }
@@ -965,7 +968,7 @@ function runActivate(game, op, ask) {
     // "the sacrificed creature's power" (Greater Good, Altar of Dementia, Ayli): remembered before it leaves.
     const sac = rows.find(c => c.instanceId === sacrificedId);
     if (sac) { bindings.sacrificedSymbols = Object.fromEntries(['W', 'U', 'B', 'R', 'G'].map(k => [k, (String(defOf(game, sac)?.manaCost || '').match(/\{[^}]+\}/g) || []).filter(x => x.includes(k)).length])); }   // Fiery Bombardment: red mana symbols in its mana cost
-    if (sac) { bindings.sacrificedPower = Math.max(0, effectivePower(sac, defOf(game, sac), game)); bindings.sacrificedToughness = Math.max(0, Number(defOf(game, sac)?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(defOf(game, sac)?.manaValue ?? defOf(game, sac)?.cmc ?? 0); bindings.sacrificedTypeLine = String(defOf(game, sac)?.typeLine || ''); bindings.sacrificedToken = !!sac.token; bindings.sacrificedColors = defOf(game, sac)?.colors || []; bindings.sacrificedSuspected = !!sac.suspected; }   // b177C
+    if (sac) { bindings.sacrificedDefB181B = copyableDef(game, sac); bindings.sacrificedPower = Math.max(0, effectivePower(sac, defOf(game, sac), game)); bindings.sacrificedToughness = Math.max(0, Number(defOf(game, sac)?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(defOf(game, sac)?.manaValue ?? defOf(game, sac)?.cmc ?? 0); bindings.sacrificedTypeLine = String(defOf(game, sac)?.typeLine || ''); bindings.sacrificedToken = !!sac.token; bindings.sacrificedColors = defOf(game, sac)?.colors || []; bindings.sacrificedSuspected = !!sac.suspected; }   // b177C
     if (xIsSacrificed && sac) bindings.X = Number(defOf(game, sac)?.manaValue ?? defOf(game, sac)?.cmc ?? 0);
     costMoveIds.push(sacrificedId);
   }
@@ -1063,6 +1066,7 @@ function runActivate(game, op, ask) {
     if (rows.length) {
       const picked = rows.length === n ? rows.map(c => c.instanceId) : ask('cost:sacrifice-many', () => ({ ...base, kind: 'choose-many', title: `${def.name} — pay cost`, prompt: `Choose ${n} ${word}s to sacrifice.`, min: n, max: n, options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: 'Battlefield', instanceId: c.instanceId, definitionId: c.definitionId })) }));
       costMoveIds.push(...picked); bindings.costCount = picked.length;
+      if (n === 1) { const sac = rows.find(c => c.instanceId === picked[0]); if (sac) bindings.sacrificedDefB181B = copyableDef(game, sac); }   // b181B: Cleaver Skaab "copies of the sacrificed creature"
     }
   }
   // "Sacrifice X Squirrels / X other creatures / X lands" (build 111): X was chosen above; that many matching permanents are sacrificed as a cost.
@@ -1397,6 +1401,7 @@ export function triggerBindings(game, trigger) {
   const ev = trigger.event || {};
   // Who caused this trigger and by how much: "that player", "that much life".
   const bindings = { sourceId: trigger.sourceId, eventPlayer: ev.playerId || ev.controllerId || null, eventAmount: Number(ev.amount || 0), eventLast: ev.last || null, eventCard: ev.sourceId || trigger.sourceId, eventLinked: ev.sourceId && ev.sourceId === trigger.sourceId ? (ev.last?.linkedExile || null) : null, eventStackId: ev.stackId || null, eventManaValue: Number(ev.manaValue || 0), eventCounters: ev.last?.counters || null, eventDamage: Number(ev.last?.damage || 0), eventManaSpent: ev.manaSpent ?? null, eventManaFrom: ev.manaFrom || [], eventDefender: ev.defenderId || null, eventAttacks: ev.attacks || null, eventAuraControllers: ev.auraControllers || [], eventTypeLine: ev.typeLine || '', eventToken: !!ev.token };
+  if (ev.castXB181B !== undefined) bindings.castXB181B = ev.castXB181B;   // b181B
   if (ev.priorCastB135B != null) bindings.priorCastB135B = ev.priorCastB135B;   // b135B: Sentinel Tower "cast before that spell this turn"
   if (ev.type === 'leaves-battlefield') bindings.eventDestinationB137C = ev.destination || null;   // b137C: Taeko "if it didn't die"
   bindings.eventController = ev.controllerId || null;   // b120A: "its controller" / "that creature's controller" (not the damaged player)
@@ -1614,6 +1619,7 @@ function runResolve(game, op, ask) {
     }
   }
   const bindings = { ...(top.effectBindings || {}), selfStackId: top.id, selfFromZone: top.fromZone || null };
+  if (top.convokedB158C?.length) bindings.convokedB181B = [...top.convokedB158C];   // b181B: Everything Comes to Dust
   gatherRequirements(game, { player, sourceName: name, cancellable: false }, top.resolveReqs || [], bindings, ask, 'resolve');
   // "… unless that player pays {1}": ask them; if they pay, the effect does not happen.
   const unless = (top.effects || []).find(e => e.kind === 'unless-pays' && !(e.b138AoppGy && oppGraveAtLeastB138A(game, player.playerId, e.b138AoppGy)));   // b138A: Anticognition asks no payment once an opponent has eight cards in the graveyard

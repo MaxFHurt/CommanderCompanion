@@ -166,6 +166,7 @@ import { wholeB180A, compileB180A, applyB180A } from './effects-b180A.js';   // 
 import { wholeB180C, applyB180C } from './effects-b180C.js';   // b180C
 import { wholeB179A, applyB179A } from './effects-b179A.js';   // b179A
 import { wholeB180B, compileMoreB180B, applyB180B } from './effects-b180B.js';   // b180B
+import { wholeB181B, applyB181B } from './effects-b181B.js';   // b181B
 import { wholeB179C, applyB179C, conditionHoldsB179C } from './effects-b179C.js';   // b179C
 import { wholeB168B, conditionHoldsB168B, amountB168B } from './effects-b168B.js';   // b168B
 import { wholeB169A, conditionHoldsB169A, applyB169A } from './effects-b169A.js';   // b169A
@@ -397,6 +398,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
     to = graveyardDestination(game, hit.card);
   // Unearth: "If it would leave the battlefield, exile it instead of putting it anywhere else."
   if (hit.zone === 'battlefield' && to !== 'battlefield' && (hit.card.temporaryEffects || []).some(e => e?.kind === 'exile-if-leaves')) to = 'exile';
+  if (to === 'battlefield' && hit.zone !== 'battlefield' && (game.players || []).some(q => q.playerId === (controllerId || hit.card.ownerId) && q.landsEnterTappedTurnB181B === game.turnNumber) && /\bLand\b/.test(definitionFor(game, hit.card)?.typeLine || '')) tapped = true;   // b181B: Nahiri's Lithoforming
   const from = hit.zone;
   if (from === 'graveyard' && hit.player?.playerId) game.leftGraveyard = { ...(game.leftGraveyard || {}), [hit.player.playerId]: game.turnNumber };   // Gau: "a card left your graveyard this turn"
   const fromController = hit.card.controllerId || hit.player?.playerId;
@@ -1397,6 +1399,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b179B-') && applyB179B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => applyEffectsUnsafe(game, controllerId, fx, bindings))) continue;   // b179B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b180A-') && !(bindings.skipEffects > 0) && applyB180A(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), ev => emit(bindings, ev))) continue;   // b180A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b180B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB180B(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b180B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b181B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB181B(game, controllerId, effect, bindings, notes, (fx, extra, who) => applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings), e => emit(bindings, e)); continue; }   // b181B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b153B-') && applyB153B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings)))) continue;   // b153B
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
@@ -4351,6 +4354,7 @@ function compileEffectTextB57R(text, opts = {}) {
   { const w76B = typeof text === 'string' ? wholeB176B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w76B) return w76B; }   // b176B
   { const w77B = typeof text === 'string' ? wholeB177B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w77B) return w77B; }   // b177B
   { const w78A = typeof text === 'string' ? wholeB178A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w78A) return w78A; }   // b178A
+  { const w81B = typeof text === 'string' ? wholeB181B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w81B) return w81B; }   // b181B
   { const w80A = typeof text === 'string' ? wholeB180A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w80A) return w80A; }   // b180A
   { const w80B = typeof text === 'string' ? wholeB180B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w80B) return w80B; }   // b180B
   { const w79A = typeof text === 'string' ? wholeB179A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w79A) return w79A; }   // b179A

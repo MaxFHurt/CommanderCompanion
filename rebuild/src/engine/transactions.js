@@ -1065,7 +1065,7 @@ export function createTransactionEngine(game) {
         card.controllerId = player.playerId;
         card.enteredTurn = game.turnNumber;
         card.controlSinceTurn = game.turnNumber;
-        card.tapped = !!action.entersTapped;
+        card.tapped = !!action.entersTapped || player.landsEnterTappedTurnB181B === game.turnNumber;   // b181B: Nahiri's Lithoforming
         if (action.asEntersChoices?.color)
           card.chosenColor = action.asEntersChoices.color;
         if (action.asEntersChoices?.creatureType)
