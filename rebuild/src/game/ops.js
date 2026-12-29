@@ -7,6 +7,7 @@ import { bindingsB167C } from '../engine/effects-b167C.js';   // b167C
 import { bindingsB127C, colorCountsB127C } from '../engine/effects-b127C.js';   // b127C
 import { entryXB130C } from '../engine/effects-b130C.js';   // b130C
 import { gatherB182C } from '../engine/effects-b182C.js';   // b182C
+import { gatherPaidB188A } from '../engine/effects-b188A.js';   // b188A
 import { foldDieTablesB118C } from '../engine/effects-b118C.js';   // b118C
 import { noteCorrection } from './corrections.js';
 // Multi-step game actions ("ops"): play a card, activate an ability, put a trigger on the stack,
@@ -1736,6 +1737,7 @@ function runResolve(game, op, ask) {
     const pay = ask('may-pay', () => ({ ...base, kind: 'choose-one', title: `${name} — pay ${what}?`, prompt: `${top.text || name}`,
       options: [{ id: 'pay', label: `Pay ${what}`, disabled: !can, sub: can ? '' : 'You cannot pay this now.' }, ...alts.map((a, i) => ({ id: `pay-alt${i}`, label: `Pay ${a.cost}`, disabled: !a.plan.ok, sub: a.plan.ok ? '' : 'You cannot pay this now.' })), { id: 'no', label: 'Don\u2019t pay' }] }));
     if (pay === 'pay' && can) {
+      gatherPaidB188A(game, top, player, bindings, ask);   // b188A: Rootwater Thief's search, asked only once "pay" is chosen (before the mana is taken, so the replay still can pay)
       commit(game, { type: 'pay-mana', playerId: player.playerId, payment: plan.chosen, lifeCost: life, label: `${player.displayName} pays ${what.replace(/ \(you will have \d+\)/, '')}.` });
       bindings.mayPaid = true; bindings.mayPaidColors = colorCountsB127C(plan.chosen);   // b127C: Balduvian Fallen (mana spent this way)
     } else if (/^pay-alt\d+$/.test(String(pay)) && alts[Number(String(pay).slice(7))]?.plan.ok) {

@@ -37,6 +37,13 @@ const FLASH_LINES = {
   mastery: /spell mastery — if there are two or more instant and\/or sorcery cards in your graveyard, you may cast this spell as though it had flash\.?/i,
   clash: /you may cast this spell as though it had flash if a creature is attacking and a creature is blocking\.?/i,
   legend: /you may cast this spell as though it had flash if you control an attacking legendary creature\.?/i,
+  // b188A: Illusion Spinners, Crashing Tide, Supernatural Rescue, Bard's Company, Mutual Destruction, Graveyard Shift
+  faerie: /you may cast this spell as though it had flash if you control a faerie\.?/i,
+  human: /you may cast this spell as though it had flash if you control a human\.?/i,
+  merfolk: /this spell has flash as long as you control a merfolk\.?/i,
+  spirit: /this spell has flash as long as you control a spirit\.?/i,
+  flashperm: /this spell has flash as long as you control a permanent with flash\.?/i,
+  fivemv: /this spell has flash as long as there are five or more mana values among cards in your graveyard\.?/i,
   lesson: /if there are three or more lesson cards in your graveyard, you may cast this spell as though it had flash\.?/i,   // b186B: Serpent of the Pass
 };
 
@@ -166,6 +173,11 @@ export function selfFlashB177C(game, player, definition) {
   const all = (game?.players || []).flatMap(p => (p.deck?.battlefield || []).map(card => ({ card, p })));
   const typeOf = card => String(definitionFor(game, card)?.typeLine || '');
   const isCreature = card => /\bCreature\b/.test(typeOf(card).split('—')[0]);
+  // b188A: the newer conditions
+  const mine = (player?.deck?.battlefield || []);
+  if (['faerie', 'human', 'merfolk', 'spirit'].includes(key)) return mine.some(card => new RegExp(`\\b${key}\\b`, 'i').test(typeOf(card).split('—').slice(1).join(' ')) || /(?:^|\n)Changeling\b/.test(String(definitionFor(game, card)?.oracleText || '')));
+  if (key === 'flashperm') return mine.some(card => { const d = definitionFor(game, card); return (d?.keywords || []).some(k => String(k).toLowerCase() === 'flash') || /(?:^|\n)(?:[A-Za-z ]+, )*flash\b/i.test(String(d?.oracleText || '')); });
+  if (key === 'fivemv') return new Set((player?.deck?.graveyard || []).map(card => { const d = definitionFor(game, card); return Number(d?.manaValue ?? d?.cmc ?? 0); })).size >= 5;
   if (key === 'lesson') return (player?.deck?.graveyard || []).filter(card => /\bLesson\b/.test(typeOf(card))).length >= 3;   // b186B
   if (key === 'mastery') return (player?.deck?.graveyard || []).filter(card => /\b(?:Instant|Sorcery)\b/.test(typeOf(card).split('—')[0])).length >= 2;
   if (key === 'clash') return all.some(x => isCreature(x.card) && x.card.attacking) && all.some(x => isCreature(x.card) && x.card.blocking);

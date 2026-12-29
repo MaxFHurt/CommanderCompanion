@@ -55,6 +55,7 @@ import { b117cTriggerMatch, PROBE_EVENTS_B117C, PROBE_VARIANTS_B117C, probeAmoun
 import { keywordTriggers, designationTriggers } from './keyword-triggers.js';
 import { recordStat } from '../game/stats.js';
 import { parseSubject, subjectMatches, refersToSelf, findAnyCard } from './trigger-subject.js';
+import { sameNameEntersB188A } from './effects-b188A.js';   // b188A
 function defFor(game, card) { return withOverlay(card, plainDefFor(game, card)); }
 function plainDefFor(game, card) { if (!card)
   return null; const base = game.cardDefinitions?.[card.definitionId] || null, i = Number.isInteger(card?.activeFaceIndex) ? card.activeFaceIndex : null, face = i === null ? null : base?.cardFaces?.[i]; return face ? { ...base, ...face, definitionId: base.definitionId, colorIdentity: base.colorIdentity, cardFaces: base.cardFaces, set: base.set, collectorNumber: base.collectorNumber, printing: base.printing, legalities: base.legalities, hydrationStatus: base.hydrationStatus } : base; }
@@ -294,6 +295,9 @@ function generalMatch(game, row, t, event) {
   { const c = b115cTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard }); if (c !== undefined) return c; }   // b115C
   { const c = b116cTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard }); if (c !== undefined) return c; }   // b116C
   { const c = b119cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b119C
+  // b188A: Deus of Calamity "deals 6 or more damage to an opponent" (combat or not); Invader Parasite's same-name land.
+  { const mB188 = t.match(/^Whenever this creature deals (\d+) or more damage to an opponent\b/i); if (mB188) return ['damage-player', 'combat-damage-player'].includes(event.type) && event.sourceId === row.card.instanceId && event.playerId !== row.player.playerId && Number(event.amount || 0) >= Number(mB188[1]); }
+  if (/^Whenever a land an opponent controls with the same name as the exiled card enters\b/i.test(t)) return event.type === 'enters-battlefield' && sameNameEntersB188A(game, row, event);
   switch (event.type) {
     case 'door-unlocked': {
       // Rooms (build 79): "When you unlock this door, …" — only the door that was unlocked (its own face's text).

@@ -364,6 +364,8 @@ export function cardHasKeyword(card, def, name, game = null) {
   if (Number(card?.counters?.[low] || 0) > 0 && /^(?:flying|first strike|double strike|deathtouch|haste|hexproof|indestructible|lifelink|menace|reach|shadow|trample|vigilance)$/.test(low)) return true;   // b116C: keyword counters (a flying counter)
   if (tempEffects(card, 'keyword').some(e => e.enabled !== false && String(e.keyword || '').toLowerCase() === low))
     return true;
+  // b188A: Illusion Spinners "This creature has hexproof as long as it's untapped."
+  if (low === 'hexproof' && card && !card.tapped && /(?:^|\n)This creature has hexproof as long as it[\u2019']s untapped\b/i.test(String(def?.oracleText || ''))) return true;
   // b185B: "During your turn, Cait has indestructible."
   if (low === 'indestructible' && game && card && game.activePlayerId === card.controllerId && /(?:^|\n)During your turn, [^,.\n]+ has indestructible\.?(?:\n|$)/i.test(String(def?.oracleText || ''))) return true;
   if (game && card && /as long as|Max speed — /i.test(String(def?.oracleText || '')) && conditionalSelf(game, card, def).keywords.includes(low))
