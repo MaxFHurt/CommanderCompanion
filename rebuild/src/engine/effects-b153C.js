@@ -14,6 +14,7 @@
 //  - Fear of Burning Alive: "… this creature deals that amount of damage to target creature that player controls" (= "that much damage": the damage the trigger saw)
 //  - Icy Blast, Send to Sleep: "Tap X target creatures. Ferocious — If you control a creature with power 4 or greater, those creatures don't untap during
 //    their controllers' next untap steps." (the condition is read by the normal condition reader; the tapped creatures are the ones held)
+import { uncounterableB186C } from './effects-b186C.js';   // b186C
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { effectivePower } from './combat.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -118,7 +119,7 @@ export function applyB153C(game, controllerId, effect, bindings, notes, emit, ap
     const obj = game.stack[i];
     const d = definitionFor(game, obj.card);
     const fits = obj.kind === 'spell' && !obj.isCopy && !obj.card?.castCopy && /\b(?:Artifact|Creature)\b/.test(String(d?.typeLine || '').split('—')[0]);
-    const uncounterable = obj.cantBeCountered || /This spell can'?t be countered/i.test(d?.oracleText || '');
+    const uncounterable = obj.cantBeCountered || /This spell can'?t be countered/i.test(String(d?.oracleText || '').replace(/Hellbent \u2014 [^\n]*/g, '') /* b186C: Demonfire's is conditional */) || uncounterableB186C(game, obj);
     if (!fits || uncounterable) { applyFx([{ kind: 'counter-spell', bind: effect.bind }]); return true; }   // any other spell is simply countered
     game.stack.splice(i, 1);
     const holder = (game.players || []).find(p => p.playerId === obj.controllerId) || me;

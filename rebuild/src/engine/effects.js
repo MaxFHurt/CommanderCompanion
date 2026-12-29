@@ -179,6 +179,7 @@ import { wholeB183C, applyB183C } from './effects-b183C.js';   // b183C
 import { wholeB184A, applyB184A, parseConditionB184A, conditionHoldsB184A } from './effects-b184A.js';   // b184A
 import { wholeB185A, applyB185A, entryBonusB185A } from './effects-b185A.js';   // b185A
 import { wholeB186A, applyB186A } from './effects-b186A.js';   // b186A
+import { wholeB186C, compileB186C, applyB186C, uncounterableB186C } from './effects-b186C.js';   // b186C
 import { wholeB182B, applyB182B } from './effects-b182B.js';   // b182B
 import { wholeB183B, applyB183B } from './effects-b183B.js';   // b183B
 import { wholeB184B, applyB184B } from './effects-b184B.js';   // b184B
@@ -1433,6 +1434,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b186A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB186A(game, controllerId, effect, bindings, notes, (fx, extra, who) => applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings), e => emit(bindings, e)); continue; }   // b186A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b184C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB184C(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e)); continue; }   // b184C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b185B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB185B(game, controllerId, effect, bindings, notes, (fx, extra, who) => applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings), e => emit(bindings, e)); continue; }   // b185B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b186C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB186C(game, controllerId, effect, bindings, notes, (fx, extra, who) => applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings), e => emit(bindings, e)); continue; }   // b186C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b185C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB185C(game, controllerId, effect, bindings, notes, (fx, extra, who) => applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings), e => emit(bindings, e)); continue; }   // b185C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b186B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB186B(game, controllerId, effect, bindings, notes, (fx, extra, who) => applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings), e => emit(bindings, e)); continue; }   // b186B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
@@ -2465,7 +2467,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const i = (game.stack || []).findIndex(x => x.id === stackId);
       if (i < 0)
         throw new Error('The targeted spell is no longer on the stack.');
-      if (game.stack[i].kind === 'spell' && (game.stack[i].cantBeCountered || /This spell can'?t be countered/i.test(definitionFor(game, game.stack[i].card)?.oracleText || ''))) {
+      if (game.stack[i].kind === 'spell' && (game.stack[i].cantBeCountered || /This spell can'?t be countered/i.test(String(definitionFor(game, game.stack[i].card)?.oracleText || '').replace(/Hellbent \u2014 [^\n]*/g, '') /* b186C: Demonfire's is conditional */) || uncounterableB186C(game, game.stack[i]) /* b186C: Demonfire hellbent */)) {
         notes.push(`${game.stack[i].label || cardName(game, game.stack[i].card)} can't be countered.`);
         continue;
       }
@@ -3083,6 +3085,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const c180 = compileB180A(c); if (c180) { effects.push(...c180.effects); requirements.push(...c180.requirements); return { effects, requirements, unsupported }; } }   // b180A
   { const mb = compileMoreB180B(c, requirements.length); if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b180B
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
+  { const c186 = compileB186C(c, sourceName); if (c186) { effects.push(...c186.effects); requirements.push(...c186.requirements); return { effects, requirements, unsupported }; } }   // b186C
   { const c185 = compileB185C(c); if (c185) { effects.push(...c185.effects); requirements.push(...c185.requirements); return { effects, requirements, unsupported }; } }   // b185C
   { const mb = compileClauseB153B(c, requirements.length, sourceName); if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b153B
   { const n30 = QUICK_NUM_B130B.test(c) ? compileNumB130B(c, requirements.length) : null; if (n30) { effects.push(...n30.effects); requirements.push(...n30.requirements); return { effects, requirements, unsupported }; } }   // b130B: Expel the Interlopers
@@ -4425,6 +4428,7 @@ function compileEffectTextB57R(text, opts = {}) {
   { const w77B = typeof text === 'string' ? wholeB177B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w77B) return w77B; }   // b177B
   { const w78A = typeof text === 'string' ? wholeB178A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w78A) return w78A; }   // b178A
   { const w81B = typeof text === 'string' ? wholeB181B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w81B) return w81B; }   // b181B
+  { const w86C = typeof text === 'string' ? wholeB186C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w86C) return w86C; }   // b186C
   { const w85C = typeof text === 'string' ? wholeB185C(text, (t, o) => compileEffectText(t, o)) : null; if (w85C) return w85C; }   // b185C
   { const w84C = typeof text === 'string' ? wholeB184C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w84C) return w84C; }   // b184C
   { const w83B = typeof text === 'string' ? wholeB183B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w83B) return w83B; }   // b183B
