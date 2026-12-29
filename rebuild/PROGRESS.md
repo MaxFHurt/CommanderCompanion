@@ -5,6 +5,20 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 74 (29 Dec, branch claude/project-thread-049nky, not live; queued with 70-73)
+
+Ranks 9,534-11,601 (src/engine/effects-b184A-C.js, tests b326-b328): 74 more cards read automatically, every one's compiled effects
+read (Death Cloud, Reality Smasher, Phyrexian Negator, Flux, Breakthrough, Jadelight Spelunker, Oildeep Gearhulk, Saheeli the
+Gifted, Ashiok Nightmare Weaver, Step Between Worlds, Martyr's Bond, Mishra's Command …). Live fixes from the agents: "Sacrifice
+<short name>:" costs were never paid (Syr Ginger, Arek, Hajar, Boromir … about 22 cards); a sacrificed creature's power is its power
+as it was sacrificed; "Activate only once" is enforced; statics counted automatic but never applied now work (Heavenly Blademaster's
+anthem, Alrund's +1/+1, Dakkon's starting loyalty, Djeru-style). Review, live: Auras and Equipment with "gets +N/+N for each …"
+gave a flat +N/+N (Blackblade Reforged, Cranial Plating, Ethereal Armor, Lashwrithe … about 55 cards); attachments.js now counts it,
+and the ~15 whose count the game cannot read (Gleam of Authority, Strata Scythe, "other …", "attached to it") are by hand. Leads:
+"Other <Type>s you control have haste" (no word "creatures") is not applied; a Saga put onto the battlefield gets no lore counter
+until your main phase; the audit may not check back faces; "collect evidence" costs are never offered; abilities.js line "creatures
+you control have / gain …" marks any such static supported.
+
 ## Card rules long tail, Phase 14 batch 73 (29 Dec, branch claude/project-thread-049nky, not live; queued with 70-72)
 
 Ranks 7,539-9,533 (src/engine/effects-b183A-C.js, tests b323-b325): 75 more cards read automatically, every one's compiled effects
@@ -1247,7 +1261,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-73 (29 Dec, branch) add about 260 more, audit to come. Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-74 (29 Dec, branch) add about 320 more, audit to come. Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
