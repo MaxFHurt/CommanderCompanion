@@ -937,6 +937,7 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
     if (/\bany (?:other )?target\b/i.test(effect) || !/target (?:player|opponent|creature|permanent|artifact|enchantment|planeswalker|land|card)/i.test(effect))
       targetFound = true;
     if (/\bany number of target cards from your graveyard\b/i.test(effect)) return true;   // b180A: Perpetual Timepiece: choosing none is legal
+    if (/\btarget artifact or creature card with mana value X from an opponent's graveyard\b/i.test(effect)) return (game?.players || []).some(q => q.playerId !== player?.playerId && (q.deck?.graveyard || []).length > 0);   // b183B: Geth (a card, not a permanent)
     if (/target (?:creature|permanent|artifact|enchantment|planeswalker|land)/i.test(effect)) {
       const players = /you control/i.test(effect.replace(/\bfor as long as\b.*$/i, '').replace(/\bwith (?:mana value|power|toughness) (?:less|greater) than.*$/i, '')) ? [player] : (game?.players || []);
       for (const q of players.filter(Boolean))
