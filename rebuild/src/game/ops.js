@@ -57,6 +57,8 @@ import { oppGraveAtLeastB138A } from '../engine/effects-b138A.js';   // b138A
 import { graveyardColorsB159A } from '../engine/effects-b159A.js';   // b159A
 import { controlsB159B } from '../engine/effects-b159B.js';   // b159B
 import { lifeGainedB116A } from '../engine/effects-b116A.js';   // b175C: Lumaret's Favor
+import { hostCostB187C } from '../engine/effects-b187C.js';   // b187C
+import { activationOnlyReasonB64R } from '../engine/activation-b64r.js';   // b187C
 
 /** Source qualities targeting checks need (protection, hexproof from a color). */
 const sourceOf = def => ({ colors: def?.colors || [], typeLine: def?.typeLine || '', name: def?.name || '' });
@@ -497,7 +499,7 @@ function runPlay(game, op, ask) {
 
   // "As an additional cost to cast this spell, sacrifice a creature / discard a card / pay X life."
   const addCost = faceDown ? null : additionalCost(def);
-  let altPayOps = [], altPayX = null, sacrificeForCost = null, lifeForCost = 0, addDiscard = null, exileFromHandForCost = null, costChosenPower = null;
+  let altPayOps = [], altPayX = null, sacrificeForCost = null, lifeForCost = 0, addDiscard = null, exileFromHandForCost = null, costChosenPower = null, totalPowerB187C = null;
   // Force of Will / Force of Negation: exile a blue card from your hand instead of paying mana.
   if (mode.exileColor) {
     const rows = player.deck.hand.filter(c => c.instanceId !== card.instanceId && (defOf(game, c)?.colors || []).includes(mode.exileColor))
@@ -542,6 +544,10 @@ function runPlay(game, op, ask) {
       .map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Permanent', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }));
     if (!rows.length && !force) throw new GameError(`You need a ${addCost.filters.join(' or ')} to sacrifice.`);
     if (rows.length) sacrificeForCost = ask('cost:sacrifice', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} — additional cost`, prompt: `${addCost.label} to cast it.`, options: rows }));
+  } else if (addCost?.kind === 'sacrifice-all') {   // b187C: Soulblast (their total power, counted before any of them leaves)
+    const all = player.deck.battlefield.filter(c => /\bCreature\b/.test(String(defOf(game, c)?.typeLine || '').split('\u2014')[0]));
+    totalPowerB187C = Math.max(0, all.reduce((n, c) => n + effectivePower(c, defOf(game, c), game), 0));
+    for (const c of all) altPayOps.push({ op: 'sacrifice', id: c.instanceId });
   } else if (addCost?.kind === 'choose-power') {
     // The creature chosen (or the creature card revealed) stays where it is; its power is what the spell uses.
     const rows = choosePowerRows(game, player, card, addCost);
@@ -798,6 +804,7 @@ function runPlay(game, op, ask) {
   const fixed = permanent && !faceDown ? [...new Set(tapManaAbilities(def).flatMap(a => a.options))] : [];
   // Fling, Bone Splinters (build 77): "the sacrificed creature's power" for a spell's sacrifice cost, remembered before it leaves.
   if (sacrificeForCost) { const sac = player.deck.battlefield.find(c => c.instanceId === sacrificeForCost); if (sac) { const sd = defOf(game, sac); bindings.sacrificedDefB181B = copyableDef(game, sac); bindings.sacrificedId = sac.instanceId; bindings.sacrificedPower = Math.max(0, effectivePower(sac, sd, game)); bindings.sacrificedToughness = Math.max(0, Number(sd?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!sac.token; bindings.sacrificedColors = sd?.colors || []; bindings.sacrificedSuspected = !!sac.suspected; } }   // b177C: Agency Coroner
+  if (totalPowerB187C !== null) bindings.sacrificedTotalPowerB187C = totalPowerB187C;   // b187C: Soulblast
   if (costChosenPower !== null) bindings.costChosenPower = costChosenPower;   // Monstrous Emergence: the chosen creature's (or revealed card's) power
   const stackId = newId('stack');
   const where = commander ? ' from the command zone' : card.zone === 'graveyard' ? ' from the graveyard' : card.zone === 'exile' ? ' from exile' : '';
@@ -932,7 +939,8 @@ function runActivate(game, op, ask) {
   if (hit.zone !== 'battlefield' && !fromZone) throw new GameError('That permanent is no longer on the battlefield.');
   if (!fromZone && abilityZone(ability) !== 'battlefield') throw new GameError(abilityZone(ability) === 'hand' ? 'That ability works only from your hand.' : 'That ability works only from your graveyard.');
   const noneB186B = fromZone && noTargetsB186B(game, player, ability);   // b186B: Lochmere Serpent
-  const legality = fromZone ? { legal: !noneB186B, reasons: noneB186B ? [noneB186B] : [] } : validateActivatedAbilityFull({ game, player, instance: card, definition: def, ability, definitions: definitionsMap(game) });
+  const onlyB187C = fromZone && activationOnlyReasonB64R(game, player, card, ability, def);   // b187C: "Activate only if …" from a graveyard or hand was never checked (Skarrgan Firebird)
+  const legality = fromZone ? { legal: !noneB186B && !onlyB187C, reasons: [noneB186B, onlyB187C].filter(Boolean) } : validateActivatedAbilityFull({ game, player, instance: card, definition: def, ability, definitions: definitionsMap(game) });
   if (!legality.legal && !force) throw new GameError(legality.reasons[0], legality.reasons);
   // From the graveyard the normal legality check is skipped, so "Activate only as a sorcery" is checked here (Venom, Evil Unleashed).
   if (fromZone === 'graveyard' && !force && /\bActivate only as a sorcery\b/i.test(ability.effect || '') && !(game.activePlayerId === player.playerId && ['precombat-main', 'postcombat-main'].includes(game.phase) && !(game.stack || []).length)) throw new GameError('Only as a sorcery: your main phase, with an empty stack.');
@@ -1651,6 +1659,7 @@ function runResolve(game, op, ask) {
   }
   const bindings = { ...(top.effectBindings || {}), selfStackId: top.id, selfFromZone: top.fromZone || null };
   if (top.convokedB158C?.length) bindings.convokedB181B = [...top.convokedB158C];   // b181B: Everything Comes to Dust
+  bindings.manaSpentB187C = top.kind === 'spell' && !top.isCopy ? Number(top.manaSpentCount || 0) : 0;   // b187C: Ashaya's Enduring Bond
   gatherRequirements(game, { player, sourceName: name, cancellable: false }, top.resolveReqs || [], bindings, ask, 'resolve');
   // "… unless that player pays {1}": ask them; if they pay, the effect does not happen.
   const unless = (top.effects || []).find(e => e.kind === 'unless-pays' && !(e.b184BCorrupt && corruptedB184(game, bindings[e.b184BCorrupt])) && /* b184B: Bring the Ending */ !(e.b138AoppGy && oppGraveAtLeastB138A(game, player.playerId, e.b138AoppGy)));   // b138A: Anticognition asks no payment once an opponent has eight cards in the graveyard
@@ -1672,6 +1681,7 @@ function runResolve(game, op, ask) {
     if (pay === 'pay' && can) { commit(game, { type: 'pay-mana', playerId: payer.playerId, payment: [], lifeCost: n, label: `${payer.displayName} pays ${n} life.` }); bindings.unlessPaid = true; }
   } else if (unless && payer && !payer.eliminated) {
     let cost = unless.cost;
+    if (unless.b187ChostMv) cost = hostCostB187C(game, bindings.sourceId);   // b187C: Soul Tithe
     if (unless.xFromPower && top.kind === 'spell' && bindings.X != null) cost = `{${Math.max(0, Number(bindings.X) || 0)}}`;   // b155B: Power Sink's {X} is the X paid for the spell, not a power
     else if (unless.xFromPower) {
       const src = (game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === bindings.sourceId);
@@ -2162,7 +2172,7 @@ function runSpecial(game, top, player, ask) {
     };
   } else if (special === 'storm') {
     const original = (game.stack || []).find(x => x.id === top.spellStackId);
-    const count = top.copyIfB159B && !(top.copyIfB159B === 'b183C-morbid' ? conditionHolds(game, player.playerId, { kind: 'condition', ...parseCondition('a creature died this turn') }, {}) /* b183C: Malicious Affliction */ : top.copyIfB159B === 'b175C-gained-life' ? lifeGainedB116A(game, player.playerId) > 0 : controlsB159B(game, player, top.copyIfB159B)) ? 0 : Number(top.stormCount || 0);   // b159B: "copy it if you control …" is checked as the trigger resolves
+    const count = top.copyIfB159B && top.copyIfB159B !== 'b187C-may' /* b187C */ && !(top.copyIfB159B === 'b183C-morbid' ? conditionHolds(game, player.playerId, { kind: 'condition', ...parseCondition('a creature died this turn') }, {}) /* b183C: Malicious Affliction */ : top.copyIfB159B === 'b175C-gained-life' ? lifeGainedB116A(game, player.playerId) > 0 : controlsB159B(game, player, top.copyIfB159B)) ? 0 : Number(top.stormCount || 0);   // b159B: "copy it if you control …" is checked as the trigger resolves
     const copies = [];
     if (original) {
       for (let i = 0; i < count; i++) {
@@ -2175,6 +2185,7 @@ function runSpecial(game, top, player, ask) {
           }
           if (keep === 'none') continue;   // b183C
         }
+        if (top.copyIfB159B === 'b187C-may' && ask(`storm:${i}:may`, () => ({ ...base, kind: 'choose-one', title: `${original.name} — copy it?`, prompt: 'You may copy this spell.', options: [{ id: 'yes', label: 'Copy it' }, { id: 'no', label: 'Don\u2019t copy' }] })) !== 'yes') continue;   // b187C: Social Snub
         copies.push(bindings);
       }
     }

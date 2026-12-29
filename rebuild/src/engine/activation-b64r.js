@@ -7,6 +7,7 @@ import { parseCondition, conditionHolds } from './effects.js';
 import { effectivePower } from './combat.js';
 import { activationRules } from '../game/legal.js';
 import { activationPartB186C } from './effects-b186C.js';   // b186C
+import { activationPartB187C } from './effects-b187C.js';   // b187C
 
 const MAIN = ['precombat-main', 'postcombat-main'];
 const COMBAT = ['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'];
@@ -79,6 +80,7 @@ function partCheck(p, name) {
     return Object.values(n).some(v => v >= 3) ? null : 'Only if you control three or more lands with the same name.';
   };
   { const c186 = activationPartB186C(s); if (c186) return c186; }   // b186C
+  { const c187 = activationPartB187C(s, name); if (c187) return c187; }   // b187C
   if ((m = s.match(/^if (.+)$/i))) {
     const cond = parseCondition(m[1]);
     if (!cond || cond.test === 'always') return null;

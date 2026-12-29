@@ -827,7 +827,8 @@ export function parseActivatedAbilities(definition) {
 export function activatedAbilityLines(definition) { return parseActivatedAbilities(definition).map(a => a.text); }
 export function isManaAbilityLine(line = '') {
   const [cost, effect = ''] = String(line).split(/:(.*)/s);
-  return /\bAdd\b/i.test(effect) && !/\btarget\b/i.test(effect) && !/(loyalty|planeswalker)/i.test(cost);
+  // b187C: an "Add" inside a quoted token ability ("Create a token with '{T}: Add …'": Tezzeret +1, Freyalise +2, Spawning Bed) makes no mana now.
+  return /\bAdd\b/i.test(effect.replace(/"[^"]*"?/g, '')) && !/\btarget\b/i.test(effect) && !/(loyalty|planeswalker)/i.test(cost);
 }
 export function manaOptionsFromAbility(line = '') {
   if (!isManaAbilityLine(line))
@@ -941,7 +942,7 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
     if (/\bany number of target cards from your graveyard\b/i.test(effect)) return true;   // b180A: Perpetual Timepiece: choosing none is legal
     if (/\btarget artifact or creature card with mana value X from an opponent's graveyard\b/i.test(effect)) return (game?.players || []).some(q => q.playerId !== player?.playerId && (q.deck?.graveyard || []).length > 0);   // b183B: Geth (a card, not a permanent)
     if (/target (?:creature|permanent|artifact|enchantment|planeswalker|land)/i.test(effect)) {
-      const players = /you control/i.test(effect.replace(/\bfor as long as\b.*$/i, '').replace(/\bwith (?:mana value|power|toughness) (?:less|greater) than.*$/i, '')) ? [player] : (game?.players || []);
+      const players = /you control/i.test(effect.replace(/,? where X is\b.*$/i, '') /* b187C: Tezzeret −2 "where X is the number of artifacts you control" does not limit the target */.replace(/\bfor as long as\b.*$/i, '').replace(/\bwith (?:mana value|power|toughness) (?:less|greater) than.*$/i, '')) ? [player] : (game?.players || []);
       for (const q of players.filter(Boolean))
         for (const c of q.deck?.battlefield || []) {
           const d = definitions instanceof Map ? definitions.get(c.definitionId) : definitions?.[c.definitionId];
