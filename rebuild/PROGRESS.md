@@ -23,6 +23,7 @@ Owner, 29 Dec: "Fix all 88", "Yes, show me before and after first" (Deadpool in 
 - Before and after, same scale: the owner's plans $100 score 86 to 88, power 74.0 to 76.6; $250 score 90 to 90, power 80.8 to 81.1; most popular plans $100 score 87 to 88, power 78.7 to 78.3; without play data $100 score 74 to 69, power 54.7 to 52.1. Other commanders: two built, identical cards. Tool: tools/tests/suite/v4/swap.js.
 
 - Tests: new b312 165/165 (every one of the 88 played); all 209 node suites pass; soak 40 x3 and soak with the 88 cards mixed in 40 x3, 0 problems; Deck Builder check.sh all live: engine checks as before (semantics 61/2 is old), screens 213/215 (UI-UPX-01 and UI-TAP-01 pass on rerun; UI-TAP-01 failed one rerun by 5 px on a phone first); new STRAT-14; game browser suites pass (mats_ui and online_ui each failed one check, all pass on rerun; flows_ui 33/34, old), saves_ui 49/49, twodev_ui 72/72. **Not finished:** devices_ui (every screen on 8 phone and iPad sizes), stopped at the owner's word, 29 Dec: "Stop testing everything and start holding fixes to be released in batches again it was actually faster and we got more done." Real iPhone and iPad not tested.
+- Online games server redeployed from 1.0.41 (function version 6); on the live server Temple of the Dragon Queen asks for its color as it enters; test games removed.
 
 ## Version 1.0.40 live (29 Dec, build 1.0.0-rebuild.169, Deck Builder 271)
 
