@@ -5,6 +5,22 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batches 70-71 (29 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.42)
+
+Card work restarted (Aaron 29 Dec 06:09Z: "Start working on cards too"). Fourth pass over the by-hand list by popularity (ranks
+982-5,455), three agents a batch (src/engine/effects-b180A-C.js, effects-b181A-C.js, tests b313-b315 and b317-b319; review tests
+b316). Quick check only (Aaron 29 Dec: batches again): each batch's own cards (mini audit, every newly automatic card's compiled
+effects read) and 39 test files; the full run waits for the nightly release. Count: about 124 newly automatic (batch 70: 67, batch
+71: 57), 3 back to by hand (below); the whole-catalog audit is still to run.
+Live misreads and free costs fixed (all in 1.0.41): "Remove N counters from this" costs were free (Umezawa's Jitte); "Exile this
+artifact", "Tap N untapped X you control", "Sacrifice another X" and "Sacrifice a modified creature" costs were never paid; loyalty
+"−X" was not a loyalty ability (Ugin, Chandra); lands with "If you control two or more other lands, this land enters tapped" always
+entered tapped; "any number of target cards from your graveyard" offered no target; graveyard targets "with power N or less" offered
+any power; "the greatest power among …" always read your own creatures (Szat's Will now reads the exiled cards; Shadowgrange
+Archfiend, Discerning Taste and Skanos Dragonheart back to by hand); "other creatures you control" counted the card itself (Bighorner
+Rancher, Flourishing Hunter). 19 cards take over 40 seconds each in the card checker (Karmic Justice, Shelob; also on 22 Dec code,
+not in games), so audits run long.
+
 ## Version 1.0.41 live (29 Dec, build 1.0.0-rebuild.170, Deck Builder 272)
 
 Owner, 29 Dec: "Fix all 88", "Yes, show me before and after first" (Deadpool in the Deck Builder), "Push everything live together".
@@ -1206,7 +1222,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16; card work stopped). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-71 (29 Dec, branch) add about 121 more, audit to come. Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
