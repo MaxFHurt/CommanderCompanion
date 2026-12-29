@@ -4,7 +4,7 @@ seedRandom(316);
 import { effectivePower, effectiveToughness, cardHasKeyword } from '../../src/engine/combat.js';
 import { settle as flowSettle } from '../../src/game/flow.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
-import { compileEffectText } from '../../src/engine/effects.js';
+import { compileEffectText, resolveAmount } from '../../src/engine/effects.js';
 import { defOf } from '../../src/game/helpers.js';
 import { abilityRows } from '../../src/game/legal.js';
 import { scryfallToDefinition } from '../../src/data/card-api.js';
@@ -112,5 +112,16 @@ section('batch 71 review: "the greatest power among …" reads only your creatur
   }
   const fx = compileEffectText('You gain life equal to the greatest toughness among other creatures you control.', { sourceName: 'Card' }).effects;
   check('"other" is kept', fx[0]?.amount?.other === true, JSON.stringify(fx));
+}
+section('batch 73 review: "Counter target spell unless its controller pays {N} for each …" offers the payment');
+{
+  for (const [txt, base, per] of [['Counter target spell unless its controller pays {1} for each artifact you control.', 0, 1], ['Counter target spell unless its controller pays {2} plus an additional {1} for each Faerie you control.', 2, 1], ['Counter target spell unless its controller pays {2} plus an additional {2} for each card named Rune Snag in each graveyard.', 2, 2]]) {
+    const r = compileEffectText(txt, { sourceName: 'Card' }), x = r.effects.find(e => e.kind === 'set-x');
+    check(`pay first: ${txt.slice(52, 110)}`, r.effects.some(e => e.kind === 'unless-pays') && x?.amount?.parts?.[0] === base && x?.amount?.parts?.[1]?.n === per, JSON.stringify(r.effects));
+  }
+  const t = setup(2); put(t, 0, ROCK); put(t, 0, ROCK); put(t, 0, ROCK);
+  const r = compileEffectText('Counter target spell unless its controller pays {1} for each artifact you control.', { sourceName: 'Card' });
+  const x = r.effects.find(e => e.kind === 'set-x');
+  check('three artifacts: pay three', resolveAmount(t.game, t.P(0).playerId, x.amount, {}) === 3, String(resolveAmount(t.game, t.P(0).playerId, x.amount, {})));
 }
 done();

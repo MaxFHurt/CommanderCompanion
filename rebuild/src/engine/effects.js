@@ -4291,6 +4291,15 @@ export function compileEffectText(text, opts = {}) {
       if (made?.supported && (made.requirements || []).every(q => q.kind === 'number' && q.bind === 'X') && made.effects?.[0]?.kind === 'create-token')
         return { ...made, requirements: [], effects: [{ kind: 'set-x', amount: { kind: 'b101-n', who: 'opponents', zone: 'graveyard', alts: [{ types: ['creature'], subs: [] }], adj: [], greatest: 'power' } }, { kind: 'exile-graveyards', scope: 'opponents' }, ...made.effects] };
     }
+    // batch 73 review: "Counter target spell unless its controller pays {1} for each …" (Rune Snag, Spell Stutter, Countervailing Winds…) countered with no payment offered.
+    const scal = typeof text === 'string' && text.trim().match(/^(?:[A-Z][a-z]+ — )?(Counter target (?:[a-z]+ )?spell unless its controller pays) \{(\d+)\}(?: plus an additional \{(\d+)\})? for each (.+?)\.$/);
+    if (scal) {
+      const made = compileEffectTextB57R(`${scal[1]} {X}, where X is the number of ${scal[4]}.`, opts);
+      const setX = made?.supported ? (made.effects || []).find(e => e.kind === 'set-x') : null;
+      if (!setX || !(made.effects || []).some(e => e.kind === 'unless-pays')) return { effects: [], requirements: [], unsupported: [text], supported: false };
+      const per = Number(scal[3] ?? scal[2]), base = scal[3] != null ? Number(scal[2]) : 0;
+      return { ...made, effects: made.effects.map(e => (e === setX ? { ...e, amount: { kind: 'sum', parts: [base, { kind: 'times', n: per, of: setX.amount }] } } : e)) };
+    }
     const r = compileEffectTextB57R(text, opts);
     if (OUTER_DEPTH_B57R !== 1 || !r?.supported || !(r.requirements || []).some(q => q.kind === 'target' && /^another target\b/i.test(q.label || '') && !q.excludeBind)) return r;
     // "… from target creature onto another target creature" (Fate Transfer): the second target must differ from the first.
