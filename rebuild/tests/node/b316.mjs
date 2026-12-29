@@ -219,4 +219,14 @@ run('chosen colour protection', () => {
   check('protection from red', kw === true, JSON.stringify(at(t, b).grantedKeywords || at(t, b).keywordGrants || null));
   check('no literal "protection from the chosen color"', !cardHasKeyword(at(t, b), D(t, at(t, b)), 'protection from the chosen color', t.game));
 });
+section('batch 79 review: "hexproof from blue and from black" keeps "hexproof" on the second colour');
+{
+  const r = compileEffectText('Target creature gains hexproof from blue and from black until end of turn.', { sourceName: 'H' });
+  check('two hexproof keywords, no bare "from black"', r.supported && r.effects.map(e => e.keyword).join('|') === 'hexproof from blue|hexproof from black', JSON.stringify(r.effects.map(e => e.keyword)));
+  run('hexproof from black applied', () => {
+    const t = setup(), b = put(t, 0, BEAR);
+    applyEffects(t.game, pid(t, 0), r.effects, { target0: b.instanceId, sourceId: b.instanceId });
+    check('the creature has hexproof from black', cardHasKeyword(at(t, b), D(t, at(t, b)), 'hexproof from black', t.game), JSON.stringify(at(t, b).temporaryEffects));
+  });
+}
 done();

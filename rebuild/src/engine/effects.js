@@ -4348,10 +4348,22 @@ export function compileEffectText(text, opts = {}) {
       const per = Number(scal[3] ?? scal[2]), base = scal[3] != null ? Number(scal[2]) : 0;
       return { ...made, effects: made.effects.map(e => (e === setX ? { ...e, amount: { kind: 'sum', parts: [base, { kind: 'times', n: per, of: setX.amount }] } } : e)) };
     }
-    const r = compileEffectTextB57R(text, opts);
+    let r = compileEffectTextB57R(text, opts);
     // batch 73 review: "up to one target creature and up to one target land" became ONE target whose scope swallowed the second (Kiora, Restoration Specialist, Pull from the Deep, Retrieve…): by hand
     if (r?.supported && (r.requirements || []).some(q => /\band up to (?:one|two|three|four|five|\w+) (?:other )?target\b/i.test(q.scope || '')))   // batch 76 review: also "and up to two target lands" (Nissa, Genesis Mage +1)
       return { ...r, supported: false, unsupported: [...(r.unsupported || []), String(text)] };
+    // batch 79 review: "gains hexproof from blue and from black" granted the second one as a bare keyword "from black" (no hexproof): keep its head word.
+    if (r?.supported && (r.effects || []).some(e => /^grant-keyword(?:-each)?$/.test(e.kind) && /^from /i.test(e.keyword || ''))) {
+      let head = null;
+      const fx = r.effects.map(e => {
+        if (!/^grant-keyword(?:-each)?$/.test(e.kind)) return e;
+        const k = String(e.keyword || ''), h = k.match(/^(hexproof|protection|shroud)\b/i);
+        if (h) { head = h[1].toLowerCase(); return e; }
+        return /^from /i.test(k) && head ? { ...e, keyword: `${head} ${k}` } : e;
+      });
+      if (fx.some(e => /^grant-keyword(?:-each)?$/.test(e.kind) && /^from /i.test(e.keyword || ''))) return { ...r, supported: false, unsupported: [...(r.unsupported || []), String(text)] };
+      r = { ...r, effects: fx };
+    }
     // batch 77 review: "Choose a color. Target creature gains protection from the chosen color …" granted the literal keyword "protection from the chosen
     // color", which protects from nothing: the colour is now picked as the spell resolves (b110-pick-color) and applied (b110-grant-protection-choice).
     if (r?.supported && (r.effects || []).some(e => e.kind === 'grant-keyword' && /^protection from the chosen colou?r$/i.test(e.keyword || ''))) {
