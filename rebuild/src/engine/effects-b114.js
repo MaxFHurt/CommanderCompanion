@@ -289,7 +289,7 @@ export function tallyB114(game, event) {
   else if (type === 'discard') bump('discards', event.playerId);
   else if (type === 'draw') bump('draws', event.playerId);
   else if (type === 'life-lost') bump('lifeLost', event.playerId, event.amount || 1);
-  else if (type === 'damage-player' || type === 'combat-damage-player') { if (Number(event.amount) > 0) { bump('dealtTo', event.playerId, event.amount); bump('lifeLost', event.playerId, event.amount); } }
+  else if (type === 'damage-player' || type === 'combat-damage-player') { if (type === 'combat-damage-player') bump('combatB184C', event.playerId, event.amount || 0); /* b184C: Sidequest Blitzball */ if (Number(event.amount) > 0) { bump('dealtTo', event.playerId, event.amount); bump('lifeLost', event.playerId, event.amount); } }
   else if (type === 'sacrificed') push('sacrificed', { controllerId: event.controllerId, typeLine: String(event.typeLine || ''), token: !!event.token, definitionId: event.definitionId });
   else if (type === 'zone-change' && event.to === 'hand' && event.from === 'battlefield') push('toHand', { ownerId: event.ownerId, controllerId: event.controllerId });
   else if (type === 'zone-change' && event.to === 'graveyard') push('toGraveyard', { id: event.sourceId, from: event.from, ownerId: event.ownerId, controllerId: event.controllerId, typeLine: String(event.typeLine || ''), definitionId: event.definitionId, token: !!event.token });
