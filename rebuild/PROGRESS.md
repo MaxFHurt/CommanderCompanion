@@ -5,6 +5,18 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 72 (29 Dec, branch claude/project-thread-049nky, not live; queued with 70-71)
+
+Ranks 5,457-7,527 (src/engine/effects-b182A-C.js, tests b320-b322): 72 more cards read automatically, every one's compiled effects
+read (Cruel Ultimatum, Mass Manipulation, Storm King's Thunder, Paradoxical Outcome, Memory Jar, Archangel Avacyn, Nicol Bolas
+Planeswalker, Venser the Sojourner, Telling Time, Klauth's Will …). Also: Tiered spells read like Spree with one mode; emblems with
+triggers; a legendary instant or sorcery now needs a legendary creature or planeswalker to cast (was not checked); Owlbear Cub's
+"eight or more lands" and Djeru and Hazoret's hand-size vigilance/haste now apply (were counted automatic but skipped); Chandra, Spark
+Hunter's Vehicle pick (offered nothing). Review: Vivien, Monsters' Advocate −2 searched at once instead of on your next creature spell
+(live; now by hand). Open: activated abilities that mention "search your library" are counted automatic as a plain search even with
+extra clauses; "target Vehicle you control" scopes offer nothing; condition-first "As long as …" grants may be skipped. Quick check:
+35 test files pass.
+
 ## Card rules long tail, Phase 14 batches 70-71 (29 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.42)
 
 Card work restarted (Aaron 29 Dec 06:09Z: "Start working on cards too"). Fourth pass over the by-hand list by popularity (ranks
@@ -1222,7 +1234,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-71 (29 Dec, branch) add about 121 more, audit to come. Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-72 (29 Dec, branch) add about 192 more, audit to come. Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
