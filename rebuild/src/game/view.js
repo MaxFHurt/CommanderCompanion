@@ -61,6 +61,7 @@ function cardView(game, card, defs, extra = {}) {
     tapped: !!card.tapped, token: !!card.token, counters: { ...(card.counters || {}) },
     power: creature ? effectivePower(card, def, game) : null, toughness: creature ? effectiveToughness(card, def, game) : null,
     damage: Number(card.damageMarked || 0), attachedTo: card.attachedTo || null, pairedWith: card.pairedWith || null, attachments: [...(card.attachments || [])],
+    ...(card.textBox ? { textBox: { text: card.textBox.oracleText, from: card.textBox.from } } : {}),   // text boxes exchanged (Deadpool)
     chosen: card.chosenColor || card.chosenCreatureType || card.chosenCardName || null,
     ...extra
   };
@@ -256,7 +257,7 @@ export function buildView(game, viewer = {}, { canUndo = false, reversible = new
   const active = activePlayer(game);
   const isTurn = prompt.kind === 'turn';
   const view = {
-    gameId: game.gameId, mode: game.mode, deviceMode: game.deviceMode, status: game.status, stage: game.flow.stage,
+    gameId: game.gameId, mode: game.mode, tryCard: !!game.tryCard, deviceMode: game.deviceMode, status: game.status, stage: game.flow.stage,
     turn: game.turnNumber, phase: game.phase, phaseLabel: phaseLabel(game.phase), activePlayerId: game.activePlayerId, dayNight: game.dayNight || null,
     you: viewerId, isHost: !!viewer.isHost, isJudge: judge,
     canEdit: game.mode === 'freeplay' || judge || (!!game.flow.correction && game.flow.correction.challengerId === viewerId) || (prompt.kind === 'guided' && prompt.controllerId === viewerId),

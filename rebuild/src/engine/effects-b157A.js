@@ -14,7 +14,7 @@
 //  - Loaming Shaman: "target player shuffles any number of target cards from their graveyard into their library." (a player, then any number of cards from that player's graveyard)
 //  - Aid the Fallen, Season of Renewal: "Choose one or both —" (abilities.js modalSpellSpec; ops.js keeps two modes' clashing target binds apart)
 //  - Dollhouse of Horrors: "Create a token that's a copy of the exiled card, except it's a 0/0 Construct artifact in addition to its other types and it has "This token gets +1/+1 for each Construct you control." It gains haste until end of turn."
-import { definitionFor, locateCardInGame, moveCard, applyEffects, cardMatchesFilter, resolveAmount, parseCondition } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, applyEffects, cardMatchesFilter, resolveAmount, parseCondition, copyableDef } from './effects.js';
 import { cardFitsWords } from './effects-catalog.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
@@ -140,7 +140,7 @@ export function applyB157A(game, controllerId, effect, bindings, notes, emit, ru
   if (k === 'b157A-construct-copy') {
     const id = [].concat(bindings.lastMoved || [])[0];
     const hit = id ? locateCardInGame(game, id) : null;
-    const d = hit ? definitionFor(game, hit.card) : null;
+    const d = hit ? copyableDef(game, hit.card) : null;
     if (!d) { notes.push('There is nothing to copy.'); return true; }
     run([{ kind: 'create-token', amount: 1, name: d.name, typeLine: 'Token Artifact Creature — Construct', oracleText: `${d.oracleText || ''}\nThis token gets +1/+1 for each Construct you control.`, power: '0', toughness: '0', keywords: [...(d.keywords || [])], colors: d.colors || [], tempKeywords: ['Haste'] }]);
     notes.push(`${me?.displayName || 'You'} create a token copy of ${d.name}, a 0/0 Construct artifact.`);

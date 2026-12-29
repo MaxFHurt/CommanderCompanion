@@ -1,5 +1,5 @@
 // Phase 14 batch 28 (agent C): popular by-hand cards. All code here; effects.js has only hook lines.
-import { locateCardInGame, definitionFor, parseCondition, moveCard } from './effects.js';
+import { locateCardInGame, definitionFor, parseCondition, moveCard, copyableDef } from './effects.js';
 import { normalizeSelfB113 } from './effects-b113.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 
@@ -133,7 +133,7 @@ export function applyB138C(game, controllerId, effect, bindings, notes, emit, ap
   if (effect.kind === 'b138C-bounce-copy') {
     const id = [].concat(bindings[effect.bind] || [])[0], hit = id && locateCardInGame(game, id);
     if (!hit || hit.zone !== 'battlefield') throw new Error('The selected permanent is no longer on the battlefield.');
-    const d = definitionFor(game, hit.card);
+    const d = copyableDef(game, hit.card);
     applyFx([{ kind: 'bounce', bind: effect.bind }]);
     applyFx([{ kind: 'create-token', amount: 1, name: d?.name || 'Copy', typeLine: d?.typeLine || 'Token Creature', oracleText: d?.oracleText || '', power: d?.power, toughness: d?.toughness, keywords: [...(d?.keywords || [])], colors: d?.colors || [] }]);
     return true;

@@ -82,7 +82,7 @@ export function openCardDetail(ctx, id) {
   actions.push({ label: 'Correct ruling', kind: 'plain', onClick: ({ close }) => { close(); openStoreOutcome({ card: card.realName || card.name, oracle: def?.oracleText || '', override: true }); } });
   openModal({
     title: `${card.name}${zone !== 'battlefield' ? ` — ${player.name}'s ${ZONE_LABEL[zone]}` : ''}`, route: { size: 'l' },
-    body: (parts => html`<div class="card-detail card-detail--route">${routePanels([routePanel('Card', parts.art, 'route-panel--art'), routePanel('Rules text', parts.info, 'route-panel--form')])}</div>`)(cardDetailParts(def, card.face, extra)),
+    body: (parts => html`<div class="card-detail card-detail--route">${routePanels([routePanel('Card', parts.art, 'route-panel--art'), routePanel('Rules text', parts.info, 'route-panel--form')])}</div>`)(cardDetailParts(def, card.face, extra, card.textBox)),
     actions: [{ label: 'Close', kind: 'cancel' }, ...actions],
     onMount(el, { close }) {
       on(el, 'click', '[data-ability]', async (event, b) => {

@@ -1,6 +1,7 @@
 import { html, setHtml, on } from '../dom.js';
 import { go } from '../../app/router.js';
 import { openModal } from '../modal.js';
+import { openTryCard } from '../try-card.js';
 import { routePanel, routePanels, routeRow } from '../route-kit.js';
 
 function pickRemoteCount(onPick) {
@@ -57,7 +58,9 @@ export const modeSelectScreen = {
       openModal({
         title: mode === 'freeplay' ? 'Free Play' : 'Guided Play', route: { w: 1160, h: 527, ph: 328 },
         body: routePanels([
-          routePanel('Play on one device', routeRow(html`<button type="button" class="btn" data-play="local">One device</button>`, 'Everyone shares this device and passes it around')),
+          routePanel('Play on one device', [
+            routeRow(html`<button type="button" class="btn" data-play="local">One device</button>`, 'Everyone shares this device and passes it around'),
+            mode === 'freeplay' ? routeRow(html`<button type="button" class="btn" data-play="try">Try a card</button>`, 'Pick any cards, choose where they start, and play them against the practice bot') : '']),
           routePanel('Play on separate devices', [
             routeRow(html`<button type="button" class="btn" data-play="host-player">Host a room — I am playing too</button>`, 'Other players join from their own devices; you get the host tools'),
             routeRow(html`<button type="button" class="btn" data-play="host-device">Host device — table view</button>`, 'This device shows the battlefield for everyone and acts as judge. It never shows hands'),
@@ -68,6 +71,7 @@ export const modeSelectScreen = {
           on(el, 'click', '[data-play]', (e, b) => {
             close();
             const play = b.dataset.play;
+            if (play === 'try') return openTryCard();
             if (play === 'join') return go('join');
             if (play === 'online') return go('online', { mode });
             if (play === 'host-device') return pickRemoteCount(count => go('lobby', { mode, hostDevice: true, localSeats: [], remoteSeats: count }));

@@ -2,7 +2,7 @@
 // compileB49Clause(c, ctx) is tried by effects-catalog.js before it gives up on a sentence; compileB49Sequence sees the
 // sentences around it (and the parts compiled so far); applyB49 runs the effect kinds made here and gatherB49 asks the
 // resolve-time questions. Every choice stays with the player who makes it in the rules.
-import { numberFromText, locateCardInGame, exiledWith, moveCard, definitionFor, resolveAmount, parseCondition, checkCondition, catalogHelpers as H } from './effects.js';
+import { numberFromText, locateCardInGame, exiledWith, moveCard, definitionFor, resolveAmount, parseCondition, checkCondition, catalogHelpers as H, copyableDef } from './effects.js';
 import { refreshManaSource } from './transactions.js';
 import { effectivePower, effectiveToughness } from './combat.js';
 import { cardFitsWords } from './effects-catalog.js';
@@ -979,7 +979,7 @@ export function applyB49(game, controllerId, effect, bindings, notes) {
       if (effect.mvX && Number(definitionFor(game, t.card)?.manaValue ?? 0) !== Number(bindings.X || 0)) { notes.push('That artifact does not have mana value X.'); return true; }
       // "except it has this ability": keep the ability that made the copy.
       const keep = effect.keepAbility ? String(game.cardDefinitions?.[src.card.definitionId]?.oracleText || '').split('\n').find(l => /becomes a copy of/i.test(l)) : null;
-      const base = definitionFor(game, t.card);
+      const base = copyableDef(game, t.card);
       src.card.copyDef = { ...base, definitionId: src.card.definitionId, oracleText: [base.oracleText, keep].filter(Boolean).join('\n') };
       if (effect.until === 'turn') src.card.copyUntilTurn = game.turnNumber; else delete src.card.copyUntilTurn;
       refreshManaSource(game, game.players.find(p => (p.deck?.battlefield || []).includes(src.card)), src.card);   // a copied land makes the copied land's mana

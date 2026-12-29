@@ -212,7 +212,7 @@ export const CARD_RATIO = 0.716;
 export function pilesOf(cards, area) {
   const out = [], byKey = new Map();
   for (const c of cards) {
-    const pile = area === 'lands' || (c.token && !c.attachments?.length && !c.attachedTo);
+    const pile = area === 'lands' || (c.token && !c.textBox && !c.attachments?.length && !c.attachedTo);
     const k = pile ? `${c.name}|${c.token ? 't' : ''}|${c.def}` : `#${c.id}`;
     if (!byKey.has(k)) { const p = { key: k, cards: [] }; byKey.set(k, p); out.push(p); }
     byKey.get(k).cards.push(c);

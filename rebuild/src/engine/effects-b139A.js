@@ -4,7 +4,7 @@
 //  - Phthisis ("Destroy target creature. Its controller loses life equal to its power plus its toughness.")
 //  - Twilight Shepherd ("return to your hand all cards in your graveyard that were put there from the battlefield this turn")
 //  - Careful Consideration (the discard is two instead of three when cast in a main phase)
-import { definitionFor, locateCardInGame, moveCard, applyEffects } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, applyEffects, copyableDef } from './effects.js';
 import { effectivePower, effectiveToughness } from './combat.js';
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
@@ -160,7 +160,7 @@ export function applyB139A(game, controllerId, effect, bindings, notes, emit, ap
     case 'b139A-copy-pt': {
       const id = bindings[effect.bind];
       const hit = id ? locateCardInGame(game, id) : null;
-      const d = hit ? definitionFor(game, hit.card) : null;
+      const d = hit ? copyableDef(game, hit.card) : null;
       if (!d) { notes.push('There is nothing to copy.'); return true; }
       const typeLine = String(d.typeLine || '').replace(/\bLegendary\s+/i, '');
       notes.push(...applyFx([{ kind: 'create-token', amount: effect.amount, name: d.name, typeLine: /^Token\b/.test(typeLine) ? typeLine : `Token ${typeLine}`, oracleText: d.oracleText || '', power: effect.power, toughness: effect.toughness, keywords: d.keywords || [], colors: d.colors || [] }]));

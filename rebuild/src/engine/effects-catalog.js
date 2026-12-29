@@ -5,7 +5,7 @@
 // compileCatalogClause(c, ctx) is tried after the older readers in effects.js; applyCatalogEffect runs the effect
 // kinds it creates. Both use helpers from effects.js (the two modules import each other; nothing runs at load time).
 import {
-  numberFromText, locateCardInGame, moveCard, definitionFor, cardMatchesFilter, resolveAmount, whereXExpr, compileEffectText,
+  numberFromText, locateCardInGame, moveCard, definitionFor, copyableDef, cardMatchesFilter, resolveAmount, whereXExpr, compileEffectText,
   catalogHelpers as H
 } from './effects.js';
 import { effectiveToughness, effectivePower } from './combat.js';
@@ -2435,7 +2435,7 @@ export function applyRound3(game, controllerId, effect, bindings, notes) {
     case 'copy-of': {
       const id = H.resolveBoundId(effect, bindings);
       const hit = locateCardInGame(game, id);
-      const d = hit ? definitionFor(game, hit.card) : null;
+      const d = hit ? copyableDef(game, hit.card) : null;
       if (!d) { notes.push('There is nothing to copy.'); return true; }
       const n = Math.max(0, resolveAmount(game, controllerId, effect.amount ?? 1, bindings));
       const typeLine = effect.nonlegendary ? String(d.typeLine || '').replace(/\bLegendary\s+/i, '') : d.typeLine;

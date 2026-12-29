@@ -18,7 +18,7 @@
 //  - Munda, Ambush Leader: "you may look at the top four cards ... reveal any number of Ally cards from among them, then put those cards on top in any order and the rest on the bottom in any order."
 //  - Renegade Doppelganger: "You may have this creature become a copy of that creature until end of turn." ("that creature" = the creature the
 //    trigger is about, the event card)
-import { cardMatchesFilter, definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { cardMatchesFilter, definitionFor, locateCardInGame, moveCard, copyableDef } from './effects.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/\u2019/g, "'");
@@ -273,7 +273,7 @@ export function applyB174C(game, controllerId, effect, bindings, notes, run, emi
   if (k === 'b174C-become-copy-event') {
     const src = locateCardInGame(game, bindings.sourceId), t = locateCardInGame(game, bindings.eventCard);
     if (!src || src.zone !== 'battlefield' || !t || t.card.instanceId === src.card.instanceId) { notes.push('Nothing is copied.'); return true; }
-    const baseDef = definitionFor(game, t.card);
+    const baseDef = copyableDef(game, t.card);
     if (!baseDef || !/\bCreature\b/.test(baseDef.typeLine || '')) { notes.push('That is not a creature: nothing is copied.'); return true; }
     const card = src.card, before = nm(card);
     card.copyDef = { ...baseDef, definitionId: card.definitionId, keywords: [...(baseDef.keywords || [])], oracleText: baseDef.oracleText };

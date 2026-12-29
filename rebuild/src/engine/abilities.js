@@ -3,6 +3,7 @@ import { expandShortNameB125C } from './effects-b125C.js';   // batch 15 review:
 // No supported player-facing action may resolve as a no-op.
 import { isLeadAnthemB177A } from './effects-b177A.js';   // b177A
 import { parseActivatedAbilities } from './rules.js';
+import { isTextSwapLine } from './text-box.js';
 import { activationOnlyB64R } from './activation-b64r.js';   // batch 64 review
 import { selfFlashKnownB177C } from './effects-b177C.js';   // batch 67 review
 import { compileEffectText } from './effects.js';
@@ -190,6 +191,14 @@ const compiledOf = (text, name) => { try { return compileEffectText(String(text 
 // b130C: "When this creature enters, … X …" / "When this creature becomes monstrous, … X …": X is the cast X / the monstrosity X (ops.js entryXB130C sets it).
 const SELF_ENTRY_X_B130C = t => /^when (?:this [a-z]+|(?!(?:an?|another|one|each|target|enchanted|equipped|that)\b)[A-Z][^,]*?) (?:enters|becomes monstrous)\b/i.test(String(t.trigger || '')) && !/\b(?:or|another|other|one or more)\b/i.test(String(t.trigger || '')) /* batch 20 review: only the source's own entry has a cast X */ && !/\{X\}|\bX can't\b|\bpay\b|\bif it was kicked\b/i.test(String(t.effect || ''));   // batch 20 review: a kicker {X} is not the cast X (Thieving Skydiver)
 
+/**
+ * An "As this enters, …" line nothing carries out (owner, 28 Dec: Deadpool was counted as automatic while his exchange was not built).
+ * Carried out: the choices of asEntersChoiceSpec, exchanging text boxes (ops.js runTextSwap), paying life so a land enters untapped (ops.js runPlay).
+ */
+export function unreadEntryLines(definition) {
+  return oracle(definition).split('\n').map(l => l.replace(/\s*\([^()]*\)/g, '').trim()).filter(l => /^As (?!long as\b|an additional\b)[^.]*? enters?(?: the battlefield)?(?: or is turned face up)?, /i.test(l)
+    && !asEntersChoiceSpec({ oracleText: l }) && !isTextSwapLine(l) && !/^As this land enters(?: the battlefield)?, you may pay \d+ life\. If you don['’]t, it enters(?: the battlefield)? tapped\.?$/i.test(l));
+}
 export function analyzeDefinitionSupport(definition) {
   const report = analyzeDefinitionSupportRaw(definition), name = definition?.name;
   for (const a of report.activated) if (a.supported && !COUNTING_COST.test(a.ability?.cost || '') && /\bthat (?:many|much)\b/i.test(a.ability?.effect || '') && readsMissingAmountB114(compiledOf(a.ability.effect, name))) { a.supported = false; a.noAmount = true; report.unsupported.push(`Activated: ${a.ability.text}`); }
@@ -241,6 +250,7 @@ export function analyzeDefinitionSupport(definition) {
   for (const t of report.triggers) if (t.supported && ((/\bis dealt damage\b/i.test(t.trigger || '') && /^its controller\b/i.test(String(t.effect || '').trim())))) { t.supported = false; t.noAmount = true; t.misread = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
   if (/\bexile a card from your graveyard for each 1 damage prevented this way\b/i.test(String(definition?.oracleText || ''))) report.unsupported.push('Replacement: damage prevented this way is not applied');
   if (report.spell?.supported && report.spell.compiled && /\bthat (?:many|much)\b/i.test(String(definition?.oracleText || '')) && readsMissingAmountB114(report.spell.compiled.effects)) { report.spell = { ...report.spell, supported: false, reasons: ['"that many" has no amount to read in a spell'] }; report.unsupported.push(`Spell: ${report.spell.reasons[0]}`); }
+  for (const l of unreadEntryLines(definition)) report.unsupported.push(`Other: not carried out as it enters: ${l}`);
   report.fullyAutomated = report.unsupported.length === 0; report.guidedFallbackAvailable = report.unsupported.length > 0;
   return report;
 }

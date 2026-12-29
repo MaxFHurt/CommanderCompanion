@@ -9,7 +9,7 @@ const bound = base => (base?.cardFaces || []).length > 1 && /(?:^|\n)\s*Daybound
 /** Called with the other state-based checks; returns true when anything changed. */
 export function maintainDayNight(game) {
   let changed = false;
-  const cards = (game.players || []).flatMap(p => p.deck?.battlefield || []).filter(c => bound(game.cardDefinitions?.[c.realDefinitionId || c.definitionId]) && !c.realDefinitionId);
+  const cards = (game.players || []).flatMap(p => p.deck?.battlefield || []).filter(c => bound(game.cardDefinitions?.[c.realDefinitionId || c.definitionId]) && !c.realDefinitionId && !c.textBox);   // its daybound is in the other creature's text box now
   if (!game.dayNight && cards.length) { game.dayNight = 'day'; changed = true; }
   if (!game.dayNight) return changed;
   const face = game.dayNight === 'night' ? 1 : 0;
