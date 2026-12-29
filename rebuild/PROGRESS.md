@@ -16,7 +16,7 @@ Owner, 28 Dec: "Deadpool itself as a card does not interact properly during the 
 - **False "automatic":** "As … enters" lines nothing carries out now count as by hand in the support check and the audits. 88 cards were hidden by it; each was played and did nothing. The game itself does not tell the player yet. Owner decides before any is built.
 - Deck Builder (report only, nothing changed): it has no notion of the exchange. The bot takes the opponents' biggest creature, whatever its text.
 - Tests: new b311 47/47 and try_ui 20/20; all 203 node suites pass, soak 40 x3 with 0 problems; browser suites all pass except flows_ui 33/34 ("Deck Builder opens with the Commander Companion header", old, fails since 1.0.2); devices_ui 1560/1560 (now with Free Play and Try a card); Deck Builder quick 13/13. Not run: engine benches and the full Deck Builder screens (no Deck Builder code changed; plan-facts.js gives every card the same facts as before). Real iPhone and iPad not tested.
-- OPEN: online play-over-time games run on the Supabase rules server, last deployed 7 Nov, so Deadpool (and every card fix since) is not in them until `sh cloud/deploy-games.sh` is run. Asked the owner.
+- DONE 29 Dec (owner: "Just stop all games to update"): the online play-over-time rules server (Supabase function `games`) was redeployed from 1.0.40 with `sh cloud/deploy-games.sh` (function version 5, was 4 from 7 Nov). A two-player test game on the live server swapped Deadpool and Serra Angel; test games removed. Releases do not deploy it: rerun the script when engine changes should reach online games.
 
 ## Version 1.0.39 live (28 Dec, build 1.0.0-rebuild.168, Deck Builder 270)
 - Aaron, 28 Dec: Maximum Chaos "still shows 2 different prices on phone and ipad" ($333 and $327).
