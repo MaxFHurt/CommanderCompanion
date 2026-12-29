@@ -389,6 +389,8 @@ export function castModes(game, player, card, def, base = null) {
   if (permit && !(permit.castOnly && isLand(def)) && (def?.manaCost || isLand(def) || permit.free)) modes.push({ id: permit.free ? 'free-exile' : 'normal', cost: permit.free ? '' : permit.altCost != null ? permit.altCost : permit.anyMana ? anyTypeCost(def.manaCost || '') : (def.manaCost || '') });   // b123B: altCost (airbend: {2} rather than the mana cost)
   // Prepared: the copy of a prepared creature's spell (prepare.js), cast for its own cost.
   if (zone === 'exile' && card.preparedOf && card.controllerId === player.playerId && def?.manaCost !== undefined) modes.push({ id: 'normal', cost: def.manaCost || '' });
+  // b188B: Khan, Vengeful Heart: "You may cast this card from exile."
+  if (zone === 'exile' && card.ownerId === player.playerId && def?.manaCost && /(?:^|\n)\s*You may cast this card from exile\.\s*(?:\n|$)/i.test(strip(text)) && !modes.some(x => x.id === 'normal')) modes.push({ id: 'normal', cost: def.manaCost });
   if (zone === 'exile' && card.ownerId === player.playerId) {
     if (card.foretold && card.foretoldTurn !== game.turnNumber) {
       const cost = card.foretellCost != null ? card.foretellCost : keywordCost(base?.oracleText || text, 'Foretell');   // b155A: Ethereal Valkyrie sets its own foretell cost

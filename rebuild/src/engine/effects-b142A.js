@@ -141,6 +141,7 @@ export function parseConditionB142A(t0) {
 }
 
 // Party: the most of Cleric, Rogue, Warrior, Wizard that distinct creatures you control can fill (a creature fills one slot).
+export { partySize as partySizeB188B };   // b188B: Acquisitions Expert
 function partySize(game, controllerId) {
   const SLOTS = ['cleric', 'rogue', 'warrior', 'wizard'];
   const p = (game.players || []).find(x => x.playerId === controllerId);

@@ -1,3 +1,4 @@
+import { cardHasKeyword } from './combat.js';   // b188B
 // Phase 14 batch 67 (agent C), third pass over by-hand cards. All code here; other files have only hook lines.
 //  - Silent Assassin: "Destroy target blocking creature at end of combat." (the target is chosen now, destroyed in the end-of-combat step)
 //  - Molten Firebird / Ivory Gargoyle: "... return it ... at the beginning of the next end step and you skip your next draw step."
@@ -37,6 +38,7 @@ const FLASH_LINES = {
   mastery: /spell mastery — if there are two or more instant and\/or sorcery cards in your graveyard, you may cast this spell as though it had flash\.?/i,
   clash: /you may cast this spell as though it had flash if a creature is attacking and a creature is blocking\.?/i,
   legend: /you may cast this spell as though it had flash if you control an attacking legendary creature\.?/i,
+  permflash: /this spell has flash as long as you control a permanent with flash\.?/i,   // b188B: Mutual Destruction
   lesson: /if there are three or more lesson cards in your graveyard, you may cast this spell as though it had flash\.?/i,   // b186B: Serpent of the Pass
 };
 
@@ -166,6 +168,7 @@ export function selfFlashB177C(game, player, definition) {
   const all = (game?.players || []).flatMap(p => (p.deck?.battlefield || []).map(card => ({ card, p })));
   const typeOf = card => String(definitionFor(game, card)?.typeLine || '');
   const isCreature = card => /\bCreature\b/.test(typeOf(card).split('—')[0]);
+  if (key === 'permflash') return all.some(x => (x.card.controllerId || x.p.playerId) === player?.playerId && !x.card.phasedOut && cardHasKeyword(x.card, definitionFor(game, x.card), 'flash', game));   // b188B
   if (key === 'lesson') return (player?.deck?.graveyard || []).filter(card => /\bLesson\b/.test(typeOf(card))).length >= 3;   // b186B
   if (key === 'mastery') return (player?.deck?.graveyard || []).filter(card => /\b(?:Instant|Sorcery)\b/.test(typeOf(card).split('—')[0])).length >= 2;
   if (key === 'clash') return all.some(x => isCreature(x.card) && x.card.attacking) && all.some(x => isCreature(x.card) && x.card.blocking);
