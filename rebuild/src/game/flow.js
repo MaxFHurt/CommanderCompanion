@@ -329,6 +329,8 @@ export function declareAttack(game, playerId, attacks = [], { override = false }
     rows.push({ card, def, defender, target });
   }
   if (!rows.length) throw new GameError('Choose at least one attacker, or skip combat with Next Phase.');
+  // b181A: "This creature can only attack alone." (Master of Cruelties)
+  if (strict && rows.length > 1) { const lone = rows.find(r => /(?:^|\n)This creature can only attack alone\./i.test(String(r.def?.oracleText || ''))); if (lone) throw new GameError(`${lone.def.name} can only attack alone.`); }
   const required = validateRequiredAttackers({ game, player: p, draft: rows.map(r => ({ instanceId: r.card.instanceId, defenderId: r.defender.playerId })) });
   if (!required.legal && strict) throw new GameError(required.reasons[0]);
 

@@ -427,8 +427,8 @@ function triggerMatches(game, row, ability, event) {
   // b174A: Cathedral Membrane "When this creature dies during combat": only while a combat phase is going on.
   if (event?.type === 'dies' && /\bdies during combat\b/i.test(String(ability?.trigger || '')) && game?.flow && !(game.combatState && ['combat', 'begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game.phase))) return false;   // (the audit's probe game has no flow)
   // b127B: "Whenever this creature attacks and isn't blocked, …" fires once the blockers are declared (an 'unblocked' event from flow.js), never as attackers are declared.
-  if (/\battacks and isn'?t blocked\b/i.test(String(ability?.trigger || ''))) {
-    if (!event || event.type !== 'unblocked') return false;
+  if (/\battacks(?: a player)? and isn'?t blocked\b/i.test(String(ability?.trigger || ''))) {   // b181A: "attacks a player and isn't blocked" (Master of Cruelties) fired on the attack itself
+    if (!event || event.type !== 'unblocked' || (event.targetId && /\battacks a player and\b/i.test(ability.trigger))) return false;
     return triggerMatches(game, row, { ...ability, trigger: String(ability.trigger).replace(/ and isn'?t blocked\b/i, '') }, { ...event, type: 'attacks' });
   }
   if (event?.type === 'unblocked') return false;
@@ -1125,7 +1125,7 @@ function probeTrigger(definition, ability, types, events, variants) {
         typeLine: sourceId === 'self' ? definition.typeLine : types[i], attackerId: sourceId, blockerId: sourceId, attackers: [sourceId, 'x1', 'x2', 'x3'], defenders: [victim === who ? (who === me ? 'opp' : 'me') : victim.playerId], defenderId: who === me ? 'opp' : 'me',
         amount: probeAmountB117C(ability?.trigger) ?? Number((String(ability?.trigger || '').match(/expend (\d+)/i) || [])[1] || 2), won: true, firstThisTurn: true, to: ['creature', 'player'], counter: probeCounter(ability), sourceControllerId: who.playerId, drawNumberThisTurn: 2, token: true, manaValue: 3, batchId: 'probe', auraControllers: ['me'], played: true, destination: 'graveyard', newValue: 12, targetId: sourceId, byPlayerId: 'opp', byKind: 'ability', level: Number((String(ability?.trigger || '').match(/level (\d+)/i) || [])[1] || 2), result: Number((String(ability?.trigger || '').match(/roll a (\d+)/i) || [])[1] || 20), from: 'graveyard', last: { counters: { [probeCounter(ability)]: 1 } }, ...(variant.event || {}) };
       if (event.to === 'graveyard' && type !== 'zone-change') event.to = ['creature', 'player'];
-      if (type === 'attacks' || type === 'attacked-player') event.targetId = null;   // b115C: not attacking a planeswalker
+      if (type === 'attacks' || type === 'attacked-player' || type === 'unblocked' /* b181A */) event.targetId = null;   // b115C: not attacking a planeswalker
       if (type === 'attacked-player') event.directAttackers = [sourceId, sourceId, 'x1'];
       row.card.chosenCardName = cardDefinitions[event.definitionId]?.name || '' /* b123C: "a spell with the chosen name" */; row.card.chosenPlayerId = event.playerId; row.card.chosenColor = (event.colors || [])[0] || 'W'; if (/chosen color/i.test(ability?.trigger || '') && !event.colors) event.colors = ['W'];   // b115C: "the chosen player's upkeep", "a spell of the chosen color"
       try { if (triggerMatches(game, row, ability, event)) return true; } catch { /* a probe the matcher cannot read: keep trying */ }

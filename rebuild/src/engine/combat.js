@@ -302,6 +302,8 @@ function untilEotByToughnessB159C(card, def, game) {
 /** b135C: the static "Each creature you control assigns combat damage equal to its toughness rather than its power." (Rasaad yn Bashir, High Score-style lines). */
 function staticByToughnessB135C(card, def, game) {
   if (!game || !card || !/\bCreature\b/.test(String(def?.typeLine || '').split('—')[0])) return false;
+  // b181A: Baldin "During your turn, each creature assigns combat damage equal to its toughness rather than its power." (every creature)
+  if ((game.players || []).some(p => p.playerId === game.activePlayerId && (p.deck?.battlefield || []).some(c => /(?:^|\n)\s*During your turn, each creature assigns combat damage equal to its toughness rather than its power\.?/i.test(String(printedDef(game, c)?.oracleText || ''))))) return true;
   const owner = controllerOf(game, card);
   return (owner?.deck?.battlefield || []).some(c => { const d = printedDef(game, c); return /(?:^|\n)\s*Each creature you control assigns combat damage equal to its toughness rather than its power\.?/i.test(String(d?.oracleText || '')); });
 }
@@ -438,7 +440,7 @@ function applyQueue(game, queue, events, onEvent) {
   for (const hit of queue) {
     const { sourcePlayer, source, sourceDef } = hit;
     // "This creature assigns no combat damage this turn." (Bone Dancer, Laccolith Whelp)
-    if ((source?.temporaryEffects || []).some(e => e?.kind === 'no-combat-damage')) continue;
+    if ((source?.temporaryEffects || []).some(e => e?.kind === 'no-combat-damage' && (e.combatNumber == null || e.combatNumber === Number(game.combatNumber || 1)))) continue;   // b181A: "this combat" (Master of Cruelties)
     const targetId = hit.kind === 'player' ? hit.targetPlayer.playerId : hit.target.instanceId;
     const tripleB151C = hit.kind === 'player' && (source?.temporaryEffects || []).some(e => e?.kind === 'b151C-triple-damage' && e.ownerId !== targetId) ? 3 : 1;   // b151C: Jeska, Thrice Reborn: "it deals triple that damage to that player instead" (one of the effect owner's opponents)
     const boosted = damageAmount(game, { sourceControllerId: sourcePlayer.playerId, colors: sourceDef?.colors || [], targetPlayerId: hit.kind === 'player' ? targetId : null, targetControllerId: hit.kind === 'player' ? null : (hit.target.controllerId || null) }, Number(hit.amount || 0) * tripleB151C);
