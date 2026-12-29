@@ -57,7 +57,7 @@ const WEAPON = "Choose one —\n• Two-Weapon Fighting — Double target creatu
 
 section('the cards are automatic');
 check('Stoneshaker Shaman', autoOf('Stoneshaker Shaman', 'Creature — Human Shaman', SHAMAN, { p: 2, t: 2 }));
-check('Fight as One stays by hand (non-Human target)', !autoOf('Fight as One', 'Instant', FIGHT));
+check('Fight as One now reads (non-Human target filtered since batch 60)', autoOf('Fight as One', 'Instant', FIGHT));
 check('Divergent Equation', autoOf('Divergent Equation', 'Instant', DIVERGENT, { cost: '{X}{X}{U}' }));
 check('Choose Your Weapon', autoOf('Choose Your Weapon', 'Instant', WEAPON));
 check('Tymaret\'s activated ability compiles', comp('Exile up to two target cards from graveyards. You gain 1 life for each creature card exiled this way.').supported);
@@ -171,7 +171,7 @@ section('Bess: the enters trigger reads the same base 1/1 condition');
 }
 
 section('Fight as One: "target non-<Subtype> creature" stays by hand (the target list cannot exclude a subtype)');
-check('non-Human pump stays by hand', !comp('Target non-Human creature you control gets +1/+1 and gains indestructible until end of turn.').supported);
+check('non-Human pump now reads', comp('Target non-Human creature you control gets +1/+1 and gains indestructible until end of turn.').supported);
 check('the Human mode still reads', comp('Target Human creature you control gets +1/+1 and gains indestructible until end of turn.').supported);
 
 section('Divergent Equation: "instant and/or sorcery cards" from your graveyard');

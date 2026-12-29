@@ -69,7 +69,7 @@ section('"Return all … to their owners\' hands"');
   check('Filter Out: artifact and enchantment return; creatures and land stay', !has(t, 0, 'Rock') && !has(t, 1, 'Aura Thing') && has(t, 0, 'BlueGuy') && has(t, 0, 'Hill'), JSON.stringify([bf(t, 0), bf(t, 1)]));
   t = setup(); run(t, 'Return all blue creatures your opponents control to their owners\' hands.');
   check('opponents only: my blue creature stays (Llawan)', has(t, 0, 'BlueGuy'));
-  check('a choice stays by hand', !comp('Return all permanents of the color of your choice to their owners\' hands.').supported);
+  check('a colour choice now reads (batch 72 b182A)', comp('Return all permanents of the color of your choice to their owners\' hands.').supported);
   check('batch 21: "except for Merfolk" leaves Merfolk out (Slinn Voda)', JSON.stringify(comp('Return all creatures to their owners\' hands except for Merfolk.').effects).includes('Merfolk'));
 }
 
@@ -86,7 +86,7 @@ section('"Return N target … to their owners\' hands"');
   const t2 = base(), a = mk(t2, 1, 'battlefield', SC('Rock', 'Artifact')), c = guy(t2, 1, 'Bear'), l = mk(t2, 1, 'battlefield', SC('Hill', 'Land')), e = mk(t2, 1, 'battlefield', SC('Charm', 'Enchantment'));
   const ids2 = candidatesFor(t2.game, { ...r3.requirements[0], kind: 'target' }, t2.P(0)).map(o => o.id);
   check('candidates: the artifact and the creature, not the land or enchantment', ids2.includes(a.instanceId) && ids2.includes(c.instanceId) && !ids2.includes(l.instanceId) && !ids2.includes(e.instanceId));
-  check('a number above ten and a non-subtype stay by hand', ['Return eleven target creatures to their owners\' hands.', 'Return up to two target non-Spacecraft creatures to their owners\' hands.'].every(s => !comp(s).supported));
+  check('a number above ten stays by hand; a non-Spacecraft pick now reads', !comp('Return eleven target creatures to their owners\' hands.').supported && comp('Return up to two target non-Spacecraft creatures to their owners\' hands.').supported);
   const r4 = comp('Return up to two target nonblack creatures to their owners\' hands.');
   check('"nonblack" is a colour word the targets know', r4.supported);
 }

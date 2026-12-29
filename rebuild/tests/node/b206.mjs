@@ -41,7 +41,7 @@ for (const s of [
   const r = comp('Put a +1/+1 counter on each of one or two target creatures.');
   check('one or two: at least one target, at most two', r.requirements.length === 1 && r.requirements[0].min === 1 && r.requirements[0].max === 2, JSON.stringify(r.requirements));
   check('"up to two" is unchanged (min 0)', comp('Put a +1/+1 counter on each of up to two target creatures.').requirements[0].min === 0);
-  check('"one or two target creatures and/or X" stays by hand', !comp('Return one or two target creatures and/or enchantments you own to your hand.').supported);
+  check('"one or two target creatures and/or X" now reads (batch 72 b182B)', comp('Return one or two target creatures and/or enchantments you own to your hand.').supported);
   check('"each of one or two targets" stays by hand', !comp('Prismari Charm deals 1 damage to each of one or two targets.').supported);
   check('other subject "doesn\'t untap" stays by hand', !comp("Target creature doesn't untap during your next untap step.", 'X').effects.some(e => e.bind === 'sourceId'));
 }

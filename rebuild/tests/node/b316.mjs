@@ -246,4 +246,15 @@ for (const [text, mk, want] of [
     check(`${text.slice(0, 40)}: one kept for each player`, JSON.stringify(b[req.bind]) === JSON.stringify(w.keep.map(x => x.instanceId)) && asked?.options?.length === w.offer.length, JSON.stringify([b[req.bind], asked?.options?.length]));
   });
 }
+section('older "stays by hand" readings now read: their targets are right');
+run('non-Human and creature-or-enchantment-you-own targets', () => {
+  const HU = card('Test Human', 'Creature — Human', '', { mv: 2, pt: ['2', '2'] });
+  const t = setup(), h = put(t, 0, HU), b = put(t, 0, BEAR), e = put(t, 0, CHARM), o = put(t, 1, BEAR), r = put(t, 0, ROCK);
+  const ids1 = candidatesFor(t.game, { kind: 'target', scope: 'target non-human creature you control' }, t.P(0)).map(x => x.id);
+  check('non-Human: my bear only', ids1.includes(b.instanceId) && !ids1.includes(h.instanceId) && !ids1.includes(o.instanceId), JSON.stringify(ids1));
+  const ids2 = candidatesFor(t.game, { kind: 'target', scope: 'target creature or enchantment you own' }, t.P(0)).map(x => x.id);
+  const ids3 = candidatesFor(t.game, { kind: 'target', scope: 'target non-spacecraft creature' }, t.P(0)).map(x => x.id);
+  check('non-Spacecraft creature: every creature', ids3.includes(b.instanceId) && ids3.includes(h.instanceId) && ids3.includes(o.instanceId) && !ids3.includes(r.instanceId), JSON.stringify(ids3));
+  check('creature or enchantment I own', ids2.includes(b.instanceId) && ids2.includes(e.instanceId) && !ids2.includes(o.instanceId) && !ids2.includes(r.instanceId), JSON.stringify(ids2));
+});
 done();
