@@ -52,6 +52,7 @@ import { gatherB183A } from './effects-b183A.js';   // b183A
 import { gatherB184A } from './effects-b184A.js';   // b184A
 import { gatherB183B } from './effects-b183B.js';   // b183B
 import { gatherB184B, laterPermitOpenB184, laterPermitOverB184 } from './effects-b184B.js';   // b184B
+import { gatherB185B } from './effects-b185B.js';   // b185B
 import { gatherB183C } from './effects-b183C.js';   // b183C
 import { gatherB179A } from './effects-b179A.js';   // b179A
 import { gatherB171B } from './effects-b171B.js';   // b171B
@@ -970,6 +971,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB184A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b184A
   if (gatherB183B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b183B
   if (gatherB184B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b184B
+  if (gatherB185B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b185B
   if (gatherB183C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b183C
   if (gatherB178A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b178A: Agonizing Memories
   if (gatherB179A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b179A: Sadistic Augermage, Discordant Dirge

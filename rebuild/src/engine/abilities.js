@@ -45,7 +45,7 @@ export function asEntersChoiceSpec(definition) {
 }
 export function entersWithCountersSpec(definition) {
   const text = oracle(definition);
-  const m = text.match(/enters(?: the battlefield)? with (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|X) ([A-Za-z0-9+\-/ ]+) counters? on it/i);
+  const m = text.match(/enters(?: the battlefield)? with (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|X) ([A-Za-z0-9+\-/ ]+) counters? on (?:it|her|him)\b/i);   // b185B: "enters with a hexproof counter on her" (Leatherhead) put no counter
   if (!m || /^different\b/i.test(m[2]))   // "two different counters on it from among …" is a counter-choice (asEntersChoiceSpec)
     return null;
   const words = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
