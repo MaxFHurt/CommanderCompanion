@@ -84,6 +84,12 @@ const CARDS = {
   mirror: card('Mirror Maker Door', 'Enchantment', "When this enchantment enters, create a token that's a copy of target creature you control, except it's a Reflection in addition to its other creature types."),
   study: card('Stinging Study', 'Sorcery', 'You draw X cards and you lose X life, where X is the mana value of a commander you own on the battlefield or in the command zone.', { cost: '{4}{B}', mv: 5 }),
   stone: card('Gathering Stone', 'Artifact', "As this artifact enters, choose a creature type.\nSpells you cast of the chosen type cost {1} less to cast.\nWhen this artifact enters and at the beginning of your upkeep, look at the top card of your library. If it's a card of the chosen type, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard.", { cost: '{4}', mv: 4 }),
+  athreos: card('Athreos, God of Passage', 'Legendary Enchantment', 'Whenever another creature you own dies, return it to your hand unless target opponent pays 3 life.', {}),
+  blowfly: card('Blowfly Infestation', 'Enchantment', 'Whenever a creature dies, if it had a -1/-1 counter on it, put a -1/-1 counter on target creature.'),
+  forth: card('Forth Eorlingas!', 'Sorcery', 'Create X 2/2 red Human Knight creature tokens with trample and haste.\nWhenever one or more creatures you control deal combat damage to one or more players this turn, you become the monarch.', { cost: '{X}{R}{W}' }),
+  gluntch: card('Gluntch, the Bestower', 'Legendary Creature — Jellyfish', 'Flying\nAt the beginning of your end step, choose a player. They put two +1/+1 counters on a creature they control. Choose a second player to draw a card. Then choose a third player to create two Treasure tokens.', { pt: ['0', '5'], keywords: ['Flying'] }),
+  ceremony: card('Master of Ceremonies', 'Creature — Rhino Druid', 'At the beginning of your upkeep, each opponent chooses money, friends, or secrets. For each player who chose money, you and that player each create a Treasure token. For each player who chose friends, you and that player each create a 1/1 green and white Citizen creature token. For each player who chose secrets, you and that player each draw a card.', { pt: ['5', '5'] }),
+  burnt: card('Burnt Offering', 'Instant', "As an additional cost to cast this spell, sacrifice a creature.\nAdd X mana in any combination of {B} and/or {R}, where X is the sacrificed creature's mana value.", { cost: '{B}', mv: 1 }),
 };
 
 section('cards read as automatic');
@@ -284,6 +290,55 @@ run('Gathering Stone', () => {
   let ids = [];
   cast(t2, 0, CARDS.stone, { 'enters:type': 'Bear', 'b180C-stone': d => { ids = d.options.map(o => o.id); return 'graveyard'; } });
   check('Gathering Stone: another card can only go to the graveyard or stay', !ids.includes('hand') && zoneOf(t2, top2) === 'graveyard', `${ids} ${zoneOf(t2, top2)}`);
+});
+
+section('opponents choose; triggers');
+run('Athreos', () => {
+  const t = setup(), a = put(t, 0, BEAR); put(t, 0, CARDS.athreos); const l = life(t, 1);
+  t.edit({ kind: 'move', instanceId: a.instanceId, to: 'graveyard' });
+  const asked = settle(t, { ':player': pid(t, 1), 'pay-life': true });
+  check('Athreos: the opponent pays 3, it stays dead', asked.some(d => d.key.includes('pay-life') && d.playerId === pid(t, 1)) && zoneOf(t, a) === 'graveyard' && life(t, 1) === l - 3, `${zoneOf(t, a)} ${l - life(t, 1)}`);
+  const t2 = setup(), b = put(t2, 0, BEAR); put(t2, 0, CARDS.athreos);
+  t2.edit({ kind: 'move', instanceId: b.instanceId, to: 'graveyard' }); settle(t2, { ':player': pid(t2, 1), 'pay-life': false });
+  check('Athreos: not paid, it comes back to your hand', zoneOf(t2, b) === 'hand' && life(t2, 1) === 40, zoneOf(t2, b));
+});
+run('Blowfly', () => {
+  const t = setup(), sick = put(t, 1, BIG), big = put(t, 2, BIG); put(t, 0, CARDS.blowfly); sick.counters = { '-1/-1': 1 };
+  t.edit({ kind: 'move', instanceId: sick.instanceId, to: 'graveyard' }); settle(t, { ':target': big.instanceId });
+  check('Blowfly: a creature with a -1/-1 counter died, one more is placed', t.P(2).deck.battlefield.find(c => c.instanceId === big.instanceId).counters['-1/-1'] === 1);
+  const t2 = setup(), ok2 = put(t2, 1, BIG), other = put(t2, 2, BIG); put(t2, 0, CARDS.blowfly);
+  t2.edit({ kind: 'move', instanceId: ok2.instanceId, to: 'graveyard' });
+  const asked = settle(t2);
+  check('Blowfly: no counter, no trigger and no question', !asked.length && !t2.P(2).deck.battlefield.find(c => c.instanceId === other.instanceId).counters['-1/-1'], JSON.stringify(asked.map(d => d.key)));
+});
+run('Forth Eorlingas', () => {
+  const t = setup();
+  cast(t, 0, CARDS.forth, { x: 2 });
+  check('Forth Eorlingas!: the Knights, not yet monarch', tokens(t, 0).length === 2 && !(t.P(0).statuses || []).includes('Monarch'));
+  t.do(0, { type: 'next-phase' }); settle(t);
+  t.do(0, { type: 'attack', attacks: tokens(t, 0).map(x => ({ instanceId: x.instanceId, defenderId: pid(t, 1) })) });
+  for (let n = 0; n < 6 && life(t, 1) === 40; n++) { t.ctl.dispatch({ type: 'next-phase' }, t.as(0)); settle(t); }
+  settle(t);
+  check('… after combat damage, monarch', (t.P(0).statuses || []).includes('Monarch'), `${JSON.stringify(t.P(0).statuses)} ${life(t, 1)}`);
+});
+run('Gluntch', () => {
+  const t = setup(), c = put(t, 1, BEAR); put(t, 0, CARDS.gluntch); const h = hand(t, 2);
+  endStep(t, { ':first': pid(t, 1), ':second': pid(t, 2) });
+  const now = t.P(1).deck.battlefield.find(x => x.instanceId === c.instanceId);
+  check('Gluntch: counters, a card, two Treasures to three players', now.counters['+1/+1'] === 2 && hand(t, 2) === h + 1 && tokens(t, 0).length === 2, `${now.counters['+1/+1']} ${hand(t, 2) - h} ${tokens(t, 0).length}`);
+});
+run('Master of Ceremonies', () => {
+  const t = setup(); put(t, 0, CARDS.ceremony); const h = hand(t, 0);
+  for (let k = 0; k < 3; k++) { t.do(k, { type: 'end-turn' }); settle(t, { [`ceremony:${pid(t, 1)}`]: 'money', [`${pid(t, 1)}`]: 'money', [`${pid(t, 2)}`]: 'friends' }); }
+  check('Master of Ceremonies: each opponent\'s choice is shared with you', tokens(t, 1).length === 1 && tokens(t, 2).length === 1 && tokens(t, 0).length === 2, `${tokens(t, 0).map(x => D(t, x).name)} ${tokens(t, 1).map(x => D(t, x).name)} ${tokens(t, 2).map(x => D(t, x).name)}`);
+});
+run('Burnt Offering', () => {
+  const t = setup(), big = put(t, 0, BIG), c = put(t, 0, CARDS.burnt, 'hand');
+  t.edit({ kind: 'mana', playerId: pid(t, 0), color: 'B', delta: 1, amount: 1 });
+  const r = t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(0)); if (!r.ok) throw new Error(r.error);
+  settle(t, { burnt: 2, sacrifice: big.instanceId });
+  const av = t.P(0).mana.available;
+  check('Burnt Offering: 2 black and 4 red from a 6-drop', zoneOf(t, big) === 'graveyard' && av.B === 2 && av.R === 4, `${zoneOf(t, big)} ${JSON.stringify(av)}`);
 });
 
 done();

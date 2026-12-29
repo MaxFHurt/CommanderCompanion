@@ -115,6 +115,35 @@ export function wholeB180C(text, compileFn, sourceName = 'This card') {
 
   if (/^look at the top card of your library\. if it's a card of the chosen type, you may reveal it and put it into your hand\. if you don't put the card into your hand, you may put it into your graveyard$/i.test(s))
     return done([{ kind: 'b180C-stone', bind: 'stoneB180C' }], [{ kind: 'b180C-stone', bind: 'stoneB180C' }]);
+  if (/^return it to your hand unless target opponent pays 3 life$/i.test(s))
+    return done([{ kind: 'b180C-athreos', bind: 'paidB180C', playerBind: 'player0', n: 3 }],
+      [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'target opponent' }, { kind: 'b180C-pay-life', bind: 'paidB180C', playerBind: 'player0', n: 3 }]);
+
+  // "Whenever a creature dies, if it had a -1/-1 counter on it, …": the condition is checked as it triggers, on the counters it died with
+  if (/^if it had a -1\/-1 counter on it, put a -1\/-1 counter on target creature$/i.test(s)) {
+    const r = c('Put a -1/-1 counter on target creature.');
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'counter' || r.requirements.length !== 1 || r.requirements[0].kind !== 'target') return null;
+    return done([{ kind: 'condition', test: 'b113-ref-counters', counter: '-1/-1', min: 1, none: false, bind: 'eventCard', skip: 1, iv: true }, r.effects[0]], r.requirements);
+  }
+
+  // Forth Eorlingas!: the last sentence, after whatever the spell does first
+  if ((m = s.match(/^(?:(.+?)\. )?whenever one or more creatures you control deal combat damage to one or more players this turn, you become the monarch$/i))) {
+    const r = c('Whenever a creature you control deals combat damage to a player this turn, you become the monarch.');
+    const w = r?.effects?.[0];
+    if (!ok(r) || r.effects.length !== 1 || w.kind !== 'b128C-watch' || r.requirements.length || w.effects.length !== 1 || w.effects[0].kind !== 'designation' || w.effects[0].status !== 'Monarch') return null;
+    const first = m[1] ? c(`${m[1]}.`) : null;
+    if (m[1] && !ok(first)) return null;
+    return done([...(first?.effects || []), { ...w, effects: [{ kind: 'b180C-crown' }] }], first?.requirements || []);
+  }
+
+  if (/^choose a player\. they put two \+1\/\+1 counters on a creature they control\. choose a second player to draw a card\. then choose a third player to create two treasure tokens$/i.test(s))
+    return done([{ kind: 'b180C-gluntch', bind: 'gluntchB180C' }], [{ kind: 'b180C-gluntch', bind: 'gluntchB180C' }]);
+
+  if (/^each opponent chooses money, friends, or secrets\. for each player who chose money, you and that player each create a treasure token\. for each player who chose friends, you and that player each create a 1\/1 green and white citizen creature token\. for each player who chose secrets, you and that player each draw a card$/i.test(s))
+    return done([{ kind: 'b180C-ceremony', bind: 'ceremonyB180C' }], [{ kind: 'b180C-ceremony', bind: 'ceremonyB180C' }]);
+
+  if (/^(?:as an additional cost to cast this spell, sacrifice a creature\. )?add x mana in any combination of \{b\} and\/or \{r\}, where x is the sacrificed creature's mana value$/i.test(s))
+    return done([{ kind: 'b180C-burnt', bind: 'blackB180C' }], [{ kind: 'b180C-burnt', bind: 'blackB180C' }]);
   return null;
 }
 
@@ -335,6 +364,55 @@ export function applyB180C(game, controllerId, effect, bindings, notes, run, emi
     else if (pick.to === 'graveyard') { moveCard(game, pick.id, 'graveyard', { onEvent: emitFx }); notes.push(`${me.displayName} puts ${n} into their graveyard.`); }
     return true;
   }
+  if (k === 'b180C-athreos') {
+    const payer = bindings[effect.bind] ? playerOf(game, bindings[effect.playerBind]) : null;
+    if (payer) run([{ kind: 'life', scope: 'you', amount: effect.n, deltaSign: -1 }], null, payer.playerId);
+    if (bindings[effect.bind]) { notes.push('The life was paid, so it stays in the graveyard.'); return true; }
+    const h = bindings.eventCard && locateCardInGame(game, bindings.eventCard);
+    if (!h || h.zone !== 'graveyard') { notes.push('It is no longer in the graveyard.'); return true; }
+    const n = nameOf(game, h.card);
+    moveCard(game, h.card.instanceId, 'hand', { onEvent: emitFx }); notes.push(`${n} returns to its owner's hand.`);
+    return true;
+  }
+
+  if (k === 'b180C-crown') {
+    if (!(me.statuses || []).some(x => x.toLowerCase() === 'monarch')) run([{ kind: 'designation', status: 'Monarch' }]);
+    return true;
+  }
+
+  const asPlayer = (id, fx) => { if (id === controllerId) run(fx); else run(fx, null, id); };
+  const treasure = (id, amount) => asPlayer(id, compileEffectText('Create a Treasure token.').effects.map(e => ({ ...e, amount })));
+
+  if (k === 'b180C-gluntch') {
+    const g = bindings[effect.bind] || {};
+    const first = playerOf(game, g.first);
+    const h = onField(game, g.creature);
+    if (first && h && controllerOfHit(h) === first.playerId) run([{ kind: 'counter', bind: '__gluntchB180C', counter: '+1/+1', amount: 2 }], { __gluntchB180C: g.creature }, first.playerId);
+    if (g.second) asPlayer(g.second, [{ kind: 'draw', scope: 'you', amount: 1 }]);
+    if (g.third) treasure(g.third, 2);
+    return true;
+  }
+
+  if (k === 'b180C-ceremony') {
+    const picks = bindings[effect.bind] || {};
+    const citizen = { kind: 'create-token', amount: 1, power: 1, toughness: 1, name: 'Citizen', typeLine: 'Token Creature \u2014 Citizen', colors: ['G', 'W'], keywords: [] };
+    for (const p of opponentsInOrder(game, controllerId)) {
+      for (const id of [controllerId, p.playerId]) {
+        if (picks[p.playerId] === 'money') treasure(id, 1);
+        else if (picks[p.playerId] === 'friends') asPlayer(id, [{ ...citizen }]);
+        else if (picks[p.playerId] === 'secrets') asPlayer(id, [{ kind: 'draw', scope: 'you', amount: 1 }]);
+      }
+    }
+    return true;
+  }
+
+  if (k === 'b180C-burnt') {
+    const x = Math.max(0, Number(bindings.sacrificedManaValue || 0)), black = Math.max(0, Math.min(x, Number(bindings[effect.bind] || 0)));
+    if (black) run([{ kind: 'add-mana', amount: black, color: 'B', colorBind: null }]);
+    if (x - black) run([{ kind: 'add-mana', amount: x - black, color: 'R', colorBind: null }]);
+    if (!x) notes.push('No mana is added.');
+    return true;
+  }
   return false;
 }
 
@@ -457,6 +535,43 @@ export function gatherB180C(game, ctx, req, bindings, ask, key, title, base, uti
     let pick = rows[0];
     if (new Set(rows.map(r => r.x)).size > 1) { const id = ask(key, () => ({ ...mine(), kind: 'choose-one', title: `${name} — choose a commander`, prompt: 'X is the mana value of which commander?', options: rows })); pick = rows.find(r => r.id === id); }
     bindings[req.bind] = { x: pick?.x || 0 };
+    return true;
+  }
+
+  if (k === 'b180C-pay-life') {
+    const p = playerOf(game, bindings[req.playerBind]);
+    bindings[req.bind] = false;
+    if (!p || Number(p.life || 0) < req.n || lifeFixed(game, p)) return true;
+    const yes = ask(key, () => ({ ...mine(), playerId: p.playerId, kind: 'confirm', title: `${name} — ${p.displayName}`, prompt: `${p.displayName}: pay ${req.n} life? If you don't, the creature returns to ${me.displayName}'s hand.`, yesLabel: `Pay ${req.n} life`, noLabel: 'No' }));
+    if (yes) bindings[req.bind] = true;
+    return true;
+  }
+
+  if (k === 'b180C-gluntch') {
+    const out = {};
+    const pick = (id, prompt, rows) => rows.length === 0 ? null : rows.length === 1 ? rows[0].id : ask(`${key}:${id}`, () => ({ ...mine(), kind: 'choose-one', title: `${name}`, prompt, options: rows }));
+    const players = except => live().filter(p => !except.includes(p.playerId)).map(p => ({ id: p.playerId, label: p.displayName, playerId: p.playerId }));
+    out.first = pick('first', 'Choose a player to put two +1/+1 counters on a creature they control.', players([]));
+    const f = playerOf(game, out.first), creatures = (f?.deck.battlefield || []).filter(c => isType(definitionFor(game, c), 'Creature')).map(opt);
+    out.creature = !creatures.length ? null : creatures.length === 1 ? creatures[0].id
+      : ask(`${key}:creature`, () => ({ ...mine(), playerId: f.playerId, kind: 'choose-one', title: `${name} — ${f.displayName}`, prompt: `${f.displayName}: choose a creature of yours to get two +1/+1 counters.`, options: creatures }));
+    out.second = pick('second', 'Choose a second player to draw a card.', players([out.first]));
+    out.third = out.second ? pick('third', 'Choose a third player to create two Treasure tokens.', players([out.first, out.second])) : null;
+    bindings[req.bind] = out;
+    return true;
+  }
+
+  if (k === 'b180C-ceremony') {
+    const out = {};
+    for (const p of opponentsInOrder(game, me.playerId))
+      out[p.playerId] = ask(`${key}:${p.playerId}`, () => ({ ...mine(), playerId: p.playerId, kind: 'choose-one', title: `${name} — ${p.displayName}`, prompt: `${p.displayName}: choose money, friends, or secrets. You and ${me.displayName} both get it.`, options: [{ id: 'money', label: 'Money (a Treasure each)' }, { id: 'friends', label: 'Friends (a 1/1 Citizen each)' }, { id: 'secrets', label: 'Secrets (a card each)' }] }));
+    bindings[req.bind] = out;
+    return true;
+  }
+
+  if (k === 'b180C-burnt') {
+    const x = Math.max(0, Number(bindings.sacrificedManaValue || 0));
+    bindings[req.bind] = x ? ask(key, () => ({ ...mine(), kind: 'number', title: `${name} — ${x} mana`, prompt: `How much of the ${x} mana is black? The rest is red.`, min: 0, max: x })) : 0;
     return true;
   }
 
