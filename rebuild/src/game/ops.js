@@ -1109,6 +1109,7 @@ function runActivate(game, op, ask) {
   }
   if (rmXm) { const n = Math.max(0, Math.min(rmXHave, Number(bindings.X || 0))); costRemoveCounters.push({ counter: rmXm[1], amount: n }); bindings.costCount = n; }   // b178C
   if (/^It deals damage equal to the number of charge counters on it to target player/i.test(ability.effect || '') && ability.sacrificesSelf) bindings.b183CCounters = { ...(card.counters || {}) };   // b183C: Dragonspark Reactor is sacrificed as a cost
+  if (ability.sacrificesSelf && /(?:\bits|['\u2019]s) power\b/i.test(ability.effect || '')) { bindings.sacrificedId = card.instanceId; bindings.sacrificedPower = Math.max(0, effectivePower(card, def, game)); if (/\bits power\b/i.test(ability.effect)) bindings.__lastPower = bindings.sacrificedPower; }   // b184A: "Sacrifice Syr Ginger: … its power": the power it had when sacrificed
   if (/\bnumber of [a-z+\/0-9-]+ counters on (?:this|SELFNAME)\b/i.test(ability.effect || '') && ability.sacrificesSelf) bindings.b179ACounters = { ...(card.counters || {}) };   // b179A: Discordant Dirge, "X is the number of verse counters on this enchantment": the source is sacrificed as a cost, so keep its counters as it was activated
   // "Remove all charge counters from this artifact: It deals that much damage" (Relic Amulet): "that much" is what the cost counted.
   if (bindings.costCount != null && bindings.eventAmount == null && /\bthat (?:many|much)\b/i.test(ability.effect || '')) bindings.eventAmount = bindings.costCount;

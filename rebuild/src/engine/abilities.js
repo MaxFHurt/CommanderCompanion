@@ -68,13 +68,13 @@ export function modalSpellSpec(definition) {
   // spell, you may choose both instead." (Jeska's Will, Akroma's Will).
   // "Choose three. You may choose the same mode more than once." (the Confluences)
   const repeat = /^Choose\s+\w+\.\s*You may choose the same mode more than once\./i.test(text);
-  const m = repeat ? text.match(/^Choose\s+(one|two|three|four|five)\.\s*You may choose the same mode more than once\.()\s*([\s\S]+)$/i) : text.match(/^Choose\s+(one or more|one or both|one|two|three|four|five|\d+)\s*(?:[—-]|\.\s*(If (?:you control a commander|you control an artifact and an enchantment|an opponent has eight or more cards in their graveyard) as you cast this spell, you may choose both instead\.))\s*([\s\S]+)$/i);
+  const m = repeat ? text.match(/^Choose\s+(one|two|three|four|five)\.\s*You may choose the same mode more than once\.()\s*([\s\S]+)$/i) : text.match(/^Choose\s+(one or more|one or both|one|two|three|four|five|\d+)\s*(?:[—-]|\.\s*(If (?:you control a commander|you control an artifact and an enchantment|an opponent has eight or more cards in their graveyard) as you cast this spell, you may choose both instead\.|If you descended this turn, you may choose both instead\.))\s*([\s\S]+)$/i);
   if (!m)
     return null;
   const words = { one: 1, two: 2, three: 3, four: 4, five: 5 };
   const oneOrMore = /one or (?:more|both)/i.test(m[1]);   // b157C: "one or both" is one or more of two modes
   const count = oneOrMore ? 1 : Number(m[1]) || words[m[1].toLowerCase()] || 1;
-  const bothCondB157C = m[2] && !/you control a commander/i.test(m[2]) ? m[2].match(/^If (.+?) as you cast/i)?.[1] || null : null;   // b157C: the condition for "you may choose both instead"
+  const bothCondB157C = m[2] && !/you control a commander/i.test(m[2]) ? m[2].match(/^If (.+?)(?: as you cast|, you may choose both)/i)?.[1] || null : null;   // b157C: the condition for "you may choose both instead"
   m[2] = m[3];
   const modes = [...text.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());
   if (!modes.length) {
