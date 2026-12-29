@@ -2,7 +2,7 @@
 // Every reader matches its whole wording, so none of them can take over another card's line.
 //  - Lava Runner, Dermoplasm, Shifty Doppelganger, Mind Extraction, Happy Hogan, Conjurer's Ban, Seraph, Krovikan Vampire,
 //    Circle of Protection: Shadow, Samite Ministration, Guard Dogs, Energy Vortex, Psychic Allergy, The Fallen,
-//    Venomous Breath, Shorecrasher Elemental, Mangara's Blessing, Psychic Purge.
+//    Venomous Breath, Shorecrasher Elemental, Psychic Purge.
 //  - "Beam me up {cost}" (casting.js offers it, ops.js returns the creature), "Activate only" parts of Trade Caravan and Grim Repriser.
 //  - "A spell or ability an opponent controls causes you to discard" is now checked (triggers.js), and such a line in an instant or
 //    sorcery is no longer also done when the spell is cast (Guerrilla Tactics dealt 4 more damage).
@@ -180,10 +180,6 @@ export function wholeB190B(text, compileFn, sourceName = 'This card') {
   }
   if (/^Exile this creature, then return it to the battlefield face down under its owner's control$/i.test(s))
     return done([{ kind: 'b190B-hide' }]);
-  if (/^you gain 2 life, and you return this card from your graveyard to your hand at the beginning of the next end step$/i.test(s)) {
-    const r = c('You gain 2 life.');
-    return ok(r) ? done([...r.effects, { kind: 'b190B-self-back-later' }]) : null;
-  }
   return null;
 }
 
@@ -375,14 +371,6 @@ export function applyB190B(game, controllerId, effect, bindings, notes, run, emi
       back.card.realDefinitionId = back.card.definitionId; back.card.definitionId = FACE_DOWN_ID; back.card.faceDownKind = 'morph';
       back.card.castFlags = { turnUpCost: (mega || morph)?.[1] || null, megamorph: !!mega };
       notes.push('It returns to the battlefield face down.');
-      return;
-    }
-    case 'b190B-self-back-later': {
-      later(game, controllerId, bindings, 'end-step', { kind: 'b190B-self-back', cardId: bindings.sourceId });
-      return;
-    }
-    case 'b190B-self-back': {
-      if (inZone(effect.cardId, 'graveyard')) { move(effect.cardId, 'hand'); notes.push('It returns to your hand.'); }
       return;
     }
   }

@@ -149,7 +149,7 @@ section('Beam me up');
     check(`the spell reads without the line: ${n.slice(0, 30)}`, comp(`${n}\nBeam me up {1}{B}`, 'X').supported === comp(n, 'X').supported);
 }
 
-section('discard caused by an opponent (Psychic Purge, Mangara\'s Blessing, Guerrilla Tactics)');
+section('discard caused by an opponent (Psychic Purge, Guerrilla Tactics)');
 {
   const gt = 'Guerrilla Tactics deals 2 damage to any target.\nWhen a spell or ability an opponent controls causes you to discard this card, Guerrilla Tactics deals 4 damage to any target.';
   check('the trigger line is no longer part of the spell', comp(gt, 'Guerrilla Tactics').effects.length === 1, JSON.stringify(comp(gt, 'Guerrilla Tactics').effects));
@@ -164,13 +164,6 @@ section('discard caused by an opponent (Psychic Purge, Mangara\'s Blessing, Guer
   fire(t2, { type: 'discard', playerId: pid(t2, 0), sourceId: c2.instanceId, definitionId: c2.definitionId });
   fire(t2, { type: 'discard', playerId: pid(t2, 0), sourceId: c2.instanceId, definitionId: c2.definitionId, byController: pid(t2, 0) });
   check('a cost, the cleanup step or your own effect: nothing', life(t2, 1) === l2);
-  const t3 = base(); main(t3);
-  const m = mk(t3, 0, 'graveyard', card("Mangara's Blessing", 'Instant', 'You gain 5 life.\nWhen a spell or ability an opponent controls causes you to discard this card, you gain 2 life, and you return this card from your graveyard to your hand at the beginning of the next end step.'));
-  const h = life(t3, 0);
-  fire(t3, { type: 'discard', playerId: pid(t3, 0), sourceId: m.instanceId, definitionId: m.definitionId, byController: pid(t3, 1) });
-  check('Blessing: gain 2 now, still in the graveyard', life(t3, 0) === h + 2 && has(gy(t3), m), `${life(t3, 0) - h}`);
-  fire(t3, { type: 'end-step', playerId: pid(t3, 1) });
-  check('back to hand at the end step', has(t3.P(0).deck.hand, m));
 }
 
 section('Conjurer\'s Ban');
