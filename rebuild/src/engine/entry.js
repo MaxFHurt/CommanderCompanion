@@ -7,6 +7,7 @@
 //   shape  { typeAdd, kw, pt } what it became (Primal Clay): part of what a copy copies
 //   land   { types, set }    its land type
 // Then this file applies the static lines of these cards: here (syncEntries, called by attachments.js) and in the readers named below.
+import { nameBanB190B } from './effects-b190B.js';   // b190B
 import { withOverlay } from './overlay.js';
 
 const strip = t => String(t || '').replace(/\s*\([^()]*\)/g, '');
@@ -229,6 +230,7 @@ export function syncEntries(game, fieldMap) {
 
 /** A spell or land that can't be played now, with the reason (casting.js castOptions, `kind` "cast" or "land"). */
 export function cantPlayEntry(game, player, def, kind = 'cast') {
+  { const why = nameBanB190B(game, def); if (why) return why; }   // b190B: Conjurer's Ban
   const type = String(def?.typeLine || '');
   for (const { card, player: q } of field(game)) {
     if (!card.entry && !card.chosenCardName) continue;

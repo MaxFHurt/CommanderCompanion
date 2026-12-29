@@ -12,6 +12,7 @@ import { plainColorAnthemB117C } from './effects-b117C.js';   // b117C
 import { bladeAnthemB184C, selfPtB184C } from './effects-b184C.js';   // b184C
 import { leadAnthemB177A } from './effects-b177A.js';   // b177A: Obscura Ascendancy
 import { hostCreatureBonusB189B } from './effects-b189B.js';   // b189B
+import { preventedB190B } from './effects-b190B.js';   // b190B
 import { allAnthemB152B } from './effects-b152B.js';   // b152B: "All Nightmares get +1/+1"
 import { cdaCountB125C } from './effects-b125C.js';   // b125C
 import { combatPreventsB121A } from './effects-b121A.js';   // b121A
@@ -475,6 +476,7 @@ function combatDamageAfterPrevention(game, targetId, amount, sourceId = null) { 
   const used = Math.min(left, Number(shield.amount || 0));
   shield.amount = shield.oneShot ? 0 : shield.amount - used;   // "the next time … prevent that damage" is used up by the first damage
   left -= used;
+  if (shield.b190B) preventedB190B(game, shield, sourceId, used);   // b190B: Samite Ministration
   if (shield.b179B) queueRedirectB179B(game, shield, used, sourceId);   // b179B: redirected damage (flushed below)
 } game.damagePrevention = (game.damagePrevention || []).filter(s => Number(s.amount || 0) > 0); flushRedirectB179B(game); return left; }
 function applyQueue(game, queue, events, onEvent) {

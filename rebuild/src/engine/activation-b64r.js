@@ -9,6 +9,7 @@ import { activationRules } from '../game/legal.js';
 import { activationPartB186C } from './effects-b186C.js';   // b186C
 import { activationPartB187C } from './effects-b187C.js';   // b187C
 import { activationPartB190A } from './effects-b190A.js';   // b190A
+import { activationPartB190B } from './effects-b190B.js';   // b190B
 
 const MAIN = ['precombat-main', 'postcombat-main'];
 const COMBAT = ['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'];
@@ -92,6 +93,7 @@ function partCheck(p, name) {
     const gy = pl.deck?.graveyard || [], i = gy.findIndex(x => x.instanceId === c?.instanceId);
     return i >= 0 && gy.slice(i + 1).filter(x => /\bCreature\b/.test(String(defOf(g, x)?.typeLine || '').split('—')[0])).length >= 3 ? null : 'Only with three or more creature cards above it in your graveyard.';
   };
+  { const c190 = activationPartB190B(s); if (c190) return c190; }   // b190B
   { const c186 = activationPartB186C(s); if (c186) return c186; }   // b186C
   { const c187 = activationPartB187C(s, name); if (c187) return c187; }   // b187C
   if ((m = s.match(/^if (.+)$/i))) {
