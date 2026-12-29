@@ -29,6 +29,11 @@ function partCheck(p, name) {
   if (/^once$/i.test(s)) return (g, pl, c, a) => c?.exhaustedB128?.[a?.id] ? 'Only once.' : null;   // b184B: In the Trenches (ops.js marks it)
   if (/^if an opponent controls at least two more lands than you$/i.test(s)) return (g, pl) => (g.players || []).some(o => o.playerId !== pl.playerId && !o.eliminated && mine(o).filter(c => /\bLand\b/.test(defOf(g, c)?.typeLine || '')).length >= mine(pl).filter(c => /\bLand\b/.test(defOf(g, c)?.typeLine || '')).length + 2) ? null : 'Only if an opponent controls at least two more lands than you.';   // b184B: Isolated Watchtower
   if (/^as a sorcery$/i.test(s)) return (g, pl) => (g.activePlayerId === pl.playerId && MAIN.includes(g.phase) && !(g.stack || []).length) ? null : 'Only as a sorcery.';
+  // b115X: b189A: Rocket Launcher: controlled since before your most recent turn began (flow.js untapStep records that turn).
+  if (/^if you['’]ve controlled this (?:artifact|creature|permanent) continuously since the beginning of your most recent turn$/i.test(s)) return (g, pl, c) => {
+    const began = g.activePlayerId === pl.playerId ? Number(g.turnNumber) : Number(pl.lastTurnB189A ?? -1);
+    return Number(c?.controlSinceTurn ?? c?.enteredTurn ?? 0) < began ? null : 'Only if you have controlled it continuously since your most recent turn began.';
+  };
   if (/^once each turn$/i.test(s)) return (g, pl, c, a) => c?.activatedTurn?.[a?.id] === g.turnNumber ? 'Only once each turn.' : null;
   if (/^during your turn$/i.test(s)) return (g, pl) => g.activePlayerId === pl.playerId ? null : 'Only during your turn.';
   if (/^during an opponent'?s turn$/i.test(s)) return (g, pl) => g.activePlayerId !== pl.playerId ? null : 'Only during an opponent’s turn.';

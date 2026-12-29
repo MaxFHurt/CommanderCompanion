@@ -132,6 +132,7 @@ function setPhase(game, phase, extra = {}) {
 }
 
 export function untapStep(game) {   // b188B: exported for tests/node/b339.mjs
+  { const a = (game.players || []).find(q => q.playerId === game.activePlayerId); if (a) a.lastTurnB189A = game.turnNumber; }   // b115X: b189A: Rocket Launcher's "since your most recent turn began"
   const p = activePlayer(game);
   game.handAtTurnStartB162B = { turn: game.turnNumber, sizes: Object.fromEntries((game.players || []).map(q => [q.playerId, (q.deck?.hand || []).length])) };   // b162B: Mindstorm Crown "cards in hand at the beginning of this turn"
   noteTurnStartB185A(game);   // b185A: Myojin of Grim Betrayal

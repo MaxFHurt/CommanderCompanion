@@ -720,7 +720,9 @@ section('batch 38 review: names after "named" keep their letters');
   { const t = base(); const gob = bear(t, 0, 'Gob', 'Creature — Goblin'), orc = bear(t, 0, 'Orcy', 'Creature — Orc'), elf = bear(t, 0, 'Elfo', 'Creature — Elf'), foe = bear(t, 1, 'FoeGob', 'Creature — Goblin');
     const r = comp('Put two +1/+1 counters on target Goblin or Orc you control.'); const ids = r.supported ? candidatesFor(t.game, r.requirements[0], t.P(0), null).map(o => o.id) : [];
     check('Goblin-town: "target Goblin or Orc you control" offers my Goblins and Orcs only', ids.includes(gob.instanceId) && ids.includes(orc.instanceId) && !ids.includes(elf.instanceId) && !ids.includes(foe.instanceId), JSON.stringify(ids)); }
-  check('Daring Mechanic ("target Mount or Vehicle") stays by hand', !comp('Put a +1/+1 counter on target Mount or Vehicle.').supported);
+  { const t = base(); const car = mk(t, 0, 'battlefield', SC('Cart', 'Artifact — Vehicle')), mare = bear(t, 0, 'Mare', 'Creature — Horse Mount'), man = bear(t, 0, 'Man', 'Creature — Human');   // b189A: now read
+    const r = comp('Put a +1/+1 counter on target Mount or Vehicle.'); const ids = r.supported ? candidatesFor(t.game, r.requirements[0], t.P(0), null).map(o => o.id) : [];
+    check('Daring Mechanic: "target Mount or Vehicle" offers Mounts and Vehicles only', ids.includes(car.instanceId) && ids.includes(mare.instanceId) && !ids.includes(man.instanceId), JSON.stringify(ids)); }
   check('Lagorin ("up to two target Mounts and/or Vehicles") stays by hand', !comp('Put a +1/+1 counter on each of up to two target Mounts and/or Vehicles.').supported);
   check('Fate Transfer: "another target creature" cannot be the first target', comp('Move all counters from target creature onto another target creature.').requirements[1]?.excludeBind === 'target0');
   { const t = base(); const ang = bear(t, 0, 'Angy', 'Creature — Angel'), elf = bear(t, 0, 'Elfo', 'Creature — Elf');
