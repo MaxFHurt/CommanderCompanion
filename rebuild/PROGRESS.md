@@ -5,6 +5,19 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.40 live (29 Dec, build 1.0.0-rebuild.169, Deck Builder 271)
+
+Owner, 28 Dec: "Deadpool itself as a card does not interact properly during the game. And it is impossible to test that."
+
+- Confirmed on 1.0.39 by playing him: no question was asked, nothing was exchanged, his controller still lost 3 life a turn, and the card counted as automatic.
+- **Built:** as Deadpool enters (cast, reanimated, copied, returned) his controller may choose any other creature, any player's, hexproof or not, and the two exchange rules text for as long as each stays on the battlefield. Names, types, printed size and counters stay; a size written in the text (Maro) goes with it; "as this enters" lines he gains are asked; copies copy the printed card; a creature that dies uses the text it had. Rules: 701.10, 612, 613 layer 3.
+- The board marks both with ⇄ and the card window shows the text they have now.
+- **Try a card** (Play Game → Free Play): pick any cards, say where each starts, play them against the practice bot. Deadpool is there the first time. Not recorded in the profile; asks before replacing an unfinished game.
+- **False "automatic":** "As … enters" lines nothing carries out now count as by hand in the support check and the audits. 88 cards were hidden by it; each was played and did nothing. The game itself does not tell the player yet. Owner decides before any is built.
+- Deck Builder (report only, nothing changed): it has no notion of the exchange. The bot takes the opponents' biggest creature, whatever its text.
+- Tests: new b311 47/47 and try_ui 20/20; all 203 node suites pass, soak 40 x3 with 0 problems; browser suites all pass except flows_ui 33/34 ("Deck Builder opens with the Commander Companion header", old, fails since 1.0.2); devices_ui 1560/1560 (now with Free Play and Try a card); Deck Builder quick 13/13. Not run: engine benches and the full Deck Builder screens (no Deck Builder code changed; plan-facts.js gives every card the same facts as before). Real iPhone and iPad not tested.
+- OPEN: online play-over-time games run on the Supabase rules server, last deployed 7 Nov, so Deadpool (and every card fix since) is not in them until `sh cloud/deploy-games.sh` is run. Asked the owner.
+
 ## Version 1.0.39 live (28 Dec, build 1.0.0-rebuild.168, Deck Builder 270)
 - Aaron, 28 Dec: Maximum Chaos "still shows 2 different prices on phone and ipad" ($333 and $327).
 - Cause: each device read prices at its own times (the day's file, chosen printings once every 24 hours, a card's window when opened) and kept them to itself. Reproduced on 1.0.38 with part of the deck: $40.90 and $50.15 for the same cards.

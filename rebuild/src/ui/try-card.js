@@ -22,7 +22,7 @@ export function openTryCard() {
   openModal({
     title: 'Try a card', route: { w: 1160, h: 570, ph: 398, cls: 'modal--try' },
     body: routePanels([
-      routePanel('Cards in play', html`<div class="option-list" data-cards>${listHtml()}</div><p class="route-note">You play the practice bot. Both sides start with ten basic lands.</p>`, 'route-panel--list'),
+      routePanel('Starting cards', html`<div class="option-list" data-cards>${listHtml()}</div><p class="route-note">You play the practice bot. Both sides start with ten basic lands.</p>`, 'route-panel--list'),
       routePanel('Add a card', html`<div class="row"><input class="input" data-q type="search" placeholder="Card name" aria-label="Card name" autocomplete="off"><button type="button" class="btn" data-go>Search</button></div><div class="option-list" data-results><p class="muted">For example, a creature for Deadpool to trade text boxes with.</p></div>`, 'route-panel--form')
     ]),
     actions: [

@@ -8,7 +8,8 @@ what each part does, the owner's rules, open notes, and the roadmap.
 - Repo: `MaxFHurt/CommanderCompanion`, branch `main`. The app is the `rebuild/` folder; the repo root only
   forwards to it. The Deck Builder (formerly Deck Companion) is `rebuild/deck/` — see README.md, Deck Builder.
 - Live: https://maxfhurt.github.io/CommanderCompanion/rebuild/ (GitHub Pages, serves `main`).
-- Live build: **1.0.0-rebuild.168 = version 1.0.39** (28 Dec): prices of the cards in decks are part of the save (S.profile.px, deck/ui/storage.js priceShare; newest reading wins); deckCode in More… and Version history.
+- Live build: **1.0.0-rebuild.169 = version 1.0.40** (29 Dec): text boxes can be exchanged (Deadpool, Trading Card; src/engine/text-box.js, ops.js runTextSwap; read a permanent through defOf/printedDef); Try a card (src/app/try-card.js); "As … enters" lines nothing carries out count as by hand (abilities.js unreadEntryLines, 88 cards, waiting for the owner).
+- Before: **1.0.0-rebuild.168 = version 1.0.39** (28 Dec): prices of the cards in decks are part of the save (S.profile.px, deck/ui/storage.js priceShare; newest reading wins); deckCode in More… and Version history.
 - Before: **1.0.0-rebuild.167 = version 1.0.38** (28 Dec): money to spend on the Upgrades tab (ui/upgrades.js spendPlanOf). Before it 1.0.37: mana warning on the deck page (ui/health.js manaWarnHtml; UP.hOver stays 0, owner), EXILE_BACK reanimation reading.
 - Before: **1.0.0-rebuild.165 = version 1.0.36** (28 Dec): Health both ways (engine/mana.js manaRead, jobOver, buildHealth), fix carousel and gallery (ui/upgrades.js fxCarousel), own cards per check (ui/health.js hpHave), Card use check (engine/carduse.js), main plan count (strats.js planJob).
 - Before: **1.0.0-rebuild.164 = version 1.0.35** (28 Dec): every menu screen and dialog works upright, only the game and the Table Tracker keep the rotate gate; compact Profile on sideways phones (styles/skin-routes.css sections 12-13).
