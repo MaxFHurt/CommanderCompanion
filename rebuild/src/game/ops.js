@@ -39,6 +39,7 @@ import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js'; 
 import { librarySearchSpec, searchFilter } from './library-search.js';
 import { abilityZone, activationBlock, activationRules, commanderEntryFor, craftMaterials, craftSpec, manaAmountForAbility, manaOptionsForAbility, playCheck, specialRows, stackTop } from './legal.js';
 import { attach, enchantTarget } from './attachments.js';
+import { entryCounterListB183B } from '../engine/effects-b183B.js';   // b183B
 import { sendCounteredSpell } from './edits.js';
 import { candidatesFor } from './requirements.js';
 import { targetRequirementsFromText } from './guided.js';
@@ -1825,7 +1826,9 @@ function runResolve(game, op, ask) {
     }
     // Epochrasite: "enters with three +1/+1 counters on it if you didn't cast it from your hand" (only when it came from elsewhere).
     const notFromHand = /counters? on it if you didn'?t cast it from your hand/i.test(text) && top.fromZone === 'hand';
-    const counters = /for each time it was kicked/i.test(text) || notFromHand ? null : entersWithCountersSpec(cardDef);
+    const listB183B = entryCounterListB183B(cardDef);   // b183B: "enters with a +1/+1 counter, a flying counter, … on it" (Agent's Toolkit)
+    for (const c of listB183B || []) card.counters[c.counter] = Number(card.counters[c.counter] || 0) + c.amount;
+    const counters = /for each time it was kicked/i.test(text) || notFromHand || listB183B ? null : entersWithCountersSpec(cardDef);
     if (top.manaSpentCount != null) card.manaSpentCount = Number(top.manaSpentCount) || 0;   // b131A: "earthbend X, where X is the amount of mana spent to cast her" (Toph) reads it when it enters
     if (top.convokedB158C?.length) card.convokedB158C = [...top.convokedB158C];   // b158C: Venerated Loxodon "each creature that convoked it"
     card.castModeB143C = top.castMode || 'normal';   // b143C: "if its spectacle cost was paid" (Rafter Demon, Rix Maadi Reveler) reads how it was cast as it enters
