@@ -50,6 +50,7 @@ import { gatherB184C } from './effects-b184C.js';   // b184C
 import { gatherB182B } from './effects-b182B.js';   // b182B
 import { gatherB183A } from './effects-b183A.js';   // b183A
 import { gatherB184A } from './effects-b184A.js';   // b184A
+import { gatherB185A } from './effects-b185A.js';   // b185A
 import { gatherB183B } from './effects-b183B.js';   // b183B
 import { gatherB184B, laterPermitOpenB184, laterPermitOverB184 } from './effects-b184B.js';   // b184B
 import { gatherB183C } from './effects-b183C.js';   // b183C
@@ -968,6 +969,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB182B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b182B
   if (gatherB183A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b183A
   if (gatherB184A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b184A
+  if (gatherB185A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b185A
   if (gatherB183B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b183B
   if (gatherB184B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b184B
   if (gatherB183C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b183C

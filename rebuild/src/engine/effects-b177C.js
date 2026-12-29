@@ -32,6 +32,8 @@ const selfWords = sourceName => { const n = String(sourceName || '').trim(), sho
 
 // The conditional self-flash lines this module understands (key -> pattern). Anything else keeps the old reading in rules.js.
 const FLASH_LINES = {
+  // b185A: Rout, Harbinger of the Tides: the extra cost is its own way to cast (casting.js 'flash-paid'); the normal way keeps the old timing.
+  paid: /you may cast this spell as though it had flash if you pay (?:\{[^}]+\})+ more to cast it\.?/i,
   mastery: /spell mastery — if there are two or more instant and\/or sorcery cards in your graveyard, you may cast this spell as though it had flash\.?/i,
   clash: /you may cast this spell as though it had flash if a creature is attacking and a creature is blocking\.?/i,
   legend: /you may cast this spell as though it had flash if you control an attacking legendary creature\.?/i,

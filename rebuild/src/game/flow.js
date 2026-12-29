@@ -16,6 +16,7 @@ import { stateBasedActions } from './sba.js';
 import { stateTriggersB121C } from '../engine/effects-b121C.js';   // b121C
 import { stateTriggersB125C } from '../engine/effects-b125C.js';   // b125C
 import { landsDontUntapB174A } from '../engine/effects-b174A.js';   // b174A
+import { noteTurnStartB185A } from '../engine/effects-b185A.js';   // b185A
 
 const MAIN = ['precombat-main', 'postcombat-main'];
 const COMBAT_QUEUE = () => [
@@ -131,6 +132,7 @@ function setPhase(game, phase, extra = {}) {
 function untapStep(game) {
   const p = activePlayer(game);
   game.handAtTurnStartB162B = { turn: game.turnNumber, sizes: Object.fromEntries((game.players || []).map(q => [q.playerId, (q.deck?.hand || []).length])) };   // b162B: Mindstorm Crown "cards in hand at the beginning of this turn"
+  noteTurnStartB185A(game);   // b185A: Myojin of Grim Betrayal
   // b154C: Savor the Moment: this turn's untap step is skipped (nothing untaps, nothing phases).
   if (game.skipUntapTurn && game.skipUntapTurn === game.turnNumber) { log(game, `Turn ${game.turnNumber} — ${p.displayName} skips the untap step.`, { type: 'turn', playerId: p.playerId }); setPhase(game, 'upkeep'); return; }
   // b175C: Stasis / Sands of Time: "Players skip their untap steps." / "Each player skips their untap step." (a permanent on the battlefield says so)

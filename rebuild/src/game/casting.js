@@ -291,6 +291,9 @@ export function castModes(game, player, card, def, base = null) {
       if (up) { modes.push({ id, cost: '{3}', faceDown: id === 'megamorph' ? 'morph' : id, turnUpCost: up, megamorph: id === 'megamorph' }); break; }
     }
   }
+  // b185A: Rout, Harbinger of the Tides: "You may cast this spell as though it had flash if you pay {2} more to cast it."
+  { const fp = (zone === 'hand' || zone === 'command') && def?.manaCost && String(text).match(/(?:^|\n)\s*You may cast this spell as though it had flash if you pay ((?:\{[^}]+\})+) more to cast it\b/i);
+    if (fp) modes.push({ id: 'flash-paid', cost: def.manaCost + fp[1], flash: true, altLabel: `Pay ${fp[1]} more and cast it as though it had flash` }); }
   if ((zone === 'hand' || zone === 'command') && /If you control a commander, you may cast this spell without paying its mana cost/i.test(text) && controlsACommander(game, player))
     modes.push({ id: 'commander-free', cost: '' });
   // b137C: "Until end of turn, you may cast spells from your hand without paying their mana costs." (Chandra, Flame's Catalyst)
@@ -447,7 +450,7 @@ export function castOptions(game, player, card, def, { commander = null } = {}) 
     const delve = Math.min(priced.delve, genericOf(priced.cost));
     let cost = adjustGeneric(priced.cost, -delve);
     if (mode.id === 'harmonize') cost = adjustGeneric(cost, -Math.max(0, ...(player.deck?.battlefield || []).filter(c => !c.tapped && /\bCreature\b/.test(defOf(game, c)?.typeLine || '')).map(c => effectivePower(c, defOf(game, c), game))));   // the best creature to tap
-    const definition = mode.faceDown ? faceDownDefinition(mode.faceDown) : def;
+    const definition = mode.faceDown ? faceDownDefinition(mode.faceDown) : mode.flash ? { ...def, keywords: [...(def.keywords || []), 'Flash'] } : def;   // b185A: flash
     const result = validatePlay({ game, player, definition, instance: card, kind, commander, definitions: definitionsMap(game), costOverride: cost, extraFlex: priced.convoke });
     if (mode.discard && !(player.deck?.hand || []).length) { result.legal = false; result.reasons = [...(result.reasons || []), 'You need a card in hand to discard.']; }
     if (mode.discardLand && !(player.deck?.hand || []).some(c => isLand(defOf(game, c)))) { result.legal = false; result.reasons = [...(result.reasons || []), 'You need a land card in hand to discard.']; }

@@ -167,7 +167,7 @@ export function amountB142A(game, controllerId, amount) {
   return 0;
 }
 
-function manifestInto(game, who, id, emit, bindings) {
+export function manifestInto(game, who, id, emit, bindings) {   // b185A: exported (Ghastly Conscription)
   const real = locateCardInGame(game, id)?.card;
   if (!real) return;
   const d = definitionFor(game, real);

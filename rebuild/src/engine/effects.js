@@ -175,6 +175,7 @@ import { wholeB184C, applyB184C } from './effects-b184C.js';   // b184C
 import { wholeB183A, applyB183A } from './effects-b183A.js';   // b183A
 import { wholeB183C, applyB183C } from './effects-b183C.js';   // b183C
 import { wholeB184A, applyB184A, parseConditionB184A, conditionHoldsB184A } from './effects-b184A.js';   // b184A
+import { wholeB185A, applyB185A, entryBonusB185A } from './effects-b185A.js';   // b185A
 import { wholeB182B, applyB182B } from './effects-b182B.js';   // b182B
 import { wholeB183B, applyB183B } from './effects-b183B.js';   // b183B
 import { wholeB184B, applyB184B } from './effects-b184B.js';   // b184B
@@ -424,6 +425,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
   const owner = ownerFor(game, card, hit.player);
   if (!owner)
     throw new Error('Card owner is unavailable.');
+  if (from === 'battlefield') card.lastControllerB185A = card.controllerId;   // b185A: Expedited Inheritance "its controller" after it died
   // Last-known information for "dies" abilities (undying, persist, blitz).
   const last = { attachedTo: card.attachedTo || null /* b184A: Reality Acid */, textBox: card.textBox, b160BReturn: card.b160BReturn /* b160B: Tatsumasa */, linkedExile: card.linkedExile, untilLeavesExile: card.untilLeavesExile, untilLeavesExileHand: card.untilLeavesExileHand, untilLeavesGyB176B: card.untilLeavesGyB176B, leaveDestroyB177C: card.leaveDestroyB177C /* b177C: War Barge */, counters: { ...(card.counters || {}) }, castMode: card.castMode || null, damage: Number(card.damageMarked || 0), attacking: from === 'battlefield' && (game.combatState?.attackers || []).some(x => x.instanceId === card.instanceId) /* b151A: "draw a card if it was attacking" */, auraControllers: auraControllersOn(game, id), subtypesB184C: (card.temporaryEffects || []).flatMap(e => (e?.kind === 'animate' && e.subtypes) || []) /* b184C: Fang */, blockingB184C: from === 'battlefield' && Object.values(game.combatState?.blocks || {}).some(b => (b?.assignments || []).some(x => x.blockerId === card.instanceId)) /* b184C: Guildsworn Prowler */, ...(from === 'battlefield' && /\bCreature\b/.test(definition?.typeLine || '') ? { power: effectivePower(card, definition, game), toughness: effectiveToughness(card, definition, game) /* b123B: Dinosaur Egg "discover X, where X is its toughness" */ } : {}) /* b122C: Captain Marvel: "gain life equal to its power" */ };
   // "Sacrifice this land. If you do, return each card exiled with it": the rest of the resolution reads what it held (last-known information).
@@ -441,6 +443,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
   if (card.fromBattlefieldTurn !== undefined) delete card.fromBattlefieldTurn;
   if (from === 'battlefield' && to === 'graveyard') game.gravestormB157C = { turn: game.turnNumber, n: (game.gravestormB157C?.turn === game.turnNumber ? game.gravestormB157C.n : 0) + 1 };   // b157C: Gravestorm counts every permanent (tokens too) put into a graveyard this turn
   if (from === 'battlefield' && to === 'graveyard' && !card.token) card.fromBattlefieldTurn = game.turnNumber;   // Gerrard, Weatherlight Hero: "put there from the battlefield this turn"
+  if (to === 'graveyard') card.gyTurnB185A = game.turnNumber;   // b185A: Myojin of Grim Betrayal
   if (to === 'exile') rememberExiled(game, card, to, from);
   if (to === 'battlefield') {
     card.controllerId = controllerId || owner.playerId;
@@ -449,6 +452,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
     card.controlSinceTurn = game.turnNumber;
     card.tapped = !!tapped;
     entryBonusB177B(game, card, definition);   // b177B: Venser, Visionary Traveler "enters with two additional +1/+1 counters"
+    entryBonusB185A(game, card);   // b185A: Gluttonous Hellkite
   }
   else {
     card.controllerId = owner.playerId;
@@ -1421,6 +1425,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b184B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB184B(game, controllerId, effect, bindings, notes, (fx, extra, who) => applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings), e => emit(bindings, e)); continue; }   // b184B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b183C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB183C(game, controllerId, effect, bindings, notes, (fx, extra, who) => applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings), e => emit(bindings, e)); continue; }   // b183C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b184A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB184A(game, controllerId, effect, bindings, notes, (fx, extra, who) => applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings), e => emit(bindings, e)); continue; }   // b184A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b185A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB185A(game, controllerId, effect, bindings, notes, (fx, extra, who) => applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings), e => emit(bindings, e)); continue; }   // b185A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b184C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB184C(game, controllerId, effect, bindings, notes, fx => applyEffectsUnsafe(game, controllerId, fx, bindings), e => emit(bindings, e)); continue; }   // b184C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b153B-') && applyB153B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings)))) continue;   // b153B
@@ -4422,6 +4427,7 @@ function compileEffectTextB57R(text, opts = {}) {
   { const w82A = typeof text === 'string' ? wholeB182A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w82A) return w82A; }   // b182A
   { const w83C = typeof text === 'string' ? wholeB183C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w83C) return w83C; }   // b183C
   { const w84A = typeof text === 'string' ? wholeB184A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w84A) return w84A; }   // b184A
+  { const w85A = typeof text === 'string' ? wholeB185A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w85A) return w85A; }   // b185A
   { const w65C = typeof text === 'string' ? wholeB165C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w65C) return w65C; }   // b165C
   { const w55C = typeof text === 'string' ? wholeB155C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w55C) return w55C; }   // b155C
   { const w56A = typeof text === 'string' ? wholeB156A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w56A) return w56A; }   // b156A

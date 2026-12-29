@@ -357,6 +357,9 @@ export function cardHasKeyword(card, def, name, game = null) {
             }
             continue;
           }
+          // b185A: Commander Mustard "Other Soldiers you control have vigilance, trample, and haste." (no word "creatures")
+          { const ms = line.trim().match(/^Other Soldiers you control have (vigilance, trample, and haste)\.?$/i);
+            if (ms) { if (source.instanceId !== card.instanceId && (/\bSoldier\b/.test(String(def?.typeLine || '').split('\u2014')[1] || '') || /\bChangeling\b/i.test(String(def?.oracleText || ''))) && ms[1].split(/,\s*(?:and\s+)?/).some(x => x.toLowerCase() === low)) return true; continue; } }
           // b170B: "Mounts and Vehicles you control have haste." (Kolodin, Triumph Caster)
           if (low === 'haste' && /^Mounts and Vehicles you control have haste\.?$/i.test(line.trim())) { if (/\b(?:Mount|Vehicle)\b/.test(String(def?.typeLine || '').split('—')[1] || '')) return true; continue; }
           if (low === 'haste' && /^Other Daleks you control have haste\.?$/i.test(line.trim())) { if (source.instanceId !== card.instanceId && /\bDalek\b/.test(String(def?.typeLine || '').split('\u2014')[1] || '')) return true; continue; }   // b184A: The Dalek Emperor

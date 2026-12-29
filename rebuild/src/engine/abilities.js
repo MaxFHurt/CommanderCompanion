@@ -46,6 +46,7 @@ export function asEntersChoiceSpec(definition) {
 export function entersWithCountersSpec(definition) {
   const text = oracle(definition);
   const m = text.match(/enters(?: the battlefield)? with (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|X) ([A-Za-z0-9+\-/ ]+) counters? on it/i);
+  if (/When you cast this spell, each player sacrifices X creatures\. This creature enters with/i.test(text)) return null;   // b185A: Gluttonous Hellkite counts them from the cast trigger
   if (!m || /^different\b/i.test(m[2]))   // "two different counters on it from among …" is a counter-choice (asEntersChoiceSpec)
     return null;
   const words = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
@@ -264,7 +265,7 @@ export function analyzeDefinitionSupport(definition) {
   // batch 15 review: "Whenever enchanted creature is dealt damage, its controller creates …" (Druid's Call): eventController is the damage
   // source's controller, not the creature's ("target creature that player controls" is now checked in requirements.js);
   // Immortal Coil's "prevent that damage. Exile a card … for each 1 damage prevented this way" is not applied. All stay by hand.
-  for (const t of report.triggers) if (t.supported && ((/\bis dealt damage\b/i.test(t.trigger || '') && /^its controller\b/i.test(String(t.effect || '').trim())))) { t.supported = false; t.noAmount = true; t.misread = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
+  for (const t of report.triggers) if (t.supported && ((/\bis dealt damage\b/i.test(t.trigger || '') && /^its controller\b/i.test(String(t.effect || '').trim()) && !JSON.stringify(compiledOf(t.effect, name)).includes('"b185A-inherit"')))) {   /* b185A: Expedited Inheritance asks the damaged creature's controller */ t.supported = false; t.noAmount = true; t.misread = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
   if (/\bexile a card from your graveyard for each 1 damage prevented this way\b/i.test(String(definition?.oracleText || ''))) report.unsupported.push('Replacement: damage prevented this way is not applied');
   if (report.spell?.supported && report.spell.compiled && /\bthat (?:many|much)\b/i.test(String(definition?.oracleText || '')) && readsMissingAmountB114(report.spell.compiled.effects)) { report.spell = { ...report.spell, supported: false, reasons: ['"that many" has no amount to read in a spell'] }; report.unsupported.push(`Spell: ${report.spell.reasons[0]}`); }
   for (const l of unreadEntryLines(definition)) report.unsupported.push(`Other: not carried out as it enters: ${l}`);

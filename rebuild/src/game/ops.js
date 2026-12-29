@@ -24,6 +24,7 @@ import {
   basicLandManaColor, isBasicLand, tapManaAbilities, entersBattlefieldTapped
 } from '../engine/rules.js';
 import { asEntersChoiceSpec, entersWithCountersSpec, modalSpellSpec, spellSupport } from '../engine/abilities.js';
+import { entryBonusB185A } from '../engine/effects-b185A.js';   // b185A
 import { compileEffectText, parseCondition, checkCondition, conditionHolds, interveningIfFails } from '../engine/effects.js';
 import { copyableDef } from '../engine/effects.js';   // b181B
 import { exileGraveyardB160C } from '../engine/effects-b160C.js';   // b160C
@@ -1848,6 +1849,7 @@ function runResolve(game, op, ask) {
       card.counters = card.counters || {};
       card.counters[counters.counter] = Number(card.counters[counters.counter] || 0) + amount;
     }
+    entryBonusB185A(game, card);   // b185A: Gluttonous Hellkite's counters from its cast trigger
     if (/Planeswalker/i.test(cardDef.typeLine || '') && Number(cardDef.loyalty) > 0) {
       card.counters = card.counters || {};
       card.counters.loyalty = Number(cardDef.loyalty);
