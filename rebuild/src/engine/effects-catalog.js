@@ -29,6 +29,7 @@ import { gatherB164B } from './effects-b164B.js';   // b164B
 import { gatherB165B } from './effects-b165B.js';   // b165B
 import { gatherB167C } from './effects-b167C.js';   // b167C
 import { gatherB181C } from './effects-b181C.js';   // b181C
+import { gatherB186B } from './effects-b186B.js';   // b186B
 import { gatherB168A } from './effects-b168A.js';   // b168A
 import { gatherB169A } from './effects-b169A.js';   // b169A
 import { gatherB171C } from './effects-b171C.js';   // b171C
@@ -955,6 +956,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB165B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b165B: Phyrexian Obliterator
   if (gatherB167C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b167C: Show and Tell
   if (gatherB181C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b181C
+  if (gatherB186B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b186B
   if (gatherB171A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b171A: Starseer Mentor, Legate Lanius
   if (gatherB178C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b178C: Curse Artifact
   if (gatherB174B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b174B: Needle Specter, Bloodhusk Ritualist, Tragic Lesson, Mind Bomb, Temporary Truce

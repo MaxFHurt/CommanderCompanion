@@ -63,12 +63,24 @@ function continuousPtBonus(game, card) {
         toughness += Number(m[4]);
       }
     }
+  { const n = chosenTypeAnthemB186B(game, card); power += n; toughness += n; }   // b186B: Brass Herald
   // b116C: "Threshold — All Squirrels get +2/+2 as long as …", "Delirium — Crabs you control get +1/+1 as long as …", "White creatures get an additional +1/+1 as long as …"
   const extra = conditionalAnthem(game, card), plain = plainColorAnthemB117C(game, card);   // b117C: "White creatures get +1/+1." (Divine Sacrament)
   const allA = allAnthemB152B(game, card);   // b152B
   const lead = leadAnthemB177A(game, card);   // b177A
   { const n = bladeAnthemB184C(game, card); lead.power += n; lead.toughness += n; }   // b184C: Heavenly Blademaster
   return { power: power + extra.power + plain.power + allA.power + lead.power, toughness: toughness + extra.toughness + plain.toughness + allA.toughness + lead.toughness };
+}
+/** b186B: "Creatures of the chosen type get +1/+1." (Brass Herald: every player's creatures of the type chosen as it entered). */
+function chosenTypeAnthemB186B(game, card) {
+  const cdef = definition(game, card);
+  if (!cdef || !typeHas(cdef, 'Creature')) return 0;
+  let n = 0;
+  for (const p of game.players || []) for (const source of p.deck?.battlefield || []) {
+    const type = source.chosenCreatureType;
+    if (type && /(?:^|\n)Creatures of the chosen type get \+1\/\+1\./.test(String(definition(game, source)?.oracleText || '')) && subtypeMatch(cdef, type)) n++;
+  }
+  return n;
 }
 function conditionalAnthem(game, card) {
   const out = { power: 0, toughness: 0 }, cdef = definition(game, card);
@@ -152,6 +164,11 @@ function selfScalingPt(game, card, def) {
     toughness += Number(m[2]) * n;
   }
   { const n = selfPtB184C(game, card, def); power += n; toughness += n; }   // b184C: Alrund
+  // b186B: Nyxathid: the player chosen as it entered (card.chosenPlayerId)
+  if ((m = text.match(/(?:^|\n)This creature gets -1\/-1 for each card in the chosen player's hand\./i))) {
+    const n = ((game?.players || []).find(p => p.playerId === card?.chosenPlayerId)?.deck?.hand || []).length;
+    power -= n; toughness -= n;
+  }
   return { power, toughness };
 }
 /** Threshold, Delirium, Metalcraft, Hellbent: "This creature gets +3/+3 (and has X) as long as …" / "… has deathtouch as long as …". */
