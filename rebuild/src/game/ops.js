@@ -750,6 +750,12 @@ function runPlay(game, op, ask) {
     if (!rows.length && !force) throw new GameError(mode.discardLand ? 'You need a land card to discard.' : 'You need a card to discard.');
     if (rows.length) discardForCost = ask('cost:discard', () => ({ playerId: player.playerId, cancellable: true, private: true, kind: 'choose-one', source: def.name, title: `${def.name} — ${mode.label.toLowerCase()}`, prompt: mode.discardLand ? 'Discard a land card.' : 'Discard a card.', options: rows }));
   }
+  if (mode.discardTwo) {   // b185C: Rona, two cards as an additional cost
+    const rows = player.deck.hand.filter(c => c.instanceId !== card.instanceId).map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }));
+    if (rows.length < 2 && !force) throw new GameError('You need two cards to discard.');
+    const two = rows.length <= 2 ? rows.map(r => r.id) : [].concat(ask('cost:discard-two', () => ({ playerId: player.playerId, cancellable: true, private: true, kind: 'choose-many', source: def.name, title: `${def.name} — additional cost`, prompt: 'Discard two cards.', options: rows, min: 2, max: 2 })));
+    altPayOps.push(...two.map(id => ({ op: 'discard', id })));
+  }
   if (mode.escapeExile) {
     const picked = ask('escape', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-many', source: def.name, title: `${def.name} — escape`, prompt: `Exile ${plural(mode.escapeExile, 'other card')} from your graveyard.`, min: mode.escapeExile, max: mode.escapeExile, options: graveRows() }));
     exileFromGraveyard.push(...picked);

@@ -4,6 +4,7 @@
 import { effectivePower, effectiveToughness } from './combat.js';
 import { compileEffectText } from './effects.js';
 import { cuWrapB127C } from './effects-b127C.js';   // b127C
+import { grantedTrainingB185C } from './effects-b185C.js';   // b185C
 
 const strip = text => String(text || '').replace(/\([^()]*\)/g, '');
 const WORD = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
@@ -107,7 +108,7 @@ export function keywordTriggersB49(game, row, event, add, { defOf }) {
     if (count(text, 'Provoke')) add('provoke', 'Provoke — target creature the defending player controls untaps and blocks it if able.', '', { compiled: { supported: true, unsupported: [], requirements: [{ kind: 'b49-defender-creature', bind: 'provoke' }], effects: [{ kind: 'untap', bind: 'provoke', optionalTarget: true }, { kind: 'force-block', blockerBind: 'provoke', attackerBind: 'sourceId', expires: 'end-combat', optionalTarget: true }] } });
     // Enlist: tap a nonattacking creature you control without summoning sickness; add its power to this creature's until end of turn.
     if (count(text, 'Enlist')) add('enlist', 'Enlist — you may tap a nonattacking creature you control to add its power to this creature\'s until end of turn.', '', { compiled: { supported: true, unsupported: [], requirements: [{ kind: 'b49-enlist', bind: 'enlist' }], effects: [{ kind: 'enlist', bind: 'enlist' }] } });
-    if (count(text, 'Training') && attackers.some(id => { const c = field().find(x => x.instanceId === id); return c && pw(c) > pw(card); }))
+    if ((count(text, 'Training') || grantedTrainingB185C(game, me) /* b185C: Warrior's Resolve */) && attackers.some(id => { const c = field().find(x => x.instanceId === id); return c && pw(c) > pw(card); }))
       add('training', 'Training — it attacks with a creature with greater power: put a +1/+1 counter on it.', '', compiled([{ kind: 'counter', bind: 'sourceId', counter: '+1/+1', amount: 1 }]));
   }
 
