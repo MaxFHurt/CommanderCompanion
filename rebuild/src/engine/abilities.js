@@ -200,7 +200,7 @@ const SELF_ENTRY_X_B130C = t => /^when (?:this [a-z]+|(?!(?:an?|another|one|each
  * Carried out: the choices of asEntersChoiceSpec, exchanging text boxes (ops.js runTextSwap), paying life so a land enters untapped (ops.js runPlay).
  */
 export function unreadEntryLines(definition) {
-  return oracle(definition).split('\n').map(l => l.replace(/\s*\([^()]*\)/g, '').trim()).filter(l => /^As (?!long as\b|an additional\b)[^.]*? enters?(?: the battlefield)?(?: or is turned face up)?, /i.test(l)
+  return oracle(definition).split('\n').map(l => l.replace(/\s*\([^()]*\)/g, '').trim()).filter(l => !/^As [^.]*? enters, note your life total\.?$/i.test(l) /* b182C: entry.js */).filter(l => /^As (?!long as\b|an additional\b)[^.]*? enters?(?: the battlefield)?(?: or is turned face up)?, /i.test(l)
     && !asEntersChoiceSpec({ oracleText: l }) && !isTextSwapLine(l) && !isEntryLine(l) && !/^As this land enters(?: the battlefield)?, you may pay \d+ life\. If you don['’]t, it enters(?: the battlefield)? tapped\.?$/i.test(l));
 }
 export function analyzeDefinitionSupport(definition) {

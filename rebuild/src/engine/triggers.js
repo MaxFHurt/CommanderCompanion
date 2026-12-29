@@ -769,6 +769,8 @@ function triggerMatches(game, row, ability, event) {
 function attackCountB114(game, ability, event) {
   if (event.type !== 'attackers-declared' || event.amount != null) return null;
   const m = String(ability.trigger || ability.text || '').match(/^Whenever you attack with one or more ((?:[a-z]+ )*?)creatures\b/i);
+  { const tf = String(ability.trigger || ability.text || '').match(/^Whenever one or more (Treefolk) you control attack\b/i);   // b182C: Fangorn "twice that much"
+    if (tf) return { ...structuredClone(event), amount: (event.attackers || []).filter(id => typeMatches(defFor(game, findAnyCard(game, id)?.card)?.typeLine || '', tf[1])).length }; }
   // b167C: "Whenever you attack with one or more Zombies, draw that many cards …" (Varina): the Zombies among the attackers are counted.
   const mt = !m && /\bthat (?:many|much)\b/i.test(String(ability.effect || '')) ? String(ability.trigger || ability.text || '').match(/^Whenever you attack with one or more ([A-Z][a-z]+)s\b/) : null;
   if (mt && !/^(?:creature|other|your|nonland)/i.test(mt[1]) && !/ves$/i.test(mt[1])) {
