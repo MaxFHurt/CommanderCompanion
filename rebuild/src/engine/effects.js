@@ -2463,7 +2463,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const i = (game.stack || []).findIndex(x => x.id === stackId);
       if (i < 0)
         throw new Error('The targeted spell is no longer on the stack.');
-      if (game.stack[i].kind === 'spell' && (game.stack[i].cantBeCountered || /This spell can'?t be countered/i.test(definitionFor(game, game.stack[i].card)?.oracleText || '') || uncounterableB186C(game, game.stack[i]) /* b186C: Demonfire hellbent */)) {
+      if (game.stack[i].kind === 'spell' && (game.stack[i].cantBeCountered || /This spell can'?t be countered/i.test(String(definitionFor(game, game.stack[i].card)?.oracleText || '').replace(/Hellbent \u2014 [^\n]*/g, '') /* b186C: Demonfire's is conditional */) || uncounterableB186C(game, game.stack[i]) /* b186C: Demonfire hellbent */)) {
         notes.push(`${game.stack[i].label || cardName(game, game.stack[i].card)} can't be countered.`);
         continue;
       }

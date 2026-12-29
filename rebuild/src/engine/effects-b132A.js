@@ -9,6 +9,7 @@
 //  - Storm of Souls: "Each of them is a 1/1 Spirit with flying in addition to its other types." after a mass return.
 //  - Shelinda: "Put a +1/+1 counter on that creature if its power is less than SELF's power. Otherwise, put a +1/+1 counter on SELF."
 //  - Elven Farsight: "you may reveal the top card of your library. If a creature card is revealed this way, draw a card."
+import { uncounterableB186C } from './effects-b186C.js';   // b186C
 import { locateCardInGame, definitionFor, resolveAmount, moveCard } from './effects.js';
 import { effectivePower } from './combat.js';
 import { cardFitsWords } from './effects-catalog.js';
@@ -193,7 +194,7 @@ export function applyB132A(game, controllerId, effect, bindings, notes, emit = (
       for (const obj of [...(game.stack || [])]) {
         if (!obj || obj.controllerId === controllerId || obj.id === bindings.stackId) continue;
         if (obj.kind === 'spell') {
-          if (obj.cantBeCountered || /This spell can'?t be countered/i.test(definitionFor(game, obj.card)?.oracleText || '')) { notes.push(`${obj.label || 'A spell'} can't be countered.`); continue; }
+          if (obj.cantBeCountered || /This spell can'?t be countered/i.test(String(definitionFor(game, obj.card)?.oracleText || '').replace(/Hellbent \u2014 [^\n]*/g, '') /* b186C: Demonfire's is conditional */) || uncounterableB186C(game, obj)) { notes.push(`${obj.label || 'A spell'} can't be countered.`); continue; }
           notes.push(...applyFx([{ kind: 'counter-spell', stackId: obj.id }]));
           n++;
         } else if (obj.kind === 'ability' || obj.kind === 'trigger') {

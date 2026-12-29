@@ -3,11 +3,12 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(334);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { moveCard, definitionFor, applyEffects, compileEffectText } from '../../src/engine/effects.js';
+import { moveCard, definitionFor, applyEffects, compileEffectText, locateCardInGame } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { effectivePower, effectiveToughness, cardHasKeyword } from '../../src/engine/combat.js';
 import { abilityRows } from '../../src/game/legal.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+import { candidatesFor } from '../../src/game/requirements.js';
 import { castText } from '../../src/game/ops.js';
 
 let uid = 0;
@@ -317,6 +318,38 @@ section('Mordor on the March');
   check('the card is exiled and a hasty copy made', has(t.P(0).deck.exile, dead) && tok && definitionFor(t.game, tok).name === 'Fallen' && cardHasKeyword(tok, definitionFor(t.game, tok), 'haste'), JSON.stringify([bf(t, 0).map(x => definitionFor(t.game, x)?.name), t.P(0).deck.exile.length]));
   fire(t, { type: 'end-step', playerId: pid(t, 0), controllerId: pid(t, 0) });
   check('the token is exiled at the end step', !bf(t, 0).some(x => x.token), bf(t, 0).map(x => definitionFor(t.game, x)?.name).join());
+}
+
+section('Demonfire cannot be countered while hellbent; Assimilate Essence against a real spell; Gatekeeper targets');
+{
+  const TEXT = "Demonfire deals X damage to any target. If a creature dealt damage this way would die this turn, exile it instead.\nHellbent — If you have no cards in hand, this spell can't be countered and the damage can't be prevented.";
+  for (const held of [false, true]) {
+    const t = base(); main(t);
+    const c = mk(t, 0, 'hand', card('Demonfire', 'Sorcery', TEXT, { cost: '{X}{R}' }));
+    const at = t.P(0).deck.hand.findIndex(x => x.instanceId === c.instanceId); t.P(0).deck.hand.splice(at, 1); c.zone = 'stack';
+    if (held) mk(t, 0, 'hand', BEAR('Held'));
+    t.game.stack.push({ id: 'st1', kind: 'spell', controllerId: pid(t, 0), ownerId: pid(t, 0), card: c, to: 'graveyard' });
+    applyEffects(t.game, pid(t, 1), [{ kind: 'counter-spell', bind: 'stack0' }], { sourceId: null, stack0: 'st1' });
+    check(held ? 'with a card in hand it is countered' : 'hellbent: it stays on the stack', held ? !t.game.stack.length : t.game.stack.length === 1, String(t.game.stack.length));
+  }
+  for (const pay of [false, true]) {
+    const t = base(); main(t); mana(t); mana(t, 1);
+    const bear = mk(t, 0, 'hand', card('Big Cub', 'Creature — Bear', '', { p: '2', t: '2', cost: '{1}' }));
+    const ess = mk(t, 1, 'hand', card('Assimilate Essence', 'Instant', 'Counter target creature or battle spell unless its controller pays {4}. If they do, you incubate 2.', { cost: '{1}' }));
+    mk(t, 1, 'hand', card('Response', 'Instant', 'Draw a card.', { cost: '{1}' }));   // so the creature spell waits on the stack
+    t.ctl.dispatch({ type: 'play', instanceId: bear.instanceId }, t.as(0));
+    const r = t.ctl.dispatch({ type: 'play', instanceId: ess.instanceId }, t.as(1));
+    let payer = null;
+    settle(t, d => { if (d.options?.some(o => o.id === 'pay')) { payer = d.playerId; return pay ? 'pay' : d.options.find(o => o.id !== 'pay').id; } return undefined; });
+    const inc = bf(t, 1).filter(x => x.token).length;
+    check(pay ? 'paid: the creature resolves and you incubate' : 'not paid: countered, no Incubator', r.ok && payer === pid(t, 0) && (pay ? has(bf(t, 0), bear) && inc === 1 : has(gy(t), bear) && inc === 0), JSON.stringify([r.error, payer === pid(t, 0), bear.zone, inc]));
+  }
+  const t = base(); main(t);
+  const me = mk(t, 0, 'battlefield', SC('Unyielding Gatekeeper', 'Creature — Elephant Cleric', 'When this creature is turned face up, exile another target nonland permanent. If you controlled it, return it to the battlefield tapped. Otherwise, its controller creates a 2/2 white and blue Detective creature token.', { p: '3', t: '2' }));
+  const theirs = creature(t, 1, 'Theirs'), land = perm(t, 1, 'Test Isle', 'Land', '');
+  fire(t, { type: 'turned-face-up', sourceId: me.instanceId, controllerId: pid(t, 0), typeLine: 'Creature', definitionId: me.definitionId }, d => opt(d, theirs.instanceId));
+  const q = asked[0];
+  check('turned face up: not itself or a land; their creature is exiled for a Detective', q && !opt(q, me.instanceId) && !opt(q, land.instanceId) && has(t.P(1).deck.exile, theirs) && named(t, 1, 'Detective').length === 1, JSON.stringify([q?.options.map(o => o.label), named(t, 1, 'Detective').length]));
 }
 
 done();
