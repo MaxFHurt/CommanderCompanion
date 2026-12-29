@@ -814,6 +814,7 @@ export function createTransactionEngine(game) {
           card.zone = 'graveyard';
           deck.graveyard.push(card);
           emit(game, { type: 'discard', playerId: player.playerId, sourceId: card.instanceId, definitionId: card.definitionId, cost: true });
+          { const cn = String(defFor(game, card)?.name || '').toLowerCase(); player.cycledB183A = { ...(player.cycledB183A || {}), [cn]: Number(player.cycledB183A?.[cn] || 0) + 1 }; }   // b183A: Yidaro counts cycles this game
           emit(game, { type: 'cycled', playerId: player.playerId, controllerId: player.playerId, sourceId: card.instanceId, definitionId: card.definitionId });
         }
         else if (action.kind === 'reinforce') {

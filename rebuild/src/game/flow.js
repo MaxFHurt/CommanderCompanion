@@ -272,12 +272,15 @@ export function nextPhase(game, playerId, { override = false, endTurn: toEnd = f
   };
   if (toEnd && [...MAIN, 'combat', 'begin-combat'].includes(game.phase)) {
     if (game.phase !== 'postcombat-main') log(game, `${p.displayName} ends the turn.`);
+    if (game.phase === 'precombat-main') delete p.skipNextCombatB183A;   // b183A: the combat phase passes over
     return toEndStep();
   }
   switch (game.phase) {
     case 'precombat-main':
       // b142C: "skips all combat phases of their next turn" (False Peace): the turn goes from the first main phase to the second.
       if (combatSkippedB142C(game)) { log(game, `${p.displayName} skips combat this turn.`); return setPhase(game, 'postcombat-main', { noAttackCombat: true }); }
+      // b183A: Stonehorn Dignitary, "skips their next combat phase": this turn's first combat phase is the one skipped.
+      if (p.skipNextCombatB183A) { delete p.skipNextCombatB183A; log(game, `${p.displayName} skips this combat phase.`); return setPhase(game, 'postcombat-main', { noAttackCombat: true }); }
       return setPhase(game, 'combat');
     case 'combat':
     case 'begin-combat': {
@@ -288,6 +291,7 @@ export function nextPhase(game, playerId, { override = false, endTurn: toEnd = f
     }
     case 'postcombat-main':
       // "After this phase, there is an additional combat phase" (Aurelia, Relentless Assault).
+      if (Number(game.extraCombats || 0) > 0 && p.skipNextCombatB183A) { game.extraCombats -= 1; delete p.skipNextCombatB183A; log(game, `${p.displayName} skips the additional combat phase.`); }   // b183A
       if (Number(game.extraCombats || 0) > 0 && !combatSkippedB142C(game)) {
         game.extraCombats -= 1;
         game.combatNumber = Number(game.combatNumber || 1) + 1;

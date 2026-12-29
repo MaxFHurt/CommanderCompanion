@@ -160,6 +160,7 @@ export function advanceTurn(game) {
   if (next.noMaxHandUntilNext) delete next.noMaxHandUntilNext;   // b117B: "no maximum hand size until your next turn"
   // "Until your next turn" effects (goad, some dungeon rooms) end as that player's turn begins.
   next.temporaryPermissions = (next.temporaryPermissions || []).filter(e => e?.expires !== `turn-start:${next.playerId}`);   // b124A: "until your next turn, you may cast sorcery spells as though they had flash"
+  if (game.damagePrevention) game.damagePrevention = game.damagePrevention.filter(e => e?.expires !== `turn-start:${next.playerId}`);   // b183A: Kiora "until your next turn, prevent …"
   if (game.goadEach) game.goadEach = game.goadEach.filter(g => g.by !== next.playerId);
   if (game.handLocksB180A) game.handLocksB180A = game.handLocksB180A.filter(l => l.by !== next.playerId);   // b180A: Avatar's Wrath
   startOfTurnB163C(game, next);   // b163C: Wall of Dust "can't attack during its controller's next turn"

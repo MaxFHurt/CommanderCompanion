@@ -1663,6 +1663,8 @@ function runResolve(game, op, ask) {
   if (mayPay0?.b148ChandCost && !(player.deck.hand || []).length) bindings.mayPaid = true;   // b148C: an empty hand costs {0}: nothing to ask
   // Springheart Nantuko: "you may pay {1}{G} if this permanent is attached to a creature you control" — not asked otherwise.
   const attachedOk = !mayPay?.onlyIfAttached || (() => { const src = (game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === bindings.sourceId); const host = src?.attachedTo && player.deck.battlefield.find(c => c.instanceId === src.attachedTo); return !!host && /\bCreature\b/.test(defOf(game, host)?.typeLine || ''); })();
+  // b183A: Ezio, "you may pay … if that player has 10 or less life": not asked (and not paid) otherwise.
+  const lifeOkB183A = mayPay?.b183AifLife == null || Number((game.players || []).find(p => p.playerId === bindings.eventPlayer)?.life ?? Infinity) <= mayPay.b183AifLife;
   if (mayPay && attachedOk && mayPay.doText) {
     // Echo / Cumulative upkeep paid with an action: do it (once per age counter) or sacrifice the permanent.
     const pay = ask('may-pay', () => ({ ...base, kind: 'choose-one', title: `${name} — pay the cost?`, prompt: `${top.text || name}`,
@@ -1677,7 +1679,7 @@ function runResolve(game, op, ask) {
       }
       if (paid) bindings.mayPaid = true;
     }
-  } else if (mayPay && attachedOk) {
+  } else if (mayPay && attachedOk && lifeOkB183A) {
     // b169C: Madame Null "pay life equal to its power": the entering creature's power now; the amount paid is kept for "that many".
     const evC = mayPay.lifeFrom === 'b169C-event-power' ? (game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === (bindings.eventCard?.instanceId || bindings.eventCard)) : null;
     const life = mayPay.lifeFrom === 'b169C-event-power' ? Math.max(0, evC ? Number(effectivePower(evC, defOf(game, evC), game)) || 0 : 0) : Number(mayPay.lifeCost || 0), energy = Number(mayPay.energy || 0);
