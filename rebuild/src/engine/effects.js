@@ -4337,6 +4337,14 @@ export function compileEffectText(text, opts = {}) {
     // batch 73 review: "up to one target creature and up to one target land" became ONE target whose scope swallowed the second (Kiora, Restoration Specialist, Pull from the Deep, Retrieve…): by hand
     if (r?.supported && (r.requirements || []).some(q => /\band up to (?:one|two|three|four|five|\w+) (?:other )?target\b/i.test(q.scope || '')))   // batch 76 review: also "and up to two target lands" (Nissa, Genesis Mage +1)
       return { ...r, supported: false, unsupported: [...(r.unsupported || []), String(text)] };
+    // batch 77 review: "Choose a color. Target creature gains protection from the chosen color …" granted the literal keyword "protection from the chosen
+    // color", which protects from nothing: the colour is now picked as the spell resolves (b110-pick-color) and applied (b110-grant-protection-choice).
+    if (r?.supported && (r.effects || []).some(e => e.kind === 'grant-keyword' && /^protection from the chosen colou?r$/i.test(e.keyword || ''))) {
+      const cc = r.effects.find(e => e.kind === 'choose-color'), grants = r.effects.filter(e => e.kind === 'grant-keyword' && /^protection from the chosen colou?r$/i.test(e.keyword || ''));
+      if (!cc || grants.some(g => !g.bind || g.expires !== 'cleanup')) return { ...r, supported: false, unsupported: [...(r.unsupported || []), String(text)] };
+      return { ...r, effects: r.effects.filter(e => e !== cc).map(e => (grants.includes(e) ? { kind: 'b110-grant-protection-choice', bind: e.bind, colorBind: cc.colorBind } : e)),
+        requirements: [...(r.requirements || []).filter(q => !(q.kind === 'color' && q.bind === cc.colorBind)), { kind: 'b110-pick-color', bind: cc.colorBind, label: 'a color for protection' }] };   // the picker gives a colour word ("protection from red")
+    }
     // batch 75 review: "N target cards from a single graveyard" (Kaya, Orzhov Usurper +1, Pestilent Cauldron) was a battlefield multi-target that offered nothing:
     // ask which graveyard, then the cards (b101-gy-cards).
     if (r?.supported && (r.requirements || []).some(q => q.kind === 'multi-target' && /^target cards from a single graveyard$/i.test(q.scope || '')))

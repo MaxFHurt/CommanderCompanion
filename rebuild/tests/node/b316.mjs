@@ -211,4 +211,12 @@ run('chosen type anthem', () => {
   const door = put(t, 0, card('Test Door', 'Artifact', 'As this artifact enters, choose a creature type.\nCreatures you control of the chosen type get +1/+1 for each charge counter on this artifact.', { mv: 4 })); door.chosenCreatureType = 'Giant'; door.counters = { charge: 2 };
   check('door: Giant +2/+2 for two charge counters', pt(t, g) === '8/8', pt(t, g));
 });
+section('batch 77 review: "Choose a color. Target creature gains protection from the chosen color" protects from that colour');
+run('chosen colour protection', () => {
+  const t = setup(), b = put(t, 0, BEAR);
+  cast(t, 0, card('Test Ward', 'Instant', 'Choose a color. Target creature gains protection from the chosen color until end of turn.', { mv: 1, cost: '{1}' }), { '': d => (d.options || []).some(o => o.id === 'red') ? 'red' : undefined });
+  const kw = cardHasKeyword(at(t, b), D(t, at(t, b)), 'protection from red', t.game);
+  check('protection from red', kw === true, JSON.stringify(at(t, b).grantedKeywords || at(t, b).keywordGrants || null));
+  check('no literal "protection from the chosen color"', !cardHasKeyword(at(t, b), D(t, at(t, b)), 'protection from the chosen color', t.game));
+});
 done();

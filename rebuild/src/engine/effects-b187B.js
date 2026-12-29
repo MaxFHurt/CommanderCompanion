@@ -140,7 +140,7 @@ export function wholeB187B(text, compileFn, sourceName = 'This card') {
   // --- Bathe in Light
   if (/^(?:radiance \u2014 )?choose a color\. target creature and each other creature that shares a color with it gain protection from the chosen color until end of turn$/i.test(s)) {
     const a = c('Choose a color. Target creature gains protection from the chosen color until end of turn.');
-    const color = ok(a) ? a.requirements.find(r => r.kind === 'color') : null, target = ok(a) ? a.requirements.find(r => r.kind === 'target') : null;
+    const color = ok(a) ? { kind: 'color', bind: 'color0', includeColorless: false, label: 'Choose a color' } : null /* batch 77 review: the sub-reading now asks its colour as a word (b110-pick-color) */, target = ok(a) ? a.requirements.find(r => r.kind === 'target') : null;
     return color && target ? done([{ kind: 'b187B-bathe', bind: target.bind, colorBind: color.bind }], [color, target]) : null;
   }
   // --- M'Baku

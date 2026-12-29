@@ -5,6 +5,21 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 77 (29 Dec, branch claude/project-thread-049nky, not live; queued with 70-76)
+
+Ranks 16,813-19,874 (src/engine/effects-b187A-C.js, tests b335-b337): about 65 more cards read automatically, every one's compiled
+effects read (All Suns' Dawn, Pieces of the Puzzle, True Polymorph, Spelljack, Agonizing Remorse, Riddle of Lightning, Divine
+Gambit, Treacherous Urge, Restore Balance, Magus of the Balance, Sarkhan the Mad, Tezzeret the Schemer, Obscura and Riveteers
+Confluence …). Live fixes from the agents: an "Add" inside a quoted token ability made the whole ability a mana ability, so it gave
+mana instead of making the token (Tezzeret the Schemer +1, Freyalise +2, Spawning Bed …; Liliana of the Dark Realms, Commodore Guff,
+Svella and Kibo go back to by hand); "where X is the number of artifacts you control" limited the target to your own creatures;
+"Activate only if …" was never checked for abilities used from a graveyard or hand (Skarrgan Firebird). Review, live: "Choose a
+color. Target creature gains protection from the chosen color" granted a keyword that protected from nothing (Brave the Elements,
+Akroma's Blessing, Benevolent Blessing, Cho-Manno's Blessing, Flickering Ward …); the colour is now picked and applied, and Floating
+Shield (colour chosen as it entered) goes by hand. Leads: damage a creature deals through a spell ignores deathtouch and lifelink;
+legal.js still shows graveyard abilities whose "Activate only if" fails; graveyard targets ignore a colour unless a type word is in
+the scope; an effect "Choose a color." fails with no permanent on the battlefield.
+
 ## Card rules long tail, Phase 14 batch 76 (29 Dec, branch claude/project-thread-049nky, not live; queued with 70-75)
 
 Ranks 13,972-16,812 (src/engine/effects-b186A-C.js, tests b332-b334): about 60 more cards read automatically, every one's compiled
@@ -1289,7 +1304,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-76 (29 Dec, branch) add about 440 more, audit to come. Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-77 (29 Dec, branch) add about 500 more, audit to come. Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
