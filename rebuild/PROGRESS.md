@@ -5,6 +5,21 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 76 (29 Dec, branch claude/project-thread-049nky, not live; queued with 70-75)
+
+Ranks 13,972-16,812 (src/engine/effects-b186A-C.js, tests b332-b334): about 60 more cards read automatically, every one's compiled
+effects read (Blightning, Do or Die, Steam Augury, Ill-Gotten Gains, Recall, Mirrorweave, Zndrsplt's Judgment, Blight Herder,
+Ulamog's Nullifier, Thranduil's Decree, Demonfire, Doom Foretold, Echo Mage, Orzhov Charm …). Live fixes from the agents: Brass
+Herald's "+1/+1" was never applied; Serpent of the Pass's cost reduction counted no Lessons; Nyxathid's −1/−1 per card now applies;
+Defossilize's explore lost its counter; Demonfire could never be countered. Review, live: a conditional "this spell can't be
+countered" (Banefire at any X, Exquisite Firecraft, Dragonlord's Prerogative) made the spell uncounterable always; now only when
+it holds (Dragonlord's Prerogative's condition is not checked, so it can be countered); "creatures you control of the chosen type
+get +N/+N" was never applied (Icon of Ancestry, Vanquisher's Banner, Patchwork Banner, Morophon, Adaptive Automaton, Obelisk of
+Urd, Door of Destinies' per-counter bonus … 16 cards), now in combat.js. Nissa, Genesis Mage back to by hand: "and up
+to two target lands" was swallowed into the creature target. Leads: "When enchanted creature is dealt damage, destroy it" (Cracked
+Skull) binds the damage source; the keywords those chosen-type anthems also grant (Chronicle of Victory, Oko's emblem) are
+not applied; Tazri, Beacon of Unity offers no changelings.
+
 ## Card rules long tail, Phase 14 batch 75 (29 Dec, branch claude/project-thread-049nky, not live; queued with 70-74)
 
 Ranks 11,602-13,963 (src/engine/effects-b185A-C.js, tests b329-b331): about 60 more cards read automatically, every one's compiled
@@ -1274,7 +1289,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-75 (29 Dec, branch) add about 380 more, audit to come. Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-76 (29 Dec, branch) add about 440 more, audit to come. Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

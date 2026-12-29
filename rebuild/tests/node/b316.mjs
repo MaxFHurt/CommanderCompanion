@@ -189,4 +189,26 @@ run('single graveyard', () => {
   check('both exiled', zoneOf(t, a) === 'exile' && zoneOf(t, b) === 'exile' && zoneOf(t, mine) === 'graveyard' && zoneOf(t, onField) === 'battlefield', `${zoneOf(t, a)} ${zoneOf(t, b)}`);
   check('a creature card was exiled: gain 2', life(t, 0) === l + 2, `${life(t, 0) - l}`);
 });
+section('batch 76 review: a conditional "this spell can\'t be countered" (Banefire) only counts when it holds');
+run('banefire', () => {
+  for (const [x, can] of [[2, true], [6, false]]) {
+    const t = setup(), fire = put(t, 1, card('Test Banefire', 'Sorcery', 'Test Banefire deals X damage to any target.\nIf X is 5 or more, this spell can\'t be countered and the damage can\'t be prevented.', { cost: '{X}{R}' }), 'hand');
+    t.P(1).deck.hand = t.P(1).deck.hand.filter(c => c.instanceId !== fire.instanceId);
+    t.game.stack = [...(t.game.stack || []), { id: 'stk-bf', kind: 'spell', card: fire, controllerId: pid(t, 1), effectBindings: { X: x }, cantBeCountered: x >= 5 }];
+    let err = null; try { applyEffects(t.game, pid(t, 0), [{ kind: 'counter-spell', bind: 'stack0' }], { stack0: 'stk-bf' }); } catch (e) { err = e.message; }
+    const still = (t.game.stack || []).some(o => o.id === 'stk-bf');
+    check(`X=${x}: ${can ? 'countered' : 'not countered'}`, still === !can, `${err || ''} still=${still}`);
+  }
+});
+check('"Untap up to two target creatures and up to two target lands" stays by hand (Nissa, Genesis Mage)', !compileEffectText('Untap up to two target creatures and up to two target lands.', { sourceName: 'N' }).supported);
+section('batch 76 review: "creatures you control of the chosen type get +N/+N" applies (Vanquisher\'s Banner, Adaptive Automaton, Door of Destinies)');
+run('chosen type anthem', () => {
+  const t = setup(), b = put(t, 0, BEAR), g = put(t, 0, BIG), theirs = put(t, 1, BEAR);
+  const banner = put(t, 0, card('Test Banner', 'Artifact', 'As this artifact enters, choose a creature type.\nCreatures you control of the chosen type get +1/+1.', { mv: 5 })); banner.chosenCreatureType = 'Bear';
+  check('banner: your Bear 3/3, Giant 6/6, their Bear 2/2', pt(t, b) === '3/3' && pt(t, g) === '6/6' && pt(t, theirs) === '2/2', `${pt(t, b)} ${pt(t, g)} ${pt(t, theirs)}`);
+  const auto = put(t, 0, card('Test Automaton', 'Artifact Creature — Bear', 'As this creature enters, choose a creature type.\nOther creatures you control of the chosen type get +1/+1.', { mv: 3, pt: ['2', '2'] })); auto.chosenCreatureType = 'Bear';
+  check('automaton: other Bear 4/4, itself 3/3 (banner only)', pt(t, b) === '4/4' && pt(t, auto) === '3/3', `${pt(t, b)} ${pt(t, auto)}`);
+  const door = put(t, 0, card('Test Door', 'Artifact', 'As this artifact enters, choose a creature type.\nCreatures you control of the chosen type get +1/+1 for each charge counter on this artifact.', { mv: 4 })); door.chosenCreatureType = 'Giant'; door.counters = { charge: 2 };
+  check('door: Giant +2/+2 for two charge counters', pt(t, g) === '8/8', pt(t, g));
+});
 done();

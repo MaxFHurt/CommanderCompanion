@@ -53,6 +53,10 @@ function continuousPtBonus(game, card) {
       for (const line of text.split('\n')) {
         let m = line.match(/^(Other\s+)?(.*?creatures?) you control get ([+-]\d+)\/([+-]\d+)(?: and (?:have|gain) [A-Za-z ,-]+)?(?:\.|$)/i);
         if (!m && String(source.instanceId).startsWith('emblem-')) m = line.match(/^()(Ninja)s you control get ([+-]\d+)\/([+-]\d+)\.?$/i);   // b181C: Kaito's emblem
+        // batch 76 review: "Other creatures you control of the chosen type get +1/+1." (Adaptive Automaton, Vanquisher's Banner, Patchwork Banner …) was never applied.
+        { const ct = line.match(/^(Other\s+)?creatures you control of the chosen type get ([+-]\d+)\/([+-]\d+)(?: for each (\w+) counter on (?:this \w+|it))?(?: and (?:have|gain) [A-Za-z ,-]+)?(?:\.|$)/i);
+          // "… for each charge counter on this artifact" (Door of Destinies, Banner of Kinship)
+          if (ct) { const k = ct[4] ? Number(source.counters?.[ct[4].toLowerCase()] || 0) : 1; if (source.chosenCreatureType && !(ct[1] && source.instanceId === card.instanceId) && /\bCreature\b/.test(String(definition(game, card)?.typeLine || '')) && subtypeMatch(definition(game, card), source.chosenCreatureType)) { power += k * Number(ct[2]); toughness += k * Number(ct[3]); } continue; } }
         if (!m)
           continue;
         if (m[1] && source.instanceId === card.instanceId)

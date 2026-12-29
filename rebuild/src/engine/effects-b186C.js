@@ -113,7 +113,13 @@ export function activationPartB186C(s) {
 /** Demonfire with hellbent can't be countered (effects.js counter-spell). */
 export function uncounterableB186C(game, obj) {
   const text = String(definitionFor(game, obj?.card)?.oracleText || '');
-  return /Hellbent \u2014 If you have no cards in hand, this spell can[\u2019']t be countered/i.test(text) && !(playerOf(game, obj.controllerId)?.deck?.hand || []).length;
+  if (/Hellbent \u2014 If you have no cards in hand, this spell can[\u2019']t be countered/i.test(text) && !(playerOf(game, obj.controllerId)?.deck?.hand || []).length) return true;
+  // batch 76 review: Banefire "If X is 5 or more, this spell can't be countered" (was never counterable at any X); Exquisite Firecraft's spell mastery.
+  const bx = text.match(/\bIf X is (\d+) or more, this spell can[\u2019']t be countered/i);
+  if (bx && Number(obj?.effectBindings?.X ?? obj?.x ?? 0) >= Number(bx[1])) return true;
+  if (/Spell mastery \u2014 If there are two or more instant and\/or sorcery cards in your graveyard, this spell can[\u2019']t be countered/i.test(text)
+    && (playerOf(game, obj.controllerId)?.deck?.graveyard || []).filter(c => /\b(?:Instant|Sorcery)\b/.test(String(definitionFor(game, c)?.typeLine || ''))).length >= 2) return true;
+  return false;
 }
 
 // ---------------------------------------------------------------- choices (gathered just before it resolves)

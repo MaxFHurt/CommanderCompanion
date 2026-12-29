@@ -2467,7 +2467,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const i = (game.stack || []).findIndex(x => x.id === stackId);
       if (i < 0)
         throw new Error('The targeted spell is no longer on the stack.');
-      if (game.stack[i].kind === 'spell' && (game.stack[i].cantBeCountered || /This spell can'?t be countered/i.test(String(definitionFor(game, game.stack[i].card)?.oracleText || '').replace(/Hellbent \u2014 [^\n]*/g, '') /* b186C: Demonfire's is conditional */) || uncounterableB186C(game, game.stack[i]) /* b186C: Demonfire hellbent */)) {
+      if (game.stack[i].kind === 'spell' && (game.stack[i].cantBeCountered || /This spell can'?t be countered/i.test(String(definitionFor(game, game.stack[i].card)?.oracleText || '').replace(/Hellbent \u2014 [^\n]*/g, '').replace(/[^\n.]*\bIf [^\n]*?, this spell can'?t be countered[^\n]*/gi, '') /* batch 76 review: Banefire, Exquisite Firecraft, Dragonlord's Prerogative are conditional */ /* b186C: Demonfire's is conditional */) || uncounterableB186C(game, game.stack[i]) /* b186C: Demonfire hellbent */)) {
         notes.push(`${game.stack[i].label || cardName(game, game.stack[i].card)} can't be countered.`);
         continue;
       }
@@ -4329,7 +4329,7 @@ export function compileEffectText(text, opts = {}) {
     }
     const r = compileEffectTextB57R(text, opts);
     // batch 73 review: "up to one target creature and up to one target land" became ONE target whose scope swallowed the second (Kiora, Restoration Specialist, Pull from the Deep, Retrieve…): by hand
-    if (r?.supported && (r.requirements || []).some(q => /\band up to one (?:other )?target\b/i.test(q.scope || '')))
+    if (r?.supported && (r.requirements || []).some(q => /\band up to (?:one|two|three|four|five|\w+) (?:other )?target\b/i.test(q.scope || '')))   // batch 76 review: also "and up to two target lands" (Nissa, Genesis Mage +1)
       return { ...r, supported: false, unsupported: [...(r.unsupported || []), String(text)] };
     // batch 75 review: "N target cards from a single graveyard" (Kaya, Orzhov Usurper +1, Pestilent Cauldron) was a battlefield multi-target that offered nothing:
     // ask which graveyard, then the cards (b101-gy-cards).

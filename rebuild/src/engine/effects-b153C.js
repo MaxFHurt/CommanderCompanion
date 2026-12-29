@@ -119,7 +119,7 @@ export function applyB153C(game, controllerId, effect, bindings, notes, emit, ap
     const obj = game.stack[i];
     const d = definitionFor(game, obj.card);
     const fits = obj.kind === 'spell' && !obj.isCopy && !obj.card?.castCopy && /\b(?:Artifact|Creature)\b/.test(String(d?.typeLine || '').split('—')[0]);
-    const uncounterable = obj.cantBeCountered || /This spell can'?t be countered/i.test(String(d?.oracleText || '').replace(/Hellbent \u2014 [^\n]*/g, '') /* b186C: Demonfire's is conditional */) || uncounterableB186C(game, obj);
+    const uncounterable = obj.cantBeCountered || /This spell can'?t be countered/i.test(String(d?.oracleText || '').replace(/Hellbent \u2014 [^\n]*/g, '').replace(/[^\n.]*\bIf [^\n]*?, this spell can'?t be countered[^\n]*/gi, '') /* batch 76 review: Banefire, Exquisite Firecraft, Dragonlord's Prerogative are conditional */ /* b186C: Demonfire's is conditional */) || uncounterableB186C(game, obj);
     if (!fits || uncounterable) { applyFx([{ kind: 'counter-spell', bind: effect.bind }]); return true; }   // any other spell is simply countered
     game.stack.splice(i, 1);
     const holder = (game.players || []).find(p => p.playerId === obj.controllerId) || me;

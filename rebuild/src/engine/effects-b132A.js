@@ -194,7 +194,7 @@ export function applyB132A(game, controllerId, effect, bindings, notes, emit = (
       for (const obj of [...(game.stack || [])]) {
         if (!obj || obj.controllerId === controllerId || obj.id === bindings.stackId) continue;
         if (obj.kind === 'spell') {
-          if (obj.cantBeCountered || /This spell can'?t be countered/i.test(String(definitionFor(game, obj.card)?.oracleText || '').replace(/Hellbent \u2014 [^\n]*/g, '') /* b186C: Demonfire's is conditional */) || uncounterableB186C(game, obj)) { notes.push(`${obj.label || 'A spell'} can't be countered.`); continue; }
+          if (obj.cantBeCountered || /This spell can'?t be countered/i.test(String(definitionFor(game, obj.card)?.oracleText || '').replace(/Hellbent \u2014 [^\n]*/g, '').replace(/[^\n.]*\bIf [^\n]*?, this spell can'?t be countered[^\n]*/gi, '') /* batch 76 review: Banefire, Exquisite Firecraft, Dragonlord's Prerogative are conditional */ /* b186C: Demonfire's is conditional */) || uncounterableB186C(game, obj)) { notes.push(`${obj.label || 'A spell'} can't be countered.`); continue; }
           notes.push(...applyFx([{ kind: 'counter-spell', stackId: obj.id }]));
           n++;
         } else if (obj.kind === 'ability' || obj.kind === 'trigger') {
