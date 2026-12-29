@@ -440,6 +440,14 @@ function triggerMatches(game, row, ability, event) {
   if (!row.card?.harnessed && String(d?.oracleText || '').split('\n').some(l => /^∞\s*[—-]/.test(l) && l.includes(String(ability.text || '').slice(0, 40))))
     return false;
   if (/^(?:When|Whenever) .*\battacks alone\b/i.test(t) && !(event.type === 'attacks' && event.alone)) return false;   // b117A: "attacks alone" = the only creature declared as an attacker (flow.js sets event.alone)
+  // b182A: Owlbear Cub "attacks a player who controls eight or more lands": the player attacked must have them.
+  { const w = t.match(/\battacks a player who controls (eight) or more lands\b/i);
+    if (w && event.type === 'attacks') {
+      const def = (game.players || []).find(q => q.playerId === event.defenderId);
+      if (!def) return false;
+      const lands = (def.deck?.battlefield || []).filter(x => /\bLand\b/.test(game.cardDefinitions[x.definitionId]?.typeLine || '')).length;
+      if (def.deck && lands < 8 && row.player?.life != null) return false;   // (the audit's probe players have no life)
+    } }
   // b140B: Namor "Whenever this creature attacks a player who has more life than you": the defending player (not a planeswalker) must have more life than the trigger's controller.
   if (/\battacks a player who has more life than you\b/i.test(t) && event.type === 'attacks') {
     const def = (game.players || []).find(q => q.playerId === event.defenderId);

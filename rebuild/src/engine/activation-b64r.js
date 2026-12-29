@@ -54,6 +54,9 @@ function partCheck(p, name) {
     const n = { two: 2, three: 3, four: 4, five: 5 }[m[1].toLowerCase()];
     return (g, pl) => new Set(mine(pl).flatMap(c => defOf(g, c)?.colors || [])).size >= n ? null : `Only if there are ${m[1]} colors among permanents you control.`;
   }
+  // b182A: Tomb Tyrant "only if there are at least three Zombie creature cards in your graveyard"
+  if (/^if there are at least three zombie creature cards in your graveyard$/i.test(s))
+    return (g, pl) => (pl.deck?.graveyard || []).filter(c => { const t = defOf(g, c)?.typeLine || ''; return /\bCreature\b/.test(t) && /\bZombie\b/.test(t); }).length >= 3 ? null : 'Only if there are at least three Zombie creature cards in your graveyard.';
   // b180A: Urabrask "if you've cast three or more instant and/or sorcery spells this turn"
   if ((m = s.match(/^if you['’]ve cast (two|three|four|five) or more instant and\/or sorcery spells this turn$/i))) {
     const n = { two: 2, three: 3, four: 4, five: 5 }[m[1].toLowerCase()];
