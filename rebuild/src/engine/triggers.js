@@ -44,6 +44,7 @@ import { tallyB136C } from './effects-b136C.js';   // b136C
 import { foldDieTablesB118C } from './effects-b118C.js';   // b118C
 import { b115cTriggerMatch } from './effects-b115C.js';   // b115C: trigger wordings that never fired
 import { b116cTriggerMatch, speedHookB116C } from './effects-b116C.js';   // b116C: more trigger wordings that never fired
+import { anchorBlockedB180B } from './effects-b180B.js';   // b180B
 import { maxSpeedBlockedB155C } from './effects-b155C.js';   // b155C: "Max speed — Whenever …"
 import { tallyB138A } from './effects-b138A.js';   // b138A
 import { tallyB139A } from './effects-b139A.js';   // b139A
@@ -788,6 +789,8 @@ export function collectTriggers(game, event) {
         continue;
       if (!ability.builtin && maxSpeedBlockedB155C(game, row, ability))
         continue;   // b155C: a "Max speed — …" trigger works only at speed 4
+      if (!ability.builtin && anchorBlockedB180B(row.card, row.definition, ability))
+        continue;   // b180B: a line under the anchor word that was not chosen
       // Phase 14 batch 2: "Whenever you discard one or more cards / one or more tokens you control enter / one or more creature cards are
       // put into your graveyard": the game sends one event per card, so the cards of one action join the trigger still waiting to go on
       // the stack (its event.amount counts them: "that many") instead of triggering again.

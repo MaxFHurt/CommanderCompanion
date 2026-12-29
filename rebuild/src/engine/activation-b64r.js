@@ -63,6 +63,12 @@ function partCheck(p, name) {
     const n = { two: 2, three: 3, four: 4, five: 5, six: 6 }[m[1].toLowerCase()];
     return (g, pl) => ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Land', 'Planeswalker'].filter(t => (pl.deck?.graveyard || []).some(c => new RegExp(`\\b${t}\\b`).test(String(defOf(g, c)?.typeLine || '').split('—')[0].split('//')[0]))).length >= n ? null : `Only if there are ${m[1]} or more permanent types among cards in your graveyard.`;
   }
+  // b180B: "if you control three or more lands with the same name" (Sceptre of Eternal Glory, Endless Atlas)
+  if (/^if you control three or more lands with the same name$/i.test(s)) return (g, pl) => {
+    const n = {};
+    for (const c of mine(pl)) { const d = defOf(g, c); if (/\bLand\b/.test(d?.typeLine || '')) n[d.name] = (n[d.name] || 0) + 1; }
+    return Object.values(n).some(v => v >= 3) ? null : 'Only if you control three or more lands with the same name.';
+  };
   if ((m = s.match(/^if (.+)$/i))) {
     const cond = parseCondition(m[1]);
     if (!cond || cond.test === 'always') return null;

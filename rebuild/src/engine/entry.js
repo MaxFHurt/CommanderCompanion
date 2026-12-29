@@ -17,6 +17,7 @@ const PLURAL = t => (t === 'Sorcery' ? 'sorceries' : `${t.toLowerCase()}s`);
 // key → the rest of the line, after "As … enters, "
 const LINES = {
   'reveal-land': /^you may (?:reveal an? ([A-Z][a-z-]+(?: or [A-Z][a-z-]+)?) card from your hand|behold an? ([A-Z][a-z]+))\. (?:If you don['’]t, this land enters tapped|This land enters tapped unless you revealed an? ([A-Z][a-z]+) card this way or you control an? \3)$/,
+  anchor: /^choose (?!(?:Plains|Island|Swamp|Mountain|Forest)\b)([A-Z]\w+) or ([A-Z]\w+)$/,   // b180B: Khans or Dragons
   'card-type': /^(look at an opponent['’]s hand, then )?choose (?:(?:a card type(?: other than (creature(?: or land)?))?)|((?:artifact|enchantment|creature|instant|sorcery|planeswalker)(?:, (?:or )?(?:artifact|enchantment|creature|instant|sorcery|planeswalker))+))$/,
   'basic-type': /^choose a basic land type(\. Then you may pay (\d+) life\. If you don['’]t, it enters tapped)?$/,
   'two-basics': /^choose two basic land types$/,
