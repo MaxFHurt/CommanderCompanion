@@ -261,6 +261,8 @@ export function castModes(game, player, card, def, base = null) {
   const text = def?.oracleText || '';
   const zone = card.zone;
   const modes = [];
+  // b182B: a legendary instant or sorcery can be cast only while you control a legendary creature or planeswalker (CR 205.4e).
+  if (/\bLegendary\b[^\u2014]*\b(?:Instant|Sorcery)\b/.test(def?.typeLine || '') && !(player.deck.battlefield || []).some(c => { const t = String(defOf(game, c)?.typeLine || '').split('\u2014')[0]; return /\bLegendary\b/.test(t) && /\b(?:Creature|Planeswalker)\b/.test(t); })) return modes;
   const graveyardPermission = (player.temporaryPermissions || []).some(x => x?.kind === 'cast-from-zone' && x?.zone === 'graveyard' && (!x.subtype || new RegExp(`\\b${x.subtype}\\b`).test(String(def?.typeLine || '').split('—')[1] || '')));   // b153B: "Zombie spells" only
   if (zone === 'hand' || (zone === 'command' && !card.companion) || (zone === 'graveyard' && graveyardPermission)) {   // a companion is put into hand first
     if (def?.manaCost || isLand(def)) modes.push({ id: 'normal', cost: def.manaCost || '' });
