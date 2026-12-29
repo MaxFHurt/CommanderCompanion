@@ -1,5 +1,6 @@
 import { activationMoreEntry, attackDirectionBlock, nowDef, protectedFromDef } from './entry.js';
 import { blockExceptReasonB135B, withoutExceptLinesB135B } from './effects-b135B.js';   // b135B
+import { blockReasonB190C, tauntedB190C } from './effects-b190C.js';   // b190C
 import { blockExceptReasonB163A } from './effects-b163A.js';   // b163A
 import { moveRollOutOfCostB137C } from './effects-b137C.js';   // b137C
 import { manaExtras, ANY_COLORS } from './mana-extras.js';
@@ -554,6 +555,7 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
     reasons.push('This attacker can be blocked only by creatures with haste.');
   { const why = landwalkReasonB177C(game, attacker, blocker); if (why) reasons.push(why); }   // b177C: landwalk granted until end of turn
   { const why = blockExceptReasonB135B(attacker, attackerDefinition, definition); if (why) reasons.push(why); }   // b135B: "can't be blocked except by Spirits"
+  { const why = blockReasonB190C(game, attacker, blocker); if (why) reasons.push(why); }   // b190C: Dread Charge
   { const why = blockExceptReasonB163A(attacker, definition); if (why) reasons.push(why); }   // b163A: Firefright Mage
   { const why = typeBlockedB137B(attacker, definition); if (why) reasons.push(why); }   // b137B: Kick in the Door
   if (powerBlockedB116A(attacker, blocker, definition, game))   // b116A: Cavern Stomper, Verdant Outrider
@@ -1068,6 +1070,10 @@ export function validateRequiredAttackers({ game, player, draft = [] } = {}) {
   const opponents = (game.players || []).filter(p => p.playerId !== player.playerId && !p.eliminated);
   for (const c of player.deck?.battlefield || []) {
     const goaded = goadersOf(game, c, player.playerId).size > 0;
+    // b190C: Taunt, "creatures that player controls attack you if able" (only when it can attack that player).
+    { const by = tauntedB190C(player), d0 = by && printedDef(game, c), pick0 = by && (draft || []).find(x => x.instanceId === c.instanceId);
+      if (by && pick0?.defenderId !== by && opponents.some(o => o.playerId === by) && validateAttack({ game: { ...game, phase: 'declare-attackers' }, attackerId: player.playerId, defenderId: by, instance: c, definition: d0 }).legal)
+        reasons.push(`${d0?.name || 'A creature'} must attack ${opponents.find(o => o.playerId === by).displayName} this turn if able.`); }
     if (!combatRestriction(c, 'must-attack') && !goaded)
       continue;
     const d = printedDef(game, c);

@@ -1678,6 +1678,7 @@ function runResolve(game, op, ask) {
   const bindings = { ...(top.effectBindings || {}), selfStackId: top.id, selfFromZone: top.fromZone || null };
   if (top.convokedB158C?.length) bindings.convokedB181B = [...top.convokedB158C];   // b181B: Everything Comes to Dust
   castBindingsB188C(top, bindings);   // b188C
+  if (top.kind === 'spell') bindings.colorsSpentB190C = [...(top.colorsSpent || [])];   // b190C: "if {W} was spent to cast this spell" was never true as an instant or sorcery resolved
   bindings.manaSpentB187C = top.kind === 'spell' && !top.isCopy ? Number(top.manaSpentCount || 0) : 0;   // b187C: Ashaya's Enduring Bond
   gatherRequirements(game, { player, sourceName: name, cancellable: false }, top.resolveReqs || [], bindings, ask, 'resolve');
   // "… unless that player pays {1}": ask them; if they pay, the effect does not happen.
