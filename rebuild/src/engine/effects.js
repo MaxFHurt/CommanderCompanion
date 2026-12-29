@@ -4301,6 +4301,9 @@ export function compileEffectText(text, opts = {}) {
       return { ...made, effects: made.effects.map(e => (e === setX ? { ...e, amount: { kind: 'sum', parts: [base, { kind: 'times', n: per, of: setX.amount }] } } : e)) };
     }
     const r = compileEffectTextB57R(text, opts);
+    // batch 73 review: "up to one target creature and up to one target land" became ONE target whose scope swallowed the second (Kiora, Restoration Specialist, Pull from the Deep, Retrieve…): by hand
+    if (r?.supported && (r.requirements || []).some(q => /\band up to one (?:other )?target\b/i.test(q.scope || '')))
+      return { ...r, supported: false, unsupported: [...(r.unsupported || []), String(text)] };
     if (OUTER_DEPTH_B57R !== 1 || !r?.supported || !(r.requirements || []).some(q => q.kind === 'target' && /^another target\b/i.test(q.label || '') && !q.excludeBind)) return r;
     // "… from target creature onto another target creature" (Fate Transfer): the second target must differ from the first.
     return { ...r, requirements: r.requirements.map((q, i) => {

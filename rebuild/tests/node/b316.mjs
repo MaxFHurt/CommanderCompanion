@@ -4,7 +4,7 @@ seedRandom(316);
 import { effectivePower, effectiveToughness, cardHasKeyword } from '../../src/engine/combat.js';
 import { settle as flowSettle } from '../../src/game/flow.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
-import { compileEffectText, resolveAmount } from '../../src/engine/effects.js';
+import { compileEffectText, resolveAmount, applyEffects } from '../../src/engine/effects.js';
 import { defOf } from '../../src/game/helpers.js';
 import { abilityRows } from '../../src/game/legal.js';
 import { scryfallToDefinition } from '../../src/data/card-api.js';
@@ -123,5 +123,27 @@ section('batch 73 review: "Counter target spell unless its controller pays {N} f
   const r = compileEffectText('Counter target spell unless its controller pays {1} for each artifact you control.', { sourceName: 'Card' });
   const x = r.effects.find(e => e.kind === 'set-x');
   check('three artifacts: pay three', resolveAmount(t.game, t.P(0).playerId, x.amount, {}) === 3, String(resolveAmount(t.game, t.P(0).playerId, x.amount, {})));
+}
+section('batch 73 review: "up to one target X and up to one target Y" stays by hand; "Until your next end step" lasts into your turn');
+{
+  const r = compileEffectText('Untap up to one target creature and up to one target land.', { sourceName: 'Card' });
+  check('Kiora +1 wording stays by hand', !r.supported, JSON.stringify(r.requirements));
+  const txt = 'Exile the top three cards of your library. Until your next end step, you may play those cards.';
+  for (const mine of [true, false]) {
+    const t = setup(2), me = t.P(0).playerId, lib = t.P(0).deck.remainingLibrary;
+    t.game.activePlayerId = mine ? me : t.P(1).playerId;
+    const top = lib.slice(-3).map(c => c.instanceId).concat(lib.slice(0, 3).map(c => c.instanceId));
+    applyEffects(t.game, me, compileEffectText(txt, { sourceName: 'Card' }).effects, { sourceId: null });
+    const ex = t.P(0).deck.exile.filter(c => c.playPermission);
+    const want = mine ? 'turn' : 'next-turn';
+    check(`cast on ${mine ? 'your' : "an opponent's"} turn: lasts until ${want}`, ex.length === 3 && ex.every(c => c.playPermission.until === want), JSON.stringify(ex.map(c => c.playPermission)));
+  }
+}
+section('batch 73 review: "target Vehicle you control" offers your Vehicles');
+{
+  const t = setup(2), v = put(t, 0, card('Test Cart', 'Artifact — Vehicle', 'Crew 1', { mv: 2, pt: ['3', '3'] })), r = put(t, 0, ROCK);
+  const q = compileEffectText('Target Vehicle you control becomes an artifact creature until end of turn.', { sourceName: 'Card' }).requirements[0];
+  const ids = candidatesFor(t.game, q, t.P(0), null).map(o => o.id || o.instanceId);
+  check('the Vehicle is offered, the plain artifact is not', ids.includes(v.instanceId) && !ids.includes(r.instanceId), JSON.stringify(ids));
 }
 done();

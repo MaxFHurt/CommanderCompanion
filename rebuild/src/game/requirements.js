@@ -326,7 +326,7 @@ export function candidatesFor(game, req, player, source = null) {
       if (/an opponent controls|you don'?t control/.test(scope) && x.controllerId === player.playerId) continue;   // Press the Enemy
       if (/you control\b/.test(scope) && !/an opponent controls|you don'?t control/.test(scope) && x.controllerId !== player.playerId) continue;
       out.push({ id: x.id, label: x.label || 'Spell', sub: `${playerById(game, x.controllerId)?.displayName || ''} — spell on the stack`, definitionId: x.sourceDefinitionId }); }
-    if (/any target|any other target|creature|permanent|artifact|enchantment|planeswalker|land|battle|equipment|\b(?:forest|island|swamp|mountain|plains|gate|desert|cave)s?\b/.test(scope)) {   // batch 52 review: "target Forest" (Arbor Elf) offered nothing
+    if (/any target|any other target|creature|permanent|artifact|enchantment|planeswalker|land|battle|equipment|\b(?:forest|island|swamp|mountain|plains|gate|desert|cave|vehicle)s?\b/.test(scope)) {   // batch 73 review: + Vehicle ("target Vehicle you control" offered nothing: Guidelight Matrix, Chandra Spark Hunter). batch 52 review: "target Forest" (Arbor Elf) offered nothing
       const anyTarget = /any (?:other )?target/.test(scope);
       const defending = /defending player controls/.test(scope);   // "target creature defending player controls": the player this attacker is attacking
       const defenderId = defending && source ? (game.combatState?.attackers || []).find(a => a.instanceId === source.instanceId)?.defenderId : null;

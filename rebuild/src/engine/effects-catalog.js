@@ -1246,7 +1246,7 @@ export function compileCatalogSequence(clauses, i, { sourceName, parts = [] }) {
       // Another player's card with no recognised permission: only when a later "you may cast …" sentence reads (b114-permit post-check).
       return { part: { effects: [{ kind: 'impulse', amount, until: 'none', noPermission: true, libPlayer }], requirements: libPlayerReq ? [libPlayerReq] : [], unsupported: [] }, consumed: 1 };
     }
-    const until = /as long as/i.test(s) ? 'forever' : /next turn/i.test(p[1] || p[4] || '') ? 'next-turn' : 'turn';
+    const until = /as long as/i.test(s) ? 'forever' : /next turn/i.test(p[1] || p[4] || '') ? 'next-turn' : /next end step/i.test(p[1] || '') ? 'your-next-end' : 'turn';   // batch 73 review: "Until your next end step" (Riveteers Charm) ended this turn even on an opponent's turn
     const bind = choose ? `impulse${i}` : null;
     const requirements = choose ? [{ kind: 'dig', bind, amount, offset: drawnBefore, picks: [{ min: 1, max: 1, filter: '', to: 'exile-play' }], rest: { to: 'exile' }, label: `the top ${amount} cards`, chooseOnly: true }] : [];
     if (libPlayer && choose) return null;
@@ -1412,7 +1412,7 @@ export function applyCatalogSequenceEffect(game, controllerId, effect, bindings,
     const chosen = effect.chooseBind ? new Set((bindings[effect.chooseBind]?.groups || [])[0] || []) : null;
     for (const id of ids) {
       const moved = moveCard(game, id, 'exile', { onEvent: emit });
-      if (!effect.noPermission && (!chosen || chosen.has(id))) moved.card.playPermission = { playerId: controllerId, until: effect.until, grantedTurn: game.turnNumber, castOnly: !!effect.castOnly, free: !!effect.free };
+      if (!effect.noPermission && (!chosen || chosen.has(id))) moved.card.playPermission = { playerId: controllerId, until: effect.until === 'your-next-end' ? (game.activePlayerId === controllerId ? 'turn' : 'next-turn') : effect.until, grantedTurn: game.turnNumber, castOnly: !!effect.castOnly, free: !!effect.free };
       // Another player's card: kept with your exiled cards so you can cast it (it still belongs to its owner).
       if (libOwner.playerId !== controllerId && !effect.noPermission) {
         const at = libOwner.deck.exile.indexOf(moved.card);
