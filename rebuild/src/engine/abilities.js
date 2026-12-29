@@ -3,6 +3,7 @@ import { expandShortNameB125C } from './effects-b125C.js';   // batch 15 review:
 // No supported player-facing action may resolve as a no-op.
 import { isLeadAnthemB177A } from './effects-b177A.js';   // b177A
 import { parseActivatedAbilities } from './rules.js';
+import { attachForEachExpr } from '../game/attachments.js';   // batch 74 review
 import { isTextSwapLine } from './text-box.js';
 import { isEntryLine, isEntryStatic } from './entry.js';
 import { anchorAllTriggersB180B, anchorLinesB180B } from './effects-b180B.js';   // b180B
@@ -157,6 +158,8 @@ export function staticAbilitySupport(definition) {
       rows.push({ text: line, supported: true, family: 'keyword/combat' });
       continue;
     }
+    { const fe = line.match(/^(?:Equipped|Enchanted) (?:creature|permanent) gets [+-]\d+\/[+-]\d+ for each ([^.\n]+)/i);   // batch 74 review: only counts attachments.js can read
+      if (fe && !attachForEachExpr(fe[1])) { rows.push({ text: line, supported: false, family: 'continuous', reason: 'A bonus for each … that the game cannot count.' }); continue; } }
     if (/(?:creatures?|artifacts?|tokens?) you control (?:get [+-]\d+\/[+-]\d+|have |gain )/i.test(line) || /gets [+-]\d+\/[+-]\d+ for each/i.test(line)) {
       rows.push({ text: line, supported: true, family: 'continuous' });
       continue;

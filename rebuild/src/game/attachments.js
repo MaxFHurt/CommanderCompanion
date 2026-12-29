@@ -4,19 +4,35 @@
 import { defOf, log, playerById } from './helpers.js';
 import { resyncManaSource } from '../engine/transactions.js';
 import { syncEntries } from '../engine/entry.js';
+import { parseAmountB101 } from '../engine/amounts-b101.js';
+import { resolveAmount } from '../engine/effects.js';
+
+/** batch 74 review: "Equipped/Enchanted creature gets +1/+1 for each land you control" (Blackblade Reforged, Cranial Plating, Ethereal Armor …) was a flat +1/+1.
+ *  The count this game can read for the bonus, or null (abilities.js keeps the card by hand then). */
+export function attachForEachExpr(phrase) {
+  const ph = String(phrase || '').toLowerCase().replace(/ and (?:has|is|gains) .*$/, '').replace(/\.$/, '').trim();
+  if (/^other\b|\bthat shares\b|\battached to\b|\bit\b|"/.test(ph)) return null;
+  const e = parseAmountB101(`the number of ${ph}`);
+  return e && ['b101-n', 'count', 'b101-source-counters', 'b101-domain', 'b101-colors', 'b101-party', 'opponents'].includes(e.kind) ? e : null;
+}
 
 const KEYWORDS = ['flying', 'first strike', 'double strike', 'deathtouch', 'haste', 'hexproof', 'indestructible', 'lifelink', 'menace', 'reach', 'trample', 'vigilance', 'shroud', 'defender', 'flash', 'ward', 'infect'];
 
 /** What an attached Aura/Equipment gives to the permanent it is attached to. */
-export function attachmentGrants(def) {
+export function attachmentGrants(def, ctx = null) {
   // Static lines only: "{1}: Enchanted creature gets +3/+3 until end of turn." is an activated ability, not a bonus.
   const text = String(def?.oracleText || '').split('\n').filter(line => !/until end of turn|^[^"]*?:\s/i.test(line)).join('\n');
   const out = { power: 0, toughness: 0, keywords: [], restrictions: [], loseAbilities: false };
   // "Enchanted creature can't attack or block." (Pacifism, Observed Stasis), "… loses all abilities."
   for (const m of text.matchAll(/(?:Equipped|Enchanted) creature (?:loses all abilities and )?can'?t (attack or block|attack|block)\b/ig)) out.restrictions.push(`cant-${m[1].toLowerCase().replace(' or ', '-or-')}`);
   if (/(?:Enchanted|Equipped) creature loses all abilities\b/i.test(text)) out.loseAbilities = true;
-  const pt = text.match(/(?:Equipped|Enchanted) (?:creature|permanent) gets ([+-]\d+)\/([+-]\d+)/i);
-  if (pt) { out.power = Number(pt[1]); out.toughness = Number(pt[2]); }
+  const pt = text.match(/(?:Equipped|Enchanted) (?:creature|permanent) gets ([+-]\d+)\/([+-]\d+)( for each ([^.\n]+))?/i);
+  if (pt && !pt[3]) { out.power = Number(pt[1]); out.toughness = Number(pt[2]); }
+  else if (pt && ctx?.game && ctx.card) {
+    const e = attachForEachExpr(pt[4]);
+    const n = e ? Math.max(0, Number(resolveAmount(ctx.game, ctx.card.controllerId, e, { sourceId: ctx.card.instanceId })) || 0) : 0;
+    out.power = Number(pt[1]) * n; out.toughness = Number(pt[2]) * n;
+  }
   for (const m of text.matchAll(/(?:Equipped|Enchanted) (?:creature|permanent) (?:gets [+-]\d+\/[+-]\d+ and )?(?:has|gains) ([^.\n]+)/ig)) {
     for (const part of m[1].toLowerCase().split(/,| and /)) {
       const k = KEYWORDS.find(x => part.trim().startsWith(x));
@@ -149,7 +165,7 @@ export function syncAttachments(game) {
       const lm = line.match(/^Enchanted land is (every basic land type|an? (?:Plains|Island|Swamp|Mountain|Forest))( in addition to its other types)?\.?$/i);
       if (lm) host.card.temporaryEffects = [...(host.card.temporaryEffects || []), { kind: 'land-type', types: /^every/i.test(lm[1]) ? ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] : [lm[1].split(' ')[1][0].toUpperCase() + lm[1].split(' ')[1].slice(1).toLowerCase()], set: !lm[2] && !/^every/i.test(lm[1]), source: 'attachment' }];
     }
-    const grants = attachmentGrants(def);
+    const grants = attachmentGrants(def, { game, card });
     host.card.temporaryEffects = host.card.temporaryEffects || [];
     if (grants.power || grants.toughness) host.card.temporaryEffects.push({ kind: 'pt', power: grants.power, toughness: grants.toughness, source: 'attachment' });
     for (const keyword of grants.keywords) host.card.temporaryEffects.push({ kind: 'keyword', keyword, enabled: true, source: 'attachment' });

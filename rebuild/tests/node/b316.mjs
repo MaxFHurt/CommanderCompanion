@@ -9,6 +9,7 @@ import { defOf } from '../../src/game/helpers.js';
 import { abilityRows } from '../../src/game/legal.js';
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { candidatesFor } from '../../src/game/requirements.js';
+import { attach } from '../../src/game/attachments.js';
 
 let uid = 0;
 const card = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.pt?.[0] ?? null, toughness: x.pt?.[1] ?? null, loyalty: x.loyalty, cmc: x.mv ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -145,5 +146,22 @@ section('batch 73 review: "target Vehicle you control" offers your Vehicles');
   const q = compileEffectText('Target Vehicle you control becomes an artifact creature until end of turn.', { sourceName: 'Card' }).requirements[0];
   const ids = candidatesFor(t.game, q, t.P(0), null).map(o => o.id || o.instanceId);
   check('the Vehicle is offered, the plain artifact is not', ids.includes(v.instanceId) && !ids.includes(r.instanceId), JSON.stringify(ids));
+}
+section('batch 74 review: "Equipped creature gets +1/+1 for each …" counts (was a flat +1/+1)');
+{
+  const t = setup(2), host = put(t, 0, BEAR);
+  const pw = () => effectivePower(host, defOf(t.game, host), t.game);
+  const before = pw();
+  const lands = t.P(0).deck.battlefield.filter(c => /Land/.test(defOf(t.game, c)?.typeLine || '')).length;
+  const blade = put(t, 0, card('Test Blade', 'Artifact — Equipment', 'Equipped creature gets +1/+1 for each land you control.\nEquip {7}', { mv: 1 }));
+  attach(t.game, blade.instanceId, host.instanceId);
+  check(`+1 for each of ${lands} lands`, pw() === before + lands, `${before} -> ${pw()}`);
+  put(t, 0, LAND); attach(t.game, blade.instanceId, host.instanceId);
+  check('one more land, one more power', pw() === before + lands + 1, `${pw()}`);
+  const sash = put(t, 0, card('Test Sash', 'Artifact — Equipment', 'Equipped creature gets +1/+1 for each +1/+1 counter on this Equipment.\nEquip {2}', { mv: 2 }));
+  sash.counters = { '+1/+1': 2 }; attach(t.game, sash.instanceId, host.instanceId);
+  check('counters on the Equipment count', pw() === before + lands + 1 + 2, `${pw()}`);
+  const fx = analyzeDefinitionSupport(scryfallToDefinition(card('Test Gleam', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +1/+1 for each +1/+1 counter on other creatures you control.', { mv: 2 })));
+  check('a count the game cannot read stays by hand', !fx.fullyAutomated && (fx.unsupported || []).some(g => /for each \+1\/\+1 counter on other/.test(g)), JSON.stringify(fx.unsupported));
 }
 done();
