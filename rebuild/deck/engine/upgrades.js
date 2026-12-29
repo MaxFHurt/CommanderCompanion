@@ -2345,7 +2345,7 @@ const UP = {
   incAim: 1, // a card's play rate also reads the pages of the deck's first three EDHREC themes (strength.js strInc); 0 = the commander's page only
   addUp: 1.3, // play rate of cards players added to a precon, against cards they kept from it (strength.js strInc); 1 = the same
   colFit: 0.7, // fit of cards that grow with your colours in a four or five colour deck (strength.js colourFit); 0 = off
-  swap: 0, // OFF until the owner has seen it (29 Dec): cards that let a text-box-exchanging commander (Deadpool, Trading Card) exchange again count toward fit (engine/textswap.js)
+  swap: 1, // (29 Dec, the owner chooses after seeing decks before and after; 0 = off) cards that let a text-box-exchanging commander (Deadpool, Trading Card) exchange again count toward fit (engine/textswap.js)
   payFit: 0.5, // fit of a card that triggers on what the commander does (strength.js payFit); 0 = off
   payKeep: 1, // such a card that this commander's players run is never offered as a cut (strength.js strKept); 0 = off
   stapleKeep: 0.78, // card strength from which a spell is never offered as a cut nor swapped out of a new deck's finish (strength.js strKept); 0 = off

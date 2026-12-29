@@ -69,4 +69,10 @@ const pf = run(`(() => { const K = new Set(STRAT_GROUPS.flatMap(g => g.keys.map(
   fold = run(`packGroup(['reanimator', 'sacrifice', 'etb', 'annoy', 'lifegained', 'landfall', 'snow']).join() + '|' + packGroup(['pack:reanimator', 'sacrifice']).join() + '|' + packToggle(['snow', 'reanimator'], 'pack:reanimator').join()`),
   twice = run(`(c => [aimM(c, ['pack:reanimator', 'sacrifice'], 0, ''), aimM(c, ['pack:reanimator', 'sacrifice'], 1, ''), aimM(c, ['pack:big', 'sacrifice'], 1, '')].map(x => +!!x).join(''))(find('Viscera Seer'))`);
 T('STRAT-13 a game plan brings its whole package', !pf && !PART.length && fold === 'pack:reanimator,pack:annoy,pack:lifegain,pack:lands,snow|pack:reanimator,sacrifice|snow,pack:reanimator' && twice === '101', [pf, PART.join('; '), fold, twice].filter(Boolean).join(' · '));
+// A commander that exchanges its text box as it enters (Deadpool; engine/textswap.js): what makes it enter again is read, near misses are not, and
+// no other commander reads anything
+const SWP = [['Twinflame', 1], ['Blade of Selves', 1], ['Saw in Half', 1], ["Conjurer's Closet", 0.9], ['Mirror Box', 0.9], ['Feign Death', 0.8], ['Reanimate', 0.55], ['Phyrexian Dreadnought', 0.5], ['Panharmonicon', 0], ['Transmogrify', 0], ['Leveler', 0], ['Spider-Verse', 0], ['Cybermen Squadron', 0], ['Sol Ring', 0]]
+    .filter(([n, v]) => run(`(c => c ? swapRole(c)[0] : -1)(find(${JSON.stringify(n)}))`) !== v).map(x => x[0]),
+  only = run(`(() => { const L = LIB.filter(c => swapCmd(c)).map(c => c.n), o = UP.swap; UP.swap = 1; const f = n => swapFit(find('Twinflame'), {format: 'commander', commander: n, cards: []}); const r = L.join() + '|' + f('Deadpool, Trading Card') + '|' + f('Krenko, Mob Boss'); UP.swap = o; return r; })()`);
+T('STRAT-14 a commander that swaps text boxes wants to enter again', !SWP.length && only === 'Deadpool, Trading Card|1|0', [SWP.join('; '), only].filter(Boolean).join(' · '));
 process.exit(bad ? 1 : 0);

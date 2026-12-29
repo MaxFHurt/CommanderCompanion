@@ -1,6 +1,12 @@
 {
   "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
   "notes": [
+    {"id": "1.0.0-rebuild.170", "version": "1.0.41", "date": "2026-12-29", "items": [
+      {"text": "Build a Deck is now four steps: pick a main plan, choose what it does for you, add mechanics, then set power and budget. A preview shows the deck as you pick.", "open": "build"},
+      {"text": "Change the game plan of a deck you already have with the same steps. Each plan shows how many of your cards already do it.", "open": "my-decks"},
+      {"text": "88 more cards now ask for their choice as they enter, like Cloud Key, Primal Clay and the lands that let you reveal a card. Protection also stops blocks and damage now.", "open": "play"},
+      "Deadpool, Trading Card decks now favor cards that make him swap text boxes again: copies, blinks and ways to bring him back."
+    ]},
     {"id": "1.0.0-rebuild.169", "version": "1.0.40", "date": "2026-12-29", "items": [
       {"text": "Deadpool, Trading Card now works in games. As he enters, pick any other creature and the two swap text boxes. Tap either card to read what it says now.", "open": "play"},
       {"text": "New in Free Play: Try a card. Pick any cards, choose where each one starts, and play them against the practice bot.", "open": "play"}
