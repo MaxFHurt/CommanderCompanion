@@ -143,7 +143,7 @@ section('owner puts it on the top or bottom (Lost in Space, Unlucky Drop, Run Ou
   const t4 = base(); const tok = mk(t4, 1, 'battlefield', SC('Token', 'Creature — Goblin', '', { p: 1, t: 1 })); tok.token = true;
   apply(t4, comp("Target artifact or creature's owner puts it on their choice of the top or bottom of their library."), { target0: tok.instanceId, tbB161C: 'top' });
   check('a token put into a library ceases to exist', !bf(t4, 1).includes(tok) && !lib(t4, 1).includes(tok));
-  check('"target spell" versions (Subtlety, Swat Away) stay by hand', !comp("The owner of target spell or creature puts it on their choice of the top or bottom of their library.").supported && !comp("Choose up to one target creature spell or planeswalker spell. Its owner puts it on their choice of the top or bottom of their library.").supported);
+  check('"target spell or creature" (Swat Away) stays by hand; Subtlety'''s wording is read since batch 71 (b318)', !comp("The owner of target spell or creature puts it on their choice of the top or bottom of their library.").supported && comp("Choose up to one target creature spell or planeswalker spell. Its owner puts it on their choice of the top or bottom of their library.").supported);
   check('Guidance Failure wording reads (creature or Spacecraft)', comp("Target creature or Spacecraft's owner puts it on their choice of the top or bottom of their library.").supported);
 }
 
