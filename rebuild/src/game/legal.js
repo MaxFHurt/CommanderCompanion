@@ -1,6 +1,7 @@
 // What a player is allowed to do right now. Used by the controller to accept or reject
 // actions and by the view to highlight playable cards and explain blocked ones.
 
+import { noTargetsB186B } from '../engine/effects-b186B.js';   // b186B
 import {
   validatePlay, validateAttack, validateBlock, parseActivatedAbilities, validateActivatedAbilityFull, planMana,
   effectiveManaOptionsForSource, playerManaAvailability, blockerCapacity, goadersOf
@@ -364,7 +365,8 @@ export function abilityRows(game, player, card) {
     .map(ability => {
       const fromZone = zone !== 'battlefield' && !ability.manaAbility;
       const instantSpeed = !/(?:Activate|but) only as a sorcery/i.test(ability.text) || (game.activePlayerId === player.playerId && ['precombat-main', 'postcombat-main'].includes(game.phase) && !(game.stack || []).length);
-      const check = fromZone ? { legal: payable(ability.cost) && instantSpeed, reasons: [!payable(ability.cost) && 'Not enough mana.', !instantSpeed && 'Only during your main phase while the stack is empty.'].filter(Boolean) }
+      const noneB186B = fromZone && noTargetsB186B(game, player, ability);   // b186B: Lochmere Serpent
+      const check = fromZone ? { legal: !noneB186B && payable(ability.cost) && instantSpeed, reasons: [noneB186B, !payable(ability.cost) && 'Not enough mana.', !instantSpeed && 'Only during your main phase while the stack is empty.'].filter(Boolean) }
         : inHand ? { legal: true, reasons: [] }
         : validateActivatedAbilityFull({ game, player, instance: card, definition: def, ability, definitions: definitionsMap(game) });
       const sorcery = /(?:Activate|but) only as a sorcery/i.test(ability.text) || ability.loyaltyDelta !== null;

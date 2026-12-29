@@ -1,4 +1,5 @@
 import { bindingsB124C } from '../engine/effects-b124C.js';   // b124C
+import { noTargetsB186B } from '../engine/effects-b186B.js';   // b186B
 import { bindingsB125C } from '../engine/effects-b125C.js';   // b125C
 import { bindingsB126C, impendingCountB126C } from '../engine/effects-b126C.js';   // b126C
 import { bindingsB165B } from '../engine/effects-b165B.js';   // b165B
@@ -929,7 +930,8 @@ function runActivate(game, op, ask) {
   }
   if (hit.zone !== 'battlefield' && !fromZone) throw new GameError('That permanent is no longer on the battlefield.');
   if (!fromZone && abilityZone(ability) !== 'battlefield') throw new GameError(abilityZone(ability) === 'hand' ? 'That ability works only from your hand.' : 'That ability works only from your graveyard.');
-  const legality = fromZone ? { legal: true, reasons: [] } : validateActivatedAbilityFull({ game, player, instance: card, definition: def, ability, definitions: definitionsMap(game) });
+  const noneB186B = fromZone && noTargetsB186B(game, player, ability);   // b186B: Lochmere Serpent
+  const legality = fromZone ? { legal: !noneB186B, reasons: noneB186B ? [noneB186B] : [] } : validateActivatedAbilityFull({ game, player, instance: card, definition: def, ability, definitions: definitionsMap(game) });
   if (!legality.legal && !force) throw new GameError(legality.reasons[0], legality.reasons);
   // From the graveyard the normal legality check is skipped, so "Activate only as a sorcery" is checked here (Venom, Evil Unleashed).
   if (fromZone === 'graveyard' && !force && /\bActivate only as a sorcery\b/i.test(ability.effect || '') && !(game.activePlayerId === player.playerId && ['precombat-main', 'postcombat-main'].includes(game.phase) && !(game.stack || []).length)) throw new GameError('Only as a sorcery: your main phase, with an empty stack.');

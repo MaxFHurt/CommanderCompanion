@@ -712,7 +712,7 @@ section('batch 38 review: names after "named" keep their letters');
   { const r = comp('Reveal the top four cards of your library. You may put a creature card and/or a land card from among them into your hand. Put the rest into your graveyard.'); const q = r.requirements.find(x => x.kind === 'dig');
     check('In the Presence of Ages: a creature pick and a land pick', r.supported && q?.picks?.map(p => p.filter).join() === 'creature,land', JSON.stringify(q?.picks)); }
   check('True-Name Nemesis (protection from the chosen player) stays by hand', !auto('True-Name Nemesis', 'Creature — Merfolk Warrior', 'As this creature enters, choose a player.\nThis creature has protection from the chosen player.', { p: 3, t: 1 }));
-  check('Nyxathid (-1/-1 per card in the chosen player\'s hand) stays by hand', !auto('Nyxathid', 'Creature — Elemental', 'As this creature enters, choose an opponent.\nThis creature gets -1/-1 for each card in the chosen player\'s hand.', { p: 7, t: 7 }));
+  check('Nyxathid (-1/-1 per card in the chosen player\'s hand) is automatic (b186B applies it)', auto('Nyxathid', 'Creature — Elemental', 'As this creature enters, choose an opponent.\nThis creature gets -1/-1 for each card in the chosen player\'s hand.', { p: 7, t: 7 }));
   check('Black Vise (trigger on the chosen player\'s upkeep) still automatic', auto('Black Vise', 'Artifact', 'As this artifact enters, choose an opponent.\nAt the beginning of the chosen player\'s upkeep, this artifact deals X damage to that player, where X is the number of cards in their hand minus 4.'));
   { const t = base(); t.P(0).poison = 3; const before = t.P(0).life;
     applyEffects(t.game, t.P(0).playerId, comp('You gain 1 life for each poison counter you have.').effects, { sourceId: null });
