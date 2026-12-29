@@ -5,6 +5,17 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 78 (29 Dec, branch claude/project-thread-049nky, not live; queued with 70-77)
+
+Ranks 19,875-23,199 (src/engine/effects-b188A-C.js, tests b338-b340): about 84 more cards read automatically, every one's compiled
+effects read (Extinction, Balancing Act, Global Ruin, Denying Wind, Supreme Inquisitor, Psychic Intrusion, Mind Sludge, Teferi Master
+of Time, Shai-Hulud, Chief Magistrate of Mercadia, Fortunate Few, Bend or Break, Twist Allegiance, Cursed Rack …). Live fixes from
+the agents: "This spell has flash as long as …" counted as always having flash (Crashing Tide, Graveyard Shift, Supernatural Rescue,
+Mutual Destruction); Illusion Spinners' "hexproof as long as it's untapped" was never applied; casting another player's card from
+exile with permission was refused (Gonti-style cards). Review found no misreads. Leads: b181B-brain leaves permitted cards in the
+other player's exile, where they likely can't be cast; graveyard "if paid" asks (gatherB182C) may hit the replay problem Rootwater
+Thief had; the test harness t.give(i, 'Forest', 'library') returns the same card each time.
+
 ## Card rules long tail, Phase 14 batch 77 (29 Dec, branch claude/project-thread-049nky, not live; queued with 70-76)
 
 Ranks 16,813-19,874 (src/engine/effects-b187A-C.js, tests b335-b337): about 65 more cards read automatically, every one's compiled
@@ -1304,7 +1315,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-77 (29 Dec, branch) add about 500 more, audit to come. Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-78 (29 Dec, branch) add about 580 more, audit to come. Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
