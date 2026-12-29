@@ -33,6 +33,7 @@ import {
   , FUSE_FACE, hasFuse
 } from './helpers.js';
 import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirements.js';
+import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js';   // b180A
 import { librarySearchSpec, searchFilter } from './library-search.js';
 import { abilityZone, activationBlock, activationRules, commanderEntryFor, craftMaterials, craftSpec, manaAmountForAbility, manaOptionsForAbility, playCheck, specialRows, stackTop } from './legal.js';
 import { attach, enchantTarget } from './attachments.js';
@@ -1033,6 +1034,16 @@ function runActivate(game, op, ask) {
   // "Exile any number of cards from your graveyard" (Painbringer), "Sacrifice this creature and any number of other
   // non-Eldrazi creatures" (Emrakul's Evangel), "Remove all eyeball counters from this artifact" (Jar of Eyeballs, Catti-brie).
   const costRemoveCounters = [];
+  // b180A: "Exile this artifact" and "Tap two untapped creatures you control" are part of the cost and were never paid.
+  const costTapIds = [];
+  { const extra = extraCostsB180A(ability.cost, def.name);
+    if (extra.exileSelf && !ability.sacrificesSelf && !costExileIds.includes(card.instanceId)) costExileIds.push(card.instanceId);
+    if (extra.tap) {
+      const { n, word, another } = extra.tap;
+      const rows = player.deck.battlefield.filter(c => !c.tapped && !costMoveIds.includes(c.instanceId) && !costExileIds.includes(c.instanceId) && !((ability.requiresTap || another) && c.instanceId === card.instanceId) && fitsTapCostB180A(defOf(game, c), word));
+      if (rows.length < n && !force) throw new GameError(`You need ${n} untapped ${word.toLowerCase()}${n === 1 ? '' : 's'} to tap.`);
+      if (rows.length) costTapIds.push(...(rows.length <= n ? rows.map(c => c.instanceId) : [].concat(ask('cost:tap-others', () => ({ ...base, kind: 'choose-many', title: `${def.name} — pay cost`, prompt: `Choose ${n} untapped ${word.toLowerCase()}${n === 1 ? '' : 's'} to tap.`, min: n, max: n, options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: 'Battlefield', instanceId: c.instanceId, definitionId: c.definitionId })) })))));
+    } }
   const anyEx = String(ability.cost || '').match(/Exile any number of ([a-z ]*?)cards? from your graveyard/i);
   if (anyEx) {
     const words = anyEx[1].trim().toLowerCase(), rows = (player.deck.graveyard || []).filter(c => !words || cardFitsWords(defOf(game, c), words));
@@ -1102,7 +1113,7 @@ function runActivate(game, op, ask) {
   if (!plan.ok && !force) throw new GameError(plan.reason || 'The cost cannot be paid.');
   const common = {
     playerId: player.playerId, instanceId: card.instanceId, requiresTap: ability.requiresTap && !(force && card.tapped), requiresUntap: ability.requiresUntap,
-    anyPlayer, sacrificeSelf: ability.sacrificesSelf, costMoveIds, costExileIds, costRemoveCounters, payment: plan.ok ? plan.chosen : null, lifeCost: lifeCostNow, energyCost: ability.energyCost, fromZone
+    anyPlayer, sacrificeSelf: ability.sacrificesSelf, keepCountersB180A: costExileIds.includes(card.instanceId) && /\bcounters? on (?:this|it|SELFNAME)\b/i.test(ability.effect || '') ? { ...(card.counters || {}) } : null /* b180A: Lost Isle Calling exiles itself and then counts its counters */, costMoveIds, costExileIds, costTapIds /* b180A */, costRemoveCounters, payment: plan.ok ? plan.chosen : null, lifeCost: lifeCostNow, energyCost: ability.energyCost, fromZone
   };
   const short = ability.text.length > 90 ? `${ability.text.slice(0, 88)}…` : ability.text;
 
@@ -1554,6 +1565,9 @@ function runResolve(game, op, ask) {
     if (theirSearch.each) {
       const order = game.players.filter(p => !p.eliminated), at = Math.max(0, order.findIndex(p => p.playerId === game.activePlayerId));
       who = [...order.slice(at), ...order.slice(0, at)];
+    } else if (theirSearch.playersB180A) {
+      // b180A: Scheming Symmetry: each of the two target players searches.
+      who = theirSearch.playersB180A.map(b => playerById(game, (top.effectBindings || {})[b])).filter(p => p && !p.eliminated);
     } else if (theirSearch.playerBind) {
       // b150A: Varragoth: "Target player searches their library for a card, then shuffles and puts that card on top."
       const one = playerById(game, (top.effectBindings || {})[theirSearch.playerBind]);
@@ -1576,7 +1590,7 @@ function runResolve(game, op, ask) {
       const sameNameB161B = theirSearch.sameNameDef ? game.cardDefinitions?.[(top.effectBindings || {})[theirSearch.sameNameDef]]?.name : null;   // b161B: Verdant Succession "a card with the same name as that creature"
       const rows = searcher.deck.remainingLibrary.filter(c => !taken.has(c.instanceId) && fits(defOf(game, c)?.typeLine || '') && (!theirSearch.sameNameDef || (!!sameNameB161B && defOf(game, c)?.name === sameNameB161B)))
         .map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Land', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }));
-      const pick = ask(theirSearch.each ? `their-search:${searcher.playerId}` : theirSearch.eachExiled ? `their-search:${searcher.playerId}:${nth++}` : 'their-search', () => ({ playerId: searcher.playerId, cancellable: false, private: true, kind: 'choose-many', source: name, title: `${name} — search your library`,
+      const pick = ask(theirSearch.each || theirSearch.playersB180A /* b180A */ ? `their-search:${searcher.playerId}` : theirSearch.eachExiled ? `their-search:${searcher.playerId}:${nth++}` : 'their-search', () => ({ playerId: searcher.playerId, cancellable: false, private: true, kind: 'choose-many', source: name, title: `${name} — search your library`,
         prompt: theirSearch.toHand ? (rows.length ? 'Choose a card to put into your hand (or none). Your library is shuffled after.' : 'Your library is empty.') /* b155C: Maralen / Mornsong Aria */ : theirSearch.toTop ? (rows.length ? 'Choose a card. Your library is shuffled and that card is put on top.' : 'Your library is empty.') : rows.length ? `${theirSearch.optional === false ? 'Put' : 'You may put'} a ${theirSearch.sameNameDef ? `card named ${sameNameB161B}` : `${theirSearch.filter === 'land' ? '' : 'basic '}land card`} onto the battlefield${theirSearch.tapped ? ' tapped' : ''}. Your library is shuffled after.` : `Your library has no ${theirSearch.sameNameDef ? 'card with that name' : `${theirSearch.filter === 'land' ? '' : 'basic '}land card`}. It is shuffled.`, options: rows, min: theirSearch.optional === false ? Math.min(1, rows.length) : 0, max: Math.min(1, rows.length), searchable: true }))[0] || null;
       searches.push({ searcher, pick });
     }

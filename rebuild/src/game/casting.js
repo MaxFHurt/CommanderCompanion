@@ -7,6 +7,7 @@
 
 import { cantPlayEntry, costEntry } from '../engine/entry.js';
 import { castLockB144B } from '../engine/effects-b144B.js';   // b144B
+import { handLockB180A } from '../engine/effects-b180A.js';   // b180A
 import { costLessB138B } from '../engine/effects-b138B.js';   // b138B
 import { costLessB147C } from '../engine/effects-b147C.js';   // b147C
 import { costLessB154B } from '../engine/effects-b154B.js';   // b154B
@@ -444,6 +445,7 @@ export function castOptions(game, player, card, def, { commander = null } = {}) 
     if (mode.sorceryOnly && !(game.activePlayerId === player.playerId && ['precombat-main', 'postcombat-main'].includes(game.phase) && !(game.stack || []).length)) { result.legal = false; result.reasons = ['A plotted card can be cast only as a sorcery.', ...(result.reasons || [])]; }
     // Silence, Ranger-Captain of Eos: "Your opponents can't cast (noncreature) spells this turn."
     { const why = mode.faceDown ? null : cantPlayEntry(game, player, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // names, types and numbers chosen as a permanent entered (entry.js)
+    { const why = handLockB180A(game, player, card); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b180A: Avatar's Wrath
     { const why = castLockB144B(game, player, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b144B: Moonhold, Sphinx's Decree
     const lock = (game.castLocks || []).find(l => l.turn === game.turnNumber && l.playerIds.includes(player.playerId) && !(l.noncreature && /\bCreature\b/i.test(def?.typeLine || '')) && !(l.onlyInstantSorcery && !/\b(?:Instant|Sorcery)\b/i.test(def?.typeLine || '')) && !(l.onlyCreature && !/\bCreature\b/i.test(def?.typeLine || '')));   // b138B: Abeyance   // b144C: Cease-Fire (creature spells only)
     if (lock) { result.legal = false; result.reasons = [`${lock.source || 'An effect'} stops you casting ${lock.noncreature ? 'noncreature ' : lock.onlyCreature ? 'creature ' : ''}spells this turn.`, ...(result.reasons || [])]; }

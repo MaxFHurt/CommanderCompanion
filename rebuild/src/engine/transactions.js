@@ -416,6 +416,7 @@ function putSpellOnStack(game, player, action, deck) {
   const castDef = defFor(game, card);
   player.castNamesGame = [...(player.castNamesGame || []), { name: castDef?.name || '', fromZone: from }];   // Approach of the Second Sun
   const priorIsB135B = (game.players || []).reduce((n, q) => n + (q.counters?.castThisTurn || []).filter(x => /\b(?:Instant|Sorcery)\b/.test(String(x.typeLine || ''))).length, 0);   // b135B: instants and sorceries cast earlier this turn (Sentinel Tower)
+  stackObject.priorMineB180A = (player.counters.castThisTurn || []).filter(x => /\b(?:Instant|Sorcery)\b/.test(String(x.typeLine || ''))).length;   // b180A: Thousand-Year Storm
   player.counters.castThisTurn = [...(player.counters.castThisTurn || []), { typeLine: castDef?.typeLine || '', colors: castDef?.colors || [], manaValue: Number(castDef?.manaValue ?? castDef?.cmc ?? 0), fromZone: from /* b135C */ }];
   game.spellsCastThisTurn = Number(game.spellsCastThisTurn || 0) + 1;
   // Mistrise Village ("the next spell you cast this turn can't be countered"), Veil of Summer.
@@ -451,15 +452,22 @@ function payAbilityCosts(game, player, action, deck) {
     if (!h || !['battlefield', 'graveyard', 'hand'].includes(h.zone)) throw new Error('The card chosen to exile is gone.');   // graveyard: forage; hand: Jhoira
     moveCard(game, id, 'exile', { onEvent: e => emit(game, { ...e, cost: true }) });
   }
+  for (const id of action.costTapIds || []) {   // b180A: "Tap two untapped creatures you control"
+    const h = locateCardInGame(game, id);
+    if (!h || h.zone !== 'battlefield' || h.card.tapped) throw new Error('A permanent chosen to tap is gone or tapped.');
+    setTappedWithCapacity(game, player, h.card, true);
+    emit(game, { type: 'tapped', sourceId: h.card.instanceId, definitionId: h.card.definitionId, controllerId: player.playerId });
+  }
   // "Exile this card from your graveyard" as the cost: the source has gone to exile by now, but it still pays the rest.
-  let hit = (action.costExileIds || []).includes(action.instanceId) && before && before.z === action.fromZone ? { card: before.card, z: action.fromZone } : locate(deck, action.instanceId);
+  let hit = (action.costExileIds || []).includes(action.instanceId) && before && (before.z === action.fromZone || (!action.fromZone && before.z === 'battlefield')) /* b180A: "Exile this artifact" */ ? { card: before.card, z: before.z } : locate(deck, action.instanceId);
   // "Any player may activate this ability": the source is another player's permanent.
   if (!hit && action.anyPlayer) { const g = locateCardInGame(game, action.instanceId); if (g && g.zone === 'battlefield') hit = { card: g.card, z: 'battlefield' }; }
   // Channel (from the hand) and "return this card from your graveyard" abilities name the zone they work from.
   if (!hit || (hit.z !== 'battlefield' && !(action.fromZone && hit.z === action.fromZone)))
     throw new Error('Ability source must be on the battlefield');
   const card = hit.card;
-  if (action.requiresTap) {
+  if (action.keepCountersB180A) card.counters = { ...action.keepCountersB180A };   // b180A
+  if (action.requiresTap && !(action.costExileIds || []).includes(action.instanceId) /* b180A: already exiled as the cost */) {
     if (card.tapped)
       throw new Error('Ability source is already tapped');
     setTappedWithCapacity(game, player, card, true);

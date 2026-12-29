@@ -161,6 +161,7 @@ export function advanceTurn(game) {
   // "Until your next turn" effects (goad, some dungeon rooms) end as that player's turn begins.
   next.temporaryPermissions = (next.temporaryPermissions || []).filter(e => e?.expires !== `turn-start:${next.playerId}`);   // b124A: "until your next turn, you may cast sorcery spells as though they had flash"
   if (game.goadEach) game.goadEach = game.goadEach.filter(g => g.by !== next.playerId);
+  if (game.handLocksB180A) game.handLocksB180A = game.handLocksB180A.filter(l => l.by !== next.playerId);   // b180A: Avatar's Wrath
   startOfTurnB163C(game, next);   // b163C: Wall of Dust "can't attack during its controller's next turn"
   for (const p of game.players || [])
     for (const c of p.deck?.battlefield || [])

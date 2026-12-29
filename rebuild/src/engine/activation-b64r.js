@@ -53,6 +53,16 @@ function partCheck(p, name) {
     const n = { two: 2, three: 3, four: 4, five: 5 }[m[1].toLowerCase()];
     return (g, pl) => new Set(mine(pl).flatMap(c => defOf(g, c)?.colors || [])).size >= n ? null : `Only if there are ${m[1]} colors among permanents you control.`;
   }
+  // b180A: Urabrask "if you've cast three or more instant and/or sorcery spells this turn"
+  if ((m = s.match(/^if you['’]ve cast (two|three|four|five) or more instant and\/or sorcery spells this turn$/i))) {
+    const n = { two: 2, three: 3, four: 4, five: 5 }[m[1].toLowerCase()];
+    return (g, pl) => (pl.counters?.castThisTurn || []).filter(x => /\b(?:Instant|Sorcery)\b/.test(String(x.typeLine || ''))).length >= n ? null : `Only after you have cast ${m[1]} or more instant and/or sorcery spells this turn.`;
+  }
+  // b180A: Matzalantli "if there are four or more permanent types among cards in your graveyard"
+  if ((m = s.match(/^if there are (two|three|four|five|six) or more permanent types among cards in your graveyard$/i))) {
+    const n = { two: 2, three: 3, four: 4, five: 5, six: 6 }[m[1].toLowerCase()];
+    return (g, pl) => ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Land', 'Planeswalker'].filter(t => (pl.deck?.graveyard || []).some(c => new RegExp(`\\b${t}\\b`).test(String(defOf(g, c)?.typeLine || '').split('—')[0].split('//')[0]))).length >= n ? null : `Only if there are ${m[1]} or more permanent types among cards in your graveyard.`;
+  }
   if ((m = s.match(/^if (.+)$/i))) {
     const cond = parseCondition(m[1]);
     if (!cond || cond.test === 'always') return null;

@@ -801,7 +801,7 @@ export function parseActivatedAbilities(definition) {
       sacrificesSelf: /* b177C: this Aura/Equipment/… were missing, so "Sacrifice this Aura:" was never paid */ /Sacrifice\s+(?:this permanent|this creature|this artifact|this enchantment|this land|this planeswalker|this Aura|this Equipment|this Vehicle|this Saga|this Class|this Case|this battle|this token|~)\b/i.test(cost) || new RegExp(`Sacrifice\\s+${String(definition?.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(cost),
       sacrificeRequirement: /Sacrifice\s+an?\s+basic\s+land\b/i.test(cost) ? 'basic land' : ((cost.match(/Sacrifice\s+(?:an?\s+|another\s+)?(creature|artifact|enchantment|land|permanent)(?: or (artifact|creature|enchantment|land))?\b/i) || []).slice(1, 3).filter(Boolean).join(' or ').toLowerCase() || null),   // "Sacrifice another creature or artifact" (Ayara)
       // "Sacrifice two Treasures" (Olivia, Opulent Outlaw): several permanents of one kind, chosen as the cost is paid.
-      sacrificeMany: (m2 => (m2 ? { n: { a: 1, an: 1, two: 2, three: 3, four: 4, five: 5, six: 6 }[m2[1].toLowerCase()] || Number(m2[1]), word: m2[2].replace(/s$/i, '').toLowerCase() } : null))(cost.match(/Sacrifice (two|three|four|five|six|\d+) (?!of\b)([A-Za-z]+?s?)(?=[,:]|$|\s*\{)/i) || cost.match(/Sacrifice (an?) (?!(?:creature|artifact|enchantment|land|permanent|planeswalker|nonland|another|other)\b)([A-Z][a-z]+)(?=[,:]|$|\s*\{)/)),
+      sacrificeMany: (m2 => (m2 ? { n: { a: 1, an: 1, another: 1, two: 2, three: 3, four: 4, five: 5, six: 6 }[m2[1].toLowerCase()] || Number(m2[1]), word: m2[2].replace(/s$/i, '').toLowerCase() } : null))(cost.match(/Sacrifice (two|three|four|five|six|\d+) (?!of\b)([A-Za-z]+?s?)(?=[,:]|$|\s*\{)/i) || cost.match(/Sacrifice (an?) (?!(?:creature|artifact|enchantment|land|permanent|planeswalker|nonland|another|other)\b)([A-Z][a-z]+)(?=[,:]|$|\s*\{)/) || cost.match(/Sacrifice (another) ([A-Z][a-z]+)(?=[,:]|$|\s*\{)/) /* b180A: "Sacrifice another Serpent" (Koma) was never paid */),
       discards: /Discard\b/i.test(cost),
       discardCount: /Discard\s+(?:a|one)\s+card/i.test(cost) || /Discard\s+an?\s+[A-Za-z ]+? card\b/i.test(cost) ? 1 : 0,
       // Tidal Control: "Pay 2 life or {2}": one or the other (the player who activates picks); no life is owed until they choose it.
@@ -932,6 +932,7 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
     // here and checked when the targets are chosen.
     if (/\bany (?:other )?target\b/i.test(effect) || !/target (?:player|opponent|creature|permanent|artifact|enchantment|planeswalker|land|card)/i.test(effect))
       targetFound = true;
+    if (/\bany number of target cards from your graveyard\b/i.test(effect)) return true;   // b180A: Perpetual Timepiece: choosing none is legal
     if (/target (?:creature|permanent|artifact|enchantment|planeswalker|land)/i.test(effect)) {
       const players = /you control/i.test(effect.replace(/\bfor as long as\b.*$/i, '').replace(/\bwith (?:mana value|power|toughness) (?:less|greater) than.*$/i, '')) ? [player] : (game?.players || []);
       for (const q of players.filter(Boolean))
