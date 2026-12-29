@@ -952,7 +952,7 @@ function runActivate(game, op, ask) {
   // b178C: "Remove X <kind> counters from this …" (Skullmane Baku, Talon of Pain, Cruel Sadist …): X can be no more than the counters on it, and exactly X are removed as a cost (they were never removed before).
   const rmXm = String(ability.cost || '').match(/Remove X ([^ ]+) counters? from (?:this [a-z]+|~|[A-Z][^,:]*)/);
   const rmXHave = rmXm ? Math.max(0, Number(card.counters?.[rmXm[1]] || 0)) : 99;
-  if (ability.hasX && !xIsSacrificed && !xIsDiscarded) bindings.X = ask('x', () => ({ ...base, kind: 'number', title: `${def.name} — choose X`, prompt: rmXm ? `Choose the value of X: you remove that many ${rmXm[1]} counters.` : 'Choose the value of X.', min: 0, max: rmXHave }));
+  if (ability.hasX && !xIsSacrificed && !xIsDiscarded) bindings.X = ask('x', () => ({ ...base, kind: 'number', title: `${def.name} — choose X`, prompt: rmXm ? `Choose the value of X: you remove that many ${rmXm[1]} counters.` : 'Choose the value of X.', min: /\bX can['’]t be 0\b/i.test(String(ability.text || '')) ? 1 : 0, max: rmXHave }));   // b180B: "X can't be 0" (Lair of the Hydra)
 
   const costMoveIds = [];
   if (fromZone === 'hand' && /\bDiscard this card\b/i.test(ability.cost || '')) costMoveIds.push(card.instanceId);   // Channel: "Discard this card" is the cost

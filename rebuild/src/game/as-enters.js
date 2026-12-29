@@ -138,6 +138,7 @@ const HANDLERS = {
     words(x.card, { basics: [a, b] }); note(x, `${x.def.name}: basic lands of type ${a} are ${b}.`);
   },
   'land-type'(x) { const t = x.ask.type('land-type', 'Choose a land type.', LAND_TYPES); words(x.card, { landType: t }); note(x, `${x.def.name}: ${t} is chosen.`); },
+  anchor(x) { const t = x.ask.one('anchor', `Choose ${x.m[1]} or ${x.m[2]}.`, opts([x.m[1], x.m[2]])); keep(x.card, { anchor: t, label: t }); note(x, `${x.def.name}: ${t} is chosen.`); },   // b180B
   'creature-list'(x) { const t = x.ask.one('creature', 'Choose a creature type.', opts(x.m[1].split(/, (?:or )?/))); x.card.chosenCreatureType = t; words(x.card, { creature: t }); note(x, `${x.def.name}: ${t} is chosen.`); },
   abilities(x) {
     const list = [x.m[1], x.m[2], x.m[3]], got = x.ask.many('abilities', 'Choose two abilities.', opts(list), { min: 2, max: 2 });

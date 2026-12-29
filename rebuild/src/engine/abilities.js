@@ -5,6 +5,7 @@ import { isLeadAnthemB177A } from './effects-b177A.js';   // b177A
 import { parseActivatedAbilities } from './rules.js';
 import { isTextSwapLine } from './text-box.js';
 import { isEntryLine, isEntryStatic } from './entry.js';
+import { anchorAllTriggersB180B, anchorLinesB180B } from './effects-b180B.js';   // b180B
 import { activationOnlyB64R } from './activation-b64r.js';   // batch 64 review
 import { selfFlashKnownB177C } from './effects-b177C.js';   // batch 67 review
 import { compileEffectText } from './effects.js';
@@ -209,8 +210,9 @@ export function analyzeDefinitionSupport(definition) {
   // "As this enchantment enters, choose Khans or Dragons. • Khans — At the beginning …" (the Sieges): only the chosen line works, which
   // nothing tracks yet, so these triggers stay with the player.
   const oracle = String(definition?.oracleText || '');
-  if (/\bAs (?:this|[A-Z][^,]*?) [a-z ]*enters, choose [A-Z]\w+ or [A-Z]\w+\./.test(oracle))
+  if (/\bAs (?:this|[A-Z][^,]*?) [a-z ]*enters, choose [A-Z]\w+ or [A-Z]\w+\./.test(oracle) && !anchorAllTriggersB180B(definition))   // b180B: the chosen word's triggers are now the only ones that fire
     for (const t of report.triggers) if (t.supported && oracle.split('\n').some(l => /^•\s*[A-Z]\w+\s*[—-]\s*/.test(l) && l.includes(String(t.text || '').split('\n')[0]))) { t.supported = false; t.noAmount = true; t.misread = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
+  if (anchorLinesB180B(definition) && !anchorAllTriggersB180B(definition)) report.unsupported.push('Other: a line under the chosen word is not tracked (a static line, or "it" read as this card)');   // b180B (Monastery, Windcrag, Frostcliff, Frontier Siege)
   // A die roll with a results table ("1 or 2 — …", "1-9 | …"): the table isn't read, so the rolling ability stays by hand (Comet).
   if (hasUnreadDieTableB118C(String(definition?.oracleText || ''))) {   // b118C: only tables that could not be folded
     const ROLL = /\broll (?:a|an|two|three) (?:[a-z]+-sided di(?:e|ce)|d\d+)/i;

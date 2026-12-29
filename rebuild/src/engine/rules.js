@@ -986,6 +986,9 @@ export function entersBattlefieldTapped({ definition, battlefield = [], definiti
     return false;
   const getDef = c => definitions instanceof Map ? definitions.get(c.definitionId) : definitions?.[c.definitionId];
   if (/choose a basic land type\. Then you may pay \d+ life/i.test(text)) return false;   // Multiversal Passage: asked as it enters
+  // b180B: "If you control two or more other lands, this land enters tapped." (Lair of the Hydra and the other creature lands) — was always tapped
+  if (/If you control two or more other lands, this land enters(?: the battlefield)? tapped\./i.test(text))
+    return (battlefield || []).filter(c => /\bLand\b/i.test(String(getDef(c)?.typeLine || ''))).length >= 2;
   const fewer = text.match(/enters(?: the battlefield)? tapped unless you control (\d+|one|two|three|four|five|six|seven|eight|nine|ten) or fewer other lands/i);
   if (fewer) {
     const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };

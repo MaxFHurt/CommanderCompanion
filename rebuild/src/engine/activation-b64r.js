@@ -53,6 +53,12 @@ function partCheck(p, name) {
     const n = { two: 2, three: 3, four: 4, five: 5 }[m[1].toLowerCase()];
     return (g, pl) => new Set(mine(pl).flatMap(c => defOf(g, c)?.colors || [])).size >= n ? null : `Only if there are ${m[1]} colors among permanents you control.`;
   }
+  // b180B: "if you control three or more lands with the same name" (Sceptre of Eternal Glory, Endless Atlas)
+  if (/^if you control three or more lands with the same name$/i.test(s)) return (g, pl) => {
+    const n = {};
+    for (const c of mine(pl)) { const d = defOf(g, c); if (/\bLand\b/.test(d?.typeLine || '')) n[d.name] = (n[d.name] || 0) + 1; }
+    return Object.values(n).some(v => v >= 3) ? null : 'Only if you control three or more lands with the same name.';
+  };
   if ((m = s.match(/^if (.+)$/i))) {
     const cond = parseCondition(m[1]);
     if (!cond || cond.test === 'always') return null;
